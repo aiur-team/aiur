@@ -3,6 +3,7 @@ import Config
 config :aiur, :listener_delivery_target, Aiur.Orchestrator.ListenerDeliveryTarget
 
 config :aiur, :github_access_settings_provider, Aiur.GitHub.AccessSettings
+config :aiur, :ticket_intake_corpus, Aiur.OverlapReviewer.TicketCorpus
 
 # OTP terminate reports inspect the last message and server state while they
 # are translated into Logger events. Bound inspection here so a malformed or
@@ -25,13 +26,13 @@ config :aiur, Aiur.Events.InstanceId, Aiur.Identity
 
 config :aiur, :signal,
   alert_sink: Aiur.Alerts,
+  wake_status: {Aiur.Executor.WakeHealth, :hint},
   lifecycle_sink: Aiur.RunTelemetry.Lifecycle
 
 config :aiur, :github_poll_owner, Aiur.Orchestrator
 config :aiur, :github_quota_recovery_target, Aiur.Orchestrator
 config :aiur, :github_activity_recorder, {Aiur.Webhooks, :record_activity}
 config :aiur, :github_state_start_recorder, {Aiur.BuildOrder.History, :note_start}
-config :aiur, :github_rework_ci_canceller, {Aiur.GitHub.ReworkCICancel, :cancel_async}
 
 # Sources are named here so the sweep's complete set is readable in one place.
 config :aiur, :view_state_sources, [Aiur.BuildOrder.PackStatus]
@@ -69,6 +70,7 @@ config :aiur, :env_startup_checks, [Aiur.Commands]
 config :aiur, :keyring_token_fun_module, Aiur.GitHub.Config
 
 config :aiur, :experiment_metric_packs, [Aiur.Experiments.Packs.DeliverySpeed]
+config :aiur, :experiment_daemon_events, {Aiur.DaemonLifecycle, :daemon_events, []}
 
 config :aiur, :init_contributions, [Aiur.Voice]
 
@@ -98,9 +100,9 @@ config :aiur, :project_identity_source, Aiur.Tracker
 
 config :aiur, :build_queue_claim_probe, Aiur.Orchestrator.BuildQueueClaimProbe
 
-# Exclusive order preserves the legacy cond, including GitHub taking precedence over Claude.
 config :aiur, :backend_catalog, Aiur.CodingAgent.ConfigCatalog
 
+# Tracker errors take precedence. Successful tracker checks continue to the harness check.
 config :aiur, :config_semantic_checks,
   exclusive: [
     Aiur.Tracker.SemanticCheck.MissingKind,
@@ -147,6 +149,8 @@ if System.get_env("AIUR_BUILD_ORDER_DEMO") in ~w(1 true) do
 end
 
 if config_env() == :test do
+  # #8746: tests drive the no-change cap without waiting out the wall-clock floor.
+  config :aiur, :noop_floor_ms, 0
   config :aiur, :dashboard_secret_root, Path.join(System.tmp_dir!(), "aiur-dashboard-secret-tests-#{System.unique_integer([:positive])}")
 
   config :aiur, AiurWeb.Endpoint,
@@ -171,7 +175,6 @@ if config_env() == :test do
   # Tests manage GITHUB_TOKEN themselves; a boot resolution would cache a nil
   # (no valid token in CI) and shadow the per-test env tokens.
   config :aiur, :resolve_github_token_on_boot, false
-  config :aiur, :github_rework_ci_canceller, nil
   config :aiur, :workspace_github_preflight_enabled, false
   # Webhook tests publish comments on the shared bus; the supervised orchestrator
   # must not turn them into tracker-less comment-rework attempts (#4845).

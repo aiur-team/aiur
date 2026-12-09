@@ -8,6 +8,7 @@ defmodule Aiur.OrchestratorStatusCliAgentsTest do
   alias Aiur.DecisionStore
   alias Aiur.Events.SubscriptionStore
   alias Aiur.Issue
+  alias Aiur.TicketLedger.Reasons
 
   alias Aiur.Orchestrator.ControlCLI.TestFixture
 
@@ -20,18 +21,20 @@ defmodule Aiur.OrchestratorStatusCliAgentsTest do
   alias Aiur.Orchestrator.StatusCLI, as: AgentControlCLI
 
   describe "agents/0" do
-    test "prints persisted runtime reason labels exactly", %{orchestrator: pid} do
+    test "prints the CI reason held in the ledger", %{orchestrator: pid} do
+      assert :ok = Reasons.replace_ci("repo#ci", ["ci-red"])
+
       agent =
         "issue-ci"
         |> running_entry("repo#ci", :paused)
-        |> Map.put(:issue, %Issue{id: "issue-ci", identifier: "repo#ci", state: "ci-wait", labels: ["agent:ci-wait", "agent:ci-red"]})
+        |> Map.put(:issue, %Issue{id: "issue-ci", identifier: "repo#ci", state: "rework", labels: ["agent:rework"]})
 
       :sys.replace_state(pid, fn state -> %{state | running: %{"issue-ci" => agent}} end)
 
       output = capture_io(fn -> AgentControlCLI.agents() end)
 
       assert output =~ "repo#ci"
-      assert output =~ "agent:ci-wait,agent:ci-red"
+      assert output =~ "agent:rework,agent:ci-red"
     end
 
     test "prints the skills a worker loaded first and why", %{orchestrator: pid} do
@@ -137,7 +140,7 @@ defmodule Aiur.OrchestratorStatusCliAgentsTest do
       refute default_output =~ "#3"
       assert Enum.all?(503..507, &(default_output =~ "##{&1}"))
       assert default_output =~ "#508"
-      assert default_output =~ "dispatch_authorization=denied actor=its-applekid reason=label_applier_not_allowed"
+      assert default_output =~ "dispatch_authorization=denied source=unknown actor=its-applekid label_event_id=unknown reason=label_applier_not_allowed"
       assert default_output =~ "(500 idle tickets hidden; use --all to show)"
 
       all_output = capture_io(fn -> AgentControlCLI.agents(all: true, fleet_view: view) end)

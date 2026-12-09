@@ -71,6 +71,20 @@ defmodule Aiur.Orchestrator.SelfPauseAnswerTest do
     end
   end
 
+  test "a Command option and its custom response reach the worker's first input", ctx do
+    {issue, worker} = install_worker(ctx.orchestrator)
+    option = %{"id" => "continue", "label" => "Continue"}
+    decision = request_decision(issue, nil, [option])
+    pause(ctx.orchestrator, issue, :paused)
+
+    answer(decision, %{"option_id" => "continue", "custom_response" => "Keep the rollout to the sandbox."})
+    send(worker, :run)
+
+    receive_barrier({:first_input, text})
+    assert text =~ "Selected option `continue`: Continue"
+    assert text =~ "Custom response: Keep the rollout to the sandbox."
+  end
+
   test "overlap-review decision pauses release the slot and answering resumes the worker", ctx do
     {issue, worker} = install_worker(ctx.orchestrator)
     decision = request_decision(issue, "overlap_review")
@@ -301,9 +315,10 @@ defmodule Aiur.Orchestrator.SelfPauseAnswerTest do
     expire_pause(ctx.orchestrator, issue)
     state = :sys.get_state(ctx.orchestrator)
     stale_entry = Map.put(state.running[issue.id], :pending_pause_reason, entry.pending_pause_reason)
+    busy = %{stale_entry | issue: %{issue | id: "busy", identifier: "busy"}, identifier: "busy", control: %{status: :working}}
+    state = %{state | running: Map.put(state.running, "busy", busy)}
 
-    assert {:error, {:state_concurrency_limit_reached, "in-progress"}} =
-             PauseResume.resume_paused_issue_preflight(state, stale_entry)
+    assert {:error, :max_concurrent_agents_reached} = PauseResume.resume_paused_issue_preflight(state, stale_entry)
   end
 
   defp expire_pause(orchestrator, issue) do
@@ -388,8 +403,8 @@ defmodule Aiur.Orchestrator.SelfPauseAnswerTest do
     end
   end
 
-  defp request_decision(issue, kind \\ nil) do
-    payload = %{"question" => "May I continue?", "blocking" => true, "authority" => "supervisor_allowed", "reversibility" => "reversible"}
+  defp request_decision(issue, kind \\ nil, options \\ []) do
+    payload = %{"question" => "May I continue?", "blocking" => true, "authority" => "supervisor_allowed", "reversibility" => "reversible", "options" => options}
     payload = if kind, do: Map.put(payload, "kind", kind), else: payload
 
     assert {:ok, %{decision: decision}} =
@@ -402,11 +417,13 @@ defmodule Aiur.Orchestrator.SelfPauseAnswerTest do
     decision
   end
 
-  defp answer(decision) do
+  defp answer(decision, response \\ %{"custom_response" => "Continue with the accepted contract"}) do
+    payload = Map.merge(response, %{"idempotency_key" => decision.decision_id, "expected_version" => decision.version, "rationale" => "Approved"})
+
     assert {:ok, %{status: :accepted}} =
              DecisionStore.answer(
                decision.decision_id,
-               %{"idempotency_key" => decision.decision_id, "expected_version" => decision.version, "custom_response" => "Continue with the accepted contract", "rationale" => "Approved"},
+               payload,
                actor: %{kind: :executor, id: "executor"}
              )
 

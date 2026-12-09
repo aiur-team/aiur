@@ -17,11 +17,11 @@ defmodule Aiur.Orchestrator.FeatureSupplyGitHubTest do
     refute_received {:github, _}
   end
 
-  test "a todo owned by another instance counts as a foreign_owner decline instead of crashing" do
+  test "a todo carrying another instance's label is no longer a foreign_owner decline" do
     stub_github(fn _ -> flunk("supply observations must never read GitHub") end)
     state = %State{max_concurrent_agents: 3, effective_concurrent_agents: 3}
     foreign = %{candidate("17") | labels: ["feature:test", "nuc:todo"]}
     sample = FeatureSupplySnapshot.build(state, [foreign])
-    assert sample.declines == %{"foreign_owner" => 1}
+    refute Map.has_key?(sample.declines, "foreign_owner")
   end
 end

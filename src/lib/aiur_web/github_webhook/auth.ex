@@ -7,8 +7,8 @@ defmodule AiurWeb.GithubWebhook.Auth do
   agent behaviour. Every request is therefore proven to come from GitHub before
   the controller runs, and every failure mode fails closed.
 
-  The shared secret is read from `AIUR_GITHUB_WEBHOOK_SECRET` on each request so
-  an Executor can rotate it without restarting Aiur. When no secret is
+  The signing secret comes from the repository secrets file or
+  `AIUR_GITHUB_WEBHOOK_SECRET`. When no secret is
   configured the receiver rejects everything and raises a needs-attention alert
   — a misconfigured deployment must never accept unsigned deliveries.
   """
@@ -21,7 +21,7 @@ defmodule AiurWeb.GithubWebhook.Auth do
 
   alias Aiur.Signal
   alias AiurWeb.GithubWebhook
-  alias AiurWeb.GithubWebhook.Signature
+  alias AiurWeb.GithubWebhook.{Secrets, Signature}
 
   @secret_env "AIUR_GITHUB_WEBHOOK_SECRET"
   @secret_missing_alert "system.github_webhook.secret_missing"
@@ -69,9 +69,12 @@ defmodule AiurWeb.GithubWebhook.Auth do
   # on its side, so trimming here would silently key the HMAC off a different
   # secret than the operator set. A blank value is treated as unconfigured.
   defp configured_secret(conn) do
-    case System.get_env(@secret_env) do
+    case Secrets.for_delivery(conn) do
       secret when is_binary(secret) ->
         if String.trim(secret) == "", do: missing_secret(conn), else: {:ok, secret}
+
+      :unlisted_repo ->
+        {:error, :unlisted_repo}
 
       _unset ->
         missing_secret(conn)
@@ -94,7 +97,7 @@ defmodule AiurWeb.GithubWebhook.Auth do
 
       alert_fun().(@secret_missing_alert,
         message: "GitHub webhook secret is not configured",
-        reason: "Rejecting every GitHub webhook delivery until #{@secret_env} is set (#{delivery_context(conn)})",
+        reason: "Rejecting every GitHub webhook delivery until #{@secret_env} or the repository secrets file supplies a signing secret (#{delivery_context(conn)})",
         needs_attention: true,
         severity: "warning"
       )

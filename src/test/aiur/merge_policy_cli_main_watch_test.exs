@@ -69,16 +69,20 @@ defmodule Aiur.MergePolicyCLIMainWatchTest do
              "main=red sha=unknown age=unknown since unknown"
   end
 
-  test "main CI events and canary wake the Executor" do
+  test "main CI projects actionable failures and keeps routine outcomes on the bus" do
     for topic <- [
           "system.main.ci.failed",
-          "system.main.ci.failed.resolved",
-          "system.main.ci.flaked",
+          "system.main.ci.flake_rerun",
           "system.main.ci.canary",
           "system.main.ci.unavailable"
         ] do
       assert topic in Aiur.ExecutorBindings.patterns()
+      assert Aiur.ExecutorBindings.judgment_wake?(topic, true)
     end
+
+    refute Aiur.ExecutorBindings.judgment_wake?("system.main.ci.flaked", false)
+    refute Aiur.ExecutorBindings.judgment_wake?("system.main.ci.failed.resolved", false)
+    refute Aiur.ExecutorBindings.judgment_wake?("system.main.ci.flake_rerun", false)
   end
 
   test "status names the current repository leader and lease age" do

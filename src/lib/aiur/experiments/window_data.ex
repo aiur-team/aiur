@@ -1,6 +1,7 @@
 defmodule Aiur.Experiments.WindowData do
   @moduledoc false
   alias Aiur.Experiments.{Checkpoint, Evaluator, Snapshot}
+  alias Aiur.Experiments.Packs.DeliverySpeed.TicketFlow
   alias Aiur.Experiments.Sources.Common
 
   @spec read(map(), String.t(), map()) :: {:ok, map()} | {:error, term()}
@@ -26,11 +27,15 @@ defmodule Aiur.Experiments.WindowData do
 
   defp merge_frozen(snapshot, live) do
     Map.new(snapshot["metrics"], fn {ref, frozen} ->
-      finish = Common.timestamp(snapshot["window"]["end"])
-      added = Enum.filter(live[ref]["observations"], &(DateTime.compare(Common.timestamp(&1["started_at"]), finish) != :lt))
-      rows = (frozen["observations"] ++ added) |> Enum.uniq_by(& &1["unit_id"]) |> Enum.sort_by(& &1["unit_id"])
-      {ref, Map.put(frozen, "observations", rows)}
+      {ref, if(TicketFlow.window_relative?(ref), do: live[ref], else: extend_rows(frozen, live[ref], snapshot["window"]["end"]))}
     end)
+  end
+
+  defp extend_rows(frozen, live, end_at) do
+    finish = Common.timestamp(end_at)
+    added = Enum.filter(live["observations"], &(DateTime.compare(Common.timestamp(&1["started_at"]), finish) != :lt))
+    rows = (frozen["observations"] ++ added) |> Enum.uniq_by(& &1["unit_id"]) |> Enum.sort_by(& &1["unit_id"])
+    Map.put(frozen, "observations", rows)
   end
 
   defp live(spec, name, ctx) do
@@ -86,7 +91,7 @@ defmodule Aiur.Experiments.WindowData do
   end
 
   defp normalize_result(ref, result, partial) do
-    saved = for entry <- partial, entry["metric"] == ref, do: entry["observation"]
+    saved = if TicketFlow.window_relative?(ref), do: [], else: for(entry <- partial, entry["metric"] == ref, do: entry["observation"])
     rows = (saved ++ result["observations"]) |> Enum.map(&normalize_row/1) |> Enum.uniq_by(& &1["unit_id"]) |> Enum.sort_by(& &1["unit_id"])
     Map.put(result, "observations", rows)
   end

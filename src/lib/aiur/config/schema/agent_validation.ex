@@ -1,11 +1,11 @@
 defmodule Aiur.Config.Schema.AgentValidation do
-  @moduledoc "Normalizers and changeset validators for the agent section's map fields (state limits, complexity routing, complexity prompts) and normalize_issue_state/1."
+  @moduledoc "Normalizers and changeset validators for the agent section's map fields (complexity routing, complexity prompts) and normalize_issue_state/1."
 
   import Ecto.Changeset, only: [add_error: 3, get_field: 2, validate_change: 3]
 
   alias Aiur.Config.BackendCatalog
   alias Aiur.Config.RoutingValue
-  alias Aiur.Config.Schema.CommandSandbox
+  alias Aiur.Config.Schema.{CommandSandbox, PriorityAccounts}
   alias Aiur.Config.SkillsMapping
 
   @doc false
@@ -42,35 +42,6 @@ defmodule Aiur.Config.Schema.AgentValidation do
   @spec normalize_issue_state(String.t()) :: String.t()
   def normalize_issue_state(state_name) when is_binary(state_name) do
     String.downcase(state_name)
-  end
-
-  @doc false
-  @spec normalize_state_limits(nil | map()) :: map()
-  def normalize_state_limits(nil), do: %{}
-
-  def normalize_state_limits(limits) when is_map(limits) do
-    Enum.reduce(limits, %{}, fn {state_name, limit}, acc ->
-      Map.put(acc, normalize_issue_state(to_string(state_name)), limit)
-    end)
-  end
-
-  @doc false
-  @spec validate_state_limits(Ecto.Changeset.t(), atom()) :: Ecto.Changeset.t()
-  def validate_state_limits(changeset, field) do
-    validate_change(changeset, field, fn ^field, limits ->
-      Enum.flat_map(limits, fn {state_name, limit} ->
-        cond do
-          to_string(state_name) == "" ->
-            [{field, "state names must not be blank"}]
-
-          not is_integer(limit) or limit <= 0 ->
-            [{field, "limits must be positive integers"}]
-
-          true ->
-            []
-        end
-      end)
-    end)
   end
 
   @doc false
@@ -134,11 +105,15 @@ defmodule Aiur.Config.Schema.AgentValidation do
   """
   @spec validate_agent_priority(Ecto.Changeset.t(), atom()) :: Ecto.Changeset.t()
   def validate_agent_priority(changeset, field) do
+    account_context = {get_field(changeset, :accounts) || %{}, get_field(changeset, :account_selection)}
+
     validate_change(changeset, field, fn ^field, routes ->
       known = BackendCatalog.known_backends()
 
       if routes == Enum.uniq(routes) do
-        routes |> Enum.find_value(&priority_route_error(field, known, &1)) |> List.wrap()
+        routes
+        |> Enum.find_value(&(priority_route_error(field, known, &1) || PriorityAccounts.error(field, account_context, &1)))
+        |> List.wrap()
       else
         [{field, "must not contain duplicate routes"}]
       end
@@ -226,7 +201,15 @@ defmodule Aiur.Config.Schema.AgentValidation do
       else: [{field, "routing list for complexity #{inspect(level)} must not repeat a route: #{inspect(values)}"}]
   end
 
-  defp routing_errors(field, known, level, value) do
+  defp routing_errors(field, known, level, value) when is_binary(value) do
+    if String.contains?(value, "@"),
+      do: [{field, "#{inspect(value)} names an account; `backend@account` is valid only in agent.priority"}],
+      else: routing_value_errors(field, known, level, value)
+  end
+
+  defp routing_errors(field, known, level, value), do: routing_value_errors(field, known, level, value)
+
+  defp routing_value_errors(field, known, level, value) do
     cond do
       not is_integer(level) or level <= 0 ->
         [{field, "complexity levels must be positive integers"}]

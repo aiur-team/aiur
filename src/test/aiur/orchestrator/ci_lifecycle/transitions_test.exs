@@ -7,6 +7,7 @@ defmodule Aiur.Orchestrator.CiLifecycle.TransitionsTest do
   alias Aiur.CIApprovalStore
   alias Aiur.CiLifecycleTestSupport.RecordingGitHubClient
   alias Aiur.Orchestrator.CiLifecycle
+  alias Aiur.TicketLedger.Reasons
 
   setup :ci_lifecycle_setup
 
@@ -14,19 +15,21 @@ defmodule Aiur.Orchestrator.CiLifecycle.TransitionsTest do
     test "a deactivated+ci-wait entry is woken by the CI terminal event" do
       test_pid = self()
       on_exit(fn -> Aiur.TestSupport.stop_test_runners(test_pid) end)
-
       identifier = unique_identifier("deactivated-terminal-wake")
       recorder = start_recorder()
       issue = issue(identifier, "ci-wait")
-
       state = running_state(issue, recorder, :deactivated, paused_reason: :ci_wait)
       armed = CiLifecycle.pause_issue_for_ci_wait(state, issue)
-
       in_progress_issue = %{issue | state: "in-progress"}
-      RecordingGitHubClient.return_issues([in_progress_issue])
 
-      next = CiLifecycle.maybe_resume_for_ci_terminal(armed, identifier, :passed)
+      fetch_live = fn [id] ->
+        send(test_pid, {:terminal_issue_fetch, id})
+        {:ok, [in_progress_issue]}
+      end
 
+      next = CiLifecycle.maybe_resume_for_ci_terminal(armed, identifier, :passed, terminal_issue_fetcher: fetch_live)
+
+      assert_received {:terminal_issue_fetch, ^identifier}
       assert next.running[identifier].issue.state == "in-progress"
       refute Map.has_key?(next.ci_lifecycle.rewakes, identifier)
     end
@@ -212,6 +215,7 @@ defmodule Aiur.Orchestrator.CiLifecycle.TransitionsTest do
       recorder = start_recorder(topic)
 
       issue = issue(identifier, "ci-wait")
+      assert :ok = Reasons.replace_ci(identifier, ["merge-queued"])
 
       state =
         issue
@@ -229,10 +233,9 @@ defmodule Aiur.Orchestrator.CiLifecycle.TransitionsTest do
 
       assert_received {:recorded, 1, {:tracker_update, ^identifier, "in-progress", [expected_state: "ci-wait"]}}
 
-      assert_received {:recorded, 2, {:label_removed, ^identifier, "agent:merge-queued"}}
-      assert_received {:recorded, 3, {:label_removed, ^identifier, "agent:ci-red"}}
+      assert Reasons.present(identifier) == []
 
-      assert_received {:recorded, 4,
+      assert_received {:recorded, 2,
                        {:event,
                         %{
                           topic: ^topic,
@@ -242,8 +245,8 @@ defmodule Aiur.Orchestrator.CiLifecycle.TransitionsTest do
                           message: "CI passed for the current PR head"
                         }}}
 
-      assert_received {:recorded, 5, {:agent_queue_updated, ^identifier, _item_id, false}}
-      assert_received {:recorded, 6, {:resume_agent, _request_id, 101}}
+      assert_received {:recorded, 3, {:agent_queue_updated, ^identifier, _item_id, false}}
+      assert_received {:recorded, 4, {:resume_agent, _request_id, 101}}
 
       assert next.running[identifier].issue.state == "in-progress"
       assert next.running[identifier].control.status == :paused

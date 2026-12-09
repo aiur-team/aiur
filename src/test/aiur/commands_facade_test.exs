@@ -4,7 +4,9 @@ defmodule Aiur.CommandsFacadeTest do
   alias Aiur.Commands
 
   @renamed %{
+    settled_answer: {Aiur.Commands.SettledAnswers, :find},
     validate_review_handoff: {Aiur.Commands.OutcomeGate, :validate_handoff},
+    handoff_commands: {Aiur.DecisionStore.Reads, :handoff_commands},
     override_rows: {Aiur.Commands.OverridePresentation, :rows},
     pending_override_status: {Aiur.Commands.OverridePresentation, :pending},
     notify_override_merge: {Aiur.DecisionStore.OverrideMerges, :notify},
@@ -24,6 +26,7 @@ defmodule Aiur.CommandsFacadeTest do
     capabilities: {Aiur.DecisionStore.CapabilityProvider, :capabilities},
     query_list: {Aiur.DecisionQuery, :list},
     list_decisions: {Aiur.DecisionStore, :list},
+    dispatch_decisions: {Aiur.DecisionStore.Reads, :dispatch_decisions},
     decision_stale_topic: {Aiur.DecisionAttentionSignals, :stale_topic},
     query_get: {Aiur.DecisionQuery, :get},
     query_counts: {Aiur.DecisionQuery, :counts},

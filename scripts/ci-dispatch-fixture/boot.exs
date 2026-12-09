@@ -130,13 +130,19 @@ defmodule Aiur.CiDispatchBoot do
     state = :sys.get_state(expected_pid)
 
     # Blocker hydration runs off-server (#8246): a budget hold leaves the blocker unknown and records a refresh failure.
-    if state.native_blockers["108"] == {:unknown, :blockers_not_observed} and Map.has_key?(state.blocker_refreshes.failures, "108") do
+    # The REST fallback (#8834) names the hold in the reason string: "{:github, :local_hold, ...}; held Nm; next try in Ns".
+    if fixture_blocker_held?(state.native_blockers["108"]) and Map.has_key?(state.blocker_refreshes.failures, "108") do
       response = GenServer.call(expected_pid, :read_model)
       unless is_map(response) and response[:page] == "build-queue", do: raise("BuildQueue.Server did not answer with its read model: #{inspect(response)}")
     else
       raise "BuildQueue.Server did not hydrate and classify the fixture blocker: blockers=#{inspect(state.native_blockers)} refreshes=#{inspect(state.blocker_refreshes)} document=#{inspect(state.document)} phase=#{inspect(state.phase)} status=#{inspect(state.status)}"
     end
   end
+
+  # Before the REST fallback records the hold the blocker is still the bare atom; afterwards it carries the hold text.
+  defp fixture_blocker_held?({:unknown, :blockers_not_observed}), do: true
+  defp fixture_blocker_held?({:unknown, reason}) when is_binary(reason), do: String.contains?(reason, "local_hold")
+  defp fixture_blocker_held?(_other), do: false
 
   defp seed_build_queue do
     now = DateTime.utc_now()
@@ -162,6 +168,7 @@ defmodule Aiur.CiDispatchBoot do
     issues = Map.new(Map.values(state.last_polled_issues), &{&1.identifier, &1})
     assert_required_issues(issues, state, report_path)
     assert_authorized_issue(issues["fixture#105"])
+    unless "nuc:in-progress" in issues["fixture#105"].labels, do: raise("runnable fixture must carry another prefix's active label")
     assert_blocker_shapes(issues)
     assert_dispatch_outcomes(state, report_path)
   end
@@ -185,14 +192,21 @@ defmodule Aiur.CiDispatchBoot do
   end
 
   defp assert_dispatch_outcomes(state, report_path) do
-    unless get_in(state.feature_supply, [:sample, :declines, "foreign_owner"]) == 1,
-      do: raise("daemon feature-supply observer did not record the foreign-owner decline: #{inspect(state.feature_supply)}")
+    supply_declines = get_in(state.feature_supply, [:sample, :declines])
+    unless is_map(supply_declines), do: raise("daemon feature-supply observer recorded no sample: #{inspect(state.feature_supply)}")
+    if Map.has_key?(supply_declines, "foreign_owner"),
+      do: raise("feature supply still declines another instance's label as foreign_owner: #{inspect(state.feature_supply)}")
+
+    # The fixture runs with `instance.ownership: off`, where ownership never declines (#8794).
+    if inspect(state.dispatch_declines) =~ "ownership_not_owner",
+      do: raise("ownership declined a dispatch while off: #{inspect(state.dispatch_declines)}")
 
     required_declines = ["101", "103", "106", "107"]
     missing_declines = Enum.reject(required_declines, &Map.has_key?(state.dispatch_declines, &1))
     if missing_declines != [], do: raise("dispatcher did not evaluate expected tickets: #{inspect(missing_declines)}; declines=#{inspect(state.dispatch_declines)} report=#{File.read!(report_path)}")
     selected = state.dispatch_selections |> Enum.map(& &1.chosen) |> MapSet.new()
     unless MapSet.subset?(MapSet.new(["fixture#102", "fixture#105"]), selected), do: raise("closed-blocker and runnable fixtures were not selected: #{inspect(selected)}")
+    if MapSet.member?(selected, "fixture#104"), do: raise("a ticket with no tracker state was dispatched: #{inspect(selected)}")
     if state.poll_cycles_completed < 3, do: raise("fewer than three dispatch polls completed")
   end
 end

@@ -17,11 +17,17 @@ defmodule VoiceConverse.Session.Info do
     |> broadcast()
   end
 
-  def after_turn(state, event, check_daily_cap) do
-    if match?(%Events.AgentText{final?: true}, event),
-      do: state |> broadcast() |> check_daily_cap.(),
-      else: {:noreply, state}
+  def after_turn(state, %Events.AgentText{final?: true}, check_daily_cap) do
+    VoiceConverse.Session.UsageLifecycle.broadcast(state, :turn_end)
+    state |> broadcast() |> check_daily_cap.()
   end
+
+  def after_turn(state, %Events.Interruption{}, check_daily_cap) do
+    VoiceConverse.Session.UsageLifecycle.broadcast(state, :turn_end)
+    check_daily_cap.(state)
+  end
+
+  def after_turn(state, _event, _check_daily_cap), do: {:noreply, state}
 
   def frame(state) do
     descriptor = state.provider.descriptor()

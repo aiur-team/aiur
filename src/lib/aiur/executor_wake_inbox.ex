@@ -5,7 +5,7 @@ defmodule Aiur.ExecutorWakeInbox do
 
   alias Aiur.Executor.Claims
   alias Aiur.Executor.StatePaths
-  alias Aiur.ExecutorWakeInbox.{Recovery, Spool, StaleHumanReview, Storage, VoiceReceipt}
+  alias Aiur.ExecutorWakeInbox.{Expiry, FastForward, HostAlerts, Recovery, Spool, StaleHumanReview, Storage, VoiceReceipt}
   alias Aiur.Journal
 
   @default_debounce_ms 2_000
@@ -151,6 +151,8 @@ defmodule Aiur.ExecutorWakeInbox do
         pending: pending,
         spool_dir: Spool.dir(pending_path),
         spooled: MapSet.new(),
+        host_alert_dir: Keyword.get_lazy(opts, :host_alert_dir, fn -> if not Keyword.has_key?(opts, :path), do: HostAlerts.directory() end),
+        host_alert_paths: %{},
         next_wake_id: summary.next_wake_id,
         cursor: summary.cursor,
         pending_count: summary.pending_count,
@@ -169,6 +171,8 @@ defmodule Aiur.ExecutorWakeInbox do
       if map_size(state.pending) > 0, do: send(self(), :flush)
       :ok = Spool.register(Keyword.get(opts, :name, __MODULE__), state.spool_dir)
       GenServer.cast(self(), :drain_spool)
+      if state.host_alert_dir, do: send(self(), :host_alerts)
+      send(self(), :expire_wakes)
       {:ok, state}
     else
       {:error, reason} -> {:stop, reason}
@@ -212,7 +216,7 @@ defmodule Aiur.ExecutorWakeInbox do
 
   def handle_call({:fast_forward_as, consumer_id, wake_id}, _from, state) do
     state = flush_now(state)
-    {result, state} = fast_forward(state, consumer_id, wake_id)
+    {result, state} = FastForward.run(state, consumer_id, wake_id, &acknowledge_records_as/4)
     {:reply, result, state}
   end
 
@@ -263,6 +267,24 @@ defmodule Aiur.ExecutorWakeInbox do
   end
 
   @impl true
+  def handle_info(:host_alerts, state) do
+    :ok = HostAlerts.schedule(state.host_alert_dir)
+    state = Enum.reduce(HostAlerts.read(state.host_alert_dir), state, &take_host_alert/2)
+    {:noreply, if(map_size(state.host_alert_paths) > 0, do: ensure_flush_timer(state), else: state)}
+  end
+
+  def handle_info(:expire_wakes, state) do
+    Expiry.schedule()
+    state = flush_now(state)
+
+    # An unflushed lower wake id must not fall behind the cursor.
+    if map_size(state.pending) == 0 do
+      {:noreply, state |> Expiry.run(DateTime.utc_now()) |> serve_waiters()}
+    else
+      {:noreply, state}
+    end
+  end
+
   def handle_info(:flush, state), do: {:noreply, flush_pending(%{state | timer: nil})}
 
   def handle_info({:flush, token}, %{timer: {_timer, token}} = state),
@@ -328,7 +350,8 @@ defmodule Aiur.ExecutorWakeInbox do
       {:ok, state} ->
         :ok = Storage.persist_pending(state.pending_path, %{})
         :ok = Spool.delete(state.spooled)
-        state |> Map.merge(%{pending: %{}, spooled: MapSet.new(), flush_failures: 0}) |> Storage.trim_consumed() |> serve_waiters()
+        Enum.each(state.host_alert_paths, fn {_key, path} -> HostAlerts.archive(path) end)
+        state |> Map.merge(%{pending: %{}, spooled: MapSet.new(), host_alert_paths: %{}, flush_failures: 0}) |> Storage.trim_consumed() |> serve_waiters()
 
       {:error, reason} ->
         state |> Recovery.flush_failed(reason) |> ensure_flush_timer()
@@ -393,6 +416,20 @@ defmodule Aiur.ExecutorWakeInbox do
 
   defp take_spooled({path, record}, state), do: %{Storage.put_pending(state, record) | spooled: MapSet.put(state.spooled, path)}
 
+  defp take_host_alert({path, %{"host_alert_key" => key} = record}, state) do
+    cond do
+      Map.has_key?(state.host_alert_paths, key) ->
+        state
+
+      Enum.any?(state.records, &(&1["host_alert_key"] == key)) ->
+        :ok = HostAlerts.archive(path)
+        state
+
+      true ->
+        %{Storage.put_pending(state, record) | host_alert_paths: Map.put(state.host_alert_paths, key, path)}
+    end
+  end
+
   defp deliverable_records(state) do
     case Storage.unread_records(state) do
       {:ok, records, state} ->
@@ -417,68 +454,6 @@ defmodule Aiur.ExecutorWakeInbox do
 
       {:error, reason} ->
         {:error, reason}
-    end
-  end
-
-  defp fast_forward(state, consumer_id, wake_id) do
-    state = Storage.refresh_cursor(state)
-
-    case Storage.durable_records(state) do
-      {:ok, durable} -> fast_forward_durable(state, consumer_id, wake_id, durable)
-      {:error, _reason} = error -> {error, state}
-    end
-  end
-
-  defp fast_forward_durable(state, consumer_id, wake_id, durable) do
-    records = Enum.filter(durable, &(&1["wake_id"] > state.cursor))
-    latest_wake_id = durable |> Enum.map(& &1["wake_id"]) |> Enum.max(fn -> state.cursor end)
-
-    cond do
-      wake_id <= state.cursor ->
-        fast_forward_already_seen(state, consumer_id, wake_id, length(records))
-
-      wake_id > latest_wake_id ->
-        {{:error, :journal_reset}, state}
-
-      not Enum.any?(durable, &(&1["wake_id"] == wake_id)) ->
-        {{:error, {:wake_not_found, wake_id}}, state}
-
-      true ->
-        fast_forward_existing_prefix(state, consumer_id, records, wake_id)
-    end
-  end
-
-  defp fast_forward_already_seen(state, consumer_id, wake_id, pending_count) do
-    case acknowledge_records_as(state, consumer_id, [], state.cursor) do
-      {:ok, updated_state} ->
-        result = {:ok, %{from: state.cursor, through: max(wake_id, state.cursor), acknowledged_count: 0, pending_count: pending_count}}
-        {result, updated_state}
-
-      {:error, _reason} = error ->
-        {error, state}
-    end
-  end
-
-  # `fast_forward_durable/4` has already proven that `wake_id` is present in the
-  # durable log and sits above the cursor, so the split below always covers it.
-  defp fast_forward_existing_prefix(state, consumer_id, records, wake_id) do
-    {covered, remaining} = Enum.split_while(records, &(&1["wake_id"] <= wake_id))
-
-    case acknowledge_records_as(state, consumer_id, covered, wake_id) do
-      {:ok, updated_state} ->
-        result =
-          {:ok,
-           %{
-             from: state.cursor,
-             through: wake_id,
-             acknowledged_count: length(covered),
-             pending_count: length(remaining)
-           }}
-
-        {result, updated_state}
-
-      {:error, _reason} = error ->
-        {error, state}
     end
   end
 

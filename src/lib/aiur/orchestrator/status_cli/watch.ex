@@ -3,8 +3,8 @@ defmodule Aiur.Orchestrator.StatusCLI.Watch do
   alias Aiur.AlertFeed
   alias Aiur.Commands
   alias Aiur.GitHub.Config, as: GitHubConfig
+  alias Aiur.GitHub.Labels
   alias Aiur.Orchestrator.StatusReason
-  alias Aiur.Orchestrator.TicketTransition
   alias Aiur.Orchestrator.WaitingReason
   import Aiur.Orchestrator.ControlCLI.Output, only: [display_identifier: 1]
   import Aiur.ControlCLI.Protocol, only: [exit_marker: 1]
@@ -58,13 +58,14 @@ defmodule Aiur.Orchestrator.StatusCLI.Watch do
       doing: watch_activity(status),
       waiting: WaitingReason.render_wait(status),
       signature:
-        {state, Map.get(status, :complexity), Map.get(status, :work_state, run_state), watch_reason_signature(reason), Map.take(status[:waiting] || %{}, [:reason, :owner, :cause]), stuck?, pr_ready?}
+        {state, Map.get(status, :complexity), Map.get(status, :work_state, run_state), watch_reason_signature(reason), status[:workspace_hook],
+         Map.take(status[:waiting] || %{}, [:reason, :owner, :cause]), stuck?, pr_ready?}
     }
   end
 
   defp watch_state(status) do
     prefix = GitHubConfig.label_prefix()
-    labels = TicketTransition.runtime_labels(Map.get(status, :labels), [Map.get(status, :pause_reason), Map.get(status, :waiting_reason)], prefix)
+    labels = Labels.display_runtime_labels(status, [Map.get(status, :pause_reason), Map.get(status, :waiting_reason)], prefix)
 
     cond do
       labels != [] -> Enum.join(labels, ",")

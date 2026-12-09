@@ -3,6 +3,8 @@ Code.require_file("fixture.ex", __DIR__)
 defmodule Aiur.Orchestrator.RetryEngine.LocalBudgetTest do
   use Aiur.TestSupport
 
+  alias Aiur.Events.Exchange
+  alias Aiur.Events.Publisher
   alias Aiur.Orchestrator.RetryEngine
   alias Aiur.Orchestrator.State
   import Aiur.RetryEngineFixture, only: [seed_metadata: 0]
@@ -196,6 +198,63 @@ defmodule Aiur.Orchestrator.RetryEngine.LocalBudgetTest do
 
     assert MapSet.member?(final.claimed, issue_id)
     refute Map.has_key?(final.released_claims, issue_id)
+  end
+
+  test "GitHub transport outage retains claim after repeated polls and alerts once after 15 minutes" do
+    issue_id = "github-outage-claim"
+    Publisher.set_tracked_fn(fn _ -> true end)
+    :ok = Exchange.subscribe("ticket.MT-GITHUB-OUTAGE.agent.github_outage")
+
+    on_exit(fn ->
+      Publisher.set_tracked_fn(fn _ -> true end)
+      for pattern <- Exchange.bindings_for(self()), do: Exchange.unsubscribe(pattern)
+    end)
+
+    initial = %State{claimed: MapSet.new([issue_id])}
+    t0 = System.monotonic_time(:millisecond)
+    first = RetryEngine.handle_retry_poll_failure(initial, issue_id, 1, %{identifier: "MT-GITHUB-OUTAGE", now_ms: t0}, {:github, :timeout, %{}})
+    first_retry = first.retry_attempts[issue_id]
+    Process.cancel_timer(first_retry.timer_ref)
+    assert MapSet.member?(first.claimed, issue_id)
+    assert first_retry.retry_poll_failures == 0
+    assert first_retry.outage_since_ms == t0
+    assert first_retry.outage_attempt == 1
+    assert first_retry.delay_type == :github_outage
+    refute Map.has_key?(first.released_claims, issue_id)
+
+    second = RetryEngine.handle_retry_poll_failure(first, issue_id, 1, Map.merge(first_retry, %{now_ms: t0 + 900_000}), {:github, :http, %{status: 503}})
+    second_retry = second.retry_attempts[issue_id]
+    Process.cancel_timer(second_retry.timer_ref)
+    assert MapSet.member?(second.claimed, issue_id)
+    assert_receive {:event, %{"topic" => "ticket.MT-GITHUB-OUTAGE.agent.github_outage", "needs_attention" => true}}, 500
+
+    third = RetryEngine.handle_retry_poll_failure(second, issue_id, 1, Map.merge(second_retry, %{now_ms: t0 + 960_000}), {:github, :timeout, %{}})
+    Process.cancel_timer(third.retry_attempts[issue_id].timer_ref)
+    refute_receive {:event, %{"topic" => "ticket.MT-GITHUB-OUTAGE.agent.github_outage"}}, 100
+    assert MapSet.member?(third.claimed, issue_id)
+    refute Map.has_key?(third.released_claims, issue_id)
+  end
+
+  test "GitHub rate limits retain their existing three-failure claim handling" do
+    issue_id = "github-rate-limit-claim"
+
+    final =
+      Enum.reduce(1..3, {%State{claimed: MapSet.new([issue_id])}, seed_metadata()}, fn attempt, {state, metadata} ->
+        next = RetryEngine.handle_retry_poll_failure(state, issue_id, attempt, metadata, {:github, :rate_limited, %{}})
+
+        case next.retry_attempts[issue_id] do
+          %{timer_ref: timer_ref} = retry ->
+            Process.cancel_timer(timer_ref)
+            {next, retry}
+
+          _released ->
+            {next, metadata}
+        end
+      end)
+      |> elem(0)
+
+    refute MapSet.member?(final.claimed, issue_id)
+    assert Map.has_key?(final.released_claims, issue_id)
   end
 
   test "a broker timeout on agent exit preserves the dispatched attempt" do

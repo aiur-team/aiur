@@ -87,3 +87,39 @@ test("doctor falls back to lsof output when procfs is unavailable", () => {
   expect(result.stdout).toContain("distribution: epmd listeners [::1]:4369");
   expect(result.stdout).toContain("inet_dist_use_interface=127.0.0.1 (engine config)");
 });
+
+test("webhook doctor diagnoses a missing hook, an incomplete subscription and the latest failed delivery", () => {
+  const engine = fileURLToPath(new URL("../libexec/aiur-engine.sh", import.meta.url));
+  const root = mkdtempSync(path.join(tmpdir(), "aiur-webhook-doctor-"));
+  const ingress = "https://hooks.example.net/api/v1/github/webhook";
+  const cli = path.join(root, "gh");
+
+  try {
+    writeFileSync(cli, `#!/usr/bin/env bash
+[[ "$1 $2 $3" == "api --method GET" ]] || exit 99
+case "$*" in
+  *repos/team/absent/hooks*) ;;
+  *repos/team/incomplete/hooks*) printf '9\\ttrue\\t%s\\tissues\\tjson\\n' '${ingress}' ;;
+  *repos/team/failed/hooks/7/deliveries*) printf '2026-12-02T10:01:00Z\\t530\\n2026-12-02T10:00:00Z\\t202\\n' ;;
+  *repos/team/failed/hooks*) printf '7\\ttrue\\t%s\\t*\\tjson\\n' '${ingress}' ;;
+  *repos/team/healthy/hooks/8/deliveries*) printf '2026-12-02T10:02:00Z\\t202\\n' ;;
+  *repos/team/healthy/hooks*) printf '8\\ttrue\\t%s\\t*\\tjson\\n' '${ingress}' ;;
+  *) exit 99 ;;
+esac
+`, { mode: 0o700 });
+    const run = (...repos) => spawnSync("bash", [engine, "doctor", "--webhooks", ingress, ...repos], {
+      encoding: "utf8",
+      env: { ...process.env, BASH_ENV: "", PATH: `${root}:${process.env.PATH}` },
+    });
+
+    const result = run("team/absent", "team/incomplete", "team/failed", "team/healthy");
+    expect(result.status).toBe(1);
+    expect(result.stdout).toContain("team/absent: expected ingress hook missing");
+    expect(result.stdout).toContain("team/incomplete: missing events: issue_comment");
+    expect(result.stdout).toContain("team/failed: latest delivery 2026-12-02T10:01:00Z HTTP 530");
+    expect(result.stdout).toContain("team/healthy: latest delivery 2026-12-02T10:02:00Z HTTP 202");
+    expect(run("team/healthy").status).toBe(0);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});

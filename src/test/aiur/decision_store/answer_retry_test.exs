@@ -187,6 +187,46 @@ defmodule Aiur.DecisionStore.AnswerRetryTest do
       assert case_attention_alerts(log_root, topic) == []
     end
 
+    test "delivery stays scheduled after the configured retry ladder", %{dir: dir} do
+      parent = self()
+      attempts = :counters.new(1, [])
+
+      dispatcher = fn _decision, _opts ->
+        :ok = :counters.add(attempts, 1, 1)
+        send(parent, {:persistent_retry_attempt, :counters.get(attempts, 1)})
+        {:error, :unavailable}
+      end
+
+      scheduler = fn recipient, message, delay ->
+        send(parent, {:scheduled_dispatch, recipient, message, delay})
+        make_ref()
+      end
+
+      pid =
+        start_store!(dir,
+          dispatcher: dispatcher,
+          dispatch_delay_ms: 0,
+          reconcile_delay_ms: 60_000,
+          retry_delays_ms: [0],
+          delivery_retry_interval_ms: 12_000,
+          dispatch_scheduler: scheduler
+        )
+
+      assert {:ok, %{decision: decision}} = request(pid, answerable_request("answer-persistent-retry"))
+      payload = %{"idempotency_key" => "persistent-retry-1", "expected_version" => 1, "custom_response" => "Proceed"}
+      assert {:ok, _result} = answer(pid, decision.decision_id, payload)
+
+      assert_receive {:scheduled_dispatch, ^pid, {:dispatch_action, _fence, false} = first, 0}, 1_000
+      send(pid, first)
+      assert_receive {:persistent_retry_attempt, 1}, 1_000
+
+      assert_receive {:scheduled_dispatch, ^pid, {:dispatch_action, _fence, false} = second, 0}, 1_000
+      send(pid, second)
+      assert_receive {:persistent_retry_attempt, 2}, 1_000
+
+      assert_receive {:scheduled_dispatch, ^pid, {:dispatch_action, _fence, false}, 12_000}, 1_000
+    end
+
     # #2558 half one, the other acceptance branch: when the bounded ladder is
     # spent after transient failures, the answer really is stuck, so it must be
     # raised.
@@ -212,16 +252,24 @@ defmodule Aiur.DecisionStore.AnswerRetryTest do
         {:error, :unavailable}
       end
 
-      pid = start_store!(dir, dispatcher: dispatcher, dispatch_delay_ms: 0, retry_delays_ms: [0])
+      pid =
+        start_store!(dir,
+          dispatcher: dispatcher,
+          dispatch_delay_ms: 0,
+          retry_delays_ms: [0],
+          delivery_retry_interval_ms: 60_000
+        )
+
       assert {:ok, %{decision: decision}} = request(pid, answerable_request("answer-exhausted-retry"))
       payload = %{"idempotency_key" => "retry-3", "expected_version" => 1, "custom_response" => "Proceed"}
-      assert {:ok, %{action: action}} = answer(pid, decision.decision_id, payload)
+      accepted_at = DateTime.add(DateTime.utc_now(), -6, :minute)
+      assert {:ok, %{action: action}} = answer(pid, decision.decision_id, payload, now: accepted_at)
 
       assert_receive {:exhausted_attempt, 1}, 1_000
       assert_receive {:exhausted_attempt, 2}, 1_000
 
-      # A one-rung ladder is spent after the retry: no third attempt, so the
-      # bound holds and there is no retry storm.
+      # After the configured retry ladder, delivery remains scheduled at the
+      # slower recovery cadence instead of being abandoned.
       refute_receive {:exhausted_attempt, _}, 200
 
       failed = wait_for_decision(pid, decision.decision_id, &(&1.delivery_status == :failed))
@@ -231,7 +279,7 @@ defmodule Aiur.DecisionStore.AnswerRetryTest do
 
       assert [%{"needs_attention" => true} = alert] = case_attention_alerts(log_root, topic)
       assert alert["reason"] =~ action.action_id
-      assert alert["reason"] =~ "exhausted its bounded delivery retries"
+      assert alert["reason"] =~ "remains undelivered after 2 failed delivery attempts"
     end
 
     test "projection repair failure after answer append suppresses dispatch", %{dir: dir} do

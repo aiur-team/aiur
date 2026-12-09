@@ -43,6 +43,7 @@ defmodule VoiceConverse.Session.Start do
          role: role,
          provider_ref: nil,
          provider_ids: MapSet.new(),
+         usage: elem(VoiceConverse.Usage.new(id), 1),
          store: store,
          state: :connecting,
          subscribers: %{},

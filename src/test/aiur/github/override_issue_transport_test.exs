@@ -9,13 +9,16 @@ defmodule Aiur.GitHub.OverrideIssueTransportTest do
   test "corrective ticket creation preserves its caller attribution" do
     attrs = %{title: "Override for #12: Delivery", body: "<!-- aiur-command-override action-one -->", labels: ["agent:todo", "complexity:2"]}
 
-    request = fn req ->
-      assert req.caller == "command_override_create"
-      assert req.body == %{"title" => attrs.title, "body" => attrs.body, "labels" => attrs.labels}
-      {:ok, %{status: 201, body: %{"number" => 42, "html_url" => "https://github.com/owner/repo/issues/42"}}}
+    reason = "Separate corrective work for Command action action-one."
+
+    request = fn
+      %{method: :post} = req ->
+        assert req.caller == "command_override_create"
+        assert req.body == %{"title" => attrs.title, "body" => attrs.body <> "\n\n## Creation review\n\n" <> reason, "labels" => attrs.labels}
+        {:ok, %{status: 201, body: %{"number" => 42, "html_url" => "https://github.com/owner/repo/issues/42"}}}
     end
 
-    assert {:ok, %{"number" => 42}} = Aiur.Tracker.create_issue(attrs, caller: "command_override_create", token: "fixture-token", request_fun: request)
+    assert {:ok, %{"number" => 42}} = Aiur.Tracker.create_issue(attrs, caller: "command_override_create", reason: reason, token: "fixture-token", request_fun: request)
   end
 
   test "corrective reconciliation preserves its caller across all pages" do

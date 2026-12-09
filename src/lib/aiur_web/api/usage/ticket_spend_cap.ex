@@ -16,6 +16,11 @@ defmodule AiurWeb.Api.Usage.TicketSpendCap do
           | :spend_cap_exhausted
           | :spend_cap_unavailable
           | :exhaustion_transition_pending
+          | :spend_cap_settled
+          | :fresh_reservation_required
+          | :reservation_mismatch
+          | :agent_running
+          | :invalid_reservation_id
 
   @spec fetch(term(), keyword()) :: {:ok, map()} | {:error, error()}
   def fetch(identifier, opts \\ []) do
@@ -28,8 +33,18 @@ defmodule AiurWeb.Api.Usage.TicketSpendCap do
   def put(identifier, params, opts \\ []) do
     with {:ok, identifier} <- identifier(identifier),
          {:ok, amount} <- request_amount(params),
+         {:ok, reservation_id} <- Record.reservation_id(Map.get(params, "reservation_id")),
          {:ok, identity} <- resolve_identity(identifier, opts) do
-      store_put(opts).(identity, amount)
+      store_put(opts).(identity, amount, reservation_id)
+    end
+  end
+
+  @doc "Settles the ticket's cap: no later turn runs until a cap under a new reservation id replaces it."
+  @spec settle(term(), term(), keyword()) :: {:ok, map()} | {:error, error()}
+  def settle(identifier, reservation_id, opts \\ []) do
+    with {:ok, identifier} <- identifier(identifier),
+         {:ok, reservation_id} <- Record.reservation_id(reservation_id) do
+      Keyword.get(opts, :store_settle_fun, &Store.settle/2).(identifier, reservation_id)
     end
   end
 
@@ -94,6 +109,6 @@ defmodule AiurWeb.Api.Usage.TicketSpendCap do
   end
 
   defp store_get(opts), do: Keyword.get(opts, :store_get_fun, &Store.get/1)
-  defp store_put(opts), do: Keyword.get(opts, :store_put_fun, &Store.put/2)
+  defp store_put(opts), do: Keyword.get(opts, :store_put_fun, &Store.reserve/3)
   defp store_delete(opts), do: Keyword.get(opts, :store_delete_fun, &Store.delete/1)
 end

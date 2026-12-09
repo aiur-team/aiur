@@ -5,8 +5,6 @@
 # mode=foreground attaches the UI and tears down on exit; mode=background leaves
 # the detached tmux session running and returns.
 
-# Dotenv precedence: shell exports win, then ./.env, then ~/.aiur/.env. Each
-
 run_argv=()
 # Default dashboard bind host. Remote access is an explicit operator choice.
 # The BEAM applies this below `server.host`; `--host` has highest precedence.
@@ -227,7 +225,7 @@ run_session() {
 # Fresh-launch environment: dotenv, run argv, and the tmpfile and crash-dump
 # handoffs the BEAM and its watchdog share.
 run_session_prepare_env() {
-  aiur_enable_core_dumps
+  aiur_disable_core_dumps
   # Pick up GITHUB_TOKEN / dashboard creds the wizard wrote to ./.env so the
   # running tracker can authenticate. Shell exports still take precedence.
   load_dotenv
@@ -357,7 +355,7 @@ run_session_write_pane_launcher() {
     chmod +x "$launcher"
     {
     printf '#!/usr/bin/env bash\n'
-    printf 'set -o pipefail\n'
+    printf 'set -o pipefail\nunset AIUR_RELEASE_KEEPER_PROOF\n'
     printf 'cd %q || exit 1\n' "$PWD"
     local v
     for v in AIUR_RELEASE_DIR AIUR_ARGV_FILE RELEASE_DISTRIBUTION RELEASE_NODE \
@@ -366,13 +364,13 @@ run_session_write_pane_launcher() {
       AIUR_SESSION_TMPFILE AIUR_AGENT_TMPFILE AIUR_WORKSPACE_ROOT_FILE AIUR_ALERT_LEDGER_PATH_FILE \
       ELIXIR_ERL_OPTIONS AIUR_LOGS_ROOT AIUR_OPENCODE_BRIDGE_PORT AIUR_DEFAULT_DASHBOARD_HOST AIUR_DEBUG AIUR_DEV_TEST_TICKET_IDS AIUR_DEV_TEST_RUN_ID AIUR_GITHUB_BUDGET_DIR AIUR_DEV_TEST_STATE_DIR \
       AIUR_OPERATOR_PID AIUR_LAUNCHER_PID AIUR_NOFILE_SOFT_LIMIT ERL_CRASH_DUMP ERL_CRASH_DUMP_SECONDS \
-      AIUR_BG_STATE_DIR AIUR_INSTANCE_KEY AIUR_CLI_VERSION AIUR_CI_READINESS_TOKEN; do
+      AIUR_BG_STATE_DIR AIUR_INSTANCE_KEY AIUR_RELEASE_KEEPER_PROOF AIUR_RESTART_WITHOUT_HANDOFF AIUR_CLI_VERSION AIUR_CI_READINESS_TOKEN; do
       if [ -n "${!v:-}" ]; then printf 'export %s=%q\n' "$v" "${!v}"; fi
     done
     if [ -n "${AIUR_CLIENT_TOKEN:-}" ]; then printf 'export AIUR_CLIENT_TOKEN=%q\n' "$AIUR_CLIENT_TOKEN"; fi
     printf 'capture=%q\n' "$startup_capture"
     printf 'source %q\n' "$engine_dir/aiur-engine.sh"
-    printf 'aiur_enable_core_dumps\n'
+    printf 'aiur_disable_core_dumps\n'
     printf 'supervise_daemon %q %q %q ' "$supervisor_file" "$startup_capture" "$crash_dump_baseline_file"
     printf '%q' "${release_cmd[0]}"
     for arg in "${release_cmd[@]:1}"; do printf ' %q' "$arg"; done
@@ -462,7 +460,7 @@ run_session_arm_background_watchdog() {
   rm -f "$(aiur_stop_sentinel_path)" "$(aiur_crash_marker_path)" 2>/dev/null || true
 
   local background_watchdog_pid
-  background_watchdog_pid="$(start_beam_death_watchdog \
+  background_watchdog_pid="$(start_restart_aware_watchdog \
     "-name ${AIUR_RELEASE_NODE}" "$socket" "$AIUR_AGENT_TMPFILE" 1 1 \
     "$AIUR_RELEASE_NODE" "${AIUR_LOGS_ROOT:-}" \
     "$(aiur_stop_sentinel_path)" "$(aiur_crash_marker_path)" "$AIUR_WORKSPACE_ROOT_FILE" \

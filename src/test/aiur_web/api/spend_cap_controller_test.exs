@@ -20,9 +20,17 @@ defmodule AiurWeb.Api.SpendCapControllerTest do
         repository_fun: fn -> {:ok, {identity.owner, identity.repository}} end,
         fetch_issue_states_fun: fn ["5693"] -> {:ok, [%Issue{id: "node-5693", identifier: "5693", title: "cap", state: "todo", tracker_identity: identity}]} end,
         store_get_fun: fn "5693" -> {:ok, payload} end,
-        store_put_fun: fn ^identity, amount ->
-          send(owner, {:put_cap, identity, amount})
+        store_put_fun: fn ^identity, amount, reservation_id ->
+          send(owner, {:put_cap, identity, amount, reservation_id})
           {:ok, payload}
+        end,
+        store_settle_fun: fn
+          "5693", "res-old" ->
+            {:error, :reservation_mismatch}
+
+          "5693", reservation_id ->
+            send(owner, {:settle_cap, reservation_id})
+            {:ok, Map.merge(payload, %{"state" => "settled", "settled_at" => "2026-10-24T21:00:00Z"})}
         end,
         store_delete_fun: fn "5693" ->
           send(owner, :delete_cap)
@@ -50,13 +58,37 @@ defmodule AiurWeb.Api.SpendCapControllerTest do
     response = request(:put, "/api/v1/5693/spend-cap", %{"amount" => "1.25", "currency" => "USD"})
 
     assert response.status == 200
-    assert_receive {:put_cap, %Aiur.TrackerIdentity{identifier: "5693"}, "1.25"}, 1_000
+    assert_receive {:put_cap, %Aiur.TrackerIdentity{identifier: "5693"}, "1.25", nil}, 1_000
   end
 
   test "DELETE clears the cap without reopening a terminal ticket" do
     response = request(:delete, "/api/v1/5693/spend-cap")
     assert response.status == 204
     assert_receive :delete_cap, 1_000
+  end
+
+  test "PUT passes a consumer reservation id and rejects a malformed one" do
+    assert request(:put, "/api/v1/5693/spend-cap", %{"amount" => "1.25", "reservation_id" => "ogm:res-7"}).status == 200
+    assert_receive {:put_cap, %Aiur.TrackerIdentity{identifier: "5693"}, "1.25", "ogm:res-7"}, 1_000
+
+    response = request(:put, "/api/v1/5693/spend-cap", %{"amount" => "1.25", "reservation_id" => "has space"})
+    assert response.status == 422
+    assert Jason.decode!(response.resp_body)["error"]["code"] == "invalid_reservation_id"
+    refute_received {:put_cap, _, _, _}
+  end
+
+  test "POST settle returns the settled cap and maps a stale reservation to 409" do
+    response = request(:post, "/api/v1/5693/spend-cap/settle", %{"reservation_id" => "res-1"})
+    assert response.status == 200
+    assert %{"state" => "settled", "settled_at" => "2026-10-24T21:00:00Z"} = Jason.decode!(response.resp_body)
+    assert_receive {:settle_cap, "res-1"}, 1_000
+
+    response = request(:post, "/api/v1/5693/spend-cap/settle", %{"reservation_id" => "res-old"})
+    assert response.status == 409
+    assert Jason.decode!(response.resp_body)["error"]["code"] == "reservation_mismatch"
+
+    response = request(:post, "/api/v1/5693/spend-cap/settle", nil, auth?: false)
+    assert response.status == 401
   end
 
   test "invalid money is rejected before a tracker or store call" do
@@ -66,7 +98,7 @@ defmodule AiurWeb.Api.SpendCapControllerTest do
       assert Jason.decode!(response.resp_body)["error"]["code"] == "invalid_amount"
     end
 
-    refute_received {:put_cap, _, _}
+    refute_received {:put_cap, _, _, _}
   end
 
   test "unsupported currency is rejected with a stable error code" do
@@ -74,7 +106,7 @@ defmodule AiurWeb.Api.SpendCapControllerTest do
 
     assert response.status == 422
     assert Jason.decode!(response.resp_body)["error"]["code"] == "unsupported_currency"
-    refute_received {:put_cap, _, _}
+    refute_received {:put_cap, _, _, _}
   end
 
   test "writes require same-origin protection and a writable dashboard" do
@@ -103,7 +135,7 @@ defmodule AiurWeb.Api.SpendCapControllerTest do
       |> put_req_header("content-type", "application/json")
 
     conn =
-      if Keyword.get(opts, :write_headers?, method in [:put, :delete]) do
+      if Keyword.get(opts, :write_headers?, method in [:put, :post, :delete]) do
         conn
         |> put_req_header("origin", "http://127.0.0.1")
         |> put_req_header("x-aiur-request", "1")

@@ -7,7 +7,7 @@ defmodule Aiur.Config.Schema.Monitoring do
   embedded_schema do
     # @config-reference config-configuration-03 monitoring.daemon_heartbeat_stale_ms
     # credo:disable-for-next-line Credo.Check.Readability.MaxLineLength
-    # @config-detail monitoring.daemon_heartbeat_stale_ms | integer | 3,600,000 | Threshold in milliseconds for recording a retrospective daemon heartbeat gap on Executor startup. A durable `system.daemon.gap` informational event is emitted only when a stale heartbeat is corroborated by the lifecycle journal; its cause is `clean_shutdown` when a stop was recorded and `unknown` for an unclosed start. Missing heartbeat files are ignored. This is not live monitoring and cannot alert while Aiur is stopped. Default is 1 hour (3,600,000 ms). |
+    # @config-detail monitoring.daemon_heartbeat_stale_ms | integer | 3,600,000 | Threshold in milliseconds for recording a retrospective daemon heartbeat gap on Executor startup. A durable `system.daemon.gap` informational event is emitted only when a stale heartbeat is corroborated by the lifecycle journal; its cause is `clean_shutdown` when a stop was recorded and `unknown` for an unclosed start. Missing heartbeat files are ignored. For live alerts while Aiur is stopped, configure the [host monitor](/guide/push-relay#monitor-the-daemon-from-the-host). Default is 1 hour (3,600,000 ms). |
     field(:daemon_heartbeat_stale_ms, :integer, default: 3_600_000)
     # @config-reference config-configuration-03 monitoring.daemon_memory_alert_fraction
     # credo:disable-for-next-line Credo.Check.Readability.MaxLineLength
@@ -15,7 +15,7 @@ defmodule Aiur.Config.Schema.Monitoring do
     field(:daemon_memory_alert_fraction, :float, default: 0.5)
     # @config-reference config-configuration-03 monitoring.disk_alert_percent
     # credo:disable-for-next-line Credo.Check.Readability.MaxLineLength
-    # @config-detail monitoring.disk_alert_percent | integer | 90 | Used-space percentage on the filesystem holding `workspace.root`, the run-log root or `~/.aiur` at which Aiur raises `system.disk.pressure` once, naming the filesystem, its use, free bytes and the largest workspace directories. `system.disk.pressure.resolved` follows when usage falls back below the line. Checked every minute. |
+    # @config-detail monitoring.disk_alert_percent | integer | 90 | Used-space percentage on the filesystem holding any active project’s `workspace.root`, the run-log root or `~/.aiur` at which Aiur raises `system.disk.pressure` once, naming the filesystem, its use, free bytes and the largest storage consumers (workspaces, logs, releases), plus the configured retention action. `system.disk.pressure.resolved` follows when usage falls back below the line. Checked every minute. |
     field(:disk_alert_percent, :integer, default: 90)
     # @config-reference config-configuration-03 monitoring.disk_stop_dispatch_percent
     # credo:disable-for-next-line Credo.Check.Readability.MaxLineLength

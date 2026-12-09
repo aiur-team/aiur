@@ -3,16 +3,6 @@ defmodule AiurEngineCrashEvidenceTest do
 
   import Aiur.TestSupport.EngineCase
 
-  test "engine raises the daemon core limit to the inherited hard limit" do
-    {out, 0} =
-      run_sourced_engine(
-        ~S|ulimit -Sc 0; ulimit -Hc 2048; aiur_enable_core_dumps; test "$(ulimit -Sc)" = 2048 && echo CORE_LIMIT_MATCH|,
-        []
-      )
-
-    assert out =~ "CORE_LIMIT_MATCH"
-  end
-
   test "engine refuses a crash dump path it cannot write" do
     tmp = Aiur.TestSupport.tmp_root!("aiur-crash-dump-unwritable")
     File.mkdir_p!(tmp)
@@ -51,20 +41,29 @@ defmodule AiurEngineCrashEvidenceTest do
     assert rejected =~ "BEAM crash dump path is not a writable file"
   end
 
-  test "fresh foreground pane receives its launcher pid and tmux bridge helper" do
+  test "fresh foreground launch passes a zero core limit to tmux and a spawned worker" do
     rel = fake_release()
     state = tmp_state()
     tmp = Aiur.TestSupport.tmp_root!("aiur-launcher-watchdog")
     pane_copy = Path.join(tmp, "pane.sh")
     session = Path.join(tmp, "session")
     helper_option = Path.join(tmp, "ctrlc-option")
+    tmux_limits = Path.join(tmp, "tmux-limits")
+    worker_limits = Path.join(tmp, "worker-limits")
     File.mkdir_p!(tmp)
+
+    File.write!(Path.join([rel, "releases", "0.1.1", "elixir"]), """
+    #!/usr/bin/env bash
+    bash -c 'ulimit -Sc; ulimit -Hc' > "#{worker_limits}"
+    """)
 
     tmux =
       fake_tmux_script("""
       case " $* " in
         *" new-session "*)
+          { ulimit -Sc; ulimit -Hc; } > "#{tmux_limits}"
           cp "#{tmp}"/aiur-pane.* "#{pane_copy}"
+          bash "#{pane_copy}" || exit $?
           touch "#{session}"
           exit 0
           ;;
@@ -84,6 +83,7 @@ defmodule AiurEngineCrashEvidenceTest do
 
     script = """
     export TMPDIR="$TMP_ROOT"
+    ulimit -Sc "$(ulimit -Hc)"
     probe_control_liveness() { printf up; }
     start_beam_death_watchdog() { printf '424242\\n'; }
     reap_aiur_agents() { :; }
@@ -107,7 +107,9 @@ defmodule AiurEngineCrashEvidenceTest do
 
     [_, launcher_pid] = Regex.run(~r/LAUNCHER_PID=(\d+)/, out)
     assert File.read!(pane_copy) =~ "export AIUR_LAUNCHER_PID=#{launcher_pid}\n"
-    assert File.read!(pane_copy) =~ "aiur_enable_core_dumps\n"
+    assert File.read!(pane_copy) =~ "aiur_disable_core_dumps\n"
+    assert File.read!(tmux_limits) == "0\n0\n"
+    assert File.read!(worker_limits) == "0\n0\n"
     refute File.read!(pane_copy) =~ "export AIUR_LAUNCHER_PID=999999\n"
     assert File.read!(helper_option) =~ "set-option -g @aiur_ctrlc #{Path.dirname(engine())}/aiur-pane-ctrlc"
     assert File.dir?(Path.join(tmp, "logs/log"))

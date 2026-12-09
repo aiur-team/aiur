@@ -71,21 +71,36 @@ defmodule Aiur.AgentRunner.SkillGateTest do
   end
 
   describe "a mapped set over preload_max_bytes" do
-    test "strict mode blocks and names the skills and their bytes against the budget", %{workspace: workspace} do
-      skill!(workspace, "big", String.duplicate("x", 300))
+    test "strict mode dispatches, inlines what fits, indexes the rest and raises one attention", %{workspace: workspace} do
+      skill!(workspace, "gate-small-a", "small body")
+      skill!(workspace, "gate-big-b", String.duplicate("x", 300))
+      mapping = %{"strict" => true, "preload_max_bytes" => 200, "by_lane" => %{"art" => ["gate-small-a", "gate-big-b"]}}
 
-      assert {:blocked, message} = check(workspace, %{"strict" => true, "preload_max_bytes" => 100, "by_lane" => %{"art" => ["big"]}})
+      assert :ok = check(workspace, mapping)
+      assert_received {:alert, "config.skills.over_budget", opts}
+      assert opts[:needs_attention] == true
+      assert opts[:message] =~ "gate-big-b"
+      assert opts[:message] =~ "preload_max_bytes 200"
 
-      assert message =~ ~r/over agent.skills.preload_max_bytes: \d+\/100 bytes \(big \d+\)/
-      assert_received {:alert, "ticket.7866.skills.blocked", _opts}
+      preload = Preload.resolve(issue(), workspace, settings: %{build_order: %{lanes: []}}, mapping: SkillsMapping.normalize(mapping))
+      block = Preload.prompt_block(preload)
+      assert block =~ "small body"
+      refute block =~ String.duplicate("x", 300)
+      assert block =~ "- `gate-big-b`"
+      assert block =~ ".claude/skills/gate-big-b/SKILL.md"
+
+      # a retry, or another ticket with the same set, raises no second attention
+      assert :ok = check(workspace, mapping)
+      refute_received {:alert, _topic, _opts}
     end
 
-    test "non-strict mode dispatches with a warning alert", %{workspace: workspace} do
-      skill!(workspace, "big", String.duplicate("x", 300))
+    test "a missing skill still blocks even when the set is also over budget", %{workspace: workspace} do
+      skill!(workspace, "gate-big-c", String.duplicate("x", 300))
+      mapping = %{"strict" => true, "preload_max_bytes" => 100, "by_lane" => %{"art" => ["gate-big-c", "gate-ghost"]}}
 
-      assert :ok = check(workspace, %{"preload_max_bytes" => 100, "by_lane" => %{"art" => ["big"]}})
-      assert_received {:alert, "ticket.7866.skills.warning", opts}
-      assert opts[:message] =~ "/100 bytes"
+      assert {:blocked, message} = check(workspace, mapping)
+      assert message =~ "not installed: gate-ghost"
+      refute message =~ "preload_max_bytes"
     end
   end
 

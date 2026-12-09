@@ -11,7 +11,7 @@ defmodule Aiur.Orchestrator.OperatorMessages.Enqueue do
   alias Aiur.AgentQueueStore.TargetIndex
   alias Aiur.Listener.{Effective, Scheduler}
   alias Aiur.Orchestrator.{AutoSubscriptions, CommentWake, LifecycleFence, ListenerModes, OverrideRecovery, PauseGuard, PauseResume, State, TicketTransition}
-  alias Aiur.Orchestrator.OperatorMessages.{Capabilities, DeliveryPolicy, EnqueueNextWorker, Unread}
+  alias Aiur.Orchestrator.OperatorMessages.{Capabilities, CommandWake, CorrelatedEnqueue, DeliveryPolicy, EnqueueNextWorker, Unread}
 
   @doc false
   @spec payload_key(map(), term()) :: String.t() | nil
@@ -25,7 +25,7 @@ defmodule Aiur.Orchestrator.OperatorMessages.Enqueue do
   @spec enqueue_event_digest_item(State.t(), String.t(), list(), map(), keyword()) :: State.t()
   def enqueue_event_digest_item(%State{} = state, identifier, events, _summary_source, opts \\ [])
       when is_binary(identifier) and is_list(events) and is_list(opts) do
-    events = reject_already_queued_events(state.queue_store, events)
+    events = events |> Enum.reject(&DeliveryPolicy.untrusted_ticket_input?/1) |> then(&reject_already_queued_events(state.queue_store, &1))
 
     if events == [] do
       state
@@ -100,10 +100,12 @@ defmodule Aiur.Orchestrator.OperatorMessages.Enqueue do
       turn_id: Map.get(payload, :turn_id),
       action_id: if(mode == :correlated, do: Map.get(payload, :action_id)),
       correlation: message_correlation(payload, mode),
+      persist_across_restart?: Map.get(payload, :persist_across_restart?, mode == :correlated),
       retry_failed: mode == :correlated and Map.get(payload, :retry_failed, false) == true,
       message_id: if(mode == :plain, do: payload_key(payload, :message_id)),
       delivery_mode: Map.get(payload, :delivery_mode),
       queue_when_full: Map.get(payload, :queue_when_full) == true,
+      defer_parked_wake: Map.get(payload, :defer_parked_wake) == true,
       mode: mode
     }
 
@@ -215,7 +217,7 @@ defmodule Aiur.Orchestrator.OperatorMessages.Enqueue do
   # because an answer was durably recorded, so this can never resume an agent
   # whose Decision was not answered; it fires only for an entry that is
   # currently paused; and it routes through `resume_paused_issue/2`, so the
-  # active-cap and per-state slot gates are the same ones the explicit operator
+  # active-cap and worker slot gates are the same ones the explicit operator
   # resume obeys. A refused wake is reported as a delivery failure rather than
   # a silent success, which puts it on `DecisionStore`'s bounded retry ladder.
   defp wake_target_for_replayed_message({reply, state}, issue_identifier, request) do
@@ -232,15 +234,12 @@ defmodule Aiur.Orchestrator.OperatorMessages.Enqueue do
     end
   end
 
-  # Chatting with a paused agent auto-resumes it — but only if a slot is
-  # free. Routing through `resume_paused_issue/2` reuses the same
-  # active-cap and per-state slot gates as the explicit space-key resume,
-  # so we can't push active over max no matter which entry point the
-  # Executor uses. If no slot is free, the cap error propagates and the
-  # conversation pane surfaces it.
   defp enqueue_for_running_entry(state, running_entry, issue_identifier, text, request) do
     cond do
-      State.deactivated_running_entry?(running_entry) and not Scheduler.muted_request?(issue_identifier, request.delivery_policy) ->
+      request.mode == :correlated and request.defer_parked_wake and not CommandWake.live_worker?(running_entry) ->
+        enqueue_for_next_worker(state, issue_identifier, text, request)
+
+      State.deactivated_running_entry?(running_entry) and not request.defer_parked_wake and not Scheduler.muted_request?(issue_identifier, request.delivery_policy) ->
         enqueue_after_reactivate(state, running_entry, issue_identifier, text, request)
 
       message_resumes_pause?(state, running_entry, request) ->
@@ -257,8 +256,8 @@ defmodule Aiur.Orchestrator.OperatorMessages.Enqueue do
   # even while the pause is still pending confirmation (control still reports
   # working). Queue the input before superseding that pause, so the resume
   # drains it first. This path never lifts an operator, label, or global hold.
-  # A confirmed pause with no recorded reason is a legacy entry; an answer
-  # resumed it before #2730 and still does.
+  defp message_resumes_pause?(_state, _entry, %{delivery_mode: :non_interrupting}), do: false
+
   defp message_resumes_pause?(state, entry, request) do
     if request.delivery_policy == :listener and Scheduler.routing() == :listener do
       case ListenerModes.get_mode(state, entry.identifier) do
@@ -297,9 +296,7 @@ defmodule Aiur.Orchestrator.OperatorMessages.Enqueue do
   defp no_hold?(state, entry),
     do: not PauseGuard.paused?(state) and not Aiur.Issue.paused?(Map.get(entry, :issue))
 
-  # Mirrors `enqueue_after_resume/5` for the `:deactivated → :working`
-  # transition. The fresh agent task spawned by `reactivate_issue/2`
-  # will pick up the queued Executor message when it boots.
+  # The reactivated worker reads the queued Executor message when it boots.
   defp enqueue_after_reactivate(state, running_entry, issue_identifier, text, request) do
     case TicketTransition.apply_effect(state, {:reactivate, running_entry}) do
       {{:ok, :reactivated}, next_state} ->
@@ -357,11 +354,13 @@ defmodule Aiur.Orchestrator.OperatorMessages.Enqueue do
             issue_identifier,
             text,
             queue_opts
+            |> Keyword.put(:delivery_mode, request.delivery_mode)
             |> Keyword.put(:origin, request.origin)
             |> Keyword.put(:actor, request.actor)
             |> Keyword.put(:turn_id, request.turn_id)
             |> Keyword.put(:action_id, request.action_id)
             |> Keyword.put(:correlation, request.correlation)
+            |> Keyword.put(:persist_across_restart?, request.persist_across_restart?)
           )
 
         finish_operator_enqueue(state, running_entry, attrs, request)
@@ -408,26 +407,20 @@ defmodule Aiur.Orchestrator.OperatorMessages.Enqueue do
   defp finish_operator_enqueue(state, running_entry, attrs, %{mode: :correlated} = request) do
     case AgentQueueStore.enqueue_correlated(state.queue_store, attrs, retry_failed: request.retry_failed) do
       {:ok, queue_store, item, status} ->
-        queue_store =
-          if status in [:accepted, :retried] do
-            Unread.broadcast_change(state.queue_store, queue_store, item.target_issue_identifier)
-            record_operator_queued_evidence(item)
-            Scheduler.notify_enqueued(%{state | queue_store: queue_store}, running_entry, item)
-          else
-            queue_store
-          end
-
-        next_state =
-          %{state | queue_store: queue_store}
-          |> maybe_replace_completed_runner(running_entry, item.delivery)
-          |> maybe_protect_correlated_item(item, status)
-
-        {{:ok, %{status: status, item: item}}, next_state}
+        CorrelatedEnqueue.finish(state, running_entry, queue_store, item, status,
+          record_evidence: &record_operator_queued_evidence/1,
+          notify_enqueued: &Scheduler.notify_enqueued/3,
+          replace_completed_runner: fn state, entry, delivery -> maybe_replace_completed_runner(state, entry, delivery) end,
+          protect_item: &maybe_protect_correlated_item/3
+        )
 
       {:error, _reason} = error ->
         {error, state}
     end
   end
+
+  defp enqueue_plain(queue_store, attrs, %{mode: :correlated, retry_failed: retry_failed}),
+    do: AgentQueueStore.enqueue_correlated(queue_store, attrs, retry_failed: retry_failed)
 
   defp enqueue_plain(queue_store, attrs, %{message_id: message_id}) when is_binary(message_id),
     do: AgentQueueStore.enqueue_idempotent(queue_store, Map.put(attrs, :message_id, message_id))

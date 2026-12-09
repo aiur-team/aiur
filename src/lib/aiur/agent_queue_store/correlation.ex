@@ -92,7 +92,8 @@ defmodule Aiur.AgentQueueStore.Correlation do
       delivery: item.delivery,
       action_id: item.action_id,
       correlation: item.correlation,
-      causal_refs: item.causal_refs
+      causal_refs: item.causal_refs,
+      persist_across_restart?: item.persist_across_restart?
     })
   end
 

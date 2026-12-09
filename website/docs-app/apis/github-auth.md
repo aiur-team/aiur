@@ -7,14 +7,26 @@
 | Comment commands and review-driven rework | Accepted only from configured trusted/daemon/bot accounts, the repository owner, or CODEOWNERS logins verified in the current refresh. |
 | Unresolvable CODEOWNERS | Failed teams contribute no members, including previously trusted members. Status/dashboard show the cause and age; sanitized comments remain visible to the Executor but untrusted bodies never enter agent digests or commands. Incomplete path ownership is unknown. |
 | The agent bot identity | Cannot trigger its own work; its state labels need a prior trusted triage or daemon queue action. |
-| The daemon identity | A daemon label event authorizes dispatch only when it matches a successful `aiur --todo` queue write recorded in daemon-private local state. The daemon login alone does not authorize dispatch; an unrecorded daemon event is treated like any other non-allowlisted label event. |
+| The daemon identity | A daemon label event authorizes dispatch when it matches a queue write recorded in daemon-private local state. `aiur --todo`, ready ticket intake, and orphan recovery of a previously authorized daemon claim can record that evidence. Without a receipt, the daemon login follows the rules for other non-allowlisted actors. |
 
+
+Dispatch alerts and idle rows in `aiur status` and `aiur agents` show the
+authorization source, actor, label event ID, and reason when available.
+
+`authorization_deferred` names a provenance check that could not complete, such as
+a budget hold or timeline request failure. Human-review, CI-wait, and error tickets
+carry a lifecycle wait.
+
+`provenance_unchecked` means the issue reached dispatch before a provenance
+check ran. Aiur logs these dispatch reasons when they change.
 
 A daemon-filed `experiment-analysis` ticket can dispatch after normal label authorization fails only when its body marker matches an **open local analysis request**, including a constant-time nonce check. The request must name that exact issue number and URL and record its daemon author login.
 
 The creator must also match the current daemon identity. Every actor adding or removing an `agent:*` label must be the daemon or configured agent bot; third-party or missing actors deny this fallback. Missing, unreadable, closed, or unattached local requests confer no trust.
 
 A corrective Command ticket uses the same creator and label-actor checks. Its exact issue number, URL and override marker must match a corrective-ticket link in the daemon’s durable Command journal. A copied marker or a ticket created before its link is persisted confers no trust.
+
+The [private held conversation flow](/concepts/conversations#private-held-starts) requires a local release receipt even when a trusted actor labels the backing issue. The receipt must match the issue number and URL.
 
 Registered local checks retain their owning process; a stopped owner cannot authorize dispatch.
 
@@ -118,24 +130,35 @@ See `docs/security/daemon-token-posture.md` in this repository for the full setu
 
 Governed `gh` calls run for at most 120 seconds. `AIUR_GH_CALL_TIMEOUT_SECONDS` may lower the cap. On timeout, the supervisor terminates child processes and exits 124; `gh run watch` and `gh pr checks --watch` share the limit. It sources its body from an anonymous pipe, so caller-writable `TMPDIR` cannot replace it.
 
-Before handoff, if the PR body has stale or invalid local-test evidence, the daemon checks `.aiur-runtime/tmp/pr.md` in the agent workspace. A regular file no larger than 1 MB is accepted only when it passes the PR body lint for the current PR head. Aiur applies it with the daemon credential and verifies the stored body before allowing handoff.
+If evidence is stale or an Aiur PR lacks a passing pre-PR receipt, the daemon checks `.aiur-runtime/tmp/pr.md` in the workspace. It accepts a regular file up to 1 MB that passes body lint for the current head. The daemon applies the staged body and verifies it on GitHub.
 
-Agent processes do **not** inherit `GITHUB_TOKEN` or `GH_TOKEN`. The daemon scrubs them from every agent environment and instead writes the bot PAT to a
-credential file (`~/.aiur/github-budget/agent-token`) that the `gh` guard
-reads.
+For `ci-wait` and `human-review`, an observed `Tested head` must match the PR head. A base merge creates a new head, even when the contribution is identical. Run `aiur pre-pr` and record its passing output for that head on Aiur PRs. The `pr body` CI check reports formatting errors.
 
-The wrapper injects the credential only into the real `gh` process it spawns
-for a governed call, for the duration of that call — never into the agent's
-environment and never into the sibling processes the wrapper launches.
+Marking a draft ready in GitHub can start CI. Aiur withholds its ready-for-review notification when the observed PR body names a different tested head or an Aiur PR lacks passing pre-PR lint evidence for that head. Once the body is refreshed, polling can announce the same head without another push.
 
-So `env | grep -i -E 'GITHUB_TOKEN|GH_TOKEN'` in an agent shell returns nothing, and a bare `curl` to `api.github.com` from an agent workspace is unauthenticated.
+The agent guards refuse local merges of the configured base and `gh pr update-branch` for approved PRs in the merge queue. The queue tests the merge with the current base, and pushing a base merge would remove the PR from the queue.
 
-This is a **policy boundary, not a capability boundary.** Agents run as the same OS user as the daemon, so an agent that deliberately goes looking can read the credential file, the shared budget database, or the operator keyring.
+Agent processes do **not** inherit `GITHUB_TOKEN` or `GH_TOKEN`. The daemon scrubs them from every agent environment, so `env | grep -i -E 'GITHUB_TOKEN|GH_TOKEN'` in an agent shell returns nothing and a bare `curl` to `api.github.com` from an agent workspace is unauthenticated. The guarded `gh auth token` is refused.
 
-What the file removes is the raw token from the *environment* of every agent
-process — where a dependency's build script, a `curl` one-liner, or a Node
-fetch would inherit it — and the broker ledger counts the governed calls, not
-every request a determined agent could make.
+`tracker.github.publication` decides who writes branches, pull requests, reviews and ticket comments. See [the configuration reference](/reference/configuration-tracker#tracker-github-publication).
+
+**`agent` (default).** The daemon writes the bot PAT to `~/.aiur/github-budget/agent-token`. The `gh` and `git` guards inject it only into the real process they spawn for one governed call.
+
+This is a **policy boundary, not a capability boundary**: agents run as the same OS user as the daemon, so an agent that goes looking can read the file.
+
+**`daemon`.** Agents get no credential and no credential path. Startup deletes the credential file and refuses to boot if it cannot.
+
+Agents call the `aiur_publish` tool instead. It pushes ticket branches, creates or updates draft PRs, reads the ticket PR's status, submits current-head COMMENT reviews, marks reviewed PRs ready, and writes issue comments.
+
+The daemon writes with its own `GITHUB_TOKEN` machine-user PAT, never the GitHub App installation token, because the App is a ruleset bypass actor. Without a PAT, publication refuses.
+
+Before pushing, the daemon validates the ticket branch, base and PR body, and imports the commit or patch into private staging. For a review it checks the PR head, submits the review and attaches its URL to the PR body.
+
+`aiur pre-pr` runs local gates without GitHub access; the daemon attaches that receipt after publication. Idle restacks have no agent credential file in this mode and do not push.
+
+Switching modes changes how every worker publishes. Pause dispatch, let active workers finish or stop them, change the key, restart Aiur, then resume. Workers started under one mode expect that mode.
+
+Public GitHub endpoints can be read anonymously over HTTP, but the `gh` CLI itself may require authentication even for public repositories; an unauthenticated `gh` read failure does not mean that public data is missing.
 
 | Path | Governed by the guard |
 | --- | --- |
@@ -144,6 +167,15 @@ every request a determined agent could make.
 | `gh`/`git` invoked by absolute path (`/usr/bin/gh`), or after a `PATH` reset | No — but unauthenticated, because the environment carries no token and the agent's `GH_CONFIG_DIR` is empty. |
 | Any direct-HTTP client — `curl`, `Req`, a Python script, a Node fetch | No — unauthenticated from an agent workspace. |
 | The daemon's own GitHub traffic | No — it runs as the daemon's own credential (the App installation token under App auth), a separate budget pool. |
+
+These controls do not provide OS isolation; the backend sandbox must keep
+operator config and keyrings outside agent-readable paths.
+
+## Development restart repair issues
+
+On a failed staged build, `aiurdev restart` uses the local operator’s `gh` credentials and the source checkout’s GitHub.com `origin`. It looks up the `release-fix` label and lists matching issues through REST, including closed issues, to find the exact commit SHA.
+
+It creates the label if needed, then creates one issue or adds a comment to the existing issue. The GitHub writes require issue access to the origin repository. If reporting fails, restart prints the failure and keeps the build’s nonzero exit status.
 
 ## Human-review base checks
 
@@ -163,11 +195,15 @@ A head pushed after approval is classified once per approved/new head pair by th
 
 A worker's `human-review` handback also reads the PR's approval (one GraphQL read, `approved_handoff`) and, when the approved commit is not the head, repeats the `approval_carry` reads on every such handback.
 
-The approval carries only when the contribution diff (merge base to head) is identical, context included; hunk positions may shift with base edits above them. Any conflict resolution does not carry. The PR body `Tested head` must name the new head.
+For a rework ticket with an open creator Command and no open PR, Aiur checks the open PR listing for replacements, then reads closed PRs on the ticket branch and searches for linked closed PRs. The latest PR must have a merge timestamp.
+
+The approval carries across merges and rebases when the contribution diff (merge base to head) is unchanged. The REST comparison checks changed lines and surviving context, allowing positions to shift with base edits. The PR body `Tested head` must name the new head.
+
+When GitHub caps the file list, Aiur fetches the pinned commits into a temporary bare repository and compares exact path, file mode, and object ID changes. A changed contribution needs review.
 
 A carried approval posts a PR comment and info alert. Other verdicts raise `stale_approved_pr_head`; unreadable comparisons count as changed.
 
-On a synchronize webhook, a changed approved contribution disarms auto-merge before the alert. Approve the new head to re-enable it.
+On a synchronize webhook or landing-watcher poll, a changed contribution dequeues an approved PR and disarms its auto-merge. Approve the new head to land it. The watcher reads each armed or queued head with no current approval once (`stale_approved_head`). [Agent review](/reference/merge-policy#agent-review) uses its own current-head evidence.
 
 If Aiur cannot read the approval state after two retries, it raises `landing_withdrawal_failed` for operator inspection. Trusted `CHANGES_REQUESTED` reviews also disarm auto-merge.
 
@@ -175,6 +211,8 @@ For the next 10 handoffs after rollout, record the tested PR head, observed base
 
 
 ## Cloudflare tunnel boundary
+
+For one tunnel serving several gateways, see [shared gateway ingress](/apis/github-webhooks#a-shared-gateway-ingress).
 
 Cloudflare is one example of webhook ingress — any HTTPS ingress that forwards only `/api/v1/github/webhook` works, and none is required: polling is the complete fallback; ingress is transport, not an API Aiur calls.
 

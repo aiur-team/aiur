@@ -65,14 +65,14 @@ defmodule Aiur.RecentMergeLegacyReplayTest do
     old_hash =
       merge
       |> Map.from_struct()
-      |> Map.drop([:commit_messages, :content_hash, :reconciled_ticket_ids, :issue_references])
+      |> Map.drop([:commit_messages, :content_hash, :reconciled_ticket_ids, :issue_references, :closing_issue_ids, :base_ref, :post_deploy_checks])
       |> :erlang.term_to_binary([:deterministic])
       |> then(&:crypto.hash(:sha256, &1))
       |> Base.encode16(case: :lower)
 
     merge
     |> RecentMerge.to_record()
-    |> Map.delete("commit_messages")
+    |> Map.drop(["commit_messages", "base_ref", "post_deploy_checks"])
     |> Map.put("content_hash", old_hash)
   end
 end

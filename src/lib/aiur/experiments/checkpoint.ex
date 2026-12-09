@@ -2,6 +2,8 @@ defmodule Aiur.Experiments.Checkpoint do
   @moduledoc false
   alias Aiur.Experiments.{Journal, Paths, Persistence, Reader, Schema, Snapshot, WindowData}
 
+  alias Aiur.Experiments.Packs.DeliverySpeed.TicketFlow
+
   @spec safe_run(String.t(), DateTime.t(), map()) :: {:ok, map()} | {:error, term()}
   def safe_run(id, now, context) do
     result = protected_run(id, now, context)
@@ -165,6 +167,7 @@ defmodule Aiur.Experiments.Checkpoint do
     known = MapSet.new(existing, &{&1["metric"], &1["observation"]["unit_id"]})
 
     metrics
+    |> Enum.reject(fn {ref, _metric} -> TicketFlow.window_relative?(ref) end)
     |> Enum.sort_by(&elem(&1, 0))
     |> Enum.flat_map(fn {ref, metric} ->
       for row <- metric["observations"], finished?(row), not MapSet.member?(known, {ref, row["unit_id"]}) do

@@ -94,10 +94,35 @@ defmodule Aiur.GitHub.EventSourcePolicy do
   defp authoritative_merge_topic?(topic), do: String.ends_with?(topic, ".pr.merged")
 
   @impl true
+  def self_authored?(_topic, _actor, %{ticket_input: :comment, ticket_intake_notice?: true}), do: false
+
+  def self_authored?(_topic, actor, %{ticket_input: :description} = payload) when is_binary(actor) do
+    agent_or_bot?(actor) or
+      (Map.get(payload, :description_edit_receipt?) == true and agent_account?(actor)) or
+      (not GitHubConfig.single_account?() and bot_self_loop?(actor))
+  end
+
+  def self_authored?(_topic, actor, %{ticket_input: _} = payload) when is_binary(actor) do
+    agent_or_bot?(actor) or aiur_authored_flag(payload) == true or
+      (bot_self_loop?(actor) and ours_by_provenance?(payload))
+  end
+
   def self_authored?(topic, actor, payload),
     do:
       bot_self_loop?(actor) and not authoritative_merge_topic?(topic) and
         ours_by_provenance?(payload)
+
+  defp agent_or_bot?(actor) do
+    String.ends_with?(String.downcase(actor), "[bot]") or
+      (not GitHubConfig.single_account?() and agent_account?(actor))
+  end
+
+  defp agent_account?(actor) do
+    case GitHubConfig.bot_account() do
+      login when is_binary(login) -> String.downcase(actor) == String.downcase(login)
+      _ -> false
+    end
+  end
 
   # Separate-account mode: the author login *is* the proof, so nothing further
   # is asked and every gate decision is byte-for-byte what it was before.

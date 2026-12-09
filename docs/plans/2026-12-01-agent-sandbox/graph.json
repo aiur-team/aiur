@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "capstone": "AS-016",
+  "tickets": [
+    {"id": "AS-001", "title": "Create standalone AgentSandbox package contracts", "lane": "package-core", "complexity": 3, "depends_on": [], "serializes_with": [], "suggested_after": [], "gates": [], "tracker": null},
+    {"id": "AS-002", "title": "Harden daemon Git operations in agent checkouts", "lane": "hardening", "complexity": 3, "depends_on": ["AS-001"], "serializes_with": [], "suggested_after": [], "gates": [], "tracker": null},
+    {"id": "AS-003", "title": "Replace agent environment denylist with explicit allowlist", "lane": "hardening", "complexity": 3, "depends_on": ["AS-001"], "serializes_with": [], "suggested_after": [], "gates": [], "tracker": null},
+    {"id": "AS-004", "title": "Authenticate Claude REPL lifecycle hook endpoint", "lane": "hook-auth", "complexity": 2, "depends_on": [], "serializes_with": [], "suggested_after": [], "gates": [], "tracker": null},
+    {"id": "AS-005", "title": "Scope review-thread tools to the agent’s own PR", "lane": "hook-auth", "complexity": 2, "depends_on": [], "serializes_with": [], "suggested_after": [], "gates": [], "tracker": null},
+    {"id": "AS-006", "title": "Bound worker and build process resources", "lane": "resource-limits", "complexity": 3, "depends_on": ["AS-001"], "serializes_with": [], "suggested_after": [], "gates": [], "tracker": null},
+    {"id": "AS-007", "title": "Stop executing ticket-branch scripts as host hooks", "lane": "hardening", "complexity": 2, "depends_on": [], "serializes_with": [], "suggested_after": [], "gates": [], "tracker": null},
+    {"id": "AS-008", "title": "Implement Linux bubblewrap jail policy and preflight", "lane": "linux-jail", "complexity": 4, "depends_on": ["AS-001"], "serializes_with": [], "suggested_after": [], "gates": ["GATE-001"], "tracker": null},
+    {"id": "AS-009", "title": "Implement macOS Seatbelt jail policy", "lane": "macos-jail", "complexity": 3, "depends_on": ["AS-001"], "serializes_with": [], "suggested_after": [], "gates": ["GATE-001"], "tracker": null},
+    {"id": "AS-010", "title": "Wire jailed launcher into local, SSH and REPL worker starts", "lane": "linux-jail", "complexity": 4, "depends_on": ["AS-006", "AS-008", "AS-009"], "serializes_with": [], "suggested_after": [], "gates": [], "tracker": null},
+    {"id": "AS-011", "title": "Restrict mounted profiles and daemon-private paths", "lane": "security-boundary", "complexity": 3, "depends_on": ["AS-008", "AS-010"], "serializes_with": [], "suggested_after": [], "gates": [], "tracker": null},
+    {"id": "AS-012", "title": "Move merge authorization into daemon-side identity", "lane": "security-boundary", "complexity": 3, "depends_on": ["AS-003", "AS-010"], "serializes_with": [], "suggested_after": [], "gates": [], "tracker": null},
+    {"id": "AS-013", "title": "Add deny-by-default egress proxy and narrow daemon socket", "lane": "security-boundary", "complexity": 4, "depends_on": ["AS-010", "AS-011"], "serializes_with": [], "suggested_after": [], "gates": ["GATE-002"], "tracker": null},
+    {"id": "AS-014", "title": "Make shared caches read-only with per-sandbox overlays", "lane": "security-boundary", "complexity": 3, "depends_on": ["AS-010"], "serializes_with": [], "suggested_after": [], "gates": [], "tracker": null},
+    {"id": "AS-015", "title": "Use executor-scoped HTTP token; reserve cookie for break-glass", "lane": "security-boundary", "complexity": 3, "depends_on": ["AS-004", "AS-010", "AS-011"], "serializes_with": [], "suggested_after": [], "gates": [], "tracker": null},
+    {"id": "AS-016", "title": "Prove end-to-end default confinement and operational handoff", "lane": "integration", "complexity": 3, "depends_on": ["AS-002", "AS-003", "AS-004", "AS-005", "AS-006", "AS-007", "AS-010", "AS-011", "AS-012", "AS-013", "AS-014", "AS-015"], "serializes_with": [], "suggested_after": [], "gates": [], "tracker": null}
+  ],
+  "contains": [
+    {"parent": "feature:agent-sandbox", "children": ["AS-001", "AS-002", "AS-003", "AS-004", "AS-005", "AS-006", "AS-007", "AS-008", "AS-009", "AS-010", "AS-011", "AS-012", "AS-013", "AS-014", "AS-015", "AS-016"]}
+  ]
+}

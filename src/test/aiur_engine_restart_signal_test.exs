@@ -137,7 +137,7 @@ defmodule AiurEngineRestartSignalTest do
     refute out =~ "aborted before stop"
   end
 
-  test "restart --keep-agents still refuses when the daemon is up but the preflight fails", %{tmp: tmp, events: events} do
+  test "restart --keep-agents stops and boots plainly when preflight is unavailable", %{tmp: tmp, events: events} do
     {out, status} =
       run_sourced_engine(
         """
@@ -145,16 +145,17 @@ defmodule AiurEngineRestartSignalTest do
         prepare_distribution() { :; }
         resolve_control_identity_from_records() { :; }
         probe_node_liveness() { printf up; }
-        run_control_rpc() { echo 'handoff RPC unavailable'; return 1; }
-        cmd_stop() { echo STOP >>"$EVENTS"; }
-        dispatch_run() { echo START >>"$EVENTS"; }
-        cmd_restart --keep-agents --no-build
+        run_control_rpc() { echo 'handoff RPC unavailable' >&2; return 1; }
+        cmd_stop() { echo "STOP:${AIUR_RESTART_HANDOFF_ID:-none}:${AIUR_RESTART_WITHOUT_HANDOFF:-0}" >>"$EVENTS"; }
+        dispatch_run() { echo "START:${AIUR_RESTART_WITHOUT_HANDOFF:-0}" >>"$EVENTS"; }
+        cmd_restart --keep-agents --allow-plain-fallback --no-build
         """,
         [{"EVENTS", events}, {"TMPDIR", tmp}]
       )
 
-    assert status != 0
-    assert out =~ "restart --keep-agents aborted before stop: handoff preflight failed"
-    refute File.exists?(events)
+    assert status == 0, out
+    assert out =~ "handoff RPC unavailable"
+    assert out =~ "falling back to a plain restart"
+    assert events(events) == ["STOP:none:1", "START:1"]
   end
 end

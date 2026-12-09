@@ -21,6 +21,7 @@ defmodule Aiur.BuildQueue.CapabilityProvider do
   # which dialyzer would reject as an unreachable case clause.
   @queue_states %{
     running: %{state: :available},
+    initializing: %{state: :unavailable, reason: :initializing},
     disabled: %{state: :unavailable, reason: :disabled},
     unsupported_tracker: %{state: :unavailable, reason: :unsupported_tracker},
     store_unavailable: %{state: :unavailable, reason: :store_unavailable},

@@ -71,6 +71,9 @@ defmodule Aiur.Orchestrator.StaleOwnerTest do
     identifier = "SO-#{System.unique_integer([:positive])}"
     {state, issue} = running(identifier)
     read = fn _, _, _ -> {:ok, %{record: @record, oid: "x", repository_id: "r"}} end
+    # The application's fence is always up; swap it for one with a stubbed ref read.
+    :ok = Supervisor.terminate_child(Aiur.Supervisor, Fence)
+    on_exit(fn -> {:ok, _} = Supervisor.restart_child(Aiur.Supervisor, Fence) end)
     start_supervised!({Fence, read_fun: read, notify: fn _, _ -> :ok end})
     :ok = Fence.register(issue, @record)
     assert {:ok, _} = Fence.check(identifier)

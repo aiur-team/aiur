@@ -90,7 +90,6 @@ defmodule Aiur.BuildQueue.ServerTest do
   test "server answers while a cache-miss blocker hydration is blocked" do
     Process.register(self(), BlockingHydrationTracker)
     assert Process.whereis(BlockingHydrationTracker) == self()
-
     fixture()
     snapshot(["1", "2", "3"])
     pid = server(tracker: BlockingHydrationTracker)
@@ -99,7 +98,6 @@ defmodule Aiur.BuildQueue.ServerTest do
     assert :sys.get_state(pid).native_blockers == %{"1" => {:unknown, :blockers_not_observed}, "2" => {:unknown, :blockers_not_observed}, "3" => {:unknown, :blockers_not_observed}}
     cap = settings(true).tracker.github.max_inflight_per_endpoint
     assert MapSet.size(:sys.get_state(pid).blocker_refreshes.in_flight) == cap
-
     assert_receive {:hydration_started, first_hydration}, 500
     assert_receive {:hydration_started, second_hydration}, 500
     refute_receive {:hydration_started, _}, 20
@@ -183,7 +181,7 @@ defmodule Aiur.BuildQueue.ServerTest do
     refute_received {:scheduled, ^pid, _, _}
   end
 
-  test "store failure leaves neutral protected hints and no timers" do
+  test "store failure leaves neutral protected hints and only schedules the store retry" do
     update(:document, {:error, :corrupt})
     pid = server()
     assert GenServer.call(pid, :status) == :store_unavailable
@@ -191,6 +189,7 @@ defmodule Aiur.BuildQueue.ServerTest do
     assert :ets.info(Hints.table_name(), :protection) == :protected
     assert Hints.sort_key("1") == {0, 0}
     refute Hints.held?("1")
+    assert_received {:scheduled, ^pid, {:retry_store, _}, 1_000}
     refute_received {:scheduled, ^pid, _, _}
   end
 
@@ -250,12 +249,10 @@ defmodule Aiur.BuildQueue.ServerTest do
     pid = server(name: Server, clock: fn -> System.system_time(:millisecond) end)
     boot(pid)
     assert :sys.get_state(pid).phase == :ready
-
     assert :ok = Aiur.BuildQueue.add(["2897"], "e2e")
     assert :ok = Aiur.BuildQueue.add(["2898"], "e2e", after: "2897")
     assert {:ok, labels, _observed_at} = Boundary.open_issue_labels(60_000)
     assert Map.keys(labels) |> Enum.sort() == ["2897", "2898"]
-
     stored = Agent.get(Boundary, & &1.document) |> elem(1)
     assert Enum.map(stored.items, & &1.issue_id) == ["2897", "2898"]
     assert stored.edges == [%Model.Edge{prerequisite: "2897", dependent: "2898", source: :list}]
@@ -331,11 +328,15 @@ defmodule Aiur.BuildQueue.ServerTest do
     GenServer.call(pid, :status)
     assert Hints.held?("1")
     assert Hints.held?("2")
-    snapshot(["1", "2", "3"], [])
-    assert :ok = Aiur.BuildQueue.reconcile_now()
-    {^pid, message, 2_000} = scheduled()
-    send(pid, message)
-    GenServer.call(pid, :status)
+
+    for _ <- 1..2 do
+      snapshot(["1", "2", "3"], [])
+      assert :ok = Aiur.BuildQueue.reconcile_now()
+      {^pid, message, 2_000} = scheduled()
+      send(pid, message)
+      GenServer.call(pid, :status)
+    end
+
     assert :ets.tab2list(Hints.table_name()) == []
     stop_supervised!(Server)
     assert :ets.whereis(Hints.table_name()) == :undefined

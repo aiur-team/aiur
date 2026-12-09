@@ -1,14 +1,14 @@
 defmodule Aiur.BuildQueue.ReadModel do
   @moduledoc "Version 1 queue view from held reconciliation evidence and cached native blocker facts."
   alias Aiur.BuildQueue.Model.Edge
-  alias Aiur.BuildQueue.{Progress, Readiness, SetSummary, Settings}
-  alias Aiur.BuildQueue.ReadModel.{Eligibility, NativeBlockers, SetSources}
+  alias Aiur.BuildQueue.{PendingWrites, Progress, Readiness, SetSummary, Settings}
+  alias Aiur.BuildQueue.ReadModel.{Eligibility, ItemEvidence, NativeBlockers, SetSources}
   alias Aiur.BuildQueue.Sources.{BuildOrder, ProjectionRead}
 
   @spec build(map()) :: map()
   def build(state) do
     now = state.clock.()
-    document = state.document || %{queues: [], items: [], edges: [], latches: []}
+    document = state.document || %{queues: [], items: [], edges: [], intents: [], latches: []}
     projection = Map.get(state, :build_order_projection, BuildOrder.projection())
 
     build_orders =
@@ -23,7 +23,8 @@ defmodule Aiur.BuildQueue.ReadModel do
       state: state,
       document: document,
       now: now,
-      observations: Map.get(state, :observations, %{})
+      observations: Map.get(state, :observations, %{}),
+      pending_writes: PendingWrites.list(Map.put_new(document, :intents, []))
     }
 
     context = Map.put(context, :tracker_source, tracker_source(context))
@@ -61,12 +62,17 @@ defmodule Aiur.BuildQueue.ReadModel do
       instance: System.get_env("AIUR_INSTANCE_KEY"),
       snapshot: %{captured_at: DateTime.from_unix!(now, :millisecond)},
       status: state.status,
-      build_queue: %{build_order_source: BuildOrder.available?(projection)},
+      build_queue: store_details(state, BuildOrder.available?(projection)),
       sources: Map.put(sources, "tracker_observation", context.tracker_source),
       queues: queues,
       order: order_summary(queues, state)
     }
   end
+
+  defp store_details(%{status: :store_unavailable, store_retry: %{reason: reason, at: at}}, available?),
+    do: %{build_order_source: available?, store_retry: %{last_error: inspect(reason), next_retry_at: at}}
+
+  defp store_details(_state, available?), do: %{build_order_source: available?}
 
   @doc "Returns startable focus members only while lower-ranked work holds a claim."
   @spec focus_starvation([map()]) :: {:starved, [pos_integer()]} | :clear
@@ -320,7 +326,8 @@ defmodule Aiur.BuildQueue.ReadModel do
     do: item(member, %{state: :unknown, verdict: {:unknown, [:not_reconciled]}, rank: nil}, context)
 
   defp item(member, projection, context) do
-    projection = fresh_projection(projection, context)
+    {projection, carried_at} = ItemEvidence.carry(projection, member.issue_id, context.state, context.tracker_source.freshness == :current)
+    projection = fresh_projection(projection, carried_at, context)
 
     prerequisites = prerequisites(member.issue_id, context) ++ native_prerequisites(member.issue_id, context)
 
@@ -337,12 +344,14 @@ defmodule Aiur.BuildQueue.ReadModel do
       position: member.position,
       state: state,
       reason: reason,
-      verdict: verdict,
+      verdict: ItemEvidence.verdict(verdict, carried_at),
       prerequisites: prerequisites,
       downstream_open: if(projection.rank, do: -elem(projection.rank, 0)),
       rank: projection.rank,
       promoted_at: member.promoted_at,
-      attention: attention(member.issue_id, context.document.latches)
+      attention: attention(member.issue_id, context.document.latches),
+      stale: ItemEvidence.stale(carried_at, context.now),
+      pending_write: ItemEvidence.pending_write(member.issue_id, context.pending_writes, context.now)
     }
   end
 
@@ -361,7 +370,9 @@ defmodule Aiur.BuildQueue.ReadModel do
   defp waiting_state(state), do: state
 
   defp native_prerequisites(id, context) do
-    case Map.get(Map.get(context.state, :native_blockers, %{}), id) do
+    closed? = match?(%{open?: false}, Map.get(context.observations, id))
+
+    case if(closed?, do: nil, else: Map.get(Map.get(context.state, :native_blockers, %{}), id)) do
       {:ok, blockers} ->
         Enum.map(blockers, fn blocker ->
           %{
@@ -393,7 +404,10 @@ defmodule Aiur.BuildQueue.ReadModel do
     end
   end
 
-  defp fresh_projection(projection, context) do
+  # A carried projection keeps its state and rank; `stale` on the item says how old they are.
+  defp fresh_projection(projection, carried_at, _context) when is_integer(carried_at), do: projection
+
+  defp fresh_projection(projection, nil, context) do
     cond do
       context.tracker_source.freshness != :current ->
         %{

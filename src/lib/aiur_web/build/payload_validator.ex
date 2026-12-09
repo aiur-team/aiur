@@ -22,8 +22,8 @@ defmodule AiurWeb.Build.PayloadValidator do
   def validate(message) do
     optional =
       case message["kind"] do
-        "ticket" -> ~w(row control chat by_you_at)
-        "snapshot" -> ~w(icons unavailable_rows)
+        "ticket" -> ~w(row control chat by_you_at lifecycle_status)
+        "snapshot" -> ~w(icons unavailable_rows remaining_work)
         _ -> []
       end
 

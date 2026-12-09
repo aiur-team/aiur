@@ -26,6 +26,13 @@ defmodule Aiur.MergePolicyCLI do
       end
 
     IO.puts(status_line(policy, role, state, landing))
+    IO.puts(queue_line(landing, System.system_time(:millisecond)))
+    IO.puts("REVIEW POLICY " <> Aiur.ReviewPolicy.describe(Aiur.ReviewPolicy.effective(policy)))
+
+    Enum.each(Aiur.ReviewPolicy.ticket_overrides(policy), fn {_ticket, effective} ->
+      IO.puts("REVIEW POLICY " <> Aiur.ReviewPolicy.describe(effective))
+    end)
+
     IO.puts(leader_status_line(RepositoryLeader.status()))
   end
 
@@ -36,6 +43,27 @@ defmodule Aiur.MergePolicyCLI do
   defp status_line(policy, role, state, landing) do
     "MERGE POLICY ci=#{policy.ci} local_tests=#{policy.local_tests}#{labels(policy)} role=#{role} repo_global_off=#{disabled(role)} main_watch=#{watch(policy, role)} watcher=#{state.watcher}#{watch_error(state)} landing_watcher=#{landing.watcher}#{main(policy, state)}"
   end
+
+  @doc false
+  @spec queue_line(map(), integer()) :: String.t()
+  def queue_line(%{queue_head: %{"state" => "empty", "observed_at_ms" => observed}}, now),
+    do: "MERGE QUEUE empty observed=#{age(observed, now)} ago"
+
+  def queue_line(%{queue_head: %{"number" => number, "state" => state} = entry}, now) do
+    actions =
+      case entry["actions"] do
+        [] -> "none"
+        statuses when is_list(statuses) -> Enum.join(statuses, ",")
+        _ -> "unknown"
+      end
+
+    "MERGE QUEUE head=##{number} state=#{state || "unknown"} age=#{age(entry["enqueued_at_ms"], now)} actions=#{actions} observed=#{age(entry["observed_at_ms"], now)} ago"
+  end
+
+  def queue_line(_landing, _now), do: "MERGE QUEUE unavailable"
+
+  defp age(timestamp, now) when is_integer(timestamp), do: "#{div(max(now - timestamp, 0), 1_000)}s"
+  defp age(_, _), do: "unknown"
 
   defp labels(%{ci: "wait", full_ci_labels: ["main-fix"]}), do: ""
   defp labels(policy), do: " full_ci=[#{Enum.join(policy.full_ci_labels, ",")}]"

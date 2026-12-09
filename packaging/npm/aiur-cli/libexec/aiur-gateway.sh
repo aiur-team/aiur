@@ -7,6 +7,42 @@ gateway_ttl_seconds() {
 }
 gateway_rpc_string() { printf 'Base.decode64!("%s")' "$(encode_control_value "$1")"; }
 
+cmd_doctor() {
+  local status=0
+  bash "$engine_dir/aiur-mise-doctor" "$@" || status=$?
+  if [ "$#" -eq 0 ] || { [ "$#" -eq 1 ] && [ "$1" = --repair ]; }; then
+    doctor_gateway_peers
+  fi
+  return "$status"
+}
+
+doctor_gateway_peers() {
+  local file records name url pid
+  local -a probes=()
+  file="$(remote_registry_path)"
+  [ -e "$file" ] || return 0
+  records="$(LC_ALL=C awk -f "$engine_dir/engine/registry.awk" -v target="@doctor" -v display="$AIUR_REMOTE_REGISTRY_DISPLAY" "$file")" || return 0
+  while IFS=$'\t' read -r name url; do
+    [ -n "$name" ] || continue
+    if [ "$url" = inbound-only ]; then
+      printf 'gateway %s: inbound-only; reachability not checked\n' "$name"
+      continue
+    fi
+    if ! command -v curl >/dev/null; then
+      printf 'gateway %s: reachability not checked (curl missing)\n' "$name" >&2
+      continue
+    fi
+    (
+      load_remote_instance "$name" && validate_remote_url "$name" "$url" && remote_tls_pin_args || exit 0
+      if ! gateway_curl "$AIUR_REMOTE_URL/api/v1/gateway/hello" >/dev/null; then
+        printf 'gateway %s: peer registered but unreachable\n' "$name" >&2
+      fi
+    ) &
+    probes+=("$!")
+  done <<<"$records"
+  for pid in "${probes[@]}"; do wait "$pid" || true; done
+}
+
 # Called before the remote allowlist check: a grant change aimed at another gateway is refused here, exit 64.
 ensure_gateway_grants_local() {
   [ "${1:-}" = gateway ] || return 0
@@ -54,12 +90,19 @@ gateway_collect() {
   rm -rf -- "$result_dir"
 }
 
+# @cli-reference aiur gateway prove SUITE [--capture FILE] [--peer NAME] | Run gateway proof probes and write redacted evidence. | aiur gateway prove ownership --capture soak.json
+cmd_gateway_prove() {
+  command -v bun >/dev/null 2>&1 || { echo "aiur: gateway prove requires Bun on PATH" >&2; return 69; }
+  bun "$engine_dir/proof/main.ts" "$engine_dir/aiur-engine.sh" "$@"
+}
+
 cmd_gateway() {
   local verb="${1:-}" peer="" port="" categories="" json=0 full=0 arg opts item data list="" ttl="" url="" pin="" name="" token_file="" apply=0 from_key=""
   [ "$#" -gt 0 ] && shift
   case "$verb" in
+    prove) cmd_gateway_prove "$@"; return $? ;;
     permissions | grant | revoke | trust | discover | list | status | reload | invite | join | register | remove | rotate | migrate-state) ;;
-    *) gateway_usage_error 'gateway requires permissions, grant, revoke, trust, discover, list, status, reload, invite, join, register, remove, rotate or migrate-state' ;;
+    *) gateway_usage_error 'gateway requires permissions, grant, revoke, trust, discover, list, status, reload, invite, join, register, remove, rotate, migrate-state or prove' ;;
   esac
   while [ "$#" -gt 0 ]; do
     arg="$1"

@@ -32,7 +32,7 @@ ensure_remote_command_allowed() {
   local command="${1:-run}"
 
   case "$command" in
-    --todo | status | usage | capacity | agents | accounts | command | commands | executor-ack | executor-claim-decision | executor-release-decision | executor-answer | executor-escalate | executor-reclassify | executor-moot | units | queue | lane | epic | feature | build-orders | analytics | github-cost | experiments | capabilities | ticket-usage | github-usage | alerts | executor-sweep | watch | executor-wait | executor-emit | notify | executor-subscribe | executor-unsubscribe | executor-subscriptions | executor-roster | executor-session | executor-fast-forward | executor-claim | executor-release | executor-revoke | config | set | pause | resume | park | take | release | reset-budget | workspace-recover | message | listen-mode | redispatch | rework | ticket | operator-relay-answer)
+    --todo | status | usage | capacity | agents | accounts | command | commands | ledger | executor-ack | executor-claim-decision | executor-release-decision | executor-answer | executor-escalate | executor-reclassify | executor-moot | units | queue | lane | epic | feature | build-orders | analytics | github-cost | experiments | workflows | capabilities | ticket-usage | github-usage | retention | alerts | executor-sweep | watch | executor-wait | executor-emit | notify | executor-subscribe | executor-unsubscribe | executor-subscriptions | executor-roster | executor-session | executor-fast-forward | executor-claim | executor-release | executor-revoke | config | set | pause | resume | park | blocker | take | release | reset-budget | workspace-recover | message | listen-mode | redispatch | rework | ticket | operator-relay-answer)
       ;;
     history)
       [ "${2:-}" = label-writes ] || { echo "aiur: history export is local to the instance's host" >&2; return 64; }
@@ -98,7 +98,8 @@ ensure_remote_command_allowed() {
 }
 
 remote_registry_path() {
-  printf '%s/.aiur/remote-instances.yaml' "${HOME:?HOME is required}"
+  # Gateway proof subprocesses can exercise selector behavior on a private registry.
+  printf '%s\n' "${AIUR_PROOF_REGISTRY_FILE:-${HOME:?HOME is required}/.aiur/remote-instances.yaml}"
 }
 
 load_remote_instance() {
@@ -108,6 +109,7 @@ load_remote_instance() {
   AIUR_REMOTE_TOKEN_KIND=""
   AIUR_REMOTE_TOKEN_REF=""
   AIUR_REMOTE_GATEWAY_ID=""
+  AIUR_REMOTE_INSTANCE_KEY=""
   AIUR_REMOTE_LABEL=""
   AIUR_REMOTE_TLS_PIN=""
 
@@ -132,6 +134,7 @@ load_remote_instance() {
     case "$key" in
       url) AIUR_REMOTE_URL="$value" ;;
       gateway_id) AIUR_REMOTE_GATEWAY_ID="$value" ;;
+      instance_key) AIUR_REMOTE_INSTANCE_KEY="$value" ;;
       label) AIUR_REMOTE_LABEL="$value" ;;
       tls_pin_sha256) AIUR_REMOTE_TLS_PIN="$value" ;;
       inbound_only)
@@ -324,15 +327,30 @@ remote_build_label() {
   fi
 }
 
+remote_protection_refusal() {
+  local status=0
+  gateway_check_protected "$1" false >/dev/null 2>&1 || status=$?
+  case "$status" in
+    0) ;;
+    77) printf 'protected_instance' ;;
+    *) printf 'gateway_protection_unavailable' ;;
+  esac
+}
+
 run_remote_rpc_with_timeout() {
   local expression="$1" name="$AIUR_REMOTE_INSTANCE" runtime token timeout_seconds timeout_ms curl_timeout
   local request_file response_file http_status curl_status=0 curl_pid output code reason detail required_scope build rpc_status=0 request_id
 
   if [ "$name" = all ]; then run_remote_all_rpc "$expression"; return $?; fi
+  local AIUR_REMOTE_MAX_SCOPE="${AIUR_REMOTE_MAX_SCOPE:-write}" protection=""
 
   validate_remote_instance_name || return $?
   load_remote_instance "$name" || return $?
   validate_remote_url "$name" "$AIUR_REMOTE_URL" || return $?
+  if [ "$AIUR_REMOTE_MAX_SCOPE" = write ] && [ -n "$AIUR_REMOTE_INSTANCE_KEY" ]; then
+    protection="$(remote_protection_refusal "$AIUR_REMOTE_INSTANCE_KEY")"
+    [ -z "$protection" ] || AIUR_REMOTE_MAX_SCOPE=read
+  fi
   load_remote_token "$name" || return $?
   remote_tls_pin_args || return $?
   token="$AIUR_REMOTE_TOKEN"
@@ -414,9 +432,18 @@ run_remote_rpc_with_timeout() {
         rpc_status=77
         ;;
       403)
-        required_scope="$(remote_json_field "$response_file" "error.required_scope" 2>/dev/null || true)"
-        [ -n "$required_scope" ] || required_scope="required"
-        control_rpc_say "aiur: $(control_command_label) requires $required_scope scope on $name"
+        code="$(remote_json_field "$response_file" "error.code" 2>/dev/null || true)"
+        if [ "$code" = scope_denied ] && [ -n "$protection" ]; then code="$protection"; fi
+        case "$code" in
+          protected_instance | gateway_protection_unavailable)
+            control_rpc_say "aiur: $code: $(control_command_label) refused on $name"
+            ;;
+          *)
+            required_scope="$(remote_json_field "$response_file" "error.required_scope" 2>/dev/null || true)"
+            [ -n "$required_scope" ] || required_scope="required"
+            control_rpc_say "aiur: $(control_command_label) requires $required_scope scope on $name"
+            ;;
+        esac
         rpc_status=77
         ;;
       422)
@@ -424,7 +451,12 @@ run_remote_rpc_with_timeout() {
         reason="$(remote_json_field "$response_file" "error.reason" 2>/dev/null || true)"
         detail="$(remote_json_field "$response_file" "error.detail" 2>/dev/null || true)"
         rpc_status=64
-        if [ -n "$request_id" ] && [ "$code" = "parse_error" ]; then
+        if [ -n "${AIUR_EXECUTOR_REPORT_FALLBACK:-}" ] && { [ "$reason" = "option_not_allowed" ] || [ "$reason" = "unknown_on_build" ]; }; then
+          local fallback="$AIUR_EXECUTOR_REPORT_FALLBACK"
+          remote_rpc_finish 0 "$request_file" "$response_file"
+          AIUR_EXECUTOR_REPORT_FALLBACK="" run_remote_rpc_with_timeout "$fallback"
+          return $?
+        elif [ -n "$request_id" ] && [ "$code" = "parse_error" ]; then
           aiur_remote_v1_retry "$name" "$expression"; rpc_status=$?
         elif [ "$reason" = "unknown_on_build" ] || [ "$reason" = "option_not_allowed" ]; then
           control_rpc_say "aiur: $(control_command_label) is unsupported on $name ($(remote_build_label "$response_file"))"

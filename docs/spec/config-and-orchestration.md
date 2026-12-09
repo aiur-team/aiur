@@ -95,7 +95,6 @@ not require recognizing or validating extension fields unless that extension is 
 - `agent.max_concurrent_agents`: integer, default `10`
 - `agent.max_turns`: integer, default `20`
 - `agent.max_retry_backoff_ms`: integer, default `300000` (5m)
-- `agent.max_concurrent_agents_by_state`: map of positive integers, default `{}`
 - `codex.command`: shell command string, default `codex app-server`
 - `codex.approval_policy`: Codex `AskForApproval` value, default implementation-defined
 - `codex.thread_sandbox`: Codex `SandboxMode` value, default implementation-defined
@@ -271,12 +270,8 @@ Global limit:
 
 - `available_slots = max(max_concurrent_agents - running_count, 0)`
 
-Per-state limit:
-
-- `max_concurrent_agents_by_state[state]` if present (state key normalized)
-- otherwise fallback to global limit
-
-The runtime counts issues by their current tracked state in the `running` map.
+There is no per-state limit. `agent.max_concurrent_agents_by_state` was retired with the Beads-style lifecycle (#8626);
+a workflow that still sets it loads and ignores it.
 
 ### 8.4 Retry and Backoff
 

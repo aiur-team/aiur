@@ -52,7 +52,7 @@ defmodule Aiur.Claude.ReplAgentTest do
     receive_barrier({:tmux_mock_out, cmd})
     assert String.starts_with?(cmd, "new-window -d -n aiur-repl-test")
     assert String.contains?(cmd, "-e BASH_ENV= -e ENV= -e ZDOTDIR=/dev/null")
-    assert String.contains?(cmd, "exec claude")
+    assert String.contains?(cmd, "-n 10 claude")
     assert String.contains?(cmd, "--model 'claude-opus-4-8'")
     assert String.contains?(cmd, "--effort 'max'")
     refute String.contains?(cmd, "--remote-control")

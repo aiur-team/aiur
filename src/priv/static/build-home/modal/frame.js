@@ -13,7 +13,7 @@ export function registerBody(kind, fn) {
   bodies.set(kind, fn); fx[key] = fn; return () => bodies.delete(kind);
 }
 export const bodyRenderer = kind => bodies.get(kind);
-let id = null, originId = null, pendingTimer = null;
+let id = null, originId = null, pendingTimer = null, noticeVersion = 0;
 export const onModalClose = fn => { closers.add(fn); return () => closers.delete(fn); };
 const shown = () => $('#tk-backdrop')?.classList.contains('show');
 function cleanup() {
@@ -60,9 +60,14 @@ function error(nextId, state, reason) {
   $('#tk-body').replaceChildren(); show(); remember(nextId);
 }
 function notice(event, payload) {
-  const req = MS.req, life = ctx.life;
+  const req = MS.req, life = ctx.life, version = ++noticeVersion;
   if (ctx.socket === 'up') ctx.push(event, payload).then(reply => {
-    if (req === MS.req && life === ctx.life && !life.disposed && event === 'open-ticket' && reply?.kind === 'ticket') controlMessage({ ...reply, kind: 'control', id: payload.id });
+    if (req !== MS.req || version !== noticeVersion || life !== ctx.life || life.disposed || event !== 'open-ticket' || reply?.kind !== 'ticket') return;
+    controlMessage({ ...reply, kind: 'control', id: payload.id });
+    if (MS.t?.id === payload.id && Object.hasOwn(reply, 'lifecycle_status')) {
+      MS.t = { ...MS.t, lifecycle_status: reply.lifecycle_status };
+      renderHead(MS.t);
+    }
   }).catch(() => {
     if (ctx.root) ctx.root.dataset.modalNotice = 'disconnected';
   });
@@ -70,7 +75,7 @@ function notice(event, payload) {
 export function openModal(t, opts = {}) {
   if (!t) return;
   begin(t.id, opts.origin); renderRow(t, opts);
-  notice('open-ticket', { id: t.id, loaded: true });
+  notice('open-ticket', { id: t.id, loaded: true, ...(!isUnfiled(t) && { lifecycle: true }) });
 }
 export async function openById(nextId, opts = {}) {
   const row = ctx.D?.byId[nextId] || findWas(Object.values(ctx.D?.byId || {}), nextId);
@@ -87,7 +92,7 @@ export async function openById(nextId, opts = {}) {
   clearTimeout(pendingTimer); pendingTimer = null;
   if (reply?.kind === 'ticket' && Object.hasOwn(reply, 'control')) controlMessage({ ...reply, kind: 'control', id: nextId });
   const t = ctx.D?.byId[nextId] || (reply?.kind === 'ticket' && (reply.row?.id === nextId || reply.row?.was === nextId) ? reply.row : null);
-  if (t) renderRow(t, opts);
+  if (t) renderRow({ ...t, lifecycle_status: reply?.lifecycle_status }, opts);
   else error(nextId, reply?.reason === 'not_found' ? 'not_found' : 'unavailable', reply?.reason);
 }
 export function openFromURL() { if (S.ticket) return openById(S.ticket); }
@@ -105,10 +110,11 @@ export function syncTicket(nextId) { if (nextId) return openById(nextId); closeM
 export function modalSync(msg) {
   if (!shown() || !id) return;
   if (msg.upsert?.some(t => t.id === id)) {
-    MS.t = ctx.D.byId[id]; MS.state = 'row'; renderHead(MS.t);
+    MS.t = { ...ctx.D.byId[id], lifecycle_status: MS.t?.lifecycle_status }; MS.state = 'row'; renderHead(MS.t);
+    if (!isUnfiled(MS.t)) notice('open-ticket', { id, loaded: true, lifecycle: true });
   } else if (!ctx.D.byId[id] && (msg.remove?.includes(id) || msg.snapshot && isUnfiled(MS.t) || findWas(Object.values(ctx.D.byId), id))) {
     const replacement = findWas(Object.values(ctx.D.byId), id);
-    if (replacement) { begin(replacement.id); renderRow(replacement, {}); }
+    if (replacement) openModal(replacement);
     else if (isUnfiled(MS.t)) openById(id);
     else { cleanup(); error(id, 'not_found'); }
   }

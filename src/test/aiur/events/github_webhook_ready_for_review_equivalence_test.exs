@@ -97,6 +97,36 @@ defmodule Aiur.Events.GithubWebhookReadyForReviewEquivalenceTest do
       refute_received {:history_read, _url}
     end
 
+    test "a stale ready webhook leaves review pending until the poll sees fresh evidence" do
+      topic = "ticket.69.pr.ready_for_review"
+      :ok = Exchange.subscribe(topic)
+      tested = String.duplicate("a", 40)
+      head = String.duplicate("b", 40)
+      body = "## Local tests\n\nPolicy: partial\nTested head: #{tested}\nBase: main @ #{tested}\nSelection: focused\n- `mix test` -> passed\n"
+      pr = %{"number" => 969, "draft" => false, "head" => %{"ref" => "aiur/69", "sha" => head}, "body" => body}
+      delivery = %{"action" => "ready_for_review", "repository" => %{"full_name" => @repo}, "pull_request" => pr}
+
+      assert %{status: :dropped, reason: :stale_pr_body_evidence} =
+               GithubWebhook.handle_delivery("pull_request", put_in(delivery, ["pull_request", "body"], "## Local tests\nTested head: #{tested}\n"),
+                 repo: @repo,
+                 orchestrator: self()
+               )
+
+      refute_received {:github_pr_ready_transition, "69", 969, ^head}
+
+      state = poll_draft_flag(%State{}, "69", 969, tested, true)
+      opts = [repo_fun: fn -> @repo end]
+      stale_observation = ReadyForReviewTransitions.from_pull_request(pr)
+      pending = ReadyForReviewTransitions.observe(state, [stale_observation], opts)
+      assert pending.pr_ready_ledger[{"69", 969}] == :draft
+      refute_received {:event, %{topic: ^topic}}
+
+      fresh_observation = ReadyForReviewTransitions.from_pull_request(%{pr | "body" => String.replace(body, "Tested head: #{tested}", "Tested head: #{head}")})
+      announced = ReadyForReviewTransitions.observe(pending, [fresh_observation], opts)
+      assert %{topic: ^topic, pr: %{"head" => %{"sha" => ^head}}} = await_event(topic)
+      assert {:announced, ^head, _, _} = announced.pr_ready_ledger[{"69", 969}]
+    end
+
     test "a webhook ready transition seeds the ledger and prevents its initial-sync replay" do
       topic = "ticket.64.pr.ready_for_review"
       :ok = Exchange.subscribe(topic)

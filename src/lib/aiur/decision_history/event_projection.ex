@@ -10,7 +10,7 @@ defmodule Aiur.DecisionHistory.EventProjection do
   def record(%DecisionEvent{type: :decision_expired, data: data}, base, _revisions),
     do: Map.merge(base, %{actor: data.actor, rationale: data.reason_class, event_kind: :expired})
 
-  def record(%DecisionEvent{type: :decision_mooted, data: data}, base, _revisions),
+  def record(%DecisionEvent{type: type, data: data}, base, _revisions) when type in [:decision_mooted, :stalled_root_recovered],
     do: Map.merge(base, %{actor: data.actor, rationale: data.reason_class, event_kind: :mooted})
 
   def record(%DecisionEvent{type: :decision_dismissed, data: data}, base, _revisions),

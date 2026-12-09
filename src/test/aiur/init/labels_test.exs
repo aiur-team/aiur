@@ -125,7 +125,7 @@ defmodule Aiur.Init.LabelsTest do
     refute_received {:create_called, _labels}
   end
 
-  test "codex-only setup provisions fallback labels with the configured prefix" do
+  test "codex-only setup provisions the fallback model and workflow labels" do
     parent = self()
 
     deps = %{
@@ -150,7 +150,7 @@ defmodule Aiur.Init.LabelsTest do
 
     required = collect_created_labels()
     assert "team:todo" in required
-    assert "team:rate-limit-fallback" in required
+    refute "team:rate-limit-fallback" in required
     assert "model:claude" in required
     refute Enum.any?(required, &String.starts_with?(&1, "agent:"))
     refute_received {:create_called, _optional}

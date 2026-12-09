@@ -7,9 +7,12 @@ Choose a topic below. Existing section links lead to the same reference content.
 - [Tracker and polling configuration](./configuration-tracker)
 - [Integration configuration](./configuration-integrations)
 - [Agent configuration](./configuration-agent)
+- [Merge and human review policy](./merge-policy)
 - [Build Order configuration](./configuration-build-order)
 - [Voice configuration](./configuration-voice)
 - [Configuration notes](./configuration-notes)
+
+Elixir consumers can use the [standalone workflow file loader](https://github.com/aiur-team/aiur/tree/main/packages/elixir/backends) to read an explicit YAML path and resolve its associated files.
 
 ## Environment variables
 
@@ -28,7 +31,7 @@ Environment variables are declared once in `Aiur.Env.Schema`, which validates th
 
 The daemon checks `.aiur/config` once per second and reloads valid changes without restarting. Running agent turns continue.
 
-Settings read by live consumers, including `agent.max_concurrent_agents`, `agent.target_cpu_pressure`, and `agent.max_cpu_pressure`, apply live.
+Settings read by live consumers, including `agent.max_concurrent_agents`, `agent.target_cpu_pressure`, and `agent.max_cpu_pressure`, apply live. Changing the configured agent cap during a live reload clears the max-agents override. Reloads that keep the configured cap preserve the override.
 
 Settings documented as **read once at daemon start** need a restart; examples include `instance.id`, `instance.mode`, and `instance.role`.
 
@@ -41,6 +44,30 @@ Deploy a build that recognizes a new config key before adding that key to `.aiur
 ## Top-level
 
 [Read this section](./configuration-daemon#top-level).
+
+## agent_triggers
+
+[Read this section](./configuration-daemon#agent_triggers).
+
+## ci_cancel_guard_threshold
+
+See [top-level daemon configuration](./configuration-daemon#top-level).
+
+## stale_draft_nudge_minutes
+
+See [top-level daemon configuration](./configuration-daemon#top-level).
+
+## turn_wall_time_cap_minutes
+
+See [top-level daemon configuration](./configuration-daemon#top-level).
+
+## held_conversation_ttl_seconds
+
+See [top-level daemon configuration](./configuration-daemon#top-level).
+
+## optimizer
+
+[Read this section](./configuration-optimizer).
 
 ## executor
 
@@ -90,6 +117,10 @@ Deploy a build that recognizes a new config key before adding that key to `.aiur
 
 [Read this section](./configuration-daemon#events).
 
+## release
+
+[Read this section](./configuration-notes#release).
+
 ## upgrade
 
 [Read this section](./configuration-daemon#upgrade).
@@ -105,6 +136,10 @@ Deploy a build that recognizes a new config key before adding that key to `.aiur
 ## usage
 
 [Read this section](./configuration-daemon#usage).
+
+## retention
+
+[Read this section](./configuration-daemon#retention).
 
 ## netlify
 
@@ -196,6 +231,8 @@ the machine, independently of repository workflows.
 | `machine:gateway.host` | string | `127.0.0.1` | IP address or resolvable host. |
 | `machine:gateway.port` | integer | `4710` | 1–65535; zero cannot provide a stable paired endpoint. |
 | `machine:gateway.endpoints` | string array | `[]` | Absolute HTTP(S) URLs without path, query, fragment or credentials. |
+| `machine:gateway.capabilities` | string array | `[]` | Advertises up to 32 names like `assets:games` or `capability:gpu`. Each name ends in a slug of up to 29 lowercase letters, digits, underscores or hyphens, starting with a letter or digit. See [gateway placement](./cli-gateways#place-work-by-capability). |
+| `machine:gateway.protected_instances` | string array | `[5c1b32aea9]` | Daemon instance keys protected from gateway enrolment and grants, and from incoming remote control writes. A set list replaces the default. Reads remain available. |
 | `machine:pairing.secret_ttl_seconds` | integer | `600` | 60–3600 seconds. |
 | `machine:pairing.max_devices` | integer | `20` | 1–200 devices. |
 | `machine:pairing.pin_rotation_grace_seconds` | integer | `604800` | At least 3600 seconds; applies to T-B transport. |
@@ -226,7 +263,7 @@ the machine, independently of repository workflows.
 | `machine:capacity.limits.monthly_usd` | number | `null` | See `machine:capacity.limits.daily_usd`. |
 | `machine:capacity.default_burn_percent_per_hour` | number | `null` | Greater than 0, at most 100; burn assumed for a running agent before one is learned. |
 | `machine:coordination.database_url_env` | string | `AIUR_LEASE_DATABASE_URL` | Name of an environment variable, never a URL. |
-| `machine:coordination.offline_after_seconds` | integer | `180` | A gateway whose newest instance heartbeat is older than this raises one `system.gateway.<id>.offline` attention per outage, from the repository leader only; return closes it silently. Needs the shared store (`AIUR_LEASE_DATABASE_URL`); 30–86400 seconds. |
+| `machine:coordination.offline_after_seconds` | integer | `180` | Silence threshold for `system.gateway.<peer>.offline`, in seconds (30–86400). Liveness checks run every 30 seconds. With a shared store, the repository leader checks the newest heartbeat and identifies the peer by gateway ID. Without a store, each daemon checks for a matching hello from peers registered with a URL and gateway ID and uses the registry name in the topic. Each observer opens one attention per outage and closes it on recovery. Hello-based recovery sends no push or alert sound. |
 | `machine:push.enabled` | boolean | `false` | Master switch for push relay delivery. |
 | `machine:push.send_timeout_ms` | integer | `5000` | Per-relay request timeout; 500–30000 ms. |
 | `machine:push.outbox.max_age_seconds` | integer | `86400` | Maximum outbox age; 600–604800 seconds. |

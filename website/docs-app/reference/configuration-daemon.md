@@ -18,9 +18,13 @@ Supported secret and workspace-root fields resolve `~` and `$VAR` values; other 
 
 Runtime overrides set with `aiur set` are operator-owned and stored per instance without changing this YAML. The daemon cooperatively refuses mutations when raw caller path evidence matches its configured or live agent workspaces; #6075 tracks authenticated operator-token enforcement.
 
-Live keys: `agent.max_concurrent_builds`, `agent.max_concurrent_agents_by_state`, `agent.priority`, `agent.routing`, `build_queue.max_active_sets`, `instance.ignore.tickets`, `instance.owns`, `instance.pool`, `capacity.sources.<backend>.reserve.percent` (may only raise the reserve).
+Live keys: `agent.max_concurrent_builds`, `agent.priority`, `agent.routing`, `build_queue.max_active_sets`, `instance.ignore.tickets`, `instance.owns`, `instance.pool`, `capacity.sources.<backend>.reserve.percent` (may only raise the reserve).
 
-Precedence: session `set max-agents` (agent cap), runtime overrides, YAML, defaults. With resource-based concurrency enabled, the lower of the session and configured caps applies. `aiur set --list` shows provenance; `aiur set --unset <key>` restores YAML.
+The `set max-agents` cap takes precedence over runtime overrides, YAML, and defaults. With resource-based concurrency enabled, the lower of the override and configured caps applies.
+
+The override survives restarts and reloads that keep the configured cap. A live reload that changes `agent.max_concurrent_agents` clears the override.
+
+`aiur set --list` shows provenance. `aiur set --unset <key>` restores YAML.
 
 ## Environment variables
 Environment variables are declared once in the env schema (`Aiur.Env.Schema`), which validates them at startup and generates the checked-in `.env.example` (run `mix aiur.env.example` from `src/` to regenerate; a CI check fails when the example drifts from the schema).
@@ -34,9 +38,18 @@ Environment variables are declared once in the env schema (`Aiur.Env.Schema`), w
 ## Top-level
 | Key | Type | Default | Controls | <!-- generated-reference:config-configuration-00 -->
 | --- | --- | --- | --- |
+| `agent_triggers` | array | `[]` | Starts worker conversations from a UTC schedule or an event topic. |
+| `agent_triggers.complexity` | integer | required | Worker routing complexity, from 1 to 5. |
+| `agent_triggers.event` | string | nil | Exact live Aiur event topic. Set exactly one of schedule or event. |
+| `agent_triggers.name` | string | required | Stable, unique lowercase trigger name. |
+| `agent_triggers.prompt` | string | required | Worker request, up to 20,000 bytes. |
+| `agent_triggers.schedule` | string | nil | UTC cadence: hourly, daily, or weekly. Set exactly one of schedule or event. |
+| `agent_triggers.skill` | string | required | Bundled skill to preload in the worker. |
+| `ci_cancel_guard_threshold` | integer | 3 | CI runs cancelled on one PR before the worker is told to stop pushing until CI finishes; `0` disables. |
 | `debug` | boolean | false | Enables debug-level file logging without the CLI debug flag; background runs already retain normal-level logs. |
 | `executor_takeover_continuous_alert_hours` | integer | 1 | Repeated takeover advisory cadence in hours after the first; `0` disables repeats. |
 | `executor_takeover_first_alert_hours` | integer | 8 | First Executor takeover advisory threshold in hours; `0` disables. |
+| `held_conversation_ttl_seconds` | integer | 3600 | Seconds a private conversation can stay held before release expires. |
 | `hooks_file` | file pointer | none | Sibling YAML file merged as the `hooks:` block. |
 | `instance.deployment_kind` | string | `operator` | Selects credential owner. Hosted operators may use subscriptions; consumers use API keys only. |
 | `instance.id` | string | host and state directory | Stable id used by the shared multi-instance coordination store; read once at boot. Set `AIUR_LEASE_DATABASE_URL` to the same TLS PostgreSQL URL on each instance to enable shared ticket claims, repository leader election, and live-instance heartbeats. Remote certificates must chain to system CA roots; configured-store failures block new dispatch and live-instance reads, except under `instance.ownership: github`, where dispatch continues on the GitHub ownership claim. |
@@ -44,7 +57,7 @@ Environment variables are declared once in the env schema (`Aiur.Env.Schema`), w
 | `instance.ignore.labels` | array of strings | `[]` | Exact labels marking tickets another instance owns. If label data is unavailable, ticket-scoped observers skip conservatively. This daemon does not transition, land, withdraw, alert on, count, or wake its Executor for them; dispatch is unaffected. Hot-reloadable. |
 | `instance.ignore.tickets` | array of integers | `[]` | Ticket numbers another instance owns. This daemon does not transition, land, withdraw, alert on, count, or wake its Executor for them; dispatch is unaffected. Hot-reloadable. |
 | `instance.mode` | string | `local` | `hosted` adds static startup, reload, and dispatch checks for permission, network, credentials, the effective API-key-only fallback, Remote Control, local panes, and REPL isolation. Authentication for primary routes and account profiles is learned at runtime: unsafe first or later observations fail closed. Claude reauthorizes each action; Codex refuses an unsafe initial account read and later unsafe notifications before subsequent progress, tool calls, or success. Current production backends remain ineligible until #5701. Read once at daemon start; restart to change. |
-| `instance.ownership` | string | `off` | `github` makes every agent start, including recycles and PR-anchored units, require a durable ownership ref (`refs/aiur/owners/<ticket>`, `pr-<N>` for PRs): this gateway and daemon must already own it or win its claim, otherwise dispatch is declined and retried next poll. Enable on a drained or quiet gateway. Read at each dispatch, so a config reload applies without a restart. The owner also gets a `gateway:<slug>` label (blue, created on first use); the ref stays authoritative. If the ref and the label disagree, the ticket is skipped and `system.ownership.ambiguous` fires once per ticket per hour. A `gateway:` label with no ref and no state label is logged as an assignment request, never dispatched. The Postgres lease store becomes optional: with it unset or unreachable, dispatch proceeds on the ownership claim alone, and with it up the run lease still refuses a second concurrent run. Once enabled, an agent whose ref moved to another owner is refused `git push` and `gh pr create/ready/reopen/merge` (exit 77), then stopped with its workspace kept and one `system.ownership.stale_agent` alert; an unreadable ref refuses with exit 75. |
+| `instance.ownership` | string | `off` | `github` makes every agent start, including recycles and PR-anchored units, require a durable ownership ref (`refs/aiur/owners/<ticket>`, `pr-<N>` for PRs): this gateway and daemon must already own it or win its claim, otherwise dispatch is declined and retried next poll. A claim is an expiring lease (`heartbeat_at`, `lease_expires_at`, 30 minutes): the owner renews it every minute while the ticket runs (independent of tracker polling), and any gateway may reclaim a lease that has expired, at the next epoch, by compare-and-set. If renewals keep failing, the run is stopped two minutes before its lease expires, so a reclaim never overlaps it. After a reclaim, the previous owner's `gateway:` label is replaced by the new owner's. For one compatibility release, under `github` only, another lifecycle prefix's active state label (such as `nuc:in-progress`) on a ticket with no lease still holds it; the `human:todo` intake marker never does, and `off` never holds a ticket on ownership. Enable on a drained or quiet gateway. The dispatch gate reads this setting live. The push fence and its socket run in both modes, so a reload takes effect without a restart: under `off` it refuses no push, though a run claimed before the switch keeps renewing its lease and can still be stopped for losing it, and runs started under `off` get no daemon-side PR writes after a switch to `github` until redispatched. In single-project mode, restart after switching from `off` to `github` to start the local ownership view used by startup claim recovery. The owner also gets a `gateway:<slug>` label (blue, created on first use); the ref stays authoritative. If the ref and the label disagree, the ticket is skipped and `system.ownership.ambiguous` fires once per ticket per hour. A `gateway:` label with no ref and no state label is logged as an assignment request, never dispatched. The Postgres lease store becomes optional: with it unset or unreachable, dispatch proceeds on the ownership claim alone, and with it up the run lease still refuses a second concurrent run. Once enabled, an agent whose ref moved to another owner is refused `git push` and `gh pr create/ready/reopen/merge` (exit 77), then stopped with its workspace kept and one `system.ownership.stale_agent` alert; an unreadable ref refuses with exit 75. |
 | `instance.owns` | array of maps | `[]` | Ticket rules reserved for this live instance. Each entry has exactly one `label` or positive `ticket`; matching rules apply only while this instance is dispatching. Requires the shared lease store to coordinate live instances. Hot-reloadable. |
 | `instance.pool` | boolean | `true` | Whether this instance may dispatch tickets that no live, dispatching instance reserves with `instance.owns`. Hot-reloadable. |
 | `instance.role` | string | `primary` | `secondary` never claims the repository leader lease; `primary` is eligible to lead on equal terms with other eligible instances when `AIUR_LEASE_DATABASE_URL` is configured. Only the lease holder runs repository-wide landing, quarantine, merge-queue, and main-branch work. Label heals remain scoped to each instance's tracker view. Without a shared store, primary retains single-instance behavior. Read once at daemon start; change it with a restart. |
@@ -53,10 +66,30 @@ Environment variables are declared once in the env schema (`Aiur.Env.Schema`), w
 | `max_vertical_panes` | integer | 3 | Caps visible agent chat panes. |
 | `pre_warmed_sessions` | integer | 3 | Number of opencode sessions booted early; 0 disables pre-warm. |
 | `prompt_file` | string | nil | Per-repository Liquid prompt template. |
+| `stale_draft_nudge_minutes` | map | `{"1": 45}` | Minutes a draft PR workpad may stay unchanged before one nudge, by priority; a second miss raises the takeover advisory. |
+| `turn_wall_time_cap_minutes` | integer | 45 | Minutes one agent turn may run before Aiur sends one directive to push, mark the PR ready and list open items; `0` disables. |
+
+Aiur adds the ticket URL or identifier, title, and description when those fields
+are available and the rendered `prompt_file` template omits them.
+
+With `instance.ownership: github`, ticket observers use the daemon's local
+view of durable ownership. They skip tickets owned by another gateway or
+daemon, even when the owner has no active run. An unloaded or stale view
+defers ticket actions until ownership can be read. Unowned and released
+tickets remain subject to the `instance.ignore` rules.
+
+If GraphQL answers a server error, the owner record is read through REST. After
+five consecutive polls where both fail, dispatch raises one
+`ownership-unreadable` attention for the ticket and retries every 15 minutes.
+
+## agent_triggers
+
+See [scheduled and event-driven agent conversations](/concepts/conversations#scheduled-and-event-driven-agent-conversations) for examples and timing.
+
 ## executor
 | Key | Type | Default | Meaning |
 | --- | --- | --- | --- |
-| `executor.sweep.unreviewed_pr_minutes` | integer | 10 | Minutes an open, non-draft PR may wait without a review on its current head before the Executor sweep reports it, whatever its ticket state; the finding names that state. Must be positive. |
+| `executor.sweep.unreviewed_pr_minutes` | integer | 10 | Minutes an open, non-draft PR may wait without a review on its current head before the Executor sweep reports it, whatever its ticket state; the finding names that state. The sweep omits PR cache entries older than one hour. Must be positive. |
 | `executor.relay_operator_answers` | boolean | true | Lets an Executor record your quoted answer via `operator-relay-answer`, including human-only Commands. Recording, and enabling on reload, raise info alerts; set `false` to opt out. When off, the refusal names the line to change. See [relay attribution and corrections](/concepts/commands#operator-answers-relayed-in-conversation). |
 | `executor.allow_reversible_human_required_answers` | boolean | false | Explicitly delegates reversible `human_required` engineering Commands to the Executor. The answer remains attributed to the Executor with its rationale in history. Spend, external publication, product direction, and security basis remain human-only. Enabling raises an info alert. |
 
@@ -84,9 +117,9 @@ A ticket that becomes terminal or leaves the run scope resolves its active advis
 
 | Key | Type | Default | Controls | <!-- generated-reference:config-configuration-03 -->
 | --- | --- | --- | --- |
-| `monitoring.daemon_heartbeat_stale_ms` | integer | 3,600,000 | Threshold in milliseconds for recording a retrospective daemon heartbeat gap on Executor startup. A durable `system.daemon.gap` informational event is emitted only when a stale heartbeat is corroborated by the lifecycle journal; its cause is `clean_shutdown` when a stop was recorded and `unknown` for an unclosed start. Missing heartbeat files are ignored. This is not live monitoring and cannot alert while Aiur is stopped. Default is 1 hour (3,600,000 ms). |
+| `monitoring.daemon_heartbeat_stale_ms` | integer | 3,600,000 | Threshold in milliseconds for recording a retrospective daemon heartbeat gap on Executor startup. A durable `system.daemon.gap` informational event is emitted only when a stale heartbeat is corroborated by the lifecycle journal; its cause is `clean_shutdown` when a stop was recorded and `unknown` for an unclosed start. Missing heartbeat files are ignored. For live alerts while Aiur is stopped, configure the [host monitor](/guide/push-relay#monitor-the-daemon-from-the-host). Default is 1 hour (3,600,000 ms). |
 | `monitoring.daemon_memory_alert_fraction` | float | 0.5 | Share of host memory the daemon may use, by resident memory or `:erlang.memory(:total)`, before Aiur raises `system.daemon.memory_high` once and logs the largest processes (memory, queue length), any that do not answer, and the largest ETS tables. A `system.daemon.memory_high.resolved` alert follows when usage falls back below the line. Checked every 10 seconds. |
-| `monitoring.disk_alert_percent` | integer | 90 | Used-space percentage on the filesystem holding `workspace.root`, the run-log root or `~/.aiur` at which Aiur raises `system.disk.pressure` once, naming the filesystem, its use, free bytes and the largest workspace directories. `system.disk.pressure.resolved` follows when usage falls back below the line. Checked every minute. |
+| `monitoring.disk_alert_percent` | integer | 90 | Used-space percentage on the filesystem holding any active project’s `workspace.root`, the run-log root or `~/.aiur` at which Aiur raises `system.disk.pressure` once, naming the filesystem, its use, free bytes and the largest storage consumers (workspaces, logs, releases), plus the configured retention action. `system.disk.pressure.resolved` follows when usage falls back below the line. Checked every minute. |
 | `monitoring.disk_stop_dispatch_free_gb` | integer | 10 | Free space in GiB below which Aiur stops starting new agents on any watched filesystem, whatever its used percentage, because a percentage alone is too loose on a small disk and too strict on a large one. Dispatch stops when either this floor or `monitoring.disk_stop_dispatch_percent` is crossed. `0` disables the floor. |
 | `monitoring.disk_stop_dispatch_percent` | integer | 97 | Used-space percentage on any watched filesystem at which Aiur stops starting new agents, so a full disk does not crash the daemon. Running agents continue. `aiur status` shows the `DISK` line and a `disk` admission hold. Dispatch also stops below `monitoring.disk_stop_dispatch_free_gb` free. Dispatch resumes once usage is 2 points below the line and free space is 2% of the filesystem above the floor, so a disk hovering on the line does not start an agent every minute. A failed, timed-out or stale free-space sample shows as `unknown` or `stale` and does not stop dispatch. Must be at least `monitoring.disk_alert_percent`. |
 
@@ -98,6 +131,10 @@ The `wip_*` keys bound the save of uncommitted work described in [Saved uncommit
 | --- | --- | --- | --- |
 | `workspace.bootstrap_image` | string | nil | Docker image for warm build-cache seeding. |
 | `workspace.bootstrap_image_pull` | boolean | false | Pulls the bootstrap image before seeding. |
+| `workspace.output_warning_bytes` | integer | 104857600 | Report large ignored or untracked outputs when their combined allocated size reaches this threshold (100 MiB). |
+| `workspace.persistent_paths` | map | `%{}` | Workspace-relative symlink paths mapped to existing absolute host directories. |
+| `workspace.retention_bytes` | integer | 107374182400 | Allocated-byte cap per repository and host for workspace trash (100 GiB). |
+| `workspace.retention_days` | integer | 7 | Maximum age in days of a closed workspace in trash. |
 | `workspace.root` | string path | tmp `aiur_workspaces` | Root for agent workspaces. |
 | `workspace.wip_command_timeout_ms` | integer | 60000 | Time limit of each `git` and `tar` command of a save. A timeout keeps the workspace, except for a closed ticket. |
 | `workspace.wip_max_bytes` | integer | 52428800 | Cap in bytes of one save of uncommitted work (50 MiB). Untracked files past it are skipped; the tracked patch is always kept. |
@@ -121,6 +158,7 @@ The `wip_*` keys bound the save of uncommitted work described in [Saved uncommit
 | `hooks.after_run` | string or nil | nil | Command after each agent run. |
 | `hooks.before_remove` | string or nil | nil | Command before workspace removal. |
 | `hooks.before_run` | string or nil | nil | Command before each agent run. |
+| `hooks.slow_alert_ms` | integer | 300000 | Time before a running agent workspace hook raises one attention alert. |
 | `hooks.timeout_ms` | integer | 600000 | Per-hook timeout; 10 minutes by default. |
 
 ## prewarm
@@ -253,6 +291,38 @@ Running agents keep the binary they started with; only new spawns use the update
 | --- | --- | --- | --- |
 | `usage.alerts` | map | %{} | Per-provider low-usage alert thresholds; each threshold is remaining percent from 0 to 100. |
 
+## retention
+
+For long-running fleets, enable daily cleanup and trigger it at 90% disk usage, ahead of the default 97% dispatch stop.
+
+```yaml
+retention:
+  enabled: true
+  mode: apply
+  interval_hours: 24
+  low_disk_percent: 90
+```
+
+Retention is opt-in and defaults to `dry_run`.
+
+| Key | Type | Default | Controls | <!-- generated-reference:config-configuration-26 -->
+| --- | --- | --- | --- |
+| `retention.enabled` | boolean | false | Enables scheduled retention maintenance. |
+| `retention.hook` | string | nil | Optional project executable called with `report` or `apply` and a JSON policy document. |
+| `retention.interval_hours` | integer | 24 | Hours between maintenance passes; `0` disables the schedule. |
+| `retention.log_days` | integer | 90 | Maximum age of inactive session directories under `~/.aiur/logs`; `0` disables log cleanup. |
+| `retention.low_disk_percent` | integer | 0 | Also run maintenance at or above this disk-use percentage; `0` disables the trigger. |
+| `retention.mode` | string | dry_run | `dry_run` reports candidates; `apply` moves eligible data to shared workspace trash. |
+| `retention.prewarm_days` | integer | 14 | Maximum age of the warm-base checkout when `prewarm.enabled` is false; `0` disables cleanup. |
+
+Pressure-triggered passes run at most once per hour while usage remains high. A pressure pass also satisfies the scheduled interval.
+
+For GitHub workflows on Linux, retention checks daemon-local numeric ticket workspaces against batched closed-issue and open-PR listings. It keeps checkouts with an open ticket or associated open PR, a live process or lock, or a file modified in the last 24 hours. It skips workspace cleanup when GitHub state is unavailable.
+
+Apply mode moves eligible checkouts, inactive logs and stale warm bases into shared trash. `workspace.retention_days` and `workspace.retention_bytes` control when the sweeper permanently removes them.
+
+An executable project hook receives policy JSON on standard input with the `report` or `apply` action and must return a JSON object on standard output. It runs with a minimal environment without inherited credentials.
+
 ## compaction
 
 Optional Codex thread compaction runs synchronously at the `human-review` handoff via `thread/compact/start`; other providers are unsupported, and token thresholds use cumulative usage measured by Aiur at handoff.
@@ -299,8 +369,8 @@ compaction:
 | `observability.refresh_ms` | integer | 1000 | Dashboard data refresh interval. |
 | `observability.render_interval_ms` | integer | 16 | Minimum render interval. |
 | `observability.telemetry_enabled` | boolean | true | Master analytics capture switch; restart to apply. Disabled boots append a local `analytics/capture-gaps.ndjson` marker and `/analytics` shows a capture-off notice. |
-| `observability.telemetry_retention_max_age_days` | integer | 30 | Maximum retained telemetry age. |
-| `observability.telemetry_retention_max_bytes` | integer | 67108864 | Maximum retained telemetry bytes. |
+| `observability.telemetry_retention_max_age_days` | integer | 30 | Maximum retained telemetry age. The same limit bounds `capacity.ndjson`. |
+| `observability.telemetry_retention_max_bytes` | integer | 67108864 | Maximum retained telemetry bytes. The same limit bounds `capacity.ndjson`. |
 | `observability.telemetry_retention_prune_interval_bytes` | integer or nil | nil | Bytes between retention-prune checks. |
 
 `dashboard_writable` controls authorization, not authentication. Set `AIUR_DASHBOARD_USERNAME` and `AIUR_DASHBOARD_PASSWORD` before use. A loopback listener can bind without them but rejects every dashboard request until both are set. A listener beyond loopback refuses to start without both.
@@ -323,6 +393,8 @@ An exported value wins, followed by the global file and then the repository file
 
 | Key | Type | Default | Controls | <!-- generated-reference:config-configuration-17 -->
 | --- | --- | --- | --- |
+| `decisions.artifact_roots` | array | `[]` | Additional absolute directories for local Command artifacts and media. Use trusted directories below the filesystem root and keep their parent paths under operator control. |
+| `decisions.decision_files` | array | `[]` | Repository-relative decision files or globs, such as `docs/*/decisions.json`. A worker question already answered in one is not raised. See [settled answers](#settled-answers). |
 | `decisions.embed_hosts` | array | `[]` | Hosts allowed to serve `embed` Command media (playable builds, interactive previews). A host matches exactly; list each subdomain you want to allow. Empty turns embeds off. |
 | `decisions.escalation.enabled` | boolean | true | Enables escalation of Executor Commands to the operator. |
 | `decisions.escalation.executor_ack_ms` | integer | 300000 | Acknowledgement deadline in milliseconds; minimum 10000. |
@@ -334,6 +406,22 @@ An exported value wins, followed by the global file and then the repository file
 | `decisions.require_suggested_responses` | boolean | false | Require 2–3 options and the recommendation first for `decision.requested` Commands. Default accepts requests with an informational warning; enable only after reviewing warning counts. Native and attention Commands are exempt. |
 | `decisions.supervisor_allow_non_reversible` | boolean | false | Allows supervisor policy to cover partially reversible or irreversible decisions. |
 | `decisions.supervisor_allowed_kinds` | array | `[]` | Decision kinds an authenticated supervising Executor may answer. Empty means none. |
+
+### Settled answers
+
+Before a worker's `decision.requested` Command is raised, Aiur looks for an earlier answer in the registered decision files, then through the `## Answered decision` comments on the ticket and its open PR. A comment counts only when this Aiur holds that answer for the same question, authority and options.
+
+On a match no Command is raised; the worker gets the answer and its source. Sending `re_review: true` asks again.
+
+A decision file is a JSON array, or `{"decisions": [...]}`, of entries with `id`, `question`, `status`, `answer` and `answered_at`. An entry counts when it has an answer and its status is `answered` or absent.
+
+It matches when its `id` equals the request's `decision_id`, `source_id` or `topic`, or the question is the same apart from case, punctuation and polite openings.
+
+A file under a wildcard folder applies only when the ticket's labels or title, or the request, name that folder, such as the game. Files are read from the worker's local checkout, so remote workers get the comment check only. Irreversible, security, spend, publication and multi-question requests are always raised.
+
+Keep extra roots used by retained Commands configured. Journal replay checks
+the current roots and can put the store in read-only mode if a root is removed
+or retargeted. Restore the original root and restart to recover.
 
 Native capture appends `--config features.default_mode_request_user_input=true` as a TOML boolean. Custom `codex.command` wrappers must forward trailing arguments. If startup rejects the key, disable this gate; there is no automatic retry.
 
@@ -349,7 +437,7 @@ These policy keys never grant transport access by themselves. The supervisor API
 | --- | --- | --- | --- |
 | `server.allowed_hosts` | array | derived | Additional accepted Host names; the public URL host and loopback addresses are always accepted. |
 | `server.dashboard_origins` | array | `[]` | Origins (`https://host[:port]`) allowed to read `GET /api/v1/gateway/summary` and to `POST` the four gateway/fleet pause routes cross-origin with credentials; `http` only on loopback. Every other write stays same-origin. |
-| `server.gateway_hello` | boolean | derived | Answer the unauthenticated `GET /api/v1/gateway/hello` (gateway id, label, build, TLS fingerprint, enrollment). Default `true` on a loopback or tailnet bind (`100.64.0.0/10`, `fd7a:115c:a1e0::/48`) and `false` on any other bind; an explicit value always wins. When off the route answers 404, and `POST /api/v1/gateway/enroll` does too. |
+| `server.gateway_hello` | boolean | derived | Answer the unauthenticated `GET /api/v1/gateway/hello` (gateway id, label, build, TLS fingerprint, enrollment, and configured capability names). Default `true` on a loopback or tailnet bind (`100.64.0.0/10`, `fd7a:115c:a1e0::/48`) and `false` on any other bind; an explicit value always wins. When off the route answers 404, and `POST /api/v1/gateway/enroll` does too. |
 | `server.host` | string | `127.0.0.1` | HTTP bind address. `0.0.0.0` exposes the dashboard to the LAN; there is no automatic Tailscale detection. |
 | `server.port` | integer | 0 | HTTP port; 0 selects a free OS port. |
 | `server.public_url` | string | nil | Absolute `http://` or `https://` URL for generated links and Host/origin allowlists; other values fail config load. Loopback listeners also accept tailnet hosts. |
@@ -393,6 +481,7 @@ Build queue configuration for GitHub workflows (Linear is unsupported); the daem
 | Key | Type | Default | Description | <!-- generated-reference:config-configuration-21 -->
 | --- | --- | --- | --- |
 | `build_queue.enabled` | boolean | true | Enable build queue reconciliation. The server maintains dispatch hints, promotes ready items, and withdraws todo from unclaimed items whose prerequisites change. Disabling the queue removes its server and hints table on the next run. |
+| `build_queue.fast_lane_slot_share` | float | 0.5 | Fast-lane ceiling, 0..1. Zero disables expedite routing. A positive share allows max(1, floor(share × effective agent limit)). Ordinary work can use every available slot. |
 | `build_queue.max_active_sets` | integer or null | nil | Maximum sets with started, unfinished members (including CI/review waits); minimum 1. Null lets capacity decide. Held sets do not consume this cap; existing runners are never preempted. |
 | `build_queue.max_writes_per_minute` | integer | 20 | Queue write budget per minute; 1..60. |
 | `build_queue.merged_open_grace_seconds` | integer | 600 | Grace period in seconds for an `issue_closed` queue prerequisite whose PR merged but issue remains open; 60..86400. |
@@ -402,7 +491,7 @@ Build queue configuration for GitHub workflows (Linear is unsupported); the daem
 | `build_queue.optimistic_slot_share` | float | 0.5 | Fleet-wide optimistic share, 0..1. Zero disables optimistic dispatch; otherwise the cap is max(1, floor(share × effective agent limit)). Ready work starts first; merged blockers free share on the next cycle. Running agents are never preempted. |
 | `build_queue.reconcile_interval_seconds` | integer | 60 | Reconciliation interval in seconds; 10..3600. |
 | `build_queue.set_order` | string | `none` | `none` preserves ordinary candidate ordering. Opt into `ranked` to prefer queue sets by persisted rank (creation order by default); ready members follow list position, while optimistic members retain deepest-first ordering within each set. Ready work always precedes optimistic work. With a cap or reserve configured, earlier unknown or stale readiness blocks ranked spill because it may have ready work. Held sets remain stopped. Main CI fixer tickets dispatch ahead of ranked sets. |
-| `build_queue.spill_reserve_slots` | integer | 0 | Slots kept free for the earliest unfinished, unheld set before admitting later-set work; minimum 0. Reserve applies even while that set waits on review. Set-policy waits appear as `queue_set_order` in status and queue show. |
+| `build_queue.spill_reserve_slots` | integer | 0 | Slots kept free for the earliest unfinished, unheld set before admitting later-set work; minimum 0. Reserve applies even while that set waits on review, but not while every member of that set is blocked on prerequisites (idle slots go to later sets). Set-policy waits appear as `queue_set_order` in status and queue show. |
 | `build_queue.start_trigger` | string | `pr_opened` | Prerequisite stage needed for queue promotion: `issue_closed`, `pr_merged`, `pr_approved`, `pr_ci_green`, or `pr_opened`. Lists start the next item when the prior item has a ready, non-draft PR; use `pr_merged` for serial lists. Also governs native dependency dispatch. Override with `queue add --start-on` or `queue set NAME --start-on`; `default` follows config. Missing or stale evidence never releases dependents. Optimistic stages combine lifecycle labels with retained per-PR progress. `pr_approved` adds one conditional review read per watched blocker. Linear dependency dispatch supports only `issue_closed` and `pr_merged`. See [Start trigger](/concepts/build-orders#start-trigger). |
 ## Further sections
 - [`agent`, host-pressure admission, `agent.claude`, `agent.codex`, model discovery](/reference/configuration-agent)

@@ -1,11 +1,14 @@
 defmodule Aiur.Orchestrator.DispatchCycleCompletion do
   @moduledoc false
 
+  alias Aiur.Handoff.Timings
   alias Aiur.Orchestrator.DispatchCycleLiveness
   alias Aiur.Orchestrator.{Lifecycle, State, StatusReport, TrackerHealth}
+  alias Aiur.Orchestrator.StatusReport.HumanWait
 
   @spec finish(State.t()) :: State.t()
   def finish(state) do
+    if state.poll_cycles_completed == 0, do: Timings.complete_cold_poll()
     schedule = TrackerHealth.poll_schedule(state)
 
     state =
@@ -30,8 +33,8 @@ defmodule Aiur.Orchestrator.DispatchCycleCompletion do
       |> DispatchCycleLiveness.complete()
       |> Map.put(:poll_check_in_progress, false)
 
-    StatusReport.sync_waiting_for_human_episodes(state, DateTime.utc_now())
-    |> StatusReport.notify_dashboard()
+    state = HumanWait.schedule(state, DateTime.utc_now())
+    StatusReport.notify_dashboard(state)
 
     state
   end

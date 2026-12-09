@@ -35,6 +35,10 @@ defmodule VoiceConverse.EventFrames do
   end
 
   def frames(%Events.Interruption{turn_id: id}), do: [%{v: 1, type: "interrupted", turn_id: to_string(id)}]
+
+  def frames(%Events.Usage{snapshot: snapshot, boundary: boundary}),
+    do: [Map.merge(%{v: 1, type: "usage", boundary: to_string(boundary)}, snapshot)]
+
   def frames(%Events.Error{code: code, message: message}), do: frames({:error, code, message})
   def frames({:state, state}), do: [%{v: 1, type: "state", state: to_string(state)}]
   def frames({:session_info, info}), do: [Map.merge(%{v: 1, type: "session_info"}, info)]
@@ -42,6 +46,7 @@ defmodule VoiceConverse.EventFrames do
   def frames({:draft, %{draft_id: id, status: status}}), do: [%{v: 1, type: "delivery", draft_id: id, status: status}]
   def frames({:error, code, message}), do: [%{v: 1, type: "error", code: to_string(code), message: message}]
   def frames({:ended, reason}), do: [%{v: 1, type: "ended", reason: to_string(reason)}]
+
   def frames(_), do: []
 
   defp audio_frames(<<chunk::binary-size(131_072), rest::binary>>, id, format),

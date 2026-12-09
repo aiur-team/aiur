@@ -44,6 +44,9 @@ end
 
 
 GIT_TIMEOUT = 60
+UI_LABELS = {'area:ui', 'role:ui'}
+DESIGN = re.compile(r'^Design:[ \t]*(?P<value>\S.*?)\s*$', re.M)
+COMPONENTS = re.compile(r'^Components:[ \t]*\S', re.M)
 
 
 def issue_number(reference):
@@ -75,6 +78,24 @@ def check_closing_references(body):
     for number, phrase, target in warnings:
         print(f'PR body gate: warning: line {number}: {phrase!r} also closes issue #{target}')
     return True
+
+
+def check_design_lines(body, labels, root):
+    """A UI PR names its Claude Design export (a path in the checkout) and its aiur-style components."""
+    if not UI_LABELS & {label.lower() for label in labels}:
+        return True
+    body = body or ''
+    design = DESIGN.search(body)
+    problems = []
+    if not design:
+        problems.append('UI PR needs a "Design: <export path>" line naming the Claude Design export')
+    elif not (Path(root) / design.group('value').strip('`')).exists():
+        problems.append(f'Design: {design.group("value")!r} is not a path in this checkout')
+    if not COMPONENTS.search(body):
+        problems.append('UI PR needs a "Components:" line naming the aiur-style components used or added')
+    for problem in problems:
+        print(f'PR body gate: {problem}')
+    return not problems
 
 
 def git(root, *args):
@@ -159,8 +180,8 @@ def evidence_head(pr, root):
     return head, 'exact head'
 
 
-def check_evidence(pr, root):
-    if not check_closing_references(pr.get('body')):
+def check_evidence(pr, root, labels=()):
+    if not check_closing_references(pr.get('body')) or not check_design_lines(pr.get('body'), labels, root):
         return 1
     head, mode = evidence_head(pr, root)
     print(f'PR body gate: Tested head mode: {mode}')
@@ -179,6 +200,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--pr-json', required=True)
     parser.add_argument('--base', required=True)
+    parser.add_argument('--issue-json', help='the declared issue; a UI label requires Design: and Components: lines')
     args = parser.parse_args()
     root = Path(__file__).resolve().parent.parent
     pr = json.loads(Path(args.pr_json).read_text(encoding='utf-8'))
@@ -186,7 +208,8 @@ def main():
     if not needs_check(pr, cutoff):
         print('PR body gate: exempt (opened before rollout, or gate not yet landed on base).')
         return 0
-    return check_evidence(pr, root)
+    issue = json.loads(Path(args.issue_json).read_text(encoding='utf-8')) if args.issue_json else {}
+    return check_evidence(pr, root, [label['name'] for label in issue.get('labels', [])])
 
 
 if __name__ == '__main__':

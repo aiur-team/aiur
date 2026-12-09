@@ -63,9 +63,11 @@
 .cv-breakpoint b { color: var(--fg); font-weight: 600; white-space: nowrap; }
 .cv-breakpoint small { min-width: 0; max-width: 22ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cv-breakpoint time { color: var(--faint); white-space: nowrap; }
-.cv-preamble { margin: .5rem 0; padding-left: .6rem; border-left: 2px solid var(--line); color: var(--muted); }
-.cv-preamble summary { cursor: pointer; font-size: .74rem; }
-.cv-preamble-content { padding-top: .25rem; }
+.cv-phase { margin: .5rem 0; padding-left: .6rem; border-left: 2px solid var(--line); }
+.cv-phase[open] { border-left-color: var(--accent); }
+.cv-phase > summary { cursor: pointer; color: var(--muted); font: .74rem "JetBrains Mono", monospace; overflow-wrap: anywhere; }
+.cv-phase[open] > summary { color: var(--fg); }
+.cv-phase-content { display: flex; flex-direction: column; gap: .55rem; padding-top: .55rem; }
 
 /* C:535 */ .cv-ev::before {
   content: "";

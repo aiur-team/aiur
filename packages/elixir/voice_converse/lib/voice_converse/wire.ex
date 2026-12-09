@@ -8,7 +8,7 @@ defmodule VoiceConverse.Wire do
 
   @version 1
   @client_types ~w(start audio text playback_state confirm_draft discard_draft end)
-  @server_types ~w(state transcript agent_text agent_text_timing agent_audio interrupted draft delivery context_gap session_info error ended)
+  @server_types ~w(state transcript agent_text agent_text_timing agent_audio interrupted draft delivery context_gap session_info error ended usage)
   @types @client_types ++ @server_types
   @required %{
     "start" => ["target"],
@@ -29,7 +29,17 @@ defmodule VoiceConverse.Wire do
     "delivery" => ["draft_id", "status"],
     "context_gap" => ["source", "message"],
     "error" => ["code", "message"],
-    "ended" => ["reason"]
+    "ended" => ["reason"],
+    "usage" => [
+      "session_id",
+      "input_tokens",
+      "output_tokens",
+      "total_tokens",
+      "input_audio_seconds",
+      "output_audio_seconds",
+      "estimated_cost_usd",
+      "boundary"
+    ]
   }
 
   @type frame :: %{required(String.t()) => term()}
@@ -87,6 +97,19 @@ defmodule VoiceConverse.Wire do
       optional_number?(frame, "cost_estimate_usd") and optional_integer?(frame, "session_seconds_left") and
       optional_integer?(frame, "minutes_left_today") and
       (not Map.has_key?(frame, "fork_mode") or frame["fork_mode"] in ["native", "replay"])
+  end
+
+  defp valid_fields?(%{"type" => "usage"} = frame) do
+    is_binary(frame["session_id"]) and byte_size(frame["session_id"]) > 0 and
+      frame["boundary"] in ["turn_end", "session_end"] and
+      Enum.all?(["input_tokens", "output_tokens", "total_tokens"], fn key ->
+        is_nil(frame[key]) or (is_integer(frame[key]) and frame[key] >= 0)
+      end) and
+      Enum.all?(["input_audio_seconds", "output_audio_seconds"], fn key ->
+        is_number(frame[key]) and frame[key] >= 0
+      end) and
+      (is_nil(frame["estimated_cost_usd"]) or
+         (is_number(frame["estimated_cost_usd"]) and frame["estimated_cost_usd"] >= 0))
   end
 
   defp valid_fields?(_), do: true

@@ -41,6 +41,7 @@ defmodule AiurWeb.Presenter.Entries do
       progress: public_progress(Map.get(entry, :progress), entry.state)
     }
     |> Map.merge(public_execution_facts(entry))
+    |> maybe_put_workspace_hook(entry)
     |> maybe_put_tracker_identity(entry)
   end
 
@@ -119,6 +120,7 @@ defmodule AiurWeb.Presenter.Entries do
       queue_depth: Map.get(entry, :queue_depth, 0),
       waiting_reason: Map.get(entry, :waiting_reason, :active),
       waiting: WaitingReason.public_wait(entry),
+      dispatch_wait: Map.get(entry, :dispatch_wait),
       capacity_reason: Map.get(entry, :capacity_reason),
       open_decision_count: Map.get(entry, :open_decision_count, 0),
       open_decision_count_health: Map.get(entry, :open_decision_count_health, :unknown),
@@ -139,6 +141,7 @@ defmodule AiurWeb.Presenter.Entries do
       :complexity,
       :build_lane,
       :labels,
+      :reason_labels,
       :observed_at,
       :age_ms,
       :retry_scope
@@ -209,8 +212,14 @@ defmodule AiurWeb.Presenter.Entries do
       ci: ci_payload(Map.get(running, :ci_result)),
       review: review_status(running.state)
     }
+    |> maybe_put_workspace_hook(running)
     |> maybe_put_tracker_identity(running)
   end
+
+  defp maybe_put_workspace_hook(payload, %{workspace_hook: %{name: name, started_at: started_at}}),
+    do: Map.put(payload, :workspace_hook, %{name: name, started_at: iso8601(started_at)})
+
+  defp maybe_put_workspace_hook(payload, _entry), do: payload
 
   @spec public_agent_totals(term()) :: map()
   def public_agent_totals(totals) when is_map(totals),

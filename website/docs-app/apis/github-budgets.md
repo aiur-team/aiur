@@ -8,6 +8,19 @@ With `AIUR_LEASE_DATABASE_URL`, local agents send governed `gh` budget commands 
 
 The request pacer may refuse a read as `:shared_budget` before GitHub. Dispatch retries these holds and escalates after `agent.dispatch_hold_attention_threshold` consecutive declines; `aiur status` reports their per-resource rate as `GITHUB HOLDS`.
 
+Daemon Core and GraphQL reads can exceed the host-local rolling minute cap when
+GitHub reports more than half of the same credential's quota remaining for
+that resource. The observation is valid for up to two minutes and expires at
+GitHub's reset if that comes first.
+
+Exempt reads still count toward billable usage and leave minute slots for
+paced requests. The daemon's free `/rate_limit` probe can also pass the minute
+cap to refresh its Core observation.
+
+Hourly ceilings, concurrency limits, shared-store admission and GitHub
+cooldowns still apply. A minute-cap decline logs the local admissions and cap
+alongside the observed GitHub remaining quota and reset.
+
 A broker admission waits up to five seconds (1.5 seconds on the Orchestrator process) for transient shared-lease saturation before returning a **local hold**: Aiur backs off, keeps the claim, and keeps attempt counters. The network request deadline starts after admission.
 
 Agent `gh` guards wait on broker contention up to the 120-second call deadline; timeout reports `GitHub budget broker busy`. Active quota holds return their reason immediately.
@@ -80,6 +93,10 @@ endpoints. Aiur retains those headers under route-specific resource names so
 they cannot replace the primary Core window used by Units and dispatch.
 
 The REST `/rate_limit` refresh updates Core from its `resources.core` value.
+Dispatch expedites one asynchronous probe when a Core hold uses a sample older
+than two minutes. Dispatch resumes when the resulting observation clears the hold.
+If the quota server takes more than 250 ms to answer an admission probe, Aiur defers new dispatch until a later poll.
+
 The GraphQL window comes from GraphQL response headers or `rateLimit` data; the
 REST response's `resources.graphql` value does not update it.
 
@@ -91,8 +108,17 @@ again.
 
 ### Where the budget went
 
-`aiur usage github` exposes the daemon's observed quota windows and
-reconciliation fields in the shared usage envelope. The deprecated
+`aiur usage github` exposes observed quota windows, reconciliation fields and
+ranked callers for Core and GraphQL in the shared usage envelope. The caller
+rows include calls, points, points per hour and each caller's share of attributed
+points in that resource.
+
+Core includes daemon REST routes and governed worker
+`gh` commands. A worker row counts a wrapper invocation as one request, and one
+invocation can send multiple HTTP requests. Use `aiur github-usage` to see quota for
+each credential.
+
+The deprecated
 `aiur github-cost` command retains its caller ranking and `--budget` and
 `--format` selectors; `aiur github-usage` retains its per-actor broker report.
 
@@ -112,14 +138,23 @@ use the first resource after `/repos/{owner}/{repo}`; a bare repository read is
 `rest`.
 
 This makes those admissions visible by endpoint; it does not itself reduce
-quota. Use `aiur github-cost` for code-caller attribution.
+quota. Use `aiur usage github` for code-caller attribution.
+
+The daemon checks Core callers once a minute using the same points-per-hour
+calculation as the caller ranking. A caller exceeding 20% of the observed
+Core limit raises one named attention per quota window. Worker wrapper calls
+and free `304` responses do not contribute to that alert.
 
 ### Ownership callers
 
 The ticket ownership refs (`refs/aiur/owners/<ticket>`) add two callers:
 
-- `ownership_ref_read`: single-ref reads and the paged `list_owned` listing, one GraphQL point per page of 100 refs. Never cached, since a cached owner would defeat the compare-and-set.
+- `ownership_ref_read`: single-ref reads (one GraphQL point, never cached, since a cached owner would defeat the compare-and-set; a transient `Something went wrong` error is tried up to three times, including a write's re-read, but not the push fence's check) and the `list_owned` listing.
+- A single-ref read still failing with a server error (`Something went wrong` or a 5xx) is answered through REST: three uncached Core requests (repository, ref, `owner.json`), or two when there is no ref.
+- With ownership on, each poll lists once with a conditional REST `git/matching-refs` request. A `304` is free and reuses the held records. When any ref moved, the poll costs one Core request plus one GraphQL read per 100 refs.
 - `ownership_ref_write`: the git object REST calls and the `updateRefs` compare-and-set. A write refused with a GraphQL `errors` result or a 422 while the ref is unchanged is retried up to three times, each costing one re-read and one `updateRefs`.
+- Lease heartbeats use both callers: one read and one write (three git object calls plus `updateRefs`) per running ticket every 15 minutes, made only when half of the 30-minute lease is left. The per-minute renewal check itself makes no GitHub call.
+- Automatic gateway placement uses the same ownership write caller to assign an absent or released ref with the already observed before-OID.
 - Neither caller is a leader-fenced repo-global write.
 
 Below the ranking, one reconciliation line per budget compares the sum of the
@@ -165,7 +200,10 @@ Those credentials have separate GitHub windows. Agent calls from local instances
 sharing the bot PAT now share that credential's budget through the daemon broker;
 the daemon's App pool remains separate.
 
-An agent-driven `gh pr view` never appears in the daemon's GraphQL ranking and never spends the App pool. Agent activity correlating with App-pool spend means something else scales with the fleet.
+Under `tracker.github.publication: daemon` agents hold no PAT. Their governed
+`gh` reads are anonymous and meter against GitHub's anonymous Core allowance.
+
+Caller rows prefixed with `agent-shell:gh` are worker commands. With App auth, their spend belongs to the bot PAT's window. The resource ranking groups observed callers across credentials, so read those rows alongside the credential windows.
 
 GitHub's window is credential-wide, while daemon attribution covers only calls
 observed since that daemon process started. A restart can therefore leave spend

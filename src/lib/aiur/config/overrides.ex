@@ -21,7 +21,6 @@ defmodule Aiur.Config.Overrides do
 
   @settings %{
     "agent.max_concurrent_builds" => %{path: ["agent", "max_concurrent_builds"], applies: "live"},
-    "agent.max_concurrent_agents_by_state" => %{path: ["agent", "max_concurrent_agents_by_state"], applies: "live"},
     "agent.priority" => %{path: ["agent", "priority"], applies: "live"},
     "agent.routing" => %{path: ["agent", "routing"], applies: "live"},
     "build_queue.max_active_sets" => %{path: ["build_queue", "max_active_sets"], applies: "live"},

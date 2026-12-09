@@ -1,7 +1,7 @@
 defmodule Aiur.AgentRunner.NoChangeHandoff do
   @moduledoc "Verifies and records a worker's no-change completion claim."
 
-  alias Aiur.{Issue, Orchestrator.TicketTransition}
+  alias Aiur.{Config, Issue, Orchestrator.TicketTransition}
 
   @spec finish(Issue.t(), map(), Path.t() | nil, keyword()) :: {:ok, map()} | {:error, term()}
   def finish(issue, evidence, workspace, opts) do
@@ -14,7 +14,7 @@ defmodule Aiur.AgentRunner.NoChangeHandoff do
   end
 
   defp verify_on_base(commit, workspace, opts) when is_binary(workspace) do
-    base = Keyword.get(opts, :base_branch, System.get_env("AIUR_BASE_BRANCH"))
+    base = Keyword.get(opts, :base_branch) || Config.base_branch() || System.get_env("AIUR_BASE_BRANCH")
     verifier = Keyword.get(opts, :no_change_verifier, &default_verify/3)
 
     if is_binary(base) and String.trim(base) != "" do
@@ -36,7 +36,7 @@ defmodule Aiur.AgentRunner.NoChangeHandoff do
   defp write_state(identifier, state, opts) do
     case Keyword.get(opts, :no_change_state_writer) do
       writer when is_function(writer, 2) -> writer.(identifier, state)
-      _ -> TicketTransition.write_state(identifier, state, writer: :turn_loop)
+      _ -> TicketTransition.write_state(identifier, state, writer: if(state == "done", do: :verified_no_change, else: :turn_loop))
     end
   end
 
@@ -64,7 +64,7 @@ defmodule Aiur.AgentRunner.NoChangeHandoff do
     #{evidence["output"]}
     ```
 
-    The ticket moved to `#{state}`. This verified no-change completion does not count toward the worker no-op limit.
+    The verified no-change handoff is requesting disposition `#{state}`. Completion is recorded only when the state transition succeeds; it does not count toward the worker no-op limit.
     """
     |> String.trim()
   end

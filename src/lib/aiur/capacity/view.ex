@@ -16,7 +16,7 @@ defmodule Aiur.Capacity.View do
   """
 
   alias Aiur.Accounts.{Headroom, UsageFloor}
-  alias Aiur.Capacity.{LedgerStore, Policy}
+  alias Aiur.Capacity.{LedgerStore, Policy, Projection}
   alias Aiur.CodingAgent.{CapacityGate, HeadroomDispatch, UsageFloorGate}
   import Aiur.ControlCLI.Protocol, only: [exit_marker: 1, guarded: 2]
 
@@ -35,7 +35,8 @@ defmodule Aiur.Capacity.View do
     holds = Keyword.get_lazy(opts, :capacity_holds, fn -> LedgerStore.policy_holds(candidates, readings, CapacityGate.store(opts)) end)
     %{entries: entries} = CapacityGate.evaluate(candidates, readings, Keyword.merge(opts, capacity_policy: policy, capacity_holds: holds))
 
-    rows = Enum.map(entries, &row(&1, Map.get(readings, Headroom.key(&1.candidate)), holds, policy, now))
+    ledger = ledger(opts)
+    rows = Enum.map(entries, &row(&1, Map.get(readings, Headroom.key(&1.candidate)), holds, policy, now, ledger))
     sources = rows |> Enum.group_by(& &1.backend) |> Enum.map(fn {backend, rows} -> source(backend, rows, policy) end) |> Enum.sort_by(& &1.backend)
 
     %{
@@ -46,7 +47,92 @@ defmodule Aiur.Capacity.View do
       sources: sources,
       limits: limits(Map.get(policy, :limits))
     }
+    |> selection(rows, now, Keyword.merge(opts, capacity_policy: policy, capacity_holds: holds))
   end
+
+  # The order dispatch uses now. `balance` and `priority` do not rank accounts, so they report none.
+  defp selection(view, rows, now, opts) do
+    case HeadroomDispatch.selection_policy(opts) do
+      policy when policy in ["smart", "headroom"] -> Map.put(view, :selection, ranking(policy, rows, now, opts))
+      _unranked -> view
+    end
+  end
+
+  defp ranking(policy, rows, now, opts) do
+    candidates = HeadroomDispatch.dispatch_candidates(Keyword.get_lazy(opts, :routes, &UsageFloorGate.configured_routes/0), opts)
+    # Rank on dispatch's own readings, and never write dispatch's class cache.
+    readings = HeadroomDispatch.readings(candidates, opts)
+    %{allowed: allowed} = CapacityGate.evaluate(candidates, readings, opts)
+    accounts = Map.new(rows, &{{&1.backend, &1.account.account}, &1.account})
+
+    ranked =
+      case HeadroomDispatch.dispatch_order(policy, allowed, readings, Keyword.put(opts, :persist, false)) do
+        {:ok, _chosen, ranked} -> ranked
+        {:error, :all_exhausted, ranked} -> ranked
+      end
+
+    %{
+      policy: policy,
+      computed_at: iso(computed_at(ranked, now)),
+      static_order: candidates |> Enum.map(&Headroom.name/1) |> Enum.uniq(),
+      effective_order: ranked |> Enum.uniq_by(&Headroom.name(&1.candidate)) |> Enum.map(&order_entry(&1, accounts[{&1.candidate.backend, &1.candidate.account || "default"}] || %{}))
+    }
+  end
+
+  # Smart caches each class, so the order is as old as its oldest class.
+  defp computed_at(ranked, now), do: Enum.min([now | for(%{smart: %{computed_at: %DateTime{} = at}} <- ranked, do: at)], DateTime)
+
+  defp order_entry(%{candidate: candidate} = scored, account) do
+    {class, reason} =
+      case scored do
+        %{smart: %{class: class, reason: reason}} -> {to_string(class), reason}
+        _headroom -> {to_string(scored.status), nil}
+      end
+
+    figures = Map.take(account, [:remaining_percent, :resets_at, :hours_to_reset, :burn_percent_per_hour, :projected_waste_percent, :dry_in_hours, :observed_at, :freshness])
+
+    %{entry: Headroom.name(candidate), class: class, reason: reason, age_seconds: account[:age_ms] && div(account[:age_ms], 1000)}
+    |> Map.merge(Map.merge(Map.new(~w(remaining_percent resets_at hours_to_reset burn_percent_per_hour projected_waste_percent dry_in_hours observed_at)a, &{&1, nil}), figures))
+    |> Map.put_new(:freshness, "unknown")
+  end
+
+  @doc "The `order(...)` line for `aiur capacity` and `aiur status`."
+  @spec order_line(map(), DateTime.t()) :: String.t()
+  def order_line(%{policy: policy, computed_at: computed_at, static_order: static, effective_order: order}, now \\ DateTime.utc_now()) do
+    {:ok, at, _} = DateTime.from_iso8601(computed_at)
+    age = now |> DateTime.diff(at, :millisecond) |> max(0) |> ago() |> String.trim_leading(", ")
+    ranked = if order == [], do: "none", else: Enum.map_join(order, " > ", &order_text/1)
+    "order(#{policy}, #{age}): #{ranked}; static: #{Enum.join(static, ", ")}"
+  end
+
+  # A metered source with no usage window has no figures to report.
+  defp order_text(%{class: "metered", remaining_percent: nil} = e), do: "#{e.entry} metered"
+
+  # An unknown figure prints `unknown`, never a zero or a dash.
+  defp order_text(%{freshness: freshness} = e) when freshness != "fresh" do
+    detail = if freshness == "stale", do: "stale #{age_text(e.age_seconds)}", else: "unknown"
+    "#{e.entry} #{e.class}#{if e.class == "exhausted", do: "", else: " [#{detail}]"}"
+  end
+
+  defp order_text(e) do
+    parts =
+      [
+        if(e.remaining_percent, do: "#{round(e.remaining_percent)}% left", else: "usage unknown"),
+        if(e.hours_to_reset, do: "resets #{hours(e.hours_to_reset)}", else: "reset unknown"),
+        if(e.burn_percent_per_hour, do: "#{Float.round(e.burn_percent_per_hour * 1.0, 1)}%/h", else: "burn unknown"),
+        e.projected_waste_percent && "waste #{round(e.projected_waste_percent)}%",
+        e.dry_in_hours && "dry in #{hours(e.dry_in_hours)}"
+      ]
+      |> Enum.filter(& &1)
+
+    "#{e.entry} #{e.class} [#{Enum.join(parts, ", ")}]"
+  end
+
+  defp hours(value) when value >= 48, do: "#{round(value / 24)}d"
+  defp hours(value), do: "#{Float.round(value * 1.0, 1)}h" |> String.replace(".0h", "h")
+
+  defp age_text(nil), do: "unknown"
+  defp age_text(seconds), do: Headroom.age_text(seconds)
 
   defp account_readings(candidates, opts) do
     readings = HeadroomDispatch.readings(candidates, opts)
@@ -69,13 +155,14 @@ defmodule Aiur.Capacity.View do
 
   @doc "The human-readable view."
   @spec render(map()) :: String.t()
-  def render(%{energy: energy, sources: sources}) do
+  def render(%{energy: energy, sources: sources} = view) do
+    order = if view[:selection], do: [order_line(view.selection)], else: []
     level = if is_number(energy.level), do: " #{round(energy.level * 100)}%", else: ""
     binding = if energy.binding_source, do: " via #{energy.binding_source}", else: ""
     unknown = if energy.unknown_sources != [], do: "; unknown: " <> Enum.join(energy.unknown_sources, ", "), else: ""
     head = "Energy: #{energy.state}#{level}#{binding} (#{energy.freshness}#{ago(energy.age_ms)})#{unknown}"
 
-    Enum.join([head | Enum.flat_map(sources, &source_lines/1)], "\n")
+    Enum.join([head | Enum.flat_map(sources, &source_lines/1)] ++ order, "\n")
   end
 
   defp source_lines(source) do
@@ -96,8 +183,10 @@ defmodule Aiur.Capacity.View do
   defp ago(ms) when ms < 3_600_000, do: ", #{div(ms, 60_000)}m ago"
   defp ago(ms), do: ", #{div(ms, 3_600_000)}h ago"
 
-  defp row(%{candidate: candidate} = entry, reading, holds, policy, now) do
-    account = account_row(candidate, reading, holds, policy, now)
+  defp ledger(opts), do: Keyword.get_lazy(opts, :capacity_ledger, fn -> LedgerStore.ledger(CapacityGate.store(opts)) end)
+
+  defp row(%{candidate: candidate} = entry, reading, holds, policy, now, ledger) do
+    account = account_row(candidate, reading, holds, policy, now) |> Map.merge(projection(candidate, reading, ledger, policy, now))
 
     %{
       backend: candidate.backend,
@@ -131,6 +220,12 @@ defmodule Aiur.Capacity.View do
     }
   end
 
+  # Every figure is nil unless the reading is fresh and has a reset; burn figures also need a learned burn or the policy default.
+  defp projection(candidate, reading, ledger, policy, now) do
+    projection = Projection.for_candidate(candidate, reading, ledger, policy, now)
+    %{projection | resets_at: iso(projection.resets_at)}
+  end
+
   # `accounts: nil` covers every account, as the policy reads it.
   defp reserve_covers?(accounts, account), do: not is_list(accounts) or account in accounts
 
@@ -162,7 +257,8 @@ defmodule Aiur.Capacity.View do
       state: best.state,
       reason: best.reason,
       detail: best.detail,
-      accounts: Enum.map(rows, & &1.account),
+      # Two routes of one backend reach the same accounts.
+      accounts: rows |> Enum.map(& &1.account) |> Enum.uniq_by(& &1.account),
       # ponytail: no USD balance reading reaches the policy yet; fill from the provider meter when one does.
       balance: nil,
       limits: limits(Map.get(source, :limits))

@@ -1,7 +1,7 @@
 defmodule Aiur.Orchestrator.State.RunningEntries do
   @moduledoc false
   alias Aiur.{Issue, TrackerIdentity}
-  alias Aiur.Orchestrator.{CiLifecycle, State}
+  alias Aiur.Orchestrator.{CiLifecycle, PausedReservations, State}
 
   @staging_timeout_seconds 120
 
@@ -40,22 +40,8 @@ defmodule Aiur.Orchestrator.State.RunningEntries do
 
   def paused_running_count(_running), do: 0
 
-  # Paused entries that keep their fleet reservation. A deliberate/Executor
-  # pause holds its slot so the polling loop cannot auto-claim replacement
-  # work. CI-wait, dependency-blocked, and duration-capped pauses are the
-  # exception: the daemon owns that wait (or the agent has simply hit its time
-  # cap and is parked for review), so the parked runner releases normal
-  # dispatch capacity — holding the slot would convert the time cap into a
-  # capacity leak where parked agents accumulate against the fleet limit
-  # (#2329).
-  # A provider usage limit belongs here for the same reason: the account, not
-  # this agent, is what the fleet waits on. A tracker `agent:paused` label
-  # (`:label_override`) releases too: a consumer that pauses many tickets must
-  # not starve dispatch. Any pause on a `ci-wait` ticket
-  # releases too: its PR is handed off and the daemon owns that wait (#4694).
-  # An Executor-decision wait also releases: the answer is already durable and
-  # dispatch/worker messaging owns the resume, so keeping the paused slot adds
-  # no safety.
+  # Most pauses reserve capacity for a short resumption window. These pauses
+  # release immediately because their next wake is owned elsewhere.
   @non_reserving_pause_reasons [
     :ci_wait,
     :blocker_dependency,
@@ -71,22 +57,28 @@ defmodule Aiur.Orchestrator.State.RunningEntries do
 
   @spec reserved_paused_running_count(term()) :: non_neg_integer()
   def reserved_paused_running_count(running) when is_map(running) do
-    Enum.count(running, fn
-      {_issue_id, %{paused_reason: reason}} when reason in @non_reserving_pause_reasons -> false
-      {_issue_id, entry} -> paused_running_entry?(entry) and not CiLifecycle.ci_wait_state?(get_in(entry, [:issue, Access.key(:state)]))
-    end)
+    now = DateTime.utc_now()
+    Enum.count(running, fn {_id, entry} -> reserves_slot?(entry, now) end)
   end
 
   def reserved_paused_running_count(_running), do: 0
 
-  @spec reserved_paused_entries(term()) :: [{term(), map()}]
-  def reserved_paused_entries(running) when is_map(running) do
-    Enum.filter(running, fn {_issue_id, entry} ->
-      reserved_paused_running_count(%{"entry" => entry}) == 1
-    end)
+  @spec reserved_paused_entries(term(), DateTime.t()) :: [{term(), map()}]
+  def reserved_paused_entries(running, now \\ DateTime.utc_now())
+
+  def reserved_paused_entries(running, now) when is_map(running) do
+    Enum.filter(running, fn {_id, entry} -> reserves_slot?(entry, now) end)
   end
 
-  def reserved_paused_entries(_running), do: []
+  def reserved_paused_entries(_running, _now), do: []
+
+  defp reserves_slot?(%{paused_reason: reason}, _now) when reason in @non_reserving_pause_reasons, do: false
+
+  defp reserves_slot?(entry, now) do
+    paused_running_entry?(entry) and
+      not CiLifecycle.ci_wait_state?(get_in(entry, [:issue, Access.key(:state)])) and
+      not PausedReservations.expired?(entry, now)
+  end
 
   @spec active_running_entry?(term()) :: boolean()
   def active_running_entry?(entry) when is_map(entry) do
@@ -201,8 +193,8 @@ defmodule Aiur.Orchestrator.State.RunningEntries do
   # paused interval. The age column in the agent list (and any other
   # consumer of `running_seconds/2`) stops advancing while paused.
   @spec apply_pause_runtime_clock(map(), atom(), atom(), term()) :: map()
-  def apply_pause_runtime_clock(entry, :working, :paused, now) when is_map(entry) do
-    Map.put(entry, :paused_at, now)
+  def apply_pause_runtime_clock(entry, previous, :paused, now) when is_map(entry) and previous != :paused do
+    entry |> Map.delete(:slot_resume) |> Map.put(:paused_at, now)
   end
 
   def apply_pause_runtime_clock(entry, :paused, :working, now) when is_map(entry) do

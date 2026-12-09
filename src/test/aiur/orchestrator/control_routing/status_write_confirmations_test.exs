@@ -6,6 +6,7 @@ defmodule Aiur.Orchestrator.ControlRouting.StatusWriteConfirmationsTest do
   import Aiur.TestSupport.ControlRoutingFixture
 
   alias Aiur.Orchestrator.{Lifecycle, PauseResume, PushRouting, RuntimeWatchdog, TicketTransition}
+  alias Aiur.TicketLedger.Reasons
 
   describe "control-status writes" do
     test "worker completion expires a pending control instead of leaving it applied or pending" do
@@ -231,7 +232,8 @@ defmodule Aiur.Orchestrator.ControlRouting.StatusWriteConfirmationsTest do
              }
 
       assert paused.paused_reason == :usage_limit_exhausted
-      assert_receive {:runtime_label, ^issue_id, :add, "agent:paused-usage-limit"}, 1000
+      assert Reasons.present(issue_id) == ["paused-usage-limit"]
+      refute_received {:runtime_label, ^issue_id, _, _}
       assert %DateTime{} = paused.paused_at
       assert paused.started_at == started_at
     end

@@ -9,6 +9,10 @@ defmodule AiurWeb.Routes.GatewaySummary do
 
         get("/api/v1/gateway/summary", AiurWeb.GatewaySummaryController, :show)
         match(:*, "/api/v1/gateway/summary", AiurWeb.GatewaySummaryController, :method_not_allowed)
+        get("/api/v1/gateway/snapshot", AiurWeb.GatewaySnapshotController, :local)
+        get("/api/v1/gateway/reconciled", AiurWeb.GatewaySnapshotController, :reconciled)
+        match(:*, "/api/v1/gateway/snapshot", AiurWeb.GatewaySummaryController, :method_not_allowed)
+        match(:*, "/api/v1/gateway/reconciled", AiurWeb.GatewaySummaryController, :method_not_allowed)
       end
     end
   end

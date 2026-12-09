@@ -24,6 +24,7 @@ defmodule Aiur.Codex.CodingAgent do
   }
 
   alias Aiur.Config
+  alias Aiur.Harness.NativeFork
 
   @doc false
   @spec restore_handoff_session(map(), Aiur.Issue.t(), GenServer.server()) :: map()
@@ -142,7 +143,7 @@ defmodule Aiur.Codex.CodingAgent do
              Handshake.establish_with_rate_limits(
                port,
                expanded_workspace,
-               session_policies,
+               Map.merge(session_policies, %{model: model, effort: effort}),
                resume_thread_id,
                handshake_opts
              ),
@@ -159,10 +160,12 @@ defmodule Aiur.Codex.CodingAgent do
            turn_sandbox_policy: session_policies.turn_sandbox_policy,
            thread_id: thread_id,
            resumed: resumed?,
+           fork_config_dir: NativeFork.config_dir(:codex, Keyword.get(opts, :env, [])),
            workspace: expanded_workspace,
            containment: containment,
            worker_host: worker_host,
            model: model,
+           effort: effort,
            account_generation_notification_handler: notification_handler,
            provider_turn_store: provider_turn_store,
            clock: Keyword.get(opts, :clock, &DateTime.utc_now/0),
@@ -257,6 +260,12 @@ defmodule Aiur.Codex.CodingAgent do
   def steer(session, payload, expected_turn_id), do: OperatorDelivery.steer(session, payload, expected_turn_id)
   @impl Aiur.CodingAgent.Backend
   def normalize_event(event), do: EventNormalizer.normalize_event(event)
+
+  @impl Aiur.CodingAgent.Backend
+  def fork_capability, do: :native
+
+  @impl Aiur.CodingAgent.Backend
+  def fork_session(session, request), do: NativeFork.run(:codex, session, request)
 
   defp session_policies(workspace, nil), do: Config.codex_runtime_settings(workspace)
   defp session_policies(workspace, worker_host) when is_binary(worker_host), do: Config.codex_runtime_settings(workspace, remote: true)

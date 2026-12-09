@@ -48,6 +48,7 @@ defmodule AiurWeb.BuildOrderPresenter.Activity do
       kind: kind,
       work_state: execution_work_state(kind, row),
       labels: safe_labels(Map.get(row, :labels)),
+      reason_labels: Map.get(row, :reason_labels),
       pause_reason: safe_atom(Map.get(row, :pause_reason)),
       waiting_reason: safe_atom(Map.get(row, :waiting_reason)),
       tracker_paused: boolean_or_unknown(Map.get(row, :tracker_paused)),

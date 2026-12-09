@@ -12,7 +12,7 @@ defmodule AiurWeb.Build.Index do
     build_order_features_changed: [:features, :packs],
     build_order_planning_pack_changed: [:pack_metadata],
     build_estimates_changed: [:estimates],
-    poll_state_changed: [:capacity],
+    poll_state_changed: ~w(capacity now planned not_queued)a,
     epic_overrides_changed: [:overrides],
     build_progress_changed: ~w(queue planned not_queued packs)a,
     build_queue_changed: ~w(queue planned not_queued packs)a,

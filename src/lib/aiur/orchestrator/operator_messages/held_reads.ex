@@ -28,10 +28,13 @@ defmodule Aiur.Orchestrator.OperatorMessages.HeldReads do
       store = Enum.reduce(items, state.queue_store, &consume(&2, &1, now))
       if items != [], do: broadcast(identifier, items, now)
       Unread.broadcast_change(state.queue_store, store, identifier)
-      next = Enum.reduce(items, %{state | queue_store: store}, &LifecycleFence.acknowledge_provider_delivery(&2, &1))
+      next = %{state | queue_store: store}
+      next = if items == [], do: next, else: LifecycleFence.record_held_read_status(next, identifier, :readable)
+      next = Enum.reduce(items, next, &LifecycleFence.acknowledge_provider_delivery(&2, &1))
       {:reply, {:ok, %{messages: messages, remaining: length(held) - length(items)}}, next}
     else
-      {:error, _} = error -> {:reply, error, state}
+      {:error, :read_timeout} = error -> {:reply, error, state}
+      {:error, _} = error -> {:reply, error, LifecycleFence.record_held_read_status(state, identifier, :cursor_unavailable)}
     end
   end
 
@@ -44,8 +47,13 @@ defmodule Aiur.Orchestrator.OperatorMessages.HeldReads do
     end
   end
 
-  defp held?(%{status: :pending, category: :operator_message, delivery: %{consume_at: :pull}}), do: true
-  defp held?(_item), do: false
+  @doc false
+  @spec held?(Aiur.AgentQueueItem.t() | nil) :: boolean()
+  def held?(%{status: :pending, category: :operator_message, delivery: %{consume_at: :pull}, body: %{text: text}, inserted_at: %DateTime{}})
+      when is_binary(text),
+      do: true
+
+  def held?(_item), do: false
 
   defp batch(held, max) do
     held

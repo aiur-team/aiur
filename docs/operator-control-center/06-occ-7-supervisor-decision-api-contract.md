@@ -116,6 +116,11 @@ an incomplete page as a complete global result. Both reads reuse
 `DecisionProjection`'s redacted request and lifecycle JSON; there is no
 API-specific copy of canonical state.
 
+If a live list read times out and a retained snapshot is available, the list
+returns that snapshot with `partial_results: true` and
+`partial_reason: "retained_store_stale"`. Without a readable snapshot, the
+list returns `503 decision_service_unavailable`.
+
 Successful exact `GET /api/v1/decisions/:decision_id` responses also include
 retained scope and health metadata. A Decision found in a validated corrupt
 prefix is returned with partial health rather than being presented as complete.

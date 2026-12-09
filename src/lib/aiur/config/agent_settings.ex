@@ -281,6 +281,18 @@ defmodule Aiur.Config.AgentSettings do
     Aiur.Config.settings!().executor_takeover_first_alert_hours
   end
 
+  @doc "Minutes one agent turn may run before the convergence directive; `0` disables."
+  @spec turn_wall_time_cap_minutes() :: non_neg_integer()
+  def turn_wall_time_cap_minutes, do: Aiur.Config.settings!().turn_wall_time_cap_minutes
+
+  @doc "Stale-draft nudge minutes keyed by priority string."
+  @spec stale_draft_nudge_minutes() :: %{String.t() => pos_integer()}
+  def stale_draft_nudge_minutes, do: Aiur.Config.settings!().stale_draft_nudge_minutes
+
+  @doc "Cancelled CI runs on one PR that trigger the stop-pushing directive; `0` disables."
+  @spec ci_cancel_guard_threshold() :: non_neg_integer()
+  def ci_cancel_guard_threshold, do: Aiur.Config.settings!().ci_cancel_guard_threshold
+
   @doc """
   Repeated Executor takeover advisory cadence in hours, or `0` when disabled.
   After the first advisory, the monitor re-alerts at most this often while the

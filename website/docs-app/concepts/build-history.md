@@ -247,11 +247,17 @@ The usage strip has an **APIs** card and a **Models** card.
 | OpenAI, Moonshot, Anthropic, Gemini | Named rows reading **usage not readable** when the key is set: a project key cannot read billing. The tooltip gives the reason. |
 | Models | Session and weekly windows or credits for each provider the workflow routes to, or that has an observation. A provider with neither has no row. |
 
-A provider with several logins (Claude `×2`) draws one full-width bar per login
-for each window, stacked, each with its own % left and reset. A login with no
-reading in any window draws one line after the others: **usage not readable** with
-the failure in its tooltip, or **not observed** before its first reading. Hover or focus a
-bar for the account name.
+A provider with several logins (Claude `×2`) lists every one of them. The
+provider heading reads **worst N% left**, the lowest value any login reports.
+
+Each login gets one bar per window, with its own % left and reset, and a caption
+naming the account, window, freshness and age of its reading. The sidebar meters
+show the same bars.
+
+A login with no reading in any window draws one **unknown** line after the
+others: **usage not readable** with the failure in its tooltip, or **not
+observed** before its first reading. Codex splits by login once the daemon has a
+reading for a Codex account.
 
 A configured provider whose read failed keeps its row
 and reads **unavailable**, with the age of its last reading. A provider that

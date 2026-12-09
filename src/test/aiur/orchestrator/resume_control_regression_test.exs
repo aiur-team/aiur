@@ -2,7 +2,7 @@ defmodule Aiur.Orchestrator.ResumeControlRegressionTest do
   # Shared application Orchestrator fixture for idle-decision and crash regressions.
   use Aiur.TestSupport
   import ExUnit.CaptureIO
-  alias Aiur.{AgentControlCLI, Issue}
+  alias Aiur.{AgentControlCLI, DecisionStore, Issue}
   alias Aiur.Events.Exchange
   alias Aiur.Orchestrator.{ControlLifecycle, PauseResume, StatusReport, StatusReport.RunningSummaries}
   alias Aiur.TrackerIdentity
@@ -67,7 +67,15 @@ defmodule Aiur.Orchestrator.ResumeControlRegressionTest do
   end
 
   defp use_memory_tracker!(issues) do
-    write_workflow_file!(Workflow.workflow_file_path(), tracker_kind: "memory", max_concurrent_agents: 4)
+    workflow = Workflow.workflow_file_path()
+
+    write_workflow_file!(workflow,
+      tracker_kind: "memory",
+      max_concurrent_agents: 4,
+      agent_kind: "fake",
+      workspace_root: Path.expand("../workspaces", Path.dirname(workflow))
+    )
+
     previous = Application.get_env(:aiur, :memory_tracker_issues)
     Application.put_env(:aiur, :memory_tracker_issues, issues)
 
@@ -80,6 +88,14 @@ defmodule Aiur.Orchestrator.ResumeControlRegressionTest do
 
   defp idle_issue(id) do
     %Issue{id: id, identifier: id, title: "Issue #{id}", state: "In Progress", labels: ["agent:in-progress"]}
+  end
+
+  defp blocking_command!(identifier) do
+    assert {:ok, %{decision: decision}} =
+             DecisionStore.request(%{"question" => "Should this ticket wait?", "blocking" => true}, ticket: %{identifier: identifier})
+
+    on_exit(fn -> DecisionStore.expire(decision.decision_id, "agent_not_running") end)
+    decision
   end
 
   defp working_entry(issue_id, identifier, pid) do
@@ -120,43 +136,52 @@ defmodule Aiur.Orchestrator.ResumeControlRegressionTest do
   end
 
   describe "resume of an idle ticket held by an open blocking decision" do
-    test "returns a named refusal and keeps the orchestrator and its registry", %{orchestrator: pid} do
+    test "starts the idle ticket after the blocking Command is mooted before the next poll", %{orchestrator: pid} do
       use_memory_tracker!([idle_issue("52")])
       bystander = spawn_link(fn -> Process.sleep(:infinity) end)
+      decision = blocking_command!("52")
+      decision_id = decision.decision_id
+      assert {:ok, blocked_ticket_ids} = DecisionStore.blocked_ticket_ids()
 
       :sys.replace_state(pid, fn state ->
         %{
           state
           | running: %{"53" => working_entry("53", "53", bystander)},
             last_polled_issues: %{"52" => idle_issue("52")},
-            blocked_ticket_ids: MapSet.new(["52"])
+            blocked_ticket_ids: blocked_ticket_ids
         }
       end)
 
-      assert {:error, {:blocked_on_decision, %{decision_ids: ids, store: store}}} =
+      assert {:error, {:blocked_on_decision, %{decision_ids: [^decision_id], store: :available}}} =
                PauseResume.resume_agent(pid, "52")
 
-      assert is_list(ids)
-      assert store in [:available, :unavailable]
       assert Process.whereis(Orchestrator) == pid
       assert %{"53" => %{pid: ^bystander}} = :sys.get_state(pid).running
+
+      assert {:ok, %{decision: %{decision_status: :moot}}} =
+               DecisionStore.moot(decision_id, %{"reason_class" => "origin_agent_gone", "expected_version" => decision.version}, actor: %{kind: :operator, id: "resume-test"})
+
+      assert MapSet.member?(:sys.get_state(pid).blocked_ticket_ids, "52")
+      assert {:ok, :started} = PauseResume.resume_agent(pid, "52")
     end
 
     test "the CLI prints a readable refusal that names the decision hold", %{orchestrator: pid} do
-      use_memory_tracker!([idle_issue("52")])
+      use_memory_tracker!([idle_issue("54")])
+      decision = blocking_command!("54")
 
       :sys.replace_state(pid, fn state ->
-        %{state | last_polled_issues: %{"52" => idle_issue("52")}, blocked_ticket_ids: :unavailable}
+        %{state | last_polled_issues: %{"54" => idle_issue("54")}, blocked_ticket_ids: MapSet.new(["54"])}
       end)
 
       stderr =
         capture_io(:stderr, fn ->
-          output = capture_io(fn -> AgentControlCLI.resume(["52"]) end)
+          output = capture_io(fn -> AgentControlCLI.resume(["54"]) end)
           assert output =~ "__AIUR_CONTROL_EXIT__:1"
         end)
 
-      assert stderr =~ "failed to resume #52"
+      assert stderr =~ "failed to resume #54"
       assert stderr =~ "open blocking decision"
+      assert stderr =~ decision.decision_id
       refute stderr =~ "function_clause"
       assert Process.whereis(Orchestrator) == pid
     end

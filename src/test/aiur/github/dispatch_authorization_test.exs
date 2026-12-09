@@ -344,6 +344,23 @@ defmodule Aiur.GitHub.DispatchAuthorizationTest do
     assert authorized.state_labels == ["error", "todo"]
   end
 
+  test "a budget-held or failed provenance read keeps its evidence when multiple labels are present" do
+    hold = {:aiur, :locally_held, %{reason: :shared_budget, resource: "core", reset_at: DateTime.add(DateTime.utc_now(), 120, :second)}}
+    issue = contradictory_issue(["agent:error", "agent:todo"])
+
+    for failure <- [hold, :timeout] do
+      request_fun = fn _ -> {:error, failure} end
+      result = authorize_with_events(issue, [], ["trusted"], request_fun: request_fun, local_hold_max_waits: 0)
+
+      assert result.state == issue.state
+      assert result.state_labels == issue.state_labels
+      assert result.dispatch_authorization == :deferred
+      assert result.dispatch_authorization_source == "deferred"
+      assert {:timeline_fetch_failed, _cause} = result.dispatch_authorization_reason
+      refute result.dispatch_authorized?
+    end
+  end
+
   # Every current state label must have a trusted applier: an outsider adding a
   # second state label must not ride the operator's approval of the first.
   test "contradictory state labels deny when any label has an untrusted applier and raise attention" do
@@ -358,6 +375,7 @@ defmodule Aiur.GitHub.DispatchAuthorizationTest do
 
     refute denied.dispatch_authorized?
     assert denied.dispatch_authorization == :denied
+    assert denied.dispatch_authorization_source == "ambiguous"
 
     assert_receive {:alert,
                     %{
@@ -392,6 +410,7 @@ defmodule Aiur.GitHub.DispatchAuthorizationTest do
       )
 
     refute denied.dispatch_authorized?
+    assert denied.dispatch_authorization_label_event_id == "10"
   end
 
   test "uses event id to break same-timestamp timeline ties" do

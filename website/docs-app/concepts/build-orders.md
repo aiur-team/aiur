@@ -34,15 +34,15 @@ fixtures and generated types live in `packages/aiur-contracts`.
 | Surface | Returns |
 | --- | --- |
 | `GET /api/v1/build-order` | The whole catalog as one `build-order.v1` document. |
-| `GET /api/v1/build-order?root=<number>` | One selected root's document. |
-| `aiur build-orders --json --contract build-order.v1 [<root>]` | The same document from the CLI. |
+| `GET /api/v1/build-order?root=<number>` | One selected root's held document or a partial graph from the stored membership and dependency observations. |
+| `aiur build-orders --json --contract build-order.v1 [<root>]` | The same document format from the CLI. A single-root CLI invocation can ask the daemon to refresh its graph. |
 
-The document is derived from the same projection the dashboard renders. The join, wave numbering,
-critical path and progress roll cannot drift between the endpoint, the CLI and the page.
+The endpoint and CLI use the same document rules for wave numbering, the critical path and progress.
+The CLI can request a newer graph while the browser shows the daemon’s held observations.
 
 The GitHub review the `aiur-build` skill publishes reads the same document: the daemon document when
 one is running, and otherwise a pack walk whose tracker and progress sources are `unknown`. A
-published review therefore cannot describe a graph the dashboard disagrees with.
+published review and the dashboard can reflect different observation times.
 
 Node `id`s are the planning-pack ids (`BO-001`) when the projection holds them and tracker identifiers
 otherwise. `number` carries the tracker number, or `null` for a draft.
@@ -297,7 +297,7 @@ The instance capability report distinguishes queue availability from source avai
 
 | Capability | State and reason |
 | --- | --- |
-| `build_queue` | `available` when running; `unavailable` with `disabled`, `unsupported_tracker`, or `store_unavailable`; `degraded` with `writes_paused` when queue writes are paused. |
+| `build_queue` | `available` when running; `unavailable` with `initializing` (its first tracker read has not answered yet), `disabled`, `unsupported_tracker`, or `store_unavailable`; `degraded` with `writes_paused` when queue writes are paused. |
 | `build_queue.build_order_source` | `available` when the queue is available or degraded and its Build Order projection is available. Otherwise `unavailable/dependency_unavailable`, depending on `build_queue` if the queue cannot run, or `build_orders` if the projection is absent. |
 
 An unrecognised queue status or source flag reports `unknown/unknown` for that capability. A failed provider read reports both capabilities as `unknown/unknown`.
@@ -350,7 +350,15 @@ Transient label failures retry after 1, 4 and 16 seconds through scheduled recon
 
 Membership commands report the first marker failure immediately, retain the pending marker and retry it in the background.
 
-Queue label requests use the daemon ledger callers `build_queue_label_post` and `build_queue_label_delete`. Promotion guard GETs use `build_queue_write_observe`. The daemon request ledger uses the same names. Shared open-list reads remain shared cost, and cached reads make no request.
+A command saves membership before it writes labels. A label write still running after 400 ms finishes in the background, and the command reports the marker as deferred. Only one such write runs at a time; a write over two minutes is stopped and retried.
+
+A marker write never removes a member. Aiur dequeues a ticket for a missing `agent:queued` label only after two observations without it, both newer than the last successful marker write. The dequeue logs a warning and opens `member_dequeued`.
+
+In `queue show`, when the current tracker observation cannot be used, each item keeps its last known state and rank and shows `stale, observed <age> ago` (`stale` in `--json`). An item still waiting for its label shows `pending marker write since <age>`, the failed attempts and the last error (`pending_write` in `--json`).
+
+If `queue add` or `queue remove` times out, the reply says whether the queue store had saved the change. The command exits 124 either way.
+
+Queue label requests use the daemon ledger callers `build_queue_label_post` and `build_queue_label_delete`. Promotion guard GETs use `build_queue_write_observe`. Immediate dashboard queue actions appear under their page caller. Deferred retries keep the queue caller. Shared open-list reads remain shared cost, and cached reads make no request.
 
 The consolidated `aiur usage github` view reports quota windows. The deprecated `github-cost` alias keeps its caller rankings, budget selection and output formats.
 
@@ -378,7 +386,9 @@ Queue faults emit once per cause and subject, then emit `.resolved` when cleared
 | `dependency_changed_after_start` | A promoted, claimed non-optimistic ticket becomes unready | Readiness returns or the ticket completes |
 | `optimistic_blocker_failed` | An optimistic blocker fails terminally; persistent trouble or integration churn emits info only | Executor unparks/closes the dependent, its ledger record closes, or non-terminal trouble recovers |
 | `promoted_unauthorized` | Dispatch declines authorization (requires a free slot) | Decline clears or ticket is claimed; an unavailable probe retains it |
-| `write_failed` | Five consecutive queue-label write failures | Next successful write |
+| `write_failed` | Five consecutive promotion or withdrawal write failures | Next successful write |
+| `marker_write_stuck` | A queue marker write fails five times or stays pending for ten minutes | The marker write succeeds |
+| `member_dequeued` | A member leaves its set: marker removed, or closed without completion | Queued again; a closed notice does not stay open |
 | `merged_issue_open` | An `issue_closed` prerequisite PR merged and its issue remains open past grace | Issue closes or no dependent requires `issue_closed` |
 | `inputs_unavailable` | Inputs remain unknown for twice the observation age | All inputs become current |
 | `store_unavailable` | Queue store cannot load or save | Store recovers |
@@ -453,6 +463,36 @@ Aiur compares a GitHub ticket's planned work with open tickets, open pull reques
 
 It reports **Build**, **Extend existing**, or **Fold into**, with the matching issue or PR number and any shared title terms, paths, or symbols found in the descriptions.
 
-The Executor receives a wake, and a changed verdict or new evidence appears in an overlap note on the GitHub ticket. Aiur leaves dispatch and work disposition to the existing workflow.
+When either item has scope labels, the pair must share a value at the most specific level present. The reviewer checks `game:` first, then `feature:`, then lane labels (`lane:`, `area:`, or `build-lane:`). Pull requests can inherit scope from linked open tickets.
 
-Every five minutes, Aiur also looks for overlapping open tickets and PRs within and across features. It uses owning and also-affects membership. A linked PR inherits the feature membership of its tickets. New or changed pairs wake the Executor with both work items and the matching evidence.
+A changed verdict or new evidence appears in an overlap note on the GitHub ticket. Verdicts that may need Executor judgment also produce a wake. Recommendations are advisory. If a suggested fold target covers different work, the worker continues with the original ticket.
+
+Every five minutes, Aiur also looks for overlapping open tickets and PRs within and across features. It uses owning and also-affects membership. A linked PR inherits the feature membership of its tickets.
+
+New or changed pairs wake the Executor with both work items and the matching evidence. Aiur remembers reported pairs and their evidence across daemon restarts.
+
+### Live overlap between workers
+
+The **Overlapping work** block in worker prompts names the repository, ticket,
+PR, branch, and observed changed paths for matching work. Workers also receive
+a coordination message at a checkpoint when new matching evidence appears.
+
+A shared component ID links work across repos, even when the paths differ.
+Aiur reads each project's `components/*.json` from its warm base checkout
+or local project checkout. Matching also considers paths and title terms from
+ticket descriptions and PR text.
+
+Live overlap uses Node.js on the gateway. The index includes GitHub projects
+configured on this machine and live peer
+gateways that use the same shared PostgreSQL coordination store. That store
+exchanges bounded snapshots, prioritizing branches linked to running tickets.
+
+Use a shared store only among gateways allowed to see each other's repository
+names, branch names, ticket numbers, path names, component IDs, and title terms.
+Missing or stale snapshots can limit what a worker sees.
+
+When two running tickets have similar titles and share a changed path, Aiur
+creates one non-blocking Command with options to fold or sequence the work.
+The workers receive the evidence directly and can coordinate while the Command
+is open. Aiur leaves dispatch, ticket dependencies, and branch changes to the
+normal workflow.

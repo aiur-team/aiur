@@ -115,15 +115,14 @@ defmodule Aiur.AiurExecutorSkillTest do
     run_skill = File.read!(Path.join(@repo_root, ".claude/skills/aiur-run/SKILL.md"))
 
     assert run_skill =~ "executor/<repo>.executor.wakes.ndjson"
-    assert run_skill =~ "sanitized final\nsegment of the tracker project identity"
+    assert one_line(run_skill) =~ "sanitized final segment of the tracker project identity"
     assert run_skill =~ "`Paths.repo_name/0`"
     assert run_skill =~ "khala.executor.wakes.ndjson"
     assert run_skill =~ "wake monitor not armed: expected wake stream is absent"
     refute run_skill =~ "executor/aiur.executor.wakes.ndjson"
-    assert run_skill =~ "The tail is notification-only"
-    assert run_skill =~ "does **not** advance the durable cursor"
-    assert run_skill =~ "cannot substitute for `executor-wait`"
-    assert run_skill =~ "WAKES CURSOR <id>\nPENDING <count>"
+    assert run_skill =~ "The tail displays notifications without advancing the durable cursor."
+    assert one_line(run_skill) =~ "`executor-wait` to read the backlog under the owner lease"
+    assert one_line(run_skill) =~ "WAKES CURSOR <id> PENDING <count>"
     monitoring = File.read!(Path.join(@repo_root, ".claude/skills/aiur-run/references/monitoring.md"))
 
     assert monitoring =~ "executor-fast-forward <wake-id>"

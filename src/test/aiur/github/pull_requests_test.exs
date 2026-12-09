@@ -41,7 +41,7 @@ defmodule Aiur.GitHub.PullRequestsTest do
       end
 
       assert {:ok, ["lib/foo.ex", "test/foo_test.exs"]} =
-               PullRequests.fetch_pull_request_changed_paths(42, request_fun: request_fun)
+               PullRequests.fetch_pull_request_changed_paths(42, request_fun: request_fun, freshness: :strict)
     end
   end
 
@@ -56,7 +56,7 @@ defmodule Aiur.GitHub.PullRequestsTest do
       end
     end
 
-    assert {:ok, ^paths} = PullRequests.fetch_pull_request_changed_paths(42, request_fun: request_fun)
+    assert {:ok, ^paths} = PullRequests.fetch_pull_request_changed_paths(42, request_fun: request_fun, freshness: :strict)
   end
 
   test "returns a later-page error without partial changed paths" do
@@ -68,7 +68,7 @@ defmodule Aiur.GitHub.PullRequestsTest do
       end
     end
 
-    assert {:error, {:github, :timeout, %{reason: :timeout}}} = PullRequests.fetch_pull_request_changed_paths(42, request_fun: request_fun)
+    assert {:error, {:github, :timeout, %{reason: :timeout}}} = PullRequests.fetch_pull_request_changed_paths(42, request_fun: request_fun, freshness: :strict)
   end
 
   test "returns review comments from every page" do

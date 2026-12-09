@@ -41,8 +41,8 @@ test('unknown and partial model readings stay distinct with remaining percentage
   await paint(page, fixture('partial'))
   // One full-width line per login, stacked; the login lives in the aria-label.
   // #8252: a login with no reading in any window follows the read logins as one line.
-  await expect(model.locator('.ax-pc')).toHaveText(['40% left', ''])
-  await expect(model.locator('.ax-ln')).toHaveClass(['ax-ln', 'ax-ln acct'])
+  await expect(model.locator('.ax-pc')).toHaveText(['40% left', 'unknown'])
+  await expect(model.locator('.ax-ln')).toHaveClass(['ax-ln by', 'ax-ln by acct'])
   await expect(model.locator('.ax-ln').nth(0)).toHaveAttribute('aria-label', /Pro · personal.*40% left/)
   await expect(model.locator('.ax-ln').nth(1)).toHaveAttribute('aria-label', /Max · work.*not observed/)
   await expect(model.locator('.ax-x')).toHaveText('×2')
@@ -152,7 +152,7 @@ test('unknown and ended resets, stale ages, holds and notes are truthful', async
   await expect(page.locator('.mdl .ax-rs em')).toHaveCount(0)
   await paint(page, fixture('ended'))
   // #8252: the second login has no reading, so it no longer borrows the first login's ended window.
-  await expect(page.locator('.mdl .ax-ln')).toHaveClass([/stale/, 'ax-ln acct'])
+  await expect(page.locator('.mdl .ax-ln')).toHaveClass([/stale/, 'ax-ln by acct'])
   await expect(page.locator('.mdl .ax-rs')).toHaveText(['window ended', 'not observed'])
   await paint(page, fixture('stale'))
   await expect(page.locator('.mdl .ax-r2')).toHaveClass(/stale/)

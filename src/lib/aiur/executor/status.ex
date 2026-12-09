@@ -1,7 +1,7 @@
 defmodule Aiur.Executor.Status do
   @moduledoc "A bounded, read-only snapshot of the Executor and its wake stream."
 
-  alias Aiur.Executor.{BackgroundAgents, Blockers, Capability, HarnessSession, HarnessState, Roster, Session, SessionIngest, TranscriptIngest}
+  alias Aiur.Executor.{BackgroundAgents, Blockers, Capability, HarnessSession, HarnessState, Roster, Session, SessionIngest, TranscriptIngest, WakeHealth}
   alias Aiur.ExecutorWakeInbox
 
   @part_timeout_ms 1_000
@@ -31,6 +31,7 @@ defmodule Aiur.Executor.Status do
       [
         binding: fn -> read_binding(now) end,
         harness_state: &HarnessState.snapshot/0,
+        wake_stall: &WakeHealth.alert_message/0,
         background_agents: &background_agents/0,
         blockers: fn -> Blockers.snapshot(now: now, timeout: 750) end,
         transcript: &TranscriptIngest.status/0,

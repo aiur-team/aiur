@@ -142,7 +142,13 @@ case "${1:-} ${2:-}" in
   "secret set"|"secret delete"|"variable set"|"variable delete"|\
   "gist create"|"gist edit"|"gist delete"|"cache delete") resource=core; direction=write ;;
   "config "*|"alias "*|"completion "*|"help "*|"version "*) track=0; resource=none; admission_required=0 ;;
-  "auth token") track=0; resource=none; admission_required=0 ;;
+  "auth token")
+    if [ -n "${AIUR_GITHUB_BUDGET_IDENTITY_KEY:-}" ]; then
+      printf '%s\n' 'aiur: agents cannot read a GitHub credential with gh auth token' >&2
+      exit 77
+    fi
+    track=0; resource=none; admission_required=0
+    ;;
   "auth "*|"extension "*) track=0 ;;
 esac
 

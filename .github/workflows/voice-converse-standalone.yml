@@ -75,6 +75,8 @@ jobs:
           # config and its shims fail with "No version is set for shim: elixir". Resolve the
           # installed Elixir/Erlang binaries while still in the repo and use them directly.
           toolchain="$(mise where elixir)/bin:$(mise where erlang)/bin"
+          # The native executable builds with the pinned toolchain's real rustc, not the rustup proxy.
+          export RUSTC="$(mise exec -- rustc --print sysroot)/bin/rustc"
           consumer="$(mktemp -d "$RUNNER_TEMP/voice-consumer.XXXXXX")"
           git archive HEAD packages/elixir/voice_converse | tar -x -C "$consumer"
           cp -R packages/elixir/voice_converse/priv/static/aiur-style "$consumer/packages/elixir/voice_converse/priv/static/"
@@ -84,3 +86,19 @@ jobs:
           mix compile --warnings-as-errors
           mix format --check-formatted
           mix test --max-cases 4
+      - name: Test sparse git dependency in a clean consumer
+        shell: bash
+        run: |
+          toolchain="$(mise where elixir)/bin:$(mise where erlang)/bin"
+          export RUSTC="$(mise exec -- rustc --print sysroot)/bin/rustc"
+          consumer="$RUNNER_TEMP/voice-sparse-consumer"
+          mkdir -p "$consumer"
+          cp -R packages/elixir/voice_converse/examples/consumer/. "$consumer/"
+          export PATH="$toolchain:$PATH"
+          export VOICE_CONVERSE_REF="${{ github.event.pull_request.head.sha || github.sha }}"
+          echo "Testing sparse voice_converse dependency at $VOICE_CONVERSE_REF"
+          cd "$consumer"
+          mix deps.get
+          mix run deps-tree.exs
+          mix compile --warnings-as-errors
+          mix run ci_smoke.exs

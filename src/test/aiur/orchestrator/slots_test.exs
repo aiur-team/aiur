@@ -1,15 +1,30 @@
 defmodule Aiur.Orchestrator.SlotsTest do
   use Aiur.TestSupport
 
-  alias Aiur.Orchestrator.{PausedReservationAttention, Slots}
+  import ExUnit.CaptureIO
+
+  alias Aiur.Orchestrator.ResourceEnvelope
+  alias Aiur.Orchestrator.Slots
   alias Aiur.Orchestrator.State
-  alias Aiur.Orchestrator.StatusReport
+  alias Aiur.Orchestrator.StatusCLI.Capacity
 
   describe "max_concurrent_agent_limit/1" do
     test "prefers session override over state field" do
       state = %State{session_max_concurrent_agents: 3, max_concurrent_agents: 7}
 
       assert Slots.max_concurrent_agent_limit(state) == 3
+    end
+
+    test "status reports the raw session maximum when resource mode clips it" do
+      state =
+        %State{max_concurrent_agents: 16, session_max_concurrent_agents: 20}
+        |> ResourceEnvelope.configure(%{resource_concurrency: true})
+
+      capacity = Slots.max_concurrent_agent_status(state)
+      assert %{max: 16, session_max: 20, configured: 16} = capacity
+
+      output = capture_io(fn -> Capacity.print_capacity_status(capacity, %{}) end)
+      assert output =~ "(session max=20; configured max=16;"
     end
 
     test "uses state field when session override is absent" do
@@ -161,54 +176,6 @@ defmodule Aiur.Orchestrator.SlotsTest do
       state = %State{max_concurrent_agents: 1, running: %{"staged" => entry}}
 
       assert Slots.used_slots(state) == 0
-    end
-
-    test "paused reservation alert transitions are driven by the daemon check" do
-      paused_at = DateTime.add(DateTime.utc_now(), -31 * 60, :second)
-      entry = Map.put(running_entry(:paused), :paused_at, paused_at)
-      state = %State{max_concurrent_agents: 2, running: %{"paused" => entry}}
-      mixed = %{state | running: Map.put(state.running, "unknown", running_entry(:paused))}
-      topic = "system.dispatch.paused_reservations"
-      parent = self()
-
-      emit = fn name, options ->
-        send(parent, {:alert, name, options})
-        :ok
-      end
-
-      summary =
-        mixed.running
-        |> State.reserved_paused_entries()
-        |> PausedReservationAttention.summary(DateTime.utc_now())
-
-      assert summary.count == 2
-      assert summary.oldest_age_seconds == nil
-      assert summary.unknown_age_count == 1
-      assert is_integer(summary.oldest_dated_age_seconds)
-
-      alerted = PausedReservationAttention.check(mixed, emit: emit)
-      assert alerted.paused_reservations_alert_active?
-      assert_received {:alert, ^topic, options}
-      assert options[:reason] =~ "2 paused reservation(s)"
-      assert options[:reason] =~ "age"
-
-      repeated = PausedReservationAttention.check(alerted, emit: emit)
-      assert repeated.paused_reservations_alert_active?
-      refute_received {:alert, ^topic, _}
-
-      released = PausedReservationAttention.check(%{repeated | running: %{}}, emit: emit)
-      refute released.paused_reservations_alert_active?
-      resolved_topic = "#{topic}.resolved"
-      assert_received {:alert, ^resolved_topic, _}
-    end
-
-    test "alert sink failures do not stop status snapshot publication" do
-      paused_at = DateTime.add(DateTime.utc_now(), -31 * 60, :second)
-      entry = Map.put(running_entry(:paused), :paused_at, paused_at)
-      state = %State{max_concurrent_agents: 2, running: %{"paused" => entry}}
-
-      assert ^state = PausedReservationAttention.check(state, emit: fn _, _ -> {:error, :sink_unavailable} end)
-      assert :ok = StatusReport.publish_snapshot(state)
     end
 
     # Future regression guard: reserved slot accounting already includes this

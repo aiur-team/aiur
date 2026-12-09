@@ -47,6 +47,22 @@ capacity lease through that grace period. After grace expires it ends with
 `transport_lost`; authentication changes end it with `auth_changed`.
 The core retains its configured duration, idle and daily limits.
 
+### Request a worker briefing
+
+Ask the assistant for a fresh update to send **Refresh** to the worker. Converse
+also requests a refresh when it opens with a status note older than five minutes.
+The conversation continues from the current note while the worker receives the
+request at its next checkpoint.
+
+A paused worker receives the request after resuming. An async worker must read
+its queued messages. When a fresh note arrives, the assistant announces it at
+the next pause in the conversation.
+
+Ask for **Pause and brief me** to create a draft. Select **Confirm** to request
+a final briefing and pause the worker when it replies. If five minutes pass
+without a reply, Converse requests the pause and reports that no briefing
+arrived. Use the worker's separate **Resume agent** control to continue its work.
+
 ## Voice prototype
 
 On `/voice`, choose **ElevenLabs** or **OpenAI**, enter its model,
@@ -103,7 +119,7 @@ for provider configuration, credentials and ElevenLabs client-tool setup.
 ## Live conversation context
 
 The reusable voice session receives worker notes, Commands and phase/PR
-milestones. Updates enter context silently and coalesce over five seconds.
+milestones. Routine updates enter context silently and coalesce over five seconds.
 The worker briefing shows phase, progress, note age, CI, listener state, open
 Commands and recent milestones. Unavailable values say "not reported".
 
@@ -129,6 +145,8 @@ A fork has a 60-second deadline and only one
 question can wait per voice session; failure falls back to checkpoint delivery when available.
 
 Replay answers are identified as coming from a summary once per session.
+The native Codex runner disables plugins and connected apps. It refuses a fork
+when the workspace's effective Codex configuration has an enabled MCP server.
 
 The voice transcript
 records `side_query` with the fork mode, child session ID and cost when supplied by the host;
@@ -172,3 +190,22 @@ this example.
 
 Cloud sessions require explicit acceptance. Forks are optional;
 CommandSource is absent and stated as unavailable in context.
+
+# Consuming the voice conversation core
+
+Hosts can depend on `voice_converse` directly from the Aiur repository. Pin a
+release tag so upgrades are deliberate:
+
+```elixir
+{:voice_converse, git: "https://github.com/aiur-team/aiur", sparse: "packages/elixir/voice_converse", tag: "voice_converse-v0.1.0"}
+```
+
+The package has no Aiur app dependency. For unreleased work, replace `tag` with
+a commit `ref`. Install wire types from `@aiur/contracts` and the TypeScript
+client from `@aiur/conversation`, both published through the npm release flow.
+Building the Mix package requires Elixir `~> 1.19` and a Rust compiler on `PATH`
+(or an explicit `RUSTC` path).
+
+```sh
+npm install @aiur/contracts @aiur/conversation
+```

@@ -18,7 +18,11 @@ defmodule Aiur.Orchestrator.StatusCLI.Capacity do
              is_integer(configured) do
     binding = capacity_binding(capacity, polling)
     resume = if is_integer(capacity[:resume_level]) and elem(binding, 0) != :envelope, do: "; #{EnvelopeResume.label(capacity)}", else: ""
-    IO.puts("AGENTS #{occupied}/#{max} (binding: #{capacity_binding_label(binding)})#{resume}#{OptimisticSlots.label(capacity)}")
+
+    IO.puts(
+      "AGENTS #{occupied}/#{effective} (session max=#{capacity[:session_max] || max}; configured max=#{configured}; binding: #{capacity_binding_label(binding)})#{resume}#{OptimisticSlots.label(capacity)}"
+    )
+
     print_envelope_status(capacity)
     print_resource_ceiling(capacity)
   end

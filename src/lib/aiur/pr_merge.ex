@@ -36,16 +36,32 @@ defmodule Aiur.PrMerge do
 
     case settings do
       {:ok, settings} ->
+        settings = Aiur.ReviewPolicy.resolve_repository(settings)
         Process.put({__MODULE__, :state}, %{state | settings: settings})
-        execute_with_settings(opts, deps, puts, state, settings)
+
+        run_with_policy(opts, deps, puts, state, settings)
 
       other ->
         other
     end
   end
 
+  defp run_with_policy(opts, deps, puts, state, settings) do
+    if Aiur.LocalMergeQueue.enabled?(settings) do
+      {:refuse, ["repository uses the daemon-managed local merge queue"]}
+    else
+      Aiur.ReviewPolicyRuntime.with_policy_session(settings.merge_policy, fn ->
+        execute_with_settings(opts, deps, puts, state, settings)
+      end)
+    end
+  end
+
   defp execute_with_settings(opts, deps, puts, state, settings) do
-    opts = Map.put(opts, :identity_mode, settings.tracker.github.identity_mode)
+    opts =
+      opts
+      |> Map.put(:identity_mode, settings.tracker.github.identity_mode)
+      |> Map.put(:command_status_fun, Keyword.get(deps, :command_status, &Record.command_status/1))
+      |> Map.put(:worker_handoff_fun, Keyword.get(deps, :worker_handoff, &Record.worker_handoff?/1))
 
     with :ok <- step(state, :identity_guard, fn -> Identity.guard(settings, Keyword.get(deps, :cwd, File.cwd!()), Keyword.get(deps, :agent_bin, System.get_env("AIUR_AGENT_BIN"))) end),
          {:ok, token} <- step(state, :token, fn -> Keyword.get(deps, :token, &Identity.token/0).() end),
@@ -136,18 +152,35 @@ defmodule Aiur.PrMerge do
   end
 
   defp preflight(pr, settings, opts) do
-    reasons = Gate.refusals(pr, settings.merge_policy, opts)
+    reasons = refusals(pr, settings, opts)
 
     reasons =
-      if opts.approve_body != nil and not opts.dry_run and settings.tracker.github.identity_mode == "separate_account", do: List.delete(reasons, "approval at current head required"), else: reasons
+      if opts.approve_body != nil and not opts.dry_run and settings.tracker.github.identity_mode == "separate_account",
+        do: reasons -- ["approval at current head required", "human approval at current head required"],
+        else: reasons
 
     if reasons == [], do: :ok, else: {:refuse, reasons}
   end
 
   defp gate(pr, settings, opts) do
-    case Gate.refusals(pr, settings.merge_policy, opts) do
+    case refusals(pr, settings, opts) do
       [] -> :ok
       reasons -> {:refuse, reasons}
+    end
+  end
+
+  defp refusals(pr, settings, opts) do
+    opts = Map.put(opts, :worker_handoff_verified?, pr.review_policy.mode == "off" and opts.worker_handoff_fun.(pr))
+    reasons = Gate.refusals(pr, settings.merge_policy, opts)
+
+    if pr.review_policy.mode == "legacy", do: reasons, else: reasons ++ Enum.flat_map(pr.command_tickets, &command_refusals(&1, opts.command_status_fun))
+  end
+
+  defp command_refusals(ticket, status) do
+    case status.(ticket) do
+      :clear -> []
+      :blocking -> ["blocking Command awaits a decision for ticket ##{ticket}"]
+      _ -> ["blocking Command status unavailable for ticket ##{ticket}"]
     end
   end
 
@@ -161,6 +194,7 @@ defmodule Aiur.PrMerge do
 
   defp finish(_api, pr, settings, %{dry_run: true}, _deps, puts, _user, _state) do
     puts.("DRY RUN policy ci=#{settings.merge_policy.ci}; pending=#{Enum.join(Gate.pending(pr), ",")}; nothing merged")
+    if pr.review_policy.mode != "legacy", do: puts.("Review policy " <> Aiur.ReviewPolicy.describe(pr.review_policy))
     :ok
   end
 
@@ -169,7 +203,7 @@ defmodule Aiur.PrMerge do
     repo = settings.tracker.github.repo
 
     with :ok <- step(state, :record_setup, fn -> File.mkdir_p(root) end),
-         :ok <- step(state, :approve, fn -> review(api, repo, pr, review_body(opts, settings.tracker.github.identity_mode), settings.tracker.github.identity_mode) end),
+         :ok <- step(state, :approve, fn -> review(api, repo, pr, review_body(pr, opts), settings.tracker.github.identity_mode) end),
          {:ok, fresh} <- step(state, :facts, fn -> Facts.read(api, settings, pr.number, user) end),
          :ok <- gate(fresh, settings, opts),
          true <- fresh.base_sha == pr.base_sha or {:refuse, ["base moved during approval; rerun"]} do
@@ -191,7 +225,7 @@ defmodule Aiur.PrMerge do
   defp deliver(api, %{merge_queue: false} = pr, settings, root, deps, puts, user, opts) do
     repo = settings.tracker.github.repo
 
-    case api.("put", "repos/#{repo}/pulls/#{pr.number}/merge", merge_body(pr)) do
+    case api.("put", "repos/#{repo}/pulls/#{pr.number}/merge", Facts.merge_body(pr)) do
       {:ok, %{"merged" => true, "sha" => sha}} ->
         record = record_data(pr, settings, user, opts) |> Map.merge(%{state: "merged", merged_sha: sha, merged_at: DateTime.to_iso8601(DateTime.utc_now())})
         puts.("MERGED ##{pr.number} #{sha}; policy ci=#{record.policy}; pending=#{Enum.join(record.pending, ",")}")
@@ -220,19 +254,24 @@ defmodule Aiur.PrMerge do
       policy: settings.merge_policy.ci,
       actor: user["login"]
     }
-    |> maybe_attestation(user, opts)
+    |> maybe_attestation(pr.review_policy, user, opts)
   end
 
-  defp maybe_attestation(record, user, %{identity_mode: "single_account"} = opts),
+  defp maybe_attestation(record, %{mode: "legacy"}, user, %{identity_mode: "single_account"} = opts),
     do: Map.merge(record, %{reviewed_by: user["login"], attestation: "single_account_self_review", reviewed_sha: opts.reviewed_sha})
 
-  defp maybe_attestation(record, _user, _opts), do: record
+  defp maybe_attestation(record, %{mode: "legacy"}, _user, _opts), do: record
+  defp maybe_attestation(record, policy, _user, _opts), do: Map.put(record, :review_policy, policy)
 
-  defp review_body(%{approve_body: body, reviewed_sha: sha}, "single_account") do
+  defp review_body(%{review_policy: %{mode: "off"}}, _opts), do: nil
+
+  defp review_body(%{review_policy: %{mode: "required"}}, %{identity_mode: "single_account"}), do: nil
+
+  defp review_body(_pr, %{approve_body: body, reviewed_sha: sha, identity_mode: "single_account"}) do
     if is_binary(body) and String.trim(body) != "", do: body, else: "Single-account self-review attestation: reviewed #{sha}."
   end
 
-  defp review_body(opts, _mode), do: opts.approve_body
+  defp review_body(_pr, opts), do: opts.approve_body
 
   defp review(_api, _repo, _pr, nil, _mode), do: :ok
 
@@ -251,8 +290,6 @@ defmodule Aiur.PrMerge do
       _ -> {:error, "GitHub did not confirm approval at the reviewed head"}
     end
   end
-
-  defp merge_body(pr), do: %{merge_method: "squash", sha: pr.head, commit_title: "#{pr.title} (##{pr.number})", commit_message: ""}
 
   defp record(record, root, deps, puts) do
     if append_record(deps).(record, root) != :ok, do: puts.("WARNING merged, but merge ledger write failed")

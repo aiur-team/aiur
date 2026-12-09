@@ -8,9 +8,9 @@ The `aiur-run` Executor announces fallback to `~/.aiur/config` when no local con
 
 Shared credentials can live in `~/.aiur/.env` outside Git. Local settings, permission requirements, pauses and human decisions retain precedence.
 
-`aiur-intro` explains one-time home setup and per-repository readiness: GitHub access, base branch, CODEOWNERS or dispatch allowlist, labels and validation. The Executor tells the user what was configured and what still blocks startup or worker publication.
+`aiur-init` explains one-time home setup and per-repository readiness: GitHub access, base branch, CODEOWNERS or dispatch allowlist, labels and validation. The Executor tells the user what was configured and what still blocks startup or worker publication.
 
-`aiur-run` and `aiur-intro` offer [Executor conversation attachment](/concepts/executor#talk-to-the-executor-from-the-dashboard) as a separate opt-in, explaining transcript retention, paired-device access and detachment first.
+`aiur-run` offers [Executor conversation attachment](/concepts/executor#talk-to-the-executor-from-the-dashboard) as a separate opt-in, explaining transcript retention, paired-device access and detachment first.
 
 Aiur ships Agent Skills under `.claude/skills/`, with shared links for Codex under `.codex/skills/` and Muse under `.agents/skills/` in the source checkout. They split into two families by **where they run**:
 
@@ -19,17 +19,18 @@ Aiur ships Agent Skills under `.claude/skills/`, with shared links for Codex und
 
 ## Agent-workspace skills
 
-These four skills, together with the complete pinned Compound Engineering set, are installed in every ticket workspace under `<workspace>/.claude/skills/`. Codex discovers per-skill symlinks under `<workspace>/.codex/skills/`. Muse receives copies under `<workspace>/.agents/skills/`.
+These five skills, together with the complete pinned Compound Engineering set, are installed in every ticket workspace under `<workspace>/.claude/skills/`. Codex discovers per-skill symlinks under `<workspace>/.codex/skills/`. Muse receives copies under `<workspace>/.agents/skills/`.
 
 Local and remote Codex sandboxes make `.agents/` and `.codex/` writable for Git merges. The pre-merge hook moves conflicting untracked skill files aside: identical copies are removed; differing copies are saved under Git metadata.
 
-CI rejects tracked changes under `.codex/skills` and `.agents/skills`, and tracked symlinks under `.claude/skills`. Regular `.claude/skills` source files remain editable.
+CI allows canonical per-skill symlinks under `.codex/skills`. Edit the regular source files under `.claude/skills`.
 
 Muse loads workspace skills and rules only when `agent.backend_configs.muse.trust_workspace` is explicitly enabled.
 
 | Skill | Loaded when | Covers |
 | --- | --- | --- |
 | [aiur-agent](../../.claude/skills/aiur-agent/SKILL.md) | Every ticket turn, via the shared per-turn prompt pointer | The `agent:*` label lifecycle, the brainstorm→plan→work→review flow, the Agent Workpad, milestone alerts, complexity routing, the dev loop, and [Message Bus](/concepts/message-bus) events, subscriptions, blockers, attentions, and consuming async message reads. For build-slot occupancy, agents use `aiur status` rather than raw files in `~/.aiur/build-gate/`. |
+| [aiur-command](https://github.com/aiur-team/aiur/blob/main/.claude/skills/aiur-command/SKILL.md) | Before raising, answering, relaying, or waiting on a Command | When to ask, blocking versus non-blocking, options with media, answers, re-raise, moot and delivery. Workers and Executors can use it. |
 | [aiur-debug](../../.claude/skills/aiur-debug/SKILL.md) | Run, daemon, agent, or workspace failure | Correlated evidence and safe recovery order. |
 | [aiur-experiment](../../.claude/skills/aiur-experiment/SKILL.md) | Experiment analysis ticket or local analyst brief | Blind pre-registration, engine statistics, complete confounder ledger, and validated CLI report submission. Analysis tickets produce no PR and finish after verified submission. |
 | [design-import](../../.claude/skills/design-import/SKILL.md) | Large frontend design import | Disk-first import without overflowing agent context. |
@@ -44,6 +45,11 @@ For refactor reports, run `python3 scripts/check-file-size.py --census <base> <h
 from the repository root; add `--json` for machine-readable output. The table
 reports tracked-text totals and added, removed and moved lines by source, test,
 docs, generated/vendor and other areas.
+
+The census also counts ordinary files over 500 lines at each revision and
+excludes the generated lockfiles listed by exact path in
+`scripts/check-file-size.py`. The size gate requires npm or Bun to reproduce
+each changed listed lockfile byte for byte before accepting it.
 
 Git-detected rename/copy pairs credit
 unchanged lines as moved to the original area; edits count as added/removed.
@@ -131,9 +137,13 @@ Mapped skills are inlined in full under `### Mapped skills (load first)`, each h
 
 ### Mapped skills are mandatory
 
-Mapped skills are the worker's role instructions, so they are never truncated or moved to load on demand. `agent.skills.preload_max_bytes` is a budget, not a cap: a mapped set past it is still inlined whole.
+Mapped skills are the worker's role instructions, so a missing one is a correctness problem.
 
-Before a worker starts, Aiur checks the mapped set. A mapped name with no installed `SKILL.md`, or a mapped set over `preload_max_bytes`, raises an alert that names the ticket, each skill and the reason that mapped it, or the bytes against the budget:
+`agent.skills.preload_max_bytes` is a budget, never a gate. Skills are inlined in mapped order while they fit. One that does not fit is listed with its `SKILL.md` path to read on demand.
+
+The dispatch record and `aiur agents` name the overflow. One attention (`config.skills.over_budget`) is raised per distinct over-budget set, naming the bytes and the largest skills.
+
+Before a worker starts, Aiur checks the mapped set. A mapped name with no installed `SKILL.md` raises an alert that names the ticket, each skill and the reason that mapped it:
 
 - By default (`agent.skills.strict: false`) the worker still starts and the alert is a warning (`ticket.<id>.skills.warning`). The prompt lists a missing skill under `### Mapped skills not installed here`.
 - With `agent.skills.strict: true` no worker starts. The alert (`ticket.<id>.skills.blocked`) needs attention, and `aiur agents` / `aiur status` show the ticket paused as a preflight failure. Install the skill or fix the mapping; the paused ticket is retried automatically and starts once the check passes.
@@ -221,6 +231,10 @@ agent:
 
 These stay with the Executor and are not copied into ticket workspaces.
 
+The site serves the canonical `aiur-about` and `aiur-init` skill sources. Update
+`aiur-about` when the component manifest, CLI groups or dashboard routes change.
+Run `bun scripts/check-aiur-about.ts` from the repository root to check coverage.
+
 `aiur-run` emits `executor.progress` whenever it posts its periodic progress
 table, using only `done`, `total`, and optional `blocked` counts. The event
 provides a conversation jump point; a failed emission does not stop the run.
@@ -237,9 +251,10 @@ The hourly dashboard visual check can discover the control URL and credentials f
 
 | Skill | Trigger | Covers |
 | --- | --- | --- |
-| [aiur-intro](../../.claude/skills/aiur-intro/SKILL.md) | First contact or installation | Operating modes, setup, and first run. |
+| [aiur-about](https://aiur.team/skills/aiur-about/SKILL.md) | Understand or evaluate Aiur | Operating model, features, interfaces and skill selection. |
+| [aiur-init](https://aiur.team/skills/aiur-init/SKILL.md) | First-time setup | Installation, the setup wizard and repository readiness. |
 | [aiur-build](../../.claude/skills/aiur-build/SKILL.md) | Plan a large feature | Aiur's layer on the shared `build-order` skill: planning-pack formats, the continuous-build collection as one epic holding product features over lanes, approval freeze, GitHub promotion, and Executor handoff. |
-| [aiur-run](../../.claude/skills/aiur-run/SKILL.md) | Operate a run | Executor sweep findings, per-ticket deep dives through `research-spike`, per-feature progress at `/?view=list&list=features`, accepted boundary through review and merge. |
+| [aiur-run](../../.claude/skills/aiur-run/SKILL.md) | Operate a run | Ticket-ledger review on every audit, Executor sweep findings, per-ticket deep dives through `research-spike`, per-feature progress at `/?view=list&list=features`, accepted boundary through review and merge. |
 | [aiur-monitor](../../.claude/skills/aiur-monitor/SKILL.md) | Inspect a live run | Status board and alert feed. |
 | [aiur-meta](../../.claude/skills/aiur-meta/SKILL.md) | Hourly audit | Executor sweep findings, five dashboard surfaces and per-feature progress at `/?view=list&list=features`, feature-work share, bottleneck, and durable findings. |
 | [aiur-handoff](../../.claude/skills/aiur-handoff/SKILL.md) | Executor handoff | Boot document for the next Executor. |

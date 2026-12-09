@@ -77,8 +77,8 @@ live and retrying agent-owned tickets in this repository (`band?/2`, 79-86). Eac
 | 9 | `nil` (unknown) | anything else |
 
 Caveat: `runtime_reason_state/1` (168-175) runs first and passes through the suffix of
-the first reason label, so the wire enum is wider: `retries merge-queued ci-red body-fix
-paused-usage-limit paused-decision paused-agent blocked handed-off`
+the first reason label, so the wire enum is wider: `retries merge-queued ci-red
+paused-usage-limit paused-decision paused-agent blocked handed-off` plus the now-retired PR-body repair label
 (`build/payload_schema.ex:33`). The Build page maps every value to a label and a class
 (`src/priv/static/build-home/now-state.js:2-12`) and maps unknown values to "State unknown".
 The deck must do the same: an unknown value renders as unknown, never as `active`.

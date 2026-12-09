@@ -111,10 +111,26 @@ defmodule Aiur.AgentTools.TicketState do
         )
       )
     else
-      {:error, reason} -> Response.failure(Errors.payload(reason))
+      {:error, reason} -> Response.failure(error_payload(reason))
       false -> Response.failure(Errors.payload(:ticket_state_setter_unavailable))
     end
   end
+
+  defp error_payload({:handoff_commands_unavailable, retry_after}) when is_integer(retry_after) do
+    %{
+      "error" => %{
+        "reason" => "handoff_commands_unavailable",
+        "retry_after" => retry_after,
+        "message" => "Aiur could not read the ticket's Commands. Wait #{retry_after} seconds and retry once."
+      }
+    }
+  end
+
+  defp error_payload(:handoff_commands_retry_exhausted) do
+    %{"error" => %{"reason" => "handoff_commands_retry_exhausted", "message" => "The Command store is still unavailable. Report the failed handoff and end the turn."}}
+  end
+
+  defp error_payload(reason), do: Errors.payload(reason)
 
   defp review_findings(arguments) when is_map(arguments), do: Map.get(arguments, "review_findings") || Map.get(arguments, :review_findings)
   defp review_findings(_arguments), do: nil
