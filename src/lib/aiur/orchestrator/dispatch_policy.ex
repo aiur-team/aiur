@@ -5,6 +5,7 @@ defmodule Aiur.Orchestrator.DispatchPolicy do
 
   alias Aiur.{BuildQueue.Hints, Config, Issue, MergePolicy, RunTelemetry, SystemCpu, SystemFileDescriptors}
   alias Aiur.Orchestrator.Dispatcher.ClaimChurn
+  alias Aiur.Orchestrator.Dispatcher.EmptyDispatch
   alias Aiur.Orchestrator.DispatchPolicy.{Eligibility, Gates, IssueStates}
   alias Aiur.Orchestrator.{OptimisticSlots, QueueSetSlots, Slots, State, TrackerTasks}
 
@@ -172,6 +173,7 @@ defmodule Aiur.Orchestrator.DispatchPolicy do
           | :contradictory_state_labels
           | :not_routable
           | :unauthorized
+          | :empty_dispatch_hold
           | {:authorization_deferred, term()}
           | {:waiting_state, String.t()}
           | :paused
@@ -215,6 +217,7 @@ defmodule Aiur.Orchestrator.DispatchPolicy do
     :contradictory_state_labels,
     :not_routable,
     :unauthorized,
+    :empty_dispatch_hold,
     :authorization_deferred,
     :waiting_state,
     :paused,
@@ -404,6 +407,7 @@ defmodule Aiur.Orchestrator.DispatchPolicy do
   defp in_flight_decline(state, id) do
     cond do
       ClaimChurn.holding?(state, id) -> {:skip, :claim_churn_backoff}
+      EmptyDispatch.holding?(state, id) -> {:skip, :empty_dispatch_hold}
       TrackerTasks.running?(state, {:retry_poll, id}) -> {:skip, :dispatch_pending}
       TrackerTasks.running?(state, {:startup_release, id}) -> {:skip, :dispatch_pending}
       TrackerTasks.running?(state, {:dispatch_ownership, id}) -> {:skip, :dispatch_pending}

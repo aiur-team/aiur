@@ -7,6 +7,7 @@ defmodule Aiur.Orchestrator.RetryEngine.Exhaustion do
   alias Aiur.GitHub.Client, as: GitHubClient
   alias Aiur.Issue
   alias Aiur.Orchestrator.AutoResume
+  alias Aiur.Orchestrator.Dispatcher.EmptyDispatch
   alias Aiur.Orchestrator.DispatchPolicy
   alias Aiur.Orchestrator.RetryEngine.PollFailure
   alias Aiur.Orchestrator.ReworkGate
@@ -108,6 +109,9 @@ defmodule Aiur.Orchestrator.RetryEngine.Exhaustion do
     end
   end
 
+  defp apply_exhausted_state_write(current, issue_id, _release, {:error, {:foreign_lifecycle_state, _identifier}}),
+    do: EmptyDispatch.hold(current, issue_id)
+
   defp apply_exhausted_state_write(current, issue_id, release, result) do
     if Map.get(current.released_claims, issue_id) == release and not Map.has_key?(current.running, issue_id) do
       maybe_mark_observed_error_alert(current, issue_id, result == :alert_emitted)
@@ -203,10 +207,22 @@ defmodule Aiur.Orchestrator.RetryEngine.Exhaustion do
           # a swallowed write here would leave the ticket with its active-state
           # label and no signal to the Executor that exhaustion never parked it.
           emit_error_state_write_failed(identifier, reason)
-          {:error, {:no_state_label_written, identifier}}
+          {:error, unwritten_reason(identifier, reason)}
       end
     end
   end
+
+  # A foreign lifecycle label makes every GitHub state write fail the same way, so the
+  # caller holds the ticket locally instead of re-dispatching it into the same failure (#8831).
+  defp unwritten_reason(identifier, reason) do
+    if foreign_lifecycle_failure?(reason),
+      do: {:foreign_lifecycle_state, identifier},
+      else: {:no_state_label_written, identifier}
+  end
+
+  @doc false
+  @spec foreign_lifecycle_failure?(term()) :: boolean()
+  def foreign_lifecycle_failure?(reason), do: inspect(reason) =~ "foreign_lifecycle_state"
 
   defp handle_stale_exhaustion_write(issue_id, identifier, actual, reason) do
     if valid_lifecycle_state?(actual) do

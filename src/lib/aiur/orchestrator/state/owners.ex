@@ -173,6 +173,7 @@ defmodule Aiur.Orchestrator.State.Owners do
       Aiur.Orchestrator.Cancellation,
       Aiur.Orchestrator.AutoResume,
       Aiur.Orchestrator.Dispatcher.ClaimChurn,
+      Aiur.Orchestrator.Dispatcher.EmptyDispatch,
       Aiur.Orchestrator.StartupClaimReconciler,
       Aiur.Orchestrator.OrphanedWorkers,
       Aiur.Orchestrator.TrackedSet

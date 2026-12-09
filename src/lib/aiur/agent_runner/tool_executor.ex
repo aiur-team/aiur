@@ -73,6 +73,7 @@ defmodule Aiur.AgentRunner.ToolExecutor do
       outcome_decisions_fun: opts[:outcome_decisions_fun],
       open_commands_fun: opts[:open_commands_fun],
       outcome_outage_opts: Keyword.merge([decision_store: Keyword.get(opts, :decision_store, Commands.default_store()), ticket: issue], opts[:outcome_outage_opts] || []),
+      merged_pr_finder: opts[:merged_pr_finder],
       ci_wait_pr_fetcher:
         Keyword.get(
           opts,
