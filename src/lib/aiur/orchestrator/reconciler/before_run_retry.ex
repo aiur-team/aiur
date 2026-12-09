@@ -113,18 +113,23 @@ defmodule Aiur.Orchestrator.Reconciler.BeforeRunRetry do
   defp deliver(state, entry, issue, now_ms) do
     case TicketTransition.apply_effect(state, {:resume_paused, entry, false}) do
       {{:ok, :resumed}, next_state} ->
-        update_retry(next_state, issue.id, fn entry, retry ->
-          # Holds off a resend until the runner reports back.
-          if retry[:deterministic],
-            do: Map.merge(retry, %{fingerprint: PreflightBlock.fingerprint(entry), command_answered?: PreflightBlock.answered?(retry)}),
-            else: retry |> Map.drop([:blocked, :blocked_since_ms]) |> Map.put(:retry_at_ms, now_ms + delay_ms(Map.get(retry, :failures, 1)))
-        end)
+        update_retry(next_state, issue.id, &hold_after_resume(&1, &2, now_ms))
 
       {{:error, reason}, next_state} ->
         Logger.info("before_run_failure resume deferred: #{State.issue_context(issue)} reason=#{inspect(reason)}")
 
         update_retry(next_state, issue.id, &defer(&1, &2, reason, now_ms))
     end
+  end
+
+  # Holds off a resend until the runner reports back.
+  defp hold_after_resume(entry, %{deterministic: true} = retry, _now_ms),
+    do: Map.merge(retry, %{fingerprint: PreflightBlock.fingerprint(entry), command_answered?: PreflightBlock.answered?(retry)})
+
+  defp hold_after_resume(_entry, retry, now_ms) do
+    retry
+    |> Map.drop([:blocked, :blocked_since_ms])
+    |> Map.put(:retry_at_ms, now_ms + delay_ms(Map.get(retry, :failures, 1)))
   end
 
   defp defer(entry, retry, reason, now_ms) do

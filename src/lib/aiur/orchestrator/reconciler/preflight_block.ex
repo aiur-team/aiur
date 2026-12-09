@@ -11,8 +11,8 @@ defmodule Aiur.Orchestrator.Reconciler.PreflightBlock do
 
   require Logger
 
-  alias Aiur.{Commands, Config, Tracker}
   alias Aiur.AgentSkills.Preload
+  alias Aiur.{Commands, Config, Tracker}
 
   @label "blocked"
 

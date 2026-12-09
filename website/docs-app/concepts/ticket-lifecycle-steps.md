@@ -247,7 +247,7 @@ It does not lift an operator, label, or global pause, or an automatic hold such 
 
 A transient `before_run_failure` pause (a failing or timed-out hook) is retried after 2, 10 and 30 minutes, then hourly. `aiur agents` and `aiur status` show the failing step, exit status and next retry.
 
-A deterministic failure, such as the strict skill gate, skips that ladder because it fails the same way every time. Aiur raises one Command with the step, reason and fix hint, posts one ticket comment and adds an `agent:blocked` label. `aiur agents` and `aiur status` show `blocked: <reason>`. The ticket retries when the config, the mapped skills or the ticket's labels change, or when you answer the Command. A passing preflight removes the label.
+A deterministic failure, such as the strict skill gate, skips that ladder. Aiur raises one Command, posts one comment and adds an `agent:blocked` label; `aiur status` shows `blocked: <reason>`. It retries when config, skills or labels change, or the Command is answered.
 
 The third failure, or a due retry blocked for 30 minutes, raises one attention with the step and output tail. Retries continue, wait while the run is paused, and resolve the attention once preflight passes.
 
