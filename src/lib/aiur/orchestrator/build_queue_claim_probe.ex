@@ -4,6 +4,7 @@ defmodule Aiur.Orchestrator.BuildQueueClaimProbe do
   @behaviour Aiur.BuildQueue.ClaimProbe
 
   alias Aiur.BuildQueue.{ClaimProbe, Hints}
+  alias Aiur.GitHub.HoldPressure
   alias Aiur.Orchestrator
   alias Aiur.Orchestrator.{AuthorizationDecline, DispatchCandidates, DispatchPolicy, IssueSync, OptimisticLedger, QueueSetSlots, State, WaitingReason}
 
@@ -47,6 +48,9 @@ defmodule Aiur.Orchestrator.BuildQueueClaimProbe do
   catch
     :exit, _ -> :unavailable
   end
+
+  @impl true
+  def budget_holds, do: HoldPressure.active()
 
   @impl true
   def optimistic_records, do: OptimisticLedger.open_records()

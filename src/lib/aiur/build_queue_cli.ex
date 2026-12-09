@@ -3,7 +3,6 @@ defmodule Aiur.BuildQueueCLI do
   alias Aiur.BuildOrder.ProgressRenderer
   alias Aiur.{BuildQueue, JSONSafe}
   alias Aiur.BuildQueue.{BudgetHolds, ClaimProbe, DispatchDeclines, MutationCLI, SetSummary}
-  alias Aiur.GitHub.HoldPressure
 
   @spec run(keyword()) :: 0 | 1 | 64 | 124
   def run(opts \\ [])
@@ -27,8 +26,8 @@ defmodule Aiur.BuildQueueCLI do
     with :ok <- validate(opts),
          envelope <- BuildQueue.show(Keyword.get(opts, :server, Aiur.Project.via(Aiur.BuildQueue.Server))),
          {:ok, envelope} <- select(envelope, Keyword.get(opts, :queue)) do
-      holds = Keyword.get(opts, :budget_holds_fun, &HoldPressure.active/0).()
-      envelope = envelope |> select_next(opts) |> BudgetHolds.annotate(holds) |> mark_stalled(opts) |> JSONSafe.normalize()
+      probe = Keyword.get(opts, :claim_probe, ClaimProbe.impl())
+      envelope = envelope |> select_next(probe) |> BudgetHolds.annotate(ClaimProbe.budget_holds(probe)) |> mark_stalled(opts) |> JSONSafe.normalize()
 
       if Keyword.get(opts, :json, false),
         do: IO.puts(Jason.encode!(envelope)),
@@ -43,10 +42,8 @@ defmodule Aiur.BuildQueueCLI do
   end
 
   # Sample dispatch after the queue RPC: orchestrator callers of the read model must not call themselves.
-  defp select_next(%{queues: [_ | _] = queues} = envelope, opts) do
+  defp select_next(%{queues: [_ | _] = queues} = envelope, probe) do
     if Enum.all?(queues, &(is_integer(Map.get(&1, :set_rank)) and Map.has_key?(&1, :counts))) do
-      probe = Keyword.get(opts, :claim_probe, ClaimProbe.impl())
-
       envelope
       |> DispatchDeclines.annotate(probe)
       |> SetSummary.select_next(ClaimProbe.next_set(probe))
@@ -55,7 +52,7 @@ defmodule Aiur.BuildQueueCLI do
     end
   end
 
-  defp select_next(envelope, _opts), do: envelope
+  defp select_next(envelope, _probe), do: envelope
 
   defp mark_stalled(envelope, opts) do
     capacity = Keyword.get(opts, :capacity, %{})

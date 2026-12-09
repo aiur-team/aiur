@@ -8,9 +8,12 @@ defmodule Aiur.Orchestrator.QueueReadyAdmissionTest do
 
   defmodule Probe do
     use GenServer
+    alias Aiur.GitHub.HoldPressure
+    alias Aiur.Orchestrator.BuildQueueClaimProbe
     def start_link(data), do: GenServer.start_link(__MODULE__, data, name: __MODULE__)
     def next_set, do: BuildQueueClaimProbe.next_set(__MODULE__)
     def declines(ids), do: BuildQueueClaimProbe.declines(__MODULE__, ids)
+    def budget_holds, do: if(Process.whereis(:queue_budget_hold_monitor), do: HoldPressure.active(name: :queue_budget_hold_monitor), else: [])
     @impl true
     def init(data), do: {:ok, data}
     @impl true
@@ -75,9 +78,8 @@ defmodule Aiur.Orchestrator.QueueReadyAdmissionTest do
     HoldPressure.record(%{resource: "core", reset_at: reset_at}, name: monitor)
     HoldPressure.record(%{resource: "graphql", reset_at: DateTime.add(DateTime.utc_now(), -1)}, name: monitor)
     HoldPressure.record(%{resource: "core", reset_at: DateTime.add(DateTime.utc_now(), 3)}, name: monitor)
-    holds = fn -> HoldPressure.active(name: monitor) end
 
-    output = capture_io(fn -> assert BuildQueueCLI.run(server: pid, claim_probe: Probe, budget_holds_fun: holds) == 0 end)
+    output = capture_io(fn -> assert BuildQueueCLI.run(server: pid, claim_probe: Probe) == 0 end)
 
     note = "GitHub budget hold core until #{DateTime.to_iso8601(reset_at)}"
     assert output =~ "not admitted for dispatch: design_required (#3, #4, #5); #{note}\n"

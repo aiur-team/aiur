@@ -11,7 +11,13 @@ defmodule Aiur.BuildQueue.ClaimProbe do
   @callback next_set() :: next_set()
   @type declines :: %{String.t() => String.t() | nil} | :unavailable
   @callback declines([String.t()]) :: declines()
-  @optional_callbacks optimistic_records: 0, next_set: 0, declines: 1
+  @callback budget_holds() :: [%{resource: String.t(), reset_at: DateTime.t()}]
+  @optional_callbacks optimistic_records: 0, next_set: 0, declines: 1, budget_holds: 0
+
+  @spec budget_holds(module() | nil) :: [%{resource: String.t(), reset_at: DateTime.t()}]
+  def budget_holds(module) do
+    if module && Code.ensure_loaded?(module) && function_exported?(module, :budget_holds, 0), do: module.budget_holds(), else: []
+  end
 
   @spec next_set(module() | nil) :: next_set()
   def next_set(module \\ impl()) do
