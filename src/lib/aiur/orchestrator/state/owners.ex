@@ -153,6 +153,7 @@ defmodule Aiur.Orchestrator.State.Owners do
       Aiur.Orchestrator.LoadEnvelope,
       Aiur.Orchestrator.EnvelopeResume,
       Aiur.Orchestrator.CapacityBinding,
+      Aiur.Orchestrator.SessionCap,
       Aiur.Orchestrator.Slots,
       Aiur.Orchestrator.FeatureSupply
     ],

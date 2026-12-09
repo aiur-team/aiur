@@ -23,6 +23,7 @@ defmodule Aiur.Orchestrator.Calls do
   alias Aiur.Orchestrator.CommandOverrideContext
   alias Aiur.Orchestrator.Dispatcher.{Launch, QueuedTickets}
   alias Aiur.Orchestrator.RetryEngine.WorkspaceWait
+  alias Aiur.Orchestrator.SessionCap
   alias Aiur.Orchestrator.State
 
   alias Aiur.Orchestrator.OperatorMessages, as: OM
@@ -365,6 +366,8 @@ defmodule Aiur.Orchestrator.Calls do
   end
 
   def handle_cast({:fast_lane_demoted, id}, state), do: {:noreply, Launch.demote_fast_lane(state, id)}
+
+  def handle_cast(:apply_requested_max_agents, state), do: {:noreply, SessionCap.absorb(state)}
 
   def handle_cast(_message, state), do: drop_malformed_cast(state)
 
