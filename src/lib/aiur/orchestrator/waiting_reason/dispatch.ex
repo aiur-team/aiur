@@ -33,6 +33,7 @@ defmodule Aiur.Orchestrator.WaitingReason.Dispatch do
     auto_resume_pending: {:bookkeeping, "Dispatcher", "The scheduled resume is processed"},
     retry_backoff: {:retry_backoff, "Dispatcher", "The scheduled retry is due"},
     claim_churn_backoff: {:retry_backoff, "Dispatcher", "The claim churn backoff expires"},
+    empty_dispatch_hold: {:needs_person, "Executor", "The Executor reviews the held ticket and relabels it"},
     dispatch_pending: {:bookkeeping, "Dispatcher", "The pending dispatch task finishes"},
     model_fallback_waiting: {:bookkeeping, "Dispatcher", "Model fallback completes"},
     workspace_ownership_waiting: {:bookkeeping, "Dispatcher", "Workspace ownership is released"},
