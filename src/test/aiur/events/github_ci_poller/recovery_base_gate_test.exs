@@ -3,7 +3,6 @@ defmodule Aiur.Events.GithubCIPoller.RecoveryBaseGateTest do
 
   alias Aiur.CI.FailureDigest
   alias Aiur.Events.GithubCIPoller.Recovery
-  alias Aiur.GitHub.CIRecoveryStore
   alias Aiur.Issue
 
   @run_url "https://github.com/owner/repo/actions/runs/99/job/1"
@@ -20,7 +19,9 @@ defmodule Aiur.Events.GithubCIPoller.RecoveryBaseGateTest do
       ci_recovery_enabled: true,
       ci_recovery_now: 1000,
       ci_failure_digest: fn _, _ -> {:ok, %FailureDigest{checks: [%{id: 1, name: "test", url: @run_url}]}} end,
+      alert_condition_state: fn _, _ -> if(Process.get(:repo_failure_alert_fired), do: :firing, else: :unknown) end,
       alert_emitter: fn topic, _details ->
+        Process.put(:repo_failure_alert_fired, true)
         send(parent, {:attention, topic})
         :ok
       end
@@ -52,6 +53,75 @@ defmodule Aiur.Events.GithubCIPoller.RecoveryBaseGateTest do
 
     opts = Keyword.put(opts, :main_watch_history, [base("success")])
     assert %{decision: :failed, recovery: nil} = Recovery.recover(ctx.issue, ctx.result, opts)
+  end
+
+  test "matching latest main failure signature is held with one repository attention", ctx do
+    digest = %FailureDigest{signature: "same-failure-signature", checks: [%{id: 1, name: "test", url: @run_url}]}
+    main = %{sha: "main-head", completed_at: 900, checks: [%{name: "test", conclusion: "failure"}], digest: digest}
+    Process.delete(:repo_failure_alert_fired)
+    opts = ctx.opts |> Keyword.put(:ci_failure_digest, fn _, _ -> {:ok, digest} end) |> Keyword.put(:main_watch_history, [main])
+
+    assert %{decision: :pending, recovery: "repo_wide_failure"} = Recovery.recover(ctx.issue, ctx.result, opts)
+    assert_received {:attention, topic}
+    assert topic == repo_wide_topic(digest.signature)
+
+    assert %{decision: :pending, recovery: "repo_wide_failure"} = Recovery.recover(ctx.issue, ctx.result, opts)
+    refute_received {:attention, _}
+  end
+
+  test "a different main failure signature does not hold the PR failure", ctx do
+    digest = %FailureDigest{signature: "pr-signature", checks: [%{id: 1, name: "test", url: @run_url}]}
+    main_digest = %FailureDigest{signature: "main-signature"}
+    main = %{sha: "main-head", completed_at: 900, checks: [%{name: "test", conclusion: "failure"}], digest: main_digest}
+    opts = ctx.opts |> Keyword.put(:ci_failure_digest, fn _, _ -> {:ok, digest} end) |> Keyword.put(:main_watch_history, [base("success"), main])
+
+    assert %{decision: :failed} = Recovery.recover(ctx.issue, ctx.result, opts)
+    refute_received {:attention, _}
+  end
+
+  test "a failed repository attention is logged while the PR remains held", ctx do
+    digest = %FailureDigest{signature: "same-failure-signature", checks: [%{id: 1, name: "test", url: @run_url}]}
+    main = %{sha: "main-head", completed_at: 900, checks: [%{name: "test", conclusion: "failure"}], digest: digest}
+
+    opts =
+      ctx.opts
+      |> Keyword.put(:ci_failure_digest, fn _, _ -> {:ok, digest} end)
+      |> Keyword.put(:main_watch_history, [main])
+      |> Keyword.put(:alert_emitter, fn _, _ -> {:error, :offline} end)
+
+    log =
+      ExUnit.CaptureLog.capture_log(fn ->
+        assert %{decision: :pending, recovery: "repo_wide_failure"} = Recovery.recover(ctx.issue, ctx.result, opts)
+      end)
+
+    assert log =~ "Repo-wide CI attention failed: :offline"
+  end
+
+  test "unavailable MainWatch history does not classify the PR as repo-wide", ctx do
+    digest = %FailureDigest{signature: "same-failure-signature"}
+
+    opts =
+      ctx.opts
+      |> Keyword.put(:ci_failure_digest, fn _, _ -> {:ok, digest} end)
+      |> Keyword.put(:main_watch_history, :disabled)
+
+    assert %{decision: :failed} = Recovery.recover(ctx.issue, ctx.result, opts)
+    refute_received {:attention, "system.main.ci.repo_wide_failure." <> _}
+  end
+
+  test "a newer green main run means the matching old signature no longer holds", ctx do
+    digest = %FailureDigest{signature: "old-main-failure", checks: [%{id: 1, name: "test", url: @run_url}]}
+    main_red = %{sha: "main-red", completed_at: 900, checks: [%{name: "test", conclusion: "failure"}], digest: digest}
+    main_green = %{sha: "main-green", completed_at: 1000, checks: [%{name: "test", conclusion: "success"}], digest: %FailureDigest{signature: "green-signature"}}
+    opts = ctx.opts |> Keyword.put(:ci_failure_digest, fn _, _ -> {:ok, digest} end) |> Keyword.put(:main_watch_history, [base("success"), main_red, main_green])
+
+    assert %{decision: :failed} = Recovery.recover(ctx.issue, ctx.result, opts)
+    refute_received {:attention, _}
+  end
+
+  defp repo_wide_topic(signature) do
+    suffix = :crypto.hash(:sha256, signature) |> Base.encode16(case: :lower) |> binary_part(0, 12)
+    "system.main.ci.repo_wide_failure.#{suffix}"
   end
 
   test "a base commit with no recorded result holds as unknown for one main CI run, then routes", ctx do
@@ -99,28 +169,28 @@ defmodule Aiur.Events.GithubCIPoller.RecoveryBaseGateTest do
     assert_received {:rerun, _}
   end
 
-  test "a cancelled required run gets one automatic rerun for the current head", ctx do
+  test "a cancelled job with a timeout annotation gets one whole-workflow rerun", ctx do
     result = Map.merge(ctx.result, %{decision: :pending, pending_reason: :ci_cancelled, failures: []})
 
     opts =
       Keyword.merge(ctx.opts,
-        main_watch_history: :disabled,
-        ci_recovery_observation: {:ok, %{"state" => "OPEN", "headRefOid" => "head", "isDraft" => false, "mergeQueueEntry" => nil, "autoMergeRequest" => nil}}
+        request_fun: github(202, "The job has exceeded the maximum execution time of 15m0s")
       )
 
     assert %{decision: :pending, recovery: "rerun_requested"} = Recovery.recover(ctx.issue, result, opts)
     assert_received {:rerun, url}
-    assert url =~ "/actions/runs/99/rerun-failed-jobs"
+    assert url =~ "/actions/runs/99/rerun"
 
     assert %{decision: :pending, recovery: "rerun_pending"} = Recovery.recover(ctx.issue, result, opts)
     refute_received {:rerun, _}
   end
 
-  test "an Aiur-initiated cancellation is skipped", ctx do
+  test "a cancelled job without a timeout annotation keeps CI pending and does not rerun", ctx do
     result = Map.merge(ctx.result, %{decision: :pending, pending_reason: :ci_cancelled, failures: []})
-    assert :ok = CIRecoveryStore.record_cancelled_run("3864", 42, "head", 99, ctx.opts)
+    opts = Keyword.put(ctx.opts, :request_fun, github(202, "The operation was canceled."))
 
-    assert %{decision: :pending} = Recovery.recover(ctx.issue, result, ctx.opts)
+    assert %{decision: :pending, recovery: "rerun_skipped"} = Recovery.recover(ctx.issue, result, opts)
+    assert_received {:attention, "ticket.3864.pr.ci_recovery.rerun_skipped"}
     refute_received {:rerun, _}
   end
 
@@ -282,7 +352,7 @@ defmodule Aiur.Events.GithubCIPoller.RecoveryBaseGateTest do
   defp base(conclusion), do: %{sha: "base", checks: [%{name: "test", conclusion: conclusion}]}
 
   # An open, ready PR whose failed Actions run 99 answers rerun POSTs with `post_status`.
-  defp github(post_status) do
+  defp github(post_status, annotation \\ nil) do
     parent = self()
 
     fn
@@ -294,10 +364,18 @@ defmodule Aiur.Events.GithubCIPoller.RecoveryBaseGateTest do
         {:ok, %{status: post_status, body: %{}, headers: []}}
 
       %{method: :get, url: url} ->
-        if String.contains?(url, "/actions/runs?head_sha=") do
-          ok(%{"workflow_runs" => [%{"id" => 99, "head_sha" => "head", "name" => "ci"}]})
-        else
-          ok(%{"id" => 99, "head_sha" => "head", "name" => "ci", "run_attempt" => 1, "status" => "completed", "conclusion" => "failure"})
+        cond do
+          String.contains?(url, "/actions/runs?head_sha=") ->
+            ok(%{"workflow_runs" => [%{"id" => 99, "head_sha" => "head", "name" => "ci"}]})
+
+          String.contains?(url, "/actions/runs/99/attempts/1/jobs?") ->
+            ok(%{"jobs" => [%{"id" => 1, "conclusion" => "cancelled"}], "total_count" => 1})
+
+          String.contains?(url, "/check-runs/1/annotations?") ->
+            ok([%{"path" => ".github", "annotation_level" => "failure", "message" => annotation}])
+
+          true ->
+            ok(%{"id" => 99, "head_sha" => "head", "name" => "ci", "run_attempt" => 1, "status" => "completed", "conclusion" => if(annotation, do: "cancelled", else: "failure")})
         end
     end
   end

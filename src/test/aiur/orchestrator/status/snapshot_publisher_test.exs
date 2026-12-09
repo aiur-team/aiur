@@ -3,6 +3,7 @@ defmodule Aiur.Orchestrator.Status.SnapshotPublisherTest do
 
   import Aiur.OrchestratorStatusSupport
 
+  alias Aiur.Orchestrator.Client
   alias Aiur.Orchestrator.SnapshotPublisher
   alias Aiur.Orchestrator.SnapshotStore
   alias Aiur.Orchestrator.State
@@ -54,14 +55,54 @@ defmodule Aiur.Orchestrator.Status.SnapshotPublisherTest do
 
     log =
       capture_log([level: :warning], fn ->
-        task = Task.async(fn -> Orchestrator.dashboard_snapshot(orchestrator_name, 100) end)
+        task =
+          Task.async(fn ->
+            receive do
+              :read_snapshot -> Orchestrator.dashboard_snapshot(orchestrator_name, 100)
+            end
+          end)
 
-        assert {:ok, {:stale, %{running: [], retrying: [], idle: []}, %{status: :stale}}} =
-                 Task.yield(task, 25)
+        reader = task.pid
+        :erlang.trace(reader, true, [:send])
+        send(reader, :read_snapshot)
+
+        assert {:stale, %{running: [], retrying: [], idle: []}, %{status: :stale}} = Task.await(task, 1_000)
+
+        # Guard against future synchronous reads without a scheduler-dependent 25 ms window.
+        delivered = :erlang.trace_delivered(reader)
+        assert_receive {:trace_delivered, ^reader, ^delivered}, 1_000
+        refute_received {:trace, ^reader, :send, {:"$gen_call", _, _request}, ^pid}
       end)
 
     assert log =~ "Dashboard snapshot projection is stale"
     assert log =~ "orchestrator_mailbox_depth="
+  end
+
+  test "status reads a retained snapshot while the orchestrator mailbox is blocked" do
+    orchestrator_name = Module.concat(__MODULE__, :StatusSnapshotOrchestrator)
+    {:ok, pid} = Orchestrator.start_link(name: orchestrator_name, initial_poll?: false)
+
+    on_exit(fn ->
+      try do
+        :sys.resume(pid)
+      catch
+        :exit, _reason -> :ok
+      end
+
+      if Process.alive?(pid), do: Process.exit(pid, :normal)
+    end)
+
+    state = :sys.get_state(pid)
+    issue = %Aiur.Issue{id: "8104-test", identifier: "repo#8104", state: "in-progress", title: "Snapshot status"}
+    running = %{identifier: issue.identifier, issue: issue, started_at: DateTime.utc_now(), control: %{status: :working}}
+    snapshot_state = %{state | running: %{issue.id => running}}
+    :ok = SnapshotStore.publish(orchestrator_name, StatusReport.snapshot_payload(snapshot_state), snapshot_state)
+
+    :sys.suspend(pid)
+    send(pid, :mailbox_backlog)
+
+    assert [%{identifier: "repo#8104", title: "Snapshot status", state: :running}] =
+             Client.status(orchestrator_name, 100)
   end
 
   test "keeps a busy-but-publishing orchestrator's fleet snapshot current within its load-aware window" do

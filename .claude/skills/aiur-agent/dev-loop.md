@@ -1,10 +1,30 @@
 # Dev loop
 
 In every repository, mark completed, self-reviewed work ready **before**
-entering `agent:ci-wait`. Drafts never permit handoff, even with green checks.
+entering `agent:ci-wait`. Drafts never permit handoff, even with green checks,
+except a draft blocked from outside the ticket, which may go to
+`agent:human-review` with an `outside_blocker` reason (SKILL.md, "Never idle").
 All required checks passing on the current head SHA permit
-`agent:human-review`. A green or skipped `gh pr checks` aggregate is not proof.
+`agent:human-review`. The daemon reads the full required-check set and rejects
+an early handoff; worker `gh pr checks` output is not the gate.
 Aiur PRs run fast checks; the full suite runs in the merge queue or on forced-full PRs.
+
+## Publication mode
+
+`tracker.github.publication` decides who writes to GitHub. Check your tool list:
+
+- **`aiur_publish` is present** (`daemon` mode): you hold no GitHub credential.
+  Follow this skill as written; every push, PR, review, ready transition and
+  workpad write goes through `aiur_publish`.
+- **`aiur_publish` is absent** (`agent` mode, the default): you publish with the
+  credential the `gh`/`git` guards inject. Wherever this skill or its siblings
+  say `aiur_publish` action:
+  - `publish` → `git -C "$workspace" push -u origin <branch>`, then `gh pr create --draft` (update an existing PR with `gh pr edit`);
+  - `status` → `gh pr view <N> --json mergeable,reviewDecision,isDraft,headRefOid`;
+  - `review` → `gh pr review <N> --comment --body-file <file>`, and put the review comment URL in `Review:`;
+  - `ready` → `gh pr ready <N>`, after refreshing the body with `gh pr edit <N> --body-file <file>`;
+  - `comment` → `gh issue comment <ticket>` or edit the workpad comment with `gh api`.
+  Rewritten history pushes with `--force-with-lease`.
 
 ## Branch
 
@@ -127,10 +147,10 @@ Documentation is part of the change, not a follow-up ticket. Update
 Aiur's `website/docs-app/` **in this PR** when your Aiur work:
 
 - adds or changes a **config key** (`.aiur/config`, `Aiur.Config.Schema.*`) →
-  `reference/configuration.md`, plus the `.aiur/examples/` and
+  `reference/configuration-*.md` topic pages, plus the `.aiur/examples/` and
   `src/examples/workflows/` templates
 - adds or changes a **CLI command or flag** (`aiur`, `aiurdev`) →
-  `reference/cli.md`
+  `reference/cli-*.md` topic pages
 - adds or changes an **environment variable an operator would set**
 - adds a **new user-facing surface** — a dashboard page, a TUI view, a Stream
   Deck mode, a new panel → `guide/`
@@ -152,15 +172,41 @@ blocking finding is the only enforcement they have.
 
 ## The loop
 
-In the Aiur repository, before opening or updating a PR, run `aiur pre-pr` (or
-`aiurdev pre-pr`) from the branch checkout. Paste its complete result block
-into the PR body; it records the merged `origin/main` SHA and each gate result.
-It never pushes and refuses a dirty checkout. Once a PR exists it rewrites the
-body's `Tested head:` and `Base:` lines; with no PR yet it skips that. So the
-order is: push, `gh pr create`, `aiur pre-pr` again, then hand off;
-`aiur_set_ticket_state` refuses `ci-wait`/`human-review` while the body fails `mix pr_body.check` at the PR head.
-If `Tested head` is stale, the refusal names both the body SHA and live PR head;
-rerun the touched tests at the pushed head and update the evidence before handback.
+In the Aiur repository, after committing and before publication, run `aiur
+pre-pr` (or `aiurdev pre-pr`) from a clean branch checkout. It runs the shared
+CI lint guards and selected or matching reader tests against the current
+commit; CI owns the full coverage partitions. Include its complete result block
+in the `aiur_publish` body. The command never pushes and refuses a dirty
+checkout. The daemon imports the commit or patch, pushes it, opens the draft PR,
+and writes the exact pushed head and tested base SHA into the PR body. `Base
+SHA` in the result block is the merge base included in the tested head;
+`Integration SHA` is the fetched tip of the configured base branch. Use the
+tested `Base SHA` when calling `aiur_publish`, so ordinary base movement after
+the branch was tested remains valid. After publication, rerun `aiur pre-pr` to
+refresh the `Tested head:` and `Base:` lines for the pushed head. Replace the result block in the PR body with the complete
+passing output before marking the PR ready. After a rework push, rerun the
+command and replace the block for the new head. In daemon mode agents do not run
+`git push`, `gh pr create`, `gh pr ready`, or use a credential file. After checks and review
+are complete, call `aiur_publish` with `action: "ready"`, the PR number and head
+returned by publication, the ticket branch, and the tested base SHA. The daemon
+accepts the complete refreshed PR body, validates its local-test and pre-PR
+evidence, updates the body, checks that the open PR still matches those values,
+marks it ready, and verifies the resulting PR state.
+
+During a turn, Aiur watches transcript events for prolonged waiting on or
+polling local test/gate commands. If the daemon's recent CI cache says the
+current PR head is green, Aiur steers at the configured threshold to stop the
+local gate, refresh the PR body and mark the PR ready. This cached-CI rule only
+applies to tickets already polled in `ci-wait` or `human-review`; it does not
+expand GitHub polling to `in-progress` or `rework` tickets. The main time saving
+for those tickets comes from `pre-pr` leaving full coverage partitions to CI.
+The rule therefore covers workers waiting locally after handoff while their PR
+already has green required CI. If polling continues to the stop threshold, Aiur
+pauses the worker. Pending, red, stale or unavailable CI never triggers this
+rule. `pre-pr` also omits the architectural guard tests from its local gate;
+CI continues to run them in coverage.
+Aiur handoffs to `ci-wait` and `human-review` require a valid PR body and a
+result block for the current PR head with `Result: PASS` and `PASS lint-guards`.
 
 **Resolve validation from the target repository first.** Read [`validation.md`](validation.md).
 The Elixir examples below apply only to Aiur's Elixir core.
@@ -181,7 +227,7 @@ The Elixir examples below apply only to Aiur's Elixir core.
    `cd src && mise exec -- mix aiur.affected_tests`, which maps the modules you
    changed to their sibling test files and prints the exact root-runnable test
    command (or advises `make ci` when the change cannot be scoped safely).
-   Run only affected browser specs locally (browser runs go through the build gate); CI runs the full harness.
+   Run only affected browser specs locally (browser runs go through the build gate); CI runs the full harness. From the repo root, install the pinned harness with `npm ci --prefix src/browser`, then run `npm run test:browser-self-check --prefix src/browser` once to verify the pinned Chromium can launch in this workspace. If that passes, run the affected spec through the same package: `npm run test:browser-suite --prefix src/browser -- <suite>` or `node src/browser/scripts/run-browser-tests.mjs tests/<spec>.browser.spec.mjs`. Do not use bare `npx playwright`, which can select an unrelated version when dependencies are absent. The self-check prints the failing stage and browser launch diagnostic; install Chromium with `npx --prefix src/browser playwright install chromium` when missing.
    Follow `src/prompts/shared-agent-instructions.md` for PR body evidence,
    pre-handoff guards, and test cleanup; validate each body with
    `mix pr_body.check --file <body>`. Before marking the PR ready or handing
@@ -261,147 +307,96 @@ The Elixir examples below apply only to Aiur's Elixir core.
    `its-everdred` already carry that credit and need no trailer. **Never** mention
    Claude, Codex, AI, models, or "generated with" in commit messages or PR
    descriptions — keep them plain and human.
-7. Push to the exact branch returned by `git -C "$workspace" branch --show-current`.
-   Agent processes deliberately do not inherit `GITHUB_TOKEN` or `GH_TOKEN`;
-   that absence is the #2356 security contract, not an authentication failure.
-   The governed `gh` and `git` wrappers authenticate from the file named by
-   `AIUR_GITHUB_CREDENTIAL_FILE`. Before the first push, verify that variable is
-   set, its resolved path is a regular non-empty file, and the governed `gh`
-   wrapper resolves it to the configured `tracker.github.bot_account`, without
-   printing or exporting the token:
+7. **Hand publication to the daemon** (daemon mode; in agent mode use the
+   [Publication mode](#publication-mode) mapping instead).
+   Agents receive no GitHub credential or authenticated `gh`/`git` proxy.
+   Use `aiur_publish` for publication.
+   Do not run `git push` or `gh pr create`.
+   After committing, call the `aiur_publish` tool with the exact workspace
+   branch, authorized base SHA, title, body, and either the full `commit_sha`
+   from that workspace or a `format_patch` for a remote worker. The daemon
+   validates the ticket branch and base, imports the change into private staging,
+   pushes it with its publication identity, opens a draft PR, and returns its URL.
+   Include `Closes #<issue>` in the body. If publication fails, report the
+   returned reason and keep the ticket in progress; never fall back to a token,
+   credential file, direct API call, or user keyring. Run `aiur pre-pr` before handback; after publication, the daemon writes the exact
+   pushed head and authorized base into the PR body.
 
-   ```bash
-   test -n "${AIUR_GITHUB_CREDENTIAL_FILE:-}" || {
-     printf '%s\n' 'AIUR_GITHUB_CREDENTIAL_FILE is unset; the agent GitHub credential file cannot be located' >&2
-     exit 1
-   }
-   test -f "$AIUR_GITHUB_CREDENTIAL_FILE" && test -s "$AIUR_GITHUB_CREDENTIAL_FILE" || {
-     printf 'GitHub credential file is missing or empty: %s\n' "$AIUR_GITHUB_CREDENTIAL_FILE" >&2
-     exit 1
-   }
-   if github_auth_output="$(gh api user --jq .login 2>&1)"; then
-     github_auth_status=0
-   else
-     github_auth_status=$?
-   fi
-   if test "$github_auth_status" -ne 0; then
-     case "$github_auth_output" in
-       'aiur: github budget hold resource=core reset_at_ms='*|\
-       'aiur: github budget hold resource=graphql reset_at_ms='*)
-         printf '%s\n' "$github_auth_output" >&2
-         printf '%s\n' 'Follow the existing github_budget_hold pause.request protocol below; do not raise a credential attention.' >&2
-         ;;
-       *)
-         printf 'GitHub credential file could not authenticate: %s\n' "$AIUR_GITHUB_CREDENTIAL_FILE" >&2
-         ;;
-     esac
-     exit "$github_auth_status"
-   fi
-   actual_login="$github_auth_output"
-   test "$actual_login" = "<bot_account>" || {
-     printf 'GitHub credential file %s authenticates as %s; expected %s\n' \
-       "$AIUR_GITHUB_CREDENTIAL_FILE" "$actual_login" "<bot_account>" >&2
-     exit 1
-   }
-   ```
-
-   Aiur's command sandbox reads that file through a fail-closed Git helper; it
-   never falls through to the Executor's cached `gh` account. If a manual
-   recovery push runs outside that sandbox, clear inherited GitHub credential
-   helpers and authorization headers, then install a helper that reads only
-   `AIUR_GITHUB_CREDENTIAL_FILE`:
-
-   ```bash
-   agent_helper='!f() { if test "$1" = get; then t=""; f="${AIUR_GITHUB_CREDENTIAL_FILE:-}"; if test -n "$f" && test -f "$f"; then t=$(sed -n "1p" "$f" 2>/dev/null || true); fi; if test -z "$t"; then printf "quit=true\n"; else printf "username=x-access-token\npassword=%s\n" "$t"; fi; fi; }; f'
-   GIT_TERMINAL_PROMPT=0 git -C "$workspace" \
-     -c credential.https://github.com.helper= \
-     -c credential.https://github.com.helper="$agent_helper" \
-     -c http.https://github.com/.extraheader= \
-     push origin HEAD
-   ```
-
-   Do not put a token in a remote URL or rely on a lone inline helper override:
-   token URLs leak credentials, and helper lists are additive unless an empty
-   entry resets inherited helpers first. GitHub attributes the push to the
-   account owning the token, regardless of the URL username. If the credential
-   file is missing, empty, invalid, or rate-limited, stop on the authentication
-   failure; never retry through the Executor keyring and never re-export its
-   contents as `GITHUB_TOKEN` or `GH_TOKEN`. Any failure message or attention
-   must name `AIUR_GITHUB_CREDENTIAL_FILE` and its resolved path, not a scrubbed
-   variable. This is an operational, reversible credential problem, not an
-   operator decision; if a Command is genuinely required, classify it
-   `supervisor_allowed` + `reversible`, never `human_required` or `irreversible`.
-   Do not pause or raise a Command merely because `GITHUB_TOKEN`/`GH_TOKEN` are
-   absent. An empty commit or API ref update does not repair a prior attribution
-   error because it contributes no reviewable file change; the next real content
-   push must use the correct identity.
+   The `gh` guard meters allowed reads without resolving or injecting a
+   credential; those reads only work where GitHub allows anonymous access.
+   `gh auth token` is refused. A bare API client from an agent workspace is
+   also unauthenticated.
 
    A guard refusal reading `aiur: github budget hold resource=<resource>
-   reset_at_ms=<milliseconds>` is not an authentication failure. Do not emit a
-   credential attention. Emit `pause.request` once with payload
-   `{reason: "github_budget_hold", resource: <resource>, reset_at_ms:
+   reset_at_ms=<milliseconds>` is a metered-read hold, not an authentication
+   failure. Do not emit a credential attention. Emit `pause.request` once with
+   payload `{reason: "github_budget_hold", resource: <resource>, reset_at_ms:
    <milliseconds>}`; Aiur resumes that pause automatically when the advertised
-   hold clears. Any other broker diagnostic remains fail-closed and must not be
-   relabelled as this self-clearing condition.
+   hold clears. Other broker diagnostics keep their own error meaning.
 
    A repository may enforce file deletion policy as a required check that
    fails when a pull request removes files. **A red deletion check is not a CI
    failure to fix.** Do not restore files you deleted on purpose to make it
    green, and **never add an allow-deletions label, or any label that
-   authorizes the deletion, to your own pull request** — that label exists so a
-   human can approve a deletion after reviewing it, and an agent applying it to
-   its own work defeats the only control standing behind the guard above. Stop,
-   and tell the Executor what you deleted and why.
-8. **Open the PR as a draft** with that branch as `--head` and the authoritative
-   integration branch as `--base`: `gh pr create --draft --head "$branch"
-   --base "$AIUR_BASE_BRANCH" ...` (not ready for review yet), unless your prompt
-   has an **Optimistic start** block: follow [the canonical PR rules](stub-then-fetch.md#optimistic-start-started-on-an-unmerged-blocker). If a PR already
-   exists, read its `baseRefName` before CI handoff. Leave a matching base
-   unchanged; if it differs, PATCH only the PR's `base` through GitHub's pull
-   request REST endpoint, then re-fetch and verify `baseRefName`. Stop with the
-   observed branch, expected branch, and repair error if verification fails.
+   authorizes the deletion, to your own pull request** — that label exists so
+   a human can approve a deletion after reviewing it, and an agent applying it
+   to its own work defeats the control. Stop, and tell the Executor what you
+   deleted and why.
+8. **Open or update the PR through `aiur_publish`.** The daemon creates a draft
+   against the configured integration branch, or the direct blocker branch named
+   by an **Optimistic start** block. It verifies the pushed head and PR base.
+   Never use `gh pr create` or an authenticated write proxy. If an existing PR
+   has the wrong base, report the observed and expected branches and leave it
+   for daemon repair.
 9. **Own integration safety:** while a PR is open and waiting for CI, review,
    or the merge queue, do not merge/rebase the integration branch just because
    it moved, files overlap, a check failed, or a freshness check says the head
    is behind. The merge queue tests each PR on current base. Integrate only
-   when GitHub reports the exact PR head as `CONFLICTING`, a reviewer asks, or
-   a newer base commit is identified as fixing a failing check (name that
-   commit in the PR comment). File overlap and base movement alone do not
-   require a push.
+   when GitHub reports the exact PR head as `CONFLICTING` or a newer base
+   commit fixes a failing required check (name that commit and check in the PR
+   comment). A reviewer request alone does not authorize integration. File
+   overlap and base movement alone do not require a push.
 10. **Self-review the draft PR with `ce-code-review`** against the diff you just
     pushed. A missing doc that the threshold above required is a review finding —
     fix it here, not in a follow-up ticket.
-11. Implement any issues `ce-code-review` surfaces (commit + push the fixes).
+11. Implement any issues `ce-code-review` surfaces (commit the fixes, then
+    hand the commit to the daemon with `aiur_publish`).
+    When your prompt has an `## Agent review` section (`reviewer: agent`), follow
+    it instead: fix only the top priority levels it names, post the findings as
+    an `Agent review at <head>` PR review comment, and add the `## Agent review`
+    body block. Aiur arms auto-merge at handoff; never run `gh pr merge`.
 12. Re-run the scoped local pre-PR verification gate after review fixes if any
     code, tests, prompt, skill, or config files changed.
-13. **Integration checklist (before `gh pr ready` or `human-review`):**
+13. **Integration checklist (before `aiur_publish` action `ready` or `human-review`):**
     verify the PR's `baseRefName` equals `AIUR_BASE_BRANCH` and its
     `headRefOid` equals your local `HEAD`. For a `human-review` or `ci-wait`
     handoff, integrate the configured base only when GitHub reports the exact
-    PR head as `CONFLICTING`, a reviewer asks, or a newer base commit is
-    identified as fixing a failing check (name it in the PR comment). File
+    PR head as `CONFLICTING` or a newer base commit fixes a failing required
+    check (name that commit and check in the PR comment). A reviewer request
+    alone does not authorize integration. File
     overlap, base movement, ancestry, and local path comparisons do not require
     a push: the merge queue tests the PR on current base. A non-`CONFLICTING` head permits handoff
     without a base merge; unavailable or mismatched GitHub evidence remains
     fail-closed in the state writer.
 
-    If GitHub reports `CONFLICTING` or a reviewer asks for integration, record
-    the pre-merge head and rescue ref first. Preserve feature scope and push the
+    If GitHub reports `CONFLICTING` or a newer base commit fixes a failing
+    required check, record the pre-merge head and rescue ref first. Preserve
+    feature scope and push the
     rescue ref before resolving nontrivial conflicts. After integration, run
     relevant local tests and the format, size, components gates; resolve drift,
     validate and push. Keep the PR ready before returning to `ci-wait` for
-    new-head CI. Record observed SHAs and the conflict or reviewer request in
-    the workpad across restarts. Never open a blocking decision for base
+    new-head CI. Record observed SHAs and the conflict or check fix, including
+    the check name, in the workpad across restarts. Never open a blocking decision for base
     integration.
 
     The agent `git` guard refuses pushes to ticket branches in `agent:ci-wait`
     or `agent:human-review`, including detached-HEAD pushes named by their
     destination ref; `gh pr update-branch` is refused in those states too.
-    Review rework is allowed. When GitHub reports the PR `CONFLICTING` or a
-    reviewer asked for integration, first move the ticket to `agent:in-progress`
+    Review rework is allowed. When GitHub reports the PR `CONFLICTING` or a newer base commit fixes a
+    failing required check, first move the ticket to `agent:in-progress`
     with `aiur_set_ticket_state`, then integrate and push.
 14. If you still believe the work is complete and correct and only CI remains,
-    mark the PR ready (`gh pr ready`) and verify it is no longer a draft, then
+    mark the PR ready with `aiur_publish` action `ready` and verify it is no longer a draft, then
     move the ticket with `aiur_set_ticket_state({ "state": "ci-wait" })`, and end the turn. Do
     not loop on `gh pr checks` + sleep: the daemon polls CI centrally and
     returns the dispatch slot while this runner is paused.
@@ -417,7 +412,8 @@ The Elixir examples below apply only to Aiur's Elixir core.
       swapped `agent:ci-wait` for `agent:in-progress` before it woke you, so the
       removal is a no-op and the ticket ends up carrying both state labels —
       undispatchable, and healed by a guess (#2805). Harmless base movement
-      needs no merge or CI rerun. For a `CONFLICTING` head or reviewer request,
+      needs no merge or CI rerun. For a `CONFLICTING` head or a newer base
+      commit fixing a required check,
       follow step 13 and await fresh exact-head CI. Never open a blocking
       decision for base integration.
     - **Failed:** use the delivered failed-check names and excerpt, keep or move
@@ -425,6 +421,11 @@ The Elixir examples below apply only to Aiur's Elixir core.
       repair loop.
       If the only failure is a flaky test unrelated to your change, file the
       flake as its own ticket with the CI run id (or link its existing ticket).
+      File flake and other non-feature follow-ups with `needs-triage` and the
+      instance's parked label (`agent:parked`, or `nuc:parked` on NUC); never
+      include a dispatch state label such as `agent:todo` or `nuc:todo`. New
+      non-feature tickets wait for operator triage unless they block merging.
+      Quarantine-first applies to tests that fail on `main` or in a merge group.
       NEVER add an unrelated CI flake ticket as `blocked_by` of your ticket.
       A flaky test blocks CI, not the ticket's implementation. State in the PR
       that the only failure is the known flake, link the flake ticket and CI run,
@@ -450,10 +451,10 @@ loop ends naturally.** Do not keep polling `gh pr checks`, `gh pr view`, or
 `gh issue view` waiting for CI or review comments — that wastes turns. Aiur will
 resume you with a terminal CI result, a bounded CI fallback re-wake, or when the
 label flips back to `agent:in-progress` / `agent:rework` / `merging`. If you have
-nothing left to do on the current turn but the label is still
-`agent:in-progress` for a non-CI reason (for example, an upstream PR must merge),
-emit `pause.request` instead of looping; the Executor will see the ❗ and reply
-when ready.
+nothing left to do on the current turn because an external prerequisite must
+finish, declare the owning ticket as a native dependency. If only an Executor
+can confirm the condition, raise a blocking Command that states exactly what
+must happen before the worker can resume.
 
 ## Manual CLI verification before opening a PR
 

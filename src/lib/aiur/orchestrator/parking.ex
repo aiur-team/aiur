@@ -1,9 +1,113 @@
 defmodule Aiur.Orchestrator.Parking do
   @moduledoc false
 
-  alias Aiur.{Alerts, Config, Issue}
+  alias Aiur.{Config, Issue, Signal, Tracker}
   alias Aiur.Orchestrator.{AgentTeardown, ControlLifecycle, PauseResume, State, TicketTransition, TrackerTasks}
   require Logger
+
+  @spec clear_park_call(State.t(), [String.t()]) :: term()
+  def clear_park_call(state, targets) when is_list(targets) and targets != [] do
+    case Enum.split_with(Enum.map(targets, &Integer.parse/1), &match?({id, ""} when id > 0, &1)) do
+      {ids, []} ->
+        PauseResume.guard_control_call(state, :clear_park, targets, fn ->
+          next = ids |> Enum.uniq() |> Enum.reduce(state, &queue_clear/2)
+          {:reply, {:ok, :pending}, next}
+        end)
+
+      _invalid ->
+        {:reply, {:error, :invalid_identifier}, state}
+    end
+  end
+
+  def clear_park_call(state, _targets), do: {:reply, {:error, :invalid_identifier}, state}
+
+  defp queue_clear({id, ""}, state) do
+    identifier = Integer.to_string(id)
+
+    issue_id =
+      case State.find_running_by_identifier(state.running, identifier) do
+        %{issue: %Issue{id: id}} -> id
+        _ -> identifier
+      end
+
+    TrackerTasks.chain(state, {:park_issue, issue_id}, fn -> clear_tracker_park(issue_id) end, fn current, result ->
+      apply_clear_result(current, issue_id, identifier, result)
+    end)
+  end
+
+  defp clear_tracker_park(issue_id) do
+    case Tracker.fetch_issue_states_by_ids([issue_id]) do
+      {:ok, [%Issue{parked: true} = issue]} ->
+        clear_parked_ticket(issue)
+
+      {:ok, [%Issue{state: "todo"}]} ->
+        # A previous clear can land even when its tracker response is lost.
+        {:ok, :queued}
+
+      {:ok, [%Issue{}]} ->
+        {:ok, :already_clear}
+
+      {:ok, []} ->
+        {:error, :tracker_issue_not_found}
+
+      {:error, _reason} = error ->
+        error
+    end
+  end
+
+  defp clear_parked_ticket(issue) do
+    # GitHub's issue-by-number endpoint also returns pull requests.
+    if pull_request_url?(issue) do
+      {:error, :tracker_issue_not_found}
+    else
+      # Keep the park fence up until todo is durable. A failed removal can
+      # then be retried without another state write.
+      with :ok <- write_todo(issue),
+           :ok <- TicketTransition.write_marker(issue.identifier, :remove, park_label(), writer: :parking) do
+        {:ok, :cleared}
+      end
+    end
+  end
+
+  defp pull_request_url?(%Issue{url: url, identifier: id}) when is_binary(url) do
+    String.ends_with?(URI.parse(url).path || "", "/pull/#{id}")
+  end
+
+  defp pull_request_url?(_issue), do: false
+
+  defp write_todo(%Issue{state: "todo"}), do: :ok
+
+  defp write_todo(issue) do
+    TicketTransition.write_state(issue.identifier, "todo", writer: :parking, expected_state: issue.state || :none)
+  end
+
+  defp apply_clear_result(state, issue_id, _identifier, {:ok, outcome}) when outcome in [:cleared, :queued] do
+    case state.running[issue_id] do
+      %{control: %{status: :deactivated}} = entry when outcome == :cleared or :erlang.map_get(:operator_parked, entry) == true ->
+        # Release the old parked entry so the queued issue goes through normal
+        # dispatch admission on the next poll.
+        AgentTeardown.terminate_running_issue(state, issue_id, false)
+
+      _entry ->
+        state
+    end
+  end
+
+  defp apply_clear_result(state, _issue_id, _identifier, {:ok, :already_clear}), do: state
+
+  defp apply_clear_result(state, _issue_id, identifier, {:error, reason}) do
+    Logger.warning("Could not clear park marker for #{identifier}: #{inspect(reason)}")
+
+    Signal.agent_alert("ticket.#{identifier}.agent.attention.park_clear_failed", "Could not clear park marker for #{identifier}.",
+      issue: identifier,
+      reason: inspect(reason),
+      needs_attention: true,
+      severity: "warning",
+      event_source: :system
+    )
+
+    state
+  end
 
   @spec park_agent_call(State.t(), String.t()) :: term()
   def park_agent_call(%State{} = state, issue_identifier) do
@@ -86,8 +190,33 @@ defmodule Aiur.Orchestrator.Parking do
 
   @spec reconcile_deactivated(State.t(), map(), Issue.t(), function(), function()) :: State.t()
   def reconcile_deactivated(state, entry, issue, refresh, reactivate) do
-    if Issue.parked?(issue, entry), do: refresh.(state, issue, entry), else: reactivate.(state, entry, issue)
+    cond do
+      Issue.parked?(issue) ->
+        refresh.(state, issue, confirm_operator_park_label(entry))
+
+      TrackerTasks.running?(state, {:park_issue, issue.id}) ->
+        refresh.(state, issue, entry)
+
+      Map.get(entry, :operator_parked) == true and Map.get(entry, :operator_parked_label_confirmed) != true ->
+        # The park write is asynchronous. A poll can still return an older issue
+        # snapshot before the label lands, so keep the local fence until a poll
+        # has observed the durable marker and a later poll observes its removal.
+        refresh.(state, issue, entry)
+
+      true ->
+        # The tracker label was confirmed on an earlier poll and is now gone,
+        # or this entry was deactivated for another reason.
+        reactivate.(state, clear_operator_park_fence(entry), issue)
+    end
   end
+
+  defp confirm_operator_park_label(%{operator_parked: true} = entry),
+    do: Map.put(entry, :operator_parked_label_confirmed, true)
+
+  defp confirm_operator_park_label(entry), do: entry
+
+  defp clear_operator_park_fence(entry),
+    do: entry |> Map.delete(:operator_parked) |> Map.delete(:operator_parked_label_confirmed)
 
   @spec clear_and_resume_queued_issue(State.t(), Issue.t(), function(), function()) :: term()
   def clear_and_resume_queued_issue(state, issue, clear_pause, refresh) do
@@ -115,9 +244,6 @@ defmodule Aiur.Orchestrator.Parking do
       match?(%{action: :resume}, ControlLifecycle.current_pending(state.control_lifecycle, issue.id)) ->
         {:reply, {:error, :resume_pending}, state}
 
-      State.reserved_paused_running_count(%{issue.id => entry}) == 0 ->
-        {:reply, {:error, :reservation_not_held}, state}
-
       Issue.parked?(issue) ->
         {:reply, {:ok, :already_parked}, park_paused_entry(state, issue)}
 
@@ -128,22 +254,28 @@ defmodule Aiur.Orchestrator.Parking do
 
   defp queue_park(state, entry, issue) do
     state =
-      TrackerTasks.run(state, {:park_issue, issue.id}, fn -> TicketTransition.write_marker(issue.identifier, :add, park_label(), writer: :parking) end, fn current, result ->
+      TrackerTasks.chain(state, {:park_issue, issue.id}, fn -> TicketTransition.write_marker(issue.identifier, :add, park_label(), writer: :parking) end, fn current, result ->
         apply_park_result(current, entry, issue, result)
       end)
 
     {:reply, {:ok, :pending}, state}
   end
 
-  defp apply_park_result(current, entry, issue, result) do
+  @doc false
+  @spec apply_park_result(State.t(), map(), Issue.t(), term()) :: State.t()
+  def apply_park_result(current, _entry, issue, result) do
     case {Map.get(current.running, issue.id), result} do
-      {%{control: %{status: :paused}, issue: %Issue{} = latest_issue} = latest, :ok} ->
-        park_if_same_runner(current, latest, entry, latest_issue)
+      {%{control: %{status: :paused}, issue: %Issue{} = latest_issue}, :ok} ->
+        # The park marker is ticket-scoped. A resume/replacement may have
+        # changed the runner while the tracker write was in flight; once the
+        # marker lands, apply it to the current paused entry so it cannot keep
+        # reserving capacity indefinitely.
+        park_paused_entry(current, latest_issue)
 
       {_latest, {:error, reason}} ->
         Logger.warning("Could not park #{issue.identifier}: #{inspect(reason)}")
 
-        Alerts.emit_custom("ticket.#{issue.identifier}.agent.attention.park_failed", "Could not park #{issue.identifier}; its paused reservation remains held.",
+        Signal.agent_alert("ticket.#{issue.identifier}.agent.attention.park_failed", "Could not park #{issue.identifier}; its paused reservation remains held.",
           issue: issue.identifier,
           reason: "The parked marker could not be written: #{inspect(reason)}",
           needs_attention: true,
@@ -158,17 +290,17 @@ defmodule Aiur.Orchestrator.Parking do
     end
   end
 
-  defp park_if_same_runner(current, latest, entry, issue) do
-    if Map.take(latest, [:pid, :ref]) == Map.take(entry, [:pid, :ref]), do: park_paused_entry(current, issue), else: current
-  end
-
   defp park_paused_entry(state, issue) do
     parked_issue = %{issue | parked: true, labels: Enum.uniq([park_label() | issue.labels])}
 
     state =
       state
       |> put_in([Access.key(:running), issue.id, Access.key(:issue)], parked_issue)
-      |> update_in([Access.key(:running), issue.id], &Map.put(&1, :operator_parked, true))
+      |> update_in([Access.key(:running), issue.id], fn entry ->
+        entry
+        |> Map.put(:operator_parked, true)
+        |> Map.delete(:operator_parked_label_confirmed)
+      end)
 
     AgentTeardown.deactivate_running_issue(state, issue.id)
   end

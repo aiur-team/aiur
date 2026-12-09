@@ -8,8 +8,8 @@ defmodule Aiur.Orchestrator.RateLimitFallback do
   registry-declared fallback target works, and `""` disables the reroute.
 
   A durable `model:<fallback>` label drives existing backend routing, while a
-  second marker records Aiur's ownership so Executor-authored overrides remain
-  untouched. The fallback does not replace the primary's resumable session
+  ticket-ledger entry records Aiur's ownership so Executor-authored overrides
+  remain untouched. The fallback does not replace the primary's resumable session
   handle, and redispatch preserves worker affinity, allowing the original
   rollout to resume after recovery or an Aiur restart.
 
@@ -18,9 +18,13 @@ defmodule Aiur.Orchestrator.RateLimitFallback do
   """
 
   require Logger
+  import Aiur.Orchestrator.PauseGuard, only: [effective_paused?: 1]
+
   alias Aiur.Accounts.UsageReadings
   alias Aiur.{CodingAgent, Config, Issue, ModelAvailability}
+  alias Aiur.Orchestrator.RateLimitFallback.PausedFallback
   alias Aiur.Orchestrator.RateLimitFallback.Redispatch
+  alias Aiur.TicketLedger.Reasons
 
   alias Aiur.Orchestrator.{
     ControlLifecycle,
@@ -31,7 +35,6 @@ defmodule Aiur.Orchestrator.RateLimitFallback do
     State
   }
 
-  @marker_label_suffix "rate-limit-fallback"
   @minimum_fallback_dwell_seconds 60
   @max_transitions_per_tick 1
   @recovery_pause_reason :rate_limit_fallback_recovery
@@ -47,7 +50,6 @@ defmodule Aiur.Orchestrator.RateLimitFallback do
       opts
       |> Keyword.put_new_lazy(:fallback_backend, &Config.rate_limit_fallback_backend/0)
       |> Keyword.put_new_lazy(:primary_backend, &Config.rate_limit_primary_backend/0)
-      |> Keyword.put_new_lazy(:marker_label, &marker_label/0)
       |> Keyword.put_new_lazy(:state, &ModelAvailability.load/0)
 
     state = RateLimitFallbackTransition.prune(state)
@@ -69,9 +71,7 @@ defmodule Aiur.Orchestrator.RateLimitFallback do
   @spec decide(map(), Issue.t(), keyword()) ::
           :engage | :prepare_revert | :revert | :cancel_revert | :resume | :handoff | :noop
   def decide(running_entry, %Issue{} = issue, opts \\ []) do
-    marker_label = Keyword.get_lazy(opts, :marker_label, &marker_label/0)
-
-    if fallback_engaged?(issue, marker_label) do
+    if fallback_engaged?(issue, opts) do
       decide_engaged(running_entry, issue, opts)
     else
       decide_unengaged(running_entry, issue, opts)
@@ -79,24 +79,23 @@ defmodule Aiur.Orchestrator.RateLimitFallback do
   end
 
   @doc false
-  @spec fallback_engaged?(Issue.t(), String.t()) :: boolean()
-  def fallback_engaged?(%Issue{} = issue, marker_label \\ marker_label()) do
-    normalized_marker = normalize_label(marker_label)
-    Enum.any?(Issue.label_names(issue), &(normalize_label(&1) == normalized_marker))
+  @spec fallback_engaged?(Issue.t(), keyword()) :: boolean()
+  def fallback_engaged?(%Issue{} = issue, opts \\ []) do
+    case Reasons.fallback(issue.identifier, Keyword.get(opts, :reason_ledger, [])) do
+      {:ok, backend} when is_binary(backend) ->
+        model_label(backend) in Issue.label_names(issue)
+
+      {:ok, nil} ->
+        is_binary(legacy_fallback(issue, opts))
+
+      _ ->
+        false
+    end
   end
 
   defp usage_limited_on_primary?(running_entry, issue, opts) do
-    fallback_backend = fallback_backend(opts)
-    primary_backend = primary_backend(opts)
-    current_backend = Keyword.get_lazy(opts, :current_backend, fn -> CodingAgent.backend_for(issue) end)
-
-    State.paused_running_entry?(running_entry) and
-      Map.get(running_entry, :paused_reason) == :usage_limit_exhausted and
-      is_binary(fallback_backend) and fallback_backend in CodingAgent.known_backends() and
-      fallback_backend != current_backend and
-      ModelAvailability.available?(fallback_backend, opts) and
-      is_nil(CodingAgent.override_backend(issue)) and
-      current_backend == primary_backend
+    current_backend = PausedFallback.limited_backend(running_entry, issue, opts)
+    PausedFallback.eligible?(running_entry, issue, current_backend, fallback_backend(opts), opts)
   end
 
   defp recovery_ready?(running_entry, opts) do
@@ -192,8 +191,7 @@ defmodule Aiur.Orchestrator.RateLimitFallback do
   defp configured_claude_accounts(config, opts) do
     names = Map.get(config.accounts || %{}, "claude", [])
     list_accounts = Keyword.get(opts, :account_list_fun, &Aiur.Accounts.list/1)
-    registered = MapSet.new(list_accounts.("claude"), & &1.name)
-    Enum.filter(names, &MapSet.member?(registered, &1))
+    Aiur.Accounts.usable_names("claude", names, list_accounts)
   end
 
   defp account_usages(names, opts) do
@@ -220,7 +218,7 @@ defmodule Aiur.Orchestrator.RateLimitFallback do
   end
 
   defp usage_pause_recovered?(entry, issue, opts) do
-    backend = Keyword.get_lazy(opts, :current_backend, fn -> CodingAgent.backend_for(issue) end)
+    backend = PausedFallback.limited_backend(entry, issue, opts)
 
     State.paused_running_entry?(entry) and
       Map.get(entry, :paused_reason) == :usage_limit_exhausted and
@@ -240,21 +238,10 @@ defmodule Aiur.Orchestrator.RateLimitFallback do
     end
   end
 
-  defp reconcile_until_limit(
-         _item,
-         {state, transition_count},
-         _opts,
-         max_transitions
-       )
-       when transition_count >= max_transitions,
-       do: {:halt, {state, transition_count}}
+  defp reconcile_until_limit(_item, {state, transition_count}, _opts, max_transitions) when transition_count >= max_transitions,
+    do: {:halt, {state, transition_count}}
 
-  defp reconcile_until_limit(
-         {_issue_id, entry},
-         {state, transition_count},
-         opts,
-         _max_transitions
-       ) do
+  defp reconcile_until_limit({_issue_id, entry}, {state, transition_count}, opts, _max_transitions) do
     {next_state, transitioned?} = reconcile_entry(state, entry, opts)
     next_count = if transitioned?, do: transition_count + 1, else: transition_count
     {:cont, {next_state, next_count}}
@@ -266,41 +253,54 @@ defmodule Aiur.Orchestrator.RateLimitFallback do
     else
       case ControlLifecycle.current_pending(state.control_lifecycle, issue.id) do
         %{action: :resume} -> {state, false}
-        _ -> apply_decision(state, running_entry, issue, decide(running_entry, issue, opts), opts)
+        _ -> apply_counted(state, running_entry, issue, decide(running_entry, issue, opts), opts)
       end
     end
   end
 
   defp reconcile_entry(state, _entry, _opts), do: {state, false}
 
+  # Resumes and route moves write no tracker labels and are bounded by fleet
+  # capacity, so they do not spend the per-tick transition budget.
+  defp apply_counted(state, running_entry, issue, decision, opts) do
+    {next_state, moved?} = apply_decision(PausedFallback.mark_slot_wait(state, issue.id, false), running_entry, issue, decision, opts)
+    route? = decision == :engage and is_binary(PausedFallback.route_backend(issue, PausedFallback.limited_backend(running_entry, issue, opts), opts))
+    {next_state, moved? and decision != :resume and not route?}
+  end
+
   defp apply_decision(state, _running_entry, _issue, :noop, _opts), do: {state, false}
 
-  defp apply_decision(%State{globally_paused: true} = state, _entry, _issue, :resume, _opts), do: {state, false}
+  defp apply_decision(%State{} = state, _entry, _issue, :resume, _opts) when effective_paused?(state), do: {state, false}
 
   defp apply_decision(state, running_entry, _issue, :resume, opts) do
     resume = Keyword.get(opts, :resume_fun, &PauseResume.resume_paused_issue(&1, &2, false))
 
     case resume.(state, running_entry) do
       {{:ok, :resumed}, resumed_state} -> {resumed_state, true}
+      {{:error, :max_concurrent_agents_reached}, deferred_state} -> {PausedFallback.mark_slot_wait(deferred_state, running_entry.issue.id, true), false}
       {_error, deferred_state} -> {deferred_state, false}
     end
   end
 
   defp apply_decision(state, running_entry, issue, :engage, opts) do
-    fallback_backend = fallback_backend(opts)
-    marker_label = Keyword.get_lazy(opts, :marker_label, &marker_label/0)
-    relabeled = engage_issue(issue, fallback_backend, marker_label)
+    current_backend = PausedFallback.limited_backend(running_entry, issue, opts)
+    route = PausedFallback.route_backend(issue, current_backend, opts)
+    fallback_backend = route || PausedFallback.backend(issue, current_backend, fallback_backend(opts), opts)
+    relabeled = if route, do: select_backend(issue, route), else: engage_issue(issue, fallback_backend)
     context = Redispatch.transition_context(state, running_entry, issue, relabeled, opts)
 
     if Redispatch.backend_ready?(fallback_backend, running_entry, opts) do
       case Redispatch.admission(state, relabeled, running_entry, opts) do
+        # A route move writes no fallback labels, so there is nothing to revert.
+        {:ok, admitted_state} when is_binary(route) ->
+          {Redispatch.redispatch(admitted_state, running_entry, relabeled, opts), true}
+
         {:ok, admitted_state} ->
-          engage_after_preflight(%{context | state: admitted_state}, fallback_backend, marker_label)
+          engage_after_preflight(%{context | state: admitted_state}, fallback_backend)
 
         {:error, reason, rejected_state} ->
           Logger.info("Rate-limit fallback engage deferred: #{log_context(running_entry, issue)} reason=#{inspect(reason)}")
-
-          {rejected_state, false}
+          {PausedFallback.mark_slot_wait(rejected_state, issue.id, reason == :no_available_slots), false}
       end
     else
       Logger.warning("Rate-limit fallback engage deferred; backend unavailable: #{log_context(running_entry, issue)} backend=#{fallback_backend}")
@@ -338,7 +338,7 @@ defmodule Aiur.Orchestrator.RateLimitFallback do
 
     case Redispatch.admission(state, relabeled, running_entry, opts) do
       {:ok, admitted_state} ->
-        revert_after_preflight(%{context | state: admitted_state}, marker_label)
+        revert_after_preflight(%{context | state: admitted_state})
 
       {:error, reason, rejected_state} ->
         maybe_resume_deferred_revert(rejected_state, running_entry, reason, opts)
@@ -407,21 +407,20 @@ defmodule Aiur.Orchestrator.RateLimitFallback do
     end
   end
 
-  defp engage_after_preflight(context, backend, marker),
-    do: RateLimitFallbackTransition.run(context, :engage, backend, marker, &Redispatch.redispatch/4)
+  defp engage_after_preflight(context, backend),
+    do: RateLimitFallbackTransition.run(context, :engage, backend, &Redispatch.redispatch/4)
 
-  defp revert_after_preflight(context, marker),
-    do: RateLimitFallbackTransition.run(context, :revert, context.engaged_fallback, marker, &Redispatch.redispatch/4)
+  defp revert_after_preflight(context),
+    do: RateLimitFallbackTransition.run(context, :revert, context.engaged_fallback, &Redispatch.redispatch/4)
 
   defp log_recovery_checkpoint_deferred(running_entry, issue, reason) do
     Logger.info("Rate-limit fallback recovery checkpoint deferred: #{log_context(running_entry, issue)} reason=#{inspect(reason)}")
   end
 
-  defp engage_issue(issue, backend, marker_label) do
+  defp engage_issue(issue, backend) do
     issue
     |> select_backend(backend)
     |> RemoteControlMode.add_issue_label(model_label(backend))
-    |> RemoteControlMode.add_issue_label(marker_label)
   end
 
   defp revert_issue(issue, marker_label, engaged_fallback, opts) do
@@ -444,16 +443,18 @@ defmodule Aiur.Orchestrator.RateLimitFallback do
     select_backend(issue, backend)
   end
 
-  # The backend whose `model:<backend>` label revert must strip. Prefer the
-  # running entry's `selected_backend` when it is still pinned to the engaged
-  # fallback, since that is unambiguous even when an operator's own
-  # `model:<backend>` override also sits on the issue (so we must not use
-  # `override_backend/1`, which would pick the first label and could strip the
-  # operator's). When `selected_backend` is not set (a reloaded entry drops the
-  # in-memory field), fall back to the configured fallback — correct as long as the fallback config has not changed since engage, which is the normal case;
-  # a config change between engage and revert is a rare edge that could orphan the label, and is not handled here.
-  defp engaged_fallback(%Issue{selected_backend: backend}, _opts) when is_binary(backend), do: backend
-  defp engaged_fallback(_issue, opts), do: fallback_backend(opts)
+  defp engaged_fallback(issue, opts) do
+    case Reasons.fallback(issue.identifier, Keyword.get(opts, :reason_ledger, [])) do
+      {:ok, backend} when is_binary(backend) -> backend
+      _ -> legacy_fallback(issue, opts)
+    end
+  end
+
+  defp legacy_fallback(issue, opts) do
+    marker = opts |> Keyword.get_lazy(:marker_label, &marker_label/0) |> String.trim() |> String.downcase()
+    labels = Enum.map(Issue.label_names(issue), &String.downcase/1)
+    if marker in labels, do: Reasons.legacy_fallback(labels, CodingAgent.known_backends())
+  end
 
   defp fallback_backend(opts),
     do: Keyword.get_lazy(opts, :fallback_backend, &Config.rate_limit_fallback_backend/0)
@@ -491,9 +492,7 @@ defmodule Aiur.Orchestrator.RateLimitFallback do
 
   defp model_label(backend), do: "model:#{backend}"
 
-  defp normalize_label(label) when is_binary(label), do: label |> String.trim() |> String.downcase()
-
-  defp marker_label, do: "#{Config.settings!().tracker.github.label_prefix}:#{@marker_label_suffix}"
+  defp marker_label, do: "#{Config.settings!().tracker.github.label_prefix}:rate-limit-fallback"
 
   defp log_context(running_entry, issue),
     do: "#{State.issue_context(issue)} session_id=#{State.running_entry_session_id(running_entry)}"

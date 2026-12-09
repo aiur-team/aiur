@@ -76,7 +76,7 @@ the issue is closed `agent:done`. No Claude worker is running. The external
 Claude-authored docs PR #1194 was discovered by direct GitHub polling, moved off
 the 53-commit-stale `v2` base, and repaired to state the real workspace security
 boundary, distinguish npm CLI installation from repo-local skill availability,
-describe the dashboard's read-only default, and expose `aiur-intro` canonically
+describe the dashboard's read-only default, and expose `aiur-init` canonically
 to Codex. Independent exact-head re-review cleared every blocker, the focused
 skill-surface test passed 19/19, and all deterministic CI gates passed. It merged
 to `main` as `f189332d`; that exact main tip is verified inside

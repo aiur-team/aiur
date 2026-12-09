@@ -7,13 +7,18 @@ trap 'rm -rf "$tmp"' EXIT
 
 fixture="$tmp/repo"
 mkdir -p "$fixture/scripts" "$fixture/src/test/aiur/github" "$tmp/bin"
-cp "$repo_root/scripts/run-pre-handoff-code-checks.sh" "$fixture/scripts/"
+cp "$repo_root/scripts/"{run-pre-handoff-code-checks,with-test-environment}.sh "$fixture/scripts/"
 touch "$fixture/src/test/aiur/foo_test.exs" "$fixture/src/test/aiur/github/subsystem_test.exs"
 
 cat > "$tmp/bin/git" <<'GIT'
 #!/usr/bin/env bash
 case "$*" in
+  *"merge-base"*) printf '%s\n' "${MERGE_BASE_SHA:-$BASE_SHA}" ;;
   *"diff --name-only"*)
+    [[ "$*" == *"$EXPECTED_DIFF_BASE"* ]] || {
+      echo "diff did not use expected merge base $EXPECTED_DIFF_BASE: $*" >&2
+      exit 89
+    }
     if [[ -n "${START_MARKER:-}" ]]; then
       [[ -f "$FAKE_GIT_DIR/aiur-pre-handoff/evidence.md" ]] || {
         echo 'initial evidence file missing before test selection' >&2
@@ -26,7 +31,11 @@ case "$*" in
       cp "$FAKE_GIT_DIR/aiur-pre-handoff/evidence.md" "$START_MARKER.snapshot"
       touch "$START_MARKER"
     fi
-    printf '%s\n' "$CHANGED_PATHS"
+    if [[ "${DIVERGED_FIXTURE:-false}" == true && "$*" == *"$BASE_SHA"* ]]; then
+      printf '%s\n' "$CHANGED_PATHS" src/lib/aiur/push/crypto/primitives.ex src/test/aiur/push/crypto/primitives_test.exs
+    else
+      printf '%s\n' "$CHANGED_PATHS"
+    fi
     ;;
   *"rev-parse HEAD"*) printf '%s\n' "$HEAD_SHA" ;;
   *"rev-parse --absolute-git-dir"*) printf '%s\n' "$FAKE_GIT_DIR" ;;
@@ -73,7 +82,7 @@ case "$*" in
     printf 'test:%s\n' "$*" >> "$COMMAND_LOG"
     if [[ -n "${HUP_PID_FILE:-}" ]]; then
       sleep 30 &
-      echo "$!" > "$TMPDIR/hup-grandchild.pid"
+      echo "$!" > "$(dirname "$COMMAND_LOG")/hup-grandchild.pid"
       kill -HUP "$(cat "$HUP_PID_FILE")"
       wait
     fi
@@ -104,6 +113,7 @@ if [[ "$*" == "ci" ]]; then
   [[ "${FAIL_FULL_CI:-}" != true ]]
 elif [[ "$*" == "-C "*" coverage-partition" ]]; then
   [[ "$MIX_TEST_ARGS" == '--max-cases 4' ]] || exit 96
+  [[ "$*" == *"TEST_ENV=bash ../scripts/with-test-environment.sh"* ]] || exit 97
   printf 'makeargs:%s\n' "$MIX_TEST_ARGS" >> "$COMMAND_LOG"
   printf 'partition:%s/4\n' "$MIX_TEST_PARTITION" >> "$COMMAND_LOG"
   [[ "${FAIL_PARTITION:-}" != "$MIX_TEST_PARTITION" ]] || exit 23
@@ -133,11 +143,12 @@ chmod +x "$tmp/bin/git" "$tmp/bin/mix" "$tmp/bin/mise" "$tmp/bin/make" "$tmp/bin
 
 base="$(printf 'a%.0s' {1..40})"
 head="$(printf 'b%.0s' {1..40})"
+merge_base="$(printf 'c%.0s' {1..40})"
 run_check() {
   local name="$1" changed="$2" fail_test="$3" fail_dialyzer="$4" pr_json="${5:-}" fail_full_ci="${6:-false}" timeout_exit="${7:-}" fail_partition="${8:-}"
   : > "$tmp/$name.commands"
   if env BASH_ENV=/dev/null PATH="$tmp/bin:$PATH" TMPDIR="$tmp" COMMAND_LOG="$tmp/$name.commands" FAKE_GIT_DIR="$tmp/$name.git" \
-      CHANGED_PATHS="$changed" HEAD_SHA="$head" BASE_SHA="$base" \
+      CHANGED_PATHS="$changed" HEAD_SHA="$head" BASE_SHA="$base" MERGE_BASE_SHA="${MERGE_BASE_SHA_OVERRIDE:-$base}" EXPECTED_DIFF_BASE="${EXPECTED_DIFF_BASE_OVERRIDE:-$base}" DIVERGED_FIXTURE="${DIVERGED_FIXTURE_OVERRIDE:-false}" \
       FAIL_TEST="$fail_test" FAIL_DIALYZER="$fail_dialyzer" FAIL_FULL_CI="$fail_full_ci" TIMEOUT_EXIT="$timeout_exit" FAIL_PARTITION="$fail_partition" \
       bash "$fixture/scripts/run-pre-handoff-code-checks.sh" "$base" ${pr_json:+"$pr_json"} > "$tmp/$name.log" 2>&1; then
     return 0
@@ -145,6 +156,12 @@ run_check() {
     return 1
   fi
 }
+
+# A diverged integration branch contributes unrelated paths; selection must
+# diff from the merge base and therefore see only the PR's own changes.
+MERGE_BASE_SHA_OVERRIDE="$merge_base" EXPECTED_DIFF_BASE_OVERRIDE="$merge_base" DIVERGED_FIXTURE_OVERRIDE=true \
+  run_check diverged_base src/lib/aiur/github/foo.ex false false
+[[ "$(printf '%s' "$(grep '^selector:' "$tmp/diverged_base.commands" | cut -d: -f2-)" | base64 --decode)" == '["src/lib/aiur/github/foo.ex"]' ]]
 
 if run_check failing_test src/lib/aiur/github/foo.ex true false; then
   echo 'test-run-pre-handoff-code-checks: expected failing selected test to refuse handoff' >&2
@@ -158,7 +175,7 @@ if grep -F 'subsystem_test.exs' "$tmp/failing_test.commands" >/dev/null; then
   echo 'test-run-pre-handoff-code-checks: selector added subsystem-wide files outside mix aiur.affected_tests' >&2
   exit 1
 fi
-grep -F 'nice:-n 10 timeout --signal=TERM --kill-after=60s 60m mise exec -- mix test --max-cases 4 test/aiur/foo test.exs' "$tmp/failing_test.commands" >/dev/null
+grep -F 'nice:-n 10 timeout --signal=TERM --kill-after=60s 60m mise exec -- bash ../scripts/with-test-environment.sh mix test --max-cases 4 test/aiur/foo test.exs' "$tmp/failing_test.commands" >/dev/null
 encoded_paths="$(grep '^selector:' "$tmp/failing_test.commands" | cut -d: -f2-)"
 decoded_paths="$(printf '%s' "$encoded_paths" | base64 --decode)"
 [[ "$decoded_paths" == '["src/lib/aiur/github/foo.ex"]' ]]
@@ -241,7 +258,7 @@ fi
 grep -F 'consumer_a_test.exs' "$tmp/shared_support.commands" >/dev/null
 grep -F 'consumer_b_test.exs' "$tmp/shared_support.commands" >/dev/null
 grep -F 'selected 2 test files' "$tmp/shared_support.log" >/dev/null
-grep -F 'nice:-n 10 timeout --signal=TERM --kill-after=60s 60m mise exec -- mix test --max-cases 4 test/consumer_a_test.exs test/consumer_b_test.exs' "$tmp/shared_support.commands" >/dev/null
+grep -F 'nice:-n 10 timeout --signal=TERM --kill-after=60s 60m mise exec -- bash ../scripts/with-test-environment.sh mix test --max-cases 4 test/consumer_a_test.exs test/consumer_b_test.exs' "$tmp/shared_support.commands" >/dev/null
 
 if run_check empty_shared_support src/test/support/empty-support.exs false false; then
   echo 'test-run-pre-handoff-code-checks: shared-support change with no selected tests must refuse handoff' >&2
@@ -314,4 +331,78 @@ if kill -0 "$(cat "$tmp/hup-grandchild.pid")" 2>/dev/null; then
   exit 1
 fi
 
-echo 'test-run-pre-handoff-code-checks: selected test and Dialyzer failures refuse handoff'
+# Use the real coverage recipe with two independent commands sharing the
+# incoming TMPDIR and a simulated live launcher environment.
+guard_bin="$tmp/agent/.aiur-runtime/bin"
+mkdir -p "$guard_bin"
+printf '#!/bin/sh\nexit 98\n' > "$guard_bin/git"
+native_git="${AIUR_REAL_GIT:-$(command -v git)}"
+cat > "$tmp/coverage-mix" <<'MIX'
+#!/usr/bin/env bash
+set -eu
+case "$1" in
+  aiur.test_shard)
+    if [[ "${2:-}" == --shard ]]; then printf 'test/fixture_test.exs\n' > "$7"; fi
+    ;;
+  test)
+    [[ "$*" == "test --max-cases 4 --cover --export-coverage $MIX_TEST_PARTITION test/fixture_test.exs" ]]
+    [[ ! -v AIUR_AGENT_IR_SANDBOX && ! -v AIUR_GITHUB_LABEL_PREFIX && ! -v AIUR_GITHUB_BUDGET_CONSUMER && ! -v AIUR_PROJECT_ROOT ]]
+    [[ "$AIUR_AGENT_WORKSPACE" == "$FAKE_WORKSPACE" ]]
+    [[ "$HOME" != "$INHERITED_HOME" && "$TMPDIR" != "$INHERITED_TMP" ]]
+    [[ -d "$HOME" && -d "$TMPDIR" ]]
+    git --version >/dev/null
+    mkdir "$TMPDIR/hook-snapshot"
+    touch "$TMPDIR/hook-snapshot/hook"
+    chmod 0555 "$TMPDIR/hook-snapshot"
+    printf '%s\n' "$TMPDIR" > "$PROBE_OUTPUT"
+    ;;
+  *) exit 91 ;;
+esac
+MIX
+chmod +x "$guard_bin/git" "$tmp/coverage-mix"
+run_partition() {
+  env PATH="$guard_bin:$PATH" AIUR_REAL_GIT="$native_git" TMPDIR="$tmp" \
+    AIUR_AGENT_WORKSPACE="$tmp/agent" AIUR_AGENT_IR_SANDBOX=1 FAKE_WORKSPACE="$tmp/agent" \
+    AIUR_GITHUB_LABEL_PREFIX=nuc AIUR_GITHUB_BUDGET_CONSUMER=ticket:7176 AIUR_PROJECT_ROOT="$tmp/agent" \
+    INHERITED_HOME="$HOME" INHERITED_TMP="$tmp" PROBE_OUTPUT="$tmp/partition-$1.tmpdir" \
+    MIX_TEST_PARTITION="$1" MIX_TEST_ARGS='--max-cases 4' \
+    make -C "$repo_root/src" coverage-partition MIX="$tmp/coverage-mix" > "$tmp/coverage-$1.log" 2>&1
+}
+run_partition 1 & first=$!
+run_partition 2 & second=$!
+status=0
+wait "$first" || status=$?
+wait "$second" || status=$?
+if [[ "$status" != 0 ]]; then
+  cat "$tmp"/coverage-{1,2}.log >&2
+  exit "$status"
+fi
+first_tmp="$(cat "$tmp/partition-1.tmpdir")"
+second_tmp="$(cat "$tmp/partition-2.tmpdir")"
+[[ "$first_tmp" == "$tmp"/aiur-validation.*/tmp && "$second_tmp" == "$tmp"/aiur-validation.*/tmp ]]
+[[ "$first_tmp" != "$second_tmp" && ! -e "$first_tmp" && ! -e "$second_tmp" ]]
+
+# A default make invocation may find a mise shim before the installed Mix.
+mkdir -p "$tmp/mise"/{bin,shims,toolchain}
+cat > "$tmp/mise/bin/mise" <<'MISE'
+#!/usr/bin/env bash
+set -eu
+[[ "$1 $2" == "exec --" && "$HOME" == "$INHERITED_HOME" ]]
+shift 2
+export PATH="$TOOLCHAIN:$PATH"
+exec "$@"
+MISE
+cat > "$tmp/mise/toolchain/mix" <<'MIX'
+#!/usr/bin/env bash
+set -eu
+[[ "$*" == "test --cover" && "$HOME" != "$INHERITED_HOME" ]]
+printf '%s\n' "$HOME" > "$PROBE_OUTPUT"
+MIX
+chmod +x "$tmp/mise/bin/mise" "$tmp/mise/toolchain/mix"
+ln -s ../bin/mise "$tmp/mise/shims/mix"
+env BASH_ENV=/dev/null PATH="$tmp/mise/shims:$tmp/mise/bin:$PATH" TMPDIR="$tmp" \
+  INHERITED_HOME="$HOME" TOOLCHAIN="$tmp/mise/toolchain" PROBE_OUTPUT="$tmp/shim-home" \
+  make -C "$repo_root/src" coverage
+[[ -s "$tmp/shim-home" && ! -e "$(cat "$tmp/shim-home")" ]]
+
+echo 'test-run-pre-handoff-code-checks: selected checks refuse handoff on failure; CI full-CI skips the serial fallback'

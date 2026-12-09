@@ -5,6 +5,7 @@ defmodule Aiur.Orchestrator.WaitingDescriptorTest do
   import ExUnit.CaptureLog
 
   alias Aiur.{AgentControlCLI, AgentQueueItem, Issue}
+  alias Aiur.BuildQueue.Hints
   alias Aiur.Orchestrator.{AutoResume, LifecycleFence, RetryEngine, Slots, SnapshotStore, State, StatusReport, WaitingReason}
   alias Aiur.Workspace.Ownership
   alias AiurWeb.Presenter
@@ -22,6 +23,7 @@ defmodule Aiur.Orchestrator.WaitingDescriptorTest do
       run_paused: "PauseResume",
       awaiting_dispatch: "Dispatcher",
       paused_operator: "PauseResume",
+      parked: "Executor",
       paused_transient: "AutoResume",
       provider_limited: "RateLimitFallback",
       latched_lifetime: "Dispatcher",
@@ -94,7 +96,7 @@ defmodule Aiur.Orchestrator.WaitingDescriptorTest do
 
   test "rework waits name the lifecycle fence until provider delivery closes it" do
     issue = %Issue{id: "wait-fence", identifier: "wait-fence", state: "rework"}
-    entry = %{identifier: issue.identifier, issue: issue, session_id: "session", started_at: DateTime.utc_now(), control: %{status: :working}}
+    entry = %{identifier: issue.identifier, issue: issue, pid: self(), session_id: "session", started_at: DateTime.utc_now(), control: %{status: :working}}
     item = %AgentQueueItem{id: 771, target_issue_identifier: issue.identifier, category: :operator_message}
     state = LifecycleFence.protect_queued_item(%State{running: %{issue.id => entry}}, issue.identifier, item)
     assert Map.has_key?(state.running[issue.id], :lifecycle_fence)
@@ -117,7 +119,7 @@ defmodule Aiur.Orchestrator.WaitingDescriptorTest do
 
   test "workspace waiting after runtime loss releases capacity and retains recorded reason and time" do
     issue = %Issue{id: "wait-workspace", identifier: "wait-workspace", state: "todo"}
-    entry = %{identifier: issue.identifier, issue: issue, control: %{status: :working}, started_at: DateTime.utc_now(), session_id: "session"}
+    entry = %{identifier: issue.identifier, issue: issue, pid: self(), control: %{status: :working}, started_at: DateTime.utc_now(), session_id: "session"}
     state = %State{last_polled_issues: %{issue.id => issue}, running: %{issue.id => entry}, max_concurrent_agents: 2}
     {:ok, lease} = Ownership.claim(issue.identifier)
     on_exit(fn -> Ownership.release(lease) end)
@@ -210,6 +212,21 @@ defmodule Aiur.Orchestrator.WaitingDescriptorTest do
     end
   end
 
+  # Open-Games #293/#294/#302/#311: parked tickets keep `agent:in-progress`, so
+  # status called them stale claims with no live agent, which reads as a fault
+  # for the Reconciler to clear instead of an Executor hold.
+  test "a parked in-progress ticket reports as parked by the Executor, not as a stale claim" do
+    issue = %Issue{id: "wait-parked", identifier: "wait-parked", state: "in-progress", parked: true}
+    state = %State{last_polled_issues: %{issue.id => issue}, startup_claim_reconciliation_complete?: true}
+    [status] = StatusReport.agent_statuses(state)
+    [snapshot] = StatusReport.snapshot_payload(StatusReport.snapshot_input(state)).idle
+
+    for row <- [status, snapshot] do
+      assert row.waiting.reason == :parked
+      assert row.waiting.owner == "Executor"
+    end
+  end
+
   test "future and invalid timestamps never report negative or invented ages" do
     row = %{issue_id: "clock", identifier: "clock", waiting_reason: :backing_off}
 
@@ -268,6 +285,7 @@ defmodule Aiur.Orchestrator.WaitingDescriptorTest do
   test "dependency waiting evidence and rendered text name the dispatch trigger" do
     blocker = %{id: "surfacing-blocker", identifier: "12", state: "ci-wait"}
     row = %{issue_id: "surfacing-dependent", identifier: "13", waiting_reason: :waiting_for_dependency, blocked_by: [blocker]}
+    :ets.insert(Hints.create_table(), {row.issue_id, {0, 0}, false, :pr_merged})
     attached = WaitingReason.attach(row, %State{})
     assert attached.waiting.reason == :waiting_for_dependency
     assert attached.waiting.cause == [blocker]

@@ -2,8 +2,9 @@ defmodule Aiur.MainWatch.GitHub do
   @moduledoc "Bounded base-branch Actions observations through the governed GitHub transport."
   alias Aiur.CI.FailureDigest
   alias Aiur.Events.GithubCIPoller.Evaluation
-  alias Aiur.GitHub.{AppCredentials, AppToken, Config, Errors, PullRequests, Transport}
+  alias Aiur.GitHub.{Access, Config, PullRequests}
 
+  @max_run_pages 10
   @active_statuses ["queued", "in_progress", "waiting", "requested", "pending"]
 
   @spec poll(String.t(), [String.t()], keyword()) :: {:ok, map()} | {:error, term()}
@@ -12,16 +13,18 @@ defmodule Aiur.MainWatch.GitHub do
   end
 
   defp poll_once(branch, workflows, opts) do
-    with {:ok, {owner, repo}} <- Transport.parse_repo(),
-         {:ok, token} <- Transport.require_token(opts),
+    with {:ok, {owner, repo}} <- Access.parse_repo(),
+         {:ok, token} <- Access.require_token(opts),
          {:ok, commit_window, commit_etag} <- commits(owner, repo, branch, token, opts),
          {commits, dates} = commit_window,
          {:ok, {runs, merge_groups}} <- runs(owner, repo, branch, commits, dates, workflows, token, opts),
+         {:ok, release_runs} <- release_runs(owner, repo, branch, token, opts),
          {:ok, observations} <- observations(commits, runs, merge_groups, workflows, opts) do
       {:ok,
        %{
          observations: observations,
          runs: runs,
+         release_runs: release_runs,
          merge_groups: merge_groups,
          commits: commits,
          commit_dates: dates,
@@ -31,12 +34,42 @@ defmodule Aiur.MainWatch.GitHub do
     end
   end
 
+  defp release_runs(owner, repo, branch, token, opts) do
+    url = "#{Access.base_url()}/repos/#{owner}/#{repo}/actions/runs?" <> URI.encode_query(%{branch: branch, per_page: 100})
+
+    case request_fun(opts).(github_request(token, "main_watch_release_runs", opts) |> Map.put(:url, url)) do
+      {:ok, %{status: 200, body: %{"workflow_runs" => runs}}} when is_list(runs) ->
+        {:ok, runs |> Enum.filter(&release_run?/1) |> Enum.map(&normalize/1)}
+
+      {:ok, %{status: 200}} ->
+        {:error, :invalid_release_runs}
+
+      {:ok, response} ->
+        {:error, request_error(response, "main_watch_release_runs", opts)}
+
+      {:error, reason} ->
+        {:error, Access.classify_error({:error, reason})}
+    end
+  end
+
+  defp release_run?(run) do
+    run["status"] == "completed" and run["name"] in ["nightly-release", "release-npm"]
+  end
+
   @spec actions_write?(keyword()) :: boolean()
   def actions_write?(opts \\ []) do
-    with true <- AppCredentials.configured?(),
-         {:ok, key} <- AppCredentials.parse_private_key(),
-         jwt = AppToken.app_jwt(key, AppCredentials.app_id()),
-         url = "#{Transport.base_url()}/app/installations/#{AppCredentials.installation_id()}",
+    if Access.app_configured?() do
+      app_actions_write?(opts)
+    else
+      # For a PAT, only an eligible rerun can confirm Actions write access.
+      match?({:ok, _}, Access.require_token(opts))
+    end
+  end
+
+  defp app_actions_write?(opts) do
+    with {:ok, key} <- Access.app_private_key(),
+         jwt = Access.app_jwt(key, Access.app_id()),
+         url = "#{Access.base_url()}/app/installations/#{Access.installation_id()}",
          request = %{
            method: :get,
            url: url,
@@ -58,14 +91,14 @@ defmodule Aiur.MainWatch.GitHub do
   def rerun(id, opts \\ [])
 
   def rerun(id, opts) when is_integer(id) and id > 0 do
-    with {:ok, {owner, repo}} <- Transport.parse_repo(),
-         {:ok, token} <- Transport.require_token(opts) do
-      request = %{method: :post, url: "#{Transport.base_url()}/repos/#{owner}/#{repo}/actions/runs/#{id}/rerun", token: token, body: %{}, caller: "main_watch_canary"}
+    with {:ok, {owner, repo}} <- Access.parse_repo(),
+         {:ok, token} <- Access.require_token(opts) do
+      request = %{method: :post, url: "#{Access.base_url()}/repos/#{owner}/#{repo}/actions/runs/#{id}/rerun", token: token, body: %{}, caller: "main_watch_canary"}
 
       case request_fun(opts).(request) do
         {:ok, %{status: 201}} -> :ok
-        {:ok, response} -> {:error, Errors.github_status_error(response)}
-        {:error, reason} -> {:error, Errors.classify_error({:error, reason})}
+        {:ok, response} -> rerun_error(response)
+        {:error, reason} -> {:error, Access.classify_error({:error, reason})}
       end
     end
   end
@@ -76,25 +109,34 @@ defmodule Aiur.MainWatch.GitHub do
   def rerun_failed_jobs(id, opts \\ [])
 
   def rerun_failed_jobs(id, opts) when is_integer(id) and id > 0 do
-    with {:ok, {owner, repo}} <- Transport.parse_repo(),
-         {:ok, token} <- Transport.require_token(opts) do
-      request = %{method: :post, url: "#{Transport.base_url()}/repos/#{owner}/#{repo}/actions/runs/#{id}/rerun-failed-jobs", token: token, body: %{}, caller: "main_watch_single_test_rerun"}
+    with {:ok, {owner, repo}} <- Access.parse_repo(),
+         {:ok, token} <- Access.require_token(opts) do
+      request = %{method: :post, url: "#{Access.base_url()}/repos/#{owner}/#{repo}/actions/runs/#{id}/rerun-failed-jobs", token: token, body: %{}, caller: "main_watch_single_test_rerun"}
 
       case request_fun(opts).(request) do
         {:ok, %{status: status}} when status in [201, 202] -> :ok
-        {:ok, response} -> {:error, Errors.github_status_error(response)}
-        {:error, reason} -> {:error, Errors.classify_error({:error, reason})}
+        {:ok, response} -> rerun_error(response)
+        {:error, reason} -> {:error, Access.classify_error({:error, reason})}
       end
     end
   end
 
   def rerun_failed_jobs(_, _), do: {:error, :invalid_actions_run_id}
 
+  defp rerun_error(response) do
+    reason = Access.github_status_error(response)
+
+    if match?({:github, :http, %{status: 403}}, reason) and
+         Access.response_message(response) == "Resource not accessible by personal access token" and not Access.app_configured?(),
+       do: {:error, :actions_write_unavailable},
+       else: {:error, reason}
+  end
+
   @spec changed_paths(String.t(), keyword()) :: {:ok, [String.t()]} | {:error, term()}
   def changed_paths(sha, opts) when is_binary(sha) and sha != "" do
-    with {:ok, {owner, repo}} <- Transport.parse_repo(),
-         {:ok, token} <- Transport.require_token(opts) do
-      url = "#{Transport.base_url()}/repos/#{owner}/#{repo}/commits/#{URI.encode(sha)}"
+    with {:ok, {owner, repo}} <- Access.parse_repo(),
+         {:ok, token} <- Access.require_token(opts) do
+      url = "#{Access.base_url()}/repos/#{owner}/#{repo}/commits/#{URI.encode(sha)}"
 
       case request_fun(opts).(github_request(token, "main_watch_commit_files", opts) |> Map.put(:url, url)) do
         {:ok, %{status: 200, body: %{"files" => files}} = response} when is_list(files) ->
@@ -104,7 +146,7 @@ defmodule Aiur.MainWatch.GitHub do
           {:error, request_error(response, "main_watch_commit_files", opts)}
 
         {:error, reason} ->
-          {:error, Errors.classify_error({:error, reason})}
+          {:error, Access.classify_error({:error, reason})}
       end
     end
   end
@@ -112,7 +154,7 @@ defmodule Aiur.MainWatch.GitHub do
   def changed_paths(_, _), do: {:error, :invalid_main_commit_sha}
 
   defp commit_paths(files, response) do
-    if Transport.parse_next_page_url(Map.get(response, :headers, [])) do
+    if Access.parse_next_page_url(Map.get(response, :headers, [])) do
       {:error, :main_commit_files_incomplete}
     else
       collect_commit_paths(files)
@@ -136,7 +178,7 @@ defmodule Aiur.MainWatch.GitHub do
   end
 
   defp commits(owner, repo, branch, token, opts) do
-    url = "#{Transport.base_url()}/repos/#{owner}/#{repo}/commits?" <> URI.encode_query(%{sha: branch, per_page: 20})
+    url = "#{Access.base_url()}/repos/#{owner}/#{repo}/commits?" <> URI.encode_query(%{sha: branch, per_page: 20})
 
     retained_commits = Keyword.get(opts, :commits)
     retained_dates = Keyword.get(opts, :commit_dates)
@@ -157,7 +199,7 @@ defmodule Aiur.MainWatch.GitHub do
         {:error, request_error(response, "main_watch_commits", opts)}
 
       {:error, reason} ->
-        {:error, Errors.classify_error({:error, reason})}
+        {:error, Access.classify_error({:error, reason})}
     end
   end
 
@@ -171,7 +213,7 @@ defmodule Aiur.MainWatch.GitHub do
 
   defp retained_etag(_commits, _dates, _opts), do: nil
 
-  defp response_etag(response), do: Transport.header(Map.get(response, :headers, []), "etag")
+  defp response_etag(response), do: Access.header(Map.get(response, :headers, []), "etag")
 
   defp commit_response({:ok, commits, etag}, _retained_commits, _retained_dates) do
     if Enum.all?(commits, &(is_map(&1) and is_binary(&1["sha"]))) do
@@ -191,9 +233,9 @@ defmodule Aiur.MainWatch.GitHub do
     do: {:error, :main_commits_not_modified_without_snapshot}
 
   defp runs(owner, repo, branch, commits, dates, workflows, token, opts) do
-    url = "#{Transport.base_url()}/repos/#{owner}/#{repo}/actions/runs?" <> URI.encode_query(%{branch: branch, event: "push", per_page: 100})
+    url = "#{Access.base_url()}/repos/#{owner}/#{repo}/actions/runs?" <> URI.encode_query(%{branch: branch, event: "push", per_page: 100})
 
-    queue_url = "#{Transport.base_url()}/repos/#{owner}/#{repo}/actions/runs?" <> URI.encode_query(%{event: "merge_group", per_page: 100})
+    queue_url = "#{Access.base_url()}/repos/#{owner}/#{repo}/actions/runs?" <> URI.encode_query(%{event: "merge_group", per_page: 100})
 
     with {:ok, push_runs} <- runs_page(url, token, dates, opts),
          {:ok, queue_runs} <- runs_page(queue_url, token, dates, opts) do
@@ -206,29 +248,44 @@ defmodule Aiur.MainWatch.GitHub do
     end
   end
 
-  defp runs_page(url, token, dates, opts) do
-    case request_fun(opts).(github_request(token, "main_watch_runs", opts) |> Map.put(:url, url)) do
+  defp runs_page(url, token, dates, opts, page \\ 1, previous \\ []) do
+    caller = Keyword.get(opts, :request_caller, "main_watch_runs")
+
+    page_url = if page == 1, do: url, else: url <> "&page=#{page}"
+
+    case request_fun(opts).(github_request(token, caller, opts) |> Map.put(:url, page_url)) do
       {:ok, %{status: 200, body: %{"workflow_runs" => runs}} = response} when is_list(runs) ->
-        incomplete = Transport.parse_next_page_url(Map.get(response, :headers, [])) && not window_covered?(runs, dates)
-        if incomplete, do: {:error, :main_runs_incomplete}, else: {:ok, runs}
+        next = Access.parse_next_page_url(Map.get(response, :headers, []))
+        collect_runs(next, runs, previous, page, {url, token, dates, opts})
 
       {:ok, %{status: 200}} ->
         {:error, :invalid_main_runs}
 
       {:ok, response} ->
-        {:error, request_error(response, "main_watch_runs", opts)}
+        {:error, request_error(response, caller, opts)}
 
       {:error, reason} ->
-        {:error, Errors.classify_error({:error, reason})}
+        {:error, Access.classify_error({:error, reason})}
     end
   end
 
-  # Merge-queue commits may have no push run; older pages are safe to omit only once their time window is covered.
-  defp window_covered?(runs, dates) do
+  # A merge-queue commit may have no push run. Follow the listing until it
+  # covers the commit window or ends, with a cap to preserve the poll budget.
+  defp collect_runs(next, runs, previous, page, {url, token, dates, opts}) do
     created_at = Enum.map(runs, &timestamp(&1["created_at"]))
 
-    dates != [] and created_at != [] and Enum.all?(dates ++ created_at, &is_integer/1) and Enum.min(created_at) <= Enum.min(dates)
+    cond do
+      is_nil(next) -> {:ok, finish_runs(runs, previous)}
+      not valid_window?(dates, created_at) -> {:error, :main_runs_incomplete}
+      Enum.min(created_at) <= Enum.min(dates) -> {:ok, finish_runs(runs, previous)}
+      page == @max_run_pages -> {:error, :main_runs_incomplete}
+      true -> runs_page(url, token, dates, opts, page + 1, [runs | previous])
+    end
   end
+
+  defp valid_window?(dates, created_at), do: dates != [] and created_at != [] and Enum.all?(dates ++ created_at, &is_integer/1)
+
+  defp finish_runs(runs, previous), do: [runs | previous] |> Enum.reverse() |> Enum.concat() |> Enum.uniq_by(& &1["id"])
 
   defp watched?(run, commits, branch, workflows) do
     branch_event? = run["event"] == "push" and run["head_branch"] == branch
@@ -357,7 +414,7 @@ defmodule Aiur.MainWatch.GitHub do
 
   defp timestamp(_), do: nil
 
-  defp request_fun(opts), do: Keyword.get(opts, :request_fun, &Transport.default_request_fun/1)
+  defp request_fun(opts), do: Keyword.get(opts, :request_fun, &Access.default_request_fun/1)
 
   defp github_request(token, caller, _opts) do
     %{method: :get, token: token, caller: caller}
@@ -368,7 +425,7 @@ defmodule Aiur.MainWatch.GitHub do
     {:github, :auth, %{status: 401, message: "Bad credentials", caller: caller, credential: credential}}
   end
 
-  defp request_error(response, _caller, _opts), do: Errors.github_status_error(response)
+  defp request_error(response, _caller, _opts), do: Access.github_status_error(response)
 
   defp credential_source(opts) do
     case Keyword.get(opts, :credential_source, &Config.token_source/0).() do

@@ -49,7 +49,7 @@ defmodule Aiur.OpenTicketSource do
 
   require Logger
 
-  alias Aiur.GitHub.{Config, Issues, RequestOrigin, ResourceStore, Transport, ViewStateSweep}
+  alias Aiur.GitHub.{Access, Config, Issues, ViewStateSweep}
   alias Aiur.Issue
   alias Aiur.OpenTicketSource.{Fetch, Snapshot}
   alias Aiur.Webhooks.ModeRegistry
@@ -106,7 +106,7 @@ defmodule Aiur.OpenTicketSource do
   @doc "Requests an out-of-band re-list (async)."
   @spec refresh(GenServer.server()) :: :ok
   def refresh(server \\ __MODULE__),
-    do: GenServer.cast(server, {:refresh, RequestOrigin.view_originated?()})
+    do: GenServer.cast(server, {:refresh, Access.origin()})
 
   @doc "Synchronously re-lists and returns the resulting snapshot (test/support)."
   @spec refresh_sync(GenServer.server()) :: Snapshot.t()
@@ -129,9 +129,9 @@ defmodule Aiur.OpenTicketSource do
       fetch_attempted?: false,
       truncated?: false,
       repo: nil,
-      request_fun: Keyword.get(opts, :request_fun, &Transport.default_request_fun/1),
-      repo_fun: Keyword.get(opts, :repo_fun, &Transport.parse_repo/0),
-      token_fun: Keyword.get(opts, :token_fun, &Transport.require_token/0),
+      request_fun: Keyword.get(opts, :request_fun, &Access.default_request_fun/1),
+      repo_fun: Keyword.get(opts, :repo_fun, &Access.parse_repo/0),
+      token_fun: Keyword.get(opts, :token_fun, &Access.require_token/0),
       now_fun: Keyword.get(opts, :now_fun, &DateTime.utc_now/0),
       label_prefix: Keyword.get(opts, :label_prefix, safe_label_prefix()),
       github_fun: Keyword.get(opts, :github_fun, &github_tracker?/0),
@@ -165,8 +165,8 @@ defmodule Aiur.OpenTicketSource do
   # Listing is brokered and can take minutes after boot. Keep the projection
   # responsive while it runs; store changes are buffered and replayed after the
   # baseline so newer events win over the listing snapshot.
-  def handle_cast({:refresh, view_originated?}, state) do
-    {:noreply, start_fetch(state, view_originated?)}
+  def handle_cast({:refresh, origin}, state) do
+    {:noreply, start_fetch(state, origin)}
   end
 
   @impl true
@@ -202,6 +202,9 @@ defmodule Aiur.OpenTicketSource do
   # deposits the issue body before publishing, and Aiur's own mutations write
   # through the same store, so the current body is already in local memory when
   # this runs — reconcile exactly that ticket, no listing.
+  # The listing result already contains these issues and its hydrated blocker facts.
+  def handle_info({:github_resource_changed, %{source: :open_ticket_listing}}, state), do: {:noreply, state}
+
   def handle_info({:github_resource_changed, %{key: {type, owner, repo, id}} = change}, state)
       when type in [:issue, :issue_labels] do
     if state.fetch_task do
@@ -227,12 +230,9 @@ defmodule Aiur.OpenTicketSource do
         remove_ticket(state, id)
 
       _change ->
-        case ResourceStore.data(ResourceStore.key(:issue, owner, repo, id)) do
-          # A labels-only mutation on an issue the store never held (no webhook
-          # has deposited it and the boot listing does not write through). The
-          # projection still holds the ticket, so keep it and refresh its labels
-          # rather than dropping an open ticket because the store lacks a body
-          # it may never have had.
+        case Access.data(Access.key(:issue, owner, repo, id)) do
+          # A labels-only mutation can still name an issue whose body expired
+          # or exceeded the shared store's bound.
           nil -> update_held_labels(state, id)
           _gh_issue -> apply_issue_change(state, id)
         end
@@ -242,7 +242,7 @@ defmodule Aiur.OpenTicketSource do
   defp reconcile_issue(state, _owner, _repo, _id, _change), do: state
 
   defp apply_issue_change(%{repo: {owner, repo}} = state, id) do
-    case ResourceStore.data(ResourceStore.key(:issue, owner, repo, id)) do
+    case Access.data(Access.key(:issue, owner, repo, id)) do
       nil ->
         remove_ticket(state, id)
 
@@ -264,7 +264,7 @@ defmodule Aiur.OpenTicketSource do
   defp update_held_labels(%{repo: {owner, repo}} = state, id) do
     case Map.fetch(state.tickets, id) do
       {:ok, ticket} ->
-        labels = label_names(ResourceStore.data(ResourceStore.key(:issue_labels, owner, repo, id)))
+        labels = label_names(Access.data(Access.key(:issue_labels, owner, repo, id)))
 
         %{state | tickets: Map.put(state.tickets, id, %{ticket | labels: labels})}
         |> apply_tickets()
@@ -403,8 +403,8 @@ defmodule Aiur.OpenTicketSource do
   # -- subscriptions and delivery mode --------------------------------------
 
   defp subscribe_to_events do
-    ResourceStore.subscribe(:issue)
-    ResourceStore.subscribe(:issue_labels)
+    Access.subscribe(:issue)
+    Access.subscribe(:issue_labels)
     ModeRegistry.subscribe()
     ModeRegistry.subscribe_recovered()
     ViewStateSweep.subscribe_diverged()
@@ -421,13 +421,13 @@ defmodule Aiur.OpenTicketSource do
 
   defp maybe_relist(state, _degraded_repo), do: state
 
-  defp start_fetch(%{fetch_task: nil} = state, view_originated?) do
-    task = Task.async(fn -> RequestOrigin.carry(view_originated?, fn -> Fetch.fetch(state) end) end)
+  defp start_fetch(%{fetch_task: nil} = state, origin) do
+    task = Task.async(fn -> Access.carry(origin, fn -> Fetch.fetch(state) end) end)
     state = %{state | fetch_task: task, fetch_started_at: System.monotonic_time(:millisecond), fetch_events: :queue.new()}
     maybe_mark_loading(state)
   end
 
-  defp start_fetch(state, _view_originated?), do: %{state | fetch_again?: true}
+  defp start_fetch(state, _origin), do: %{state | fetch_again?: true}
 
   defp finish_fetch(state, result) do
     duration_ms = max(0, System.monotonic_time(:millisecond) - (state.fetch_started_at || System.monotonic_time(:millisecond)))

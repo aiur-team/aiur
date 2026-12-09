@@ -1,0 +1,25 @@
+name: Repository lint guards
+description: Run repository lint and structural guards after compilation and formatting.
+runs:
+  using: composite
+  steps:
+    - name: Cache component checker toolchain
+      uses: actions/cache@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5.0.5
+      with:
+        path: scripts/components/node_modules
+        key: components-v2-${{ runner.os }}-${{ hashFiles('scripts/components/package-lock.json') }}
+    - name: Repository lint guards
+      shell: bash
+      working-directory: .
+      run: bash scripts/lint-guards.sh --ci
+    - name: Checker and Build Order self-tests
+      shell: bash
+      working-directory: .
+      run: |
+        bash website/docs-app/scripts/test-check-cli-reference.sh
+        python3 scripts/test-check-docker-path-deps.py
+        bash scripts/test-check-components.sh --with-elixir --with-node
+        mise exec -- python3 scripts/test-check-pr-structure.py
+        bash scripts/test-build-order-scripts.sh
+        python3 scripts/test-check-test-isolation.py
+        node scripts/check-aiur-style-duplicates.mjs --self-test

@@ -5,7 +5,6 @@ defmodule Aiur.Orchestrator.IssueSync.LabelHeal do
 
   require Logger
 
-  alias Aiur.Alerts
   alias Aiur.Issue
   alias Aiur.Orchestrator.DispatchPolicy
   alias Aiur.Orchestrator.IssueSync.LabelWrites
@@ -13,6 +12,7 @@ defmodule Aiur.Orchestrator.IssueSync.LabelHeal do
   alias Aiur.Orchestrator.IssueSync.TransitionAlerts
   alias Aiur.Orchestrator.State
   alias Aiur.Orchestrator.TrackerTasks
+  alias Aiur.Signal
 
   # A contradictory-label pair must persist this long (about one poll cycle)
   # before the single fleet alert fires, so a pair the heal repairs on the same
@@ -236,7 +236,7 @@ defmodule Aiur.Orchestrator.IssueSync.LabelHeal do
       "#{length(entries)} ticket#{if length(entries) == 1, do: "", else: "s"} undispatchable due to contradictory labels: " <>
         Enum.join(entries, ", ")
 
-    case Alerts.emit_system("system.fleet.contradictory_state_labels",
+    case Signal.alert("system.fleet.contradictory_state_labels",
            message: message,
            reason:
              message <>
@@ -256,7 +256,7 @@ defmodule Aiur.Orchestrator.IssueSync.LabelHeal do
   defp resolve_contradictory_state_label_alert(%State{} = state) do
     message = "No tickets undispatchable due to contradictory labels"
 
-    Alerts.emit_system("system.fleet.contradictory_state_labels.resolved",
+    Signal.alert("system.fleet.contradictory_state_labels.resolved",
       message: message,
       reason: message <> ". Every ticket now carries exactly one agent:* state label.",
       needs_attention: false,
@@ -285,6 +285,7 @@ defmodule Aiur.Orchestrator.IssueSync.LabelHeal do
     case update_state_fun.(issue.identifier, winner) do
       :ok ->
         Logger.warning("Healing contradictory state labels for #{State.issue_context(issue)} labels=#{inspect(issue.state_labels)} -> #{winner}")
+        emit_repair_attention(issue, winner)
 
         {healed_issue, %{state | last_polled_issues: Map.put(state.last_polled_issues, issue.id, healed_issue)}}
 
@@ -293,5 +294,17 @@ defmodule Aiur.Orchestrator.IssueSync.LabelHeal do
 
         {healed_issue, state}
     end
+  end
+
+  # One attention per repair, naming the labels dropped and the one kept (#8754).
+  defp emit_repair_attention(%Issue{} = issue, winner) do
+    labels = Enum.join(issue.state_labels, "+")
+
+    Signal.alert("ticket.#{issue.identifier}.contradictory_labels_repaired",
+      message: "Repaired contradictory state labels on #{issue.identifier}: #{labels} -> #{winner}",
+      reason: "Ticket carried more than one lifecycle state label (#{labels}); kept #{winner} by table precedence.",
+      needs_attention: true,
+      severity: "warning"
+    )
   end
 end

@@ -6,7 +6,20 @@ defmodule Aiur.StartTrigger.ProgressStore do
 
   @table :aiur_start_trigger_progress
   @empty_retention_ms 86_400_000
-  @type row :: %{pr_number: integer() | nil, stage: StartTrigger.trigger() | nil, closed_unmerged?: boolean(), observed_at_ms: integer(), source: atom(), head_sha: String.t() | nil}
+  @type row :: %{
+          optional(:repo) => String.t() | nil,
+          optional(:merged_at) => String.t() | nil,
+          pr_number: integer() | nil,
+          stage: StartTrigger.trigger() | nil,
+          closed_unmerged?: boolean(),
+          observed_at_ms: integer(),
+          source: atom(),
+          head_sha: String.t() | nil
+        }
+
+  @spec open_pr?(row() | nil) :: boolean()
+  def open_pr?(%{pr_number: number, stage: stage, closed_unmerged?: false}) when is_integer(number) and number > 0 and stage != :pr_merged, do: true
+  def open_pr?(_row), do: false
 
   @spec start_link(keyword()) :: GenServer.on_start()
   def start_link(opts \\ []), do: GenServer.start_link(__MODULE__, opts, name: Keyword.get(opts, :name, __MODULE__))
@@ -14,6 +27,7 @@ defmodule Aiur.StartTrigger.ProgressStore do
   @spec lookup(String.t(), integer()) :: row() | nil
   def lookup(id, now_ms \\ System.system_time(:millisecond)) do
     case :ets.lookup(@table, id) do
+      [{^id, %{stage: nil, pr_number: number, closed_unmerged?: false} = row}] when is_integer(number) and number > 0 -> row
       [{^id, %{stage: nil, observed_at_ms: at} = row}] -> if now_ms - at <= @empty_retention_ms, do: row
       [{^id, row}] -> row
       [] -> nil
@@ -38,7 +52,7 @@ defmodule Aiur.StartTrigger.ProgressStore do
 
     cond do
       not same_repo?(pr, repo) -> :ok
-      pr["merged"] == true -> record(id, Map.put(attrs, :stage, :pr_merged))
+      pr["merged"] == true -> record(id, Map.merge(attrs, %{stage: :pr_merged, merged_at: pr["merged_at"]}))
       pr["state"] == "closed" -> record(id, Map.put(attrs, :closed_unmerged?, true))
       pr["state"] == "open" and pr["draft"] == false -> record(id, Map.put(attrs, :stage, :pr_opened))
       pr["state"] == "open" and pr["draft"] == true -> record(id, Map.put(attrs, :identity_only?, true))
@@ -77,9 +91,9 @@ defmodule Aiur.StartTrigger.ProgressStore do
     configured_repo = state.repo.()
     incoming_repo = Map.get(attrs, :repo)
     previous = lookup(id)
-    record? = not Map.get(attrs, :identity_only?, false) or (previous && previous.pr_number != attrs.pr_number)
+    record? = not Map.get(attrs, :identity_only?, false) or is_nil(previous) or previous.pr_number != attrs.pr_number
     same_repo? = is_nil(configured_repo) or is_nil(incoming_repo) or String.downcase(configured_repo) == String.downcase(incoming_repo)
-    if same_repo? and record?, do: put(id, Map.drop(attrs, [:repo, :identity_only?]), state.clock.())
+    if same_repo? and record?, do: put(id, attrs |> Map.delete(:identity_only?) |> Map.put(:repo, repo_key(incoming_repo || configured_repo)), state.clock.())
     {:noreply, state}
   end
 
@@ -149,7 +163,11 @@ defmodule Aiur.StartTrigger.ProgressStore do
     :ets.insert(@table, {id, row})
   end
 
+  defp repo_key(nil), do: nil
+  defp repo_key(repo), do: String.downcase(repo)
+
   defp same_pr?(nil, _incoming), do: false
+  defp same_pr?(%{repo: a}, %{repo: b}) when is_binary(a) and is_binary(b) and a != b, do: false
   defp same_pr?(%{pr_number: nil, head_sha: sha}, %{head_sha: sha}) when is_binary(sha), do: true
   defp same_pr?(%{pr_number: number}, %{pr_number: number}) when is_integer(number), do: true
   defp same_pr?(_previous, _incoming), do: false
@@ -159,6 +177,7 @@ defmodule Aiur.StartTrigger.ProgressStore do
 
   defp advance(previous, incoming) do
     stage = if StartTrigger.satisfies?(previous.stage, incoming.stage || :pr_opened), do: previous.stage, else: incoming.stage
-    %{incoming | stage: stage, head_sha: incoming.head_sha || previous.head_sha}
+    next = %{incoming | stage: stage, head_sha: incoming.head_sha || previous.head_sha}
+    if stage == :pr_merged, do: Map.merge(next, %{merged_at: incoming[:merged_at] || previous[:merged_at], repo: incoming[:repo] || previous[:repo]}), else: next
   end
 end

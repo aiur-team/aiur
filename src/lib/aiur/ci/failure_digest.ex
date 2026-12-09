@@ -7,7 +7,7 @@ defmodule Aiur.CI.FailureDigest do
   Completed evidence is cached by SHA and check-run identity; open flake issues have a
   60-second classification window. This module does not rerun CI or change ticket state.
   """
-  alias Aiur.GitHub.{FailureEvidence, PullRequests, ResourceStore, Transport}
+  alias Aiur.GitHub.{Access, FailureEvidence, PullRequests}
 
   defstruct checks: [], tests: [], signature: nil, truncated: false, flake_only: false, test_only: false
   @type t :: %__MODULE__{checks: [map()], tests: [map()] | :unknown, signature: String.t(), truncated: boolean(), flake_only: boolean(), test_only: boolean()}
@@ -22,7 +22,7 @@ defmodule Aiur.CI.FailureDigest do
 
   @spec build_from_ci(String.t(), map(), keyword()) :: {:ok, t()} | {:error, term()}
   def build_from_ci(sha, ci, opts \\ []) do
-    with {:ok, {owner, repo}} <- Transport.parse_repo() do
+    with {:ok, {owner, repo}} <- Access.parse_repo() do
       ci = watched_ci(ci, opts)
       runs = ci.check_runs |> Enum.filter(&(&1["status"] == "completed" and &1["conclusion"] in @failed)) |> Enum.sort_by(& &1["id"])
       key = evidence_key(owner, repo, sha, ci)
@@ -41,11 +41,11 @@ defmodule Aiur.CI.FailureDigest do
 
   defp evidence_key(owner, repo, sha, ci) do
     identities = ci.check_runs |> Enum.map(&Map.take(&1, ~w(id status conclusion))) |> Enum.sort()
-    ResourceStore.key(:ci_failure_digest, owner, repo, sha <> ":" <> hash(identities))
+    Access.key(:ci_failure_digest, owner, repo, sha <> ":" <> hash(identities))
   end
 
   defp evidence(key, runs, sha, opts) do
-    case ResourceStore.fetch(key) do
+    case Access.fetch_resource(key) do
       {:ok, %{data: data}} -> data
       :miss -> fetch_evidence(key, runs, sha, opts)
     end
@@ -55,7 +55,7 @@ defmodule Aiur.CI.FailureDigest do
     annotations = Enum.map(runs, &read_annotations(&1, opts))
     known = FailureEvidence.known_flakes(sha, opts)
     data = %{"annotations" => annotations, "known" => if(match?({:ok, _}, known), do: elem(known, 1), else: nil)}
-    if Enum.all?(annotations, &is_list/1) and match?({:ok, _}, known), do: ResourceStore.put_resource(key, data, source: :fetch)
+    if Enum.all?(annotations, &is_list/1) and match?({:ok, _}, known), do: Access.put_resource(key, data, source: :fetch)
     data
   end
 
@@ -106,14 +106,32 @@ defmodule Aiur.CI.FailureDigest do
     %{
       id: run["id"],
       name: run["name"],
-      url: run["html_url"],
+      url: check_url(run),
       tests: tests,
       truncated: truncated,
       derived_from: if(proven and tests == [], do: upstream, else: []),
       flake_only: direct_test_proof and known_tests?(tests),
-      test_only: direct_test_proof and test_list?(tests)
+      test_only: direct_test_proof and test_list?(tests),
+      errors: error_lines(annotations)
     }
   end
+
+  defp check_url(run), do: run["details_url"] || run["html_url"]
+
+  @error_lines 3
+  @error_line_max 200
+
+  # The first failure messages the check reported, so a rework reason can quote them;
+  # GitHub's own exit-code annotation says nothing the check name does not.
+  defp error_lines(annotations) when is_list(annotations) do
+    annotations
+    |> Enum.filter(&(&1["annotation_level"] == "failure" and is_binary(&1["message"])))
+    |> Enum.map(&(&1["message"] |> String.trim() |> String.split("\n", parts: 2) |> hd() |> String.slice(0, @error_line_max)))
+    |> Enum.reject(&(&1 == "" or Regex.match?(~r/\AProcess completed with exit code \d+\.\z/, &1)))
+    |> Enum.take(@error_lines)
+  end
+
+  defp error_lines(_annotations), do: []
 
   defp proven?(run, unknown, truncated, annotations), do: run["conclusion"] == "failure" and not unknown and not truncated and not other_failures?(annotations)
 
@@ -211,7 +229,7 @@ defmodule Aiur.CI.FailureDigest do
     status
     |> Map.get("statuses", [])
     |> Enum.filter(&(&1["state"] in ~w(failure error)))
-    |> Enum.map(&%{id: nil, name: &1["context"], url: &1["target_url"], tests: [], truncated: false, flake_only: false, test_only: false})
+    |> Enum.map(&%{id: nil, name: &1["context"], url: &1["target_url"], tests: [], truncated: false, flake_only: false, test_only: false, errors: []})
   end
 
   defp new_tests(%{tests: :unknown}), do: []

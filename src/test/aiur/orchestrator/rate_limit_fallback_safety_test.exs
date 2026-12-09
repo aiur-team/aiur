@@ -1,5 +1,5 @@
 defmodule Aiur.Orchestrator.RateLimitFallbackSafetyTest do
-  use ExUnit.Case, async: true
+  use Aiur.TestSupport
   import Aiur.TestSupport, only: [receive_barrier: 1]
   alias Aiur.Issue
   alias Aiur.Orchestrator.{AgentTeardown, RateLimitFallback, RetryEngine, State, TokenAccounting, TrackerTasks}
@@ -10,15 +10,19 @@ defmodule Aiur.Orchestrator.RateLimitFallbackSafetyTest do
   end
 
   test "parked fallback survives retry-engine completion and totals are recorded once" do
-    state = state(["1"])
+    now = ~U[2026-01-01 00:02:00Z]
+    state = state(["1"], now)
     original = state.running["1"].started_at
+    state = %{state | running: Map.update!(state.running, "1", &put_in(&1.control.status, :completed))}
+    ref = make_ref()
+    state = %{state | running: Map.update!(state.running, "1", &Map.put(&1, :ref, ref))}
     parked = RateLimitFallback.reconcile(state, opts())
     assert parked.running["1"].started_at == original
-    assert parked.running["1"].completion_totals_recorded == false
-    {:noreply, completed} = RetryEngine.handle_agent_down(parked, nil, :normal)
-    assert completed.agent_totals.seconds_running in 119..122
+    assert Map.get(parked.running["1"], :completion_totals_recorded, false) == false
+    {:noreply, completed} = RetryEngine.handle_agent_down(parked, ref, :normal, now: now)
+    assert completed.agent_totals.seconds_running == 120
     assert completed.running["1"].completion_totals_recorded
-    {:noreply, again} = RetryEngine.handle_agent_down(completed, nil, :normal)
+    {:noreply, again} = RetryEngine.handle_agent_down(completed, ref, :normal, now: now)
     assert again.agent_totals == completed.agent_totals
   end
 
@@ -111,7 +115,8 @@ defmodule Aiur.Orchestrator.RateLimitFallbackSafetyTest do
     {_, deadline} = capped.fallback_backoff["1"]
     succeeded = RateLimitFallback.reconcile(capped, opts(now_ms: deadline))
     assert succeeded.fallback_backoff == %{}
-    assert "agent:rate-limit-fallback" in succeeded.running["1"].issue.labels
+    assert RateLimitFallback.fallback_engaged?(succeeded.running["1"].issue, opts())
+    refute "agent:rate-limit-fallback" in succeeded.running["1"].issue.labels
   end
 
   test "backoff is pruned when a ticket leaves running" do
@@ -159,14 +164,18 @@ defmodule Aiur.Orchestrator.RateLimitFallbackSafetyTest do
     TrackerTasks.stop(applied)
   end
 
-  defp state(ids) do
+  defp state(ids, now \\ DateTime.utc_now()) do
     running =
       Map.new(ids, fn id ->
         issue = %Issue{id: id, identifier: "repo##{id}", labels: []}
-        {id, %{issue: issue, identifier: issue.identifier, control: %{status: :paused}, paused_reason: :usage_limit_exhausted, started_at: DateTime.add(DateTime.utc_now(), -120), pid: nil, ref: nil}}
+        {id, %{issue: issue, identifier: issue.identifier, control: %{status: :paused}, paused_reason: :usage_limit_exhausted, started_at: DateTime.add(now, -120), pid: nil, ref: nil}}
       end)
 
-    %State{running: running, poll_interval_ms: 100}
+    %State{
+      running: running,
+      agent_totals: %{input_tokens: 0, output_tokens: 0, total_tokens: 0, seconds_running: 0},
+      poll_interval_ms: 100
+    }
   end
 
   defp opts(overrides \\ []) do

@@ -8,6 +8,7 @@ defmodule Aiur.Claude.Repl.Command do
   require Logger
 
   alias Aiur.AgentEnvironment
+  alias Aiur.AgentEnvironment.ProviderAuth
   alias Aiur.Claude.Config
   alias Aiur.Claude.HookSettings
   alias Aiur.Claude.RemoteControl
@@ -41,10 +42,20 @@ defmodule Aiur.Claude.Repl.Command do
         opts
         |> Keyword.take([:base_branch])
         |> Keyword.put(:build_gate, true)
+        |> Keyword.put(:local_claude_repl, true)
       )
 
-    ["cd #{shell_escape(workspace)}", environment, "exec #{flags}"]
+    ["cd #{shell_escape(workspace)}", "ulimit -SHc 0", environment, ProviderAuth.shell_prefix(Keyword.get(opts, :provider_auth_file)), "exec #{priority_prefix(opts)}#{flags}"]
+    |> Enum.reject(&(&1 == ""))
     |> Enum.join(" && ")
+  end
+
+  # `nice` execs claude in place, so the pane pid is still the REPL (#8713).
+  defp priority_prefix(opts) do
+    case AgentEnvironment.worker_launch("claude", [], Keyword.take(opts, [:nice, :nice_executable])) do
+      {"claude", []} -> ""
+      {nice, ["-n", adjustment, "claude"]} -> "#{shell_escape(nice)} -n #{adjustment} "
+    end
   end
 
   # The claude session id to `--resume` on this spawn, or nil for a clean start.

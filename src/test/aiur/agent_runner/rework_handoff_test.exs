@@ -154,6 +154,23 @@ defmodule Aiur.AgentRunner.ReworkHandoffTest do
              TurnLoop.continue_with_issue?(issue, fn ["ci-wait"] -> {:ok, [refreshed]} end)
   end
 
+  # open-games #293 and #368 list `human-review` as active. After handing off
+  # for the creator's verdict, the run continued, and the no-op park timeout and
+  # progress check-ins drove empty turns until the no-op limit and agent:error.
+  test "human-review never starts a continuation even if configured as active" do
+    write_workflow_file!(Aiur.Workflow.workflow_file_path(),
+      tracker_kind: "memory",
+      tracker_active_states: ["todo", "in-progress", "human-review", "rework", "merging"]
+    )
+
+    Aiur.WorkflowStore.force_reload()
+    issue = %Aiur.Issue{id: "293", identifier: "293", state: "in-progress"}
+    refreshed = %{issue | state: "human-review"}
+
+    assert {:done, ^refreshed} =
+             TurnLoop.continue_with_issue?(issue, fn ["293"] -> {:ok, [refreshed]} end)
+  end
+
   test "a pushed rework head with completed failing CI hands off for review instead of retrying" do
     write_workflow_file!(Aiur.Workflow.workflow_file_path(),
       tracker_kind: "memory",
@@ -170,6 +187,7 @@ defmodule Aiur.AgentRunner.ReworkHandoffTest do
     {:ok, turns} = Agent.start_link(fn -> 0 end)
     identifier = "614309"
     issue = %Aiur.Issue{id: "gid-#{identifier}", identifier: identifier, state: "rework", labels: ["agent:rework"]}
+    Application.put_env(:aiur, :memory_tracker_issues, [issue])
 
     on_exit(fn -> Aiur.TestCleanup.rm_rf!(root) end)
 
@@ -224,6 +242,7 @@ defmodule Aiur.AgentRunner.ReworkHandoffTest do
     assert :ok = Provisioner.maybe_install_agent_support(workspace, nil)
     {:ok, orchestrator} = FakeOrchestrator.start_link()
     issue = %Aiur.Issue{identifier: "rework-idle", state: "rework", labels: ["agent:rework"]}
+    Application.put_env(:aiur, :memory_tracker_issues, [issue])
     {:ok, session} = CodexAgent.start_session(workspace)
     session = Map.put(session, :backend, "codex")
 
@@ -271,7 +290,7 @@ defmodule Aiur.AgentRunner.ReworkHandoffTest do
           printf '%s\\n' '{"method":"turn/started","params":{"turn":{"id":"rework-idle-turn","status":"inProgress"}}}'
           printf '%s\\n' '{"method":"item/completed","params":{"item":{"type":"agentMessage","text":"finished fix"}}}'
           printf 'FINAL_MESSAGE\\n' >> "$trace_file"
-          printf '%s\\n' '{"method":"thread/status/changed","params":{"status":{"type":"idle"}}}'
+          printf '%s\\n' '{"method":"thread/status/changed","params":{"threadId":"rework-idle-thread","status":{"type":"idle"}}}'
           printf 'IDLE\\n' >> "$trace_file"
           ;;
       esac

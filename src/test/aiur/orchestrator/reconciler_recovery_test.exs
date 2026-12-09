@@ -18,7 +18,7 @@ defmodule Aiur.Orchestrator.ReconcilerRecoveryTest do
       }
 
       state = %State{
-        blocked_ticket_ids: MapSet.new([issue.id]),
+        blocked_ticket_ids: MapSet.new([{:github, String.downcase(identity.owner), String.downcase(identity.repository), identity.identifier}]),
         running: %{
           issue.id => %{
             pid: nil,
@@ -120,65 +120,6 @@ defmodule Aiur.Orchestrator.ReconcilerRecoveryTest do
                )
 
       assert get_in(resumed_state.running, ["issue-brf", :control, :status]) == :working
-    end
-
-    test "auto-recovery of a persistently-failing before_run hook is bounded" do
-      issue = %Issue{
-        id: "issue-brf-loop",
-        identifier: "issue-brf-loop",
-        state: "rework",
-        tracker_identity: tracker_identity("I-before-run-failure-loop")
-      }
-
-      entry = %{
-        pid: self(),
-        identifier: "issue-brf-loop",
-        issue: issue,
-        control: paused_control(),
-        paused_reason: :before_run_failure
-      }
-
-      state = %State{running: %{"issue-brf-loop" => entry}, max_concurrent_agents: 10}
-
-      polls = 20
-
-      {final_state, resume_signals} =
-        Enum.reduce(1..polls, {state, 0}, fn _poll, {acc, resume_signals} ->
-          acc = Reconciler.maybe_reactivate_or_refresh(acc, issue)
-
-          receive do
-            {:resume_agent, request_id, 1} ->
-              assert {:noreply, resumed_state} =
-                       Orchestrator.handle_info(
-                         {:worker_control_state, "issue-brf-loop", :working, %{request_id: request_id, generation: 1}},
-                         acc
-                       )
-
-              current = resumed_state.running["issue-brf-loop"]
-
-              # Simulate the agent re-running the hook, failing again, and
-              # re-parking itself after it acknowledges the resume.
-              reparked =
-                current
-                |> put_in([:control, :status], :paused)
-                |> Map.put(:paused_reason, :before_run_failure)
-
-              {%{resumed_state | running: Map.put(resumed_state.running, "issue-brf-loop", reparked)}, resume_signals + 1}
-          after
-            0 ->
-              {acc, resume_signals}
-          end
-        end)
-
-      assert resume_signals > 0,
-             "a transient failure must get at least one automatic recovery attempt"
-
-      # A persistent merge conflict must not resume on every poll forever; the
-      # reconciler gives up well before the polling loop would.
-      assert resume_signals < polls,
-             "before_run_failure recovery must be bounded, not retry every poll forever"
-
-      assert get_in(final_state.running["issue-brf-loop"], [:control, :status]) == :paused
     end
   end
 

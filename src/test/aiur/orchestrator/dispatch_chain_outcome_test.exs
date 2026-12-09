@@ -4,8 +4,8 @@ defmodule Aiur.Orchestrator.DispatchChainOutcomeTest do
   # eligible ticket with a free slot was reported as "empty ... :unknown".
   use Aiur.TestSupport
 
-  alias Aiur.Issue
-  alias Aiur.Orchestrator.{Dispatcher, State, TrackerTasks}
+  alias Aiur.{DecisionStore, Issue}
+  alias Aiur.Orchestrator.{Dispatcher, DispatchOutcome, State, TrackerTasks}
 
   test "an eligible ticket behind a deep-mailbox point is dispatched once the owner drains" do
     parent = self()
@@ -53,12 +53,14 @@ defmodule Aiur.Orchestrator.DispatchChainOutcomeTest do
 
   test "the outcome of an asynchronous chain is recorded when the chain ends, not when it starts" do
     parent = self()
+    decision_store = start_decision_store!()
     ready = %Issue{id: "chain-outcome", identifier: "repo#chain-outcome", title: "ready", state: "todo"}
     state = %State{snapshot_key: self(), max_concurrent_agents: 4, effective_concurrent_agents: 4, blocked_ticket_ids: MapSet.new()}
 
     pending =
       Dispatcher.dispatch_or_hold(state, [ready], fn -> :ready end,
         admission_probes_fun: idle_probes(),
+        decision_store: decision_store,
         log_fun: &send(parent, {:outcome_log, &1}),
         issue_fetcher: fn _ -> {:ok, [ready]} end,
         blocked_by_hydrator: fn value -> {:ok, value} end,
@@ -79,6 +81,7 @@ defmodule Aiur.Orchestrator.DispatchChainOutcomeTest do
 
   test "a batch that cannot drain names its stop reason instead of :unknown" do
     parent = self()
+    decision_store = start_decision_store!()
     ready = %Issue{id: "chain-backlog", identifier: "repo#chain-backlog", title: "ready", state: "todo"}
     state = %State{max_concurrent_agents: 4, effective_concurrent_agents: 4, blocked_ticket_ids: MapSet.new()}
     for _ <- 1..100, do: send(self(), :backlog_3683)
@@ -86,16 +89,34 @@ defmodule Aiur.Orchestrator.DispatchChainOutcomeTest do
     held =
       Dispatcher.dispatch_or_hold(state, [ready], fn -> :ready end,
         admission_probes_fun: idle_probes(),
+        decision_store: decision_store,
         log_fun: &send(parent, {:outcome_log, &1}),
         issue_fetcher: fn _ -> flunk("a deep mailbox must not start candidate validation") end
       )
 
     for _ <- 1..100, do: receive(do: (:backlog_3683 -> :ok))
 
-    assert held.dispatch_selection_hold.reasons == [:orchestrator_backlog]
+    assert %{reasons: [:orchestrator_backlog]} = held.dispatch_selection_hold
     assert_received {:outcome_log, log}
     assert log =~ "orchestrator_backlog"
     refute log =~ "unknown"
+  end
+
+  test "a known model fallback hold explains an otherwise empty dispatch cycle" do
+    ready = %Issue{id: "provider-hold", identifier: "repo#provider-hold", title: "ready", state: "todo"}
+    state = %State{max_concurrent_agents: 4, effective_concurrent_agents: 4, blocked_ticket_ids: MapSet.new()}
+    waiting = %{state | model_fallback_waiting: MapSet.new([ready.id])}
+
+    result = DispatchOutcome.record(state, waiting, [ready], fn _log -> :ok end)
+
+    assert result.dispatch_selection_hold.reasons == [:model_fallback_waiting]
+    assert result.dispatch_declines == %{ready.id => :model_fallback_waiting}
+  end
+
+  defp start_decision_store! do
+    dir = Aiur.TestSupport.tmp_root!("dispatch-chain-decisions")
+    on_exit(fn -> Aiur.TestCleanup.rm_rf!(dir) end)
+    start_supervised!({DecisionStore, name: nil, state_dir: dir, filesystem_sync_fun: fn -> :ok end})
   end
 
   defp apply_next_task_result(state) do

@@ -2,9 +2,26 @@ defmodule Aiur.LandingWatch.ConflictRoutingTest do
   use ExUnit.Case, async: true
 
   alias Aiur.LandingWatch
+  alias Aiur.LandingWatch.ConflictRouting
   alias Aiur.LandingWatch.Journal
 
   @green %{"id" => 60, "name" => "ci gate", "status" => "completed", "conclusion" => "success", "check_suite" => %{"id" => 101}}
+
+  test "enqueue preflight classifies an ahead-PR conflict for immediate routing" do
+    observation = %{number: 17, merge_queue_entry: nil}
+
+    assert {:ok, {:conflict, [500]}} =
+             ConflictRouting.preflight(observation,
+               queue_snapshot_fun: fn _, _ -> {:ok, [500, 501]} end,
+               queue_conflict_fun: fn ^observation, [500, 501], _ -> {:ok, [500]} end
+             )
+
+    assert {:ok, {:conflict, []}} =
+             ConflictRouting.preflight(observation,
+               queue_snapshot_fun: fn _, _ -> {:ok, []} end,
+               queue_conflict_fun: fn _, [], _ -> {:error, :merge_conflict} end
+             )
+  end
 
   test "one cycle moves an approved green PR that conflicts with main to rebase-only rework" do
     parent = self()
@@ -12,7 +29,7 @@ defmodule Aiur.LandingWatch.ConflictRoutingTest do
     assert :ok = LandingWatch.poll(cycle_opts(parent, conflicting(nil), "human-review"))
 
     refute_received {:withdraw, _}
-    assert_received {:transition, "17", "rework", [writer: :landing_watch, expected_state: "human-review"]}
+    assert_received {:transition, "17", "rework", [writer: :landing_watch, expected_state: "human-review", rebase_only: true]}
     assert_received {:comment, "17", body}
     assert body =~ "Rebase only"
     assert body =~ "conflicts with `main`"
@@ -20,6 +37,14 @@ defmodule Aiur.LandingWatch.ConflictRoutingTest do
     assert body =~ "approval at `head-sha`"
     assert_received {:remove_label, "17", "agent:paused"}
     refute_received {:enqueued, _}
+  end
+
+  test "a conflicting PR with requested changes gets no rebase-only mark" do
+    observation = Map.put(conflicting(nil), :review_decision, "CHANGES_REQUESTED")
+
+    assert :ok = LandingWatch.poll(cycle_opts(self(), observation, "human-review"))
+
+    assert_received {:transition, "17", "rework", [writer: :landing_watch, expected_state: "human-review"]}
   end
 
   test "a conflict found by the final pre-enqueue read routes immediately to rebase-only rework" do
@@ -71,6 +96,24 @@ defmodule Aiur.LandingWatch.ConflictRoutingTest do
              Process.info(self(), :messages)
 
     assert body =~ "Rebase only"
+  end
+
+  test "a withdrawn queued conflict gets an exact-head update before rework" do
+    parent = self()
+    observation = Map.put(conflicting(%{"id" => "MQE_1"}), :base_oid, String.duplicate("a", 40))
+
+    opts =
+      cycle_opts(parent, observation, "merging")
+      |> Keyword.put(:conflict_update_fun, fn %{merge_queue_entry: nil} = pr, _ ->
+        send(parent, {:updated_after_withdrawal, pr.head})
+        :updated
+      end)
+
+    assert :ok = LandingWatch.poll(opts)
+    assert_received {:withdraw, 17}
+    assert_received {:updated_after_withdrawal, "head-sha"}
+    refute_received {:transition, _, _, _}
+    refute_received {:comment, _, _}
   end
 
   test "a persistent unmergeable queue entry routes an UNKNOWN PR to rebase-only rework" do
@@ -208,6 +251,7 @@ defmodule Aiur.LandingWatch.ConflictRoutingTest do
       required_checks_fun: fn _ -> {:ok, [%{name: "ci gate", app_id: nil}]} end,
       ci_status_fun: fn _, _ -> {:ok, %{check_runs: [@green], commit_status: %{"state" => "success", "statuses" => []}}} end,
       revalidate_fun: fn _, _, _ -> :ok end,
+      queue_preflight_fun: fn _, _ -> {:ok, :clear} end,
       attribution_fun: fn _ -> {:ok, :clean} end,
       enqueue_fun: fn pr ->
         send(parent, {:enqueued, pr.head})

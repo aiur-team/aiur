@@ -43,6 +43,8 @@ defmodule Aiur.BuildQueue.CompetingWritersTest do
       end)
     end
 
+    def update_issue_state(id, "unlabelled", expected_state: "todo"), do: remove_label(id, "agent:todo")
+
     def add_label(id, label) do
       Agent.update(__MODULE__, &%{&1 | labels: Map.update!(&1.labels, id, fn labels -> Enum.uniq(labels ++ [label]) end)})
     end
@@ -107,7 +109,7 @@ defmodule Aiur.BuildQueue.CompetingWritersTest do
     assert item("2").override == :manual_promotion
     labels("2", ["agent:queued"])
     for _ <- 1..5, do: reconcile(pid)
-    assert projection(pid, "2").state == :overridden
+    assert {projection(pid, "2").state, projection(pid, "2").reason} == {:held, :parked_marker}
     assert calls() == [{:promote, "1"}]
     assert :ok = Aiur.BuildQueue.release("2", pid)
     reconcile(pid)
@@ -169,6 +171,9 @@ defmodule Aiur.BuildQueue.CompetingWritersTest do
     pid = server()
     reconcile(pid)
     labels("1", ["agent:todo"])
+    reconcile(pid)
+    assert Enum.map(document().items, & &1.issue_id) == ["1", "2"]
+    Agent.update(Boundary, &%{&1 | now: &1.now + 1_000})
     reconcile(pid)
     assert Enum.map(document().items, & &1.issue_id) == ["2"]
     assert document().edges == []
@@ -281,7 +286,7 @@ defmodule Aiur.BuildQueue.CompetingWritersTest do
     assert item("2").override == :manual_promotion
     labels("2", ["agent:queued"])
     reconcile(pid)
-    assert projection(pid, "2").state == :overridden
+    assert {projection(pid, "2").state, projection(pid, "2").reason} == {:held, :parked_marker}
   end
 
   test "release reports unknown, unavailable and persistence errors" do

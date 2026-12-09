@@ -2,6 +2,7 @@ defmodule Aiur.DecisionApiRevisionTest do
   use ExUnit.Case, async: false
 
   alias Aiur.{DecisionApi, DecisionStore}
+  alias Aiur.DecisionStore.ReadModel
 
   @ticket %{identifier: "984", title: "OCC-7", url: "https://github.com/its-everdred/aiur/issues/984"}
 
@@ -44,7 +45,7 @@ defmodule Aiur.DecisionApiRevisionTest do
                  "custom_response" => "Use the original path",
                  "rationale" => "Initial evidence"
                },
-               [actor: %{kind: :operator, id: "operator-1"}, now: ~U[2026-07-12 10:30:00Z]],
+               [actor: %{kind: :executor, id: "executor-1"}, now: ~U[2026-07-12 10:30:00Z]],
                store
              )
 
@@ -55,7 +56,7 @@ defmodule Aiur.DecisionApiRevisionTest do
     assert result["status"] == "accepted"
     assert result["revision_result"] == "recorded"
     assert result["action"]["prior_action_id"] == original.action_id
-    assert result["action"]["answer"]["actor"] == %{"kind" => "supervisor", "id" => "supervising-agent"}
+    assert result["action"]["answer"]["actor"] == %{"kind" => "supervisor", "id" => "supervising-agent", "source" => "supervisor_api"}
 
     basis = result["action"]["answer"]["supervisor_basis"]
     assert basis["confidence"] == 88
@@ -147,10 +148,33 @@ defmodule Aiur.DecisionApiRevisionTest do
              DecisionApi.revise(eligible.decision_id, incomplete, supervisor_opts(store))
   end
 
-  test "an unavailable store is a stable read error", %{store: store} do
-    GenServer.stop(store)
+  test "lists use a busy store snapshot and a stopped private store is unavailable", %{store: store} do
+    decision = request!(store, "architecture", :supervisor_allowed, source_id: "unavailable-store", now: DateTime.utc_now())
+    decision_id = decision.decision_id
+    opts = [store: store, policy: @policy]
+    :ok = :sys.suspend(store)
 
-    assert {:error, :store_unavailable} = DecisionApi.list(%{}, store: store, policy: @policy)
+    try do
+      assert {:ok,
+              %{
+                "decisions" => [%{"decision_id" => ^decision_id}],
+                "health" => %{"status" => "partial", "reason" => "retained_store_stale"},
+                "partial_results" => true
+              }} = DecisionApi.list(%{}, opts)
+    after
+      :ok = :sys.resume(store)
+    end
+
+    :ok = :sys.suspend(ReadModel)
+
+    try do
+      :ok = GenServer.stop(store)
+      assert :ets.member(ReadModel, {store, :source})
+      assert {:error, :store_unavailable} = DecisionApi.list(%{}, opts)
+    after
+      :ok = :sys.resume(ReadModel)
+    end
+
     assert {:error, :store_unavailable} = DecisionApi.get("dec_missing", store: store, policy: @policy)
 
     assert {:error, :store_unavailable} =

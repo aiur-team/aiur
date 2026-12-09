@@ -208,7 +208,7 @@ defmodule Aiur.RunTelemetry.Sampler do
   end
 
   defp fleet_snapshot_fun(opts) do
-    Keyword.get(opts, :fleet_snapshot_fun, fn -> Orchestrator.dashboard_snapshot(Orchestrator, 100) end)
+    Keyword.get(opts, :fleet_snapshot_fun, fn -> Orchestrator.dashboard_snapshot(Orchestrator.server(), 100) end)
   end
 
   defp build_probe_tick?(opts) do
@@ -260,6 +260,7 @@ defmodule Aiur.RunTelemetry.Sampler do
       Map.merge(fields, admission.fields)
       |> Map.merge(%{
         fleet_capacity_status: "current",
+        fleet_globally_paused: Map.get(snapshot, :globally_paused),
         fleet_capacity_age_ms: integer_value(freshness, :age_ms),
         fleet_capacity_observed_at_ms: freshness_observed_at_ms(freshness),
         fleet_partial_fields: admission.partial_fields

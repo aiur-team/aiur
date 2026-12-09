@@ -1,9 +1,33 @@
 defmodule Aiur.Orchestrator.CommentWake.MergedPrCompletionTest do
   # Log capture is global; preserve the original module's serial execution.
   use Aiur.TestSupport
+  import ExUnit.CaptureLog
 
+  alias Aiur.GitHub.Labels
   alias Aiur.{Issue, TrackerIdentity}
   alias Aiur.Orchestrator.{CommentWake, MergeStateWriter, State}
+
+  defmodule TerminalLabelTracker do
+    def update_issue_state(id, "done", opts) do
+      send(self(), {:terminal_write, id, opts})
+      :ok
+    end
+
+    def add_label(_id, _label), do: :ok
+    def remove_label(_id, _label), do: :ok
+  end
+
+  defmodule LifecycleLabelTracker do
+    def update_issue_state(id, state, opts) do
+      labels = Keyword.get(opts, :test_labels, ["agent:rework", "agent:ci-wait", "agent:human-review"])
+      clear = Keyword.get(opts, :clear_terminal_state_labels, [])
+      label = "agent:#{state}"
+      Process.put({__MODULE__, id}, Enum.uniq([label | Enum.reject(labels, &(&1 in clear))]))
+      :ok
+    end
+
+    def labels(id), do: Process.get({__MODULE__, id})
+  end
 
   defp base_state do
     %State{
@@ -34,6 +58,78 @@ defmodule Aiur.Orchestrator.CommentWake.MergedPrCompletionTest do
   end
 
   describe "mark_pr_merged_issue_done/2" do
+    test "merged closing PR clears merge markers and does not alert on terminal success" do
+      issue = %Issue{id: "closed-42", identifier: "42", state: "human-review", labels: ["agent:merge-queued"], tracker_identity: tracker_identity("42")}
+      parent = self()
+
+      result =
+        CommentWake.mark_pr_merged_issue_done(base_state(), "42",
+          pr_body: "Closes #42",
+          fetch_issue_states_fun: fn ["42"] -> {:ok, [issue]} end,
+          tracker: TerminalLabelTracker,
+          update_issue_state_fun: fn id, target ->
+            MergeStateWriter.write_if_current(id, target,
+              fetch_issue_states_fun: fn ["42"] -> {:ok, [issue]} end,
+              tracker: TerminalLabelTracker
+            )
+          end,
+          emit_alert_fun: fn name, _opts -> send(parent, {:alert, name}) end,
+          open_pull_requests_fun: fn _identifier -> {:ok, []} end
+        )
+
+      assert result == base_state()
+      assert_received {:terminal_write, "42", opts}
+      cleared = Keyword.fetch!(opts, :clear_terminal_state_labels)
+      assert MapSet.subset?(MapSet.new(Labels.state_labels("agent") -- ["agent:done"]), MapSet.new(cleared))
+      assert "agent:merge-queued" in cleared
+      assert "agent:retrying" in cleared
+      refute "agent:done" in cleared
+      refute_received {:alert, "ticket.42.agent.attention.merge_terminal_write_failed"}
+    end
+
+    test "normal merge writer clears every stale lifecycle state before terminalizing" do
+      write_workflow_file!(Workflow.workflow_file_path(),
+        tracker_kind: "github",
+        tracker_repo: "owner/repo",
+        tracker_label_prefix: "agent"
+      )
+
+      issue = %Issue{
+        id: "7386",
+        identifier: "7386",
+        state: "rework",
+        labels: ["agent:rework", "agent:ci-wait", "agent:human-review"]
+      }
+
+      assert :ok =
+               MergeStateWriter.write_if_current("7386", "done",
+                 fetch_issue_states_fun: fn ["7386"] -> {:ok, [issue]} end,
+                 tracker: LifecycleLabelTracker,
+                 test_labels: issue.labels
+               )
+
+      assert LifecycleLabelTracker.labels("7386") == ["agent:done"]
+    end
+
+    test "merged ticket reconciler clears every stale lifecycle state before terminalizing" do
+      write_workflow_file!(Workflow.workflow_file_path(),
+        tracker_kind: "github",
+        tracker_repo: "owner/repo",
+        tracker_label_prefix: "agent"
+      )
+
+      assert :ok =
+               MergeStateWriter.write_reconciler_transition(
+                 "7386",
+                 "done",
+                 "rework",
+                 tracker: LifecycleLabelTracker,
+                 test_labels: ["agent:rework", "agent:ci-wait", "agent:human-review"]
+               )
+
+      assert LifecycleLabelTracker.labels("7386") == ["agent:done"]
+    end
+
     test "skips terminal writes when the fetched issue belongs to another GitHub label prefix" do
       write_workflow_file!(Workflow.workflow_file_path(),
         tracker_kind: "github",
@@ -75,6 +171,43 @@ defmodule Aiur.Orchestrator.CommentWake.MergedPrCompletionTest do
         CommentWake.mark_pr_merged_issue_done(state, "424242", pr_body: "Closes #424242", open_pull_requests_fun: fn _identifier -> {:ok, []} end)
 
       assert result == state
+    end
+
+    test "a merged PR terminalizes a ticket that is mid-flap in in-progress" do
+      issue = %Issue{
+        id: "issue-mid-flap",
+        identifier: "42",
+        state: "in-progress",
+        tracker_identity: tracker_identity("42")
+      }
+
+      state = %{
+        base_state()
+        | running: %{
+            issue.id => %{pid: nil, ref: nil, identifier: issue.identifier, issue: issue}
+          }
+      }
+
+      parent = self()
+
+      result =
+        CommentWake.mark_pr_merged_issue_done(state, issue.identifier,
+          pr_body: "Closes #42",
+          target_state: "done",
+          update_issue_state_fun: fn "42", "done" ->
+            send(parent, {:terminal_target, "agent:done"})
+            :ok
+          end,
+          clear_session_handle_fun: fn _identifier -> :ok end,
+          observe_membership_fun: fn _identity, :completed -> :ok end,
+          set_terminal_verification_pending_fun: fn _identity, false -> :ok end,
+          terminate_running_issue_fun: fn current, issue_id, true -> %{current | running: Map.delete(current.running, issue_id)} end,
+          merger_allowed_fun: fn _login -> true end,
+          open_pull_requests_fun: fn _identifier -> {:ok, []} end
+        )
+
+      assert_received {:terminal_target, "agent:done"}
+      refute Map.has_key?(result.running, issue.id)
     end
 
     test "records completed membership before terminating a merged running issue" do

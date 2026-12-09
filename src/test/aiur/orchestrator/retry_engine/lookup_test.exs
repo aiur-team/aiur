@@ -3,12 +3,42 @@ Code.require_file("fixture.ex", __DIR__)
 defmodule Aiur.Orchestrator.RetryEngine.LookupTest do
   use Aiur.TestSupport
 
+  alias Aiur.Handoff.Fallback
   alias Aiur.Issue
   alias Aiur.Orchestrator.{EventTopics, RetryEngine, RuntimeWatchdog}
   alias Aiur.Orchestrator.State
   import Aiur.RetryEngineFixture, only: [tracker_identity: 1]
 
   describe "handle_retry_issue_lookup/6" do
+    test "handoff fallback marker survives scheduling and forces a fresh state lookup" do
+      stale = %Issue{id: "issue-handoff", identifier: "MT-HANDOFF", state: "in-progress"}
+      moved = %{stale | state: "ci-wait"}
+      queued = Fallback.resume(%State{}, %{"issue_id" => stale.id, "identifier" => stale.identifier, "issue" => %{"state" => stale.state}})
+      retry = queued.retry_attempts[stale.id]
+
+      assert {:ok, attempt, metadata, popped} = RetryEngine.pop_retry_attempt_state(queued, stale.id, retry.retry_token)
+      assert metadata.handoff_fallback
+
+      parent = self()
+
+      assert {:noreply, released} =
+               RetryEngine.handle_retry_issue(popped, stale.id, attempt, metadata,
+                 ensure_tracker_preflight_fun: fn state -> {:ok, state} end,
+                 fetch_candidate_issues_fun: fn ->
+                   send(parent, :stale_candidates_used)
+                   {:ok, [stale]}
+                 end,
+                 fetch_issue_states_by_ids_fun: fn [id] ->
+                   send(parent, {:fresh_lookup, id})
+                   {:ok, [moved]}
+                 end
+               )
+
+      assert_receive {:fresh_lookup, "issue-handoff"}, 1_000
+      refute_received :stale_candidates_used
+      refute MapSet.member?(released.claimed, stale.id)
+    end
+
     test "preserves the running rework head and stalled alert through queued retry dispatch" do
       parent = self()
       issue = %Issue{id: "issue-rework-retry", identifier: "MT-REWORK-RETRY", title: "Rework retry", state: "rework"}
@@ -67,6 +97,46 @@ defmodule Aiur.Orchestrator.RetryEngine.LookupTest do
                )
 
       assert_receive {:rework_retry_baseline, "head-before-run"}, 1000
+    end
+
+    test "clears recovered outage metadata before retry dispatch" do
+      parent = self()
+      issue = %Issue{id: "issue-outage-recovered", identifier: "MT-OUTAGE-RECOVERED", title: "Recovered outage", state: "in-progress", dispatch_authorized?: true}
+
+      write_workflow_file!(Aiur.Workflow.workflow_file_path(),
+        tracker_kind: "memory",
+        tracker_active_states: ["todo", "in-progress", "rework"],
+        opencode_command: System.find_executable("true")
+      )
+
+      Application.put_env(:aiur, :memory_tracker_recipient, self())
+
+      metadata = %{
+        identifier: issue.identifier,
+        outage_since_ms: 1,
+        outage_alerted?: true,
+        outage_attempt: 7
+      }
+
+      assert {:noreply, next} =
+               RetryEngine.handle_retry_issue_lookup(
+                 issue,
+                 %State{claimed: MapSet.new([issue.id]), max_concurrent_agents: 1, effective_concurrent_agents: 1, session_max_concurrent_agents: 1},
+                 issue.id,
+                 1,
+                 metadata,
+                 terminal_states: MapSet.new(["done"]),
+                 dispatch_fun: fn state, _issue, _attempt, _host, dispatch_opts ->
+                   send(parent, {:outage_dispatch_opts, dispatch_opts})
+                   put_in(state.running[issue.id], %{pid: parent})
+                 end
+               )
+
+      assert_receive {:outage_dispatch_opts, dispatch_opts}, 1_000
+      refute Keyword.has_key?(dispatch_opts, :outage_since_ms)
+      refute Keyword.has_key?(dispatch_opts, :outage_alerted?)
+      refute Keyword.has_key?(dispatch_opts, :outage_attempt)
+      assert next.running[issue.id].pid == parent
     end
 
     test "preserves the running rework head and stalled alert through failure retry dispatch" do

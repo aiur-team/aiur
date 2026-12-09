@@ -1,0 +1,10 @@
+tracker:
+  active_states:
+    - Todo
+  github:
+    repo: example/project
+    label_prefix: agent
+  linear:
+    project_slug: demo
+hooks_file: hooks.yml
+prompt_file: prompt.md

@@ -5,13 +5,14 @@ defmodule Aiur.Orchestrator.CiLifecycle.Poll do
 
   alias Aiur.CIApprovalStore
   alias Aiur.Events.GithubCIPoller
-  alias Aiur.GitHub.{CIPollBatch, Client, MergeQueue}
-  alias Aiur.Issue
+  alias Aiur.GitHub.{CIPollBatch, Client}
+  alias Aiur.{Issue, LandingWatch.FlakeRecorder}
   alias Aiur.Orchestrator.CiLifecycle
+  alias Aiur.Orchestrator.CiLifecycle.CancelledMergeGroup
   alias Aiur.Orchestrator.CiLifecycle.Outcome
   alias Aiur.Orchestrator.CiLifecycle.ParkedReadyAlert
+  alias Aiur.Orchestrator.CiLifecycle.{PhaseShadow, PollRetryEvidence, ResultProjection}
   alias Aiur.Orchestrator.CiLifecycle.PrLessReview
-  alias Aiur.Orchestrator.CiLifecycle.ResultProjection
   alias Aiur.Orchestrator.CiLifecycle.Transition
   alias Aiur.Orchestrator.DraftAlertLifecycle
   alias Aiur.Orchestrator.IssueSync
@@ -24,7 +25,6 @@ defmodule Aiur.Orchestrator.CiLifecycle.Poll do
   require Logger
 
   @ci_wait_state "ci-wait"
-
   @human_review_state "human-review"
 
   @ci_poll_states [@ci_wait_state, @human_review_state]
@@ -36,12 +36,14 @@ defmodule Aiur.Orchestrator.CiLifecycle.Poll do
     generations = Map.new(state.running, fn {id, entry} -> {id, ci_generation(entry)} end)
     {baseline, invalidations} = {state.ci_lifecycle, Map.get(state.ci_lifecycle, :base_repair_invalidations, %{})}
 
-    launch.(state, :ci_poll, fn -> fetch_ci_poll(cache, invalidations, opts) end, fn current, result ->
+    launch.(state, :ci_poll, fn -> fetch_ci_poll(cache, invalidations, baseline, opts) end, fn current, result ->
       current |> apply_ci_poll(result, generations, baseline, opts) |> continue.()
     end)
   end
 
-  defp fetch_ci_poll(cache, invalidations, opts) do
+  defp fetch_ci_poll(cache, invalidations, baseline, opts) do
+    GithubCIPoller.schedule_retry_evidence(opts, &FlakeRecorder.record_suspected/5)
+
     case fetch_ci_issues(cache, opts) do
       {:ok, issues, cache} ->
         issues_by_target = ci_issues_by_target(issues)
@@ -49,7 +51,10 @@ defmodule Aiur.Orchestrator.CiLifecycle.Poll do
         poll_opts = Keyword.put(opts, :base_repair_invalidations, invalidations)
         poller = Keyword.get(opts, :ci_poller, &GithubCIPoller.poll/2)
 
-        observation = observe_ci_targets(targets, issues_by_target, poll_opts, poller)
+        observation =
+          observe_ci_targets(targets, issues_by_target, poll_opts, poller)
+          |> CancelledMergeGroup.annotate(baseline, poll_opts)
+          |> PollRetryEvidence.observe(baseline, poll_opts)
 
         {:ok, issues, cache, observation}
 
@@ -132,6 +137,7 @@ defmodule Aiur.Orchestrator.CiLifecycle.Poll do
     |> note_ci_poll_connectivity(targets, errors)
     |> log_ci_poll_errors(errors)
     |> record_conflict_streaks(results, issues_by_target)
+    |> PhaseShadow.observe(results, issues_by_target)
     |> apply_ci_poll_results(results, issues_by_target, opts)
     |> RestackScheduler.reconcile(Map.values(issues_by_target))
     |> retry_ci_poll_on_errors(errors)
@@ -298,8 +304,7 @@ defmodule Aiur.Orchestrator.CiLifecycle.Poll do
     end
   end
 
-  defp ensure_ci_poll_timestamp(%{last_ci_poll_started_at_ms: nil} = state),
-    do: %{state | last_ci_poll_started_at_ms: System.monotonic_time(:millisecond)}
+  defp ensure_ci_poll_timestamp(%{last_ci_poll_started_at_ms: nil} = state), do: %{state | last_ci_poll_started_at_ms: System.monotonic_time(:millisecond)}
 
   defp ensure_ci_poll_timestamp(state), do: state
 
@@ -378,6 +383,7 @@ defmodule Aiur.Orchestrator.CiLifecycle.Poll do
         else
           result = classify_merge_queue_departure(state, issue, result)
           result = confirm_conflict_streak(state, issue, result)
+          result = GithubCIPoller.settle_early_failure(result, Transition.effective_ci_state(issue) == @ci_wait_state)
           ProgressStore.ci_identity(CiLifecycle.ci_target_for_issue(issue), result)
 
           state
@@ -411,12 +417,7 @@ defmodule Aiur.Orchestrator.CiLifecycle.Poll do
   defp classify_merge_queue_departure(state, issue, result) do
     target = CiLifecycle.ci_target_for_issue(issue)
     previous = get_in(state.ci_lifecycle, [:poll_cache, target])
-
-    if MergeQueue.failed_entry_dropped?(result, previous) do
-      Map.merge(result, %{decision: :failed, pending_reason: :merge_queue_dropped, failures: [%{name: "merge queue", kind: "merge_queue", result: "dropped after queue checks"}]})
-    else
-      result
-    end
+    CancelledMergeGroup.classify_departure(result, previous)
   end
 
   # ---- Parked-ready recovery alert ------------------------------------------

@@ -2,7 +2,7 @@ defmodule Aiur.LandingWatch.LandingReconciliation do
   @moduledoc false
 
   alias Aiur.GitHub.CiReadiness
-  alias Aiur.LandingWatch.{Classifier, LocalRead, MergeGroups, MergeQueueWatchdog}
+  alias Aiur.LandingWatch.{Classifier, LocalRead, MergeGroups, MergeQueueHead, MergeQueueWatchdog}
 
   @spec process([map()], keyword(), ([map()], keyword() -> term())) :: :ok | {:error, term()}
   def process(observations, opts, process_all_fun) do
@@ -31,7 +31,9 @@ defmodule Aiur.LandingWatch.LandingReconciliation do
       |> Keyword.put(:completed_merge_group_runs, evidence[:runs] || [])
       |> Keyword.put(:all_observations, evidence[:observations] || observations)
 
-    MergeQueueWatchdog.after_reconcile(result, reconcile, observations, watchdog_opts)
+    prior = MergeQueueWatchdog.after_reconcile(result, reconcile, observations, watchdog_opts)
+    head = MergeQueueHead.reconcile(observations, prior == :ok, opts)
+    with :ok <- prior, do: head
   end
 
   defp read_evidence(ref) do

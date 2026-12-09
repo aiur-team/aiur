@@ -1,5 +1,11 @@
 # Fragment of the assembled `gh` guard (Aiur.AgentGitHubGuard.Script); not a standalone script.
 budget_command() {
+  if [ -n "${AIUR_GITHUB_BUDGET_SOCKET:-}" ] && [ -x "$(dirname "$budget_broker")/aiur-github-budget-socket" ]; then
+    python3 -I "$(dirname "$budget_broker")/aiur-github-budget-socket" "$AIUR_GITHUB_BUDGET_SOCKET" "$@" --db "$budget_db" --token-key "$budget_key" --identity-key "$budget_identity_key"
+    budget_socket_status=$?
+    if [ "$budget_socket_status" -ne 75 ]; then return "$budget_socket_status"; fi
+    printf '%s\n' 'aiur: daemon GitHub budget socket unavailable; falling back to per-host ledger' >&2
+  fi
   if [ -n "$budget_identity_key" ]; then
     python3 -I "$budget_broker" "$@" --db "$budget_db" --token-key "$budget_key" --identity-key "$budget_identity_key"
   else
@@ -90,6 +96,16 @@ PY
 budget_acquire() {
   [ "$budget_enabled" -eq 1 ] || return 0
 
+  # Lease contention is allowed to use the governed call's full deadline; a
+  # short admission cutoff turns ordinary parallel work into needless retries.
+  # Keep a lower override for deterministic tests of the named busy failure.
+  budget_waited_ms=0
+  budget_wait_limit_ms=${AIUR_GITHUB_ADMISSION_WAIT_MS:-120000}
+  case "$budget_wait_limit_ms" in
+    ''|*[!0-9]*) budget_wait_limit_ms=120000 ;;
+  esac
+  if [ "$budget_wait_limit_ms" -gt 120000 ]; then budget_wait_limit_ms=120000; fi
+
   # Free endpoints (the shared EndpointPolicy table marks only `rate_limit`
   # non-billable) are still admitted and leased for ordering, but their
   # admission row must be recorded non-billable so the ledger never reports
@@ -159,6 +175,11 @@ budget_acquire() {
       unset budget_failure
       return 75
     fi
+    case "$budget_result" in
+      *"daemon GitHub budget socket unavailable; falling back to per-host ledger"*)
+        printf '%s\n' 'aiur: daemon GitHub budget socket unavailable; falling back to per-host ledger' >&2
+        ;;
+    esac
     unset budget_ignore_flag budget_cache_flags
 
     # The broker's response is the last non-empty line of its output. Stderr is
@@ -218,13 +239,25 @@ budget_acquire() {
         # An actor-ceiling hold is `wait actor <ms>`; the `actor` token is the
         # Elixir side's cue for the hold reason and is not part of the delay.
         budget_wait_ms=${budget_wait_ms#actor }
+        if [ "$budget_waited_ms" -ge "$budget_wait_limit_ms" ]; then
+          printf 'aiur: GitHub budget broker busy; admission wait exceeded %sms\n' "$budget_wait_limit_ms" >&2
+          return 75
+        fi
+        budget_remaining_ms=$((budget_wait_limit_ms - budget_waited_ms))
+        case "$budget_wait_ms" in
+          ''|*[!0-9]*) ;;
+          *) [ "$budget_wait_ms" -le "$budget_remaining_ms" ] || budget_wait_ms=$budget_remaining_ms ;;
+        esac
         if ! budget_sleep_ms "$budget_wait_ms"; then
           printf '%s\n' 'aiur: GitHub budget broker returned an invalid or unusable wait response' >&2
           return 75
         fi
         case "$budget_wait_ms" in
           ''|*[!0-9]*) ;;
-          *) cache_claim_waited_ms=$((cache_claim_waited_ms + budget_wait_ms)) ;;
+          *)
+            budget_waited_ms=$((budget_waited_ms + budget_wait_ms))
+            cache_claim_waited_ms=$((cache_claim_waited_ms + budget_wait_ms))
+            ;;
         esac
         # Patience spent. The leader may have died between claiming the resource
         # and answering for it, and a follower that waits forever on a dead
@@ -443,13 +476,18 @@ budget_start_renewal() {
   budget_renew_interval=$((budget_lease_ttl_ms / 3 / 1000))
   [ "$budget_renew_interval" -gt 0 ] || budget_renew_interval=1
 
+  # The renewer stops with the call that owns the lease. A call killed before its
+  # release (a deadline, a killed agent) left this loop renewing forever, and two
+  # such leases filled the token's `pulls` slots for every daemon and agent.
+  # `$$` in the subshell is the owning shell's pid.
+  budget_renewal_owner=$$
   (
-    while sleep "$budget_renew_interval"; do
+    while sleep "$budget_renew_interval" && kill -0 "$budget_renewal_owner" 2>/dev/null; do
       budget_command renew --lease-id "$budget_lease" --lease-ttl-ms "$budget_lease_ttl_ms" >/dev/null 2>&1 || exit 0
     done
   ) >/dev/null 2>&1 &
   budget_renewal_pid=$!
-  unset budget_renew_interval
+  unset budget_renew_interval budget_renewal_owner
 }
 
 budget_hold() {

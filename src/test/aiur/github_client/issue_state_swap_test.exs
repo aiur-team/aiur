@@ -65,6 +65,10 @@ defmodule Aiur.GitHub.Client.IssueStateSwapTest do
           {:delete, 4} ->
             assert req.url =~ "sym:todo" or req.url =~ "sym%3Atodo"
             {:ok, %{status: 200}}
+
+          {:get, 5} ->
+            assert req.url =~ "/issues/42"
+            open_issue_response(["sym:paused", "sym:rework", "sym:watch"])
         end
       end
 
@@ -106,13 +110,32 @@ defmodule Aiur.GitHub.Client.IssueStateSwapTest do
             assert req.url == "https://api.github.com/graphql"
             review_threads_page_response([])
 
+          {:get, 3} ->
+            flunk("fresh handoff mergeability query must precede base ancestry")
+
+          {:post, 3} ->
+            assert req.url == "https://api.github.com/graphql"
+            assert req.body["query"] =~ "AiurHumanReviewHandoffMergeability"
+
+            {:ok,
+             %{
+               status: 200,
+               body: %{
+                 "data" => %{
+                   "repository" => %{
+                     "pullRequest" => %{"headRefOid" => @tested_head, "mergeable" => "MERGEABLE"}
+                   }
+                 }
+               }
+             }}
+
           # The swap adds first: the active-label add re-checks the issue, then
           # POSTs the new label, then removes the old one (#2420).
-          {:get, 3} ->
+          {:get, 4} ->
             assert req.url =~ "/compare/main...#{@tested_head}"
             {:ok, %{status: 200, body: %{"status" => "ahead"}}}
 
-          {:get, 4} ->
+          {:get, 5} ->
             assert req.url =~ "/issues/42"
 
             {:ok,
@@ -124,17 +147,21 @@ defmodule Aiur.GitHub.Client.IssueStateSwapTest do
                }
              }}
 
-          {:post, 5} ->
+          {:post, 6} ->
             assert req.body == %{"labels" => ["sym:human-review"]}
             {:ok, %{status: 200}}
 
-          {:get, 6} ->
+          {:get, 7} ->
             assert req.url =~ "/issues/42"
             open_issue_response(["sym:in-progress", "sym:human-review"])
 
-          {:delete, 7} ->
+          {:delete, 8} ->
             assert req.url =~ "sym:in-progress" or req.url =~ "sym%3Ain-progress"
             {:ok, %{status: 200}}
+
+          {:get, 9} ->
+            assert req.url =~ "/issues/42"
+            open_issue_response(["sym:human-review"])
         end
       end
 

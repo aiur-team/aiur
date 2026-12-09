@@ -2,7 +2,7 @@ defmodule Aiur.Orchestrator.OptimisticGuardEffects do
   @moduledoc "Reconciles optimistic failure policy and journals resumable park effects."
   require Logger
   alias Aiur.{BuildQueue, CodeHost, Config}
-  alias Aiur.Orchestrator.{OptimisticGuard, OptimisticGuardObservations, OptimisticLedger, PauseResume, State, TicketTransition, TrackerTasks}
+  alias Aiur.Orchestrator.{OptimisticGuard, OptimisticGuardObservations, OptimisticLedger, PauseGuard, PauseResume, State, TicketTransition, TrackerTasks}
 
   @spec reconcile(State.t(), keyword()) :: State.t()
   def reconcile(state, opts \\ []) do
@@ -139,7 +139,7 @@ defmodule Aiur.Orchestrator.OptimisticGuardEffects do
       facts["pause_complete"] == true ->
         {state, true}
 
-      state.globally_paused ->
+      PauseGuard.paused?(state) ->
         {state, false}
 
       inactive?(entry) ->
@@ -321,9 +321,15 @@ defmodule Aiur.Orchestrator.OptimisticGuardEffects do
 
   defp recovery_ready?(row, observations, issue, prefix) do
     marker = prefix <> ":parked"
-    failed = Enum.any?(row["blockers"], fn blocker -> blocker["park_complete"] == true and blocker_recovered?(observations[blocker["id"]]) end)
+    failed = Enum.any?(row["blockers"], fn blocker -> blocker["park_complete"] == true and blocker_released?(row, blocker, observations[blocker["id"]]) end)
     no_other_hold? = not independent_hold?(issue, marker, prefix)
     marker not in issue.labels or (failed and no_other_hold?)
+  end
+
+  # A park naming the ticket itself or a closed blocker can never clear on its own (#8751).
+  defp blocker_released?(row, blocker, observation) do
+    to_string(blocker["id"]) == to_string(row["ticket"]) or blocker_recovered?(observation) or
+      match?(%{confirmed?: true, issue_open?: false}, observation)
   end
 
   defp blocker_recovered?(%{confirmed?: true, issue_open?: false, state_reason: reason}) when reason in [:completed, "completed"], do: true

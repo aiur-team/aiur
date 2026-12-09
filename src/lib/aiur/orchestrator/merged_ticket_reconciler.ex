@@ -28,10 +28,12 @@ defmodule Aiur.Orchestrator.MergedTicketReconciler do
   block `done`: an abandoned draft must not pin its ticket out of its terminal
   state. A failed open-PR lookup never closes the ticket.
   """
-  alias Aiur.{Alerts, Issue, RecentMerge, RecentMergeStore}
+  alias Aiur.Commands
+  alias Aiur.{Issue, RecentMerge, RecentMergeStore, Signal}
 
   alias Aiur.Orchestrator.{
     Lifecycle,
+    MergeClosingEvidence,
     MergeStateWriter,
     OptimisticLedger,
     PushRouting,
@@ -41,10 +43,12 @@ defmodule Aiur.Orchestrator.MergedTicketReconciler do
   }
 
   alias Aiur.Orchestrator.MergedTicketReconciler.{
-    ClosedRepair,
+    EvidenceRefresh,
     NonClosingMerge,
     OpenPullRequestTarget
   }
+
+  alias Aiur.Orchestrator.MergedTicketReconciler.OutcomeGate, as: OutcomeGateReconciler
 
   require Logger
 
@@ -52,9 +56,7 @@ defmodule Aiur.Orchestrator.MergedTicketReconciler do
   # ticket has had a full day to be reopened deliberately.
   @stale_merge_after_seconds 24 * 60 * 60
 
-  # An idle draft only stops blocking `done` after a longer window than merge
-  # staleness: live parallel work can sit idle for days.
-
+  @hold_retry_seconds 300
   @spec reconcile(State.t(), [Issue.t()], keyword()) :: {State.t(), [Issue.t()]}
   def reconcile(state, issues, opts \\ [])
 
@@ -62,7 +64,9 @@ defmodule Aiur.Orchestrator.MergedTicketReconciler do
     recent_merges_fun = Keyword.get(opts, :recent_merges_fun, &RecentMergeStore.list/0)
     now_fun = Keyword.get(opts, :now_fun, &DateTime.utc_now/0)
     now = now_fun.()
-    merges = recent_merges_fun.()
+    merges = Enum.filter(recent_merges_fun.(), &MergeClosingEvidence.integration_merge?(Map.get(&1, :base_ref)))
+    {state, merges} = EvidenceRefresh.refresh(state, merges, issues, now, opts)
+    opts = Keyword.put(opts, :hold_retry_due_fun, &hold_retry_due?(state, &1, now))
 
     {state, retained} =
       Enum.reduce(issues, {state, []}, fn issue, {state_acc, retained} ->
@@ -75,33 +79,27 @@ defmodule Aiur.Orchestrator.MergedTicketReconciler do
         end
       end)
 
-    repair_recent_closed_tickets(state, issues, merges, now, opts)
+    OutcomeGateReconciler.reconcile_closed(
+      state,
+      issues,
+      merges,
+      now,
+      opts,
+      %{
+        merged_ticket_target: &merged_ticket_target/2,
+        failed: &emit_failed_alert/5,
+        reconciled: &emit_reconciled_alert/5,
+        record: &record_reconciled/3
+      }
+    )
     |> then(fn state -> {state, Enum.reverse(retained)} end)
   end
 
   def reconcile(%State{} = state, _issues, _opts), do: {state, []}
 
-  defp repair_recent_closed_tickets(state, issues, merges, now, opts) do
-    ClosedRepair.reconcile(state, issues, merges, now, opts, &record_reconciled(&1, &2, &3), &repair_closed_issue(&1, &2, &3, &4))
-  end
-
-  defp repair_closed_issue(state, issue, merge, opts) do
-    update =
-      Keyword.get(opts, :update_issue_state_fun, fn identifier, target, expected ->
-        MergeStateWriter.write_reconciler_transition(identifier, target, expected, opts)
-      end)
-
-    case update.(issue.identifier, "done", :none) do
-      :ok ->
-        emit_reconciled_alert(issue, merge, 0, 0, opts)
-        record_reconciled(state, issue, merge)
-
-      {:error, reason} ->
-        emit_failed_alert(state, issue, merge, reason, opts)
-    end
-  end
-
   defp reconcile_merged_ticket(state, %Issue{} = issue, merge, opts, retained) do
+    Commands.notify_override_merge(issue.identifier)
+
     unless NonClosingMerge.reference_only?(issue, merge, opts) do
       close_ledger = Keyword.get(opts, :close_optimistic_ledger_fun, &OptimisticLedger.close/3)
       close_ledger.(issue.identifier, :merged, System.system_time(:millisecond))
@@ -129,6 +127,9 @@ defmodule Aiur.Orchestrator.MergedTicketReconciler do
   defp reconcile_merged_ticket(state, issue, _merge, _opts, retained),
     do: {state, [issue | retained]}
 
+  defp start_merged_transition(state, issue, merge, opts, {:ok, {:outcome_gate, "human-review"}}),
+    do: OutcomeGateReconciler.start_handoff(state, issue, merge, opts, &emit_failed_alert/5)
+
   defp start_merged_transition(state, issue, merge, opts, {:ok, target}) do
     input = Reconciler.issue_input(state, issue.id)
 
@@ -141,9 +142,7 @@ defmodule Aiur.Orchestrator.MergedTicketReconciler do
       state,
       {:merged_reconcile, issue.id},
       fn ->
-        if target == "needs-triage",
-          do: NonClosingMerge.write_target(issue, merge, expected_state(issue), opts, update),
-          else: update.(issue.identifier, target, expected_state(issue))
+        update.(issue.identifier, target, expected_state(issue))
       end,
       fn current, result ->
         if Reconciler.issue_input(current, issue.id) == input do
@@ -163,20 +162,9 @@ defmodule Aiur.Orchestrator.MergedTicketReconciler do
       Keyword.put(opts, :update_issue_state_fun, fn _identifier, _target, _expected -> result end)
 
     {state, _retained} =
-      cond do
-        target == "done" ->
-          reconcile_merged_ticket_to_done(state, issue, merge, opts, [])
-
-        target == "needs-triage" ->
-          if result == :ok do
-            {record_reference_triage(state, issue, merge, opts), []}
-          else
-            {emit_failed_alert(state, issue, merge, result, opts), [issue]}
-          end
-
-        true ->
-          reconcile_merged_ticket_remaining_open(state, issue, merge, target, opts, [])
-      end
+      if target == "done",
+        do: reconcile_merged_ticket_to_done(state, issue, merge, opts, []),
+        else: reconcile_merged_ticket_remaining_open(state, issue, merge, target, opts, [])
 
     if result == :ok, do: Lifecycle.wake_tick(state), else: state
   end
@@ -190,15 +178,12 @@ defmodule Aiur.Orchestrator.MergedTicketReconciler do
   end
 
   defp reconcile_closing_merge_ticket(state, issue, merge, opts, retained) do
-    case merged_ticket_target_for_issue(issue, opts) do
+    case OutcomeGateReconciler.target_for_issue(issue, opts, &closed_without_state_label?/1, &merged_ticket_target/2) do
+      {:ok, {:outcome_gate, "human-review"}} ->
+        reconcile_outcome_gate_held(state, issue, merge, opts, retained)
+
       {:ok, "done"} ->
         reconcile_merged_ticket_to_done(state, issue, merge, opts, retained)
-
-      {:ok, "needs-triage"} ->
-        case NonClosingMerge.write_target(issue, merge, issue.state, opts, NonClosingMerge.update_issue_state_fun(opts)) do
-          :ok -> {record_reconciled(state, issue, merge), retained}
-          {:error, reason} -> {emit_failed_alert(state, issue, merge, reason, opts), [issue | retained]}
-        end
 
       {:ok, target} when target in ["rework", "ci-wait", "human-review"] ->
         reconcile_merged_ticket_remaining_open(state, issue, merge, target, opts, retained)
@@ -212,28 +197,23 @@ defmodule Aiur.Orchestrator.MergedTicketReconciler do
     end
   end
 
+  defp reconcile_outcome_gate_held(state, issue, merge, opts, retained) do
+    OutcomeGateReconciler.hold_open(state, issue, merge, opts, retained, &emit_failed_alert/5)
+  end
+
   defp reconcile_reference_only_ticket(state, issue, merge, opts, retained) do
     case NonClosingMerge.write_target(issue, merge, issue.state, opts, NonClosingMerge.update_issue_state_fun(opts)) do
-      :ok ->
-        state = record_reference_triage(state, issue, merge, opts)
-        {state, retained}
-
-      {:error, reason} ->
-        state = emit_failed_alert(state, issue, merge, reason, opts)
-        {state, [issue | retained]}
+      :ok -> {record_reference_triage(state, issue, merge, opts), retained}
+      {:error, reason} -> {emit_failed_alert(state, issue, merge, reason, opts), [issue | retained]}
     end
   end
 
   defp record_reference_triage(state, issue, merge, opts),
     do: NonClosingMerge.record_triage(state, issue, merge, opts, &record_reconciled/3, &emit_failed_alert/5)
 
-  # Repair a physical close with a missing state label from its branch merge;
-  # other open PRs cannot make an already-closed issue dispatchable again.
-  defp merged_ticket_target_for_issue(%Issue{} = issue, opts) do
-    if closed_without_state_label?(issue), do: {:ok, "done"}, else: merged_ticket_target(issue.identifier, opts)
-  end
+  defp merged_ticket_target_for_issue(%Issue{} = issue, opts),
+    do: OutcomeGateReconciler.target_for_issue(issue, opts, &closed_without_state_label?/1, &merged_ticket_target/2)
 
-  # The merge closed the ticket's last open PR: no other PR remains, so the
   defp reconcile_merged_ticket_to_done(state, %Issue{} = issue, merge, opts, retained) do
     update_issue_state_fun =
       Keyword.get(opts, :update_issue_state_fun, fn identifier, state_name, expected_state ->
@@ -249,6 +229,8 @@ defmodule Aiur.Orchestrator.MergedTicketReconciler do
             state,
             issue.identifier,
             Keyword.merge(merged_ticket_opts(merge, opts),
+              completed_issue: issue,
+              recent_merge: merge,
               head_sha: merge.head_sha,
               pr_number: merge.number
             )
@@ -266,15 +248,7 @@ defmodule Aiur.Orchestrator.MergedTicketReconciler do
     end
   end
 
-  # A second (or later) open PR for the same ticket survives the merge, so the
-  # ticket must NOT be terminalized: its remaining PR's review findings have to
-  # stay dispatchable. Route to rework when any remaining PR has unresolved
-  # review findings, otherwise to human-review. The reconciliation is still
-  # recorded so this merged PR does not re-fire every poll, and the ticket is
-  # not retained as a dispatch candidate this cycle — the normal poll picks it
-  # up in its new state next cycle. No terminal teardown runs: the ticket is
-  # still active, so dependents stay blocked on it and no session handle is
-  # cleared.
+  # A surviving PR keeps the ticket active and its findings dispatchable.
   defp reconcile_merged_ticket_remaining_open(
          state,
          %Issue{} = issue,
@@ -324,7 +298,7 @@ defmodule Aiur.Orchestrator.MergedTicketReconciler do
       target_state: "done"
     ]
 
-    base = Keyword.merge(base, Keyword.take(opts, [:merger_allowed_fun]))
+    base = Keyword.merge(base, opts |> Keyword.drop([:update_issue_state_fun, :target_state]))
 
     if attributed_merger?(merged_by) do
       Keyword.put(base, :merged_by_login, merged_by)
@@ -343,17 +317,16 @@ defmodule Aiur.Orchestrator.MergedTicketReconciler do
          opts
        )
        when is_binary(identifier) and is_list(merges) do
-    Enum.find(merges, fn
-      %RecentMerge{} = merge ->
-        (identifier in RecentMerge.closing_issue_identifiers(merge) or
-           (closed_without_state_label?(issue) and merge.ticket_id == identifier) or
-           NonClosingMerge.triage_due?(issue, merge, opts)) and
-          not stale_merge?(merge, now) and
-          not already_reconciled?(state, issue, merge)
+    if hold_retry_due?(state, identifier, now) and not MergeStateWriter.foreign_issue?(issue) do
+      eligible =
+        Enum.filter(merges, fn
+          %RecentMerge{} = merge -> not stale_merge?(merge, now) and not already_reconciled?(state, issue, merge)
+          _ -> false
+        end)
 
-      _ ->
-        false
-    end)
+      Enum.find(eligible, &MergeClosingEvidence.closes?(&1, identifier)) ||
+        Enum.find(eligible, &NonClosingMerge.triage_due?(issue, &1, opts))
+    end
   end
 
   defp merged_pull_request_for(_state, _issue, _merges, _now, _opts), do: nil
@@ -389,7 +362,7 @@ defmodule Aiur.Orchestrator.MergedTicketReconciler do
   # with no dependents: this force-transitions a live ticket to `done`, and a
   # state change that consequential must never be invisible.
   defp emit_reconciled_alert(issue, merge, resumed, blocked_before, opts) do
-    emit_alert_fun = Keyword.get(opts, :emit_alert_fun, &Alerts.emit_system/2)
+    emit_alert_fun = Keyword.get(opts, :emit_alert_fun, &Signal.alert/2)
 
     emit_alert_fun.(
       "ticket.#{issue.identifier}.dependency.merged_blocker_reconciled",
@@ -419,7 +392,7 @@ defmodule Aiur.Orchestrator.MergedTicketReconciler do
   # dispatchable. Announced like the done path: a state write this consequential
   # must never be invisible.
   defp emit_remaining_open_alert(issue, merge, target, opts) do
-    emit_alert_fun = Keyword.get(opts, :emit_alert_fun, &Alerts.emit_system/2)
+    emit_alert_fun = Keyword.get(opts, :emit_alert_fun, &Signal.alert/2)
 
     emit_alert_fun.(
       "ticket.#{issue.identifier}.dependency.merged_pr_remaining_open",
@@ -433,21 +406,35 @@ defmodule Aiur.Orchestrator.MergedTicketReconciler do
     )
   end
 
-  # The transition retries on every poll while it keeps failing, so the alert
-  # is raised once per distinct failure and repeated only when the reason
-  # changes. Silence at zero dependents would hide a permanently stuck ticket.
-  # The failure covers every target the reconciler can pick: the done
-  # transition, a remaining-open-PR transition (rework/human-review), or the
-  # open-PR lookup itself — all of which keep the ticket active and undispatch
-  # it into a terminal state.
+  defp hold_retry_due?(state, identifier, now) do
+    case Map.get(state.merged_ticket_hold_retries, identifier) do
+      nil -> true
+      retry_at -> DateTime.compare(now, retry_at) != :lt
+    end
+  end
+
+  defp maybe_back_off_hold(state, key, reason, opts) do
+    now = Keyword.get(opts, :now_fun, &DateTime.utc_now/0).()
+
+    if retry_at = __MODULE__.ClosedRepair.retry_at(reason, now, @hold_retry_seconds) do
+      retries = Map.reject(state.merged_ticket_hold_retries, fn {_key, at} -> DateTime.compare(at, now) != :gt end)
+      %{state | merged_ticket_hold_retries: Map.put(retries, key, retry_at)}
+    else
+      state
+    end
+  end
+
+  # Raise an attention once per distinct failure while reconciliation retries.
   defp emit_failed_alert(state, issue, merge, reason, opts) do
     blockee_count = PushRouting.merged_ticket_blockee_count(state, issue.identifier)
-    signature = {reconciliation_key(issue, merge), inspect(reason)}
+    key = reconciliation_key(issue, merge)
+    state = maybe_back_off_hold(state, issue.identifier, reason, opts)
+    signature = {key, inspect(reason)}
 
     if MapSet.member?(state.merged_ticket_reconciliation_failures, signature) do
       state
     else
-      emit_alert_fun = Keyword.get(opts, :emit_alert_fun, &Alerts.emit_system/2)
+      emit_alert_fun = Keyword.get(opts, :emit_alert_fun, &Signal.alert/2)
 
       emit_alert_fun.(
         "ticket.#{issue.identifier}.agent.attention.merged_pr_reconciliation_failed",
@@ -474,18 +461,38 @@ defmodule Aiur.Orchestrator.MergedTicketReconciler do
   defp blocked_reason(0), do: "; no dependent agents are waiting on it"
   defp blocked_reason(count), do: "; #{count} dependent agent(s) remain paused"
 
-  defp fetch_merged_ticket_state({issue, merge, opts}),
-    do:
-      if(NonClosingMerge.reference_only?(issue, merge, opts),
-        do: {:ok, "needs-triage"},
-        else: merged_ticket_target_for_issue(issue, opts)
-      )
+  defp fetch_merged_ticket_state({issue, merge, opts}) do
+    if NonClosingMerge.reference_only?(issue, merge, opts) do
+      {:reference_only, issue.state}
+    else
+      merged_ticket_target_for_issue(issue, opts)
+    end
+  end
 
   defp apply_merged_ticket_state(current, result, {input, issue, merge, opts}) do
     if Reconciler.issue_input(current, issue.id) == input do
-      start_merged_transition(current, issue, merge, opts, result)
+      case result do
+        {:reference_only, _state} -> apply_reference_only_comment(current, issue, merge, opts)
+        _ -> start_merged_transition(current, issue, merge, opts, result)
+      end
     else
       Lifecycle.wake_tick(current)
     end
+  end
+
+  defp apply_reference_only_comment(state, issue, merge, opts) do
+    TrackerTasks.run(
+      state,
+      {:merged_reference_comment, issue.id},
+      fn ->
+        NonClosingMerge.write_target(issue, merge, issue.state, opts, NonClosingMerge.update_issue_state_fun(opts))
+      end,
+      fn current, result ->
+        case result do
+          :ok -> NonClosingMerge.record_triage(current, issue, merge, opts, &record_reconciled/3, &emit_failed_alert/5)
+          {:error, reason} -> emit_failed_alert(current, issue, merge, reason, opts)
+        end
+      end
+    )
   end
 end

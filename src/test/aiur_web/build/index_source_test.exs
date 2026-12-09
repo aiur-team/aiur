@@ -119,9 +119,23 @@ defmodule AiurWeb.Build.IndexSourceTest do
          name: nil, subscribe: fn -> :ok end, read: fn _, _, _ -> parts() end, daemon_read: fn _ -> %{state: "live", heartbeat_at: 1, observed_at: 2} end, daemon_timer: fn _, _, _ -> make_ref() end}
       )
 
-    opts = [server: pid, financial: {:ok, :context}, usage: UsageHang, freshness: FreshnessSpy, test_pid: self()]
+    opts = [server: pid, financial: {:ok, :context}, usage: UsageHang, usage_timeout: 60_000, freshness: FreshnessSpy, test_pid: self()]
     log = ExUnit.CaptureLog.capture_log(fn -> assert Read.safe_read(fn -> IndexSource.snapshot(opts) end) == {:error, :timeout} end)
     assert log =~ "build read timed out step=:usage done_ms=[index_window: "
+    drain_private()
+  end
+
+  # #8247: the usage step alone used to spend the whole 5 s cap and fail the snapshot.
+  test "a slow usage read leaves the snapshot inside its cap with usage marked as retrying" do
+    pid =
+      start_supervised!(
+        {Index,
+         name: nil, subscribe: fn -> :ok end, read: fn _, _, _ -> parts() end, daemon_read: fn _ -> %{state: "live", heartbeat_at: 1, observed_at: 2} end, daemon_timer: fn _, _, _ -> make_ref() end}
+      )
+
+    opts = [server: pid, financial: {:ok, :context}, usage: UsageHang, usage_timeout: 50, freshness: FreshnessSpy, test_pid: self()]
+    assert {:ok, snapshot} = Read.safe_read(fn -> IndexSource.snapshot(opts) end)
+    assert snapshot.usage == %{state: "unavailable", observed_at: nil, reason: "usage_read_timeout"}
     drain_private()
   end
 

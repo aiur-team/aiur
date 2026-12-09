@@ -1,8 +1,38 @@
+Code.require_file("../../support/build_home/queue_read_model_fixture.ex", __DIR__)
+
 defmodule Aiur.BuildOrder.IndexTest do
   use ExUnit.Case, async: true
   import Aiur.TestSupport.BuildHome.IndexParts
   alias Aiur.BuildOrder.{Epic, Index, Lifecycle, ProviderHealth}
-  alias AiurWeb.Build.Payload
+  alias Aiur.Heroicons
+  alias Aiur.Test.BuildHome.QueueReadModelFixture, as: Queue
+  alias AiurWeb.Build.{Payload, PlannedRows}
+
+  test "legacy feature epics without stored colors receive distinct palette hues" do
+    row = row(7)
+    feature = %{slug: "legacy", label: "Legacy", hue: 175, epics: [%{key: "first", label: "First"}, %{key: "second", label: "Second"}], from: row.created_at, to: :none, baseline: :none}
+    features = %{features: %{"legacy" => feature}, owners: %{}, also: %{}, health: health()}
+    p = parts([row])
+    p = put_in(p[:features], {:ok, features})
+
+    assert {:ok, index} = assemble(p)
+    assert index.lanes["first"].hue == 280
+    assert index.lanes["second"].hue == 170
+    assert index.lanes["first"].hue != index.lanes["second"].hue
+  end
+
+  test "legacy epic colours follow creation order, not day-of-month" do
+    # "early" starts on the 28th and "late" on the 3rd of the next month, so a
+    # raw DateTime struct comparison (day-of-month first) would order "late"
+    # first and recolour "early" as more features appear.
+    early = %{slug: "early", label: "Early", hue: 175, epics: [%{key: "f-early", label: "Early"}], from: ~U[2026-09-28 00:00:00Z], to: :none, baseline: :none}
+    late = %{slug: "late", label: "Late", hue: 175, epics: [%{key: "f-late", label: "Late"}], from: ~U[2026-10-03 00:00:00Z], to: :none, baseline: :none}
+    p = parts([row(7)]) |> put_in([:features], {:ok, %{features: %{"early" => early, "late" => late}, owners: %{}, also: %{}, health: health()}})
+
+    assert {:ok, index} = assemble(p)
+    assert index.lanes["f-early"].hue == 280
+    assert index.lanes["f-late"].hue == 170
+  end
 
   test "joins history facts, resolved membership, timing, edges and merged PR" do
     r = row(7, %{labels: ["bug", "complexity:2"], merged_at: ~U[2026-10-07 14:20:00Z], pr_number: 233, agent_model: "codex", agent_effort: "high"})
@@ -34,6 +64,7 @@ defmodule Aiur.BuildOrder.IndexTest do
     assert {:ok, index} = assemble(p)
     assert map_size(index.all) == 3
     assert index.sources.features.state == "unavailable"
+    assert index.feature_progress.reason == "states unavailable · planned count unavailable"
     assert index.all["12"].sec == "now"
 
     for {_id, row} <- index.all do
@@ -81,12 +112,33 @@ defmodule Aiur.BuildOrder.IndexTest do
     p = put_in(p, [:not_queued, :rows], [%{num: 4, sec: "nq", status: "open", ord: 4, cx: 3, pts: 3}])
     feature = fn slug, date -> %{slug: slug, label: slug, hue: 42, epics: [%{key: "f-#{slug}", label: slug}], from: date, to: :none, baseline: :none} end
     p = put_in(p, [:features], {:ok, %{features: %{"aaa" => feature.("aaa", ~U[2026-10-01 00:00:00Z]), "zzz" => feature.("zzz", ~U[2026-09-01 00:00:00Z])}, owners: %{}, also: %{}, health: health()}})
+    p = Map.put(p, :pack_metadata, %{"workstreams" => [%{"id" => "aaa", "icon" => "home", "summary" => "Feature summary", "wave" => "0b"}]})
     assert {:ok, index} = assemble(p)
     assert index.order == ~w(bugs design infra docs f-zzz f-aaa unsorted)
     design = __DIR__ |> Path.join("../../fixtures/build_home/live.json") |> File.read!() |> Jason.decode!()
     # E1: actual schema defaults must retain the frozen design catalogue.
-    for key <- ~w(bugs design infra docs), do: assert(Payload.scrub(index.epics[key]) == design["epics"][key])
-    assert index.epics["f-aaa"] == %{key: "f-aaa", label: "aaa", hue: 42, icon: "layers", feature: "aaa", temp: true}
+    for key <- ~w(bugs design infra docs) do
+      assert Payload.scrub(Map.delete(index.lanes[key], :svg)) |> Map.delete("hue") == Map.delete(design["lanes"][key], "hue")
+      assert index.lanes[key].svg =~ "<svg"
+    end
+
+    assert Enum.map(~w(bugs design infra docs), &index.lanes[&1].hue) == [8, 120, 55, 215]
+
+    assert index.lanes["f-aaa"] == %{
+             key: "f-aaa",
+             label: "aaa",
+             hue: 170,
+             icon: "home",
+             svg: Heroicons.svg("home"),
+             summary: "Feature summary",
+             wave: "0b",
+             feature: "aaa",
+             temp: true
+           }
+
+    assert index.features["aaa"].icon == "home"
+    assert index.features["aaa"].summary == "Feature summary"
+    assert index.features["aaa"].wave == "0b"
     assert index.counts == Map.new(index.order, &{&1, if(&1 == "unsorted", do: 4, else: 0)})
     assert index.all["4"].cx == 3 and index.all["4"].pts == 3
   end
@@ -96,6 +148,52 @@ defmodule Aiur.BuildOrder.IndexTest do
     p = put_in(p, [:not_queued, :rows], [%{num: 4, sec: "nq", status: "open", ord: 4, title: "Fresher", created: 123, cx: 3, pts: 3}])
     assert {:ok, %{all: %{"4" => t}}} = assemble(p)
     assert t.cx == 3 and t.pts == 3 and t.title == "Fresher" and t.created == 123
+  end
+
+  test "projects the lifecycle status and leaves unobserved disposition unknown" do
+    active = row(4, %{labels: ["agent:ci-wait"], lifecycle: %Lifecycle{state: :open}})
+    incomplete = row(5, %{labels: ["agent:todo"], labels_complete: false, lifecycle: %Lifecycle{state: :open}})
+    p = parts([active, incomplete]) |> put_in([:now, :rows], %{"4" => now_row(4), "5" => now_row(5)})
+
+    assert {:ok, %{all: %{"4" => projected, "5" => unknown}}} = assemble(p)
+    assert projected.lifecycle_status == "in_progress"
+    assert Payload.ticket(projected, "epoch", 1)["lifecycle_status"] == "in_progress"
+    refute Map.has_key?(Payload.scrub(projected), "lifecycle_status")
+    assert Map.fetch(unknown, :lifecycle_status) == {:ok, nil}
+  end
+
+  test "remaining work gives explicit holds precedence and includes ready queue members" do
+    open = %Lifecycle{state: :open}
+
+    p =
+      parts([
+        row(6, %{labels: ["status:open", "agent:parked"], lifecycle: open}),
+        row(7, %{labels: ["agent:queued"], lifecycle: open}),
+        row(8, %{labels: ["agent:queued"], lifecycle: open}),
+        row(9, %{labels: ["status:deferred", "agent:queued"], lifecycle: open}),
+        row(10, %{labels: ["agent:todo"], lifecycle: open, blocked_by: [%{owner: "acme", repository: "widgets", number: 6}]})
+      ])
+
+    queue = Queue.show([Queue.item(6), Queue.item(7, state: :ready, verdict: :ready), Queue.item(8), Queue.item(9, state: :ready, verdict: :ready)])
+
+    p =
+      p
+      |> Map.put(:planned, PlannedRows.build(queue, p.history, todo_label: "agent:todo"))
+      |> put_in([:open, Access.key(:tickets)], [open(11, ["agent:parked"])])
+
+    assert {:ok, %{all: rows} = index} = assemble(p)
+    assert rows["6"].lifecycle_status == "open"
+    assert rows["7"].lifecycle_status == "deferred"
+
+    data = index |> Index.base() |> Index.window("Etc/UTC", now())
+    # Row 9's `status:deferred` only mirrors its queue marker (#8626), so it counts like row 7.
+    expected = %{"excluded" => ["10", "6", "8"], "deferred" => 2}
+    assert Payload.snapshot(data, "epoch", 1)["remaining_work"] == expected
+
+    changes = Index.diff(Map.delete(index, :remaining_work), index)
+    diff = Payload.diff(Map.put(changes, :now, now()), "epoch", 2, nil)
+    assert diff["set"]["remaining_work"] == expected
+    assert Payload.validate(diff) == :ok
   end
 
   test "history failure keeps other sections and unknown totals; incomplete history has no exact counts" do

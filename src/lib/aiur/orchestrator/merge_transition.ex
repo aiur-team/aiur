@@ -1,10 +1,7 @@
 defmodule Aiur.Orchestrator.MergeTransition do
   @moduledoc false
 
-  alias Aiur.GitHub.{Config, IssueState}
-  alias Aiur.GitHub.Errors, as: GitHubErrors
-  alias Aiur.GitHub.LocalHold
-  alias Aiur.Orchestrator.TicketTransition
+  alias Aiur.GitHub.{Access, Config, IssueState}
 
   @terminal_write_attempts 3
 
@@ -41,12 +38,14 @@ defmodule Aiur.Orchestrator.MergeTransition do
   # Rate limits already have retry/wait behavior at the GitHub request
   # boundary. Local holds are waited out to reset_at by LocalHold for terminal
   # writes, even when they exceed its ordinary wait ceiling.
-  defp retryable_terminal_write_error?({:github, :local_hold, _detail}, true), do: true
+  @doc false
+  @spec retryable_terminal_write_error?(term(), boolean()) :: boolean()
+  def retryable_terminal_write_error?({:github, :local_hold, _detail}, true), do: true
 
-  defp retryable_terminal_write_error?({:github, kind, _detail}, _retry_local_hold?)
-       when kind in [:local_hold, :rate_limited], do: false
+  def retryable_terminal_write_error?({:github, kind, _detail}, _retry_local_hold?)
+      when kind in [:local_hold, :rate_limited], do: false
 
-  defp retryable_terminal_write_error?(reason, _retry_local_hold?), do: GitHubErrors.retryable_github_error?(reason)
+  def retryable_terminal_write_error?(reason, _retry_local_hold?), do: Access.retryable_github_error?(reason)
 
   @spec write_terminal_target(
           term(),
@@ -57,9 +56,9 @@ defmodule Aiur.Orchestrator.MergeTransition do
   def write_terminal_target("done", identifier, update_issue_state_fun, opts) do
     retry_terminal_write(
       fn ->
-        LocalHold.run(
+        Access.with_transient_retry(
           fn -> update_issue_state_fun.(to_string(identifier), "done") end,
-          LocalHold.caller_opts(
+          Access.transient_retry_opts(
             opts
             |> Keyword.put(:local_hold_max_wait_ms, 3_600_000)
             |> Keyword.put(:local_hold_wait_for_reset, true)
@@ -73,22 +72,8 @@ defmodule Aiur.Orchestrator.MergeTransition do
   end
 
   def write_terminal_target(target, identifier, update_issue_state_fun, opts)
-      when target in ["rework", "ci-wait", "human-review"] do
+      when target in ["todo", "rework", "ci-wait", "human-review"] do
     retry_terminal_write(fn -> update_issue_state_fun.(to_string(identifier), target) end, opts)
-  end
-
-  def write_terminal_target("needs-triage", identifier, update_issue_state_fun, opts) do
-    identifier = to_string(identifier)
-    marker = Keyword.get(opts, :non_closing_merge_marker, Aiur.Config.settings!().agent.non_closing_merge_marker || "needs-triage")
-    add_marker = Keyword.get(opts, :add_label_fun, fn id, label -> TicketTransition.write_marker(id, :add, label, writer: :comment_wake) end)
-    comment = Keyword.get(opts, :create_comment_fun, fn id, body -> TicketTransition.write_comment(id, body, writer: :comment_wake) end)
-    number = Keyword.get(opts, :pr_number, "unknown")
-    url = Keyword.get(opts, :pr_url, "")
-
-    with :ok <- add_marker.(identifier, marker),
-         :ok <- update_issue_state_fun.(identifier, "human-review") do
-      comment.(identifier, "Merged PR ##{number} (#{url}) references this ticket without a closing keyword; moved to human-review with `#{marker}` for triage.")
-    end
   end
 
   def write_terminal_target({:error, _} = error, _identifier, _update_issue_state_fun, _opts),

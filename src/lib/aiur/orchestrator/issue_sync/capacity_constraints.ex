@@ -18,6 +18,8 @@ defmodule Aiur.Orchestrator.IssueSync.CapacityConstraints do
   @doc false
   @spec routable_todo_issues(list()) :: [Issue.t()]
   def routable_todo_issues(issues) when is_list(issues) do
+    terminal_states = DispatchPolicy.terminal_state_set()
+
     issues
     |> Enum.filter(fn
       %Issue{} = issue ->
@@ -25,7 +27,7 @@ defmodule Aiur.Orchestrator.IssueSync.CapacityConstraints do
           not Issue.paused?(issue) and
           not Issue.held?(issue) and
           DispatchPolicy.issue_routable_to_worker?(issue) and
-          !DispatchPolicy.issue_held_by_dependency?(issue, DispatchPolicy.terminal_state_set())
+          !DispatchPolicy.issue_held_by_dependency?(issue, terminal_states)
 
       _ ->
         false
@@ -97,7 +99,6 @@ defmodule Aiur.Orchestrator.IssueSync.CapacityConstraints do
   def capacity_constraint_entries(%State{} = state, issues) do
     state.dispatch_capacity_constraints
     |> Enum.flat_map(&dispatch_capacity_constraint_entry/1)
-    |> Kernel.++(per_state_capacity_constraint_entries(state, issues))
     |> Kernel.++(budget_capacity_constraint_entries(state, issues))
     |> Enum.uniq_by(& &1.identity)
     |> Enum.sort_by(& &1.detail)
@@ -155,30 +156,6 @@ defmodule Aiur.Orchestrator.IssueSync.CapacityConstraints do
     do: "run-queue gate (#{detail})"
 
   defp render_capacity_constraint(_constraint), do: nil
-
-  defp per_state_capacity_constraint_entries(%State{} = state, issues) do
-    configured_limits = Config.settings!().agent.max_concurrent_agents_by_state || %{}
-
-    ready_dispatch_issues(state, issues)
-    |> Enum.map(&DispatchPolicy.normalize_issue_state(&1.state))
-    |> Enum.uniq()
-    |> Enum.flat_map(&per_state_capacity_constraint_entry(state, configured_limits, &1))
-  end
-
-  defp per_state_capacity_constraint_entry(state, configured_limits, issue_state) do
-    with {:ok, limit} <- Map.fetch(configured_limits, issue_state),
-         used <- DispatchPolicy.running_issue_count_for_state(state.running, issue_state),
-         true <- used >= limit do
-      [
-        %{
-          identity: "per-state:#{issue_state}",
-          detail: "per-state limit (#{issue_state}=#{used}/#{limit})"
-        }
-      ]
-    else
-      _ -> []
-    end
-  end
 
   defp budget_capacity_constraint_entries(%State{} = state, issues) do
     budget = get_in(state.dispatch_recovery, [:codex_thrash_budget]) || %{}

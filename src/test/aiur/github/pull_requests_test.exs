@@ -41,7 +41,7 @@ defmodule Aiur.GitHub.PullRequestsTest do
       end
 
       assert {:ok, ["lib/foo.ex", "test/foo_test.exs"]} =
-               PullRequests.fetch_pull_request_changed_paths(42, request_fun: request_fun)
+               PullRequests.fetch_pull_request_changed_paths(42, request_fun: request_fun, freshness: :strict)
     end
   end
 
@@ -56,7 +56,7 @@ defmodule Aiur.GitHub.PullRequestsTest do
       end
     end
 
-    assert {:ok, ^paths} = PullRequests.fetch_pull_request_changed_paths(42, request_fun: request_fun)
+    assert {:ok, ^paths} = PullRequests.fetch_pull_request_changed_paths(42, request_fun: request_fun, freshness: :strict)
   end
 
   test "returns a later-page error without partial changed paths" do
@@ -68,7 +68,7 @@ defmodule Aiur.GitHub.PullRequestsTest do
       end
     end
 
-    assert {:error, {:github, :timeout, %{reason: :timeout}}} = PullRequests.fetch_pull_request_changed_paths(42, request_fun: request_fun)
+    assert {:error, {:github, :timeout, %{reason: :timeout}}} = PullRequests.fetch_pull_request_changed_paths(42, request_fun: request_fun, freshness: :strict)
   end
 
   test "returns review comments from every page" do
@@ -399,6 +399,21 @@ defmodule Aiur.GitHub.PullRequestsTest do
                  before_base_repair_fun: fn -> :ok end
                )
     end
+  end
+
+  test "updates a pull request body through the metered daemon transport" do
+    body = "Closes #5794\n"
+
+    request_fun = fn request ->
+      assert request.method == :patch
+      assert request.url =~ "/repos/owner/repo/pulls/42"
+      assert request.caller == "agent_handoff_body"
+      assert request.token == "test-gh-token"
+      assert request.body == %{"body" => body}
+      {:ok, %{status: 200, body: %{"number" => 42, "body" => body}}}
+    end
+
+    assert {:ok, %{"number" => 42, "body" => ^body}} = PullRequests.update_body(42, body, request_fun: request_fun)
   end
 
   describe "pull_request_has_label?/2" do

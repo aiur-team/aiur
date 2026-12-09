@@ -1,6 +1,9 @@
 defmodule Aiur.Config.SemanticChecksTest do
-  @moduledoc "Legacy validation characterization: these regression guards intentionally pass before extraction."
+  @moduledoc "Regression coverage for semantic validation and the registered check order."
   use Aiur.TestSupport, async: false
+
+  alias Aiur.Config.SemanticChecks
+  alias Aiur.TestSupport.WorkflowYaml
 
   defmodule GitHubSpy do
     alias Aiur.Tracker.SemanticCheck.Settings
@@ -74,12 +77,11 @@ defmodule Aiur.Config.SemanticChecksTest do
     end
   end
 
-  test "legacy regression: GitHub excludes Claude validation while memory reaches it" do
-    write_workflow_file!(Workflow.workflow_file_path(), tracker_kind: "github", tracker_repo: "example/repo", agent_kind: "claude", command: "   ")
-    assert :ok = Config.validate!()
-
-    write_workflow_file!(Workflow.workflow_file_path(), tracker_kind: "memory", agent_kind: "claude", command: "   ")
-    assert {:error, "Claude command missing — set claude.command in .aiur/config"} = Config.validate!()
+  test "a whitespace-only Claude command fails validation with any built-in tracker" do
+    for kind <- ~w(github linear memory) do
+      write_workflow_file!(Workflow.workflow_file_path(), tracker_kind: kind, tracker_repo: "example/repo", agent_kind: "claude", command: "   ")
+      assert {:error, "Claude command missing — set claude.command in .aiur/config"} = Config.validate!()
+    end
   end
 
   test "public validation uses the registered exclusive result and skips always checks on error" do
@@ -88,12 +90,12 @@ defmodule Aiur.Config.SemanticChecksTest do
     refute_received :opencode_check
   end
 
-  test "only the first applicable exclusive check runs; always checks follow it" do
+  test "successful tracker validation continues to Claude and the always checks" do
     spy_registry()
     write_workflow_file!(Workflow.workflow_file_path(), tracker_kind: "github", tracker_repo: "example/repo", agent_kind: "claude")
     assert :ok = Config.validate!()
     assert_received :github_check
-    refute_received :claude_check
+    assert_received :claude_check
     assert_received :opencode_check
 
     write_workflow_file!(Workflow.workflow_file_path(), tracker_kind: "memory", agent_kind: "claude")
@@ -107,19 +109,36 @@ defmodule Aiur.Config.SemanticChecksTest do
     spy_registry()
     missing = Path.join(Path.dirname(Workflow.workflow_file_path()), "missing-root")
 
-    write_workflow_file!(Workflow.workflow_file_path(),
-      codex_turn_sandbox_policy: %{type: "workspaceWrite", writableRoots: [missing]}
-    )
+    {config_yaml, _prompt} =
+      WorkflowYaml.workflow_content(codex_turn_sandbox_policy: %{type: "workspaceWrite", writableRoots: [missing]})
 
-    assert {:error, {:unsafe_turn_sandbox_policy, reason}} = Config.validate!()
+    write_workflow_file_atomic!(Workflow.workflow_file_path(), config_yaml)
+
+    assert {:ok, settings} = Config.settings_uncached()
+    assert {:error, {:unsafe_turn_sandbox_policy, reason}} = SemanticChecks.validate(settings)
     assert inspect(reason) =~ missing
     refute_received :opencode_check
+  end
+
+  test "registered hosted check rejects a live instance mode change before dispatch" do
+    booted_mode = Application.get_env(:aiur, :booted_instance_mode)
+    Application.put_env(:aiur, :booted_instance_mode, "local")
+
+    on_exit(fn ->
+      if is_nil(booted_mode),
+        do: Application.delete_env(:aiur, :booted_instance_mode),
+        else: Application.put_env(:aiur, :booted_instance_mode, booted_mode)
+    end)
+
+    write_workflow_file!(Workflow.workflow_file_path(), instance_mode: "hosted")
+
+    assert Config.validate!() == {:error, {:instance_mode_change_requires_restart, "local", "hosted"}}
   end
 
   test "GitHub validation error propagates without reaching Claude or Opencode" do
     spy_registry()
     System.delete_env("GITHUB_TOKEN")
-    write_workflow_file!(Workflow.workflow_file_path(), tracker_kind: "github", tracker_repo: "example/repo", agent_kind: "claude")
+    write_workflow_file!(Workflow.workflow_file_path(), tracker_kind: "github", tracker_repo: "example/repo", agent_kind: "claude", command: "   ")
     assert {:error, "GitHub token missing — set GITHUB_TOKEN env var"} = Config.validate!()
     assert_received :github_check
     refute_received :claude_check

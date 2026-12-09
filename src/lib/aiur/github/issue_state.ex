@@ -10,42 +10,48 @@ defmodule Aiur.GitHub.IssueState do
   """
 
   alias Aiur.GitHub.Config
-  alias Aiur.GitHub.{Errors, HumanReviewGate, Issues, Labels, LocalHold, StatePolicy, Transport, WriteThrough}
-  alias Aiur.GitHub.IssueState.ClosedIssue
+  alias Aiur.GitHub.IssueState.{ClosedIssue, LabelAdd, LabelDelete, ObservedState}
+  alias Aiur.GitHub.StateWriteCoordinator
+
+  alias Aiur.GitHub.{Access, HumanReviewGate, Issues, LabelNames, Labels, StateLabels, StatePolicy, WriteThrough}
+  alias Aiur.Tracker.StateAdmission
+
   require Logger
 
   @spec update_issue_state(String.t(), String.t(), keyword()) :: :ok | {:error, term()}
   def update_issue_state(issue_number, state_name, opts \\ [])
       when is_binary(issue_number) and is_binary(state_name) do
-    with {:ok, {owner, repo}} <- Transport.parse_repo(),
-         {:ok, token} <- Transport.require_token() do
-      prefix = Config.label_prefix()
-      request_fun = Keyword.get(opts, :request_fun, &Transport.default_request_fun/1)
-      request_fun = retry_local_holds(request_fun, opts)
-      issue_url = "#{Transport.base_url()}/repos/#{owner}/#{repo}/issues/#{issue_number}"
+    StateWriteCoordinator.with_lock(issue_number, fn ->
+      with {:ok, {owner, repo}} <- Access.parse_repo(),
+           {:ok, token} <- Access.require_token() do
+        prefix = Config.label_prefix()
+        request_fun = Keyword.get(opts, :request_fun, &Access.default_request_fun/1)
+        request_fun = retry_local_holds(request_fun, opts)
+        issue_url = "#{Access.base_url()}/repos/#{owner}/#{repo}/issues/#{issue_number}"
 
-      update_context = %{
-        request_fun: request_fun,
-        token: token,
-        issue_url: issue_url,
-        owner: owner,
-        repo: repo,
-        issue_number: issue_number,
-        prefix: prefix,
-        opts: opts
-      }
+        update_context = %{
+          request_fun: request_fun,
+          token: token,
+          issue_url: issue_url,
+          owner: owner,
+          repo: repo,
+          issue_number: issue_number,
+          prefix: prefix,
+          opts: opts
+        }
 
-      do_update_issue_state(update_context, state_name)
-    end
+        do_update_issue_state(update_context, state_name)
+      end
+    end)
   end
 
   @spec add_label(String.t(), String.t(), keyword()) :: :ok | {:error, term()}
   def add_label(issue_number, label, opts \\ [])
       when is_binary(issue_number) and is_binary(label) do
-    with {:ok, {owner, repo}} <- Transport.parse_repo(),
-         {:ok, token} <- Transport.require_token() do
-      request_fun = Keyword.get(opts, :request_fun, &Transport.default_request_fun/1)
-      url = "#{Transport.base_url()}/repos/#{owner}/#{repo}/issues/#{issue_number}/labels"
+    with {:ok, {owner, repo}} <- Access.parse_repo(),
+         {:ok, token} <- Access.require_token() do
+      request_fun = Keyword.get(opts, :request_fun, &Access.default_request_fun/1)
+      url = "#{Access.base_url()}/repos/#{owner}/#{repo}/issues/#{issue_number}/labels"
 
       case request_fun.(%{method: :post, url: url, token: token, body: %{"labels" => [label]}}) do
         {:ok, %{status: status, body: labels}} when status in 200..299 ->
@@ -56,10 +62,10 @@ defmodule Aiur.GitHub.IssueState do
           :ok
 
         {:ok, %{status: _status} = response} ->
-          {:error, Errors.github_status_error(response)}
+          {:error, Access.github_status_error(response)}
 
         {:error, reason} ->
-          {:error, Errors.classify_error({:error, reason})}
+          {:error, Access.classify_error({:error, reason})}
       end
     end
   end
@@ -67,12 +73,12 @@ defmodule Aiur.GitHub.IssueState do
   @spec remove_label(String.t(), String.t(), keyword()) :: :ok | {:error, term()}
   def remove_label(issue_number, label, opts \\ [])
       when is_binary(issue_number) and is_binary(label) do
-    with {:ok, {owner, repo}} <- Transport.parse_repo(),
-         {:ok, token} <- Transport.require_token() do
-      request_fun = Keyword.get(opts, :request_fun, &Transport.default_request_fun/1)
+    with {:ok, {owner, repo}} <- Access.parse_repo(),
+         {:ok, token} <- Access.require_token() do
+      request_fun = Keyword.get(opts, :request_fun, &Access.default_request_fun/1)
 
       url =
-        "#{Transport.base_url()}/repos/#{owner}/#{repo}/issues/#{issue_number}/labels/#{URI.encode(label)}"
+        "#{Access.base_url()}/repos/#{owner}/#{repo}/issues/#{issue_number}/labels/#{URI.encode(label)}"
 
       case request_fun.(%{method: :delete, url: url, token: token}) do
         # A removal answers with the labels that survived it, so the deposit is
@@ -86,19 +92,28 @@ defmodule Aiur.GitHub.IssueState do
           :ok
 
         {:ok, %{status: _status} = response} ->
-          {:error, Errors.github_status_error(response)}
+          {:error, Access.github_status_error(response)}
 
         {:error, reason} ->
-          {:error, Errors.classify_error({:error, reason})}
+          {:error, Access.classify_error({:error, reason})}
       end
     end
   end
 
   @spec do_update_issue_state(map(), String.t()) :: :ok | {:error, term()}
   def do_update_issue_state(update_context, state_name) do
-    new_label = StatePolicy.state_label(update_context.prefix, state_name)
+    new_label =
+      case StatePolicy.normalize_state(state_name) do
+        "unlabelled" -> nil
+        "needs-triage" -> "needs-triage"
+        "canceled" -> StatePolicy.state_label(update_context.prefix, "cancelled")
+        state -> StatePolicy.state_label(update_context.prefix, state)
+      end
 
-    case Issues.fetch_issue_raw_conditional(update_context.issue_number, issue_read_opts(update_context)) do
+    case Issues.fetch_issue_raw_conditional(
+           update_context.issue_number,
+           state_admission_read_opts(update_context)
+         ) do
       {:ok, issue_body, _outcome} ->
         apply_issue_state_update(update_context, issue_body, state_name, new_label)
 
@@ -109,14 +124,53 @@ defmodule Aiur.GitHub.IssueState do
 
   @spec apply_issue_state_update(map(), map(), String.t(), String.t()) :: :ok | {:error, term()}
   def apply_issue_state_update(context, issue_body, state_name, new_label) do
-    with :ok <- validate_expected_state(context, issue_body),
+    with :ok <- ObservedState.validate_expected_state(context, issue_body),
          :ok <- HumanReviewGate.verify_human_review_review_threads_clear(context, state_name),
          {:ok, current_issue_body} <- revalidate_expected_state(context, issue_body) do
-      if closed_issue?(current_issue_body) and StatePolicy.active_target_state?(state_name) do
-        handle_closed_active_target(context, current_issue_body)
-      else
-        swap_and_maybe_close_issue(context, current_issue_body, state_name, new_label)
+      apply_confirmed_state_update(context, current_issue_body, state_name, new_label)
+    end
+  end
+
+  defp apply_confirmed_state_update(context, issue, state_name, new_label) do
+    from = admission_source(context, issue)
+
+    if closed_issue?(issue) and StatePolicy.active_target_state?(state_name) do
+      handle_closed_active_target(context, issue)
+    else
+      write_admitted_state(context, issue, from, state_name, new_label)
+    end
+  end
+
+  defp admission_source(%{opts: opts, prefix: prefix}, issue) do
+    observed = Map.delete(issue, "state")
+
+    if closed_issue?(issue) and opts[:closed_lifecycle_only] == true do
+      ObservedState.current_lifecycle_state(observed, prefix)
+    else
+      ObservedState.current_state(observed, prefix)
+    end
+  end
+
+  defp write_admitted_state(context, issue, from, "unlabelled", nil) do
+    with :ok <- StateAdmission.check(from, :none) do
+      case Issues.extract_state_labels(ObservedState.label_names(issue), context.prefix) do
+        ["todo"] -> remove_label(context.issue_number, StatePolicy.state_label(context.prefix, "todo"), request_fun: context.request_fun)
+        states -> {:error, {:unsafe_todo_withdrawal, states}}
       end
+    end
+  end
+
+  defp write_admitted_state(context, issue, from, state_name, new_label) do
+    cond do
+      context.opts[:replace_orphan_claim] == true ->
+        with :ok <- check_active_write(context, issue, from, StatePolicy.normalize_state(state_name)),
+             do: LabelAdd.replace_claim(context, issue, state_name)
+
+      StatePolicy.active_target_state?(state_name) ->
+        swap_and_maybe_close_issue(context, issue, state_name, new_label)
+
+      true ->
+        with :ok <- StateAdmission.check(from, state_name), do: swap_and_maybe_close_issue(context, issue, state_name, new_label)
     end
   end
 
@@ -146,75 +200,27 @@ defmodule Aiur.GitHub.IssueState do
   end
 
   defp validate_revalidated_state(context, current_issue_body) do
-    case validate_expected_state(context, current_issue_body) do
+    case ObservedState.validate_expected_state(context, current_issue_body) do
       :ok -> {:ok, current_issue_body}
       {:error, _reason} = error -> error
     end
   end
 
-  defp validate_expected_state(%{opts: opts, prefix: prefix}, issue_body) do
-    case reject_held_labels(opts, issue_body) do
-      :ok -> validate_state_precondition(opts, issue_body, prefix)
-      {:error, _reason} = error -> error
-    end
-  end
-
-  defp reject_held_labels(opts, issue_body) do
-    held = Keyword.get(opts, :refuse_labels, []) |> Enum.map(&normalize_label_name/1)
-    labels = issue_body |> Map.get("labels", []) |> Enum.map(&normalize_label_name(Map.get(&1, "name", "")))
-
-    case Enum.find(held, &(&1 in labels)) do
-      nil -> :ok
-      label -> {:error, {:operator_hold, label}}
-    end
-  end
-
-  defp validate_state_precondition(opts, issue_body, prefix) do
-    case Keyword.fetch(opts, :expected_state) do
-      :error ->
-        :ok
-
-      {:ok, :none} ->
-        # This precondition concerns labels; closed issues still reach the closed-write guard.
-        actual = current_state(Map.delete(issue_body, "state"), prefix)
-
-        if actual == nil do
-          :ok
-        else
-          {:error, {:stale_issue_state, :none, actual}}
-        end
-
-      {:ok, expected_state} when is_binary(expected_state) ->
-        expected = StatePolicy.normalize_state(expected_state)
-        actual = current_state(issue_body, prefix)
-
-        if actual == expected do
-          :ok
-        else
-          {:error, {:stale_issue_state, expected, actual}}
-        end
-
-      {:ok, _invalid} ->
-        {:error, :invalid_expected_state}
-    end
-  end
-
-  defp current_state(issue_body, prefix) do
-    labels = issue_body |> Map.get("labels", []) |> Enum.map(&Map.get(&1, "name", ""))
-
-    case Issues.extract_state(issue_body, labels, prefix) do
-      state when is_binary(state) -> StatePolicy.normalize_state(state)
-      nil -> nil
-    end
-  end
-
   @spec swap_labels(map(), map(), String.t(), String.t()) :: :ok | {:error, term()}
-  def swap_labels(context, _issue_body, state_name, new_label) do
-    # Add-first prevents a zero-label window; failures after add are rolled back.
+  def swap_labels(context, issue_body, state_name, new_label) do
+    if closed_precondition?(context) and ClosedIssue.has_label?(issue_body, new_label), do: complete_label_swap(context, new_label), else: add_then_swap(context, state_name, new_label)
+  end
+
+  defp add_then_swap(context, state_name, new_label) do
+    # Add-first prevents a zero-label window. Keep the triage hold if cleanup fails.
     case add_state_label(context, state_name, new_label) do
       :ok ->
         case complete_label_swap(context, new_label) do
           :ok -> :ok
+          {:error, {:state_label_restore_failed, _label, _reason}} = error -> error
+          {:error, {:state_label_verification_failed, _reason}} = error -> error
+          {:error, {:state_label_replaced_after_swap, _label}} = error -> error
+          {:error, {:contradictory_state_labels_after_swap, _labels}} = error -> error
           {:error, _reason} = error -> compensate_added_state_label(context, new_label, error)
         end
 
@@ -224,7 +230,8 @@ defmodule Aiur.GitHub.IssueState do
   end
 
   defp complete_label_swap(context, new_label) do
-    with {:ok, current_issue_body} <- fetch_current_issue_body(context) do
+    with {:ok, current_issue_body} <- fetch_current_issue_body(context),
+         :ok <- revalidate_closed_expectation(context, current_issue_body) do
       remove_state_labels(
         context.request_fun,
         context.token,
@@ -234,10 +241,23 @@ defmodule Aiur.GitHub.IssueState do
         current_issue_body,
         context.prefix,
         exclude: [new_label],
-        clear_terminal_state_overrides: Keyword.get(context.opts, :clear_terminal_state_overrides, false)
+        force_remove: Keyword.get(context.opts, :clear_terminal_state_labels, []) ++ LabelNames.retired_labels(context.prefix),
+        forced_only: Keyword.get(context.opts, :closed_lifecycle_only, false),
+        clear_terminal_state_overrides: Keyword.get(context.opts, :clear_terminal_state_overrides, false),
+        on_labels: fn labels ->
+          StateWriteCoordinator.verify_state_labels(context, new_label, labels, fn label ->
+            add_label(context.issue_number, label, request_fun: context.request_fun)
+          end)
+        end
       )
     end
   end
+
+  defp revalidate_closed_expectation(context, issue), do: if(closed_precondition?(context), do: ObservedState.validate_expected_state(context, issue), else: :ok)
+
+  defp closed_precondition?(%{opts: opts}), do: normalize_label_name(opts[:expected_state]) == "closed"
+
+  defp compensate_added_state_label(_context, "needs-triage", original_error), do: original_error
 
   defp compensate_added_state_label(context, new_label, original_error) do
     case remove_label(context.issue_number, new_label, request_fun: context.request_fun) do
@@ -246,6 +266,7 @@ defmodule Aiur.GitHub.IssueState do
 
       {:error, rollback_error} ->
         Logger.warning("Failed to compensate state label swap issue=#{context.issue_number} label=#{new_label}: #{inspect(rollback_error)}")
+
         original_error
     end
   end
@@ -269,7 +290,7 @@ defmodule Aiur.GitHub.IssueState do
              state_name,
              new_label
            ) do
-      maybe_close_issue(context.request_fun, context.token, context.issue_url, state_name)
+      if closed_precondition?(context), do: :ok, else: maybe_close_issue(context.request_fun, context.token, context.issue_url, state_name)
     end
   end
 
@@ -291,7 +312,7 @@ defmodule Aiur.GitHub.IssueState do
 
   @spec add_active_issue_label(map(), String.t()) :: :ok | {:error, term()}
   def add_active_issue_label(context, new_label) do
-    case Issues.fetch_issue_raw_conditional(context.issue_number, issue_read_opts(context)) do
+    case Issues.fetch_issue_raw_conditional(context.issue_number, state_admission_read_opts(context)) do
       {:ok, issue_body, _outcome} ->
         if closed_issue?(issue_body) do
           # Same honesty rule as `apply_issue_state_update/4`: an active label
@@ -300,19 +321,43 @@ defmodule Aiur.GitHub.IssueState do
           # (#2420).
           handle_closed_active_target(context, issue_body)
         else
-          add_issue_label(
-            context.request_fun,
-            context.token,
-            context.owner,
-            context.repo,
-            context.issue_number,
-            new_label
-          )
+          admit_and_add_label(context, issue_body, new_label)
         end
 
       {:error, _reason} = error ->
         error
     end
+  end
+
+  defp admit_and_add_label(context, issue, label) do
+    from = ObservedState.current_state(issue, context.prefix)
+    to = String.replace_prefix(label, "#{context.prefix}:", "")
+
+    with :ok <- check_active_write(context, issue, from, to),
+         do: add_issue_label(context.request_fun, context.token, context.owner, context.repo, context.issue_number, label)
+  end
+
+  defp check_active_write(context, issue, from, to) do
+    if StateAdmission.active?() do
+      with :ok <- ObservedState.validate_expected_state(context, issue),
+           :ok <- validate_local_state_labels(context, issue),
+           do: StateAdmission.check(from, to)
+    else
+      :ok
+    end
+  end
+
+  defp validate_local_state_labels(context, issue) do
+    prefixes = Enum.map(Config.lifecycle_label_prefixes(context.prefix), &"#{String.downcase(&1)}:")
+    labels = Enum.filter(ObservedState.label_names(issue), &String.starts_with?(String.downcase(&1), prefixes))
+
+    if StateLabels.foreign_candidate_state_label?(labels, context.prefix, MapSet.new()),
+      do: {:error, :foreign_lifecycle_state},
+      else: :ok
+  end
+
+  defp state_admission_read_opts(context) do
+    if StateAdmission.active?(), do: guarded_issue_read_opts(context), else: issue_read_opts(context)
   end
 
   defp issue_read_opts(%{request_fun: request_fun, token: token}),
@@ -332,14 +377,20 @@ defmodule Aiur.GitHub.IssueState do
   end
 
   defp retry_request(request_fun, request, opts) do
-    LocalHold.run(fn -> classify_raw_local_hold(request_fun.(request)) end, LocalHold.caller_opts(opts))
+    caller = Keyword.get(opts, :write_caller)
+    request = if caller && request.method != :get, do: Map.put(request, :caller, caller), else: request
+
+    Access.with_transient_retry(
+      fn -> classify_raw_local_hold(request_fun.(request)) end,
+      Access.transient_retry_opts(opts)
+    )
   end
 
   defp classify_raw_local_hold({:error, {:aiur, :locally_held, _hold}} = error),
-    do: {:error, Errors.classify_error(error)}
+    do: {:error, Access.classify_error(error)}
 
   defp classify_raw_local_hold({:error, :github_budget_broker_timeout}),
-    do: {:error, Errors.classify_error({:error, :github_budget_broker_timeout})}
+    do: {:error, Access.classify_error({:error, :github_budget_broker_timeout})}
 
   defp classify_raw_local_hold(response), do: response
 
@@ -351,55 +402,49 @@ defmodule Aiur.GitHub.IssueState do
 
   defp restore_local_hold_error(response), do: response
 
-  defdelegate remove_state_labels(request_fun, token, owner, repo, issue_number, issue_body, prefix, opts \\ []), to: Aiur.GitHub.IssueState.LabelCleanup
+  defdelegate remove_state_labels(
+                request_fun,
+                token,
+                owner,
+                repo,
+                issue_number,
+                issue_body,
+                prefix,
+                opts \\ []
+              ),
+              to: Aiur.GitHub.IssueState.LabelCleanup
 
-  defdelegate remove_active_state_labels(request_fun, token, owner, repo, issue_number, issue_body, prefix, opts \\ []), to: Aiur.GitHub.IssueState.LabelCleanup
+  defdelegate remove_active_state_labels(
+                request_fun,
+                token,
+                owner,
+                repo,
+                issue_number,
+                issue_body,
+                prefix,
+                opts \\ []
+              ),
+              to: Aiur.GitHub.IssueState.LabelCleanup
 
   @spec delete_issue_label(function(), String.t(), String.t(), String.t(), String.t(), String.t()) ::
           :ok | {:error, term()}
-  def delete_issue_label(request_fun, token, owner, repo, issue_number, label) do
-    url = "#{Transport.base_url()}/repos/#{owner}/#{repo}/issues/#{issue_number}/labels/#{URI.encode(label)}"
+  def delete_issue_label(request_fun, token, owner, repo, issue_number, label),
+    do: delete_issue_label(request_fun, token, owner, repo, issue_number, label, [])
 
-    case request_fun.(%{method: :delete, url: url, token: token}) do
-      {:ok, %{status: status, body: labels}} when status in [200, 204] ->
-        WriteThrough.issue_labels(issue_number, labels)
-        :ok
-
-      {:ok, %{status: status}} when status in [200, 204, 404] ->
-        :ok
-
-      {:ok, %{status: _status} = response} ->
-        {:error, Errors.github_status_error(response)}
-
-      {:error, reason} ->
-        {:error, Errors.classify_error({:error, reason})}
-    end
-  end
+  @spec delete_issue_label(function(), String.t(), String.t(), String.t(), String.t(), String.t(), keyword()) ::
+          :ok | {:error, term()}
+  def delete_issue_label(request_fun, token, owner, repo, issue_number, label, opts),
+    do: LabelDelete.delete(request_fun, token, owner, repo, issue_number, label, opts)
 
   @spec add_issue_label(function(), String.t(), String.t(), String.t(), String.t(), String.t()) ::
           :ok | {:error, term()}
-  def add_issue_label(request_fun, token, owner, repo, issue_number, label) do
-    url = "#{Transport.base_url()}/repos/#{owner}/#{repo}/issues/#{issue_number}/labels"
+  def add_issue_label(request_fun, token, owner, repo, issue_number, label),
+    do: LabelAdd.add(request_fun, token, owner, repo, issue_number, label)
 
-    case request_fun.(%{method: :post, url: url, token: token, body: %{"labels" => [label]}}) do
-      {:ok, %{status: status, body: labels}} when status in [200, 201] ->
-        WriteThrough.issue_labels(issue_number, labels)
-        :ok
-
-      {:ok, %{status: status}} when status in [200, 201] ->
-        :ok
-
-      {:ok, %{status: _status} = response} ->
-        {:error, Errors.github_status_error(response)}
-
-      {:error, reason} ->
-        {:error, Errors.classify_error({:error, reason})}
-    end
-  end
-
-  @spec maybe_close_issue(function(), String.t(), String.t(), String.t()) :: :ok | {:error, term()}
+  @spec maybe_close_issue(function(), String.t(), String.t(), String.t()) ::
+          :ok | {:error, term()}
   def maybe_close_issue(request_fun, token, issue_url, state_name) do
-    if StatePolicy.normalize_state(state_name) in ["done", "cancelled", "canceled"] do
+    if StatePolicy.terminal_state_name?(state_name) do
       case request_fun.(%{
              method: :patch,
              url: issue_url,
@@ -417,10 +462,10 @@ defmodule Aiur.GitHub.IssueState do
           :ok
 
         {:ok, %{status: _status} = response} ->
-          {:error, Errors.github_status_error(response)}
+          {:error, Access.github_status_error(response)}
 
         {:error, reason} ->
-          {:error, Errors.classify_error({:error, reason})}
+          {:error, Access.classify_error({:error, reason})}
       end
     else
       :ok

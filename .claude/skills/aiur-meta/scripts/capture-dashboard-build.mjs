@@ -1,9 +1,6 @@
 export const PAGES = [
-  ['build-home', '/'],
-  ['units', '/units'],
+  ['build', '/'],
   ['commands', '/commands'],
-  ['build-orders', '/build-orders'],
-  ['build', '/build'],
   ['analytics', '/analytics']
 ]
 

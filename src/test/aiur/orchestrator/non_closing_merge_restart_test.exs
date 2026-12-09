@@ -7,7 +7,7 @@ defmodule Aiur.Orchestrator.NonClosingMergeRestartTest do
   @merged_at ~U[2026-08-10 00:00:00Z]
   @now ~U[2026-08-10 01:00:00Z]
 
-  test "a re-dispatched ticket is not triaged again after reconciler and store restart" do
+  test "a re-dispatched ticket is not requeued again after reconciler and store restart" do
     issue = %Issue{id: "issue-1570", identifier: "1570", state: "in-progress"}
     merge = stored_merge("Refs #1570")
     dir = Aiur.TestSupport.tmp_root!("aiur-reference-triage")
@@ -30,12 +30,16 @@ defmodule Aiur.Orchestrator.NonClosingMergeRestartTest do
       mark_reference_merge_reconciled_fun: fn merge_id, ticket_id ->
         RecentMergeStore.mark_ticket_reconciled(merge_id, ticket_id, store_name)
       end,
-      update_issue_state_fun: fn _, _, _ -> :ok end,
-      add_label_fun: fn _, _ -> :ok end,
+      open_pull_requests_fun: fn "1570" -> {:ok, []} end,
+      update_issue_state_fun: fn "1570", "todo", "in-progress" ->
+        send(self(), :requeued)
+        :ok
+      end,
       create_comment_fun: fn _, _ -> :ok end
     ]
 
     assert {_, []} = MergedTicketReconciler.reconcile(%State{}, [issue], opts)
+    assert_received :requeued
     assert RecentMergeStore.ticket_reconciled?(merge.id, issue.identifier, store)
     Aiur.TestSupport.safe_stop(store)
 
@@ -47,14 +51,13 @@ defmodule Aiur.Orchestrator.NonClosingMergeRestartTest do
                %State{},
                [issue],
                Keyword.merge(opts,
-                 update_issue_state_fun: fn _, _, _ -> flunk("re-dispatched ticket must not be re-triaged") end,
-                 add_label_fun: fn _, _ -> flunk("re-dispatched ticket must not be re-triaged") end,
+                 update_issue_state_fun: fn _, _, _ -> flunk("re-dispatched ticket must not be requeued") end,
                  create_comment_fun: fn _, _ -> flunk("re-dispatched ticket must not receive a duplicate comment") end
                )
              )
   end
 
-  test "a parked ticket carrying the marker is not commented again" do
+  test "a ticket carrying the persisted reference marker is not commented again" do
     issue = %Issue{id: "issue-1570", identifier: "1570", state: "human-review", labels: ["needs-triage"]}
     merge = stored_merge("Refs #1570")
 
@@ -62,14 +65,14 @@ defmodule Aiur.Orchestrator.NonClosingMergeRestartTest do
              MergedTicketReconciler.reconcile(%State{}, [issue],
                recent_merges_fun: fn -> [merge] end,
                now_fun: fn -> @now end,
-               reference_merge_reconciled_fun: fn _, _ -> false end,
+               reference_merge_reconciled_fun: fn _, _ -> true end,
                update_issue_state_fun: fn _, _, _ -> flunk("already triaged ticket must not transition again") end,
                add_label_fun: fn _, _ -> flunk("already triaged ticket must not be relabeled") end,
                create_comment_fun: fn _, _ -> flunk("already triaged ticket must not receive a duplicate comment") end
              )
   end
 
-  test "a failed reconciliation lookup defers triage until the next successful read" do
+  test "a failed reconciliation lookup defers requeue until the next successful read" do
     issue = %Issue{id: "issue-1570", identifier: "1570", state: "in-progress"}
     merge = stored_merge("Refs #1570")
     {:ok, writes} = Agent.start_link(fn -> [] end)
@@ -88,8 +91,8 @@ defmodule Aiur.Orchestrator.NonClosingMergeRestartTest do
       now_fun: fn -> @now end,
       reference_merge_reconciled_fun: lookup,
       mark_reference_merge_reconciled_fun: fn _, _ -> :ok end,
-      update_issue_state_fun: fn _, _, _ -> Agent.update(writes, &[:state | &1]) end,
-      add_label_fun: fn _, _ -> Agent.update(writes, &[:marker | &1]) end,
+      open_pull_requests_fun: fn "1570" -> {:ok, []} end,
+      update_issue_state_fun: fn "1570", "todo", "in-progress" -> Agent.update(writes, &[:requeue | &1]) end,
       create_comment_fun: fn _, _ -> Agent.update(writes, &[:comment | &1]) end
     ]
 
@@ -99,10 +102,10 @@ defmodule Aiur.Orchestrator.NonClosingMergeRestartTest do
     assert Agent.get(writes, & &1) == []
 
     assert {%State{}, []} = MergedTicketReconciler.reconcile(%State{}, [issue], opts)
-    assert Enum.sort(Agent.get(writes, & &1)) == [:comment, :marker, :state]
+    assert Agent.get(writes, & &1) == [:comment, :requeue]
 
     assert {%State{}, [^issue]} = MergedTicketReconciler.reconcile(%State{}, [issue], opts)
-    assert Enum.sort(Agent.get(writes, & &1)) == [:comment, :marker, :state]
+    assert Agent.get(writes, & &1) == [:comment, :requeue]
 
     Agent.stop(writes)
     Agent.stop(lookups)

@@ -1,7 +1,7 @@
 defmodule Aiur.GitHub.LocalProvenance do
   @moduledoc false
   alias Aiur.GitHub.Config
-  alias Aiur.Tracker.DispatchProvenance
+  alias Aiur.Tracker.{ConversationReceipts, DispatchProvenance}
 
   @spec label_actors([map()], String.t()) :: list()
   def label_actors(events, prefix) do
@@ -29,7 +29,7 @@ defmodule Aiur.GitHub.LocalProvenance do
     identities = Enum.map([daemon, bot], &login/1) |> Enum.reject(&(&1 == ""))
 
     login(daemon) != "" and login(actor) in identities and login(issue.creator_login) == login(daemon) and
-      Enum.all?(appliers, &(is_binary(&1) and login(&1) in identities)) and DispatchProvenance.authorized?(issue)
+      Enum.all?(appliers, &(is_binary(&1) and login(&1) in identities)) and (ConversationReceipts.check(issue) or DispatchProvenance.authorized?(issue))
   end
 
   defp login(value) when is_binary(value), do: value |> String.trim() |> String.downcase()

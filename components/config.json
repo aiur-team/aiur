@@ -4,15 +4,25 @@
   "layer": 0,
   "kind": "in-app",
   "paths": [
+    "packages/elixir/backends/lib/aiur/config/workflow_file.ex",
     "src/lib/aiur/agent_config.ex",
     "src/lib/aiur/config.ex",
     "src/lib/aiur/config/**",
     "src/lib/aiur/env.ex",
     "src/lib/aiur/env/**",
+    "src/lib/aiur/gateway/capabilities.ex",
+    "src/lib/aiur/handoff/protection.ex",
     "src/lib/aiur/handoff/record.ex",
     "src/lib/aiur/instance.ex",
     "src/lib/aiur/instance/**",
+    "src/lib/aiur/intent/change.ex",
+    "src/lib/aiur/machine/settings.ex",
+    "src/lib/aiur/machine/settings/**",
+    "src/lib/aiur/machine/yaml.ex",
     "src/lib/aiur/merge_policy.ex",
+    "src/lib/aiur/project.ex",
+    "src/lib/aiur/project/**",
+    "src/lib/aiur/review_policy.ex",
     "src/lib/aiur/workflow.ex",
     "src/lib/aiur/workflow_store.ex",
     "src/lib/aiur/workflow_store/**"
@@ -27,14 +37,20 @@
   "optional": [],
   "owns": {
     "config": [
+      "capacity",
       "compaction",
       "executor",
+      "gates",
       "instance",
       "merge_policy",
-      "prompt_file"
+      "netlify",
+      "prompt_file",
+      "usage"
     ],
     "env": [
       "AIUR_CI_CHANGED_PATHS_B64",
+      "AIUR_SECRETS_FROM_ENV",
+      "AIUR_STATE_PERSISTENT",
       "GITHUB_EVENT_NAME",
       "HOME",
       "HOSTNAME",
@@ -50,7 +66,7 @@
     "CFG"
   ],
   "dependency_kind": "required",
-  "summary": "Loads workflow settings and applies the configured rules for a run.",
+  "summary": "Loads workflow and machine settings and applies the configured rules for a run.",
   "status": "core",
   "install": {
     "type": "included"
@@ -59,9 +75,14 @@
     "reference/configuration.md"
   ],
   "config": [
-    "executor"
+    "capacity",
+    "executor",
+    "netlify",
+    "usage"
   ],
   "env": [
+    "AIUR_SECRETS_FROM_ENV",
+    "AIUR_STATE_PERSISTENT",
     "HOME",
     "HOSTNAME",
     "XDG_CONFIG_HOME",
@@ -69,5 +90,6 @@
   ],
   "capabilities": [
     "merge_policy"
-  ]
+  ],
+  "goal": "run-agents"
 }

@@ -74,7 +74,13 @@ defmodule Aiur.Orchestrator.PauseResume.QueuedDispatch do
   end
 
   defp resume_refreshed_queued_issue(state, cached_issue, tracker_issue) do
-    case queued_issue_resumability(state, tracker_issue) do
+    # An explicit resume is also the operator's escape hatch from parking. Let
+    # the normal eligibility checks run with only that hold temporarily lifted;
+    # `clear_and_resume_queued_issue/2` then removes the marker and re-fetches
+    # tracker state before dispatch, so concurrent holds still win.
+    resumability_issue = %{tracker_issue | parked: false}
+
+    case queued_issue_resumability(state, resumability_issue) do
       :ok ->
         clear_and_resume_queued_issue(state, tracker_issue)
 
@@ -98,16 +104,7 @@ defmodule Aiur.Orchestrator.PauseResume.QueuedDispatch do
   defp refresh_cleared_queued_issue(state, cleared_issue) do
     case Tracker.fetch_issue_states_by_ids([cleared_issue.id]) do
       {:ok, [%Issue{} = tracker_issue | _]} ->
-        state = put_in(state.last_polled_issues[tracker_issue.id], tracker_issue)
-
-        case DispatchPolicy.manual_resume_decision(tracker_issue, state) do
-          :dispatch ->
-            Dispatcher.dispatch_prevalidated_issue(state, tracker_issue)
-
-          {:skip, reason} ->
-            reason = DeclineReason.resume_decline_reason(reason, tracker_issue, state)
-            {{:error, maybe_stale_tracker_reason(reason, cleared_issue, tracker_issue)}, state}
-        end
+        resume_revalidated_issue(state, cleared_issue, tracker_issue)
 
       {:ok, []} ->
         state = %{state | last_polled_issues: Map.delete(state.last_polled_issues, cleared_issue.id)}
@@ -115,6 +112,23 @@ defmodule Aiur.Orchestrator.PauseResume.QueuedDispatch do
 
       {:error, reason} ->
         {{:error, {:tracker_refresh_failed, reason}}, state}
+    end
+  end
+
+  @doc false
+  @spec resume_revalidated_issue(State.t(), Issue.t(), Issue.t()) :: {term(), State.t()}
+  def resume_revalidated_issue(state, cleared_issue, tracker_issue) do
+    state = put_in(state.last_polled_issues[tracker_issue.id], tracker_issue)
+    # The Command may have closed since the last dispatch poll.
+    state = Dispatcher.refresh_blocked_ticket_ids(state)
+
+    case DispatchPolicy.manual_resume_decision(tracker_issue, state) do
+      :dispatch ->
+        Dispatcher.dispatch_prevalidated_issue(state, tracker_issue, async_ownership?: :manual_resume)
+
+      {:skip, reason} ->
+        reason = DeclineReason.resume_decline_reason(reason, tracker_issue, state)
+        {{:error, maybe_stale_tracker_reason(reason, cleared_issue, tracker_issue)}, state}
     end
   end
 
@@ -127,7 +141,7 @@ defmodule Aiur.Orchestrator.PauseResume.QueuedDispatch do
 
     with :ok <- tracker_issue_resumability(issue, active_states, terminal_states, tracker_state),
          :ok <- dependency_resumability(issue, terminal_states) do
-      queued_issue_runtime_resumability(state, issue, tracker_state)
+      queued_issue_runtime_resumability(state, issue)
     end
   end
 
@@ -156,7 +170,7 @@ defmodule Aiur.Orchestrator.PauseResume.QueuedDispatch do
     end
   end
 
-  defp queued_issue_runtime_resumability(state, issue, tracker_state) do
+  defp queued_issue_runtime_resumability(state, issue) do
     cond do
       MapSet.member?(state.claimed, issue.id) ->
         {:error, :already_claimed}
@@ -164,7 +178,7 @@ defmodule Aiur.Orchestrator.PauseResume.QueuedDispatch do
       # Manual start (Executor pressed space on a queued ticket): paused
       # agents are excluded from the cap so the Executor can fill a free
       # active slot even when a paused agent is parked in `running`.
-      Slots.active_slots(state) >= Slots.max_concurrent_agent_limit(state) ->
+      not Slots.manual_active_slot_available?(state) ->
         {:error, :max_concurrent_agents_reached}
 
       # A lifetime-latched ticket is not resume-clearable by design. Name the
@@ -172,9 +186,6 @@ defmodule Aiur.Orchestrator.PauseResume.QueuedDispatch do
       # reporting `:dispatch_failed`, which reads as a transient hiccup (#1453).
       match?({:lifetime, _, _}, Dispatcher.dispatch_latch_status(state, issue.id)) ->
         {:error, :lifetime_dispatch_latch}
-
-      not DispatchPolicy.state_slots_available?(issue, state) ->
-        {:error, {:state_concurrency_limit_reached, tracker_state}}
 
       not Slots.worker_slots_available?(state) ->
         {:error, :no_worker_capacity}
@@ -293,8 +304,8 @@ defmodule Aiur.Orchestrator.PauseResume.QueuedDispatch do
   end
 
   defp dispatch_decline_failure_reason(_state, _issue, :worker_capacity), do: :no_worker_capacity
-  defp dispatch_decline_failure_reason(_state, _issue, :state_capacity), do: :state_capacity
   defp dispatch_decline_failure_reason(_state, _issue, :fleet_capacity), do: :fleet_capacity
+  defp dispatch_decline_failure_reason(_state, _issue, :machine_capacity), do: :machine_capacity
   defp dispatch_decline_failure_reason(_state, _issue, :model_fallback_waiting), do: :all_backends_usage_limited
 
   defp dispatch_decline_failure_reason(state, issue, :retry_backoff) do

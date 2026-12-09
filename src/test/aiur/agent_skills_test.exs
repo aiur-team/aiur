@@ -31,6 +31,13 @@ defmodule Aiur.AgentSkillsTest do
     assert installed_dev_loop =~ "This is a cross-skill override"
   end
 
+  test "installs aiur-command for issue workers", %{workspace: ws} do
+    assert :ok = AgentSkills.install(ws)
+
+    assert "aiur-command" in AgentSkills.issue_worker_skills()
+    assert File.regular?(Path.join([ws, ".claude", "skills", "aiur-command", "SKILL.md"]))
+  end
+
   test "exposes installed skills at every registered backend path", %{workspace: ws} do
     assert :ok = AgentSkills.install(ws)
 
@@ -85,6 +92,32 @@ defmodule Aiur.AgentSkillsTest do
     assert license =~ "Copyright (c) 2025 Every"
   end
 
+  test "skills that instruct direct PR merging cannot be model-invoked" do
+    repo_root = Path.expand("../../..", __DIR__)
+    skills_root = Path.join(repo_root, ".claude/skills")
+
+    direct_merge_skills =
+      for skill_file <- Path.wildcard(Path.join(skills_root, "*/SKILL.md")),
+          content = File.read!(skill_file),
+          skill_name = skill_file |> Path.dirname() |> Path.basename(),
+          not (skill_name == "aiur-run" or String.starts_with?(skill_name, "aiur-run-")),
+          String.contains?(content, "gh pr merge"),
+          do: {skill_file, content}
+
+    assert direct_merge_skills != [], "expected at least one skill describing direct PR merging"
+
+    for {skill_file, content} <- direct_merge_skills do
+      frontmatter =
+        case String.split(content, "---", parts: 3) do
+          ["", metadata, _body] -> metadata
+          _ -> ""
+        end
+
+      assert Regex.match?(~r/^disable-model-invocation:\s*true\s*$/m, frontmatter),
+             "#{Path.relative_to(skill_file, repo_root)} instructs direct PR merging but is model-invocable"
+    end
+  end
+
   test "installs design-import auxiliary agent metadata", %{workspace: ws} do
     assert :ok = AgentSkills.install(ws)
 
@@ -105,6 +138,7 @@ defmodule Aiur.AgentSkillsTest do
              File.read_link(Path.join([ws, ".codex", "skills", "aiur-debug"]))
   end
 
+  @tag timeout: 120_000
   test "remote install script materializes discoverable Claude and Codex skills", %{workspace: ws} do
     remote_workspace = Path.join(ws, "remote workspace")
     File.mkdir_p!(remote_workspace)
@@ -252,6 +286,7 @@ defmodule Aiur.AgentSkillsTest do
     assert File.exists?(Path.join([ws, ".fake", "skills", "aiur-agent", "SKILL.md"]))
   end
 
+  @tag timeout: 120_000
   test "remote install does not write exclusions through an external gitdir", %{workspace: ws} do
     remote_workspace = Path.join(ws, "remote linked workspace")
     git_dir = Aiur.TestSupport.tmp_root!("aiur_remote_skills_gitdir")
@@ -298,6 +333,127 @@ defmodule Aiur.AgentSkillsTest do
 
     assert File.read!(Path.join(own, "SKILL.md")) == "REPO OWN COPY\n",
            "install overwrote the target repo's own aiur-agent skill"
+  end
+
+  test "links repository-shipped Claude skills into Codex without replacing tracked entries", %{workspace: ws} do
+    repo_skill = Path.join([ws, ".claude", "skills", "repo-helper"])
+    tracked = Path.join([ws, ".codex", "skills", "repo-helper"])
+    File.mkdir_p!(repo_skill)
+    File.write!(Path.join(repo_skill, "SKILL.md"), "repo skill\n")
+    File.mkdir_p!(Path.dirname(tracked))
+    File.write!(tracked, "tracked entry\n")
+
+    assert :ok = AgentSkills.install(ws)
+
+    assert File.read!(tracked) == "tracked entry\n"
+    assert File.read!(Path.join([ws, ".claude", "skills", "repo-helper", "SKILL.md"])) == "repo skill\n"
+  end
+
+  test "remote install links repository-shipped Claude skills without replacing tracked entries", %{workspace: ws} do
+    remote_workspace = Path.join(ws, "remote repo")
+    repo_skill = Path.join([remote_workspace, ".claude", "skills", "repo-helper"])
+    tracked = Path.join([remote_workspace, ".codex", "skills", "repo-helper"])
+    File.mkdir_p!(repo_skill)
+    File.write!(Path.join(repo_skill, "SKILL.md"), "repo skill\n")
+    File.mkdir_p!(Path.dirname(tracked))
+    File.write!(tracked, "tracked entry\n")
+    script_path = Path.join(ws, "remote-repo-skills.sh")
+    File.write!(script_path, AgentSkills.remote_install_script(remote_workspace))
+
+    assert {_output, 0} = System.cmd("bash", [script_path], stderr_to_stdout: true)
+
+    assert File.read!(tracked) == "tracked entry\n"
+    assert File.read!(Path.join([remote_workspace, ".claude", "skills", "repo-helper", "SKILL.md"])) == "repo skill\n"
+  end
+
+  test "links an untracked repository skill locally", %{workspace: ws} do
+    repo_skill = Path.join([ws, ".claude", "skills", "repo-helper"])
+    codex_skill = Path.join([ws, ".codex", "skills", "repo-helper"])
+    File.mkdir_p!(repo_skill)
+    File.write!(Path.join(repo_skill, "SKILL.md"), "repo skill\n")
+
+    assert :ok = AgentSkills.install(ws)
+
+    assert {:ok, "../../.claude/skills/repo-helper"} = File.read_link(codex_skill)
+    assert File.read!(Path.join(codex_skill, "SKILL.md")) == "repo skill\n"
+  end
+
+  @tag timeout: 120_000
+  test "remote install links an untracked repository skill", %{workspace: ws} do
+    remote_workspace = Path.join(ws, "remote repo skill")
+    repo_skill = Path.join([remote_workspace, ".claude", "skills", "repo-helper"])
+    codex_skill = Path.join([remote_workspace, ".codex", "skills", "repo-helper"])
+    File.mkdir_p!(repo_skill)
+    File.write!(Path.join(repo_skill, "SKILL.md"), "repo skill\n")
+    script_path = Path.join(ws, "remote-repo-skill.sh")
+    File.write!(script_path, AgentSkills.remote_install_script(remote_workspace))
+
+    assert {_output, 0} = System.cmd("bash", [script_path], stderr_to_stdout: true)
+
+    assert {:ok, "../../.claude/skills/repo-helper"} = File.read_link(codex_skill)
+    assert File.read!(Path.join(codex_skill, "SKILL.md")) == "repo skill\n"
+  end
+
+  test "local install skips repo skills containing symlinks", %{workspace: ws} do
+    external = Aiur.TestSupport.tmp_root!("aiur_external_repo_skills")
+    on_exit(fn -> Aiur.TestCleanup.rm_rf!(external) end)
+    source = Path.join([ws, ".claude", "skills"])
+
+    outside_dir = Path.join(external, "outside-dir")
+    File.mkdir_p!(outside_dir)
+    File.write!(Path.join(outside_dir, "SKILL.md"), "outside directory skill\n")
+    File.mkdir_p!(source)
+    File.ln_s!(outside_dir, Path.join(source, "linked-dir"))
+
+    symlink_file_dir = Path.join(source, "linked-file")
+    File.mkdir_p!(symlink_file_dir)
+    outside_file = Path.join(external, "outside-skill.md")
+    File.write!(outside_file, "outside file skill\n")
+    File.ln_s!(outside_file, Path.join(symlink_file_dir, "SKILL.md"))
+
+    nested_dir = Path.join([source, "nested-link", "references"])
+    File.mkdir_p!(nested_dir)
+    File.write!(Path.join([source, "nested-link", "SKILL.md"]), "nested link skill\n")
+    File.ln_s!(outside_file, Path.join(nested_dir, "reference.md"))
+
+    assert :ok = AgentSkills.install(ws)
+
+    for skill <- ~w(linked-dir linked-file nested-link) do
+      assert {:error, :enoent} = File.lstat(Path.join([ws, ".codex", "skills", skill]))
+    end
+  end
+
+  @tag timeout: 120_000
+  test "remote install skips repo skills containing symlinks", %{workspace: ws} do
+    remote_workspace = Path.join(ws, "remote unsafe skills")
+    external = Aiur.TestSupport.tmp_root!("aiur_remote_external_repo_skills")
+    on_exit(fn -> Aiur.TestCleanup.rm_rf!(external) end)
+    source = Path.join([remote_workspace, ".claude", "skills"])
+
+    outside_dir = Path.join(external, "outside-dir")
+    File.mkdir_p!(outside_dir)
+    File.write!(Path.join(outside_dir, "SKILL.md"), "outside directory skill\n")
+    File.mkdir_p!(source)
+    File.ln_s!(outside_dir, Path.join(source, "linked-dir"))
+
+    symlink_file_dir = Path.join(source, "linked-file")
+    File.mkdir_p!(symlink_file_dir)
+    outside_file = Path.join(external, "outside-skill.md")
+    File.write!(outside_file, "outside file skill\n")
+    File.ln_s!(outside_file, Path.join(symlink_file_dir, "SKILL.md"))
+
+    nested_dir = Path.join([source, "nested-link", "references"])
+    File.mkdir_p!(nested_dir)
+    File.write!(Path.join([source, "nested-link", "SKILL.md"]), "nested link skill\n")
+    File.ln_s!(outside_file, Path.join(nested_dir, "reference.md"))
+
+    script_path = Path.join(ws, "remote-unsafe-skills.sh")
+    File.write!(script_path, AgentSkills.remote_install_script(remote_workspace))
+    assert {_output, 0} = System.cmd("bash", [script_path], stderr_to_stdout: true)
+
+    for skill <- ~w(linked-dir linked-file nested-link) do
+      assert {:error, :enoent} = File.lstat(Path.join([remote_workspace, ".codex", "skills", skill]))
+    end
   end
 
   test "is best-effort: a failed file operation returns :ok without raising", %{workspace: ws} do

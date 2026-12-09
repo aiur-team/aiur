@@ -7,6 +7,7 @@ defmodule Aiur.CLI.ReferenceOptions do
     logs_root: :string,
     port: :integer,
     host: :string,
+    backend: :string,
     version: :boolean,
     interactive: :boolean,
     headless: :boolean,
@@ -38,8 +39,10 @@ defmodule Aiur.CLI.ReferenceOptions do
   ]
 
   @switch_docs [
+    {:backend, "aiur redispatch 142 --backend codex", "Selects a backend for a ticket redispatch.", "aiur redispatch 142 --backend codex"},
     {:pause, "aiur --pause", "Cold-starts with the global provisioning switch paused.", "aiur --pause"},
-    {:max_agents, "aiur --max-agents 6", "Launch-only session cap. It wins over `agent.max_concurrent_agents`; Aiur warns when it exceeds that setting. `status` identifies the active binding.",
+    {:max_agents, "aiur --max-agents 6",
+     "Launch-only session cap. It overrides `agent.max_concurrent_agents` in the default mode until a live reload changes the configured cap. Resource-based concurrency uses the lower cap. Aiur warns when the session value exceeds the configured cap. `status` identifies the active binding. With `projects:` set in `~/.aiur/machine` it also sets the machine-wide ceiling, overriding `capacity.max_agents`.",
      "aiur --max-agents 6"},
     {:interactive, "aiur --interactive", "Requests the terminal UI, including from a background launch.", "aiur --bg --interactive"},
     {:headless, "aiur --headless", "Requests no terminal UI. Background launch injects it unless `--interactive` is present.", "aiur run --headless"},
@@ -50,8 +53,8 @@ defmodule Aiur.CLI.ReferenceOptions do
        "What the flag adds is authority — created and deferred Commands are raised as " <>
        "needs-attention alerts only on an Executor-owned run. On startup it also records an " <>
        "informational, retrospective daemon heartbeat gap when the durable lifecycle journal " <>
-       "confirms a clean stop or an unclosed prior start. This is not live monitoring: no alert is " <>
-       "emitted while Aiur is stopped; the notice appears on the next Executor startup. " <>
+       "confirms a clean stop or an unclosed prior start. For live alerts while Aiur is stopped, " <>
+       "configure the [host monitor](/guide/push-relay#monitor-the-daemon-from-the-host). " <>
        "`LISTENER absent` is therefore always a fault.", "aiur --bg --executor"},
     {:no_dashboard, "aiur --no-dashboard", "Suppresses the dashboard listener in foreground or background mode. It is rejected for Remote Control because its lifecycle hooks need the listener.",
      "aiur --bg --no-dashboard"},
@@ -64,7 +67,8 @@ defmodule Aiur.CLI.ReferenceOptions do
      "Queues the named IDs and asks GitHub to remove `agent:todo` from other pending tickets. " <>
        "It is GitHub-only, is bounded to 50 cleanup targets, and stops after three consecutive " <>
        "rate-limit failures. Removing `agent:todo` from a promoted queue member creates an external " <>
-       "hold, cleared with `aiur queue release`. Cleanup is skipped if a requested ID fails, so the " <>
+       "hold, cleared by restoring `agent:todo` or with `aiur queue release`. Pausing or parking the " <>
+       "member does not create one. Cleanup is skipped if a requested ID fails, so the " <>
        "operation does not silently dequeue work after a bad request.", "aiur --todo 142 --only"},
     {@acknowledgement_switch, "aiur --i-understand-that-this-will-be-running-without-the-usual-guardrails", "Required by the release parser; the launcher inserts it for normal run commands.",
      "aiur run --i-understand-that-this-will-be-running-without-the-usual-guardrails"},

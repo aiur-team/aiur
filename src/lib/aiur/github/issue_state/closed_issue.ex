@@ -1,7 +1,8 @@
 defmodule Aiur.GitHub.IssueState.ClosedIssue do
   @moduledoc false
 
-  alias Aiur.GitHub.{IssueState, StatePolicy}
+  alias Aiur.GitHub.{Issues, IssueState, StatePolicy}
+  alias Aiur.Tracker.StateAdmission
 
   @spec apply(map(), map()) :: {:error, term()}
   def apply(context, issue) do
@@ -13,10 +14,24 @@ defmodule Aiur.GitHub.IssueState.ClosedIssue do
   end
 
   defp transition(context, issue) do
-    with :ok <- ensure_terminal_label(context, issue),
+    labels = names(issue)
+    from = Issues.extract_state(Map.delete(issue, "state"), labels, context.prefix)
+    terminal = Enum.find(labels, &StatePolicy.terminal_state_label?(&1, context.prefix))
+    to = if terminal, do: String.replace_prefix(terminal, "#{context.prefix}:", ""), else: "done"
+
+    with :ok <- StateAdmission.check({:closed, from}, to),
+         :ok <- ensure_terminal_label(context, issue),
          :ok <-
-           IssueState.remove_active_state_labels(context.request_fun, context.token, context.owner, context.repo, context.issue_number, issue, context.prefix,
-             clear_terminal_state_overrides: Keyword.get(context.opts, :clear_terminal_state_overrides, false)
+           IssueState.remove_active_state_labels(
+             context.request_fun,
+             context.token,
+             context.owner,
+             context.repo,
+             context.issue_number,
+             issue,
+             context.prefix,
+             clear_terminal_state_overrides: Keyword.get(context.opts, :clear_terminal_state_overrides, false),
+             force_remove: Keyword.get(context.opts, :clear_terminal_state_labels, [])
            ) do
       {:error, {:no_state_label_written, terminal_issue(issue, context.prefix, context.opts)}}
     end
@@ -46,6 +61,9 @@ defmodule Aiur.GitHub.IssueState.ClosedIssue do
 
     Map.put(issue, "labels", Enum.map(Enum.uniq([terminal | labels]), &%{"name" => &1}))
   end
+
+  @spec has_label?(map(), String.t()) :: boolean()
+  def has_label?(issue, label), do: Enum.any?(names(issue), &(String.downcase(&1) == String.downcase(label)))
 
   defp names(issue), do: Enum.map(Map.get(issue, "labels", []), &Map.get(&1, "name", ""))
 end

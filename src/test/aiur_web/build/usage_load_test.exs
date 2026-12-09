@@ -1,10 +1,10 @@
 defmodule AiurWeb.Build.UsageLoadTest do
   use Aiur.TestSupport
+  alias Aiur.Accounts.UsageReadings
   import Aiur.GitHub.QuotaTestSupport
   alias Aiur.GitHub.Quota
   alias Aiur.TestSupport.BuildHome.UsageInputs, as: I
   alias AiurWeb.Build.{Read, Usage}
-  alias AiurWeb.OperatorControlCenter.RunSummaryStrip.ServiceRows
 
   defmodule MeterSource do
     def load(pid, _opts) do
@@ -31,6 +31,24 @@ defmodule AiurWeb.Build.UsageLoadTest do
   end
 
   defp opts(path), do: [meter_source: MeterSource, durable_path: path, accounts_fun: fn -> %{} end, github_server: :absent_usage_github, elevenlabs_server: :absent_usage_elevenlabs]
+
+  test "every configured login gets a slot, read or not", %{path: path} do
+    UsageReadings.reset()
+    on_exit(&UsageReadings.reset/0)
+    workflow = Workflow.workflow_file_path()
+    accounts = Jason.encode!(%{claude: ["read", "unread"], codex: ["work", "spare"]})
+    File.write!(workflow, String.replace(File.read!(workflow), "\nagent:\n", "\nagent:\n  accounts: #{accounts}\n"))
+    WorkflowStore.force_reload()
+
+    for {harness, name} <- [{"claude", "read"}, {"codex", "work"}] do
+      UsageReadings.record(harness, name, {:ok, %{windows: []}}, I.now())
+    end
+
+    inputs = Usage.load(self(), Keyword.delete(opts(path), :accounts_fun))
+
+    assert %{"read" => %{reading: %{}}, "unread" => %{reading: nil, observed_at: nil}} = inputs.accounts
+    assert %{"work" => %{reading: %{}}, "spare" => %{reading: nil, observed_at: nil}} = inputs.codex_accounts
+  end
 
   test "U11 credential filter follows registry provider credentials", %{path: path} do
     before = System.get_env("DEEPSEEK_API_KEY")
@@ -112,7 +130,6 @@ defmodule AiurWeb.Build.UsageLoadTest do
 
     github = Usage.block({:ok, :context}, inputs, I.now()).apis |> hd()
     [core, graphql] = github.lines
-    units_core = quota.windows["core"]
     assert core.acc == [100 - round(quota.windows["core"].used_percent)]
     assert graphql.acc == [100 - round(quota.windows["graphql"].used_percent)]
     assert core.reset_at == DateTime.to_unix(quota.windows["core"].reset_at, :millisecond)
@@ -120,9 +137,6 @@ defmodule AiurWeb.Build.UsageLoadTest do
     assert core.tip == [["Requests left", "3,766 of 5,000 · #{100 - round(quota.windows["core"].used_percent)}% left"]]
     assert graphql.tip == [["Points left", "4,861 of 5,000 · #{100 - round(quota.windows["graphql"].used_percent)}% left"]]
     assert github.snapshot_observed_at == inputs.github_snapshot_observed_at
-    assert ServiceRows.github_window_meta(units_core, I.now()) == "3766/5000 left · 75.3% left · resets in 1h 0m"
-    stale_core = Map.merge(units_core, %{snapshot_stale?: true, observed_at: DateTime.add(I.now(), -1_200, :second)})
-    assert ServiceRows.github_window_meta(stale_core, I.now()) == "3766/5000 left · 75.3% left · resets in 1h 0m · as of 11:40Z (20m ago)"
   end
 
   test "an expired quota snapshot uses the bounded fallback", %{path: path} do

@@ -4,7 +4,9 @@ defmodule Aiur.Orchestrator.CiLifecycle.WaitingReworkTest do
   import Aiur.CiLifecycleTestSupport
 
   alias Aiur.CiLifecycleTestSupport.RecordingGitHubClient
+  alias Aiur.Orchestrator.Dispatcher.RebaseRework.Marks
   alias Aiur.Orchestrator.State
+  alias Aiur.TestSupport.Isolation
 
   setup :ci_lifecycle_setup
 
@@ -24,6 +26,19 @@ defmodule Aiur.Orchestrator.CiLifecycle.WaitingReworkTest do
       assert body =~ "mergeable: CONFLICTING"
       assert body =~ "merge main"
       assert State.rework_attempt_count(next, identifier, "conflicting-head") == 1
+      assert Marks.member?(identifier)
+    end
+
+    test "a #{label} conflict with requested changes gets no rebase-only priority" do
+      identifier = unique_identifier("conflict-with-findings")
+      RecordingGitHubClient.record_to(self())
+      ticket = issue(identifier, unquote(label))
+      result = %{decision: :pending, head_sha: "head", pr_number: 4394, mergeable: "CONFLICTING", review_decision: "CHANGES_REQUESTED"}
+
+      _next = %State{} |> poll_ci(ticket, result) |> poll_ci(ticket, result)
+
+      assert_received {:tracker_update, ^identifier, "rework", _opts}
+      refute Marks.member?(identifier)
     end
 
     test "a delivered conflicting read does not count toward the streak for #{label}" do
@@ -77,8 +92,25 @@ defmodule Aiur.Orchestrator.CiLifecycle.WaitingReworkTest do
       refute_received {:tracker_update, ^identifier, "rework", _opts}
     end
 
-    test "a #{label} conflicting PR approved at its head routes after two polls" do
+    # #6154: LandingWatch's ConflictUpdate owns an approved conflict; routing it here too looped against issue_sync.
+    test "a #{label} conflicting PR approved at its head is left to the landing watcher" do
       identifier = unique_identifier("approved-conflict")
+      RecordingGitHubClient.record_to(self())
+      result = %{decision: :pending, head_sha: "approved-head", pr_number: 4393, mergeable: "CONFLICTING", review_decision: "APPROVED", approved_review_head_sha: "approved-head"}
+
+      ticket = issue(identifier, unquote(label))
+      first = poll_ci(%State{}, ticket, result)
+      next = poll_ci(first, ticket, result)
+
+      refute_received {:tracker_update, ^identifier, "rework", _opts}
+      refute_received {:tracker_comment, ^identifier, _body}
+      assert State.rework_attempt_count(next, identifier, "approved-head") == 0
+    end
+
+    # #6154: the landing watcher runs only on the primary, so a secondary must still route the conflict.
+    test "a #{label} conflicting PR approved at its head routes to rework on a secondary instance" do
+      Isolation.with_app_env!(:aiur, :booted_instance_role, "secondary")
+      identifier = unique_identifier("secondary-approved-conflict")
       RecordingGitHubClient.record_to(self())
       result = %{decision: :pending, head_sha: "approved-head", pr_number: 4393, mergeable: "CONFLICTING", review_decision: "APPROVED", approved_review_head_sha: "approved-head"}
 
@@ -86,9 +118,10 @@ defmodule Aiur.Orchestrator.CiLifecycle.WaitingReworkTest do
       first = poll_ci(%State{}, ticket, result)
       refute_received {:tracker_update, ^identifier, "rework", _opts}
 
-      _next = poll_ci(first, ticket, result)
+      next = poll_ci(first, ticket, result)
 
       assert_received {:tracker_update, ^identifier, "rework", [expected_state: unquote(label)]}
+      assert State.rework_attempt_count(next, identifier, "approved-head") == 1
     end
 
     test "a #{label} conflicting PR approved only at an older head is routed to rework" do

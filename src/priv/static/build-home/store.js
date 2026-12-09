@@ -6,7 +6,7 @@ export const applyDiff = timed('applyDiff', applyDiffImpl);
 export const mergeEarlier = timed('mergeEarlier', mergeEarlierImpl);
 
 function commit(snap, clock = true) {
-  const D = { ...intake(snap), sources: snap.sources, capacity: snap.capacity, repo: snap.repo };
+  const D = { ...intake(snap), sources: snap.sources, capacity: snap.capacity, remaining_work: snap.remaining_work, repo: snap.repo };
   ctx.snap = snap; ctx.D = D;
   ctx.proto.epoch = snap.epoch; ctx.proto.generation = snap.generation;
   if (clock) setNow(snap.now);
@@ -27,7 +27,9 @@ function applyDiffImpl(msg) {
     })]);
     for (const key of Object.keys(copy.sections)) copy.sections[key] = copy.sections[key].filter(row => !ids.has(row.id));
     for (const row of msg.upsert) copy.sections[row.sec].push(structuredClone(row));
-    Object.assign(copy, structuredClone(msg.set), { generation: msg.generation, now: msg.now });
+    const set = structuredClone(msg.set);
+    if (set.icons) set.icons = { ...(copy.icons || {}), ...set.icons };
+    Object.assign(copy, set, { generation: msg.generation, now: msg.now });
     return commit(copy);
   } catch { return { error: 'invalid' }; }
 }

@@ -46,7 +46,8 @@ defmodule Aiur.AgentRunner.TurnPromptTest do
         normalized = String.replace(prompt, ~r/\s+/, " ")
         assert normalized =~ "do not merge or rebase `$AIUR_BASE_BRANCH`"
         assert normalized =~ "only when GitHub reports the PR `CONFLICTING`"
-        assert normalized =~ "In `rework`, follow the reviewer’s request"
+        assert normalized =~ "This rule applies in every ticket state, including `rework`"
+        assert normalized =~ "do not authorize a base-only merge"
       end
     end
 
@@ -256,7 +257,7 @@ defmodule Aiur.AgentRunner.TurnPromptTest do
 
       assert prompt =~ "Review findings checklist"
       assert prompt =~ "- 1. `lib/a.ex:44` — lib/a.ex:44 drop the nil key"
-      refute prompt =~ "- 2."
+      assert prompt =~ "- 2. No location here."
     end
 
     test "turn one resumed rework still uses restart continuation guidance" do
@@ -473,6 +474,7 @@ defmodule Aiur.AgentRunner.TurnPromptTest do
 
     {_, 0} = System.cmd("git", ["-C", workspace, "init", "--quiet"])
     {_, 0} = System.cmd("git", ["-C", workspace, "-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "--allow-empty", "-m", "initial", "--quiet"])
+    File.write!(Path.join([workspace, ".git", "info", "exclude"]), "logs/\n")
 
     workspace
   end

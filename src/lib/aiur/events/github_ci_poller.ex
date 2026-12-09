@@ -10,8 +10,8 @@ defmodule Aiur.Events.GithubCIPoller do
 
   require Logger
 
-  alias Aiur.Events.GithubCIPoller.{ApprovalCarry, BaseRepair, Evaluation, Recovery}
-  alias Aiur.GitHub.{CiReadiness, Client, LocalHold}
+  alias Aiur.Events.GithubCIPoller.{ApprovalCarry, BaseRepair, CurrentPullRequestRecheck, Evaluation, LintFailure, Recovery, RetryEvidence, RetryEvidenceOutbox, UnavailableCI}
+  alias Aiur.GitHub.{Access, CiReadiness, Client}
   alias Aiur.Stacking.StackBaseEvidence
 
   @type target :: String.t() | integer()
@@ -20,8 +20,27 @@ defmodule Aiur.Events.GithubCIPoller do
   @default_max_concurrency 4
   @default_target_timeout 60_000
 
+  @spec observe_retry_pass(map(), keyword()) :: :ok
+  defdelegate observe_retry_pass(result, opts), to: RetryEvidence, as: :observe
+
+  @spec schedule_retry_evidence(keyword(), function()) :: :ok
+  def schedule_retry_evidence(opts, recorder), do: RetryEvidenceOutbox.schedule(Keyword.put(opts, :record_suspected, recorder))
+
   @spec recover_failure(map(), map(), keyword()) :: map()
   defdelegate recover_failure(issue, result, opts), to: Recovery, as: :recover
+  @doc "Keeps an early failure for a ticket waiting on CI or an Aiur PR with red lint."
+  @spec settle_early_failure(map(), boolean()) :: map()
+  def settle_early_failure(result, true = _waiting_on_ci), do: result
+  def settle_early_failure(result, false), do: if(pr_lint_failed?(result), do: result, else: Evaluation.await_remaining_checks(result))
+
+  @doc false
+  @spec recover_lint_failure(map(), map(), keyword()) :: map()
+  defdelegate recover_lint_failure(issue, result, opts), to: LintFailure
+
+  @doc false
+  @spec pr_lint_failed?(map()) :: boolean()
+  defdelegate pr_lint_failed?(result), to: LintFailure
+
   @spec complete_recovery(map(), map(), term(), keyword()) :: map()
   defdelegate complete_recovery(issue, result, recovered, opts), to: Recovery, as: :complete
   @spec record_failure(map(), map(), keyword()) :: :ok | {:error, term()}
@@ -32,6 +51,9 @@ defmodule Aiur.Events.GithubCIPoller do
   defdelegate attention_hold?(result), to: Recovery
   @spec classify_approval_carry(String.t(), String.t(), integer(), keyword()) :: ApprovalCarry.verdict()
   defdelegate classify_approval_carry(approved_head, head, pr_number, opts), to: ApprovalCarry, as: :classify
+  @spec stale_base?(map(), [map()], keyword()) :: boolean()
+  defdelegate stale_base?(observation, failures, opts), to: __MODULE__.StaleBase, as: :proven?
+
   @spec classify_contribution(String.t(), String.t(), integer(), keyword()) :: :identical | {:changed, map()}
   defdelegate classify_contribution(approved_head, head, pr_number, opts), to: ApprovalCarry
 
@@ -42,6 +64,7 @@ defmodule Aiur.Events.GithubCIPoller do
     required_check_fetcher = Keyword.get(opts, :required_check_fetcher, &CiReadiness.fetch_required_checks/1)
     required_checks = if targets == [], do: {:ok, []}, else: required_check_fetcher.(opts)
     opts = Keyword.put(opts, :required_checks, required_checks)
+    opts = Keyword.put_new(opts, :max_concurrency, @default_max_concurrency)
     opts = prefetch_open_pull_requests(targets, opts)
 
     results =
@@ -52,6 +75,7 @@ defmodule Aiur.Events.GithubCIPoller do
         {{:ok, result}, _target} -> result
         {{:exit, reason}, target} -> poll_error(target, {:target, {:exit, reason}})
       end)
+      |> recheck_current_pull_requests(opts)
 
     errors =
       results
@@ -67,7 +91,7 @@ defmodule Aiur.Events.GithubCIPoller do
     run_target = &poll_target(&1, opts)
 
     task_opts = [
-      max_concurrency: Keyword.get(opts, :max_concurrency, @default_max_concurrency),
+      max_concurrency: Keyword.fetch!(opts, :max_concurrency),
       timeout: Keyword.get(opts, :timeout, @default_target_timeout),
       on_timeout: :kill_task
     ]
@@ -102,6 +126,9 @@ defmodule Aiur.Events.GithubCIPoller do
   end
 
   defp poll_target(target, opts) do
+    timeout = Keyword.get(opts, :timeout, @default_target_timeout)
+    opts = Keyword.put(opts, :target_deadline_ms, System.monotonic_time(:millisecond) + timeout)
+
     case ci_batch_value(opts, target) do
       {:ok, batch} -> poll_batched_target(target, batch, opts)
       :missing -> poll_target_from_rest(target, opts)
@@ -115,9 +142,9 @@ defmodule Aiur.Events.GithubCIPoller do
           {:ok, pull_request}
 
         :missing ->
-          LocalHold.run(
+          Access.with_transient_retry(
             fn -> Client.fetch_open_pull_request_for_branch(target, opts) end,
-            LocalHold.caller_opts(opts)
+            Access.transient_retry_opts(opts)
           )
       end
 
@@ -158,56 +185,95 @@ defmodule Aiur.Events.GithubCIPoller do
 
   defp poll_batched_target(target, %{pull_request: pr, check_runs: check_runs, commit_status: commit_status}, opts)
        when is_map(pr) and is_list(check_runs) and is_map(commit_status) do
-    with {:ok, pr_number} <- positive_integer(Map.get(pr, "number")),
-         {:ok, head_sha} <- head_sha(pr) do
-      expected_base = StackBaseEvidence.expected_base(target, pr, opts)
+    case positive_integer(Map.get(pr, "number")) do
+      {:ok, pr_number} ->
+        poll_valid_batched_pr(target, pr, pr_number, check_runs, commit_status, opts)
 
-      case BaseRepair.ensure_pull_request_base(target, pr, head_sha, expected_base, opts) do
-        {:ok, :unchanged} ->
-          Evaluation.evaluate(check_runs, commit_status)
-          |> Evaluation.ignore_stale_failures(check_runs, commit_status, pr)
-          |> Evaluation.enforce_required_checks(check_runs, commit_status, pr, opts)
-          |> Evaluation.enforce_base_repair_invalidation(target, head_sha, check_runs, commit_status, opts)
-          |> Map.merge(%{
-            target: target,
-            pr_number: pr_number,
-            head_sha: head_sha,
-            base_sha: get_in(pr, ["base", "sha"]),
-            ready_at_ms: Map.get(pr, "ready_at_ms"),
-            reviewed_head?: Map.get(pr, "reviewed_head?")
-          })
-          |> Map.merge(Evaluation.merge_queue_observation(pr))
-          |> log_classification()
-
-        {:ok, {:unchanged, recovered_invalidation}} ->
-          Evaluation.evaluate(check_runs, commit_status)
-          |> Evaluation.ignore_stale_failures(check_runs, commit_status, pr)
-          |> Evaluation.enforce_required_checks(check_runs, commit_status, pr, opts)
-          |> Evaluation.enforce_base_repair_invalidation(target, head_sha, check_runs, commit_status, opts)
-          |> Map.merge(%{
-            target: target,
-            pr_number: pr_number,
-            head_sha: head_sha,
-            base_sha: get_in(pr, ["base", "sha"]),
-            ready_at_ms: Map.get(pr, "ready_at_ms"),
-            reviewed_head?: Map.get(pr, "reviewed_head?"),
-            base_repair_invalidation: recovered_invalidation
-          })
-          |> Map.merge(Evaluation.merge_queue_observation(pr))
-          |> log_classification()
-
-        {:ok, {:repaired, invalidation}} ->
-          BaseRepair.base_branch_repaired(target, pr_number, invalidation, expected_base)
-
-        {:error, reason, invalidation} ->
-          BaseRepair.base_branch_failure(target, pr_number, head_sha, expected_base, reason, invalidation)
-      end
-    else
-      {:error, reason} -> poll_error(target, reason)
+      {:error, reason} ->
+        poll_error(target, reason)
     end
   end
 
   defp poll_batched_target(target, _batch, _opts), do: poll_error(target, :invalid_ci_poll_batch)
+
+  defp poll_open_batched_target(target, pr, pr_number, check_runs, commit_status, opts) do
+    case head_sha(pr) do
+      {:ok, head_sha} ->
+        expected_base = StackBaseEvidence.expected_base(target, pr, opts)
+
+        case BaseRepair.ensure_pull_request_base(target, pr, head_sha, expected_base, opts) do
+          {:ok, :unchanged} ->
+            Evaluation.evaluate(check_runs, commit_status)
+            |> Evaluation.ignore_stale_failures(check_runs, commit_status, pr)
+            |> Evaluation.enforce_required_checks(check_runs, commit_status, pr, opts)
+            |> Evaluation.fail_fast(pr, opts)
+            |> Evaluation.enforce_base_repair_invalidation(target, head_sha, check_runs, commit_status, opts)
+            |> Map.merge(%{
+              target: target,
+              pr_number: pr_number,
+              head_sha: head_sha,
+              base_sha: get_in(pr, ["base", "sha"]),
+              ready_at_ms: Map.get(pr, "ready_at_ms"),
+              pr_body: Map.get(pr, "body"),
+              repository: get_in(pr, ["base", "repo", "full_name"]),
+              reviewed_head?: Map.get(pr, "reviewed_head?")
+            })
+            |> Map.merge(Evaluation.merge_queue_observation(pr))
+            |> UnavailableCI.settle(opts)
+            |> log_classification()
+
+          {:ok, {:unchanged, recovered_invalidation}} ->
+            Evaluation.evaluate(check_runs, commit_status)
+            |> Evaluation.ignore_stale_failures(check_runs, commit_status, pr)
+            |> Evaluation.enforce_required_checks(check_runs, commit_status, pr, opts)
+            |> Evaluation.fail_fast(pr, opts)
+            |> Evaluation.enforce_base_repair_invalidation(target, head_sha, check_runs, commit_status, opts)
+            |> Map.merge(%{
+              target: target,
+              pr_number: pr_number,
+              head_sha: head_sha,
+              base_sha: get_in(pr, ["base", "sha"]),
+              ready_at_ms: Map.get(pr, "ready_at_ms"),
+              pr_body: Map.get(pr, "body"),
+              repository: get_in(pr, ["base", "repo", "full_name"]),
+              reviewed_head?: Map.get(pr, "reviewed_head?"),
+              base_repair_invalidation: recovered_invalidation
+            })
+            |> Map.merge(Evaluation.merge_queue_observation(pr))
+            |> UnavailableCI.settle(opts)
+            |> log_classification()
+
+          {:ok, {:repaired, invalidation}} ->
+            BaseRepair.base_branch_repaired(target, pr_number, invalidation, expected_base)
+
+          {:error, reason, invalidation} ->
+            BaseRepair.base_branch_failure(target, pr_number, head_sha, expected_base, reason, invalidation)
+        end
+
+      {:error, reason} ->
+        poll_error(target, reason)
+    end
+  end
+
+  defp poll_valid_batched_pr(target, pr, pr_number, check_runs, commit_status, opts) do
+    if terminal_pull_request?(pr) do
+      %{
+        target: target,
+        decision: :pending,
+        pending_reason: terminal_pr_pending_reason(pr),
+        pr_number: pr_number,
+        pull_request: pr
+      }
+    else
+      poll_open_batched_target(target, pr, pr_number, check_runs, commit_status, opts)
+    end
+  end
+
+  defp terminal_pull_request?(%{"state" => state}), do: state in ["merged", "closed"]
+  defp terminal_pull_request?(_pull_request), do: false
+
+  defp terminal_pr_pending_reason(%{"state" => "merged"}), do: :pr_merged
+  defp terminal_pr_pending_reason(_pull_request), do: :pr_closed_unmerged
 
   defp ci_batch_value(opts, target) do
     with %{} = batch <- Keyword.get(opts, :ci_batch),
@@ -256,9 +322,7 @@ defmodule Aiur.Events.GithubCIPoller do
         {:ok, {:unchanged, recovered_invalidation}} ->
           opts = BaseRepair.put_base_repair_invalidation(opts, target, recovered_invalidation)
 
-          target
-          |> poll_open_pull_request_ci(pr_number, head_sha, opts)
-          |> Map.put(:base_repair_invalidation, recovered_invalidation)
+          poll_open_pull_request_ci(target, pr_number, head_sha, opts)
 
         {:ok, {:repaired, invalidation}} ->
           BaseRepair.base_branch_repaired(target, pr_number, invalidation, expected_base)
@@ -282,24 +346,22 @@ defmodule Aiur.Events.GithubCIPoller do
   end
 
   defp poll_current_head_result(target, pr_number, observed_head_sha, check_runs, commit_status, opts) do
-    case Client.fetch_open_pull_request_for_branch(target, opts) do
-      {:ok, current_pr} when is_map(current_pr) ->
-        poll_current_pull_request_result(
-          target,
-          pr_number,
-          current_pr,
-          observed_head_sha,
-          check_runs,
-          commit_status,
-          opts
-        )
+    {:current_pr_recheck, target, pr_number, observed_head_sha, check_runs, commit_status, opts}
+  end
 
-      {:ok, nil} ->
-        %{target: target, decision: :pending, pending_reason: :open_pr_no_longer_visible}
-
-      {:error, reason} ->
-        poll_error(target, {:pr_recheck, reason})
+  # All target tasks have now finished reading checks for their observed heads.
+  # Re-read the repo listing once in the parent process, then compare each
+  # target against that same fresh snapshot. Running one strict lookup per task
+  # made identical repository listings race independently because cycle-fetch
+  # memoization is process-local.
+  defp recheck_current_pull_requests(results, opts) do
+    complete = fn target, pr_number, current_pr, observed_head_sha, check_runs, commit_status, target_opts ->
+      poll_current_pull_request_result(target, pr_number, current_pr, observed_head_sha, check_runs, commit_status, target_opts)
     end
+
+    timeout = Keyword.get(opts, :timeout, @default_target_timeout)
+    results = CurrentPullRequestRecheck.reset_deadlines(results, timeout)
+    CurrentPullRequestRecheck.resolve(results, opts, complete, &poll_error/2)
   end
 
   defp poll_current_pull_request_result(
@@ -331,7 +393,6 @@ defmodule Aiur.Events.GithubCIPoller do
               commit_status,
               opts
             )
-            |> Map.put(:base_repair_invalidation, recovered_invalidation)
 
           {:ok, {:repaired, invalidation}} ->
             BaseRepair.base_branch_repaired(target, pr_number, invalidation, expected_base)
@@ -357,6 +418,7 @@ defmodule Aiur.Events.GithubCIPoller do
       {:ok, ^observed_head_sha} ->
         Evaluation.evaluate(check_runs, commit_status)
         |> Evaluation.enforce_required_checks(check_runs, commit_status, current_pr, opts)
+        |> Evaluation.fail_fast(current_pr, opts)
         |> Evaluation.enforce_base_repair_invalidation(target, observed_head_sha, check_runs, commit_status, opts)
         |> Map.merge(%{
           target: target,
@@ -368,8 +430,10 @@ defmodule Aiur.Events.GithubCIPoller do
           mergeable: normalize_mergeable(Map.get(current_pr, "mergeable"))
         })
         |> Map.put(:ready_at_ms, Map.get(current_pr, "ready_at_ms"))
+        |> Map.put(:pr_body, Map.get(current_pr, "body"))
         |> Map.put(:reviewed_head?, Map.get(current_pr, "reviewed_head?"))
         |> Map.merge(Evaluation.merge_queue_observation(current_pr))
+        |> UnavailableCI.settle(opts)
         |> log_classification()
 
       {:ok, current_head_sha} ->

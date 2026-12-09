@@ -1,18 +1,17 @@
 defmodule Aiur.Events.GithubCIPoller.Recovery do
-  @moduledoc "One exact-head rerun, then bounded CI/rework escalation."
+  @moduledoc "Bounded exact-head reruns and CI/rework escalation."
   require Logger
-  alias Aiur.{AlertFeed, Alerts, Config}
-  alias Aiur.CI.{FailureDigest, TransientNetworkFailure}
-  alias Aiur.Events.GithubCIPoller.{ApprovedLandingFailure, BaseCause}
+  alias Aiur.{AlertFeed, Config, Signal}
+  alias Aiur.CI.{FailureDigest, FlakePolicy, TransientNetworkFailure}
+  alias Aiur.Events.GithubCIPoller.{ApprovedLandingFailure, BaseCause, Evaluation, FailureObservation, InterruptedRun, RepoWideFailure, RetryEvidence, StaleBase}
   alias Aiur.Events.GithubCIPoller.RecoverySafety, as: Safety
-  alias Aiur.GitHub.{CIRecovery, PullRequests}
+  alias Aiur.GitHub.CIRecovery
   alias Aiur.GitHub.CIRecoveryStore, as: Store
 
   @base_unknown_s 3600
-
   @spec attention_hold?(map() | nil) :: boolean()
+  def attention_hold?(%{pending_reason: :ci_cancelled}), do: true
   def attention_hold?(%{recovery: reason}) when is_binary(reason), do: true
-
   def attention_hold?(_), do: false
 
   @spec complete(map(), map(), term(), keyword()) :: map()
@@ -25,55 +24,81 @@ defmodule Aiur.Events.GithubCIPoller.Recovery do
 
   def recover(_issue, %{pending_reason: :required_checks_unavailable} = result, _opts), do: result
 
-  def recover(issue, %{pending_reason: :ci_cancelled, pr_number: number, head_sha: sha} = result, opts)
-      when is_integer(number) and is_binary(sha) do
-    if recovery_enabled?(opts), do: recover_cancelled(issue, result, number, sha, opts), else: result
+  def recover(issue, %{pending_reason: reason, pr_number: number, head_sha: sha} = result, opts)
+      when reason in [:ci_cancelled, :ci_not_observed] and is_integer(number) and is_binary(sha) do
+    if Keyword.get_lazy(opts, :ci_recovery_enabled, &Config.ci_recovery_enabled?/0), do: recover_interrupted(issue, result, number, sha, opts), else: result
   end
 
   def recover(issue, %{pr_number: number, head_sha: sha} = result, opts) when is_integer(number) and is_binary(sha) do
     target = to_string(issue.identifier || issue.id)
 
     case Store.read(target, number, opts) do
-      {:ok, entry} -> issue |> recover_current(result, entry, opts) |> base_gate(issue, entry, opts)
-      {:error, reason} -> issue |> attention(result, "evidence_unavailable", reason, opts) |> base_gate(issue, %{}, opts)
+      {:ok, entry} ->
+        result |> FailureObservation.route(entry, &recover_current(issue, &1, entry, opts)) |> base_gate(issue, entry, opts)
+
+      {:error, reason} ->
+        issue |> attention(result, "evidence_unavailable", reason, opts) |> base_gate(issue, %{}, opts)
     end
   end
 
   def recover(_issue, result, _opts), do: result
 
-  defp recovery_enabled?(opts), do: Keyword.get_lazy(opts, :ci_recovery_enabled, &Config.ci_recovery_enabled?/0)
+  defp recover_interrupted(issue, result, number, sha, opts) do
+    case Store.read(to_string(issue.identifier || issue.id), number, opts) do
+      {:ok, entry} -> recover_interrupted_attempt(issue, result, entry, sha, opts)
+      {:error, reason} -> attention(issue, result, "evidence_unavailable", reason, opts)
+    end
+  end
 
-  defp recover_cancelled(issue, result, number, sha, opts) do
-    target = to_string(issue.identifier || issue.id)
-
-    case Store.read(target, number, opts) do
-      {:ok, %{"hold" => %{"sha" => ^sha} = hold}} ->
+  defp recover_interrupted_attempt(issue, result, entry, sha, opts) do
+    case {entry["hold"], InterruptedRun.attempt(entry, sha)} do
+      {%{"sha" => ^sha, "reason" => reason} = hold, _} when reason in ["interrupted_rerun_exhausted", "rerun_stuck", "rerun_failed"] ->
         hold_result(result, hold)
 
-      {:ok, entry} ->
-        recover_cancelled_entry(issue, result, entry, sha, opts)
-
-      {:error, reason} ->
-        attention(issue, result, "evidence_unavailable", reason, opts)
-    end
-  end
-
-  defp recover_cancelled_entry(issue, result, entry, sha, opts) do
-    case digest(sha, opts) do
-      {:ok, digest} ->
-        case Safety.cancelled_checks(digest, sha, entry) do
-          [] -> attention(issue, result, "rerun_skipped", "cancelled_run", opts)
-          checks -> recover_failure(issue, Map.merge(result, %{ci_failure_digest: digest, failures: checks}), entry, opts)
+      {_, %{"runs" => _} = attempt} ->
+        case InterruptedRun.observe(result, attempt, now(opts), opts) do
+          {:attention, kind, reason} -> attention(issue, result, kind, reason, opts)
+          :pending -> held(result, "rerun_pending")
         end
 
-      {:error, reason} ->
-        attention(issue, result, "evidence_unavailable", reason, opts, "transient")
+      {_, _} ->
+        recover_interrupted_entry(issue, result, entry, opts)
     end
   end
 
-  # Confirm approved failures live because batch snapshots can miss auto-merge changes (#4672).
+  defp recover_interrupted_entry(issue, %{head_sha: sha} = result, entry, opts) do
+    case entry do
+      %{"hold" => %{"sha" => ^sha, "failed" => false} = hold} ->
+        if hold["mode"] == "transient" and now(opts) >= hold["retry_at"],
+          do: start_interrupted(issue, result, entry, Keyword.put(opts, :ci_recovery_retried, true)),
+          else: hold_result(result, hold)
+
+      %{"limit_hold" => %{"sha" => ^sha, "retry_at" => retry_at}} ->
+        if now(opts) < retry_at, do: held(result, "rerun_limit"), else: start_interrupted(issue, result, entry, opts)
+
+      _ ->
+        start_interrupted(issue, result, entry, opts)
+    end
+  end
+
+  defp start_interrupted(issue, result, entry, opts) do
+    with {:ok, opts} <- InterruptedRun.prepare(issue, result, entry, opts, &observation/2),
+         {:ok, digest} <- InterruptedRun.evidence(issue, result, opts, &digest/2),
+         [_ | _] = checks <- InterruptedRun.available_checks(digest.checks, entry, result.head_sha),
+         {:ok, pr} <- observation(result, opts) do
+      choose_recovery(issue, Map.merge(result, %{ci_failure_digest: %{digest | checks: checks}, failures: checks}), entry, pr, opts)
+    else
+      {:error, reason} -> attention(issue, result, "evidence_unavailable", reason, opts, "transient")
+      wait when wait == :awaiting_workflow_run or (wait == [] and result.pending_reason == :ci_not_observed) -> held(result, "awaiting_workflow_run")
+      :landing_watch -> held(result, "approved_landing_pr")
+      [] -> attention(issue, result, "rerun_skipped", "cancelled_run", opts)
+      :rerun_needs_finished_run -> result
+    end
+  end
+
   defp recover_current(issue, %{head_sha: sha} = result, entry, opts) do
     cond do
+      StaleBase.hold_for_watcher?(result, opts) -> held(result, "approved_stale_base")
       not unconfirmed_approved_failure?(result) -> recover_entry(issue, result, entry, opts)
       entry["landing_hold"] == sha -> approved_landing_failure(issue, result, opts)
       failed_hold?(entry, sha) -> recover_entry(issue, result, entry, opts)
@@ -189,11 +214,13 @@ defmodule Aiur.Events.GithubCIPoller.Recovery do
   end
 
   defp digest(sha, opts), do: Keyword.get(opts, :ci_failure_digest, &FailureDigest.build/2).(sha, opts)
+  defp observation(result, opts), do: if(result[:checks_incomplete], do: :rerun_needs_finished_run, else: Keyword.get(opts, :ci_recovery_observation) || CIRecovery.observe(result.pr_number, opts))
 
   defp recover_failure(issue, result, entry, opts) do
-    if result[:pending_reason] == :ci_cancelled or ApprovedLandingFailure.all_infrastructure_failures?(result) or get_in(entry, ["heads", result.head_sha]) != nil or
-         retryable?(result.ci_failure_digest, result.pr_number, opts) do
-      case Keyword.get(opts, :ci_recovery_observation) || CIRecovery.observe(result.pr_number, opts) do
+    if ApprovedLandingFailure.all_infrastructure_failures?(result) or get_in(entry, ["heads", result.head_sha]) != nil or
+         retryable?(result, opts) do
+      case observation(result, opts) do
+        :rerun_needs_finished_run -> Evaluation.await_remaining_checks(result)
         {:ok, pr} -> choose_recovery(issue, result, entry, pr, opts)
         {:error, reason} -> attention(issue, result, "observation_unavailable", reason, opts, "transient")
       end
@@ -210,25 +237,14 @@ defmodule Aiur.Events.GithubCIPoller.Recovery do
     end
   end
 
-  defp retryable?(%{flake_only: true}, _number, _opts), do: true
+  defp retryable?(%{ci_failure_digest: %{flake_only: true}}, _opts), do: true
+  defp retryable?(%{ci_failure_digest: %{test_only: true, tests: [_ | _]}}, _opts), do: true
 
-  defp retryable?(%{checks: checks, test_only: true, tests: tests, truncated: false}, number, opts) when is_list(checks) and is_list(tests) and tests != [] do
-    network_failure?(checks, opts) or retryable_tests?(tests, number, opts)
+  defp retryable?(%{ci_failure_digest: %{checks: checks}, failures: failures}, opts) do
+    Enum.any?(checks, &match?(%{tests: [_ | _]}, &1)) or Safety.actions_failure?(failures, checks) or network_failure?(checks, opts)
   end
 
-  defp retryable?(%{checks: checks}, _number, opts) when is_list(checks), do: network_failure?(checks, opts)
-  defp retryable?(_, _, _), do: false
-
-  defp retryable_tests?(tests, number, opts) do
-    case PullRequests.fetch_pull_request_changed_paths(number, opts) do
-      {:ok, paths} ->
-        Enum.all?(tests, &(&1.classification == :known_flake or outside_diff?(&1, paths)))
-
-      {:error, reason} ->
-        Logger.warning("CI recovery changed paths unavailable: pr=#{number} reason=#{inspect(reason)}")
-        false
-    end
-  end
+  defp retryable?(_, _opts), do: false
 
   defp network_failure?(checks, opts) do
     Enum.any?(checks, fn
@@ -237,38 +253,39 @@ defmodule Aiur.Events.GithubCIPoller.Recovery do
     end)
   end
 
-  defp outside_diff?(%{path: path}, paths) when is_binary(path) and path != "", do: path not in paths
-  defp outside_diff?(_, _), do: false
-
   defp rerun(issue, result, entry, opts) do
-    case get_in(entry, ["heads", result.head_sha]) do
-      nil -> start_rerun(issue, result, entry, opts)
+    case get_in(entry, [RetryEvidence.attempt_bucket(result), result.head_sha]) do
       %{"error" => error} -> attention(issue, result, "rerun_failed", error, opts)
       %{"runs" => runs} = attempt -> observe_rerun(issue, result, runs, attempt, opts)
+      _ -> start_rerun(issue, result, opts)
     end
   end
 
-  defp start_rerun(issue, result, entry, opts) do
-    checks = Safety.cancelled_checks(result.ci_failure_digest, result.head_sha, entry)
+  defp start_rerun(issue, result, opts) do
+    checks = result.ci_failure_digest.checks
+    actions_checks = Safety.actions_checks(checks)
 
-    if checks == [] and result.ci_failure_digest.checks != [] do
-      attention(issue, result, "rerun_skipped", "cancelled_run", opts)
-    else
-      digest = %{result.ci_failure_digest | checks: checks}
-      result = %{result | ci_failure_digest: digest}
+    if actions_checks == [] and checks != [],
+      do: attention(issue, result, "rerun_skipped", "no_retryable_actions_run", opts),
+      else: start_actions_reruns(issue, result, actions_checks, opts)
+  end
 
-      case Safety.failing_runs(checks, result.head_sha, opts) do
-        {:ok, runs} -> prepare_reruns(issue, result, runs, opts)
-        {:error, reason} -> rerun_error(issue, result, "rerun_unavailable", reason, opts)
-      end
+  defp start_actions_reruns(issue, result, checks, opts) do
+    digest = %{result.ci_failure_digest | checks: checks}
+    result = %{result | ci_failure_digest: digest}
+
+    case Safety.failing_runs(checks, result.head_sha, opts) do
+      {:ok, runs} -> prepare_reruns(issue, result, runs, opts)
+      {:error, reason} -> rerun_error(issue, result, "rerun_unavailable", reason, opts)
     end
   end
+
+  defp prepare_reruns(_issue, result, [], _opts), do: result
 
   defp prepare_reruns(issue, result, runs, opts) do
-    if runs == [] do
-      result
-    else
-      reserve_and_request(issue, result, runs, opts)
+    case Enum.filter(runs, &Safety.retryable_run?(&1, result, opts)) do
+      [] -> attention(issue, result, "rerun_skipped", "cancelled_run", opts)
+      retryable -> reserve_and_request(issue, result, retryable, opts)
     end
   end
 
@@ -298,45 +315,59 @@ defmodule Aiur.Events.GithubCIPoller.Recovery do
   end
 
   defp persist_and_request(issue, result, runs, opts) do
-    attempt = %{"runs" => runs, "checks" => check_ids(result), "requested_at" => now(opts)}
-
-    case update(issue, result, &put_in(&1, ["heads", result.head_sha], attempt), opts) do
-      {:ok, _} -> request_reruns(issue, result, runs, opts)
+    case RetryEvidence.persist_attempt(issue, result, runs, check_ids(result), now(opts), opts) do
+      {:ok, claimed_runs} -> request_reruns(issue, result, claimed_runs, opts)
+      {:error, :interrupted_attempt_already_claimed} -> held(result, "rerun_pending")
       {:error, reason} -> rerun_error(issue, result, "rerun_unavailable", reason, opts)
     end
   end
 
   defp request_reruns(issue, result, runs, opts) do
-    case Enum.reduce_while(runs, :ok, &rerun_request(&1, &2, opts)) do
-      :ok ->
+    case Enum.reduce_while(runs, {:ok, []}, &rerun_request(&1, &2, result, opts)) do
+      {:ok, _submitted} ->
         held(result, "rerun_requested")
 
-      {:error, reason} ->
-        update(issue, result, &put_in(&1, ["heads", result.head_sha, "error"], inspect(reason)), opts)
+      {:error, reason, submitted} ->
+        update(issue, result, &RetryEvidence.mark_submission_error(&1, result, reason, submitted), opts)
         rerun_error(issue, result, "rerun_failed", reason, opts)
     end
   end
 
-  defp rerun_request(run, :ok, opts) do
-    case CIRecovery.rerun(run["id"], opts) do
-      {:ok, _} -> {:cont, :ok}
-      {:error, reason} -> {:halt, {:error, reason}}
+  defp rerun_request(run, {:ok, submitted}, result, opts) do
+    case InterruptedRun.request(run["id"], result, opts) do
+      {:ok, _} -> {:cont, {:ok, [run["id"] | submitted]}}
+      {:error, reason} -> {:halt, {:error, reason, submitted}}
     end
   end
 
   defp observe_rerun(issue, result, runs, attempt, opts) do
-    observations = Enum.map(runs, &CIRecovery.read("/actions/runs/#{&1["id"]}", opts))
+    fresh? = fresh_failures?(result, attempt)
+    observations = if fresh?, do: Enum.map(runs, &CIRecovery.poll_rerun(&1, result.head_sha, opts)), else: []
 
     case Enum.find(observations, fn observation -> actions_denied?(observation) end) do
       {:error, reason} ->
         rerun_error(issue, result, "rerun_unavailable", reason, opts)
 
       nil ->
-        if fresh_failures?(result, attempt) and Enum.zip(runs, observations) |> Enum.all?(&rerun_completed?(&1, result.head_sha)) do
-          result
+        if fresh? and Enum.zip(runs, observations) |> Enum.all?(&rerun_completed?(&1, result.head_sha)) do
+          RetryEvidence.enqueue(result.head_sha, attempt, opts)
+          maybe_retry_again(issue, result, attempt, opts)
         else
           await_attempt(issue, result, attempt, "rerun", opts)
         end
+    end
+  end
+
+  defp maybe_retry_again(issue, result, attempt, opts) do
+    limit = Keyword.get_lazy(opts, :ci_recovery_max_per_head, fn -> Config.settings!().agent.ci_recovery_max_per_head end)
+
+    if retryable?(result, opts) and FlakePolicy.retry?(attempt["count"] || 1, limit) do
+      case Store.read(to_string(issue.identifier || issue.id), result.pr_number, opts) do
+        {:ok, _entry} -> start_rerun(issue, result, opts)
+        {:error, reason} -> rerun_error(issue, result, "rerun_unavailable", reason, opts)
+      end
+    else
+      result
     end
   end
 
@@ -347,12 +378,7 @@ defmodule Aiur.Events.GithubCIPoller.Recovery do
 
   # A transient GitHub error holds ten minutes; retry once, then retry a failed rerun POST.
   defp retry_transient(issue, %{head_sha: sha} = result, opts) do
-    clear = fn entry ->
-      entry = Map.delete(entry, "hold")
-      if Map.has_key?(get_in(entry, ["heads", sha]) || %{}, "error"), do: Map.update!(entry, "heads", &Map.delete(&1, sha)), else: entry
-    end
-
-    case update(issue, result, clear, opts) do
+    case update(issue, result, &RetryEvidence.clear_submission_error(&1, sha), opts) do
       {:ok, entry} -> recover_entry(issue, result, entry, Keyword.put(opts, :ci_recovery_retried, true))
       {:error, reason} -> attention(issue, result, "evidence_unavailable", reason, opts)
     end
@@ -364,18 +390,18 @@ defmodule Aiur.Events.GithubCIPoller.Recovery do
   defp actions_denied?(_), do: false
 
   defp fresh_failures?(result, attempt) do
+    run_ids = MapSet.new(attempt["runs"], & &1["id"])
     checks = result.ci_failure_digest.checks
-    names = Enum.map(checks, & &1.name)
+    names = MapSet.new(checks, & &1.name)
 
-    checks != [] and Enum.all?(check_ids(result), &(&1 not in attempt["checks"])) and
-      Enum.all?(result.failures, &(&1.name in names))
+    retried = Enum.filter(checks, &MapSet.member?(run_ids, Safety.run_id(Map.get(&1, :url))))
+    checks != [] and Enum.all?(result.failures, &MapSet.member?(names, &1.name)) and Enum.all?(retried, &(&1.id not in attempt["checks"]))
   end
 
   defp check_ids(result), do: result.ci_failure_digest.checks |> Enum.map(& &1.id) |> Enum.sort()
 
   defp rerun_completed?({run, {:ok, %{"head_sha" => sha, "status" => "completed", "run_attempt" => attempt}}}, sha), do: attempt > run["attempt"]
   defp rerun_completed?(_, _), do: false
-
   defp now(opts), do: Keyword.get(opts, :ci_recovery_now, System.system_time(:second))
 
   defp await_attempt(issue, result, %{"error" => error}, kind, opts), do: attention(issue, result, kind <> "_failed", error, opts)
@@ -387,37 +413,10 @@ defmodule Aiur.Events.GithubCIPoller.Recovery do
   end
 
   @spec record_pass(map(), map(), keyword()) :: :ok | {:error, term()}
-  def record_pass(issue, %{pr_number: number} = result, opts) when is_integer(number) do
-    case update(issue, result, &(&1 |> Map.put("cycles", 0) |> Map.delete("last_cycle") |> Map.delete("hold") |> Map.delete("limit_hold") |> Map.put("attentions", [])), opts) do
-      {:ok, _} ->
-        :ok
-
-      {:error, error} ->
-        attention(issue, result, "journal_failed", error, opts)
-        {:error, error}
-    end
-  end
-
-  def record_pass(_, _, _), do: :ok
+  def record_pass(issue, result, opts), do: FailureObservation.record_pass(issue, result, opts, &attention/5)
 
   @spec record_failure(map(), map(), keyword()) :: :ok | {:error, term()}
-  def record_failure(issue, result, opts) do
-    token = result.head_sha <> ":" <> to_string(issue.updated_at)
-
-    case update(issue, result, &count_cycle(&1, token), opts) do
-      {:ok, entry} ->
-        if entry["cycles"] >= 3, do: attention(issue, result, "loop", "#{entry["cycles"]} failed CI/rework cycles", opts)
-        :ok
-
-      {:error, error} ->
-        attention(issue, result, "journal_failed", error, opts)
-        {:error, error}
-    end
-  end
-
-  defp count_cycle(entry, token) do
-    if entry["last_cycle"] == token, do: entry, else: entry |> Map.put("last_cycle", token) |> Map.update!("cycles", &(&1 + 1))
-  end
+  def record_failure(issue, result, opts), do: FailureObservation.record_failure(issue, result, opts, &attention/5)
 
   defp update(issue, result, fun, opts), do: Store.update(to_string(issue.identifier || issue.id), result.pr_number, fun, opts)
 
@@ -428,7 +427,7 @@ defmodule Aiur.Events.GithubCIPoller.Recovery do
     hold = if mode == "transient", do: Map.put(hold, "retry_at", now(opts) + 600), else: hold
     hold = if mode == "base", do: Map.put(hold, "since", now(opts)), else: hold
     message = "PR ##{Map.get(result, :pr_number)} CI recovery #{kind}: #{inspect(reason)}. Failing tests/checks: #{tests}"
-    emitter = Keyword.get(opts, :alert_emitter, &Alerts.emit_system/2)
+    emitter = Keyword.get(opts, :alert_emitter, &Signal.alert/2)
 
     case update(issue, result, &(&1 |> Map.put("hold", hold) |> Map.delete("limit_hold")), opts) do
       {:ok, entry} ->
@@ -451,24 +450,29 @@ defmodule Aiur.Events.GithubCIPoller.Recovery do
   end
 
   defp base_gate(%{decision: :failed, head_sha: sha} = result, issue, entry, opts) do
-    case BaseCause.classify(result, opts) do
-      :caused_by_pr ->
-        result
-
-      cause ->
-        kind = "base_#{cause}"
-
-        case entry do
-          %{"hold" => %{"sha" => ^sha, "reason" => "base_unknown"} = hold} when kind == "base_unknown" -> unknown_base(result, hold, opts)
-          %{"hold" => %{"sha" => ^sha, "reason" => ^kind}} -> held(result, kind)
-          _ -> issue |> attention(result, kind, "base #{result[:base_sha] || "unknown"}", opts, "base") |> held(kind)
-        end
+    case RepoWideFailure.hold(result, opts) do
+      :no_match -> base_cause(result, issue, entry, opts, sha)
+      held -> held
     end
   end
 
   defp base_gate(result, _issue, _entry, _opts), do: result
 
-  # A cancelled push or expired history can hide the base, so unknown holds one main CI run.
+  defp base_cause(result, issue, entry, opts, sha) do
+    case BaseCause.classify(result, opts) do
+      :caused_by_pr -> result
+      cause -> hold_base_cause(result, issue, entry, opts, sha, "base_#{cause}")
+    end
+  end
+
+  defp hold_base_cause(result, issue, entry, opts, sha, kind) do
+    case entry do
+      %{"hold" => %{"sha" => ^sha, "reason" => "base_unknown"} = hold} when kind == "base_unknown" -> unknown_base(result, hold, opts)
+      %{"hold" => %{"sha" => ^sha, "reason" => ^kind}} -> held(result, kind)
+      _ -> issue |> attention(result, kind, "base #{result[:base_sha] || "unknown"}", opts, "base") |> held(kind)
+    end
+  end
+
   defp unknown_base(result, hold, opts),
     do: if(now(opts) >= Map.get(hold, "since", 0) + @base_unknown_s, do: result, else: held(result, "base_unknown"))
 

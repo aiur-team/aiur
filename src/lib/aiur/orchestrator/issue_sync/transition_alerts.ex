@@ -3,15 +3,17 @@ defmodule Aiur.Orchestrator.IssueSync.TransitionAlerts do
   Publishes observed state, pause, and human-review transitions.
   """
 
-  alias Aiur.AlertFeed
-  alias Aiur.Alerts
   alias Aiur.Config
   alias Aiur.DispatchBudgetStore
   alias Aiur.Events.GithubKeys
-  alias Aiur.GitHub.ResourceStore
+  alias Aiur.GitHub.Access
   alias Aiur.Issue
+  alias Aiur.Orchestrator.Dispatcher.Budgets
   alias Aiur.Orchestrator.DispatchPolicy
+  alias Aiur.Orchestrator.IssueSync.AttentionSnapshot
   alias Aiur.Orchestrator.State
+  alias Aiur.Signal
+  alias Aiur.TicketBranch
 
   @doc false
   @spec observe_human_review_handoffs(State.t(), list()) :: State.t()
@@ -44,11 +46,7 @@ defmodule Aiur.Orchestrator.IssueSync.TransitionAlerts do
 
   @doc false
   @spec active_attention_topics() :: MapSet.t()
-  def active_attention_topics do
-    [needs_attention: true]
-    |> AlertFeed.list()
-    |> MapSet.new(& &1["topic"])
-  end
+  def active_attention_topics, do: AttentionSnapshot.topics()
 
   @doc false
   @spec emit_task_state_transition_alert(State.t(), Issue.t() | nil, term()) :: State.t()
@@ -79,9 +77,10 @@ defmodule Aiur.Orchestrator.IssueSync.TransitionAlerts do
         emit_observed_error_transition_alert(state, issue)
 
       current_state == "human-review" ->
-        Alerts.emit_system(
+        Signal.alert(
           "ticket.#{issue.identifier}.issue.label.added.agent.human-review",
           issue: issue,
+          observation_identity: Issue.tracker_identity(issue),
           worker_host: State.WorkerHost.running_worker_host(state, issue.id),
           reason: task_state_alert_reason(current_state),
           needs_attention: task_state_needs_attention?(current_state),
@@ -97,9 +96,10 @@ defmodule Aiur.Orchestrator.IssueSync.TransitionAlerts do
       true ->
         # Ticket B: label-flip alerts route through the new topic shape so
         # the alerts file can glob-match per state without one entry per state.
-        Alerts.emit_system(
+        Signal.alert(
           "ticket.#{issue.identifier}.issue.label.added.agent.#{current_state}",
           issue: issue,
+          observation_identity: Issue.tracker_identity(issue),
           worker_host: State.WorkerHost.running_worker_host(state, issue.id),
           reason: task_state_alert_reason(current_state),
           needs_attention: task_state_needs_attention?(current_state),
@@ -122,7 +122,7 @@ defmodule Aiur.Orchestrator.IssueSync.TransitionAlerts do
     approved_at_head? = is_binary(head_sha) and review["state"] == "APPROVED" and last_review_sha == head_sha
 
     # The tracker refresh and the CI poll both observe the same flip; one wake per (PR, head).
-    emit_system = Keyword.get(opts, :emit_alert_fun, &Alerts.emit_system/2)
+    emit_system = Keyword.get(opts, :emit_alert_fun, &Signal.alert/2)
 
     emit_system.("ticket.#{issue.identifier}.agent.handoff.human_review",
       issue: issue,
@@ -134,6 +134,8 @@ defmodule Aiur.Orchestrator.IssueSync.TransitionAlerts do
       bypass_contamination: true,
       exchange_payload: %{
         "action" => "human_review",
+        "observed_state" => DispatchPolicy.state_slug(issue.state),
+        "observed_updated_at" => issue.updated_at && DateTime.to_iso8601(issue.updated_at),
         "pr_number" => pr_number,
         "head_sha" => head_sha,
         "last_review_sha" => last_review_sha
@@ -141,20 +143,26 @@ defmodule Aiur.Orchestrator.IssueSync.TransitionAlerts do
     )
   end
 
-  defp human_review_pull_request(%Issue{tracker_identity: %{kind: :github, owner: owner, repository: repository}, id: id})
-       when is_binary(id) do
+  defp human_review_pull_request(%Issue{tracker_identity: %{kind: :github, owner: owner, repository: repository, identifier: identifier}})
+       when not is_nil(identifier) do
     repo = "#{owner}/#{repository}"
-    key = ResourceStore.key_for_repo(:branch_pull_request_listing, repo, id)
-    {repo, key |> ResourceStore.data() |> human_review_pr_listing()}
+
+    case Access.cached_open_pull_request_listing(repo) do
+      {:ok, pulls, _at} -> {repo, human_review_pr_listing(pulls, identifier)}
+      :miss -> {repo, nil}
+    end
   rescue
     _ -> {nil, nil}
   end
 
   defp human_review_pull_request(_issue), do: {nil, nil}
 
-  defp human_review_pr_listing(%{} = pull_request), do: pull_request
-  defp human_review_pr_listing([pull_request | _rest]), do: pull_request
-  defp human_review_pr_listing(_listing), do: nil
+  defp human_review_pr_listing(pull_requests, identifier) do
+    Enum.find(pull_requests, fn
+      %{"head" => %{"ref" => branch}} when is_binary(branch) -> TicketBranch.ticket_branch?(branch, identifier)
+      _other -> false
+    end)
+  end
 
   defp human_review_pr_identity(%{"number" => number, "head" => %{"sha" => sha}}) when is_integer(number) and is_binary(sha),
     do: {number, sha}
@@ -174,12 +182,12 @@ defmodule Aiur.Orchestrator.IssueSync.TransitionAlerts do
     if MapSet.member?(state.observed_error_alerts, issue.id) or active_attention?(state, topic) do
       mark_observed_error_alert(state, issue.id, cause)
     else
-      message = observed_error_alert_message(cause)
+      message = observed_error_alert_message(state, issue, cause)
 
-      case Alerts.emit_system(topic,
+      case Signal.alert(topic,
              issue: issue,
              worker_host: State.WorkerHost.running_worker_host(state, issue.id),
-             reason: message,
+             message: message,
              needs_attention: true,
              severity: "warning",
              central: true
@@ -203,10 +211,10 @@ defmodule Aiur.Orchestrator.IssueSync.TransitionAlerts do
         mark_observed_error_alert(state, issue.id, cause)
 
       active? ->
-        case Alerts.emit_system("#{topic}.resolved",
+        case Signal.alert("#{topic}.resolved",
                issue: issue,
                worker_host: State.WorkerHost.running_worker_host(state, issue.id),
-               reason: "Tracker moved the ticket out of agent:error; the observed error condition is resolved.",
+               message: "The observed ticket error condition has resolved.",
                needs_attention: false,
                severity: "info",
                central: true
@@ -230,7 +238,7 @@ defmodule Aiur.Orchestrator.IssueSync.TransitionAlerts do
   end
 
   defp persisted_observed_error_alert_cause(%State{} = state, %Issue{} = issue) do
-    Enum.find([:lifetime_latch, :retry_exhausted, :observed_tracker_error], fn cause ->
+    Enum.find([:lifetime_latch, :retry_exhausted, :workspace_bootstrap_failure, :observed_tracker_error], fn cause ->
       active_attention?(state, observed_error_alert_topic(issue, cause))
     end)
   end
@@ -282,10 +290,9 @@ defmodule Aiur.Orchestrator.IssueSync.TransitionAlerts do
 
   defp persisted_latch_status(_maximum, _issue_id), do: :inactive
 
-  defp observed_error_alert_message(:lifetime_latch),
-    do: "Agent remains in error because its lifetime dispatch latch is still active; Executor action is required."
+  defp observed_error_alert_message(state, issue, :lifetime_latch), do: Budgets.lifetime_attention_message(state, issue)
 
-  defp observed_error_alert_message(_cause),
+  defp observed_error_alert_message(_state, _issue, _cause),
     do:
       "Tracker observed agent:error without a specialized local cause; the ticket needs Executor review. " <>
         "This condition will not clear on its own until the ticket is moved out of error."
@@ -332,7 +339,7 @@ defmodule Aiur.Orchestrator.IssueSync.TransitionAlerts do
         emit_tracker_pause_alert(state, issue)
 
       {true, false} ->
-        Alerts.emit_system("ticket.#{issue.identifier}.agent.unpaused",
+        Signal.alert("ticket.#{issue.identifier}.agent.unpaused",
           issue: issue,
           worker_host: State.WorkerHost.running_worker_host(state, issue.id),
           reason: "Tracker removed agent:paused; tracker=agent:#{issue.state}. No operator action is needed.",
@@ -355,7 +362,7 @@ defmodule Aiur.Orchestrator.IssueSync.TransitionAlerts do
     topic = "ticket.#{issue.identifier}.agent.paused"
 
     unless active_attention?(state, topic) do
-      Alerts.emit_system(topic,
+      Signal.alert(topic,
         issue: issue,
         worker_host: State.WorkerHost.running_worker_host(state, issue.id),
         reason:
@@ -374,7 +381,7 @@ defmodule Aiur.Orchestrator.IssueSync.TransitionAlerts do
     topic = "ticket.#{issue.identifier}.agent.paused"
 
     if force? or active_attention?(state, topic) do
-      Alerts.emit_system("#{topic}.resolved",
+      Signal.alert("#{topic}.resolved",
         issue: issue,
         worker_host: State.WorkerHost.running_worker_host(state, issue.id),
         reason: "Tracker removed agent:paused; the tracker pause override is resolved.",

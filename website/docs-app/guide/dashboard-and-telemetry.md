@@ -14,15 +14,31 @@ When `server.port` (or CLI `--port`) is set, Aiur exposes:
 
 The endpoint serves packaged dashboard hooks, styles, fonts, logos, and provider icons from `priv/static` before router dispatch. Explicit allowlists keep the dashboard Basic Auth boundary intact: runtime assets revalidate, stable logo and font files use long-lived caching, and provider icons derive from the coding-agent registry.
 
-On `/build`, epic columns follow matching DAG tickets visible after filters and span/zoom selection. History groups whole visible days; planned and not-queued tickets share columns while their section is in view. Live-agent cards keep their epic colour without keeping an empty epic column. Feature focus follows its visible tickets.
+On `/build`, lane columns follow matching DAG tickets visible after filters and span/zoom selection. History groups whole visible days; planned and not-queued tickets share columns while their section is in view. Live-agent cards keep their lane colour without keeping an empty lane column. Feature focus follows its visible tickets.
 
-Counts show server totals; `—` means the count is unavailable. Narrow flow layouts replace headers with “Colour = epic”.
+Counts show server totals; `—` means the count is unavailable. Narrow flow layouts replace headers with “Colour = lane”. On touch, one finger inside the board scrolls the board and outside it scrolls the page; two fingers also pan the board, and a pinch sets the zoom percent.
+
+If individual Build rows fail validation, Aiur omits those rows and shows how many are unavailable; the remaining board is marked partial. Held `todo` tickets show the kind, owner, first observed time, and release condition in their ticket cues.
 
 Planned and running estimates use complexity defaults of 1, 2, 4, 7 and 11 hours. A recorded override takes precedence and shows its reason. Unknown estimates display `—`.
 
 The Live band ETA sums planned hours and divides by the observed runtime agent cap; `≥` marks running work, a partial queue or missing estimates. A stale cap is labelled. Use [`aiur ticket estimate`](../reference/cli.md#decisions-executor-events-and-findings) to inspect or correct an estimate.
 
-Click a ticket on `/build` (or press Enter/Space on a focused card, Enter on a list row), or follow `/build?ticket=<number>`, to open its header with state, epic, feature, points and repository links. Deep links also find indexed tickets outside the loaded history window.
+Click a ticket on `/build` (or press Enter/Space on a focused card, Enter on a list row), or follow `/build?ticket=<number>`, to open its header with state, lane, feature, points and repository links. Deep links also find indexed tickets outside the loaded history window.
+
+## Ticket timeline
+
+In ticket detail, **Timeline** shows recorded events with observed timestamps and updates as events arrive. Journal failures don't block the description. From a conversation, it lists one row per work phase with its name, summary, step count and time span; select a row to open its section. Quiet stretches of 30+ minutes are shaded on the time bar.
+
+Ticket event journal rows retain the event ID, observed timestamp, topic, kind,
+safe summary and actor when supplied. Progress rows store `pct`; command rows
+store a redacted `cmd`. CI and merge-group failures store bounded check names
+and safe GitHub Actions run links. Successful merge-group requeues store the
+run, PR and cause.
+
+GitHub review and label transitions use the trusted ticket identity. Comment
+summaries are sanitized and bounded; full comment bodies and command output
+are not stored in marker rows.
 
 Missing tickets show “Ticket not found”; failed reads show “Ticket unavailable”. Escape, the close button or the backdrop closes the modal and clears the ticket from the URL.
 
@@ -39,19 +55,75 @@ some members have current facts, it shows the percentage derived from those
 members and labels how many inputs are current. Expected post-restart catch-up
 is marked as still settling; an unhealthy refresh is marked as degraded.
 
+### Build ticket conversation
+
+Open a running ticket in Build to watch its loaded conversation. New entries
+follow the bottom while you are within 60 pixels of it. Scroll up to read
+without moving; **New activity** returns to the latest entries, fetching the
+tail again if paging older history displaced it. The view keeps at most 500 entries.
+
+The right minimap previews loaded rows. Drag it to scroll, or select an event
+tick to jump and highlight that event; hover for its label and time. Focus the
+conversation to scroll with the keyboard. The working indicator appears only
+for an active agent with live conversation state and a live dashboard link.
+
+Dividers mark work start/end, progress thresholds (25%, 50%, 75%), PR open/review/merge, and pauses/resumes. Persisted events restore after restart; the first file edit is used when no start alert exists.
+
+Conversation phases are **Reading ticket**, **Plan**, **Progress**, **Commits**, **Testing**, **CI**, **Review** and **Merge**; CI edits are labeled **CI fixes**. File edits, commits/pushes, test commands, CI checks, reviews and merges start phases. Chat and reads stay in the current phase. Only the current section is open; sections you open stay open.
+
+### Conversation event navigation
+
+At `/conversations/:id`, use the Events rail to jump to progress, pushes,
+PRs and Commands. Kind filters follow the catalogue defaults and are remembered
+in this browser when local storage is available. CI and review comments start
+hidden. On phones the rail sits above the transcript.
+
+Selecting an event opens `?pos=N`, loads the surrounding entries and brings
+that position into view. Observed events appear after an entry with an
+“approximate position” marker. Events without an anchor say “Not linked to a
+position” and have no jump.
+
+Command requests also link to their Command page;
+resolved Commands say “answered”. A missing position shows “Position not found”
+and the latest entries, with one retry after the next journal append.
+
 ### Build timeline filters
 
-The Build toolbar filters by Epic, Feature, Model, Ticket and Agent. Options in one group combine with OR; groups combine with AND. Filters are saved in the URL.
+Select a Feature filter or open `/?feature=<slug>` to show its whole-feature Done, Weighted, and scope figures. Unknown figures show `—` with a reason on hover.
 
-Epic hides other tickets and lays out the board again; other groups dim nonmatching cards. In List view, Feature focus dims unrelated rows; the other filters remove nonmatching rows.
+Focus dims unrelated tickets; Compact replaces unrelated runs with gap
+markers and retains loaded dependencies as dashed ghost cards. Earlier history
+loads back to the feature’s oldest closed member. Clear the feature with ×.
+
+The Build toolbar filters by Lane, Feature, Model, Ticket and Agent. Options in one group combine with OR; groups combine with AND. Filters are saved in the URL as `lane=`, and the pre-rename `epic=` parameter still loads and is rewritten to `lane=` in the address bar.
+
+Lane hides other tickets and lays out the board again; other groups dim nonmatching cards. In List view, Feature focus dims unrelated rows; the other filters remove nonmatching rows.
 
 Tickets closed as not planned are hidden by default. Choose **Not planned** in the Ticket group to show them. **Clear** restores the default view. Escape closes a filter popover and returns focus to its button.
+
+**Build order** renders the published document's review and graph through the `aiur-build-order` package; its `sources.*.status` draws its stale and unknown banners.
 
 ### Build timeline range
 
 On the build timeline, Day, Week and Month set the visible range; − and + step
-through 1–30 days. The span is kept in the link. Range controls are hidden in
-List view and return when you switch to Timeline or Gantt.
+through 1–30 days. The span is kept in the link. List and Build order hide the
+range controls; Timeline and Gantt restore them.
+
+In List view, **List shows** switches between Tickets, Features and Lanes. The selection is kept in the `list` link parameter; `tickets` is the default and omitted. A bookmark with `list=epics` still opens the Lanes list.
+
+All three lists are the same plain table card with column headers. Features shows Feature, Progress, Merged and Remaining; Lanes shows Lane, Progress, Remaining and Done, with rounded bars. A caption row under each table holds its summary: for Features, the merged total and the viewer's local date. Narrow screens hide Remaining (Features) and Done (Lanes).
+
+Each registry feature and `feature:<slug>` label in history gets a row with its name, progress bar, merged/total and remaining count. Build Order roots and their generated epics are not rows; their tickets roll up into the product feature they belong to. Merged means closed with a merged PR, or closed as done without a PR.
+
+Finished features stay listed with green bars; partial bars are blue. The amber **All features** row sums them. A row's name is its registry label (logical ids such as `MP-E1` stripped), then the label description, then the title-cased slug. Descriptions come from the repository's label list, read hourly, so fully merged features keep their names.
+
+Rows follow [`feature_order`](../reference/configuration-build-order.md). The **Sort** control sits in the toolbar, not in the list, and stays in `fsort` (goal order, most done, most left). The filter shares the progress source; unavailable history is shown as such. Selecting a registry feature opens its focus in Tickets view.
+
+An [epic](../concepts/build-orders.md) that holds features gets its own merged/total row; its features follow, indented, in the epic's order, and a shared ticket counts once. Epics sort by their first feature's `feature_order` position, then creation; features no epic lists come last under **No epic**. Clicking one focuses the timeline on its features.
+
+The Lanes list counts matching tickets per lane, including feature-owned ones, so totals overlap, and each row keeps the lane's stored colour.
+
+Sort is remaining, then name. The caption row shows the data age and counts unmatched tickets. Planned pack tickets without area labels are excluded; incomplete history or labels stay unknown. With no matches, see [`lanes`](../reference/configuration-build-order.md#lanes).
 
 On the build timeline, `?trees=1` enables dependency-chain hover. Lock the chain
 with its lock tab, use Fit to bring the loaded chain into view, or select the eye
@@ -65,6 +137,26 @@ Clicking a dependency arrow locks its chain on touch screens too. Escape closes
 the tree, then releases the lock. Links outside the loaded board are counted;
 “links not yet known” means the dependency index is incomplete.
 
+### Shared provider usage
+
+ElevenLabs reports character quota use and reset from its subscription API. fal.ai's [billing API](https://fal.ai/docs/platform-apis/v1/account/billing) reports balance only; `FAL_KEY` needs `billing:usage:read`. Missing spend/reset and unsupported account quotas stay unknown. OpenAI, Anthropic, Gemini, Moonshot, and DeepSeek have no quota reader.
+
+The APIs strip shows observation age and freshness; stale data is marked and missing values stay unknown. Hosts query per-user Minerals, costs, reset times, Gas and SVGs at authenticated `GET /api/v1/usage/users/<user_id>`; reads need client-token scope.
+
+Record charges via `POST /api/v1/usage/gas` with client-token write scope. Required JSON: `id`, non-empty `user_id`, `api`, `amount_usd`, `occurred_at`; optional: `basis`, `ticket`, `conversation_id`. Missing or blank IDs return `422 invalid_user_id`. Repeated IDs are idempotent; changed data conflict. `AIUR_GAS_BUDGET_USD` sets the optional budget.
+
+Authenticated `GET /api/v1/capacity` returns the `aiur.capacity` v1 view, the same as `aiur capacity --json`: one "Energy" figure and each source's state, accounts, reserve, holds and limits, as dispatch computes them. Each figure carries `observed_at`, `age_ms` and `freshness`; show a `null` `energy.level` as unknown, never as full.
+
+With an `openrouter:` route configured, the provider row shows the key's remaining credit against its limit, and `aiur usage openrouter` lists each route's spend per route and model. The credit reading comes from `OPENROUTER_MANAGEMENT_KEY`; without it, the route key's own limit stands in.
+
+The route key is also polled at OpenRouter's `GET /key` at most every five minutes and shown under `key` as `reported`: USD used, limit and remaining (when set), and `observed_at`. A failed poll is `no_reading` with a reason, never zero; the key is never printed.
+
+With `netlify.enabled`, the dashboard shows estimated credits, runway and age.
+It subtracts deploy and bandwidth burn from the latest audit balance anchor, so
+actual use varies. Missing anchors are unavailable. Read it with
+`aiur usage netlify` or authenticated `GET /api/v1/usage/netlify`; set
+`NETLIFY_AUTH_TOKEN` and `netlify.account_id` to enable polling.
+
 ### Shared GitHub quota
 
 GitHub-backed runs meter the shared credential's core and GraphQL budgets, with reset times, read/write attribution, and top ticket consumer. API and model bars show the share remaining: full is 100% left, empty is unusable until reset. Labels match the bar and warning colours appear near empty. Aiur alerts at 10% remaining and pauses dispatch until reset.
@@ -73,13 +165,9 @@ GitHub-backed runs meter the shared credential's core and GraphQL budgets, with 
 
 At zero, daemon requests are rejected locally and agent-launched `gh` commands wait on the recorded reset instead of retrying into the exhausted budget. Quota state that has not yet been observed fails open so startup is not blocked by a meter.
 
-Aiur also coordinates request *shape* across all local instances that share a credential. A host-local SQLite broker at `~/.aiur/github-budget/` keys state by SHA-256 fingerprints, never the token or consumer identity itself. It enforces a shared requests-per-minute ceiling, total and endpoint-family in-flight ceilings, and jittered admission starts.
+The host-local SQLite broker at `~/.aiur/github-budget/` coordinates request pacing and in-flight limits across instances sharing a credential. It keys state by SHA-256 fingerprints. See the [GitHub API budget rules](/apis/github-budgets) for quota-based pacing and cooldowns.
 
-A primary exhaustion holds its resource globally; a secondary-limit response or `Retry-After` holds every consumer of that token, including separately started daemons and agent `gh` commands.
-
-The broker is optional: without `python3`, metering fails open to unmetered
-requests (announced once at boot). `claude-repl` agents require `python3` for
-their durable lifecycle-hook spool, independently of the broker.
+A primary exhaustion holds its resource globally. Secondary limits and `Retry-After` hold every consumer of that token, including separate daemons and agent `gh` commands. Without `python3`, the optional broker fails open; `claude-repl` still needs it for lifecycle-hook spooling.
 
 The defaults are deliberately conservative and can be tuned per workflow:
 
@@ -95,7 +183,7 @@ tracker:
 When active consumers of the same token disagree, the broker uses the most
 restrictive ceilings and the widest stagger observed in the preceding two
 minutes. This prevents a permissive second instance from raising the shared
-limit above another instance's configured safety boundary.
+limit above another instance's configured safety boundary where pacing applies.
 
 At startup Aiur installs an optional Executor-shell wrapper at `~/.aiur/bin/gh`. Put that directory ahead of the system `gh` in an Executor shell's `PATH` to share the same budget for direct CLI calls.
 
@@ -124,15 +212,58 @@ See the [OCC-7 supervisor Decision API contract](https://github.com/aiur-team/ai
 
 ### Status API contracts
 
-The operational status responses have stable v1 envelopes. `GET /api/v1/state`
-returns `contract: "aiur.status"`; `GET /api/v1/<ticket>` returns
-`contract: "aiur.ticket"`; and `aiur agents --json` returns
-`contract: "aiur.agents"`. Each includes `contract_version: 1`.
+`GET /api/v1/state`, `GET /api/v1/<ticket>`, and `aiur agents --json` return
+`aiur.status`, `aiur.ticket`, and `aiur.agents` envelopes, respectively, with
+`contract_version: 1`. During a workspace hook, the two API responses include
+`workspace_hook` on the running entry with its `name` and ISO 8601 `started_at`.
 
 Their draft 2020-12 schemas and generated TypeScript types (`FleetStatus`,
 `TicketStatus`, and `AgentsStatus`) are in `@aiur/contracts`. Version 1 permits
 additive fields; clients should ignore fields they do not recognize. A breaking
 shape change uses a new contract version and schema beside v1.
+
+### Ticket cancellation API
+
+`POST /api/v1/<issue_identifier>/cancel` cancels exactly one running ticket and
+waits a bounded time for both its selected runner and tracked OS process or
+process group to exit. It uses dashboard
+Basic Auth and the normal API-write protections: writable dashboard mode, an
+accepted `Origin`, and `X-Aiur-Request: 1`.
+
+A `200` response always carries `contract: "aiur.ticket_cancel"`,
+`contract_version: 1`, `tracker_state: "cancelled"`, and a `process` object with
+an opaque `handle`, `status: "exited"`, bounded `exit_status` (`normal`,
+`shutdown`, `killed`, `noproc`, or `unknown`), `exited_at`, and
+`observed_at`.
+
+The schema and generated `TicketCancel` type are in `@aiur/contracts`.
+
+Changing the tracker state alone is not success. If the selected process does
+not exit before the bound, the same versioned body returns with `409` and
+`process.status` set to `still_running` or `kill_failed`; both exit fields are
+`null`.
+
+The tracker remains cancelled, and Aiur schedules another bounded shell
+cleanup attempt; a later runner exit is terminal and is never retried as agent
+work.
+
+A replacement agent generation produces `generation_changed` without
+stopping the replacement. An ambiguous identifier also returns `409` before
+any tracker or process mutation.
+
+Precondition and tracker failures use the standard
+`{"error":{"code":…,"message":…}}` envelope and never claim process-exit
+evidence.
+
+| HTTP | Code or body | Meaning |
+| --- | --- | --- |
+| `200` | versioned cancel result | The named process exited. |
+| `404` | `issue_not_found` | The named ticket does not exist in the current tracker snapshot. |
+| `409` | versioned cancel result | The process did not exit, or its generation changed. |
+| `409` | `agent_not_running`, `ambiguous_identifier` | No unique running process can be selected. |
+| `422` | `invalid_identifier` | The identifier is invalid. |
+| `503` | `orchestrator_unavailable`, `cancel_failed` | Cancellation could not be completed or confirmed. |
+| `405` | `method_not_allowed` | The cancellation route only accepts `POST`. |
 
 ### Per-ticket usage API
 
@@ -162,7 +293,29 @@ Errors use the `{"error":{"code":…,"message":…}}` shape.
 | `422` | `invalid_identifier` | The identifier is not a GitHub issue number. |
 | `503` | `usage_unavailable` | The ledger, aggregate, or configured repository cannot be read. |
 
-`aiur ticket-usage <ticket> --json` prints the same payload.
+The deprecated `aiur ticket-usage <ticket> --json` command keeps its per-ticket ledger report. `aiur usage ticket` is the aggregate provider snapshot, not a per-ticket report.
+
+### Per-ticket spend caps
+
+`PUT /api/v1/<ticket>/spend-cap` with `{"amount":"1.25","currency":"USD"}` sets an exact USD cap for one GitHub issue. `GET` reads it and `DELETE` clears an active cap.
+
+Reads and writes use the repository-qualified tracker identity, so a same-numbered issue in another repository never shares the cap or spend. Writes require dashboard authentication, the normal same-origin `X-Aiur-Request: 1` protection, and a writable dashboard.
+
+The read payload uses `contract: "aiur.ticket_spend_cap"` and `contract_version: 1`. It reports decimal-string `cap_amount`, known `spent_amount`, non-negative `remaining_amount`, pricing coverage and authority, and effect status.
+
+Spend is the known USD API-equivalent amount from the same usage aggregate as the usage API. With partial pricing coverage, enforcement continues against known spend, the read payload reports `coverage.status: "partial"`, and Aiur opens an operator attention.
+
+Unknown cost is never turned into zero, so the cap is not a guaranteed hard ceiling until coverage becomes complete.
+
+If the authoritative aggregate is unavailable, the cap reads as unavailable. New dispatch waits up to ten minutes, then Aiur alerts and proceeds while evidence is unavailable. Running agents continue under the configured turn, duration and no-op limits.
+
+If the spend-cap store cannot load, persist or subscribe, the ten-minute limit applies across the project. Aiur raises `system.spend_cap.unavailable` with the cause and retries with backoff. Recovery emits `system.spend_cap.unavailable.resolved` and restores normal cap checks.
+
+When known spend reaches the cap, Aiur persists `state` and `end_state` as `budget_exhausted` before stopping that ticket's agent. It then publishes `ticket.<id>.usage.spend_cap_reached` with contract `aiur.ticket_spend_cap_reached` version 1 and transitions the ticket to terminal state `agent:budget-exhausted`.
+
+The persisted exhaustion fence prevents redispatch while those effects complete or retry. An exhausted cap cannot be raised or cleared, so the fence stays after the terminal tracker transition succeeds. It also refuses held conversation messages and agent reactivation, as does a [settled reservation](/concepts/conversations#settling-a-reservation).
+
+The TypeScript types, JSON Schemas, and golden fixtures for both payloads live in `@aiur/contracts` as `TicketSpendCap` and `TicketSpendCapReached`.
 
 ### Ticket progress API
 
@@ -190,7 +343,7 @@ return `405`.
 
 ## Run telemetry
 
-Aiur records daemon-owned run telemetry by default. The daemon continuously records resource samples for itself, locally attributable ticket process trees, and the Executor process when it can be identified.
+Aiur records daemon-owned run telemetry by default. The daemon continuously records resource samples for itself, locally attributable ticket process trees, and the Executor process when it can be identified. OpenRouter agents can also send [Langfuse traces through Broadcast](./claude-accounts#langfuse-via-openrouter-broadcast).
 
 It also records sanitized ticket lifecycle boundaries such as dispatch, workspace setup, implementation, build/test, PR/review, pause/resume, and rework. Prompt text, command text, and output are never included.
 
@@ -254,7 +407,7 @@ The binding admission signal (which host-pressure gate is holding dispatch) and 
 
 Because reading the build gate scans its lock files, that probe runs on a reduced cadence and carries the last observation forward, so telemetry never disturbs a real build acquisition. `/analytics`, `aiurdev analytics` (including `--json`), and the self-contained HTML report expose the same pressure evidence.
 
-This telemetry is measurement-only; it does not adapt `max_concurrent_agents` automatically.
+This telemetry is measurement-only; it does not adapt `max_concurrent_agents` automatically. When [resource-based concurrency](/reference/configuration-agent#resource-based-dispatch-ceiling) is enabled, the dashboard and Analytics concurrency tile report the live dispatch ceiling and the age of its binding reading.
 
 ## Sizing a container
 
@@ -310,3 +463,37 @@ usable cgroup v2 memory limit, dispatch uses the host memory floor.
 ### Post-deploy checks
 
 The `/post-deploy` page lists manual checks from merged PRs. Add `Post-deploy check: <exact steps>` under `## Local tests`; name required operators, such as `(operator: physical Stream Deck)`. Checks stay pending until an Executor marks them done. Run them after rebuilding the runtime.
+
+## Feature supply attention
+
+`system.feature_supply_low` wakes the Executor when free worker slots exceed
+ready feature tickets for 30 continuous minutes. Feature classification uses
+telemetry's `work_kind`; readiness uses the dispatch candidate decision before
+workers are started.
+
+The attention includes free slots, ready features,
+feature todo decline counts, and the five blockers holding the most features,
+with cached PR numbers and states. Missing PR evidence is `unknown`.
+
+Land the blocker PRs through normal review, then promote or publish feature
+work in goal order. Avoid filling the slots with non-feature work. One
+attention opens per episode and resolves after 10 continuous minutes of
+sufficient supply.
+
+Paused or unavailable tracker passes interrupt the timers
+and interval coverage. Restarts restart timers while retaining open attention.
+
+`analytics/run-summary --json` exposes `feature_supply_daily` by UTC date.
+Each row includes `feature_starved_slot_minutes` (elapsed minutes times
+`max(0, free - feature_ready)`), `non_feature_during_starvation_minutes`
+(elapsed minutes with at least one active non-feature turn during starvation),
+and `observed_minutes`.
+
+Text reports print the same totals. Sum rows across
+boots for a daily report. No observations means unavailable, not zero.
+
+The daemon records intervals between successful dispatch observations;
+transitions between polls have poll-cadence precision.
+## Models
+
+The **Models** view lists configured routes in dispatch order, their accounts, usage windows, resets and freshness. Missing meter data stays unknown. It also shows routes held by missing credentials, capacity reserve or provider limits. See the [Models API](/apis/models) for JSON details.

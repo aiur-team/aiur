@@ -3,61 +3,85 @@ defmodule Aiur.BuildOrder.IndexSupervisionTest do
   use Aiur.TestSupport
   import Aiur.TestSupport.BuildHome.IndexParts, only: [parts: 0]
 
-  test "index is last after every interactive child and absent without dashboard" do
+  alias AiurWeb.Build.IndexSupervisor
+
+  test "index follows interactive children before the optional backfill writer and is absent without dashboard" do
     modules = modules(build_index?: true)
-    assert List.last(modules) == AiurWeb.Build.IndexSupervisor
+
+    assert Enum.take(Enum.drop_while(modules, &(&1 != IndexSupervisor)), 3) ==
+             [IndexSupervisor, Aiur.BuildOrder.History.LabelBackfill, Aiur.Orchestrator.UnresponsiveWatchdog]
+
     assert Aiur.Tmux in modules
-    without = Aiur.Application.child_specs(interactive_cli?: true, headless?: false, dashboard?: false, build_index?: true)
-    refute Enum.any?(without, &(&1 in [AiurWeb.Build.Index, AiurWeb.Build.IndexSupervisor]))
+
+    without =
+      Aiur.Application.child_specs(
+        interactive_cli?: true,
+        headless?: false,
+        dashboard?: false,
+        build_index?: true
+      )
+
+    refute Enum.any?(without, &(&1 in [AiurWeb.Build.Index, IndexSupervisor]))
   end
 
-  # A shared index reread `now` on another test's bus signal and logged read_failed into SignalTest's capture_log (#5164).
-  test "the test VM runs no shared index for other tests' signals to wake" do
-    refute AiurWeb.Build.IndexSupervisor in modules([])
-    refute Process.whereis(AiurWeb.Build.Index)
+  # The shared index stays present for LiveViews, but idle until a subscriber connects.
+  test "the shared test index stays idle for other tests' signals to wake" do
+    assert IndexSupervisor in modules([])
+    assert index = Process.whereis(AiurWeb.Build.Index)
+    refute :sys.get_state(index).active?
+
+    send(index, {:build_order_history_changed, :changed})
+    refute :sys.get_state(index).active?
   end
 
-  test "repeated index crashes do not stop the application supervisor" do
-    entry = List.last(Aiur.Application.child_specs(interactive_cli?: true, headless?: false, dashboard?: true, build_index?: true))
-    parent = self()
+  test "exhausted index restarts stay isolated and a cascade brings the index back" do
+    top = start_tree([probe(:earlier), index_entry(), probe(:later)])
+    [{:later, later, _, _}, {IndexSupervisor, index_supervisor, :supervisor, _}, {:earlier, earlier, _, _}] = Supervisor.which_children(top)
+    receive_barrier({:index_started, first_index, workers})
 
-    opts = [
-      name: nil,
-      subscribe: fn ->
-        send(parent, {:index_started, self()})
-        :ok
-      end,
-      read: fn _, _, _ -> parts() end,
-      timer: fn _, _, _ -> make_ref() end,
-      daemon_timer: fn _, _, _ -> make_ref() end,
-      daemon_read: fn _ -> %{state: "live", heartbeat_at: 1, observed_at: 2} end
-    ]
+    last_index =
+      Enum.reduce(1..10, first_index, fn _, index ->
+        Process.exit(index, :kill)
+        receive_barrier({:index_started, replacement, ^workers})
+        replacement
+      end)
 
-    # The production entry under the application's own supervisor and default restart limits.
-    {:ok, top} = Aiur.Application.start_supervisor([{entry, opts}])
-    Process.unlink(top)
-    on_exit(fn -> if Process.alive?(top), do: Process.exit(top, :kill) end)
-    top_ref = Process.monitor(top)
+    workers_ref = Process.monitor(workers)
+    Process.exit(last_index, :kill)
+    receive_barrier({:DOWN, ^workers_ref, :process, ^workers, :shutdown})
+    assert Process.alive?(index_supervisor)
+    assert [{:later, ^later, _, _}, {IndexSupervisor, ^index_supervisor, :supervisor, _}, {:earlier, ^earlier, _, _}] = Supervisor.which_children(top)
 
-    for _ <- 1..4 do
-      receive_barrier({:index_started, index})
-      index_ref = Process.monitor(index)
-      Process.exit(index, :kill)
-      receive_barrier({:DOWN, ^index_ref, :process, ^index, :killed})
-    end
-
-    assert is_list(Supervisor.which_children(top))
-    refute_received {:DOWN, ^top_ref, :process, ^top, _}
+    Process.exit(earlier, :kill)
+    receive_barrier({:index_started, recovered_index, _workers})
+    assert Process.alive?(recovered_index)
+    assert [{:later, _, _, _}, {IndexSupervisor, new_supervisor, :supervisor, _}, {:earlier, _, _, _}] = Supervisor.which_children(top)
+    assert new_supervisor != index_supervisor
   end
 
   test "application supervisor restarts the build index supervisor" do
-    entry = List.last(Aiur.Application.child_specs(interactive_cli?: true, headless?: false, dashboard?: true, build_index?: true))
+    top = start_tree([index_entry()])
+    receive_barrier({:index_started, _index, _workers})
+    assert [{IndexSupervisor, supervisor_pid, :supervisor, _}] = Supervisor.which_children(top)
+
+    assert :ok = Supervisor.stop(supervisor_pid, :shutdown)
+    receive_barrier({:index_started, replacement_index, _workers})
+    assert Process.alive?(replacement_index)
+    assert [{IndexSupervisor, replacement_supervisor, :supervisor, _}] = Supervisor.which_children(top)
+    assert replacement_supervisor != supervisor_pid
+  end
+
+  defp index_entry do
+    assert IndexSupervisor in modules(build_index?: true)
     parent = self()
 
     opts = [
       name: nil,
+      idle_without_subscribers?: false,
       subscribe: fn ->
-        send(parent, {:index_started, self()})
+        # During init, before starting any read tasks, the supervisor owns the only link.
+        {:links, [supervisor]} = Process.info(self(), :links)
+        send(parent, {:index_started, self(), supervisor})
         :ok
       end,
       read: fn _, _, _ -> parts() end,
@@ -66,26 +90,14 @@ defmodule Aiur.BuildOrder.IndexSupervisionTest do
       daemon_read: fn _ -> %{state: "live", heartbeat_at: 1, observed_at: 2} end
     ]
 
-    {:ok, top} = Aiur.Application.start_supervisor([{entry, opts}])
-    Process.unlink(top)
-    on_exit(fn -> if Process.alive?(top), do: Process.exit(top, :kill) end)
-
-    receive_barrier({:index_started, _index})
-
-    [supervisor_pid] =
-      for {AiurWeb.Build.IndexSupervisor, pid, :supervisor, _} <- Supervisor.which_children(top), do: pid
-
-    supervisor_ref = Process.monitor(supervisor_pid)
-    Process.exit(supervisor_pid, :kill)
-    assert_receive {:DOWN, ^supervisor_ref, :process, ^supervisor_pid, :killed}, 2_000
-    receive_barrier({:index_started, replacement_index})
-    assert Process.alive?(replacement_index)
-
-    assert Enum.any?(Supervisor.which_children(top), fn
-             {AiurWeb.Build.IndexSupervisor, pid, :supervisor, _} -> pid != supervisor_pid
-             _ -> false
-           end)
+    {IndexSupervisor, opts}
   end
+
+  defp start_tree(children) do
+    start_supervised!(%{id: :isolated_application, start: {Aiur.Application, :start_supervisor, [children]}, type: :supervisor})
+  end
+
+  defp probe(id), do: Supervisor.child_spec({Agent, fn -> nil end}, id: id)
 
   defp modules(opts) do
     Aiur.Application.child_specs([interactive_cli?: true, headless?: false, dashboard?: true] ++ opts)

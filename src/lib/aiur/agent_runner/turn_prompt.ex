@@ -2,8 +2,11 @@
 defmodule Aiur.AgentRunner.TurnPrompt do
   @moduledoc false
 
-  alias Aiur.AgentRunner.{OptimisticPrompt, ReworkFindings, StoppedSessionPrompt}
-  alias Aiur.{Issue, PromptBuilder}
+  alias Aiur.AgentRunner.{AsyncMessagePrompt, OptimisticPrompt, OverlapPrompt, ReworkFindings, StoppedSessionPrompt}
+  alias Aiur.AgentSkills.{Delivered, Preload}
+  alias Aiur.{ExternalContent, Issue, PromptBuilder, TicketDetail.Workpad}
+  alias Aiur.GitHub.Config, as: GitHubConfig
+  alias Aiur.Tracker.ConversationReceipts
 
   defp turn_of(nil), do: ""
   defp turn_of(max_turns), do: " of #{max_turns}"
@@ -12,16 +15,40 @@ defmodule Aiur.AgentRunner.TurnPrompt do
   @spec build_turn_prompt(Issue.t(), keyword(), pos_integer(), pos_integer() | nil) :: String.t()
   def build_turn_prompt(issue, opts, 1, _max_turns) do
     workspace = Keyword.get(opts, :workspace)
-    prompt_opts = Keyword.delete(opts, :workspace)
+    # Keep :workspace in the builder options: the cold prompt resolves the
+    # ticket's skill preload from the workspace's installed skills. A resolved
+    # preload handed in as :skill_preload is reused so a session resolves its
+    # skills once.
+    prompt_opts = opts
 
     prompt =
       case first_turn_mode(issue, prompt_opts) do
-        :resumed -> resumed_turn_prompt() <> OptimisticPrompt.render(issue.optimistic_start)
-        :continuation -> continuation_turn_prompt(issue, prompt_opts, continuation_reason(issue))
-        :cold -> PromptBuilder.build_prompt(issue, prompt_opts)
+        :resumed ->
+          preload = skill_preload(issue, prompt_opts)
+          pointer = skills_pointer(preload)
+          pointer <> Delivered.newly_mapped_block(workspace, preload) <> resumed_turn_prompt() <> OptimisticPrompt.render(issue.optimistic_start)
+
+        :continuation ->
+          preload = skill_preload(issue, prompt_opts)
+          Delivered.reset(workspace, preload)
+          PromptBuilder.skills_block(preload) <> continuation_turn_prompt(issue, prompt_opts, continuation_reason(issue))
+
+        :cold ->
+          Delivered.reset(workspace, skill_preload(issue, prompt_opts))
+          PromptBuilder.build_prompt(issue, prompt_opts)
       end
 
-    prompt <> conflict_guidance(workspace) <> stopped_session_guidance(issue, prompt_opts, workspace)
+    private_conversation_guidance(issue) <>
+      Aiur.Commands.render_pending_overrides(opts) <>
+      prompt <>
+      expedite_work(issue) <>
+      PromptBuilder.answered_decisions_prompt(Keyword.get(prompt_opts, :answered_decisions, [])) <>
+      conflict_guidance(workspace) <>
+      stopped_session_guidance(issue, prompt_opts, workspace) <>
+      AsyncMessagePrompt.build(issue.identifier, opts) <>
+      existing_workpad(issue, prompt_opts) <>
+      approved_work(issue, prompt_opts) <>
+      OverlapPrompt.render(issue)
   end
 
   def build_turn_prompt(issue, opts, turn_number, max_turns) do
@@ -41,7 +68,65 @@ defmodule Aiur.AgentRunner.TurnPrompt do
     #{PromptBuilder.rename_test_audit_restatement()}
     """
 
-    prompt <> OptimisticPrompt.render(issue.optimistic_start)
+    private_conversation_guidance(issue) <>
+      Aiur.Commands.render_pending_overrides(opts) <>
+      newly_mapped_skills(issue, opts) <>
+      prompt <>
+      OptimisticPrompt.render(issue.optimistic_start) <>
+      AsyncMessagePrompt.build(issue.identifier, opts) <>
+      approved_work(issue, opts) <>
+      OverlapPrompt.render(issue)
+  end
+
+  # The dispatcher names the renderer, whose sources sit above agent turns. It also carries the
+  # dispatch-time blockers, which refreshed issues lack. Both survive a daemon handoff.
+  defp approved_work(issue, opts) do
+    case Keyword.get(opts, :approved_work_prompt) do
+      {renderer, blockers} -> renderer.render(%{issue | blocked_by: blockers}, opts)
+      nil -> ""
+    end
+  end
+
+  defp newly_mapped_skills(issue, opts) do
+    case Keyword.get(opts, :workspace) do
+      workspace when is_binary(workspace) -> Delivered.newly_mapped_block(workspace, skill_preload(issue, opts))
+      _no_workspace -> ""
+    end
+  end
+
+  defp private_conversation_guidance(issue) do
+    if ConversationReceipts.private?(issue) do
+      """
+      This issue backs a private host conversation. Use this conversation for replies and progress.
+      Keep host messages, logs, and their contents out of GitHub issues, comments, PRs, commits, and other public destinations.
+      This overrides ticket-workflow directions to post a public workpad or publish the conversation's contents.
+
+      """
+    else
+      ""
+    end
+  end
+
+  defp expedite_work(%Issue{expedite_work: work}) when is_binary(work), do: "\nFast lane workflow. #{work}\n"
+  defp expedite_work(_issue), do: ""
+
+  # A continuation first turn belongs to a new session that still needs the
+  # skills its ticket maps to. A resumed session's thread once held them, but
+  # compaction may have dropped the text, so it gets only a pointer (#7868).
+  defp skills_pointer(nil), do: ""
+  defp skills_pointer(%Preload{} = preload), do: Preload.pointer_block(preload)
+
+  defp skill_preload(issue, opts) do
+    case Keyword.get(opts, :skill_preload) do
+      %Preload{} = preload ->
+        preload
+
+      _unset ->
+        case Keyword.get(opts, :workspace) do
+          workspace when is_binary(workspace) -> Preload.resolve(issue, workspace)
+          _no_workspace -> nil
+        end
+    end
   end
 
   defp conflict_guidance(workspace) when is_binary(workspace) do
@@ -106,8 +191,10 @@ defmodule Aiur.AgentRunner.TurnPrompt do
         "\n    - Aiur observed that the last #{noops} turn(s) changed nothing it can see: no commit, no push, " <>
           "no working-tree change, and no ticket label change. If there is genuinely no remaining agent work, " <>
           "say so plainly and end the turn — do NOT invent work, re-read files you already read, or push a " <>
-          "no-op commit to prove liveness. Aiur stops this loop by itself after a few more such turns and " <>
-          "raises an alert naming the ticket."
+          "no-op commit to prove liveness. If your pull request is a draft that a stop rule or a gate outside " <>
+          "this ticket keeps from being ready, hand it off now with " <>
+          ~s|`aiur_set_ticket_state({ "state": "human-review", "outside_blocker": "<cause>" })`. | <>
+          "Aiur stops this loop by itself after a few more such turns and raises an alert naming the ticket."
 
       _no_noop_run ->
         ""
@@ -135,6 +222,41 @@ defmodule Aiur.AgentRunner.TurnPrompt do
 
   defp continuation_reason(issue) do
     if rework_state?(issue.state), do: :rework, else: :prior_work
+  end
+
+  defp existing_workpad(issue, opts) do
+    # #5701: only daemon publication needs the daemon to hand the workpad over.
+    if GitHubConfig.daemon_publication?() and first_turn_mode(issue, opts) == :continuation and
+         not ConversationReceipts.private?(issue) do
+      reader = Keyword.get(opts, :workpad_reader, &Workpad.latest/1)
+
+      case Issue.tracker_identity(issue) do
+        nil ->
+          ""
+
+        identity ->
+          render_workpad(reader.(identity))
+      end
+    else
+      ""
+    end
+  end
+
+  defp render_workpad(body) do
+    case body do
+      body when is_binary(body) and body != "" ->
+        """
+
+        ## Existing Agent Workpad
+
+        The daemon read this current workpad from the ticket. Continue it and update the same comment with `aiur_publish` action `comment`.
+
+        #{ExternalContent.wrap(body, :comment_body, nil)}
+        """
+
+      _unavailable ->
+        ""
+    end
   end
 
   # First-turn prompt for a session resumed after an aiur restart. The codex

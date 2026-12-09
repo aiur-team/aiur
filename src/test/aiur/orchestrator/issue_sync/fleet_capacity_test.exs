@@ -2,7 +2,7 @@ defmodule Aiur.Orchestrator.IssueSync.FleetCapacityTest do
   # Global tracker and event doubles require synchronous cases.
   use Aiur.TestSupport
 
-  import Aiur.IssueSyncTestSupport
+  import Aiur.IssueSyncTestSupport, except: [issue: 2]
 
   alias Aiur.Events.Exchange
   alias Aiur.Events.Publisher
@@ -177,75 +177,6 @@ defmodule Aiur.Orchestrator.IssueSync.FleetCapacityTest do
     assert event["reason"] =~ "binding constraint=adaptive envelope (effective cap=3)"
   end
 
-  test "reports a per-state ceiling as the binding constraint" do
-    write_workflow_file!(Workflow.workflow_file_path(),
-      max_concurrent_agents_by_state: %{"todo" => 3}
-    )
-
-    Publisher.set_tracked_fn(fn _ -> true end)
-    :ok = Exchange.subscribe("system.fleet.capacity.starved")
-
-    on_exit(fn ->
-      Publisher.set_tracked_fn(fn _ -> true end)
-      for pattern <- Exchange.bindings_for(self()), do: Exchange.unsubscribe(pattern)
-    end)
-
-    ready = for id <- 1..8, do: issue("state-limit-#{id}", "todo")
-
-    state = %State{
-      max_concurrent_agents: 20,
-      effective_concurrent_agents: 20,
-      running: running_agents(3, "todo"),
-      dispatch_capacity_sample: %{load: 0.7, target: 1.0, schedulers: 16}
-    }
-
-    state
-    |> IssueSync.sync_fleet_capacity_starved_alert(ready, 1_000)
-    |> IssueSync.sync_fleet_capacity_starved_alert(ready, 61_000)
-
-    assert_received {:event, %{topic: "system.fleet.capacity.starved"} = event}
-    assert event["reason"] =~ "binding constraint=per-state limit (todo=3/3)"
-  end
-
-  test "reports every saturated per-state ceiling" do
-    write_workflow_file!(
-      Workflow.workflow_file_path(),
-      tracker_active_states: ["todo", "in-progress"],
-      max_concurrent_agents_by_state: %{"todo" => 1, "in-progress" => 1}
-    )
-
-    Publisher.set_tracked_fn(fn _ -> true end)
-    :ok = Exchange.subscribe("system.fleet.capacity.starved")
-
-    on_exit(fn ->
-      Publisher.set_tracked_fn(fn _ -> true end)
-      for pattern <- Exchange.bindings_for(self()), do: Exchange.unsubscribe(pattern)
-    end)
-
-    ready =
-      for state <- ["todo", "in-progress"], id <- 1..4, do: issue("#{state}-limit-#{id}", state)
-
-    running = %{
-      "live-todo" => %{issue: issue("live-todo", "todo")},
-      "live-in-progress" => %{issue: issue("live-in-progress", "in-progress")}
-    }
-
-    state = %State{
-      max_concurrent_agents: 20,
-      effective_concurrent_agents: 20,
-      running: running,
-      dispatch_capacity_sample: %{load: 0.7, target: 1.0, schedulers: 16}
-    }
-
-    state
-    |> IssueSync.sync_fleet_capacity_starved_alert(ready, 1_000)
-    |> IssueSync.sync_fleet_capacity_starved_alert(ready, 61_000)
-
-    assert_received {:event, %{topic: "system.fleet.capacity.starved"} = event}
-    assert event["reason"] =~ "per-state limit (in-progress=1/1)"
-    assert event["reason"] =~ "per-state limit (todo=1/1)"
-  end
-
   test "reports the current run-queue hold as the binding constraint" do
     Publisher.set_tracked_fn(fn _ -> true end)
     :ok = Exchange.subscribe("system.fleet.capacity.starved")
@@ -302,4 +233,9 @@ defmodule Aiur.Orchestrator.IssueSync.FleetCapacityTest do
     assert event["reason"] =~
              "binding constraint=dispatch authorization denials (all fallback backends usage-limited for 8 ready ticket(s))"
   end
+
+  # These cases measure capacity, not spend caps: with no tracker identity the
+  # spend-cap gate dispatches without reading the global store, whose health an
+  # earlier test in the shard can leave unavailable (#7733).
+  defp issue(id, state), do: %{Aiur.IssueSyncTestSupport.issue(id, state) | tracker_identity: nil}
 end

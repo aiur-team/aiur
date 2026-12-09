@@ -59,6 +59,7 @@ defmodule Aiur.Orchestrator.RetryEngine.WorkspaceWait do
       prior_work: value_from(running, retry, :prior_work) == true,
       workspace_path: value_from(running, retry, :workspace_path),
       tracker_identity: value_from(running, retry, :tracker_identity),
+      forced_backend: value_from(running, retry, :forced_backend),
       stalled_alert_outstanding: Map.get(running || %{}, :stalled_alert_outstanding, Map.get(retry, :stalled_alert_outstanding, false))
     }
   end
@@ -98,6 +99,23 @@ defmodule Aiur.Orchestrator.RetryEngine.WorkspaceWait do
 
       {_retry, retry_attempts} ->
         %{state | retry_attempts: retry_attempts}
+    end
+  end
+
+  @spec reconcile(State.t(), String.t()) :: State.t()
+  def reconcile(%State{} = state, identifier) do
+    case Map.get(state.dispatch_recovery.workspace_ownership.waits, identifier) do
+      %{guardian: guardian, generation: generation} ->
+        case Ownership.current(identifier) do
+          {:ok, %{guardian: ^guardian, generation: ^generation}} -> state
+          _ -> release_workspace_wait(state, identifier)
+        end
+
+      nil ->
+        state
+
+      _unbound ->
+        release_workspace_wait(state, identifier)
     end
   end
 

@@ -1,7 +1,7 @@
 defmodule Aiur.BuildQueue.AttentionActions do
   @moduledoc false
   require Logger
-  alias Aiur.BuildQueue.{Attention, ClaimProbe, Ordering, Readiness, Settings}
+  alias Aiur.BuildQueue.{Attention, ClaimProbe, Ordering, PendingWrites, Readiness, Settings}
 
   @spec execute(map(), tuple()) :: map()
   def execute(context, {:attention_resolve, key} = command) do
@@ -96,5 +96,23 @@ defmodule Aiur.BuildQueue.AttentionActions do
 
   defp payload(:focus_starved, nil, context), do: %{members: Map.get(context, :focus_members, [])}
   defp payload(:inputs_unavailable, nil, _context), do: %{freshness: :unknown}
+
+  defp payload(:marker_write_stuck, id, context) do
+    case Enum.find(PendingWrites.list(context.document), &(&1.issue_id == id)) do
+      %{last_error: error} when not is_nil(error) -> Map.put(membership(context, id), :last_error, error)
+      _ -> membership(context, id)
+    end
+  end
+
+  defp payload(:member_dequeued, id, context), do: membership(context, id)
   defp payload(_cause, id, _context), do: %{ticket: id}
+
+  defp membership(context, id) do
+    with %{queue_id: queue_id} <- Enum.find(context.document.items, &(&1.issue_id == id)),
+         %{name: name} <- Enum.find(context.document.queues, &(&1.id == queue_id)) do
+      %{ticket: id, queue: name}
+    else
+      _ -> %{ticket: id}
+    end
+  end
 end

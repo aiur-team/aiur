@@ -4,12 +4,12 @@
   "layer": 2,
   "kind": "in-app",
   "paths": [
+    "packages/elixir/backends/lib/aiur/issue.ex",
+    "packages/elixir/backends/lib/aiur/optimistic_start.ex",
+    "packages/elixir/backends/lib/aiur/ticket_branch.ex",
     "src/lib/aiur/code_host.ex",
     "src/lib/aiur/code_host/**",
-    "src/lib/aiur/issue.ex",
     "src/lib/aiur/memory/**",
-    "src/lib/aiur/optimistic_start.ex",
-    "src/lib/aiur/ticket_branch.ex",
     "src/lib/aiur/tracker.ex",
     "src/lib/aiur/tracker/**",
     "src/lib/aiur/tracker_config.ex"
@@ -48,5 +48,6 @@
     "tracker"
   ],
   "env": [],
-  "capabilities": []
+  "capabilities": [],
+  "goal": "run-agents"
 }

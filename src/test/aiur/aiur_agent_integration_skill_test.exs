@@ -17,18 +17,21 @@ defmodule Aiur.AiurAgentIntegrationSkillTest do
       assert source =~ "machine-local configuration"
     end
 
-    assert dev_loop =~ ~s(gh pr create --draft --head "$branch" --base "$AIUR_BASE_BRANCH")
-    assert dev_loop =~ "PATCH only the PR's `base`"
+    assert dev_loop =~ "Open or update the PR through `aiur_publish`"
+    refute dev_loop =~ ~s(gh pr create --draft --head "$branch" --base "$AIUR_BASE_BRANCH")
+    assert dev_loop =~ "If an existing PR has the wrong base"
     assert repo_prompt =~ ~s(open a PR with `--base "$AIUR_BASE_BRANCH"`)
     assert repo_prompt =~ "leave a correct base unchanged"
   end
 
-  test "review and CI handoffs integrate only for conflicts or reviewer requests" do
+  test "approved PR integration requires a conflict or a named required-check fix" do
     for path <- ~w(SKILL.md dev-loop.md turn-workflow.md) do
       content = one_line(File.read!(Path.join(@repo_root, ".claude/skills/aiur-agent/#{path}")))
       assert content =~ "Never open a blocking decision for base integration"
       assert content =~ "only when GitHub reports the exact PR head as `CONFLICTING`"
-      assert content =~ "or a reviewer asks"
+      assert content =~ "failing required check"
+      refute content =~ "or a reviewer asks"
+      refute content =~ "reviewer explicitly asks"
       refute content =~ "up to 3 integrations"
       refute content =~ "three-integration"
       refute content =~ "No shared changed paths"

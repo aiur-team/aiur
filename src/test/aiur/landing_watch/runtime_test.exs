@@ -40,6 +40,7 @@ defmodule Aiur.LandingWatch.RuntimeTest do
                      if attempt == 0, do: failure, else: {:ok, []}
                    end,
                    queue_reconcile_fun: fn _, _ -> :ok end,
+                   runner_queue_fun: fn _, _ -> :ok end,
                    local_hold_sleep_fun: fn _ms -> flunk("an expired hold must retry without sleeping") end
                  )
       end)
@@ -364,6 +365,7 @@ defmodule Aiur.LandingWatch.RuntimeTest do
                required_checks_fun: fn _ -> {:ok, [%{name: "ci gate", app_id: nil}]} end,
                ci_status_fun: fn _, _ -> {:ok, %{check_runs: [successful], commit_status: %{"state" => "success", "statuses" => []}}} end,
                revalidate_fun: fn 17, "head-sha", _ -> :ok end,
+               queue_preflight_fun: fn _, _ -> {:ok, :clear} end,
                attribution_fun: fn _ -> {:ok, :clean} end,
                ticket_state_fun: fn "17", _ -> {:ok, "human-review"} end,
                enqueue_fun: fn pr ->
@@ -383,6 +385,7 @@ defmodule Aiur.LandingWatch.RuntimeTest do
                required_checks_fun: fn _ -> {:ok, [%{name: "ci gate", app_id: nil}]} end,
                ci_status_fun: fn _, _ -> {:ok, %{check_runs: [successful], commit_status: %{"state" => "success", "statuses" => []}}} end,
                revalidate_fun: fn 17, "head-sha", _ -> :ok end,
+               queue_preflight_fun: fn _, _ -> {:ok, :clear} end,
                attribution_fun: fn _ -> {:ok, {:ai_attribution, "Co-Authored-By: Codex"}} end,
                ticket_state_fun: fn "17", _ -> {:ok, "human-review"} end,
                rework_fun: fn _, failures, _ ->
@@ -406,6 +409,7 @@ defmodule Aiur.LandingWatch.RuntimeTest do
                required_checks_fun: fn _ -> {:ok, [%{name: "ci gate", app_id: nil}]} end,
                ci_status_fun: fn _, _ -> {:ok, %{check_runs: [pending], commit_status: %{"state" => "pending", "statuses" => []}}} end,
                revalidate_fun: fn 17, "head-sha", _ -> :ok end,
+               queue_preflight_fun: fn _, _ -> {:ok, :clear} end,
                attribution_fun: fn _ -> {:ok, :clean} end,
                ticket_state_fun: fn "17", _ -> {:ok, "human-review"} end,
                enqueue_fun: fn _ ->
@@ -428,6 +432,7 @@ defmodule Aiur.LandingWatch.RuntimeTest do
                  {:ok, %{check_runs: [%{"name" => "ci gate", "status" => "completed", "conclusion" => "success"}], commit_status: %{"state" => "success", "statuses" => []}}}
                end,
                revalidate_fun: fn _, _, _ -> {:error, :approval_or_head_changed} end,
+               queue_preflight_fun: fn _, _ -> flunk("must not preflight after approval changed") end,
                attribution_fun: fn _ -> flunk("must revalidate approval before reading attribution") end,
                ticket_state_fun: fn "17", _ -> {:ok, "human-review"} end,
                enqueue_fun: fn _ -> flunk("must not enqueue after approval changed") end

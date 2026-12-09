@@ -3,11 +3,14 @@ defmodule Aiur.DecisionStore.Retry do
 
   require Logger
 
+  alias Aiur.Commands.Overrides, as: CommandOverrides
+  alias Aiur.Commands.Requester
   alias Aiur.Decision
   alias Aiur.DecisionAnswer
   alias Aiur.DecisionStore.Answers
   alias Aiur.DecisionStore.Dispatch
   alias Aiur.DecisionStore.FailureAttention
+  alias Aiur.DecisionStore.Overrides
   alias Aiur.Signal
 
   # One retry ladder for every answered Decision, revision or not. A target
@@ -48,29 +51,52 @@ defmodule Aiur.DecisionStore.Retry do
         next_state
 
       _exhausted ->
-        emit_retry_exhausted_attention(decision, action_id, retry_count)
-        next_state
+        Dispatch.schedule_dispatch(state, decision, false, Map.get(state, :delivery_retry_interval_ms, 60_000))
+
+        alerted = Map.get(state, :delivery_retry_alerted, MapSet.new())
+
+        if undelivered_for?(decision, Map.get(state, :delivery_retry_alert_after_ms, 300_000)) and
+             not MapSet.member?(alerted, action_id) do
+          emit_retry_exhausted_attention(decision, action_id, retry_count + 1)
+          Map.put(next_state, :delivery_retry_alerted, MapSet.put(alerted, action_id))
+        else
+          next_state
+        end
     end
   end
 
-  # The bounded ladder is the only automatic recovery an answered Decision
-  # gets. Once it is spent the answer really is stuck behind an unreachable
-  # target, so it must be raised even when its failure class is otherwise
-  # suppressed as non-actionable — which is exactly the case that lost an
-  # answer with no operator-visible trace at all (#2558). Emitted once per
-  # action, from the exhaustion branch only, so a saturated fleet retrying
-  # many decisions cannot storm the attention feed; it lands *after*
+  defp undelivered_for?(decision, threshold_ms) when is_integer(threshold_ms) and threshold_ms >= 0 do
+    case Decision.active_answer(decision) do
+      %DecisionAnswer{accepted_at: %DateTime{} = accepted_at} ->
+        DateTime.diff(DateTime.utc_now(), accepted_at, :millisecond) >= threshold_ms
+
+      _ ->
+        false
+    end
+  end
+
+  defp undelivered_for?(_decision, _threshold_ms), do: false
+
+  @spec clear_delivery_retry_alert(map(), String.t()) :: map()
+  def clear_delivery_retry_alert(state, action_id) do
+    alerted = Map.get(state, :delivery_retry_alerted, MapSet.new())
+    Map.put(state, :delivery_retry_alerted, MapSet.delete(alerted, action_id))
+  end
+
+  # Keep retrying after the fast ladder, but raise attention only once per
+  # action after the age threshold, so a saturated fleet cannot storm the
+  # attention feed. It lands *after*
   # `project_delivery_attention/4` has already run for this failure, so the
   # raise supersedes any `.resolved` clear that branch wrote.
   defp emit_retry_exhausted_attention(decision, action_id, attempts) do
     _ =
       Signal.agent_alert(
         FailureAttention.failure_attention_topic(decision),
-        "Decision answer delivery gave up for #{decision.decision_id} after #{attempts} automatic retries.",
+        "Decision answer for #{decision.decision_id} remains undelivered after #{attempts} failed attempts.",
         issue: decision.ticket.identifier,
         reason:
-          "Decision #{decision.decision_id} action #{action_id} exhausted its bounded delivery " <>
-            "retries; #{exhausted_outcome(decision)}",
+          "Decision #{decision.decision_id} action #{action_id} remains undelivered after " <>
+            "#{attempts} failed delivery attempts; #{exhausted_outcome(decision)}",
         needs_attention: true,
         severity: "warning"
       )
@@ -99,6 +125,8 @@ defmodule Aiur.DecisionStore.Retry do
   # rides the same bounded ladder instead of falling through to the opaque,
   # terminal `dispatch_rejected` (#2558).
   def dispatch_failure_class(:max_concurrent_agents_reached), do: "target_agent_unavailable"
+  def dispatch_failure_class({:max_concurrent_agents_reached, _detail}), do: "target_agent_unavailable"
+  def dispatch_failure_class(:machine_capacity_reached), do: "target_agent_unavailable"
   def dispatch_failure_class(:task_unavailable), do: "dispatch_task_unavailable"
   def dispatch_failure_class(:dispatcher_crashed), do: "dispatcher_crashed"
   def dispatch_failure_class(:delivery_target_unbound), do: "delivery_target_unbound"
@@ -162,7 +190,8 @@ defmodule Aiur.DecisionStore.Retry do
       addressed ->
         %{
           addressed
-          | answer: decision.answer,
+          | overrides: decision.overrides,
+            answer: decision.answer,
             active_action_id: decision.active_action_id,
             revision_sequence: decision.revision_sequence,
             revisions: decision.revisions,
@@ -181,12 +210,18 @@ defmodule Aiur.DecisionStore.Retry do
   end
 
   @spec dispatchable?(term(), term()) :: term()
+  def dispatchable?(%Decision{kind: "workflow_gate"}, _retry_failed?), do: false
   def dispatchable?(%Decision{} = decision, _retry_failed?) when is_nil(decision.answer), do: false
   def dispatchable?(%Decision{decision_status: :resolved}, _retry_failed?), do: false
   def dispatchable?(%Decision{decision_status: :moot}, _retry_failed?), do: false
   def dispatchable?(%Decision{revision_result: :no_longer_applicable}, _retry_failed?), do: false
+  def dispatchable?(%Decision{pending_for_session?: true}, _retry_failed?), do: false
 
   def dispatchable?(%Decision{} = decision, retry_failed?) do
+    Overrides.dispatchable?(decision) and Requester.dispatch_target(decision) == :worker and worker_dispatchable?(decision, retry_failed?)
+  end
+
+  defp worker_dispatchable?(decision, retry_failed?) do
     case List.last(Decision.active_dispatch_attempts(decision)) do
       nil -> true
       %{status: :failed} when retry_failed? -> true
@@ -252,6 +287,7 @@ defmodule Aiur.DecisionStore.Retry do
         Logger.info("Redelivering Decision answer to the new worker ticket=#{ticket_identifier} decision_id=#{decision.decision_id} action_id=#{action_id}")
 
         %{acc | retry_counts: Map.delete(acc.retry_counts, action_id)}
+        |> clear_delivery_retry_alert(action_id)
         |> Dispatch.maybe_start_dispatch(Dispatch.dispatch_fence(decision), true)
       end
     end)
@@ -265,10 +301,10 @@ defmodule Aiur.DecisionStore.Retry do
   # is not `:decided`, and a replaced answer is not the active one, so neither
   # is ever redelivered.
   defp answer_awaiting_worker?(
-         %Decision{decision_status: :decided, ticket: %{identifier: ticket_identifier}} = decision,
+         %Decision{decision_status: :decided} = decision,
          ticket_identifier
        ) do
-    dispatchable?(decision, true) and
+    CommandOverrides.target_ticket(decision).identifier == ticket_identifier and dispatchable?(decision, true) and
       Enum.all?(Decision.active_dispatch_attempts(decision), &is_nil(&1.delivered_at))
   end
 

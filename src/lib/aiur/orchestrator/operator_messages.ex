@@ -3,6 +3,7 @@ defmodule Aiur.Orchestrator.OperatorMessages do
   Queues and routes Executor messages and event digests to running agents. All functions execute inside the orchestrator GenServer process.
   """
   alias Aiur.{AgentQueueStore, TrackerIdentity}
+  alias Aiur.AgentQueueStore.Correlation
 
   alias Aiur.Orchestrator.State
 
@@ -14,7 +15,7 @@ defmodule Aiur.Orchestrator.OperatorMessages do
   @spec send_operator_message(String.t() | TrackerIdentity.t(), map()) ::
           {:ok, integer()} | {:error, term()}
   def send_operator_message(issue_identifier, payload),
-    do: send_operator_message(Aiur.Orchestrator, issue_identifier, payload)
+    do: send_operator_message(Aiur.Project.whereis(Aiur.Orchestrator), issue_identifier, payload)
 
   @spec send_operator_message(GenServer.server(), String.t() | TrackerIdentity.t(), map()) ::
           {:ok, integer()} | {:error, term()}
@@ -44,7 +45,7 @@ defmodule Aiur.Orchestrator.OperatorMessages do
           {:ok, %{status: :accepted | :duplicate | :retried, item: Aiur.AgentQueueItem.t()}}
           | {:error, term()}
   def send_correlated_operator_message(issue_identifier, payload),
-    do: send_correlated_operator_message(Aiur.Orchestrator, issue_identifier, payload)
+    do: send_correlated_operator_message(Aiur.Project.whereis(Aiur.Orchestrator), issue_identifier, payload)
 
   @spec send_correlated_operator_message(GenServer.server(), String.t(), map()) ::
           {:ok, %{status: :accepted | :duplicate | :retried, item: Aiur.AgentQueueItem.t()}}
@@ -56,7 +57,7 @@ defmodule Aiur.Orchestrator.OperatorMessages do
     |> control_api_call({:send_correlated_operator_message, issue_identifier, payload}, timeout)
     |> reconcile_send_timeout(
       server,
-      {:action_id, Enqueue.payload_key(payload, :action_id)},
+      {:action_id, Correlation.delivery_key(Enqueue.payload_key(payload, :action_id), Map.get(payload, :correlation))},
       timeout,
       &{:ok, %{status: :duplicate, item: &1}}
     )
@@ -111,7 +112,7 @@ defmodule Aiur.Orchestrator.OperatorMessages do
 
   @spec control_capabilities(String.t()) :: {:ok, map()} | {:error, term()}
   def control_capabilities(issue_identifier),
-    do: control_capabilities(Aiur.Orchestrator, issue_identifier)
+    do: control_capabilities(Aiur.Project.whereis(Aiur.Orchestrator), issue_identifier)
 
   @spec control_capabilities(GenServer.server(), String.t()) ::
           {:ok, map()} | {:error, term()}
@@ -129,6 +130,12 @@ defmodule Aiur.Orchestrator.OperatorMessages do
       when is_binary(issue_identifier),
       do: queue_api_call(server, {:claim_next_checkpoint_queue_item, issue_identifier}, :infinity)
 
+  @spec claim_next_steer_queue_item(GenServer.server(), String.t()) ::
+          {:ok, map()} | :empty | {:error, term()}
+  def claim_next_steer_queue_item(server, issue_identifier)
+      when is_binary(issue_identifier),
+      do: queue_api_call(server, {:claim_next_steer_queue_item, issue_identifier}, :infinity)
+
   @spec claim_blocker_critical_events_digest(GenServer.server(), String.t()) ::
           {:ok, map()} | :empty | {:error, term()}
   def claim_blocker_critical_events_digest(server, issue_identifier)
@@ -140,6 +147,10 @@ defmodule Aiur.Orchestrator.OperatorMessages do
   def claim_next_operator_queue_item(server, issue_identifier)
       when is_binary(issue_identifier),
       do: queue_api_call(server, {:claim_next_operator_queue_item, issue_identifier}, :infinity)
+
+  @spec claim_native_reply_item(GenServer.server(), String.t(), [String.t()]) :: {:ok, map()} | :empty | {:error, term()}
+  def claim_native_reply_item(server, identifier, refs),
+    do: queue_api_call(server, {:claim_native_reply_item, identifier, refs}, :infinity)
 
   @spec claim_operator_response(GenServer.server(), String.t(), String.t()) :: {:ok, map()} | :empty | {:error, term()}
   def claim_operator_response(server, identifier, command) when is_binary(command) and command != "" do
@@ -234,6 +245,10 @@ defmodule Aiur.Orchestrator.OperatorMessages do
           {:reply, :empty | {:ok, map()}, State.t()}
   defdelegate claim_next_checkpoint_queue_item_call(state, issue_identifier), to: Calls
 
+  @spec claim_next_steer_queue_item_call(State.t(), String.t()) ::
+          {:reply, :empty | {:ok, map()}, State.t()}
+  defdelegate claim_next_steer_queue_item_call(state, issue_identifier), to: Calls
+
   @spec claim_blocker_critical_events_digest_call(State.t(), String.t()) ::
           {:reply, :empty | {:ok, map()}, State.t()}
   defdelegate claim_blocker_critical_events_digest_call(state, issue_identifier), to: Calls
@@ -271,6 +286,9 @@ defmodule Aiur.Orchestrator.OperatorMessages do
   defdelegate consume_delivered_queue_items_call(state, issue_identifier), to: Calls
   @spec restore_delivered_queue_items_call(State.t(), String.t()) :: {:reply, :ok, State.t()}
   defdelegate restore_delivered_queue_items_call(state, issue_identifier), to: Calls
+
+  @spec restore_stalled_queue_items_call(State.t(), String.t()) :: {:reply, :ok, State.t()}
+  defdelegate restore_stalled_queue_items_call(state, issue_identifier), to: Calls
   @spec fail_delivered_queue_items_call(State.t(), String.t(), term()) :: {:reply, :ok, State.t()}
   defdelegate fail_delivered_queue_items_call(state, issue_identifier, reason), to: Calls
   @spec coalesce_for_test(AgentQueueStore.t(), String.t()) :: {AgentQueueStore.t(), map() | nil}

@@ -1,3 +1,4 @@
+import { findWas, isUnfiled } from '../unfiled.js';
 import { S, ctx, fx, onReset } from '../state.js';
 import { writeURL } from '../url.js';
 import { $, $$ } from '../dom.js';
@@ -12,7 +13,7 @@ export function registerBody(kind, fn) {
   bodies.set(kind, fn); fx[key] = fn; return () => bodies.delete(kind);
 }
 export const bodyRenderer = kind => bodies.get(kind);
-let id = null, originId = null, pendingTimer = null;
+let id = null, originId = null, pendingTimer = null, noticeVersion = 0;
 export const onModalClose = fn => { closers.add(fn); return () => closers.delete(fn); };
 const shown = () => $('#tk-backdrop')?.classList.contains('show');
 function cleanup() {
@@ -25,14 +26,16 @@ function begin(nextId, origin) {
   return ++MS.req;
 }
 function remember(nextId) {
-  const ticket = /^[0-9]{1,10}$/.test(nextId) && Number(nextId) > 0 ? String(Number(nextId)) : '';
+  const ticket = nextId;
   if (S.ticket !== (ticket || null)) writeURL({ ticket });
 }
 function show({ focusTitle = true } = {}) {
   const modal = $('#tk-modal');
   modal.classList.add('bdm'); modal.removeAttribute('aria-label'); modal.setAttribute('aria-labelledby', 'bm-title');
   $('#tk-backdrop').classList.add('show'); document.body.style.overflow = 'hidden';
-  if (focusTitle) ctx.life.frame('modal-focus', () => { if (shown()) $('#bm-title')?.focus(); });
+  if (focusTitle) ctx.life.frame('modal-focus', () => {
+    if (shown() && !$('#tk-modal').contains(document.activeElement)) $('#bm-title')?.focus();
+  });
 }
 export function renderHead(t) {
   const active = document.activeElement, inside = $('#tk-head').contains(active);
@@ -57,9 +60,14 @@ function error(nextId, state, reason) {
   $('#tk-body').replaceChildren(); show(); remember(nextId);
 }
 function notice(event, payload) {
-  const req = MS.req, life = ctx.life;
+  const req = MS.req, life = ctx.life, version = ++noticeVersion;
   if (ctx.socket === 'up') ctx.push(event, payload).then(reply => {
-    if (req === MS.req && life === ctx.life && !life.disposed && event === 'open-ticket' && reply?.kind === 'ticket') controlMessage({ ...reply, kind: 'control', id: payload.id });
+    if (req !== MS.req || version !== noticeVersion || life !== ctx.life || life.disposed || event !== 'open-ticket' || reply?.kind !== 'ticket') return;
+    controlMessage({ ...reply, kind: 'control', id: payload.id });
+    if (MS.t?.id === payload.id && Object.hasOwn(reply, 'lifecycle_status')) {
+      MS.t = { ...MS.t, lifecycle_status: reply.lifecycle_status };
+      renderHead(MS.t);
+    }
   }).catch(() => {
     if (ctx.root) ctx.root.dataset.modalNotice = 'disconnected';
   });
@@ -67,10 +75,10 @@ function notice(event, payload) {
 export function openModal(t, opts = {}) {
   if (!t) return;
   begin(t.id, opts.origin); renderRow(t, opts);
-  notice('open-ticket', { id: t.id, loaded: true });
+  notice('open-ticket', { id: t.id, loaded: true, ...(!isUnfiled(t) && { lifecycle: true }) });
 }
 export async function openById(nextId, opts = {}) {
-  const row = ctx.D?.byId[nextId];
+  const row = ctx.D?.byId[nextId] || findWas(Object.values(ctx.D?.byId || {}), nextId);
   if (row) return openModal(row, opts);
   const req = begin(nextId, opts.origin), life = ctx.life;
   if (ctx.socket !== 'up') { error(nextId, 'unavailable', 'disconnected'); return; }
@@ -83,8 +91,8 @@ export async function openById(nextId, opts = {}) {
   if (req !== MS.req || life !== ctx.life || life.disposed) return;
   clearTimeout(pendingTimer); pendingTimer = null;
   if (reply?.kind === 'ticket' && Object.hasOwn(reply, 'control')) controlMessage({ ...reply, kind: 'control', id: nextId });
-  const t = ctx.D?.byId[nextId] || (reply?.kind === 'ticket' && reply.row?.id === nextId ? reply.row : null);
-  if (t) renderRow(t, opts);
+  const t = ctx.D?.byId[nextId] || (reply?.kind === 'ticket' && (reply.row?.id === nextId || reply.row?.was === nextId) ? reply.row : null);
+  if (t) renderRow({ ...t, lifecycle_status: reply?.lifecycle_status }, opts);
   else error(nextId, reply?.reason === 'not_found' ? 'not_found' : 'unavailable', reply?.reason);
 }
 export function openFromURL() { if (S.ticket) return openById(S.ticket); }
@@ -102,13 +110,19 @@ export function syncTicket(nextId) { if (nextId) return openById(nextId); closeM
 export function modalSync(msg) {
   if (!shown() || !id) return;
   if (msg.upsert?.some(t => t.id === id)) {
-    MS.t = ctx.D.byId[id]; MS.state = 'row'; renderHead(MS.t);
-  } else if (msg.remove?.includes(id)) { cleanup(); error(id, 'not_found'); }
-  else if (MS.t && ['repo', 'epics', 'features'].some(key => Object.hasOwn(msg.set || {}, key))) renderHead(MS.t);
+    MS.t = { ...ctx.D.byId[id], lifecycle_status: MS.t?.lifecycle_status }; MS.state = 'row'; renderHead(MS.t);
+    if (!isUnfiled(MS.t)) notice('open-ticket', { id, loaded: true, lifecycle: true });
+  } else if (!ctx.D.byId[id] && (msg.remove?.includes(id) || msg.snapshot && isUnfiled(MS.t) || findWas(Object.values(ctx.D.byId), id))) {
+    const replacement = findWas(Object.values(ctx.D.byId), id);
+    if (replacement) openModal(replacement);
+    else if (isUnfiled(MS.t)) openById(id);
+    else { cleanup(); error(id, 'not_found'); }
+  }
+  else if (MS.t && ['repo', 'lanes', 'features'].some(key => Object.hasOwn(msg.set || {}, key))) renderHead(MS.t);
 }
 async function copyLink(button) {
   const req = MS.req, url = new URL(location.href);
-  if (Number.isFinite(MS.t?.num)) url.searchParams.set('ticket', String(MS.t.num)); else url.searchParams.delete('ticket');
+  if (MS.t?.id) url.searchParams.set('ticket', MS.t.id); else url.searchParams.delete('ticket');
   let copied = false;
   try { await navigator.clipboard.writeText(url.href); copied = true; } catch { /* Plain HTTP uses the selection fallback. */ }
   if (req !== MS.req || !shown()) return;
@@ -127,6 +141,7 @@ export function initModal() {
   wireAgentControl($('#tk-head'), () => MS.t);
   const back = $('#tk-backdrop');
   ctx.life.on(back, 'click', event => {
+    if (event.target.closest('[data-a="none"]')) { event.preventDefault(); return; }
     if (event.target === back || event.target.closest('#bd-tk-close')) closeModal();
     else if (event.target.closest('[data-goto]')) { event.preventDefault(); openById(event.target.closest('[data-goto]').dataset.goto); }
     else if (event.target.closest('[data-a="link"]')) copyLink(event.target.closest('[data-a="link"]'));

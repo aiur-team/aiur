@@ -38,6 +38,8 @@ defmodule Aiur.Workspace.AttributionHooksSetupTest do
           {"THIS_REPOSITORY_URL", origin},
           {"THIS_BASE_BRANCH", "main"},
           {"AIUR_TICKET_BRANCH", "aiur/test"},
+          {"AIUR_GIT_NAME", "Test User"},
+          {"AIUR_GIT_EMAIL", "test@example.com"},
           {"AIUR_REPO_STATE_PATH", Path.join(root, "state")}
         ]
       )
@@ -104,6 +106,128 @@ defmodule Aiur.Workspace.AttributionHooksSetupTest do
     {output, 0} = System.cmd("sh", ["-c", "cd \"$1\" && printf '%s' \"$2\" | .git/hooks/pre-push", "sh", workspace, push_input], stderr_to_stdout: true)
     assert output == ""
     assert File.read!(Path.join(workspace, "pre-push-input")) == push_input
+  end
+
+  test "remote support script installs commit stripping and push refusal" do
+    root = Aiur.TestSupport.tmp_root!("remote-attribution-hooks")
+    workspace = Path.join(root, "workspace")
+    File.mkdir_p!(workspace)
+    on_exit(fn -> Aiur.TestCleanup.rm_rf!(root) end)
+    git!(workspace, ["init", "--quiet", "-b", "main"])
+    git!(workspace, ["config", "user.name", "Test User"])
+    git!(workspace, ["config", "user.email", "test@example.com"])
+    File.write!(Path.join(workspace, "base"), "base\n")
+    git!(workspace, ["add", "base"])
+    git!(workspace, ["commit", "--quiet", "-m", "base"])
+
+    script = AttributionGuard.remote_install_script(workspace)
+    assert {_output, 0} = System.cmd("sh", ["-c", script], stderr_to_stdout: true)
+    hook = Path.join(workspace, ".git/hooks/commit-msg")
+    pre_push = Path.join(workspace, ".git/hooks/pre-push")
+    assert File.regular?(hook)
+    assert File.regular?(pre_push)
+
+    message = Path.join(root, "message")
+    File.write!(message, "checkpoint\n\nCo-Authored-By: Claude <noreply@anthropic.com>\n")
+    assert {_output, 0} = System.cmd(hook, [message], stderr_to_stdout: true)
+    refute File.read!(message) =~ "Claude"
+
+    File.write!(message, "checkpoint bypass\n\nCo-Authored-By: Claude <noreply@anthropic.com>\n")
+    git!(workspace, ["-c", "core.hooksPath=/dev/null", "commit", "--allow-empty", "-F", message])
+    sha = String.trim(git!(workspace, ["rev-parse", "HEAD"]))
+    push_input = "refs/heads/feature #{sha} refs/heads/feature 0000000000000000000000000000000000000000\n"
+
+    {output, status} =
+      System.cmd("sh", ["-c", "cd \"$1\" && printf '%s' \"$2\" | .git/hooks/pre-push", "sh", workspace, push_input], stderr_to_stdout: true)
+
+    assert status == 1, output
+    assert output =~ "AI attribution remains"
+  end
+
+  test "remote support script refuses git metadata outside the workspace" do
+    root = Aiur.TestSupport.tmp_root!("remote-attribution-hooks-outside-gitdir")
+    workspace = Path.join(root, "workspace")
+    external = Path.join(root, "external")
+    File.mkdir_p!(workspace)
+    File.mkdir_p!(external)
+    on_exit(fn -> Aiur.TestCleanup.rm_rf!(root) end)
+    git!(external, ["init", "--quiet", "-b", "main"])
+    git!(external, ["config", "user.name", "Test User"])
+    git!(external, ["config", "user.email", "test@example.com"])
+    File.write!(Path.join(external, "tracked"), "external\n")
+    git!(external, ["add", "tracked"])
+    git!(external, ["commit", "--quiet", "-m", "external base"])
+    File.write!(Path.join(workspace, ".git"), "gitdir: #{Path.join(external, ".git")}\n")
+
+    script = AttributionGuard.remote_install_script(workspace)
+    {output, status} = System.cmd("sh", ["-c", script], stderr_to_stdout: true)
+
+    assert status == 31, output
+    assert output =~ "git metadata outside workspace"
+    refute File.exists?(Path.join(external, ".git/hooks/commit-msg"))
+    refute File.exists?(Path.join(external, ".git/hooks/pre-push"))
+  end
+
+  test "remote support script refuses a hooks symlink outside the workspace" do
+    root = Aiur.TestSupport.tmp_root!("remote-attribution-hooks-outside-hooks")
+    workspace = Path.join(root, "workspace")
+    external = Path.join(root, "external-hooks")
+    File.mkdir_p!(workspace)
+    File.mkdir_p!(external)
+    on_exit(fn -> Aiur.TestCleanup.rm_rf!(root) end)
+    git!(workspace, ["init", "--quiet", "-b", "main"])
+    Aiur.TestCleanup.rm_rf!(Path.join(workspace, ".git/hooks"))
+    File.ln_s!(external, Path.join(workspace, ".git/hooks"))
+
+    script = AttributionGuard.remote_install_script(workspace)
+    {output, status} = System.cmd("sh", ["-c", script], stderr_to_stdout: true)
+
+    assert status == 31, output
+    assert output =~ "hook directory is a symlink"
+    refute File.exists?(Path.join(external, "commit-msg"))
+    refute File.exists?(Path.join(external, "pre-push"))
+  end
+
+  for {hook_name, marker} <- [{"commit-msg", "aiur-attribution-guard"}, {"pre-push", "aiur-attribution-pre-push"}] do
+    test "remote support script refuses a symlinked #{hook_name} hook" do
+      root = Aiur.TestSupport.tmp_root!("remote-attribution-symlinked-#{unquote(hook_name)}")
+      workspace = Path.join(root, "workspace")
+      external_hook = Path.join(root, "external-hook")
+      File.mkdir_p!(workspace)
+      on_exit(fn -> Aiur.TestCleanup.rm_rf!(root) end)
+      git!(workspace, ["init", "--quiet", "-b", "main"])
+      git_hooks = Path.join(workspace, ".git/hooks")
+      File.write!(external_hook, "#!/bin/sh\n# #{unquote(marker)}\n")
+      File.ln_s!(external_hook, Path.join(git_hooks, unquote(hook_name)))
+
+      script = AttributionGuard.remote_install_script(workspace)
+      {output, status} = System.cmd("sh", ["-c", script], stderr_to_stdout: true)
+
+      assert status == 31, output
+      assert output =~ "refusing symlinked hook"
+      assert File.read!(external_hook) == "#!/bin/sh\n# #{unquote(marker)}\n"
+    end
+  end
+
+  test "remote support replaces a hard-linked managed hook without changing its other link" do
+    root = Aiur.TestSupport.tmp_root!("remote-attribution-hardlinked-hook")
+    workspace = Path.join(root, "workspace")
+    external_hook = Path.join(root, "external-hook")
+    File.mkdir_p!(Path.join(workspace, ".git/hooks"))
+    on_exit(fn -> Aiur.TestCleanup.rm_rf!(root) end)
+    git!(workspace, ["init", "--quiet"])
+
+    File.write!(external_hook, "#!/bin/sh\n# aiur-attribution-guard\nold\n")
+    File.ln!(external_hook, Path.join(workspace, ".git/hooks/commit-msg"))
+
+    script = AttributionGuard.remote_install_script(workspace)
+    {output, status} = System.cmd("sh", ["-c", script], stderr_to_stdout: true)
+
+    assert status == 0, output
+    assert File.read!(external_hook) == "#!/bin/sh\n# aiur-attribution-guard\nold\n"
+    installed_hook = Path.join(workspace, ".git/hooks/commit-msg")
+    assert File.read!(installed_hook) =~ "strip generated AI attribution"
+    refute File.stat!(installed_hook).inode == File.stat!(external_hook).inode
   end
 
   # #4623: the pre-push guard scans only the commits a push introduces, never history inherited from main.

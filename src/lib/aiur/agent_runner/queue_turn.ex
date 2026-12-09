@@ -17,7 +17,7 @@ defmodule Aiur.AgentRunner.QueueTurn do
 
   @doc false
   @spec queue_item_text(map()) :: String.t()
-  def queue_item_text(%{category: :operator_message, body: %{text: text}}), do: text
+  def queue_item_text(%{category: category, body: %{text: text}}) when category in [:operator_message, :system_notice], do: text
 
   def queue_item_text(
         %{
@@ -124,7 +124,8 @@ defmodule Aiur.AgentRunner.QueueTurn do
          codex_update_recipient,
          opts
        ) do
-    text = queue_item_text(item)
+    opts = Aiur.Commands.prepare_override_prompt(issue.identifier, opts)
+    text = Aiur.Commands.render_pending_overrides(opts) <> queue_item_text(item)
     turn_id = queue_item_turn_id(item)
     workspace = SessionLifecycle.session_workspace(app_session)
     worker_host = SessionLifecycle.session_worker_host(app_session)
@@ -145,10 +146,19 @@ defmodule Aiur.AgentRunner.QueueTurn do
 
     message_handler = callbacks.on_message
 
+    tool_executor_opts =
+      [
+        attempt_id: Keyword.get(opts, :telemetry_attempt_id),
+        rework_head_sha: Keyword.get(opts, :rework_head_sha),
+        base_branch: Aiur.Config.base_branch()
+      ]
+      |> Keyword.merge(Keyword.take(opts, [:no_change_verifier, :no_change_comment_writer, :no_change_state_writer, :handoff_command_retry]))
+
     MessageHandler.send_control_state(codex_update_recipient, issue, :working)
     aiur_turn_id = TurnStreams.open(issue)
 
     :ok = Dispatch.reset_turn_quotas()
+    MessageHandler.send_worker_turn_attempted(codex_update_recipient, issue)
 
     result =
       coding_agent_run_turn(opts).(
@@ -157,10 +167,12 @@ defmodule Aiur.AgentRunner.QueueTurn do
         issue,
         on_message: message_handler,
         on_safe_checkpoint: callbacks.on_safe_checkpoint,
+        on_native_reply: callbacks.on_native_reply,
+        on_steer_claim: callbacks.on_steer_claim,
         on_operator_message: callbacks.on_operator_message,
         on_operator_response: callbacks.on_operator_response,
         on_provider_delivery: provider_delivery_callback(orchestrator, item, issue),
-        tool_executor: ToolExecutor.build(issue, workspace, worker_host, app_session, attempt_id: Keyword.get(opts, :telemetry_attempt_id), rework_head_sha: Keyword.get(opts, :rework_head_sha))
+        tool_executor: ToolExecutor.build(issue, workspace, worker_host, app_session, tool_executor_opts)
       )
 
     TurnStreams.close(issue, aiur_turn_id, TurnLoop.turn_done_reason(result))

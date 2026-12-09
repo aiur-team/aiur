@@ -2,7 +2,7 @@ defmodule Aiur.AgentRunner.ToolEvents do
   @moduledoc false
 
   require Logger
-  alias Aiur.AgentRunner.{DecisionAttention, ToolCoordination, ToolExecutor}
+  alias Aiur.AgentRunner.{DecisionAttention, DeclaredBlockers, ToolCoordination, ToolExecutor}
   alias Aiur.AgentStatusNote
   alias Aiur.AgentTools.EmitEvent
   alias Aiur.Issue
@@ -134,13 +134,21 @@ defmodule Aiur.AgentRunner.ToolEvents do
     end
   end
 
+  # Worker-declared links remain advisory until the Executor confirms them.
+  # A confirmed pause uses the declared edge as its wait condition.
   defp prepare_ticket_dependency(context, blocker_number, message, payload) do
     issue = context.issue
     current_number = ToolCoordination.issue_number_of(issue)
+    hold? = DeclaredBlockers.hold?(issue, blocker_number)
+    recorded = if hold?, do: :known, else: DeclaredBlockers.record(issue, blocker_number)
 
     with {:ok, current_number} <- github_issue_number(current_number),
-         :ok <- declare_and_queue_dependency(context, current_number, blocker_number) do
+         :ok <- declare_dependency(context, current_number, blocker_number) do
       {:ok, {"Waiting for prerequisite ticket ##{blocker_number}: #{message}", payload}}
+    else
+      error ->
+        if recorded == :recorded, do: DeclaredBlockers.forget(issue, blocker_number)
+        error
     end
   end
 
@@ -174,31 +182,19 @@ defmodule Aiur.AgentRunner.ToolEvents do
     end
   end
 
-  defp declare_and_queue_dependency(context, current_number, blocker_number) do
+  defp declare_dependency(context, current_number, blocker_number) do
     issue = context.issue
-    identifier = ToolCoordination.issue_identifier(issue)
-    issue_id = Map.get(issue, :id) || to_string(current_number)
+    identifier = ToolCoordination.issue_identifier(issue) || to_string(current_number)
 
     context.run.(
       ToolCoordination.ticket_coordination_key(issue),
       fn ->
-        declare_queue_dependency(context, current_number, blocker_number, identifier || to_string(current_number), issue_id)
+        with {:ok, _} <- context.dependency_declarer.(current_number, blocker_number) do
+          context.dependency_subscriber.(identifier, blocker_number)
+        end
       end,
       ToolCoordination.coordination_operation_opts(issue)
     )
-  end
-
-  defp declare_queue_dependency(context, current_number, blocker_number, identifier, issue_id) do
-    case context.dependency_declarer.(current_number, blocker_number) do
-      {:ok, _result} ->
-        case context.dependency_subscriber.(identifier, blocker_number) do
-          :ok -> context.ticket_state_writer.(to_string(issue_id), "todo")
-          {:error, _reason} = error -> error
-        end
-
-      {:error, _reason} = error ->
-        error
-    end
   end
 
   defp github_issue_number(number) when is_integer(number) and number > 0, do: {:ok, Integer.to_string(number)}
@@ -219,6 +215,7 @@ defmodule Aiur.AgentRunner.ToolEvents do
       |> Map.put("message", message)
       |> Map.put("name", name)
       |> Map.put("issue", identifier)
+      |> maybe_put_progress_source(name)
 
     %{app_session: app_session, attempt_id: attempt_id, event_handlers: handlers, issue: issue} = context
     source = DecisionAttention.trusted_source(app_session)
@@ -273,6 +270,11 @@ defmodule Aiur.AgentRunner.ToolEvents do
     do: Map.put(event_payload, "decision_id", decision_id)
 
   defp add_decision_id(event_payload, _projection), do: event_payload
+
+  defp maybe_put_progress_source(payload, name) when name in ["progress", "progress.checkin", "progress.phase"],
+    do: Map.put(payload, :progress_source, name)
+
+  defp maybe_put_progress_source(payload, _name), do: payload
 
   defp record_completed_publication(context, issue, tool_call_id, topic, event_id, name, payload, handlers) do
     _ = DecisionAttention.sync_decision_resolution(issue, name, payload, handlers.attention_resolver)
