@@ -77,6 +77,7 @@ defmodule Aiur.Orchestrator.State.Owners do
     ci_readiness_retry_at_ms: :dispatch,
     ci_readiness_scope: :dispatch,
     ci_readiness_result: :dispatch,
+    state_label_preflight: :dispatch,
     blocked_ticket_ids: :dispatch,
     decision_store_unavailable_since_ms: :dispatch,
     decision_store_unavailable_alert_active: :dispatch,
@@ -145,6 +146,7 @@ defmodule Aiur.Orchestrator.State.Owners do
     dispatch: [
       Aiur.Orchestrator.AdoptedBoot,
       Aiur.Orchestrator.CiReadinessGate,
+      Aiur.Orchestrator.StateLabelGate,
       Aiur.Orchestrator.Dispatcher,
       Aiur.Orchestrator.DispatchOutcome,
       Aiur.Orchestrator.DispatchPolicy,
