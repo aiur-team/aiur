@@ -76,6 +76,23 @@ test('daemon status follows snapshot and socket changes and escapes helper text'
   await expect(page.locator('.bd-daemon')).toHaveText('<img src=x>')
   await expect(page.locator('.bd-daemon img')).toHaveCount(0)
 })
+test('a live daemon lights the logo dot instead of the footer label (#8771)', async ({ page }) => {
+  await page.evaluate(() => document.body.insertAdjacentHTML('afterbegin', '<span id="ax-daemon-dot" hidden></span>'))
+  const dot = page.locator('#ax-daemon-dot')
+  await page.evaluate(() => { m.ctx.snap = { daemon: { state: 'live' } }; m.fx.renderTools() })
+  await expect(dot).toBeVisible()
+  await expect(dot).toHaveAttribute('title', 'Daemon live')
+  await expect(page.locator('#bd-status .bd-daemon')).toHaveCount(0)
+  await page.evaluate(() => {
+    m.ctx.snap = { daemon: { state: 'live' }, sources: { history: { state: 'stale', observed_at: null, reason: 'catch_up_held' } } }
+    m.fx.renderTools()
+  })
+  await expect(page.locator('#bd-status .bd-daemon')).toHaveText('history held')
+  await expect(page.locator('#bd-status .bd-daemon i')).toHaveCount(0)
+  await page.evaluate(() => { m.ctx.snap = { daemon: { state: 'offline' } }; m.fx.renderTools() })
+  await expect(dot).toBeHidden()
+  await expect(page.locator('#bd-status .bd-daemon.off')).toHaveText('Daemon offline')
+})
 test('loaded view activation keeps keyboard focus on its toolbar tab', async ({ page }) => {
   await page.evaluate(() => { m.S.loading = false })
   await page.getByRole('tab', { name: 'List', exact: true }).focus()

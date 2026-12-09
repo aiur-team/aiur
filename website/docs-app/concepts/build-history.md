@@ -289,6 +289,9 @@ Socket loss lasting at least 500 ms shows “Daemon unreachable” and stops the
 live glows. While the socket is open but the fleet snapshot is unread, the
 footer reads “Daemon up · unread” with the age of the last good reading.
 
+A live daemon shows as a small green dot beside the aiur logo, not as footer
+text; hover the dot for the full reading. Other states keep their footer label.
+
 A source that a GitHub budget hold delays is named in the footer with the age of
 its last read, for example “history held 2m”. Hover the footer for the full
 sentence.
@@ -297,7 +300,7 @@ Before the first timeline load finishes, the footer shows the last daemon state
 the server read, with its age, and refreshes it every 5 seconds from the
 daemon's own check.
 
-A recent reading can show “Daemon live · <1m ago”; a reading 30 seconds old or
+A recent live reading lights the logo dot; a reading 30 seconds old or
 older shows “Daemon stale” with its age and the dot turned off. It reads
 “Daemon status unknown” only when no daemon state has been observed yet.
 

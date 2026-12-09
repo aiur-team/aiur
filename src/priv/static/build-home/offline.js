@@ -77,7 +77,8 @@ export function daemonView() {
     : reachable ? unreadText(daemon, short) + heldNote(short) : 'Daemon status unknown'))
     + (hint ? readAge(hint.observed_at, short) : '');
   return {
-    stale: Boolean(headline), dotOff: Boolean(headline) || !(live || reachable),
+    stale: Boolean(headline), dotOff: Boolean(headline) || !(live || reachable), live,
+    held: heldNote(true).slice(3),
     dotText: text(true), dotTitle: text(false),
     banner: headline ? banner(headline, st.linkDown ? st.downAt : daemon.heartbeat_at) : null,
     socketDown: st.linkDown,
