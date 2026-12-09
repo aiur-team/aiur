@@ -94,6 +94,15 @@ defmodule Aiur.WorkflowEngine.StageReleaseDispatchTest do
     assert DispatchPolicy.issue_held_by_dependency?(blocked("801"), ctx.terminal)
   end
 
+  test "a release the engine has not refreshed for three intervals no longer applies", ctx do
+    assert {:ok, _} = WorkflowEngine.start("request-ladder", "801", ctx.engine)
+    assert :ok = WorkflowEngine.refresh_stage_release(ctx.engine)
+    now = System.monotonic_time(:millisecond)
+
+    assert %{stages: [%{"stage" => "mock"}]} = StageRelease.lookup("801", now + 5_000)
+    assert StageRelease.lookup("801", now + 7_000) == nil
+  end
+
   defp blocked(id),
     do: %Issue{id: id, identifier: id, state: "todo", title: "Request #{id}", url: "https://example.test/issues/#{id}", blocked_by: [@parent]}
 end
