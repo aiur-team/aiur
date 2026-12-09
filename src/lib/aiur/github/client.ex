@@ -263,6 +263,10 @@ defmodule Aiur.GitHub.Client do
           {:ok, %{check_runs: [map()], commit_status: map()}} | {:error, term()}
   def fetch_commit_ci_status(sha, opts \\ []), do: PullRequests.fetch_commit_ci_status(sha, opts)
 
+  @doc "Cancelled workflow runs on `branch` (0 when unreadable)."
+  @spec fetch_cancelled_run_count(String.t(), keyword()) :: non_neg_integer()
+  defdelegate fetch_cancelled_run_count(branch, opts \\ []), to: Aiur.GitHub.CancelledRuns, as: :count
+
   @spec fetch_commit_timestamp(String.t(), keyword()) :: {:ok, DateTime.t() | nil} | {:error, term()}
   def fetch_commit_timestamp(sha, opts \\ []), do: PullRequests.fetch_commit_timestamp(sha, opts)
 
