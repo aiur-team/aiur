@@ -2,7 +2,8 @@ defmodule Aiur.BuildQueueCLI do
   @moduledoc "Human and JSON views of the version 1 build queue read model."
   alias Aiur.BuildOrder.ProgressRenderer
   alias Aiur.{BuildQueue, JSONSafe}
-  alias Aiur.BuildQueue.{ClaimProbe, DispatchDeclines, MutationCLI, SetSummary}
+  alias Aiur.BuildQueue.{BudgetHolds, ClaimProbe, DispatchDeclines, MutationCLI, SetSummary}
+  alias Aiur.GitHub.HoldPressure
 
   @spec run(keyword()) :: 0 | 1 | 64 | 124
   def run(opts \\ [])
@@ -26,7 +27,8 @@ defmodule Aiur.BuildQueueCLI do
     with :ok <- validate(opts),
          envelope <- BuildQueue.show(Keyword.get(opts, :server, Aiur.Project.via(Aiur.BuildQueue.Server))),
          {:ok, envelope} <- select(envelope, Keyword.get(opts, :queue)) do
-      envelope = envelope |> select_next(opts) |> mark_stalled(opts) |> JSONSafe.normalize()
+      holds = Keyword.get(opts, :budget_holds_fun, &HoldPressure.active/0).()
+      envelope = envelope |> select_next(opts) |> BudgetHolds.annotate(holds) |> mark_stalled(opts) |> JSONSafe.normalize()
 
       if Keyword.get(opts, :json, false),
         do: IO.puts(Jason.encode!(envelope)),
@@ -108,6 +110,7 @@ defmodule Aiur.BuildQueueCLI do
     end
 
     print_order(envelope["order"])
+    if envelope["github_budget_hold"], do: IO.puts(envelope["github_budget_hold"])
 
     envelope["sources"]
     |> Enum.sort()

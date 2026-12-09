@@ -3,6 +3,7 @@ defmodule Aiur.Orchestrator.QueueReadyAdmissionTest do
   import ExUnit.CaptureIO
   alias Aiur.BuildQueue.{Hints, Model, Planner, ReadModel, Reconcile}
   alias Aiur.{BuildQueueCLI, Issue}
+  alias Aiur.GitHub.HoldPressure
   alias Aiur.Orchestrator.{BuildQueueClaimProbe, Dispatcher, State, TrackerTasks}
 
   defmodule Probe do
@@ -62,6 +63,25 @@ defmodule Aiur.Orchestrator.QueueReadyAdmissionTest do
 
     json = capture_io(fn -> BuildQueueCLI.run(server: pid, claim_probe: Probe, json: true) end) |> Jason.decode!()
     assert Enum.map(List.last(json["queues"])["items"], & &1["dispatch_decline"]) == List.duplicate("design_required", 3)
+  end
+
+  test "queue show names an unexpired GitHub budget hold and its reset time" do
+    {model, runtime, issues} = fixture(["area:ui"])
+    final = dispatch(runtime, issues)
+    pid = start_supervised!({Probe, %{model: model, runtime: final}})
+    monitor = :queue_budget_hold_monitor
+    start_supervised!({HoldPressure, name: monitor})
+    reset_at = DateTime.add(DateTime.utc_now(), 600)
+    HoldPressure.record(%{resource: "core", reset_at: reset_at}, name: monitor)
+    HoldPressure.record(%{resource: "graphql", reset_at: DateTime.add(DateTime.utc_now(), -1)}, name: monitor)
+    holds = fn -> HoldPressure.active(name: monitor) end
+
+    output = capture_io(fn -> assert BuildQueueCLI.run(server: pid, claim_probe: Probe, budget_holds_fun: holds) == 0 end)
+
+    note = "GitHub budget hold core until #{DateTime.to_iso8601(reset_at)}"
+    assert output =~ "not admitted for dispatch: design_required (#3, #4, #5); #{note}\n"
+    assert output =~ "\n#{note}\n"
+    refute output =~ "graphql until"
   end
 
   test "declines cover tuple reasons, claimed tickets and fleet-wide holds" do
