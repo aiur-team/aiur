@@ -225,12 +225,11 @@ defmodule Aiur.Orchestrator.CommentWake.IdleRework do
       {:ok, state} ->
         # Rework feedback changes the task, and the stored thread concluded it
         # was done: the next dispatch starts a fresh thread from the workpad
-        # and branch instead of resuming that conclusion.
-        forget_thread(issue_number)
-
+        # and branch. The handle write runs in a task, off the orchestrator (#8061).
         # The transition landed, so any retry still pending from an earlier
         # comment on this issue is now moot — cancel it rather than let it fire.
         state
+        |> TrackerTasks.run({:forget_thread, issue_number, make_ref()}, fn -> forget_thread(issue_number) end, fn current, _ -> current end)
         |> ReworkRetries.cancel_comment_rework_retry(issue_number, source)
         |> Dispatch.seed_idle_comment_wake_event(issue_number, event)
 
