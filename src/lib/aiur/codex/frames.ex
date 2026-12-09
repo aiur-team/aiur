@@ -52,16 +52,20 @@ defmodule Aiur.Codex.Frames do
   end
 
   @spec thread_init_frame(String.t() | nil, Path.t(), map()) :: map()
-  def thread_init_frame(nil, workspace, %{approval_policy: approval_policy, thread_sandbox: thread_sandbox}) do
+  def thread_init_frame(nil, workspace, %{approval_policy: approval_policy, thread_sandbox: thread_sandbox} = policies) do
     %{
       "method" => "thread/start",
       "id" => thread_start_id(),
-      "params" => %{
-        "approvalPolicy" => approval_policy,
-        "sandbox" => thread_sandbox,
-        "cwd" => workspace,
-        "dynamicTools" => Catalog.specs()
-      }
+      "params" =>
+        put_service_tier(
+          %{
+            "approvalPolicy" => approval_policy,
+            "sandbox" => thread_sandbox,
+            "cwd" => workspace,
+            "dynamicTools" => Catalog.specs()
+          },
+          policies
+        )
     }
   end
 
@@ -78,6 +82,7 @@ defmodule Aiur.Codex.Frames do
           "cwd" => workspace
         }
         |> Map.merge(resume_overrides(settings))
+        |> put_service_tier(settings)
     }
   end
 
@@ -86,6 +91,11 @@ defmodule Aiur.Codex.Frames do
     config = if effort = Map.get(settings, :effort), do: %{"model_reasoning_effort" => effort}
     Map.reject(%{"model" => Map.get(settings, :model), "config" => config}, fn {_key, value} -> is_nil(value) end)
   end
+
+  # A resumed thread ignores the launch-time `service_tier` config, so the tier
+  # rides on both requests. Without one, Codex keeps the thread's own tier.
+  defp put_service_tier(params, %{service_tier: tier}) when is_binary(tier), do: Map.put(params, "serviceTier", tier)
+  defp put_service_tier(params, _settings), do: params
 
   @spec turn_start_frame(String.t(), String.t(), map(), Path.t(), String.t() | map(), map(), map()) :: map()
   def turn_start_frame(thread_id, prompt, issue, workspace, approval_policy, turn_sandbox_policy, overrides \\ %{}) do
