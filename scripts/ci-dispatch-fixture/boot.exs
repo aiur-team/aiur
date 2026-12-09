@@ -129,8 +129,8 @@ defmodule Aiur.CiDispatchBoot do
     assert_supervisor_pid(Server, expected_pid)
     state = :sys.get_state(expected_pid)
 
-    # Blocker hydration runs off-server (#8246): a budget hold leaves the blocker unknown and records a refresh failure.
-    if state.native_blockers["108"] == {:unknown, :blockers_not_observed} and Map.has_key?(state.blocker_refreshes.failures, "108") do
+    # Blocker hydration runs off-server (#8246): a budget or local hold leaves the blocker unknown (reason text varies, #8834) and records a refresh failure.
+    if match?({:unknown, _}, state.native_blockers["108"]) and Map.has_key?(state.blocker_refreshes.failures, "108") do
       response = GenServer.call(expected_pid, :read_model)
       unless is_map(response) and response[:page] == "build-queue", do: raise("BuildQueue.Server did not answer with its read model: #{inspect(response)}")
     else
