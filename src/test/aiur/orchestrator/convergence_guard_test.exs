@@ -116,4 +116,31 @@ defmodule Aiur.Orchestrator.ConvergenceGuardTest do
     ConvergenceGuard.tick(guard)
     refute_received {:sent, _, _}
   end
+
+  test "a failed send is retried on the next tick" do
+    test = self()
+    {:ok, attempts} = Agent.start_link(fn -> 0 end)
+
+    {:ok, guard} =
+      ConvergenceGuard.start_link(
+        name: :"guard_retry_#{System.unique_integer([:positive])}",
+        start_paused?: true,
+        now_fun: fn -> mins(90) end,
+        settings_fun: fn -> @settings end,
+        running_fun: fn -> [entry(%{started_at: @t0})] end,
+        pr_fun: fn _entry -> {:ok, nil} end,
+        send_fun: fn id, _text ->
+          n = Agent.get_and_update(attempts, &{&1 + 1, &1 + 1})
+          send(test, {:attempt, id, n})
+          if n == 1, do: {:error, :busy}, else: {:ok, 1}
+        end
+      )
+
+    ConvergenceGuard.tick(guard)
+    assert_received {:attempt, "1", 1}
+    ConvergenceGuard.tick(guard)
+    assert_received {:attempt, "1", 2}
+    ConvergenceGuard.tick(guard)
+    refute_received {:attempt, _, 3}
+  end
 end

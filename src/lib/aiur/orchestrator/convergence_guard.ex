@@ -194,8 +194,11 @@ defmodule Aiur.Orchestrator.ConvergenceGuard do
     if MapSet.member?(state.sent, sent_key) do
       state
     else
-      state.send_fun.(identifier, text)
-      %{state | sent: MapSet.put(state.sent, sent_key)}
+      # A failed send is not marked delivered, so the next tick retries it.
+      case state.send_fun.(identifier, text) do
+        {:error, _reason} -> state
+        _sent -> %{state | sent: MapSet.put(state.sent, sent_key)}
+      end
     end
   end
 
