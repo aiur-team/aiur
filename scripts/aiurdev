@@ -325,22 +325,39 @@ ownerless_lock_is_stale() {
 # owner file still names the dead pid. The lock is renamed to a unique tombstone
 # first, so it leaves its path in one atomic step. Returns 1 while another
 # waiter holds the guard, so the caller sleeps instead of spinning.
+#
+# The guard records its holder's pid. A guard is cleared only when that holder
+# is dead, never by age: a live holder that stalls must keep it, or a second
+# reclaimer could clear the lock and the stalled one would then move a newer
+# live lock into its tombstone. Age applies only to a guard with no pid yet.
 reclaim_dead_build_lock() {
-  local dead_pid="$1" guard="${build_lock_dir}.reclaim" tombstone="${build_lock_dir}.dead.$$"
+  local dead_pid="$1" guard="${build_lock_dir}.reclaim" tombstone="${build_lock_dir}.dead.$$" holder
 
   if ! mkdir "$guard" 2>/dev/null; then
-    # ponytail: a guard left by a waiter killed inside this short section is
-    # cleared once stale; two waiters clearing that same stale guard is not guarded.
-    build_lock_path_is_stale "$guard" && rmdir "$guard" 2>/dev/null
+    holder="$(cat "$guard/pid" 2>/dev/null || true)"
+    if [ -n "$holder" ]; then
+      # ponytail: two waiters clearing the same dead holder's guard at once is
+      # not guarded; it needs a holder to die inside this short section.
+      kill -0 "$holder" 2>/dev/null || release_reclaim_guard
+    elif build_lock_path_is_stale "$guard"; then
+      rmdir "$guard" 2>/dev/null || true
+    fi
     return 1
   fi
   build_lock_reclaim_held=1
+  printf '%s\n' "$$" >"$guard/pid"
   if [ "$(awk '{print $1}' "$build_lock_dir/owner" 2>/dev/null || true)" = "$dead_pid" ] &&
     mv "$build_lock_dir" "$tombstone" 2>/dev/null; then
     rm -rf "$tombstone"
   fi
-  rmdir "$guard" 2>/dev/null || true
+  rm -f "$guard/pid"
   build_lock_reclaim_held=0
+  rmdir "$guard" 2>/dev/null || true
+}
+
+release_reclaim_guard() {
+  rm -f "${build_lock_dir}.reclaim/pid"
+  rmdir "${build_lock_dir}.reclaim" 2>/dev/null || true
 }
 
 exit_on_build_lock_signal() {
@@ -399,8 +416,8 @@ release_build_lock() {
   rm -f "${build_lock_dir}.owner.$$"
   if [ "$build_lock_reclaim_held" -eq 1 ]; then
     rm -rf "${build_lock_dir}.dead.$$"
-    rmdir "${build_lock_dir}.reclaim" 2>/dev/null || true
     build_lock_reclaim_held=0
+    release_reclaim_guard
   fi
   [ "$build_lock_held" -eq 1 ] || return 0
   owner_pid="$(awk '{print $1}' "$build_lock_dir/owner" 2>/dev/null || true)"

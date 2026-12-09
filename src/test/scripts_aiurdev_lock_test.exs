@@ -58,6 +58,53 @@ defmodule ScriptsAiurdevLockTest do
     end
   end
 
+  test "a reclaimer that stalls past the stale age keeps its guard" do
+    root = fake_repo()
+    mise = fake_mise()
+    lock = Path.join([root, "src", "_build", ".aiurdev-build.lock"])
+    race = Path.join(root, "race")
+    log = Path.join(root, "release.log")
+    File.mkdir_p!(lock)
+    File.mkdir_p!(race)
+    File.write!(Path.join(lock, "owner"), "2147483646 dead owner\n")
+
+    # An exported bash function shadows `mv` in both shims. The first waiter to
+    # move the dead lock (the guard holder) stalls past the 5 s stale age, until
+    # another process owns the lock or 8 s pass. If the other waiter clears the
+    # live holder's guard by age and takes the lock, the stalled holder then
+    # moves that live lock into its tombstone and both build at once.
+    stalled_mv = ~S"""
+    () { case "${1:-}" in *.aiurdev-build.lock)
+      if mkdir "$RACE_DIR/stalled" 2>/dev/null; then
+        n=0; while { [ ! -e "$1/owner" ] || grep -q '^2147483646 ' "$1/owner"; } && [ "$n" -lt 160 ]; do command sleep 0.05; n=$((n+1)); done
+      fi ;;
+    esac; command mv "$@"; }
+    """
+
+    env = [
+      {"AIUR_REPO_ROOT", root},
+      {"AIUR_MISE_BIN", mise},
+      {"AIUR_FAKE_MISE_RELEASE_LOG", log},
+      {"AIUR_FAKE_MISE_RELEASE_SLEEP", "1.0"},
+      {"AIUR_AGENT_WORKSPACE", nil},
+      {"TMUX", nil},
+      {"RACE_DIR", race},
+      {"BASH_FUNC_mv%%", stalled_mv}
+    ]
+
+    tasks =
+      for _ <- 1..2 do
+        Task.async(fn -> System.cmd("bash", [script(), "--bg"], env: env, stderr_to_stdout: true) end)
+      end
+
+    for {out, status} <- Task.await_many(tasks, 40_000), do: assert(status == 0, out)
+
+    assert File.dir?(Path.join(race, "stalled")), "the guard holder never stalled"
+    starts = log |> File.read!() |> String.split("\n", trim: true)
+    assert length(starts) == 1, "both waiters built under the lock: #{inspect(starts)}"
+    assert Path.wildcard(lock <> "*", match_dot: true) == []
+  end
+
   test "two waiters reclaiming the same dead owner never both hold the lock" do
     root = fake_repo()
     mise = fake_mise()
