@@ -12,7 +12,8 @@
   "facades": [
     "Aiur.WorkflowEngine",
     "Aiur.WorkflowEngine.CLI",
-    "Aiur.WorkflowEngine.StageRelease"
+    "Aiur.WorkflowEngine.StageRelease",
+    "Aiur.WorkflowEngine.StageRoute"
   ],
   "facade_pending": null,
   "requires": [
@@ -20,6 +21,7 @@
     "commands",
     "config",
     "event-bus",
+    "harness-adapters",
     "identity",
     "kernel",
     "orchestration",
