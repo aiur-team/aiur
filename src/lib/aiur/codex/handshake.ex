@@ -20,9 +20,10 @@ defmodule Aiur.Codex.Handshake do
   @spec establish(port() | pid(), Path.t(), map(), String.t() | nil, keyword()) ::
           {:ok, String.t(), boolean()} | {:error, term()}
   def establish(port, workspace, session_policies, resume_thread_id, opts \\ []) do
-    case send_initialize(port, opts) do
-      :ok -> start_or_resume_thread(port, workspace, session_policies, resume_thread_id, opts)
-      {:error, reason} -> {:error, reason}
+    with :ok <- send_initialize(port, opts),
+         {:ok, thread_id, resumed?, _service_tier} <-
+           start_or_resume_thread(port, workspace, session_policies, resume_thread_id, opts) do
+      {:ok, thread_id, resumed?}
     end
   end
 
@@ -33,31 +34,36 @@ defmodule Aiur.Codex.Handshake do
           String.t() | nil,
           keyword()
         ) ::
-          {:ok, String.t(), boolean(), boolean()} | {:error, term()}
+          {:ok, String.t(), boolean(), boolean(), String.t() | nil} | {:error, term()}
   def establish_with_rate_limits(port, workspace, session_policies, resume_thread_id, opts \\ []) do
     with {:ok, initialize_response} <- initialize(port, opts),
-         {:ok, thread_id, resumed?} <-
+         {:ok, thread_id, resumed?, service_tier} <-
            start_or_resume_thread(port, workspace, session_policies, resume_thread_id, opts) do
-      {:ok, thread_id, resumed?, supports_rate_limits?(initialize_response)}
+      {:ok, thread_id, resumed?, supports_rate_limits?(initialize_response), service_tier}
     end
   end
 
+  # The fourth element is the service tier the app-server reports for the
+  # thread. A thread keeps its tier, so a resumed thread can report `priority`
+  # even when Aiur no longer asks for it.
   @spec start_or_resume_thread(port() | pid(), Path.t(), map(), nil | String.t(), keyword()) ::
-          {:ok, String.t(), boolean()} | {:error, term()}
+          {:ok, String.t(), boolean(), String.t() | nil} | {:error, term()}
   def start_or_resume_thread(port, workspace, session_policies, resume_thread_id, opts \\ [])
 
   def start_or_resume_thread(port, workspace, session_policies, nil, opts) do
-    with {:ok, thread_id} <- start_thread(port, workspace, session_policies, opts) do
-      {:ok, thread_id, false}
+    with {:ok, thread_id, service_tier} <- start_thread(port, workspace, session_policies, opts) do
+      {:ok, thread_id, false, service_tier}
     end
   end
 
   def start_or_resume_thread(port, workspace, session_policies, resume_thread_id, opts)
       when is_binary(resume_thread_id) do
-    case resume_outcome(resume_thread(port, workspace, session_policies, resume_thread_id, opts), resume_thread_id) do
+    resumed = resume_thread(port, workspace, session_policies, resume_thread_id, opts)
+
+    case resume_outcome(resumed, resume_thread_id) do
       {:resumed, thread_id} ->
         Logger.info("Codex resumed prior thread thread_id=#{thread_id} (no cold start)")
-        {:ok, thread_id, true}
+        {:ok, thread_id, true, elem(resumed, 2)}
 
       {:fresh, thread_id} ->
         # codex handed back a thread other than the one we asked to resume, so
@@ -65,14 +71,14 @@ defmodule Aiur.Codex.Handshake do
         # false so the first turn replays the full cold-start prompt instead of
         # a context-free continuation prompt against an unfamiliar thread.
         Logger.warning("Codex thread/resume returned a different thread_id (requested=#{resume_thread_id} got=#{thread_id}); treating as a clean start")
-        {:ok, thread_id, false}
+        {:ok, thread_id, false, elem(resumed, 2)}
 
       {:fallback, reason} ->
         Logger.warning("Codex thread/resume failed for thread_id=#{resume_thread_id} (#{inspect(reason)}); falling back to a clean thread/start")
         Perf.event(:codex_resume_fallback, thread_id: resume_thread_id, reason: inspect(reason))
 
-        with {:ok, thread_id} <- start_thread(port, workspace, session_policies, opts) do
-          {:ok, thread_id, false}
+        with {:ok, thread_id, service_tier} <- start_thread(port, workspace, session_policies, opts) do
+          {:ok, thread_id, false, service_tier}
         end
     end
   end
@@ -80,27 +86,40 @@ defmodule Aiur.Codex.Handshake do
   @doc false
   @spec resume_outcome({:ok, String.t()} | {:error, term()}, String.t()) ::
           {:resumed, String.t()} | {:fresh, String.t()} | {:fallback, term()}
+  def resume_outcome({:ok, thread_id, _service_tier}, resume_thread_id), do: resume_outcome({:ok, thread_id}, resume_thread_id)
   def resume_outcome({:ok, resume_thread_id}, resume_thread_id), do: {:resumed, resume_thread_id}
   def resume_outcome({:ok, other_thread_id}, _resume_thread_id), do: {:fresh, other_thread_id}
   def resume_outcome({:error, reason}, _resume_thread_id), do: {:fallback, reason}
 
-  @spec start_thread(port() | pid(), Path.t(), map(), keyword()) :: {:ok, String.t()} | {:error, term()}
+  @spec start_thread(port() | pid(), Path.t(), map(), keyword()) :: {:ok, String.t(), String.t() | nil} | {:error, term()}
   def start_thread(port, workspace, session_policies, opts \\ []) do
-    send_thread_init(port, Frames.thread_init_frame(nil, workspace, session_policies), opts)
+    thread_init(port, Frames.thread_init_frame(nil, workspace, session_policies), opts)
   end
 
-  @spec resume_thread(port() | pid(), Path.t(), map(), String.t(), keyword()) :: {:ok, String.t()} | {:error, term()}
+  @spec resume_thread(port() | pid(), Path.t(), map(), String.t(), keyword()) ::
+          {:ok, String.t(), String.t() | nil} | {:error, term()}
   def resume_thread(port, workspace, session_policies, resume_thread_id, opts \\ []) do
-    send_thread_init(port, Frames.thread_init_frame(resume_thread_id, workspace, session_policies), opts)
+    thread_init(port, Frames.thread_init_frame(resume_thread_id, workspace, session_policies), opts)
   end
 
   @spec send_thread_init(port() | pid(), map(), keyword()) :: {:ok, String.t()} | {:error, term()}
   def send_thread_init(port, frame, opts \\ []) do
+    with {:ok, thread_id, _service_tier} <- thread_init(port, frame, opts), do: {:ok, thread_id}
+  end
+
+  defp thread_init(port, frame, opts) do
     Rpc.send_message(port, frame)
-    parse_thread_response(Rpc.await_startup_response(port, Frames.thread_start_id(), opts))
+    response = Rpc.await_startup_response(port, Frames.thread_start_id(), opts)
+
+    with {:ok, thread_id} <- parse_thread_response(response) do
+      {:ok, thread_id, thread_service_tier(response)}
+    end
   rescue
     ArgumentError -> {:error, :port_closed}
   end
+
+  defp thread_service_tier({:ok, %{"serviceTier" => tier}}) when is_binary(tier) and tier != "", do: tier
+  defp thread_service_tier(_response), do: nil
 
   @spec parse_thread_response({:ok, map()} | {:error, term()}) :: {:ok, String.t()} | {:error, term()}
   def parse_thread_response({:ok, %{"thread" => %{"id" => thread_id}}}), do: {:ok, thread_id}
