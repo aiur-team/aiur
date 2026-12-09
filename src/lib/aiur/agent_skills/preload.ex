@@ -309,7 +309,7 @@ defmodule Aiur.AgentSkills.Preload do
   # Greedy in mapped priority order: a skill that does not fit moves to the
   # on-demand list (with a workspace-relative path) and later, smaller ones may
   # still be inlined.
-  defp overflow(mapped, max_bytes, workspace) when is_integer(max_bytes) do
+  defp overflow(mapped, max_bytes, workspace) do
     {_used, overflow} =
       Enum.reduce(mapped, {0, []}, fn skill, {used, acc} ->
         if used + skill.bytes <= max_bytes,
@@ -319,8 +319,6 @@ defmodule Aiur.AgentSkills.Preload do
 
     Enum.reverse(overflow)
   end
-
-  defp overflow(_mapped, _max_bytes, _workspace), do: []
 
   defp missing(requests, installed, reason_prefix \\ "") do
     for {name, reason} <- requests, not Map.has_key?(installed, name), do: %Skill{name: name, reason: reason_prefix <> reason}
