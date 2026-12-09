@@ -14,7 +14,7 @@ defmodule AiurWeb.OperatorControlCenter.RouteRegistryTest do
   end
 
   test "Models page and navigation are removed" do
-    refute "/models" in Enum.map(AiurWeb.Router.__routes__(), & &1.path)
+    refute Enum.any?(AiurWeb.Router.__routes__(), &(&1.path == "/models" and &1.plug == Phoenix.LiveView.Plug))
     assert RouteRegistry.route(:models, %{}) == :error
     refute Enum.any?(RouteRegistry.routes(%{}), &(&1.path == "/models"))
   end

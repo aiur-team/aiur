@@ -496,4 +496,4 @@ The daemon records intervals between successful dispatch observations;
 transitions between polls have poll-cadence precision.
 ## Models
 
-The dashboard has no Models page. Provider usage is in the [Build usage strip](/concepts/build-history#usage-strip). The [Models API](/apis/models) returns routes in dispatch order, with accounts, usage windows, resets, freshness and dispatch status.
+The dashboard has no Models page; `/models` redirects to the Build page. Provider usage is in the [Build usage strip](/concepts/build-history#usage-strip). The [Models API](/apis/models) returns routes in dispatch order, with accounts, usage windows, resets, freshness and dispatch status.

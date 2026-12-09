@@ -122,6 +122,7 @@ defmodule AiurWeb.RouterTableTest do
     {:get, "/vendor/layout/:version/:digest/:asset", AiurWeb.StaticAssetController, :layout_asset, [:browser_dashboard_auth, :dashboard_pages], :debug},
     {:get, "/chat/:owner/:repository/:identifier", AiurWeb.ChatRedirectController, :show, [:browser_dashboard_auth, :dashboard_pages, :browser], :debug},
     {:get, "/units", AiurWeb.UnitsRedirectController, :legacy, [:browser_dashboard_auth, :dashboard_pages, :browser], :debug},
+    {:get, "/models", AiurWeb.UnitsRedirectController, :legacy, [:browser_dashboard_auth, :dashboard_pages, :browser], :debug},
     {:get, "/executor", AiurWeb.ExecutorRedirectController, :show, [:browser_dashboard_auth, :dashboard_pages, :browser], :debug},
     {:get, "/decisions", AiurWeb.CommandsRedirectController, :legacy, [:browser_dashboard_auth, :dashboard_pages, :browser], :debug},
     {:get, "/decisions/:decision_id", AiurWeb.CommandsRedirectController, :legacy, [:browser_dashboard_auth, :dashboard_pages, :browser], :debug},
