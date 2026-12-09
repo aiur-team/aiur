@@ -17,7 +17,7 @@ defmodule Aiur.AgentTools.WorkflowStageTest do
   end
 
   test "a hung engine bounds the first-turn read and names the stages as unavailable" do
-    hung = spawn_link(fn -> Process.sleep(:infinity) end)
+    hung = spawn_link(fn -> receive do: (:stop -> :ok) end)
     {elapsed, prompt} = :timer.tc(fn -> WorkerStage.prompt("801", hung) end, :millisecond)
 
     assert prompt =~ "workflow stages are unavailable"
