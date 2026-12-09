@@ -22,7 +22,6 @@ defmodule Aiur.Orchestrator.ConvergenceGuard do
   require Logger
 
   alias Aiur.{Config, Issue, Signal}
-  alias Aiur.Executor.TakeoverAlert
   alias Aiur.GitHub.CIRecovery
   alias Aiur.GitHub.Client
   alias Aiur.Orchestrator.OperatorMessages
@@ -255,7 +254,7 @@ defmodule Aiur.Orchestrator.ConvergenceGuard do
   end
 
   defp raise_advisory(identifier, detail) do
-    Signal.alert(TakeoverAlert.topic(identifier),
+    Signal.alert("system.executor_takeover.#{identifier}",
       message: "Executor takeover advisory for ##{identifier}: " <> detail,
       issue: %Issue{identifier: identifier},
       reason: "Convergence guard: second stale-workpad miss on ##{identifier}.",
