@@ -43,7 +43,11 @@ async function open(page, { deferredMic = false, deferredJoin = false, denied = 
             if (!deferredJoin) queueMicrotask(() => this.admit())
             return result
           },
-          push(event, frame) { this.pushes.push({ event, frame }) },
+          push(event, frame) {
+            this.pushes.push({ event, frame })
+            const reply = { receive(name, callback) { if (name === 'ok' && event === 'request_briefing') callback({ text: 'Refresh requested.' }); return reply } }
+            return reply
+          },
           leave() { this.closed = true }
         }
         window.__voiceChannels.push(channel)
@@ -102,14 +106,22 @@ test('server states, unknown fallback, context gaps and transcript survive patch
   await frame(page, 'transcript', { kind: 'final', text: 'hello <script>bad()</script>' })
   await frame(page, 'assistant_text', { turn_id: 'one', text: 'Hello', final: false })
   await frame(page, 'assistant_text', { turn_id: 'one', text: 'Hello there.', final: true })
-  await frame(page, 'context', { gaps: ['Command data unavailable'] })
+  await frame(page, 'context_gap', { source: 'commands', message: 'Command data unavailable' })
+  await frame(page, 'context_gap', { source: 'live', message: 'Live updates unavailable' })
+  await frame(page, 'context_gap', { source: 'commands', message: 'Command data unavailable' })
+  await frame(page, 'session_info', { option_id: 'fake', label: 'Fake voice', interruption_supported: true, minutes_left_today: 12, fork_mode: 'replay' })
   await page.getByRole('button', { name: 'Server patch' }).click()
   await expect(page.locator('[data-converse-turns] li')).toHaveText(['You: hello <script>bad()</script>', 'Assistant: Hello there.'])
-  await expect(page.locator('[data-converse-gaps]')).toHaveText('Command data unavailable')
+  await expect(page.locator('[data-converse-gaps]')).toHaveText('Command data unavailable · Live updates unavailable')
+  await expect(page.locator('[data-converse-info]')).toHaveText('Provider: Fake voice · 12 min left today · Agent answers use a saved summary')
+  await page.getByRole('button', { name: 'Refresh briefing' }).click()
+  await expect(page.locator('[data-converse-notice]')).toHaveText('Refresh requested.')
+  expect(await page.evaluate(() => window.__voiceChannels.at(-1).pushes.filter(push => push.event === 'request_briefing'))).toEqual([{ event: 'request_briefing', frame: { mode: 'refresh' } }])
   await frame(page, 'ended', { reason: 'cost_cap' })
   await frame(page, 'state', { state: 'ended' })
   await expect(page.locator('[data-converse-notice]')).toHaveText('The daily conversation cap has been reached.')
   await expect(page.getByRole('button', { name: 'Retry', exact: true })).toBeHidden()
+  await expect(page.getByRole('button', { name: 'Refresh briefing' })).toBeDisabled()
   await expect(page.getByRole('link', { name: 'Review transcript' })).toBeVisible()
   await expect(page.locator('[data-converse-turns] li')).toHaveCount(2)
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)

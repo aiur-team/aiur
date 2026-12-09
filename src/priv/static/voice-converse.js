@@ -18,6 +18,7 @@
       if (event.target.closest("[data-converse-start], [data-converse-retry]")) this.start();
       if (event.target.closest("[data-converse-end]")) this.end();
       if (event.target.closest("[data-converse-resume]")) this.resume();
+      if (event.target.closest("[data-converse-refresh]")) this.refresh();
     }
 
     async start() {
@@ -39,7 +40,8 @@
             state: (frame) => this.state(run, frame),
             transcript: (frame) => this.transcript(run, frame),
             assistant_text: (frame) => this.transcript(run, { ...frame, assistant: true }),
-            context: (frame) => this.context(run, frame),
+            context_gap: (frame) => this.gap(run, frame),
+            session_info: (frame) => this.info(run, frame),
             ended: (frame) => this.reason(run, frame.reason),
             error: (frame) => this.reason(run, frame.code || frame.reason_code)
           },
@@ -50,6 +52,7 @@
         run.joined = true;
         if (!this.current(run)) return this.release(run);
         this.field("notice").textContent = "";
+        this.refreshButton(false);
       } catch (error) {
         const code = error.reason_code || ({ NotAllowedError: "permission_denied", NotFoundError: "no_device" })[error.name] || "unknown";
         this.failure(run, code);
@@ -95,6 +98,7 @@
       const row = Object.hasOwn(this.copy.reasons, code) ? this.copy.reasons[code] : this.copy.reasons.unknown;
       run.final = true;
       this.consulting(false);
+      this.refreshButton(true);
       this.stopCapture(run);
       const notice = this.field("notice");
       notice.dataset.copyKey = row.copy_key;
@@ -137,11 +141,45 @@
       }
     }
 
-    context(run, frame) {
+    gap(run, frame) {
       if (!this.current(run)) return;
+      run.gaps ||= new Set();
+      run.gaps.add(frame.message);
       const gaps = this.field("gaps");
-      gaps.textContent = (frame.gaps || []).join(" · ");
-      gaps.hidden = !gaps.textContent;
+      gaps.textContent = [...run.gaps].join(" · ");
+      gaps.hidden = false;
+    }
+
+    info(run, frame) {
+      if (!this.current(run)) return;
+      const parts = [`Provider: ${frame.label}`];
+      if (frame.cost_estimate_usd !== undefined) parts.push(`Estimated cost: $${Number(frame.cost_estimate_usd).toFixed(2)}`);
+      if (frame.minutes_left_today !== undefined) parts.push(`${frame.minutes_left_today} min left today`);
+      if (frame.fork_mode === "replay") parts.push("Agent answers use a saved summary");
+      const info = this.field("info");
+      info.textContent = parts.join(" · ");
+      info.hidden = false;
+    }
+
+    refreshButton(disabled) {
+      const button = this.field("refresh");
+      if (button) button.disabled = disabled;
+    }
+
+    refresh() {
+      const run = this.run;
+      if (!this.current(run) || !run.joined) return;
+      this.refreshButton(true);
+      const notice = (text) => {
+        if (!this.current(run)) return;
+        this.field("notice").textContent = text;
+        this.refreshButton(false);
+      };
+      const unavailable = () => notice("The agent's briefing refresh is unavailable.");
+      run.transport.push("request_briefing", { mode: "refresh" })
+        ?.receive("ok", (reply) => notice(reply.text))
+        .receive("error", unavailable)
+        .receive("timeout", unavailable);
     }
 
     stopCapture(run) {
@@ -171,6 +209,7 @@
       const run = this.run;
       if (!run || run.final || run.ending) return;
       run.ending = true;
+      this.refreshButton(true);
       this.stopCapture(run);
       this.field("end").disabled = true;
       this.field("notice").textContent = "Ending conversation…";

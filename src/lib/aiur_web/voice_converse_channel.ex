@@ -73,6 +73,15 @@ defmodule AiurWeb.VoiceConverseChannel do
   end
 
   @impl true
+  def handle_in("request_briefing", %{"mode" => "refresh"}, socket) do
+    case VoiceConverse.request_briefing(socket.assigns.instance, socket.assigns.conversation_id, :refresh) do
+      {:ok, text} -> {:reply, {:ok, %{text: text}}, socket}
+      _ -> {:reply, {:error, %{reason_code: "briefing_unavailable"}}, socket}
+    end
+  catch
+    :exit, _ -> {:reply, {:error, %{reason_code: "briefing_unavailable"}}, socket}
+  end
+
   def handle_in(event, payload, socket) do
     case Frames.input(event, payload, socket.assigns) do
       :ok ->

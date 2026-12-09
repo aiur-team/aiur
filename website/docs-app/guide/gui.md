@@ -95,7 +95,10 @@ Opening leaves the microphone off; **Start** requests permission and begins a
 session.
 
 The panel keeps the live transcript visible through errors and shows
-whether retry is available for the specific cause.
+whether retry is available for the specific cause. It names the active provider
+and any context the assistant is missing. On a ticket, **Refresh briefing** asks
+the worker for a fresh note, as described in
+[Executor voice](/guide/executor-voice).
 
 **End**, closing the panel,
 or switching targets stops capture; switching targets ends the old session.

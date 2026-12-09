@@ -4,6 +4,8 @@ defmodule AiurWeb.Conversation.Session do
   import Phoenix.LiveView
   alias Aiur.Conversation.Ref
   alias AiurWeb.Conversation.{Commands, ComposerEvents, Navigation, Paging, Presenter}
+  alias AiurWeb.DashboardLive.Voice
+  alias AiurWeb.VoiceConversationEvents
 
   @spec mount(String.t(), map(), Phoenix.LiveView.Socket.t()) :: {:ok, Phoenix.LiveView.Socket.t()}
   def mount(id, session, socket) do
@@ -35,8 +37,8 @@ defmodule AiurWeb.Conversation.Session do
       |> stream_configure(:entries, dom_id: &"entry-#{&1.pos}")
       |> stream(:entries, [])
       |> ComposerEvents.init()
-      |> AiurWeb.VoiceConversationEvents.close()
-      |> AiurWeb.DashboardLive.Voice.assign_voice()
+      |> VoiceConversationEvents.close()
+      |> Voice.assign_voice()
       |> Navigation.init()
       |> Commands.init()
 

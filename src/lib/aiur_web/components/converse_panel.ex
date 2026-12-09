@@ -22,12 +22,14 @@ defmodule AiurWeb.Components.ConversePanel do
         <p data-converse-status role="status" aria-live="polite">Press Start to begin. Your microphone is off.</p>
         <p data-converse-consult-age hidden></p>
         <p data-converse-notice role="status"></p>
+        <p data-converse-info hidden></p>
         <p data-converse-gaps role="note" hidden></p>
         <div class="converse-controls">
           <button type="button" class="aiur-button aiur-button--dashboard" data-converse-start>Start</button>
           <button type="button" class="aiur-button aiur-button--dashboard" data-converse-end disabled>End</button>
           <button type="button" class="aiur-button aiur-button--dashboard" data-converse-retry hidden>Retry</button>
           <button type="button" class="aiur-button aiur-button--dashboard" data-converse-resume hidden>Resume microphone</button>
+          <button :if={@panel.target.kind == :worker} type="button" class="aiur-button aiur-button--dashboard" data-converse-refresh disabled>Refresh briefing</button>
         </div>
         <h3 id={"#{@panel.id}-transcript"}>Conversation transcript</h3>
         <ol data-converse-turns aria-label="Conversation transcript" aria-live="polite" aria-relevant="additions text"></ol>
