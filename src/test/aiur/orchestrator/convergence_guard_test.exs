@@ -143,4 +143,45 @@ defmodule Aiur.Orchestrator.ConvergenceGuardTest do
     ConvergenceGuard.tick(guard)
     refute_received {:attempt, _, 3}
   end
+
+  test "paused and resumed ticket does not get the stale-draft nudge or advisory clock reset" do
+    {guard, set} = start_guard(entry(), pr())
+    set.(:now, mins(45))
+    ConvergenceGuard.tick(guard)
+    assert_received {:sent, "1", _}
+
+    set.(:entry, entry(%{paused?: true}))
+    set.(:now, mins(50))
+    ConvergenceGuard.tick(guard)
+
+    set.(:entry, entry())
+    set.(:now, mins(60))
+    ConvergenceGuard.tick(guard)
+    refute_received {:sent, _, _}
+
+    set.(:now, mins(90))
+    ConvergenceGuard.tick(guard)
+    assert_received {:advisory, "1", _}
+  end
+
+  test "turn cap re-arms for a later turn of the same run" do
+    {guard, set} = start_guard(entry(%{started_at: @t0, turn_count: 1}), nil)
+    ConvergenceGuard.tick(guard)
+    set.(:now, mins(90))
+    ConvergenceGuard.tick(guard)
+    assert_received {:sent, "1", _}
+
+    set.(:entry, entry(%{started_at: @t0, turn_count: 2}))
+    set.(:now, mins(100))
+    ConvergenceGuard.tick(guard)
+    refute_received {:sent, _, _}
+
+    set.(:now, mins(190))
+    ConvergenceGuard.tick(guard)
+    assert_received {:sent, "1", _}
+  end
+
+  test "default turn cap is 90 minutes" do
+    assert %Aiur.Config.Schema{}.turn_wall_time_cap_minutes == 90
+  end
 end

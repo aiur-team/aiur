@@ -27,6 +27,8 @@ defmodule Aiur.Orchestrator.ConvergenceGuard do
   alias Aiur.Tracker.AgentWorkpad
 
   @default_interval_ms :timer.minutes(5)
+  # Once-only state survives pauses and resumes; it is dropped only after a ticket has been gone this long.
+  @state_ttl_seconds 6 * 60 * 60
 
   @converge_directive "Convergence directive: stop exploring now. Push your branch, mark the PR ready " <>
                         "(`gh pr ready`) with what you have, and list every open item in the PR body. " <>
@@ -56,7 +58,9 @@ defmodule Aiur.Orchestrator.ConvergenceGuard do
       send_fun: Keyword.get(opts, :send_fun, &send_directive/2),
       advisory_fun: Keyword.get(opts, :advisory_fun, &raise_advisory/2),
       sent: MapSet.new(),
-      nudged_at: %{}
+      nudged_at: %{},
+      last_seen: %{},
+      turns: %{}
     }
 
     unless Keyword.get(opts, :start_paused?, false), do: schedule(state.interval_ms)
@@ -87,20 +91,59 @@ defmodule Aiur.Orchestrator.ConvergenceGuard do
   defp run(state) do
     settings = state.settings_fun.()
     now = state.now_fun.()
-    entries = state.running_fun.() |> Enum.filter(&active?/1)
-    live = MapSet.new(entries, & &1.identifier)
+    all = state.running_fun.() |> Enum.filter(&is_binary(Map.get(&1, :identifier)))
+    entries = Enum.filter(all, &active?/1)
 
-    state = %{
+    state =
       state
-      | sent: state.sent |> Enum.filter(fn {id, _kind, _key} -> MapSet.member?(live, id) end) |> MapSet.new(),
-        nudged_at: Map.filter(state.nudged_at, fn {{id, _pr}, _at} -> MapSet.member?(live, id) end)
-    }
+      |> touch_seen(all, now)
+      |> prune(now)
+      |> track_turns(entries, now)
 
     Enum.reduce(entries, state, fn entry, acc -> evaluate(acc, entry, settings, now) end)
   rescue
     error ->
       Logger.warning("convergence_guard tick raised: #{Exception.message(error)}")
       state
+  end
+
+  defp touch_seen(state, all, now),
+    do: %{state | last_seen: Enum.reduce(all, state.last_seen, &Map.put(&2, &1.identifier, now))}
+
+  # Prune by absence age, not by running membership: a paused ticket that
+  # resumes must not get its P1 nudge again or restart its advisory clock.
+  defp prune(state, now) do
+    keep = fn id ->
+      case Map.fetch(state.last_seen, id) do
+        {:ok, seen} -> DateTime.diff(now, seen, :second) < @state_ttl_seconds
+        :error -> false
+      end
+    end
+
+    %{
+      state
+      | sent: state.sent |> Enum.filter(fn {id, _kind, _key} -> keep.(id) end) |> MapSet.new(),
+        nudged_at: Map.filter(state.nudged_at, fn {{id, _pr}, _at} -> keep.(id) end),
+        turns: Map.filter(state.turns, fn {id, _} -> keep.(id) end),
+        last_seen: Map.filter(state.last_seen, fn {id, _} -> keep.(id) end)
+    }
+  end
+
+  # A turn's clock starts when its turn_count is first observed (the run's
+  # started_at for the first sighting); redispatch keeps started_at for the run.
+  defp track_turns(state, entries, now) do
+    turns =
+      Enum.reduce(entries, state.turns, fn entry, acc ->
+        count = Map.get(entry, :turn_count)
+
+        case Map.get(acc, entry.identifier) do
+          {^count, _start} -> acc
+          nil -> Map.put(acc, entry.identifier, {count, Map.get(entry, :started_at) || now})
+          _changed -> Map.put(acc, entry.identifier, {count, now})
+        end
+      end)
+
+    %{state | turns: turns}
   end
 
   defp active?(%{identifier: id} = entry) when is_binary(id), do: Map.get(entry, :paused?, false) == false
@@ -123,10 +166,10 @@ defmodule Aiur.Orchestrator.ConvergenceGuard do
     do: settings.cancel_threshold > 0 or stale_minutes(settings, entry) != nil
 
   defp turn_cap(state, entry, %{turn_cap_minutes: cap}, now) when cap > 0 do
-    started = Map.get(entry, :started_at)
+    {count, started} = Map.get(state.turns, entry.identifier, {nil, nil})
 
     if match?(%DateTime{}, started) and DateTime.diff(now, started, :second) >= cap * 60 do
-      deliver_once(state, {entry.identifier, :turn_cap, started}, entry.identifier, @converge_directive)
+      deliver_once(state, {entry.identifier, :turn_cap, {started, count}}, entry.identifier, @converge_directive)
     else
       state
     end
@@ -232,6 +275,7 @@ defmodule Aiur.Orchestrator.ConvergenceGuard do
             identifier: entry.identifier,
             priority: Map.get(entry, :priority),
             started_at: Map.get(entry, :started_at),
+            turn_count: Map.get(entry, :turn_count),
             paused?: Map.get(entry, :work_state) == :paused or Map.get(entry, :pause_reason) != nil
           }
         end)
@@ -270,16 +314,39 @@ defmodule Aiur.Orchestrator.ConvergenceGuard do
          number when not is_nil(number) <- Map.get(listed, "number"),
          {:ok, detail} when is_map(detail) <- Client.fetch_open_pull_request(number) do
       branch = get_in(detail, ["head", "ref"])
+      since = parse(Map.get(detail, "created_at"))
 
       {:ok,
        %{
          number: number,
          draft?: Map.get(detail, "draft") == true,
-         workpad_updated_at: workpad_updated_at(Client.fetch_issue_comments_conditional(identifier)),
-         cancelled_runs: Client.fetch_cancelled_run_count(branch)
+         workpad_updated_at: cached_workpad_updated_at(identifier),
+         cancelled_runs: Client.fetch_cancelled_run_count(branch, since: since, actor: get_in(detail, ["user", "login"]))
        }}
     else
       _ -> {:ok, nil}
+    end
+  end
+
+  # Conditional read: the etag and last answer live in the guard process
+  # (fetch_pr runs inside it), so an unchanged list costs a 304.
+  defp cached_workpad_updated_at(identifier) do
+    key = {__MODULE__, :comments, identifier}
+    {etag, cached} = Process.get(key, {nil, nil})
+    opts = if etag, do: [etag: etag], else: []
+
+    case Client.fetch_issue_comments_conditional(identifier, opts) do
+      {:ok, _comments, new_etag} = ok ->
+        value = workpad_updated_at(ok)
+        Process.put(key, {new_etag, value})
+        value
+
+      {:not_modified, new_etag} ->
+        Process.put(key, {new_etag || etag, cached})
+        cached
+
+      other ->
+        workpad_updated_at(other)
     end
   end
 
