@@ -15,9 +15,9 @@ defmodule Aiur.Orchestrator.Dispatcher.SharedLeaseDispatch do
   alias Aiur.ModelAvailability
   alias Aiur.Orchestrator.Dispatcher.Budgets
   alias Aiur.Orchestrator.Dispatcher.BudgetTrip
-  alias Aiur.Orchestrator.Dispatcher.EmptyDispatch
   alias Aiur.Orchestrator.Dispatcher.Candidates
   alias Aiur.Orchestrator.Dispatcher.ClaimChurn
+  alias Aiur.Orchestrator.Dispatcher.EmptyDispatch
   alias Aiur.Orchestrator.Dispatcher.OwnershipReadBackoff
   alias Aiur.Orchestrator.Dispatcher.Selection
   alias Aiur.Orchestrator.{DispatchPolicy, HostedModeCheck, OptimisticDispatch, PauseGuard, Reconciler, Slots, State, TrackerTasks}
