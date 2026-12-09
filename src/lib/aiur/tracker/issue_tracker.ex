@@ -30,6 +30,7 @@ defmodule Aiur.Tracker.IssueTracker do
 
   @callback open_issue_labels(pos_integer()) :: open_issue_labels_result()
   @callback operator_hold_reader() :: operator_hold_reader()
+  @callback label_timeline(Aiur.Issue.t()) :: {:ok, [map()]} | {:error, term()}
   @callback refresh_open_issue_labels() :: :ok | {:error, term()}
   @callback fetch_candidate_issues_conditional(map()) :: {:ok, [term()], map()} | {:error, term()}
   @callback hydrate_blocked_by(Aiur.Issue.t()) :: {:ok, Aiur.Issue.t()} | {:error, term()}
@@ -74,6 +75,7 @@ defmodule Aiur.Tracker.IssueTracker do
                       ensure_labels: 1,
                       open_issue_labels: 1,
                       operator_hold_reader: 0,
+                      label_timeline: 1,
                       refresh_open_issue_labels: 0,
                       fetch_issue_states_by_ids_conditional: 2,
                       foreign_state_label?: 1,

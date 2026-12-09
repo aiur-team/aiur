@@ -83,6 +83,8 @@ When handoff evidence is stale, the daemon may apply a validated workspace-stage
 
 Orphan-claim recovery reads mergeability and reviews before revalidating the issue. One label-set write replaces the orphan phase and updates an explicit `status:in_progress` when returning the ticket to ready. Aiur verifies GitHub's returned labels before commenting or waking the Executor.
 
+Before an approval sends an orphan to `ci-wait`, recovery reads the cached issue timeline (caller `orphan_release`). A rework label added after the latest approval keeps the ticket in `rework`.
+
 Terminal cleanup uses the normal issue comment write to warn about large
 workspace outputs before retention. See [Closed workspace trash](/concepts/workspaces#closed-workspace-trash).
 
