@@ -1,8 +1,8 @@
 defmodule Aiur.Orchestrator.ParkingPausePendingTest do
   use ExUnit.Case, async: true
 
-  alias Aiur.{Issue, TrackerIdentity}
   alias Aiur.ControlCLI.Park
+  alias Aiur.{Issue, TrackerIdentity}
   alias Aiur.Orchestrator.{ControlLifecycle, Parking, State}
 
   # open-games, 2026-11-24: a park sent right after a successful pause was refused as
