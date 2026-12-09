@@ -25,10 +25,10 @@ defmodule Aiur.AgentSkills.Preload do
   installed is never dropped silently: it lands in `missing`, logs a warning and
   appears in the prompt block and the dispatch record.
 
-  Mapped skills are mandatory, so none is ever moved to "load on demand": a
-  mapped set past `agent.skills.preload_max_bytes` is inlined whole and recorded
-  as over budget. `Aiur.AgentRunner.SkillGate` decides whether a missing or
-  over-budget set warns or blocks the dispatch.
+  A mapped set past `agent.skills.preload_max_bytes` never blocks dispatch:
+  skills are inlined in mapped priority order while they fit, and the rest land
+  in `overflow`, listed in the prompt with their paths to read on demand.
+  `Aiur.AgentRunner.SkillGate` decides whether a missing skill blocks.
   """
 
   require Logger
@@ -60,10 +60,11 @@ defmodule Aiur.AgentSkills.Preload do
           }
   end
 
-  defstruct mapped: [], recommended: [], missing: [], index: [], lanes: [], bytes: 0, max_bytes: nil, configured?: false, strict?: false
+  defstruct mapped: [], overflow: [], recommended: [], missing: [], index: [], lanes: [], bytes: 0, max_bytes: nil, configured?: false, strict?: false
 
   @type t :: %__MODULE__{
           mapped: [Skill.t()],
+          overflow: [Skill.t()],
           recommended: [Skill.t()],
           missing: [Skill.t()],
           index: [%{name: String.t(), description: String.t() | nil}],
@@ -109,6 +110,7 @@ defmodule Aiur.AgentSkills.Preload do
 
     %__MODULE__{
       mapped: mapped,
+      overflow: overflow(mapped, max_bytes, workspace),
       recommended: recommended(recommended_requests, installed, workspace),
       missing: missing,
       index: index_entries(installed, requests ++ recommended_requests),
@@ -145,7 +147,14 @@ defmodule Aiur.AgentSkills.Preload do
 
   @doc "Whether the inlined mapped skills exceed `agent.skills.preload_max_bytes`."
   @spec over_budget?(t()) :: boolean()
-  def over_budget?(%__MODULE__{bytes: bytes, max_bytes: max_bytes}), do: is_integer(max_bytes) and bytes > max_bytes
+  def over_budget?(%__MODULE__{overflow: overflow}), do: overflow != []
+
+  @doc "The mapped skills whose text is inlined: every mapped skill that fits the budget."
+  @spec inlined(t()) :: [Skill.t()]
+  def inlined(%__MODULE__{mapped: mapped, overflow: overflow}) do
+    skipped = MapSet.new(overflow, & &1.name)
+    Enum.reject(mapped, &MapSet.member?(skipped, &1.name))
+  end
 
   @doc "The machine-readable preload facts `aiur agents --json` reports per running worker."
   @spec report(t()) :: map()
@@ -153,6 +162,7 @@ defmodule Aiur.AgentSkills.Preload do
     %{
       mapped: Enum.map(preload.mapped, &%{name: &1.name, reason: &1.reason}),
       over_budget: over_budget?(preload),
+      overflow: names(preload.overflow),
       missing: names(preload.missing),
       bytes: preload.bytes,
       max_bytes: preload.max_bytes
@@ -174,6 +184,7 @@ defmodule Aiur.AgentSkills.Preload do
       skills_bytes: preload.bytes,
       skills_max_bytes: preload.max_bytes,
       skills_over_budget: over_budget?(preload),
+      skills_overflow: names(preload.overflow),
       skills_index_count: length(preload.index),
       skill_lanes: preload.lanes
     }
@@ -295,6 +306,22 @@ defmodule Aiur.AgentSkills.Preload do
     end
   end
 
+  # Greedy in mapped priority order: a skill that does not fit moves to the
+  # on-demand list (with a workspace-relative path) and later, smaller ones may
+  # still be inlined.
+  defp overflow(mapped, max_bytes, workspace) when is_integer(max_bytes) do
+    {_used, overflow} =
+      Enum.reduce(mapped, {0, []}, fn skill, {used, acc} ->
+        if used + skill.bytes <= max_bytes,
+          do: {used + skill.bytes, acc},
+          else: {used, [%{skill | text: nil, path: relative_path(skill.path, workspace)} | acc]}
+      end)
+
+    Enum.reverse(overflow)
+  end
+
+  defp overflow(_mapped, _max_bytes, _workspace), do: []
+
   defp missing(requests, installed, reason_prefix \\ "") do
     for {name, reason} <- requests, not Map.has_key?(installed, name), do: %Skill{name: name, reason: reason_prefix <> reason}
   end
@@ -366,7 +393,9 @@ defmodule Aiur.AgentSkills.Preload do
   defp names(skills), do: Enum.map(skills, & &1.name)
 
   defp append_over_budget(text, preload) do
-    if over_budget?(preload), do: text <> "; over budget: #{preload.bytes}/#{preload.max_bytes} bytes", else: text
+    if over_budget?(preload),
+      do: text <> "; over budget: #{preload.bytes}/#{preload.max_bytes} bytes (on demand: #{Enum.map_join(preload.overflow, ", ", & &1.name)})",
+      else: text
   end
 
   defp append_when(text, [] = _entries, _label), do: text
