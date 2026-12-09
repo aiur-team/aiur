@@ -9,6 +9,7 @@ defmodule Aiur.AgentRunner.TurnCompletion do
   alias Aiur.AgentRunner.{
     AgentReviewHandoff,
     DependencyHold,
+    FreshThread,
     GitHubRefreshOutage,
     MergedNoop,
     NoopFloor,
@@ -112,6 +113,8 @@ defmodule Aiur.AgentRunner.TurnCompletion do
     cap = noop_turn_cap(opts)
     turn_limit? = is_integer(max_turns) and turn_number >= max_turns
 
+    if verdict == :noop, do: FreshThread.forget(refreshed_issue)
+
     case apply_optional_command_default(refreshed_issue) do
       {:ok, true} when verdict == :noop ->
         TurnLoop.return_completed(turn_context, refreshed_issue)
@@ -167,16 +170,15 @@ defmodule Aiur.AgentRunner.TurnCompletion do
   end
 
   defp handle_noop_turn(turn_context, app_session, issue, progress, witness, cap, message_handler, turn_limit?) do
-    case MergedNoop.handoff(turn_context, issue, progress) do
-      {:handoff, result} ->
-        result
-
-      :none ->
-        if noop_bound_tripped?(turn_context, progress, cap, turn_limit?) do
-          stop_on_noop_bound(turn_context, issue, progress, witness, cap)
-        else
-          park_or_stop_on_turn_limit(turn_context, app_session, message_handler, issue, progress, turn_limit?)
-        end
+    with :none <- MergedNoop.handoff(turn_context, issue, progress),
+         :none <- FreshThread.restart(turn_context, app_session, issue, progress) do
+      if noop_bound_tripped?(turn_context, progress, cap, turn_limit?) do
+        stop_on_noop_bound(turn_context, issue, progress, witness, cap)
+      else
+        park_or_stop_on_turn_limit(turn_context, app_session, message_handler, issue, progress, turn_limit?)
+      end
+    else
+      {:handoff, result} -> result
     end
   end
 
