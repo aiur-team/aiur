@@ -134,6 +134,15 @@ defmodule Aiur.AccountsDaemonTest do
     assert row.five_hour_resets_at == nil
   end
 
+  test "a ledger-backed account row maps each ledger reset to its window" do
+    [weekly, short] = Enum.map([7200, 3600], &DateTime.add(DateTime.utc_now(), &1))
+    ledger = fn "codex" -> %{windows: %{"weekly" => 41, "short" => 18}, resets: %{"weekly" => weekly, "short" => short}, age_seconds: 1} end
+    row = "codex" |> AccountsCLI.rows(fn _keys -> %{} end, ledger) |> Enum.find(&(&1.freshness == "ledger"))
+
+    assert row.weekly_resets_at == DateTime.to_iso8601(weekly)
+    assert row.five_hour_resets_at == DateTime.to_iso8601(short)
+  end
+
   test "accounts json reports daemon not running while retaining identity", %{home: home} do
     File.mkdir_p!(Path.join(home, ".claude"))
     File.write!(Path.join(home, ".claude.json"), ~s({"oauthAccount":{"emailAddress":"dev@example.com"}}))
