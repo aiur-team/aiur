@@ -113,6 +113,7 @@ defmodule Aiur.AgentRunner.ToolExecutor do
         tool,
         arguments,
         ticket_follow_up: &TicketIntake.follow_up(&1, issue, Keyword.get(opts, :ticket_intake_opts, [])),
+        workflow_stage: workflow_stage(issue, opts[:workflow_stages]),
         message_reader:
           Keyword.get(opts, :message_reader, fn max ->
             Orchestrator.read_held_messages(issue.identifier, max)
@@ -196,4 +197,8 @@ defmodule Aiur.AgentRunner.ToolExecutor do
       )
     end
   end
+
+  # The dispatcher names the workflow engine module, so this component holds no reference to it (#8294).
+  defp workflow_stage(%Issue{id: id}, engine) when is_atom(engine) and not is_nil(engine), do: &engine.worker_stage(id, &1)
+  defp workflow_stage(_issue, _engine), do: nil
 end

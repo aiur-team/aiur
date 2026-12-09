@@ -4,7 +4,7 @@ defmodule Aiur.WorkflowEngine do
   use GenServer
 
   alias Aiur.{DecisionStore, Events, Project, Tracker, Workflow}
-  alias Aiur.WorkflowEngine.{Expedite, Host, RequestContext, Runtime}
+  alias Aiur.WorkflowEngine.{Expedite, Host, RequestContext, Runtime, WorkerStage}
 
   @interval 2_000
 
@@ -38,6 +38,14 @@ defmodule Aiur.WorkflowEngine do
 
   @spec work(String.t(), map(), GenServer.server()) :: {:ok, map()} | {:error, term()}
   def work(ticket, params, server \\ Project.via(__MODULE__)), do: call(server, %{op: "work", ticket: ticket, params: params})
+
+  @doc "Runs an `aiur_workflow_stage` operation for the worker's own ticket."
+  @spec worker_stage(String.t(), map()) :: {:ok, term()} | {:error, term()}
+  defdelegate worker_stage(ticket, params), to: WorkerStage, as: :run
+
+  @doc "First-turn guidance naming the ticket's current workflow stages."
+  @spec stage_prompt(String.t()) :: String.t()
+  defdelegate stage_prompt(ticket), to: WorkerStage, as: :prompt
 
   @doc false
   @spec review_policy(map(), GenServer.server()) :: {:ok, term()} | {:error, term()}

@@ -173,7 +173,14 @@ defmodule Aiur.AgentRunner.TurnLoop do
           on_steer_claim: callbacks.on_steer_claim,
           on_operator_message: callbacks.on_operator_message,
           on_operator_response: callbacks.on_operator_response,
-          tool_executor: ToolExecutor.build(issue, workspace, worker_host, app_session, Keyword.put(Keyword.take(opts, [:rework_head_sha, :handoff_command_retry]), :attempt_id, lifecycle_attempt_id))
+          tool_executor:
+            ToolExecutor.build(
+              issue,
+              workspace,
+              worker_host,
+              app_session,
+              Keyword.put(Keyword.take(opts, [:rework_head_sha, :handoff_command_retry, :workflow_stages]), :attempt_id, lifecycle_attempt_id)
+            )
         )
       catch
         :throw, {:repeated_identical_command, command, count} ->

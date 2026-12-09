@@ -100,7 +100,8 @@ defmodule Aiur.AgentTools.DispatchIntegrationTest do
                  "aiur_feature",
                  "aiur_read_messages",
                  "aiur_history_export",
-                 "aiur_ticket_follow_up"
+                 "aiur_ticket_follow_up",
+                 "aiur_workflow_stage"
                ]
              }
            }

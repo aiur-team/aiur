@@ -367,7 +367,8 @@ defmodule Aiur.Orchestrator.Dispatcher.Launch do
         worker_generation: context.worker_generation,
         rework_head_sha: rework_head_sha,
         answered_decisions: context.answered_decisions,
-        approved_work_prompt: {ApprovedWork, issue.blocked_by}
+        approved_work_prompt: {ApprovedWork, issue.blocked_by},
+        workflow_stages: Aiur.WorkflowEngine
       )
     end)
   end
