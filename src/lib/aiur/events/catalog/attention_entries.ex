@@ -23,7 +23,6 @@ defmodule Aiur.Events.Catalog.AttentionEntries do
     {"ticket.*.agent.attention.claim_churn.resolved", "orchestration"},
     # aiur/orchestrator/dispatcher/empty_dispatch.ex
     {"ticket.*.agent.attention.empty_dispatch", "orchestration"},
-    {"ticket.*.agent.attention.foreign_lifecycle_state", "orchestration"},
     # aiur/control_cli/pending_commands.ex
     {"ticket.*.agent.attention.command_dropped", "control-cli"},
     # aiur/orchestrator/operator_messages/command_wake.ex

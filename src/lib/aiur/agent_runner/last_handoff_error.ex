@@ -26,13 +26,6 @@ defmodule Aiur.AgentRunner.LastHandoffError do
     :ok
   end
 
-  @doc "True exactly once per key; lets callers raise one attention per distinct condition."
-  @spec first?(term()) :: boolean()
-  def first?(key) do
-    ensure_table()
-    :ets.insert_new(@table, {{:seen, key}, true})
-  end
-
   @spec fetch(String.t()) :: String.t()
   def fetch(identifier) do
     ensure_table()

@@ -45,7 +45,6 @@
     "Aiur.GitHub.Config",
     "Aiur.GitHub.ContributionGitDiff",
     "Aiur.GitHub.FailureEvidence",
-    "Aiur.GitHub.ForeignLabels",
     "Aiur.GitHub.HoldPressure",
     "Aiur.GitHub.HumanReviewGate",
     "Aiur.GitHub.IssueClose",

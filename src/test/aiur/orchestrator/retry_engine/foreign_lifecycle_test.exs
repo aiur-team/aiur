@@ -1,7 +1,6 @@
 defmodule Aiur.Orchestrator.RetryEngine.ForeignLifecycleTest do
   use Aiur.TestSupport
 
-  alias Aiur.Events.Exchange
   alias Aiur.Issue
   alias Aiur.Orchestrator.Dispatcher.EmptyDispatch
   alias Aiur.Orchestrator.{DispatchPolicy, State}
@@ -26,23 +25,11 @@ defmodule Aiur.Orchestrator.RetryEngine.ForeignLifecycleTest do
     test_fn.()
   end
 
-  test "a ticket with another lane's lifecycle label is declined with one attention (#8831)" do
-    issue = %Issue{id: "issue-foreign", identifier: "88313", title: "Foreign", state: "todo", dispatch_authorized?: true, labels: ["agent:todo", "pc:todo", "priority:1"]}
-    topic = "ticket.88313.agent.attention.foreign_lifecycle_state"
-    assert :ok = Exchange.subscribe(topic)
-
-    assert {:skip, :foreign_lifecycle_state} = DispatchPolicy.dispatch_decision(issue, %State{})
-    assert {:skip, :foreign_lifecycle_state} = DispatchPolicy.dispatch_decision(issue, %State{})
-
-    assert_receive {:event, %{:topic => ^topic, "message" => message, "needs_attention" => true}}, 1000
-    assert message =~ "agent:todo"
-    assert message =~ "pc:todo"
-    refute message =~ "priority:1"
-    refute_receive {:event, %{topic: ^topic}}, 100
-  end
-
-  test "a ticket with only its own lifecycle label is not declined" do
-    issue = %Issue{id: "issue-own", identifier: "88314", title: "Own", state: "todo", dispatch_authorized?: true, labels: ["agent:todo", "priority:1"]}
+  # Main's rules (#8794 ownership off, #8774 ownership on) let such a ticket dispatch, so the
+  # foreign label is handled where the write fails: the park write holds the ticket locally.
+  test "a ticket with another lane's lifecycle label is not declined at dispatch (#8794)" do
+    refute Aiur.Instance.durable_ownership?()
+    issue = %Issue{id: "issue-foreign-off", identifier: "88316", title: "Foreign", state: "todo", dispatch_authorized?: true, labels: ["agent:todo", "nuc:in-progress"]}
     refute match?({:skip, :foreign_lifecycle_state}, DispatchPolicy.dispatch_decision(issue, %State{}))
   end
 
