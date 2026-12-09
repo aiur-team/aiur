@@ -69,7 +69,7 @@ defmodule Aiur.BuildQueue.Server do
       freshness: :unknown,
       document: nil,
       native_blockers: %{},
-      blocker_refreshes: %{in_flight: MapSet.new(), failures: %{}},
+      blocker_refreshes: NativeBlockerRefresh.new(),
       projections: [],
       observations: %{},
       observed_at_ms: nil,
@@ -413,6 +413,7 @@ defmodule Aiur.BuildQueue.Server do
     {projections, actions, observations, cache, holds, published, edges} = Reconcile.plan(state, observations)
     native_blockers = ReadModel.cached_native_blockers(state.document, observations, state.tracker, Settings.terminal_states(state.settings))
     state = NativeBlockerRefresh.request(state, native_blockers, self())
+    {state, native_blockers} = NativeBlockerRefresh.resolve(state, native_blockers, observations, Settings.terminal_states(state.settings))
     Measurement.record(state, projections)
     {state, health_actions} = AttentionHealth.plan(state, projections)
     actions = health_actions ++ actions

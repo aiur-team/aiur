@@ -307,6 +307,14 @@ defmodule Aiur.GitHub.Tracker do
 
   def hydrate_blocked_by(%Issue{} = issue), do: client_module().hydrate_blocked_by(issue)
 
+  @doc """
+  Reads blockers straight from the REST issue-dependencies endpoint, skipping the bounded
+  read's open-issue snapshot. The fallback once the usual read keeps failing (#8829).
+  """
+  @spec hydrate_blocked_by_rest(Issue.t()) :: {:ok, Issue.t()} | {:error, term()}
+  def hydrate_blocked_by_rest(%Issue{} = issue),
+    do: client_module().hydrate_blocked_by(%{issue | blocked_by: [], is_blocked: nil}, revalidate: true)
+
   @doc "Reads bounded dependency evidence without fetching missing or stale resources."
   @spec cached_blocked_by(Issue.t()) :: {:ok, Issue.t()} | {:error, term()}
   def cached_blocked_by(%Issue{} = issue), do: Issues.hydrate_blocked_by(issue, revalidate: :cached)
