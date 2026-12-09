@@ -9,7 +9,7 @@ defmodule Aiur.Orchestrator.QueueReadyAdmissionTest do
     use GenServer
     def start_link(data), do: GenServer.start_link(__MODULE__, data, name: __MODULE__)
     def next_set, do: BuildQueueClaimProbe.next_set(__MODULE__)
-    def status(ids), do: BuildQueueClaimProbe.status(__MODULE__, ids)
+    def declines(ids), do: BuildQueueClaimProbe.declines(__MODULE__, ids)
     @impl true
     def init(data), do: {:ok, data}
     @impl true
@@ -62,6 +62,22 @@ defmodule Aiur.Orchestrator.QueueReadyAdmissionTest do
 
     json = capture_io(fn -> BuildQueueCLI.run(server: pid, claim_probe: Probe, json: true) end) |> Jason.decode!()
     assert Enum.map(List.last(json["queues"])["items"], & &1["dispatch_decline"]) == List.duplicate("design_required", 3)
+  end
+
+  test "declines cover tuple reasons, claimed tickets and fleet-wide holds" do
+    {_model, runtime, _issues} = fixture([])
+
+    runtime = %{
+      runtime
+      | dispatch_declines: %{"3" => {:fast_lane_share, 5, 5}, "4" => {:stale_after_revalidation, :design_required}},
+        claimed: MapSet.put(runtime.claimed, "5")
+    }
+
+    assert BuildQueueClaimProbe.declines(runtime, ~w(3 4 5 6)) ==
+             %{"3" => "fast_lane_share", "4" => "design_required", "5" => "claimed_or_scheduled", "6" => nil}
+
+    held = %{runtime | capacity_hold: %{signal: :memory, held_since_ms: nil}}
+    assert BuildQueueClaimProbe.declines(held, ~w(3 6)) == %{"3" => "host_pressure", "6" => "host_pressure"}
   end
 
   defp dispatch(runtime, issues) do

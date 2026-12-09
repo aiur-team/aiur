@@ -13,7 +13,7 @@ defmodule Aiur.BuildQueue.DispatchDeclines do
     ids = for queue <- queues, item <- queue.items, ready?(item), do: to_string(item.number)
 
     case sample(probe, ids) do
-      claims when is_map(claims) -> %{envelope | queues: Enum.map(queues, &annotate_queue(&1, claims))}
+      declines when is_map(declines) -> %{envelope | queues: Enum.map(queues, &annotate_queue(&1, declines))}
       :unavailable -> envelope
     end
   end
@@ -38,21 +38,16 @@ defmodule Aiur.BuildQueue.DispatchDeclines do
   defp sample(_probe, []), do: :unavailable
 
   defp sample(probe, ids) do
-    if probe && Code.ensure_loaded?(probe) && function_exported?(probe, :status, 1),
-      do: probe.status(ids),
+    if probe && Code.ensure_loaded?(probe) && function_exported?(probe, :declines, 1),
+      do: probe.declines(ids),
       else: :unavailable
   end
 
-  defp annotate_queue(queue, claims) do
-    %{queue | items: Enum.map(queue.items, &annotate_item(&1, claims))}
+  defp annotate_queue(queue, declines) do
+    %{queue | items: Enum.map(queue.items, &annotate_item(&1, declines))}
   end
 
-  defp annotate_item(item, claims) do
-    if ready?(item), do: Map.put(item, :dispatch_decline, code(claims[to_string(item.number)])), else: item
+  defp annotate_item(item, declines) do
+    if ready?(item), do: Map.put(item, :dispatch_decline, declines[to_string(item.number)]), else: item
   end
-
-  defp code({:declined, {reason, _detail}}), do: to_string(reason)
-  defp code({:declined, reason}), do: to_string(reason)
-  defp code(:authorization_pending), do: "authorization_pending"
-  defp code(_claim), do: nil
 end

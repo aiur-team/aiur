@@ -157,16 +157,6 @@ defmodule Aiur.Orchestrator.WaitingReason.Dispatch do
   defp fallback(:workspace_ownership_waiting), do: :workspace_ownership_waiting
   defp fallback(_waiting), do: :unknown
 
-  defp fleet_hold(state, now) do
-    cond do
-      PauseGuard.paused?(state) -> {:globally_paused, state.global_pause[:paused_at]}
-      hold = state.dispatch_hold -> {hold.reason, monotonic_since(hold.held_since_ms, now)}
-      since = state.prewarm_hold_since_ms -> {:prewarm, monotonic_since(since, now)}
-      hold = state.capacity_hold -> {fleet_signal(hold[:signal]), monotonic_since(hold[:held_since_ms], now)}
-      true -> nil
-    end
-  end
-
   defp fleet_signal(signal) when signal in [:provider, :github_quota], do: signal
   defp fleet_signal(signal) when signal in [:memory, :disk, :file_descriptors, :load, :cpu_pressure, :run_queue], do: :host_pressure
   defp fleet_signal(:envelope), do: :fleet_capacity
@@ -182,4 +172,16 @@ defmodule Aiur.Orchestrator.WaitingReason.Dispatch do
   end
 
   def render(nil), do: nil
+
+  @doc "The fleet-wide hold that outranks per-ticket declines, with when it began."
+  @spec fleet_hold(State.t(), DateTime.t()) :: {term(), DateTime.t() | nil} | nil
+  def fleet_hold(state, now) do
+    cond do
+      PauseGuard.paused?(state) -> {:globally_paused, state.global_pause[:paused_at]}
+      hold = state.dispatch_hold -> {hold.reason, monotonic_since(hold.held_since_ms, now)}
+      since = state.prewarm_hold_since_ms -> {:prewarm, monotonic_since(since, now)}
+      hold = state.capacity_hold -> {fleet_signal(hold[:signal]), monotonic_since(hold[:held_since_ms], now)}
+      true -> nil
+    end
+  end
 end
