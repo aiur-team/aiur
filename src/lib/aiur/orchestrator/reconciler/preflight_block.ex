@@ -13,6 +13,7 @@ defmodule Aiur.Orchestrator.Reconciler.PreflightBlock do
 
   alias Aiur.AgentSkills.Preload
   alias Aiur.{Commands, Config, Tracker}
+  alias Aiur.Orchestrator.TicketTransition
 
   @label "blocked"
 
@@ -109,8 +110,8 @@ defmodule Aiur.Orchestrator.Reconciler.PreflightBlock do
       %{
         request: &Commands.request/2,
         comment: &Tracker.create_comment/2,
-        label: &Tracker.add_label/2,
-        unlabel: &Tracker.remove_label/2,
+        label: &TicketTransition.write_marker(&1, :add, &2, writer: :preflight_block),
+        unlabel: &TicketTransition.write_marker(&1, :remove, &2, writer: :preflight_block),
         decision_status: &decision_status/1
       },
       Map.new(Application.get_env(:aiur, :preflight_block_effects, %{}))
