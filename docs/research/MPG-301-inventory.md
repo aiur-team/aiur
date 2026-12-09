@@ -171,3 +171,8 @@ classification is by module role, not a line-by-line audit; the follow-up ticket
 | 155 | `Aiur.DecisionStore.ReadModel` | machine | Owns the daemon-wide ETS projection, with snapshot rows keyed by DecisionStore. | #8441 |
 | 156 | `Aiur.Signal.StoreOutage` | machine | Owns the daemon-wide outage timer table, with entries scoped by project and store. | #8620 |
 | 157 | `Aiur.Orchestrator.OperatorHoldSweep` | per-project | Reads and expires operator holds for one tracker repository. | #8621 |
+| 158 | `Aiur.Gateway.SnapshotCache` | machine | Refreshes peer snapshots and publishes them for every repository on the gateway. | #8529 |
+| 159 | `Aiur.FileSnapshotCache` | machine | Owns the daemon-wide ETS cache of parsed state files, keyed by absolute path. | #8713 |
+| 160 | `Aiur.Orchestrator.Dispatcher.RebaseRework.Marks` | per-project | Holds the rebase-only rework marks for one repository’s tickets. | #8801 |
+| 161 | `Aiur.Accounts.UsageReadings` | machine | Owns the daemon-wide ETS table of usage readings for the machine's provider accounts, keyed by harness and account. | #8805 |
+| 162 | `Aiur.Orchestrator.ConvergenceGuard` | machine | Watches running turns, stale draft PRs and cancelled CI runs for every repository the daemon serves. | #8830 |

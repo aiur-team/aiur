@@ -49,9 +49,9 @@ Defaults persist, merged work gets a corrective ticket, and idle workers wake.
 
 Open blocking Commands count toward `waiting_for_human`. Expired unanswered blockers stay visible and answerable, and stop gating dispatch. A matching re-raise moots the stale record before opening its replacement. The Executor can moot or dismiss a blocker when its ticket closes or its question becomes moot.
 
-Aiur compares wording, context, and options to link eligible creator questions to an open Command on the same ticket or an answer from the last seven days. Answers on other tickets require shared context and a non-blocking request. Sensitive, irreversible, and native prompts retain their own answer paths.
+Aiur links repeated creator questions to an open Command on the same ticket or an answer from the last seven days; other tickets need shared context and a non-blocking request. Sensitive, irreversible, and native prompts keep their own answer paths. Workers are also checked against [settled answers](../reference/configuration-daemon#settled-answers) first.
 
-A new creator Command marks older open, unanswered creator Commands on the same ticket as moot and records the replacement's ID. Commands that share a `group:` tag stay open together. This applies to Commands addressed to the creator and to Commands marked `human_required`. A duplicate re-ask keeps the existing Command open.
+A new creator Command marks older open, unanswered creator Commands on the same ticket as moot and records the replacement's ID. Commands sharing a `group:` tag stay open together. This covers creator-addressed and `human_required` Commands. A duplicate re-ask keeps the existing one open. See also [review cards](../guide/embedded-commands.md#review-cards).
 
 Agents classify the action, not the subsystem around it. Routine,
 reversible operational choices should use `supervisor_allowed`.
@@ -236,7 +236,7 @@ After repair, answer open Commands or retire closed-ticket Commands with
 
 When you answer a Command in conversation with an attended Executor, it can record that answer with [operator-relay-answer](/reference/cli), on by default (`executor.relay_operator_answers: false` opts out). This accepts human-only Commands without granting the Executor decision authority. Relays from agent workspaces are refused and logged to control-audit.
 
-Command detail, history and `aiur commands <decision-id>` distinguish it as **answered by operator, relayed by `<executor-id>`** and retain your verbatim quote and the recording timestamp.
+Command detail, history and `aiur commands <decision-id>` distinguish it as **answered by operator, relayed by `<executor-id>`** and retain your verbatim quote and the recording timestamp. The ticket's answer comment, the worker's answer message and a later worker's prompt quote it too.
 
 Enabling the relay gate on a running daemon raises an info alert. Every relay also raises an info alert naming the Command, quote and relayer. Use the dashboard's existing revision or moot actions to correct or withdraw an answer; withdrawal delivery guards still apply.
 

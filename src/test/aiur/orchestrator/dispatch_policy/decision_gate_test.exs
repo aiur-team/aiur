@@ -44,7 +44,7 @@ defmodule Aiur.Orchestrator.DispatchPolicy.DecisionGateTest do
       assert DispatchPolicy.dispatch_decision(ticket, %State{max_concurrent_agents: 5}) == :dispatch
     end
 
-    test "a foreign active state skips with the owning label in the reason" do
+    test "another prefix's active state no longer skips at dispatch; the ownership lease decides at admission" do
       write_workflow_file!(Workflow.workflow_file_path(),
         tracker_kind: "github",
         tracker_repo: "owner/repo",
@@ -59,8 +59,7 @@ defmodule Aiur.Orchestrator.DispatchPolicy.DecisionGateTest do
           dispatch_authorized?: true
         )
 
-      assert DispatchPolicy.dispatch_decision(ticket, %State{max_concurrent_agents: 5}) ==
-               {:skip, {:foreign_owner, "agent:in-progress"}}
+      assert DispatchPolicy.dispatch_decision(ticket, %State{max_concurrent_agents: 5}) == :dispatch
     end
 
     test "a held issue is declined with :build_queue_hold before other state gates" do

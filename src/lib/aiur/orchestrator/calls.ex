@@ -15,6 +15,7 @@ defmodule Aiur.Orchestrator.Calls do
     PauseResume,
     PriorityControl,
     Slots,
+    SnapshotProjection,
     SpendCap,
     StatusReport
   }
@@ -22,6 +23,7 @@ defmodule Aiur.Orchestrator.Calls do
   alias Aiur.Orchestrator.CommandOverrideContext
   alias Aiur.Orchestrator.Dispatcher.{Launch, QueuedTickets}
   alias Aiur.Orchestrator.RetryEngine.WorkspaceWait
+  alias Aiur.Orchestrator.SessionCap
   alias Aiur.Orchestrator.State
 
   alias Aiur.Orchestrator.OperatorMessages, as: OM
@@ -70,19 +72,20 @@ defmodule Aiur.Orchestrator.Calls do
   def handle_call({:spend_cap_exhausted, %Aiur.TrackerIdentity{} = identity}, _from, state),
     do: SpendCap.Stop.handle_call(state, identity)
 
+  def handle_call({:spend_cap_settled, %Aiur.TrackerIdentity{} = identity}, _from, state),
+    do: SpendCap.Stop.handle_settled_call(state, identity)
+
   def handle_call({:build_queue_claim_status, ids}, _from, state) when is_list(ids) do
     {:reply, Map.new(ids, &{&1, BuildQueueClaimProbe.classify(state, &1)}), state}
   end
 
   def handle_call(:build_queue_next_set, _from, state), do: {:reply, BuildQueueClaimProbe.next_set(state), state}
+  def handle_call({:build_queue_declines, ids}, _from, state), do: {:reply, BuildQueueClaimProbe.declines(state, ids), state}
 
-  def handle_call(:status, _from, state), do: StatusReport.status(state)
-
-  def handle_call(:status_with_capacity, _from, state), do: StatusReport.status_with_capacity(state)
-
-  def handle_call(:snapshot, _from, state), do: StatusReport.snapshot(state)
-
-  def handle_call(:fleet_view, _from, state), do: StatusReport.fleet_view_call(state)
+  def handle_call(:status, from, state), do: SnapshotProjection.reply_async(from, state, &StatusReport.status/1)
+  def handle_call(:status_with_capacity, from, state), do: SnapshotProjection.reply_async(from, state, &StatusReport.status_with_capacity/1)
+  def handle_call(:snapshot, from, state), do: SnapshotProjection.reply_async(from, state, &StatusReport.snapshot/1)
+  def handle_call(:fleet_view, from, state), do: SnapshotProjection.reply_async(from, state, &StatusReport.fleet_view_call/1)
 
   def handle_call(:request_refresh, _from, state) do
     state |> Lifecycle.request_refresh() |> publish_collapsed_poll()
@@ -364,6 +367,8 @@ defmodule Aiur.Orchestrator.Calls do
   end
 
   def handle_cast({:fast_lane_demoted, id}, state), do: {:noreply, Launch.demote_fast_lane(state, id)}
+
+  def handle_cast(:apply_requested_max_agents, state), do: {:noreply, SessionCap.absorb(state)}
 
   def handle_cast(_message, state), do: drop_malformed_cast(state)
 

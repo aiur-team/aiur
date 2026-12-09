@@ -21,6 +21,7 @@ defmodule AiurWeb.Build.PlannedRows do
           unknown: boolean()
         }
   @type row :: %{
+          optional(:queue_ready) => boolean(),
           id: String.t(),
           num: pos_integer(),
           sec: String.t(),
@@ -113,6 +114,7 @@ defmodule AiurWeb.Build.PlannedRows do
     %{
       id: to_string(item.number),
       num: item.number,
+      queue_ready: is_nil(cue.held) and is_nil(Map.get(item, :stale)) and item.state in [:ready, :promoted, :overridden] and item.verdict == :ready,
       dependency_ready: dependency_ready(cue, item.prerequisites),
       sec: "plan",
       status: "queued",

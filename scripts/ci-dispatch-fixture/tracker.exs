@@ -137,6 +137,9 @@ defmodule Aiur.CiDispatchFixture do
   end
 
   defp authorize_single_account_case(issue) do
+    # Another prefix's active label must not hold a ticket while ownership is off (#8794).
+    issue = %{issue | labels: issue.labels ++ ["nuc:in-progress"]}
+
     DispatchAuthorization.authorize(issue, "aiur-team", "aiur", "agent",
       token: "fixture-token",
       daemon_account: Aiur.GitHub.Config.daemon_account(),
@@ -174,7 +177,8 @@ defmodule Aiur.CiDispatchFixture do
   defp foreign_todo do
     issue = issue("104", "foreign-active-label", [])
     labels = ["build-lane:ci-fixture", "other:todo"]
-    %{issue | state_labels: ["other:todo"], labels: labels}
+    # No `agent:` state label, so the real tracker resolves no state for it (#8794).
+    %{issue | state: nil, state_labels: [], labels: labels}
   end
 
   defp issue_by_id(id), do: Enum.find(fixture_issues(), &(&1.id == to_string(id)))

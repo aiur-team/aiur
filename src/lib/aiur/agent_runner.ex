@@ -212,7 +212,7 @@ defmodule Aiur.AgentRunner do
         end
 
       :resume_after_before_run_pause ->
-        opts = begin_workspace_setup_retry(issue, opts)
+        opts = issue |> begin_workspace_setup_retry(opts) |> Keyword.put(:preflight_retry, true)
         run_worker_attempt(ownership, workspace, issue, codex_update_recipient, opts, worker_host, 0)
 
       result ->
@@ -253,7 +253,7 @@ defmodule Aiur.AgentRunner do
   @doc false
   @spec pause_for_account_usage_wait(Issue.t(), pid() | nil, String.t()) :: :resume_after_before_run_pause
   def pause_for_account_usage_wait(issue, codex_update_recipient, reset_at) do
-    Logger.info("Waiting for a configured Claude account usage reset for #{issue_context(issue)} reset_at=#{reset_at}")
+    Logger.info("Waiting for a configured account usage reset for #{issue_context(issue)} reset_at=#{reset_at}")
 
     MessageHandler.send_control_state(codex_update_recipient, issue, :paused, %{
       kind: :usage_limit_exhausted,
@@ -299,8 +299,12 @@ defmodule Aiur.AgentRunner do
 
   defp run_owned_session(ownership, workspace, issue, codex_update_recipient, opts, worker_host) do
     case SkillGate.check(issue, workspace, worker_host: worker_host) do
-      :ok -> run_activated_session(ownership, workspace, issue, codex_update_recipient, opts, worker_host)
-      {:blocked, message} -> {:before_run_failed, :mandatory_skills, message, :mandatory_skills}
+      :ok ->
+        BeforeRun.report_recovery(codex_update_recipient, issue, opts)
+        run_activated_session(ownership, workspace, issue, codex_update_recipient, opts, worker_host)
+
+      {:blocked, message} ->
+        {:before_run_failed, :mandatory_skills, message, :mandatory_skills}
     end
   end
 
@@ -310,13 +314,6 @@ defmodule Aiur.AgentRunner do
         WorkspaceGuard.record_setup_end(issue, opts, :success, nil)
         :ok = BootstrapDigest.maybe_attach_universal_subscriptions(issue)
         :ok = BootstrapDigest.maybe_enqueue_bootstrap_digest(issue)
-
-        # The runner has now survived provisioning, the before_run hook, and
-        # workspace activation — this is the point a dispatch counts as real
-        # work for the #1453 lifetime latch. A failure anywhere before here
-        # (preflight, prewarm, tracker-auth, before_run) leaves the counter
-        # unchanged.
-        MessageHandler.send_dispatch_committed(codex_update_recipient, issue)
 
         SessionLifecycle.run_session(
           workspace,

@@ -9,6 +9,7 @@ defmodule AiurWeb.Routes.Usage do
 
         put("/api/v1/:issue_identifier/spend-cap", AiurWeb.Api.SpendCapController, :put)
         delete("/api/v1/:issue_identifier/spend-cap", AiurWeb.Api.SpendCapController, :delete)
+        post("/api/v1/:issue_identifier/spend-cap/settle", AiurWeb.Api.SpendCapController, :settle)
       end
     end
   end

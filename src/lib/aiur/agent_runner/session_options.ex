@@ -170,13 +170,14 @@ defmodule Aiur.AgentRunner.SessionOptions do
   defp configured_account_candidates(config, backend, opts) do
     names = configured_account_names(config, backend)
     list_accounts = Keyword.get(opts, :account_list_fun, &Accounts.list/1)
-    registered = MapSet.new(list_accounts.(backend), & &1.name)
-    Enum.filter(names, &MapSet.member?(registered, &1))
+    Accounts.usable_names(backend, names, list_accounts)
   end
 
-  defp account_usages("claude", candidates, opts) do
-    polled = UsageReadings.snapshot("claude", candidates)
-    fetch_usage = Keyword.get(opts, :account_usage_fetcher, &account_usage/1)
+  defp account_usages(backend, candidates, opts) when backend in ["claude", "codex"] do
+    polled = UsageReadings.snapshot(backend, candidates)
+    # An unpolled Codex account stays unknown: reading it would start an app-server.
+    default_fetch = if backend == "claude", do: &account_usage/1, else: fn _name -> nil end
+    fetch_usage = Keyword.get(opts, :account_usage_fetcher, default_fetch)
 
     readings = Map.new(candidates, &{&1, account_usage_reading(&1, polled, fetch_usage)})
     usages = Map.new(readings, fn {name, {usage, _reset_at}} -> {name, usage} end)
@@ -241,13 +242,14 @@ defmodule Aiur.AgentRunner.SessionOptions do
   end
 
   defp account_selection_reason(%{"seven_day" => weekly_usage}) when is_number(weekly_usage), do: nil
+  defp account_selection_reason(%{"monthly" => monthly_usage}) when is_number(monthly_usage), do: nil
   defp account_selection_reason(_usage), do: "usage unavailable"
 
   defp selected_account_env("claude-repl", name), do: Accounts.profile_env("claude", name)
   defp selected_account_env(backend, name) when backend in ["claude", "codex"], do: Accounts.profile_env(backend, name)
   defp selected_account_env(_backend, _name), do: []
 
-  defp put_account_selection_error(session_opts, "claude", :no_available_account, %DateTime{} = reset_at),
+  defp put_account_selection_error(session_opts, backend, :no_available_account, %DateTime{} = reset_at) when backend in ["claude", "codex"],
     do: Keyword.put(session_opts, :account_selection_wait, DateTime.to_iso8601(reset_at))
 
   defp put_account_selection_error(session_opts, _backend, reason, _reset_at),
@@ -266,7 +268,7 @@ defmodule Aiur.AgentRunner.SessionOptions do
   defp usage_map(windows), do: Map.new(windows, fn window -> {window.window, window.used_percent} end)
 
   defp account_at_limit?(usage) when is_map(usage),
-    do: Enum.any?(["seven_day", "five_hour"], &(is_number(usage[&1]) and usage[&1] >= 100))
+    do: Enum.any?(["seven_day", "five_hour", "monthly"], &(is_number(usage[&1]) and usage[&1] >= 100))
 
   defp account_at_limit?(_usage), do: false
 

@@ -75,7 +75,6 @@ defmodule Aiur.Commands.OverrideRecoveryTest do
           {:max_concurrent_agents_reached, %{fleet: 1}},
           {:redispatch_deferred, :max_concurrent_agents_reached},
           :no_worker_capacity,
-          {:state_concurrency_limit_reached, "in-progress"},
           {:redispatch_deferred, :no_worker_capacity}
         ] do
       opts = options(ctx, resume_fun: fn state, _, _ -> {{:error, reason}, state} end)
@@ -104,7 +103,7 @@ defmodule Aiur.Commands.OverrideRecoveryTest do
     refute_received {:dispatch, _}
   end
 
-  test "replacement rechecks state and worker limits before stopping the old runner", ctx do
+  test "replacement rechecks worker limits before stopping the old runner", ctx do
     previous = Aiur.Workflow.workflow_file_path()
     path = Path.join(ctx.store_opts[:state_dir], "replacement-config.yaml")
     Aiur.Workflow.set_workflow_file_path(path)
@@ -113,11 +112,6 @@ defmodule Aiur.Commands.OverrideRecoveryTest do
     busy = %{ctx.issue | id: "busy", identifier: "busy"}
     busy_worker = %{issue: busy, identifier: busy.identifier, control: %{status: :working}, worker_host: "worker-host"}
     state = %State{max_concurrent_agents: 3, running: %{ctx.issue.id => worker, busy.id => busy_worker}, claimed: MapSet.new([ctx.issue.id])}
-
-    Aiur.TestSupport.write_workflow_file!(path, tracker_kind: "memory", tracker_active_states: ["in-progress"], max_concurrent_agents: 3, max_concurrent_agents_by_state: %{"in-progress" => 1})
-    assert {{:error, {:state_concurrency_limit_reached, "in-progress"}}, ^state} = OverrideRecovery.replace(state, ctx.issue, worker, ctx.pr, options(ctx))
-    refute_received {:stopped, _}
-    refute_received {:dispatch, _}
 
     Aiur.TestSupport.write_workflow_file!(path,
       tracker_kind: "memory",

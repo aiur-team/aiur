@@ -141,6 +141,7 @@ defmodule AiurWeb.Presenter.Entries do
       :complexity,
       :build_lane,
       :labels,
+      :reason_labels,
       :observed_at,
       :age_ms,
       :retry_scope

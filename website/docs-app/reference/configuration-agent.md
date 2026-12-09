@@ -6,7 +6,7 @@ Sections of the [configuration reference](/reference/configuration) covering `ag
 
 | Key | Type | Default | Controls | <!-- generated-reference:config-configuration-agent-00 -->
 | --- | --- | --- | --- |
-| `agent.account_selection` | string | `balance` | Selects an enabled account by lowest weekly utilization (`balance`) or first configured name (`priority`). `headroom` follows backend preference, then ranks accounts within that backend. Unknown or stale accounts get one exploration per 120-second window; a fresh usage reading clears the window. See [Headroom dispatch](/concepts/headroom-dispatch). Usage-based selection applies to Claude and Codex; API-key account usage is unavailable. |
+| `agent.account_selection` | string | `balance` | Selects an enabled account by lowest weekly utilization (`balance`) or first configured name (`priority`). `headroom` follows backend preference, then ranks accounts within that backend. `smart` orders every allowed account by its projection to reset: an account that would leave usage unused goes first, one that would run dry goes last (see `agent.smart.*`). Unknown or stale accounts get one exploration per 120-second window; a fresh usage reading clears the window. See [Headroom dispatch](/concepts/headroom-dispatch). Usage-based selection applies to Claude and Codex; API-key account usage is unavailable. |
 | `agent.accounts` | map | `%{}` | Machine-local account names enabled per harness, for example `{claude: [default, max]}`. The list is priority order; absent or empty keeps the existing single-account behavior. Claude and Codex use isolated profile directories; Kimi, DeepSeek, and OpenRouter use named API keys; Muse is unsupported. See [accounts by backend](/guide/claude-accounts). |
 | `agent.backend_configs` | map | `%{}` | Provider-specific configuration, including per-backend settings and credentials for OpenAI-compatible backends. A backend listed in `agent.priority` is enabled automatically. |
 | `agent.budget_broker_degraded_alert_after_seconds` | integer | 60 | How long the budget-broker timeout rate must persist before the single `system.github.budget_broker_degraded` alert raises (the dwell): a momentary blip that clears within this bound produces nothing, a sustained outage raises once with its duration. |
@@ -25,6 +25,7 @@ Sections of the [configuration reference](/reference/configuration) covering `ag
 | `agent.ci_recovery_max_per_poll` | positive integer | 5 | Maximum recovery reruns admitted by one CI poll. |
 | `agent.ci_wait_rewake_minutes` | positive integer | 5 | Re-wakes a CI-wait-paused agent for one recovery check when no terminal event arrives. |
 | `agent.complexity_prompts` | map | `%{}` | Adds prompt guidance by complexity level. |
+| `agent.declared_wait_alert_after_seconds` | integer | 86400 | Seconds from first observing a declared wait to raising a ticket attention. |
 | `agent.dispatch_hold_attention_threshold` | integer | 3 | Consecutive dispatch declines caused by local GitHub budget holds on one ticket before Aiur raises an Executor attention. Earlier declines retry on the next dispatch poll; a successful dispatch validation or a different failure clears the count. |
 | `agent.flake_repair_passes` | positive integer | 3 | Consecutive passes required for flake repair evidence. |
 | `agent.git_identity.name`, `agent.git_identity.email` | string or nil | nil | Author and committer of agent commits on every backend. Aiur exports them as `GIT_AUTHOR_*` and `GIT_COMMITTER_*`, which override the operator's git config. An unset field uses the `tracker.github.bot_account` login, or `<login>@users.noreply.github.com`; with neither set, commits use `Aiur Agent <aiur-agent@users.noreply.github.com>` and the daemon logs one warning. Local workspaces also get a `commit-msg` hook that rejects AI co-author trailers and generated-with footers, and Claude settings that stop the CLI adding them. |
@@ -39,9 +40,8 @@ Sections of the [configuration reference](/reference/configuration) covering `ag
 | `agent.max_agent_duration_minutes` | integer | 60 | Active-runtime cap; the parked worker is released to rework or human-review. 0 disables it. |
 | `agent.max_commands_per_turn` | integer or nil | nil | Optional shell-command cap per turn; null disables. Suggested value: 1,000. |
 | `agent.max_concurrent_agents` | integer or nil | derived from available capacity | Global simultaneous-agent cap. When omitted under cgroup v2, it is the minimum of `max(2, schedulers + floor(schedulers / 4))` and `max(1, floor(memory.max / 4 GiB))`; finite CPU quota supplies floored schedulers. Explicit config wins. The adaptive envelope reduces effective concurrency under CPU pressure. [Fixer tickets](/reference/merge-policy) take the next free slot first, within this cap and the same pressure gates. |
-| `agent.max_concurrent_agents_by_state` | map | `%{}` | Per-state caps overriding the global cap. These caps also constrain fixer tickets. |
 | `agent.max_concurrent_builds` | integer | 4 | Caps local agent Mix verification and browser tests; 0 disables the concurrency cap. Busy or queued builds wait at the build gate without holding fleet dispatch. |
-| `agent.max_consecutive_noop_turns` | integer | 3 | Consecutive continuation turns that changed nothing observable (no commit, no push, no working-tree change, no label change, no new input) before the loop stops and raises a needs-attention alert. An open PR is handed to CI wait or human review; so is rework whose head is newer than every blocking review, red CI included; rework with nothing pushed for its review, or an open PR that fails the handoff freshness check, becomes `agent:error`; otherwise the current label is kept. After the first no-op turn the worker parks and waits for a queued ticket event or operator message instead of re-prompting (a pushed rework PR is handed off right away); the count survives the wake, so the bound caps wakes that still change nothing. A productive turn resets the count; 0 disables the bound. The park lasts at most two minutes: on timeout the worker resumes with a normal turn and the surviving count still ends an idle ticket. |
+| `agent.max_consecutive_noop_turns` | integer | 2 | Consecutive continuation turns that changed nothing observable (no commit, no push, no working-tree change, no label change, no new input) before the loop stops and raises a needs-attention alert. Aiur can hand off an open PR to CI wait or human review, including rework whose head is newer than every blocking review. Without an open PR, an idle ticket moves to `agent:error`. A merged PR with no replacement can be handed to human review for a verdict. A stale handoff also moves to `agent:error`. Rework with open findings or an existing draft keeps its review state. After the first no-op turn the worker parks and waits for a queued ticket event or operator message instead of re-prompting (a pushed rework PR is handed off right away); the count survives the wake, so the bound caps wakes that still change nothing. A productive turn resets the count; 0 disables the bound. The bound also needs 20 minutes since the first no-change turn, so a worker waiting out a short job is not stopped by quick idle turns. The park lasts at most two minutes: on timeout the worker resumes with a normal turn and the surviving count still ends an idle ticket. |
 | `agent.max_cpu_pressure` | float or nil | 20.0 | Linux CPU PSI `some avg60` ceiling in percent (greater than 0, at most 100). Holds new dispatch above the ceiling; null disables it. Independent of scheduler count; avg10 is diagnostic and does not gate dispatch. |
 | `agent.max_dispatches_per_ticket` | integer | 0 | Per-ticket dispatch latch; 0 disables the latch. |
 | `agent.max_input_tokens_per_turn` | integer or nil | nil | Optional turn input-token cap; null disables it. Suggested starting value: 20,000,000. |
@@ -53,10 +53,11 @@ Sections of the [configuration reference](/reference/configuration) covering `ag
 | `agent.max_turns_by_complexity` | map | `%{}` | Per-complexity turn caps. |
 | `agent.min_free_memory_mb` | integer or nil | nil | Host `MemAvailable` floor shared by dispatch and the Mix build gate. For containers with a usable cgroup v2 memory limit, the dispatch memory gate uses `memory.current - inactive_file` instead. |
 | `agent.mix_scheduler_cap` | integer | 4 | Caps schedulers in agent-launched Mix BEAMs. |
+| `agent.nice` | integer | 10 | CPU nice adjustment (0–19) for local agent processes, relative to the daemon, inherited by their tools and builds. Keeps the daemon ahead of its own workers for CPU when they share a cgroup; 0 starts agents at the daemon's priority. Applies to agents started after the change. |
 | `agent.non_closing_merge_marker` | string | `needs-triage` | Legacy setting accepted for existing configs. |
 | `agent.pricing_policy.avoid_peak_pricing` | boolean | `true` | Routes around peak-pricing windows through `agent.priority`; `false` follows the list exactly and never changes spend reporting. When the window cannot be determined, routing never moves work (it fails toward not rerouting). Inspect the current window and next boundary with `mix aiur.pricing_window`. |
 | `agent.prior_work_continuation` | boolean | true | Lets a resumed ticket continue existing workspace work when policy permits. |
-| `agent.priority` | array | `[]` | Ordered dispatch preference, as **routes** (`backend` or `backend:model`); see [Routes in `agent.priority`](#routes-in-agent-priority). Presence makes a backend dispatchable, the first available entry is the default, and limits advance to the next entry until recovery. A non-empty list replaces `agent.kind`, `agent.switch_model_on_ratelimit`, and `backend_configs.<b>.enabled`. |
+| `agent.priority` | array | `[]` | Ordered dispatch preference, as **routes** (`backend`, `backend:model`, or `backend@account`); see [Routes in `agent.priority`](#routes-in-agent-priority). Presence makes a backend dispatchable, the first available entry is the default, and limits advance to the next entry until recovery. A non-empty list replaces `agent.kind`, `agent.switch_model_on_ratelimit`, and `backend_configs.<b>.enabled`. |
 | `agent.rate_limit_fallback` | string | `claude` | Deprecated automatic recovery backend for an already-running agent; derived from the first eligible `agent.priority` entry after the primary when set; `""` disables it. In hosted mode the effective target must have a statically API-key-only registry account contract, so the default `claude` fallback is invalid. |
 | `agent.rate_limit_primary` | string | default backend | Deprecated primary backend watched for automatic rate-limit recovery; derived from `agent.priority` when set. |
 | `agent.relay` | boolean | true | Runs local Codex app-server and headless Claude behind a detached relay that retains provider output between controller connections. `false` uses the direct Port transport. Remote SSH workers keep their existing transport; normal stop and the BEAM-death watchdog still reap agents. On Linux the relay adopts every process an agent command leaves behind, even one that called `setsid` or was orphaned, and kills it at each turn's start and end and when the provider exits; the direct Port transport does not. |
@@ -74,9 +75,14 @@ Sections of the [configuration reference](/reference/configuration) covering `ag
 | `agent.skills.by_feature` | map | `%{}` | Owning feature slug to skill names. |
 | `agent.skills.by_label` | map | `%{}` | Ticket label to skill names. A `skills:<name>` label selects the same entry, or names one skill directly. |
 | `agent.skills.by_lane` | map | `%{}` | Lane slug to skill names. A lane comes from the `lane:`, `area:` and `build-lane:` label suffixes and from a configured lane's label matchers. |
-| `agent.skills.preload_max_bytes` | integer | `32768` | Byte budget for skill instructions inlined into the cold prompt. Mapped skills are never truncated: a mapped set past it is still inlined and raises a warning alert, or blocks the dispatch under `agent.skills.strict`. |
+| `agent.skills.preload_max_bytes` | integer | `32768` | Byte budget for skill instructions inlined into the cold prompt. A mapped set past it never blocks dispatch: skills are inlined in mapped order while they fit and the rest are listed in the prompt with their paths to read on demand; one attention is raised per distinct over-budget set. |
 | `agent.skills.recommended` | map | `%{}` | The same five `by_*` maps, for skills that fit the ticket but are not inlined: the worker sees each one's name, description and path, and loads it on demand. Never counts against `preload_max_bytes`. See [recommended skills](/skills#recommended-skills). |
-| `agent.skills.strict` | boolean | `false` | Makes mapped skills a dispatch requirement. When `true`, a mapped skill with no `SKILL.md` in the workspace, or a mapped set over `preload_max_bytes`, starts no worker: the ticket pauses as a preflight failure and an attention alert names the ticket, the skills and their mapping reasons. When `false`, the same cases dispatch and raise a warning alert. |
+| `agent.skills.strict` | boolean | `false` | Makes mapped skills a dispatch requirement. When `true`, a mapped skill with no `SKILL.md` in the workspace starts no worker: the ticket pauses as a preflight failure and an attention alert names the ticket, the skills and their mapping reasons. When `false`, the same case dispatches and raise a warning alert. |
+| `agent.smart.at_risk_before_metered` | boolean | false | Under `account_selection: smart`, rank `at_risk` subscription accounts ahead of pay-per-token (`metered`) sources instead of after them. |
+| `agent.smart.promote_waste_percent` | number | 15 | Under `account_selection: smart`, the projected unused percent at reset that promotes an account inside `promote_within_hours`. It stays promoted until the projection falls below half this value. |
+| `agent.smart.promote_within_hours` | number | 48 | Under `account_selection: smart`, an account whose reset is this many hours away or fewer can be promoted ahead of the static order as `expiring`. See [Smart selection](/concepts/headroom-dispatch#smart-selection). |
+| `agent.smart.recompute_seconds` | integer | 300 | Under `account_selection: smart`, how long one computed order is reused before the accounts are classified again. |
+| `agent.smart.risk_margin` | number | 0.1 | Under `account_selection: smart`, an account is `at_risk` (demoted) when it would run dry before `hours_to_reset * (1 - risk_margin)`. It stays demoted until it would last to its reset. Between 0 and 1. |
 | `agent.stall_timeout_ms` | integer | 3600000 | Final watchdog; Codex probes every 60s, then replaces silence. 0 disables only this watchdog. |
 | `agent.switch_model_on_ratelimit` | array | `[]` | Deprecated claim-time fallback order; ignored when `agent.priority` is non-empty. |
 | `agent.synthetic_load_kill_detected` | boolean | false | When false, a busy loop detected by behaviour and any orphaned generator are report-only: logged with pid and command line and alerted once, but left running. Set true to kill them too (busy loops above the cap, orphans outright). |
@@ -99,6 +105,8 @@ Each entry is a **route**, not just a backend name. A route uses the same gramma
 - `openrouter:anthropic/claude-sonnet-5`: that model reached through OpenRouter.
 
 A colon-free entry means what it has always meant, so **existing configs need no change**.
+
+An entry may end in `@account` (`claude@everdred`) to place one account at that position. It needs `account_selection: headroom`, no model segment, and an account listed in `agent.accounts.<backend>`. This interleaves accounts and backends, as in `[claude@everdred, codex, claude@default]`; see [Headroom dispatch](/concepts/headroom-dispatch).
 
 For reload timing, live and restart-only settings, and recovery from rejected changes, see [Changing config on a running daemon](/reference/configuration#changing-config-on-a-running-daemon).
 
@@ -340,6 +348,8 @@ Daemon releases default to `+sbwt none +sbwtdcpu none +sbwtdio none` to lower id
 
 Holds limit only new admissions. Running agents and agent-spawned sub-agents continue.
 
+One [rebase-only rework](/reference/merge-policy#rebase-only-rework-priority) at a time starts despite a CPU hold or a full fleet.
+
 ### Resource-based dispatch ceiling
 
 Set `agent.resource_concurrency: true` to start at one slot and cap dispatch at the lower of the configured and session limits. The existing hard admission gates still apply. Running agents keep their slots when the ceiling falls.
@@ -457,3 +467,20 @@ agent:
     openrouter:
       model_discovery: false
 ```
+
+## approved_work
+
+A worker's prompt can list what is already approved for its ticket, its blockers and the tickets its body mentions.
+It is refreshed on every turn and tells the worker to build on that work.
+
+Trial it on chosen tickets first, then enable it for all of them:
+
+```yaml
+approved_work:
+  trial_tickets: ["101", "102", "103"]
+```
+
+| Key | Type | Default | Controls | <!-- generated-reference:config-configuration-agent-approved-work -->
+| --- | --- | --- | --- |
+| `approved_work.enabled` | boolean | `false` | Adds approved PR heads, approved designs and answered Commands to every worker's prompt. |
+| `approved_work.trial_tickets` | list of strings | `[]` | Ticket numbers that get the same prompt section while `approved_work.enabled` is `false`. |

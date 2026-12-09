@@ -123,7 +123,7 @@ defmodule Aiur.Orchestrator.Dispatcher.Candidates do
     do: record_dispatch_decline(state, issue, reason, QueueSetSlots.waiting_reason(reason, issue.id, state), false)
 
   def maybe_emit_dispatch_decline(%State{} = state, %Issue{} = issue, reason)
-      when reason in [:state_capacity, :worker_capacity, :claimed_without_runtime, :blocked_on_decision, :unauthorized] or
+      when reason in [:worker_capacity, :claimed_without_runtime, :blocked_on_decision, :unauthorized] or
              elem(reason, 0) == :authorization_deferred do
     if Slots.available_slots(state) > 0 do
       decline = AuthorizationDecline.attach(reason, issue)
@@ -242,7 +242,7 @@ defmodule Aiur.Orchestrator.Dispatcher.Candidates do
 
   defp clear_finished_priority_reservation(state, issue_id) do
     if Map.has_key?(state.priority_dispatch_reservations, issue_id) and
-         (Map.has_key?(state.running, issue_id) or not TrackerTasks.issue_pending?(state, issue_id)) do
+         ((Map.has_key?(state.running, issue_id) and state.priority_dispatch_reservations[issue_id] != :rebase) or not TrackerTasks.issue_pending?(state, issue_id)) do
       %{state | priority_dispatch_reservations: Map.delete(state.priority_dispatch_reservations, issue_id)}
     else
       state
@@ -428,15 +428,15 @@ defmodule Aiur.Orchestrator.Dispatcher.Candidates do
   end
 
   @doc false
-  @spec emit_dispatch_attempt_decline(State.t(), Issue.t(), term(), boolean()) :: State.t()
-  def emit_dispatch_attempt_decline(%State{} = state, %Issue{} = issue, reason, attention?) do
+  @spec emit_dispatch_attempt_decline(State.t(), Issue.t(), term(), boolean(), String.t() | nil) :: State.t()
+  def emit_dispatch_attempt_decline(%State{} = state, %Issue{} = issue, reason, attention?, detail \\ nil) do
     decline = AuthorizationDecline.attach(reason, issue)
 
     record_dispatch_decline(
       state,
       issue,
       decline,
-      "Ticket #{issue.identifier} was selected but dispatch stopped: #{AuthorizationDecline.render(decline)}",
+      "Ticket #{issue.identifier} was selected but dispatch stopped: #{AuthorizationDecline.render(decline)}#{if detail, do: " (#{detail})"}",
       attention? and reason != HoldDecline.hold_reason()
     )
   end

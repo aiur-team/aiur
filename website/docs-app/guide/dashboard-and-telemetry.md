@@ -297,7 +297,7 @@ The deprecated `aiur ticket-usage <ticket> --json` command keeps its per-ticket 
 
 ### Per-ticket spend caps
 
-`PUT /api/v1/<ticket>/spend-cap` with `{"amount":"1.25","currency":"USD"}` sets an exact USD cap for one GitHub issue. `GET` reads it and `DELETE` clears it.
+`PUT /api/v1/<ticket>/spend-cap` with `{"amount":"1.25","currency":"USD"}` sets an exact USD cap for one GitHub issue. `GET` reads it and `DELETE` clears an active cap.
 
 Reads and writes use the repository-qualified tracker identity, so a same-numbered issue in another repository never shares the cap or spend. Writes require dashboard authentication, the normal same-origin `X-Aiur-Request: 1` protection, and a writable dashboard.
 
@@ -313,7 +313,7 @@ If the spend-cap store cannot load, persist or subscribe, the ten-minute limit a
 
 When known spend reaches the cap, Aiur persists `state` and `end_state` as `budget_exhausted` before stopping that ticket's agent. It then publishes `ticket.<id>.usage.spend_cap_reached` with contract `aiur.ticket_spend_cap_reached` version 1 and transitions the ticket to terminal state `agent:budget-exhausted`.
 
-The persisted exhaustion fence prevents redispatch while those effects complete or retry. An exhausted cap cannot be raised to restart work, and it cannot be cleared until the terminal tracker transition succeeds. Clearing it later does not reopen the closed ticket.
+The persisted exhaustion fence prevents redispatch while those effects complete or retry. An exhausted cap cannot be raised or cleared, so the fence stays after the terminal tracker transition succeeds. It also refuses held conversation messages and agent reactivation, as does a [settled reservation](/concepts/conversations#settling-a-reservation).
 
 The TypeScript types, JSON Schemas, and golden fixtures for both payloads live in `@aiur/contracts` as `TicketSpendCap` and `TicketSpendCapReached`.
 

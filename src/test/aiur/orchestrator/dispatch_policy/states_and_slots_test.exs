@@ -7,7 +7,7 @@ defmodule Aiur.Orchestrator.DispatchPolicy.StatesAndSlotsTest do
 
   alias Aiur.BuildQueue.Hints
   alias Aiur.{Issue, Workflow}
-  alias Aiur.Orchestrator.{DispatchPolicy, Slots, State}
+  alias Aiur.Orchestrator.{DispatchPolicy, State}
 
   describe "no-agent-work states (#1759)" do
     # `merging` (PR sitting in GitHub's merge queue) and `ci-wait` (CI in flight)
@@ -305,42 +305,6 @@ defmodule Aiur.Orchestrator.DispatchPolicy.StatesAndSlotsTest do
   end
 
   describe "state slot policy" do
-    test "uses per-state caps with active running entries only" do
-      write_workflow_file!(Workflow.workflow_file_path(),
-        max_concurrent_agents: 5,
-        max_concurrent_agents_by_state: %{"todo" => 1}
-      )
-
-      state = %State{
-        max_concurrent_agents: 5,
-        running: %{
-          "active" => %{issue: issue("active", state: "todo"), control: %{status: :working}},
-          "paused" => %{issue: issue("paused", state: "todo"), control: %{status: :paused}}
-        }
-      }
-
-      refute DispatchPolicy.state_slots_available?(issue("next", state: "todo"), state)
-      assert DispatchPolicy.state_slots_available?(issue("other", state: "rework"), state)
-    end
-
-    test "dispatch decisions name a binding per-state cap while fleet slots remain free" do
-      write_workflow_file!(Workflow.workflow_file_path(),
-        max_concurrent_agents: 4,
-        max_concurrent_agents_by_state: %{"todo" => 1}
-      )
-
-      state = %State{
-        max_concurrent_agents: 4,
-        effective_concurrent_agents: 4,
-        running: %{
-          "active" => %{issue: issue("active", state: "todo"), control: %{status: :working}}
-        }
-      }
-
-      assert Slots.available_slots(state) == 3
-      assert DispatchPolicy.dispatch_decision(issue("next", state: "todo"), state) == {:skip, :state_capacity}
-    end
-
     test "dispatch decisions distinguish an orphaned claim from a live runner" do
       claimed = issue("claimed", [])
 

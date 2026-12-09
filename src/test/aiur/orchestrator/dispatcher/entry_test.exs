@@ -212,7 +212,8 @@ defmodule Aiur.Orchestrator.Dispatcher.EntryTest do
   test "candidate selection emits one reason when a ticket is declined despite free fleet slots" do
     write_workflow_file!(Aiur.Workflow.workflow_file_path(),
       max_concurrent_agents: 4,
-      max_concurrent_agents_by_state: %{"todo" => 1}
+      worker_ssh_hosts: ["worker-a"],
+      worker_max_concurrent_agents_per_host: 1
     )
 
     candidate = issue("declined")
@@ -222,13 +223,13 @@ defmodule Aiur.Orchestrator.Dispatcher.EntryTest do
       max_concurrent_agents: 4,
       effective_concurrent_agents: 4,
       running: %{
-        "active" => %{issue: issue("active"), identifier: "repo#active", control: %{status: :working}}
+        "active" => %{issue: issue("active"), identifier: "repo#active", worker_host: "worker-a", control: %{status: :working}}
       }
     }
 
     first = Dispatcher.choose_issues(state, [candidate])
 
-    assert first.dispatch_declines[candidate.id] == :state_capacity
+    assert first.dispatch_declines[candidate.id] == :worker_capacity
 
     assert_receive {:alert,
                     %{
@@ -238,7 +239,7 @@ defmodule Aiur.Orchestrator.Dispatcher.EntryTest do
                     }},
                    2_000
 
-    assert reason =~ "state_capacity"
+    assert reason =~ "worker_capacity"
 
     _same = Dispatcher.choose_issues(first, [candidate])
     refute_receive {:alert, %{name: "dispatch.candidate_declined"}}, 100

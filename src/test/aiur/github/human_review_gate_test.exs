@@ -36,6 +36,34 @@ defmodule Aiur.GitHub.HumanReviewGateTest do
   end
 
   describe "verify_human_review_ready/2" do
+    test "publication status returns current merge and review decisions from daemon-authenticated GraphQL" do
+      request_fun = fn request ->
+        assert request.method == :post
+        assert request.caller == "publication_agent_pr_status"
+        assert request.body["query"] =~ "headRefOid mergeable reviewDecision"
+        assert request.body["variables"] == %{"owner" => "owner", "name" => "repo", "number" => 42}
+
+        {:ok,
+         %{
+           status: 200,
+           body: %{
+             "data" => %{
+               "repository" => %{
+                 "pullRequest" => %{
+                   "headRefOid" => @tested_head,
+                   "mergeable" => "CONFLICTING",
+                   "reviewDecision" => "CHANGES_REQUESTED"
+                 }
+               }
+             }
+           }
+         }}
+      end
+
+      assert {:ok, %{head_sha: @tested_head, mergeable: "CONFLICTING", review_decision: "CHANGES_REQUESTED"}} =
+               HumanReviewGate.publication_status(42, token: "daemon-token", request_fun: request_fun)
+    end
+
     test "returns :ok when the canonical aiur/<issue> PR has zero unaddressed thread comments" do
       request_fun = fn req ->
         cond do
@@ -321,19 +349,48 @@ defmodule Aiur.GitHub.HumanReviewGateTest do
     fallback = blocking_thread_request_fun(reviews)
 
     fn req ->
-      cond do
-        req.method == :get and req.url =~ "/issues/42" ->
-          {:ok, %{status: 200, body: %{"state" => "open", "labels" => [%{"name" => "agent:in-progress"}]}}}
-
-        req.method in [:post, :delete] and req.url != "https://api.github.com/graphql" ->
-          {:ok, %{status: 200}}
-
-        req.method == :get and req.url =~ "/compare/" ->
-          {:ok, %{status: 200, body: %{"status" => "ahead"}}}
-
-        true ->
-          fallback.(req)
+      case handoff_response(req) do
+        :fallback -> fallback.(req)
+        response -> response
       end
+    end
+  end
+
+  defp handoff_response(%{method: :get, url: url}) do
+    cond do
+      url =~ "/issues/42" ->
+        {:ok, %{status: 200, body: %{"state" => "open", "labels" => [%{"name" => "agent:in-progress"}]}}}
+
+      url =~ "/compare/" ->
+        {:ok, %{status: 200, body: %{"status" => "ahead"}}}
+
+      true ->
+        :fallback
+    end
+  end
+
+  defp handoff_response(%{method: method, url: url})
+       when method in [:post, :delete] and url != "https://api.github.com/graphql",
+       do: {:ok, %{status: 200}}
+
+  defp handoff_response(%{method: :post, body: body}), do: handoff_graphql_response(body)
+  defp handoff_response(_request), do: :fallback
+
+  defp handoff_graphql_response(body) do
+    if body["query"] =~ "AiurHumanReviewHandoffMergeability" do
+      {:ok,
+       %{
+         status: 200,
+         body: %{
+           "data" => %{
+             "repository" => %{
+               "pullRequest" => %{"headRefOid" => @tested_head, "mergeable" => "MERGEABLE"}
+             }
+           }
+         }
+       }}
+    else
+      :fallback
     end
   end
 

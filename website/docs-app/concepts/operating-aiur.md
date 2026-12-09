@@ -196,7 +196,10 @@ After each check, inspect its durable follow-up with `aiur findings`.
 
 An idle ticket absent from the active poll is retained for at most five unresolved refresh attempts. Then `ticket.<id>.terminal_verification_abandoned` raises one attention with its identifier and cause. A returned ticket resets the counter; deferred batches and in-flight reads do not consume attempts. Restart resets these in-memory counters.
 
-Automatic fallback label writes back off per ticket from one dispatch poll, doubling up to ten minutes. Other tickets remain eligible. The third consecutive failure raises `rate_limit_fallback_write_failed` once; a successful write clears the backoff. Backoff is in memory and resets on restart.
+Automatic fallback routing writes back off per ticket from one dispatch poll, doubling up to ten minutes. Other tickets remain eligible. The third consecutive failure raises `rate_limit_fallback_write_failed` once; a successful write clears the backoff. Backoff is in memory and resets on restart.
+
+If a fallback route write has an unknown outcome, Aiur raises an attention and
+leaves the model label under operator control.
 
 ### Retrospective daemon heartbeat gaps
 
@@ -218,9 +221,10 @@ dump path is writable before launch. Both variables are removed from agent and
 build children so only the daemon owns that evidence.
 
 A native crash such as a segmentation fault cannot write an Erlang crash dump.
-Aiur raises the daemon's soft core-file limit to its inherited hard limit
-before starting the BEAM; whether the OS retains a core still depends on its
-`core_pattern` and systemd-coredump policy.
+Fresh launches set both OS core-file limits to zero for tmux, the daemon, and
+workers. A plain restart replaces the running workers and tmux servers that
+`--keep-agents` preserves. Host `core_pattern` and systemd-coredump policies can
+still affect native crash capture.
 
 ## Usage and account meters
 
@@ -273,6 +277,12 @@ retry on later polls without consuming the three-attempt limit.
 
 Other failed writes raise an attention. Exhausting three attempts raises an explicit
 Executor attention and retains the claim until intervention or a new daemon boot.
+
+## Conflict notices for running workers
+
+On a base branch push or an observed merge, Aiur dry-merges each running `in-progress` and `rework` worker's committed branch with `git merge-tree`.
+
+A conflicting worker gets one message per ticket and base commit, naming the files and asking it to rebase before handing back. A remote worker is checked at its last pushed ref.
 
 ## One daemon, several projects
 

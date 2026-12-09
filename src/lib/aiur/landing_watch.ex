@@ -8,6 +8,7 @@ defmodule Aiur.LandingWatch do
   alias Aiur.GitHub.{Access, CiReadiness, CIRecovery, Client, HumanReviewGate}
 
   alias Aiur.LandingWatch.{
+    ApprovalGuard,
     ApprovedRecovery,
     CancelledCI,
     Classifier,
@@ -17,6 +18,7 @@ defmodule Aiur.LandingWatch do
     Journal,
     LandingReconciliation,
     LocalRead,
+    MainRedRearm,
     MergeQueueHead,
     Observer,
     PolicyLanding,
@@ -79,6 +81,7 @@ defmodule Aiur.LandingWatch do
   def handle_info({:event, %{topic: "system.main.ci.failed.resolved", red_since: red_since, recovered_at: recovered_at}}, state)
       when is_integer(red_since) and is_integer(recovered_at) and red_since <= recovered_at do
     window = {red_since, recovered_at}
+    _ = MainRedRearm.open_window(window, state.opts)
 
     case state.task do
       nil ->
@@ -203,7 +206,8 @@ defmodule Aiur.LandingWatch do
 
   @spec process(map(), keyword()) :: :ok | {:error, term()}
   def process(%{number: number, head: head} = observation, opts) when is_integer(number) and is_binary(head) do
-    with :ok <- Keyword.get(opts, :retry_arm_fun, &ConflictUpdate.retry_arm/2).(observation, opts),
+    with :continue <- ApprovalGuard.process(observation, opts),
+         :ok <- Keyword.get(opts, :retry_arm_fun, &ConflictUpdate.retry_arm/2).(observation, opts),
          :continue <- ApprovedRecovery.process(observation, opts) do
       case PolicyLanding.process(observation, opts) do
         :legacy -> recover_legacy(observation, opts)

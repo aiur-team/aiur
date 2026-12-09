@@ -22,6 +22,7 @@
     "src/lib/aiur/coordination_tasks.ex",
     "src/lib/aiur/display_sanitizer.ex",
     "src/lib/aiur/event_humanizer_helpers.ex",
+    "src/lib/aiur/file_snapshot_cache.ex",
     "src/lib/aiur/git.ex",
     "src/lib/aiur/heroicons.ex",
     "src/lib/aiur/json_safe.ex",

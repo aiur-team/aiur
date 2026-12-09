@@ -24,6 +24,7 @@ defmodule Aiur.Orchestrator.Dispatcher do
   alias Aiur.Orchestrator.Dispatcher.Launch
   alias Aiur.Orchestrator.Dispatcher.Prevalidated
   alias Aiur.Orchestrator.Dispatcher.QueuedTickets
+  alias Aiur.Orchestrator.Dispatcher.RebaseRework
   alias Aiur.Orchestrator.Dispatcher.Selection
   alias Aiur.Orchestrator.FeatureSupply
   alias Aiur.Orchestrator.FirehosePolling
@@ -120,6 +121,8 @@ defmodule Aiur.Orchestrator.Dispatcher do
   defdelegate admit_redispatch(state, issue, preferred_worker_host, opts), to: Budgets
   @doc false
   defdelegate check_thrash_budget(state, issue_id, now_ms), to: Budgets
+  @doc false
+  defdelegate record_worker_turn(state, issue_id, pid), to: Budgets
   @doc false
   defdelegate record_dispatch_committed(state, issue_id), to: Budgets
   @doc false
@@ -451,6 +454,8 @@ defmodule Aiur.Orchestrator.Dispatcher do
   @doc false
   @spec maybe_choose(State.t(), [Issue.t()], keyword()) :: State.t()
   def maybe_choose(state, issues, opts) do
-    if Slots.available_slots(state) > 0, do: choose_issues(state, issues, opts), else: DispatchBatch.finish(state, opts, :no_slots)
+    if Slots.available_slots(state) > 0 or RebaseRework.reserved?(state, issues),
+      do: choose_issues(state, issues, opts),
+      else: DispatchBatch.finish(state, opts, :no_slots)
   end
 end

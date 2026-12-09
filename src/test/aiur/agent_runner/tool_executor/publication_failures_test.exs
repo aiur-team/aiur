@@ -193,8 +193,7 @@ defmodule Aiur.AgentRunner.ToolExecutor.PublicationFailuresTest do
       assert executor.("emit_event", %{"name" => "attention.resolved", "message" => "Approved", "payload" => %{"slug" => "operator-decision"}})["success"] == true
     end
 
-    # A worker's own dependency pause once flipped its ticket to todo and stalled a running
-    # feature; only an Executor-confirmed (or planned) link may queue the ticket.
+    # Worker-declared pauses stay advisory until their prerequisite is confirmed.
     test "a worker-declared dependency pause persists the edge but leaves the ticket running" do
       with_declared_blockers_store(fn ->
         {executor, topic} = dependency_pause_executor("100")
@@ -212,7 +211,7 @@ defmodule Aiur.AgentRunner.ToolExecutor.PublicationFailuresTest do
       end)
     end
 
-    test "an Executor-confirmed dependency pause queues the ticket before publishing" do
+    test "an Executor-confirmed dependency publishes the wait with the current tracker phase" do
       with_declared_blockers_store(fn ->
         issue = %{id: "100", number: 100, identifier: "100"}
         assert DeclaredBlockers.record(issue, "200") == :recorded
@@ -222,9 +221,11 @@ defmodule Aiur.AgentRunner.ToolExecutor.PublicationFailuresTest do
         response = executor.("emit_event", dependency_pause_args())
 
         assert response["success"], inspect(response)
-        assert_receive {:ticket_queued, "100", "todo"}, 2_000
         assert :drained = Aiur.CoordinationTasks.run({:ticket, "100"}, fn -> :drained end)
         assert_receive {:event, %{topic: ^topic}}, 2_000
+        assert_received {:dependency_declared, "100", "200"}
+        assert_received {:blocker_subscribed, "100", "200"}
+        refute_received {:ticket_queued, _, _}
       end)
     end
 
@@ -235,8 +236,7 @@ defmodule Aiur.AgentRunner.ToolExecutor.PublicationFailuresTest do
       executor =
         ToolExecutor.build(issue, nil, nil, %{},
           dependency_declarer: fn _current, _blocker -> {:error, :cycle_detected} end,
-          blocker_subscriber: fn _blockee, _blocker -> :ok end,
-          dependency_state_writer: fn _issue_id, _state_name -> :ok end
+          blocker_subscriber: fn _blockee, _blocker -> :ok end
         )
 
       topic = "ticket.#{identifier}.agent.pause.request"
@@ -436,6 +436,7 @@ defmodule Aiur.AgentRunner.ToolExecutor.PublicationFailuresTest do
           send(test_pid, {:blocker_subscribed, blockee, blocker})
           :ok
         end,
+        # Sentinel for the removed writer, used when running this test with the fix reverted.
         dependency_state_writer: fn issue_id, state_name ->
           send(test_pid, {:ticket_queued, issue_id, state_name})
           :ok

@@ -37,6 +37,7 @@ defmodule Aiur.Orchestrator.Lifecycle do
     WorkspaceCleanup
   }
 
+  alias Aiur.Orchestrator.StatusReport.HumanWait
   alias Aiur.Project.Context
 
   @poll_transition_render_delay_ms 20
@@ -279,7 +280,7 @@ defmodule Aiur.Orchestrator.Lifecycle do
         tick_token: nil
     }
 
-    state = StatusReport.sync_waiting_for_human_episodes(state, DateTime.utc_now())
+    state = HumanWait.schedule(state, DateTime.utc_now())
     StatusReport.notify_dashboard(state)
     :ok = schedule_poll_cycle_start()
     {:noreply, state}
@@ -436,7 +437,7 @@ defmodule Aiur.Orchestrator.Lifecycle do
   defp reload_agent_cap(%State{max_concurrent_agents: cap} = state, cap), do: state
 
   defp reload_agent_cap(state, cap) do
-    case Slots.clear_session_override(state) do
+    case Slots.clear_session_override(state, cap) do
       {:ok, cleared} -> %{cleared | max_concurrent_agents: cap}
       # The store logs the failure. Keep the previous cap so the next poll retries.
       {:error, _reason} -> state

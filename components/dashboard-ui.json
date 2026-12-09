@@ -36,6 +36,7 @@
     "conversations",
     "executor-attention",
     "experiments-page",
+    "gateway-state",
     "gateway-trust",
     "github",
     "github-access",

@@ -6,8 +6,8 @@ defmodule Aiur.Orchestrator.DispatchPolicy.Eligibility do
   import Aiur.Orchestrator.DispatchPolicy.IssueStates
 
   alias Aiur.BuildQueue.Hints
-  alias Aiur.{Commands, Config, Issue}
-  alias Aiur.Orchestrator.{ConfirmedBlockers, DependencyGate, DispatchPolicy, DispatchPolicy.DesignGate, DispatchPolicy.Epic, DispatchPolicy.IssueStates, DispatchPolicy.SpendCap, Slots, State}
+  alias Aiur.{Commands, Issue}
+  alias Aiur.Orchestrator.{ConfirmedBlockers, DependencyGate, DispatchPolicy, DispatchPolicy.DesignGate, DispatchPolicy.Epic, DispatchPolicy.IssueStates, DispatchPolicy.SpendCap}
 
   require Logger
 
@@ -27,17 +27,18 @@ defmodule Aiur.Orchestrator.DispatchPolicy.Eligibility do
     identity_decision(%{issue | state: winner, state_labels: [winner]}, active_states, terminal_states)
   end
 
-  def identity_decision(%Issue{} = issue, active_states, terminal_states) do
+  # Which machine works the ticket is decided by its ownership lease at admission
+  # (`Aiur.Ownership`), not by another prefix's labels here (#8625).
+  def identity_decision(%Issue{} = issue, _active_states, _terminal_states) do
     cond do
       not valid_issue_shape?(issue) -> {:skip, :invalid_issue}
       Epic.issue?(issue) -> {:skip, :epic}
-      true -> ordinary_identity_decision(issue, active_states, terminal_states)
+      true -> ordinary_identity_decision(issue)
     end
   end
 
-  defp ordinary_identity_decision(issue, active_states, terminal_states) do
+  defp ordinary_identity_decision(issue) do
     cond do
-      foreign_label = foreign_active_state_label(issue, active_states, terminal_states) -> {:skip, {:foreign_owner, foreign_label}}
       not issue_routable_to_worker?(issue) -> {:skip, :not_routable}
       decline = authorization_decline(issue, normalize_issue_state(issue.state)) -> {:skip, decline}
       not issue_not_paused?(issue) -> {:skip, :paused}
@@ -61,55 +62,6 @@ defmodule Aiur.Orchestrator.DispatchPolicy.Eligibility do
   end
 
   defp valid_issue_shape?(_issue), do: false
-
-  defp foreign_active_state_label(%Issue{labels: labels}, active_states, terminal_states) do
-    IssueStates.foreign_active_state_label(labels, Aiur.GitHub.Config.label_prefix(), active_states, terminal_states)
-  end
-
-  @spec state_slots_available?(term(), term()) :: boolean()
-  def state_slots_available?(%Issue{id: id, state: issue_state}, %State{} = state) do
-    limit = effective_state_limit(issue_state, state)
-    used = running_issue_count_for_state(state.running, issue_state)
-    normalized = normalize_issue_state(issue_state)
-    pending = Slots.pending_resume_count(state, id, &same_issue_state?(&1, normalized))
-    limit > used + pending
-  end
-
-  def state_slots_available?(_issue, _state), do: false
-
-  defp same_issue_state?(%{issue: %Issue{state: state}}, normalized), do: normalize_issue_state(state) == normalized
-  defp same_issue_state?(_entry, _normalized), do: false
-
-  # Per-state cap honors explicit overrides in
-  # `agent.max_concurrent_agents_by_state` first, then falls back to the
-  # *session-aware* global limit. Without this, bumping the global cap at
-  # runtime (←/→ in the agent list) had no effect on dispatch eligibility
-  # because the per-state default was pinned to the workflow file value.
-  @spec effective_state_limit(term(), State.t()) :: pos_integer()
-  def effective_state_limit(issue_state, %State{} = state) do
-    config = Config.settings!()
-    normalized = normalize_issue_state(issue_state)
-
-    Map.get(
-      config.agent.max_concurrent_agents_by_state,
-      normalized,
-      Slots.max_concurrent_agent_limit(state)
-    )
-  end
-
-  @spec running_issue_count_for_state(term(), term()) :: non_neg_integer()
-  def running_issue_count_for_state(running, issue_state) when is_map(running) do
-    normalized_state = normalize_issue_state(issue_state)
-
-    Enum.count(running, fn
-      {_id, %{issue: %Issue{state: state_name}} = entry} ->
-        normalize_issue_state(state_name) == normalized_state and
-          State.active_running_entry?(entry)
-
-      _ ->
-        false
-    end)
-  end
 
   @spec issue_not_paused?(Issue.t()) :: boolean()
   def issue_not_paused?(%Issue{} = issue), do: not Issue.paused?(issue)

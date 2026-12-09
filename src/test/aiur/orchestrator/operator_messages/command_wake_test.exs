@@ -46,7 +46,7 @@ defmodule Aiur.Orchestrator.OperatorMessages.CommandWakeTest do
 
     assert {{:ok, %{item: item}}, next} = deliver(answered_command("781"), state)
     id = item.id
-    assert_received {:agent_queue_updated, "781", ^id, false}
+    assert_received {:agent_queue_updated, "781", ^id, true}
     assert {_, %{id: ^id, body: %{text: text}}} = AgentQueueStore.claim_next_deliverable(next.queue_store, "781")
     assert text =~ "Selected option `continue`: Continue"
     refute_received {:memory_tracker_state_update, "781", _}

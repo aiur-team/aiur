@@ -15,10 +15,12 @@ defmodule Aiur.TestSupport.WorkflowYaml do
           tracker_terminal_states: ["Closed", "Cancelled", "Canceled", "Duplicate", "Done"],
           tracker_repo: nil,
           tracker_label_prefix: nil,
+          tracker_status_labels: nil,
           tracker_bot_account: nil,
           # Left nil so the default fixture renders no `identity_mode` key at
           # all, exercising the schema default an existing install is on.
           tracker_identity_mode: nil,
+          tracker_publication: nil,
           tracker_github_app_account: nil,
           tracker_trusted_accounts: [],
           tracker_planning_root_limit: 100,
@@ -44,7 +46,6 @@ defmodule Aiur.TestSupport.WorkflowYaml do
           max_turns: 20,
           max_dispatches_per_ticket: nil,
           max_retry_backoff_ms: 300_000,
-          max_concurrent_agents_by_state: %{},
           command: "codex app-server",
           codex_approval_policy: "untrusted",
           codex_thread_sandbox: "workspace-write",
@@ -99,7 +100,6 @@ defmodule Aiur.TestSupport.WorkflowYaml do
     max_turns = Keyword.get(config, :max_turns)
     max_dispatches_per_ticket = Keyword.get(config, :max_dispatches_per_ticket)
     max_retry_backoff_ms = Keyword.get(config, :max_retry_backoff_ms)
-    max_concurrent_agents_by_state = Keyword.get(config, :max_concurrent_agents_by_state)
     agent_turn_timeout_ms = Keyword.get(config, :agent_turn_timeout_ms)
     agent_read_timeout_ms = Keyword.get(config, :agent_read_timeout_ms)
     agent_stall_timeout_ms = Keyword.get(config, :agent_stall_timeout_ms)
@@ -166,7 +166,6 @@ defmodule Aiur.TestSupport.WorkflowYaml do
         max_dispatches_per_ticket &&
           "  max_dispatches_per_ticket: #{yaml_value(max_dispatches_per_ticket)}",
         "  max_retry_backoff_ms: #{yaml_value(max_retry_backoff_ms)}",
-        "  max_concurrent_agents_by_state: #{yaml_value(max_concurrent_agents_by_state)}",
         "  routing: #{yaml_value(agent_routing)}",
         "  turn_timeout_ms: #{yaml_value(Keyword.get(config, :agent_turn_timeout_ms))}",
         "  stall_timeout_ms: #{yaml_value(Keyword.get(config, :agent_stall_timeout_ms))}",
@@ -251,8 +250,10 @@ defmodule Aiur.TestSupport.WorkflowYaml do
   defp tracker_github_yaml(tracker_kind, config) do
     repo = github_only(tracker_kind, config, :tracker_repo)
     label_prefix = github_only(tracker_kind, config, :tracker_label_prefix)
+    status_labels = github_only(tracker_kind, config, :tracker_status_labels)
     bot_account = github_only(tracker_kind, config, :tracker_bot_account)
     identity_mode = github_only(tracker_kind, config, :tracker_identity_mode)
+    publication = github_only(tracker_kind, config, :tracker_publication)
     trusted_accounts = if tracker_kind == "github", do: Keyword.get(config, :tracker_trusted_accounts, []), else: []
     root_limit = Keyword.fetch!(config, :tracker_planning_root_limit)
     page_budget = Keyword.fetch!(config, :tracker_planning_page_budget)
@@ -262,8 +263,10 @@ defmodule Aiur.TestSupport.WorkflowYaml do
       "  github:",
       repo && "    repo: #{yaml_value(repo)}",
       label_prefix && "    label_prefix: #{yaml_value(label_prefix)}",
+      is_boolean(status_labels) && "    status_labels: #{status_labels}",
       bot_account && "    bot_account: #{yaml_value(bot_account)}",
       identity_mode && "    identity_mode: #{yaml_value(identity_mode)}",
+      publication && "    publication: #{yaml_value(publication)}",
       tracker_github_app_yaml(tracker_kind, config),
       trusted_accounts != [] && "    trusted_accounts: #{yaml_value(trusted_accounts)}",
       "    planning_root_limit: #{yaml_value(root_limit)}",

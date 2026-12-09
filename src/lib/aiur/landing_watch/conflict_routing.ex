@@ -15,8 +15,7 @@ defmodule Aiur.LandingWatch.ConflictRouting do
   """
 
   alias Aiur.{CodeHost, Config, Tracker}
-  alias Aiur.LandingWatch.{ConflictUpdate, Journal, TicketLookup}
-  alias Aiur.LandingWatch.Observer
+  alias Aiur.LandingWatch.{ConflictUpdate, Journal, Observer, TicketLookup}
   alias Aiur.Orchestrator.TicketTransition
 
   @failure %{name: "Merge conflict with base"}
@@ -73,6 +72,36 @@ defmodule Aiur.LandingWatch.ConflictRouting do
 
   def queue_prs_ahead(_, _), do: []
 
+  @doc "Checks whether the candidate conflicts with the base and currently queued PRs ahead."
+  @spec preflight(map(), keyword()) :: {:ok, :clear | {:conflict, [pos_integer()]}} | {:error, term()}
+  def preflight(%{merge_queue_entry: nil} = observation, opts) do
+    queue_read = Keyword.get(opts, :queue_snapshot_fun, fn _observation, read_opts -> Observer.current_queue_prs(read_opts) end)
+
+    case queue_read.(observation, opts) do
+      {:ok, values} when is_list(values) ->
+        numbers = Enum.filter(values, &is_integer/1)
+        checker = Keyword.get(opts, :queue_conflict_fun, &ConflictUpdate.conflicts_with_queue/3)
+        classify_queue_conflicts(checker.(observation, numbers, opts))
+
+      {:error, :invalid_merge_queue_position} ->
+        {:ok, :clear}
+
+      {:error, _} = error ->
+        error
+
+      _ ->
+        {:error, :invalid_merge_queue_entries}
+    end
+  end
+
+  def preflight(_observation, _opts), do: {:ok, :clear}
+
+  defp classify_queue_conflicts({:ok, []}), do: {:ok, :clear}
+  defp classify_queue_conflicts({:ok, conflicts}) when is_list(conflicts), do: {:ok, {:conflict, conflicts}}
+  defp classify_queue_conflicts({:error, :merge_conflict}), do: {:ok, {:conflict, []}}
+  defp classify_queue_conflicts({:error, _} = error), do: error
+  defp classify_queue_conflicts(_), do: {:error, :invalid_queue_conflict_result}
+
   @doc "Takes the PR out of the queue, then routes it through `rework` with a rebase-only follow-up."
   @spec route(map(), (map(), [map()], keyword() -> :ok | {:error, term()}), keyword()) :: :ok | {:error, term()}
   def route(observation, rework, opts) do
@@ -85,7 +114,27 @@ defmodule Aiur.LandingWatch.ConflictRouting do
   end
 
   defp route_owned(observation, rework, opts) do
-    case Keyword.get(opts, :conflict_update_fun, &ConflictUpdate.attempt/2).(observation, opts) do
+    if is_map(observation[:merge_queue_entry]) do
+      withdraw_then_update(observation, rework, opts)
+    else
+      update_or_rework(observation, rework, opts)
+    end
+  end
+
+  defp withdraw_then_update(observation, rework, opts) do
+    with :ok <- withdraw(observation, opts) do
+      observation = Map.put(observation, :merge_queue_entry, nil)
+      update_or_rework(observation, rework, opts)
+    end
+  end
+
+  defp update_or_rework(observation, rework, opts) do
+    result =
+      if observation[:conflicting_queue_prs] in [nil, []],
+        do: Keyword.get(opts, :conflict_update_fun, &ConflictUpdate.attempt/2).(observation, opts),
+        else: :skip
+
+    case result do
       result when result in [:updated, :held] -> :ok
       :skip -> route_rework(observation, rework, opts)
       {:refused, files} -> route_rework(Map.put(observation, :conflict_files, files), rework, opts)
@@ -238,11 +287,12 @@ defmodule Aiur.LandingWatch.ConflictRouting do
   def comment_body(observation) do
     base = Map.get(observation, :base) || "the base branch"
     queue_context = queue_conflict_context(observation)
+    instruction = if observation[:conflicting_queue_prs] in [nil, []], do: "Integrate `#{base}`, resolve the conflicts, and push.", else: "Resolve the conflict with the queued PRs ahead, then push."
 
     """
-    **Rebase only.** Approved PR ##{observation.number} conflicts with `#{base}`#{queue_context}, so the landing watcher took it out of the merge queue and moved this ticket to rework.
+    **Rebase only.** Approved PR ##{observation.number} conflicts with `#{base}`#{queue_context}, so the landing watcher kept it out of the merge queue and moved this ticket to rework.
 
-    #{conflict_files_line(observation)}Integrate `#{base}`, resolve the conflicts, and push. Make no other change. The approval at `#{observation.head}` stays on record so re-review can compare the contribution diff.
+    #{conflict_files_line(observation)}#{instruction} Make no other change. The approval at `#{observation.head}` stays on record so re-review can compare the contribution diff.
     """
   end
 

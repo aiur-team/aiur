@@ -129,12 +129,15 @@ The Now band shows active agents between history and the plan, using the same
 card style as the other tickets. It scrolls with the board and pins to the top
 or bottom edge instead of leaving view.
 
+The header counts eligible live and planned tickets toward the remaining total.
+The ETA uses eligible planned tickets. Deferred tickets appear in a separate count.
+
 **Live** scrolls to its place. Minimize keeps state counts
 visible (`live=min`), and a state preset expands it. The clock shows cached
 observation time when stale and `—` when unknown.
 
-Agents in failure back-off carry `agent:retrying` and are counted separately
-from running agents. Labels such as `agent:ci-red` and
+Agents in failure back-off show `agent:retrying` and are counted separately
+from running agents. Waiting reasons such as `agent:ci-red` and
 `agent:paused-usage-limit` appear on cards and in agent-state filters. Tickets
 with spent retry latches have no live agent and are left out of Now.
 
@@ -406,7 +409,9 @@ Retained Analytics charts use at most 180 evenly spaced resource observations pe
 
 Full log combines newest runs that fit its bounded projection with current telemetry. Latest-run fallback and Full log decode at most 45 MiB per cold load. The source line reports included runs and omissions, and names skipped newer runs in Latest-run. Analytics is unavailable if none fit; without materialized history, raw files over 1 MiB are unavailable.
 
-The Build page usage strip shows API budgets and provider windows or credits. Bars and labels show what remains: full is 100% left, empty is unusable until reset, with warning colours near empty. Hover or focus a usage line for account details, observation age, GitHub snapshot age, and budget holds.
+The Build page usage strip shows API budgets and provider windows or credits. Bars and labels show what remains: full is 100% left, empty is unusable until reset, with warning colours near empty.
+
+Several logins of one provider are listed [each on its own bar](/concepts/build-history#usage-strip). Hover or focus a usage line for account details, observation age, GitHub snapshot age, and budget holds.
 
 On desktop, while the navigation is expanded, an experimental compact copy of the same APIS and MODELS lines sits at the bottom of the left navigation; hover a row for its reset and details.
 

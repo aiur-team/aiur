@@ -47,6 +47,7 @@ defmodule Aiur.Events.Catalog.TicketEntries do
     # aiur/orchestrator/operator_messages/calls.ex
     {"ticket.*.agent.provider_delivery_failed", "orchestration"},
     # aiur/orchestrator/rate_limit_fallback_transition.ex
+    {"ticket.*.agent.rate_limit_fallback_outcome_unknown", "orchestration"},
     {"ticket.*.agent.rate_limit_fallback_write_failed", "orchestration"},
     # aiur/orchestrator/retry_engine/scheduling.ex
     {"ticket.*.agent.retry_exhausted", "orchestration"},

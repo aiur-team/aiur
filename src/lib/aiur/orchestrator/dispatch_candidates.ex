@@ -5,6 +5,7 @@ defmodule Aiur.Orchestrator.DispatchCandidates do
   alias Aiur.{Config, Issue, MergePolicy}
   alias Aiur.GitHub.Tracker
   alias Aiur.Orchestrator.{DependencyGate, DispatchPolicy, QueueSetSlots}
+  alias Aiur.Orchestrator.Dispatcher.RebaseRework
   alias Aiur.StartTrigger.CriticalPath
 
   @spec order([Issue.t()], MapSet.t(), [Issue.t()]) :: [Issue.t()]
@@ -22,7 +23,9 @@ defmodule Aiur.Orchestrator.DispatchCandidates do
     ready =
       Enum.sort_by(Map.get(groups, :ready, []), fn issue ->
         {member, rank, position} = QueueSetSlots.sort_key(issue.id, ordering)
-        {DispatchPolicy.priority_rank(issue.priority), if(MergePolicy.fixer_ticket?(issue), do: 0, else: 1), member, rank, position, Hints.sort_key(issue.id), DispatchPolicy.work_kind_rank(issue)}
+
+        {RebaseRework.rank(issue), DispatchPolicy.priority_rank(issue.priority), if(MergePolicy.fixer_ticket?(issue), do: 0, else: 1), member, rank, position, Hints.sort_key(issue.id),
+         DispatchPolicy.work_kind_rank(issue)}
       end)
 
     optimistic =
@@ -71,6 +74,8 @@ defmodule Aiur.Orchestrator.DispatchCandidates do
       {:error, _none} -> false
     end
   end
+
+  defp open_blocker?(%Issue{is_blocked: false}, _terminal_states, _identity_issue), do: false
 
   defp open_blocker?(%Issue{state: state, blocked_by: blockers} = hydrated, terminal_states, identity_issue)
        when is_binary(state) and is_list(blockers) do

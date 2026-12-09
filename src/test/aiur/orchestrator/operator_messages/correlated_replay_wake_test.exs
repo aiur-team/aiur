@@ -76,6 +76,35 @@ defmodule Aiur.Orchestrator.OperatorMessages.CorrelatedReplayWakeTest do
     end
   end
 
+  test "correlated verdicts are durable and retain interrupt delivery after restart" do
+    root = Aiur.TestSupport.tmp_root!("correlated-verdict-restart")
+    path = Path.join(root, "messages.json")
+    previous = Application.get_env(:aiur, :pending_operator_messages_store_path)
+    Application.put_env(:aiur, :pending_operator_messages_store_path, path)
+    name = Module.concat(__MODULE__, :Durable)
+
+    on_exit(fn ->
+      if is_nil(previous), do: Application.delete_env(:aiur, :pending_operator_messages_store_path), else: Application.put_env(:aiur, :pending_operator_messages_store_path, previous)
+      Aiur.TestCleanup.rm_rf!(root)
+    end)
+
+    {:ok, first} = Orchestrator.start_link(name: name, initial_poll?: false)
+    payload = correlated_payload("durable")
+
+    assert {:ok, %{status: :accepted, item: %{persist_across_restart?: true, delivery: %{interrupt_requested: true}}}} =
+             OperatorMessages.send_correlated_operator_message(name, @identifier, payload)
+
+    assert length(File.read!(path) |> Jason.decode!() |> Map.fetch!("items")) == 1
+    GenServer.stop(first)
+
+    {:ok, second} = Orchestrator.start_link(name: name, initial_poll?: false)
+
+    assert {:ok, %{body: %{text: "Custom response: Proceed"}, persist_across_restart?: true, delivery: %{interrupt_requested: true}}} =
+             OperatorMessages.claim_next_queue_item(name, @identifier)
+
+    GenServer.stop(second)
+  end
+
   defp correlated_payload(attempt_id) do
     %{
       kind: :text,

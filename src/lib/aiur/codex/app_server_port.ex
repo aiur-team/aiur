@@ -229,6 +229,7 @@ defmodule Aiur.Codex.AppServerPort do
 
   defp remote_launch_command(workspace, model, effort) do
     [
+      "ulimit -c 0",
       AgentEnvironment.workspace_env_export_prefix(workspace),
       "cd #{Aiur.Shell.escape(workspace)}",
       AgentEnvironment.scrub_shell_command(codex_command(model, effort), exec: true)

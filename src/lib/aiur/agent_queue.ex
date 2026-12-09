@@ -16,7 +16,8 @@ defmodule Aiur.AgentQueue do
       action_id: Keyword.get(opts, :action_id),
       correlation: Keyword.get(opts, :correlation),
       causal_refs: Keyword.get(opts, :causal_refs, []),
-      turn_id: Keyword.get(opts, :turn_id)
+      turn_id: Keyword.get(opts, :turn_id),
+      persist_across_restart?: Keyword.get(opts, :persist_across_restart?, false)
     }
     |> Map.merge(Map.new(Keyword.take(opts, [:origin, :actor, :persist_across_restart?])))
   end

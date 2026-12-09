@@ -42,7 +42,7 @@ defmodule Aiur.Orchestrator.FeatureSupplySnapshot do
     }
   end
 
-  # Skip reasons may carry detail ({:foreign_owner, "nuc:todo"}); count by kind only.
+  # Skip reasons may carry detail ({:waiting_state, "ci-wait"}); count by kind only.
   defp decline_key({kind, _detail}) when is_atom(kind), do: Atom.to_string(kind)
   defp decline_key(reason) when is_atom(reason), do: Atom.to_string(reason)
   defp decline_key(_reason), do: "unknown"

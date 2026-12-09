@@ -141,7 +141,7 @@ defmodule Aiur.Orchestrator.PauseResume.QueuedDispatch do
 
     with :ok <- tracker_issue_resumability(issue, active_states, terminal_states, tracker_state),
          :ok <- dependency_resumability(issue, terminal_states) do
-      queued_issue_runtime_resumability(state, issue, tracker_state)
+      queued_issue_runtime_resumability(state, issue)
     end
   end
 
@@ -170,7 +170,7 @@ defmodule Aiur.Orchestrator.PauseResume.QueuedDispatch do
     end
   end
 
-  defp queued_issue_runtime_resumability(state, issue, tracker_state) do
+  defp queued_issue_runtime_resumability(state, issue) do
     cond do
       MapSet.member?(state.claimed, issue.id) ->
         {:error, :already_claimed}
@@ -186,9 +186,6 @@ defmodule Aiur.Orchestrator.PauseResume.QueuedDispatch do
       # reporting `:dispatch_failed`, which reads as a transient hiccup (#1453).
       match?({:lifetime, _, _}, Dispatcher.dispatch_latch_status(state, issue.id)) ->
         {:error, :lifetime_dispatch_latch}
-
-      not DispatchPolicy.state_slots_available?(issue, state) ->
-        {:error, {:state_concurrency_limit_reached, tracker_state}}
 
       not Slots.worker_slots_available?(state) ->
         {:error, :no_worker_capacity}
@@ -307,7 +304,6 @@ defmodule Aiur.Orchestrator.PauseResume.QueuedDispatch do
   end
 
   defp dispatch_decline_failure_reason(_state, _issue, :worker_capacity), do: :no_worker_capacity
-  defp dispatch_decline_failure_reason(_state, _issue, :state_capacity), do: :state_capacity
   defp dispatch_decline_failure_reason(_state, _issue, :fleet_capacity), do: :fleet_capacity
   defp dispatch_decline_failure_reason(_state, _issue, :machine_capacity), do: :machine_capacity
   defp dispatch_decline_failure_reason(_state, _issue, :model_fallback_waiting), do: :all_backends_usage_limited

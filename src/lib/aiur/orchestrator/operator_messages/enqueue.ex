@@ -11,7 +11,7 @@ defmodule Aiur.Orchestrator.OperatorMessages.Enqueue do
   alias Aiur.AgentQueueStore.TargetIndex
   alias Aiur.Listener.{Effective, Scheduler}
   alias Aiur.Orchestrator.{AutoSubscriptions, CommentWake, LifecycleFence, ListenerModes, OverrideRecovery, PauseGuard, PauseResume, State, TicketTransition}
-  alias Aiur.Orchestrator.OperatorMessages.{Capabilities, CommandWake, DeliveryPolicy, EnqueueNextWorker, Unread}
+  alias Aiur.Orchestrator.OperatorMessages.{Capabilities, CommandWake, CorrelatedEnqueue, DeliveryPolicy, EnqueueNextWorker, Unread}
 
   @doc false
   @spec payload_key(map(), term()) :: String.t() | nil
@@ -100,6 +100,7 @@ defmodule Aiur.Orchestrator.OperatorMessages.Enqueue do
       turn_id: Map.get(payload, :turn_id),
       action_id: if(mode == :correlated, do: Map.get(payload, :action_id)),
       correlation: message_correlation(payload, mode),
+      persist_across_restart?: Map.get(payload, :persist_across_restart?, mode == :correlated),
       retry_failed: mode == :correlated and Map.get(payload, :retry_failed, false) == true,
       message_id: if(mode == :plain, do: payload_key(payload, :message_id)),
       delivery_mode: Map.get(payload, :delivery_mode),
@@ -216,7 +217,7 @@ defmodule Aiur.Orchestrator.OperatorMessages.Enqueue do
   # because an answer was durably recorded, so this can never resume an agent
   # whose Decision was not answered; it fires only for an entry that is
   # currently paused; and it routes through `resume_paused_issue/2`, so the
-  # active-cap and per-state slot gates are the same ones the explicit operator
+  # active-cap and worker slot gates are the same ones the explicit operator
   # resume obeys. A refused wake is reported as a delivery failure rather than
   # a silent success, which puts it on `DecisionStore`'s bounded retry ladder.
   defp wake_target_for_replayed_message({reply, state}, issue_identifier, request) do
@@ -359,6 +360,7 @@ defmodule Aiur.Orchestrator.OperatorMessages.Enqueue do
             |> Keyword.put(:turn_id, request.turn_id)
             |> Keyword.put(:action_id, request.action_id)
             |> Keyword.put(:correlation, request.correlation)
+            |> Keyword.put(:persist_across_restart?, request.persist_across_restart?)
           )
 
         finish_operator_enqueue(state, running_entry, attrs, request)
@@ -405,21 +407,12 @@ defmodule Aiur.Orchestrator.OperatorMessages.Enqueue do
   defp finish_operator_enqueue(state, running_entry, attrs, %{mode: :correlated} = request) do
     case AgentQueueStore.enqueue_correlated(state.queue_store, attrs, retry_failed: request.retry_failed) do
       {:ok, queue_store, item, status} ->
-        queue_store =
-          if status in [:accepted, :retried] do
-            Unread.broadcast_change(state.queue_store, queue_store, item.target_issue_identifier)
-            record_operator_queued_evidence(item)
-            Scheduler.notify_enqueued(%{state | queue_store: queue_store}, running_entry, item)
-          else
-            queue_store
-          end
-
-        next_state =
-          %{state | queue_store: queue_store}
-          |> maybe_replace_completed_runner(running_entry, item.delivery)
-          |> maybe_protect_correlated_item(item, status)
-
-        {{:ok, %{status: status, item: item}}, next_state}
+        CorrelatedEnqueue.finish(state, running_entry, queue_store, item, status,
+          record_evidence: &record_operator_queued_evidence/1,
+          notify_enqueued: &Scheduler.notify_enqueued/3,
+          replace_completed_runner: fn state, entry, delivery -> maybe_replace_completed_runner(state, entry, delivery) end,
+          protect_item: &maybe_protect_correlated_item/3
+        )
 
       {:error, _reason} = error ->
         {error, state}

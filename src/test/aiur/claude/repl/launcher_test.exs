@@ -155,7 +155,7 @@ defmodule Aiur.Claude.Repl.LauncherTest do
 
     receive_barrier({:tmux_mock_out, cmd})
     assert String.starts_with?(cmd, "new-window")
-    assert String.contains?(cmd, "exec claude")
+    assert String.contains?(cmd, "-n 10 claude")
     assert String.contains?(cmd, "-e CLAUDE_CONFIG_DIR=/profiles/max")
     assert String.contains?(cmd, "AIUR_BASE_BRANCH='integration'")
     refute String.contains?(cmd, "--remote-control")

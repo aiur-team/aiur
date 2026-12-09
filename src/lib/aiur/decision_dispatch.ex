@@ -52,13 +52,15 @@ defmodule Aiur.DecisionDispatch do
     payload = %{
       kind: :text,
       body: render(decision),
-      # Blocking answers can steer supported backends. Optional answers
-      # become follow-up input at the next safe checkpoint.
-      delivery_policy: if(decision.blocking, do: :interrupt, else: :checkpoint),
+      # A creator answer is the input a live worker is waiting on, even when
+      # its Command was non-blocking. Queue it urgently so the next safe tool
+      # boundary injects it into the current turn.
+      delivery_policy: :interrupt,
       fallback: :queue_next,
       action_id: answer.action_id,
       correlation: NativeAnswer.correlate(decision, answer, correlation),
-      retry_failed: retry_failed
+      retry_failed: retry_failed,
+      persist_across_restart?: true
     }
 
     send_fun.(server, decision.ticket.identifier, payload)
@@ -76,12 +78,13 @@ defmodule Aiur.DecisionDispatch do
     override = if overrides_default?(decision, answer), do: "This overrides the default you proceeded on; change course.", else: nil
     rationale = if answer.rationale, do: "Rationale: #{answer.rationale}", else: nil
     feedback = if answer.feedback != [], do: "Option feedback:\n" <> Feedback.render(answer.feedback), else: nil
+    words = if is_binary(answer.operator_quote) and answer.operator_quote != "", do: "Operator's words (verbatim):\n#{answer.operator_quote}", else: nil
 
     lifecycle =
       Enum.join([lifecycle_correlation(decision, answer), lifecycle_instruction()], "\n\n")
 
     prefix =
-      [override, response, rationale, feedback]
+      [override, response, words, rationale, feedback]
       |> Enum.reject(&is_nil/1)
       |> Enum.join("\n\n")
 

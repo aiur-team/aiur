@@ -1,7 +1,9 @@
 defmodule AiurWeb.HeldAgentConversations do
   @moduledoc "Connects private held conversation policy to the project tracker, receipts and worker API."
 
-  alias Aiur.{Config, JsonStore, Orchestrator, Tracker}
+  require Logger
+
+  alias Aiur.{Config, ExecutorEvents, JsonStore, Orchestrator, Tracker}
   alias Aiur.Orchestrator.TicketTransition
   alias Aiur.Tracker.ConversationReceipts
   alias AiurWeb.Api.Usage.TicketSpendCap
@@ -31,6 +33,16 @@ defmodule AiurWeb.HeldAgentConversations do
     end
   end
 
+  @doc "Status for a message: a releasing or released conversation reactivates its agent, so it needs a cap that is not exhausted."
+  @spec message_status(String.t(), keyword()) :: {:ok, map()} | {:error, term()}
+  def message_status(id, opts) do
+    case status(id, opts) do
+      {:ok, %{status: "expired"}} -> {:error, :expired}
+      {:ok, %{status: status, ticket: ticket}} = ok when status in ~w(releasing released) -> with :ok <- require_live_cap(ticket, opts), do: ok
+      result -> result
+    end
+  end
+
   @spec release(String.t(), keyword()) :: {:ok, map()} | {:error, term()}
   def release(id, opts) do
     with {:ok, path} <- receipt_path(id, opts) do
@@ -51,19 +63,20 @@ defmodule AiurWeb.HeldAgentConversations do
   defp apply_release(%{"release" => "noop"}, _path, _receipt, _opts), do: {:ok, "released"}
 
   defp apply_release(%{"release" => "admit"}, path, receipt, opts) do
-    with :ok <- require_spend_cap(receipt["ticket"], opts),
+    with :ok <- require_live_cap(receipt["ticket"], opts),
          {:ok, plan} <- lifecycle(receipt, opts),
          :ok <- record_release(plan, path, receipt) do
       queue_and_confirm(path, receipt, opts)
     end
   end
 
-  defp apply_release(%{"release" => "retry"}, path, receipt, opts), do: queue_and_confirm(path, receipt, opts)
+  defp apply_release(%{"release" => "retry"}, path, receipt, opts), do: with(:ok <- require_live_cap(receipt["ticket"], opts), do: queue_and_confirm(path, receipt, opts))
 
   defp queue_and_confirm(path, receipt, opts) do
     with :ok <- queue(receipt["ticket"], opts),
          :ok <- persist(path, %{receipt | "phase" => "released"}) do
       Keyword.get(opts, :refresh, &refresh/0).()
+      notify_executor(receipt, opts)
       {:ok, "released"}
     end
   end
@@ -78,9 +91,18 @@ defmodule AiurWeb.HeldAgentConversations do
     with :ok <- persist(path, %{receipt | "phase" => "expired"}), do: {:error, :expired}
   end
 
+  defp require_live_cap(ticket, opts) do
+    case require_spend_cap(ticket, opts) do
+      {:ok, %{"state" => "budget_exhausted"}} -> {:error, :spend_cap_exhausted}
+      {:ok, %{"state" => "settled"}} -> {:error, :spend_cap_settled}
+      {:ok, _cap} -> :ok
+      error -> error
+    end
+  end
+
   defp require_spend_cap(ticket, opts) do
     case Keyword.get(opts, :spend_cap, &TicketSpendCap.fetch/1).(ticket) do
-      {:ok, _cap} -> :ok
+      {:ok, cap} -> {:ok, cap}
       {:error, :spend_cap_not_found} -> {:error, :spend_cap_required}
       {:error, _reason} = error -> error
     end
@@ -94,6 +116,19 @@ defmodule AiurWeb.HeldAgentConversations do
       {:error, {:stale_issue_state, :none, state}} when is_binary(state) -> :ok
       {:error, _reason} = error -> error
     end
+  end
+
+  # Best effort: the release is already durable, so a missed wake must not undo it.
+  defp notify_executor(receipt, opts) do
+    payload = %{ticket: receipt["ticket"], url: receipt["url"]}
+
+    case Keyword.get(opts, :publish, &ExecutorEvents.publish/3).("executor.agent_conversation.started", payload, source: :internal) do
+      {:ok, _id, _count} -> :ok
+      :ok -> :ok
+      other -> Logger.warning("held conversation release wake failed ticket=#{receipt["ticket"]} result=#{inspect(other)}")
+    end
+  catch
+    :exit, reason -> Logger.warning("held conversation release wake failed ticket=#{receipt["ticket"]} reason=#{inspect(reason)}")
   end
 
   defp refresh do

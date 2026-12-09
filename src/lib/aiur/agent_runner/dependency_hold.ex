@@ -16,8 +16,21 @@ defmodule Aiur.AgentRunner.DependencyHold do
 
   require Logger
 
-  alias Aiur.Issue
+  alias Aiur.{Commands, Issue}
   alias Aiur.Orchestrator.DispatchPolicy
+
+  @doc "Stops continuation on the same declared waits that gate fresh dispatch."
+  @spec waiting?(Issue.t(), keyword()) :: boolean()
+  def waiting?(issue, opts) do
+    read_commands = Keyword.get(opts, :blocked_ticket_ids_fun, &Commands.blocked_ticket_ids/0)
+
+    with {:ok, blocked} <- read_commands.(),
+         true <- DispatchPolicy.blocked_on_decision?(issue, blocked) do
+      true
+    else
+      _not_held_or_unavailable -> held?(issue, opts, :refreshed)
+    end
+  end
 
   @doc """
   Whether `issue` must not start another turn: a `blocked_by` issue is open and

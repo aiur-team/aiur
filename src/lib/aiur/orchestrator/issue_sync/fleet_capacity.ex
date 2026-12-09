@@ -68,7 +68,7 @@ defmodule Aiur.Orchestrator.IssueSync.FleetCapacity do
 
   # A resource or load gate holding dispatch while ready work queues. These are
   # the genuine-starvation cases (acceptance #2): load, memory, FD, build,
-  # run-queue, provider, budget, per-state, worker, or model-fallback limits.
+  # run-queue, provider, budget, worker, or model-fallback limits.
   defp hard_capacity_gate?(context) do
     is_binary(context.binding_constraint) or context.constraints != []
   end
@@ -189,11 +189,8 @@ defmodule Aiur.Orchestrator.IssueSync.FleetCapacity do
     |> then(&(&1 && &1.detail))
   end
 
-  defp selected_binding_constraint(state, entries, ready_issues) do
-    case Enum.filter(entries, &String.starts_with?(&1.identity, "per-state:")) do
-      [_ | _] = per_state_entries -> Enum.map_join(per_state_entries, "; ", & &1.detail)
-      _ -> model_fallback_constraint(state, ready_issues) || worker_capacity_constraint(state, ready_issues)
-    end
+  defp selected_binding_constraint(state, _entries, ready_issues) do
+    model_fallback_constraint(state, ready_issues) || worker_capacity_constraint(state, ready_issues)
   end
 
   defp model_fallback_constraint(%State{model_fallback_waiting: waiting}, ready_issues) do

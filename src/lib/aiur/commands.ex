@@ -35,9 +35,13 @@ defmodule Aiur.Commands do
   defdelegate override_handoff_candidates(identifier, opts \\ []), to: Aiur.DecisionStore
   @spec record_override_handoff(String.t(), [map()], map(), keyword()) :: :ok | {:error, term()}
   defdelegate record_override_handoff(identifier, snapshots, receipt, opts \\ []), to: Aiur.DecisionStore
+  @spec settled_answer(map(), map(), Path.t() | nil, String.t() | nil, keyword()) :: map() | nil
+  defdelegate settled_answer(payload, issue, workspace, host, opts), to: Aiur.Commands.SettledAnswers, as: :find
   @spec needs_you?(map()) :: boolean()
   defdelegate needs_you?(decision), to: Aiur.Commands.Routing.Policy
   defdelegate validate_review_handoff(labels, identifier, decisions), to: Aiur.Commands.OutcomeGate, as: :validate_handoff
+  @spec handoff_commands(map(), GenServer.server()) :: [Aiur.Decision.t()] | :unavailable
+  defdelegate handoff_commands(ticket, server), to: Aiur.DecisionStore.Reads
   @spec matches_route?(map(), atom() | nil) :: boolean()
   defdelegate matches_route?(decision, route), to: Aiur.Commands.Routing.Policy
   defdelegate override_rows(decision), to: Aiur.Commands.OverridePresentation, as: :rows
@@ -46,12 +50,10 @@ defmodule Aiur.Commands do
   @spec public_v2(Aiur.Decision.t()) :: map()
   defdelegate public_v2(decision), to: Aiur.Commands.Projection
 
-  @spec agent_lifecycle(:acknowledged | :resolved, map(), keyword()) ::
-          {:ok, map()} | {:error, term()}
+  @spec agent_lifecycle(:acknowledged | :resolved, map(), keyword()) :: {:ok, map()} | {:error, term()}
   defdelegate agent_lifecycle(type, payload, opts), to: Aiur.DecisionStore
 
-  @spec agent_lifecycle(:acknowledged | :resolved, map(), keyword(), GenServer.server()) ::
-          {:ok, map()} | {:error, term()}
+  @spec agent_lifecycle(:acknowledged | :resolved, map(), keyword(), GenServer.server()) :: {:ok, map()} | {:error, term()}
   defdelegate agent_lifecycle(type, payload, opts, server), to: Aiur.DecisionStore
   @spec all_asks(String.t()) :: {:ok, [Aiur.Asks.ask()]} | {:error, term()}
   defdelegate all_asks(repo), to: Aiur.Asks, as: :all
@@ -191,10 +193,8 @@ defmodule Aiur.Commands do
 
   @spec history() :: [map()]
   defdelegate history(), to: Aiur.DecisionHistory, as: :list
-
   @spec history(keyword()) :: [map()]
   defdelegate history(opts), to: Aiur.DecisionHistory, as: :list
-
   @spec dispatch_decisions(GenServer.server(), timeout()) :: [Aiur.Decision.t()] | :unavailable
   defdelegate dispatch_decisions(server, timeout), to: Aiur.DecisionStore.Reads
   @spec list_decisions() :: [Aiur.Decision.t()]

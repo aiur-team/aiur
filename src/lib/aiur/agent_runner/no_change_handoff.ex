@@ -36,7 +36,7 @@ defmodule Aiur.AgentRunner.NoChangeHandoff do
   defp write_state(identifier, state, opts) do
     case Keyword.get(opts, :no_change_state_writer) do
       writer when is_function(writer, 2) -> writer.(identifier, state)
-      _ -> TicketTransition.write_state(identifier, state, writer: :turn_loop)
+      _ -> TicketTransition.write_state(identifier, state, writer: if(state == "done", do: :verified_no_change, else: :turn_loop))
     end
   end
 
@@ -64,7 +64,7 @@ defmodule Aiur.AgentRunner.NoChangeHandoff do
     #{evidence["output"]}
     ```
 
-    The ticket moved to `#{state}`. This verified no-change completion does not count toward the worker no-op limit.
+    The verified no-change handoff is requesting disposition `#{state}`. Completion is recorded only when the state transition succeeds; it does not count toward the worker no-op limit.
     """
     |> String.trim()
   end

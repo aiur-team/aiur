@@ -76,10 +76,21 @@ defmodule Aiur.Orchestrator.PausedSlotReleaseTest do
     end)
   end
 
-  test "pending resume acknowledgements reserve per-state and worker-host capacity" do
+  test "a manual start counts a resume awaiting acknowledgement" do
+    write_workflow_file!(Workflow.workflow_file_path(), tracker_active_states: ["todo", "in-progress", "rework"])
+    first = correlated_entry("first", "in-progress", "worker-a")
+    state = %State{max_concurrent_agents: 1, running: %{"first" => first}}
+
+    assert Slots.manual_active_slot_available?(state)
+    assert {:reply, {:ok, 42}, pending} = PauseResume.request_control_call(state, "first", :resume, 42)
+    assert_received {:resume_agent, 42, 70}
+    assert pending.running["first"].control.status == :paused
+    refute Slots.manual_active_slot_available?(pending)
+  end
+
+  test "pending resume acknowledgements reserve worker-host capacity" do
     write_workflow_file!(Workflow.workflow_file_path(),
       tracker_active_states: ["todo", "in-progress", "rework"],
-      max_concurrent_agents_by_state: %{"in-progress" => 1},
       worker_max_concurrent_agents_per_host: 1
     )
 
@@ -100,10 +111,9 @@ defmodule Aiur.Orchestrator.PausedSlotReleaseTest do
     resumed = Reconciler.refresh_running_issue_states(free, [first.issue, same_state.issue, same_host.issue])
 
     assert_received {:resume_agent, 42, 70}
-    refute_received {:resume_agent, 43, 70}
+    assert_received {:resume_agent, 43, 70}
     refute_received {:resume_agent, 44, 70}
     assert resumed.running["first"].control.status == :paused
-    assert %{request_id: 43} = resumed.running["same-state"].slot_resume
     assert %{request_id: 44} = resumed.running["same-host"].slot_resume
   end
 

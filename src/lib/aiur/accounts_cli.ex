@@ -46,30 +46,100 @@ defmodule Aiur.AccountsCLI do
 
   defp build_rows(harness, snapshot_fun, daemon_available?, ledger_fun) do
     accounts = Accounts.list(harness)
-    claude_names = accounts |> Enum.filter(&(&1.harness == "claude")) |> Enum.map(& &1.name)
+    registered = Enum.frequencies_by(accounts, & &1.harness)
+    keys = for account <- accounts, key = meter_key(account, registered), do: key
 
     snapshots =
       if is_function(snapshot_fun, 1) do
-        if claude_names == [], do: %{}, else: snapshot_fun.(claude_names)
+        if keys == [], do: %{}, else: snapshot_fun.(keys)
       else
         snapshot_fun
       end
 
-    per_harness = Enum.frequencies_by(accounts, & &1.harness)
+    declared = Map.new(accounts, &{&1.harness, Accounts.declared_names(&1.harness)})
+    duplicates = Accounts.duplicates(accounts, &Map.get(declared, &1, []))
+    # A second profile of one login is the same quota, not a second account.
+    per_harness = accounts |> Enum.reject(&Map.has_key?(duplicates, {&1.harness, &1.name})) |> Enum.frequencies_by(& &1.harness)
 
     Enum.map(accounts, fn account ->
-      ledger? = daemon_available? and Aiur.CodingAgent.family_for(account.harness) != "claude" and Map.get(per_harness, account.harness) == 1
-      account |> account_row(snapshots, daemon_available?) |> with_ledger(ledger? && ledger_fun.(account.harness))
+      kept = duplicates[{account.harness, account.name}]
+      key = meter_key(account, registered)
+      ledger? = daemon_available? and is_nil(kept) and ledger_only?(account, key, per_harness)
+
+      account
+      |> account_row(key, snapshots, daemon_available?)
+      |> with_ledger(ledger? && ledger_fun.(account.harness))
+      |> flag(kept, daemon_available? and unconfigured?(account, declared[account.harness]))
     end)
   end
+
+  # A polled meter outranks the backend ledger.
+  defp ledger_only?(%{harness: harness}, nil, per_harness), do: Aiur.CodingAgent.family_for(harness) != "claude" and Map.get(per_harness, harness) == 1
+  defp ledger_only?(_account, _key, _per_harness), do: false
+
+  # With no `agent.accounts.claude`, only `default` is polled.
+  defp unconfigured?(%{harness: "claude", name: name}, []), do: name != "default"
+  defp unconfigured?(_account, []), do: false
+  defp unconfigured?(%{name: name}, declared), do: name not in declared
+
+  @unread [nil, "usage_not_observed", "usage_not_polled", "stale"]
+  @figures [:weekly_percent, :five_hour_percent, :remaining_percent, :weekly_resets_at, :five_hour_resets_at, :observed_at, :age_ms]
+
+  defp flag(row, kept, _unconfigured?) when is_binary(kept) do
+    row
+    |> Map.merge(Map.new(@figures, &{&1, nil}))
+    |> Map.merge(%{duplicate_of: kept, freshness: "duplicate", fix: duplicate_fix(row.harness, row.name, kept)})
+  end
+
+  defp flag(row, nil, true) do
+    if Map.get(row, :freshness) in @unread do
+      logout = if row.name == "default", do: "", else: ", or run `aiur logout #{row.harness} #{row.name}`"
+
+      row
+      |> Map.merge(Map.new(@figures, &{&1, nil}))
+      |> Map.merge(%{freshness: "not_configured", fix: "add #{row.name} to agent.accounts.#{row.harness}#{logout}"})
+    else
+      row
+    end
+  end
+
+  defp flag(row, nil, false), do: row
+
+  # `default` is the harness's own profile and cannot be logged out.
+  defp duplicate_fix(harness, "default", kept), do: "same login as #{kept}; keep only one of them in agent.accounts.#{harness}"
+  defp duplicate_fix(harness, name, kept), do: "same login as #{kept}; run `aiur logout #{harness} #{name}`"
+
+  # A profile not yet signed in has no identity to compare.
+  defp warn_prepared_login(_harness, _name, true), do: :ok
+  defp warn_prepared_login(harness, name, false), do: warn_duplicate_login(harness, name)
+
+  defp warn_duplicate_login(harness, name) do
+    # Configured entries are kept first; otherwise the entry already there wins.
+    accounts = Accounts.list(harness)
+    declared = Accounts.declared_names(harness)
+    preferred = declared ++ (Enum.map(accounts, & &1.name) -- [name | declared])
+
+    accounts
+    |> Accounts.duplicates(fn _harness -> preferred end)
+    |> Enum.filter(fn {{_harness, later}, kept} -> name in [later, kept] end)
+    |> Enum.each(fn {{_harness, later}, kept} ->
+      IO.puts(:stderr, "aiur: warning: #{harness}:#{later} is the #{duplicate_fix(harness, later, kept)}")
+    end)
+  end
+
+  # The key of an account's polled meter, or `nil` when only the ledger describes it.
+  defp meter_key(%{harness: "claude", name: name}, _registered), do: name
+  defp meter_key(%{harness: "codex", name: name}, %{"codex" => count}) when count > 1, do: "codex/" <> name
+  defp meter_key(_account, _registered), do: nil
 
   @spec login(String.t(), String.t() | nil) :: :ok | {:error, term()}
   def login(name, dir), do: login("claude", name, dir)
 
   @spec login(String.t(), String.t(), String.t() | nil) :: :ok | {:error, term()}
   def login(harness, name, dir) do
-    with :ok <- maybe_validate_and_register(harness, name, dir) do
-      login_registered_account(harness, name)
+    with :ok <- maybe_validate_and_register(harness, name, dir),
+         :ok <- login_registered_account(harness, name) do
+      warn_duplicate_login(harness, name)
     end
   end
 
@@ -191,6 +261,7 @@ defmodule Aiur.AccountsCLI do
       _ ->
         with {:ok, profile_dir} <- prepare_login(harness, name, dir),
              {:ok, _profile_dir, login_needed} <- login_decision(harness, name) do
+          warn_prepared_login(harness, name, login_needed)
           {:ok, profile_dir, login_needed}
         end
     end
@@ -221,22 +292,22 @@ defmodule Aiur.AccountsCLI do
     if String.ends_with?(dir, "/"), do: {:error, :trailing_slash_in_dir}, else: :ok
   end
 
-  defp account_row(%{name: name, harness: harness, api_key_env: _env_name}, _snapshots, _daemon_available?) do
+  defp account_row(%{name: name, harness: harness, api_key_env: _env_name}, _key, _snapshots, _daemon_available?) do
     %{name: name, harness: harness, identity: nil, usage: "usage unavailable", remaining_percent: nil, observed_at: nil, age_ms: nil}
   end
 
-  defp account_row(%{name: name, harness: harness, profile_dir: dir}, snapshots, daemon_available?) do
+  defp account_row(%{name: name, harness: harness, profile_dir: dir}, key, snapshots, daemon_available?) do
     identity = identity(harness, dir)
 
-    case snapshot_for(harness, name, snapshots, daemon_available?) do
-      {:ok, entry} -> claude_row(name, harness, identity, entry)
+    case snapshot_for(key, snapshots, daemon_available?) do
+      {:ok, entry} -> metered_row(name, harness, identity, entry)
       {:error, reason} -> usage_unavailable_row(name, harness, identity, freshness(reason))
     end
   end
 
   # Freshness and the stale cutoff come from the usage readings, the rule the
-  # Models panel uses too. Only Claude rows carry `last_error` (#5747).
-  defp claude_row(name, harness, identity, %{reading: reading} = entry) when is_map(reading) do
+  # Models panel uses too. Only metered rows carry `last_error` (#5747).
+  defp metered_row(name, harness, identity, %{reading: reading} = entry) when is_map(reading) do
     observed_at = entry.observed_at
 
     name
@@ -244,7 +315,9 @@ defmodule Aiur.AccountsCLI do
     |> Map.merge(%{
       weekly_percent: percent(reading.windows, "seven_day"),
       five_hour_percent: percent(reading.windows, "five_hour"),
-      remaining_percent: HeadroomDispatch.remaining_percent(%{windows: %{"seven_day" => percent(reading.windows, "seven_day"), "five_hour" => percent(reading.windows, "five_hour")}}),
+      remaining_percent: HeadroomDispatch.remaining_percent(%{windows: Map.new(~w(five_hour seven_day monthly), &{&1, percent(reading.windows, &1)})}),
+      weekly_resets_at: resets_at(reading.windows, "seven_day"),
+      five_hour_resets_at: resets_at(reading.windows, "five_hour"),
       observed_at: DateTime.to_iso8601(observed_at),
       age_ms: age_ms_since(observed_at)
     })
@@ -254,7 +327,7 @@ defmodule Aiur.AccountsCLI do
   # The probe is failing. After an earlier good reading the row is stale with
   # that reading's age; with none since boot it names the failure. Either way
   # it says why the reading is not moving.
-  defp claude_row(name, harness, identity, entry) do
+  defp metered_row(name, harness, identity, entry) do
     reason = Map.get(entry, :reason)
 
     case HeadroomDispatch.usage_observed_at(entry) do
@@ -287,21 +360,21 @@ defmodule Aiur.AccountsCLI do
   defp identity("codex", dir), do: Codex.identity(dir)
   defp identity(_harness, _dir), do: %{}
 
-  defp snapshot_for("claude", name, snapshots, daemon_available?) do
+  defp snapshot_for(nil, _snapshots, true), do: {:error, :usage_not_polled}
+  defp snapshot_for(nil, _snapshots, false), do: {:error, :daemon_not_running}
+
+  defp snapshot_for(key, snapshots, daemon_available?) do
     case snapshots do
-      %{^name => %{reading: reading, observed_at: _observed_at} = entry} when is_map(reading) ->
+      %{^key => %{reading: reading, observed_at: _observed_at} = entry} when is_map(reading) ->
         {:ok, entry}
 
-      %{^name => %{freshness: :unavailable, reason: _reason} = entry} ->
+      %{^key => %{freshness: :unavailable, reason: _reason} = entry} ->
         {:ok, entry}
 
       _missing ->
         {:error, if(daemon_available?, do: :usage_not_observed, else: :daemon_not_running)}
     end
   end
-
-  defp snapshot_for(_harness, _name, _snapshots, true), do: {:error, :usage_not_polled}
-  defp snapshot_for(_harness, _name, _snapshots, false), do: {:error, :daemon_not_running}
 
   defp usage_unavailable_row(name, harness, identity, freshness) do
     %{
@@ -320,8 +393,8 @@ defmodule Aiur.AccountsCLI do
     }
   end
 
-  # Backends without a per-account meter (Codex today) read the usage ledger
-  # that their sessions and the background probe write (#3960). The ledger is
+  # A backend without a per-account meter (a lone Codex account) reads the usage
+  # ledger that its sessions and the background probe write (#3960). The ledger is
   # per backend, so it only describes a backend with a single account.
   # A reading older than `agent.headroom_reading_max_age_seconds` is stale:
   # its numbers are not shown, only its age.
@@ -334,6 +407,8 @@ defmodule Aiur.AccountsCLI do
       weekly_percent: round_percent(windows["weekly"]),
       five_hour_percent: round_percent(windows["short"]),
       remaining_percent: HeadroomDispatch.remaining_percent(reading),
+      weekly_resets_at: upcoming(reading[:resets]["weekly"]),
+      five_hour_resets_at: upcoming(reading[:resets]["short"]),
       freshness: "ledger",
       age_ms: age_ms(reading)
     })
@@ -363,13 +438,24 @@ defmodule Aiur.AccountsCLI do
     end
   end
 
+  # A reset that is missing or already past is unknown, never "now" (#8807).
+  defp resets_at(windows, id) do
+    case Enum.find(windows, &(&1.window == id)) do
+      %{resets_at: at} -> upcoming(at)
+      _missing -> nil
+    end
+  end
+
+  defp upcoming(%DateTime{} = at), do: if(DateTime.compare(at, DateTime.utc_now()) == :gt, do: DateTime.to_iso8601(at))
+  defp upcoming(_unknown), do: nil
+
   defp print_row(row) do
     fields =
       if Map.get(row, :identity) == nil,
-        do: [:name, :harness, :usage, :remaining_percent],
+        do: [:name, :harness, :usage, :remaining_percent] ++ Enum.filter([:freshness, :fix], &Map.has_key?(row, &1)),
         else:
           [:name, :harness, :email, :org, :seat_tier, :remaining_percent, :weekly_percent, :five_hour_percent, :freshness, :age_ms] ++
-            Enum.filter([:last_error, :last_error_at, :fix], &Map.has_key?(row, &1))
+            Enum.filter([:duplicate_of, :last_error, :last_error_at, :fix], &Map.has_key?(row, &1))
 
     IO.puts(Enum.map_join(fields, "  ", fn key -> "#{key}=#{inspect(Map.get(row, key))}" end))
   end

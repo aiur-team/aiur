@@ -34,7 +34,6 @@ defmodule Aiur.Application.ChildrenTest do
       Aiur.LauncherWatchdog,
       Aiur.Opencode.PaneSupervisor
     ]
-
     @dashboard [
       AiurWeb.ControlCenterCache,
       AiurWeb.FinancialData.Supervisor,
@@ -42,6 +41,7 @@ defmodule Aiur.Application.ChildrenTest do
     ]
     @always [
       Aiur.Orchestrator.TrackedSet,
+      Aiur.Orchestrator.Dispatcher.RebaseRework.Marks,
       Aiur.Orchestrator,
       Aiur.ProcessReaper,
       Aiur.PauseContainment,

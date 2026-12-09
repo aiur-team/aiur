@@ -10,7 +10,7 @@ defmodule Aiur.Events.GithubCIPoller do
 
   require Logger
 
-  alias Aiur.Events.GithubCIPoller.{ApprovalCarry, BaseRepair, Evaluation, LintFailure, Recovery, RetryEvidence, RetryEvidenceOutbox, UnavailableCI}
+  alias Aiur.Events.GithubCIPoller.{ApprovalCarry, BaseRepair, CurrentPullRequestRecheck, Evaluation, LintFailure, Recovery, RetryEvidence, RetryEvidenceOutbox, UnavailableCI}
   alias Aiur.GitHub.{Access, CiReadiness, Client}
   alias Aiur.Stacking.StackBaseEvidence
 
@@ -64,6 +64,7 @@ defmodule Aiur.Events.GithubCIPoller do
     required_check_fetcher = Keyword.get(opts, :required_check_fetcher, &CiReadiness.fetch_required_checks/1)
     required_checks = if targets == [], do: {:ok, []}, else: required_check_fetcher.(opts)
     opts = Keyword.put(opts, :required_checks, required_checks)
+    opts = Keyword.put_new(opts, :max_concurrency, @default_max_concurrency)
     opts = prefetch_open_pull_requests(targets, opts)
 
     results =
@@ -74,6 +75,7 @@ defmodule Aiur.Events.GithubCIPoller do
         {{:ok, result}, _target} -> result
         {{:exit, reason}, target} -> poll_error(target, {:target, {:exit, reason}})
       end)
+      |> recheck_current_pull_requests(opts)
 
     errors =
       results
@@ -89,7 +91,7 @@ defmodule Aiur.Events.GithubCIPoller do
     run_target = &poll_target(&1, opts)
 
     task_opts = [
-      max_concurrency: Keyword.get(opts, :max_concurrency, @default_max_concurrency),
+      max_concurrency: Keyword.fetch!(opts, :max_concurrency),
       timeout: Keyword.get(opts, :timeout, @default_target_timeout),
       on_timeout: :kill_task
     ]
@@ -124,6 +126,9 @@ defmodule Aiur.Events.GithubCIPoller do
   end
 
   defp poll_target(target, opts) do
+    timeout = Keyword.get(opts, :timeout, @default_target_timeout)
+    opts = Keyword.put(opts, :target_deadline_ms, System.monotonic_time(:millisecond) + timeout)
+
     case ci_batch_value(opts, target) do
       {:ok, batch} -> poll_batched_target(target, batch, opts)
       :missing -> poll_target_from_rest(target, opts)
@@ -317,9 +322,7 @@ defmodule Aiur.Events.GithubCIPoller do
         {:ok, {:unchanged, recovered_invalidation}} ->
           opts = BaseRepair.put_base_repair_invalidation(opts, target, recovered_invalidation)
 
-          target
-          |> poll_open_pull_request_ci(pr_number, head_sha, opts)
-          |> Map.put(:base_repair_invalidation, recovered_invalidation)
+          poll_open_pull_request_ci(target, pr_number, head_sha, opts)
 
         {:ok, {:repaired, invalidation}} ->
           BaseRepair.base_branch_repaired(target, pr_number, invalidation, expected_base)
@@ -343,24 +346,22 @@ defmodule Aiur.Events.GithubCIPoller do
   end
 
   defp poll_current_head_result(target, pr_number, observed_head_sha, check_runs, commit_status, opts) do
-    case Client.fetch_open_pull_request_for_branch(target, opts) do
-      {:ok, current_pr} when is_map(current_pr) ->
-        poll_current_pull_request_result(
-          target,
-          pr_number,
-          current_pr,
-          observed_head_sha,
-          check_runs,
-          commit_status,
-          opts
-        )
+    {:current_pr_recheck, target, pr_number, observed_head_sha, check_runs, commit_status, opts}
+  end
 
-      {:ok, nil} ->
-        %{target: target, decision: :pending, pending_reason: :open_pr_no_longer_visible}
-
-      {:error, reason} ->
-        poll_error(target, {:pr_recheck, reason})
+  # All target tasks have now finished reading checks for their observed heads.
+  # Re-read the repo listing once in the parent process, then compare each
+  # target against that same fresh snapshot. Running one strict lookup per task
+  # made identical repository listings race independently because cycle-fetch
+  # memoization is process-local.
+  defp recheck_current_pull_requests(results, opts) do
+    complete = fn target, pr_number, current_pr, observed_head_sha, check_runs, commit_status, target_opts ->
+      poll_current_pull_request_result(target, pr_number, current_pr, observed_head_sha, check_runs, commit_status, target_opts)
     end
+
+    timeout = Keyword.get(opts, :timeout, @default_target_timeout)
+    results = CurrentPullRequestRecheck.reset_deadlines(results, timeout)
+    CurrentPullRequestRecheck.resolve(results, opts, complete, &poll_error/2)
   end
 
   defp poll_current_pull_request_result(
@@ -392,7 +393,6 @@ defmodule Aiur.Events.GithubCIPoller do
               commit_status,
               opts
             )
-            |> Map.put(:base_repair_invalidation, recovered_invalidation)
 
           {:ok, {:repaired, invalidation}} ->
             BaseRepair.base_branch_repaired(target, pr_number, invalidation, expected_base)

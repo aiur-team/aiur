@@ -16,18 +16,22 @@ defmodule Aiur.Orchestrator.Dispatcher.SharedLeaseDispatch do
   alias Aiur.Orchestrator.Dispatcher.Budgets
   alias Aiur.Orchestrator.Dispatcher.BudgetTrip
   alias Aiur.Orchestrator.Dispatcher.Candidates
+  alias Aiur.Orchestrator.Dispatcher.ClaimChurn
+  alias Aiur.Orchestrator.Dispatcher.OwnershipReadBackoff
   alias Aiur.Orchestrator.Dispatcher.Selection
   alias Aiur.Orchestrator.{DispatchPolicy, HostedModeCheck, OptimisticDispatch, PauseGuard, Reconciler, Slots, State, TrackerTasks}
   alias Aiur.Ownership.Fence
+  alias Aiur.Ownership.LabelHold
   alias Aiur.Signal
   alias Aiur.Toolchain
 
   @spec dispatch(State.t(), Issue.t(), term(), term(), keyword(), function()) :: State.t()
   def dispatch(state, issue, attempt, worker_host, opts, dispatch_to_worker) do
-    if TrackerTasks.running?(state, {:dispatch_ownership, issue.id}) do
-      state
-    else
-      prepare_admission(state, issue, {attempt, worker_host, opts, dispatch_to_worker})
+    cond do
+      ClaimChurn.holding?(state, issue.id) -> Candidates.emit_dispatch_attempt_decline(state, issue, :claim_churn_backoff, false)
+      OwnershipReadBackoff.holding?(ownership_reads(state), issue.id) -> Candidates.emit_dispatch_attempt_decline(state, issue, :ownership_unknown, false)
+      TrackerTasks.running?(state, {:dispatch_ownership, issue.id}) -> state
+      true -> prepare_admission(state, issue, {attempt, worker_host, opts, dispatch_to_worker})
     end
   end
 
@@ -70,6 +74,9 @@ defmodule Aiur.Orchestrator.Dispatcher.SharedLeaseDispatch do
 
   defp finish_current_admission(state, issue, selected, {_attempt, _host, opts, _dispatch} = launch, expected, {:admitted, owned, _, {:ok, _} = lease} = result) do
     cond do
+      ClaimChurn.holding?(state, issue.id) ->
+        finish_admission(discard_admission(state, selected, opts, owned, lease), issue, selected, launch, {:declined, :claim_churn_backoff})
+
       yields_to_priority?(state, issue, opts) ->
         finish_admission(discard_admission(state, selected, opts, owned, lease), issue, selected, launch, {:declined, :higher_priority_pending})
 
@@ -125,7 +132,8 @@ defmodule Aiur.Orchestrator.Dispatcher.SharedLeaseDispatch do
   end
 
   defp finish_admission(state, issue, selected, {_attempt, _host, opts, _dispatch} = launch, result) do
-    next = apply_admission(state, issue, selected, launch, result)
+    reads = OwnershipReadBackoff.observe(ownership_reads(state), issue, result)
+    next = apply_admission(put_in(state.dispatch_recovery[:ownership_reads], reads), issue, selected, launch, result)
     CapacityGate.started(selected.id, Map.get(next.running, selected.id), opts)
     next
   end
@@ -147,7 +155,7 @@ defmodule Aiur.Orchestrator.Dispatcher.SharedLeaseDispatch do
   defp apply_admission(state, issue, _selected, _launch, result) do
     case result do
       {:deny, reason} -> Candidates.emit_dispatch_attempt_decline(state, issue, {:capacity_denied, reason}, false)
-      {:declined, :not_owner, _} -> Candidates.emit_dispatch_attempt_decline(state, issue, :ownership_not_owner, false)
+      {:declined, :not_owner, holder} -> Candidates.emit_dispatch_attempt_decline(state, issue, :ownership_not_owner, false, "held by " <> LabelHold.describe(holder))
       {:declined, :ambiguous, _} -> Candidates.emit_dispatch_attempt_decline(state, issue, :ownership_ambiguous, false)
       {:declined, :placement, reason} -> Candidates.emit_dispatch_attempt_decline(state, issue, {:placement, reason}, false)
       {:declined, reason} -> Candidates.emit_dispatch_attempt_decline(state, issue, reason, false)
@@ -157,10 +165,18 @@ defmodule Aiur.Orchestrator.Dispatcher.SharedLeaseDispatch do
     end
   end
 
+  defp ownership_reads(state), do: Map.get(state.dispatch_recovery, :ownership_reads, %{})
+
   defp admission_unavailable(state, issue, decline, reason) do
     Logger.warning("Dispatch ownership unavailable (#{inspect(reason)}) for #{State.issue_context(issue)}; holding dispatch")
-    Candidates.emit_dispatch_attempt_decline(state, issue, decline, true)
+    # A double read failure has its own attention, raised once by `OwnershipReadBackoff`.
+    attention? = is_nil(OwnershipReadBackoff.double_failure(reason))
+    Candidates.emit_dispatch_attempt_decline(state, issue, decline, attention?, cause(decline, reason))
   end
+
+  # The attention must say why a ticket is stuck, not only that its owner is unknown.
+  defp cause(:ownership_unknown, reason), do: "ownership check failed: " <> String.slice(inspect(reason), 0, 200)
+  defp cause(_decline, _reason), do: nil
 
   defp register_fence(issue, {:ok, record}, {:ok, _lease}), do: Fence.register(issue, record)
   defp register_fence(_issue, _ownership, _lease), do: :ok

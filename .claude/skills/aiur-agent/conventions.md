@@ -51,7 +51,11 @@ While working on an issue, if you find a separate, real problem that is **not**
 required to ship the current task, do not silently fix it inside the same PR.
 Instead:
 
-1. Open a new GitHub issue describing the finding (clear title, evidence,
+1. Search open **and closed** issues for an existing report before filing any
+   issue: `gh issue list --state all --search "<symptom, file or symbol>"`. If
+   one matches, comment your evidence on it instead of filing a duplicate, link
+   it from your current issue, and skip steps 2–4.
+2. Only if none exists, open a focused GitHub issue describing the finding (clear title, evidence,
    suggested fix if obvious) and give it its disposition in that same creation
    request:
    - a defect with evidence — the command and its output, a CI run id, or a
@@ -60,12 +64,12 @@ Instead:
      reproducible evidence yet) gets `needs-triage`, with that question in the
      body. Nothing triages these automatically; the Executor sees them through
      the `TRIAGE` line in `aiur status` and a wake after an hour.
-2. Reference the issue you're currently working on inside the new issue (e.g.,
+3. Reference the issue you're currently working on inside the new issue (e.g.,
    "surfaced while working on #N").
-3. Add a comment on your current issue with a link to the new issue (e.g.,
+4. Add a comment on your current issue with a link to the new issue (e.g.,
    "out-of-scope finding filed as #M").
 
-Keep the current PR focused on the originally-scoped change.
+Then continue your assignment. Keep the unrelated change out of your PR.
 
 ## Tooling environment
 

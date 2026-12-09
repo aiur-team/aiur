@@ -1,14 +1,15 @@
 defmodule Aiur.BuildQueue.ListCommands do
   @moduledoc false
-  alias Aiur.BuildQueue.{ListMutations, Model.Intent, Observer, QueueTriggers, Reconcile, Settings}
+  alias Aiur.BuildQueue.{ListMutations, Model.Intent, Observer, Offload, QueueTriggers, Reconcile, Settings}
 
   @spec prepare(map(), tuple()) :: {:ok, map(), list(), map(), [String.t()]} | {:error, term()}
   def prepare(state, command) do
+    state = Offload.with_snapshot(state)
     observations = Reconcile.observations(state)
 
     with {:ok, document, actions} <- edit(state.document, command, state.clock.()),
          {:ok, current_labels, missing} <- open_members(state, command) do
-      {actions, already_marked} = skip_existing_markers(actions, current_labels, state.settings)
+      {actions, already_marked} = skip_existing_markers(actions, current_labels, state)
       document = advance_generation(state, command, document, current_labels)
       document = record(state, document, actions, observations, current_labels)
       document = record_existing_markers(document, already_marked, current_labels, state)
@@ -20,7 +21,7 @@ defmodule Aiur.BuildQueue.ListCommands do
     with %{id: id} <- Enum.find(state.document.queues, &(&1.name == opts[:queue])),
          members = for(item <- state.document.items, item.queue_id == id, do: item.issue_id),
          true <- members != [] and Enum.all?(members, &(not Map.has_key?(current_labels, &1))),
-         true <- Enum.all?(members, &match?({:ok, %{open?: false, state_reason: "completed"}}, Observer.closure(state, &1))) do
+         true <- Offload.read(fn -> Enum.all?(members, &match?({:ok, %{open?: false, state_reason: "completed"}}, Observer.closure(state, &1))) end, false) do
       ListMutations.advance_generation(document, id)
     else
       _ -> document
@@ -29,14 +30,20 @@ defmodule Aiur.BuildQueue.ListCommands do
 
   defp advance_generation(_state, _command, document, _current_labels), do: document
 
-  defp skip_existing_markers(actions, labels, settings) do
-    marker = "#{settings.tracker.github.label_prefix}:queued"
+  defp skip_existing_markers(actions, labels, state) do
+    marker = "#{state.settings.tracker.github.label_prefix}:queued"
 
     Enum.split_with(actions, fn
-      {:mark, id} -> marker in (get_in(labels, [id, :labels]) || [])
+      {:mark, id} -> marker in (get_in(labels, [id, :labels]) || []) and not unmarked_last?(state, id)
       _ -> false
     end)
     |> then(fn {existing, remaining} -> {remaining, Enum.map(existing, &elem(&1, 1))} end)
+  end
+
+  # After an unmark, which may still be running, a listed marker proves nothing: write it again.
+  defp unmarked_last?(state, id) do
+    latest = state.document.intents |> Enum.reverse() |> Enum.find(&(&1.issue_id == id and &1.action in [:mark, :unmark]))
+    match?(%{action: :unmark}, latest) or (is_nil(latest) and MapSet.member?(Map.get(state, :cleared, MapSet.new()), id))
   end
 
   defp record_existing_markers(document, [], _current_labels, _state), do: document
@@ -61,6 +68,9 @@ defmodule Aiur.BuildQueue.ListCommands do
   @spec only_deferred_or_satisfied_marks?(list(), map(), String.t()) :: boolean()
   def only_deferred_or_satisfied_marks?(failures, observations, marker) do
     Enum.all?(failures, fn
+      {_action, _id, {:error, :in_flight}} ->
+        true
+
       {:mark, _id, {:error, :paced}} ->
         true
 
@@ -109,24 +119,27 @@ defmodule Aiur.BuildQueue.ListCommands do
   defp open_members(state, {:add, ids, _}) do
     max_age = Settings.observation_max_age_ms(state.settings)
 
-    case state.tracker.open_issue_labels(max_age) do
-      {:ok, labels, observed_at} ->
-        now = state.clock.()
-        missing = Enum.reject(ids, &Map.has_key?(labels, &1))
+    # A stale or unavailable observation treats every ID as not yet observed: queue it pending unless a closure read shows it closed.
+    {labels, missing} =
+      case listing(state, max_age) do
+        {:ok, labels, observed_at} ->
+          now = state.clock.()
+          if observed_at > now or now - observed_at > max_age, do: {%{}, ids}, else: {labels, Enum.reject(ids, &Map.has_key?(labels, &1))}
 
-        cond do
-          observed_at > now or now - observed_at > max_age -> {:error, :inputs_unavailable}
-          # The listing holds only open issues, so only a closure read tells a closed issue from one not yet polled.
-          Enum.any?(missing, &match?({:ok, %{open?: false}}, Observer.closure(state, &1))) -> {:error, :closed}
-          true -> {:ok, labels, missing}
-        end
+        _ ->
+          {%{}, ids}
+      end
 
-      _ ->
-        {:error, :inputs_unavailable}
-    end
+    # The listing holds only open issues, so only a closure read tells a closed issue from one not yet polled.
+    closed? = Offload.read(fn -> Enum.any?(missing, &match?({:ok, %{open?: false}}, Observer.closure(state, &1))) end, false)
+    if closed?, do: {:error, :closed}, else: {:ok, labels, missing}
   end
 
   defp open_members(_state, _command), do: {:ok, %{}, []}
+
+  # A second, later listing; a tracker that already outran the first read is not asked again.
+  defp listing(%{snapshot_read: :none}, _max_age), do: :none
+  defp listing(%{tracker: tracker}, max_age), do: Offload.read(fn -> tracker.open_issue_labels(max_age) end, :none, Offload.snapshot_wait_ms())
 
   defp intent({action, id}, observations, current_labels, state) do
     marker = "#{state.settings.tracker.github.label_prefix}:queued"

@@ -12,6 +12,7 @@ defmodule Aiur.Orchestrator.Dispatcher.HoldsAndAlerts do
   alias Aiur.Orchestrator.Dispatcher.Candidates
   alias Aiur.Orchestrator.Dispatcher.Capacity
   alias Aiur.Orchestrator.Dispatcher.CapacityConstraints
+  alias Aiur.Orchestrator.Dispatcher.Selection
   alias Aiur.Orchestrator.DispatchOutcome
   alias Aiur.Orchestrator.DispatchPolicy
   alias Aiur.Orchestrator.IssueSync.AttentionSnapshot
@@ -62,7 +63,8 @@ defmodule Aiur.Orchestrator.Dispatcher.HoldsAndAlerts do
       when is_list(issues) and is_function(trigger_fun, 0) and is_list(opts) do
     # An answer may arrive during the tracker fetch; admission must read the current local hold.
     state = Candidates.refresh_blocked_ticket_ids(state, Keyword.get(opts, :decision_store, Commands.default_store()))
-    state = MachineGrant.report_demand(state, issues)
+    state = Selection.observe_candidates(state, issues)
+    state = MachineGrant.report_demand(state, Enum.reject(issues, &Selection.cooling_down?(state, &1)))
 
     # Constraints are re-sampled every tick, so a stale gate never lingers in
     # `status` after the condition clears.

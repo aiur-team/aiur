@@ -1,7 +1,7 @@
 defmodule Aiur.Accounts do
   @moduledoc "Machine-local harness accounts and pure account selection."
 
-  alias Aiur.Accounts.{Availability, EnvKey, SessionMove}
+  alias Aiur.Accounts.{Availability, EnvKey, Identity, SessionMove}
   alias Aiur.Machine.Yaml, as: MachineYaml
 
   @registry "machine"
@@ -78,8 +78,30 @@ defmodule Aiur.Accounts do
     end
   end
 
+  @doc "`Aiur.Accounts.Identity.duplicates/2`, for callers outside this component."
+  @spec duplicates([map()], (String.t() -> [String.t()])) :: %{{String.t(), String.t()} => String.t()}
+  defdelegate duplicates(accounts, preferred), to: Identity
+
+  @doc "`agent.accounts.<harness>` (Claude when nil), one name per login."
   @spec configured_names(String.t() | nil) :: [String.t()]
   def configured_names(harness \\ nil) do
+    case declared_names(harness) do
+      [_, _ | _] = names -> Identity.unique(names, list(harness || "claude"))
+      names -> names
+    end
+  end
+
+  @doc "The registered `names` that polling and selection may use, one per login."
+  @spec usable_names(String.t(), [String.t()], (String.t() -> [map()])) :: [String.t()]
+  def usable_names(harness, names, list_fun \\ &list/1) do
+    accounts = list_fun.(harness)
+    registered = MapSet.new(accounts, & &1.name)
+    Identity.selectable(harness, Enum.filter(names, &MapSet.member?(registered, &1)), accounts)
+  end
+
+  @doc "`agent.accounts.<harness>` exactly as configured."
+  @spec declared_names(String.t() | nil) :: [String.t()]
+  def declared_names(harness) do
     case Aiur.Config.settings() do
       {:ok, %{agent: %{accounts: accounts}}} when is_map(accounts) ->
         if harness do
@@ -96,12 +118,12 @@ defmodule Aiur.Accounts do
   end
 
   @spec select(String.t(), [String.t()], String.t(), map()) :: {:ok, String.t()} | {:error, term()}
-  def select(harness, candidates, mode, usage) when mode in ["balance", "priority", "headroom"] do
+  def select(harness, candidates, mode, usage) when mode in ["balance", "priority", "headroom", "smart"] do
     candidates = Availability.skip_unavailable(harness, candidates)
 
     case mode do
       "priority" -> select_priority(candidates, usage)
-      _balance_or_headroom -> select_balance(candidates, usage)
+      _balance_headroom_or_smart -> select_balance(candidates, usage)
     end
   end
 
@@ -229,7 +251,7 @@ defmodule Aiur.Accounts do
   end
 
   defp has_usage?(reading) when is_map(reading),
-    do: is_number(Map.get(reading, "seven_day")) or is_number(Map.get(reading, "five_hour"))
+    do: Enum.any?(["seven_day", "five_hour", "monthly"], &is_number(reading[&1]))
 
   defp has_usage?(_unknown), do: false
 
@@ -248,10 +270,12 @@ defmodule Aiur.Accounts do
 
   defp rank(%{"seven_day" => week, "five_hour" => five}) when is_number(week) and is_number(five), do: {0, week, five}
   defp rank(%{"seven_day" => week}) when is_number(week), do: {0, week, 101}
+  defp rank(%{"monthly" => month} = reading) when is_number(month), do: {0, month, reading["five_hour"] || 101}
   defp rank(_unknown), do: {1, 101, 101}
 
   defp below_limit?(%{"seven_day" => week}) when is_number(week) and week >= 100, do: false
   defp below_limit?(%{"five_hour" => five}) when is_number(five) and five >= 100, do: false
+  defp below_limit?(%{"monthly" => month}) when is_number(month) and month >= 100, do: false
   defp below_limit?(_unknown), do: true
   defp at_limit?(reading), do: not below_limit?(reading)
 

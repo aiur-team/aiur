@@ -116,7 +116,7 @@ defmodule Aiur.Orchestrator.Status.PollCountdownTest do
     )
 
     orchestrator_name = Module.concat(__MODULE__, :PollCadenceProgressionOrchestrator)
-    {:ok, pid} = Orchestrator.start_link(name: orchestrator_name)
+    {:ok, pid} = Orchestrator.start_link(name: orchestrator_name, initial_poll?: false)
 
     on_exit(fn ->
       if Process.alive?(pid) do
@@ -124,42 +124,30 @@ defmodule Aiur.Orchestrator.Status.PollCountdownTest do
       end
     end)
 
+    handler = make_ref()
+    event = [:aiur, :orchestrator, :dispatch_cycle, :stop]
+    :ok = :telemetry.attach(handler, event, &__MODULE__.notify_poll_completed/4, {pid, self()})
+    on_exit(fn -> :telemetry.detach(handler) end)
+
+    # Observe the first completed poll before reading its countdown.
+    send(pid, :tick)
+    assert_receive :poll_completed, 15_000
+
     assert %{
              polling: %{
                checking?: false,
                effective_interval_ms: 5_000,
+               next_poll_in_ms: due_in_ms,
                idle_backoff: %{active?: false, factor: 5.0}
              }
-           } =
-             wait_for_snapshot(
-               pid,
-               fn
-                 # A base-interval schedule with a real next-due countdown only
-                 # appears once the first full poll cycle has completed — the
-                 # freshly-started daemon has observed no idleness yet, so it
-                 # schedules the base interval (#2138). Matching on the
-                 # countdown (the init state reports the same interval with a
-                 # ~0 countdown) makes the manual cycle below deterministically
-                 # the second one.
-                 %{
-                   polling: %{
-                     checking?: false,
-                     effective_interval_ms: 5_000,
-                     next_poll_in_ms: due_in_ms
-                   }
-                 }
-                 when is_integer(due_in_ms) and due_in_ms > 0 and due_in_ms <= 5_000 ->
-                   true
+           } = GenServer.call(pid, :snapshot)
 
-                 _ ->
-                   false
-               end,
-               500
-             )
+    assert due_in_ms in 1..5_000
 
     # A second full cycle: one idle cycle has been observed, so the widened
     # cadence is now eligible.
     send(pid, :run_poll_cycle)
+    assert_receive :poll_completed, 15_000
 
     assert %{
              polling: %{
@@ -167,18 +155,7 @@ defmodule Aiur.Orchestrator.Status.PollCountdownTest do
                effective_interval_ms: 25_000,
                idle_backoff: %{active?: true, factor: 5.0}
              }
-           } =
-             wait_for_snapshot(
-               pid,
-               fn
-                 %{polling: %{checking?: false, effective_interval_ms: 25_000}} ->
-                   true
-
-                 _ ->
-                   false
-               end,
-               500
-             )
+           } = GenServer.call(pid, :snapshot)
   end
 
   test "orchestrator poll cycle resets next refresh countdown after a check" do

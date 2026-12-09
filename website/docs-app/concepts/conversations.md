@@ -267,17 +267,50 @@ The daemon needs Node.js 22.18 or later on its PATH.
    `{"amount":"1.00","currency":"USD"}`. This is the [ticket spend-cap API](/guide/dashboard-and-telemetry#per-ticket-spend-caps).
 3. Send the first worker message to the returned `messages` URL with `POST`
    and `{"text":"…","message_id":"host-message-id"}`. Aiur queues it in the worker
-   message store. It can be sent while held or after release. Use a stable
-   `message_id` when retrying.
+   message store. It can be sent while held or after release. Once the
+   conversation is `releasing` or `released`, a message needs a cap that is not
+   exhausted: an exhausted cap returns 409 `spend_cap_exhausted` and a missing
+   cap returns 409 `spend_cap_required`. Use a stable `message_id` when retrying.
 4. `POST` to the returned `release` URL. With a cap in place, Aiur makes the
    issue eligible for normal dispatch and returns 200. Repeated releases return
    the same `released` status without requeueing. The release reports 409
-   while the cap is missing.
+   while the cap is missing. A successful release wakes the Executor once with
+   `executor.agent_conversation.started`.
 
 `GET` the returned `status_url` for `held`, `releasing`, `released`, or `expired`.
 `releasing` means Aiur admitted the release and a client retry can finish an
 interrupted tracker write. `released` means queued for normal dispatch. Read the
 returned `ticket_status` URL for worker state and `thread` for the transcript.
+
+### Settling a reservation
+
+An idle or status read is a snapshot, not a fence, and deleting a cap removes
+the fence. To be sure no later turn runs without a new reservation, settle the cap:
+
+1. Set the cap with an opaque `reservation_id` (1–128 letters, digits, or `._:-`):
+   `PUT` `{"amount":"1.00","currency":"USD","reservation_id":"res-1"}`.
+2. When the worker is idle, `POST` `{"reservation_id":"res-1"}` to the
+   `spend_cap` URL plus `/settle`. The response has `state: "settled"`,
+   `settled_at`, and the frozen `spent_amount` to settle against. A repeat
+   returns the same record.
+3. For another turn, `PUT` a cap with a different `reservation_id`. Spend counts
+   the whole ticket, so `amount` is the settled spend plus the new budget.
+
+A settled cap fences dispatch and every reactivation path: worker messages from
+any client, voice, and the outbox. Held conversation messages and releases
+return 409 `spend_cap_settled`. If a turn admitted just before the settle
+starts anyway, Aiur stops it.
+
+`DELETE` on a settled cap returns 409 `spend_cap_settled`. A `PUT` without a new
+`reservation_id` returns 409 `fresh_reservation_required`.
+
+Settle returns 409 `agent_running` during a turn, 409 `reservation_mismatch` for
+another reservation's id (the id is optional), and 503 while spend or the store
+is unavailable; retry later. An exhausted cap is already fenced and is returned unchanged.
+
+Like every cap, the fence follows the spend-cap store's ten-minute outage rule:
+if the store cannot load for ten minutes, Aiur alerts and dispatch proceeds
+until it recovers.
 
 A hold expires after
 [`held_conversation_ttl_seconds`](/reference/configuration-daemon#top-level)

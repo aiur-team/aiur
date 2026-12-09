@@ -245,6 +245,12 @@ An answer resumes only a pause that waits for input (a self-pause, a worker-repo
 
 It does not lift an operator, label, or global pause, or an automatic hold such as `ci_wait`, `blocker_dependency`, `github_budget_hold`, or `before_run_failure`. Those holds resume when their condition clears, or when you resume them explicitly.
 
+A transient `before_run_failure` pause (a failing or timed-out hook) is retried after 2, 10 and 30 minutes, then hourly. `aiur agents` and `aiur status` show the failing step, exit status and next retry.
+
+A deterministic failure, such as the strict skill gate, skips that ladder. Aiur raises one Command, posts one comment and adds an `agent:blocked` label; `aiur status` shows `blocked: <reason>`. It retries when config, skills or labels change, or the Command is answered.
+
+The third failure, or a due retry blocked for 30 minutes, raises one attention with the step and output tail. Retries continue, wait while the run is paused, and resolve the attention once preflight passes.
+
 ### Operator workflow
 
 ```text
@@ -452,10 +458,9 @@ The agent never self-merges.
   and `reset_at`. The next committed dispatch, a retry for any other reason, or
   a released claim resolves it.
 
-## Runtime reason labels
+## Workflow labels and waiting reasons
 
-One workflow state label accompanies runtime reason labels, which writers clear
-when their condition clears, teardown runs (except `blocked`), or CI transitions.
+GitHub holds one workflow state label per ticket, plus any applicable operator or queue markers.
 
 | Label | Meaning | Transition that sets it |
 | --- | --- | --- |
@@ -472,16 +477,21 @@ when their condition clears, teardown runs (except `blocked`), or CI transitions
 | `agent:paused` | Existing workflow state is suppressed from dispatch | Operator adds or removes the pause override |
 | `agent:parked` | Ticket is deliberately held outside normal dispatch | Operator parks the ticket |
 | `agent:queued` | Ticket is waiting in an explicit build queue | Build queue adds or removes the queue marker |
+
+The dashboard, `aiur status` and Stream Deck show waiting reasons from the ticket
+ledger, which restores local transition evidence after restart and uses held CI
+and dependency facts.
+
+| Display name | Meaning | Source |
+| --- | --- | --- |
 | `agent:rate-limit-fallback` | A provider fallback was selected for the ticket | Rate-limit fallback routing selects another provider |
 | `agent:merge-queued` | Approved PR is waiting in the merge queue | CI poll observes a merge queue entry; cleared on the next CI transition, including a pass |
 | `agent:ci-red` | Required checks failed or the PR conflicts | CI outcome is failing or conflicting |
 | `agent:paused-usage-limit` | Paused by provider usage limits | Worker pause reason is provider limited |
 | `agent:paused-decision` | Waiting for an operator decision | Worker waits for human input |
 | `agent:paused-agent` | Agent requested a cooperative pause | Worker pause reason is agent pause request |
-| `agent:retrying` | Waiting out a failure back-off | Retry engine schedules a retry after a failure; cleared when the retry fires (continuation retries are not labelled) |
-| `agent:blocked` | Waiting on a dependency | Issue sync observes an open `blocked_by` dependency; removed when the dependency clears |
+| `agent:retrying` | Waiting out a failure back-off | Retry engine schedules a retry after a failure; cleared when the retry fires (continuation retries have no failure back-off) |
+| `agent:blocked` | Waiting on a dependency | An open `blocked_by` dependency |
 | `agent:handed-off` | Another owner holds the workspace (another Aiur instance, or a runner still exiting) | Dispatch waits on another owner's workspace lease; cleared when the lease is released |
 
-There is exactly one workflow state label per ticket. Reason labels are
-orthogonal modifiers, so do not include them in workflow `active_states`
-lists.
+Use workflow states in `active_states`. The waiting reason names are for display.

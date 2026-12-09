@@ -149,8 +149,11 @@ and free `304` responses do not contribute to that alert.
 
 The ticket ownership refs (`refs/aiur/owners/<ticket>`) add two callers:
 
-- `ownership_ref_read`: single-ref reads and the paged `list_owned` listing, one GraphQL point per page of 100 refs. Never cached, since a cached owner would defeat the compare-and-set.
+- `ownership_ref_read`: single-ref reads (one GraphQL point, never cached, since a cached owner would defeat the compare-and-set; a transient `Something went wrong` error is tried up to three times, including a write's re-read, but not the push fence's check) and the `list_owned` listing.
+- A single-ref read still failing with a server error (`Something went wrong` or a 5xx) is answered through REST: three uncached Core requests (repository, ref, `owner.json`), or two when there is no ref.
+- With ownership on, each poll lists once with a conditional REST `git/matching-refs` request. A `304` is free and reuses the held records. When any ref moved, the poll costs one Core request plus one GraphQL read per 100 refs.
 - `ownership_ref_write`: the git object REST calls and the `updateRefs` compare-and-set. A write refused with a GraphQL `errors` result or a 422 while the ref is unchanged is retried up to three times, each costing one re-read and one `updateRefs`.
+- Lease heartbeats use both callers: one read and one write (three git object calls plus `updateRefs`) per running ticket every 15 minutes, made only when half of the 30-minute lease is left. The per-minute renewal check itself makes no GitHub call.
 - Automatic gateway placement uses the same ownership write caller to assign an absent or released ref with the already observed before-OID.
 - Neither caller is a leader-fenced repo-global write.
 
@@ -196,6 +199,9 @@ Agents hold the bot PAT; the daemon under App auth holds an installation token.
 Those credentials have separate GitHub windows. Agent calls from local instances
 sharing the bot PAT now share that credential's budget through the daemon broker;
 the daemon's App pool remains separate.
+
+Under `tracker.github.publication: daemon` agents hold no PAT. Their governed
+`gh` reads are anonymous and meter against GitHub's anonymous Core allowance.
 
 Caller rows prefixed with `agent-shell:gh` are worker commands. With App auth, their spend belongs to the bot PAT's window. The resource ranking groups observed callers across credentials, so read those rows alongside the credential windows.
 

@@ -15,4 +15,15 @@ defmodule Aiur.ControlCLI.OptimisticReasonTest do
     assert Reasons.format_reason({:max_concurrent_agents_reached, %{used: 8, active: 0, paused_holds: 8, limit: 8, max: 8}}) ==
              "max concurrent agents reached: 8 of 8 slots used (0 active, 8 held by paused entries; binding: configured cap=8)"
   end
+
+  test "sampled capacity deferral omits age when the daemon timestamp is unavailable" do
+    detail = %{occupied: 4, effective: 4, configured: 8, session_max: 8}
+
+    reason = Reasons.format_reason({:redispatch_deferred, {:max_concurrent_agents_reached, detail}})
+
+    assert reason ==
+             "redispatch deferred at effective ceiling=4 (4 occupied; configured max=8; session max=8); it clears when an agent slot is free"
+
+    refute reason =~ "sampled="
+  end
 end

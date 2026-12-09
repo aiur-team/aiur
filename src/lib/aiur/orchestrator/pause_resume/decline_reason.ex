@@ -36,9 +36,8 @@ defmodule Aiur.Orchestrator.PauseResume.DeclineReason do
   def resume_decline_reason(:executor_owned, _issue, _state, _opts), do: :ticket_executor_owned
   def resume_decline_reason(:design_required, _issue, _state, _opts), do: :ticket_design_required
   def resume_decline_reason(:spend_cap_exhausted, _issue, _state, _opts), do: :ticket_spend_cap_exhausted
+  def resume_decline_reason(:spend_cap_settled, _issue, _state, _opts), do: :ticket_spend_cap_settled
   def resume_decline_reason(:spend_cap_unavailable, _issue, _state, _opts), do: :ticket_spend_cap_unavailable
-  def resume_decline_reason({:foreign_owner, label}, _issue, _state, _opts), do: {:foreign_ticket_owned, label}
-  def resume_decline_reason(:foreign_owner, _issue, _state, _opts), do: :foreign_ticket_owned
 
   def resume_decline_reason(reason, issue, _state, _opts)
       when reason in [:inactive_state, :no_agent_work_state, :terminal_state],
@@ -56,13 +55,12 @@ defmodule Aiur.Orchestrator.PauseResume.DeclineReason do
   def resume_decline_reason(:already_running, _issue, _state, _opts), do: :already_claimed
   def resume_decline_reason(:auto_resume_pending, _issue, _state, _opts), do: :auto_resume_pending
   def resume_decline_reason(:retry_backoff, _issue, _state, _opts), do: :dispatch_retry_scheduled
+  def resume_decline_reason(:claim_churn_backoff, _issue, _state, _opts), do: :claim_churn_backoff
   def resume_decline_reason(:dispatch_pending, _issue, _state, _opts), do: :already_claimed
   def resume_decline_reason(:model_fallback_waiting, _issue, _state, _opts), do: :all_model_backends_limited
   def resume_decline_reason(:workspace_ownership_waiting, _issue, _state, _opts), do: :workspace_ownership_waiting
   def resume_decline_reason(:workspace_bootstrap_failure, _issue, _state, _opts), do: :workspace_bootstrap_failure
   def resume_decline_reason(:claimed_without_runtime, _issue, _state, _opts), do: :already_claimed
-
-  def resume_decline_reason(:state_capacity, issue, _state, _opts), do: {:state_concurrency_limit_reached, DispatchPolicy.normalize_issue_state(issue.state)}
 
   def resume_decline_reason(:queue_set_order, issue, state, _opts), do: QueueSetSlots.waiting(issue.id, state)
   def resume_decline_reason(:optimistic_share, _issue, state, _opts), do: {:optimistic_share, OptimisticSlots.status(state)}

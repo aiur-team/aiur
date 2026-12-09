@@ -288,7 +288,7 @@ defmodule Aiur.ProviderMeterRefresh do
 
   # Read from config, not `HeadroomDispatch.enabled?/0`: accounting may not depend on the coding agent.
   defp headroom_selection? do
-    match?({:ok, %{agent: %{account_selection: "headroom"}}}, Config.settings())
+    match?({:ok, %{agent: %{account_selection: selection}}} when selection in ["headroom", "smart"], Config.settings())
   rescue
     _error -> false
   catch

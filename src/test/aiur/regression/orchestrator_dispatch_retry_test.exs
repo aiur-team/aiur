@@ -128,15 +128,6 @@ defmodule Aiur.Regression.OrchestratorDispatchRetryTest do
       assert Orchestrator.read_load(nil) == :unavailable
     end
 
-    test "per-state slot limit gates same-state dispatch" do
-      write_workflow_file!(Workflow.workflow_file_path(), max_concurrent_agents_by_state: %{"rework" => 1})
-      rework = running_entry("d4-active", "D4A", :working) |> put_in([:issue, Access.key(:state)], "rework")
-      state = base_state(max_concurrent_agents: 3, running: %{"d4-active" => rework})
-
-      refute Orchestrator.should_dispatch_issue_for_test(issue("d4-rework", "rework"), state)
-      assert Orchestrator.should_dispatch_issue_for_test(issue("d4-todo", "todo"), state)
-    end
-
     test "a claimed issue is not a dispatch candidate" do
       state = base_state(claimed: MapSet.new(["d5"]))
       refute Orchestrator.dispatch_candidate_for_test(issue("d5"), state)

@@ -8,11 +8,13 @@ defmodule Aiur.Orchestrator.Dispatcher.Selection do
 
   import Aiur.Orchestrator.PauseGuard, only: [effective_paused?: 1]
 
-  alias Aiur.Issue
+  alias Aiur.{Issue, Signal}
   alias Aiur.Orchestrator.{AuthorizationDecline, DependencyGate, DispatchBatch, DispatchCandidates, DispatchPolicy, MachineGrant, Slots, State, StatusReport, TrackerTasks}
-  alias Aiur.Orchestrator.Dispatcher.{Candidates, Launch}
+  alias Aiur.Orchestrator.Dispatcher.{Candidates, Launch, RebaseRework}
 
   @recent_selections 10
+  @selection_failure_limit 3
+  @selection_cooldown_passes 3
 
   @spec choose(State.t(), [Issue.t()], keyword()) :: State.t()
   def choose(state, issues, opts) do
@@ -24,8 +26,37 @@ defmodule Aiur.Orchestrator.Dispatcher.Selection do
 
     held_reasons = for issue <- held, do: {issue, Map.get(state.dispatch_declines, issue.id, :dependency)}
     skipped = Map.new(held_reasons ++ deferred, fn {issue, reason} -> {issue.id, {issue, reason}} end)
-    batch = %{active: active, terminal: terminal, initial?: state.initial_dispatch_cycle == true, index: 0, skipped: skipped, retry: []}
+    batch = %{active: active, terminal: terminal, initial?: state.initial_dispatch_cycle == true, index: 0, skipped: skipped, retry: [], failed: MapSet.new()}
     choose_in_order(state, candidates, opts, batch)
+  end
+
+  @doc false
+  @spec observe_candidates(State.t(), [Issue.t()]) :: State.t()
+  def observe_candidates(state, issues) do
+    inputs = for issue <- issues, Map.has_key?(state.dispatch_selection_failures, issue.id), into: %{}, do: {issue.id, selection_input(issue)}
+    {failures, ended} = Map.split_with(state.dispatch_selection_failures, fn {id, failure} -> Map.get(inputs, id) == failure.input end)
+    Enum.each(ended, fn {_id, failure} -> resolve_selection_alert(failure, "The ticket status or its eligibility for dispatch changed.") end)
+    %{state | dispatch_selection_failures: failures}
+  end
+
+  @doc false
+  @spec first_ready_candidate(State.t(), [Issue.t()]) :: {State.t(), Issue.t() | nil}
+  def first_ready_candidate(state, []), do: {state, nil}
+
+  def first_ready_candidate(state, [issue | rest]) do
+    case apply_cooldown(state, issue) do
+      {state, :ready} -> {state, issue}
+      {state, {:skip, _reason}} -> first_ready_candidate(state, rest)
+    end
+  end
+
+  @doc false
+  @spec cooling_down?(State.t(), Issue.t()) :: boolean()
+  def cooling_down?(state, issue) do
+    case Map.get(state.dispatch_selection_failures, issue.id) do
+      %{input: input, skips_left: left} when left > 0 -> input == selection_input(issue)
+      _ -> false
+    end
   end
 
   @doc "Checks whether recovery would overtake a higher-priority dispatch attempt."
@@ -34,7 +65,7 @@ defmodule Aiur.Orchestrator.Dispatcher.Selection do
     higher_attempt_pending?(state, issue) or
       (TrackerTasks.running?(state, :dispatch_poll) and
          Enum.any?(state.last_polled_issues, fn {_id, waiting} ->
-           higher_priority?(waiting, issue) and DispatchPolicy.should_dispatch_issue?(DependencyGate.cached_issue(waiting), state)
+           higher_priority?(waiting, issue) and not cooling_down?(state, waiting) and DispatchPolicy.should_dispatch_issue?(DependencyGate.cached_issue(waiting), state)
          end))
   end
 
@@ -98,6 +129,26 @@ defmodule Aiur.Orchestrator.Dispatcher.Selection do
   end
 
   defp attempt(state, issue, rest, opts, batch) do
+    case apply_cooldown(state, issue) do
+      {state, :ready} -> try_dispatch(state, issue, rest, opts, batch)
+      {state, {:skip, reason}} -> choose_in_order(state, rest, opts, note_skip(batch, issue, {:selection_cooldown, reason}))
+    end
+  end
+
+  defp apply_cooldown(state, issue) do
+    input = selection_input(issue)
+
+    case Map.get(state.dispatch_selection_failures, issue.id) do
+      %{input: ^input, skips_left: left, reason: reason} = failure when left > 0 ->
+        failures = Map.put(state.dispatch_selection_failures, issue.id, %{failure | skips_left: left - 1})
+        {%{state | dispatch_selection_failures: failures}, {:skip, reason}}
+
+      _ ->
+        {state, :ready}
+    end
+  end
+
+  defp try_dispatch(state, issue, rest, opts, batch) do
     {state, decision} = Launch.recover_orphaned_claim(state, issue, batch.active, batch.terminal)
 
     case decision do
@@ -130,9 +181,54 @@ defmodule Aiur.Orchestrator.Dispatcher.Selection do
       choose_in_order(state, retry ++ rest, opts, %{batch | skipped: Map.delete(skipped, issue.id), retry: []})
     else
       reason = Map.get(state.dispatch_declines, issue.id) || get_in(state.retry_attempts, [issue.id, :delay_type]) || :unknown
-      choose_in_order(state, rest, opts, note_skip(batch, issue, reason))
+      {state, batch} = record_failed_selection(state, issue, reason, batch)
+      choose_in_order(state, rest, opts, batch)
     end
   end
+
+  defp record_failed_selection(state, issue, reason, batch) do
+    if MapSet.member?(batch.failed, issue.id) do
+      {state, note_skip(batch, issue, reason)}
+    else
+      prior = Map.get(state.dispatch_selection_failures, issue.id)
+      count = if prior, do: prior.count + 1, else: 1
+      if count == @selection_failure_limit, do: emit_selection_stalled(issue, reason)
+
+      skips_left = if count >= @selection_failure_limit, do: @selection_cooldown_passes, else: 0
+      failure = %{identifier: issue.identifier, input: selection_input(issue), count: count, skips_left: skips_left, reason: reason}
+      state = %{state | dispatch_selection_failures: Map.put(state.dispatch_selection_failures, issue.id, failure)}
+      batch = %{batch | failed: MapSet.put(batch.failed, issue.id)}
+      skip = if skips_left > 0, do: {:selection_cooldown, reason}, else: reason
+      {state, note_skip(batch, issue, skip)}
+    end
+  end
+
+  defp selection_input(issue), do: {issue.state, Enum.sort(issue.labels)}
+
+  defp emit_selection_stalled(issue, reason) do
+    Signal.agent_alert(
+      selection_alert_topic(issue.identifier),
+      "Ticket #{issue.identifier} was selected #{@selection_failure_limit} times without starting.",
+      issue: issue.identifier,
+      reason: "Last decline: #{AuthorizationDecline.render(reason)}. Observed state: #{issue.state}.",
+      needs_attention: true,
+      severity: "warning",
+      event_source: :system
+    )
+  end
+
+  defp resolve_selection_alert(%{count: count, identifier: identifier}, reason) when count >= @selection_failure_limit do
+    Signal.agent_alert(selection_alert_topic(identifier) <> ".resolved", "Dispatch selection hold cleared for #{identifier}.",
+      issue: identifier,
+      reason: reason,
+      needs_attention: false,
+      event_source: :system
+    )
+  end
+
+  defp resolve_selection_alert(_failure, _reason), do: :ok
+
+  defp selection_alert_topic(identifier), do: "ticket.#{identifier}.agent.attention.dispatch-selection-stalled"
 
   defp note_skip(batch, _issue, nil), do: batch
   defp note_skip(batch, issue, :already_running), do: %{batch | skipped: Map.delete(batch.skipped, issue.id)}
@@ -175,7 +271,7 @@ defmodule Aiur.Orchestrator.Dispatcher.Selection do
     case MachineGrant.acquire(id, MachineGrant.feature(issue), ordered_locally?) do
       :ok ->
         case start.() do
-          %{running: %{^id => _entry}} = next -> record_start(next, issue, opts)
+          %{running: %{^id => entry}} = next -> next |> note_rebase_start(entry, issue) |> record_start(issue, opts)
           next -> next
         end
 
@@ -184,7 +280,15 @@ defmodule Aiur.Orchestrator.Dispatcher.Selection do
     end
   end
 
+  # A failed reactivation leaves its parked entry in `running` with no worker.
+  defp note_rebase_start(state, %{pid: pid}, issue) when is_pid(pid), do: RebaseRework.started(state, issue)
+  defp note_rebase_start(state, _entry, _issue), do: state
+
   defp record_start(state, chosen, opts) do
+    {failure, failures} = Map.pop(state.dispatch_selection_failures, chosen.id)
+    resolve_selection_alert(failure, "The ticket started a worker.")
+    state = %{state | dispatch_selection_failures: failures}
+
     cond do
       skipped = opts[:dispatch_skips] ->
         record_selection(state, chosen, Map.values(skipped))
@@ -211,7 +315,8 @@ defmodule Aiur.Orchestrator.Dispatcher.Selection do
     next
   end
 
-  defp higher_priority?(issue, other), do: DispatchPolicy.priority_rank(issue.priority) < DispatchPolicy.priority_rank(other.priority)
+  defp higher_priority?(issue, other), do: attempt_rank(issue) < attempt_rank(other)
+  defp attempt_rank(issue), do: {RebaseRework.rank(issue), DispatchPolicy.priority_rank(issue.priority)}
 
   defp schedule_startup_todo_alert(state, issue, %{initial?: true} = batch) do
     if DispatchPolicy.normalize_issue_state(issue.state) == "todo" do

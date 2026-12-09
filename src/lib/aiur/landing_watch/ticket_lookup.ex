@@ -19,6 +19,10 @@ defmodule Aiur.LandingWatch.TicketLookup do
     end
   end
 
+  @doc "The ticket's state, for a caller that already knows its number."
+  @spec ticket(String.t(), keyword()) :: {:ok, String.t(), String.t(), boolean(), boolean()} | {:error, term()}
+  def ticket(issue, opts), do: lookup(issue, opts)
+
   @spec same_repo?(map()) :: boolean()
   def same_repo?(%{state: "OPEN", rest: %{} = pr}),
     do: is_binary(ReviewPolicy.ticket_ref(pr, get_in(pr, ["base", "repo", "full_name"])))

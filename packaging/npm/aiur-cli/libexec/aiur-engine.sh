@@ -62,7 +62,7 @@ die() {
 engine_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 engine_source="${BASH_SOURCE[0]}"
 # Missing siblings fail here by path, not later as "command not found".
-AIUR_ENGINE_MODULES="identity oneshot webhook_doctor dotenv run crash-evidence container processes reap instance session remote remote_request_id remote_all project fleet_pause gateway gateway_enroll node_name control control_reply_bounds workflows commands command_request question_answers executor_commands executor_thread notify report_commands test-private-state lifecycle restart restart_build restart_rollback release_keeper handoff upgrade pre_pr history ticket usage capacity voice"
+AIUR_ENGINE_MODULES="identity oneshot webhook_doctor dotenv run crash-evidence container processes reap instance session remote remote_request_id remote_all project fleet_pause gateway gateway_enroll node_name control busy control_reply_bounds workflows commands command_request question_answers executor_commands executor_thread notify report_commands test-private-state lifecycle restart restart_build restart_rollback release_keeper handoff upgrade pre_pr history ticket usage capacity voice"
 for __aiur_engine_module in $AIUR_ENGINE_MODULES; do
   [ -f "$engine_dir/engine/$__aiur_engine_module.sh" ] ||
     die "missing engine module: $engine_dir/engine/$__aiur_engine_module.sh"
@@ -78,7 +78,7 @@ Usage: aiur [--interactive] [--no-dashboard] [--executor] [--pause] [--max-agent
        aiur init [--force]   scaffold .aiur/config (interactive setup wizard)
        aiur skills install  link skills for Claude and Codex
        aiur token create <name> [--scope read|write] | list | revoke <name>  manage machine credentials
-       aiur usage [<provider>] [--json]  show usage (or use 'usage codex --refresh')
+       aiur usage [<provider>] [--json] [--summary]  per-account usage (or 'usage codex --refresh')
        aiur capacity report --since <date> [--json]  capacity policy metrics since a date
        aiur login <harness> <name> [--dir <path>]  sign in to a supported backend account
        aiur accounts [<harness>] [--json]  list registered accounts
@@ -86,7 +86,7 @@ Usage: aiur [--interactive] [--no-dashboard] [--executor] [--pause] [--max-agent
        aiur --bg [--no-dashboard] [--executor] [--debug]   start detached; dashboard on unless suppressed
        aiur ci-report FILE   submit local CI retry or flake repair evidence
        aiur stop             stop the running session
-       aiur restart [--keep-agents] [--no-build] [run flags]  prepare the build, stop, start again (detached)
+       aiur restart [--keep-agents [--allow-plain-fallback]] [--no-build] [run flags]  prepare the build, stop, start again (detached)
        aiur status [--handoff [--json]]  show agent status or last handoff
        aiur agents [--json]   show each agent's state + current activity
        aiur command [cancel <pending-id> | <decision-id> [--option id|--custom-response text [--relayed --quote words]]]  list, show, answer, or cancel a pending Command
@@ -135,7 +135,7 @@ Usage: aiur [--interactive] [--no-dashboard] [--executor] [--pause] [--max-agent
        aiur voice transcripts [<conversation_id>] [--target <ticket>|executor] [--limit N] [--json]
        aiur analytics [--range run|full] [--since <ISO-8601>] [--until <ISO-8601>] [--build-order <id>] [--json]
        aiur github-cost [--budget graphql|core|all] [--format auto|table|records] [--json]  deprecated; rank GitHub API spend by call site
-       aiur workflows list | start <type> <ticket-id> | show <ticket-id>
+       aiur workflows list | instances | start <type> <ticket-id> [--skip <stages>] | show <ticket-id>
        aiur experiments list [--status <status>] [--kind before_after|ab] [--json]
        aiur experiments abandon <id> --reason <text> --confirm [--json]
        aiur experiments show <id> [--json] | freeze <id> [--window before|after|observation] [--reason <text>] [--json]
@@ -223,9 +223,9 @@ aiur_engine_main() {
   aiur_parse_remote_flags "$@" || return $?
   aiur_project_args "$@" || return $? && set -- "${AIUR_ARGS[@]+"${AIUR_ARGS[@]}"}"
   local cmd="${1:-}"
-  # Names the running subcommand in control-RPC diagnostics so a failure says
-  # which command failed instead of a generic "control rpc" (#1684).
+  # Names the subcommand in control-RPC diagnostics, not a generic "control rpc" (#1684).
   AIUR_CONTROL_COMMAND="${cmd:-run}"
+  if gateway_reconciled_command "$@"; then run_gateway_reconciled "$@"; return $?; fi
   if [ -n "${AIUR_REMOTE_INSTANCE:-}" ]; then
     validate_remote_instance_name || return $?
     ensure_gateway_grants_local "$@" || return $?

@@ -190,7 +190,10 @@ Peer targets must be pinned and have reported their daemon key and the current r
    run `aiur resume` on both, then use a controlled ticket eligible under the local prefix with a foreign
    durable owner to confirm dispatch declines it with `ownership_not_owner`.
 
+5. Retire the split prefixes. A claim is a 30-minute lease that another gateway reclaims once it expires ([`instance.ownership`](/reference/configuration-daemon)). For one release, under `github`, another prefix's active state label still holds an unleased ticket (`human:todo` does not). Then move state labels to the shared prefix (`nuc:todo` to `agent:todo`) and delete the old family.
+
 To roll back, drain and pause dispatch, set `instance.ownership: off` on both
 daemons, and restore the previous roles and ignore entries. Restart both
-daemons before resuming dispatch. Existing ownership refs remain in GitHub
+daemons before resuming dispatch: with `off`, no ownership label keeps a second
+machine away. Existing ownership refs remain in GitHub
 and can be checked with a dry run before enabling ownership again.

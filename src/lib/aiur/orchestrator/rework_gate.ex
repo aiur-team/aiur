@@ -469,7 +469,7 @@ defmodule Aiur.Orchestrator.ReworkGate do
   end
 
   defp raise_rework_attempt_attention(%State{} = state, issue_id, head_sha, opts) do
-    if is_binary(head_sha) and not State.rework_attempt_alerted?(state, issue_id, head_sha) do
+    if not Keyword.get(opts, :defer_rework_attempt_attention, false) and is_binary(head_sha) and not State.rework_attempt_alerted?(state, issue_id, head_sha) do
       emit_alert_fun = Keyword.get(opts, :emit_alert_fun, &Signal.alert/2)
       limit = State.rework_attempt_limit()
 

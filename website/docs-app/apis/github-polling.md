@@ -21,7 +21,7 @@ Label read/create failures stop startup before agents start and explain the requ
 | Ticket ownership (`instance.ownership: github`) | One uncached listing of `refs/aiur/owners/` per dispatch poll after tracker preflight succeeds, using [`ownership_ref_read`](/apis/github-budgets#ownership-callers) | Startup claim recovery waits for a usable local snapshot. A failed listing or one older than three effective dispatch intervals gives unknown ownership. |
 | Ticket branches | Validated refs and commits; subscribed known-ref changes trigger async compare (`per_page=1`, caller `ticket_branch_rewrite`) | `behind`/`diverged` or 404 emits `ticket.N.branch.force-push` (404: `previous_missing`). Errors/holds log and count `[:aiur, :events, :branch_rewrite, :error]`; new/unsubscribed refs skip compare. |
 | Comments and reviews | Trusted issue comments, PR comments, reviews, unresolved threads, and cached PR approval/merge-queue/ready timestamps | Wakes the correct agent for operator direction or rework; the five-minute Executor sweep reuses these fields and raises durable wakes without its own GitHub request. Agent Workpad comments are parsed for checklist progress at the same comment boundary and publish only percent, phase, checklist counts, and the first unchecked step; they do not wake the agent or add a GitHub read. Webhooks and polling share the comment resource version for deduplication. It looks up findings against cached PR bodies or merge-group entries and reports their cache age; entries older than five minutes (or with unknown age) are marked `unverified` where shown. The PR checks omit cached PR rows older than one hour. Oversized merge-group pages use a compact per-run age index; at the body-byte cap, `ResourceStore.Memory.enforce/2` sheds least-recently-written bodies until they fit. |
-| CI | Terminal checks and mergeability while a ticket is in `agent:ci-wait` or `agent:human-review` | Required-check configuration (branch rules and protection) is shared through the repository-configuration cache; CI verdicts remain uncached. A green current head already marked ready and not reviewed moves directly to human review and publishes the ready event; a draft or a head that still needs agent work returns to the agent. Approved landing PRs with current-head PR-caused failures have auto-merge disabled or are removed from the queue, then route to rework with failed job names; inherited and unknown failures stay held. Cancelled required checks stay in CI wait through one bounded workflow rerun. See [CI failure evidence](/apis/ci-failure-evidence) for missing checks and rerun exhaustion. Two consecutive `CONFLICTING` observations on the same PR head move the ticket to rework with instructions to merge `main`; `UNKNOWN` breaks the streak. On the primary instance, a PR approved at its current head is left to the landing watcher, which tries `update-branch` first. |
+| CI | Terminal checks and mergeability while a ticket is in `agent:ci-wait` or `agent:human-review` | Required-check configuration (branch rules and protection) is shared through the repository-configuration cache; CI verdicts remain uncached. A green current head already marked ready and not reviewed moves directly to human review and publishes the ready event; a draft or a head that still needs agent work returns to the agent. Approved landing PRs with current-head PR-caused failures have auto-merge disabled or are removed from the queue, then route to rework with failed job names; inherited and unknown failures stay held. Cancelled required checks stay in CI wait through one bounded workflow rerun. See [CI failure evidence](/apis/ci-failure-evidence) for missing checks and rerun exhaustion. Two consecutive `CONFLICTING` observations on the same PR head move the ticket to rework with instructions to merge `main`; `UNKNOWN` breaks the streak. For a conflict while queued, the landing watcher withdraws the PR and tries an exact-head `update-branch`; a successful update returns it to landing, while a refused update routes to rework. Before enqueue, it checks whether the candidate conflicts with the current queued PRs and routes a conflict to rework immediately. On the primary instance, a PR approved at its current head is left to the landing watcher. |
 | Runner queue pressure | Queued `ci` pull-request workflow runs, attributed to the landing watcher's existing open-PR observations | Each landing-watch poll reports queued, approved-at-head, unapproved-at-head, and unattributed run counts, plus oldest queue ages. It does not cancel or rerun workflows. The `system.ci.runner_queue` event reports the census; only the queued-run Actions listing is an additional read. |
 | Base-branch CI and release failures (main watch enabled) | Completed watched workflow runs for up to 20 recent base commits, using a successful `merge_group` run for the main SHA when no completed push run exists; completed `nightly-release` and `release-npm` runs on the base branch | Detects CI failures and two consecutive release workflow failures through the existing main watch. The release observation is one additional `actions/runs` listing per poll (caller `main_watch_release_runs`); at the default 120s interval it adds at most 30 calls/hr. Release alerts are retained across restarts and resolve on a later success. Fixer mode is opt-in (`on_red: dispatch_fixer`) and retries a broker timeout once after a logged 1s backoff. The watcher follows up to ten pages each for push and merge-group runs until the commit window is covered or the listing ends. An incomplete census keeps the watcher unavailable and retries on the next poll. The watcher raises one outage attention on the first failed poll at least 15 minutes into the outage. [Fixer dispatch](/reference/merge-policy). |
 | Quarantine expiry | Hourly: up to 20 scheduled main CI runs, plus job details for each run | Determines whether expired test-quarantine entries can be lifted or their fix tickets need a priority escalation. |
@@ -52,10 +52,11 @@ These checks leave `instance.ignored` and the ignored count untouched.
 If an operator hold refuses a reconciliation write, the ticket waits five
 minutes before the poller tries again.
 
-Every five minutes, the operator-hold sweep takes up to 20 tickets from
-the existing open-issue listing. It checks each label's application event
-in GitHub's conditional issue timeline. It reads comments when a notice
-is due, then rechecks the issue and label event before expiry removal.
+Every five minutes, the sweep selects up to 20 tickets with new holds or due
+actions from the open-issue listing. It uses GitHub label application events
+to establish the schedule and saves the next action time in the ticket ledger.
+It reads comments when a notice is due and rechecks the issue and label event
+before removal.
 
 Reads and writes use the `operator_hold_expiry` caller. An unavailable
 listing or timeline defers the action. On a PAT installation with no
@@ -175,7 +176,7 @@ A single-account operator can submit a blocking `COMMENTED` review, and it route
 
 Closed issues disappear from the open-ticket poll. Terminal verification re-fetches them and replaces stale lifecycle labels with `agent:done`, or `agent:cancelled` when GitHub reports `not_planned` or `duplicate`.
 
-On `pull_request:synchronize`, Aiur compares the old and new contributions for auto-merge based on human approval. A changed or unreadable diff disarms auto-merge and raises `stale_approved_pr_head`. An identical diff leaves it armed. See [agent review](/reference/merge-policy#agent-review) for the Aiur repository's current-head rule.
+Aiur checks armed and queued PRs on `pull_request:synchronize` and watcher polls. A changed or unreadable diff dequeues and disarms; an identical one keeps the approval. A waiting ticket returns to `human-review` (`stale_approved_pr_head`), or to `rework` under [agent review](/reference/merge-policy#agent-review).
 
 The landing watcher revalidates the PR before routing a stale agent review back to the worker. It also revalidates agent-reviewed PRs before a scheduled retry after a shared budget hold. See [agent review](/reference/merge-policy#agent-review) for the handoff and per-head notification rules.
 
@@ -238,6 +239,18 @@ After a Command answer is queued for a parked ticket, Aiur reads the ticket's
 state and uses the guarded state-write path to move eligible tickets to
 `rework`. A successful transition requests a dispatch poll. See
 [Command durability](/concepts/commands#durability) for the delivery rules.
+
+## Open issue reason label retirement
+
+On startup, Aiur uses its open-ticket listing to remove retired waiting-reason
+labels for the configured prefix. If the listing was truncated, it queries
+only the retired labels. The pass checkpoints reasons before removal and paces
+brokered deletions 30 seconds apart. Each project records completion in its ledger.
+
+A failed pass retries after one minute. The primary instance can also retry
+when a fresh open-ticket listing arrives.
+If an old fallback marker accompanies several backend model labels, Aiur removes
+the marker and preserves the routes without claiming ownership of any of them.
 
 ## Closed issue lifecycle labels
 
@@ -388,7 +401,7 @@ A queued ticket held by an unreadable decision or spend-cap store can shorten th
 
 Dashboard state derives its staleness from the `dispatch` class (the cadence of the orchestrator snapshot it renders), and the Build Order catalog is event-sourced — its staleness and refresh bounds follow the `planning` class.
 
-ExecutorList promotion candidates reuse the dispatch gate’s bounded `blocked_by` read (15-minute freshness, with early refresh on stale blocker evidence); unavailable or cross-repository edges hold promotion.
+ExecutorList promotion uses the dispatch gate’s bounded `blocked_by` reader (15-minute freshness with early refresh on stale evidence). Unavailable or cross-repository edges hold promotion. Orphan recovery checks cached waits, then uses the same reader before releasing a claim. Confirmed waits and failed reads retain the claim.
 
 Executor-confirmed worker declarations hold dispatch independently of the native edge cache. The gate uses existing merge observations, cached issue state and complete open-issue listings with no additional GitHub requests. A PR merge or a listing can release the hold only when it is as recent as the confirmation.
 

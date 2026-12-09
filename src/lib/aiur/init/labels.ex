@@ -64,7 +64,6 @@ defmodule Aiur.Init.Labels do
     ["flake"] ++
       Labels.state_labels(prefix) ++
       Labels.queued_labels(prefix) ++
-      Labels.reason_modifier_labels(prefix) ++
       Labels.required_rate_limit_fallback_labels(prefix, primary, fallback) ++
       priority_labels()
   end

@@ -3,7 +3,7 @@ defmodule Aiur.GitHub.TransportTest do
 
   import ExUnit.CaptureLog
 
-  alias Aiur.GitHub.{CIRecovery, Transport}
+  alias Aiur.GitHub.{CIRecovery, Errors, Transport}
 
   @token_cache_key {Aiur.GitHub.Access.Token, :resolved_token}
 
@@ -280,6 +280,16 @@ defmodule Aiur.GitHub.TransportTest do
 
     assert Transport.fetch_json_list(failed, "token", "https://example.test") ==
              {:error, {:github, :timeout, %{reason: :timeout}}}
+  end
+
+  test "a stray Finch response entry becomes a named transport error, not a crash" do
+    assert {:error, {:finch_stray_response, :status}} =
+             Transport.off_process_request(%{}, fn ->
+               :erlang.error({:case_clause, {:status, make_ref(), 200}})
+             end)
+
+    assert {:github, :transport, %{reason: {:finch_stray_response, :status}}} =
+             Errors.classify_transport_reason({:finch_stray_response, :status})
   end
 
   test "kills the request worker when its caller exits" do

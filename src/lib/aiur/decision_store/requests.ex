@@ -12,6 +12,7 @@ defmodule Aiur.DecisionStore.Requests do
   alias Aiur.DecisionStore.CreatorOverlap
   alias Aiur.DecisionStore.Dedup
   alias Aiur.DecisionStore.Persistence
+  alias Aiur.DecisionStore.ReviewRounds
   alias Aiur.DecisionStore.Siblings
   alias Aiur.DecisionStore.StalledRootEpisodes
   alias Aiur.DecisionValidation
@@ -230,6 +231,9 @@ defmodule Aiur.DecisionStore.Requests do
       {:accept, decision} ->
         accept(decision, state, opts)
 
+      {:review_update, merged, attrs} ->
+        accept(merged, state, attrs)
+
       {:supersede_expired, decision, expired} ->
         accept_expired_reraise(decision, expired, state, opts)
     end
@@ -293,7 +297,17 @@ defmodule Aiur.DecisionStore.Requests do
   defp evaluate_fresh(_decision, requested_version, _state, _opts),
     do: {:reject, {:version_gap, requested_version, nil}}
 
+  # A review card's identity is its ticket round, so wording-based dedup does not apply.
   defp evaluate_new_request(decision, state, opts) do
+    case ReviewRounds.evaluate(decision, opts, state.current) do
+      :not_review -> evaluate_question(decision, state, opts)
+      :new -> {:accept, %{decision | version: 1}}
+      {:update, merged, attrs} -> {:review_update, merged, attrs}
+      outcome -> outcome
+    end
+  end
+
+  defp evaluate_question(decision, state, opts) do
     case CreatorOverlap.find(decision, opts, state.current) do
       {prior, status} -> {:creator_overlap, prior, status}
       :ineligible -> evaluate_creation_duplicate(decision, state)
@@ -371,7 +385,7 @@ defmodule Aiur.DecisionStore.Requests do
     case Persistence.persist_and_notify({decision, attrs}, event_id, state) do
       {:reply, {:ok, %{decision: %Decision{version: 1, tags: ^tags} = created}} = result, %{writable?: true} = next_state}
       when is_nil(origin) or created.origin == origin ->
-        {:reply, result, Siblings.supersede_creator_commands(next_state, created)}
+        {:reply, result, next_state |> ReviewRounds.supersede(created) |> Siblings.supersede_creator_commands(created)}
 
       reply ->
         reply

@@ -97,7 +97,7 @@ defmodule Aiur.ControlCall.Allowlist do
     {:lane, 0, &__MODULE__.lane_category/1, [], %{}},
     {:epic, 1, &__MODULE__.epic_category/1, [:keyword], @epic_options},
     {:epic, 0, &__MODULE__.epic_category/1, [], %{}},
-    {:workflows, 1, &__MODULE__.workflow_category/1, [:keyword], %{verb: {:enum, [:list, :show, :start]}, ticket: :non_empty_string, type: :non_empty_string}},
+    {:workflows, 1, &__MODULE__.workflow_category/1, [:keyword], %{verb: {:enum, [:list, :instances, :show, :start]}, ticket: :non_empty_string, type: :non_empty_string, skip: :non_empty_string}},
     {:build_orders, 0, :read, [], %{}},
     {:build_orders, 1, :read, [:keyword], %{root: :non_empty_string, json: :boolean, contract: {:enum, ["build-order.v1"]}}},
     {:queue, 0, :read, [], %{}},
@@ -137,6 +137,7 @@ defmodule Aiur.ControlCall.Allowlist do
     {:ticket_estimate, 0, &__MODULE__.estimate_category/1, [], %{}},
     {:ticket_estimate, 1, &__MODULE__.estimate_category/1, [:keyword], %{id: :positive, hours: :quarter_hour, clear: :boolean, reason: :estimate_reason, by: :estimate_actor, json: :boolean}},
     {:ticket_reopen, 1, :tickets, [:keyword], %{id: :positive, state: {:enum, ["todo", "rework"]}, reason: :estimate_reason, by: :estimate_actor, json: :boolean}},
+    {:ticket_consolidate, 1, :tickets, [:keyword], %{id: :positive, other: :positive, into: :positive, reason: :estimate_reason, by: :estimate_actor, json: :boolean}},
     {:ticket_owner, 1, :read, [:keyword], %{ticket: {:regex, ~r/^(pr-)?[1-9][0-9]{0,9}$/}, json: :boolean}},
     {:ticket_assign, 1, &__MODULE__.ticket_assign_category/2, [:keyword],
      %{
@@ -312,6 +313,7 @@ defmodule Aiur.ControlCall.Allowlist do
             {{@session, :rpc, 1}, %{class: :read, positional: [:keyword], options: %{json: :boolean}}},
             {{[:Aiur, :Capacity, :View], :rpc, 1}, %{class: :read, positional: [:boolean], options: %{}}},
             {{@usage, :rpc, 2}, %{class: :read, positional: [{:nullable, :string}, :boolean], options: %{}}},
+            {{@usage, :rpc, 3}, %{class: :read, positional: [{:nullable, :string}, :boolean, :boolean], options: %{}}},
             {{@usage, :refresh_codex, 0}, %{class: :agents, positional: [], options: %{}}},
             {{@usage, :legacy_accounts, 2}, %{class: :read, positional: [:boolean, {:nullable, :string}], options: %{}}},
             {{@ticket_usage, :rpc, 2}, %{class: :read, positional: [{:regex, ~r/^[1-9][0-9]*$/}, :keyword], options: %{json: :boolean}}},
@@ -407,7 +409,7 @@ defmodule Aiur.ControlCall.Allowlist do
   def sweep_category(args), do: if(option(args, :apply, false), do: :tickets, else: :read)
 
   @spec workflow_category(list()) :: atom()
-  def workflow_category(args), do: if(option(args, :verb) in [:list, :show], do: :read, else: :tickets)
+  def workflow_category(args), do: if(option(args, :verb) in [:list, :instances, :show], do: :read, else: :tickets)
 
   @spec experiment_category(list()) :: atom()
   def experiment_category(args), do: if(option(args, :verb) in [:show, :list, :stats, :events, :metrics, :analyze], do: :read, else: :config)

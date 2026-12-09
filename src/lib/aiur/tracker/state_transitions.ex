@@ -13,6 +13,8 @@ defmodule Aiur.Tracker.StateTransitions do
   @rows [
     {:agent_tool, @worker_sources, ~w(in-progress ci-wait human-review rework error)},
     {:turn_loop, @worker_sources, ~w(ci-wait human-review rework error)},
+    # Only the verified no-change handoff may use this writer to complete a worker ticket.
+    {:verified_no_change, @worker_sources, ["done"]},
     {:turn_loop, @open, ["todo"]},
     {:auto_resume, @working ++ ["error"], ["todo"]},
     {:build_queue, [:none], ["todo"]},
@@ -39,6 +41,7 @@ defmodule Aiur.Tracker.StateTransitions do
     {:issue_sync, @open, @open},
     {:issue_sync, @terminal, @terminal},
     {:landing_watch, @waiting ++ ["error"], ["rework"]},
+    {:landing_watch, ~w(ci-wait merging), ["human-review"]},
     {:lifecycle_fence, @open, @worker_sources},
     {:merged_ticket_reconciler, @all, ["done"]},
     {:merged_ticket_reconciler, @open, ~w(todo rework ci-wait human-review)},
@@ -53,6 +56,7 @@ defmodule Aiur.Tracker.StateTransitions do
     {:spend_cap, ["budget-exhausted"], ~w(todo in-progress rework budget-exhausted)},
     {:startup_claim_reconciler, ["in-progress"], ~w(todo rework ci-wait human-review)},
     {:stranded_work, @all, ["in-progress"]},
+    {:ticket_consolidation, @all, ["cancelled"]},
     {:ticket_reopen, @all, ~w(todo rework)},
     {:usage_api_cancel, @open ++ ["cancelled"], ["cancelled"]}
   ]

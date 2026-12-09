@@ -38,6 +38,7 @@
     "Aiur.Events.GithubCIPoller",
     "Aiur.Events.GithubCIPoller.ApprovalCarry",
     "Aiur.Events.GithubCIPoller.BaseRepair",
+    "Aiur.Events.GithubCIPoller.CurrentPullRequestRecheck",
     "Aiur.Events.GithubCIPoller.Evaluation",
     "Aiur.Events.GithubCIPoller.Recovery",
     "Aiur.Events.GithubCIPoller.RequiredVerdict",

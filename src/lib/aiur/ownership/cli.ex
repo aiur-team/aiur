@@ -4,7 +4,7 @@ defmodule Aiur.Ownership.CLI do
 
   Both verbs return an exit code (0, 64 refusal, 75 outcome unknown). Everything they touch is an
   injectable option (`:read_fun`, `:transfer_fun`, `:liveness_fun`, `:identity_fun`, `:open_pr_fun`,
-  `:disable_fun`, `:repo`, `:now`) so the tests never reach GitHub or the store.
+  `:disable_fun`, `:hold_fun`, `:repo`, `:now`) so the tests never reach GitHub or the store.
 
   A transfer to a peer needs the peer's `daemon_key` and project list from `PeerState` (`:peer_fun`); a
   fresh list that lacks the repo refuses (64), an unknown or stale one warns and writes.
@@ -15,7 +15,7 @@ defmodule Aiur.Ownership.CLI do
   alias Aiur.GitHub.Config, as: GitHubConfig
   alias Aiur.GitHub.LandingWithdrawal
   alias Aiur.Orchestrator.ReworkGate
-  alias Aiur.Ownership.{Delegation, GitHubRef, Liveness, PeerState}
+  alias Aiur.Ownership.{Delegation, GitHubRef, LabelHold, Lease, Liveness, PeerState}
 
   @ticket ~r/\A(pr-)?[1-9][0-9]{0,9}\z/
 
@@ -86,11 +86,11 @@ defmodule Aiur.Ownership.CLI do
 
   # -- owner ---------------------------------------------------------------
 
-  defp show(ticket, %{record: nil}, opts), do: print(opts, base(ticket, "unowned", opts), "##{ticket} has no owner record")
+  defp show(ticket, %{record: nil}, opts), do: show_unheld(ticket, base(ticket, "unowned", opts), "##{ticket} has no owner record", opts)
 
   defp show(ticket, %{record: %{state: "released"} = record}, opts) do
     map = base(ticket, "released", opts) |> Map.merge(%{epoch: record.epoch, reason: record.reason, at: record.at})
-    print(opts, map, "##{ticket} released at epoch #{record.epoch} (#{age_text(record, opts)})")
+    show_unheld(ticket, map, "##{ticket} released at epoch #{record.epoch} (#{age_text(record, opts)})", opts)
   end
 
   defp show(ticket, %{record: record}, opts) do
@@ -101,11 +101,29 @@ defmodule Aiur.Ownership.CLI do
       "##{ticket} owned by #{record.gateway_label} (#{record.gateway_id}) daemon #{record.daemon_key}\n" <>
         "epoch #{record.epoch} (previous #{record.previous_epoch}), #{record.reason} by #{record.actor.kind}:#{record.actor.id}, " <>
         "#{age_text(record, opts)} (#{record.at})\n" <>
-        "liveness: #{liveness_text(liveness)}"
+        "liveness: #{liveness_text(liveness)}\n" <>
+        lease_text(record, opts)
 
     text = if record.note, do: text <> "\nnote: " <> inspect(record.note), else: text
     print(opts, map, text)
   end
+
+  # Without a live record the dispatch gate decides on the ticket's labels, so show that too.
+  defp show_unheld(ticket, map, text, opts) do
+    identity = fn -> Keyword.get(opts, :identity_fun, &identity/0).() end
+    hold = Keyword.get(opts, :hold_fun, fn ticket -> LabelHold.fetch(ticket, identity.()) end)
+
+    case hold.(ticket) do
+      {:ok, nil} -> print(opts, map, text)
+      {:ok, held} -> print(opts, Map.put(map, :label_hold, LabelHold.describe(held)), text <> "\ndispatch held by " <> LabelHold.describe(held))
+      {:unknown, reason} -> print(opts, Map.put(map, :label_hold, "unknown"), text <> "\nlabel hold unknown: read failed (#{inspect(reason)})")
+    end
+  end
+
+  defp lease_text(%{lease_expires_at: nil}, _opts), do: "lease: none (claimed before leases; renewed on its next heartbeat)"
+
+  defp lease_text(record, opts),
+    do: "lease: #{Lease.status(record, now(opts))}, expires #{record.lease_expires_at} (heartbeat #{record.heartbeat_at})"
 
   # A failed read is never rendered as unowned or zero.
   defp unknown_read(ticket, reason, opts) do
@@ -126,7 +144,10 @@ defmodule Aiur.Ownership.CLI do
       note: record.note,
       actor: record.actor,
       at: record.at,
-      age_ms: age_ms(record, opts)
+      age_ms: age_ms(record, opts),
+      heartbeat_at: record.heartbeat_at,
+      lease_expires_at: record.lease_expires_at,
+      lease: Lease.status(record, now(opts))
     }
   end
 

@@ -10,6 +10,7 @@ defmodule Aiur.OrchestratorStatusCliReasonsTest do
   alias Aiur.{Config, DispatchBudgetStore, Issue}
   alias Aiur.GitHub.CiReadiness
   alias Aiur.Orchestrator.State
+  alias Aiur.TicketLedger.Reasons
 
   alias Aiur.Orchestrator.ControlCLI.TestFixture
 
@@ -49,6 +50,17 @@ defmodule Aiur.OrchestratorStatusCliReasonsTest do
     assert absent =~ "are not being recorded"
   end
 
+  test "status shows a paused CI worker's queue reason after rebuilding fleet rows", %{orchestrator: pid} do
+    issue = %Issue{id: "issue-32", identifier: "repo#32", state: "ci-wait", title: "Waiting in the merge queue", labels: ["agent:ci-wait"]}
+    assert :ok = Reasons.replace_ci(issue.identifier, ["merge-queued"])
+    paused = running_entry(issue.id, issue.identifier, :paused) |> Map.put(:issue, issue)
+    :sys.replace_state(pid, fn state -> %{state | running: %{issue.id => paused}} end)
+
+    output = capture_io(fn -> AgentControlCLI.status() end)
+    assert output =~ "agent:ci-wait,agent:merge-queued"
+    assert output =~ "status=in_progress"
+  end
+
   test "status distinguishes paused reasons and names dependency blockers", %{orchestrator: pid} do
     dependency = %Issue{
       id: "issue-99",
@@ -77,13 +89,15 @@ defmodule Aiur.OrchestratorStatusCliReasonsTest do
     assert output =~ "blocked_by=repo#12"
   end
 
-  test "status prints a persisted CI reason label exactly", %{orchestrator: pid} do
+  test "status prints the ledger reason next to the rework label", %{orchestrator: pid} do
     issue = %Issue{
       id: "issue-ci",
       identifier: "repo#ci",
-      state: "ci-wait",
-      labels: ["agent:ci-wait", "agent:ci-red"]
+      state: "rework",
+      labels: ["agent:rework"]
     }
+
+    assert :ok = Reasons.replace_ci(issue.identifier, ["ci-red"])
 
     paused =
       running_entry("issue-ci", "repo#ci", :paused)
@@ -94,7 +108,7 @@ defmodule Aiur.OrchestratorStatusCliReasonsTest do
     output = capture_io(fn -> AgentControlCLI.status() end)
 
     assert output =~ "repo#ci"
-    assert output =~ "agent:ci-wait,agent:ci-red"
+    assert output =~ "agent:rework,agent:ci-red"
   end
 
   test "status names a blocking Command dispatch decline", %{orchestrator: pid} do

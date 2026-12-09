@@ -15,6 +15,7 @@ defmodule Aiur.Application.Children do
   alias Aiur.Instance.{Heartbeat, LeaseStore, RepositoryLeader}
   alias Aiur.Orchestrator.{InstanceHeartbeatMetadata, PremiseChanges}
   alias Aiur.Project.Supervisors, as: ProjectSupervisors
+  alias Aiur.TicketLedger.ReasonLabelRetirement
 
   @doc """
   Build the supervision children for the given run shape.
@@ -108,11 +109,10 @@ defmodule Aiur.Application.Children do
       # or `handle_cast` at all — just `init/1` and a catch-all `handle_info/2`.
       Aiur.Webhooks.ModeTable,
       Aiur.Capabilities.Table,
-      # Owns the turn table agent tasks write. Ahead of `Aiur.TaskSupervisor`
-      # and the Orchestrator so adopted or redispatched tasks never find it
-      # missing, and so a later child's `:rest_for_one` restart cannot delete
-      # it under live tasks (#4664).
+      # Owns the turn table agent tasks write. Ahead of `Aiur.TaskSupervisor` and the Orchestrator so adopted or redispatched
+      # tasks never find it missing, and so a later child's `:rest_for_one` restart cannot delete it under live tasks (#4664).
       Aiur.Opencode.ActiveTurns,
+      Aiur.Accounts.UsageReadings,
       # `Aiur.PubSub.Boot` wraps `{Phoenix.PubSub, name: Aiur.PubSub}` and waits for a previous incarnation's registry names to be released before starting.
       # Without that wait, a PubSub crash restarts into its own still-registered partitions, fails three times inside a millisecond,
       # and takes this whole supervisor down with it (#2557).
@@ -250,6 +250,7 @@ defmodule Aiur.Application.Children do
       # only source that still names it. Refresh is off in tests via
       # `:label_catalogue_refresh?`; the table is always there for tests to drive.
       Aiur.GitHub.LabelCatalogue,
+      Aiur.FileSnapshotCache,
       {Registry, keys: :unique, name: Aiur.Events.SubscriptionStoreRegistry},
       {Aiur.Events.SubscriptionStoreSupervisor, name: Aiur.Events.subscription_store_supervisor()},
       {Aiur.DecisionAttention, owner_lookup: &Aiur.Orchestrator.has_live_owner?/1},
@@ -257,6 +258,7 @@ defmodule Aiur.Application.Children do
       Aiur.Orchestrator.OptimisticLedger,
       Aiur.Capacity.LedgerStore,
       Aiur.Orchestrator.TrackedSet,
+      Aiur.Orchestrator.Dispatcher.RebaseRework.Marks,
       Aiur.Orchestrator.SnapshotCache,
       Aiur.Orchestrator.SnapshotStore,
       Aiur.Orchestrator.SnapshotPublisher,
@@ -276,6 +278,7 @@ defmodule Aiur.Application.Children do
       Aiur.TicketContext.child_specs(:late, opts),
       BuildOrders.child_specs(:late, opts),
       open_ticket_source_child(dashboard?, github_tracker?),
+      reason_label_retirement_child(github_tracker?, projects),
       # View-state cadence reconciles the pack-status writer; starts after its timerless sources so its first tick never races boot fill.
       BuildOrders.child_specs(:view_state_sweep, opts),
       # Seed the fail-closed admission table before the Orchestrator can perform
@@ -374,7 +377,7 @@ defmodule Aiur.Application.Children do
           Aiur.Gateway.PlacementCache
         ] ++
         List.wrap(ProjectChildren.local_merge_queue_child(github_tracker?)) ++
-        [Aiur.TicketLedger.Monitor]
+        [Aiur.TicketLedger.Monitor, Aiur.Gateway.SnapshotCache] ++ ProjectChildren.trailing_children(github_tracker?)
     )
     |> with_projects(projects, recording?)
   end
@@ -443,6 +446,11 @@ defmodule Aiur.Application.Children do
   defp open_ticket_source_child(dashboard?, github_tracker?) do
     {Aiur.OpenTicketSource, poll_on_start: Application.get_env(:aiur, :open_ticket_poll?, dashboard? or github_tracker?)}
   end
+
+  defp reason_label_retirement_child(true, []),
+    do: for(module <- [ReasonLabelRetirement, Aiur.TicketLedger.StatusLabelSync], do: module.primary_child(&Aiur.OpenTicketSource.subscribe/0, &Aiur.OpenTicketSource.snapshot/0))
+
+  defp reason_label_retirement_child(_github?, _projects), do: nil
 
   defp executor_sweep_children do
     if AiurConfig.tracker_kind() == "github", do: [Aiur.ExecutorSweep], else: []

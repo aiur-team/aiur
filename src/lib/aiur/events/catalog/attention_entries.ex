@@ -16,8 +16,11 @@ defmodule Aiur.Events.Catalog.AttentionEntries do
     {"ticket.*.agent.attention.approved_pr_not_armed_for_merge", "orchestration"},
     # aiur/orchestrator/reconciler/reactivation.ex
     {"ticket.*.agent.attention.before_run_resume_exhausted", "orchestration"},
+    {"ticket.*.agent.attention.before_run_resume_exhausted.resolved", "orchestration"},
     # aiur/orchestrator/retry_engine/hold_streak.ex
     {"ticket.*.agent.attention.budget-hold-persistent", "orchestration"},
+    {"ticket.*.agent.attention.claim_churn", "orchestration"},
+    {"ticket.*.agent.attention.claim_churn.resolved", "orchestration"},
     # aiur/control_cli/pending_commands.ex
     {"ticket.*.agent.attention.command_dropped", "control-cli"},
     # aiur/orchestrator/operator_messages/command_wake.ex
@@ -46,6 +49,10 @@ defmodule Aiur.Events.Catalog.AttentionEntries do
     {"ticket.*.agent.attention.dispatch-budget-reset.resolved", "orchestration"},
     # aiur/orchestrator/dispatcher/candidates.ex
     {"ticket.*.agent.attention.dispatch-declined", "orchestration"},
+    # aiur/orchestrator/dispatcher/selection.ex
+    {"ticket.*.agent.attention.dispatch-selection-stalled", "orchestration"},
+    # aiur/orchestrator/dispatcher/selection.ex
+    {"ticket.*.agent.attention.dispatch-selection-stalled.resolved", "orchestration"},
     # aiur/github/dispatch_authorization.ex
     {"ticket.*.agent.attention.dispatch_authorization.deferred", "github"},
     # aiur/decision_attention_resolution.ex
@@ -85,6 +92,14 @@ defmodule Aiur.Events.Catalog.AttentionEntries do
     {"ticket.*.agent.attention.operator-decision", "executor-attention"},
     # aiur/orchestrator/startup_claim_reconciler/release.ex
     {"ticket.*.agent.attention.orphan_release_comment_failed", "orchestration"},
+    # aiur/orchestrator/startup_claim_reconciler/release.ex
+    {"ticket.*.agent.attention.orphan_release_provenance_failed", "orchestration"},
+    # aiur/build_queue/native_blocker_refresh.ex
+    {"ticket.*.agent.attention.blockers-unreadable", "orchestration"},
+    {"ticket.*.agent.attention.blockers-unreadable.resolved", "orchestration"},
+    # aiur/orchestrator/dispatcher/ownership_read_backoff.ex
+    {"ticket.*.agent.attention.ownership-unreadable", "orchestration"},
+    {"ticket.*.agent.attention.ownership-unreadable.resolved", "orchestration"},
     # aiur/orchestrator/parking.ex
     {"ticket.*.agent.attention.park_clear_failed", "orchestration"},
     # aiur/orchestrator/parking.ex

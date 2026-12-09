@@ -12,12 +12,23 @@ defmodule Aiur.Events.GithubCIPollerEvaluationTest do
     test = %{lint | "name" => "test"}
     pr = %{"number" => 71, "head" => pr_head("aiur/42", "current-head"), "base" => %{"ref" => "main"}, "draft" => false}
 
-    for checks <- [[lint], [lint, %{test | "conclusion" => "skipped"}], [lint, %{test | "app" => %{"id" => 1}}]] do
+    for checks <- [[lint], [lint, %{test | "app" => %{"id" => 1}}]] do
       batch = %{"42" => %{pull_request: pr, check_runs: checks, commit_status: %{"statuses" => []}}}
 
       assert {:ok, %{results: [%{decision: :pending, pending_reason: :required_checks_incomplete}]}} =
                poll(["42"], ci_batch: batch, required_check_fetcher: fn _ -> {:ok, required} end)
     end
+
+    skipped = %{
+      "42" => %{
+        pull_request: pr,
+        check_runs: [lint, %{test | "conclusion" => "skipped"}],
+        commit_status: %{"statuses" => []}
+      }
+    }
+
+    assert {:ok, %{results: [%{decision: :failed}]}} =
+             poll(["42"], ci_batch: skipped, required_check_fetcher: fn _ -> {:ok, required} end)
 
     batch = %{"42" => %{pull_request: pr, check_runs: [lint, test], commit_status: %{"statuses" => []}}}
 

@@ -19,6 +19,8 @@ The operator merge command enforces this policy, status and capabilities display
 | `merge_policy.premerge_checks` | array | `[]` | Commands to run on the merge result before merging. |
 | `merge_policy.review_policy` | map | unset | Repository review mode, basis, automatic approval classes, and ticket overrides; `reviewer` (`human` or `agent`), `agent_review_fix_up_to_priority` (default 2) and `always_human_paths` select agent review. |
 
+After a red main returns to green, the landing watcher re-arms auto-merge for open agent-reviewed PRs that lost it, for six hours and at most four per 15 minutes. A head that moved only by a merge of main keeps its review; a head with new commits gets a review request instead.
+
 When using the operator merge command, premerge commands execute PR-authored code as the operator's Unix user. Token environment variables are removed, but that user can still read the stored `gh` credential. The default command list is empty; configure only checks for code you trust to execute.
 
 ## Human review
@@ -142,14 +144,17 @@ merge_policy:
   CI gate still runs lint on the merge group. If GitHub's shared budget holds
   a native auto-merge arm, Aiur schedules one retry for that head after the reset. The landing
   watcher checks the current review and lint evidence again before retrying.
+- A push that changes the contribution of an armed or queued PR dequeues it,
+  disarms auto-merge, and moves a waiting ticket to rework with a delta-review
+  request.
 - In the Aiur repository, pushing past the reviewed head disarms auto-merge.
   Run `aiur pre-pr` and post a fresh agent review for the new head before
   handing off again. Other repositories carry the review forward when the
   contribution remains identical. An edit to `Reviewed head:` alone never
   substitutes for a review comment. The landing watcher returns a waiting
   ticket to rework and posts one delta-review request per pushed head when
-  it finds stale agent review evidence on a disarmed PR. It leaves queued
-  PRs and current human approvals alone. If GitHub leaves comment delivery
+  it finds stale agent review evidence on a disarmed PR. This evidence check
+  leaves queued PRs and current human approvals alone. If GitHub leaves comment delivery
   uncertain, the ticket stays in rework and the watcher avoids reposting.
 - Aiur does not arm a PR that changes a path matching `always_human_paths`.
   It also does not arm a PR with a CHANGES_REQUESTED review at the current head.
@@ -259,6 +264,12 @@ The landing watcher does not queue a PR whose ticket is in `agent:rework`, `agen
 
 When an approved PR conflicts with its base, the watcher dequeues it, routes the ticket to `agent:rework`, and comments rebase-only. It removes `agent:paused` only when provenance identifies the approval-pause writer; otherwise it preserves the hold and raises attention. Approval remains for diff review.
 
+### Rebase-only rework priority
+
+A conflict rework with no requested changes dispatches ahead of other ready tickets. One such ticket at a time may start past the CPU admission gate and the concurrency limit. Memory, disk, file-descriptor, quota and machine limits still apply.
+
+The priority ends when a worker starts, review feedback arrives, or the ticket enters rework for another reason. `aiur status` and `aiur agents` show `rebase-only rework` on the row.
+
 ## Local merge queue
 
 For a GitHub repository whose required builds and tests run locally, opt in
@@ -348,3 +359,24 @@ or `lanes` and move the publish-only step into `publish`.
 Install the launcher and advertise assets on their eligible hosts. Confirm a
 failing check holds a test PR and a passing check lands and publishes before
 retiring the old launch and batch jobs.
+
+## Required evidence at handoff
+
+A ticket with a configured label cannot enter `human-review` until each named
+item passes; the refusal says what is missing and where. A plain `name` is a
+report at `.aiur/evidence/<name>.json` with `"pass": true`. `check:<name>` is a
+PR check that concluded `success` at the PR head.
+
+Only an operator can waive an item, by labelling the ticket
+`evidence-waived:<item>`.
+
+```yaml
+gates:
+  handoff:
+    required_evidence:
+      role:design: ["parity-report", "check:design-parity"]
+```
+
+| Key | Type | Default | Controls | <!-- generated-reference:config-gates-00 -->
+| --- | --- | --- | --- |
+| `gates.handoff.required_evidence` | object | `{}` | Maps a ticket label to evidence items a ticket carrying it must show before human-review. `name` is a JSON report at `.aiur/evidence/<name>.json` in the workspace with `pass: true`; `check:<name>` is a PR check run that concluded `success` at the PR head. Only an `evidence-waived:<item>` label (applied by an operator) waives an item. |

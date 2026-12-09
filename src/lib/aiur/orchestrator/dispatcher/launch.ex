@@ -1,7 +1,5 @@
 defmodule Aiur.Orchestrator.Dispatcher.Launch do
-  @moduledoc """
-  Dispatch commit: revalidation, worker selection, runner spawn and pending answers.
-  """
+  @moduledoc "Dispatch commit: revalidation, worker selection, runner spawn and pending answers."
 
   require Logger
 
@@ -11,7 +9,8 @@ defmodule Aiur.Orchestrator.Dispatcher.Launch do
   alias Aiur.Commands
   alias Aiur.Issue
   alias Aiur.Orchestrator
-  alias Aiur.Orchestrator.Dispatcher.AnsweredDecisions
+  alias Aiur.Orchestrator.AgentTeardown
+  alias Aiur.Orchestrator.Dispatcher.{AnsweredDecisions, ApprovedWork}
   alias Aiur.Orchestrator.Dispatcher.Budgets
   alias Aiur.Orchestrator.Dispatcher.Candidates
   alias Aiur.Orchestrator.Dispatcher.FastLane
@@ -22,8 +21,7 @@ defmodule Aiur.Orchestrator.Dispatcher.Launch do
   alias Aiur.Orchestrator.HoldDecline
   alias Aiur.Orchestrator.ListenerModes
   alias Aiur.Orchestrator.OperatorMessages.Capabilities
-  alias Aiur.Orchestrator.OptimisticDispatch
-  alias Aiur.Orchestrator.OptimisticSlots
+  alias Aiur.Orchestrator.{OptimisticDispatch, OptimisticSlots}
   alias Aiur.Orchestrator.RetryEngine
   alias Aiur.Orchestrator.ReworkDispatchClaim
   alias Aiur.Orchestrator.ReworkGate
@@ -291,6 +289,7 @@ defmodule Aiur.Orchestrator.Dispatcher.Launch do
             agent_last_reported_total_tokens: 0,
             turn_count: 0,
             completed_turn_count: 0,
+            worker_turn_attempted?: false,
             control: default_running_control(issue, worker_generation),
             telemetry_attempt_id: lifecycle_attempt_id,
             retry_attempt: RetryEngine.normalize_retry_attempt(attempt),
@@ -306,17 +305,17 @@ defmodule Aiur.Orchestrator.Dispatcher.Launch do
           |> inherit_reactivation_fence(Map.get(state.running, issue.id), opts[:reactivation])
           |> Map.merge(redispatch_safety_fields(opts))
 
-        running = Map.put(state.running, issue.id, running_entry)
         deliver_pending_answers(issue, opts)
 
         %{
           state
-          | running: running,
+          | running: Map.put(state.running, issue.id, running_entry),
             claimed: MapSet.put(state.claimed, issue.id),
             retry_attempts: Map.delete(state.retry_attempts, issue.id),
             released_claims: Map.delete(state.released_claims, issue.id),
             dispatch_declines: Map.delete(state.dispatch_declines, issue.id)
         }
+        |> AgentTeardown.clear_transient_reason_labels(issue.id)
         |> ListenerModes.on_session_execution(issue.id, nil)
 
       {:error, reason} ->
@@ -367,7 +366,8 @@ defmodule Aiur.Orchestrator.Dispatcher.Launch do
         orchestrator: recipient,
         worker_generation: context.worker_generation,
         rework_head_sha: rework_head_sha,
-        answered_decisions: context.answered_decisions
+        answered_decisions: context.answered_decisions,
+        approved_work_prompt: {ApprovedWork, issue.blocked_by}
       )
     end)
   end

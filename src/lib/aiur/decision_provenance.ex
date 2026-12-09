@@ -64,8 +64,8 @@ defmodule Aiur.DecisionProvenance do
          {:ok, source} <- source(Map.get(runtime, "source")),
          {:ok, agent_family} <- optional_identity(Map.get(runtime, "agent_family"), :agent_family),
          {:ok, backend} <- optional_identity(Map.get(runtime, "backend"), :backend),
-         {:ok, requested_model} <- optional_identity(Map.get(runtime, "requested_model"), :requested_model),
-         {:ok, resolved_model} <- optional_identity(Map.get(runtime, "resolved_model"), :resolved_model),
+         {:ok, requested_model} <- optional_model_identity(Map.get(runtime, "requested_model"), :requested_model),
+         {:ok, resolved_model} <- optional_model_identity(Map.get(runtime, "resolved_model"), :resolved_model),
          {:ok, session_id} <- optional_identity(Map.get(runtime, "session_id"), :session_id),
          {:ok, attempt_id} <- optional_identity(Map.get(runtime, "attempt_id"), :attempt_id) do
       {:ok,
@@ -142,6 +142,20 @@ defmodule Aiur.DecisionProvenance do
   end
 
   defp optional_identity(_value, field), do: {:error, {:provenance, {field, :invalid_type}}}
+
+  defp optional_model_identity(nil, _field), do: {:ok, nil}
+
+  defp optional_model_identity(value, field) when is_binary(value) do
+    cond do
+      byte_size(value) > @identity_max -> {:error, {:provenance, {field, :too_long}}}
+      SecretRedactor.redact(value) != value -> {:error, {:provenance, {field, :redacted_secret}}}
+      jwt?(value) -> {:error, {:provenance, {field, :redacted_secret}}}
+      Regex.match?(~r/\A[A-Za-z0-9][A-Za-z0-9._:@\/\-]*\z/, value) -> {:ok, value}
+      true -> {:error, {:provenance, {field, :invalid_format}}}
+    end
+  end
+
+  defp optional_model_identity(_value, field), do: {:error, {:provenance, {field, :invalid_type}}}
 
   defp jwt?(value) do
     Regex.match?(~r/\AeyJ[A-Za-z0-9_-]*\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\z/, value)

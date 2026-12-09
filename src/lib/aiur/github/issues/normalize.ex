@@ -72,7 +72,12 @@ defmodule Aiur.GitHub.Issues.Normalize do
   defp fetch_and_hydrate_blocked_by(%Issue{id: id} = issue, opts) do
     case Access.cycle_fetch({:blocked_by, id, opts[:record_max_age_ms], opts[:revalidate]}, fn -> fetch_blocked_by(id, opts) end) do
       {:ok, blockers} when is_list(blockers) ->
-        {:ok, %{issue | blocked_by: normalize_blockers(blockers, GitHub.Config.label_prefix())}}
+        {:ok,
+         %{
+           issue
+           | blocked_by: normalize_blockers(blockers, GitHub.Config.label_prefix()),
+             is_blocked: Enum.any?(blockers, &(!match?(%{"state" => "closed"}, &1)))
+         }}
 
       {:error, _reason} = error ->
         error

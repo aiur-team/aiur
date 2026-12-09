@@ -8,11 +8,16 @@ defmodule Aiur.PromptBuilder do
   alias Aiur.AgentRunner.{MergePolicyPrompt, OptimisticPrompt}
   alias Aiur.AgentSkills.Preload
   alias Aiur.{CodingAgent, Config, ExternalContent, MergePolicy, Workflow}
+  alias Aiur.GitHub.Config, as: GitHubConfig
 
   @render_opts [strict_filters: true, strict_variables: true]
   @shared_prompt_path Path.expand("../../prompts/shared-agent-instructions.md", __DIR__)
   @external_resource @shared_prompt_path
   @shared_prompt File.read!(@shared_prompt_path)
+  @section ~r/<!-- publication:(\d+) -->\n(.*?)<!-- \/publication -->\n/s
+  @daemon_prompt_path Path.expand("../../prompts/shared-agent-instructions-daemon.md", __DIR__)
+  @external_resource @daemon_prompt_path
+  @daemon_sections @section |> Regex.scan(File.read!(@daemon_prompt_path)) |> Map.new(fn [_all, id, body] -> {id, body} end)
 
   @spec build_prompt(Aiur.Issue.t(), keyword()) :: String.t()
   def build_prompt(issue, opts \\ []) do
@@ -98,13 +103,16 @@ defmodule Aiur.PromptBuilder do
   def answered_decisions_prompt(decisions) when is_list(decisions) and decisions != [] do
     entries =
       Enum.map_join(decisions, "\n\n", fn decision ->
-        "Question: #{decision.question}\nAnswer: #{decision.answer}\nAnswered by: #{decision.actor}\nAnswered at: #{DateTime.to_iso8601(decision.accepted_at)}"
+        "Question: #{decision.question}\nAnswer: #{decision.answer}\n#{operator_words(decision)}Answered by: #{decision.actor}\nAnswered at: #{DateTime.to_iso8601(decision.accepted_at)}"
       end)
 
     "## Answered decisions\n\nThese durable answers are provided for this session. Apply them as the ticket's recorded decisions.\n\n#{entries}\n"
   end
 
   def answered_decisions_prompt(_decisions), do: ""
+
+  defp operator_words(%{operator_words: words}) when is_binary(words) and words != "", do: "Operator's words (verbatim):\n#{words}\n"
+  defp operator_words(_decision), do: ""
 
   # SECURITY INVARIANT — issue title and body are attacker-controlled.
   #
@@ -249,10 +257,22 @@ defmodule Aiur.PromptBuilder do
   end
 
   defp shared_prompt_prefix do
-    case String.trim(@shared_prompt) do
+    case @shared_prompt |> shared_prompt_for(GitHubConfig.daemon_publication?()) |> String.trim() do
       "" -> ""
       trimmed -> trimmed <> "\n\n"
     end
+  end
+
+  @doc """
+  Renders the numbered `<!-- publication:N -->` sections of the shared prompt
+  for the active `tracker.github.publication` mode (#5701): the agent-mode text
+  in place, or its replacement from `shared-agent-instructions-daemon.md`.
+  """
+  @spec shared_prompt_for(String.t(), boolean()) :: String.t()
+  def shared_prompt_for(prompt, daemon_publication?) do
+    Regex.replace(@section, prompt, fn _all, id, agent_text ->
+      if daemon_publication?, do: Map.fetch!(@daemon_sections, id), else: agent_text
+    end)
   end
 
   defp prompt_template!({:ok, %{prompt_template: prompt}}), do: default_prompt(prompt)

@@ -43,8 +43,8 @@ defmodule Aiur.Orchestrator.CiLifecycle.Transition do
   @spec expected_state_opts(Issue.t()) :: term()
   def expected_state_opts(%Issue{} = issue) do
     case effective_ci_state(issue) do
-      state when is_binary(state) -> [expected_state: state]
-      _ -> []
+      state when is_binary(state) -> [expected_state: state, identifier: issue.identifier]
+      _ -> [identifier: issue.identifier]
     end
   end
 

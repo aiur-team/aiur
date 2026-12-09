@@ -26,10 +26,7 @@ defmodule AiurWeb.HeldAgentConversationsApiController do
 
   @spec message(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def message(conn, %{"conversation_id" => id} = params) do
-    case authenticated(conn, fn -> HeldAgentConversations.status(id, opts()) end) do
-      {:ok, %{status: "expired"}} ->
-        error(conn, :expired)
-
+    case authenticated(conn, fn -> HeldAgentConversations.message_status(id, opts()) end) do
       {:ok, %{ticket: ticket}} ->
         params = params |> Map.take(~w(text message message_id delivery)) |> Map.put("issue_identifier", ticket)
         ObservabilityApiController.send_message(conn, params)
@@ -53,6 +50,8 @@ defmodule AiurWeb.HeldAgentConversationsApiController do
   defp error(conn, :not_found), do: error(conn, 404, "conversation_not_found", "Private conversation not found")
   defp error(conn, :expired), do: error(conn, 410, "conversation_expired", "The hold expired before release")
   defp error(conn, :spend_cap_required), do: error(conn, 409, "spend_cap_required", "Set the conversation's spend cap before release")
+  defp error(conn, :spend_cap_exhausted), do: error(conn, 409, "spend_cap_exhausted", "The conversation's spend cap is exhausted")
+  defp error(conn, :spend_cap_settled), do: error(conn, 409, "spend_cap_settled", "The conversation's spend cap is settled; set a cap under a new reservation_id first")
   defp error(conn, :invalid_private_context_ref), do: error(conn, 422, "invalid_private_context_ref", "Use an opaque id of 1-128 letters, digits, . _ : or -")
   defp error(conn, _reason), do: error(conn, 503, "conversation_unavailable", "Private conversation state or tracker is unavailable")
 

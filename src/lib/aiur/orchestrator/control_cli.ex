@@ -3,31 +3,32 @@ defmodule Aiur.Orchestrator.ControlCLI do
   alias Aiur.{AgentChat, Orchestrator, PauseContainment}
   alias Aiur.ControlCLI.Reasons
   alias Aiur.Gateway
+  alias Aiur.Orchestrator.{SessionCap, Slots}
   alias Aiur.Project.Registry
   import Aiur.Orchestrator.ControlCLI.Resume, only: [resolve_queued_resumes: 1]
   import Aiur.ControlCLI.Protocol
   import Aiur.Orchestrator.ControlCLI.Output
   @status_timeout_ms 5_000
-  # A deep orchestrator mailbox means `set max-agents` queues behind real contention; say so up front (#2137).
-  @orchestrator_busy_mailbox_threshold 20
+  # Short, so the command returns while the launcher's RPC budget still has room on a loaded host (#8818).
+  @set_confirm_timeout_ms 2_000
   # Absolute set of the concurrent-agent cap on a live node — `aiur set
-  # max-agents N`. Positive validation lives in the CLI; the orchestrator
-  # applies the session cap and reports whether active work is draining down.
+  # max-agents N`. The cap takes effect without the orchestrator's reply; the
+  # read-back only reports whether active work is draining down (#8818).
   @spec set_max_agents(integer()) :: :ok
   def set_max_agents(n) do
     guarded("set max-agents", fn -> set_max_agents_result(n) end)
   end
 
   defp set_max_agents_result(n) when is_integer(n) and n > 0 do
-    announce_if_orchestrator_busy()
+    server = Aiur.Project.whereis(Aiur.Orchestrator)
 
-    case Orchestrator.set_max_concurrent_agents(n) do
-      {:ok, status} ->
-        IO.puts("aiur: max-agents set to #{status.max} (#{max_agents_status_suffix(status)})")
+    case SessionCap.submit(server, n) do
+      :ok ->
+        report_max_agents(n, Slots.max_concurrent_agents(server, @set_confirm_timeout_ms))
         exit_marker(0)
 
       {:error, reason} ->
-        control_error("aiur: failed to set max-agents (#{Reasons.format_reason(reason)}#{set_max_agents_timeout_detail(reason)})")
+        control_error("aiur: failed to set max-agents (#{Reasons.format_reason(reason)})")
         exit_marker(control_query_exit_code(reason))
     end
   end
@@ -37,31 +38,14 @@ defmodule Aiur.Orchestrator.ControlCLI do
     exit_marker(1)
   end
 
-  # A write that times out waiting for the orchestrator must say what it was
-  # waiting on, not just that the deadline elapsed (#2137): after a restart the
-  # orchestrator is busy with its initial GitHub reconciliation poll, and a
-  # `set max-agents` in that window can exhaust the 5s control call before the
-  # poll drains. "orchestrator timed out" alone reads as host load; naming the
-  # process state makes the wait legible and the retry response rational.
-  defp set_max_agents_timeout_detail(:timeout), do: "; " <> orchestrator_liveness()
-  defp set_max_agents_timeout_detail(_reason), do: ""
+  defp report_max_agents(_n, %{max: max} = status),
+    do: IO.puts("aiur: max-agents set to #{max} (#{max_agents_status_suffix(status)})")
 
-  # Report progress instead of appearing hung when the write is likely to wait:
-  # a deep Orchestrator mailbox means it is wedged in poll work, and the write's
-  # synchronous call will queue behind it. The note rides the RPC stdout the
-  # launcher prints, so the operator sees why the command has not returned.
-  defp announce_if_orchestrator_busy do
-    with pid when is_pid(pid) <- GenServer.whereis(Aiur.Project.whereis(Aiur.Orchestrator)),
-         {:message_queue_len, depth} when is_integer(depth) <- Process.info(pid, :message_queue_len),
-         true <- depth > orchestrator_busy_mailbox_threshold() do
-      IO.puts("aiur: waiting for the orchestrator to become available (it is busy; mailbox=#{depth})…")
-    end
-
-    :ok
-  end
-
-  defp orchestrator_busy_mailbox_threshold do
-    Application.get_env(:aiur, :agent_control_cli_busy_mailbox_threshold, @orchestrator_busy_mailbox_threshold)
+  defp report_max_agents(n, :unavailable) do
+    IO.puts(
+      "aiur: max-agents set to #{n}. The daemon is busy and has not confirmed it within " <>
+        "#{div(@set_confirm_timeout_ms, 1_000)}s; `aiur status` may show the old cap until it catches up."
+    )
   end
 
   defp max_agents_status_suffix(%{active: active} = status) do
