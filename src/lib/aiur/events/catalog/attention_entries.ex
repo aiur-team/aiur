@@ -94,6 +94,9 @@ defmodule Aiur.Events.Catalog.AttentionEntries do
     {"ticket.*.agent.attention.orphan_release_comment_failed", "orchestration"},
     # aiur/orchestrator/startup_claim_reconciler/release.ex
     {"ticket.*.agent.attention.orphan_release_provenance_failed", "orchestration"},
+    # aiur/orchestrator/dispatcher/ownership_read_backoff.ex
+    {"ticket.*.agent.attention.ownership-unreadable", "orchestration"},
+    {"ticket.*.agent.attention.ownership-unreadable.resolved", "orchestration"},
     # aiur/orchestrator/parking.ex
     {"ticket.*.agent.attention.park_clear_failed", "orchestration"},
     # aiur/orchestrator/parking.ex
