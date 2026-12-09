@@ -76,21 +76,8 @@ defmodule Aiur.Orchestrator.Slots do
     end
   end
 
-  # A request still pending is newer than the config edit, so it stays.
-  @spec clear_session_override(State.t()) :: {:ok, State.t()} | {:error, term()}
-  def clear_session_override(%State{} = state) do
-    cond do
-      SessionCap.pending?() -> {:ok, state}
-      is_nil(state.session_max_concurrent_agents) -> {:ok, state}
-      true -> clear_saved_override(state)
-    end
-  end
-
-  defp clear_saved_override(state) do
-    with :ok <- ControlLifecycleStore.update_checked(&%{&1 | max_agents: nil}) do
-      {:ok, %{state | session_max_concurrent_agents: nil}}
-    end
-  end
+  @spec clear_session_override(State.t(), term()) :: {:ok, State.t()} | {:error, term()}
+  defdelegate clear_session_override(state, configured), to: SessionCap, as: :clear
 
   defp control_api_call(server, request) do
     if GenServer.whereis(server) do

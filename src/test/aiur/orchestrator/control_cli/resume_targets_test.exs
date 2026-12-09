@@ -9,7 +9,7 @@ defmodule Aiur.Orchestrator.ControlCLI.ResumeTargetsTest do
 
   alias Aiur.Orchestrator.ControlCLI, as: AgentControlCLI
   alias Aiur.Orchestrator.ControlCLI.TestFixture
-  alias Aiur.Orchestrator.{ControlLifecycleStore, Slots}
+  alias Aiur.Orchestrator.{ControlLifecycleStore, SessionCap, Slots}
 
   import TestFixture, except: [setup: 1]
 
@@ -187,9 +187,11 @@ defmodule Aiur.Orchestrator.ControlCLI.ResumeTargetsTest do
 
         assert_receive {:limit, nil, 3}, 1_000
 
-        # A config cap edit seen before the cast must not drop the newer request.
+        # A reload of the cap the request already saw must not drop it.
+        configured = Aiur.Config.settings!().agent.max_concurrent_agents
+
         :sys.replace_state(pid, fn state ->
-          {:ok, state} = Slots.clear_session_override(state)
+          {:ok, state} = Slots.clear_session_override(state, configured)
           state
         end)
       after
@@ -198,6 +200,24 @@ defmodule Aiur.Orchestrator.ControlCLI.ResumeTargetsTest do
 
       assert %{max: 3, session_override?: true} = Orchestrator.max_concurrent_agents(pid)
       assert :sys.get_state(pid).session_max_concurrent_agents == 3
+    end
+
+    test "a config cap edit made after a pending request clears it (#8818)", %{orchestrator: pid} do
+      :sys.suspend(pid)
+
+      try do
+        assert :ok = SessionCap.submit(pid, 3)
+
+        :sys.replace_state(pid, fn state ->
+          {:ok, state} = Slots.clear_session_override(state, :edited_cap)
+          state
+        end)
+      after
+        :sys.resume(pid)
+      end
+
+      assert :sys.get_state(pid).session_max_concurrent_agents == nil
+      assert ControlLifecycleStore.load().max_agents == nil
     end
   end
 end
