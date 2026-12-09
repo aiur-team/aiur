@@ -212,7 +212,7 @@ defmodule Aiur.AgentRunner do
         end
 
       :resume_after_before_run_pause ->
-        opts = begin_workspace_setup_retry(issue, opts)
+        opts = issue |> begin_workspace_setup_retry(opts) |> Keyword.put(:preflight_retry, true)
         run_worker_attempt(ownership, workspace, issue, codex_update_recipient, opts, worker_host, 0)
 
       result ->
@@ -299,8 +299,12 @@ defmodule Aiur.AgentRunner do
 
   defp run_owned_session(ownership, workspace, issue, codex_update_recipient, opts, worker_host) do
     case SkillGate.check(issue, workspace, worker_host: worker_host) do
-      :ok -> run_activated_session(ownership, workspace, issue, codex_update_recipient, opts, worker_host)
-      {:blocked, message} -> {:before_run_failed, :mandatory_skills, message, :mandatory_skills}
+      :ok ->
+        BeforeRun.report_recovery(codex_update_recipient, issue, opts)
+        run_activated_session(ownership, workspace, issue, codex_update_recipient, opts, worker_host)
+
+      {:blocked, message} ->
+        {:before_run_failed, :mandatory_skills, message, :mandatory_skills}
     end
   end
 

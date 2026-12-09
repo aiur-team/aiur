@@ -30,6 +30,7 @@ export function setupControlRpc() {
       '    hang) trap \'echo cleaned >"$AIUR_FAKE_RPC_CLEANUP"; exit 143\' TERM; echo "partial reply"; while :; do sleep 1; done ;;',
       '    hang_descendant) setsid bash -c \'trap "" TERM; while :; do sleep 1; done\' & child=$!; echo "$child" >"$AIUR_FAKE_RPC_CHILD"; wait "$child" ;;',
       '    noconnection) echo "--rpc-eval : RPC failed with reason :noconnection" >&2; exit 1 ;;',
+      '    noconnection_slow) sleep 5.2; echo "--rpc-eval : RPC failed with reason :noconnection" >&2; exit 1 ;;',
       "  esac",
       "fi",
       "exit 0",
@@ -61,10 +62,10 @@ export function setupControlRpc() {
   return { launcher, releaseDir };
 }
 
-export function runControl(launcher, releaseDir, env, args = ["pause", "--all"]) {
+export function runControl(launcher, releaseDir, env, args = ["pause", "--all"], timeout = 5_000) {
   return spawnSync(launcher, args, {
     encoding: "utf8",
-    timeout: 5_000,
+    timeout,
     killSignal: "SIGKILL",
     maxBuffer: 128 * 1024,
     env: {

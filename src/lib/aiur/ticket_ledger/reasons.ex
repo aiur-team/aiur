@@ -49,6 +49,32 @@ defmodule Aiur.TicketLedger.Reasons do
     change(identifier, opts, &Map.put(&1, "fallback", backend))
   end
 
+  @doc "Whether the ticket's pending rework is only a rebase (#8801)."
+  @spec rebase_only?(String.t(), keyword()) :: boolean()
+  def rebase_only?(identifier, opts \\ []), do: match?({:ok, %{"rebase_only" => true}}, read(identifier, opts))
+
+  @doc "Every ticket recorded as rebase-only; read once when the in-memory marks start."
+  @spec rebase_only_identifiers(keyword()) :: [String.t()]
+  def rebase_only_identifiers(opts \\ []) do
+    with {:ok, directory} <- Keyword.get_lazy(opts, :directory, &state_directory/0),
+         {:ok, files} <- File.ls(Path.join(directory, "ticket-reasons")) do
+      for file <- files,
+          Path.extname(file) == ".json",
+          {:ok, identifier} <- [Base.url_decode64(Path.rootname(file), padding: false)],
+          rebase_only?(identifier, opts),
+          do: identifier
+    else
+      _ -> []
+    end
+  end
+
+  @spec record_rebase_only(String.t(), boolean(), keyword()) :: :ok | {:error, term()}
+  def record_rebase_only(identifier, rebase_only?, opts \\ []) do
+    change(identifier, opts, fn entry ->
+      if rebase_only?, do: Map.put(entry, "rebase_only", true), else: Map.delete(entry, "rebase_only")
+    end)
+  end
+
   @doc "A legacy marker identifies its route only when the tracker has a single backend label."
   @spec legacy_fallback([String.t()], [String.t()]) :: String.t() | :ambiguous | nil
   def legacy_fallback(labels, known_backends) do

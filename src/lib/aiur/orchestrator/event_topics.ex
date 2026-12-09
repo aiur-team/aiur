@@ -23,6 +23,7 @@ defmodule Aiur.Orchestrator.EventTopics do
 
   alias Aiur.AlertFeed
   alias Aiur.Commands
+  alias Aiur.Orchestrator.Dispatcher.RebaseRework
   alias Aiur.Signal
 
   @spec route(State.t(), map(), keyword()) :: State.t()
@@ -59,6 +60,7 @@ defmodule Aiur.Orchestrator.EventTopics do
       state
     else
       state
+      |> RebaseRework.review_feedback(identifier, event)
       |> ReviewLandingWithdrawal.changes_requested(identifier, event)
       |> CommentWake.maybe_reactivate_on_comment(identifier, "PR review comment", event)
     end

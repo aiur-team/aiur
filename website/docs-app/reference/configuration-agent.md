@@ -348,6 +348,8 @@ Daemon releases default to `+sbwt none +sbwtdcpu none +sbwtdio none` to lower id
 
 Holds limit only new admissions. Running agents and agent-spawned sub-agents continue.
 
+One [rebase-only rework](/reference/merge-policy#rebase-only-rework-priority) at a time starts despite a CPU hold or a full fleet.
+
 ### Resource-based dispatch ceiling
 
 Set `agent.resource_concurrency: true` to start at one slot and cap dispatch at the lower of the configured and session limits. The existing hard admission gates still apply. Running agents keep their slots when the ceiling falls.

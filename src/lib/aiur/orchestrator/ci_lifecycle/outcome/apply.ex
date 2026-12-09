@@ -17,6 +17,7 @@ defmodule Aiur.Orchestrator.CiLifecycle.Outcome.Apply do
   alias Aiur.Orchestrator.CiLifecycle.ReviewHandoff
   alias Aiur.Orchestrator.CiLifecycle.{TerminalEvent, TerminalPR, Transition}
   alias Aiur.Orchestrator.CiLifecycle.WaitRewake
+  alias Aiur.Orchestrator.Dispatcher.RebaseRework
   alias Aiur.Orchestrator.DispatchPolicy
   alias Aiur.Orchestrator.HumanReview
   alias Aiur.Orchestrator.LifecycleFence
@@ -131,6 +132,8 @@ defmodule Aiur.Orchestrator.CiLifecycle.Outcome.Apply do
           :ok -> :ok
           other -> Logger.warning("Conflict rework comment not posted: issue=#{target} reason=#{inspect(other)}")
         end
+
+        if result[:review_decision] != "CHANGES_REQUESTED", do: RebaseRework.mark(target, true)
 
         transitioned
         |> State.bump_rework_attempt(issue_key, result[:head_sha])

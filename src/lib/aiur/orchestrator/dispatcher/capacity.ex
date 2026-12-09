@@ -11,6 +11,7 @@ defmodule Aiur.Orchestrator.Dispatcher.Capacity do
   alias Aiur.Issue
   alias Aiur.Orchestrator.Dispatcher
   alias Aiur.Orchestrator.Dispatcher.CapacityConstraints
+  alias Aiur.Orchestrator.Dispatcher.RebaseRework
   alias Aiur.Orchestrator.Dispatcher.Selection
   alias Aiur.Orchestrator.DispatchPolicy
   alias Aiur.Orchestrator.EnvelopeResume
@@ -102,13 +103,15 @@ defmodule Aiur.Orchestrator.Dispatcher.Capacity do
     state = CapacityConstraints.record_capacity_sample(state, probes)
     state = EnvelopeResume.persist(state, fresh?, probes.schedulers, now_ms)
 
-    case DispatchPolicy.admission_gate(Map.put(probes, :queued_demand?, queued_demand?)) do
-      {:hold, reason} ->
-        hold_dispatch(state, reason, issues, choose_fun, now_ms, opts)
+    gate = DispatchPolicy.admission_gate(Map.put(probes, :queued_demand?, queued_demand?))
 
-      :dispatch ->
-        dispatch_after_envelope(state, issues, choose_fun, {envelope_value, envelope_target, envelope_schedulers}, queued_demand?, now_ms, opts)
-    end
+    state =
+      case gate do
+        {:hold, reason} -> hold_dispatch(state, reason, issues, choose_fun, now_ms, opts)
+        :dispatch -> dispatch_after_envelope(state, issues, choose_fun, {envelope_value, envelope_target, envelope_schedulers}, queued_demand?, now_ms, opts)
+      end
+
+    RebaseRework.dispatch(state, issues, gate, choose_fun)
   end
 
   defp hold_dispatch(state, %{signal: :cpu_pressure} = reason, issues, choose_fun, now_ms, opts) do

@@ -7,6 +7,7 @@ defmodule Aiur.Orchestrator.PauseResume.Resume do
   alias Aiur.Issue
   alias Aiur.ModelAvailability
   alias Aiur.Orchestrator.Dispatcher
+  alias Aiur.Orchestrator.Dispatcher.RebaseRework
   alias Aiur.Orchestrator.DispatchPolicy
   alias Aiur.Orchestrator.Parking
   alias Aiur.Orchestrator.PauseResume
@@ -207,27 +208,34 @@ defmodule Aiur.Orchestrator.PauseResume.Resume do
   # or merges its PR). No `pending_reactivation` flag — the existing
   # `max_concurrent_agents` gate is the natural backpressure.
   @doc false
-  @spec reactivate_issue(State.t(), map()) :: {{:ok, :reactivated} | {:error, term()}, State.t()}
-  def reactivate_issue(%State{} = state, running_entry) do
+  @spec reactivate_issue(State.t(), map(), keyword()) :: {{:ok, :reactivated} | {:error, term()}, State.t()}
+  def reactivate_issue(%State{} = state, running_entry, dispatch_opts \\ []) do
     # Reactivation dispatches directly, so it repeats the spend-cap admission normal dispatch applies.
     case spend_cap_decision(Map.get(running_entry, :issue)) do
       {:skip, reason} -> {{:error, reason}, state}
-      :dispatch -> reactivate_with_slot(state, running_entry)
+      :dispatch -> reactivate_with_slot(state, running_entry, dispatch_opts)
     end
   end
 
   defp spend_cap_decision(%Issue{} = issue), do: DispatchPolicy.SpendCap.decision(issue)
   defp spend_cap_decision(_issue), do: :dispatch
 
-  defp reactivate_with_slot(state, running_entry) do
-    if Slots.manual_active_slot_available?(state) do
-      do_reactivate(state, running_entry)
-    else
-      {{:error, :max_concurrent_agents_reached}, state}
+  defp reactivate_with_slot(state, running_entry, opts) do
+    issue = Map.get(running_entry, :issue)
+
+    cond do
+      Slots.manual_active_slot_available?(state) -> do_reactivate(state, running_entry, opts)
+      RebaseRework.waiting?(issue) and RebaseRework.slot_free?(state) -> reactivate_in_rebase_slot(state, running_entry, issue.id, opts)
+      true -> {{:error, :max_concurrent_agents_reached}, state}
     end
   end
 
-  defp do_reactivate(%State{} = state, running_entry) do
+  defp reactivate_in_rebase_slot(state, running_entry, id, opts) do
+    {result, next} = state |> RebaseRework.reserve(id) |> do_reactivate(running_entry, opts)
+    {result, RebaseRework.settle(next, id)}
+  end
+
+  defp do_reactivate(%State{} = state, running_entry, opts) do
     issue_id = get_in(running_entry, [:issue, Access.key(:id)])
     existing_control = Map.get(running_entry, :control, %{})
     worker_host = Map.get(running_entry, :worker_host)
@@ -247,7 +255,7 @@ defmodule Aiur.Orchestrator.PauseResume.Resume do
     state = Dispatcher.reset_thrash_budget(state, issue_id)
 
     dispatched_state =
-      Dispatcher.do_dispatch_issue(state, issue, nil, worker_host, prior_work: Config.agent_prior_work_continuation?(), reactivation: true)
+      Dispatcher.do_dispatch_issue(state, issue, nil, worker_host, [prior_work: Config.agent_prior_work_continuation?(), reactivation: true] ++ opts)
 
     claim_key = {:rework_claim, issue_id}
 

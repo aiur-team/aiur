@@ -9,10 +9,10 @@ defmodule Aiur.Orchestrator.StatusReport.AgentStatuses do
   alias Aiur.Issue
   alias Aiur.Orchestrator.AuthorizationDecline
   alias Aiur.Orchestrator.AutoResume
-  alias Aiur.Orchestrator.Dispatcher
-  alias Aiur.Orchestrator.DispatchPolicy
+  alias Aiur.Orchestrator.{Dispatcher, DispatchPolicy}
   alias Aiur.Orchestrator.OperatorMessages, as: OM
   alias Aiur.Orchestrator.QueueSetSlots
+  alias Aiur.Orchestrator.Reconciler.BeforeRunRetry
   alias Aiur.Orchestrator.State
   alias Aiur.Orchestrator.StatusReason
   alias Aiur.Orchestrator.StatusReport.UsagePauseBackends
@@ -119,13 +119,13 @@ defmodule Aiur.Orchestrator.StatusReport.AgentStatuses do
       last_codex_event: Map.get(entry, :last_codex_event),
       # The skills this worker loaded first, from the session's preload report.
       skills: get_in(entry, [:session_execution, :skills]),
-      reason: if(work_state == :paused, do: UsagePauseBackends.pause_reason(pause_reason, backends)),
+      reason: if(work_state == :paused, do: BeforeRunRetry.status_reason(entry) || UsagePauseBackends.pause_reason(pause_reason, backends)),
       waiting_reason: waiting_reason,
       pause_reason: pause_reason,
       blocked_by: known_blocked_by(issue),
       open_decision_count: open_decision_count,
       open_decision_count_health: open_decision_count_health,
-      capacity_reason: capacity_choice(entry)
+      capacity_reason: capacity_choice(entry, state)
     }
     |> WaitingReason.attach(state, entry)
   end
@@ -307,7 +307,7 @@ defmodule Aiur.Orchestrator.StatusReport.AgentStatuses do
           end
         end),
       waiting_reason: waiting_reason,
-      capacity_reason: capacity_waiting(state, waiting_reason),
+      capacity_reason: capacity_waiting(state, waiting_reason, issue),
       dispatch_latch: idle_evidence.dispatch_latch,
       auto_resume_retry_in_ms: idle_evidence.auto_resume_retry_in_ms,
       dispatch_hold_reason: idle_evidence.dispatch_hold_reason,

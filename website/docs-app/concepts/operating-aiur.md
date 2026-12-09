@@ -278,6 +278,12 @@ retry on later polls without consuming the three-attempt limit.
 Other failed writes raise an attention. Exhausting three attempts raises an explicit
 Executor attention and retains the claim until intervention or a new daemon boot.
 
+## Conflict notices for running workers
+
+On a base branch push or an observed merge, Aiur dry-merges each running `in-progress` and `rework` worker's committed branch with `git merge-tree`.
+
+A conflicting worker gets one message per ticket and base commit, naming the files and asking it to rebase before handing back. A remote worker is checked at its last pushed ref.
+
 ## One daemon, several projects
 
 With `projects:` set in `~/.aiur/machine` (see [machine settings](/reference/configuration#machine-settings-aiur-machine)),
