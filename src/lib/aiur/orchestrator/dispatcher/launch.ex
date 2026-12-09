@@ -11,8 +11,7 @@ defmodule Aiur.Orchestrator.Dispatcher.Launch do
   alias Aiur.Orchestrator
   alias Aiur.Orchestrator.AgentTeardown
   alias Aiur.Orchestrator.Dispatcher.{AnsweredDecisions, ApprovedWork}
-  alias Aiur.Orchestrator.Dispatcher.Budgets
-  alias Aiur.Orchestrator.Dispatcher.Candidates
+  alias Aiur.Orchestrator.Dispatcher.{Budgets, Candidates}
   alias Aiur.Orchestrator.Dispatcher.FastLane
   alias Aiur.Orchestrator.Dispatcher.Prevalidated
   alias Aiur.Orchestrator.Dispatcher.Selection
@@ -367,7 +366,8 @@ defmodule Aiur.Orchestrator.Dispatcher.Launch do
         worker_generation: context.worker_generation,
         rework_head_sha: rework_head_sha,
         answered_decisions: context.answered_decisions,
-        approved_work_prompt: {ApprovedWork, issue.blocked_by}
+        approved_work_prompt: {ApprovedWork, issue.blocked_by},
+        workflow_stages: Aiur.WorkflowEngine
       )
     end)
   end

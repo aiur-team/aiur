@@ -107,6 +107,27 @@ reviewer's feedback, `returned_from` (the gate or stage and the Command
 action that sent it back), and `earlier_rounds` with the output and feedback
 of up to 10 earlier rounds. Older rounds stay in the instance's `attempts`. Later stages run again with their own earlier rounds.
 
+## Workers run the stages
+
+A worker runs its own ticket's stages with the `aiur_workflow_stage` agent tool.
+
+| `operation` | Effect |
+| --- | --- |
+| `show` | Returns the instance, with feedback and earlier rounds. |
+| `claim` | Claims a ready attempt and returns its lease token. Repeat it with the token to renew. |
+| `complete` | Records `output` (and optional `artifacts`) and releases dependent stages. |
+| `refresh`, `revise`, `send_back` | Behave like the work operations in the next section. |
+
+When Aiur dispatches a worker on a ticket with a workflow instance, the
+first-turn prompt lists the instance's current stages with their status,
+round, attempt ID and work text. The tool acts only on the worker's own
+ticket. If the engine does not answer within 2 seconds, the prompt says the
+stages are unavailable and tells the worker to call `show`.
+
+The worker does not answer gates. A waiting gate is a Command, so the prompt
+tells the worker not to start the stages after it. Expedite instances keep
+their own fast-lane prompt.
+
 ## Take in new request context
 
 A stage holding a lease can refresh the request while it works. Send
