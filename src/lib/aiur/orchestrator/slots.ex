@@ -423,7 +423,17 @@ defmodule Aiur.Orchestrator.Slots do
   # `fleet_capacity` when the machine grant refused (#8276).
   @spec dispatch_slots_decline(Issue.t(), State.t()) :: nil | :machine_capacity | :fleet_capacity
   def dispatch_slots_decline(%Issue{} = issue, %State{} = state) do
-    reservation_limit = Map.get(state.priority_dispatch_reservations, issue.id)
+    case Map.get(state.priority_dispatch_reservations, issue.id) do
+      # The reserved rebase slot sits outside the fleet limit (#8801).
+      :rebase -> rebase_slot_decline(state)
+      reservation_limit -> limited_slots_decline(issue, state, reservation_limit)
+    end
+  end
+
+  defp rebase_slot_decline(%State{} = s) when effective_paused?(s), do: :fleet_capacity
+  defp rebase_slot_decline(_state), do: if(MachineGrant.headroom() <= 0, do: :machine_capacity)
+
+  defp limited_slots_decline(issue, state, reservation_limit) do
     reserved? = is_integer(reservation_limit) and not ResourceEnvelope.enabled?(state)
     local_free = if reserved?, do: min(reservation_limit, max_concurrent_agent_limit(state)) - used_slots(state), else: local_available_slots(state)
     waiters = if reserved?, do: 0, else: slot_waiters(state, issue.id)

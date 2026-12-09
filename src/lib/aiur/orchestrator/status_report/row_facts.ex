@@ -7,6 +7,7 @@ defmodule Aiur.Orchestrator.StatusReport.RowFacts do
   alias Aiur.Commands
   alias Aiur.Config
   alias Aiur.Issue
+  alias Aiur.Orchestrator.Dispatcher.RebaseRework
   alias Aiur.Orchestrator.State
 
   @doc false
@@ -22,19 +23,24 @@ defmodule Aiur.Orchestrator.StatusReport.RowFacts do
 
   @doc false
   # Why a running ticket got its source (`codex/default (preferred; …)`), from its dispatch record (#7892).
-  @spec capacity_choice(map()) :: String.t() | nil
-  def capacity_choice(entry) when is_map(entry) do
-    case Map.get(entry, :issue) do
-      %Issue{dispatch_selection: selection} -> CapacityReasonText.chosen(selection)
-      _issue -> nil
-    end
+  @spec capacity_choice(map(), State.t() | nil) :: String.t() | nil
+  def capacity_choice(entry, state \\ nil) when is_map(entry) do
+    choice =
+      case Map.get(entry, :issue) do
+        %Issue{dispatch_selection: selection} -> CapacityReasonText.chosen(selection)
+        _issue -> nil
+      end
+
+    RebaseRework.reason_text(RebaseRework.rebase_worker?(state, entry), choice)
   end
 
   @doc false
   # Why a queued ticket waits on the fleet provider hold: one clause per held source (#7892).
-  @spec capacity_waiting(State.t(), atom() | nil) :: String.t() | nil
-  def capacity_waiting(%State{capacity_hold: %{capacity: record}}, :backing_off), do: CapacityReasonText.waiting(record)
-  def capacity_waiting(_state, _waiting_reason), do: nil
+  @spec capacity_waiting(State.t(), atom() | nil, term()) :: String.t() | nil
+  def capacity_waiting(state, waiting_reason, issue \\ nil), do: RebaseRework.reason_text(RebaseRework.waiting?(issue), provider_wait(state, waiting_reason))
+
+  defp provider_wait(%State{capacity_hold: %{capacity: record}}, :backing_off), do: CapacityReasonText.waiting(record)
+  defp provider_wait(_state, _waiting_reason), do: nil
 
   @doc false
   @spec session_execution(map()) :: map()

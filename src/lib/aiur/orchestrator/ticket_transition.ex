@@ -14,6 +14,7 @@ defmodule Aiur.Orchestrator.TicketTransition do
   alias Aiur.{Issue, Orchestrator, Signal, Tracker}
   alias Aiur.LandingWatch.{AgentReviewArmRetry, Journal, WorkerHandoff}
   alias Aiur.Orchestrator.{AgentTeardown, CiLifecycle, Effect, HumanReview, PauseResume, RetryEngine, State}
+  alias Aiur.Orchestrator.Dispatcher.RebaseRework
   alias Aiur.Ownership
   alias Aiur.Ownership.Fence
   alias Aiur.TicketLedger.Reasons
@@ -73,6 +74,8 @@ defmodule Aiur.Orchestrator.TicketTransition do
 
     record(issue_id, :state, to_state, writer, opts, result)
 
+    record_rework_kind(result, state_slug(to_state), issue_id, opts)
+
     if result == :ok and Keyword.has_key?(opts, :reason_modifiers) do
       case Reasons.replace_ci(opts[:identifier] || issue_id, opts[:reason_modifiers]) do
         :ok -> :ok
@@ -83,9 +86,13 @@ defmodule Aiur.Orchestrator.TicketTransition do
     result
   end
 
+  # Every rework write states why: only a conflict rework keeps dispatch priority (#8801).
+  defp record_rework_kind(:ok, "rework", issue_id, opts), do: RebaseRework.mark(opts[:identifier] || issue_id, opts[:rebase_only] == true)
+  defp record_rework_kind(_result, _state, _issue_id, _opts), do: :ok
+
   defp write_tracker_state(issue_id, state, writer, opts) do
     tracker = Keyword.get(opts, :tracker, Tracker)
-    adapter_opts = Keyword.drop(opts, [:writer, :identifier, :tracker, :reason_modifiers, :label_prefix, :current_labels, :handoff_server, :emit_state_label_alert_fun])
+    adapter_opts = Keyword.drop(opts, [:writer, :identifier, :tracker, :reason_modifiers, :label_prefix, :current_labels, :handoff_server, :emit_state_label_alert_fun, :rebase_only])
     admit = fn from, to -> admit_state_write(from, to, writer, Keyword.put(opts, :issue_id, issue_id)) end
     update = fn -> tracker.update_issue_state(issue_id, state, adapter_opts) end
 

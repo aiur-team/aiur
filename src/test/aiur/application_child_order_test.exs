@@ -67,6 +67,7 @@ defmodule Aiur.ApplicationChildOrderTest do
     Aiur.DecisionAttention,
     Aiur.OperatorWaitLog,
     Aiur.Orchestrator.TrackedSet,
+    Aiur.Orchestrator.Dispatcher.RebaseRework.Marks,
     Aiur.Orchestrator.SnapshotStore,
     Aiur.Orchestrator.SnapshotPublisher,
     Aiur.CurrentRunMembership.Store,
