@@ -6,7 +6,7 @@ defmodule AiurWeb.BuildLive do
   require Logger
 
   alias Aiur.GitHub.Access
-  alias AiurWeb.Build.{CommandCard, Composer, Controls, Conversation, DataSource, Freshness, OverrideSummary, Protocol, QueueAdd, Read, Ticket, TicketDoc, URLState, UsageUpdates}
+  alias AiurWeb.Build.{CommandCard, Composer, Controls, Conversation, DataSource, Freshness, OverrideSummary, Protocol, QueueAdd, QueueOrder, Read, Ticket, TicketDoc, URLState, UsageUpdates}
   alias AiurWeb.BuildOrder.Runtime
   alias AiurWeb.EndpointConfig
   alias AiurWeb.OperatorControlCenter.{AwaitingCommands, DashboardShell, DecisionCommands, NavState, Overview, RouteRegistry}
@@ -29,6 +29,7 @@ defmodule AiurWeb.BuildLive do
       |> Conversation.init()
       |> TicketDoc.init()
       |> QueueAdd.init()
+      |> QueueOrder.init()
       |> Composer.init()
       |> CommandCard.init()
       |> DashboardShell.mount()
@@ -120,6 +121,7 @@ defmodule AiurWeb.BuildLive do
     do: {:noreply, snapshot_unavailable(socket, "crashed")}
 
   def handle_async({:queue_add, id}, result, socket), do: {:noreply, QueueAdd.result(socket, id, result)}
+  def handle_async(:queue_order, result, socket), do: {:noreply, QueueOrder.result(socket, result)}
 
   def handle_async(:build_snapshot, _result, socket), do: {:noreply, socket}
   def handle_async({:send_status, _id, _request_id, _n} = name, result, socket), do: {:noreply, Composer.status(socket, name, result)}
@@ -164,6 +166,8 @@ defmodule AiurWeb.BuildLive do
   def handle_event("ticket-doc", params, socket), do: TicketDoc.open(socket, params)
   def handle_event("ticket-doc-close", _params, socket), do: {:noreply, TicketDoc.close(socket)}
   def handle_event("queue-add", params, socket), do: QueueAdd.open(socket, params)
+  def handle_event("queue-sets", _params, socket), do: QueueOrder.sets(socket)
+  def handle_event("queue-order", params, socket), do: QueueOrder.move(socket, params)
   def handle_event("conversation-page", params, socket), do: socket |> Conversation.page(params) |> command_card(params)
   def handle_event("conversation-close", params, socket), do: socket |> Conversation.close(params) |> command_card(params)
   def handle_event("send", params, socket), do: Composer.send(socket, params)

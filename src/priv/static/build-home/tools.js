@@ -4,7 +4,7 @@ import { writeURL } from './url.js';
 import { I } from './icons.js';
 
 const VIEWS = [['graph', 'Timeline'], ['gantt', 'Gantt'], ['list', 'List'], ['build-order', 'Build order', 'layers']];
-const LISTS = [['tickets', 'Tickets', 'ticket'], ['features', 'Features', 'feature'], ['lanes', 'Lanes', 'layers']];
+const LISTS = [['tickets', 'Tickets', 'ticket'], ['features', 'Features', 'feature'], ['lanes', 'Lanes', 'layers'], ['priority', 'Priority', 'list']];
 const FSORTS = [['goal', 'Goal order'], ['pct', 'Most done'], ['left', 'Most left']];
 let lastKey = null, bound = false;
 onReset(() => { lastKey = null; bound = false; });
@@ -50,7 +50,7 @@ function renderControls() {
   bindOnce(left, right);
   const span = S.view === 'graph' || S.view === 'gantt' ? fx.spanToolsHTML() : '';
   const key = S.view + '|' + S.list + '|' + S.span + '|' + span;
-  ctx.root.classList.toggle('feature-list', S.view === 'list' && S.list === 'features');
+  ctx.root.classList.toggle('feature-list', S.view === 'list' && (S.list === 'features' || S.list === 'priority'));
   ctx.root.classList.toggle('list-view', S.view === 'list');
   if (lastKey === key) return;
   const active = left.contains(document.activeElement) ? document.activeElement.closest('[data-v], [data-list]') : null;

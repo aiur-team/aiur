@@ -82,6 +82,10 @@ defmodule Aiur.BuildQueue do
   @spec reorder(String.t(), non_neg_integer()) :: :ok | {:error, term()}
   def reorder(id, at), do: mutate({:reorder, id, at})
 
+  @doc "Moves a set to a rank position: the mutation `aiur queue order` and the build home Priority list share."
+  @spec order(String.t(), non_neg_integer()) :: :ok | {:error, term()}
+  def order(name, at), do: mutate({:order, name, at})
+
   @spec add_edge(String.t(), String.t()) :: :ok | {:error, term()}
   def add_edge(prerequisite, dependent), do: mutate({:add_edge, prerequisite, dependent})
 

@@ -109,7 +109,7 @@ On the build timeline, Day, Week and Month set the visible range; − and + step
 through 1–30 days. The span is kept in the link. List and Build order hide the
 range controls; Timeline and Gantt restore them.
 
-In List view, **List shows** switches between Tickets, Features and Lanes. The selection is kept in the `list` link parameter; `tickets` is the default and omitted. A bookmark with `list=epics` still opens the Lanes list.
+In List view, **List shows** switches between Tickets, Features, Lanes and Priority. The selection is kept in the `list` link parameter; `tickets` is the default and omitted. A bookmark with `list=epics` still opens the Lanes list.
 
 All three lists are the same plain table card with column headers. Features shows Feature, Progress, Merged and Remaining; Lanes shows Lane, Progress, Remaining and Done, with rounded bars. A caption row under each table holds its summary: for Features, the merged total and the viewer's local date. Narrow screens hide Remaining (Features) and Done (Lanes).
 
@@ -121,7 +121,7 @@ Rows follow [`feature_order`](../reference/configuration-build-order.md). The **
 
 An [epic](../concepts/build-orders.md) that holds features gets its own merged/total row; its features follow, indented, in the epic's order, and a shared ticket counts once. Epics sort by their first feature's `feature_order` position, then creation; features no epic lists come last under **No epic**. Clicking one focuses the timeline on its features.
 
-The Lanes list counts matching tickets per lane, including feature-owned ones, so totals overlap, and each row keeps the lane's stored colour.
+The Lanes list counts matching tickets per lane, including feature-owned ones, so totals overlap, and each row keeps the lane's stored colour. Priority (`list=priority`) lists the build queue sets in dispatch rank order, with done/total progress (a dash when unknown) and Held or the set kind. On a writable dashboard, drag a row, press Alt+↑ or Alt+↓ on a focused row, or use its ↑ and ↓ buttons to move it one place; the move is the same mutation as [`aiur queue order`](../reference/cli-operations.md), and the list then shows the order the queue stored. A read-only dashboard shows the order without move controls.
 
 Sort is remaining, then name. The caption row shows the data age and counts unmatched tickets. Planned pack tickets without area labels are excluded; incomplete history or labels stay unknown. With no matches, see [`lanes`](../reference/configuration-build-order.md#lanes).
 
