@@ -4,6 +4,7 @@ defmodule Aiur.AlertFeed do
   """
 
   alias Aiur.AlertFeed.Projection
+  alias Aiur.AlertFeed.ProjectionCache
   alias Aiur.AlertFeed.StrictRead
   alias Aiur.AlertLedger
   alias Aiur.Config
@@ -17,13 +18,27 @@ defmodule Aiur.AlertFeed do
   @spec list(keyword()) :: [map()]
   def list(opts \\ []) do
     opts
-    |> AlertLedger.paths()
-    |> Enum.flat_map(&read_alerts(&1, opts))
-    |> Enum.sort_by(&{is_nil(Map.get(&1, "timestamp")), Map.get(&1, "timestamp") || ""})
-    |> collapse_repeated_resolutions()
-    |> Projection.resolve()
+    |> projected()
     |> maybe_filter_attention(Keyword.get(opts, :needs_attention, false))
     |> maybe_filter_agents(Keyword.get(opts, :agents))
+  end
+
+  defp projected(opts) do
+    paths = AlertLedger.paths(opts)
+    key = {Keyword.take(opts, [:strict, :roots, :max_bytes]), configured_workspace_root()}
+
+    ProjectionCache.fetch(paths, key, fn ->
+      reads = Enum.map(paths, &read_alerts(&1, opts))
+
+      alerts =
+        reads
+        |> Enum.concat()
+        |> Enum.sort_by(&{is_nil(Map.get(&1, "timestamp")), Map.get(&1, "timestamp") || ""})
+        |> collapse_repeated_resolutions()
+        |> Projection.resolve()
+
+      {reads, alerts}
+    end)
   end
 
   @doc false
