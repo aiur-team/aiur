@@ -54,6 +54,7 @@ defmodule ScriptsAiurdevLockTest do
       end
 
       assert File.read!(Path.join(lock, "owner")) =~ "#{System.pid()} held by test"
+      assert Path.wildcard(lock <> ".owner.*", match_dot: true) == []
     end
   end
 

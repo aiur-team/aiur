@@ -366,6 +366,8 @@ acquire_build_lock() {
 release_build_lock() {
   local owner_pid
 
+  # A waiter interrupted before it took the lock still owns its staged owner file.
+  rm -f "${build_lock_dir}.owner.$$"
   [ "$build_lock_held" -eq 1 ] || return 0
   owner_pid="$(awk '{print $1}' "$build_lock_dir/owner" 2>/dev/null || true)"
   if [ "$owner_pid" = "$$" ]; then
