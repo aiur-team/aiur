@@ -26,7 +26,7 @@ defmodule Aiur.Orchestrator.ConvergenceGuard do
   alias Aiur.Orchestrator.OperatorMessages
   alias Aiur.Tracker.AgentWorkpad
 
-  @default_interval_ms :timer.minutes(2)
+  @default_interval_ms :timer.minutes(5)
 
   @converge_directive "Convergence directive: stop exploring now. Push your branch, mark the PR ready " <>
                         "(`gh pr ready`) with what you have, and list every open item in the PR body. " <>
