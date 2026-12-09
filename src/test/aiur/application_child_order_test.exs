@@ -140,6 +140,7 @@ defmodule Aiur.ApplicationChildOrderTest do
     # The orchestrator resets listeners before its first dispatch.
     Aiur.GitHub.Listeners => "Start poll-source owners before Orchestrator resets and polls them",
     Aiur.Opencode.ActiveTurns => "Create the turn table before agent tasks can start or be adopted",
+    Aiur.Accounts.UsageReadings => "Create the usage table before meter probes write it or dispatch reads it",
     # Initial orchestrator dispatch must persist attempts before starting runners.
     Aiur.Orchestrator.OptimisticLedger => "Load durable attempts before Orchestrator starts its first dispatch",
     # Handoff adoption rebuilds capacity holds during Orchestrator init.

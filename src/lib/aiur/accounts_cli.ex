@@ -46,11 +46,12 @@ defmodule Aiur.AccountsCLI do
 
   defp build_rows(harness, snapshot_fun, daemon_available?, ledger_fun) do
     accounts = Accounts.list(harness)
-    claude_names = accounts |> Enum.filter(&(&1.harness == "claude")) |> Enum.map(& &1.name)
+    registered = Enum.frequencies_by(accounts, & &1.harness)
+    keys = for account <- accounts, key = meter_key(account, registered), do: key
 
     snapshots =
       if is_function(snapshot_fun, 1) do
-        if claude_names == [], do: %{}, else: snapshot_fun.(claude_names)
+        if keys == [], do: %{}, else: snapshot_fun.(keys)
       else
         snapshot_fun
       end
@@ -62,14 +63,19 @@ defmodule Aiur.AccountsCLI do
 
     Enum.map(accounts, fn account ->
       kept = duplicates[{account.harness, account.name}]
-      ledger? = daemon_available? and is_nil(kept) and Aiur.CodingAgent.family_for(account.harness) != "claude" and Map.get(per_harness, account.harness) == 1
+      key = meter_key(account, registered)
+      ledger? = daemon_available? and is_nil(kept) and ledger_only?(account, key, per_harness)
 
       account
-      |> account_row(snapshots, daemon_available?)
+      |> account_row(key, snapshots, daemon_available?)
       |> with_ledger(ledger? && ledger_fun.(account.harness))
       |> flag(kept, daemon_available? and unconfigured?(account, declared[account.harness]))
     end)
   end
+
+  # A polled meter outranks the backend ledger.
+  defp ledger_only?(%{harness: harness}, nil, per_harness), do: Aiur.CodingAgent.family_for(harness) != "claude" and Map.get(per_harness, harness) == 1
+  defp ledger_only?(_account, _key, _per_harness), do: false
 
   # With no `agent.accounts.claude`, only `default` is polled.
   defp unconfigured?(%{harness: "claude", name: name}, []), do: name != "default"
@@ -120,6 +126,11 @@ defmodule Aiur.AccountsCLI do
       IO.puts(:stderr, "aiur: warning: #{harness}:#{later} is the #{duplicate_fix(harness, later, kept)}")
     end)
   end
+
+  # The key of an account's polled meter, or `nil` when only the ledger describes it.
+  defp meter_key(%{harness: "claude", name: name}, _registered), do: name
+  defp meter_key(%{harness: "codex", name: name}, %{"codex" => count}) when count > 1, do: "codex/" <> name
+  defp meter_key(_account, _registered), do: nil
 
   @spec login(String.t(), String.t() | nil) :: :ok | {:error, term()}
   def login(name, dir), do: login("claude", name, dir)
@@ -281,22 +292,22 @@ defmodule Aiur.AccountsCLI do
     if String.ends_with?(dir, "/"), do: {:error, :trailing_slash_in_dir}, else: :ok
   end
 
-  defp account_row(%{name: name, harness: harness, api_key_env: _env_name}, _snapshots, _daemon_available?) do
+  defp account_row(%{name: name, harness: harness, api_key_env: _env_name}, _key, _snapshots, _daemon_available?) do
     %{name: name, harness: harness, identity: nil, usage: "usage unavailable", remaining_percent: nil, observed_at: nil, age_ms: nil}
   end
 
-  defp account_row(%{name: name, harness: harness, profile_dir: dir}, snapshots, daemon_available?) do
+  defp account_row(%{name: name, harness: harness, profile_dir: dir}, key, snapshots, daemon_available?) do
     identity = identity(harness, dir)
 
-    case snapshot_for(harness, name, snapshots, daemon_available?) do
-      {:ok, entry} -> claude_row(name, harness, identity, entry)
+    case snapshot_for(key, snapshots, daemon_available?) do
+      {:ok, entry} -> metered_row(name, harness, identity, entry)
       {:error, reason} -> usage_unavailable_row(name, harness, identity, freshness(reason))
     end
   end
 
   # Freshness and the stale cutoff come from the usage readings, the rule the
-  # Models panel uses too. Only Claude rows carry `last_error` (#5747).
-  defp claude_row(name, harness, identity, %{reading: reading} = entry) when is_map(reading) do
+  # Models panel uses too. Only metered rows carry `last_error` (#5747).
+  defp metered_row(name, harness, identity, %{reading: reading} = entry) when is_map(reading) do
     observed_at = entry.observed_at
 
     name
@@ -304,7 +315,7 @@ defmodule Aiur.AccountsCLI do
     |> Map.merge(%{
       weekly_percent: percent(reading.windows, "seven_day"),
       five_hour_percent: percent(reading.windows, "five_hour"),
-      remaining_percent: HeadroomDispatch.remaining_percent(%{windows: %{"seven_day" => percent(reading.windows, "seven_day"), "five_hour" => percent(reading.windows, "five_hour")}}),
+      remaining_percent: HeadroomDispatch.remaining_percent(%{windows: Map.new(~w(five_hour seven_day monthly), &{&1, percent(reading.windows, &1)})}),
       observed_at: DateTime.to_iso8601(observed_at),
       age_ms: age_ms_since(observed_at)
     })
@@ -314,7 +325,7 @@ defmodule Aiur.AccountsCLI do
   # The probe is failing. After an earlier good reading the row is stale with
   # that reading's age; with none since boot it names the failure. Either way
   # it says why the reading is not moving.
-  defp claude_row(name, harness, identity, entry) do
+  defp metered_row(name, harness, identity, entry) do
     reason = Map.get(entry, :reason)
 
     case HeadroomDispatch.usage_observed_at(entry) do
@@ -347,21 +358,21 @@ defmodule Aiur.AccountsCLI do
   defp identity("codex", dir), do: Codex.identity(dir)
   defp identity(_harness, _dir), do: %{}
 
-  defp snapshot_for("claude", name, snapshots, daemon_available?) do
+  defp snapshot_for(nil, _snapshots, true), do: {:error, :usage_not_polled}
+  defp snapshot_for(nil, _snapshots, false), do: {:error, :daemon_not_running}
+
+  defp snapshot_for(key, snapshots, daemon_available?) do
     case snapshots do
-      %{^name => %{reading: reading, observed_at: _observed_at} = entry} when is_map(reading) ->
+      %{^key => %{reading: reading, observed_at: _observed_at} = entry} when is_map(reading) ->
         {:ok, entry}
 
-      %{^name => %{freshness: :unavailable, reason: _reason} = entry} ->
+      %{^key => %{freshness: :unavailable, reason: _reason} = entry} ->
         {:ok, entry}
 
       _missing ->
         {:error, if(daemon_available?, do: :usage_not_observed, else: :daemon_not_running)}
     end
   end
-
-  defp snapshot_for(_harness, _name, _snapshots, true), do: {:error, :usage_not_polled}
-  defp snapshot_for(_harness, _name, _snapshots, false), do: {:error, :daemon_not_running}
 
   defp usage_unavailable_row(name, harness, identity, freshness) do
     %{
@@ -380,8 +391,8 @@ defmodule Aiur.AccountsCLI do
     }
   end
 
-  # Backends without a per-account meter (Codex today) read the usage ledger
-  # that their sessions and the background probe write (#3960). The ledger is
+  # A backend without a per-account meter (a lone Codex account) reads the usage
+  # ledger that its sessions and the background probe write (#3960). The ledger is
   # per backend, so it only describes a backend with a single account.
   # A reading older than `agent.headroom_reading_max_age_seconds` is stale:
   # its numbers are not shown, only its age.

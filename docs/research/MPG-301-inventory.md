@@ -174,3 +174,4 @@ classification is by module role, not a line-by-line audit; the follow-up ticket
 | 158 | `Aiur.Gateway.SnapshotCache` | machine | Refreshes peer snapshots and publishes them for every repository on the gateway. | #8529 |
 | 159 | `Aiur.FileSnapshotCache` | machine | Owns the daemon-wide ETS cache of parsed state files, keyed by absolute path. | #8713 |
 | 160 | `Aiur.Orchestrator.Dispatcher.RebaseRework.Marks` | per-project | Holds the rebase-only rework marks for one repository’s tickets. | #8801 |
+| 161 | `Aiur.Accounts.UsageReadings` | machine | Owns the daemon-wide ETS table of usage readings for the machine's provider accounts, keyed by harness and account. | #8805 |
