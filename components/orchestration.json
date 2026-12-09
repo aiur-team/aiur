@@ -106,12 +106,15 @@
     "config": [
       "agent_triggers",
       "approved_work",
+      "ci_cancel_guard_threshold",
       "held_conversation_ttl_seconds",
       "polling",
       "pr_health",
       "pr_watch",
       "retention",
+      "stale_draft_nudge_minutes",
       "toolchain",
+      "turn_wall_time_cap_minutes",
       "worker"
     ],
     "env": [
@@ -146,12 +149,15 @@
   "config": [
     "agent_triggers",
     "approved_work",
+    "ci_cancel_guard_threshold",
     "held_conversation_ttl_seconds",
     "polling",
     "pr_health",
     "pr_watch",
     "retention",
+    "stale_draft_nudge_minutes",
     "toolchain",
+    "turn_wall_time_cap_minutes",
     "worker"
   ],
   "env": [

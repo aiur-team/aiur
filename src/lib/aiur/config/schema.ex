@@ -98,6 +98,16 @@ defmodule Aiur.Config.Schema do
     # @config-reference config-configuration-00 executor_takeover_continuous_alert_hours
     # @config-detail executor_takeover_continuous_alert_hours | integer | 1 | Repeated takeover advisory cadence in hours after the first; `0` disables repeats. |
     field(:executor_takeover_continuous_alert_hours, :integer, default: 1)
+    # Convergence guard (#8830): per-turn wall-time cap, stale-draft nudge and CI-cancel guard.
+    # @config-reference config-configuration-00 turn_wall_time_cap_minutes
+    # @config-detail turn_wall_time_cap_minutes | integer | 45 | Minutes one agent turn may run before Aiur sends one directive to push, mark the PR ready and list open items; `0` disables. |
+    field(:turn_wall_time_cap_minutes, :integer, default: 45)
+    # @config-reference config-configuration-00 stale_draft_nudge_minutes
+    # @config-detail stale_draft_nudge_minutes | map | `{"1": 45}` | Minutes a draft PR workpad may stay unchanged before one nudge, by priority; a second miss raises the takeover advisory. |
+    field(:stale_draft_nudge_minutes, :map, default: %{"1" => 45})
+    # @config-reference config-configuration-00 ci_cancel_guard_threshold
+    # @config-detail ci_cancel_guard_threshold | integer | 3 | CI runs cancelled on one PR before the worker is told to stop pushing until CI finishes; `0` disables. |
+    field(:ci_cancel_guard_threshold, :integer, default: 3)
 
     embeds_one(:tracker, Tracker, on_replace: :update, defaults_to_struct: true)
     embeds_one(:instance, Instance, on_replace: :update, defaults_to_struct: true)
@@ -248,6 +258,9 @@ defmodule Aiur.Config.Schema do
         :debug,
         :executor_takeover_first_alert_hours,
         :executor_takeover_continuous_alert_hours,
+        :turn_wall_time_cap_minutes,
+        :stale_draft_nudge_minutes,
+        :ci_cancel_guard_threshold,
         :held_conversation_ttl_seconds
       ],
       empty_values: []
@@ -257,6 +270,9 @@ defmodule Aiur.Config.Schema do
     |> validate_number(:max_vertical_panes, greater_than: 0)
     |> validate_number(:pre_warmed_sessions, greater_than_or_equal_to: 0)
     |> validate_number(:max_log_history_mb, greater_than: 0)
+    |> validate_number(:turn_wall_time_cap_minutes, greater_than_or_equal_to: 0)
+    |> validate_number(:ci_cancel_guard_threshold, greater_than_or_equal_to: 0)
+    |> validate_change(:stale_draft_nudge_minutes, &validate_nudge_minutes/2)
     |> validate_number(:executor_takeover_first_alert_hours, greater_than_or_equal_to: 0)
     |> validate_number(:executor_takeover_continuous_alert_hours, greater_than_or_equal_to: 0)
     |> validate_raw_non_negative_integer(attrs, "executor_takeover_first_alert_hours")
@@ -318,6 +334,12 @@ defmodule Aiur.Config.Schema do
           true -> changeset
         end
     end
+  end
+
+  defp validate_nudge_minutes(:stale_draft_nudge_minutes, map) do
+    if Enum.all?(map, fn {k, v} -> is_binary(k) and is_integer(v) and v > 0 end),
+      do: [],
+      else: [stale_draft_nudge_minutes: "must map priority strings to positive integer minutes"]
   end
 
   # Ecto's integer cast truncates a float (1.5 -> 1) and coerces a numeric

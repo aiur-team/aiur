@@ -67,8 +67,19 @@ defmodule Aiur.AgentRunner.BeforeRun do
   # preflight step other than the hook itself (skills check, WIP preservation).
   defp failure(status, output) do
     {step, exit_status} = if is_integer(status), do: {"before_run", status}, else: {to_string(status), nil}
-    %{step: step, exit_status: exit_status, output_tail: output |> to_string() |> String.replace_invalid() |> trim_hook_output()}
+
+    %{
+      step: step,
+      exit_status: exit_status,
+      output_tail: output |> to_string() |> String.replace_invalid() |> trim_hook_output(),
+      deterministic: deterministic?(status)
+    }
   end
+
+  # A strict skill gate fails the same way until the skills, config or ticket
+  # change, so retrying it on a clock only repeats the failure (#8828).
+  defp deterministic?(:mandatory_skills), do: true
+  defp deterministic?(_status), do: false
 
   defp wait_for_before_run_resume(issue, codex_update_recipient, reason) do
     receive do

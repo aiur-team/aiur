@@ -37,6 +37,11 @@ defmodule Aiur.Application.ProjectChildren do
   def base_conflict_notice_children(true), do: [Aiur.LandingWatch.BaseConflictNotice]
   def base_conflict_notice_children(false), do: []
 
+  # Last children of the always-on list; new children append here to keep startup order.
+  @doc false
+  @spec trailing_children(boolean()) :: [module()]
+  def trailing_children(github_tracker?), do: base_conflict_notice_children(github_tracker?) ++ [Aiur.Orchestrator.ConvergenceGuard]
+
   @doc false
   @spec agent_triggers_child() :: {module(), keyword()} | nil
   def agent_triggers_child do

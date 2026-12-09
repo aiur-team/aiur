@@ -268,7 +268,8 @@ defmodule Aiur.BuildOrder.ComponentTest do
           Aiur.TicketLedger.Monitor,
           Aiur.Gateway.SnapshotCache,
           Aiur.AgentRunner.LastHandoffError,
-          Aiur.LandingWatch.BaseConflictNotice
+          Aiur.LandingWatch.BaseConflictNotice,
+          Aiur.Orchestrator.ConvergenceGuard
         ]
 
     fence_socket =
