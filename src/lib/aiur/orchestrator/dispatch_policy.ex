@@ -199,6 +199,7 @@ defmodule Aiur.Orchestrator.DispatchPolicy do
           | :worker_capacity
           | :optimistic_share
           | :queue_set_order
+          | :reserved_slot
           | :fleet_capacity
           | :machine_capacity
 
@@ -241,6 +242,7 @@ defmodule Aiur.Orchestrator.DispatchPolicy do
     :worker_capacity,
     :optimistic_share,
     :queue_set_order,
+    :reserved_slot,
     :fleet_capacity,
     :machine_capacity
   ]

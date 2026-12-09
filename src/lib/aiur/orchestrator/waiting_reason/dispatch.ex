@@ -40,6 +40,7 @@ defmodule Aiur.Orchestrator.WaitingReason.Dispatch do
     claimed_without_runtime: {:bookkeeping, "Dispatcher", "The previous claim is reconciled"},
     queue_set_order: {:operator_hold, "Build queue", "The earlier queue set starts"},
     optimistic_share: {:fleet, "Dispatcher", "An optimistic slot frees"},
+    reserved_slot: {:fleet, "Dispatcher", "A slot frees beyond those held for labelled tickets"},
     worker_capacity: {:fleet, "Dispatcher", "A worker slot frees"},
     fleet_capacity: {:fleet, "Dispatcher", "A fleet slot frees"},
     machine_capacity: {:fleet, "Dispatcher", "A machine slot frees"},
@@ -153,6 +154,7 @@ defmodule Aiur.Orchestrator.WaitingReason.Dispatch do
   defp fallback(:backing_off), do: :unknown
   defp fallback(:queue_set_order), do: :queue_set_order
   defp fallback(:optimistic_share), do: :optimistic_share
+  defp fallback(:reserved_slot), do: :reserved_slot
   defp fallback(:paused_transient), do: :auto_resume_pending
   defp fallback(:workspace_ownership_waiting), do: :workspace_ownership_waiting
   defp fallback(_waiting), do: :unknown
