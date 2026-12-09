@@ -74,6 +74,7 @@ defmodule Aiur.Orchestrator.QueueReadyAdmissionTest do
     reset_at = DateTime.add(DateTime.utc_now(), 600)
     HoldPressure.record(%{resource: "core", reset_at: reset_at}, name: monitor)
     HoldPressure.record(%{resource: "graphql", reset_at: DateTime.add(DateTime.utc_now(), -1)}, name: monitor)
+    HoldPressure.record(%{resource: "core", reset_at: DateTime.add(DateTime.utc_now(), 3)}, name: monitor)
     holds = fn -> HoldPressure.active(name: monitor) end
 
     output = capture_io(fn -> assert BuildQueueCLI.run(server: pid, claim_probe: Probe, budget_holds_fun: holds) == 0 end)

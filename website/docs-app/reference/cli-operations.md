@@ -412,7 +412,7 @@ Quick creation accepts `--hypothesis`, `--draft`, `--no-freeze` and `--json`. Ma
 
 A set that is `not admitted for dispatch` names the dispatch decline or fleet hold for its ready tickets (such as `design_required`); ranked order alone never declines. `overridden` means `todo` was not set by the queue; normal dispatch gates still apply. An unexpired GitHub budget hold is printed with its resource and reset time. `queue show` flags a list `STALLED` after an hour without starts while slots are free.
 
-`--json` emits schema version 1 (`page: "build-queue"`): instance, snapshot capture time, server status, sources, and queues with progress and item prerequisites, rank, promotion time, attention, and `dispatch_decline` on ready items. It includes no ticket titles or bodies.
+`--json` emits schema version 1 (`page: "build-queue"`): instance, snapshot capture time, server status, sources, and queues with progress and item prerequisites, rank, promotion time, attention, and `dispatch_decline` on ready items, plus `github_budget_hold` while one is active. It includes no ticket titles or bodies.
 
 Sets carry `set_rank`, `held`, `counts` (ready/started/done), `state`, `waiting_reason`, and `next`. Dispatch selects `next`, including an `active` set with ready work; text highlights `NEXT`. Unknown/stale counts and unavailable admission are null. Older payloads without ranks retain their previous output.
 

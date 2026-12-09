@@ -127,7 +127,8 @@ defmodule Aiur.GitHub.HoldPressure do
 
   @impl true
   def handle_cast({:hold, resource, now_ms, reset_at}, state) do
-    resets = if match?(%DateTime{}, reset_at), do: Map.put(state.resets, resource, reset_at), else: state.resets
+    # A short pacing hold must not hide a longer one on the same resource.
+    resets = if match?(%DateTime{}, reset_at), do: Map.update(state.resets, resource, reset_at, &Enum.max([&1, reset_at], DateTime)), else: state.resets
     {:noreply, %{state | holds: [{resource, now_ms} | recent_holds(state.holds, now_ms)], resets: resets}}
   end
 
