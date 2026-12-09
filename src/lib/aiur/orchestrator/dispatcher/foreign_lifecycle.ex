@@ -8,27 +8,28 @@ defmodule Aiur.Orchestrator.Dispatcher.ForeignLifecycle do
   """
 
   alias Aiur.AgentRunner.LastHandoffError
-  alias Aiur.GitHub.{Config, StateLabels}
+  alias Aiur.GitHub.Config
   alias Aiur.{Issue, Signal}
 
   @spec foreign?(Issue.t()) :: boolean()
   def foreign?(%Issue{labels: labels} = issue) when is_list(labels) do
     prefix = Config.label_prefix()
 
-    if StateLabels.foreign_candidate_state_label?(labels, prefix, MapSet.new()) do
-      announce(issue, prefix)
-      true
-    else
-      false
+    case Config.foreign_lifecycle_labels(labels, prefix) do
+      [] ->
+        false
+
+      foreign ->
+        announce(issue, prefix, foreign)
+        true
     end
   end
 
   def foreign?(_issue), do: false
 
-  defp announce(%Issue{identifier: identifier, labels: labels}, prefix) when is_binary(identifier) do
-    {own, foreign} = Enum.split_with(labels, &String.starts_with?(String.downcase(&1), String.downcase(prefix) <> ":"))
-    own = Enum.sort(own)
-    foreign = foreign |> Enum.filter(&foreign_state_label?/1) |> Enum.sort()
+  defp announce(%Issue{identifier: identifier, labels: labels}, prefix, foreign) when is_binary(identifier) do
+    own = labels |> Enum.filter(&String.starts_with?(String.downcase(&1), String.downcase(prefix) <> ":")) |> Enum.sort()
+    foreign = Enum.sort(foreign)
 
     if LastHandoffError.first?({:foreign_lifecycle, identifier, own, foreign}) do
       Signal.agent_alert(
@@ -43,12 +44,5 @@ defmodule Aiur.Orchestrator.Dispatcher.ForeignLifecycle do
     :ok
   end
 
-  defp announce(_issue, _prefix), do: :ok
-
-  defp foreign_state_label?(label) do
-    case label |> String.downcase() |> String.split(":", parts: 2) do
-      [_prefix, state] -> state in StateLabels.known_states()
-      _other -> false
-    end
-  end
+  defp announce(_issue, _prefix, _foreign), do: :ok
 end
