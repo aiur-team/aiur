@@ -5,9 +5,7 @@ defmodule Aiur.GitHub.Tracker do
 
   @behaviour Aiur.Tracker.IssueTracker
 
-  alias Aiur.GitHub.{Access, BoundedBlockedBy}
-  alias Aiur.GitHub.Client
-  alias Aiur.GitHub.Config
+  alias Aiur.GitHub.{Access, BoundedBlockedBy, Client, Config}
   alias Aiur.GitHub.DispatchAuthorization.Timeline
   alias Aiur.GitHub.IssueCreation
   alias Aiur.GitHub.IssueLookup
