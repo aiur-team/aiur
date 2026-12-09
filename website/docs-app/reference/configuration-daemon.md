@@ -496,11 +496,3 @@ Build queue configuration for GitHub workflows (Linear is unsupported); the daem
 ## Further sections
 - [`agent`, host-pressure admission, `agent.claude`, `agent.codex`, model discovery](/reference/configuration-agent)
 - [`build_order` and resolution notes](/reference/configuration-build-order)
-
-### Convergence guard
-
-A running agent gets one directive per trigger; none repeats.
-
-- `turn_wall_time_cap_minutes` (default `90`) — at the cap Aiur tells the worker to push, mark the PR ready, and list open items in the PR body.
-- `stale_draft_nudge_minutes` (default `{"1": 45}`) — an open draft PR whose Agent Workpad has not changed for this long, keyed by ticket priority, gets the same directive once. If the workpad is still untouched one threshold later, the takeover advisory is raised. Priorities not listed are not checked.
-- `ci_cancel_guard_threshold` (default `3`) — once this many CI runs on one PR are cancelled, the worker is told to stop pushing until CI finishes.
