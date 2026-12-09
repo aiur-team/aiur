@@ -9,10 +9,17 @@ defmodule Aiur.Orchestrator.Dispatcher.ForeignLifecycle do
 
   alias Aiur.AgentRunner.LastHandoffError
   alias Aiur.GitHub.{Config, ForeignLabels}
-  alias Aiur.{Issue, Signal}
+  alias Aiur.{Instance, Issue, Signal}
 
   @spec foreign?(Issue.t()) :: boolean()
   def foreign?(%Issue{labels: labels} = issue) when is_list(labels) do
+    # Under `instance.ownership: github` the ownership lease decides at admission (#8625).
+    if Instance.durable_ownership?(), do: false, else: foreign_labels?(issue, labels)
+  end
+
+  def foreign?(_issue), do: false
+
+  defp foreign_labels?(issue, labels) do
     prefix = Config.label_prefix()
 
     case ForeignLabels.lifecycle(labels, prefix) do
@@ -24,8 +31,6 @@ defmodule Aiur.Orchestrator.Dispatcher.ForeignLifecycle do
         true
     end
   end
-
-  def foreign?(_issue), do: false
 
   defp announce(%Issue{identifier: identifier, labels: labels}, prefix, foreign) when is_binary(identifier) do
     own = labels |> Enum.filter(&String.starts_with?(String.downcase(&1), String.downcase(prefix) <> ":")) |> Enum.sort()
