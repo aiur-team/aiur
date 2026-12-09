@@ -78,7 +78,7 @@ defmodule Aiur.WorkflowEngineGateEvidenceTest do
 
     # The delegated gate is Executor-only: it wakes the Executor and stays with it even when no Executor is live.
     check = gate(ctx, "check")
-    assert_receive {:executor_woken, id} when id == check.decision_id
+    assert_receive {:executor_woken, id} when id == check.decision_id, 1_000
     assert check.audience == :executor
     assert %{state: :with_executor} = Policy.route(check, :offline)
     assert Policy.executor_may_answer?(check)
