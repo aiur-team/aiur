@@ -23,6 +23,10 @@ defmodule Aiur.Orchestrator.ConvergenceGuard do
 
   alias Aiur.{Config, Issue, Signal}
   alias Aiur.Executor.TakeoverAlert
+  alias Aiur.GitHub.CIRecovery
+  alias Aiur.GitHub.Client
+  alias Aiur.Orchestrator.OperatorMessages
+  alias Aiur.Tracker.AgentWorkpad
 
   @default_interval_ms :timer.minutes(2)
 
@@ -241,7 +245,7 @@ defmodule Aiur.Orchestrator.ConvergenceGuard do
   end
 
   defp send_directive(identifier, text) do
-    Aiur.Orchestrator.OperatorMessages.send_operator_message(identifier, %{
+    OperatorMessages.send_operator_message(identifier, %{
       kind: :text,
       body: text,
       origin: :internal,
@@ -261,9 +265,6 @@ defmodule Aiur.Orchestrator.ConvergenceGuard do
   end
 
   defp fetch_pr(%{identifier: identifier}) do
-    alias Aiur.GitHub.CIRecovery
-    alias Aiur.GitHub.Client
-
     with {:ok, listed} when is_map(listed) <- Client.fetch_open_pull_request_for_branch(identifier),
          number when not is_nil(number) <- Map.get(listed, "number"),
          {:ok, detail} when is_map(detail) <- Client.fetch_open_pull_request(number) do
@@ -283,7 +284,7 @@ defmodule Aiur.Orchestrator.ConvergenceGuard do
 
   defp workpad_updated_at({:ok, comments}) when is_list(comments) do
     comments
-    |> Enum.filter(&Aiur.Tracker.AgentWorkpad.workpad?(Map.get(&1, "body") || ""))
+    |> Enum.filter(&AgentWorkpad.workpad?(Map.get(&1, "body") || ""))
     |> Enum.map(&parse(Map.get(&1, "updated_at")))
     |> Enum.reject(&is_nil/1)
     |> Enum.max(DateTime, fn -> nil end)
