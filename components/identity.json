@@ -14,7 +14,10 @@
     "src/lib/aiur/identity/**",
     "src/lib/aiur/machine/paths.ex",
     "src/lib/aiur/machine/permissions.ex",
+    "src/lib/aiur/machine/records.ex",
     "src/lib/aiur/machine/store.ex",
+    "src/lib/aiur/machine/store_lock.ex",
+    "src/lib/aiur/machine/store_records.ex",
     "src/lib/aiur_web/controllers/capabilities_controller.ex",
     "src/lib/aiur_web/routes/capabilities.ex"
   ],

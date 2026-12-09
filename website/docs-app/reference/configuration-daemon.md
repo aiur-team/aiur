@@ -67,7 +67,7 @@ Environment variables are declared once in the env schema (`Aiur.Env.Schema`), w
 | `pre_warmed_sessions` | integer | 3 | Number of opencode sessions booted early; 0 disables pre-warm. |
 | `prompt_file` | string | nil | Per-repository Liquid prompt template. |
 | `stale_draft_nudge_minutes` | map | `{"1": 45}` | Minutes a draft PR workpad may stay unchanged before one nudge, by priority; a second miss raises the takeover advisory. |
-| `turn_wall_time_cap_minutes` | integer | 45 | Minutes one agent turn may run before Aiur sends one directive to push, mark the PR ready and list open items; `0` disables. |
+| `turn_wall_time_cap_minutes` | integer | 90 | Minutes one agent turn may run before Aiur sends one directive to push, mark the PR ready and list open items; `0` disables. |
 
 Aiur adds the ticket URL or identifier, title, and description when those fields
 are available and the rendered `prompt_file` template omits them.

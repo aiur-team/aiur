@@ -141,6 +141,7 @@ defmodule Aiur.Usage.Headless.Adapter do
       query_source: context.query_source,
       upstream_provider: context.upstream_provider,
       effort: context.effort,
+      service_tier: context.service_tier,
       requested_model: context.requested_model,
       resolved_model: context.resolved_model,
       context_tier: Keyword.get(source_facts, :context_tier, default_context_tier(provider)),

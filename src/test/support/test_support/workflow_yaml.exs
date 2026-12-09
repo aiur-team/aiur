@@ -166,6 +166,7 @@ defmodule Aiur.TestSupport.WorkflowYaml do
         max_dispatches_per_ticket &&
           "  max_dispatches_per_ticket: #{yaml_value(max_dispatches_per_ticket)}",
         "  max_retry_backoff_ms: #{yaml_value(max_retry_backoff_ms)}",
+        if(Keyword.has_key?(config, :reserved_slots), do: "  reserved_slots: #{yaml_value(Keyword.get(config, :reserved_slots))}"),
         "  routing: #{yaml_value(agent_routing)}",
         "  turn_timeout_ms: #{yaml_value(Keyword.get(config, :agent_turn_timeout_ms))}",
         "  stall_timeout_ms: #{yaml_value(Keyword.get(config, :agent_stall_timeout_ms))}",
@@ -307,6 +308,7 @@ defmodule Aiur.TestSupport.WorkflowYaml do
     turn_sandbox_policy = Keyword.get(config, :codex_turn_sandbox_policy)
     read_timeout_ms = Keyword.get(config, :agent_read_timeout_ms)
     reset_time_zone = Keyword.get(config, :codex_reset_time_zone)
+    fast_mode = Keyword.get(config, :codex_fast_mode)
 
     [
       "  codex:",
@@ -315,7 +317,8 @@ defmodule Aiur.TestSupport.WorkflowYaml do
       "    thread_sandbox: #{yaml_value(thread_sandbox)}",
       "    turn_sandbox_policy: #{yaml_value(turn_sandbox_policy)}",
       "    read_timeout_ms: #{yaml_value(read_timeout_ms)}",
-      reset_time_zone && "    reset_time_zone: #{yaml_value(reset_time_zone)}"
+      reset_time_zone && "    reset_time_zone: #{yaml_value(reset_time_zone)}",
+      if(is_boolean(fast_mode), do: "    fast_mode: #{yaml_value(fast_mode)}")
     ]
     |> Enum.reject(&is_nil/1)
     |> Enum.join("\n")

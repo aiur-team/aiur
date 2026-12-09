@@ -63,6 +63,7 @@ Sections of the [configuration reference](/reference/configuration) covering `ag
 | `agent.relay` | boolean | true | Runs local Codex app-server and headless Claude behind a detached relay that retains provider output between controller connections. `false` uses the direct Port transport. Remote SSH workers keep their existing transport; normal stop and the BEAM-death watchdog still reap agents. On Linux the relay adopts every process an agent command leaves behind, even one that called `setsid` or was orphaned, and kills it at each turn's start and end and when the provider exits; the direct Port transport does not. |
 | `agent.relay_orphan_timeout_seconds` | integer | 1800 | Stops the provider process group after this many seconds without a relay controller. Must be positive. |
 | `agent.remote_control` | boolean | false | Opts RC-capable backends into remote control. |
+| `agent.reserved_slots` | map | `%{}` | Slots held for tickets carrying a label, as `label: count`. While a dispatchable ticket carries the label and fewer than `count` agents with it are running, that many slots go to no other ticket; the next such ticket takes the first free one. Labels match case-insensitively. A ticket held back this way waits as `reserved_slot`. |
 | `agent.resource_concurrency` | boolean | false | Use measured host, cgroup, build, and provider readings to set the dispatch ceiling. |
 | `agent.routing` | map | `%{}` | Maps complexity levels to backend/model/effort routing. A value is one route (`"claude:sonnet"`) or, for `account_selection: headroom`, a list of the routes that level allows (`["claude:sonnet", "codex:gpt-5.5:high"]`). Every other policy and reader uses the list's first route. Claude takes no effort segment: `claude:sonnet:medium` is rejected. |
 | `agent.routing_candidates` | map | `%{}` | Read-only: every level's route list, derived from list values in `agent.routing`. A value set here is ignored. |
@@ -391,6 +392,7 @@ Codex settings belong under `agent.codex`; a legacy root-level `codex:` section 
 | --- | --- | --- | --- |
 | `agent.codex.approval_policy` | string or map | `untrusted` | Runtime policy: `untrusted`, `on-failure`, `on-request`, `granular`, or `never`. |
 | `agent.codex.command` | string | `codex app-server` | Command launching the Codex app server. |
+| `agent.codex.fast_mode` | boolean | false | Runs Codex threads on the Fast service tier (`priority`): quicker responses that spend more of the account's usage. Applies to new and resumed threads. A thread keeps its tier, so after turning this off a thread that ran fast stays fast until it starts a fresh thread. |
 | `agent.codex.read_timeout_ms` | integer | 5000 | Codex app-server read timeout. |
 | `agent.codex.reset_min_delay_seconds` | integer | 300 | Least wait before a resume when the Codex usage-limit text names a reset that already passed. |
 | `agent.codex.reset_time_zone` | string or nil | nil | IANA zone for the reset time in Codex usage-limit text. Nil uses the daemon host's zone. For a remote `worker_host`, set the worker's zone: Aiur cannot read it. The numeric `resetsAt` needs no zone and wins when present. |

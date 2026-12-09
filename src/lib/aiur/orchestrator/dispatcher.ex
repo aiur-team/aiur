@@ -40,6 +40,7 @@ defmodule Aiur.Orchestrator.Dispatcher do
   alias Aiur.Orchestrator.Slots
   alias Aiur.Orchestrator.StartupClaimReconciler
   alias Aiur.Orchestrator.State
+  alias Aiur.Orchestrator.StateLabelGate
   alias Aiur.Orchestrator.StatusReport
   alias Aiur.Orchestrator.TrackedSet
   alias Aiur.Orchestrator.TrackerHealth
@@ -310,6 +311,7 @@ defmodule Aiur.Orchestrator.Dispatcher do
 
   defp prepare_candidate_poll(%State{} = state) do
     state = CiReadinessGate.maybe_warn_ci_readiness(state)
+    state = StateLabelGate.maybe_check(state)
     state = TrackedSet.refresh(state)
     state = FirehosePolling.poll(state)
     # Issued, not awaited: the Orchestrator was captured parked in this poll's

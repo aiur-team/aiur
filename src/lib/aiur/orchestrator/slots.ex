@@ -8,6 +8,7 @@ defmodule Aiur.Orchestrator.Slots do
   alias Aiur.{CodingAgent, Config, Issue}
   alias Aiur.Orchestrator.{ControlLifecycle, ControlLifecycleStore, DispatchPolicy, EnvelopeResume, MachineGrant, OptimisticSlots, PressureAdmission, ResourceEnvelope, SessionCap, State}
   alias Aiur.Orchestrator.PauseResume.QueuedResumes
+  alias Aiur.Orchestrator.ReservedSlots
 
   @spec max_concurrent_agents() :: map() | :unavailable
   def max_concurrent_agents, do: max_concurrent_agents(Aiur.Project.whereis(Aiur.Orchestrator))
@@ -404,7 +405,7 @@ defmodule Aiur.Orchestrator.Slots do
 
   # Names the counter that refused a slot, so a decline never reads
   # `fleet_capacity` when the machine grant refused (#8276).
-  @spec dispatch_slots_decline(Issue.t(), State.t()) :: nil | :machine_capacity | :fleet_capacity
+  @spec dispatch_slots_decline(Issue.t(), State.t()) :: nil | :machine_capacity | :fleet_capacity | :reserved_slot
   def dispatch_slots_decline(%Issue{} = issue, %State{} = state) do
     case Map.get(state.priority_dispatch_reservations, issue.id) do
       # The reserved rebase slot sits outside the fleet limit (#8801).
@@ -424,6 +425,7 @@ defmodule Aiur.Orchestrator.Slots do
     cond do
       local_free <= waiters -> :fleet_capacity
       MachineGrant.headroom() <= waiters -> :machine_capacity
+      not reserved? and local_free - waiters <= ReservedSlots.held_for_others(issue, state) -> :reserved_slot
       true -> nil
     end
   end
