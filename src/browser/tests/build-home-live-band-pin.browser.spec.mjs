@@ -57,6 +57,8 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
 
   test(`pinned live band keeps edges and hover aligned at ${viewport.width}`, async ({ page }) => {
     await open(page, viewport, '')
+    // On a phone the usage strip sits above the board: bring the board clear of the shell's bottom bars first.
+    await page.locator('#bd-vp').evaluate(vp => vp.scrollIntoView({ block: 'start', behavior: 'instant' }))
     const pinned = await place(page, '#bd-now', 'above')
     expect(Math.abs(pinned.top - pinned.head)).toBeLessThanOrEqual(1)
     await page.evaluate(() => m.fx.drawEdges(true)); await page.clock.runFor(500)

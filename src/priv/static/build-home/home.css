@@ -116,9 +116,9 @@ html .lr.completed :is(.c-id, .c-tt, .c-ep, .lr-mu, .c-ag) { color: var(--fg) !i
 .bd-hold { color: inherit; text-decoration: underline; }
 .ax-ln.acct { margin-top: 3px; }
 /* #8807: a login line carries its account, freshness and age under the bar. */
-.ax-ln.by { height: auto; row-gap: 2px; }
-.ax-acc { grid-column: 1 / -1; font: 500 .58rem/1.2 "JetBrains Mono", monospace; color: var(--muted); overflow-wrap: anywhere; }
-.ax-worst { font: 600 .62rem/1.4 "JetBrains Mono", monospace; color: var(--muted); }
+.ax-ln.by { height: auto; grid-template-rows: 11px; row-gap: 2px; }
+.ax-acc { grid-column: 1 / -1; font: 500 .58rem/12px "JetBrains Mono", monospace; color: var(--muted); overflow-wrap: anywhere; }
+.ax-worst { font: 600 .62rem/14px "JetBrains Mono", monospace; color: var(--muted); }
 
 /* #7763 experiment: compact APIS / MODELS meters pinned under the desktop nav links. */
 .aiur-shell__rail { display: contents; }

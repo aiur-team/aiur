@@ -40,6 +40,8 @@ const worstLeft = p => {
   const known = [p.session, p.weekly].flatMap(w => w?.acc ?? []).filter(Number.isInteger);
   return known.length ? `worst ${Math.min(...known)}% left` : 'worst unknown';
 };
+// `null <= 10` is true: an unread login must not take the critical tone.
+const toneOf = o => o.who && o.pct == null ? '' : remainingTone(o.pct);
 const leftText = o => o.pct != null ? `${o.pct}% left` : o.who ? 'unknown' : '';
 // One full-width line per login, stacked.
 // #8252: an account with no reading in any window renders once, as unreadable, after the read accounts.
@@ -76,7 +78,7 @@ function lineHTML(p, o, key, now) {
   const aria = head + '. ' + rows.map(r => r.join(' ')).join('. ') + '.';
   const dim = ended || (o.who?.state && stale);
   return `<div class="ax-ln${o.tag ? ' t' : ''}${o.who ? ' by' : ''}${o.cls ?? ''}${dim ? ' stale' : ''}" data-k="${key}" data-tip="${esc(JSON.stringify([head, rows]))}" tabindex="0" role="img" aria-label="${esc(aria)}">` +
-    (o.tag ? `<span class="ax-tg">${esc(o.tag)}</span>` : '') + `<span class="ax-pc${remainingTone(o.pct)}">${leftText(o)}</span>${o.bar}<span class="ax-rs">${right}</span>` +
+    (o.tag ? `<span class="ax-tg">${esc(o.tag)}</span>` : '') + `<span class="ax-pc${toneOf(o)}">${leftText(o)}</span>${o.bar}<span class="ax-rs">${right}</span>` +
     (o.who ? `<span class="ax-acc">${esc(caption(o.who, now))}</span>` : '') + '</div>';
 }
 function linesOf(p) {
@@ -119,7 +121,7 @@ function navLine(p, o, i, key, now) {
   const value = o.pct != null || o.who ? leftText(o) : o.usd ? o.usd : p.credits && p.credits.left !== 'unknown' ? p.credits.left : '';
   const title = [head, ...rows.map(r => r.join(': '))].join('\n');
   return `<div class="ax-nl${o.who ? ' by' : ''}${stale ? ' stale' : ''}" data-k="${key}" title="${esc(title)}" role="img" aria-label="${esc(title.replaceAll('\n', '. '))}">` +
-    `<span class="ax-nw">${i || o.who ? '' : whoH(p)}</span>${o.bar}<span class="ax-np${remainingTone(o.pct)}">${esc(value)}</span>` +
+    `<span class="ax-nw">${i || o.who ? '' : whoH(p)}</span>${o.bar}<span class="ax-np${toneOf(o)}">${esc(value)}</span>` +
     (o.who ? `<span class="ax-acc">${esc(caption(o.who, now))}</span>` : '') + '</div>';
 }
 // With several logins the provider is a heading carrying the worst-of value, and each login line sits under it.
