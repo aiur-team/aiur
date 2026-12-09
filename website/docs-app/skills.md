@@ -245,7 +245,7 @@ provides a conversation jump point; a failed emission does not stop the run.
 
 It asks the human through `aiur command request`; `executor-wait` delivers answer identifiers for retrieval with `aiur commands <id> --json`. Executors cannot answer their own requests or overwrite direct operator answers.
 
-For a multi-instance fleet, `aiur-run` uses one Executor with `aiur --instance all executor-wait --as <executor-id> --json`; stop the per-machine Executors so each wake stream has one owner. Handle printed records even when an unreachable instance makes the command exit nonzero.
+For a fleet on several gateways, `aiur-run` uses one Executor: it drains `aiur --gateway all executor-wait --as <executor-id> --json` beside the local `executor-wait`, audits with `aiur --gateway all status`, and delegates with `aiur ticket assign`. Stop the per-machine Executors so each wake stream has one owner. See [one Executor across gateways](/concepts/executor#one-executor-across-gateways).
 
 The hourly dashboard visual check can discover the control URL and credentials from the running daemon outside its tmux session, then reports which sources supplied them without printing credential values.
 

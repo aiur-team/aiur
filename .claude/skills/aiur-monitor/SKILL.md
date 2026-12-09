@@ -30,6 +30,12 @@ structured alert feed server-side and prints ticket, state, complexity,
 activity age, current work, and an `ACTIONABLE` section. Report that evidence
 faithfully; do not reconstruct state from GitHub labels or log-tail heuristics.
 
+On several gateways, `aiur --gateway all status` (also `agents`, `commands`)
+prints one reconciled view from the local daemon's cache; rows ending
+`STALE (<state>)` are last-known, not current. `aiur gateway list` shows each
+peer's connectivity. See
+[One Executor across gateways](../aiur-run/references/gateways.md).
+
 If the orchestrator is not running, report `daemon down`. Do not render that as
 an empty successful fleet and do not launch a replacement unless `aiur-run` or
 the human Executor authorized it.

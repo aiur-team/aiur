@@ -314,6 +314,17 @@ Compatibility of two `Stop` hooks that both return `decision: "block"` has not
 been verified in either harness. Treat that combination as unsupported until
 both continuations have been observed in the real session.
 
+## One Executor across gateways
+
+One Executor session on one gateway can drive every enrolled gateway:
+
+- **Grants.** Each peer must grant this gateway `executor` for wakes and `tickets` for delegation, plus `message` or `agents` for worker control. The peer-bound token carries only the categories named in the peer's `aiur gateway invite --grant`, so name them there. See [gateway permissions](/reference/cli-gateways).
+- **One owner per wake stream.** Stop each per-machine Executor; `aiur --gateway all executor-roster` shows who holds each stream.
+- **Wakes.** `aiur --gateway all executor-wait --as <id> --json` waits on every callable registry entry and keeps a cursor per peer. It does not include this gateway's own daemon, so run `aiur executor-wait --as <id> --json` beside it.
+- **Audit.** `aiur --gateway all status`, `agents` and `commands` read the [reconciled view](/reference/cli-gateways#reconciled-repository-state). Writes go to one gateway at a time: `--gateway all` refuses them.
+- **Delegate** with `aiur ticket assign`, below, not by relabelling.
+- **Stream Deck.** The sidecar lists every gateway in `~/.aiur/remote-instances.yaml`; restart it after enrolling one, then pick the gateway on the Settings page. See [Stream Deck](/guide/stream-deck).
+
 ## Delegating a ticket to another gateway
 
 `aiur ticket assign <n> --to <gateway> --reason <text>` fetches the peer's projects and daemon key
