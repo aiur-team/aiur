@@ -15,6 +15,7 @@ defmodule Aiur.Orchestrator.Dispatcher.EmptyDispatch do
 
   @limit 5
   @window_ms :timer.minutes(60)
+  @read_timeout_ms 200
 
   @doc "Counts a dispatch. `{:trip, state}` means the ticket must not be dispatched."
   @spec record(State.t(), Issue.t(), integer(), keyword()) :: {:ok, State.t()} | {:trip, State.t(), pos_integer()}
@@ -73,7 +74,17 @@ defmodule Aiur.Orchestrator.Dispatcher.EmptyDispatch do
     {Budgets.observed_head_sha(state, issue.id), commands(identifier)}
   end
 
+  # Bounded: a suspended DecisionStore must not stall dispatch.
   defp commands(identifier) do
+    task = Task.async(fn -> read_commands(identifier) end)
+
+    case Task.yield(task, @read_timeout_ms) || Task.shutdown(task, :brutal_kill) do
+      {:ok, result} -> result
+      _timeout_or_exit -> :unavailable
+    end
+  end
+
+  defp read_commands(identifier) do
     case Commands.handoff_commands(%{identifier: identifier}, Commands.default_store()) do
       list when is_list(list) -> list |> Enum.map(&{&1.decision_id, &1.version}) |> Enum.sort()
       _unavailable -> :unavailable

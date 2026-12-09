@@ -173,6 +173,7 @@ defmodule Aiur.Orchestrator.DispatchPolicy do
           | :contradictory_state_labels
           | :not_routable
           | :unauthorized
+          | :empty_dispatch_hold
           | {:authorization_deferred, term()}
           | {:waiting_state, String.t()}
           | :paused
@@ -215,6 +216,7 @@ defmodule Aiur.Orchestrator.DispatchPolicy do
     :contradictory_state_labels,
     :not_routable,
     :unauthorized,
+    :empty_dispatch_hold,
     :authorization_deferred,
     :waiting_state,
     :paused,
