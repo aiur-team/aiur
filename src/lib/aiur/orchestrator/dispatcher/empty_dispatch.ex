@@ -37,6 +37,13 @@ defmodule Aiur.Orchestrator.Dispatcher.EmptyDispatch do
     end
   end
 
+  @doc "Holds a ticket locally for one window, e.g. when its GitHub state write cannot land."
+  @spec hold(State.t(), String.t(), integer()) :: State.t()
+  def hold(%State{} = state, id, now \\ System.monotonic_time(:millisecond)) do
+    entry = Map.get(history(state), id, %{evidence: nil, at: [], until: nil})
+    put(state, id, %{entry | at: [], until: now + @window_ms})
+  end
+
   @spec holding?(State.t(), String.t(), integer()) :: boolean()
   def holding?(state, id, now \\ System.monotonic_time(:millisecond)) do
     case Map.get(history(state), id) do

@@ -5,7 +5,7 @@ defmodule Aiur.Orchestrator.DispatchPolicy do
 
   alias Aiur.{BuildQueue.Hints, Config, Issue, MergePolicy, RunTelemetry, SystemCpu, SystemFileDescriptors}
   alias Aiur.Orchestrator.Dispatcher.ClaimChurn
-  alias Aiur.Orchestrator.Dispatcher.EmptyDispatch
+  alias Aiur.Orchestrator.Dispatcher.{EmptyDispatch, ForeignLifecycle}
   alias Aiur.Orchestrator.DispatchPolicy.{Eligibility, Gates, IssueStates}
   alias Aiur.Orchestrator.{OptimisticSlots, QueueSetSlots, Slots, State, TrackerTasks}
 
@@ -174,6 +174,7 @@ defmodule Aiur.Orchestrator.DispatchPolicy do
           | :not_routable
           | :unauthorized
           | :empty_dispatch_hold
+          | :foreign_lifecycle_state
           | {:authorization_deferred, term()}
           | {:waiting_state, String.t()}
           | :paused
@@ -217,6 +218,7 @@ defmodule Aiur.Orchestrator.DispatchPolicy do
     :not_routable,
     :unauthorized,
     :empty_dispatch_hold,
+    :foreign_lifecycle_state,
     :authorization_deferred,
     :waiting_state,
     :paused,
@@ -394,7 +396,7 @@ defmodule Aiur.Orchestrator.DispatchPolicy do
       blocked_on_decision?(issue, blocked_ticket_ids) -> {:skip, :blocked_on_decision}
       issue_held_by_dependency?(issue, terminal_states) -> {:skip, :dependency}
       Map.has_key?(state.running, issue.id) -> {:skip, :already_running}
-      decline = in_flight_decline(state, issue.id) -> decline
+      decline = in_flight_decline(state, issue) -> decline
       Map.has_key?(state.auto_resume, issue.id) -> {:skip, :auto_resume_pending}
       workspace_bootstrap_held?(state, issue) -> {:skip, :workspace_bootstrap_failure}
       MapSet.member?(state.claimed, issue.id) -> {:skip, claimed_decline_reason(state, issue.id)}
@@ -402,8 +404,9 @@ defmodule Aiur.Orchestrator.DispatchPolicy do
     end
   end
 
-  defp in_flight_decline(state, id) do
+  defp in_flight_decline(state, %Issue{id: id} = issue) do
     cond do
+      ForeignLifecycle.foreign?(issue) -> {:skip, :foreign_lifecycle_state}
       ClaimChurn.holding?(state, id) -> {:skip, :claim_churn_backoff}
       EmptyDispatch.holding?(state, id) -> {:skip, :empty_dispatch_hold}
       TrackerTasks.running?(state, {:retry_poll, id}) -> {:skip, :dispatch_pending}

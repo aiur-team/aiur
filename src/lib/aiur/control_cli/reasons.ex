@@ -188,6 +188,7 @@ defmodule Aiur.ControlCLI.Reasons do
         dispatch_retry_scheduled: "dispatch failed and a retry was scheduled",
         claim_churn_backoff: "dispatch is backing off after repeated claim releases",
         empty_dispatch_hold: "dispatch is held after repeated dispatches with no new commit or Command",
+        foreign_lifecycle_state: "the ticket carries another lane's active lifecycle label",
         all_model_backends_limited: "all configured model backends are usage-limited",
         thrash_circuit_open: "dispatch restart circuit is open",
         dispatch_not_started: "dispatch did not start; inspect the ticket attention feed",
