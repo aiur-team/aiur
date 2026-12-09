@@ -226,6 +226,13 @@ that authorized each transition.
 
 The Command journal owns the verdict. The first accepted verdict is final
 for that attempt. Choose a gate option and include feedback in its rationale.
+The gate attempt keeps it as `verdict`.
+
+A gate Command's context lists the latest output and artifacts of every
+earlier work stage, and the verdicts of earlier gates and of this gate's
+earlier rounds. A `supervisor_allowed` gate is addressed to the Executor
+(`audience: executor`): it waits for an Executor and never falls back to the
+requester.
 
 The bus emits `ticket.<identifier>.workflow.stage.entered` and
 `ticket.<identifier>.workflow.stage.exited` after persisting each transition.
