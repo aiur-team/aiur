@@ -410,9 +410,9 @@ Quick creation accepts `--hypothesis`, `--draft`, `--no-freeze` and `--json`. Ma
 ### aiur queue
 `aiur queue show` reads the running daemon without refreshing upstream data. Human output shows source ages and freshness, `start on <trigger>` (`(default)` follows config), and items in start order with needed/current stages or `optimistic`. Missing evidence renders as `unknown`; stale evidence carries its age. Ready items held by active-set limits, spill reserves, or unknown earlier readiness show `queue_set_order` with the waiting set and cause. See [Start trigger](/concepts/build-orders#start-trigger) for the ladder and review-read cost. `--queue NAME` selects a queue by name; an unknown name is an error.
 
-`aiur queue show` flags a list as stalled when it has had no starts for over an hour while dispatch slots are available.
+A set that is `not admitted for dispatch` names each ready ticket's dispatch decline (such as `design_required`); ranked order alone never declines. `overridden` means `todo` was not set by the queue; the ticket still dispatches. `queue show` flags a list `STALLED` after an hour without starts while slots are free.
 
-`--json` emits schema version 1 (`page: "build-queue"`): instance, snapshot capture time, server status, sources, and queues with progress and item prerequisites, rank, promotion time, and attention. It includes no ticket titles or bodies.
+`--json` emits schema version 1 (`page: "build-queue"`): instance, snapshot capture time, server status, sources, and queues with progress and item prerequisites, rank, promotion time, attention, and `dispatch_decline` on ready items. It includes no ticket titles or bodies.
 
 Sets carry `set_rank`, `held`, `counts` (ready/started/done), `state`, `waiting_reason`, and `next`. Dispatch selects `next`, including an `active` set with ready work; text highlights `NEXT`. Unknown/stale counts and unavailable admission are null. Older payloads without ranks retain their previous output.
 

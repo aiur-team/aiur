@@ -2,7 +2,7 @@ defmodule Aiur.BuildQueueCLI do
   @moduledoc "Human and JSON views of the version 1 build queue read model."
   alias Aiur.BuildOrder.ProgressRenderer
   alias Aiur.{BuildQueue, JSONSafe}
-  alias Aiur.BuildQueue.{ClaimProbe, MutationCLI, SetSummary}
+  alias Aiur.BuildQueue.{ClaimProbe, DispatchDeclines, MutationCLI, SetSummary}
 
   @spec run(keyword()) :: 0 | 1 | 64 | 124
   def run(opts \\ [])
@@ -43,10 +43,11 @@ defmodule Aiur.BuildQueueCLI do
   # Sample dispatch after the queue RPC: orchestrator callers of the read model must not call themselves.
   defp select_next(%{queues: [_ | _] = queues} = envelope, opts) do
     if Enum.all?(queues, &(is_integer(Map.get(&1, :set_rank)) and Map.has_key?(&1, :counts))) do
-      SetSummary.select_next(
-        envelope,
-        ClaimProbe.next_set(Keyword.get(opts, :claim_probe, ClaimProbe.impl()))
-      )
+      probe = Keyword.get(opts, :claim_probe, ClaimProbe.impl())
+
+      envelope
+      |> DispatchDeclines.annotate(probe)
+      |> SetSummary.select_next(ClaimProbe.next_set(probe))
     else
       envelope
     end
@@ -199,6 +200,7 @@ defmodule Aiur.BuildQueueCLI do
   defp item_state(%{"stale" => %{"age_ms" => age_ms}, "state" => state}), do: "#{state} (stale, observed #{age(age_ms)} ago)"
   defp item_state(%{"state" => "unknown", "reason" => reason}) when is_binary(reason), do: "unknown (#{reason})"
   defp item_state(%{"state" => "unknown"}), do: "unknown (not yet observed)"
+  defp item_state(%{"state" => "overridden"}), do: "overridden (todo not set by the queue)"
   defp item_state(item), do: item["state"]
 
   defp pending_write(%{"pending_write" => %{"age_ms" => age_ms} = write}) do
@@ -210,6 +212,14 @@ defmodule Aiur.BuildQueueCLI do
   defp pending_write(_item), do: ""
 
   defp item_waiting(%{"reason" => "queue_set_order:" <> _ = reason}), do: reason
+
+  defp item_waiting(%{"dispatch_decline" => decline} = item) when is_binary(decline) do
+    case waiting(item["prerequisites"]) do
+      "—" -> "dispatch declined: #{decline}"
+      prerequisites -> "#{prerequisites}, dispatch declined: #{decline}"
+    end
+  end
+
   defp item_waiting(item), do: waiting(item["prerequisites"])
 
   defp waiting(prerequisites) do
