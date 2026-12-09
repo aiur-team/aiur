@@ -163,6 +163,7 @@ defmodule Aiur.BuildOrder.ComponentTest do
     Aiur.ProgressCheckin.Worker,
     Aiur.Executor.TakeoverAlert.Store,
     Aiur.Executor.TakeoverAlert.Monitor,
+    Aiur.Orchestrator.ConvergenceGuard,
     Aiur.DaemonHeartbeatWriter,
     Aiur.Logs.Retention,
     Aiur.Executor.Claims,
