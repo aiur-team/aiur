@@ -25,13 +25,18 @@ defmodule Aiur.BuildQueue.ReadModel.NativeBlockers do
     issue = %Aiur.Issue{id: id, identifier: id, title: "", state: "todo"}
 
     case cached_blockers(issue, tracker) do
-      {:ok, hydrated} -> {:ok, Enum.map(hydrated.blocked_by, &blocker(&1, observations, terminal_states))}
+      {:ok, hydrated} -> {:ok, from_hydrated(hydrated.blocked_by, observations, terminal_states)}
       {:error, :cache_miss} -> {:unknown, :blockers_not_observed}
       {:error, :unsupported} -> :skip
       {:error, reason} -> {:unknown, unknown_reason(reason)}
       :skip -> :skip
     end
   end
+
+  @doc "Blocker facts for hydrated `blocked_by` entries, as the cached read yields them."
+  @spec from_hydrated([map()], map(), MapSet.t(String.t())) :: [map()]
+  def from_hydrated(blocked_by, observations, terminal_states),
+    do: Enum.map(blocked_by, &blocker(&1, observations, terminal_states))
 
   # The read model renders this reason into a string, so collapse it here: a tracker
   # error tuple (a budget hold carries maps and DateTimes) crashed the queue server.
