@@ -49,6 +49,18 @@ Deploy a build that recognizes a new config key before adding that key to `.aiur
 
 [Read this section](./configuration-daemon#agent_triggers).
 
+## ci_cancel_guard_threshold
+
+See [top-level daemon configuration](./configuration-daemon#top-level).
+
+## stale_draft_nudge_minutes
+
+See [top-level daemon configuration](./configuration-daemon#top-level).
+
+## turn_wall_time_cap_minutes
+
+See [top-level daemon configuration](./configuration-daemon#top-level).
+
 ## held_conversation_ttl_seconds
 
 See [top-level daemon configuration](./configuration-daemon#top-level).
