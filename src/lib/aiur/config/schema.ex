@@ -100,8 +100,8 @@ defmodule Aiur.Config.Schema do
     field(:executor_takeover_continuous_alert_hours, :integer, default: 1)
     # Convergence guard (#8830): per-turn wall-time cap, stale-draft nudge and CI-cancel guard.
     # @config-reference config-configuration-00 turn_wall_time_cap_minutes
-    # @config-detail turn_wall_time_cap_minutes | integer | 45 | Minutes one agent turn may run before Aiur sends one directive to push, mark the PR ready and list open items; `0` disables. |
-    field(:turn_wall_time_cap_minutes, :integer, default: 45)
+    # @config-detail turn_wall_time_cap_minutes | integer | 90 | Minutes one agent turn may run before Aiur sends one directive to push, mark the PR ready and list open items; `0` disables. |
+    field(:turn_wall_time_cap_minutes, :integer, default: 90)
     # @config-reference config-configuration-00 stale_draft_nudge_minutes
     # @config-detail stale_draft_nudge_minutes | map | `{"1": 45}` | Minutes a draft PR workpad may stay unchanged before one nudge, by priority; a second miss raises the takeover advisory. |
     field(:stale_draft_nudge_minutes, :map, default: %{"1" => 45})
