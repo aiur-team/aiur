@@ -1,6 +1,6 @@
 import { esc } from './dom.js';
 import { I } from './icons.js';
-import { LOGOS } from './logos.js';
+import { USAGE_LOGOS } from './logos.js';
 const ICONS = Object.freeze(Object.assign(Object.create(null), { github: I.github, bars: I.bars }));
 const remainingTone = p => p <= 10 ? ' max' : p <= 20 ? ' hi' : '';
 const no = text => `<span class="ax-no">${esc(text)}</span>`;
@@ -23,7 +23,7 @@ function bar(acc) {
     `<span class="ax-seg"><i class="${p ? '' : 'z'}${remainingTone(p)}" style="width:${p}%"></i></span>`).join('') + '</span>';
 }
 function whoH(p) {
-  const logo = LOGOS[p.logo], icon = ICONS[p.icon];
+  const logo = USAGE_LOGOS[p.logo], icon = ICONS[p.icon];
   const mono = p.mono ?? p.name.slice(0, 1).toUpperCase();
   const image = logo ? `<img class="${logo.fill ? 'fill' : ''}" src="${logo.src}" alt="">` : icon ? `<span class="ax-ic">${icon}</span>` :
     `<span class="ax-mono"${Number.isFinite(p.hue) ? ` style="background:oklch(.6 .16 ${p.hue})"` : ''}>${esc(mono)}</span>`;
