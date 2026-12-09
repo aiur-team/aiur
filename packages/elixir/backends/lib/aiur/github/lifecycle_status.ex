@@ -43,11 +43,18 @@ defmodule Aiur.GitHub.LifecycleStatus do
     holds = ["needs-triage", "human:todo"] ++ LabelNames.paused_labels(prefix) ++ LabelNames.parked_labels(prefix) ++ LabelNames.queued_labels(prefix)
 
     case states do
-      [state] -> if Enum.any?(holds, &(&1 in labels)), do: "deferred", else: @legacy[state]
+      [state] -> if Enum.any?(holds, &(&1 in labels)), do: "deferred", else: claimed(@legacy[state], labels, prefix)
       [] -> if Enum.any?(holds, &(&1 in labels)) or (open? and not foreign_workflow?(labels, prefix)), do: "deferred"
       _conflict -> nil
     end
   end
+
+  # Beads: a claim sets in_progress. An `aiur take` hold is the Executor's claim on a ready ticket.
+  defp claimed("open", labels, prefix) do
+    if Enum.any?(labels, &String.starts_with?(&1, LabelNames.executor_label_prefix(prefix))), do: "in_progress", else: "open"
+  end
+
+  defp claimed(status, _labels, _prefix), do: status
 
   defp foreign_workflow?(labels, prefix) do
     Enum.any?(labels, fn label ->
