@@ -137,7 +137,11 @@ Mapped skills are inlined in full under `### Mapped skills (load first)`, each h
 
 ### Mapped skills are mandatory
 
-Mapped skills are the worker's role instructions, so a missing one is a correctness problem. `agent.skills.preload_max_bytes` is a budget, never a gate: skills are inlined in mapped order while they fit, and a mapped skill that does not fit is listed in the prompt with its `SKILL.md` path to read on demand. The dispatch record and `aiur agents` name the overflow, and one attention (`config.skills.over_budget`) is raised per distinct over-budget set naming the bytes and the largest skills.
+Mapped skills are the worker's role instructions, so a missing one is a correctness problem.
+
+`agent.skills.preload_max_bytes` is a budget, never a gate. Skills are inlined in mapped order while they fit. One that does not fit is listed with its `SKILL.md` path to read on demand.
+
+The dispatch record and `aiur agents` name the overflow. One attention (`config.skills.over_budget`) is raised per distinct over-budget set, naming the bytes and the largest skills.
 
 Before a worker starts, Aiur checks the mapped set. A mapped name with no installed `SKILL.md` raises an alert that names the ticket, each skill and the reason that mapped it:
 
