@@ -8,6 +8,7 @@ defmodule Aiur.GitHub.Tracker do
   alias Aiur.GitHub.{Access, BoundedBlockedBy}
   alias Aiur.GitHub.Client
   alias Aiur.GitHub.Config
+  alias Aiur.GitHub.DispatchAuthorization.Timeline
   alias Aiur.GitHub.IssueCreation
   alias Aiur.GitHub.IssueLookup
   alias Aiur.GitHub.Issues
@@ -149,6 +150,9 @@ defmodule Aiur.GitHub.Tracker do
 
   @impl Aiur.Tracker.IssueTracker
   defdelegate operator_hold_reader(), to: Aiur.GitHub.OperatorHolds, as: :reader
+
+  @impl Aiur.Tracker.IssueTracker
+  def label_timeline(issue), do: Timeline.read(issue, "orphan_release")
 
   @spec unlabelled_open_issues(pos_integer()) :: Aiur.Tracker.unlabelled_open_issues_result()
   def unlabelled_open_issues(max_age_ms) do
