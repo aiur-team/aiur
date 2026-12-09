@@ -245,7 +245,9 @@ An answer resumes only a pause that waits for input (a self-pause, a worker-repo
 
 It does not lift an operator, label, or global pause, or an automatic hold such as `ci_wait`, `blocker_dependency`, `github_budget_hold`, or `before_run_failure`. Those holds resume when their condition clears, or when you resume them explicitly.
 
-A `before_run_failure` pause is retried after 2, 10 and 30 minutes, then hourly. `aiur agents` and `aiur status` show the failing step, exit status and next retry.
+A transient `before_run_failure` pause (a failing or timed-out hook) is retried after 2, 10 and 30 minutes, then hourly. `aiur agents` and `aiur status` show the failing step, exit status and next retry.
+
+A deterministic failure, such as the strict skill gate, skips that ladder because it fails the same way every time. Aiur raises one Command with the step, reason and fix hint, posts one ticket comment and adds an `agent:blocked` label. `aiur agents` and `aiur status` show `blocked: <reason>`. The ticket retries when the config, the mapped skills or the ticket's labels change, or when you answer the Command. A passing preflight removes the label.
 
 The third failure, or a due retry blocked for 30 minutes, raises one attention with the step and output tail. Retries continue, wait while the run is paused, and resolve the attention once preflight passes.
 

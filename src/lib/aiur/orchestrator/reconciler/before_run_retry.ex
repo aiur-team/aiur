@@ -11,6 +11,7 @@ defmodule Aiur.Orchestrator.Reconciler.BeforeRunRetry do
 
   alias Aiur.{Issue, Signal}
   alias Aiur.Orchestrator.{PauseGuard, State, StatusReason, TicketTransition}
+  alias Aiur.Orchestrator.Reconciler.PreflightBlock
 
   @delays_ms [:timer.minutes(2), :timer.minutes(10), :timer.minutes(30)]
   @slow_delay_ms :timer.hours(1)
@@ -21,6 +22,28 @@ defmodule Aiur.Orchestrator.Reconciler.BeforeRunRetry do
   @doc "Books one failure the runner reported with its pause and schedules the retry."
   @spec record(map(), atom(), map(), integer()) :: map()
   def record(entry, status, payload, now_ms \\ now_ms())
+
+  # A deterministic failure skips the backoff ladder: one Command, one comment
+  # and a GitHub marker, then it waits for its inputs to change (#8828).
+  def record(entry, :paused, %{failure: %{deterministic: true} = failure}, _now_ms) do
+    previous = Map.get(entry, :before_run_retry, %{})
+
+    retry = %{
+      failures: Map.get(previous, :failures, 0) + 1,
+      step: failure.step,
+      exit_status: failure.exit_status,
+      output_tail: failure.output_tail,
+      retry_at_ms: nil,
+      deterministic: true,
+      fingerprint: PreflightBlock.fingerprint(entry),
+      alerted?: Map.get(previous, :alerted?, false),
+      command_id: Map.get(previous, :command_id),
+      command_answered?: Map.get(previous, :command_answered?, false)
+    }
+
+    Logger.warning("orchestrator.before_run_failure issue_identifier=#{Map.get(entry, :identifier)} step=#{failure.step} deterministic=true failures=#{retry.failures}")
+    Map.put(entry, :before_run_retry, if(retry.alerted?, do: retry, else: PreflightBlock.announce(entry, retry)))
+  end
 
   def record(entry, :paused, %{failure: %{step: step, exit_status: exit_status, output_tail: tail}}, now_ms) do
     previous = Map.get(entry, :before_run_retry, %{})
@@ -46,6 +69,7 @@ defmodule Aiur.Orchestrator.Reconciler.BeforeRunRetry do
   end
 
   def record(%{before_run_retry: retry} = entry, :working, %{preflight: :passed}, _now_ms) do
+    if retry[:deterministic] == true and retry.alerted?, do: PreflightBlock.clear(entry, retry)
     if retry.alerted?, do: resolve(entry)
     Map.delete(entry, :before_run_retry)
   end
@@ -61,7 +85,12 @@ defmodule Aiur.Orchestrator.Reconciler.BeforeRunRetry do
     entry = Map.put(running_entry, :issue, issue)
     state = %{state | running: Map.put(state.running, issue.id, entry)}
 
-    due? = now_ms >= Map.get(Map.get(entry, :before_run_retry, %{}), :retry_at_ms, now_ms)
+    retry = Map.get(entry, :before_run_retry, %{})
+
+    due? =
+      if retry[:deterministic],
+        do: PreflightBlock.inputs_changed?(entry, retry),
+        else: now_ms >= Map.get(retry, :retry_at_ms, now_ms)
 
     if due? and not PauseGuard.paused?(state),
       do: deliver(state, entry, issue, now_ms),
@@ -72,6 +101,9 @@ defmodule Aiur.Orchestrator.Reconciler.BeforeRunRetry do
   @spec status_reason(map(), integer()) :: StatusReason.t() | nil
   def status_reason(entry, now_ms \\ now_ms())
 
+  def status_reason(%{paused_reason: :before_run_failure, before_run_retry: %{deterministic: true} = retry}, _now_ms),
+    do: {:preflight_blocked, retry.step, retry.exit_status, retry.output_tail}
+
   def status_reason(%{paused_reason: :before_run_failure, before_run_retry: retry}, now_ms) do
     {:before_run_retry, retry.step, retry.exit_status, retry.failures, max(retry.retry_at_ms - now_ms, 0), Map.get(retry, :blocked)}
   end
@@ -81,11 +113,11 @@ defmodule Aiur.Orchestrator.Reconciler.BeforeRunRetry do
   defp deliver(state, entry, issue, now_ms) do
     case TicketTransition.apply_effect(state, {:resume_paused, entry, false}) do
       {{:ok, :resumed}, next_state} ->
-        update_retry(next_state, issue.id, fn _entry, retry ->
+        update_retry(next_state, issue.id, fn entry, retry ->
           # Holds off a resend until the runner reports back.
-          retry
-          |> Map.drop([:blocked, :blocked_since_ms])
-          |> Map.put(:retry_at_ms, now_ms + delay_ms(Map.get(retry, :failures, 1)))
+          if retry[:deterministic],
+            do: Map.merge(retry, %{fingerprint: PreflightBlock.fingerprint(entry), command_answered?: PreflightBlock.answered?(retry)}),
+            else: retry |> Map.drop([:blocked, :blocked_since_ms]) |> Map.put(:retry_at_ms, now_ms + delay_ms(Map.get(retry, :failures, 1)))
         end)
 
       {{:error, reason}, next_state} ->
