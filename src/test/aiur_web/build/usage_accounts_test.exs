@@ -35,4 +35,11 @@ defmodule AiurWeb.Build.UsageAccountsTest do
     assert row.accounts == ["a", "b"]
     assert row.weekly.acc == [98, 96]
   end
+
+  test "a signed-out Codex login names the Codex login command" do
+    signed_out = %{reading: nil, observed_at: I.now(), reason: :token_expired}
+    row = row(I.inputs(%{families: [:codex], codex_accounts: %{"a" => I.account(1, 2), "b" => signed_out}}))
+
+    assert row.weekly.notes == [nil, "not signed in; run `aiur login codex b`"]
+  end
 end

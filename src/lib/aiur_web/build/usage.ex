@@ -240,7 +240,7 @@ defmodule AiurWeb.Build.Usage do
     accounts = accounts_for(card.provider, inputs)
 
     # Several logins always list individually, whatever state the provider summary is in.
-    if map_size(accounts) >= 2, do: account_row(base, accounts, now), else: provider_state(base, card, inputs, now)
+    if map_size(accounts) >= 2, do: account_row(base, Atom.to_string(card.provider), accounts, now), else: provider_state(base, card, inputs, now)
   end
 
   defp provider_state(base, card, inputs, now) do
@@ -261,10 +261,10 @@ defmodule AiurWeb.Build.Usage do
 
   defp unknown(base, _), do: %{base | none: true, note: "Awaiting first observation"}
 
-  defp account_row(base, accounts, now) do
+  defp account_row(base, harness, accounts, now) do
     names = Enum.sort(Map.keys(accounts))
-    session = account_window(accounts, names, "five_hour", "5h", now)
-    weekly = account_window(accounts, names, "seven_day", "7d", now)
+    session = account_window(harness, accounts, names, "five_hour", "5h", now)
+    weekly = account_window(harness, accounts, names, "seven_day", "7d", now)
 
     %{
       base
@@ -314,7 +314,7 @@ defmodule AiurWeb.Build.Usage do
   defp limit_suffix(limit) when is_number(limit), do: " of $" <> Money.format_amount(to_string(limit))
   defp limit_suffix(_limit), do: ""
 
-  defp account_window(accounts, names, key, label, now) do
+  defp account_window(harness, accounts, names, key, label, now) do
     at = DateTime.from_unix!(now, :millisecond)
     values = Enum.map(names, fn name -> Enum.find(get_in(accounts[name], [:reading, :windows]) || [], &(&1.window == key)) || %{} end)
 
@@ -323,14 +323,14 @@ defmodule AiurWeb.Build.Usage do
       acc: Enum.map(values, &(Map.get(&1, :used_percent) |> RemainingMeter.percent() |> percent())),
       reset_at: earliest(Enum.map(values, &ms(Map.get(&1, :resets_at)))),
       win: label,
-      notes: Enum.map(names, &account_note(&1, accounts[&1])),
+      notes: Enum.map(names, &account_note(harness, &1, accounts[&1])),
       seen: Enum.map(names, &ms(UsageReadings.observed_at(accounts[&1]))),
       states: Enum.map(names, &Atom.to_string(UsageReadings.freshness(accounts[&1], at)))
     }
   end
 
-  defp account_note(name, %{reading: nil, reason: reason}) when reason != nil, do: UsageReadings.failure_text(name, reason)
-  defp account_note(_name, _entry), do: nil
+  defp account_note(harness, name, %{reading: nil, reason: reason}) when reason != nil, do: UsageReadings.failure_text(name, reason, harness)
+  defp account_note(_harness, _name, _entry), do: nil
 
   defp duration(minutes, _id) when is_integer(minutes) and minutes > 0 do
     cond do

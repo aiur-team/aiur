@@ -8,8 +8,8 @@ defmodule Aiur.ProviderMeterProbe do
   **Codex** pushes `account/rateLimits/updated` on app-server connect, with a
   consumed percentage. So its probe opens a session, lets the existing
   notification handler ingest what arrives, and closes it — no turn, no tokens
-  spent. Nothing is ingested here directly, so there is no second ingest path
-  to keep correct.
+  spent. With more than the lone `default` account, `CodexAccounts` instead
+  reads each account's limits and publishes the worst of them.
 
   **Claude** is read over HTTP instead. Its `rate_limit_event` carries a
   standing and a reset time but never a consumed fraction, so no session — with
@@ -31,6 +31,7 @@ defmodule Aiur.ProviderMeterProbe do
   alias Aiur.Accounts.Shims.Claude, as: ClaudeAccounts
   alias Aiur.Claude.UsageApi
   alias Aiur.{CodingAgent, Config}
+  alias Aiur.ProviderMeterProbe.{CodexAccounts, WorstAccount}
   alias Aiur.ProviderMeterProjection
   alias Aiur.ProviderMeters.{Events, ProbeCrash}
   alias Aiur.ProviderMeterSnapshot
@@ -140,6 +141,20 @@ defmodule Aiur.ProviderMeterProbe do
   @doc false
   @spec probe_session(atom(), String.t(), keyword()) :: outcome()
   def probe_session(provider, backend, opts) do
+    case if(provider == :codex, do: CodexAccounts.names(opts), else: []) do
+      [] -> probe_one_session(provider, backend, opts)
+      names -> probe_codex_accounts(provider, names, opts)
+    end
+  end
+
+  defp probe_codex_accounts(provider, names, opts) do
+    observed_at = Keyword.get(opts, :observed_at, DateTime.utc_now())
+    results = CodexAccounts.read(names, observed_at, opts)
+    Enum.each(names, &alert_account("codex", &1, opts))
+    publish_worst_account(provider, "codex", results, observed_at, opts)
+  end
+
+  defp probe_one_session(provider, backend, opts) do
     before = observed_at(provider, opts)
 
     case open_probe_session(provider, backend, opts) do
@@ -235,16 +250,21 @@ defmodule Aiur.ProviderMeterProbe do
 
         {usage_result, account_observed_at, freshness} = result
         Accounts.UsageReadings.record("claude", name, usage_result, account_observed_at, freshness)
-        Accounts.UsageReadings.alert_if_failing(name, Keyword.get(opts, :alert_fun, &Aiur.Signal.agent_alert/3))
+        alert_account("claude", name, opts)
         {name, usage_result}
       end)
 
-    successful = Enum.filter(results, fn {_name, result} -> match?({:ok, _}, result) end)
+    publish_worst_account(provider, "claude", results, observed_at, opts)
+  end
 
-    case Enum.max_by(successful, fn {_name, {:ok, reading}} -> account_used_percent(reading) end, fn -> nil end) do
-      {name, {:ok, reading}} ->
-        label = if length(successful) == length(names), do: "worst of #{length(names)} accounts · #{name}", else: "#{name} · #{length(successful)}/#{length(names)} accounts observed"
-        entry = Accounts.UsageReadings.snapshot("claude", [name])[name]
+  defp alert_account(harness, name, opts),
+    do: Accounts.UsageReadings.alert_if_failing(harness, name, Keyword.get(opts, :alert_fun, &Aiur.Signal.agent_alert/3))
+
+  # The provider summary is the most used account that answered.
+  defp publish_worst_account(provider, harness, results, observed_at, opts) do
+    case WorstAccount.pick(results) do
+      {name, reading, label} ->
+        entry = Accounts.UsageReadings.snapshot(harness, [name])[name]
         publish_usage_api_reading(provider, reading, Keyword.merge(opts, observed_at: entry.observed_at, ingested_at: observed_at, summary_label: label))
 
       nil ->
@@ -260,15 +280,6 @@ defmodule Aiur.ProviderMeterProbe do
         outcome(provider, false, reason)
     end
   end
-
-  defp account_used_percent(%{windows: windows}) when is_list(windows) do
-    case Enum.find(windows, &(&1.window == "seven_day")) do
-      %{used_percent: percent} when is_number(percent) -> percent
-      _ -> windows |> Enum.map(& &1.used_percent) |> Enum.filter(&is_number/1) |> Enum.max(fn -> -1 end)
-    end
-  end
-
-  defp account_used_percent(reading), do: Map.get(reading, :used_percent, -1)
 
   defp account_usage_result(api, api_opts, observed_at) do
     if Code.ensure_loaded?(api) and function_exported?(api, :fetch_with_metadata, 1) do

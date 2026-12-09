@@ -74,23 +74,31 @@ Three failures in a row raise
 `system.claude_account.<name>.usage_probe_failing`. The next good poll
 resolves the alert.
 
+With two or more Codex accounts, the daemon also reads each one under its own
+`CODEX_HOME`: the accounts in `agent.accounts.codex`, or every registered one
+when none are listed. Their rows, failures and alerts
+(`system.codex_account.<name>.usage_probe_failing`) work as Claude's do.
+
+The Codex provider summary then names the most used account. A single `default`
+Codex account is still read from the usage ledger.
+
 A running daemon serves the same rows over HTTP, behind dashboard basic auth:
 
 | Endpoint | Returns |
 | --- | --- |
 | `GET /api/v1/usage` and `GET /api/v1/usage/<provider>` | The provider snapshot with one row per registered account. Each row includes the account email in `identity`, so any read-scoped token can see account emails. |
-| `GET /api/v1/usage/accounts` | `{contract: "aiur.usage.accounts", contract_version: 1, observed_at, accounts: [...]}`. Per-account rows are limited to an allowlist: identity labels, `weekly_percent`, `five_hour_percent`, `remaining_percent`, `freshness`, `observed_at`, `age_ms` and, on Claude rows, `last_error`, `last_error_at` and `fix`. Duplicate rows add `duplicate_of`, and duplicate or `not_configured` rows of any harness add `fix`. |
+| `GET /api/v1/usage/accounts` | `{contract: "aiur.usage.accounts", contract_version: 1, observed_at, accounts: [...]}`. Per-account rows are limited to an allowlist: identity labels, `weekly_percent`, `five_hour_percent`, `remaining_percent`, `freshness`, `observed_at`, `age_ms` and, on per-account meter rows, `last_error`, `last_error_at` and `fix`. Duplicate rows add `duplicate_of`, and duplicate or `not_configured` rows of any harness add `fix`. |
 | `GET /api/v1/usage/accounts?harness=codex` | The same envelope, limited to one harness. |
 
 Every row has a `freshness` value:
 
 | `freshness` | Numbers |
 | --- | --- |
-| `fresh`, `cached` | Current Claude meter reading. |
-| `stale` | Claude reading older than `agent.headroom_reading_max_age_seconds`; numbers are kept and `age_ms` shows how old they are. A failing poll after an earlier good reading is also `stale`, with numbers `null`. |
+| `fresh`, `cached` | Current per-account meter reading. |
+| `stale` | Meter reading older than `agent.headroom_reading_max_age_seconds`; numbers are kept and `age_ms` shows how old they are. A failing poll after an earlier good reading is also `stale`, with numbers `null`. |
 | `ledger` | Read from the usage ledger (a backend with one account). |
 | `stale_ledger` | Ledger reading past the max age; numbers are `null`, `age_ms` is kept. |
-| `usage_not_observed` | Claude account the daemon has not polled yet. |
+| `usage_not_observed` | Metered account the daemon has not polled yet. |
 | `usage_not_polled` | Backend without a per-account meter or a usable ledger reading. |
 | `usage_unavailable` | API-key account; no per-key meter. |
 | `duplicate` | A later profile of a login another account already uses; `duplicate_of` names it. |
