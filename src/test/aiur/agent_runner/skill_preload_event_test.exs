@@ -58,6 +58,7 @@ defmodule Aiur.AgentRunner.SkillPreloadEventTest do
     assert info.skill_preload == %{
              mapped: [%{name: "pixel-art", reason: "lane:art"}],
              over_budget: false,
+             overflow: [],
              missing: ["ghost-skill"],
              bytes: skill_md_bytes,
              max_bytes: SkillsMapping.max_bytes(SkillsMapping.normalize(%{}))
