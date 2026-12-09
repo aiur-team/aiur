@@ -6,7 +6,7 @@ defmodule Aiur.Orchestrator.BeforeRunRetryTest do
   alias Aiur.{Issue, TrackerIdentity}
   alias Aiur.Orchestrator
   alias Aiur.Orchestrator.{Reconciler, State, StatusReason}
-  alias Aiur.Orchestrator.Reconciler.BeforeRunRetry
+  alias Aiur.Orchestrator.Reconciler.{BeforeRunRetry, PreflightBlock}
   alias Aiur.Orchestrator.StatusReport.AgentStatuses
 
   setup do
@@ -165,10 +165,12 @@ defmodule Aiur.Orchestrator.BeforeRunRetryTest do
         comment: fn id, body -> send(test_pid, {:comment, id, body}) && :ok end,
         label: fn id, label -> send(test_pid, {:label, id, label}) && :ok end,
         unlabel: fn id, label -> send(test_pid, {:unlabel, id, label}) && :ok end,
-        decision_status: fn _id -> Process.get(:decision_status, :open) end
+        # The read runs in a bounded task, so the status lives in app env, not the test's dictionary.
+        decision_status: fn _id -> Application.get_env(:aiur, :preflight_block_test_status, :open) end
       })
 
       on_exit(fn ->
+        Application.delete_env(:aiur, :preflight_block_test_status)
         Application.delete_env(:aiur, :preflight_block_sync)
         Application.delete_env(:aiur, :preflight_block_effects)
       end)
@@ -224,10 +226,50 @@ defmodule Aiur.Orchestrator.BeforeRunRetryTest do
       state = Reconciler.maybe_reactivate_or_refresh(state, issue)
       refute_received {:resume_agent, _, _}
 
-      Process.put(:decision_status, :decided)
+      Application.put_env(:aiur, :preflight_block_test_status, :decided)
       Reconciler.maybe_reactivate_or_refresh(state, issue)
       assert_received {:resume_agent, _, 1}
     end
+
+    test "the resume check stats the skill files instead of calling the skill resolver (#8844)" do
+      test_pid = self()
+      workspace = Aiur.TestSupport.tmp_root!("preflight-block-skills")
+      on_exit(fn -> Aiur.TestCleanup.rm_rf!(workspace) end)
+
+      put_effect(:resolve, fn _issue, ^workspace ->
+        send(test_pid, :resolved)
+        %Aiur.AgentSkills.Preload{missing: [%Aiur.AgentSkills.Preload.Skill{name: "ce-work", reason: "label"}]}
+      end)
+
+      issue = issue("PB-4")
+      id = issue.id
+      state = state_for(issue, %{pid: self(), control: control(:working), workspace_path: workspace})
+      {:noreply, state} = Orchestrator.handle_info({:worker_control_state, id, :paused, skill_gate_payload()}, state)
+      assert_received :resolved
+
+      state = Reconciler.maybe_reactivate_or_refresh(state, issue)
+      state = Reconciler.maybe_reactivate_or_refresh(state, issue)
+      refute_received :resolved
+      refute_received {:resume_agent, _, _}
+
+      # Installing the missing skill changes the inputs, so the ticket retries.
+      skill = Path.join([workspace, hd(Aiur.AgentSkills.install_paths()), "ce-work", "SKILL.md"])
+      File.mkdir_p!(Path.dirname(skill))
+      File.write!(skill, "---\nname: ce-work\n---\n")
+      Reconciler.maybe_reactivate_or_refresh(state, issue)
+      refute_received :resolved
+      assert_received {:resume_agent, _, 1}
+    end
+
+    test "a hung decision-status read returns not answered within the bound (#8844)" do
+      put_effect(:decision_status, fn _id -> Process.sleep(:infinity) end)
+
+      task = Task.async(fn -> PreflightBlock.answered?(%{command_id: "dec-1"}) end)
+      assert {:ok, false} = Task.yield(task, 1_000)
+    end
+
+    defp put_effect(key, fun),
+      do: Application.put_env(:aiur, :preflight_block_effects, Map.put(Application.get_env(:aiur, :preflight_block_effects), key, fun))
 
     test "a transient hook failure keeps the backoff ladder" do
       issue = issue("PB-3")
