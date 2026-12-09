@@ -1,5 +1,16 @@
 # rule	target_module	reason
-R-declared	Aiur.AgentChat	baseline 4aba33f8aae03cdaec432d6614e70a57c9ade839
+R-declared	Aiur.BuildOrder.TicketDetail	#8043 reuses the dashboard ticket snapshot for the JSON detail projection
+R-declared	Aiur.BuildOrder.TicketDetail.Snapshot	#8043 projects the shared ticket snapshot into the host API response
+R-declared	Aiur.BuildOrder.TicketDetailCoordinator	#8043 reuses the shared coordinator for open and closed ticket details
+R-declared	Aiur.BuildOrder.TicketHistoryProvider	#8043 builds timeline entries from the shared ticket history provider
 R-declared	Aiur.Claude.HookEvents	baseline 4aba33f8aae03cdaec432d6614e70a57c9ade839
-R-declared	Aiur.Orchestrator	baseline 4aba33f8aae03cdaec432d6614e70a57c9ade839
+R-declared	Aiur.GitHub.Access	#8043 uses the configured shared GitHub resource access for closed merge files
+R-declared	Aiur.GitHub.ResourceFetch	#8043 ticket detail reads the workpad and commit media through the shared resource store
 R-declared	Aiur.PaneManager	baseline 4aba33f8aae03cdaec432d6614e70a57c9ade839
+R-declared	Aiur.Workspace.Layout	#8043 resolves media within the existing workspace and repository layout
+R-private	Aiur.Claude.HookEvents	MP-R1-C6-T01 register the Claude lifecycle-hook route with its owning component
+R-private	Aiur.Commands.ComponentState	#7487 the scoped Commands controller returns the shared component contract
+R-private	Aiur.Commands.HostApi	#7487 the scoped Commands controller delegates reads and answers to the host API facade
+R-private	Aiur.Commands.Scope	#7487 the scope bearer plug verifies ticket grants before a scoped request
+R-private	Aiur.GitHub.Issues.RawIssue	#8043 detail reads the tracker issue body through the shared GitHub resource store
+R-private	Aiur.GitHub.ResourceFetch	#8043 ticket detail reads the workpad and commit media through the shared resource store

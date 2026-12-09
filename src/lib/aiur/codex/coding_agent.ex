@@ -4,23 +4,51 @@ defmodule Aiur.Codex.CodingAgent do
   @behaviour Aiur.CodingAgent.Backend
   @behaviour Aiur.AppServer.Adapter
 
-  alias Aiur.AppServer.{Adapter, InterruptHandshake, Messages, ProviderTurnLedger, Rpc}
+  alias Aiur.AppServer.{Adapter, InterruptHandshake, Messages, ProviderTurnLedger, Rpc, Transport}
   alias Aiur.AppServer.Rpc.StreamDiagnostics
 
   alias Aiur.Codex.{
     AccountGeneration,
     AppServerPort,
+    Compaction,
     EventNormalizer,
     Handshake,
     Interrupts,
+    LivenessProbe,
     OperatorDelivery,
     SessionLifecycle,
     StartupFailure,
     TurnEvents,
-    TurnLoop
+    TurnLoop,
+    TurnOverrides
   }
 
   alias Aiur.Config
+  alias Aiur.Harness.NativeFork
+
+  @doc false
+  @spec restore_handoff_session(map(), Aiur.Issue.t(), GenServer.server()) :: map()
+  def restore_handoff_session(session, issue, server) do
+    binding = AccountGeneration.new_binding(server)
+
+    session =
+      Map.merge(session, %{
+        account_generation_binding: binding.binding,
+        account_generation_authority: binding.authority,
+        account_generation_context: binding.context,
+        account_generation_topic: binding.topic
+      })
+
+    metadata = Map.get(session, :metadata, %{})
+
+    session
+    |> Map.put(:containment, SessionLifecycle.register_pause_containment(issue.identifier, metadata, session.workspace))
+    |> Map.put(:account_generation_notification_handler, SessionLifecycle.notification_handler(session, fn _ -> :ok end))
+  end
+
+  @doc false
+  @spec compact_session(map(), String.t(), keyword()) :: {:ok, map()} | {:error, term()}
+  def compact_session(%{port: port}, thread_id, opts), do: Compaction.request_compact(port, thread_id, opts)
 
   @type session :: %{
           port: port() | pid(),
@@ -91,6 +119,7 @@ defmodule Aiur.Codex.CodingAgent do
         account_generation_context: account_generation.context,
         account_generation_topic: account_generation.topic,
         account_generation_server: account_generation_server,
+        instance_mode: Keyword.get_lazy(opts, :instance_mode, &Config.booted_instance_mode/0),
         account_name: Keyword.get(opts, :account_name),
         account_selection_reason: Keyword.get(opts, :account_selection_reason)
       }
@@ -114,13 +143,12 @@ defmodule Aiur.Codex.CodingAgent do
              Handshake.establish_with_rate_limits(
                port,
                expanded_workspace,
-               session_policies,
+               Map.merge(session_policies, %{model: model, effort: effort}),
                resume_thread_id,
                handshake_opts
              ),
+           :ok <- SessionLifecycle.observe_startup(port, supports_account_reads?, lifecycle_session, handshake_opts),
            {:ok, provider_turn_store} <- ProviderTurnLedger.start_store() do
-        SessionLifecycle.observe_startup(port, supports_account_reads?, lifecycle_session, handshake_opts)
-
         {:ok,
          lifecycle_session
          |> Map.merge(%{
@@ -132,10 +160,12 @@ defmodule Aiur.Codex.CodingAgent do
            turn_sandbox_policy: session_policies.turn_sandbox_policy,
            thread_id: thread_id,
            resumed: resumed?,
+           fork_config_dir: NativeFork.config_dir(:codex, Keyword.get(opts, :env, [])),
            workspace: expanded_workspace,
            containment: containment,
            worker_host: worker_host,
            model: model,
+           effort: effort,
            account_generation_notification_handler: notification_handler,
            provider_turn_store: provider_turn_store,
            clock: Keyword.get(opts, :clock, &DateTime.utc_now/0),
@@ -181,6 +211,7 @@ defmodule Aiur.Codex.CodingAgent do
     receive do
       {^port, {:data, {:eol, chunk}}} ->
         StreamDiagnostics.record(port, pending <> to_string(chunk))
+        :ok = Transport.acknowledge(port)
         collect_startup_exit(port, deadline, "")
 
       {^port, {:data, {:noeol, chunk}}} ->
@@ -226,7 +257,15 @@ defmodule Aiur.Codex.CodingAgent do
   @impl Aiur.CodingAgent.Backend
   def send_operator_message(session, payload), do: OperatorDelivery.send_operator_message(session, payload)
   @impl Aiur.CodingAgent.Backend
+  def steer(session, payload, expected_turn_id), do: OperatorDelivery.steer(session, payload, expected_turn_id)
+  @impl Aiur.CodingAgent.Backend
   def normalize_event(event), do: EventNormalizer.normalize_event(event)
+
+  @impl Aiur.CodingAgent.Backend
+  def fork_capability, do: :native
+
+  @impl Aiur.CodingAgent.Backend
+  def fork_session(session, request), do: NativeFork.run(:codex, session, request)
 
   defp session_policies(workspace, nil), do: Config.codex_runtime_settings(workspace)
   defp session_policies(workspace, worker_host) when is_binary(worker_host), do: Config.codex_runtime_settings(workspace, remote: true)
@@ -234,6 +273,9 @@ defmodule Aiur.Codex.CodingAgent do
   @impl Aiur.AppServer.Adapter
   @doc false
   def start_turn(session, prompt, issue), do: Handshake.start_turn(session, prompt, issue)
+  @impl Aiur.AppServer.Adapter
+  @doc false
+  def turn_effort(session, issue), do: TurnOverrides.effort(session, issue)
   @impl Aiur.AppServer.Adapter
   @doc false
   def backend_label, do: "Codex"
@@ -244,6 +286,7 @@ defmodule Aiur.Codex.CodingAgent do
     |> ProviderTurnLedger.start_turn()
     |> Map.merge(InterruptHandshake.initial_state())
     |> Map.merge(%{auto_approve_requests: session.auto_approve_requests, turn_started?: false})
+    |> LivenessProbe.schedule(session)
   end
 
   @impl Aiur.AppServer.Adapter

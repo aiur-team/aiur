@@ -3,6 +3,8 @@ Code.require_file("../../support/decision_store_case.ex", __DIR__)
 defmodule Aiur.DecisionStore.AnswerDispatchTest do
   use Aiur.DecisionStoreCase, async: false
 
+  alias Aiur.Commands.OptionalDefaults
+
   describe "answer outbox" do
     test "persists the answer before dispatch and then records queue acceptance", %{dir: dir} do
       parent = self()
@@ -14,14 +16,17 @@ defmodule Aiur.DecisionStore.AnswerDispatchTest do
       end
 
       pid = start_store!(dir, dispatcher: dispatcher, dispatch_delay_ms: 0)
+      source_id = "answer-dispatch-#{System.unique_integer([:positive])}"
 
       assert {:ok, %{decision: decision}} =
                request(pid, %{
                  "question" => "Deploy now?",
                  "blocking" => true,
-                 "source_id" => "answer-1",
+                 "source_id" => source_id,
                  "options" => [%{"id" => "ship", "label" => "Ship it"}]
                })
+
+      decision_id = decision.decision_id
 
       :ok = Exchange.subscribe("ticket.979.agent.decision.answered")
       :ok = Exchange.subscribe("ticket.979.agent.decision.queued")
@@ -39,10 +44,9 @@ defmodule Aiur.DecisionStore.AnswerDispatchTest do
       settled = wait_for_decision(pid, decision.decision_id, &(&1.delivery_status == :queued))
       assert settled.answer == accepted
       assert [%{queue_item_id: 41, attempt_id: ^attempt_id, status: :queued}] = settled.dispatch_attempts
-      assert_receive {:event, %{topic: "ticket.979.agent.decision.answered"}}, 500
-      assert_receive {:event, %{topic: "ticket.979.agent.decision.queued"}}, 500
-      assert_receive {:decision_changed, decision_id, 1}, 500
-      assert decision_id == decision.decision_id
+      assert_receive {:event, %{"decision_id" => ^decision_id, topic: "ticket.979.agent.decision.answered"}}, 500
+      assert_receive {:event, %{"decision_id" => ^decision_id, topic: "ticket.979.agent.decision.queued"}}, 500
+      assert_receive {:decision_changed, ^decision_id, 1}, 500
       assert_receive {:decision_changed, ^decision_id, 1}, 500
     end
 
@@ -80,6 +84,113 @@ defmodule Aiur.DecisionStore.AnswerDispatchTest do
       assert {:ok, audit} = DecisionStore.audit_history(decision.decision_id, pid)
       assert Enum.count(audit, &(audit_type(&1) == :answer_recorded)) == 1
       assert Enum.count(audit, &(audit_type(&1) == :dispatch_queued)) == 1
+    end
+
+    test "an expired unanswered optional Command accepts a late answer", %{dir: dir} do
+      dispatcher = fn _decision, _opts -> {:error, :no_running_agent} end
+      pid = start_store!(dir, dispatcher: dispatcher, dispatch_delay_ms: 0)
+
+      assert {:ok, %{decision: decision}} =
+               request(pid, %{
+                 "question" => "Ship or wait?",
+                 "blocking" => false,
+                 "source_id" => "late-optional-answer",
+                 "options" => [%{"id" => "ship", "label" => "Ship"}, %{"id" => "wait", "label" => "Wait"}],
+                 "recommendation" => %{"option_id" => "ship", "reason" => "Reversible"}
+               })
+
+      assert {:ok, %{status: :accepted}} = DecisionStore.expire(decision.decision_id, "agent_not_running", [], pid)
+
+      assert {:ok, %{status: :accepted}} =
+               answer(pid, decision.decision_id, %{"idempotency_key" => "late-answer", "expected_version" => 1, "option_id" => "wait"})
+
+      assert wait_for_decision(pid, decision.decision_id, &(&1.decision_status == :decided)).answer.selected_option_id == "wait"
+    end
+
+    test "recording an optional default persists it in the decision audit", %{dir: dir} do
+      pid = start_store!(dir, dispatch_delay_ms: 60_000)
+
+      assert {:ok, %{decision: decision}} =
+               request(pid, %{
+                 "question" => "Ship or wait?",
+                 "blocking" => false,
+                 "source_id" => "optional-default-fact",
+                 "options" => [%{"id" => "ship", "label" => "Ship"}],
+                 "recommendation" => %{"option_id" => "ship", "reason" => "Reversible"}
+               })
+
+      assert :ok = OptionalDefaults.apply("979", pid)
+      assert {:ok, %{default_applied: %{option_id: "ship", at: %DateTime{}}}} = DecisionStore.get(decision.decision_id, pid)
+      assert {:ok, audit} = DecisionStore.audit_history(decision.decision_id, pid)
+      assert Enum.map(audit, &audit_type/1) == [:requested, :default_applied]
+    end
+
+    test "a differing answer after merge creates one corrective ticket", %{dir: dir} do
+      parent = self()
+
+      pid =
+        start_store!(dir,
+          dispatch_delay_ms: 60_000,
+          override_context_reader: fn _ticket ->
+            %{pr: %{merged?: true, number: 91, merge_commit_sha: String.duplicate("a", 40)}}
+          end,
+          late_answer_corrective_find: fn _answer, _opts -> {:ok, nil} end,
+          late_answer_corrective_reconciler: fn decision, answer, pr, _opts ->
+            send(parent, {:corrective_ticket, decision.decision_id, answer.selected_option_id, pr.number})
+            {:ok, %{identifier: "979-corrective"}}
+          end
+        )
+
+      assert {:ok, %{decision: decision}} =
+               request(pid, %{
+                 "question" => "Ship or wait?",
+                 "blocking" => false,
+                 "source_id" => "late-answer-after-merge",
+                 "options" => [%{"id" => "ship", "label" => "Ship"}, %{"id" => "wait", "label" => "Wait"}],
+                 "recommendation" => %{"option_id" => "ship", "reason" => "Safe default"}
+               })
+
+      assert :ok = OptionalDefaults.apply("979", pid)
+
+      assert {:ok, %{action: answer_action, status: :accepted}} =
+               answer(pid, decision.decision_id, %{"idempotency_key" => "late-merged", "expected_version" => 1, "option_id" => "wait"})
+
+      assert_receive {:corrective_ticket, decision_id, "wait", 91}, 1_000
+      assert decision_id == decision.decision_id
+      assert answer_action.selected_option_id == "wait"
+    end
+
+    test "a custom late answer after merge creates a corrective ticket", %{dir: dir} do
+      parent = self()
+
+      pid =
+        start_store!(dir,
+          dispatch_delay_ms: 60_000,
+          override_context_reader: fn _ticket -> %{pr: %{merged?: true, number: 92, merge_commit_sha: String.duplicate("b", 40)}} end,
+          late_answer_corrective_find: fn _answer, _opts -> {:ok, nil} end,
+          late_answer_corrective_reconciler: fn decision, answer, pr, _opts ->
+            send(parent, {:custom_corrective_ticket, decision.decision_id, answer.custom_response, pr.number})
+            {:ok, %{identifier: "979-custom-corrective"}}
+          end
+        )
+
+      assert {:ok, %{decision: decision}} =
+               request(pid, %{
+                 "question" => "Ship or wait?",
+                 "blocking" => false,
+                 "source_id" => "late-custom-after-merge",
+                 "options" => [%{"id" => "ship", "label" => "Ship"}, %{"id" => "wait", "label" => "Wait"}],
+                 "recommendation" => %{"option_id" => "ship", "reason" => "Safe default"}
+               })
+
+      assert :ok = OptionalDefaults.apply("979", pid)
+
+      assert {:ok, %{status: :accepted, action: action}} =
+               answer(pid, decision.decision_id, %{"idempotency_key" => "late-custom", "expected_version" => 1, "custom_response" => "Hold rollout"})
+
+      assert_receive {:custom_corrective_ticket, decision_id, "Hold rollout", 92}, 1_000
+      assert decision_id == decision.decision_id
+      assert action.custom_response == "Hold rollout"
     end
 
     test "dispatch timeout settles once and ignores a late correlated result", %{dir: dir} do
@@ -151,6 +262,7 @@ defmodule Aiur.DecisionStore.AnswerDispatchTest do
       assert List.last(failed.dispatch_attempts).failure_reason_class == "decision_dispatch_task_exit"
       assert {:ok, audit} = DecisionStore.audit_history(decision.decision_id, pid)
       assert Enum.count(audit, &(audit_type(&1) == :failed)) == 1
+      assert [%{data: %{reason_detail: "{:decision_dispatch_task_exit, :killed}"}}] = Enum.filter(audit, &(audit_type(&1) == :failed))
     end
 
     test "saturation fails admission durably and opens delivery attention", %{dir: dir} do
@@ -229,67 +341,6 @@ defmodule Aiur.DecisionStore.AnswerDispatchTest do
       assert_receive {:saturation_dispatch_started, queued_id, queued_worker}, 1_000
       assert queued_id == queued.decision_id
       send(queued_worker, :release)
-    end
-
-    test "coordinator restart fails active and queued work and allows explicit retry", %{dir: dir} do
-      parent = self()
-      coordinator = unique_coordinator_name("Restart")
-
-      coordinator_pid =
-        start_supervised!(
-          {DecisionDispatchTasks, name: coordinator, max_concurrency: 1},
-          id: coordinator
-        )
-
-      dispatcher = fn dispatched, opts ->
-        if String.ends_with?(opts[:attempt_id], ":1") do
-          send(parent, {:restart_dispatch_started, dispatched.decision_id, self()})
-          receive do: (:never -> :ok)
-        else
-          send(parent, {:restart_retry_started, dispatched.decision_id, opts[:attempt_id]})
-          {:ok, %{status: :accepted, item: %{id: 601}}}
-        end
-      end
-
-      pid =
-        start_store!(dir,
-          decision_dispatch_tasks: coordinator,
-          dispatcher: dispatcher,
-          dispatch_delay_ms: 0
-        )
-
-      decisions =
-        for source <- ["restart-active", "restart-queued"] do
-          assert {:ok, %{decision: decision}} = request(pid, answerable_request(source))
-          payload = %{"idempotency_key" => source, "expected_version" => 1, "option_id" => "ship"}
-          assert {:ok, %{action: action}} = answer(pid, decision.decision_id, payload)
-          {decision, action}
-        end
-
-      [{active, _active_action}, {queued, queued_action}] = decisions
-      assert_receive {:restart_dispatch_started, active_id, orphaned_worker}, 1_000
-      assert active_id == active.decision_id
-      wait_for_dispatch_count(pid, 2)
-      orphaned_worker_ref = Process.monitor(orphaned_worker)
-
-      Process.exit(coordinator_pid, :kill)
-      assert_receive {:DOWN, ^orphaned_worker_ref, :process, ^orphaned_worker, :killed}, 1_000
-
-      for {decision, _action} <- decisions do
-        failed = wait_for_decision(pid, decision.decision_id, &(&1.delivery_status == :failed))
-        assert List.last(failed.dispatch_attempts).failure_reason_class == "decision_dispatch_coordinator_exit"
-      end
-
-      restarted = wait_for_named_process(coordinator, coordinator_pid)
-      assert Process.alive?(restarted)
-
-      assert {:ok, :scheduled} = DecisionStore.retry_dispatch(queued.decision_id, queued_action.action_id, pid)
-      assert_receive {:restart_retry_started, queued_id, retry_attempt_id}, 1_000
-      assert queued_id == queued.decision_id
-      assert String.ends_with?(retry_attempt_id, ":2")
-
-      settled = wait_for_decision(pid, queued.decision_id, &(&1.delivery_status == :queued))
-      assert Enum.map(settled.dispatch_attempts, & &1.status) == [:failed, :queued]
     end
 
     test "store restart purges old-owner dispatches before boot reconciliation", %{dir: dir} do

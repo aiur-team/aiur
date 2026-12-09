@@ -2,15 +2,17 @@ defmodule Aiur.Orchestrator.QueueSetsDispatchTest do
   use Aiur.TestSupport
   import ExUnit.CaptureIO
   alias Aiur.{AgentControlCLI, Issue}
-  alias Aiur.BuildQueue.{Hints, Model, Reconcile}
+  alias Aiur.BuildQueue.{Hints, Model, Reconcile, Sets}
   alias Aiur.Orchestrator.{BuildQueueClaimProbe, DispatchCandidates, Dispatcher, DispatchPolicy, PauseResume, QueueSetSlots, Slots, State, StatusReport, TrackerTasks}
 
   setup do
+    test_pid = self()
     path = Workflow.workflow_file_path()
     original = File.read!(path)
     configure()
     :ets.new(Hints.table_name(), [:named_table, :set])
     on_exit(fn -> File.write!(path, original) end)
+    on_exit(fn -> Aiur.TestSupport.stop_test_runners(test_pid) end)
     :ok
   end
 
@@ -35,8 +37,6 @@ defmodule Aiur.Orchestrator.QueueSetsDispatchTest do
     def notify_demand(_), do: :ok
   end
 
-  # Flaky in merge groups; fix tracked in #4463.
-  @tag :quarantine
   test "CLI reorders three persisted sets and real reconciliation and dispatch follow the new ranks" do
     {document, issues, _} = fixture()
     start_supervised!({Agent, fn -> document end}, id: :rank_store) |> Process.register(QueueBoundary)
@@ -70,7 +70,8 @@ defmodule Aiur.Orchestrator.QueueSetsDispatchTest do
     assert Enum.map(Agent.get(QueueBoundary, & &1.queues), &{&1.name, &1.rank}) == [{"set 2", 0}, {"set 1", 1}, {"set 0", 2}]
     assert Enum.sort(Map.keys(dispatch(issues).running)) == ~w(10 11 12 3 8 9)
     output = capture_io(fn -> assert Aiur.BuildQueueCLI.run(verb: :order, server: pid, caller_agent_workspace: "/caller") == 0 end)
-    assert output == "0  set 2\n1  set 1\n2  set 0\n"
+    assert output =~ "queue order  actual set 2 > set 1 > set 0  declared unavailable"
+    assert output =~ "0  set 2\n1  set 1\n2  set 0\n"
     output = capture_io(fn -> Aiur.BuildQueueCLI.run(server: pid, claim_probe: QueueBoundary) end)
     assert output =~ "NEXT  set 2  rank 0"
     json = capture_io(fn -> Aiur.BuildQueueCLI.run(server: pid, json: true, claim_probe: QueueBoundary) end) |> Jason.decode!()
@@ -78,7 +79,7 @@ defmodule Aiur.Orchestrator.QueueSetsDispatchTest do
   end
 
   test "six slots dispatch two A and four B members by set rank then position" do
-    {document, issues, projections} = fixture()
+    {document, issues, projections} = fixture(:equal_priority)
     publish(document, projections)
     final = dispatch(issues)
     assert Enum.sort(Map.keys(final.running)) == ~w(1 2 3 4 5 6)
@@ -87,9 +88,24 @@ defmodule Aiur.Orchestrator.QueueSetsDispatchTest do
     assert Enum.map(ordered, & &1.id) == Enum.map(issues, & &1.id)
   end
 
+  test "an unprioritized flake ticket waits behind every startable build-order list member" do
+    {document, issues, projections} = fixture()
+    queues = Enum.with_index(document.queues) |> Enum.map(fn {queue, rank} -> %{queue | kind: :build_order, root: 1600 + rank} end)
+    items = Enum.map(document.items, &%{&1 | position: nil})
+    document = %{document | queues: queues, items: items}
+    publish(document, projections)
+    flake = %Issue{id: "flake", identifier: "repo#flake", title: "Flaky test: example", state: "todo", priority: nil, blocked_by: []}
+
+    ordered = DispatchCandidates.order(issues ++ [flake], DispatchPolicy.terminal_state_set())
+
+    # Future regression guard: unlisted/default-priority tickets remain after all ranked queue members.
+    assert MapSet.new(Enum.map(Enum.take(ordered, length(issues)), & &1.id)) == MapSet.new(Enum.map(issues, & &1.id))
+    assert List.last(ordered).id == "flake"
+  end
+
   test "max one active set starts only A and reports B waiting with four slots free" do
     configure(max_active_sets: 1)
-    {document, issues, projections} = fixture()
+    {document, issues, projections} = fixture(:equal_priority)
     publish(document, projections)
     final = dispatch(issues)
     assert Enum.sort(Map.keys(final.running)) == ~w(1 2)
@@ -147,6 +163,14 @@ defmodule Aiur.Orchestrator.QueueSetsDispatchTest do
     assert Enum.sort(Map.keys(dispatch(issues).running)) == ~w(3 4 5 6 7 8)
   end
 
+  test "queue snapshot keeps orphaned items with the configured start trigger" do
+    {document, _issues, projections} = fixture()
+    orphan = %{issue_id: "orphan", queue_id: "missing", position: 3}
+    snapshot = Sets.snapshot(%{document | items: [orphan]}, projections, Config.settings!(), nil)
+
+    assert snapshot.members["orphan"] == %{set_id: "missing", position: 3, start_trigger: :pr_opened}
+  end
+
   test "review waits keep a started unfinished set active after all its runners exit" do
     configure(max_active_sets: 1)
     {document, issues, projections} = fixture()
@@ -170,6 +194,16 @@ defmodule Aiur.Orchestrator.QueueSetsDispatchTest do
     assert final.dispatch_declines["8"] == :queue_set_order
     assert {:declined, {:queue_set_order, reason}} = BuildQueueClaimProbe.classify(final, "8")
     assert reason =~ "spill reserve 1 slots"
+  end
+
+  test "a reserve is not held for an earliest set whose members are all blocked on prerequisites" do
+    configure(spill_reserve_slots: 1)
+    {document, issues, projections} = fixture()
+    projections = Enum.map(projections, &if(&1.issue_id in ~w(1 2), do: %{&1 | state: :waiting, verdict: :waiting}, else: &1))
+    publish(document, projections)
+    final = dispatch(Enum.drop(issues, 2))
+    assert Enum.sort(Map.keys(final.running)) == ~w(3 4 5 6 7 8)
+    assert Slots.available_slots(final) == 0
   end
 
   test "unknown earlier readiness blocks limited spill and says it may have ready work" do
@@ -208,7 +242,7 @@ defmodule Aiur.Orchestrator.QueueSetsDispatchTest do
     assert {:ok, _} = Workflow.current()
   end
 
-  defp fixture do
+  defp fixture(mode \\ :mixed_priority) do
     now = DateTime.utc_now()
     queues = for rank <- 0..2, do: %Model.Queue{id: "q-000#{rank}", name: "set #{rank}", rank: rank, kind: :list, root: nil, held: false, generation: 0, created_at: now}
     groups = [Enum.to_list(1..2), Enum.to_list(3..7), Enum.to_list(8..12)]
@@ -218,7 +252,9 @@ defmodule Aiur.Orchestrator.QueueSetsDispatchTest do
           {number, position} <- Enum.with_index(group),
           do: %Model.Item{issue_id: to_string(number), queue_id: "q-000#{rank}", position: position, hold: nil, override: nil, promoted_at: now, added_at: now}
 
-    issues = for n <- 1..12, do: %Issue{id: to_string(n), identifier: "repo##{n}", title: "ticket #{n}", state: "todo", priority: if(n <= 2, do: 4, else: 1), blocked_by: []}
+    issues =
+      for n <- 1..12, do: %Issue{id: to_string(n), identifier: "repo##{n}", title: "ticket #{n}", state: "todo", priority: if(mode == :mixed_priority and n <= 2, do: 4, else: 1), blocked_by: []}
+
     projections = for item <- items, do: %{issue_id: item.issue_id, state: :promoted, verdict: :ready, reason: nil, rank: {0, 1, item.position, 0, item.issue_id}}
     {%{queues: queues, items: items, edges: [], intents: [], latches: []}, issues, projections}
   end
@@ -243,7 +279,7 @@ defmodule Aiur.Orchestrator.QueueSetsDispatchTest do
       [] ->
         state
 
-      [ref] ->
+      [ref | _] ->
         receive_barrier({^ref, result})
         {:handled, next} = TrackerTasks.result(state, ref, result)
         drain(next)

@@ -3,10 +3,10 @@ defmodule Aiur.MainWatchTest do
   alias Aiur.CI.FailureDigest
   alias Aiur.Events.Exchange
   alias Aiur.MainWatch
+  alias Aiur.MainWatch.GitHub, as: MainWatchGitHub
   alias Aiur.MainWatch.{Persistence, State}
 
   setup do
-    unless Process.whereis(Aiur.TaskSupervisor), do: start_supervised!({Task.Supervisor, name: Aiur.TaskSupervisor})
     :ok
   end
 
@@ -32,16 +32,71 @@ defmodule Aiur.MainWatchTest do
     refute_received {:emitted, _, _}
   end
 
-  test "pending publication replays after restart even when the poll is unavailable" do
+  test "pending publication replays, then a persistent watcher outage alerts once after 15 minutes" do
     observation = observation("red", 1)
     {state, pending} = State.observe(State.new(), observation, 1)
-    server = launch(%{Persistence.empty() | state: state, pending: pending})
+    clock = start_supervised!({Agent, fn -> 0 end})
+    opts = [now_fun: fn -> Agent.get(clock, & &1) end]
+    server = launch(%{Persistence.empty() | state: state, pending: pending}, opts)
     persisted = finish_poll(server, {:error, :github_offline})
     assert persisted.pending == []
     assert persisted.unavailable
     assert_received {:emitted, "system.main.ci.failed", %{sha: "red"}}
-    assert_received {:emitted, "system.main.ci.unavailable", %{reason: ":github_offline"}}
     refute_received {:emitted, _, _}
+    stop_supervised!(MainWatch)
+    Agent.update(clock, fn _ -> :timer.minutes(15) end)
+    server = launch(persisted, opts)
+    finish_poll(server, {:error, :github_offline})
+    assert_received {:emitted, "system.main.ci.unavailable", %{reason: ":github_offline", unavailable_since_ms: 0}}
+    send(server, :poll)
+    finish_poll(server, {:error, :github_offline})
+    refute_received {:emitted, _, _}
+    send(server, :poll)
+    finish_poll(server, {:ok, result([])})
+    assert %{watcher: :running, last_error: nil} = MainWatch.state(server)
+  end
+
+  test "two consecutive release failures alert once and a later success resolves" do
+    server = launch(Persistence.empty())
+    failed = fn id, conclusion -> %{id: id, name: "nightly-release", conclusion: conclusion, status: "completed", url: "run/#{id}"} end
+    finish_poll(server, {:ok, Map.put(result([]), :release_runs, [failed.(2, "failure"), failed.(1, "cancelled")])})
+    assert_received {:emitted, "system.release.failed", %{workflow: "nightly-release", run_id: 2}}
+    GenServer.cast(server, :reconcile)
+    finish_poll(server, {:ok, Map.put(result([]), :release_runs, [failed.(2, "failure"), failed.(1, "cancelled")])})
+    refute_received {:emitted, "system.release.failed", _}
+    GenServer.cast(server, :reconcile)
+    finish_poll(server, {:ok, Map.put(result([]), :release_runs, [failed.(3, "success")])})
+    assert_received {:emitted, "system.release.failed.resolved", %{workflow: "nightly-release", run_id: 3}}
+  end
+
+  test "restored ETag snapshot is passed into the next poll" do
+    parent = self()
+    date = DateTime.to_unix(~U[2026-10-10 00:00:00Z], :millisecond)
+
+    initial = %{
+      Persistence.empty()
+      | commits: ["retained-sha"],
+        commit_window: ["retained-sha"],
+        commit_dates: [date],
+        commit_etag: "\"main-v1\""
+    }
+
+    poll = fn _branch, _workflows, opts ->
+      send(parent, {:poll_started, self(), opts})
+
+      receive do
+        {:complete, result} -> result
+      end
+    end
+
+    _server = launch(initial, poll_fun: poll)
+    assert_receive {:poll_started, worker, opts}, 1_000
+    assert opts[:commit_etag] == "\"main-v1\""
+    assert opts[:commits] == ["retained-sha"]
+    assert opts[:commit_dates] == [date]
+    send(worker, {:complete, {:ok, result([])}})
+    assert_receive {:saved, _persisted}, 1_000
+    stop_supervised!(MainWatch)
   end
 
   test "unavailable watcher keeps a sanitized auth diagnostic through restart" do
@@ -58,6 +113,36 @@ defmodule Aiur.MainWatchTest do
     stop_supervised!(MainWatch)
   end
 
+  test "bounded production request wrapper preserves the configured GitHub token" do
+    write_workflow_file!(Aiur.Workflow.workflow_file_path(), tracker_kind: "github", tracker_repo: "owner/repo")
+    token_key = {Aiur.GitHub.Access.Token, :resolved_token}
+    source_key = {Aiur.GitHub.Access.Token, :resolved_token_source}
+    previous_token = :persistent_term.get(token_key, :unset)
+    previous_source = :persistent_term.get(source_key, :unset)
+
+    on_exit(fn ->
+      restore_persistent_term(token_key, previous_token)
+      restore_persistent_term(source_key, previous_source)
+    end)
+
+    :persistent_term.put(token_key, "runtime-pat")
+    :persistent_term.put(source_key, :env)
+    parent = self()
+
+    request = fn call ->
+      send(parent, {:actual_request_token, call.token})
+      {:ok, %{status: 200, body: []}}
+    end
+
+    launch(Persistence.empty(),
+      poll_fun: fn branch, workflows, opts -> MainWatchGitHub.poll(branch, workflows, opts) end,
+      request_fun: request
+    )
+
+    assert_receive {:actual_request_token, "runtime-pat"}, 1_000
+    stop_supervised!(MainWatch)
+  end
+
   test "known flake without Actions write raises capability attention once" do
     digest = %FailureDigest{signature: "flake", flake_only: true, tests: [%{identity: "flaky", classification: :known_flake}]}
     observation = %{observation("flake", 1) | digest: digest}
@@ -68,6 +153,88 @@ defmodule Aiur.MainWatchTest do
     GenServer.cast(server, :reconcile)
     finish_poll(server, {:ok, result([observation])})
     refute_received {:emitted, _, _}
+  end
+
+  test "a new single-test failure on an untouched file reruns failed jobs once per commit" do
+    parent = self()
+    digest = %FailureDigest{signature: "single", test_only: true, tests: [%{identity: "flaky", path: "src/test/flaky_test.exs", classification: :new_failure}]}
+    failed = %{observation("single-failure", 1) | digest: digest}
+    runs = [%{run("failure", 1) | id: 41, sha: "single-failure"}]
+    reservation = start_supervised!({Agent, fn -> false end})
+
+    server =
+      launch(Persistence.empty(),
+        changed_paths_fun: fn "single-failure", _ -> {:ok, ["src/lib/other.ex"]} end,
+        reserve_single_test_rerun_fun: fn "owner/repo", "single-failure", 0, _ ->
+          Agent.get_and_update(reservation, fn reserved? -> if reserved?, do: {{:error, :already_attempted}, true}, else: {:ok, true} end)
+        end,
+        rerun_failed_jobs_fun: fn 41, _ ->
+          send(parent, {:failed_jobs_rerun, 41})
+          :ok
+        end
+      )
+
+    finish_poll(server, {:ok, %{result([failed]) | actions_write: true, runs: runs}})
+    assert_received {:failed_jobs_rerun, 41}
+    assert_received {:emitted, "system.main.ci.flake_rerun", %{sha: "single-failure", outcome: [%{run_id: 41, result: %{status: "ok"}}]}}
+
+    GenServer.cast(server, :reconcile)
+    finish_poll(server, {:ok, %{result([failed]) | actions_write: true, runs: runs}})
+    refute_received {:failed_jobs_rerun, _}
+  end
+
+  test "a single-test failure whose file changed on main is left for the fixer" do
+    parent = self()
+    digest = %FailureDigest{signature: "touched", test_only: true, tests: [%{identity: "regression", path: "src/test/regression_test.exs", classification: :new_failure}]}
+    failed = %{observation("touched-failure", 1) | digest: digest}
+    runs = [%{run("failure", 1) | id: 42, sha: "touched-failure"}]
+
+    server =
+      launch(Persistence.empty(),
+        changed_paths_fun: fn _, _ -> {:ok, ["src/test/regression_test.exs"]} end,
+        reserve_single_test_rerun_fun: fn _, sha, _, _ ->
+          send(parent, {:reserved_single_test_rerun, sha})
+          :ok
+        end,
+        rerun_failed_jobs_fun: fn id, _ ->
+          send(parent, {:failed_jobs_rerun, id})
+          :ok
+        end
+      )
+
+    persisted = finish_poll(server, {:ok, %{result([failed]) | actions_write: true, runs: runs}})
+    refute_received {:reserved_single_test_rerun, "touched-failure"}
+    refute_received {:failed_jobs_rerun, 42}
+    refute_received {:emitted, "system.main.ci.flake_rerun", _}
+    assert persisted.last_error == nil
+    assert MainWatch.state(server).last_error == nil
+  end
+
+  test "a single-test failure without complete changed-path evidence is not rerun" do
+    parent = self()
+    digest = %FailureDigest{signature: "unknown-paths", test_only: true, tests: [%{identity: "uncertain", path: "src/test/uncertain_test.exs", classification: :new_failure}]}
+    failed = %{observation("unknown-paths", 1) | digest: digest}
+    runs = [%{run("failure", 1) | id: 43, sha: "unknown-paths"}]
+
+    server =
+      launch(Persistence.empty(),
+        changed_paths_fun: fn _, _ -> {:error, :main_commit_files_incomplete} end,
+        reserve_single_test_rerun_fun: fn _, sha, _, _ ->
+          send(parent, {:reserved_single_test_rerun, sha})
+          :ok
+        end,
+        rerun_failed_jobs_fun: fn id, _ ->
+          send(parent, {:failed_jobs_rerun, id})
+          :ok
+        end
+      )
+
+    persisted = finish_poll(server, {:ok, %{result([failed]) | actions_write: true, runs: runs}})
+    refute_received {:reserved_single_test_rerun, "unknown-paths"}
+    refute_received {:failed_jobs_rerun, 43}
+    refute_received {:emitted, "system.main.ci.flake_rerun", _}
+    assert persisted.last_error == nil
+    assert MainWatch.state(server).last_error == nil
   end
 
   test "canary rerun failure alerts once within a window and again next window" do
@@ -218,8 +385,7 @@ defmodule Aiur.MainWatchTest do
     receive_barrier({:saved, data})
     assert data.unavailable
     assert %{status: :green, sha: "green", completed_at: 1, unavailable: true} = MainWatch.state(server)
-    assert_received {:emitted, "system.main.ci.unavailable", %{reason: reason}}
-    assert reason =~ "poll_crashed"
+    assert MainWatch.state(server).last_error == "poll worker crashed"
   end
 
   test "webhook burst is debounced into one reconciliation" do
@@ -257,7 +423,7 @@ defmodule Aiur.MainWatchTest do
     assert :atomics.get(requests, 1) == 64
     assert data.unavailable
     assert %{status: :unknown, unavailable: true} = MainWatch.state(server)
-    assert_received {:emitted, "system.main.ci.unavailable", %{reason: ":main_watch_request_limit"}}
+    assert MainWatch.state(server).last_error == "main_watch_request_limit"
   end
 
   defp launch(initial, overrides \\ []) do
@@ -326,4 +492,7 @@ defmodule Aiur.MainWatchTest do
   end
 
   defp run(conclusion, at), do: %{id: 3, sha: "old", attempt: 1, status: "completed", conclusion: conclusion, completed_at: at, url: "run"}
+
+  defp restore_persistent_term(key, :unset), do: :persistent_term.erase(key)
+  defp restore_persistent_term(key, value), do: :persistent_term.put(key, value)
 end

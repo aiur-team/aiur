@@ -18,14 +18,16 @@ defmodule Aiur.Orchestrator.IssueSync.CapacityConstraints do
   @doc false
   @spec routable_todo_issues(list()) :: [Issue.t()]
   def routable_todo_issues(issues) when is_list(issues) do
+    terminal_states = DispatchPolicy.terminal_state_set()
+
     issues
     |> Enum.filter(fn
       %Issue{} = issue ->
         DispatchPolicy.normalize_issue_state(issue.state) == "todo" and
           not Issue.paused?(issue) and
-          not Issue.parked?(issue) and
+          not Issue.held?(issue) and
           DispatchPolicy.issue_routable_to_worker?(issue) and
-          !DispatchPolicy.todo_issue_held_by_dependency?(issue, DispatchPolicy.terminal_state_set())
+          !DispatchPolicy.issue_held_by_dependency?(issue, terminal_states)
 
       _ ->
         false
@@ -64,7 +66,7 @@ defmodule Aiur.Orchestrator.IssueSync.CapacityConstraints do
     issues
     |> Enum.filter(fn issue ->
       DispatchPolicy.candidate_issue?(issue, active_states, terminal_states) and
-        !DispatchPolicy.todo_issue_held_by_dependency?(issue, terminal_states)
+        !DispatchPolicy.issue_held_by_dependency?(issue, terminal_states)
     end)
     |> Enum.reject(fn issue ->
       Map.has_key?(state.running, issue.id) or MapSet.member?(state.claimed, issue.id) or
@@ -85,14 +87,18 @@ defmodule Aiur.Orchestrator.IssueSync.CapacityConstraints do
   # unknown, not known-blocking — so a ticket held there stays ready work and
   # still alerts.
   defp dependency_declined?(%State{} = state, issue),
-    do: Map.get(state.dispatch_declines, issue.id) in [:dependency, :optimistic_share, :queue_set_order]
+    do:
+      Map.get(state.dispatch_declines, issue.id) in [
+        :dependency,
+        :optimistic_share,
+        :queue_set_order
+      ]
 
   @doc false
   @spec capacity_constraint_entries(State.t(), [Issue.t()]) :: [map()]
   def capacity_constraint_entries(%State{} = state, issues) do
     state.dispatch_capacity_constraints
     |> Enum.flat_map(&dispatch_capacity_constraint_entry/1)
-    |> Kernel.++(per_state_capacity_constraint_entries(state, issues))
     |> Kernel.++(budget_capacity_constraint_entries(state, issues))
     |> Enum.uniq_by(& &1.identity)
     |> Enum.sort_by(& &1.detail)
@@ -109,8 +115,11 @@ defmodule Aiur.Orchestrator.IssueSync.CapacityConstraints do
 
   defp dispatch_capacity_constraint_entry(%{kind: kind} = constraint) do
     case render_capacity_constraint(constraint) do
-      detail when is_binary(detail) -> [%{identity: dispatch_constraint_identity(kind), detail: detail}]
-      nil -> []
+      detail when is_binary(detail) ->
+        [%{identity: dispatch_constraint_identity(kind), detail: detail}]
+
+      nil ->
+        []
     end
   end
 
@@ -126,7 +135,8 @@ defmodule Aiur.Orchestrator.IssueSync.CapacityConstraints do
   defp dispatch_constraint_identity(:run_queue), do: "run-queue"
   defp dispatch_constraint_identity(kind), do: "dispatch:#{kind}"
 
-  defp render_capacity_constraint(%{kind: :build, detail: detail}), do: "prewarm build (#{detail})"
+  defp render_capacity_constraint(%{kind: :build, detail: detail}),
+    do: "prewarm build (#{detail})"
 
   defp render_capacity_constraint(%{kind: :cpu_pressure, detail: detail}),
     do: "CPU PSI gate (#{detail})"
@@ -147,25 +157,6 @@ defmodule Aiur.Orchestrator.IssueSync.CapacityConstraints do
 
   defp render_capacity_constraint(_constraint), do: nil
 
-  defp per_state_capacity_constraint_entries(%State{} = state, issues) do
-    configured_limits = Config.settings!().agent.max_concurrent_agents_by_state || %{}
-
-    ready_dispatch_issues(state, issues)
-    |> Enum.map(&DispatchPolicy.normalize_issue_state(&1.state))
-    |> Enum.uniq()
-    |> Enum.flat_map(&per_state_capacity_constraint_entry(state, configured_limits, &1))
-  end
-
-  defp per_state_capacity_constraint_entry(state, configured_limits, issue_state) do
-    with {:ok, limit} <- Map.fetch(configured_limits, issue_state),
-         used <- DispatchPolicy.running_issue_count_for_state(state.running, issue_state),
-         true <- used >= limit do
-      [%{identity: "per-state:#{issue_state}", detail: "per-state limit (#{issue_state}=#{used}/#{limit})"}]
-    else
-      _ -> []
-    end
-  end
-
   defp budget_capacity_constraint_entries(%State{} = state, issues) do
     budget = get_in(state.dispatch_recovery, [:codex_thrash_budget]) || %{}
 
@@ -174,13 +165,23 @@ defmodule Aiur.Orchestrator.IssueSync.CapacityConstraints do
   end
 
   defp budget_capacity_constraint_entry(issue_id, %{tripped: :lifetime} = entry) do
-    [%{identity: "budget:lifetime:#{issue_id}", detail: "budget latch (lifetime=#{Map.get(entry, :lifetime, 0)})"}]
+    [
+      %{
+        identity: "budget:lifetime:#{issue_id}",
+        detail: "budget latch (lifetime=#{Map.get(entry, :lifetime, 0)})"
+      }
+    ]
   end
 
   defp budget_capacity_constraint_entry(issue_id, %{tripped: :window} = entry) do
     case budget_window_remaining_ms(entry, System.monotonic_time(:millisecond)) do
       remaining_ms when remaining_ms > 0 ->
-        [%{identity: "budget:window:#{issue_id}", detail: "budget circuit (window, clears #{format_remaining_duration(remaining_ms)})"}]
+        [
+          %{
+            identity: "budget:window:#{issue_id}",
+            detail: "budget circuit (window, clears #{format_remaining_duration(remaining_ms)})"
+          }
+        ]
 
       _ ->
         []

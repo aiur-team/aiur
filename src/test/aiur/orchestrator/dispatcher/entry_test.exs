@@ -1,5 +1,6 @@
 defmodule Aiur.Orchestrator.Dispatcher.EntryTest do
   use Aiur.DispatcherTestSupport
+  alias Aiur.Orchestrator
 
   test "successful validation clears a previous decline in both execution modes" do
     parent = self()
@@ -64,6 +65,60 @@ defmodule Aiur.Orchestrator.Dispatcher.EntryTest do
     receive_barrier({ref, result})
     assert {:handled, final} = TrackerTasks.result(waiting, ref, result)
     assert final.tracker_tasks == %{}
+  end
+
+  test "the independent watchdog alerts without a poll tick and status drops the old hold" do
+    parent = self()
+    candidate = issue("stalled-chain")
+    Publisher.set_tracked_fn(fn _ -> true end)
+    :ok = Exchange.subscribe("system.dispatch.cycle_stalled")
+    :ok = Exchange.subscribe("system.dispatch.cycle_stalled.resolved")
+
+    pending =
+      Dispatcher.choose_issues(%State{snapshot_key: self(), effective_concurrent_agents: 4}, [candidate],
+        issue_fetcher: fn _ ->
+          send(parent, {:held_dispatch, self()})
+          receive do: (:release -> {:error, :controlled_failure})
+        end,
+        blocked_by_hydrator: fn value -> {:ok, value} end
+      )
+
+    receive_barrier({:held_dispatch, worker})
+
+    monitored = %{
+      pending
+      | poll_interval_ms: 10,
+        effective_poll_interval_ms: 10
+    }
+
+    assert {:noreply, monitored} = Dispatcher.run_poll_cycle(monitored)
+    assert_receive {:dispatch_cycle_liveness_check, token}, 1_000
+    assert {:noreply, stalled} = Orchestrator.handle_info({:dispatch_cycle_liveness_check, token}, monitored)
+    assert stalled.dispatch_cycle_stalled?
+    assert_received {:event, %{"topic" => "system.dispatch.cycle_stalled", "reason" => reason}}
+    assert reason =~ ~s(stage: {:dispatch, "stalled-chain"})
+
+    capacity =
+      Map.merge(%{max: 4, effective: 4, configured: 4, occupied: 0, available: 4, reserved_paused: 0}, %{
+        dispatch_cycle_stalled?: true,
+        dispatch_cycle_started_at_ms: monitored.dispatch_cycle_started_at_ms
+      })
+
+    assert {:dispatch_cycle_stalled, _} = CapacityBinding.binding(capacity)
+
+    if is_reference(stalled.tick_timer_ref), do: Process.cancel_timer(stalled.tick_timer_ref)
+    send(worker, :release)
+
+    {ref, result} =
+      receive do
+        {ref, result} when is_reference(ref) -> {ref, result}
+      end
+
+    assert {:handled, chain_finished} = TrackerTasks.result(stalled, ref, result)
+    recovered = Dispatcher.finish_poll_cycle(chain_finished)
+    refute recovered.dispatch_cycle_stalled?
+    assert is_integer(recovered.last_dispatch_cycle_completed_at_ms)
+    assert_received {:event, %{"topic" => "system.dispatch.cycle_stalled.resolved"}}
   end
 
   test "async candidate validation keeps dispatch priority order across slow reads" do
@@ -157,7 +212,8 @@ defmodule Aiur.Orchestrator.Dispatcher.EntryTest do
   test "candidate selection emits one reason when a ticket is declined despite free fleet slots" do
     write_workflow_file!(Aiur.Workflow.workflow_file_path(),
       max_concurrent_agents: 4,
-      max_concurrent_agents_by_state: %{"todo" => 1}
+      worker_ssh_hosts: ["worker-a"],
+      worker_max_concurrent_agents_per_host: 1
     )
 
     candidate = issue("declined")
@@ -167,13 +223,13 @@ defmodule Aiur.Orchestrator.Dispatcher.EntryTest do
       max_concurrent_agents: 4,
       effective_concurrent_agents: 4,
       running: %{
-        "active" => %{issue: issue("active"), identifier: "repo#active", control: %{status: :working}}
+        "active" => %{issue: issue("active"), identifier: "repo#active", worker_host: "worker-a", control: %{status: :working}}
       }
     }
 
     first = Dispatcher.choose_issues(state, [candidate])
 
-    assert first.dispatch_declines[candidate.id] == :state_capacity
+    assert first.dispatch_declines[candidate.id] == :worker_capacity
 
     assert_receive {:alert,
                     %{
@@ -183,7 +239,7 @@ defmodule Aiur.Orchestrator.Dispatcher.EntryTest do
                     }},
                    2_000
 
-    assert reason =~ "state_capacity"
+    assert reason =~ "worker_capacity"
 
     _same = Dispatcher.choose_issues(first, [candidate])
     refute_receive {:alert, %{name: "dispatch.candidate_declined"}}, 100
@@ -268,18 +324,28 @@ defmodule Aiur.Orchestrator.Dispatcher.EntryTest do
     refute_receive {:alert, %{name: "dispatch.candidate_declined"}}, 100
   end
 
-  # A candidate whose dispatch authorization could not be read (`:deferred` —
-  # a local GitHub budget hold, a rate limit, a timeline transport fault) used
-  # to be skipped in complete silence: no alert, no decline record, and the
-  # catch-all `maybe_emit_dispatch_decline/3` clause cleared any earlier one.
-  # With free slots, the operator saw the ticket vanish rather than wait.
-  test "records a decline when authorization is deferred and slots are free" do
-    candidate = %{issue("auth-deferred") | dispatch_authorized?: false, dispatch_authorization: :deferred}
+  test "a failed provenance read records a deferral and keeps its reason in the alert" do
+    candidate = %{issue("auth-deferred") | dispatch_authorized?: false, dispatch_authorization: :deferred, dispatch_authorization_reason: {:timeline_fetch_failed, :timeout}}
+    :ok = AgentPubSub.subscribe_agent(candidate.identifier)
 
     state = Dispatcher.choose_issues(%State{max_concurrent_agents: 4, effective_concurrent_agents: 4}, [candidate])
 
-    assert state.dispatch_declines[candidate.id] == :unauthorized
+    assert {:authorization_deferred, detail} = state.dispatch_declines[candidate.id]
+    assert detail =~ "reason={:timeline_fetch_failed, :timeout}"
+    assert_receive {:alert, %{name: "dispatch.candidate_declined", reason: reason}}, 2_000
+    assert reason =~ "authorization_deferred (#{detail})"
     refute Map.has_key?(state.running, candidate.id)
+  end
+
+  test "records a CI wait without emitting a dispatch alert" do
+    candidate = %{issue("ci-wait-evidence") | state: "ci-wait", dispatch_authorized?: false, dispatch_authorization: :deferred}
+    :ok = AgentPubSub.subscribe_agent(candidate.identifier)
+
+    state = Dispatcher.choose_issues(%State{max_concurrent_agents: 4, effective_concurrent_agents: 4}, [candidate])
+
+    assert state.dispatch_declines[candidate.id] == {:waiting_state, "ci-wait"}
+    refute Map.has_key?(state.running, candidate.id)
+    refute_receive {:alert, %{name: "dispatch.candidate_declined"}}, 100
   end
 
   test "clearing an attention decline emits its matching resolution" do
@@ -389,18 +455,11 @@ defmodule Aiur.Orchestrator.Dispatcher.EntryTest do
   end
 
   test "a successful candidate poll starts the DecisionStore outage alert dwell" do
-    store = Process.whereis(Aiur.DecisionStore)
-    original_health = :sys.get_state(store).health
-    :sys.replace_state(store, &%{&1 | health: {:unavailable, :test}})
-    on_exit(fn -> :sys.replace_state(store, &%{&1 | health: original_health}) end)
+    :ok = Supervisor.terminate_child(Aiur.Supervisor, Aiur.DecisionStore)
+    on_exit(fn -> assert {:ok, _pid} = Supervisor.restart_child(Aiur.Supervisor, Aiur.DecisionStore) end)
 
     candidate = issue("decision-store-outage")
-
-    state = %State{
-      max_concurrent_agents: 4,
-      effective_concurrent_agents: 4,
-      blocked_ticket_ids: :unavailable
-    }
+    state = %State{max_concurrent_agents: 4, effective_concurrent_agents: 4}
 
     next =
       Dispatcher.dispatch_candidate_poll(state,
@@ -408,6 +467,7 @@ defmodule Aiur.Orchestrator.Dispatcher.EntryTest do
         stranded_reconciliation_fun: fn current, _issues -> current end
       )
 
+    assert next.blocked_ticket_ids == :unavailable
     assert is_integer(next.decision_store_unavailable_since_ms)
     refute next.decision_store_unavailable_alert_active
     assert next.dispatch_declines[candidate.id] == :blocked_on_decision

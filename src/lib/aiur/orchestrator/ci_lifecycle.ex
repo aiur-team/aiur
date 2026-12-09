@@ -7,6 +7,8 @@ defmodule Aiur.Orchestrator.CiLifecycle do
   alias Aiur.CIApprovalStore
   alias Aiur.Config
   alias Aiur.Issue
+  alias Aiur.OpenTicketSource
+  alias Aiur.OpenTicketSource.Snapshot
   alias Aiur.Orchestrator.CiLifecycle.Poll
   alias Aiur.Orchestrator.CiLifecycle.TerminalEvent
   alias Aiur.Orchestrator.CiLifecycle.Transition
@@ -14,6 +16,7 @@ defmodule Aiur.Orchestrator.CiLifecycle do
   alias Aiur.Orchestrator.DispatchPolicy
   alias Aiur.Orchestrator.RestackScheduler
   alias Aiur.Orchestrator.State
+  alias Aiur.Orchestrator.TicketTransition
   alias Aiur.Orchestrator.TrackerTasks
   alias Aiur.PollCadence
   alias Aiur.Tracker
@@ -25,7 +28,7 @@ defmodule Aiur.Orchestrator.CiLifecycle do
     state = RestackScheduler.reconcile(state, [])
 
     case Config.tracker_kind() do
-      # See `CommentPolling.poll_github_comments/2`: CI polling also keeps the
+      # See `Listeners.Comments.Driver.poll_github_comments/3`: CI polling also keeps the
       "github" ->
         if within_ci_cadence?(state, System.monotonic_time(:millisecond)) do
           state
@@ -53,23 +56,101 @@ defmodule Aiur.Orchestrator.CiLifecycle do
     maybe_resume_for_ci_terminal(state, identifier, :failed)
   end
 
-  @spec maybe_resume_for_ci_terminal(State.t(), String.t(), :passed | :failed) :: State.t()
-  def maybe_resume_for_ci_terminal(%State{} = state, identifier, outcome)
+  @spec maybe_resume_for_ci_terminal(State.t(), String.t(), :passed | :failed, keyword()) :: State.t()
+  def maybe_resume_for_ci_terminal(%State{} = state, identifier, outcome, opts \\ [])
       when is_binary(identifier) and outcome in [:passed, :failed] do
-    case State.find_running_by_identifier(state.running, identifier) do
-      %{control: %{status: status}, paused_reason: :ci_wait} = running_entry
-      when status in [:paused, :deactivated] ->
-        WaitRewake.revalidate_ci_terminal_wake(
-          state,
-          running_entry,
-          identifier,
-          outcome,
-          &Tracker.fetch_issue_states_by_ids/1
-        )
+    state =
+      case State.find_running_by_identifier(state.running, identifier) do
+        %{control: %{status: status}, paused_reason: :ci_wait} = running_entry
+        when status in [:paused, :deactivated] ->
+          WaitRewake.revalidate_ci_terminal_wake(
+            state,
+            running_entry,
+            identifier,
+            outcome,
+            Keyword.get(opts, :terminal_issue_fetcher, &Tracker.fetch_issue_states_by_ids/1)
+          )
+
+        _ ->
+          state
+      end
+
+    if outcome == :passed do
+      TrackerTasks.run(
+        state,
+        {:ci_error_recovery, identifier},
+        fn -> recover_error_ticket(state, identifier, opts) end,
+        fn current, _result -> current end
+      )
+    else
+      state
+    end
+  end
+
+  defp recover_error_ticket(state, identifier, opts) do
+    issue_fetcher =
+      Keyword.get(opts, :error_recovery_issue_fetcher, fn [id] ->
+        held_issue_state(state, id, opts)
+      end)
+
+    transition = Keyword.get(opts, :error_recovery_transition_fun, &write_error_recovery_state/2)
+
+    with {:ok, issues} <- issue_fetcher.([identifier]),
+         %Issue{} = issue <- Enum.find(issues, &(to_string(&1.identifier) == identifier)),
+         "error" <- DispatchPolicy.normalize_issue_state(issue.state),
+         false <- Issue.paused?(issue) or Issue.held?(issue),
+         :ok <- transition.(issue, "rework") do
+      :ok
+    else
+      _ -> :ok
+    end
+  end
+
+  defp held_issue_state(%State{running_issue_cache: cache}, identifier, opts) do
+    case Map.get(cache, identifier) do
+      %{issue: %Issue{} = issue} ->
+        {:ok, [issue]}
 
       _ ->
-        state
+        opts
+        |> Keyword.get(:error_recovery_snapshot_fun, &OpenTicketSource.snapshot/0)
+        |> apply_snapshot_fun()
+        |> find_held_issue(identifier)
     end
+  rescue
+    _ -> {:ok, []}
+  end
+
+  defp apply_snapshot_fun(snapshot_fun) when is_function(snapshot_fun, 0), do: snapshot_fun.()
+
+  defp find_held_issue(%Snapshot{status: :available, tickets: tickets}, identifier) do
+    case Enum.find(tickets, &(to_string(&1.identifier) == identifier)) do
+      %{state: issue_state, labels: labels, identity: identity} = ticket ->
+        issue = %Issue{
+          id: to_string(ticket.identifier),
+          identifier: identifier,
+          tracker_identity: identity,
+          title: ticket.title,
+          url: ticket.url,
+          state: issue_state,
+          labels: labels
+        }
+
+        {:ok, [issue]}
+
+      _ ->
+        {:ok, []}
+    end
+  end
+
+  defp find_held_issue(_snapshot, _identifier), do: {:ok, []}
+
+  defp write_error_recovery_state(issue, target) do
+    TicketTransition.write_state(to_string(issue.id || issue.identifier), target,
+      writer: :ci_lifecycle,
+      expected_state: "error",
+      current_labels: List.wrap(issue.labels)
+    )
   end
 
   @spec ci_wait_state?(term()) :: boolean()
@@ -87,6 +168,15 @@ defmodule Aiur.Orchestrator.CiLifecycle do
 
   def ci_target_for_issue(%Issue{id: id}) when is_binary(id) and id != "", do: id
   def ci_target_for_issue(_issue), do: nil
+
+  @doc false
+  @spec approved_and_armed?(State.t(), Issue.t()) :: boolean()
+  def approved_and_armed?(%State{} = state, %Issue{} = issue) do
+    projection = get_in(state.ci_lifecycle, [:poll_cache, ci_target_for_issue(issue)])
+
+    is_map(projection) and Map.get(projection, :review_decision) == "APPROVED" and
+      (is_map(Map.get(projection, :auto_merge_request)) or is_map(Map.get(projection, :merge_queue_entry)))
+  end
 
   @doc false
   @spec transition_ci_ticket(State.t(), Issue.t(), String.t()) :: State.t()

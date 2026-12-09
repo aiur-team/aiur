@@ -7,8 +7,8 @@ defmodule Aiur.Events.GithubCommentsPoller.Publish do
   already been processed.
   """
 
-  alias Aiur.Events.{GithubKeys, GithubReviewThreadIdentity, Publisher, Sanitizer}
-  alias Aiur.GitHub.ResourceStore
+  alias Aiur.Events.{AgentWorkpadProgress, GithubKeys, GithubReviewThreadIdentity, Sanitizer}
+  alias Aiur.GitHub.Access
 
   @doc false
   @spec publish_issue_comment(term(), map(), term()) :: term()
@@ -18,13 +18,38 @@ defmodule Aiur.Events.GithubCommentsPoller.Publish do
 
     publish_comment(
       "ticket.#{target}.issue.commented",
-      %{issue_number: target, comment: comment},
+      %{issue_number: target, comment: comment, ticket_input: :comment, author: actor},
       actor,
       issue_number: target,
-      dedup_key: GithubKeys.comment_dedup_key(repo, "issue_comment", parent_number, Map.get(comment, "id")),
-      resource: ResourceStore.key_for_repo(:issue_comment, repo, Map.get(comment, "id")),
+      dedup_key: GithubKeys.versioned_comment_dedup_key(repo, "issue_comment", parent_number, comment),
+      resource: Access.key_for_repo(:issue_comment, repo, Map.get(comment, "id")),
       resource_version: resource_version(comment)
     )
+  end
+
+  @doc false
+  @spec publish_workpad_progress(term(), map(), term()) :: term()
+  def publish_workpad_progress(target, comment, repo) when is_map(comment) do
+    case AgentWorkpadProgress.parse(Map.get(comment, "body")) do
+      nil ->
+        :filtered
+
+      progress ->
+        number = parse_integer(target)
+        actor = get_in(comment, ["user", "login"])
+        payload = Map.merge(progress, %{message: progress.step, label: progress.step})
+
+        Aiur.Events.publish("ticket.#{target}.agent.progress", payload,
+          issue_number: number,
+          identity: trusted_identity(target),
+          dedup_key: GithubKeys.versioned_comment_dedup_key(repo, "issue_comment", number, comment),
+          resource: Access.key_for_repo(:issue_comment, repo, Map.get(comment, "id")),
+          resource_version: resource_version(comment),
+          resource_source: :poll,
+          actor: actor,
+          bypass_contamination: true
+        )
+    end
   end
 
   @doc false
@@ -37,8 +62,8 @@ defmodule Aiur.Events.GithubCommentsPoller.Publish do
       %{issue_number: target, comment: comment, pull_request: review_context},
       actor,
       issue_number: target,
-      dedup_key: GithubKeys.comment_dedup_key(repo, "issue_comment", pr_number, Map.get(comment, "id")),
-      resource: ResourceStore.key_for_repo(:issue_comment, repo, Map.get(comment, "id")),
+      dedup_key: GithubKeys.versioned_comment_dedup_key(repo, "issue_comment", pr_number, comment),
+      resource: Access.key_for_repo(:issue_comment, repo, Map.get(comment, "id")),
       resource_version: resource_version(comment)
     )
   end
@@ -47,15 +72,17 @@ defmodule Aiur.Events.GithubCommentsPoller.Publish do
   @spec publish_pr_review_comment(term(), term(), map(), term(), map()) :: term()
   def publish_pr_review_comment(target, pr_number, comment, repo, review_context) when is_map(comment) do
     actor = get_in(comment, ["user", "login"])
-    resource = pr_review_comment_resource(repo, comment)
+    identity_comment = GithubKeys.review_comment_identity(comment)
+    resource = pr_review_comment_resource(repo, identity_comment)
     generation = GithubReviewThreadIdentity.unresolved_generation(resource)
-    dedup_key = pr_review_comment_dedup_key(repo, pr_number, comment, generation)
+    dedup_key = pr_review_comment_dedup_key(repo, pr_number, identity_comment, generation)
 
     publish_comment(
       "ticket.#{target}.pr.review_comment",
       %{issue_number: target, comment: comment, pull_request: review_context},
       actor,
       issue_number: target,
+      identity: trusted_identity(target),
       dedup_key: dedup_key,
       resource: resource,
       resource_version: GithubReviewThreadIdentity.resource_version(resource_version(comment), generation)
@@ -74,10 +101,17 @@ defmodule Aiur.Events.GithubCommentsPoller.Publish do
       %{issue_number: target, comment: review, pull_request: review_context},
       actor,
       issue_number: target,
+      identity: trusted_identity(target),
       dedup_key: dedup_key,
-      resource: ResourceStore.key_for_repo(:pr_review, repo, review_id),
+      resource: Access.key_for_repo(:pr_review, repo, review_id),
       resource_version: resource_version(review)
     )
+  end
+
+  defp trusted_identity(target) do
+    Aiur.Orchestrator.tracker_identity(target)
+  catch
+    :exit, _ -> nil
   end
 
   # The resource is the *thread* when the comment carries a thread id, matching
@@ -88,11 +122,11 @@ defmodule Aiur.Events.GithubCommentsPoller.Publish do
   # resource is the comment and matches the delivery's per-comment fallback.
   defp pr_review_comment_resource(repo, %{"review_thread_id" => thread_id})
        when is_binary(thread_id) and thread_id != "" do
-    ResourceStore.key_for_repo(:pr_review_thread, repo, thread_id)
+    Access.key_for_repo(:pr_review_thread, repo, thread_id)
   end
 
   defp pr_review_comment_resource(repo, comment) when is_map(comment) do
-    ResourceStore.key_for_repo(:pr_review_comment, repo, Map.get(comment, "id"))
+    Access.key_for_repo(:pr_review_comment, repo, Map.get(comment, "id"))
   end
 
   # Pairs with the resource key to say *which version* of that resource was
@@ -113,7 +147,7 @@ defmodule Aiur.Events.GithubCommentsPoller.Publish do
   end
 
   defp pr_review_comment_dedup_key(repo, pr_number, comment, _generation) when is_map(comment) do
-    GithubKeys.comment_dedup_key(repo, "pr_review_comment", pr_number, Map.get(comment, "id"))
+    GithubKeys.versioned_comment_dedup_key(repo, "pr_review_comment", pr_number, comment)
   end
 
   defp publish_comment(topic, payload, actor, publish_opts) do
@@ -125,7 +159,7 @@ defmodule Aiur.Events.GithubCommentsPoller.Publish do
       |> Keyword.put(:resource_source, :poll)
       |> Keyword.put(:bypass_contamination, true)
 
-    Publisher.publish(topic, sanitized, publish_opts)
+    Aiur.Events.publish(topic, sanitized, publish_opts)
   end
 
   @doc false

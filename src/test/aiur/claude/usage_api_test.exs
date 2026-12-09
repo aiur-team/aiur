@@ -171,6 +171,43 @@ defmodule Aiur.Claude.UsageApiTest do
     end
 
     @tag :tmp_dir
+    test "probe refresh via the CLI turns an expired token into an available one", %{tmp_dir: dir} do
+      path = write_credentials(dir, oauth_json(%{"accessToken" => "sk-old", "refreshToken" => "rt-1", "expiresAt" => 1_000}))
+
+      # Stands in for the Claude CLI, which rewrites the file under its own lock.
+      cli = fn profile_dir ->
+        assert profile_dir == dir
+        File.write!(path, oauth_json(%{"accessToken" => "sk-new", "refreshToken" => "rt-2", "expiresAt" => 99_000}))
+        :ok
+      end
+
+      assert {:ok, "sk-new"} = UsageApi.access_token(credentials_path: path, now_ms: 2_000, refresh: true, refresh_fun: cli)
+    end
+
+    @tag :tmp_dir
+    test "without the probe flag an expired token is never refreshed", %{tmp_dir: dir} do
+      path = write_credentials(dir, oauth_json(%{"accessToken" => "sk-old", "refreshToken" => "rt-1", "expiresAt" => 1_000}))
+      boom = fn _dir -> flunk("orchestrator path must not refresh") end
+      assert {:error, :token_expired} = UsageApi.access_token(credentials_path: path, now_ms: 2_000, refresh_fun: boom)
+    end
+
+    @tag :tmp_dir
+    test "an expired token without a refresh token reads signed out", %{tmp_dir: dir} do
+      path = write_credentials(dir, oauth_json(%{"accessToken" => "sk-old", "expiresAt" => 1_000}))
+      boom = fn _dir -> flunk("nothing to refresh") end
+      assert {:error, :token_expired} = UsageApi.access_token(credentials_path: path, now_ms: 2_000, refresh: true, refresh_fun: boom)
+    end
+
+    @tag :tmp_dir
+    test "a failed CLI refresh that leaves the token expired reads signed out", %{tmp_dir: dir} do
+      path = write_credentials(dir, oauth_json(%{"accessToken" => "sk-old", "refreshToken" => "rt-1", "expiresAt" => 1_000}))
+      opts = [credentials_path: path, now_ms: 2_000, refresh: true]
+
+      assert {:error, :token_expired} = UsageApi.access_token([refresh_fun: fn _ -> :ok end] ++ opts)
+      assert {:error, :token_expired} = UsageApi.access_token([refresh_fun: fn _ -> :error end] ++ opts)
+    end
+
+    @tag :tmp_dir
     test "an unexpired token with a future expiry is accepted", %{tmp_dir: dir} do
       path =
         write_credentials(
@@ -318,6 +355,35 @@ defmodule Aiur.Claude.UsageApiTest do
                  now_ms: 5_000
                )
 
+      assert :counters.get(counter, 1) == 2
+    end
+
+    # #5747: shortening only the scheduler cadence is ineffective if this
+    # cache keeps the longer configured interval; every early tick would just
+    # re-serve the old observation until it was already stale.
+    test "the configured cache TTL is capped by the reading max age", %{credentials_path: path} do
+      counter = :counters.new(1, [])
+
+      request_fun = fn _token ->
+        :counters.add(counter, 1, 1)
+        {:ok, %{status: 200, body: %{"five_hour" => %{"utilization" => 33}}}}
+      end
+
+      settings =
+        {:ok,
+         %{
+           polling: %{usage_interval_seconds: 3_600},
+           agent: %{headroom_reading_max_age_seconds: 1_800}
+         }}
+
+      now_ms = 1_800_000_000_000
+      opts = [credentials_path: path, request_fun: request_fun, settings: settings, now_ms: now_ms]
+
+      assert {:ok, _} = UsageApi.fetch(opts)
+      assert {:ok, _} = UsageApi.fetch(Keyword.put(opts, :now_ms, now_ms + 1_799_999))
+      assert :counters.get(counter, 1) == 1
+
+      assert {:ok, _} = UsageApi.fetch(Keyword.put(opts, :now_ms, now_ms + 1_800_001))
       assert :counters.get(counter, 1) == 2
     end
 

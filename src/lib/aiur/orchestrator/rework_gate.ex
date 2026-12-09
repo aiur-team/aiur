@@ -19,15 +19,17 @@ defmodule Aiur.Orchestrator.ReworkGate do
   `verify_unresolved_review_threads/2` and the merged-ticket reconciler (#2450)
   via `open_pull_request_rework_verdict/2`, so the rule lives in exactly one
   place. This module is the single place that verifies these preconditions.
-  Each rework writer calls it before writing `rework`, and each names the
-  precondition in a test so a future writer cannot be added without stating
-  one.
+  Each rework writer calls it before writing `rework` and tests the precondition.
   """
 
-  alias Aiur.Alerts
   alias Aiur.GitHub.Client, as: GitHubClient
   alias Aiur.GitHub.ReviewThreads
-  alias Aiur.Orchestrator.{OperatorMessages, ReviewFindings, ReworkHandoffChecks, State}
+  alias Aiur.Orchestrator.{OperatorMessages, ReworkHandoffChecks, State}
+  alias Aiur.PRLifecycle.PostAgentRouting
+  alias Aiur.Signal
+
+  @spec check_expedite_pr(String.t(), term(), Path.t() | nil, String.t() | nil, keyword()) :: :ok | {:error, term()}
+  defdelegate check_expedite_pr(id, pr, workspace, worker_host, opts), to: Aiur.WorkflowEngine
 
   @doc false
   @spec operator_queue_empty?(GenServer.server(), String.t()) :: boolean()
@@ -48,8 +50,7 @@ defmodule Aiur.Orchestrator.ReworkGate do
     * `{:error, reason}` — the PR lookup itself failed transiently; callers
       decide whether to retry or park.
   """
-  @spec open_pr(String.t() | integer(), keyword()) ::
-          {:ok, map()} | {:skip, :no_open_pr} | {:error, term()}
+  @spec open_pr(String.t() | integer(), keyword()) :: {:ok, map()} | {:skip, :no_open_pr} | {:error, term()}
   def open_pr(issue_key, opts \\ []) do
     fetcher = Keyword.get(opts, :open_pr_fetcher, &default_fetcher/1)
 
@@ -70,8 +71,7 @@ defmodule Aiur.Orchestrator.ReworkGate do
     * `{:error, reason}` — the PR lookup itself failed transiently; callers
       decide whether to retry or park.
   """
-  @spec verify_open_pr(String.t() | integer(), keyword()) ::
-          :ok | {:skip, :no_open_pr} | {:error, term()}
+  @spec verify_open_pr(String.t() | integer(), keyword()) :: :ok | {:skip, :no_open_pr} | {:error, term()}
   def verify_open_pr(issue_key, opts \\ []) do
     case open_pr(issue_key, opts) do
       {:ok, %{} = _pr} -> :ok
@@ -136,7 +136,7 @@ defmodule Aiur.Orchestrator.ReworkGate do
   # re-derived every cycle the way `reviewDecision` was. Read the guard in the
   # publisher, not here:
   #
-  #   * `Aiur.Events.Publisher` consults `resource_processed?/1` BEFORE its
+  #   * the `Aiur.Events` publish boundary consults `resource_processed?/1` BEFORE its
   #     volatile dedup window. A review publishes as
   #     `{:pr_review, owner, repo, review_id}` at `resource_version =
   #     submitted_at`, which is immutable for a review, and `ResourceStore`
@@ -235,7 +235,10 @@ defmodule Aiur.Orchestrator.ReworkGate do
   defp rework_unless_queued(pr, opts) do
     # A blocking review submitted after the approval leaves `reviewDecision` APPROVED; it is still a finding.
     blocking? = Keyword.get(opts, :blocking_review_submission?, false)
-    if not blocking? and approved_and_queued?(pr, opts) == {:ok, true}, do: {:skip, :approved_and_queued}, else: {:ok, pr}
+
+    if not blocking? and approved_and_queued?(pr, opts) == {:ok, true},
+      do: {:skip, :approved_and_queued},
+      else: {:ok, pr}
   end
 
   @doc false
@@ -270,8 +273,7 @@ defmodule Aiur.Orchestrator.ReworkGate do
       routed to rework `State.rework_attempt_limit/0` times already; a one-time
       attention has been raised and the rework write must be refused.
   """
-  @spec verify_rework_attempt(State.t(), String.t(), String.t() | nil, keyword()) ::
-          {:ok, State.t()} | {:skip, :rework_attempt_limit_reached, State.t()}
+  @spec verify_rework_attempt(State.t(), String.t(), String.t() | nil, keyword()) :: {:ok, State.t()} | {:skip, :rework_attempt_limit_reached, State.t()}
   def verify_rework_attempt(%State{} = state, issue_id, head_sha, opts \\ [])
       when is_binary(issue_id) do
     if State.rework_attempt_limit_reached?(state, issue_id, head_sha) do
@@ -294,11 +296,26 @@ defmodule Aiur.Orchestrator.ReworkGate do
 
   def head_sha(_pr), do: nil
 
-  @doc "Returns the safest handoff state when a stopped agent has an open PR."
+  @doc "True when the PR's approval carries to its head: approved at the head, or only merge drift since (#4965)."
+  @spec approval_carries_to_head?(integer(), keyword()) :: boolean()
+  def approval_carries_to_head?(number, opts \\ []), do: PostAgentRouting.approved?(number, opts)
+
+  @doc "Routes a post-agent handoff from the current review verdict, falling back to the caller's CI-derived state."
+  @spec post_agent_handoff_target(map(), String.t(), keyword()) :: String.t()
+  def post_agent_handoff_target(pr, fallback, opts \\ []),
+    do: PostAgentRouting.route(pr, fallback, opts)
+
+  @doc """
+  Returns the safest handoff state when a stopped agent has an open PR.
+
+  A draft PR is never handed to CI wait or review; `:draft_handoff` names the
+  result for one (default `:none`).
+  """
   @spec stopped_agent_handoff(String.t(), String.t() | atom() | nil, keyword()) ::
           :none | {:handoff, String.t()}
   def stopped_agent_handoff(issue_key, original_head, opts \\ []) do
     case open_pr(issue_key, opts) do
+      {:ok, %{"draft" => true}} -> Keyword.get(opts, :draft_handoff, :none)
       {:ok, pr} -> open_pr_handoff(issue_key, pr, original_head, opts)
       {:error, _reason} -> {:handoff, "human-review"}
       {:skip, :no_open_pr} -> :none
@@ -309,7 +326,7 @@ defmodule Aiur.Orchestrator.ReworkGate do
     current_head = head_sha(pr)
 
     if head_moved?(current_head, original_head) do
-      {:handoff, ci_handoff_state(current_head, opts)}
+      {:handoff, post_agent_handoff_target(pr, ci_handoff_state(current_head, opts), opts)}
     else
       pr
       |> superseded_review_handoff(current_head, opts)
@@ -317,7 +334,8 @@ defmodule Aiur.Orchestrator.ReworkGate do
     end
   end
 
-  defp head_moved?(current_head, original_head) when is_binary(current_head) and current_head != "" do
+  defp head_moved?(current_head, original_head)
+       when is_binary(current_head) and current_head != "" do
     not is_binary(original_head) or original_head == "" or current_head != original_head
   end
 
@@ -330,13 +348,12 @@ defmodule Aiur.Orchestrator.ReworkGate do
 
   defp alert_no_op_rework(handoff, _issue_key, _pr, _original_head, _opts), do: handoff
 
-  @doc false
   @spec agent_handoff_blockers(String.t(), String.t() | atom() | nil, keyword()) ::
-          {:blocked, [String.t()]} | :allow
+          {:blocked, [String.t()]} | :allow | :inherited
   def agent_handoff_blockers(issue_key, dispatch_head, opts \\ []) do
     if is_binary(dispatch_head) and dispatch_head not in ["", :pending, :lookup_failed] do
       case open_pr(issue_key, opts) do
-        {:ok, pr} -> ReworkHandoffChecks.agent_handoff_blockers(dispatch_head, head_sha(pr), opts)
+        {:ok, pr} -> ReworkHandoffChecks.for_pr(dispatch_head, head_sha(pr), pr, opts)
         _unknown -> :allow
       end
     else
@@ -344,14 +361,18 @@ defmodule Aiur.Orchestrator.ReworkGate do
     end
   end
 
+  @spec flake_repair_handoff(Aiur.Issue.t(), String.t(), keyword()) :: :allow | {:refused, atom(), String.t()}
+  defdelegate flake_repair_handoff(issue, target, opts), to: Aiur.CI.FlakeRepairHandoff, as: :check
+
   @doc "Returns a handoff only when a completed turn pushed a new open-PR head."
-  @spec completed_agent_handoff(String.t(), term(), keyword()) :: :none | {:handoff, String.t()}
+  @spec completed_agent_handoff(String.t(), term(), keyword()) :: :none | {:handoff, String.t()} | {:handoff, String.t(), map()}
   def completed_agent_handoff(issue_key, original_head, opts \\ []) do
     with original when is_binary(original) and original != "" <- original_head,
          {:ok, pr} <- open_pr(issue_key, opts),
          head when is_binary(head) and head != "" <- head_sha(pr),
          true <- head != original do
-      {:handoff, ci_handoff_state(head, opts)}
+      target = post_agent_handoff_target(pr, ci_handoff_state(head, opts), opts)
+      if Keyword.get(opts, :include_pr, false), do: {:handoff, target, pr}, else: {:handoff, target}
     else
       _ -> :none
     end
@@ -362,10 +383,16 @@ defmodule Aiur.Orchestrator.ReworkGate do
   # has not seen this head, so it goes back to the reviewer, red CI included.
   defp superseded_review_handoff(pr, head, opts) do
     with true <- Keyword.get(opts, :superseded_review_handoff?, false) and is_binary(head),
-         {:ok, reviews} <- (Keyword.get(opts, :reviews_fetcher) || (&default_reviews_fetcher/1)).(Map.get(pr, "number")),
+         {:ok, reviews} <-
+           (Keyword.get(opts, :reviews_fetcher) || (&default_reviews_fetcher/1)).(Map.get(pr, "number")),
          [_ | _] = blocking <- blocking_reviews(reviews),
          false <- Enum.any?(blocking, &(&1["commit_id"] == head)) do
-      {:handoff, ci_handoff_state(head, opts)}
+      {:handoff,
+       post_agent_handoff_target(
+         pr,
+         ci_handoff_state(head, opts),
+         Keyword.put(opts, :reviews_fetcher, fn _ -> {:ok, reviews} end)
+       )}
     else
       _not_superseded -> :none
     end
@@ -373,19 +400,12 @@ defmodule Aiur.Orchestrator.ReworkGate do
 
   @doc "Each trusted reviewer's latest verdict that still blocks; an old `CHANGES_REQUESTED` is sticky, so callers compare `commit_id` to the head."
   @spec blocking_reviews([map()]) :: [map()]
-  def blocking_reviews(reviews) do
-    reviews
-    |> Enum.filter(&(&1["state"] in ~w(APPROVED CHANGES_REQUESTED DISMISSED) or ReviewFindings.blocking_body?(&1["body"])))
-    |> Enum.group_by(&get_in(&1, ["user", "login"]))
-    |> Enum.map(fn {_author, submissions} -> Enum.max_by(submissions, &{&1["submitted_at"], &1["id"]}) end)
-    |> Enum.filter(fn review ->
-      review[:authoritative] == true and
-        (review["state"] == "CHANGES_REQUESTED" or (review["state"] == "COMMENTED" and ReviewFindings.blocking_body?(review["body"])))
-    end)
-  end
+  def blocking_reviews(reviews), do: PostAgentRouting.blocking_reviews(reviews)
 
   defp default_reviews_fetcher(number) do
-    if available?() and is_integer(number), do: Aiur.CodeHost.fetch_classified_pr_reviews(number), else: {:error, :unavailable}
+    if available?() and is_integer(number),
+      do: Aiur.CodeHost.fetch_classified_pr_reviews(number),
+      else: {:error, :unavailable}
   end
 
   defp ci_handoff_state(head_sha, opts) do
@@ -393,8 +413,21 @@ defmodule Aiur.Orchestrator.ReworkGate do
 
     case fetcher.(head_sha) do
       {:ok, %{check_runs: runs, commit_status: status}} ->
-        pending_runs? = Enum.any?(runs, &(Map.get(&1, "status") in ["waiting", "requested", "pending", "in_progress", "queued"]))
-        if pending_runs? or get_in(status, ["state"]) == "pending", do: "ci-wait", else: "human-review"
+        pending_runs? =
+          Enum.any?(
+            runs,
+            &(Map.get(&1, "status") in [
+                "waiting",
+                "requested",
+                "pending",
+                "in_progress",
+                "queued"
+              ])
+          )
+
+        if pending_runs? or get_in(status, ["state"]) == "pending",
+          do: "ci-wait",
+          else: "human-review"
 
       _ ->
         "ci-wait"
@@ -436,8 +469,8 @@ defmodule Aiur.Orchestrator.ReworkGate do
   end
 
   defp raise_rework_attempt_attention(%State{} = state, issue_id, head_sha, opts) do
-    if is_binary(head_sha) and not State.rework_attempt_alerted?(state, issue_id, head_sha) do
-      emit_alert_fun = Keyword.get(opts, :emit_alert_fun, &Alerts.emit_system/2)
+    if not Keyword.get(opts, :defer_rework_attempt_attention, false) and is_binary(head_sha) and not State.rework_attempt_alerted?(state, issue_id, head_sha) do
+      emit_alert_fun = Keyword.get(opts, :emit_alert_fun, &Signal.alert/2)
       limit = State.rework_attempt_limit()
 
       emit_alert_fun.(

@@ -3,22 +3,76 @@ defmodule Aiur.AgentTools.Errors do
   Error payload catalog for dynamic tool failures.
   """
 
+  alias Aiur.AgentTools.{AgentEventErrors, AgentLifecycleErrors, HistoryExportErrors, PublicationErrors}
+  alias Aiur.AgentTools.DecisionRejectionHint
   alias Aiur.AgentTools.Response
-  alias Aiur.AgentTools.TicketState
 
   @spec payload(term()) :: map()
-  def payload(:invalid_epic_arguments), do: %{"error" => %{"message" => "Invalid epic arguments; choose an epic or clear, without actor or source fields."}}
-  def payload({:unknown_epic, epic, known}), do: %{"error" => %{"message" => "Unknown general epic #{inspect(epic)}", "epic" => epic, "known" => known}}
-  def payload(:epic_overrides_unavailable), do: %{"error" => %{"message" => "Epic overrides unavailable; no assignments were changed."}}
-  def payload(:epic_overrides_outcome_unknown), do: %{"error" => %{"message" => "Epic write outcome is unknown. Retry the identical set to observe changed or unchanged."}}
-  def payload(:epic_config_unavailable), do: %{"error" => %{"message" => "Epic config unavailable; no default catalog is assumed."}}
+  def payload({:history_export, reason}), do: HistoryExportErrors.payload(reason)
 
-  def payload(:feature_writer_unavailable), do: feature_error("feature_writer_unavailable", "Feature writer unavailable; use the daemon-bound agent tool.")
-  def payload(:feature_tool_needs_github_issue), do: feature_error("feature_tool_needs_github_issue", "Feature tools require a bound numeric GitHub issue identifier.")
-  def payload(:invalid_feature_arguments), do: feature_error("invalid_feature_arguments", "Invalid feature arguments; actor and source cannot be supplied.")
-  def payload({:invalid_feature_arguments, message}), do: feature_error("invalid_feature_arguments", message)
-  def payload({:agent_cannot_use_feature_op, op}), do: feature_error("agent_cannot_use_feature_op", "Feature #{op} is operator-only.")
-  def payload({:backfill_cannot_use_feature_op, op}), do: feature_error("backfill_cannot_use_feature_op", "Backfill cannot use feature #{op}.")
+  def payload({:no_change, reason}),
+    do: %{"error" => %{"reason" => "no_change_#{reason_code(reason)}", "message" => no_change_message(reason)}}
+
+  def payload({:publication, reason}), do: PublicationErrors.payload(reason)
+
+  def payload(:invalid_epic_arguments),
+    do: %{
+      "error" => %{
+        "message" => "Invalid epic arguments; choose an epic or clear, without actor or source fields."
+      }
+    }
+
+  def payload({:unknown_epic, epic, known}),
+    do: %{
+      "error" => %{
+        "message" => "Unknown general epic #{inspect(epic)}",
+        "epic" => epic,
+        "known" => known
+      }
+    }
+
+  def payload(:epic_overrides_unavailable),
+    do: %{"error" => %{"message" => "Epic overrides unavailable; no assignments were changed."}}
+
+  def payload(:epic_overrides_outcome_unknown),
+    do: %{
+      "error" => %{
+        "message" => "Epic write outcome is unknown. Retry the identical set to observe changed or unchanged."
+      }
+    }
+
+  def payload(:epic_config_unavailable),
+    do: %{"error" => %{"message" => "Epic config unavailable; no default catalog is assumed."}}
+
+  def payload(:feature_writer_unavailable),
+    do:
+      feature_error(
+        "feature_writer_unavailable",
+        "Feature writer unavailable; use the daemon-bound agent tool."
+      )
+
+  def payload(:feature_tool_needs_github_issue),
+    do:
+      feature_error(
+        "feature_tool_needs_github_issue",
+        "Feature tools require a bound numeric GitHub issue identifier."
+      )
+
+  def payload(:invalid_feature_arguments),
+    do:
+      feature_error(
+        "invalid_feature_arguments",
+        "Invalid feature arguments; actor and source cannot be supplied."
+      )
+
+  def payload({:invalid_feature_arguments, message}),
+    do: feature_error("invalid_feature_arguments", message)
+
+  def payload({:agent_cannot_use_feature_op, op}),
+    do: feature_error("agent_cannot_use_feature_op", "Feature #{op} is operator-only.")
+
+  def payload({:backfill_cannot_use_feature_op, op}),
+    do: feature_error("backfill_cannot_use_feature_op", "Backfill cannot use feature #{op}.")
 
   def payload(:missing_query) do
     %{
@@ -27,6 +81,9 @@ defmodule Aiur.AgentTools.Errors do
       }
     }
   end
+
+  def payload(:linear_graphql_unavailable),
+    do: %{"error" => %{"message" => "Linear GraphQL is unavailable in this runtime."}}
 
   def payload(:invalid_arguments) do
     %{
@@ -57,6 +114,9 @@ defmodule Aiur.AgentTools.Errors do
 
   def payload(:missing_review_thread_terminal_reply_body),
     do: %{"error" => %{"message" => "`terminal_reply_body` is required."}}
+
+  def payload(:review_thread_tool_unavailable),
+    do: %{"error" => %{"message" => "GitHub review thread tools are unavailable in this runtime."}}
 
   def payload(:missing_review_thread_body),
     do: %{"error" => %{"message" => "`aiur_reply_review_thread.body` is required."}}
@@ -175,13 +235,24 @@ defmodule Aiur.AgentTools.Errors do
     }
   end
 
-  def payload({:decision_rejected, reason}) do
+  def payload({:decision_rejected, {:decision_invalid, {:option_media_missing, option_ids}}} = reason) do
     %{
       "error" => %{
-        "message" => "Decision request was rejected by the durable DecisionStore.",
+        "message" =>
+          "Command not raised: this project requires media (an image path or URL) on every option. " <>
+            "Add `media` to these options and raise it again: #{Enum.join(option_ids, ", ")}.",
         "reason" => inspect(reason)
       }
     }
+  end
+
+  def payload({:decision_rejected, reason}) do
+    error = %{
+      "message" => "Decision request was rejected by the durable DecisionStore.",
+      "reason" => inspect(reason)
+    }
+
+    %{"error" => decision_rejection_hint(error, reason)}
   end
 
   def payload({:decision_lifecycle_rejected, reason}) do
@@ -193,74 +264,22 @@ defmodule Aiur.AgentTools.Errors do
     }
   end
 
-  def payload(:no_issue_identifier) do
-    %{
-      "error" => %{
-        "message" => "Decision requests require a ticket identifier.",
-        "reason" => "no_issue_identifier"
-      }
-    }
-  end
+  def payload(:no_issue_identifier), do: AgentLifecycleErrors.payload(:no_issue_identifier)
 
-  def payload(:invalid_event_arguments) do
-    %{
-      "error" => %{
-        "message" => "`emit_event` expects an object with non-empty `name` and `message` strings and optional `payload` object."
-      }
-    }
-  end
-
-  def payload(:missing_event_name),
-    do: %{"error" => %{"message" => "`emit_event.name` is required."}}
-
-  def payload(:missing_event_message),
-    do: %{"error" => %{"message" => "`emit_event.message` is required."}}
-
-  def payload(:event_name_not_in_allowlist) do
-    %{
-      "error" => %{
-        "message" =>
-          "`emit_event.name` must match the agent vocabulary: progress (bare; payload %{percent, label}), progress.<slug>, decision.<slug>, blocked, unblocked, attention.<slug>, attention.resolved, pause.request, custom.<slug>, or optimistic.integrated.",
-        "examples" => [
-          "progress",
-          "progress.brainstorm-end",
-          "decision.use-amqp-matcher",
-          "blocked",
-          "attention.scope-question",
-          "custom.heartbeat"
-        ]
-      }
-    }
-  end
-
-  def payload(:missing_topic_pattern),
-    do: %{"error" => %{"message" => "`topic_pattern` is required."}}
-
-  def payload(:invalid_topic_pattern),
-    do: %{
-      "error" => %{
-        "message" => "`topic_pattern` must be non-empty, must not start or end with `.`, and must not contain `..`."
-      }
-    }
-
-  def payload(:agent_subscription_scope_forbidden),
-    do: %{
-      "error" => %{
-        "message" => "`aiur_subscribe.topic_pattern` must name one literal ticket, for example `ticket.42.#`; Executor, system, bare-wildcard, and wildcard-ticket patterns are unavailable to agents."
-      }
-    }
-
-  def payload(:subscriber_unavailable),
-    do: %{
-      "error" => %{"message" => "`aiur_subscribe` is unavailable in the current runtime context."}
-    }
-
-  def payload(:unsubscriber_unavailable),
-    do: %{
-      "error" => %{
-        "message" => "`aiur_unsubscribe` is unavailable in the current runtime context."
-      }
-    }
+  def payload(reason)
+      when reason in [
+             :invalid_event_arguments,
+             :missing_event_name,
+             :missing_event_message,
+             :invalid_report_progress,
+             :event_name_not_in_allowlist,
+             :missing_topic_pattern,
+             :invalid_topic_pattern,
+             :agent_subscription_scope_forbidden,
+             :subscriber_unavailable,
+             :unsubscriber_unavailable
+           ],
+      do: AgentEventErrors.payload(reason)
 
   def payload(:missing_issue_number),
     do: %{"error" => %{"message" => "`issue_number` is required."}}
@@ -269,64 +288,24 @@ defmodule Aiur.AgentTools.Errors do
     do: %{"error" => %{"message" => "`issue_number` must be a positive integer."}}
 
   def payload(:blocker_declarer_unavailable),
-    do: %{
-      "error" => %{
-        "message" => "`aiur_declare_blocker` is unavailable in the current runtime context."
-      }
-    }
+    do: AgentLifecycleErrors.payload(:blocker_declarer_unavailable)
 
   def payload({:stale_review_base, detail}),
-    do: %{
-      "error" => %{
-        "message" =>
-          "Human-review refused: PR ##{detail.pr_number} conflicts with or overlaps changes in current origin/#{detail.base_branch}. " <>
-            "Integrate the configured base at most once per handoff, resolve conflicts, validate and push. " <>
-            "Keep the PR ready before returning to ci-wait; wait for CI on the new head before requesting human-review. " <>
-            "If another unsafe base change appears after that integration, alert the Executor instead of repeating the merge/CI cycle. " <>
-            "Never dequeue a pull request from the merge queue, or ask the Executor to, in order to update its branch.",
-        "reason" => "stale_review_base",
-        "detail" => Response.jsonable(detail)
-      }
-    }
+    do: AgentLifecycleErrors.payload({:stale_review_base, detail})
 
   def payload(:ticket_state_setter_unavailable),
-    do: %{
-      "error" => %{
-        "message" => "`aiur_set_ticket_state` is unavailable in the current runtime context."
-      }
-    }
+    do: AgentLifecycleErrors.payload(:ticket_state_setter_unavailable)
 
   def payload({:draft_pr_cannot_enter_state, state, number}),
-    do: %{
-      "error" => %{
-        "reason" => "draft_pr_cannot_enter_state",
-        "state" => state,
-        "pull_request" => number,
-        "message" => "Mark the draft pull request ready before moving this ticket to #{state}."
-      }
-    }
+    do: AgentLifecycleErrors.payload({:draft_pr_cannot_enter_state, state, number})
 
-  def payload(:missing_ticket_state),
-    do: %{"error" => %{"message" => "`state` is required."}}
-
-  def payload(:invalid_ticket_state),
-    do: %{"error" => %{"message" => "`state` must be a string."}}
+  def payload(:missing_ticket_state), do: AgentLifecycleErrors.payload(:missing_ticket_state)
+  def payload(:invalid_ticket_state), do: AgentLifecycleErrors.payload(:invalid_ticket_state)
 
   def payload({:unsettable_ticket_state, state}),
-    do: %{
-      "error" => %{
-        "message" =>
-          "`state` must be one of: " <>
-            Enum.join(TicketState.agent_settable_states(), ", ") <>
-            ". `todo` is owned by dispatch, and `merging`/`cancelled` are Executor dispositions an agent must not claim.",
-        "state" => state
-      }
-    }
+    do: AgentLifecycleErrors.payload({:unsettable_ticket_state, state})
 
-  def payload(:unblocker_unavailable),
-    do: %{
-      "error" => %{"message" => "`aiur_unblock` is unavailable in the current runtime context."}
-    }
+  def payload(:unblocker_unavailable), do: AgentLifecycleErrors.payload(:unblocker_unavailable)
 
   def payload(:cycle_detected),
     do: %{
@@ -417,6 +396,9 @@ defmodule Aiur.AgentTools.Errors do
     }
   end
 
+  def payload(:status_note_cap_exceeded),
+    do: %{"error" => %{"message" => "`emit_event` over the per-turn `progress.status` cap (6 per turn). Update the note at the next checkpoint."}}
+
   def payload(:invalid_variables) do
     %{
       "error" => %{
@@ -451,8 +433,25 @@ defmodule Aiur.AgentTools.Errors do
     }
   end
 
-  def payload({:no_op_rework, message}) when is_binary(message) do
-    %{"error" => %{"message" => message, "reason" => "no_op_rework"}}
+  def payload({reason, message})
+      when reason in [
+             :no_op_rework,
+             :stale_pr_body_evidence,
+             :agent_review_evidence_missing,
+             :agent_review_mark_ready_failed,
+             :missing_passing_pre_pr,
+             :required_evidence_missing,
+             :pr_evidence_unavailable,
+             :rework_findings_unaddressed,
+             :pull_request_conflicting,
+             :override_handoff_unconfirmed,
+             :status_note_invalid,
+             :ci_wait_work_unpublished,
+             :no_pr_for_human_review,
+             :executor_message_pending,
+             :handoff_fence_unavailable
+           ] and is_binary(message) do
+    %{"error" => %{"message" => message, "reason" => Atom.to_string(reason)}}
   end
 
   def payload(reason) do
@@ -464,10 +463,32 @@ defmodule Aiur.AgentTools.Errors do
     }
   end
 
+  defp decision_rejection_hint(error, {:decision_invalid, {:media, :too_many}}) do
+    hint =
+      "Each prompt or option supports up to 128 audio-only items or 8 items otherwise. " <>
+        "Split clips across options, or link one review page as a single `embed` item on a host allowed by `decisions.embed_hosts`."
+
+    Map.put(error, "hint", hint)
+  end
+
+  defp decision_rejection_hint(error, reason), do: DecisionRejectionHint.apply(error, reason)
+
   defp coordination_payload(message, reason, detail \\ nil) do
     error = %{"message" => message, "reason" => Atom.to_string(reason)}
-    %{"error" => if(is_nil(detail), do: error, else: Map.put(error, "detail", Response.jsonable(detail)))}
+
+    %{
+      "error" => if(is_nil(detail), do: error, else: Map.put(error, "detail", Response.jsonable(detail)))
+    }
   end
 
   defp feature_error(code, message), do: %{"error" => %{"code" => code, "message" => message}}
+
+  defp reason_code({:missing, key}), do: "missing_#{key}"
+  defp reason_code(reason), do: to_string(reason)
+
+  defp no_change_message({:missing, key}), do: "`aiur_finish_no_change.#{key}` is required; no handoff was made."
+  defp no_change_message(:invalid_commit), do: "Commit must be a full 40-character SHA; no handoff was made."
+  defp no_change_message(:invalid_arguments), do: "`aiur_finish_no_change` expects commit, command, and output evidence."
+  defp no_change_message(:unavailable), do: "No-change handoff is unavailable in this runtime."
+  defp no_change_message(reason), do: "No-change handoff failed: #{inspect(reason)}"
 end

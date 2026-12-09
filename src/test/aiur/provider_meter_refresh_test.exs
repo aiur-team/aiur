@@ -1,6 +1,7 @@
 defmodule Aiur.ProviderMeterRefreshTest do
   use ExUnit.Case, async: true
 
+  alias Aiur.Config.UsageCadence
   alias Aiur.ProviderMeterRefresh
 
   defp collector do
@@ -41,6 +42,64 @@ defmodule Aiur.ProviderMeterRefreshTest do
     ProviderMeterRefresh.refresh_now(pid)
 
     assert_receive {:observed, :all}, 1_000
+  end
+
+  test "idle priority dispatch re-probes stale, exhausted, and reset Codex windows" do
+    now = DateTime.utc_now()
+    future_reset = DateTime.add(now, 3_600, :second)
+    elapsed_reset = DateTime.add(now, -1, :second)
+
+    for view <- [
+          %{freshness: :unknown, windows: %{}},
+          %{freshness: :stale, windows: %{}},
+          %{freshness: :fresh, windows: %{"codex:primary" => %{kind: :rate_limit, used_percent: 100, resets_at: future_reset}}},
+          %{freshness: :fresh, windows: %{"codex:primary" => %{kind: :rate_limit, used_percent: 98, resets_at: elapsed_reset}}}
+        ] do
+      pid = start_refresh(agents_running?: false, baseline_delay_ms: :never, codex_view: view)
+      send(pid, :refresh)
+      assert_receive {:observed, :codex}, 1_000
+    end
+  end
+
+  test "an idle Codex reading with current headroom does not trigger a probe (future regression guard)" do
+    view = %{freshness: :fresh, windows: %{"codex:primary" => %{kind: :rate_limit, used_percent: 20, resets_at: DateTime.add(DateTime.utc_now(), 600, :second)}}}
+    pid = start_refresh(agents_running?: false, baseline_delay_ms: :never, codex_view: view)
+    send(pid, :refresh)
+    assert %{probe_ref: nil} = :sys.get_state(pid)
+  end
+
+  test "Codex recovery keeps the Claude probe for a running priority fleet" do
+    pid = start_refresh(agents_running?: true, baseline_delay_ms: :never, codex_view: %{freshness: :stale, windows: %{}})
+    send(pid, :refresh)
+    assert_receive {:observed, [:claude, :codex]}, 1_000
+  end
+
+  test "a manual Codex refresh waits behind an active Claude probe" do
+    test = self()
+
+    pid =
+      start_refresh(
+        agents_running?: true,
+        baseline_delay_ms: :never,
+        codex_view: %{freshness: :fresh, windows: %{}},
+        observer: fn target ->
+          send(test, {:probe_started, target, self()})
+
+          if target == :claude do
+            receive do
+              :release -> :ok
+            after
+              5_000 -> :ok
+            end
+          end
+        end
+      )
+
+    send(pid, :refresh)
+    assert_receive {:probe_started, :claude, probe_pid}, 1_000
+    assert :ok = ProviderMeterRefresh.refresh_codex(pid)
+    send(probe_pid, :release)
+    assert_receive {:probe_started, :codex, _pid}, 1_000
   end
 
   test "a slow probe never blocks the cadence server and overlapping requests coalesce" do
@@ -174,8 +233,8 @@ defmodule Aiur.ProviderMeterRefreshTest do
   describe "watch gating" do
     # Polling exists to keep a surface current. With nobody looking, it is pure
     # cost against a rate-limited endpoint.
-    test "no refresh happens when nobody is watching" do
-      start_refresh(agents_running?: true, baseline_delay_ms: :never, interval_ms: 20)
+    test "no refresh happens when nobody is watching an idle fleet" do
+      start_refresh(agents_running?: false, baseline_delay_ms: :never, interval_ms: 20)
 
       refute_receive {:observed, _target}, 300
     end
@@ -191,7 +250,7 @@ defmodule Aiur.ProviderMeterRefreshTest do
     end
 
     test "polling continues through the grace period, then stops" do
-      pid = start_refresh(agents_running?: true, baseline_delay_ms: :never, interval_ms: 20, grace_ms: 300)
+      pid = start_refresh(agents_running?: false, baseline_delay_ms: :never, interval_ms: 20, grace_ms: 300)
 
       ProviderMeterRefresh.watching_started(pid)
       assert_receive {:observed, :all}, 500
@@ -210,7 +269,7 @@ defmodule Aiur.ProviderMeterRefreshTest do
     # A closed tab never sends a tidy goodbye, so the watcher must withdraw
     # itself when its process dies.
     test "a watcher that dies stops counting as watching" do
-      pid = start_refresh(agents_running?: true, baseline_delay_ms: :never, interval_ms: 20, grace_ms: 0)
+      pid = start_refresh(agents_running?: false, baseline_delay_ms: :never, interval_ms: 20, grace_ms: 0)
       test_pid = self()
 
       watcher =
@@ -231,7 +290,7 @@ defmodule Aiur.ProviderMeterRefreshTest do
     end
 
     test "several watchers hold polling open until the last one leaves" do
-      pid = start_refresh(agents_running?: true, baseline_delay_ms: :never, interval_ms: 20, grace_ms: 0)
+      pid = start_refresh(agents_running?: false, baseline_delay_ms: :never, interval_ms: 20, grace_ms: 0)
       test_pid = self()
 
       other =
@@ -278,6 +337,40 @@ defmodule Aiur.ProviderMeterRefreshTest do
     end
   end
 
+  describe "busy account with nobody watching (#5747)" do
+    # Agents consume the Claude allowance whether or not a dashboard tab is in
+    # focus, and no agent event carries a consumed fraction, so the usage
+    # endpoint is the only thing that moves the reading. Under `priority` or
+    # `balance` selection nothing else asks for it: gating the poll on a
+    # watcher let the reading age for hours while twelve agents ran.
+    test "a running fleet keeps Claude current under any selection mode" do
+      start_refresh(agents_running?: true, headroom?: false, baseline_delay_ms: :never, interval_ms: 20)
+
+      assert_receive {:observed, :claude}, 1_000
+      assert_receive {:observed, :claude}, 1_000
+    end
+
+    # Codex's sessions already write its usage ledger while they run, and a
+    # Codex probe opens an app-server session, so an unwatched fleet pays only
+    # for the Claude read.
+    test "an unwatched running fleet does not open Codex probe sessions" do
+      start_refresh(agents_running?: true, headroom?: false, baseline_delay_ms: :never, interval_ms: 20)
+
+      assert_receive {:observed, :claude}, 1_000
+      refute_received {:observed, :all}
+    end
+
+    test "the configured cadence honors the reading max age without exceeding the provider limit" do
+      settings = fn usage_interval, max_age ->
+        {:ok, %{polling: %{usage_interval_seconds: usage_interval}, agent: %{headroom_reading_max_age_seconds: max_age}}}
+      end
+
+      assert UsageCadence.poll_interval_ms(settings.(300, 1_800)) == 300_000
+      assert UsageCadence.poll_interval_ms(settings.(3_600, 1_800)) == 1_800_000
+      assert UsageCadence.poll_interval_ms(settings.(300, 60)) == 120_000
+    end
+  end
+
   defp flush do
     receive do
       {:observed, _target} -> flush()
@@ -295,6 +388,7 @@ defmodule Aiur.ProviderMeterRefreshTest do
         observer: Keyword.get(opts, :observer, collector()),
         agents_running_fun: fn -> Keyword.fetch!(opts, :agents_running?) end,
         headroom_fun: fn -> Keyword.get(opts, :headroom?, false) end,
+        codex_view_fun: fn -> Keyword.get(opts, :codex_view) end,
         interval_fun: fn -> interval_ms end,
         baseline_delay_ms: Keyword.get(opts, :baseline_delay_ms, 10),
         grace_ms: Keyword.get(opts, :grace_ms, 60_000)

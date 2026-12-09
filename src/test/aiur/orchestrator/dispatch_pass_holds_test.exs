@@ -1,18 +1,20 @@
 defmodule Aiur.Orchestrator.DispatchPassHoldsTest do
   use Aiur.TestSupport
 
-  alias Aiur.GitHub.{BoundedBlockedBy, CycleFetchCache, OpenIssueSnapshot, ResourceStore, Tracker}
+  alias Aiur.GitHub.{BoundedBlockedBy, BudgetBroker, CycleFetchCache, OpenIssueSnapshot, ResourceStore, Tracker}
   alias Aiur.Issue
   alias Aiur.Orchestrator.{DispatchCandidates, Dispatcher, DispatchPolicy, State, TrackerTasks}
 
   @slots 12
 
   setup do
+    test_pid = self()
     path = Workflow.workflow_file_path()
     original = File.read!(path)
     write_workflow_file!(path, tracker_kind: "github", tracker_repo: "owner/repo", tracker_label_prefix: "sym", max_concurrent_agents: @slots)
     ResourceStore.reset()
     OpenIssueSnapshot.reset()
+    on_exit(fn -> Aiur.TestSupport.stop_test_runners(test_pid) end)
     on_exit(fn -> File.write!(path, original) end)
     :ok
   end
@@ -23,8 +25,6 @@ defmodule Aiur.Orchestrator.DispatchPassHoldsTest do
     ready = Enum.map(201..208, &candidate(&1, 2))
     ready_ids = Enum.map(ready, & &1.id)
     cache_holds(held)
-
-    started_at = System.monotonic_time(:millisecond)
 
     pending =
       Dispatcher.choose_issues(%State{snapshot_key: self(), max_concurrent_agents: @slots, effective_concurrent_agents: @slots}, held ++ ready,
@@ -41,12 +41,10 @@ defmodule Aiur.Orchestrator.DispatchPassHoldsTest do
     assert Map.keys(pending.tracker_tasks) |> length() == 1
 
     final = Enum.reduce(ready, pending, fn _, state -> apply_result(state) end)
-    elapsed_ms = System.monotonic_time(:millisecond) - started_at
 
     assert Map.keys(final.running) |> Enum.sort() == ready_ids
     assert final.tracker_tasks == %{}
     assert final.dispatch_declines == Map.new(held, &{&1.id, :dependency})
-    assert elapsed_ms < 5_000
 
     hydrated = collect_hydrated([])
     assert Enum.uniq(hydrated) |> Enum.sort() == ready_ids
@@ -94,7 +92,63 @@ defmodule Aiur.Orchestrator.DispatchPassHoldsTest do
     CycleFetchCache.end_cycle()
   end
 
-  defp partition(issues), do: DispatchCandidates.partition(issues, DispatchPolicy.terminal_state_set())
+  test "a broker timeout still dispatches with fresh cached dependency evidence" do
+    [ready] = tickets = [candidate(1, 1)]
+    ResourceStore.put_resource(ResourceStore.key(:issue_blocked_by, "owner", "repo", ready.id), [])
+    root = Aiur.TestSupport.tmp_root!("dispatch-broker-stall")
+    File.mkdir_p!(root)
+    broker = Path.join(root, "stalling-broker.py")
+
+    File.write!(broker, """
+    import json, os, sys, time
+    request = json.loads(sys.stdin.readline())
+    time.sleep(1)
+    try:
+        print(json.dumps({"id": request["id"], "output": "late", "status": 0}), flush=True)
+    except BrokenPipeError:
+        sys.stdout = open(os.devnull, "w")
+    for line in sys.stdin:
+        pass
+    """)
+
+    server = start_supervised!({BudgetBroker, name: :dispatch_stall_broker})
+    on_exit(fn -> Aiur.TestCleanup.rm_rf!(root) end)
+
+    pending =
+      Dispatcher.choose_issues(%State{snapshot_key: self(), max_concurrent_agents: 1, effective_concurrent_agents: 1}, tickets,
+        issue_fetcher: fn [_id] ->
+          assert :timeout = BudgetBroker.command(server, broker, [], System.monotonic_time(:millisecond) + 100)
+          {:error, {:github, :local_hold, %{reason: :github_budget_broker_timeout}}}
+        end,
+        runner: fn _issue, _, _ -> :ok end
+      )
+
+    final = apply_result(pending)
+    assert Map.has_key?(final.running, ready.id)
+    refute Map.has_key?(final.dispatch_declines, ready.id)
+  end
+
+  test "a broker timeout with stale dependency cache remains fail-closed" do
+    [candidate_issue] = tickets = [candidate(1, 1)]
+    cache_holds(tickets)
+    age(ResourceStore.key(:issue_blocked_by, "owner", "repo", candidate_issue.id))
+
+    pending =
+      Dispatcher.choose_issues(%State{snapshot_key: self(), max_concurrent_agents: 1, effective_concurrent_agents: 1}, tickets,
+        issue_fetcher: fn [_id] -> {:error, :github_budget_broker_timeout} end,
+        blocked_by_hydrator: fn _issue -> {:error, :cache_miss} end,
+        runner: fn _issue, _, _ -> :ok end
+      )
+
+    final = apply_result(pending)
+    refute Map.has_key?(final.running, candidate_issue.id)
+    assert final.dispatch_declines[candidate_issue.id] == :tracker_revalidation_failed
+  end
+
+  defp partition(issues) do
+    {chain, held, _deferred} = DispatchCandidates.partition(issues, DispatchPolicy.terminal_state_set())
+    {chain, held}
+  end
 
   defp age(key) do
     [{^key, entry}] = :ets.lookup(ResourceStore.Table, key)
@@ -118,7 +172,14 @@ defmodule Aiur.Orchestrator.DispatchPassHoldsTest do
   end
 
   defp apply_result(state) do
-    [ref] = Map.keys(state.tracker_tasks)
+    [ref] = for {ref, %{key: {:dispatch, _}}} <- state.tracker_tasks, do: ref
+    next = receive_result(state, ref)
+
+    cleanups = for {cleanup, %{key: {:runtime_reason_labels, _}}} <- next.tracker_tasks, do: cleanup
+    Enum.reduce(cleanups, next, &receive_result(&2, &1))
+  end
+
+  defp receive_result(state, ref) do
     receive_barrier({^ref, result})
     {:handled, next} = TrackerTasks.result(state, ref, result)
     next

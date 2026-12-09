@@ -96,8 +96,8 @@ defmodule Aiur.Regression.ShutdownCleanupTest do
     test "trap covers EXIT INT TERM HUP — split traps to avoid pop_var_context" do
       source = Aiur.EngineSource.text()
 
-      assert source =~ ~r/trap 'session_cleanup' EXIT\b/,
-             "EXIT trap must register session_cleanup on its own."
+      assert source =~ ~S|trap 'session_cleanup; exit "$?"' EXIT|,
+             "EXIT trap must preserve the status returned by session_cleanup."
 
       for signal <- ["INT", "TERM", "HUP"] do
         assert source =~ ~r/trap '[^']*session_cleanup[^']*' #{signal}\b/,
@@ -152,6 +152,11 @@ defmodule Aiur.Regression.ShutdownCleanupTest do
 
       assert stop =~ ~r/kill_beams_matching "-name \$\{AIUR_RELEASE_NODE\}".+reap_workspace_cwd_from_file "\$workspace_root_file"/s,
              "cmd_stop must run the cwd sweep after the BEAM node-name reap"
+
+      restart = restart_stop_block()
+
+      assert restart =~ ~r{cmd_stop \|\| stop_status=\$\?[\s\S]*?wait_for_node_name_release "\$\{AIUR_RELEASE_NODE\}"},
+             "restart must wait for epmd to release the node name before booting"
     end
 
     test "watchdog receives the workspace root file and sweeps after BEAM death" do
@@ -164,7 +169,7 @@ defmodule Aiur.Regression.ShutdownCleanupTest do
              "watchdog must run the cwd sweep after pidfile agent reap"
 
       assert source =~
-               ~r/start_beam_death_watchdog \\\n\s+"-name \$\{AIUR_RELEASE_NODE\}" "\$socket" "\$AIUR_AGENT_TMPFILE" 1 1 \\\n\s+"\$AIUR_RELEASE_NODE" "\$\{AIUR_LOGS_ROOT:-\}" \\\n\s+"\$\(aiur_stop_sentinel_path\)" "\$\(aiur_crash_marker_path\)" "\$AIUR_WORKSPACE_ROOT_FILE" \\\n\s+"\$AIUR_ALERT_LEDGER_PATH_FILE" "\$crash_dump_baseline_file"/,
+               ~r/start_restart_aware_watchdog \\\n\s+"-name \$\{AIUR_RELEASE_NODE\}" "\$socket" "\$AIUR_AGENT_TMPFILE" 1 1 \\\n\s+"\$AIUR_RELEASE_NODE" "\$\{AIUR_LOGS_ROOT:-\}" \\\n\s+"\$\(aiur_stop_sentinel_path\)" "\$\(aiur_crash_marker_path\)" "\$AIUR_WORKSPACE_ROOT_FILE" \\\n\s+"\$AIUR_ALERT_LEDGER_PATH_FILE" "\$crash_dump_baseline_file"/,
              "background watchdog must receive AIUR_WORKSPACE_ROOT_FILE and the crash handoffs"
     end
   end
@@ -303,6 +308,13 @@ defmodule Aiur.Regression.ShutdownCleanupTest do
   defp cmd_stop_block do
     [_, block] =
       Regex.run(~r/cmd_stop\(\) \{(.+?)\n\}\n/us, Aiur.EngineSource.text(), capture: :all)
+
+    block
+  end
+
+  defp restart_stop_block do
+    [_, block] =
+      Regex.run(~r/restart_stop_for_boot\(\) \{(.+?)\n\}\n/mus, Aiur.EngineSource.text(), capture: :all)
 
     block
   end

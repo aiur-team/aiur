@@ -68,6 +68,9 @@ load_aiur_instance_record() {
   AIUR_RECORD_WORKSPACE_ROOT_FILE=""
   AIUR_RECORD_PROJECT_ROOT=""
   AIUR_RECORD_PROJECT_ROOT_SOURCE=""
+  AIUR_RECORD_TEST_TICKET_IDS=""
+  AIUR_RECORD_TEST_STATE_DIR=""
+  AIUR_RECORD_GITHUB_BUDGET_DIR=""
   [ -r "$file" ] || return 1
   # Records are written by this engine as KEY=%q lines under the user's state dir.
   # shellcheck disable=SC1090
@@ -129,6 +132,7 @@ $root
     match_socket="$AIUR_RECORD_SOCKET"
     match_root="$root"
     match_source="$AIUR_RECORD_PROJECT_ROOT_SOURCE"
+    AIUR_CONTROL_RECORD_TEST_TICKET_IDS="$AIUR_RECORD_TEST_TICKET_IDS"
   done
 
   [ "$match_count" -eq 1 ] || return 0
@@ -137,10 +141,11 @@ $root
   AIUR_INSTANCE_KEY="$match_key"
   AIUR_PROJECT_ROOT="$match_root"
   AIUR_PROJECT_ROOT_SOURCE="$match_source"
+  AIUR_RECORD_TEST_TICKET_IDS="$AIUR_CONTROL_RECORD_TEST_TICKET_IDS"
   AIUR_ADOPTED_TMUX_SESSION="$match_session"
   AIUR_ADOPTED_TMUX_SOCKET="$match_socket"
   export AIUR_RELEASE_NODE AIUR_INSTANCE_KEY AIUR_PROJECT_ROOT AIUR_PROJECT_ROOT_SOURCE \
-    AIUR_ADOPTED_TMUX_SESSION AIUR_ADOPTED_TMUX_SOCKET
+    AIUR_ADOPTED_TMUX_SESSION AIUR_ADOPTED_TMUX_SOCKET AIUR_RECORD_TEST_TICKET_IDS
   RELEASE_NODE="$AIUR_RELEASE_NODE"
   export RELEASE_NODE
   AIUR_CONTROL_ADOPTED_RECORD=1
@@ -170,6 +175,9 @@ print_not_running_message() {
 }
 
 print_control_down_message() {
+  if [ "${AIUR_CONTROL_COMMAND:-}" = ask ]; then
+    echo "aiur ask now raises a Command and needs the running daemon" >&2
+  fi
   local crash_marker
   crash_marker="$(aiur_crash_marker_path)"
   if [ -f "$crash_marker" ]; then
@@ -211,24 +219,32 @@ kill_control_rpc_process() {
 # child defers the signal until that child exits, so signalling the wrapper
 # before the sleep it is waiting on can leave the sleep running.
 cancel_timeout_watchdog() {
-  local pid="$1" p tree=() i
+  local pid="$1" signal="${2:-TERM}" p tree=() i
   [ -n "$pid" ] || return 0
   while IFS= read -r p; do tree+=("$p"); done < <(agent_pid_tree "$pid")
-  for ((i = ${#tree[@]} - 1; i >= 0; i--)); do kill -TERM "${tree[i]}" 2>/dev/null || true; done
+  for ((i = ${#tree[@]} - 1; i >= 0; i--)); do kill -s "$signal" "${tree[i]}" 2>/dev/null || true; done
 }
 
 run_release_rpc_with_timeout() {
-  local expression="$1" timeout output_file timeout_file pid watchdog_pid status grouped=0
+  local expression="$1" timeout output_file timeout_file output_limit_file pid watchdog_pid status grouped=0 size
+  local watchdog_cancel_signal="${2:-TERM}"
+  local max_output_bytes=67108864
+  local max_output_blocks=$((max_output_bytes / 512))
   timeout="$(control_rpc_timeout_seconds)"
   output_file="$(mktemp "${TMPDIR:-/tmp}/aiur-control-rpc-output.XXXXXX")"
   timeout_file="$(mktemp "${TMPDIR:-/tmp}/aiur-control-rpc-timeout.XXXXXX")"
+  output_limit_file="$(mktemp "${TMPDIR:-/tmp}/aiur-control-rpc-output-limit.XXXXXX")"
   rm -f "$timeout_file" 2>/dev/null || true
+  rm -f "$output_limit_file" 2>/dev/null || true
+  AIUR_CONTROL_RPC_OUTPUT_LIMIT=0
 
   if command -v setsid >/dev/null 2>&1; then
-    setsid "$release_bin" rpc "$expression" >"$output_file" 2>&1 &
+    setsid bash -c 'ulimit -c 0; ulimit -f "$1" || exit 125; shift; exec "$@"' \
+      bash "$max_output_blocks" "$release_bin" rpc "$expression" >"$output_file" 2>&1 &
     grouped=1
   else
-    "$release_bin" rpc "$expression" >"$output_file" 2>&1 &
+    (ulimit -c 0; ulimit -f "$max_output_blocks" || exit 125; exec "$release_bin" rpc "$expression") \
+      >"$output_file" 2>&1 &
   fi
   pid=$!
 
@@ -237,13 +253,8 @@ run_release_rpc_with_timeout() {
   # capture) reads until EOF, and EOF arrives only when every process holding the
   # write end exits - including a watchdog that is merely sleeping. Closing those
   # descriptors here is what keeps the timeout a ceiling instead of a floor.
-  (
-    sleep "$timeout"
-    if kill -0 "$pid" 2>/dev/null; then
-      : >"$timeout_file"
-      kill_control_rpc_process "$pid" "$grouped"
-    fi
-  ) >/dev/null 2>&1 &
+  control_rpc_watchdog "$pid" "$grouped" "$timeout" "$timeout_file" \
+    "$output_file" "$output_limit_file" "$max_output_bytes" >/dev/null 2>&1 &
   watchdog_pid=$!
 
   if wait "$pid"; then
@@ -257,19 +268,33 @@ run_release_rpc_with_timeout() {
     # strand descendants that ignored TERM after the root process exits.
     :
   else
-    cancel_timeout_watchdog "$watchdog_pid"
+    cancel_timeout_watchdog "$watchdog_pid" "$watchdog_cancel_signal"
   fi
   wait "$watchdog_pid" 2>/dev/null || true
 
-  AIUR_CONTROL_RPC_OUTPUT="$(cat "$output_file" 2>/dev/null || true)"
-  if [ -f "$timeout_file" ]; then
+  size="$(wc -c <"$output_file" 2>/dev/null || printf '0')"
+  size="${size//[[:space:]]/}"
+  if [[ "$size" =~ ^[0-9]+$ ]] && [ "$size" -ge "$max_output_bytes" ]; then
+    : >"$output_limit_file"
+  fi
+
+  if [ -f "$output_limit_file" ]; then
+    AIUR_CONTROL_RPC_OUTPUT_LIMIT=1
+    AIUR_CONTROL_RPC_OUTPUT=""
+    status=1
+  else
+    AIUR_CONTROL_RPC_OUTPUT="$(cat "$output_file" 2>/dev/null || true)"
+  fi
+  if [ -f "$output_limit_file" ]; then
+    AIUR_CONTROL_RPC_TIMED_OUT=0
+  elif [ -f "$timeout_file" ]; then
     AIUR_CONTROL_RPC_TIMED_OUT=1
     status=124
   else
     AIUR_CONTROL_RPC_TIMED_OUT=0
   fi
 
-  rm -f "$output_file" "$timeout_file" 2>/dev/null || true
+  rm -f "$output_file" "$timeout_file" "$output_limit_file" 2>/dev/null || true
   return "$status"
 }
 
@@ -324,35 +349,49 @@ run_control_rpc() {
 
 run_control_rpc_dispatch() {
   local expression="$1"
-  resolve_release || return $?
-  prepare_distribution || die "distribution setup failed; cannot contact aiur"
-  resolve_control_identity_from_records
-  if [ "${AIUR_CONTROL_ADOPTED_RECORD:-0}" -eq 1 ]; then
-    prepare_distribution || die "distribution setup failed; cannot contact aiur"
-  fi
-
   local marker="__AIUR_CONTROL_EXIT__:" error_marker="__AIUR_CONTROL_ERROR__:"
   local output status exit_code=0 saw_marker=0 saw_error=0 saw_output=0 line partial_suffix=""
 
-  set +e
-  run_release_rpc_with_timeout "$expression"
-  status=$?
-  output="$AIUR_CONTROL_RPC_OUTPUT"
-  set -e
+  if [ -n "${AIUR_REMOTE_INSTANCE:-}" ]; then
+    AIUR_CONTROL_RPC_OUTPUT=""
+    set +e
+    run_remote_rpc_with_timeout "$expression"
+    status=$?
+    output="${AIUR_CONTROL_RPC_OUTPUT:-}"
+    set -e
+    [ "$status" -eq 0 ] || return "$status"
+  else
+    resolve_release || return $?
+    prepare_distribution || die "distribution setup failed; cannot contact aiur"
+    resolve_control_identity_from_records
+    if [ "${AIUR_CONTROL_ADOPTED_RECORD:-0}" -eq 1 ]; then
+      prepare_distribution || die "distribution setup failed; cannot contact aiur"
+    fi
 
-  if [ "$status" -ne 0 ] && [ "${AIUR_CONTROL_RELEASE_RETRYABLE:-0}" = "1" ] && \
-    { [ ! -x "$release_bin" ] || [ ! -x "$vsn_dir/elixir" ] || [ ! -r "$release_dir/releases/start_erl.data" ]; }; then
-    control_release_retry
-    return $?
-  fi
+    set +e
+    run_release_rpc_with_timeout "$(aiur_project_local_expr "$expression")"
+    status=$?
+    output="$AIUR_CONTROL_RPC_OUTPUT"
+    set -e
 
-  if [ "${AIUR_CONTROL_RPC_TIMED_OUT:-0}" -eq 1 ]; then
-    [ -n "$output" ] && partial_suffix="; partial output was discarded"
-    control_rpc_say "aiur: $(control_command_label) to ${RELEASE_NODE} timed out after $(control_rpc_timeout_seconds)s; outcome is unknown${partial_suffix}.$(control_attempt_sentence) Commonly one blocked process inside the daemon, not host load."
-    return 124
-  fi
+    if [ "${AIUR_CONTROL_RPC_OUTPUT_LIMIT:-0}" -eq 1 ]; then
+      control_rpc_say "aiur: control reply exceeded the 67108864-byte limit; output was discarded"
+      return 1
+    fi
 
-  if [ "$status" -ne 0 ]; then
+    if [ "$status" -ne 0 ] && [ "${AIUR_CONTROL_RELEASE_RETRYABLE:-0}" = "1" ] && \
+      { [ ! -x "$release_bin" ] || [ ! -x "$vsn_dir/elixir" ] || [ ! -r "$release_dir/releases/start_erl.data" ]; }; then
+      control_release_retry
+      return $?
+    fi
+
+    if [ "${AIUR_CONTROL_RPC_TIMED_OUT:-0}" -eq 1 ]; then
+      [ -n "$output" ] && partial_suffix="; partial output was discarded"
+      control_report_busy_change "$(control_rpc_timeout_seconds)" || control_rpc_say "aiur: $(control_command_label) to ${RELEASE_NODE} timed out after $(control_rpc_timeout_seconds)s; outcome is unknown${partial_suffix}.$(control_attempt_sentence) Commonly one blocked process inside the daemon, not host load."
+      return 124
+    fi
+
+    if [ "$status" -ne 0 ]; then
     # A non-zero exit here is the rpc transport failing — application-level
     # outcomes ride the marker path below. `bin/aiur rpc` (Elixir --rpc-eval)
     # reports a genuinely-down node and a live-but-unreachable one identically
@@ -373,6 +412,7 @@ run_control_rpc_dispatch() {
         ;;
       up)
         control_rpc_echo_output "$output"
+        ! control_report_busy_connect "$output" || return 124
         if [ -n "$output" ]; then
           control_rpc_say "aiur: $(control_command_label) failed against ${RELEASE_NODE} (node is running); see the error above"
         elif [ -n "${AIUR_CONTROL_ATTEMPT_CONTEXT:-}" ]; then
@@ -392,7 +432,8 @@ run_control_rpc_dispatch() {
         fi
         ;;
     esac
-    return 1
+      return 1
+    fi
   fi
 
   while IFS= read -r line; do

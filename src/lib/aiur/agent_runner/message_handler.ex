@@ -17,8 +17,11 @@ defmodule Aiur.AgentRunner.MessageHandler do
 
   alias Aiur.AgentRunner.CodexUpdateRelay
   alias Aiur.AgentRunner.LiveObserver
+  alias Aiur.AgentRunner.RepeatedCommandGuard
+  alias Aiur.AgentRunner.TurnProgress
+  alias Aiur.AgentRunner.WorkerJournal
   alias Aiur.Protocol.MapAccess
-  alias Aiur.RunTelemetry.Lifecycle
+  alias Aiur.Signal
   alias Aiur.Usage.Headless.Emitter
 
   @spec build(pid() | nil, Issue.t(), Path.t() | nil, String.t() | nil, String.t(), String.t() | nil) :: (map() -> :ok)
@@ -32,7 +35,7 @@ defmodule Aiur.AgentRunner.MessageHandler do
   def build(recipient, issue, workspace, worker_host, backend, turn_id, lifecycle_opts)
       when is_list(lifecycle_opts) do
     lifecycle_opts =
-      if Lifecycle.enabled?(lifecycle_opts) do
+      if Signal.lifecycle_enabled?(lifecycle_opts) do
         Keyword.put_new(lifecycle_opts, :tracker, make_ref())
       else
         lifecycle_opts
@@ -41,12 +44,18 @@ defmodule Aiur.AgentRunner.MessageHandler do
     lifecycle_opts =
       lifecycle_opts
       |> Keyword.put(:backend, backend)
+      |> Keyword.put(:issue, issue)
+      |> Keyword.put(:journal_workspace, if(is_nil(worker_host), do: workspace))
       |> Keyword.put_new(:live_conversation_recipient, recipient)
 
     activate_live_conversation(issue, backend, lifecycle_opts)
 
     fn message ->
       message = CodingAgent.normalize_event(message, backend)
+      Aiur.Commands.record_override_prompt_receipt(message, lifecycle_opts)
+
+      maybe_steer_repeated_command(message, lifecycle_opts)
+
       transcript_event = transcript_event_from(message, backend, turn_id)
       observe_lifecycle(issue, backend, message, lifecycle_opts)
       observe_rate_limits(backend, message, lifecycle_opts)
@@ -54,14 +63,72 @@ defmodule Aiur.AgentRunner.MessageHandler do
       AgentEventLog.write(workspace, worker_host, message)
       maybe_broadcast_transcript(issue, transcript_event)
       LiveObserver.maybe_observe_live_conversation(issue, transcript_event, lifecycle_opts)
+      WorkerJournal.observe(issue, transcript_event, backend, lifecycle_opts, message)
       maybe_broadcast_turn_event(issue, message, turn_id)
       send_codex_update(recipient, issue, message)
     end
   end
 
+  defp maybe_steer_repeated_command(message, lifecycle_opts) do
+    persist_command(message, lifecycle_opts)
+
+    case {RepeatedCommandGuard.observe_message(message), Keyword.get(lifecycle_opts, :repeated_command_steerer)} do
+      {{:steer, body}, sender} when is_function(sender, 1) -> sender.(body)
+      _ -> :ok
+    end
+  end
+
+  defp persist_command(message, lifecycle_opts) do
+    case command_started(message) do
+      command when is_binary(command) ->
+        case Aiur.Issue.tracker_identity(Keyword.get(lifecycle_opts, :issue)) do
+          %Aiur.TrackerIdentity{status: :joinable} = identity -> Aiur.IssueLog.record_command(identity, command)
+          _ -> :ok
+        end
+
+      _ ->
+        :ok
+    end
+  end
+
+  defp command_started(%{event: :tool_call, payload: %{name: "exec_command", arguments: arguments}}), do: Map.get(arguments, :command) || Map.get(arguments, "command")
+
+  defp command_started(%{event: :notification, payload: payload}) when is_map(payload) do
+    payload
+    |> notification_item()
+    |> command_from_notification(notification_method(payload))
+  end
+
+  defp command_started(_message), do: nil
+
+  defp notification_method(payload), do: Map.get(payload, :method) || Map.get(payload, "method")
+
+  defp notification_item(payload),
+    do: get_in(payload, [:params, :item]) || get_in(payload, ["params", "item"]) || %{}
+
+  defp command_from_notification(item, "item/started"), do: started_command(item)
+  defp command_from_notification(item, "item/created"), do: created_command(item)
+  defp command_from_notification(_item, _method), do: nil
+
+  defp started_command(item) do
+    if value(item, :type) == "commandExecution" do
+      actions = value(item, :commandActions) || []
+      first = List.first(actions) || %{}
+      value(first, :command) || value(item, :command)
+    end
+  end
+
+  defp created_command(item) do
+    if value(item, :type) == "tool_call" and value(item, :name) == "Bash" do
+      value(value(item, :input) || %{}, :command)
+    end
+  end
+
+  defp value(map, key), do: Map.get(map, key) || Map.get(map, Atom.to_string(key))
+
   defp observe_lifecycle(%Issue{identifier: identifier}, backend, message, lifecycle_opts)
        when is_binary(identifier) and is_list(lifecycle_opts) do
-    Lifecycle.observe_backend_message(
+    Signal.backend_message(
       identifier,
       Keyword.get(lifecycle_opts, :attempt_id),
       backend,
@@ -233,7 +300,8 @@ defmodule Aiur.AgentRunner.MessageHandler do
       {:worker_runtime_info, issue_id,
        %{
          worker_host: worker_host,
-         workspace_path: workspace
+         workspace_path: workspace,
+         duration_cap_progress_baseline: workspace_fingerprint(workspace, worker_host)
        }}
     )
 
@@ -242,20 +310,22 @@ defmodule Aiur.AgentRunner.MessageHandler do
 
   def send_worker_runtime_info(_recipient, _issue, _worker_host, _workspace), do: :ok
 
+  defp workspace_fingerprint(workspace, worker_host) do
+    case TurnProgress.workspace_digest(workspace, worker_host) do
+      {:ok, digest} -> digest
+      {:error, _reason} -> nil
+    end
+  end
+
   @doc false
-  # Signals the orchestrator that this dispatch attempt has survived
-  # provisioning (workspace created, session about to start). The orchestrator
-  # bills exactly one lifetime dispatch unit here — the only point a dispatch
-  # is counted as real work — so a preflight/prewarm/tracker-auth failure
-  # (which never reaches this call) leaves the budget unchanged (#1453).
-  @spec send_dispatch_committed(pid() | nil, Issue.t()) :: :ok
-  def send_dispatch_committed(recipient, %Issue{id: issue_id})
+  @spec send_worker_turn_attempted(pid() | nil, Issue.t()) :: :ok
+  def send_worker_turn_attempted(recipient, %Issue{id: issue_id})
       when is_binary(issue_id) and is_pid(recipient) do
-    send(recipient, {:dispatch_committed, issue_id})
+    send(recipient, {:worker_turn_attempted, issue_id, self()})
     :ok
   end
 
-  def send_dispatch_committed(_recipient, _issue), do: :ok
+  def send_worker_turn_attempted(_recipient, _issue), do: :ok
 
   @doc false
   @spec send_control_state(pid() | nil, Issue.t(), :completed | :paused | :working | term()) :: :ok

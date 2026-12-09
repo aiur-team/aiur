@@ -4,25 +4,35 @@ defmodule Aiur.Orchestrator.Dispatcher do
   Tracker work executes outside the owner; guarded results apply inside it.
   """
 
-  alias Aiur.GitHub.CycleFetchCache
+  import Aiur.Orchestrator.PauseGuard, only: [effective_paused?: 1]
+
+  alias Aiur.Config.SettingsSnapshot
+  alias Aiur.GitHub.Config, as: GitHubConfig
   alias Aiur.Issue
   alias Aiur.Orchestrator.AutoResume
   alias Aiur.Orchestrator.CiLifecycle
-  alias Aiur.Orchestrator.CommandScan
-  alias Aiur.Orchestrator.CommentPolling
+  alias Aiur.Orchestrator.CiReadinessGate
+  alias Aiur.Orchestrator.CommentPollingState
   alias Aiur.Orchestrator.DispatchBatch
-  alias Aiur.Orchestrator.DispatchCandidates
+  alias Aiur.Orchestrator.DispatchCycleCompletion
+  alias Aiur.Orchestrator.DispatchCycleLiveness
   alias Aiur.Orchestrator.Dispatcher.Budgets
   alias Aiur.Orchestrator.Dispatcher.BudgetTrip
   alias Aiur.Orchestrator.Dispatcher.Candidates
   alias Aiur.Orchestrator.Dispatcher.Capacity
-  alias Aiur.Orchestrator.Dispatcher.CiReadinessAdmission
   alias Aiur.Orchestrator.Dispatcher.HoldsAndAlerts
   alias Aiur.Orchestrator.Dispatcher.Launch
-  alias Aiur.Orchestrator.DispatchPolicy
+  alias Aiur.Orchestrator.Dispatcher.Prevalidated
+  alias Aiur.Orchestrator.Dispatcher.QueuedTickets
+  alias Aiur.Orchestrator.Dispatcher.RebaseRework
+  alias Aiur.Orchestrator.Dispatcher.Selection
+  alias Aiur.Orchestrator.FeatureSupply
+  alias Aiur.Orchestrator.FirehosePolling
   alias Aiur.Orchestrator.IssueSync
+  alias Aiur.Orchestrator.IssueSync.AttentionSnapshot
   alias Aiur.Orchestrator.Lifecycle
   alias Aiur.Orchestrator.MergedTicketReconciler
+  alias Aiur.Orchestrator.OverrideResume
   alias Aiur.Orchestrator.PausedCandidatePoll
   alias Aiur.Orchestrator.PollTiming
   alias Aiur.Orchestrator.PrAnchored
@@ -34,19 +44,23 @@ defmodule Aiur.Orchestrator.Dispatcher do
   alias Aiur.Orchestrator.TrackedSet
   alias Aiur.Orchestrator.TrackerHealth
   alias Aiur.Orchestrator.TrackerTasks
+  alias Aiur.Ownership
+  alias Aiur.Ownership.View
+  alias Aiur.Ownership.View.Refresh, as: OwnershipRefresh
   alias Aiur.RepoBase
+  alias Aiur.Tracker
 
   # Stable entry points; each responsibility lives under dispatcher/.
   @doc false
-  defdelegate maybe_warn_ci_readiness(state), to: CiReadinessAdmission
+  defdelegate maybe_warn_ci_readiness(state), to: CiReadinessGate
   @doc false
-  defdelegate start_initial_ci_readiness_check(state, kind, base_branch, check_fun), to: CiReadinessAdmission
+  defdelegate start_initial_ci_readiness_check(state, kind, base_branch, check_fun), to: CiReadinessGate
   @doc false
-  defdelegate handle_ci_readiness_result(state, token, result), to: CiReadinessAdmission
+  defdelegate handle_ci_readiness_result(state, token, result), to: CiReadinessGate
   @doc false
-  defdelegate handle_ci_readiness_timeout(state, token), to: CiReadinessAdmission
+  defdelegate handle_ci_readiness_timeout(state, token), to: CiReadinessGate
   @doc false
-  defdelegate check_initial_ci_readiness(state, kind, base_branch, check_fun, emit_fun), to: CiReadinessAdmission
+  defdelegate check_initial_ci_readiness(state, kind, base_branch, check_fun, emit_fun), to: CiReadinessGate
   @doc false
   defdelegate refresh_blocked_ticket_ids(state), to: Candidates
   @doc false
@@ -84,7 +98,9 @@ defmodule Aiur.Orchestrator.Dispatcher do
   @doc false
   defdelegate auto_resume_admission(state), to: Capacity
   @doc false
-  defdelegate dispatch_prevalidated_issue(state, issue), to: Launch
+  defdelegate dispatch_prevalidated_issue(state, issue), to: Prevalidated
+  @doc false
+  defdelegate dispatch_prevalidated_issue(state, issue, opts), to: Prevalidated
   @doc false
   defdelegate dispatch_with_dependency_gate(state, refreshed_issue, attempt, preferred_worker_host, opts), to: Candidates
   @doc false
@@ -105,6 +121,8 @@ defmodule Aiur.Orchestrator.Dispatcher do
   defdelegate admit_redispatch(state, issue, preferred_worker_host, opts), to: Budgets
   @doc false
   defdelegate check_thrash_budget(state, issue_id, now_ms), to: Budgets
+  @doc false
+  defdelegate record_worker_turn(state, issue_id, pid), to: Budgets
   @doc false
   defdelegate record_dispatch_committed(state, issue_id), to: Budgets
   @doc false
@@ -132,12 +150,30 @@ defmodule Aiur.Orchestrator.Dispatcher do
 
   @spec run_poll_cycle(State.t()) :: {:noreply, State.t()}
   def run_poll_cycle(%State{} = state) do
-    if TrackerTasks.running?(state, :startup_workspace_cleanup) do
+    if TrackerTasks.running?(state, :startup_workspace_cleanup),
+      do: {:noreply, Lifecycle.schedule_tick(state, 100)},
+      else: state |> DispatchCycleLiveness.start() |> continue_poll_cycle()
+  end
+
+  defp continue_poll_cycle(state) do
+    if dispatch_chain_pending?(state) or dispatch_poll_running?(state) do
       {:noreply, Lifecycle.schedule_tick(state, 100)}
     else
-      start_poll_cycle(state)
+      start_and_watch_poll_cycle(state)
     end
   end
+
+  defp start_and_watch_poll_cycle(state) do
+    case start_poll_cycle(state) do
+      {:noreply, next} = result ->
+        if dispatch_poll_running?(next),
+          do: {:noreply, Lifecycle.schedule_tick(next, 100)},
+          else: result
+    end
+  end
+
+  defp dispatch_poll_running?(state),
+    do: TrackerTasks.running?(state, :dispatch_poll) or TrackerTasks.running?(state, :ci_poll)
 
   defp start_poll_cycle(state) do
     cond do
@@ -154,61 +190,59 @@ defmodule Aiur.Orchestrator.Dispatcher do
         {:noreply,
          TrackerTasks.start(state, :dispatch_poll, &TrackerHealth.tracker_preflight/0, fn current, result ->
            case result do
-             :ok -> current |> HoldsAndAlerts.clear_tracker_preflight_alert() |> start_poll_reads()
-             {:error, reason} -> current |> HoldsAndAlerts.emit_tracker_preflight_alert(reason) |> finish_poll_cycle()
+             :ok ->
+               current |> HoldsAndAlerts.clear_tracker_preflight_alert() |> start_ownership_refresh() |> start_poll_reads()
+
+             {:error, reason} ->
+               current
+               |> Candidates.invalidate_candidate_snapshot()
+               |> FeatureSupply.unavailable()
+               |> HoldsAndAlerts.emit_tracker_preflight_alert(reason)
+               |> finish_poll_cycle()
            end
          end)}
     end
   end
 
+  defp start_ownership_refresh(state) do
+    if Process.whereis(View) && Ownership.enabled?() && not TrackerTasks.running?(state, :ownership_view_refresh) do
+      schedule_ownership_refresh(state)
+    else
+      state
+    end
+  end
+
+  defp schedule_ownership_refresh(state) do
+    repo = GitHubConfig.repo()
+    started_at = DateTime.utc_now()
+
+    TrackerTasks.start(state, :ownership_view_refresh, fn -> OwnershipRefresh.run(repo, started_at: started_at) end, fn current, result ->
+      if result != :ok, do: View.replace_all(repo, :unknown, started_at)
+      current
+    end)
+  end
+
   defp dispatch_chain_pending?(state) do
     Enum.any?(state.tracker_tasks, fn
-      {_ref, %{key: {:dispatch, _id}}} -> true
+      {_ref, %{key: {kind, _id}}} when kind in [:dispatch, :dispatch_ownership, :rework_claim] -> true
       _ -> false
     end)
   end
 
-  defp finish_poll_cycle(state) do
-    schedule = TrackerHealth.poll_schedule(state)
-
-    state =
-      state
-      |> Lifecycle.schedule_tick(schedule.delay_ms)
-      |> Map.put(:effective_poll_interval_ms, schedule.delay_ms)
-      |> Map.put(:idle_poll_backoff, %{active?: schedule.idle_backoff?, factor: schedule.idle_widen_factor})
-      # Keep the first poll at the base interval; idle widening starts after an observed cycle (#2138).
-      |> Map.update!(:poll_cycles_completed, &(&1 + 1))
-      # Measure the GitHub poll floor here so pulled-forward ticks still respect it.
-      |> Map.put(:last_dispatch_poll_at_ms, System.monotonic_time(:millisecond))
-      # Counted first, then pruned: a hint whose budget this cycle exhausted
-      # is dropped here, and a ticket this poll finally showed is dropped
-      # because the ordinary demand scan sees it now (#2640).
-      |> TrackerHealth.prune_queued_demand_hints()
-
-    # Every freshness threshold is a multiple of the cadence actually in force,
-    # so each class's effective interval — idle backoff, webhook widening and
-    # GitHub's own floors already composed in — is published where any reader
-    # can derive from it. See `Aiur.PollCadence` and
-    # `TrackerHealth.publish_poll_cadence/2` (#2309).
-    :ok = TrackerHealth.publish_poll_cadence(state, schedule)
-
-    state = %{state | poll_check_in_progress: false}
-
-    state = StatusReport.sync_waiting_for_human_episodes(state, DateTime.utc_now())
-    StatusReport.notify_dashboard(state)
-    state
-  end
+  @doc false
+  @spec finish_poll_cycle(State.t()) :: State.t()
+  defdelegate finish_poll_cycle(state), to: DispatchCycleCompletion, as: :finish
 
   defp start_poll_reads(state) do
     state
-    |> CiReadinessAdmission.maybe_warn_ci_readiness()
+    |> CiReadinessGate.maybe_warn_ci_readiness()
     |> TrackedSet.refresh()
-    |> CommentPolling.start_firehose(&after_firehose/1, &TrackerTasks.start/4)
+    |> FirehosePolling.start(&after_firehose/1, &TrackerTasks.start/4)
   end
 
   defp after_firehose(state) do
     state
-    |> CommentPolling.start_async()
+    |> CommentPollingState.start_async()
     |> CiLifecycle.start_poll(fn current ->
       current |> Candidates.refresh_blocked_ticket_ids() |> start_candidate_poll(&Candidates.default_candidate_fetch/1)
     end)
@@ -216,29 +250,31 @@ defmodule Aiur.Orchestrator.Dispatcher do
 
   @doc false
   @spec start_candidate_poll(State.t(), (map() -> term())) :: State.t()
-  def start_candidate_poll(%State{globally_paused: true} = state, fetch_fun),
-    do: PausedCandidatePoll.start(state, fetch_fun, &Candidates.note_candidate_fetch_success/2, &Candidates.mark_candidate_snapshot_unavailable/2, &monitor_without_candidates/1, &finish_poll_cycle/1)
+  def start_candidate_poll(%State{} = state, fetch_fun) when effective_paused?(state),
+    do:
+      PausedCandidatePoll.start(
+        FeatureSupply.unavailable(state),
+        fetch_fun,
+        &Candidates.note_candidate_fetch_success/2,
+        &Candidates.mark_candidate_snapshot_unavailable/2,
+        &monitor_without_candidates/1,
+        &finish_poll_cycle/1
+      )
 
   def start_candidate_poll(%State{} = state, fetch_fun) do
     cache = Candidates.candidate_list_cache(state)
 
-    TrackerTasks.start(state, :dispatch_poll, fn -> fetch_fun.(cache) end, fn current, result ->
+    QueuedTickets.start_poll(state, fn -> fetch_fun.(cache) end, fn current, result ->
       current
-      |> dispatch_candidate_poll(fetch_candidate_issues_fun: &Candidates.apply_candidate_result(&1, result))
-      |> PollTiming.complete(result)
+      |> dispatch_candidate_poll(fetch_candidate_issues_fun: &QueuedTickets.apply_poll(&1, result))
+      |> PollTiming.complete(QueuedTickets.listing_result(result))
       |> finish_poll_cycle()
     end)
   end
 
   @spec maybe_dispatch(State.t()) :: State.t()
   def maybe_dispatch(%State{} = state) do
-    CycleFetchCache.start_cycle()
-
-    try do
-      maybe_dispatch(state, &do_maybe_dispatch/1)
-    after
-      CycleFetchCache.end_cycle()
-    end
+    Tracker.with_poll_cycle(fn -> maybe_dispatch(state, &do_maybe_dispatch/1) end)
   end
 
   @doc false
@@ -264,7 +300,7 @@ defmodule Aiur.Orchestrator.Dispatcher do
         |> dispatch_fun.()
 
       {:error, reason, state} ->
-        HoldsAndAlerts.emit_tracker_preflight_alert(state, reason)
+        state |> FeatureSupply.unavailable() |> HoldsAndAlerts.emit_tracker_preflight_alert(reason)
     end
   end
 
@@ -273,13 +309,13 @@ defmodule Aiur.Orchestrator.Dispatcher do
   end
 
   defp prepare_candidate_poll(%State{} = state) do
-    state = CiReadinessAdmission.maybe_warn_ci_readiness(state)
+    state = CiReadinessGate.maybe_warn_ci_readiness(state)
     state = TrackedSet.refresh(state)
-    state = CommentPolling.poll_github_firehose(state)
+    state = FirehosePolling.poll(state)
     # Issued, not awaited: the Orchestrator was captured parked in this poll's
     # `Task.async_stream` fan-out with 5,729 messages behind it on an idle host
-    # (#1837). The answer arrives as `{:github_comments_polled, ...}`.
-    state = CommentPolling.start_async(state)
+    # (#1837). The answer arrives as `{:github_listener_outcome, :comments, ...}`.
+    state = CommentPollingState.start_async(state)
     state = CiLifecycle.poll_github_ci(state)
     # Reconciliation needs current holds before stopping blocked workers;
     # admission refreshes again after tracker work because answers can arrive during the poll.
@@ -291,13 +327,17 @@ defmodule Aiur.Orchestrator.Dispatcher do
   @doc false
   @spec dispatch_candidate_poll(State.t(), keyword()) :: State.t()
   def dispatch_candidate_poll(%State{} = state, opts \\ []) when is_list(opts) do
+    SettingsSnapshot.run(fn -> AttentionSnapshot.run(fn -> do_dispatch_candidate_poll(state, opts) end) end)
+  end
+
+  defp do_dispatch_candidate_poll(state, opts) do
     fetch_candidates = Keyword.get(opts, :fetch_candidate_issues_fun, &Candidates.fetch_candidate_issues/1)
     monitor_without_candidates = Keyword.get(opts, :monitor_without_candidates_fun, &monitor_without_candidates/1)
     stranded_reconciliation = Keyword.get(opts, :stranded_reconciliation_fun, &IssueSync.sync_stranded_ticket_reconciliation/2)
 
     case fetch_candidates.(state) do
       {:paused, state} ->
-        monitor_without_candidates.(state)
+        state |> FeatureSupply.unavailable() |> monitor_without_candidates.()
 
       {:ok, issues, state} ->
         {state, issues} = reconcile_merged_tickets(state, issues)
@@ -317,8 +357,8 @@ defmodule Aiur.Orchestrator.Dispatcher do
         # does not. Once both views are fresh, release only claims with no
         # positive current-generation runtime evidence before normal dispatch.
         {state, issues} = StartupClaimReconciler.reconcile(state, issues, Keyword.get(opts, :startup_claim_opts, []))
-        state = CommandScan.scan_pr_commands(state)
-        state = PrAnchored.maybe_stop_closed_pr_anchored_agents(state)
+        state = Keyword.get(opts, :scan_commands_fun, &Function.identity/1).(state)
+        state = Keyword.get(opts, :stop_closed_pr_agents_fun, &PrAnchored.maybe_stop_closed_pr_anchored_agents/1).(state)
 
         state =
           state
@@ -338,6 +378,8 @@ defmodule Aiur.Orchestrator.Dispatcher do
 
         state =
           state
+          |> FeatureSupply.observe(issues)
+          |> OverrideResume.schedule(issues)
           |> HoldsAndAlerts.dispatch_or_hold(issues)
           |> IssueSync.sync_dependency_circular_wait_alert(issues)
           |> IssueSync.sync_capacity_starvation_alert(issues)
@@ -353,7 +395,7 @@ defmodule Aiur.Orchestrator.Dispatcher do
         %{state | initial_dispatch_cycle: false}
 
       {:error, reason, state} ->
-        state = monitor_without_candidates.(state)
+        state = state |> FeatureSupply.unavailable() |> monitor_without_candidates.()
         TrackerHealth.log_tracker_fetch_error(reason)
         state
     end
@@ -363,7 +405,7 @@ defmodule Aiur.Orchestrator.Dispatcher do
   @spec monitor_without_candidates(State.t(), keyword()) :: State.t()
   def monitor_without_candidates(%State{} = state, opts \\ []) when is_list(opts) do
     refresh_running = Keyword.get(opts, :refresh_running_fun, &Reconciler.refresh_running_issue_states/1)
-    scan_commands = Keyword.get(opts, :scan_commands_fun, &CommandScan.scan_pr_commands/1)
+    scan_commands = Keyword.get(opts, :scan_commands_fun, &Function.identity/1)
     stop_closed_pr_agents = Keyword.get(opts, :stop_closed_pr_agents_fun, &PrAnchored.maybe_stop_closed_pr_anchored_agents/1)
     notify_dashboard = Keyword.get(opts, :notify_dashboard_fun, &StatusReport.notify_dashboard/1)
 
@@ -385,49 +427,7 @@ defmodule Aiur.Orchestrator.Dispatcher do
   end
 
   @spec choose_issues(State.t(), [Issue.t()], keyword()) :: State.t()
-  def choose_issues(state, issues, opts \\ []) when is_list(opts) do
-    active_states = DispatchPolicy.active_state_set()
-    terminal_states = DispatchPolicy.terminal_state_set()
-    initial_dispatch_cycle? = state.initial_dispatch_cycle == true
-    visible_issue_ids = MapSet.new(issues, & &1.id)
-    state = %{state | dispatch_declines: Map.take(state.dispatch_declines, MapSet.to_list(visible_issue_ids))}
-
-    {candidates, held} =
-      DispatchCandidates.partition(issues, terminal_states, Map.values(state.last_polled_issues))
-
-    state = Candidates.hold_cached_dependencies(state, held, active_states, terminal_states)
-    choose_issues_in_order(state, candidates, opts, active_states, terminal_states, initial_dispatch_cycle?, 0)
-  end
-
-  defp choose_issues_in_order(%State{globally_paused: true} = state, _issues, opts, _active, _terminal, _initial, _index),
-    do: DispatchBatch.finish(state, opts, nil)
-
-  defp choose_issues_in_order(state, [], opts, _active, _terminal, _initial, _index), do: DispatchBatch.finish(state, opts, nil)
-
-  defp choose_issues_in_order(state, [issue | rest] = remaining, opts, active, terminal, initial, index) do
-    DispatchBatch.advance(state, remaining, opts, fn -> choose_ready_issue(state, issue, rest, opts, active, terminal, initial, index) end, fn current, resume_opts ->
-      choose_issues_in_order(current, remaining, resume_opts, active, terminal, initial, index)
-    end)
-  end
-
-  defp choose_ready_issue(state, issue, rest, opts, active, terminal, initial, index) do
-    {state, decision} = Launch.recover_orphaned_claim(state, issue, active, terminal)
-
-    case decision do
-      :dispatch ->
-        was_claimed? = MapSet.member?(state.claimed, issue.id)
-
-        completion = fn current ->
-          next_index = maybe_schedule_startup_todo_alert(was_claimed?, current, issue, index, initial)
-          choose_issues_in_order(current, rest, opts, active, terminal, initial, next_index)
-        end
-
-        dispatch_issue(state, issue, nil, nil, Keyword.put(opts, :dispatch_result_fun, completion))
-
-      {:skip, reason} ->
-        state |> Candidates.maybe_emit_dispatch_decline(issue, reason) |> choose_issues_in_order(rest, opts, active, terminal, initial, index)
-    end
-  end
+  defdelegate choose_issues(state, issues, opts \\ []), to: Selection, as: :choose
 
   @spec dispatch_issue(State.t(), term(), term(), term()) :: State.t()
   def dispatch_issue(%State{} = state, issue, attempt \\ nil, preferred_worker_host \\ nil) do
@@ -454,35 +454,8 @@ defmodule Aiur.Orchestrator.Dispatcher do
   @doc false
   @spec maybe_choose(State.t(), [Issue.t()], keyword()) :: State.t()
   def maybe_choose(state, issues, opts) do
-    if Slots.available_slots(state) > 0, do: choose_issues(state, issues, opts), else: DispatchBatch.finish(state, opts, nil)
+    if Slots.available_slots(state) > 0 or RebaseRework.reserved?(state, issues),
+      do: choose_issues(state, issues, opts),
+      else: DispatchBatch.finish(state, opts, :no_slots)
   end
-
-  defp maybe_schedule_startup_todo_alert(
-         was_claimed?,
-         next_state,
-         %Issue{} = issue,
-         index,
-         true
-       ) do
-    if DispatchPolicy.normalize_issue_state(issue.state) == "todo" and
-         not was_claimed? and
-         MapSet.member?(next_state.claimed, issue.id) do
-      delay_ms = index * 1_000
-      worker_host = State.WorkerHost.running_worker_host(next_state, issue.id)
-      topic = "ticket.#{issue.identifier}.issue.label.added.agent.todo"
-      Process.send_after(self(), {:emit_system_alert, topic, issue, worker_host}, delay_ms)
-      index + 1
-    else
-      index
-    end
-  end
-
-  defp maybe_schedule_startup_todo_alert(
-         _was_claimed?,
-         _next_state,
-         _issue,
-         index,
-         _initial_dispatch_cycle?
-       ),
-       do: index
 end

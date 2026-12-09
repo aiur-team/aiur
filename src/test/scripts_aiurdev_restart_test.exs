@@ -7,10 +7,7 @@ defmodule ScriptsAiurdevRestartTest do
   @script Aiur.TestSupport.AiurdevCase.script()
 
   test "restart hands the engine a rebuild command instead of rebuilding first" do
-    # The engine runs this command between its stop and its start. Rebuilding
-    # here instead would rewrite the release under the still-live BEAM — the
-    # exact ordering `restart` exists to avoid — so a stale tree must reach the
-    # engine unbuilt, with only a complete-enough release to issue the stop.
+    # The engine owns staging and installation, so the shim hands it the build command.
     root = fake_repo()
     mise = fake_mise()
     log = Path.join(root, "release.log")
@@ -38,7 +35,7 @@ defmodule ScriptsAiurdevRestartTest do
     assert out =~ ~r/RESTART_BUILD_CMD: AIUR_REPO_ROOT=\S*\s+\S*aiurdev __ensure-build/
     assert out =~ "AIUR_REPO_ROOT=#{root}"
     refute out =~ "rebuilding"
-    refute File.exists?(log), "restart must not rebuild before the engine stops the daemon"
+    refute File.exists?(log), "restart must let the engine choose its staging directory"
 
     # The flag has to survive the shim's own passthrough parsing to reach the
     # engine, and it must not change which pre-dispatch path restart takes.
@@ -90,19 +87,24 @@ defmodule ScriptsAiurdevRestartTest do
     [_, build_cmd] = Regex.run(~r/RESTART_BUILD_CMD: (.+)/, out)
     assert build_cmd =~ "__ensure-build"
 
-    # Exactly how the engine invokes it, receipt and all.
     receipt = Path.join(root, "receipt")
+    live_stamp = Path.join(root, "src/_build/dev/rel/aiur/AIUR_BUILD_STAMP")
+    original_stamp = File.read!(live_stamp)
+    staged = Path.join(root, "staging/release")
+    File.mkdir_p!(staged)
 
     {build_out, 0} =
       System.cmd("bash", ["-c", build_cmd],
-        env: [{"AIUR_RESTART_BUILD_RECEIPT", receipt} | env],
+        env: [{"AIUR_RESTART_BUILD_RECEIPT", receipt}, {"AIUR_RESTART_STAGE", staged} | env],
         stderr_to_stdout: true
       )
 
-    assert build_out =~ "the daemon is stopped until this finishes"
+    assert build_out =~ "preparing the release before stopping the daemon"
     assert build_out =~ "rebuilding"
     assert File.exists?(log)
-    assert File.read!(receipt) =~ "release_dir=#{root}/src/_build/dev/rel/aiur"
+    assert File.read!(receipt) =~ "release_dir=#{staged}"
+    assert File.exists?(Path.join(staged, "AIUR_BUILD_STAMP"))
+    assert File.read!(live_stamp) == original_stamp
   end
 
   test "the rebuild command is exported only for restart" do
@@ -254,6 +256,7 @@ defmodule ScriptsAiurdevRestartTest do
     assert out =~ "ENGINE_ARGS:"
   end
 
+  @tag :manual_sandbox_reset
   test "--test resets the single sandbox ticket then runs, stripping the flag" do
     root = fake_repo()
     home = sandbox_home()
@@ -272,16 +275,40 @@ defmodule ScriptsAiurdevRestartTest do
     assert out =~ "mix aiur.test.reset"
     assert out =~ "--single"
     assert out =~ "AIUR_DEV_TEST_TICKET_IDS: 99"
+    # --test must stay on a cwd key, never the live gateway daemon (MPG-309).
+    assert out =~ "AIUR_GATEWAY_MODE: 0\n"
     # --test is consumed by the shim, never handed to the engine/release.
     refute out =~ "ENGINE_ARGS: --test"
     assert File.exists?(Path.join([home, ".aiur", "logs", "old-session"]))
     refute out =~ "agent IR sandbox"
   end
 
+  test "agent workspace refuses test3 before launch" do
+    root = fake_repo()
+    trace = engine_trace(root)
+    mise = fake_mise()
+
+    {out, 64} =
+      run_shim(["--test3"], [
+        {"AIUR_REPO_ROOT", root},
+        {"AIUR_ENGINE_TRACE", trace},
+        {"AIUR_SKIP_BUILD", "1"},
+        {"TMUX", nil},
+        {"AIUR_MISE_BIN", mise},
+        {"AIUR_AGENT_WORKSPACE", root}
+      ])
+
+    assert out =~ "manual --test runs are blocked inside agent workspaces"
+    refute File.exists?(trace)
+  end
+
+  @tag :manual_sandbox_reset
   test "--test3 resets the blocker sandbox then runs, stripping the flag" do
     root = fake_repo()
     home = sandbox_home()
     mise = fake_mise()
+    engine = Path.join([root, "packaging", "npm", "aiur-cli", "libexec", "aiur-engine.sh"])
+    File.write!(engine, File.read!(engine) <> "\necho \"AIUR_DEV_TEST_STATE_DIR: ${AIUR_DEV_TEST_STATE_DIR:-}\"\n")
 
     {out, 0} =
       run_shim(["--test3"], [
@@ -294,13 +321,28 @@ defmodule ScriptsAiurdevRestartTest do
 
     assert out =~ "mix aiur.test.reset"
     assert out =~ "--allow-remote"
+    assert out =~ "MISE_AIUR_DEV_TEST_TICKET_IDS: 99,100,101"
+    assert out =~ ~r/^MISE_AIUR_GITHUB_BUDGET_DIR: \/.*aiur-test-budget\.[^\/]+$/m
+    assert out =~ ~r/^MISE_AIUR_DEV_TEST_RUN_ID: aiur-test-budget\.[^\/]+$/m
+    assert out =~ ~r/^MISE_AIUR_DEV_TEST_STATE_DIR: \/.*aiur-test-state\.[^\/]+$/m
     assert out =~ "AIUR_DEV_TEST_TICKET_IDS: 99,100,101"
+    assert out =~ ~r/^AIUR_GITHUB_BUDGET_DIR: \/.*aiur-test-budget\.[^\/]+$/m
+    assert out =~ ~r/^AIUR_DEV_TEST_STATE_DIR: \/.*aiur-test-state\.[^\/]+$/m
+    [_, budget_dir] = Regex.run(~r/^AIUR_GITHUB_BUDGET_DIR: (.+)$/m, out)
+    [_, state_dir] = Regex.run(~r/^AIUR_DEV_TEST_STATE_DIR: (.+)$/m, out)
+
+    on_exit(fn ->
+      Aiur.TestCleanup.rm_rf!(budget_dir)
+      Aiur.TestCleanup.rm_rf!(state_dir)
+    end)
+
     refute out =~ "--single"
     refute out =~ "ENGINE_ARGS: --test3"
     assert File.exists?(Path.join([home, ".aiur", "logs", "old-session"]))
     refute out =~ "agent IR sandbox"
   end
 
+  @tag :manual_sandbox_reset
   test "test launch refuses missing pinned IDs before clearing logs or stopping the daemon" do
     root = fake_repo()
     home = sandbox_home()
@@ -320,6 +362,7 @@ defmodule ScriptsAiurdevRestartTest do
     assert File.exists?(Path.join([home, ".aiur", "logs", "old-session"]))
   end
 
+  @tag :manual_sandbox_reset
   test "test launch refuses malformed pinned IDs before resetting tickets" do
     root = fake_repo()
     home = sandbox_home()

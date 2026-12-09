@@ -31,8 +31,57 @@ defmodule Aiur.ExecutorAttention.CLITest do
     assert ExecutorWakeInbox.pending() == []
   end
 
-  test "executor-wait renders initial sync only on backfilled wakes" do
+  test "executor-wait can defer acknowledgement and redeliver the same batch" do
     start_supervised!({ExecutorWakeInbox, debounce_ms: 0})
+    :ok = ExecutorWakeInbox.enqueue(wake_record(1, "5966", "ticket.5966.pr.opened", "ticket.pr.opened"))
+
+    first = capture_io(fn -> AgentControlCLI.executor_wait(timeout_ms: 500, json: true, defer_ack: true, as: "deferred") end)
+    assert first =~ ~s("ack":"deferred")
+    assert first =~ ~s("max_wake_id":1)
+    assert ExecutorWakeInbox.cursor() == 0
+
+    second = capture_io(fn -> AgentControlCLI.executor_wait(timeout_ms: 500, json: true, defer_ack: true, as: "deferred") end)
+    assert second =~ ~s("wake_id":1)
+    assert second =~ "__AIUR_CONTROL_EXIT__:0"
+    assert ExecutorWakeInbox.cursor() == 0
+  end
+
+  test "executor-wait acknowledges through the requested id before waiting" do
+    start_supervised!({ExecutorWakeInbox, debounce_ms: 0})
+    :ok = ExecutorWakeInbox.enqueue(wake_record(1, "first", "ticket.1.pr.opened", "ticket.pr.opened"))
+    :ok = ExecutorWakeInbox.enqueue(wake_record(2, "second", "ticket.2.pr.opened", "ticket.pr.opened"))
+    send(Process.whereis(ExecutorWakeInbox), :flush)
+    _ = :sys.get_state(ExecutorWakeInbox)
+
+    output = capture_io(fn -> AgentControlCLI.executor_wait(timeout_ms: 500, json: true, ack_through: 1, defer_ack: true, as: "ack-through") end)
+
+    assert output =~ ~s("wake_id":2)
+    assert output =~ ~s("max_wake_id":2)
+    assert ExecutorWakeInbox.cursor() == 1
+  end
+
+  test "executor-wait reports a superseded deferred wait without consuming" do
+    start_supervised!({ExecutorWakeInbox, debounce_ms: 0})
+
+    first = Task.async(fn -> capture_io(fn -> AgentControlCLI.executor_wait(timeout_ms: 5_000, json: true, defer_ack: true, as: "replaceable") end) end)
+    await_executor_wait(first.pid)
+
+    second = Task.async(fn -> capture_io(fn -> AgentControlCLI.executor_wait(timeout_ms: 5_000, json: true, defer_ack: true, as: "replaceable") end) end)
+    await_executor_wait(second.pid)
+
+    assert Task.await(first) =~ ~s("status":"superseded")
+    :ok = ExecutorWakeInbox.enqueue(wake_record(1, "5966", "ticket.5966.pr.opened", "ticket.pr.opened"))
+    second_output = Task.await(second)
+
+    assert second_output =~ ~s("ack":"deferred")
+    assert second_output =~ "__AIUR_CONTROL_EXIT__:0"
+    assert ExecutorWakeInbox.cursor() == 0
+  end
+
+  test "executor-wait renders initial sync only on backfilled wakes" do
+    # Wait and pending read only flushed wakes; a 0 ms flush could journal the first spooled
+    # wake alone (#8248). With no flush before the wait expires, that expiry flushes both.
+    start_supervised!({ExecutorWakeInbox, debounce_ms: 60_000})
 
     backfill =
       wake_record(1, "42", "ticket.42.pr.ready_for_review", "ticket.pr.ready_for_review")
@@ -190,7 +239,7 @@ defmodule Aiur.ExecutorAttention.CLITest do
   end
 
   defp await_executor_wait(pid) do
-    if Enum.any?(:sys.get_state(ExecutorWakeInbox).waiters, fn {{waiter, _tag}, _} -> waiter == pid end),
+    if Enum.any?(:sys.get_state(ExecutorWakeInbox).waiters, fn {_key, waiter} -> elem(waiter.from, 0) == pid end),
       do: :ok,
       else: await_executor_wait(pid)
   end
@@ -234,7 +283,9 @@ defmodule Aiur.ExecutorAttention.CLITest do
   end
 
   test "executor-fast-forward acknowledges an externally covered wake prefix" do
-    start_supervised!({ExecutorWakeInbox, debounce_ms: 0})
+    # No timer flush: fast-forward flushes first, and that call is ordered after every spooled
+    # enqueue cast from this process (#8248), so all three wakes are journaled when it runs.
+    start_supervised!({ExecutorWakeInbox, debounce_ms: 60_000})
 
     for id <- 1..3 do
       now = DateTime.utc_now() |> DateTime.to_iso8601()
@@ -252,13 +303,47 @@ defmodule Aiur.ExecutorAttention.CLITest do
         })
     end
 
-    Process.sleep(20)
-    assert length(ExecutorWakeInbox.pending()) == 3
-
     output = capture_io(fn -> AgentControlCLI.executor_fast_forward(2, as: "covered-window") end)
 
     assert output =~ "FAST-FORWARDED from=0 through=2 acknowledged=2 pending=1"
     assert output =~ "__AIUR_CONTROL_EXIT__:0"
     assert Enum.map(ExecutorWakeInbox.pending(), & &1["wake_id"]) == [3]
+  end
+
+  test "executor-wait returns an aged open blocking Decision that no event backs (#4567)" do
+    start_supervised!({ExecutorWakeInbox, debounce_ms: 0})
+
+    {:ok, decision} =
+      Aiur.DecisionValidation.normalize(
+        %{
+          "question" => "Defer composed pixels?",
+          "blocking" => true,
+          "authority" => "human_required",
+          "context" => %{"authority_basis" => "security"},
+          "source_id" => "aged"
+        },
+        ticket: %{identifier: "3141", title: "Renderer", url: nil},
+        source: %{agent_id: "codex", session_id: "s-1", event_id: nil},
+        now: DateTime.add(DateTime.utc_now(), -20 * 60, :second)
+      )
+
+    opts = [
+      decisions_fun: fn -> {:ok, [decision]} end,
+      gates_fun: fn _ticket -> 0 end,
+      condition_states_fun: fn topics -> Map.new(topics, &{&1, :unknown}) end,
+      alert_fun: fn _topic, _opts -> :ok end
+    ]
+
+    # The listener serves the backstop; its timer stays off so only the wait drives the ladder.
+    start_supervised!({Aiur.ExecutorListener, patterns: [], reconcile?: false, escalation_interval_ms: :infinity, escalation: opts})
+
+    output = capture_io(fn -> AgentControlCLI.executor_wait(timeout_ms: 2_000) end)
+
+    assert output =~ ~r/^WAKE ticket.3141.agent.attention.operator-decision ticket=3141 .* decision=#{decision.decision_id} gates=0/m
+    assert output =~ "__AIUR_CONTROL_EXIT__:0"
+    assert ExecutorWakeInbox.pending() == []
+
+    # Surfaced once; the next wait inside 15 minutes is quiet again.
+    assert capture_io(fn -> AgentControlCLI.executor_wait(timeout_ms: 50) end) =~ "NO-WAKES"
   end
 end

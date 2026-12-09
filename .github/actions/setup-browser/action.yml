@@ -11,7 +11,7 @@ runs:
         cache-dependency-path: src/browser/package-lock.json
     - name: Install fixture build tools
       shell: bash
-      run: apt-get update && apt-get install -y --no-install-recommends build-essential
+      run: bash scripts/retry-apt.sh sh -c 'apt-get update && apt-get install -y --no-install-recommends build-essential'
     - name: Set up Elixir
       uses: ./.github/actions/setup-elixir
     - name: Cache Playwright browser
@@ -19,11 +19,7 @@ runs:
       with:
         path: ~/.cache/ms-playwright
         key: ${{ runner.os }}-playwright-${{ hashFiles('src/browser/package-lock.json') }}
-    - name: Install browser harness dependencies
-      working-directory: src/browser
-      shell: bash
-      run: npm ci
     - name: Install Chromium
       working-directory: src/browser
       shell: bash
-      run: npx playwright install --with-deps chromium
+      run: bash ../../scripts/retry-apt.sh npx playwright install --with-deps chromium

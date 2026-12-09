@@ -38,8 +38,8 @@ defmodule Aiur.Events.GithubCommentsPollerTest do
                request_fun: request_fun
              )
 
-    assert_receive {:requested, issue_comments_url}, 1000
     assert_receive {:requested, pulls_url}, 1000
+    assert_receive {:requested, issue_comments_url}, 1000
     refute_receive {:requested, _url}, 100
 
     assert String.contains?(issue_comments_url, fixture_value0)
@@ -82,6 +82,8 @@ defmodule Aiur.Events.GithubCommentsPollerTest do
                request_fun: request_fun
              )
 
+    assert_receive {:requested, %{url: pulls_url}}, 1000
+    assert String.contains?(pulls_url, "/pulls?")
     assert_receive {:requested, %{url: issue_comments_url}}, 1000
     assert String.contains?(issue_comments_url, fixture_value0)
   end
@@ -369,9 +371,8 @@ defmodule Aiur.Events.GithubCommentsPollerTest do
 
     request_fun = fn %{url: url} ->
       cond do
-        # A watched PR's target IS its PR number, so issue/PR-conversation
-        # comments are both fetched against /issues/123/comments.
         String.contains?(url, "/issues/123/comments?") ->
+          send(parent, :watched_pr_conversation_read)
           {:ok, %{status: 200, body: []}}
 
         # The PR object is supplied, so the poller must NOT branch-derive.
@@ -423,6 +424,8 @@ defmodule Aiur.Events.GithubCommentsPollerTest do
                    500
 
     refute_receive {:unexpected_pull_request_lookup, _url}, 100
+    assert_received :watched_pr_conversation_read
+    refute_received :watched_pr_conversation_read
     stop_codeowners(codeowners)
   end
 

@@ -16,7 +16,7 @@ permissions:
 
 jobs:
   build-and-test:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     defaults:
       run:
         working-directory: packages/aiur-contracts
@@ -30,3 +30,5 @@ jobs:
       - run: npm ci
       - run: npm run check
       - run: npm test
+      - name: Verify the package can be packed
+        run: npm pack --dry-run --json

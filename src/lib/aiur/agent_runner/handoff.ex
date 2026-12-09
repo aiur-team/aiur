@@ -1,13 +1,11 @@
 defmodule Aiur.AgentRunner.Handoff do
   @moduledoc "Runner barrier and continuation for a daemon handoff."
 
+  alias Aiur.AgentRunner.Handoff.InDaemon
   alias Aiur.AgentRunner.Handoff.ProviderState, as: AppHandoff
   alias Aiur.AgentRunner.{SessionLifecycle, TurnLoop}
   alias Aiur.AppServer.ProviderTurnLedger
   alias Aiur.AppServer.RelayPort
-  alias Aiur.Claude.DisplayTailer
-  alias Aiur.Claude.Repl.Adoption, as: ReplAdoption
-  alias Aiur.Claude.Repl.HookTurn
   alias Aiur.Workspace.Ownership.Adoption
   alias Aiur.Workspace.WipPreservation
 
@@ -22,6 +20,33 @@ defmodule Aiur.AgentRunner.Handoff do
   @spec abort(pid()) :: :ok
   def abort(pid) do
     send(pid, :handoff_abort)
+    :ok
+  end
+
+  @doc false
+  @spec abort_all([pid()], timeout()) :: :ok
+  def abort_all(pids, timeout \\ 5_000) do
+    pending =
+      Enum.map(pids, fn pid ->
+        ref = make_ref()
+        monitor = Process.monitor(pid)
+        send(pid, {:handoff_abort, self(), ref})
+        {pid, ref, monitor}
+      end)
+
+    deadline = System.monotonic_time(:millisecond) + timeout
+
+    Enum.each(pending, fn {pid, ref, monitor} ->
+      remaining = max(deadline - System.monotonic_time(:millisecond), 0)
+
+      receive do
+        {:handoff_aborted, ^ref} -> Process.demonitor(monitor, [:flush])
+        {:DOWN, ^monitor, :process, ^pid, _reason} -> :ok
+      after
+        remaining -> Process.demonitor(monitor, [:flush])
+      end
+    end)
+
     :ok
   end
 
@@ -52,30 +77,56 @@ defmodule Aiur.AgentRunner.Handoff do
   end
 
   @doc false
-  @spec before_turn(map(), map()) :: :ok
+  @spec before_turn(map(), map()) :: map()
   def before_turn(session, context) do
     Process.put(:handoff_turn_context, context)
 
     receive do
-      :handoff_hold -> Process.put(:handoff_hold, true)
-      :handoff_abort -> Process.delete(:handoff_hold)
+      :handoff_hold ->
+        Process.put(:handoff_hold, true)
+
+      :handoff_abort ->
+        Process.delete(:handoff_hold)
+
+      {:handoff_abort, from, ref} ->
+        Process.delete(:handoff_hold)
+        send(from, {:handoff_aborted, ref})
     after
       0 -> :ok
     end
 
     if Process.get(:handoff_hold) do
       receive do
-        {:handoff_snapshot, from, ref} -> capture(session, nil, from, ref)
-        :handoff_abort -> Process.delete(:handoff_hold)
-      end
-    end
+        {:handoff_snapshot, from, ref} ->
+          capture(session, nil, from, ref)
 
-    :ok
+        :handoff_abort ->
+          Process.delete(:handoff_hold)
+          session
+
+        {:handoff_abort, from, ref} ->
+          Process.delete(:handoff_hold)
+          send(from, {:handoff_aborted, ref})
+          session
+      end
+    else
+      session
+    end
   end
 
   @doc false
   @spec active_resume?() :: boolean()
   def active_resume?, do: match?(%{"turn_state" => state} when is_binary(state), Process.get(:handoff_resume)) and not is_nil(decode(Process.get(:handoff_resume)["turn_state"]))
+
+  @doc """
+  Honor a daemon handoff hold at an in-turn safe checkpoint.
+
+  Backends whose provider runs inside the daemon process cannot reach
+  `before_turn/2` while a turn is in flight, so their run loop calls this at a
+  step boundary. See `Aiur.AgentRunner.Handoff.InDaemon`.
+  """
+  @spec mid_turn_checkpoint(map(), map() | nil) :: :continue
+  defdelegate mid_turn_checkpoint(session, state), to: InDaemon, as: :checkpoint
 
   @doc false
   @spec turn_prompt(map()) :: {String.t(), list()}
@@ -87,70 +138,115 @@ defmodule Aiur.AgentRunner.Handoff do
       WipPreservation.with_pending_notices(
         context.workspace,
         context.issue.identifier,
-        TurnLoop.build_turn_prompt(context.issue, context.workspace, context.opts, context.turn_number, context.max_turns)
+        TurnLoop.build_turn_prompt(context.issue, context.workspace, Keyword.delete(context.opts, :pending_overrides), context.turn_number, context.max_turns)
       )
+      |> then(fn {prompt, notices} -> {Aiur.Commands.render_pending_overrides(context.opts) <> prompt, notices} end)
     end
   end
 
-  @doc false
-  @spec capture(map(), map() | nil, pid(), reference()) :: no_return()
+  @doc "Park the runner for the new daemon; on abort return the live session so the caller resumes its own loop."
+  @spec capture(map(), map() | nil, pid(), reference()) :: map()
   def capture(session, state, from, ref) do
     context = Process.get(:handoff_turn_context, %{})
-    {transport, frames} = detach(session)
-    fallback_reason = if transport["kind"] in ["direct", "unsupported"], do: if(session[:worker_host] || context[:worker_host], do: "remote_worker", else: "relay_protocol")
+    {transport, frames} = detach(session, state)
+    fallback_reason = fallback_reason(transport, session, context)
 
     record = %{
       "backend" => Map.get(session, :backend, "unknown"),
       "fallback_reason" => fallback_reason,
       "workspace" => Map.get(session, :workspace) || context[:workspace],
       "session_state" => encode(session),
-      "turn_state" => encode(state),
+      "turn_state" => encode(turn_state(transport, state)),
       "turn_context" => encode(context),
       "queued_frames" => encode(frames),
-      "display_state" => encode(display_state()),
+      "display_state" => encode(display_state(session)),
       "transport" => transport
     }
 
     Process.put(:handoff_detached, is_nil(fallback_reason))
     send(from, {ref, {:ok, record}})
-    park(record)
+    park(record, session)
   end
 
-  defp display_state do
+  # An in-daemon backend's conversation lives in the run loop's own state, which
+  # carries the resolved provider config — and its API key. Only the sanitized
+  # conversation in the transport travels; the successor re-resolves credentials.
+  defp turn_state(%{"kind" => "in_daemon"}, _state), do: nil
+  defp turn_state(_transport, state), do: state
+
+  defp fallback_reason(%{"kind" => kind}, session, context) when kind in ["direct", "unsupported"] do
+    if session[:worker_host] || context[:worker_host], do: "remote_worker", else: "relay_protocol"
+  end
+
+  defp fallback_reason(%{"kind" => "in_daemon_failed"}, _session, _context), do: "session_unavailable"
+  defp fallback_reason(_transport, _session, _context), do: nil
+
+  defp display_state(session) do
     case Process.get(:handoff_display_tailer) do
-      pid when is_pid(pid) -> DisplayTailer.handoff_state(pid)
+      pid when is_pid(pid) -> Aiur.CodingAgent.display_tailer(session.backend).handoff_state(pid)
       _ -> nil
     end
   catch
     :exit, _ -> nil
   end
 
-  defp park(record) do
+  defp park(record, original_session) do
     receive do
       :handoff_abort ->
-        if record["fallback_reason"], do: exit(:normal)
-        generation = record["transport"]["generation"] || 0
+        resume_parked(record, original_session, nil)
 
-        case attach(record, generation + 1) do
-          {:ok, session} -> Aiur.CodingAgent.stop_session(session)
-          _ -> :ok
-        end
-
-        exit(:normal)
+      {:handoff_abort, from, ref} ->
+        resume_parked(record, original_session, {from, ref})
 
       {:handoff_snapshot, from, ref} ->
         send(from, {ref, {:ok, record}})
-        park(record)
+        park(record, original_session)
     end
   end
 
-  defp detach(%{port: port}) when is_pid(port) do
+  defp resume_parked(record, original_session, acknowledgment) do
+    resumed = resumed_session(record, original_session)
+
+    Process.put(:handoff_detached, false)
+    Process.delete(:handoff_hold)
+
+    case acknowledgment do
+      {from, ref} -> send(from, {:handoff_aborted, ref})
+      nil -> :ok
+    end
+
+    resumed
+  end
+
+  # A fallback, a REPL pane and an in-daemon session all keep the session the
+  # aborted handoff never released; only a relay is re-attached.
+  defp resumed_session(%{"fallback_reason" => reason}, original_session) when not is_nil(reason),
+    do: original_session
+
+  defp resumed_session(%{"transport" => %{"kind" => "repl"}} = record, original_session) do
+    Enum.each(decode(record["queued_frames"]), &send(self(), {:claude_hook, original_session.identifier, &1}))
+    original_session
+  end
+
+  defp resumed_session(%{"transport" => %{"kind" => "in_daemon"}}, original_session),
+    do: original_session
+
+  defp resumed_session(record, _original_session) do
+    generation = record["transport"]["generation"] || 0
+
+    case attach(record, generation + 1) do
+      {:ok, session} -> session
+      _ -> exit(:handoff_abort_restore_failed)
+    end
+  end
+
+  defp detach(%{port: port} = _session, _state) when is_pid(port) do
     metadata = RelayPort.call(port, :detach)
     transport = metadata |> Map.new(fn {key, value} -> {to_string(key), value} end) |> Map.merge(%{"kind" => "relay", "protocol" => 1})
     {transport, drain_frames(port, [])}
   end
 
-  defp detach(%{port: port}) when is_port(port) do
+  defp detach(%{port: port}, _state) when is_port(port) do
     pid =
       case Port.info(port, :os_pid) do
         {:os_pid, pid} -> pid
@@ -160,20 +256,30 @@ defmodule Aiur.AgentRunner.Handoff do
     {%{"kind" => "direct", "os_pid" => pid}, []}
   end
 
-  defp detach(%{pane_id: pane} = session) do
+  defp detach(%{pane_id: pane} = session, _state) do
     cursor = Aiur.SessionHandle.hook_cursor(session.identifier)
 
     {%{
        "kind" => "repl",
        "pane_id" => pane,
-       "socket" => ReplAdoption.socket_name(session),
+       "socket" => Aiur.CodingAgent.adapter("claude-repl").handoff_socket_name(session),
        "hook_spool_offset" => cursor["offset"],
        "os_pid" => session[:os_pid],
        "process_group_id" => session[:process_group_id]
      }, drain_hooks(session.identifier, [])}
   end
 
-  defp detach(session), do: {%{"kind" => "unsupported", "os_pid" => session[:os_pid]}, []}
+  # An in-daemon provider (in-process HTTP) has no child process to re-attach to:
+  # its adapter serializes the conversation instead. `state` is the run loop's
+  # in-flight state when the handoff lands mid-turn, `nil` at a turn boundary.
+  defp detach(%{backend: backend} = session, state) when is_binary(backend) do
+    case InDaemon.detach(session, state) do
+      {:ok, transport} -> {transport, []}
+      :unsupported -> {%{"kind" => "unsupported", "os_pid" => session[:os_pid]}, []}
+    end
+  end
+
+  defp detach(session, _state), do: {%{"kind" => "unsupported", "os_pid" => session[:os_pid]}, []}
 
   defp drain_hooks(identifier, acc) do
     receive do
@@ -198,12 +304,16 @@ defmodule Aiur.AgentRunner.Handoff do
     issue = context.issue
     workspace = context.workspace
     ownership_opts = Keyword.merge(opts, issue_id: issue.id, orchestrator: recipient, orchestrator_name: registered_name(recipient), worker_host: nil)
+    # An in-daemon adapter needs the original session options to resolve
+    # credentials and config for the restored session; they travel in the
+    # record's turn context and the options given here win over that copy.
+    session_opts = Keyword.merge(Enum.reject(context.opts || [], fn {_key, value} -> is_nil(value) end), opts)
 
     with {:ok, lease} <- Adoption.adopt(issue.identifier, workspace, ownership_opts),
-         {:ok, session} <- attach(record, generation) do
+         {:ok, session} <- attach(record, generation, session_opts) do
+      :ok = Aiur.AgentRunner.maybe_attach_issue_log(issue)
       session = AppHandoff.restore_session(session, issue)
-      opts = Keyword.merge(Enum.reject(context.opts || [], fn {_key, value} -> is_nil(value) end), opts)
-      opts = Keyword.put(opts, :workspace_ownership, lease)
+      opts = Keyword.put(session_opts, :workspace_ownership, lease)
       Process.put(:handoff_resume, record)
       opts = Keyword.put(opts, :run_turn, &resume_turn/4)
 
@@ -221,7 +331,7 @@ defmodule Aiur.AgentRunner.Handoff do
           recipient,
           opts,
           Keyword.get(opts, :issue_state_fetcher, &Aiur.Tracker.fetch_issue_states_by_ids/1),
-          Keyword.get(opts, :orchestrator, Aiur.Orchestrator),
+          Keyword.get(opts, :orchestrator, Aiur.Project.whereis(Aiur.Orchestrator)),
           nil,
           context.turn_number,
           context.max_turns
@@ -260,8 +370,12 @@ defmodule Aiur.AgentRunner.Handoff do
 
   @doc false
   @spec attach(map(), pos_integer()) :: {:ok, map()} | {:error, term()}
-  def attach(%{"transport" => %{"kind" => "relay"} = transport} = record, generation) do
-    with {:ok, port} <- RelayPort.attach(transport["directory"], generation, transport["acked_offset"]) do
+  def attach(record, generation), do: attach(record, generation, [])
+
+  @doc false
+  @spec attach(map(), pos_integer(), keyword()) :: {:ok, map()} | {:error, term()}
+  def attach(%{"transport" => %{"kind" => "relay"} = transport} = record, generation, _opts) do
+    with {:ok, port} <- RelayPort.attach(transport["directory"], generation, transport["acked_offset"], actor_meta(record)) do
       session = decode(record["session_state"]) |> Map.put(:port, port)
       session = restore_provider_store(session, decode(record["turn_state"]))
       Process.put(:handoff_replay_frames, decode(record["queued_frames"]))
@@ -269,12 +383,26 @@ defmodule Aiur.AgentRunner.Handoff do
     end
   end
 
-  def attach(%{"transport" => %{"kind" => "repl", "socket" => socket}} = record, _generation) do
+  def attach(%{"transport" => %{"kind" => "repl", "socket" => socket}} = record, _generation, _opts) do
     session = decode(record["session_state"])
 
-    with {:ok, session} <- ReplAdoption.rebind(session, socket) do
+    with {:ok, session} <- Aiur.CodingAgent.adapter("claude-repl").restore_handoff_transport(session, socket, actor_meta(record)) do
       Enum.each(decode(record["queued_frames"]), &send(self(), {:claude_hook, session.identifier, &1}))
       {:ok, session}
+    end
+  end
+
+  # An in-daemon session cannot be re-attached to: the successor daemon starts a
+  # fresh provider session from the adapter's saved conversation.
+  def attach(%{"transport" => %{"kind" => "in_daemon"}} = record, _generation, opts),
+    do: InDaemon.attach(record, opts)
+
+  # Fresh launches register their root with its ticket; an adopted root must too,
+  # or run telemetry cannot attribute it and analytics reads an idle fleet (#4829).
+  defp actor_meta(record) do
+    case record["turn_context"] && decode(record["turn_context"]) do
+      %{issue: %{identifier: ticket}} when is_binary(ticket) -> [ticket: ticket, backend: record["backend"], worker_host: nil, remote: false]
+      _other -> []
     end
   end
 
@@ -288,15 +416,30 @@ defmodule Aiur.AgentRunner.Handoff do
 
   defp resume_turn(session, prompt, issue, opts) do
     case Process.delete(:handoff_resume) do
-      nil -> Aiur.CodingAgent.run_turn(session, prompt, issue, opts)
-      %{"turn_state" => encoded} = record -> resume_active_turn(session, decode(encoded), record, prompt, issue, opts)
+      nil ->
+        Aiur.CodingAgent.run_turn(session, prompt, issue, opts)
+
+      %{"transport" => %{"kind" => "in_daemon"}} = record ->
+        resume_in_daemon_turn(session, record, prompt, issue, opts)
+
+      %{"turn_state" => encoded} = record ->
+        resume_active_turn(session, decode(encoded), record, prompt, issue, opts)
     end
+  end
+
+  # A mid-turn snapshot resumes that turn: the restored conversation already
+  # holds its prompt and tool results, so re-running the cold-start prompt would
+  # duplicate the brief. A turn-boundary snapshot starts the next turn normally.
+  defp resume_in_daemon_turn(session, record, prompt, issue, opts) do
+    if InDaemon.interrupted?(record),
+      do: InDaemon.resume_turn(session, record, opts),
+      else: Aiur.CodingAgent.run_turn(session, prompt, issue, opts)
   end
 
   defp resume_active_turn(session, nil, _record, prompt, issue, opts), do: Aiur.CodingAgent.run_turn(session, prompt, issue, opts)
 
   defp resume_active_turn(%{backend: "claude-repl"} = session, state, record, _prompt, _issue, opts) do
-    HookTurn.adopt(session, state, record["transport"]["hook_spool_offset"], opts)
+    Aiur.CodingAgent.adapter("claude-repl").adopt_handoff_turn(session, state, record["transport"]["hook_spool_offset"], opts)
   end
 
   defp resume_active_turn(session, state, _record, _prompt, _issue, opts) do
@@ -315,8 +458,16 @@ defmodule Aiur.AgentRunner.Handoff do
   @doc false
   @spec decode(String.t()) :: term()
   def decode(term) do
-    load_snapshot_atoms()
-    term |> Base.decode64!() |> :erlang.binary_to_term([:safe])
+    binary = Base.decode64!(term)
+
+    try do
+      :erlang.binary_to_term(binary, [:safe])
+    rescue
+      # [:safe] refuses atoms not yet created; load modules only then, since loading them all can outlast the abort budget.
+      ArgumentError ->
+        load_snapshot_atoms()
+        :erlang.binary_to_term(binary, [:safe])
+    end
   end
 
   # Early boot has not loaded provider modules whose private state atoms the snapshot carries.

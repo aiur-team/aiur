@@ -51,6 +51,14 @@ defmodule Aiur.BuildQueue.PlannerTest do
     assert {[%{state: :promoted, verdict: :waiting}], [{:begin_withdraw, "1"}]} = Planner.plan(input)
   end
 
+  test "delayed fresh observation adopts pre-existing todo from retained attempt provenance" do
+    input = F.input() |> F.waiting() |> F.update_observation(labels: ~w(agent:queued agent:todo))
+    attempt = F.intent(input, :mark, target_labels: ~w(agent:queued), preexisting_todo?: true, outcome: :ok)
+    input = %{input | intents: [List.last(attempt.intents)]}
+
+    assert {[%{state: :promoted, verdict: :waiting}], [{:begin_withdraw, "1"}]} = Planner.plan(input)
+  end
+
   test "manual todo after a queue marker write remains an explicit promotion" do
     input = F.input() |> F.waiting() |> F.update_observation(labels: ~w(agent:queued agent:todo))
     input = F.intent(input, :mark, target_labels: ~w(agent:queued), preexisting_todo?: false, outcome: :ok)
@@ -58,11 +66,39 @@ defmodule Aiur.BuildQueue.PlannerTest do
     assert {[%{state: :overridden}], [{:mark_override, "1"}]} = Planner.plan(input)
   end
 
+  test "observation older than the queue's own todo withdrawal is not a manual promotion" do
+    # Mark intents have aged out of the reconcile window; only the newer withdraw remains.
+    input = F.input() |> F.waiting() |> F.update_observation(labels: ~w(agent:queued agent:todo), observed_at_ms: 9_500)
+    withdrawn = F.intent(input, :withdraw, target_labels: ~w(agent:queued), recorded_at_ms: 9_800)
+    assert {[%{state: :unknown, reason: :awaiting_withdrawal_observation}], []} = Planner.plan(withdrawn)
+
+    for changes <- [[recorded_at_ms: 9_400], [outcome: {:error, :denied}], [target_labels: ~w(agent:queued agent:todo)]] do
+      assert {[%{state: :overridden}], [{:mark_override, "1"}]} = input |> F.intent(:withdraw, Keyword.merge([target_labels: ~w(agent:queued), recorded_at_ms: 9_800], changes)) |> Planner.plan()
+    end
+  end
+
   test "external removal holds once and matching withdrawal intent permits management" do
     input = F.input() |> F.update_item(promoted_at: DateTime.from_unix!(9_000, :millisecond))
     assert {[%{state: :held, reason: :external}], [{:mark_external_hold, "1"}]} = Planner.plan(input)
     assert {[%{state: :held}], []} = input |> F.update_item(hold: :external) |> Planner.plan()
     assert {[%{state: :ready}], [{:promote, "1"}]} = input |> F.intent(:withdraw) |> Planner.plan()
+  end
+
+  test "pausing a queue-promoted ticket is a parking hold, not a sticky external hold" do
+    promoted = F.input() |> F.promoted()
+    paused = promoted |> F.update_item(promoted_at: DateTime.from_unix!(9_000, :millisecond)) |> F.update_observation(labels: ~w(agent:queued agent:paused))
+    assert {[%{state: :held, reason: :parked_marker}], []} = Planner.plan(paused)
+
+    assert {[%{state: :promoted}], []} = Planner.plan(promoted)
+  end
+
+  test "restoring todo clears an external hold on a queue-promoted ticket" do
+    held = F.input() |> F.promoted() |> F.update_item(hold: :external)
+    actions = [{:clear_external_hold, "1"}]
+    assert {[%{state: :promoted}], ^actions} = Planner.plan(held)
+    assert {[%{state: :promoted}], []} = held |> F.apply_actions(actions) |> Planner.plan()
+
+    assert {[%{state: :held, reason: :operator}], []} = held |> F.update_item(hold: :operator) |> Planner.plan()
   end
 
   test "withdrawal requires a hold, unclaimed proof and fresh evidence; unavailable retains hold" do
@@ -124,7 +160,12 @@ defmodule Aiur.BuildQueue.PlannerTest do
 
   test "marker removal, closure, claims and saved overrides take precedence" do
     input = F.input() |> F.waiting() |> F.promoted()
-    assert {[%{state: :removed}], [{:dequeue, "1"}]} = input |> F.update_observation(labels: []) |> Planner.plan()
+    unmarked = F.update_observation(input, labels: [])
+    assert {[%{state: :unknown, reason: :marker_missing}], []} = Planner.plan(unmarked)
+    missed_before = %{unmarked | opts: Keyword.put(unmarked.opts, :marker_misses, %{"1" => unmarked.observations["1"].observed_at_ms - 1})}
+    assert {[%{state: :removed}], [{:dequeue, "1"}]} = Planner.plan(missed_before)
+    # A failed closure read carries no labels; it must not dequeue the member (#4819).
+    assert {[%{state: :unknown, reason: :observation_unavailable}], []} = input |> F.update_observation(open?: :unknown, labels: []) |> Planner.plan()
 
     for {reason, state} <- [{"completed", :completed}, {"not_planned", :cancelled}, {"duplicate", :unknown}] do
       expected = if state == :completed, do: [{:unmark, "1"}], else: []
@@ -144,7 +185,7 @@ defmodule Aiur.BuildQueue.PlannerTest do
     end
 
     assert {[%{state: :claimed}], []} = Planner.plan(%{F.input() | claims: %{"1" => :claimed}})
-    assert {[%{state: :overridden}], []} = F.input() |> F.update_item(override: :manual_promotion) |> Planner.plan()
+    assert {[%{state: :held, reason: :parked_marker}], []} = F.input() |> F.update_item(override: :manual_promotion) |> Planner.plan()
   end
 
   test "prerequisites wait, fail with latched attention, or stay unknown on missing and cyclic evidence" do

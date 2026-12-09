@@ -90,20 +90,34 @@ defmodule Aiur.DecisionStoreCase do
       Aiur.TestCleanup.rm_rf!(dir)
     end)
 
-    %{dir: dir}
+    %{dir: dir, original_decision_state_dir: original_override}
   end
 
   def start_store!(dir, opts \\ []) do
-    Application.put_env(:aiur, :decision_state_dir, dir)
-
-    start_opts =
-      Keyword.merge([name: nil, state_dir: dir, filesystem_sync_fun: fn -> :ok end], opts)
-
-    {:ok, pid} = DecisionStore.start_link(start_opts)
+    {:ok, pid} = DecisionStore.start_link(store_opts(dir, opts))
     pid
   end
 
+  # Use instead of start_store! plus an on_exit `alive?`-then-`stop`: a linked store dies
+  # with the test process's :shutdown, so that stop races it and fails with `(EXIT) shutdown` (#7024).
+  # ExUnit stops supervised children before on_exit callbacks run.
+  def start_supervised_store!(dir, opts \\ []) do
+    ExUnit.Callbacks.start_supervised!(Supervisor.child_spec({DecisionStore, store_opts(dir, opts)}, id: make_ref(), restart: :temporary))
+  end
+
+  defp store_opts(dir, opts) do
+    Application.put_env(:aiur, :decision_state_dir, dir)
+    Keyword.merge([name: nil, state_dir: dir, filesystem_sync_fun: fn -> :ok end], opts)
+  end
+
   def request(pid, payload, opts \\ []) do
+    payload =
+      if Map.get(payload, "authority") == "human_required" do
+        Map.update(payload, "context", %{"authority_basis" => "security"}, &Map.put_new(&1, "authority_basis", "security"))
+      else
+        payload
+      end
+
     DecisionStore.request(payload, Keyword.merge([ticket: @ticket, source: @source], opts), pid)
   end
 
@@ -117,6 +131,18 @@ defmodule Aiur.DecisionStoreCase do
       -DateTime.to_unix(decision.created_at, :microsecond),
       decision.decision_id
     }
+  end
+
+  def question_with_identity(question, identity) do
+    suffix =
+      identity
+      |> then(&:crypto.hash(:sha256, &1))
+      |> Base.encode16(case: :lower)
+      |> String.graphemes()
+      |> Enum.chunk_every(2)
+      |> Enum.map_join(" ", &List.to_string/1)
+
+    "#{question} #{suffix}"
   end
 
   def project_attention(pid, payload, opts \\ []) do
@@ -293,6 +319,7 @@ defmodule Aiur.DecisionStoreCase do
           "question" => "Which archival target?",
           "blocking" => false,
           "authority" => "human_required",
+          "context" => %{"authority_basis" => "security"},
           "source_id" => "expired-unanswerable-1"
         },
         ticket: %{@ticket | identifier: "979"},

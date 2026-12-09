@@ -9,11 +9,13 @@ defmodule Aiur.Orchestrator.PushRouting do
 
   require Logger
 
+  alias Aiur.AgentRunner.DeclaredBlockers
   alias Aiur.{Commands, Config, Issue}
   alias Aiur.Events.BranchRefStore
   alias Aiur.Events.GithubKeys
   alias Aiur.Orchestrator.{Dispatcher, GithubBudgetPause, PauseResume, State, TicketTransition}
   alias Aiur.Orchestrator.PushRouting.{AutoResume, ClearedDependency}
+  alias Aiur.Orchestrator.PushRouting.PrBodyEvidence
 
   @doc false
   @spec reconcile_pending_auto_resumes(State.t()) :: State.t()
@@ -31,7 +33,14 @@ defmodule Aiur.Orchestrator.PushRouting do
           :terminal | :removed,
           (Issue.t() -> {:ok, Issue.t()} | {:error, term()})
         ) :: State.t()
-  defdelegate maybe_resume_blockee_on_cleared_dependency(state, blockee, blocker, clearance \\ :terminal, blocked_by_hydrator \\ &Dispatcher.default_blocked_by_hydrator/1), to: ClearedDependency
+  defdelegate maybe_resume_blockee_on_cleared_dependency(
+                state,
+                blockee,
+                blocker,
+                clearance \\ :terminal,
+                blocked_by_hydrator \\ &Dispatcher.default_blocked_by_hydrator/1
+              ),
+              to: ClearedDependency
 
   @doc false
   @spec recheck_cleared_dependency_pauses(
@@ -40,10 +49,16 @@ defmodule Aiur.Orchestrator.PushRouting do
           [term()],
           (Issue.t() -> {:ok, Issue.t()} | {:error, term()})
         ) :: State.t()
-  defdelegate recheck_cleared_dependency_pauses(state, fetch_issue_states_fun, polled_issues \\ [], blocked_by_hydrator \\ &Dispatcher.default_blocked_by_hydrator/1), to: ClearedDependency
+  defdelegate recheck_cleared_dependency_pauses(
+                state,
+                fetch_issue_states_fun,
+                polled_issues \\ [],
+                blocked_by_hydrator \\ &Dispatcher.default_blocked_by_hydrator/1
+              ),
+              to: ClearedDependency
 
   @spec mark_sleeping(String.t()) :: :ok
-  def mark_sleeping(issue_identifier), do: mark_sleeping(Aiur.Orchestrator, issue_identifier)
+  def mark_sleeping(issue_identifier), do: mark_sleeping(Aiur.Project.whereis(Aiur.Orchestrator), issue_identifier)
 
   @spec mark_sleeping(GenServer.server(), String.t()) :: :ok
   def mark_sleeping(server, issue_identifier) when is_binary(issue_identifier) do
@@ -62,7 +77,8 @@ defmodule Aiur.Orchestrator.PushRouting do
   end
 
   @spec maybe_pause_on_request(State.t(), String.t() | integer()) :: State.t()
-  def maybe_pause_on_request(%State{} = state, identifier), do: maybe_pause_on_request(state, identifier, %{})
+  def maybe_pause_on_request(%State{} = state, identifier),
+    do: maybe_pause_on_request(state, identifier, %{})
 
   @spec maybe_pause_on_request(State.t(), String.t() | integer(), map()) :: State.t()
   def maybe_pause_on_request(%State{} = state, identifier, event) do
@@ -90,13 +106,27 @@ defmodule Aiur.Orchestrator.PushRouting do
   defp request_agent_pause(state, running_entry, identifier, event) do
     {running_entry, pause_reason} = prepare_agent_pause(running_entry, event)
 
-    if nonblocking_question_pause?(identifier, pause_reason, event) do
-      state
-    else
-      {_reply, state} = PauseResume.request_pause(state, running_entry, Map.get(running_entry, :issue), pause_reason)
-      state
+    cond do
+      advisory_dependency_pause?(identifier, running_entry, pause_reason) ->
+        state
+
+      nonblocking_question_pause?(identifier, pause_reason, event) ->
+        state
+
+      true ->
+        {_reply, state} = PauseResume.request_pause(state, running_entry, Map.get(running_entry, :issue), pause_reason)
+        state
     end
   end
+
+  # A worker-declared blocker never pauses its worker until the Executor confirms it.
+  defp advisory_dependency_pause?(identifier, %{blocker_pause: %{blocker_identifier: blocker}}, :blocker_dependency) do
+    status = DeclaredBlockers.status(identifier, blocker)
+    if status == "declared", do: DeclaredBlockers.alert(identifier, blocker)
+    status in ["declared", "dismissed"]
+  end
+
+  defp advisory_dependency_pause?(_identifier, _entry, _pause_reason), do: false
 
   defp nonblocking_question_pause?(identifier, :agent_pause_request, event) do
     payload = event_payload(event)
@@ -115,8 +145,13 @@ defmodule Aiur.Orchestrator.PushRouting do
 
   @doc false
   @spec recover_github_budget_pause(State.t(), String.t(), pos_integer(), integer()) :: State.t()
-  def recover_github_budget_pause(%State{} = state, identifier, generation, now_ms \\ System.system_time(:millisecond)),
-    do: GithubBudgetPause.recover_expired(state, identifier, generation, now_ms)
+  def recover_github_budget_pause(
+        %State{} = state,
+        identifier,
+        generation,
+        now_ms \\ System.system_time(:millisecond)
+      ),
+      do: GithubBudgetPause.recover_expired(state, identifier, generation, now_ms)
 
   @doc false
   @spec record_blocker_branch_push(State.t(), String.t() | integer(), map()) :: State.t()
@@ -127,7 +162,14 @@ defmodule Aiur.Orchestrator.PushRouting do
           {:ok, %{} = pending_unblock} ->
             topic = "ticket.#{blocker_identifier}.agent.unblocked"
             unblock_key = topic <> ":" <> pending_unblock.sha
-            AutoResume.resume_and_maybe_ack_unblock(state, blocker_identifier, topic, pending_unblock, unblock_key)
+
+            AutoResume.resume_and_maybe_ack_unblock(
+              state,
+              blocker_identifier,
+              topic,
+              pending_unblock,
+              unblock_key
+            )
 
           {:ok, nil} ->
             state
@@ -140,6 +182,10 @@ defmodule Aiur.Orchestrator.PushRouting do
         state
     end
   end
+
+  @doc false
+  @spec check_pr_body_head(State.t(), String.t() | integer(), map(), keyword()) :: State.t()
+  defdelegate check_pr_body_head(state, identifier, event, opts \\ []), to: PrBodyEvidence, as: :check
 
   @doc false
   @spec validated_unblock_metadata(String.t() | integer(), map()) ::
@@ -174,7 +220,8 @@ defmodule Aiur.Orchestrator.PushRouting do
     TicketTransition.apply_effects(next, effects)
   end
 
-  @spec sleeping_effects(State.t(), String.t() | integer()) :: {State.t(), [Aiur.Orchestrator.Effect.t()]}
+  @spec sleeping_effects(State.t(), String.t() | integer()) ::
+          {State.t(), [Aiur.Orchestrator.Effect.t()]}
   def sleeping_effects(%State{} = state, identifier) do
     case State.find_running_by_identifier(state.running, identifier) do
       running_entry when is_map(running_entry) ->
@@ -192,14 +239,26 @@ defmodule Aiur.Orchestrator.PushRouting do
     end
   end
 
-  @spec maybe_resume_blockees_on_unblocked(State.t(), String.t() | integer(), String.t(), map()) :: State.t()
+  @spec maybe_resume_blockees_on_unblocked(State.t(), String.t() | integer(), String.t(), map()) ::
+          State.t()
   def maybe_resume_blockees_on_unblocked(%State{} = state, blocker_identifier, topic, metadata) do
     unblock_key = topic <> ":" <> metadata.sha
 
     case BranchRefStore.register_unblock(metadata.ref, metadata.sha) do
-      :ready -> AutoResume.resume_and_maybe_ack_unblock(state, blocker_identifier, topic, metadata, unblock_key)
-      :pending -> state
-      :error -> state
+      :ready ->
+        AutoResume.resume_and_maybe_ack_unblock(
+          state,
+          blocker_identifier,
+          topic,
+          metadata,
+          unblock_key
+        )
+
+      :pending ->
+        state
+
+      :error ->
+        state
     end
   end
 
@@ -211,7 +270,10 @@ defmodule Aiur.Orchestrator.PushRouting do
 
     state.running
     |> Map.values()
-    |> Enum.reduce(state, &AutoResume.resume_or_record_merged_blockee(&2, &1, blocker_identifier, topic))
+    |> Enum.reduce(
+      state,
+      &AutoResume.resume_or_record_merged_blockee(&2, &1, blocker_identifier, topic)
+    )
   end
 
   @doc false
@@ -227,17 +289,31 @@ defmodule Aiur.Orchestrator.PushRouting do
 
   defp prepare_agent_pause(entry, event) do
     payload = event_payload(event)
-    blocker_identifier = Map.get(payload, :blocker_identifier) || Map.get(payload, "blocker_identifier")
+
+    blocker_identifier =
+      Map.get(payload, :blocker_identifier) || Map.get(payload, "blocker_identifier")
+
     reason = Map.get(payload, :reason) || Map.get(payload, "reason")
 
     cond do
+      reason in ["operator_decision", :operator_decision] ->
+        prepared =
+          entry
+          |> Map.delete(:blocker_pause)
+          |> clear_budget_pause_context()
+
+        {prepared, :input_required}
+
       reason == "dependency" and (is_binary(blocker_identifier) or is_integer(blocker_identifier)) ->
         generation = Map.get(entry, :blocker_pause_generation, 0) + 1
 
         prepared =
           entry
           |> Map.put(:blocker_pause_generation, generation)
-          |> Map.put(:blocker_pause, %{blocker_identifier: to_string(blocker_identifier), generation: generation})
+          |> Map.put(:blocker_pause, %{
+            blocker_identifier: to_string(blocker_identifier),
+            generation: generation
+          })
           |> clear_budget_pause_context()
 
         {prepared, :blocker_dependency}

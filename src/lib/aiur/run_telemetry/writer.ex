@@ -24,11 +24,12 @@ defmodule Aiur.RunTelemetry.Writer do
 
   require Logger
 
-  alias Aiur.Events.Exchange
+  alias Aiur.Events
   alias Aiur.RunTelemetry
   alias Aiur.RunTelemetry.{FactsCapture, LedgerRetention, Lifecycle, RunContext, Summaries}
   alias Aiur.RunTelemetry.Writer.Encoding
   alias Aiur.RunTelemetry.Writer.Retention, as: WriterRetention
+  alias Aiur.WorkflowStore.Reload
 
   @external_event_patterns Aiur.RunTelemetry.DaemonEvents.patterns()
 
@@ -93,7 +94,7 @@ defmodule Aiur.RunTelemetry.Writer do
   @impl true
   def init(opts) do
     subscribe_external_events()
-    Phoenix.PubSub.subscribe(Aiur.PubSub, "workflow_store:configuration")
+    Phoenix.PubSub.subscribe(Aiur.PubSub, Reload.any_configuration_topic())
 
     path = Keyword.get(opts, :path, RunTelemetry.telemetry_file())
     clock = Keyword.get(opts, :clock, &DateTime.utc_now/0)
@@ -313,7 +314,7 @@ defmodule Aiur.RunTelemetry.Writer do
   end
 
   defp subscribe_external_events do
-    Enum.each(@external_event_patterns, &Exchange.subscribe/1)
+    Enum.each(@external_event_patterns, &Events.subscribe/1)
     :ok
   rescue
     _error -> :ok

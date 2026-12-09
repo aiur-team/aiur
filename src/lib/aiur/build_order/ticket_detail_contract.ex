@@ -15,6 +15,7 @@ defmodule Aiur.BuildOrder.TicketDetail.Failure do
           | :configuration
           | :capacity
           | :evicted
+          | :cache_miss
 
   @type t :: %__MODULE__{kind: kind(), retry_after: pos_integer() | nil}
 
@@ -98,6 +99,7 @@ defmodule Aiur.BuildOrder.TicketDetail.Snapshot do
           identity: TrackerIdentity.t(),
           title: String.t(),
           description: String.t() | nil,
+          author_login: String.t() | nil,
           lifecycle: Lifecycle.t(),
           url: String.t(),
           destinations: Destinations.t() | nil,
@@ -111,6 +113,7 @@ defmodule Aiur.BuildOrder.TicketDetail.Snapshot do
     :identity,
     :title,
     :description,
+    :author_login,
     :lifecycle,
     :url,
     :destinations,

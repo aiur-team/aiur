@@ -7,13 +7,14 @@ defmodule Aiur.DispatcherBlockedByCostSupport do
   import ExUnit.Assertions
   import ExUnit.Callbacks
 
+  alias Aiur.BuildQueue.Hints
   alias Aiur.GitHub.{CycleFetchCache, Issues, OpenIssueSnapshot, Quota, ResourceStore}
   alias Aiur.Issue
   alias Aiur.Orchestrator
-  alias Aiur.Orchestrator.{Dispatcher, State}
+  alias Aiur.Orchestrator.{Dispatcher, Lifecycle, State}
   alias Aiur.Workflow
 
-  @token_cache_key {Aiur.GitHub.Config, :resolved_token}
+  @token_cache_key {Aiur.GitHub.Access.Token, :resolved_token}
   @blocker 53
   @repository_url "https://api.github.com/repos/owner/repo"
   @max_age_ms :timer.minutes(15)
@@ -29,23 +30,58 @@ defmodule Aiur.DispatcherBlockedByCostSupport do
 
       @blocker 53
 
-      setup_all {Aiur.DispatcherBlockedByCostSupport, :suspend_orchestrator}
+      setup {Aiur.DispatcherBlockedByCostSupport, :suspend_orchestrator}
       setup {Aiur.DispatcherBlockedByCostSupport, :github_double}
     end
   end
 
   @doc false
   def suspend_orchestrator(_context) do
-    # Keep the live poller out of the process-owned double until fixture cleanup.
+    # Keep the live poller from making requests through this process-owned
+    # Req.Test stub. Freeze via state replacement rather than :sys.suspend:
+    # ExUnit's on_exit process cannot resume a suspension it did not acquire.
     orchestrator = Process.whereis(Orchestrator)
-    :ok = :sys.suspend(orchestrator)
-    on_exit(fn -> :ok = :sys.resume(orchestrator) end)
+
+    original_state =
+      :sys.replace_state(orchestrator, fn state ->
+        if is_reference(state.tick_timer_ref), do: Process.cancel_timer(state.tick_timer_ref)
+
+        %{
+          state
+          | tick_timer_ref: nil,
+            tick_token: make_ref(),
+            next_poll_due_at_ms: nil,
+            poll_check_in_progress: false,
+            poll_frozen: true
+        }
+      end)
+
+    on_exit(fn ->
+      # Restore only the policy bit and restart polling if this fixture froze
+      # an active poller. The old timer was canceled, so simply unfreezing
+      # would leave the shared Orchestrator idle indefinitely.
+      restore_orchestrator_polling(orchestrator, original_state.poll_frozen)
+    end)
+
     :ok
+  end
+
+  defp restore_orchestrator_polling(orchestrator, true) do
+    :sys.replace_state(orchestrator, &%{&1 | poll_frozen: true})
+  end
+
+  defp restore_orchestrator_polling(orchestrator, false) do
+    :sys.replace_state(orchestrator, fn state ->
+      state
+      |> Map.put(:poll_frozen, false)
+      |> Lifecycle.schedule_tick(0)
+    end)
   end
 
   @doc false
   def github_double(_context) do
     {:ok, _started} = Application.ensure_all_started(:req)
+    Hints.create_table()
 
     previous_options = Application.get_env(:aiur, :github_transport_test_options)
     previous_quota = Application.get_env(:aiur, :github_quota_server)
@@ -130,6 +166,9 @@ defmodule Aiur.DispatcherBlockedByCostSupport do
           send(test_pid, {:issue_fetch, ids})
           {:ok, Enum.map(ids, &%{issue | id: &1})}
         end,
+        # The launch task's rework-head lookup lists `/pulls` after dispatch returns,
+        # racing the tests' `refute_received {:github, _}` (#4686).
+        rework_head_fetcher: fn _identifier -> {:ok, nil} end,
         runner: runner
       )
     after
@@ -138,6 +177,7 @@ defmodule Aiur.DispatcherBlockedByCostSupport do
   end
 
   def candidate(id) do
+    :ets.insert(Hints.table_name(), {id, {0, 0}, false, :pr_merged})
     %Issue{id: id, identifier: id, title: "dependent #{id}", state: "todo", selected_backend: "codex"}
   end
 

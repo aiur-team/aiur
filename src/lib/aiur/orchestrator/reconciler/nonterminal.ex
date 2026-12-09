@@ -4,7 +4,17 @@ defmodule Aiur.Orchestrator.Reconciler.Nonterminal do
   require Logger
 
   alias Aiur.{CurrentRunMembership, Issue, TrackerIdentity}
-  alias Aiur.Orchestrator.{CiLifecycle, DispatchPolicy, HumanReview, LifecycleFence, MembershipLifecycle, PauseResume, State}
+
+  alias Aiur.Orchestrator.{
+    CiLifecycle,
+    DispatchPolicy,
+    HumanReview,
+    LifecycleFence,
+    MembershipLifecycle,
+    PauseResume,
+    State
+  }
+
   alias Aiur.Orchestrator.Reconciler.{Divergence, Reactivation}
 
   @doc false
@@ -37,7 +47,11 @@ defmodule Aiur.Orchestrator.Reconciler.Nonterminal do
   end
 
   defp terminate_recorded_terminal_issue(state, issue, mark_reconciled_fun) do
-    if CurrentRunMembership.set_terminal_verification_pending(&CurrentRunMembership.set_terminal_verification_pending/2, issue.tracker_identity, false) in [:ok, :skipped] do
+    if CurrentRunMembership.set_terminal_verification_pending(
+         &CurrentRunMembership.set_terminal_verification_pending/2,
+         issue.tracker_identity,
+         false
+       ) in [:ok, :skipped] do
       {state, [{:terminate, issue.id, true}]}
     else
       mark_membership_unavailable(state, mark_reconciled_fun, issue.tracker_identity)
@@ -59,6 +73,26 @@ defmodule Aiur.Orchestrator.Reconciler.Nonterminal do
         terminal_states,
         observe_membership_fun
       ) do
+    if Issue.held?(issue) do
+      park_running_issue(state, issue)
+    else
+      reconcile_unparked_issue_state(
+        state,
+        issue,
+        active_states,
+        terminal_states,
+        observe_membership_fun
+      )
+    end
+  end
+
+  defp reconcile_unparked_issue_state(
+         state,
+         issue,
+         active_states,
+         terminal_states,
+         observe_membership_fun
+       ) do
     cond do
       !DispatchPolicy.issue_routable_to_worker?(issue) ->
         Logger.info([
@@ -95,7 +129,7 @@ defmodule Aiur.Orchestrator.Reconciler.Nonterminal do
       # 30-second throttle into a terminal `agent:error` via retry exhaustion,
       # so the running agent stays and the next poll re-verifies from a fresh
       # timeline once the cause clears (#2409).
-      !DispatchPolicy.issue_dispatch_authorized?(issue) ->
+      keep_unverified_agent?(state, issue, active_states) ->
         Logger.info([
           "Issue dispatch authorization is temporarily unverifiable (deferred); ",
           "keeping active agent: ",
@@ -118,7 +152,7 @@ defmodule Aiur.Orchestrator.Reconciler.Nonterminal do
       # fleet on a store outage would be worse than letting a blocked agent run
       # one more cycle. Fail-closed is the dispatch side's job.
       match?(%MapSet{}, state.blocked_ticket_ids) and
-          MapSet.member?(state.blocked_ticket_ids, issue.id) ->
+          DispatchPolicy.blocked_on_decision?(issue, state.blocked_ticket_ids) ->
         Logger.info([
           "Issue has an open blocking Command: ",
           State.issue_context(issue),
@@ -144,6 +178,19 @@ defmodule Aiur.Orchestrator.Reconciler.Nonterminal do
         )
     end
   end
+
+  # Only active states are authorized at all, so a ci-wait, human-review or
+  # error ticket stays `:deferred` for good. When its runner has already ended,
+  # or human review deactivated it, there is no agent to protect: skipping the
+  # state handling below kept the ended runner's slot and claim until an
+  # operator stepped in.
+  defp keep_unverified_agent?(state, issue, active_states) do
+    not DispatchPolicy.issue_dispatch_authorized?(issue) and
+      not (ended_runner?(Map.get(state.running, issue.id)) and
+             not DispatchPolicy.active_issue_state?(issue.state, active_states))
+  end
+
+  defp ended_runner?(entry), do: State.completed_running_entry?(entry) or State.deactivated_running_entry?(entry)
 
   defp reconcile_routable_nonterminal_issue_state(
          state,
@@ -206,8 +253,24 @@ defmodule Aiur.Orchestrator.Reconciler.Nonterminal do
     MembershipLifecycle.record(issue, lifecycle, observe_membership_fun)
   end
 
+  defp park_running_issue(state, issue) do
+    case Map.get(state.running, issue.id) do
+      %{control: %{status: status}} when status in [:working, :starting, :resuming, :paused] ->
+        {state, [{:terminate, issue.id, false}]}
+
+      _ ->
+        state
+    end
+  end
+
   defp mark_membership_unavailable(state, mark_reconciled_fun, identity) do
-    _ = CurrentRunMembership.set_terminal_verification_pending(&CurrentRunMembership.set_terminal_verification_pending/2, identity, true)
+    _ =
+      CurrentRunMembership.set_terminal_verification_pending(
+        &CurrentRunMembership.set_terminal_verification_pending/2,
+        identity,
+        true
+      )
+
     _ = mark_reconciled_fun.(:unavailable)
     state
   rescue

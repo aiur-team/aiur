@@ -2,6 +2,7 @@ defmodule Aiur.Orchestrator.RetryEngine.WorkspaceContentionTest do
   use Aiur.TestSupport
 
   alias Aiur.Issue
+  alias Aiur.Orchestrator.Calls
   alias Aiur.Orchestrator.RetryEngine
   alias Aiur.Orchestrator.State
   alias Aiur.Workspace.Ownership
@@ -30,6 +31,36 @@ defmodule Aiur.Orchestrator.RetryEngine.WorkspaceContentionTest do
 
       refute MapSet.member?(next.claimed, issue_id)
       assert Map.has_key?(next.dispatch_recovery.workspace_ownership.ready, issue_id)
+    end
+
+    test "recovery reconciles a missing or replaced generation without clearing a current wait" do
+      identifier = "WAIT-#{System.unique_integer([:positive])}"
+      assert {:ok, lease} = Ownership.claim(identifier)
+      on_exit(fn -> Ownership.release(lease) end)
+
+      state =
+        RetryEngine.wait_for_workspace_ownership(
+          %State{},
+          identifier,
+          identifier,
+          {:ok, lease},
+          {:bound, lease.guardian, lease.generation}
+        )
+
+      assert {:noreply, current} = Calls.handle_cast({:reconcile_workspace_wait, identifier}, state)
+      assert MapSet.member?(current.claimed, identifier)
+
+      stale = put_in(state.dispatch_recovery.workspace_ownership.waits[identifier].generation, lease.generation - 1)
+      assert {:noreply, ready} = Calls.handle_cast({:reconcile_workspace_wait, identifier}, stale)
+      refute MapSet.member?(ready.claimed, identifier)
+      assert %{issue_id: ^identifier} = ready.dispatch_recovery.workspace_ownership.ready[identifier]
+      assert {:ok, %{generation: generation}} = Ownership.current(identifier)
+      assert generation == lease.generation
+
+      assert :ok = Ownership.release(lease)
+      assert {:noreply, ready} = Calls.handle_cast({:reconcile_workspace_wait, identifier}, state)
+      refute MapSet.member?(ready.claimed, identifier)
+      assert %{issue_id: ^identifier} = ready.dispatch_recovery.workspace_ownership.ready[identifier]
     end
 
     test "re-subscribes when ownership changes hands before its wait row is installed" do
@@ -97,6 +128,7 @@ defmodule Aiur.Orchestrator.RetryEngine.WorkspaceContentionTest do
             identifier: identifier,
             worker_host: "worker-a",
             prior_work: true,
+            stalled_alert_outstanding: true,
             workspace_path: "/workspaces/ownership"
           }
         },
@@ -129,6 +161,7 @@ defmodule Aiur.Orchestrator.RetryEngine.WorkspaceContentionTest do
                {:ok, owner_lease}
 
       assert waiting.dispatch_recovery.workspace_ownership.waits[identifier].prior_work
+      assert waiting.dispatch_recovery.workspace_ownership.waits[identifier].stalled_alert_outstanding
       assert waiting.dispatch_recovery.codex_thrash_budget == state.dispatch_recovery.codex_thrash_budget
 
       ready = RetryEngine.release_workspace_wait(waiting, identifier)
@@ -137,6 +170,7 @@ defmodule Aiur.Orchestrator.RetryEngine.WorkspaceContentionTest do
       assert ready.dispatch_recovery.workspace_ownership.ready[issue_id].worker_host == "worker-a"
       assert ready.dispatch_recovery.workspace_ownership.ready[issue_id].retry_attempt == 1
       assert ready.dispatch_recovery.workspace_ownership.ready[issue_id].prior_work
+      assert ready.dispatch_recovery.workspace_ownership.ready[issue_id].stalled_alert_outstanding
       assert ready.dispatch_recovery.workspace_ownership.ready[issue_id].workspace_path == "/workspaces/ownership"
       assert ready.dispatch_recovery.codex_thrash_budget == state.dispatch_recovery.codex_thrash_budget
 

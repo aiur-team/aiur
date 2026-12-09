@@ -90,15 +90,31 @@ defmodule Aiur.BuildQueue.EventsTest do
     event(id, "removed", "marker_removed")
   end
 
+  test "clearing an external hold saves and emits one release", %{document: document, id: id} do
+    held = run(document, [{:mark_external_hold, id}]).document
+    event(id, "held", "external")
+    cleared = run(held, [{:clear_external_hold, id}]).document
+    assert [%{hold: nil}] = cleared.items
+    event(id, "released", "operator")
+
+    operator = %{document | items: Enum.map(document.items, &%{&1 | hold: :operator})}
+    assert [%{hold: :operator}] = Bookkeeping.apply(operator, {:clear_external_hold, id}).items
+  end
+
   test "saved item and queue releases emit a release only when a hold clears", %{document: document, id: id} do
     held = %{document | queues: Enum.map(document.queues, &%{&1 | held: true})}
     observations = %{id => %{labels: []}}
-    {:ok, released} = Bookkeeping.release(held, "q-0001", observations, 1_000, "agent:todo")
+    {:ok, released, []} = Bookkeeping.release(held, "q-0001", observations, 1_000, "agent:todo")
     :ok = Events.saved(held, released)
     event(id, "released", "operator")
     :ok = Events.saved(released, released)
     barrier()
     topic = "ticket.#{id}.queue.released"
+    refute_received {:event, %{topic: ^topic}}
+
+    {:ok, unobserved_release, [^id]} = Bookkeeping.release(document, "q-0001", %{}, 1_000, "agent:todo")
+    :ok = Events.saved(document, unobserved_release)
+    barrier()
     refute_received {:event, %{topic: ^topic}}
   end
 

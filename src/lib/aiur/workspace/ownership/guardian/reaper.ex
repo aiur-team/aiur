@@ -3,8 +3,9 @@ defmodule Aiur.Workspace.Ownership.Guardian.Reaper do
 
   require Logger
 
+  alias Aiur.Workspace.HostLock
   alias Aiur.Workspace.Ownership.Guardian.{Provider, Receipt}
-  alias Aiur.Workspace.Ownership.Retention
+  alias Aiur.Workspace.Ownership.{LocalExitProof, Retention}
 
   # A live provider with no verified containment is deliberately fail-closed.
   # The owner may have died between OS process creation and metadata inspection; releasing
@@ -13,24 +14,20 @@ defmodule Aiur.Workspace.Ownership.Guardian.Reaper do
   def maybe_release_or_reap(%{provider_cleanup: :succeeded} = state),
     do: {:release, state}
 
-  def maybe_release_or_reap(%{provider: nil, provider_expected?: true, release_requested?: true} = state) do
-    if local_provider_exited_after_reboot?(state), do: {:release, state}, else: {:wait, Receipt.update_phase(Retention.mark(state), :reaping)}
+  def maybe_release_or_reap(%{provider: nil, provider_expected?: true} = state) do
+    case exit_proof(state) do
+      nil -> {:wait, Retention.mark(state)}
+      proof -> audit_automatic_release(state, proof)
+    end
   end
 
-  def maybe_release_or_reap(%{provider: nil, provider_expected?: true} = state) do
-    if local_provider_exited_after_reboot?(state) do
-      case record_provider_exit_audit(state, "guardian", "workspace_hold_auto_release") do
-        :ok ->
-          Logger.warning("Automatically released workspace ownership with verified provider-exit proof ticket=#{state.lease.ticket} generation=#{state.lease.generation}")
-          Receipt.emit_telemetry(state, :point, :automatic_release_after_provider_exit_proof)
-          {:release, state}
-
-        {:error, reason} ->
-          Logger.error("Workspace recovery audit write failed ticket=#{state.lease.ticket} generation=#{state.lease.generation} reason=#{inspect(reason)}")
-          {:wait, Receipt.update_phase(Retention.mark(state, "recovery_audit_failed"), :reaping)}
-      end
+  def maybe_release_or_reap(%{provider: nil, owner_dead?: true, host_lock: %{workspace: workspace}} = state) do
+    # A killed runner may have left its hook or another provisioning process
+    # in the checkout or its reconstruction stage.
+    if match?({:ok, _}, state.host_boot_id_fun.()) and not LocalExitProof.idle?(workspace) do
+      {:retry, Receipt.update_phase(state, :reaping)}
     else
-      {:wait, Receipt.update_phase(Retention.mark(state), :reaping)}
+      {:release, state}
     end
   end
 
@@ -44,7 +41,7 @@ defmodule Aiur.Workspace.Ownership.Guardian.Reaper do
   # A remote provider has no local PID or reaper; time passing cannot prove its cwd is unused.
   # Retain its generation after abrupt local-owner death rather than letting a retry remove that cwd.
   def maybe_release_or_reap(%{provider: %{remote: true}} = state),
-    do: {:wait, Receipt.update_phase(Retention.mark(state), :reaping)}
+    do: {:wait, Retention.mark(state)}
 
   # An in-process session (an OpenAI-compatible HTTP agent) has no OS process to
   # reap: it is a child of the runner and dies with it. Release the lease on
@@ -93,6 +90,18 @@ defmodule Aiur.Workspace.Ownership.Guardian.Reaper do
       do: maybe_reap_root(state, root_pid)
 
   def maybe_release_or_reap(state), do: {:wait, Receipt.update_phase(state, :reaping)}
+
+  defp audit_automatic_release(state, proof) do
+    with :ok <- record_provider_exit_audit(state, "guardian", "workspace_hold_auto_release", proof),
+         {:ok, next} <- persist_idle_proof(state, proof) do
+      Receipt.emit_telemetry(next, :point, :automatic_release_after_provider_exit_proof)
+      {:release, next}
+    else
+      {:error, reason} ->
+        Logger.error("Workspace recovery audit write failed ticket=#{state.lease.ticket} generation=#{state.lease.generation} reason=#{inspect(reason)}")
+        {:wait, Retention.mark(state, "recovery_audit_failed")}
+    end
+  end
 
   defp local_provider_exited_after_reboot?(%{provider_scope: :local, provider_boot_id: previous} = state)
        when is_binary(previous) and previous != "" do
@@ -195,37 +204,76 @@ defmodule Aiur.Workspace.Ownership.Guardian.Reaper do
     end
   end
 
-  @spec release_with_provider_exit_proof(map(), term()) :: tuple()
-  def release_with_provider_exit_proof(%{lease: %{generation: generation, phase: :reaping}, provider: nil, provider_expected?: true} = state, generation) do
-    if local_provider_exited_after_reboot?(state) do
-      case record_provider_exit_audit(state, System.get_env("USER") || "unknown", "workspace_hold_release") do
-        :ok ->
-          Logger.warning("Operator released workspace ownership with verified provider-exit proof ticket=#{state.lease.ticket} generation=#{state.lease.generation}")
-          Receipt.emit_telemetry(state, :point, :operator_release_after_provider_exit_proof)
-          {:ok, state}
+  @spec recover_hold(map(), pos_integer(), boolean()) :: tuple()
+  def recover_hold(%{lease: %{generation: generation, phase: :reaping}, provider: nil, provider_expected?: true, owner_dead?: true} = state, generation, orchestrator_idle?) do
+    proof = exit_proof(state) || LocalExitProof.for_hold(state, orchestrator_idle?)
 
-        {:error, reason} ->
-          Logger.error("Workspace recovery audit write failed ticket=#{state.lease.ticket} generation=#{generation} reason=#{inspect(reason)}")
-          {{:error, {:audit_write_failed, reason}}, state}
-      end
+    if proof do
+      audit_operator_release(state, proof)
     else
-      {{:error, :cannot_release_without_exit_proof}, state}
+      {{:error, :cannot_release_without_proof}, state}
     end
   end
 
-  def release_with_provider_exit_proof(state, _generation), do: {{:error, :workspace_ownership_lost}, state}
+  def recover_hold(state, _generation, _orchestrator_idle?), do: {{:error, :cannot_release_without_proof}, state}
 
-  defp record_provider_exit_audit(state, actor, action) do
+  defp audit_operator_release(state, proof) do
+    with :ok <- record_provider_exit_audit(state, System.get_env("USER") || "unknown", "workspace_hold_release", proof),
+         {:ok, next} <- persist_idle_proof(state, proof) do
+      Logger.warning("Operator released workspace ownership with verified provider-exit proof ticket=#{state.lease.ticket} generation=#{state.lease.generation}")
+      Receipt.emit_telemetry(next, :point, :operator_release_after_provider_exit_proof)
+      {{:ok, proof}, %{next | provider_cleanup: :succeeded}}
+    else
+      {:error, reason} ->
+        Logger.error("Workspace recovery audit write failed ticket=#{state.lease.ticket} generation=#{state.lease.generation} reason=#{inspect(reason)}")
+        {{:error, {:audit_write_failed, reason}}, state}
+    end
+  end
+
+  # Once the on-disk lock is gone, same-daemon proof cannot be repeated.
+  defp persist_idle_proof(state, :same_daemon_idle) do
+    next = %{state | provider_cleanup: :succeeded}
+
+    case Receipt.persist_state(next) do
+      :ok -> {:ok, next}
+      {:error, reason} -> {:error, {:cleanup_receipt_write_failed, reason}}
+    end
+  end
+
+  defp persist_idle_proof(state, _repeatable_proof), do: {:ok, state}
+
+  defp record_provider_exit_audit(state, actor, action, proof) do
     record = %{
       action: action,
       actor: actor,
       generation: state.lease.generation,
-      proof: "local_host_boot_id_changed",
+      proof: audit_proof(proof),
       ticket: state.lease.ticket,
       timestamp: DateTime.utc_now() |> DateTime.to_iso8601()
     }
 
     safe_audit(state.audit_fun, record)
+  end
+
+  defp audit_proof(:boot_changed_release_pending), do: "local_host_boot_id_changed"
+  defp audit_proof(proof), do: Atom.to_string(proof)
+
+  defp exit_proof(state) do
+    cond do
+      local_provider_exited_after_reboot?(state) ->
+        :boot_changed_release_pending
+
+      state.provider_scope == :local ->
+        holder = get_in(state.host_lock || %{}, [:holder])
+
+        case HostLock.dead_owner_proof(holder, to_string(Node.self()), state.host_lock) do
+          :owner_pid_dead -> :owner_pid_dead
+          {:keep, _reason} -> nil
+        end
+
+      true ->
+        nil
+    end
   end
 
   defp safe_audit(audit_fun, record) do

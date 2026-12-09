@@ -1,7 +1,8 @@
 defmodule Aiur.Workspace.RefreshTest do
   use Aiur.TestSupport
 
-  alias Aiur.{AgentGitHubGuard, AppServer.Adapter}
+  alias Aiur.{AgentBuildGuard, AgentGitHubGuard, AppServer.Adapter}
+  alias Aiur.TestSupport.IsolatedBuildGateEnv
   alias Aiur.Workflow
   alias Aiur.Workspace.{Context, Hooks, Ownership, Refresh}
 
@@ -28,6 +29,31 @@ defmodule Aiur.Workspace.RefreshTest do
 
     issue_context = %{issue_id: 1, issue_identifier: "test", issue_state: nil, issue_labels: [], pr_head_ref: nil}
     assert :ok = Refresh.run(workspace, issue_context, nil)
+  end
+
+  test "run/3 refreshes outdated attribution hooks and preserves a repository hook", %{
+    workspace: workspace,
+    test_root: test_root
+  } do
+    init_repo!(workspace)
+    hook_path = Path.join(workspace, ".git/hooks/pre-push")
+    File.write!(hook_path, "#!/bin/sh\n# stale Aiur hook\nexit 0\n")
+    File.chmod!(hook_path, 0o755)
+    before_run_marker = Path.join(test_root, "before-run-completed")
+
+    write_workflow_file!(Workflow.workflow_file_path(),
+      workspace_root: test_root,
+      hook_before_run: "touch #{Aiur.Shell.escape(before_run_marker)}"
+    )
+
+    issue = %{id: 1, identifier: "test", state: "todo", labels: [], pr_head_ref: nil}
+    assert :ok = Refresh.run(workspace, issue, nil)
+
+    assert File.regular?(before_run_marker)
+    current_hook = File.read!(hook_path)
+    assert current_hook =~ "aiur-attribution-pre-push"
+    refute current_hook =~ "stale Aiur hook"
+    assert File.read!(hook_path <> ".aiur-original") =~ "stale Aiur hook"
   end
 
   test "run/3 stages a logs-only workspace before before_run and preserves prior logs", %{
@@ -73,6 +99,61 @@ defmodule Aiur.Workspace.RefreshTest do
 
     assert File.read!(notes) == "preserve this interrupted bootstrap\n"
     refute File.exists?(before_run_marker)
+  end
+
+  test "checked-in before_run hook aborts a stranded conflicting merge and preserves committed history", %{
+    workspace: workspace,
+    test_root: test_root
+  } do
+    repository = Path.expand("../../../..", __DIR__)
+    hook_file = Path.join(repository, ".aiur/hooks")
+    hook_contents = File.read!(hook_file)
+    [_, before_run] = Regex.run(~r/^before_run: \|\n((?:^ {2,}.*\n|^\n)*)/m, hook_contents)
+    script = before_run |> String.split("\n") |> Enum.map_join("\n", &String.replace_prefix(&1, "  ", ""))
+
+    init_repo!(workspace)
+    create_bare_remote!(test_root, workspace)
+    assert {_, 1} = System.cmd("git", ["-C", workspace, "merge", "--no-commit", "origin/main"], stderr_to_stdout: true)
+    assert git!(workspace, ["diff", "--name-only", "--diff-filter=U"]) == "README.md\n"
+    log_path = Path.join([workspace, "logs", "agent.md"])
+    File.mkdir_p!(Path.dirname(log_path))
+    File.write!(log_path, "existing workpad transcript\n")
+
+    script_path = Path.join(test_root, "before-run.sh")
+    File.write!(script_path, script)
+    File.chmod!(script_path, 0o755)
+
+    env = [
+      {"THIS_BASE_BRANCH", "main"},
+      {"AIUR_REPO_STATE_PATH", Path.join(test_root, "state")},
+      {"AIUR_TICKET_BRANCH", "feature"},
+      {"AIUR_GIT_NAME", "Test"},
+      {"AIUR_GIT_EMAIL", "test@example.com"},
+      {"THIS_REPOSITORY_URL", "unused"},
+      {"PATH", System.get_env("PATH")},
+      {"AIUR_AGENT_WORKSPACE", workspace},
+      {"AIUR_GIT_GUARD_DISABLED", "1"}
+    ]
+
+    test_git = Path.join(test_root, "git")
+    File.write!(test_git, "#!/bin/sh\nexec /usr/bin/git \"$@\"\n")
+    File.chmod!(test_git, 0o755)
+    script = Regex.replace(~r/(?m)(\s)git /, script, "\\1#{test_git} ")
+
+    File.write!(script_path, script)
+    assert {unmarked_output, 65} = System.cmd("bash", [script_path], cd: workspace, env: env, stderr_to_stdout: true)
+    assert unmarked_output =~ "Refusing to refresh workspace"
+    assert {_, 0} = System.cmd("git", ["-C", workspace, "rev-parse", "--verify", "-q", "MERGE_HEAD"], stderr_to_stdout: true)
+
+    original_head = git!(workspace, ["rev-parse", "HEAD"]) |> String.trim()
+    File.write!(Path.join([workspace, ".git", "aiur-before-run-merge"]), "origin/main\nfeature\n")
+    assert {output, 0} = System.cmd("bash", [script_path], cd: workspace, env: env, stderr_to_stdout: true)
+    assert output =~ "Aborted an interrupted workspace merge"
+    assert {_, 0} = System.cmd("git", ["-C", workspace, "merge-base", "--is-ancestor", original_head, "HEAD"], stderr_to_stdout: true)
+    assert {_, 1} = System.cmd("git", ["-C", workspace, "rev-parse", "--verify", "-q", "MERGE_HEAD"], stderr_to_stdout: true)
+    refute File.exists?(Path.join([workspace, ".git", "aiur-before-run-merge"]))
+    assert File.read!(log_path) =~ "Recovery record"
+    assert File.read!(log_path) =~ "committed history was preserved"
   end
 
   test "run/3 exit-65 recreation restores the full agent support tree when checkout is clean", %{
@@ -124,25 +205,37 @@ defmodule Aiur.Workspace.RefreshTest do
 
     probe_bin = Path.join(test_root, "probe-bin")
     File.mkdir_p!(probe_bin)
-    File.write!(Path.join(probe_bin, "mise"), "#!/bin/sh\nprintf 'real-mise-ran\\n'\n")
+    File.write!(Path.join(probe_bin, "mise"), "#!/bin/sh\nprintf 'build-bin=%s\\n' \"$AIUR_BUILD_GATE_BIN\"\nprintf 'real-mise-ran\\n'\n")
     File.chmod!(Path.join(probe_bin, "mise"), 0o755)
 
     child = Path.join(workspace, "first-agent-build")
     File.write!(child, "#!/bin/sh\nexec mise exec -- mix compile\n")
     File.chmod!(child, 0o755)
+    gate_env = IsolatedBuildGateEnv.prepare(test_root)
+    assert IsolatedBuildGateEnv.isolated?(gate_env, test_root)
+
+    port_gate_env =
+      gate_env
+      |> Enum.reject(fn {name, _value} -> name == "AIUR_BUILD_GATE_BIN" end)
+      |> Enum.map(fn
+        {name, nil} -> {name, false}
+        entry -> entry
+      end)
 
     assert {:ok, port} =
              Adapter.start_port(
                workspace,
                Aiur.Shell.escape(child),
                fn _port -> :ok end,
-               env: [{"PATH", Enum.join([probe_bin, "/usr/bin", "/bin"], ":")}]
+               env: [{"PATH", Enum.join([probe_bin, "/usr/bin", "/bin"], ":")} | port_gate_env]
              )
 
-    assert_receive {^port, {:data, {:eol, "aiur_build_gate acquired" <> _details}}}, 1_000
-    assert_receive {^port, {:data, {:eol, "real-mise-ran"}}}, 1_000
-    assert_receive {^port, {:data, {:eol, "aiur_build_gate released" <> _details}}}, 1_000
-    assert_receive {^port, {:exit_status, 0}}, 1_000
+    assert_receive {^port, {:data, {:eol, "aiur_build_gate acquired" <> _details}}}, 5_000
+    assert_receive {^port, {:data, {:eol, "build-bin=" <> build_bin}}}, 5_000
+    assert build_bin == AgentBuildGuard.bin_dir(workspace)
+    assert_receive {^port, {:data, {:eol, "real-mise-ran"}}}, 5_000
+    assert_receive {^port, {:data, {:eol, "aiur_build_gate released" <> _details}}}, 5_000
+    assert_receive {^port, {:exit_status, 0}}, 5_000
   end
 
   test "run/3 reconstruction restores the governed GitHub wrapper and private config before dispatch", %{
@@ -254,9 +347,7 @@ defmodule Aiur.Workspace.RefreshTest do
              )
 
     script = File.read!(remote_script)
-    assert script =~ ".aiur-runtime/bin"
-    assert script =~ "for command_name in 'gh'"
-    assert script =~ ".aiur-runtime/gh"
+    assert script =~ AgentGitHubGuard.remote_install_script("/remote/workspace", remote_host: "worker-1")
     refute script =~ ".claude/skills"
     refute script =~ ".codex/skills"
   end
@@ -356,6 +447,26 @@ defmodule Aiur.Workspace.RefreshTest do
     File.write!(Path.join(repo, "README.md"), "initial\n")
     git!(["-C", repo, "add", "."])
     git!(["-C", repo, "commit", "--quiet", "-m", "initial"])
+  end
+
+  defp create_bare_remote!(test_root, workspace) do
+    remote = Path.join(test_root, "remote.git")
+    git!(["init", "--bare", "--quiet", "-b", "main", remote])
+    git!(workspace, ["remote", "add", "origin", remote])
+    git!(workspace, ["push", "--quiet", "-u", "origin", "HEAD:main"])
+    git!(workspace, ["fetch", "--quiet", "origin", "main"])
+    git!(workspace, ["checkout", "--quiet", "-b", "feature"])
+    File.write!(Path.join(workspace, "README.md"), "feature\n")
+    git!(workspace, ["commit", "--quiet", "-am", "feature"])
+
+    seed = Path.join(test_root, "remote-seed")
+    git!(["clone", "--quiet", remote, seed])
+    git!(seed, ["config", "user.email", "t@example.com"])
+    git!(seed, ["config", "user.name", "T"])
+    File.write!(Path.join(seed, "README.md"), "main changed\n")
+    git!(seed, ["commit", "--quiet", "-am", "main change"])
+    git!(seed, ["push", "--quiet", "origin", "main"])
+    git!(workspace, ["fetch", "--quiet", "origin", "main"])
   end
 
   defp git!(args) do

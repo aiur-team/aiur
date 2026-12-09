@@ -142,11 +142,12 @@ defmodule Aiur.Orchestrator.OptimisticShareDispatchTest do
     assert OptimisticSlots.status(state).running == 0
   end
 
-  test "reserved pauses count, CI pauses release, and missing snapshots preserve start mode" do
+  test "reserved pauses count, decision and CI pauses release, and missing snapshots preserve start mode" do
     candidate = optimistic("opt")
-    entry = %{issue: candidate, start_mode: :optimistic, control: %{status: :paused}, paused_reason: :input_required}
+    entry = %{issue: candidate, start_mode: :optimistic, control: %{status: :paused}, paused_reason: :manual}
     state = %State{max_concurrent_agents: 4, running: %{candidate.id => entry}}
     assert OptimisticSlots.status(state).running == 1
+    assert OptimisticSlots.status(%{state | running: %{candidate.id => %{entry | paused_reason: :input_required}}}).running == 0
     assert OptimisticSlots.status(%{state | running: %{candidate.id => %{entry | paused_reason: :ci_wait}}}).running == 0
     assert OptimisticSlots.status(%{state | running: %{candidate.id => %{entry | control: %{status: :completed}}}}).running == 0
   end
@@ -193,7 +194,14 @@ defmodule Aiur.Orchestrator.OptimisticShareDispatchTest do
   end
 
   defp apply_result(state) do
-    [ref] = Map.keys(state.tracker_tasks)
+    [ref] = for {ref, %{key: {:dispatch, _}}} <- state.tracker_tasks, do: ref
+    next = receive_result(state, ref)
+
+    cleanups = for {cleanup, %{key: {:runtime_reason_labels, _}}} <- next.tracker_tasks, do: cleanup
+    Enum.reduce(cleanups, next, &receive_result(&2, &1))
+  end
+
+  defp receive_result(state, ref) do
     receive_barrier({^ref, result})
     {:handled, next} = TrackerTasks.result(state, ref, result)
     next

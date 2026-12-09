@@ -4,6 +4,8 @@ defmodule Aiur.Orchestrator.IssueSync do
   Remote reconciliation work runs outside the orchestrator process.
   """
 
+  alias Aiur.AgentRunner.DeclaredBlockers
+  alias Aiur.Commands
   alias Aiur.CurrentRunMembership
   alias Aiur.Issue
   alias Aiur.Orchestrator.DispatchPolicy
@@ -25,6 +27,10 @@ defmodule Aiur.Orchestrator.IssueSync do
   alias Aiur.Orchestrator.TrackerTasks
   alias Aiur.Tracker
   alias Aiur.TrackerIdentity
+
+  @doc "Retains a freshly fetched ticket for a targeted resume."
+  @spec remember_issue(State.t(), Issue.t()) :: State.t()
+  def remember_issue(state, issue), do: put_in(state.last_polled_issues[issue.id], issue)
 
   @spec sync_polled_issue_state(State.t(), list()) :: State.t()
   def sync_polled_issue_state(%State{} = state, issues) when is_list(issues) do
@@ -159,8 +165,13 @@ defmodule Aiur.Orchestrator.IssueSync do
       Enum.reduce(issues, state, fn issue, state_acc ->
         previous_issue = Map.get(previous_issues, issue.id)
 
+        if transitioned_to_terminal?(previous_issue, issue, terminal_states) do
+          _ = DeclaredBlockers.prune_closed(issue, terminal_states)
+        end
+
         state_acc
         |> TransitionAlerts.emit_task_state_transition_alert(previous_issue, issue)
+        |> resolve_stranded_attention_if_cleared(issue, terminal_states)
         |> TransitionAlerts.emit_tracker_pause_transition_alert(previous_issue, issue)
         |> Dependencies.emit_dependency_transition_events(previous_issue, issue)
         |> TelemetryEvents.observe(previous_issue, issue)
@@ -177,6 +188,23 @@ defmodule Aiur.Orchestrator.IssueSync do
     |> OptimisticGuardEffects.reconcile()
   end
 
+  defp transitioned_to_terminal?(%Issue{state: previous_state}, %Issue{state: current_state}, terminal_states) do
+    not DispatchPolicy.terminal_issue_state?(previous_state, terminal_states) and
+      DispatchPolicy.terminal_issue_state?(current_state, terminal_states)
+  end
+
+  defp transitioned_to_terminal?(_previous_issue, _issue, _terminal_states), do: false
+
+  defp resolve_stranded_attention_if_cleared(%State{} = state, %Issue{} = issue, terminal_states) do
+    if TransitionAlerts.stranded_attention_cleared?(state, issue, terminal_states) do
+      :ok = Commands.resolve_attention(issue, "stranded-requeued")
+      topic = "ticket.#{issue.identifier}.agent.attention.stranded-requeued"
+      %{state | active_attention_topics: MapSet.delete(state.active_attention_topics, topic)}
+    else
+      state
+    end
+  end
+
   # A `released_claims` entry exists only to tell the operator that a claim was
   # dropped and still needs recovery. Once the ticket reaches a terminal tracker
   # state there is nothing left to recover, and the entry becomes a permanently
@@ -190,10 +218,16 @@ defmodule Aiur.Orchestrator.IssueSync do
   # encodes that distinction, so an entry survives until the disappearance is
   # confirmed rather than vanishing on the first bad poll (#1475).
   defp purge_resolved_released_claims(released_claims, retained_issues, terminal_states) when is_map(released_claims) do
-    Map.filter(released_claims, fn {issue_id, _release} ->
+    Map.filter(released_claims, fn {issue_id, release} ->
       case Map.get(retained_issues, issue_id) do
-        %Issue{state: issue_state} -> not DispatchPolicy.terminal_issue_state?(issue_state, terminal_states)
-        _confirmed_gone -> false
+        %Issue{state: issue_state} when release.cause == :workspace_bootstrap_failure ->
+          (is_nil(release.details.issue_state) and issue_state != "error") or release.details.issue_state == issue_state
+
+        %Issue{state: issue_state} ->
+          not DispatchPolicy.terminal_issue_state?(issue_state, terminal_states)
+
+        _confirmed_gone ->
+          false
       end
     end)
   end

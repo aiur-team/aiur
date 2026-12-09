@@ -18,9 +18,9 @@ class StructuralGateTest(unittest.TestCase):
         self.addCleanup(self.scratch.cleanup)
         self.root = Path(self.scratch.name)
         shutil.copytree(SOURCE / 'scripts/components', self.root / 'scripts/components',
-                        ignore=shutil.ignore_patterns('node_modules', 'allowlist', '__pycache__'))
+                        ignore=shutil.ignore_patterns('node_modules', 'allowlist', 'seams', '__pycache__'))
         for name in ('check-pr-structure.py', 'check-file-size.py', 'file_size_census.py', 'check-docs-prose.mjs', 'check-components.py',
-                     'check-bare-assert-receive.py'):
+                     'check-bare-assert-receive.py', 'with-test-environment.sh'):
             shutil.copyfile(SOURCE / 'scripts' / name, self.root / 'scripts' / name)
         # Stub mix outside the fixture repo: it logs its arguments and fails on demand.
         self.bin = Path(self.scratch.name + '-bin')

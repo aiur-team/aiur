@@ -1,5 +1,5 @@
 defmodule Aiur.SystemPressure do
-  @moduledoc "Reads Linux CPU PSI some averages as percentages of stalled time."
+  @moduledoc "Reads Linux CPU and memory PSI some averages as percentages of stalled time."
 
   @type sample :: %{avg10: float(), avg60: float()}
 
@@ -7,6 +7,13 @@ defmodule Aiur.SystemPressure do
   def cpu do
     source = Application.get_env(:aiur, :cpu_pressure_source_override, fn -> File.read("/proc/pressure/cpu") end)
 
+    read(source)
+  end
+
+  @spec memory() :: sample() | :unavailable
+  def memory, do: read(fn -> File.read("/proc/pressure/memory") end)
+
+  defp read(source) do
     case source.() do
       {:ok, contents} -> parse(contents)
       _ -> :unavailable
@@ -39,17 +46,23 @@ defmodule Aiur.SystemPressure do
   @spec print_sample(map()) :: :ok
   def print_sample(capacity) do
     pressure = Map.get(capacity, :cpu_pressure, :unavailable)
+    source = Map.get(capacity, :cpu_pressure_source, :host)
     age = sample_age(capacity)
 
     case pressure do
       %{avg10: avg10, avg60: avg60} ->
-        IO.puts("DISPATCH CPU PSI some avg10=#{avg10}% avg60=#{avg60}% threshold=#{inspect(capacity[:pressure_threshold])}% target=#{inspect(capacity[:pressure_target])}%#{age}")
+        IO.puts("DISPATCH CPU PSI source=#{source} some avg10=#{avg10}% avg60=#{avg60}% threshold=#{inspect(capacity[:pressure_threshold])}% target=#{inspect(capacity[:pressure_target])}%#{age}")
+
+      _ when source == :cgroup ->
+        IO.puts("DISPATCH CPU PSI cgroup unavailable; host load fallback disabled#{age}")
 
       _ ->
         IO.puts("DISPATCH CPU PSI unavailable; load-average fallback#{age}")
     end
 
-    IO.puts("DISPATCH MEMORY available_mb=#{inspect(capacity[:memory_mb] || :unavailable)} threshold_mb=#{inspect(capacity[:memory_threshold_mb])}#{age}")
+    IO.puts(
+      "DISPATCH MEMORY available_mb=#{inspect(capacity[:memory_mb] || :unavailable)} threshold_mb=#{inspect(capacity[:memory_threshold_mb])} cgroup_threshold=#{inspect(capacity[:cgroup_memory_threshold])}#{age}"
+    )
   end
 
   defp sample_age(%{load_sampled_at_ms: sampled_at}) when is_integer(sampled_at),

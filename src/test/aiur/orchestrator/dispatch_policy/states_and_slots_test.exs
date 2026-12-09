@@ -5,21 +5,22 @@ defmodule Aiur.Orchestrator.DispatchPolicy.StatesAndSlotsTest do
 
   import Aiur.TestSupport.DispatchPolicyFixture
 
+  alias Aiur.BuildQueue.Hints
   alias Aiur.{Issue, Workflow}
-  alias Aiur.Orchestrator.{DispatchPolicy, Slots, State}
+  alias Aiur.Orchestrator.{DispatchPolicy, State}
 
   describe "no-agent-work states (#1759)" do
     # `merging` (PR sitting in GitHub's merge queue) and `ci-wait` (CI in flight)
     # are states where by definition no agent work exists. Dispatching into them
     # cannot produce progress, only cost, and each committed dispatch bills a
     # lifetime unit toward the terminal latch.
-    test "a merging or ci-wait ticket is not dispatchable even when listed as an active state" do
+    test "a merging, ci-wait or human-review ticket is not dispatchable even when listed as an active state" do
       # The operator config that produced #1759 listed `merging` in
       # `active_states`, so the refusal must hold *despite* that listing —
       # otherwise this test would pass against the pre-fix code.
       write_workflow_file!(Workflow.workflow_file_path(),
         max_concurrent_agents: 5,
-        tracker_active_states: ["todo", "in-progress", "rework", "merging", "ci-wait"]
+        tracker_active_states: ["todo", "in-progress", "rework", "merging", "ci-wait", "human-review"]
       )
 
       state = %State{max_concurrent_agents: 5}
@@ -36,7 +37,9 @@ defmodule Aiur.Orchestrator.DispatchPolicy.StatesAndSlotsTest do
         assert DispatchPolicy.should_dispatch_issue?(ticket, state, active, terminal)
       end
 
-      for parked <- ["merging", "ci-wait"] do
+      # open-games lists `human-review` as active: a ticket waiting on the
+      # creator's verdict was redispatched into no-op turns until agent:error.
+      for parked <- ["merging", "ci-wait", "human-review"] do
         ticket = issue("parked-#{parked}", state: parked)
 
         assert DispatchPolicy.no_agent_work_state?(parked)
@@ -57,7 +60,10 @@ defmodule Aiur.Orchestrator.DispatchPolicy.StatesAndSlotsTest do
     test "state matching is normalized and nil-safe" do
       assert DispatchPolicy.no_agent_work_state?("Merging")
       assert DispatchPolicy.no_agent_work_state?("  CI-Wait ")
-      refute DispatchPolicy.no_agent_work_state?("human-review")
+
+      assert DispatchPolicy.no_agent_work_state?(" Human-Review")
+
+      refute DispatchPolicy.no_agent_work_state?("rework")
       refute DispatchPolicy.no_agent_work_state?(nil)
       refute DispatchPolicy.no_agent_work_state?(:merging)
     end
@@ -71,6 +77,14 @@ defmodule Aiur.Orchestrator.DispatchPolicy.StatesAndSlotsTest do
   # anything about) and continue the ordinary checks, so the ticket stays
   # dispatchable.
   describe "contradictory state labels (#2075)" do
+    test "budget exhaustion wins over stale active labels" do
+      assert DispatchPolicy.resolve_state_labels(["budget-exhausted", "in-progress"]) ==
+               "budget-exhausted"
+
+      assert DispatchPolicy.resolve_state_labels(["agent:todo", "agent:budget-exhausted"]) ==
+               "budget-exhausted"
+    end
+
     test "resolve_state_labels makes todo win over rework, in either label shape" do
       assert DispatchPolicy.resolve_state_labels(["todo", "rework"]) == "todo"
       assert DispatchPolicy.resolve_state_labels(["rework", "todo"]) == "todo"
@@ -154,7 +168,7 @@ defmodule Aiur.Orchestrator.DispatchPolicy.StatesAndSlotsTest do
     test "unknown blocker states block todo issues" do
       blocked = issue("blocked", state: "todo", blocked_by: [%{state: nil}])
 
-      assert DispatchPolicy.todo_issue_held_by_dependency?(
+      assert DispatchPolicy.issue_held_by_dependency?(
                blocked,
                MapSet.new(["done", "cancelled"])
              )
@@ -171,7 +185,7 @@ defmodule Aiur.Orchestrator.DispatchPolicy.StatesAndSlotsTest do
 
         assert DispatchPolicy.terminal_issue_state?(closed_state, terminal_states)
 
-        refute DispatchPolicy.todo_issue_held_by_dependency?(blocked, terminal_states),
+        refute DispatchPolicy.issue_held_by_dependency?(blocked, terminal_states),
                "expected blocker state #{inspect(closed_state)} to be terminal"
       end
     end
@@ -179,18 +193,18 @@ defmodule Aiur.Orchestrator.DispatchPolicy.StatesAndSlotsTest do
     test "a closed blocker is terminal even when the terminal set is empty" do
       blocked = issue("blocked", state: "todo", blocked_by: [%{state: "Closed"}])
 
-      refute DispatchPolicy.todo_issue_held_by_dependency?(blocked, MapSet.new())
+      refute DispatchPolicy.issue_held_by_dependency?(blocked, MapSet.new())
     end
 
     test "configured terminal label states still clear the dependency gate" do
       terminal_states = MapSet.new(["done", "cancelled"])
       blocked = issue("blocked", state: "todo", blocked_by: [%{state: "Done"}, %{state: "cancelled"}])
 
-      refute DispatchPolicy.todo_issue_held_by_dependency?(blocked, terminal_states)
+      refute DispatchPolicy.issue_held_by_dependency?(blocked, terminal_states)
 
       still_blocked = issue("blocked", state: "todo", blocked_by: [%{state: "Closed"}, %{state: "in-progress"}])
 
-      assert DispatchPolicy.todo_issue_held_by_dependency?(still_blocked, terminal_states)
+      assert DispatchPolicy.issue_held_by_dependency?(still_blocked, terminal_states)
     end
 
     test "a nil blocker state is still non-terminal alongside a closed blocker" do
@@ -198,11 +212,12 @@ defmodule Aiur.Orchestrator.DispatchPolicy.StatesAndSlotsTest do
       blocked = issue("blocked", state: "todo", blocked_by: [%{state: "Closed"}, %{state: nil}])
 
       refute DispatchPolicy.terminal_issue_state?(nil, terminal_states)
-      assert DispatchPolicy.todo_issue_held_by_dependency?(blocked, terminal_states)
+      assert DispatchPolicy.issue_held_by_dependency?(blocked, terminal_states)
     end
 
     test "the hold description names only the blockers actually holding dispatch" do
       terminal_states = MapSet.new(["done", "cancelled"])
+      :ets.insert(Hints.create_table(), {"blocked", {0, 0}, false, :pr_merged})
 
       blocked =
         issue("blocked",
@@ -224,6 +239,7 @@ defmodule Aiur.Orchestrator.DispatchPolicy.StatesAndSlotsTest do
 
     test "every open blocker is named when more than one holds dispatch" do
       terminal_states = MapSet.new(["done", "cancelled"])
+      :ets.insert(Hints.create_table(), {"blocked", {0, 0}, false, :pr_merged})
 
       blocked =
         issue("blocked", state: "todo", blocked_by: [blocker("7", "todo"), blocker("8", "rework")])
@@ -238,7 +254,7 @@ defmodule Aiur.Orchestrator.DispatchPolicy.StatesAndSlotsTest do
       blocked =
         issue("blocked", state: "todo", blocked_by: [blocker("7", "Closed"), blocker("8", "Done")])
 
-      refute DispatchPolicy.todo_issue_held_by_dependency?(blocked, terminal_states)
+      refute DispatchPolicy.issue_held_by_dependency?(blocked, terminal_states)
       assert DispatchPolicy.holding_blockers(blocked, terminal_states) == []
     end
 
@@ -249,11 +265,12 @@ defmodule Aiur.Orchestrator.DispatchPolicy.StatesAndSlotsTest do
         issue("blocked", state: "todo", blocked_by: [blocker("9", nil), blocker("10", "Closed")])
 
       assert DispatchPolicy.describe_dependency_hold(blocked, terminal_states) ==
-               "blocked by open dependency #9 (unknown state); 1 terminal dependency ignored [#9 unknown: blocker state unreadable]; needs pr_merged"
+               "blocked by open dependency #9 (unknown state); 1 terminal dependency ignored [#9 unknown: blocker state unreadable]; needs pr_opened"
     end
 
     test "a non-numeric blocker identifier is printed without a number sigil" do
       terminal_states = MapSet.new(["done", "cancelled"])
+      :ets.insert(Hints.create_table(), {"blocked", {0, 0}, false, :pr_merged})
       blocked = issue("blocked", state: "todo", blocked_by: [blocker("KHALA-41", "rework")])
 
       assert DispatchPolicy.describe_dependency_hold(blocked, terminal_states) ==
@@ -288,42 +305,6 @@ defmodule Aiur.Orchestrator.DispatchPolicy.StatesAndSlotsTest do
   end
 
   describe "state slot policy" do
-    test "uses per-state caps with active running entries only" do
-      write_workflow_file!(Workflow.workflow_file_path(),
-        max_concurrent_agents: 5,
-        max_concurrent_agents_by_state: %{"todo" => 1}
-      )
-
-      state = %State{
-        max_concurrent_agents: 5,
-        running: %{
-          "active" => %{issue: issue("active", state: "todo"), control: %{status: :working}},
-          "paused" => %{issue: issue("paused", state: "todo"), control: %{status: :paused}}
-        }
-      }
-
-      refute DispatchPolicy.state_slots_available?(issue("next", state: "todo"), state)
-      assert DispatchPolicy.state_slots_available?(issue("other", state: "rework"), state)
-    end
-
-    test "dispatch decisions name a binding per-state cap while fleet slots remain free" do
-      write_workflow_file!(Workflow.workflow_file_path(),
-        max_concurrent_agents: 4,
-        max_concurrent_agents_by_state: %{"todo" => 1}
-      )
-
-      state = %State{
-        max_concurrent_agents: 4,
-        effective_concurrent_agents: 4,
-        running: %{
-          "active" => %{issue: issue("active", state: "todo"), control: %{status: :working}}
-        }
-      }
-
-      assert Slots.available_slots(state) == 3
-      assert DispatchPolicy.dispatch_decision(issue("next", state: "todo"), state) == {:skip, :state_capacity}
-    end
-
     test "dispatch decisions distinguish an orphaned claim from a live runner" do
       claimed = issue("claimed", [])
 

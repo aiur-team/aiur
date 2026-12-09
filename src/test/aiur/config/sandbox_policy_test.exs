@@ -1,8 +1,9 @@
 defmodule Aiur.Config.SandboxPolicyTest do
   use Aiur.TestSupport
   alias Aiur.AgentEnvironment
-  alias Aiur.Config.{RoutingValue, Schema}
-  alias Aiur.Config.Schema.{AgentValidation, Codex, StringOrMap}
+  alias Aiur.Config.Schema
+  alias Aiur.Config.Schema.Codex
+  alias Aiur.TestSupport.WorkflowYaml
 
   test "schema parse normalizes policy keys and env-backed fallbacks" do
     missing_workspace_env = "SYMP_MISSING_WORKSPACE_#{System.unique_integer([:positive])}"
@@ -78,7 +79,7 @@ defmodule Aiur.Config.SandboxPolicyTest do
              "readOnlyAccess" => %{"type" => "fullAccess"},
              "networkAccess" => true,
              "excludeTmpdirEnvVar" => false,
-             "excludeSlashTmp" => false
+             "excludeSlashTmp" => true
            }
 
     assert Schema.resolve_turn_sandbox_policy(
@@ -93,7 +94,7 @@ defmodule Aiur.Config.SandboxPolicyTest do
              "readOnlyAccess" => %{"type" => "fullAccess"},
              "networkAccess" => true,
              "excludeTmpdirEnvVar" => false,
-             "excludeSlashTmp" => false
+             "excludeSlashTmp" => true
            }
 
     assert Schema.resolve_turn_sandbox_policy(%Schema{
@@ -129,7 +130,7 @@ defmodule Aiur.Config.SandboxPolicyTest do
              "readOnlyAccess" => %{"type" => "fullAccess"},
              "networkAccess" => true,
              "excludeTmpdirEnvVar" => false,
-             "excludeSlashTmp" => false
+             "excludeSlashTmp" => true
            }
 
     assert {:ok, remote_policy} =
@@ -137,11 +138,16 @@ defmodule Aiur.Config.SandboxPolicyTest do
 
     assert remote_policy == %{
              "type" => "workspaceWrite",
-             "writableRoots" => ["~/.aiur-workspaces", "~/.aiur-workspaces/.git", "~/.aiur-workspaces/.agents"],
+             "writableRoots" => [
+               "~/.aiur-workspaces",
+               "~/.aiur-workspaces/.git",
+               "~/.aiur-workspaces/.agents",
+               "~/.aiur-workspaces/.codex"
+             ],
              "readOnlyAccess" => %{"type" => "fullAccess"},
              "networkAccess" => true,
              "excludeTmpdirEnvVar" => false,
-             "excludeSlashTmp" => false
+             "excludeSlashTmp" => true
            }
   end
 
@@ -153,6 +159,8 @@ defmodule Aiur.Config.SandboxPolicyTest do
       issue_workspace = Path.join(workspace_root, "MT-100")
       configured_root = Path.join(test_root, "configured-extra")
       File.mkdir_p!(issue_workspace)
+      codex_root = Path.join(issue_workspace, ".codex")
+      File.mkdir_p!(codex_root)
       File.mkdir_p!(configured_root)
 
       write_workflow_file!(Workflow.workflow_file_path(),
@@ -182,6 +190,7 @@ defmodule Aiur.Config.SandboxPolicyTest do
                  [
                    configured_root,
                    canonical_issue_workspace,
+                   codex_root,
                    sidecar_roots,
                    Aiur.BuildGate.gate_dir()
                  ]
@@ -197,7 +206,8 @@ defmodule Aiur.Config.SandboxPolicyTest do
                "writableRoots" => [
                  issue_workspace,
                  Path.join(issue_workspace, ".git"),
-                 Path.join(issue_workspace, ".agents")
+                 Path.join(issue_workspace, ".agents"),
+                 Path.join(issue_workspace, ".codex")
                ],
                "networkAccess" => true
              }
@@ -233,28 +243,26 @@ defmodule Aiur.Config.SandboxPolicyTest do
 
     nonexistent_root = Path.join(test_root, "does-not-exist")
 
-    write_workflow_file!(Workflow.workflow_file_path(),
-      codex_turn_sandbox_policy: %{
-        type: "workspaceWrite",
-        writableRoots: [nonexistent_root]
-      }
-    )
+    {yaml, _prompt} =
+      WorkflowYaml.workflow_content(codex_turn_sandbox_policy: %{type: "workspaceWrite", writableRoots: [nonexistent_root]})
 
-    assert {:error, {:unsafe_turn_sandbox_policy, root_error}} = Config.validate!()
+    write_workflow_file_atomic!(Workflow.workflow_file_path(), yaml)
+
+    assert {:ok, settings} = Config.settings_uncached()
+    assert {:error, {:unsafe_turn_sandbox_policy, root_error}} = Schema.validate_turn_sandbox_policy(settings)
     assert inspect(root_error) =~ nonexistent_root
     assert inspect(root_error) =~ "agent.codex.turn_sandbox_policy.writableRoots"
 
     regular_file = Path.join(test_root, "regular-file")
     File.write!(regular_file, "not a directory")
 
-    write_workflow_file!(Workflow.workflow_file_path(),
-      codex_turn_sandbox_policy: %{
-        type: "workspaceWrite",
-        writableRoots: [regular_file]
-      }
-    )
+    {yaml, _prompt} =
+      WorkflowYaml.workflow_content(codex_turn_sandbox_policy: %{type: "workspaceWrite", writableRoots: [regular_file]})
 
-    assert {:error, {:unsafe_turn_sandbox_policy, regular_file_error}} = Config.validate!()
+    write_workflow_file_atomic!(Workflow.workflow_file_path(), yaml)
+
+    assert {:ok, settings} = Config.settings_uncached()
+    assert {:error, {:unsafe_turn_sandbox_policy, regular_file_error}} = Schema.validate_turn_sandbox_policy(settings)
     assert inspect(regular_file_error) =~ regular_file
     assert inspect(regular_file_error) =~ "not_a_directory"
 
@@ -262,14 +270,13 @@ defmodule Aiur.Config.SandboxPolicyTest do
     File.mkdir_p!(read_only_root)
     File.chmod!(read_only_root, 0o555)
 
-    write_workflow_file!(Workflow.workflow_file_path(),
-      codex_turn_sandbox_policy: %{
-        type: "workspaceWrite",
-        writableRoots: [read_only_root]
-      }
-    )
+    {yaml, _prompt} =
+      WorkflowYaml.workflow_content(codex_turn_sandbox_policy: %{type: "workspaceWrite", writableRoots: [read_only_root]})
 
-    assert {:error, {:unsafe_turn_sandbox_policy, read_only_error}} = Config.validate!()
+    write_workflow_file_atomic!(Workflow.workflow_file_path(), yaml)
+
+    assert {:ok, settings} = Config.settings_uncached()
+    assert {:error, {:unsafe_turn_sandbox_policy, read_only_error}} = Schema.validate_turn_sandbox_policy(settings)
     assert inspect(read_only_error) =~ read_only_root
     assert inspect(read_only_error) =~ "not_writable"
 

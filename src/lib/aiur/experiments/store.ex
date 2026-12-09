@@ -3,8 +3,34 @@ defmodule Aiur.Experiments.Store do
   use GenServer
   require Logger
 
-  alias Aiur.Experiments.{AnalysisInput, Catalog, Checkpoint, Evaluation, Journal, Paths, Persistence, Reader, Registration, Schema, Snapshot, SnapshotPersistence, Spec, WindowData, WindowEvents}
+  alias Aiur.Experiments.{
+    AnalysisInput,
+    AnalysisProvenance,
+    AnalysisRecovery,
+    AnalysisRequests,
+    BaselineImport,
+    Catalog,
+    Checkpoint,
+    Evaluation,
+    FreezeJobs,
+    Journal,
+    Paths,
+    Persistence,
+    Reader,
+    Registration,
+    ReportAnalysis,
+    ReportRecords,
+    ReportSubmission,
+    Schema,
+    Snapshot,
+    SnapshotPersistence,
+    Spec,
+    WindowData,
+    WindowEvents
+  }
+
   alias Aiur.Experiments.Auto.WindowTransition
+  alias Aiur.Tracker.DispatchProvenance
 
   @spec start_link(keyword()) :: GenServer.on_start()
   def start_link(opts \\ []), do: GenServer.start_link(__MODULE__, opts, name: Keyword.get(opts, :name, __MODULE__))
@@ -17,9 +43,12 @@ defmodule Aiur.Experiments.Store do
     :persistent_term.erase({__MODULE__, :startup_failure})
 
     with :ok <- Aiur.Journal.ensure_directory(Paths.root()), :ok <- Persistence.recover() do
+      DispatchProvenance.register(&AnalysisProvenance.check/1)
+
       {:ok,
        %{
          evaluation: nil,
+         freeze_jobs: %{},
          evaluation_timeout_ms: Keyword.get(opts, :evaluation_timeout_ms, 120_000),
          append: Keyword.get(opts, :journal_writer, &Journal.append/2),
          catalog_context: Keyword.get(opts, :catalog_context, %{}),
@@ -34,6 +63,18 @@ defmodule Aiur.Experiments.Store do
   end
 
   @impl true
+  def handle_call({:reconcile_analysis, id}, _from, state), do: {:reply, AnalysisRecovery.reconcile(id), state}
+
+  def handle_call({:analysis_request, id, mode, opts}, _from, state), do: {:reply, AnalysisRequests.request(id, mode, opts), state}
+
+  def handle_call({:fail_analysis_request, id, request_id, reason}, _from, state) do
+    result = with :ok <- AnalysisRecovery.reconcile(id), do: AnalysisRequests.fail(id, request_id, reason)
+    {:reply, result, state}
+  end
+
+  def handle_call({:analysis_request_update, action, id, request_id, value}, _from, state) when action in [:attach_ticket, :fulfill, :cancel, :dispatch],
+    do: {:reply, apply(AnalysisRequests, action, [id, request_id, value]), state}
+
   def handle_call({:create, attrs, opts}, from, state) do
     case create(attrs, opts, state) do
       {:new, spec} -> Evaluation.start(state, from, fn -> prepare_create(spec, opts, state.catalog_context) end, &commit_create(&1, opts, state))
@@ -43,6 +84,19 @@ defmodule Aiur.Experiments.Store do
 
   def handle_call({:amend, id, changes, actor, kind}, _from, state) do
     result = amend(id, changes, actor, kind, state)
+    {:reply, result, state}
+  end
+
+  def handle_call({:amend_change_at, id, at}, _from, state), do: {:reply, amend(id, {:change_at, at}, "operator", "amended", state), state}
+
+  def handle_call({:abandon, id, reason, actor}, _from, state) do
+    result =
+      if is_binary(reason) and String.trim(reason) != "" do
+        amend(id, %{status: "abandoned"}, actor, {"abandoned", String.trim(reason)}, state)
+      else
+        {:error, [%{path: "reason", message: "must not be empty"}]}
+      end
+
     {:reply, result, state}
   end
 
@@ -62,6 +116,22 @@ defmodule Aiur.Experiments.Store do
 
   def handle_call({:window_spec, id}, _from, state), do: {:reply, Reader.spec(id), state}
 
+  def handle_call({:stats, id}, from, state) do
+    Evaluation.start(state, from, fn -> ReportAnalysis.prepare(id, state.catalog_context) end, fn result -> commit_result(result, &ReportAnalysis.commit/1) end)
+  end
+
+  def handle_call({:put_report, id, report}, from, state) do
+    Evaluation.start(state, from, fn -> ReportSubmission.prepare(id, report, state.catalog_context) end, fn result -> commit_result(result, &ReportSubmission.commit/1) end)
+  end
+
+  def handle_call({:put_preregistration, id, attrs}, _from, state) do
+    {:reply, ReportRecords.preregister(id, attrs, DateTime.utc_now()), state}
+  end
+
+  def handle_call({:record_results_read, id}, _from, state) do
+    {:reply, ReportRecords.record_results_read(id, DateTime.utc_now()), state}
+  end
+
   def handle_call({:events_snapshot, id, snapshot, refresh?}, _from, state) do
     {:reply, WindowEvents.freeze(id, snapshot, refresh?), state}
   end
@@ -73,6 +143,16 @@ defmodule Aiur.Experiments.Store do
       :ok -> Evaluation.start(state, from, fn -> Snapshot.prepare(id, window, opts) end, fn result -> commit_result(result, &Snapshot.commit_prepared/1) end)
       error -> {:reply, error, state}
     end
+  end
+
+  def handle_call({:enqueue_freeze, id, window, reason}, _from, state),
+    do: FreezeJobs.enqueue(id, window, reason, state)
+
+  def handle_call({:freeze_statuses, id}, _from, state),
+    do: {:reply, FreezeJobs.statuses(id, state.freeze_jobs), state}
+
+  def handle_call({:import_baseline, id, bytes, sha256, opts}, _from, state) do
+    {:reply, BaselineImport.run(id, bytes, sha256, Keyword.put_new(opts, :context, state.catalog_context)), state}
   end
 
   def handle_call({:export_analysis_input, id}, from, state) do
@@ -88,6 +168,7 @@ defmodule Aiur.Experiments.Store do
   end
 
   @impl true
+  def handle_info({:freeze_progress, pid, key, progress}, state), do: {:noreply, FreezeJobs.progress(state, pid, key, progress)}
   def handle_info(message, state), do: Evaluation.handle(message, state)
 
   @impl true
@@ -200,6 +281,7 @@ defmodule Aiur.Experiments.Store do
       with :ok <- Persistence.writable(id),
            :ok <- Persistence.recover_one(id),
            {:ok, old, _read_only?} <- Reader.spec(id),
+           {:ok, changes} <- amendment_changes(id, old, changes),
            {:ok, updated} <- changed_spec(old, changes, state.defaults),
            :ok <- validate_changed_metrics(old, updated, state.catalog_context),
            :ok <- status_transition(old["status"], updated.status) do
@@ -210,8 +292,73 @@ defmodule Aiur.Experiments.Store do
     end
   end
 
+  defp amendment_changes(id, old, {:change_at, at}) do
+    with {:ok, changes} <- change_time(old, at),
+         :ok <- reschedule_allowed(id) do
+      {:ok, changes}
+    end
+  end
+
+  defp amendment_changes(_id, _old, changes), do: {:ok, changes}
+
   defp validate_changed_metrics(old, updated, context) do
     if old["metrics"] == updated.metrics, do: :ok, else: Catalog.validate_refs(updated.metrics, context)
+  end
+
+  defp change_time(
+         %{
+           "design" => %{"kind" => "before_after", "change" => %{"time" => old}} = design,
+           "windows" => windows
+         },
+         at
+       ) do
+    with {:ok, previous, _offset} <- DateTime.from_iso8601(old),
+         {:ok, next, _offset} <- DateTime.from_iso8601(at) do
+      shift = DateTime.diff(next, previous, :microsecond)
+
+      windows =
+        Map.new(windows, fn {name, bounds} ->
+          {name, Map.new(bounds, fn {key, time} -> {key, shift_time(time, shift)} end)}
+        end)
+
+      {:ok,
+       %{
+         "design" => put_in(design, ["change", "time"], DateTime.to_iso8601(next)),
+         "windows" => windows
+       }}
+    else
+      _ ->
+        {:error, [%{path: "change-at", message: "must be an ISO-8601 timestamp with an offset"}]}
+    end
+  end
+
+  defp change_time(_spec, _at), do: {:error, :not_before_after}
+
+  defp reschedule_allowed(id) do
+    with {:ok, []} <- Checkpoint.partial(id, "after"),
+         [] <- Path.wildcard(Paths.file(id, "snapshots/after.r*.json")),
+         {:ok, entries} <- Journal.read(Paths.file(id, "journal.ndjson")),
+         false <-
+           Enum.any?(
+             entries,
+             &(&1["kind"] == "checkpoint_limit_reached" and &1["window"] == "after")
+           ) do
+      :ok
+    else
+      {:error, _reason} = error -> error
+      [_ | _] -> {:error, :after_evidence_exists}
+      {:ok, [_ | _]} -> {:error, :after_evidence_exists}
+      true -> {:error, :after_evidence_exists}
+    end
+  end
+
+  defp shift_time(nil, _shift), do: nil
+
+  defp shift_time(at, shift) do
+    {:ok, time, _offset} = DateTime.from_iso8601(at)
+    precision = if rem(shift, 1_000_000) == 0, do: elem(time.microsecond, 1), else: 6
+    time = DateTime.add(time, shift, :microsecond)
+    DateTime.to_iso8601(%{time | microsecond: {elem(time.microsecond, 0), precision}})
   end
 
   defp persist_amendment(id, old, updated, actor, kind, append) do

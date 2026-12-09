@@ -29,6 +29,8 @@ defmodule Aiur.Opencode.ActiveTurns do
 
   use GenServer
 
+  alias Aiur.Project
+
   @table __MODULE__
   @cleanup_after_ms 60_000
 
@@ -45,8 +47,7 @@ defmodule Aiur.Opencode.ActiveTurns do
   @spec put(String.t(), String.t()) :: :ok
   def put(identifier, aiur_turn_id)
       when is_binary(identifier) and is_binary(aiur_turn_id) do
-    ensure_table()
-    :ets.insert(@table, {{identifier, aiur_turn_id}, :active, nil})
+    :ets.insert(@table, {{Project.scope_key(identifier), aiur_turn_id}, :active, nil})
     :ok
   end
 
@@ -59,10 +60,10 @@ defmodule Aiur.Opencode.ActiveTurns do
   @spec mark_closed(String.t(), String.t(), term()) :: :ok
   def mark_closed(identifier, aiur_turn_id, reason)
       when is_binary(identifier) and is_binary(aiur_turn_id) do
-    ensure_table()
-    prior_pid = current_subscriber_pid({identifier, aiur_turn_id})
-    :ets.insert(@table, {{identifier, aiur_turn_id}, {:closed, reason}, prior_pid})
-    schedule_cleanup({identifier, aiur_turn_id})
+    key = {Project.scope_key(identifier), aiur_turn_id}
+    prior_pid = current_subscriber_pid(key)
+    :ets.insert(@table, {key, {:closed, reason}, prior_pid})
+    schedule_cleanup(key)
     :ok
   end
 
@@ -74,9 +75,7 @@ defmodule Aiur.Opencode.ActiveTurns do
   @spec lookup(String.t(), String.t()) :: state()
   def lookup(identifier, aiur_turn_id)
       when is_binary(identifier) and is_binary(aiur_turn_id) do
-    ensure_table()
-
-    case :ets.lookup(@table, {identifier, aiur_turn_id}) do
+    case :ets.lookup(@table, {Project.scope_key(identifier), aiur_turn_id}) do
       [{_, state, _pid}] -> state
       [] -> :not_found
     end
@@ -95,11 +94,11 @@ defmodule Aiur.Opencode.ActiveTurns do
   """
   @spec active_turn_ids(String.t()) :: [String.t()]
   def active_turn_ids(identifier) when is_binary(identifier) do
-    ensure_table()
+    key = Project.scope_key(identifier)
 
     :ets.foldl(
       fn
-        {{^identifier, aiur_turn_id}, :active, _pid}, acc -> [aiur_turn_id | acc]
+        {{^key, aiur_turn_id}, :active, _pid}, acc -> [aiur_turn_id | acc]
         _, acc -> acc
       end,
       [],
@@ -119,19 +118,17 @@ defmodule Aiur.Opencode.ActiveTurns do
   @spec register_subscriber(String.t(), String.t(), pid()) :: {:ok, pid() | nil}
   def register_subscriber(identifier, aiur_turn_id, pid)
       when is_binary(identifier) and is_binary(aiur_turn_id) and is_pid(pid) do
-    GenServer.call(__MODULE__, {:register_subscriber, identifier, aiur_turn_id, pid})
+    GenServer.call(__MODULE__, {:register_subscriber, {Project.scope_key(identifier), aiur_turn_id}, pid})
   end
 
   @impl true
   def init(_opts) do
-    ensure_table()
+    :ets.new(@table, [:named_table, :public, read_concurrency: true])
     {:ok, %{}}
   end
 
   @impl true
-  def handle_call({:register_subscriber, identifier, aiur_turn_id, pid}, _from, state) do
-    key = {identifier, aiur_turn_id}
-
+  def handle_call({:register_subscriber, key, pid}, _from, state) do
     prior_pid =
       case :ets.lookup(@table, key) do
         [{_, turn_state, prior}] ->
@@ -165,13 +162,6 @@ defmodule Aiur.Opencode.ActiveTurns do
     case :ets.lookup(@table, key) do
       [{_, _state, pid}] -> pid
       [] -> nil
-    end
-  end
-
-  defp ensure_table do
-    case :ets.whereis(@table) do
-      :undefined -> :ets.new(@table, [:named_table, :public, read_concurrency: true])
-      _tid -> @table
     end
   end
 end

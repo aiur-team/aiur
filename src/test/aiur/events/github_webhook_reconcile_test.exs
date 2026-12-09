@@ -8,6 +8,7 @@ defmodule Aiur.Events.GithubWebhookReconcileTest do
 
   alias Aiur.Events.GithubWebhook
   alias Aiur.Events.GithubWebhook.Normalizer
+  alias Aiur.GitHub.Config
 
   @repo "owner/repo"
 
@@ -30,6 +31,32 @@ defmodule Aiur.Events.GithubWebhookReconcileTest do
                )
 
       assert_receive {:reconcile, %{kind: :issue_state, ticket: ^ticket}}, 1000
+    end
+
+    test "a label delivery for an already closed issue starts targeted cleanup" do
+      number = System.unique_integer([:positive])
+      ticket = Integer.to_string(number)
+      prefix = Config.label_prefix()
+      name = {__MODULE__, ticket}
+      assert :yes = :global.register_name(name, self())
+      on_exit(fn -> :global.unregister_name(name) end)
+
+      delivery = %{
+        "action" => "labeled",
+        "repository" => %{"full_name" => @repo},
+        "issue" => %{
+          "number" => number,
+          "state" => "closed",
+          "labels" => [%{"name" => "#{prefix}:done"}, %{"name" => "#{prefix}:queued"}],
+          "updated_at" => DateTime.utc_now() |> DateTime.to_iso8601()
+        },
+        "label" => %{"name" => "#{prefix}:queued"}
+      }
+
+      assert %{status: :reconciled} =
+               GithubWebhook.handle_delivery("issues", delivery, repo: @repo, orchestrator: {:global, name}, request_refresh_fun: fn -> :ok end)
+
+      assert_received {:reconcile_closed_issue, ^ticket, 0}
     end
 
     test "unlabeled, closed, reopened and opened reconcile the same way, so out-of-order deliveries converge" do
@@ -126,7 +153,7 @@ defmodule Aiur.Events.GithubWebhookReconcileTest do
         "pull_request" => %{"number" => 901, "head" => %{"ref" => "aiur/#{ticket}-slug", "sha" => "newsha"}}
       }
 
-      assert {:reconcile, %{kind: :ci, ticket: ^ticket, head_sha: "newsha", action: "synchronize"}} =
+      assert {:reconcile, %{kind: :ci, ticket: ^ticket, pr_number: 901, head_sha: "newsha", action: "synchronize"}} =
                Normalizer.normalize("pull_request", delivery, repo: @repo)
     end
 

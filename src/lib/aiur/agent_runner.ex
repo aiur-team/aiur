@@ -7,17 +7,40 @@ defmodule Aiur.AgentRunner do
 
   alias Aiur.{AgentEventLog, CodingAgent, Config, Issue, IssueLog, Tracker, Workspace}
   alias Aiur.AgentRunner.{BeforeRun, BootstrapDigest, CommentContext, EventsDigest, MessageHandler, QueueDrain, WorkspaceGuard}
-  alias Aiur.AgentRunner.{ModelLabelRefresh, SessionLifecycle, SessionResume, TurnLoop, TurnPrompt, TurnStreams}
+  alias Aiur.AgentRunner.{McpSocketFailure, ModelLabelRefresh, SessionLifecycle, SessionResume, SkillGate, TurnLoop, TurnPrompt, TurnStreams}
+  alias Aiur.Config.HostedAuthPolicy
+  alias Aiur.GitHub.Access
   alias Aiur.GitHub.Config, as: GitHubConfig
-  alias Aiur.GitHub.Errors
+  alias Aiur.Instance.LeaseStore
   alias Aiur.Opencode.ApiClient
-  alias Aiur.RunTelemetry.Lifecycle
+  alias Aiur.Signal
   alias Aiur.Workspace.Ownership
 
   @type worker_host :: String.t() | nil
+  @max_before_run_timeout_retries 3
 
   @spec run(Issue.t(), pid() | nil, keyword()) :: :ok | no_return()
   def run(issue, codex_update_recipient \\ nil, opts \\ []) do
+    lease_watch = Keyword.get(opts, :lease_watch_fun, &LeaseStore.watch/1)
+
+    case lease_watch.(issue) do
+      result when result in [:ok, :disabled] ->
+        run_with_ticket_lease(issue, codex_update_recipient, opts)
+
+      :not_owned ->
+        exit(:shared_ticket_lease_not_owned)
+
+      {:error, reason} ->
+        unless match?({:store_unavailable, _}, reason) and match?({:ok, %{instance: %{ownership: "github"}}}, Config.settings()) do
+          exit({:shared_ticket_lease_unavailable, reason})
+        end
+
+        Logger.warning("Shared ticket lease watch unavailable for #{issue_context(issue)}: #{inspect(reason)}; continuing on GitHub ownership")
+        run_with_ticket_lease(issue, codex_update_recipient, opts)
+    end
+  end
+
+  defp run_with_ticket_lease(issue, codex_update_recipient, opts) do
     # A bare `model:<name>` the catalogue cache could not place gets one bounded
     # refresh before anything reads the backend, so a model released since the
     # last refresh still decides this run.
@@ -30,9 +53,6 @@ defmodule Aiur.AgentRunner do
         selected_worker_host(Keyword.get(opts, :worker_host), Config.settings!().worker.ssh_hosts)
       end
 
-    # Make sure a per-issue file writer is running so this session's
-    # transcript and alert events land in <repo>.<issue>.log alongside any
-    # earlier session's output.
     maybe_attach_issue_log(issue)
 
     Logger.info("Starting agent run for #{issue_context(issue)} worker_host=#{worker_host_for_log(worker_host)}")
@@ -44,23 +64,48 @@ defmodule Aiur.AgentRunner do
         :ok
 
       {:error, reason} ->
-        if transient_run_error?(reason, CodingAgent.backend_for(issue)) do
-          Logger.warning("Agent run interrupted by transient condition for #{issue_context(issue)}: #{inspect(reason)}; exiting cleanly to re-dispatch with a fresh session")
-          :ok
-        else
-          message = "Agent run failed for #{issue_context(issue)}: #{inspect(reason)}#{failure_detail(reason)}"
-          Logger.error(message)
-          raise RuntimeError, message
-        end
+        handle_run_error(issue, reason)
     end
   end
 
-  # `:missing_tracker_identity` means the daemon could not decide which
-  # repository an issue belongs to. Reported bare, it names no file, so the
-  # reader guesses — and in #2518 guessed a config that had never been touched,
-  # because the daemon was reading a different one. Name the file that was read
-  # and the paths that were searched, at the point the operator actually sees
-  # the failure.
+  @doc false
+  @spec handle_run_error(Issue.t(), term()) :: :ok | no_return()
+  def handle_run_error(_issue, {:workspace_ownership_unavailable, {:store_unavailable, {:timeout, {GenServer, :call, _}}}} = reason),
+    do: exit({:workspace_ownership_store_timeout, reason})
+
+  def handle_run_error(issue, reason) do
+    McpSocketFailure.exit_if_launch_failure(reason)
+
+    cond do
+      match?({:ok, _refusal}, HostedAuthPolicy.refusal(reason)) ->
+        {:ok, refusal} = HostedAuthPolicy.refusal(reason)
+        Logger.error("Agent run refused by hosted authentication policy for #{issue_context(issue)}: #{inspect(refusal)}")
+        exit({:terminal_policy_failure, refusal})
+
+      transient_run_error?(reason, CodingAgent.backend_for(issue)) ->
+        Logger.warning("Agent run interrupted by transient condition for #{issue_context(issue)}: #{inspect(reason)}; exiting cleanly to re-dispatch with a fresh session")
+        :ok
+
+      match?({kind, _, _} when kind in [:workspace_ambiguous, :workspace_quarantine_failed, :workspace_set_aside_failed], reason) ->
+        exit({:terminal_policy_failure, reason})
+
+      match?({:workspace_hook_timeout, "before_run", _}, reason) ->
+        Logger.error("Before-run retries exhausted for #{issue_context(issue)}: #{inspect(reason)}")
+        exit(reason)
+
+      is_map(Aiur.LocalBudgetHold.reason(reason)) ->
+        # Preserve the reset deadline and failure attempt count in AgentDown (#4679).
+        Logger.warning("Agent run deferred by local GitHub budget hold for #{issue_context(issue)}: #{inspect(reason)}; retrying after the hold resets")
+        exit(reason)
+
+      true ->
+        message = "Agent run failed for #{issue_context(issue)}: #{inspect(reason)}#{failure_detail(reason)}"
+        Logger.error(message)
+        raise RuntimeError, message
+    end
+  end
+
+  # Name the repository configuration sources checked when identity is missing.
   defp failure_detail(:missing_tracker_identity), do: " (#{GitHubConfig.repository_resolution_diagnostic()})"
   defp failure_detail(_reason), do: ""
 
@@ -86,12 +131,13 @@ defmodule Aiur.AgentRunner do
   @spec transient_run_error?(term()) :: boolean()
   def transient_run_error?(:repl_gone), do: true
   def transient_run_error?(:prompt_not_delivered), do: true
-  def transient_run_error?(:port_closed), do: true
   def transient_run_error?({:port_exit, status}) when is_integer(status) or is_atom(status), do: true
   def transient_run_error?(_reason), do: false
 
   @doc false
   @spec transient_run_error?(term(), String.t()) :: boolean()
+  def transient_run_error?(:port_closed, _backend), do: false
+
   def transient_run_error?(reason, backend) do
     CodingAgent.recoverable_session_error?(backend, reason) or
       shared_transient_run_error?(reason) or github_transport_transient?(reason)
@@ -111,11 +157,17 @@ defmodule Aiur.AgentRunner do
   # the shared `Aiur.GitHub.Errors` classifier so the transient/permanent list
   # lives in one place.
   defp github_transport_transient?({:github, _kind, _detail} = reason),
-    do: Errors.retryable_github_error?(reason)
+    do: Access.retryable_github_error?(reason)
+
+  # The between-turn issue-state refresh is a tracker read; its transient
+  # failure is the same infrastructure fault, not an agent defect. A budget hold
+  # is left to the hold exit, which waits for the hold's own reset.
+  defp github_transport_transient?({:issue_state_refresh_failed, inner}),
+    do: is_nil(Aiur.LocalBudgetHold.reason(inner)) and github_transport_transient?(inner)
 
   defp github_transport_transient?(%{__struct__: struct} = reason)
        when struct in [Req.TransportError, Mint.TransportError],
-       do: Errors.retryable_github_error?(Errors.classify_error({:error, reason}))
+       do: Access.retryable_github_error?(Access.classify_error({:error, reason}))
 
   defp github_transport_transient?(_reason), do: false
 
@@ -132,14 +184,45 @@ defmodule Aiur.AgentRunner do
   end
 
   defp run_worker_attempt(ownership, workspace, issue, codex_update_recipient, opts, worker_host) do
+    run_worker_attempt(ownership, workspace, issue, codex_update_recipient, opts, worker_host, 0)
+  end
+
+  defp run_worker_attempt(ownership, workspace, issue, codex_update_recipient, opts, worker_host, timeout_retries) do
     case run_worker_attempt_once(ownership, workspace, issue, codex_update_recipient, opts, worker_host) do
+      {:before_run_retry, {:workspace_hook_timeout, "before_run", timeout_ms}, _reported_timeout_ms} ->
+        reason = {:workspace_hook_timeout, "before_run", timeout_ms}
+
+        if timeout_retries >= @max_before_run_timeout_retries do
+          Logger.error(
+            "Stopping before_run timeout retries for #{issue_context(issue)} after #{@max_before_run_timeout_retries} retries; " <>
+              "handing the timeout to the normal failure path"
+          )
+
+          {:error, reason}
+        else
+          delay_ms = before_run_timeout_retry_delay(timeout_retries)
+
+          Logger.warning(
+            "Retrying before_run hook after timeout for #{issue_context(issue)} timeout_ms=#{timeout_ms} " <>
+              "retry=#{timeout_retries + 1}/#{@max_before_run_timeout_retries} delay_ms=#{delay_ms}"
+          )
+
+          Process.sleep(delay_ms)
+          run_worker_attempt(ownership, workspace, issue, codex_update_recipient, opts, worker_host, timeout_retries + 1)
+        end
+
       :resume_after_before_run_pause ->
-        opts = begin_workspace_setup_retry(issue, opts)
-        run_worker_attempt(ownership, workspace, issue, codex_update_recipient, opts, worker_host)
+        opts = issue |> begin_workspace_setup_retry(opts) |> Keyword.put(:preflight_retry, true)
+        run_worker_attempt(ownership, workspace, issue, codex_update_recipient, opts, worker_host, 0)
 
       result ->
         result
     end
+  end
+
+  defp before_run_timeout_retry_delay(retries) do
+    delay = 1_000 * 2 ** min(retries, 10)
+    min(delay, Config.settings!().agent.max_retry_backoff_ms)
   end
 
   defp run_worker_attempt_once(ownership, workspace, issue, codex_update_recipient, opts, worker_host) do
@@ -170,7 +253,7 @@ defmodule Aiur.AgentRunner do
   @doc false
   @spec pause_for_account_usage_wait(Issue.t(), pid() | nil, String.t()) :: :resume_after_before_run_pause
   def pause_for_account_usage_wait(issue, codex_update_recipient, reset_at) do
-    Logger.info("Waiting for a configured Claude account usage reset for #{issue_context(issue)} reset_at=#{reset_at}")
+    Logger.info("Waiting for a configured account usage reset for #{issue_context(issue)} reset_at=#{reset_at}")
 
     MessageHandler.send_control_state(codex_update_recipient, issue, :paused, %{
       kind: :usage_limit_exhausted,
@@ -215,18 +298,22 @@ defmodule Aiur.AgentRunner do
   end
 
   defp run_owned_session(ownership, workspace, issue, codex_update_recipient, opts, worker_host) do
+    case SkillGate.check(issue, workspace, worker_host: worker_host) do
+      :ok ->
+        BeforeRun.report_recovery(codex_update_recipient, issue, opts)
+        run_activated_session(ownership, workspace, issue, codex_update_recipient, opts, worker_host)
+
+      {:blocked, message} ->
+        {:before_run_failed, :mandatory_skills, message, :mandatory_skills}
+    end
+  end
+
+  defp run_activated_session(ownership, workspace, issue, codex_update_recipient, opts, worker_host) do
     case Ownership.activate(ownership) do
       {:ok, active_ownership} ->
         WorkspaceGuard.record_setup_end(issue, opts, :success, nil)
         :ok = BootstrapDigest.maybe_attach_universal_subscriptions(issue)
         :ok = BootstrapDigest.maybe_enqueue_bootstrap_digest(issue)
-
-        # The runner has now survived provisioning, the before_run hook, and
-        # workspace activation — this is the point a dispatch counts as real
-        # work for the #1453 lifetime latch. A failure anywhere before here
-        # (preflight, prewarm, tracker-auth, before_run) leaves the counter
-        # unchanged.
-        MessageHandler.send_dispatch_committed(codex_update_recipient, issue)
 
         SessionLifecycle.run_session(
           workspace,
@@ -253,7 +340,7 @@ defmodule Aiur.AgentRunner do
   defp begin_workspace_setup_retry(issue, opts) do
     operation_id = "workspace:#{System.unique_integer([:positive, :monotonic])}"
 
-    Lifecycle.record(
+    Signal.lifecycle(
       issue.identifier,
       Keyword.get(opts, :telemetry_attempt_id),
       :workspace_setup,
@@ -382,11 +469,13 @@ defmodule Aiur.AgentRunner do
   defp worker_host_for_log(nil), do: "local"
   defp worker_host_for_log(worker_host), do: worker_host
 
-  defp maybe_attach_issue_log(%Issue{tracker_identity: %Aiur.TrackerIdentity{} = identity}), do: IssueLog.attach(identity)
-  defp maybe_attach_issue_log(%Issue{identifier: identifier}) when is_binary(identifier), do: IssueLog.attach(identifier)
+  @doc false
+  @spec maybe_attach_issue_log(term()) :: :ok
+  def maybe_attach_issue_log(%Issue{tracker_identity: %Aiur.TrackerIdentity{} = identity}), do: IssueLog.attach(identity)
+  def maybe_attach_issue_log(%Issue{identifier: identifier}) when is_binary(identifier), do: IssueLog.attach(identifier)
   # No bare-map clause: `run/3` calls `CodingAgent.backend_for/1` first, which
   # constrains the argument to `%Issue{}`, so a plain map never reaches here.
-  defp maybe_attach_issue_log(_), do: :ok
+  def maybe_attach_issue_log(_), do: :ok
 
   @doc false
   @spec write_pause_log(Path.t() | nil, worker_host()) :: :ok

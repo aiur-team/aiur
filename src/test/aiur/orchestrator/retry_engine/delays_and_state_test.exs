@@ -106,6 +106,7 @@ defmodule Aiur.Orchestrator.RetryEngine.DelaysAndStateTest do
             retry_poll_failures: 0,
             worker_host: nil,
             workspace_path: nil,
+            stalled_alert_outstanding: true,
             tracker_identity: tracker_identity("repo#1")
           }
         }
@@ -118,10 +119,12 @@ defmodule Aiur.Orchestrator.RetryEngine.DelaysAndStateTest do
       assert metadata.error == "boom"
       assert metadata.last_failure_at == last_failure_at
       assert metadata.tracker_identity == tracker_identity("repo#1")
+      assert metadata.stalled_alert_outstanding
       refute Map.has_key?(next_state.retry_attempts, "issue-1")
 
       requeued = RetryEngine.schedule_issue_retry(next_state, "issue-1", 3, metadata)
       assert requeued.retry_attempts["issue-1"].last_failure_at == last_failure_at
+      assert requeued.retry_attempts["issue-1"].stalled_alert_outstanding
       Process.cancel_timer(requeued.retry_attempts["issue-1"].timer_ref)
     end
 
@@ -210,6 +213,23 @@ defmodule Aiur.Orchestrator.RetryEngine.DelaysAndStateTest do
       refute MapSet.member?(result.claimed, "issue-1")
       assert MapSet.member?(result.claimed, "issue-2")
     end
+  end
+
+  test "a retry scheduled after recovery clears the previous outage clock and alert state" do
+    previous = %{
+      attempt: 1,
+      outage_since_ms: 100,
+      outage_alerted?: true,
+      outage_attempt: 4
+    }
+
+    next = RetryEngine.schedule_issue_retry(%State{retry_attempts: %{"issue-recovered" => previous}}, "issue-recovered", 1, %{delay_type: :continuation})
+    retry = next.retry_attempts["issue-recovered"]
+
+    assert retry.outage_since_ms == nil
+    refute retry.outage_alerted?
+    assert retry.outage_attempt == 0
+    Process.cancel_timer(retry.timer_ref)
   end
 
   describe "prior_work_for_retry?/2" do

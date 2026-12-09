@@ -5,7 +5,7 @@ defmodule Aiur.Events.GithubWebhook do
   `Aiur.Events.GithubWebhook.Normalizer` decides *what* a delivery means;
   this module performs the same publish the pollers perform —
   `Aiur.Events.Sanitizer.github_payload/2` followed by
-  `Aiur.Events.Publisher.publish/3` — so push and poll are indistinguishable
+  `Aiur.Events.publish/3` — so push and poll are indistinguishable
   to every consumer, and `Publisher`'s replay dedup collapses the pair when
   both observe the same GitHub event.
 
@@ -61,13 +61,15 @@ defmodule Aiur.Events.GithubWebhook do
   alias Aiur.AllowedContributors
   alias Aiur.AllowedContributors.Candidate
   alias Aiur.Config
+  alias Aiur.Events
   alias Aiur.Events.GithubWebhook.{Deposit, Normalizer, ReadyTransition, ThreadResolver}
-  alias Aiur.Events.{Publisher, Sanitizer}
+  alias Aiur.Events.Sanitizer
   alias Aiur.GitHub.Config, as: GitHubConfig
   alias Aiur.GitHub.Issues
   alias Aiur.GitHub.StatePolicy
   alias Aiur.Orchestrator
   alias Aiur.Webhooks
+  alias Aiur.Webhooks.ModeTable
 
   @min_reconcile_debounce_ms 2_000
 
@@ -88,11 +90,9 @@ defmodule Aiur.Events.GithubWebhook do
   Options are passed through to `Normalizer.normalize/3` (notably `:repo`),
   plus:
 
-    * `:publish_fun` — 3-arity override for `Publisher.publish/3` (test seam)
+    * `:publish_fun` — 3-arity override for `Events.publish/3` (test seam)
     * `:reconcile_fun` — 1-arity override for the reconcile nudge
-    * `:orchestrator` — process name or pid to nudge for a targeted
-      `{:github_webhook_reconcile, hint}` review-thread wake; defaults to
-      `Aiur.Orchestrator`
+    * `:orchestrator` — target for review-thread and closed-issue reconciliation; defaults to `Aiur.Orchestrator`
     * `:delivery_id` — admitted delivery id used as the reconcile generation
       when a review-thread delivery omits the transition timestamp
     * `:request_refresh_fun` — 0-arity override for the dispatcher wake
@@ -121,7 +121,7 @@ defmodule Aiur.Events.GithubWebhook do
       {:reconcile, hint} ->
         if actionable_reconcile?(hint, payload, opts) do
           hint = with_reconcile_generation(hint, opts)
-          request_reconcile(hint, opts)
+          request_reconcile(hint, payload, opts)
           %{status: :reconciled, hint: hint}
         else
           %{status: :dropped, reason: uninteresting_action_reason(hint)}
@@ -164,6 +164,7 @@ defmodule Aiur.Events.GithubWebhook do
     case Normalizer.tracked_repo(payload, opts) do
       {:ok, repo} ->
         Webhooks.record_delivery(repo, Keyword.take(opts, [:at, :server]))
+        ModeTable.record_config_event(repo, event_type)
         Deposit.deposit(event_type, payload, repo, Keyword.take(opts, [:at, :delivery_id]))
         :ok
 
@@ -242,7 +243,7 @@ defmodule Aiur.Events.GithubWebhook do
   end
 
   defp publish_all(triples, opts) do
-    publish_fun = Keyword.get(opts, :publish_fun, &Publisher.publish/3)
+    publish_fun = Keyword.get(opts, :publish_fun, &Events.publish/3)
 
     results =
       Enum.map(triples, fn {topic, payload, publish_opts} ->
@@ -260,10 +261,14 @@ defmodule Aiur.Events.GithubWebhook do
   # rather than waiting out the remaining poll interval. A delivery burst
   # (a merge fires several events in one second) must not produce its own
   # cycle per delivery, so wakes are coalesced into one per debounce window.
-  defp request_reconcile(hint, opts) do
+  defp request_reconcile(hint, payload, opts) do
     case Keyword.get(opts, :reconcile_fun) do
-      fun when is_function(fun, 1) -> fun.(hint)
-      _other -> nudge_orchestrator(hint, opts)
+      fun when is_function(fun, 1) ->
+        fun.(hint)
+
+      _other ->
+        Orchestrator.request_closed_issue_reconcile(hint, payload, Keyword.get(opts, :orchestrator, Aiur.Project.whereis(Orchestrator)))
+        nudge_orchestrator(hint, opts)
     end
   end
 
@@ -274,8 +279,18 @@ defmodule Aiur.Events.GithubWebhook do
   # already carry, so a generic wake would only duplicate the targeted pass.
   defp nudge_orchestrator(%{kind: :main_ci}, _opts), do: Aiur.MainWatch.reconcile()
 
+  defp nudge_orchestrator(%{kind: :ci, action: "synchronize", ticket: ticket, pr_number: pr_number}, opts)
+       when is_binary(ticket) and is_integer(pr_number) do
+    case resolve_orchestrator(Keyword.get(opts, :orchestrator, Aiur.Project.whereis(Aiur.Orchestrator))) do
+      pid when is_pid(pid) -> send(pid, {:github_pr_synchronize, ticket, pr_number})
+      nil -> :ok
+    end
+
+    maybe_wake_orchestrator(opts)
+  end
+
   defp nudge_orchestrator(%{kind: :review_thread} = hint, opts) do
-    case resolve_orchestrator(Keyword.get(opts, :orchestrator, Aiur.Orchestrator)) do
+    case resolve_orchestrator(Keyword.get(opts, :orchestrator, Aiur.Project.whereis(Aiur.Orchestrator))) do
       pid when is_pid(pid) -> send(pid, {:github_webhook_reconcile, hint})
       nil -> :ok
     end

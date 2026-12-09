@@ -1,7 +1,7 @@
 defmodule Aiur.AgentRunner.ToolExecutor.PublicationFailuresTest do
   use ExUnit.Case, async: false
 
-  alias Aiur.AgentRunner.ToolExecutor
+  alias Aiur.AgentRunner.{DeclaredBlockers, ToolExecutor}
   alias Aiur.{Boot, Issue, TrackerIdentity}
   alias Aiur.Events.{Exchange, SubscriptionStore}
 
@@ -193,6 +193,96 @@ defmodule Aiur.AgentRunner.ToolExecutor.PublicationFailuresTest do
       assert executor.("emit_event", %{"name" => "attention.resolved", "message" => "Approved", "payload" => %{"slug" => "operator-decision"}})["success"] == true
     end
 
+    # Worker-declared pauses stay advisory until their prerequisite is confirmed.
+    test "a worker-declared dependency pause persists the edge but leaves the ticket running" do
+      with_declared_blockers_store(fn ->
+        {executor, topic} = dependency_pause_executor("100")
+
+        response = executor.("emit_event", dependency_pause_args())
+
+        assert response["success"], inspect(response)
+        assert_receive {:dependency_declared, "100", "200"}, 2_000
+        assert_receive {:blocker_subscribed, "100", "200"}, 2_000
+        assert :drained = Aiur.CoordinationTasks.run({:ticket, "100"}, fn -> :drained end)
+        assert_receive {:event, %{"message" => message, topic: ^topic}}, 2_000
+        assert message =~ "Waiting for prerequisite ticket #200"
+        refute_received {:ticket_queued, _, _}
+        assert DeclaredBlockers.status("100", "200") == "declared"
+      end)
+    end
+
+    test "an Executor-confirmed dependency publishes the wait with the current tracker phase" do
+      with_declared_blockers_store(fn ->
+        issue = %{id: "100", number: 100, identifier: "100"}
+        assert DeclaredBlockers.record(issue, "200") == :recorded
+        assert :ok = DeclaredBlockers.set_verdict("100", "200", :confirm)
+        {executor, topic} = dependency_pause_executor("100")
+
+        response = executor.("emit_event", dependency_pause_args())
+
+        assert response["success"], inspect(response)
+        assert :drained = Aiur.CoordinationTasks.run({:ticket, "100"}, fn -> :drained end)
+        assert_receive {:event, %{topic: ^topic}}, 2_000
+        assert_received {:dependency_declared, "100", "200"}
+        assert_received {:blocker_subscribed, "100", "200"}
+        refute_received {:ticket_queued, _, _}
+      end)
+    end
+
+    test "cycle rejection prevents a dependency pause event" do
+      identifier = "TE-dependency-cycle-#{System.unique_integer([:positive])}"
+      issue = %{id: "100", number: 100, identifier: identifier}
+
+      executor =
+        ToolExecutor.build(issue, nil, nil, %{},
+          dependency_declarer: fn _current, _blocker -> {:error, :cycle_detected} end,
+          blocker_subscriber: fn _blockee, _blocker -> :ok end
+        )
+
+      topic = "ticket.#{identifier}.agent.pause.request"
+      :ok = Exchange.subscribe(topic)
+
+      response =
+        executor.("emit_event", %{
+          "name" => "pause.request",
+          "message" => "Waiting for its change",
+          "payload" => %{"reason" => "dependency", "blocker_identifier" => "200"}
+        })
+
+      assert response["success"] == false
+      refute_receive {:event, %{topic: ^topic}}, 100
+    end
+
+    test "non-ticket dependency pauses publish the persisted decision id" do
+      identifier = "TE-external-dependency-#{System.unique_integer([:positive])}"
+      issue = %Issue{identifier: identifier}
+      test_pid = self()
+
+      executor =
+        ToolExecutor.build(issue, nil, nil, %{},
+          attention_opener: fn _issue, _workspace, _worker_host, slug, question, _opts ->
+            send(test_pid, {:decision_opened, slug, question})
+            {:ok, %{status: :accepted, decision: %{decision_id: "dec_external_1", version: 1}}}
+          end
+        )
+
+      topic = "ticket.#{identifier}.agent.pause.request"
+      :ok = Exchange.subscribe(topic)
+
+      response =
+        executor.("emit_event", %{
+          "name" => "pause.request",
+          "message" => "Waiting on external approval",
+          "payload" => %{"reason" => "dependency", "blocker_identifier" => "vendor approval"}
+        })
+
+      assert response["success"] == true
+      assert_receive {:decision_opened, "operator-decision", question}, 2_000
+      assert question =~ "vendor approval"
+      assert :drained = Aiur.CoordinationTasks.run({:ticket, identifier}, fn -> :drained end)
+      assert_receive {:event, %{"decision_id" => "dec_external_1", topic: ^topic}}, 2_000
+    end
+
     test "legacy attention persistence precedes generic event publication and returns Decision correlation" do
       identifier = "TE-attention-order-#{System.unique_integer([:positive])}"
       issue = %Issue{identifier: identifier}
@@ -326,6 +416,46 @@ defmodule Aiur.AgentRunner.ToolExecutor.PublicationFailuresTest do
     case SubscriptionStore.snapshot(identifier) do
       :not_found -> []
       snapshot -> snapshot.open_attentions
+    end
+  end
+
+  defp dependency_pause_args, do: %{"name" => "pause.request", "message" => "Waiting for its change", "payload" => %{"reason" => "dependency", "blocker_identifier" => "200"}}
+
+  defp dependency_pause_executor(identifier) do
+    test_pid = self()
+    topic = "ticket.#{identifier}.agent.pause.request"
+    :ok = Exchange.subscribe(topic)
+
+    executor =
+      ToolExecutor.build(%{id: identifier, number: String.to_integer(identifier), identifier: identifier}, nil, nil, %{},
+        dependency_declarer: fn current, blocker ->
+          send(test_pid, {:dependency_declared, current, blocker})
+          {:ok, :already_present}
+        end,
+        blocker_subscriber: fn blockee, blocker ->
+          send(test_pid, {:blocker_subscribed, blockee, blocker})
+          :ok
+        end,
+        # Sentinel for the removed writer, used when running this test with the fix reverted.
+        dependency_state_writer: fn issue_id, state_name ->
+          send(test_pid, {:ticket_queued, issue_id, state_name})
+          :ok
+        end
+      )
+
+    {executor, topic}
+  end
+
+  defp with_declared_blockers_store(fun) do
+    root = Aiur.TestSupport.tmp_root!("declared-blockers-pause")
+    previous = Application.get_env(:aiur, :declared_blockers_path)
+    Application.put_env(:aiur, :declared_blockers_path, Path.join(root, "declared-blockers.json"))
+
+    try do
+      fun.()
+    after
+      if previous, do: Application.put_env(:aiur, :declared_blockers_path, previous), else: Application.delete_env(:aiur, :declared_blockers_path)
+      Aiur.TestCleanup.rm_rf!(root)
     end
   end
 end

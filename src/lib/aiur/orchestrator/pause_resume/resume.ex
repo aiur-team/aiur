@@ -7,6 +7,7 @@ defmodule Aiur.Orchestrator.PauseResume.Resume do
   alias Aiur.Issue
   alias Aiur.ModelAvailability
   alias Aiur.Orchestrator.Dispatcher
+  alias Aiur.Orchestrator.Dispatcher.RebaseRework
   alias Aiur.Orchestrator.DispatchPolicy
   alias Aiur.Orchestrator.Parking
   alias Aiur.Orchestrator.PauseResume
@@ -14,6 +15,7 @@ defmodule Aiur.Orchestrator.PauseResume.Resume do
   alias Aiur.Orchestrator.PauseResume.ControlRequest
   alias Aiur.Orchestrator.PauseResume.PauseRequest
   alias Aiur.Orchestrator.PauseResume.QueuedDispatch
+  alias Aiur.Orchestrator.PauseResume.QueuedResumes
   alias Aiur.Orchestrator.PauseResume.TrackerControl
   alias Aiur.Orchestrator.RemoteControlMode
   alias Aiur.Orchestrator.Slots
@@ -24,7 +26,7 @@ defmodule Aiur.Orchestrator.PauseResume.Resume do
   require Logger
 
   @spec resume_issue(State.t(), String.t()) ::
-          {{:ok, :resumed | :started | :reactivated | :already_running | :sleeping} | {:error, term()}, State.t()}
+          {{:ok, :resumed | :started | :reactivated | :already_running | :sleeping | :pending} | {:error, term()}, State.t()}
   def resume_issue(%State{} = state, issue_identifier) do
     if TrackerTasks.owner?(state) do
       {:reply, reply, next} = run_control_effect(state, :resume, issue_identifier)
@@ -112,13 +114,13 @@ defmodule Aiur.Orchestrator.PauseResume.Resume do
         CompletedReplacement.restart_completed_provenance_issue(state, running_entry)
 
       State.deactivated_running_entry?(running_entry) ->
-        reactivate_issue(state, Map.delete(running_entry, :operator_parked))
+        reactivate_issue(state, running_entry |> Map.delete(:operator_parked) |> Map.delete(:operator_parked_label_confirmed))
 
       PauseRequest.pending_pause_request?(state, running_entry) ->
         resume_pending_pause(state, running_entry)
 
       State.paused_running_entry?(running_entry) ->
-        resume_paused_issue(state, running_entry)
+        state |> QueuedResumes.request(running_entry) |> explain_fleet_refusal(running_entry)
 
       true ->
         resume_unpaused_running_issue(state, running_entry)
@@ -137,20 +139,38 @@ defmodule Aiur.Orchestrator.PauseResume.Resume do
   #   than starting a second worker behind the retry engine, which owns the
   #   restart of a failed start (and the dispatch budget that bounds it).
   # * Any other status is refused by name rather than reported as resumed.
+  # An operator resume names the counter that refused it; automatic callers
+  # keep matching the bare atom.
+  defp explain_fleet_refusal({{:error, :max_concurrent_agents_reached}, state} = refused, running_entry) do
+    if Slots.resume_fleet_slot_available?(state, running_entry),
+      do: refused,
+      else: {{:error, {:max_concurrent_agents_reached, Slots.fleet_capacity_detail(state, running_entry)}}, state}
+  end
+
+  defp explain_fleet_refusal(result, _running_entry), do: result
+
   defp resume_unpaused_running_issue(state, running_entry) do
     case worker_liveness(running_entry) do
       :alive -> {{:ok, :already_running}, state}
       :dead -> {{:error, :worker_not_running}, state}
-      :starting -> {{:error, :worker_not_started}, state}
+      :starting -> pending_start(state, running_entry)
       :sleeping -> {{:ok, :sleeping}, state}
       {:error, failure} -> {{:error, {:worker_startup_failed, failure}}, state}
       {:other, status} -> {{:error, {:not_resumable_control_status, status}}, state}
     end
   end
 
-  # A `pid: nil` entry is staged: a replacement worker is being admitted
-  # (for example a rate-limit fallback redispatch), so it has not started yet
-  # rather than stopped.
+  defp pending_start(state, entry) do
+    id = get_in(entry, [:issue, Access.key(:id)])
+
+    if TrackerTasks.running?(state, {:rework_claim, id}),
+      do: {{:ok, :pending}, state},
+      else: {{:error, :worker_not_started}, state}
+  end
+
+  # A `:working` entry with `pid: nil` has not started: either a staged
+  # replacement (marked by `:staged_at`; see `RunningEntries.live_worker?/1`)
+  # or a worker lost in a restart, which LifecycleFenceExpiry retires.
   defp worker_liveness(running_entry) do
     case get_in(running_entry, [:control, :status]) || :working do
       :working -> working_worker_liveness(Map.get(running_entry, :pid))
@@ -188,16 +208,34 @@ defmodule Aiur.Orchestrator.PauseResume.Resume do
   # or merges its PR). No `pending_reactivation` flag — the existing
   # `max_concurrent_agents` gate is the natural backpressure.
   @doc false
-  @spec reactivate_issue(State.t(), map()) :: {{:ok, :reactivated} | {:error, term()}, State.t()}
-  def reactivate_issue(%State{} = state, running_entry) do
-    if State.active_running_count(state.running) >= Slots.max_concurrent_agent_limit(state) do
-      {{:error, :max_concurrent_agents_reached}, state}
-    else
-      do_reactivate(state, running_entry)
+  @spec reactivate_issue(State.t(), map(), keyword()) :: {{:ok, :reactivated} | {:error, term()}, State.t()}
+  def reactivate_issue(%State{} = state, running_entry, dispatch_opts \\ []) do
+    # Reactivation dispatches directly, so it repeats the spend-cap admission normal dispatch applies.
+    case spend_cap_decision(Map.get(running_entry, :issue)) do
+      {:skip, reason} -> {{:error, reason}, state}
+      :dispatch -> reactivate_with_slot(state, running_entry, dispatch_opts)
     end
   end
 
-  defp do_reactivate(%State{} = state, running_entry) do
+  defp spend_cap_decision(%Issue{} = issue), do: DispatchPolicy.SpendCap.decision(issue)
+  defp spend_cap_decision(_issue), do: :dispatch
+
+  defp reactivate_with_slot(state, running_entry, opts) do
+    issue = Map.get(running_entry, :issue)
+
+    cond do
+      Slots.manual_active_slot_available?(state) -> do_reactivate(state, running_entry, opts)
+      RebaseRework.waiting?(issue) and RebaseRework.slot_free?(state) -> reactivate_in_rebase_slot(state, running_entry, issue.id, opts)
+      true -> {{:error, :max_concurrent_agents_reached}, state}
+    end
+  end
+
+  defp reactivate_in_rebase_slot(state, running_entry, id, opts) do
+    {result, next} = state |> RebaseRework.reserve(id) |> do_reactivate(running_entry, opts)
+    {result, RebaseRework.settle(next, id)}
+  end
+
+  defp do_reactivate(%State{} = state, running_entry, opts) do
     issue_id = get_in(running_entry, [:issue, Access.key(:id)])
     existing_control = Map.get(running_entry, :control, %{})
     worker_host = Map.get(running_entry, :worker_host)
@@ -217,31 +255,45 @@ defmodule Aiur.Orchestrator.PauseResume.Resume do
     state = Dispatcher.reset_thrash_budget(state, issue_id)
 
     dispatched_state =
-      Dispatcher.do_dispatch_issue(state, issue, nil, worker_host, prior_work: Config.agent_prior_work_continuation?())
+      Dispatcher.do_dispatch_issue(state, issue, nil, worker_host, [prior_work: Config.agent_prior_work_continuation?(), reactivation: true] ++ opts)
 
-    case Map.get(dispatched_state.running, issue_id) do
-      %{pid: pid} when is_pid(pid) ->
+    claim_key = {:rework_claim, issue_id}
+
+    cond do
+      TrackerTasks.running?(dispatched_state, claim_key) ->
+        next =
+          TrackerTasks.retain_completion(dispatched_state, claim_key, fn current, _result ->
+            restore_unstarted_reactivation(current, issue_id, new_entry.control, existing_control)
+          end)
+
+        {{:ok, :reactivated}, next}
+
+      is_pid(get_in(dispatched_state.running, [issue_id, :pid])) ->
         unless DispatchPolicy.normalize_issue_state(issue.state) == "rework" do
           ControlRequest.record_control_transition(running_entry, Map.get(existing_control, :status), :working, :reactivation)
         end
 
         {{:ok, :reactivated}, dispatched_state}
 
-      _ ->
+      true ->
         # `select_worker_host/2`, the thrash breaker, or Task.Supervisor can
         # decline a dispatch after the entry is optimistically made `:working`.
         # Restore the parked entry so the tracker still shows it as needing a
         # wake and the comment path can emit its durable Executor alert.
-        reason = reactivation_failure_reason(dispatched_state, issue, worker_host)
+        reason = QueuedDispatch.dispatch_failure_reason(dispatched_state, issue)
         restored_state = %{dispatched_state | running: Map.put(dispatched_state.running, issue_id, running_entry)}
         {{:error, {:dispatch_failed, reason}}, TrackedSet.refresh(restored_state)}
     end
   end
 
-  defp reactivation_failure_reason(state, issue, worker_host) do
-    case QueuedDispatch.dispatch_failure_reason(state, issue) do
-      :cause_unknown when not is_nil(worker_host) -> :preferred_worker_unavailable
-      reason -> reason
+  defp restore_unstarted_reactivation(state, issue_id, expected_control, parked_control) do
+    case Map.get(state.running, issue_id) do
+      %{pid: nil, control: ^expected_control} = entry ->
+        %{state | running: Map.put(state.running, issue_id, %{entry | control: parked_control})}
+        |> TrackedSet.refresh()
+
+      _ ->
+        state
     end
   end
 
@@ -262,7 +314,7 @@ defmodule Aiur.Orchestrator.PauseResume.Resume do
   end
 
   @doc false
-  @spec resume_paused_issue_preflight(State.t(), map()) :: :ok | {:error, :max_concurrent_agents_reached}
+  @spec resume_paused_issue_preflight(State.t(), map()) :: :ok | {:error, term()}
   def resume_paused_issue_preflight(%State{} = state, running_entry) do
     cond do
       # A worker still working under its own pending input pause holds its
@@ -271,17 +323,12 @@ defmodule Aiur.Orchestrator.PauseResume.Resume do
       pending_input_pause?(state, running_entry) ->
         :ok
 
-      # A CI-wait pause releases its reservation; other pauses retain one.
-      # In both cases, resume must wait if the active count is already at the
-      # cap (for example, after CI-wait capacity was filled by other work).
-      State.active_running_count(state.running) >= Slots.max_concurrent_agent_limit(state) ->
+      # If this pause released its reservation, resume needs a free fleet slot.
+      not Slots.resume_fleet_slot_available?(state, running_entry) ->
         {:error, :max_concurrent_agents_reached}
 
-      not DispatchPolicy.state_slots_available?(Map.get(running_entry, :issue), state) ->
-        {:error, :max_concurrent_agents_reached}
-
-      not Slots.resume_worker_slot_available?(state, Map.get(running_entry, :worker_host)) ->
-        {:error, :max_concurrent_agents_reached}
+      not Slots.resume_worker_slot_available?(state, Map.get(running_entry, :worker_host), get_in(running_entry, [:issue, Access.key(:id)])) ->
+        {:error, :no_worker_capacity}
 
       true ->
         :ok

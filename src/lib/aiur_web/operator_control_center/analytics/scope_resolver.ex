@@ -32,11 +32,13 @@ defmodule AiurWeb.OperatorControlCenter.Analytics.ScopeResolver do
   def resolve(root_number, opts) when is_binary(root_number) do
     source = Keyword.get(opts, :data_source, Application.get_env(:aiur, :build_order_data_source, AiurWeb.BuildOrder.DataSource))
 
+    selection = if Keyword.get(opts, :cached_only, false), do: :selected, else: :demand
+
     with %Snapshot{data: %Catalog{entries: entries}} <- Runtime.safe_source_call(source, :catalog, [], nil),
          %RootSummary{identity: %TrackerIdentity{} = identity} <-
            Enum.find(entries, &(TrackerIdentity.joinable?(&1.identity) and &1.identity.identifier == root_number)),
          {:ok, %Snapshot{data: %SelectedRoot{members: members}}} <-
-           Runtime.safe_source_call(source, :demand, [identity], {:error, :unavailable}),
+           Runtime.safe_source_call(source, selection, [identity], {:error, :unavailable}),
          identities when identities != [] <- member_identities(members),
          {:ok, usage_scope} <- Scope.intersection(RunTelemetry.boot_id(), identities) do
       %{

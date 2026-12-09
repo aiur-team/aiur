@@ -4,6 +4,8 @@
   "layer": 2,
   "kind": "in-app",
   "paths": [
+    "packages/elixir/voice_converse/lib/voice_converse/agent_fork.ex",
+    "packages/elixir/voice_converse/lib/voice_converse/agent_fork/**",
     "src/lib/aiur/agent_tools/**",
     "src/lib/aiur/app_server/**",
     "src/lib/aiur/claude/**",
@@ -11,7 +13,10 @@
     "src/lib/aiur/codex_prober.ex",
     "src/lib/aiur/coding_agent.ex",
     "src/lib/aiur/coding_agent/**",
+    "src/lib/aiur/harness.ex",
+    "src/lib/aiur/harness/**",
     "src/lib/aiur/model_availability.ex",
+    "src/lib/aiur/model_availability/**",
     "src/lib/aiur/model_catalog.ex",
     "src/lib/aiur/model_discovery.ex",
     "src/lib/aiur/model_discovery/**",
@@ -23,9 +28,36 @@
     "src/priv/claude_hook_spool.py"
   ],
   "facades": [
-    "*"
+    "Aiur.AgentTools.Catalog",
+    "Aiur.AgentTools.Dispatch",
+    "Aiur.AgentTools.EmitEvent",
+    "Aiur.AppServer.ProviderTurnLedger",
+    "Aiur.AppServer.RelayPort",
+    "Aiur.AppServer.ToolCallLedger",
+    "Aiur.AppServer.TurnLoop",
+    "Aiur.Claude.Transcript",
+    "Aiur.Claude.TranscriptTailer",
+    "Aiur.Codex.RolloutTranscript",
+    "Aiur.Codex.UserInputAnswers",
+    "Aiur.CodexProber",
+    "Aiur.CodingAgent",
+    "Aiur.CodingAgent.Backend",
+    "Aiur.CodingAgent.Backend.ToolInvocation",
+    "Aiur.CodingAgent.CapacityGate",
+    "Aiur.CodingAgent.CapacityReasonText",
+    "Aiur.CodingAgent.HeadroomDispatch",
+    "Aiur.CodingAgent.Models",
+    "Aiur.CodingAgent.RouteFailure",
+    "Aiur.CodingAgent.UsageFloorGate",
+    "Aiur.Harness",
+    "Aiur.Harness.Capabilities",
+    "Aiur.ModelAvailability",
+    "Aiur.ModelCatalog",
+    "Aiur.ModelDiscovery",
+    "Aiur.Rtk",
+    "VoiceConverse.AgentFork"
   ],
-  "facade_pending": "MP-R1-C1-T02",
+  "facade_pending": null,
   "requires": [
     "agent-sandbox",
     "config",
@@ -40,7 +72,12 @@
     "config": [
       "agent"
     ],
-    "env": [],
+    "env": [
+      "ANTHROPIC_API_KEY",
+      "CLAUDE_CODE_OAUTH_TOKEN",
+      "CODEX_HOME",
+      "OPENAI_API_KEY"
+    ],
     "state": [],
     "capabilities": [
       "remote_control"
@@ -67,8 +104,20 @@
   "config": [
     "agent"
   ],
-  "env": [],
+  "env": [
+    "ANTHROPIC_API_KEY",
+    "CLAUDE_CODE_OAUTH_TOKEN",
+    "CODEX_HOME",
+    "OPENAI_API_KEY"
+  ],
   "capabilities": [
     "remote_control"
-  ]
+  ],
+  "private_namespaces": [
+    "Aiur.Claude.",
+    "Aiur.Codex.",
+    "Aiur.Muse.",
+    "Aiur.OpenAICompat."
+  ],
+  "goal": "run-agents"
 }

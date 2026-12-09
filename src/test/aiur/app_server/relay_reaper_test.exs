@@ -3,7 +3,7 @@ defmodule Aiur.AppServer.RelayReaperTest do
 
   alias Aiur.AppServer.{RelayPort, Transport}
   alias Aiur.Config.Paths
-  alias Aiur.{ProcessReaper, ProcessTree}
+  alias Aiur.{ProcessIdentity, ProcessReaper, ProcessTree}
 
   @moduletag :real_proc
   @engine Path.expand("../../../../packaging/npm/aiur-cli/libexec/aiur-engine.sh", __DIR__)
@@ -13,26 +13,20 @@ defmodule Aiur.AppServer.RelayReaperTest do
     File.mkdir_p!(root)
     on_exit(fn -> Aiur.TestCleanup.rm_rf!(root) end)
     previous = Application.get_env(:aiur, :process_reaper_registrations)
-    previous_pidfile = System.get_env("AIUR_AGENT_TMPFILE")
     Application.put_env(:aiur, :process_reaper_registrations, true)
     # Shutdown tests leave the daemon registry draining; own a fresh real registry.
     original = Process.whereis(ProcessReaper)
     if original, do: Process.unregister(ProcessReaper)
-    reaper = start_supervised!(ProcessReaper)
+    pidfile = Path.join(root, "relay-agents.pid")
+    File.write!(pidfile, "")
+    # Pass the pidfile to this reaper only; the global env var would collect other reapers' agents.
+    start_supervised!({ProcessReaper, pidfile: pidfile})
 
     on_exit(fn ->
-      if Process.alive?(reaper), do: GenServer.stop(reaper)
       if original && Process.alive?(original), do: Process.register(original, ProcessReaper)
     end)
 
-    pidfile = Path.join(root, "relay-agents.pid")
-    File.write!(pidfile, "")
-    System.put_env("AIUR_AGENT_TMPFILE", pidfile)
-
-    on_exit(fn ->
-      Application.put_env(:aiur, :process_reaper_registrations, previous)
-      if previous_pidfile, do: System.put_env("AIUR_AGENT_TMPFILE", previous_pidfile), else: System.delete_env("AIUR_AGENT_TMPFILE")
-    end)
+    on_exit(fn -> Application.put_env(:aiur, :process_reaper_registrations, previous) end)
 
     %{pidfile: pidfile, workflow_root: root}
   end
@@ -47,7 +41,7 @@ defmodule Aiur.AppServer.RelayReaperTest do
              _ -> false
            end)
 
-    assert File.read!(context.pidfile) =~ "pid #{metadata.relay_pid} agent_relay.py\n"
+    assert File.read!(context.pidfile) =~ "pid-v2 #{metadata.relay_pid} #{ProcessIdentity.pidfile_token(metadata.relay_pid)} agent_relay.py\n"
     assert ProcessReaper.reap([:agent]) == :ok
     assert_gone(metadata.relay_pid, metadata.provider_pid, child)
     assert live?(recycled)
@@ -116,13 +110,14 @@ defmodule Aiur.AppServer.RelayReaperTest do
     assert {:ok, %{"child" => child, "pgid" => pgid}} = Jason.decode(line)
     assert pgid == metadata.pgid
     assert live?(child)
-    refute child in ProcessTree.process_tree(metadata.relay_pid)
+    refute child in ProcessTree.process_tree(metadata.provider_pid)
+    # The relay is a child subreaper, so it adopts the orphan instead of init (#4730).
+    assert child in ProcessTree.process_tree(metadata.relay_pid)
 
     on_exit(fn ->
       ProcessTree.graceful_kill_tree(metadata.relay_pid)
       ProcessTree.graceful_kill_process_group(metadata.pgid)
       for pid <- [metadata.relay_pid, metadata.provider_pid], do: ProcessReaper.unregister({:os_pid, pid})
-      if Process.alive?(relay), do: GenServer.stop(relay)
     end)
 
     {relay, metadata, child}

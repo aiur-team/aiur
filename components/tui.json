@@ -22,8 +22,10 @@
     "config",
     "event-bus",
     "harness-adapters",
+    "listener-modes",
     "orchestration",
-    "projections"
+    "projections",
+    "signal"
   ],
   "optional": [],
   "owns": {
@@ -69,5 +71,6 @@
     "LINES",
     "TMUX_PANE"
   ],
-  "capabilities": []
+  "capabilities": [],
+  "goal": "steer"
 }

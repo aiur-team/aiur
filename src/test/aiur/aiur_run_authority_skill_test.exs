@@ -7,14 +7,16 @@ defmodule Aiur.AiurRunAuthoritySkillTest do
     skill = read(".claude/skills/aiur-run/SKILL.md")
     executor = read(".claude/skills/aiur-run/references/executor.md")
 
-    assert skill =~ "Record external issue\nmutation authority separately"
+    contract = read(".claude/skills/aiur-run/references/run-contract.md")
+
+    assert contract =~ "Record external issue\nmutation authority separately"
     assert skill =~ "controls evidence capture and never"
     assert skill =~ "separately\nrecorded authority"
     assert executor =~ "`--debug` controls evidence capture only"
     assert executor =~ "never grants\nauthority to create or comment"
     assert executor =~ "requires separate, explicit\nauthority recorded"
 
-    for source <- [skill, executor] do
+    for source <- [skill, contract, executor] do
       refute source =~ "standing consent"
       refute source =~ "debug run:"
       refute source =~ "non-debug run:"
@@ -23,7 +25,7 @@ defmodule Aiur.AiurRunAuthoritySkillTest do
   end
 
   test "merge-gate refusal surfaces GitHub's exact rule detail without an admin attempt" do
-    executor = read(".claude/skills/aiur-run/references/executor.md")
+    executor = read(".claude/skills/aiur-run/references/review-and-merge.md")
 
     assert executor =~ "<loaded-aiur-run-skill>/scripts/diagnose-pr-merge-gate.sh"
     assert executor =~ "GitHub's exact active-rule"
@@ -33,25 +35,13 @@ defmodule Aiur.AiurRunAuthoritySkillTest do
     assert File.exists?(Path.join(@repo_root, ".claude/skills/aiur-run/scripts/diagnose-pr-merge-gate.sh"))
   end
 
-  test "worker push guidance fails closed on the configured agent credential file" do
-    skill = read(".claude/skills/aiur-run/SKILL.md")
+  test "worker push guidance sends publication through the daemon" do
     dev_loop = read(".claude/skills/aiur-agent/dev-loop.md")
 
-    assert skill =~ "Never embed a token in the remote URL"
-    assert skill =~ "fail-closed helper\nrecipe"
-    assert skill =~ "Tree-identical empty commits do not replace"
-    refute skill =~ "explicit\ntoken-bearing URL"
-
-    assert dev_loop =~ "configured `tracker.github.bot_account`"
-    assert dev_loop =~ ~s(f="${AIUR_GITHUB_CREDENTIAL_FILE:-}")
-    assert dev_loop =~ "-c credential.https://github.com.helper="
-    assert dev_loop =~ ~s(-c credential.https://github.com.helper="$agent_helper")
-    assert dev_loop =~ "-c http.https://github.com/.extraheader="
-    assert dev_loop =~ "printf \"quit=true\\n\""
-    assert dev_loop =~ "never retry through the Executor keyring"
-    assert dev_loop =~ "An empty commit or API ref update does not repair a prior attribution"
-    refute dev_loop =~ ~s(GH_TOKEN="$GITHUB_TOKEN" gh api user)
-    refute dev_loop =~ "token-bearing remote URL from the first push"
+    assert dev_loop =~ "`aiur_publish` tool"
+    assert dev_loop =~ "Do not run `git push` or `gh pr create`."
+    assert dev_loop =~ "no GitHub credential or"
+    refute dev_loop =~ "AIUR_GITHUB_CREDENTIAL_FILE"
   end
 
   defp read(path), do: File.read!(Path.join(@repo_root, path))

@@ -78,6 +78,35 @@ defmodule Aiur.AgentTools.ErrorsTest do
     end
   end
 
+  test "missing pre-PR evidence exposes the recovery command in the tool message" do
+    message = Aiur.PrePrEvidence.repair_instructions()
+    result = Errors.payload({:missing_passing_pre_pr, message})
+
+    assert result["error"]["reason"] == "missing_passing_pre_pr"
+    assert result["error"]["message"] =~ "Run `aiur pre-pr`"
+  end
+
+  test "unavailable pre-PR evidence exposes the retry instruction" do
+    message = "The current PR head and pre-pr evidence could not be read. Retry the handoff."
+
+    assert Errors.payload({:pr_evidence_unavailable, message}) ==
+             %{"error" => %{"reason" => "pr_evidence_unavailable", "message" => message}}
+  end
+
+  test "publication failures give an actionable base retry and review-body repair" do
+    base_error = Errors.payload({:publication, :base_commit_changed})["error"]
+    pr_base_error = Errors.payload({:publication, :pull_request_base_changed})["error"]
+    review_error = Errors.payload({:publication, :review_url_placeholder_missing})["error"]
+
+    assert base_error["reason"] == "publication_base_commit_changed"
+    assert String.downcase(base_error["message"]) =~ "rebase"
+    assert base_error["message"] =~ "aiur pre-pr"
+    assert pr_base_error["reason"] == "publication_pull_request_base_changed"
+    assert pr_base_error["message"] =~ "refresh the body"
+    assert review_error["reason"] == "publication_review_url_placeholder_missing"
+    assert review_error["message"] =~ "Review: pending"
+  end
+
   describe "payload/1 — catch-all" do
     test "unknown atom renders the Aiur catch-all message with inspected reason" do
       result = Errors.payload(:some_unknown_error)

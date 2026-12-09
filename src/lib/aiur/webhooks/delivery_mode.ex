@@ -76,6 +76,7 @@ defmodule Aiur.Webhooks.DeliveryMode do
           repo: String.t(),
           state: state(),
           configured?: boolean(),
+          configured_at: DateTime.t() | nil,
           last_delivery_at: DateTime.t() | nil,
           last_activity_at: DateTime.t() | nil,
           degraded_at: DateTime.t() | nil,
@@ -87,6 +88,7 @@ defmodule Aiur.Webhooks.DeliveryMode do
   defstruct repo: nil,
             state: :never_configured,
             configured?: false,
+            configured_at: nil,
             last_delivery_at: nil,
             last_activity_at: nil,
             degraded_at: nil,
@@ -109,6 +111,7 @@ defmodule Aiur.Webhooks.DeliveryMode do
     %__MODULE__{
       repo: repo,
       configured?: configured?,
+      configured_at: opts[:configured_at],
       state: if(configured?, do: :configured_unproven, else: :never_configured)
     }
   end
@@ -154,6 +157,21 @@ defmodule Aiur.Webhooks.DeliveryMode do
   """
   @spec record_delivery(t(), DateTime.t()) :: {t(), transition()}
   def record_delivery(%__MODULE__{} = mode, %DateTime{} = at) do
+    if stale_delivery?(mode, at) do
+      {%{mode | delivery_count: mode.delivery_count + 1, last_delivery_at: latest(mode.last_delivery_at, at)}, :none}
+    else
+      mark_delivered(mode, at)
+    end
+  end
+
+  defp stale_delivery?(mode, at) do
+    Enum.any?([mode.last_delivery_at, mode.degraded_at], fn
+      %DateTime{} = previous -> DateTime.compare(at, previous) == :lt
+      nil -> false
+    end)
+  end
+
+  defp mark_delivered(mode, at) do
     transition =
       case mode.state do
         :webhook_backed -> :none
@@ -215,9 +233,9 @@ defmodule Aiur.Webhooks.DeliveryMode do
     end
   end
 
-  def sweep(%__MODULE__{state: :configured_unproven, never_delivered_reported?: false} = mode, %DateTime{}, threshold_ms)
+  def sweep(%__MODULE__{state: :configured_unproven, never_delivered_reported?: false} = mode, %DateTime{} = now, threshold_ms)
       when is_integer(threshold_ms) and threshold_ms > 0 do
-    if match?(%DateTime{}, mode.last_activity_at) and mode.delivery_count == 0 do
+    if match?(%DateTime{}, mode.last_activity_at) and mode.delivery_count == 0 and waited_for_first_delivery?(mode.configured_at, now, threshold_ms) do
       {%{mode | never_delivered_reported?: true}, :never_delivered}
     else
       {mode, :none}
@@ -227,6 +245,9 @@ defmodule Aiur.Webhooks.DeliveryMode do
   def sweep(%__MODULE__{} = mode, %DateTime{}, threshold_ms) when is_integer(threshold_ms) and threshold_ms > 0 do
     {mode, :none}
   end
+
+  defp waited_for_first_delivery?(nil, _now, _threshold_ms), do: true
+  defp waited_for_first_delivery?(configured_at, now, threshold_ms), do: DateTime.diff(now, configured_at, :millisecond) > threshold_ms
 
   # The proof that a delivery was missed rather than never owed: the poller saw
   # events more than a whole silence window after the last delivery. Anything

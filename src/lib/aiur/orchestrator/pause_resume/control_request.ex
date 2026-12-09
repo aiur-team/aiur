@@ -4,26 +4,26 @@ defmodule Aiur.Orchestrator.PauseResume.ControlRequest do
   """
 
   alias Aiur.AgentPubSub
-  alias Aiur.Events.IdGenerator
+  alias Aiur.Events
   alias Aiur.Issue
   alias Aiur.Orchestrator.ControlLifecycle
   alias Aiur.Orchestrator.ControlLifecycleStore
   alias Aiur.Orchestrator.Dispatcher
-  alias Aiur.Orchestrator.DispatchPolicy
   alias Aiur.Orchestrator.OperatorMessages
   alias Aiur.Orchestrator.PauseResume
   alias Aiur.Orchestrator.PauseResume.Clocks
   alias Aiur.Orchestrator.PauseResume.PauseRequest
+  alias Aiur.Orchestrator.PauseResume.QueuedResumes
   alias Aiur.Orchestrator.PauseResume.WorkerControl
   alias Aiur.Orchestrator.Slots
   alias Aiur.Orchestrator.State
-  alias Aiur.RunTelemetry.Lifecycle
+  alias Aiur.Signal
 
   @doc false
   @spec send_resume_control_message(State.t(), term(), term()) :: term()
   def send_resume_control_message(%State{} = state, running_entry, operator?) do
     if PauseRequest.legacy_control_entry?(running_entry) do
-      send_legacy_resume_control_message(state, running_entry, operator?)
+      QueuedResumes.resume_with_grant(state, running_entry, fn -> send_legacy_resume_control_message(state, running_entry, operator?) end)
     else
       requester = if operator?, do: :operator, else: :automatic
 
@@ -85,36 +85,31 @@ defmodule Aiur.Orchestrator.PauseResume.ControlRequest do
   def submit_resume_control_request(%State{} = state, running_entry, requester, request_id \\ nil) do
     if Map.get(running_entry, :control, %{}) |> Map.get(:status, :working) == :paused do
       cond do
-        State.active_running_count(state.running) >= Slots.max_concurrent_agent_limit(state) ->
-          {{:error, :max_concurrent_agents_reached}, state}
+        not Slots.resume_fleet_slot_available?(state, running_entry) ->
+          {{:error, capacity_reason(state, running_entry, requester)}, state}
 
-        not DispatchPolicy.state_slots_available?(Map.get(running_entry, :issue), state) ->
-          {{:error, :max_concurrent_agents_reached}, state}
-
-        not Slots.resume_worker_slot_available?(state, Map.get(running_entry, :worker_host)) ->
-          {{:error, :max_concurrent_agents_reached}, state}
+        not Slots.resume_worker_slot_available?(state, Map.get(running_entry, :worker_host), get_in(running_entry, [:issue, Access.key(:id)])) ->
+          {{:error, :no_worker_capacity}, state}
 
         true ->
-          submit_control_request(
-            state,
-            running_entry,
-            Map.get(running_entry, :identifier),
-            :resume,
-            requester,
-            request_id
-          )
+          submit_resume_with_grant(state, running_entry, requester, request_id)
       end
     else
-      submit_control_request(
-        state,
-        running_entry,
-        Map.get(running_entry, :identifier),
-        :resume,
-        requester,
-        request_id
-      )
+      submit_resume(state, running_entry, requester, request_id)
     end
   end
+
+  defp submit_resume_with_grant(state, entry, requester, request_id) do
+    QueuedResumes.resume_with_grant(state, entry, fn -> submit_resume(state, entry, requester, request_id) end)
+  end
+
+  defp submit_resume(state, entry, requester, request_id) do
+    submit_control_request(state, entry, Map.get(entry, :identifier), :resume, requester, request_id)
+  end
+
+  # Operators get the counter that refused; automatic callers match the bare atom.
+  defp capacity_reason(state, running_entry, :operator), do: {:max_concurrent_agents_reached, Slots.fleet_capacity_detail(state, running_entry)}
+  defp capacity_reason(_state, _running_entry, _requester), do: :max_concurrent_agents_reached
 
   @doc false
   @spec submit_control_request(State.t(), term(), term(), term(), term(), term()) :: term()
@@ -252,7 +247,7 @@ defmodule Aiur.Orchestrator.PauseResume.ControlRequest do
   defp arm_pause_containment(_request, _issue_identifier), do: :ok
 
   defp next_control_request_id do
-    case IdGenerator.reserve_durable_id() do
+    case Events.reserve_durable_id() do
       {:ok, request_id} -> {:ok, request_id}
       {:error, :not_durable} -> {:error, :control_id_unavailable}
     end
@@ -309,7 +304,7 @@ defmodule Aiur.Orchestrator.PauseResume.ControlRequest do
   def record_control_transition(_running_entry, status, status, _cause), do: :ok
 
   def record_control_transition(running_entry, _old_status, :paused, cause) do
-    Lifecycle.record(
+    Signal.lifecycle(
       Map.get(running_entry, :identifier),
       Map.get(running_entry, :telemetry_attempt_id),
       :agent_pause,
@@ -320,7 +315,7 @@ defmodule Aiur.Orchestrator.PauseResume.ControlRequest do
 
   def record_control_transition(running_entry, old_status, :working, cause)
       when old_status in [:paused, :deactivated] do
-    Lifecycle.record(
+    Signal.lifecycle(
       Map.get(running_entry, :identifier),
       Map.get(running_entry, :telemetry_attempt_id),
       :agent_resume,

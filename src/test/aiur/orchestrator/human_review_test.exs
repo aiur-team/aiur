@@ -7,7 +7,10 @@ defmodule Aiur.Orchestrator.HumanReviewTest do
   import ExUnit.CaptureLog
 
   alias Aiur.{AgentQueueStore, Issue}
+  alias Aiur.AgentRunner.TurnPrompt
+  alias Aiur.Executor.TakeoverAlert.Store
   alias Aiur.Orchestrator.{HumanReview, LifecycleFence, OperatorMessages, State, TrackerTasks}
+  alias Aiur.TestSupport.Isolation
 
   test "a message queued during ready verification preserves its running provider" do
     owner = self()
@@ -107,42 +110,110 @@ defmodule Aiur.Orchestrator.HumanReviewTest do
     refute log =~ "reverting to todo"
   end
 
-  # #2422: the human-review revert is the second rework writer, so it carries
-  # the same rework-attempt bound. A head that keeps failing the human-review
-  # gate without moving is stuck, not newly rejected: the revert must stop and
-  # raise attention once instead of flipping the ticket back to `agent:rework`
-  # every poll.
-  test "the rework revert stops once the same head exceeds the rework-attempt bound" do
-    setup_verifier(fn _issue_id -> unverified_review_threads_error() end)
+  test "stale PR body evidence on a human-review transition reverts to rework" do
+    setup_verifier(fn _issue_id ->
+      {:error, {:stale_pr_body_evidence, %{pr_number: 42, head_sha: String.duplicate("b", 40), tested_head: String.duplicate("a", 40), reason: "Local tests Tested head does not match PR head"}}}
+    end)
+
     issue = human_review_issue()
-    parent = self()
-    state = %State{rework_attempts: %{{"2075", "abc123"} => State.rework_attempt_limit()}}
 
     log =
       capture_log(fn ->
-        result =
-          HumanReview.maybe_deactivate_human_review_issue(state, issue,
-            rework_opts: [
-              open_pr_fetcher: fn _issue_key -> {:ok, %{"number" => 42, "head" => %{"sha" => "abc123"}}} end,
-              emit_alert_fun: fn name, opts ->
-                send(parent, {:alert_emitted, name, opts})
-                :ok
-              end
-            ]
-          )
-
-        # The ticket keeps its current state — no rework write, and the
-        # one-time attention signature is recorded so a later poll is silent.
-        assert MapSet.member?(result.rework_attempt_alerted, {"2075", "abc123"})
+        HumanReview.maybe_deactivate_human_review_issue(%State{}, issue, rework_opts: [open_pr_fetcher: fn _issue_key -> {:ok, %{"number" => 42, "head" => %{"sha" => String.duplicate("b", 40)}}} end])
       end)
 
-    assert log =~ "stopped by rework-attempt bound"
-    assert log =~ ":rework_attempt_limit_reached"
-    refute log =~ "reverting to rework"
-    refute log =~ "reverting to todo"
+    assert log =~ "reverting to rework"
+    refute log =~ "verification deferred"
+  end
 
-    assert_receive {:alert_emitted, "ticket.2075.agent.attention.rework_attempt_limit", opts}, 1000
-    assert Keyword.get(opts, :needs_attention) == true
+  test "missing pre-PR evidence on a human-review transition returns the open PR to rework" do
+    setup_verifier(fn "2075" -> {:error, {:missing_passing_pre_pr, Aiur.PrePrEvidence.repair_instructions()}} end)
+    write_workflow_file!(Aiur.Workflow.workflow_file_path(), tracker_kind: "memory")
+    Aiur.WorkflowStore.force_reload()
+    issue = human_review_issue()
+    Isolation.with_app_env!(:aiur, :memory_tracker_issues, [issue])
+    Process.put(:memory_tracker_recipient, self())
+    on_exit(fn -> Aiur.WorkflowStore.force_reload() end)
+    head = String.duplicate("b", 40)
+
+    state =
+      HumanReview.maybe_deactivate_human_review_issue(%State{}, issue, rework_opts: [open_pr_fetcher: fn "2075" -> {:ok, %{"number" => 42, "head" => %{"sha" => head}}} end])
+
+    assert_receive {:memory_tracker_state_update, "2075", "rework"}, 1000
+    assert state.rework_attempts[{"2075", head}] == 1
+  end
+
+  # The bound now converts the stuck review cycle into one fresh fixer turn.
+  test "the rework limit dispatches only one fresh fixer for the same PR head" do
+    setup_verifier(fn _issue_id -> unverified_review_threads_error() end)
+    write_workflow_file!(Aiur.Workflow.workflow_file_path(), tracker_kind: "memory")
+    Aiur.WorkflowStore.force_reload()
+    issue = human_review_issue()
+    Isolation.with_app_env!(:aiur, :memory_tracker_issues, [issue])
+    Process.put(:memory_tracker_recipient, self())
+    on_exit(fn -> Aiur.WorkflowStore.force_reload() end)
+    state = %State{rework_attempts: %{{"2075", "abc123"} => State.rework_attempt_limit()}}
+    store = Module.concat(__MODULE__, :TakeoverStore)
+    store_dir = Aiur.TestSupport.tmp_root!("human_review_takeover")
+    {:ok, _pid} = Store.start_link(name: store, state_dir: store_dir)
+    on_exit(fn -> Aiur.TestCleanup.rm_rf!(store_dir) end)
+    parent = self()
+
+    takeover_opts = [
+      store: store,
+      admission_fun: fn _state, _ticket, _entry -> :ok end,
+      replace_fun: fn current, ticket, _entry, _pr, opts ->
+        prompt = TurnPrompt.build_turn_prompt(ticket, opts, 1, nil)
+        send(parent, {:fixer_dispatch, ticket, opts, prompt})
+        {{:ok, :started}, current}
+      end,
+      open_pr_fetcher: fn _identifier -> {:ok, %{"number" => 42, "head" => %{"sha" => "abc123"}}} end,
+      reviews_fetcher: fn _pr_number -> {:ok, takeover_reviews()} end
+    ]
+
+    rework_opts = [
+      open_pr_fetcher: fn _issue_key -> {:ok, %{"number" => 42, "head" => %{"sha" => "abc123", "ref" => "aiur/2075-existing"}}} end,
+      takeover_opts: takeover_opts
+    ]
+
+    log =
+      capture_log(fn ->
+        HumanReview.maybe_deactivate_human_review_issue(state, issue, rework_opts: rework_opts)
+      end)
+
+    assert log =~ "starting automatic fixer takeover"
+    assert log =~ ":rework_attempt_limit_reached"
+    assert_receive {:memory_tracker_state_update, "2075", "rework"}, 1000
+    assert_receive {:fixer_dispatch, %{state: "rework"}, dispatch_opts, prompt}, 1000
+    assert dispatch_opts[:fresh_session]
+    assert dispatch_opts[:prior_work]
+    assert dispatch_opts[:rework_head_sha] == "abc123"
+    assert prompt =~ "11-1. `lib/a.ex:4`"
+    assert prompt =~ "12-1. `lib/b.ex:8`"
+
+    HumanReview.maybe_deactivate_human_review_issue(state, issue, rework_opts: rework_opts)
+    refute_receive {:fixer_dispatch, _, _, _}, 100
+  end
+
+  defp takeover_reviews do
+    now = DateTime.utc_now()
+
+    [
+      review("11", "lib/a.ex:4 first-round finding", "first-head", now |> DateTime.add(-1, :day) |> DateTime.to_iso8601()),
+      review("12", "lib/b.ex:8 second-round finding", "second-head", DateTime.to_iso8601(now))
+    ]
+  end
+
+  defp review(id, finding, commit_id, submitted_at) do
+    %{
+      "id" => id,
+      "state" => "CHANGES_REQUESTED",
+      "body" => "1. #{finding}",
+      "commit_id" => commit_id,
+      "submitted_at" => submitted_at,
+      "user" => %{"login" => "reviewer"},
+      authoritative: true
+    }
   end
 
   # #2400: every error the gate can return other than `:unverified_review_threads`

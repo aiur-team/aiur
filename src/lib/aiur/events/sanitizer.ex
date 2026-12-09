@@ -79,6 +79,7 @@ defmodule Aiur.Events.Sanitizer do
     |> scrub_pr()
     |> scrub_post_deploy_checks()
     |> scrub_comment()
+    |> scrub_issue_body_edit()
     |> scrub_review()
     |> scrub_ci_failure()
   end
@@ -137,9 +138,27 @@ defmodule Aiur.Events.Sanitizer do
     payload
     |> Map.put(:source, :github)
     |> stamp_aiur_authorship()
+    |> stamp_intake_notice(actor)
     |> scrub()
     |> stamp_author_trust(actor: actor)
     |> put_comment_message()
+  end
+
+  defp stamp_intake_notice(%{ticket_input: :comment, comment: %{"body" => body} = comment} = payload, actor) when is_binary(body) do
+    if AgentMarker.trusted_intake_notice?(body, actor) do
+      payload
+      |> Map.put(:ticket_intake_notice?, true)
+      |> Map.put(:comment, Map.put(comment, "body", intake_notice_text(comment["html_url"])))
+    else
+      Map.delete(payload, :ticket_intake_notice?)
+    end
+  end
+
+  defp stamp_intake_notice(payload, _actor), do: Map.delete(payload, :ticket_intake_notice?)
+
+  defp intake_notice_text(url) do
+    text = "A worker updated this ticket through ticket intake."
+    if is_binary(url) and Regex.match?(~r{\Ahttps://github\.com/[\w.-]+/[\w.-]+/issues/[0-9]+\x23issuecomment-[0-9]+\z}, url), do: text <> "\n\n" <> url, else: text
   end
 
   @doc """
@@ -152,7 +171,7 @@ defmodule Aiur.Events.Sanitizer do
   characters — so by the time `Aiur.Events.Publisher` asks "did Aiur write
   this?", the marker it would look for has been erased by Aiur's own safety
   pass. Without this, an agent's own `/aiur` comment arrives unmarked on the
-  `Aiur.Orchestrator.CommandScan` path, reads as human, and republishes with
+  `Aiur.GitHub.Listeners.CommandScan.Scan` path, reads as human, and republishes with
   `bypass_contamination: true` — the self-loop the marker exists to prevent.
 
   The flag is an atom key, so it cannot arrive from GitHub: every externally
@@ -169,6 +188,13 @@ defmodule Aiur.Events.Sanitizer do
   end
 
   def stamp_aiur_authorship(payload), do: payload
+
+  defp scrub_issue_body_edit(%{issue_body: body} = payload) when is_binary(body) do
+    body = clean_untrusted(body, :issue_body)
+    payload |> Map.put(:issue_body, body) |> Map.put(:message, "Issue description updated. Current description:\n" <> body)
+  end
+
+  defp scrub_issue_body_edit(payload), do: payload
 
   @doc """
   Promote a sanitized GitHub comment body to the top-level `message`
@@ -190,21 +216,24 @@ defmodule Aiur.Events.Sanitizer do
   @spec stamp_author_trust(map(), keyword()) :: map()
   def stamp_author_trust(payload, opts \\ []) when is_map(payload) do
     author = Map.get(payload, :author) || Keyword.get(opts, :actor)
-    trusted? = author_trusted?(author)
+    trusted? = payload[:ticket_intake_notice?] == true or author_trusted?(author, opts)
     Map.put(payload, :author_trusted?, trusted?)
   end
 
-  defp author_trusted?(nil), do: false
+  defp author_trusted?(nil, _opts), do: false
 
-  defp author_trusted?(author) when is_binary(author) do
-    classifier().trusted?(author)
+  defp author_trusted?(author, opts) when is_binary(author) do
+    case Keyword.fetch(opts, :trust_fun) do
+      {:ok, trust_fun} -> trust_fun.(author)
+      :error -> classifier().trusted?(author)
+    end
   rescue
     _ -> false
   catch
     :exit, _ -> false
   end
 
-  defp author_trusted?(_), do: false
+  defp author_trusted?(_, _opts), do: false
 
   defp classifier, do: Application.get_env(:aiur, Aiur.Events.TrustClassifier)
 

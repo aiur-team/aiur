@@ -24,6 +24,18 @@ defmodule Aiur.CodexProber do
   """
   @spec probe_async(String.t(), keyword()) :: :ok
   def probe_async(backend, opts \\ []) when is_binary(backend) do
+    if probe_async_enabled?(opts) do
+      do_probe_async(backend, opts)
+    else
+      :ok
+    end
+  end
+
+  defp probe_async_enabled?(opts) do
+    Keyword.get(opts, :enabled?, Application.get_env(:aiur, :codex_usage_probe_async?, true))
+  end
+
+  defp do_probe_async(backend, opts) do
     now = Keyword.get(opts, :now, DateTime.utc_now())
     path = Keyword.get(opts, :path, ModelAvailability.path())
 
@@ -34,6 +46,10 @@ defmodule Aiur.CodexProber do
 
     :ok
   end
+
+  @doc "Writes an already read set of Codex limits to the backend ledger."
+  @spec observe_ledger(map(), DateTime.t()) :: :ok | {:error, term()}
+  def observe_ledger(limits, now), do: ModelAvailability.observe("codex", limits, now: now)
 
   @doc false
   @spec probe_sync(String.t(), DateTime.t(), keyword()) :: :ok | {:error, term()}
@@ -148,10 +164,12 @@ defmodule Aiur.CodexProber do
 
   defp start_probe_port(workspace, opts) do
     env =
-      case Keyword.get(opts, :codex_home) do
-        home when is_binary(home) -> [{"CODEX_HOME", home}]
-        _ -> []
-      end
+      Keyword.get_lazy(opts, :env, fn ->
+        case Keyword.get(opts, :codex_home) do
+          home when is_binary(home) -> [{"CODEX_HOME", home}]
+          _ -> []
+        end
+      end)
 
     case Keyword.get(opts, :start_port_fun) do
       fun when is_function(fun, 4) -> fun.(workspace, nil, nil, nil)

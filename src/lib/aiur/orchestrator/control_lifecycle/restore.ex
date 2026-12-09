@@ -11,6 +11,7 @@ defmodule Aiur.Orchestrator.ControlLifecycle.Restore do
     records
     |> restore_records(opts)
     |> put_restored_daemon_events(persisted)
+    |> put_restored_max_agents(persisted)
   end
 
   @spec merge(ControlLifecycle.t(), ControlLifecycle.t()) :: ControlLifecycle.t()
@@ -31,6 +32,8 @@ defmodule Aiur.Orchestrator.ControlLifecycle.Restore do
       |> trim_restored_history()
 
     ControlLifecycle.merge_daemon_events(merged, %{lifecycle | daemon_events: lifecycle.daemon_events ++ other.daemon_events})
+    # Only the journal's current value is authoritative, including a cleared cap.
+    |> Map.put(:max_agents, other.max_agents)
   end
 
   defp request_history_key(request) do
@@ -165,6 +168,13 @@ defmodule Aiur.Orchestrator.ControlLifecycle.Restore do
     _ -> lifecycle
   end
 
+  defp put_restored_max_agents(lifecycle, persisted) do
+    case persisted_value(persisted, :max_agents) do
+      value when is_integer(value) and value > 0 -> %{lifecycle | max_agents: value}
+      _ -> lifecycle
+    end
+  end
+
   defp restore_daemon_event(raw) when is_map(raw) do
     with {:ok, kind} <- persisted_atom(persisted_value(raw, :kind), ControlLifecycle.allowed_values(:daemon_kinds)),
          {:ok, at} <- restore_datetime(persisted_value(raw, :at)),
@@ -295,7 +305,9 @@ defmodule Aiur.Orchestrator.ControlLifecycle.Restore do
   defp persisted_optional_atom(nil, _allowed), do: {:ok, nil}
   defp persisted_optional_atom(value, allowed), do: persisted_atom(value, allowed)
 
-  defp pause_reasons do
+  @doc false
+  @spec pause_reasons() :: [atom()]
+  def pause_reasons do
     [
       :before_run_failure,
       :blocker_dependency,

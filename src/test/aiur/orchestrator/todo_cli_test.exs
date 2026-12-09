@@ -52,6 +52,33 @@ defmodule Aiur.Orchestrator.TodoCLITest do
     assert stderr == ""
   end
 
+  test "reports that --todo keeps an active state instead of rewriting it" do
+    issue = %Issue{id: "4742", identifier: "4742", state: "rework", labels: ["sym:rework"]}
+
+    {stdout, stderr, exit_code} = capture_todo(["4742"], deps: todo_deps(%{"4742" => issue}))
+
+    assert exit_code == 0
+    assert stdout =~ "#4742 kept sym:rework"
+    assert stdout =~ "kept 1 in flight"
+    assert stderr == ""
+    assert_receive {:todo_request_refresh, ["4742"]}, 1000
+    refute_received {:todo_add_label, "4742", _label}
+  end
+
+  test "reports the latest dispatcher hold after a todo request" do
+    issue = %Issue{id: "4742", identifier: "4742", state: "rework", labels: ["sym:rework"]}
+
+    {stdout, stderr, exit_code} =
+      capture_todo(["4742"],
+        deps: todo_deps(%{"4742" => issue}, request_refresh_result: %{queued: true, latest_dispatch_hold: %{reasons: [:build]}})
+      )
+
+    assert exit_code == 0
+    assert stdout =~ "#4742 kept sym:rework"
+    assert stderr =~ "latest dispatcher hold: build"
+    assert stderr =~ "next poll will reconsider queued tickets"
+  end
+
   test "mutates the tracker and emits the control exit marker" do
     issue = %Issue{id: "issue-11", identifier: "11", state: "todo", title: "Queued"}
 
@@ -66,6 +93,7 @@ defmodule Aiur.Orchestrator.TodoCLITest do
     assert stdout =~ "queued 1 ticket(s); cleared 0 other(s)"
     assert stdout =~ "__AIUR_CONTROL_EXIT__:0"
     assert_received {:todo_add_label, "11", "sym:todo"}
+    assert_received {:todo_record_queue_write, "11", "sym:todo"}
   end
 
   test "emits a failure marker when tracker mutation fails" do
@@ -106,6 +134,7 @@ defmodule Aiur.Orchestrator.TodoCLITest do
     assert stdout =~ "✓ #13 → sym:todo"
     assert stdout =~ "queued 3 ticket(s); cleared 0 other(s)"
     assert_received {:todo_add_label, "11", "sym:todo"}
+    assert_received {:todo_record_queue_write, "11", "sym:todo"}
     assert_received {:todo_add_label, "12", "sym:todo"}
     assert_received {:todo_add_label, "13", "sym:todo"}
   end
@@ -157,11 +186,12 @@ defmodule Aiur.Orchestrator.TodoCLITest do
       "12" => {:error, :timeout},
       "13" => %Issue{id: "13", identifier: "13", state: "Closed", labels: []},
       "14" => %Issue{id: "14", identifier: "14", state: "done", labels: ["sym:done"]},
-      "15" => %Issue{id: "15", identifier: "15", state: nil, labels: []}
+      "15" => %Issue{id: "15", identifier: "15", state: nil, labels: []},
+      "16" => %Issue{id: "16", identifier: "16", state: "cancelled", labels: ["sym:canceled"]}
     }
 
     {stdout, stderr, exit_code} =
-      capture_todo(~w(11 12 13 14 15), deps: todo_deps(issues), only: true)
+      capture_todo(~w(11 12 13 14 15 16), deps: todo_deps(issues), only: true)
 
     assert exit_code == 1
     assert stdout =~ "✓ #15 → sym:todo"
@@ -170,8 +200,10 @@ defmodule Aiur.Orchestrator.TodoCLITest do
     assert stderr =~ "✗ #12 orchestrator timed out"
     assert stderr =~ "✗ #13 terminal ticket"
     assert stderr =~ "✗ #14 terminal ticket"
-    assert stderr =~ "--only cleanup skipped because 4 requested ticket(s) failed"
+    assert stderr =~ "✗ #16 terminal ticket"
+    assert stderr =~ "--only cleanup skipped because 5 requested ticket(s) failed"
     assert_received {:todo_add_label, "15", "sym:todo"}
+    refute_received {:todo_add_label, "16", _}
     refute_received {:todo_fetch_active, _}
   end
 

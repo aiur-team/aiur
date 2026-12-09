@@ -7,6 +7,7 @@ defmodule Aiur.Orchestrator.RetryEngine.CapacityAndScheduleTest do
   alias Aiur.Orchestrator.RetryEngine
   alias Aiur.Orchestrator.State
   alias Aiur.Orchestrator.TrackerTasks
+  alias Aiur.TicketLedger.Reasons
   import Aiur.RetryEngineFixture, only: [tracker_identity: 1]
 
   test "slow retry poll runs outside owner and a released claim rejects its late result" do
@@ -79,49 +80,6 @@ defmodule Aiur.Orchestrator.RetryEngine.CapacityAndScheduleTest do
       assert %{error: "no available orchestrator slots", retry_token: retry_token} = next_state.retry_attempts[issue.id]
       Process.cancel_timer(next_state.retry_attempts[issue.id].timer_ref)
       assert is_reference(retry_token)
-    end
-
-    test "state saturation is resolved before candidate authorization" do
-      write_workflow_file!(Aiur.Workflow.workflow_file_path(),
-        max_concurrent_agents: 16,
-        max_concurrent_agents_by_state: %{"in-progress" => 1}
-      )
-
-      issue = %Issue{id: "issue-state-waiting", identifier: "MT-STATE", state: "in-progress", title: "State wait"}
-      parent = self()
-
-      state = %State{
-        max_concurrent_agents: 16,
-        effective_concurrent_agents: 16,
-        running: %{
-          "running-state" => %{
-            issue: %Issue{id: "running-state", identifier: "MT-RUNNING", state: "in-progress"},
-            control: %{status: :working}
-          }
-        },
-        claimed: MapSet.new([issue.id])
-      }
-
-      assert {:noreply, next_state} =
-               RetryEngine.handle_retry_issue(
-                 state,
-                 issue.id,
-                 2,
-                 %{identifier: issue.identifier, issue_state: issue.state, worker_host: nil},
-                 ensure_tracker_preflight_fun: fn current_state ->
-                   send(parent, :tracker_preflight)
-                   {:ok, current_state}
-                 end,
-                 fetch_candidate_issues_fun: fn ->
-                   send(parent, :candidate_fetch)
-                   {:ok, [issue]}
-                 end
-               )
-
-      refute_received :tracker_preflight
-      refute_received :candidate_fetch
-      assert %{error: "no available orchestrator slots"} = next_state.retry_attempts[issue.id]
-      Process.cancel_timer(next_state.retry_attempts[issue.id].timer_ref)
     end
 
     test "worker-host saturation is resolved before candidate authorization" do
@@ -200,6 +158,48 @@ defmodule Aiur.Orchestrator.RetryEngine.CapacityAndScheduleTest do
       refute_received :candidate_fetch
       assert %{error: "no available orchestrator slots"} = next_state.retry_attempts[issue.id]
       Process.cancel_timer(next_state.retry_attempts[issue.id].timer_ref)
+    end
+  end
+
+  describe "retrying ledger reason" do
+    setup do
+      previous = for key <- [:memory_tracker_issues, :memory_tracker_recipient], do: {key, Application.fetch_env(:aiur, key)}
+
+      on_exit(fn ->
+        for {key, value} <- previous do
+          case value do
+            {:ok, v} -> Application.put_env(:aiur, key, v)
+            :error -> Application.delete_env(:aiur, key)
+          end
+        end
+      end)
+
+      write_workflow_file!(Aiur.Workflow.workflow_file_path(), tracker_kind: "memory")
+      Application.put_env(:aiur, :memory_tracker_issues, [%Issue{id: "r-1", identifier: "r-1", state: "in-progress"}])
+      Application.put_env(:aiur, :memory_tracker_recipient, self())
+      :ok
+    end
+
+    test "failure back-off records its reason until its retry fires" do
+      continuation = RetryEngine.schedule_issue_retry(%State{}, "r-1", 1, %{identifier: "r-1", delay_type: :continuation})
+      Process.cancel_timer(continuation.retry_attempts["r-1"].timer_ref)
+      refute_received {:memory_tracker_add_label, "r-1", _}
+
+      {:ok, attempt, metadata, _popped} =
+        RetryEngine.pop_retry_attempt_state(continuation, "r-1", continuation.retry_attempts["r-1"].retry_token)
+
+      RetryEngine.handle_retry_issue(%State{}, "r-1", attempt, metadata, ensure_tracker_preflight_fun: fn s -> {:error, :skip, s} end)
+      refute_received {:memory_tracker_remove_label, "r-1", _}
+
+      failed = RetryEngine.schedule_issue_retry(%State{}, "r-1", 1, %{identifier: "r-1", error: "agent exited: boom"})
+      Process.cancel_timer(failed.retry_attempts["r-1"].timer_ref)
+      assert Reasons.present("r-1") == ["retrying"]
+      refute_received {:memory_tracker_add_label, "r-1", _}
+
+      {:ok, attempt, metadata, _popped} = RetryEngine.pop_retry_attempt_state(failed, "r-1", failed.retry_attempts["r-1"].retry_token)
+      RetryEngine.handle_retry_issue(%State{}, "r-1", attempt, metadata, ensure_tracker_preflight_fun: fn s -> {:error, :skip, s} end)
+      assert Reasons.present("r-1") == []
+      refute_received {:memory_tracker_remove_label, "r-1", _}
     end
   end
 

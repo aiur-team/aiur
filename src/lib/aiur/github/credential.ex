@@ -15,15 +15,15 @@ defmodule Aiur.GitHub.Credential do
   repository already depends on.
   """
 
+  alias Aiur.GitHub.Access.Token
   alias Aiur.GitHub.{AppCredentials, AppTokenRefresher, Budget}
-  alias Aiur.GitHub.Config, as: GitHubConfig
 
   @enforce_keys [:id, :kind]
   defstruct [:id, :kind, :identity, :token_env, source: :env, writes?: false, primary?: false]
 
   @type kind :: :app_installation | :machine_user | :human
   @type source :: :legacy | :app | :env
-  @type intent :: :read | :write
+  @type intent :: :read | :write | :label_applier
   @type token_type :: :classic_pat | :fine_grained_pat | :oauth | :app_installation | :unknown
 
   @type t :: %__MODULE__{
@@ -47,7 +47,7 @@ defmodule Aiur.GitHub.Credential do
   # The legacy credential is whatever the single-credential path already
   # resolves, keyring fallback and boot-time cache included. Re-deriving it from
   # the environment here would quietly drop the `gh` keyring fallback.
-  def token(%__MODULE__{source: :legacy}), do: normalize(GitHubConfig.token())
+  def token(%__MODULE__{source: :legacy}), do: normalize(Token.token())
 
   def token(%__MODULE__{kind: :app_installation}), do: normalize(AppTokenRefresher.current_token())
 
@@ -98,6 +98,8 @@ defmodule Aiur.GitHub.Credential do
   """
   @spec eligible?(t(), intent()) :: boolean()
   def eligible?(%__MODULE__{}, :read), do: true
+  def eligible?(%__MODULE__{id: "primary", primary?: true}, :label_applier), do: true
+  def eligible?(%__MODULE__{}, :label_applier), do: false
   def eligible?(%__MODULE__{kind: :human}, :write), do: false
   def eligible?(%__MODULE__{writes?: writes?}, :write), do: writes?
 

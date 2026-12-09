@@ -10,6 +10,7 @@ defmodule Aiur.Linear.Tracker do
 
   alias Aiur.Linear.Client
   alias Aiur.Linear.Config
+  alias Aiur.Tracker.StateAdmission
 
   @create_comment_mutation """
   mutation AiurCreateComment($issueId: String!, $body: String!) {
@@ -46,6 +47,9 @@ defmodule Aiur.Linear.Tracker do
 
   @spec issue_closure(String.t(), pos_integer()) :: Aiur.Tracker.issue_closure_result()
   def issue_closure(_issue_id, _max_age_ms), do: {:error, :unsupported}
+
+  @spec workspace_repo_segment() :: String.t() | nil
+  def workspace_repo_segment, do: Aiur.Config.settings!().tracker.linear.project_slug
 
   @spec project_identity() :: String.t() | nil
   def project_identity, do: Config.project_slug()
@@ -114,7 +118,7 @@ defmodule Aiur.Linear.Tracker do
       when is_binary(issue_id) and is_binary(state_name) and is_list(opts) do
     case Keyword.fetch(opts, :expected_state) do
       :error ->
-        update_issue_state(issue_id, state_name)
+        update_issue_state_if_current(issue_id, state_name, :any)
 
       {:ok, expected_state} when is_binary(expected_state) ->
         update_issue_state_if_current(issue_id, state_name, expected_state)
@@ -164,6 +168,7 @@ defmodule Aiur.Linear.Tracker do
            client_module().graphql(@state_lookup_query, %{issueId: issue_id, stateName: state_name}),
          {:ok, state_id, current_state} <- resolved_state(response),
          :ok <- validate_expected_state(expected_state, current_state),
+         :ok <- StateAdmission.check(normalize_state(current_state), state_name),
          {:ok, response} <-
            client_module().graphql(@update_state_mutation, %{issueId: issue_id, stateId: state_id}),
          true <- get_in(response, ["data", "issueUpdate", "success"]) == true do
@@ -185,6 +190,8 @@ defmodule Aiur.Linear.Tracker do
       {:error, :state_not_found}
     end
   end
+
+  defp validate_expected_state(:any, _current_state), do: :ok
 
   defp validate_expected_state(expected_state, current_state) do
     expected = normalize_state(expected_state)

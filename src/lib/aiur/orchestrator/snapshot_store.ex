@@ -10,8 +10,9 @@ defmodule Aiur.Orchestrator.SnapshotStore do
   use GenServer
   require Logger
 
-  alias Aiur.Orchestrator.{SnapshotCache, SnapshotPublisher, StatusObservation, StatusReport}
+  alias Aiur.Orchestrator.{SnapshotCache, SnapshotProjection, SnapshotPublisher, StatusObservation, StatusReport}
   alias Aiur.Orchestrator.SnapshotStore.Staleness
+  alias Aiur.Project.Context
   alias Aiur.Signal
 
   @cache_key __MODULE__
@@ -34,7 +35,7 @@ defmodule Aiur.Orchestrator.SnapshotStore do
           | :orchestrator_unavailable
 
   @spec start_link(keyword()) :: GenServer.on_start()
-  def start_link(opts \\ []), do: GenServer.start_link(__MODULE__, opts, name: __MODULE__)
+  def start_link(opts \\ []), do: GenServer.start_link(__MODULE__, Aiur.Project.carry(opts), name: Aiur.Project.via(__MODULE__))
 
   @doc """
   Starts a new producer generation without replacing a retained snapshot.
@@ -131,8 +132,15 @@ defmodule Aiur.Orchestrator.SnapshotStore do
   """
   @spec publish_state(GenServer.server(), reference() | nil, Aiur.Orchestrator.State.t()) :: :ok
   def publish_state(orchestrator, generation, snapshot_input) do
-    GenServer.cast(__MODULE__, {:publish_state, orchestrator, generation, snapshot_input})
+    GenServer.cast(Aiur.Project.via(__MODULE__), {:publish_state, orchestrator, generation, snapshot_input})
     :ok
+  end
+
+  @doc false
+  @spec without_issue_descriptions(Aiur.Orchestrator.State.t()) :: Aiur.Orchestrator.State.t()
+  def without_issue_descriptions(%Aiur.Orchestrator.State{} = state) do
+    issues = Map.new(state.last_polled_issues, fn {id, issue} -> {id, %{issue | description: nil}} end)
+    %{state | last_polled_issues: issues}
   end
 
   @doc """
@@ -178,6 +186,7 @@ defmodule Aiur.Orchestrator.SnapshotStore do
 
       %{snapshot: snapshot, observed_at: observed_at, observed_at_ms: observed_at_ms} = cached ->
         snapshot = orchestrator |> overlay_global_pause(snapshot) |> maybe_put_fleet_rows(cached, opts)
+        snapshot = if rows = queue_checks(orchestrator), do: Map.put(snapshot, :queued_ticket_checks, rows), else: snapshot
         metadata = metadata(orchestrator, cached, observed_at, observed_at_ms, timeout)
         snapshot = advance_dispatch_poll_age(snapshot, metadata.age_ms) |> StatusObservation.refresh()
 
@@ -192,6 +201,10 @@ defmodule Aiur.Orchestrator.SnapshotStore do
     end
   end
 
+  @doc false
+  @spec queue_checks(GenServer.server()) :: [map()] | nil
+  def queue_checks(orchestrator), do: SnapshotCache.queue_checks(orchestrator, active_generation(orchestrator))
+
   defp advance_dispatch_poll_age(%{polling: %{last_dispatch_poll_age_ms: age}} = snapshot, elapsed_ms)
        when is_integer(age) and age >= 0 do
     put_in(snapshot, [:polling, :last_dispatch_poll_age_ms], age + elapsed_ms)
@@ -200,7 +213,10 @@ defmodule Aiur.Orchestrator.SnapshotStore do
   defp advance_dispatch_poll_age(snapshot, _elapsed_ms), do: snapshot
 
   @impl true
-  def init(_opts), do: {:ok, %{pending: %{}, task_ref: nil, monitor_ref: nil, timer_ref: nil}}
+  def init(opts) do
+    Aiur.Project.adopt(opts)
+    {:ok, %{pending: %{}, task_ref: nil, monitor_ref: nil, timer_ref: nil}}
+  end
 
   @impl true
   def handle_cast({:publish_state, orchestrator, generation, snapshot_input}, store) do
@@ -234,7 +250,12 @@ defmodule Aiur.Orchestrator.SnapshotStore do
   end
 
   def handle_info({:DOWN, ref, :process, _pid, reason}, %{monitor_ref: ref} = store) do
-    if reason != :normal, do: Logger.debug("Dashboard snapshot projection exited: #{inspect(reason)}")
+    case reason do
+      :normal -> :ok
+      :snapshot_timeout -> Logger.warning("Dashboard snapshot projection exceeded its deadline; retaining the previous snapshot")
+      reason -> Logger.debug("Dashboard snapshot projection exited: #{inspect(reason)}")
+    end
+
     {:noreply, store |> clear_task() |> schedule_projection()}
   end
 
@@ -245,15 +266,20 @@ defmodule Aiur.Orchestrator.SnapshotStore do
     pending = Map.delete(pending, orchestrator)
     store_pid = self()
     task_ref = make_ref()
+    issues = Map.values(snapshot_input.last_polled_issues) ++ Enum.map(snapshot_input.running, fn {_id, entry} -> entry.issue end)
+    classifications = Aiur.CodingAgent.snapshot_classifications(issues)
+    project = Context.current()
 
-    pid =
-      spawn(fn ->
+    {_pid, monitor_ref} =
+      spawn_monitor(fn ->
         result =
           try do
             # The projected state travels with its payload so a later control
             # query can build the `status`/`watch` rows from it without paying
             # for them on every projection.
-            {:ok, StatusReport.snapshot_payload(snapshot_input), snapshot_input}
+            SnapshotProjection.run(project, fn ->
+              {:ok, Aiur.CodingAgent.with_classification_cache(classifications, fn -> StatusReport.snapshot_payload(snapshot_input) end), snapshot_input}
+            end)
           rescue
             error -> {:error, error}
           end
@@ -261,7 +287,7 @@ defmodule Aiur.Orchestrator.SnapshotStore do
         send(store_pid, {:snapshot_built, task_ref, orchestrator, generation, result})
       end)
 
-    %{store | pending: pending, task_ref: task_ref, monitor_ref: Process.monitor(pid)}
+    %{store | pending: pending, task_ref: task_ref, monitor_ref: monitor_ref}
   end
 
   defp start_projection(store), do: store
@@ -396,7 +422,7 @@ defmodule Aiur.Orchestrator.SnapshotStore do
       :persistent_term.put(warning_key, metadata.observed_at)
 
       Logger.warning(
-        "Dashboard snapshot timed out; serving last-known-good snapshot " <>
+        "Dashboard snapshot projection is stale; serving last-known-good snapshot " <>
           "(orchestrator_mailbox_depth=#{metadata.orchestrator_mailbox_depth}, age_ms=#{metadata.age_ms})"
       )
     end
@@ -411,7 +437,7 @@ defmodule Aiur.Orchestrator.SnapshotStore do
       :persistent_term.put(warning_key, :before_first_snapshot)
 
       Logger.warning(
-        "Dashboard snapshot timed out before the first snapshot was published " <>
+        "Dashboard snapshot has not been published yet; waiting for the initial projection " <>
           "(orchestrator_mailbox_depth=#{mailbox_depth})"
       )
     end

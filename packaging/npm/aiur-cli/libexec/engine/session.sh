@@ -1,16 +1,15 @@
 # Session liveness and status probes, startup wait, cleanup and foreground traps. Sourced by aiur-engine.sh.
 
 probe_control_liveness() {
-  local expression output status
+  local expression output status=0
   # The Orchestrator starts before the dashboard child, so an answering status
   # call alone does not prove startup (or the bind attempt) finished. Wait until
   # OTP marks :aiur started before printing the effective dashboard status.
   expression='aiur_started = Enum.any?(Application.started_applications(), fn {app, _description, _version} -> app == :aiur end); case {Process.whereis(Aiur.Orchestrator), aiur_started} do {pid, true} when is_pid(pid) -> case Aiur.Orchestrator.status(Aiur.Orchestrator, 100) do statuses when is_list(statuses) -> IO.puts("__AIUR_CONTROL_READY__"); _ -> IO.puts("__AIUR_CONTROL_NOT_READY__") end; _ -> IO.puts("__AIUR_CONTROL_NOT_READY__") end'
 
-  set +e
-  output="$("$release_bin" rpc "$expression" 2>&1)"
-  status=$?
-  set -e
+  # A release RPC descendant can keep a command substitution's pipe open.
+  run_release_rpc_with_timeout "$expression" "${1:-TERM}" || status=$?
+  output="$AIUR_CONTROL_RPC_OUTPUT"
 
   if [ "$status" -eq 0 ] && [[ "$output" == *"__AIUR_CONTROL_READY__"* ]]; then
     printf 'up'
@@ -72,13 +71,13 @@ print_dashboard_status() {
 
 wait_for_session_startup() {
   local tmux_bin="$1" socket="$2" conf="$3" session="$4" startup_capture="$5" require_control="$6"
-  local max_ticks="${AIUR_TMUX_GRACE_TICKS:-30}" tick control_state
+  local max_ticks="${AIUR_TMUX_GRACE_TICKS:-30}" tick control_state deadline remaining probe_timeout
   if [ "$require_control" = "1" ]; then
-    # 0.1s per tick. The old 100-tick (10s) budget was under a cold control
-    # plane's real boot time, so a healthy daemon was killed mid-startup and
-    # reported as a failure. Boot time grows with the module count; keep the
-    # headroom generous, since the loop exits as soon as the probe says "up".
-    max_ticks="${AIUR_NODE_GRACE_TICKS:-1200}"
+    # 0.1s per tick. Loaded restarts have outlasted five minutes. Allow ten
+    # minutes by default and return when readiness is confirmed.
+    max_ticks="${AIUR_NODE_GRACE_TICKS:-6000}"
+    deadline=$((SECONDS + (max_ticks + 9) / 10))
+    probe_timeout="$(control_rpc_timeout_seconds)"
   fi
 
   for ((tick = 0; tick < max_ticks; tick++)); do
@@ -93,7 +92,19 @@ wait_for_session_startup() {
       continue
     fi
 
-    control_state="$(probe_control_liveness)"
+    remaining=$((deadline - SECONDS))
+    [ "$remaining" -gt 0 ] || break
+    if [ "$probe_timeout" -lt "$remaining" ]; then remaining="$probe_timeout"; fi
+    control_state="$(
+      # Preserve the readiness probe and its deadline through signals the
+      # restart wrapper defers. Its private watchdog now requires KILL.
+      if [ "${aiur_restart_start_attempted:-0}" -eq 1 ]; then
+        trap '' INT TERM HUP
+        AIUR_CONTROL_RPC_TIMEOUT_SECONDS="$remaining" probe_control_liveness KILL
+      else
+        AIUR_CONTROL_RPC_TIMEOUT_SECONDS="$remaining" probe_control_liveness
+      fi
+    )"
     if [ "$control_state" = "up" ]; then
       return 0
     fi
@@ -102,12 +113,9 @@ wait_for_session_startup() {
   done
 
   if [ "$require_control" = "1" ]; then
-    # A live session at this point means the BEAM never died -- we ran out of
-    # patience, not the daemon out of health. Saying so is the difference
-    # between "your release is broken" and "give it longer", and the empty
-    # capture below is evidence of the latter, not of a silent crash.
+    # A surviving tmux session alone cannot establish daemon health.
     if "$tmux_bin" -L "$socket" -f "$conf" has-session -t "$session" 2>/dev/null; then
-      echo "❌ aiur control plane at ${RELEASE_NODE:-unknown} was still booting after $(awk "BEGIN{printf \"%.0f\", ${max_ticks} / 10}")s; the BEAM is alive but not yet answering." >&2
+      echo "❌ aiur control plane at ${RELEASE_NODE:-unknown} did not become ready within $(awk "BEGIN{printf \"%g\", ${max_ticks} / 10}")s; the tmux session is still present." >&2
       echo "   Raise the budget with AIUR_NODE_GRACE_TICKS (ticks of 0.1s) if this box is just slow." >&2
     else
       echo "❌ aiur control plane did not become ready at ${RELEASE_NODE:-unknown} during startup; captured output:" >&2
@@ -124,11 +132,14 @@ _session_socket="" _session_name="" _session_conf="" _session_tmpfile=""
 _session_capture="" _session_argv="" _session_release="" _session_tmux="" _session_node=""
 _session_pidfile="" _session_watchdog_pid="" _session_workspace_root_file=""
 _session_alert_ledger_path_file="" _session_crash_dump_baseline_file="" _session_launch_lock=""
+_session_keep_capture=0
 _cleanup_ran=0
 session_cleanup() {
-  [ "$_cleanup_ran" = 1 ] && return 0
-  _cleanup_ran=1
   local code=$?
+  set +e
+  [ "$_cleanup_ran" = 1 ] && return "$code"
+  _cleanup_ran=1
+  [ ! -s "$_session_pidfile.handoff" ] || return "$code"
 
   # Stop the BEAM-death watchdog: cleanup is running, so it has no work left and
   # a lingering poller would outlive this teardown.
@@ -188,16 +199,21 @@ session_cleanup() {
   # tempfiles are spared (fresh + live pid) before the explicit rm below clears them.
   sweep_stale_tmp_artifacts || true
 
-  rm -f "$_session_tmpfile" "$_session_capture" "$_session_argv" "$_session_pidfile" \
+  rm -f "$_session_tmpfile" "$_session_argv" "$_session_pidfile" \
     "$_session_workspace_root_file" "$_session_alert_ledger_path_file" \
     "$_session_crash_dump_baseline_file" 2>/dev/null || true
+  [ "$_session_keep_capture" = 1 ] || rm -f "$_session_capture" 2>/dev/null || true
   rm -f "$(aiur_instance_record_path)" 2>/dev/null || true
+  cleanup_test_launch_private_state
   release_aiur_launch_lock "$_session_launch_lock"
   _session_launch_lock=""
   return $code
 }
+install_session_exit_trap() {
+  trap 'session_cleanup; exit "$?"' EXIT
+}
 install_foreground_traps() {
-  trap 'session_cleanup' EXIT
+  install_session_exit_trap
   trap 'trap - EXIT INT TERM HUP; session_cleanup; exit 130' INT
   trap 'trap - EXIT INT TERM HUP; session_cleanup; exit 143' TERM
   trap 'trap - EXIT INT TERM HUP; session_cleanup; exit 129' HUP

@@ -25,7 +25,7 @@ defmodule Aiur.CI.FailureDigestTest do
       end
     end
 
-    assert {:ok, %{__struct__: FailureDigest, checks: [], tests: [], flake_only: false}} = FailureDigest.build("abc", request_fun: request)
+    assert {:ok, %{__struct__: FailureDigest, checks: [], tests: [], flake_only: false}} = FailureDigest.build("abc", token: "test-gh-token", request_fun: request)
   end
 
   test "lint without test annotations is a check-level failure" do
@@ -102,6 +102,16 @@ defmodule Aiur.CI.FailureDigestTest do
     refute digest.flake_only
   end
 
+  # A rework reason quotes these lines, so GitHub's exit-code annotation and
+  # multi-line stack traces must not crowd out the message that names the failure.
+  test "each check keeps its first failure messages as error lines" do
+    cap = %{"annotation_level" => "failure", "message" => "SKILL.md has 122 lines; the cap is 120\n    at gm-core.test.ts:14"}
+    warning = %{"annotation_level" => "warning", "message" => "Node 18 is deprecated"}
+    runner_exit = %{"annotation_level" => "failure", "message" => "Process completed with exit code 1."}
+    assert {:ok, digest} = build([run(1, "workspace")], %{1 => [warning, cap, runner_exit, annotation("Gm.CoreTest :: line cap")]})
+    assert [%{name: "workspace", errors: ["SKILL.md has 122 lines; the cap is 120", "new-failure :: Gm.CoreTest :: line cap"]}] = digest.checks
+  end
+
   test "routine coverage exit annotations do not hide known-flake-only jobs" do
     identity = "Aiur.ExampleTest :: flaky test"
     fixture = Path.expand("../../fixtures/ci/coverage-exit-annotations.json", __DIR__) |> File.read!() |> Jason.decode!()
@@ -125,6 +135,24 @@ defmodule Aiur.CI.FailureDigestTest do
     refute terminated.flake_only
     assert {:ok, cancelled} = build([Map.put(run(2), "conclusion", "cancelled")], %{2 => [annotation(identity)]}, known: identity)
     refute cancelled.flake_only
+  end
+
+  test "a single annotated browser spec remains test-only beside the runner exit" do
+    browser = %{
+      "title" => "aiur-test-failure",
+      "path" => "src/browser/tests/recovery.browser.spec.mjs",
+      "message" => "new-failure :: BrowserSpec :: src/browser/tests/recovery.browser.spec.mjs",
+      "annotation_level" => "failure"
+    }
+
+    runner_exit = %{"message" => "Process completed with exit code 1.", "annotation_level" => "failure"}
+    assert {:ok, digest} = build([run(1, "browser smoke (7/7)")], %{1 => [browser, runner_exit]})
+    assert digest.test_only
+    assert [%{identity: "BrowserSpec :: src/browser/tests/recovery.browser.spec.mjs", path: "src/browser/tests/recovery.browser.spec.mjs"}] = digest.tests
+
+    unscoped = Map.delete(browser, "path")
+    assert {:ok, unsafe} = build([run(2, "browser smoke (7/7)")], %{2 => [unscoped, runner_exit]})
+    refute unsafe.test_only
   end
 
   test "mixed new failures have an order-independent signature, legacy statuses remain check-level" do
@@ -164,7 +192,7 @@ defmodule Aiur.CI.FailureDigestTest do
       end
     end
 
-    FailureDigest.build("abc", request_fun: request)
+    FailureDigest.build("abc", token: "test-gh-token", request_fun: request)
   end
 
   defp annotation_response(url, annotations, opts) do

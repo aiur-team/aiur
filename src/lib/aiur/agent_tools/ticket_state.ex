@@ -25,11 +25,9 @@ defmodule Aiur.AgentTools.TicketState do
   alias Aiur.AgentTools.Errors
   alias Aiur.AgentTools.Response
 
-  # States an agent may declare for its own ticket. `todo` is the pre-work state
-  # dispatch owns, and `merging`/`cancelled` are Executor dispositions — an agent
-  # claiming either would reverse an operator decision, so they are refused here
-  # rather than silently written.
-  @agent_settable_states ~w(in-progress ci-wait human-review rework error done)
+  # Agents may hand work to a reviewer, but only a merged PR or explicit human
+  # disposition may mark a ticket done. `todo` is also owned by dispatch.
+  @agent_settable_states ~w(in-progress ci-wait human-review rework error)
 
   @description """
   Make `agent:<state>` the ONLY `agent:*` state label on the issue you are
@@ -51,6 +49,29 @@ defmodule Aiur.AgentTools.TicketState do
         "description" =>
           "Target state, with or without the `agent:` prefix (e.g. `human-review` or `agent:human-review`). One of: " <>
             Enum.join(@agent_settable_states, ", ") <> "."
+      },
+      "outside_blocker" => %{
+        "type" => "string",
+        "description" =>
+          "Only with `human-review` while your pull request is still a draft: the stop rule or gate outside this ticket that keeps it " <>
+            "from being ready, written so a reviewer can act on it. Aiur then accepts the draft hand-off and alerts the reviewer with this reason."
+      },
+      "review_findings" => %{
+        "type" => "array",
+        "description" =>
+          "Required on any `ci-wait`/`human-review` handoff while a request-changes review is open: one answer per numbered finding in that review " <>
+            "(the rework prompt's checklist), even if you moved the ticket to `in-progress`. `fixed` names the commit that changes the finding's file " <>
+            "(a finding with no file may instead be fixed by a PR body edit after the review); `disputed` gives concrete evidence.",
+        "items" => %{
+          "type" => "object",
+          "required" => ["id", "status"],
+          "properties" => %{
+            "id" => %{"type" => "string", "description" => "The finding's number from the checklist, e.g. `3`."},
+            "status" => %{"type" => "string", "enum" => ["fixed", "disputed"]},
+            "commit" => %{"type" => "string", "description" => "Commit SHA (at least 7 characters) for a `fixed` finding."},
+            "evidence" => %{"type" => "string", "description" => "Why a `disputed` finding needs no change."}
+          }
+        }
       }
     }
   }
@@ -77,20 +98,45 @@ defmodule Aiur.AgentTools.TicketState do
     setter = Keyword.get(opts, :ticket_state_setter)
 
     with {:ok, state} <- normalize_state(arguments),
-         true <- is_function(setter, 1) || {:error, :ticket_state_setter_unavailable},
-         {:ok, result} <- setter.(state) do
+         true <- is_function(setter, 3) || {:error, :ticket_state_setter_unavailable},
+         {:ok, result} <- setter.(state, review_findings(arguments), outside_blocker(arguments)) do
+      result = Response.jsonable(result)
+      applied_state = if is_map(result), do: Map.get(result, "state", state), else: state
+
       Response.build(
         true,
         Jason.encode!(
-          %{"ok" => true, "state" => state, "result" => Response.jsonable(result)},
+          %{"ok" => true, "state" => applied_state, "requested_state" => state, "result" => result},
           pretty: true
         )
       )
     else
-      {:error, reason} -> Response.failure(Errors.payload(reason))
+      {:error, reason} -> Response.failure(error_payload(reason))
       false -> Response.failure(Errors.payload(:ticket_state_setter_unavailable))
     end
   end
+
+  defp error_payload({:handoff_commands_unavailable, retry_after}) when is_integer(retry_after) do
+    %{
+      "error" => %{
+        "reason" => "handoff_commands_unavailable",
+        "retry_after" => retry_after,
+        "message" => "Aiur could not read the ticket's Commands. Wait #{retry_after} seconds and retry once."
+      }
+    }
+  end
+
+  defp error_payload(:handoff_commands_retry_exhausted) do
+    %{"error" => %{"reason" => "handoff_commands_retry_exhausted", "message" => "The Command store is still unavailable. Report the failed handoff and end the turn."}}
+  end
+
+  defp error_payload(reason), do: Errors.payload(reason)
+
+  defp review_findings(arguments) when is_map(arguments), do: Map.get(arguments, "review_findings") || Map.get(arguments, :review_findings)
+  defp review_findings(_arguments), do: nil
+
+  defp outside_blocker(arguments) when is_map(arguments), do: Map.get(arguments, "outside_blocker") || Map.get(arguments, :outside_blocker)
+  defp outside_blocker(_arguments), do: nil
 
   @spec agent_settable_states() :: [String.t()]
   def agent_settable_states, do: @agent_settable_states

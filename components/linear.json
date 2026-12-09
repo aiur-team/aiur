@@ -4,6 +4,7 @@
   "layer": 2,
   "kind": "in-app",
   "paths": [
+    "packages/elixir/backends/lib/aiur/linear/**",
     "src/lib/aiur/linear/**"
   ],
   "facades": [
@@ -41,5 +42,6 @@
     "LINEAR_API_KEY",
     "LINEAR_ASSIGNEE"
   ],
-  "capabilities": []
+  "capabilities": [],
+  "goal": "run-agents"
 }

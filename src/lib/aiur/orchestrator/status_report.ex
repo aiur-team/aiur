@@ -1,15 +1,14 @@
 defmodule Aiur.Orchestrator.StatusReport do
-  @moduledoc """
-  Owns orchestrator StatusReport behavior.
-  All functions execute inside the orchestrator GenServer process.
-  """
+  @moduledoc "Publishes orchestrator state and builds fleet views outside the dispatch mailbox."
   import Aiur.Orchestrator.StatusReport.RowFacts, only: [visible_polled_issues: 1]
 
   alias Aiur.AgentPubSub
   alias Aiur.AgentQueueStore
   alias Aiur.Orchestrator.ControlLifecycle
+  alias Aiur.Orchestrator.Dispatcher.QueuedTickets
   alias Aiur.Orchestrator.IssueSync
   alias Aiur.Orchestrator.Slots
+  alias Aiur.Orchestrator.SnapshotCache
   alias Aiur.Orchestrator.SnapshotPublisher
   alias Aiur.Orchestrator.SnapshotStore
   alias Aiur.Orchestrator.State
@@ -40,7 +39,7 @@ defmodule Aiur.Orchestrator.StatusReport do
   that does not render them (`agents`) does not pay for them.
   """
   @spec fleet_view(GenServer.server(), timeout(), keyword()) :: {:ok, map(), map()} | {:error, :timeout | :unavailable}
-  def fleet_view(server \\ Aiur.Orchestrator, timeout, opts \\ []) do
+  def fleet_view(server \\ Aiur.Project.whereis(Aiur.Orchestrator), timeout, opts \\ []) do
     case SnapshotStore.read(server, timeout, opts) do
       {:current, snapshot, freshness} -> {:ok, snapshot, freshness}
       {:stale, snapshot, freshness} -> {:ok, snapshot, freshness}
@@ -49,10 +48,8 @@ defmodule Aiur.Orchestrator.StatusReport do
     end
   end
 
-  # Before the first publish, the read model has nothing and a bounded
-  # call answers honestly. This is never steady-state, so cannot reintroduce the
-  # head-of-line block: an Orchestrator that has been running long enough to be
-  # busy has already published.
+  # Before the first publish the Orchestrator hands off its live state for an
+  # independent projection. Control reads with a retained view use it directly.
   #
   # One call, never two: a query that needs the rows asks for the payload and
   # the rows together, so this window costs the mailbox exactly one message.
@@ -60,39 +57,60 @@ defmodule Aiur.Orchestrator.StatusReport do
     request = if Keyword.get(opts, :fleet_rows?, false), do: :fleet_view, else: :snapshot
 
     case status_api_call(server, request, timeout, true) do
-      snapshot when is_map(snapshot) -> {:ok, snapshot, just_observed_freshness()}
+      snapshot when is_map(snapshot) -> {:ok, snapshot, live_freshness(snapshot)}
       :timeout -> {:error, :timeout}
       _unavailable -> {:error, :unavailable}
     end
   end
 
-  defp just_observed_freshness do
-    %{
-      status: :current,
-      reason: nil,
-      observed_at: DateTime.to_iso8601(DateTime.utc_now()),
-      age_ms: 0,
-      age_seconds: 0
-    }
+  defp live_freshness(snapshot) do
+    now = DateTime.utc_now()
+
+    observed_at =
+      case snapshot do
+        %{observations: %{fleet: %{observed_at: observed_at}}} -> observed_at
+        _ -> now
+      end
+
+    observation = StatusObservation.observation(observed_at, now)
+    observation = if observation.observed_at, do: observation, else: StatusObservation.observation(now, now)
+    Map.merge(observation, %{status: :current, reason: nil, age_seconds: div(observation.age_ms, 1_000)})
   end
 
   @spec snapshot_api() :: map() | :timeout | :unavailable
-  def snapshot_api, do: snapshot_api(Aiur.Orchestrator, 15_000)
+  def snapshot_api, do: snapshot_api(Aiur.Project.whereis(Aiur.Orchestrator), 15_000)
 
   @spec snapshot_api(GenServer.server(), timeout()) :: map() | :timeout | :unavailable
-  def snapshot_api(server, timeout), do: status_api_call(server, :snapshot, timeout, true)
+  def snapshot_api(server, timeout) do
+    case SnapshotStore.read(server, timeout) do
+      {:current, snapshot, _freshness} -> snapshot
+      {:stale, snapshot, _freshness} -> snapshot
+      :snapshot_unpublished -> status_api_call(server, :snapshot, timeout, true)
+      :orchestrator_unavailable -> :unavailable
+    end
+  end
+
+  # Handoff needs the exact provider pids now; a retained snapshot can lag a publish interval.
+  @spec live_snapshot_api(GenServer.server(), timeout()) :: map() | :timeout | :unavailable
+  def live_snapshot_api(server, timeout), do: status_api_call(server, :snapshot, timeout, true)
 
   @spec status_api() :: [map()] | :timeout | :unavailable
-  def status_api, do: status_api(Aiur.Orchestrator, 5_000)
+  def status_api, do: status_api(Aiur.Project.whereis(Aiur.Orchestrator), 5_000)
 
   @spec status_api(GenServer.server(), timeout()) :: [map()] | :timeout | :unavailable
-  def status_api(server, timeout), do: status_api_call(server, :status, timeout, true)
+  def status_api(server, timeout) do
+    case fleet_view(server, timeout, fleet_rows?: true) do
+      {:ok, %{statuses: statuses}, _freshness} -> statuses
+      {:error, :timeout} -> :timeout
+      {:error, :unavailable} -> :unavailable
+    end
+  end
 
   @spec status_with_capacity_api(GenServer.server(), timeout()) :: {[map()], map()} | :timeout | :unavailable
   def status_with_capacity_api(server, timeout), do: status_api_call(server, :status_with_capacity, timeout, true)
 
   @spec poll_status_api() :: map() | :unavailable
-  def poll_status_api, do: poll_status_api(Aiur.Orchestrator, 1_000)
+  def poll_status_api, do: poll_status_api(Aiur.Project.whereis(Aiur.Orchestrator), 1_000)
 
   @spec poll_status_api(GenServer.server(), timeout()) :: map() | :unavailable
   def poll_status_api(server, timeout),
@@ -149,11 +167,22 @@ defmodule Aiur.Orchestrator.StatusReport do
     # one — or instead of the clean "orchestrator is not running" error (#1814).
     if state.snapshot_ready? == true and state.candidate_snapshot_fresh? != false do
       :ok = publish_snapshot(state)
+      SnapshotCache.put_queue_checks(state.snapshot_key || self(), state.snapshot_generation, [])
+    else
+      # Keep accepted queue requests visible while retaining the last good fleet snapshot.
+      SnapshotCache.put_queue_checks(state.snapshot_key || self(), state.snapshot_generation, QueuedTickets.status_rows(state, []))
     end
 
-    state
-    |> running_summaries()
-    |> AgentPubSub.broadcast_running_change()
+    summaries = running_summaries(state)
+
+    # Live conversation status is consumed by running-topic subscribers but is
+    # intentionally not part of the compact agent-list summary payload.
+    runtime_signature =
+      Map.new(state.running, fn {issue_id, entry} ->
+        {issue_id, Map.get(entry, :live_conversation)}
+      end)
+
+    :ok = AgentPubSub.broadcast_running_projection_change(summaries, {summaries, runtime_signature})
 
     AgentPubSub.broadcast_poll_state(%{
       checking?: state.poll_check_in_progress == true,
@@ -182,6 +211,8 @@ defmodule Aiur.Orchestrator.StatusReport do
   @doc false
   @spec snapshot_input(State.t()) :: State.t()
   def snapshot_input(%State{} = state) do
+    identifiers = snapshot_identifiers(state)
+
     state
     |> Map.take([
       :orphaned_agent_reap_count,
@@ -195,15 +226,25 @@ defmodule Aiur.Orchestrator.StatusReport do
       :capacity_hold,
       :candidate_snapshot_fresh?,
       :dispatch_declines,
+      :dispatch_decline_since,
+      :prewarm_hold_since_ms,
       :dispatch_hold,
       :dispatch_selection_hold,
+      :dispatch_selections,
       :dispatch_recovery,
       :effective_concurrent_agents,
       :global_pause,
       :globally_paused,
+      :fleet_paused,
+      :gateway_paused,
       :last_polled_issues,
+      :explicit_queue_checks,
       :tracker_observations,
       :last_dispatch_poll_at_ms,
+      :dispatch_cycle_started_at_ms,
+      :last_dispatch_cycle_completed_at_ms,
+      :dispatch_cycle_stalled?,
+      :dispatch_cycle_stage,
       :load_envelope_state,
       :max_concurrent_agents,
       :next_poll_due_at_ms,
@@ -212,6 +253,7 @@ defmodule Aiur.Orchestrator.StatusReport do
       :idle_poll_backoff,
       :poll_interval_ms,
       :retry_attempts,
+      :rework_attempts,
       :auto_resume,
       :released_claims,
       :running,
@@ -219,17 +261,21 @@ defmodule Aiur.Orchestrator.StatusReport do
       :waiting_for_human_episodes
     ])
     |> then(&struct!(State, &1))
-    |> Map.put(:ci_lifecycle, snapshot_ci_lifecycle(state))
+    |> SnapshotStore.without_issue_descriptions()
+    |> Map.put(:ci_lifecycle, snapshot_ci_lifecycle(state, identifiers))
     |> Map.put(:control_lifecycle, snapshot_control_lifecycle(state))
-    |> Map.put(:queue_store, snapshot_queue_store(state))
-    |> Map.put(:status_observed_at, DateTime.utc_now())
+    |> Map.put(:queue_store, snapshot_queue_store(state, identifiers))
+    |> stamp_snapshot()
   end
+
+  @doc false
+  @spec stamp_snapshot(State.t()) :: State.t()
+  def stamp_snapshot(%State{} = state), do: %{state | status_observed_at: DateTime.utc_now()}
 
   # The asynchronous projection needs only the cached result for rows it can
   # render. Keeping the rest of this lifecycle map out of the cast prevents
   # historical CI data from being copied along with every dashboard refresh.
-  defp snapshot_ci_lifecycle(%State{} = state) do
-    identifiers = snapshot_identifiers(state)
+  defp snapshot_ci_lifecycle(%State{} = state, identifiers) do
     cache = Map.get(state.ci_lifecycle, :poll_cache, %{})
     waiting = Map.filter(cache, fn {_target, ci} -> ci[:tracker_state] == "ci-wait" end)
     poll_cache = Map.merge(Map.take(cache, identifiers), waiting)
@@ -239,8 +285,12 @@ defmodule Aiur.Orchestrator.StatusReport do
       passed_heads: %{},
       test_failure_heads: %{},
       base_repair_invalidations: %{},
+      ci_observed_at_ms: state.ci_lifecycle |> Map.get(:ci_observed_at_ms, %{}) |> Map.take(Map.keys(poll_cache)),
       poll_cache: poll_cache,
       rewakes: %{},
+      # The dashboard does not render the one-shot CI retry marker, so keep its
+      # default in the reduced lifecycle map instead of copying live state.
+      broker_fast_retry_pending?: false,
       # The dashboard never renders the parked-ready ledger, so the projection
       # carries the struct default rather than copying the live one. It still
       # has to be present: `State.t()` declares `ci_lifecycle` as a closed map,
@@ -261,22 +311,24 @@ defmodule Aiur.Orchestrator.StatusReport do
   # Queue depth and visible operator messages are dashboard contract fields.
   # Copy only the queue entries for rows this snapshot can render so an
   # unrelated queue backlog cannot inflate the projection cast.
-  defp snapshot_queue_store(%State{} = state) do
-    identifiers = snapshot_identifiers(state)
+  defp snapshot_queue_store(%State{queue_store: %AgentQueueStore{items: items}}, _identifiers) when map_size(items) == 0,
+    do: %AgentQueueStore{}
 
-    {items, pending_ids_by_target} =
-      Enum.reduce(identifiers, {%{}, %{}}, fn identifier, {items, pending_ids_by_target} ->
+  defp snapshot_queue_store(%State{} = state, identifiers) do
+    {items, pending_ids_by_target, item_ids_by_target} =
+      Enum.reduce(identifiers, {%{}, %{}, %{}}, fn identifier, {items, pending_ids_by_target, item_ids_by_target} ->
         pending = AgentQueueStore.list_pending(state.queue_store, identifier)
         visible = AgentQueueStore.list_visible_operator_messages(state.queue_store, identifier)
-        queue_items = pending ++ visible
+        queue_items = Map.new(pending ++ visible, &{&1.id, &1})
 
         {
-          Map.merge(items, Map.new(queue_items, &{&1.id, &1})),
-          Map.put(pending_ids_by_target, identifier, Enum.map(pending, & &1.id))
+          Map.merge(items, queue_items),
+          Map.put(pending_ids_by_target, identifier, Enum.map(pending, & &1.id)),
+          Map.put(item_ids_by_target, identifier, Map.keys(queue_items))
         }
       end)
 
-    %AgentQueueStore{items: items, pending_ids_by_target: pending_ids_by_target}
+    %AgentQueueStore{items: items, pending_ids_by_target: pending_ids_by_target, item_ids_by_target: item_ids_by_target}
   end
 
   defp snapshot_identifiers(%State{} = state) do

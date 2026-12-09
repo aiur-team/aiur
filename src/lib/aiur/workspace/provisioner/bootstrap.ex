@@ -4,8 +4,8 @@ defmodule Aiur.Workspace.Provisioner.Bootstrap do
   # Readiness, log-safe reconstruction and prewarm materialization share the
   # same filesystem safety decisions and reconstruction lock.
   alias Aiur.{Config, RepoBase}
-  alias Aiur.RunTelemetry.Lifecycle
-  alias Aiur.Workspace.{Checkout, Materialize, Reconstruction, Remote}
+  alias Aiur.Signal
+  alias Aiur.Workspace.{Checkout, Materialize, Reconstruction, Remote, Trash}
 
   @remote_workspace_marker "__AIUR_WORKSPACE__"
   @workspace_ready_marker ".claude/.aiur-workspace-ready"
@@ -63,10 +63,11 @@ defmodule Aiur.Workspace.Provisioner.Bootstrap do
   end
 
   defp replace_workspace(workspace, branch_name, pr_head_ref) do
-    File.rm_rf!(workspace)
-
-    case create_or_materialize(workspace, branch_name, pr_head_ref) do
-      {:ok, _workspace, _created?} -> :ok
+    with {:ok, _files} <- File.rm_rf(workspace),
+         {:ok, _workspace, _created?} <- create_or_materialize(workspace, branch_name, pr_head_ref) do
+      :ok
+    else
+      {:error, reason, path} -> {:error, {:workspace_remove_failed, path, reason}}
       {:error, _reason} = error -> error
     end
   end
@@ -126,16 +127,61 @@ defmodule Aiur.Workspace.Provisioner.Bootstrap do
         {:ok, workspace, true}
 
       File.exists?(workspace) ->
-        File.rm_rf!(workspace)
-        create_or_materialize(workspace, branch_name, pr_head_ref, lifecycle, start_point)
+        # A busy or racing path must not crash the provisioning Task (#8455).
+        with :ok <- set_aside(workspace) do
+          create_or_materialize(workspace, branch_name, pr_head_ref, lifecycle, start_point)
+        end
 
       true ->
         create_or_materialize(workspace, branch_name, pr_head_ref, lifecycle, start_point)
     end
   end
 
+  # Runtime scratch has its own recovery path (#4970). Other ambiguous
+  # non-Git directories enter expiring Trash before the caller bootstraps.
+  @doc false
+  @spec clear_bootstrap_leftovers(Path.t()) :: :ok | {:error, term()}
+  def clear_bootstrap_leftovers(workspace) when is_binary(workspace) do
+    Reconstruction.with_log_lock(workspace, fn ->
+      cond do
+        runtime_scratch_only?(workspace) -> set_aside(workspace)
+        unproven_non_git?(workspace) -> quarantine(workspace)
+        true -> :ok
+      end
+    end)
+  end
+
+  defp unproven_non_git?(workspace),
+    do: match?({:error, {:workspace_ambiguous, _, :unproven_contents}}, workspace_readiness(workspace))
+
+  defp quarantine(workspace) do
+    case Trash.quarantine(workspace) do
+      :ok -> :ok
+      {:error, reason} -> {:error, {:workspace_quarantine_failed, workspace, reason}}
+    end
+  end
+
+  defp set_aside(workspace) do
+    stale = "#{workspace}.stale-#{Calendar.strftime(DateTime.utc_now(), "%Y%m%dT%H%M%S%fZ")}"
+
+    case File.rename(workspace, stale) do
+      :ok -> :ok
+      {:error, reason} -> {:error, {:workspace_set_aside_failed, workspace, reason}}
+    end
+  end
+
+  defp runtime_scratch_only?(workspace) do
+    with {:ok, %File.Stat{type: :directory}} <- File.lstat(workspace),
+         {:ok, entries} <- File.ls(workspace),
+         {:ok, %File.Stat{type: :directory}} <- File.lstat(Path.join(workspace, ".aiur-runtime")) do
+      entries == [".aiur-runtime"]
+    else
+      _ -> false
+    end
+  end
+
   @spec git_metadata_present?(Path.t()) :: boolean()
-  def git_metadata_present?(workspace), do: File.exists?(Path.join(workspace, ".git"))
+  def git_metadata_present?(workspace), do: File.lstat(Path.join(workspace, ".git")) != {:error, :enoent}
 
   defp empty_or_logs_only_workspace(workspace) do
     case File.ls(workspace) do
@@ -267,7 +313,7 @@ defmodule Aiur.Workspace.Provisioner.Bootstrap do
             record_prewarm(lifecycle, :end, %{
               prewarm_outcome: :materialize_failed,
               outcome: :failed,
-              reason_class: Lifecycle.reason_class(reason)
+              reason_class: Signal.reason_class(reason)
             })
 
             record_prewarm_point(lifecycle, :cold_fallback, :success)
@@ -312,12 +358,12 @@ defmodule Aiur.Workspace.Provisioner.Bootstrap do
          metadata
        )
        when is_binary(ticket) and is_function(recorder, 3) do
-    Lifecycle.record(ticket, attempt_id, :prewarm, boundary, metadata, recorder: recorder)
+    Signal.lifecycle(ticket, attempt_id, :prewarm, boundary, metadata, recorder: recorder)
   end
 
   defp record_prewarm(%{ticket: ticket, attempt_id: attempt_id}, boundary, metadata)
        when is_binary(ticket) do
-    Lifecycle.record(ticket, attempt_id, :prewarm, boundary, metadata)
+    Signal.lifecycle(ticket, attempt_id, :prewarm, boundary, metadata)
   end
 
   defp record_prewarm(_lifecycle, _boundary, _metadata), do: :ok

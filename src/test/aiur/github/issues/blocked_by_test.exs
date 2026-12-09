@@ -20,7 +20,7 @@ defmodule Aiur.GitHub.Issues.BlockedByTest do
     end
   end
 
-  @token_cache_key {Aiur.GitHub.Config, :resolved_token}
+  @token_cache_key {Aiur.GitHub.Access.Token, :resolved_token}
 
   setup do
     prev_token = System.get_env("GITHUB_TOKEN")
@@ -72,6 +72,7 @@ defmodule Aiur.GitHub.Issues.BlockedByTest do
 
       polled = Issues.normalize_issue(gh, "owner", "repo", "sym")
       assert polled.blocked_by == []
+      assert Map.get(polled, :is_blocked) == nil
 
       request_fun = fn %{method: :get, url: url} ->
         assert url =~ "/issues/10/dependencies/blocked_by"
@@ -90,9 +91,10 @@ defmodule Aiur.GitHub.Issues.BlockedByTest do
          }}
       end
 
-      assert {:ok, %Issue{blocked_by: [blocker]}} =
+      assert {:ok, %Issue{blocked_by: [blocker]} = hydrated} =
                Issues.hydrate_blocked_by(polled, request_fun: request_fun)
 
+      assert Map.get(hydrated, :is_blocked) == true
       assert blocker.id == "3"
       assert blocker.identifier == "3"
       assert blocker.state == "in-progress"
@@ -119,7 +121,8 @@ defmodule Aiur.GitHub.Issues.BlockedByTest do
           },
           %{
             "number" => 4,
-            "html_url" => "https://github.com/owner/repo/issues/4",
+            "html_url" => "https://github.com/peer/repo/issues/4",
+            "repository_url" => "https://api.github.com/repos/peer/repo",
             "state" => "closed",
             "labels" => []
           }
@@ -143,8 +146,10 @@ defmodule Aiur.GitHub.Issues.BlockedByTest do
                %{
                  id: "4",
                  identifier: "4",
+                 repository: "peer/repo",
+                 cross_repo?: true,
                  state: "Closed",
-                 url: "https://github.com/owner/repo/issues/4"
+                 url: "https://github.com/peer/repo/issues/4"
                }
              ]
     end
@@ -168,7 +173,7 @@ defmodule Aiur.GitHub.Issues.BlockedByTest do
 
       # The configured terminal set has no "closed" entry — the gate must still
       # let the ticket through, or a closed GitHub blocker strands its blockee.
-      refute DispatchPolicy.todo_issue_held_by_dependency?(hydrated, MapSet.new(["done", "cancelled"]))
+      refute DispatchPolicy.issue_held_by_dependency?(hydrated, MapSet.new(["done", "cancelled"]))
     end
 
     # Regression for #2550 / #2552, from the aiur-team/architecture-docs run:
@@ -197,7 +202,8 @@ defmodule Aiur.GitHub.Issues.BlockedByTest do
                Issues.hydrate_blocked_by(issue, revalidate: true, request_fun: stale_validator_endpoint(closed))
 
       assert blocker.state == "Closed"
-      refute DispatchPolicy.todo_issue_held_by_dependency?(hydrated, MapSet.new(["done", "cancelled"]))
+      assert Map.get(hydrated, :is_blocked) == false
+      refute DispatchPolicy.issue_held_by_dependency?(hydrated, MapSet.new(["done", "cancelled"]))
     end
 
     test "a dependency edge deleted on GitHub clears the gate without an explicit forget (#2552)" do
@@ -213,7 +219,8 @@ defmodule Aiur.GitHub.Issues.BlockedByTest do
       assert {:ok, %Issue{blocked_by: []} = hydrated} =
                Issues.hydrate_blocked_by(issue, revalidate: true, request_fun: stale_validator_endpoint([]))
 
-      refute DispatchPolicy.todo_issue_held_by_dependency?(hydrated, MapSet.new(["done", "cancelled"]))
+      assert Map.get(hydrated, :is_blocked) == false
+      refute DispatchPolicy.issue_held_by_dependency?(hydrated, MapSet.new(["done", "cancelled"]))
     end
 
     test "an open blocker with no agent state label hydrates as unknown (fail-closed at the gate)" do

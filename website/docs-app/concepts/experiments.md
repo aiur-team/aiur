@@ -1,11 +1,8 @@
 # Experiments
 
-Experiments record a hypothesis, comparison design, metrics and expected directions.
-A **before/after** experiment names a change line (`type`, `ref`, UTC `time`);
-an **A/B** experiment names at least two cohorts and a control cohort.
+Experiments record a hypothesis, comparison design, metrics and expected directions. A **before/after** experiment names a change line (`type`, `ref`, UTC `time`); an **A/B** experiment names at least two cohorts and a control cohort.
 
-Cohort predicates use `eq`, `neq`, `in`, `prefix`, `exists`, `all`, `any` and `not`
-over recorded attributes such as backend, model, complexity or `tags.team`.
+Cohort predicates use `eq`, `neq`, `in`, `prefix`, `exists`, `all`, `any` and `not` over recorded attributes such as backend, model, complexity or `tags.team`.
 
 Load the consumer pack below, then create and inspect experiments through the daemon:
 
@@ -19,41 +16,22 @@ aiur experiments create --from spec.json
 cat spec.json | aiur experiments create --from -
 ```
 
-Specs include owner, hypothesis, origin, metrics, minimum sample counts,
-windows, filters, stratification keys, tags and notes. Before/after windows
-default to 14 days before the change and an open-ended window after it.
-The default minimum is 15 samples per arm.
+Specs include owner, hypothesis, origin, metrics, minimum sample counts, windows, filters, stratification keys, tags and notes. Before/after windows default to 14 days before the change and an open-ended window after it. The default minimum is 15 samples per arm.
 
-Creation and metric amendments reject references absent from the catalog. Stored
-specs remain readable if a pack disappears; evaluation reports those metrics as
-`unavailable`.
+Creation and metric amendments reject references absent from the catalog. Stored specs remain readable if a pack disappears; evaluation reports those metrics as `unavailable`.
 
-Before/after creation freezes the before window immediately;
-`--no-freeze` opts out. Creation prints its window, observation count and
-per-metric coverage; JSON includes `frozen_snapshot`. A refused baseline leaves
-no new experiment, so the same ID can be retried.
+Before/after creation freezes the before window immediately; `--no-freeze` opts out. Creation prints its window, observation count and per-metric coverage; JSON includes `frozen_snapshot`. A refused baseline leaves no new experiment, so the same ID can be retried.
 
-Stored statuses are `draft`, `active`, `report_due`, `reported`, `cancelled`,
-`concluded` and `abandoned`. Drafts do
-not register automatically when the change time passes.
+Stored statuses are `draft`, `active`, `report_due`, `reported`, `cancelled`, `concluded` and `abandoned`. Drafts do not register automatically when the change time passes.
 
-The phase is derived from the change time and window end: `awaiting_change`,
-`collecting` or `window_closed`. A deterministic optional `key` makes repeated
-creation return the existing experiment.
+The phase is derived from the change time and window end: `awaiting_change`, `collecting` or `window_closed`. A deterministic optional `key` makes repeated creation return the existing experiment.
 
-The state node at `~/.aiur/repo/<owner>/<repo>/experiments/<id>/` holds
-`spec.json`, append-only `journal.ndjson`, `annotations.ndjson` and `report/`.
-The root `index.json` is a rebuildable cache. One daemon process serializes
-writes; reads access the files directly. Corrupt specs appear as unreadable
-rows without hiding other experiments.
+The state node at `~/.aiur/repo/<owner>/<repo>/experiments/<id>/` holds `spec.json`, append-only `journal.ndjson`, `annotations.ndjson` and `report/`. The root `index.json` is a rebuildable cache. One daemon process serializes
+writes; reads access the files directly. Corrupt specs appear as unreadable rows without hiding other experiments.
 
-Evaluation runs separately, with one
-job at a time and a two-minute deadline. Concurrent evaluations return
-`evaluation_busy`; retry after the current job finishes. Amendments remain
-available, but invalidate any prepared evidence based on the old spec.
+Evaluation runs in a background task, one job at a time. Queued freezes have a 30-minute evaluation deadline. Other evaluations have a two-minute deadline. Concurrent evaluations return `evaluation_busy`; retry after the current job finishes. Amendments remain available and invalidate any prepared evidence based on the old spec.
 
-Files carry `schema_version`. Readers upgrade the previous version; specs from
-a newer version remain readable and all edits are refused. `registered_at`
+Files carry `schema_version`. Readers upgrade the previous version; specs from a newer version remain readable and all edits are refused. `registered_at`
 records pre-registration. Later edits remain allowed and journal their field
 diff with `post_registration: true`; annotations preserve deploys, confounders,
 excluded units and notes.
@@ -76,12 +54,13 @@ definition hashes in `snapshots/<window>.r<N>.json`, independently of telemetry
 retention and regenerable run summaries. Files are read-only and journaled;
 reads verify their SHA-256. Tampered evidence is refused without live fallback.
 
-`aiur experiments freeze <id>` defaults to `before` for before/after and
-`observation` for A/B. Use `--window after` to freeze the after window, or
-`--reason "updated baseline"` to add a revision; previous revisions remain.
+`aiur experiments freeze <id>` returns a job ID and defaults to `before` for before/after or `observation` for A/B. `aiur experiments show <id> --json` shows `pending`, `frozen`, or `failed` under `freeze_jobs`. Pending jobs include `progress.stage`. Delivery-speed telemetry scans also report boot summaries processed out of the total.
 
-The observation limit (50,000 by default) refuses excess data without truncation.
-Open duration units are censored observations with their elapsed value.
+A freeze without a reason reuses an existing snapshot. A distinct reason creates a revision. Retry with the same window and reason. In-flight and failed jobs can be resubmitted after a daemon restart.
+
+`aiur experiments amend <id> --change-at <timestamp>` shifts the intervention and both windows before after-window evidence is collected. Use a new reason to freeze an amended window.
+
+The observation limit (50,000 by default) refuses excess data without truncation. Open duration units are censored observations with their elapsed value.
 
 The hourly checkpointer preserves finished after-window units idempotently.
 For a future change it re-freezes the baseline at the change time, and freezes
@@ -117,7 +96,7 @@ Pack ids cannot shadow built-ins, including
 
 Each metric declares its label, unit, unit of analysis, kind (`duration`,
 `count`, `binary`, `rate` or `bucketed`), preferred direction, group and
-required capture facts.
+required capture facts. Optional treatment-affected attribute metadata is documented in the [stratification reference](../reference/experiment-statistics.md#stratification).
 
 Sources are `event_interval` (first start and first
 subsequent end per unit), `event_count` (matches per unit or hour/day),
@@ -241,6 +220,28 @@ Stdout and stderr share the bounded script stream. A nonzero exit reports the
 first non-JSON diagnostic line; this can be a stdout diagnostic if one precedes
 stderr.
 
+## How analysis runs
+
+`aiur experiments analyze <id>` creates or reuses one open analysis request and fleet ticket; it defaults to spec before registration, otherwise report.
+
+Feature creation requests a spec; the sample guard requests an interim report, and the registered planned count requests a confirmatory report.
+
+The component subscribes to X3 notifications and reconciles each minute, recovering armed feature drafts and checking live minimum/planned counts across every cohort.
+
+Confirmatory supersedes interim on the same open request; completed trigger points are remembered across restarts.
+
+Tickets carry `agent:todo`, `experiment-analysis`, complexity 2 (3 for confirmatory), and a request/nonce marker at creation.
+
+`--local` prints the same brief without filing a ticket; park any existing ticket before running one local analyst.
+
+Briefs expose the spec, metric definitions, baseline and counts; they exclude after-period values. Follow the analyst skill's baseline-planning availability checks before registering. Workers get the daemon's `aiur` and read-only inputs in `.aiur-runtime/experiment/<id>/`; a version mismatch raises `system.experiments.cli_version_mismatch`.
+
+A matching stored submission fulfills its request; interim results leave confirmatory requests open (CLI exits 1). Closed or done tickets without a matching submission become `failed` with attention; manual analyze opens a new request.
+
+Ticket and routing writes back off and alert after three failures. After backoff, uncertain creates reconcile by nonce in the creation-time window; only a complete lookup proving absence permits another POST with the same nonce. Closure requires a complete listing begun after ticket attachment.
+
+Set `experiments.analyst.auto_request: false` for CLI-only requests; disabled telemetry starts no experiment workers.
+
 ## When the report is written
 
 The window manager evaluates every active before/after experiment, manual or
@@ -346,18 +347,19 @@ A version and tag with the same base semver within
 attached as evidence. These receipts and seen tags survive daemon restarts.
 
 `version_line: false` or `release_line: false` disables the corresponding source.
-Release lines also select consumer packs with top-level `"auto": true` in their
-pack JSON, alongside the configured metric packs.
+Release lines also select consumer packs with top-level `"auto": true` alongside the configured metric packs.
 
 ## Delivery-speed metrics
-
-The pack exposes these delivery metrics.
 
 | Group | Metric | Kind | Definition |
 | --- | --- | --- | --- |
 | flow | `start_to_pr_open` | duration | First dispatch to first source-timed PR open, in ms. |
 | flow | `pr_open_to_merge` | duration | First source-timed PR open to merge, in ms. |
 | flow | `start_to_merge` | duration | First dispatch to merge, in ms. |
+| flow | `creation_to_final_merge` | duration | Issue creation to the closing PR merge, in ms. Open issues are right-censored. |
+| flow | `hung_tickets` | binary | At window end, open work tickets with at least 48 quiet hours. |
+| flow | `no_progress_hours` | duration | Ticket-hours of inactivity beyond 48 hours and ticket-hours of deliberate wait. |
+| flow | `post_merge_open_hours` | duration | Closing PR merge until both issue close and lifecycle label cleanup. |
 | flow | `blocker_merge_to_dependent_start` | duration | Last blocker merge to first dependent dispatch, in ms. |
 | flow | `gap_between_prs` | duration | Previous merge in the same epic to this ticket's merge, in ms. |
 | review | `pr_ready_to_first_review` | duration | Source-timed PR open to first trusted review-thread comment, in ms. |
@@ -367,58 +369,56 @@ The pack exposes these delivery metrics.
 | throughput | `merged_per_hour` | bucketed | Merges in each hour with measured active agents, including zero merges. |
 | throughput | `agents_vs_cap` | bucketed | Time-weighted running agents / configured cap in those hours. |
 | throughput | `idle_slot_hours` | bucketed | Idle slots × hours while ready work exists; not captured yet. |
+| throughput | `daemon_down_minutes` | bucketed | Daemon downtime and dispatch stalls in minutes per UTC hour. |
+| throughput | `fleet_pause_events` | bucketed | Fleet pause starts per UTC hour, with `paused_minutes` in observation attributes. |
 | throughput | `binding_gate` | rate | Dispatch-held share by gate; not captured yet. |
 | cost_quality | `spend_per_merged_ticket` | count | Ticket-attributed provider-reported estimate in USD. |
 | cost_quality | `tokens_per_merged_ticket` | count | Ticket-attributed input and output tokens, including cache/reasoning. |
 | cost_quality | `main_red_events` | bucketed | Default-branch CI failures per day; not captured yet. |
 | cost_quality | `reverts` | bucketed | Revert merges per day; not captured yet. |
+| ci_stability | `ci_run_failure_rate` | binary | Failed/successful pull-request and merge-group workflow runs. |
+| ci_stability | `ci_rerun_rate` | binary | CI runs with run attempt greater than one. |
+| ci_stability | `merge_group_failure_rate` | binary | Failed/successful merge-group runs. |
+| ci_stability | `pr_ci_wall_time` | duration | Decided PR CI run duration, in ms. |
+| ci_stability | `ci_queue_wait` | duration | Job created to started duration, in ms; sampled when job limits apply. |
+| ci_stability | `feature_merge_share` | bucketed | Daily share of merged PRs classified as feature work. |
+| ci_stability | `innocent_dequeues` | count | Merged PRs removed from queue and later merged with the same head. |
+| ci_stability | `flaky_failure_rate` | rate | Failed test-jobs with known flaky or base-failing evidence. |
+| ci_stability | `flake_issues_filed` | bucketed | Daily issues filed with `flake` or `main-fix` labels. |
 
-Durations, counts and spend prefer lower values; throughput and utilization
-prefer higher values. `binding_gate` has no preferred direction. Every metric
-reference begins with `delivery-speed/`.
+Durations, counts and spend prefer lower values; throughput and utilization prefer higher values. `binding_gate` has no preferred direction. Use the `delivery-speed/` prefix for these metrics.
 
-Ticket units are `ticket:<number>`, assigned at first dispatch, with complexity
-and dispatch-time cohort attributes. Redispatch and restarts create no second
-unit. Merge, review-round and cost metrics exclude unmerged tickets (`filtered`).
+Dispatch-based ticket units are `ticket:<number>` with first-dispatch cohort attributes. Redispatch and restarts create no second unit. Dispatch-based merge, review-round and cost metrics exclude unmerged tickets (`filtered`).
 
-`finished_at` and `censored` are observation attributes. Open PR/review durations
-are censored at window end. Missing PR-open evidence on merged tickets is
-excluded and reports partial capture, never a censored open ticket.
+Dispatch cohorts capture `tags.work_kind` (`feature`, `test_ci`, `tooling`, or `other`) using issue labels first and title rules as fallback.
 
-`not_captured` means a required capture fact is absent, with no observations.
-It never means zero. Legacy data may lack source PR times, dispatch blockers/epic
-or review-thread evidence. CI wait, ready-queue depth, gate reason, main-red and
-revert facts remain uncaptured; lifecycle labels are not substitutes.
+Issue-history metrics use GitHub lifecycle labels, close and reopen events, linked PR activity, and retained daemon lifecycle events. Creation percentiles (p50, p90 and max) cover completed tickets created in the window and display censored lower bounds separately. Missing telemetry or truncated histories give partial coverage.
 
-Disabled telemetry reports `unavailable/telemetry_disabled`; missing telemetry
-reports `unavailable/telemetry_missing`. Corrupt summaries and fleet sample gaps report `partial`.
+Hung counts exclude backlog and terminal tickets. `progress_class` separates inactivity from parked, untriaged, unlabelled, or held time. PR and review durations and pending post-merge cleanup are right-censored at the cutoff. Missing PR-open evidence on a merged ticket gives partial coverage.
+
+`not_captured` means a required capture fact is absent, with no observations. It never means zero. Legacy data may lack source PR times, dispatch blockers/epic or review-thread evidence. CI wait, ready-queue depth, gate reason, main-red and revert facts remain uncaptured; lifecycle labels are not substitutes.
+
+Delivery and utilization report `unavailable/telemetry_disabled` or `unavailable/telemetry_missing` when telemetry is disabled or missing. Availability also reads daemon lifecycle and alerts, and reports `not_captured/availability_history_missing` when evidence is absent. Corrupt summaries and fleet sample gaps report `partial`.
 
 Experiment telemetry uses one streaming reader for JSON summaries and live NDJSON.
 Callers that supply known boot intervals can skip non-overlapping sources before
 opening.
 
-The delivery pack has no boot-range index and does not claim this
-optimization: it reads retained summaries independently and caches each small
-projection by path, size and modification time. Live data is not cached.
+The delivery pack has no boot-range index and does not claim this optimization: it reads retained summaries independently and caches each small projection by path, size and modification time. Live data is not cached.
 
-Earlier lifecycle and fleet evidence preserves first dispatch and prerequisite
-merges. A large or incomplete boot cannot exhaust another boot's read budget.
-Truncated boot prefixes remain usable within the memory bound and report `partial`;
-complete summaries and live observations remain available.
+Earlier lifecycle and fleet evidence preserves first dispatch and prerequisite merges. A large or incomplete boot cannot exhaust another boot's read budget. Truncated boot prefixes remain usable within the memory bound and report `partial`; complete summaries and live observations remain available.
 
-Each retained summary has its own limits: 100,000 record envelopes, 32 MiB input
-and a 4 MiB projection, plus 1 MiB tokens and 16 nesting levels. Derived actor/ticket maps are discarded after fleet samples are extracted.
+Each retained summary has its own limits: 100,000 record envelopes, 32 MiB input and a 4 MiB projection, plus 1 MiB tokens and 16 nesting levels. Derived actor and ticket maps are discarded after fleet samples are extracted.
 
-The merged retained projection is also capped at 4 MiB; complete boot projections take precedence over truncated prefixes if the
-memory bound is reached. Overflow omits excess data and marks coverage partial. The cache holds at most 64 entries and 24 MiB.
+The merged retained projection is also capped at 4 MiB. Complete boots take precedence over truncated prefixes. Overflow marks coverage partial. The cache holds at most 64 entries and 24 MiB.
 
-A truncated live read reports `unavailable/truncated` with no observations.
-Bounds never turn an incomplete population into a measured zero.
+A truncated live read reports `unavailable/truncated` for delivery and utilization metrics. Availability can use a retained prefix and marks that coverage partial.
 
-Live and retained actor samples hold for at most five seconds. Only measured
-hours with active agents produce period observations; `observed_ms` records
-the measured portion of each hour. Thinned summary samples are not stretched
-over gaps.
+For merge throughput and utilization, agent samples hold for up to five seconds and only active hours emit observations. Availability includes measured zeroes and reports `observed_ms` per hour.
+
+Live heartbeat gaps over ten seconds count from the first missed five-second tick. After a crash, downtime runs from the last tick (or boot start) to the next boot. Clean stops, dispatch stalls, and unresponsive-orchestrator alerts also measure downtime. Overlapping intervals count once.
+
+Fleet pauses use recorded global transitions and fleet admission samples, including GitHub quota holds that stop dispatch. An episode counts in its starting hour and its duration is split across hours. Legacy pause history and thinned samples report partial coverage.
 
 Cost evaluation resolves merged-ticket identities through the tracker and
 queries the usage aggregate. Missing accounting, identities or measures report

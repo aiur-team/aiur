@@ -3,6 +3,7 @@ defmodule Aiur.DecisionDeliveryIntegrationTest do
 
   alias Aiur.{DecisionDispatch, DecisionEvent, DecisionMetrics, DecisionStore, Issue, Orchestrator}
   alias Aiur.DecisionMetrics.{Log, Writer}
+  alias Aiur.Opencode.ActiveTurns
   alias Aiur.Orchestrator.OperatorMessages
 
   @ticket %{
@@ -27,10 +28,21 @@ defmodule Aiur.DecisionDeliveryIntegrationTest do
   end
 
   test "request through resolution preserves one action and independent delivery state", %{dir: dir} do
+    parent = self()
+
     {orchestrator, _orchestrator_pid, _worker_pid} =
       start_orchestrator!(Module.concat(__MODULE__, :HappyPathOrchestrator), "981")
 
-    store = start_store!(dir, dispatcher: dispatch_via(orchestrator), dispatch_delay_ms: 50)
+    store =
+      start_store!(dir,
+        dispatcher: dispatch_via(orchestrator),
+        dispatch_delay_ms: 50,
+        answer_comment_publisher: fn decision ->
+          send(parent, {:answer_comment_published, decision.answer.action_id})
+          :ok
+        end
+      )
+
     {metrics, metrics_path} = start_metrics!(dir)
 
     assert {:ok, %{status: :accepted, decision: decision}} = request(store, request_payload("happy"))
@@ -44,6 +56,9 @@ defmodule Aiur.DecisionDeliveryIntegrationTest do
 
     assert {:ok, %{status: :accepted, action: action}} =
              DecisionStore.answer(decision.decision_id, answer_payload, [actor: @actor], store)
+
+    assert_receive {:answer_comment_published, published_action_id}, 1_000
+    assert published_action_id == action.action_id
 
     assert {:ok, %{status: :duplicate, action: ^action}} =
              DecisionStore.answer(decision.decision_id, answer_payload, [actor: @actor], store)
@@ -132,6 +147,7 @@ defmodule Aiur.DecisionDeliveryIntegrationTest do
     assert Enum.map(audit, &audit_type/1) == [
              :requested,
              :answer_recorded,
+             :answer_comment_published,
              :dispatch_queued,
              :handed_off,
              :delivered,
@@ -244,6 +260,11 @@ defmodule Aiur.DecisionDeliveryIntegrationTest do
     Process.exit(worker_pid1, :normal)
 
     {orchestrator2, _orchestrator_pid2, _worker_pid2} = start_orchestrator!(orchestrator_name, "981")
+    :ok = ActiveTurns.put("981", "restart-live-turn")
+    on_exit(fn -> ActiveTurns.mark_closed("981", "restart-live-turn", :test_cleanup) end)
+
+    assert is_pid(Process.whereis(Aiur.PubSub))
+    :ok = Aiur.DecisionPubSub.subscribe_dispatches_reconciled()
 
     store2 =
       start_store!(dir,
@@ -252,15 +273,24 @@ defmodule Aiur.DecisionDeliveryIntegrationTest do
         reconcile_delay_ms: 0
       )
 
-    queued2 = wait_for_decision(store2, decision.decision_id, &(length(&1.dispatch_attempts) == 2))
-    assert_receive {:agent_queue_updated, "981", second_queue_id, _delivery}, 1_000
+    assert_receive {:decision_dispatches_reconciled, %{store: ^store2, fences: 1, dispatched: dispatched}}, 2_000
+    assert [%{decision_id: decision_id, action_id: action_id, kind: :reconcile_queue}] = dispatched
+    assert decision_id == decision.decision_id
+    assert action_id == action.action_id
 
-    assert [first_attempt, second_attempt] = queued2.dispatch_attempts
+    queued2 = wait_for_decision(store2, decision.decision_id, &(&1.delivery_status == :queued))
+    second_queue_item = :sys.get_state(orchestrator2).queue_store.items[queued2.dispatch_attempts |> List.last() |> Map.fetch!(:queue_item_id)]
+    assert second_queue_item
+    second_queue_id = second_queue_item.id
+
+    assert [first_attempt] = queued2.dispatch_attempts
     assert first_attempt.attempt_id == first_attempt_id
-    assert second_attempt.attempt_id != first_attempt_id
-    assert second_attempt.action_id == action.action_id
-    assert second_attempt.queue_item_id == second_queue_id
-    assert first_attempt.queue_item_id == second_attempt.queue_item_id
+    assert first_attempt.action_id == action.action_id
+    assert first_attempt.queue_item_id == second_queue_id
+
+    persisted_queue = :sys.get_state(orchestrator2).queue_store.items[second_queue_id]
+    assert persisted_queue
+    assert persisted_queue.persist_across_restart?
 
     assert {:ok, %{id: ^second_queue_id, action_id: action_id}} =
              OperatorMessages.claim_next_queue_item(orchestrator2, "981")
@@ -268,7 +298,7 @@ defmodule Aiur.DecisionDeliveryIntegrationTest do
     assert action_id == action.action_id
     assert :empty = OperatorMessages.claim_next_queue_item(orchestrator2, "981")
     assert {:ok, audit} = DecisionStore.audit_history(decision.decision_id, store2)
-    assert Enum.count(audit, &(audit_type(&1) == :dispatch_queued)) == 2
+    assert Enum.count(audit, &(audit_type(&1) == :dispatch_queued)) == 1
   end
 
   defp start_store!(dir, opts) do

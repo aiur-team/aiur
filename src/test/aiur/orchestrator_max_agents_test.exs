@@ -1,7 +1,7 @@
 defmodule Aiur.OrchestratorMaxAgentsTest do
   use Aiur.TestSupport
 
-  alias Aiur.Orchestrator.{DispatchPolicy, Slots, State}
+  alias Aiur.Orchestrator.{ControlLifecycleStore, DispatchPolicy, Slots, State}
 
   defp running_entry(issue_id, identifier, status) do
     %{
@@ -59,6 +59,60 @@ defmodule Aiur.OrchestratorMaxAgentsTest do
   end
 
   describe "set_max_concurrent_agents/2 (runtime absolute set)" do
+    test "restores an operator cap after an orchestrator restart" do
+      path = Aiur.TestSupport.tmp_root!("aiur-max-agents-restart") <> ".json"
+      previous_path = Application.get_env(:aiur, :control_lifecycle_store_path)
+      previous_override = Application.get_env(:aiur, :max_concurrent_agents_override)
+      Application.put_env(:aiur, :control_lifecycle_store_path, path)
+      Application.delete_env(:aiur, :max_concurrent_agents_override)
+
+      on_exit(fn ->
+        restore_test_env(:control_lifecycle_store_path, previous_path)
+        restore_test_env(:max_concurrent_agents_override, previous_override)
+        Aiur.TestCleanup.rm_rf!(path)
+        Aiur.TestCleanup.rm_rf!(path <> ".lock")
+      end)
+
+      name = Module.concat(__MODULE__, :RestartedCap)
+      {:ok, first} = Orchestrator.start_link(name: name, initial_poll?: false)
+      Process.unlink(first)
+      assert {:ok, %{max: 4}} = Orchestrator.set_max_concurrent_agents(name, 4)
+      GenServer.stop(first)
+
+      start_supervised!({Orchestrator, name: name, initial_poll?: false})
+
+      assert %{max: 4, session_override?: true} = Orchestrator.max_concurrent_agents(name)
+    end
+
+    test "clears a restored cap only when a reload changes the configured cap" do
+      path = Workflow.workflow_file_path()
+      name = Module.concat(__MODULE__, :ReloadedCap)
+      opts = [name: name, initial_poll?: false]
+
+      {:ok, first} = Orchestrator.start_link(opts)
+      assert {:ok, %{max: 4}} = Orchestrator.set_max_concurrent_agents(name, 4)
+      GenServer.stop(first)
+
+      {:ok, restored} = Orchestrator.start_link(opts)
+      stale_lifecycle = ControlLifecycleStore.load()
+
+      write_workflow_file!(path, max_concurrent_agents: 10, poll_interval_seconds: 60)
+      send(restored, :tick)
+      assert %{max: 4, configured: 10, session_override?: true} = Orchestrator.max_concurrent_agents(name)
+      assert ControlLifecycleStore.load().max_agents == 4
+
+      write_workflow_file!(path, max_concurrent_agents: 7, poll_interval_seconds: 60)
+      send(restored, :tick)
+      assert %{max: 7, configured: 7, session_override?: false} = Orchestrator.max_concurrent_agents(name)
+      assert ControlLifecycleStore.load().max_agents == nil
+
+      # A lifecycle writer that loaded the old journal must not restore the cap.
+      :ok = ControlLifecycleStore.save(stale_lifecycle)
+      GenServer.stop(restored)
+      start_supervised!({Orchestrator, opts})
+      assert %{max: 7, session_override?: false} = Orchestrator.max_concurrent_agents(name)
+    end
+
     test "applies the cap without forcing an immediate full poll" do
       state = %State{
         max_concurrent_agents: 10,
@@ -220,4 +274,7 @@ defmodule Aiur.OrchestratorMaxAgentsTest do
                Orchestrator.set_max_concurrent_agents(:nonexistent_orchestrator_xyz, 4)
     end
   end
+
+  defp restore_test_env(key, nil), do: Application.delete_env(:aiur, key)
+  defp restore_test_env(key, value), do: Application.put_env(:aiur, key, value)
 end

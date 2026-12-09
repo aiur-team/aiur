@@ -1,6 +1,7 @@
 defmodule Aiur.OpenTicketSourceTest do
   use Aiur.TestSupport
 
+  alias Aiur.ExecutorSweep.SnapshotCache
   alias Aiur.GitHub.{RequestOrigin, ResourceStore}
   alias Aiur.OpenTicketSource
   alias Aiur.OpenTicketSource.Snapshot
@@ -24,9 +25,50 @@ defmodule Aiur.OpenTicketSourceTest do
 
       snapshot = OpenTicketSource.refresh_sync(start_source(request_fun: request_fun))
 
-      assert %Snapshot{status: :available, generation: 1} = snapshot
+      assert %Snapshot{status: :available, generation: 2} = snapshot
       assert Enum.map(snapshot.tickets, & &1.identifier) == ["31", "10"]
       assert Enum.find(snapshot.tickets, &(&1.identifier == "10")).labels == ["agent:todo", "complexity:3"]
+    end
+
+    test "the listing keeps the full issue body for shared dashboard reads" do
+      number = 98_591
+      body = String.duplicate("body ", 300)
+      issue = gh_issue(number, "Unlabelled", [], body) |> Map.put("node_id", "NODE-#{number}")
+      key = ResourceStore.key(:issue, @owner, @repo, number)
+      on_exit(fn -> ResourceStore.forget(key) end)
+
+      assert %Snapshot{tickets: [%{body_excerpt: excerpt}]} =
+               OpenTicketSource.refresh_sync(start_source(request_fun: one_page([issue])))
+
+      assert String.length(excerpt) < String.length(body)
+      assert {:ok, %{data: %{"body" => ^body}}} = ResourceStore.fetch(key)
+
+      richer = Map.put(issue, "reactions", %{"total_count" => 3})
+      :ok = ResourceStore.put_resource(key, richer, source: :webhook, version: richer["updated_at"])
+      assert %Snapshot{status: :available} = OpenTicketSource.refresh_sync(start_source(request_fun: one_page([issue])))
+      assert {:ok, %{source: :open_ticket_listing, data: ^richer}} = ResourceStore.fetch(key)
+    end
+
+    test "a hydrated blocker keeps the open-ticket snapshot available for the sweep" do
+      write_workflow_file!(Aiur.Workflow.workflow_file_path(), tracker_kind: "github", tracker_repo: "#{@owner}/#{@repo}")
+      now = DateTime.utc_now()
+      dependent = gh_issue(8587, "Waiting", ["aiur:todo"]) |> Map.put("updated_at", DateTime.to_iso8601(DateTime.add(now, -2, :day)))
+
+      blocker = gh_issue(8586, "Blocker", [])
+      edge_key = ResourceStore.key(:issue_blocked_by, @owner, @repo, 8587)
+      blocker_key = ResourceStore.key(:issue, @owner, @repo, 8586)
+      assert :ok = ResourceStore.put_resource(edge_key, [blocker], source: :fetch)
+      assert :ok = ResourceStore.put_resource(blocker_key, blocker, source: :fetch)
+
+      on_exit(fn ->
+        ResourceStore.drop_data(edge_key)
+        ResourceStore.drop_data(blocker_key)
+      end)
+
+      server = start_source(request_fun: one_page([dependent]), now_fun: fn -> now end)
+      snapshot = OpenTicketSource.refresh_sync(server)
+      assert %Snapshot{status: :available, tickets: [%{identifier: "8587", blocked_by: ["8586"], blockers_known?: true}]} = snapshot
+      assert SnapshotCache.open_tickets(fn -> snapshot end) == [{8587, ["aiur:todo"]}]
     end
 
     # GitHub serves pull requests from the issues endpoint, so a PR would
@@ -185,6 +227,20 @@ defmodule Aiur.OpenTicketSourceTest do
     RequestOrigin.carry(true, fn -> send(server, :poll) end)
 
     assert_receive {:view_originated, false, %{method: :get}}, 2_000
+  end
+
+  describe "ticket_labels/2" do
+    test "returns nil for a closed ticket absent from the open snapshot" do
+      server = start_source(request_fun: one_page([gh_issue(10, "Open", ["nuc:todo"])]))
+      assert OpenTicketSource.refresh_sync(server).status == :available
+
+      assert ["nuc:todo"] = OpenTicketSource.ticket_labels(10, server)
+      assert is_nil(OpenTicketSource.ticket_labels(11, server))
+    end
+
+    test "returns nil when the label snapshot is unavailable" do
+      assert is_nil(OpenTicketSource.ticket_labels(12, :missing_open_ticket_source))
+    end
   end
 
   defp start_source(opts) do

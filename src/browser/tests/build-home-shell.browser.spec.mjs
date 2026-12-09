@@ -2,6 +2,7 @@
 import { expect, test } from '@playwright/test'
 import { dashboardCredentials } from './support/layout-worker.mjs'
 
+// Shell lifecycle cases share one live fixture to verify transitions across mounts.
 const pageErrors = new WeakMap()
 test.beforeEach(({ page }) => { const errors = []; pageErrors.set(page, errors); page.on('pageerror', error => errors.push(error.message)) })
 test.afterEach(({ page }) => { expect(pageErrors.get(page), 'uncaught browser errors').toEqual([]) })
@@ -23,6 +24,47 @@ async function patch(page) {
   await expect(toggle).toHaveAttribute('data-nav-collapsed', previous === 'true' ? 'false' : 'true')
 }
 
+test('settings reaches Talk to Executor while Build is loading on phone and desktop', async ({ page }) => {
+  await page.context().setHTTPCredentials(dashboardCredentials)
+  await page.routeWebSocket('**/live/websocket*', ws => {
+    const server = ws.connectToServer()
+    ws.onMessage(message => server.send(message))
+    server.onMessage(message => setTimeout(() => ws.send(message), 500))
+  })
+
+  for (const width of [390, 1440]) {
+    await page.setViewportSize({ width, height: 900 })
+    await page.goto('/build-fixture/hold')
+    await expect.poll(() => page.evaluate(() => window.liveSocket?.isConnected())).toBe(true)
+    await expect(page.locator('.bd-loading')).toHaveText(/Loading build timeline/)
+    await expect(page.locator('[data-phx-main].phx-connected')).toHaveCount(0)
+
+    await page.locator('#ax-cog').click()
+    const menu = page.locator('#ax-menu')
+    await expect(menu).toBeVisible()
+    await expect(page.locator('#ax-set')).toHaveClass(/\bopen\b/)
+    await expect(page.locator('#ax-cog')).toHaveAttribute('aria-expanded', 'true')
+    await expect(page.locator('[data-phx-main].phx-connected')).toHaveCount(1)
+    await expect(page.locator('#ax-set')).toHaveClass(/\bopen\b/)
+    await expect(page.locator('#ax-cog')).toHaveAttribute('aria-expanded', 'true')
+    // Closed menus remain display:flex with opacity:0; visibility alone does
+    // not prove that the hook opened it or that it wins hit testing.
+    await expect.poll(() => menu.evaluate(element => {
+      const item = element.querySelector('[href="/voice"]')
+      const itemRect = item.getBoundingClientRect()
+      const hit = document.elementFromPoint(itemRect.x + itemRect.width / 2, itemRect.y + itemRect.height / 2)
+      return {
+        opacity: getComputedStyle(element).opacity,
+        pointerEvents: getComputedStyle(element).pointerEvents,
+        menuOwnsHit: Boolean(hit?.closest('#ax-menu'))
+      }
+    }), { message: 'Settings menu item must receive pointer hits over Build loading content' }).toMatchObject({ opacity: '1', pointerEvents: 'auto', menuOwnsHit: true })
+    const menuItem = page.getByRole('menuitem', { name: 'Talk to Executor', exact: true })
+    await menuItem.click()
+    await expect(page).toHaveURL(/\/voice$/)
+  }
+})
+
 test('hook-owned DOM survives a server patch', async ({ page }) => {
   await open(page)
   await page.locator('#build-root').evaluate(root => root.append(Object.assign(document.createElement('b'), { id: 'probe' })))
@@ -30,10 +72,25 @@ test('hook-owned DOM survives a server patch', async ({ page }) => {
   await expect(page.locator('#probe')).toHaveCount(1)
 })
 
+test('snapshot with unavailable rows shows an honest partial-board notice', async ({ page }) => {
+  await open(page)
+  await page.evaluate(async () => {
+    const { ctx } = await import('/build-home/state.js'), { receive } = await import('/build-home/hook.js')
+    receive({ ...ctx.snap, generation: ctx.proto.generation + 1, unavailable_rows: 2 })
+  })
+  await expect(page.locator('#bd-partial')).toHaveText('2 rows unavailable · this board is partial')
+  await expect(page.locator('#bd-partial')).toHaveAttribute('role', 'status')
+  await expect(page.locator('#bd-partial')).toHaveClass('bd-partial')
+})
+
 test('an open modal survives a server patch', async ({ page }) => {
   await open(page)
+  await page.setViewportSize({ width: 390, height: 900 })
   await page.evaluate(() => {
     document.querySelector('#tk-backdrop').classList.add('show')
+    document.querySelector('#tk-head').innerHTML = '<h2>Ticket details</h2>'
+    document.querySelector('#tk-body').append(Object.assign(document.createElement('div'), { id: 'mfill' }))
+    document.querySelector('#mfill').style.height = '760px'
     document.querySelector('#tk-body').append(Object.assign(document.createElement('b'), { id: 'mprobe' }))
   })
   // The modal deliberately overlays navigation once its styles have landed.
@@ -41,6 +98,13 @@ test('an open modal survives a server patch', async ({ page }) => {
   await expect(page.locator('#ax-drag')).toHaveAttribute('data-nav-collapsed', 'true')
   await expect(page.locator('#tk-backdrop')).toHaveClass(/\bshow\b/)
   await expect(page.locator('#mprobe')).toHaveCount(1)
+  const cog = page.locator('#ax-cog')
+  const modalOwnsCogPoint = await cog.evaluate(button => {
+    const rect = button.getBoundingClientRect()
+    const hit = document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2)
+    return Boolean(hit?.closest('#tk-head'))
+  })
+  expect(modalOwnsCogPoint).toBe(true)
 })
 
 test('server state reaches the ignored root', async ({ page }) => {
@@ -74,6 +138,18 @@ async function ready(page) {
   await open(page)
   await expect(page.locator('#build-root')).toHaveAttribute('data-build-generation', /\d+/)
 }
+async function pauseHistory(page) {
+  // Stop new near-top pages, then drain any reply already repainting the board.
+  await page.evaluate(async () => { (await import('/build-home/state.js')).S.ready = false })
+  await expect(page.locator('#build-root')).toHaveAttribute('data-bd-paging', 'idle')
+}
+async function isolateScrollbar(page) {
+  await pauseHistory(page)
+  await page.evaluate(async () => {
+    const { ctx } = await import('/build-home/state.js')
+    ctx.L = null; ctx.vp.replaceChildren()
+  })
+}
 const state = page => page.evaluate(async () => {
   const { S, ctx } = await import('/build-home/state.js')
   return { loading: S.loading, view: S.view, generation: ctx.proto.generation }
@@ -89,16 +165,18 @@ test('B1 skeleton stays past the design timer until a payload arrives', async ({
   await expect(page.locator('.bd-spin')).toHaveCount(1)
   await expect(page.locator('#bd-content')).toHaveCount(0)
   expect((await state(page)).loading).toBe(true)
+  // Moved from the removed loading design-parity spec (#6061).
+  await expect(page.locator('#build-root')).toHaveAttribute('data-build-state', 'loading')
 })
 
 test('B2 unavailable state and error replies remove the spinner', async ({ page }) => {
   await open(page, 'unavailable')
-  await expect(page.locator('.bd-loading')).toHaveText('Build timeline unavailable · source unavailable')
+  await expect(page.locator('.bd-loading')).toHaveText('Build timeline unavailable · build index read failed')
   await patch(page)
-  await expect(page.locator('.bd-loading')).toHaveText('Build timeline unavailable · unknown cause')
+  await expect(page.locator('.bd-loading')).toHaveText('Build timeline unavailable · unknown cause (unknown)')
   await expect(page.locator('.bd-spin, #bd-content, .bd-mk.empty')).toHaveCount(0)
   await page.evaluate(async () => (await import('/build-home/hook.js')).receive({ v: 1, kind: 'error', reason: 'unavailable' }))
-  await expect(page.locator('.bd-loading')).toHaveText('Build timeline unavailable · source unavailable')
+  await expect(page.locator('.bd-loading')).toHaveText('Build timeline unavailable · unknown cause (unavailable)')
   expect((await state(page)).loading).toBe(true)
 })
 
@@ -146,6 +224,7 @@ test('B5 gaps single-flight; B6 invalid diff leaves all data unchanged', async (
 
 test('B7 reconnect requests new epoch and repaints without viewport', async ({ page }) => {
   await ready(page)
+  await pauseHistory(page)
   const epoch = await page.locator('#build-root').getAttribute('data-build-epoch')
   await page.evaluate(async () => {
     const { fx } = await import('/build-home/state.js'); window.paint = { viewport: 0, relayout: 0 }
@@ -206,19 +285,23 @@ test('B11 remount resets state and disposes old listeners and intervals', async 
   expect(await page.evaluate(() => window.buildIntervals.size)).toBe(0)
   await page.evaluate(() => window.liveSocket.main.pushLinkPatch(new Event('click'), '/build?view=list', null))
   await expect(page.locator('#build-root')).toHaveAttribute('data-build-home-hook', 'mounted')
+  // The initial snapshot creates the viewport and clears its lock after mounting.
+  await expect(page.locator('#build-root')).toHaveAttribute('data-build-generation', /\d+/)
   expect((await state(page)).view).toBe('list')
   await page.evaluate(async () => {
     const { ctx, fx } = await import('/build-home/state.js'); ctx.lockId = '1'; window.unlocks = 0; fx.unlock = () => window.unlocks++
   })
   await page.keyboard.press('Escape')
-  expect(await page.evaluate(() => ({ unlocks: window.unlocks, intervals: window.buildIntervals.size }))).toEqual({ unlocks: 1, intervals: 2 })
+  expect(await page.evaluate(() => ({ unlocks: window.unlocks, intervals: window.buildIntervals.size }))).toEqual({ unlocks: 1, intervals: 3 })
 })
 
 for (const event of ['pointercancel', 'lostpointercapture']) test(`B12 ${event} ends drag`, async ({ page }) => {
   await ready(page)
+  await isolateScrollbar(page)
   expect(await page.evaluate(async event => {
     const { ctx } = await import('/build-home/state.js'), { syncSB } = await import('/build-home/shell.js')
     ctx.vp.append(Object.assign(document.createElement('div'), { style: 'height:4000px' })); syncSB()
+    ctx.vp.scrollTop = 0
     const th = document.querySelector('#bd-sb i'); th.setPointerCapture = () => {}
     th.dispatchEvent(new PointerEvent('pointerdown', { clientY: 60, pointerId: 1 }))
     th.dispatchEvent(new PointerEvent(event)); th.dispatchEvent(new PointerEvent('pointermove', { clientY: 160 }))
@@ -274,8 +357,60 @@ test('B18 disconnect releases in-flight guard and ignores old reply', async ({ p
   })).toEqual({ calls: 2, inFlight: true, ignored: true, epoch: 'new-reply' })
 })
 
+test('a throttled restart snapshot retries once and applies the latest snapshot', async ({ page }) => {
+  await page.clock.install({ time: new Date('2030-01-01T00:00:00Z') })
+  await ready(page)
+  await page.clock.pauseAt(new Date('2030-01-02T00:00:00Z'))
+  expect(await page.evaluate(async () => {
+    const { ctx } = await import('/build-home/state.js'), { receive } = await import('/build-home/hook.js')
+    let rejectThrottle, rejectSecondThrottle, resolveLatest, calls = 0
+    ctx.push = () => {
+      calls++
+      if (calls === 1) return new Promise(resolve => { rejectThrottle = resolve })
+      if (calls === 2) return new Promise(resolve => { rejectSecondThrottle = resolve })
+      return new Promise(resolve => { resolveLatest = resolve })
+    }
+    const restart = { v: 1, kind: 'diff', epoch: ctx.proto.epoch, generation: ctx.proto.generation + 2,
+      now: ctx.snap.now + 1, upsert: [], remove: [], set: {} }
+    receive(restart)
+    receive({ ...restart, generation: restart.generation + 2 })
+    rejectThrottle({ v: 1, kind: 'error', reason: 'throttled' })
+    await Promise.resolve()
+    window.resyncRetryProbe = { get calls() { return calls }, rejectSecondThrottle: value => rejectSecondThrottle(value),
+      resolveLatest: value => resolveLatest(value),
+      latest: { ...ctx.snap, generation: ctx.proto.generation + 10, now: ctx.snap.now + 10_000 } }
+    return { afterRefusal: calls, pending: ctx.proto.retryPending }
+  })).toEqual({ afterRefusal: 1, pending: true })
+  await page.clock.runFor(1_900)
+  expect(await page.evaluate(() => window.resyncRetryProbe.calls)).toBe(1)
+  await page.clock.runFor(200)
+  expect(await page.evaluate(() => window.resyncRetryProbe.calls)).toBe(2)
+  expect(await page.evaluate(async () => {
+    const { receive } = await import('/build-home/hook.js'), probe = window.resyncRetryProbe
+    probe.rejectSecondThrottle({ v: 1, kind: 'error', reason: 'throttled' })
+    await Promise.resolve()
+    await Promise.resolve()
+    receive({ v: 1, kind: 'error', reason: 'throttled' })
+    return { calls: probe.calls, pending: (await import('/build-home/state.js')).ctx.proto.retryPending }
+  })).toEqual({ calls: 2, pending: true })
+  await page.clock.runFor(4_199)
+  expect(await page.evaluate(() => window.resyncRetryProbe.calls)).toBe(2)
+  await page.clock.runFor(1)
+  expect(await page.evaluate(async () => {
+    const { ctx } = await import('/build-home/state.js'), probe = window.resyncRetryProbe
+    const callsBeforeReply = probe.calls
+    probe.resolveLatest(probe.latest)
+    await Promise.resolve(); await Promise.resolve()
+    return { callsBeforeReply, calls: probe.calls,
+      appliedMatchesLatest: ctx.proto.generation === probe.latest.generation && ctx.snap.now === probe.latest.now }
+  })).toEqual({ callsBeforeReply: 3, calls: 3, appliedMatchesLatest: true })
+})
+
 test('B19 scrollbar geometry, track click, active timer and drag', async ({ page }) => {
-  await ready(page); await page.clock.install(); await page.clock.pauseAt(new Date())
+  // Install before mount: a native sb-active timeout from a pre-install scroll can't be cleared by the fake clock.
+  await page.clock.install({ time: new Date('2030-01-01T00:00:00Z') })
+  await ready(page); await isolateScrollbar(page)
+  await page.clock.pauseAt(new Date('2030-01-02T00:00:00Z'))
   const measure = () => page.evaluate(async () => {
     const { ctx } = await import('/build-home/state.js'); (await import('/build-home/shell.js')).syncSB()
     const sb = document.querySelector('#bd-sb'), th = sb.querySelector('i')
@@ -320,7 +455,10 @@ test('store moves rows, removes ids, replaces blocks and merges older pages with
 })
 
 test('destroy cancels timers, frames and late replies without mutating a new mount', async ({ page }) => {
-  await ready(page); await page.clock.install(); await page.clock.pauseAt(new Date())
+  // Install before mount so the shell's setInterval is fake and dispose() can clear it (#5189).
+  await page.clock.install({ time: new Date('2030-01-01T00:00:00Z') })
+  await ready(page); await isolateScrollbar(page)
+  await page.clock.pauseAt(new Date('2030-01-02T00:00:00Z'))
   expect(await page.evaluate(async () => {
     const { ctx, resetState } = await import('/build-home/state.js'), { resync, createBuildHomeHook } = await import('/build-home/hook.js')
     const { createLife } = await import('/build-home/life.js'); let resolve, calls = 0
@@ -331,6 +469,8 @@ test('destroy cancels timers, frames and late replies without mutating a new mou
     window.destroyProbeCalls = () => calls
     return { snap: ctx.snap, disposed: old.disposed }
   })).toEqual({ snap: null, disposed: true })
+  // Outlast the shell's 500 ms interval in real time; a leaked native timer throws on the null root.
+  await page.waitForTimeout(600)
   await page.clock.runFor(100)
   expect(await page.evaluate(() => window.destroyProbeCalls())).toBe(0)
 })

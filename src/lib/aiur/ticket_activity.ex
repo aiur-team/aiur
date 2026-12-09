@@ -10,12 +10,14 @@ defmodule Aiur.TicketActivity do
   use GenServer
 
   alias Aiur.{CurrentRunMembership, ProgressRetention, TicketObservation, TrackerIdentity}
-  alias Aiur.Events.Exchange
+  alias Aiur.Events
   alias Aiur.TicketActivity.Projection
+  alias Aiur.TicketActivity.Projection.Publication
 
   @pubsub Aiur.PubSub
   @topic "ticket-activity:changed"
   @default_prune_interval_ms 30_000
+  @progress_debounce_ms 10_000
 
   @spec start_link(keyword()) :: GenServer.on_start()
   def start_link(opts \\ []) do
@@ -47,7 +49,7 @@ defmodule Aiur.TicketActivity do
     now_fun = Keyword.get(opts, :now_fun, &DateTime.utc_now/0)
     retention_all_fun = Keyword.get(opts, :retention_all_fun, &ProgressRetention.all/0)
     retention_retain_fun = Keyword.get(opts, :retention_retain_fun, &ProgressRetention.retain/2)
-    current_members = current_members(membership_snapshot_fun)
+    current_members = current_members(membership_snapshot_fun, %{})
     now = now_fun.()
 
     # Seed the projection from durable retained progress so a restart does not
@@ -58,19 +60,22 @@ defmodule Aiur.TicketActivity do
     projection =
       opts
       |> Projection.new()
-      |> Projection.refresh_members(current_members, now)
+      |> Projection.refresh_keys(MapSet.new(Map.keys(current_members)), now)
       |> seed_from_retention(retention_all_fun, now)
 
     state = %{
       projection: projection,
-      current_members: Map.new(current_members, &{TrackerIdentity.github_key(&1), &1}),
+      current_members: current_members,
       membership_snapshot_fun: membership_snapshot_fun,
       now_fun: now_fun,
       retention_retain_fun: retention_retain_fun,
+      progress_publish_fun: Keyword.get(opts, :progress_publish_fun, &Events.publish/2),
+      progress_debounce_ms: positive_opt(opts, :progress_debounce_ms, @progress_debounce_ms),
+      progress_publication: %{},
       prune_interval_ms: positive_opt(opts, :prune_interval_ms, @default_prune_interval_ms)
     }
 
-    _ = Keyword.get(opts, :exchange_subscribe_fun, fn -> Exchange.subscribe("ticket.*.#") end).()
+    _ = Keyword.get(opts, :exchange_subscribe_fun, fn -> Events.subscribe("ticket.*.#") end).()
     _ = Keyword.get(opts, :membership_subscribe_fun, &CurrentRunMembership.subscribe/0).()
     schedule_prune(state.prune_interval_ms)
     {:ok, state}
@@ -120,6 +125,7 @@ defmodule Aiur.TicketActivity do
         state = %{state | projection: projection}
         retain_progress(state, observation.tracker_identity)
         broadcast_changed(observation.tracker_identity, projection, state.now_fun.())
+        state = publish_progress(state, observation.tracker_identity, projection)
         {:noreply, state}
 
       {:ignored, _reason, projection} ->
@@ -147,15 +153,25 @@ defmodule Aiur.TicketActivity do
     {:noreply, %{state | projection: projection}}
   end
 
+  def handle_info({:flush_progress, identifier}, state) do
+    case Map.get(state.progress_publication, identifier) do
+      %{payload: payload, pending: fingerprint} = row when is_map(payload) ->
+        {:noreply, send_progress(state, identifier, payload, fingerprint, row)}
+
+      _ ->
+        {:noreply, state}
+    end
+  end
+
   def handle_info(_message, state), do: {:noreply, state}
 
   defp refresh_member(state, identity) do
-    if TrackerIdentity.joinable?(identity) do
-      current_members = Map.put(state.current_members, TrackerIdentity.github_key(identity), identity)
-      identities = Map.values(current_members)
+    if key = TrackerIdentity.github_key(identity) do
+      current_members = Map.put(state.current_members, key, identity)
+      keys = MapSet.new(Map.keys(current_members))
 
       projection =
-        Projection.refresh_members(state.projection, identities, state.now_fun.())
+        Projection.refresh_keys(state.projection, keys, state.now_fun.())
 
       %{state | current_members: current_members, projection: projection}
     else
@@ -178,27 +194,109 @@ defmodule Aiur.TicketActivity do
     end
   end
 
-  defp refresh_membership_snapshot(state) do
-    members = current_members(state.membership_snapshot_fun)
-    identities = Map.new(members, &{TrackerIdentity.github_key(&1), &1})
-    projection = Projection.refresh_members(state.projection, members, state.now_fun.())
-    %{state | current_members: identities, projection: projection}
-  end
-
-  defp current_members(fun) do
-    case fun.() do
-      %{members: members} when is_list(members) ->
-        members
-        |> Enum.map(&member_identity/1)
-        |> Enum.filter(&TrackerIdentity.joinable?/1)
+  defp publish_progress(state, identity, projection) do
+    case Publication.reading(projection, identity) do
+      reading when is_map(reading) ->
+        queue_progress(state, identity.identifier, progress_payload(reading))
 
       _ ->
-        []
+        state
     end
   rescue
-    _ -> []
+    _ -> state
+  end
+
+  defp progress_payload(%{progress: progress, stage: stage}) do
+    phase = progress[:phase] || get_in(stage || %{}, [:value]) || :work
+    phase = if phase in [:plan, :work, :review, :pr, :ci, :merge], do: phase, else: :work
+    source = progress[:progress_source] || :phase
+
+    %{
+      percent: max(progress.percent, phase_base(phase)),
+      step: progress[:step] || phase_step(phase),
+      phase: Atom.to_string(phase),
+      source: Atom.to_string(source),
+      checklist: checklist_payload(progress),
+      updated_at: DateTime.to_iso8601(progress.observed_at)
+    }
+  end
+
+  defp checklist_payload(%{total: total, done: done}) when is_integer(total) and total > 0,
+    do: %{done: done, total: total}
+
+  defp checklist_payload(_progress), do: nil
+
+  defp queue_progress(state, identifier, payload) do
+    now = System.monotonic_time(:millisecond)
+    row = Map.get(state.progress_publication, identifier, %{sent: nil, fingerprint: nil, pending: nil, payload: nil, timer: nil})
+    fingerprint = {payload.percent, payload.step}
+
+    cond do
+      fingerprint == row.fingerprint ->
+        cancel_pending(state, identifier, row)
+
+      fingerprint == row.pending ->
+        state
+
+      is_nil(row.sent) or now - row.sent >= state.progress_debounce_ms ->
+        send_progress(state, identifier, payload, fingerprint, row)
+
+      true ->
+        timer = row.timer || Process.send_after(self(), {:flush_progress, identifier}, state.progress_debounce_ms - (now - row.sent))
+        put_in(state, [:progress_publication, identifier], %{row | pending: fingerprint, payload: payload, timer: timer})
+    end
+  end
+
+  defp cancel_pending(state, identifier, %{timer: timer} = row) do
+    if timer, do: Process.cancel_timer(timer)
+    put_in(state, [:progress_publication, identifier], %{row | pending: nil, payload: nil, timer: nil})
+  end
+
+  defp send_progress(state, identifier, payload, fingerprint, row) do
+    _ = state.progress_publish_fun.("ticket.#{identifier}.progress", payload)
+    put_in(state, [:progress_publication, identifier], %{row | sent: System.monotonic_time(:millisecond), fingerprint: fingerprint, pending: nil, payload: nil, timer: nil})
+  end
+
+  defp phase_base(:plan), do: 0
+  defp phase_base(:work), do: 15
+  defp phase_base(:review), do: 70
+  defp phase_base(:pr), do: 80
+  defp phase_base(:ci), do: 85
+  defp phase_base(:merge), do: 95
+
+  defp phase_step(:plan), do: "Planning the work"
+  defp phase_step(:review), do: "Reviewing the changes"
+  defp phase_step(:pr), do: "Preparing the pull request"
+  defp phase_step(:ci), do: "Waiting for CI"
+  defp phase_step(:merge), do: "Waiting for merge"
+  defp phase_step(_phase), do: "Working through the plan"
+
+  defp refresh_membership_snapshot(state) do
+    members = current_members(state.membership_snapshot_fun, state.current_members)
+    projection = Projection.refresh_keys(state.projection, MapSet.new(Map.keys(members)), state.now_fun.())
+    %{state | current_members: members, projection: projection}
+  end
+
+  defp current_members(fun, previous) do
+    cached = Map.new(previous, fn {key, identity} -> {identity, key} end)
+
+    case fun.() do
+      %{members: members} when is_list(members) ->
+        Enum.reduce(members, %{}, &index_member(&1, &2, cached))
+
+      _ ->
+        %{}
+    end
+  rescue
+    _ -> %{}
   catch
-    _, _ -> []
+    _, _ -> %{}
+  end
+
+  defp index_member(member, acc, cached) do
+    identity = member_identity(member)
+    key = Map.get_lazy(cached, identity, fn -> TrackerIdentity.github_key(identity) end)
+    if key, do: Map.put(acc, key, identity), else: acc
   end
 
   defp member_identity(%{identity: identity}), do: identity

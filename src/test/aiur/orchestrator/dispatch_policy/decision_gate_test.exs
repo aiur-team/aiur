@@ -10,6 +10,58 @@ defmodule Aiur.Orchestrator.DispatchPolicy.DecisionGateTest do
   alias Aiur.Workflow
 
   describe "blocked-on-decision dispatch gate (#1965)" do
+    test "a GitHub issue's active state is not overridden by another instance's terminal label" do
+      write_workflow_file!(Workflow.workflow_file_path(),
+        tracker_kind: "github",
+        tracker_repo: "owner/repo",
+        tracker_label_prefix: "pc",
+        max_concurrent_agents: 5
+      )
+
+      ticket =
+        issue("foreign", labels: ["pc:todo", "agent:done"], state_labels: ["todo"], dispatch_authorized?: true)
+
+      assert DispatchPolicy.dispatch_decision(ticket, %State{max_concurrent_agents: 5}) == :dispatch
+    end
+
+    test "the daemon's active state wins over a foreign terminal label" do
+      write_workflow_file!(Workflow.workflow_file_path(),
+        tracker_kind: "github",
+        tracker_repo: "owner/repo",
+        tracker_label_prefix: "pc",
+        tracker_active_states: ["qa-review"],
+        max_concurrent_agents: 5
+      )
+
+      ticket =
+        issue("custom-foreign",
+          state: "qa-review",
+          labels: ["pc:qa-review", "agent:done"],
+          state_labels: ["qa-review"],
+          dispatch_authorized?: true
+        )
+
+      assert DispatchPolicy.dispatch_decision(ticket, %State{max_concurrent_agents: 5}) == :dispatch
+    end
+
+    test "another prefix's active state no longer skips at dispatch; the ownership lease decides at admission" do
+      write_workflow_file!(Workflow.workflow_file_path(),
+        tracker_kind: "github",
+        tracker_repo: "owner/repo",
+        tracker_label_prefix: "pc",
+        max_concurrent_agents: 5
+      )
+
+      ticket =
+        issue("foreign-owner",
+          labels: ["pc:todo", "agent:in-progress"],
+          state_labels: ["todo"],
+          dispatch_authorized?: true
+        )
+
+      assert DispatchPolicy.dispatch_decision(ticket, %State{max_concurrent_agents: 5}) == :dispatch
+    end
+
     test "a held issue is declined with :build_queue_hold before other state gates" do
       write_workflow_file!(Workflow.workflow_file_path(), max_concurrent_agents: 5)
       :ets.new(Hints.table_name(), [:named_table, :set])

@@ -1,5 +1,6 @@
 import { test, expect } from "bun:test";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import {
   mkdtempSync,
   mkdirSync,
@@ -9,6 +10,7 @@ import {
   existsSync,
   rmSync,
   chmodSync,
+  realpathSync,
 } from "node:fs";
 import path from "node:path";
 import { root, captureFile, setupRealLauncher, useTempRoot } from "./launcher-support.mjs";
@@ -25,7 +27,8 @@ test("Claude login prepares a profile and hands its exact path to the interactiv
   writeFileSync(claude, '#!/usr/bin/env bash\nprintf "%s" "$CLAUDE_CONFIG_DIR" > "$AIUR_LOGIN_ENV_CAPTURE"\n');
   chmodSync(claude, 0o755);
 
-  const result = spawnSync("bash", [launcher, "login", "claude", "max", "--dir", profileDir], {
+  // The PTY invocation uses util-linux `script` options; CI runs on Ubuntu.
+  const result = spawnSync("script", ["-qec", `bash ${JSON.stringify(launcher)} login claude max --dir ${JSON.stringify(profileDir)}`, "/dev/null"], {
     encoding: "utf8",
     env: {
       ...process.env,
@@ -40,6 +43,8 @@ test("Claude login prepares a profile and hands its exact path to the interactiv
   expect(result.status).toBe(0);
   expect(readFileSync(receivedEnv, "utf8")).toBe(profileDir);
   expect(readFileSync(captureFile, "utf8")).toContain(`__login_prepare\nclaude\nmax\n--dir\n${profileDir}`);
+  // Prepared again after sign-in, so a duplicate login is warned about.
+  expect(readFileSync(captureFile, "utf8").split("__login_prepare").length - 1).toBe(2);
 });
 
 test("API-key login registers through the local CLI without starting an interactive harness", () => {
@@ -58,6 +63,29 @@ test("API-key login registers through the local CLI without starting an interact
   expect(readFileSync(captureFile, "utf8")).toContain("ELIXIR_ARGS:");
   expect(readFileSync(captureFile, "utf8")).toContain("ARGV_FILE:login");
   expect(readFileSync(captureFile, "utf8")).toContain("DEEPSEEK_API_KEY:");
+});
+
+test("token commands resolve the daemon instance identity before starting the local CLI", () => {
+  const { launcher, releaseDir } = setupRealLauncher();
+  const env = {
+    ...process.env,
+    HOME: path.join(root, "home"),
+    XDG_CONFIG_HOME: path.join(root, "home", ".config"),
+    AIUR_BG_STATE_DIR: path.join(root, "home", ".config", "aiur"),
+    AIUR_RELEASE_DIR: releaseDir,
+    AIUR_TEST_OUT: captureFile,
+  };
+  delete env.AIUR_INSTANCE_KEY;
+  const result = spawnSync("bash", [launcher, "token", "create", "streamdeck"], {
+    encoding: "utf8",
+    env,
+  });
+
+  expect(result.status).toBe(0);
+  const captured = readFileSync(captureFile, "utf8");
+  expect(captured).toContain("ARGV_FILE:token\ncreate\nstreamdeck");
+  expect(captured).toMatch(/AIUR_INSTANCE_KEY:[a-f0-9]{10}/);
+  expect(captured).toContain(`AIUR_BG_STATE_DIR:${path.join(root, "home", ".config/aiur")}`);
 });
 
 function setupBackgroundLauncher() {
@@ -124,10 +152,12 @@ function setupBackgroundLauncher() {
       "#!/usr/bin/env bash",
       'echo "TMUX:$*" >>"$AIUR_TEST_OUT"',
       'state="${AIUR_FAKE_TMUX_STATE:?}"',
+      'socket=""',
       "args=()",
       'while [ "$#" -gt 0 ]; do',
       '  case "$1" in',
-      "    -L|-f|-t|-s|-x|-y|-T) shift 2 ;;",
+      '    -L) socket="$2"; shift 2 ;;',
+      "    -f|-t|-s|-x|-y|-T) shift 2 ;;",
       "    -d) shift ;;",
       '    *) args+=("$1"); shift ;;',
       "  esac",
@@ -135,6 +165,7 @@ function setupBackgroundLauncher() {
       'cmd="${args[0]:-}"',
       'case "$cmd" in',
       "  has-session)",
+      '    [ "$socket" = "${AIUR_SESSION_PREFIX}-${USER:-user}" ] && exit 0',
       '    [ -f "$state" ] && exit 0 || exit 1',
       "    ;;",
       "  new-session)",
@@ -160,8 +191,23 @@ function setupBackgroundLauncher() {
   return { launcher, releaseDir, fakeBin, tmuxState: path.join(root, "tmux-session") };
 }
 
-function runBackgroundLauncher({ existingSession = false, controlReady = true, keepWatchdogAlive = false } = {}) {
+function runBackgroundLauncher({ existingSession = false, controlReady = true, keepWatchdogAlive = false, epmdHoldsName = 0 } = {}) {
   const { launcher, releaseDir, fakeBin, tmuxState } = setupBackgroundLauncher();
+  if (epmdHoldsName > 0) {
+    // epmd keeps listing the stopped node for the first few queries, as right after `aiur stop`.
+    const short = `aiur-${process.env.USER || "user"}-test-${path.basename(root)}`;
+    const count = path.join(root, "epmd-count");
+    writeFileSync(
+      path.join(releaseDir, "erts-test", "bin", "epmd"),
+      [
+        "#!/usr/bin/env bash",
+        "echo 'epmd: up and running on port 4369 with data:'",
+        `n=$(( $(cat ${JSON.stringify(count)} 2>/dev/null || echo 0) + 1 )); echo "$n" >${JSON.stringify(count)}`,
+        `if [ "$n" -le ${epmdHoldsName} ]; then echo "EPMD:held" >>"$AIUR_TEST_OUT"; echo "name ${short} at port 40000"; else echo "EPMD:released" >>"$AIUR_TEST_OUT"; fi`,
+        "",
+      ].join("\n"),
+    );
+  }
   if (existingSession) writeFileSync(tmuxState, "present\n");
   const controlState = path.join(root, "control-state");
   const fakeBeamAlive = path.join(root, "fake-beam-alive");
@@ -181,6 +227,9 @@ function runBackgroundLauncher({ existingSession = false, controlReady = true, k
       AIUR_FAKE_WATCHDOG_REAPED: watchdogReaped,
       AIUR_BG_STATE_DIR: path.join(root, "state"),
       AIUR_COOKIE_FILE: path.join(root, "state", "cookie"),
+      AIUR_INSTANCE_KEY: `test-${path.basename(root)}`,
+      AIUR_RELEASE_NODE: `aiur-${process.env.USER || "user"}-test-${path.basename(root)}@127.0.0.1`,
+      AIUR_SESSION_PREFIX: "aiur-session-test",
       XDG_RUNTIME_DIR: root,
       PATH: `${fakeBin}:/usr/bin:/bin`,
     },
@@ -194,7 +243,13 @@ test("launcher routes init to a distribution-free foreground exec", () => {
 
   const result = spawnSync(launcher, ["init", "--force"], {
     encoding: "utf8",
-    env: { ...process.env, AIUR_RELEASE_DIR: releaseDir, AIUR_TEST_OUT: captureFile },
+    env: {
+      ...process.env,
+      AIUR_RELEASE_DIR: releaseDir,
+      AIUR_TEST_OUT: captureFile,
+      AIUR_INSTANCE_KEY: `test-${path.basename(root)}`,
+      AIUR_RELEASE_NODE: `aiur-${process.env.USER || "user"}-test-${path.basename(root)}@127.0.0.1`,
+    },
   });
 
   expect(result.status).toBe(0);
@@ -238,6 +293,8 @@ test("launcher dotenv keeps shell exports and prefers repo-local provider creden
     AIUR_RELEASE_DIR: releaseDir,
     AIUR_TMUX_CONF: tmuxConf,
     AIUR_SESSION_PREFIX: "aiur-test",
+    AIUR_INSTANCE_KEY: `test-${path.basename(root)}`,
+    AIUR_RELEASE_NODE: `aiur-${process.env.USER || "user"}-test-${path.basename(root)}@127.0.0.1`,
     MOONSHOT_API_KEY: "shell-moonshot",
   };
   delete env.DEEPSEEK_API_KEY;
@@ -315,7 +372,7 @@ test("idempotent background start preserves the live workspace handoff for degra
     await new Promise((resolve) => setTimeout(resolve, 25));
   }
   expect(existsSync(first.watchdogReaped)).toBe(true);
-});
+}, 15000);
 
 test("background start reclaims stale tmux session state before creating a new session", () => {
   const { result } = runBackgroundLauncher({ existingSession: true, controlReady: false });
@@ -328,6 +385,16 @@ test("background start reclaims stale tmux session state before creating a new s
   expect(capture).toContain("has-session");
   expect(capture).toContain("kill-server");
   expect(capture).toContain("new-session");
+}, 15000);
+
+test("background start waits for epmd to release a just-stopped node name before booting", () => {
+  const { result } = runBackgroundLauncher({ epmdHoldsName: 3 });
+
+  expect(result.status).toBe(0);
+  const capture = readFileSync(captureFile, "utf8");
+  expect(capture.match(/EPMD:held/g)).toHaveLength(3);
+  expect(capture.indexOf("EPMD:released")).toBeGreaterThan(-1);
+  expect(capture.indexOf("new-session")).toBeGreaterThan(capture.indexOf("EPMD:released"));
 }, 15000);
 
 test("background start records its headless surface when no tmux session exists", () => {
@@ -345,3 +412,55 @@ test("background start records its headless surface when no tmux session exists"
   const record = readFileSync(path.join(stateDir, "instances", recordName), "utf8");
   expect(record).toContain("AIUR_RECORD_SURFACE_MODE=headless");
 });
+
+test("background launch paths leave checkout and legacy daemon processes untouched", async () => {
+  const projectRoot = findProjectRoot(process.cwd());
+  const checkoutKey = createHash("sha256").update(projectRoot).digest("hex").slice(0, 10);
+  const user = process.env.USER || "user";
+  const checkoutNode = `aiur-${user}-${checkoutKey}@127.0.0.1`;
+  const legacyNode = `aiur-${user}@127.0.0.1`;
+  const decoys = [startNamedBeamDecoy(checkoutNode), startNamedBeamDecoy(legacyNode)];
+
+  try {
+    await waitForNamedDecoys([checkoutNode, legacyNode]);
+    for (const options of [{}, { existingSession: true, controlReady: false }]) {
+      const { result } = runBackgroundLauncher(options);
+      expect(result.status).toBe(0);
+      expect([checkoutNode, legacyNode].every(namedDecoyIsAlive)).toBe(true);
+    }
+  } finally {
+    const exited = decoys.map((decoy) => new Promise((resolve) => {
+      if (decoy.exitCode !== null || decoy.signalCode !== null) resolve();
+      else decoy.once("exit", resolve);
+    }));
+    for (const decoy of decoys) decoy.kill("SIGTERM");
+    await Promise.all(exited);
+  }
+}, 15000);
+
+function findProjectRoot(start) {
+  let current = realpathSync(start);
+  while (current !== path.dirname(current)) {
+    if (existsSync(path.join(current, ".aiur", "config"))) return current;
+    current = path.dirname(current);
+  }
+  throw new Error("could not find checkout .aiur/config for daemon decoy test");
+}
+
+function startNamedBeamDecoy(node) {
+  return spawn("bash", ["-c", 'exec -a "$1" /usr/bin/sleep 60', "aiur-test-decoy", `beam.smp -name ${node}`], {
+    stdio: "ignore",
+  });
+}
+
+async function waitForNamedDecoys(nodes) {
+  const deadline = Date.now() + 2000;
+  while (!nodes.every(namedDecoyIsAlive) && Date.now() < deadline) {
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+  expect(nodes.every(namedDecoyIsAlive)).toBe(true);
+}
+
+function namedDecoyIsAlive(node) {
+  return spawnSync("/usr/bin/pgrep", ["-f", `beam.smp -name ${node}`]).status === 0;
+}

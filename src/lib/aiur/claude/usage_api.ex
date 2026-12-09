@@ -21,8 +21,11 @@ defmodule Aiur.Claude.UsageApi do
 
   require Logger
 
+  alias Aiur.Config.UsageCadence
+
   @usage_url "https://api.anthropic.com/api/oauth/usage"
   @oauth_beta "oauth-2025-04-20"
+  @cli_refresh_timeout_s 15
   @timeout_ms 8_000
   @cache_key {__MODULE__, :reading}
   @default_ttl_ms 300_000
@@ -161,16 +164,19 @@ defmodule Aiur.Claude.UsageApi do
 
   defp ttl_ms(opts) do
     case Keyword.get(opts, :ttl_ms) do
-      ms when is_integer(ms) and ms > 0 -> ms
-      _unset -> configured_ttl_ms()
+      ms when is_integer(ms) and ms > 0 ->
+        ms
+
+      _unset ->
+        case Keyword.fetch(opts, :settings) do
+          {:ok, settings} -> UsageCadence.poll_interval_ms(settings)
+          :error -> configured_ttl_ms()
+        end
     end
   end
 
   defp configured_ttl_ms do
-    case Aiur.Config.settings() do
-      {:ok, %{polling: %{usage_interval_seconds: seconds}}} when is_integer(seconds) and seconds > 0 -> seconds * 1_000
-      _unavailable -> @default_ttl_ms
-    end
+    UsageCadence.poll_interval_ms()
   rescue
     _error -> @default_ttl_ms
   catch
@@ -185,8 +191,51 @@ defmodule Aiur.Claude.UsageApi do
 
     with {:ok, raw} <- read_file(path),
          {:ok, json} <- decode(raw) do
+      oauth = Map.get(json, "claudeAiOauth", %{})
+
+      case oauth_token(oauth, now_ms) do
+        {:error, :token_expired} -> refresh_expired(path, oauth, now_ms, opts)
+        other -> other
+      end
+    end
+  end
+
+  # An expired access token with a refresh token is not signed out: the Claude
+  # CLI refreshes it itself on its next run, but aiur never lets it run. Only the
+  # probe (`refresh: true`) does, off the orchestrator: it runs one cheap CLI call
+  # against the profile, which refreshes under the CLI's own locking, and re-reads
+  # the file. No refresh token, or a token the CLI could not renew, is signed out.
+  defp refresh_expired(path, oauth, now_ms, opts) do
+    refresh = Map.get(oauth, "refreshToken")
+
+    if Keyword.get(opts, :refresh, false) and is_binary(refresh) and refresh != "" do
+      # Whatever the CLI did, the file decides: a token still expired after a
+      # failed refresh (dead refresh token) is signed out, not a transient error.
+      _ = Keyword.get(opts, :refresh_fun, &cli_refresh/1).(Path.dirname(path))
+      reread_token(path, now_ms)
+    else
+      {:error, :token_expired}
+    end
+  end
+
+  defp reread_token(path, now_ms) do
+    with {:ok, raw} <- read_file(path),
+         {:ok, json} <- decode(raw) do
       oauth_token(Map.get(json, "claudeAiOauth", %{}), now_ms)
     end
+  end
+
+  # `timeout` runs the CLI in its own process group and kills the whole group
+  # (SIGKILL after 2s) when the cap passes, so no claude process outlives the probe.
+  defp cli_refresh(profile_dir) do
+    args = ["-k", "2", Integer.to_string(@cli_refresh_timeout_s), "claude", "--print", "--model", "haiku", "ok"]
+
+    case System.cmd("timeout", args, env: [{"CLAUDE_CONFIG_DIR", profile_dir}], stderr_to_stdout: true) do
+      {_out, 0} -> :ok
+      _failed -> :error
+    end
+  rescue
+    _error -> :error
   end
 
   # An empty or absent `accessToken` is "not signed in", distinct from a token

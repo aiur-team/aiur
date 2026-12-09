@@ -1,0 +1,17 @@
+/* Status chip; geometry and tones from the dashboard `.chip` (src/priv/static/css/14-commands-1.css). */
+@layer aiur.components {
+  .aiur-chip {
+    --aiur-chip-fg: var(--aiur-color-muted); --aiur-chip-bg: var(--aiur-color-pill-bg); --aiur-chip-line: var(--aiur-color-line);
+    display: inline-flex; align-items: center; gap: .33rem; max-width: 100%; padding: .22rem .55rem;
+    border: 1px solid var(--aiur-chip-line); border-radius: var(--aiur-radius-pill); background: var(--aiur-chip-bg); color: var(--aiur-chip-fg);
+    font-family: var(--aiur-font-mono); font-size: .67rem; font-weight: 600; letter-spacing: .01em; white-space: nowrap;
+  }
+  .aiur-chip--wrap { white-space: normal; overflow-wrap: anywhere; }
+  .aiur-chip__dot { width: .42rem; height: .42rem; flex: none; border-radius: 50%; background: currentColor; }
+  .aiur-chip--faint { --aiur-chip-fg: var(--aiur-color-faint); }
+  .aiur-chip--accent { --aiur-chip-fg: var(--aiur-color-accent-ink); --aiur-chip-bg: var(--aiur-color-accent-soft); --aiur-chip-line: var(--aiur-color-accent-line); }
+  .aiur-chip--good { --aiur-chip-fg: color-mix(in srgb, var(--aiur-color-good-ink) 80%, var(--aiur-color-fg)); --aiur-chip-bg: var(--aiur-color-good-soft); --aiur-chip-line: var(--aiur-color-good-line); }
+  .aiur-chip--attention { --aiur-chip-fg: var(--aiur-color-attention-ink); --aiur-chip-bg: var(--aiur-color-attention-soft); --aiur-chip-line: var(--aiur-color-attention-line); }
+  .aiur-chip--blocking { --aiur-chip-fg: var(--aiur-color-blocking-ink); --aiur-chip-bg: var(--aiur-color-blocking-soft); --aiur-chip-line: var(--aiur-color-blocking-line); }
+  .aiur-chip--super { --aiur-chip-fg: var(--aiur-color-super-ink); --aiur-chip-bg: var(--aiur-color-super-soft); --aiur-chip-line: var(--aiur-color-super-line); }
+}

@@ -1,0 +1,13 @@
+{
+  "from": "harness-adapters",
+  "to_module": "Aiur.Accounts.*",
+  "kind": "reference",
+  "only_paths": [
+    "src/lib/aiur/coding_agent/capacity_gate.ex",
+    "src/lib/aiur/coding_agent/dispatch_order.ex",
+    "src/lib/aiur/coding_agent/headroom_dispatch.ex",
+    "src/lib/aiur/coding_agent/smart_dispatch.ex",
+    "src/lib/aiur/coding_agent/usage_floor_gate.ex"
+  ],
+  "reason": "#3960: headroom dispatch ranks candidates with the pure Accounts.Headroom selector over polled UsageReadings; #7504 the usage floor gate applies the same selector to the same readings; #7889 the capacity gate reads the same readings and floor; #8684 smart dispatch orders the allowed candidates with the pure Accounts.Smart ranker; #8685 dispatch order ranks with Accounts.Headroom for both dispatch and the capacity view"
+}

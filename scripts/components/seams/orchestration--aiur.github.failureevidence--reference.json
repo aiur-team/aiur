@@ -1,0 +1,12 @@
+{
+  "from": "orchestration",
+  "to_module": "Aiur.GitHub.FailureEvidence",
+  "kind": "reference",
+  "only_paths": [
+    "src/lib/aiur/orchestrator/rework_handoff_checks.ex",
+    "src/lib/aiur/landing_watch/merge_group_failure_evidence.ex",
+    "src/lib/aiur/landing_watch/merge_group_failure_processor.ex",
+    "src/lib/aiur/landing_watch/quarantine_annotations.ex"
+  ],
+  "reason": "#8308: verify exact-head CI failure evidence; #4457: classify merge-group failures against required test evidence; #4569: include open flake signatures; #4570: identify failed tests for quarantine; #5135: read quarantine and orchestrator-guard annotations"
+}

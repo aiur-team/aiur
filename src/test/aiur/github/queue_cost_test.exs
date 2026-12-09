@@ -11,7 +11,7 @@ defmodule Aiur.GitHub.QueueCostTest do
     end
 
     def add_label(id, _label), do: write(:post, id, "/labels")
-    def remove_label(id, _label), do: write(:delete, id, "/labels/agent%3Atodo")
+    def remove_label(id, _label), do: write(:delete, id, "/labels/agent%3Aqueued")
 
     defp write(method, id, suffix) do
       {:ok, %{status: 200}} = request(method, id, suffix)
@@ -51,7 +51,7 @@ defmodule Aiur.GitHub.QueueCostTest do
   test "real transition transport bills queue reads and label methods separately without leaking writer", %{quota: quota, path: path} do
     assert :ok = TicketTransition.write_state("3083", "todo", writer: :build_queue, tracker: Tracker, expected_state: :none)
     assert :ok = TicketTransition.write_marker("3083", :add, "agent:queued", writer: :build_queue, tracker: Tracker)
-    assert :ok = TicketTransition.write_marker("3083", :remove, "agent:todo", writer: :build_queue, tracker: Tracker)
+    assert :ok = TicketTransition.write_marker("3083", :remove, "agent:queued", writer: :build_queue, tracker: Tracker)
     assert Process.get(:aiur_ticket_writer) == nil
     assert {:ok, %{status: 200}} = Tracker.request(:post, "3083", "/labels")
 
@@ -70,5 +70,27 @@ defmodule Aiur.GitHub.QueueCostTest do
     Process.put(:aiur_ticket_writer, :outer)
     assert_raise RuntimeError, "tracker failed", fn -> TicketTransition.write_marker("1", :add, "agent:queued", writer: :build_queue, tracker: BrokenTracker) end
     assert Process.get(:aiur_ticket_writer) == :outer
+  end
+
+  test "historical label POST and repository ensure have distinct ledger callers", %{quota: quota, path: path} do
+    assert :ok = TicketTransition.write_marker("3182", :add, "feature:history", writer: :history_label_backfill, tracker: Tracker)
+
+    assert {:ok, %{status: 200}} =
+             TicketTransition.with_writer(:history_label_backfill, fn ->
+               Transport.default_request_fun(%{
+                 method: :post,
+                 url: "https://api.github.com/repos/queue/cost/labels",
+                 token: "test-token",
+                 body: %{"name" => "feature:history"}
+               })
+             end)
+
+    assert Process.get(:aiur_ticket_writer) == nil
+    callers = Map.new(Quota.snapshot(quota).callers, &{&1.caller, &1.calls})
+    assert callers == %{"history_label_backfill_post" => 1, "history_label_backfill_ensure" => 1}
+    assert :ok = Quota.flush_request_log(quota)
+    rows = path |> File.read!() |> String.split("\n", trim: true) |> Enum.map(&String.split(&1, "\t"))
+    assert Enum.count(rows, &(Enum.at(&1, 3) == "history_label_backfill_post" and Enum.at(&1, 4) == "post")) == 1
+    assert Enum.count(rows, &(Enum.at(&1, 3) == "history_label_backfill_ensure" and Enum.at(&1, 4) == "post")) == 1
   end
 end

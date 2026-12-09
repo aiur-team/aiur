@@ -3,7 +3,7 @@ defmodule Aiur.Orchestrator.RetryEngine.PollFailure do
 
   require Logger
 
-  alias Aiur.Alerts
+  alias Aiur.AgentRunner.GitHubOutage
   alias Aiur.Config
   alias Aiur.GitHub.Client, as: GitHubClient
   alias Aiur.GitHub.Config, as: GitHubConfig
@@ -12,6 +12,7 @@ defmodule Aiur.Orchestrator.RetryEngine.PollFailure do
   alias Aiur.Orchestrator.RetryEngine.Exhaustion
   alias Aiur.Orchestrator.RetryEngine.Scheduling
   alias Aiur.Orchestrator.State
+  alias Aiur.Signal
 
   @max_retry_poll_failures 3
 
@@ -50,6 +51,10 @@ defmodule Aiur.Orchestrator.RetryEngine.PollFailure do
   # `local_budget_hold_reason/1` is the single extraction shared with agent-exit
   # retry metadata, so a seconds-long hold can never exhaust a budget or stamp
   # `agent:error` (#2429).
+  def handle_retry_poll_failure(%State{} = state, issue_id, attempt, metadata, :tracker_task_timeout) do
+    Scheduling.schedule_issue_retry(state, issue_id, attempt, Map.merge(metadata, %{delay_type: :precondition, error: "retry poll timed out"}))
+  end
+
   def handle_retry_poll_failure(%State{} = state, issue_id, attempt, metadata, reason) do
     case local_budget_hold_reason(reason) do
       %{} = hold ->
@@ -62,6 +67,37 @@ defmodule Aiur.Orchestrator.RetryEngine.PollFailure do
 
   defp handle_generic_retry_poll_failure(%State{} = state, issue_id, attempt, metadata, reason) do
     identifier = metadata[:identifier] || issue_id
+
+    if GitHubOutage.retryable?(reason) do
+      handle_retryable_outage(state, issue_id, attempt, metadata, identifier, reason)
+    else
+      handle_counted_retry_poll_failure(state, issue_id, attempt, metadata, identifier, reason)
+    end
+  end
+
+  defp handle_retryable_outage(state, issue_id, attempt, metadata, identifier, reason) do
+    now_ms = metadata[:now_ms] || System.monotonic_time(:millisecond)
+    outage_since_ms = metadata[:outage_since_ms] || now_ms
+    outage_alerted? = metadata[:outage_alerted?] == true
+    outage_alerted? = GitHubOutage.maybe_alert(identifier, outage_since_ms, now_ms, outage_alerted?)
+
+    Scheduling.schedule_issue_retry(
+      state,
+      issue_id,
+      attempt,
+      Map.merge(metadata, %{
+        delay_type: :github_outage,
+        error: "retry poll GitHub outage: #{inspect(reason)}",
+        retry_poll_failures: 0,
+        outage_since_ms: outage_since_ms,
+        outage_alerted?: outage_alerted?,
+        outage_attempt: Map.get(metadata, :outage_attempt, 0) + 1
+      })
+    )
+  end
+
+  @doc false
+  defp handle_counted_retry_poll_failure(state, issue_id, attempt, metadata, identifier, reason) do
     retry_poll_failures = Scheduling.normalize_retry_poll_failures(metadata[:retry_poll_failures]) + 1
 
     Logger.warning(
@@ -134,32 +170,7 @@ defmodule Aiur.Orchestrator.RetryEngine.PollFailure do
   #     surfaces when the held request is the preflight probe itself.
   @doc false
   @spec local_budget_hold_reason(term()) :: map() | nil
-  def local_budget_hold_reason({:aiur, :locally_held, hold}) when is_map(hold), do: hold
-  def local_budget_hold_reason({:github, :local_hold, %{hold: hold}}) when is_map(hold), do: hold
-
-  def local_budget_hold_reason({:github, :local_hold, %{reason: {:aiur, :locally_held, hold}}}) when is_map(hold),
-    do: hold
-
-  def local_budget_hold_reason({:github, :transport, %{reason: {:aiur, :locally_held, hold}}}) when is_map(hold), do: hold
-
-  def local_budget_hold_reason({:workspace_github_connectivity_failed, _workspace, inner}),
-    do: local_budget_hold_reason(inner)
-
-  def local_budget_hold_reason({:github_auth_preflight_failed, %{classification: :local_hold} = diagnostic}),
-    do: local_budget_hold_reason(Map.get(diagnostic, :detail))
-
-  def local_budget_hold_reason(%{hold: hold}) when is_map(hold), do: hold
-  def local_budget_hold_reason(%{reason: {:aiur, :locally_held, hold}}) when is_map(hold), do: hold
-  def local_budget_hold_reason(:github_budget_broker_timeout), do: %{reason: :github_budget_broker_timeout}
-  def local_budget_hold_reason(%{reason: :github_budget_broker_timeout} = detail), do: detail
-
-  def local_budget_hold_reason({:github, classification, %{reason: :github_budget_broker_timeout} = detail})
-      when classification in [:timeout, :local_hold], do: detail
-
-  def local_budget_hold_reason({:github_auth_preflight_failed, %{classification: :timeout, detail: detail}}),
-    do: local_budget_hold_reason(detail)
-
-  def local_budget_hold_reason(_reason), do: nil
+  defdelegate local_budget_hold_reason(reason), to: Aiur.LocalBudgetHold, as: :reason
 
   @doc false
   @spec local_budget_reset_delay(map()) :: non_neg_integer()
@@ -178,7 +189,7 @@ defmodule Aiur.Orchestrator.RetryEngine.PollFailure do
     recovery = claim_recovery_message(auto_reclaim)
 
     message =
-      "Released claim for ticket=#{identifier} agent=#{metadata[:worker_host] || identifier} after #{@max_retry_poll_failures} tracker failures " <>
+      "Released claim for ticket=#{identifier} agent=#{metadata[:worker_host] || identifier} after #{failures(reason_code, attempt)} " <>
         "(reason=#{reason_code}, credential=#{credential_identity()}#{claim_release_detail_suffix(details)}). #{recovery}"
 
     Logger.error(
@@ -186,7 +197,7 @@ defmodule Aiur.Orchestrator.RetryEngine.PollFailure do
         "max_retry_poll_failures=#{@max_retry_poll_failures} reason=#{reason_code} tracker_error=#{inspect(reason)}"
     )
 
-    Alerts.emit_custom(
+    Signal.agent_alert(
       "orchestrator.claim_released",
       message,
       issue: identifier,
@@ -198,7 +209,18 @@ defmodule Aiur.Orchestrator.RetryEngine.PollFailure do
   end
 
   defp claim_release_reason({:github, :rate_limited, details}) when is_map(details), do: {:rate_limit_exhausted, details}
+
+  defp claim_release_reason({:workspace_hook_timeout, "before_run", timeout_ms}) when is_integer(timeout_ms),
+    do: {:workspace_hook_timeout, %{hook: "before_run", timeout_ms: timeout_ms}}
+
+  # An agent run that failed every attempt is not a tracker failure; naming it
+  # one sent operators looking at GitHub for a provider or agent fault.
+  defp claim_release_reason({%{__exception__: true}, stacktrace}) when is_list(stacktrace), do: {:agent_retry_exhausted, %{}}
+  defp claim_release_reason("agent exited: " <> _detail), do: {:agent_retry_exhausted, %{}}
   defp claim_release_reason(_reason), do: {:tracker_retry_exhausted, %{}}
+
+  defp failures(:agent_retry_exhausted, attempt), do: "#{attempt} failed agent attempts"
+  defp failures(_reason_code, _attempt), do: "#{@max_retry_poll_failures} tracker failures"
 
   @doc false
   @spec recovery_delay_options(term()) :: keyword()

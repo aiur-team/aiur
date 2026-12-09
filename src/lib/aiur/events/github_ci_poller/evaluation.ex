@@ -7,7 +7,7 @@ defmodule Aiur.Events.GithubCIPoller.Evaluation do
   map. It makes no request and writes no state.
   """
 
-  alias Aiur.Events.GithubCIPoller.RequiredVerdict
+  alias Aiur.Events.GithubCIPoller.{CancelledRun, RequiredVerdict}
 
   @successful_conclusions ~w(success neutral skipped)
   @failed_statuses ~w(error failure)
@@ -42,41 +42,172 @@ defmodule Aiur.Events.GithubCIPoller.Evaluation do
         true -> {:pending, :ci_not_observed}
       end
 
-    evaluation(classification, failed_checks)
+    classification
+    |> evaluation(failed_checks)
+    |> Map.put(:check_runs, check_runs)
+  end
+
+  # A failure that started before the PR's last reopen describes a run the
+  # reopen superseded, not the current CI state (#4672). Only the batch carries
+  # the reopen time; without one the verdict stands.
+  @doc false
+  @spec ignore_stale_failures(map(), [map()], map(), map()) :: map()
+  def ignore_stale_failures(%{decision: :failed} = result, check_runs, commit_status, pr) do
+    with reopened_at when is_integer(reopened_at) <- timestamp_seconds(Map.get(pr, "reopened_at")),
+         failures when failures != [] <- stale_failure_evidence(check_runs, commit_status),
+         true <- Enum.all?(failures, &(&1 != nil and &1 < reopened_at)) do
+      %{decision: :pending, pending_reason: :stale_ci_evidence, failures: []}
+    else
+      _other -> result
+    end
+  end
+
+  def ignore_stale_failures(result, _check_runs, _commit_status, _pr), do: result
+
+  defp stale_failure_evidence(check_runs, commit_status) do
+    check_times =
+      check_runs
+      |> blocking_check_runs()
+      |> latest_check_runs_per_workflow_and_name()
+      |> Enum.filter(
+        &(Map.get(&1, "status") == "completed" and
+            Map.get(&1, "conclusion") in @failed_conclusions)
+      )
+      |> Enum.map(&failure_evidence_timestamp/1)
+
+    status_times =
+      commit_status
+      |> Map.get("statuses", [])
+      |> Enum.filter(&(Map.get(&1, "state") in @failed_statuses))
+      |> Enum.map(&failure_evidence_timestamp/1)
+
+    check_times ++ status_times
+  end
+
+  defp failure_evidence_timestamp(evidence) do
+    timestamp_seconds(
+      Map.get(evidence, "started_at") || Map.get(evidence, "created_at") ||
+        get_in(evidence, ["check_suite", "created_at"])
+    )
   end
 
   # Callers reach this only after reading the head sha, so its absence is a bug.
   @doc false
   @spec enforce_required_checks(map(), [map()], map(), map(), keyword()) :: map()
-  def enforce_required_checks(result, check_runs, commit_status, %{"head" => %{"sha" => head_sha}} = pr, opts) do
-    runs = check_runs |> blocking_check_runs() |> latest_check_runs_per_workflow_and_name()
+  def enforce_required_checks(
+        result,
+        check_runs,
+        commit_status,
+        %{"head" => %{"sha" => head_sha}} = pr,
+        opts
+      ) do
+    all_runs = blocking_check_runs(check_runs)
+    runs = latest_check_runs_per_workflow_and_name(all_runs)
 
-    result |> RequiredVerdict.settle(runs, head_sha, opts) |> enforce_passed(runs, commit_status, pr, opts)
+    settled = RequiredVerdict.settle(result, all_runs, head_sha, opts)
+
+    if settled[:pending_reason] == :required_checks_unavailable or
+         (settled[:pending_reason] == :ci_cancelled and
+            (result.failures == [] or RequiredVerdict.required_failure?(result.failures, opts) or CancelledRun.cancelled?(%{"event" => "pull_request"}, runs))) do
+      settled
+    else
+      settled
+      |> enforce_queue_state(pr)
+      |> enforce_passed(runs, commit_status, pr, opts)
+    end
   end
 
   # A skipped draft job satisfies GitHub's check state but never proves the full suite ran.
   defp enforce_passed(%{decision: :passed} = result, runs, commit_status, pr, opts) do
     draft? = Map.get(merge_queue_observation(pr), :draft?, pr_draft?(pr))
+    queue = merge_queue_observation(pr)
 
-    case {draft?, Keyword.fetch!(opts, :required_checks)} do
-      {true, _} ->
+    case {draft?, approved_queue_entry?(queue), Keyword.fetch!(opts, :required_checks)} do
+      {true, _, _} ->
         Map.merge(result, %{decision: :pending, pending_reason: :draft_pull_request})
 
-      {false, {:ok, required}} ->
+      {false, true, _} ->
+        Map.merge(result, %{decision: :pending, pending_reason: :merge_queue})
+
+      {false, false, {:ok, required}} ->
         statuses = Map.get(commit_status, "statuses", [])
 
         if Enum.all?(required, &RequiredVerdict.passed?(&1, runs, statuses)) do
           result
         else
-          Map.merge(result, %{decision: :pending, pending_reason: :required_checks_incomplete})
+          settle_unpassed_required(result, required, runs, statuses)
         end
 
-      {false, {:error, reason}} ->
-        Map.merge(result, %{decision: :pending, pending_reason: :required_checks_unavailable, error: reason})
+      {false, false, {:error, reason}} ->
+        Map.merge(result, %{
+          decision: :pending,
+          pending_reason: :required_checks_unavailable,
+          error: reason
+        })
     end
   end
 
   defp enforce_passed(result, _runs, _statuses, _pr, _opts), do: result
+
+  # Every check run is complete here, so a required check that finished skipped
+  # (or otherwise unsuccessful) can never pass: it fails the head (#8749).
+  defp settle_unpassed_required(result, required, runs, statuses) do
+    case RequiredVerdict.finished_unpassed(required, runs, statuses) do
+      [] -> Map.merge(result, %{decision: :pending, pending_reason: :required_checks_incomplete})
+      failures -> Map.merge(result, %{decision: :failed, failures: failures})
+    end
+  end
+
+  @doc """
+  Decides a ready PR red once a required check has failed, without waiting for
+  the slower checks still running on the same head. The result keeps
+  `checks_incomplete: true` so callers that need the finished run (a rerun of
+  a flake, a ticket that is not waiting on CI) can put it back with
+  `await_remaining_checks/1`.
+  """
+  @spec fail_fast(map(), map(), keyword()) :: map()
+  def fail_fast(%{decision: :pending, pending_reason: :check_runs_incomplete, failures: [_ | _] = failures} = result, pr, opts) do
+    if ready_pr?(pr) and RequiredVerdict.required_failure?(failures, opts) do
+      result |> Map.delete(:pending_reason) |> Map.merge(%{decision: :failed, checks_incomplete: true})
+    else
+      result
+    end
+  end
+
+  def fail_fast(result, _pr, _opts), do: result
+
+  @doc "Puts an early failure back to waiting for the checks still running."
+  @spec await_remaining_checks(map()) :: map()
+  def await_remaining_checks(%{checks_incomplete: true} = result),
+    do: result |> Map.delete(:checks_incomplete) |> Map.merge(%{decision: :pending, pending_reason: :check_runs_incomplete})
+
+  def await_remaining_checks(result), do: result
+
+  defp ready_pr?(pr) do
+    case Map.get(merge_queue_observation(pr), :draft?) do
+      draft? when is_boolean(draft?) -> not draft?
+      _ -> Map.get(pr, "draft", Map.get(pr, "isDraft")) == false
+    end
+  end
+
+  defp enforce_queue_state(result, pr) do
+    if unmergeable_queue_entry?(merge_queue_observation(pr)) do
+      Map.merge(result, %{
+        decision: :failed,
+        pending_reason: :merge_queue_failed,
+        failures: [%{name: "merge queue", kind: "merge_queue", result: "UNMERGEABLE"}]
+      })
+    else
+      result
+    end
+  end
+
+  defp approved_queue_entry?(%{review_decision: "APPROVED", auto_merge_request: %{}}), do: true
+  defp approved_queue_entry?(%{review_decision: "APPROVED", merge_queue_entry: %{}}), do: true
+  defp approved_queue_entry?(_observation), do: false
+
+  defp unmergeable_queue_entry?(%{merge_queue_entry: %{"state" => "UNMERGEABLE"}}), do: true
+  defp unmergeable_queue_entry?(_observation), do: false
 
   # Carries the batch's merge-queue recovery observation (ready/approved/
   # mergeable/armed/queued) into the poll result so CiLifecycle can alert on a
@@ -107,9 +238,8 @@ defmodule Aiur.Events.GithubCIPoller.Evaluation do
   # failure is not a failure of the head — the current run is the verdict — so
   # the gate considers only the latest run per (workflow, name) (#2337 cause 4).
   #
-  # The workflow scope is `check_suite.id`: GitHub re-runs of the same workflow
-  # reuse the suite id, while different workflows (ci, website, streamdeck,
-  # netlify…) each own a distinct suite. Keying on name alone would collapse a
+  # Workflow identity comes from GitHub's workflow id when present; check suite
+  # identity is the fallback for non-Actions runs. Keying on name alone would collapse a
   # same-named job across workflows — ci.yml's `build` and
   # streamdeck-package.yml's `build` land on one head sha, and a failing
   # required `build` could be dropped by a later-starting green one from the
@@ -139,7 +269,9 @@ defmodule Aiur.Events.GithubCIPoller.Evaluation do
   # Keeps the newer run for a key when both a superseded and the current run of
   # the same workflow reported on the head sha.
   defp put_latest_check_run(latest, key, run, current) do
-    updated = if check_run_recency_key(run) >= check_run_recency_key(current), do: run, else: current
+    updated =
+      if check_run_recency_key(run) >= check_run_recency_key(current), do: run, else: current
+
     Map.put(latest, key, updated)
   end
 
@@ -149,9 +281,15 @@ defmodule Aiur.Events.GithubCIPoller.Evaluation do
   # check-runs read. Absent either, the run's own id scopes it so same-named
   # suite-less runs are never collapsed together.
   defp check_run_workflow(check_run) do
-    case Map.get(check_run, "check_suite_id") || get_in(check_run, ["check_suite", "id"]) do
-      id when not is_nil(id) -> {:suite, id}
-      _other -> {:run, Map.get(check_run, "id")}
+    case Map.get(check_run, "workflow_id") do
+      id when not is_nil(id) ->
+        {:workflow, id}
+
+      _ ->
+        case Map.get(check_run, "check_suite_id") || get_in(check_run, ["check_suite", "id"]) do
+          id when not is_nil(id) -> {:suite, id}
+          _ -> {:run, Map.get(check_run, "id")}
+        end
     end
   end
 
@@ -159,15 +297,14 @@ defmodule Aiur.Events.GithubCIPoller.Evaluation do
     Map.get(check_run, "started_at") || Map.get(check_run, "completed_at") || ""
   end
 
-  defp non_blocking_check?(check_run) do
-    case Map.get(check_run, "name") do
-      name when is_binary(name) ->
-        name |> String.trim() |> String.downcase() |> String.ends_with?("(non-blocking)")
+  defp non_blocking_check?(check_run), do: non_blocking_name?(Map.get(check_run, "name"))
 
-      _ ->
-        false
-    end
-  end
+  @doc "True for check names that CI marks with the `(non-blocking)` suffix."
+  @spec non_blocking_name?(term()) :: boolean()
+  def non_blocking_name?(name) when is_binary(name),
+    do: name |> String.trim() |> String.downcase() |> String.ends_with?("(non-blocking)")
+
+  def non_blocking_name?(_name), do: false
 
   defp blocking_check_runs(check_runs) do
     check_runs
@@ -184,7 +321,8 @@ defmodule Aiur.Events.GithubCIPoller.Evaluation do
   end
 
   @doc false
-  @spec enforce_base_repair_invalidation(map(), term(), String.t(), [map()], map(), keyword()) :: map()
+  @spec enforce_base_repair_invalidation(map(), term(), String.t(), [map()], map(), keyword()) ::
+          map()
   def enforce_base_repair_invalidation(result, target, head_sha, check_runs, commit_status, opts) do
     invalidations = Keyword.get(opts, :base_repair_invalidations, %{})
 
@@ -219,7 +357,8 @@ defmodule Aiur.Events.GithubCIPoller.Evaluation do
   end
 
   defp apply_base_repair_invalidation(result, check_runs, commit_status, repaired_at) do
-    if result.decision in [:passed, :failed] and post_repair_ci?(check_runs, commit_status, repaired_at) do
+    if result.decision in [:passed, :failed] and
+         post_repair_ci?(check_runs, commit_status, repaired_at) do
       Map.put(result, :base_repair_revalidated, true)
     else
       result
@@ -301,9 +440,15 @@ defmodule Aiur.Events.GithubCIPoller.Evaluation do
     output = Map.get(check, "output", %{})
 
     %{
+      id: Map.get(check, "id"),
       name: Map.get(check, "name") || Map.get(check, "context") || "unnamed check",
       kind: kind,
       result: result,
+      started_at: Map.get(check, "started_at"),
+      completed_at: Map.get(check, "completed_at"),
+      url:
+        Map.get(check, "details_url") || Map.get(check, "html_url") ||
+          Map.get(check, "target_url"),
       excerpt: Map.get(output, "summary") || Map.get(output, "text") || Map.get(check, "description")
     }
   end
@@ -318,10 +463,13 @@ defmodule Aiur.Events.GithubCIPoller.Evaluation do
   end
 
   defp incomplete_commit_statuses?(statuses) do
-    Enum.any?(statuses, fn status -> Map.get(status, "state") not in ["success" | @failed_statuses] end)
+    Enum.any?(statuses, fn status ->
+      Map.get(status, "state") not in ["success" | @failed_statuses]
+    end)
   end
 
-  defp incomplete_combined_status?(%{"state" => state, "statuses" => [_ | _]}) when is_binary(state) do
+  defp incomplete_combined_status?(%{"state" => state, "statuses" => [_ | _]})
+       when is_binary(state) do
     state not in ["success" | @failed_statuses]
   end
 
@@ -331,5 +479,6 @@ defmodule Aiur.Events.GithubCIPoller.Evaluation do
        when is_binary(state) and state != "",
        do: check_runs != [] or statuses != [] or state in ["success" | @failed_statuses]
 
-  defp observed_ci_signal?(check_runs, statuses, _commit_status), do: check_runs != [] or statuses != []
+  defp observed_ci_signal?(check_runs, statuses, _commit_status),
+    do: check_runs != [] or statuses != []
 end

@@ -1,0 +1,15 @@
+{
+  "reminder": "Operating aiur? Load the `aiur-run` skill first. (Ticket workers load `aiur-agent`.)",
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "if [ -z \"${AIUR_AGENT_WORKSPACE+x}\" ]; then printf '%s\\n' 'Operating aiur? Load the `aiur-run` skill first. (Ticket workers load `aiur-agent`.)'; fi"
+          }
+        ]
+      }
+    ]
+  }
+}

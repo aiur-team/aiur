@@ -1,9 +1,13 @@
 defmodule Aiur.ExecutorListenerTest do
   use Aiur.TestSupport
 
+  import ExUnit.CaptureLog
+
   alias Aiur.Decision
-  alias Aiur.Events.Exchange
+  alias Aiur.Events.{Exchange, TopicExchange}
+  alias Aiur.Executor.Claims
   alias Aiur.Executor.StatePaths
+  alias Aiur.ExecutorAttention.DeferredWait
   alias Aiur.ExecutorBindings
   alias Aiur.ExecutorEvents
   alias Aiur.ExecutorListener
@@ -12,6 +16,26 @@ defmodule Aiur.ExecutorListenerTest do
 
   @listener_name Aiur.ExecutorListener.Test
   @inbox_name Aiur.ExecutorWakeInbox.ListenerTest
+
+  # Holds the listener inside each Command alert until the test releases it, so
+  # a test controls how long delivery takes instead of racing it (#4633).
+  defmodule GatedAlertSink do
+    @moduledoc false
+    def emit_system(topic, opts), do: Aiur.Alerts.emit_system(topic, opts)
+
+    # A released alert skips the real alert I/O: the test asserts wakes, not alerts.
+    def emit_custom("executor.command." <> _kind = topic, _message, _opts) do
+      send(Aiur.ExecutorListenerTest, {:alert_gate, self(), topic})
+
+      receive do
+        :release -> :ok
+      after
+        10_000 -> raise "GatedAlertSink was never released for #{topic}"
+      end
+    end
+
+    def emit_custom(topic, message, opts), do: Aiur.Alerts.emit_custom(topic, message, opts)
+  end
 
   setup do
     # The listener reads/writes its durable watermark under the per-test log
@@ -49,6 +73,7 @@ defmodule Aiur.ExecutorListenerTest do
       version: 1,
       ticket: %{identifier: "1380", title: "Executor events", url: nil},
       source: %{agent_id: "agent-1", session_id: "session-1", event_id: nil},
+      requester: %{kind: :executor},
       authority: :human_required,
       urgency: :normal,
       blocking: false,
@@ -99,8 +124,7 @@ defmodule Aiur.ExecutorListenerTest do
     :ok = Exchange.subscribe("executor.command.requested")
     pid = start_listener(resubscribe_interval_ms: :infinity)
 
-    first = command_decision("dec-gap-first")
-    assert {:ok, first_id, 1} = ExecutorEvents.publish_requested(first)
+    assert {:ok, first_id, first_count} = ExecutorEvents.publish_requested(command_decision("dec-gap-first"))
     assert_receive {:event, %{"topic" => "executor.command.requested", "message" => first_message}}, 1000
     assert first_message =~ "dec-gap-first"
     assert :sys.get_state(pid).watermark >= first_id
@@ -108,13 +132,14 @@ defmodule Aiur.ExecutorListenerTest do
 
     # Simulate the Exchange being restarted by the supervisor: its fresh
     # binding table no longer has this listener's row. The Command below is
-    # synchronously proven to have no live subscriber during that real gap.
-    table = :persistent_term.get({{Aiur.Events.Exchange, :table}, Aiur.Events.Exchange})
+    # synchronously proven to lose this listener during that real gap.
+    table = :persistent_term.get({{TopicExchange, :table}, Exchange})
     :ets.match_delete(table, {:_, pid, :_})
     assert ExecutorListener.alive?(@listener_name) == false
 
     second = command_decision("dec-gap-second")
-    assert {:ok, second_id, 0} = ExecutorEvents.publish_requested(second)
+    assert {:ok, second_id, second_count} = ExecutorEvents.publish_requested(second)
+    assert second_count == first_count - 1
     refute_received {:event, %{"topic" => "executor.command.requested"}}
 
     # Drive the next re-subscribe tick and use the state read as a mailbox
@@ -203,13 +228,14 @@ defmodule Aiur.ExecutorListenerTest do
     start_supervised!({ExecutorWakeInbox, name: @inbox_name, debounce_ms: 10})
     id = System.unique_integer([:positive])
     ticket = Integer.to_string(System.unique_integer([:positive]))
-    topic = "ticket.#{ticket}.pr.opened"
+    topic = "ticket.#{ticket}.pr.parked_ready"
     start_listener(inbox: @inbox_name, patterns: [topic], reconcile?: false)
 
     Exchange.publish(topic, %{
       id: id,
       topic: topic,
-      action: "opened",
+      action: "parked_ready",
+      needs_attention: true,
       pr: %{"number" => 2030, "draft" => false, "head" => %{"sha" => String.duplicate("a", 40)}}
     })
 
@@ -219,8 +245,8 @@ defmodule Aiur.ExecutorListenerTest do
   end
 
   test "system dispatch transitions become identifier-only wakes" do
-    start_supervised!({ExecutorWakeInbox, name: @inbox_name, debounce_ms: 10})
-    start_listener(inbox: @inbox_name, patterns: ["system.dispatch.capacity_starved"], reconcile?: false)
+    inbox = start_supervised!({ExecutorWakeInbox, name: @inbox_name, debounce_ms: 10})
+    listener = start_listener(inbox: @inbox_name, patterns: ["system.dispatch.capacity_starved"], reconcile?: false)
 
     Exchange.publish("system.dispatch.capacity_starved", %{
       id: System.unique_integer([:positive]),
@@ -229,16 +255,19 @@ defmodule Aiur.ExecutorListenerTest do
       needs_attention: true
     })
 
-    assert {:ok,
-            [
-              %{
-                "topic" => "system.dispatch.capacity_starved",
-                "topic_class" => "system.dispatch.capacity_starved",
-                "ticket" => nil,
-                "needs_attention" => true
-              }
-            ]} = ExecutorWakeInbox.wait(500, @inbox_name)
+    :sys.get_state(listener)
+    send(inbox, :flush)
 
+    assert [
+             %{
+               "topic" => "system.dispatch.capacity_starved",
+               "topic_class" => "system.dispatch.capacity_starved",
+               "ticket" => nil,
+               "needs_attention" => true
+             } = wake
+           ] = ExecutorWakeInbox.pending(@inbox_name)
+
+    refute Map.has_key?(wake, "message")
     assert watermark() == nil
   end
 
@@ -254,7 +283,7 @@ defmodule Aiur.ExecutorListenerTest do
     pid = start_listener(patterns: patterns, reconcile?: false, resubscribe_interval_ms: 60_000)
     refute_receive {:health_alert, _, _, _}, 50
 
-    table = :persistent_term.get({{Aiur.Events.Exchange, :table}, Aiur.Events.Exchange})
+    table = :persistent_term.get({{TopicExchange, :table}, Exchange})
     :ets.match_delete(table, {"ticket.*.pr.opened", pid, :_})
     assert ExecutorListener.bindings(@listener_name) == ["executor.#"]
 
@@ -305,6 +334,149 @@ defmodule Aiur.ExecutorListenerTest do
     assert replayed_message =~ "dec-restart-second"
     refute_receive {:event, %{"topic" => "executor.command.requested"}}, 200
     assert eventually(fn -> is_integer(watermark()) and watermark() >= second_id end)
+  end
+
+  # #4567: dec_2043ed93d73bbe63 on #3141 came from a codex agent through
+  # DecisionStore.request, which journals only `executor.decision.requested`.
+  # That path wrote no wake, so the Executor never heard of the Decision.
+  test "each agent Command wakes the Executor once and an optional Executor request does not" do
+    :ok = Aiur.TestSupport.ensure_id_generator_running()
+    dir = Aiur.TestSupport.tmp_root!("aiur-decision-wake")
+
+    Process.register(self(), __MODULE__)
+    signal = Application.get_env(:aiur, :signal)
+    on_exit(fn -> Application.put_env(:aiur, :signal, signal) end)
+    Application.put_env(:aiur, :signal, Keyword.put(signal, :alert_sink, GatedAlertSink))
+
+    suffix = System.unique_integer([:positive])
+    ticket_identifier = "listener-wake-#{suffix}"
+
+    start_supervised!({ExecutorWakeInbox, name: @inbox_name, debounce_ms: :timer.minutes(1)})
+
+    listener_opts = [inbox: @inbox_name, patterns: ["executor.#"], resubscribe_interval_ms: :infinity, escalation_interval_ms: :infinity]
+    listener = start_listener(listener_opts)
+
+    store =
+      start_supervised!({Aiur.DecisionStore, name: nil, state_dir: dir, filesystem_sync_fun: fn -> :ok end, executor_request_publisher: &Aiur.ExecutorEvents.publish_requested/1})
+
+    context = [ticket: %{identifier: ticket_identifier, title: "Renderer", url: nil}, source: %{agent_id: "codex", session_id: "s-1", event_id: nil}]
+
+    request = fn question, blocking, opts ->
+      payload = %{"question" => question, "blocking" => blocking, "authority" => "human_required", "source_id" => question}
+      assert {:ok, %{status: :accepted, decision: decision}} = Aiur.DecisionStoreCase.request(store, payload, context ++ opts)
+      decision
+    end
+
+    optional = request.("Defer the preview?", false, [])
+    decision = request.("Defer composed mobile pixels?", true, [])
+    request.("Review the updated renderer?", false, requester: %{kind: :executor, executor_id: "test"}, origin: :executor_cli)
+    second_optional = request.("Keep the original palette?", false, [])
+
+    assert_receive {:alert_gate, gate, "executor.command.requested"}, 5_000
+    assert :timeout = ExecutorWakeInbox.wait(0, @inbox_name)
+    send(gate, :release)
+
+    for _request <- 1..2 do
+      assert_receive {:alert_gate, gate, "executor.command.requested"}, 5_000
+      send(gate, :release)
+    end
+
+    assert_receive {:alert_gate, gate, "executor.command.requested"}, 5_000
+    before_last_request = watermark()
+    send(gate, :release)
+
+    # Flush all four requests in one coalescing window after the listener processes them.
+    assert is_map(:sys.get_state(listener))
+    assert {:ok, [first, wake, second] = wakes} = ExecutorWakeInbox.wait(0, @inbox_name)
+    optional_topic = "ticket.#{ticket_identifier}.agent.command.requested"
+
+    for {record, command} <- [{first, optional}, {second, second_optional}] do
+      assert %{"topic" => ^optional_topic, "ticket" => ^ticket_identifier, "blocking" => false, "count" => 1} = record
+      assert record["decision_id"] == command.decision_id
+    end
+
+    assert ExUnit.CaptureIO.capture_io(fn -> DeferredWait.print_wakes([first], false, :owner, false) end) =~
+             "decision=#{optional.decision_id} blocking=false"
+
+    wake_topic = "ticket.#{ticket_identifier}.agent.attention.operator-decision"
+
+    assert %{
+             "topic" => ^wake_topic,
+             "ticket" => ^ticket_identifier,
+             "needs_attention" => true,
+             "escalation" => "created",
+             "question" => "Defer composed mobile pixels?",
+             "count" => 1
+           } = wake
+
+    assert wake["decision_id"] == decision.decision_id
+
+    # Simulate a restart after the inbox persisted the last wake, with the
+    # listener watermark still on the preceding request.
+    assert {:ok, _claim} = Claims.claim("command-wake-test")
+    assert :ok = ExecutorWakeInbox.acknowledge_as("command-wake-test", wakes, @inbox_name)
+    assert :ok = stop_supervised(ExecutorListener)
+    assert is_integer(before_last_request)
+    assert :ok = JsonStore.write!(watermark_path(), %{"last_seen_event_id" => before_last_request})
+    Application.put_env(:aiur, :executor_command_alerts?, false)
+    offline = request.("Publish the preview screenshot?", false, [])
+    start_listener(listener_opts)
+    assert {:ok, [%{"topic" => ^optional_topic, "blocking" => false} = offline_wake]} = ExecutorWakeInbox.wait(0, @inbox_name)
+    assert offline_wake["decision_id"] == offline.decision_id
+  end
+
+  # #4575 review: a ladder fault must not crash the process that holds the Executor bindings.
+  describe "decision escalation faults" do
+    test "a raising decision store leaves the listener alive and bound" do
+      assert_survives(decisions_fun: fn -> raise "decision store exploded" end)
+    end
+
+    test "an exiting gate count leaves the listener alive and bound" do
+      {:ok, decision} =
+        Aiur.DecisionValidation.normalize(
+          %{
+            "question" => "Defer composed pixels?",
+            "blocking" => true,
+            "authority" => "human_required",
+            "context" => %{"authority_basis" => "security"},
+            "source_id" => "aged"
+          },
+          ticket: %{identifier: "3141", title: "Renderer", url: nil},
+          source: %{agent_id: "codex", session_id: "s-1", event_id: nil},
+          now: DateTime.add(DateTime.utc_now(), -20 * 60, :second)
+        )
+
+      assert_survives(
+        decisions_fun: fn -> {:ok, [decision]} end,
+        gates_fun: fn _ticket -> exit(:hints_down) end,
+        condition_states_fun: fn topics -> Map.new(topics, &{&1, :unknown}) end
+      )
+    end
+
+    test "the escalation timer re-arms after each pass" do
+      test_pid = self()
+      decisions_fun = fn -> send(test_pid, :escalation_pass) && {:ok, []} end
+      start_listener(escalation_interval_ms: 10, escalation: [decisions_fun: decisions_fun])
+
+      assert_receive :escalation_pass, 1_000
+      assert_receive :escalation_pass, 1_000
+    end
+  end
+
+  defp assert_survives(escalation) do
+    pid = start_listener(escalation_interval_ms: :infinity, escalation: escalation)
+    bindings = ExecutorListener.bindings(@listener_name)
+    assert "executor.#" in bindings
+
+    log =
+      capture_log(fn ->
+        send(pid, :escalate)
+        assert ExecutorListener.backstop(@listener_name) == :ok
+      end)
+
+    assert log =~ "Decision escalation failed"
+    assert Process.alive?(pid)
+    assert ExecutorListener.bindings(@listener_name) == bindings
   end
 
   defp eventually(fun, attempts \\ 100)

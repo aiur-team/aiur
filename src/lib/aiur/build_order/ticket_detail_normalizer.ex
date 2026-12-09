@@ -28,7 +28,7 @@ defmodule Aiur.BuildOrder.TicketDetail.Normalizer do
          {:ok, body} <- required_body(raw_issue),
          {:ok, description} <- description(body, description_limit(opts)),
          {:ok, url} <- configured_issue_url(raw_issue["html_url"], identity),
-         {:ok, destinations} <- DestinationNormalizer.normalize(url, identity, Keyword.get(opts, :relationships)),
+         {:ok, destinations} <- destinations(url, identity, opts),
          {:ok, lifecycle} <- required_lifecycle(raw_issue),
          {:ok, created_at} <- timestamp(raw_issue["created_at"]),
          {:ok, updated_at} <- timestamp(raw_issue["updated_at"]),
@@ -38,6 +38,7 @@ defmodule Aiur.BuildOrder.TicketDetail.Normalizer do
          identity: identity,
          title: title,
          description: description,
+         author_login: author_login(raw_issue["user"]),
          lifecycle: lifecycle,
          url: url,
          destinations: destinations,
@@ -74,6 +75,13 @@ defmodule Aiur.BuildOrder.TicketDetail.Normalizer do
   def failure_from({:github, _kind, _detail}), do: %Failure{kind: :transport}
   def failure_from(:invalid_github_issue_response), do: %Failure{kind: :schema}
   def failure_from(_reason), do: %Failure{kind: :transport}
+
+  defp destinations(url, identity, opts) do
+    case Keyword.get(opts, :relationships) do
+      :unobserved -> {:ok, nil}
+      data -> DestinationNormalizer.normalize(url, identity, data)
+    end
+  end
 
   defp issue_response?(%{"pull_request" => pull_request}) when not is_nil(pull_request), do: :schema
   defp issue_response?(_raw_issue), do: :ok
@@ -123,6 +131,12 @@ defmodule Aiur.BuildOrder.TicketDetail.Normalizer do
   end
 
   defp title(_value), do: {:error, %Failure{kind: :validation}}
+
+  defp author_login(%{"login" => login}) when is_binary(login),
+    do: if(Regex.match?(~r/\A[A-Za-z0-9][A-Za-z0-9-]{0,38}(?:\[bot\])?\z/, login), do: login)
+
+  defp author_login(_user), do: nil
+
   defp description(nil, _max_bytes), do: {:ok, nil}
   defp description("", _max_bytes), do: {:ok, nil}
 

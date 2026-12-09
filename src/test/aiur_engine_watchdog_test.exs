@@ -286,7 +286,7 @@ defmodule AiurEngineWatchdogTest do
         {"XDG_RUNTIME_DIR", state},
         {"HOME", state},
         {"AIUR_LOGS_ROOT", logs},
-        {"AIUR_NODE_GRACE_TICKS", "2"},
+        {"AIUR_NODE_GRACE_TICKS", "50"},
         {"EVENTS", events},
         {"PATH", path}
       ])

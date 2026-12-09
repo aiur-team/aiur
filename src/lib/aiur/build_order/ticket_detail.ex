@@ -8,7 +8,7 @@ defmodule Aiur.BuildOrder.TicketDetail do
   accepted.
   """
 
-  alias Aiur.BuildOrder.TicketDetail.{Failure, Normalizer, Repository, Snapshot}
+  alias Aiur.BuildOrder.TicketDetail.{CachedSnapshot, Failure, Normalizer, Repository, Snapshot, State}
   alias Aiur.TrackerIdentity
 
   @type result :: {:ok, Snapshot.t()} | {:error, Failure.t()}
@@ -48,6 +48,14 @@ defmodule Aiur.BuildOrder.TicketDetail do
   @spec fetchable_identity(TrackerIdentity.t(), keyword()) ::
           {:ok, TrackerIdentity.t(), TrackerIdentity.repository()} | {:error, Failure.t()}
   def fetchable_identity(identity, opts \\ []), do: Repository.fetchable_identity(identity, opts)
+
+  @doc "Reads a retained issue body without requesting GitHub data."
+  @spec cached(TrackerIdentity.t()) :: {:ok, State.t()} | {:error, Failure.t()}
+  defdelegate cached(identity), to: CachedSnapshot, as: :read
+
+  @doc "The shared resource key for a validated ticket identity."
+  @spec resource_key(TrackerIdentity.t()) :: Aiur.GitHub.Access.key() | nil
+  defdelegate resource_key(identity), to: CachedSnapshot, as: :key
 
   @spec snapshot(TrackerIdentity.t(), map(), keyword()) :: {:ok, Snapshot.t()} | {:error, Failure.t()}
   def snapshot(identity, raw_issue, opts \\ []), do: Normalizer.snapshot(identity, raw_issue, opts)
