@@ -11,7 +11,7 @@ defmodule AiurWeb.Build.Usage do
   import Aiur.BuildOrder.SourceFreshness, only: [ms: 1]
 
   @order [:claude, :codex, :kimi, :deepseek]
-  @logos [:claude, :codex, :kimi, :deepseek]
+  @logos [:claude, :codex, :kimi, :deepseek, :openrouter]
   @api_key_envs [
     openrouter: "OPENROUTER_API_KEY",
     openrouter_management: "OPENROUTER_MANAGEMENT_KEY",
@@ -189,16 +189,16 @@ defmodule AiurWeb.Build.Usage do
     openrouter =
       cond do
         :openrouter_management in keys -> [provider(card.(:openrouter), inputs, now)]
-        :openrouter in keys -> [%{row("OpenRouter") | mono: "O", none: true, unreadable: true, note: "Credits need OPENROUTER_MANAGEMENT_KEY"}]
+        :openrouter in keys -> [%{row("OpenRouter") | logo: "openrouter", none: true, unreadable: true, note: "Credits need OPENROUTER_MANAGEMENT_KEY"}]
         true -> []
       end
 
     deepseek = if :deepseek in keys, do: [provider(card.(:deepseek), inputs, now)], else: []
     # ponytail: a project key cannot read billing and nothing records OpenAI rate-limit headers; add the admin-key cost API when one is set.
     no_billing =
-      for {key, name, initials} <- [{:openai, "OpenAI", "O"}, {:moonshot, "Moonshot", "M"}, {:anthropic, "Anthropic", "A"}, {:gemini, "Gemini", "G"}],
+      for {key, name, logo, initials} <- [{:openai, "OpenAI", "openai", "O"}, {:moonshot, "Moonshot", nil, "M"}, {:anthropic, "Anthropic", nil, "A"}, {:gemini, "Gemini", nil, "G"}],
           key in keys,
-          do: %{row(name) | mono: initials, none: true, unreadable: true, note: "Usage is recorded per request; no account quota API is configured"}
+          do: %{row(name) | logo: logo, mono: initials, none: true, unreadable: true, note: "Usage is recorded per request; no account quota API is configured"}
 
     openrouter ++ deepseek ++ no_billing
   end
@@ -263,7 +263,8 @@ defmodule AiurWeb.Build.Usage do
 
   defp account_row(base, harness, accounts, now) do
     names = Enum.sort(Map.keys(accounts))
-    session = account_window(harness, accounts, names, "five_hour", "5h", now)
+    # #8772: no read login reports a five-hour window, so the provider has none to show; with no reading at all the row stays unknown.
+    session = if reports_window?(accounts, "five_hour") or not any_reading?(accounts), do: account_window(harness, accounts, names, "five_hour", "5h", now)
     weekly = account_window(harness, accounts, names, "seven_day", "7d", now)
 
     %{
@@ -328,6 +329,9 @@ defmodule AiurWeb.Build.Usage do
       states: Enum.map(names, &Atom.to_string(UsageReadings.freshness(accounts[&1], at)))
     }
   end
+
+  defp reports_window?(accounts, key), do: Enum.any?(Map.values(accounts), fn entry -> Enum.any?(get_in(entry, [:reading, :windows]) || [], &(&1.window == key)) end)
+  defp any_reading?(accounts), do: Enum.any?(Map.values(accounts), &(Map.get(&1, :reading) != nil))
 
   defp account_note(harness, name, %{reading: nil, reason: reason}) when reason != nil, do: UsageReadings.failure_text(name, reason, harness)
   defp account_note(_harness, _name, _entry), do: nil

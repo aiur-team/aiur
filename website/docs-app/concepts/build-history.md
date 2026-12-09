@@ -251,8 +251,10 @@ A provider with several logins (Claude `×2`) lists every one of them. The
 provider heading reads **worst N% left**, the lowest value any login reports.
 
 Each login gets one bar per window, with its own % left and reset, and a caption
-naming the account, window, freshness and age of its reading. The sidebar meters
-show the same bars.
+naming the account, window, freshness and age of its reading. When no read login
+reports a five-hour window, the provider has none and its five-hour bars are left
+out; the weekly bars stay. The sidebar meters show the same bars, each across the
+full width with its % left and caption underneath.
 
 A login with no reading in any window draws one **unknown** line after the
 others: **usage not readable** with the failure in its tooltip, or **not

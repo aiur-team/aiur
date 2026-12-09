@@ -27,7 +27,7 @@ defmodule AiurWeb.Build.UsageTest do
         netlify_usage: %{state: :ready, observed_at: now, fields: %{credits: %{estimated_remaining: 120}, account: %{plan_credits: 300}}}
       )
 
-    assert [_, %{name: "fal.ai", lines: [%{usd: "$24.50"}]}, %{name: "Netlify", lines: [%{acc: [40]}]}] =
+    assert [_, %{name: "fal.ai", logo: nil, lines: [%{usd: "$24.50"}]}, %{name: "Netlify", logo: "netlify", lines: [%{acc: [40]}]}] =
              block(I.inputs(%{provider_usage: observed})).apis
 
     absent = UsageAPIs.provider_usage_snapshot(now: now, fal_usage: {:error, :unconfigured}, netlify_usage: %{reason: :not_observed})
@@ -154,7 +154,11 @@ defmodule AiurWeb.Build.UsageTest do
       assert row.note =~ "no account quota API is configured"
     end
 
+    # #8772: rows with a shipped logo name it; the rest keep their mono letter.
+    assert Map.new(apis, &{&1.name, &1.logo}) |> Map.take(["OpenRouter", "OpenAI", "Moonshot"]) == %{"OpenRouter" => "openrouter", "OpenAI" => "openai", "Moonshot" => nil}
+
     [_, _, openrouter] = block(%{inputs | api_keys: [:openrouter]}).apis
+    assert openrouter.logo == "openrouter"
     assert openrouter.unreadable
     assert openrouter.note == "Credits need OPENROUTER_MANAGEMENT_KEY"
     assert openrouter.credits == nil
