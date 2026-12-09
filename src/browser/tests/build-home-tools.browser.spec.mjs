@@ -80,7 +80,7 @@ test('a live daemon lights the logo dot instead of the footer label (#8771)', as
   await page.evaluate(() => document.body.insertAdjacentHTML('afterbegin', '<span id="ax-daemon-dot" hidden></span>'))
   const dot = page.locator('#ax-daemon-dot')
   await page.evaluate(() => { m.ctx.snap = { daemon: { state: 'live' } }; m.fx.renderTools() })
-  await expect(dot).toBeVisible()
+  await expect(dot).toHaveJSProperty('hidden', false)
   await expect(dot).toHaveAttribute('title', 'Daemon live')
   await expect(page.locator('#bd-status .bd-daemon')).toHaveCount(0)
   await page.evaluate(() => {
@@ -90,8 +90,24 @@ test('a live daemon lights the logo dot instead of the footer label (#8771)', as
   await expect(page.locator('#bd-status .bd-daemon')).toHaveText('history held')
   await expect(page.locator('#bd-status .bd-daemon i')).toHaveCount(0)
   await page.evaluate(() => { m.ctx.snap = { daemon: { state: 'offline' } }; m.fx.renderTools() })
-  await expect(dot).toBeHidden()
+  await expect(dot).toHaveJSProperty('hidden', true)
   await expect(page.locator('#bd-status .bd-daemon.off')).toHaveText('Daemon offline')
+  // An open socket with an unread snapshot is up but not live: no dot, footer label kept.
+  await page.evaluate(() => { m.ctx.snap = { daemon: { state: 'unknown' } }; m.fx.renderTools() })
+  await expect(dot).toHaveJSProperty('hidden', true)
+  await expect(page.locator('#bd-status .bd-daemon')).toHaveText('Daemon up · unread')
+})
+test('a dropped socket puts the logo dot out and restores the unreachable label (#8771)', async ({ page }) => {
+  await page.evaluate(() => document.body.insertAdjacentHTML('afterbegin', '<span id="ax-daemon-dot" hidden></span>'))
+  const dot = page.locator('#ax-daemon-dot')
+  await page.evaluate(() => { m.ctx.snap = { daemon: { state: 'live' } }; m.fx.renderTools() })
+  await expect(dot).toHaveJSProperty('hidden', false)
+  await page.evaluate(() => hook.disconnected())
+  await expect(page.locator('#bd-status .bd-daemon.off')).toHaveText('Daemon unreachable')
+  await expect(dot).toHaveJSProperty('hidden', true)
+  await page.evaluate(() => hook.reconnected())
+  await expect(dot).toHaveJSProperty('hidden', false)
+  await expect(page.locator('#bd-status .bd-daemon')).toHaveCount(0)
 })
 test('loaded view activation keeps keyboard focus on its toolbar tab', async ({ page }) => {
   await page.evaluate(() => { m.S.loading = false })
@@ -146,6 +162,25 @@ test('phone footer shows the whole held note and keeps the status dot', async ({
   await expect(footer).toHaveAttribute('title', /open_tickets held by GitHub, read 47 h ago/)
   expect(await footer.evaluate(el => ({ fits: el.scrollWidth <= el.clientWidth && el.getBoundingClientRect().right <= innerWidth,
     dot: el.querySelector('i').getBoundingClientRect().width }))).toEqual({ fits: true, dot: 7 })
+})
+
+test('live navigation away from Build puts the logo dot out (#8771)', async ({ page }) => {
+  await page.context().setHTTPCredentials(dashboardCredentials)
+  await page.goto('/build-fixture/live')
+  await expect(page.locator('#build-root')).toHaveAttribute('data-build-generation', /\d+/)
+  await page.evaluate(async () => {
+    const { ctx, fx } = await import('/build-home/state.js')
+    ctx.snap = { ...ctx.snap, daemon: { state: 'live' } }; fx.renderStatus()
+  })
+  await expect(page.locator('#ax-daemon-dot')).toBeVisible()
+  await page.evaluate(() => { window.sameDocument = true })
+  await page.locator('.sidenav-nav a[href="/analytics"]').first().click()
+  await expect(page).toHaveURL(/\/analytics$/)
+  await expect(page.locator('#build-root')).toHaveCount(0)
+  // Same document: a live navigation. Regression guard: the join patch re-renders the dot hidden today, and this
+  // fails if `JS.ignore_attributes` ever starts carrying the Build page's `hidden=false` across the patch.
+  expect(await page.evaluate(() => window.sameDocument)).toBe(true)
+  await expect(page.locator('#ax-daemon-dot')).toBeHidden()
 })
 
 // Moved from the removed toolbar design-parity spec (#6061).
