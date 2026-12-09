@@ -31,6 +31,24 @@ defmodule AiurWeb.Build.UsageLoadTest do
 
   defp opts(path), do: [meter_source: MeterSource, durable_path: path, accounts_fun: fn -> %{} end, github_server: :absent_usage_github, elevenlabs_server: :absent_usage_elevenlabs]
 
+  test "every configured login gets a slot, read or not", %{path: path} do
+    Aiur.Accounts.UsageReadings.reset()
+    on_exit(&Aiur.Accounts.UsageReadings.reset/0)
+    workflow = Aiur.Workflow.workflow_file_path()
+    accounts = Jason.encode!(%{claude: ["read", "unread"], codex: ["work", "spare"]})
+    File.write!(workflow, String.replace(File.read!(workflow), "\nagent:\n", "\nagent:\n  accounts: #{accounts}\n"))
+    Aiur.WorkflowStore.force_reload()
+
+    for {harness, name} <- [{"claude", "read"}, {"codex", "work"}] do
+      Aiur.Accounts.UsageReadings.record(harness, name, {:ok, %{windows: []}}, I.now())
+    end
+
+    inputs = Usage.load(self(), Keyword.delete(opts(path), :accounts_fun))
+
+    assert %{"read" => %{reading: %{}}, "unread" => %{reading: nil, observed_at: nil}} = inputs.accounts
+    assert %{"work" => %{reading: %{}}, "spare" => %{reading: nil, observed_at: nil}} = inputs.codex_accounts
+  end
+
   test "U11 credential filter follows registry provider credentials", %{path: path} do
     before = System.get_env("DEEPSEEK_API_KEY")
     on_exit(fn -> if before, do: System.put_env("DEEPSEEK_API_KEY", before), else: System.delete_env("DEEPSEEK_API_KEY") end)

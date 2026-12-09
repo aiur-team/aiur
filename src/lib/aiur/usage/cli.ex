@@ -86,7 +86,7 @@ defmodule Aiur.Usage.CLI do
 
   defp account(row) do
     %{name: row.name, identity: row[:email], freshness: row[:freshness] || "unavailable", last_error: row[:last_error]}
-    |> Map.merge(Map.new([:remaining_percent, :weekly_percent, :five_hour_percent, :age_ms], &{&1, row[&1]}))
+    |> Map.merge(Map.new([:remaining_percent, :weekly_percent, :five_hour_percent, :weekly_resets_at, :five_hour_resets_at, :age_ms], &{&1, row[&1]}))
     |> Map.merge(Map.take(row, [:fix, :duplicate_of]))
     |> Aiur.JSONSafe.normalize()
   end
@@ -166,8 +166,8 @@ defmodule Aiur.Usage.CLI do
       "  " <> account["name"],
       account["identity"] || "identity unknown",
       percent(account["remaining_percent"], "left"),
-      "weekly " <> percent(account["weekly_percent"], "used"),
-      "5h " <> percent(account["five_hour_percent"], "used"),
+      "weekly " <> percent(account["weekly_percent"], "used") <> " (" <> reset(account["weekly_resets_at"]) <> ")",
+      "5h " <> percent(account["five_hour_percent"], "used") <> " (" <> reset(account["five_hour_resets_at"]) <> ")",
       account["freshness"],
       "age " <> short_age(account["age_ms"]),
       account["last_error"] && "last error " <> account["last_error"],
@@ -181,6 +181,17 @@ defmodule Aiur.Usage.CLI do
   # An account with no reading says so; it never prints as 0.
   defp percent(value, suffix) when is_number(value), do: "#{round(value)}% #{suffix}"
   defp percent(_value, suffix), do: "unknown #{suffix}"
+
+  defp reset(iso) when is_binary(iso) do
+    with {:ok, at, _offset} <- DateTime.from_iso8601(iso),
+         ms when ms > 0 <- DateTime.diff(at, DateTime.utc_now(), :millisecond) do
+      "resets in " <> short_age(ms)
+    else
+      _past_or_invalid -> "reset unknown"
+    end
+  end
+
+  defp reset(_missing), do: "reset unknown"
 
   defp short_age(ms) when is_integer(ms) and ms < 60_000, do: "#{div(ms, 1_000)}s"
   defp short_age(ms) when is_integer(ms) and ms < 3_600_000, do: "#{div(ms, 60_000)}m"
