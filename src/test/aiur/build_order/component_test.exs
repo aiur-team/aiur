@@ -265,7 +265,8 @@ defmodule Aiur.BuildOrder.ComponentTest do
           Aiur.Gateway.PlacementCache,
           Aiur.LocalMergeQueue,
           Aiur.TicketLedger.Monitor,
-          Aiur.Gateway.SnapshotCache
+          Aiur.Gateway.SnapshotCache,
+          Aiur.LandingWatch.BaseConflictNotice
         ]
 
     fence_socket =

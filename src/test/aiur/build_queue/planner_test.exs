@@ -160,7 +160,10 @@ defmodule Aiur.BuildQueue.PlannerTest do
 
   test "marker removal, closure, claims and saved overrides take precedence" do
     input = F.input() |> F.waiting() |> F.promoted()
-    assert {[%{state: :removed}], [{:dequeue, "1"}]} = input |> F.update_observation(labels: []) |> Planner.plan()
+    unmarked = F.update_observation(input, labels: [])
+    assert {[%{state: :unknown, reason: :marker_missing}], []} = Planner.plan(unmarked)
+    missed_before = %{unmarked | opts: Keyword.put(unmarked.opts, :marker_misses, %{"1" => unmarked.observations["1"].observed_at_ms - 1})}
+    assert {[%{state: :removed}], [{:dequeue, "1"}]} = Planner.plan(missed_before)
     # A failed closure read carries no labels; it must not dequeue the member (#4819).
     assert {[%{state: :unknown, reason: :observation_unavailable}], []} = input |> F.update_observation(open?: :unknown, labels: []) |> Planner.plan()
 
