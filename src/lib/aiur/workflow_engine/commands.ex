@@ -4,10 +4,13 @@ defmodule Aiur.WorkflowEngine.Commands do
   alias Aiur.Commands.WorkflowGate
   alias Aiur.{Decision, DecisionAnswer, DecisionStore}
 
-  @spec request(map(), map(), map(), [String.t()] | nil, GenServer.server()) :: {:ok, String.t()} | {:error, term()}
-  def request(ticket, attempt, gate, targets, store) do
+  # Stays under the Command's 20,000-character long-context limit.
+  @evidence_limit 19_000
+
+  @spec request(map(), map(), map(), [String.t()] | nil, map() | nil, GenServer.server()) :: {:ok, String.t()} | {:error, term()}
+  def request(ticket, attempt, gate, targets, evidence, store) do
     source_id = "workflow-gate:" <> attempt["id"]
-    context = Map.take(gate, ["authority_basis"])
+    context = gate |> Map.take(["authority_basis"]) |> put_evidence(evidence)
 
     payload = %{
       source_id: source_id,
@@ -18,6 +21,9 @@ defmodule Aiur.WorkflowEngine.Commands do
       blocking: false,
       options: [%{id: "approve", label: "Approve"} | return_options(targets)]
     }
+
+    # A delegated gate waits for the Executor; without the audience, routing hands it to the requester.
+    payload = if gate["authority"] == "supervisor_allowed", do: Map.put(payload, :audience, "executor"), else: payload
 
     case DecisionStore.request(payload, [ticket: ticket_context(ticket), workflow_gate?: true], store) do
       {:ok, %{decision: %Decision{decision_id: id, source_id: ^source_id, kind: "workflow_gate"}}} -> {:ok, id}
@@ -66,6 +72,33 @@ defmodule Aiur.WorkflowEngine.Commands do
 
   defp return_options(_targets) do
     [%{id: "request_changes", label: "Request changes"}, %{id: "reject", label: "Reject"}]
+  end
+
+  defp put_evidence(context, %{"stages" => stages, "verdicts" => verdicts}) when stages != [] or verdicts != [] do
+    markdown =
+      Enum.join(
+        ["## Stage output" | Enum.map(stages, &stage_section/1)] ++ ["## Earlier verdicts" | verdict_lines(verdicts)],
+        "\n\n"
+      )
+
+    Map.put(context, "long_context_markdown", markdown |> String.replace(~r/[\x00-\x08\x0B\x0C\x0E-\x1F]/, "") |> String.slice(0, @evidence_limit))
+  end
+
+  defp put_evidence(context, _evidence), do: context
+
+  defp stage_section(stage) do
+    artifacts = Enum.map(stage["artifacts"], &"- artifact `#{&1["ref"]}` captured #{&1["captured_at"]}")
+    Enum.join(["### #{stage["stage"]}, round #{stage["round"]}", "```json\n#{Jason.encode!(stage["output"], pretty: true)}\n```" | artifacts], "\n")
+  end
+
+  defp verdict_lines([]), do: ["None yet."]
+
+  defp verdict_lines(verdicts) do
+    Enum.map(verdicts, fn verdict ->
+      action = if verdict["outcome"] == "approve", do: "approved", else: "sent back to #{verdict["return_to"]}"
+      rationale = if verdict["rationale"], do: ": " <> verdict["rationale"], else: ""
+      "- #{verdict["stage"]}, round #{verdict["round"]}: #{action}#{rationale}"
+    end)
   end
 
   defp ticket_context(ticket) do

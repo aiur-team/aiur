@@ -30,7 +30,9 @@ export type Attempt = {
   earlier_rounds?: Round[];
   plans?: Plan[];
   output?: unknown;
+  verdict?: Verdict;
 };
+type Verdict = {outcome: "approve" | "return"; return_to?: string; rationale?: string};
 type EventKind = "entered" | "exited" | "wait.started" | "wait.ended" | "review.round" | "deploy" | "verify" | "artifacts.captured";
 type Event = {
   kind: EventKind; attempt: string; stage: string; lane: string; round: number; status: string; at: string;
@@ -164,11 +166,15 @@ function applyAnswer(instance: Instance, attempt: Attempt, answer: Answer, now: 
   }
   attempt.action_id = answer.action_id;
   attempt.wait_ended_at = answer.accepted_at;
-  if (answer.outcome === "approve") exit(instance, attempt, "completed", now);
-  else if (answer.outcome === "return") {
+  const rationale = typeof answer.feedback?.rationale === "string" && answer.feedback.rationale ? {rationale: answer.feedback.rationale} : {};
+  if (answer.outcome === "approve") {
+    attempt.verdict = {outcome: "approve", ...rationale};
+    exit(instance, attempt, "completed", now);
+  } else if (answer.outcome === "return") {
     const targets = liveTargets(instance, instance.definition.stages.find(stage => stage.id === attempt.stage)!);
     const target = answer.return_to ?? targets[0];
     if (!targets.includes(target)) throw new Invalid("the verdict names a stage this gate cannot return to");
+    attempt.verdict = {outcome: "return", return_to: target, ...rationale};
     const source: ReturnSource = {stage: attempt.stage, attempt: attempt.id, by: "command_gate", command_id: answer.command_id, action_id: answer.action_id};
     returnTo(instance, attempt, target, answer.feedback, source, now);
   } else throw new Invalid("unrecognized Command outcome");
@@ -198,6 +204,22 @@ function claim(attempt: Attempt, token: string | undefined, now: string) {
   if (token && (!activeLease || token !== attempt.lease?.token)) throw new Invalid("attempt lease has expired or changed");
   attempt.lease = {token: token ?? randomUUID(), expires_at: new Date(Date.parse(now) + 300_000).toISOString()};
   attempt.status = "running";
+}
+
+/** What a gate's reviewer needs: the current output of every earlier work stage and the verdicts given so far. */
+export function gateEvidence(instance: Instance, stage: Stage) {
+  const before = upstream(instance.definition, stage.id);
+  const stages = instance.definition.stages
+    .filter(item => item.work && before.has(item.id))
+    .map(item => current(instance, item.id))
+    .filter(attempt => attempt?.status === "completed")
+    .map(attempt => ({stage: attempt!.stage, round: attempt!.round, output: attempt!.output ?? null, artifacts: attempt!.artifacts ?? []}));
+  const verdicts = instance.attempts
+    // Only this gate's and earlier gates' verdicts: they cannot change while this gate waits.
+    .filter(attempt => attempt.verdict && (attempt.stage === stage.id || before.has(attempt.stage)))
+    .slice(-earlierRoundLimit)
+    .map(({stage, round, verdict, command_id}) => ({stage, round, ...verdict, command_id}));
+  return {stages, verdicts};
 }
 
 export function change(instance: Instance, operation: Operation, now: string): Instance {
