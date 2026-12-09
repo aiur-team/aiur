@@ -5,7 +5,7 @@ defmodule Aiur.GitHub.Config do
   @behaviour Aiur.TrackerConfig
   @impl Aiur.TrackerConfig
   def validate_settings(settings), do: validate!(settings: settings)
-  alias Aiur.GitHub.{AuthPolicy, CodeOwners, StateLabels}
+  alias Aiur.GitHub.{AuthPolicy, CodeOwners}
   alias Aiur.GitHub.Config.Origin
 
   @default_label_prefix "agent"
@@ -166,19 +166,6 @@ defmodule Aiur.GitHub.Config do
 
   @spec peer_prefixes() :: [String.t()]
   def peer_prefixes, do: section_value("peer_prefixes") || []
-
-  @doc "Lifecycle state labels (`pc:todo`) that belong to a lane other than `prefix`."
-  @spec foreign_lifecycle_labels([String.t()], String.t()) :: [String.t()]
-  def foreign_lifecycle_labels(labels, prefix) do
-    own = String.downcase(prefix)
-
-    Enum.filter(labels, fn label ->
-      case label |> String.trim() |> String.downcase() |> String.split(":", parts: 2) do
-        [other, state] -> other != own and state in StateLabels.known_states()
-        _other -> false
-      end
-    end)
-  end
 
   @doc false
   @spec lifecycle_label_prefixes(String.t()) :: [String.t()]

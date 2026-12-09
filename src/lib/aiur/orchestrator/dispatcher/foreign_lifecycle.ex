@@ -8,14 +8,14 @@ defmodule Aiur.Orchestrator.Dispatcher.ForeignLifecycle do
   """
 
   alias Aiur.AgentRunner.LastHandoffError
-  alias Aiur.GitHub.Config
+  alias Aiur.GitHub.{Config, ForeignLabels}
   alias Aiur.{Issue, Signal}
 
   @spec foreign?(Issue.t()) :: boolean()
   def foreign?(%Issue{labels: labels} = issue) when is_list(labels) do
     prefix = Config.label_prefix()
 
-    case Config.foreign_lifecycle_labels(labels, prefix) do
+    case ForeignLabels.lifecycle(labels, prefix) do
       [] ->
         false
 
