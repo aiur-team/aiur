@@ -84,7 +84,7 @@ defmodule Aiur.Codex.Handshake do
   end
 
   @doc false
-  @spec resume_outcome({:ok, String.t()} | {:error, term()}, String.t()) ::
+  @spec resume_outcome({:ok, String.t()} | {:ok, String.t(), String.t() | nil} | {:error, term()}, String.t()) ::
           {:resumed, String.t()} | {:fresh, String.t()} | {:fallback, term()}
   def resume_outcome({:ok, thread_id, _service_tier}, resume_thread_id), do: resume_outcome({:ok, thread_id}, resume_thread_id)
   def resume_outcome({:ok, resume_thread_id}, resume_thread_id), do: {:resumed, resume_thread_id}
