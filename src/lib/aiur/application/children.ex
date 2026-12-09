@@ -377,7 +377,7 @@ defmodule Aiur.Application.Children do
           Aiur.Gateway.PlacementCache
         ] ++
         List.wrap(ProjectChildren.local_merge_queue_child(github_tracker?)) ++
-        [Aiur.TicketLedger.Monitor, Aiur.Gateway.SnapshotCache] ++ ProjectChildren.base_conflict_notice_children(github_tracker?)
+        [Aiur.TicketLedger.Monitor, Aiur.Gateway.SnapshotCache] ++ ProjectChildren.trailing_children(github_tracker?)
     )
     |> with_projects(projects, recording?)
   end

@@ -45,6 +45,7 @@ Environment variables are declared once in the env schema (`Aiur.Env.Schema`), w
 | `agent_triggers.prompt` | string | required | Worker request, up to 20,000 bytes. |
 | `agent_triggers.schedule` | string | nil | UTC cadence: hourly, daily, or weekly. Set exactly one of schedule or event. |
 | `agent_triggers.skill` | string | required | Bundled skill to preload in the worker. |
+| `ci_cancel_guard_threshold` | integer | 3 | CI runs cancelled on one PR before the worker is told to stop pushing until CI finishes; `0` disables. |
 | `debug` | boolean | false | Enables debug-level file logging without the CLI debug flag; background runs already retain normal-level logs. |
 | `executor_takeover_continuous_alert_hours` | integer | 1 | Repeated takeover advisory cadence in hours after the first; `0` disables repeats. |
 | `executor_takeover_first_alert_hours` | integer | 8 | First Executor takeover advisory threshold in hours; `0` disables. |
@@ -65,6 +66,8 @@ Environment variables are declared once in the env schema (`Aiur.Env.Schema`), w
 | `max_vertical_panes` | integer | 3 | Caps visible agent chat panes. |
 | `pre_warmed_sessions` | integer | 3 | Number of opencode sessions booted early; 0 disables pre-warm. |
 | `prompt_file` | string | nil | Per-repository Liquid prompt template. |
+| `stale_draft_nudge_minutes` | map | `{"1": 45}` | Minutes a draft PR workpad may stay unchanged before one nudge, by priority; a second miss raises the takeover advisory. |
+| `turn_wall_time_cap_minutes` | integer | 45 | Minutes one agent turn may run before Aiur sends one directive to push, mark the PR ready and list open items; `0` disables. |
 
 Aiur adds the ticket URL or identifier, title, and description when those fields
 are available and the rendered `prompt_file` template omits them.
