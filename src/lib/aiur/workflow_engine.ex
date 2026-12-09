@@ -19,7 +19,7 @@ defmodule Aiur.WorkflowEngine do
 
   @spec start(String.t(), String.t(), map(), GenServer.server()) :: {:ok, map()} | {:error, term()}
   def start(type, ticket, origin, server) do
-    call(server, Map.merge(Map.take(origin, ["request_ref", "interpretation", "skip"]), %{"op" => "start", "type" => type, "ticket" => ticket}))
+    call(server, Map.merge(Map.take(origin, ["request_ref", "interpretation", "skip", "review"]), %{"op" => "start", "type" => type, "ticket" => ticket}))
   end
 
   @doc "Lists every workflow instance with the stages it is currently in."
