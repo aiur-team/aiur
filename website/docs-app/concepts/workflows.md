@@ -81,9 +81,15 @@ skipped. Skipped stages count as complete for their dependents and are listed
 under `skipped` on the instance.
 
 Add `route: {backend: codex, model: gpt-5}` to a work stage to say which
-backend or model should run it. The adapter that claims the attempt reads
-the route from the pinned definition and uses the existing delegation and
-routing. Aiur does not enforce the route.
+backend or model should run it. When the ticket's only current work stage
+has a route, dispatch uses that route as a `model:` override label for the
+worker. The route takes precedence over the ticket's own `model:` labels. An
+explicit redispatch to a backend still wins.
+
+A route that does not resolve to an enabled backend or a known model uses
+normal routing. The dispatch log and lifecycle record name the stage, the
+route and the reason (`workflow_stage_route`). With several current work
+stages, dispatch uses normal routing.
 
 Set `verification: true` on a work stage to make it a verification stage.
 Its completion output must include the verified `head` as a full 40-character SHA and

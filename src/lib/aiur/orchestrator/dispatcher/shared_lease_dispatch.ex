@@ -25,6 +25,7 @@ defmodule Aiur.Orchestrator.Dispatcher.SharedLeaseDispatch do
   alias Aiur.Ownership.LabelHold
   alias Aiur.Signal
   alias Aiur.Toolchain
+  alias Aiur.WorkflowEngine.StageRoute
 
   @spec dispatch(State.t(), Issue.t(), term(), term(), keyword(), function()) :: State.t()
   def dispatch(state, issue, attempt, worker_host, opts, dispatch_to_worker) do
@@ -304,7 +305,8 @@ defmodule Aiur.Orchestrator.Dispatcher.SharedLeaseDispatch do
     end
   end
 
-  defp force_backend(issue, nil), do: issue
+  # A workflow stage route applies only when no backend is forced, so a forced backend never meets its label.
+  defp force_backend(issue, nil), do: StageRoute.pin(issue)
 
   defp force_backend(issue, backend) when is_binary(backend) do
     labels =
