@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { fmtLeft, avgKnown, stripHTML } from '../../priv/static/build-home/usage-render.js'
+import { fmtLeft, avgKnown, stripHTML, navHTML } from '../../priv/static/build-home/usage-render.js'
 const now=1791408000000
 const fixture = name => JSON.parse(readFileSync(new URL(`../../test/fixtures/build_home/usage/${name}.json`,import.meta.url)))
 const html = name => stripHTML(fixture(name),now)
@@ -24,6 +24,7 @@ test('unknown model is dashed, partial model retains its remaining percentage an
   assert.match(tip(s), /Claude Max · work",\[\["Limits","not observed"/)
   assert.match(s,/×2/)
   assert.match(s,/<span class="ax-pc">unknown<\/span>/)
+  assert.match(navHTML(u,now),/<span class="ax-np">unknown<\/span>/)
   const unknown=fixture('unknown');unknown.apis=[]
   assert.doesNotMatch(stripHTML(unknown,now),/0%|class="z"|null%/)
   unknown.providers[0].session.acc=[]
