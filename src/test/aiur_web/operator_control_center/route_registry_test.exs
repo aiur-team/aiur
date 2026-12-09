@@ -13,13 +13,18 @@ defmodule AiurWeb.OperatorControlCenter.RouteRegistryTest do
     refute Enum.any?(RouteRegistry.routes(%{}), &(&1.path == "/github-cache"))
   end
 
+  test "Models page and navigation are removed" do
+    refute "/models" in Enum.map(AiurWeb.Router.__routes__(), & &1.path)
+    assert RouteRegistry.route(:models, %{}) == :error
+    refute Enum.any?(RouteRegistry.routes(%{}), &(&1.path == "/models"))
+  end
+
   test "declares live routes with one active-match policy each" do
     analytics = %{available?: true, path: "/analytics", message: "Open analytics."}
 
     assert Enum.map(RouteRegistry.routes(analytics), & &1.id) == [
              :build,
              :commands,
-             :models,
              :analytics,
              :streamdeck
            ]
@@ -75,7 +80,7 @@ defmodule AiurWeb.OperatorControlCenter.RouteRegistryTest do
 
   test "Experiments capability inserts a separate owner after Analytics" do
     runtime = %{experiments_available?: true}
-    assert Enum.map(RouteRegistry.routes(runtime), & &1.id) == [:build, :commands, :models, :analytics, :experiments, :streamdeck]
+    assert Enum.map(RouteRegistry.routes(runtime), & &1.id) == [:build, :commands, :analytics, :experiments, :streamdeck]
     assert RouteRegistry.route(:experiments, %{}) == :error
     assert RouteRegistry.route(:experiments, %{experiments_available?: false}) == :error
     assert {:ok, route} = RouteRegistry.route(:experiments, runtime)
