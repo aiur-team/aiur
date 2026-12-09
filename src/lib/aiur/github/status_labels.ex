@@ -52,7 +52,7 @@ defmodule Aiur.GitHub.StatusLabels do
     label = normalize(label)
     prefix = normalize(prefix)
 
-    IssuePayload.extract_state_labels([label], prefix) != [] or
+    IssuePayload.extract_state_labels([label], prefix) != [] or String.starts_with?(label, LabelNames.executor_label_prefix(prefix)) or
       label in (["needs-triage", "human:todo"] ++ LabelNames.paused_labels(prefix) ++ LabelNames.parked_labels(prefix) ++ LabelNames.queued_labels(prefix))
   end
 

@@ -81,6 +81,19 @@ defmodule Aiur.Usage.Headless.AdaptersTest do
       assert delta.context_tier == :short_context
     end
 
+    test "records the Codex service tier on the usage record and keeps it through the ledger codec" do
+      {payload, raw} = fixture("codex-app-server-2026-07-turn-completed.json")
+      assert {:ok, %Context{service_tier: "priority"} = built} = Context.build(nil, "codex", service_tier: "priority", run_id: "run-1133")
+
+      assert [{:ok, fast}] = TurnUsage.extract(payload, raw, context(service_tier: built.service_tier), @ingested_at)
+      assert [{:ok, normal}] = TurnUsage.extract(payload, raw, context(), @ingested_at)
+
+      assert fast.service_tier == "priority"
+      assert normal.service_tier == nil
+      assert UsageEnvelope.Codec.encode(fast)["service_tier"] == "priority"
+      assert {:ok, %UsageEnvelope{service_tier: "priority"}} = fast |> UsageEnvelope.Codec.encode() |> UsageEnvelope.Codec.decode()
+    end
+
     test "uses the request input threshold for the long-context partition" do
       {payload, raw} = fixture("codex-app-server-2026-07-token-count.json")
 

@@ -8,6 +8,7 @@ defmodule Aiur.Orchestrator.PauseResume.DeclineReason do
   alias Aiur.Orchestrator.DispatchPolicy
   alias Aiur.Orchestrator.OptimisticSlots
   alias Aiur.Orchestrator.QueueSetSlots
+  alias Aiur.Orchestrator.ReservedSlots
   alias Aiur.Orchestrator.Slots
   alias Aiur.Orchestrator.State
   require Logger
@@ -56,6 +57,7 @@ defmodule Aiur.Orchestrator.PauseResume.DeclineReason do
   def resume_decline_reason(:auto_resume_pending, _issue, _state, _opts), do: :auto_resume_pending
   def resume_decline_reason(:retry_backoff, _issue, _state, _opts), do: :dispatch_retry_scheduled
   def resume_decline_reason(:claim_churn_backoff, _issue, _state, _opts), do: :claim_churn_backoff
+  def resume_decline_reason(:empty_dispatch_hold, _issue, _state, _opts), do: :empty_dispatch_hold
   def resume_decline_reason(:dispatch_pending, _issue, _state, _opts), do: :already_claimed
   def resume_decline_reason(:model_fallback_waiting, _issue, _state, _opts), do: :all_model_backends_limited
   def resume_decline_reason(:workspace_ownership_waiting, _issue, _state, _opts), do: :workspace_ownership_waiting
@@ -65,6 +67,7 @@ defmodule Aiur.Orchestrator.PauseResume.DeclineReason do
   def resume_decline_reason(:queue_set_order, issue, state, _opts), do: QueueSetSlots.waiting(issue.id, state)
   def resume_decline_reason(:optimistic_share, _issue, state, _opts), do: {:optimistic_share, OptimisticSlots.status(state)}
   def resume_decline_reason(:worker_capacity, _issue, _state, _opts), do: :no_worker_capacity
+  def resume_decline_reason(:reserved_slot, issue, state, _opts), do: ReservedSlots.waiting_text(issue, state)
 
   def resume_decline_reason(:fleet_capacity, issue, state, _opts),
     do: {:max_concurrent_agents_reached, Slots.fleet_capacity_detail(state, %{issue: issue})}

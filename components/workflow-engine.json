@@ -11,7 +11,8 @@
   ],
   "facades": [
     "Aiur.WorkflowEngine",
-    "Aiur.WorkflowEngine.CLI"
+    "Aiur.WorkflowEngine.CLI",
+    "Aiur.WorkflowEngine.StageRelease"
   ],
   "facade_pending": null,
   "requires": [

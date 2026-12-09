@@ -76,6 +76,8 @@ defmodule Aiur.GitHub.StatusLabelsTest do
       end
 
       assert StatusLabels.relevant?("Agent:CI-Wait", "agent")
+      assert StatusLabels.derive("open", ["agent:todo", "agent:executor:kevin"], "agent") == "in_progress"
+      assert StatusLabels.relevant?("agent:executor:kevin", "agent")
       refute StatusLabels.relevant?("status:open", "agent")
       refute StatusLabels.relevant?("complexity:3", "agent")
     end

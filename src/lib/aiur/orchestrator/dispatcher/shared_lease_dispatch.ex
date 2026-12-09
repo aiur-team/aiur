@@ -17,6 +17,7 @@ defmodule Aiur.Orchestrator.Dispatcher.SharedLeaseDispatch do
   alias Aiur.Orchestrator.Dispatcher.BudgetTrip
   alias Aiur.Orchestrator.Dispatcher.Candidates
   alias Aiur.Orchestrator.Dispatcher.ClaimChurn
+  alias Aiur.Orchestrator.Dispatcher.EmptyDispatch
   alias Aiur.Orchestrator.Dispatcher.OwnershipReadBackoff
   alias Aiur.Orchestrator.Dispatcher.Selection
   alias Aiur.Orchestrator.{DispatchPolicy, HostedModeCheck, OptimisticDispatch, PauseGuard, Reconciler, Slots, State, TrackerTasks}
@@ -317,6 +318,14 @@ defmodule Aiur.Orchestrator.Dispatcher.SharedLeaseDispatch do
     %{issue | labels: labels ++ ["model:#{backend}"]}
   end
 
+  # #8831: a ticket re-dispatched with no new commit and no new Command is held, not launched.
+  defp dispatch_unless_empty(state, issue, attempt, worker_host, opts, dispatch_to_worker) do
+    case EmptyDispatch.record(state, issue, System.monotonic_time(:millisecond), Keyword.take(opts, [:evidence])) do
+      {:ok, state} -> dispatch_to_worker.(state, issue, attempt, worker_host, opts)
+      {:trip, state, count} -> EmptyDispatch.trip(state, issue, count)
+    end
+  end
+
   defp dispatch_after_workspace_wait_or_thrash_check(
          state,
          issue,
@@ -334,7 +343,7 @@ defmodule Aiur.Orchestrator.Dispatcher.SharedLeaseDispatch do
             BudgetTrip.trip_thrash_breaker(tripped_state, issue)
 
           {:ok, budgeted_state} ->
-            dispatch_to_worker.(budgeted_state, issue, attempt, worker_host, opts)
+            dispatch_unless_empty(budgeted_state, issue, attempt, worker_host, opts, dispatch_to_worker)
         end
 
       {envelope, ready} ->

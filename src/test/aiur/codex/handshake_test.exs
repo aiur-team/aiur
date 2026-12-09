@@ -140,7 +140,7 @@ defmodule Aiur.Codex.HandshakeTest do
         done
         """)
 
-      assert {:ok, "thread-1", false, true} = Handshake.establish_with_rate_limits(port, "/ws", @policies, nil)
+      assert {:ok, "thread-1", false, true, nil} = Handshake.establish_with_rate_limits(port, "/ws", @policies, nil)
 
       assert {:ok, %{auth_mode: "chatgpt"}} = Handshake.read_account(port)
     end
@@ -400,7 +400,22 @@ defmodule Aiur.Codex.HandshakeTest do
       done
       """)
 
-    assert {:ok, "thread-1", false, true} = Handshake.establish_with_rate_limits(port, "/ws", @policies, nil)
+    assert {:ok, "thread-1", false, true, nil} = Handshake.establish_with_rate_limits(port, "/ws", @policies, nil)
+  end
+
+  test "establish_with_rate_limits/4 reports the tier a resumed thread keeps after fast mode is turned off" do
+    port =
+      script_port("""
+      while IFS= read -r line; do
+        case "$line" in
+          *'\"id\":1'*) printf '%s\\n' '{"id":1,"result":{"ok":true}}' ;;
+          *'"method":"thread/resume"'*) printf '%s\\n' '{"id":2,"result":{"thread":{"id":"fast-thread"},"serviceTier":"priority"}}'; exit 0 ;;
+        esac
+      done
+      """)
+
+    refute Map.has_key?(@policies, :service_tier)
+    assert {:ok, "fast-thread", true, false, "priority"} = Handshake.establish_with_rate_limits(port, "/ws", @policies, "fast-thread")
   end
 
   defp open_cat_port do

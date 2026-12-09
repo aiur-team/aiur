@@ -71,6 +71,7 @@
     "Aiur.GitHub.PullRequests.CommitCiStatus",
     "Aiur.GitHub.ReferencingPullRequests",
     "Aiur.GitHub.ReviewThreads",
+    "Aiur.GitHub.StateLabelPreflight",
     "Aiur.GitHub.StatePolicy",
     "Aiur.GitHub.StatusLabels",
     "Aiur.GitHub.TicketIntake",

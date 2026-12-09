@@ -139,7 +139,7 @@ defmodule Aiur.Codex.CodingAgent do
       )
 
       with {:ok, session_policies} <- session_policies(expanded_workspace, worker_host),
-           {:ok, thread_id, resumed?, supports_account_reads?} <-
+           {:ok, thread_id, resumed?, supports_account_reads?, reported_service_tier} <-
              Handshake.establish_with_rate_limits(
                port,
                expanded_workspace,
@@ -166,6 +166,9 @@ defmodule Aiur.Codex.CodingAgent do
            worker_host: worker_host,
            model: model,
            effort: effort,
+           # The tier the thread runs on: the app-server's report wins, because
+           # a resumed thread keeps the tier it was started with.
+           service_tier: reported_service_tier || Map.get(session_policies, :service_tier),
            account_generation_notification_handler: notification_handler,
            provider_turn_store: provider_turn_store,
            clock: Keyword.get(opts, :clock, &DateTime.utc_now/0),

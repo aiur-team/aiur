@@ -41,9 +41,12 @@ Aiur derives the status from the issue's state and hold labels:
 | Labels | Status |
 | --- | --- |
 | `todo`, `rework` | `open` |
-| `in-progress`, `ci-wait`, `human-review`, `merging` | `in_progress` |
+| `in-progress`, `ci-wait`, `human-review`, `merging`; `todo` or `rework` with an `executor:<owner>` hold | `in_progress` |
 | `error` | `blocked` |
 | `budget-exhausted`; any state with `parked`, `queued`, `paused`, `needs-triage` or `human:todo`; no state label | `deferred` |
+
+Other markers and reason labels (`watch`, `conversation`, `ci-red` and the
+like) do not change the status.
 
 An open ticket can still have unresolved dependencies. The readiness flag uses
 the most recent bounded GitHub dependency observation.
