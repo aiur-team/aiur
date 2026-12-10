@@ -1,6 +1,6 @@
 # Voice package promotion record
 
-MP-R5-C3-T01 (#3456), first checked 2026-11-27 and rechecked 2026-12-09 on
+MP-R5-C3-T01 (#3456), first checked 2026-11-27 and rechecked 2026-12-10 UTC on
 main at `0fd30d870bfd2492f613b9db37af3ac9d7ae917f`.
 
 **NO-GO for physical extraction.** MP-R5 remains complete at C1 + C2 + C4,
