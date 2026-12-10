@@ -3,11 +3,12 @@
 // the sets as stored, so the page never shows an order the queue does not hold.
 import { S, ctx, fx, onReset } from './state.js';
 import { esc } from './dom.js';
+import { nowMs } from './clock.js';
 import { headRow, capRow, fpBar } from './list.js';
 
 const STALE_MS = 10_000;
-export const P = { state: 'loading', reason: null, sets: [], at: 0, pending: null, note: '', focus: null };
-onReset(() => Object.assign(P, { state: 'loading', reason: null, sets: [], at: 0, pending: null, note: '', focus: null }));
+export const P = { state: 'loading', reason: null, sets: [], at: null, pending: null, note: '', focus: null };
+onReset(() => Object.assign(P, { state: 'loading', reason: null, sets: [], at: null, pending: null, note: '', focus: null }));
 
 // The rank position one step up or down, or null at either end.
 export function stepTarget(sets, name, delta) {
@@ -53,7 +54,7 @@ function paint() {
 }
 
 function load() {
-  P.at = Date.now();
+  P.at = nowMs();
   const life = ctx.life;
   ctx.push('queue-sets', {}).then(reply => {
     if (ctx.life !== life || life.disposed) return;
@@ -81,7 +82,7 @@ function move(name, to) {
 
 export function applyQueueOrder(msg) {
   if (msg?.v !== 1 || msg.kind !== 'queue-order-result') return;
-  applySets(msg.sets); P.at = Date.now(); P.pending = null; P.focus = msg.name;
+  applySets(msg.sets); P.at = nowMs(); P.pending = null; P.focus = msg.name;
   const at = P.sets.findIndex(set => set.name === msg.name);
   P.note = msg.ok ? `Moved ${msg.name} to priority ${at + 1} of ${P.sets.length}` : `Could not move ${msg.name} · ${msg.reason}`;
   paint();
@@ -126,7 +127,9 @@ function wire(vp) {
 export function renderPriority() {
   // ponytail: the list re-reads the queue on entry and at most every 10 s of re-render; a push on
   // build_queue:changed would make CLI moves appear without a re-render.
-  if (Date.now() - P.at > STALE_MS && !P.pending) load();
+  // No payload clock yet, or no prior read: read the queue now.
+  const now = nowMs();
+  if (!P.pending && (now === null || P.at === null || now - P.at > STALE_MS)) load();
   paint();
 }
 
