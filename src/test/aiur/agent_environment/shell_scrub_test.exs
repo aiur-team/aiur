@@ -140,13 +140,26 @@ defmodule Aiur.AgentEnvironment.ShellScrubTest do
           {"BINDIR", release_erts_bin},
           {"EMU", "beam"},
           {"PROGNAME", "erl"},
-          {"PATH", Enum.join([release_erts_bin, release_bin, System.fetch_env!("PATH")], ":")}
+          {"PATH", Enum.join([release_erts_bin, release_bin, System.fetch_env!("PATH")], ":")},
+          {"MISE_DATA_DIR", mise_data_dir()}
         ]
       )
 
     assert output =~ expected_inets
     assert output =~ "{:ok, [:inets]}"
     refute output =~ release_root
+  end
+
+  # The test config redirects HOME and XDG_DATA_HOME, so mise would look in an
+  # empty data dir and either fail or build Erlang from source (#2702). Use the
+  # install this VM runs from: <data>/installs/erlang/<version>.
+  defp mise_data_dir do
+    with nil <- System.get_env("MISE_DATA_DIR") do
+      case :code.root_dir() |> to_string() |> String.split("/installs/") do
+        [data_dir, _install] -> data_dir
+        _not_mise -> flunk("this probe needs the test VM to run from a mise install")
+      end
+    end
   end
 
   test "scrub_shell_command preserves unrelated launcher variables and PATH entries" do
