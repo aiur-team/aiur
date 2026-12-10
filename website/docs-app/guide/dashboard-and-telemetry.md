@@ -135,9 +135,7 @@ button to open the Dependency tree overlay.
 
 Each Fit action searches at most three earlier pages for undated, unloaded links; unresolved links stay counted. Fit also waits for history needed to measure zoom density, up to 30 more pages.
 
-Clicking a dependency arrow locks its chain on touch screens too. Escape closes
-the tree, then releases the lock. Links outside the loaded board are counted;
-“links not yet known” means the dependency index is incomplete.
+Clicking a dependency arrow locks its chain on touch screens too. Escape closes the tree, then releases the lock. Links outside the loaded board are counted; “links not yet known” means the dependency index is incomplete.
 
 ### Shared provider usage
 
