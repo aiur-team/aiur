@@ -130,6 +130,15 @@ A last record cut off by a crash is noted, not shown. If the store cannot be
 read, the page says **Voice history unavailable** instead of showing an empty
 list.
 
+On a writable dashboard the transcript page has **Delete**. It asks for
+confirmation, then removes the whole transcript and returns to the list; only
+a content-free record of the deletion stays. An active conversation must be
+ended first.
+
+The CLI equivalent is
+`aiur voice transcripts <id> --delete --confirm <id>`; see
+[Conversations](/concepts/conversations#deleting-a-voice-transcript).
+
 ## Live conversation context
 
 The reusable voice session receives worker notes, Commands and phase/PR

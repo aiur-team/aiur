@@ -61,6 +61,26 @@ defmodule VoiceConverse.TranscriptDeleteTest do
     assert {:ok, [^tombstone]} = IndexFile.read(root)
   end
 
+  test "deletion leaves no transcript bytes or orphaned file anywhere under the root", %{root: root} do
+    ended(root)
+    ended(root, @other)
+    assert :ok = TranscriptStore.delete(root, @id, confirm: @id)
+
+    mentions =
+      for path <- Path.wildcard(Path.join(root, "**"), match_dot: true),
+          File.regular?(path),
+          body = File.read!(path),
+          String.contains?(path, @id) or String.contains?(body, @id),
+          do: {Path.relative_to(path, root), body}
+
+    # Only the content-free marker and the index tombstone may still name the deleted session.
+    assert mentions |> Enum.map(&elem(&1, 0)) |> Enum.sort() == [".deleted/#{@id}.json", "index.ndjson"]
+
+    for {_path, body} <- mentions, line <- String.split(body, "\n"), String.contains?(line, @id) do
+      refute line =~ "private"
+    end
+  end
+
   test "deleting one session preserves another session and its cap accounting", %{root: root} do
     ended(root)
     ended(root, @other)

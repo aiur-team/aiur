@@ -161,6 +161,52 @@ defmodule AiurWeb.VoiceHistoryTest do
     refute detail =~ ~r/summari[sz]e/i
   end
 
+  describe "delete (#4141)" do
+    test "a read-only dashboard offers no Delete", %{root: root} do
+      write!(root, @id, [started("executor"), ended()])
+      {:ok, view, _html} = live(build_conn(), "/voice/history/#{@id}")
+      refute has_element?(view, "button", "Delete")
+    end
+
+    test "Delete asks first; Cancel keeps the transcript; confirming removes it", %{root: root} do
+      EndpointStubs.put(dashboard_writable: true)
+      write!(root, @id, [started("executor"), %{"type" => "user_turn", "text" => "keep me", "at" => "2026-12-10T10:00:01Z"}, ended()])
+      {:ok, view, _html} = live(build_conn(), "/voice/history/#{@id}")
+
+      view |> element("button", "Delete") |> render_click()
+      assert has_element?(view, "#voice-delete-dialog", "Delete this conversation?")
+      assert File.exists?(Path.join(root, "#{@id}.ndjson"))
+
+      view |> element("#voice-delete-cancel") |> render_click()
+      refute has_element?(view, "#voice-delete-dialog")
+      assert File.exists?(Path.join(root, "#{@id}.ndjson"))
+
+      view |> element("button", "Delete") |> render_click()
+      assert {:error, {:live_redirect, %{to: to}}} = view |> element("#voice-delete-confirm") |> render_click()
+      assert to == "/voice/history?target=executor&deleted=#{@id}"
+      refute File.exists?(Path.join(root, "#{@id}.ndjson"))
+
+      {:ok, _view, html} = live(build_conn(), to)
+      assert html =~ "Conversation deleted."
+      refute html =~ "voice-history-#{@id}"
+    end
+
+    test "an active conversation cannot be deleted from the page", %{root: root} do
+      EndpointStubs.put(dashboard_writable: true)
+      write!(root, @id, [started("executor")])
+      {:ok, view, html} = live(build_conn(), "/voice/history/#{@id}")
+      assert has_element?(view, "button[disabled]", "Delete")
+      assert html =~ "End the conversation first."
+      # A forged event still reaches the store's own refusal.
+      render_click(view, "delete")
+      view |> element("#voice-delete-confirm") |> render_click()
+      assert has_element?(view, "[role=alert]", "End the conversation first.")
+      assert File.exists?(Path.join(root, "#{@id}.ndjson"))
+    end
+  end
+
+  defp ended, do: %{"type" => "session_ended", "reason" => "user_end", "duration_s" => 60, "at" => "2026-12-10T10:01:00Z"}
+
   defp started(target), do: %{"type" => "session_started", "target" => target, "role_id" => "project", "at" => "2026-12-10T10:00:00Z"}
 
   defp draft(id, status, text),

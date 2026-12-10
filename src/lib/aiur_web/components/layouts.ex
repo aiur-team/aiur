@@ -381,6 +381,7 @@ defmodule AiurWeb.Layouts do
         <link rel="stylesheet" href="/aiur-style/css/dashboard-shell.css" />
         <link rel="stylesheet" href="/aiur-style/css/chip.css" /><link rel="stylesheet" href="/aiur-style/css/chat.css" />
         <link rel="stylesheet" href="/aiur-style/css/empty.css" /><link rel="stylesheet" href="/aiur-style/css/table.css" />
+        <link rel="stylesheet" href="/aiur-style/css/dialog.css" />
         <link rel="stylesheet" href="/dashboard.css" />
         <link rel="stylesheet" href="/build-home/home.css" />
       </head>

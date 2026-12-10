@@ -10,3 +10,4 @@
 .voice-history__context summary { cursor: pointer; color: var(--muted); font: 600 .72rem "JetBrains Mono", monospace; }
 .voice-history__loading { display: grid; gap: .5rem; }
 .voice-history__skeleton { height: 2.2rem; border-radius: 8px; background: color-mix(in srgb, var(--fg) 6%, transparent); }
+.voice-history__dialog { position: fixed; inset: 0; margin: auto; z-index: 50; }
