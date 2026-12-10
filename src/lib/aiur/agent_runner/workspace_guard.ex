@@ -118,6 +118,12 @@ defmodule Aiur.AgentRunner.WorkspaceGuard do
         Map.has_key?(provider, :process_group_id) or Map.has_key?(provider, :root_pid) or
           Map.get(provider, :in_process) == true
 
+      # A runner replaced before its provider started (during a workspace
+      # hook) left only its checkout. The guardian still releases only once
+      # that checkout is idle, so waiting here cannot discard containment (#8946).
+      {:ok, %{generation: ^generation, provider: nil, provider_expected?: false}} ->
+        true
+
       _ ->
         false
     end
