@@ -423,11 +423,13 @@ defmodule Aiur.BuildQueue.BuildOrderSourceTest do
     projection = start_supervised!({Projection, snapshot([member(1)])})
     :sys.replace_state(projection, &%{&1 | timeout?: true})
     start_supervised!({Aiur.BuildProgress, state_file: Path.join(Aiur.TestSupport.tmp_root!("build-order-source"), "progress.json")})
-    server(projection)
+    # An unregistered server: a background reader of the registered queue (the capability collector) would otherwise
+    # hold it in a 5 s catalog call, timing out reconcile_now and adding a catalog call (#7861).
+    pid = server(projection, 20, name: nil)
     assert {:add, "4", "agent:todo"} in get(:calls)
     # A snapshot recorded elsewhere on the shared topic must not reach this server and re-try the projection.
     Phoenix.PubSub.broadcast(Aiur.PubSub, "tracker:open_issues", {:open_issues_recorded, nil})
-    assert {:ok, %{sources: sources}} = GenServer.call(Server, :show)
+    assert {:ok, %{sources: sources}} = GenServer.call(pid, :show)
     assert sources == %{"build_order:99" => {:unavailable, :projection_unavailable}, "build_order:100" => {:unavailable, :projection_unavailable}}
     assert get(:catalog_calls) == 1
   end
@@ -457,21 +459,23 @@ defmodule Aiur.BuildQueue.BuildOrderSourceTest do
     %Snapshot{scope: {:selected, identity(99)}, repository: {"owner", "repo"}, generation: health.generation, health: health, data: selected}
   end
 
-  defp server(projection, max_writes \\ 20) do
+  defp server(projection, max_writes \\ 20, opts \\ []) do
     {:ok, settings} = Schema.parse(%{"tracker" => %{"kind" => "github"}, "build_queue" => %{"enabled" => true, "reconcile_interval_seconds" => 60, "max_writes_per_minute" => max_writes}})
 
     pid =
       start_supervised!(
         {Server,
-         settings: {:ok, settings},
-         tracker: Boundary,
-         store: Boundary,
-         claim_probe: Boundary,
-         build_order_projection: projection,
-         clock: fn -> get(:now) end,
-         schedule: fn _, _, _ -> make_ref() end,
-         exchange: :missing_exchange,
-         open_issues_topic: "tracker:open_issues:#{System.unique_integer([:positive])}"}
+         [
+           settings: {:ok, settings},
+           tracker: Boundary,
+           store: Boundary,
+           claim_probe: Boundary,
+           build_order_projection: projection,
+           clock: fn -> get(:now) end,
+           schedule: fn _, _, _ -> make_ref() end,
+           exchange: :missing_exchange,
+           open_issues_topic: "tracker:open_issues:#{System.unique_integer([:positive])}"
+         ] ++ opts}
       )
 
     reconcile(pid)
