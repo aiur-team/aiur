@@ -124,13 +124,32 @@ defmodule Aiur.Machine.StoreLockTest do
 
   test "gateway lifetime handle permits writes until released", %{lock: lock} do
     assert {:ok, handle} = Store.hold_lock(timeout: 50)
-    assert File.read!(Path.join(lock, "owner")) == System.pid() <> " gateway"
+    assert [pid, "gateway", identity] = lock |> Path.join("owner") |> File.read!() |> String.split()
+    assert pid == System.pid()
+    assert identity =~ ~r/\A[0-9a-f-]{36}:[0-9]+\z/
     assert Store.with_lock(fn -> :gateway_write end, lock: handle) == :gateway_write
     assert Store.with_lock(fn -> :cli_write end, timeout: 0) == {:error, :store_locked, "gateway"}
     assert Store.hold_lock(timeout: 0) == {:error, :store_locked, "gateway"}
     assert :ok = Store.release_lock(handle)
     assert Store.with_lock(fn -> :after_shutdown end) == :after_shutdown
     assert Store.with_lock(fn -> :invalid end, lock: handle) == {:error, :lock_lost}
+  end
+
+  test "a same-PID gateway lock from before a restart is reclaimed", %{lock: lock} do
+    File.mkdir!(lock)
+    File.write!(Path.join(lock, "owner"), System.pid() <> " gateway 00000000-0000-0000-0000-000000000000:1")
+    assert Store.with_lock(fn -> :reclaimed end, timeout: 200) == :reclaimed
+  end
+
+  test "an abandoned recovery marker is cleared after its own bound", %{lock: lock} do
+    File.mkdir!(lock)
+    File.write!(Path.join(lock, "owner"), "999999 cli")
+    File.mkdir!(lock <> ".recovery")
+    now = File.stat!(lock <> ".recovery", time: :posix).mtime
+    dead = fn "999999" -> false end
+    assert Store.with_lock(fn -> flunk("entered during recovery") end, timeout: 0, now: now, alive?: dead) == {:error, :store_locked, "cli"}
+    assert File.dir?(lock <> ".recovery")
+    assert Store.with_lock(fn -> :reclaimed end, timeout: 200, now: now + 30, alive?: dead) == :reclaimed
   end
 
   test "release never removes a replaced owner", %{lock: lock} do

@@ -87,7 +87,7 @@ defmodule Aiur.Machine.StoreLock do
   end
 
   defp claim(path, opts) do
-    owner = System.pid() <> " " <> to_string(Keyword.get(opts, :role, :cli))
+    owner = own_owner(Keyword.get(opts, :role, :cli))
 
     with :ok <- File.chmod(path, 0o700),
          :ok <- Aiur.Fs.atomic_write(Path.join(path, "owner"), owner, mode: 0o600),
@@ -104,7 +104,7 @@ defmodule Aiur.Machine.StoreLock do
 
   defp contend(path, opts, deadline) do
     # A local gateway releases through this mutex too; never wait while holding it.
-    if File.read(Path.join(path, "owner")) == {:ok, System.pid() <> " gateway"} do
+    if File.read(Path.join(path, "owner")) == {:ok, own_owner(:gateway)} do
       {:error, :store_locked, "gateway"}
     else
       reclaim(path, opts)
@@ -126,20 +126,33 @@ defmodule Aiur.Machine.StoreLock do
 
   defp holder(path) do
     case File.read(Path.join(path, "owner")) do
-      {:ok, owner} -> owner |> String.split() |> List.last()
+      {:ok, owner} -> owner |> String.split() |> Enum.at(1, "unknown")
       _ -> "unknown"
     end
   end
 
   defp reclaim(path, opts) do
     recovery = path <> ".recovery"
+    if stale?(path, opts), do: recover(path, recovery, File.mkdir(recovery), opts)
+  end
 
-    if stale?(path, opts) and File.mkdir(recovery) == :ok do
-      try do
-        if stale?(path, opts), do: retire(path)
-      after
-        File.rmdir(recovery)
-      end
+  defp recover(path, recovery, :ok, opts) do
+    if stale?(path, opts), do: retire(path)
+  after
+    File.rmdir(recovery)
+  end
+
+  # A reclaimer killed mid-recovery leaves the marker; recovery takes milliseconds.
+  defp recover(_path, recovery, {:error, :eexist}, opts) do
+    if older_than?(recovery, 30, opts), do: File.rmdir(recovery)
+  end
+
+  defp recover(_path, _recovery, _error, _opts), do: :ok
+
+  defp older_than?(path, seconds, opts) do
+    case File.stat(path, time: :posix) do
+      {:ok, stat} -> Keyword.get(opts, :now, System.os_time(:second)) - stat.mtime >= seconds
+      _ -> false
     end
   end
 
@@ -150,15 +163,15 @@ defmodule Aiur.Machine.StoreLock do
           [pid, role] when role in ["gateway", "cli"] ->
             dead_owner?(path, pid, role, opts)
 
+          [pid, role, identity] when role in ["gateway", "cli"] ->
+            dead_owner?(path, pid, role, opts) or restarted_owner?(pid, identity)
+
           _ ->
             false
         end
 
       {:error, :enoent} ->
-        case File.stat(path, time: :posix) do
-          {:ok, stat} -> Keyword.get(opts, :now, System.os_time(:second)) - stat.mtime >= 120
-          _ -> false
-        end
+        older_than?(path, 120, opts)
 
       _ ->
         false
@@ -168,6 +181,31 @@ defmodule Aiur.Machine.StoreLock do
   defp dead_owner?(path, pid, role, opts) do
     abandoned_local = pid == System.pid() and role == "cli" and not Process.get({__MODULE__, path}, false)
     Regex.match?(~r/\A[1-9][0-9]*\z/, pid) and (abandoned_local or not Keyword.get(opts, :alive?, &alive?/1).(pid))
+  end
+
+  # A reused PID after a reboot or container restart carries a different boot id or start time.
+  defp restarted_owner?(pid, identity) do
+    case process_identity(pid) do
+      nil -> false
+      current -> current != identity
+    end
+  end
+
+  defp own_owner(role) do
+    Enum.join(Enum.reject([System.pid(), to_string(role), process_identity(System.pid())], &is_nil/1), " ")
+  end
+
+  # ponytail: Linux /proc only; elsewhere owners carry no identity and fall back to `kill -0`.
+  defp process_identity(pid) do
+    with {:ok, boot} <- File.read("/proc/sys/kernel/random/boot_id"),
+         {:ok, stat} <- File.read("/proc/#{pid}/stat"),
+         # comm may contain ") ", so fields start after the last one; starttime is field 22.
+         [_, rest] <- Regex.run(~r/.*\) (.*)/s, stat),
+         start when is_binary(start) <- rest |> String.split() |> Enum.at(19) do
+      String.trim(boot) <> ":" <> start
+    else
+      _ -> nil
+    end
   end
 
   defp alive?(pid) do

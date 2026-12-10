@@ -81,9 +81,15 @@ skipped. Skipped stages count as complete for their dependents and are listed
 under `skipped` on the instance.
 
 Add `route: {backend: codex, model: gpt-5}` to a work stage to say which
-backend or model should run it. The adapter that claims the attempt reads
-the route from the pinned definition and uses the existing delegation and
-routing. Aiur does not enforce the route.
+backend or model should run it. When the ticket's only current work stage
+has a route, dispatch uses that route as a `model:` override label for the
+worker. The route takes precedence over the ticket's own `model:` labels. An
+explicit redispatch to a backend still wins.
+
+A route that does not resolve to an enabled backend or a known model uses
+normal routing. The dispatch log and lifecycle record name the stage, the
+route and the reason (`workflow_stage_route`). With several current work
+stages, dispatch uses normal routing.
 
 Set `verification: true` on a work stage to make it a verification stage.
 Its completion output must include the verified `head` as a full 40-character SHA and
@@ -125,12 +131,13 @@ of up to 10 earlier rounds. Older rounds stay in the instance's `attempts`. Late
 Pass `--review final` or `--review stages` to `aiur workflows start`, or
 `"review":"final"` in the start request. The default is `stages`: the
 requester answers every gate. In `final` mode the requester answers only the
-last gate. Each `product` gate that a later `human_required` gate follows is
-raised as a `supervisor_allowed` Command, so the Executor approves it or sends
-it back. A requester always answers at least one gate.
-Gates with a `spend`, `security` or `external_publication` basis stay
-`human_required`. The stages still run in order; use `--skip` to choose which
-stages run.
+last gate.
+
+Each `product` gate that a later `human_required` gate follows is raised as a
+`supervisor_allowed` Command, so the Executor approves it or sends it back. A
+requester always answers at least one gate. Gates with a `spend`, `security`
+or `external_publication` basis stay `human_required`. The stages still run in
+order; use `--skip` to choose which stages run.
 
 The instance records `review` and, under `reviewers`, `requester` or `agent`
 for each gate. `aiur workflows instances` shows the mode. A repeated start
@@ -242,6 +249,13 @@ that authorized each transition.
 
 The Command journal owns the verdict. The first accepted verdict is final
 for that attempt. Choose a gate option and include feedback in its rationale.
+The gate attempt keeps it as `verdict`.
+
+A gate Command's context lists the latest output and artifacts of every
+earlier work stage, and the verdicts of earlier gates and of this gate's
+earlier rounds. A `supervisor_allowed` gate is addressed to the Executor
+(`audience: executor`): it waits for an Executor and never falls back to the
+requester.
 
 The bus emits `ticket.<identifier>.workflow.stage.entered` and
 `ticket.<identifier>.workflow.stage.exited` after persisting each transition.
