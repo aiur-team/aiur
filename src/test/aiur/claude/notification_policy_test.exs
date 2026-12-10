@@ -129,6 +129,32 @@ defmodule Aiur.Claude.NotificationPolicyTest do
                NotificationPolicy.provider_refusal(params, ~U[2026-09-18 04:53:32Z])
     end
 
+    test "the rate_limit class pauses even without a 429 status" do
+      params = %{"provider_error" => %{"error" => "rate_limit", "message" => @banner}}
+
+      assert {:paused, %{kind: :usage_limit_exhausted, reset_at: "2026-09-18T07:20:00Z"}} =
+               NotificationPolicy.provider_refusal(params, ~U[2026-09-18 04:53:32Z])
+    end
+
+    # #2739: billing exhaustion used to pause through the "credit balance" text
+    # marker; with provenance it must still pause, and with no reset time.
+    test "billing_error pauses with no reset time, even when its text names a time" do
+      message = "Credit balance is too low · resets 12:20am (America/Los_Angeles)"
+      params = %{"provider_error" => %{"error" => "billing_error", "api_error_status" => 400, "message" => message}}
+
+      assert {:paused, pause} = NotificationPolicy.provider_refusal(params, ~U[2026-09-18 04:53:32Z])
+      assert pause.kind == :usage_limit_exhausted
+      assert pause.reason == message
+      assert pause.reset_at == nil
+      assert pause.reset_hint == nil
+    end
+
+    test "a non-limit provider error is not a refusal even when its text holds a legacy marker" do
+      params = %{"provider_error" => %{"error" => "invalid_request", "api_error_status" => 400, "message" => "Credit balance is too low"}}
+
+      assert NotificationPolicy.provider_refusal(params, ~U[2026-09-18 04:53:32Z]) == :unclassified
+    end
+
     test "other provider errors and untagged failures are not refusals" do
       now = ~U[2026-09-18 04:53:32Z]
       not_found = %{"error" => "model_not_found", "api_error_status" => 404, "message" => "There's an issue with the selected model"}
