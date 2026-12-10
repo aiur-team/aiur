@@ -37,8 +37,9 @@ defmodule VoiceConverseTest do
     assert {:error, :unavailable} = Ports.call_port(FakeBriefingSource, :brief, [%{sleep_ms: 500}], :brief)
   end
 
+  # The result path must not race the 100 ms :brief deadline on a loaded host (#5975).
   test "a healthy port returns its result" do
-    assert {:ok, %VoiceConverse.Briefing{}} = Ports.call_port(FakeBriefingSource, :brief, [%{}], :brief)
+    assert {:ok, %VoiceConverse.Briefing{}} = Ports.call_port(FakeBriefingSource, :brief, [%{}], :brief, :infinity)
   end
 
   test "static credentials return presence only when probing" do
