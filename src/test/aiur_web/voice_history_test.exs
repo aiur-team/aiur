@@ -163,6 +163,7 @@ defmodule AiurWeb.VoiceHistoryTest do
 
   describe "delete (#4141)" do
     test "a read-only dashboard offers no Delete", %{root: root} do
+      EndpointStubs.put(dashboard_writable: false)
       write!(root, @id, [started("executor"), ended()])
       {:ok, view, _html} = live(build_conn(), "/voice/history/#{@id}")
       refute has_element?(view, "button", "Delete")
