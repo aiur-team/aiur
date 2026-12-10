@@ -13,6 +13,8 @@ defmodule Aiur.GitHub.TimelineRestartTest do
 
     on_exit(fn ->
       Application.delete_env(:aiur, :github_resource_store_path)
+      # The store outlives this module; a leaked owner/repo#42 refusal cooldown denied later suites for 60 s (#8898).
+      restart_store()
       Aiur.TestCleanup.rm_rf!(dir)
     end)
 
