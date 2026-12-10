@@ -35,7 +35,7 @@ defmodule Aiur.Extensions.HttpServerTest do
     start_test_endpoint(snapshot_timeout_ms: 50)
     source = File.read!(Application.app_dir(:aiur, "priv/static/build-home/logos.js"))
     entries = Regex.scan(~r/(\w+): Object.freeze\(\{ src: "([^"]+)"/, source)
-    assert Enum.map(entries, fn [_, key, _] -> key end) == ~w(claude codex deepseek kimi)
+    assert Enum.map(entries, fn [_, key, _] -> key end) == ~w(claude codex deepseek kimi netlify openai openrouter)
 
     for [_, _, path] <- entries do
       conn = get(build_conn(), path)

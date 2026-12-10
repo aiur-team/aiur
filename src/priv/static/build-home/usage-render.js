@@ -1,6 +1,6 @@
 import { esc } from './dom.js';
 import { I } from './icons.js';
-import { LOGOS } from './logos.js';
+import { USAGE_LOGOS } from './logos.js';
 const ICONS = Object.freeze(Object.assign(Object.create(null), { github: I.github, bars: I.bars }));
 const remainingTone = p => p <= 10 ? ' max' : p <= 20 ? ' hi' : '';
 const no = text => `<span class="ax-no">${esc(text)}</span>`;
@@ -23,7 +23,7 @@ function bar(acc) {
     `<span class="ax-seg"><i class="${p ? '' : 'z'}${remainingTone(p)}" style="width:${p}%"></i></span>`).join('') + '</span>';
 }
 function whoH(p) {
-  const logo = LOGOS[p.logo], icon = ICONS[p.icon];
+  const logo = USAGE_LOGOS[p.logo], icon = ICONS[p.icon];
   const mono = p.mono ?? p.name.slice(0, 1).toUpperCase();
   const image = logo ? `<img class="${logo.fill ? 'fill' : ''}" src="${logo.src}" alt="">` : icon ? `<span class="ax-ic">${icon}</span>` :
     `<span class="ax-mono"${Number.isFinite(p.hue) ? ` style="background:oklch(.6 .16 ${p.hue})"` : ''}>${esc(mono)}</span>`;
@@ -121,8 +121,8 @@ function navLine(p, o, i, key, now) {
   const value = o.pct != null || o.who ? leftText(o) : o.usd ? o.usd : p.credits && p.credits.left !== 'unknown' ? p.credits.left : '';
   const title = [head, ...rows.map(r => r.join(': '))].join('\n');
   return `<div class="ax-nl${o.who ? ' by' : ''}${stale ? ' stale' : ''}" data-k="${key}" title="${esc(title)}" role="img" aria-label="${esc(title.replaceAll('\n', '. '))}">` +
-    `<span class="ax-nw">${i || o.who ? '' : whoH(p)}</span>${o.bar}<span class="ax-np${toneOf(o)}">${esc(value)}</span>` +
-    (o.who ? `<span class="ax-acc">${esc(caption(o.who, now))}</span>` : '') + '</div>';
+    `<span class="ax-nw">${i || o.who ? '' : whoH(p)}</span>${o.bar}<span class="ax-nv"><span class="ax-np${toneOf(o)}">${esc(value)}</span>` +
+    (o.who ? `<span class="ax-acc">${esc(caption(o.who, now))}</span>` : '') + '</span></div>';
 }
 // With several logins the provider is a heading carrying the worst-of value, and each login line sits under it.
 const navHead = p => p.accounts ? `<div class="ax-nhd"><span class="ax-nw">${whoH(p)}</span><b>${esc(p.name)}</b><span>${worstLeft(p)}</span></div>` : '';
