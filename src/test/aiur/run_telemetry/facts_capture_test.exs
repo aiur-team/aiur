@@ -194,6 +194,7 @@ defmodule Aiur.RunTelemetry.FactsCaptureTest do
     FactsCapture.observe(%{event: "pr_merged", ticket: "48"}, pid)
     FactsCapture.drain(pid)
     send(task, :release)
+    FactsCapture.await_attempt(pid)
     wait_for_completed(path, "48:merged")
     FactsCapture.drain(pid)
     refute_receive {:started, "48", _}, 500
