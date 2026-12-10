@@ -186,6 +186,7 @@ defmodule Aiur.BuildOrder.AdHocSourceTest do
       server =
         start_source(
           poll_on_start: false,
+          repo_fun: isolated_repo(),
           request_fun: fn _request ->
             send(test_pid, :listed)
             {:ok, %{status: 200, body: [], headers: []}}
@@ -252,6 +253,15 @@ defmodule Aiur.BuildOrder.AdHocSourceTest do
 
       assert Enum.map(snapshot.members, & &1.identifier) == ["5"]
     end
+  end
+
+  # ModeRegistry re-publishes `{:webhook_degraded, "owner/repo"}` on every
+  # sweep while any test leaves that repo degraded, and that broadcast reaches
+  # every live source (#2988). A negative re-list assertion needs a repository
+  # no other test can name.
+  defp isolated_repo do
+    owner = "isolated-#{System.unique_integer([:positive])}"
+    fn -> {:ok, {owner, "repo"}} end
   end
 
   defp start_source(opts) do
