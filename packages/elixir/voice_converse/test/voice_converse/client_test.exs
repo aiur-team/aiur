@@ -23,8 +23,11 @@ defmodule VoiceConverse.ClientTest do
     const uncertain = container.children[0];
     assert.equal(uncertain.children.length, 2);
     assert.match(uncertain.children[0].textContent, /delivery is uncertain/);
-    assert.equal(uncertain.children[1].textContent, 'Clear');
-    uncertain.children[1].handlers.click();
+    const [clear] = uncertain.children[1].children;
+    assert.equal(uncertain.children[1].className, 'aiur-card__actions');
+    assert.equal(clear.textContent, 'Clear');
+    assert.equal(clear.className, 'aiur-button aiur-button--ghost');
+    clear.handlers.click();
     assert.deepEqual(sent, [{ type: 'discard_draft', draft_id: 'unknown' }]);
     client.renderDraft({ draft_id: 'confirmed', status: 'proposed', text: 'Why?' });
     const proposed = container.children[1];

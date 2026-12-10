@@ -157,7 +157,7 @@ derived from PCM sample counts. `@aiur/contracts` exports the generated
 `priv/static/talk.html` and `talk.css` provide a focused voice and text-only conversation page.
 Hosts can serve these files alongside the shared client and replace the `__TOKEN__` and
 `__TARGET__` placeholders with their short-lived socket token and target. Serve the shared
-Aiur style build's `tokens.css`, `fonts.css` and `fonts/` under `/aiur-style/` from the same origin.
+Aiur style build's `tokens.css`, `fonts.css`, `fonts/` and `css/` under `/aiur-style/` from the same origin.
 In a repository checkout, run `npm run prepare:voice-converse-style` from `packages/elixir` to
 stage them in `priv/static/aiur-style/`. The page supports timed
 assistant text, interruption reporting, editable draft cards, optional browser speech recognition
