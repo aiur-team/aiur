@@ -152,6 +152,25 @@ defmodule Aiur.GitHub.ReadCache.SafetyAndReadThroughTest do
 
       assert {:ok, %{body: "second"}} = ReadCache.through(read, fn -> {:ok, %{status: 200, body: "second"}} end)
     end
+
+    test "a read that starts while a write is in flight is retired by that write" do
+      # GitHub may apply the write at any point before it answers, so a read that
+      # left after the write did can still carry pre-write state. The sleeps put
+      # the read's start strictly after the write's start; a marker stamped at
+      # write start would leave "pre-write" served for the full TTL.
+      read = graphql("issue_relationships", safe_document(2073))
+      write = %{method: :patch, url: "https://api.github.com/repos/aiur-team/aiur/issues/2073", body: %{}}
+
+      assert {:ok, %{status: 200}} =
+               ReadCache.through(write, fn ->
+                 Process.sleep(25)
+                 assert {:ok, _read} = ReadCache.through(read, fn -> {:ok, %{status: 200, body: "pre-write"}} end)
+                 Process.sleep(25)
+                 {:ok, %{status: 200, body: %{}}}
+               end)
+
+      assert {:ok, %{body: "post-write"}} = ReadCache.through(read, fn -> {:ok, %{status: 200, body: "post-write"}} end)
+    end
   end
 
   describe "read-through" do
