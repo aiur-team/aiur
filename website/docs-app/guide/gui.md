@@ -141,6 +141,11 @@ from running agents. Waiting reasons such as `agent:ci-red` and
 `agent:paused-usage-limit` appear on cards and in agent-state filters. Tickets
 with spent retry latches have no live agent and are left out of Now.
 
+A ticket with a [workflow](../concepts/workflows.md) instance gets a ring and a pill that names its
+current stage. A `↩` marks a round that a send-back started. The **Stage** filter
+keeps tickets at the selected stages (`stage=`). If the engine cannot be read, cards
+show no stage and the filter says so.
+
 In List view, a Now row's agent cell ends with the capacity policy's reason for
 its source, the same text `aiur agents` prints, for example
 `codex/default (preferred; 62% left at dispatch, reading 40s old)`. The
@@ -160,7 +165,7 @@ to select. The status line shows the daemon state, including unknown before
 the first snapshot, and the legend for the selected view.
 
 Its links retain view, span, feature focus, filters and ticket selection in
-`view`, `span`, `feature`, `fmode`, `epic`, `model`, `tstate`, `astate`,
+`view`, `span`, `feature`, `fmode`, `epic`, `model`, `tstate`, `astate`, `stage`,
 `live`, `trees` and `ticket`. Invalid values are removed.
 
 Legacy Units

@@ -9,6 +9,7 @@ import { modelInfo } from './agents.js';
 import { LOGOS } from './logos.js';
 import { NP, colKey, tstate } from './match.js';
 import { syncAst } from './band.js';
+import { stageChip, stageNote, stageOptions } from './workflow.js';
 export { syncAst } from './band.js';
 
 export const rowOk = (state, t) => (!state.f.lane.length || state.f.lane.includes(colKey(t))) && (tstate(t) !== NP || state.f.tstate.includes(NP)) && featureOk(state, t);
@@ -44,6 +45,7 @@ export function FOPTS() {
     feature: { label: 'Feature', opts: recent.map(f => featureOption(f, D.feature_progress?.bars)).concat(S.feature && !current ? [[S.feature, S.feature]] : []) },
     lane: { label: 'Lane', opts: lanes.map(k => [k, D.lanes[k]?.label ?? k, null, D.lanes[k]?.unsorted ? null : D.lanes[k]?.hue]) },
     tstate: { label: 'Ticket', opts: tickets.map(o => [o[0], o[1], null, null, o[2]]) },
+    stage: { label: 'Stage', opts: stageOptions() },
     astate: { label: 'Agent', opts: Object.keys(AST).map(v => [v, AST[v].label, null, null, AST[v].cls]).concat([['none', 'No agent', null, null, 'open']]) },
   };
 }
@@ -56,11 +58,12 @@ export function renderFilters() {
   const attr = active?.hasAttribute('data-o') ? 'data-o' : 'data-g', value = active?.getAttribute(attr), group = active?.dataset.g || S.pop;
   let html = I.filter;
   FKEYS.forEach(k => {
+    if (k === 'stage' && !stageChip()) return;
     const n = k === 'feature' ? (fx.activeFeature() ? 1 : S.f.feature.length) : selected(k).length;
     html += '<button class="bd-fg' + (n ? ' has' : '') + (S.pop === k ? ' open' : '') + '" type="button" data-g="' + k + '" aria-expanded="' + (S.pop === k) + '"' + (S.pop === k ? ' aria-controls="bd-pop"' : '') + '>' + O[k].label + (n ? ' <b>' + n + '</b>' : '') + I.chev + '</button>';
   });
   if (FKEYS.some(k => selected(k).length)) html += '<button class="bd-fclear" type="button" id="bd-fclr">Clear</button>';
-  if (S.pop) html += '<div class="bd-pop" id="bd-pop" role="group" aria-label="' + O[S.pop].label + '">' + O[S.pop].opts.map(o => optionHTML(o, S.pop)).join('') + '</div>';
+  if (S.pop) html += '<div class="bd-pop" id="bd-pop" role="group" aria-label="' + O[S.pop].label + '">' + O[S.pop].opts.map(o => optionHTML(o, S.pop)).join('') + (S.pop === 'stage' && stageNote() ? '<p class="bd-wf-note" role="status">' + stageNote() + '</p>' : '') + '</div>';
   host.innerHTML = html;
   $$('[data-g]', host).forEach(b => b.onclick = e => { e.stopPropagation(); S.pop = S.pop === b.dataset.g ? null : b.dataset.g; renderFilters(); });
   const clr = $('#bd-fclr', host);

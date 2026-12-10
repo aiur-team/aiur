@@ -2,6 +2,7 @@ import { S, ctx, fx, onReset } from './state.js';
 import { agentText } from './agents.js';
 import { stText } from './list.js';
 import { isUnfiled, refText, refTitle } from './unfiled.js';
+import { stageText } from './workflow.js';
 
 let announceTimer = null;
 let pendingAnnouncements = new Map();
@@ -32,6 +33,7 @@ export function cardLabel(ticket, data, element) {
   const children = Object.hasOwn(data?.children ?? {}, ticket.id) && Array.isArray(data.children[ticket.id])
     ? 'unblocks ' + data.children[ticket.id].length : 'unblock count unknown';
   parts.push(dependencies + ', ' + children);
+  parts.push(stageText(ticket.id));
   if (element?.classList.contains('ghost')) parts.push('outside feature');
   if (element?.classList.contains('also')) parts.push('also affects');
   if (element?.classList.contains('dim')) parts.push('dimmed by filter');
