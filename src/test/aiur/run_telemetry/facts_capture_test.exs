@@ -34,8 +34,9 @@ defmodule Aiur.RunTelemetry.FactsCaptureTest do
     Writer.record(writer, :lifecycle, attributes)
     Writer.record(writer, :lifecycle, attributes)
     Writer.flush(writer)
-    assert_receive {:fetched, "42"}, 500
-    assert_receive {:facts, "42", %{approval_count: 1}}, 500
+    FactsCapture.await_attempt(pid)
+    assert_received {:fetched, "42"}
+    assert_received {:facts, "42", %{approval_count: 1}}
     FactsCapture.drain(pid)
     stop_supervised!(FactsCapture)
     restarted = worker(path, opts)
@@ -154,11 +155,14 @@ defmodule Aiur.RunTelemetry.FactsCaptureTest do
         record: fn _, _ -> :ok end
       )
 
+    # #4350: await_attempt replies once the fetch finished, so no mailbox deadline races slow IO.
     FactsCapture.capture("47", pid)
-    assert_receive {:queried, "47"}, 500
+    FactsCapture.await_attempt(pid)
+    assert_received {:queried, "47"}
     wait_for_completed(path, "47")
     FactsCapture.observe(%{event: "pr_merged", ticket: "47"}, pid)
-    assert_receive {:queried, "47"}, 500
+    FactsCapture.await_attempt(pid)
+    assert_received {:queried, "47"}
     wait_for_completed(path, "47:merged")
     FactsCapture.observe(%{event: "pr_merged", ticket: "47"}, pid)
     FactsCapture.drain(pid)
@@ -177,14 +181,16 @@ defmodule Aiur.RunTelemetry.FactsCaptureTest do
           receive do
             :release -> {:ok, %{merged_at: "2026-10-09T00:05:00Z"}}
           after
-            1_000 -> {:error, :test_timeout}
+            30_000 -> {:error, :test_timeout}
           end
         end,
         record: fn _, _ -> :ok end
       )
 
     FactsCapture.capture("48", pid)
-    assert_receive {:started, "48", task}, 500
+    # #4350: drain returns once the queue is persisted and the fetch task is spawned, so the deadline covers no file IO.
+    FactsCapture.drain(pid)
+    assert_receive {:started, "48", task}, 5_000
     FactsCapture.observe(%{event: "pr_merged", ticket: "48"}, pid)
     FactsCapture.drain(pid)
     send(task, :release)
@@ -244,7 +250,8 @@ defmodule Aiur.RunTelemetry.FactsCaptureTest do
     pid = worker(path, opts)
     FactsCapture.capture("1", pid)
     FactsCapture.capture("10001", pid)
-    assert_receive {:queried, "10001"}, 500
+    FactsCapture.await_attempt(pid)
+    assert_received {:queried, "10001"}
     wait_for_completed(path, "10001:merged")
     stored = Jason.decode!(File.read!(path))["completed"]
     assert length(stored) == 10_000
