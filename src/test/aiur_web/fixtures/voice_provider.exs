@@ -85,10 +85,23 @@ defmodule AiurWeb.VoiceChannelTest.FakeVoiceProvider do
   def quota_snapshot, do: %{state: :unconfigured, window: nil, failure: nil, observed_at: nil}
 end
 
+# Refuses like a keyless provider transcriber, so core-only builds need no package.
+defmodule AiurWeb.VoiceChannelTest.UnconfiguredSTT do
+  @behaviour Aiur.Voice.Transcriber
+  @impl true
+  def start(_opts), do: {:error, :unconfigured}
+  @impl true
+  def push(_pid, _audio), do: :ok
+  @impl true
+  def commit(_pid), do: :ok
+  @impl true
+  def stop(_pid), do: :ok
+end
+
 defmodule AiurWeb.VoiceChannelTest.UnconfiguredProvider do
   @behaviour Aiur.Voice.Provider
   @impl true
-  def transcriber, do: Aiur.ElevenLabs.Realtime
+  def transcriber, do: AiurWeb.VoiceChannelTest.UnconfiguredSTT
   @impl true
   def synthesizer, do: AiurWeb.VoiceChannelTest.FakeSpeech
   @impl true
