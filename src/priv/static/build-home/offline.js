@@ -77,7 +77,9 @@ export function daemonView() {
     : reachable ? unreadText(daemon, short) + heldNote(short) : 'Daemon status unknown'))
     + (hint ? readAge(hint.observed_at, short) : '');
   return {
-    stale: Boolean(headline), dotOff: Boolean(headline) || !(live || reachable),
+    // A dropped socket or stale reading is never live, so the logo dot goes out with it.
+    stale: Boolean(headline), dotOff: Boolean(headline) || !(live || reachable), live: live && !headline,
+    held: heldNote(true).slice(3),
     dotText: text(true), dotTitle: text(false),
     banner: headline ? banner(headline, st.linkDown ? st.downAt : daemon.heartbeat_at) : null,
     socketDown: st.linkDown,

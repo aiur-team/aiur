@@ -269,14 +269,11 @@ Codex prints configuration for manual merge and `/hooks` trust. Explain
 does not enable dashboard chat in attach-only builds. See
 [Executor opt-in and privacy](../../../website/docs-app/concepts/executor.md#talk-to-the-executor-from-the-dashboard).
 
-For a multi-instance fleet, run one Executor from one machine. Stop the
-per-machine Executors, then use `aiur --instance all executor-wait --as
-<executor-id> --json` in its loop. The CLI waits on every registered instance
-and returns records as soon as one instance has wakes; each instance has its
-own deferred-ack cursor, so a retry after interruption redelivers uncommitted
-wakes. Handle any records printed even when an unreachable instance makes the
-command exit nonzero. Use `--instance <name>` to wait on one remote instance.
-Remote waits require an explicit `--as` identity and cap `--timeout` at 600 seconds.
+For a fleet on several gateways, run one Executor from one gateway and follow
+[One Executor across gateways](references/gateways.md): stop the per-machine
+Executors, drain `aiur --gateway all executor-wait --as <executor-id> --json`
+beside the local `executor-wait` (the fan-out skips this gateway's own daemon),
+audit with `aiur --gateway all status`, and delegate with `aiur ticket assign`.
 
 Include `--debug` only when authorized. It controls evidence capture and never
 authorizes filing or commenting on an issue; those mutations require separately

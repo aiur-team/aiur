@@ -75,6 +75,7 @@ defmodule AiurWeb.Build.UsageAPIs do
       ["Actual balance", amount(credits[:anchor_balance], "credits")],
       ["Estimate", credits[:estimate] || "unknown"]
     ])
+    |> Map.put(:logo, "netlify")
   end
 
   defp single_row(name, mono, percent, meter, now, details) do

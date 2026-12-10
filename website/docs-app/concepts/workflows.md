@@ -126,6 +126,23 @@ reviewer's feedback, `returned_from` (the gate or stage and the Command
 action that sent it back), and `earlier_rounds` with the output and feedback
 of up to 10 earlier rounds. Older rounds stay in the instance's `attempts`. Later stages run again with their own earlier rounds.
 
+### Choose who reviews
+
+Pass `--review final` or `--review stages` to `aiur workflows start`, or
+`"review":"final"` in the start request. The default is `stages`: the
+requester answers every gate. In `final` mode the requester answers only the
+last gate.
+
+Each `product` gate that a later `human_required` gate follows is raised as a
+`supervisor_allowed` Command, so the Executor approves it or sends it back. A
+requester always answers at least one gate. Gates with a `spend`, `security`
+or `external_publication` basis stay `human_required`. The stages still run in
+order; use `--skip` to choose which stages run.
+
+The instance records `review` and, under `reviewers`, `requester` or `agent`
+for each gate. `aiur workflows instances` shows the mode. A repeated start
+with a different `review` is refused with `workflow_exists`.
+
 ## Workers run the stages
 
 A worker runs its own ticket's stages with the `aiur_workflow_stage` agent tool.

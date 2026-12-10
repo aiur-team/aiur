@@ -197,13 +197,16 @@ defmodule Aiur.Workspace.Ownership.RecoveryTest do
     assert_eventually(fn -> Ownership.current(ticket) == :none end)
     Agent.update(boot, fn _ -> "boot-after" end)
 
-    assert {:ok, _recovered} =
+    assert {:ok, recovered} =
              Guardian.restore(receipt, Aiur.Workspace.Ownership.Registry,
                host_boot_id_fun: boot_id_fun,
                audit_fun: audit_fun
              )
 
-    assert_eventually(fn -> Ownership.current(ticket) == :none and Store.get(ticket) == {:ok, nil} end)
+    # The guardian exits only after it deletes the receipt and unregisters; wait on that exit, not a poll budget (#5992).
+    await_guardian_exit(recovered.guardian)
+    assert Ownership.current(ticket) == :none
+    assert Store.get(ticket) == {:ok, nil}
     assert [audit_line] = File.read!(audit_path) |> String.split("\n", trim: true)
     assert {:ok, audit_record} = Jason.decode(audit_line)
     assert audit_record["action"] == "workspace_hold_auto_release"
@@ -461,6 +464,12 @@ defmodule Aiur.Workspace.Ownership.RecoveryTest do
     assert output =~ "workspace ownership hold not found"
     assert output =~ "__AIUR_CONTROL_EXIT__:1"
     refute output =~ "invalid ticket identifier"
+  end
+
+  defp await_guardian_exit(guardian) do
+    ref = Process.monitor(guardian)
+    assert_receive {:DOWN, ^ref, :process, ^guardian, reason}, 30_000
+    assert reason in [:normal, :noproc]
   end
 
   defp assert_eventually(fun, attempts \\ 40) do
