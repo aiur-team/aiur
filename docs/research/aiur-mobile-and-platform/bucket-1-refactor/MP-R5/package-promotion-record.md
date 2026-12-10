@@ -11,6 +11,7 @@ optional provider package or prove a core-only build.
 
 [MP-R1's promotion test](../MP-R1/migration-plan.md#5-promotion-test-when-a-logical-component-becomes-a-physical-package)
 requires all five criteria before a logical component becomes a package.
+
 The chosen form is an in-repo Mix path dependency under
 `packages/elixir/<app>/`, included in the default release; `src/` stays a
 single project. DESIGN-R5 approves default npm inclusion and unchanged UX,
@@ -18,7 +19,9 @@ but does not waive the promotion test.
 
 The required first promotion did not happen: #3478 was re-scoped to in-tree
 harness repairs. Its [scorecard](../MP-R7/plan.md#c4-t03-in-tree-recheck-2026-11-21)
-still says no-go. #3480 closed through #8194, which checks that every
+still says no-go.
+
+#3480 closed through #8194, which checks that every
 registered adapter loads from the assembled `aiur` OTP release
 ([chunks](../MP-R7/chunks.md)). That check covers in-tree adapters, not an
 `aiur_harness` package.
@@ -28,6 +31,8 @@ Since 2026-12-02, `src/mix.exs` also takes `aiur_backends`,
 dependencies. These are standalone-consumption packages. None has a
 promotion record that passes the five criteria; the GitHub access
 [record](../MP-R1/github-access/promotion-record.md) is also no-go.
+
+Voice scores against the five criteria as follows.
 
 | Promotion criterion | Current evidence | Result |
 | --- | --- | --- |
@@ -59,16 +64,20 @@ extraction deliverable. Keep its spend and conversation work separate.
 Recheck when MP-R1 records a successful first promotion and release proof,
 or explicitly revises that prerequisite. Score all five voice criteria with
 release references, a boundary census in both directions, and independent
-test evidence. Repairing today's exemptions alone does not establish two
+test evidence.
+
+Repairing today's exemptions alone does not establish two
 consecutive releases. Do not mark physical extraction complete on the basis
 of this record or the in-tree adapter release check.
 
 Once promotion is permitted, move the remaining provider modules and tests,
 including the newer capability provider. Remove core references to the
 provider and relocate init contribution bodies behind the provider port.
+
 Preserve the existing Scribe package and keep `Config.Schema.ElevenLabs` in
 core. Add a clean core-only compile/test job with the dependency actually
 excluded, exercise absent-provider rendering and leftover config parsing,
-and verify the default release still includes voice. Update
-`website/docs-app/apis/elevenlabs.md` with the installed/absent distinction
+and verify the default release still includes voice.
+
+Update `website/docs-app/apis/elevenlabs.md` with the installed/absent distinction
 in the same implementation PR.
