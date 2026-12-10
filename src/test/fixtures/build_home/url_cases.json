@@ -13,8 +13,9 @@
     },
     {
       "query": "view=list",
-      "canonical": "view=list",
-      "design_output": "view=list"
+      "canonical": "",
+      "design_output": "view=list",
+      "differs": "Default view: the daemon opens the Priority feature list (#8768); the design opens the timeline."
     },
     {
       "query": "trees=1",
@@ -158,8 +159,9 @@
     },
     {
       "query": "view=graph&span=1&fmode=compact",
-      "canonical": "",
-      "design_output": ""
+      "canonical": "view=graph",
+      "design_output": "",
+      "differs": "Default view: the daemon opens the Priority feature list (#8768); the design opens the timeline."
     }
   ]
 }

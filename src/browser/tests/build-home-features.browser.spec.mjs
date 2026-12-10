@@ -73,7 +73,7 @@ test('unknown stats, baseline, missing stats and labels update through live diff
   await expect(page.locator('.sp polyline')).toHaveCount(0)
 })
 test('Features list rows hold only name, bar and merged/total, with an all-features total and a URL sort', async ({ page }, info) => {
-  await open(page, '?view=list')
+  await open(page, '?view=list&list=tickets')
   await page.getByRole('tab', { name: 'Features' }).click()
   // pag and khala are registry features in the fixture; the rest come only from feature:<slug> labels.
   // Labels are what the daemon names each row: the registry label, else the label's description
@@ -166,7 +166,7 @@ test('Features list rows hold only name, bar and merged/total, with an all-featu
   await expect(page).toHaveURL(/feature=pag/)
 })
 test('epic rows group their features and clicking one focuses the graph on them', async ({ page }, info) => {
-  await open(page, '?view=list')
+  await open(page, '?view=list&list=tickets')
   await page.getByRole('tab', { name: 'Features' }).click()
   const bars = [
     { key: 'pag', label: 'MP-E1 build queue', merged: 9, total: 13 },
@@ -266,7 +266,7 @@ for (const slug of ['nope', 'constructor', 'toString']) test(`unknown ${slug} st
   const inactive = await positions()
   await open(page, '')
   expect(await positions()).toEqual(inactive)
-  await page.goto(`/build-fixture/live?feature=${slug}&view=list`)
+  await page.goto(`/build-fixture/live?feature=${slug}&view=list&list=tickets`)
   await expect(page.locator('.bd-list')).toBeVisible()
   await expect(page.locator('.lr.dim')).toHaveCount(0)
   expect(errors).toEqual([])
@@ -346,7 +346,7 @@ test('compact Gantt and list focus use active membership', async ({ page }) => {
   await open(page, '?feature=pag&fmode=compact&view=gantt')
   const result = await page.evaluate(() => ['hist', 'plan', 'nq'].flatMap(k => m.ctx.L.secs[k].items).filter(i => !i.ghost && i.t.feature !== 'pag' && !i.t.also.includes('pag')).length)
   expect(result).toBe(0)
-  await page.goto('/build-fixture/live?feature=pag&view=list')
+  await page.goto('/build-fixture/live?feature=pag&view=list&list=tickets')
   await expect(page.locator('.lr.dim').first()).toBeVisible()
   const mismatch = await page.locator('.lr[data-id]').evaluateAll(async rows => { const { ctx } = await import('/build-home/state.js'); return rows.filter(el => {
     const t = ctx.D.byId[el.dataset.id]; return el.classList.contains('dim') === (t.feature === 'pag' || t.also.includes('pag'))
@@ -383,7 +383,7 @@ test('a feature outside the six filter options focuses from its URL without pagi
 test('reduced motion disables the focus fade and retains design inner color timing', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.request.get('/build-fixture/live')
-  await page.goto('/?feature=pag')
+  await page.goto('/?view=graph&feature=pag')
   await expect(page.locator('#build-root')).toHaveAttribute('data-build-generation', /\d+/)
   const fade = await page.locator('.bd-card').first().evaluate(el => Math.max(...getComputedStyle(el).transitionDuration.split(',').map(parseFloat)))
   expect(fade).toBeLessThanOrEqual(0.00001)

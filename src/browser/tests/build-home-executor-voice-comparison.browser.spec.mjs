@@ -102,7 +102,7 @@ test('Home Settings opens the working Executor prototype with comparison and rec
   await page.goto('/auth/writable')
   expect((await page.request.get('/executor-voice-control/configured')).ok()).toBe(true)
   try {
-    await page.goto('/')
+    await page.goto('/?view=graph')
     await expect(page.locator('[data-phx-main].phx-connected')).toHaveCount(1)
     await page.locator('#ax-cog').click()
     await page.getByRole('menuitem', {name: 'Talk to Executor', exact: true}).click()

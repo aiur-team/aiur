@@ -14,6 +14,8 @@ test.beforeEach(async ({ page }) => {
     const state = await import('/build-home/state.js')
     const { createBuildHomeHook } = await import('/build-home/hook.js')
     document.body.innerHTML = '<main id="build-root" class="bd-root">' + ['bd-usage', 'bd-offline', 'bd-fh', 'bd-tools-l', 'bd-filters', 'bd-tools', 'bd-vp', 'bd-sb', 'bd-tree', 'bd-status'].map(id => `<div id="${id}">${id === 'bd-sb' ? '<i></i>' : ''}</div>`).join('') + '<div id="tk-backdrop"><div id="tk-modal"><header id="tk-head"></header><div id="tk-body"></div></div></div></main>'
+    // These cases start on the timeline; the server default is now the Priority list (#8768).
+    document.querySelector('#build-root').dataset.urlState = JSON.stringify({ view: 'graph' })
     window.events = {}; window.pushes = []; window.board = []; window.m = state
     window.hook = createBuildHomeHook()
     Object.assign(hook, { el: document.querySelector('#build-root'), handleEvent: (name, fn) => events[name] = fn,
@@ -235,7 +237,7 @@ test('real LiveView URL history and server diff retain selected view and focused
   await expect(page).toHaveURL(/\?view=gantt$/)
   // Toolbar URL writes deliberately replace the current entry (BuildLive.patch_url).
   await page.getByRole('tab', { name: 'Timeline' }).click()
-  await expect(page).toHaveURL(/\/build$/)
+  await expect(page).toHaveURL(/\/build\?view=graph$/)
   await page.evaluate(() => {
     const link = document.createElement('a'); link.href = '/build?view=gantt'; link.textContent = 'History Gantt'
     link.setAttribute('data-phx-link', 'patch'); link.setAttribute('data-phx-link-state', 'push'); document.body.prepend(link)

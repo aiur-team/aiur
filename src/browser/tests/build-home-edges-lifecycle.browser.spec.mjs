@@ -161,7 +161,7 @@ test('B8b navigating back during a draw loop renders a fresh mount', async ({ pa
   })
   await navigate(page, '/commands')
   await expect(page.locator('#bd-content')).toHaveCount(0)
-  await navigate(page, '/build')
+  await navigate(page, '/build?view=graph')
   await expect(page.locator('#bd-content')).toHaveCount(1)
   await expect.poll(() => page.evaluate(() => !!st.ctx.D && !!st.ctx.secs.plan)).toBe(true)
   await page.evaluate(() => {
@@ -206,7 +206,7 @@ test('queued edge animation stops when navigation removes the board', async ({ p
     st.fx.drawEdgesSoon(1000)
   })
   await expect.poll(() => page.evaluate(() => pendingEdgeFrames.length)).toBeGreaterThan(0)
-  await navigate(page, '/build?view=list')
+  await navigate(page, '/build?view=list&list=tickets')
   await expect(page.locator('.bd-list')).toHaveCount(1)
   await expect.poll(() => page.evaluate(() => st.ctx.content)).toBeNull()
   // Release the queued native frame after the real view change, when the board is gone.

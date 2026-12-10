@@ -392,7 +392,7 @@ test('applied diffs refresh metadata and retire removed rows without rerendering
 
 test('navigation away disposes modal listeners and restores page scrolling', async ({ page }) => {
   await open(page); await display(page, await row(page))
-  await page.evaluate(() => window.liveSocket.execJS(document.querySelector('#build-root'), JSON.stringify([['patch', { href: '/build?view=list', replace: false }]])))
+  await page.evaluate(() => window.liveSocket.execJS(document.querySelector('#build-root'), JSON.stringify([['patch', { href: '/build?view=list&list=tickets', replace: false }]])))
   // A full LiveView navigation exercises destroyed(), rather than calling closeModal in the test.
   await page.evaluate(() => window.liveSocket.execJS(document.querySelector('#build-root'), JSON.stringify([['navigate', { href: '/conversations', replace: false }]])))
   await expect(page).toHaveURL(/conversations/)

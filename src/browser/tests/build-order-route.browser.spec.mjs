@@ -18,13 +18,13 @@ test('an old Build Order root link opens the home page focused on its feature', 
   try {
     await page.goto('/commands')
     await page.goto('/build-orders/42')
-    await expect(page).toHaveURL(/\/\?feature=bo-42$/)
+    await expect(page).toHaveURL(/\/\?view=graph&feature=bo-42$/)
     const redirected = await urlState(page)
     expect(redirected.feature).toBe('bo-42')
 
     // The redirect adds no state of its own: it matches a direct load.
     const direct = await context.newPage()
-    await direct.goto('/?feature=bo-42')
+    await direct.goto('/?view=graph&feature=bo-42')
     expect(await urlState(direct)).toEqual(redirected)
     await direct.close()
 

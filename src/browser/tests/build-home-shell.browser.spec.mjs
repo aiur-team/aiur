@@ -118,7 +118,7 @@ test('fixture endpoint picks only known datasets and carries query strings', asy
   for (const dataset of ['live', 'dense', 'newrepo', 'noqueue', 'offline', 'hold', 'unavailable']) {
     const response = await request.get(`/build-fixture/${dataset}?ticket=12`, { maxRedirects: 0 })
     expect(response.status()).toBe(302)
-    expect(response.headers().location).toBe('/build?ticket=12')
+    expect(response.headers().location).toBe('/build?ticket=12&view=graph')
   }
   for (const dataset of ['manifest', 'usage-sets', 'nope', '..%2Flive']) {
     expect((await request.get(`/build-fixture/${dataset}`, { maxRedirects: 0 })).status()).toBe(404)
@@ -242,10 +242,10 @@ test('B8 offline URL write reaches server after reconnect', async ({ page }) => 
   await ready(page); await page.evaluate(() => window.liveSocket.disconnect())
   await expect(page.locator('#build-root')).toHaveAttribute('data-build-socket', 'down')
   await page.evaluate(async () => {
-    (await import('/build-home/state.js')).S.view = 'list'
+    (await import('/build-home/state.js')).S.view = 'gantt'
     await (await import('/build-home/url.js')).writeURL(); window.liveSocket.connect()
   })
-  await expect(page).toHaveURL(/\?view=list$/)
+  await expect(page).toHaveURL(/\?view=gantt$/)
 })
 
 test('B9 canonical initial state; B10 corrected URL never echoes', async ({ page }) => {
@@ -283,7 +283,7 @@ test('B11 remount resets state and disposes old listeners and intervals', async 
   await page.evaluate(() => window.liveSocket.main.pushLinkPatch(new Event('click'), '/commands', null))
   await expect(page.locator('#build-root')).toHaveCount(0)
   expect(await page.evaluate(() => window.buildIntervals.size)).toBe(0)
-  await page.evaluate(() => window.liveSocket.main.pushLinkPatch(new Event('click'), '/build?view=list', null))
+  await page.evaluate(() => window.liveSocket.main.pushLinkPatch(new Event('click'), '/build?view=list&list=tickets', null))
   await expect(page.locator('#build-root')).toHaveAttribute('data-build-home-hook', 'mounted')
   // The initial snapshot creates the viewport and clears its lock after mounting.
   await expect(page.locator('#build-root')).toHaveAttribute('data-build-generation', /\d+/)

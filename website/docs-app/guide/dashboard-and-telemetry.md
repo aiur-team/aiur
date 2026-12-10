@@ -109,7 +109,7 @@ On the build timeline, Day, Week and Month set the visible range; − and + step
 through 1–30 days. The span is kept in the link. List and Build order hide the
 range controls; Timeline and Gantt restore them.
 
-In List view, **List shows** switches between Tickets, Features, Lanes and Priority. The selection is kept in the `list` link parameter; `tickets` is the default and omitted. A bookmark with `list=epics` still opens the Lanes list.
+In List view, **List shows** switches between Tickets, Features, Lanes and Priority. The selection is kept in the `list` link parameter. Bare `/build` opens List with Priority, so both are omitted; `?view=graph` opens the timeline and `?view=gantt` the Gantt chart. A bookmark with `list=epics` still opens the Lanes list.
 
 All three lists are the same plain table card with column headers. Features shows Feature, Progress, Merged and Remaining; Lanes shows Lane, Progress, Remaining and Done, with rounded bars. A caption row under each table holds its summary: for Features, the merged total and the viewer's local date. Narrow screens hide Remaining (Features) and Done (Lanes).
 

@@ -249,7 +249,7 @@ test('override timeline and form fit desktop and mobile after an answer', async 
   const commandUrl = page.url()
   // The fixture retains earlier repeats; measure the real pending rows first.
   await page.goto('/voice-input-fixture?command=true')
-  await page.goto('/')
+  await page.goto('/?view=graph')
   await expect(page.locator('[data-phx-main].phx-connected')).toHaveCount(1)
   await expect(page.locator('summary[title="Override status unavailable"]')).toHaveCount(0)
   const pendingBefore = await page.locator('.fleet-override-badge').count()
@@ -281,7 +281,7 @@ test('override timeline and form fit desktop and mobile after an answer', async 
   }
   // Reuse the harness's existing control to share this retained store with Build.
   await page.goto('/voice-input-fixture?command=true')
-  await page.goto('/')
+  await page.goto('/?view=graph')
   await expect(page.locator('[data-phx-main].phx-connected')).toHaveCount(1)
   await expect(page.getByRole('region', { name: 'Fleet overrides' })).toContainText('Override failed')
   for (const width of [1440, 390]) {

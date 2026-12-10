@@ -50,11 +50,11 @@ defmodule AiurWeb.Build.URLStateTest do
     assert canonical("feature=" <> String.duplicate("x", 64)) == "feature=" <> String.duplicate("x", 64)
   end
 
-  test "list selection accepts known values and defaults unknown values to tickets" do
-    assert URLState.parse(%{"list" => "bogus"}).list == "tickets"
-    assert canonical("view=list&list=features") == "view=list&list=features"
-    assert canonical("list=tickets") == ""
-    for value <- ~w(tickets features lanes), do: assert(URLState.parse(%{"list" => value}).list == value)
+  test "list selection accepts known values and defaults unknown values to priority" do
+    assert URLState.parse(%{"list" => "bogus"}).list == "priority"
+    assert canonical("view=list&list=features") == "list=features"
+    assert canonical("list=tickets") == "list=tickets"
+    for value <- ~w(tickets features lanes priority), do: assert(URLState.parse(%{"list" => value}).list == value)
   end
 
   test "pre-rename epic bookmarks load as lanes and the canonical query rewrites the address bar" do
@@ -63,14 +63,21 @@ defmodule AiurWeb.Build.URLStateTest do
 
     assert state.list == "lanes"
     assert state.lane == ["ui"]
-    assert URLState.to_query(state) == "view=list&list=lanes&lane=ui"
+    assert URLState.to_query(state) == "list=lanes&lane=ui"
 
     both = URLState.parse(URI.decode_query("lane=docs&epic=ui"))
     assert both.lane == ["docs", "ui"]
   end
 
-  test "view selection accepts the package-rendered build order and defaults unknown values to the timeline" do
-    assert URLState.parse(%{"view" => "bogus"}).view == "graph"
+  test "bare /build opens the Priority feature list; the timeline and Gantt stay explicit" do
+    assert %{view: "list", list: "priority"} = URLState.parse(%{})
+    assert canonical("view=list&list=priority") == ""
+    assert canonical("view=graph") == "view=graph"
+    assert canonical("view=gantt&list=tickets") == "view=gantt&list=tickets"
+  end
+
+  test "view selection accepts the package-rendered build order and defaults unknown values to the list" do
+    assert URLState.parse(%{"view" => "bogus"}).view == "list"
     for value <- ~w(graph gantt list build-order), do: assert(URLState.parse(%{"view" => value}).view == value)
     assert canonical("view=build-order&feature=bo-42") == "view=build-order&feature=bo-42"
   end

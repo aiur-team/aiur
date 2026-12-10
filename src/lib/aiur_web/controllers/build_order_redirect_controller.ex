@@ -24,8 +24,9 @@ defmodule AiurWeb.BuildOrderRedirectController do
   defp moved(conn, feature) do
     conn = Conn.fetch_query_params(conn)
 
+    # A feature focus lives on the timeline, which is no longer the default view.
     destination =
-      case %{"feature" => feature, "ticket" => conn.query_params["ticket"]} |> URLState.parse() |> URLState.to_query() do
+      case %{"view" => feature && "graph", "feature" => feature, "ticket" => conn.query_params["ticket"]} |> URLState.parse() |> URLState.to_query() do
         "" -> "/"
         query -> "/?" <> query
       end

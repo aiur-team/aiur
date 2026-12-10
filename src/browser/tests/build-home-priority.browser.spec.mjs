@@ -83,3 +83,18 @@ test('a feature row shows its image, opens to its images and tickets, and a tick
   await page.getByRole('button', { name: 'Move beta up' }).click()
   await expect(page.locator('.pr-detail')).toHaveCount(0)
 })
+
+test('bare /build opens the Priority feature list; ?view=graph and ?view=gantt still open their views', async ({ page }) => {
+  page.on('pageerror', error => { throw error })
+  await page.goto('/build-fixture/live')
+  await page.goto('/build')
+  await expect(page.getByRole('tab', { name: 'List' })).toHaveAttribute('aria-selected', 'true')
+  await expect(page.getByRole('tab', { name: 'Priority' })).toHaveAttribute('aria-selected', 'true')
+  expect(await page.evaluate(async () => { const { S } = await import('/build-home/state.js'); return [S.view, S.list] })).toEqual(['list', 'priority'])
+  await expect(page).toHaveURL(/\/build$/)
+  for (const [view, tab] of [['graph', 'Timeline'], ['gantt', 'Gantt']]) {
+    await page.goto('/build?view=' + view)
+    await expect(page.getByRole('tab', { name: tab })).toHaveAttribute('aria-selected', 'true')
+    await expect(page).toHaveURL(new RegExp('\\?view=' + view + '$'))
+  }
+})

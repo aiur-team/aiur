@@ -39,7 +39,7 @@ test('pack modal keeps its identity, source and inert document link', async ({pa
   await page.reload(); await expect(page.locator('.bm-num')).toHaveText('—')
 })
 test('list shares explicit unfiled labels without nulls', async ({page}) => {
-  await open(page, 'unfiled', '?view=list')
+  await open(page, 'unfiled', '?view=list&list=tickets')
   const rows = page.locator('.lr[data-id^="pack:"]'); await expect(rows.first().locator('.c-st .lst')).toHaveText('Not filed')
   await expect(rows.first().locator('.c-st .lst')).toHaveClass(/st-open/)
   await expect(rows.first()).not.toContainText(/null|undefined|NaN/)
@@ -112,7 +112,7 @@ test('an alias in a replacement snapshot promotes the open pack modal', async ({
   await expect.poll(() => new URL(page.url()).searchParams.get('ticket')).toBe('57')
 })
 test('empty planned list retains pack failure count and checked time', async ({page}) => {
-  await open(page,'unfiled_unavailable','?view=list')
+  await open(page,'unfiled_unavailable','?view=list&list=tickets')
   await page.evaluate(async () => {
     const {ctx} = await import('/build-home/state.js'), {receive} = await import('/build-home/hook.js')
     receive({v:1,kind:'diff',epoch:ctx.proto.epoch,generation:ctx.proto.generation+1,now:ctx.snap.now,
