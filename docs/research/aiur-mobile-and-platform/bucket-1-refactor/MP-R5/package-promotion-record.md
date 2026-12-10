@@ -3,11 +3,11 @@
 MP-R5-C3-T01 (#3456). First checked 2026-11-27 (no-go), rechecked and
 implemented 2026-12-10 UTC on main at `c91bfa87a1aabaa1d5649893b0a2045de668fc44`.
 
-**GO for physical extraction, with one time-gated criterion open.** The
-ElevenLabs provider now lives in `packages/elixir/voice_elevenlabs/`; core
-compiles and tests without it. Criteria 2 to 5 hold. Criterion 1 holds at zero
-allowlisted violations today, but its two-release window starts at this merge
-and cannot be shown in the same change.
+**GO pending the criterion 1 recheck after two post-merge nightly
+releases.** The ElevenLabs provider now lives in
+`packages/elixir/voice_elevenlabs/`; core compiles and tests without it.
+Criteria 2 to 5 hold. Criterion 1 has zero allowlisted violations today; its
+two-release window starts at this merge.
 
 ## Mechanism
 
