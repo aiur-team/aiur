@@ -40,6 +40,8 @@ defmodule AiurWeb.Routes.DashboardPages do
 
         get("/chat/:owner/:repository/:identifier", AiurWeb.ChatRedirectController, :show)
         get("/units", AiurWeb.UnitsRedirectController, :legacy)
+        # The retired Models page (#8771); provider usage lives on the Build page.
+        get("/models", AiurWeb.UnitsRedirectController, :legacy)
         get("/executor", AiurWeb.ExecutorRedirectController, :show)
         get("/decisions", AiurWeb.CommandsRedirectController, :legacy)
         get("/decisions/:decision_id", AiurWeb.CommandsRedirectController, :legacy)
@@ -55,7 +57,6 @@ defmodule AiurWeb.Routes.DashboardPages do
           live("/conversations/:conversation_id", AiurWeb.ConversationLive, :show)
           live("/commands", AiurWeb.DashboardLive, :decisions)
           live("/commands/:decision_id", AiurWeb.DashboardLive, :decision)
-          live("/models", AiurWeb.DashboardLive, :models)
           live("/voice", AiurWeb.DashboardLive, :voice)
           live("/build", AiurWeb.BuildLive, :build)
           live("/analytics", AiurWeb.AnalyticsLive, :analytics)

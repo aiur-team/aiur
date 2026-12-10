@@ -2,7 +2,7 @@ import {createHash, randomUUID} from "node:crypto";
 import {isDeepStrictEqual} from "node:util";
 import {canReturnTo, downstream, Invalid, returnTargets, upstream, validate} from "./definition.mts";
 import type {FastLane} from "./expedite.mts";
-import type {Definition, Stage} from "./definition.mts";
+import type {Definition, Gate, Stage} from "./definition.mts";
 import {artifacts, duration, finished} from "./timing.mts";
 import type {Artifact, RequestRef} from "./timing.mts";
 import {revise, skipSet, takeContext} from "./revision.mts";
@@ -52,7 +52,11 @@ export type Instance = {
   interpretation?: string | null;
   skipped?: string[];
   request_context?: ContextEntry[];
+  review?: Review;
+  reviewers?: Record<string, Reviewer>;
 };
+export type Review = "stages" | "final";
+export type Reviewer = "requester" | "agent";
 export type Answer = {
   command_id: string; action_id: string; outcome: "approve" | "return"; accepted_at: string;
   feedback?: Feedback; return_to?: string | null;
@@ -66,14 +70,41 @@ export type Operation =
   | {op: "bind"; attempt: string; command_id: string}
   | {op: "answer"; attempt: string; answer: Answer};
 
-export function start(ticket: Ticket, value: unknown, now: string, skip: unknown = []): Instance {
+export function start(ticket: Ticket, value: unknown, now: string, skip: unknown = [], review: unknown = "stages"): Instance {
   const definition = validate(value);
+  if (review !== "stages" && review !== "final") throw new Invalid("review must be stages or final");
   const revision = createHash("sha256").update(JSON.stringify(definition)).digest("hex");
   const instance: Instance = {version: 1, ticket, definition, revision, attempts: [], current: {}, events: []};
   const skipped = skipSet(definition, skip);
   if (skipped.size) instance.skipped = definition.stages.filter(stage => skipped.has(stage.id)).map(stage => stage.id);
+  instance.review = review;
+  instance.reviewers = reviewers(definition, skipped, review);
   schedule(instance, now);
   return instance;
+}
+
+/**
+ * Pins who judges each gate. In `final` mode a `product` gate with a later human-required gate goes to the Executor.
+ * The last gate, and every gate with a spend, security or publication basis, stays with the requester.
+ */
+function reviewers(definition: Definition, skipped: Set<string>, review: Review): Record<string, Reviewer> {
+  const gates = definition.stages.filter(stage => stage.gate && !skipped.has(stage.id));
+  const pinned: Record<string, Reviewer> = {};
+  for (const stage of gates) {
+    const later = downstream(definition, stage.id);
+    // Delegate only when a human-required gate still follows, so final mode always ends with the requester.
+    const humanLater = gates.some(other => later.has(other.id) && other.gate!.authority === "human_required");
+    const delegated = review === "final" && stage.gate!.authority_basis === "product" && humanLater;
+    pinned[stage.id] = stage.gate!.authority === "supervisor_allowed" || delegated ? "agent" : "requester";
+  }
+  return pinned;
+}
+
+/** The gate as this instance raises it: a gate pinned to the agent becomes Executor-answerable. */
+export function effectiveGate(instance: Instance, stage: Stage): Gate | undefined {
+  if (!stage.gate || instance.reviewers?.[stage.id] !== "agent" || stage.gate.authority === "supervisor_allowed") return stage.gate;
+  const {authority_basis: _basis, ...gate} = stage.gate;
+  return {...gate, authority: "supervisor_allowed"};
 }
 
 export {finished};

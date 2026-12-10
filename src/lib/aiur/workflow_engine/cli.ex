@@ -27,9 +27,7 @@ defmodule Aiur.WorkflowEngine.CLI do
   end
 
   defp start_origin(opts) do
-    case opts[:skip] do
-      nil -> %{}
-      skip -> %{"skip" => skip |> String.split(",", trim: true) |> Enum.map(&String.trim/1)}
-    end
+    skip = if opts[:skip], do: %{"skip" => opts[:skip] |> String.split(",", trim: true) |> Enum.map(&String.trim/1)}, else: %{}
+    if opts[:review], do: Map.put(skip, "review", opts[:review]), else: skip
   end
 end
