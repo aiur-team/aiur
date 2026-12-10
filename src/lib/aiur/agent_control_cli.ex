@@ -11,7 +11,9 @@ defmodule Aiur.AgentControlCLI do
 
     # `--json` stdout is one JSON object: the per-project rows, without the secrets notice.
     if opts[:json] do
+      # The launcher treats a reply without a marker as incomplete and exits 1.
       status_projects_json()
+      Aiur.ControlCLI.Protocol.exit_marker(0)
     else
       case StartupChecks.validate_hosted_secrets() do
         :ok -> :ok
