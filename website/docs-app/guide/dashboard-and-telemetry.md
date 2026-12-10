@@ -127,6 +127,10 @@ Priority (`list=priority`) lists the build queue sets in dispatch rank order, wi
 
 On a writable dashboard, drag a row onto another row's place, or press Alt+↑ or Alt+↓ on a focused row, or use its ↑ and ↓ buttons to move it one place. The move is the same mutation as [`aiur queue order`](../reference/cli-operations.md), and the list then shows the order the queue stored. A read-only dashboard shows the order without move controls.
 
+Each set is a feature row led by its newest image: image media on a Command raised by one of its tickets, such as a design review mock. Until one exists the row says No mock yet; Imagery unavailable means Commands could not be read.
+
+Click a row, or press Enter on it, to open its images and tickets. A ticket opens its ticket view, with its PRs.
+
 Sort is remaining, then name. The caption row shows the data age and counts unmatched tickets. Planned pack tickets without area labels are excluded; incomplete history or labels stay unknown. With no matches, see [`lanes`](../reference/configuration-build-order.md#lanes).
 
 On the build timeline, `?trees=1` enables dependency-chain hover. Lock the chain

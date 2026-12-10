@@ -2,6 +2,8 @@ defmodule AiurWeb.Build.QueueOrder do
   @moduledoc """
   The build home Priority list: build queue sets in rank order, moved by drag or keyboard.
 
+  Each set is a feature row: its tickets for the click-through and its newest Command images.
+
   A move is the same `{:order, name, at}` queue mutation `aiur queue order NAME --to POS`
   sends, so the page and the CLI share one ordering store.
   """
@@ -10,7 +12,7 @@ defmodule AiurWeb.Build.QueueOrder do
   import Phoenix.LiveView, only: [push_event: 3, start_async: 3]
   alias Aiur.BuildOrder.ProgressRenderer
   alias Aiur.BuildQueue
-  alias AiurWeb.{Build.Payload, EndpointConfig}
+  alias AiurWeb.{Build.FeatureImages, Build.Payload, EndpointConfig}
 
   @spec init(Phoenix.LiveView.Socket.t()) :: Phoenix.LiveView.Socket.t()
   def init(socket), do: assign(socket, :queue_order_pending, nil)
@@ -69,10 +71,23 @@ defmodule AiurWeb.Build.QueueOrder do
     show = (EndpointConfig.get(:build_queue_show_fun) || (&BuildQueue.show/0)).()
 
     if show.status in [:running, :writes_paused] do
+      queues = Enum.sort_by(show.queues, &{&1.set_rank, &1.queue_id})
+      decisions = if queues == [], do: [], else: FeatureImages.decisions()
+
       sets =
-        show.queues
-        |> Enum.sort_by(&{&1.set_rank, &1.queue_id})
-        |> Enum.map(&%{name: &1.name, kind: &1.kind, held: &1.held, completed: completed(&1.progress), total: &1.progress[:total]})
+        Enum.map(queues, fn queue ->
+          items = Map.get(queue, :items) || []
+
+          %{
+            name: queue.name,
+            kind: queue.kind,
+            held: queue.held,
+            completed: completed(queue.progress),
+            total: queue.progress[:total],
+            tickets: Enum.map(items, &%{number: &1.number, state: &1.state}),
+            images: FeatureImages.for_issues(decisions, Enum.map(items, & &1.number))
+          }
+        end)
 
       %{state: "ok", sets: sets}
     else

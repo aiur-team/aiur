@@ -3,7 +3,8 @@ import { dashboardCredentials } from './support/layout-worker.mjs'
 
 test.use({ httpCredentials: dashboardCredentials, viewport: { width: 1440, height: 900 } })
 
-const sets = names => ({ state: 'ok', sets: names.map(name => ({ name, kind: 'list', held: false, completed: 1, total: 2 })) })
+const shot = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 9"><rect width="16" height="9" fill="teal"/></svg>')
+const sets = names => ({ state: 'ok', sets: names.map(name => ({ name, kind: 'list', held: false, completed: 1, total: 2, tickets: [{ number: 41, state: 'ready' }], images: name === 'alpha' ? [{ url: shot, ticket: '41', alt: name + ' mock' }] : [] })) })
 
 // The fixture has no build queue, so `queue-sets` and `queue-order` are answered here; the
 // assertions are on what the page sends, which is what the server turns into `aiur queue order`.
@@ -13,7 +14,8 @@ async function open(page, writable = true) {
   await expect.poll(() => page.evaluate(async () => (await import('/build-home/state.js')).ctx.snap != null)).toBe(true)
   await page.evaluate(async ({ initial, writable }) => {
     const { ctx, fx } = await import('/build-home/state.js'), { P } = await import('/build-home/priority.js')
-    window.orderCalls = []
+    window.orderCalls = []; window.opened = []
+    fx.openById = id => window.opened.push(id)
     ctx.snap.writable = writable
     ctx.push = (event, payload) => {
       if (event === 'queue-sets') return Promise.resolve(initial)
@@ -62,4 +64,22 @@ test('a read-only dashboard shows the order without move controls', async ({ pag
   await page.locator('.pr-row[data-set="beta"]').focus()
   await page.keyboard.press('Alt+ArrowUp')
   expect(await calls(page)).toEqual([])
+})
+
+test('a feature row shows its image, opens to its images and tickets, and a ticket opens its modal', async ({ page }) => {
+  await open(page)
+  await expect(page.locator('.pr-row[data-set="alpha"] .pr-thumb img')).toHaveAttribute('alt', 'alpha mock')
+  await expect(page.locator('.pr-row[data-set="beta"] .pr-thumb')).toContainText('No mock yet')
+  await page.locator('.pr-row[data-set="alpha"] .pr-nm').click()
+  await expect(page.locator('.pr-row[data-set="alpha"]')).toHaveAttribute('aria-expanded', 'true')
+  await expect(page.locator('.pr-detail[data-detail="alpha"] .pr-shot img')).toHaveCount(1)
+  await page.locator('.pr-detail[data-detail="alpha"] .pr-tk[data-ticket="41"]').click()
+  expect(await page.evaluate(() => window.opened)).toEqual(['41'])
+  expect(await calls(page)).toEqual([])
+  // Enter on the focused row closes it again; a move button never toggles it.
+  await page.locator('.pr-row[data-set="alpha"]').focus()
+  await page.keyboard.press('Enter')
+  await expect(page.locator('.pr-detail')).toHaveCount(0)
+  await page.getByRole('button', { name: 'Move beta up' }).click()
+  await expect(page.locator('.pr-detail')).toHaveCount(0)
 })

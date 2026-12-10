@@ -150,7 +150,7 @@ export const recordedSeconds = {
   'test:browser-suite -- build-home-agents': 22,
   'test:browser-suite -- build-home-list': 26,
   // Local browser-suite run (2026-12-10): four cases with fixture startup; rounded up.
-  'test:browser-suite -- build-home-priority': 20,
+  'test:browser-suite -- build-home-priority': 26,
   'test:browser-suite -- build-home-mobile-fit': 12,
   // MP-E8-C12-T04 local governed run (2026-10-22): 16 cases, 327s wall incl. fixture startup.
   // Refresh from the first CI shard log.

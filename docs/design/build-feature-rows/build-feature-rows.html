@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Build feature rows</title>
+<link href="https://fonts.googleapis.com/css2?family=Bungee&amp;family=Space+Grotesk:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet" />
+<link rel="stylesheet" id="build-css" href="assets/build.css" />
+<script>
+/* Borrow the dashboard artifact's own tokens and shell CSS so these frames cannot drift from it. */
+fetch("Aiur Dashboard.html").then((r) => r.text()).then((html) => {
+  const doc = new DOMParser().parseFromString(html, "text/html");
+  const css = [...doc.querySelectorAll("style:not([data-omelette-injected])")].map((s) => s.textContent).join("\n");
+  const el = document.createElement("style"); el.textContent = css;
+  document.head.insertBefore(el, document.getElementById("build-css"));
+  document.documentElement.setAttribute("data-palette", "gruvbox");
+});
+</script>
+<style>
+/* List rules as shipped in src/priv/static/build-home (15-list-models.css, 19-modal-doc.css, home.css #8768). */
+/* The list is a plain card in every tab, on the card surface: no dotted grid and no inner shadow. */
+#build-root.list-view .bd-vp { background: var(--surface) !important; box-shadow: none; }
+.lr.fp-grid { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.6fr) 80px 96px; }
+.lr.ln-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr) 96px 170px; }
+.lr.fp-row { cursor: default; }
+.lr.fp-go:hover, .lr.ep-row:hover { background: color-mix(in srgb, var(--fg) 4%, transparent); }
+.lr.fp-go { cursor: pointer; }
+.lr.fp-go:focus-visible, .lr.ep-row:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.fp-name, .ep-name b { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: .86rem; font-weight: 550; color: var(--fg); }
+.ep-name { display: flex; align-items: center; gap: .5rem; min-width: 0; }
+.fp-count, .fp-left, .ep-left, .ep-count { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; text-align: right; font: .72rem "JetBrains Mono", monospace; font-variant-numeric: tabular-nums; color: var(--muted); }
+.fp-left, .ep-left { color: var(--fg); }
+.fp-all .fp-name { font-weight: 700; }
+.lr-cap { padding: .7rem 1rem; color: var(--muted); font: .68rem/1.6 "JetBrains Mono", monospace; }
+.bd-ep-empty { max-width: 650px; margin: 3rem auto; padding: 1.5rem; text-align: center; color: var(--muted); }
+.bd-ep-empty a { display: inline-block; margin: .8rem; color: var(--accent); }
+@container (max-width: 640px) {
+  .lr.fp-grid, .lr.ln-grid { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr) 56px; }
+  .fp-left, .ep-count { display: none; }
+}
+.fp-sort { display: flex; gap: .4rem; align-items: center; color: var(--muted); font-size: .75rem; }
+.fp-sort select { color: var(--fg); background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: .2rem .35rem; font: inherit; }
+.fp-bar { display: block; overflow: hidden; height: 14px; border-radius: 999px; background: var(--line-strong); }
+.fp-bar i { display: block; height: 100%; border-radius: 999px; background: var(--accent); }
+.fp-bar.done i { background: var(--good); }
+.fp-bar.all i { background: var(--attention); }
+.lr.fp-epic-row .fp-name, .lr.fp-noepic-row .fp-name { font-weight: 700; }
+.lr.fp-noepic-row { color: var(--muted); }
+.lr.fp-feat .fp-name { padding-left: 1rem; }
+/* #8768: the Priority list moves build queue sets by drag, Alt+Arrow or the move buttons. */
+.lr.pr-row { cursor: grab; }
+.lr.pr-row:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.lr.pr-row.pr-over { box-shadow: inset 0 2px 0 var(--accent); }
+.lr.pr-row.pr-busy { opacity: .6; }
+.pr-mv { margin-right: .2rem; padding: 0 .3rem; border: 1px solid var(--line); border-radius: 4px; background: none; color: var(--muted); font: inherit; cursor: pointer; }
+.pr-mv:disabled { opacity: .35; cursor: default; }
+.pr-pos { font: .72rem "JetBrains Mono", monospace; color: var(--muted); }
+.pr-live { padding: 0 1rem .7rem; color: var(--muted); font: .68rem/1.6 "JetBrains Mono", monospace; }
+.pr-live:empty { display: none; }
+/* #8768: every queue set is a large feature row led by its newest image and opens to every image and ticket. */
+.pr-list .lr.fp-grid { grid-template-columns: minmax(0, 3fr) minmax(96px, 1fr) 72px 80px; }
+.lr.pr-feat { min-height: 104px; }
+.lr.pr-feat .fp-name { display: flex; align-items: center; gap: .6rem; }
+.pr-nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.pr-meta { display: block; font: .66rem "JetBrains Mono", monospace; font-weight: 400; color: var(--muted); }
+.pr-thumb { flex: none; display: grid; place-content: center; width: 152px; aspect-ratio: 16 / 9; overflow: hidden; border-radius: 6px; background: var(--line); }
+.pr-thumb img { width: 100%; height: 100%; object-fit: cover; }
+.pr-thumb.pr-empty { gap: .15rem; padding: .4rem; border: 1px dashed var(--line-strong); background: none; text-align: center; white-space: normal; }
+.pr-thumb.pr-empty b { font-size: .72rem; color: var(--muted); }
+.pr-thumb.pr-empty small { font-size: .6rem; font-weight: 400; line-height: 1.25; color: var(--muted); }
+.pr-detail { padding: .7rem 1rem 1rem; border-bottom: 1px solid var(--line); background: color-mix(in srgb, var(--fg) 3%, transparent); }
+.pr-shots { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: .6rem; }
+.pr-shot { display: grid; gap: .2rem; color: var(--muted); font: .66rem "JetBrains Mono", monospace; text-decoration: none; }
+.pr-shot img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border: 1px solid var(--line); border-radius: 6px; }
+.pr-tks { display: grid; gap: .2rem; margin-top: .7rem; }
+.pr-tk { display: flex; gap: .5rem; align-items: baseline; padding: .3rem .4rem; border: 0; border-radius: 4px; background: none; color: var(--fg); font: inherit; font-size: .8rem; text-align: left; cursor: pointer; }
+.pr-tk:hover, .pr-tk:focus-visible { background: color-mix(in srgb, var(--fg) 6%, transparent); }
+.pr-tk span { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.pr-tk em { font: .66rem "JetBrains Mono", monospace; font-style: normal; color: var(--muted); }
+.pr-none { margin: 0; color: var(--muted); font-size: .78rem; }
+@container (max-width: 640px) {
+  /* Narrow: the Done count carries progress, so the bar gives its width to the image and name. */
+  .pr-list .lr.fp-grid { grid-template-columns: minmax(0, 1fr) 56px; }
+  .pr-list .fp-pg { display: none; }
+  .pr-thumb { width: 88px; }
+  .pr-thumb.pr-empty small { display: none; }
+}
+
+/* Frame chrome for this sheet only. */
+body { margin: 0; padding: 32px; background: var(--bg-2, #1a1b1e); color: var(--fg); font-family: "Space Grotesk", system-ui, sans-serif; }
+h1 { font-size: 1.1rem; margin: 0 0 4px; }
+.note { color: var(--muted); font-size: .85rem; margin: 0 0 28px; max-width: 80ch; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(720px, 1fr)); gap: 28px; align-items: start; }
+.case-label { font: 600 .72rem "JetBrains Mono", monospace; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; margin: 0 0 4px; }
+.case-note { color: var(--muted); font-size: .8rem; margin: 0 0 8px; max-width: 80ch; }
+.frame { border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: var(--surface); }
+.frame.narrow { width: 390px; }
+.frame.narrow .bd-seg button span { display: none; }
+.tools { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; padding: .6rem 1rem; border-bottom: 1px solid var(--line); }
+.tools .bd-seg button svg { width: 15px; height: 15px; }
+</style>
+</head>
+<body>
+<h1>Build page · Priority shows feature rows</h1>
+<p class="note">Slice 2 of #8768. Every build queue set is a feature row (all 14 live sets are feature lanes such as f4-home). Each row leads with the newest image a ticket in it raised on a Command (a design review mock, prototype or screenshot); until one exists the row shows a labelled empty state, and an unreadable Command store says so instead. Click a row, or press Enter on it, to open every image and the feature's tickets; a ticket opens its modal with PRs. Drag, Alt+↑ / Alt+↓ and the move buttons still send queue-order. Frames are rendered by the shipped functions.</p>
+<div class="grid" id="frames"></div>
+<template id="tabs"><div class="bd-seg vw" role="tablist" aria-label="View"><button type="button" class="" role="tab"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="8" r="3"/><path d="M6 9v6M18 11a9 9 0 0 1-9 9"/></svg><span>Timeline</span></button><button type="button" class="" role="tab"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4v16M7 6h6M10 11h9M7 16h7"/></svg><span>Gantt</span></button><button type="button" class="on" role="tab"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01"/></svg><span>List</span></button><button type="button" class="" role="tab"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 2 10 5-10 5L2 7z"/><path d="m2 17 10 5 10-5M2 12l10 5 10-5"/></svg><span>Build order</span></button></div><span class="bd-list-label">List shows</span><div class="bd-seg bd-list-shows" role="tablist" aria-label="List shows"><button type="button" class="" role="tab"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h5"/></svg><span>Tickets</span></button><button type="button" class="" role="tab"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 8 12 3 3 8v8l9 5 9-5z"/><path d="m3 8 9 5 9-5M12 13v8"/></svg><span>Features</span></button><button type="button" class="" role="tab"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 2 10 5-10 5L2 7z"/><path d="m2 17 10 5 10-5M2 12l10 5 10-5"/></svg><span>Lanes</span></button><button type="button" class="on" role="tab"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01"/></svg><span>Priority</span></button></div></template>
+<script>
+/* Verbatim from src/priv/static/build-home: protocol.js/dom.js esc, list.js headRow/capRow/fpBar, priority.js stepTarget/thumbHTML/detailHTML/priorityHTML. */
+const escape = value => String(value).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const esc = value => escape(value == null ? '' : value);
+const headRow = (cls, cols) => '<div class="lr lr-h ' + cls + '" role="row">' + cols.map(([cls, label]) => '<span class="' + cls + '" role="columnheader">' + label + '</span>').join('') + '</div>';
+const capRow = (text, cls = '') => '<div class="lr-cap' + cls + '" role="row"><span role="cell">' + esc(text) + '</span></div>';
+const fpBar = (m, t, cls, word = 'merged') => `<span class="fp-bar${cls}" role="img" aria-label="${m} of ${t} ${word}"><i style="width:${t > 0 ? m / t * 100 : 0}%"></i></span>`;
+function stepTarget(sets, name, delta) {
+  const from = sets.findIndex(set => set.name === name), to = from + delta;
+  return from < 0 || to < 0 || to >= sets.length ? null : to;
+}
+
+function thumbHTML(set) {
+  const img = set.images?.[0];
+  if (img) return `<span class="pr-thumb"><img src="${esc(img.url)}" alt="${esc(img.alt || 'Newest image from #' + img.ticket)}" loading="lazy"></span>`;
+  const [word, hint] = set.images === null ? ['Imagery unavailable', 'Commands could not be read']
+    : ['No mock yet', 'A mock, prototype or screenshot from a ticket shows here'];
+  return `<span class="pr-thumb pr-empty" title="${hint}"><b>${word}</b><small>${hint}</small></span>`;
+}
+
+function detailHTML(set, title = () => null) {
+  const imgs = set.images?.length ? set.images.map(img => `<a class="pr-shot" href="${esc(img.url)}" target="_blank" rel="noopener"><img src="${esc(img.url)}" alt="${esc(img.alt || 'Image from #' + img.ticket)}" loading="lazy"><small>#${esc(img.ticket)}</small></a>`).join('')
+    : `<p class="pr-none">${set.images === null ? 'Imagery unavailable · Commands could not be read' : 'No images yet'}</p>`;
+  const tickets = (set.tickets || []).map(t => `<button type="button" class="pr-tk" data-ticket="${esc(t.number)}"><b>#${esc(t.number)}</b> <span>${esc(title(t.number) || '')}</span><em>${esc(String(t.state ?? 'unknown').replace('_', ' '))}</em></button>`).join('');
+  return `<div class="pr-detail" role="row" data-detail="${esc(set.name)}"><div role="cell"><div class="pr-shots">${imgs}</div>` +
+    `<div class="pr-tks">${tickets || '<p class="pr-none">No tickets in this feature</p>'}</div></div></div>`;
+}
+
+function priorityHTML(model, writable, title = () => null) {
+  const n = model.sets.length;
+  const row = (set, i) => {
+    const open = model.open === set.name;
+    const known = Number.isInteger(set.completed) && Number.isInteger(set.total);
+    // Unknown progress keeps an empty track and a dash, never a zero.
+    const bar = known ? fpBar(set.completed, set.total, set.total > 0 && set.completed === set.total ? ' done' : '', 'done')
+      : '<span class="fp-bar" role="img" aria-label="Progress unknown"></span>';
+    const mv = (delta, glyph, word) => writable
+      ? `<button type="button" class="pr-mv" data-mv="${delta}" aria-label="Move ${esc(set.name)} ${word}"${stepTarget(model.sets, set.name, delta) === null || model.pending ? ' disabled' : ''}>${glyph}</button>` : '';
+    const count = (k, word) => k + ' ' + word + (k === 1 ? '' : 's');
+    const meta = `<small class="pr-meta">${set.images ? count(set.images.length, 'image') : 'images unknown'} · ${count((set.tickets || []).length, 'ticket')}</small>`;
+    return `<div class="lr fp-grid fp-row pr-row pr-feat${model.pending === set.name ? ' pr-busy' : ''}" role="row" tabindex="0" data-set="${esc(set.name)}"` +
+      (writable ? ' draggable="true" aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"' : '') + ` aria-expanded="${open}"` +
+      ` aria-label="${esc(set.name)}, priority ${i + 1} of ${n}${set.held ? ', held' : ''}">` +
+      `<span class="fp-name" role="cell">${mv(-1, '↑', 'up')}${mv(1, '↓', 'down')}<b class="pr-pos">${i + 1}</b> ${thumbHTML(set)}<span class="pr-nm" title="${esc(set.name)}">${esc(set.name)}${meta}</span></span>` +
+      `<span class="fp-pg" role="cell">${bar}</span>` +
+      `<span class="fp-count" role="cell">${known ? set.completed + '/' + set.total : '—'}</span>` +
+      `<span class="fp-left" role="cell">${set.held ? 'Held' : esc(String(set.kind).replace('_', ' '))}</span></div>` +
+      (open ? detailHTML(set, title) : '');
+  };
+  const body = model.state === 'loading' ? capRow('Loading build queue…')
+    : model.state === 'unavailable' ? capRow('Build queue unavailable · ' + (model.reason || 'unknown cause'))
+      : n ? model.sets.map(row).join('') : capRow('No build queue sets');
+  const help = (writable ? 'Drag a set, or press Alt+↑ / Alt+↓ on it, to change dispatch priority. This is the order aiur queue order sets.'
+    : 'Read-only dashboard: change this order with aiur queue order.') + ' Click a feature, or press Enter on it, for its images and tickets.';
+  return '<div class="bd-list fp-list pr-list" role="table" aria-label="Build queue priority" tabindex="-1">' +
+    headRow('fp-grid', [['fp-name', 'Set'], ['fp-pg', 'Progress'], ['fp-count', 'Done'], ['fp-left', 'Kind']]) +
+    body + capRow(help, ' fp-sum') + '</div><div class="pr-live" role="status" aria-live="polite">' + esc(model.note) + '</div>';
+}
+
+
+const img = (hue, label, ticket, alt) => ({ url: SHOT(hue, label), ticket, alt });
+const SHOT = (hue, label) => "data:image/svg+xml," + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 180"><rect width="320" height="180" fill="hsl(${hue} 30% 18%)"/><rect x="14" y="14" width="60" height="152" rx="6" fill="hsl(${hue} 30% 26%)"/><rect x="86" y="14" width="220" height="22" rx="5" fill="hsl(${hue} 40% 34%)"/><rect x="86" y="46" width="220" height="54" rx="6" fill="hsl(${hue} 30% 26%)"/><rect x="86" y="110" width="104" height="56" rx="6" fill="hsl(${hue} 30% 26%)"/><rect x="202" y="110" width="104" height="56" rx="6" fill="hsl(${hue} 45% 40%)"/><text x="160" y="86" font-family="monospace" font-size="15" fill="white" text-anchor="middle">${label}</text></svg>`);
+const tk = (number, state) => ({ number, state });
+const sets = [
+  { name: 'f4-home', kind: 'list', held: false, completed: 9, total: 21, tickets: [tk(8768, 'running'), tk(8758, 'ready'), tk(8701, 'done')], images: [img(150, 'Build home mock', '8768', 'Build home feature list mock'), img(200, 'Gateways view', '8758'), img(30, 'Priority tab', '8701')] },
+  { name: 'multi-gateway', kind: 'list', held: false, completed: 3, total: 8, tickets: [tk(8529, 'waiting'), tk(8530, 'ready')], images: [img(260, 'Gateway roster', '8529')] },
+  { name: 'f5-refactor', kind: 'list', held: true, completed: 30, total: 46, tickets: [tk(8100, 'held')], images: [] },
+  { name: 'blockers', kind: 'list', held: false, completed: null, total: 18, tickets: [tk(8838, 'ready')], images: null },
+];
+const titles = { 8768: 'Build page: feature-level list with drag-to-prioritise', 8758: 'Gateways view', 8701: 'Priority tab', 8529: 'Reconciled gateway view', 8530: 'Gateway roster', 8100: 'Split the orchestrator', 8838: 'main red at 81e6' };
+const title = n => titles[n];
+const m = p => ({ state: 'ok', reason: null, sets, pending: null, note: '', open: null, ...p });
+const frames = [
+  ['Feature rows', 'Each set is a large row led by its newest image. f5-refactor has no image yet, so its tile says what will fill it. blockers could not read Commands, so its tile says imagery is unavailable, never empty.', priorityHTML(m({}), true, title)],
+  ['Feature open', 'Click or Enter toggles the click-through under the row: every image newest first (each opens full size), then the tickets. A ticket opens its modal, which carries its PRs.', priorityHTML(m({ open: 'f4-home' }), true, title)],
+  ['Drag over a row', "The drop target gets an accent rule on its top edge. Dropping sends queue-order with that row's rank.", priorityHTML(m({}), true, title), 'f5-refactor'],
+  ['Move pending', 'One move at a time; the moving row dims and the live region reads progress.', priorityHTML(m({ pending: 'blockers', note: 'Moving blockers…' }), true, title)],
+  ['Read-only dashboard', 'No move buttons and no drag; rows still open.', priorityHTML(m({ open: 'multi-gateway' }), false, title)],
+  ['Unavailable', 'The queue is not running; the reason is shown.', priorityHTML(m({ state: 'unavailable', reason: 'disabled', sets: [] }), true, title)],
+  ['390 px', 'Narrow: Kind and the progress bar hide (Done keeps the count), the image shrinks and the empty-state hint hides.', priorityHTML(m({}), true, title), null, ' narrow'],
+];
+const host = document.getElementById('frames');
+for (const [label, note, html, over, cls = ''] of frames) {
+  const sec = document.createElement('section'); sec.dataset.screenLabel = label;
+  sec.innerHTML = `<p class="case-label">${label}</p><p class="case-note">${note}</p><div class="frame${cls}"><div class="tools"></div>${html}</div>`;
+  sec.querySelector('.tools').append(document.getElementById('tabs').content.cloneNode(true));
+  if (over) sec.querySelector(`.pr-row[data-set="${over}"]`).classList.add('pr-over');
+  host.append(sec);
+}
+</script>
+</body>
+</html>

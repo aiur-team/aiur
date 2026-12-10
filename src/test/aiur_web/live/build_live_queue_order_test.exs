@@ -35,6 +35,46 @@ defmodule AiurWeb.BuildLiveQueueOrderTest do
     })
   end
 
+  defp command(id, ticket, minute, media, options \\ []),
+    do: %{decision_id: id, ticket: %{identifier: ticket}, created_at: DateTime.add(~U[2026-01-01 00:00:00Z], minute, :minute), media: media, options: options}
+
+  defp image(id, alt \\ nil), do: %{kind: :image, attachment_id: id, alt_text: alt}
+
+  test "queue-sets gives each set its tickets and the newest Command images on them" do
+    items = [%{number: 11, state: :ready}, %{number: 12, state: :done}]
+    queue = set("q-0000", "f4-home", 0, @resolved) |> Map.put(:items, items)
+
+    commands = [
+      command("dec-old", "11", 1, [image("med_old", "first mock")]),
+      command("dec-new", "12", 5, [%{kind: :video, attachment_id: "med_clip"}], [%{media: [image("med_new")]}]),
+      command("dec-other", "99", 9, [image("med_elsewhere")])
+    ]
+
+    EndpointStubs.put(build_queue_show_fun: show([queue]), build_feature_decisions_fun: fn -> commands end)
+    view = open_view()
+    render_hook(view, "queue-sets", %{})
+
+    assert_reply(view, %{
+      "sets" => [
+        %{
+          "tickets" => [%{"number" => 11, "state" => "ready"}, %{"number" => 12, "state" => "done"}],
+          "images" => [
+            %{"url" => "/commands/dec-new/media/med_new", "ticket" => "12"},
+            %{"url" => "/commands/dec-old/media/med_old", "ticket" => "11", "alt" => "first mock"}
+          ]
+        }
+      ]
+    })
+  end
+
+  test "an unreadable Command store leaves images unknown, not empty" do
+    queue = set("q-0000", "f4-home", 0, @resolved) |> Map.put(:items, [%{number: 11, state: :ready}])
+    EndpointStubs.put(build_queue_show_fun: show([queue]), build_feature_decisions_fun: fn -> exit(:timeout) end)
+    view = open_view()
+    render_hook(view, "queue-sets", %{})
+    assert_reply(view, %{"sets" => [%{"name" => "f4-home", "images" => nil}]})
+  end
+
   test "queue-sets reports a stopped queue as unavailable with its status" do
     EndpointStubs.put(build_queue_show_fun: fn -> %{status: :disabled, queues: []} end)
     view = open_view()

@@ -159,4 +159,4 @@ onReset(() => {
     document.body.style.overflow = ''; $('#tk-backdrop')?.classList.remove('show'); $('#tk-modal')?.classList.remove('bdm');
   }
 });
-Object.assign(fx, { initModal, openModal, closeModal, openFromURL, syncTicket, modalSync });
+Object.assign(fx, { initModal, openModal, openById, closeModal, openFromURL, syncTicket, modalSync });
