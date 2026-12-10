@@ -26,6 +26,7 @@ defmodule AiurWeb.ExecutorLive do
     socket = if connected?(socket), do: Navigation.params(socket, %{}), else: socket
     socket = assign(socket, blockers: AsyncResult.loading(), background_agents: AsyncResult.loading(), panels_now: DateTime.utc_now())
     socket = assign(socket, executor_status: :loading, status_read: :idle)
+    socket = assign(socket, :time_zone, time_zone(socket))
     socket = if connected?(socket), do: socket |> subscribe_status() |> load_panels(), else: socket
     refresh({:ok, socket})
   end
@@ -99,6 +100,14 @@ defmodule AiurWeb.ExecutorLive do
     end
   end
 
+  # The browser reports its IANA zone in the LiveSocket connect params; UTC until it does.
+  defp time_zone(socket) do
+    case connected?(socket) && get_connect_params(socket) do
+      %{"time_zone" => zone} when is_binary(zone) and zone != "" -> zone
+      _ -> "Etc/UTC"
+    end
+  end
+
   defp refresh_panels({reply, socket}), do: refresh({reply, load_panels(socket)})
 
   defp load_panels(socket) do
@@ -145,35 +154,37 @@ defmodule AiurWeb.ExecutorLive do
         </button>
       </div>
       <div id="executor-footer-panel" class="executor-footer__panel" hidden>
-        <div class="executor-footer__overview">
-          <section id="executor-status-header" aria-label="Executor status">
-            <StatusHeader.header snapshot={@executor_status} retry="retry_executor_status" />
+        <div class="executor-footer__rail">
+          <div class="executor-footer__overview">
+            <section id="executor-status-header" aria-label="Executor status">
+              <StatusHeader.header snapshot={@executor_status} retry="retry_executor_status" />
+            </section>
+            <ExecutorView.notices view={@executor_frame} writable={@writable} />
+          </div>
+          <BlockersPanel.panel :if={@blockers.ok? and !@blockers.failed} snapshot={@blockers.result} decisions={@decision_page.decisions} actions={@decision_actions} writable={@writable} />
+          <p :if={@blockers.failed} role="status">Executor blockers unavailable</p>
+          <BackgroundAgentsPanel.panel :if={@background_agents.ok? and !@background_agents.failed} snapshot={@background_agents.result} now={@panels_now} />
+          <p :if={@background_agents.failed} role="status">Background agents unavailable</p>
+          <section class="executor-footer__events" aria-label="Latest Executor events">
+            <h2>Latest events</h2>
+            <ul id="executor-footer-events" phx-update="stream">
+              <li :for={{dom_id, anchor} <- @streams.events} id={"executor-footer-" <> dom_id} data-kind={anchor["kind"]}>
+                <time>{anchor["event"]["observed_at"]}</time>
+                <a :if={is_integer(anchor["pos"])} href={"/conversations/#{@id}?pos=#{anchor["pos"]}"}>{ExecutorView.event_label(anchor)}</a>
+                <span :if={not is_integer(anchor["pos"])}>{ExecutorView.event_label(anchor)}</span>
+              </li>
+            </ul>
+            <p class="executor-footer__empty">No Executor events yet</p>
           </section>
-          <ExecutorView.notices view={@executor_frame} writable={@writable} />
         </div>
-        <BlockersPanel.panel :if={@blockers.ok? and !@blockers.failed} snapshot={@blockers.result} decisions={@decision_page.decisions} actions={@decision_actions} writable={@writable} />
-        <p :if={@blockers.failed} role="status">Executor blockers unavailable</p>
-        <BackgroundAgentsPanel.panel :if={@background_agents.ok? and !@background_agents.failed} snapshot={@background_agents.result} now={@panels_now} />
-        <p :if={@background_agents.failed} role="status">Background agents unavailable</p>
-        <section class="executor-footer__events" aria-label="Latest Executor events">
-          <h2>Latest events</h2>
-          <ul id="executor-footer-events" phx-update="stream">
-            <li :for={{dom_id, anchor} <- @streams.events} id={"executor-footer-" <> dom_id} data-kind={anchor["kind"]}>
-              <time>{anchor["event"]["observed_at"]}</time>
-              <a :if={is_integer(anchor["pos"])} href={"/conversations/#{@id}?pos=#{anchor["pos"]}"}>{ExecutorView.event_label(anchor)}</a>
-              <span :if={not is_integer(anchor["pos"])}>{ExecutorView.event_label(anchor)}</span>
-            </li>
-          </ul>
-          <p class="executor-footer__empty">No Executor events yet</p>
-        </section>
         <section :if={@executor_frame.state != :not_opted_in} class="executor-footer__conversation" aria-label="Executor conversation">
           <h2>Conversation <a href={"/conversations/#{@id}"}>Open full history</a></h2>
-          <div id="executor-footer-entries" phx-update="stream">
-            <div :for={{id, entry} <- @streams.entries} id={id}>
-              <Components.entry entry={entry} sessions={@sessions} can_reveal={@can_reveal} />
-            </div>
-          </div>
-          <Composer.composer writable={@writable} target={@composer_target} draft={@draft} overlay={@delivery_overlay} listener={@composer_listener} capability={@composer_capability} />
+          <ol id="executor-footer-entries" class="aiur-chat executor-footer__thread" phx-update="stream" phx-hook="ConversationScroll" data-mode="tail" data-head={@page && @page.head_pos}>
+            <li :for={{id, entry} <- @streams.entries} id={id} class="executor-chat__item">
+              <Components.chat_entry entry={entry} sessions={@sessions} can_reveal={@can_reveal} time_zone={@time_zone} />
+            </li>
+          </ol>
+          <Composer.composer writable={@writable} target={@composer_target} draft={@draft} overlay={@delivery_overlay} listener={@composer_listener} capability={@composer_capability} chat />
         </section>
       </div>
     </aside>
