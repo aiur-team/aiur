@@ -1,5 +1,4 @@
 # Module, full ExUnit test name (describe prefix included, as failures print it), owner fix ticket, and YYYY-MM-DD expiry. Tabs delimit four fields.
-Aiur.AgentGitHubGuard.GraphqlAndPagination2Test	a broker failure refuses the real gh command	#5511	2026-12-31
 Aiur.AgentGitMergeQueuePushGuardTest	refuses detached pushes to a branch ref after handoff	#6538	2026-12-31
 Aiur.AgentRunner.NativeReplyDeliveryTest	a superseded queued answer is refused before writing and only the current action replies	#8414	2026-12-23
 Aiur.AiurSkillSurfaceTest	Executor entry routes every split reference to an existing file	#8888	2026-12-24
@@ -37,7 +36,6 @@ Aiur.OrchestratorStatusCliCapacityLimitsTest	status uses a source-neutral sessio
 Aiur.OrchestratorStatusCliCapacityTest	status gives the GitHub quota measurement and its observation time	#6232	2026-12-17
 Aiur.OrchestratorStatusCliCapacityTest	status names the config cap and AIMD envelope binding constraints	#6232	2026-12-17
 Aiur.ProcessExhaustionTest	*	#6139	2026-12-31
-Aiur.Regression.OrchestratorLifecycleTest	pause/resume semantics resume revalidates tracker state after clearing the pause override	#5517	2026-12-31
 Aiur.Scripts.AgentWorktreeTest	create checks out the PR head in a unique worktree with a unique branch	#7539	2026-11-20
 Aiur.TestBootstrapConfigTest	test environment boots with a disposable copy of the workflow fixture	#8693	2026-12-18
 Aiur.TmuxAgentSocketTest	agent calls target their own server despite colliding pane ids	#7282	2026-11-13
