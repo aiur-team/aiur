@@ -20,8 +20,13 @@ async function open(page, writable = true) {
       if (event === 'queue-order') { window.orderCalls.push(payload); return Promise.resolve({ v: 1, kind: 'queue-order', state: 'pending' }) }
       return Promise.resolve({})
     }
-    P.at = 0; fx.renderList()
+    P.at = null; fx.renderList()
   }, { initial: sets(['alpha', 'beta', 'gamma']), writable })
+  // Wait for the stubbed read to land; a read the page started before the stub must not replace it.
+  await expect.poll(() => page.evaluate(async () => {
+    const { P } = await import('/build-home/priority.js')
+    return P.state === 'ok' ? P.sets.map(set => set.name).join() : P.state
+  })).toBe('alpha,beta,gamma')
   await expect(page.locator('.pr-row')).toHaveCount(3)
 }
 const result = (page, msg) => page.evaluate(detail => window.dispatchEvent(new CustomEvent('phx:build-queue-order', { detail })), { v: 1, kind: 'queue-order-result', ...msg })

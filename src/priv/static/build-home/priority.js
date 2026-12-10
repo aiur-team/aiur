@@ -53,11 +53,13 @@ function paint() {
   if (P.focus) { ctx.vp.querySelector(`.pr-row[data-set="${CSS.escape(P.focus)}"]`)?.focus({ preventScroll: true }); P.focus = null; }
 }
 
+// Only the newest read may land: an older reply arriving late would repaint a stale queue.
+let reads = 0;
 function load() {
   P.at = nowMs();
-  const life = ctx.life;
+  const life = ctx.life, read = ++reads;
   ctx.push('queue-sets', {}).then(reply => {
-    if (ctx.life !== life || life.disposed) return;
+    if (ctx.life !== life || life.disposed || read !== reads) return;
     applySets(reply);
     paint();
   }, () => {});

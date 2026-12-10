@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { P, priorityHTML, stepTarget, applyQueueOrder } from '../../priv/static/build-home/priority.js';
-import { resetState } from '../../priv/static/build-home/state.js';
+import { P, priorityHTML, stepTarget, applyQueueOrder, renderPriority } from '../../priv/static/build-home/priority.js';
+import { resetState, ctx } from '../../priv/static/build-home/state.js';
 
 const sets = [
   { name: 'first', kind: 'list', held: false, completed: 2, total: 4 },
@@ -55,4 +55,19 @@ test('a move result adopts the order the queue stored and announces it', () => {
   applyQueueOrder({ v: 1, kind: 'queue-order-result', name: 'first', ok: false, reason: 'not_found', sets: { state: 'ok', sets } });
   assert.equal(P.note, 'Could not move first · not_found');
   assert.equal(P.pending, null);
+});
+
+test('a late reply from an older queue read never replaces a newer one', async () => {
+  resetState();
+  const replies = [];
+  ctx.life = { disposed: false, on() {} };
+  ctx.push = () => new Promise(resolve => replies.push(resolve));
+  renderPriority(); // no payload clock yet, so each render reads the queue
+  renderPriority();
+  assert.equal(replies.length, 2);
+  replies[1]({ state: 'ok', sets });
+  replies[0]({ state: 'unavailable', reason: 'disabled', sets: [] });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(P.state, 'ok');
+  assert.deepEqual(P.sets.map(set => set.name), ['first', 'later']);
 });
