@@ -3,8 +3,10 @@ defmodule Aiur.Orchestrator.TelemetryCohort do
   alias Aiur.BuildOrder.Features
   alias Aiur.BuildQueue.Hints
   alias Aiur.{CodingAgent, Config}
+  alias Aiur.Orchestrator.DependencyGate
   alias Aiur.RunTelemetry
   alias Aiur.Signal
+  alias Aiur.WorkflowEngine.StageRoute
 
   @spec record_dispatch(Aiur.Issue.t(), String.t(), map()) :: :ok
   def record_dispatch(issue, attempt_id, metadata) do
@@ -14,7 +16,9 @@ defmodule Aiur.Orchestrator.TelemetryCohort do
         account: issue.selected_account,
         priority: priority(),
         reason: dispatch_reason(issue),
-        candidates: get_in(issue.dispatch_selection || %{}, [:candidates])
+        candidates: get_in(issue.dispatch_selection || %{}, [:candidates]),
+        workflow_stage_release: DependencyGate.stage_release(issue),
+        workflow_stage_route: StageRoute.resolve(issue)
       })
 
     Signal.lifecycle(issue.identifier, attempt_id, :dispatch, :point, Map.merge(fields, metadata))

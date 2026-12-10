@@ -11,8 +11,7 @@ defmodule Aiur.Orchestrator.Dispatcher.Launch do
   alias Aiur.Orchestrator
   alias Aiur.Orchestrator.AgentTeardown
   alias Aiur.Orchestrator.Dispatcher.{AnsweredDecisions, ApprovedWork}
-  alias Aiur.Orchestrator.Dispatcher.Budgets
-  alias Aiur.Orchestrator.Dispatcher.Candidates
+  alias Aiur.Orchestrator.Dispatcher.{Budgets, Candidates}
   alias Aiur.Orchestrator.Dispatcher.FastLane
   alias Aiur.Orchestrator.Dispatcher.Prevalidated
   alias Aiur.Orchestrator.Dispatcher.Selection
@@ -215,10 +214,7 @@ defmodule Aiur.Orchestrator.Dispatcher.Launch do
     worker_generation = System.unique_integer([:positive, :monotonic])
     lifecycle_attempt_id = Signal.new_attempt_id(dispatch_attempt_ticket(issue))
 
-    optimistic_blockers =
-      if issue.optimistic_start,
-        do: Enum.map(issue.optimistic_start.blockers, & &1.identifier),
-        else: []
+    optimistic_blockers = if issue.optimistic_start, do: Enum.map(issue.optimistic_start.blockers, & &1.identifier), else: []
 
     if Signal.lifecycle_enabled?() do
       TelemetryCohort.record_dispatch(issue, lifecycle_attempt_id, %{
@@ -255,7 +251,9 @@ defmodule Aiur.Orchestrator.Dispatcher.Launch do
         History.note_start(issue.identifier, :dispatch, DateTime.utc_now())
         ref = Process.monitor(pid)
 
-        Logger.info("Dispatching issue to agent: #{State.issue_context(issue)} pid=#{inspect(pid)} attempt=#{inspect(attempt)} worker_host=#{worker_host || "local"}")
+        Logger.info(
+          "Dispatching issue to agent: #{State.issue_context(issue)} pid=#{inspect(pid)} attempt=#{inspect(attempt)} worker_host=#{worker_host || "local"}#{Orchestrator.DependencyGate.describe_stage_release(issue)}"
+        )
 
         record_rework_resume(issue, lifecycle_attempt_id)
 
@@ -367,7 +365,8 @@ defmodule Aiur.Orchestrator.Dispatcher.Launch do
         worker_generation: context.worker_generation,
         rework_head_sha: rework_head_sha,
         answered_decisions: context.answered_decisions,
-        approved_work_prompt: {ApprovedWork, issue.blocked_by}
+        approved_work_prompt: {ApprovedWork, issue.blocked_by},
+        workflow_stages: Aiur.WorkflowEngine
       )
     end)
   end

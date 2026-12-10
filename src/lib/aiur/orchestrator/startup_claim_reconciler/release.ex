@@ -39,6 +39,8 @@ defmodule Aiur.Orchestrator.StartupClaimReconciler.Release do
   defp budget_hold?(_reason), do: false
 
   defp release(issue, opts) do
+    opts = Keyword.put(opts, :released_issue, issue)
+
     with :ok <- check_declared_wait(issue, Keyword.get(opts, :writer, :startup_claim_reconciler), opts),
          {:ok, slug} <- target(issue, opts) do
       write_release(issue, lifecycle_state_name(body_gated_slug(issue, slug, opts), opts), opts)
@@ -184,8 +186,72 @@ defmodule Aiur.Orchestrator.StartupClaimReconciler.Release do
 
   # An unresolved thread can belong to a review on an older head. Startup
   # recovery uses the same current-head review rule as agent handoff.
-  defp current_head_review_target(pr, opts),
-    do: {:ok, ReworkGate.post_agent_handoff_target(pr, "human-review", opts)}
+  defp current_head_review_target(pr, opts) do
+    case ReworkGate.post_agent_handoff_target(pr, "human-review", opts) do
+      "ci-wait" -> approval_or_newer_rework(pr, opts)
+      target -> {:ok, target}
+    end
+  end
+
+  # A rework label written after the latest approval is newer evidence than that
+  # approval, so a restart must not route the ticket back to ci-wait (#6108).
+  defp approval_or_newer_rework(pr, opts) do
+    fetch_reviews = Keyword.get(opts, :reviews_fetcher) || (&Aiur.CodeHost.fetch_classified_pr_reviews/1)
+    read_timeline = Keyword.get(opts, :timeline_fun, &timeline/1)
+
+    case read_timeline.(Keyword.fetch!(opts, :released_issue)) do
+      {:ok, events} when is_list(events) ->
+        {:ok, if(newer?(rework_labeled_at(events), latest_approval_at(fetch_reviews.(Map.fetch!(pr, "number")))), do: "rework", else: "ci-wait")}
+
+      # A timeline GitHub will never serve is a decision, not a wait: keep the approval route.
+      {:error, reason} when reason in [:resource_refused, :timeline_page_limit_exceeded] or (is_tuple(reason) and elem(reason, 0) == :timeline_truncated) ->
+        {:ok, "ci-wait"}
+
+      {:error, _reason} = error ->
+        error
+
+      _unexpected ->
+        {:error, :rework_label_history_unavailable}
+    end
+  end
+
+  # Unreadable reviews leave the approval time unknown, so any rework label outranks it.
+  defp latest_approval_at({:ok, reviews}) when is_list(reviews) do
+    reviews
+    |> Enum.filter(&(&1[:authoritative] == true and &1["state"] == "APPROVED"))
+    |> Enum.map(&parse_time(&1["submitted_at"]))
+    |> Enum.reject(&is_nil/1)
+    |> Enum.max(DateTime, fn -> nil end)
+  end
+
+  defp latest_approval_at(_unreadable), do: nil
+
+  defp timeline(%Issue{tracker_identity: %{kind: :github}} = issue), do: Tracker.label_timeline(issue)
+  defp timeline(_issue), do: {:ok, []}
+
+  defp rework_labeled_at(events) do
+    label = Aiur.GitHub.Config.label_prefix() <> ":rework"
+
+    events
+    |> Enum.filter(&((&1["event"] || &1["type"]) == "labeled" and String.downcase(get_in(&1, ["label", "name"]) || "") == label))
+    |> Enum.map(&parse_time(&1["created_at"]))
+    |> Enum.reject(&is_nil/1)
+    |> Enum.max(DateTime, fn -> nil end)
+  end
+
+  defp newer?(nil, _approved_at), do: false
+  # An approval with no readable time cannot outrank a rework label that has one.
+  defp newer?(_labeled_at, nil), do: true
+  defp newer?(labeled_at, approved_at), do: DateTime.compare(labeled_at, approved_at) == :gt
+
+  defp parse_time(value) when is_binary(value) do
+    case DateTime.from_iso8601(value) do
+      {:ok, time, _offset} -> time
+      _invalid -> nil
+    end
+  end
+
+  defp parse_time(_value), do: nil
 
   defp guarded_update(identifier, target, expected, writer, opts) do
     write_opts = [writer: writer, expected_state: expected]

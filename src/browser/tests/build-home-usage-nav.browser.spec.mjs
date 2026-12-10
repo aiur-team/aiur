@@ -6,7 +6,7 @@ const fixture = name => JSON.parse(readFileSync(new URL(`../../test/fixtures/bui
 const NOW = 1791408000000
 
 // #7763: the sidebar copy renders the header cards' projection in compact form.
-async function open(page, width, height) {
+async function open(page, width, height, block = fixture('n7')) {
   await page.setViewportSize({ width, height })
   await openFixture(page)
   await page.context().setHTTPCredentials(dashboardCredentials)
@@ -18,7 +18,7 @@ async function open(page, width, height) {
     const usage = await import('/build-home/usage.js'), state = await import('/build-home/state.js')
     ;(await import('/build-home/clock.js')).setNow(now)
     state.ctx.snap.usage = block; usage.renderUsage()
-  }, { now: NOW, block: fixture('n7') })
+  }, { now: NOW, block })
 }
 const values = (page, sel, value) => page.locator(sel).evaluateAll((lines, value) =>
   Object.fromEntries(lines.map(l => [l.dataset.k, value === 'header'
@@ -67,4 +67,29 @@ test('phone width does not render the sidebar copy', async ({ page }) => {
   await open(page, 390, 844)
   await expect(page.locator('.ax-usage')).toBeVisible()
   await expect(page.locator('#bd-usage-nav')).toBeHidden()
+})
+
+// #8772: the bar takes the percentage column's width, the value sits under it, and API rows carry real logos.
+test('desktop sidebar bars span the line, values sit below, and API logos load', async ({ page }) => {
+  await open(page, 1440, 900, fixture('nav8772'))
+  const nav = page.locator('#bd-usage-nav')
+  await expect(nav.locator('.ax-nl').first()).toBeAttached()
+  if (process.env.AIUR_BROWSER_SCREENSHOTS) await page.locator('.aiur-shell__rail').screenshot({ path: test.info().outputPath('nav-meters.png') })
+  const lines = await nav.locator('.ax-nl').evaluateAll(els => els.map(l => {
+    const box = e => e.getBoundingClientRect(), bar = box(l.querySelector('.ax-bar')), np = l.querySelector('.ax-np')
+    return { line: box(l).width, bar: bar.width, barBottom: bar.bottom, value: np.textContent, valueMid: (box(np).top + box(np).bottom) / 2 }
+  }))
+  expect(lines.length).toBeGreaterThan(3)
+  for (const l of lines) {
+    expect(l.bar).toBeGreaterThanOrEqual(l.line - 24)
+    if (l.value) expect(l.valueMid).toBeGreaterThan(l.barBottom)
+  }
+  // An unread login stays visibly unknown rather than a zero-width "0% left" bar.
+  expect(lines.map(l => l.value)).toContain('unknown')
+  expect(lines.map(l => l.value)).not.toContain('0% left')
+  for (const logo of ['openrouter', 'openai', 'netlify']) {
+    const img = nav.locator(`img[src="/build-home/logos/${logo}-logo.svg"]`)
+    await expect(img).toHaveCount(1)
+    await expect.poll(() => img.evaluate(i => i.complete && i.naturalWidth)).toBeGreaterThan(0)
+  }
 })

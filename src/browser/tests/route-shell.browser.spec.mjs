@@ -28,7 +28,7 @@ test('dashboard page loads return no HTTP 404 responses', async ({ page }) => {
   await page.context().setHTTPCredentials(dashboardCredentials)
 
   for (const path of [
-    '/', '/build', '/route-shell', '/commands', '/models', '/build-orders', '/analytics', '/experiments'
+    '/', '/build', '/route-shell', '/commands', '/build-orders', '/analytics', '/experiments'
   ]) {
     await page.goto(path)
     await expect.poll(() => page.evaluate(() => window.liveSocket?.isConnected() === true)).toBe(true)

@@ -128,13 +128,13 @@ cmd_pause_resume() {
     echo "aiur: $command expects issue IDs or --all (e.g. aiur $command 44 45,46; aiur $command --all; or bare aiur $command for the global switch)" >&2
     exit 64
   fi
-
   if [ "$parsed_all" -eq 1 ]; then
     [ -z "${AIUR_PROJECT:-}" ] || { echo "aiur: omit --all to $command a whole project with --project" >&2; exit 64; }
     run_control_rpc "Aiur.AgentControlCLI.${command}(:all)"
   else
     local action="$command"
     [ "$clear_park" -eq 0 ] || action=clear_park
+    [ "$action" != park ] || export AIUR_CONTROL_RPC_TIMEOUT_SECONDS=$((25 + 5 * ${#parsed_targets[@]})) # 20 s pause wait + 5 s per target
     aiur_ticket_rpc "$action" "$(elixir_list_literal "${parsed_targets[@]}")"
   fi
 }

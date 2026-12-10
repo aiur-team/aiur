@@ -24,6 +24,13 @@ defmodule AiurWeb.OperatorControlCenter.DashboardShellTest do
     assert Floki.attribute(Floki.find(doc, "#ax-drag"), "data-nav-collapsed") == ["false"]
   end
 
+  test "the daemon dot sits beside the logo and starts hidden until the Build page reads a live daemon" do
+    doc = shell()
+    assert [{"span", _, []}] = dot = Floki.find(doc, ".ax-brand img.aiur-shell__logo + span#ax-daemon-dot.aiur-shell__daemon-dot")
+    assert Floki.attribute(dot, "hidden") == ["hidden"]
+    assert Floki.attribute(dot, "aria-label") == ["Daemon live"]
+  end
+
   test "sidebar slot renders below the nav only when a page supplies it" do
     assert shell() |> Floki.find(".aiur-shell__meters, .aiur-shell__rail") == []
     assert shell() |> Floki.find("aside > nav.sidenav-nav") != []

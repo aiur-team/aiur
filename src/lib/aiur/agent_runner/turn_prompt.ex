@@ -42,6 +42,7 @@ defmodule Aiur.AgentRunner.TurnPrompt do
       Aiur.Commands.render_pending_overrides(opts) <>
       prompt <>
       expedite_work(issue) <>
+      workflow_stages(issue, prompt_opts) <>
       PromptBuilder.answered_decisions_prompt(Keyword.get(prompt_opts, :answered_decisions, [])) <>
       conflict_guidance(workspace) <>
       stopped_session_guidance(issue, prompt_opts, workspace) <>
@@ -109,6 +110,16 @@ defmodule Aiur.AgentRunner.TurnPrompt do
 
   defp expedite_work(%Issue{expedite_work: work}) when is_binary(work), do: "\nFast lane workflow. #{work}\n"
   defp expedite_work(_issue), do: ""
+
+  # The dispatcher names the workflow engine module; the ticket's instance names the stage to work on (#8294).
+  defp workflow_stages(%Issue{id: id}, opts) when is_binary(id) do
+    case Keyword.get(opts, :workflow_stages) do
+      engine when is_atom(engine) and not is_nil(engine) -> engine.stage_prompt(id)
+      _ -> ""
+    end
+  end
+
+  defp workflow_stages(_issue, _opts), do: ""
 
   # A continuation first turn belongs to a new session that still needs the
   # skills its ticket maps to. A resumed session's thread once held them, but

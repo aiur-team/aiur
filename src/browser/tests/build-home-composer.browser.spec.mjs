@@ -5,6 +5,9 @@ test.use({ httpCredentials: dashboardCredentials, viewport: { width: 1440, heigh
 test.beforeEach(async ({ page }) => {
   page.on('pageerror', error => { throw error })
   await page.goto('/build-fixture/live')
+  // The fixture route redirects to /build; open() evaluates only once that LiveView is connected (#6089).
+  await expect(page).toHaveURL(/\/build$/)
+  await expect(page.locator('[data-phx-main]')).toHaveClass(/phx-connected/)
   await expect.poll(() => page.evaluate(async () => !!(await import('/build-home/state.js')).ctx.D?.now.length)).toBe(true)
 })
 
@@ -112,7 +115,7 @@ test('dictation stays unavailable until the server confirms it, then transcribes
   })
   await open(page, { voice: { state: 'available' } })
   await expect(mic).toBeEnabled()
-  await expect(mic).toHaveAttribute('title', 'Dictate')
+  await expect(mic).toHaveAttribute('aria-label', 'Dictate message') // #7041: an available mic carries no tooltip
   await mic.click()
   await expect(mic).toHaveClass(/rec/)
   await expect(mic).toHaveAttribute('aria-pressed', 'true')
@@ -128,7 +131,7 @@ test('dictation stays unavailable until the server confirms it, then transcribes
   await mic.click()
   await expect(mic).toHaveClass(/rec/)
   await page.evaluate(() => window.__modalVoiceChannel.closeHandler())
-  await expect(line(page)).toHaveText('Speech-to-text connection closed. Try dictation again.')
+  await expect(line(page)).toHaveText('Speech-to-text connection was lost. Try dictation again.')
   await expect(line(page)).toHaveClass(/bad/)
   await expect(mic).not.toHaveClass(/rec/)
 })

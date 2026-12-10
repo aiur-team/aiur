@@ -5,6 +5,7 @@ defmodule Aiur.WorkflowEngineLadderTest do
 
   import ExUnit.CaptureIO
 
+  alias Aiur.AgentRunner
   alias Aiur.Events.Exchange
   alias Aiur.Project
   alias Aiur.Project.{Context, Registry}
@@ -200,6 +201,41 @@ defmodule Aiur.WorkflowEngineLadderTest do
     reconcile(ctx.engine)
     assert option_ids(ctx.store, gate(ctx, "prototype_review", "803")) == ["approve", "request_changes", "reject"]
     assert current(show(ctx.engine, "803"), "implementation") == nil
+  end
+
+  test "a dispatched worker sees its current stage and runs it through the agent tool", ctx do
+    issue = %Issue{id: "801", identifier: "801", title: "Request 801", state: "in-progress"}
+    tool = AgentRunner.ToolExecutor.build(issue, nil, nil, %{}, workflow_stages: WorkflowEngine)
+    prompt_opts = [workflow_stages: WorkflowEngine]
+    run = fn args -> tool.("aiur_workflow_stage", args) end
+
+    assert %{"success" => false, "output" => missing} = run.(%{"operation" => "show"})
+    assert missing =~ "no_workflow_instance"
+    refute AgentRunner.TurnPrompt.build_turn_prompt(issue, prompt_opts, 1, nil) =~ "Native workflow"
+
+    assert {:ok, _} = WorkflowEngine.start("request-ladder", "801", ctx.engine)
+    prompt = AgentRunner.TurnPrompt.build_turn_prompt(issue, prompt_opts, 1, nil)
+    assert prompt =~ "Native workflow `request-ladder` runs this ticket"
+    assert prompt =~ "- `mock` (ready, round 1, attempt "
+    assert prompt =~ "Produce a mock of the requested outcome"
+
+    assert %{"success" => true, "output" => shown} = run.(%{"operation" => "show"})
+    mock = current(Jason.decode!(shown), "mock")
+    assert %{"success" => true, "output" => claimed} = run.(%{"operation" => "claim", "attempt" => mock["id"]})
+    token = Jason.decode!(claimed)["lease"]["token"]
+    assert %{"success" => false, "output" => refused} = run.(%{"operation" => "send_back", "attempt" => mock["id"], "token" => token, "to" => "verification", "reason" => "x"})
+    assert refused =~ "invalid_workflow"
+    assert %{"success" => true} = run.(%{"operation" => "complete", "attempt" => mock["id"], "token" => token, "output" => %{"artifact" => "mock-v1"}})
+    assert %{"status" => "completed", "output" => %{"artifact" => "mock-v1"}} = attempt(show(ctx.engine), mock["id"])
+
+    # The gate is a Command: the worker is told to wait, and a send-back brings the next round to the prompt.
+    review = gate(ctx, "mock_review")
+    assert AgentRunner.TurnPrompt.build_turn_prompt(issue, prompt_opts, 1, nil) =~ "- `mock_review` (waiting, round 1, attempt "
+    answer_gate(ctx.store, review, "request_changes", "Use the dark palette.")
+    reconcile(ctx.engine)
+    assert AgentRunner.TurnPrompt.build_turn_prompt(issue, prompt_opts, 1, nil) =~ "- `mock` (ready, round 2, attempt "
+    assert %{"success" => true, "output" => shown} = run.(%{"operation" => "show"})
+    assert %{"feedback" => %{"rationale" => "Use the dark palette."}} = current(Jason.decode!(shown), "mock")
   end
 
   defp receipt, do: %{"head" => @head, "tests" => @tests}

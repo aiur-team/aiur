@@ -12,6 +12,8 @@ ROOT = Path(__file__).resolve().parents[1]
 LIST = ROOT / "src/test/quarantine.txt"
 TESTS = ROOT / "src/test"
 
+# Any Elixir module alias; Aiur.TestQuarantine.valid_module?/1 uses the same pattern.
+MODULE_NAME = r"[A-Z][A-Za-z0-9_]*(?:\.[A-Z][A-Za-z0-9_]*)*"
 STRING = r'"((?:[^"\\]|\\.)*)"'
 MODULE_PATTERN = re.compile(r"^\s*defmodule\s+([A-Za-z0-9_.]+)\s+do\b")
 DESCRIBE_PATTERN = re.compile(r"^\s*describe\s+" + STRING)
@@ -27,7 +29,7 @@ def entries(path=LIST, grandfathered=frozenset(), today=None):
         if not line or line.startswith("#"):
             continue
         fields = line.split("\t")
-        if len(fields) != 4 or not fields[0].startswith(("Aiur.", "AiurWeb.")) or not fields[1] or not re.fullmatch(r"#?[1-9][0-9]*", fields[2]) or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", fields[3]):
+        if len(fields) != 4 or not re.fullmatch(MODULE_NAME, fields[0]) or not fields[1] or not re.fullmatch(r"#?[1-9][0-9]*", fields[2]) or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", fields[3]):
             raise ValueError(f"invalid quarantine entry at {path}:{number}")
         row = tuple(fields)
         expiry = date.fromisoformat(fields[3])

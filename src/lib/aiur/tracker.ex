@@ -86,6 +86,13 @@ defmodule Aiur.Tracker do
     end
   end
 
+  @doc "Reads an issue's label timeline; a tracker without one reports no events."
+  @spec label_timeline(Aiur.Issue.t()) :: {:ok, [map()]} | {:error, term()}
+  def label_timeline(issue) do
+    tracker = adapter()
+    if Code.ensure_loaded?(tracker) and function_exported?(tracker, :label_timeline, 1), do: tracker.label_timeline(issue), else: {:ok, []}
+  end
+
   @doc "Returns the optional tracker reads used to reconcile operator hold labels."
   @spec operator_hold_reader() :: {:ok, Aiur.Tracker.IssueTracker.operator_hold_reader()} | :unsupported
   def operator_hold_reader do
