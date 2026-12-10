@@ -113,6 +113,14 @@ The Build home page at `/` reads the repository timeline from local stores.
 It requires dashboard authentication and loads history by active day in the browser’s time zone.
 Live changes are coalesced; snapshots distinguish unavailable sources from empty sections.
 
+Build home opens on a Kanban board; the timeline is `?view=graph`. Columns run Backlog, To do
+(queue order), In progress and Done (newest first, 40 at a time). To do and In progress show by default;
+the toolbar toggles Backlog and Done and keeps one column visible.
+
+**S**/**M** picks small or medium
+cards, with small the default below a 700 px board. Columns snap as the board scrolls sideways.
+Click a card or press Enter on it to open the ticket.
+
 List (`?view=list`) shows Live, Planned, Not queued and newest-first History as table rows.
 Ticket rows support keyboard focus. Use **Load earlier day** to fetch more history.
 Unknown values stay explicit, and degraded section headings show their source state and read age.
@@ -122,7 +130,7 @@ dependency graph — through the `aiur-build-order` package. A `bo-<root>` featu
 otherwise the view shows the whole catalog. Stale and unknown sources render the document's own banner.
 
 Build home intentionally renders two surfaces: Build order is a static review of the published plan,
-while Timeline, Gantt and List stay on the interactive board (scrolling, the Now band, dependency
+while Kanban, Timeline, Gantt and List stay on the interactive board (scrolling, the Now band, dependency
 chains and time range), which the package does not provide.
 
 The Now band shows active agents between history and the plan, using the same
@@ -150,7 +158,7 @@ When the capacity policy allows no source, each queued ticket's card shows a
 `no authorized source` cue; hover it for one clause per held source. In List
 view the same text fills the queued row's agent cell.
 
-The toolbar selects Timeline, Gantt or List and retains the view in the URL.
+The toolbar selects Kanban, Timeline, Gantt, List or Build order and retains the view in the URL.
 
 In Gantt, history card height represents elapsed run time; idle gaps over three hours fold into hatched bands.
 Hatched, dashed planned cards show estimates. A “start unknown” card has minimum height and ends at its recorded end time; unknown estimates stay marked as unknown.
