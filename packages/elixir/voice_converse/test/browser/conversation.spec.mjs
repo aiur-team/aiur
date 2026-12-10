@@ -230,7 +230,8 @@ test("uses the shared style in both themes with no serious axe issues or 360 px 
   await expect(page.locator("#state-indicator")).toHaveCSS("background-image", /radial-gradient/);
 
   for (const [colorScheme, background] of [["light", "rgb(231, 214, 178)"], ["dark", "rgb(22, 23, 26)"]]) {
-    await page.emulateMedia({ colorScheme });
+    // Reduced motion stops the theme color transition, so axe never samples a mid-fade color.
+    await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
     await expect(page.locator("body")).toHaveCSS("background-color", background);
     const accessibility = await new AxeBuilder({ page }).analyze();
     expect(accessibility.violations.filter((violation) => violation.impact === "serious")).toEqual([]);
