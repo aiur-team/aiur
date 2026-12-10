@@ -371,6 +371,13 @@ defmodule Aiur.Claude.ReplAgentTest do
         ReplAgent.start_session(ws,
           tmux: tmux,
           process_group_fun: fn pid -> pid end,
+          # The pane pid 5050 is a fixture, not a host process: answer every
+          # host probe and signal for it here so cleanup never depends on, or
+          # touches, whatever host process owns that pid (#3097).
+          group_alive_fun: fn 5050 -> false end,
+          group_cleanup_fun: fn 5050, _identity, _pane_proven? -> {:ok, :gone} end,
+          tree_kill_fun: fn 5050 -> :ok end,
+          pid_alive_fun: fn 5050 -> false end,
           window_name: "aiur-noready",
           ready_timeout_ms: 0,
           projects_dir: "/nonexistent-projects-dir"
