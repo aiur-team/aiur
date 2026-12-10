@@ -6,6 +6,29 @@ Runbook with exact commands and expected outputs: [`docs/research/MPG-210.md`](.
 
 Redaction: one `sed` filter over the capture, never hand edits. Tokens become `aiur_<redacted>`, tailnet names and IPs become `<nook-host>` / `<pc-host>`, gateway ids keep 6 characters. Before committing, grep this file for `aiur_` and the tailnet domain. The third gateway is a loopback daemon under an isolated `HOME`; it exercises the same receiver code but is not a real peer.
 
+## PC-only checks, 2026-12-10
+
+Run from the PC at main `c91bfa87a1`, against the PC daemon at `56c7bbea9f`. The NUC is not registered on the PC.
+`~/.aiur/remote-instances.yaml` holds one entry, `pc`, and that entry points back at the PC (gateway id `bfro7g…`).
+The NUC entry is still a comment. So every peer check below ran against the PC itself, not a real second gateway.
+
+| Check | Result | Evidence |
+| --- | --- | --- |
+| `aiur gateway list` | PASS (self only) | One row: `pc  yes  online  idle  now  bfro7ggq  …  grants to:read`. |
+| `aiur gateway discover` | PASS (self only) | One row: `pc  enrolled  bfro7g…`. There is no NUC row, because the NUC is not tagged or not answering on the tailnet. |
+| `aiur gateway permissions` | PASS | `pc` holds `read`, with 0 credentials and nothing pending. |
+| G1-live (self peer) | PASS | `gateway status pc --json` and `gateway list --json` agree: registered, online, same id. This is not G1, which needs a NUC outage. |
+| G3-live | FAIL, probe | The probe could not complete: `aiur --gateway pc status --json` exits 1 (the defect below). |
+| G7-live | PASS | A pause sent to an unreachable loopback endpoint exits 69 in under 10 s. It uses an isolated registry, so no real gateway receives it. |
+| G9-live | FAIL, probe | The same `status --json` exit-1 defect. |
+| G1-G10, G5-bypass | NOT RUN | Each needs NUC commands (invite or grant, stopping its daemon, audit lines and registry hashes on the receiver). |
+
+Report: [`proof-gateways-2026-12-10T17-41-21.951Z-bef284a3-dcc8-4407-85ae-a65b61524fae.md`](proof-gateways-2026-12-10T17-41-21.951Z-bef284a3-dcc8-4407-85ae-a65b61524fae.md)
+(`aiur gateway prove gateways --peer pc`, with no capture, 2/16).
+
+Defect: `aiur status --json` emits no exit marker (`src/lib/aiur/agent_control_cli.ex:13-14`). The launcher exits 1,
+so the runner's `G3-live` and `G9-live` cannot pass against any peer. Issue #8903, fix #8905.
+
 ## Preflight
 
 Steps: P1-P5: same build commit on PC and Nook; both daemons up; registry/peer files mode 600; record NOOK_REG_0 and NOOK_AUDIT_0.
