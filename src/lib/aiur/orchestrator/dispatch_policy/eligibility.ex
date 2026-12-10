@@ -6,8 +6,8 @@ defmodule Aiur.Orchestrator.DispatchPolicy.Eligibility do
   import Aiur.Orchestrator.DispatchPolicy.IssueStates
 
   alias Aiur.BuildQueue.Hints
-  alias Aiur.{Commands, Config, Issue}
-  alias Aiur.Orchestrator.{DependencyGate, DispatchPolicy.IssueStates, DispatchPolicy.SpendCap, Slots, State}
+  alias Aiur.{Commands, Issue}
+  alias Aiur.Orchestrator.{ConfirmedBlockers, DependencyGate, DispatchPolicy, DispatchPolicy.DesignGate, DispatchPolicy.Epic, DispatchPolicy.IssueStates, DispatchPolicy.SpendCap}
 
   require Logger
 
@@ -27,72 +27,41 @@ defmodule Aiur.Orchestrator.DispatchPolicy.Eligibility do
     identity_decision(%{issue | state: winner, state_labels: [winner]}, active_states, terminal_states)
   end
 
-  def identity_decision(%Issue{} = issue, active_states, terminal_states) do
+  # Which machine works the ticket is decided by its ownership lease at admission
+  # (`Aiur.Ownership`), not by another prefix's labels here (#8625).
+  def identity_decision(%Issue{} = issue, _active_states, _terminal_states) do
     cond do
       not valid_issue_shape?(issue) -> {:skip, :invalid_issue}
-      foreign_label = foreign_active_state_label(issue, active_states, terminal_states) -> {:skip, {:foreign_owner, foreign_label}}
+      Epic.issue?(issue) -> {:skip, :epic}
+      true -> ordinary_identity_decision(issue)
+    end
+  end
+
+  defp ordinary_identity_decision(issue) do
+    cond do
       not issue_routable_to_worker?(issue) -> {:skip, :not_routable}
-      not issue_dispatch_authorized?(issue) -> {:skip, :unauthorized}
+      decline = authorization_decline(issue, normalize_issue_state(issue.state)) -> {:skip, decline}
       not issue_not_paused?(issue) -> {:skip, :paused}
       not issue_not_parked?(issue) -> {:skip, :parked}
       not issue_not_executor_owned?(issue) -> {:skip, :executor_owned}
+      DesignGate.held?(issue) -> {:skip, :design_required}
       true -> SpendCap.decision(issue)
     end
   end
 
-  def identity_decision(_issue, _active_states, _terminal_states), do: {:skip, :invalid_issue}
+  defp authorization_decline(_issue, state) when state in ~w(ci-wait human-review error), do: {:waiting_state, state}
+  defp authorization_decline(%Issue{dispatch_authorization: :denied}, _state), do: :unauthorized
+
+  defp authorization_decline(%Issue{} = issue, _state) do
+    if issue_dispatch_authorization_deferred?(issue) or not issue_dispatch_authorized?(issue),
+      do: {:authorization_deferred, issue.dispatch_authorization_reason || :provenance_unchecked}
+  end
 
   defp valid_issue_shape?(%Issue{id: id, identifier: identifier, title: title, state: state}) do
     is_binary(id) and is_binary(identifier) and is_binary(title) and is_binary(state)
   end
 
   defp valid_issue_shape?(_issue), do: false
-
-  defp foreign_active_state_label(%Issue{labels: labels}, active_states, terminal_states) when is_list(labels) do
-    IssueStates.foreign_active_state_label(labels, Aiur.GitHub.Config.label_prefix(), active_states, terminal_states)
-  end
-
-  defp foreign_active_state_label(_issue, _active_states, _terminal_states), do: nil
-
-  @spec state_slots_available?(term(), term()) :: boolean()
-  def state_slots_available?(%Issue{state: issue_state}, %State{} = state) do
-    limit = effective_state_limit(issue_state, state)
-    used = running_issue_count_for_state(state.running, issue_state)
-    limit > used
-  end
-
-  def state_slots_available?(_issue, _state), do: false
-
-  # Per-state cap honors explicit overrides in
-  # `agent.max_concurrent_agents_by_state` first, then falls back to the
-  # *session-aware* global limit. Without this, bumping the global cap at
-  # runtime (←/→ in the agent list) had no effect on dispatch eligibility
-  # because the per-state default was pinned to the workflow file value.
-  @spec effective_state_limit(term(), State.t()) :: pos_integer()
-  def effective_state_limit(issue_state, %State{} = state) do
-    config = Config.settings!()
-    normalized = normalize_issue_state(issue_state)
-
-    Map.get(
-      config.agent.max_concurrent_agents_by_state,
-      normalized,
-      Slots.max_concurrent_agent_limit(state)
-    )
-  end
-
-  @spec running_issue_count_for_state(term(), term()) :: non_neg_integer()
-  def running_issue_count_for_state(running, issue_state) when is_map(running) do
-    normalized_state = normalize_issue_state(issue_state)
-
-    Enum.count(running, fn
-      {_id, %{issue: %Issue{state: state_name}} = entry} ->
-        normalize_issue_state(state_name) == normalized_state and
-          State.active_running_entry?(entry)
-
-      _ ->
-        false
-    end)
-  end
 
   @spec issue_not_paused?(Issue.t()) :: boolean()
   def issue_not_paused?(%Issue{} = issue), do: not Issue.paused?(issue)
@@ -125,13 +94,14 @@ defmodule Aiur.Orchestrator.DispatchPolicy.Eligibility do
   def issue_dispatch_authorization_deferred?(%Issue{dispatch_authorization: :deferred}), do: true
   def issue_dispatch_authorization_deferred?(_issue), do: false
 
-  # Rework waits too: a dependent PR stacked on an open blocker's PR cannot progress,
-  # so dispatching it only burns no-op rework turns (#4898).
   @spec issue_held_by_dependency?(term(), MapSet.t()) :: boolean()
-  def issue_held_by_dependency?(%Issue{state: state} = issue, terminal_states) when is_binary(state) do
-    normalize_issue_state(state) in ["todo", "rework"] and holding_blockers(issue, terminal_states) != []
+  def issue_held_by_dependency?(%Issue{state: state, blocked_by: [_ | _]} = issue, terminal_states) when is_binary(state) do
+    if normalize_issue_state(state) in ["todo", "in-progress", "rework"] or IssueStates.dispatch_decision(state, DispatchPolicy.active_state_set(), terminal_states) == :dispatch,
+      do: holding_blockers(issue, terminal_states) != [],
+      else: ConfirmedBlockers.holding(issue) != []
   end
 
+  def issue_held_by_dependency?(%Issue{state: state} = issue, _terminal_states) when is_binary(state), do: ConfirmedBlockers.holding(issue) != []
   def issue_held_by_dependency?(_issue, _terminal_states), do: false
 
   @doc "The hydrated blockers whose effective start-trigger verdict still holds dispatch."
@@ -142,7 +112,7 @@ defmodule Aiur.Orchestrator.DispatchPolicy.Eligibility do
 
   @spec optimistic_blockers(Issue.t()) :: [String.t()]
   def optimistic_blockers(issue) do
-    for {%{id: id}, {:satisfied, :optimistic}} <- DependencyGate.verdicts(issue, terminal_state_set()), do: id
+    for {%{id: id}, {:satisfied, :optimistic}} <- DependencyGate.verdicts(issue, DispatchPolicy.terminal_state_set()), do: id
   end
 
   @doc """
@@ -155,12 +125,16 @@ defmodule Aiur.Orchestrator.DispatchPolicy.Eligibility do
   was invisible unless the reader dumped the list (#2751).
   """
   @spec describe_dependency_hold(term(), MapSet.t()) :: String.t()
-  def describe_dependency_hold(%Issue{blocked_by: blockers} = issue, terminal_states)
-      when is_list(blockers) do
+  def describe_dependency_hold(%Issue{blocked_by: blockers} = issue, terminal_states) do
     {holding, details} = DependencyGate.hold_details(issue, terminal_states)
-    description = describe_hold(holding, length(blockers) - length(holding))
-    detail_text = if details == [], do: "", else: " [#{Enum.join(details, "; ")}]"
-    description <> detail_text <> "; needs #{Hints.trigger_for(issue.id)}"
+    description = describe_hold(holding, length(List.wrap(blockers)) - Enum.count(holding, &(not Map.get(&1, :confirmed?, false))))
+
+    case {holding, details} do
+      {[_ | _], []} -> description
+      {[], []} when not is_list(blockers) -> description
+      {_, []} -> description <> "; needs #{Hints.trigger_for(issue.id)}"
+      {_, _} -> description <> " [#{Enum.join(details, "; ")}]; needs #{Hints.trigger_for(issue.id)}"
+    end
   end
 
   def describe_dependency_hold(_issue, _terminal_states), do: @unknown_dependency_hold
@@ -182,6 +156,8 @@ defmodule Aiur.Orchestrator.DispatchPolicy.Eligibility do
   end
 
   defp ignored_suffix(_count), do: ""
+
+  defp blocker_label(%{identifier: identifier, confirmed?: true}), do: "confirmed blocker #{issue_number_sigil(identifier)}#{identifier} (waiting for merge or closure)"
 
   defp blocker_label(%{identifier: identifier} = blocker)
        when is_binary(identifier) and identifier != "" do
@@ -205,15 +181,15 @@ defmodule Aiur.Orchestrator.DispatchPolicy.Eligibility do
   qualified keys with open blocking Commands. The gate is fail-closed: `:unavailable` (the decision store could
   not be read) returns true, because an open blocking Command is
   indistinguishable from an empty store when the store cannot be read.
-  `nil` (no cycle computed the set) returns false, preserving compatibility
-  before the dispatcher has refreshed the store snapshot.
+  `:unavailable_released` admits dispatch after the ten-minute outage limit.
+  `nil` means the dispatcher has yet to refresh the store snapshot.
 
   The Reconciler must NOT call this directly for its running-agent guard: it
   deliberately fails OPEN there (stopping healthy running agents on a store
   outage would be worse than letting a blocked agent run one more cycle), so
   it checks `MapSet` membership explicitly.
   """
-  @spec blocked_on_decision?(Issue.t(), MapSet.t() | :unavailable | nil) :: boolean()
+  @spec blocked_on_decision?(Issue.t(), MapSet.t() | :unavailable | :unavailable_released | nil) :: boolean()
   def blocked_on_decision?(%Issue{} = issue, %MapSet{} = blocked) do
     MapSet.member?(blocked, Commands.decision_ticket_key(issue))
   end

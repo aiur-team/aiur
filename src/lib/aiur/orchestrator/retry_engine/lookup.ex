@@ -7,6 +7,7 @@ defmodule Aiur.Orchestrator.RetryEngine.Lookup do
   alias Aiur.Issue
   alias Aiur.Orchestrator
   alias Aiur.Orchestrator.Dispatcher
+  alias Aiur.Orchestrator.Dispatcher.Candidates
   alias Aiur.Orchestrator.DispatchPolicy
   alias Aiur.Orchestrator.MembershipLifecycle
   alias Aiur.Orchestrator.PauseGuard
@@ -43,21 +44,20 @@ defmodule Aiur.Orchestrator.RetryEngine.Lookup do
   end
 
   defp fetch_retry_poll(issue_id, metadata, opts) do
-    candidates = Keyword.get(opts, :fetch_candidate_issues_fun, &Tracker.fetch_candidate_issues/0)
+    candidates = opts[:fetch_candidate_issues_fun]
     fetch_by_id = Keyword.get(opts, :fetch_issue_states_by_ids_fun, &Tracker.fetch_issue_states_by_ids/1)
 
-    fetch_retry_issue_poll(issue_id, metadata, opts, candidates, fetch_by_id)
+    with :ok <- retry_tracker_preflight(opts) do
+      fetch_retry_issue_poll(issue_id, candidates, fetch_by_id, metadata[:handoff_fallback] == true)
+    end
   end
 
-  defp fetch_retry_issue_poll(issue_id, %{handoff_fallback: true}, opts, _candidates, fetch_by_id) do
-    with :ok <- retry_tracker_preflight(opts), do: fetch_retry_issue_by_id(issue_id, fetch_by_id)
+  defp fetch_retry_issue_poll(issue_id, candidates, fetch_by_id, false) when is_function(candidates, 0) do
+    with {:ok, issues} <- candidates.(), do: fetch_retry_issue(issues, issue_id, fetch_by_id)
   end
 
-  defp fetch_retry_issue_poll(issue_id, _metadata, opts, candidates, fetch_by_id) do
-    with :ok <- retry_tracker_preflight(opts),
-         {:ok, issues} <- candidates.(),
-         do: fetch_retry_issue(issues, issue_id, fetch_by_id)
-  end
+  defp fetch_retry_issue_poll(issue_id, _candidates, fetch_by_id, _handoff?),
+    do: fetch_retry_issue_by_id(issue_id, fetch_by_id)
 
   defp retry_tracker_preflight(opts) do
     case Keyword.fetch(opts, :ensure_tracker_preflight_fun) do
@@ -115,15 +115,8 @@ defmodule Aiur.Orchestrator.RetryEngine.Lookup do
 
   defp retry_capacity_available?(%State{} = state, metadata) when is_map(metadata) do
     Slots.available_slots(state) > 0 and
-      Slots.worker_slots_available?(state, metadata[:worker_host]) and
-      retry_state_capacity_available?(state, metadata[:issue_state])
+      Slots.worker_slots_available?(state, metadata[:worker_host])
   end
-
-  defp retry_state_capacity_available?(%State{} = state, issue_state) when is_binary(issue_state) do
-    DispatchPolicy.state_slots_available?(%Issue{state: issue_state}, state)
-  end
-
-  defp retry_state_capacity_available?(%State{}, _issue_state), do: true
 
   defp schedule_capacity_retry(state, issue_id, attempt, metadata) do
     Scheduling.schedule_issue_retry(
@@ -186,6 +179,8 @@ defmodule Aiur.Orchestrator.RetryEngine.Lookup do
     terminal_states = Keyword.get_lazy(opts, :terminal_states, &DispatchPolicy.terminal_state_set/0)
 
     terminal_retry_funs = terminal_retry_funs(opts)
+    # Any successful tracker poll ends the preceding outage, including a dependency wait.
+    metadata = Map.drop(metadata, [:outage_since_ms, :outage_alerted?, :outage_attempt, :retry_poll_failures])
 
     cond do
       DispatchPolicy.terminal_issue_state?(issue.state, terminal_states) ->
@@ -198,13 +193,17 @@ defmodule Aiur.Orchestrator.RetryEngine.Lookup do
           terminal_retry_funs
         )
 
-      Orchestrator.retry_candidate_issue?(issue, terminal_states) ->
-        handle_active_retry(state, issue, attempt, metadata, opts)
-
-      true ->
-        Logger.debug("Issue left active states, removing claim issue_id=#{issue_id} issue_identifier=#{issue.identifier}")
+      not DispatchPolicy.candidate_issue?(issue, DispatchPolicy.active_state_set(), terminal_states) ->
+        Logger.debug("Issue is no longer dispatchable, removing claim issue_id=#{issue_id} issue_identifier=#{issue.identifier}")
 
         {:noreply, RetryEngine.release_issue_claim(state, issue_id)}
+
+      DispatchPolicy.issue_held_by_dependency?(issue, terminal_states) ->
+        state = Candidates.maybe_emit_dispatch_decline(state, issue, :dependency)
+        {:noreply, schedule_dependency_retry(state, issue, attempt, metadata, opts)}
+
+      true ->
+        handle_active_retry(state, issue, attempt, metadata, opts)
     end
   end
 
@@ -335,8 +334,7 @@ defmodule Aiur.Orchestrator.RetryEngine.Lookup do
   end
 
   defp handle_active_retry(state, issue, attempt, metadata, opts) do
-    if Orchestrator.retry_candidate_issue?(issue, DispatchPolicy.terminal_state_set()) and
-         Slots.dispatch_slots_available?(issue, state) and
+    if Slots.dispatch_slots_available?(issue, state) and
          Slots.worker_slots_available?(state, metadata[:worker_host]) do
       dispatch = Keyword.get(opts, :dispatch_fun, retry_dispatch_fun(metadata, opts))
 
@@ -368,38 +366,69 @@ defmodule Aiur.Orchestrator.RetryEngine.Lookup do
 
   defp retry_dispatch_fun(metadata, opts) do
     fn current, ticket, attempt, host, dispatch_opts ->
-      completion = fn current -> ensure_active_retry_started(current, ticket, attempt, metadata, opts) end
+      ensure_started = &ensure_active_retry_started(&1, ticket, attempt, metadata, opts)
+      completion = &after_rework_claim(&1, {:rework_claim, ticket.id}, ensure_started)
       Dispatcher.dispatch_issue(current, ticket, attempt, host, Keyword.merge(dispatch_opts, dispatch_result_fun: completion, automatic_recovery: true))
     end
+  end
+
+  defp after_rework_claim(state, key, ensure_started) do
+    if TrackerTasks.running?(state, key),
+      do: TrackerTasks.retain_completion(state, key, fn after_claim, _result -> ensure_started.(after_claim) end),
+      else: ensure_started.(state)
   end
 
   @doc false
   @spec ensure_active_retry_started(State.t(), Issue.t(), pos_integer() | nil, map(), keyword()) :: State.t()
   def ensure_active_retry_started(state, issue, attempt, metadata, opts) do
-    if live_running_entry?(Map.get(state.running, issue.id)) or
-         Map.has_key?(state.retry_attempts, issue.id) or TrackerTasks.issue_pending?(state, issue.id) do
-      state
-    else
-      schedule_retry = Keyword.get(opts, :schedule_retry_fun, &Scheduling.schedule_issue_retry/4)
+    cond do
+      live_running_entry?(Map.get(state.running, issue.id)) or
+        Map.has_key?(state.retry_attempts, issue.id) or TrackerTasks.issue_pending?(state, issue.id) ->
+        state
 
-      delay_type =
-        if MapSet.member?(state.model_fallback_waiting, issue.id),
-          do: :model_limit_wait,
-          else: :capacity_wait
+      state.dispatch_declines[issue.id] == :dependency ->
+        schedule_dependency_retry(state, issue, attempt, metadata, opts)
 
-      schedule_retry.(state, issue.id, attempt, %{
+      true ->
+        schedule_retry = Keyword.get(opts, :schedule_retry_fun, &Scheduling.schedule_issue_retry/4)
+
+        delay_type =
+          if MapSet.member?(state.model_fallback_waiting, issue.id),
+            do: :model_limit_wait,
+            else: :capacity_wait
+
+        schedule_retry.(state, issue.id, attempt, %{
+          identifier: issue.identifier,
+          tracker_identity: Issue.tracker_identity(issue),
+          error: "retry dispatch did not start",
+          delay_type: delay_type,
+          prior_work: metadata[:prior_work] == true,
+          worker_host: metadata[:worker_host],
+          workspace_path: metadata[:workspace_path],
+          forced_backend: metadata[:forced_backend],
+          rework_head_sha: metadata[:rework_head_sha],
+          stalled_alert_outstanding: metadata[:stalled_alert_outstanding] == true
+        })
+    end
+  end
+
+  defp schedule_dependency_retry(state, issue, attempt, metadata, opts) do
+    schedule_retry = Keyword.get(opts, :schedule_retry_fun, &Scheduling.schedule_issue_retry/4)
+    state = %{state | claimed: MapSet.put(state.claimed, issue.id)}
+
+    schedule_retry.(
+      state,
+      issue.id,
+      attempt,
+      Map.merge(metadata, %{
         identifier: issue.identifier,
         tracker_identity: Issue.tracker_identity(issue),
-        error: "retry dispatch did not start",
-        delay_type: delay_type,
-        prior_work: metadata[:prior_work] == true,
-        worker_host: metadata[:worker_host],
-        workspace_path: metadata[:workspace_path],
-        forced_backend: metadata[:forced_backend],
-        rework_head_sha: metadata[:rework_head_sha],
-        stalled_alert_outstanding: metadata[:stalled_alert_outstanding] == true
+        priority: issue.priority,
+        issue_state: issue.state,
+        delay_type: :dependency_wait,
+        error: "waiting for dependencies"
       })
-    end
+    )
   end
 
   defp live_running_entry?(%{pid: pid}) when is_pid(pid), do: true

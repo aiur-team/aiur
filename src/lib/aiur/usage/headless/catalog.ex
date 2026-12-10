@@ -9,15 +9,21 @@ defmodule Aiur.Usage.Headless.Catalog do
 
   alias Aiur.UsageEnvelope.RelationshipRegistry
 
-  @adapters_by_provider %{
+  @production_adapters %{
     claude: [Aiur.Usage.Headless.Claude.RequestUsage],
     codex: [Aiur.Usage.Headless.Codex.ThreadUsage, Aiur.Usage.Headless.Codex.TurnUsage],
     deepseek: [Aiur.Usage.Headless.DeepSeek.RequestUsage],
-    fake: [Aiur.Usage.Headless.Fake.RequestUsage],
     kimi: [Aiur.Usage.Headless.Kimi.RequestUsage],
     muse: [Aiur.Usage.Headless.Muse.SessionUsage],
     openrouter: [Aiur.Usage.Headless.OpenRouter.RequestUsage]
   }
+
+  # The fake adapter lives in test/support, so only a test build may list it.
+  @adapters_by_provider (if Mix.env() == :test do
+                           Map.put(@production_adapters, :fake, [Aiur.Usage.Headless.Fake.RequestUsage])
+                         else
+                           @production_adapters
+                         end)
 
   @spec adapters() :: [module()]
   def adapters, do: Enum.flat_map(@adapters_by_provider, fn {_provider, adapters} -> adapters end)

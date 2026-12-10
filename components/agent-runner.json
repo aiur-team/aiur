@@ -4,6 +4,8 @@
   "layer": 2,
   "kind": "in-app",
   "paths": [
+    "packages/elixir/agent_runner/**",
+    "src/lib/aiur/agent_aiur_launcher.ex",
     "src/lib/aiur/agent_compaction/**",
     "src/lib/aiur/agent_context_presentation.ex",
     "src/lib/aiur/agent_directory.ex",
@@ -43,7 +45,8 @@
   ],
   "optional": [
     "build-orders",
-    "conversations"
+    "conversations",
+    "github"
   ],
   "owns": {
     "config": [],

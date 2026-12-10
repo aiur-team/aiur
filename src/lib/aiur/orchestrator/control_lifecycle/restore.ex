@@ -32,7 +32,8 @@ defmodule Aiur.Orchestrator.ControlLifecycle.Restore do
       |> trim_restored_history()
 
     ControlLifecycle.merge_daemon_events(merged, %{lifecycle | daemon_events: lifecycle.daemon_events ++ other.daemon_events})
-    |> Map.put(:max_agents, other.max_agents || lifecycle.max_agents)
+    # Only the journal's current value is authoritative, including a cleared cap.
+    |> Map.put(:max_agents, other.max_agents)
   end
 
   defp request_history_key(request) do

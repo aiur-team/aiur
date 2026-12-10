@@ -9,6 +9,7 @@ defmodule Aiur.AiurAgentSkillDefectDispositionTest do
     [section | _] = String.split(section, "\n## ", parts: 2)
     section = String.replace(section, ~r/\s+/, " ")
 
+    assert section =~ "Instead: 1. Search open **and closed** issues"
     assert section =~ "a defect with evidence — the command and its output, a CI run id, or a file and line reference — gets `agent:todo`"
     assert section =~ "only a finding that needs a human decision"
     refute section =~ "apply `needs-triage` in that same creation request so the user triages it before any agent picks it up"

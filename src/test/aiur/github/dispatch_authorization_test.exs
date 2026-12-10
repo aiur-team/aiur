@@ -132,11 +132,42 @@ defmodule Aiur.GitHub.DispatchAuthorizationTest do
     File.rm!(path)
   end
 
+  test "a single-account daemon login can apply a hand-triaged todo label" do
+    events = [labeled_event(10, "agent:todo", "operator", "2026-01-01T00:00:00Z")]
+
+    authorized =
+      authorize_with_events(issue(), events, ["operator"],
+        daemon_account: "operator",
+        bot_account: "operator",
+        dispatch_queue_provenance_file: "/missing/queue-provenance.ndjson"
+      )
+
+    assert authorized.dispatch_authorized?
+    assert authorized.dispatch_authorization_source == "label_applier"
+  end
+
+  test "a single-account daemon login can apply todo through the queue command" do
+    events = [labeled_event(10, "agent:todo", "operator", "2026-01-01T00:00:00Z")]
+    path = Path.join(System.tmp_dir!(), "dispatch-provenance-#{System.unique_integer([:positive])}.ndjson")
+    File.write!(path, ~s|{"issue_id":"42","label":"agent:todo","written_at":"2026-01-01T00:00:00Z"}| <> "\n")
+
+    authorized =
+      authorize_with_events(issue(), events, ["operator"],
+        daemon_account: "operator",
+        bot_account: "operator",
+        dispatch_queue_provenance_file: path
+      )
+
+    assert authorized.dispatch_authorized?
+    assert authorized.dispatch_authorization_source == "label_applier"
+    File.rm!(path)
+  end
+
   test "a daemon login without a local queue receipt cannot authorize dispatch" do
     events = [labeled_event(10, "agent:todo", "daemon[bot]", "2026-01-01T00:00:00Z")]
 
     denied =
-      authorize_with_events(issue(), events, ["trusted", "daemon[bot]"], daemon_account: "daemon[bot]", bot_account: "agent-bot", dispatch_queue_provenance_file: "/missing/queue-provenance.ndjson")
+      authorize_with_events(issue(), events, ["trusted"], daemon_account: "daemon[bot]", bot_account: "agent-bot", dispatch_queue_provenance_file: "/missing/queue-provenance.ndjson")
 
     refute denied.dispatch_authorized?
     assert denied.dispatch_authorization_reason == :label_applier_not_allowed
@@ -313,6 +344,23 @@ defmodule Aiur.GitHub.DispatchAuthorizationTest do
     assert authorized.state_labels == ["error", "todo"]
   end
 
+  test "a budget-held or failed provenance read keeps its evidence when multiple labels are present" do
+    hold = {:aiur, :locally_held, %{reason: :shared_budget, resource: "core", reset_at: DateTime.add(DateTime.utc_now(), 120, :second)}}
+    issue = contradictory_issue(["agent:error", "agent:todo"])
+
+    for failure <- [hold, :timeout] do
+      request_fun = fn _ -> {:error, failure} end
+      result = authorize_with_events(issue, [], ["trusted"], request_fun: request_fun, local_hold_max_waits: 0)
+
+      assert result.state == issue.state
+      assert result.state_labels == issue.state_labels
+      assert result.dispatch_authorization == :deferred
+      assert result.dispatch_authorization_source == "deferred"
+      assert {:timeline_fetch_failed, _cause} = result.dispatch_authorization_reason
+      refute result.dispatch_authorized?
+    end
+  end
+
   # Every current state label must have a trusted applier: an outsider adding a
   # second state label must not ride the operator's approval of the first.
   test "contradictory state labels deny when any label has an untrusted applier and raise attention" do
@@ -327,6 +375,7 @@ defmodule Aiur.GitHub.DispatchAuthorizationTest do
 
     refute denied.dispatch_authorized?
     assert denied.dispatch_authorization == :denied
+    assert denied.dispatch_authorization_source == "ambiguous"
 
     assert_receive {:alert,
                     %{
@@ -361,6 +410,7 @@ defmodule Aiur.GitHub.DispatchAuthorizationTest do
       )
 
     refute denied.dispatch_authorized?
+    assert denied.dispatch_authorization_label_event_id == "10"
   end
 
   test "uses event id to break same-timestamp timeline ties" do

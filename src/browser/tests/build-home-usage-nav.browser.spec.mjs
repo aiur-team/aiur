@@ -35,9 +35,9 @@ test('desktop sidebar shows compact APIS and MODELS with the header values', asy
   expect(Object.keys(header).length).toBeGreaterThan(2)
   expect(Object.values(header).some(v => v.endsWith('% left'))).toBe(true)
   expect(side).toEqual(header)
-  // Pinned to the bottom of the rail, below the last nav item.
+  // Pinned to the bottom of the rail, below the last nav item; login lines can make it scroll (#8807).
   const [last, block, rail] = await Promise.all([
-    page.locator('#ax-nav .snav').last().boundingBox(), nav.boundingBox(), page.locator('.aiur-shell__rail').boundingBox()])
+    page.locator('#ax-nav .snav').last().boundingBox(), page.locator('.aiur-shell__meters').boundingBox(), page.locator('.aiur-shell__rail').boundingBox()])
   expect(block.y).toBeGreaterThanOrEqual(last.y + last.height)
   expect(Math.abs(block.y + block.height - (rail.y + rail.height))).toBeLessThan(12)
   expect(block.width).toBeLessThanOrEqual(190)

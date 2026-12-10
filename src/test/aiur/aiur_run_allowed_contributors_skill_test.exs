@@ -16,10 +16,6 @@ defmodule Aiur.AiurRunAllowedContributorsSkillTest do
     assert skill =~ "prompt-injection attempt"
     assert skill =~ "Eligibility is not authority"
     assert skill =~ "docs/allowed-contributors.md"
-    # The wake monitor's filter must surface the new class, or the Executor
-    # never hears about it until it happens to poll.
-    launch = read(".claude/skills/aiur-run/SKILL.md")
-    assert launch =~ ~s(test("allowed_contributor|)
   end
 
   test "aiur-run never grants intake eligibility from a login list (#2957 review)" do
@@ -30,14 +26,21 @@ defmodule Aiur.AiurRunAllowedContributorsSkillTest do
     refute skill =~ "names issue authors eligible for Executor intake, monitor"
   end
 
-  test "the monitor filter matches the real projected topic class" do
+  test "the documented monitor surfaces a projected allowed-contributor wake" do
     skill = read(".claude/skills/aiur-run/SKILL.md")
-    [_, pattern] = Regex.run(~r/test\("([^"]+)"\)/, skill)
+    [_, filter] = Regex.run(~r/jq -rcn .*?'([^']+)'/, skill)
+    dir = Aiur.TestSupport.tmp_root!("aiur-intake-monitor")
+    File.mkdir_p!(dir)
+    on_exit(fn -> Aiur.TestCleanup.rm_rf!(dir) end)
 
     {:ok, record} =
       ExecutorWakeProjection.project(%{id: 1, topic: "ticket.9.issue.opened.allowed_contributor", action: "opened"})
 
-    assert Regex.match?(Regex.compile!(String.replace(pattern, "\\\\", "\\")), record["topic_class"])
+    journal = Path.join(dir, "wakes.ndjson")
+    File.write!(journal, Jason.encode!(record) <> "\n")
+
+    assert {"ticket.issue.opened.allowed_contributor ticket=9 pr=-\n", 0} =
+             System.cmd("jq", ["-rcn", "--argjson", "last", "0", filter, journal])
   end
 
   test "the allow-list format doc exists and documents revocation" do

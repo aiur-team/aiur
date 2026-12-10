@@ -13,6 +13,7 @@
     "src/lib/aiur/provider_account_generation.ex",
     "src/lib/aiur/provider_account_generation/**",
     "src/lib/aiur/provider_meter_probe.ex",
+    "src/lib/aiur/provider_meter_probe/**",
     "src/lib/aiur/provider_meter_projection.ex",
     "src/lib/aiur/provider_meter_projection/**",
     "src/lib/aiur/provider_meter_refresh.ex",
@@ -50,6 +51,7 @@
     "env": [
       "AIUR_GAS_BUDGET_USD",
       "DEEPSEEK_API_KEY",
+      "FAL_KEY",
       "MOONSHOT_API_KEY",
       "NETLIFY_AUTH_TOKEN",
       "OPENROUTER_API_KEY",
@@ -83,6 +85,7 @@
   "env": [
     "AIUR_GAS_BUDGET_USD",
     "DEEPSEEK_API_KEY",
+    "FAL_KEY",
     "MOONSHOT_API_KEY",
     "NETLIFY_AUTH_TOKEN",
     "OPENROUTER_API_KEY",

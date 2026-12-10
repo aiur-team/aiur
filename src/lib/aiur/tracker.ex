@@ -86,6 +86,29 @@ defmodule Aiur.Tracker do
     end
   end
 
+  @doc "Reads an issue's label timeline; a tracker without one reports no events."
+  @spec label_timeline(Aiur.Issue.t()) :: {:ok, [map()]} | {:error, term()}
+  def label_timeline(issue) do
+    tracker = adapter()
+    if Code.ensure_loaded?(tracker) and function_exported?(tracker, :label_timeline, 1), do: tracker.label_timeline(issue), else: {:ok, []}
+  end
+
+  @doc "Returns the optional tracker reads used to reconcile operator hold labels."
+  @spec operator_hold_reader() :: {:ok, Aiur.Tracker.IssueTracker.operator_hold_reader()} | :unsupported
+  def operator_hold_reader do
+    tracker = adapter()
+    if Code.ensure_loaded?(tracker) and function_exported?(tracker, :operator_hold_reader, 0), do: {:ok, tracker.operator_hold_reader()}, else: :unsupported
+  end
+
+  @type unlabelled_open_issues_result :: {:ok, [String.t()]} | :none
+
+  @doc "Reads unlabelled ticket numbers from the latest completed supply projection."
+  @spec unlabelled_open_issues(pos_integer()) :: unlabelled_open_issues_result()
+  def unlabelled_open_issues(max_age_ms) do
+    tracker = adapter()
+    if Code.ensure_loaded?(tracker) and function_exported?(tracker, :unlabelled_open_issues, 1), do: tracker.unlabelled_open_issues(max_age_ms), else: :none
+  end
+
   @doc "Lists open issues remotely to renew `open_issue_labels/1`; it selects no dispatch candidates."
   @spec refresh_open_issue_labels() :: :ok | {:error, term()}
   def refresh_open_issue_labels do

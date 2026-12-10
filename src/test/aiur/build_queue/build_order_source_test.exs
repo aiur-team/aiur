@@ -37,12 +37,13 @@ defmodule Aiur.BuildQueue.BuildOrderSourceTest do
       if result == :ok, do: write(id, label, :add), else: result
     end
 
-    def remove_label(id, label), do: write(id, label, :remove)
-
     def update_issue_state(id, "todo", _opts) do
       result = Agent.get(__MODULE__, & &1.promotion_result)
       if result == :ok, do: write(id, "agent:todo", :add), else: result
     end
+
+    def update_issue_state(id, "unlabelled", expected_state: "todo"), do: remove_label(id, "agent:todo")
+    def remove_label(id, label), do: write(id, label, :remove)
 
     defp write(id, label, action) do
       Agent.update(__MODULE__, fn state ->

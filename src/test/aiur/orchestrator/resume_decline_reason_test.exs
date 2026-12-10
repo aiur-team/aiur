@@ -7,8 +7,9 @@ defmodule Aiur.Orchestrator.ResumeDeclineReasonTest do
 
   import ExUnit.CaptureLog
 
+  alias Aiur.DecisionStore.Retry
   alias Aiur.Issue
-  alias Aiur.Orchestrator.{DispatchPolicy, PauseResume, State}
+  alias Aiur.Orchestrator.{DispatchPolicy, OverrideRecovery, PauseResume, State}
 
   @issue %Issue{id: "52", identifier: "52", title: "Blocked", state: "In Progress", labels: ["agent:in-progress"]}
 
@@ -26,6 +27,15 @@ defmodule Aiur.Orchestrator.ResumeDeclineReasonTest do
       refute match?({:unmapped_dispatch_decline, _}, translated),
              "dispatch decline reason #{inspect(reason)} has no resume translation in PauseResume.resume_decline_reason/4"
     end
+  end
+
+  # #8276: a machine-grant refusal keeps the retryable capacity class of a fleet refusal.
+  test "machine_capacity resumes refuse as a capacity wait" do
+    translated = translate(:machine_capacity)
+
+    assert translated == :machine_capacity_reached
+    assert OverrideRecovery.capacity?(translated)
+    assert Retry.dispatch_failure_class(translated) == "target_agent_unavailable"
   end
 
   test "the decline reason list matches the dispatch_decline_reason typespec" do
@@ -75,6 +85,10 @@ defmodule Aiur.Orchestrator.ResumeDeclineReasonTest do
 
   test "parked tickets get a named refusal" do
     assert translate(:parked) == :ticket_parked
+  end
+
+  test "epics get a named refusal" do
+    assert translate(:epic) == :epic_not_dispatchable
   end
 
   test "an unknown decline reason is a named refusal, not a crash" do

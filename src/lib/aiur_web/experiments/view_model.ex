@@ -26,7 +26,11 @@ defmodule AiurWeb.Experiments.ViewModel do
     spec = Map.get(detail, :spec, %{})
     summary = Map.new(~w(id title status created_at)a, &{&1, Map.get(spec, Atom.to_string(&1))})
 
-    Map.merge(index_item(summary, detail, catalog), %{
+    item = index_item(summary, detail, catalog)
+    snapshots = Map.get(detail, :snapshots, [])
+
+    Map.merge(item, %{
+      metrics: Enum.map(item.metrics, &Map.put(&1, :frozen_evidence, Metrics.frozen_evidence(&1.ref, snapshots))),
       chart_metrics: chart_metrics(detail, catalog),
       strata: Map.get(detail, :strata, []),
       stratum: Map.get(detail, :stratum),
@@ -35,7 +39,7 @@ defmodule AiurWeb.Experiments.ViewModel do
       windows: Map.get(spec, "windows", %{}),
       window_labels: window_labels(Map.get(spec, "windows", %{})),
       design_summary: design_summary(Map.get(spec, "design")),
-      metric_specs: Enum.map(Map.get(spec, "metrics", []), &metric_spec(&1, catalog)),
+      metric_specs: Enum.map(Map.get(spec, "metrics", []), &metric_spec(&1, catalog, snapshots)),
       min_samples: Map.get(spec, "min_samples"),
       frozen_baseline: frozen_baseline(spec, Map.get(detail, :snapshots, [])),
       pack_changed_since_freeze?: Map.get(detail, :pack_changed_since_freeze, false),
@@ -65,10 +69,18 @@ defmodule AiurWeb.Experiments.ViewModel do
   defp baseline_metadata(snapshot),
     do: Map.new(~w(revision computed_at aiur_version sha256)a, &{&1, snapshot[Atom.to_string(&1)]})
 
-  defp metric_spec(metric, catalog) do
-    case Map.get(catalog, metric["ref"]) do
-      nil -> metric
-      definition -> Map.merge(metric, %{"label" => definition.label, "unit" => definition.unit, "direction" => metric["direction"] || definition.default_direction})
+  defp metric_spec(metric, catalog, snapshots) do
+    ref = metric["ref"]
+
+    metric =
+      case Map.get(catalog, ref) do
+        nil -> metric
+        definition -> Map.merge(metric, %{"label" => definition.label, "unit" => definition.unit, "direction" => metric["direction"] || definition.default_direction})
+      end
+
+    case Metrics.frozen_evidence(ref, snapshots) do
+      [] -> metric
+      evidence -> Map.put(metric, "frozen_evidence", evidence)
     end
   end
 

@@ -40,7 +40,7 @@ defmodule Aiur.GitHub.Quota do
   alias Aiur.GitHub.CredentialRegistry
   alias Aiur.GitHub.{HoldSweep, RequestLog, RequestOrigin, Transport}
 
-  alias Aiur.GitHub.Quota.{Attribution, Coverage, ShellObservations, SnapshotCache, Windows}
+  alias Aiur.GitHub.Quota.{Attribution, CallerCeiling, Coverage, ShellObservations, SnapshotCache, Windows}
   alias Aiur.Instance.LeaseStore
 
   @empty_coverage %{resources: %{}, estimated?: false}
@@ -66,6 +66,7 @@ defmodule Aiur.GitHub.Quota do
 
   @refresh_interval_ms 60_000
   @stale_sample_ms 10 * 60_000
+  @dispatch_status_timeout_ms 250
 
   @spec start_link(keyword()) :: GenServer.on_start()
   def start_link(opts \\ []) do
@@ -124,10 +125,11 @@ defmodule Aiur.GitHub.Quota do
     :exit, _reason -> :ok
   end
 
-  @spec dispatch_status(GenServer.server()) :: :available | {:hold, hold()}
+  @spec dispatch_status(GenServer.server()) :: :available | :unavailable | {:hold, hold()}
   def dispatch_status(server \\ __MODULE__) do
-    GenServer.call(server, :dispatch_status)
+    GenServer.call(server, :dispatch_status, @dispatch_status_timeout_ms)
   catch
+    :exit, {:timeout, _call} -> :unavailable
     :exit, _reason -> :available
   end
 
@@ -167,15 +169,8 @@ defmodule Aiur.GitHub.Quota do
       shell_observations: [],
       shell_refreshed_at: nil,
       alerts: MapSet.new(),
-      # When this meter started observing. Attribution lives in this process's
-      # memory and does not survive a restart, while the credential's window
-      # does — GitHub keeps counting across the restart and `/rate_limit`
-      # reports the whole hour on the next refresh. Without this, a consumer
-      # cannot tell "nobody else spent it" from "I was not running when it was
-      # spent", and would attribute the daemon's own forgotten calls to
-      # somebody else.
-      # Overridable so a test can place the boot before or after a window's
-      # start without also moving the clock that prices everything else.
+      caller_ceiling_alerts: {nil, MapSet.new()},
+      # GitHub's window can predate this process and its in-memory attribution.
       started_at: Keyword.get_lazy(opts, :started_at, fn -> Keyword.get(opts, :clock, &DateTime.utc_now/0).() end),
       clock: Keyword.get(opts, :clock, &DateTime.utc_now/0),
       emit_fun: Keyword.get_lazy(opts, :emit_fun, fn -> Settings.current().alert_sink end),
@@ -201,12 +196,13 @@ defmodule Aiur.GitHub.Quota do
       recovery_timer_ref: nil,
       recovery_timer_token: nil,
       refresh_interval_ms: Keyword.get(opts, :refresh_interval_ms, @refresh_interval_ms),
-      refresh_ref: nil
+      refresh_ref: nil,
+      refresh_timer: if(refresh?, do: :erlang.start_timer(0, self(), :refresh)),
+      expedited_core_sample: nil
     }
 
     state = Map.put(state, :hold_alerts, HoldSweep.sweep(state.hold_dir, state.clock.(), state.emit_fun))
     Process.send_after(self(), :check_sample_freshness, Keyword.get(opts, :freshness_check_interval_ms, @refresh_interval_ms))
-    if refresh?, do: Process.send_after(self(), :refresh, 0)
     {:ok, state}
   end
 
@@ -304,7 +300,8 @@ defmodule Aiur.GitHub.Quota do
   def handle_call(:dispatch_status, _from, state) do
     now = state.clock.()
     state = Windows.prune_backoffs(state, now)
-    {:reply, Windows.dispatch_status(state, now), state}
+    status = Windows.dispatch_status(state, now)
+    {:reply, status, maybe_refresh_stale_core(state, status, now)}
   end
 
   def handle_call(:flush_request_log, _from, state) do
@@ -318,26 +315,13 @@ defmodule Aiur.GitHub.Quota do
   end
 
   @impl true
-  def handle_info(:refresh, %{refresh_ref: nil} = state) do
-    parent = self()
-    refresh_fun = state.refresh_fun
-    clock = state.clock
-
-    {_pid, ref} =
-      spawn_monitor(fn ->
-        result = refresh_fun.()
-        if match?({:ok, _response}, result), do: send(parent, {:quota_sampled, clock.()})
-      end)
-
-    {:noreply, %{state | refresh_ref: ref}}
-  end
-
-  def handle_info(:refresh, state), do: {:noreply, state}
+  def handle_info({:timeout, timer, :refresh}, %{refresh_timer: timer} = state) when is_reference(timer), do: {:noreply, start_refresh(state)}
+  def handle_info({:timeout, _timer, :refresh}, state), do: {:noreply, state}
 
   def handle_info({:DOWN, ref, :process, _pid, _reason}, %{refresh_ref: ref} = state) do
     hold_alerts = HoldSweep.sweep(state.hold_dir, state.clock.(), state.emit_fun, state.hold_alerts)
-    Process.send_after(self(), :refresh, state.refresh_interval_ms)
-    state = %{ShellObservations.refresh_stale_broker_alerts(state) | refresh_ref: nil, hold_alerts: hold_alerts}
+    timer = :erlang.start_timer(state.refresh_interval_ms, self(), :refresh)
+    state = %{ShellObservations.refresh_stale_broker_alerts(state) | refresh_ref: nil, refresh_timer: timer, hold_alerts: hold_alerts}
     {:noreply, maybe_alert_stale_sample(state, state.clock.())}
   end
 
@@ -353,7 +337,7 @@ defmodule Aiur.GitHub.Quota do
   def handle_info(:check_sample_freshness, state) do
     state = maybe_alert_stale_sample(state, state.clock.())
     Process.send_after(self(), :check_sample_freshness, @refresh_interval_ms)
-    {:noreply, state}
+    {:noreply, CallerCeiling.check(state, state.clock.())}
   end
 
   def handle_info({:dispatch_recovery, token}, %{recovery_timer_token: token} = state) do
@@ -377,6 +361,31 @@ defmodule Aiur.GitHub.Quota do
     # buffered rows are not lost on shutdown.
     if state.request_log_io, do: :file.close(state.request_log_io)
     :ok
+  end
+
+  defp maybe_refresh_stale_core(%{refresh_timer: timer} = state, {:hold, %{resource: "core", observed_at: sampled_at}}, now) when is_reference(timer) do
+    if sampled_at != state.expedited_core_sample and DateTime.diff(now, sampled_at, :millisecond) > 2 * @refresh_interval_ms do
+      Process.cancel_timer(timer)
+      start_refresh(%{state | expedited_core_sample: sampled_at})
+    else
+      state
+    end
+  end
+
+  defp maybe_refresh_stale_core(state, _status, _now), do: state
+
+  defp start_refresh(state) do
+    parent = self()
+    refresh_fun = state.refresh_fun
+    clock = state.clock
+
+    {_pid, ref} =
+      spawn_monitor(fn ->
+        result = refresh_fun.()
+        if match?({:ok, %{status: 200}}, result), do: send(parent, {:quota_sampled, clock.()})
+      end)
+
+    %{state | refresh_ref: ref, refresh_timer: nil}
   end
 
   defp sync_recovery_timer(state, :available, _now) do
@@ -410,8 +419,6 @@ defmodule Aiur.GitHub.Quota do
         timeout_ms: 10_000
       })
     end
-
-    :ok
   rescue
     _unavailable -> :ok
   catch

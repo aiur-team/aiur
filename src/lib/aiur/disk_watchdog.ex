@@ -5,8 +5,7 @@ defmodule Aiur.DiskWatchdog do
   (#7880).
 
   Above `monitoring.disk_alert_percent` used it raises `system.disk.pressure`
-  once per episode, naming the filesystem and the largest workspace
-  directories. At `monitoring.disk_stop_dispatch_percent`, or below
+  once per episode, naming the filesystem and the largest storage consumers. At `monitoring.disk_stop_dispatch_percent`, or below
   `monitoring.disk_stop_dispatch_free_gb` free, the dispatcher's admission gate
   holds new dispatch (`dispatch_gate/1`) and `aiur status` says why. The hold
   ends only once usage is 2 points under the stop line and free space is 2% of
@@ -24,16 +23,18 @@ defmodule Aiur.DiskWatchdog do
 
   require Logger
 
-  alias Aiur.{Config, ProcessExhaustion, Signal}
+  alias Aiur.{Config, ProcessExhaustion, Project, Signal}
+  alias Aiur.Retention.Runner
+  alias Aiur.Workspace.WipPreservation.Command
 
   @topic "system.disk.pressure"
   @interval_ms 60_000
   @stale_ms 3 * @interval_ms
   @df_timeout_ms 10_000
   @du_timeout_ms 30_000
+  @consumer_timeout_ms 6_000
   @resume_margin_percent 2
   @gib 1_073_741_824
-  @top 5
   @rank %{ok: 0, warn: 1, stop: 2}
 
   @type filesystem :: %{
@@ -230,15 +231,16 @@ defmodule Aiur.DiskWatchdog do
   # hovering on a threshold does not re-alert every minute.
   defp next_alerted(alerted, %{level: level} = status, alert, opts) do
     if @rank[level] > @rank[alerted] do
-      largest = bounded(Keyword.get(opts, :largest_fun, &largest_workspaces/0), Keyword.get(opts, :du_timeout_ms, @du_timeout_ms))
-      alert.(@topic, pressure_alert(status, largest))
+      largest = bounded(Keyword.get(opts, :largest_fun, fn -> largest_consumers(status.worst.mount) end), Keyword.get(opts, :du_timeout_ms, @du_timeout_ms))
+      retention = Keyword.get(opts, :retention_fun, &retention_policy/0).()
+      alert.(@topic, pressure_alert(status, largest, retention))
       level
     else
       alerted
     end
   end
 
-  defp pressure_alert(%{worst: worst} = status, largest) do
+  defp pressure_alert(%{worst: worst} = status, largest, retention) do
     action =
       if status.level == :stop,
         do: "New dispatch is stopped until usage drops below #{status.stop_percent - @resume_margin_percent}%.",
@@ -246,22 +248,30 @@ defmodule Aiur.DiskWatchdog do
 
     message = "Disk #{worst.mount} (#{worst.device}) is #{worst.used_percent}% used, #{human(worst.free_bytes)} free"
 
-    dirs =
-      case largest do
-        :unknown -> "unavailable (timed out)"
-        [] -> "unavailable"
-        dirs -> Enum.map_join(dirs, ", ", fn {path, bytes} -> "#{path} #{human(bytes)}" end)
-      end
-
     Logger.warning("disk_watchdog pressure mount=#{worst.mount} used_percent=#{worst.used_percent} free_bytes=#{worst.free_bytes}")
 
     [
       message: message,
-      reason: "#{message}. #{action} Largest workspace directories: #{dirs}. Free space before the daemon crashes on a full disk.",
+      reason: "#{message}. #{action} Top disk consumers: #{format_consumers(largest)}. #{format_retention(retention, status)}",
       needs_attention: true,
       severity: if(status.level == :stop, do: "critical", else: "warning")
     ]
   end
+
+  defp format_consumers(:unknown), do: "unavailable (timed out)"
+  defp format_consumers([]), do: "unavailable"
+  defp format_consumers(consumers), do: Enum.map_join(consumers, ", ", &format_consumer/1)
+
+  defp format_consumer({name, nil}), do: "#{name} unavailable"
+  defp format_consumer({name, bytes}), do: "#{name} #{human(bytes)}"
+
+  defp format_retention(nil, _status), do: "Retention settings unavailable."
+
+  defp format_retention(policies, status) when is_list(policies) do
+    Enum.map_join(policies, " ", fn {project, policy} -> "#{project} — #{format_retention(policy, status)}" end)
+  end
+
+  defp format_retention(policy, status), do: Runner.pressure_action(policy, status)
 
   # A hung mount or a minutes-long `du` must not freeze the watchdog; a timeout is `:unknown`.
   # ponytail: the killed task leaves the OS process to die on its closed pipe; a `df` stuck in D state cannot be killed at all.
@@ -284,14 +294,21 @@ defmodule Aiur.DiskWatchdog do
   end
 
   defp watched_paths do
-    [&Config.workspace_root/0, &Config.Paths.log_root_dir/0, fn -> Path.join(System.user_home!(), ".aiur") end]
-    |> Enum.flat_map(fn path_fun ->
-      try do
-        [path_fun.()]
-      rescue
-        _error -> []
-      end
-    end)
+    Enum.uniq(workspace_roots() ++ [Config.Paths.log_root_dir(), Path.join(System.user_home!(), ".aiur")])
+  end
+
+  defp workspace_roots do
+    case Project.Registry.project_ids() do
+      [] -> List.wrap(default_workspace_root())
+      ids -> for id <- ids, %{workspace: %{root: root}} <- [settings_for_project(id)], do: root
+    end
+  end
+
+  defp default_workspace_root do
+    case Config.settings() do
+      {:ok, settings} -> settings.workspace.root
+      {:error, _reason} -> nil
+    end
   end
 
   defp existing_ancestor(path) do
@@ -300,31 +317,59 @@ defmodule Aiur.DiskWatchdog do
   end
 
   # Runs only when an alert fires, under `bounded/2`.
-  defp largest_workspaces do
-    root = Path.expand(Config.workspace_root())
-
-    case ProcessExhaustion.cmd("du", ["-k", "-d", "2", root], stderr_to_stdout: false) do
-      {:error, _reason} ->
-        []
-
-      {output, _exit} ->
-        output
-        |> String.split("\n", trim: true)
-        |> Enum.flat_map(&parse_du_line(&1, root))
-        |> Enum.sort_by(&elem(&1, 1), :desc)
-        |> Enum.take(@top)
-    end
-  rescue
-    _error -> []
+  defp largest_consumers(mount) do
+    [
+      {"workspaces", workspace_roots()},
+      {"logs", [Path.join(System.user_home!(), ".aiur/logs")]},
+      {"run logs", [Config.Paths.log_root_dir()]},
+      {"releases", [System.get_env("AIUR_RELEASE_DIR") || to_string(:code.root_dir())]}
+    ]
+    |> Enum.map(fn {label, paths} -> {label, directory_bytes(paths, mount)} end)
+    |> Enum.sort_by(fn {_label, bytes} -> bytes || -1 end, :desc)
   end
 
-  defp parse_du_line(line, root) do
-    with [kb, path] <- String.split(line, "\t", parts: 2),
-         {kb, ""} <- Integer.parse(kb),
-         true <- path != root do
-      [{Path.relative_to(path, root), kb * 1024}]
+  defp directory_bytes(paths, mount) do
+    with {:ok, %{major_device: device}} <- File.stat(mount),
+         [_ | _] = paths <- paths |> Enum.map(&Path.expand/1) |> Enum.uniq() |> Enum.filter(&on_device?(&1, device)) do
+      measure_directories(paths)
     else
-      _ -> []
+      _ -> nil
+    end
+  end
+
+  defp on_device?(path, device), do: match?({:ok, %{major_device: ^device}}, File.stat(path))
+
+  defp measure_directories(paths) do
+    with {:ok, {output, 0}} <- Command.run("du", ["-skxc", "--" | paths], timeout_ms: @consumer_timeout_ms),
+         {kb, _rest} <- output |> String.split("\n", trim: true) |> List.last("") |> Integer.parse() do
+      kb * 1024
+    else
+      _ -> nil
+    end
+  end
+
+  defp retention_policy do
+    case Project.Registry.project_ids() do
+      [] -> configured_retention()
+      ids -> Enum.map(ids, &project_retention/1)
+    end
+  end
+
+  defp project_retention(id), do: {id, Map.get(settings_for_project(id) || %{}, :retention)}
+
+  defp settings_for_project(id) do
+    with %Project{} = project <- Project.Registry.project(id),
+         {:ok, settings} <- Project.Context.with_project(project, &Config.settings/0) do
+      settings
+    else
+      _ -> nil
+    end
+  end
+
+  defp configured_retention do
+    case Config.settings() do
+      {:ok, settings} -> settings.retention
+      {:error, _reason} -> nil
     end
   end
 

@@ -11,6 +11,9 @@ defmodule Aiur.Orchestrator.RetryEngine.ExhaustionDraftTest do
     write_workflow_file!(Aiur.Workflow.workflow_file_path(), tracker_kind: "memory", opencode_command: System.find_executable("true"))
     Application.put_env(:aiur, :memory_tracker_recipient, self())
     identifier = "MT-REWORK-DRAFT"
+    previous = Application.get_env(:aiur, :memory_tracker_issues, [])
+    on_exit(fn -> Application.put_env(:aiur, :memory_tracker_issues, previous) end)
+    Application.put_env(:aiur, :memory_tracker_issues, [%Aiur.Issue{id: identifier, identifier: identifier, state: "rework"}])
 
     RetryEngine.schedule_issue_retry(%State{}, "issue-rework-draft", Config.max_retry_attempts() + 1, %{
       identifier: identifier,

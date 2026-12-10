@@ -14,6 +14,7 @@ defmodule Aiur.VoiceConversation.OpenAIProvider do
 
     spec
     |> Map.put(:voice_id, voice)
+    |> Map.delete(:openai_model)
     |> Map.update(:system_prompt, Aiur.VoiceConversation.Provider.prompt(), fn prompt -> if prompt in [nil, ""], do: Aiur.VoiceConversation.Provider.prompt(), else: prompt end)
     |> OpenAIRealtime.open()
   end
@@ -26,6 +27,12 @@ defmodule Aiur.VoiceConversation.OpenAIProvider do
   defdelegate send_user_text(ref, text), to: OpenAIRealtime
   @impl true
   defdelegate tool_result(ref, id, result), to: OpenAIRealtime
+  @impl true
+  defdelegate preflight(spec), to: OpenAIRealtime
+  @impl true
+  defdelegate announce(ref, text, opts), to: OpenAIRealtime
+  @impl true
+  defdelegate truncate(ref, id, audio_end_ms), to: OpenAIRealtime
   @impl true
   defdelegate close(ref), to: OpenAIRealtime
 end

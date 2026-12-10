@@ -27,7 +27,7 @@ defmodule Aiur.IssueDispositionHookTest do
     assert output =~ "no dispatch disposition"
   end
 
-  test "only label flags prove a disposition" do
+  test "even a valid disposition requires native intake in Executor Bash" do
     assert {_output, 2} =
              run_hook("gh issue create --title 'mentions agent:todo but carries no label'")
 
@@ -38,7 +38,8 @@ defmodule Aiur.IssueDispositionHookTest do
           "gh issue create --title x -l build-order",
           "gh issue create --title x --label bug,epic"
         ] do
-      assert {"", 0} = run_hook(command), command
+      assert {output, 2} = run_hook(command), command
+      assert output =~ "use aiur ticket find", command
     end
   end
 
@@ -62,14 +63,15 @@ defmodule Aiur.IssueDispositionHookTest do
 
   test "the Executor hook honors the configured lifecycle prefix" do
     env = [{"AIUR_GITHUB_LABEL_PREFIX", "team"}]
-    assert {"", 0} = run_hook("gh issue create --title x --label team:todo", env)
+    assert {output, 2} = run_hook("gh issue create --title x --label team:todo", env)
+    assert output =~ "use aiur ticket find"
 
     assert {output, 2} = run_hook("gh issue create --title x --label agent:todo", env)
     assert output =~ "pass --label team:todo"
   end
 
-  test "a later labelled command cannot disguise an earlier unlabelled create" do
-    command = "gh issue create --title first\ngh issue create --title second --label agent:todo"
+  test "a later native command cannot disguise an earlier unlabelled create" do
+    command = "gh issue create --title first\naiur ticket create reviewed.json"
 
     assert {output, 2} = run_hook(command)
     assert output =~ "no dispatch disposition"
@@ -86,7 +88,8 @@ defmodule Aiur.IssueDispositionHookTest do
       assert output =~ "no dispatch disposition", command
     end
 
-    assert {"", 0} = run_hook(~s(bash -lc "gh issue create --title x --label agent:todo"))
+    assert {output, 2} = run_hook(~s(bash -lc "gh issue create --title x --label agent:todo"))
+    assert output =~ "use aiur ticket find"
     assert {"", 0} = run_hook("printf '%s' '$(gh issue create --title x)'")
   end
 
@@ -133,13 +136,14 @@ defmodule Aiur.IssueDispositionHookTest do
           "https --verify=no POST https://api.github.com/repos/owner/repo/issues title=x"
         ] do
       assert {output, 2} = run_hook(command), command
-      assert output =~ "use `gh issue create --label ...`", command
+      assert output =~ "aiur ticket find", command
     end
   end
 
   test "non-creation Bash commands are unchanged" do
     for command <- [
           "gh issue list --state open",
+          "aiur ticket create reviewed.json",
           "gh api repos/owner/repo/issues",
           "command -v gh",
           "curl https://api.github.com/repos/owner/repo/issues",

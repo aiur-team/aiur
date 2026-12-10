@@ -43,6 +43,8 @@ test("Claude login prepares a profile and hands its exact path to the interactiv
   expect(result.status).toBe(0);
   expect(readFileSync(receivedEnv, "utf8")).toBe(profileDir);
   expect(readFileSync(captureFile, "utf8")).toContain(`__login_prepare\nclaude\nmax\n--dir\n${profileDir}`);
+  // Prepared again after sign-in, so a duplicate login is warned about.
+  expect(readFileSync(captureFile, "utf8").split("__login_prepare").length - 1).toBe(2);
 });
 
 test("API-key login registers through the local CLI without starting an interactive harness", () => {
@@ -189,8 +191,23 @@ function setupBackgroundLauncher() {
   return { launcher, releaseDir, fakeBin, tmuxState: path.join(root, "tmux-session") };
 }
 
-function runBackgroundLauncher({ existingSession = false, controlReady = true, keepWatchdogAlive = false } = {}) {
+function runBackgroundLauncher({ existingSession = false, controlReady = true, keepWatchdogAlive = false, epmdHoldsName = 0 } = {}) {
   const { launcher, releaseDir, fakeBin, tmuxState } = setupBackgroundLauncher();
+  if (epmdHoldsName > 0) {
+    // epmd keeps listing the stopped node for the first few queries, as right after `aiur stop`.
+    const short = `aiur-${process.env.USER || "user"}-test-${path.basename(root)}`;
+    const count = path.join(root, "epmd-count");
+    writeFileSync(
+      path.join(releaseDir, "erts-test", "bin", "epmd"),
+      [
+        "#!/usr/bin/env bash",
+        "echo 'epmd: up and running on port 4369 with data:'",
+        `n=$(( $(cat ${JSON.stringify(count)} 2>/dev/null || echo 0) + 1 )); echo "$n" >${JSON.stringify(count)}`,
+        `if [ "$n" -le ${epmdHoldsName} ]; then echo "EPMD:held" >>"$AIUR_TEST_OUT"; echo "name ${short} at port 40000"; else echo "EPMD:released" >>"$AIUR_TEST_OUT"; fi`,
+        "",
+      ].join("\n"),
+    );
+  }
   if (existingSession) writeFileSync(tmuxState, "present\n");
   const controlState = path.join(root, "control-state");
   const fakeBeamAlive = path.join(root, "fake-beam-alive");
@@ -368,6 +385,16 @@ test("background start reclaims stale tmux session state before creating a new s
   expect(capture).toContain("has-session");
   expect(capture).toContain("kill-server");
   expect(capture).toContain("new-session");
+}, 15000);
+
+test("background start waits for epmd to release a just-stopped node name before booting", () => {
+  const { result } = runBackgroundLauncher({ epmdHoldsName: 3 });
+
+  expect(result.status).toBe(0);
+  const capture = readFileSync(captureFile, "utf8");
+  expect(capture.match(/EPMD:held/g)).toHaveLength(3);
+  expect(capture.indexOf("EPMD:released")).toBeGreaterThan(-1);
+  expect(capture.indexOf("new-session")).toBeGreaterThan(capture.indexOf("EPMD:released"));
 }, 15000);
 
 test("background start records its headless surface when no tmux session exists", () => {

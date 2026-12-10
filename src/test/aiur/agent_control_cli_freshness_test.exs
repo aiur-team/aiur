@@ -24,7 +24,7 @@ defmodule Aiur.AgentControlCLIFreshnessTest do
         Aiur.AgentControlCLIFreshness.print(%{status: :stale, reason: :snapshot_timeout, age_seconds: 12}, nil)
       end)
 
-    assert output =~ "the snapshot projection timed out"
+    assert output =~ "the orchestrator mailbox is backlogged"
     refute output =~ "the orchestrator is unavailable"
   end
 end

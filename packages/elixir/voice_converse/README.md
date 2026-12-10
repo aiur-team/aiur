@@ -33,6 +33,20 @@ that grows with turn length (quadratic per turn): measured median 8 µs for the
 first 20-character chunk, 43 µs at 2,000 characters, 26 µs averaged over the
 turn (`StreamText.step/3`, 16-core host, load 3).
 
+## Native executable
+
+The package ships a small Rust executable. Its source is `native/voice_converse_native.rs`, and the
+`voice_converse_native` Mix compiler (`lib/mix/tasks/compile.voice_converse_native.ex`) builds it into
+`priv/voice-converse-native` whenever the package compiles, including as a path dependency. Building
+needs `rustc` on `PATH`, or set `RUSTC`. Each target builds on its own machine; there is no cross
+compilation. The compiler rebuilds when the source or the host architecture changes. A failed build stops compilation
+with rustc's diagnostics and leaves the previous executable in place.
+
+`mix release` copies `priv`, so a release needs no Rust at runtime. `VoiceConverse.Native.executable/0`
+returns the path through `Application.app_dir/2`, and `VoiceConverse.Native.run/1` runs it and returns
+`{:ok, stdout}`, `{:error, {status, output}}`, or `{:error, :not_built}`. Today the executable answers
+only `ping`.
+
 ## Hosted agents
 
 An adapter whose descriptor family is `:hosted_agent` talks through an agent object the host
@@ -132,18 +146,37 @@ is echo-cancelled and resampled to 16 kHz PCM. The client and the socket exchang
 frames defined by `VoiceConverse.Wire` and the JSON Schema in
 `packages/aiur-contracts/schemas/voice-converse.v1.schema.json`.
 
-### OpenAI Realtime prototype
+The server sends an additive `usage` frame at completed assistant turns and
+again immediately before `ended`. Each snapshot includes the opaque voice
+session id, cumulative input/output/total model tokens, input/output PCM
+seconds, estimated USD cost, and a `boundary` of `turn_end` or `session_end`.
+Measurements a provider does not report remain `null`; audio duration is
+derived from PCM sample counts. `@aiur/contracts` exports the generated
+`VoiceConverseFrame` union from this same schema.
 
-`VoiceConverse.Providers.OpenAIRealtime` implements the provider behaviour and is
-registered as `:openai_realtime`. Set `providers.preference: [:openai_realtime]`
-for registry resolution, and set `provider: VoiceConverse.Providers.OpenAIRealtime`
-when building the session config. The
-credentials port probes `:openai` and fetches the session credential at connect.
-An explicit `llm` Realtime model is required; optional `voice_id` defaults to
-`marin`. Tools are registered from the session specification. The adapter uses
-the GA websocket protocol, converts 16 kHz PCM input to 24 kHz and tags output as
-`:pcm_24000`. Barge-in removes the entire interrupted item from model context
-until clients supply playback offsets. Tests use transport doubles only.
+### OpenAI voice providers
+
+Set `provider: VoiceConverse.Provider.OpenAILive` to use GPT-Live or
+`provider: VoiceConverse.Providers.OpenAIRealtime` to use Realtime. For registry
+resolution, use `providers.preference: [:openai_live, :openai_realtime]`. The
+credentials port probes `:openai` and fetches its secret at connect time.
+
+Live defaults to `gpt-live-1` with `gpt-6-luna` for Responses delegation and uses
+Node.js 22.18 or later for protocol handling. A standalone caller can set
+`openai_model`, `backend_model` and `silence_ms` on the adapter session spec.
+Hosts using `VoiceConverse.Config` set these through `providers.openai` with
+`live_model`, `live_backend_model` and `live_silence_ms`. The default silence timeout for completed transcript turns is 700 ms. Live
+leaves playback interruption to the client. Live session storage is disabled.
+Abuse-monitoring and delegated Responses retention can still apply.
+
+Realtime defaults to `gpt-realtime-2.1` and reports interruption on speech start.
+The client supplies its playback offset so the adapter can truncate the unheard
+audio in the provider's conversation. Realtime provides no session storage
+switch. OpenAI abuse-monitoring retention can apply.
+
+Both accept 16 kHz PCM input, send 24 kHz PCM to OpenAI, and return audio in the
+session's requested format. The default voice is `marin`. Both refuse
+`store: true` and register the session's tools. Tests use transport doubles.
 
 Read a host's stored conversations without booting it:
 

@@ -58,30 +58,35 @@ defmodule Aiur.Codex.NotificationPolicyTest do
     end
   end
 
-  describe "thread_idle_status?/2" do
-    test "matches thread/status/changed with nested params idle status" do
-      assert NotificationPolicy.thread_idle_status?(
-               "thread/status/changed",
-               %{"params" => %{"status" => %{"type" => "idle"}}}
-             )
+  describe "thread_idle_status?/3" do
+    test "matches the session thread in nested params" do
+      params = %{"threadId" => "main-thread", "status" => %{"type" => "idle"}}
+
+      assert NotificationPolicy.thread_idle_status?("thread/status/changed", %{"params" => params}, "main-thread")
     end
 
-    test "matches thread/status/changed with root idle status" do
-      assert NotificationPolicy.thread_idle_status?(
-               "thread/status/changed",
-               %{"status" => %{"type" => "idle"}}
-             )
+    test "matches the session thread in a root payload" do
+      payload = %{"threadId" => "main-thread", "status" => %{"type" => "idle"}}
+
+      assert NotificationPolicy.thread_idle_status?("thread/status/changed", payload, "main-thread")
     end
 
-    test "does not match non-idle status" do
-      refute NotificationPolicy.thread_idle_status?(
-               "thread/status/changed",
-               %{"params" => %{"status" => %{"type" => "running"}}}
-             )
+    test "requires idle status and a known matching thread ID" do
+      for {params, session_thread_id} <- [
+            {%{"threadId" => "main-thread", "status" => %{"type" => "running"}}, "main-thread"},
+            {%{"threadId" => "helper-thread", "status" => %{"type" => "idle"}}, "main-thread"},
+            {%{"status" => %{"type" => "idle"}}, "main-thread"},
+            {%{"threadId" => nil, "status" => %{"type" => "idle"}}, nil},
+            {%{"threadId" => "", "status" => %{"type" => "idle"}}, ""}
+          ] do
+        refute NotificationPolicy.thread_idle_status?("thread/status/changed", %{"params" => params}, session_thread_id)
+      end
     end
 
     test "does not match different methods" do
-      refute NotificationPolicy.thread_idle_status?("notification", %{"status" => %{"type" => "idle"}})
+      payload = %{"threadId" => "main-thread", "status" => %{"type" => "idle"}}
+
+      refute NotificationPolicy.thread_idle_status?("notification", payload, "main-thread")
     end
   end
 

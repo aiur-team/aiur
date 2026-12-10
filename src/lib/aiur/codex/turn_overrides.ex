@@ -1,12 +1,11 @@
 defmodule Aiur.Codex.TurnOverrides do
   @moduledoc """
-  Per-turn `turn/start` overrides read from the ticket's current labels.
+  Per-turn `turn/start` overrides from current ticket labels and routing.
 
-  The launch command pins the effort and model a session started with, and a
-  resumed thread keeps them (#7947). The runner refreshes the issue before
-  every continuation turn, so resolving here lets a label change between two
-  turns of one thread take effect on the next turn. Codex keeps a turn
-  override for the turns after it, so an operator turn inherits the last one.
+  The runner refreshes the issue before each continuation turn. Reapply
+  the explicit settings on the existing thread, falling back to the launch
+  settings when the refreshed issue provides no value. Codex retains turn
+  overrides for subsequent operator messages delivered on that thread.
   """
 
   alias Aiur.CodingAgent
@@ -14,17 +13,12 @@ defmodule Aiur.Codex.TurnOverrides do
 
   @backend "codex"
 
-  @doc """
-  The `turn/start` params to merge for `issue`: `"effort"` when the ticket
-  resolves an effort Codex accepts (a `model:<effort>` label, else the
-  routing effort), and `"model"` when a `model:codex*` label names a model
-  other than the one the session runs.
-  """
+  @doc "The explicit model and effort to send with a ticket turn."
   @spec params(map(), map()) :: map()
   def params(session, %Issue{} = issue) do
     %{}
-    |> put_if("effort", effort(issue))
-    |> put_if("model", model(session, issue))
+    |> put_if("effort", effort(session, issue))
+    |> put_if("model", model(issue) || Map.get(session, :model))
   end
 
   def params(_session, _issue), do: %{}
@@ -40,11 +34,10 @@ defmodule Aiur.Codex.TurnOverrides do
 
   defp effort(_issue), do: nil
 
-  defp model(session, issue) do
-    with @backend <- CodingAgent.override_backend(issue),
-         model when is_binary(model) <- CodingAgent.resolve_model(@backend, CodingAgent.model_for(issue)),
-         false <- model == Map.get(session, :model) do
-      model
+  defp model(issue) do
+    with model when is_binary(model) <- CodingAgent.model_for(issue),
+         @backend <- CodingAgent.backend_for(issue) do
+      CodingAgent.resolve_model(@backend, model)
     else
       _ -> nil
     end

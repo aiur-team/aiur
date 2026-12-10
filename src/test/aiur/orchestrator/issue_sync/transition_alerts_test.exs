@@ -126,11 +126,20 @@ defmodule Aiur.Orchestrator.IssueSync.TransitionAlertsTest do
       :ok
     end
 
-    test "publishes one wake per head, filled from an approval at that head" do
+    test "publishes one bus event per approved head without waking the Executor" do
+      topic = "ticket.its-everdred/aiur#handoff-approved.agent.handoff.human_review"
+      :ok = Exchange.subscribe(topic)
+      on_exit(fn -> Exchange.unsubscribe(topic) end)
+
       {listener, sha} = observe_handoff_twice("handoff-approved", 4799, fn sha -> [review("APPROVED", sha)] end)
       :sys.get_state(listener)
 
-      assert {:ok, [%{"head_sha" => ^sha, "last_review_sha" => ^sha, "needs_attention" => false, "count" => 1}]} = ExecutorWakeInbox.wait(500)
+      assert_received {:event, %{topic: ^topic} = event}
+      assert event["head_sha"] == sha
+      assert event["last_review_sha"] == sha
+      assert event["needs_attention"] == false
+      refute_received {:event, %{topic: ^topic}}
+      assert :timeout = ExecutorWakeInbox.wait(0)
     end
 
     test "keeps needs_attention when the latest review is at an older head" do

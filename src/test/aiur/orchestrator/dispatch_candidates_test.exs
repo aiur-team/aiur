@@ -1,19 +1,110 @@
 defmodule Aiur.Orchestrator.DispatchCandidatesTest do
   use Aiur.TestSupport
 
+  alias Aiur.AgentRunner.DeclaredBlockers
   alias Aiur.BuildQueue.{Hints, Model, Sets}
+  alias Aiur.ControlCLI.Blocker
   alias Aiur.GitHub.{BoundedBlockedBy, OpenIssueSnapshot, ResourceStore}
   alias Aiur.Issue
   alias Aiur.Orchestrator.{DispatchCandidates, Dispatcher, DispatchPolicy, State, StatusCLI, StatusReport, TrackerTasks}
+  alias Aiur.Orchestrator.Dispatcher.Selection
+  alias Aiur.StartTrigger.ProgressStore
 
   setup do
     path = Workflow.workflow_file_path()
     original = File.read!(path)
-    write_workflow_file!(path, tracker_kind: "github", tracker_repo: "owner/repo", tracker_label_prefix: "sym", max_concurrent_agents: 3)
+    write_workflow_file!(path, tracker_kind: "github", tracker_repo: "owner/repo", tracker_label_prefix: "sym", tracker_active_states: ["todo", "in-progress"], max_concurrent_agents: 3)
     ResourceStore.reset()
     OpenIssueSnapshot.reset()
+    blocker_root = Aiur.TestSupport.tmp_root!("dispatch-declared-blockers")
+    blocker_path = Path.join(blocker_root, "store.json")
+    previous_blocker_path = Application.get_env(:aiur, :declared_blockers_path)
+    Application.put_env(:aiur, :declared_blockers_path, blocker_path)
     on_exit(fn -> File.write!(path, original) end)
+
+    on_exit(fn ->
+      if previous_blocker_path, do: Application.put_env(:aiur, :declared_blockers_path, previous_blocker_path), else: Application.delete_env(:aiur, :declared_blockers_path)
+      Aiur.TestCleanup.rm_rf!(blocker_root)
+    end)
+
     :ok
+  end
+
+  test "todo with only an unconfirmed declared cached blocker reaches Selection validation" do
+    issue = %{candidate(790, 1) | identifier: "owner/repo#3691790"}
+    blocker = %{"number" => 100, "state" => "open", "labels" => [%{"name" => "sym:todo"}]}
+    ResourceStore.put_resource(ResourceStore.key(:issue, "owner", "repo", "100"), blocker)
+    ResourceStore.put_resource(ResourceStore.key(:issue_blocked_by, "owner", "repo", issue.id), [blocker])
+    assert :recorded = DeclaredBlockers.record(issue, "100")
+
+    parent = self()
+
+    selected =
+      Selection.choose(%State{snapshot_key: self(), max_concurrent_agents: 1, effective_concurrent_agents: 1}, [issue],
+        issue_fetcher: fn [id] ->
+          send(parent, {:validated, id})
+          {:ok, [issue]}
+        end,
+        blocked_by_hydrator: fn hydrated -> {:ok, hydrated} end,
+        runner: fn _, _, _ ->
+          send(parent, :started)
+          :ok
+        end
+      )
+
+    assert_receive {:validated, "3691790"}, 1000
+    final = drain(selected)
+    assert Map.has_key?(final.running, issue.id)
+    assert_receive :started, 1_000
+  end
+
+  test "confirmation holds dispatch without a native edge until the blocker merges" do
+    issue = %{candidate(791, 1) | identifier: "3691791", state: "in-progress"}
+    blocker = "3691792"
+    ResourceStore.put_resource(ResourceStore.key(:issue_blocked_by, "owner", "repo", issue.id), [])
+    assert :recorded = DeclaredBlockers.record(issue, blocker)
+
+    output = ExUnit.CaptureIO.capture_io(fn -> Blocker.run(action: :confirm, ticket: issue.identifier, blocker: blocker) end)
+    assert output =~ "#3691791 holds until #3691792 merges"
+    pr = %{"number" => 73, "merged" => true, "head" => %{"repo" => %{"full_name" => "owner/repo"}}}
+    if is_nil(Process.whereis(ProgressStore)), do: start_supervised!(ProgressStore)
+    :ok = ProgressStore.delivery(blocker, Map.put(pr, "merged_at", DateTime.utc_now() |> DateTime.add(-60, :second) |> DateTime.to_iso8601()), "owner/repo")
+    :sys.get_state(ProgressStore)
+
+    log =
+      ExUnit.CaptureLog.capture_log(fn ->
+        held = dispatch_candidates([issue], 1)
+        assert held.dispatch_declines[issue.id] == :dependency
+        refute Map.has_key?(held.running, issue.id)
+      end)
+
+    assert log =~ "confirmed blocker #3691792"
+
+    :ok = ProgressStore.delivery(blocker, Map.merge(pr, %{"number" => 74, "merged_at" => DateTime.to_iso8601(DateTime.utc_now())}), "owner/repo")
+    :sys.get_state(ProgressStore)
+
+    dispatched = dispatch_candidates([issue], 1)
+    assert Map.has_key?(dispatched.running, issue.id)
+    refute Map.has_key?(dispatched.dispatch_declines, issue.id)
+  end
+
+  test "confirmation waits for a complete open-issue listing that can prove closure" do
+    issue = %{candidate(793, 1) | identifier: "3691793"}
+    blocker = "3691794"
+    old_listing = DateTime.add(DateTime.utc_now(), -60, :second)
+    OpenIssueSnapshot.put("owner", "repo", [issue.id], %{issue.id => %{}}, old_listing)
+    ResourceStore.put_resource(ResourceStore.key(:issue_blocked_by, "owner", "repo", issue.id), [])
+    assert :recorded = DeclaredBlockers.record(issue, blocker)
+    assert :ok = DeclaredBlockers.set_verdict(issue.identifier, blocker, :confirm)
+
+    held = dispatch_candidates([issue], 1)
+    assert held.dispatch_declines[issue.id] == :dependency
+    refute Map.has_key?(held.running, issue.id)
+
+    OpenIssueSnapshot.put("owner", "repo", [issue.id], %{issue.id => %{}}, DateTime.utc_now())
+
+    dispatched = dispatch_candidates([issue], 1)
+    assert Map.has_key?(dispatched.running, issue.id)
   end
 
   test "three eligible tickets dispatch before validating any of sixty cached dependency holds" do
@@ -338,13 +429,12 @@ defmodule Aiur.Orchestrator.DispatchCandidatesTest do
       Dispatcher.choose_issues(%State{snapshot_key: self(), max_concurrent_agents: slots, effective_concurrent_agents: slots}, issues, Keyword.merge(defaults, opts))
 
     final = drain(pending)
-
     wait_for_runners(final)
     final
   end
 
-  defp drain(%State{tracker_tasks: tasks} = state) when map_size(tasks) == 0, do: state
-  defp drain(state), do: state |> apply_result() |> drain()
+  defp drain(state) when map_size(state.tracker_tasks) == 0, do: state
+  defp drain(state), do: state |> receive_result(hd(Map.keys(state.tracker_tasks))) |> drain()
 
   test "a blocker closed in the current store stops lowering its dependent's priority" do
     held = candidate(1, 1)
@@ -393,15 +483,15 @@ defmodule Aiur.Orchestrator.DispatchCandidatesTest do
     for {_id, %{ref: ref, pid: pid}} <- state.running, do: receive_barrier({:DOWN, ^ref, :process, ^pid, _reason})
   end
 
-  defp apply_result(state, key) do
-    {ref, _job} = Enum.find(state.tracker_tasks, fn {_ref, job} -> job.key == key end)
-    receive_barrier({^ref, result})
-    {:handled, next} = TrackerTasks.result(state, ref, result)
-    next
+  defp apply_result(state, key \\ nil) do
+    [ref] = for {ref, %{key: {:dispatch, _} = job_key}} <- state.tracker_tasks, is_nil(key) or job_key == key, do: ref
+    next = receive_result(state, ref)
+
+    cleanups = for {cleanup, %{key: {:runtime_reason_labels, _}}} <- next.tracker_tasks, do: cleanup
+    Enum.reduce(cleanups, next, &receive_result(&2, &1))
   end
 
-  defp apply_result(state) do
-    [ref] = Map.keys(state.tracker_tasks)
+  defp receive_result(state, ref) do
     receive_barrier({^ref, result})
     {:handled, next} = TrackerTasks.result(state, ref, result)
     next

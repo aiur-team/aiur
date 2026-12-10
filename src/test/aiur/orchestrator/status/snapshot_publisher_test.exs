@@ -55,10 +55,23 @@ defmodule Aiur.Orchestrator.Status.SnapshotPublisherTest do
 
     log =
       capture_log([level: :warning], fn ->
-        task = Task.async(fn -> Orchestrator.dashboard_snapshot(orchestrator_name, 100) end)
+        task =
+          Task.async(fn ->
+            receive do
+              :read_snapshot -> Orchestrator.dashboard_snapshot(orchestrator_name, 100)
+            end
+          end)
 
-        assert {:ok, {:stale, %{running: [], retrying: [], idle: []}, %{status: :stale}}} =
-                 Task.yield(task, 25)
+        reader = task.pid
+        :erlang.trace(reader, true, [:send])
+        send(reader, :read_snapshot)
+
+        assert {:stale, %{running: [], retrying: [], idle: []}, %{status: :stale}} = Task.await(task, 1_000)
+
+        # Guard against future synchronous reads without a scheduler-dependent 25 ms window.
+        delivered = :erlang.trace_delivered(reader)
+        assert_receive {:trace_delivered, ^reader, ^delivered}, 1_000
+        refute_received {:trace, ^reader, :send, {:"$gen_call", _, _request}, ^pid}
       end)
 
     assert log =~ "Dashboard snapshot projection is stale"

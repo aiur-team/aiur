@@ -5,7 +5,7 @@ defmodule Aiur.Workspace do
 
   require Logger
   alias Aiur.Signal
-  alias Aiur.Workspace.{Checkout, Context, GitMetadata, Hooks, Layout, Provisioner, Reconstruction, Refresh, Remove}
+  alias Aiur.Workspace.{Checkout, Context, GitMetadata, Hooks, Layout, Provisioner, Reconstruction, Refresh, Remove, Trash}
 
   @type worker_host :: String.t() | nil
 
@@ -62,7 +62,7 @@ defmodule Aiur.Workspace do
   @spec remove_issue_workspaces(term(), worker_host()) :: :ok
   defdelegate remove_issue_workspaces(identifier, worker_host), to: Remove
 
-  @spec remove_issue_workspaces(term(), worker_host(), keyword()) :: :ok | {:skipped, term()}
+  @spec remove_issue_workspaces(term(), worker_host(), keyword()) :: :ok | {:skipped, term()} | {:error, term()}
   defdelegate remove_issue_workspaces(identifier, worker_host, opts), to: Remove
 
   defp provision_workspace(workspace, worker_host, issue_context, lifecycle) do
@@ -86,9 +86,15 @@ defmodule Aiur.Workspace do
              lifecycle,
              issue_context.start_point
            ),
-         :ok <- Provisioner.ensure_workspace_usable(workspace, worker_host, created?),
-         bootstrap? <- Provisioner.bootstrap_required?(workspace, worker_host, created?),
-         :ok <- Hooks.run_after_create(workspace, issue_context, bootstrap?, worker_host),
+         :ok <- Provisioner.ensure_workspace_usable(workspace, worker_host, created?) do
+      bootstrap? = Provisioner.bootstrap_required?(workspace, worker_host, created?)
+      finish_provisioning(workspace, worker_host, issue_context, bootstrap?, verify_logs_only_bootstrap?)
+    end
+  end
+
+  defp finish_provisioning(workspace, worker_host, issue_context, bootstrap?, verify_logs_only_bootstrap?) do
+    with :ok <- Hooks.run_after_create(workspace, issue_context, bootstrap?, worker_host),
+         :ok <- Trash.install_links(workspace, worker_host),
          :ok <- verify_logs_only_bootstrap(workspace, worker_host, verify_logs_only_bootstrap?),
          :ok <- GitMetadata.ensure_agent_logs_excluded(workspace, worker_host),
          :ok <- Hooks.run_github_preflight(workspace, issue_context, worker_host),
@@ -135,7 +141,8 @@ defmodule Aiur.Workspace do
           :ok | {:error, term()}
   def run_before_run_hook(workspace, issue_or_identifier, worker_host \\ nil)
       when is_binary(workspace) do
-    with :ok <- Refresh.run(workspace, issue_or_identifier, worker_host) do
+    with :ok <- Refresh.run(workspace, issue_or_identifier, worker_host),
+         :ok <- Trash.install_links(workspace, worker_host) do
       ensure_dispatch_ready(workspace, issue_or_identifier, worker_host)
     end
   end

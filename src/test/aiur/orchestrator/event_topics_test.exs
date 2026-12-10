@@ -4,7 +4,7 @@ defmodule Aiur.Orchestrator.EventTopicsTest do
   alias Aiur.DecisionStore
   alias Aiur.Orchestrator.{EventTopics, Lifecycle, PushRouting, State}
 
-  test "a branch push raises one attention when the live PR Tested head is stale" do
+  test "a branch push raises one attention without writing labels when the live PR Tested head is stale" do
     identifier = "4611"
     pushed_sha = String.duplicate("a", 40)
     emitted = :atomics.new(1, [])
@@ -33,7 +33,7 @@ defmodule Aiur.Orchestrator.EventTopicsTest do
     event = %{topic: "ticket.#{identifier}.branch.push", sha: pushed_sha}
 
     reason_label_writer = fn id, action ->
-      send(self(), {:body_fix_label, id, action})
+      send(self(), {:reason_label, id, action})
       :ok
     end
 
@@ -54,7 +54,7 @@ defmodule Aiur.Orchestrator.EventTopicsTest do
     )
 
     assert :atomics.get(emitted, 1) == 1
-    assert_received {:body_fix_label, ^identifier, :add}
+    refute_received {:reason_label, ^identifier, _action}
     :atomics.put(condition, 1, 1)
 
     EventTopics.route(state, event,
@@ -65,7 +65,7 @@ defmodule Aiur.Orchestrator.EventTopicsTest do
     )
 
     assert :atomics.get(emitted, 1) == 1
-    assert_received {:body_fix_label, ^identifier, :add}
+    refute_received {:reason_label, ^identifier, _action}
   end
 
   test "retry progress resolves an outstanding stalled alert once" do
@@ -171,31 +171,17 @@ defmodule Aiur.Orchestrator.EventTopicsTest do
        }}
     end
 
-    emitter = fn _topic, _opts -> flunk("matching evidence must not raise attention") end
+    emitter = fn topic, _opts ->
+      send(self(), {:alert, topic})
+      :ok
+    end
 
     state = %State{}
     event = %{topic: "ticket.#{identifier}.branch.push", sha: pushed_sha}
 
-    reason_label_writer = fn id, action ->
-      send(self(), {:reason_label, id, action})
-      :ok
-    end
+    PushRouting.check_pr_body_head(state, identifier, event, pull_request_fetcher: pr_fetch, alert_emitter: emitter)
 
-    PushRouting.check_pr_body_head(state, identifier, event,
-      pull_request_fetcher: pr_fetch,
-      alert_emitter: emitter,
-      reason_label_writer: reason_label_writer
-    )
-
-    assert_received {:reason_label, ^identifier, :remove}
-
-    PushRouting.check_pr_body_head(state, identifier, event,
-      pull_request_fetcher: pr_fetch,
-      alert_emitter: emitter,
-      reason_label_writer: reason_label_writer
-    )
-
-    assert_received {:reason_label, ^identifier, :remove}
+    refute_received {:alert, _topic}
   end
 
   test "an older queued branch push still alerts when the live PR body is stale" do
@@ -227,8 +213,7 @@ defmodule Aiur.Orchestrator.EventTopicsTest do
     EventTopics.route(%State{}, event,
       pull_request_fetcher: pr_fetch,
       alert_emitter: emitter,
-      condition_state: condition_state,
-      reason_label_writer: fn _id, _action -> :ok end
+      condition_state: condition_state
     )
 
     assert :atomics.get(emitted, 1) == 1
@@ -237,8 +222,7 @@ defmodule Aiur.Orchestrator.EventTopicsTest do
     EventTopics.route(%State{}, event,
       pull_request_fetcher: pr_fetch,
       alert_emitter: emitter,
-      condition_state: condition_state,
-      reason_label_writer: fn _id, _action -> :ok end
+      condition_state: condition_state
     )
 
     assert :atomics.get(emitted, 1) == 1
@@ -400,20 +384,25 @@ defmodule Aiur.Orchestrator.EventTopicsTest do
     test "carries the merger login and the PR body off the event" do
       event = %{
         topic: "ticket.176.pr.merged",
+        post_deploy_checks: ["Check the deployed screen"],
         pr: %{
           "body" => "Refs #176 (merge does not close the ticket)",
           "html_url" => "https://github.com/aiur-team/aiur/pull/176",
           "merged_by" => %{"login" => "its-everdred"},
-          "head" => %{"sha" => "4ab677b8b"}
+          "head" => %{"ref" => "aiur/176-review-round", "sha" => "4ab677b8b"},
+          "base" => %{"ref" => "main"}
         }
       }
 
       assert EventTopics.pr_merged_opts(event) == [
                merged_by_login: "its-everdred",
                pr_body: "Refs #176 (merge does not close the ticket)",
+               post_deploy_checks: ["Check the deployed screen"],
                commit_messages: [],
                pr_url: "https://github.com/aiur-team/aiur/pull/176",
                repository: nil,
+               base_ref: "main",
+               head_ref: "aiur/176-review-round",
                head_sha: "4ab677b8b"
              ]
     end
@@ -422,18 +411,24 @@ defmodule Aiur.Orchestrator.EventTopicsTest do
       assert EventTopics.pr_merged_opts(%{topic: "ticket.176.pr.merged"}) == [
                merged_by_login: nil,
                pr_body: nil,
+               post_deploy_checks: nil,
                commit_messages: [],
                pr_url: nil,
                repository: nil,
+               base_ref: nil,
+               head_ref: nil,
                head_sha: nil
              ]
 
       assert EventTopics.pr_merged_opts(%{topic: "ticket.176.pr.merged", pr: nil}) == [
                merged_by_login: nil,
                pr_body: nil,
+               post_deploy_checks: nil,
                commit_messages: [],
                pr_url: nil,
                repository: nil,
+               base_ref: nil,
+               head_ref: nil,
                head_sha: nil
              ]
     end

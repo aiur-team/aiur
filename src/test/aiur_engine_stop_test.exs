@@ -219,6 +219,19 @@ defmodule AiurEngineStopTest do
     assert out =~ "KILL:-KILL 4242"
   end
 
+  test "kill_beams_matching stops waiting when shutdown polling falls behind wall time" do
+    script = """
+    pgrep() { printf '4242\\n'; }
+    kill() { printf 'KILL:%s\\n' "$*"; }
+    sleep() { printf 'SLEEP:%s\\n' "$*"; SECONDS=$((SECONDS + 40)); }
+    kill_beams_matching 'aiur-grace' 300
+    """
+
+    {out, 0} = run_sourced_engine(script, [])
+
+    assert String.split(out, "\n", trim: true) == ["KILL:-TERM 4242", "SLEEP:0.1", "KILL:-KILL 4242"]
+  end
+
   test "kill_beams_matching falls back deterministically for invalid grace values" do
     events = Aiur.TestSupport.tmp_root!("aiur-invalid-grace")
     File.write!(events, "")
@@ -320,7 +333,7 @@ defmodule AiurEngineStopTest do
       )
 
     encoded = Base.encode64("ship it")
-    assert out =~ ~s|Aiur.AgentControlCLI.message("44", Base.decode64!("#{encoded}"))|
+    assert unwrapped_project_expression(out) =~ ~s|Aiur.AgentControlCLI.message("44", Base.decode64!("#{encoded}")|
   end
 
   test "message base64-transports hostile text so it cannot break the RPC expression" do
@@ -335,10 +348,15 @@ defmodule AiurEngineStopTest do
         [{"AIUR_RELEASE_DIR", rel}, {"AIUR_BG_STATE_DIR", tmp_state()}]
       )
 
-    assert out =~ ~s|Aiur.AgentControlCLI.message("44", Base.decode64!("#{Base.encode64(hostile)}"))|
+    assert unwrapped_project_expression(out) =~ ~s|Aiur.AgentControlCLI.message("44", Base.decode64!("#{Base.encode64(hostile)}")|
     # The raw text never reaches the expression un-encoded.
     refute out =~ ~s|say "hi"|
     refute out =~ "System.halt"
+  end
+
+  defp unwrapped_project_expression(out) do
+    [_, encoded] = Regex.run(~r/Aiur\.ControlCall\.Project\.run_local\(Base\.decode64!\("([^"]+)"\)\)/, out)
+    Base.decode64!(encoded)
   end
 
   test "message without text exits 64 with guidance" do

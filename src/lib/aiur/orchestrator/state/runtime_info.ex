@@ -4,6 +4,7 @@ defmodule Aiur.Orchestrator.State.RuntimeInfo do
   alias Aiur.LiveConversation.Source, as: LiveConversationSource
   alias Aiur.Orchestrator.{ListenerModes, PauseResume, State, StatusReport}
   alias Aiur.Orchestrator.State.RunningEntries
+  alias Aiur.Workspace.HookActivity
 
   @spec handle_worker_runtime_info(State.t(), String.t(), map()) :: {:noreply, State.t()}
   def handle_worker_runtime_info(%State{running: running} = state, issue_id, runtime_info)
@@ -19,7 +20,9 @@ defmodule Aiur.Orchestrator.State.RuntimeInfo do
           |> maybe_put_runtime_value(:workspace_path, runtime_info[:workspace_path])
           |> maybe_put_runtime_value(:duration_cap_progress_baseline, runtime_info[:duration_cap_progress_baseline])
           |> maybe_put_runtime_value(:rework_head_sha, runtime_info[:rework_head_sha])
+          |> maybe_put_runtime_value(:last_codex_timestamp, runtime_info[:activity_at])
           |> maybe_put_live_conversation(runtime_info[:live_conversation])
+          |> HookActivity.transition(issue_id, runtime_info[:workspace_hook])
 
         if updated_running_entry == running_entry do
           {:noreply, state}
@@ -113,6 +116,7 @@ defmodule Aiur.Orchestrator.State.RuntimeInfo do
       running_entry ->
         session_execution = %{
           backend: backend,
+          route: optional_runtime_string(info[:route]),
           pull_tool_installed: info[:pull_tool_installed] == true,
           requested_model: optional_runtime_string(info[:requested_model]),
           resolved_model: nil,

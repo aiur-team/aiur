@@ -19,9 +19,7 @@ defmodule Aiur.Orchestrator.ReworkGate do
   `verify_unresolved_review_threads/2` and the merged-ticket reconciler (#2450)
   via `open_pull_request_rework_verdict/2`, so the rule lives in exactly one
   place. This module is the single place that verifies these preconditions.
-  Each rework writer calls it before writing `rework`, and each names the
-  precondition in a test so a future writer cannot be added without stating
-  one.
+  Each rework writer calls it before writing `rework` and tests the precondition.
   """
 
   alias Aiur.GitHub.Client, as: GitHubClient
@@ -29,6 +27,9 @@ defmodule Aiur.Orchestrator.ReworkGate do
   alias Aiur.Orchestrator.{OperatorMessages, ReworkHandoffChecks, State}
   alias Aiur.PRLifecycle.PostAgentRouting
   alias Aiur.Signal
+
+  @spec check_expedite_pr(String.t(), term(), Path.t() | nil, String.t() | nil, keyword()) :: :ok | {:error, term()}
+  defdelegate check_expedite_pr(id, pr, workspace, worker_host, opts), to: Aiur.WorkflowEngine
 
   @doc false
   @spec operator_queue_empty?(GenServer.server(), String.t()) :: boolean()
@@ -49,8 +50,7 @@ defmodule Aiur.Orchestrator.ReworkGate do
     * `{:error, reason}` — the PR lookup itself failed transiently; callers
       decide whether to retry or park.
   """
-  @spec open_pr(String.t() | integer(), keyword()) ::
-          {:ok, map()} | {:skip, :no_open_pr} | {:error, term()}
+  @spec open_pr(String.t() | integer(), keyword()) :: {:ok, map()} | {:skip, :no_open_pr} | {:error, term()}
   def open_pr(issue_key, opts \\ []) do
     fetcher = Keyword.get(opts, :open_pr_fetcher, &default_fetcher/1)
 
@@ -71,8 +71,7 @@ defmodule Aiur.Orchestrator.ReworkGate do
     * `{:error, reason}` — the PR lookup itself failed transiently; callers
       decide whether to retry or park.
   """
-  @spec verify_open_pr(String.t() | integer(), keyword()) ::
-          :ok | {:skip, :no_open_pr} | {:error, term()}
+  @spec verify_open_pr(String.t() | integer(), keyword()) :: :ok | {:skip, :no_open_pr} | {:error, term()}
   def verify_open_pr(issue_key, opts \\ []) do
     case open_pr(issue_key, opts) do
       {:ok, %{} = _pr} -> :ok
@@ -274,8 +273,7 @@ defmodule Aiur.Orchestrator.ReworkGate do
       routed to rework `State.rework_attempt_limit/0` times already; a one-time
       attention has been raised and the rework write must be refused.
   """
-  @spec verify_rework_attempt(State.t(), String.t(), String.t() | nil, keyword()) ::
-          {:ok, State.t()} | {:skip, :rework_attempt_limit_reached, State.t()}
+  @spec verify_rework_attempt(State.t(), String.t(), String.t() | nil, keyword()) :: {:ok, State.t()} | {:skip, :rework_attempt_limit_reached, State.t()}
   def verify_rework_attempt(%State{} = state, issue_id, head_sha, opts \\ [])
       when is_binary(issue_id) do
     if State.rework_attempt_limit_reached?(state, issue_id, head_sha) do
@@ -350,19 +348,21 @@ defmodule Aiur.Orchestrator.ReworkGate do
 
   defp alert_no_op_rework(handoff, _issue_key, _pr, _original_head, _opts), do: handoff
 
-  @doc false
   @spec agent_handoff_blockers(String.t(), String.t() | atom() | nil, keyword()) ::
-          {:blocked, [String.t()]} | :allow
+          {:blocked, [String.t()]} | :allow | :inherited
   def agent_handoff_blockers(issue_key, dispatch_head, opts \\ []) do
     if is_binary(dispatch_head) and dispatch_head not in ["", :pending, :lookup_failed] do
       case open_pr(issue_key, opts) do
-        {:ok, pr} -> ReworkHandoffChecks.agent_handoff_blockers(dispatch_head, head_sha(pr), opts)
+        {:ok, pr} -> ReworkHandoffChecks.for_pr(dispatch_head, head_sha(pr), pr, opts)
         _unknown -> :allow
       end
     else
       :allow
     end
   end
+
+  @spec flake_repair_handoff(Aiur.Issue.t(), String.t(), keyword()) :: :allow | {:refused, atom(), String.t()}
+  defdelegate flake_repair_handoff(issue, target, opts), to: Aiur.CI.FlakeRepairHandoff, as: :check
 
   @doc "Returns a handoff only when a completed turn pushed a new open-PR head."
   @spec completed_agent_handoff(String.t(), term(), keyword()) :: :none | {:handoff, String.t()} | {:handoff, String.t(), map()}
@@ -469,7 +469,7 @@ defmodule Aiur.Orchestrator.ReworkGate do
   end
 
   defp raise_rework_attempt_attention(%State{} = state, issue_id, head_sha, opts) do
-    if is_binary(head_sha) and not State.rework_attempt_alerted?(state, issue_id, head_sha) do
+    if not Keyword.get(opts, :defer_rework_attempt_attention, false) and is_binary(head_sha) and not State.rework_attempt_alerted?(state, issue_id, head_sha) do
       emit_alert_fun = Keyword.get(opts, :emit_alert_fun, &Signal.alert/2)
       limit = State.rework_attempt_limit()
 

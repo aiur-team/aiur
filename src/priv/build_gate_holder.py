@@ -161,7 +161,7 @@ def main() -> int:
         return 0
     except BaseException:
         if process is not None:
-            terminate_process_tree(process.pid)
+            terminate_process_tree(process)
 
         release_lease()
 
@@ -236,13 +236,14 @@ def wait_for_command(
 ) -> int:
     while True:
         reap_exited_children(process)
-        result = process.poll()
+        # Popen.poll() could reap a child after the sweep and leave its PID tracked.
+        result = process.returncode
         if result is not None:
             return result
 
         if _cancel_signal is not None or not pid_alive(parent_pid):
-            terminate_process_tree(process.pid)
-            result = process.poll()
+            terminate_process_tree(process)
+            result = process.returncode
             return 125 if result is None else result
 
         if hold_deadline is not None and time.monotonic() >= hold_deadline:
@@ -253,7 +254,7 @@ def wait_for_command(
             # (`--trace`, #2311) starve the fleet, and report the timeout.
             record_hold_timeout("running")
             release_slot(owner_path, token)
-            terminate_process_tree(process.pid)
+            terminate_process_tree(process)
             return HOLD_TIMEOUT_STATUS
 
         time.sleep(POLL_SECONDS)

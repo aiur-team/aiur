@@ -5,7 +5,7 @@ defmodule Aiur.CodingAgent.HeadroomDispatchTest do
   alias Aiur.Accounts.UsageReadings
   alias Aiur.AgentRunner.{DispatchSelectionEvent, SessionLifecycle}
   alias Aiur.CodingAgent
-  alias Aiur.CodingAgent.HeadroomDispatch
+  alias Aiur.CodingAgent.{HeadroomDispatch, SmartDispatch}
   alias Aiur.Config.Schema
   alias Aiur.Issue
   alias Aiur.ModelAvailability
@@ -132,6 +132,68 @@ defmodule Aiur.CodingAgent.HeadroomDispatchTest do
                CodingAgent.select_for_dispatch(ticket(), Keyword.merge(preferred, state: rejected, usage_snapshot: meters(%{"default" => {0, 0}, "everdred" => {80, 80}})))
     end
 
+    test "backend@account entries interleave accounts and backends in one order" do
+      interleaved =
+        opts(
+          priority: ["claude@everdred", "codex", "claude@default"],
+          priority_backends: ["claude", "codex"],
+          routing_candidates: %{3 => ["claude@everdred", "codex", "claude@default"]}
+        )
+
+      pick = fn overrides -> CodingAgent.select_for_dispatch(ticket(), Keyword.merge(interleaved, overrides)) end
+
+      # everdred has less headroom than default, yet its entry comes first.
+      assert {:ok, %Issue{selected_backend: "claude", selected_account: "everdred"}} = pick.([])
+
+      assert {:ok, %Issue{selected_backend: "codex"}} = pick.(usage_snapshot: meters(%{"default" => {0, 0}, "everdred" => {12, 100}}))
+
+      rejected = %{"backends" => %{"codex" => %{"auth_rejected" => true}}}
+
+      assert {:ok, %Issue{selected_backend: "claude", selected_account: "default"}} =
+               pick.(state: rejected, usage_snapshot: meters(%{"default" => {0, 0}, "everdred" => {12, 100}}))
+    end
+
+    test "adjacent account entries of one backend are not merged into one headroom block" do
+      adjacent = opts(priority: ["claude@everdred", "claude@default", "codex"], routing_candidates: %{3 => ["claude", "codex"]})
+
+      assert {:ok, %Issue{selected_backend: "claude", selected_account: "everdred"}} =
+               CodingAgent.select_for_dispatch(ticket(), adjacent)
+    end
+
+    test "a bare-backend priority still picks the Claude account with the most headroom" do
+      assert {:ok, %Issue{selected_backend: "claude", selected_account: "default"}} =
+               CodingAgent.select_for_dispatch(ticket(), opts(priority: ["claude", "codex"]))
+    end
+
+    test "account_selection smart promotes the expiring account that headroom's static order puts last (#8684)" do
+      now = DateTime.utc_now()
+
+      snapshot = fn
+        "claude", names ->
+          for {name, used, hours} <- [{"everdred", 0, 100}, {"default", 59, 9}], name in names, into: %{} do
+            window = %{window: "seven_day", used_percent: used, resets_at: DateTime.add(now, hours * 3600)}
+            {name, %{reading: %{windows: [window]}, observed_at: now, freshness: :fresh}}
+          end
+
+        _harness, _names ->
+          %{}
+      end
+
+      routes = ["claude@everdred", "codex", "claude@default"]
+      base = [priority: routes, routing_candidates: %{3 => routes}, usage_snapshot: snapshot, now: now, capacity_policy: %{default_burn_percent_per_hour: 0.5}]
+      on_exit(fn -> SmartDispatch.reset(smart_cache: :headroom_dispatch_test) end)
+
+      assert {:ok, %Issue{selected_account: "everdred"}} = select(ticket(), base)
+      assert {:ok, %Issue{selected_backend: "claude", selected_account: "default"} = issue} = select(ticket(), base ++ [account_selection: "smart", smart_cache: :headroom_dispatch_test])
+      assert issue.dispatch_selection.summary =~ "smart: claude/default=41% expiring (resets in 9h with 37% unused); alternatives claude/everdred=100% healthy"
+      assert issue.dispatch_selection.summary =~ ~r/codex=unknown .* unknown \(no fresh reading with a reset time\)$/
+
+      # A model:claude pin keeps the backend; smart still orders its accounts.
+      pinned = ticket(["complexity:3", "model:claude"])
+      assert {:ok, %Issue{selected_account: "everdred"}} = select(pinned, base)
+      assert {:ok, %Issue{selected_account: "default", dispatch_selection: %{pinned: true}}} = select(pinned, base ++ [account_selection: "smart", smart_cache: :headroom_dispatch_test])
+    end
+
     test "with a model:codex label it picks Codex regardless of headroom" do
       assert {:ok, issue} = select(ticket(["complexity:3", "model:codex"]))
 
@@ -205,7 +267,19 @@ defmodule Aiur.CodingAgent.HeadroomDispatchTest do
       assert HeadroomDispatch.backend_reading("codex", state: past, now: @now) == nil
 
       assert HeadroomDispatch.backend_reading("codex", state: @ledger, now: @now, max_reading_age_seconds: 1800) ==
-               %{windows: %{"weekly" => 94.0}, source: "ledger", age_seconds: 30, observed_at: ~U[2026-10-10 05:59:30Z]}
+               %{windows: %{"weekly" => 94.0}, resets: %{"weekly" => ~U[2999-01-01 00:00:00Z]}, source: "ledger", age_seconds: 30, observed_at: ~U[2026-10-10 05:59:30Z]}
+    end
+
+    test "a Claude meter reading keeps each window's reset time" do
+      reset = ~U[2026-10-10 15:00:00Z]
+
+      snapshot = fn "claude", ["default"] ->
+        %{"default" => %{reading: %{windows: [%{window: "seven_day", used_percent: 59, resets_at: reset}, %{window: "five_hour", used_percent: 10}]}, observed_at: @now, freshness: :fresh}}
+      end
+
+      candidate = %{backend: "claude", account: "default"}
+      reading = HeadroomDispatch.readings([candidate], usage_snapshot: snapshot, now: @now, state: %{"backends" => %{}}) |> Map.values() |> hd()
+      assert reading.resets == %{"seven_day" => reset}
     end
 
     test "preferred Codex remains unknown until its probe refreshes its score" do

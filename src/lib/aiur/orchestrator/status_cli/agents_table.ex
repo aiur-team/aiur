@@ -3,10 +3,12 @@ defmodule Aiur.Orchestrator.StatusCLI.AgentsTable do
   alias Aiur.Codex.EventHumanizer, as: CodexEventHumanizer
   alias Aiur.ControlCLI.DispatchAccount
   alias Aiur.GitHub.Config
+  alias Aiur.GitHub.Labels
+  alias Aiur.Orchestrator.AuthorizationDecline
   alias Aiur.Orchestrator.StatusCLI.AgentActivityText
   alias Aiur.Orchestrator.StatusObservation
-  alias Aiur.Orchestrator.TicketTransition
   alias Aiur.Orchestrator.WaitingReason
+  alias Aiur.Workspace.HookActivity
   import Aiur.Orchestrator.ControlCLI.Output, only: [display_identifier: 1]
   import Aiur.EventHumanizerHelpers, only: [map_value: 2]
 
@@ -33,18 +35,20 @@ defmodule Aiur.Orchestrator.StatusCLI.AgentsTable do
         agents_activity(agent),
         if(agent[:repl_attach_command], do: " | " <> agent.repl_attach_command, else: ""),
         skills_suffix(agent),
-        WaitingReason.render_wait(agent) <> authorization_suffix(agent) <> StatusObservation.row_label(agent) <> DispatchAccount.suffix(agent)
+        WaitingReason.render_wait(agent) <> dispatch_suffix(agent) <> StatusObservation.row_label(agent) <> DispatchAccount.suffix(agent)
       ])
     end)
   end
 
-  defp authorization_suffix(%{dispatch_authorization: :denied} = agent) do
-    actor = Map.get(agent, :dispatch_authorization_actor) || "unknown"
-    reason = Map.get(agent, :dispatch_authorization_reason) || :not_authorized
-    " dispatch_authorization=denied actor=#{actor} reason=#{reason}"
-  end
+  defp dispatch_suffix(%{dispatch_decline_reason: {:waiting_state, _} = decline}),
+    do: " dispatch_decline=" <> AuthorizationDecline.render(decline)
 
-  defp authorization_suffix(_agent), do: ""
+  defp dispatch_suffix(agent) do
+    case AuthorizationDecline.status_detail(agent) do
+      nil -> ""
+      detail -> " " <> detail
+    end
+  end
 
   # Which skills the worker loaded first and why. Compact by design: the full
   # resolution lives in the ticket's dispatch record (logs/agent.ndjson).
@@ -67,7 +71,7 @@ defmodule Aiur.Orchestrator.StatusCLI.AgentsTable do
     Map.get(agent, :work_state) in [:paused, "paused"] or
       Map.get(agent, :waiting_reason) not in [nil, :active, :awaiting_dispatch] or
       Map.get(agent, :queue_depth, 0) > 0 or Map.get(agent, :claim_released?, false) == true or
-      Map.get(agent, :dispatch_authorization) == :denied
+      AuthorizationDecline.status_detail(agent) != nil
   end
 
   # The STATE and ACTIVITY columns read the human wait from the row's derived
@@ -100,12 +104,12 @@ defmodule Aiur.Orchestrator.StatusCLI.AgentsTable do
 
   defp persisted_state_label(agent) do
     prefix = Config.label_prefix()
-    labels = TicketTransition.present_runtime_labels(List.wrap(Map.get(agent, :labels)), prefix)
+    labels = Labels.present_runtime_labels(List.wrap(Map.get(agent, :labels)), prefix)
     Enum.find(labels, &String.starts_with?(&1, prefix <> ":"))
   end
 
   defp reason_label(agent) do
-    case TicketTransition.runtime_labels(Map.get(agent, :labels), [Map.get(agent, :pause_reason), Map.get(agent, :waiting_reason)], Config.label_prefix()) do
+    case Labels.display_runtime_labels(agent, [Map.get(agent, :pause_reason), Map.get(agent, :waiting_reason)], Config.label_prefix()) do
       [] -> nil
       labels -> Enum.join(labels, ",")
     end
@@ -124,6 +128,9 @@ defmodule Aiur.Orchestrator.StatusCLI.AgentsTable do
 
   @doc false
   @spec agent_activity(term()) :: term()
+  def agent_activity(%{workspace_hook: %{name: _name} = hook}),
+    do: "(#{HookActivity.text(hook)})"
+
   def agent_activity(agent) do
     case Map.get(agent, :work_state, :working) do
       :retrying ->

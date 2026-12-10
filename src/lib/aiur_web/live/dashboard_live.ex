@@ -4,6 +4,7 @@ defmodule AiurWeb.DashboardLive do
   """
   use Phoenix.LiveView, layout: {AiurWeb.Layouts, :app}
 
+  alias Aiur.GitHub.Access
   alias AiurWeb.DashboardLive.CommandHistory
   alias AiurWeb.DashboardLive.Commands
   alias AiurWeb.DashboardLive.Controls
@@ -14,15 +15,19 @@ defmodule AiurWeb.DashboardLive do
   alias AiurWeb.DashboardLive.UnitsPanel
   alias AiurWeb.DashboardLive.Voice
   alias AiurWeb.DashboardLive.VoicePanel
+  alias AiurWeb.{FinancialData, FinancialDataAccess, ModelsProjection}
   alias AiurWeb.OperatorControlCenter.DecisionEvents
   alias AiurWeb.OperatorControlCenter.GatewayGrantCommands
   alias AiurWeb.OperatorControlCenter.NavState
   alias AiurWeb.OperatorControlCenter.PayloadLoader
+  alias AiurWeb.OperatorControlCenter.ProviderMeterSource
 
   @decision_events DecisionEvents.events()
 
   @impl true
   def mount(_params, session, socket) do
+    if connected?(socket) and socket.assigns.live_action in [:decisions, :decision], do: Access.set_dashboard_page(:commands)
+
     {:ok, socket} = Session.mount(socket)
     {:ok, assign(socket, :human_proof, GatewayGrantCommands.proof(session))}
   end
@@ -45,6 +50,15 @@ defmodule AiurWeb.DashboardLive do
   def handle_info(:elevenlabs_quota_tick, socket) do
     Session.schedule_elevenlabs_quota_tick()
     {:noreply, Voice.assign_voice(socket)}
+  end
+
+  def handle_info({FinancialData, :updated, _identity} = message, %{assigns: %{live_action: :models}} = socket) do
+    with context when not is_nil(context) <- FinancialDataAccess.context(socket),
+         meters <- ProviderMeterSource.reload(context, message) do
+      {:noreply, Phoenix.Component.assign(socket, :models_projection, ModelsProjection.snapshot(meters: meters))}
+    else
+      _ -> {:noreply, socket}
+    end
   end
 
   @impl true

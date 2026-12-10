@@ -6,7 +6,7 @@ defmodule Aiur.Handoff.Adopter do
   alias Aiur.AppServer.RelayPort
   alias Aiur.CodingAgent.CapacityGate
   alias Aiur.Config.Paths
-  alias Aiur.Handoff.{Compatibility, Record, Report}
+  alias Aiur.Handoff.{Compatibility, Record, Report, Timings}
   alias Aiur.Handoff.Fallback
   alias Aiur.Orchestrator.{AdoptedBoot, DispatchPolicy, Slots, State}
   alias Aiur.Tracker
@@ -15,7 +15,7 @@ defmodule Aiur.Handoff.Adopter do
   def adopt(state, opts \\ []) do
     case Record.read_raw(opts) do
       {:ok, record} ->
-        consume(state, record, opts)
+        consume(state, record, Keyword.put(opts, :plain_restart, System.get_env("AIUR_RESTART_WITHOUT_HANDOFF") == "1"))
 
       :none ->
         state
@@ -27,7 +27,8 @@ defmodule Aiur.Handoff.Adopter do
   end
 
   defp consume(state, record, opts) do
-    validation = Record.validate(record, opts)
+    started = Timings.now()
+    validation = if opts[:plain_restart], do: {:error, :plain_restart}, else: Record.validate(record, opts)
     opts = Keyword.put_new_lazy(opts, :generation, fn -> generation(opts) end)
 
     agents =
@@ -36,9 +37,9 @@ defmodule Aiur.Handoff.Adopter do
         _ -> []
       end
 
-    {next, outcomes} = Enum.reduce(agents, {state, []}, &adopt_one(&1, &2, record, validation, opts))
-    if match?({:error, _}, validation), do: alert(elem(validation, 1), opts)
-    finish_consumption(state, next, agents, record, outcomes, opts)
+    {next, outcomes} = Enum.reduce(agents, {state, []}, &time_adoption(&1, &2, record, validation, opts))
+    if match?({:error, _}, validation) and !opts[:plain_restart], do: alert(elem(validation, 1), opts)
+    finish_consumption(state, next, agents, record, outcomes, Keyword.put(opts, :adoption_ms, Timings.now() - started))
   end
 
   defp finish_consumption(previous, next, agents, record, outcomes, opts) do
@@ -49,7 +50,8 @@ defmodule Aiur.Handoff.Adopter do
         next = AdoptedBoot.restore(next)
         CapacityGate.rebuild_holds(Map.values(next.running), opts)
         for {_id, entry} <- next.running, entry[:adopted_from] == record["handoff_id"], do: send(entry.pid, :handoff_continue)
-        Report.notify(opts)
+        Timings.arm_cold_poll(record["handoff_id"], opts)
+        unless opts[:plain_restart], do: Report.notify(opts)
         next
 
       {:error, reason} ->
@@ -60,12 +62,18 @@ defmodule Aiur.Handoff.Adopter do
     end
   end
 
+  defp time_adoption(agent, accumulator, record, validation, opts) do
+    started = Timings.now()
+    {next, [outcome | outcomes]} = adopt_one(agent, accumulator, record, validation, opts)
+    {next, [Map.put(outcome, :elapsed_ms, Timings.now() - started) | outcomes]}
+  end
+
   defp adopt_one(agent, {state, outcomes}, record, validation, opts) do
     with {:ok, _} <- validation,
-         :ok <- Compatibility.check(agent, record, opts),
+         :ok <- Timings.step(agent["identifier"], :compatibility, fn -> Compatibility.check(agent, record, opts) end),
          {:ok, saved, budget} <- restore_metadata(agent),
-         :ok <- adoption_slot(state, agent["issue_id"], saved),
-         {:ok, pid, session} <- start_runner(agent, opts) do
+         :ok <- Timings.step(agent["identifier"], :slot, fn -> adoption_slot(state, agent["issue_id"], saved) end),
+         {:ok, pid, session} <- Timings.step(agent["identifier"], :runner, fn -> start_runner(agent, opts) end) do
       entry = running_entry(saved, agent, record, pid, session)
       id = agent["issue_id"]
       state = %{state | running: Map.put(state.running, id, entry), claimed: MapSet.put(state.claimed, id)}
@@ -126,6 +134,8 @@ defmodule Aiur.Handoff.Adopter do
 
   defp running_entry(saved, agent, record, pid, session) do
     saved
+    # Older snapshots billed at session startup, before an adoptable session existed.
+    |> Map.put_new(:worker_turn_attempted?, true)
     |> Map.merge(%{pid: pid, ref: Process.monitor(pid), adopted_from: record["handoff_id"], workspace_path: agent["workspace"]})
     |> Map.put(:last_codex_timestamp, DateTime.utc_now())
     |> Map.put(:codex_app_server_pid, get_in(session, [:metadata, :codex_app_server_pid]) || (get_in(agent, ["transport", "provider_pid"]) || get_in(agent, ["transport", "os_pid"])))

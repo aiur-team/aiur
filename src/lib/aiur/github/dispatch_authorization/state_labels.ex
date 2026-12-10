@@ -13,16 +13,17 @@ defmodule Aiur.GitHub.DispatchAuthorization.StateLabels do
   def authorize(%Issue{state_labels: state_labels} = issue, authorize_one, deny) do
     verdict =
       Enum.reduce_while(state_labels, :authorized, fn state, verdict ->
-        case authorize_one.(%{issue | state: state, state_labels: [state]}).dispatch_authorization do
-          :authorized -> {:cont, verdict}
-          :deferred -> {:cont, :deferred}
-          _denied -> {:halt, :denied}
+        case authorize_one.(%{issue | state: state, state_labels: [state]}) do
+          %Issue{dispatch_authorization: :authorized} -> {:cont, verdict}
+          %Issue{dispatch_authorization: :deferred} = deferred -> {:cont, deferred}
+          %Issue{} -> {:halt, :denied}
         end
       end)
 
     case verdict do
       :denied -> deny.(issue, {:contradictory_state_labels, state_labels})
-      verdict -> %{issue | dispatch_authorized?: verdict == :authorized, dispatch_authorization: verdict}
+      %Issue{} = deferred -> %{deferred | state: issue.state, state_labels: state_labels}
+      :authorized -> %{issue | dispatch_authorized?: true, dispatch_authorization: :authorized}
     end
   end
 end

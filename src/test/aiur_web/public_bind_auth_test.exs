@@ -122,13 +122,18 @@ defmodule AiurWeb.PublicBindAuthTest do
       response = AiurWeb.Endpoint.call(conn, AiurWeb.Endpoint.init([]))
       expected_path = String.split(path, "/", trim: true)
       public? = PublicBindGuard.public_path?(%Plug.Conn{method: method, path_info: expected_path})
+      signed_media? = route.path == "/api/v1/tickets/:identifier/media/:media_id"
 
       if response.status in 200..299 do
         assert public?, "unexpected unauthenticated success for #{route.path}"
       end
 
-      unless public? do
-        assert response.status in [401, 302], "public bind returned #{response.status} without auth for #{route.path}"
+      if signed_media? do
+        assert response.status == 403, "unsigned media request was not rejected for #{route.path}"
+      else
+        unless public? do
+          assert response.status in [401, 302], "public bind returned #{response.status} without auth for #{route.path}"
+        end
       end
     end
   end

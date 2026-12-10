@@ -1,0 +1,33 @@
+{
+  "id": "aiur-ticket-detail",
+  "name": "Ticket detail component",
+  "layer": 5,
+  "kind": "package",
+  "paths": [
+    "packages/aiur-ticket-detail/**"
+  ],
+  "facades": [
+    "*"
+  ],
+  "facade_pending": "Published ESM only: the package exports JavaScript and TypeScript types, not an Elixir facade",
+  "requires": [],
+  "optional": [],
+  "owns": {
+    "config": [],
+    "env": [],
+    "state": [],
+    "capabilities": []
+  },
+  "prior": [],
+  "dependency_kind": "required",
+  "summary": "Headless ticket detail controller and HTTP transport for host applications.",
+  "status": "core",
+  "install": {
+    "type": "included"
+  },
+  "docs": [],
+  "config": [],
+  "env": [],
+  "capabilities": [],
+  "goal": "run-agents"
+}

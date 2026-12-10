@@ -120,6 +120,7 @@ defmodule Aiur.Usage.Headless.Adapter do
     provider = adapter.provider()
 
     %{
+      project: context.project,
       idempotency_key: idempotency_key(adapter, context, source_event_id),
       provider: provider,
       source: adapter.source(),
@@ -140,6 +141,7 @@ defmodule Aiur.Usage.Headless.Adapter do
       query_source: context.query_source,
       upstream_provider: context.upstream_provider,
       effort: context.effort,
+      service_tier: context.service_tier,
       requested_model: context.requested_model,
       resolved_model: context.resolved_model,
       context_tier: Keyword.get(source_facts, :context_tier, default_context_tier(provider)),

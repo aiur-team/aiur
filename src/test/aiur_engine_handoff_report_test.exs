@@ -50,7 +50,9 @@ defmodule AiurEngineHandoffReportTest do
         run_control_rpc() {
           case "$1" in
             *prepare*) echo '__AIUR_HANDOFF__:handoff-diagnostic' ;;
-            *report*) echo 'HANDOFF handoff-diagnostic adopted=1 fallback=0 gap=10ms' ;;
+            *"slow_after_seconds: 35"*) echo 'HANDOFF handoff-diagnostic adopted=1 fallback=0 gap=10ms cold_poll=pending workers=1:7ms' ;;
+            *"json: false"*) : ;;
+            *report*) exit 2 ;;
           esac
         }
         cmd_stop() { :; }
@@ -58,13 +60,15 @@ defmodule AiurEngineHandoffReportTest do
         cmd_restart --keep-agents --no-build
         cmd_status --handoff
         """,
-        [{"AIUR_BG_STATE_DIR", state_dir}]
+        [{"AIUR_BG_STATE_DIR", state_dir}, {"AIUR_RESTART_HANDOFF_SLOW_SECONDS", "35"}]
       )
 
     assert out =~ "LAST KEEP-AGENTS RESTART (durable launcher evidence)"
     assert out =~ "handoff_id=handoff-diagnostic"
     assert out =~ "phase=complete"
     assert out =~ "reason=restart_succeeded"
+    assert out =~ ~r/^HANDOFF handoff-diagnostic .*workers=1:7ms prepare_rpc=\d+s stop=\d+s boot=\d+s$/m
+    assert out =~ "handoff_at_restart=HANDOFF handoff-diagnostic"
   end
 
   test "handoff status preserves unexpected-exit evidence cleared by restart stop" do

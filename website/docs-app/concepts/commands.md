@@ -44,14 +44,14 @@ A rejected correction keeps your draft and shows the existing revision error.
 
 ## Authority and attention signals
 
-A structured agent question with `blocking: false` remains visible for an answer
-while the worker keeps working; it must not trigger a self-pause. Bare coordination
-pauses and explicit operator-decision pauses (including legacy attentions) remain
-valid.
+A structured agent question with `blocking: false` stays visible while the worker keeps working. Bare coordination pauses and explicit operator-decision pauses, including legacy attentions, remain valid.
+Defaults persist, merged work gets a corrective ticket, and idle workers wake.
 
 Open blocking Commands count toward `waiting_for_human`. Expired unanswered blockers stay visible and answerable, and stop gating dispatch. A matching re-raise moots the stale record before opening its replacement. The Executor can moot or dismiss a blocker when its ticket closes or its question becomes moot.
 
-Aiur compares wording, context, and options to link eligible creator questions to an open Command on the same ticket or an answer from the last seven days. Answers on other tickets require shared context and a non-blocking request. Sensitive, irreversible, and native prompts retain their own answer paths.
+Aiur links repeated creator questions to an open Command on the same ticket or an answer from the last seven days; other tickets need shared context and a non-blocking request. Sensitive, irreversible, and native prompts keep their own answer paths. Workers are also checked against [settled answers](../reference/configuration-daemon#settled-answers) first.
+
+A new creator Command marks older open, unanswered creator Commands on the same ticket as moot and records the replacement's ID. Commands sharing a `group:` tag stay open together. This covers creator-addressed and `human_required` Commands. A duplicate re-ask keeps the existing one open. See also [review cards](../guide/embedded-commands.md#review-cards).
 
 Agents classify the action, not the subsystem around it. Routine,
 reversible operational choices should use `supervisor_allowed`.
@@ -193,6 +193,10 @@ without another `human_needed` notification.
 
 See [Message Bus decisions](/concepts/message-bus#commands-and-decisions) for the event path.
 
+Aiur queues answers directly for the worker. Non-blocking answers arrive at the next safe checkpoint.
+An answer moves `ci-wait`, `human-review`, and workerless `in-progress` tickets to `rework`, subject to operator holds and capacity.
+A refused wake keeps the answer queued and records the reason.
+
 The Decision journal remains authoritative if `decisions.json` cannot be rewritten.
 Accepted events remain readable and new journal writes continue.
 
@@ -216,23 +220,23 @@ A record fails verification when its content hash no longer matches. Aiur also
 accepts a record whose stored hash matches its data exactly as written, so an
 upgrade or rollback that changes how Commands are encoded leaves the journal valid.
 
-A record that still fails is damaged. Replay stops there, the store goes
-read-only, and an answer returns `{:store_unavailable, {:corrupt, line, reason}}`.
+A verification failure makes the store read-only. Lists and counts remain
+partial and include Commands recovered from verifiable journal records.
 
-Run `aiur commands repair` against the running daemon. It moves each record that
-fails, and any later record that depends on it, byte for byte into a sibling
-`decisions.quarantine-<UTC>.ndjson`. It keeps every valid record, rewrites the
-journal and reloads the store as writable, then lists each quarantined line.
+Run `aiur commands repair` to move unverifiable records and their dependents
+byte for byte to `decisions.quarantine-<UTC>.ndjson`, then reload valid records.
 
-Afterwards you can answer open Commands and retire one whose ticket closed with
-[`aiur executor-moot`](/reference/cli-decisions). A Command whose `requested`
-record was quarantined is no longer listed; its line stays in the quarantine file.
+Commands stay readable during repair, and concurrent retries return `already_running`. If a live read fails, Aiur shows the last readable snapshot marked stale.
+The Supervisor Decision API marks a stale list with `partial_reason: "retained_store_stale"` and returns `503 decision_service_unavailable` when no snapshot is readable.
+
+After repair, answer open Commands or retire closed-ticket Commands with
+[`aiur executor-moot`](/reference/cli-decisions). Quarantined requests remain in the quarantine file.
 
 ## Operator answers relayed in conversation
 
 When you answer a Command in conversation with an attended Executor, it can record that answer with [operator-relay-answer](/reference/cli), on by default (`executor.relay_operator_answers: false` opts out). This accepts human-only Commands without granting the Executor decision authority. Relays from agent workspaces are refused and logged to control-audit.
 
-Command detail, history and `aiur commands <decision-id>` distinguish it as **answered by operator, relayed by `<executor-id>`** and retain your verbatim quote and the recording timestamp.
+Command detail, history and `aiur commands <decision-id>` distinguish it as **answered by operator, relayed by `<executor-id>`** and retain your verbatim quote and the recording timestamp. The ticket's answer comment, the worker's answer message and a later worker's prompt quote it too.
 
 Enabling the relay gate on a running daemon raises an info alert. Every relay also raises an info alert naming the Command, quote and relayer. Use the dashboard's existing revision or moot actions to correct or withdraw an answer; withdrawal delivery guards still apply.
 
@@ -437,9 +441,9 @@ answerable.
 ## Media on a Command
 
 A Command's prompt, each of its options, and a submitted answer can carry typed
-media: `image`, `animated_image`, `video`, `audio` or `embed`. Text-only Commands are
-unchanged, and a Command with no media decodes, persists and renders exactly as
-before.
+media: `image`, `animated_image`, `video`, `audio` or `embed`. Each prompt and each
+option can carry up to 128 items when every item is audio. All other media lists
+and all submitted answers are capped at 8 items.
 
 Each item names its kind and MIME type, a locator, and alt text or a caption:
 
@@ -461,10 +465,10 @@ Every worker harness, including the OpenAI-compatible (OpenRouter, DeepSeek)
 one, sends media through its `emit_event` tool. A worker cannot run
 `aiur command request`, because its sandbox has no daemon control access.
 
-A local file is stored as an attachment reference, so a dashboard or API reader
-never receives a filesystem path. Media that would rot is refused: an expiring
-pre-signed URL is rejected instead of persisted, and a reference to an
-unapproved host or outside a safe root fails with a stable error.
+Local attachments hide filesystem paths from readers. Aiur resolves symlinks at
+ingestion and serving, then checks the workspace, log and
+[`decisions.artifact_roots`](../reference/configuration-daemon.md#decisions)
+directories. Expiring signed URLs and unapproved hosts are refused.
 
 Readers fetch a local attachment through the Command's own media route. A
 bearer-token client uses

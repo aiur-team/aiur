@@ -18,7 +18,8 @@ defmodule Aiur.Config do
   @type codex_runtime_settings :: %{
           approval_policy: String.t(),
           thread_sandbox: String.t(),
-          turn_sandbox_policy: map()
+          turn_sandbox_policy: map(),
+          service_tier: String.t() | nil
         }
 
   @doc "Whether the operator explicitly permits recording relayed answers."
@@ -291,6 +292,9 @@ defmodule Aiur.Config do
   defdelegate alerts_settings(), to: Aiur.Config.AgentSettings
   defdelegate executor_takeover_first_alert_hours(), to: Aiur.Config.AgentSettings
   defdelegate executor_takeover_continuous_alert_hours(), to: Aiur.Config.AgentSettings
+  defdelegate turn_wall_time_cap_minutes(), to: Aiur.Config.AgentSettings
+  defdelegate stale_draft_nudge_minutes(), to: Aiur.Config.AgentSettings
+  defdelegate ci_cancel_guard_threshold(), to: Aiur.Config.AgentSettings
   defdelegate max_retry_attempts(), to: Aiur.Config.AgentSettings
   defdelegate max_retry_backoff_ms(), to: Aiur.Config.AgentSettings
   defdelegate codex_thrash_max_per_window(), to: Aiur.Config.AgentSettings
@@ -309,7 +313,6 @@ defmodule Aiur.Config do
   defdelegate usage_floor_percent(), to: Aiur.Config.AgentSettings
   defdelegate usage_floor_percent(settings), to: Aiur.Config.AgentSettings
   defdelegate usage_floor_percent_for(backend), to: Aiur.Config.AgentSettings
-  defdelegate max_concurrent_agents_for_state(state_name), to: Aiur.Config.CapacitySettings
   defdelegate usage_ledger_durability_timeout(), to: Aiur.Config.CapacitySettings
   defdelegate max_concurrent_agents(), to: Aiur.Config.CapacitySettings
   defdelegate default_max_concurrent_agents(), to: Aiur.Config.CapacitySettings

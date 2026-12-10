@@ -1,13 +1,7 @@
 # Crash evidence shared by the daemon run path and the BEAM's tmux pane.
 
-aiur_enable_core_dumps() {
-  local hard_core_limit
-  hard_core_limit="$(ulimit -Hc 2>/dev/null || true)"
-  if [ "$hard_core_limit" = unlimited ]; then
-    ulimit -Sc unlimited 2>/dev/null || true
-  elif [[ "$hard_core_limit" =~ ^[0-9]+$ ]]; then
-    ulimit -Sc "$hard_core_limit" 2>/dev/null || true
-  fi
+aiur_disable_core_dumps() {
+  ulimit -c 0 || die "cannot disable OS core dumps"
 }
 
 aiur_prepare_dump_target() {

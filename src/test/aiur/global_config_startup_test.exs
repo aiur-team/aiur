@@ -35,8 +35,8 @@ defmodule Aiur.GlobalConfigStartupTest do
     assert "agent:todo" in names
     assert "agent:paused" in names
     assert "agent:error" in names
-    assert "agent:ci-red" in names
-    assert "agent:paused-usage-limit" in names
+    refute "agent:ci-red" in names
+    refute "agent:paused-usage-limit" in names
     assert "complexity:5" in names
     refute Enum.any?(names, &String.starts_with?(&1, "model:"))
     refute File.exists?(Path.join(c.home, "consumer/.aiur/config"))

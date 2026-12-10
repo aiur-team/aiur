@@ -37,6 +37,7 @@ defmodule Aiur.GitHub.AgentMarker do
   alias Aiur.GitHub.Config
 
   @marker "<!-- aiur:agent-authored -->"
+  @intake_notice "<!-- aiur:ticket-intake-notice -->"
 
   @doc """
   The literal marker. Stable across releases: changing it re-classifies every
@@ -44,6 +45,24 @@ defmodule Aiur.GitHub.AgentMarker do
   """
   @spec marker() :: String.t()
   def marker, do: @marker
+
+  @doc false
+  @spec intake_notice() :: String.t()
+  def intake_notice, do: @intake_notice
+
+  @doc "Recognizes a follow-up notice under the configured daemon login."
+  @spec trusted_intake_notice?(String.t(), String.t() | nil) :: boolean()
+  def trusted_intake_notice?(body, actor) when is_binary(body) and is_binary(actor) do
+    with true <- Regex.match?(~r/\n\n<!-- aiur:ticket-intake-notice -->\n\n<!-- aiur:ticket-intake-update [0-9a-f]{64} -->\z/, body),
+         login when is_binary(login) <- Config.daemon_account(),
+         true <- String.downcase(actor) == String.downcase(login) do
+      true
+    else
+      _ -> false
+    end
+  end
+
+  def trusted_intake_notice?(_body, _actor), do: false
 
   @doc """
   Name of the environment variable through which the daemon hands the marker to

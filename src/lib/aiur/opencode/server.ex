@@ -33,8 +33,9 @@ defmodule Aiur.Opencode.Server do
     Process.flag(:trap_exit, true)
 
     # Non-login `-c`: a login shell reloads /etc/profile and drops the mise PATH the BEAM inherited.
-    port_ref =
-      Port.open({:spawn_executable, System.find_executable("bash") || "/bin/bash"}, port_opts(workspace, command))
+    # `nice` execs bash, which execs the serve, so the os_pid stays the serve's.
+    {program, args} = AgentEnvironment.worker_launch(System.find_executable("bash") || "/bin/bash", ["-c", command])
+    port_ref = Port.open({:spawn_executable, program}, List.keystore(port_opts(workspace, command), :args, 0, {:args, args}))
 
     os_pid =
       case Port.info(port_ref, :os_pid) do

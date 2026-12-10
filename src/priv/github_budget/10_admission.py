@@ -73,7 +73,7 @@ def actor_usage_rows(conn, token_key, consumer_key, resource, now):
 
 
 def actor_ceiling_hold(conn, args, now):
-    # Unmetered probes still obey concurrency and request-rate admission.
+    # Unmetered probes still obey concurrency and admission staggering.
     if args.resource == "none":
         return 0
     if args.resource == "graphql":
@@ -240,11 +240,6 @@ def acquire(args):
             "SELECT COUNT(*) FROM leases WHERE token_key = ? AND endpoint_family = ?",
             (args.token_key, args.endpoint_family),
         ).fetchone()[0]
-        minute = conn.execute(
-            "SELECT COUNT(*) FROM admissions WHERE token_key = ? AND admitted_at_ms > ?",
-            (args.token_key, now - 60000),
-        ).fetchone()[0]
-
         if total >= max_inflight or family >= max_inflight_per_endpoint:
             if total >= max_inflight:
                 earliest_expiry = conn.execute(
@@ -262,13 +257,9 @@ def acquire(args):
             print(f"wait {wait}")
             return
 
-        if minute >= requests_per_minute:
-            earliest = conn.execute(
-                "SELECT MIN(admitted_at_ms) FROM admissions WHERE token_key = ? AND admitted_at_ms > ?",
-                (args.token_key, now - 60000),
-            ).fetchone()[0]
-            conn.execute("COMMIT")
-            print(f"wait {jitter_wait(max(1, earliest + 60000 - now))}")
+        exempt_until = args.minute_exempt_until_ms
+        minute_paced = (exempt_until or 0) <= now_ms()
+        if minute_paced and hold_for_minute_pacing(conn, args, now, requests_per_minute):
             return
 
         if next_admission > now:
@@ -285,8 +276,9 @@ def acquire(args):
             (lease_id, args.token_key, args.endpoint_family, expires_at),
         )
         conn.execute(
-            "INSERT INTO admissions(token_key, consumer_key, lease_id, endpoint_family, resource, admitted_at_ms, billable) VALUES (?, ?, ?, ?, ?, ?, ?)",
-            (args.token_key, args.consumer_key, lease_id, args.endpoint_family, args.resource, now, args.billable),
+            "INSERT INTO admissions(token_key, consumer_key, lease_id, endpoint_family, resource, admitted_at_ms, billable, minute_paced) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            (args.token_key, args.consumer_key, lease_id, args.endpoint_family, args.resource, now, args.billable, int(minute_paced)),
         )
         conn.execute(
             "UPDATE budgets SET next_admission_ms = ? WHERE token_key = ?", (now + stagger, args.token_key)
@@ -307,6 +299,26 @@ def acquire(args):
         raise
     finally:
         conn.close()
+
+
+def hold_for_minute_pacing(conn, args, now, limit):
+    window = "FROM admissions WHERE token_key = ? AND admitted_at_ms > ? AND minute_paced = 1"
+    params = (args.token_key, now - 60000)
+    used = conn.execute(f"SELECT COUNT(*) {window}", params).fetchone()[0]
+    if used < limit:
+        return False
+
+    available_after = conn.execute(
+        f"SELECT admitted_at_ms {window} ORDER BY admitted_at_ms LIMIT 1 OFFSET ?",
+        (*params, used - limit),
+    ).fetchone()[0]
+    conn.execute("COMMIT")
+    wait = jitter_wait(max(1, available_after + 60000 - now))
+    if args.minute_exempt_until_ms is None:
+        print(f"wait {wait}")
+    else:
+        print(f"wait minute {wait} {used} {limit}")
+    return True
 
 
 def jitter_wait(delay_ms):
@@ -355,17 +367,28 @@ def reconcile(args):
         conn.close()
 
 
+# A governed gh call is killed at 120 s, so no honest lease outlives this. A
+# renewer orphaned by an older guard is cut off here instead of holding its
+# slot until the host restarts.
+LEASE_MAX_AGE_MS = 10 * 60 * 1000
+
+
 def renew(args):
     conn = connection(args.db)
     _ensure_writable(conn)
     _prepare_writable(conn)
     try:
-        conn.execute(
-            "UPDATE leases SET expires_at_ms = ? WHERE lease_id = ?",
-            (now_ms() + args.lease_ttl_ms, args.lease_id),
-        )
+        now = now_ms()
+        renewed = conn.execute(
+            "UPDATE leases SET expires_at_ms = ? WHERE lease_id = ? AND NOT EXISTS "
+            "(SELECT 1 FROM admissions WHERE lease_id = ? AND admitted_at_ms <= ?)",
+            (now + args.lease_ttl_ms, args.lease_id, args.lease_id, now - LEASE_MAX_AGE_MS),
+        ).rowcount
     finally:
         conn.close()
+    if renewed == 0:
+        # Released, expired or past its age: the failure stops the renewer.
+        raise LookupError("lease is not renewable")
 
 
 def hold(args):

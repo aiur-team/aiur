@@ -9,8 +9,9 @@ defmodule Aiur.GitHub.HumanReviewGate do
 
   alias Aiur.Config
   alias Aiur.GitHub.HumanReviewEvidence
+  alias Aiur.GitHub.HumanReviewGate.PublicationStatus
 
-  alias Aiur.GitHub.{Access, BotIdentity, PullRequests, ReviewThreads, StatePolicy}
+  alias Aiur.GitHub.{Access, BotIdentity, HumanReviewMergeability, PullRequests, ReviewThreads, StatePolicy}
 
   @approval_fields "headRefOid reviewDecision mergeQueueEntry { id } reviews(states: APPROVED, last: 1) { nodes { commit { oid } } }"
 
@@ -53,6 +54,10 @@ defmodule Aiur.GitHub.HumanReviewGate do
       _invalid -> {:error, :invalid_mergeability_observation}
     end
   end
+
+  @doc false
+  @spec publication_status(pos_integer(), keyword()) :: {:ok, map()} | {:error, term()}
+  def publication_status(pr_number, opts \\ []), do: PublicationStatus.read(pr_number, opts)
 
   @doc false
   @spec pull_request_approved_at_head?(integer(), keyword()) ::
@@ -138,7 +143,7 @@ defmodule Aiur.GitHub.HumanReviewGate do
   defp verify_issue_ready(context, check_base?) do
     case open_pull_request(context) do
       {:ok, %{"number" => pr_number} = pr} when is_integer(pr_number) ->
-        with :ok <- HumanReviewEvidence.verify(context, pr),
+        with :ok <- HumanReviewEvidence.verify(pr),
              {:ok, agent_login} <-
                BotIdentity.bot_account(context.opts, context.request_fun, context.token),
              :ok <- verify_pr_review_threads_clear(context, pr_number, agent_login) do
@@ -166,18 +171,21 @@ defmodule Aiur.GitHub.HumanReviewGate do
        when is_binary(head_sha) and head_sha != "" do
     base = Config.base_branch(context.opts)
 
-    case compare(context, base, head_sha) do
-      {:ok, %{"status" => status}} when status in ["ahead", "identical"] ->
-        :ok
+    with :ok <- HumanReviewMergeability.verify_handoff(pr_number, head_sha, request_fun: context.request_fun, token: context.token, config: Keyword.get(context.opts, :config)),
+         result <- compare(context, base, head_sha) do
+      case result do
+        {:ok, %{"status" => status}} when status in ["ahead", "identical"] ->
+          :ok
 
-      {:ok, %{"status" => status}} when status in ["behind", "diverged"] ->
-        verify_stale_base(context, pr_number, base, head_sha)
+        {:ok, %{"status" => status}} when status in ["behind", "diverged"] ->
+          verify_stale_base(context, pr_number, base, head_sha)
 
-      {:ok, _body} ->
-        {:error, :review_base_ancestry_unavailable}
+        {:ok, _body} ->
+          {:error, :review_base_ancestry_unavailable}
 
-      {:error, _reason} = error ->
-        error
+        {:error, _reason} = error ->
+          error
+      end
     end
   end
 
@@ -357,7 +365,7 @@ defmodule Aiur.GitHub.HumanReviewGate do
     # the identical body keeps the held validator rather than knocking it out.
     #
     # The per-cycle `Client.fetch_open_pull_request_for_branch` lookup shares
-    # the repository-wide page-one listing under `:branch_pull_request_listing_all`.
+    # the repository-wide paged listing under `:branch_pull_request_listing_all`.
     # That validator belongs to the query and never writes this per-ticket PR
     # body key.
     fetcher = fn _opts ->

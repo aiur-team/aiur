@@ -36,7 +36,7 @@ defmodule Aiur.Orchestrator.CommentWake.MergedPrAttributionTest do
   end
 
   describe "mark_pr_merged_issue_done/2" do
-    test "ticket branch with Refs only in a commit comments without changing state" do
+    test "ticket branch with Refs only in a commit comments and requeues" do
       parent = self()
 
       result =
@@ -46,6 +46,8 @@ defmodule Aiur.Orchestrator.CommentWake.MergedPrAttributionTest do
           pr_number: 5606,
           pr_url: "https://github.com/owner/repo/pull/5606",
           repository: "owner/repo",
+          open_pull_requests_fun: fn _ -> {:ok, []} end,
+          fetch_issue_states_fun: fn _ -> {:ok, [%Issue{labels: []}]} end,
           update_issue_state_fun: fn identifier, target ->
             send(parent, {:transition, identifier, target})
             :ok
@@ -61,7 +63,7 @@ defmodule Aiur.Orchestrator.CommentWake.MergedPrAttributionTest do
       assert is_struct(result, State)
       assert_receive {:comment, "5605", body}, 1000
       assert body =~ "PR 5606 referencing this ticket merged"
-      refute_receive {:transition, _, _}, 100
+      assert_received {:transition, "5605", "todo"}
     end
 
     test "does not raise alert when merged_by_login is allowlisted" do

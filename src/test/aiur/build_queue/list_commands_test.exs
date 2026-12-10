@@ -11,6 +11,7 @@ defmodule Aiur.BuildQueue.ListCommandsTest do
     alias Aiur.BuildQueue.Model
     def load, do: Agent.get(__MODULE__, & &1.document)
     def open_issue_labels(_age), do: Agent.get(__MODULE__, & &1.snapshot)
+    def issue_closure(id, _age), do: Agent.get(__MODULE__, &(get_in(&1, [:closures, id]) || {:error, :not_found}))
     def status(_ids), do: :unavailable
     def notify_demand(_ids), do: :ok
 
@@ -34,14 +35,21 @@ defmodule Aiur.BuildQueue.ListCommandsTest do
     defp record(call) do
       Agent.get_and_update(__MODULE__, fn state ->
         {:ok, document} = state.document
-        {_, labels, time} = state.snapshot
+
+        {labels, time} =
+          case state.snapshot,
+            do: (
+              {:ok, l, t} -> {l, t}
+              _ -> {%{}, 0}
+            )
+
         failing? = elem(call, 0) in [:mark, :unmark] and state.marker_failures > 0
         result = if failing?, do: state.marker_failure, else: :ok
 
         labels =
           case {result, call} do
-            {:ok, {:mark, id, label}} -> Map.update!(labels, id, &%{&1 | labels: Enum.uniq(&1.labels ++ [label])})
-            {:ok, {:unmark, id, label}} -> Map.update!(labels, id, &%{&1 | labels: List.delete(&1.labels, label)})
+            {:ok, {:mark, id, label}} -> Map.update(labels, id, %{labels: [label]}, &%{&1 | labels: Enum.uniq(&1.labels ++ [label])})
+            {:ok, {:unmark, id, label}} when is_map_key(labels, id) -> Map.update!(labels, id, &%{&1 | labels: List.delete(&1.labels, label)})
             _ -> labels
           end
 
@@ -49,6 +57,39 @@ defmodule Aiur.BuildQueue.ListCommandsTest do
         {result, state}
       end)
     end
+  end
+
+  test "adding new members after completion advances the durable generation once" do
+    pid = server()
+    assert :ok = Aiur.BuildQueue.add(["1"], "paseo")
+    assert [%{generation: 0}] = document().queues
+    assert :ok = Aiur.BuildQueue.add(["2"], "paseo")
+    assert [%{generation: 0}] = document().queues
+
+    closed = {:ok, %{open?: false, state_reason: "completed"}}
+    update(:closures, %{"1" => closed, "2" => closed})
+    update(:snapshot, {:ok, %{"3" => %{labels: []}, "9" => %{labels: []}}, 1_000})
+    assert_received {:scheduled, ^pid, {:reconcile, token}}
+    send(pid, {:reconcile, token})
+    assert {:ok, %{projections: projections}} = GenServer.call(pid, :show)
+    assert Enum.sort(Enum.map(projections, &{&1.issue_id, &1.state})) == [{"1", :completed}, {"2", :completed}]
+
+    assert {:error, :invalid_position} = Aiur.BuildQueue.add(["3"], "paseo", at: 99)
+    assert [%{generation: 0}] = document().queues
+    assert :ok = Aiur.BuildQueue.add(["3"], "paseo")
+    assert [%{generation: 1}] = document().queues
+
+    assert :ok = Aiur.BuildQueue.add(["9"], "paseo")
+    assert [%{generation: 1}] = document().queues
+    assert :ok = Aiur.BuildQueue.reorder("9", 0)
+    assert [%{generation: 1}] = document().queues
+    assert :ok = Aiur.BuildQueue.remove("9")
+    assert [%{generation: 1}] = document().queues
+
+    update(:closures, %{"1" => closed, "2" => closed, "3" => closed})
+    update(:snapshot, {:ok, %{"9" => %{labels: []}}, 1_000})
+    assert :ok = Aiur.BuildQueue.add(["9"], "paseo")
+    assert [%{generation: 2}] = document().queues
   end
 
   defmodule TimeoutBoundary do
@@ -113,18 +154,25 @@ defmodule Aiur.BuildQueue.ListCommandsTest do
     assert Agent.get(Boundary, & &1) == previous
   end
 
-  test "stale and unavailable snapshots refuse add without saving" do
+  test "stale and unavailable snapshots queue open ids pending" do
     server()
     update(:snapshot, :none)
-    assert {:error, :inputs_unavailable} = Aiur.BuildQueue.add(["1"], "paseo")
+    assert {:ok, {:not_observed, ["1"]}} = Aiur.BuildQueue.add(["1"], "paseo")
     update(:snapshot, {:ok, %{"1" => %{labels: []}}, 100_000})
-    assert {:error, :inputs_unavailable} = Aiur.BuildQueue.add(["1"], "paseo")
+    assert {:ok, {:not_observed, ["2"]}} = Aiur.BuildQueue.add(["2"], "paseo")
     update(:now, 1_000_000)
     update(:snapshot, {:ok, %{"1" => %{labels: []}}, 1_000})
-    assert {:error, :inputs_unavailable} = Aiur.BuildQueue.add(["1"], "paseo")
+    assert {:ok, {:not_observed, ["3"]}} = Aiur.BuildQueue.add(["3"], "paseo")
+    assert Enum.map(document().items, & &1.issue_id) == ["1", "2", "3"]
+  end
+
+  test "stale snapshot still refuses an id with a cached closed closure" do
+    server()
+    update(:snapshot, :none)
+    update(:closures, %{"1" => {:ok, %{open?: false, state_reason: "completed"}}})
+    assert {:error, :closed} = Aiur.BuildQueue.add(["1"], "paseo")
     assert document() == @empty
     assert Agent.get(Boundary, & &1.saves) == []
-    assert Agent.get(Boundary, & &1.calls) == []
   end
 
   test "store save failure disables all mutations without label writes" do

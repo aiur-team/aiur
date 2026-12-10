@@ -64,7 +64,6 @@ defmodule Aiur.Init.Labels do
     ["flake"] ++
       Labels.state_labels(prefix) ++
       Labels.queued_labels(prefix) ++
-      Labels.reason_modifier_labels(prefix) ++
       Labels.required_rate_limit_fallback_labels(prefix, primary, fallback) ++
       priority_labels()
   end
@@ -227,11 +226,9 @@ defmodule Aiur.Init.Labels do
     io.puts.("Run these to create them yourself (existing ones are skipped):")
 
     Enum.each(labels, fn label ->
-      io.puts.("  gh label create #{shell_arg(label)} --repo #{repo} --description #{shell_arg(Labels.describe(label))} --force")
+      io.puts.("  " <> Labels.gh_create_command(label, repo))
     end)
 
     io.puts.("Then run `aiur init` again to confirm all labels exist.")
   end
-
-  defp shell_arg(value), do: "'" <> String.replace(to_string(value), "'", "'\\''") <> "'"
 end

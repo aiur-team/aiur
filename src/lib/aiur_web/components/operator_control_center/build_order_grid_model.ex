@@ -377,7 +377,7 @@ defmodule AiurWeb.OperatorControlCenter.BuildOrderGridModel do
   end
 
   defp runtime_reason_word(execution) do
-    case Labels.runtime_labels(Map.get(execution, :labels), [Map.get(execution, :pause_reason), Map.get(execution, :waiting_reason)], Config.label_prefix()) do
+    case Labels.display_runtime_labels(execution, [Map.get(execution, :pause_reason), Map.get(execution, :waiting_reason)], Config.label_prefix()) do
       [] -> nil
       labels -> Enum.join(labels, ",")
     end

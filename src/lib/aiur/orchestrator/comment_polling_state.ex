@@ -47,6 +47,8 @@ defmodule Aiur.Orchestrator.CommentPollingState do
 
   defp poll_opts(state, opts) do
     opts
+    |> Keyword.put_new(:repo_comment_stream, Aiur.Config.tracker_kind() == "github")
+    |> Keyword.put(:skip_repo_comment_stream, true)
     |> Keyword.put(:pr_review_seen_at, state.pr_review_seen_at)
     |> Keyword.put(:pr_ready_ledger, state.pr_ready_ledger)
     |> Keyword.put(:load_pr_ready_ledger, &PrReadyLedgerStore.load/0)

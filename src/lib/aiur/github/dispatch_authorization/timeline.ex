@@ -51,10 +51,35 @@ defmodule Aiur.GitHub.DispatchAuthorization.Timeline do
   @spec max_response_bytes() :: pos_integer()
   def max_response_bytes, do: @max_timeline_response_bytes
 
+  @doc "Reads an issue's timeline with the configured credential, keeping the cache current."
+  @spec read(Issue.t(), String.t()) :: {:ok, [map()]} | {:error, term()}
+  def read(issue, caller) do
+    with {:ok, {owner, repo}} <- Access.parse_repo(),
+         {:ok, token} <- Access.require_token() do
+      request = fn req -> Access.default_request_fun(Map.put(req, :caller, caller)) end
+
+      case fetch(request, token, owner, repo, issue, []) do
+        {:ok, events, etag, single_page?, size, pages} ->
+          TimelineCache.put(owner, repo, issue.id, etag, events, single_page?, size, pages)
+          {:ok, events}
+
+        {:reused, events} ->
+          {:ok, events}
+
+        {:error, _reason} = error ->
+          error
+      end
+    end
+  end
+
   @spec fetch((map() -> term()), String.t(), String.t(), String.t(), Issue.t(), keyword()) :: term()
   def fetch(request_fun, token, owner, repo, issue, opts) do
-    request_fun = fn request -> request_fun.(Map.put(request, :github_intent, :label_applier)) end
-    TimelineFetch.run(&fetch_label_evidence/6, [request_fun, token, owner, repo, issue, TimelineCache.page_sizes(owner, repo, issue.id, @timeline_page_sizes)], opts)
+    if TimelineCache.refused?(owner, repo, issue.id) do
+      {:error, :resource_refused}
+    else
+      request_fun = fn request -> request_fun.(Map.put(request, :github_intent, :label_applier)) end
+      TimelineFetch.run(&fetch_label_evidence/6, [request_fun, token, owner, repo, issue, TimelineCache.page_sizes(owner, repo, issue.id, @timeline_page_sizes)], opts)
+    end
   end
 
   defp fetch_label_evidence(request_fun, token, owner, repo, issue, page_sizes) do
@@ -164,7 +189,7 @@ defmodule Aiur.GitHub.DispatchAuthorization.Timeline do
         {:error, :timeline_unexpected_304}
 
       {:ok, %{status: 200, body: body} = response} when is_list(body) ->
-        page = %{url: url, etag: response_etag(response, nil), events: prune_events(body), next_url: next_page_url(response), reused?: false}
+        page = %{url: url, etag: response_etag(response, nil), events: TimelineCache.project_events(body), next_url: next_page_url(response), reused?: false}
         continue_timeline(request_fun, token, held_pages, pages_left, per_page, [page | pages])
 
       other ->
@@ -384,14 +409,4 @@ defmodule Aiur.GitHub.DispatchAuthorization.Timeline do
     do: String.downcase(String.trim(event_label)) == String.downcase(label)
 
   defp label_matches?(_event_label, _label), do: false
-
-  defp prune_events(events) do
-    Enum.map(events, fn
-      event when is_map(event) ->
-        Map.take(event, ["id", "event", "type", "created_at", "label", "actor"])
-
-      other ->
-        other
-    end)
-  end
 end

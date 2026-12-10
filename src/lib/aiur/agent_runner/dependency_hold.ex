@@ -16,22 +16,36 @@ defmodule Aiur.AgentRunner.DependencyHold do
 
   require Logger
 
-  alias Aiur.Issue
+  alias Aiur.{Commands, Issue}
   alias Aiur.Orchestrator.DispatchPolicy
+
+  @doc "Stops continuation on the same declared waits that gate fresh dispatch."
+  @spec waiting?(Issue.t(), keyword()) :: boolean()
+  def waiting?(issue, opts) do
+    read_commands = Keyword.get(opts, :blocked_ticket_ids_fun, &Commands.blocked_ticket_ids/0)
+
+    with {:ok, blocked} <- read_commands.(),
+         true <- DispatchPolicy.blocked_on_decision?(issue, blocked) do
+      true
+    else
+      _not_held_or_unavailable -> held?(issue, opts, :refreshed)
+    end
+  end
 
   @doc """
   Whether `issue` must not start another turn: a `blocked_by` issue is open and
-  the ticket's current state is one dispatch holds (todo or rework). The state
-  is re-read only when a blocker is open, because the runner's copy can lag a
-  rework someone else wrote.
+  the ticket's current state is one dispatch holds. An open blocker triggers
+  a state refresh unless the caller already fetched the current ticket.
   """
-  @spec held?(Issue.t(), keyword()) :: boolean()
-  def held?(%Issue{} = issue, opts) do
+  @spec held?(Issue.t(), keyword(), :tracker | :refreshed) :: boolean()
+  def held?(issue, opts, state_source \\ :tracker)
+
+  def held?(%Issue{} = issue, opts, state_source) do
     hydrator = Keyword.get(opts, :blocked_by_hydrator, &Aiur.Tracker.hydrate_blocked_by/1)
 
     with {:ok, %Issue{} = hydrated} <- read(hydrator.(issue), issue),
          [_ | _] = blockers <- DispatchPolicy.holding_blockers(hydrated, DispatchPolicy.terminal_state_set()),
-         {:ok, %Issue{} = current} <- read(current_state(hydrated, opts), issue),
+         {:ok, %Issue{} = current} <- read(current_state(hydrated, opts, state_source), issue),
          true <- DispatchPolicy.issue_held_by_dependency?(%{hydrated | state: current.state}, DispatchPolicy.terminal_state_set()) do
       Logger.info("aiur_dependency_hold identifier=#{issue.identifier} state=#{current.state} blockers=#{inspect(Enum.map(blockers, &blocker_id/1))}")
       true
@@ -40,9 +54,11 @@ defmodule Aiur.AgentRunner.DependencyHold do
     end
   end
 
-  def held?(_issue, _opts), do: false
+  def held?(_issue, _opts, _state_source), do: false
 
-  defp current_state(%Issue{id: id} = issue, opts) when is_binary(id) do
+  defp current_state(issue, _opts, :refreshed), do: {:ok, issue}
+
+  defp current_state(%Issue{id: id} = issue, opts, :tracker) when is_binary(id) do
     fetcher = Keyword.get(opts, :issue_state_fetcher, &Aiur.Tracker.fetch_issue_states_by_ids/1)
 
     case fetcher.([id]) do
@@ -52,7 +68,7 @@ defmodule Aiur.AgentRunner.DependencyHold do
     end
   end
 
-  defp current_state(issue, _opts), do: {:ok, issue}
+  defp current_state(issue, _opts, :tracker), do: {:ok, issue}
 
   defp read({:ok, %Issue{}} = ok, _issue), do: ok
 

@@ -12,6 +12,8 @@ export const preflightSeconds = 120
 export const setupSeconds = 600
 export const tailSeconds = 120
 export const recordedSeconds = {
+  // Local run (2026-12-08): two account-row cases, 8.1s whole command, rounded up; refresh from CI.
+  'test:browser-suite -- build-home-usage-accounts': 12,
   // Governed local run (2026-11-01): completed tint matrix took 52.2s; rounded up for startup variance.
   'test:browser-suite -- build-home-completed-tint': 60,
   // Governed local run (2026-10-30): 38.557s whole command including fixture startup; refresh from CI.
@@ -151,6 +153,8 @@ export const recordedSeconds = {
   // MP-E8-C12-T04 local governed run (2026-10-22): 16 cases, 327s wall incl. fixture startup.
   // Refresh from the first CI shard log.
   'test:browser-suite -- build-home-phone': 330,
+  // CI run 46180837095 shard 1/9 (2026-11-28): three cases in 2.6s, ~8s with fixture startup; rounded up.
+  'test:browser-suite -- build-home-slow-read': 12,
   'test:browser-suite -- build-home-states': 9,
   'test:browser-suite -- build-home-states-e2e': 15,
   // Local functional harness timing (2026-10-18): 130.4s.

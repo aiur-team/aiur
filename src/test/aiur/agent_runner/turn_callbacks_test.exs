@@ -45,6 +45,23 @@ defmodule Aiur.AgentRunner.TurnCallbacksTest do
       assert envelope.resolved_model == "sonnet-4-6"
     end
 
+    test "records the service tier a codex session runs on in its usage" do
+      parent = self()
+      opts = Keyword.put(opts(), :usage_publisher, fn envelope -> send(parent, {:published, envelope}) end)
+      session = Map.put(session("codex", "gpt-5-codex"), :service_tier, "priority")
+      callbacks = TurnCallbacks.build(session, issue(), opts)
+
+      payload = %{
+        "method" => "turn/completed",
+        "params" => %{"turn" => %{"id" => "turn-1"}, "usage" => %{"input_tokens" => 9, "output_tokens" => 4, "total_tokens" => 13}}
+      }
+
+      callbacks.on_message.(%{event: :turn_completed, payload: payload, raw: Jason.encode!(payload)})
+
+      assert_receive {:published, %UsageEnvelope{provider: :codex} = envelope}, 1000
+      assert envelope.service_tier == "priority"
+    end
+
     test "attributes provider usage to the host-supplied user id for this run" do
       parent = self()
 

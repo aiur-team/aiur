@@ -3,7 +3,7 @@ defmodule AiurWeb.AgentConversationsApiController do
 
   use Phoenix.Controller, formats: [:json]
 
-  alias AiurWeb.AgentConversations
+  alias AiurWeb.{AgentConversations, HeldAgentConversationsApiController}
 
   plug(AiurWeb.ProjectScope, :required when action == :create)
 
@@ -21,6 +21,8 @@ defmodule AiurWeb.AgentConversationsApiController do
   }
 
   @spec create(Plug.Conn.t(), map()) :: Plug.Conn.t()
+  def create(conn, %{"private_context_ref" => _ref} = params), do: HeldAgentConversationsApiController.create(conn, params)
+
   def create(conn, params) do
     case AgentConversations.start(params) do
       {:ok, %{created: true} = started} -> conn |> put_status(201) |> json(started)

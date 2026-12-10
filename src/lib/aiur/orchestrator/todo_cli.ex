@@ -341,7 +341,7 @@ defmodule Aiur.Orchestrator.TodoCLI do
   end
 
   defp terminal_todo_issue?(issue, labels, config) do
-    normalized_label(Map.get(issue, :state)) == "closed" or
+    normalized_label(Map.get(issue, :state)) in ["closed", "cancelled"] or
       Enum.any?(config.terminal_labels, &MapSet.member?(labels, &1))
   end
 
@@ -400,9 +400,9 @@ defmodule Aiur.Orchestrator.TodoCLI do
       load_config: &load_todo_config/0,
       fetch_issue: fn issue_id -> Tracker.fetch_issue_states_by_ids([issue_id]) end,
       fetch_active: &Tracker.fetch_issues_by_states/1,
-      add_label: &TicketTransition.write_marker(&1, :add, &2, writer: :cli_todo),
+      add_label: fn id, _label -> TicketTransition.write_state(id, "todo", writer: :cli_todo) end,
       record_queue_write: &QueueProvenance.record/2,
-      remove_label: &TicketTransition.write_marker(&1, :remove, &2, writer: :cli_todo),
+      remove_label: fn id, _label -> TicketTransition.write_state(id, "unlabelled", writer: :cli_todo, expected_state: "todo") end,
       request_refresh: &Orchestrator.note_queued_demand/1,
       now_ms: &monotonic_now_ms/0
     }

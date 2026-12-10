@@ -5,6 +5,20 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- App components: status chip, card and Command/review card, table, meter (with an
+  unknown state), timeline, workflow stage map, chat transcript and composer, voice
+  orb, form fields, native dialog, toast and empty state. Each is plain HTML/CSS
+  under `css/<name>.css`, themed only through `--aiur-*` tokens and per-component
+  custom properties, and has a gallery page listed in `gallery/components.html`.
+- `showToast(message, {tone, timeout})` from the package root.
+- React wrappers in `aiur-style/react`: `Chip`, `Card`, `ReviewCard`, `Meter`,
+  `Timeline`, `StageMap`, `ChatMessage`, `Composer`, `VoiceOrb`, `FormField`,
+  `EmptyState` and `Dialog`.
+
 ## [0.1.0] - 2026-10-27
 
 ### Added

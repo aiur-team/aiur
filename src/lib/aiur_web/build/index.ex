@@ -12,7 +12,7 @@ defmodule AiurWeb.Build.Index do
     build_order_features_changed: [:features, :packs],
     build_order_planning_pack_changed: [:pack_metadata],
     build_estimates_changed: [:estimates],
-    poll_state_changed: [:capacity],
+    poll_state_changed: ~w(capacity now planned not_queued)a,
     epic_overrides_changed: [:overrides],
     build_progress_changed: ~w(queue planned not_queued packs)a,
     build_queue_changed: ~w(queue planned not_queued packs)a,
@@ -231,12 +231,9 @@ defmodule AiurWeb.Build.Index do
     part = state.task[:timed_out_part]
     dirty = dirty_set(state.task.dirty)
 
-    # The hung part is not reread; it stays stale until its own signal, even with no mark_failed_part clause.
-    retry = if part in [nil, :unknown], do: dirty, else: MapSet.delete(dirty, part)
+    {retry, backoff?} = RefreshState.hung_retry(dirty, part, state.parts)
     cause = if part in [nil, :unknown], do: :unknown, else: failure
-
-    # An unlocated failure rereads every part, so back off rather than loop on a reader that always crashes.
-    failures = if cause == :unknown, do: state.failures + 1, else: state.failures
+    failures = if backoff?, do: state.failures + 1, else: state.failures
 
     Logger.warning(
       "build_index read_task_failed=#{inspect(reason, limit: 20, printable_limit: 200)} failure=#{failure} parts=#{part || :unknown} part=#{part || :unknown} retry=#{Enum.join(MapSet.to_list(retry), ",")}"

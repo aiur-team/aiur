@@ -14,7 +14,9 @@ defmodule Aiur.Config.Schema do
 
   alias Aiur.Config.Schema.{
     Agent,
+    AgentTrigger,
     Alerts,
+    ApprovedWork,
     Attrs,
     BuildOrder,
     BuildQueue,
@@ -30,6 +32,7 @@ defmodule Aiur.Config.Schema do
     Events,
     Executor,
     Experiments,
+    Gates,
     Hooks,
     Instance,
     MergePolicy,
@@ -37,10 +40,13 @@ defmodule Aiur.Config.Schema do
     Netlify,
     Observability,
     Opencode,
+    Optimizer,
     Polling,
     Prewarm,
     PrHealth,
     PrWatch,
+    Release,
+    Retention,
     Server,
     Toolchain,
     Tracker,
@@ -92,6 +98,16 @@ defmodule Aiur.Config.Schema do
     # @config-reference config-configuration-00 executor_takeover_continuous_alert_hours
     # @config-detail executor_takeover_continuous_alert_hours | integer | 1 | Repeated takeover advisory cadence in hours after the first; `0` disables repeats. |
     field(:executor_takeover_continuous_alert_hours, :integer, default: 1)
+    # Convergence guard (#8830): per-turn wall-time cap, stale-draft nudge and CI-cancel guard.
+    # @config-reference config-configuration-00 turn_wall_time_cap_minutes
+    # @config-detail turn_wall_time_cap_minutes | integer | 90 | Minutes one agent turn may run before Aiur sends one directive to push, mark the PR ready and list open items; `0` disables. |
+    field(:turn_wall_time_cap_minutes, :integer, default: 90)
+    # @config-reference config-configuration-00 stale_draft_nudge_minutes
+    # @config-detail stale_draft_nudge_minutes | map | `{"1": 45}` | Minutes a draft PR workpad may stay unchanged before one nudge, by priority; a second miss raises the takeover advisory. |
+    field(:stale_draft_nudge_minutes, :map, default: %{"1" => 45})
+    # @config-reference config-configuration-00 ci_cancel_guard_threshold
+    # @config-detail ci_cancel_guard_threshold | integer | 3 | CI runs cancelled on one PR before the worker is told to stop pushing until CI finishes; `0` disables. |
+    field(:ci_cancel_guard_threshold, :integer, default: 3)
 
     embeds_one(:tracker, Tracker, on_replace: :update, defaults_to_struct: true)
     embeds_one(:instance, Instance, on_replace: :update, defaults_to_struct: true)
@@ -99,11 +115,23 @@ defmodule Aiur.Config.Schema do
     embeds_one(:workspace, Workspace, on_replace: :update, defaults_to_struct: true)
     embeds_one(:worker, Worker, on_replace: :update, defaults_to_struct: true)
     embeds_one(:agent, Agent, on_replace: :update, defaults_to_struct: true)
+    # @config-reference config-configuration-00 agent_triggers
+    # @config-detail agent_triggers | array | `[]` | Starts worker conversations from a UTC schedule or an event topic. |
+    embeds_many(:agent_triggers, AgentTrigger, on_replace: :delete)
+    # @config-reference config-configuration-00 held_conversation_ttl_seconds
+    # @config-detail held_conversation_ttl_seconds | integer | 3600 | Seconds a private conversation can stay held before release expires. |
+    field(:held_conversation_ttl_seconds, :integer, default: 3600)
+    # @config-reference config-optimizer optimizer
+    # @config-detail optimizer | object | built-in defaults | Schedules a read-only optimization analysis. |
+    embeds_one(:optimizer, Optimizer, on_replace: :update, defaults_to_struct: true)
     embeds_one(:compaction, Compaction, on_replace: :update, defaults_to_struct: true)
     embeds_one(:decisions, Decisions, on_replace: :update, defaults_to_struct: true)
     embeds_one(:hooks, Hooks, on_replace: :update, defaults_to_struct: true)
+    embeds_one(:gates, Gates, on_replace: :update, defaults_to_struct: true)
+    embeds_one(:approved_work, ApprovedWork, on_replace: :update, defaults_to_struct: true)
     embeds_one(:merge_policy, MergePolicy, on_replace: :update, defaults_to_struct: true)
     embeds_one(:monitoring, Monitoring, on_replace: :update, defaults_to_struct: true)
+    embeds_one(:retention, Retention, on_replace: :update, defaults_to_struct: true)
     embeds_one(:observability, Observability, on_replace: :update, defaults_to_struct: true)
     embeds_one(:server, Server, on_replace: :update, defaults_to_struct: true)
     embeds_one(:dashboard, Dashboard, on_replace: :update, defaults_to_struct: true)
@@ -122,6 +150,7 @@ defmodule Aiur.Config.Schema do
     embeds_one(:webhooks, Webhooks, on_replace: :update, defaults_to_struct: true)
     embeds_one(:elevenlabs, ElevenLabs, on_replace: :update, defaults_to_struct: true)
     embeds_one(:voice, Voice, on_replace: :update, defaults_to_struct: true)
+    embeds_one(:release, Release, on_replace: :update, defaults_to_struct: true)
     embeds_one(:upgrade, Upgrade, on_replace: :update, defaults_to_struct: true)
     embeds_one(:toolchain, Toolchain, on_replace: :update, defaults_to_struct: true)
     embeds_one(:usage, Usage, on_replace: :update, defaults_to_struct: true)
@@ -228,13 +257,22 @@ defmodule Aiur.Config.Schema do
         :prompt_file,
         :debug,
         :executor_takeover_first_alert_hours,
-        :executor_takeover_continuous_alert_hours
+        :executor_takeover_continuous_alert_hours,
+        :turn_wall_time_cap_minutes,
+        :stale_draft_nudge_minutes,
+        :ci_cancel_guard_threshold,
+        :held_conversation_ttl_seconds
       ],
       empty_values: []
     )
+    |> validate_required(:held_conversation_ttl_seconds)
+    |> validate_number(:held_conversation_ttl_seconds, greater_than: 0)
     |> validate_number(:max_vertical_panes, greater_than: 0)
     |> validate_number(:pre_warmed_sessions, greater_than_or_equal_to: 0)
     |> validate_number(:max_log_history_mb, greater_than: 0)
+    |> validate_number(:turn_wall_time_cap_minutes, greater_than_or_equal_to: 0)
+    |> validate_number(:ci_cancel_guard_threshold, greater_than_or_equal_to: 0)
+    |> validate_change(:stale_draft_nudge_minutes, &validate_nudge_minutes/2)
     |> validate_number(:executor_takeover_first_alert_hours, greater_than_or_equal_to: 0)
     |> validate_number(:executor_takeover_continuous_alert_hours, greater_than_or_equal_to: 0)
     |> validate_raw_non_negative_integer(attrs, "executor_takeover_first_alert_hours")
@@ -246,11 +284,17 @@ defmodule Aiur.Config.Schema do
     |> cast_embed(:workspace, with: &Workspace.changeset/2)
     |> cast_embed(:worker, with: &Worker.changeset/2)
     |> cast_embed(:agent, with: &Agent.changeset/2)
+    |> cast_embed(:agent_triggers, with: &AgentTrigger.changeset/2)
+    |> validate_agent_triggers()
+    |> cast_embed(:optimizer, with: &Optimizer.changeset/2)
     |> cast_embed(:compaction, with: &Compaction.changeset/2)
     |> cast_embed(:decisions, with: &Decisions.changeset/2)
     |> cast_embed(:hooks, with: &Hooks.changeset/2)
+    |> cast_embed(:gates, with: &Gates.changeset/2)
+    |> cast_embed(:approved_work, with: &ApprovedWork.changeset/2)
     |> cast_embed(:merge_policy, with: &MergePolicy.changeset/2)
     |> cast_embed(:monitoring, with: &Monitoring.changeset/2)
+    |> cast_embed(:retention, with: &Retention.changeset/2)
     |> cast_embed(:observability, with: &Observability.changeset/2)
     |> cast_embed(:server, with: &Server.changeset/2)
     |> cast_embed(:dashboard, with: &Dashboard.changeset/2)
@@ -267,11 +311,35 @@ defmodule Aiur.Config.Schema do
     |> cast_embed(:webhooks, with: &Webhooks.changeset/2)
     |> cast_embed(:elevenlabs, with: &ElevenLabs.changeset/2)
     |> cast_embed(:voice, with: &Voice.changeset/2)
+    |> cast_embed(:release, with: &Release.changeset/2)
     |> cast_embed(:upgrade, with: &Upgrade.changeset/2)
     |> cast_embed(:toolchain, with: &Toolchain.changeset/2)
     |> cast_embed(:usage, with: &Usage.changeset/2)
     |> cast_embed(:netlify, with: &Netlify.changeset/2)
     |> cast_embed(:capacity, with: &Capacity.changeset/2)
+  end
+
+  defp validate_agent_triggers(changeset) do
+    case get_field(changeset, :agent_triggers, []) do
+      [] ->
+        changeset
+
+      triggers ->
+        names = Enum.map(triggers, & &1.name)
+        tracker = get_field(changeset, :tracker)
+
+        cond do
+          tracker.kind != "github" -> add_error(changeset, :agent_triggers, "requires the GitHub tracker")
+          Enum.uniq(names) != names -> add_error(changeset, :agent_triggers, "trigger names must be unique")
+          true -> changeset
+        end
+    end
+  end
+
+  defp validate_nudge_minutes(:stale_draft_nudge_minutes, map) do
+    if Enum.all?(map, fn {k, v} -> is_binary(k) and is_integer(v) and v > 0 end),
+      do: [],
+      else: [stale_draft_nudge_minutes: "must map priority strings to positive integer minutes"]
   end
 
   # Ecto's integer cast truncates a float (1.5 -> 1) and coerces a numeric

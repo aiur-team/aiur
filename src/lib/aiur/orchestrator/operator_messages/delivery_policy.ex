@@ -80,10 +80,13 @@ defmodule Aiur.Orchestrator.OperatorMessages.DeliveryPolicy do
   def event_digest_delivery_opts(running_entry, event_or_events, blocker_critical?) do
     if queue_wake_required?(running_entry) or
          trusted_comment_wake_required?(running_entry, event_or_events) or
+         ticket_input_waiting?(running_entry, event_or_events) or
          blocker_interrupt_required?(running_entry, blocker_critical?) do
       [source: :system, priority: :now, interrupt_requested: true]
     else
-      [source: :system]
+      if Enum.any?(List.wrap(event_or_events), &ticket_input?/1),
+        do: [source: :system, priority: :next],
+        else: [source: :system]
     end
   end
 
@@ -129,6 +132,8 @@ defmodule Aiur.Orchestrator.OperatorMessages.DeliveryPolicy do
   # pause request still wins — the pause has not settled yet, so the #2730
   # ordering hazard above is unchanged.
   defp deliver_now?(_state, _entry, %{delivery: %{consume_at: :pull}}), do: false
+
+  defp deliver_now?(_state, %{control: %{status: :paused}}, %{delivery: %{non_interrupting: true}}), do: false
 
   defp deliver_now?(state, %{control: %{status: :paused}} = running_entry, item) do
     if input_waiting_self_pause?(running_entry) and
@@ -228,11 +233,28 @@ defmodule Aiur.Orchestrator.OperatorMessages.DeliveryPolicy do
     do: Enum.any?(events, &trusted_comment_event_digest?/1)
 
   def trusted_comment_event_digest?(event) when is_map(event) do
-    comment_event_topic?(event) and CommentWake.trusted_comment_event?(event) and
+    not ticket_input?(event) and comment_event_topic?(event) and CommentWake.trusted_comment_event?(event) and
       not CommentWake.benign_review_pass_comment?(event)
   end
 
   def trusted_comment_event_digest?(_event), do: false
+
+  defp ticket_input_waiting?(entry, events) do
+    input_waiting_self_pause?(entry) and
+      Enum.any?(List.wrap(events), &(ticket_input?(&1) and CommentWake.trusted_comment_event?(&1)))
+  end
+
+  @doc false
+  @spec untrusted_ticket_input?(term()) :: boolean()
+  def untrusted_ticket_input?(event),
+    do:
+      ticket_input?(event) and not CommentWake.trusted_comment_event?(event) and
+        not CommentWake.ReworkTransition.human_merger_blocking_comment?(event)
+
+  defp ticket_input?(event) when is_map(event),
+    do: MapAccess.get(event, :ticket_input) in [:comment, :description, "comment", "description"]
+
+  defp ticket_input?(_event), do: false
 
   defp queue_wake_required?(running_entry) do
     State.sleeping_running_entry?(running_entry) or

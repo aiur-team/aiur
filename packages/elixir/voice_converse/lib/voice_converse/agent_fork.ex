@@ -37,9 +37,10 @@ defmodule VoiceConverse.AgentFork do
       Without it replay is unavailable and `fork/3` returns `{:error, :none}`.
     * `:briefing` - text given to the replay model.
     * `:claude_executable`, `:codex_executable` - the CLI to run (default found on `PATH`).
+    * `:claude_output_format` - `:json` for a single print-mode result, or omit for streaming usage.
   """
 
-  alias VoiceConverse.AgentFork.{ClaudeCode, Codex, Handle, Replay}
+  alias VoiceConverse.AgentFork.{ClaudeCode, Codex, Handle, OsProcess, Replay}
 
   @type mode :: :native | :replay
   @type usage :: map()
@@ -75,15 +76,27 @@ defmodule VoiceConverse.AgentFork do
           {:ok, reference()} | {:error, :fork_busy | :none | :unsafe_cli | term()}
   def fork(%{harness: _} = handle, question, opts \\ []) when is_binary(question) do
     module = harness(handle)
+    deadline = System.monotonic_time(:millisecond) + Keyword.get(opts, :timeout_ms, @default_timeout_ms)
 
     with :ok <- module.preflight(handle, opts) do
-      start_worker(module, handle, question, opts)
+      remaining = deadline - System.monotonic_time(:millisecond)
+
+      if remaining > 0,
+        do: start_worker(module, handle, question, Keyword.put(opts, :timeout_ms, remaining)),
+        else: {:error, :timeout}
     end
   end
 
   @doc "The read-only instruction every fork gets with its question."
   @spec read_only_note() :: String.t()
   def read_only_note, do: @read_only_note
+
+  @doc "Runs an executable with bounded process-group cleanup."
+  @spec run_command(Path.t(), [String.t()], pos_integer()) ::
+          {:ok, String.t(), non_neg_integer()} | {:error, :timeout}
+  def run_command(executable, args, timeout_ms) do
+    OsProcess.run(executable, args, [], File.cwd!(), timeout_ms)
+  end
 
   @doc false
   @spec native_prompt(String.t()) :: String.t()

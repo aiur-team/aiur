@@ -234,6 +234,11 @@ for value in result:
     printf '%s\n' 'aiur: to park it deliberately, or --label build-order / epic for a non-runnable container.' >&2
     exit 78
   fi
+
+  if [ "$validate_only" -eq 1 ] && [ "${AIUR_EXECUTOR_INTAKE_ONLY:-0}" = 1 ]; then
+    printf '%s\n' 'aiur: use aiur ticket find before creating or updating a ticket' >&2
+    exit 78
+  fi
 fi
 
 if [ "$validate_only" -eq 1 ]; then exit 0; fi

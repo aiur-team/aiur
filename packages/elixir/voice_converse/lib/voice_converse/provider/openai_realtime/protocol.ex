@@ -1,6 +1,7 @@
 defmodule VoiceConverse.Provider.OpenAIRealtime.Protocol do
   @moduledoc false
   alias VoiceConverse.Events
+  alias VoiceConverse.Provider.OpenAI.Common
 
   @spec setup(map()) :: map()
   def setup(spec) do
@@ -14,7 +15,7 @@ defmodule VoiceConverse.Provider.OpenAIRealtime.Protocol do
           input: %{
             format: %{type: "audio/pcm", rate: 24_000},
             transcription: %{model: "gpt-4o-mini-transcribe"},
-            turn_detection: %{type: "server_vad", create_response: true, interrupt_response: true}
+            turn_detection: %{type: "semantic_vad", create_response: true, interrupt_response: true}
           },
           output: %{format: %{type: "audio/pcm", rate: 24_000}, voice: Map.get(spec, :voice_id) || "marin"}
         },
@@ -61,19 +62,38 @@ defmodule VoiceConverse.Provider.OpenAIRealtime.Protocol do
   end
 
   def decode(%{"type" => "error", "error" => error}) when is_map(error) do
-    code = error_code(error["code"])
+    code = Common.error_code(error["code"])
     Events.Error.new(code, "OpenAI Realtime request failed.")
   end
 
   def decode(%{"type" => "response.done", "response" => %{"status" => "failed"}}),
     do: Events.Error.new(:provider_error, "OpenAI Realtime response failed.")
 
+  def decode(%{"type" => "response.done", "response" => %{"status" => status} = response})
+      when status in ["cancelled", "incomplete"] do
+    %Events.Interruption{turn_id: Map.get(response, "id") || "cancelled"}
+  end
+
+  def decode(%{"type" => "response.done", "response" => %{"status" => "completed"} = response}) do
+    model_usage(Map.get(response, "usage", %{}))
+  end
+
   def decode(%{"type" => "conversation.item.input_audio_transcription.failed"}),
     do: Events.Error.new(:provider_error, "OpenAI Realtime transcription failed.")
 
   def decode(_), do: :ignore
 
-  defp error_code(code) when code in ["invalid_api_key", "authentication_error"], do: :provider_auth
-  defp error_code(code) when code in ["rate_limit_exceeded", "insufficient_quota"], do: :provider_quota
-  defp error_code(_), do: :provider_error
+  defp model_usage(usage) do
+    %Events.ModelUsage{
+      delta:
+        %{
+          input_tokens: usage["input_tokens"],
+          output_tokens: usage["output_tokens"],
+          total_tokens: usage["total_tokens"],
+          estimated_cost_usd: usage["estimated_cost_usd"]
+        }
+        |> Enum.reject(fn {_key, value} -> is_nil(value) end)
+        |> Map.new()
+    }
+  end
 end

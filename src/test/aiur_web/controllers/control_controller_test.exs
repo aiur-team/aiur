@@ -132,6 +132,22 @@ defmodule AiurWeb.ControlControllerTest do
     assert record["call"] == "Aiur.AgentControlCLI.set_max_agents/1"
   end
 
+  test "the protected daemon allows status but refuses and audits a remote write", %{write_token: token, audit_path: path, previous_cap: previous_cap} do
+    previous = System.get_env("AIUR_INSTANCE_KEY")
+    previous_settings = Application.get_env(:aiur, :machine_settings_path)
+    on_exit(fn -> if previous, do: System.put_env("AIUR_INSTANCE_KEY", previous), else: System.delete_env("AIUR_INSTANCE_KEY") end)
+    on_exit(fn -> restore_env(:machine_settings_path, previous_settings) end)
+    Application.put_env(:aiur, :machine_settings_path, path <> ".settings")
+    System.put_env("AIUR_INSTANCE_KEY", "5c1b32aea9")
+
+    assert post_control(token, Map.put(@contract, "expression", "Aiur.AgentControlCLI.status()")).status == 200
+    write = post_control(token, Map.put(@contract, "expression", "Aiur.AgentControlCLI.set_max_agents(3)"))
+    assert write.status == 403
+    assert Jason.decode!(write.resp_body)["error"]["code"] == "protected_instance"
+    assert Aiur.Orchestrator.max_concurrent_agents() == previous_cap
+    assert [%{"scope" => "write", "outcome" => "refused"}] = audit_records(path)
+  end
+
   test "read-only dashboard still permits reads and refuses and audits write calls", %{read_token: read_token, write_token: write_token, audit_path: path, previous_cap: previous_cap} do
     previous_writable = AiurWeb.Endpoint.config(:dashboard_writable)
     Phoenix.Config.put(AiurWeb.Endpoint, :dashboard_writable, false)

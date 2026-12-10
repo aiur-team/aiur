@@ -25,7 +25,6 @@ defmodule Aiur.Config.TestRunOverrides do
           agent
           | max_concurrent_agents: pinned,
             resource_concurrency: false,
-            max_concurrent_agents_by_state: %{},
             max_cpu_pressure: nil,
             target_cpu_pressure: nil,
             max_load_average: nil,

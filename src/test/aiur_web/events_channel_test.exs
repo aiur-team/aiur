@@ -4,13 +4,14 @@ defmodule AiurWeb.EventsChannelTest do
   import Phoenix.ChannelTest
   alias Aiur.Application.ExportChildren
   alias Aiur.Events.Export
-  alias Aiur.Events.Export.Exporter
+  alias Aiur.Events.Export.{Exporter, Layout}
   alias Aiur.TestSupport.{EndpointStubs, RuntimeChildren}
   alias AiurWeb.{Endpoint, EventsAuth, EventsSocket, FinancialDataAccess, StreamdeckAuth}
   @endpoint Endpoint
 
   setup do
     RuntimeChildren.ensure_financial_data_running()
+    :ok = RuntimeChildren.ensure_aiur_supervisor_running()
     root = Path.join(System.tmp_dir!(), "events-channel-#{System.unique_integer([:positive])}")
     previous_root = Application.get_env(:aiur, :runtime_state_dir)
     previous_status = :persistent_term.get({Export, :status}, :missing)
@@ -53,7 +54,7 @@ defmodule AiurWeb.EventsChannelTest do
     assert_push("record", %{"seq" => 5})
     append(pid, 1)
     assert_push("record", %{"seq" => 6})
-    send(socket.channel_pid, {:export_appended, 6, Export.status().epoch})
+    send(socket.channel_pid, {:export_appended, 6, Export.status().epoch, %{"seq" => 6}})
     send(socket.channel_pid, :heartbeat)
     assert_push("heartbeat", %{head_seq: 6})
     refute_push("record", _, 20)
@@ -75,7 +76,8 @@ defmodule AiurWeb.EventsChannelTest do
     channel = socket.channel_pid
     assert_receive {:trace, ^channel, :call, first}, 1_000
     assert {Phoenix.PubSub, :subscribe, [Aiur.PubSub, "events:export", _]} = first
-    assert_receive {:trace, ^channel, :call, {Export, :read, _}}, 1_000
+    # The read runs in the channel's backfill task.
+    assert_receive {:trace, _reader, :call, {Export, :read, _}}, 1_000
   end
 
   test "epoch mismatch gets one reset then resumes live", %{exporter: pid} do
@@ -222,7 +224,7 @@ defmodule AiurWeb.EventsChannelTest do
     refute_push("record", %{type: "error"}, 50)
   end
 
-  test "unavailable and disabled connections report error and stop", %{root: root, exporter: exporter} do
+  test "unavailable and disabled connections report error and stop", %{root: root} do
     Process.flag(:trap_exit, true)
     status = Export.status()
     socket = joined(%{})
@@ -233,12 +235,74 @@ defmodule AiurWeb.EventsChannelTest do
     assert_receive {:DOWN, ^ref, :process, _, :normal}, 1_000
     # Restore a readable status and then corrupt the journal to exercise the reader error.
     :persistent_term.put({Export, :status}, status)
-    joined(%{"after" => 3})
-    assert_push("record", %{"seq" => 4})
-    assert_push("record", %{"seq" => 5})
     File.write!(Path.join(root, "events/export/seg.1.ndjson"), "broken\n")
-    append(exporter, 1)
+    joined(%{"after" => 3})
     assert_push("record", %{type: "error", code: "events_unavailable"}, 1_000)
+  end
+
+  # #8267: a stale cursor on a 1,000,000-event journal decoded the whole journal
+  # inside the channel. The old segment here is unreadable, so any decode fails.
+  test "join far behind a 1,000,000-event head resets without decoding the journal", %{root: root} do
+    File.write!(Path.join(root, "events/export/seg.1.ndjson"), "broken\n")
+    :persistent_term.put({Export, :status}, %{Export.status() | head_seq: 1_000_000})
+    started = System.monotonic_time(:millisecond)
+    joined(%{"after" => 0})
+    assert_push("record", %{type: "reset", head_seq: 1_000_000, oldest_seq: 1})
+    assert System.monotonic_time(:millisecond) - started < 200
+    refute_push("record", %{type: "error"}, 50)
+  end
+
+  test "closing the socket during a backfill stops the read task" do
+    test = self()
+
+    Application.put_env(:aiur, :events_channel_read_fun, fn _after, _limit, _patterns, _opts ->
+      send(test, {:reading, self()})
+      # Block until killed; the channel's terminate/2 is what must end this read.
+      receive do: (:never -> :ok)
+    end)
+
+    on_exit(fn -> Application.delete_env(:aiur, :events_channel_read_fun) end)
+    Process.flag(:trap_exit, true)
+    socket = joined(%{"after" => 3})
+    assert_receive {:reading, reader}, 1_000
+    ref = Process.monitor(reader)
+    # The channel stays responsive while the read is in flight.
+    send(socket.channel_pid, :heartbeat)
+    assert_push("heartbeat", %{head_seq: 5})
+    close(socket)
+    assert_receive {:DOWN, ^ref, :process, ^reader, _}, 1_000
+  end
+
+  # #8267 review: every append re-read the head segment, and a read decodes the
+  # whole segment file (up to 8 MB). A caught-up channel must not read at all.
+  test "100 live appends reach a caught-up channel without a journal decode", %{exporter: pid} do
+    socket = joined(%{})
+    send(socket.channel_pid, :heartbeat)
+    assert_push("heartbeat", %{head_seq: 5})
+    :erlang.trace_pattern({Layout, :replay, 2}, true, [:call_count])
+    on_exit(fn -> :erlang.trace_pattern({Layout, :replay, 2}, false, [:call_count]) end)
+    append(pid, 100)
+    for seq <- 6..105, do: assert_push("record", %{"seq" => ^seq}, 1_000)
+    assert {:call_count, 0} = :erlang.trace_info({Layout, :replay, 2}, :call_count)
+  end
+
+  test "appends during a backfill are pushed after it without a second read", %{exporter: pid} do
+    test = self()
+
+    # The read sees the journal before the appends land, like a real slow read.
+    Application.put_env(:aiur, :events_channel_read_fun, fn after_seq, limit, patterns, opts ->
+      page = Export.read(after_seq, limit, patterns, opts)
+      send(test, {:reading, self()})
+      receive do: (:go -> page)
+    end)
+
+    on_exit(fn -> Application.delete_env(:aiur, :events_channel_read_fun) end)
+    joined(%{"after" => 3})
+    assert_receive {:reading, reader}, 1_000
+    append(pid, 50)
+    send(reader, :go)
+    for seq <- 4..55, do: assert_push("record", %{"seq" => ^seq}, 1_000)
+    refute_receive {:reading, _}, 100
   end
 
   defp append(pid, count, topic \\ "ticket.42.pr.merged") do

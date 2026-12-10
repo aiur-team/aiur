@@ -30,7 +30,7 @@ defmodule Aiur.AgentSkills.PreloadBudgetTest do
   end
 
   describe "inline byte budget" do
-    test "never moves a mapped skill to load on demand; an over-budget set is inlined whole and recorded", %{workspace: workspace} do
+    test "inlines what fits in mapped order and lists the rest with paths", %{workspace: workspace} do
       skill!(workspace, "first", "First.", String.duplicate("a", 200))
       skill!(workspace, "second", "Second.", String.duplicate("b", 200))
       skill!(workspace, "third", "Third.", String.duplicate("c", 200) <> "THIRD SENTINEL")
@@ -44,14 +44,15 @@ defmodule Aiur.AgentSkills.PreloadBudgetTest do
       block = Preload.prompt_block(preload)
 
       assert Enum.map(preload.mapped, & &1.name) == ["first", "second", "third"]
-      assert preload.bytes > 500
+      assert Enum.map(Preload.inlined(preload), & &1.name) == ["first", "second"]
+      assert Enum.map(preload.overflow, & &1.name) == ["third"]
       assert Preload.over_budget?(preload)
-      assert block =~ "THIRD SENTINEL"
-      refute block =~ "load on demand)\n\n- `third`"
-      refute block =~ "over the inline budget"
+      refute block =~ "THIRD SENTINEL"
+      assert block =~ "- `third` (lane:art"
+      assert block =~ "Load: `.claude/skills/third/SKILL.md`"
       assert Preload.summary(preload) =~ "over budget: #{preload.bytes}/500 bytes"
-      assert %{skills_over_budget: true, skills_max_bytes: 500} = Preload.dispatch_record(preload)
-      assert %{over_budget: true, max_bytes: 500} = Preload.report(preload)
+      assert %{skills_over_budget: true, skills_max_bytes: 500, skills_overflow: ["third"]} = Preload.dispatch_record(preload)
+      assert %{over_budget: true, max_bytes: 500, overflow: ["third"]} = Preload.report(preload)
     end
 
     test "a mapped set inside the budget is not over budget", %{workspace: workspace} do

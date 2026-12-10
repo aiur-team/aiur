@@ -210,6 +210,8 @@ test('phone guard: no tap during the scroll freeze', async ({ browser }) => {
     const top = await page.evaluate(() => { const h = document.querySelector('#bd-sec-hist'); return h.offsetTop + h.offsetHeight - 46 })
     await scrollTo(top)
     await page.clock.runFor(704)
+    // The usage strip sits above the board: keep the band card clear of the shell's bottom bars.
+    await page.locator('#bd-vp').evaluate(vp => vp.scrollIntoView({ block: 'start', behavior: 'instant' }))
     const point = await page.evaluate(() => {
       for (const card of document.querySelectorAll('#bd-now .bd-layer > .bd-card')) {
         const r = card.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + Math.min(r.height / 2, 20)

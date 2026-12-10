@@ -5,7 +5,7 @@ How to read a worker or Executor conversation in the [GUI](/guide/gui), in the b
 ## Open a full conversation
 
 Select **Open in conversation** from a Command with a known conversation position,
-or navigate to `/conversations/:conversation_id`. The worker conversation drawer remains available from `/voice`; the legacy Units board has retired.
+or navigate to `/conversations/:conversation_id`. The worker conversation drawer remains available from `/voice`; it shows the session route when reported. The legacy Units board has retired.
 
 A conversation without recorded messages shows **No messages yet**. Until its
 journal exists, it also says **Conversation not found**; storage failures show
@@ -91,15 +91,17 @@ dashboard session.
 | --- | --- | --- |
 | `GET` | `/api/v1/executor/thread` | `{conversation_id, executor: {attached, live}, can_send}`; `can_send` is `true` or `{reason}` |
 | `GET` | `/api/v1/executor/thread/messages?after=POS&limit=N` | `{messages, next_after, queued}`, oldest first; `limit` is 1–200, default 50 |
-| `POST` | `/api/v1/executor/thread/messages` | `{text, client_request_id}` returns 202 `{message}` |
+| `POST` | `/api/v1/executor/thread/uploads` | Multipart `file`; returns 201 `{upload_id, kind, mime_type, byte_size}` |
+| `POST` | `/api/v1/executor/thread/messages` | `{text, client_request_id, attachments?}` returns 202 `{message}`. Send errors use `{error: {code, message}}`; `executor_unavailable` also includes `reason`. A queued send whose durable wake could not be recorded returns 503 `wake_unavailable`, so retry with the same `client_request_id`. |
+| `GET` | `/api/v1/executor/thread/attachments/:attachment_id` | Serves a thread attachment using the same safe-root and response headers as Command media |
 | `POST` | `/api/v1/executor/thread/grants` | Supervisor only. `{subject, ttl_s}` returns 201 `{token, expires_at}` |
 
 Dashboard-session sends also need `X-Aiur-Request: 1`; client tokens need the
 `executor` category. Responses use `Cache-Control: no-store`.
 
-A message is `{id, pos, request_id, role, text, attachments, created_at,
-delivery}`. `role` is `operator` or `executor`. `delivery` is `queued`,
-`delivered`, `outcome_unknown`, or null for Executor messages.
+A message has an id, position, role, text, attachments, timestamp and delivery
+state. Sends reference upload IDs; media exposes opaque attachment IDs, never
+file paths. Image, audio and video limits follow `Aiur.Commands.Media`.
 
 `messages` comes from the Executor conversation. A sent message appears there
 once the Executor session records it. Until then, `queued` lists operator
@@ -119,7 +121,7 @@ the message waits for the next attached session and records an
 Repeating a `client_request_id` with the same text returns the same message;
 with different text it returns 409 `client_request_id_conflict`. A read-only
 instance, or one without Executor delivery, returns 409
-`{"error": "executor_unavailable", "reason": ...}`.
+`{"error": {"code": "executor_unavailable", "message": "The Executor cannot accept the message", "reason": ...}}`.
 
 A thread grant is minted by the instance supervisor (`AIUR_SUPERVISOR_TOKEN`)
 for one host user. It lasts `ttl_s` seconds, 900 by default and at most 86400.

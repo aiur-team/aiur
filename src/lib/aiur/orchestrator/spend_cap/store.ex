@@ -3,12 +3,12 @@ defmodule Aiur.Orchestrator.SpendCap.Store do
   use GenServer
   require Logger
 
-  alias Aiur.{AgentPubSub, Events, Signal}
-  alias Aiur.Orchestrator.SpendCap.{Evaluation, Health, OutboundEvents, Persistence, Record, Runtime, Stop}
+  alias Aiur.{AgentPubSub, Events, Signal, TrackerIdentity, UsageAggregate}
+  alias Aiur.Orchestrator.SpendCap.{Effects, Evaluation, Health, OutboundEvents, Persistence, Record, Runtime, Settlement, Stop}
   alias Aiur.Orchestrator.TicketTransition
+  alias Aiur.Project.Context, as: ProjectContext
   alias Aiur.Project.Table
-  alias Aiur.TrackerIdentity
-  alias Aiur.UsageAggregate
+  alias Aiur.Signal.StoreOutage
 
   @dispatch_table Aiur.Orchestrator.SpendCap.DispatchTable
   @refresh_debounce_ms 100
@@ -23,7 +23,14 @@ defmodule Aiur.Orchestrator.SpendCap.Store do
   end
 
   @spec put(GenServer.server(), TrackerIdentity.t(), term()) :: {:ok, map()} | {:error, atom()}
-  def put(server \\ Aiur.Project.whereis(__MODULE__), identity, amount), do: GenServer.call(server, {:put, identity, amount})
+  def put(server \\ Aiur.Project.whereis(__MODULE__), identity, amount), do: reserve(server, identity, amount, nil)
+
+  # Only a different reservation id replaces a settled cap; see Settlement.
+  @spec reserve(GenServer.server(), TrackerIdentity.t(), term(), term()) :: {:ok, map()} | {:error, atom()}
+  def reserve(server \\ Aiur.Project.whereis(__MODULE__), identity, amount, reservation), do: GenServer.call(server, {:put, identity, amount, reservation})
+
+  @spec settle(GenServer.server(), String.t(), term()) :: {:ok, map()} | {:error, atom()}
+  def settle(server \\ Aiur.Project.whereis(__MODULE__), identifier, reservation), do: GenServer.call(server, {:settle, identifier, reservation})
 
   @spec get(GenServer.server(), String.t()) :: {:ok, map()} | {:error, atom()}
   def get(server \\ Aiur.Project.whereis(__MODULE__), identifier), do: GenServer.call(server, {:get, identifier})
@@ -34,25 +41,42 @@ defmodule Aiur.Orchestrator.SpendCap.Store do
   @spec health(GenServer.server()) :: :healthy | {:unavailable, atom()}
   def health(server \\ Aiur.Project.whereis(__MODULE__)), do: GenServer.call(server, :health)
 
-  @spec admission(GenServer.server(), TrackerIdentity.t()) :: :allow | {:skip, :spend_cap_exhausted | :spend_cap_unavailable}
+  @spec admission(GenServer.server(), TrackerIdentity.t()) :: :allow | {:skip, :spend_cap_exhausted | :spend_cap_settled | :spend_cap_unavailable}
   def admission(server, %TrackerIdentity{} = identity), do: GenServer.call(server, {:admission, identity})
 
-  @spec dispatch_admission(TrackerIdentity.t()) :: :allow | {:skip, :spend_cap_exhausted | :spend_cap_unavailable}
-  def dispatch_admission(%TrackerIdentity{} = identity) do
-    case safe_lookup(Table.ref(@dispatch_table), :health) do
-      [{:health, :healthy}] -> dispatch_record_admission(identity)
-      _other -> {:skip, :spend_cap_unavailable}
+  @spec dispatch_admission(TrackerIdentity.t(), keyword()) :: :allow | {:skip, :spend_cap_exhausted | :spend_cap_settled | :spend_cap_unavailable}
+  def dispatch_admission(identity, outage_opts \\ [])
+
+  def dispatch_admission(%TrackerIdentity{} = identity, outage_opts) do
+    table = Table.ref(@dispatch_table)
+    project = ProjectContext.current_id()
+    key = {:spend_cap, {project, :store}}
+    record_key = Record.key(identity)
+    record_outage = {:spend_cap, {project, record_key}}
+    healthy? = safe_lookup(table, :health) == [{:health, :healthy}]
+    if healthy?, do: StoreOutage.release?(key, false, outage_opts)
+
+    case {safe_lookup(table, record_key), healthy?} do
+      {[{^record_key, fenced}], _} when fenced in [:budget_exhausted, :settled] ->
+        StoreOutage.release?(record_outage, false, outage_opts)
+        {:skip, if(fenced == :settled, do: :spend_cap_settled, else: :spend_cap_exhausted)}
+
+      {_, false} ->
+        outage_admission(key, outage_opts)
+
+      {[{^record_key, :unavailable}], true} ->
+        outage_admission(record_outage, outage_opts)
+
+      {_, true} ->
+        StoreOutage.release?(record_outage, false, outage_opts)
+        :allow
     end
   end
 
-  def dispatch_admission(_identity), do: {:skip, :spend_cap_unavailable}
+  def dispatch_admission(_identity, _opts), do: {:skip, :spend_cap_unavailable}
 
-  defp dispatch_record_admission(identity) do
-    case safe_lookup(Table.ref(@dispatch_table), Record.key(identity)) do
-      [{_key, :budget_exhausted}] -> {:skip, :spend_cap_exhausted}
-      [{_key, :unavailable}] -> {:skip, :spend_cap_unavailable}
-      _other -> :allow
-    end
+  defp outage_admission(key, opts) do
+    if StoreOutage.release?(key, true, opts), do: :allow, else: {:skip, :spend_cap_unavailable}
   end
 
   @impl true
@@ -78,6 +102,8 @@ defmodule Aiur.Orchestrator.SpendCap.Store do
       effect_retry_counts: %{},
       running_keys: MapSet.new(),
       running_identifiers: MapSet.new(),
+      # Unknown until the first running snapshot arrives; settle waits for it.
+      active_turns: nil,
       refresh_scheduled?: false,
       partial_alerted: MapSet.new(),
       usage_fun: Keyword.get(opts, :usage_fun, &Runtime.usage/1),
@@ -88,7 +114,7 @@ defmodule Aiur.Orchestrator.SpendCap.Store do
       running_subscribe_fun: Keyword.get(opts, :running_subscribe_fun, &AgentPubSub.subscribe_running/0),
       alert_fun: Keyword.get(opts, :alert_fun, &Signal.alert/2),
       reserve_event_id_fun: Keyword.get(opts, :reserve_event_id_fun, &Events.reserve_durable_id/0),
-      stop_fun: Keyword.get(opts, :stop_fun, fn identity, _end_state -> Stop.request(identity) end),
+      stop_fun: Keyword.get(opts, :stop_fun, &Stop.for_end_state/2),
       event_fun: Keyword.get(opts, :event_fun, &OutboundEvents.publish/4),
       transition_fun: Keyword.get(opts, :transition_fun, &transition_ticket/2),
       task_start_fun: Keyword.get(opts, :task_start_fun, &start_effect_task/1),
@@ -132,7 +158,7 @@ defmodule Aiur.Orchestrator.SpendCap.Store do
     {:reply, admission_for(state, identity), state}
   end
 
-  def handle_call({:put, %TrackerIdentity{} = identity, amount}, _from, %{health: :healthy} = state) do
+  def handle_call({:put, %TrackerIdentity{} = identity, amount, reservation}, _from, %{health: :healthy} = state) do
     key = Record.key(identity)
 
     cond do
@@ -142,10 +168,13 @@ defmodule Aiur.Orchestrator.SpendCap.Store do
       match?(%Record{state: :budget_exhausted}, Map.get(state.records, key)) ->
         {:reply, {:error, :spend_cap_exhausted}, state}
 
+      not Settlement.replace?(Map.get(state.records, key), reservation) ->
+        {:reply, {:error, :fresh_reservation_required}, state}
+
       true ->
         configured_at = state.now_fun.()
 
-        with {:ok, record} <- Record.new(identity, amount, configured_at),
+        with {:ok, record} <- Record.new(identity, amount, configured_at, reservation),
              {_status, record} <- Evaluation.refresh(record, safe_usage(state, identity), configured_at),
              {:ok, state} <- persist_records(state, Map.put(state.records, key, record)) do
           state = state |> Runtime.update_partial_attention(key, record, self()) |> drive_effects()
@@ -157,7 +186,21 @@ defmodule Aiur.Orchestrator.SpendCap.Store do
     end
   end
 
-  def handle_call({:put, _identity, _amount}, _from, state), do: {:reply, {:error, :spend_cap_unavailable}, state}
+  def handle_call({:put, _identity, _amount, _reservation}, _from, state), do: {:reply, {:error, :spend_cap_unavailable}, state}
+
+  def handle_call({:settle, identifier, reservation}, _from, %{health: :healthy} = state) when is_binary(identifier) do
+    case find_by_identifier(state.records, identifier) do
+      {:ok, key, record} ->
+        {record, state} = refresh_one(state, key, record)
+        {reply, state} = Settlement.settle_in_store(state, key, record, reservation, &persist_records/2)
+        {:reply, reply, drive_effects(state)}
+
+      {:error, reason} ->
+        {:reply, {:error, reason}, state}
+    end
+  end
+
+  def handle_call({:settle, _identifier, _reservation}, _from, state), do: {:reply, {:error, :spend_cap_unavailable}, state}
 
   def handle_call({:get, identifier}, _from, %{health: :healthy} = state) when is_binary(identifier) do
     case find_by_identifier(state.records, identifier) do
@@ -174,12 +217,17 @@ defmodule Aiur.Orchestrator.SpendCap.Store do
 
   def handle_call({:delete, identifier}, _from, %{health: :healthy} = state) when is_binary(identifier) do
     case find_by_identifier(state.records, identifier) do
-      {:ok, _key, %Record{state: :budget_exhausted, effects: %{tracker_transition: transition}}} when transition != :completed ->
-        {:reply, {:error, :exhaustion_transition_pending}, state}
+      # The exhausted record is the durable fence admission reads; there is no top-up, so it stays.
+      {:ok, _key, %Record{state: :budget_exhausted, effects: effects}} ->
+        {:reply, {:error, if(effects.tracker_transition == :completed, do: :spend_cap_exhausted, else: :exhaustion_transition_pending)}, state}
+
+      # A settled record fences later turns the same way; a new reservation replaces it instead.
+      {:ok, _key, %Record{state: :settled}} ->
+        {:reply, {:error, :spend_cap_settled}, state}
 
       {:ok, key, _record} ->
         case persist_records(state, Map.delete(state.records, key)) do
-          {:ok, state} -> {:reply, :ok, clear_retry(state, key)}
+          {:ok, state} -> {:reply, :ok, Effects.clear_retry(state, key)}
           {:error, reason, state} -> {:reply, {:error, reason}, state}
         end
 
@@ -199,13 +247,8 @@ defmodule Aiur.Orchestrator.SpendCap.Store do
 
   def handle_info({:running_changed, summaries}, state) when is_list(summaries) do
     {running_keys, running_identifiers} = Runtime.running_records(summaries)
-
-    state =
-      state
-      |> Map.merge(%{running_keys: running_keys, running_identifiers: running_identifiers})
-      |> schedule_refresh()
-
-    {:noreply, state}
+    state = Map.merge(state, %{running_keys: running_keys, running_identifiers: running_identifiers, active_turns: Settlement.active_turns(summaries)})
+    {:noreply, state |> Settlement.stop_settled_turns() |> schedule_refresh()}
   end
 
   def handle_info(:refresh_running_spend_caps, %{health: :healthy} = state) do
@@ -228,10 +271,10 @@ defmodule Aiur.Orchestrator.SpendCap.Store do
 
     record = Map.get(state.records, key)
 
-    case {record, effect_success?(record, effect, result)} do
+    case {record, Effects.success?(record, effect, result)} do
       {%Record{} = record, true} ->
         record = Record.effect(record, effect, :completed)
-        state = clear_retry(state, key)
+        state = Effects.clear_retry(state, key)
 
         case persist_records(state, Map.put(state.records, key, record)) do
           {:ok, state} -> {:noreply, drive_effects(state)}
@@ -240,7 +283,7 @@ defmodule Aiur.Orchestrator.SpendCap.Store do
 
       {%Record{} = record, false} ->
         Logger.warning("spend-cap effect failed ticket=#{record.identity.identifier} effect=#{effect} reason=#{inspect(result)}")
-        {:noreply, schedule_retry(state, key)}
+        {:noreply, Effects.schedule_retry(state, key)}
 
       {nil, _success} ->
         {:noreply, state}
@@ -282,12 +325,9 @@ defmodule Aiur.Orchestrator.SpendCap.Store do
     end)
   end
 
-  defp refreshable?(_state, _key, %Record{state: :budget_exhausted}), do: false
+  defp refreshable?(_state, _key, %Record{state: fenced}) when fenced in [:budget_exhausted, :settled], do: false
   defp refreshable?(_state, _key, %Record{state: :unavailable}), do: true
-
-  defp refreshable?(state, key, %Record{} = record) do
-    MapSet.member?(state.running_keys, key) or MapSet.member?(state.running_identifiers, record.identity.identifier)
-  end
+  defp refreshable?(state, key, %Record{} = record), do: MapSet.member?(state.running_keys, key) or MapSet.member?(state.running_identifiers, record.identity.identifier)
 
   defp refresh_one(state, _key, %Record{state: :budget_exhausted} = record), do: {record, state}
 
@@ -360,7 +400,7 @@ defmodule Aiur.Orchestrator.SpendCap.Store do
 
       other ->
         Logger.warning("spend-cap event id reservation failed ticket=#{record.identity.identifier} reason=#{inspect(other)}")
-        schedule_retry(state, key)
+        Effects.schedule_retry(state, key)
     end
   end
 
@@ -368,7 +408,7 @@ defmodule Aiur.Orchestrator.SpendCap.Store do
 
   defp start_effect(state, key, record, effect) do
     owner = self()
-    run = fn -> send(owner, {:spend_cap_effect, key, effect, run_effect(state, record, effect)}) end
+    run = fn -> send(owner, {:spend_cap_effect, key, effect, Effects.run(state, record, effect)}) end
 
     case state.task_start_fun.(run) do
       {:ok, _pid} ->
@@ -379,54 +419,14 @@ defmodule Aiur.Orchestrator.SpendCap.Store do
 
       error ->
         Logger.warning("spend-cap task start failed ticket=#{record.identity.identifier} effect=#{effect} reason=#{inspect(error)}")
-        schedule_retry(state, key)
+        Effects.schedule_retry(state, key)
     end
-  end
-
-  defp run_effect(state, record, :stop), do: safe_call(fn -> state.stop_fun.(record.identity, :budget_exhausted) end)
-
-  defp run_effect(state, record, :event) do
-    topic = "ticket.#{record.identity.identifier}.usage.spend_cap_reached"
-    payload = Record.event_payload(record)
-    safe_call(fn -> OutboundEvents.publish(state.event_fun, topic, payload, record.event_id, record.identity) end)
-  end
-
-  defp run_effect(state, record, :tracker_transition) do
-    safe_call(fn -> state.transition_fun.(record.identity.identifier, "budget-exhausted") end)
-  end
-
-  defp effect_success?(%Record{}, :stop, :ok), do: true
-  defp effect_success?(%Record{event_id: event_id}, :event, {:ok, event_id, _subscribers}) when is_integer(event_id), do: true
-  defp effect_success?(%Record{}, :tracker_transition, :ok), do: true
-  defp effect_success?(_record, _effect, _result), do: false
-
-  defp schedule_retry(state, key) do
-    if MapSet.member?(state.retrying, key) do
-      state
-    else
-      attempt = Map.get(state.effect_retry_counts, key, 0) + 1
-      delay = min(state.retry_ms * attempt, state.retry_max_ms)
-      Process.send_after(self(), {:retry_spend_cap_effects, key, attempt}, delay)
-
-      %{
-        state
-        | retrying: MapSet.put(state.retrying, key),
-          effect_retry_counts: Map.put(state.effect_retry_counts, key, attempt)
-      }
-    end
-  end
-
-  defp clear_retry(state, key) do
-    %{
-      state
-      | retrying: MapSet.delete(state.retrying, key),
-        effect_retry_counts: Map.delete(state.effect_retry_counts, key)
-    }
   end
 
   defp admission_for(%{health: :healthy} = state, %TrackerIdentity{} = identity) do
     case Map.get(state.records, Record.key(identity)) do
       %Record{state: :budget_exhausted} -> {:skip, :spend_cap_exhausted}
+      %Record{state: :settled} -> {:skip, :spend_cap_settled}
       %Record{state: :unavailable} -> {:skip, :spend_cap_unavailable}
       _record -> :allow
     end

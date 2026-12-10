@@ -1,7 +1,7 @@
 Code.require_file("fixture.ex", __DIR__)
 
 defmodule Aiur.Orchestrator.RateLimitFallback.PausedRerouteTest do
-  use ExUnit.Case, async: true
+  use Aiur.TestSupport
 
   import Aiur.RateLimitFallbackFixture, only: [fallback_entry: 1, record_started_dispatch: 2]
 

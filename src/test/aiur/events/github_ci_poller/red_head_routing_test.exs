@@ -21,6 +21,7 @@ defmodule Aiur.Events.GithubCIPoller.RedHeadRoutingTest do
       request_fun: github(1),
       ci_recovery_path: path,
       ci_recovery_enabled: true,
+      ci_recovery_max_per_head: 1,
       alert_emitter: fn topic, _details ->
         send(parent, {:attention, topic})
         :ok

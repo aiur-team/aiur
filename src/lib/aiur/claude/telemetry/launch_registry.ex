@@ -19,11 +19,12 @@ defmodule Aiur.Claude.Telemetry.LaunchRegistry do
 
   @doc false
   @spec correlation(term()) :: term()
-  def correlation(%{issue: issue, attempt_id: attempt_id, worker_generation: worker_generation, backend: backend})
+  def correlation(%{issue: issue, attempt_id: attempt_id, worker_generation: worker_generation, backend: backend} = request)
       when is_binary(attempt_id) and backend in ["claude", "claude-repl"] do
     {:ok,
      %{
        run_id: Boot.run_id(),
+       project: request[:project],
        ticket: Issue.tracker_identity(issue),
        attempt_id: attempt_id,
        worker_generation: worker_generation,

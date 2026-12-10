@@ -5,7 +5,9 @@ defmodule Aiur.Ownership.Projection do
   `reconcile/2` is pure. `project/3` and `alert_ambiguous/3` are the effects: the label is
   created with its colour before it is added (adding an unknown label makes GitHub pick the
   colour), and the alert is deduplicated per ticket by the event publisher's one-hour window.
-  The projection never removes a label.
+  The projection removes a label only after a lease reclaim (#8625): when our ref says
+  `reason: "reclaim"`, other gateways' labels are the previous owner's leftovers, so the decision
+  is `{:relabel, mine, stale}` instead of an ambiguity that would hold the ticket.
   """
 
   require Logger
@@ -16,6 +18,7 @@ defmodule Aiur.Ownership.Projection do
   @type ref_read :: {:owned, map()} | :unowned | {:unreadable, term()}
   @type decision ::
           {:project, String.t()}
+          | {:relabel, String.t(), [String.t()]}
           | :consistent
           | :foreign
           | :unlabelled
@@ -55,7 +58,7 @@ defmodule Aiur.Ownership.Projection do
   defp decide({:owned, r}, found, _state?, mine, self) do
     cond do
       r.gateway_id == self.gateway_id and r.daemon_key != self.daemon_key -> :foreign
-      r.gateway_id == self.gateway_id -> own(found, mine)
+      r.gateway_id == self.gateway_id -> own(found, mine, Map.get(r, :reason))
       found in [[], [slug(Map.get(r, :gateway_label), r.gateway_id)]] -> :foreign
       true -> {:ambiguous, :label_disagrees}
     end
@@ -67,9 +70,10 @@ defmodule Aiur.Ownership.Projection do
   defp decide(:unowned, [other], true, _mine, _self), do: {:hint_other, other}
   defp decide(:unowned, _many, true, _mine, _self), do: {:ambiguous, :label_disagrees}
 
-  defp own([], mine), do: {:project, mine}
-  defp own([mine], mine), do: :consistent
-  defp own(_found, _mine), do: {:ambiguous, :label_disagrees}
+  defp own([], mine, _reason), do: {:project, mine}
+  defp own([mine], mine, _reason), do: :consistent
+  defp own(found, mine, "reclaim"), do: {:relabel, mine, found -- [mine]}
+  defp own(_found, _mine, _reason), do: {:ambiguous, :label_disagrees}
 
   defp has_state_label?(labels) do
     suffixes = Labels.state_suffixes()

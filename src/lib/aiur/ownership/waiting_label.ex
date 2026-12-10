@@ -17,7 +17,7 @@ defmodule Aiur.Ownership.WaitingLabel do
     label = Labels.gateway_waiting_label()
     labelled? = label in issue.labels
     delegation = PeerState.delegation(repo, ticket)
-    owner_list = with {:owned, r} <- ref, do: list(Keyword.get(opts, :peer_fun, &PeerState.peer/1), r)
+    owner_list = owner_list(ref, Keyword.get(opts, :peer_fun, &PeerState.peer/1))
     now = Keyword.get_lazy(opts, :now, &DateTime.utc_now/0)
 
     case Delegation.waiting_action(labelled?, ref, repo, delegation, owner_list, self_id, now) do
@@ -29,12 +29,15 @@ defmodule Aiur.Ownership.WaitingLabel do
     error -> Logger.warning("waiting label pass failed for ##{issue.identifier}: #{Exception.message(error)}")
   end
 
-  defp list(peer_fun, record) do
+  # No owner (`:unowned`, `{:unreadable, _}`) means no peer list, never the ref term itself.
+  defp owner_list({:owned, record}, peer_fun) do
     case peer_fun.(record.gateway_id) do
       %{projects: projects, observed_at: %DateTime{} = at} when is_list(projects) -> %{projects: projects, observed_at: at}
       _ -> nil
     end
   end
+
+  defp owner_list(_ref, _peer_fun), do: nil
 
   defp apply_label(:add, issue, label, opts) do
     ensure = Keyword.get(opts, :ensure_fun, &Labels.ensure_waiting_label/0)

@@ -66,7 +66,7 @@ defmodule Aiur.Orchestrator.LifetimeDispatchBudget.LatchTest do
   @tag config: @enabled
   test "a preflight failure leaves the counter unchanged (acceptance class)" do
     # Simulates a dispatch that dies in provisioning: the gate passed, the
-    # runner failed before `send_dispatch_committed`. No lifetime unit is
+    # runner failed before attempting a provider turn. No lifetime unit is
     # billed, so a ticket hammered by environment faults cannot be walked to
     # the latch without ever doing agent work.
     {:ok, state} = run(%Orchestrator.State{}, 1 * (@window_ms + 1))
@@ -82,7 +82,7 @@ defmodule Aiur.Orchestrator.LifetimeDispatchBudget.LatchTest do
   @tag config: @enabled
   test "a prewarm-gate failure leaves the counter unchanged (acceptance class)" do
     # A prewarm-gate hold (#1404) parks the ticket before the runner starts —
-    # the dispatch never reaches `send_dispatch_committed`, so it bills no
+    # the dispatch never attempts a provider turn, so it bills no
     # lifetime unit even across repeated holds.
     {:ok, state} = run(%Orchestrator.State{}, 1 * (@window_ms + 1))
     assert {:ok, 0} = DispatchBudgetStore.lifetime(@issue_id)

@@ -5,9 +5,12 @@ defmodule Aiur.OrchestratorStatusCliReasonsTest do
 
   import ExUnit.CaptureIO
 
+  alias Aiur.Orchestrator.StatusCLI.PausedReservations
+
   alias Aiur.{Config, DispatchBudgetStore, Issue}
   alias Aiur.GitHub.CiReadiness
   alias Aiur.Orchestrator.State
+  alias Aiur.TicketLedger.Reasons
 
   alias Aiur.Orchestrator.ControlCLI.TestFixture
 
@@ -47,6 +50,17 @@ defmodule Aiur.OrchestratorStatusCliReasonsTest do
     assert absent =~ "are not being recorded"
   end
 
+  test "status shows a paused CI worker's queue reason after rebuilding fleet rows", %{orchestrator: pid} do
+    issue = %Issue{id: "issue-32", identifier: "repo#32", state: "ci-wait", title: "Waiting in the merge queue", labels: ["agent:ci-wait"]}
+    assert :ok = Reasons.replace_ci(issue.identifier, ["merge-queued"])
+    paused = running_entry(issue.id, issue.identifier, :paused) |> Map.put(:issue, issue)
+    :sys.replace_state(pid, fn state -> %{state | running: %{issue.id => paused}} end)
+
+    output = capture_io(fn -> AgentControlCLI.status() end)
+    assert output =~ "agent:ci-wait,agent:merge-queued"
+    assert output =~ "status=in_progress"
+  end
+
   test "status distinguishes paused reasons and names dependency blockers", %{orchestrator: pid} do
     dependency = %Issue{
       id: "issue-99",
@@ -75,13 +89,15 @@ defmodule Aiur.OrchestratorStatusCliReasonsTest do
     assert output =~ "blocked_by=repo#12"
   end
 
-  test "status prints a persisted CI reason label exactly", %{orchestrator: pid} do
+  test "status prints the ledger reason next to the rework label", %{orchestrator: pid} do
     issue = %Issue{
       id: "issue-ci",
       identifier: "repo#ci",
-      state: "ci-wait",
-      labels: ["agent:ci-wait", "agent:ci-red"]
+      state: "rework",
+      labels: ["agent:rework"]
     }
+
+    assert :ok = Reasons.replace_ci(issue.identifier, ["ci-red"])
 
     paused =
       running_entry("issue-ci", "repo#ci", :paused)
@@ -92,7 +108,7 @@ defmodule Aiur.OrchestratorStatusCliReasonsTest do
     output = capture_io(fn -> AgentControlCLI.status() end)
 
     assert output =~ "repo#ci"
-    assert output =~ "agent:ci-wait,agent:ci-red"
+    assert output =~ "agent:rework,agent:ci-red"
   end
 
   test "status names a blocking Command dispatch decline", %{orchestrator: pid} do
@@ -122,6 +138,7 @@ defmodule Aiur.OrchestratorStatusCliReasonsTest do
       dispatch_authorization: :denied,
       dispatch_authorization_actor: "its-applekid",
       dispatch_authorization_source: "label_applier",
+      dispatch_authorization_label_event_id: "123",
       dispatch_authorization_reason: :label_applier_not_allowed
     }
 
@@ -130,7 +147,7 @@ defmodule Aiur.OrchestratorStatusCliReasonsTest do
     output = capture_io(fn -> AgentControlCLI.status() end)
 
     assert output =~ "dispatch_decline=unauthorized"
-    assert output =~ "dispatch_authorization=denied actor=its-applekid reason=label_applier_not_allowed"
+    assert output =~ "dispatch_authorization=denied source=label_applier actor=its-applekid label_event_id=123 reason=label_applier_not_allowed"
   end
 
   test "status renders a stale revalidation dispatch decline without failing", %{orchestrator: pid} do
@@ -164,6 +181,21 @@ defmodule Aiur.OrchestratorStatusCliReasonsTest do
     assert output =~ "SUPERVISION 1/2 — Aiur.Events.IdGenerator DOWN (last termination: :killed)"
     refute output =~ "SUPERVISION 2/2 healthy"
     assert output =~ "__AIUR_CONTROL_EXIT__:1"
+  end
+
+  test "status prints paused reservation summary without emitting attention" do
+    output =
+      capture_io(fn ->
+        PausedReservations.print(%{
+          count: 2,
+          oldest_age_seconds: nil,
+          oldest_dated_age_seconds: 3_601,
+          unknown_age_count: 1
+        })
+      end)
+
+    assert output =~ "PAUSED RESERVATIONS 2 oldest_age=unknown (1 unknown age; oldest dated 3601s)"
+    refute_received {:alert, _}
   end
 
   test "status prints healthy and unavailable supervision states" do

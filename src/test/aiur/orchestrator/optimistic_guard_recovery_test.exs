@@ -173,6 +173,32 @@ defmodule Aiur.Orchestrator.OptimisticGuardRecoveryTest do
     assert row["status"] == "running"
   end
 
+  test "a park whose blocker is closed without merging is released to rework (#8751)", %{opts: opts} do
+    state = parked_attempt(opts)
+
+    observation = fn _records, now, _opts ->
+      %{
+        "10" => %{confirmed?: true, observed_at_ms: now, issue_open?: false, state_reason: :not_planned, pr_merged: false},
+        dependents: %{"11" => issue("11", "rework", ["agent:parked", "agent:rework"])}
+      }
+    end
+
+    opts =
+      Keyword.put(opts, :observe, observation)
+      |> Keyword.put(:update_state_fun, fn id, target, expected ->
+        send(self(), {:state_update, id, target, expected})
+        :ok
+      end)
+      |> Keyword.put(:remove_marker_fun, fn id, marker ->
+        send(self(), {:marker_remove, id, marker})
+        :ok
+      end)
+
+    OptimisticGuardEffects.reconcile(state, opts)
+    assert_received {:state_update, "11", "rework", "rework"}
+    assert_received {:marker_remove, "11", "agent:parked"}
+  end
+
   defp parked_attempt(opts) do
     state = OptimisticGuardEffects.execute(%State{}, @park, opts)
     assert parked_attempt?()

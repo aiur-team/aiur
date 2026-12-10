@@ -2,7 +2,7 @@
 # Server side: Aiur.ControlCall.Project. Only flag-given values count (no AIUR_PROJECT default).
 
 # Commands whose RPC carries `aiur_project_join`. Keep in step with @project_scoped in project.ex.
-AIUR_PROJECT_COMMANDS=" queue lane epic feature units build-orders analytics set "
+AIUR_PROJECT_COMMANDS=" queue lane epic feature units build-orders workflows analytics set take release park pause resume redispatch --todo message ticket "
 
 # @cli-reference aiur --project OWNER/REPO | Targets one project on a multi-project gateway; see [Choosing a project](#choosing-a-project). | aiur --gateway nook queue show --project o/b
 aiur_b64() { printf '%s' "$1" | base64 | tr -d '\n'; }
@@ -24,8 +24,7 @@ aiur_cwd_repo() {
 # Appends the project keywords to the variable named $1: explicit `project:`, else (local only) the cwd
 # `project_hint:`. Not run in a subshell: it sets AIUR_PROJECT_WRAP, which is what makes a local call wrap.
 aiur_project_join() {
-  local -n _opts="$1"
-  local kw="" hint
+  local opts_before="${!1}" kw="" hint
   if [ -n "${AIUR_PROJECT:-}" ]; then
     kw="project: Base.decode64!(\"$(aiur_b64 "$AIUR_PROJECT")\")"
   elif [ -z "${AIUR_REMOTE_INSTANCE:-}" ] && hint="$(aiur_cwd_repo)" && [ -n "$hint" ]; then
@@ -33,7 +32,19 @@ aiur_project_join() {
   fi
   [ -n "$kw" ] || return 0
   AIUR_PROJECT_WRAP=1
-  _opts="${_opts}${_opts:+, }${kw}"
+  printf -v "$1" '%s' "${opts_before}${opts_before:+, }${kw}"
+}
+
+# Ticket IDs are ambiguous even when the caller has no repository hint.
+aiur_ticket_project_join() {
+  AIUR_PROJECT_WRAP=1
+  aiur_project_join "$1"
+}
+
+aiur_ticket_rpc() {
+  local call="$1" args="$2" project_opts=""
+  aiur_ticket_project_join project_opts
+  run_control_rpc "Aiur.AgentControlCLI.${call}(${args}${project_opts:+, $project_opts})"
 }
 
 # A local call that carries project keywords (AIUR_PROJECT_WRAP, set by aiur_project_join) goes through
@@ -55,6 +66,16 @@ aiur_project_args() {
   local seen=0 value="" rest=() cmd="" word
   while [ "$#" -gt 0 ]; do
     word="$1"
+    # Everything from the message's first operand onward belongs to its parser.
+    if [ "$cmd" = message ] && [[ "$word" != --project && "$word" != --project=* ]]; then
+      rest+=("$@")
+      break
+    fi
+    if [ "$cmd" = ticket ] && [ "${rest[1]:-}" = assign ] && [ "$#" -ge 2 ]; then
+      case "$word" in
+        --reason|--to|--as) rest+=("$1" "$2"); shift 2; continue ;;
+      esac
+    fi
     if [ "$word" = "--project" ] || [[ "$word" == --project=* ]]; then
       if [ -n "$cmd" ] && [[ "$AIUR_PROJECT_COMMANDS" != *" $cmd "* ]]; then rest+=("$word"); shift; continue; fi
       if [ "$word" = "--project" ]; then value="${2:-}"; shift; else value="${word#*=}"; fi
@@ -74,6 +95,12 @@ aiur_project_args() {
     if [[ "$AIUR_PROJECT_COMMANDS" != *" $cmd "* ]]; then
       echo "aiur: ${cmd:-this command} is gateway-scoped or not project-aware yet; --project does not apply" >&2
       return 64
+    fi
+    if [ "$cmd" = ticket ]; then
+      case "${rest[1]:-}" in
+        owner|assign|find|create|update) ;;
+        *) echo "aiur: ticket ${rest[1]:-} does not accept --project" >&2; return 64 ;;
+      esac
     fi
     export AIUR_PROJECT
   fi
