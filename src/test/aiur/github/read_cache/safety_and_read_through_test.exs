@@ -155,17 +155,17 @@ defmodule Aiur.GitHub.ReadCache.SafetyAndReadThroughTest do
 
     test "a read that starts while a write is in flight is retired by that write" do
       # GitHub may apply the write at any point before it answers, so a read that
-      # left after the write did can still carry pre-write state. The sleeps put
-      # the read's start strictly after the write's start; a marker stamped at
-      # write start would leave "pre-write" served for the full TTL.
+      # left after the write did can still carry pre-write state. Waiting for the
+      # millisecond clock to tick puts the read's start strictly after the
+      # write's start; a marker stamped at write start would leave "pre-write"
+      # served for the full TTL. A marker equal to the deposit still retires it.
       read = graphql("issue_relationships", safe_document(2073))
       write = %{method: :patch, url: "https://api.github.com/repos/aiur-team/aiur/issues/2073", body: %{}}
 
       assert {:ok, %{status: 200}} =
                ReadCache.through(write, fn ->
-                 Process.sleep(25)
+                 await_next_millisecond()
                  assert {:ok, _read} = ReadCache.through(read, fn -> {:ok, %{status: 200, body: "pre-write"}} end)
-                 Process.sleep(25)
                  {:ok, %{status: 200, body: %{}}}
                end)
 
@@ -295,5 +295,10 @@ defmodule Aiur.GitHub.ReadCache.SafetyAndReadThroughTest do
     for {key, response, deposited_at} <- :ets.tab2list(table) do
       :ets.insert(table, {key, response, deposited_at - ms})
     end
+  end
+
+  # Spin, not sleep: the cache stamps with System.monotonic_time(:millisecond).
+  defp await_next_millisecond(start \\ System.monotonic_time(:millisecond)) do
+    if System.monotonic_time(:millisecond) == start, do: await_next_millisecond(start)
   end
 end
