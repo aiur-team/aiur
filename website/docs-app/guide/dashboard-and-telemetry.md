@@ -105,9 +105,7 @@ Tickets closed as not planned are hidden by default. Choose **Not planned** in t
 
 ### Build timeline range
 
-On the build timeline, Day, Week and Month set the visible range; − and + step
-through 1–30 days. The span is kept in the link. List and Build order hide the
-range controls; Timeline and Gantt restore them.
+On the build timeline, Day, Week and Month set the visible range; − and + step through 1–30 days. The span is kept in the link. List and Build order hide the range controls; Timeline and Gantt restore them.
 
 In List view, **List shows** switches between Tickets, Features, Lanes and Priority. The selection is kept in the `list` link parameter. Bare `/build` opens List with Priority, so both are omitted; `?view=graph` opens the timeline and `?view=gantt` the Gantt chart. A bookmark with `list=epics` still opens the Lanes list.
 
