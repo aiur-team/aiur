@@ -116,6 +116,17 @@ Use HTTPS or localhost for microphone access. See
 [Executor voice setup](/reference/configuration-voice#executor-voice-prototype-setup)
 for provider configuration, credentials and ElevenLabs client-tool setup.
 
+## Voice history
+
+`/voice/history` (linked from `/voice`) lists past voice conversations: start
+time, target, duration, end reason, turns and draft outcomes. Add
+`?target=executor` or `?target=<ticket>` for one target. A row opens the full
+stored transcript, never a summary. Context blocks start collapsed, each draft
+shows its final outcome, and a record kind the page does not know shows as its
+raw JSON line. A last record cut off by a crash is noted, not shown. If the
+store cannot be read, the page says **Voice history unavailable** instead of
+showing an empty list.
+
 ## Live conversation context
 
 The reusable voice session receives worker notes, Commands and phase/PR
