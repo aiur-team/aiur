@@ -215,8 +215,8 @@ and how long ago Aiur last saw it. When the observation expires, the footer
 shows **Status unknown** with the last-seen age. The footer sits above the
 bottom navigation on phones.
 
-The circle button on the right expands the footer into a panel of about 38% of the
-viewport (at most 360px; half the screen on a phone). Press the button again or
+The circle button on the right expands the footer into a panel of about 56% of the
+viewport (at most 520px; half the screen on a phone). Press the button again or
 Esc to collapse it. Each browser remembers whether the panel was open.
 
 The expanded status header shows the harness and CLI version, transcript read
@@ -235,8 +235,13 @@ resolve them. If one source is unavailable, the others still appear.
 their type, state, age, and latest message when available. The panel reports
 when the harness cannot provide a roster.
 
-The footer also shows recent events and the conversation. **Open full history**
-opens the complete conversation page, with paging and event filters.
+The panel is a chat: status, blockers, background agents and recent events sit
+in a narrow rail, and the conversation fills the rest. Your messages and the
+Executor's replies are bubbles with author and time; commands and tool calls are
+quiet rows with collapsed output. The message field stays below the thread.
+
+**Open full history** opens the complete conversation page, with paging and event
+filters.
 
 Attach with `aiur executor-attach --harness claude` or
 `aiur executor-attach --harness codex`; until then the panel shows that command.

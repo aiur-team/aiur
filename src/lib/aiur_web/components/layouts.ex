@@ -222,6 +222,8 @@ defmodule AiurWeb.Layouts do
                 this.toggle.setAttribute("aria-expanded", String(open));
                 this.toggle.setAttribute("aria-label", open ? "Collapse Executor panel" : "Expand Executor panel");
                 this.panel.hidden = !open;
+                var thread = open && this.panel.querySelector("#executor-footer-entries");
+                if (thread) thread.scrollTop = thread.scrollHeight;
                 if (remember) { try { window.localStorage.setItem("aiur-executor-footer", open ? "open" : "closed"); } catch (_error) {} }
               },
               destroyed: function () { document.removeEventListener("keydown", this.onKey); }
@@ -376,7 +378,7 @@ defmodule AiurWeb.Layouts do
           });
         </script>
         <link rel="stylesheet" href="/aiur-style/tokens.css" /><link rel="stylesheet" href="/aiur-style/css/focus.css" />
-        <link rel="stylesheet" href="/aiur-style/css/button.css" />
+        <link rel="stylesheet" href="/aiur-style/css/button.css" /><link rel="stylesheet" href="/aiur-style/css/chat.css" />
         <link rel="stylesheet" href="/aiur-style/css/dashboard-button.css" />
         <link rel="stylesheet" href="/aiur-style/css/dashboard-shell.css" />
         <link rel="stylesheet" href="/dashboard.css" />
