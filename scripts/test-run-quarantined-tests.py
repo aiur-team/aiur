@@ -91,6 +91,19 @@ class QuarantinedTestSelectionTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "matches 1 test\\(s\\) in its module and 2 suite-wide"):
             self.select(("Aiur.FixtureTest", "outside"))
 
+    def test_top_level_module_is_accepted_and_non_alias_is_rejected(self):
+        with tempfile.TemporaryDirectory() as root:
+            tests = Path(root) / "test"
+            tests.mkdir()
+            (tests / "engine_test.exs").write_text('defmodule AiurEngineTest do\n  test "exports" do\n  end\nend\n')
+            path = Path(root) / "quarantine.txt"
+            path.write_text("AiurEngineTest\texports\t#1\t2026-12-31\n")
+            self.assertEqual(RUNNER.selectors(tests, RUNNER.entries(path, today=date(2026, 12, 20))), ["test/engine_test.exs:2"])
+            for module in ("aiur_engine_test", "Aiur.lower", "Aiur..Test"):
+                path.write_text(f"{module}\texports\t#1\t2026-12-31\n")
+                with self.assertRaisesRegex(ValueError, "invalid quarantine entry"):
+                    RUNNER.entries(path, today=date(2026, 12, 20))
+
     def test_module_wildcard_selects_every_test(self):
         self.assertEqual(self.select(("Aiur.FixtureTest", "*")), ["test/fixture_test.exs:12", "test/fixture_test.exs:5", "test/fixture_test.exs:9"])
 

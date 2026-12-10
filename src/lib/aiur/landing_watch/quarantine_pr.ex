@@ -106,9 +106,12 @@ defmodule Aiur.LandingWatch.QuarantinePR do
 
         line = Enum.join(fields, "\t")
 
-        if listed?(contents, identity),
-          do: {:error, :already_quarantined},
-          else: {:ok, TestQuarantine.insert_sorted(contents, line)}
+        cond do
+          listed?(contents, identity) -> {:error, :already_quarantined}
+          # Never open a PR whose entry the CI list parsers would reject.
+          module != "BrowserSpec" and match?({:error, _}, TestQuarantine.parse(line)) -> {:error, {:invalid_quarantine_entry, line}}
+          true -> {:ok, TestQuarantine.insert_sorted(contents, line)}
+        end
 
       _ ->
         {:error, :invalid_quarantine_identity}

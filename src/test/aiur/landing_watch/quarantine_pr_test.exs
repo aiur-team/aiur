@@ -317,6 +317,32 @@ defmodule Aiur.LandingWatch.QuarantinePRTest do
     refute_received {:request, :patch, _, _}
   end
 
+  test "a top-level test module gets an entry both list parsers accept (#8885)" do
+    expiry = Date.add(Date.utc_today(), 2)
+    root = tests_root()
+    File.write!(Path.join(root, "aiur_engine_test.exs"), "defmodule AiurEngineTest do\n  test \"engine exports the effective setting\", do: :ok\nend\n")
+
+    assert {:ok, contents} =
+             QuarantinePR.entry("AiurEngineTest :: engine exports the effective setting", 8884, "", expiry, root)
+
+    assert {:ok, [%{module: "AiurEngineTest", name: "engine exports the effective setting"}]} =
+             Aiur.TestQuarantine.parse(contents)
+  end
+
+  test "open/3 refuses an entry the list parser rejects and writes nothing to GitHub" do
+    parent = self()
+
+    assert {:error, {:invalid_quarantine_entry, "lowercase_module_test\t*\t#4786\t" <> _}} =
+             QuarantinePR.open(
+               %{identity: "lowercase_module_test :: some test", observations: []},
+               4786,
+               opts(parent, &response/2, fn -> {:ok, "# Existing entries\n"} end)
+             )
+
+    refute_received {:request, :post, _, _}
+    refute_received {:request, :patch, _, _}
+  end
+
   test "open/3 checks name uniqueness in the injected tests root, not the real suite" do
     parent = self()
     root = tests_root()
