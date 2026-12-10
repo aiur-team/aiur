@@ -17,7 +17,7 @@
 .converse-status[data-state="error"] ~ .converse-notice { color: var(--aiur-color-blocking-ink); }
 
 .converse-meta { color: var(--aiur-color-muted-app); font: 0.74rem/1.4 var(--aiur-font-mono); }
-.converse-gaps { padding: 10px 12px; border: 1px dashed var(--aiur-color-line-strong); border-radius: 10px; color: var(--aiur-color-muted-app); font-size: 0.82rem; }
+.converse-gaps { padding: 10px 12px; border: 1px solid var(--aiur-color-line); border-radius: 10px; color: var(--aiur-color-muted-app); font-size: 0.82rem; }
 
 .converse-panel h3 { margin: 4px 0 0; color: var(--aiur-color-muted); font: 700 0.68rem/1.2 var(--aiur-font-mono); letter-spacing: 0.06em; text-transform: uppercase; }
 .converse-panel [data-converse-turns] { max-height: 40vh; overflow-y: auto; }

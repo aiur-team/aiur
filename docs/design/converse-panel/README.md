@@ -18,7 +18,7 @@ and `src/priv/static/voice-converse.js` are built from it.
 - **Status.** One mono status line with a state dot: grey idle or ended, blue
   while listening, thinking or speaking, purple while consulting the agent, red
   on error or reconnect. Provider, cost and minutes left, and the consult wait,
-  sit under it in small mono text. Context gaps are a dashed note.
+  sit under it in small mono text. Context gaps are a note with a solid hairline border (the dashboard forbids dashed borders).
 - **Controls.** `aiur-button--dashboard` for Start and Retry;
   `aiur-button--dashboard aiur-button--ghost` for End, Refresh briefing,
   Resume microphone and Close Converse.
