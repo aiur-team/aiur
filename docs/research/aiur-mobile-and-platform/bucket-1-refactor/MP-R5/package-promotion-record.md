@@ -1,7 +1,7 @@
 # Voice package promotion record
 
-MP-R5-C3-T01 (#3456), checked 2026-11-27 at
-`2923466a76af031c18ad15279435617c2f47d892`.
+MP-R5-C3-T01 (#3456), first checked 2026-11-27 and rechecked 2026-12-09 on
+main at `0fd30d870bfd2492f613b9db37af3ac9d7ae917f`.
 
 **NO-GO for physical extraction.** MP-R5 remains complete at C1 + C2 + C4,
 as the ticket's stop rule specifies. This record does not implement the
@@ -18,10 +18,16 @@ but does not waive the promotion test.
 
 The required first promotion did not happen: #3478 was re-scoped to in-tree
 harness repairs. Its [scorecard](../MP-R7/plan.md#c4-t03-in-tree-recheck-2026-11-21)
-still says no-go. #3480 records the separate-package release check as
-[deferred](../MP-R7/chunks.md), because there is no `aiur_harness` application.
-Its supplied commit `fe3fc522a63d7ff1fa8ac1dc05dd508d8794b02a` is an ancestor
-of this checkout, so missing integration is not the cause.
+still says no-go. #3480 closed through #8194, which checks that every
+registered adapter loads from the assembled `aiur` OTP release
+([chunks](../MP-R7/chunks.md)). That check covers in-tree adapters, not an
+`aiur_harness` package.
+
+Since 2026-12-02, `src/mix.exs` also takes `aiur_backends`,
+`aiur_agent_runner`, `aiur_orchestration` and `voice_converse` as path
+dependencies. These are standalone-consumption packages. None has a
+promotion record that passes the five criteria; the GitHub access
+[record](../MP-R1/github-access/promotion-record.md) is also no-go.
 
 | Promotion criterion | Current evidence | Result |
 | --- | --- | --- |
@@ -55,7 +61,7 @@ or explicitly revises that prerequisite. Score all five voice criteria with
 release references, a boundary census in both directions, and independent
 test evidence. Repairing today's exemptions alone does not establish two
 consecutive releases. Do not mark physical extraction complete on the basis
-of this record or the harness deferral.
+of this record or the in-tree adapter release check.
 
 Once promotion is permitted, move the remaining provider modules and tests,
 including the newer capability provider. Remove core references to the
