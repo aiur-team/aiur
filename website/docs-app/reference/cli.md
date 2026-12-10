@@ -70,7 +70,7 @@ Inspect and start [workflows](../concepts/workflows) on the running daemon using
 | --- | --- | --- |
 | `aiur workflows list` | List validated workflow types. | `aiur workflows list` |
 | `aiur workflows instances` | List workflow instances with their current stages. | `aiur workflows instances` |
-| `aiur workflows start <type> <ticket-id> [--skip <stages>]` | Start a workflow on an existing ticket, skipping optional stages listed with commas. | `aiur workflows start request-ladder 123 --skip mock` |
+| `aiur workflows start <type> <ticket-id> [--skip <stages>] [--review final\|stages]` | Start a workflow on an existing ticket, skipping optional stages listed with commas. `--review final` lets the Executor judge earlier product gates; the default `stages` keeps every gate with the requester. | `aiur workflows start request-ladder 123 --review final` |
 | `aiur workflows show <ticket-id>` | Inspect the pinned definition and stage history. | `aiur workflows show 123` |
 
 ## Experiments
