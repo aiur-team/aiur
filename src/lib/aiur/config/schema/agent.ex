@@ -111,6 +111,9 @@ defmodule Aiur.Config.Schema.Agent do
     field(:max_retry_attempts, :integer, default: 3)
     # @config-reference config-configuration-agent-00 agent.max_retry_backoff_ms | integer | 300000 | Retry backoff ceiling in milliseconds. |
     field(:max_retry_backoff_ms, :integer, default: 300_000)
+    # credo:disable-for-next-line Credo.Check.Readability.MaxLineLength
+    # @config-reference config-configuration-agent-00 agent.reserved_slots | map | `%{}` | Slots held for tickets carrying a label, as `label: count`. While a dispatchable ticket carries the label and fewer than `count` agents with it are running, that many slots go to no other ticket; the next such ticket takes the first free one. Labels match case-insensitively. A ticket held back this way waits as `reserved_slot`. |
+    field(:reserved_slots, :map, default: %{})
     # Provider settings use registry names; built-in schemas remain typed views.
     # New backends need no embed; map paths: scripts/check-config-docs.py.
     # credo:disable-for-next-line Credo.Check.Readability.MaxLineLength
@@ -346,6 +349,7 @@ defmodule Aiur.Config.Schema.Agent do
         :max_turns,
         :max_retry_attempts,
         :max_retry_backoff_ms,
+        :reserved_slots,
         :backend_configs,
         :routing,
         :accounts,

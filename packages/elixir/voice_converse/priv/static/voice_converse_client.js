@@ -397,14 +397,14 @@ export class VoiceConverseClient {
   renderDraft(frame) {
     if (!this.draftContainer) return;
     const card = this.view.createElement("article");
-    card.className = "draft-card";
+    card.className = "draft-card aiur-card";
     const text = this.view.createElement("p");
     text.textContent = frame.status === "unknown"
       ? `${frame.text} (delivery is uncertain; the agent may still receive it)`
       : frame.text;
-    const confirm = this.button("Confirm");
-    const discard = this.button(frame.status === "unknown" ? "Clear" : "Discard");
-    const edit = this.button("Edit");
+    const confirm = this.button("Confirm", "aiur-button");
+    const discard = this.button(frame.status === "unknown" ? "Clear" : "Discard", "aiur-button aiur-button--ghost");
+    const edit = this.button("Edit", "aiur-button aiur-button--ghost");
     let editedText = null;
     let sent = false;
     confirm.addEventListener("click", () => {
@@ -431,16 +431,20 @@ export class VoiceConverseClient {
       edit.disabled = true;
       editor.focus();
     });
-    if (frame.status === "unknown") card.append(text, discard);
-    else card.append(text, edit, confirm, discard);
+    const actions = this.view.createElement("div");
+    actions.className = "aiur-card__actions";
+    if (frame.status === "unknown") actions.append(discard);
+    else actions.append(edit, confirm, discard);
+    card.append(text, actions);
     this.drafts.get(frame.draft_id)?.remove();
     this.drafts.set(frame.draft_id, card);
     this.draftContainer.append(card);
   }
 
-  button(label) {
+  button(label, className) {
     const button = this.view.createElement("button");
     button.type = "button";
+    button.className = className;
     button.textContent = label;
     return button;
   }

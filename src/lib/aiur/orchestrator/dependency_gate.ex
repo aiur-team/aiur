@@ -5,9 +5,10 @@ defmodule Aiur.Orchestrator.DependencyGate do
   alias Aiur.BuildQueue.Hints
   alias Aiur.{Config, Issue, StartTrigger}
   alias Aiur.GitHub.Tracker
-  alias Aiur.Orchestrator.ConfirmedBlockers
+  alias Aiur.Orchestrator.{ConfirmedBlockers, DispatchPolicy}
   alias Aiur.Orchestrator.DispatchPolicy.IssueStates
   alias Aiur.StartTrigger.{Evidence, ProgressStore}
+  alias Aiur.WorkflowEngine.StageRelease
 
   @spec verdicts(Issue.t(), MapSet.t()) :: [{map(), StartTrigger.verdict()}]
   def verdicts(issue, terminal_states) do
@@ -40,9 +41,49 @@ defmodule Aiur.Orchestrator.DependencyGate do
 
   defp evaluated_edges(_issue, _terminal_states), do: []
 
-  @doc "Returns native edges governed by the plan, excluding local declarations."
+  @doc """
+  Returns native edges governed by the plan, excluding local declarations.
+
+  A ticket whose workflow instance has a ready or running work stage has none: that stage's own
+  `needs` are met, so an open parent does not hold it (#8848).
+  """
   @spec planned_blockers(Issue.t()) :: [map()]
-  def planned_blockers(%Issue{blocked_by: blockers} = issue) when is_list(blockers) do
+  def planned_blockers(%Issue{} = issue) do
+    if StageRelease.lookup(issue.id), do: [], else: native_blockers(issue)
+  end
+
+  def planned_blockers(_issue), do: []
+
+  @doc "The workflow stages that let `issue` dispatch past open `blocked_by` parents, with those parents; nil when no parent is released."
+  @spec stage_release(Issue.t()) :: map() | nil
+  def stage_release(%Issue{} = issue) do
+    terminal_states = DispatchPolicy.terminal_state_set()
+
+    with %{} = release <- StageRelease.lookup(issue.id),
+         [_ | _] = open <- for(blocker <- native_blockers(issue), not terminal_blocker?(blocker, terminal_states), do: blocker[:identifier] || blocker[:id]) do
+      Map.merge(release, %{reason: :workflow_stage_ready, open_parents: open})
+    else
+      _ -> nil
+    end
+  end
+
+  @doc "Log suffix naming the workflow stages that released `issue` past open parents; empty otherwise."
+  @spec describe_stage_release(Issue.t()) :: String.t()
+  def describe_stage_release(issue) do
+    case stage_release(issue) do
+      nil -> ""
+      %{stages: stages, open_parents: parents} -> " workflow_stage_release=#{Enum.map_join(stages, ",", & &1["stage"])} open_parents=#{Enum.join(parents, ",")}"
+    end
+  end
+
+  defp terminal_blocker?(%{state: state}, terminal_states) when is_binary(state) do
+    state = state |> String.trim() |> String.downcase()
+    state == "not_planned" or IssueStates.terminal_issue_state?(state, terminal_states)
+  end
+
+  defp terminal_blocker?(_blocker, _terminal_states), do: false
+
+  defp native_blockers(%Issue{blocked_by: blockers} = issue) when is_list(blockers) do
     ticket = issue.identifier || issue.id
     confirmed = DeclaredBlockers.confirmed(ticket)
 
@@ -52,7 +93,7 @@ defmodule Aiur.Orchestrator.DependencyGate do
     end)
   end
 
-  def planned_blockers(_issue), do: []
+  defp native_blockers(_issue), do: []
 
   @spec cached_issue(Issue.t(), Issue.t() | nil) :: Issue.t()
   def cached_issue(issue, fallback \\ nil) do

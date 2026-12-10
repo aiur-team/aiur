@@ -251,8 +251,12 @@ A provider with several logins (Claude `×2`) lists every one of them. The
 provider heading reads **worst N% left**, the lowest value any login reports.
 
 Each login gets one bar per window, with its own % left and reset, and a caption
-naming the account, window, freshness and age of its reading. The sidebar meters
-show the same bars.
+naming the account, window, freshness and age of its reading.
+
+When no read login
+reports a five-hour window, the provider has none and its five-hour bars are left
+out; the weekly bars stay. The sidebar meters show the same bars, each across the
+full width with its % left and caption underneath.
 
 A login with no reading in any window draws one **unknown** line after the
 others: **usage not readable** with the failure in its tooltip, or **not
@@ -289,6 +293,9 @@ Socket loss lasting at least 500 ms shows “Daemon unreachable” and stops the
 live glows. While the socket is open but the fleet snapshot is unread, the
 footer reads “Daemon up · unread” with the age of the last good reading.
 
+A live daemon shows as a small green dot beside the aiur logo, not as footer
+text; hover the dot for the full reading. Other states keep their footer label.
+
 A source that a GitHub budget hold delays is named in the footer with the age of
 its last read, for example “history held 2m”. Hover the footer for the full
 sentence.
@@ -297,7 +304,7 @@ Before the first timeline load finishes, the footer shows the last daemon state
 the server read, with its age, and refreshes it every 5 seconds from the
 daemon's own check.
 
-A recent reading can show “Daemon live · <1m ago”; a reading 30 seconds old or
+A recent live reading lights the logo dot; a reading 30 seconds old or
 older shows “Daemon stale” with its age and the dot turned off. It reads
 “Daemon status unknown” only when no daemon state has been observed yet.
 

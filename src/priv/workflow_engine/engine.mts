@@ -2,7 +2,7 @@ import {createHash, randomUUID} from "node:crypto";
 import {isDeepStrictEqual} from "node:util";
 import {canReturnTo, downstream, Invalid, returnTargets, upstream, validate} from "./definition.mts";
 import type {FastLane} from "./expedite.mts";
-import type {Definition, Stage} from "./definition.mts";
+import type {Definition, Gate, Stage} from "./definition.mts";
 import {artifacts, duration, finished} from "./timing.mts";
 import type {Artifact, RequestRef} from "./timing.mts";
 import {revise, skipSet, takeContext} from "./revision.mts";
@@ -30,7 +30,9 @@ export type Attempt = {
   earlier_rounds?: Round[];
   plans?: Plan[];
   output?: unknown;
+  verdict?: Verdict;
 };
+type Verdict = {outcome: "approve" | "return"; return_to?: string; rationale?: string};
 type EventKind = "entered" | "exited" | "wait.started" | "wait.ended" | "review.round" | "deploy" | "verify" | "artifacts.captured";
 type Event = {
   kind: EventKind; attempt: string; stage: string; lane: string; round: number; status: string; at: string;
@@ -50,7 +52,11 @@ export type Instance = {
   interpretation?: string | null;
   skipped?: string[];
   request_context?: ContextEntry[];
+  review?: Review;
+  reviewers?: Record<string, Reviewer>;
 };
+export type Review = "stages" | "final";
+export type Reviewer = "requester" | "agent";
 export type Answer = {
   command_id: string; action_id: string; outcome: "approve" | "return"; accepted_at: string;
   feedback?: Feedback; return_to?: string | null;
@@ -64,14 +70,41 @@ export type Operation =
   | {op: "bind"; attempt: string; command_id: string}
   | {op: "answer"; attempt: string; answer: Answer};
 
-export function start(ticket: Ticket, value: unknown, now: string, skip: unknown = []): Instance {
+export function start(ticket: Ticket, value: unknown, now: string, skip: unknown = [], review: unknown = "stages"): Instance {
   const definition = validate(value);
+  if (review !== "stages" && review !== "final") throw new Invalid("review must be stages or final");
   const revision = createHash("sha256").update(JSON.stringify(definition)).digest("hex");
   const instance: Instance = {version: 1, ticket, definition, revision, attempts: [], current: {}, events: []};
   const skipped = skipSet(definition, skip);
   if (skipped.size) instance.skipped = definition.stages.filter(stage => skipped.has(stage.id)).map(stage => stage.id);
+  instance.review = review;
+  instance.reviewers = reviewers(definition, skipped, review);
   schedule(instance, now);
   return instance;
+}
+
+/**
+ * Pins who judges each gate. In `final` mode a `product` gate with a later human-required gate goes to the Executor.
+ * The last gate, and every gate with a spend, security or publication basis, stays with the requester.
+ */
+function reviewers(definition: Definition, skipped: Set<string>, review: Review): Record<string, Reviewer> {
+  const gates = definition.stages.filter(stage => stage.gate && !skipped.has(stage.id));
+  const pinned: Record<string, Reviewer> = {};
+  for (const stage of gates) {
+    const later = downstream(definition, stage.id);
+    // Delegate only when a human-required gate still follows, so final mode always ends with the requester.
+    const humanLater = gates.some(other => later.has(other.id) && other.gate!.authority === "human_required");
+    const delegated = review === "final" && stage.gate!.authority_basis === "product" && humanLater;
+    pinned[stage.id] = stage.gate!.authority === "supervisor_allowed" || delegated ? "agent" : "requester";
+  }
+  return pinned;
+}
+
+/** The gate as this instance raises it: a gate pinned to the agent becomes Executor-answerable. */
+export function effectiveGate(instance: Instance, stage: Stage): Gate | undefined {
+  if (!stage.gate || instance.reviewers?.[stage.id] !== "agent" || stage.gate.authority === "supervisor_allowed") return stage.gate;
+  const {authority_basis: _basis, ...gate} = stage.gate;
+  return {...gate, authority: "supervisor_allowed"};
 }
 
 export {finished};
@@ -164,11 +197,15 @@ function applyAnswer(instance: Instance, attempt: Attempt, answer: Answer, now: 
   }
   attempt.action_id = answer.action_id;
   attempt.wait_ended_at = answer.accepted_at;
-  if (answer.outcome === "approve") exit(instance, attempt, "completed", now);
-  else if (answer.outcome === "return") {
+  const rationale = typeof answer.feedback?.rationale === "string" && answer.feedback.rationale ? {rationale: answer.feedback.rationale} : {};
+  if (answer.outcome === "approve") {
+    attempt.verdict = {outcome: "approve", ...rationale};
+    exit(instance, attempt, "completed", now);
+  } else if (answer.outcome === "return") {
     const targets = liveTargets(instance, instance.definition.stages.find(stage => stage.id === attempt.stage)!);
     const target = answer.return_to ?? targets[0];
     if (!targets.includes(target)) throw new Invalid("the verdict names a stage this gate cannot return to");
+    attempt.verdict = {outcome: "return", return_to: target, ...rationale};
     const source: ReturnSource = {stage: attempt.stage, attempt: attempt.id, by: "command_gate", command_id: answer.command_id, action_id: answer.action_id};
     returnTo(instance, attempt, target, answer.feedback, source, now);
   } else throw new Invalid("unrecognized Command outcome");
@@ -198,6 +235,22 @@ function claim(attempt: Attempt, token: string | undefined, now: string) {
   if (token && (!activeLease || token !== attempt.lease?.token)) throw new Invalid("attempt lease has expired or changed");
   attempt.lease = {token: token ?? randomUUID(), expires_at: new Date(Date.parse(now) + 300_000).toISOString()};
   attempt.status = "running";
+}
+
+/** What a gate's reviewer needs: the current output of every earlier work stage and the verdicts given so far. */
+export function gateEvidence(instance: Instance, stage: Stage) {
+  const before = upstream(instance.definition, stage.id);
+  const stages = instance.definition.stages
+    .filter(item => item.work && before.has(item.id))
+    .map(item => current(instance, item.id))
+    .filter(attempt => attempt?.status === "completed")
+    .map(attempt => ({stage: attempt!.stage, round: attempt!.round, output: attempt!.output ?? null, artifacts: attempt!.artifacts ?? []}));
+  const verdicts = instance.attempts
+    // Only this gate's and earlier gates' verdicts: they cannot change while this gate waits.
+    .filter(attempt => attempt.verdict && (attempt.stage === stage.id || before.has(attempt.stage)))
+    .slice(-earlierRoundLimit)
+    .map(({stage, round, verdict, command_id}) => ({stage, round, ...verdict, command_id}));
+  return {stages, verdicts};
 }
 
 export function change(instance: Instance, operation: Operation, now: string): Instance {

@@ -225,6 +225,9 @@ test("uses the shared style in both themes with no serious axe issues or 360 px 
   await expect(page.locator("h1")).toHaveCSS("font-family", /Bungee/);
   await expect(page.locator("body")).toHaveCSS("font-family", /Space Grotesk/);
   await expect(page.locator(".status-line")).toHaveCSS("font-family", /JetBrains Mono/);
+  // The controls come from the shared aiur-style component CSS, not page-local copies.
+  await expect(page.getByRole("button", { name: "Start", exact: true })).toHaveCSS("border-top-left-radius", "999px");
+  await expect(page.locator("#state-indicator")).toHaveCSS("background-image", /radial-gradient/);
 
   for (const [colorScheme, background] of [["light", "rgb(231, 214, 178)"], ["dark", "rgb(22, 23, 26)"]]) {
     await page.emulateMedia({ colorScheme });

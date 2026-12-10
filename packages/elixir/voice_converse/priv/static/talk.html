@@ -7,6 +7,10 @@
     <title>Voice conversation</title>
     <link rel="stylesheet" href="/aiur-style/tokens.css">
     <link rel="stylesheet" href="/aiur-style/fonts.css">
+    <link rel="stylesheet" href="/aiur-style/css/button.css">
+    <link rel="stylesheet" href="/aiur-style/css/orb.css">
+    <link rel="stylesheet" href="/aiur-style/css/chat.css">
+    <link rel="stylesheet" href="/aiur-style/css/card.css">
     <link rel="stylesheet" href="/talk.css">
   </head>
   <body>
@@ -17,7 +21,7 @@
       </header>
 
       <section class="conversation-body" aria-label="Conversation">
-        <div id="state-indicator" class="state-indicator" data-state="connecting" aria-hidden="true">Ready</div>
+        <div id="state-indicator" class="aiur-orb state-indicator" data-state="idle" aria-hidden="true">Ready</div>
         <p id="user-transcript" class="user-transcript" aria-live="polite"></p>
         <p id="assistant-text" class="assistant-text" aria-live="polite"></p>
         <div id="draft-cards" class="draft-cards" role="region" aria-label="Drafts"></div>
@@ -33,25 +37,27 @@
       </section>
 
       <nav class="mode-switch" aria-label="Conversation mode">
-        <button type="button" data-mode="voice" aria-pressed="true">Voice</button>
-        <button type="button" data-mode="text" aria-pressed="false">Text only</button>
+        <button type="button" class="aiur-button aiur-button--tool" data-mode="voice" aria-pressed="true">Voice</button>
+        <button type="button" class="aiur-button aiur-button--tool" data-mode="text" aria-pressed="false">Text only</button>
       </nav>
 
       <section id="voice-controls" class="controls" aria-label="Voice controls">
-        <button id="start" class="primary" type="button">Start</button>
-        <button id="mute" type="button" aria-pressed="false" disabled>Mute</button>
-        <button id="end" type="button" disabled>End</button>
+        <button id="start" class="aiur-button" type="button">Start</button>
+        <button id="mute" class="aiur-button aiur-button--ghost" type="button" aria-pressed="false" disabled>Mute</button>
+        <button id="end" class="aiur-button aiur-button--danger" type="button" disabled>End</button>
       </section>
 
       <section id="text-controls" class="text-controls" aria-label="Text controls" hidden>
-        <button id="start-text" class="primary" type="button">Start text conversation</button>
-        <button id="end-text" type="button" disabled>End</button>
-        <form id="text-form">
-          <label for="message-input">Message</label>
-          <textarea id="message-input" rows="3" autocomplete="off"></textarea>
-          <button class="primary" type="submit">Send</button>
+        <form id="text-form" class="aiur-composer">
+          <label class="visually-hidden" for="message-input">Message</label>
+          <textarea id="message-input" class="aiur-composer__input" rows="2" autocomplete="off" placeholder="Message"></textarea>
+          <button class="aiur-button" type="submit">Send</button>
         </form>
-        <label class="speak-toggle"><input id="speak-replies" type="checkbox"> Speak replies</label>
+        <div class="text-bar">
+          <label class="speak-toggle"><input id="speak-replies" type="checkbox"> Speak replies</label>
+          <button id="start-text" class="aiur-button" type="button">Start text conversation</button>
+          <button id="end-text" class="aiur-button aiur-button--ghost" type="button" disabled>End</button>
+        </div>
       </section>
 
       <audio id="assistant-audio" autoplay playsinline></audio>

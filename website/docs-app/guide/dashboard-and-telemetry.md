@@ -496,4 +496,4 @@ The daemon records intervals between successful dispatch observations;
 transitions between polls have poll-cadence precision.
 ## Models
 
-The **Models** view lists configured routes in dispatch order, their accounts, usage windows, resets and freshness. Missing meter data stays unknown. It also shows routes held by missing credentials, capacity reserve or provider limits. See the [Models API](/apis/models) for JSON details.
+The dashboard has no Models page; `/models` redirects to the Build page. Provider usage is in the [Build usage strip](/concepts/build-history#usage-strip). The [Models API](/apis/models) returns routes in dispatch order, with accounts, usage windows, resets, freshness and dispatch status.

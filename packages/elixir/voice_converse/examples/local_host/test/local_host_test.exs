@@ -83,7 +83,8 @@ defmodule LocalHostTest do
     for {asset, mime} <- [
           {"tokens.css", "text/css"},
           {"fonts.css", "text/css"},
-          {"fonts/Bungee-Regular.woff2", "font/woff2"}
+          {"fonts/Bungee-Regular.woff2", "font/woff2"},
+          {"css/orb.css", "text/css"}
         ] do
       response =
         LocalHost.Router.call(

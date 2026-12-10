@@ -1,5 +1,5 @@
 import {Invalid} from "./definition.mts";
-import {change, checkExpedite, finished, liveTargets, start} from "./engine.mts";
+import {change, checkExpedite, effectiveGate, finished, gateEvidence, liveTargets, start} from "./engine.mts";
 import {expedite, ineligible, pullRequestRejection} from "./expedite.mts";
 import type {PullRequest} from "./expedite.mts";
 import type {Instance, Operation, Ticket, Answer} from "./engine.mts";
@@ -50,8 +50,11 @@ function summary(instance: Instance) {
   const active = instance.attempts.filter(attempt => instance.current[attempt.stage] === attempt.id && !attempt.exited_at);
   return {
     ticket: instance.ticket, workflow: instance.definition.id, revision: instance.revision,
-    finished: finished(instance), skipped: instance.skipped ?? [],
-    current: active.map(({id, stage, lane, round, status}) => ({attempt: id, stage, lane, round, status})),
+    finished: finished(instance), skipped: instance.skipped ?? [], review: instance.review ?? "stages",
+    current: active.map(({id, stage, lane, round, status}) => {
+      const route = instance.definition.stages.find(item => item.id === stage)?.route;
+      return {attempt: id, stage, lane, round, status, ...(route ? {route} : {})};
+    }),
   };
 }
 
@@ -97,11 +100,13 @@ export class WorkflowService {
         });
         if (existing) {
           if (existing.definition.id !== request.type) throw new Unavailable("workflow_exists");
+          // Start never changes an instance, so a different review mode is refused rather than ignored.
+          if (request.review !== undefined && request.review !== (existing.review ?? "stages")) throw new Unavailable("workflow_exists");
           return publicInstance(existing);
         }
         if (request.type === expedite.id) throw new Invalid("expedite starts through the ticket dispatcher");
         const source = request.type === requestLadder.id ? requestLadder : await definition(definitions, request.type, parse);
-        const instance = start(ticket, source, new Date().toISOString(), request.skip ?? []);
+        const instance = start(ticket, source, new Date().toISOString(), request.skip ?? [], request.review ?? "stages");
         if (request.request_ref !== undefined) {
           const ref = requestRef(request.request_ref);
           const at = await this.host("request_time", ref) as string | null;
@@ -233,7 +238,7 @@ export class WorkflowService {
           op = {op: "answer", attempt: id, answer};
         } else {
           const stage = instance.definition.stages.find(item => item.id === attempt.stage)!;
-          const request = {ticket: instance.ticket, attempt, gate: stage.gate, targets: liveTargets(instance, stage)};
+          const request = {ticket: instance.ticket, attempt, gate: effectiveGate(instance, stage), targets: liveTargets(instance, stage), evidence: gateEvidence(instance, stage)};
           const command_id = await this.host("request", request) as string;
           op = {op: "bind", attempt: id, command_id};
         }

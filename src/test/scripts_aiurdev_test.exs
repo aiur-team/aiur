@@ -226,15 +226,19 @@ defmodule ScriptsAiurdevTest do
     File.mkdir_p!(lock)
     on_exit(fn -> Aiur.TestCleanup.rm_rf!(lock) end)
 
-    {out, 0} =
-      run_shim(["status"], [
-        {"AIUR_REPO_ROOT", root},
-        {"AIUR_MISE_BIN", mise},
-        {"TMUX", nil}
-      ])
+    # executor-wait already bypasses the lock on the integration branch; keep
+    # this explicit guard so a future classification change cannot regress it.
+    for command <- ["status", "executor-wait"] do
+      {out, 0} =
+        run_shim([command], [
+          {"AIUR_REPO_ROOT", root},
+          {"AIUR_MISE_BIN", mise},
+          {"TMUX", nil}
+        ])
 
-    assert out =~ "ENGINE_ARGS: status"
-    refute out =~ "waiting for aiurdev rebuild lock"
+      assert out =~ "ENGINE_ARGS: #{command}"
+      refute out =~ "waiting for aiurdev rebuild lock"
+    end
   end
 
   test "control commands retry once when the ready release changes before rpc" do

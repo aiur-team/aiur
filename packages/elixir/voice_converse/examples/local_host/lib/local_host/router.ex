@@ -6,7 +6,7 @@ defmodule LocalHost.Router do
   @style Plug.Static.init(
            at: "/aiur-style",
            from: {:voice_converse, "priv/static/aiur-style"},
-           only: ~w(tokens.css fonts.css fonts)
+           only: ~w(tokens.css fonts.css fonts css)
          )
   @impl true
   def init(opts), do: opts

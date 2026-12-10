@@ -27,6 +27,7 @@ defmodule Aiur.Orchestrator.Reconciler.BeforeRunRetry do
   # and a GitHub marker, then it waits for its inputs to change (#8828).
   def record(entry, :paused, %{failure: %{deterministic: true} = failure}, _now_ms) do
     previous = Map.get(entry, :before_run_retry, %{})
+    skill_paths = PreflightBlock.skill_paths(entry)
 
     retry = %{
       failures: Map.get(previous, :failures, 0) + 1,
@@ -35,7 +36,8 @@ defmodule Aiur.Orchestrator.Reconciler.BeforeRunRetry do
       output_tail: failure.output_tail,
       retry_at_ms: nil,
       deterministic: true,
-      fingerprint: PreflightBlock.fingerprint(entry),
+      skill_paths: skill_paths,
+      fingerprint: PreflightBlock.fingerprint(entry, skill_paths),
       alerted?: Map.get(previous, :alerted?, false),
       command_id: Map.get(previous, :command_id),
       command_answered?: Map.get(previous, :command_answered?, false)
@@ -124,7 +126,7 @@ defmodule Aiur.Orchestrator.Reconciler.BeforeRunRetry do
 
   # Holds off a resend until the runner reports back.
   defp hold_after_resume(entry, %{deterministic: true} = retry, _now_ms),
-    do: Map.merge(retry, %{fingerprint: PreflightBlock.fingerprint(entry), command_answered?: PreflightBlock.answered?(retry)})
+    do: Map.merge(retry, %{fingerprint: PreflightBlock.fingerprint(entry, Map.get(retry, :skill_paths, [])), command_answered?: PreflightBlock.answered?(retry)})
 
   defp hold_after_resume(_entry, retry, now_ms) do
     retry

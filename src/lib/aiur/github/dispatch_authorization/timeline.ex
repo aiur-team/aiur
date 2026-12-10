@@ -51,6 +51,27 @@ defmodule Aiur.GitHub.DispatchAuthorization.Timeline do
   @spec max_response_bytes() :: pos_integer()
   def max_response_bytes, do: @max_timeline_response_bytes
 
+  @doc "Reads an issue's timeline with the configured credential, keeping the cache current."
+  @spec read(Issue.t(), String.t()) :: {:ok, [map()]} | {:error, term()}
+  def read(issue, caller) do
+    with {:ok, {owner, repo}} <- Access.parse_repo(),
+         {:ok, token} <- Access.require_token() do
+      request = fn req -> Access.default_request_fun(Map.put(req, :caller, caller)) end
+
+      case fetch(request, token, owner, repo, issue, []) do
+        {:ok, events, etag, single_page?, size, pages} ->
+          TimelineCache.put(owner, repo, issue.id, etag, events, single_page?, size, pages)
+          {:ok, events}
+
+        {:reused, events} ->
+          {:ok, events}
+
+        {:error, _reason} = error ->
+          error
+      end
+    end
+  end
+
   @spec fetch((map() -> term()), String.t(), String.t(), String.t(), Issue.t(), keyword()) :: term()
   def fetch(request_fun, token, owner, repo, issue, opts) do
     if TimelineCache.refused?(owner, repo, issue.id) do

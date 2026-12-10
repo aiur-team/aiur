@@ -273,6 +273,14 @@ defmodule Aiur.Events.Catalog.SystemEntries do
     {"system.tracker.auth_preflight_failed", "orchestration"},
     # aiur/orchestrator/dispatcher/holds_and_alerts.ex
     {"system.tracker.auth_preflight_failed.resolved", "orchestration"},
+    # aiur/orchestrator/state_label_gate.ex
+    {"system.tracker.state_label_preflight_failed", "orchestration"},
+    # aiur/orchestrator/state_label_gate.ex
+    {"system.tracker.state_label_preflight_failed.resolved", "orchestration"},
+    # aiur/orchestrator/state_label_gate.ex
+    {"system.tracker.state_labels_missing", "orchestration"},
+    # aiur/orchestrator/state_label_gate.ex
+    {"system.tracker.state_labels_missing.resolved", "orchestration"},
     # aiur/usage/alerts.ex
     {"system.usage.*.low", "executor-attention"},
     # aiur/usage/alerts.ex
