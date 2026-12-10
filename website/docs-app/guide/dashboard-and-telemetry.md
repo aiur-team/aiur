@@ -121,7 +121,11 @@ Rows follow [`feature_order`](../reference/configuration-build-order.md). The **
 
 An [epic](../concepts/build-orders.md) that holds features gets its own merged/total row; its features follow, indented, in the epic's order, and a shared ticket counts once. Epics sort by their first feature's `feature_order` position, then creation; features no epic lists come last under **No epic**. Clicking one focuses the timeline on its features.
 
-The Lanes list counts matching tickets per lane, including feature-owned ones, so totals overlap, and each row keeps the lane's stored colour. Priority (`list=priority`) lists the build queue sets in dispatch rank order, with done/total progress (a dash when unknown) and Held or the set kind. On a writable dashboard, drag a row, press Alt+↑ or Alt+↓ on a focused row, or use its ↑ and ↓ buttons to move it one place; the move is the same mutation as [`aiur queue order`](../reference/cli-operations.md), and the list then shows the order the queue stored. A read-only dashboard shows the order without move controls.
+The Lanes list counts matching tickets per lane, including feature-owned ones, so totals overlap, and each row keeps the lane's stored colour.
+
+Priority (`list=priority`) lists the build queue sets in dispatch rank order, with done/total progress (a dash when unknown) and Held or the set kind.
+
+On a writable dashboard, drag a row onto another row's place, or press Alt+↑ or Alt+↓ on a focused row, or use its ↑ and ↓ buttons to move it one place. The move is the same mutation as [`aiur queue order`](../reference/cli-operations.md), and the list then shows the order the queue stored. A read-only dashboard shows the order without move controls.
 
 Sort is remaining, then name. The caption row shows the data age and counts unmatched tickets. Planned pack tickets without area labels are excluded; incomplete history or labels stay unknown. With no matches, see [`lanes`](../reference/configuration-build-order.md#lanes).
 
