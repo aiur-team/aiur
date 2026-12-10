@@ -8,6 +8,7 @@ defmodule AiurWeb.Build.QueueOrder do
 
   import Phoenix.Component, only: [assign: 3]
   import Phoenix.LiveView, only: [push_event: 3, start_async: 3]
+  alias Aiur.BuildOrder.ProgressRenderer
   alias Aiur.BuildQueue
   alias AiurWeb.{Build.Payload, EndpointConfig}
 
@@ -71,7 +72,7 @@ defmodule AiurWeb.Build.QueueOrder do
       sets =
         show.queues
         |> Enum.sort_by(&{&1.set_rank, &1.queue_id})
-        |> Enum.map(&%{name: &1.name, kind: &1.kind, held: &1.held, completed: count(&1.progress, :completed), total: count(&1.progress, :total)})
+        |> Enum.map(&%{name: &1.name, kind: &1.kind, held: &1.held, completed: completed(&1.progress), total: &1.progress[:total]})
 
       %{state: "ok", sets: sets}
     else
@@ -79,7 +80,17 @@ defmodule AiurWeb.Build.QueueOrder do
     end
   end
 
-  # Unknown progress stays nil; the page shows a dash, never a zero.
-  defp count(%{} = progress, key), do: Map.get(progress, key)
-  defp count(_progress, _key), do: nil
+  # The queue reading becomes the RootSummary progress contract; a count the renderer cannot
+  # resolve stays nil, so the page shows a dash, never a zero.
+  defp completed(progress) do
+    completion =
+      ProgressRenderer.json(%{
+        progress: progress[:percent],
+        progress_resolution: progress[:resolution],
+        progress_resolved_count: progress[:resolved],
+        member_count: progress[:total]
+      })
+
+    if completion["progress"], do: progress[:completed]
+  end
 end

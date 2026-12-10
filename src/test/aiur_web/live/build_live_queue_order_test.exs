@@ -13,11 +13,15 @@ defmodule AiurWeb.BuildLiveQueueOrderTest do
   defp set(id, name, rank, progress), do: %{queue_id: id, name: name, set_rank: rank, kind: :list, held: false, progress: progress}
 
   # Stored out of rank order, so a reply that skipped the sort would list "later" first.
-  defp show(queues \\ [set("q-0001", "later", 1, %{completed: nil, total: 3}), set("q-0000", "first", 0, %{completed: 2, total: 4})]),
+  @unresolved %{completed: nil, resolved: 0, total: 3, percent: nil, resolution: :unresolved}
+  @resolved %{completed: 2, resolved: 4, total: 4, percent: 50, resolution: :resolved}
+  defp show(queues \\ [set("q-0001", "later", 1, @unresolved), set("q-0000", "first", 0, @resolved)]),
     do: fn -> %{status: :running, queues: queues} end
 
   test "queue-sets lists sets in rank order and keeps unknown progress nil" do
-    EndpointStubs.put(build_queue_show_fun: show())
+    # "torn" claims a resolved reading over half its members; ProgressRenderer fails it closed.
+    torn = set("q-0002", "torn", 2, %{completed: 1, resolved: 2, total: 4, percent: 25, resolution: :resolved})
+    EndpointStubs.put(build_queue_show_fun: show([set("q-0001", "later", 1, @unresolved), torn, set("q-0000", "first", 0, @resolved)]))
     view = open_view()
     render_hook(view, "queue-sets", %{})
 
@@ -25,7 +29,8 @@ defmodule AiurWeb.BuildLiveQueueOrderTest do
       "state" => "ok",
       "sets" => [
         %{"name" => "first", "kind" => "list", "held" => false, "completed" => 2, "total" => 4},
-        %{"name" => "later", "completed" => nil, "total" => 3}
+        %{"name" => "later", "completed" => nil, "total" => 3},
+        %{"name" => "torn", "completed" => nil, "total" => 4}
       ]
     })
   end
