@@ -5,7 +5,9 @@ defmodule Aiur.SupervisionHealth do
   The expected children are supplied from `Aiur.Application.child_specs/1`, so
   the monitor cannot silently drift from the supervisor it observes. Dynamic
   supervisors intentionally contribute their own supervisor process, not each
-  runtime child: dynamic children have no fixed expected set.
+  runtime child: dynamic children have no fixed expected set. A `:temporary`
+  child that exited `:normal` is finished, not missing; one that crashed stays
+  DOWN with its last termination.
   """
 
   use GenServer
@@ -38,7 +40,7 @@ defmodule Aiur.SupervisionHealth do
 
   @spec check(Supervisor.supervisor(), [Supervisor.child_spec()], map()) :: snapshot()
   def check(supervisor, specs, last_terminations \\ %{}) when is_list(specs) and is_map(last_terminations) do
-    tree = Tree.expected(supervisor, Enum.map(specs, &Tree.child_id/1))
+    tree = Tree.expected(supervisor, Enum.map(specs, &Tree.child_id/1), Tree.temporary_ids(specs))
     {expected, missing} = Tree.check(supervisor, tree, [], last_terminations)
     %{expected: expected, healthy: expected - length(missing), missing: missing}
   end
@@ -119,7 +121,7 @@ defmodule Aiur.SupervisionHealth do
   end
 
   defp ensure_tree(%{tree: nil, supervisor: supervisor, specs: specs} = state) do
-    %{state | tree: Tree.expected(supervisor, Enum.map(specs, &Tree.child_id/1))}
+    %{state | tree: Tree.expected(supervisor, Enum.map(specs, &Tree.child_id/1), Tree.temporary_ids(specs))}
   end
 
   defp ensure_tree(state), do: state

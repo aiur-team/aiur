@@ -153,6 +153,74 @@ defmodule Aiur.SupervisionHealthTest do
     assert {:ok, %{healthy: 0, missing: [%{id: Worker}]}} = SupervisionHealth.status(health)
   end
 
+  test "a temporary task that exited normally is finished, not missing" do
+    test_pid = self()
+    spec = Supervisor.child_spec({Task, fn -> one_shot(test_pid) end}, id: :one_shot, restart: :temporary)
+    {:ok, supervisor} = Supervisor.start_link([spec], strategy: :one_for_one)
+    on_exit(fn -> stop_supervisor(supervisor) end)
+
+    {:ok, health} = start_health(supervisor, [spec])
+    assert {:ok, %{expected: 1, healthy: 1}} = SupervisionHealth.status(health)
+
+    finish_one_shot(:ok)
+    send(health, :check)
+
+    assert {:ok, %{expected: 1, healthy: 1, missing: []}} = SupervisionHealth.status(health)
+    # Never observed alive (it finished before the monitor's first check): also not missing.
+    assert %{expected: 1, healthy: 1, missing: []} = SupervisionHealth.check(supervisor, [spec])
+  end
+
+  test "a temporary task that crashed stays missing with its reason" do
+    test_pid = self()
+    spec = Supervisor.child_spec({Task, fn -> one_shot(test_pid) end}, id: :one_shot, restart: :temporary)
+    {:ok, supervisor} = Supervisor.start_link([spec], strategy: :one_for_one)
+    on_exit(fn -> stop_supervisor(supervisor) end)
+
+    {:ok, health} = start_health(supervisor, [spec])
+    assert {:ok, %{healthy: 1}} = SupervisionHealth.status(health)
+
+    finish_one_shot(:boom)
+    send(health, :check)
+
+    assert {:ok, %{expected: 1, healthy: 0, missing: [%{id: :one_shot, reason: :boom}]}} = SupervisionHealth.status(health)
+  end
+
+  test "a permanent child that is down stays missing" do
+    specs = [{Worker, name: Worker}]
+    {:ok, supervisor} = Supervisor.start_link(specs, strategy: :one_for_one)
+    on_exit(fn -> stop_supervisor(supervisor) end)
+
+    assert :ok = Supervisor.terminate_child(supervisor, Worker)
+    assert %{expected: 1, healthy: 0, missing: [%{id: Worker}]} = SupervisionHealth.check(supervisor, specs, %{[Worker] => :normal})
+  end
+
+  defp one_shot(test_pid) do
+    send(test_pid, {:one_shot_started, self()})
+
+    receive do
+      :ok -> :ok
+      reason -> exit(reason)
+    end
+  end
+
+  defp finish_one_shot(how) do
+    assert_receive {:one_shot_started, pid}, 2_000
+    ref = Process.monitor(pid)
+    send(pid, how)
+    assert_receive {:DOWN, ^ref, :process, ^pid, _reason}, 2_000
+  end
+
+  defp start_health(supervisor, specs) do
+    SupervisionHealth.start_link(
+      name: nil,
+      supervisor: supervisor,
+      expected_children: specs,
+      check_interval: 60_000,
+      restart_grace: 60_000,
+      alert_fun: fn _snapshot, _missing -> :ok end
+    )
+  end
+
   defp stop_supervisor(supervisor) do
     if Process.alive?(supervisor) do
       try do
