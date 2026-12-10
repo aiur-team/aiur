@@ -149,6 +149,86 @@ defmodule Aiur.Orchestrator.OrphanReleaseRetryTest do
     refute_received {:write, "human-review"}
   end
 
+  # #6108: the Executor moved an approved ticket to rework; a restart must not route it back to ci-wait.
+  test "restart keeps a rework label written after the standing approval" do
+    now = DateTime.utc_now()
+    opts = approved_restart_opts(approval(DateTime.add(now, -3600, :second)), {:ok, [rework_labeled(DateTime.add(now, -7200, :second)), rework_labeled(now)]})
+
+    {_released, [%Issue{state: "rework"}]} = StartupClaimReconciler.reconcile(%State{}, [issue()], opts)
+
+    assert_received {:write, "rework"}
+    refute_received {:write, "ci-wait"}
+  end
+
+  test "restart routes to ci-wait when a new approval follows the rework label" do
+    now = DateTime.utc_now()
+
+    opts =
+      approved_restart_opts(
+        approval(now),
+        {:ok,
+         [rework_labeled(DateTime.add(now, -3600, :second)), %{"event" => "labeled", "label" => %{"name" => "agent:in-progress"}, "created_at" => DateTime.to_iso8601(DateTime.add(now, 60, :second))}]}
+      )
+
+    {_released, [%Issue{state: "ci-wait"}]} = StartupClaimReconciler.reconcile(%State{}, [issue()], opts)
+
+    assert_received {:write, "ci-wait"}
+    refute_received {:write, "rework"}
+  end
+
+  test "an unreadable rework label history defers the release instead of guessing" do
+    opts = approved_restart_opts(approval(DateTime.utc_now()), {:error, :timeline_unavailable})
+
+    {released, [%Issue{state: "in-progress"}]} = StartupClaimReconciler.reconcile(%State{}, [issue()], opts)
+
+    refute_received {:write, _target}
+    assert released.startup_claim_reconciliation_failures["3710"].attempts == 0
+  end
+
+  # A timeline GitHub will never serve must not strand the approved orphan in-progress.
+  for reason <- [:resource_refused, :timeline_page_limit_exceeded, {:timeline_truncated, 20}] do
+    test "a permanently refused timeline #{inspect(reason)} releases on the approval" do
+      opts = approved_restart_opts(approval(DateTime.utc_now()), {:error, unquote(Macro.escape(reason))})
+
+      {released, [%Issue{state: "ci-wait"}]} = StartupClaimReconciler.reconcile(%State{}, [issue()], opts)
+
+      assert_received {:write, "ci-wait"}
+      assert released.orphaned_claim_since == %{}
+    end
+  end
+
+  test "unreadable reviews let a recorded rework label win" do
+    opts =
+      Keyword.put(approved_restart_opts(approval(DateTime.utc_now()), {:ok, [rework_labeled(DateTime.utc_now())]}), :reviews_fetcher, fn 42 ->
+        # Routing reads the approval; the later timestamp read fails.
+        if Process.put(:reviews_read, true), do: {:error, :unavailable}, else: {:ok, [approval(DateTime.utc_now())]}
+      end)
+
+    {_released, [%Issue{state: "rework"}]} = StartupClaimReconciler.reconcile(%State{}, [issue()], opts)
+
+    assert_received {:write, "rework"}
+  end
+
+  defp approved_restart_opts(approval, timeline) do
+    Keyword.merge(opts(),
+      open_pr_fetcher: fn _ -> {:ok, %{"number" => 42}} end,
+      pr_fetcher: fn 42 -> {:ok, %{"number" => 42, "mergeable" => true, "head" => %{"sha" => "head"}}} end,
+      unresolved_threads_fetcher: fn _ -> {:ok, []} end,
+      reviews_fetcher: fn 42 -> {:ok, [approval]} end,
+      pull_request_approval_fetcher: fn 42 -> {:ok, {"head", "head"}} end,
+      timeline_fun: fn %Issue{identifier: "3710"} -> timeline end,
+      update_issue_state_fun: fn "3710", target, "in-progress" ->
+        send(self(), {:write, target})
+        :ok
+      end
+    )
+  end
+
+  defp rework_labeled(at), do: %{"event" => "labeled", "label" => %{"name" => "agent:rework"}, "created_at" => DateTime.to_iso8601(at)}
+
+  defp approval(submitted_at),
+    do: %{"state" => "APPROVED", "commit_id" => "head", "submitted_at" => DateTime.to_iso8601(submitted_at), "user" => %{"login" => "reviewer"}, authoritative: true}
+
   for reason <- [
         {:github, :local_hold, %{reason: {:aiur, :locally_held, %{reason: :shared_budget, reset_at: 100}}}},
         {:aiur, :locally_held, %{reason: :shared_budget, reset_at: 100}},

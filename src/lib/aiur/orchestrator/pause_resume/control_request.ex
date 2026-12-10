@@ -9,11 +9,11 @@ defmodule Aiur.Orchestrator.PauseResume.ControlRequest do
   alias Aiur.Orchestrator.ControlLifecycle
   alias Aiur.Orchestrator.ControlLifecycleStore
   alias Aiur.Orchestrator.Dispatcher
-  alias Aiur.Orchestrator.DispatchPolicy
   alias Aiur.Orchestrator.OperatorMessages
   alias Aiur.Orchestrator.PauseResume
   alias Aiur.Orchestrator.PauseResume.Clocks
   alias Aiur.Orchestrator.PauseResume.PauseRequest
+  alias Aiur.Orchestrator.PauseResume.QueuedResumes
   alias Aiur.Orchestrator.PauseResume.WorkerControl
   alias Aiur.Orchestrator.Slots
   alias Aiur.Orchestrator.State
@@ -23,7 +23,7 @@ defmodule Aiur.Orchestrator.PauseResume.ControlRequest do
   @spec send_resume_control_message(State.t(), term(), term()) :: term()
   def send_resume_control_message(%State{} = state, running_entry, operator?) do
     if PauseRequest.legacy_control_entry?(running_entry) do
-      send_legacy_resume_control_message(state, running_entry, operator?)
+      QueuedResumes.resume_with_grant(state, running_entry, fn -> send_legacy_resume_control_message(state, running_entry, operator?) end)
     else
       requester = if operator?, do: :operator, else: :automatic
 
@@ -88,32 +88,23 @@ defmodule Aiur.Orchestrator.PauseResume.ControlRequest do
         not Slots.resume_fleet_slot_available?(state, running_entry) ->
           {{:error, capacity_reason(state, running_entry, requester)}, state}
 
-        not DispatchPolicy.state_slots_available?(Map.get(running_entry, :issue), state) ->
-          {{:error, {:state_concurrency_limit_reached, DispatchPolicy.normalize_issue_state(get_in(running_entry, [:issue, Access.key(:state)]))}}, state}
-
-        not Slots.resume_worker_slot_available?(state, Map.get(running_entry, :worker_host)) ->
+        not Slots.resume_worker_slot_available?(state, Map.get(running_entry, :worker_host), get_in(running_entry, [:issue, Access.key(:id)])) ->
           {{:error, :no_worker_capacity}, state}
 
         true ->
-          submit_control_request(
-            state,
-            running_entry,
-            Map.get(running_entry, :identifier),
-            :resume,
-            requester,
-            request_id
-          )
+          submit_resume_with_grant(state, running_entry, requester, request_id)
       end
     else
-      submit_control_request(
-        state,
-        running_entry,
-        Map.get(running_entry, :identifier),
-        :resume,
-        requester,
-        request_id
-      )
+      submit_resume(state, running_entry, requester, request_id)
     end
+  end
+
+  defp submit_resume_with_grant(state, entry, requester, request_id) do
+    QueuedResumes.resume_with_grant(state, entry, fn -> submit_resume(state, entry, requester, request_id) end)
+  end
+
+  defp submit_resume(state, entry, requester, request_id) do
+    submit_control_request(state, entry, Map.get(entry, :identifier), :resume, requester, request_id)
   end
 
   # Operators get the counter that refused; automatic callers match the bare atom.

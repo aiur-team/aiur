@@ -11,6 +11,7 @@ defmodule Aiur.Conversation.History do
   alias Aiur.AgentLog.PageReader
   alias Aiur.Conversation.{Anchors, HeadTable, HistoryAnchors, HistoryPage, HistoryReader, Ref}
   alias Aiur.LiveConversation
+  alias Aiur.Project.Context
   alias Aiur.SecretRedactor
 
   @type page :: %{
@@ -23,7 +24,7 @@ defmodule Aiur.Conversation.History do
           observed_at: DateTime.t()
         }
 
-  @spec resolve_worker(String.t(), String.t(), String.t()) :: {:ok, String.t()} | {:error, atom()} | {:error, :ambiguous_subject, [String.t()]}
+  @spec resolve_worker(String.t() | nil, String.t() | nil, String.t()) :: {:ok, String.t()} | {:error, atom()} | {:error, :ambiguous_subject, [String.t()]}
   defdelegate resolve_worker(owner, repository, identifier), to: Aiur.Conversation.SubjectIndex, as: :resolve
 
   @spec resolve_executor() :: {:ok, String.t()} | {:error, atom()}
@@ -45,9 +46,21 @@ defmodule Aiur.Conversation.History do
     principal!(opts)
 
     with {:ok, cursor, limit} <- HistoryPage.options(opts),
-         {:ok, snapshot} <- HistoryReader.snapshot(ref),
+         {:ok, snapshot} <- entry_snapshot(ref),
          {:ok, page} <- HistoryPage.read(snapshot, cursor, limit, opts) do
       {:ok, %{page | entries: Enum.map(page.entries, &mask_for(&1, opts))}}
+    end
+  end
+
+  # The journal supervisor writes machine-scoped entries, including while
+  # the dashboard or a workflow has selected a project.
+  defp entry_snapshot(ref) do
+    with {:error, :not_found} <- HistoryReader.snapshot(ref),
+         true <- not is_nil(Context.current_id()) do
+      Context.without(fn -> HistoryReader.snapshot(ref) end)
+    else
+      false -> {:error, :not_found}
+      result -> result
     end
   end
 

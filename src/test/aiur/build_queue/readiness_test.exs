@@ -131,6 +131,53 @@ defmodule Aiur.BuildQueue.ReadinessTest do
     assert hd(model.queues).waiting_reason == "GitHub dependencies unknown"
   end
 
+  test "a closed member with a blocker cache miss is not held on unknown blockers" do
+    queue = %Queue{id: "q-0001", name: "focus", kind: :list, root: nil, held: false, generation: 0, created_at: ~U[2026-10-15 00:00:00Z]}
+    item = %Item{issue_id: "11", queue_id: queue.id, position: 0, hold: nil, override: nil, promoted_at: nil, added_at: queue.created_at}
+    closed = %Observation{issue_id: "11", open?: false, labels: [], state_reason: "completed", pr: nil, observed_at_ms: 10_000}
+    tracker = Module.concat(__MODULE__, ClosedCacheMiss)
+
+    Code.compile_string("""
+    defmodule #{inspect(tracker)} do
+      def cached_blocked_by(_issue), do: {:error, :cache_miss}
+    end
+    """)
+
+    document = %{queues: [queue], items: [item], edges: [], latches: []}
+    assert ReadModel.cached_native_blockers(document, %{"11" => closed}, tracker, MapSet.new()) == %{}
+
+    model =
+      ReadModel.build(%{
+        status: :running,
+        clock: fn -> 10_000 end,
+        document: document,
+        settings: %Schema{build_queue: %Schema.BuildQueue{}, tracker: %Schema.Tracker{}, polling: %Schema.Polling{}},
+        projections: [%{issue_id: "11", state: :completed, verdict: :ready, reason: nil, rank: nil}],
+        observations: %{"11" => closed},
+        native_blockers: %{"11" => {:unknown, :blockers_not_observed}}
+      })
+
+    [projected] = hd(model.queues).items
+    assert projected.state == :completed
+    assert projected.prerequisites == []
+  end
+
+  test "a cache miss stays unknown without hydrating in the read model" do
+    tracker = Module.concat(__MODULE__, CacheMissWithRefresh)
+
+    Code.compile_string("""
+    defmodule #{inspect(tracker)} do
+      def cached_blocked_by(_issue), do: {:error, :cache_miss}
+      def hydrate_blocked_by(_issue), do: raise("read model must not hydrate blockers")
+    end
+    """)
+
+    queue = %Queue{id: "q-0001", name: "focus", kind: :list, root: nil, held: false, generation: 0, created_at: ~U[2026-10-15 00:00:00Z]}
+    item = %Item{issue_id: "11", queue_id: queue.id, position: 0, hold: nil, override: nil, promoted_at: nil, added_at: queue.created_at}
+
+    assert %{"11" => {:unknown, :blockers_not_observed}} = ReadModel.cached_native_blockers(%{queues: [queue], items: [item]}, %{}, tracker, MapSet.new(["closed"]))
+  end
+
   test "unknown GitHub blocker evidence does not permanently prevent starting" do
     projection = %{issue_id: "11", state: :ready, verdict: :ready}
     member = %Item{issue_id: "11", queue_id: "q", position: 0, hold: nil, override: nil, promoted_at: nil, added_at: ~U[2026-10-15 00:00:00Z]}

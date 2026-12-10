@@ -1,7 +1,6 @@
 defmodule Aiur.GitHub.BudgetSharedTest do
   use ExUnit.Case, async: false
 
-  alias Aiur.AgentGitHubGuard.AgentToken
   alias Aiur.GitHub.AgentBudgetCommand
   alias Aiur.GitHub.Budget
   alias Aiur.GitHub.Budget.Shared
@@ -70,11 +69,9 @@ defmodule Aiur.GitHub.BudgetSharedTest do
 
   test "agent hold reports broker unavailable when the broker bypasses", %{root: root} do
     budget_root = Path.join(root, "ledger")
-    token_path = Path.join(budget_root, "agent-token")
     previous_budget_root = Application.get_env(:aiur, :github_budget_dir)
     File.mkdir_p!(budget_root)
     Application.put_env(:aiur, :github_budget_dir, budget_root)
-    assert :ok = AgentToken.ensure(path: token_path, token: "agent-pat")
 
     on_exit(fn ->
       if previous_budget_root do
@@ -89,6 +86,7 @@ defmodule Aiur.GitHub.BudgetSharedTest do
     assert {:error, :github_budget_broker_unavailable} =
              AgentBudgetCommand.execute(
                ["hold", "--scope", "token", "--resource", "core", "--delay-ms", "1000"],
+               token: "agent-pat",
                python: nil
              )
   end
@@ -96,11 +94,9 @@ defmodule Aiur.GitHub.BudgetSharedTest do
   test "agent-side admissions retain separate workspace actors in the shared store" do
     root = Path.join(System.tmp_dir!(), "agent-budget-socket-#{System.unique_integer([:positive])}")
     budget_root = Path.join(root, "ledger")
-    token_path = Path.join(budget_root, "agent-token")
     previous_budget_root = Application.get_env(:aiur, :github_budget_dir)
     File.mkdir_p!(budget_root)
     Application.put_env(:aiur, :github_budget_dir, budget_root)
-    assert :ok = AgentToken.ensure(path: token_path, token: "agent-pat")
 
     on_exit(fn ->
       if previous_budget_root, do: Application.put_env(:aiur, :github_budget_dir, previous_budget_root), else: Application.delete_env(:aiur, :github_budget_dir)
@@ -128,6 +124,7 @@ defmodule Aiur.GitHub.BudgetSharedTest do
 
     shared_opts = [
       coordination_status_fun: fn -> %{available?: true, live_count: 2} end,
+      token: "agent-pat",
       github_budget_admit_fun: admit,
       acquire_command_fun: acquire_command,
       release_fun: fn _id, _key -> :ok end,

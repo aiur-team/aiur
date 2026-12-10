@@ -5,6 +5,8 @@ defmodule Aiur.AgentRunner.SessionLifecycle do
   alias Aiur.AgentRunner.MessageHandler
   alias Aiur.AgentRunner.ModelLabelRefresh
   alias Aiur.AgentRunner.PullToolInstallation
+  alias Aiur.AgentRunner.ReleaseDispatchProof
+  alias Aiur.AgentRunner.Session
   alias Aiur.AgentRunner.SessionContainment
   alias Aiur.AgentRunner.SessionDisplay
   alias Aiur.AgentRunner.SessionIdentity
@@ -50,6 +52,7 @@ defmodule Aiur.AgentRunner.SessionLifecycle do
       {:session_execution_info, issue_id,
        %{
          backend: session_backend_label(session),
+         route: execution_route(session),
          pull_tool_installed: Map.get(session, :pull_tool_installed, false),
          requested_model: Map.get(session, :model),
          effort: Map.get(session, :effort),
@@ -64,6 +67,19 @@ defmodule Aiur.AgentRunner.SessionLifecycle do
   end
 
   def report_session_execution(_recipient, _issue, _session, _skill_preload), do: :ok
+
+  defp execution_route(session) do
+    backend = session_backend_label(session)
+    model = Map.get(session, :model)
+    effort = Map.get(session, :effort)
+
+    case {model, effort} do
+      {nil, nil} -> backend
+      {nil, effort} -> "#{backend}::#{effort}"
+      {model, nil} -> "#{backend}:#{model}"
+      {model, effort} -> "#{backend}:#{model}:#{effort}"
+    end
+  end
 
   @doc false
   @spec run_session(Path.t(), Issue.t(), pid() | nil, keyword(), worker_host()) ::
@@ -179,26 +195,17 @@ defmodule Aiur.AgentRunner.SessionLifecycle do
          session_context,
          start_fun
        ) do
-    case start_with_telemetry(
-           workspace,
-           issue,
-           worker_host,
-           ownership,
-           session_context.session_opts,
-           start_fun,
-           codex_update_recipient
-         ) do
-      {:ok, session} ->
-        run_contained_session(
-          session,
-          workspace,
-          issue,
-          codex_update_recipient,
-          opts,
-          worker_host,
-          ownership,
-          session_context
-        )
+    Session.run(
+      fn -> start_session(workspace, issue, worker_host, ownership, session_context, start_fun, codex_update_recipient) end,
+      fn session -> run_contained_session(session, workspace, issue, codex_update_recipient, opts, worker_host, ownership, session_context) end,
+      fn session -> stop_session_with_ownership(session, ownership) end
+    )
+  end
+
+  defp start_session(workspace, issue, worker_host, ownership, session_context, start_fun, recipient) do
+    case start_with_telemetry(workspace, issue, worker_host, ownership, session_context.session_opts, start_fun, recipient) do
+      {:ok, _session} = started ->
+        started
 
       {:error, reason} = error ->
         cancel_pre_spawn_provider_expectation(ownership, reason)
@@ -220,6 +227,8 @@ defmodule Aiur.AgentRunner.SessionLifecycle do
        ) do
     case track_session_containment(ownership, session, worker_host) do
       :ok ->
+        ReleaseDispatchProof.record()
+
         Signal.lifecycle(issue.identifier, session_context.lifecycle_attempt_id, :agent_spinup, :end, %{
           operation_id: "session",
           backend: session_context.session_backend,
@@ -233,12 +242,10 @@ defmodule Aiur.AgentRunner.SessionLifecycle do
           codex_update_recipient,
           opts,
           worker_host,
-          ownership,
           session_context
         )
 
       {:error, _reason} = error ->
-        stop_session_with_ownership(session, ownership)
         error
     end
   end
@@ -250,7 +257,6 @@ defmodule Aiur.AgentRunner.SessionLifecycle do
          codex_update_recipient,
          opts,
          worker_host,
-         ownership,
          session_context
        ) do
     handle_opts = Keyword.get(opts, :session_handle_opts, [])
@@ -319,7 +325,6 @@ defmodule Aiur.AgentRunner.SessionLifecycle do
         :erlang.raise(kind, reason, __STACKTRACE__)
     after
       stop_display_tailer(display_tailer)
-      stop_session_with_ownership(session, ownership)
     end
   end
 

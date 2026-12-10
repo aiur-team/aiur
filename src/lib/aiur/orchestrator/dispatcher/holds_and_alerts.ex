@@ -12,11 +12,12 @@ defmodule Aiur.Orchestrator.Dispatcher.HoldsAndAlerts do
   alias Aiur.Orchestrator.Dispatcher.Candidates
   alias Aiur.Orchestrator.Dispatcher.Capacity
   alias Aiur.Orchestrator.Dispatcher.CapacityConstraints
+  alias Aiur.Orchestrator.Dispatcher.Selection
   alias Aiur.Orchestrator.DispatchOutcome
   alias Aiur.Orchestrator.DispatchPolicy
   alias Aiur.Orchestrator.IssueSync.AttentionSnapshot
   alias Aiur.Orchestrator.MachineGrant
-  alias Aiur.Orchestrator.State
+  alias Aiur.Orchestrator.{State, StatusReport}
   alias Aiur.Orchestrator.TrackerHealth
   alias Aiur.Signal
   alias Aiur.Tracker
@@ -62,7 +63,8 @@ defmodule Aiur.Orchestrator.Dispatcher.HoldsAndAlerts do
       when is_list(issues) and is_function(trigger_fun, 0) and is_list(opts) do
     # An answer may arrive during the tracker fetch; admission must read the current local hold.
     state = Candidates.refresh_blocked_ticket_ids(state, Keyword.get(opts, :decision_store, Commands.default_store()))
-    state = MachineGrant.report_demand(state, issues)
+    state = Selection.observe_candidates(state, issues)
+    state = MachineGrant.report_demand(state, Enum.reject(issues, &Selection.cooling_down?(state, &1)))
 
     # Constraints are re-sampled every tick, so a stale gate never lingers in
     # `status` after the condition clears.
@@ -79,7 +81,7 @@ defmodule Aiur.Orchestrator.Dispatcher.HoldsAndAlerts do
 
         # The candidate chain is asynchronous: judge its outcome when it ends
         # (#3683). An admission hold never starts it; `capacity_hold` names that.
-        chain_done = fn current, stop_reason -> DispatchOutcome.record(state, current, issues, log_fun, stop_reason) end
+        chain_done = fn current, stop_reason -> record_outcome(state, current, issues, log_fun, stop_reason) end
         choose_opts = Keyword.put(opts, :dispatch_chain_done_fun, chain_done)
 
         state
@@ -96,6 +98,17 @@ defmodule Aiur.Orchestrator.Dispatcher.HoldsAndAlerts do
 
         DispatchOutcome.record(state, next, issues, log_fun)
     end
+  end
+
+  defp record_outcome(before, current, issues, log_fun, stop_reason) do
+    next = DispatchOutcome.record(before, current, issues, log_fun, stop_reason)
+
+    if next.poll_check_in_progress != true and next.snapshot_ready? and next.candidate_snapshot_fresh? and
+         before.dispatch_decline_since != next.dispatch_decline_since do
+      StatusReport.publish_snapshot(next)
+    end
+
+    next
   end
 
   # Raises `system.dispatch.prewarm_blocked` only once a prewarm hold has

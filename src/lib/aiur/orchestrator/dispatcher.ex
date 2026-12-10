@@ -7,11 +7,11 @@ defmodule Aiur.Orchestrator.Dispatcher do
   import Aiur.Orchestrator.PauseGuard, only: [effective_paused?: 1]
 
   alias Aiur.Config.SettingsSnapshot
+  alias Aiur.GitHub.Config, as: GitHubConfig
   alias Aiur.Issue
   alias Aiur.Orchestrator.AutoResume
   alias Aiur.Orchestrator.CiLifecycle
   alias Aiur.Orchestrator.CiReadinessGate
-  alias Aiur.Orchestrator.CommandPolling
   alias Aiur.Orchestrator.CommentPollingState
   alias Aiur.Orchestrator.DispatchBatch
   alias Aiur.Orchestrator.DispatchCycleCompletion
@@ -23,6 +23,8 @@ defmodule Aiur.Orchestrator.Dispatcher do
   alias Aiur.Orchestrator.Dispatcher.HoldsAndAlerts
   alias Aiur.Orchestrator.Dispatcher.Launch
   alias Aiur.Orchestrator.Dispatcher.Prevalidated
+  alias Aiur.Orchestrator.Dispatcher.QueuedTickets
+  alias Aiur.Orchestrator.Dispatcher.RebaseRework
   alias Aiur.Orchestrator.Dispatcher.Selection
   alias Aiur.Orchestrator.FeatureSupply
   alias Aiur.Orchestrator.FirehosePolling
@@ -38,10 +40,14 @@ defmodule Aiur.Orchestrator.Dispatcher do
   alias Aiur.Orchestrator.Slots
   alias Aiur.Orchestrator.StartupClaimReconciler
   alias Aiur.Orchestrator.State
+  alias Aiur.Orchestrator.StateLabelGate
   alias Aiur.Orchestrator.StatusReport
   alias Aiur.Orchestrator.TrackedSet
   alias Aiur.Orchestrator.TrackerHealth
   alias Aiur.Orchestrator.TrackerTasks
+  alias Aiur.Ownership
+  alias Aiur.Ownership.View
+  alias Aiur.Ownership.View.Refresh, as: OwnershipRefresh
   alias Aiur.RepoBase
   alias Aiur.Tracker
 
@@ -117,6 +123,8 @@ defmodule Aiur.Orchestrator.Dispatcher do
   @doc false
   defdelegate check_thrash_budget(state, issue_id, now_ms), to: Budgets
   @doc false
+  defdelegate record_worker_turn(state, issue_id, pid), to: Budgets
+  @doc false
   defdelegate record_dispatch_committed(state, issue_id), to: Budgets
   @doc false
   defdelegate reset_thrash_budget(state, issue_id), to: Budgets
@@ -183,16 +191,41 @@ defmodule Aiur.Orchestrator.Dispatcher do
         {:noreply,
          TrackerTasks.start(state, :dispatch_poll, &TrackerHealth.tracker_preflight/0, fn current, result ->
            case result do
-             :ok -> current |> HoldsAndAlerts.clear_tracker_preflight_alert() |> start_poll_reads()
-             {:error, reason} -> current |> FeatureSupply.unavailable() |> HoldsAndAlerts.emit_tracker_preflight_alert(reason) |> finish_poll_cycle()
+             :ok ->
+               current |> HoldsAndAlerts.clear_tracker_preflight_alert() |> start_ownership_refresh() |> start_poll_reads()
+
+             {:error, reason} ->
+               current
+               |> Candidates.invalidate_candidate_snapshot()
+               |> FeatureSupply.unavailable()
+               |> HoldsAndAlerts.emit_tracker_preflight_alert(reason)
+               |> finish_poll_cycle()
            end
          end)}
     end
   end
 
+  defp start_ownership_refresh(state) do
+    if Process.whereis(View) && Ownership.enabled?() && not TrackerTasks.running?(state, :ownership_view_refresh) do
+      schedule_ownership_refresh(state)
+    else
+      state
+    end
+  end
+
+  defp schedule_ownership_refresh(state) do
+    repo = GitHubConfig.repo()
+    started_at = DateTime.utc_now()
+
+    TrackerTasks.start(state, :ownership_view_refresh, fn -> OwnershipRefresh.run(repo, started_at: started_at) end, fn current, result ->
+      if result != :ok, do: View.replace_all(repo, :unknown, started_at)
+      current
+    end)
+  end
+
   defp dispatch_chain_pending?(state) do
     Enum.any?(state.tracker_tasks, fn
-      {_ref, %{key: {kind, _id}}} when kind in [:dispatch, :rework_claim] -> true
+      {_ref, %{key: {kind, _id}}} when kind in [:dispatch, :dispatch_ownership, :rework_claim] -> true
       _ -> false
     end)
   end
@@ -232,10 +265,10 @@ defmodule Aiur.Orchestrator.Dispatcher do
   def start_candidate_poll(%State{} = state, fetch_fun) do
     cache = Candidates.candidate_list_cache(state)
 
-    TrackerTasks.start(state, :dispatch_poll, fn -> fetch_fun.(cache) end, fn current, result ->
+    QueuedTickets.start_poll(state, fn -> fetch_fun.(cache) end, fn current, result ->
       current
-      |> dispatch_candidate_poll(fetch_candidate_issues_fun: &Candidates.apply_candidate_result(&1, result))
-      |> PollTiming.complete(result)
+      |> dispatch_candidate_poll(fetch_candidate_issues_fun: &QueuedTickets.apply_poll(&1, result))
+      |> PollTiming.complete(QueuedTickets.listing_result(result))
       |> finish_poll_cycle()
     end)
   end
@@ -278,6 +311,7 @@ defmodule Aiur.Orchestrator.Dispatcher do
 
   defp prepare_candidate_poll(%State{} = state) do
     state = CiReadinessGate.maybe_warn_ci_readiness(state)
+    state = StateLabelGate.maybe_check(state)
     state = TrackedSet.refresh(state)
     state = FirehosePolling.poll(state)
     # Issued, not awaited: the Orchestrator was captured parked in this poll's
@@ -325,7 +359,7 @@ defmodule Aiur.Orchestrator.Dispatcher do
         # does not. Once both views are fresh, release only claims with no
         # positive current-generation runtime evidence before normal dispatch.
         {state, issues} = StartupClaimReconciler.reconcile(state, issues, Keyword.get(opts, :startup_claim_opts, []))
-        state = Keyword.get(opts, :scan_commands_fun, &CommandPolling.scan/1).(state)
+        state = Keyword.get(opts, :scan_commands_fun, &Function.identity/1).(state)
         state = Keyword.get(opts, :stop_closed_pr_agents_fun, &PrAnchored.maybe_stop_closed_pr_anchored_agents/1).(state)
 
         state =
@@ -373,7 +407,7 @@ defmodule Aiur.Orchestrator.Dispatcher do
   @spec monitor_without_candidates(State.t(), keyword()) :: State.t()
   def monitor_without_candidates(%State{} = state, opts \\ []) when is_list(opts) do
     refresh_running = Keyword.get(opts, :refresh_running_fun, &Reconciler.refresh_running_issue_states/1)
-    scan_commands = Keyword.get(opts, :scan_commands_fun, &CommandPolling.scan/1)
+    scan_commands = Keyword.get(opts, :scan_commands_fun, &Function.identity/1)
     stop_closed_pr_agents = Keyword.get(opts, :stop_closed_pr_agents_fun, &PrAnchored.maybe_stop_closed_pr_anchored_agents/1)
     notify_dashboard = Keyword.get(opts, :notify_dashboard_fun, &StatusReport.notify_dashboard/1)
 
@@ -422,6 +456,8 @@ defmodule Aiur.Orchestrator.Dispatcher do
   @doc false
   @spec maybe_choose(State.t(), [Issue.t()], keyword()) :: State.t()
   def maybe_choose(state, issues, opts) do
-    if Slots.available_slots(state) > 0, do: choose_issues(state, issues, opts), else: DispatchBatch.finish(state, opts, nil)
+    if Slots.available_slots(state) > 0 or RebaseRework.reserved?(state, issues),
+      do: choose_issues(state, issues, opts),
+      else: DispatchBatch.finish(state, opts, :no_slots)
   end
 end

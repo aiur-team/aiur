@@ -32,15 +32,7 @@ defmodule Aiur.AgentSkills do
 
   require Logger
 
-  alias Aiur.{CodingAgent, Workspace.GitMetadata, Workspace.Remote}
-
-  # The Aiur skills the agent prompt routes issue workers to. This is a deliberate
-  # subset of the canonical taxonomy in `Aiur.AiurAgentSkillTest`
-  # (`@codex_exposed_aiur_skills` / `@claude_executor_only_skills`): Executor
-  # skills (aiur-build, aiur-run, aiur-monitor, release) are excluded because an
-  # issue worker has no reason to run aiur itself. That test cross-checks this
-  # subset, so the two cannot silently drift.
-  @aiur_issue_worker_skills ~w(aiur-agent aiur-debug aiur-experiment design-import)
+  alias Aiur.{CodingAgent, Config.BundledWorkerSkills, Workspace.GitMetadata, Workspace.Remote}
 
   # The bundled source tree is the release build input. Backend workspace paths
   # are supplied by `CodingAgent.skill_install_locations/0` below.
@@ -59,8 +51,8 @@ defmodule Aiur.AgentSkills do
   @external_resource Path.relative_to(@compound_engineering_license_file, File.cwd!(), force: true)
 
   @compound_engineering_version @compound_engineering_version_file |> File.read!() |> String.trim()
-  @compound_engineering_skills @compound_engineering_manifest_file |> File.read!() |> String.split(~r/\s+/, trim: true)
-  @issue_worker_skills @aiur_issue_worker_skills ++ @compound_engineering_skills
+  @compound_engineering_skills BundledWorkerSkills.compound_engineering()
+  @issue_worker_skills BundledWorkerSkills.names()
   @compound_engineering_support_files [
     {"compound-engineering.version", File.read!(@compound_engineering_version_file)},
     {"compound-engineering.skills", File.read!(@compound_engineering_manifest_file)},

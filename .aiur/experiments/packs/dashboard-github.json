@@ -1,0 +1,31 @@
+{
+  "schema_version": 1,
+  "id": "dashboard-github",
+  "version": "1",
+  "metrics": [
+    {
+      "id": "core_points_per_hour",
+      "label": "GitHub Core points per hour with dashboards open",
+      "unit": "points/hour",
+      "unit_of_analysis": "five-minute browser observation",
+      "kind": "bucketed",
+      "better": "lower",
+      "default_direction": "decrease",
+      "group": "Dashboard GitHub spend",
+      "requires": [],
+      "source": {"kind": "ndjson", "path": "state:measurements/dashboard-github-core.ndjson"}
+    },
+    {
+      "id": "graphql_points_per_hour",
+      "label": "GitHub GraphQL points per hour with dashboards open",
+      "unit": "points/hour",
+      "unit_of_analysis": "five-minute browser observation",
+      "kind": "bucketed",
+      "better": "lower",
+      "default_direction": "decrease",
+      "group": "Dashboard GitHub spend",
+      "requires": [],
+      "source": {"kind": "ndjson", "path": "state:measurements/dashboard-github-graphql.ndjson"}
+    }
+  ]
+}

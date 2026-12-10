@@ -6,7 +6,7 @@ defmodule Aiur.MixProject do
       app: :aiur,
       version: "0.0.9",
       elixir: "~> 1.19",
-      compilers: [:phoenix_live_view] ++ Mix.compilers() ++ [:github_budget],
+      compilers: [:phoenix_live_view] ++ Mix.compilers() ++ [:native_policies, :github_budget],
       # Test builds are copied from the prewarm base into each workspace.
       elixirc_options: if(Mix.env() == :test, do: [check_cwd: false], else: []),
       start_permanent: Mix.env() == :prod,
@@ -193,6 +193,9 @@ defmodule Aiur.MixProject do
       {:postgrex, "~> 0.22.4"},
       {:exqlite, "~> 0.27"},
       {:owl, "~> 0.13"},
+      {:aiur_backends, path: "../packages/elixir/backends"},
+      {:aiur_agent_runner, path: "../packages/elixir/agent_runner"},
+      {:aiur_orchestration, path: "../packages/elixir/orchestration"},
       {:voice_converse, path: "../packages/elixir/voice_converse"},
       {:voice_transcribe, path: "../packages/elixir/voice_transcribe"},
       {:credo, "~> 1.7", only: [:dev, :test], runtime: false},

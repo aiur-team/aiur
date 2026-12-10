@@ -21,6 +21,9 @@ defmodule AiurWeb.Build.SeamTest do
     "Aiur.ElevenLabs.Quota",
     # GitHub reads its supervised quota snapshot and existing resource holds.
     "Aiur.GitHub.Access",
+    # Provider credentials and account usage enter the dashboard through its API usage seam.
+    "Aiur.Accounts.EnvKey",
+    "Aiur.Usage",
     # Durable previous-boot readings come from the existing local ledger file.
     "Aiur.ModelAvailability",
     # Watch events register the socket pid with the existing focused polling service.
@@ -68,9 +71,12 @@ defmodule AiurWeb.Build.SeamTest do
     identity = Path.join(@root, "lib/aiur_web/build/ticket_doc_identity.ex")
     # Running-row PR facts read the progress store only through this projection seam.
     progress_pr_facts = Path.join(@root, "lib/aiur_web/build/progress_pr_facts.ex")
+    # Only the index reader formats the dispatch waits supplied by Units.
+    index_reader = Path.join(@root, "lib/aiur_web/build/index_reader.ex")
     # The landing page shares the dispatch ceiling presentation with the dashboard.
     assert offenders([build_live], &(allowed?(&1) or &1 == "AiurWeb.OperatorControlCenter.Overview")) == []
-    assert offenders(files -- [freshness, conversation, journal, events, document, identity, progress_pr_facts], &allowed?/1) == []
+    assert offenders(files -- [freshness, conversation, journal, events, document, identity, progress_pr_facts, index_reader], &allowed?/1) == []
+    assert offenders([index_reader], &(allowed?(&1) or &1 == "Aiur.Orchestrator.WaitingReason.Dispatch")) == []
     assert offenders([progress_pr_facts], &(allowed?(&1) or &1 == "Aiur.StartTrigger.ProgressStore")) == []
     assert offenders([document], &(allowed?(&1) or &1 in ~w(Aiur.PubSub AiurWeb.Markdown))) == []
     assert offenders([identity], &(allowed?(&1) or &1 == "Aiur.OpenTicketSource")) == []

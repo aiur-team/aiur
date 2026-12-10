@@ -40,7 +40,8 @@ defmodule Aiur.Handoff.AdopterTest do
     # Adoption rebuilds the reservation hold of the adopted agent (#7890).
     assert Map.keys(LedgerStore.ledger(ledger).holds) == ["one"]
     assert state.running["one"].adopted_from == "restart"
-    assert {:ok, %{adopted: [outcome], fallback: []}} = Report.latest(dir: dir)
+    assert {:ok, %{adopted: [outcome], fallback: [], adoption_ms: adoption_ms}} = Report.latest(dir: dir)
+    assert outcome["elapsed_ms"] in 0..adoption_ms
     assert outcome["provider_pid_before"] == "123"
     assert outcome["provider_pid_after"] == "123"
     assert outcome["session_id_before"] == "session-one"
@@ -91,6 +92,28 @@ defmodule Aiur.Handoff.AdopterTest do
     assert state.dispatch_recovery.codex_thrash_budget["one"] == %{lifetime: 5}
     assert {:ok, admitted} = Dispatcher.check_thrash_budget(state, "one", now)
     assert %{count: 1, lifetime: 5} = admitted.dispatch_recovery.codex_thrash_budget["one"]
+  end
+
+  test "plain restart consumes the leftover handoff and falls back without adopting", %{dir: dir} do
+    System.put_env("AIUR_RESTART_WITHOUT_HANDOFF", "1")
+    on_exit(fn -> System.delete_env("AIUR_RESTART_WITHOUT_HANDOFF") end)
+    assert :ok = Record.write(record([agent(dir, "one")]), dir: dir)
+    parent = self()
+
+    opts =
+      options(dir,
+        stop_agent: fn agent -> send(parent, {:stopped, agent["identifier"]}) end,
+        issue_state_fetcher: fn ["one"] -> {:ok, [%Aiur.Issue{id: "one", identifier: "one", title: "existing", state: "in-progress"}]} end,
+        emit_alert: fn topic, _ -> send(parent, {:alert, topic}) end
+      )
+
+    state = Adopter.adopt(%State{}, opts)
+    assert state.running == %{}
+    assert Map.has_key?(state.retry_attempts, "one")
+    assert_received {:stopped, "one"}
+    refute_received {:alert, _}
+    assert :none = Record.read(dir: dir)
+    assert {:ok, %{adopted: [], fallback: [%{"identifier" => "one", "reason" => ":plain_restart"}]}} = Report.latest(dir: dir)
   end
 
   test "unknown schema stops every listed agent and consumes one fallback outcome each", %{dir: dir} do

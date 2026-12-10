@@ -104,6 +104,16 @@ class GitHub:
                 result[node["number"]] = node
         return result
 
+    def open_issues(self):
+        query = '''query($owner:String!,$name:String!,$cursor:String) {
+ repository(owner:$owner,name:$name) { issues(states:OPEN,first:100,after:$cursor,
+ orderBy:{field:CREATED_AT,direction:ASC}) {
+ nodes { number title url body createdAt author { login }
+ labels(first:100) { nodes { name } pageInfo { hasNextPage } } }
+ pageInfo { hasNextPage endCursor } } } rateLimit { cost } }'''
+        return list(self.pages(lambda c: self.query(
+            query, owner=self.owner, name=self.name, cursor=c)["repository"]["issues"]))
+
 
 def closing_issue(pr):
     refs = pr["closingIssuesReferences"]["nodes"]

@@ -145,7 +145,8 @@ defmodule Aiur.DecisionRevisionDispatch do
       fallback: :queue_next,
       action_id: revision.action_id,
       correlation: NativeAnswer.correlate(decision, revision.answer, correlation),
-      retry_failed: retry_failed
+      retry_failed: retry_failed,
+      persist_across_restart?: true
     }
 
     with {:ok, identifier} <- target_identifier(target) do
@@ -153,7 +154,7 @@ defmodule Aiur.DecisionRevisionDispatch do
     end
   end
 
-  defp response_text(decision, %DecisionAnswer{selected_option_id: option_id}) when is_binary(option_id) do
+  defp response_text(decision, %DecisionAnswer{selected_option_id: option_id, custom_response: custom}) when is_binary(option_id) do
     label =
       decision.options
       |> Enum.find(&(&1.id == option_id))
@@ -162,7 +163,7 @@ defmodule Aiur.DecisionRevisionDispatch do
         option -> option.label
       end
 
-    "Replacement option `#{option_id}`: #{label}\n"
+    "Replacement option `#{option_id}`: #{label}\n" <> if(custom, do: "Replacement response: #{custom}\n", else: "")
   end
 
   defp response_text(_decision, %DecisionAnswer{custom_response: response}) do

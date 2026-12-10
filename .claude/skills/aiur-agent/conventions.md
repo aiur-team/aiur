@@ -34,16 +34,14 @@ creation request with one explicit disposition:
   carry `epic`. These are hierarchy, not executable work, so they do not
   receive `agent:todo`.
 
-Set the label in the `gh issue create --label ...` command. Do not create an
-unlabelled issue and rely on a follow-up edit: a failed or forgotten second
-request recreates the invisible-ticket gap.
+Use `aiur_ticket_follow_up` to look up a worker follow-up. The tool links the
+source ticket and parks a new follow-up. For Executor intake, include the
+disposition labels in the proposal sent to `aiur ticket find`.
 
-This one is enforced, not just asked for. Aiur puts a wrapper on the `gh` your
-workspace resolves, and an `issue create` carrying none of those dispositions is
-refused before it reaches GitHub. Direct REST or GraphQL issue creation is also
-refused; use `gh issue create --label ...` so the disposition can be checked.
-The repository's pre-tool hook applies the same rule to Executor Bash calls and
-recognizable non-`gh` GitHub issue creation.
+The Executor Bash hook routes creation through intake. The agent's `gh`
+wrapper records legacy create attempts that lack a native find receipt and
+still checks their disposition. The guards refuse direct GitHub REST or
+GraphQL issue creation.
 
 **Give every finding you file a home-page lane.** An epic holds features, a feature holds tickets, and a lane is the technical column a ticket belongs to. After issue creation returns the number, call `aiur_set_lane {"epic":"infra","ids":[101]}` (the argument key is still `epic`; replace the example lane key and id); Aiur records you as the actor. Use a configured lane key only; an unknown key is refused with the list of valid keys, so read that error rather than guess. If the finding belongs to a feature, use `aiur_feature {"op":"add","slug":"docs-site","ids":[101]}` instead, replacing the slug and id. If you cannot tell which lane fits, set none: the ticket goes to the column its type label matches (defaults `bug`, `design`, `refactor`/`chore`, `documentation`), else Unsorted. **Never** express an epic as a label: `epic:<name>` parks the ticket and `epic` marks an undispatched container. If the tool is absent or build history is unavailable, skip the step and say so in the workpad; never block filing on it.
 
@@ -53,7 +51,11 @@ While working on an issue, if you find a separate, real problem that is **not**
 required to ship the current task, do not silently fix it inside the same PR.
 Instead:
 
-1. Open a new GitHub issue describing the finding (clear title, evidence,
+1. Search open **and closed** issues for an existing report before filing any
+   issue: `gh issue list --state all --search "<symptom, file or symbol>"`. If
+   one matches, comment your evidence on it instead of filing a duplicate, link
+   it from your current issue, and skip steps 2–4.
+2. Only if none exists, open a focused GitHub issue describing the finding (clear title, evidence,
    suggested fix if obvious) and give it its disposition in that same creation
    request:
    - a defect with evidence — the command and its output, a CI run id, or a
@@ -62,12 +64,12 @@ Instead:
      reproducible evidence yet) gets `needs-triage`, with that question in the
      body. Nothing triages these automatically; the Executor sees them through
      the `TRIAGE` line in `aiur status` and a wake after an hour.
-2. Reference the issue you're currently working on inside the new issue (e.g.,
+3. Reference the issue you're currently working on inside the new issue (e.g.,
    "surfaced while working on #N").
-3. Add a comment on your current issue with a link to the new issue (e.g.,
+4. Add a comment on your current issue with a link to the new issue (e.g.,
    "out-of-scope finding filed as #M").
 
-Keep the current PR focused on the originally-scoped change.
+Then continue your assignment. Keep the unrelated change out of your PR.
 
 ## Tooling environment
 

@@ -69,6 +69,7 @@ exactly like a missing one, so a guessed identifier reveals nothing.
 | `GET /api/v1/commands` | `{"commands": [...], "count": n, "pagination": {...}, "scope": {...}, "health": {...}}` |
 | `GET /api/v1/commands/:decision_id` | `{"command": {...}, "scope": {...}}` |
 | `POST /api/v1/commands/:decision_id/answer` | `{"command": {...}, "scope": {...}}` |
+| `POST /api/v1/commands/:decision_id/dismiss` | `{"command": {...}, "scope": {...}}` |
 | `POST /api/v1/commands/:decision_id/escalate` | `{"command": {...}, "scope": {...}}` |
 | `POST /api/v1/commands/:decision_id/reject` | `{"command": {...}, "scope": {...}}` |
 | `GET /api/v1/commands/:decision_id/media/:attachment_id` | the media file, or a redirect to its public URL |
@@ -82,19 +83,23 @@ A list read also accepts one `tag=source:settings`, which keeps only Commands
 carrying that [tag](#tags-and-sibling-commands). Like
 `labels`, it narrows within the grant and never widens it.
 
-The answer body names one option or a free response, plus the version the user
+The answer body carries the selected option, a free response, or both, plus the version the user
 was looking at and an idempotency key:
 
 ```json
 {
   "idempotency_key": "6d0f…",
   "expected_version": 3,
-  "option_id": "approve"
+  "option_id": "approve",
+  "custom_response": "Keep the rollout to the sandbox."
 }
 ```
 
-Send `custom_response` instead of `option_id` for a free response, and
-`replace: true` to replace an answer that already exists. Answers go through
+Omit `option_id` for a response given entirely in free text. The worker receives
+both fields when the user selects an option and adds text. Send `replace: true`
+to replace an answer that already exists.
+
+Answers go through
 Aiur's canonical human-answer path, so optimistic version checks, idempotency,
 replacement precedence, and audit attribution all behave exactly as they do on
 the dashboard.
@@ -114,6 +119,32 @@ or `dislike`; `reason` is optional, up to 500 characters. At most 20 entries.
 Anything else is a 422. The field is stored with the answer, returned in the
 component's `answer.feedback`, and shown to the agent as an "Option feedback"
 list. A text-only answer omits it.
+
+## Dismiss a Command
+
+Post `{"idempotency_key":"dismiss-1","expected_version":3}` to close a Command
+without recording an answer. Aiur attributes the dismissal to the grant's
+principal. The response carries `command.reason: "dismissed"`. The Command
+drops out of open lists and remains available by ID and through
+`GET /api/v1/commands?lifecycle=history`.
+
+In projects mode, pass the same `?project=owner/repo` when minting the grant
+and dismissing. Aiur checks the repository on the grant and the Command. The
+TypeScript helper accepts `{project: "owner/repo"}` as its last argument.
+
+Retry with the same principal, key, and version. A successful replay returns the
+same dismissal without a second audit event, including after a daemon restart.
+Missing or invalid request fields return 422. A stale version or a conflicting
+dismissal returns 409.
+
+Aiur makes one best-effort attempt to message the worker after recording the
+dismissal. A replay skips messaging. An unchanged re-raise leaves the Command dismissed.
+Materially changed evidence can reopen it at a new version.
+
+For a voice review, pass its linked Command's ID and version. The voice session
+and its transcript keep their own lifecycle. A voice session without a linked
+Command has no target for this endpoint. TypeScript hosts can call
+`dismissCommand` from `@aiur/contracts` using their existing scoped grant.
 
 ## Reject a Command
 
@@ -148,6 +179,20 @@ rejected or dismissed, every other open or deferred sibling is mooted with
 `reason_class: sibling_rejected`; its detail and actor name the rejected
 Command. An answered sibling keeps its answer, and other groups and tickets are
 untouched.
+
+## Review cards
+
+Tag a ticket's review Command `review-round:<n>`, where `<n>` is a positive
+integer. A ticket keeps one card per round.
+
+- Raising an open or deferred round again updates that card and returns it.
+  Options, context, artifacts and media are added; an option with the same `id`
+  is updated. The card keeps its question, requester and tags, and moves to the
+  next `version`. A blocking or `human_required` re-raise tightens the card.
+- Raising an answered round returns the answered card as a duplicate.
+- A higher round moots earlier unanswered cards with `reason_class: superseded`.
+- A lower round than the latest is refused as `{:conflict,
+  {:stale_review_round, round, latest}}`, unless that round already has an open or answered card.
 
 ## Component states
 

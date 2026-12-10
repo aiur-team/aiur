@@ -22,6 +22,8 @@ body:has(#executor-footer) .app-shell { padding-bottom: var(--executor-footer-ba
 .executor-status__details { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 2px 12px; margin: 6px 0; }
 .executor-status__details dt { color: var(--muted); }
 .executor-status__details dd { margin: 0; overflow-wrap: anywhere; }
+.executor-status__activity[data-state="not_attached"] strong { font-weight: 500; color: var(--muted); }
+.executor-status__details--secondary { font-size: .75rem; color: var(--muted); }
 #executor-blockers, #executor-background-agents { min-width: 0; overflow-wrap: anywhere; }
 #executor-blockers .conversation-command-card { margin-block: 4px; }
 #executor-blockers section > h3 { font-size: .8125rem; margin-block: 8px 4px; }

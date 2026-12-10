@@ -3,6 +3,7 @@ defmodule Aiur.Orchestrator.RetryEngine.PollFailure do
 
   require Logger
 
+  alias Aiur.AgentRunner.GitHubOutage
   alias Aiur.Config
   alias Aiur.GitHub.Client, as: GitHubClient
   alias Aiur.GitHub.Config, as: GitHubConfig
@@ -50,6 +51,10 @@ defmodule Aiur.Orchestrator.RetryEngine.PollFailure do
   # `local_budget_hold_reason/1` is the single extraction shared with agent-exit
   # retry metadata, so a seconds-long hold can never exhaust a budget or stamp
   # `agent:error` (#2429).
+  def handle_retry_poll_failure(%State{} = state, issue_id, attempt, metadata, :tracker_task_timeout) do
+    Scheduling.schedule_issue_retry(state, issue_id, attempt, Map.merge(metadata, %{delay_type: :precondition, error: "retry poll timed out"}))
+  end
+
   def handle_retry_poll_failure(%State{} = state, issue_id, attempt, metadata, reason) do
     case local_budget_hold_reason(reason) do
       %{} = hold ->
@@ -62,6 +67,37 @@ defmodule Aiur.Orchestrator.RetryEngine.PollFailure do
 
   defp handle_generic_retry_poll_failure(%State{} = state, issue_id, attempt, metadata, reason) do
     identifier = metadata[:identifier] || issue_id
+
+    if GitHubOutage.retryable?(reason) do
+      handle_retryable_outage(state, issue_id, attempt, metadata, identifier, reason)
+    else
+      handle_counted_retry_poll_failure(state, issue_id, attempt, metadata, identifier, reason)
+    end
+  end
+
+  defp handle_retryable_outage(state, issue_id, attempt, metadata, identifier, reason) do
+    now_ms = metadata[:now_ms] || System.monotonic_time(:millisecond)
+    outage_since_ms = metadata[:outage_since_ms] || now_ms
+    outage_alerted? = metadata[:outage_alerted?] == true
+    outage_alerted? = GitHubOutage.maybe_alert(identifier, outage_since_ms, now_ms, outage_alerted?)
+
+    Scheduling.schedule_issue_retry(
+      state,
+      issue_id,
+      attempt,
+      Map.merge(metadata, %{
+        delay_type: :github_outage,
+        error: "retry poll GitHub outage: #{inspect(reason)}",
+        retry_poll_failures: 0,
+        outage_since_ms: outage_since_ms,
+        outage_alerted?: outage_alerted?,
+        outage_attempt: Map.get(metadata, :outage_attempt, 0) + 1
+      })
+    )
+  end
+
+  @doc false
+  defp handle_counted_retry_poll_failure(state, issue_id, attempt, metadata, identifier, reason) do
     retry_poll_failures = Scheduling.normalize_retry_poll_failures(metadata[:retry_poll_failures]) + 1
 
     Logger.warning(

@@ -23,6 +23,14 @@ defmodule Aiur.Ownership.ProjectionTest do
     assert reconcile({:unreadable, :timeout}, []) == {:ambiguous, :ref_unreadable}
   end
 
+  test "after our reclaim, the previous owner's labels are relabelled instead of held as ambiguous" do
+    reclaimed = Map.put(@pc, :reason, "reclaim")
+    assert reconcile({:owned, reclaimed}, ["gateway:pc", "gateway:nook"]) == {:relabel, "pc", ["nook"]}
+    assert reconcile({:owned, reclaimed}, ["gateway:nook"]) == {:relabel, "pc", ["nook"]}
+    assert reconcile({:owned, reclaimed}, ["gateway:pc"]) == :consistent
+    assert reconcile({:owned, Map.put(@nook, :reason, "reclaim")}, ["gateway:pc"]) == {:ambiguous, :label_disagrees}
+  end
+
   test "foreign owner with matching or no label is skipped quietly" do
     assert reconcile({:owned, @nook}, ["gateway:nook"]) == :foreign
     assert reconcile({:owned, @nook}, []) == :foreign

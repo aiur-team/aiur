@@ -18,10 +18,10 @@ defmodule Aiur.Events.GithubCommentsPoller.Publish do
 
     publish_comment(
       "ticket.#{target}.issue.commented",
-      %{issue_number: target, comment: comment},
+      %{issue_number: target, comment: comment, ticket_input: :comment, author: actor},
       actor,
       issue_number: target,
-      dedup_key: GithubKeys.comment_dedup_key(repo, "issue_comment", parent_number, Map.get(comment, "id")),
+      dedup_key: GithubKeys.versioned_comment_dedup_key(repo, "issue_comment", parent_number, comment),
       resource: Access.key_for_repo(:issue_comment, repo, Map.get(comment, "id")),
       resource_version: resource_version(comment)
     )
@@ -42,7 +42,7 @@ defmodule Aiur.Events.GithubCommentsPoller.Publish do
         Aiur.Events.publish("ticket.#{target}.agent.progress", payload,
           issue_number: number,
           identity: trusted_identity(target),
-          dedup_key: GithubKeys.comment_dedup_key(repo, "issue_comment", number, Map.get(comment, "id")),
+          dedup_key: GithubKeys.versioned_comment_dedup_key(repo, "issue_comment", number, comment),
           resource: Access.key_for_repo(:issue_comment, repo, Map.get(comment, "id")),
           resource_version: resource_version(comment),
           resource_source: :poll,
@@ -62,7 +62,7 @@ defmodule Aiur.Events.GithubCommentsPoller.Publish do
       %{issue_number: target, comment: comment, pull_request: review_context},
       actor,
       issue_number: target,
-      dedup_key: GithubKeys.comment_dedup_key(repo, "issue_comment", pr_number, Map.get(comment, "id")),
+      dedup_key: GithubKeys.versioned_comment_dedup_key(repo, "issue_comment", pr_number, comment),
       resource: Access.key_for_repo(:issue_comment, repo, Map.get(comment, "id")),
       resource_version: resource_version(comment)
     )
@@ -72,9 +72,10 @@ defmodule Aiur.Events.GithubCommentsPoller.Publish do
   @spec publish_pr_review_comment(term(), term(), map(), term(), map()) :: term()
   def publish_pr_review_comment(target, pr_number, comment, repo, review_context) when is_map(comment) do
     actor = get_in(comment, ["user", "login"])
-    resource = pr_review_comment_resource(repo, comment)
+    identity_comment = GithubKeys.review_comment_identity(comment)
+    resource = pr_review_comment_resource(repo, identity_comment)
     generation = GithubReviewThreadIdentity.unresolved_generation(resource)
-    dedup_key = pr_review_comment_dedup_key(repo, pr_number, comment, generation)
+    dedup_key = pr_review_comment_dedup_key(repo, pr_number, identity_comment, generation)
 
     publish_comment(
       "ticket.#{target}.pr.review_comment",
@@ -146,7 +147,7 @@ defmodule Aiur.Events.GithubCommentsPoller.Publish do
   end
 
   defp pr_review_comment_dedup_key(repo, pr_number, comment, _generation) when is_map(comment) do
-    GithubKeys.comment_dedup_key(repo, "pr_review_comment", pr_number, Map.get(comment, "id"))
+    GithubKeys.versioned_comment_dedup_key(repo, "pr_review_comment", pr_number, comment)
   end
 
   defp publish_comment(topic, payload, actor, publish_opts) do

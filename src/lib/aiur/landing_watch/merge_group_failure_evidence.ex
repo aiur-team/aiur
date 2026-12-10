@@ -121,9 +121,11 @@ defmodule Aiur.LandingWatch.MergeGroupFailureEvidence do
     end
   end
 
-  defp failed_main_run_paths(%{"conclusion" => conclusion, "id" => id}, opts)
+  defp failed_main_run_paths(%{"conclusion" => conclusion, "id" => id} = run, opts)
        when conclusion in ["failure", "timed_out", "startup_failure"] and is_integer(id) do
-    case Keyword.get(opts, :jobs_fun, &CIRecovery.jobs/2).(id, opts) do
+    jobs = if opts[:jobs_fun], do: opts[:jobs_fun].(id, opts), else: CIRecovery.completed_jobs(run, opts)
+
+    case jobs do
       {:ok, jobs} ->
         Enum.filter(jobs, &(&1["conclusion"] in ["failure", "timed_out", "startup_failure"]))
         |> Enum.flat_map(&main_failure_job_paths(&1, opts))
@@ -135,10 +137,33 @@ defmodule Aiur.LandingWatch.MergeGroupFailureEvidence do
 
   defp failed_main_run_paths(_, _opts), do: []
 
+  defp main_failure_job_paths(%{"id" => id, "status" => "completed", "completed_at" => at} = job, opts) when is_integer(id) and is_binary(at) do
+    key =
+      case Access.parse_repo() do
+        {:ok, {owner, repo}} -> Access.key(:completed_ci_job_test_paths, owner, repo, id)
+        _ -> nil
+      end
+
+    fetch = fn _ -> fetch_test_paths(job, opts) end
+
+    case Access.resource_need(key, fetch, freshness: :any, reason: "completed CI job test paths") do
+      {:ok, paths, _meta} -> paths
+      {:error, _reason} -> []
+    end
+  end
+
   defp main_failure_job_paths(job, opts) do
-    case Keyword.get(opts, :job_log_fun, &job_log/2).(job, opts) do
-      {:ok, log} when is_binary(log) -> extract_test_paths(log)
+    case fetch_test_paths(job, opts) do
+      {:ok, paths} -> paths
       _ -> []
+    end
+  end
+
+  defp fetch_test_paths(job, opts) do
+    case Keyword.get(opts, :job_log_fun, &job_log/2).(job, opts) do
+      {:ok, log} when is_binary(log) -> {:ok, test_paths(log)}
+      {:error, _} = error -> error
+      _ -> {:error, :invalid_actions_job_log}
     end
   end
 
@@ -156,10 +181,6 @@ defmodule Aiur.LandingWatch.MergeGroupFailureEvidence do
       _ ->
         {:error, :missing_actions_job_id}
     end
-  end
-
-  defp extract_test_paths(log) do
-    test_paths(log)
   end
 
   @spec known_patterns(keyword()) :: list()
@@ -217,8 +238,10 @@ defmodule Aiur.LandingWatch.MergeGroupFailureEvidence do
     end
   end
 
+  defp failure_issue_patterns(%{"state" => "closed"}, _opts), do: []
+
   defp failure_issue_patterns(issue, opts) do
-    [issue["title"] || "", issue["body"] || "" | issue_comments(issue["number"], opts)]
+    [issue["title"] || "", issue["body"] || "" | issue_comments(issue, opts)]
     |> Enum.flat_map(&failure_signature_patterns/1)
   end
 
@@ -242,14 +265,34 @@ defmodule Aiur.LandingWatch.MergeGroupFailureEvidence do
 
   defp failure_signature_patterns(_), do: []
 
-  defp issue_comments(number, opts) when is_integer(number) do
-    case Client.fetch_issue_comments_conditional(number, opts) do
-      {:ok, comments, _etag} -> Enum.map(comments, &(&1["body"] || ""))
-      _ -> []
+  defp issue_comments(%{"comments" => 0}, _opts), do: []
+
+  defp issue_comments(%{"number" => number}, opts) when is_integer(number) do
+    case Access.parse_repo() do
+      {:ok, {owner, repo}} ->
+        key = Access.key(:flake_issue_comments, owner, repo, number)
+        fetch = fn fetch_opts -> issue_comment_bodies(number, fetch_opts[:etag], opts) end
+
+        case Access.resource_need(key, fetch, freshness: {:max_age_ms, 30_000}, reason: "active flake issue comments") do
+          {:ok, bodies, _meta} -> bodies
+          {:error, _reason} -> []
+        end
+
+      _ ->
+        []
     end
   end
 
-  defp issue_comments(_number, _opts), do: []
+  defp issue_comments(_issue, _opts), do: []
+
+  defp issue_comment_bodies(number, etag, opts) do
+    request_opts = opts |> Keyword.drop([:since, :per_page, :page]) |> Keyword.put(:etag, etag)
+
+    case Client.fetch_issue_comments_conditional(number, request_opts) do
+      {:ok, comments, next_etag} -> {:ok, Enum.map(comments, &(&1["body"] || "")), next_etag}
+      other -> other
+    end
+  end
 
   # GitHub lists runs newest first; past the cap keep what was read, as the run fetcher does (#4556).
   defp read_pages(_request, _token, _url, acc, @page_limit) do

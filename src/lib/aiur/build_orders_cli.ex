@@ -83,7 +83,7 @@ defmodule Aiur.BuildOrdersCLI do
           {:ok, Published.encode(catalog_snapshot, now: captured_at)}
 
         %{root: root} ->
-          published_selected(source, catalog_snapshot.data, root, captured_at)
+          published_selected(source, catalog_snapshot.data, root, captured_at, Keyword.get(opts, :cached_only, false))
       end
     else
       {:error, reason} when is_binary(reason) -> {:error, reason}
@@ -101,17 +101,19 @@ defmodule Aiur.BuildOrdersCLI do
   defp published_error(reason) when is_binary(reason), do: reason
   defp published_error(_reason), do: "could not read the Build Order projection"
 
-  defp published_selected(source, %Catalog{} = catalog, root, captured_at) do
+  defp published_selected(source, %Catalog{} = catalog, root, captured_at, cached_only?) do
+    selection = if cached_only?, do: :selected, else: :demand
+
     with {:ok, identity} <- root_identity(catalog, root),
-         {:ok, %Snapshot{} = demanded} <- Runtime.safe_source_call(source, :demand, [identity], {:error, :unavailable}) do
-      planning = refresh_due(source, identity, demanded, captured_at)
+         {:ok, %Snapshot{} = demanded} <- Runtime.safe_source_call(source, selection, [identity], {:error, :unavailable}) do
+      planning = if cached_only?, do: demanded, else: refresh_due(source, identity, demanded, captured_at)
       {:ok, Published.encode(planning, now: captured_at)}
     else
       {:error, reason} -> {:error, published_error(reason)}
     end
   end
 
-  defp published_selected(_source, _data, root, _captured_at),
+  defp published_selected(_source, _data, root, _captured_at, _cached_only?),
     do: {:error, "could not find Build Order #{inspect(root)}"}
 
   defp envelope_build(opts) do

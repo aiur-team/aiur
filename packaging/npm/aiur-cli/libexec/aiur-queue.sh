@@ -1,6 +1,7 @@
 # Queue commands shared by the installed CLI and aiurdev.
 declare -F aiur_project_join >/dev/null || source "$(dirname "${BASH_SOURCE[0]}")/engine/project.sh"
 queue_usage_error() { echo "aiur: queue $*" >&2; exit 64; }
+queue_verbs='expects show, add, set, remove, reorder, order, hold, release, recover, or clear'
 queue_string() { printf 'Base.decode64!("%s")' "$(printf '%s' "$1" | base64 | tr -d '\n')"; }
 queue_workspace_guard() {
   if [ -n "${AIUR_AGENT_WORKSPACE:-}" ] || [[ "$PWD" == */aiur-workspaces/* ]] ||
@@ -12,11 +13,14 @@ queue_workspace_guard() {
 
 cmd_queue() {
   local verb="${1:-}" json=0 queue="" after="" at="" to="" rank="" root="" feature="" epic="" start_on="" opts="" id status=0 force=0 remove_markers=0 yes=0
-  local ids=()
+  local ids=() arg
+  for arg in "$@"; do
+    case "$arg" in -h|--help) echo "aiur: queue $queue_verbs"; return 0 ;; esac
+  done
   case "$verb" in
     show|order) ;;
     add|set|remove|reorder|hold|release|recover|clear) queue_workspace_guard ;;
-    *) queue_usage_error 'expects show, add, set, remove, reorder, order, hold, release, recover, or clear' ;;
+    *) queue_usage_error "$queue_verbs" ;;
   esac
   shift
   while [ "$#" -gt 0 ]; do
@@ -121,6 +125,8 @@ cmd_queue() {
   fi
   if [ "$verb" = add ] || [ "$verb" = remove ]; then
     AIUR_CONTROL_RPC_TIMEOUT_SECONDS="$(todo_rpc_seconds "${#ids[@]}" 0)"
+  elif [ "$verb" = set ] && ! [[ "${AIUR_CONTROL_RPC_TIMEOUT_SECONDS:-}" =~ ^[1-9][0-9]*$ ]]; then
+    AIUR_CONTROL_RPC_TIMEOUT_SECONDS=30
   fi
   aiur_project_join opts
   AIUR_CONTROL_COMMAND="queue $verb" run_control_rpc "Aiur.AgentControlCLI.queue([$opts])" || status=$?

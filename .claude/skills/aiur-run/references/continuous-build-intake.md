@@ -87,9 +87,10 @@ Automatic quarantine PRs continue independently of the parked fix ticket.
 
 ## Filing safeguards
 
-Use `gh issue create --label ...`: the governed agent wrapper and Executor
-`PreToolUse` hook reject creation without disposition and direct REST/GraphQL
-creation that bypasses checked label flags. Never create first and label later.
+Use `aiur ticket find proposal.json` before filing any ticket. Review the matches
+and their worker and PR status. Send the same proposal with the returned receipt
+to `aiur ticket update proposal.json` or `aiur ticket create proposal.json`.
+Use the CLI reference for the request fields. Set the intended labels on the proposal.
 Keep `gh issue list --search 'no:label'` as a safety-net audit before treating
 queues as empty. Legacy roots carry `build-order`; explicit `Epic:` containers
 carry `epic` and stay undispatched.

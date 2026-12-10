@@ -21,6 +21,8 @@ defmodule Aiur.Experiments.TelemetryReader do
   @depth_limit 16
   @fleet_fields [:timestamp, :timestamp_ms, :boot_id, :record_id, :fleet_capacity_status, "fleet_agents_occupied", "fleet_agents_configured"]
 
+  @availability_fields [:fleet_admission_signal, :fleet_globally_paused, "fleet_agents_effective"]
+
   @spec read(map(), [map()], keyword()) :: {:ok, map()}
   def read(window, sources, opts \\ []) do
     key = {__MODULE__, make_ref()}
@@ -31,6 +33,8 @@ defmodule Aiur.Experiments.TelemetryReader do
       for source <- sources, eligible?(source, window, opts) do
         read_source(source, window, opts, key)
       end
+
+      for side <- [:before_sample, :after_sample], record = Process.get(key)[side], do: keep_samples(record, opts, key)
     catch
       :limit -> update(key, &%{&1 | state: :truncated})
     end
@@ -185,8 +189,8 @@ defmodule Aiur.Experiments.TelemetryReader do
     at = sample["timestamp"] || DateTime.to_iso8601(DateTime.from_unix!(sample["timestamp_ms"], :millisecond))
     {:ok, timestamp} = Source.parse_timestamp(at)
 
-    if in_window?(timestamp, window) do
-      normalized = Enum.reduce(~w(timestamp timestamp_ms boot_id record_id fleet_capacity_status)a, sample, fn field, acc -> Map.put(acc, field, sample[Atom.to_string(field)]) end)
+    if in_window?(timestamp, window) and sample_actor?(sample, opts) do
+      normalized = Enum.reduce(@fleet_fields ++ @availability_fields, sample, &normalize_sample_field/2)
       store_sample(key, Map.put(normalized, :timestamp, timestamp), opts)
     end
 
@@ -194,6 +198,13 @@ defmodule Aiur.Experiments.TelemetryReader do
   end
 
   defp finish_object(object, old, _path, _window, _opts, _key), do: {object, old}
+
+  defp sample_actor?(sample, opts) do
+    not Keyword.get(opts, :availability, false) or sample["actor"] == "_daemon" or (is_nil(sample["actor"]) and is_integer(sample["fleet_agents_occupied"]))
+  end
+
+  defp normalize_sample_field(field, sample) when is_atom(field), do: Map.put(sample, field, sample[Atom.to_string(field)])
+  defp normalize_sample_field(_field, sample), do: sample
 
   defp finish_record(object, old, path, window, opts, key) do
     accept_line(Jason.encode!(object), path, Process.get(key).stats.records_seen + 1, window, opts, key)
@@ -211,7 +222,25 @@ defmodule Aiur.Experiments.TelemetryReader do
       keep_samples(record, opts, key)
     else
       if record.kind == "warning", do: warning(key, record.source_path, :runtime_warning)
+      if Keyword.get(opts, :sample_boundaries, false), do: keep_sample_boundary(record, window, key)
     end
+  end
+
+  defp keep_sample_boundary(%{kind: "resource", attributes: %{"actor" => "_daemon"}} = record, window, key) do
+    if DateTime.before?(record.timestamp, window.start) do
+      update_boundary(key, :before_sample, record, &Kernel.>/2)
+    else
+      update_boundary(key, :after_sample, record, &Kernel.</2)
+    end
+  end
+
+  defp keep_sample_boundary(_record, _window, _key), do: :ok
+
+  defp update_boundary(key, side, record, closer?) do
+    update(key, fn state ->
+      existing = Map.get(state, side)
+      if is_nil(existing) or closer?.(record.timestamp_ms, existing.timestamp_ms), do: Map.put(state, side, record), else: state
+    end)
   end
 
   defp keep_record?(record, window, opts) do
@@ -237,7 +266,7 @@ defmodule Aiur.Experiments.TelemetryReader do
   defp keep_resource?(_record, _opts), do: true
 
   defp record_window?(record, window, opts) do
-    history = Keyword.get(opts, :history, false) and record.kind in ~w(lifecycle run_context restart)
+    history = Keyword.get(opts, :history, false) and record.kind in ~w(lifecycle run_context restart fleet_pause)
     in_window?(record.timestamp, window) or (history and DateTime.compare(record.timestamp, window.end) == :lt)
   end
 
@@ -249,7 +278,8 @@ defmodule Aiur.Experiments.TelemetryReader do
   defp keep_samples(_record, _opts, _key), do: :ok
 
   defp store_sample(key, sample, opts) do
-    sample = if Keyword.get(opts, :projection) == :fleet, do: Map.take(sample, @fleet_fields), else: sample
+    fields = if Keyword.get(opts, :availability, false), do: @fleet_fields ++ @availability_fields, else: @fleet_fields
+    sample = if Keyword.get(opts, :projection) == :fleet, do: Map.take(sample, fields), else: sample
     retain(key, :samples, sample, opts)
   end
 

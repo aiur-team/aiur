@@ -77,7 +77,8 @@
   `switch_model_on_ratelimit` above (opt-in, new claims only), this is
   default-on and acts on a running agent. Set it to `""` to disable. After
   upgrading an existing GitHub workflow, run `aiur init` once to provision the
-  marker and `model:claude` labels used by the automatic switch. Headless Claude
+  `model:claude` label used by the automatic switch. Aiur records ownership of
+  the switch in the local ticket ledger. Headless Claude
   currently runs on the orchestrator host, so Aiur leaves Codex agents on SSH
   worker workspaces parked instead of moving them to an unrunnable backend.
   An agent paused on a usage limit for ten minutes also moves to its
@@ -219,3 +220,22 @@
   and when the file is unset or missing aiur falls back to the default `.aiur/alerts` next to
   the config. Playback is fully gated by `enabled` and is a no-op when no
   player binary or sound file is available.
+
+## release
+
+`release.windows` lists the opening hour in UTC. The default windows are
+00:00–01:00 and 12:00–13:00 UTC, including the opening minute and excluding the
+closing minute.
+
+A `release.busy_hook` exits zero to permit the attempt. The
+keeper defers when the hook fails, is missing, or takes more than ten seconds.
+Use the hook to protect busy periods. The keeper separately checks for a free
+agent slot and a dispatchable ticket.
+
+[Schedule a source release keeper](./cli-development#scheduled-release-keeper).
+
+| Key | Type | Default | Controls | <!-- generated-reference:config-configuration-release -->
+| --- | --- | --- | --- |
+| `release.busy_hook` | executable path | none | An absolute path evaluated before staging and before swap. Nonzero exit or timeout defers the upgrade. |
+| `release.proof_timeout_seconds` | integer | 300 | Seconds to wait for live dispatch after startup (1–900). |
+| `release.windows` | list of UTC hours | [0, 12] | Up to two one-hour routine upgrade windows per day. An empty list disables routine upgrades. |

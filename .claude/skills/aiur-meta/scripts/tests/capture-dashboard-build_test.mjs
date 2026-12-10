@@ -10,12 +10,10 @@ function buildSnapshot(overrides = {}) {
   }
 }
 
-test('the dashboard capture inventory gives current Build routes distinct identities', () => {
+test('the dashboard capture inventory uses Build home and skips legacy redirects', () => {
   assert.deepEqual(PAGES, [
-    ['build-home', '/'],
-    ['units', '/units'],
+    ['build', '/'],
     ['commands', '/commands'],
-    ['build', '/build'],
     ['analytics', '/analytics']
   ])
   assert.equal(new Set(PAGES.map(([name]) => name)).size, PAGES.length)
@@ -171,7 +169,10 @@ test('the Build and Build-home captures wait for hydration and treat a hydration
     }
     const page = {
       on() {},
-      goto: async () => ({ status: () => 200 }),
+      goto: async (url) => {
+        assert.equal(new URL(url).pathname, route)
+        return { status: () => 200 }
+      },
       waitForFunction: async (callback, _argument, options) => {
         assert.equal(options.timeout, 6000)
         if (timeout) throw new Error('Timeout 6000ms exceeded waiting for build hydration')
@@ -202,7 +203,8 @@ test('the Build and Build-home captures wait for hydration and treat a hydration
     return runPageCapture(page, name, route, [], 'http://dashboard.test')
   }
 
-  const settledBuild = await capture('build', '/build', { root: {
+  const [name, route] = PAGES.find(([name]) => name === 'build')
+  const settledBuild = await capture(name, route, { root: {
     querySelector: (selector) => selector.includes('.bd-mk.empty') ? {} : null,
     querySelectorAll: () => []
   } })

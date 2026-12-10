@@ -5,7 +5,8 @@ defmodule AiurWeb.UsageApiController do
 
   @spec index(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def index(conn, _params) do
-    conn |> Plug.Conn.put_resp_header("cache-control", "no-store") |> json(Aiur.Usage.json_snapshot(usage_opts()))
+    {:ok, payload} = CLI.payload(nil, usage_opts())
+    conn |> Plug.Conn.put_resp_header("cache-control", "no-store") |> json(payload)
   end
 
   @spec show(Plug.Conn.t(), map()) :: Plug.Conn.t()

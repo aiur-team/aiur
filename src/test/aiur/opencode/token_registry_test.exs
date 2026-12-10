@@ -2,6 +2,35 @@ defmodule Aiur.Opencode.TokenRegistryTest do
   use Aiur.TestSupport, async: false
 
   alias Aiur.Opencode.TokenRegistry
+  alias Aiur.Project.Context
+
+  @tag :tmp_dir
+  test "one project's token cannot authorize or grant a ticket in another project", %{tmp_dir: root} do
+    a = Aiur.TwoProjectsCase.project("O/A", root)
+    b = Aiur.TwoProjectsCase.project("O/B", root)
+    token_a = "project-a-#{System.unique_integer([:positive])}"
+    token_b = "project-b-#{System.unique_integer([:positive])}"
+    on_exit(fn -> Enum.each([token_a, token_b], &TokenRegistry.delete/1) end)
+
+    Context.with_project(a, fn ->
+      assert :ok = TokenRegistry.put(token_a, 97, 1, ["12"])
+      assert TokenRegistry.valid?(token_a, "12")
+      assert :ok = TokenRegistry.allow_identifier(token_a, "13")
+      assert TokenRegistry.valid?(token_a, "13")
+    end)
+
+    Context.with_project(b, fn ->
+      assert :ok = TokenRegistry.put(token_b, 97, 1, ["12"])
+      assert TokenRegistry.valid?(token_b, "12")
+      refute TokenRegistry.valid?(token_a, "12")
+      assert {:error, :unknown_token} = TokenRegistry.allow_identifier(token_a, "14")
+      assert :ok = TokenRegistry.delete_stale(97, 2)
+      refute TokenRegistry.valid?(token_b)
+    end)
+
+    assert TokenRegistry.valid?(token_a)
+    refute TokenRegistry.valid?(token_a, "12")
+  end
 
   test "validates tokens by presence alone" do
     refute TokenRegistry.valid?("token-a")

@@ -1,14 +1,14 @@
 defmodule Aiur.BuildQueue.ReadModel do
-  @moduledoc "Version 1 queue view from held reconciliation evidence; never performs tracker reads."
+  @moduledoc "Version 1 queue view from held reconciliation evidence and cached native blocker facts."
   alias Aiur.BuildQueue.Model.Edge
-  alias Aiur.BuildQueue.{Progress, Readiness, SetSummary, Settings}
-  alias Aiur.BuildQueue.ReadModel.{Eligibility, SetSources}
+  alias Aiur.BuildQueue.{PendingWrites, Progress, Readiness, SetSummary, Settings}
+  alias Aiur.BuildQueue.ReadModel.{Eligibility, ItemEvidence, NativeBlockers, SetSources}
   alias Aiur.BuildQueue.Sources.{BuildOrder, ProjectionRead}
 
   @spec build(map()) :: map()
   def build(state) do
     now = state.clock.()
-    document = state.document || %{queues: [], items: [], edges: [], latches: []}
+    document = state.document || %{queues: [], items: [], edges: [], intents: [], latches: []}
     projection = Map.get(state, :build_order_projection, BuildOrder.projection())
 
     build_orders =
@@ -23,7 +23,8 @@ defmodule Aiur.BuildQueue.ReadModel do
       state: state,
       document: document,
       now: now,
-      observations: Map.get(state, :observations, %{})
+      observations: Map.get(state, :observations, %{}),
+      pending_writes: PendingWrites.list(Map.put_new(document, :intents, []))
     }
 
     context = Map.put(context, :tracker_source, tracker_source(context))
@@ -61,12 +62,17 @@ defmodule Aiur.BuildQueue.ReadModel do
       instance: System.get_env("AIUR_INSTANCE_KEY"),
       snapshot: %{captured_at: DateTime.from_unix!(now, :millisecond)},
       status: state.status,
-      build_queue: %{build_order_source: BuildOrder.available?(projection)},
+      build_queue: store_details(state, BuildOrder.available?(projection)),
       sources: Map.put(sources, "tracker_observation", context.tracker_source),
       queues: queues,
       order: order_summary(queues, state)
     }
   end
+
+  defp store_details(%{status: :store_unavailable, store_retry: %{reason: reason, at: at}}, available?),
+    do: %{build_order_source: available?, store_retry: %{last_error: inspect(reason), next_retry_at: at}}
+
+  defp store_details(_state, available?), do: %{build_order_source: available?}
 
   @doc "Returns startable focus members only while lower-ranked work holds a claim."
   @spec focus_starvation([map()]) :: {:starved, [pos_integer()]} | :clear
@@ -182,50 +188,9 @@ defmodule Aiur.BuildQueue.ReadModel do
     end
   end
 
-  @doc "Returns cached-only blocker facts for queue members, with explicit misses."
+  @doc "Returns blocker facts for queue members, refreshing cache misses and preserving unresolved misses."
   @spec cached_native_blockers(map(), map(), module() | nil, MapSet.t(String.t())) :: map()
-  def cached_native_blockers(document, observations, tracker, terminal_states) do
-    build_order_ids =
-      for item <- document.items,
-          queue = Enum.find(document.queues, &(&1.id == item.queue_id)),
-          queue && queue.kind == :build_order,
-          do: item.issue_id
-
-    ids = document.items |> Enum.map(& &1.issue_id) |> Enum.uniq() |> Enum.reject(&(&1 in build_order_ids))
-
-    Map.new(ids, &{&1, cached_blocker_result(&1, observations, tracker, terminal_states)})
-    |> Map.reject(fn {_id, result} -> result == :skip end)
-  end
-
-  defp cached_blocker_result(id, observations, tracker, terminal_states) do
-    issue = %Aiur.Issue{id: id, identifier: id, title: "", state: "todo"}
-
-    case cached_blocker_fetch(issue, tracker) do
-      {:ok, hydrated} -> {:ok, Enum.map(hydrated.blocked_by, &cached_blocker(&1, observations, terminal_states))}
-      {:error, :cache_miss} -> {:unknown, :blockers_not_observed}
-      {:error, :unsupported} -> :skip
-      {:error, reason} -> {:unknown, reason}
-      :skip -> :skip
-    end
-  end
-
-  defp cached_blocker_fetch(issue, tracker) do
-    if tracker && Code.ensure_loaded?(tracker) && function_exported?(tracker, :cached_blocked_by, 1),
-      do: tracker.cached_blocked_by(issue),
-      else: :skip
-  end
-
-  defp cached_blocker(%{identifier: number, state: state}, observations, terminal_states) do
-    terminal? = is_binary(state) and MapSet.member?(terminal_states, String.downcase(String.trim(state)))
-    open? = not match?(%{open?: false}, Map.get(observations, to_string(number))) and not terminal?
-
-    %{number: String.to_integer(to_string(number)), state: state, open?: open?}
-  end
-
-  defp cached_blocker(%{identifier: number}, _observations, _terminal_states),
-    do: %{number: String.to_integer(to_string(number)), state: nil, open?: true}
-
-  defp cached_blocker(_blocker, _observations, _terminal_states), do: %{number: nil, state: nil, open?: true}
+  def cached_native_blockers(document, observations, tracker, terminal_states), do: NativeBlockers.read(document, observations, tracker, terminal_states)
 
   defp build_order_blockers(document, observations) do
     document.edges
@@ -361,7 +326,8 @@ defmodule Aiur.BuildQueue.ReadModel do
     do: item(member, %{state: :unknown, verdict: {:unknown, [:not_reconciled]}, rank: nil}, context)
 
   defp item(member, projection, context) do
-    projection = fresh_projection(projection, context)
+    {projection, carried_at} = ItemEvidence.carry(projection, member.issue_id, context.state, context.tracker_source.freshness == :current)
+    projection = fresh_projection(projection, carried_at, context)
 
     prerequisites = prerequisites(member.issue_id, context) ++ native_prerequisites(member.issue_id, context)
 
@@ -378,12 +344,14 @@ defmodule Aiur.BuildQueue.ReadModel do
       position: member.position,
       state: state,
       reason: reason,
-      verdict: verdict,
+      verdict: ItemEvidence.verdict(verdict, carried_at),
       prerequisites: prerequisites,
       downstream_open: if(projection.rank, do: -elem(projection.rank, 0)),
       rank: projection.rank,
       promoted_at: member.promoted_at,
-      attention: attention(member.issue_id, context.document.latches)
+      attention: attention(member.issue_id, context.document.latches),
+      stale: ItemEvidence.stale(carried_at, context.now),
+      pending_write: ItemEvidence.pending_write(member.issue_id, context.pending_writes, context.now)
     }
   end
 
@@ -402,7 +370,9 @@ defmodule Aiur.BuildQueue.ReadModel do
   defp waiting_state(state), do: state
 
   defp native_prerequisites(id, context) do
-    case Map.get(Map.get(context.state, :native_blockers, %{}), id) do
+    closed? = match?(%{open?: false}, Map.get(context.observations, id))
+
+    case if(closed?, do: nil, else: Map.get(Map.get(context.state, :native_blockers, %{}), id)) do
       {:ok, blockers} ->
         Enum.map(blockers, fn blocker ->
           %{
@@ -434,7 +404,10 @@ defmodule Aiur.BuildQueue.ReadModel do
     end
   end
 
-  defp fresh_projection(projection, context) do
+  # A carried projection keeps its state and rank; `stale` on the item says how old they are.
+  defp fresh_projection(projection, carried_at, _context) when is_integer(carried_at), do: projection
+
+  defp fresh_projection(projection, nil, context) do
     cond do
       context.tracker_source.freshness != :current ->
         %{

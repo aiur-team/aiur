@@ -29,6 +29,10 @@ Choose a topic below. Use `aiur command` to list, inspect, or answer Commands; `
 
 [Read this section](./cli-operations#inspect-and-operate-a-running-daemon).
 
+## Retention
+
+[`aiur retention report` and `aiur retention apply`](./cli-operations#retention).
+
 ### Executor status
 
 `aiur status` includes an `EXECUTOR` line with the harness state, age of the last
@@ -57,6 +61,17 @@ See [Executor session JSON](./cli-decisions#executor-session-json) for the full 
 ### Output contract
 
 [Read this section](./cli-operations#output-contract).
+
+## Workflows
+
+Inspect and start [workflows](../concepts/workflows) on the running daemon using JSON output.
+
+| Command | Behavior | Example |
+| --- | --- | --- |
+| `aiur workflows list` | List validated workflow types. | `aiur workflows list` |
+| `aiur workflows instances` | List workflow instances with their current stages. | `aiur workflows instances` |
+| `aiur workflows start <type> <ticket-id> [--skip <stages>]` | Start a workflow on an existing ticket, skipping optional stages listed with commas. | `aiur workflows start request-ladder 123 --skip mock` |
+| `aiur workflows show <ticket-id>` | Inspect the pinned definition and stage history. | `aiur workflows show 123` |
 
 ## Experiments
 

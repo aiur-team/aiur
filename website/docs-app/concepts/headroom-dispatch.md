@@ -26,12 +26,14 @@ At each dispatch Aiur:
    `agent.accounts.<backend>`. A backend with no listed accounts is one
    implicit account.
 4. Scores each candidate by the remaining fraction of its **binding window**:
-   the most-used of its 5-hour and weekly windows.
+   the most-used of its 5-hour, weekly and monthly windows.
 5. Uses the first backend in `agent.priority` that has a non-exhausted
    candidate. Within that backend, unknown usage gets one exploration, then
    known usage with more than 10% left ranks first, followed by recently
    explored unknown and known usage with 10% or less left. Exhausted candidates
    are never picked. Ties keep configured account order.
+
+To interleave accounts and backends, write `backend@account` entries, as in `priority: [claude@everdred, codex, claude@default]`. A candidate takes the position of the first entry naming its `backend@account`, else its bare backend. Headroom ranks only candidates sharing a position.
 
 If Codex is first in `agent.priority`, Claude's higher headroom does not make
 Claude win while Codex has an available route. When Codex is unavailable or
@@ -54,11 +56,9 @@ A `model:` label still pins the backend; headroom then picks only the account.
 The pin waits when the capacity policy's hard limits or reserve hold every
 account on it.
 
-Usage comes from the daemon's per-account meters for Claude, and from the
-usage ledger (`model-usage.json`) for Codex. Codex writes the ledger when a
-session starts or reports its limits; the background probe runs only while
-every candidate is limited. So a backend that gets no work keeps an old
-reading.
+Usage comes from the daemon's per-account meters for Claude, and for Codex when
+it has more than one account. A lone Codex account is read from the usage ledger
+(`model-usage.json`), which its sessions and the background probe write.
 
 While this policy is on, the daemon refreshes the Claude meters whether or not
 a dashboard is open, so dispatch does not depend on someone watching.
@@ -75,6 +75,9 @@ its age too (`codex=40% (12m old)`).
 
 The ledger is per backend, so two or more accounts on one backend without a
 per-account meter read as unknown. Unknown is never shown as a number.
+
+A usage limit in the ledger holds every account on the backend. With two or more
+Codex accounts, an account read after that limit is judged by its own meter.
 
 Each dispatch records the chosen backend and account and every alternative's
 score: in the daemon log (`headroom_dispatch`), in the ticket's agent event
@@ -203,6 +206,76 @@ If the project `capacity` block no longer fits the machine file (for example,
 you raised a reserve in `~/.aiur/machine` above the project value), dispatch
 applies the machine policy alone and logs a warning once, so a reserve never
 lapses. Only an unreadable machine file drops the policy.
+
+## Projection to the reset
+
+`aiur capacity --json` projects each account to its reset, using the longest
+window with a known reset (weekly, else five-hour).
+
+- `resets_at`, `hours_to_reset`: that window's reset.
+- `burn_percent_per_hour`: learned burn per agent-hour times running agents (at least one).
+- `projected_waste_percent`: remaining minus burn over the hours left, floored at 0.
+- `dry_in_hours`: remaining divided by burn.
+
+A figure is `null` when an input is unknown: a stale reading, no reset time, or
+no burn yet. Metered and prepaid sources have no reset, so they stay `null`.
+
+## Smart selection
+
+`agent.account_selection: smart` uses the same candidates, readings and
+capacity policy as `headroom`. It then orders every allowed account by its
+projection instead of backend by backend, so usage gets spent before it resets
+and no account runs dry early. Classes, best first:
+
+1. `expiring`: resets within `agent.smart.promote_within_hours` (48) and
+   `projected_waste_percent` is at least `promote_waste_percent` (15).
+   Soonest reset first.
+2. `healthy`: known projection, neither expiring nor at risk.
+3. `unknown`: a stale or missing reading, no reset time, or no burn yet. Never
+   promoted and never ahead of a healthy account.
+4. `metered`: a `billing: metered|prepaid` or `last_resort` source.
+5. `at_risk`: `dry_in_hours < hours_to_reset × (1 − risk_margin)` (margin 0.1).
+   `at_risk_before_metered: true` swaps this class with `metered`.
+6. `exhausted`: no usage left; never chosen.
+
+Within a class the `agent.priority` order holds, so with every account fresh
+and healthy the choice equals the static order. As under `headroom`, a recently
+explored unknown account and one with 10% or less left in any window go last
+within their class.
+
+The burn rate is learned from two readings of an account around agents
+dispatched to it; `default_burn_percent_per_hour` stands in until then. Claude
+and Codex learn it with no `billing` declared; the holds that measure it do
+not count against a `reserve`.
+
+A declared `metered` or
+`prepaid` source learns none and stays `metered`. Learned burn is held in
+memory, so it starts again after a daemon restart.
+
+A `model:` pin keeps its backend, and smart orders that backend's accounts. A
+turn handoff still picks the least-used account, as described above.
+
+To stop flapping, an account leaves `expiring` only when its waste falls below
+half the threshold, and leaves `at_risk` only when it would last to its reset.
+Classes are reused for `recompute_seconds` (300), but never to choose an
+account whose reading shows it exhausted.
+
+The selection reason in `aiur agents` names each account's class and why, for
+example `smart: claude/default=41% expiring (resets in 9h with 23% unused)`.
+
+### Reading the order line
+
+Under `smart` or `headroom`, `aiur capacity` and `aiur status` print the fleet-level order. `balance` and `priority` print no order line.
+
+The order covers `agent.priority` routes that have a credential. It does not apply per-level `agent.routing` lists or peak-pricing avoidance.
+
+```text
+order(smart, 3m ago): claude/default expiring [41% left, resets 9h, 2.1%/h, waste 22%] > codex at_risk [18% left, resets 5d, 4.0%/h, dry in 4.5h] > deepseek unknown [stale 47m]; static: codex, claude/default, deepseek
+```
+
+The first word is the policy (`smart` or `headroom`) and the age is when the order was computed. Entries run best first with their class and the figures behind it; `static` is the `agent.priority` order. An account the capacity policy holds or defers is listed only under `static`.
+
+A figure that is not known prints `unknown`, never `0`. The same data is `selection` in `aiur capacity --json`.
 
 ## Machine capacity across projects
 

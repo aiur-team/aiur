@@ -2,6 +2,6 @@
   "from": "orchestration",
   "to_module": "Aiur.Capacity.View",
   "kind": "reference",
-  "only_paths": ["src/lib/aiur/orchestrator/resource_readings.ex"],
-  "reason": "#8135: opt-in resource admission uses the same projected provider headroom as aiur capacity"
+  "only_paths": ["src/lib/aiur/orchestrator/resource_readings.ex", "src/lib/aiur/orchestrator/status_cli.ex"],
+  "reason": "#8135: opt-in resource admission uses the same projected provider headroom as aiur capacity; #8685 aiur status prints the capacity view order line"
 }

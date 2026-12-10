@@ -56,4 +56,22 @@ defmodule Aiur.AgentRunner.TurnPromptSkillsTest do
     refute prompt =~ "Skills for this ticket"
     refute prompt =~ "pixel-art"
   end
+
+  test "a skill mapped mid-ticket is inlined once on the next turn", %{workspace: workspace} do
+    dir = Path.join([workspace, ".claude", "skills", "gm-design"])
+    File.mkdir_p!(dir)
+    File.write!(Path.join(dir, "SKILL.md"), "---\nname: gm-design\ndescription: \"Design.\"\n---\n\nGM DESIGN BODY\n")
+
+    issue = %Issue{id: "1", identifier: "1", title: "t", state: "in-progress", labels: ["skills:pixel-art"]}
+    first = TurnPrompt.build_turn_prompt(issue, [workspace: workspace, resumed: true], 1, nil)
+    refute first =~ "GM DESIGN BODY"
+
+    labeled = %{issue | labels: ["skills:pixel-art", "skills:gm-design"]}
+    second = TurnPrompt.build_turn_prompt(labeled, [workspace: workspace], 2, 5)
+    assert second =~ "GM DESIGN BODY"
+    refute second =~ "PIXEL ART BODY"
+
+    third = TurnPrompt.build_turn_prompt(labeled, [workspace: workspace], 3, 5)
+    refute third =~ "GM DESIGN BODY"
+  end
 end

@@ -9,9 +9,9 @@ defmodule Aiur.Regression.OrchestratorDispatchRetryTest do
   defmodule RetryPollFailingGitHubClient do
     def preflight_auth, do: :ok
 
-    def fetch_candidate_issues do
+    def fetch_issue_states_by_ids(_ids) do
       case Application.get_env(:aiur, :retry_poll_failure_test_pid) do
-        pid when is_pid(pid) -> send(pid, :retry_poll_fetch_candidate_issues)
+        pid when is_pid(pid) -> send(pid, :retry_poll_fetch_issue_states_by_ids)
         _ -> :ok
       end
 
@@ -126,15 +126,6 @@ defmodule Aiur.Regression.OrchestratorDispatchRetryTest do
       assert Orchestrator.load_gate(99.0, 0.0, 12) == :dispatch
       Application.put_env(:aiur, :loadavg_source_override, fn -> flunk("must not read load when disabled") end)
       assert Orchestrator.read_load(nil) == :unavailable
-    end
-
-    test "per-state slot limit gates same-state dispatch" do
-      write_workflow_file!(Workflow.workflow_file_path(), max_concurrent_agents_by_state: %{"rework" => 1})
-      rework = running_entry("d4-active", "D4A", :working) |> put_in([:issue, Access.key(:state)], "rework")
-      state = base_state(max_concurrent_agents: 3, running: %{"d4-active" => rework})
-
-      refute Orchestrator.should_dispatch_issue_for_test(issue("d4-rework", "rework"), state)
-      assert Orchestrator.should_dispatch_issue_for_test(issue("d4-todo", "todo"), state)
     end
 
     test "a claimed issue is not a dispatch candidate" do
@@ -323,6 +314,7 @@ defmodule Aiur.Regression.OrchestratorDispatchRetryTest do
 
       Application.put_env(:aiur, :memory_tracker_recipient, self())
       name = Module.concat(__MODULE__, :FailureExhausted)
+      Application.put_env(:aiur, :memory_tracker_issues, [issue("d12", "in-progress", identifier: "D12")])
       pid = start_orchestrator(name)
       ref = make_ref()
       entry = Map.merge(running_entry("d12", "D12", :working), %{ref: ref, retry_attempt: 3})

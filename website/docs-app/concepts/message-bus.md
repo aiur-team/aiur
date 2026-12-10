@@ -2,6 +2,8 @@
 
 Aiur uses a shared topic exchange to signal coordination between tickets, agents, and the Executor.
 
+Elixir consumers can run the [standalone event backend](https://github.com/aiur-team/aiur/tree/main/packages/elixir/backends) to route topics, reserve durable IDs and replay their own journal.
+
 ## Topic shape
 
 | Scope | Pattern | Example |
@@ -23,7 +25,9 @@ These registered namespaces freeze producer ownership before every producer ship
 | `ticket.<id>.pr.closed_unmerged`, `ticket.<id>.issue.closed` | Queue readiness / MP-E1 | Re-read queue and pull-request state. |
 | `ticket.<id>.queue.*`, `system.queue.*` | Build queue / MP-E1 | Re-read queue state. |
 | `system.build_order.<root>.progress` | Build orders / MP-E1-C7 | Re-read Build Order progress. |
+| `operator.notify.*` | Host notification feed | Consume notification events when event export is enabled. |
 | `ticket.<id>.agent.listen-mode.changed` | Listener modes / MP-E7 | Re-read listener-mode state. |
+| `ticket.<id>.agent.thread.changed` | Conversations / #8082 | Re-read `GET /api/v1/<id>/thread`. |
 | `system.capabilities.changed` | Capabilities / MP-R1 | Re-read `GET /api/v1/capabilities`. |
 | `executor.conversation.*` | Conversations / MP-E3 | Reserved only; no event producer exists. |
 
@@ -37,13 +41,14 @@ The human-needed signal exports only Command identity, requester kind, blocking,
 | Logged | Events an agent emits for its own ticket (`ticket.<id>.agent.*`) | Written to the ticket's event log asynchronously, on a best-effort basis, only with a trusted ticket identity and while its log writer exists. Own emissions are not replayed on the agent's next turn. |
 | Ledgered | Alerts and attentions emitted through the alert system (`ticket.<id>.agent.attention.*`, `system.*` alerts) | Kept in the alert feed; the ledger does not replay them as events. |
 | Journaled | Executor stream (`executor.*`) and Command lifecycle | Written before delivery. The Executor stream replays from its cursor; Command records remain in their owning store. |
+| Live | `operator.notify.*` Executor wakes and external notification feed | The notification is exported to the event feed; the Executor listener projects its ID and topic into the durable wake inbox. |
 
 These classes describe the existing persistence paths; a topic name alone does not guarantee durability.
 Logged events can be recovered by bootstrap when they match a subscription and follow its cursor, but bootstrap excludes own-emission (`self`) markers.
 
 Event IDs are unique per instance and survive restarts. They increase in the order they are assigned, may have gaps, and do not describe delivery order; use them to deduplicate, not to sort deliveries.
 
-Wakes for non-Executor topics that arrive while the Executor listener is down are not replayed; read `aiur status` and the tracker after a restart.
+The conversation-start event `executor.agent_conversation.started` is projected into the durable Executor inbox. `operator.notify.*` stays available to subscribers through the event feed; it is not itself an Executor wake.
 
 ## Agent events
 
@@ -131,6 +136,17 @@ IssueLog attributes these events to the payload actor rather than the agent.
 Publication failures are logged without rolling back the saved mode or local
 broadcast; missed hints are not replayed.
 
+## Ticket thread changes
+
+`ticket.<id>.agent.thread.changed` is a live hint published once per journal
+write that adds an agent or operator message to the ticket's worker
+conversation. Its payload carries only `head_pos` and the newest message
+`kind`, never message text. Consumers re-read `GET /api/v1/<id>/thread`.
+
+Publication is best-effort and never delays the journal write; missed hints are
+not replayed, so a consumer resumes from its last `next_after`. Default agent
+bindings exclude this topic.
+
 ## Queue transitions
 
 `ticket.<id>.queue.<verb>` publishes live hints after a saved transition, with
@@ -145,18 +161,21 @@ logged without retry.
 ## Queue attentions
 
 Queue attentions add two default Executor bindings: `ticket.*.queue.attention.#`
-(`attention:auto`) and `system.queue.attention.#` (`dispatch:auto`). Both include
-the `.resolved` events that clear an attention.
+(`attention:auto`) and `system.queue.attention.#` (`dispatch:auto`). Both match `.resolved` events on the bus. A resolution clears the attention without adding a wake.
 
 Queue latches survive restarts; the attention API retains failed durable
 emissions for retry by reconciliation. Queue bus payloads carry
 allowlisted references and attributes; human-readable copy stays in the local alert feed.
 
+After archiving unreadable legacy write outcomes, the store emits
+`system.queue.attention.outcomes_quarantined`. A failed publication is logged and
+queue recovery continues.
+
 ## Dependencies
 
 | Step | Contract |
 | --- | --- |
-| Declare | `aiur_declare_blocker(N)` records the native issue dependency and subscriptions. |
+| Declare | `aiur_declare_blocker(N)` records the native issue dependency and subscriptions. The edge is advisory for dispatch until the Executor confirms it with `aiur blocker confirm`; an unconfirmed declaration does not pause the worker or hold re-dispatch. |
 | Prepare | The blocked agent keeps independent work moving without duplicating blocker-owned code. |
 | Push | The blocker publishes the promised code before announcing readiness. |
 | Signal | `ticket.N.agent.unblocked` carries the validated ref and commit. |
@@ -315,9 +334,11 @@ Join errors reuse `invalid_cursor`, `topic_not_exported`, and `feature_disabled`
 
 The channel pushes journal records as `record`, replaying pages of 500 before
 following live appends. Retained `gap` records and cursor/epoch `reset` records
-have the same meaning as the pull API. A live backlog exceeding 2,000 sequence
-positions produces one `reset` to the current head; re-read snapshots to recover.
-The channel accepts no client writes.
+have the same meaning as the pull API. The channel accepts no client writes.
+
+A join cursor or live backlog more than 2,000 sequence positions behind the head
+produces one `reset` to the current head. Re-read snapshots, or page older
+history through the pull API.
 
 A `heartbeat` every 25 seconds carries `head_seq` and ISO 8601 `observed_at`.
 Judge liveness by heartbeats, not event silence. Thirty seconds before expiry,

@@ -32,10 +32,16 @@ defmodule Aiur.Codex.NotificationPolicy do
   def turn_started_method?("turn/started"), do: true
   def turn_started_method?(_method), do: false
 
-  @spec thread_idle_status?(String.t(), map()) :: boolean()
-  def thread_idle_status?("thread/status/changed", %{"params" => %{"status" => %{"type" => "idle"}}}), do: true
-  def thread_idle_status?("thread/status/changed", %{"status" => %{"type" => "idle"}}), do: true
-  def thread_idle_status?(_method, _payload), do: false
+  @spec thread_idle_status?(String.t(), map(), String.t() | nil) :: boolean()
+  def thread_idle_status?("thread/status/changed", %{"params" => params}, thread_id), do: idle_status_for_thread?(params, thread_id)
+  def thread_idle_status?("thread/status/changed", payload, thread_id), do: idle_status_for_thread?(payload, thread_id)
+  def thread_idle_status?(_method, _payload, _thread_id), do: false
+
+  defp idle_status_for_thread?(%{"threadId" => thread_id, "status" => %{"type" => "idle"}}, thread_id)
+       when is_binary(thread_id) and thread_id != "",
+       do: true
+
+  defp idle_status_for_thread?(_payload, _thread_id), do: false
 
   @spec checkpoint_for_method(String.t()) :: map()
   def checkpoint_for_method("item/tool/call"), do: %{kind: :tool_result, method: "item/tool/call"}

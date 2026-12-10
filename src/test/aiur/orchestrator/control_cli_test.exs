@@ -5,7 +5,7 @@ defmodule Aiur.Orchestrator.ControlCLITest do
 
   import ExUnit.CaptureIO
 
-  alias Aiur.{DispatchBudgetStore, Issue}
+  alias Aiur.{ControlCLI.Reasons, DispatchBudgetStore, Issue}
   alias Aiur.Orchestrator.{ControlLifecycle, Dispatcher, SnapshotStore, StatusReport}
 
   alias Aiur.Orchestrator.ControlCLI, as: AgentControlCLI
@@ -255,7 +255,7 @@ defmodule Aiur.Orchestrator.ControlCLITest do
 
     output = capture_io(fn -> AgentControlCLI.resume(["44"]) end)
 
-    assert output =~ "aiur: resuming #44; tracker write pending"
+    assert output =~ "aiur: resume pending for #44"
     refute output =~ "query failed"
     assert output =~ "__AIUR_CONTROL_EXIT__:0"
   end
@@ -285,6 +285,31 @@ defmodule Aiur.Orchestrator.ControlCLITest do
     assert output =~ "__AIUR_CONTROL_EXIT__:1"
     refute output =~ "(dispatch failed)"
     refute output =~ "(:redispatch_deferred)"
+  end
+
+  test "resume explains the sampled effective ceiling for completed replacement deferrals", %{orchestrator: pid} do
+    :sys.replace_state(pid, fn state ->
+      %{state | running: %{"issue-44" => running_entry("issue-44", "repo#44", :paused)}}
+    end)
+
+    measured_at = DateTime.add(DateTime.utc_now(), -8, :second)
+    detail = %{occupied: 4, effective: 4, configured: 8, session_max: 8, measured_at: measured_at}
+
+    Application.put_env(:aiur, :agent_control_cli_resume_fun, fn _target ->
+      {:error, {:redispatch_deferred, {:max_concurrent_agents_reached, detail}}}
+    end)
+
+    on_exit(fn -> Application.delete_env(:aiur, :agent_control_cli_resume_fun) end)
+    output = capture_io(fn -> AgentControlCLI.resume(["44"]) end)
+
+    assert output =~ "effective ceiling=4 (4 occupied; configured max=8; session max=8) sampled=8s ago"
+  end
+
+  test "capacity decline reasons preserve the machine cause" do
+    machine = Reasons.format_reason({:redispatch_deferred, :machine_capacity_reached})
+
+    assert machine =~ "the machine-wide agent grant has no headroom"
+    refute machine =~ "effective ceiling="
   end
 
   test "resume preserves the timeout versus unavailable exit-code split", %{orchestrator: pid} do

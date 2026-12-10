@@ -200,7 +200,10 @@ defmodule Aiur.Orchestrator.PressureAdmission do
         not is_integer(previous[:resume_level]) and not Map.get(previous, :bootstrap_complete?, false)
 
   defp adjust(_effective, _previous, _pressure, nil, _count, _now, _fresh?, %{limit: limit}), do: {limit, nil}
-  defp adjust(effective, previous, _pressure, _target, _count, _now, false, %{limit: limit}), do: {min(effective, limit), previous.last_decrease_ms}
+  # A stale sample is no evidence of overload, so it holds only as long as a
+  # band hold does: it expires after the cooldown while work waits (#8676).
+  defp adjust(effective, previous, _pressure, _target, _count, now, false, %{limit: limit} = opts),
+    do: bounded_hold(effective, previous, now, limit, Map.get(opts, :demand?, false))
 
   defp adjust(effective, previous, pressure, target, count, now, true, %{limit: limit, used_slots: used_slots} = opts) do
     last = previous.last_decrease_ms
@@ -254,12 +257,16 @@ defmodule Aiur.Orchestrator.PressureAdmission do
 
   defp envelope_reason(next, previous, _pressure, _target, _count, _fresh?, _limit) when next < previous, do: "CPU pressure above target; envelope reduced to #{next}"
 
+  defp envelope_reason(next, previous, _pressure, _target, _count, false, _limit) when next > previous,
+    do: "waiting for a fresh CPU pressure sample; hold expired, envelope increased to #{next}"
+
+  defp envelope_reason(_next, _previous, _pressure, _target, _count, false, _limit), do: "waiting for a fresh CPU pressure sample"
+
   defp envelope_reason(next, previous, pressure, target, _count, _fresh?, _limit)
        when next > previous and is_number(target) and is_number(pressure) and pressure >= target * 0.8,
        do: "CPU pressure #{pressure}% is in the target band; hold expired, envelope increased to #{next}"
 
   defp envelope_reason(next, previous, _pressure, _target, _count, _fresh?, _limit) when next > previous, do: "CPU pressure below ramp threshold; envelope increased to #{next}"
-  defp envelope_reason(_next, _previous, _pressure, _target, count, false, _limit) when count > 0, do: "waiting for a fresh CPU pressure sample"
 
   defp envelope_reason(_next, _previous, pressure, target, _count, _fresh?, _limit) when is_number(target) and pressure >= target,
     do: "holding: CPU pressure #{pressure}% is at or above target #{target}%"

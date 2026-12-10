@@ -27,6 +27,18 @@ defmodule Aiur.Application.ChildrenOrderTest do
       end
     end
 
+    test "the GitHub ownership view is ready to load before the orchestrator starts" do
+      opts = [interactive_cli?: false, headless?: true, dashboard?: false]
+      mods = modules(AiurApp.child_specs([ownership_enabled?: true] ++ opts))
+      assert is_integer(view = Enum.find_index(mods, &(&1 == Aiur.Ownership.View)))
+      assert view < Enum.find_index(mods, &(&1 == Aiur.Orchestrator))
+      refute Aiur.Ownership.View in modules(AiurApp.child_specs([ownership_enabled?: false] ++ opts))
+
+      project_mods = modules(AiurApp.child_specs([projects: [:project], ownership_enabled?: false] ++ opts))
+      assert is_integer(view = Enum.find_index(project_mods, &(&1 == Aiur.Ownership.View)))
+      assert view < Enum.find_index(project_mods, &(&1 == Aiur.Project.Supervisors))
+    end
+
     test "lease store starts before the heartbeat publisher" do
       previous_url = Application.get_env(:aiur, :lease_database_url)
       Application.put_env(:aiur, :lease_database_url, "postgres://configured.invalid/aiur")
@@ -50,13 +62,19 @@ defmodule Aiur.Application.ChildrenOrderTest do
       assert heartbeat < liveness, "Gateway.Liveness reads the roster, so it must follow the heartbeat publisher"
     end
 
-    test "gateway liveness is not supervised without a lease store" do
+    test "gateway hello liveness is supervised without a lease store" do
       previous_url = Application.get_env(:aiur, :lease_database_url)
-      Application.delete_env(:aiur, :lease_database_url)
-      on_exit(fn -> if previous_url, do: Application.put_env(:aiur, :lease_database_url, previous_url) end)
+      Application.put_env(:aiur, :lease_database_url, "")
 
-      mods = modules(AiurApp.child_specs(interactive_cli?: false, headless?: true, dashboard?: false))
-      refute Aiur.Gateway.Liveness in mods
+      on_exit(fn ->
+        if previous_url,
+          do: Application.put_env(:aiur, :lease_database_url, previous_url),
+          else: Application.delete_env(:aiur, :lease_database_url)
+      end)
+
+      specs = AiurApp.child_specs(interactive_cli?: false, headless?: true, dashboard?: false)
+      assert {Aiur.Gateway.Liveness, [source: :hello, hello_fun: hello]} = Enum.find(specs, &match?({Aiur.Gateway.Liveness, _opts}, &1))
+      assert is_function(hello, 1)
     end
 
     test "intent children: Hlc and Store always start; Sync starts after the lease store and heartbeat only when configured" do

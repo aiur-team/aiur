@@ -33,6 +33,22 @@ run_local_cli() {
   exec "${release_cmd[@]}"
 }
 
+run_doctor() {
+  if [ "${1:-}" = "--webhooks" ]; then
+    shift
+    run_webhook_doctor "$@"
+    return $?
+  fi
+  cmd_doctor "$@"
+}
+
+run_ci_report() {
+  if [ "$#" -ne 1 ] || [ ! -f "$1" ] || [ "$(wc -c < "$1")" -gt 32768 ]; then
+    die "usage: aiur ci-report FILE (JSON, at most 32768 bytes)"
+  fi
+  run_control_rpc "Aiur.CI.LocalFlakeReport.print(\"$(base64 < "$1" | tr -d '\n')\")"
+}
+
 run_claude_login() {
   resolve_release
   local profile_dir
@@ -79,10 +95,12 @@ run_account_login() {
     return 1
   fi
   case "$harness" in
-    claude) exec env "CLAUDE_CONFIG_DIR=$profile_dir" claude ;;
-    codex) exec env "CODEX_HOME=$profile_dir" codex ;;
+    claude) env "CLAUDE_CONFIG_DIR=$profile_dir" claude || return $? ;;
+    codex) env "CODEX_HOME=$profile_dir" codex || return $? ;;
     *) echo "aiur: unsupported account harness: $harness" >&2; return 64 ;;
   esac
+  # Preparing again is idempotent and warns about a duplicate login.
+  "${release_cmd[@]}" >/dev/null || true
 }
 
 # --- one-shot: --todo (control RPC; requires a running daemon) ----------------
@@ -176,8 +194,10 @@ run_todo() {
   seconds="$(todo_rpc_seconds "${#parsed_targets[@]}" "$parsed_todo_only")"
   budget_ms="$(todo_daemon_budget_ms "$seconds")"
 
+  local opts="only: $only_arg, budget_ms: $budget_ms, emit_exit_marker: true"
+  aiur_ticket_project_join opts
   AIUR_CONTROL_RPC_TIMEOUT_SECONDS="$seconds" \
-    run_control_rpc "Aiur.AgentControlCLI.todo($(elixir_list_literal "${parsed_targets[@]}"), only: $only_arg, budget_ms: $budget_ms, emit_exit_marker: true)"
+    run_control_rpc "Aiur.AgentControlCLI.todo($(elixir_list_literal "${parsed_targets[@]}"), $opts)"
 }
 
 # --- one-shot: findings (distribution-free, no daemon/tmux) -------------------

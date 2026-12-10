@@ -3,7 +3,8 @@ defmodule Aiur.Orchestrator.CommentWake.ReworkRetries do
 
   require Logger
 
-  alias Aiur.Orchestrator.State
+  alias Aiur.Orchestrator.{CommentWake, State, TicketInput}
+  alias Aiur.{SecretRedactor, Signal}
 
   import Bitwise, only: [<<<: 2]
 
@@ -145,6 +146,46 @@ defmodule Aiur.Orchestrator.CommentWake.ReworkRetries do
   def retryable_comment_rework_failure?({:github_api_status, status}) when is_integer(status), do: retryable_status?(status)
   def retryable_comment_rework_failure?(_reason), do: true
 
+  @doc false
+  @spec schedule_operator_input_retry(State.t(), String.t() | integer(), String.t() | atom(), map(), pos_integer(), term(), keyword()) :: State.t()
+  def schedule_operator_input_retry(state, identifier, source, event, attempt, reason, opts \\ []) do
+    detail = SecretRedactor.safe_inspect(reason, 500)
+
+    outcome =
+      if retryable_comment_rework_failure?(reason) do
+        schedule_comment_wake_retry(state, identifier, source, event, attempt, detail)
+      else
+        {cancel_comment_rework_retry(state, identifier, source), :permanent}
+      end
+
+    case outcome do
+      {next, :scheduled} ->
+        next
+
+      {next, failed} when failed in [:exhausted, :permanent] ->
+        emit_alert = Keyword.get(opts, :emit_alert_fun, &Signal.alert/2)
+
+        emit_alert.("ticket.#{identifier}.agent.attention.ticket_input_wake_failed",
+          issue: to_string(identifier),
+          message: "Ticket input could not wake worker #{identifier}",
+          reason: "Wake failed after #{attempt} attempt(s): #{detail}. Check tracker access and resume the ticket if needed.",
+          needs_attention: true,
+          durable: true,
+          severity: "warning"
+        )
+
+        next
+    end
+  end
+
+  @doc false
+  @spec retry(State.t(), String.t() | integer(), String.t() | atom(), map(), pos_integer()) :: State.t()
+  def retry(state, identifier, _source, %{ticket_input_retry: {event, opts}}, attempt),
+    do: TicketInput.retry(state, to_string(identifier), event, opts, attempt)
+
+  def retry(state, identifier, source, event, attempt),
+    do: CommentWake.maybe_reactivate_on_comment(state, identifier, source, event, attempt)
+
   # 408 Request Timeout and 429 Too Many Requests are the two 4xx codes that a
   # later identical request can legitimately succeed at.
   defp retryable_status?(status) when status in [408, 429], do: true
@@ -184,6 +225,17 @@ defmodule Aiur.Orchestrator.CommentWake.ReworkRetries do
     |> comment_rework_retries()
     |> Map.keys()
     |> Enum.reduce(state, &cancel_comment_rework_retry(&2, &1))
+  end
+
+  @doc false
+  @spec cancel_ticket_retries(State.t(), String.t()) :: State.t()
+  def cancel_ticket_retries(state, identifier) do
+    state
+    |> comment_rework_retries()
+    |> Enum.reduce(state, fn
+      {key, {_timer, ^identifier, _source}}, current -> cancel_comment_rework_retry(current, key)
+      _, current -> current
+    end)
   end
 
   @doc false

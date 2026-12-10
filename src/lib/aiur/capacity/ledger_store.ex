@@ -15,9 +15,12 @@ defmodule Aiur.Capacity.LedgerStore do
   Handoff adoption rebuilds holds from the adopted workers, so nothing is
   written to disk.
 
-  Subscription accounts get `:window` holds, which the reserve reads. Metered
-  and prepaid sources get `:usd` holds (#7958): estimated as the median USD of
-  the backend's recent turns, reconciled by `turn_ended/3` against the
+  Subscription accounts get `:window` holds, which the reserve reads and burn
+  learning measures; a Claude or Codex source with no declared `billing` counts
+  as one for learning only (#8759): its holds skip the claim check and
+  `policy_holds/3`, so they never hold a dispatch or open a `last_resort`
+  source. Metered and prepaid sources get `:usd` holds (#7958): estimated as
+  the median USD of the backend's recent turns, reconciled by `turn_ended/3` against the
   ticket's recorded spend since the previous turn end (the claim's
   `:baseline_usd` for the first turn). Every call is a no-op when the store is
   not running.
@@ -84,12 +87,17 @@ defmodule Aiur.Capacity.LedgerStore do
   def ledger(server \\ __MODULE__), do: call(server, :ledger, nil)
 
   @impl true
-  def init(:ok), do: {:ok, %{ledger: Ledger.new(), monitors: %{}, baselines: %{}}}
+  def init(:ok), do: {:ok, %{ledger: Ledger.new(), monitors: %{}, baselines: %{}, learn_only: MapSet.new()}}
 
   @impl true
   def handle_call({:policy_holds, candidates, readings}, _from, state) do
     ledger = Enum.reduce(candidates, state.ledger, &fold(&2, &1, Map.get(readings, Headroom.key(&1))))
-    holds = for %{kind: :window, folded_at: nil} = h <- Map.values(ledger.holds), do: %{route: h.backend, account: h.account, estimate_percent: number(h.estimate)}
+
+    holds =
+      for %{kind: :window, folded_at: nil} = h <- Map.values(ledger.holds),
+          not MapSet.member?(state.learn_only, h.ticket),
+          do: %{route: h.backend, account: h.account, estimate_percent: number(h.estimate)}
+
     {:reply, holds, %{state | ledger: ledger}}
   end
 
@@ -97,6 +105,9 @@ defmodule Aiur.Capacity.LedgerStore do
     case hold_attrs(state.ledger, issue, now, policy) do
       nil ->
         {:reply, :ok, state}
+
+      {attrs, :learn_only} ->
+        {:reply, :ok, state |> drop(attrs.ticket) |> add(attrs, :learn_only, owner)}
 
       {attrs, reserve} ->
         state = drop(state, attrs.ticket)
@@ -134,8 +145,11 @@ defmodule Aiur.Capacity.LedgerStore do
         started = if match?(%DateTime{}, entry[:started_at]), do: entry.started_at, else: now
 
         case {hold_attrs(acc.ledger, entry[:issue], started, policy), entry[:pid]} do
-          {{attrs, _reserve}, pid} when is_pid(pid) -> watch(%{acc | ledger: Ledger.hold(acc.ledger, attrs)}, attrs.ticket, pid)
-          _no_hold -> acc
+          {{attrs, reserve}, pid} when is_pid(pid) ->
+            add(acc, attrs, reserve, pid)
+
+          _no_hold ->
+            acc
         end
       end)
 
@@ -154,15 +168,19 @@ defmodule Aiur.Capacity.LedgerStore do
 
   def handle_info(_message, state), do: {:noreply, state}
 
-  # The hold attrs for a subscription dispatch and its reserve percent (nil when the account has none).
+  # The hold attrs for a subscription dispatch and its reserve percent (nil: none; :learn_only: undeclared billing).
   defp hold_attrs(ledger, %{id: id, selected_backend: backend} = issue, %DateTime{} = at, policy) when is_binary(backend) do
     account = Map.get(issue, :selected_account) || "default"
     source = get_in(policy, [:sources, backend]) || %{}
 
-    case to_string(Map.get(source, :billing)) do
+    declared = to_string(Map.get(source, :billing))
+
+    case billing(backend, declared) do
       "subscription" ->
         {estimate, rate} = Ledger.window_estimate(Ledger.learned_burn(ledger, backend, account), Map.get(policy, :default_burn_percent_per_hour), @expected_hours)
-        {%{ticket: id, backend: backend, account: account, kind: :window, estimate: estimate, rate: rate, created_at: at}, reserve(source, account)}
+
+        {%{ticket: id, backend: backend, account: account, kind: :window, estimate: estimate, rate: rate, created_at: at},
+         if(declared == "subscription", do: reserve(source, account), else: :learn_only)}
 
       billing when billing in ["metered", "prepaid"] ->
         # ponytail: median over every recent turn of the backend, not per complexity, and no max_output_tokens cost bound yet.
@@ -175,6 +193,10 @@ defmodule Aiur.Capacity.LedgerStore do
   end
 
   defp hold_attrs(_ledger, _issue, _at, _policy), do: nil
+
+  # An undeclared Claude or Codex source is a subscription; without its holds no burn is learned.
+  defp billing(backend, undeclared) when backend in ["claude", "codex"] and undeclared in ["", "unknown"], do: "subscription"
+  defp billing(_backend, declared), do: declared
 
   # The ticket's spend at the claim, which its first turn end reconciles against.
   defp baseline(baselines, %{kind: :usd, ticket: ticket}, usd), do: Map.put(baselines, ticket, usd || :unknown)
@@ -194,12 +216,21 @@ defmodule Aiur.Capacity.LedgerStore do
     end
   end
 
+  # Records a hold without a reserve check.
+  defp add(state, attrs, reserve, pid) do
+    learn_only = if reserve == :learn_only, do: MapSet.put(state.learn_only, attrs.ticket), else: state.learn_only
+    watch(%{state | ledger: Ledger.hold(state.ledger, attrs), learn_only: learn_only}, attrs.ticket, pid)
+  end
+
   defp watch(state, ticket, pid) do
     state = demonitor(state, ticket)
     %{state | monitors: Map.put(state.monitors, ticket, Process.monitor(pid))}
   end
 
-  defp drop(state, ticket), do: %{demonitor(state, ticket) | ledger: Ledger.release(state.ledger, ticket), baselines: Map.delete(state.baselines, ticket)}
+  defp drop(state, ticket) do
+    state = demonitor(state, ticket)
+    %{state | ledger: Ledger.release(state.ledger, ticket), baselines: Map.delete(state.baselines, ticket), learn_only: MapSet.delete(state.learn_only, ticket)}
+  end
 
   defp demonitor(state, ticket) do
     {ref, monitors} = Map.pop(state.monitors, ticket)

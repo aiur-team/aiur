@@ -36,7 +36,7 @@ defmodule Aiur.GitHub.HoldPressure do
   @spec record(map(), keyword()) :: map()
   def record(hold, opts \\ []) when is_map(hold) and is_list(opts) do
     now_ms = Keyword.get_lazy(opts, :now_ms, &now_ms/0)
-    GenServer.cast(Keyword.get(opts, :name, __MODULE__), {:hold, to_string(Map.get(hold, :resource, "core")), now_ms})
+    GenServer.cast(Keyword.get(opts, :name, __MODULE__), {:hold, to_string(Map.get(hold, :resource, "core")), now_ms, Map.get(hold, :reset_at)})
     hold
   rescue
     ArgumentError -> hold
@@ -50,6 +50,14 @@ defmodule Aiur.GitHub.HoldPressure do
     :exit, _reason -> :unavailable
   end
 
+  @doc "Resources whose latest recorded hold has not reset yet; empty when the monitor is not running."
+  @spec active(keyword()) :: [%{resource: String.t(), reset_at: DateTime.t()}]
+  def active(opts \\ []) when is_list(opts) do
+    GenServer.call(Keyword.get(opts, :name, __MODULE__), {:active, Keyword.get_lazy(opts, :now, &DateTime.utc_now/0)})
+  catch
+    :exit, _reason -> []
+  end
+
   @doc "The `aiur status` line for the hold rate."
   @spec status_line(keyword()) :: String.t()
   def status_line(opts \\ []) when is_list(opts) do
@@ -59,12 +67,36 @@ defmodule Aiur.GitHub.HoldPressure do
     end
   end
 
+  @doc "Per-credential core and GraphQL remaining-budget lines for `aiur status`."
+  @spec credential_budget_lines(keyword()) :: [String.t()]
+  def credential_budget_lines(opts \\ []) when is_list(opts) do
+    rows = Access.credential_headroom(opts)
+
+    if length(rows) > 1 do
+      Enum.map(rows, fn row ->
+        windows = row.windows
+        "GITHUB BUDGET #{row.id} core=#{remaining(windows["core"])} graphql=#{remaining(windows["graphql"])}"
+      end)
+    else
+      []
+    end
+  rescue
+    _error -> ["GITHUB BUDGET unavailable"]
+  catch
+    :exit, _reason -> ["GITHUB BUDGET unavailable"]
+  end
+
   @doc false
   @spec print_status() :: :ok
-  def print_status do
+  @spec print_status(keyword()) :: :ok
+  def print_status(opts \\ []) when is_list(opts) do
     Access.print_status()
     IO.puts(status_line())
+    Enum.each(credential_budget_lines(opts), &IO.puts/1)
   end
+
+  defp remaining(%{remaining: remaining, limit: limit}), do: "#{remaining}/#{limit} left"
+  defp remaining(_unobserved), do: "unknown"
 
   @doc """
   Records one hold-caused dispatch decline for `issue_id` and says whether the
@@ -91,17 +123,24 @@ defmodule Aiur.GitHub.HoldPressure do
   end
 
   @impl true
-  def init(_opts), do: {:ok, %{holds: [], declines: %{}}}
+  def init(_opts), do: {:ok, %{holds: [], declines: %{}, resets: %{}}}
 
   @impl true
-  def handle_cast({:hold, resource, now_ms}, state) do
-    {:noreply, %{state | holds: [{resource, now_ms} | recent_holds(state.holds, now_ms)]}}
+  def handle_cast({:hold, resource, now_ms, reset_at}, state) do
+    # A short pacing hold must not hide a longer one on the same resource.
+    resets = if match?(%DateTime{}, reset_at), do: Map.update(state.resets, resource, reset_at, &Enum.max([&1, reset_at], DateTime)), else: state.resets
+    {:noreply, %{state | holds: [{resource, now_ms} | recent_holds(state.holds, now_ms)], resets: resets}}
   end
 
   @impl true
   def handle_call({:per_minute, now_ms}, _from, state) do
     holds = recent_holds(state.holds, now_ms)
     {:reply, Enum.frequencies_by(holds, &elem(&1, 0)), %{state | holds: holds}}
+  end
+
+  def handle_call({:active, now}, _from, state) do
+    active = for {resource, reset_at} <- Enum.sort(state.resets), DateTime.after?(reset_at, now), do: %{resource: resource, reset_at: reset_at}
+    {:reply, active, state}
   end
 
   def handle_call({:cleared, issue_id}, _from, state), do: {:reply, :ok, %{state | declines: Map.delete(state.declines, issue_id)}}

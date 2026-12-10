@@ -1,12 +1,107 @@
 defmodule Aiur.Orchestrator.Deactivate.CommentReactivationTest do
   use Aiur.TestSupport
 
+  alias Aiur.AgentQueue
   alias Aiur.AgentQueueStore
   alias Aiur.Issue
   alias Aiur.Orchestrator
   alias Aiur.Orchestrator.EventTopics
 
   describe "PR review-comment firehose reactivation (subscriber wiring)" do
+    test "does not reactivate a deactivated worker for a PR review older than its creator verdict" do
+      test_pid = self()
+      on_exit(fn -> Aiur.TestSupport.stop_test_runners(test_pid) end)
+      test_root = Aiur.TestSupport.tmp_root!("aiur-orch-stale-pr-review")
+
+      issue_id = "issue-stale-pr-review"
+      issue_identifier = "8065"
+      previous_memory_issues = Application.get_env(:aiur, :memory_tracker_issues)
+      previous_memory_recipient = Application.get_env(:aiur, :memory_tracker_recipient)
+
+      try do
+        write_workflow_file!(Workflow.workflow_file_path(),
+          tracker_kind: "memory",
+          workspace_root: test_root,
+          tracker_active_states: ["todo", "in-progress", "rework", "merging"],
+          tracker_terminal_states: ["done", "cancelled", "canceled"]
+        )
+
+        File.mkdir_p!(test_root)
+        Application.put_env(:aiur, :memory_tracker_recipient, self())
+
+        Application.put_env(:aiur, :memory_tracker_issues, [
+          %Issue{
+            id: issue_id,
+            identifier: issue_identifier,
+            state: "rework",
+            title: "Already superseded review",
+            description: "",
+            labels: []
+          }
+        ])
+
+        action_id = "action-#{issue_identifier}"
+
+        {queue_store, _verdict} =
+          AgentQueue.operator_message(issue_identifier, "newer creator verdict",
+            action_id: action_id,
+            correlation: %{decision_id: "decision-#{issue_identifier}", action_id: action_id},
+            persist_across_restart?: true
+          )
+          |> then(&AgentQueueStore.enqueue(AgentQueueStore.new(), &1))
+
+        state = %Orchestrator.State{
+          queue_store: queue_store,
+          running: %{
+            issue_id => %{
+              pid: nil,
+              ref: nil,
+              identifier: issue_identifier,
+              issue: %Issue{id: issue_id, state: "rework", identifier: issue_identifier},
+              started_at: DateTime.utc_now(),
+              control: %{status: :deactivated}
+            }
+          },
+          claimed: MapSet.new([issue_id]),
+          codex_totals: %{input_tokens: 0, output_tokens: 0, total_tokens: 0, seconds_running: 0},
+          retry_attempts: %{},
+          max_concurrent_agents: 6
+        }
+
+        stale_at = DateTime.add(DateTime.utc_now(), -2, :second) |> DateTime.to_iso8601()
+
+        event = %{
+          topic: "ticket.#{issue_identifier}.pr.review_comment",
+          author_trusted?: true,
+          comment: %{
+            "state" => "CHANGES_REQUESTED",
+            "created_at" => stale_at,
+            "submitted_at" => stale_at,
+            "user" => %{"login" => "reviewer"}
+          }
+        }
+
+        {:noreply, next} = Orchestrator.handle_info({:event, event}, state)
+
+        assert get_in(next.running[issue_id], [:control, :status]) == :deactivated
+        refute_received {:memory_tracker_state_update, ^issue_id, _, _}
+      after
+        if previous_memory_issues do
+          Application.put_env(:aiur, :memory_tracker_issues, previous_memory_issues)
+        else
+          Application.delete_env(:aiur, :memory_tracker_issues)
+        end
+
+        if previous_memory_recipient do
+          Application.put_env(:aiur, :memory_tracker_recipient, previous_memory_recipient)
+        else
+          Application.delete_env(:aiur, :memory_tracker_recipient)
+        end
+
+        Aiur.TestCleanup.rm_rf!(test_root)
+      end
+    end
+
     test "topic parser extracts the issue number from a valid topic" do
       # Helper covers the regex shape used by the orchestrator's
       # handle_info({:event, ...}) clause. Anchors guard against

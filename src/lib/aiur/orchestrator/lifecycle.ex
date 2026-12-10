@@ -10,6 +10,7 @@ defmodule Aiur.Orchestrator.Lifecycle do
   alias Aiur.GitHub.Listeners
   alias Aiur.Handoff.Adopter
   alias Aiur.Handoff.Protection
+  alias Aiur.Workspace.HookActivity
 
   alias Aiur.Orchestrator.{
     AgentTeardown,
@@ -36,6 +37,7 @@ defmodule Aiur.Orchestrator.Lifecycle do
     WorkspaceCleanup
   }
 
+  alias Aiur.Orchestrator.StatusReport.HumanWait
   alias Aiur.Project.Context
 
   @poll_transition_render_delay_ms 20
@@ -43,6 +45,7 @@ defmodule Aiur.Orchestrator.Lifecycle do
   @orchestrator_topics [
     "ticket.*.pr.review_comment",
     "ticket.*.issue.commented",
+    "ticket.*.issue.body_edited",
     "ticket.*.pr.merged",
     "ticket.*.pr.closed_unmerged",
     "ticket.*.pr.reopened",
@@ -138,8 +141,7 @@ defmodule Aiur.Orchestrator.Lifecycle do
       idle_poll_backoff: %{active?: false, factor: config.polling.idle_widen_factor},
       max_concurrent_agents: config.agent.max_concurrent_agents,
       # `--max-agents N` at launch: seed the session override (highest
-      # precedence; `refresh_runtime_config/1` never clobbers it) so the cap
-      # holds without editing `.aiur/config`.
+      # precedence at boot) from the flag or the journal.
       session_max_concurrent_agents: Slots.launch_max_concurrent_agents_override() || control_lifecycle.max_agents,
       # `--pause` at launch: cold-start globally paused so no agents provision
       # even with agent:todo tickets, until the operator unpauses.
@@ -191,6 +193,7 @@ defmodule Aiur.Orchestrator.Lifecycle do
     subscribe_to_prewarm(opts)
     GatewayPause.subscribe()
     _ = Phoenix.PubSub.subscribe(Aiur.PubSub, "intent:registers")
+    _ = HookActivity.subscribe()
     _ = LiveConversation.subscribe_restarts()
 
     state = schedule_initial_tick(state, Keyword.get(opts, :initial_poll?, true))
@@ -277,7 +280,7 @@ defmodule Aiur.Orchestrator.Lifecycle do
         tick_token: nil
     }
 
-    state = StatusReport.sync_waiting_for_human_episodes(state, DateTime.utc_now())
+    state = HumanWait.schedule(state, DateTime.utc_now())
     StatusReport.notify_dashboard(state)
     :ok = schedule_poll_cycle_start()
     {:noreply, state}
@@ -419,16 +422,26 @@ defmodule Aiur.Orchestrator.Lifecycle do
   @spec refresh_runtime_config(State.t()) :: State.t()
   def refresh_runtime_config(%State{} = state) do
     config = Config.settings!()
+    state = reload_agent_cap(state, config.agent.max_concurrent_agents)
 
     %{
       state
       | # The dispatch class base (#2309): falls back to `interval_seconds` for
         # an unlisted `dispatch`, so a config without `polling.intervals` keeps
         # today's value exactly.
-        poll_interval_ms: PollCadence.base_interval_ms(class: :dispatch),
-        max_concurrent_agents: config.agent.max_concurrent_agents
+        poll_interval_ms: PollCadence.base_interval_ms(class: :dispatch)
     }
     |> ResourceEnvelope.configure(config.agent)
+  end
+
+  defp reload_agent_cap(%State{max_concurrent_agents: cap} = state, cap), do: state
+
+  defp reload_agent_cap(state, cap) do
+    case Slots.clear_session_override(state, cap) do
+      {:ok, cleared} -> %{cleared | max_concurrent_agents: cap}
+      # The store logs the failure. Keep the previous cap so the next poll retries.
+      {:error, _reason} -> state
+    end
   end
 
   defp boot_envelope(%{resource_concurrency: true}), do: %{cpu_snapshot: nil, resources: ResourceEnvelope.boot()}
@@ -458,7 +471,7 @@ defmodule Aiur.Orchestrator.Lifecycle do
   defp skipped_comment_topics(opts) do
     if Keyword.get(opts, :name) == Aiur.Orchestrator and
          not Application.get_env(:aiur, :live_orchestrator_comment_topics?, true),
-       do: ["ticket.*.pr.review_comment", "ticket.*.issue.commented"],
+       do: ["ticket.*.pr.review_comment", "ticket.*.issue.commented", "ticket.*.issue.body_edited"],
        else: []
   end
 

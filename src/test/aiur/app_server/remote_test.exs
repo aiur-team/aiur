@@ -98,6 +98,7 @@ defmodule Aiur.AppServer.RemoteTest do
       assert remote_command =~ "test \"${HOME-}\" = /dev/null"
       assert remote_command =~ "env -u BASH_ENV -u ENV ZDOTDIR=/dev/null HOME=\"$AIUR_REMOTE_HOME\" bash -c "
       refute remote_command =~ "bash -lc "
+      assert remote_command =~ "ulimit -c 0 && "
       assert remote_command =~ "cd "
       assert remote_command =~ remote_workspace
       assert remote_command =~ "exec "

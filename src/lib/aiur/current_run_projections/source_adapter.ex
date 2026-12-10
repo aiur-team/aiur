@@ -15,6 +15,7 @@ defmodule Aiur.CurrentRunProjections.SourceAdapter do
     :tracker_state,
     :work_state,
     :waiting_reason,
+    :reason_labels,
     :pause_reason,
     :tracker_paused,
     :backend,

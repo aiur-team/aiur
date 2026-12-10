@@ -41,6 +41,15 @@ defmodule Aiur.Experiments.Reader do
     end
   end
 
+  @spec read_result(String.t()) :: {:ok, map() | nil} | {:error, term()}
+  def read_result(id) do
+    case spec(id) do
+      {:ok, spec, false} -> AnalysisResult.read(id, spec)
+      {:ok, _spec, true} -> {:error, :unsupported_spec}
+      {:error, _reason} = error -> error
+    end
+  end
+
   @spec summaries() :: {:ok, [map()]} | {:error, term()}
   def summaries do
     with {:ok, ids} <- Paths.ids() do

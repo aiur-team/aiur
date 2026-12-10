@@ -22,13 +22,35 @@ defmodule AiurWeb.GatewayHelloControllerTest do
     :ok
   end
 
-  test "answers with no credential and exactly the five keys" do
+  test "answers without credentials and identifies the local daemon instance" do
+    previous = System.get_env("AIUR_INSTANCE_KEY")
+    on_exit(fn -> if previous, do: System.put_env("AIUR_INSTANCE_KEY", previous), else: System.delete_env("AIUR_INSTANCE_KEY") end)
+    System.put_env("AIUR_INSTANCE_KEY", "local-daemon")
+
     conn = get(build_conn(), @path)
     assert conn.status == 200
     body = json_response(conn, 200)
-    assert Enum.sort(Map.keys(body)) == Enum.sort(~w(gateway_id gateway_label build tls_fingerprint_sha256 enrollment))
+    assert Enum.sort(Map.keys(body)) == Enum.sort(~w(gateway_id gateway_label instance_key build tls_fingerprint_sha256 enrollment))
+    assert body["instance_key"] == "local-daemon"
     assert body["enrollment"] == "closed"
     assert get_resp_header(conn, "cache-control") == ["no-store"]
+  end
+
+  @tag :tmp_dir
+  test "hello publishes only the configured capability names", %{tmp_dir: dir} do
+    path = Path.join(dir, "machine")
+    old = Application.fetch_env(:aiur, :machine_settings_path)
+    Application.put_env(:aiur, :machine_settings_path, path)
+    File.write!(path, "gateway: {capabilities: ['assets:games', 'capability:gpu']}")
+
+    on_exit(fn ->
+      case old do
+        {:ok, value} -> Application.put_env(:aiur, :machine_settings_path, value)
+        :error -> Application.delete_env(:aiur, :machine_settings_path)
+      end
+    end)
+
+    assert json_response(get(build_conn(), @path), 200)["capabilities"] == ["assets:games", "capability:gpu"]
   end
 
   test "enrollment is open exactly while an unused, unexpired invite exists" do

@@ -26,6 +26,7 @@ defmodule Aiur.AgentRunner.TurnCallbacks do
       |> Keyword.put(:backend, backend)
       |> Keyword.put(:live_conversation_recipient, recipient)
       |> maybe_put_model(app_session)
+      |> maybe_put_service_tier(app_session)
 
     lifecycle_opts =
       live_opts
@@ -78,4 +79,7 @@ defmodule Aiur.AgentRunner.TurnCallbacks do
   end
 
   defp maybe_put_model(live_opts, _session), do: live_opts
+
+  defp maybe_put_service_tier(live_opts, %{service_tier: tier}) when is_binary(tier), do: Keyword.put_new(live_opts, :service_tier, tier)
+  defp maybe_put_service_tier(live_opts, _session), do: live_opts
 end

@@ -187,6 +187,7 @@ defmodule Aiur.AgentRunner.ReworkHandoffTest do
     {:ok, turns} = Agent.start_link(fn -> 0 end)
     identifier = "614309"
     issue = %Aiur.Issue{id: "gid-#{identifier}", identifier: identifier, state: "rework", labels: ["agent:rework"]}
+    Application.put_env(:aiur, :memory_tracker_issues, [issue])
 
     on_exit(fn -> Aiur.TestCleanup.rm_rf!(root) end)
 
@@ -241,6 +242,7 @@ defmodule Aiur.AgentRunner.ReworkHandoffTest do
     assert :ok = Provisioner.maybe_install_agent_support(workspace, nil)
     {:ok, orchestrator} = FakeOrchestrator.start_link()
     issue = %Aiur.Issue{identifier: "rework-idle", state: "rework", labels: ["agent:rework"]}
+    Application.put_env(:aiur, :memory_tracker_issues, [issue])
     {:ok, session} = CodexAgent.start_session(workspace)
     session = Map.put(session, :backend, "codex")
 
@@ -288,7 +290,7 @@ defmodule Aiur.AgentRunner.ReworkHandoffTest do
           printf '%s\\n' '{"method":"turn/started","params":{"turn":{"id":"rework-idle-turn","status":"inProgress"}}}'
           printf '%s\\n' '{"method":"item/completed","params":{"item":{"type":"agentMessage","text":"finished fix"}}}'
           printf 'FINAL_MESSAGE\\n' >> "$trace_file"
-          printf '%s\\n' '{"method":"thread/status/changed","params":{"status":{"type":"idle"}}}'
+          printf '%s\\n' '{"method":"thread/status/changed","params":{"threadId":"rework-idle-thread","status":{"type":"idle"}}}'
           printf 'IDLE\\n' >> "$trace_file"
           ;;
       esac

@@ -3,6 +3,8 @@ defmodule Aiur.Regression.EngineControlTest do
 
   import Aiur.TestSupport.EngineCase
 
+  alias Aiur.ProcessIdentity
+
   describe "control-command identity isolation (#592)" do
     test "a control RPC from an unrelated cwd never adopts another instance's record" do
       rel = fake_release()
@@ -173,7 +175,7 @@ defmodule Aiur.Regression.EngineControlTest do
       p1 = spawn_sleeper(live_dir)
       p2 = spawn_sleeper(reused_dir)
       pidfile = Path.join(tmp, "agents.pid")
-      File.write!(pidfile, "pid #{p1} sleep\npid #{p2} beam.smp\npane %5\n")
+      File.write!(pidfile, "pid-v2 #{p1} #{ProcessIdentity.pidfile_token(p1)} sleep\npid-v2 #{p2} #{ProcessIdentity.pidfile_token(p2)} beam.smp\npane %5\n")
 
       on_exit(fn ->
         kill_pid(p1)
@@ -246,7 +248,7 @@ defmodule Aiur.Regression.EngineControlTest do
         ])
 
       assert out =~ "CODE=1"
-      assert out =~ "was still booting"
+      assert out =~ "did not become ready within"
       assert out =~ "KILL_BEAM:-name aiur-"
     end
   end
@@ -408,7 +410,6 @@ defmodule Aiur.Regression.EngineControlTest do
           {"AIUR_BG_STATE_DIR", state},
           {"XDG_RUNTIME_DIR", state},
           {"AIUR_LOGS_ROOT", Path.join(tmp, "logs")},
-          {"AIUR_NODE_GRACE_TICKS", "2"},
           {"EVENTS", events},
           {"HOME", tmp},
           {"REAPED", reaped},

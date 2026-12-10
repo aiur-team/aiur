@@ -40,9 +40,13 @@ defmodule Aiur.Events.Catalog.Entries do
     },
     # aiur/executor_events.ex — private to the Executor principal.
     %Entry{pattern: "executor.#", class: :journaled, owner: "executor-attention"},
+    %Entry{pattern: "executor.agent_conversation.started", class: :journaled, owner: "executor-attention"},
     %Entry{pattern: "executor.thread.message", class: :journaled, owner: "executor-attention"},
     %Entry{pattern: "executor.newsletter.failed", class: :journaled, owner: "newsletter"},
+    %Entry{pattern: "system.host.alert", class: :journaled, owner: "executor-attention"},
     %Entry{pattern: "system.newsletter.ready", class: :journaled, owner: "newsletter"},
+    # aiur/executor_wake_projection.ex
+    %Entry{pattern: "ticket.*.agent.command.requested", class: :journaled, owner: "executor-attention"},
     # aiur/operator_notify.ex — operator-authored text a host app shows as a device push.
     %Entry{pattern: "operator.notify.*", class: :live, export?: true, attrs: [title: :text, body: :text, ticket: :id, url: :text, created_at: :text], owner: "executor-attention"},
     # aiur/voice_conversation/handoff.ex — transcript and summary remain private.
@@ -69,6 +73,8 @@ defmodule Aiur.Events.Catalog.Entries do
   @comments (for suffix <- ~w(issue.commented pr.review_comment) do
                %Entry{pattern: "ticket.*.#{suffix}", class: :live, export?: true, refs: [:ticket, :pr_number], attrs: [author_trusted?: :boolean], owner: "github-listeners"}
              end)
+
+  @issue_body_edit %Entry{pattern: "ticket.*.issue.body_edited", class: :live, export?: false, refs: [:ticket], owner: "github-listeners"}
 
   # aiur/agent_tools/emit_event.ex; aiur/agent_runner/tool_executor.ex
   @progress (for suffix <- ~w(progress progress.checkin progress.phase) do
@@ -98,7 +104,7 @@ defmodule Aiur.Events.Catalog.Entries do
              @ci ++
              @comments ++
              [@merge_group_failure, @merge_group_requeue, @agent_command] ++
-             [@ticket_progress] ++
+             [@ticket_progress, @issue_body_edit] ++
              @progress ++
              PlannedEntries.entries() ++ SystemEntries.entries() ++ GithubSystemEntries.entries() ++ TicketEntries.entries() ++ AttentionEntries.entries() ++ LegacyEntries.entries()
 

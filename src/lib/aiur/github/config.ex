@@ -160,6 +160,17 @@ defmodule Aiur.GitHub.Config do
   @spec label_prefix() :: String.t()
   def label_prefix, do: label_prefix(section_value("label_prefix"))
 
+  @doc "Whether Aiur writes Beads `status:*` labels (`tracker.github.status_labels`, off by default)."
+  @spec status_labels?() :: boolean()
+  def status_labels?, do: section_value("status_labels") == true
+
+  @spec peer_prefixes() :: [String.t()]
+  def peer_prefixes, do: section_value("peer_prefixes") || []
+
+  @doc false
+  @spec lifecycle_label_prefixes(String.t()) :: [String.t()]
+  def lifecycle_label_prefixes(prefix), do: Enum.uniq([prefix, "agent", "nuc" | peer_prefixes()])
+
   @doc false
   @spec label_prefix(term()) :: String.t()
   def label_prefix(configured) do
@@ -222,6 +233,19 @@ defmodule Aiur.GitHub.Config do
   end
 
   @doc """
+  Whether the daemon, not the agent, publishes branches, pull requests,
+  reviews and ticket comments (`tracker.github.publication: daemon`, #5701).
+  Anything other than `daemon`, including an unloaded config, keeps the
+  agent-published default.
+  """
+  @spec daemon_publication?() :: boolean()
+  def daemon_publication? do
+    section_value("publication") == "daemon"
+  rescue
+    _unloaded -> false
+  end
+
+  @doc """
   Whether agents and the human operator share one GitHub login.
   """
   @spec single_account?() :: boolean()
@@ -255,6 +279,13 @@ defmodule Aiur.GitHub.Config do
   """
   @spec daemon_account() :: String.t() | nil
   defdelegate daemon_account(), to: Aiur.GitHub.Access.Token
+
+  @doc """
+  The login daemon publication writes as (#5701): the machine-user `bot_account`
+  whose `GITHUB_TOKEN` publication uses, never the App bot.
+  """
+  @spec publication_account() :: String.t() | nil
+  def publication_account, do: bot_account()
 
   defp normalize_account(value) when is_binary(value) do
     case String.trim(value) do

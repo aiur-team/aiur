@@ -29,6 +29,10 @@ scripts/aiurdev status
 structured alert feed server-side and prints ticket, state, complexity,
 activity age, current work, and an `ACTIONABLE` section. Report that evidence
 faithfully; do not reconstruct state from GitHub labels or log-tail heuristics.
+`status` also prints each ticket's Beads status (`status=open`, `in_progress`,
+`blocked`, `deferred` or `closed`), the value the Build ticket details and the
+Stream Deck show. The status says where a ticket is; the `agent:*` phase and
+the ledger reasons say why.
 
 If the orchestrator is not running, report `daemon down`. Do not render that as
 an empty successful fleet and do not launch a replacement unless `aiur-run` or

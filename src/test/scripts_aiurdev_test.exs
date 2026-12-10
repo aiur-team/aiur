@@ -182,7 +182,13 @@ defmodule ScriptsAiurdevTest do
     File.touch!(Path.join([root, "src", "bin", "aiur"]), {{2020, 1, 1}, {0, 0, 0}})
     File.touch!(newer, {{2030, 1, 1}, {0, 0, 0}})
 
+    release_bin = Path.join(root, "src/_build/dev/rel/aiur/bin/aiur")
+    File.write!(release_bin, "running release sentinel")
+    stamp_path = release_stamp_path(root)
+    stamp = File.read!(stamp_path)
+
     for {args, expected} <- [
+          {["executor-wait", "--timeout", "1", "--json"], "ENGINE_ARGS: executor-wait --timeout 1 --json"},
           {["agents"], "ENGINE_ARGS: agents"},
           {["epic", "list"], "ENGINE_ARGS: epic list"},
           {["status"], "ENGINE_ARGS: status"},
@@ -198,10 +204,13 @@ defmodule ScriptsAiurdevTest do
           {"AIUR_REPO_ROOT", root},
           {"AIUR_MISE_BIN", mise},
           {"AIUR_FAKE_MISE_RELEASE_LOG", log},
+          {"AIUR_SKIP_BUILD", nil},
           {"TMUX", nil}
         ])
 
       assert out =~ expected
+      assert File.read!(release_bin) == "running release sentinel"
+      assert File.read!(stamp_path) == stamp
       refute out =~ "rebuilding"
     end
 
@@ -217,15 +226,19 @@ defmodule ScriptsAiurdevTest do
     File.mkdir_p!(lock)
     on_exit(fn -> Aiur.TestCleanup.rm_rf!(lock) end)
 
-    {out, 0} =
-      run_shim(["status"], [
-        {"AIUR_REPO_ROOT", root},
-        {"AIUR_MISE_BIN", mise},
-        {"TMUX", nil}
-      ])
+    # executor-wait already bypasses the lock on the integration branch; keep
+    # this explicit guard so a future classification change cannot regress it.
+    for command <- ["status", "executor-wait"] do
+      {out, 0} =
+        run_shim([command], [
+          {"AIUR_REPO_ROOT", root},
+          {"AIUR_MISE_BIN", mise},
+          {"TMUX", nil}
+        ])
 
-    assert out =~ "ENGINE_ARGS: status"
-    refute out =~ "waiting for aiurdev rebuild lock"
+      assert out =~ "ENGINE_ARGS: #{command}"
+      refute out =~ "waiting for aiurdev rebuild lock"
+    end
   end
 
   test "control commands retry once when the ready release changes before rpc" do
@@ -311,16 +324,28 @@ defmodule ScriptsAiurdevTest do
   end
 
   test "stale-source run paths still rebuild a ready release" do
+    watched_paths = [
+      "src/lib/newer.ex",
+      "packages/elixir/agent_runner/lib/newer.ex",
+      "packages/elixir/agent_runner/mix.exs",
+      "packages/elixir/orchestration/lib/newer.ex",
+      "packages/elixir/orchestration/mix.exs"
+    ]
+
+    Enum.each(watched_paths, &assert_stale_source_rebuilds/1)
+  end
+
+  defp assert_stale_source_rebuilds(relative_path) do
     root = fake_repo()
     mise = fake_mise()
     log = Path.join(root, "release.log")
 
     seed_ready_release(root)
-    File.mkdir_p!(Path.join([root, "src", "lib"]))
-    newer = Path.join([root, "src", "lib", "newer.ex"])
+    newer = Path.join(root, relative_path)
+    File.mkdir_p!(Path.dirname(newer))
     File.write!(newer, "# stale after release\n")
-    File.touch!(Path.join([root, "src", "bin", "aiur"]), {{2020, 1, 1}, {0, 0, 0}})
-    File.touch!(newer, {{2030, 1, 1}, {0, 0, 0}})
+    File.touch!(Path.join([root, "src", "bin", "aiur"]), DateTime.to_unix(DateTime.utc_now()) + 10)
+    File.touch!(newer, DateTime.to_unix(DateTime.utc_now()) + 60)
 
     {out, 0} =
       run_shim(["--bg"], [
@@ -330,7 +355,7 @@ defmodule ScriptsAiurdevTest do
         {"TMUX", nil}
       ])
 
-    assert out =~ "rebuilding"
+    assert out =~ "rebuilding", "#{relative_path} should make the release stale"
     assert out =~ "ENGINE_ARGS: --bg"
     assert File.exists?(log), "run paths should still invoke mix release when sources are stale"
   end

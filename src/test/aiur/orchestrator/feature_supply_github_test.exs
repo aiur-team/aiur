@@ -16,4 +16,12 @@ defmodule Aiur.Orchestrator.FeatureSupplyGitHubTest do
     assert blocked_by_reads() == []
     refute_received {:github, _}
   end
+
+  test "a todo carrying another instance's label is no longer a foreign_owner decline" do
+    stub_github(fn _ -> flunk("supply observations must never read GitHub") end)
+    state = %State{max_concurrent_agents: 3, effective_concurrent_agents: 3}
+    foreign = %{candidate("17") | labels: ["feature:test", "nuc:todo"]}
+    sample = FeatureSupplySnapshot.build(state, [foreign])
+    refute Map.has_key?(sample.declines, "foreign_owner")
+  end
 end

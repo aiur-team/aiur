@@ -34,7 +34,7 @@ defmodule AiurWeb.Build.Payload do
   | status | done, failed, not_planned, closed, running, queued, open |
   | pct / est | 0..100 or nil / number of hours or nil |
   | agent | nil or nullable model, name, state and effort |
-  | agent.state | native_question, active, error, retrying, retries, command, paused, parked, merge-queued, ci-red, body-fix, paused-usage-limit, paused-decision, paused-agent, blocked, handed-off, or nil |
+  | agent.state | native_question, active, error, retrying, retries, command, paused, parked, merge-queued, ci-red, paused-usage-limit, paused-decision, paused-agent, blocked, handed-off, rate-limit-fallback, or nil |
   | agent.native_hold | optional decision_id and nullable since (milliseconds); nil after release |
   | agent.pause | usage_limit_exhausted, ci_wait, or nil |
   | agent.resume_at | usage limit reset milliseconds or nil |
@@ -46,6 +46,7 @@ defmodule AiurWeb.Build.Payload do
   | wave / qpos | integer or nil (positive on plan) / nonnegative integer or nil |
   | cue | plan-only held (string or nil), promoted (ms or nil), wait (int or nil) |
   | cue flags | waitAny and blockedChain booleans; optional unknown boolean |
+  | dispatch_wait | optional dispatch hold kind, owner, since and release text (at most 400 characters) |
   | cue.capacity | optional capacity policy waiting text (at most 400 characters) or nil |
   | cue.failed | nil or positive integer by and positive integer blocks list |
   | pr | nil or positive integer num, open/merged/closed state and optional nullable ci stage |
@@ -72,7 +73,9 @@ defmodule AiurWeb.Build.Payload do
   percent remaining, nullable `reset_at`
   milliseconds and nullable string win. Optional row fields carry lines (tagged
   windows with tip pairs and nullable hold_until), icon, stale, observed_at,
-  snapshot_observed_at and note. Credits require nullable pct, string left and
+  snapshot_observed_at, note and unreadable (usage cannot be read; note is the
+  reason). Windows may carry `notes` (per-account unread reasons) and lines may
+  carry `usd` (a prepaid balance shown instead of a reset). Credits require nullable pct, string left and
   two-string tip pairs. Unavailable usage requires observed_at and reason.
   Locked usage requires only state/accessible_name/authentication_path/reason.
   Repo is nil or a url string; writable is boolean. Capacity requires positive max or nil,
@@ -82,6 +85,8 @@ defmodule AiurWeb.Build.Payload do
   deeply; history_meta is translated to the socket's history block. Hist upserts
   before history.from are excluded. Earlier: envelope without now plus rows/history.
   Error: v/kind/reason (invalid_params/unavailable/read_only/not_found/throttled).
+  Ticket replies can carry the focused issue's lifecycle_status independently of the row.
+  The optional remaining_work block holds the deferred count and IDs excluded from the Build header.
 
   Epoch identifies a LiveView process; generation advances once per diff, twice
   for an index restart. Snapshots do not increment it. Source index_generation
@@ -116,7 +121,14 @@ defmodule AiurWeb.Build.Payload do
   @spec ticket(map() | nil, String.t(), non_neg_integer()) :: map()
   def ticket(row, epoch, generation) do
     message = envelope("ticket", epoch, generation)
-    if row == nil, do: message, else: Map.put(message, "row", scrub(row))
+
+    if row == nil do
+      message
+    else
+      message
+      |> Map.put("row", scrub(row))
+      |> Map.put("lifecycle_status", Map.get(row, :lifecycle_status, row["lifecycle_status"]))
+    end
   end
 
   @spec error(atom()) :: map()
@@ -140,7 +152,7 @@ defmodule AiurWeb.Build.Payload do
   @spec scrub(term()) :: term()
   # Shared presentation metadata stays internal to the index, outside schema v1.
   def scrub(%{num: _} = row),
-    do: row |> Map.drop([:general_epics, :priority, :lane, :dependency_ready]) |> Map.new(fn {key, child} -> {scrub_key(key), scrub(child)} end)
+    do: row |> Map.drop([:general_epics, :priority, :lane, :dependency_ready, :lifecycle_status, :remaining_work]) |> Map.new(fn {key, child} -> {scrub_key(key), scrub(child)} end)
 
   def scrub(value) when is_binary(value), do: String.replace_invalid(value)
   def scrub(value) when is_list(value), do: Enum.map(value, &scrub/1)

@@ -3,8 +3,8 @@ defmodule AiurWeb.OperatorControlCenter.VoiceTargetResolver do
   The dashboard's answer to `AiurWeb.VoiceTargetResolver`: voice accepts a
   target only where the dashboard's own Send would.
 
-    * worker — exactly one running entry with that issue identifier, from the
-      same cached payload the agent drawer reads (`AgentLogModal`).
+    * worker — a matching running entry with a unique issue identifier, from
+      the same cached payload the agent drawer reads (`AgentLogModal`).
     * command — the Command still takes an answer (`DecisionAction`), read
       through the `Aiur.Commands` facade, at the version the client saw.
     * command revision — the Command has an answer, at the version the client saw.
@@ -12,20 +12,43 @@ defmodule AiurWeb.OperatorControlCenter.VoiceTargetResolver do
 
   @behaviour AiurWeb.VoiceTargetResolver
 
-  alias Aiur.Commands
+  alias Aiur.{Commands, TrackerIdentity}
   alias AiurWeb.EndpointConfig
   alias AiurWeb.OperatorControlCenter.{AgentLogModal, DecisionAction, PayloadLoader}
+
+  @github_ticket ~r/\A([A-Za-z0-9-]+)\/([A-Za-z0-9_.-]+)#([1-9][0-9]*)\z/
 
   @impl true
   def worker(ticket) do
     payload = payload_fun().()
 
-    cond do
-      is_nil(AgentLogModal.find_running_entry(payload, ticket)) -> {:error, :target_not_found}
-      AgentLogModal.unique_running_target?(payload, ticket) -> :ok
-      true -> {:error, :target_not_writable}
+    case running_entry(payload, ticket) do
+      nil ->
+        {:error, :target_not_found}
+
+      %{issue_identifier: identifier} ->
+        if AgentLogModal.unique_running_target?(payload, identifier), do: :ok, else: {:error, :target_not_writable}
     end
   end
+
+  defp running_entry(payload, ticket) do
+    case Regex.run(@github_ticket, ticket, capture: :all_but_first) do
+      [owner, repo, number] -> github_entry(payload, String.downcase(owner), String.downcase(repo), number)
+      nil -> AgentLogModal.find_running_entry(payload, ticket)
+    end
+  end
+
+  defp github_entry(%{fleet: %{running: running}}, owner, repo, number) when is_list(running) do
+    Enum.find(running, fn
+      %{tracker_identity: %TrackerIdentity{identifier: ^number} = identity} ->
+        match?({:github, ^owner, ^repo, _provider_id}, TrackerIdentity.github_key(identity))
+
+      _entry ->
+        false
+    end)
+  end
+
+  defp github_entry(_payload, _owner, _repo, _number), do: nil
 
   @impl true
   def command(decision_id, expected_version),

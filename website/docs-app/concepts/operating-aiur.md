@@ -190,12 +190,16 @@ After each check, inspect its durable follow-up with `aiur findings`.
 | Completed BEAM crash dump | An unexpected daemon exit raises a `system.beam.crash_dump` needs-attention alert carrying the bounded dump slogan. |
 | Disk pressure watchdog | Every minute Aiur checks the filesystems that hold `workspace.root`, the run-log root and `~/.aiur`. Above `monitoring.disk_alert_percent` used (default 90%), it raises `system.disk.pressure` once. The alert names the filesystem, its use, its free space and the largest workspace directories. At `monitoring.disk_stop_dispatch_percent` (default 97%), or below `monitoring.disk_stop_dispatch_free_gb` free (default 10 GiB), it stops new dispatch until usage is 2 points under the line, and `aiur status` shows the reason and the sample's age. `system.disk.pressure.resolved` clears the alert. If the check fails or times out, the `DISK` line shows `unknown`; if the watchdog stops sampling, it shows `stale`, never an old percentage. |
 | Daemon memory watchdog | Daemon memory (resident or BEAM total) above `monitoring.daemon_memory_alert_fraction` of host memory (default half) raises `system.daemon.memory_high` once and logs the five largest processes and ETS tables, plus any process too busy to answer. Any one process whose heap passes 4 GiB is killed, and the daemon log records its pid and stack trace. The kernel OOM killer leaves no crash dump, so these log lines are the evidence. |
+| Usage compaction retire | Usage compaction folds old raw usage into blocks, then retires the raw records. If the retire fails, the daemon log records `aiur_usage_compaction phase=retire_retry` with the error, and compaction retries it every cycle. After three failures in a row it raises `system.usage_compaction.retire_failed`; until a retire succeeds the usage store keeps growing. `system.usage_compaction.retire_failed.resolved` clears the alert. |
 | Full disk | A daemon state file or run-log write that fails with "No space left on device" raises one `system.disk.pressure` needs-attention alert naming the path. The daemon keeps running and drops the failed writes; the next successful write ends the episode, and a new episode alerts again after ten minutes. |
 | Project tree | A project in `projects:` whose tree fails to start or crash-loops raises `system.project.boot_failed` (repo and reason, never the config path); `.resolved` follows when `aiur gateway reload` starts it. |
 
 An idle ticket absent from the active poll is retained for at most five unresolved refresh attempts. Then `ticket.<id>.terminal_verification_abandoned` raises one attention with its identifier and cause. A returned ticket resets the counter; deferred batches and in-flight reads do not consume attempts. Restart resets these in-memory counters.
 
-Automatic fallback label writes back off per ticket from one dispatch poll, doubling up to ten minutes. Other tickets remain eligible. The third consecutive failure raises `rate_limit_fallback_write_failed` once; a successful write clears the backoff. Backoff is in memory and resets on restart.
+Automatic fallback routing writes back off per ticket from one dispatch poll, doubling up to ten minutes. Other tickets remain eligible. The third consecutive failure raises `rate_limit_fallback_write_failed` once; a successful write clears the backoff. Backoff is in memory and resets on restart.
+
+If a fallback route write has an unknown outcome, Aiur raises an attention and
+leaves the model label under operator control.
 
 ### Retrospective daemon heartbeat gaps
 
@@ -217,9 +221,10 @@ dump path is writable before launch. Both variables are removed from agent and
 build children so only the daemon owns that evidence.
 
 A native crash such as a segmentation fault cannot write an Erlang crash dump.
-Aiur raises the daemon's soft core-file limit to its inherited hard limit
-before starting the BEAM; whether the OS retains a core still depends on its
-`core_pattern` and systemd-coredump policy.
+Fresh launches set both OS core-file limits to zero for tmux, the daemon, and
+workers. A plain restart replaces the running workers and tmux servers that
+`--keep-agents` preserves. Host `core_pattern` and systemd-coredump policies can
+still affect native crash capture.
 
 ## Usage and account meters
 
@@ -273,6 +278,12 @@ retry on later polls without consuming the three-attempt limit.
 Other failed writes raise an attention. Exhausting three attempts raises an explicit
 Executor attention and retains the claim until intervention or a new daemon boot.
 
+## Conflict notices for running workers
+
+On a base branch push or an observed merge, Aiur dry-merges each running `in-progress` and `rework` worker's committed branch with `git merge-tree`.
+
+A conflicting worker gets one message per ticket and base commit, naming the files and asking it to rebase before handing back. A remote worker is checked at its last pushed ref.
+
 ## One daemon, several projects
 
 With `projects:` set in `~/.aiur/machine` (see [machine settings](/reference/configuration#machine-settings-aiur-machine)),
@@ -299,6 +310,71 @@ and queue, and a state directory beside today's (`<state root>/<instance>/<repo 
   `project_required` with the running project ids. A pick naming no running project answers `404`
   `unknown_project`.
 - An invalid or unreadable `~/.aiur/machine` refuses daemon start rather than falling back to one project.
+
+### Consolidate existing daemons
+
+Run the cutover from an Executor shell on the gateway during a quiet window. Use
+the intended release and primary checkout for the shared dashboard and provider
+settings. Record the old daemon keys, launch commands, per-project pause state,
+runtime overrides and any durable claims the old daemons own.
+
+Back up the machine file. Keep daemons outside the cutover on a separate
+machine settings file and state root, and verify that isolation before proceeding.
+
+1. Prepare a copy of `~/.aiur/machine` with one `projects:` entry per repository.
+   Use each running daemon's launch checkout and exact workflow config path.
+   Set `capacity.max_agents` to the total slots the machine should share.
+2. From each old daemon's launch checkout, run `aiur pause` and wait for its
+   `aiur agents --json` roster to empty. Record the UTC time when dispatch is
+   disabled on the first daemon. Run `aiur stop` in each of those checkouts
+   and confirm their old node names have disappeared. Back up the stopped
+   daemons' state directories before installing the prepared machine file.
+3. Run `aiur gateway migrate-state` and check each planned move against the
+   old keys. Investigate a conflict, skipped project, or missing source state
+   before continuing. Run `aiur gateway migrate-state --apply`, then repeat
+   the dry run and check that each moved project is reported as
+   `already_migrated`.
+4. From the primary checkout, run `aiur run --bg --pause`. Confirm that
+   `aiur status --json` lists every expected project as running and that each
+   launch checkout now targets the same gateway node. Reapply any required
+   runtime overrides. Where durable ownership is enabled, use
+   `aiur ticket owner <number> --project <owner/repo>` to check the claims
+   inventoried before cutover. A claim on the old daemon key is foreign to the
+   new node. Have the authorized operator reconcile those claims with
+   [ticket assignment](/reference/cli-operations#ticket-ownership) while
+   dispatch is paused. Check the gateway ID and daemon key together so claims
+   belonging to other gateways stay with their owners.
+5. Run `aiur resume --project <owner/repo>` for each project that was active
+   before the cutover, then `aiur resume` to clear any gateway-wide pause.
+   Record the first new agent start and the elapsed minutes from the cutover
+   pause. With eligible work waiting in multiple projects, sample
+   `aiur status --json` over dispatch cycles. Use rows with
+   `freshness: "current"`. Verify the combined `running` count reaches
+   `capacity.max_agents` and that freeing a slot admits another agent while
+   the combined count stays within the ceiling.
+6. Once there are live, handoff-capable agents in multiple projects, save the
+   current project rosters from `aiur status --json` and the UTC start time. Run
+   `aiur restart --keep-agents`, then read `aiur status --handoff --json`.
+   Match its handoff IDs to each project's local `handoff/current.json.consumed`
+   record. Match the roster tickets to the `outcome` rows in that project.
+   For relay backends, compare the before and after provider PIDs and session
+   IDs. Count every fallback or missing adoption as a loss.
+
+   Measure the minutes to the first new dispatch after the restart, excluding
+   adopted sessions. If no eligible work was queued, repeat with demand.
+   Record counts and elapsed minutes while keeping raw handoff records private.
+
+The initial cutover drains the old daemon identities. The keep-agents check
+exercises a restart of the consolidated daemon.
+
+To roll back, pause and drain the gateway, then stop it. Restore the original
+machine file and start the old daemons paused. The migration leaves links from
+the old state directories to the new locations for the legacy daemons to use.
+
+Reconcile any ownership transfers from the restored daemons before resuming.
+Ticket assignment can disable a transferred ticket's PR auto-merge. If an
+assignment needs `--force`, verify that the outgoing node has stopped and
+use an operator authorized to force assignment.
 
 ## Remote control
 

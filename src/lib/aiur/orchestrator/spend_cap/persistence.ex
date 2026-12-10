@@ -42,7 +42,7 @@ defmodule Aiur.Orchestrator.SpendCap.Persistence do
 
     with {:ok, %{type: :directory}} <- File.lstat(Path.dirname(path)),
          {:ok, disposition} <- safe_destination(path),
-         {:ok, json} <- Jason.encode(%{version: 1, repository: repository, records: encoded}),
+         {:ok, json} <- Jason.encode(%{version: file_version(records), repository: repository, records: encoded}),
          true <- byte_size(json) <= @max_bytes,
          :ok <- writer.(path, json, mode: 0o600, fsync: true),
          :ok <- maybe_sync(disposition, sync_fun) do
@@ -55,6 +55,11 @@ defmodule Aiur.Orchestrator.SpendCap.Persistence do
   end
 
   def write(_path, _repository, _records, _writer, _sync_fun), do: {:error, :spend_cap_write_failed}
+
+  # A settled record is unknown to version-1 readers, so a file holding one is
+  # version 2: an older binary then refuses it as unsupported instead of
+  # quarantining every cap as corrupt.
+  defp file_version(records), do: if(Enum.any?(Map.values(records), &(&1.state == :settled)), do: 2, else: 1)
 
   defp directory(opts) do
     case Keyword.fetch(opts, :state_dir) do
@@ -84,10 +89,10 @@ defmodule Aiur.Orchestrator.SpendCap.Persistence do
     end
   end
 
-  defp decode_data(%{"version" => version}, _repository) when is_integer(version) and version > 1, do: {:error, :version_unsupported}
-  defp decode_data(%{"version" => 1, "repository" => other}, repository) when other != repository, do: {:error, :repository_mismatch}
+  defp decode_data(%{"version" => version}, _repository) when is_integer(version) and version > 2, do: {:error, :version_unsupported}
+  defp decode_data(%{"version" => version, "repository" => other}, repository) when version in [1, 2] and other != repository, do: {:error, :repository_mismatch}
 
-  defp decode_data(%{"version" => 1, "repository" => repository, "records" => records}, repository) when is_list(records) do
+  defp decode_data(%{"version" => version, "repository" => repository, "records" => records}, repository) when version in [1, 2] and is_list(records) do
     Enum.reduce_while(records, {:ok, %{}}, fn encoded, decoded -> decode_record(encoded, repository, decoded) end)
   end
 

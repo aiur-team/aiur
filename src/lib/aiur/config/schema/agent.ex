@@ -1,36 +1,13 @@
-defmodule Aiur.Config.Schema.Claude do
-  @moduledoc false
-  use Ecto.Schema
-  import Ecto.Changeset
-
-  @primary_key false
-  embedded_schema do
-    # @config-reference config-configuration-agent-04 agent.claude.command | string | `aiur-claude` | Command launching the backend; native questions require aiur-claude >= 1.3.0, and short MCP socket directory support requires >= 1.3.1. |
-    field(:command, :string, default: "aiur-claude")
-    # @config-reference config-configuration-agent-04 agent.claude.model | string or nil | nil | Optional Claude model override. |
-    field(:model, :string)
-    # @config-reference config-configuration-agent-04 agent.claude.permission_mode | string | `bypassPermissions` | Claude permission mode. |
-    field(:permission_mode, :string, default: "bypassPermissions")
-  end
-
-  @spec changeset(%__MODULE__{}, map()) :: Ecto.Changeset.t()
-  def changeset(schema, attrs) do
-    schema
-    |> cast(attrs, [:command, :model, :permission_mode], empty_values: [])
-    |> validate_length(:command, min: 1)
-  end
-end
-
 defmodule Aiur.Config.Schema.Agent do
   @moduledoc false
-  for source <- ~w(codex.ex git_identity.ex pricing_policy.ex rtk.ex),
+  for source <- ~w(claude.ex codex.ex git_identity.ex pricing_policy.ex rtk.ex smart.ex),
       do: @external_resource(Path.relative_to(Path.join(__DIR__, source), File.cwd!(), force: true))
 
   use Ecto.Schema
   import Ecto.Changeset
 
   alias Aiur.Config.CatalogValidation
-  alias Aiur.Config.Schema.{AgentValidation, Claude, Codex, GitIdentity, PricingPolicy, Rtk}
+  alias Aiur.Config.Schema.{AgentValidation, Claude, Codex, GitIdentity, PricingPolicy, Rtk, Smart}
 
   @default_backend "codex"
   @default_rate_limit_fallback "claude"
@@ -42,7 +19,7 @@ defmodule Aiur.Config.Schema.Agent do
 
     # Ordered dispatch preference. Presence enables a backend, the first available entry is the default, and the array is the fallback order when a backend hits a token or usage limit.
     # credo:disable-for-next-line Credo.Check.Readability.MaxLineLength
-    # @config-reference config-configuration-agent-00 agent.priority | array | `[]` | Ordered dispatch preference, as **routes** (`backend` or `backend:model`); see [Routes in `agent.priority`](#routes-in-agent-priority). Presence makes a backend dispatchable, the first available entry is the default, and limits advance to the next entry until recovery. A non-empty list replaces `agent.kind`, `agent.switch_model_on_ratelimit`, and `backend_configs.<b>.enabled`. |
+    # @config-reference config-configuration-agent-00 agent.priority | array | `[]` | Ordered dispatch preference, as **routes** (`backend`, `backend:model`, or `backend@account`); see [Routes in `agent.priority`](#routes-in-agent-priority). Presence makes a backend dispatchable, the first available entry is the default, and limits advance to the next entry until recovery. A non-empty list replaces `agent.kind`, `agent.switch_model_on_ratelimit`, and `backend_configs.<b>.enabled`. |
     field(:priority, {:array, :string}, default: [])
     # Setting #2 (RC opt-in), orthogonal to :kind. Only consulted when the
     # resolved backend is RC-capable. This default is the single flip point
@@ -84,6 +61,9 @@ defmodule Aiur.Config.Schema.Agent do
     # credo:disable-for-next-line Credo.Check.Readability.MaxLineLength
     # @config-reference config-configuration-agent-00 agent.build_nice | integer | 10 | CPU nice adjustment (0–19) applied once to admitted build commands and inherited by descendants; 0 preserves launch priority. Nested builds reuse the lease without another adjustment. Build processes under registered agent relays remain counted by soft load/run-queue admission; build capacity also counts them. |
     field(:build_nice, :integer, default: 10)
+    # credo:disable-for-next-line Credo.Check.Readability.MaxLineLength
+    # @config-reference config-configuration-agent-00 agent.nice | integer | 10 | CPU nice adjustment (0–19) for local agent processes, relative to the daemon, inherited by their tools and builds. Keeps the daemon ahead of its own workers for CPU when they share a cgroup; 0 starts agents at the daemon's priority. Applies to agents started after the change. |
+    field(:nice, :integer, default: 10)
     # Minimum spacing between local Mix compile/test starts when more than one
     # build may run concurrently. 0 disables start pacing.
     # @config-reference config-configuration-agent-00 agent.build_start_stagger_seconds | integer | 0 | Minimum spacing between local Mix build starts; 0 disables pacing. |
@@ -122,17 +102,20 @@ defmodule Aiur.Config.Schema.Agent do
     # or new prompt input before alerting; productive turns reset the count,
     # and 0 / nil disables this outcome-based bound.
     # credo:disable-for-next-line Credo.Check.Readability.MaxLineLength
-    # @config-reference config-configuration-agent-00 agent.max_consecutive_noop_turns | integer | 3 | Consecutive continuation turns that changed nothing observable (no commit, no push, no working-tree change, no label change, no new input) before the loop stops and raises a needs-attention alert. An open PR is handed to CI wait or human review; so is rework whose head is newer than every blocking review, red CI included; rework with nothing pushed for its review, or an open PR whose body fails the PR body check, becomes `agent:error`; otherwise the current label is kept. After the first no-op turn the worker parks and waits for a queued ticket event or operator message instead of re-prompting (a pushed rework PR is handed off right away); the count survives the wake, so the bound caps wakes that still change nothing. A productive turn resets the count; 0 disables the bound. The park lasts at most two minutes: on timeout the worker resumes with a normal turn and the surviving count still ends an idle ticket. |
-    field(:max_consecutive_noop_turns, :integer, default: 3)
+    # @config-reference config-configuration-agent-00 agent.max_consecutive_noop_turns | integer | 2 | Consecutive continuation turns that changed nothing observable (no commit, no push, no working-tree change, no label change, no new input) before the loop stops and raises a needs-attention alert. Aiur can hand off an open PR to CI wait or human review, including rework whose head is newer than every blocking review. Without an open PR, an idle ticket moves to `agent:error`. A merged PR with no replacement can be handed to human review for a verdict. A stale handoff also moves to `agent:error`. Rework with open findings or an existing draft keeps its review state. After the first no-op turn the worker parks and waits for a queued ticket event or operator message instead of re-prompting (a pushed rework PR is handed off right away); the count survives the wake, so the bound caps wakes that still change nothing. A productive turn resets the count; 0 disables the bound. The bound also needs 20 minutes since the first no-change turn, so a worker waiting out a short job is not stopped by quick idle turns. The park lasts at most two minutes: on timeout the worker resumes with a normal turn and the surviving count still ends an idle ticket. |
+    field(:max_consecutive_noop_turns, :integer, default: 2)
+
+    # @config-reference config-configuration-agent-00 agent.declared_wait_alert_after_seconds | integer | 86400 | Seconds from first observing a declared wait to raising a ticket attention. |
+    field(:declared_wait_alert_after_seconds, :integer, default: 86_400)
     # @config-reference config-configuration-agent-00 agent.max_retry_attempts | integer | 3 | Failed-turn retry count. |
     field(:max_retry_attempts, :integer, default: 3)
     # @config-reference config-configuration-agent-00 agent.max_retry_backoff_ms | integer | 300000 | Retry backoff ceiling in milliseconds. |
     field(:max_retry_backoff_ms, :integer, default: 300_000)
-    # @config-reference config-configuration-agent-00 agent.max_concurrent_agents_by_state | map | `%{}` | Per-state caps overriding the global cap. These caps also constrain fixer tickets. |
-    field(:max_concurrent_agents_by_state, :map, default: %{})
-    # Provider settings are keyed by the backend's registry name. Built-in
-    # schemas remain as typed compatibility views, while a new backend can keep
-    # its section here without another Ecto embed; map paths: scripts/check-config-docs.py.
+    # credo:disable-for-next-line Credo.Check.Readability.MaxLineLength
+    # @config-reference config-configuration-agent-00 agent.reserved_slots | map | `%{}` | Slots held for tickets carrying a label, as `label: count`. While a dispatchable ticket carries the label and fewer than `count` agents with it are running, that many slots go to no other ticket; the next such ticket takes the first free one. Labels match case-insensitively. A ticket held back this way waits as `reserved_slot`. |
+    field(:reserved_slots, :map, default: %{})
+    # Provider settings use registry names; built-in schemas remain typed views.
+    # New backends need no embed; map paths: scripts/check-config-docs.py.
     # credo:disable-for-next-line Credo.Check.Readability.MaxLineLength
     # @config-reference config-configuration-agent-01 agent.backend_configs.<backend>.enabled | boolean | backend registry default | Explicitly enables or disables dispatch for the backend. `agent.priority` takes precedence by enabling every backend it names. |
     # credo:disable-for-next-line Credo.Check.Readability.MaxLineLength
@@ -156,6 +139,7 @@ defmodule Aiur.Config.Schema.Agent do
     # @config-reference config-configuration-agent-01 agent.backend_configs.<backend>.quirks.reasoning_content_replay | boolean | backend registry value | Replays reasoning content when the backend requires it in later requests. |
     # credo:disable-for-next-line Credo.Check.Readability.MaxLineLength
     # @config-reference config-configuration-agent-01 agent.backend_configs.<backend>.quirks.text_tool_fallback | boolean | backend registry value | Parses text-encoded tool calls when the backend does not return structured calls. |
+    # @config-reference config-configuration-agent-01 agent.backend_configs.<backend>.quirks.openrouter_trace | boolean | true for openrouter; false elsewhere | Adds OpenRouter Broadcast identity. |
     # credo:disable-for-next-line Credo.Check.Readability.MaxLineLength
     # @config-reference config-configuration-agent-01 agent.backend_configs.<backend>.quirks.image_input | boolean | false | Offers the `view_image` tool, which attaches a workspace PNG, JPEG, GIF or WebP (up to 5 MiB) to the next request. Set it only when the routed model accepts image input. |
     # credo:disable-for-next-line Credo.Check.Readability.MaxLineLength
@@ -180,7 +164,7 @@ defmodule Aiur.Config.Schema.Agent do
     # @config-reference config-configuration-agent-00 agent.accounts | map | `%{}` | Machine-local account names enabled per harness, for example `{claude: [default, max]}`. The list is priority order; absent or empty keeps the existing single-account behavior. Claude and Codex use isolated profile directories; Kimi, DeepSeek, and OpenRouter use named API keys; Muse is unsupported. See [accounts by backend](/guide/claude-accounts). |
     field(:accounts, :map, default: %{})
     # credo:disable-for-next-line Credo.Check.Readability.MaxLineLength
-    # @config-reference config-configuration-agent-00 agent.account_selection | string | `balance` | Selects an enabled account by lowest weekly utilization (`balance`) or first configured name (`priority`). `headroom` follows backend preference, then ranks accounts within that backend. Unknown or stale accounts get one exploration per 120-second window; a fresh usage reading clears the window. See [Headroom dispatch](/concepts/headroom-dispatch). Usage-based selection applies to Claude and Codex; API-key account usage is unavailable. |
+    # @config-reference config-configuration-agent-00 agent.account_selection | string | `balance` | Selects an enabled account by lowest weekly utilization (`balance`) or first configured name (`priority`). `headroom` follows backend preference, then ranks accounts within that backend. `smart` orders every allowed account by its projection to reset: an account that would leave usage unused goes first, one that would run dry goes last (see `agent.smart.*`). Unknown or stale accounts get one exploration per 120-second window; a fresh usage reading clears the window. See [Headroom dispatch](/concepts/headroom-dispatch). Usage-based selection applies to Claude and Codex; API-key account usage is unavailable. |
     field(:account_selection, :string, default: "balance")
     # Headroom dispatch treats a usage reading older than this as unknown (#3960).
     # credo:disable-for-next-line Credo.Check.Readability.MaxLineLength
@@ -238,7 +222,7 @@ defmodule Aiur.Config.Schema.Agent do
     # @config-reference config-configuration-agent-00 agent.ci_wait_rewake_minutes | positive integer | 5 | Re-wakes a CI-wait-paused agent for one recovery check when no terminal event arrives. |
     field(:ci_wait_rewake_minutes, :integer, default: 5)
 
-    # @config-reference config-configuration-agent-00 agent.non_closing_merge_marker | string | `needs-triage` | Marker for a merged PR that references the ticket but does not close it. |
+    # @config-reference config-configuration-agent-00 agent.non_closing_merge_marker | string | `needs-triage` | Legacy setting accepted for existing configs. |
     field(:non_closing_merge_marker, :string, default: "needs-triage")
     # credo:disable-for-next-line Credo.Check.Readability.MaxLineLength
     # @config-reference config-configuration-agent-00 agent.unreviewed_pr_age_limit_minutes | positive integer | 120 | Re-raises ready PRs with green CI and no review after this many minutes; reminders repeat with the same interval. |
@@ -252,6 +236,10 @@ defmodule Aiur.Config.Schema.Agent do
     field(:ci_recovery_max_per_poll, :integer, default: 5)
     # @config-reference config-configuration-agent-00 agent.ci_recovery_max_per_hour | positive integer | 20 | Maximum recovery reruns admitted in a rolling hour. |
     field(:ci_recovery_max_per_hour, :integer, default: 20)
+    # @config-reference config-configuration-agent-00 agent.ci_recovery_max_per_head | positive integer | 2 | Maximum automatic test retry rounds per pull request head. |
+    field(:ci_recovery_max_per_head, :integer, default: 2)
+    # @config-reference config-configuration-agent-00 agent.flake_repair_passes | positive integer | 3 | Consecutive passes required for flake repair evidence. |
+    field(:flake_repair_passes, :integer, default: 3)
     # Linux CPU PSI some avg60 percentages; explicit null disables each.
     # credo:disable-for-next-line Credo.Check.Readability.MaxLineLength
     # @config-reference config-configuration-agent-00 agent.max_cpu_pressure | float or nil | 20.0 | Linux CPU PSI `some avg60` ceiling in percent (greater than 0, at most 100). Holds new dispatch above the ceiling; null disables it. Independent of scheduler count; avg10 is diagnostic and does not gate dispatch. |
@@ -331,6 +319,7 @@ defmodule Aiur.Config.Schema.Agent do
     embeds_one(:git_identity, GitIdentity, on_replace: :update, defaults_to_struct: true)
     embeds_one(:pricing_policy, PricingPolicy, on_replace: :update, defaults_to_struct: true)
     embeds_one(:rtk, Rtk, on_replace: :update, defaults_to_struct: true)
+    embeds_one(:smart, Smart, on_replace: :update, defaults_to_struct: true)
   end
 
   @spec changeset(%__MODULE__{}, map()) :: Ecto.Changeset.t()
@@ -351,6 +340,7 @@ defmodule Aiur.Config.Schema.Agent do
         :run_queue_threshold,
         :max_concurrent_builds,
         :build_nice,
+        :nice,
         :build_start_stagger_seconds,
         :min_free_memory_mb,
         :cgroup_memory_threshold,
@@ -359,7 +349,7 @@ defmodule Aiur.Config.Schema.Agent do
         :max_turns,
         :max_retry_attempts,
         :max_retry_backoff_ms,
-        :max_concurrent_agents_by_state,
+        :reserved_slots,
         :backend_configs,
         :routing,
         :accounts,
@@ -388,6 +378,8 @@ defmodule Aiur.Config.Schema.Agent do
         :ci_failed_rework,
         :ci_recovery_max_per_poll,
         :ci_recovery_max_per_hour,
+        :ci_recovery_max_per_head,
+        :flake_repair_passes,
         :max_cpu_pressure,
         :target_cpu_pressure,
         :max_load_average,
@@ -400,6 +392,7 @@ defmodule Aiur.Config.Schema.Agent do
         :mix_scheduler_cap,
         :saturation_log_enabled,
         :capacity_starvation_alert_after_seconds,
+        :declared_wait_alert_after_seconds,
         :budget_broker_rate_window_seconds,
         :budget_broker_degraded_retry_threshold,
         :budget_broker_degraded_alert_after_seconds,
@@ -409,14 +402,15 @@ defmodule Aiur.Config.Schema.Agent do
     )
     |> validate_number(:relay_orphan_timeout_seconds, greater_than: 0)
     |> validate_number(:max_concurrent_agents, greater_than: 0)
-    |> validate_inclusion(:account_selection, ["balance", "priority", "headroom"])
+    |> validate_inclusion(:account_selection, ["balance", "priority", "headroom", "smart"])
     |> validate_number(:headroom_reading_max_age_seconds, greater_than: 0)
     |> validate_number(:usage_floor_percent, greater_than_or_equal_to: 0, less_than_or_equal_to: 100)
     |> validate_change(:accounts, &validate_accounts/2)
     |> validate_number(:run_queue_threshold, greater_than: 0)
     |> validate_number(:max_concurrent_builds, greater_than_or_equal_to: 0)
-    |> validate_required([:build_nice])
+    |> validate_required([:build_nice, :nice, :declared_wait_alert_after_seconds])
     |> validate_number(:build_nice, greater_than_or_equal_to: 0, less_than_or_equal_to: 19)
+    |> validate_number(:nice, greater_than_or_equal_to: 0, less_than_or_equal_to: 19)
     |> validate_number(:build_start_stagger_seconds, greater_than_or_equal_to: 0)
     |> validate_number(:min_free_memory_mb, greater_than: 0)
     |> validate_number(:cgroup_memory_threshold, greater_than: 0, less_than_or_equal_to: 1)
@@ -434,6 +428,8 @@ defmodule Aiur.Config.Schema.Agent do
     |> validate_number(:unreviewed_pr_age_limit_minutes, greater_than: 0)
     |> validate_number(:ci_recovery_max_per_poll, greater_than: 0)
     |> validate_number(:ci_recovery_max_per_hour, greater_than: 0)
+    |> validate_number(:ci_recovery_max_per_head, greater_than: 0, less_than_or_equal_to: 10)
+    |> validate_number(:flake_repair_passes, greater_than: 0, less_than_or_equal_to: 50)
     |> validate_number(:max_cpu_pressure, greater_than: 0, less_than_or_equal_to: 100)
     |> validate_number(:target_cpu_pressure, greater_than: 0, less_than_or_equal_to: 100)
     |> validate_number(:max_load_average, greater_than: 0)
@@ -444,6 +440,7 @@ defmodule Aiur.Config.Schema.Agent do
     |> validate_number(:synthetic_load_process_cap, greater_than_or_equal_to: 0)
     |> validate_number(:mix_scheduler_cap, greater_than: 0)
     |> validate_number(:capacity_starvation_alert_after_seconds, greater_than: 0)
+    |> validate_number(:declared_wait_alert_after_seconds, greater_than: 0)
     |> validate_number(:budget_broker_rate_window_seconds, greater_than: 0)
     |> validate_number(:budget_broker_degraded_retry_threshold, greater_than: 0)
     |> validate_number(:budget_broker_degraded_alert_after_seconds, greater_than: 0)
@@ -466,6 +463,7 @@ defmodule Aiur.Config.Schema.Agent do
     |> cast_embed(:git_identity, with: &GitIdentity.changeset/2)
     |> cast_embed(:pricing_policy, with: &PricingPolicy.changeset/2)
     |> cast_embed(:rtk, with: &Rtk.changeset/2)
+    |> cast_embed(:smart, with: &Smart.changeset/2)
     |> validate_local_gate_thresholds()
   end
 

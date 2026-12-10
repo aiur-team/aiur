@@ -4,6 +4,7 @@ defmodule Aiur.Orchestrator.PauseResume.WorkerControl do
   """
 
   alias Aiur.{AlertFeed, Signal}
+  alias Aiur.GitHub.Labels
   alias Aiur.Orchestrator.ControlLifecycle
   alias Aiur.Orchestrator.Dispatcher
   alias Aiur.Orchestrator.DurationCapRelease
@@ -16,10 +17,11 @@ defmodule Aiur.Orchestrator.PauseResume.WorkerControl do
   alias Aiur.Orchestrator.PauseResume.PauseRequest
   alias Aiur.Orchestrator.PauseResume.Resume
   alias Aiur.Orchestrator.PushRouting
+  alias Aiur.Orchestrator.Reconciler.BeforeRunRetry
   alias Aiur.Orchestrator.State
   alias Aiur.Orchestrator.StatusReport
-  alias Aiur.Orchestrator.TicketTransition
   alias Aiur.Orchestrator.TrackerTasks
+  alias Aiur.TicketLedger.Reasons
   require Logger
 
   @doc false
@@ -81,6 +83,7 @@ defmodule Aiur.Orchestrator.PauseResume.WorkerControl do
       |> put_control_status(status)
       |> State.apply_pause_runtime_clock(previous_status, status, DateTime.utc_now())
       |> maybe_put_worker_pause_reason(status, pause_reason)
+      |> BeforeRunRetry.record(status, pause_payload)
       |> put_usage_limit_reset(status, pause_reason, pause_payload)
       |> put_usage_limit_session(status, pause_reason, pause_payload)
       |> maybe_clear_control_owned_pause(request, status)
@@ -267,8 +270,9 @@ defmodule Aiur.Orchestrator.PauseResume.WorkerControl do
     Map.put(running_entry, :control, control)
   end
 
-  defp clear_agent_pause_on_work(%{paused_reason: :agent_pause_request} = entry, :working),
-    do: Map.delete(entry, :paused_reason)
+  defp clear_agent_pause_on_work(%{paused_reason: reason} = entry, :working)
+       when reason in [:agent_pause_request, :input_required],
+       do: Map.delete(entry, :paused_reason)
 
   defp clear_agent_pause_on_work(entry, _status), do: entry
 
@@ -454,7 +458,7 @@ defmodule Aiur.Orchestrator.PauseResume.WorkerControl do
       TrackerTasks.chain(
         state,
         {:runtime_reason_labels, identifier},
-        fn -> write_pause_reason_labels(identifier, previous_modifier, current_modifier, Map.get(running_entry, :tracker_label_writer)) end,
+        fn -> Reasons.update(identifier, List.wrap(previous_modifier), List.wrap(current_modifier)) end,
         &log_pause_reason_label_result/2
       )
     else
@@ -462,27 +466,12 @@ defmodule Aiur.Orchestrator.PauseResume.WorkerControl do
     end
   end
 
-  defp write_pause_reason_labels(identifier, previous_modifier, current_modifier, writer) do
-    case maybe_write_pause_reason_label(identifier, :add, current_modifier, writer) do
-      :ok -> maybe_write_pause_reason_label(identifier, :remove, previous_modifier, writer)
-      error -> error
-    end
-  end
-
-  defp maybe_write_pause_reason_label(_identifier, _action, nil, _writer), do: :ok
-
-  defp maybe_write_pause_reason_label(identifier, action, modifier, writer) when is_function(writer, 3),
-    do: writer.(identifier, action, TicketTransition.reason_modifier_label(modifier))
-
-  defp maybe_write_pause_reason_label(identifier, action, modifier, _writer),
-    do: TicketTransition.write_reason_modifier(identifier, action, modifier, writer: :worker_control)
-
   defp log_pause_reason_label_result(state, :ok), do: state
 
   defp log_pause_reason_label_result(state, {:error, reason}) do
-    Logger.warning("runtime pause reason label update failed: reason=#{inspect(reason)}")
+    Logger.warning("runtime pause reason ledger update failed: reason=#{inspect(reason)}")
     state
   end
 
-  defp pause_reason_modifier(reason), do: TicketTransition.runtime_reason_modifier(reason)
+  defp pause_reason_modifier(reason), do: Labels.runtime_reason_modifier(reason)
 end

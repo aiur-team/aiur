@@ -18,7 +18,7 @@ defmodule Aiur.Config.Schema.BuildQueue do
     field(:max_active_sets, :integer, default: nil)
     # @config-reference config-configuration-21 build_queue.spill_reserve_slots
     # credo:disable-for-next-line Credo.Check.Readability.MaxLineLength
-    # @config-detail build_queue.spill_reserve_slots | integer | 0 | Slots kept free for the earliest unfinished, unheld set before admitting later-set work; minimum 0. Reserve applies even while that set waits on review. Set-policy waits appear as `queue_set_order` in status and queue show. |
+    # @config-detail build_queue.spill_reserve_slots | integer | 0 | Slots kept free for the earliest unfinished, unheld set before admitting later-set work; minimum 0. Reserve applies even while that set waits on review, but not while every member of that set is blocked on prerequisites (idle slots go to later sets). Set-policy waits appear as `queue_set_order` in status and queue show. |
     field(:spill_reserve_slots, :integer, default: 0)
     # @config-reference config-configuration-21 build_queue.enabled
     # credo:disable-for-next-line Credo.Check.Readability.MaxLineLength
@@ -32,6 +32,10 @@ defmodule Aiur.Config.Schema.BuildQueue do
     # credo:disable-for-next-line Credo.Check.Readability.MaxLineLength
     # @config-detail build_queue.optimistic_slot_share | float | 0.5 | Fleet-wide optimistic share, 0..1. Zero disables optimistic dispatch; otherwise the cap is max(1, floor(share × effective agent limit)). Ready work starts first; merged blockers free share on the next cycle. Running agents are never preempted. |
     field(:optimistic_slot_share, :float, default: 0.5)
+    # @config-reference config-configuration-21 build_queue.fast_lane_slot_share
+    # credo:disable-for-next-line Credo.Check.Readability.MaxLineLength
+    # @config-detail build_queue.fast_lane_slot_share | float | 0.5 | Fast-lane ceiling, 0..1. Zero disables expedite routing. A positive share allows max(1, floor(share × effective agent limit)). Ordinary work can use every available slot. |
+    field(:fast_lane_slot_share, :float, default: 0.5)
     # @config-reference config-configuration-21 build_queue.reconcile_interval_seconds
     # @config-detail build_queue.reconcile_interval_seconds | integer | 60 | Reconciliation interval in seconds; 10..3600. |
     field(:reconcile_interval_seconds, :integer, default: 60)
@@ -63,6 +67,7 @@ defmodule Aiur.Config.Schema.BuildQueue do
         :max_active_sets,
         :spill_reserve_slots,
         :optimistic_slot_share,
+        :fast_lane_slot_share,
         :start_trigger,
         :enabled,
         :reconcile_interval_seconds,
@@ -75,11 +80,12 @@ defmodule Aiur.Config.Schema.BuildQueue do
       empty_values: []
     )
     |> validate_inclusion(:start_trigger, Enum.map(Aiur.StartTrigger.triggers(), &Atom.to_string/1), message: "must be one of: #{Enum.join(Aiur.StartTrigger.triggers(), ", ")}")
-    |> validate_required([:start_trigger, :optimistic_slot_share, :set_order, :spill_reserve_slots])
+    |> validate_required([:start_trigger, :optimistic_slot_share, :fast_lane_slot_share, :set_order, :spill_reserve_slots])
     |> validate_inclusion(:set_order, ["ranked", "none"])
     |> validate_number(:max_active_sets, greater_than_or_equal_to: 1)
     |> validate_number(:spill_reserve_slots, greater_than_or_equal_to: 0)
     |> validate_number(:optimistic_slot_share, greater_than_or_equal_to: 0.0, less_than_or_equal_to: 1.0)
+    |> validate_number(:fast_lane_slot_share, greater_than_or_equal_to: 0.0, less_than_or_equal_to: 1.0)
     |> validate_number(:reconcile_interval_seconds, greater_than_or_equal_to: 10, less_than_or_equal_to: 3600)
     |> validate_number(:max_writes_per_minute, greater_than_or_equal_to: 1, less_than_or_equal_to: 60)
     |> validate_number(:observation_max_age_seconds, greater_than_or_equal_to: 10, less_than_or_equal_to: 3600)

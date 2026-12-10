@@ -123,8 +123,9 @@ defmodule Aiur.Commands.RoutingResilienceTest do
   end
 
   test "history reread error skips one Command, continues others and repairs on retry", ctx do
-    failed = command(ctx, %{"question" => "History unavailable?", "authority" => "human_required"})
-    healthy = command(ctx, %{"question" => "Healthy?", "authority" => "human_required"})
+    fields = %{"authority" => "human_required", "tags" => ["group:routing-fixtures"]}
+    failed = command(ctx, Map.put(fields, "question", "History unavailable?"))
+    healthy = command(ctx, Map.put(fields, "question", "Healthy?"))
     proxy = start_supervised!({StoreProxy, store: ctx.store, fail_history_id: failed.decision_id, history_reads: 0})
     assert {nil, [{id, :history_unavailable}]} = Sweep.run([failed, healthy], :live, ctx.now, @config, proxy)
     assert id == failed.decision_id
