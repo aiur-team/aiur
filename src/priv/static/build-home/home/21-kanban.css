@@ -13,3 +13,7 @@
   .kb { --kb-gap: 8px; padding: 12px 10px; scroll-padding-inline: 10px; }
   .kb-col { width: clamp(148px, calc((100cqi - 20px - 2 * var(--kb-gap)) / 2.4), 340px); padding: 6px; }
 }
+/* The Kanban toggles make the right tool group wider than a phone: let it wrap onto its own row. */
+@media (max-width: 480px) {
+  .bd-toolbar:has(.kb-cols) .bd-bar-r { flex: 1 1 100%; flex-wrap: wrap; margin-left: 0; }
+}
