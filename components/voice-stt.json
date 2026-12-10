@@ -12,9 +12,15 @@
     "src/lib/aiur_web/voice*.ex"
   ],
   "facades": [
-    "*"
+    "Aiur.Voice",
+    "Aiur.Voice.*",
+    "AiurWeb.VoiceChannel",
+    "AiurWeb.VoiceJoinPayload",
+    "AiurWeb.VoiceReasonCode",
+    "AiurWeb.VoiceSessionLimiter",
+    "AiurWeb.VoiceTargetResolver",
+    "AiurWeb.VoiceTargets"
   ],
-  "facade_pending": "MP-R1-C1-T02",
   "requires": [
     "config",
     "identity",

@@ -2,7 +2,6 @@ defmodule AiurWeb.Build.Usage do
   @moduledoc "Protected, per-connection quota facts for the build home usage strip."
   alias Aiur.{Accounts, CodingAgent, ModelAvailability}
   alias Aiur.Accounts.UsageReadings
-  alias Aiur.ElevenLabs.Quota, as: ElevenLabsQuota
   alias Aiur.GitHub.Access
   alias AiurWeb.Build.{Read, UsageAPIs, UsageFacts}
   alias AiurWeb.OperatorControlCenter.{ModelProviders, Money, ProviderMeterSource, ProviderMetersPresenter}
@@ -49,7 +48,7 @@ defmodule AiurWeb.Build.Usage do
     durable = isolated(fn -> Map.new(families, &{&1, durable(&1, Keyword.get(opts, :durable_path, ModelAvailability.path()))}) end, %{})
     # Prefer the Units page's recent snapshot so this strip never queues behind GitHub observations.
     {github, github_snapshot_observed_at} = github_snapshot(opts)
-    elevenlabs = isolated(fn -> ElevenLabsQuota.snapshot(Keyword.get(opts, :elevenlabs_server, ElevenLabsQuota)) end, %{state: :unconfigured})
+    elevenlabs = isolated(Keyword.get(opts, :voice_quota_fun, &Aiur.Voice.quota_snapshot/0), %{state: :unconfigured})
     provider_usage = isolated(fn -> UsageAPIs.provider_usage_snapshot(Keyword.get(opts, :provider_usage_opts, [])) end, %{})
     routed = isolated(Keyword.get(opts, :configured_fun, &ModelProviders.configured_families/0), [])
     # A keyed OpenAI-compatible family is configured by its key; a session-login family by routing.
