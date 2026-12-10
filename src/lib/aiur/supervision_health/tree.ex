@@ -1,20 +1,30 @@
 defmodule Aiur.SupervisionHealth.Tree do
   @moduledoc false
 
-  @spec expected(Supervisor.supervisor(), [term()]) :: map()
-  def expected(supervisor, ids) do
+  @spec expected(Supervisor.supervisor(), [term()], [term()]) :: map()
+  def expected(supervisor, ids, temporary_ids \\ []) do
     children = children_by_id(supervisor)
     nested = Map.new(ids, &{&1, nested_tree(children, &1)})
-    %{ids: ids, nested: nested}
+    %{ids: ids, nested: nested, temporary: MapSet.new(temporary_ids)}
   end
 
   @spec check(Supervisor.supervisor(), map(), [term()], map()) :: {non_neg_integer(), [map()]}
-  def check(supervisor, %{ids: expected_ids, nested: nested}, path, last_terminations) do
+  def check(supervisor, %{ids: expected_ids, nested: nested} = tree, path, last_terminations) do
     children = children_by_id(supervisor)
 
-    Enum.reduce(expected_ids, {0, []}, fn id, acc ->
-      check_child(acc, Map.get(children, id), nested[id], id, path, last_terminations)
+    Enum.reduce(expected_ids, {0, []}, fn id, {expected, missing} = acc ->
+      child = Map.get(children, id)
+
+      if finished_temporary?(child, tree, id, path, last_terminations),
+        do: {expected + 1, missing},
+        else: check_child(acc, child, nested[id], id, path, last_terminations)
     end)
+  end
+
+  @doc "Ids of `:temporary` specs: the supervisor drops these once they exit."
+  @spec temporary_ids([Supervisor.child_spec()]) :: [term()]
+  def temporary_ids(specs) do
+    for spec <- specs, %{restart: :temporary, id: id} <- [Supervisor.child_spec(spec, [])], do: id
   end
 
   @spec child_id(Supervisor.child_spec()) :: term()
@@ -44,10 +54,21 @@ defmodule Aiur.SupervisionHealth.Tree do
 
   defp check_child({expected, missing}, _child, tree, id, path, last_terminations) do
     child_path = path ++ [id]
-    down = %{id: id, path: child_path, reason: Map.get(last_terminations, child_path) || Map.get(last_terminations, id)}
+    down = %{id: id, path: child_path, reason: last_termination(last_terminations, child_path, id)}
     descendants = missing_descendants(tree, child_path)
     {expected + 1 + length(descendants), [down | descendants ++ missing]}
   end
+
+  # A one-shot child that exited :normal did its job. :shutdown is not finished: a
+  # supervisor exits :shutdown when its restart intensity is exhausted.
+  # ponytail: a temporary child that crashed before this monitor first saw it has no
+  # recorded reason and counts as finished; only the supervisor's crash report shows it.
+  defp finished_temporary?(nil, %{temporary: temporary}, id, path, last_terminations),
+    do: MapSet.member?(temporary, id) and last_termination(last_terminations, path ++ [id], id) in [nil, :normal]
+
+  defp finished_temporary?(_child, _tree, _id, _path, _last_terminations), do: false
+
+  defp last_termination(last_terminations, path, id), do: Map.get(last_terminations, path) || Map.get(last_terminations, id)
 
   defp check_supervisor({expected, missing}, _pid, nil, _id, _path, _last_terminations), do: {expected + 1, missing}
 
