@@ -66,7 +66,7 @@ defmodule Aiur.Events.DurableConsumer.ExportSource do
   end
 
   @impl GenServer
-  def handle_info({:export_appended, _head, _epoch}, state) do
+  def handle_info({:export_appended, _head, _epoch, _record}, state) do
     send(state.consumer, :catch_up)
     {:noreply, state}
   end

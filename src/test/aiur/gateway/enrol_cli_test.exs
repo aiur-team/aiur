@@ -12,12 +12,13 @@ defmodule Aiur.Gateway.EnrolCliTest do
   setup %{dir: dir} do
     keys = [{Machine, :boot_result}, {Machine, :boot_context}]
     previous = Map.new(keys, &{&1, :persistent_term.get(&1, :absent)})
-    env = [:gateway_registry_path, :control_audit_file, :client_tokens_path, :gateway_invites_path]
+    env = [:gateway_registry_path, :control_audit_file, :client_tokens_path, :gateway_invites_path, :machine_settings_path]
     previous_env = Map.new(env, &{&1, Application.get_env(:aiur, &1)})
     Application.put_env(:aiur, :gateway_registry_path, Path.join(dir, "remote-instances.yaml"))
     Application.put_env(:aiur, :control_audit_file, Path.join(dir, "control-audit.ndjson"))
     Application.put_env(:aiur, :client_tokens_path, Path.join(dir, "tokens.json"))
     Application.put_env(:aiur, :gateway_invites_path, Path.join(dir, "invites.json"))
+    Application.put_env(:aiur, :machine_settings_path, Path.join(dir, "settings.yaml"))
     {:ok, _} = Machine.ensure(dir: Path.join(dir, "machine"))
 
     on_exit(fn ->
@@ -67,6 +68,26 @@ defmodule Aiur.Gateway.EnrolCliTest do
     assert Invites.list() == before
   end
 
+  test "the protected local daemon cannot issue an invite or request a grant" do
+    previous = System.get_env("AIUR_INSTANCE_KEY")
+    on_exit(fn -> if previous, do: System.put_env("AIUR_INSTANCE_KEY", previous), else: System.delete_env("AIUR_INSTANCE_KEY") end)
+    System.put_env("AIUR_INSTANCE_KEY", "5c1b32aea9")
+    assert exit_code(run(:invite, url: "https://b.example.ts.net")) == 77
+    assert Invites.list() == {:ok, []}
+    enrol_peer()
+    out = run(:grant, peer: "nook", categories: ["message"])
+    assert exit_code(out) == 77
+    assert out =~ "protected_instance"
+  end
+
+  test "grant refuses a protected peer reached through a registry alias" do
+    enrol_peer()
+    assert :ok = Registry.write(&put_in(&1, ["nook", "instance_key"], "5c1b32aea9"), "test")
+    out = run(:grant, peer: "nook", categories: ["message"])
+    assert exit_code(out) == 77
+    assert out =~ "protected_instance"
+  end
+
   test "remove deletes the entry and every token bound to the peer, and nobody else's" do
     enrol_peer()
     {:ok, _} = ClientTokens.create("bystander", "read")
@@ -79,14 +100,21 @@ defmodule Aiur.Gateway.EnrolCliTest do
 
   test "rotate mints a new token, keeps the old one for 10 minutes, then drops it" do
     old = enrol_peer()
+    started_at = DateTime.utc_now()
     out = run(:rotate, peer: "nook")
+    finished_at = DateTime.utc_now()
     assert exit_code(out) == 0
     [new] = Regex.run(~r/^aiur_\S+$/m, out)
 
-    now = DateTime.utc_now()
-    assert {:ok, %{name: "peer-nook-2", peer: @peer}} = ClientTokens.authenticate_full(new, now)
-    assert {:ok, %{name: "peer-nook-1"}} = ClientTokens.authenticate_full(old, DateTime.add(now, 599))
-    assert :error = ClientTokens.authenticate_full(old, DateTime.add(now, 601))
+    assert {:ok, tokens} = ClientTokens.list()
+    assert %{"expires_at" => expiry} = Enum.find(tokens, &(&1["name"] == "peer-nook-1"))
+    assert {:ok, expires_at, 0} = DateTime.from_iso8601(expiry)
+    assert DateTime.compare(expires_at, DateTime.add(started_at, 600)) in [:eq, :gt]
+    assert DateTime.compare(expires_at, DateTime.add(finished_at, 600)) in [:eq, :lt]
+
+    assert {:ok, %{name: "peer-nook-2", peer: @peer}} = ClientTokens.authenticate_full(new, expires_at)
+    assert {:ok, %{name: "peer-nook-1"}} = ClientTokens.authenticate_full(old, DateTime.add(expires_at, -1))
+    assert :error = ClientTokens.authenticate_full(old, expires_at)
     assert credentials() == ["peer-nook-1", "peer-nook-2"]
 
     assert :ok = Cli.finish_rotation(@peer, "peer-nook-1")

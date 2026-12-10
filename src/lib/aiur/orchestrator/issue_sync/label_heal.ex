@@ -285,6 +285,7 @@ defmodule Aiur.Orchestrator.IssueSync.LabelHeal do
     case update_state_fun.(issue.identifier, winner) do
       :ok ->
         Logger.warning("Healing contradictory state labels for #{State.issue_context(issue)} labels=#{inspect(issue.state_labels)} -> #{winner}")
+        emit_repair_attention(issue, winner)
 
         {healed_issue, %{state | last_polled_issues: Map.put(state.last_polled_issues, issue.id, healed_issue)}}
 
@@ -293,5 +294,17 @@ defmodule Aiur.Orchestrator.IssueSync.LabelHeal do
 
         {healed_issue, state}
     end
+  end
+
+  # One attention per repair, naming the labels dropped and the one kept (#8754).
+  defp emit_repair_attention(%Issue{} = issue, winner) do
+    labels = Enum.join(issue.state_labels, "+")
+
+    Signal.alert("ticket.#{issue.identifier}.contradictory_labels_repaired",
+      message: "Repaired contradictory state labels on #{issue.identifier}: #{labels} -> #{winner}",
+      reason: "Ticket carried more than one lifecycle state label (#{labels}); kept #{winner} by table precedence.",
+      needs_attention: true,
+      severity: "warning"
+    )
   end
 end

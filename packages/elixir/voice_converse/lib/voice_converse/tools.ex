@@ -27,7 +27,9 @@ defmodule VoiceConverse.Tools do
         detail_specs(config.briefing_source, target) ++
         command_specs(config) ++
         [propose_instruction_spec()] ++
-        ask_specs(config, target) ++ summary_specs(config) ++ [end_spec()] ++ normalize_host_specs(host_tool_specs)
+        ask_specs(config, target) ++
+        VoiceConverse.Session.BriefingRequest.specs(config, target) ++
+        summary_specs(config) ++ [end_spec()] ++ normalize_host_specs(host_tool_specs)
 
     Enum.filter(specs, &allowed?(config, &1.name))
   end

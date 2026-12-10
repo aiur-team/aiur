@@ -1,13 +1,13 @@
 defmodule Aiur.ExecutorAttention.CLI do
   @moduledoc false
   alias Aiur.ControlCLI.Reasons
-  alias Aiur.Executor.{Claims, Roster}
+  alias Aiur.Executor.{Claims, Roster, SessionCLI, Status}
   alias Aiur.ExecutorAttention.DecisionEscalation
   alias Aiur.ExecutorAttention.DeferredWait
   alias Aiur.{ExecutorBindings, ExecutorEvents, ExecutorListener, ExecutorWakeInbox, OperatorNotify}
   alias Aiur.ExecutorSweep.TriageBacklog
 
-  import Aiur.ControlCLI.Protocol, only: [control_error: 1, error_marker: 0, exit_marker: 1, guarded: 2]
+  import Aiur.ControlCLI.Protocol, only: [control_error: 1, error_marker: 0, exit_marker: 1, guarded: 2, print_wake_hint: 1]
 
   @spec executor_emit(String.t(), String.t()) :: :ok
   def executor_emit(topic, payload_json) when is_binary(topic) and is_binary(payload_json) do
@@ -452,22 +452,18 @@ defmodule Aiur.ExecutorAttention.CLI do
     end
   end
 
-  @doc "Prints the `status` WAKES, DECISIONS and TRIAGE lines."
+  @doc "Prints the wake, decision, triage, and Executor session status lines."
   @spec print_wake_status() :: :ok
   def print_wake_status do
-    print_wakes()
+    snapshot = Status.snapshot()
+    print_wakes(snapshot.wakes)
     DecisionEscalation.print_status()
     TriageBacklog.print_status()
+    SessionCLI.print_status(snapshot)
   end
 
-  defp print_wakes do
-    case ExecutorWakeInbox.stats() do
-      {:ok, stats} -> IO.puts("WAKES CURSOR #{stats.cursor} PENDING #{stats.pending_count}")
-      {:error, _reason} -> IO.puts("WAKES unavailable (cursor and pending count could not be read)")
-    end
-  catch
-    :exit, _reason -> IO.puts("WAKES unavailable (cursor and pending count could not be read)")
-  end
+  defp print_wakes(%{cursor: cursor, pending_count: pending_count}), do: IO.puts("WAKES CURSOR #{cursor} PENDING #{pending_count}")
+  defp print_wakes(:unavailable), do: IO.puts("WAKES unavailable (cursor and pending count could not be read)")
 
   defp executor_subscription_result(:ok, action, topic) do
     IO.puts("#{action} #{topic}")
@@ -481,7 +477,10 @@ defmodule Aiur.ExecutorAttention.CLI do
 
   @spec alerts(keyword()) :: :ok
   def alerts(opts \\ []) do
-    guarded("alerts", fn -> opts |> Aiur.AlertsCLI.run() |> exit_marker() end)
+    guarded("alerts", fn ->
+      print_wake_hint(opts)
+      opts |> Aiur.AlertsCLI.run() |> exit_marker()
+    end)
   end
 
   @spec executor_listen_validate(String.t()) :: no_return()

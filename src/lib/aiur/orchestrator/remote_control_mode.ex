@@ -350,6 +350,7 @@ defmodule Aiur.Orchestrator.RemoteControlMode do
       running_entry
       |> Map.put(:pid, nil)
       |> Map.put(:ref, nil)
+      |> Map.put(:staged_at, DateTime.utc_now())
 
     %{
       state

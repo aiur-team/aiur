@@ -83,6 +83,7 @@ defmodule Aiur.Orchestrator.RateLimitFallback.Redispatch do
       completion_totals_recorded: false,
       pid: nil,
       ref: nil,
+      staged_at: DateTime.utc_now(),
       control: %{status: :completed},
       rate_limit_fallback_replacement: true,
       redispatch_safety: safety

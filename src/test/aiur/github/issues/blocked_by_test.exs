@@ -72,6 +72,7 @@ defmodule Aiur.GitHub.Issues.BlockedByTest do
 
       polled = Issues.normalize_issue(gh, "owner", "repo", "sym")
       assert polled.blocked_by == []
+      assert Map.get(polled, :is_blocked) == nil
 
       request_fun = fn %{method: :get, url: url} ->
         assert url =~ "/issues/10/dependencies/blocked_by"
@@ -90,9 +91,10 @@ defmodule Aiur.GitHub.Issues.BlockedByTest do
          }}
       end
 
-      assert {:ok, %Issue{blocked_by: [blocker]}} =
+      assert {:ok, %Issue{blocked_by: [blocker]} = hydrated} =
                Issues.hydrate_blocked_by(polled, request_fun: request_fun)
 
+      assert Map.get(hydrated, :is_blocked) == true
       assert blocker.id == "3"
       assert blocker.identifier == "3"
       assert blocker.state == "in-progress"
@@ -119,7 +121,8 @@ defmodule Aiur.GitHub.Issues.BlockedByTest do
           },
           %{
             "number" => 4,
-            "html_url" => "https://github.com/owner/repo/issues/4",
+            "html_url" => "https://github.com/peer/repo/issues/4",
+            "repository_url" => "https://api.github.com/repos/peer/repo",
             "state" => "closed",
             "labels" => []
           }
@@ -143,8 +146,10 @@ defmodule Aiur.GitHub.Issues.BlockedByTest do
                %{
                  id: "4",
                  identifier: "4",
+                 repository: "peer/repo",
+                 cross_repo?: true,
                  state: "Closed",
-                 url: "https://github.com/owner/repo/issues/4"
+                 url: "https://github.com/peer/repo/issues/4"
                }
              ]
     end
@@ -197,6 +202,7 @@ defmodule Aiur.GitHub.Issues.BlockedByTest do
                Issues.hydrate_blocked_by(issue, revalidate: true, request_fun: stale_validator_endpoint(closed))
 
       assert blocker.state == "Closed"
+      assert Map.get(hydrated, :is_blocked) == false
       refute DispatchPolicy.issue_held_by_dependency?(hydrated, MapSet.new(["done", "cancelled"]))
     end
 
@@ -213,6 +219,7 @@ defmodule Aiur.GitHub.Issues.BlockedByTest do
       assert {:ok, %Issue{blocked_by: []} = hydrated} =
                Issues.hydrate_blocked_by(issue, revalidate: true, request_fun: stale_validator_endpoint([]))
 
+      assert Map.get(hydrated, :is_blocked) == false
       refute DispatchPolicy.issue_held_by_dependency?(hydrated, MapSet.new(["done", "cancelled"]))
     end
 

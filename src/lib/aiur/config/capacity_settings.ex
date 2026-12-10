@@ -1,22 +1,9 @@
 defmodule Aiur.Config.CapacitySettings do
   @moduledoc false
 
-  alias Aiur.{Config.Schema.AgentValidation, SystemCgroup}
+  alias Aiur.SystemCgroup
 
   @default_agent_memory_estimate_mb 4_096
-
-  @spec max_concurrent_agents_for_state(term()) :: pos_integer()
-  def max_concurrent_agents_for_state(state_name) when is_binary(state_name) do
-    config = Aiur.Config.settings!()
-
-    Map.get(
-      config.agent.max_concurrent_agents_by_state,
-      AgentValidation.normalize_issue_state(state_name),
-      max_concurrent_agents()
-    )
-  end
-
-  def max_concurrent_agents_for_state(_state_name), do: max_concurrent_agents()
 
   @doc false
   @spec usage_ledger_durability_timeout() :: timeout()

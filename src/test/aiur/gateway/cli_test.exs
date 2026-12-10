@@ -55,7 +55,7 @@ defmodule Aiur.Gateway.CliTest do
     assert DecisionStore.list(store) == []
   end
 
-  test "trust --full requests exactly the six grantable categories and never trust", %{store: store} do
+  test "trust --full requests every grantable category", %{store: store} do
     out = run(:trust, peer: "nook", full: true, store: store)
     assert exit_code(out) == 0
     assert categories() == ["read"]

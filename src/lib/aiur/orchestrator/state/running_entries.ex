@@ -1,7 +1,9 @@
 defmodule Aiur.Orchestrator.State.RunningEntries do
   @moduledoc false
   alias Aiur.{Issue, TrackerIdentity}
-  alias Aiur.Orchestrator.{CiLifecycle, State}
+  alias Aiur.Orchestrator.{CiLifecycle, PausedReservations, State}
+
+  @staging_timeout_seconds 120
 
   @spec find_issue_id_for_ref(map(), term()) :: term() | nil
   def find_issue_id_for_ref(running, ref) do
@@ -24,9 +26,7 @@ defmodule Aiur.Orchestrator.State.RunningEntries do
 
   @spec active_running_count(term()) :: non_neg_integer()
   def active_running_count(running) when is_map(running) do
-    Enum.count(running, fn
-      {_issue_id, entry} -> active_running_entry?(entry)
-    end)
+    Enum.count(running, fn {_issue_id, entry} -> active_running_entry?(entry) end)
   end
 
   def active_running_count(_running), do: 0
@@ -40,33 +40,45 @@ defmodule Aiur.Orchestrator.State.RunningEntries do
 
   def paused_running_count(_running), do: 0
 
-  # Paused entries that keep their fleet reservation. A deliberate/Executor
-  # pause holds its slot so the polling loop cannot auto-claim replacement
-  # work. CI-wait, dependency-blocked, and duration-capped pauses are the
-  # exception: the daemon owns that wait (or the agent has simply hit its time
-  # cap and is parked for review), so the parked runner releases normal
-  # dispatch capacity — holding the slot would convert the time cap into a
-  # capacity leak where parked agents accumulate against the fleet limit
-  # (#2329).
-  # A provider usage limit belongs here for the same reason: the account, not
-  # this agent, is what the fleet waits on. A tracker `agent:paused` label
-  # (`:label_override`) releases too: a consumer that pauses many tickets must
-  # not starve dispatch. Any pause on a `ci-wait` ticket
-  # releases too: its PR is handed off and the daemon owns that wait (#4694).
-  @non_reserving_pause_reasons [:ci_wait, :blocker_dependency, :optimistic_blocker_failed, :max_agent_duration, :usage_limit_exhausted, :label_override]
+  # Most pauses reserve capacity for a short resumption window. These pauses
+  # release immediately because their next wake is owned elsewhere.
+  @non_reserving_pause_reasons [
+    :ci_wait,
+    :blocker_dependency,
+    :optimistic_blocker_failed,
+    :max_agent_duration,
+    :usage_limit_exhausted,
+    :label_override,
+    :input_required
+  ]
 
   @spec non_reserving_pause_reason?(term()) :: boolean()
   def non_reserving_pause_reason?(reason), do: reason in @non_reserving_pause_reasons
 
   @spec reserved_paused_running_count(term()) :: non_neg_integer()
   def reserved_paused_running_count(running) when is_map(running) do
-    Enum.count(running, fn
-      {_issue_id, %{paused_reason: reason}} when reason in @non_reserving_pause_reasons -> false
-      {_issue_id, entry} -> paused_running_entry?(entry) and not CiLifecycle.ci_wait_state?(get_in(entry, [:issue, Access.key(:state)]))
-    end)
+    now = DateTime.utc_now()
+    Enum.count(running, fn {_id, entry} -> reserves_slot?(entry, now) end)
   end
 
   def reserved_paused_running_count(_running), do: 0
+
+  @spec reserved_paused_entries(term(), DateTime.t()) :: [{term(), map()}]
+  def reserved_paused_entries(running, now \\ DateTime.utc_now())
+
+  def reserved_paused_entries(running, now) when is_map(running) do
+    Enum.filter(running, fn {_id, entry} -> reserves_slot?(entry, now) end)
+  end
+
+  def reserved_paused_entries(_running, _now), do: []
+
+  defp reserves_slot?(%{paused_reason: reason}, _now) when reason in @non_reserving_pause_reasons, do: false
+
+  defp reserves_slot?(entry, now) do
+    paused_running_entry?(entry) and
+      not CiLifecycle.ci_wait_state?(get_in(entry, [:issue, Access.key(:state)])) and
+      not PausedReservations.expired?(entry, now)
+  end
 
   @spec active_running_entry?(term()) :: boolean()
   def active_running_entry?(entry) when is_map(entry) do
@@ -75,6 +87,37 @@ defmodule Aiur.Orchestrator.State.RunningEntries do
   end
 
   def active_running_entry?(_entry), do: false
+
+  @spec live_active_running_count(term()) :: non_neg_integer()
+  def live_active_running_count(running) when is_map(running) do
+    Enum.count(running, fn {_issue_id, entry} -> live_active_running_entry?(entry) end)
+  end
+
+  def live_active_running_count(_running), do: 0
+
+  @doc "Whether an active entry occupies a slot: every one except a fence-held entry whose worker is gone."
+  @spec live_active_running_entry?(term()) :: boolean()
+  def live_active_running_entry?(entry), do: active_running_entry?(entry) and not lost_fenced_entry?(entry)
+
+  # Only a fence-held entry whose worker is gone (lost in a restart) releases its slot (#8268);
+  # an exited pid keeps it until its DOWN is handled, so a slot is never handed out twice.
+  defp lost_fenced_entry?(entry), do: is_map(Map.get(entry, :lifecycle_fence)) and is_nil(Map.get(entry, :pid)) and not live_worker?(entry)
+
+  @doc "Whether an entry has a live worker process or a turn in flight, whatever its status."
+  @spec live_worker?(term()) :: boolean()
+  def live_worker?(entry) when is_map(entry), do: live_worker_pid?(Map.get(entry, :pid)) or is_binary(Map.get(entry, :turn_id)) or staged_replacement?(entry)
+  def live_worker?(_entry), do: false
+
+  # Replacement staging sites set :staged_at on the pid-less entry; Launch builds a fresh entry
+  # without it. A replacement that has not started within the bound counts as lost.
+  defp staged_replacement?(%{staged_at: %DateTime{} = staged_at} = entry),
+    do: is_nil(Map.get(entry, :pid)) and DateTime.diff(DateTime.utc_now(), staged_at, :second) < @staging_timeout_seconds
+
+  defp staged_replacement?(_entry), do: false
+
+  defp live_worker_pid?(pid) when is_pid(pid) and node(pid) == node(), do: Process.alive?(pid)
+  defp live_worker_pid?(pid) when is_pid(pid), do: true
+  defp live_worker_pid?(_pid), do: false
   @spec paused_running_entry?(term()) :: boolean()
   def paused_running_entry?(entry) when is_map(entry) do
     (control_status(entry) || :working) == :paused
@@ -150,8 +193,8 @@ defmodule Aiur.Orchestrator.State.RunningEntries do
   # paused interval. The age column in the agent list (and any other
   # consumer of `running_seconds/2`) stops advancing while paused.
   @spec apply_pause_runtime_clock(map(), atom(), atom(), term()) :: map()
-  def apply_pause_runtime_clock(entry, :working, :paused, now) when is_map(entry) do
-    Map.put(entry, :paused_at, now)
+  def apply_pause_runtime_clock(entry, previous, :paused, now) when is_map(entry) and previous != :paused do
+    entry |> Map.delete(:slot_resume) |> Map.put(:paused_at, now)
   end
 
   def apply_pause_runtime_clock(entry, :paused, :working, now) when is_map(entry) do

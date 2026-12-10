@@ -1,12 +1,17 @@
 defmodule AiurWeb.Streamdeck.Deck.Counts do
   @moduledoc "Stream Deck counts from the same index window as the Build page."
+  alias Aiur.BuildOrder.TicketStatus
   alias AiurWeb.{Build.Index, EndpointConfig}
   alias AiurWeb.Streamdeck.Deck.Tickets
 
   @doc "Fleet categories over the exact filed, deduplicated Ticket view population."
   @spec categories(map()) :: map()
   def categories(counts) do
-    by_state = counts.by_state
+    by_state =
+      Enum.reduce(counts.by_state, %{}, fn {state, count}, grouped ->
+        Map.update(grouped, TicketStatus.category(state), count, &(&1 + count))
+      end)
+
     known = ~w(active native_question command error retrying ci_wait usage_limited parked paused)
     unknown = counts.agents - Enum.sum(Map.values(Map.take(by_state, known)))
 
@@ -68,7 +73,7 @@ defmodule AiurWeb.Streamdeck.Deck.Counts do
       status: status,
       observed_at: field(source, :observed_at),
       agents: length(now),
-      live: Map.get(by_state, "active", 0),
+      live: Map.get(by_state, "active", 0) + Map.get(by_state, "rate-limit-fallback", 0),
       queued: length(plan),
       not_queued: length(field(sections, :nq)),
       by_state: by_state

@@ -7,31 +7,34 @@ defmodule Aiur.Orchestrator.LifetimeDispatchBudget.PersistenceAndPollTest do
 
   alias Aiur.AlertFeed
   alias Aiur.Config
+  alias Aiur.DecisionStore
   alias Aiur.DispatchBudgetStore
+  alias Aiur.Events.Exchange
   alias Aiur.Issue
   alias Aiur.Orchestrator
   alias Aiur.Orchestrator.Dispatcher
   alias Aiur.Orchestrator.Dispatcher.BudgetTrip
+  alias Aiur.Orchestrator.Dispatcher.ClaimChurn
   alias Aiur.Orchestrator.DispatchPolicy
+  alias Aiur.Orchestrator.FeatureSupply
+  alias Aiur.Orchestrator.IssueSync.TransitionAlerts
   alias Aiur.Orchestrator.TrackerTasks
 
   defmodule LifetimeLatchGitHubClient do
     def add_label(identifier, label) do
-      send(Process.get(:lifetime_latch_test_parent), {:add_label, identifier, label})
-      Process.put(:lifetime_latch_test_labels, Enum.uniq([label | Process.get(:lifetime_latch_test_labels, [])]))
+      send(Process.get(:lifetime_latch_test_parent), {:extra_label_write, identifier, :add, label})
       :ok
     end
 
     def remove_label(identifier, label) do
-      send(Process.get(:lifetime_latch_test_parent), {:remove_label, identifier, label})
-      Process.put(:lifetime_latch_test_labels, List.delete(Process.get(:lifetime_latch_test_labels, []), label))
+      send(Process.get(:lifetime_latch_test_parent), {:extra_label_write, identifier, :remove, label})
       :ok
     end
 
     def update_issue_state(identifier, "needs-triage", _opts) do
       send(Process.get(:lifetime_latch_test_parent), {:state_transition, identifier, "needs-triage"})
       labels = Process.get(:lifetime_latch_test_labels, [])
-      labels = ["agent:needs-triage" | Enum.reject(labels, &String.starts_with?(&1, "agent:"))]
+      labels = ["needs-triage" | Enum.reject(labels, &String.starts_with?(&1, "agent:"))]
       Process.put(:lifetime_latch_test_labels, Enum.uniq(labels))
       :ok
     end
@@ -142,9 +145,8 @@ defmodule Aiur.Orchestrator.LifetimeDispatchBudget.PersistenceAndPollTest do
 
     BudgetTrip.trip_thrash_breaker(state, issue)
 
-    assert_receive {:add_label, "repo#lifetime-labels", "needs-triage"}, 1000
     assert_receive {:state_transition, "repo#lifetime-labels", "needs-triage"}, 1000
-    assert_receive {:remove_label, "repo#lifetime-labels", "agent:needs-triage"}, 1000
+    refute_received {:extra_label_write, "repo#lifetime-labels", _, _}
 
     labels = Process.get(:lifetime_latch_test_labels)
     assert labels == ["needs-triage"]
@@ -182,11 +184,17 @@ defmodule Aiur.Orchestrator.LifetimeDispatchBudget.PersistenceAndPollTest do
   end
 
   @tag config: @enabled
-  test "the lifetime latch attention reaches the central alert feed" do
-    # Keep the informational latch event durable and visible centrally.
-    issue = %Issue{id: @issue_id, identifier: "repo#lifetime-central"}
+  test "the lifetime latch raises one actionable attention with spend and transitions" do
+    issue = %Issue{id: @issue_id, identifier: "repo#lifetime-central", state: "in-progress"}
+    topic = "ticket.repo#lifetime-central.agent.attention.error-lifetime_latch"
+    assert :ok = Exchange.subscribe(topic)
     state = dispatch_n(%Orchestrator.State{}, 10)
     assert {:trip, state} = run(state, 11 * (@window_ms + 1))
+
+    state =
+      state
+      |> ClaimChurn.observe(%{issue | state: "todo"}, 0)
+      |> ClaimChurn.observe(issue, 1)
 
     # Alerts only route to a workspace log when that workspace directory
     # exists, which is true for any ticket that has run. Create it so this
@@ -195,13 +203,49 @@ defmodule Aiur.Orchestrator.LifetimeDispatchBudget.PersistenceAndPollTest do
     File.mkdir_p!(workspace)
     on_exit(fn -> Aiur.TestCleanup.rm_rf!(workspace) end)
 
-    Dispatcher.persist_lifetime_trip(state, issue, fn _identifier, _target_state -> :ok end)
+    # A failing write still holds dispatch. Retrying it must park the ticket
+    # without raising a second attention.
+    state = Dispatcher.persist_lifetime_trip(state, issue, fn _, _ -> {:error, :unavailable} end)
+    assert_receive {:event, %{:topic => ^topic, "needs_attention" => true}}, 1000
 
-    topic = "ticket.repo#lifetime-central.agent.attention.error-lifetime_latch"
+    state = Dispatcher.persist_lifetime_trip(state, issue, fn _, "needs-triage" -> :ok end)
+    assert thrash_budget(state)[@issue_id].durable_latch_applied
+    refute_received {:event, %{topic: ^topic}}
 
-    alert = Enum.find(AlertFeed.list(roots: []), &(&1["topic"] == topic))
-    assert alert["needs_attention"] == false
-    assert alert["severity"] == "info"
+    assert [alert] = Enum.filter(AlertFeed.list(roots: []), &(&1["topic"] == topic))
+    assert alert["needs_attention"]
+    assert alert["severity"] == "warning"
+    assert alert["message"] =~ "repo#lifetime-central"
+    assert alert["message"] =~ "10/10 lifetime dispatches"
+    assert alert["message"] =~ "todo → in-progress"
+
+    assert command = Enum.find(DecisionStore.list(), &(&1.ticket.identifier == issue.identifier and &1.kind == "stalled_root"))
+    assert command.context.short_summary =~ "lifetime dispatch limit"
+
+    dependent = %Issue{id: "dependent", identifier: "repo#dependent", state: "todo", blocked_by: [%{id: issue.id, identifier: issue.identifier, state: "needs-triage"}]}
+    FeatureSupply.observe(state, [dependent])
+
+    assert [updated] = Enum.filter(DecisionStore.list(), &(&1.ticket.identifier == issue.identifier and &1.kind == "stalled_root"))
+    assert updated.decision_id == command.decision_id
+    assert updated.context.short_summary =~ "Holds 1 dependent"
+  end
+
+  @tag config: @enabled
+  test "a tracker error at the persisted lifetime cap reports the same latch evidence" do
+    issue = %Issue{id: @issue_id, identifier: "87204", state: "error"}
+    assert :ok = DispatchBudgetStore.put_lifetime(issue.id, 10)
+
+    state =
+      %Orchestrator.State{}
+      |> ClaimChurn.observe(%{issue | state: "in-progress"}, 0)
+      |> ClaimChurn.observe(issue, 1)
+
+    observed = TransitionAlerts.emit_task_state_transition_alert(state, nil, issue)
+    assert observed.observed_error_alert_causes[issue.id] == :lifetime_latch
+    assert [alert] = Enum.filter(AlertFeed.list(roots: []), &(&1["topic"] == "ticket.87204.agent.attention.error-lifetime_latch"))
+    assert alert["needs_attention"]
+    assert alert["reason"] =~ "10/10 lifetime dispatches"
+    assert alert["reason"] =~ "in-progress → error"
   end
 
   # One poll cycle as the orchestrator runs it: consult dispatch eligibility, and

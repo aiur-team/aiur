@@ -1,8 +1,7 @@
 defmodule Aiur.Config.WorkflowSettingsTest do
   use Aiur.TestSupport
   import Aiur.TestSupport.RejectedWorkflow
-  alias Aiur.Config.Schema.{AgentValidation, StringOrMap}
-  alias Ecto.Changeset
+  alias Aiur.Config.Schema.StringOrMap
 
   test "observability.dashboard_writable re-enables dashboard writes" do
     write_workflow_file!(Workflow.workflow_file_path(), observability_writable: true)
@@ -178,7 +177,6 @@ defmodule Aiur.Config.WorkflowSettingsTest do
                poll_interval_seconds: %{bad: true},
                workspace_root: 123,
                max_retry_backoff_ms: 0,
-               max_concurrent_agents_by_state: %{"Todo" => "1", "Review" => 0, "Done" => "bad"},
                hook_timeout_ms: 0,
                observability_enabled: "maybe",
                observability_refresh_ms: %{bad: true},
@@ -227,6 +225,16 @@ defmodule Aiur.Config.WorkflowSettingsTest do
 
     write_workflow_file!(Workflow.workflow_file_path(), codex_command: "codex app-server")
     assert Config.settings!().agent.codex.command == "codex app-server"
+  end
+
+  test "codex fast mode is off by default and maps to the priority service tier" do
+    # Fast mode spends more of the account's usage, so it must stay opt-in.
+    write_workflow_file!(Workflow.workflow_file_path())
+    assert Config.settings!().agent.codex.fast_mode == false
+    assert {:ok, %{service_tier: nil}} = Config.codex_runtime_settings()
+
+    write_workflow_file!(Workflow.workflow_file_path(), codex_fast_mode: true)
+    assert {:ok, %{service_tier: "priority"}} = Config.codex_runtime_settings()
   end
 
   test "launcher dashboard default fills only a missing server host" do
@@ -305,7 +313,7 @@ defmodule Aiur.Config.WorkflowSettingsTest do
     assert config.workspace.root == "env:#{workspace_env_var}"
   end
 
-  test "config supports per-state max concurrent agent overrides" do
+  test "a workflow that still sets the retired per-state caps loads with the global cap" do
     config = """
     agent:
       max_concurrent_agents: 10
@@ -323,18 +331,14 @@ defmodule Aiur.Config.WorkflowSettingsTest do
     assert :ok = WorkflowStore.force_reload()
 
     assert Config.settings!().agent.max_concurrent_agents == 10
-    assert Config.max_concurrent_agents_for_state("Todo") == 1
-    assert Config.max_concurrent_agents_for_state("In Progress") == 4
-    assert Config.max_concurrent_agents_for_state("In Review") == 2
-    assert Config.max_concurrent_agents_for_state("Closed") == 10
-    assert Config.max_concurrent_agents_for_state(:not_a_string) == 10
+    refute Map.has_key?(Map.from_struct(Config.settings!().agent), :max_concurrent_agents_by_state)
 
     write_workflow_file!(Workflow.workflow_file_path(), worker_max_concurrent_agents_per_host: 2)
     assert :ok = Config.validate!()
     assert Config.settings!().worker.max_concurrent_agents_per_host == 2
   end
 
-  test "schema helpers cover custom type and state limit validation" do
+  test "schema helpers cover the custom map type" do
     assert StringOrMap.type() == :map
     assert StringOrMap.embed_as(:json) == :self
     assert StringOrMap.equal?(%{"a" => 1}, %{"a" => 1})
@@ -349,23 +353,6 @@ defmodule Aiur.Config.WorkflowSettingsTest do
 
     assert {:ok, %{"a" => 1}} = StringOrMap.dump(%{"a" => 1})
     assert :error = StringOrMap.dump(123)
-
-    assert AgentValidation.normalize_state_limits(nil) == %{}
-
-    assert AgentValidation.normalize_state_limits(%{"In Progress" => 2, todo: 1}) == %{
-             "todo" => 1,
-             "in progress" => 2
-           }
-
-    changeset =
-      {%{}, %{limits: :map}}
-      |> Changeset.cast(%{limits: %{"" => 1, "todo" => 0}}, [:limits])
-      |> AgentValidation.validate_state_limits(:limits)
-
-    assert changeset.errors == [
-             limits: {"state names must not be blank", []},
-             limits: {"limits must be positive integers", []}
-           ]
   end
 
   test "workflow prompt is used when building base prompt" do

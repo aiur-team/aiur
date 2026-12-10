@@ -237,7 +237,6 @@ defmodule Aiur.DecisionAnswer do
   defp compare_version(expected, current), do: {:error, {:stale_version, expected, current}}
 
   defp validate_response(nil, nil), do: {:error, {:response, :missing}}
-  defp validate_response(option_id, custom) when is_binary(option_id) and is_binary(custom), do: {:error, {:response, :ambiguous}}
   defp validate_response(_option_id, _custom), do: :ok
 
   defp validate_option(nil, _options, _allow_unchecked?), do: :ok

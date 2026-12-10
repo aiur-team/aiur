@@ -88,9 +88,10 @@ defmodule VoiceConverse.ProvidersTest do
   end
 
   test "loaded adapters cannot change their registered identity or credentials" do
-    [openai_live] = Enum.filter(Providers.options(config(%{}, preference: [:openai_live])), &(&1.id == :openai_live))
+    {id, _, fallback} = Providers.Registry.entry(:openai_live)
+    descriptor = Providers.Registry.descriptor(id, VoiceConverse.Testing.MismatchedProvider, fallback)
 
-    assert %{family: :speech_to_speech, needs: [:openai], status: :needs_credential} = openai_live
+    assert %{id: :openai_live, family: :speech_to_speech, needs: [:openai], price_hint: "provider-priced"} = descriptor
   end
 
   test "options list every registered option with an unavailable reason" do

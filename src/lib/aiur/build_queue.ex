@@ -3,11 +3,12 @@ defmodule Aiur.BuildQueue do
 
   alias Aiur.BuildQueue.{Attention, LastRead, ReadModel, Server}
 
-  @type status :: :running | :disabled | :unsupported_tracker | :store_unavailable | :writes_paused | :read_timeout
+  @type status :: :running | :initializing | :disabled | :unsupported_tracker | :store_unavailable | :writes_paused | :read_timeout
 
   @spec child(boolean()) :: module() | nil
   def child(false), do: nil
-  def child(true), do: if(availability() == :running, do: Server)
+  # Only the enabled flag: the server answers the tracker capability itself, off the boot path (#8264).
+  def child(true), do: if(match?({:ok, %{build_queue: %{enabled: true}}}, Aiur.Config.settings()), do: Server)
 
   @spec status() :: status()
   def status do
@@ -43,7 +44,7 @@ defmodule Aiur.BuildQueue do
   @doc "Serializes guard-owned attentions with queue reconciliation."
   @spec optimistic_attention(:open | :resolve, String.t(), map()) :: :ok | {:error, term()}
   def optimistic_attention(action, id, payload) do
-    GenServer.call(Aiur.Project.via(Server), {:optimistic_attention, action, id, payload})
+    GenServer.call(Aiur.Project.via(Server), {:optimistic_attention, action, id, payload}, :infinity)
   catch
     :exit, {:noproc, _} -> {:error, :disabled}
   end
@@ -52,7 +53,10 @@ defmodule Aiur.BuildQueue do
   def transient_optimistic_attention(id, payload, resolved?), do: Attention.transient(:optimistic_blocker_failed, id, payload, resolved?)
 
   @spec add([String.t()], String.t(), keyword()) :: :ok | {:error, term()}
-  def add(ids, queue, opts \\ []), do: mutate({:add, ids, Keyword.put(opts, :queue, queue)})
+  def add(ids, queue, opts \\ []) do
+    {context, opts} = Keyword.pop(opts, :request_context)
+    mutate({:add, ids, Keyword.put(opts, :queue, queue)}, context)
+  end
 
   @spec adopt(pos_integer()) :: {:ok, list()} | {:error, term()}
   def adopt(root), do: mutate({:adopt, root})
@@ -81,8 +85,9 @@ defmodule Aiur.BuildQueue do
   @spec add_edge(String.t(), String.t()) :: :ok | {:error, term()}
   def add_edge(prerequisite, dependent), do: mutate({:add_edge, prerequisite, dependent})
 
-  defp mutate(command) do
-    GenServer.call(Aiur.Project.via(Server), {:mutate, command}, 30_000)
+  defp mutate(command, context \\ nil) do
+    message = if is_function(context, 1), do: {:mutate, command, context}, else: {:mutate, command}
+    GenServer.call(Aiur.Project.via(Server), message, 30_000)
   catch
     :exit, {:noproc, _} -> {:error, :disabled}
     :exit, {:timeout, _} -> {:error, :outcome_unknown}

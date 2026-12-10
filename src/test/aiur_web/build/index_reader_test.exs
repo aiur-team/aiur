@@ -166,7 +166,7 @@ defmodule AiurWeb.Build.IndexReaderTest do
          %Aiur.OpenTicketSource.Snapshot{
            status: :available,
            observed_at: DateTime.utc_now(),
-           tickets: [%{identifier: "20", title: "Queued ticket", labels: ["agent:todo"], created_at: DateTime.utc_now()}]
+           tickets: [%{identifier: "20", title: "Queued ticket", labels: ["agent:todo", "agent:queued"], created_at: DateTime.utc_now()}]
          }}
       )
 
@@ -185,7 +185,9 @@ defmodule AiurWeb.Build.IndexReaderTest do
                   runtime: %{bucket: :running, work_state: :starting},
                   reasons: %{},
                   open_command_count: 0,
-                  capacity_reason: "waiting: no authorized source: codex limited (exhausted, age unknown)"
+                  lifecycle_status: "deferred",
+                  capacity_reason: "waiting: no authorized source: codex limited (exhausted, age unknown)",
+                  dispatch_wait: %{kind: :dependency, owner: "Blocker ticket", since: nil, release: "The blocker merges"}
                 }
               ]
             }
@@ -202,6 +204,43 @@ defmodule AiurWeb.Build.IndexReaderTest do
     assert {:ok, index} = assemble(read)
     assert index.all["20"].sec == "plan"
     assert index.all["20"].status == "queued"
+    assert index.all["20"].dispatch_wait == "dependency · Blocker ticket · since unknown · release: The blocker merges"
+    refute Map.has_key?(index.all["20"], :remaining_work)
+  end
+
+  test "a cold Units projection uses the current fleet deferral on the planned row" do
+    repo = {"aiur-team", "aiur"}
+    {:ok, identity} = Aiur.TrackerIdentity.from_github(%{"node_id" => "I_cold_units", "number" => 22}, repo, repo)
+
+    open = %Aiur.OpenTicketSource.Snapshot{
+      status: :available,
+      observed_at: DateTime.utc_now(),
+      tickets: [%{identifier: "22", title: "Held ticket", labels: ["agent:todo"], created_at: DateTime.utc_now()}]
+    }
+
+    open_server = start_supervised!({OpenTicketServer, open})
+    wait = %{kind: :decision, reason: :blocked_on_decision, owner: "Command recipient", since: nil, release: "Answer the blocking Command"}
+    status = %{identifier: "22", tracker_identity: identity, state: :idle, lifecycle_status: "deferred", dispatch_wait: wait}
+
+    opts = [
+      repository_fun: fn -> {:ok, repo} end,
+      units_fun: fn -> %{status: :unavailable} end,
+      running_rows_fun: fn _opts -> {:ok, %{statuses: [status], running: []}} end,
+      open_server: open_server
+    ]
+
+    read = IndexReader.read(:all, parts(), opts)
+
+    assert {:ok, index} = assemble(read)
+    assert index.all["22"].dispatch_wait == "decision · Command recipient · since unknown · release: Answer the blocking Command"
+    assert index.all["22"].lifecycle_status == "deferred"
+    assert index.all["22"].remaining_work == "deferred"
+
+    cleared = Keyword.put(opts, :running_rows_fun, fn _ -> {:ok, %{statuses: [], running: []}} end)
+    assert {:ok, index} = assemble(IndexReader.read(MapSet.new([:now]), read, cleared))
+    assert index.all["22"].lifecycle_status == "open"
+    refute Map.has_key?(index.all["22"], :remaining_work)
+    refute Map.has_key?(index.all["22"], :dispatch_wait)
   end
 
   test "retry status without an allocated running record stays out of the running band" do

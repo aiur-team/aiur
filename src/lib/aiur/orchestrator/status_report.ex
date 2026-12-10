@@ -1,15 +1,14 @@
 defmodule Aiur.Orchestrator.StatusReport do
-  @moduledoc """
-  Owns orchestrator StatusReport behavior.
-  All functions execute inside the orchestrator GenServer process.
-  """
+  @moduledoc "Publishes orchestrator state and builds fleet views outside the dispatch mailbox."
   import Aiur.Orchestrator.StatusReport.RowFacts, only: [visible_polled_issues: 1]
 
   alias Aiur.AgentPubSub
   alias Aiur.AgentQueueStore
   alias Aiur.Orchestrator.ControlLifecycle
+  alias Aiur.Orchestrator.Dispatcher.QueuedTickets
   alias Aiur.Orchestrator.IssueSync
   alias Aiur.Orchestrator.Slots
+  alias Aiur.Orchestrator.SnapshotCache
   alias Aiur.Orchestrator.SnapshotPublisher
   alias Aiur.Orchestrator.SnapshotStore
   alias Aiur.Orchestrator.State
@@ -49,10 +48,8 @@ defmodule Aiur.Orchestrator.StatusReport do
     end
   end
 
-  # Before the first publish, the read model has nothing and a bounded
-  # call answers honestly. This is never steady-state, so cannot reintroduce the
-  # head-of-line block: an Orchestrator that has been running long enough to be
-  # busy has already published.
+  # Before the first publish the Orchestrator hands off its live state for an
+  # independent projection. Control reads with a retained view use it directly.
   #
   # One call, never two: a query that needs the rows asks for the payload and
   # the rows together, so this window costs the mailbox exactly one message.
@@ -60,20 +57,24 @@ defmodule Aiur.Orchestrator.StatusReport do
     request = if Keyword.get(opts, :fleet_rows?, false), do: :fleet_view, else: :snapshot
 
     case status_api_call(server, request, timeout, true) do
-      snapshot when is_map(snapshot) -> {:ok, snapshot, just_observed_freshness()}
+      snapshot when is_map(snapshot) -> {:ok, snapshot, live_freshness(snapshot)}
       :timeout -> {:error, :timeout}
       _unavailable -> {:error, :unavailable}
     end
   end
 
-  defp just_observed_freshness do
-    %{
-      status: :current,
-      reason: nil,
-      observed_at: DateTime.to_iso8601(DateTime.utc_now()),
-      age_ms: 0,
-      age_seconds: 0
-    }
+  defp live_freshness(snapshot) do
+    now = DateTime.utc_now()
+
+    observed_at =
+      case snapshot do
+        %{observations: %{fleet: %{observed_at: observed_at}}} -> observed_at
+        _ -> now
+      end
+
+    observation = StatusObservation.observation(observed_at, now)
+    observation = if observation.observed_at, do: observation, else: StatusObservation.observation(now, now)
+    Map.merge(observation, %{status: :current, reason: nil, age_seconds: div(observation.age_ms, 1_000)})
   end
 
   @spec snapshot_api() :: map() | :timeout | :unavailable
@@ -166,6 +167,10 @@ defmodule Aiur.Orchestrator.StatusReport do
     # one — or instead of the clean "orchestrator is not running" error (#1814).
     if state.snapshot_ready? == true and state.candidate_snapshot_fresh? != false do
       :ok = publish_snapshot(state)
+      SnapshotCache.put_queue_checks(state.snapshot_key || self(), state.snapshot_generation, [])
+    else
+      # Keep accepted queue requests visible while retaining the last good fleet snapshot.
+      SnapshotCache.put_queue_checks(state.snapshot_key || self(), state.snapshot_generation, QueuedTickets.status_rows(state, []))
     end
 
     summaries = running_summaries(state)
@@ -221,13 +226,19 @@ defmodule Aiur.Orchestrator.StatusReport do
       :capacity_hold,
       :candidate_snapshot_fresh?,
       :dispatch_declines,
+      :dispatch_decline_since,
+      :prewarm_hold_since_ms,
       :dispatch_hold,
       :dispatch_selection_hold,
+      :dispatch_selections,
       :dispatch_recovery,
       :effective_concurrent_agents,
       :global_pause,
       :globally_paused,
+      :fleet_paused,
+      :gateway_paused,
       :last_polled_issues,
+      :explicit_queue_checks,
       :tracker_observations,
       :last_dispatch_poll_at_ms,
       :dispatch_cycle_started_at_ms,
@@ -254,8 +265,12 @@ defmodule Aiur.Orchestrator.StatusReport do
     |> Map.put(:ci_lifecycle, snapshot_ci_lifecycle(state, identifiers))
     |> Map.put(:control_lifecycle, snapshot_control_lifecycle(state))
     |> Map.put(:queue_store, snapshot_queue_store(state, identifiers))
-    |> Map.put(:status_observed_at, DateTime.utc_now())
+    |> stamp_snapshot()
   end
+
+  @doc false
+  @spec stamp_snapshot(State.t()) :: State.t()
+  def stamp_snapshot(%State{} = state), do: %{state | status_observed_at: DateTime.utc_now()}
 
   # The asynchronous projection needs only the cached result for rows it can
   # render. Keeping the rest of this lifecycle map out of the cast prevents

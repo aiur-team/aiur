@@ -2,7 +2,7 @@ defmodule Aiur.BuildQueueCLI do
   @moduledoc "Human and JSON views of the version 1 build queue read model."
   alias Aiur.BuildOrder.ProgressRenderer
   alias Aiur.{BuildQueue, JSONSafe}
-  alias Aiur.BuildQueue.{ClaimProbe, MutationCLI, SetSummary}
+  alias Aiur.BuildQueue.{BudgetHolds, ClaimProbe, DispatchDeclines, MutationCLI, SetSummary}
 
   @spec run(keyword()) :: 0 | 1 | 64 | 124
   def run(opts \\ [])
@@ -26,7 +26,8 @@ defmodule Aiur.BuildQueueCLI do
     with :ok <- validate(opts),
          envelope <- BuildQueue.show(Keyword.get(opts, :server, Aiur.Project.via(Aiur.BuildQueue.Server))),
          {:ok, envelope} <- select(envelope, Keyword.get(opts, :queue)) do
-      envelope = envelope |> select_next(opts) |> JSONSafe.normalize()
+      probe = Keyword.get(opts, :claim_probe, ClaimProbe.impl())
+      envelope = envelope |> select_next(probe) |> BudgetHolds.annotate(ClaimProbe.budget_holds(probe)) |> mark_stalled(opts) |> JSONSafe.normalize()
 
       if Keyword.get(opts, :json, false),
         do: IO.puts(Jason.encode!(envelope)),
@@ -41,18 +42,34 @@ defmodule Aiur.BuildQueueCLI do
   end
 
   # Sample dispatch after the queue RPC: orchestrator callers of the read model must not call themselves.
-  defp select_next(%{queues: [_ | _] = queues} = envelope, opts) do
+  defp select_next(%{queues: [_ | _] = queues} = envelope, probe) do
     if Enum.all?(queues, &(is_integer(Map.get(&1, :set_rank)) and Map.has_key?(&1, :counts))) do
-      SetSummary.select_next(
-        envelope,
-        ClaimProbe.next_set(Keyword.get(opts, :claim_probe, ClaimProbe.impl()))
-      )
+      envelope
+      |> DispatchDeclines.annotate(probe)
+      |> SetSummary.select_next(ClaimProbe.next_set(probe))
     else
       envelope
     end
   end
 
-  defp select_next(envelope, _opts), do: envelope
+  defp select_next(envelope, _probe), do: envelope
+
+  defp mark_stalled(envelope, opts) do
+    capacity = Keyword.get(opts, :capacity, %{})
+
+    free_slots =
+      case capacity do
+        %{capacity: %{available: available}} when is_integer(available) -> available
+        %{available: available} when is_integer(available) -> available
+        _ -> 0
+      end
+
+    now = Keyword.get(opts, :now_ms, System.system_time(:millisecond))
+
+    Map.update(envelope, :queues, [], fn queues ->
+      Enum.map(queues, &Map.put(&1, :stalled?, SetSummary.stalled?(&1, now, free_slots)))
+    end)
+  end
 
   defp default_error(message), do: IO.puts(:stderr, message)
 
@@ -84,7 +101,13 @@ defmodule Aiur.BuildQueueCLI do
 
   defp print_model(envelope) do
     IO.puts("build queue  #{envelope["status"]}  captured #{envelope["snapshot"]["captured_at"]}")
+
+    if retry = get_in(envelope, ["build_queue", "store_retry"]) do
+      IO.puts("  store error #{retry["last_error"]}  next retry #{retry["next_retry_at"]}")
+    end
+
     print_order(envelope["order"])
+    if envelope["github_budget_hold"], do: IO.puts(envelope["github_budget_hold"])
 
     envelope["sources"]
     |> Enum.sort()
@@ -108,7 +131,7 @@ defmodule Aiur.BuildQueueCLI do
   defp reasons(source), do: "  reasons #{inspect(source["reasons"])}"
 
   defp print_queue(queue) do
-    IO.puts("#{queue["name"]}  #{progress(queue["progress"])}#{if queue["held"], do: "  held", else: ""}")
+    IO.puts("#{queue["name"]}  #{progress(queue["progress"])}#{if queue["held"], do: "  held", else: ""}#{if queue["stalled?"], do: "  STALLED >1h with free slots", else: ""}")
 
     print_summary(queue)
 
@@ -118,7 +141,7 @@ defmodule Aiur.BuildQueueCLI do
     IO.puts("  pos  ticket  state  waiting on  rank")
 
     Enum.each(queue["items"], fn item ->
-      IO.puts("  #{item["position"] || "—"}  ##{item["number"]}  #{item["state"]}  #{item_waiting(item)}  #{rank(item)}#{attention(item)}")
+      IO.puts("  #{item["position"] || "—"}  ##{item["number"]}  #{item_state(item)}  #{item_waiting(item)}  #{rank(item)}#{attention(item)}#{pending_write(item)}")
     end)
 
     Enum.each(queue["elsewhere"] || [], fn [number, owner] ->
@@ -174,7 +197,29 @@ defmodule Aiur.BuildQueueCLI do
       else: rendered
   end
 
+  defp item_state(%{"stale" => %{"age_ms" => age_ms}, "state" => state}), do: "#{state} (stale, observed #{age(age_ms)} ago)"
+  defp item_state(%{"state" => "unknown", "reason" => reason}) when is_binary(reason), do: "unknown (#{reason})"
+  defp item_state(%{"state" => "unknown"}), do: "unknown (not yet observed)"
+  defp item_state(%{"state" => "overridden"}), do: "overridden (todo not set by the queue)"
+  defp item_state(item), do: item["state"]
+
+  defp pending_write(%{"pending_write" => %{"age_ms" => age_ms} = write}) do
+    kind = if write["action"] == "unmark", do: "marker removal", else: "marker write"
+    error = if write["last_error"], do: ", last error #{write["last_error"]}", else: ""
+    "  pending #{kind} since #{age(age_ms)} (#{write["attempts"]} failed attempts#{error})"
+  end
+
+  defp pending_write(_item), do: ""
+
   defp item_waiting(%{"reason" => "queue_set_order:" <> _ = reason}), do: reason
+
+  defp item_waiting(%{"dispatch_decline" => decline} = item) when is_binary(decline) do
+    case waiting(item["prerequisites"]) do
+      "—" -> "dispatch declined: #{decline}"
+      prerequisites -> "#{prerequisites}, dispatch declined: #{decline}"
+    end
+  end
+
   defp item_waiting(item), do: waiting(item["prerequisites"])
 
   defp waiting(prerequisites) do

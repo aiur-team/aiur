@@ -23,15 +23,28 @@ record_daemon_recovery() {
 supervise_daemon() {
   local supervisor_file="$1" capture="$2" baseline="$3"
   shift 3
-  local status delay=1 started down_since="" child pane prev_dump giving_up crashes=() now t kept first_dump
+  local status delay=1 started down_since="" child pane prev_dump giving_up crashes=() now t kept first_dump argv_snapshot
   local max_crashes="${AIUR_DAEMON_MAX_RESTARTS:-5}" crash_window=600
+  # The original argv tempfile can expire while the daemon is running.
+  if [ -n "${AIUR_ARGV_FILE:-}" ]; then
+    argv_snapshot="$(cat "$AIUR_ARGV_FILE")" || return 1
+  fi
   printf '%s\n' "$$" >"$supervisor_file"
   release_bin="$AIUR_RELEASE_DIR/bin/aiur"
   mkdir -p "$AIUR_LOGS_ROOT/log"
   exec 3<&0
   while :; do
     started="$SECONDS"
-    (set +e; "$@" 2>&1 | tee -a "$capture"; exit "${PIPESTATUS[0]}") <&3 &
+    (
+      if [ -n "$down_since" ] && [ -n "${AIUR_ARGV_FILE:-}" ]; then
+        AIUR_ARGV_FILE="$(mktemp "${AIUR_ARGV_FILE%/*}/aiur-argv.XXXXXX")" || exit 1
+        trap 'rm -f -- "$AIUR_ARGV_FILE"' EXIT
+        printf '%s\n' "$argv_snapshot" >"$AIUR_ARGV_FILE" || exit 1
+      fi
+      set +e
+      "$@" 2>&1 | tee -a "$capture"
+      exit "${PIPESTATUS[0]}"
+    ) <&3 &
     child=$!
     if [ -n "$down_since" ]; then
       # Bound readiness probes; a boot attempt is not evidence of recovery.

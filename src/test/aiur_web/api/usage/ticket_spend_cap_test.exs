@@ -13,7 +13,7 @@ defmodule AiurWeb.Api.Usage.TicketSpendCapTest do
     opts = [
       repository_fun: fn -> {:ok, {identity.owner, identity.repository}} end,
       fetch_issue_states_fun: fn ["5693"] -> {:ok, [issue]} end,
-      store_put_fun: fn resolved, amount ->
+      store_put_fun: fn resolved, amount, nil ->
         send(owner, {:stored, resolved, amount})
         {:ok, %{}}
       end
@@ -30,7 +30,7 @@ defmodule AiurWeb.Api.Usage.TicketSpendCapTest do
     opts = [
       repository_fun: fn -> {:ok, {"its-everdred", "aiur"}} end,
       fetch_issue_states_fun: fn ["5693"] -> {:ok, [issue]} end,
-      store_put_fun: fn _, _ -> flunk("foreign identity reached the store") end
+      store_put_fun: fn _, _, _ -> flunk("foreign identity reached the store") end
     ]
 
     assert TicketSpendCap.put("5693", %{"amount" => "2.50"}, opts) == {:error, :ticket_unresolvable}

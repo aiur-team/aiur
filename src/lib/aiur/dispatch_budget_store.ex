@@ -4,7 +4,7 @@ defmodule Aiur.DispatchBudgetStore do
   require Logger
 
   alias Aiur.Config.Paths
-  alias Aiur.JsonStore
+  alias Aiur.{FileSnapshotCache, JsonStore}
 
   @spec lifetime(String.t()) :: {:ok, non_neg_integer()} | {:error, term()}
   def lifetime(issue_id) when is_binary(issue_id) do
@@ -19,9 +19,9 @@ defmodule Aiur.DispatchBudgetStore do
   @spec put_lifetime(String.t(), non_neg_integer()) :: :ok | {:error, term()}
   def put_lifetime(issue_id, lifetime)
       when is_binary(issue_id) and is_integer(lifetime) and lifetime >= 0 do
-    case read_lifetimes() do
+    case fresh_lifetimes() do
       {:ok, lifetimes} ->
-        JsonStore.write!(path_for(), Map.put(lifetimes, issue_id, lifetime))
+        write_lifetimes!(Map.put(lifetimes, issue_id, lifetime))
 
       {:error, reason} = error ->
         Logger.error("Dispatch budget store read before write failed: #{inspect(reason)}")
@@ -46,10 +46,10 @@ defmodule Aiur.DispatchBudgetStore do
   """
   @spec reset(String.t()) :: :ok | {:error, term()}
   def reset(issue_id) when is_binary(issue_id) do
-    case read_lifetimes() do
+    case fresh_lifetimes() do
       {:ok, lifetimes} ->
         if Map.has_key?(lifetimes, issue_id) do
-          JsonStore.write!(path_for(), Map.delete(lifetimes, issue_id))
+          write_lifetimes!(Map.delete(lifetimes, issue_id))
         else
           :ok
         end
@@ -79,8 +79,23 @@ defmodule Aiur.DispatchBudgetStore do
     end
   end
 
-  defp read_lifetimes do
-    case JsonStore.read(path_for(), %{}) do
+  # Writes re-read the disk so a CLI reset is never overwritten from a stale copy.
+  defp read_lifetimes, do: read_lifetimes(&FileSnapshotCache.fetch(&1, fn path -> JsonStore.read(path, %{}) end))
+
+  defp fresh_lifetimes, do: read_lifetimes(&JsonStore.read(&1, %{}))
+
+  defp write_lifetimes!(lifetimes) do
+    path = path_for()
+
+    try do
+      JsonStore.write!(path, lifetimes)
+    after
+      FileSnapshotCache.invalidate(path)
+    end
+  end
+
+  defp read_lifetimes(read) do
+    case read.(path_for()) do
       {:ok, %{} = lifetimes} -> {:ok, lifetimes}
       {:ok, _other} -> {:error, :invalid_store}
       {:error, reason} -> {:error, reason}

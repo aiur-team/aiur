@@ -4,7 +4,7 @@ defmodule Aiur.GitHub.PullRequests do
   """
 
   alias Aiur.Codeowners
-  alias Aiur.GitHub.{Access, ChangedPaths, Comments}
+  alias Aiur.GitHub.{Access, Comments}
   alias Aiur.GitHub.PullRequests.{BaseBranch, OpenPullRequests}
   alias Aiur.GitHub.PullRequests.CommitCiStatus
 
@@ -55,21 +55,7 @@ defmodule Aiur.GitHub.PullRequests do
 
   @spec fetch_pull_request_changed_paths(String.t() | integer(), keyword()) ::
           {:ok, [String.t()]} | {:error, term()}
-  def fetch_pull_request_changed_paths(pr_number, opts \\ []) do
-    with {:ok, {owner, repo}} <- Access.parse_repo(),
-         {:ok, token} <- Access.require_token(opts) do
-      request_fun = Keyword.get(opts, :request_fun, &Access.default_request_fun/1)
-      url = "#{Access.base_url()}/repos/#{owner}/#{repo}/pulls/#{pr_number}/files?per_page=100"
-
-      case Comments.fetch_repo_comment_stream(request_fun, token, url, [], caller: "pull_request_changed_paths") do
-        {:ok, files} ->
-          ChangedPaths.decode(files)
-
-        {:error, _reason} = error ->
-          error
-      end
-    end
-  end
+  defdelegate fetch_pull_request_changed_paths(pr_number, opts \\ []), to: Aiur.GitHub.PullRequests.ChangedPaths
 
   @doc """
   The fingerprint of a pull request's own contribution at a given head.
@@ -187,10 +173,6 @@ defmodule Aiur.GitHub.PullRequests do
   @spec fetch_open_pull_request_for_branch_conditional(String.t() | integer(), keyword()) ::
           {:ok, map() | nil, String.t() | nil} | {:not_modified, String.t() | nil} | {:error, term()}
   defdelegate fetch_open_pull_request_for_branch_conditional(issue_number, opts \\ []), to: OpenPullRequests
-
-  @spec fetch_open_pull_requests_conditional(keyword()) ::
-          {:ok, [map()], String.t() | nil} | {:not_modified, String.t() | nil} | {:error, term()}
-  defdelegate fetch_open_pull_requests_conditional(opts \\ []), to: OpenPullRequests
 
   @doc """
   Fetches the GitHub check runs and legacy combined commit status for `sha`.
@@ -365,12 +347,15 @@ defmodule Aiur.GitHub.PullRequests do
       query = URI.encode_query(%{"state" => "closed", "head" => "#{owner}:#{branch}", "per_page" => "10"})
 
       case request_fun.(%{method: :get, url: "#{Access.base_url()}/repos/#{owner}/#{repo}/pulls?#{query}", token: token}) do
-        {:ok, %{status: 200, body: pulls}} when is_list(pulls) -> {:ok, Enum.find(pulls, &is_binary(&1["merged_at"]))}
+        {:ok, %{status: 200, body: pulls}} when is_list(pulls) -> {:ok, Enum.find(pulls, &(opts[:include_closed_unmerged] == true or is_binary(&1["merged_at"])))}
         {:ok, %{status: _status} = response} -> {:error, Access.github_status_error(response)}
         {:error, reason} -> {:error, Access.classify_error({:error, reason})}
       end
     end
   end
+
+  @spec search_merged_pull_requests_for_ticket(pos_integer(), keyword()) :: {:ok, [map()]} | {:error, term()}
+  defdelegate search_merged_pull_requests_for_ticket(number, opts \\ []), to: Aiur.GitHub.MergedPullRequestSearch
 
   @doc """
   Fetches the OPEN pull request numbered `pr_number` (`GET /pulls/{pr_number}`),

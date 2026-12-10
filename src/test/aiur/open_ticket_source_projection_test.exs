@@ -127,6 +127,31 @@ defmodule Aiur.OpenTicketSourceProjectionTest do
       assert OpenTicketSource.snapshot(server).tickets == []
     end
 
+    test "stale todo dependency hints use cached evidence without extra REST reads" do
+      parent = self()
+
+      issue =
+        Map.put(gh_issue(51, "Old todo", ["agent:todo"]), "updated_at", "2026-07-13T12:00:00Z")
+
+      server =
+        start_source(
+          request_fun: fn request ->
+            send(parent, {:request, request.url})
+            {:ok, %{status: 200, body: [issue], headers: []}}
+          end
+        )
+
+      snapshot = OpenTicketSource.refresh_sync(server)
+      assert snapshot.status == :available
+      assert_receive {:request, listing_url}, 1_000
+      assert listing_url =~ "/issues?state=open"
+      refute_receive {:request, _dependency_url}, 100
+
+      ticket = Enum.find(snapshot.tickets, &(&1.identifier == "51"))
+      assert ticket.blocked_by == []
+      refute ticket.blockers_known?
+    end
+
     test "deleting a held issue removes it from the projection" do
       server = start_source(poll_on_start: false)
       deposit_issue(10, state: "open")

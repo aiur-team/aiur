@@ -18,19 +18,23 @@ defmodule Aiur.Orchestrator.MergedTicketReconciler.StrandedWork do
   alias Aiur.{Config, Signal, Tracker}
   alias Aiur.GitHub.Access
   alias Aiur.GitHub.Config, as: GitHubConfig
-  alias Aiur.Orchestrator.{CommentWake, State, TicketTransition, TrackerTasks}
+  alias Aiur.Orchestrator.{CommentWake, MergeClosingEvidence, State, TicketTransition, TrackerTasks}
+  alias Aiur.Orchestrator.CommentWake.MergedPr
   alias Aiur.Orchestrator.OperatorMessages.Enqueue
 
   @spec mark_merged(State.t(), String.t() | integer(), keyword()) :: State.t()
   def mark_merged(%State{} = state, identifier, opts \\ []) do
-    identifier = to_string(identifier)
+    if MergeClosingEvidence.integration_merge?(opts[:base_ref]), do: route_merge(state, to_string(identifier), opts), else: state
+  end
+
+  defp route_merge(state, identifier, opts) do
     entry = State.find_running_by_identifier(state.running, identifier)
     workspace = if is_map(entry), do: Map.get(entry, :workspace_path)
     head_sha = Keyword.get(opts, :head_sha)
 
     # The SHA becomes a git argument, so only a hex object id is accepted.
     if is_binary(workspace) and is_binary(head_sha) and head_sha =~ ~r/\A[0-9a-f]{7,64}\z/ do
-      TrackerTasks.run(
+      TrackerTasks.chain(
         state,
         {:stranded_work, identifier},
         fn -> check(identifier, workspace, head_sha, opts) end,
@@ -75,16 +79,18 @@ defmodule Aiur.Orchestrator.MergedTicketReconciler.StrandedWork do
 
   # A merge that leaves another open PR, or only `Refs` the ticket, keeps its own routing.
   defp check(identifier, workspace, head_sha, opts) do
+    opts = MergedPr.resolve_closing_evidence(identifier, opts)
+
     case Access.with_transient_retry(fn -> CommentWake.merged_issue_target_state(identifier, opts) end, Access.transient_retry_opts(opts)) do
       "done" -> stranded(identifier, workspace, head_sha, opts)
-      target when is_binary(target) -> {:merged, target}
-      {:error, _reason} -> {:merged, nil}
+      {:error, _reason} -> {:merged, nil, opts}
+      target -> {:merged, target, opts}
     end
   end
 
   defp stranded(identifier, workspace, head_sha, opts) do
     case Keyword.get(opts, :unmerged_commits_fun, &unmerged_commits/2).(workspace, head_sha) do
-      [] -> {:merged, "done"}
+      [] -> {:merged, "done", opts}
       commits -> {:stranded, commits, keep_open(identifier, opts)}
     end
   end
@@ -103,9 +109,9 @@ defmodule Aiur.Orchestrator.MergedTicketReconciler.StrandedWork do
     end
   end
 
-  defp apply_check(state, identifier, {:merged, nil}, opts), do: CommentWake.mark_pr_merged_issue_done(state, identifier, opts)
+  defp apply_check(state, identifier, {:merged, nil, opts}, _original_opts), do: CommentWake.mark_pr_merged_issue_done(state, identifier, opts)
 
-  defp apply_check(state, identifier, {:merged, target}, opts),
+  defp apply_check(state, identifier, {:merged, target, opts}, _original_opts),
     do: CommentWake.mark_pr_merged_issue_done(state, identifier, Keyword.put(opts, :target_state, target))
 
   # The check crashed or timed out, so whether work is stranded is unknown: keep the worker and ask the Executor.

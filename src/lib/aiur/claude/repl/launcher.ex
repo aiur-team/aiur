@@ -13,6 +13,7 @@ defmodule Aiur.Claude.Repl.Launcher do
   alias Aiur.Claude.Repl.Command
   alias Aiur.Claude.Repl.RcAttach
   alias Aiur.Claude.Repl.Reaper
+  alias Aiur.Harness.NativeFork
   alias Aiur.ProcessTree
   alias Aiur.Tmux
 
@@ -94,7 +95,7 @@ defmodule Aiur.Claude.Repl.Launcher do
         ctx.rc_name,
         settings_path,
         resume_id,
-        Keyword.take(ctx.opts, [:base_branch, :provider_auth_file])
+        Keyword.take(ctx.opts, [:base_branch, :provider_auth_file, :nice, :nice_executable])
       )
 
     Aiur.Perf.event(:repl_agent_spawn,
@@ -310,6 +311,7 @@ defmodule Aiur.Claude.Repl.Launcher do
       process_group_id: process_group_id,
       process_group_identity: process_group_identity,
       workspace: ctx.workspace,
+      fork_config_dir: NativeFork.config_dir(:claude_code, Keyword.get(ctx.opts, :env, [])),
       transcript_path: nil,
       started_at: ctx.started_at,
       projects_dir: Keyword.get(ctx.opts, :projects_dir),

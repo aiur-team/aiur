@@ -100,7 +100,7 @@ defmodule Aiur.Codex.Notifications do
         next_state = OperatorDelivery.maybe_process_safe_checkpoint(session, tracked_state, checkpoint)
         {:continue, next_state}
 
-      idle_after_turn_started?(state, method, payload) ->
+      idle_after_turn_started?(session, state, method, payload) ->
         state = NativeCapture.release_held(session, state, :turn_ended)
         handle_idle_notification(state, method, payload)
 
@@ -119,8 +119,8 @@ defmodule Aiur.Codex.Notifications do
     {:continue, OperatorDelivery.maybe_process_safe_checkpoint(session, state, checkpoint)}
   end
 
-  defp idle_after_turn_started?(state, method, payload) do
-    state.turn_started? and NotificationPolicy.thread_idle_status?(method, payload)
+  defp idle_after_turn_started?(session, state, method, payload) do
+    state.turn_started? and NotificationPolicy.thread_idle_status?(method, payload, Map.get(session, :thread_id))
   end
 
   defp handle_idle_notification(%{interrupt_action: action} = state, method, payload)

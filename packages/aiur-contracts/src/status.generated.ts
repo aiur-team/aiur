@@ -5,7 +5,7 @@
  * and run json-schema-to-typescript to regenerate this file.
  */
 
-export type StatusContract = FleetStatus | TicketStatus | TicketCancel | TicketUsage | TicketProgress;
+export type StatusResponseContract = FleetStatus | TicketStatus | TicketCancel | TicketUsage;
 export type FleetStatus = {
   contract: "aiur.status";
   contract_version: 1;
@@ -64,39 +64,6 @@ export type TicketUsageSession = TicketUsageMeasure & {
   by_provider: TicketUsageByProvider[];
   [k: string]: unknown;
 };
-export type TicketProgressPhase = (
-  | {
-      status?: "known";
-      [k: string]: unknown;
-    }
-  | {
-      status?: "unknown";
-      [k: string]: unknown;
-    }
-) & {
-  status: "known" | "unknown";
-  value?: "brainstorm" | "plan" | "work" | "review" | null;
-  observed_at?: string | null;
-  [k: string]: unknown;
-};
-export type TicketProgressValue = (
-  | {
-      status?: "known";
-      [k: string]: unknown;
-    }
-  | {
-      status?: "unknown";
-      [k: string]: unknown;
-    }
-) & {
-  status: "known" | "unknown";
-  percent?: number | null;
-  source?: "checkin" | "phase" | null;
-  freshness?: "fresh" | "stale" | null;
-  observed_at?: string | null;
-  occurred_at?: string | null;
-  [k: string]: unknown;
-};
 
 export interface FleetStatusCounts {
   running: number;
@@ -114,6 +81,11 @@ export interface FleetRunningAgent {
   turn_count: number;
   queue_depth: number;
   workspace_path?: string | null;
+  workspace_hook?: {
+    name: string;
+    started_at: string;
+    [k: string]: unknown;
+  };
   worker_host?: string | null;
   tag?: string | null;
   title?: string | null;
@@ -144,6 +116,7 @@ export interface FleetRunningAgent {
    */
   capacity_reason?: string | null;
   work_state?: string | null;
+  progress: TicketWorkProgress;
   [k: string]: unknown;
 }
 export interface FleetCiStatus {
@@ -152,6 +125,17 @@ export interface FleetCiStatus {
   head_sha: string | null;
   "draft?": boolean;
   [k: string]: unknown;
+}
+export interface TicketWorkProgress {
+  percent: number;
+  step: string;
+  phase: "plan" | "work" | "review" | "pr" | "ci" | "merge";
+  source: "worker" | "checklist" | "phase";
+  checklist: {
+    done: number;
+    total: number;
+  } | null;
+  updated_at: string | null;
 }
 export interface FleetRetryingAgent {
   issue_id: string;
@@ -268,6 +252,11 @@ export interface TicketRunningStatus {
   turn_count: number;
   queue_depth: number;
   workspace_path?: string | null;
+  workspace_hook?: {
+    name: string;
+    started_at: string;
+    [k: string]: unknown;
+  };
   worker_host?: string | null;
   adopted_from?: string | null;
   live_conversation?: {
@@ -288,6 +277,7 @@ export interface TicketRunningStatus {
   tracker_identity?: {
     [k: string]: unknown;
   };
+  progress: TicketWorkProgress1;
   [k: string]: unknown;
 }
 export interface TicketCiStatus {
@@ -296,6 +286,17 @@ export interface TicketCiStatus {
   head_sha: string | null;
   "draft?": boolean;
   [k: string]: unknown;
+}
+export interface TicketWorkProgress1 {
+  percent: number;
+  step: string;
+  phase: "plan" | "work" | "review" | "pr" | "ci" | "merge";
+  source: "worker" | "checklist" | "phase";
+  checklist: {
+    done: number;
+    total: number;
+  } | null;
+  updated_at: string | null;
 }
 export interface TicketRetryStatus {
   attempt: number;
@@ -443,32 +444,5 @@ export interface TicketUsageCoverage {
   known: number;
   unknown: number;
   reasons: string[];
-  [k: string]: unknown;
-}
-export interface TicketProgress {
-  contract: "aiur.ticket_progress";
-  contract_version: 1;
-  issue_identifier: string;
-  repository: string | null;
-  generated_at: string;
-  phase: TicketProgressPhase;
-  progress: TicketProgressValue;
-  sources: TicketProgressSources;
-  events: TicketProgressEvent[];
-  [k: string]: unknown;
-}
-export interface TicketProgressSources {
-  activity: "available" | "unavailable";
-  [k: string]: unknown;
-}
-export interface TicketProgressEvent {
-  id: number;
-  type: string;
-  topic: string;
-  label: string;
-  summary: string;
-  at: string;
-  phase?: string | null;
-  transition?: string | null;
   [k: string]: unknown;
 }

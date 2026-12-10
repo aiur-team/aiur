@@ -2,11 +2,11 @@ defmodule Aiur.GitHub.Issues.IdList do
   @moduledoc false
 
   alias Aiur.{GitHub, Issue}
-  alias Aiur.GitHub.Access
-  alias Aiur.GitHub.Issues.DispatchAuthorization
+  alias Aiur.GitHub.{Access, IssueReader}
+  alias Aiur.GitHub.Issues.{DispatchAuthorization, Normalize}
   import Aiur.GitHub.Issues.DispatchAuthorization, only: [authorize_dispatches: 6]
   import Aiur.GitHub.Issues.Normalize, only: [normalize_issue: 5]
-  import Aiur.GitHub.Issues.Request, only: [conditional_get: 3, response_header: 2]
+  import Aiur.GitHub.Issues.Request, only: [conditional_get: 3]
   import Aiur.GitHub.Issues.RawIssue, only: [confirmed_body: 2, put_issue_resource: 4, retain_validator: 3]
 
   @spec do_fetch_issue_states_by_ids([String.t()], keyword()) :: {:ok, [Issue.t()]} | {:error, term()}
@@ -60,16 +60,8 @@ defmodule Aiur.GitHub.Issues.IdList do
           String.t()
         ) :: {:ok, [Issue.t()]} | {:error, term()}
   def do_fetch_issues_by_id_list(issue_ids, request_fun, token, owner, repo, prefix) do
-    result =
-      Enum.reduce_while(issue_ids, {:ok, []}, fn issue_id, {:ok, acc} ->
-        url = "#{Access.base_url()}/repos/#{owner}/#{repo}/issues/#{issue_id}"
-        reduce_fetch_issue(request_fun, url, token, owner, repo, prefix, acc)
-      end)
-
-    case result do
-      {:ok, issues} -> {:ok, Enum.reverse(issues)}
-      error -> error
-    end
+    ctx = read_context(request_fun, token, owner, repo, prefix)
+    IssueReader.fetch_by_ids(issue_ids, ctx) |> classify_read_result()
   end
 
   @spec reduce_fetch_issue(
@@ -82,21 +74,19 @@ defmodule Aiur.GitHub.Issues.IdList do
           [Issue.t()]
         ) :: {:cont, {:ok, [Issue.t()]}} | {:halt, {:error, term()}}
   def reduce_fetch_issue(request_fun, url, token, owner, repo, prefix, acc) do
-    case request_fun.(%{method: :get, url: url, token: token, caller: "issue_by_id"}) do
-      {:ok, %{status: 200, body: body} = response} when is_map(body) ->
-        revision = response_header(Map.get(response, :headers, []), "etag")
-        {:cont, {:ok, [normalize_issue(body, owner, repo, prefix, revision) | acc]}}
-
-      {:ok, %{status: 404}} ->
-        {:cont, {:ok, acc}}
-
-      {:ok, %{status: _status} = response} ->
-        {:halt, {:error, Access.github_status_error(response)}}
-
-      {:error, reason} ->
-        {:halt, {:error, Access.classify_error({:error, reason})}}
-    end
+    ctx = read_context(request_fun, token, owner, repo, prefix)
+    {step, result} = IssueReader.reduce_fetch(url, ctx, acc)
+    {step, classify_read_result(result)}
   end
+
+  defp read_context(request_fun, token, owner, repo, prefix) do
+    issue = Normalize.context(owner, repo, prefix)
+    %{issue: issue, api_root: Access.base_url(), token: token, request: request_fun}
+  end
+
+  defp classify_read_result({:error, {:http, response}}), do: {:error, Access.github_status_error(response)}
+  defp classify_read_result({:error, {:request, reason}}), do: {:error, Access.classify_error({:error, reason})}
+  defp classify_read_result(result), do: result
 
   defp reduce_fetch_issue_conditional(ctx, issue_id, {:ok, issues, cache}) do
     fetch_conditional_issue(ctx, issue_id, issues, cache, false)

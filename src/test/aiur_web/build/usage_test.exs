@@ -3,7 +3,7 @@ defmodule AiurWeb.Build.UsageTest do
   alias Aiur.BuildOrder.SourceFreshness
   alias Aiur.ProviderMeterSnapshot
   alias Aiur.TestSupport.BuildHome.UsageInputs, as: I
-  alias AiurWeb.Build.{Payload, Read, Usage}
+  alias AiurWeb.Build.{Payload, Read, Usage, UsageAPIs}
 
   defp block(inputs) do
     usage = Usage.block({:ok, nil}, inputs, I.now())
@@ -15,6 +15,23 @@ defmodule AiurWeb.Build.UsageTest do
   defp provider(windows, overrides \\ %{}, family \\ :codex) do
     inputs = I.inputs(%{families: [family], meters: %{family => I.snapshot(family, windows, overrides)}})
     block(inputs).providers |> hd()
+  end
+
+  test "the APIs panel names observed provider rows and omits unconfigured sources" do
+    now = I.now()
+
+    observed =
+      UsageAPIs.provider_usage_snapshot(
+        now: now,
+        fal_usage: {:ok, %{balance: 24.5, currency: "USD"}},
+        netlify_usage: %{state: :ready, observed_at: now, fields: %{credits: %{estimated_remaining: 120}, account: %{plan_credits: 300}}}
+      )
+
+    assert [_, %{name: "fal.ai", logo: nil, lines: [%{usd: "$24.50"}]}, %{name: "Netlify", logo: "netlify", lines: [%{acc: [40]}]}] =
+             block(I.inputs(%{provider_usage: observed})).apis
+
+    absent = UsageAPIs.provider_usage_snapshot(now: now, fal_usage: {:error, :unconfigured}, netlify_usage: %{reason: :not_observed})
+    assert [%{name: "GitHub"}] = block(I.inputs(%{provider_usage: absent})).apis
   end
 
   test "U1 U2 U3 U13 windows classify by duration and keep unknown distinct from zero" do
@@ -116,23 +133,33 @@ defmodule AiurWeb.Build.UsageTest do
 
   test "#7757 APIS lists every API the daemon holds a key for" do
     credit = I.window(nil, nil, %{kind: :credit, credits: %{status: :available, amount: 10.4}, remaining: 10.4})
-    window = %{used_percent: 10.0, remaining: 90_000, reset_at: DateTime.add(I.now(), 3600)}
+    window = %{used: 10_000, limit: 100_000, used_percent: 10.0, remaining: 90_000, reset_at: DateTime.add(I.now(), 3600)}
 
     inputs =
       I.inputs(%{
-        api_keys: [:openrouter, :openrouter_management, :deepseek, :openai],
+        api_keys: [:openrouter, :openrouter_management, :deepseek, :openai, :moonshot, :anthropic, :gemini],
         github: {:ok, I.quota()},
         elevenlabs: %{state: :observed, window: window},
         meters: %{openrouter: I.snapshot(:openrouter, %{"credits-remaining" => credit}), deepseek: I.snapshot(:deepseek, %{"balance" => credit})}
       })
 
     apis = block(inputs).apis
-    assert Enum.map(apis, & &1.name) == ["GitHub", "ElevenLabs", "OpenRouter", "DeepSeek", "OpenAI"]
+    assert Enum.map(apis, & &1.name) == ["GitHub", "ElevenLabs", "OpenRouter", "DeepSeek", "OpenAI", "Moonshot", "Anthropic", "Gemini"]
     assert Enum.find(apis, &(&1.name == "DeepSeek")).credits.left == "$10.40"
-    openai = Enum.find(apis, &(&1.name == "OpenAI"))
-    assert openai.none and openai.credits == nil and openai.note == "Configured · a project key cannot read billing"
+    # #8252: a key with no readable quota is a named, unreadable row with its reason, never a placeholder "usage" line.
+    for name <- ["OpenAI", "Moonshot", "Anthropic", "Gemini"] do
+      row = Enum.find(apis, &(&1.name == name))
+      assert row.unreadable and row.none
+      assert row.lines == nil
+      assert row.note =~ "no account quota API is configured"
+    end
+
+    # #8772: rows with a shipped logo name it; the rest keep their mono letter.
+    assert Map.new(apis, &{&1.name, &1.logo}) |> Map.take(["OpenRouter", "OpenAI", "Moonshot"]) == %{"OpenRouter" => "openrouter", "OpenAI" => "openai", "Moonshot" => nil}
 
     [_, _, openrouter] = block(%{inputs | api_keys: [:openrouter]}).apis
+    assert openrouter.logo == "openrouter"
+    assert openrouter.unreadable
     assert openrouter.note == "Credits need OPENROUTER_MANAGEMENT_KEY"
     assert openrouter.credits == nil
   end
@@ -207,12 +234,21 @@ defmodule AiurWeb.Build.UsageTest do
       [_, row] = block(I.inputs(%{elevenlabs: %{state: state, failure: :authentication}})).apis
       assert row.name == "ElevenLabs"
       assert hd(row.lines).acc == [nil]
-      assert hd(row.lines).tip == [["Credits left", note]]
+      assert [status, period, age, freshness] = hd(row.lines).tip
+      assert status == ["Status", note]
+      assert period == ["Period", "character quota"]
+      assert age == ["Observed age", "unknown"]
+      assert freshness == ["Freshness", "unknown"]
     end
 
     window = %{used_percent: 10.0, remaining: 90_000, reset_at: DateTime.add(I.now(), 3600)}
     rows = block(I.inputs(%{elevenlabs: %{state: :observed, window: window}})).apis
-    assert hd(List.last(rows).lines).tip == [["Credits left", "90.0K left · 90% left"]]
+    assert [used, left, quota, period, _age, freshness] = hd(List.last(rows).lines).tip
+    assert used == ["Characters used", "unknown"]
+    assert left == ["Characters left", "90.0K"]
+    assert quota == ["Quota", "unknown"]
+    assert period == ["Period", "character quota"]
+    assert freshness == ["Freshness", "fresh"]
     assert hd(List.last(rows).lines).acc == [90.0]
     refute Enum.any?(rows, &(&1.name == "Search"))
   end

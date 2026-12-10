@@ -33,10 +33,12 @@ defmodule Aiur.Conversation.HistoryReader do
       with {:ok, root} <- Paths.conversation_state_dir(),
            dir = Path.join(root, id),
            :ok <- StoreFiles.check(dir),
+           true <- File.dir?(dir),
            {:ok, head} <- head(id, dir),
            :ok <- valid_head(head) do
         {:ok, %{id: id, dir: dir, head: head}}
       else
+        false -> {:error, :not_found}
         {:error, :enoent} -> {:error, :not_found}
         _ -> {:error, :unavailable}
       end

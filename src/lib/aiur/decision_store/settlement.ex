@@ -164,6 +164,7 @@ defmodule Aiur.DecisionStore.Settlement do
         next_state
         |> FailureAttention.maybe_project_delivery_attention(decision, updated, :restored, action_id)
         |> then(&%{&1 | retry_counts: Map.delete(&1.retry_counts, action_id)})
+        |> Retry.clear_delivery_retry_alert(action_id)
 
       {:error, reason} ->
         AppendRecovery.recover_background_append(state, decision, action_id, :restored, reason)
@@ -197,6 +198,7 @@ defmodule Aiur.DecisionStore.Settlement do
         next_state
         |> FailureAttention.maybe_project_delivery_attention(decision, updated, event_type, action_id)
         |> then(&%{&1 | retry_counts: Map.delete(&1.retry_counts, action_id)})
+        |> Retry.clear_delivery_retry_alert(action_id)
         |> reconcile_queue_snapshot(updated, item, data)
 
       {:error, reason} ->
@@ -316,7 +318,7 @@ defmodule Aiur.DecisionStore.Settlement do
   @spec settle_dispatch_failure(term(), term(), term(), term(), term()) :: term()
   def settle_dispatch_failure(state, decision, action_id, attempt_id, reason) do
     reason_class = Retry.dispatch_failure_class(reason)
-    data = %{action_id: action_id, attempt_id: attempt_id, queue_item_id: nil, reason_class: reason_class}
+    data = %{action_id: action_id, attempt_id: attempt_id, queue_item_id: nil, reason_class: reason_class, reason_detail: Aiur.SecretRedactor.safe_inspect(reason, 500)}
 
     case Persistence.build_and_persist_event(:failed, decision, data, DateTime.utc_now(), state) do
       {:ok, next_state, updated} ->

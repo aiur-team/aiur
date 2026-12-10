@@ -1,6 +1,7 @@
 defmodule Aiur.BuildQueue.MutationCLI do
   @moduledoc false
   alias Aiur.BuildQueue
+  alias Aiur.BuildQueue.OutcomeUnknown
 
   @spec run(keyword()) :: 0 | 1 | 64 | 124
   def run(opts) do
@@ -9,7 +10,7 @@ defmodule Aiur.BuildQueue.MutationCLI do
         if Keyword.get(opts, :json, false), do: print_json(results), else: print_results(results)
 
         cond do
-          Enum.any?(results, &match?({_, {:error, :outcome_unknown}}, &1)) -> 124
+          Enum.any?(results, &unknown?/1) -> 124
           Enum.all?(results, &successful?/1) -> 0
           true -> 1
         end
@@ -46,7 +47,7 @@ defmodule Aiur.BuildQueue.MutationCLI do
   end
 
   defp valid_options?(opts) do
-    Enum.all?(Keyword.keys(opts), &(&1 in (allowed_options(opts[:verb]) ++ [:verb, :caller_agent_workspace, :server, :error_fun, :settings])))
+    Enum.all?(Keyword.keys(opts), &(&1 in (allowed_options(opts[:verb]) ++ [:verb, :caller_agent_workspace, :server, :error_fun, :settings, :call_timeout, :store])))
   end
 
   defp valid_queue?(nil), do: true
@@ -136,7 +137,7 @@ defmodule Aiur.BuildQueue.MutationCLI do
     result = call({:mutate, command}, opts)
 
     results =
-      case result do
+      case refusals(result) do
         {:ok, refusals} ->
           accepted = accepted_member_rows(root, opts)
           refused = Enum.map(refusals, fn {id, reason} -> {"##{id}", {:error, owning_queue(reason, id, opts)}} end)
@@ -148,6 +149,10 @@ defmodule Aiur.BuildQueue.MutationCLI do
 
     {:ok, results}
   end
+
+  # Deferred or detached markers still adopt the set; the writes finish on later reconciliations.
+  defp refusals({:ok, {:marker_deferred, _ids}}), do: {:ok, []}
+  defp refusals(result), do: result
 
   defp accepted_member_rows(root, opts) do
     if Keyword.get(opts, :json, false) do
@@ -167,10 +172,10 @@ defmodule Aiur.BuildQueue.MutationCLI do
     command = if Keyword.has_key?(opts, :start_on), do: {:adopt_feature, slug, opts[:queue], opts[:start_on]}, else: {:adopt_feature, slug, opts[:queue]}
     command = if Keyword.has_key?(opts, :rank), do: {:adopt_feature, slug, opts[:queue], opts[:start_on], opts[:rank]}, else: command
     result = call({:mutate, command}, opts)
-    if match?({:ok, _refusals}, result), do: warn_set_order(opts)
+    if match?({:ok, _refusals}, refusals(result)), do: warn_set_order(opts)
 
     results =
-      case result do
+      case refusals(result) do
         {:ok, refusals} ->
           accepted = accepted_feature_rows(slug, opts)
           refused = Enum.map(refusals, &{"##{elem(&1, 0)}", elsewhere_result(&1, opts)})
@@ -188,10 +193,10 @@ defmodule Aiur.BuildQueue.MutationCLI do
     command = if Keyword.has_key?(opts, :start_on), do: {:adopt_epic, slug, opts[:queue], opts[:start_on]}, else: {:adopt_epic, slug, opts[:queue]}
     command = if Keyword.has_key?(opts, :rank), do: {:adopt_epic, slug, opts[:queue], opts[:start_on], opts[:rank]}, else: command
     result = call({:mutate, command}, opts)
-    if match?({:ok, _refusals}, result), do: warn_set_order(opts)
+    if match?({:ok, _refusals}, refusals(result)), do: warn_set_order(opts)
 
     results =
-      case result do
+      case refusals(result) do
         {:ok, refusals} ->
           accepted = accepted_epic_rows(slug, opts)
           refused = Enum.map(refusals, &{"##{elem(&1, 0)}", elsewhere_result(&1, opts)})
@@ -265,10 +270,28 @@ defmodule Aiur.BuildQueue.MutationCLI do
   end
 
   defp dispatch(:order, opts), do: {:ok, [{opts[:queue], call({:mutate, {:order, opts[:queue], opts[:to]}}, opts)}]}
-  defp dispatch(:set, opts), do: {:ok, [{opts[:queue], call({:mutate, {:set_trigger, opts[:queue], opts[:start_on]}}, opts)}]}
+
+  defp dispatch(:set, opts) do
+    # Leave room for both confirmation reads within the 30s control RPC budget.
+    opts = Keyword.put_new(opts, :call_timeout, 25_000)
+    result = call({:mutate, {:set_trigger, opts[:queue], opts[:start_on]}}, opts)
+
+    result =
+      if result in [:ok, {:error, :outcome_unknown}] do
+        case confirm_trigger(opts[:queue], opts[:start_on], opts) do
+          {:error, :outcome_unknown} -> confirm_trigger(opts[:queue], opts[:start_on], opts)
+          confirmed -> confirmed
+        end
+      else
+        result
+      end
+
+    {:ok, [{opts[:queue], result}]}
+  end
+
   defp dispatch(:recover, opts), do: {:ok, [{"recover", call({:recover, Keyword.get(opts, :force, false)}, opts)}]}
   defp dispatch(:clear, opts), do: {:ok, [{"clear", call({:mutate, {:clear, Keyword.take(opts, [:remove_markers, :yes])}}, opts)}]}
-  defp dispatch(:remove, opts), do: {:ok, Enum.map(opts[:ids], &{"##{&1}", call({:mutate, {:remove, &1}}, opts)})}
+  defp dispatch(:remove, opts), do: {:ok, Enum.map(opts[:ids], &{"##{&1}", removal(call({:mutate, {:remove, &1}}, opts))})}
   defp dispatch(:reorder, opts), do: {:ok, [{"##{hd(opts[:ids])}", call({:mutate, {:reorder, hd(opts[:ids]), opts[:to]}}, opts)}]}
 
   defp dispatch(verb, opts) do
@@ -276,6 +299,9 @@ defmodule Aiur.BuildQueue.MutationCLI do
       {:ok, [{opts[:queue] || "##{target}", call({verb, target}, opts)}]}
     end
   end
+
+  defp removal({:ok, {:marker_deferred, ids}}), do: {:ok, {:removal_deferred, ids}}
+  defp removal(result), do: result
 
   defp dispatch_add_ids(opts) do
     {results, _} =
@@ -323,11 +349,24 @@ defmodule Aiur.BuildQueue.MutationCLI do
     end
   end
 
+  defp confirm_trigger(name, requested, opts) do
+    with %{queues: queues, snapshot: snapshot} <- BuildQueue.show(server(opts)),
+         false <- Map.has_key?(snapshot, :carried_age_ms),
+         %{start_trigger: trigger, start_trigger_override: override, start_trigger_source: source} <- Enum.find(queues, &(&1.name == name)),
+         true <- (is_nil(requested) and is_nil(override)) or (requested == trigger and source == :queue) do
+      {:ok, {:trigger_applied, trigger, source}}
+    else
+      _ -> {:error, :outcome_unknown}
+    end
+  end
+
   defp successful?({_id, :ok}), do: true
   defp successful?({_id, {:ok, {:not_observed, ids}}}) when is_list(ids), do: true
   defp successful?({_id, {:ok, unobserved}}) when is_list(unobserved), do: true
   defp successful?({_id, {:ok, {:marker_deferred, ids}}}) when is_list(ids), do: true
+  defp successful?({_id, {:ok, {:removal_deferred, ids}}}) when is_list(ids), do: true
   defp successful?({_id, {:ok, {:owned_elsewhere, _name}}}), do: true
+  defp successful?({_id, {:ok, {:trigger_applied, _trigger, _source}}}), do: true
   defp successful?(_), do: false
 
   defp target(opts) do
@@ -358,11 +397,14 @@ defmodule Aiur.BuildQueue.MutationCLI do
   defp server(opts), do: Keyword.get(opts, :server, Aiur.Project.via(Aiur.BuildQueue.Server))
 
   defp call(command, opts) do
-    GenServer.call(server(opts), command, 30_000)
+    GenServer.call(server(opts), command, Keyword.get(opts, :call_timeout, 30_000))
   catch
     :exit, {:noproc, _} -> {:error, BuildQueue.show(server(opts)).status}
-    :exit, {:timeout, _} -> {:error, :outcome_unknown}
+    :exit, {:timeout, _} -> {:error, OutcomeUnknown.reason(command, Keyword.get(opts, :store, Aiur.BuildQueue.Store))}
   end
+
+  defp unknown?({_id, {:error, reason}}), do: OutcomeUnknown.unknown?(reason)
+  defp unknown?(_), do: false
 
   defp message({:error, :confirmation_required}), do: "clear requires --yes; removes all queue membership and markers, keeping todo"
   defp message({:error, :invalid_start_trigger}), do: "--start-on must be one of: #{Enum.join(Aiur.StartTrigger.triggers(), ", ")} (set also accepts default)"
@@ -370,12 +412,15 @@ defmodule Aiur.BuildQueue.MutationCLI do
   defp message({:error, :anchor_not_in_queue}), do: "--after anchor is not in this queue (add it in the same command or choose a queue member)"
   defp message({:error, :batch_aborted}), do: "not applied because another ID in this all-or-nothing batch was refused"
   defp message(:ok), do: "ok"
+  defp message({:ok, {:trigger_applied, trigger, source}}), do: "applied #{trigger} (#{if(source == :config, do: "config default", else: "queue override")})"
   defp message({:error, {:already_queued, name}}), do: "already in queue #{name}"
   defp message({:error, :agent_workspace}), do: "blocked in agent workspace"
   defp message({:error, :outcome_unknown}), do: "outcome unknown; run aiur queue show before retrying"
+  defp message({:error, {:outcome_unknown, saved}}), do: OutcomeUnknown.message(saved)
   defp message({:ok, {:not_observed, ids}}), do: "not yet observed (retry after next poll) for ##{Enum.join(ids, ", #")}; queued pending"
   defp message({:ok, {:deferred, :paced}}), do: "queued; marker write deferred and will retry"
   defp message({:ok, {:marker_deferred, ids}}), do: "queued; marker write deferred and will retry for #{Enum.map_join(ids, ", ", &"##{&1}")}"
+  defp message({:ok, {:removal_deferred, _ids}}), do: "removed; marker removal deferred and will retry"
   defp message({:ok, unobserved}) when is_list(unobserved), do: "released; no observation for ##{Enum.join(unobserved, ", #")}"
   defp message({:error, {:marker_write_failed, failures}}), do: marker_failure_message(failures)
   defp message({:ok, {:owned_elsewhere, name}}) when is_binary(name), do: "owned by queue #{name}; stays there"
@@ -404,8 +449,13 @@ defmodule Aiur.BuildQueue.MutationCLI do
     IO.puts(Jason.encode!(Aiur.JSONSafe.normalize(%{schema_version: 1, command: "queue add", results: rows})))
   end
 
-  defp status({:error, :outcome_unknown}), do: :unknown
-  defp status(result), do: if(successful?({nil, result}), do: :ok, else: :error)
+  defp status(result) do
+    cond do
+      unknown?({nil, result}) -> :unknown
+      successful?({nil, result}) -> :ok
+      true -> :error
+    end
+  end
 
   defp outcome(:ok), do: :added
   defp outcome({:ok, {:not_observed, _ids}}), do: :queued_pending
@@ -415,6 +465,7 @@ defmodule Aiur.BuildQueue.MutationCLI do
   defp outcome({:error, {:already_queued, _queue}}), do: :already_queued
   defp outcome({:error, :batch_aborted}), do: :batch_aborted
   defp outcome({:error, :outcome_unknown}), do: :outcome_unknown
+  defp outcome({:error, {:outcome_unknown, _saved}}), do: :outcome_unknown
   defp outcome({:error, reason}) when is_atom(reason), do: reason
   defp outcome({:error, _reason}), do: :refused
   defp outcome({:ok, _}), do: :added

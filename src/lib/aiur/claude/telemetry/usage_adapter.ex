@@ -79,6 +79,7 @@ defmodule Aiur.Claude.Telemetry.UsageAdapter do
     partial? = is_nil(attributes["cache_read_tokens"]) or is_nil(attributes["cache_creation_tokens"])
 
     %{
+      project: correlation[:project],
       idempotency_key: idempotency_key(correlation, normalized.source_event_id),
       provider: :claude,
       source: @source,

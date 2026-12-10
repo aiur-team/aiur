@@ -17,7 +17,10 @@ defmodule Aiur.DecisionStore.Withdrawals do
   @spec handle_dismiss(term(), term(), term()) :: term()
   def handle_dismiss(decision_id, opts, state) do
     with {:ok, decision} <- Answers.fetch_decision(state, decision_id),
-         {:ok, actor} <- Answers.fetch_actor(opts) do
+         {:ok, actor} <- Answers.fetch_actor(opts),
+         :ok <- require_expected_version(decision, Keyword.get(opts, :expected_version)),
+         idempotency_id <- dismiss_id(decision_id, opts),
+         :ok <- check_dismiss_replay(state, decision, actor, idempotency_id) do
       cond do
         decision.decision_status == :dismissed ->
           {:reply, {:ok, %{status: :duplicate, decision: decision}}, state}
@@ -25,8 +28,11 @@ defmodule Aiur.DecisionStore.Withdrawals do
         decision.decision_status not in [:open, :deferred] and not expired_unanswered_blocker?(decision) ->
           {:reply, {:error, {:conflict, decision.decision_status}}, state}
 
+        decision.kind == "workflow_gate" ->
+          {:reply, {:error, {:conflict, :use_workflow_gate_verdict}}, state}
+
         true ->
-          persist_dismissal(decision, actor, state)
+          persist_dismissal(decision, actor, idempotency_id, state)
       end
     else
       {:error, reason} -> {:reply, {:error, reason}, Persistence.journal_failure_state(state, reason)}
@@ -101,8 +107,35 @@ defmodule Aiur.DecisionStore.Withdrawals do
 
   def open_nonblocking_agent_question?(%Decision{}), do: false
 
-  defp persist_dismissal(decision, actor, state) do
-    case Persistence.build_and_persist_event(:decision_dismissed, decision, %{actor: actor}, DateTime.utc_now(), state) do
+  defp dismiss_id(decision_id, opts) do
+    case Keyword.get(opts, :idempotency_key) do
+      key when is_binary(key) -> DecisionAnswer.action_id(decision_id, key)
+      nil -> nil
+    end
+  end
+
+  defp check_dismiss_replay(_state, _decision, _actor, nil), do: :ok
+
+  defp check_dismiss_replay(state, decision, actor, id) do
+    prior =
+      state.audit_history
+      |> Map.get(decision.decision_id, [])
+      |> Enum.find(&match?(%DecisionEvent{type: :decision_dismissed, data: %{idempotency_id: ^id}}, &1))
+
+    version = decision.version
+
+    case {prior, decision.decision_status} do
+      {%DecisionEvent{decision_version: ^version, data: %{actor: ^actor}}, :dismissed} -> :ok
+      {nil, :dismissed} -> {:error, {:conflict, :dismissed}}
+      {nil, _status} -> :ok
+      _other -> {:error, {:conflict, :idempotency_conflict}}
+    end
+  end
+
+  defp persist_dismissal(decision, actor, idempotency_id, state) do
+    data = %{actor: actor, idempotency_id: idempotency_id}
+
+    case Persistence.build_and_persist_event(:decision_dismissed, decision, data, DateTime.utc_now(), state) do
       {:ok, next_state, updated} ->
         {:reply, {:ok, %{status: :accepted, decision: updated}}, Siblings.moot_after_rejection(next_state, updated)}
 
@@ -182,13 +215,10 @@ defmodule Aiur.DecisionStore.Withdrawals do
          {:ok, detail} <- moot_detail(payload),
          moot <- moot_fields(decision, reason_class, detail, payload),
          :ok <- moot_replay(state, decision, moot),
-         :ok <- require_moot_version(decision, payload) do
+         :ok <- require_expected_version(decision, AgentLifecycle.payload_value(payload, :expected_version)) do
       case decision.decision_status do
-        :open ->
-          persist_mooting(decision, moot, actor, state)
-
-        :deferred ->
-          persist_mooting(decision, moot, actor, state)
+        status when status in [:open, :deferred] ->
+          moot_pending(decision, moot, actor, state)
 
         :expired when decision.blocking and is_nil(decision.answer) ->
           persist_mooting(decision, moot, actor, state)
@@ -210,6 +240,11 @@ defmodule Aiur.DecisionStore.Withdrawals do
       {:error, reason} -> {:reply, {:error, reason}, Persistence.journal_failure_state(state, reason)}
     end
   end
+
+  defp moot_pending(%Decision{kind: "workflow_gate"}, _moot, %{kind: kind}, state) when kind != :system,
+    do: {:reply, {:error, {:conflict, :use_workflow_gate_verdict}}, state}
+
+  defp moot_pending(decision, moot, actor, state), do: persist_mooting(decision, moot, actor, state)
 
   # The operator can change direction after a Command is decided but before its
   # answer reaches an agent. Mooting withdraws that answer: the answer stays in
@@ -270,6 +305,8 @@ defmodule Aiur.DecisionStore.Withdrawals do
   # is in flight: the worker may be sending it, so withdrawing it now would
   # race the send (#2711). After a recorded failure it can be withdrawn again.
   @spec require_withdrawable(term()) :: term()
+  def require_withdrawable(%Decision{kind: "workflow_gate"}), do: {:error, {:conflict, :answer_delivered}}
+
   def require_withdrawable(decision) do
     cond do
       Decision.delivered?(decision) -> {:error, {:conflict, :answer_delivered}}
@@ -303,13 +340,9 @@ defmodule Aiur.DecisionStore.Withdrawals do
 
   # `--expected-version` guards a moot against a stale view of the Command.
   # Callers that send no version (the dashboard) are not checked.
-  defp require_moot_version(decision, payload) do
-    case AgentLifecycle.payload_value(payload, :expected_version) do
-      nil -> :ok
-      version when version == decision.version -> :ok
-      version -> {:error, {:conflict, {:stale_version, version, decision.version}}}
-    end
-  end
+  defp require_expected_version(_decision, nil), do: :ok
+  defp require_expected_version(%{version: version}, version), do: :ok
+  defp require_expected_version(decision, version), do: {:error, {:conflict, {:stale_version, version, decision.version}}}
 
   defp moot_reason_class(payload) do
     case AgentLifecycle.payload_value(payload, :reason_class) do

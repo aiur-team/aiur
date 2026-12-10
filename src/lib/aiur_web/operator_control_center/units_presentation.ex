@@ -90,10 +90,13 @@ defmodule AiurWeb.OperatorControlCenter.UnitsPresentation do
 
   def workflow_state_label(_row), do: nil
 
-  @doc "Returns the exact tracker label for a known runtime reason, if present."
+  @doc "Returns the display names for known runtime reasons and operator markers."
   @spec reason_label(map()) :: String.t() | nil
   def reason_label(row) when is_map(row) do
-    case Labels.runtime_reason_labels(Map.get(row, :labels), [get_in(row, [:reasons, :pause]), get_in(row, [:reasons, :waiting])], Config.label_prefix()) do
+    prefix = Config.label_prefix()
+    labels = Labels.display_runtime_labels(row, [get_in(row, [:reasons, :pause]), get_in(row, [:reasons, :waiting])], prefix)
+
+    case labels -- Labels.state_labels(prefix) do
       [] -> nil
       labels -> Enum.join(labels, ",")
     end

@@ -91,7 +91,8 @@ defmodule Aiur.Orchestrator.IssueSync.CapacityConstraints do
       Map.get(state.dispatch_declines, issue.id) in [
         :dependency,
         :optimistic_share,
-        :queue_set_order
+        :queue_set_order,
+        :reserved_slot
       ]
 
   @doc false
@@ -99,7 +100,6 @@ defmodule Aiur.Orchestrator.IssueSync.CapacityConstraints do
   def capacity_constraint_entries(%State{} = state, issues) do
     state.dispatch_capacity_constraints
     |> Enum.flat_map(&dispatch_capacity_constraint_entry/1)
-    |> Kernel.++(per_state_capacity_constraint_entries(state, issues))
     |> Kernel.++(budget_capacity_constraint_entries(state, issues))
     |> Enum.uniq_by(& &1.identity)
     |> Enum.sort_by(& &1.detail)
@@ -157,30 +157,6 @@ defmodule Aiur.Orchestrator.IssueSync.CapacityConstraints do
     do: "run-queue gate (#{detail})"
 
   defp render_capacity_constraint(_constraint), do: nil
-
-  defp per_state_capacity_constraint_entries(%State{} = state, issues) do
-    configured_limits = Config.settings!().agent.max_concurrent_agents_by_state || %{}
-
-    ready_dispatch_issues(state, issues)
-    |> Enum.map(&DispatchPolicy.normalize_issue_state(&1.state))
-    |> Enum.uniq()
-    |> Enum.flat_map(&per_state_capacity_constraint_entry(state, configured_limits, &1))
-  end
-
-  defp per_state_capacity_constraint_entry(state, configured_limits, issue_state) do
-    with {:ok, limit} <- Map.fetch(configured_limits, issue_state),
-         used <- DispatchPolicy.running_issue_count_for_state(state.running, issue_state),
-         true <- used >= limit do
-      [
-        %{
-          identity: "per-state:#{issue_state}",
-          detail: "per-state limit (#{issue_state}=#{used}/#{limit})"
-        }
-      ]
-    else
-      _ -> []
-    end
-  end
 
   defp budget_capacity_constraint_entries(%State{} = state, issues) do
     budget = get_in(state.dispatch_recovery, [:codex_thrash_budget]) || %{}

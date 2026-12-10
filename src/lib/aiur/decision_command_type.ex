@@ -12,14 +12,31 @@ defmodule Aiur.DecisionCommandType do
   Consequence-based, not topic-based: a re-review request and a PR/ticket
   sequencing question are reversible engineering calls the Executor is
   positioned to answer, so they classify delegable. The pre-OCC
-  `legacy_attention` projection keeps its original fail-closed policy so the
-  legacy import path is unchanged. Kinds not listed here fall back to the
+  `legacy_attention` provenance identifies the origin, not the consequence;
+  newly projected attentions therefore use ordinary Executor-answerable
+  defaults. Historical `legacy_attention` records remain human-required via
+  their persisted authority. Kinds not listed here fall back to the
   request defaults in `Aiur.DecisionValidation` (`supervisor_allowed` +
   `reversible`); a genuinely irreversible, spend, external-publication, or
   product-direction Command must declare that explicitly.
   """
 
   alias Aiur.Decision
+
+  @stalled_root_source "orchestrator:stalled-root"
+
+  @doc false
+  @spec stalled_root_source() :: String.t()
+  def stalled_root_source, do: @stalled_root_source
+
+  @doc false
+  @spec stalled_root_recovery_data() :: map()
+  def stalled_root_recovery_data, do: %{actor: %{kind: :system, id: @stalled_root_source}, reason_class: "stalled_root_recovered"}
+
+  @doc "Identifies daemon-created recovery Commands using trusted source attribution."
+  @spec stalled_root?(map()) :: boolean()
+  def stalled_root?(%{kind: "stalled_root", source: %{agent_id: @stalled_root_source}}), do: true
+  def stalled_root?(_), do: false
 
   @type policy :: %{authority: Decision.authority(), reversibility: Decision.reversibility()}
 
@@ -31,9 +48,6 @@ defmodule Aiur.DecisionCommandType do
     # PR/ticket sequencing: how to split work, which PR carries a shared change,
     # what to rebase onto. Reversible engineering calls.
     "sequencing" => %{authority: :supervisor_allowed, reversibility: :reversible},
-    # Pre-OCC attention projections are informational visibility signals that were
-    # always human-scoped; keep them fail-closed through the legacy import path.
-    "legacy_attention" => %{authority: :human_required, reversibility: :irreversible},
     # A peer gateway's write grant: only a signed-in human confirms it (Aiur.Gateway.GrantConfirmation); revoking undoes it.
     "gateway_grant" => %{authority: :human_required, reversibility: :reversible}
   }

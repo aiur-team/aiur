@@ -19,7 +19,7 @@ export interface TicketSpendCap {
   cap_amount: TicketSpendCapAmount;
   spent_amount: TicketSpendCapAmount | null;
   remaining_amount: TicketSpendCapAmount | null;
-  state: "active" | "unavailable" | "budget_exhausted";
+  state: "active" | "unavailable" | "budget_exhausted" | "settled";
   end_state: null | "budget_exhausted";
   coverage: TicketSpendCapCoverage;
   authority: {
@@ -27,6 +27,8 @@ export interface TicketSpendCap {
   };
   configured_at: string;
   reached_at: string | null;
+  reservation_id?: string | null;
+  settled_at?: string | null;
   effects: TicketSpendCapEffects;
   [k: string]: unknown;
 }

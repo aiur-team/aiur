@@ -7,6 +7,7 @@ defmodule Aiur.Orchestrator.RetryEngine.Exhaustion do
   alias Aiur.GitHub.Client, as: GitHubClient
   alias Aiur.Issue
   alias Aiur.Orchestrator.AutoResume
+  alias Aiur.Orchestrator.Dispatcher.EmptyDispatch
   alias Aiur.Orchestrator.DispatchPolicy
   alias Aiur.Orchestrator.RetryEngine.PollFailure
   alias Aiur.Orchestrator.ReworkGate
@@ -36,25 +37,22 @@ defmodule Aiur.Orchestrator.RetryEngine.Exhaustion do
   defp finalize_terminal_policy_failure(issue_id, identifier, failure, opts) do
     case terminal_policy_state_writer(opts).(identifier, "error", terminal_policy_write_opts(opts)) do
       :ok ->
-        message = terminal_policy_alert_message(failure)
-
-        Signal.agent_alert("ticket.#{identifier}.agent.attention.hosted-authentication-refused", message,
-          issue: identifier,
-          reason: message,
-          needs_attention: true,
-          severity: "warning",
-          central: true
-        )
-
-        :alert_emitted
+        emit_terminal_policy_attention(identifier, failure)
 
       {:error, {:stale_issue_state, expected, actual}} when expected != actual ->
         handle_stale_exhaustion_write(issue_id, identifier, actual, {:stale_issue_state, expected, actual})
 
       {:error, reason} ->
-        Logger.warning("Failed moving hosted-auth-refused issue identifier=#{identifier} to error state: #{inspect(reason)}")
-        emit_error_state_write_failed(identifier, reason)
-        {:error, {:no_state_label_written, identifier}}
+        Logger.warning("Failed moving terminal policy issue identifier=#{identifier} to error state: #{inspect(reason)}")
+
+        case failure do
+          {:unsafe_hosted_authentication, _, _} ->
+            emit_error_state_write_failed(identifier, reason)
+            {:error, {:no_state_label_written, identifier}}
+
+          _workspace_failure ->
+            emit_terminal_policy_attention(identifier, failure, " Tracker state update failed: #{inspect(reason)}.")
+        end
     end
   end
 
@@ -111,6 +109,9 @@ defmodule Aiur.Orchestrator.RetryEngine.Exhaustion do
     end
   end
 
+  defp apply_exhausted_state_write(current, issue_id, _release, {:error, {:foreign_lifecycle_state, _identifier}}),
+    do: EmptyDispatch.hold(current, issue_id)
+
   defp apply_exhausted_state_write(current, issue_id, release, result) do
     if Map.get(current.released_claims, issue_id) == release and not Map.has_key?(current.running, issue_id) do
       maybe_mark_observed_error_alert(current, issue_id, result == :alert_emitted)
@@ -121,7 +122,7 @@ defmodule Aiur.Orchestrator.RetryEngine.Exhaustion do
 
   defp apply_terminal_policy_state_write(current, issue_id, release, result) do
     if Map.get(current.released_claims, issue_id) == release and not Map.has_key?(current.running, issue_id) do
-      maybe_mark_observed_error_alert(current, issue_id, result == :alert_emitted, :terminal_policy_failure)
+      maybe_mark_observed_error_alert(current, issue_id, result == :alert_emitted, release.cause)
     else
       current
     end
@@ -206,10 +207,22 @@ defmodule Aiur.Orchestrator.RetryEngine.Exhaustion do
           # a swallowed write here would leave the ticket with its active-state
           # label and no signal to the Executor that exhaustion never parked it.
           emit_error_state_write_failed(identifier, reason)
-          {:error, {:no_state_label_written, identifier}}
+          {:error, unwritten_reason(identifier, reason)}
       end
     end
   end
+
+  # A foreign lifecycle label makes every GitHub state write fail the same way, so the
+  # caller holds the ticket locally instead of re-dispatching it into the same failure (#8831).
+  defp unwritten_reason(identifier, reason) do
+    if foreign_lifecycle_failure?(reason),
+      do: {:foreign_lifecycle_state, identifier},
+      else: {:no_state_label_written, identifier}
+  end
+
+  @doc false
+  @spec foreign_lifecycle_failure?(term()) :: boolean()
+  def foreign_lifecycle_failure?(reason), do: inspect(reason) =~ "foreign_lifecycle_state"
 
   defp handle_stale_exhaustion_write(issue_id, identifier, actual, reason) do
     if valid_lifecycle_state?(actual) do
@@ -309,8 +322,27 @@ defmodule Aiur.Orchestrator.RetryEngine.Exhaustion do
 
   defp terminal_policy_write_opts(opts), do: Keyword.drop(opts, [:state_writer])
 
-  defp terminal_policy_alert_message({:unsafe_hosted_authentication, provider, auth_class}) do
-    "Hosted execution refused #{provider} authentication class #{auth_class}; the unsafe profile will not be retried automatically."
+  defp emit_terminal_policy_attention(identifier, failure, suffix \\ "") do
+    {topic, message} = terminal_policy_attention(failure)
+    message = message <> suffix
+
+    Signal.agent_alert("ticket.#{identifier}.agent.attention.#{topic}", message,
+      issue: identifier,
+      reason: message,
+      needs_attention: true,
+      severity: "warning",
+      central: true
+    )
+
+    :alert_emitted
+  end
+
+  defp terminal_policy_attention({:unsafe_hosted_authentication, provider, auth_class}) do
+    {"hosted-authentication-refused", "Hosted execution refused #{provider} authentication class #{auth_class}; the unsafe profile will not be retried automatically."}
+  end
+
+  defp terminal_policy_attention({kind, path, reason}) do
+    {"error-workspace_bootstrap_failure", "Workspace provisioning stopped at #{inspect(path)} (#{kind}: #{inspect(reason)}). Fix the workspace path and requeue the ticket."}
   end
 
   defp retry_exhausted_error_suffix(error) when is_binary(error) and error != "", do: " Last error: #{error}"

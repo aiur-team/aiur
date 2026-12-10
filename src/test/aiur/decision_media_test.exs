@@ -89,6 +89,37 @@ defmodule Aiur.DecisionMediaTest do
       assert option_media.attachment_id == prompt.attachment_id
     end
 
+    test "audio-only prompts and options support 128 clips and preserve the other media limits", %{root: root} do
+      clips =
+        for n <- 1..128 do
+          %{"kind" => "audio", "mime_type" => "audio/mpeg", "locator" => "https://github.com/a/b/clip-#{n}.mp3"}
+        end
+
+      payload = %{
+        "question" => "Review these voices?",
+        "blocking" => false,
+        "media" => clips,
+        "options" => [%{"id" => "a", "label" => "A", "media" => Enum.map(clips, &Map.put(&1, :kind, :audio))}]
+      }
+
+      opts = [ticket: @ticket, safe_roots: [root]]
+      assert {:ok, decision} = DecisionValidation.normalize(payload, opts)
+      assert Enum.map(decision.media, & &1.locator.value) == Enum.map(clips, & &1["locator"])
+      assert [%{media: option_media}] = decision.options
+      assert option_media == decision.media
+
+      for too_many <- [[hd(clips) | clips], [image("https://github.com/a/b/layout.png") | Enum.take(clips, 8)]] do
+        assert {:error, {:decision_invalid, {:media, :too_many}}} = DecisionValidation.normalize(%{payload | "media" => too_many}, opts)
+
+        [option] = payload["options"]
+        assert {:error, {:decision_invalid, {:media, :too_many}}} = DecisionValidation.normalize(%{payload | "options" => [%{option | "media" => too_many}]}, opts)
+      end
+
+      assert {:ok, answers} = Media.normalize_answer(Enum.take(clips, 8), nil, [])
+      assert answers == Enum.take(decision.media, 8)
+      assert {:error, {:media, :too_many}} = Media.normalize_answer(Enum.take(clips, 9), nil, [])
+    end
+
     test "rejects unsafe media at the canonical boundary", %{root: root} do
       assert {:error, {:decision_invalid, {:media, :locator_expires}}} =
                DecisionValidation.normalize(

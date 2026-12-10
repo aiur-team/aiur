@@ -62,12 +62,14 @@ classification is by module role, not a line-by-line audit; the follow-up ticket
 | 50 | `Aiur.Executor.Principal` | machine | Serves the whole machine (provider, credential, executor, dashboard or runtime plumbing). | — |
 | 51 | `Aiur.Executor.Session` | machine | Serves the whole machine (provider, credential, executor, dashboard or runtime plumbing). | — |
 | 52 | `Aiur.Executor.SessionIngest` | machine | Serves the whole machine (provider, credential, executor, dashboard or runtime plumbing). | — |
-| 53 | `Aiur.ExecutorSweep` | machine | Serves the whole machine (provider, credential, executor, dashboard or runtime plumbing). | — |
-| 54 | `Aiur.Executor.TakeoverAlert.Monitor` | machine | Serves the whole machine (provider, credential, executor, dashboard or runtime plumbing). | — |
-| 55 | `Aiur.Executor.TakeoverAlert.Store` | machine | Serves the whole machine (provider, credential, executor, dashboard or runtime plumbing). | — |
-| 56 | `Aiur.Executor.TranscriptIngest` | machine | Serves the whole machine (provider, credential, executor, dashboard or runtime plumbing). | — |
+| 53 | `Aiur.Executor.BackgroundAgents` | machine | Serves the whole machine (provider, credential, executor, dashboard or runtime plumbing). | — |
+| 54 | `Aiur.ExecutorSweep` | machine | Serves the whole machine (provider, credential, executor, dashboard or runtime plumbing). | — |
+| 55 | `Aiur.Executor.TakeoverAlert.Monitor` | machine | Serves the whole machine (provider, credential, executor, dashboard or runtime plumbing). | — |
+| 56 | `Aiur.Executor.TakeoverAlert.Store` | machine | Serves the whole machine (provider, credential, executor, dashboard or runtime plumbing). | — |
+| 57 | `Aiur.Executor.TranscriptIngest` | machine | Serves the whole machine (provider, credential, executor, dashboard or runtime plumbing). | — |
 | 57 | `Aiur.Executor.HarnessState` | machine | Serves the whole machine (provider, credential, executor, dashboard or runtime plumbing). | — |
 | 57 | `Aiur.ExecutorWakeInbox` | machine | Serves the whole machine (provider, credential, executor, dashboard or runtime plumbing). | — |
+| `Aiur.Executor.WakeHealth` | machine | Samples the daemon-wide wake inbox and its leased owner. | — |
 | 58 | `Aiur.Experiments.Analyst` | machine | Serves the whole machine (provider, credential, executor, dashboard or runtime plumbing). | — |
 | 59 | `Aiur.Experiments.AnalystTrigger` | machine | Serves the whole machine (provider, credential, executor, dashboard or runtime plumbing). | — |
 | 60 | `Aiur.Experiments.Auto` | machine | Serves the whole machine (provider, credential, executor, dashboard or runtime plumbing). | — |
@@ -110,7 +112,7 @@ classification is by module role, not a line-by-line audit; the follow-up ticket
 | 97 | `Aiur.Opencode.AttachPool` | machine | Serves the whole machine (provider, credential, executor, dashboard or runtime plumbing). | — |
 | 98 | `Aiur.Opencode.SlotPolicy` | machine | Serves the whole machine (provider, credential, executor, dashboard or runtime plumbing). | — |
 | 99 | `Aiur.OpenTicketSource` | per-project | Holds ticket-keyed, tracker or workspace state of one repository. | follow-up |
-| 100 | `Aiur.PauseContainment` | machine | Serves the whole machine (provider, credential, executor, dashboard or runtime plumbing). | — |
+| 100 | `Aiur.PauseContainment` | per-project | Each project tracks its own worker process groups. Single-project daemons use the module name. | #7917 |
 | 101 | `Aiur.PeriodicWorker` | machine | Serves the whole machine (provider, credential, executor, dashboard or runtime plumbing). | — |
 | 102 | `Aiur.PostDeployChecklist` | per-project | Holds ticket-keyed, tracker or workspace state of one repository. | follow-up |
 | 103 | `Aiur.PRLifecycle.HeadVerdictRouter` | per-project | Holds ticket-keyed, tracker or workspace state of one repository. | follow-up |
@@ -139,19 +141,20 @@ classification is by module role, not a line-by-line audit; the follow-up ticket
 | 126 | `Aiur.Usage.Alerts` | machine | Serves the whole machine (provider, credential, executor, dashboard or runtime plumbing). | — |
 | 127 | `Aiur.UsageCompaction.Coordinator` | machine | Serves the whole machine (provider, credential, executor, dashboard or runtime plumbing). | — |
 | 128 | `Aiur.UsageLedger.Store` | machine | Serves the whole machine (provider, credential, executor, dashboard or runtime plumbing). | — |
-| 129 | `AiurWeb.Build.Index` | machine | Serves the whole machine (provider, credential, executor, dashboard or runtime plumbing). | — |
-| 130 | `AiurWeb.ControlCenterCache` | machine | Serves the whole machine (provider, credential, executor, dashboard or runtime plumbing). | — |
-| 131 | `AiurWeb.DashboardAuth.ChallengeStore` | machine | Serves the whole machine (provider, credential, executor, dashboard or runtime plumbing). | — |
-| 132 | `AiurWeb.FinancialData` | machine | Serves the whole machine (provider, credential, executor, dashboard or runtime plumbing). | — |
-| 133 | `AiurWeb.FinancialDataAccess.Generation` | machine | Serves the whole machine (provider, credential, executor, dashboard or runtime plumbing). | — |
-| 134 | `AiurWeb.FinancialData.ChangeBridge` | machine | Serves the whole machine (provider, credential, executor, dashboard or runtime plumbing). | — |
-| 135 | `AiurWeb.FinancialData.SubscriptionAuthority` | machine | Serves the whole machine (provider, credential, executor, dashboard or runtime plumbing). | — |
-| 136 | `Aiur.Webhooks.DeliveryLog` | machine | Serves the whole machine (provider, credential, executor, dashboard or runtime plumbing). | — |
-| 137 | `Aiur.Webhooks.ModeRegistry` | machine | Serves the whole machine (provider, credential, executor, dashboard or runtime plumbing). | — |
-| 138 | `Aiur.Webhooks.ModeTable` | machine | Serves the whole machine (provider, credential, executor, dashboard or runtime plumbing). | — |
-| 139 | `AiurWeb.OperatorControlCenter.Analytics.Prewarmer` | machine | Serves the whole machine (provider, credential, executor, dashboard or runtime plumbing). | — |
-| 140 | `AiurWeb.Streamdeck.Deck.SettingsSnapshot` | machine | Serves the whole machine (provider, credential, executor, dashboard or runtime plumbing). | — |
-| 141 | `AiurWeb.VoiceSessionLimiter` | machine | Serves the whole machine (provider, credential, executor, dashboard or runtime plumbing). | — |
+| 129 | `Aiur.Usage.GasLedger` | machine | Stores paid API spend for the configured host user. | #8156 |
+| 130 | `AiurWeb.Build.Index` | machine | Serves the whole machine (provider, credential, executor, dashboard or runtime plumbing). | — |
+| 131 | `AiurWeb.ControlCenterCache` | machine | Serves the whole machine (provider, credential, executor, dashboard or runtime plumbing). | — |
+| 132 | `AiurWeb.DashboardAuth.ChallengeStore` | machine | Serves the whole machine (provider, credential, executor, dashboard or runtime plumbing). | — |
+| 133 | `AiurWeb.FinancialData` | machine | Serves the whole machine (provider, credential, executor, dashboard or runtime plumbing). | — |
+| 134 | `AiurWeb.FinancialDataAccess.Generation` | machine | Serves the whole machine (provider, credential, executor, dashboard or runtime plumbing). | — |
+| 135 | `AiurWeb.FinancialData.ChangeBridge` | machine | Serves the whole machine (provider, credential, executor, dashboard or runtime plumbing). | — |
+| 136 | `AiurWeb.FinancialData.SubscriptionAuthority` | machine | Serves the whole machine (provider, credential, executor, dashboard or runtime plumbing). | — |
+| 137 | `Aiur.Webhooks.DeliveryLog` | machine | Serves the whole machine (provider, credential, executor, dashboard or runtime plumbing). | — |
+| 138 | `Aiur.Webhooks.ModeRegistry` | machine | Serves the whole machine (provider, credential, executor, dashboard or runtime plumbing). | — |
+| 139 | `Aiur.Webhooks.ModeTable` | machine | Serves the whole machine (provider, credential, executor, dashboard or runtime plumbing). | — |
+| 140 | `AiurWeb.OperatorControlCenter.Analytics.Prewarmer` | machine | Serves the whole machine (provider, credential, executor, dashboard or runtime plumbing). | — |
+| 141 | `AiurWeb.Streamdeck.Deck.SettingsSnapshot` | machine | Serves the whole machine (provider, credential, executor, dashboard or runtime plumbing). | — |
+| 142 | `AiurWeb.VoiceSessionLimiter` | machine | Serves the whole machine (provider, credential, executor, dashboard or runtime plumbing). | — |
 | 142 | `Aiur.Workspace.Ownership.Reconciler` | per-project | Holds ticket-keyed, tracker or workspace state of one repository. | follow-up |
 | 143 | `Aiur.Workspace.Ownership.Store` | per-project | Holds ticket-keyed, tracker or workspace state of one repository. | follow-up |
 | 144 | `Aiur.Logs.Retention` | machine | Prunes log files on the machine. | — |
@@ -160,3 +163,17 @@ classification is by module role, not a line-by-line audit; the follow-up ticket
 | 147 | `Aiur.Project.Watcher` | machine | Watches every project root and raises `system.project.boot_failed` (MPG-306). | — |
 | 148 | `Aiur.ControlCLI.PendingCommands` | per-project | Holds ticket-keyed, tracker or workspace state of one repository. | follow-up |
 | 149 | `Aiur.Capacity.LedgerStore` | machine | Holds capacity reservations against machine-wide accounts, shared by every project's dispatcher (#7890). | — |
+| 150 | `Aiur.Ownership.View` | machine | Stores repository-keyed ownership snapshots in one daemon-local ETS table shared by project observers. | MPG-108 |
+| 151 | `Aiur.WorkflowEngine` | per-project | Owns workflow definitions, ticket instances, and stage reconciliation for one repository. | #8298 |
+| 152 | `Aiur.Workspace.Trash.Sweeper` | per-project | Reads one repository’s workspace policy and sweeps its local and SSH trash. | #7481 |
+| 153 | `Aiur.Gateway.PlacementCache` | machine | Shares gateway settings and placement verdicts across the daemon's projects. | #8311 |
+| 154 | `Aiur.LocalMergeQueue` | per-project | Runs one repository’s local merge lanes and publish worker on eligible gateways. | #8313 |
+| 155 | `Aiur.DecisionStore.ReadModel` | machine | Owns the daemon-wide ETS projection, with snapshot rows keyed by DecisionStore. | #8441 |
+| 156 | `Aiur.Signal.StoreOutage` | machine | Owns the daemon-wide outage timer table, with entries scoped by project and store. | #8620 |
+| 157 | `Aiur.Orchestrator.OperatorHoldSweep` | per-project | Reads and expires operator holds for one tracker repository. | #8621 |
+| 158 | `Aiur.Gateway.SnapshotCache` | machine | Refreshes peer snapshots and publishes them for every repository on the gateway. | #8529 |
+| 159 | `Aiur.FileSnapshotCache` | machine | Owns the daemon-wide ETS cache of parsed state files, keyed by absolute path. | #8713 |
+| 160 | `Aiur.Orchestrator.Dispatcher.RebaseRework.Marks` | per-project | Holds the rebase-only rework marks for one repository’s tickets. | #8801 |
+| 161 | `Aiur.Accounts.UsageReadings` | machine | Owns the daemon-wide ETS table of usage readings for the machine's provider accounts, keyed by harness and account. | #8805 |
+| 162 | `Aiur.Orchestrator.ConvergenceGuard` | machine | Watches running turns, stale draft PRs and cancelled CI runs for every repository the daemon serves. | #8830 |
+| 163 | `Aiur.AgentRunner.LastHandoffError` | per-project | Holds the latest refused handoff error per ticket in an ETS table. | #8831 |

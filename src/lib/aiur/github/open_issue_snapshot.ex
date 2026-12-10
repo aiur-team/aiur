@@ -27,7 +27,10 @@ defmodule Aiur.GitHub.OpenIssueSnapshot do
 
   use GenServer
 
+  alias Aiur.GitHub.Config
+  alias Aiur.Issue
   alias Aiur.Project.Table
+  alias Aiur.RunHealthPolicy
 
   @table __MODULE__
 
@@ -42,13 +45,26 @@ defmodule Aiur.GitHub.OpenIssueSnapshot do
   end
 
   @doc "Records open issue numbers and label observations from a complete listing for `owner/repo`."
-  @spec put(String.t(), String.t(), [String.t() | integer()], Aiur.Tracker.open_issue_label_map(), DateTime.t() | nil) :: :ok
-  def put(owner, repo, numbers, labels_by_id \\ %{}, listed_from \\ nil) when is_binary(owner) and is_binary(repo) and is_list(numbers) and is_map(labels_by_id) do
+  @spec put(String.t(), String.t(), [String.t() | integer()], Aiur.Tracker.open_issue_label_map(), DateTime.t() | nil, [map()] | nil) :: :ok
+  def put(owner, repo, numbers, labels_by_id \\ %{}, listed_from \\ nil, issue_rows \\ nil) when is_binary(owner) and is_binary(repo) and is_list(numbers) and is_map(labels_by_id) do
     set = MapSet.new(numbers, &to_string/1)
     key = repo_key(owner, repo)
     taken_at_ms = now_ms()
     listed_from_ms = if match?(%DateTime{}, listed_from), do: DateTime.to_unix(listed_from, :millisecond)
-    :ets.insert(Table.ref(@table), [{key, set, taken_at_ms}, {{:labels, key}, labels_by_id, listed_from_ms}])
+    revision = supply_revision(issue_rows)
+
+    :ets.insert(Table.ref(@table), [
+      {key, set, taken_at_ms},
+      {{:labels, key}, labels_by_id, listed_from_ms},
+      {{:rows, key}, {revision, issue_rows}, taken_at_ms},
+      {{:supply_revision, key}, revision, taken_at_ms}
+    ])
+
+    if revision do
+      prefix = Config.label_prefix()
+      unless projected?(key, revision, prefix), do: GenServer.cast(Aiur.Project.via(__MODULE__), {:project_supply, key, revision, prefix})
+    end
+
     broadcast(taken_at_ms)
     :ok
   rescue
@@ -64,6 +80,59 @@ defmodule Aiur.GitHub.OpenIssueSnapshot do
   @spec fetch(String.t(), String.t(), pos_integer()) :: {:ok, MapSet.t(String.t()), integer()} | :none
   def fetch(owner, repo, max_age_ms) when is_binary(owner) and is_binary(repo) do
     fetch_snapshot(repo_key(owner, repo), max_age_ms)
+  end
+
+  @doc "Returns compact issue rows from the latest complete open-issue listing."
+  @spec fetch_issue_rows(String.t(), String.t(), pos_integer()) :: {:ok, [map()], integer()} | :none
+  def fetch_issue_rows(owner, repo, max_age_ms) do
+    case fetch_snapshot({:rows, repo_key(owner, repo)}, max_age_ms) do
+      {:ok, {_revision, rows}, taken_at_ms} when is_list(rows) -> {:ok, rows, taken_at_ms}
+      _ -> :none
+    end
+  end
+
+  @doc "Returns the completed supply projection for the latest fresh open-issue listing."
+  @spec fetch_unlabelled(String.t(), String.t(), pos_integer(), String.t()) :: {:ok, [String.t()]} | :none
+  def fetch_unlabelled(owner, repo, max_age_ms, label_prefix) do
+    key = repo_key(owner, repo)
+
+    with {{revision, ^label_prefix, tickets}, _} <- lookup({:supply, key}),
+         {:ok, ^revision, _} <- fetch_snapshot({:supply_revision, key}, max_age_ms) do
+      {:ok, tickets}
+    else
+      _ -> :none
+    end
+  end
+
+  @impl true
+  def handle_cast({:project_supply, key, revision, label_prefix}, state) do
+    with false <- projected?(key, revision, label_prefix),
+         {{^revision, rows}, _} <- lookup({:rows, key}),
+         {:ok, tickets} <- unlabelled_tickets(rows, label_prefix),
+         {^revision, taken_at_ms} <- lookup({:supply_revision, key}) do
+      :ets.insert(Table.ref(@table), {{:supply, key}, {revision, label_prefix, tickets}, taken_at_ms})
+    end
+
+    {:noreply, state}
+  end
+
+  defp projected?(key, revision, prefix), do: match?({{^revision, ^prefix, _}, _}, lookup({:supply, key}))
+
+  defp supply_revision(nil), do: nil
+
+  defp supply_revision(rows) do
+    inputs = Enum.map(rows, &Map.take(&1, [:id, :title, :labels, :build_order_role, :sub_issues]))
+    :crypto.hash(:sha256, :erlang.term_to_iovec(inputs))
+  end
+
+  defp unlabelled_tickets(listing, label_prefix) do
+    epic_label = String.downcase(label_prefix <> ":epic")
+    rows = for %{id: id, labels: labels} = row <- listing, not parent_issue?(row, epic_label), do: {id, labels || []}
+    RunHealthPolicy.unlabelled_tickets(rows, label_prefix)
+  end
+
+  defp parent_issue?(row, epic_label) do
+    "build-order" in (row.labels || []) or Issue.epic?(struct(Issue, row), epic_label) or Regex.match?(~r/(^BO:|epic:)/i, row.title || "")
   end
 
   @doc "Returns labels with the pre-request listing time, or `:none` if absent, stale or missing that provenance."

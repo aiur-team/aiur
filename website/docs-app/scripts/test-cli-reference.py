@@ -24,6 +24,7 @@ class CliReferenceTest(unittest.TestCase):
             'src/lib/aiur/listen_mode_cli.ex',
             'analytics/lib/analytics/experiment_stats_cmd.py',
             'website/docs-app/scripts/check-cli-reference.sh',
+            'packaging/npm/aiur-cli/libexec/proof/main.ts',
         ]
         sources += [str(p.relative_to(REPO)) for p in (REPO / 'packaging/npm/aiur-cli/libexec').rglob('*.sh')]
         sources += ['packaging/npm/aiur-cli/libexec/aiur-mise-doctor']

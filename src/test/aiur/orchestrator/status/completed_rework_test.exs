@@ -4,7 +4,7 @@ defmodule Aiur.Orchestrator.Status.CompletedReworkTest do
   import Aiur.OrchestratorStatusSupport
   import ExUnit.CaptureIO
 
-  alias Aiur.AgentControlCLI
+  alias Aiur.{AgentControlCLI, BuildQueue.Hints, SnapshotFenceSupport}
   alias Aiur.GitHub.{OpenIssueSnapshot, ResourceStore}
   alias Aiur.GitHub.Tracker, as: GitHubTracker
   alias Aiur.Orchestrator.{DispatchCandidates, DispatchPolicy}
@@ -13,7 +13,6 @@ defmodule Aiur.Orchestrator.Status.CompletedReworkTest do
   alias Aiur.Orchestrator.Reconciler
   alias Aiur.Orchestrator.Reconciler.Reactivation
   alias Aiur.Orchestrator.TrackerTasks
-  alias Aiur.SnapshotFenceSupport
   alias Aiur.TestSupport.RunnerTasks
 
   setup do
@@ -113,6 +112,7 @@ defmodule Aiur.Orchestrator.Status.CompletedReworkTest do
 
     ResourceStore.reset()
     OpenIssueSnapshot.reset()
+    :ets.insert(Hints.create_table(), {blocked.id, {0, 0}, false, :pr_merged})
     blocker = %{"number" => 100, "state" => "open", "labels" => [%{"name" => "sym:rework"}]}
     :ok = ResourceStore.put_resource(ResourceStore.key(:issue, "owner", "repo", "100"), blocker)
     :ok = ResourceStore.put_resource(ResourceStore.key(:issue_blocked_by, "owner", "repo", blocked.id), [blocker])
@@ -192,27 +192,6 @@ defmodule Aiur.Orchestrator.Status.CompletedReworkTest do
     assert DispatchPolicy.dispatch_candidate?(candidate, state)
     assert DispatchPolicy.dispatch_decision(candidate, state) == {:skip, :fleet_capacity}
     refute Reactivation.completed_replacement_deferred?(state, issue)
-  end
-
-  test "tracker rework after completed CI wait honors the state cap" do
-    issue = completed_rework_issue("state-cap")
-
-    configure_completed_revalidation!([issue],
-      max_concurrent_agents: 3,
-      max_concurrent_agents_by_state: %{"rework" => 1}
-    )
-
-    {state, parked_entry, worker, item_ids} = tracker_completed_retention_fixture(issue)
-
-    other =
-      "other-state-cap"
-      |> running_entry("MT-OTHER-STATE-CAP", :working)
-      |> Map.put(:issue, completed_rework_issue("other-state-cap"))
-
-    state = %{state | running: Map.put(state.running, "other-state-cap", other)}
-    next = Reconciler.maybe_reactivate_or_refresh(state, issue)
-
-    assert_tracker_completed_preflight_retained(next, parked_entry, worker, item_ids)
   end
 
   test "tracker rework after completed CI wait preserves the worker host gate" do

@@ -32,6 +32,7 @@ defmodule Aiur.UsageEnvelope do
   @auth_modes [:api_key, :chatgpt, :unknown]
   @fields [
     :schema_version,
+    :project,
     :idempotency_key,
     :provider,
     :source,
@@ -53,6 +54,7 @@ defmodule Aiur.UsageEnvelope do
     :query_source,
     :upstream_provider,
     :effort,
+    :service_tier,
     :requested_model,
     :resolved_model,
     :context_tier,
@@ -85,7 +87,10 @@ defmodule Aiur.UsageEnvelope do
     :tokens,
     :relationship_revision
   ]
+  # The durable envelope keeps its flat field contract for existing ledger readers.
+  # credo:disable-for-next-line Credo.Check.Warning.StructFieldAmount
   defstruct [
+    :project,
     :idempotency_key,
     :provider,
     :source,
@@ -107,6 +112,7 @@ defmodule Aiur.UsageEnvelope do
     :query_source,
     :upstream_provider,
     :effort,
+    :service_tier,
     :requested_model,
     :resolved_model,
     :context_tier,
@@ -136,6 +142,7 @@ defmodule Aiur.UsageEnvelope do
   def new(attributes) when is_map(attributes) do
     with :ok <- only_keys?(attributes, @fields, :invalid_envelope_field),
          :ok <- required_schema_version(value_of(attributes, :schema_version, @version)),
+         {:ok, project} <- optional_opaque_result(value_of(attributes, :project), :invalid_project),
          {:ok, idempotency_key} <-
            opaque(value_of(attributes, :idempotency_key), :invalid_idempotency_key),
          {:ok, provider} <- enum(value_of(attributes, :provider), @providers, :invalid_provider),
@@ -167,6 +174,7 @@ defmodule Aiur.UsageEnvelope do
          {:ok, upstream_provider} <-
            optional_ledger_identifier(value_of(attributes, :upstream_provider)),
          {:ok, effort} <- optional_opaque_result(value_of(attributes, :effort), :invalid_effort),
+         {:ok, service_tier} <- optional_opaque_result(value_of(attributes, :service_tier), :invalid_service_tier),
          {:ok, requested_model} <-
            optional_opaque_result(value_of(attributes, :requested_model), :invalid_requested_model),
          {:ok, resolved_model} <-
@@ -194,6 +202,7 @@ defmodule Aiur.UsageEnvelope do
       {:ok,
        %__MODULE__{
          schema_version: @version,
+         project: project,
          idempotency_key: idempotency_key,
          provider: provider,
          source: source,
@@ -215,6 +224,7 @@ defmodule Aiur.UsageEnvelope do
          query_source: query_source,
          upstream_provider: upstream_provider,
          effort: effort,
+         service_tier: service_tier,
          requested_model: requested_model,
          resolved_model: resolved_model,
          context_tier: context_tier,
@@ -288,6 +298,7 @@ defmodule Aiur.UsageEnvelope do
       cost_source: money_value(envelope.cost, :source),
       cost_source_version: money_value(envelope.cost, :source_version)
     }
+    |> maybe_put_project(:project, envelope.project)
   end
 
   @spec to_map(t()) :: map()
@@ -315,6 +326,7 @@ defmodule Aiur.UsageEnvelope do
       "query_source" => envelope.query_source,
       "upstream_provider" => envelope.upstream_provider,
       "effort" => envelope.effort,
+      "service_tier" => envelope.service_tier,
       "requested_model" => envelope.requested_model,
       "resolved_model" => envelope.resolved_model,
       "context_tier" => optional_atom(envelope.context_tier),
@@ -325,7 +337,11 @@ defmodule Aiur.UsageEnvelope do
       "cost" => if(envelope.cost, do: ExactMoney.to_map(envelope.cost)),
       "coverage_reasons" => Enum.map(envelope.coverage_reasons, &Atom.to_string/1)
     }
+    |> maybe_put_project("project", envelope.project)
   end
+
+  defp maybe_put_project(map, _key, nil), do: map
+  defp maybe_put_project(map, key, project), do: Map.put(map, key, project)
 
   @spec pricing_effective_date(DateTime.t() | nil) :: Date.t() | nil
   defdelegate pricing_effective_date(occurred_at), to: Fields

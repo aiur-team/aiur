@@ -12,13 +12,36 @@ defmodule AiurWeb.BuildLiveOpenTicketTest do
       send(opts[:test_pid], {:ticket_read, id})
 
       case opts[:ticket_mode] do
-        :error -> {:error, :boom}
-        :exit -> exit(:boom)
-        :hold -> receive(do: (:release -> {:error, :unavailable}))
-        :invalid -> {:ok, %{"id" => id}}
-        _ -> FixtureSource.ticket(id, opts)
+        :error ->
+          {:error, :boom}
+
+        :exit ->
+          exit(:boom)
+
+        :hold ->
+          receive(do: (:release -> {:error, :unavailable}))
+
+        :invalid ->
+          {:ok, %{"id" => id}}
+
+        :lifecycle ->
+          with {:ok, row} <- FixtureSource.ticket(id, opts), do: {:ok, Map.put(row, :lifecycle_status, "in_progress")}
+
+        _ ->
+          FixtureSource.ticket(id, opts)
       end
     end
+  end
+
+  test "a loaded modal can request just the lifecycle status" do
+    view = open_view(ticket_mode: :lifecycle)
+    id = hd(data()["sections"]["now"])["id"]
+    render_hook(view, "open-ticket", %{id: id, loaded: true, lifecycle: true})
+
+    assert_reply(view, %{"kind" => "ticket", "lifecycle_status" => "in_progress"} = reply)
+    refute Map.has_key?(reply, "row")
+    assert Payload.validate(reply) == :ok
+    assert_received {:ticket_read, ^id}
   end
 
   defp open_view(opts \\ []) do

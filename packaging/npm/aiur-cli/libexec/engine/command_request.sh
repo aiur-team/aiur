@@ -1,6 +1,7 @@
 # Executor-originated Command requests. Context files are read on the caller's machine.
 # @cli-reference aiur command request <question> --media FILE-OR-URL[,kind=K,alt=TEXT,caption=TEXT,option=ID] | Attaches typed media to the prompt, or to one option with `option=ID`; repeatable. Local files must sit under a configured root and become attachments; HTTPS URLs must be allowlisted; expiring URLs are refused. MIME type and kind are inferred from the extension unless `mime=` or `kind=` is given. | aiur command request 'Which sprite?' --option a=Left --option b=Right --media shots/a.png,option=a,alt='Left sprite'
 # @cli-reference aiur command request <question> --after TICKET[,TICKET...] | Holds the Command as pending until every listed ticket is closed as completed, then publishes it. Unknown tickets and trackers that cannot report closure are refused. Any other closure drops it and raises an Executor attention. `aiur command` lists pending Commands. | aiur command request 'Which build feels better?' --option a=First --option b=Second --after 5,6
+# @cli-reference aiur command request <question> --non-blocking | Opens a human Command without holding dispatch. | aiur command request "Capture the gateway card" --non-blocking
 # @cli-reference aiur command cancel PENDING-ID | Removes a pending `--after` Command before it publishes. | aiur command cancel pend_1a2b3c4d
 # Caller evidence the daemon checks before recording a relayed answer; a remote call omits its cwd.
 relay_caller_opts() {
@@ -105,6 +106,7 @@ cmd_command_request() {
     arg="$1"
     case "$arg" in
       --blocking) blocking=true; shift; continue ;;
+      --non-blocking) blocking=false; shift; continue ;;
       --json) json=true; shift; continue ;;
       --option|--media|--recommend|--urgency|--ticket|--context-file|--short-summary|--executor-id|--idempotency-key|--after)
         [ "$#" -gt 1 ] && [ -n "$2" ] || { echo "aiur: command request $arg requires a value" >&2; exit 64; }

@@ -16,6 +16,7 @@ defmodule Aiur.DecisionProjection do
   alias Aiur.{Decision, DecisionAnswer, DecisionEvent, DecisionProvenance, DecisionRevision, DecisionValidation}
   alias Aiur.DecisionEvent.Unrecognized
   alias Aiur.DecisionProjection.Reducers
+  alias Aiur.DecisionProjection.Replay
   alias Aiur.JSONSafe
 
   @type projection :: %{
@@ -106,44 +107,12 @@ defmodule Aiur.DecisionProjection do
   @spec reduce_checked([Decision.t() | DecisionEvent.t()]) ::
           {projection(), Aiur.Journal.corruption() | nil}
   def reduce_checked(records) when is_list(records) do
-    records
-    |> Enum.with_index(1)
-    |> Enum.reduce_while({empty_projection(), MapSet.new()}, fn {record, line}, {projection, seen_ids} ->
-      with {:ok, seen_ids} <- reserve_event_identity(record, seen_ids),
-           {:ok, projection} <- apply_record(projection, record) do
-        {:cont, {projection, seen_ids}}
-      else
-        {:error, reason} -> {:halt, {{projection, seen_ids}, {:corrupt, line, {:invalid_transition, reason}}}}
-      end
-    end)
-    |> finish_checked_reduce()
+    Replay.prefix(records, &apply_record/2)
   end
 
-  defp finish_checked_reduce({{projection, _seen_ids}, corruption}), do: {projection, corruption}
-  defp finish_checked_reduce({projection, _seen_ids}), do: {projection, nil}
-
-  defp empty_projection, do: %{current: %{}, history: %{}, audit_history: %{}}
-
-  defp reserve_event_identity(%DecisionEvent{event_id: event_id}, seen_ids) do
-    if MapSet.member?(seen_ids, event_id) do
-      {:error, :duplicate_event_id}
-    else
-      {:ok, MapSet.put(seen_ids, event_id)}
-    end
-  end
-
-  # An unrecognized event still occupies its event id, so replaying one twice
-  # is duplication exactly as it is for a known event.
-  defp reserve_event_identity(%Unrecognized{event_id: event_id}, seen_ids) do
-    if MapSet.member?(seen_ids, event_id) do
-      {:error, :duplicate_event_id}
-    else
-      {:ok, MapSet.put(seen_ids, event_id)}
-    end
-  end
-
-  defp reserve_event_identity(%Decision{}, seen_ids), do: {:ok, seen_ids}
-  defp reserve_event_identity(_other, _seen_ids), do: {:error, :unknown_record}
+  @doc false
+  @spec salvage([Replay.entry()]) :: {projection(), [Replay.entry()], [Replay.rejected()]}
+  def salvage(entries), do: Replay.salvage(entries, &apply_record/2)
 
   defp apply_record(projection, %Decision{} = decision), do: apply_request(projection, decision, decision)
 
@@ -213,6 +182,7 @@ defmodule Aiur.DecisionProjection do
         resolution: existing.resolution,
         acknowledgements: existing.acknowledgements,
         resolutions: existing.resolutions,
+        default_applied: existing.default_applied,
         overrides: existing.overrides
     }
     |> then(&Facts.inherit(existing, &1))
@@ -329,6 +299,7 @@ defmodule Aiur.DecisionProjection do
     |> then(fn raw -> if decision.overrides == [], do: raw, else: Map.put(raw, "overrides", Overrides.public(decision)) end)
     |> Map.merge(JSONSafe.normalize(Facts.public(decision)))
     |> Media.put_snapshot_media(decision.media)
+    |> then(fn raw -> if decision.default_applied, do: Map.put(raw, "default_applied", JSONSafe.normalize(decision.default_applied)), else: raw end)
     |> then(fn raw -> if decision.audience, do: Map.put(raw, "audience", Atom.to_string(decision.audience)), else: raw end)
     |> maybe_put_legacy_attention(decision.legacy_attention)
     |> maybe_put_provenance(decision.provenance)

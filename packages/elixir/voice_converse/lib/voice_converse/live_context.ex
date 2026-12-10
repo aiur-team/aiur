@@ -88,6 +88,24 @@ defmodule VoiceConverse.LiveContext do
   def handle_info({:briefing_refresh, ref, result}, state),
     do: complete_refresh(state, ref, result)
 
+  def handle_info({:briefing_request_timeout, token}, state),
+    do: {:noreply, VoiceConverse.Session.BriefingRequest.timeout(state, token)}
+
+  def handle_info({:briefing_request_receipt, ref, mode}, state),
+    do: {:noreply, VoiceConverse.Session.BriefingRequest.receipt(state, ref, mode)}
+
+  def handle_info({:briefing, %Briefing{} = briefing, :status_note}, state) do
+    state = update_briefing(state, merge_note(state.live_context.briefing, briefing))
+
+    with %{briefing_request: %{previous: previous}} <- state,
+         %{note_observed_at: %DateTime{} = observed_at, current_task: %{value: text}} when is_binary(text) <- briefing,
+         true <- is_nil(previous) or DateTime.compare(observed_at, previous) == :gt do
+      {:noreply, state |> Map.delete(:briefing_request) |> push_update("The agent just updated: " <> text, true)}
+    else
+      _ -> {:noreply, state}
+    end
+  end
+
   def handle_info({:briefing, %Briefing{} = briefing}, state),
     do: {:noreply, update_briefing(state, briefing)}
 
@@ -137,6 +155,23 @@ defmodule VoiceConverse.LiveContext do
     :exit, _ -> state
   end
 
+  defp merge_note(nil, note), do: note
+
+  defp merge_note(card, note) do
+    titles = MapSet.new(note.extra, & &1.title)
+    extra = Enum.reject(card.extra, &MapSet.member?(titles, &1.title)) ++ note.extra
+
+    %{
+      card
+      | note_observed_at: note.note_observed_at,
+        current_task: note.current_task,
+        next_steps: note.next_steps,
+        waiting_on: note.waiting_on,
+        questions: note.questions,
+        extra: extra
+    }
+  end
+
   defp update_briefing(state, briefing) do
     previous = state.live_context.briefing || %Briefing{}
     lines = Briefing.diff(previous, briefing)
@@ -144,6 +179,9 @@ defmodule VoiceConverse.LiveContext do
 
     if lines == [], do: state, else: enqueue_briefing(state, Enum.join(lines, "\n"))
   end
+
+  @doc false
+  def push_update(state, text, announce?), do: enqueue(state, text, announce?)
 
   defp enqueue(state, text, announce?) do
     text = state.config.redactor.(text)

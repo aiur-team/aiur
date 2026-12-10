@@ -278,7 +278,7 @@ defmodule Aiur.BuildQueue.AttentionCausesTest do
   test "five write failures emit once and the next successful write resolves" do
     pid = server()
     reconcile(pid)
-    topic = "ticket.11.queue.attention.write_failed"
+    topic = "ticket.11.queue.attention.marker_write_stuck"
     change(write_result: {:error, :offline})
     refute_received {:event, %{topic: ^topic}}
     fail_mark(pid)
@@ -291,7 +291,7 @@ defmodule Aiur.BuildQueue.AttentionCausesTest do
     resolved = topic <> ".resolved"
     assert_received {:event, %{topic: ^resolved}}
     {:ok, doc} = Store.load()
-    refute Enum.any?(doc.latches, &(&1.key == {:write_failed, "11"}))
+    refute Enum.any?(doc.latches, &(&1.key == {:marker_write_stuck, "11"}))
   end
 
   test "write attention resolution retries after restart without another label write" do
@@ -300,7 +300,7 @@ defmodule Aiur.BuildQueue.AttentionCausesTest do
     reconcile(pid)
     change(write_result: {:error, :offline})
     fail_mark(pid)
-    topic = "ticket.11.queue.attention.write_failed"
+    topic = "ticket.11.queue.attention.marker_write_stuck"
     assert_received {:event, %{topic: ^topic}}
     stop_supervised!(Server)
     pid = server()
@@ -314,7 +314,7 @@ defmodule Aiur.BuildQueue.AttentionCausesTest do
     try do
       change(now: 34_000, write_result: :ok)
       assert GenServer.call(pid, {:write, :mark, "11"}) == :ok
-      assert {:ok, %{latches: [%{key: {:write_failed, "11"}}]}} = Store.load()
+      assert {:ok, %{latches: [%{key: {:marker_write_stuck, "11"}}]}} = Store.load()
     after
       Process.register(generator, Aiur.Events.IdGenerator)
     end

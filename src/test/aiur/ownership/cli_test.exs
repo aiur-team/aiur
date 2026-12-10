@@ -3,7 +3,7 @@ defmodule Aiur.Ownership.CLITest do
 
   import ExUnit.CaptureIO
 
-  alias Aiur.Ownership.{CLI, Record}
+  alias Aiur.Ownership.{CLI, Lease, Record}
 
   @pc "aaaaaaaaaaaaaaaaaaaaaaaaaa"
   @nook "bbbbbbbbbbbbbbbbbbbbbbbbbb"
@@ -197,6 +197,19 @@ defmodule Aiur.Ownership.CLITest do
       assert out =~ "owned by PC"
       assert out =~ "5s ago"
       assert out =~ "online via heartbeat, last heartbeat 4s ago"
+    end
+
+    test "shows the lease expiry, or that a pre-lease claim has none" do
+      leased = record(Lease.grant(~U[2026-11-06 12:00:00Z]))
+      read = fn _, _ -> {:ok, %{oid: "o", record: leased, repository_id: "R"}} end
+      out = capture_io(fn -> CLI.owner(base_opts(read_fun: read, liveness_fun: liveness(:online, :heartbeat, 4000))) end)
+      assert out =~ "lease: live, expires 2026-11-06T12:30:00Z (heartbeat 2026-11-06T12:00:00Z)"
+
+      json = capture_io(fn -> CLI.owner(base_opts(json: true, read_fun: read, liveness_fun: liveness(:online, :heartbeat, 4000))) end)
+      assert %{"lease" => "live", "lease_expires_at" => "2026-11-06T12:30:00Z"} = Jason.decode!(json)
+
+      out = capture_io(fn -> CLI.owner(base_opts(liveness_fun: liveness(:online, :heartbeat, 4000))) end)
+      assert out =~ "lease: none (claimed before leases"
     end
 
     test "json carries age_ms, freshness and liveness" do

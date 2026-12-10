@@ -13,13 +13,13 @@ defmodule Aiur.Orchestrator.PauseResume.TrackerControl do
   alias Aiur.Orchestrator.Parking
   alias Aiur.Orchestrator.PauseResume.CompletedReplacement
   alias Aiur.Orchestrator.PauseResume.ControlCalls
-  alias Aiur.Orchestrator.PauseResume.DeclineReason
   alias Aiur.Orchestrator.PauseResume.QueuedDispatch
   alias Aiur.Orchestrator.PauseResume.Resume
   alias Aiur.Orchestrator.RemoteControlMode
   alias Aiur.Orchestrator.State
   alias Aiur.Orchestrator.StatusReport
   alias Aiur.Orchestrator.TicketTransition
+  alias Aiur.Orchestrator.TrackerTasks
   alias Aiur.Signal
   alias Aiur.Tracker
   require Logger
@@ -144,8 +144,7 @@ defmodule Aiur.Orchestrator.PauseResume.TrackerControl do
       nil ->
         case find_issue_id_by_identifier(state, identifier) do
           {:ok, issue_id} ->
-            cached = Map.fetch!(state.last_polled_issues, issue_id)
-            tracker_io(state, action, identifier, {:queued_fetched, cached}, :fetch_issue_states_by_ids, [[issue_id]])
+            resume_queued_control(state, action, identifier, issue_id)
 
           {:error, :unknown_issue} ->
             {:reply, {:error, :no_running_agent}, state}
@@ -196,8 +195,12 @@ defmodule Aiur.Orchestrator.PauseResume.TrackerControl do
     case result do
       {:ok, [%Issue{id: issue_id} = issue | _]} when issue_id == cached.id ->
         state = put_in(state.last_polled_issues[issue.id], issue)
+        resumability_issue = %{issue | parked: false}
 
-        case QueuedDispatch.queued_issue_resumability(state, issue) do
+        case QueuedDispatch.queued_issue_resumability(state, resumability_issue) do
+          :ok when issue.parked ->
+            tracker_io(state, action, identifier, {:queued_unparked, issue}, :remove_label, [issue.identifier, park_label()])
+
           :ok ->
             refresh_queued_resume(state, action, identifier, issue)
 
@@ -211,6 +214,16 @@ defmodule Aiur.Orchestrator.PauseResume.TrackerControl do
     end
   end
 
+  defp tracker_control_step(state, action, identifier, {:queued_unparked, issue}, :ok) do
+    original_issue = issue
+    issue = %{issue | parked: false, labels: List.delete(issue.labels, park_label())}
+    state = if state.last_polled_issues[issue.id] == original_issue, do: put_in(state.last_polled_issues[issue.id], issue), else: state
+    refresh_queued_resume(state, action, identifier, issue)
+  end
+
+  defp tracker_control_step(state, _action, _identifier, {:queued_unparked, _issue}, {:error, reason}),
+    do: {:reply, {:error, {:park_marker_clear_failed, reason}}, state}
+
   defp tracker_control_step(state, action, identifier, {:queued_cleared, issue}, :ok) do
     cleared = cleared_pause_issue(issue)
     state = if state.last_polled_issues[issue.id] == issue, do: put_in(state.last_polled_issues[issue.id], cleared), else: state
@@ -223,14 +236,7 @@ defmodule Aiur.Orchestrator.PauseResume.TrackerControl do
   defp tracker_control_step(state, _action, _identifier, {:queued_refreshed, cleared}, result) do
     case result do
       {:ok, [%Issue{id: issue_id} = issue | _]} when issue_id == cleared.id ->
-        state = put_in(state.last_polled_issues[issue.id], issue)
-
-        {reply, state} =
-          case DispatchPolicy.manual_resume_decision(issue, state) do
-            :dispatch -> Dispatcher.dispatch_prevalidated_issue(state, issue)
-            {:skip, reason} -> {{:error, QueuedDispatch.maybe_stale_tracker_reason(DeclineReason.resume_decline_reason(reason, issue, state), cleared, issue)}, state}
-          end
-
+        {reply, state} = QueuedDispatch.resume_revalidated_issue(state, cleared, issue)
         StatusReport.notify_dashboard(state)
         {:reply, reply, state}
 
@@ -269,6 +275,15 @@ defmodule Aiur.Orchestrator.PauseResume.TrackerControl do
     end
   end
 
+  defp resume_queued_control(state, action, identifier, issue_id) do
+    if TrackerTasks.running?(state, {:retry_poll, issue_id}) do
+      {:reply, {:error, :dispatch_retry_scheduled}, state}
+    else
+      cached = Map.fetch!(state.last_polled_issues, issue_id)
+      tracker_io(state, action, identifier, {:queued_fetched, cached}, :fetch_issue_states_by_ids, [[issue_id]])
+    end
+  end
+
   defp resume_control_reply(state, action, identifier, entry) do
     if State.completed_provenance?(entry) do
       issue = Map.fetch!(entry, :issue)
@@ -293,6 +308,8 @@ defmodule Aiur.Orchestrator.PauseResume.TrackerControl do
   defp tracker_refresh_error({:ok, []}, missing), do: missing
   defp tracker_refresh_error({:error, reason}, _missing), do: {:tracker_refresh_failed, reason}
   defp tracker_refresh_error(_result, _missing), do: {:tracker_refresh_failed, :invalid_tracker_issue}
+
+  defp park_label, do: "#{Config.settings!().tracker.github.label_prefix}:parked"
 
   defp attach_resume_receipt({:ok, :resumed} = reply, state, issue_identifier) do
     with %{issue: %{id: issue_id}} <- State.find_running_by_identifier(state.running, issue_identifier),

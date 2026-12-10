@@ -93,7 +93,7 @@ defmodule Aiur.PrMerge.MergeResult do
     timeout = Keyword.get(opts, :timeout_ms, 600_000)
     log_root = Keyword.get(opts, :log_root, Path.expand("~/.aiur/logs/pr-merge"))
     log = Path.join(log_root, "premerge-#{Keyword.fetch!(opts, :id)}-#{System.unique_integer([:positive])}.log")
-    shell = "unset GH_TOKEN GITHUB_TOKEN; cd \"$1\" && exec nice sh -c \"$2\" >\"$3\" 2>&1"
+    shell = "unset GH_TOKEN GITHUB_TOKEN AIUR_REVIEW_POLICY_TOKEN; cd \"$1\" && exec nice sh -c \"$2\" >\"$3\" 2>&1"
 
     with :ok <- File.mkdir_p(log_root),
          {:ok, {_output, 0}} <- Command.run("sh", ["-c", shell, "premerge", worktree, check, log], timeout_ms: timeout) do

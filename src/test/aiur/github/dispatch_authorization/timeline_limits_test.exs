@@ -4,7 +4,7 @@ defmodule Aiur.GitHub.DispatchAuthorization.TimelineLimitsTest do
   use Aiur.TestSupport
 
   alias Aiur.AgentPubSub
-  alias Aiur.GitHub.DispatchAuthorization
+  alias Aiur.GitHub.{Credential, CredentialSelector, DispatchAuthorization}
 
   setup do
     DispatchAuthorization.clear_cache()
@@ -74,6 +74,45 @@ defmodule Aiur.GitHub.DispatchAuthorization.TimelineLimitsTest do
     assert requested == ["50", "20"]
   end
 
+  test "dispatch authorization marks timeline reads for primary-identity pinning" do
+    parent = self()
+    selector_key = :github_credential_selector_options
+    previous_selector_options = Application.get_env(:aiur, selector_key)
+    primary = %Credential{id: "primary", kind: :machine_user, source: :env, token_env: "AIUR_TIMELINE_PRIMARY", primary?: true, writes?: true}
+    alternate = %Credential{id: "alternate", kind: :machine_user, source: :env, token_env: "AIUR_TIMELINE_ALTERNATE", writes?: true}
+    System.put_env("AIUR_TIMELINE_PRIMARY", "primary-token")
+    System.put_env("AIUR_TIMELINE_ALTERNATE", "alternate-token")
+    Application.put_env(:aiur, selector_key, credentials: [primary, alternate])
+
+    on_exit(fn ->
+      System.delete_env("AIUR_TIMELINE_PRIMARY")
+      System.delete_env("AIUR_TIMELINE_ALTERNATE")
+
+      case previous_selector_options do
+        nil -> Application.delete_env(:aiur, selector_key)
+        options -> Application.put_env(:aiur, selector_key, options)
+      end
+    end)
+
+    events = [labeled_event(10, "agent:todo", "trusted", "2026-01-01T00:00:00Z")]
+
+    request_fun = fn request ->
+      assigned = CredentialSelector.assign(request, Application.get_env(:aiur, selector_key, []))
+      send(parent, {:timeline_intent, request[:github_intent], assigned[:token]})
+      {:ok, %{status: 200, body: events, headers: []}}
+    end
+
+    authorized =
+      DispatchAuthorization.authorize(issue(), "owner", "repo", "agent",
+        allowed_users: ["trusted"],
+        token: "test-token",
+        request_fun: request_fun
+      )
+
+    assert authorized.dispatch_authorized?
+    assert_receive {:timeline_intent, :label_applier, "primary-token"}, 1_000
+  end
+
   # The security invariant is untouched: when the evidence cannot be obtained at
   # ANY page size it is still fail-closed. What changes is that the refusal says
   # so — a transport limit is a different alert from an ambiguous provenance
@@ -102,6 +141,97 @@ defmodule Aiur.GitHub.DispatchAuthorization.TimelineLimitsTest do
                    500
 
     refute_receive {:alert, %{name: "github.dispatch_authorization.ambiguous"}}, 200
+  end
+
+  # --- a busy ticket whose comments outgrow the timeline (Open-Games, 2026-11-11) ---
+  #
+  # Workers on its-everdred/open-games#264 and #291 posted long iteration
+  # comments. #264's timeline passed the 400-event page budget
+  # (`:timeline_page_limit_exceeded`) and a #291 page stayed past the cap even
+  # at `per_page=20`. Both tickets deferred forever, even after a trusted
+  # relabel, although their label events alone fit in a few small pages of the
+  # issue events endpoint (#264: 238 events, 3 pages).
+  describe "a timeline too big to read" do
+    test "authorizes from the issue events when every timeline page size truncates" do
+      label = labeled_event(900, "agent:todo", "trusted", "2026-01-02T00:00:00Z")
+      timeline = fat_comment_timeline(40, 40_000) ++ [label]
+      assert encoded_size(Enum.take(timeline, 20)) > 524_288
+
+      authorized = authorize_split(timeline, [label])
+
+      assert authorized.dispatch_authorized?
+      assert authorized.dispatch_authorization == :authorized
+      assert_received {:events_requested, "/repos/owner/repo/issues/42/events?per_page=100"}
+    end
+
+    test "authorizes from the issue events when the timeline passes the page budget" do
+      label = labeled_event(900, "agent:todo", "trusted", "2026-01-02T00:00:00Z")
+      timeline = fat_comment_timeline(450, 10) ++ [label]
+
+      authorized = authorize_split(timeline, [label])
+
+      assert authorized.dispatch_authorized?
+      assert_received {:events_requested, _path}
+    end
+
+    # open-games, 2026-11-23: the events read returned the timeline walk's newer
+    # result shape and crashed every resume and status poll of a ticket with a
+    # long history. A history past four pages must still be read to the end.
+    test "authorizes from issue events that run past four pages" do
+      label = labeled_event(9_000, "agent:todo", "trusted", "2026-01-02T00:00:00Z")
+      history = for id <- 1..450, do: labeled_event(id, "area:engine", "trusted", "2026-01-01T00:00:00Z")
+
+      authorized = authorize_split(fat_comment_timeline(450, 10) ++ [label], history ++ [label])
+
+      assert authorized.dispatch_authorized?
+    end
+
+    # The fallback reads label evidence, it does not skip it: the newest applier
+    # in the issue events still decides.
+    test "an untrusted latest applier in the issue events is still not authorized" do
+      trusted = labeled_event(900, "agent:todo", "trusted", "2026-01-02T00:00:00Z")
+      untrusted = labeled_event(901, "agent:todo", "outsider", "2026-01-03T00:00:00Z")
+      timeline = fat_comment_timeline(450, 10) ++ [trusted, untrusted]
+
+      refute authorize_split(timeline, [trusted, untrusted]).dispatch_authorized?
+    end
+  end
+
+  defp fat_comment_timeline(count, body_bytes) do
+    body = String.duplicate("x", body_bytes)
+
+    for id <- 1..count do
+      %{
+        "id" => id,
+        "event" => "commented",
+        "body" => body,
+        "actor" => %{"login" => "worker"},
+        "created_at" => "2026-01-01T00:00:00Z"
+      }
+    end
+  end
+
+  # Timeline URLs page through `timeline`; the issue events URL pages through
+  # `issue_events`.
+  defp authorize_split(timeline, issue_events) do
+    parent = self()
+    timeline_fun = paged_timeline_request_fun(timeline)
+    events_fun = paged_timeline_request_fun(issue_events)
+
+    DispatchAuthorization.authorize(issue(), "owner", "repo", "agent",
+      allowed_users: ["trusted"],
+      token: "test-token",
+      request_fun: fn %{url: url} = request ->
+        uri = URI.parse(url)
+
+        if String.ends_with?(uri.path, "/events") do
+          send(parent, {:events_requested, uri.path <> "?" <> uri.query})
+          events_fun.(request)
+        else
+          timeline_fun.(request)
+        end
+      end
+    )
   end
 
   # Regression guard for the fetch behavior restored from main: a page-size

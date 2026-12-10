@@ -1,0 +1,54 @@
+{
+  "id": "workflow-engine",
+  "name": "Workflow engine",
+  "layer": 3,
+  "kind": "in-app",
+  "paths": [
+    "scripts/review-policy/**",
+    "src/lib/aiur/workflow_engine.ex",
+    "src/lib/aiur/workflow_engine/**",
+    "src/priv/workflow_engine/**"
+  ],
+  "facades": [
+    "Aiur.WorkflowEngine",
+    "Aiur.WorkflowEngine.CLI",
+    "Aiur.WorkflowEngine.StageRelease",
+    "Aiur.WorkflowEngine.StageRoute"
+  ],
+  "facade_pending": null,
+  "requires": [
+    "agent-runner",
+    "commands",
+    "config",
+    "event-bus",
+    "harness-adapters",
+    "identity",
+    "kernel",
+    "orchestration",
+    "tracker",
+    "workspace"
+  ],
+  "optional": [],
+  "owns": {
+    "config": [],
+    "env": [],
+    "state": [
+      "file: <decision_state_dir>/workflow-instances/*.json"
+    ],
+    "capabilities": []
+  },
+  "prior": [],
+  "dependency_kind": "required",
+  "summary": "Runs workflow stage attempts, advances them using Command outcomes, records flow timing, and evaluates managed review decisions.",
+  "status": "core",
+  "install": {
+    "type": "included"
+  },
+  "docs": [
+    "concepts/workflows.md"
+  ],
+  "config": [],
+  "env": [],
+  "capabilities": [],
+  "goal": "steer"
+}

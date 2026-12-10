@@ -13,7 +13,8 @@ defmodule AiurWeb.BuildOrder.DataSource do
   """
 
   alias Aiur.AgentPubSub
-  alias Aiur.BuildOrder.{AdHocSource, GraphProjection, PackStatus, TicketDetailCoordinator, TicketHistoryProvider}
+  alias Aiur.BuildOrder.{AdHocSource, CachedRoot, GraphProjection, PackStatus, ProviderHealth, TicketDetailCoordinator, TicketHistoryProvider}
+  alias Aiur.BuildOrder.GraphProjection.Snapshot
   alias Aiur.CurrentRunMembership
   alias Aiur.Orchestrator.StatusReport
   alias Aiur.TicketActivity
@@ -61,8 +62,18 @@ defmodule AiurWeb.BuildOrder.DataSource do
   end
 
   @spec selected(TrackerIdentity.t(), keyword()) :: term()
-  def selected(identity, opts \\ []),
-    do: PackOverlay.selected(identity, call(dependency(opts, :graph_projection, GraphProjection), :selected, [identity]))
+  def selected(identity, opts \\ []) do
+    projection = dependency(opts, :graph_projection, GraphProjection)
+    live = call(projection, :selected, [identity])
+    PackOverlay.selected(identity, cached_root(live, projection))
+  end
+
+  defp cached_root({:ok, %Snapshot{health: %ProviderHealth{state: :healthy, complete?: true}}} = live, _projection), do: live
+
+  defp cached_root({:ok, %Snapshot{} = snapshot}, projection),
+    do: {:ok, CachedRoot.project(snapshot, call(projection, :catalog, []))}
+
+  defp cached_root(live, _projection), do: live
 
   @spec demand(TrackerIdentity.t(), keyword()) :: term()
   def demand(identity, opts \\ []) do

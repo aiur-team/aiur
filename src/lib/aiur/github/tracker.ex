@@ -5,15 +5,15 @@ defmodule Aiur.GitHub.Tracker do
 
   @behaviour Aiur.Tracker.IssueTracker
 
-  alias Aiur.GitHub.{Access, BoundedBlockedBy}
-  alias Aiur.GitHub.Client
-  alias Aiur.GitHub.Config
+  alias Aiur.GitHub.{Access, BoundedBlockedBy, Client, Config}
+  alias Aiur.GitHub.DispatchAuthorization.Timeline
   alias Aiur.GitHub.IssueCreation
   alias Aiur.GitHub.IssueLookup
   alias Aiur.GitHub.Issues
   alias Aiur.GitHub.Labels
   alias Aiur.GitHub.OpenIssueSnapshot
   alias Aiur.GitHub.StateLabels
+  alias Aiur.GitHub.StatusLabels
   alias Aiur.GitHub.TicketPullRequest
   alias Aiur.Issue
   alias Aiur.Orchestrator.DispatchPolicy
@@ -55,8 +55,34 @@ defmodule Aiur.GitHub.Tracker do
   @spec blocked_by(String.t()) :: {:ok, [String.t()]} | {:error, term()}
   def blocked_by(issue_id) do
     with {:ok, {owner, repo}} <- Access.parse_repo(),
-         {:ok, blockers} <- BoundedBlockedBy.fetch(issue_id, caller: "build_queue_blocked_by") do
+         {:ok, blockers} <- read_blocked_by(issue_id, owner, repo) do
       native_ids(blockers, owner, repo)
+    end
+  end
+
+  # A closed issue's edges never gate dispatch, so it is never polled: held
+  # edges of any age answer, and a miss means no known prerequisites. "Closed"
+  # is the issue state of the current poll (a record no older than the
+  # blocked_by max age), so a reopened issue is read again.
+  defp read_blocked_by(issue_id, owner, repo) do
+    key = Access.key(:issue, owner, repo, to_string(issue_id))
+
+    closed? =
+      case key && Access.fetch_resource(key) do
+        {:ok, %{data: %{"state" => "closed"}, fetched_at_ms: at}} when is_integer(at) ->
+          System.system_time(:millisecond) - at <= BoundedBlockedBy.max_age_ms()
+
+        _other ->
+          false
+      end
+
+    if closed? do
+      case BoundedBlockedBy.fetch(issue_id, cache_only: true, record_max_age_ms: :infinity) do
+        {:error, :cache_miss} -> {:ok, []}
+        other -> other
+      end
+    else
+      BoundedBlockedBy.fetch(issue_id, caller: "build_queue_blocked_by")
     end
   end
 
@@ -80,6 +106,10 @@ defmodule Aiur.GitHub.Tracker do
   @impl Aiur.Tracker.IssueTracker
   @spec ticket_pull_request(String.t()) :: Aiur.Tracker.ticket_pull_request_result()
   def ticket_pull_request(issue_id), do: TicketPullRequest.read(issue_id)
+
+  @doc "Checks cached terminal evidence for a locally confirmed blocker without a GitHub request."
+  @spec confirmed_blocker_resolved?(String.t(), integer(), map() | nil) :: boolean()
+  defdelegate confirmed_blocker_resolved?(id, confirmed_at, progress), to: Aiur.GitHub.BlockerProgress, as: :confirmed_resolved?
 
   @impl Aiur.Tracker.IssueTracker
   @spec resolve_ticket_pull_request(String.t(), keyword()) :: Aiur.Tracker.ticket_pull_request_result()
@@ -112,6 +142,20 @@ defmodule Aiur.GitHub.Tracker do
   def open_issue_labels(max_age_ms) do
     case Access.parse_repo() do
       {:ok, {owner, repo}} -> OpenIssueSnapshot.fetch_labels(owner, repo, max_age_ms)
+      {:error, _reason} -> :none
+    end
+  end
+
+  @impl Aiur.Tracker.IssueTracker
+  defdelegate operator_hold_reader(), to: Aiur.GitHub.OperatorHolds, as: :reader
+
+  @impl Aiur.Tracker.IssueTracker
+  def label_timeline(issue), do: Timeline.read(issue, "orphan_release")
+
+  @spec unlabelled_open_issues(pos_integer()) :: Aiur.Tracker.unlabelled_open_issues_result()
+  def unlabelled_open_issues(max_age_ms) do
+    case Access.parse_repo() do
+      {:ok, {owner, repo}} -> OpenIssueSnapshot.fetch_unlabelled(owner, repo, max_age_ms, Config.label_prefix())
       {:error, _reason} -> :none
     end
   end
@@ -248,7 +292,7 @@ defmodule Aiur.GitHub.Tracker do
   @spec foreign_state_label?([String.t()]) :: boolean()
   def foreign_state_label?(labels) do
     active_states = Aiur.Config.active_states() |> MapSet.new()
-    StateLabels.foreign_candidate_state_label?(labels, Config.label_prefix(), active_states)
+    StateLabels.foreign_only_state_label?(labels, Config.label_prefix(), active_states)
   end
 
   @doc """
@@ -260,7 +304,18 @@ defmodule Aiur.GitHub.Tracker do
   """
   @impl Aiur.Tracker.IssueTracker
   @spec hydrate_blocked_by(Issue.t()) :: {:ok, Issue.t()} | {:error, term()}
+  def hydrate_blocked_by(%Issue{blocked_by: blockers} = issue) when is_list(blockers) and blockers != [],
+    do: client_module().hydrate_blocked_by(%{issue | blocked_by: [], is_blocked: nil}, revalidate: :bounded)
+
   def hydrate_blocked_by(%Issue{} = issue), do: client_module().hydrate_blocked_by(issue)
+
+  @doc """
+  Reads blockers straight from the REST issue-dependencies endpoint, skipping the bounded
+  read's open-issue snapshot. The fallback once the usual read keeps failing (#8829).
+  """
+  @spec hydrate_blocked_by_rest(Issue.t()) :: {:ok, Issue.t()} | {:error, term()}
+  def hydrate_blocked_by_rest(%Issue{} = issue),
+    do: client_module().hydrate_blocked_by(%{issue | blocked_by: [], is_blocked: nil}, revalidate: true)
 
   @doc "Reads bounded dependency evidence without fetching missing or stale resources."
   @spec cached_blocked_by(Issue.t()) :: {:ok, Issue.t()} | {:error, term()}
@@ -358,7 +413,7 @@ defmodule Aiur.GitHub.Tracker do
   @spec update_issue_state(String.t(), String.t()) :: :ok | {:error, term()}
   def update_issue_state(issue_id, state_name)
       when is_binary(issue_id) and is_binary(state_name) do
-    note_in_progress(client_module().update_issue_state(issue_id, state_name), issue_id, state_name)
+    client_module().update_issue_state(issue_id, state_name) |> note_in_progress(issue_id, state_name) |> sync_status(issue_id)
   end
 
   @impl Aiur.Tracker.IssueTracker
@@ -379,7 +434,7 @@ defmodule Aiur.GitHub.Tracker do
           {:error, :expected_state_unsupported}
       end
 
-    note_in_progress(result, issue_id, state_name)
+    result |> note_in_progress(issue_id, state_name) |> sync_status(issue_id)
   end
 
   defp note_in_progress(result, issue_id, state_name) do
@@ -408,13 +463,25 @@ defmodule Aiur.GitHub.Tracker do
   @impl Aiur.Tracker.IssueTracker
   @spec add_label(String.t(), String.t()) :: :ok | {:error, term()}
   def add_label(issue_id, label) when is_binary(issue_id) and is_binary(label) do
-    client_module().add_label(issue_id, label)
+    client_module().add_label(issue_id, label) |> sync_status(issue_id, label)
   end
 
   @impl Aiur.Tracker.IssueTracker
   @spec remove_label(String.t(), String.t()) :: :ok | {:error, term()}
   def remove_label(issue_id, label) when is_binary(issue_id) and is_binary(label) do
-    client_module().remove_label(issue_id, label)
+    client_module().remove_label(issue_id, label) |> sync_status(issue_id, label)
+  end
+
+  # Keeps the Beads `status:*` label in step with each lifecycle write (#8626)
+  # when `tracker.github.status_labels` is on. The write only casts the issue
+  # to Aiur.TicketLedger.StatusLabelSync (via StatusLabels.request_sync/1), so
+  # the transition path makes no extra GitHub call and a slow or failed sync
+  # cannot delay it.
+  defp sync_status(result, issue_id, label \\ nil) do
+    if result == :ok and Config.status_labels?() and (is_nil(label) or StatusLabels.relevant?(label, Config.label_prefix())),
+      do: StatusLabels.request_sync(issue_id)
+
+    result
   end
 
   defp client_module do

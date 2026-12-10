@@ -7,6 +7,7 @@ defmodule Aiur.Application.ExportChildren do
   def child_specs(false, _opts), do: []
 
   def child_specs(true, opts) do
+    # on_appended carries the record so a caught-up reader never re-reads the journal (#8267).
     exporter =
       {Aiur.Events.Export.Exporter,
        on_unavailable: fn reason ->
@@ -19,8 +20,8 @@ defmodule Aiur.Application.ExportChildren do
          :cleared, %{len: len, threshold: threshold} ->
            Aiur.Signal.alert("system.events.export_backlog.resolved", reason: "Exporter mailbox #{len} below half of #{threshold} on two checks", needs_attention: false, severity: "info")
        end,
-       on_appended: fn head, epoch ->
-         Phoenix.PubSub.local_broadcast(Aiur.PubSub, "events:export", {:export_appended, head, epoch})
+       on_appended: fn head, epoch, record ->
+         Phoenix.PubSub.local_broadcast(Aiur.PubSub, "events:export", {:export_appended, head, epoch, record})
        end}
 
     delivery =

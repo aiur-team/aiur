@@ -17,7 +17,9 @@ aiur-policy	20-c1-handoff.sh
 aiur-policy	20-c2-undecidable.sh
 aiur-policy	20-c3-agent-gate.sh
 aiur-policy	20-c4-ownership-fence.sh
+aiur-policy	20-c5-cross-ticket.sh
 core	20-d-budget.sh
+aiur-policy	20-e-ticket-intake.sh
 core	30-state-cache-shapes.sh
 core	35-state-cache-store.sh
 core	40-broker.sh

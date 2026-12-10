@@ -70,7 +70,12 @@ export function renderStatus() {
   const key = S.view === 'graph' || S.view === 'gantt' ? '<span class="bd-key"><span class="bd-leg"><span class="bd-leg-l"></span>Cleared</span>' +
     '<span class="bd-leg"><span class="bd-leg-l d"></span>Pending</span>' +
     (S.view === 'gantt' ? '<span class="bd-leg"><span class="bd-leg-h"></span>Planned estimate</span>' : '') + '</span>' : '';
-  host.innerHTML = `<span class="bd-daemon${daemon.dotOff ? ' off' : ''}" title="${esc(daemon.dotTitle ?? daemon.dotText)}"><i></i>${esc(daemon.dotText)}</span>` + key;
+  // A live daemon is a green dot beside the logo; the footer keeps only what still needs reading (#8771).
+  const dot = document.getElementById('ax-daemon-dot');
+  if (dot) { dot.hidden = !daemon.live; dot.title = daemon.live ? daemon.dotTitle ?? daemon.dotText : ''; }
+  const status = daemon.live && dot ? (daemon.held ? `<span class="bd-daemon held">${esc(daemon.held)}</span>` : '')
+    : `<span class="bd-daemon${daemon.dotOff ? ' off' : ''}" title="${esc(daemon.dotTitle ?? daemon.dotText)}"><i></i>${esc(daemon.dotText)}</span>`;
+  host.innerHTML = status + key;
 }
 export function renderTools() { renderControls(); renderStatus(); }
 export function setView(view) {

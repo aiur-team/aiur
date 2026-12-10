@@ -2,7 +2,8 @@ defmodule Aiur.Orchestrator.TodoDispatchClaimTest do
   use Aiur.TestSupport
 
   alias Aiur.{Issue, Tracker, Workflow}
-  alias Aiur.Orchestrator.{Dispatcher, State}
+  alias Aiur.Orchestrator.{Dispatcher, State, TrackerTasks}
+  alias Aiur.TicketLedger.Reasons
 
   defmodule SlowTracker do
     def update_issue_state(identifier, target, opts) do
@@ -146,6 +147,7 @@ defmodule Aiur.Orchestrator.TodoDispatchClaimTest do
 
   test "slow tracker state write does not delay dispatch or worker start" do
     candidate = issue("todo-slow-write")
+    assert :ok = Reasons.update(candidate.identifier, [], ["retrying"])
     parent = self()
     Application.put_env(:aiur, :todo_dispatch_tracker_owner, self())
     on_exit(fn -> Application.delete_env(:aiur, :todo_dispatch_tracker_owner) end)
@@ -164,7 +166,11 @@ defmodule Aiur.Orchestrator.TodoDispatchClaimTest do
     assert Keyword.fetch!(opts, :expected_state) == "todo"
     assert_receive {:slow_todo_runner_started, ^candidate}, 1_000
     assert Map.has_key?(state.running, candidate.id)
-    assert state.tracker_tasks == %{}
+    assert [{ref, %{key: {:runtime_reason_labels, "todo-slow-write"}}}] = Map.to_list(state.tracker_tasks)
+    assert_receive {^ref, :ok}, 1_000
+    assert {:handled, %{tracker_tasks: tasks}} = TrackerTasks.result(state, ref, :ok)
+    assert tasks == %{}
+    assert Reasons.present(candidate.identifier) == []
 
     send(tracker_pid, :finish_state_write)
 

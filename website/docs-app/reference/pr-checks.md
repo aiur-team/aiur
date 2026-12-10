@@ -1,6 +1,9 @@
 # PR checks
 
-Only the aggregate `ci gate` check is required; it fails when any job the event selects did not succeed.
+Only the aggregate `ci gate` check is required. It fails when any selected job
+fails. On pull requests, it also waits up to ten minutes for the latest
+`pr body` check on the PR head and requires that check to pass. A later
+successful body validation automatically requests a rerun of a failed gate.
 
 The approval check reads `reviewDecision` when the run starts; approval does not trigger another run, while the merge queue runs the full suite; add `ci:full` to run it on the PR first.
 
@@ -15,6 +18,14 @@ When a PR selects full CI, `pre-handoff` runs structural guards only; its test
 selection and Dialyzer checks are deferred to the parallel coverage and
 Dialyzer jobs. PRs that do not select full CI still run selected tests and
 applicable Dialyzer checks in `pre-handoff`.
+
+## Bun version pins
+
+The website build and npm release smoke test install the exact Bun version set
+by `bun-version` in their `oven-sh/setup-bun` steps. To bump Bun, update all
+`setup-bun` version pins and the expected version in
+`scripts/test-workflow-security.sh` in the same commit. Review the bump in a
+pull request and merge it once CI passes.
 
 ## Soak
 

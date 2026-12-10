@@ -1,6 +1,12 @@
 {
   "name": "@aiur/contracts",
   "version": "0.1.0",
+  "private": false,
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/aiur-team/aiur.git",
+    "directory": "packages/aiur-contracts"
+  },
   "type": "module",
   "license": "MIT",
   "files": [

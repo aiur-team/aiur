@@ -13,7 +13,7 @@ defmodule Aiur.Webhooks do
   policy and for showing an operator what is going on.
   """
 
-  alias Aiur.Webhooks.{DeliveryMode, ModeRegistry}
+  alias Aiur.Webhooks.{DeliveryMode, ModeRegistry, Status}
 
   @doc """
   Records one observed, verified webhook delivery for `repo`.
@@ -83,6 +83,10 @@ defmodule Aiur.Webhooks do
     server = Keyword.get(opts, :server, ModeRegistry)
     safely(fn -> ModeRegistry.list(server) end, [])
   end
+
+  @doc "Prints the CLI delivery ages for the repositories known to this daemon."
+  @spec print_status() :: :ok
+  defdelegate print_status(), to: Status, as: :print
 
   # A missing or restarting registry must read as "polling", never as an error
   # and never as a crash in the caller's process.

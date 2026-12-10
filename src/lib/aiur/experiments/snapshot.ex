@@ -1,6 +1,8 @@
 defmodule Aiur.Experiments.Snapshot do
   @moduledoc false
-  alias Aiur.Experiments.{Catalog, Evidence, Journal, Paths, Persistence, Reader, Schema, SnapshotPersistence, WindowData}
+  alias Aiur.Experiments.{Catalog, Evaluation, Evidence, Journal, Paths, Persistence, Reader, Schema, SnapshotPersistence, WindowData}
+
+  alias Aiur.Experiments.Packs.DeliverySpeed.TicketFlow
 
   @spec freeze(String.t(), String.t() | nil, keyword()) :: {:ok, map()} | {:error, term()}
   def freeze(id, name \\ nil, opts \\ []) do
@@ -9,14 +11,35 @@ defmodule Aiur.Experiments.Snapshot do
 
   @spec prepare(String.t(), String.t() | nil, keyword()) :: {:ok, map()} | {:error, term()}
   def prepare(id, name, opts) do
+    ctx = context(opts)
+
     with :ok <- Persistence.writable(id),
          {:ok, spec, false} <- Reader.spec(id),
          name = name || default_window(spec),
-         {:ok, old} <- latest(id, name),
-         :ok <- reason(old, opts),
-         {:ok, data} <- WindowData.evaluate(spec, name, context(opts)),
+         {:ok, snapshots} <- all(id),
+         old = latest_window(snapshots, name),
+         :new <- disposition(snapshots, old, opts),
+         :ok <- Evaluation.report_progress(ctx, %{stage: :evaluating_metrics}),
+         {:ok, data} <- WindowData.evaluate(spec, name, ctx),
+         :ok <- Evaluation.report_progress(ctx, %{stage: :building_snapshot}),
          {:ok, snapshot} <- prepare_spec(spec, name, old, data, opts) do
       {:ok, %{id: id, spec: spec, name: name, old: old, snapshot: snapshot, opts: opts}}
+    end
+  end
+
+  defp disposition(snapshots, old, opts) do
+    case opts[:freeze_job_id] do
+      nil -> with :ok <- reason(old, opts), do: :new
+      job_id -> replay(snapshots, old, opts[:reason], job_id)
+    end
+  end
+
+  defp replay(_snapshots, old, nil, _job_id) when not is_nil(old), do: {:ok, %{existing: old}}
+
+  defp replay(snapshots, _old, _reason, job_id) do
+    case Enum.find(snapshots, &(&1["freeze_job_id"] == job_id)) do
+      nil -> :new
+      snapshot -> {:ok, %{existing: snapshot}}
     end
   end
 
@@ -27,6 +50,8 @@ defmodule Aiur.Experiments.Snapshot do
   end
 
   @spec commit_prepared(map()) :: {:ok, map()} | {:error, term()}
+  def commit_prepared(%{existing: snapshot}), do: {:ok, snapshot}
+
   def commit_prepared(prepared) do
     with :ok <- unchanged_spec(prepared.id, prepared.spec),
          {:ok, old} <- latest(prepared.id, prepared.name),
@@ -60,16 +85,19 @@ defmodule Aiur.Experiments.Snapshot do
   defp retain_old(nil, data, _assign_by), do: data
 
   defp retain_old(old, data, assign_by) do
-    metrics =
-      Map.new(data.metrics, fn {ref, result} ->
-        saved = (get_in(old, ["metrics", ref, "observations"]) || []) |> Enum.filter(&retained?(&1, data.window, assign_by))
-        completed = Enum.reject(saved, & &1["censored"])
-        pending = Enum.filter(saved, & &1["censored"])
-        rows = (completed ++ result["observations"] ++ pending) |> Enum.uniq_by(& &1["unit_id"]) |> Enum.sort_by(& &1["unit_id"])
-        {ref, Map.put(result, "observations", rows)}
-      end)
-
+    metrics = Map.new(data.metrics, fn {ref, result} -> {ref, retain_metric(ref, result, old, data.window, assign_by)} end)
     %{data | metrics: metrics}
+  end
+
+  defp retain_metric(ref, result, old, window, assign_by) do
+    if TicketFlow.window_relative?(ref) do
+      result
+    else
+      saved = (get_in(old, ["metrics", ref, "observations"]) || []) |> Enum.filter(&retained?(&1, window, assign_by))
+      {pending, completed} = Enum.split_with(saved, & &1["censored"])
+      rows = (completed ++ result["observations"] ++ pending) |> Enum.uniq_by(& &1["unit_id"]) |> Enum.sort_by(& &1["unit_id"])
+      Map.put(result, "observations", rows)
+    end
   end
 
   defp retained?(row, window, assign_by) do
@@ -105,10 +133,11 @@ defmodule Aiur.Experiments.Snapshot do
       "computed_at" => timestamp(opts),
       "aiur_version" => to_string(Application.spec(:aiur, :vsn)),
       "packs" => packs(spec, context(opts)),
-      "metrics" => Map.new(data.metrics, fn {ref, result} -> {ref, Map.put(result, "summary", summary(result["observations"]))} end)
+      "metrics" => Map.new(data.metrics, fn {ref, result} -> {ref, Map.put(result, "summary", result_summary(ref, result))} end)
     }
 
     snapshot = Map.put(snapshot, "observation_count", Enum.sum(for {_ref, result} <- data.metrics, do: length(result["observations"])))
+    snapshot = if opts[:freeze_job_id], do: Map.put(snapshot, "freeze_job_id", opts[:freeze_job_id]), else: snapshot
     Map.put(snapshot, "sha256", Evidence.hash(snapshot))
   end
 
@@ -134,6 +163,36 @@ defmodule Aiur.Experiments.Snapshot do
     %{"n" => length(values), "median" => quantile(values, 0.5), "p25" => quantile(values, 0.25), "p75" => quantile(values, 0.75), "min" => List.first(values), "max" => List.last(values)}
   end
 
+  defp result_summary(ref, result) do
+    if TicketFlow.window_relative?(ref) and get_in(result, ["coverage", "state"]) in ["not_captured", "unavailable"] do
+      summary([])
+    else
+      metric_summary(ref, result["observations"])
+    end
+  end
+
+  @spec metric_summary(String.t(), [map()]) :: map()
+  def metric_summary("delivery-speed/creation_to_final_merge", rows) do
+    {censored, completed} = Enum.split_with(rows, & &1["censored"])
+    values = Enum.map(completed, & &1["value"]) |> Enum.sort()
+    pending = Enum.map(censored, & &1["value"])
+    Map.merge(summary(completed), %{"p50" => quantile(values, 0.5), "p90" => quantile(values, 0.9), "censored_n" => length(censored), "censored_max" => Enum.max(pending, fn -> nil end)})
+  end
+
+  def metric_summary("delivery-speed/hung_tickets", rows), do: %{"n" => length(rows), "total" => Enum.sum_by(rows, & &1["value"])}
+
+  def metric_summary("delivery-speed/no_progress_hours", rows) do
+    totals = Enum.group_by(rows, &get_in(&1, ["attrs", "progress_class"]), & &1["value"])
+    %{"n" => length(rows), "inactive" => Enum.sum(totals["inactive"] || []), "deliberate_wait" => Enum.sum(totals["deliberate_wait"] || [])}
+  end
+
+  def metric_summary("delivery-speed/post_merge_open_hours", rows) do
+    {pending, completed} = Enum.split_with(rows, & &1["censored"])
+    Map.merge(summary(completed), %{"censored_n" => length(pending), "censored_total" => Enum.sum_by(pending, & &1["value"])})
+  end
+
+  def metric_summary(_ref, rows), do: summary(rows)
+
   defp quantile([], _q), do: nil
 
   defp quantile(values, q) do
@@ -145,9 +204,15 @@ defmodule Aiur.Experiments.Snapshot do
   @spec latest(String.t(), String.t()) :: {:ok, map() | nil} | {:error, term()}
   def latest(id, name) do
     with {:ok, snapshots} <- all(id) do
-      {:ok, snapshots |> Enum.filter(&(&1["window_name"] == name)) |> Enum.max_by(& &1["revision"], fn -> nil end)}
+      {:ok, latest_window(snapshots, name)}
     end
   end
+
+  defp latest_window(snapshots, name),
+    do:
+      snapshots
+      |> Enum.filter(&(&1["window_name"] == name))
+      |> Enum.max_by(& &1["revision"], fn -> nil end)
 
   @spec all(String.t()) :: {:ok, [map()]} | {:error, term()}
   def all(id) do

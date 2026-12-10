@@ -52,6 +52,9 @@ html[data-theme="light"] .aiur-shell--dashboard .aiur-shell__theme-icon .aiur-sh
 /* ---------- shell ---------- */
 .aiur-shell--dashboard .aiur-shell__topbar { position: sticky; top: 0; z-index: 70; height: 56px; display: flex; align-items: center; gap: .7rem; padding: 0 1rem; border-bottom: 1px solid var(--aiur-shell-line, var(--aiur-color-line)); background: color-mix(in srgb, var(--aiur-shell-bg, var(--aiur-color-bg-app)) 88%, transparent); backdrop-filter: blur(8px); }
 .aiur-shell--dashboard .aiur-shell__topbar .aiur-shell__logo { height: 30px; width: auto; display: block; }
+/* Green when the Build page reads the daemon live (#8771); [hidden] otherwise. */
+.aiur-shell--dashboard .aiur-shell__daemon-dot { flex: none; width: 7px; height: 7px; margin-left: -.3rem; border-radius: 50%; background: var(--aiur-color-good); box-shadow: 0 0 0 3px var(--aiur-color-good-soft); }
+.aiur-shell--dashboard .aiur-shell__daemon-dot[hidden] { display: none; }
 .aiur-shell--dashboard .aiur-shell__topbar .aiur-shell__wordmark { font-family: "Bungee", sans-serif; font-size: 1.05rem; line-height: 1; color: var(--aiur-shell-fg, var(--aiur-color-fg)); text-transform: uppercase; letter-spacing: .01em; }
 .aiur-shell--dashboard .aiur-shell__icon-button { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; border: 1px solid var(--aiur-shell-line-strong, var(--aiur-color-line-strong)); background: var(--aiur-shell-surface, var(--aiur-color-surface)); color: var(--aiur-shell-muted, var(--aiur-color-muted-app)); cursor: pointer; padding: 0; transition: color .15s, border-color .15s, background .15s; }
 .aiur-shell--dashboard .aiur-shell__icon-button:hover { color: var(--aiur-shell-fg, var(--aiur-color-fg)); border-color: var(--aiur-shell-faint, var(--aiur-color-faint)); }

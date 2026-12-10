@@ -3,7 +3,7 @@ defmodule Aiur.Orchestrator.WorkspaceCleanup do
   Owns orchestrator WorkspaceCleanup behavior.
 
   The functions run inside the orchestrator GenServer process, except the
-  save and delete of a closed ticket's workspace. That work can take as long
+  save and retention of a closed ticket's workspace. That work can take as long
   as the uncommitted-work save it includes (#2743), so
   `start_terminal_workspace_cleanups/1` runs it in one task under
   `Aiur.TaskSupervisor`, one workspace after the other, and sends
@@ -33,6 +33,7 @@ defmodule Aiur.Orchestrator.WorkspaceCleanup do
   alias Aiur.{Commands, Config, Issue, SessionHandle, TestTicketScope, Tracker, Workspace}
   alias Aiur.Listener.ModeStore
   alias Aiur.Orchestrator.{ClosedTicketTranscriptArchive, DispatchPolicy, DockerCleanup, Lifecycle, RetryEngine, State, TrackerHealth, TrackerTasks}
+  alias Aiur.Retention.Policy
   alias Aiur.Workspace.{Layout, Ownership, WipPreservation}
 
   @type terminal_cleanup :: {ticket :: String.t(), workspace_identifier :: String.t(), worker_host :: String.t() | nil}
@@ -58,7 +59,7 @@ defmodule Aiur.Orchestrator.WorkspaceCleanup do
   end
 
   @doc """
-  Saves and deletes the workspaces of closed tickets off the calling process.
+  Saves and moves closed workspaces to trash off the calling process.
   Each entry names the ticket (for alerts), the workspace identifier (the
   workspace leaf) and the worker host. Closing a ticket also expires the
   restore notices of its workspace.
@@ -77,7 +78,7 @@ defmodule Aiur.Orchestrator.WorkspaceCleanup do
     run = fn ->
       resolve_closed_ticket_attentions(cleanups, opts)
       moot_closed_ticket_decisions(cleanups, opts)
-      Enum.each(cleanups, &run_terminal_workspace_cleanup_entry(&1, notify))
+      Enum.each(cleanups, &run_terminal_workspace_cleanup_entry(&1, notify, opts))
     end
 
     case Process.whereis(Aiur.TaskSupervisor) && Task.Supervisor.start_child(Aiur.TaskSupervisor, run) do
@@ -157,19 +158,19 @@ defmodule Aiur.Orchestrator.WorkspaceCleanup do
     Logger.warning("Closed-ticket decision retirement failed after retries: #{inspect(reason)}")
   end
 
-  defp run_terminal_workspace_cleanup_entry({{ticket, workspace_identifier, _worker_host}, _known_generation} = entry, notify) do
+  defp run_terminal_workspace_cleanup_entry({{ticket, workspace_identifier, _worker_host}, _known_generation} = entry, notify, opts) do
     # One cleanup of a workspace at a time, even when a teardown and a sweep
     # ask for the same one.
     result =
       contain(ticket, workspace_identifier, fn ->
-        :global.trans({{__MODULE__, workspace_identifier}, self()}, fn -> clean_up_terminal_workspace(entry) end)
+        :global.trans({{__MODULE__, workspace_identifier}, self()}, fn -> clean_up_terminal_workspace(entry, opts) end)
       end)
 
     send(notify, {:workspace_cleanup_finished, workspace_identifier, result})
   end
 
-  defp clean_up_terminal_workspace({{ticket, workspace_identifier, worker_host}, known_generation}) do
-    guard = fn -> new_run_lease_guard(ticket, known_generation) end
+  defp clean_up_terminal_workspace({{ticket, workspace_identifier, worker_host}, known_generation}, cleanup_opts) do
+    guard = fn -> new_run_lease_guard(ticket, known_generation, cleanup_opts) end
     opts = [ticket: ticket, terminal?: true, destroy_guard: guard]
 
     case guard.() do
@@ -198,7 +199,10 @@ defmodule Aiur.Orchestrator.WorkspaceCleanup do
         Logger.warning("Kept closed ticket's workspace: a new run claimed it during the cleanup; the save and its notices are kept ticket=#{ticket} workspace=#{workspace_identifier}")
         skipped
 
-      _removed ->
+      {:error, reason} ->
+        {:error, reason}
+
+      :ok ->
         WipPreservation.expire_notices(Layout.safe_identifier(workspace_identifier))
     end
   end
@@ -233,13 +237,37 @@ defmodule Aiur.Orchestrator.WorkspaceCleanup do
 
   defp lease_generation(_ticket), do: nil
 
-  defp new_run_lease_guard(ticket, known_generation) do
-    case Ownership.current(ticket) do
-      :none -> :ok
-      {:ok, %{generation: ^known_generation}} -> :ok
-      {:ok, _new_lease} -> {:skipped, :live_lease}
+  @doc false
+  @spec new_run_lease_guard(String.t(), term()) :: :ok | {:skipped, term()}
+  def new_run_lease_guard(ticket, known_generation), do: new_run_lease_guard(ticket, known_generation, [])
+
+  @doc false
+  @spec new_run_lease_guard(String.t(), term(), keyword()) :: :ok | {:skipped, term()}
+  def new_run_lease_guard(ticket, known_generation, opts) do
+    ownership = Keyword.get_lazy(opts, :ownership_result, fn -> Ownership.current(ticket) end)
+    current_generation = ownership_generation(ownership)
+    tracker_kind = Keyword.get(opts, :tracker_kind, Config.settings!().tracker.kind)
+    available? = Keyword.get(opts, :code_host_available?, Aiur.CodeHost.available?())
+    outcome = fetch_pull_request_outcome(ticket, tracker_kind, available?, opts)
+
+    Policy.cleanup_gate(current_generation, known_generation, tracker_kind, available?, outcome)
+  end
+
+  defp ownership_generation(:none), do: nil
+  defp ownership_generation({:ok, %{generation: generation}}), do: generation
+  defp ownership_generation(_), do: :unknown
+
+  defp fetch_pull_request_outcome(ticket, "github", true, opts) do
+    fetch = Keyword.get(opts, :open_pr_fetcher, &Aiur.CodeHost.fetch_open_pull_requests_for_branch/1)
+
+    case fetch.(ticket) do
+      {:ok, []} -> :ok_empty
+      {:ok, _pull_requests} -> :ok_nonempty
+      {:error, _reason} -> :error
     end
   end
+
+  defp fetch_pull_request_outcome(_ticket, _tracker_kind, _available?, _opts), do: :not_fetched
 
   @doc false
   @spec clear_session_handle(binary() | term()) :: :ok
@@ -400,10 +428,14 @@ defmodule Aiur.Orchestrator.WorkspaceCleanup do
   # The startup sweep of closed tickets runs in one task, one workspace after
   # the other, so a long list neither blocks the Orchestrator nor starts a git
   # process per ticket at once.
-  defp terminal_issue_cleanup(%Issue{identifier: identifier}) when is_binary(identifier) do
-    clear_session_handle(identifier)
-    clear_listen_mode(identifier)
-    [{identifier, identifier, nil}]
+  defp terminal_issue_cleanup(%Issue{identifier: identifier, state: issue_state}) when is_binary(identifier) do
+    if DispatchPolicy.terminal_issue_state?(issue_state, DispatchPolicy.terminal_state_set()) do
+      clear_session_handle(identifier)
+      clear_listen_mode(identifier)
+      [{identifier, identifier, nil}]
+    else
+      []
+    end
   end
 
   defp terminal_issue_cleanup(_issue), do: []

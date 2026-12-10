@@ -44,7 +44,10 @@ defmodule Aiur.AppServer.Adapter do
   """
   @callback classify_stream_failure(diagnostics :: String.t()) :: {:paused, map()} | :unclassified
 
-  @optional_callbacks classify_stream_failure: 1
+  @doc "The reasoning effort a turn for `issue` runs at, when the backend can change it per turn."
+  @callback turn_effort(session :: map(), issue :: map()) :: String.t() | nil
+
+  @optional_callbacks classify_stream_failure: 1, turn_effort: 2
 
   @spec run_turn(module(), map(), String.t(), map(), keyword()) ::
           {:ok, map()} | {:paused, map()} | {:error, term()}
@@ -95,7 +98,8 @@ defmodule Aiur.AppServer.Adapter do
         })
 
         session_id = "#{thread_id}-#{turn_id}"
-        Logger.info("#{backend.backend_label()} session started for #{Messages.issue_context(issue)} session_id=#{session_id}")
+        effort = turn_effort(backend, session, issue)
+        Logger.info("#{backend.backend_label()} session started for #{Messages.issue_context(issue)} session_id=#{session_id} effort=#{inspect(effort)}")
 
         Messages.emit_message(
           callbacks.on_message,
@@ -103,7 +107,8 @@ defmodule Aiur.AppServer.Adapter do
           %{
             session_id: session_id,
             thread_id: thread_id,
-            turn_id: turn_id
+            turn_id: turn_id,
+            effort: effort
           },
           metadata
         )
@@ -193,6 +198,12 @@ defmodule Aiur.AppServer.Adapter do
 
   def classify_stream_failure(_backend, _diagnostics), do: :unclassified
 
+  defp turn_effort(backend, session, issue) do
+    if Code.ensure_loaded?(backend) and function_exported?(backend, :turn_effort, 2),
+      do: backend.turn_effort(session, issue),
+      else: Map.get(session, :effort)
+  end
+
   @spec start_port(Path.t(), String.t()) :: {:ok, port() | pid()} | {:error, term()}
   def start_port(workspace, command), do: start_port(workspace, command, fn _port -> :ok end, [])
 
@@ -240,24 +251,25 @@ defmodule Aiur.AppServer.Adapter do
       # exits, without ever selecting by workspace cwd. An explicit `setsid`
       # wrapper here would fork and leave os_pid a dead stub, orphaning the real
       # leader from both containment and the pgrep-anchored teardown walk.
+      # workspace_env/1 has already removed the operator's BASH_ENV or
+      # replaced it with Aiur's immutable build-admission hook.
+      shell_command =
+        AgentEnvironment.scrub_shell_command(
+          ProviderAuth.shell_command(Keyword.get(opts, :provider_auth_file), command),
+          trusted_bash_env: true
+        )
+
+      # `nice` execs bash in place, so the os_pid/pgid contract above holds.
+      {program, args} = AgentEnvironment.worker_launch(executable, ["-c", shell_command])
+
       port =
         Port.open(
-          {:spawn_executable, String.to_charlist(executable)},
+          {:spawn_executable, String.to_charlist(program)},
           [
             :binary,
             :exit_status,
             :stderr_to_stdout,
-            args: [
-              ~c"-c",
-              # workspace_env/1 has already removed the operator's BASH_ENV or
-              # replaced it with Aiur's immutable build-admission hook.
-              String.to_charlist(
-                AgentEnvironment.scrub_shell_command(
-                  ProviderAuth.shell_command(Keyword.get(opts, :provider_auth_file), command),
-                  trusted_bash_env: true
-                )
-              )
-            ],
+            args: Enum.map(args, &String.to_charlist/1),
             cd: String.to_charlist(workspace),
             env: AgentEnvironment.workspace_env(workspace) ++ port_env(Keyword.get(opts, :env, [])),
             line: @port_line_bytes

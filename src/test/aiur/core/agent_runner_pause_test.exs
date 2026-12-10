@@ -327,7 +327,7 @@ defmodule Aiur.Core.AgentRunnerPauseTest do
 
   defp no_active_turn_interrupt_frames(:idle_first) do
     """
-            printf '%s\\n' '{"method":"thread/status/changed","params":{"status":{"type":"idle"}}}'
+            printf '%s\\n' '{"method":"thread/status/changed","params":{"threadId":"thread-pause-no-active","status":{"type":"idle"}}}'
             printf '{"id":%s,"error":{"code":-32600,"message":"no active turn"}}\\n' "$request_id"
     """
   end
@@ -335,7 +335,7 @@ defmodule Aiur.Core.AgentRunnerPauseTest do
   defp no_active_turn_interrupt_frames(:response_first) do
     """
             printf '{"id":%s,"error":{"code":-32600,"message":"no active turn"}}\\n' "$request_id"
-            printf '%s\\n' '{"method":"thread/status/changed","params":{"status":{"type":"idle"}}}'
+            printf '%s\\n' '{"method":"thread/status/changed","params":{"threadId":"thread-pause-no-active","status":{"type":"idle"}}}'
     """
   end
 

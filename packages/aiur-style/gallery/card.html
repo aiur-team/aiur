@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Cards — aiur-style</title>
+  <script src="../dist/init/theme-init.js" data-default="dark"></script>
+  <link rel="stylesheet" href="../dist/fonts.css"><link rel="stylesheet" href="../dist/aiur-style.css"><link rel="stylesheet" href="component.css">
+  <script type="module" src="component.js"></script>
+</head>
+<body><a href="components.html">Components</a><main id="cards"><h1>Cards</h1>
+<div class="grid">
+  <article class="aiur-card">
+    <header class="aiur-card__header"><p class="aiur-card__eyebrow">Run</p><h3 class="aiur-card__title">Current run</h3></header>
+    <p class="aiur-card__body">Six agents working, two waiting on review.</p>
+    <div class="aiur-card__meta"><span>updated 2m ago</span><span>main @ d318b51</span></div>
+  </article>
+  <article class="aiur-card aiur-card--attention">
+    <header class="aiur-card__header"><h3 class="aiur-card__title">Usage near limit</h3><span class="aiur-chip aiur-chip--attention">82%</span></header>
+    <p class="aiur-card__body">Claude weekly window resets Monday.</p>
+  </article>
+  <article class="aiur-card aiur-card--good">
+    <header class="aiur-card__header"><h3 class="aiur-card__title">Merged today</h3><span class="aiur-chip aiur-chip--good">14 PRs</span></header>
+    <p class="aiur-card__body">All required checks passed on each merge head.</p>
+  </article>
+  <article class="aiur-card aiur-card--blocking">
+    <header class="aiur-card__header"><h3 class="aiur-card__title">CI failing</h3><span class="aiur-chip aiur-chip--blocking">3 checks</span></header>
+    <p class="aiur-card__body">Lint and two test shards fail on the merge queue head.</p>
+    <div class="aiur-card__actions"><button type="button" class="aiur-button aiur-button--sm">Open run</button><button type="button" class="aiur-button aiur-button--ghost aiur-button--sm">Dismiss</button></div>
+  </article>
+</div>
+<h2>Command / review card</h2>
+<article class="aiur-card aiur-card--accent" id="review">
+  <header class="aiur-card__header">
+    <p class="aiur-card__eyebrow">Command · #8326</p>
+    <h3 class="aiur-card__title">Which surface adopts the library next?</h3>
+    <span class="aiur-chip aiur-chip--blocking"><span class="aiur-chip__dot"></span>Blocking</span>
+  </header>
+  <p class="aiur-card__body">Each option is one pull request. Without an answer the agent takes the recommended one in 30 minutes.</p>
+  <ul class="aiur-review__options">
+    <li class="aiur-review__option" data-recommended><span class="aiur-review__option-label">Dashboard tables <span class="aiur-chip aiur-chip--super">Recommended</span></span><span class="aiur-review__option-detail">Replaces six table styles; no behaviour change.</span></li>
+    <li class="aiur-review__option"><span class="aiur-review__option-label">Build-home modals</span><span class="aiur-review__option-detail">Replaces the second modal system; needs a focus audit.</span></li>
+  </ul>
+  <div class="aiur-card__actions"><button type="button" class="aiur-button aiur-button--sm">Answer</button><button type="button" class="aiur-button aiur-button--ghost aiur-button--sm">Defer to Executor</button></div>
+</article>
+</main></body>
+</html>

@@ -7,6 +7,7 @@ defmodule Aiur.Orchestrator.StatusReportRowsTest do
   alias Aiur.Orchestrator.State
   alias Aiur.Orchestrator.StatusReason
   alias Aiur.Orchestrator.StatusReport
+  alias Aiur.Orchestrator.StatusReport.HumanWait
   alias Aiur.Workspace.Ownership
   alias Aiur.Workspace.Ownership.Store
 
@@ -373,6 +374,46 @@ defmodule Aiur.Orchestrator.StatusReportRowsTest do
 
     assert %{waiting_for_human_episodes: %{^identifier => %{alerted?: true}}} =
              StatusReport.sync_waiting_for_human_episodes(state, now)
+  end
+
+  for kind <- [:dependency, :blocking_command] do
+    @tag :tmp_dir
+    test "a deferred #{kind} raises attention at its threshold across a restart", %{tmp_dir: tmp_dir} do
+      issue = %Issue{id: "deferred", identifier: "repo#deferred", state: "in-progress", lifecycle_status: "deferred"}
+
+      state =
+        case unquote(kind) do
+          :dependency ->
+            issue = %{issue | blocked_by: [%{id: "blocked-on", identifier: "456", state: "todo"}]}
+            %State{last_polled_issues: %{issue.id => issue}}
+
+          :blocking_command ->
+            %State{
+              last_polled_issues: %{issue.id => issue},
+              blocked_ticket_ids: MapSet.new([Aiur.Commands.decision_ticket_key(issue)])
+            }
+        end
+
+      now = ~U[2026-08-11 12:00:00Z]
+      identifier = issue.identifier
+      checkpoint = Path.join(tmp_dir, "declared-waits.json")
+      sync = &HumanWait.sync_waiting_for_human_episodes/3
+
+      assert %{waiting_for_human_episodes: %{^identifier => %{since: ^now, alerted?: false}}} =
+               sync.(state, now, checkpoint)
+
+      assert %{waiting_for_human_episodes: %{^identifier => %{since: ^now, alerted?: false}}} =
+               sync.(state, DateTime.add(now, 86_399, :second), checkpoint)
+
+      assert %{waiting_for_human_episodes: %{^identifier => %{since: ^now, alerted?: true}}} =
+               sync.(state, DateTime.add(now, 86_400, :second), checkpoint)
+
+      assert %{waiting_for_human_episodes: episodes} =
+               sync.(%{state | last_polled_issues: %{}}, DateTime.add(now, 86_401, :second), checkpoint)
+
+      assert episodes == %{}
+      assert File.read!(checkpoint) == "{}"
+    end
   end
 
   test "a corrupt running entry degrades to missing control metadata instead of raising" do
