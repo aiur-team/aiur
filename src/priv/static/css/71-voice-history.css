@@ -6,7 +6,7 @@
 .voice-history__actions { display: flex; flex-wrap: wrap; gap: .5rem; margin-left: auto; }
 .voice-history__more { justify-self: start; }
 .voice-history__note { margin: 0; color: var(--muted); font-size: .82rem; }
-.voice-history__raw { margin: 0; max-width: 42rem; padding: .5rem .7rem; overflow-x: auto; border: 1px dashed var(--line); border-radius: 10px; color: var(--muted); font: .72rem/1.5 "JetBrains Mono", monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+.voice-history__raw { margin: 0; max-width: 42rem; padding: .5rem .7rem; overflow-x: auto; border: 1px solid var(--line); border-radius: 10px; color: var(--muted); font: .72rem/1.5 "JetBrains Mono", monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
 .voice-history__context summary { cursor: pointer; color: var(--muted); font: 600 .72rem "JetBrains Mono", monospace; }
 .voice-history__loading { display: grid; gap: .5rem; }
 .voice-history__skeleton { height: 2.2rem; border-radius: 8px; background: color-mix(in srgb, var(--fg) 6%, transparent); }

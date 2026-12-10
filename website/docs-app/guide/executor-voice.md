@@ -120,12 +120,15 @@ for provider configuration, credentials and ElevenLabs client-tool setup.
 
 `/voice/history` (linked from `/voice`) lists past voice conversations: start
 time, target, duration, end reason, turns and draft outcomes. Add
-`?target=executor` or `?target=<ticket>` for one target. A row opens the full
-stored transcript, never a summary. Context blocks start collapsed, each draft
-shows its final outcome, and a record kind the page does not know shows as its
-raw JSON line. A last record cut off by a crash is noted, not shown. If the
-store cannot be read, the page says **Voice history unavailable** instead of
-showing an empty list.
+`?target=executor` or `?target=<ticket>` for one target.
+
+A row opens the full stored transcript, never a summary. Context blocks start
+collapsed, each draft shows its final outcome, and a record kind the page does
+not know shows as its raw JSON line.
+
+A last record cut off by a crash is noted, not shown. If the store cannot be
+read, the page says **Voice history unavailable** instead of showing an empty
+list.
 
 ## Live conversation context
 

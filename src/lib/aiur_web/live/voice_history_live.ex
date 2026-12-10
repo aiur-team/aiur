@@ -40,7 +40,7 @@ defmodule AiurWeb.VoiceHistoryLive do
   @impl true
   def handle_event("load_more", _params, %{assigns: %{conversation: %{conversation_id: id}, cursor: cursor}} = socket)
       when is_integer(cursor) do
-    case with_root(&VoiceConversation.transcript_records(&1, id, after: cursor, limit: @record_page)) do
+    case store(:transcript_records, [id, [after: cursor, limit: @record_page]]) do
       {:ok, records, next} -> {:noreply, socket |> stream(:records, records) |> assign(cursor: next, shown: socket.assigns.shown + length(records))}
       {:error, reason} -> {:noreply, assign(socket, state: :unavailable, reason: reason)}
     end
@@ -59,7 +59,7 @@ defmodule AiurWeb.VoiceHistoryLive do
   defp load(socket, :index, params) do
     target = blank_to_nil(params["target"])
 
-    case with_root(&VoiceConversation.list_transcripts(&1, filter: %{target: target}, limit: @list_page, before: blank_to_nil(params["before"]))) do
+    case store(:list_transcripts, [[filter: %{target: target}, limit: @list_page, before: blank_to_nil(params["before"])]]) do
       {:ok, conversations, older} -> assign(socket, state: :ready, target: target, conversations: conversations, older: older)
       {:error, reason} -> assign(socket, state: :unavailable, target: target, reason: reason)
     end
@@ -67,11 +67,9 @@ defmodule AiurWeb.VoiceHistoryLive do
 
   defp load(socket, :show, %{"conversation_id" => id}) do
     result =
-      with_root(fn root ->
-        with {:ok, conversation} <- VoiceConversation.transcript(root, id),
-             {:ok, records, cursor} <- VoiceConversation.transcript_records(root, id, limit: @record_page),
-             do: {:ok, conversation, records, cursor}
-      end)
+      with {:ok, conversation} <- store(:transcript, [id]),
+           {:ok, records, cursor} <- store(:transcript_records, [id, [limit: @record_page]]),
+           do: {:ok, conversation, records, cursor}
 
     case result do
       {:ok, conversation, records, cursor} ->
@@ -87,9 +85,10 @@ defmodule AiurWeb.VoiceHistoryLive do
     end
   end
 
-  defp with_root(fun) do
+  # By name, not by closure: Dialyzer merges the closures passed to one local helper.
+  defp store(function, args) do
     case Paths.voice_conversation_state_dir() do
-      {:ok, root} -> fun.(root)
+      {:ok, root} -> apply(VoiceConversation, function, [root | args])
       {:error, reason} -> {:error, reason}
     end
   rescue
