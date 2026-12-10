@@ -1,8 +1,7 @@
 defmodule Aiur.CapabilitiesTest do
   # One fixture family exercises the registry, provider failures and read path together.
-  use ExUnit.Case, async: false
-  import ExUnit.CaptureLog
-  import Aiur.TestSupport, only: [receive_barrier: 1]
+  # TestSupport installs a per-test workflow, so providers never read a config a prior module left behind (#3899).
+  use Aiur.TestSupport
   alias Aiur.Capabilities
   alias Aiur.Capabilities.{Monitor, Table}
 
