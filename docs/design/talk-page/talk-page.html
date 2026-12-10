@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="en">
+<head>
+
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Talk page (#4104)</title>
+<link href="https://fonts.googleapis.com/css2?family=Bungee&amp;family=Space+Grotesk:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet" />
+<style>
+/* aiur-style tokens (packages/aiur-style tokens.css): tan light theme and charcoal dark theme, blue accent. */
+.light { --bg-app: #e7d6b2; --surface: #f4ecd9; --surface-2: #efe5cd; --fg: #2a2520; --muted: #5f5645; --muted-app: #635a48; --line: rgba(42,37,26,.16); --line-strong: rgba(42,37,26,.28); --pill-bg: rgba(42,37,26,.035); --accent: #1f57c4; --accent-ink: #1a4aa8; --accent-soft: rgba(31,87,196,.11); --accent-line: rgba(31,87,196,.30); --fill: #1f57c4; --fill-hover: #1a4aa8; --on-fill: #fff; --good: #1f9d4d; --super: #8a4fd0; --blocking: #d23b32; --blocking-ink: #a52a23; --on-blocking: #fff; --shadow-sm: 0 1px 2px rgba(58,44,18,.1); color-scheme: light; }
+.dark { --bg-app: #16171a; --surface: #1e2025; --surface-2: #23262c; --fg: #edeef0; --muted: #8c8d93; --muted-app: #969aa4; --line: rgba(221,226,235,.12); --line-strong: rgba(221,226,235,.20); --pill-bg: rgba(221,226,235,.03); --accent: #2f86ff; --accent-ink: #8fbcff; --accent-soft: rgba(47,134,255,.15); --accent-line: rgba(47,134,255,.34); --fill: #1f57c4; --fill-hover: #1a4aa8; --on-fill: #fff; --good: #3fb950; --super: #c69bff; --blocking: #ff7b72; --blocking-ink: #ffa39c; --on-blocking: #2a0906; --shadow-sm: 0 1px 2px rgba(0,0,0,.35); color-scheme: dark; }
+
+/* Board chrome (not part of the page). */
+body { margin: 0; padding: 32px; background: #d9c8a3; color: #2a2520; font: 15px/1.5 "Space Grotesk", system-ui, sans-serif; }
+.board-title { font: 400 1.4rem/1.2 "Bungee", system-ui; margin: 0 0 6px; }
+.board-note { max-width: 78ch; margin: 0 0 28px; color: #5f5645; }
+.row { display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start; margin: 0 0 36px; }
+.case-label { flex: 1 1 100%; margin: 0; font: 600 .72rem "JetBrains Mono", monospace; letter-spacing: .06em; text-transform: uppercase; color: #5f5645; }
+.frame { border: 1px solid rgba(42,37,26,.28); border-radius: 12px; overflow: hidden; box-shadow: 0 4px 12px -2px rgba(58,44,18,.22); }
+.frame.desk { flex: 1 1 720px; max-width: 1040px; min-height: 640px; display: flex; }
+.frame.phone { flex: 0 0 390px; width: 390px; min-height: 760px; display: flex; }
+
+/* aiur-style components used by the page: .aiur-orb, .aiur-button, .aiur-chat, .aiur-composer, .aiur-card. */
+.aiur-button { display: inline-flex; align-items: center; justify-content: center; gap: .42rem; min-height: 44px; padding: .6rem 1.1rem; border: 1px solid transparent; border-radius: 999px; background: var(--fill); color: var(--on-fill); font: 500 15px/1 "Space Grotesk", system-ui; cursor: pointer; }
+.aiur-button--ghost { background: transparent; color: var(--muted); border-color: var(--line-strong); }
+.aiur-button--danger { background: var(--blocking); color: var(--on-blocking); }
+.aiur-button--tool { min-height: 2.25rem; background: var(--pill-bg); color: var(--muted); border-color: var(--line); font: 600 .74rem/1 "JetBrains Mono", monospace; letter-spacing: .02em; }
+.aiur-button--tool[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent-line); color: var(--accent-ink); }
+.aiur-button:disabled { opacity: .45; cursor: not-allowed; }
+.aiur-orb { --orb: var(--accent); position: relative; display: grid; place-items: center; border-radius: 50%; color: var(--on-fill); background: radial-gradient(circle at 35% 30%, color-mix(in srgb, var(--orb) 55%, white), var(--orb) 70%); }
+.aiur-orb[data-state="idle"] { --orb: var(--muted); }
+.aiur-orb[data-state="listening"] { box-shadow: 0 0 0 14px color-mix(in srgb, var(--orb) 22%, transparent), 0 0 0 30px color-mix(in srgb, var(--orb) 9%, transparent); }
+.aiur-orb[data-state="speaking"] { --orb: var(--good); box-shadow: 0 0 0 14px color-mix(in srgb, var(--orb) 22%, transparent); }
+.aiur-orb[data-state="thinking"] { --orb: var(--super); }
+.aiur-chat { display: grid; gap: 12px; margin: 0; padding: 0; list-style: none; }
+.aiur-chat__message { display: grid; gap: .25rem; max-width: min(42rem, 100%); padding: .65rem .85rem; border: 1px solid var(--line); border-radius: 16px; background: var(--surface); }
+.aiur-chat__message[data-role="operator"] { justify-self: end; border-color: var(--accent-line); background: var(--accent-soft); }
+.aiur-chat__author { color: var(--muted); font: 700 .68rem/1.2 "JetBrains Mono", monospace; letter-spacing: .06em; text-transform: uppercase; }
+.aiur-chat__text { margin: 0; line-height: 1.5; }
+.aiur-composer { display: flex; align-items: flex-end; gap: 8px; padding: 8px; border: 1px solid var(--line-strong); border-radius: 16px; background: var(--surface); }
+.aiur-composer textarea { flex: 1 1 auto; min-width: 0; min-height: 2.6rem; padding: .45rem .5rem; border: 0; background: transparent; color: var(--fg); font: inherit; resize: none; }
+.aiur-card { display: grid; gap: 12px; padding: 16px; border: 1px solid var(--line); border-left: 3px solid var(--line); border-radius: 16px; background: var(--surface); box-shadow: var(--shadow-sm); }
+.aiur-card__body { margin: 0; }
+.aiur-card__actions { display: flex; flex-wrap: wrap; gap: 8px; }
+
+/* The talk page. */
+.talk { flex: 1; display: flex; flex-direction: column; gap: 16px; padding: 24px clamp(16px, 4vw, 32px); background: var(--bg-app); color: var(--fg); }
+.talk-in { width: min(100%, 720px); margin-inline: auto; flex: 1; display: flex; flex-direction: column; gap: 16px; }
+.talk-top { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 16px; padding-bottom: 12px; border-bottom: 1px solid var(--line-strong); }
+.talk-top h1 { margin: 0; font: 400 1.5rem/1.2 "Bungee", system-ui; }
+.talk-top p, .talk-meta { margin: 0; color: var(--muted-app); font: 12px/1.5 "JetBrains Mono", monospace; }
+.talk-stage { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; text-align: center; }
+.talk-orb { width: min(52vw, 200px); aspect-ratio: 1; margin-bottom: 20px; font: 400 1.05rem/1.2 "Bungee", system-ui; }
+.talk-you { margin: 0; max-width: 60ch; color: var(--muted-app); }
+.talk-reply { margin: 0; max-width: 32ch; font-size: clamp(1.2rem, 3.4vw, 1.6rem); line-height: 1.35; text-wrap: pretty; }
+.caret { display: inline-block; width: .5ch; height: 1.05em; margin-left: 2px; vertical-align: -.15em; background: var(--accent); }
+.talk-meta { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 12px; }
+.talk-modes { display: flex; justify-content: center; gap: 0; }
+.talk-modes .aiur-button--tool:first-child { border-radius: 999px 0 0 999px; }
+.talk-modes .aiur-button--tool:last-child { border-radius: 0 999px 999px 0; margin-left: -1px; }
+.talk-controls { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+.phone .talk-controls .aiur-button { flex: 1; }
+.talk.text .talk-stage { align-items: stretch; justify-content: flex-end; text-align: start; }
+.talk-textbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.talk-toggle { display: inline-flex; align-items: center; gap: 8px; color: var(--muted-app); font-size: .9rem; }
+</style>
+</head>
+<body>
+<h1 class="board-title">Talk page</h1>
+<p class="board-note">The standalone voice conversation page (<code>/talk</code>) in the Aiur design system: Bungee title, Space Grotesk body, JetBrains Mono for status. Voice mode centres an <b>aiur-orb</b> whose colour follows the state (idle grey, listening blue with rings, thinking purple, speaking green). The reply streams letter by letter under the orb with a caret. Text-only mode removes the orb and its state label; the transcript, draft cards (Edit, Confirm, Discard) and composer take the space, and the bar shows only the action that applies (Start text conversation before the session, End during it). Frames: desktop on the tan light theme, phone (390 px) on the charcoal dark theme.</p>
+
+<div class="row" data-screen-label="Idle">
+  <p class="case-label">1 · Idle</p>
+  <div class="frame desk"><main class="talk light"><div class="talk-in">
+    <header class="talk-top"><h1>Conversation</h1><p>Ready when you are</p></header>
+    <section class="talk-stage"><div class="aiur-orb talk-orb" data-state="idle">Ready</div></section>
+    <nav class="talk-modes"><button class="aiur-button aiur-button--tool" aria-pressed="true">Voice</button><button class="aiur-button aiur-button--tool" aria-pressed="false">Text only</button></nav>
+    <div class="talk-controls"><button class="aiur-button">Start</button><button class="aiur-button aiur-button--ghost" disabled>Mute</button><button class="aiur-button aiur-button--danger" disabled>End</button></div>
+  </div></main></div>
+  <div class="frame phone"><main class="talk dark"><div class="talk-in">
+    <header class="talk-top"><h1>Conversation</h1><p>Ready when you are</p></header>
+    <section class="talk-stage"><div class="aiur-orb talk-orb" data-state="idle">Ready</div></section>
+    <nav class="talk-modes"><button class="aiur-button aiur-button--tool" aria-pressed="true">Voice</button><button class="aiur-button aiur-button--tool" aria-pressed="false">Text only</button></nav>
+    <div class="talk-controls"><button class="aiur-button">Start</button><button class="aiur-button aiur-button--ghost" disabled>Mute</button><button class="aiur-button aiur-button--danger" disabled>End</button></div>
+  </div></main></div>
+</div>
+
+<div class="row" data-screen-label="Listening">
+  <p class="case-label">2 · Listening (live dictation)</p>
+  <div class="frame desk"><main class="talk light"><div class="talk-in">
+    <header class="talk-top"><h1>Conversation</h1><p>Listening</p></header>
+    <section class="talk-stage"><div class="aiur-orb talk-orb" data-state="listening">Listening</div><p class="talk-you">What is blocking ticket 4143 right now</p></section>
+    <p class="talk-meta"><span>gpt-realtime</span><span>3 min</span><span>$0.04 this session</span><span>$0.31 today</span></p>
+    <nav class="talk-modes"><button class="aiur-button aiur-button--tool" aria-pressed="true">Voice</button><button class="aiur-button aiur-button--tool" aria-pressed="false">Text only</button></nav>
+    <div class="talk-controls"><button class="aiur-button" disabled>Start</button><button class="aiur-button aiur-button--ghost">Mute</button><button class="aiur-button aiur-button--danger">End</button></div>
+  </div></main></div>
+  <div class="frame phone"><main class="talk dark"><div class="talk-in">
+    <header class="talk-top"><h1>Conversation</h1><p>Listening</p></header>
+    <section class="talk-stage"><div class="aiur-orb talk-orb" data-state="listening">Listening</div><p class="talk-you">What is blocking ticket 4143 right now</p></section>
+    <p class="talk-meta"><span>gpt-realtime</span><span>3 min</span><span>$0.04</span></p>
+    <nav class="talk-modes"><button class="aiur-button aiur-button--tool" aria-pressed="true">Voice</button><button class="aiur-button aiur-button--tool" aria-pressed="false">Text only</button></nav>
+    <div class="talk-controls"><button class="aiur-button" disabled>Start</button><button class="aiur-button aiur-button--ghost">Mute</button><button class="aiur-button aiur-button--danger">End</button></div>
+  </div></main></div>
+</div>
+
+<div class="row" data-screen-label="Streaming">
+  <p class="case-label">3 · Assistant speaking, text streams letter by letter</p>
+  <div class="frame desk"><main class="talk light"><div class="talk-in">
+    <header class="talk-top"><h1>Conversation</h1><p>Speaking</p></header>
+    <section class="talk-stage"><div class="aiur-orb talk-orb" data-state="speaking">Speaking</div><p class="talk-you">What is blocking ticket 4143 right now</p><p class="talk-reply">It waits on the review of 8088, the standalone talk page. Once that<span class="caret"></span></p></section>
+    <p class="talk-meta"><span>gpt-realtime</span><span>3 min</span><span>$0.04 this session</span><span>$0.31 today</span></p>
+    <nav class="talk-modes"><button class="aiur-button aiur-button--tool" aria-pressed="true">Voice</button><button class="aiur-button aiur-button--tool" aria-pressed="false">Text only</button></nav>
+    <div class="talk-controls"><button class="aiur-button" disabled>Start</button><button class="aiur-button aiur-button--ghost">Mute</button><button class="aiur-button aiur-button--danger">End</button></div>
+  </div></main></div>
+  <div class="frame phone"><main class="talk dark"><div class="talk-in">
+    <header class="talk-top"><h1>Conversation</h1><p>Speaking</p></header>
+    <section class="talk-stage"><div class="aiur-orb talk-orb" data-state="speaking">Speaking</div><p class="talk-you">What is blocking ticket 4143 right now</p><p class="talk-reply">It waits on the review of 8088, the standalone talk page. Once that<span class="caret"></span></p></section>
+    <nav class="talk-modes"><button class="aiur-button aiur-button--tool" aria-pressed="true">Voice</button><button class="aiur-button aiur-button--tool" aria-pressed="false">Text only</button></nav>
+    <div class="talk-controls"><button class="aiur-button" disabled>Start</button><button class="aiur-button aiur-button--ghost">Mute</button><button class="aiur-button aiur-button--danger">End</button></div>
+  </div></main></div>
+</div>
+
+<div class="row" data-screen-label="Text only">
+  <p class="case-label">4 · Text only, with a draft card</p>
+  <div class="frame desk"><main class="talk light text"><div class="talk-in">
+    <header class="talk-top"><h1>Conversation</h1><p>Text conversation</p></header>
+    <section class="talk-stage">
+      <ol class="aiur-chat">
+        <li class="aiur-chat__message" data-role="operator"><span class="aiur-chat__author">You</span><p class="aiur-chat__text">Tell the 4143 agent to rerun the soak.</p></li>
+        <li class="aiur-chat__message"><span class="aiur-chat__author">Assistant</span><p class="aiur-chat__text">I drafted that message. Confirm it when it looks right.</p></li>
+      </ol>
+      <article class="aiur-card"><p class="aiur-card__body">Rerun the Converse panel soak 20 times and report the failures.</p><div class="aiur-card__actions"><button class="aiur-button aiur-button--ghost">Edit</button><button class="aiur-button">Confirm</button><button class="aiur-button aiur-button--ghost">Discard</button></div></article>
+    </section>
+    <nav class="talk-modes"><button class="aiur-button aiur-button--tool" aria-pressed="false">Voice</button><button class="aiur-button aiur-button--tool" aria-pressed="true">Text only</button></nav>
+    <form class="aiur-composer"><textarea aria-label="Message" placeholder="Message"></textarea><button class="aiur-button" type="button">Send</button></form>
+    <div class="talk-textbar"><label class="talk-toggle"><input type="checkbox" /> Speak replies</label><button class="aiur-button aiur-button--ghost">End</button></div>
+  </div></main></div>
+  <div class="frame phone"><main class="talk dark text"><div class="talk-in">
+    <header class="talk-top"><h1>Conversation</h1><p>Text conversation</p></header>
+    <section class="talk-stage">
+      <ol class="aiur-chat">
+        <li class="aiur-chat__message" data-role="operator"><span class="aiur-chat__author">You</span><p class="aiur-chat__text">Tell the 4143 agent to rerun the soak.</p></li>
+        <li class="aiur-chat__message"><span class="aiur-chat__author">Assistant</span><p class="aiur-chat__text">I drafted that message. Confirm it when it looks right.</p></li>
+      </ol>
+      <article class="aiur-card"><p class="aiur-card__body">Rerun the Converse panel soak 20 times and report the failures.</p><div class="aiur-card__actions"><button class="aiur-button aiur-button--ghost">Edit</button><button class="aiur-button">Confirm</button><button class="aiur-button aiur-button--ghost">Discard</button></div></article>
+    </section>
+    <nav class="talk-modes"><button class="aiur-button aiur-button--tool" aria-pressed="false">Voice</button><button class="aiur-button aiur-button--tool" aria-pressed="true">Text only</button></nav>
+    <form class="aiur-composer"><textarea aria-label="Message" placeholder="Message"></textarea><button class="aiur-button" type="button">Send</button></form>
+    <div class="talk-textbar"><label class="talk-toggle"><input type="checkbox" /> Speak replies</label><button class="aiur-button aiur-button--ghost">End</button></div>
+  </div></main></div>
+</div>
+</body>
+</html>
