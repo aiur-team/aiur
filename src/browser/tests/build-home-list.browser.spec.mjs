@@ -70,6 +70,11 @@ test('List shows selection is keyboard accessible, persisted, and scoped to List
   await expect(tabs.getByRole('tab', { name: 'Features' })).toBeFocused()
   await page.keyboard.press('End')
   await page.keyboard.press('Enter')
+  await expect(page).toHaveURL(/list=priority/)
+  await expect(tabs.getByRole('tab', { name: 'Priority' })).toHaveAttribute('aria-selected', 'true')
+  await tabs.getByRole('tab', { name: 'Priority' }).focus()
+  await page.keyboard.press('ArrowLeft')
+  await page.keyboard.press('Enter')
   await expect(page).toHaveURL(/list=lanes/)
   await expect(page.locator('.epic-list')).toHaveCount(1)
   expect(await page.locator('.ep-row').evaluateAll(rows => rows.map(row => row.dataset.lane))).toEqual(['bugs', 'infra', 'docs', 'design'])
@@ -123,7 +128,7 @@ test('Lanes tab renders one row per configured lane with its count', async ({ pa
 })
 test('Lane naming leaves no Epic in the tab bar or the lane column guide', async ({ page }) => {
   const tabs = page.getByRole('tablist', { name: 'List shows' })
-  expect((await tabs.innerText()).replace(/\s+/g, ' ').trim()).toBe('Tickets Features Lanes')
+  expect((await tabs.innerText()).replace(/\s+/g, ' ').trim()).toBe('Tickets Features Lanes Priority')
   expect(await tabs.innerText()).not.toMatch(/epic/i)
   // The lane column guide only renders in the board views, so switch to Timeline.
   await page.getByRole('tab', { name: 'Timeline' }).click()
