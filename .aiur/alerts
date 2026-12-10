@@ -106,7 +106,7 @@ alerts:
   "system.fleet.capacity.starved.resolved":
     message: Fleet capacity starvation recovered
   "system.dispatch.decision_store_unavailable":
-    message: DecisionStore is unreachable and dispatch is held
+    message: DecisionStore is unreachable
     sound:
       - "~/alerts/advisor/advisor-under-attack.wav"
   "system.dispatch.decision_store_unavailable.resolved":
@@ -125,6 +125,22 @@ alerts:
       - "~/alerts/advisor/advisor-under-attack.wav"
   "system.tracker.auth_preflight_failed.resolved":
     message: Tracker authentication recovered
+    sound:
+      - "~/alerts/advisor/advisor-your-will.wav"
+  "system.tracker.state_labels_missing":
+    message: Repository is missing the workflow state labels
+    sound:
+      - "~/alerts/advisor/advisor-under-attack.wav"
+  "system.tracker.state_labels_missing.resolved":
+    message: Workflow state labels are present
+    sound:
+      - "~/alerts/advisor/advisor-your-will.wav"
+  "system.tracker.state_label_preflight_failed":
+    message: Workflow state labels could not be verified
+    sound:
+      - "~/alerts/advisor/advisor-under-attack.wav"
+  "system.tracker.state_label_preflight_failed.resolved":
+    message: Workflow state-label preflight recovered
     sound:
       - "~/alerts/advisor/advisor-your-will.wav"
 

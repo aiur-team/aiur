@@ -24,7 +24,7 @@ defmodule AiurWeb.GithubWebhook.BodyReader do
   @spec read_body(Plug.Conn.t(), keyword()) ::
           {:ok, binary(), Plug.Conn.t()} | {:more, binary(), Plug.Conn.t()} | {:error, term()}
   def read_body(conn, opts) do
-    if GithubWebhook.receiver_request?(conn) do
+    if GithubWebhook.signed_request?(conn) do
       read_and_cache(conn, opts)
     else
       Plug.Conn.read_body(conn, opts)

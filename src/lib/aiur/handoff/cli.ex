@@ -1,9 +1,11 @@
 defmodule Aiur.Handoff.CLI do
   @moduledoc "CLI boundary for handoff preflight, outcomes and provider identity."
-  import Aiur.ControlCLI.Protocol, only: [guarded: 2, exit_marker: 1, error_marker: 0]
+  import Aiur.ControlCLI.Protocol, only: [guarded: 2, exit_marker: 1, error_marker: 0, print_wake_hint: 2]
+  alias Aiur.GitHub.Config, as: GitHubConfig
   alias Aiur.Handoff.All
   alias Aiur.Handoff.Report
   alias Aiur.Project.Registry
+  alias Aiur.Project.Supervisors
 
   @agents_contract "aiur.agents"
   @contract_version 1
@@ -134,8 +136,7 @@ defmodule Aiur.Handoff.CLI do
 
       case await_report(opts, deadline) do
         {:ok, report} ->
-          print(report, opts)
-          exit_marker(0)
+          print_restart_report(report, opts)
 
         :none ->
           print(nil, opts)
@@ -147,13 +148,31 @@ defmodule Aiur.Handoff.CLI do
     end)
   end
 
+  defp print_restart_report(report, opts) do
+    if opts[:expected_id], do: Report.warn_slow(report, opts)
+    print(report, opts)
+    exit_marker(0)
+  end
+
   @spec agents(keyword()) :: :ok
   def agents(opts \\ []) do
     guarded("agents --json", fn ->
+      print_wake_hint(opts, true)
       snapshot = Keyword.get_lazy(opts, :snapshot, fn -> Aiur.Orchestrator.live_snapshot(Aiur.Orchestrator.server(), 15_000) end)
-      IO.puts(Jason.encode!(agents_payload(snapshot)))
+      IO.puts(Jason.encode!(Map.merge(agents_payload(snapshot), Keyword.get_lazy(opts, :gateway, &gateway_facts/0))))
       exit_marker(0)
     end)
+  end
+
+  # A peer caches these to delegate here (`Aiur.Ownership.PeerState`); the ownership ref needs the daemon key.
+  defp gateway_facts do
+    key = with {:ok, key} <- Aiur.Identity.instance_key(), do: key
+    served = if Process.whereis(Supervisors), do: for(%{repo: r, state: :running} <- Supervisors.which_projects(), do: r), else: []
+    repos = List.wrap(GitHubConfig.repo()) ++ served
+    %{daemon_key: if(is_binary(key), do: key), projects: repos |> Enum.filter(&is_binary/1) |> Enum.map(&String.downcase/1) |> Enum.uniq()}
+  rescue
+    # Unreadable facts are omitted, so the peer reads them as unknown; the agents list still answers.
+    _ -> %{}
   end
 
   defp agents_payload(%{running: running}) when is_list(running) do
@@ -181,7 +200,7 @@ defmodule Aiur.Handoff.CLI do
         IO.puts("HANDOFF none")
 
       true ->
-        IO.puts("HANDOFF #{report.handoff_id} at=#{report.completed_at || "unknown"} adopted=#{length(report.adopted)} fallback=#{length(report.fallback)} gap=#{report.gap_ms || "unknown"}ms")
+        IO.puts(summary_line(report))
 
         for agent <- report.adopted,
             do: IO.puts("#{agent["identifier"]} adopted pid=#{agent["provider_pid_after"]} session=#{agent["session_id_after"]}")
@@ -192,6 +211,21 @@ defmodule Aiur.Handoff.CLI do
 
     :ok
   end
+
+  defp summary_line(report) do
+    workers =
+      (report.adopted ++ report.fallback)
+      |> Enum.map_join(",", &"#{&1["identifier"]}:#{format_ms(&1["elapsed_ms"], "unknown")}")
+
+    cold_poll = if is_integer(report.adoption_ms), do: "pending", else: "unknown"
+
+    "HANDOFF #{report.handoff_id} at=#{report.completed_at || "unknown"} adopted=#{length(report.adopted)} fallback=#{length(report.fallback)} " <>
+      "gap=#{report.gap_ms || "unknown"}ms adoption=#{format_ms(report.adoption_ms, "unknown")} " <>
+      "cold_poll=#{format_ms(report.cold_poll_ms, cold_poll)} workers=#{if(workers == "", do: "none", else: workers)}"
+  end
+
+  defp format_ms(value, _missing) when is_integer(value), do: "#{value}ms"
+  defp format_ms(_value, missing), do: missing
 
   defp await_report(opts, deadline) do
     result = Report.latest_all(opts)

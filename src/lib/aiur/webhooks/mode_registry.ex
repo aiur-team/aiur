@@ -32,6 +32,7 @@ defmodule Aiur.Webhooks.ModeRegistry do
 
   alias Aiur.{Config, Signal}
   alias Aiur.Config.Schema.Webhooks, as: WebhookSettings
+  alias Aiur.Project.Context
   alias Aiur.Webhooks.{DeliveryMode, DeliveryModeEvents, ModeTable}
   alias Aiur.Webhooks.ModeRegistry.Policy
 
@@ -200,12 +201,20 @@ defmodule Aiur.Webhooks.ModeRegistry do
   end
 
   defp initial_repos(opts, settings) do
+    configured_at = Keyword.get_lazy(opts, :configured_at, &DateTime.utc_now/0)
+
     opts
-    |> Keyword.get(:configured_repos, settings.repos)
+    |> Keyword.get_lazy(:configured_repos, fn -> settings.repos ++ project_repos(opts[:projects] || []) end)
     |> Enum.filter(&is_binary/1)
     |> Enum.map(&Policy.normalize/1)
     |> Enum.reject(&(&1 == ""))
-    |> Map.new(&{&1, DeliveryMode.new(&1, configured?: true)})
+    |> Map.new(&{&1, DeliveryMode.new(&1, configured?: true, configured_at: configured_at)})
+  end
+
+  defp project_repos(projects) do
+    Enum.flat_map(projects, fn project ->
+      Context.with_project(project, fn -> webhook_settings([]).repos end)
+    end)
   end
 
   # Config is unavailable in some boot and test contexts. Falling back to the
@@ -214,7 +223,7 @@ defmodule Aiur.Webhooks.ModeRegistry do
   defp webhook_settings(opts) do
     case Keyword.get(opts, :settings) do
       %{} = settings -> settings
-      _missing -> Config.settings().webhooks
+      _missing -> Config.settings!().webhooks
     end
   rescue
     _error -> %WebhookSettings{}
@@ -246,7 +255,8 @@ defmodule Aiur.Webhooks.ModeRegistry do
 
   def handle_call({:configure, repo, configured?}, _from, state) do
     repo = Policy.normalize(repo)
-    {updated, _transition} = state |> fetch(repo) |> DeliveryMode.configure(configured?)
+    {mode, transition} = state |> fetch(repo) |> DeliveryMode.configure(configured?)
+    updated = if transition == :configured, do: %{mode | configured_at: DateTime.utc_now()}, else: mode
     {:reply, {:ok, updated}, persist(state, repo, updated)}
   end
 

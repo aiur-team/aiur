@@ -42,7 +42,12 @@ export function writeOwnData() {
   }
 }
 function showServerState(ds) {
-  if (ds.buildState === 'unavailable' && !ctx.snap) fx.renderUnavailable(ds.buildReason);
+  if (ctx.snap) return;
+  // The LiveView refreshes this hint until a snapshot lands, so the footer follows the daemon tick (#8247).
+  seedDaemon(ds.daemon); fx.renderStatus(); fx.renderOffline();
+  if (ds.buildState !== 'unavailable') return;
+  fx.renderUnavailable(ds.buildReason);
+  if (ds.buildReason === 'timeout') retryResync();
 }
 function firstPaint() {
   ctx.inited = true; S.loading = false;
@@ -56,7 +61,7 @@ function clearResyncRetry(resetAttempt = false) {
   ctx.proto.retryPending = false;
   if (resetAttempt) ctx.proto.retryAttempt = 0;
 }
-function retryThrottledResync() {
+function retryResync() {
   if (!ctx.life || ctx.proto.retryPending) return;
   const attempt = ctx.proto.retryAttempt || 0;
   const delay = Math.min(2_100 * 2 ** attempt, 8_400);
@@ -81,8 +86,12 @@ function reloadOnce() {
 }
 export function receive(msg) {
   if (msg.kind === 'error') {
-    if (msg.reason === 'throttled') retryThrottledResync();
-    else if (!ctx.snap) fx.renderUnavailable(msg.reason);
+    if (msg.reason === 'throttled') retryResync();
+    else if (!ctx.snap) {
+      // A slow read is not terminal: keep the loading state and retry with backoff (#8247).
+      fx.renderUnavailable(msg.reason);
+      if (msg.reason === 'timeout') retryResync();
+    }
     return;
   }
   switch (decide({ ...ctx.proto, resyncing: ctx.proto.inFlight }, msg)) {

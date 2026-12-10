@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Form fields — aiur-style</title>
+  <script src="../dist/init/theme-init.js" data-default="dark"></script>
+  <link rel="stylesheet" href="../dist/fonts.css"><link rel="stylesheet" href="../dist/aiur-style.css"><link rel="stylesheet" href="component.css">
+  <script type="module" src="component.js"></script>
+</head>
+<body><a href="components.html">Components</a><main id="forms"><h1>Form fields</h1>
+<form class="grid">
+  <div class="aiur-form-field"><label class="aiur-label" for="ticket">Ticket</label><input class="aiur-input" id="ticket" placeholder="#8326" aria-describedby="ticket-hint"><p class="aiur-hint" id="ticket-hint">Issue number in this repository.</p></div>
+  <div class="aiur-form-field"><label class="aiur-label" for="model">Model</label><select class="aiur-select" id="model"><option>claude-opus</option><option>codex-sol</option></select></div>
+  <div class="aiur-form-field"><label class="aiur-label" for="cap">Max agents</label><input class="aiur-input" id="cap" value="0" aria-invalid="true" aria-describedby="cap-error"><p class="aiur-error" id="cap-error">Enter a number from 1 to 32.</p></div>
+  <div class="aiur-form-field"><label class="aiur-label" for="note">Note</label><textarea class="aiur-textarea" id="note">Route to the dashboard first.</textarea></div>
+  <label class="aiur-check"><input type="checkbox" checked> Blocking</label>
+  <div class="aiur-form-field"><label class="aiur-label" for="off">Disabled</label><input class="aiur-input" id="off" disabled value="read-only"></div>
+</form>
+</main></body>
+</html>

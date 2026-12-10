@@ -21,6 +21,7 @@ export function setupControlRpc() {
       '  echo "RPC_TIMEOUT:${AIUR_CONTROL_RPC_TIMEOUT_SECONDS:-10}" >>"$AIUR_TEST_OUT"',
       '  case "${AIUR_FAKE_RPC_MODE:-ok}" in',
       '    ok) echo ":ok"; echo "__AIUR_CONTROL_EXIT__:0"; exit 0 ;;',
+      '    flood) head -c 67108864 /dev/zero; sleep 0.3; head -c 67108864 /dev/zero ;;',
       '    set_success) echo "aiur: max-agents set to 3 (2 active)"; echo "__AIUR_CONTROL_EXIT__:0"; exit 0 ;;',
       '    set_draining) echo "aiur: max-agents set to 1 (2 active, draining)"; echo "__AIUR_CONTROL_EXIT__:0"; exit 0 ;;',
       '    appfail) echo "__AIUR_CONTROL_EXIT__:7"; exit 0 ;;',
@@ -29,6 +30,7 @@ export function setupControlRpc() {
       '    hang) trap \'echo cleaned >"$AIUR_FAKE_RPC_CLEANUP"; exit 143\' TERM; echo "partial reply"; while :; do sleep 1; done ;;',
       '    hang_descendant) setsid bash -c \'trap "" TERM; while :; do sleep 1; done\' & child=$!; echo "$child" >"$AIUR_FAKE_RPC_CHILD"; wait "$child" ;;',
       '    noconnection) echo "--rpc-eval : RPC failed with reason :noconnection" >&2; exit 1 ;;',
+      '    noconnection_slow) sleep 5.2; echo "--rpc-eval : RPC failed with reason :noconnection" >&2; exit 1 ;;',
       "  esac",
       "fi",
       "exit 0",
@@ -60,9 +62,12 @@ export function setupControlRpc() {
   return { launcher, releaseDir };
 }
 
-export function runControl(launcher, releaseDir, env, args = ["pause", "--all"]) {
+export function runControl(launcher, releaseDir, env, args = ["pause", "--all"], timeout = 5_000) {
   return spawnSync(launcher, args, {
     encoding: "utf8",
+    timeout,
+    killSignal: "SIGKILL",
+    maxBuffer: 128 * 1024,
     env: {
       ...process.env,
       AIUR_RELEASE_DIR: releaseDir,

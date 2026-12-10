@@ -49,9 +49,9 @@ defmodule Aiur.ExecutorListenerInstanceTest do
   test "a wake names the gateway whose daemon observed it (MPG-502)" do
     ticket = System.unique_integer([:positive])
     start_supervised!({ExecutorWakeInbox, name: @inbox_name, debounce_ms: 10})
-    start_listener(inbox: @inbox_name, patterns: ["ticket.#{ticket}.pr.opened"], reconcile?: false)
-    topic = "ticket.#{ticket}.pr.opened"
-    Exchange.publish(topic, %{id: System.unique_integer([:positive]), topic: topic, action: "opened", pr: %{"number" => ticket, "draft" => false}})
+    start_listener(inbox: @inbox_name, patterns: ["ticket.#{ticket}.pr.parked_ready"], reconcile?: false)
+    topic = "ticket.#{ticket}.pr.parked_ready"
+    Exchange.publish(topic, %{id: System.unique_integer([:positive]), topic: topic, action: "parked_ready", needs_attention: true, pr: %{"number" => ticket, "draft" => false}})
 
     assert {:ok, [wake]} = ExecutorWakeInbox.wait(500, @inbox_name)
     expected = Identity.current()
@@ -64,10 +64,10 @@ defmodule Aiur.ExecutorListenerInstanceTest do
     [foreign, native] = for _ <- 1..2, do: System.unique_integer([:positive])
     write_ignore(foreign)
     start_supervised!({ExecutorWakeInbox, name: @inbox_name, debounce_ms: 10})
-    start_listener(inbox: @inbox_name, patterns: ["ticket.#{foreign}.pr.opened", "ticket.#{native}.pr.opened"], reconcile?: false)
+    start_listener(inbox: @inbox_name, patterns: ["ticket.#{foreign}.pr.parked_ready", "ticket.#{native}.pr.parked_ready"], reconcile?: false)
 
-    for ticket <- [foreign, native], topic = "ticket.#{ticket}.pr.opened" do
-      Exchange.publish(topic, %{id: System.unique_integer([:positive]), topic: topic, action: "opened", pr: %{"number" => ticket, "draft" => false}})
+    for ticket <- [foreign, native], topic = "ticket.#{ticket}.pr.parked_ready" do
+      Exchange.publish(topic, %{id: System.unique_integer([:positive]), topic: topic, action: "parked_ready", needs_attention: true, pr: %{"number" => ticket, "draft" => false}})
     end
 
     assert {:ok, wakes} = ExecutorWakeInbox.wait(500, @inbox_name)

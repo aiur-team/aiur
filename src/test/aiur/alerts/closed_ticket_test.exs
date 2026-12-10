@@ -63,8 +63,14 @@ defmodule Aiur.Alerts.ClosedTicketTest do
   test "terminal workspace cleanup resolves the closed ticket's attentions", %{ledger: ledger} do
     # A non-binary workspace identifier fails the workspace entry fast; the
     # attentions are resolved before any entry runs.
-    assert :ok = WorkspaceCleanup.start_terminal_workspace_cleanups([{"10", :not_a_leaf, nil}], ledger_path: ledger)
-    assert_receive {:workspace_cleanup_finished, :not_a_leaf, {:error, _message}}, 10_000
+    assert :ok =
+             WorkspaceCleanup.start_terminal_workspace_cleanups([{"10", :not_a_leaf, nil}],
+               ledger_path: ledger,
+               tracker_kind: "linear",
+               code_host_available?: false
+             )
+
+    assert_receive {:workspace_cleanup_finished, :not_a_leaf, {:skipped, :pull_request_state_unavailable}}, 10_000
 
     assert open_topics(ledger) == [
              "system.github.rate_limited",

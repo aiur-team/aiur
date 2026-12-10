@@ -7,7 +7,7 @@ defmodule Aiur.Claude.Repl.CommandTest do
   describe "build_command/7" do
     test "composes cd, token scrub, environment export, and exec in one success chain" do
       cmd = Command.build_command("/ws/foo", nil, nil, false, "rc-name", nil, nil)
-      assert String.starts_with?(cmd, "cd '/ws/foo' && {")
+      assert String.starts_with?(cmd, "cd '/ws/foo' && ulimit -SHc 0 && {")
       assert cmd =~ "${HEX_HOME#\\~/}"
       assert cmd =~ "AIUR_CI_READINESS_TOKEN"
       # Assert the glob arms individually: the case arm grows as credential
@@ -22,10 +22,10 @@ defmodule Aiur.Claude.Repl.CommandTest do
       assert cmd =~ "AIUR_BUILD_GATE_BIN='/ws/foo/.aiur-runtime/build-bin'"
       assert cmd =~ "BASH_ENV="
       assert cmd =~ "AIUR_BUILD_GATE_SLOTS='#{Aiur.Config.max_concurrent_builds()}'"
-      assert cmd =~ " && exec claude"
+      assert cmd =~ " -n 10 claude"
 
       {scrub_pos, _len} = :binary.match(cmd, "unset ")
-      {exec_pos, _len} = :binary.match(cmd, "exec claude")
+      {exec_pos, _len} = :binary.match(cmd, "-n 10 claude")
       assert scrub_pos < exec_pos
     end
 
@@ -75,11 +75,11 @@ defmodule Aiur.Claude.Repl.CommandTest do
       assert cmd =~ "GITHUB_TOKEN|GH_TOKEN|GH_ENTERPRISE_TOKEN|GITHUB_ENTERPRISE_TOKEN|MISE_GITHUB_TOKEN) unset "
 
       {scrub_pos, _len} = :binary.match(cmd, "unset ")
-      {exec_pos, _len} = :binary.match(cmd, "exec claude")
+      {exec_pos, _len} = :binary.match(cmd, "-n 10 claude")
       assert scrub_pos < exec_pos
     end
 
-    test "staged provider auth is sourced after scrubbing and removed before Claude exec" do
+    test "Claude inherits zero core limits and the staged provider token before the auth file is removed" do
       root = Aiur.TestSupport.tmp_root!("aiur-claude-provider-auth")
       workspace = Path.join(root, "workspace")
       File.mkdir_p!(workspace)
@@ -89,7 +89,7 @@ defmodule Aiur.Claude.Repl.CommandTest do
       bin = Path.join(root, "bin")
       File.mkdir_p!(bin)
       claude = Path.join(bin, "claude")
-      File.write!(claude, "#!/usr/bin/env bash\nprintf '%s\\n' \"$CLAUDE_CODE_OAUTH_TOKEN\"\n")
+      File.write!(claude, "#!/usr/bin/env bash\nulimit -Sc\nulimit -Hc\nprintf '%s\\n' \"$CLAUDE_CODE_OAUTH_TOKEN\"\n")
       File.chmod!(claude, 0o755)
       on_exit(fn -> Aiur.TestCleanup.rm_rf!(root) end)
 
@@ -97,7 +97,7 @@ defmodule Aiur.Claude.Repl.CommandTest do
         Command.build_command(workspace, nil, nil, false, "rc-name", nil, nil, provider_auth_file: auth_file)
 
       {output, status} =
-        System.cmd("bash", ["-c", command],
+        System.cmd("bash", ["-c", ~S|ulimit -Sc "$(ulimit -Hc)" && | <> command],
           env: [
             {"PATH", bin <> ":" <> System.get_env("PATH", "")},
             {"CLAUDE_CODE_OAUTH_TOKEN", "decoy-token"},
@@ -107,7 +107,7 @@ defmodule Aiur.Claude.Repl.CommandTest do
         )
 
       assert status == 0
-      assert output == "hosted-token\n"
+      assert output == "0\n0\nhosted-token\n"
       refute File.exists?(auth_file)
     end
 
@@ -115,7 +115,7 @@ defmodule Aiur.Claude.Repl.CommandTest do
       cmd = Command.build_command("/ws/foo", nil, nil, false, "rc-name", nil, nil, base_branch: "integration")
 
       assert cmd =~ "AIUR_BASE_BRANCH='integration'"
-      assert cmd =~ " && exec claude"
+      assert cmd =~ " -n 10 claude"
     end
 
     test "flag order: --remote-control, --resume, --permission-mode (always), --model, --effort, --settings" do
@@ -153,6 +153,14 @@ defmodule Aiur.Claude.Repl.CommandTest do
     test "single-quote shell escaping of the configured base branch" do
       cmd = Command.build_command("/ws", nil, nil, false, "rc", nil, nil, base_branch: "release's-next")
       assert cmd =~ "AIUR_BASE_BRANCH='release'\"'\"'s-next'"
+    end
+
+    test "execs claude through nice at agent.nice, or directly at 0" do
+      cmd = Command.build_command("/ws", nil, nil, false, "rc", nil, nil, nice_executable: "/usr/bin/nice")
+      assert cmd =~ " && exec '/usr/bin/nice' -n 10 claude --permission-mode"
+
+      cmd = Command.build_command("/ws", nil, nil, false, "rc", nil, nil, nice: 0)
+      assert cmd =~ " && exec claude --permission-mode"
     end
 
     test "omits --model when nil" do

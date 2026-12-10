@@ -16,9 +16,9 @@ The endpoint serves packaged dashboard hooks, styles, fonts, logos, and provider
 
 On `/build`, lane columns follow matching DAG tickets visible after filters and span/zoom selection. History groups whole visible days; planned and not-queued tickets share columns while their section is in view. Live-agent cards keep their lane colour without keeping an empty lane column. Feature focus follows its visible tickets.
 
-Counts show server totals; `—` means the count is unavailable. Narrow flow layouts replace headers with “Colour = lane”. On touch, one finger scrolls the page, two fingers pan the board, and a pinch sets the zoom percent.
+Counts show server totals; `—` means the count is unavailable. Narrow flow layouts replace headers with “Colour = lane”. On touch, one finger inside the board scrolls the board and outside it scrolls the page; two fingers also pan the board, and a pinch sets the zoom percent.
 
-If individual Build rows fail validation, Aiur omits those rows and shows how many are unavailable; the remaining board is marked partial.
+If individual Build rows fail validation, Aiur omits those rows and shows how many are unavailable; the remaining board is marked partial. Held `todo` tickets show the kind, owner, first observed time, and release condition in their ticket cues.
 
 Planned and running estimates use complexity defaults of 1, 2, 4, 7 and 11 hours. A recorded override takes precedence and shows its reason. Unknown estimates display `—`.
 
@@ -28,7 +28,7 @@ Click a ticket on `/build` (or press Enter/Space on a focused card, Enter on a l
 
 ## Ticket timeline
 
-In ticket detail, choose **Timeline** to see the recorded event history. Items use observed timestamps; the tab updates as new ticket events arrive. Journal read failures are shown as unavailable without blocking the description.
+In ticket detail, **Timeline** shows recorded events with observed timestamps and updates as events arrive. Journal failures don't block the description. From a conversation, it lists one row per work phase with its name, summary, step count and time span; select a row to open its section. Quiet stretches of 30+ minutes are shaded on the time bar.
 
 Ticket event journal rows retain the event ID, observed timestamp, topic, kind,
 safe summary and actor when supplied. Progress rows store `pct`; command rows
@@ -67,10 +67,9 @@ tick to jump and highlight that event; hover for its label and time. Focus the
 conversation to scroll with the keyboard. The working indicator appears only
 for an active agent with live conversation state and a live dashboard link.
 
-Dividers mark work start/end, first progress reports at or above 25%, 50% and
-75%, PR open/reviews/merge, and each pause or resume. Earlier entries collapse
-under **Reading ticket**. Persisted events restore them after restart; a missing
-start alert falls back to the first file edit.
+Dividers mark work start/end, progress thresholds (25%, 50%, 75%), PR open/review/merge, and pauses/resumes. Persisted events restore after restart; the first file edit is used when no start alert exists.
+
+Conversation phases are **Reading ticket**, **Plan**, **Progress**, **Commits**, **Testing**, **CI**, **Review** and **Merge**; CI edits are labeled **CI fixes**. File edits, commits/pushes, test commands, CI checks, reviews and merges start phases. Chat and reads stay in the current phase. Only the current section is open; sections you open stay open.
 
 ### Conversation event navigation
 
@@ -140,15 +139,17 @@ the tree, then releases the lock. Links outside the loaded board are counted;
 
 ### Shared provider usage
 
-The Units Models panel shows provider usage from the shared provider read model. Each row carries its observation age in the tooltip and freshness; stale observations are marked inline and unknown readings stay unknown.
+ElevenLabs reports character quota use and reset from its subscription API. fal.ai's [billing API](https://fal.ai/docs/platform-apis/v1/account/billing) reports balance only; `FAL_KEY` needs `billing:usage:read`. Missing spend/reset and unsupported account quotas stay unknown. OpenAI, Anthropic, Gemini, Moonshot, and DeepSeek have no quota reader.
 
-Authenticated `GET /api/v1/usage` returns the same versioned envelope as `aiur usage`, while `/api/v1/usage/<provider>` reads one provider. The existing `/api/v1/usage/accounts` route remains available for account details.
+The APIs strip shows observation age and freshness; stale data is marked and missing values stay unknown. Hosts query per-user Minerals, costs, reset times, Gas and SVGs at authenticated `GET /api/v1/usage/users/<user_id>`; reads need client-token scope.
 
-With an `openrouter:` route configured, the provider row shows the key's
-remaining credit against the limit it was bought with, and
-`aiur usage openrouter` lists each route's spend per route and model beside that
-reading. The credit reading comes from `OPENROUTER_MANAGEMENT_KEY`; without it
-the row reports an unknown reading rather than zero credit.
+Record charges via `POST /api/v1/usage/gas` with client-token write scope. Required JSON: `id`, non-empty `user_id`, `api`, `amount_usd`, `occurred_at`; optional: `basis`, `ticket`, `conversation_id`. Missing or blank IDs return `422 invalid_user_id`. Repeated IDs are idempotent; changed data conflict. `AIUR_GAS_BUDGET_USD` sets the optional budget.
+
+Authenticated `GET /api/v1/capacity` returns the `aiur.capacity` v1 view, the same as `aiur capacity --json`: one "Energy" figure and each source's state, accounts, reserve, holds and limits, as dispatch computes them. Each figure carries `observed_at`, `age_ms` and `freshness`; show a `null` `energy.level` as unknown, never as full.
+
+With an `openrouter:` route configured, the provider row shows the key's remaining credit against its limit, and `aiur usage openrouter` lists each route's spend per route and model. The credit reading comes from `OPENROUTER_MANAGEMENT_KEY`; without it, the route key's own limit stands in.
+
+The route key is also polled at OpenRouter's `GET /key` at most every five minutes and shown under `key` as `reported`: USD used, limit and remaining (when set), and `observed_at`. A failed poll is `no_reading` with a reason, never zero; the key is never printed.
 
 With `netlify.enabled`, the dashboard shows estimated credits, runway and age.
 It subtracts deploy and bandwidth burn from the latest audit balance anchor, so
@@ -164,13 +165,9 @@ GitHub-backed runs meter the shared credential's core and GraphQL budgets, with 
 
 At zero, daemon requests are rejected locally and agent-launched `gh` commands wait on the recorded reset instead of retrying into the exhausted budget. Quota state that has not yet been observed fails open so startup is not blocked by a meter.
 
-Aiur also coordinates request *shape* across all local instances that share a credential. A host-local SQLite broker at `~/.aiur/github-budget/` keys state by SHA-256 fingerprints, never the token or consumer identity itself. It enforces a shared requests-per-minute ceiling, total and endpoint-family in-flight ceilings, and jittered admission starts.
+The host-local SQLite broker at `~/.aiur/github-budget/` coordinates request pacing and in-flight limits across instances sharing a credential. It keys state by SHA-256 fingerprints. See the [GitHub API budget rules](/apis/github-budgets) for quota-based pacing and cooldowns.
 
-A primary exhaustion holds its resource globally; a secondary-limit response or `Retry-After` holds every consumer of that token, including separately started daemons and agent `gh` commands.
-
-The broker is optional: without `python3`, metering fails open to unmetered
-requests (announced once at boot). `claude-repl` agents require `python3` for
-their durable lifecycle-hook spool, independently of the broker.
+A primary exhaustion holds its resource globally. Secondary limits and `Retry-After` hold every consumer of that token, including separate daemons and agent `gh` commands. Without `python3`, the optional broker fails open; `claude-repl` still needs it for lifecycle-hook spooling.
 
 The defaults are deliberately conservative and can be tuned per workflow:
 
@@ -186,7 +183,7 @@ tracker:
 When active consumers of the same token disagree, the broker uses the most
 restrictive ceilings and the widest stagger observed in the preceding two
 minutes. This prevents a permissive second instance from raising the shared
-limit above another instance's configured safety boundary.
+limit above another instance's configured safety boundary where pacing applies.
 
 At startup Aiur installs an optional Executor-shell wrapper at `~/.aiur/bin/gh`. Put that directory ahead of the system `gh` in an Executor shell's `PATH` to share the same budget for direct CLI calls.
 
@@ -215,10 +212,10 @@ See the [OCC-7 supervisor Decision API contract](https://github.com/aiur-team/ai
 
 ### Status API contracts
 
-The operational status responses have stable v1 envelopes. `GET /api/v1/state`
-returns `contract: "aiur.status"`; `GET /api/v1/<ticket>` returns
-`contract: "aiur.ticket"`; and `aiur agents --json` returns
-`contract: "aiur.agents"`. Each includes `contract_version: 1`.
+`GET /api/v1/state`, `GET /api/v1/<ticket>`, and `aiur agents --json` return
+`aiur.status`, `aiur.ticket`, and `aiur.agents` envelopes, respectively, with
+`contract_version: 1`. During a workspace hook, the two API responses include
+`workspace_hook` on the running entry with its `name` and ISO 8601 `started_at`.
 
 Their draft 2020-12 schemas and generated TypeScript types (`FleetStatus`,
 `TicketStatus`, and `AgentsStatus`) are in `@aiur/contracts`. Version 1 permits
@@ -300,7 +297,7 @@ The deprecated `aiur ticket-usage <ticket> --json` command keeps its per-ticket 
 
 ### Per-ticket spend caps
 
-`PUT /api/v1/<ticket>/spend-cap` with `{"amount":"1.25","currency":"USD"}` sets an exact USD cap for one GitHub issue. `GET` reads it and `DELETE` clears it.
+`PUT /api/v1/<ticket>/spend-cap` with `{"amount":"1.25","currency":"USD"}` sets an exact USD cap for one GitHub issue. `GET` reads it and `DELETE` clears an active cap.
 
 Reads and writes use the repository-qualified tracker identity, so a same-numbered issue in another repository never shares the cap or spend. Writes require dashboard authentication, the normal same-origin `X-Aiur-Request: 1` protection, and a writable dashboard.
 
@@ -310,13 +307,13 @@ Spend is the known USD API-equivalent amount from the same usage aggregate as th
 
 Unknown cost is never turned into zero, so the cap is not a guaranteed hard ceiling until coverage becomes complete.
 
-If the authoritative aggregate is unavailable, the cap reads as unavailable and dispatch stays closed until Aiur can enforce it again. Aiur does not stop an already-running agent for that, and there is no cap-specific grace timer: the configured turn, duration, and no-op limits remain the bounds until accounting recovers.
+If the authoritative aggregate is unavailable, the cap reads as unavailable. New dispatch waits up to ten minutes, then Aiur alerts and proceeds while evidence is unavailable. Running agents continue under the configured turn, duration and no-op limits.
 
-If the spend-cap store itself cannot load, persist, or subscribe, dispatch closes for every tracked ticket and Aiur raises `system.spend_cap.unavailable` with the cause. It retries with backoff and emits `system.spend_cap.unavailable.resolved` once the store is healthy again.
+If the spend-cap store cannot load, persist or subscribe, the ten-minute limit applies across the project. Aiur raises `system.spend_cap.unavailable` with the cause and retries with backoff. Recovery emits `system.spend_cap.unavailable.resolved` and restores normal cap checks.
 
 When known spend reaches the cap, Aiur persists `state` and `end_state` as `budget_exhausted` before stopping that ticket's agent. It then publishes `ticket.<id>.usage.spend_cap_reached` with contract `aiur.ticket_spend_cap_reached` version 1 and transitions the ticket to terminal state `agent:budget-exhausted`.
 
-The persisted exhaustion fence prevents redispatch while those effects complete or retry. An exhausted cap cannot be raised to restart work, and it cannot be cleared until the terminal tracker transition succeeds. Clearing it later does not reopen the closed ticket.
+The persisted exhaustion fence prevents redispatch while those effects complete or retry. An exhausted cap cannot be raised or cleared, so the fence stays after the terminal tracker transition succeeds. It also refuses held conversation messages and agent reactivation, as does a [settled reservation](/concepts/conversations#settling-a-reservation).
 
 The TypeScript types, JSON Schemas, and golden fixtures for both payloads live in `@aiur/contracts` as `TicketSpendCap` and `TicketSpendCapReached`.
 
@@ -346,7 +343,7 @@ return `405`.
 
 ## Run telemetry
 
-Aiur records daemon-owned run telemetry by default. The daemon continuously records resource samples for itself, locally attributable ticket process trees, and the Executor process when it can be identified.
+Aiur records daemon-owned run telemetry by default. The daemon continuously records resource samples for itself, locally attributable ticket process trees, and the Executor process when it can be identified. OpenRouter agents can also send [Langfuse traces through Broadcast](./claude-accounts#langfuse-via-openrouter-broadcast).
 
 It also records sanitized ticket lifecycle boundaries such as dispatch, workspace setup, implementation, build/test, PR/review, pause/resume, and rework. Prompt text, command text, and output are never included.
 
@@ -410,7 +407,7 @@ The binding admission signal (which host-pressure gate is holding dispatch) and 
 
 Because reading the build gate scans its lock files, that probe runs on a reduced cadence and carries the last observation forward, so telemetry never disturbs a real build acquisition. `/analytics`, `aiurdev analytics` (including `--json`), and the self-contained HTML report expose the same pressure evidence.
 
-This telemetry is measurement-only; it does not adapt `max_concurrent_agents` automatically.
+This telemetry is measurement-only; it does not adapt `max_concurrent_agents` automatically. When [resource-based concurrency](/reference/configuration-agent#resource-based-dispatch-ceiling) is enabled, the dashboard and Analytics concurrency tile report the live dispatch ceiling and the age of its binding reading.
 
 ## Sizing a container
 
@@ -497,3 +494,6 @@ boots for a daily report. No observations means unavailable, not zero.
 
 The daemon records intervals between successful dispatch observations;
 transitions between polls have poll-cadence precision.
+## Models
+
+The dashboard has no Models page; `/models` redirects to the Build page. Provider usage is in the [Build usage strip](/concepts/build-history#usage-strip). The [Models API](/apis/models) returns routes in dispatch order, with accounts, usage windows, resets, freshness and dispatch status.

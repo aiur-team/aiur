@@ -1,0 +1,23 @@
+{
+  "schema_version": "preregistration.v1",
+  "experiment_id": "2026-12-03-p1_simplify_and_stabilize___8614__vs_baseline",
+  "registered_by": {"role": "analyst", "agent": "claude", "model": "claude-sonnet-5-5", "ticket": 8716},
+  "hypothesis": "After the P1 simplify-and-stabilize deploy (2026-12-03T14:12:07Z), delivery-speed/creation_to_final_merge decreases by at least 30% versus the 14-day before window. Registered post hoc: the after window's results had already been read (first read 2026-12-06T02:28:08Z); hypothesis, MDE and choices were fixed from the spec and before-window baseline only.",
+  "primary_metrics": [{"id": "delivery-speed/creation_to_final_merge", "expected": "decrease"}],
+  "secondary_metrics": [
+    {"id": "delivery-speed/no_progress_hours", "expected": "decrease"},
+    {"id": "delivery-speed/hung_tickets", "expected": "decrease"}
+  ],
+  "guardrail_metrics": [],
+  "alpha": 0.05,
+  "secondary_correction": "benjamini-hochberg",
+  "fdr_q": 0.1,
+  "mde": {"metric": "delivery-speed/creation_to_final_merge", "relative": -0.3},
+  "power_target": 0.8,
+  "planned_n_per_cohort": 148,
+  "projected_ready_at": "2026-12-18",
+  "stratify_by": ["complexity"],
+  "exclusions": [],
+  "stopping_rule": "One confirmatory analysis at planned n per cohort; earlier reports are descriptive.",
+  "baseline_snapshot_hash": "c2c8757756ab3f481695e2c8a37c44548f303816eb66e3b7efa1ae4178bee988"
+}

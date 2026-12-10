@@ -29,6 +29,19 @@ Choose a topic below. Use `aiur command` to list, inspect, or answer Commands; `
 
 [Read this section](./cli-operations#inspect-and-operate-a-running-daemon).
 
+## Retention
+
+[`aiur retention report` and `aiur retention apply`](./cli-operations#retention).
+
+### Executor status
+
+`aiur status` includes an `EXECUTOR` line with the harness state, age of the last
+harness-state observation in seconds, read capability, and blocker count. The
+count reads `unavailable` if any blocker source could not be read. Without an
+attachment, the line shows the `aiur executor-attach` command.
+
+See [Executor session JSON](./cli-decisions#executor-session-json) for the full snapshot.
+
 ### Restart semantics
 
 [Read this section](./cli-operations#restart-semantics).
@@ -48,6 +61,17 @@ Choose a topic below. Use `aiur command` to list, inspect, or answer Commands; `
 ### Output contract
 
 [Read this section](./cli-operations#output-contract).
+
+## Workflows
+
+Inspect and start [workflows](../concepts/workflows) on the running daemon using JSON output.
+
+| Command | Behavior | Example |
+| --- | --- | --- |
+| `aiur workflows list` | List validated workflow types. | `aiur workflows list` |
+| `aiur workflows instances` | List workflow instances with their current stages. | `aiur workflows instances` |
+| `aiur workflows start <type> <ticket-id> [--skip <stages>] [--review final\|stages]` | Start a workflow on an existing ticket, skipping optional stages listed with commas. `--review final` lets the Executor judge earlier product gates; the default `stages` keeps every gate with the requester. | `aiur workflows start request-ladder 123 --review final` |
+| `aiur workflows show <ticket-id>` | Inspect the pinned definition and stage history. | `aiur workflows show 123` |
 
 ## Experiments
 

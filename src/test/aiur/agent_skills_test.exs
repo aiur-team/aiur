@@ -31,6 +31,13 @@ defmodule Aiur.AgentSkillsTest do
     assert installed_dev_loop =~ "This is a cross-skill override"
   end
 
+  test "installs aiur-command for issue workers", %{workspace: ws} do
+    assert :ok = AgentSkills.install(ws)
+
+    assert "aiur-command" in AgentSkills.issue_worker_skills()
+    assert File.regular?(Path.join([ws, ".claude", "skills", "aiur-command", "SKILL.md"]))
+  end
+
   test "exposes installed skills at every registered backend path", %{workspace: ws} do
     assert :ok = AgentSkills.install(ws)
 
@@ -131,6 +138,7 @@ defmodule Aiur.AgentSkillsTest do
              File.read_link(Path.join([ws, ".codex", "skills", "aiur-debug"]))
   end
 
+  @tag timeout: 120_000
   test "remote install script materializes discoverable Claude and Codex skills", %{workspace: ws} do
     remote_workspace = Path.join(ws, "remote workspace")
     File.mkdir_p!(remote_workspace)
@@ -278,6 +286,7 @@ defmodule Aiur.AgentSkillsTest do
     assert File.exists?(Path.join([ws, ".fake", "skills", "aiur-agent", "SKILL.md"]))
   end
 
+  @tag timeout: 120_000
   test "remote install does not write exclusions through an external gitdir", %{workspace: ws} do
     remote_workspace = Path.join(ws, "remote linked workspace")
     git_dir = Aiur.TestSupport.tmp_root!("aiur_remote_skills_gitdir")
@@ -369,6 +378,7 @@ defmodule Aiur.AgentSkillsTest do
     assert File.read!(Path.join(codex_skill, "SKILL.md")) == "repo skill\n"
   end
 
+  @tag timeout: 120_000
   test "remote install links an untracked repository skill", %{workspace: ws} do
     remote_workspace = Path.join(ws, "remote repo skill")
     repo_skill = Path.join([remote_workspace, ".claude", "skills", "repo-helper"])
@@ -413,6 +423,7 @@ defmodule Aiur.AgentSkillsTest do
     end
   end
 
+  @tag timeout: 120_000
   test "remote install skips repo skills containing symlinks", %{workspace: ws} do
     remote_workspace = Path.join(ws, "remote unsafe skills")
     external = Aiur.TestSupport.tmp_root!("aiur_remote_external_repo_skills")

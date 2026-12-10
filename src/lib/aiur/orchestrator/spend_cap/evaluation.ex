@@ -3,8 +3,10 @@ defmodule Aiur.Orchestrator.SpendCap.Evaluation do
 
   alias Aiur.Orchestrator.SpendCap.Record
 
-  @spec refresh(Record.t(), map(), DateTime.t()) :: {:active | :unavailable | :reached, Record.t()}
+  @spec refresh(Record.t(), map(), DateTime.t()) :: {:active | :unavailable | :reached | :settled, Record.t()}
   def refresh(%Record{state: :budget_exhausted} = record, _usage, _now), do: {:reached, record}
+  # A settled record keeps the spend the consumer settled against.
+  def refresh(%Record{state: :settled} = record, _usage, _now), do: {:settled, record}
 
   def refresh(%Record{} = record, %{state: :unavailable}, _now) do
     {:unavailable, %{record | state: :unavailable, spent: nil, coverage: %{}, authority: %{}}}

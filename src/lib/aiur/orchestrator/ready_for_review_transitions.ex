@@ -37,6 +37,7 @@ defmodule Aiur.Orchestrator.ReadyForReviewTransitions do
   alias Aiur.{Events, Events.GithubKeys}
   alias Aiur.GitHub.Config, as: GitHubConfig
   alias Aiur.Orchestrator.State
+  alias Aiur.PrePrEvidence
   alias Aiur.PrReadyLedgerStore
 
   # Entries for merged and closed PRs are never observed again. Keep the
@@ -52,6 +53,8 @@ defmodule Aiur.Orchestrator.ReadyForReviewTransitions do
           required(:pr_number) => pos_integer(),
           required(:head_sha) => String.t(),
           required(:draft?) => boolean(),
+          optional(:pr_body) => term(),
+          optional(:repository) => term(),
           optional(:pr_author) => String.t() | nil,
           optional(:was_draft?) => boolean() | :error | nil,
           optional(:ready_at_ms) => integer() | nil
@@ -84,12 +87,18 @@ defmodule Aiur.Orchestrator.ReadyForReviewTransitions do
          {:ticket, ticket, _topic} <- GithubKeys.ref_to_topic("refs/heads/" <> ref) do
       observation(ticket, Map.get(pr, "number"), Map.get(head, "sha"), Map.get(pr, "draft"))
       |> maybe_put_author(get_in(pr, ["user", "login"]))
+      |> with_body(Map.get(pr, "body"), get_in(pr, ["base", "repo", "full_name"]))
     else
       _ -> nil
     end
   end
 
   def from_pull_request(_pr), do: nil
+
+  @doc false
+  @spec with_body(observation() | nil, term(), term()) :: observation() | nil
+  def with_body(nil, _body, _repo), do: nil
+  def with_body(observation, body, repo), do: Map.merge(observation, %{pr_body: body, repository: repo})
 
   @doc """
   True when `observation` is a ready PR the ledger has never seen, which only
@@ -98,10 +107,10 @@ defmodule Aiur.Orchestrator.ReadyForReviewTransitions do
   @spec needs_history?(PrReadyLedgerStore.ledger(), observation() | nil, integer()) :: boolean()
   def needs_history?(ledger, observation, now_ms \\ System.system_time(:millisecond))
 
-  def needs_history?(ledger, %{draft?: false, ticket: ticket, pr_number: pr_number}, now_ms) when is_map(ledger) do
-    case Map.get(ledger, {ticket, pr_number}) do
-      nil -> true
-      {:history_failed, retry_at_ms} -> now_ms >= retry_at_ms
+  def needs_history?(ledger, %{draft?: false, ticket: ticket, pr_number: pr_number} = observation, now_ms) when is_map(ledger) do
+    case {evidence_matches?(observation), Map.get(ledger, {ticket, pr_number})} do
+      {true, nil} -> true
+      {true, {:history_failed, retry_at_ms}} -> now_ms >= retry_at_ms
       _known -> false
     end
   end
@@ -153,7 +162,7 @@ defmodule Aiur.Orchestrator.ReadyForReviewTransitions do
   @spec announce_ci_ready(State.t(), String.t(), pos_integer(), String.t(), keyword()) :: State.t()
   def announce_ci_ready(%State{} = state, ticket, pr_number, head_sha, opts \\ []) do
     observation =
-      observation(ticket, pr_number, head_sha, false)
+      ticket |> observation(pr_number, head_sha, false) |> with_body(Keyword.get(opts, :pr_body), Keyword.get(opts, :repository))
 
     announce_ci_ready_observation(state, observation, opts)
   end
@@ -161,6 +170,10 @@ defmodule Aiur.Orchestrator.ReadyForReviewTransitions do
   defp announce_ci_ready_observation(state, nil, _opts), do: state
 
   defp announce_ci_ready_observation(state, observation, opts) do
+    if evidence_matches?(observation), do: publish_ci_ready(state, observation, opts), else: state
+  end
+
+  defp publish_ci_ready(state, observation, opts) do
     ticket = observation.ticket
     pr_number = observation.pr_number
     head_sha = observation.head_sha
@@ -188,7 +201,7 @@ defmodule Aiur.Orchestrator.ReadyForReviewTransitions do
   @spec re_raise_unreviewed(State.t(), observation(), map(), keyword()) :: State.t()
   def re_raise_unreviewed(state, observation, result, opts \\ [])
 
-  def re_raise_unreviewed(%State{} = state, %{draft?: false, ticket: ticket, pr_number: pr_number, head_sha: head_sha, ready_at_ms: ready_at_ms}, result, opts) do
+  def re_raise_unreviewed(%State{} = state, %{draft?: false, ticket: ticket, pr_number: pr_number, head_sha: head_sha, ready_at_ms: ready_at_ms} = observation, result, opts) do
     key = {ticket, pr_number}
     state = record_ready_head(state, key, head_sha, ready_at_ms)
     ledger = ledger(state)
@@ -204,6 +217,7 @@ defmodule Aiur.Orchestrator.ReadyForReviewTransitions do
          # CHANGES_REQUESTED sticks until the next review, so a reworked head handed back still needs one.
          true <- result[:review_decision] in ["REVIEW_REQUIRED", "CHANGES_REQUESTED"],
          true <- result[:reviewed_head?] == false,
+         true <- evidence_matches?(observation),
          {:ok, repo} <- repo_name(opts),
          :ok <- emit_stale_attention(ticket, pr_number, head_sha, now_ms - ready_at_ms, repo, opts) do
       update_entry(state, key, {:announced, head_sha, ready_at_ms, now_ms + Keyword.get(opts, :backoff_ms, age_limit_ms)})
@@ -280,7 +294,7 @@ defmodule Aiur.Orchestrator.ReadyForReviewTransitions do
         Map.put(ledger, key, :draft)
 
       {false, entry} ->
-        apply_ready_observation(ledger, key, observation, opts, entry)
+        if evidence_matches?(observation), do: apply_ready_observation(ledger, key, observation, opts, entry), else: ledger
     end
   end
 
@@ -331,6 +345,9 @@ defmodule Aiur.Orchestrator.ReadyForReviewTransitions do
         ledger
     end
   end
+
+  defp evidence_matches?(observation),
+    do: PrePrEvidence.verify_ready(observation[:repository], observation[:pr_body], observation.head_sha) == :ok
 
   defp announce(ledger, {ticket, pr_number} = key, observation, opts) do
     repo_fun = Keyword.get(opts, :repo_fun, &GitHubConfig.repo/0)

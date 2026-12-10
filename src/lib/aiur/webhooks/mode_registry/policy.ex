@@ -51,7 +51,7 @@ defmodule Aiur.Webhooks.ModeRegistry.Policy do
       reason:
         "#{repo} had #{mode.delivery_count} verified #{plural(mode.delivery_count, "delivery", "deliveries")}, the last at #{stamp(mode.last_delivery_at)}, " <>
           "but the poller observed repository activity at #{stamp(mode.last_activity_at)} that no delivery carried. " <>
-          "Aiur restored full polling for that repo automatically. The webhook worked before, so check ingress reachability first (a public URL that has stopped resolving or a tunnel that is down), then the App install.",
+          "Aiur restored full polling for that repo automatically. The webhook worked before, so check ingress reachability first (a stopped tunnel or receiver service), then check delivery and gateway relay status.",
       needs_attention: true,
       severity: "warning"
     }
@@ -68,8 +68,8 @@ defmodule Aiur.Webhooks.ModeRegistry.Policy do
       reason:
         "#{repo} expects webhooks and the poller observed repository activity at #{stamp(mode.last_activity_at)}, " <>
           "yet not one verified delivery has ever arrived for it. This is a setup that has never worked, not one that stopped: " <>
-          "Aiur is polling this repo at full rate. Confirm the receiver is reachable from the public internet — a tailnet-only or " <>
-          "loopback-bound dashboard cannot receive GitHub deliveries at all — then confirm the App webhook URL and secret.",
+          "Aiur is polling this repo at full rate. Confirm ingress is reachable from the public internet and check the tunnel, receiver service, " <>
+          "repository hook URL, signing secret, and gateway relay authentication.",
       needs_attention: true,
       severity: "warning"
     }

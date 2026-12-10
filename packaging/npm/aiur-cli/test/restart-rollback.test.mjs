@@ -1,6 +1,6 @@
 import { test, expect } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, readdirSync, rmSync, chmodSync } from "node:fs";
+import { existsSync, mkdtempSync, mkdirSync, writeFileSync, readFileSync, readdirSync, rmSync, chmodSync, utimesSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -63,7 +63,7 @@ cmd_restart --keep-agents
   });
 
   try {
-    expect(result.status).toBe(0);
+    expect(result.status, result.stderr).toBe(0);
     expect(result.stderr).toContain("rolled back to previous-sha: new release failed with new release panic: missing module");
     const starts = readFileSync(events, "utf8").trim().split("\n");
     expect(starts).toHaveLength(3);
@@ -243,4 +243,257 @@ cmd_restart
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
+});
+
+test("two failed staged builds leave the daemon and release intact and report one repair issue", () => {
+  const root = mkdtempSync(path.join(tmpdir(), "aiur-restart-build-failure-"));
+  const release = path.join(root, "release");
+  const stamp = path.join(release, "AIUR_BUILD_STAMP");
+  const init = spawnSync("git", ["init", "-q", root]);
+  expect(init.status).toBe(0);
+  mkdirSync(path.join(release, "bin"), { recursive: true });
+  writeFileSync(stamp, "source_sha=working\n");
+  writeFileSync(path.join(release, "bin", "aiur"), "#!/bin/sh\n", { mode: 0o755 });
+  for (const args of [
+    ["-c", "user.email=test@example.test", "-c", "user.name=Test", "commit", "--allow-empty", "-qm", "Failing revision"],
+    ["remote", "add", "origin", "https://github.com/example/aiur.git"],
+  ]) {
+    expect(spawnSync("git", ["-C", root, ...args]).status).toBe(0);
+  }
+  const sha = spawnSync("git", ["-C", root, "rev-parse", "HEAD"], { encoding: "utf8" }).stdout.trim();
+
+  const script = String.raw`
+source "$1"
+export AIUR_RELEASE_DIR="$2" AIUR_RESTART_REPO_ROOT="$TMPDIR"
+export GITHUB_TOKEN='build-test.[*]&'
+export AIUR_RESTART_BUILD_CMD='rm -rf "$AIUR_RELEASE_DIR"; for ((line=1; line<=55; line++)); do printf "build line %02d\n" "$line"; done; printf "compiler failed with %s\n" "$GITHUB_TOKEN" >&2; exit 23'
+cmd_stop() { touch "$TMPDIR/daemon-stopped"; }
+dispatch_run() { touch "$TMPDIR/daemon-started"; }
+capture_repair_write() {
+  local capture="$1" arg
+  shift
+  for arg in "$@"; do
+    case "$arg" in
+      body=@*)
+        printf '%s\n' "$*" >>"$capture"
+        cat "${'${arg#body=@}'}" >>"$capture"
+        return $? ;;
+    esac
+  done
+  return 92
+}
+timeout() {
+  [ "$1" = 30 ] && [ "$2" = gh ] || return 93
+  shift
+  AIUR_TEST_TIMED_GH=yes "$@"
+}
+gh() {
+  [ "$AIUR_TEST_TIMED_GH" = yes ] || return 94
+  [ "$1" = api ] && [ "$2" = --hostname ] && [ "$3" = github.com ] || return 90
+  case "$4" in
+    'repos/example/aiur/labels/release-fix'|'repos/example/aiur/labels/agent:todo'|'repos/example/aiur/labels/complexity:2') return 0 ;;
+    'repos/example/aiur/labels/priority:1') return 1 ;;
+    'repos/example/aiur/labels') printf '%s\n' "$*" >"$TMPDIR/created-label" ;;
+    'repos/example/aiur/issues?state=all&labels=release-fix&per_page=100')
+      if [ -f "$TMPDIR/issue" ]; then printf '42\n'; fi ;;
+    'repos/example/aiur/issues')
+      capture_repair_write "$TMPDIR/issue" "$@" || return
+      printf 'https://github.com/example/aiur/issues/42\n' ;;
+    'repos/example/aiur/issues/42/comments')
+      capture_repair_write "$TMPDIR/comments" "$@" || return
+      printf 'https://github.com/example/aiur/issues/42#issuecomment-1\n' ;;
+    *) return 91 ;;
+  esac
+}
+cmd_restart
+`;
+
+  try {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const result = spawnSync("bash", ["-c", script, "restart-test", engine, release], {
+        encoding: "utf8",
+        env: { ...process.env, TMPDIR: root },
+      });
+      expect(result.status).toBe(23);
+      expect(result.stderr).toContain("compiler failed");
+      expect(readdirSync(root)).not.toContain("daemon-stopped");
+      expect(readdirSync(root)).not.toContain("daemon-started");
+      expect(readFileSync(stamp, "utf8")).toBe("source_sha=working\n");
+    }
+    const issue = readFileSync(path.join(root, "issue"), "utf8").trim();
+    const comments = readFileSync(path.join(root, "comments"), "utf8").trim();
+    expect(issue).toContain(`Restart build failed for ${sha}`);
+    expect(issue).toContain("rebuild_failed_exit_23");
+    expect(comments).toContain("rebuild_failed_exit_23");
+    for (const label of ["release-fix", "agent:todo", "priority:1", "complexity:2"]) {
+      expect(issue).toContain(`labels[]=${label}`);
+    }
+    expect(readFileSync(path.join(root, "created-label"), "utf8")).toContain("name=priority:1");
+    for (const body of [issue, comments]) {
+      expect(body).toContain("Last 50 lines of build output:");
+      expect(body).not.toContain("build line 06");
+      expect(body).toContain("    build line 07");
+      expect(body).toContain("    compiler failed with [redacted]");
+      expect(body).not.toContain("build-test.[*]&");
+      expect(body.match(/^    /gm)).toHaveLength(50);
+    }
+    expect(issue.match(/title=/g)).toHaveLength(1);
+    expect(comments.match(/body=/g)).toHaveLength(1);
+    expect(readdirSync(root).filter((name) => name.startsWith(".aiur-"))).toEqual([]);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("restart refuses low disk space before creating a staging directory", () => {
+  const root = mkdtempSync(path.join(tmpdir(), "aiur-restart-space-"));
+  const release = path.join(root, "release");
+  mkdirSync(release);
+  const script = String.raw`
+source "$1"
+export AIUR_RELEASE_DIR="$2"
+export AIUR_RESTART_BUILD_CMD='touch "$TMPDIR/build-started"'
+du() { [ "$*" = "-sk $AIUR_RELEASE_DIR/." ] && printf '100\t%s\n' "$AIUR_RELEASE_DIR"; }
+df() {
+  [ "$*" = "-Pk $TMPDIR" ] || return 90
+  printf 'Filesystem 1024-blocks Used Available Capacity Mounted on\n'
+  printf 'fixture 1000 701 299 71%% %s\n' "$TMPDIR"
+}
+mktemp() { touch "$TMPDIR/mktemp-called"; return 91; }
+cmd_stop() { touch "$TMPDIR/daemon-stopped"; }
+cmd_restart
+`;
+
+  try {
+    const result = spawnSync("bash", ["-c", script, "restart-test", engine, release], {
+      encoding: "utf8",
+      env: { ...process.env, TMPDIR: root },
+    });
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain("299 KiB available, 300 KiB required");
+    expect(readdirSync(root)).toEqual(["release"]);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("restart reports the live build lock holder and its age", () => {
+  const root = mkdtempSync(path.join(tmpdir(), "aiur-restart-lock-"));
+  const lock = path.join(root, ".aiur-restart-build.lock");
+  mkdirSync(lock);
+  writeFileSync(path.join(lock, "owner"), `${process.pid}\n`);
+  const old = new Date(Date.now() - 60_000);
+  utimesSync(lock, old, old);
+  const script = String.raw`
+source "$1"
+export AIUR_RELEASE_DIR="$TMPDIR/release" AIUR_LAUNCH_LOCK_TICKS=1
+lock_restart_build
+`;
+
+  try {
+    const result = spawnSync("bash", ["-c", script, "restart-test", engine], {
+      encoding: "utf8",
+      env: { ...process.env, TMPDIR: root },
+    });
+    expect(result.status).toBe(1);
+    const age = result.stderr.match(new RegExp(`holder PID ${process.pid}, lock age (\\d+)s`));
+    expect(Number(age?.[1])).toBeGreaterThanOrEqual(60);
+    expect(readFileSync(path.join(lock, "owner"), "utf8")).toBe(`${process.pid}\n`);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+const readinessRestart = String.raw`
+source "$1"
+AIUR_RELEASE_DIR="$TMPDIR/release"
+AIUR_BG_STATE_DIR="$TMPDIR/state"
+AIUR_RESTART_START_ATTEMPTS=1
+AIUR_NODE_GRACE_TICKS=30
+[ "$TEST_MODE" != stalled ] || AIUR_NODE_GRACE_TICKS=10
+export TEST_RESTART_PID="$$"
+prepare_restart_handoff() { export AIUR_RESTART_HANDOFF_ID=handoff-test; }
+cmd_stop() {
+  printf 'stop:%s\n' "${"$"}{AIUR_RESTART_HANDOFF_ID:-plain}" >>"$TMPDIR/lifecycle"
+  rm -f "$TMPDIR/running"
+}
+tmux() { return 0; }
+dispatch_run() {
+  local release_bin="$TMPDIR/rpc"
+  if [ "$TEST_MODE" = failed-handoff-boot ] && [ "${"$"}{AIUR_RESTART_WITHOUT_HANDOFF:-0}" = 0 ]; then
+    return 1
+  fi
+  wait_for_session_startup tmux socket conf session /dev/null 1 || return
+  printf 'start:%s\n' "${"$"}{AIUR_RESTART_HANDOFF_ID:-plain}" >>"$TMPDIR/lifecycle"
+  printf '%s\n' "${"$"}{AIUR_RESTART_WITHOUT_HANDOFF:-0}" >"$TMPDIR/running"
+  printf '%s\n' "$TMPDIR/alerts" >"$AIUR_RESTART_ALERT_PATH_CAPTURE"
+}
+run_control_rpc() {
+  if [ "$TEST_MODE" = missing-report ]; then
+    echo 'handoff report timed out' >&2
+    return 124
+  fi
+  echo 'HANDOFF handoff-test adopted=1 fallback=0'
+}
+cmd_restart --keep-agents --no-build
+`;
+
+function restartWithReadiness(mode, releaseRpc) {
+  const root = mkdtempSync(path.join(tmpdir(), "aiur-restart-readiness-"));
+  try {
+    writeFileSync(path.join(root, "rpc"), "#!/bin/bash\n" + releaseRpc + "\n", { mode: 0o755 });
+    const bashArgs = ["bash", "-c", readinessRestart, "restart-test", engine];
+    const command = mode === "signal" ? ["setsid", ...bashArgs] : bashArgs;
+    const result = spawnSync(command[0], command.slice(1), {
+      encoding: "utf8",
+      env: { HOME: root, TMPDIR: root, PATH: process.env.PATH, TEST_MODE: mode, AIUR_CONTROL_RPC_TIMEOUT_SECONDS: "10" },
+      timeout: 8000,
+    });
+    const rpcScratch = readdirSync(root).filter((name) => name.startsWith("aiur-control-rpc-"));
+    const read = (file) => existsSync(file) ? readFileSync(file, "utf8").trim() : "";
+    return { ...result, rpcScratch, running: read(path.join(root, "running")), alerts: read(path.join(root, "alerts")), lifecycle: read(path.join(root, "lifecycle")).split("\n") };
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+}
+
+test("keep-agents restart returns after readiness even if an RPC descendant retains stdout", () => {
+  const result = restartWithReadiness("healthy", "sleep 5 &\necho __AIUR_CONTROL_READY__");
+  expect(result.error).toBeUndefined();
+  expect(result.status, result.stderr).toBe(0);
+  expect(result.stdout).toContain("HANDOFF handoff-test adopted=1");
+});
+
+test("keep-agents restart exits nonzero when the readiness RPC exceeds the boot budget", () => {
+  const result = restartWithReadiness("stalled", "exec sleep 5");
+  expect(result.error).toBeUndefined();
+  expect(result.status, result.stderr).toBe(1);
+  expect(result.stderr).toContain("control plane at unknown did not become ready within 1s");
+});
+
+test.each([
+  ["missing-report", ["stop:handoff-test", "start:handoff-test", "stop:plain", "start:plain"], "handoff_outcome_unavailable"],
+  ["failed-handoff-boot", ["stop:handoff-test", "stop:plain", "start:plain"], "handoff_startup_failed"],
+])("keep-agents restarts plainly after %s", (mode, lifecycle, reason) => {
+  const result = restartWithReadiness(mode, "echo __AIUR_CONTROL_READY__");
+  expect(result.error).toBeUndefined();
+  expect(result.status, result.stderr).toBe(0);
+  expect(result.lifecycle).toEqual(lifecycle);
+  expect(result.running).toBe("1");
+  expect(result.stderr).toContain("falling back to a plain restart");
+  expect(result.alerts.split("\n").map((line) => JSON.parse(line))).toEqual([expect.objectContaining({ name: "system.restart.handoff_fallback", reason, needs_attention: true })]);
+});
+
+test.skipIf(process.platform !== "linux")("keep-agents restart finishes readiness after a deferred group signal", () => {
+  const result = restartWithReadiness("signal", String.raw`
+if [ ! -f "$TMPDIR/interrupted" ]; then
+  touch "$TMPDIR/interrupted"
+  kill -TERM -- "-$TEST_RESTART_PID"
+fi
+echo __AIUR_CONTROL_READY__
+`);
+  expect(result.error).toBeUndefined();
+  expect(result.status, result.stderr).toBe(143);
+  expect(result.stdout).toContain("HANDOFF handoff-test adopted=1");
+  expect(result.rpcScratch).toEqual([]);
 });

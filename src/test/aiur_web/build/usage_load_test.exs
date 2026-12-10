@@ -1,5 +1,6 @@
 defmodule AiurWeb.Build.UsageLoadTest do
   use Aiur.TestSupport
+  alias Aiur.Accounts.UsageReadings
   import Aiur.GitHub.QuotaTestSupport
   alias Aiur.GitHub.Quota
   alias Aiur.TestSupport.BuildHome.UsageInputs, as: I
@@ -29,7 +30,25 @@ defmodule AiurWeb.Build.UsageLoadTest do
     {:ok, path: path}
   end
 
-  defp opts(path), do: [meter_source: MeterSource, durable_path: path, accounts_fun: fn -> %{} end, github_server: :absent_usage_github, elevenlabs_server: :absent_usage_elevenlabs]
+  defp opts(path), do: [meter_source: MeterSource, durable_path: path, accounts_fun: fn -> %{} end, github_server: :absent_usage_github, voice_quota_fun: fn -> %{state: :unconfigured} end]
+
+  test "every configured login gets a slot, read or not", %{path: path} do
+    UsageReadings.reset()
+    on_exit(&UsageReadings.reset/0)
+    workflow = Workflow.workflow_file_path()
+    accounts = Jason.encode!(%{claude: ["read", "unread"], codex: ["work", "spare"]})
+    File.write!(workflow, String.replace(File.read!(workflow), "\nagent:\n", "\nagent:\n  accounts: #{accounts}\n"))
+    WorkflowStore.force_reload()
+
+    for {harness, name} <- [{"claude", "read"}, {"codex", "work"}] do
+      UsageReadings.record(harness, name, {:ok, %{windows: []}}, I.now())
+    end
+
+    inputs = Usage.load(self(), Keyword.delete(opts(path), :accounts_fun))
+
+    assert %{"read" => %{reading: %{}}, "unread" => %{reading: nil, observed_at: nil}} = inputs.accounts
+    assert %{"work" => %{reading: %{}}, "spare" => %{reading: nil, observed_at: nil}} = inputs.codex_accounts
+  end
 
   test "U11 credential filter follows registry provider credentials", %{path: path} do
     before = System.get_env("DEEPSEEK_API_KEY")

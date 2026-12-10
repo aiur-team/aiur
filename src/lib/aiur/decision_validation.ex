@@ -29,8 +29,9 @@ defmodule Aiur.DecisionValidation do
   requests, PR/ticket sequencing — are exactly the Commands the Executor is
   positioned to answer, and a `human_required` default stranded agents until an
   operator appeared. Known Command types override the fallback through
-  `Aiur.DecisionCommandType` (re-review requests classify `supervisor_preferred`,
-  legacy-attention projections stay `human_required`). A Command that is
+  `Aiur.DecisionCommandType` (re-review requests classify `supervisor_preferred`).
+  Legacy-attention provenance records origin; it does not change consequence
+  classification. A Command that is
   genuinely irreversible, involves spend or external publication, or changes
   product direction must declare that explicitly or it will be Executor-answerable.
   """
@@ -68,7 +69,7 @@ defmodule Aiur.DecisionValidation do
       supplied acceptance time and never read from the payload.
     * `:now` — acceptance time, defaults to `DateTime.utc_now/0`.
     * `:safe_roots` — allowed local-artifact roots, defaults to the
-      configured workspace root and log root.
+      configured workspace root, log root, and `decisions.artifact_roots`.
   """
   @spec normalize(map(), keyword()) :: {:ok, Decision.t()} | {:error, {:decision_invalid, error()}}
   def normalize(payload, opts \\ []) when is_map(payload) and is_list(opts) do
@@ -476,7 +477,7 @@ defmodule Aiur.DecisionValidation do
 
   defp default_safe_roots do
     case Config.settings() do
-      {:ok, settings} -> [Config.Paths.log_root_dir(), settings.workspace.root]
+      {:ok, settings} -> [Config.Paths.log_root_dir(), settings.workspace.root | settings.decisions.artifact_roots]
       _other -> [Config.Paths.log_root_dir()]
     end
   end

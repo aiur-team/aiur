@@ -4,6 +4,7 @@ set -euo pipefail
 docs_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 repo_root="$(cd "$docs_dir/../.." && pwd)"
 engine="$repo_root/packaging/npm/aiur-cli/libexec/aiur-engine.sh"
+executor_thread="$repo_root/packaging/npm/aiur-cli/libexec/engine/executor_thread.sh"
 parser="$repo_root/src/lib/aiur/cli.ex"
 dev_shim="$repo_root/scripts/aiurdev"
 dev_harness="$repo_root/scripts/lib/aiurdev-harness.sh"
@@ -33,7 +34,7 @@ source_flags="$(
   {
     # The release parser owns normal run, init, todo, and acknowledgement flags.
     sed -n '/@switches \[/,/^  \]/p' "$parser" \
-      | sed -n 's/^    \([a-z_][a-z_]*\): .*/--\1/p' \
+      | sed -n 's/^    \([a-z_][a-z_0-9]*\): .*/--\1/p' \
       | tr '_' '-'
     sed -n 's/^  @acknowledgement_switch :\([a-z_][a-z_]*\)$/--\1/p' "$parser" | tr '_' '-'
 
@@ -53,12 +54,12 @@ source_flags="$(
 
     # Experiments transports argv in the shell; its control client validates flags.
     sed -n '/^  @switches \[/,/^  \]/p' "$repo_root/src/lib/aiur/experiments_cli.ex" \
-      | sed -n 's/^[[:space:]]*\([a-z_][a-z_]*\):.*/\1/p' \
-      | sed '/^\(spec_json\|contract_json\)$/d; s/^/--/; s/_/-/g'
+      | sed -n 's/^[[:space:]]*\([a-z_][a-z_0-9]*\):.*/\1/p' \
+      | sed '/^\(spec_json\|contract_json\|source_base64\)$/d; s/^/--/; s/_/-/g'
 
     # Listener mode control validates its transported argv in Elixir.
     sed -n '/^  @switches \[/,/^  \]/p' "$repo_root/src/lib/aiur/listen_mode_cli.ex" \
-      | sed -n 's/^[[:space:]]*\([a-z_][a-z_]*\):.*/\1/p' \
+      | sed -n 's/^[[:space:]]*\([a-z_][a-z_0-9]*\):.*/\1/p' \
       | sed 's/^/--/; s/_/-/g'
 
     # The offline statistics CLI owns its arguments in argparse declarations.
@@ -67,6 +68,9 @@ source_flags="$(
 
     sed -n 's/^  @usage "\(.*\)"$/\1/p' "$repo_root/src/lib/aiur/pr_merge_cli.ex" \
       | grep -oE -- '--[a-z][a-z0-9-]*'
+
+    # Gateway proof options are validated by the TypeScript launcher.
+    sed -n '/^const valueFlags = /p' "$repo_root/packaging/npm/aiur-cli/libexec/proof/main.ts"
 
     # Alerts also validates transported argv in its control client.
     sed -n '/^  defp parse(\[/p' "$repo_root/src/lib/aiur/alerts_cli.ex"
@@ -117,6 +121,13 @@ prose_flags="$(cat "${cli_reference_pages[@]}" | grep -oE -- '--[a-z][a-z0-9-]*'
 prose_commands="$(cat "${cli_reference_pages[@]}" | grep -oE -- 'aiur[[:space:]]+[a-z][a-z-]*' | sed 's/^aiur[[:space:]]*//' | sort -u)"
 prose_dev_commands="$(cat "${cli_reference_pages[@]}" | grep -oE -- 'scripts/aiurdev[[:space:]]+[a-z][a-z-]*' | sed 's|^scripts/aiurdev[[:space:]]*||' | sort -u)"
 
+# `executor say` is nested under the executor command handler. Its short token
+# must not be treated as a top-level `aiur say` command by the generic census.
+if grep -q '^    say) cmd_executor_say ' "$executor_thread"; then
+  source_word_commands="$(printf '%s\n' "$source_word_commands" | sed '/^say$/d')"
+  source_prose_commands="$source_word_commands"
+fi
+
 compare_source_to_docs() {
   local kind="$1" source="$2" documented="$3" missing stale
 
@@ -158,6 +169,20 @@ compare_dev_commands_to_docs rendered-dev-command "$source_dev_commands" "$sourc
 compare_source_to_docs prose-flag "$source_flag_tokens" "$prose_flags"
 compare_source_to_docs prose-command "$source_prose_commands" "$prose_commands"
 compare_dev_commands_to_docs prose-dev-command "$source_dev_commands" "$source_word_commands" "$prose_dev_commands"
+
+# `executor say` is a nested command, so it cannot be compared to the
+# top-level `aiur <command>` table census above. Keep its full public syntax
+# tied to both the launcher parser and the visible CLI reference.
+if grep -q '^    say) cmd_executor_say ' "$executor_thread"; then
+  if ! grep -Eq 'aiur executor say[[:space:]]+[^|`[:space:]]' "${cli_reference_pages[@]}"; then
+    echo 'missing CLI rendered-command marker: executor say' >&2
+    fail=1
+  fi
+  if ! grep -Eq 'aiur executor say[[:space:]]+[^`[:space:]]' "${cli_reference_pages[@]}"; then
+    echo 'missing CLI prose-command marker: executor say' >&2
+    fail=1
+  fi
+fi
 
 while IFS= read -r command; do
   [ -n "$command" ] || continue

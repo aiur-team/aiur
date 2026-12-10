@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Chat and composer — aiur-style</title>
+  <script src="../dist/init/theme-init.js" data-default="dark"></script>
+  <link rel="stylesheet" href="../dist/fonts.css"><link rel="stylesheet" href="../dist/aiur-style.css"><link rel="stylesheet" href="component.css">
+  <script type="module" src="component.js"></script>
+</head>
+<body><a href="components.html">Components</a><main id="chat"><h1>Chat and composer</h1>
+<ol class="aiur-chat">
+  <li class="aiur-chat__message" data-role="system"><p class="aiur-chat__text">Session started · 18:00</p></li>
+  <li class="aiur-chat__message" data-role="agent"><span><span class="aiur-chat__author">Agent #8326</span> <span class="aiur-chat__time">18:02</span></span><p class="aiur-chat__text">The library now ships chips, cards, tables and meters. Which surface should adopt next?</p></li>
+  <li class="aiur-chat__message" data-role="operator"><span><span class="aiur-chat__author">You</span> <span class="aiur-chat__time">18:04</span></span><p class="aiur-chat__text">Start with the dashboard chips.</p></li>
+</ol>
+<div class="aiur-composer">
+  <textarea class="aiur-composer__input" rows="1" aria-label="Message the agent" placeholder="Message the agent"></textarea>
+  <button type="button" class="aiur-button aiur-button--sm">Send</button>
+</div>
+</main></body>
+</html>

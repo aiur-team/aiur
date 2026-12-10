@@ -3,6 +3,47 @@ pageClass: cli-reference
 ---
 # CLI decisions and Executor events
 
+## Find, create, or update a ticket
+
+Run `aiur ticket find proposal.json` on the target project. Requests require
+`title` and accept `body`, `paths`, and `labels`. Pass `-` to read up to 45,000
+bytes of JSON from standard input.
+
+Without an explicit disposition, proposals with acceptance criteria and a
+feature or epic link get the instance's `todo` label. Other proposals get
+`needs-triage` and the instance's parked label. See [native intake](/apis/github-agent-cache#agent-issue-intake) for link formats.
+
+On a multi-project gateway, use `--project owner/repo` to select the target
+repository for the proposal. Matching still searches across gateway projects.
+
+Find returns matches and a receipt valid for five minutes. Matches come from cached open
+and recently closed ticket evidence with repository, issue number, labels, work state,
+gateway, and PR where known. Review the matches before writing.
+
+Use the same proposal and receipt for a write.
+
+`aiur ticket consolidate <id> <id> --reason <text> [--into <id>] [--json]` folds a confirmed true duplicate into one surviving ticket (daemon required). Running it is the confirmation: overlap review never closes a ticket itself, and partial overlap ("extend #X") should not be consolidated.
+
+Without `--into`, the ticket with an open PR survives, then the one already being worked, then the lower number. The survivor gets a comment with the duplicate's requirements, links to its comments and PRs, and the IDs of its Commands, and takes over its `blocked_by` edges in both directions.
+
+The duplicate is then closed as a duplicate of the survivor and labelled cancelled; its PRs stay open for you to close or reuse. A failed step stops the run, so fix the cause and run it again.
+
+The validation, recovery and survivor rules above apply to the commands below.
+
+| Syntax | Default or important interaction | Runnable example |
+| --- | --- | --- |
+| `aiur ticket find <request.json or ->` | Preview matching tickets and obtain a receipt. | `aiur ticket find proposal.json` |
+| `aiur ticket create <request.json or ->` | Create a reviewed proposal and store the reason. | `aiur ticket create proposal.json` |
+| `aiur ticket update <request.json or ->` | Append the linked evidence to a selected match. | `aiur ticket update proposal.json` |
+
+Set `target` to an object with `repository` and `number` to update a match.
+To create distinct work when matches exist, set `reason` to explain the
+difference. With no matches, Aiur records “no match.”
+
+An expired receipt or changed match set returns the current matches and asks
+for another review. Unavailable cached issue evidence refuses writes. The CLI exits
+65 on an intake refusal and prints the error and review as JSON.
+
 ## Decisions, Executor events, and findings
 `aiur ticket estimate <id> [<hours> | --clear] [--reason <text>] [--by <who>] [--json]` shows the default, override and last 20 changes, or sets/clears an override.
 
@@ -22,6 +63,7 @@ Reopen posts the reason on the issue and raises a `ticket.<id>.agent.attention.r
 | --- | --- | --- |
 | `aiur ticket estimate <id> [<hours> or --clear] [--reason <text>] [--by <who>] [--json]` | Show, set or clear durable estimate overrides; writes require a reason. See the validation and recovery details above. | `aiur ticket estimate 2412 7 --reason "Three design rounds"` |
 | `aiur ticket reopen <id> --reason <text> [--state todo or rework] [--json]` | Reopens a closed ticket, restores its queue marker and Build Order graph edges, and alerts the Executor. Refuses an open ticket or one never in a Build Order. | `aiur ticket reopen 12 --reason "Premise changed"` |
+| `aiur ticket consolidate <id> <id> --reason <text> [--into <id>] [--json]` | Folds a true duplicate into the surviving ticket and closes it. See the details above. | `aiur ticket consolidate 12 15 --reason "Same export change"` |
 | `aiur ask "Title"` | Deprecated alias for `aiur command request`: raises a human-directed Executor Command (daemon required). Add `--body` or `--body-file`, `--urgency low\|normal\|high`, and `--blocking` as needed. | `aiur ask "Approve production cutover" --blocking --urgency high` |
 | `aiur ask "Title" --body "Context"` | Stores supporting Markdown as the Command’s long context. | `aiur ask "Approve production cutover" --body "Production freeze ends today."` |
 | `aiur ask "Title" --body-file request.md` | Reads the supporting body from a UTF-8 file. | `aiur ask "Approve production cutover" --body-file request.md` |
@@ -74,6 +116,11 @@ Reopen posts the reason on the issue and raises a `ticket.<id>.agent.attention.r
 | `aiur executor-moot DECISION-ID --rationale "Why"` | Optional. Records why the Executor retired the Command in the moot event. | `aiur executor-moot dec_123 --expected-version 1 --reason-class ticket_closed --rationale "Shipped in #2073"` |
 | `aiur executor-moot DECISION-ID --executor-id exec-1` | Optional attribution for the Executor retiring the Command. It must not be empty when present. | `aiur executor-moot dec_123 --expected-version 1 --reason-class ticket_closed --executor-id exec-1` |
 
+With a read-only Command journal, `aiur commands --filter open --json` lists
+recoverable open Commands. The list and count sources report `partial: true` and
+include `retained_store_partial` and `run_aiur_commands_repair` in `reasons`.
+After five minutes, Aiur raises one attention directing the operator to repair.
+
 `aiur ask` creates `dec_`-prefixed Command IDs instead of `ask_` IDs.
 It keeps the old non-blocking default; add `--blocking` to hold dispatch.
 New requests never fall back to the legacy file store when the daemon is down.
@@ -81,7 +128,7 @@ New requests never fall back to the legacy file store when the daemon is down.
 `aiur ask --list` is an alias for `aiur asks`; JSON output contains only legacy
 rows, while plain output points to `aiur commands`. Legacy `ask_` history remains
 readable and is not migrated. Prefer `aiur command request` for new scripts;
-its default is blocking.
+its default is blocking. Pass `--non-blocking` to open the Command without holding dispatch.
 
 Successful Executor answers, escalations, moots, and supersedes also record an acknowledgement. A failed acknowledgement write is logged without changing the action’s result. Reading a Command or receiving an Executor wake does not acknowledge it. Acknowledging after escalation remains audit evidence and does not change routing.
 
@@ -138,23 +185,25 @@ A stopped daemon is reported separately with the command needed to start it; a l
 | `aiur listen --topic '<pattern>'` | Accepts any `executor.*` pattern, a reviewed Executor binding, a pattern whose every match is inside one reviewed binding (such as `ticket.3028.agent.attention.*`), or `ticket.<id>.#` for a numeric id. `ticket.<id>.#` is always accepted and matches every topic for that ticket, including topics outside the reviewed bindings. Other patterns are refused with the allowed bindings listed. | `aiur listen --topic 'ticket.3028.#'` |
 | `aiur executor-listen` | Deprecated alias for `aiur listen`, retained for one release. | `aiur executor-listen --ticket 3028` |
 | `aiur executor-wait` | Returns immediately when durable Executor wake records are pending; otherwise blocks for up to 300 seconds. Exit `0` covers both outcomes that lose nothing: wakes were returned and acknowledged, or the wait timed out quietly having consumed nothing. It auto-claims the wake stream when nobody holds it, and the shared cursor advances only for the owner. Before it waits, it also returns a wake for every open blocking decision older than 15 minutes that no wake surfaced in the last 15 minutes, even when no event backs it; plain mode shows `decision=<id> gates=<n> escalation=<created\|rewake\|backstop>`. | `aiur executor-wait` |
-| `aiur executor-wait --timeout 60 --json` | Sets the positive timeout in seconds and emits the wake batch as JSON, alongside this consumer's `role` and a `status` of `woken`, `timeout` or `error`. Non-Executor wakes contain validated IDs and typed flags, never source free text, except an `operator-decision` wake: its sanitized `question` and `recommendation` are listed in `untrusted_fields`. Answered-Command wakes are described under [`executor-wait` outcomes](#executor-wait-outcomes). | `aiur executor-wait --timeout 60 --json` |
+| `aiur executor-wait --timeout 60 --json` | Sets the positive timeout in seconds and emits the wake batch as JSON, alongside this consumer's `role` and a `status` of `woken`, `timeout` or `error`. Wakes identify sanitized text in `untrusted_fields`, including an `operator-decision` wake's `question` and `recommendation` and a `system.host.alert` wake's `message`. Answered-Command wakes are described under [`executor-wait` outcomes](#executor-wait-outcomes). | `aiur executor-wait --timeout 60 --json` |
 | `aiur executor-wait --as agent-b` | Names the consumer explicitly instead of using `AIUR_EXECUTOR_ID` or the derived host identity. Refused by a live owner, it reads the same records as an observer and does not advance the cursor. An owning `executor-wait` also records its harness session (`CLAUDE_CODE_SESSION_ID` or `CODEX_THREAD_ID`) on the claim; a subagent (`CLAUDE_CODE_CHILD_SESSION`) and observers never do. `--session-id <uuid> [--harness claude|codex]` records that session explicitly instead and refuses an invalid UUID. | `aiur executor-wait --as agent-b` |
 | `aiur executor-wait --session-id <uuid> [--harness NAME]` | Overrides the detected session when this consumer owns the claim. The harness defaults to `claude`; invalid UUIDs are refused. | `aiur executor-wait --session-id 12345678-1234-1234-1234-123456789abc --harness codex` |
 | `aiur executor-wait --defer-ack --json` | Returns a batch with `ack: "deferred"` and its `max_wake_id` without moving the cursor. The same batch is returned again until a later call acknowledges through its id. | `aiur executor-wait --defer-ack --json` |
 | `aiur executor-wait --ack-through 44 --defer-ack` | Acknowledges as owner through wake 44 before waiting. Ids already at or below the cursor are accepted even if trimmed; an id beyond the journal returns `journal_reset`. | `aiur executor-wait --ack-through 44 --defer-ack` |
-| `aiur --instance all executor-wait --as fleet-executor --json` | One remote Executor waits concurrently on every registered instance. It returns the first delivered wakes, tags each record with its instance, and keeps a separate deferred-ack cursor per instance under `~/.aiur/remote-state/`. Remote waits cap at 600 seconds; `--as` is required. | `aiur --instance all executor-wait --timeout 60 --as fleet-executor --json` |
+| `aiur --instance all executor-wait --as fleet-executor --json` | One remote Executor waits concurrently on every registered instance. It returns the first delivered wakes, tags each record with its instance, and keeps a separate deferred-ack cursor per instance under `~/.aiur/remote-state/`. Remote waits cap at 600 seconds; `--as` is required. `--gateway all` is the same. Neither includes this machine's own daemon, so run a local `executor-wait` beside it. | `aiur --instance all executor-wait --timeout 60 --as fleet-executor --json` |
 | `aiur --instance nuc executor-wait --as fleet-executor --json` | Waits on one named remote instance using the same per-instance cursor and deferred acknowledgement behavior. | `aiur --instance nuc executor-wait --as fleet-executor --json` |
 | `aiur executor-fast-forward <wake-id>` | Explicitly acknowledges an exact durable wake prefix that this Executor demonstrably covered by another complete means. It acquires the owner lease, refuses a live peer owner, rejects an absent or future id, reports before/through/acknowledged/pending counts, and preserves newer wakes. This is recovery, not the normal consumption loop. | `aiur executor-fast-forward 2832 --as agent-a` |
 | `aiur executor-roster` | Lists every Executor consumer with the evidence behind its state: role, host, pid, `claimed_at`, `last_renewed_at`, `last_acknowledged_at`, `pending_count`, cursor position, and whether the cursor moved since the previous observation. | `aiur executor-roster --json` |
 | `aiur executor-attach --check [--json]` | Local-only, read-only checks for listener, binding, private credential files, harness hooks, hook age, transcript readability and format drift. Each row reports `ok`, `fail` or `unknown` with guidance. JSON emits an array of `{check, status, detail, observed_at}`. Exit 0 requires every check to be `ok`; otherwise exit 1. Requires the daemon. | `aiur executor-attach --check --json` |
 | `aiur executor-attach --harness claude\|codex [--takeover] [--print-config]` | Attaches an Executor binding to this instance. Requires a running dashboard listener. Claude installs hooks at the Git repository root (or current directory outside Git); `--print-config` prints them instead. Codex always prints config for interactive trust. A live binding refuses replacement (exit 75); `--takeover` names the superseded binding. | `aiur executor-attach --harness claude` |
 | `aiur executor-detach` | Ends the binding if needed, rotates its hook token, and removes marked Claude hooks at the Git repository root (or current directory outside Git). Cleanup also runs after SessionEnd and without a binding. | `aiur executor-detach` |
-| `aiur executor-session [--json]` | Shows the public hook binding, liveness, last hook age, `observed_at`, `age_ms`, `freshness`, rejected foreign-session/not-attached counts, and `transcript_rejection` (null for no rejection, `unknown` when capture status is unavailable). Counts come from hook ingestion; when ingestion is unavailable, `recording?` is false and counts are null. Before the first hook, age is null and freshness unknown. The previous wake-stream harness handle is retained under `harness_session`. | `aiur executor-session --json` |
+| `aiur executor-session [--json]` | Shows the public hook binding, liveness, last hook age, `observed_at`, `age_ms`, `freshness`, rejected foreign-session/not-attached counts, `transcript_rejection` (null for no rejection, `unknown` when capture status is unavailable), and `read_capability` (`harness`, `cli_version`, `status`, `reason`, `tested_range`, `observed_at`). Counts come from hook ingestion; when ingestion is unavailable, `recording?` is false and counts are null. Before the first hook, age is null and freshness unknown. The previous wake-stream harness handle is retained under `harness_session`. | `aiur executor-session --json` |
 | `aiur executor-claim` | Claims the wake stream. Refused when a live, renewing owner holds it; the refusal names that owner so a takeover is an operator decision, never a silent steal. | `aiur executor-claim --as agent-a` |
 | `aiur executor-release` | Gives up this consumer's claim so a successor can take over immediately. | `aiur executor-release --as agent-a` |
 | `aiur executor-revoke <consumer-id>` | Operator-only revoke of the named live owner. Requires the owner's id, read from the roster first. | `aiur executor-revoke agent-a` |
 | `aiur executor-emit executor.note --payload '{"text":"ready"}'` | Publishes JSON on a nonempty `executor.` topic or the exact `system.newsletter.ready` topic. Empty segments and other topics are rejected. | `aiur executor-emit executor.note --payload '{"text":"ready"}'` |
+| `aiur executor say "The screenshot is ready" --attach ./screen.png` | Adds an explicit Executor reply to the operator↔Executor thread. The optional local image, audio or video file is copied into Aiur's safe media store; the durable thread entry carries an opaque media ID. | `aiur executor say "The screenshot is ready" --attach ./screen.png` |
+| `aiur notify <review_ready\|live\|stalled\|info> <text> [--ticket <N>] [--url <URL>]` | Publishes `operator.notify.<kind>` with `{title, body, ticket, url, created_at}` for a host app to push to the operator's devices. The text is the body; the title names the kind and ticket. With [`events.export.enabled`](/reference/configuration-daemon#events) it reaches events-feed subscribers and outbound webhooks. `POST /api/v1/operator/notify` with a write client token and `{kind, text, ticket?, url?}` does the same and answers 202 with the event id. Aiur sends `stalled` itself when a ticket's agent or the dispatch cycle starts stalling, once per stall. | `aiur notify review_ready "PR is green" --ticket 645 --url https://github.com/o/r/pull/1` |
 | `aiur executor-subscribe 'executor.#'` | Adds a persistent Executor event binding. Bindings accept `executor.*` and reviewed ticket/system patterns only; broader wildcards are rejected. | `aiur executor-subscribe 'executor.#'` |
 | `aiur executor-unsubscribe 'executor.#'` | Removes that exact persistent binding. | `aiur executor-unsubscribe 'executor.#'` |
 | `aiur executor-subscriptions` | Lists persistent Executor event bindings. | `aiur executor-subscriptions` |
@@ -168,6 +217,10 @@ A stopped daemon is reported separately with the command needed to start it; a l
 The [Executor hook generator](/concepts/executor#generated-hook-settings) includes
 delivery hooks and preserves user handlers; Claude installs locally and Codex
 prints configuration for an explicit merge and trust review.
+
+| Syntax | Behavior | Runnable example |
+| --- | --- | --- |
+| `aiur command request <question> --non-blocking` | Opens a human-directed Command while dispatch continues. | `aiur command request "Capture the gateway card" --non-blocking` |
 
 ### Pending Commands (`--after`)
 
@@ -198,6 +251,14 @@ again at publication.
 
 ### `executor-wait` outcomes
 
+A new non-blocking agent Command produces one `ticket.<N>.agent.command.requested`
+wake with `blocking: false` and a `decision_id` for `aiur commands <decision_id> --json`.
+Plain mode shows `decision=<id> blocking=false`.
+
+Each Command has its own wake, including when the same ticket has a blocking Command.
+The escalation ladder only revisits blocking Commands. Non-blocking Commands
+raised by the Executor do not generate request wakes.
+
 Executor-originated Command answers produce `executor.decision.answered` wakes
 with `topic_class: "executor.decision"`, `action: "answered"` and `decision_id`. Each also carries:
 
@@ -211,9 +272,9 @@ answers published while the listener was stopped.
 
 A quiet timeout is a **successful empty result**, not a failure: nothing was pending, so nothing was consumed and nothing was lost. Plain mode prints `NO-WAKES role=<role> timeout_ms=<ms> nothing pending, nothing consumed`; `--json` returns `{"status":"timeout","role":...,"records":[]}`. Both exit `0`.
 
-Under `--json` every outcome carries a `status`: `woken` for a returned batch, `timeout` for a quiet wait, `superseded` when a newer deferred wait replaces this consumer's blocked wait, or `error` for a failure. Deferred batches also include `ack: "deferred"` and `max_wake_id`. Branch on `status` rather than on the presence of `records`.
+Under `--json`, daemon responses carry a `status`: `woken` for a returned batch, `timeout` for a quiet wait, `superseded` when a newer deferred wait replaces this consumer's blocked wait, or `error` for a failure. Deferred batches also include `ack: "deferred"` and `max_wake_id`. Branch on `status` rather than on the presence of `records`.
 
-Every nonzero exit names the stage that failed — `claim`, `wait` or `acknowledge` — on stderr, and as a `status: "error"` envelope with that `stage` under `--json`.
+Daemon-side failures name the `claim`, `wait` or `acknowledge` stage on stderr and in the `--json` error envelope.
 
 | Exit | Meaning |
 | --- | --- |
@@ -244,11 +305,16 @@ A stalled consumer still holds a claim and still renews its lease, so a presence
 
 | State | Meaning |
 | --- | --- |
-| `active` | Positive evidence of consumption: it acknowledged inside the stall window, or the shared cursor moved since the previous observation. |
+| `active` | Positive evidence of consumption: it acknowledged inside the stall window, or the consumer’s own acknowledgement count rose since the previous observation. |
 | `idle` | Lease live, nothing pending, cursor legitimately still. |
 | `stalled` | Lease renewing, but acknowledgements are frozen while `pending_count` grows. The "backgrounded stuck" case. |
 | `expired` | Lease lapsed. A successor may take over with no operator action. |
 | `unknown` | The evidence needed to decide is missing. Never reported as `active`. |
+
+With wakes pending, `status`, `agents`, `watch`, and `alerts` give the owner a
+stderr hint after five minutes without acknowledgement. Export
+`AIUR_EXECUTOR_ID` with the id you used for `executor-wait --as` when you
+use a custom or remote identity.
 
 Multiple executors are a supported configuration, so a healthy peer is listed plainly and is not a fault. An agent reports what it finds and recommends; it never revokes a live peer's claim on its own.
 
@@ -308,6 +374,23 @@ entries beyond the 400 ms poll interval.
 
 If capture is busy with a large backfill or unavailable, `executor-session`
 retains the hook-derived binding and age and reports `transcript_rejection: "unknown"`.
+
+### Executor session JSON
+
+`aiur executor-session --json` includes the shared Executor snapshot and retains
+the top-level binding fields and recording diagnostics. The snapshot includes
+`attached`, `binding`, `harness_state`, `read_capability`, `background_agents`,
+`blockers`, `wakes`, `roster`, and `observed_at`.
+
+The wake-stream `harness_session.config_dir` records the profile in use when
+`executor-wait` registers the session. It comes from `CLAUDE_CONFIG_DIR` for
+Claude Code or `CODEX_HOME` for Codex, and is null when the profile is unset.
+
+The binding and harness state report their own hook age and freshness. Failed
+or timed-out snapshot reads return `"unavailable"` for the affected field.
+Background agents return
+`{"status":"ok","agents":[…]}` or `{"status":"unsupported","reason":…}`. Blockers
+include per-source availability alongside the items read successfully.
 
 `executor-session --json` includes `transcript_format`: generation totals by record
 class (`mapped`, `ignored_known`, `unknown`) and version (`tested`, `untested`,

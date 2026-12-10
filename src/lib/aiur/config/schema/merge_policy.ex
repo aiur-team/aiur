@@ -3,6 +3,7 @@ defmodule Aiur.Config.Schema.MergePolicy do
 
   use Ecto.Schema
   import Ecto.Changeset
+  alias Aiur.Config.Schema.{LocalMergeQueue, ReviewPolicy}
 
   defmodule MainWatch do
     @moduledoc false
@@ -79,19 +80,28 @@ defmodule Aiur.Config.Schema.MergePolicy do
     # @config-reference config-merge-policy-00 merge_policy.attribution_scan
     # @config-detail merge_policy.attribution_scan | boolean | false | Enables the premerge AI-attribution scan of the PR title and body. |
     field(:attribution_scan, :boolean, default: false)
+    # @config-reference config-merge-policy-00 merge_policy.review_policy
+    # credo:disable-for-next-line Credo.Check.Readability.MaxLineLength
+    # @config-detail merge_policy.review_policy | map | unset | Repository review mode, basis, automatic approval classes, and ticket overrides; `reviewer` (`human` or `agent`), `agent_review_fix_up_to_priority` (default 2) and `always_human_paths` select agent review. |
+    field(:review_policy, :map)
+    # @config-reference config-merge-policy-00 merge_policy.local_queue
+    # @config-detail merge_policy.local_queue | map | unset | Enables daemon-managed local merge gates, optional PR label lanes, and an optional post-merge publish command. Requires ci: external. |
+    field(:local_queue, :map)
     embeds_one(:main_watch, MainWatch, on_replace: :update, defaults_to_struct: true)
   end
 
   @spec changeset(%__MODULE__{}, map()) :: Ecto.Changeset.t()
   def changeset(schema, attrs) do
     schema
-    |> cast(attrs, [:ci, :local_tests, :full_ci_labels, :full_ci_paths, :premerge_checks, :attribution_scan], empty_values: [])
+    |> cast(attrs, [:ci, :local_tests, :full_ci_labels, :full_ci_paths, :premerge_checks, :attribution_scan, :review_policy, :local_queue], empty_values: [])
     |> validate_inclusion(:ci, ["wait", "external"], message: "must be one of: wait, external")
     |> validate_inclusion(:local_tests, ["all", "partial", "none"], message: "must be one of: all, partial, none")
     |> validate_change(:full_ci_labels, &validate_string_list/2)
     |> validate_change(:full_ci_paths, &validate_string_list/2)
     |> validate_change(:premerge_checks, &validate_string_list/2)
+    |> validate_change(:review_policy, &ReviewPolicy.validate/2)
     |> cast_embed(:main_watch, with: &MainWatch.changeset/2)
+    |> LocalMergeQueue.validate()
     |> validate_fixer_label()
   end
 

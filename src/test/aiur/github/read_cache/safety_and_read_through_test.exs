@@ -72,6 +72,14 @@ defmodule Aiur.GitHub.ReadCache.SafetyAndReadThroughTest do
       assert {:cache, :repo_config, 300_000} = Policy.classify(request)
     end
 
+    test "a merge decision fetches current branch rules even with a populated cache" do
+      request = rest("https://api.github.com/repos/aiur-team/aiur/branches/main/protection") |> Map.put(:caller, "ci_required_checks")
+      assert {:ok, %{status: 200, body: %{"required" => false}}} = ReadCache.through(request, fn -> {:ok, %{status: 200, body: %{"required" => false}}} end)
+
+      decision = Map.put(request, :freshness, :decision)
+      assert {:ok, %{status: 200, body: %{"required" => true}}} = ReadCache.through(decision, fn -> {:ok, %{status: 200, body: %{"required" => true}}} end)
+    end
+
     test "does not cache review state or merge gating" do
       for selection <- ["reviewDecision", "mergeStateStatus", "mergeable", "reviewThreads(first: 10) { nodes { id } }"] do
         request = graphql("issue_relationships", "query Q { repository(owner: $o, name: $n) { #{selection} } }")

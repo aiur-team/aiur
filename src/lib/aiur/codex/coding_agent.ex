@@ -19,10 +19,12 @@ defmodule Aiur.Codex.CodingAgent do
     SessionLifecycle,
     StartupFailure,
     TurnEvents,
-    TurnLoop
+    TurnLoop,
+    TurnOverrides
   }
 
   alias Aiur.Config
+  alias Aiur.Harness.NativeFork
 
   @doc false
   @spec restore_handoff_session(map(), Aiur.Issue.t(), GenServer.server()) :: map()
@@ -137,11 +139,11 @@ defmodule Aiur.Codex.CodingAgent do
       )
 
       with {:ok, session_policies} <- session_policies(expanded_workspace, worker_host),
-           {:ok, thread_id, resumed?, supports_account_reads?} <-
+           {:ok, thread_id, resumed?, supports_account_reads?, reported_service_tier} <-
              Handshake.establish_with_rate_limits(
                port,
                expanded_workspace,
-               session_policies,
+               Map.merge(session_policies, %{model: model, effort: effort}),
                resume_thread_id,
                handshake_opts
              ),
@@ -158,10 +160,15 @@ defmodule Aiur.Codex.CodingAgent do
            turn_sandbox_policy: session_policies.turn_sandbox_policy,
            thread_id: thread_id,
            resumed: resumed?,
+           fork_config_dir: NativeFork.config_dir(:codex, Keyword.get(opts, :env, [])),
            workspace: expanded_workspace,
            containment: containment,
            worker_host: worker_host,
            model: model,
+           effort: effort,
+           # The tier the thread runs on: the app-server's report wins, because
+           # a resumed thread keeps the tier it was started with.
+           service_tier: reported_service_tier || Map.get(session_policies, :service_tier),
            account_generation_notification_handler: notification_handler,
            provider_turn_store: provider_turn_store,
            clock: Keyword.get(opts, :clock, &DateTime.utc_now/0),
@@ -257,12 +264,21 @@ defmodule Aiur.Codex.CodingAgent do
   @impl Aiur.CodingAgent.Backend
   def normalize_event(event), do: EventNormalizer.normalize_event(event)
 
+  @impl Aiur.CodingAgent.Backend
+  def fork_capability, do: :native
+
+  @impl Aiur.CodingAgent.Backend
+  def fork_session(session, request), do: NativeFork.run(:codex, session, request)
+
   defp session_policies(workspace, nil), do: Config.codex_runtime_settings(workspace)
   defp session_policies(workspace, worker_host) when is_binary(worker_host), do: Config.codex_runtime_settings(workspace, remote: true)
 
   @impl Aiur.AppServer.Adapter
   @doc false
   def start_turn(session, prompt, issue), do: Handshake.start_turn(session, prompt, issue)
+  @impl Aiur.AppServer.Adapter
+  @doc false
+  def turn_effort(session, issue), do: TurnOverrides.effort(session, issue)
   @impl Aiur.AppServer.Adapter
   @doc false
   def backend_label, do: "Codex"

@@ -64,7 +64,8 @@ defmodule Aiur.Orchestrator.SpendCap.StoreTest do
 
     await_effect_tasks(3)
     assert {:ok, %{"effects" => %{"tracker_transition" => "completed"}}} = Store.get(store, "5693")
-    assert :ok = Store.delete(store, "5693")
+    assert Store.delete(store, "5693") == {:error, :spend_cap_exhausted}
+    assert Store.admission(store, identity) == {:skip, :spend_cap_exhausted}
   end
 
   test "usage aggregate updates enforce a cap that was configured below the threshold", %{dir: dir} do
@@ -204,7 +205,7 @@ defmodule Aiur.Orchestrator.SpendCap.StoreTest do
 
   test "a future checkpoint version fails closed without discarding the file", %{dir: dir} do
     path = Path.join(dir, "ticket-spend-caps.json")
-    File.write!(path, Jason.encode!(%{"version" => 2, "repository" => "its-everdred/aiur", "records" => []}))
+    File.write!(path, Jason.encode!(%{"version" => 3, "repository" => "its-everdred/aiur", "records" => []}))
 
     {:ok, store} =
       start_supervised({Store, name: nil, table: nil, state_dir: dir, repository: "its-everdred/aiur", subscribe_fun: fn -> :ok end})

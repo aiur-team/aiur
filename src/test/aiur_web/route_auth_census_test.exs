@@ -22,9 +22,14 @@ defmodule AiurWeb.RouteAuthCensusTest do
     :supervisor_auth,
     :executor_hook_auth,
     :executor_hook_delivery_auth,
+    :executor_thread_read,
+    :executor_thread_write,
     :github_webhook,
+    :gateway_webhook_relay,
     :gateway_summary,
-    :gateway_write
+    :gateway_write,
+    :ticket_detail_auth,
+    :ticket_detail_media_auth
   ]
   @intentionally_public [{:get, "/healthz"}, {:get, "/readyz"}, {:get, "/api/v1/gateway/hello"}, {:*, "/api/v1/gateway/hello"}, {:post, "/api/v1/gateway/enroll"}]
   @audited_sockets %{

@@ -4,17 +4,18 @@ defmodule Aiur.Ownership.CLI do
 
   Both verbs return an exit code (0, 64 refusal, 75 outcome unknown). Everything they touch is an
   injectable option (`:read_fun`, `:transfer_fun`, `:liveness_fun`, `:identity_fun`, `:open_pr_fun`,
-  `:disable_fun`, `:repo`, `:now`) so the tests never reach GitHub or the store.
+  `:disable_fun`, `:hold_fun`, `:repo`, `:now`) so the tests never reach GitHub or the store.
 
   A transfer to a peer needs the peer's `daemon_key` and project list from `PeerState` (`:peer_fun`); a
   fresh list that lacks the repo refuses (64), an unknown or stale one warns and writes.
   """
 
   alias Aiur.Gateway.Identity, as: GatewayIdentity
+  alias Aiur.Gateway.Registry
   alias Aiur.GitHub.Config, as: GitHubConfig
   alias Aiur.GitHub.LandingWithdrawal
   alias Aiur.Orchestrator.ReworkGate
-  alias Aiur.Ownership.{Delegation, GitHubRef, Liveness, PeerState}
+  alias Aiur.Ownership.{Delegation, GitHubRef, LabelHold, Lease, Liveness, PeerState}
 
   @ticket ~r/\A(pr-)?[1-9][0-9]{0,9}\z/
 
@@ -36,6 +37,7 @@ defmodule Aiur.Ownership.CLI do
   def assign(opts) do
     with {:ok, ticket} <- ticket(opts),
          {:ok, note} <- note(opts),
+         :ok <- remember_peer_observation(opts),
          {:ok, target} <- target(opts),
          {:ok, observed} <- read_or_fail(ticket, opts),
          {:ok, record} <- owned(observed, ticket),
@@ -47,13 +49,48 @@ defmodule Aiur.Ownership.CLI do
     end
   end
 
+  # The launcher supplies only the observation it just fetched from the named peer. Resolve the
+  # registry pin locally before writing so caller-provided ids can never create an unpinned peer.
+  defp remember_peer_observation(opts) do
+    with projects when is_list(projects) <- opts[:peer_projects],
+         observed_at when is_binary(observed_at) <- opts[:peer_observed_at],
+         daemon_key when is_binary(daemon_key) <- opts[:peer_daemon_key],
+         {:ok, registry} <- Registry.get(),
+         {name, entry} <- Enum.find(registry.instances, fn {name, _} -> String.downcase(to_string(name)) == String.downcase(opts[:to] || "") end),
+         id when is_binary(id) <- entry["gateway_id"] do
+      case valid_peer_observation?(projects, observed_at, daemon_key) do
+        true -> persist_peer_observation(id, name, entry, projects, observed_at, daemon_key, registry.instances)
+        _invalid -> :ok
+      end
+    else
+      _missing_or_invalid -> :ok
+    end
+  end
+
+  defp persist_peer_observation(id, name, entry, projects, observed_at, daemon_key, instances) do
+    fields = %{name: to_string(name), label: entry["label"], daemon_key: daemon_key, projects: projects, observed_at: observed_at}
+    pinned = Enum.map(instances, fn {_name, item} -> item["gateway_id"] end) |> Enum.filter(&is_binary/1)
+
+    case PeerState.put_peer(id, fields, pinned) do
+      :ok -> :ok
+      {:error, reason} -> {:error, "could not save peer observation: #{inspect(reason)}"}
+    end
+  end
+
+  @spec valid_peer_observation?(list(), binary(), binary()) :: boolean()
+  defp valid_peer_observation?(projects, observed_at, daemon_key) do
+    Regex.match?(~r/\A[A-Za-z0-9_-]{1,64}\z/, daemon_key) and length(projects) <= 500 and
+      Enum.all?(projects, &(is_binary(&1) and String.length(&1) <= 256)) and
+      match?({:ok, %DateTime{}, _}, DateTime.from_iso8601(observed_at))
+  end
+
   # -- owner ---------------------------------------------------------------
 
-  defp show(ticket, %{record: nil}, opts), do: print(opts, base(ticket, "unowned", opts), "##{ticket} has no owner record")
+  defp show(ticket, %{record: nil}, opts), do: show_unheld(ticket, base(ticket, "unowned", opts), "##{ticket} has no owner record", opts)
 
   defp show(ticket, %{record: %{state: "released"} = record}, opts) do
     map = base(ticket, "released", opts) |> Map.merge(%{epoch: record.epoch, reason: record.reason, at: record.at})
-    print(opts, map, "##{ticket} released at epoch #{record.epoch} (#{age_text(record, opts)})")
+    show_unheld(ticket, map, "##{ticket} released at epoch #{record.epoch} (#{age_text(record, opts)})", opts)
   end
 
   defp show(ticket, %{record: record}, opts) do
@@ -64,10 +101,29 @@ defmodule Aiur.Ownership.CLI do
       "##{ticket} owned by #{record.gateway_label} (#{record.gateway_id}) daemon #{record.daemon_key}\n" <>
         "epoch #{record.epoch} (previous #{record.previous_epoch}), #{record.reason} by #{record.actor.kind}:#{record.actor.id}, " <>
         "#{age_text(record, opts)} (#{record.at})\n" <>
-        "liveness: #{liveness_text(liveness)}"
+        "liveness: #{liveness_text(liveness)}\n" <>
+        lease_text(record, opts)
 
+    text = if record.note, do: text <> "\nnote: " <> inspect(record.note), else: text
     print(opts, map, text)
   end
+
+  # Without a live record the dispatch gate decides on the ticket's labels, so show that too.
+  defp show_unheld(ticket, map, text, opts) do
+    identity = fn -> Keyword.get(opts, :identity_fun, &identity/0).() end
+    hold = Keyword.get(opts, :hold_fun, fn ticket -> LabelHold.fetch(ticket, identity.()) end)
+
+    case hold.(ticket) do
+      {:ok, nil} -> print(opts, map, text)
+      {:ok, held} -> print(opts, Map.put(map, :label_hold, LabelHold.describe(held)), text <> "\ndispatch held by " <> LabelHold.describe(held))
+      {:unknown, reason} -> print(opts, Map.put(map, :label_hold, "unknown"), text <> "\nlabel hold unknown: read failed (#{inspect(reason)})")
+    end
+  end
+
+  defp lease_text(%{lease_expires_at: nil}, _opts), do: "lease: none (claimed before leases; renewed on its next heartbeat)"
+
+  defp lease_text(record, opts),
+    do: "lease: #{Lease.status(record, now(opts))}, expires #{record.lease_expires_at} (heartbeat #{record.heartbeat_at})"
 
   # A failed read is never rendered as unowned or zero.
   defp unknown_read(ticket, reason, opts) do
@@ -88,7 +144,10 @@ defmodule Aiur.Ownership.CLI do
       note: record.note,
       actor: record.actor,
       at: record.at,
-      age_ms: age_ms(record, opts)
+      age_ms: age_ms(record, opts),
+      heartbeat_at: record.heartbeat_at,
+      lease_expires_at: record.lease_expires_at,
+      lease: Lease.status(record, now(opts))
     }
   end
 
@@ -134,7 +193,7 @@ defmodule Aiur.Ownership.CLI do
   defp peer_target(to, opts) do
     case Keyword.get(opts, :peer_fun, &PeerState.peer/1).(to) do
       nil ->
-        {:error, "unknown gateway #{inspect(to)}; no project list or daemon key cached for it"}
+        {:error, "unknown gateway #{inspect(to)}; no project list or daemon key cached for it; read it first: aiur gateway status #{to}"}
 
       peer ->
         list = if peer.projects && peer.observed_at, do: %{projects: peer.projects, observed_at: peer.observed_at}

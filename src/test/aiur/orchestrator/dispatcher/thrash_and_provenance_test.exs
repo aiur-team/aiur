@@ -212,7 +212,8 @@ defmodule Aiur.Orchestrator.Dispatcher.ThrashAndProvenanceTest do
             control: %{status: :completed},
             lifecycle_fence: current_fence,
             redispatch_safety: %{workspace_path: "/workspaces/fallback"},
-            rate_limit_fallback_replacement: true
+            rate_limit_fallback_replacement: true,
+            staged_at: DateTime.utc_now()
           }
         }
       }
@@ -221,6 +222,9 @@ defmodule Aiur.Orchestrator.Dispatcher.ThrashAndProvenanceTest do
 
       assert next_state.running[issue.id].lifecycle_fence == current_fence
       assert next_state.running[issue.id].workspace_path == "/workspaces/fallback"
+      # Guard: a started worker must drop the staging marker, or a later lost pid reads as staged.
+      assert is_pid(next_state.running[issue.id].pid)
+      refute Map.has_key?(next_state.running[issue.id], :staged_at)
     end
 
     test "keeps local-only provider transports off configured SSH workers" do

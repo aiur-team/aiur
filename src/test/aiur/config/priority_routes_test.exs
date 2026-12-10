@@ -15,11 +15,21 @@ defmodule Aiur.Config.PriorityRoutesTest do
   alias Aiur.CodingAgent.{Models, RouteCredentials, RouteFailure}
   alias Aiur.Config.RoutingValue
   alias Aiur.Config.Schema.Agent, as: AgentSchema
+  alias Aiur.Usage.PriceTable.{Data, Window}
 
   defp changeset(attrs), do: AgentSchema.changeset(%AgentSchema{}, attrs)
 
   defp priority_errors(priority) do
     changeset(%{"priority" => priority}).errors |> Keyword.get_values(:priority) |> Enum.map(&elem(&1, 0))
+  end
+
+  defp select_for_dispatch(issue, opts) do
+    callbacks = [
+      window_schedule_for: &Data.window_schedule/1,
+      window_classifier: &Window.classify/2
+    ]
+
+    CodingAgent.select_for_dispatch(issue, Keyword.merge(callbacks, opts))
   end
 
   describe "migration: existing configs are untouched" do
@@ -52,6 +62,30 @@ defmodule Aiur.Config.PriorityRoutesTest do
 
       assert ["must not contain duplicate routes"] =
                priority_errors(["openrouter:anthropic/claude-opus-5", "openrouter:anthropic/claude-opus-5"])
+    end
+
+    test "backend@account is accepted when listed in agent.accounts, rejected otherwise" do
+      accounts = %{"claude" => ["default", "everdred"]}
+
+      errors = fn priority, selection ->
+        changeset(%{"priority" => priority, "accounts" => accounts, "account_selection" => selection}).errors
+      end
+
+      assert errors.(["claude@everdred", "codex", "claude@default"], "headroom") == []
+      assert [{:priority, {message, _}}] = errors.(["claude@nobody", "codex"], "headroom")
+      assert message =~ "claude@nobody" and message =~ "not listed in agent.accounts.claude"
+
+      # The account is read only by headroom selection, so any other policy would drop the order silently.
+      assert [{:priority, {message, _}}] = errors.(["claude@everdred", "codex"], "balance")
+      assert message =~ "account_selection: headroom"
+
+      assert [{:priority, {message, _}}] = errors.(["claude:sonnet@everdred"], "headroom")
+      assert message =~ "combines a model with an account"
+
+      assert [{:routing, {message, _}}] = changeset(%{"routing" => %{"3" => "claude@typo"}}).errors
+      assert message =~ "valid only in agent.priority"
+      assert Enum.map(["claude@everdred", "claude:sonnet@x+remote"], &RoutingValue.routing_backend/1) == ["claude", "claude"]
+      assert RoutingValue.routing_account("claude:sonnet@x+remote") == "x"
     end
 
     test "an unknown backend is still rejected" do
@@ -137,7 +171,7 @@ defmodule Aiur.Config.PriorityRoutesTest do
       issue = %Aiur.Issue{identifier: "T-2"}
 
       {:ok, selected} =
-        CodingAgent.select_for_dispatch(issue,
+        select_for_dispatch(issue,
           backends: ["openrouter:anthropic/claude-opus-5"],
           configured_backends: ["openrouter"],
           api_key_fetcher: fn _ -> "key" end,
@@ -167,7 +201,7 @@ defmodule Aiur.Config.PriorityRoutesTest do
       end
 
       {:ok, selected} =
-        CodingAgent.select_for_dispatch(issue,
+        select_for_dispatch(issue,
           backends: ["deepseek", "openrouter:anthropic/claude-opus-5"],
           configured_backends: ["deepseek", "openrouter"],
           api_key_fetcher: fetcher,
@@ -256,7 +290,7 @@ defmodule Aiur.Config.PriorityRoutesTest do
       drop_deepseek = fn routes -> Enum.reject(routes, &(RoutingValue.routing_backend(&1) == "deepseek")) end
 
       {:ok, selected} =
-        CodingAgent.select_for_dispatch(issue,
+        select_for_dispatch(issue,
           backends: ["deepseek", "openrouter:anthropic/claude-opus-5"],
           configured_backends: ["deepseek", "openrouter"],
           api_key_fetcher: fn _ -> "key" end,
@@ -282,10 +316,26 @@ defmodule Aiur.Config.PriorityRoutesTest do
     @off_peak_weekday_now ~U[2026-08-24 12:00:00Z]
     @weekend_off_peak_now ~U[2026-08-29 02:00:00Z]
 
+    test "peak_priced_route? uses injected pricing data and classifier" do
+      assert CodingAgent.peak_priced_route?(
+               "openrouter:anthropic/claude-opus-5",
+               @peak_weekday_now,
+               fn _provider -> nil end,
+               fn _now, _schedule -> :peak end
+             ) == false
+
+      assert CodingAgent.peak_priced_route?(
+               "deepseek",
+               @peak_weekday_now,
+               fn :deepseek -> %{schedule: true} end,
+               fn _now, _schedule -> :peak end
+             )
+    end
+
     defp dispatch_issue(opts) do
       issue = %Aiur.Issue{identifier: "T-9"}
 
-      CodingAgent.select_for_dispatch(
+      select_for_dispatch(
         issue,
         Keyword.merge(
           [
@@ -381,10 +431,6 @@ defmodule Aiur.Config.PriorityRoutesTest do
                  now: @peak_weekday_now,
                  avoid_peak_pricing_reader: unreadable
                )
-    end
-
-    test "peak_priced_route?/2 is false for providers with no windowed schedule" do
-      assert CodingAgent.peak_priced_route?("openrouter:anthropic/claude-opus-5", @peak_weekday_now) == false
     end
   end
 end

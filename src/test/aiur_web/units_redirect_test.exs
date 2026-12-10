@@ -20,6 +20,17 @@ defmodule AiurWeb.UnitsRedirectTest do
     assert get_resp_header(conn, "location") == ["/"]
   end
 
+  test "GET /models redirects permanently home now that the Models page is retired (#8771)" do
+    conn =
+      :get
+      |> dashboard_conn("/models")
+      |> put_req_header("authorization", "Basic " <> Base.encode64("operator:secret"))
+      |> Router.call(Router.init([]))
+
+    assert conn.status == 301
+    assert get_resp_header(conn, "location") == ["/"]
+  end
+
   test "the permanent redirect preserves the raw query and omits an empty question mark" do
     for {path, expected} <- [{"/units?v=1&scope=all", "/?v=1&scope=all"}, {"/units", "/"}] do
       redirected = UnitsRedirectController.legacy(conn(:get, path), %{})

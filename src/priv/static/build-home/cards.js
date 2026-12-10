@@ -115,7 +115,7 @@ export function makeCard(it) {
   if (!it.kb && ((det === 'mini' && it.h > 34) || (det === 'line' && it.h > 3.2 * ctx.L.fs))) el.classList.add('tall');
   const glow = glowHTML(t), sr = srHTML(t, ctx.snap);
   const id = isUnfiled(t) ? '<span title="Not filed yet">—</span>' : '#' + number(t.num, 'num', 'Ticket number unknown');
-  const tip = refText(t) + ' · ' + t.title + (ag ? ' · ' + ag.label : '') + (startUnknown ? ' · start unknown' : '') + (estUnknown ? ' · estimate unknown' : '');
+  const tip = refText(t) + ' · ' + t.title + (ag ? ' · ' + ag.label : '') + (startUnknown ? ' · start unknown' : '') + (estUnknown ? ' · estimate unknown' : '') + (t.dispatch_wait ? ' · ' + t.dispatch_wait : '');
   const bar = pg?.known ? '<span class="bd-bar"><i style="width:' + finite(t.pct, 0, 100) + '%"></i></span>' : '';
   if (det === 'bar') el.innerHTML = glow + '<div class="bd-in" title="' + esc(tip) + '">' + sr + '</div>';
   else if (det === 'line' || det === 'mini') el.innerHTML = glow + '<div class="bd-in" title="' + esc(tip) + '">' + sr + '<span class="bd-dot"></span><span class="bd-id">' + id + '</span>' +
@@ -129,7 +129,8 @@ export function makeCard(it) {
     else if (t.sec === 'now') status = '<div class="bd-status"><span>' + (holdLinkHTML(t) || (ag.cls ? ag.label : '<span data-unknown="state" title="State unknown">' + ag.label + '</span>')) + '</span><span>' + (pg.known ? pg.text : unk('pct', 'Progress unknown')) + '</span></div>' + bar;
     else if (t.sec === 'plan') ({ body, status } = planContent(t, points));
     else status = '<div class="bd-status"><span>Open · not queued</span><span>' + points + ' pts</span></div>';
-    el.innerHTML = glow + '<div class="bd-in"' + (startUnknown || estUnknown ? ' title="' + esc(tip) + '"' : '') + '>' + sr + top + '<div class="bd-title">' + esc(t.title) + '</div>' + body + status + '</div>' + logoHTML(t, det);
+    const wait = t.dispatch_wait ? '<div class="bd-cues"><span class="bd-q" title="' + esc(t.dispatch_wait) + '">' + I.hourglass + ' ' + esc(t.dispatch_wait) + '</span></div>' : '';
+    el.innerHTML = glow + '<div class="bd-in"' + (startUnknown || estUnknown ? ' title="' + esc(tip) + '"' : '') + '>' + sr + top + '<div class="bd-title">' + esc(t.title) + '</div>' + wait + body + status + '</div>' + logoHTML(t, det);
   }
   el.querySelector('.bd-hold')?.addEventListener('click', event => event.stopPropagation());
   el.querySelector('.bd-hold')?.addEventListener('keydown', event => event.stopPropagation());

@@ -16,26 +16,55 @@ defmodule Aiur.Orchestrator.EventTopics do
     PushRouting,
     RestackScheduler,
     ReviewLandingWithdrawal,
-    State
+    StaleVerdictInput,
+    State,
+    TicketInput
   }
 
   alias Aiur.AlertFeed
   alias Aiur.Commands
+  alias Aiur.Orchestrator.Dispatcher.RebaseRework
   alias Aiur.Signal
 
   @spec route(State.t(), map(), keyword()) :: State.t()
   def route(state, event, opts \\ [])
 
+  def route(%State{} = state, %{topic: "ticket." <> rest, source: :github, ticket_input: kind} = event, opts)
+      when kind in [:comment, :description] do
+    case String.split(rest, ".", parts: 2) do
+      [identifier, "issue.commented"] when kind == :comment -> route_ticket_comment(state, identifier, event, opts)
+      [identifier, "issue.body_edited"] when kind == :description -> TicketInput.route(state, identifier, event, opts)
+      _ -> state
+    end
+  end
+
   def route(%State{} = state, %{topic: topic} = event, opts) when is_binary(topic),
     do: route_classified(state, classify_event_topic(topic), event, opts)
 
+  defp route_ticket_comment(state, identifier, event, opts) do
+    # Keep one owner of the transition. CommentWake hands the parked-input case
+    # back to TicketInput when its review gate finds no outstanding findings.
+    if StaleVerdictInput.stale?(state.queue_store, identifier, event) do
+      state
+    else
+      state
+      |> TicketInput.route(identifier, event, Keyword.put(opts, :ticket_input_delivery_only, true))
+      |> CommentWake.maybe_reactivate_on_comment(identifier, "issue comment", event)
+    end
+  end
+
   defp route_classified(state, :nomatch, _event, _opts), do: state
 
-  defp route_classified(state, {:pr_review_comment, identifier}, event, _opts),
-    do:
+  defp route_classified(state, {:pr_review_comment, identifier}, event, _opts) do
+    if StaleVerdictInput.stale?(state.queue_store, identifier, event) do
       state
+    else
+      state
+      |> RebaseRework.review_feedback(identifier, event)
       |> ReviewLandingWithdrawal.changes_requested(identifier, event)
       |> CommentWake.maybe_reactivate_on_comment(identifier, "PR review comment", event)
+    end
+  end
 
   defp route_classified(state, {:issue_commented, identifier}, event, _opts),
     do: CommentWake.maybe_reactivate_on_comment(state, identifier, "issue comment", event)
@@ -54,8 +83,8 @@ defmodule Aiur.Orchestrator.EventTopics do
   defp route_classified(state, {:ci_failed, identifier}, _event, _opts),
     do: CiLifecycle.maybe_resume_for_ci_terminal(state, identifier, :failed)
 
-  defp route_classified(state, {:ci_passed, identifier}, _event, _opts),
-    do: CiLifecycle.maybe_resume_for_ci_terminal(state, identifier, :passed)
+  defp route_classified(state, {:ci_passed, identifier}, _event, opts),
+    do: CiLifecycle.maybe_resume_for_ci_terminal(state, identifier, :passed, opts)
 
   defp route_classified(state, {:pause_request, identifier}, event, _opts),
     do: PushRouting.maybe_pause_on_request(state, identifier, event)
@@ -123,8 +152,7 @@ defmodule Aiur.Orchestrator.EventTopics do
 
   The topic's identifier comes from the `aiur/<id>-<slug>` head branch, which
   says the PR belongs to the ticket but not that it completes it — so the PR
-  body travels with it. Only the body can distinguish `Closes #N` from `Refs
-  #N`, and closing a ticket the PR never claimed to close retires an operator's
+  body travels with it. Closing a ticket the PR never claimed to close retires an operator's
   open acceptance checklist (#2609).
   """
   @spec pr_merged_opts(map()) :: keyword()
@@ -134,9 +162,12 @@ defmodule Aiur.Orchestrator.EventTopics do
     opts = [
       merged_by_login: get_in(pr, ["merged_by", "login"]),
       pr_body: Map.get(pr, "body"),
+      post_deploy_checks: Map.get(event, :post_deploy_checks),
       commit_messages: Map.get(pr, "commit_messages", []),
       pr_url: Map.get(pr, "html_url"),
       repository: Map.get(event, :repository) || get_in(pr, ["base", "repo", "full_name"]),
+      base_ref: get_in(pr, ["base", "ref"]),
+      head_ref: get_in(pr, ["head", "ref"]),
       head_sha: get_in(pr, ["head", "sha"])
     ]
 

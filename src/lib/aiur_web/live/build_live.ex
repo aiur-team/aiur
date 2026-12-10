@@ -5,18 +5,21 @@ defmodule AiurWeb.BuildLive do
 
   require Logger
 
-  alias AiurWeb.Build.{CommandCard, Composer, Controls, Conversation, DataSource, OverrideSummary, Protocol, QueueAdd, Read, Ticket, TicketDoc, URLState, UsageUpdates}
+  alias Aiur.GitHub.Access
+  alias AiurWeb.Build.{CommandCard, Composer, Controls, Conversation, DataSource, Freshness, OverrideSummary, Protocol, QueueAdd, Read, Ticket, TicketDoc, URLState, UsageUpdates}
   alias AiurWeb.BuildOrder.Runtime
   alias AiurWeb.EndpointConfig
-  alias AiurWeb.OperatorControlCenter.{AwaitingCommands, DashboardShell, DecisionCommands, NavState, RouteRegistry}
+  alias AiurWeb.OperatorControlCenter.{AwaitingCommands, DashboardShell, DecisionCommands, NavState, Overview, RouteRegistry}
   alias AiurWeb.Presenter
 
   @snapshot_timeout_ms 15_000
+  @daemon_hint_ms 5_000
   @route RouteRegistry.current_route(:build)
 
   @impl true
-  def mount(_params, session, socket) do
+  def mount(params, session, socket) do
     connected = connected?(socket)
+    if connected, do: Access.set_dashboard_page(dashboard_page("/", URLState.parse(params)))
 
     socket =
       socket
@@ -24,7 +27,7 @@ defmodule AiurWeb.BuildLive do
       |> Protocol.init()
       |> Controls.init()
       |> Conversation.init()
-      |> TicketDoc.init(connected)
+      |> TicketDoc.init()
       |> QueueAdd.init()
       |> Composer.init()
       |> CommandCard.init()
@@ -37,13 +40,14 @@ defmodule AiurWeb.BuildLive do
         build_state: :loading,
         build_snapshot: nil,
         daemon_hint: nil,
+        dispatch_capacity: nil,
         route: @route,
         tracker_kind: Runtime.tracker_kind(),
         agent_kind: Runtime.agent_kind(),
         analytics: Presenter.analytics_navigation()
       )
 
-    {:ok, if(connected, do: load_snapshot(socket), else: socket)}
+    {:ok, if(connected, do: socket |> refresh_dispatch_capacity() |> load_snapshot(), else: socket)}
   end
 
   @impl true
@@ -52,11 +56,17 @@ defmodule AiurWeb.BuildLive do
     state = URLState.parse(home)
     previous = socket.assigns[:url_state]
     location = URI.parse(uri)
+    if connected?(socket), do: Access.set_dashboard_page(dashboard_page(location.path, state))
     socket = assign(socket, url_path: location.path, url_state: state)
     socket = if previous != nil and previous != state and connected?(socket), do: push_event(socket, "build:url", %{state: state}), else: socket
     query = state |> URLState.to_query() |> keep_project(params["project"])
     {:noreply, socket |> refresh_controls() |> patch_url(location.query || "", query)}
   end
+
+  defp dashboard_page(_path, %{view: "build-order"}), do: :build
+  defp dashboard_page(_path, %{view: "list", list: "features"}), do: :features
+  defp dashboard_page("/build", _state), do: :build
+  defp dashboard_page(_path, _state), do: :units
 
   # The canonical URL keeps the `AiurWeb.ProjectScope` pick, so a reconnect remounts the same project.
   defp keep_project(query, project) when is_binary(project) and project != "",
@@ -93,7 +103,7 @@ defmodule AiurWeb.BuildLive do
 
     Process.send_after(self(), :build_snapshot_timeout, @snapshot_timeout_ms)
     # The footer paints before the snapshot lands; seed it with the last daemon reading (#4915).
-    socket = assign(socket, :daemon_hint, %{daemon: DataSource.last_daemon(source, opts), now: System.system_time(:millisecond)})
+    socket = refresh_daemon_hint(socket)
     start_async(socket, :build_snapshot, fn -> DataSource.call(source, :snapshot, [opts]) end)
   end
 
@@ -118,11 +128,13 @@ defmodule AiurWeb.BuildLive do
   def handle_info(:build_snapshot_timeout, %{assigns: %{build_state: :loading}} = socket),
     do: {:noreply, socket |> cancel_async(:build_snapshot) |> snapshot_unavailable("timeout")}
 
+  def handle_info(:build_daemon_hint, socket), do: {:noreply, refresh_daemon_hint(socket)}
+
   def handle_info({:build_changes, changes} = message, socket), do: {:noreply, socket |> Protocol.changes(changes, source_opts(socket)) |> Controls.refresh() |> Conversation.info(message)}
 
   def handle_info({:control_lifecycle, payload}, socket) when is_map(payload), do: {:noreply, Controls.lifecycle(socket, payload)}
 
-  def handle_info(:fleet_changed, socket), do: {:noreply, socket |> DashboardShell.refresh_pause() |> Conversation.info(:fleet_changed)}
+  def handle_info(:fleet_changed, socket), do: {:noreply, socket |> DashboardShell.refresh_pause() |> refresh_dispatch_capacity() |> Conversation.info(:fleet_changed)}
   def handle_info({AiurWeb.FinancialData, :updated, _} = message, socket), do: {:noreply, UsageUpdates.queue(socket, message)}
   def handle_info(:build_usage_flush, socket), do: {:noreply, UsageUpdates.flush(socket)}
   def handle_info(tick, socket) when tick in [:build_usage_github_tick, :build_usage_elevenlabs_tick], do: {:noreply, UsageUpdates.tick(socket, tick)}
@@ -136,8 +148,7 @@ defmodule AiurWeb.BuildLive do
   def handle_info({:ticket_history_updated, _} = message, socket), do: {:noreply, socket |> TicketDoc.update(message) |> Conversation.info(message)}
   def handle_info({:build_order_history_changed, _} = message, socket), do: {:noreply, TicketDoc.update(socket, message)}
   def handle_info({tag, _} = message, socket) when tag in [:conversation_events_refresh], do: {:noreply, Conversation.info(socket, message)}
-  def handle_info({:ticket_detail_updated, _state} = message, socket), do: {:noreply, TicketDoc.update(socket, message)}
-  def handle_info({:ticket_detail_coordinator_reset, _epoch} = message, socket), do: {:noreply, TicketDoc.update(socket, message)}
+  def handle_info({:github_resource_changed, _change} = message, socket), do: {:noreply, TicketDoc.update(socket, message)}
   def handle_info({:ticket_timeline_loaded, _key, _cached, _result} = message, socket), do: {:noreply, TicketDoc.update(socket, message)}
   def handle_info(message, socket), do: DashboardShell.handle_info(message, socket)
 
@@ -192,6 +203,20 @@ defmodule AiurWeb.BuildLive do
   def handle_event(_event, _params, socket), do: {:noreply, socket}
 
   defp refresh_controls(socket), do: if(connected?(socket), do: Controls.refresh(socket), else: socket)
+
+  # Until the page holds a snapshot, its footer reads the index's daemon tick through this hint (#8247).
+  defp refresh_daemon_hint(%{assigns: %{build_resynced: true}} = socket), do: socket
+
+  defp refresh_daemon_hint(socket) do
+    Process.send_after(self(), :build_daemon_hint, @daemon_hint_ms)
+
+    case DataSource.last_daemon(socket.assigns.build_source, source_opts(socket)) do
+      nil when socket.assigns.daemon_hint != nil -> socket
+      daemon -> assign(socket, :daemon_hint, %{daemon: daemon, now: System.system_time(:millisecond)})
+    end
+  end
+
+  defp refresh_dispatch_capacity(socket), do: assign(socket, :dispatch_capacity, Freshness.read_dispatch_capacity())
 
   defp source_opts(socket), do: Read.source_opts(socket)
 
@@ -262,7 +287,10 @@ defmodule AiurWeb.BuildLive do
       tracker_kind={@tracker_kind} agent_kind={@agent_kind}
       nav_collapsed={@nav_collapsed} nav_counts={@nav_counts}
       pause_state={DashboardShell.pause_state(assigns)}>
-      <:status><OverrideSummary.summary state={@fleet_overrides} /></:status>
+      <:status>
+        <OverrideSummary.summary state={@fleet_overrides} />
+        <Overview.dispatch_ceiling capacity={@dispatch_capacity} />
+      </:status>
       <:sidebar><div id="bd-usage-nav" class="ax-nu" phx-update="ignore" aria-label="Usage" role="group"></div></:sidebar>
       <div id="build-root" class="bd-root" phx-hook="BuildHome" phx-update="ignore"
         data-url-state={Jason.encode!(@url_state)} data-build-state={state_name(@build_state)} data-build-reason={reason(@build_state)}

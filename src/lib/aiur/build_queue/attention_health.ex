@@ -30,7 +30,7 @@ defmodule Aiur.BuildQueue.AttentionHealth do
   def store(state) do
     unavailable? = state.status == :store_unavailable
 
-    if unavailable? != state.store_attention? and Attention.transient_store(not unavailable?) == :ok do
+    if unavailable? != state.store_attention? and Attention.transient_store(not unavailable?, get_in(state, [:store_retry, :reason])) == :ok do
       %{state | store_attention?: unavailable?}
     else
       state

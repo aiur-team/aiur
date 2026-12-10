@@ -4,8 +4,12 @@ defmodule VoiceConverse.MixProject do
   def project do
     [
       app: :voice_converse,
+      name: :voice_converse,
+      description: "Host-agnostic voice assistant conversation core",
+      licenses: ["MIT"],
       version: "0.1.0",
       elixir: "~> 1.19",
+      compilers: Mix.compilers() ++ [:voice_converse_native],
       start_permanent: Mix.env() == :prod,
       elixirc_paths: elixirc_paths(Mix.env()),
       deps: deps()

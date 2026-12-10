@@ -52,6 +52,16 @@ defmodule Aiur.GitHub.Listeners.CommandScan.Scan do
       else: state
   end
 
+  @spec publish_repo_comments([map()], String.t(), keyword()) :: :ok
+  def publish_repo_comments(comments, repo, opts) do
+    comments
+    |> Enum.map(&command_scan_annotate/1)
+    |> Enum.reject(&is_nil(command_scan_comment_pr_number(&1)))
+    |> publish_command_hits(repo, command_scan_limit(opts))
+
+    :ok
+  end
+
   @doc false
   @spec advance_command_scan_since(String.t() | nil, DateTime.t() | nil) :: String.t() | nil
   def advance_command_scan_since(since, nil), do: since

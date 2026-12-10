@@ -5,6 +5,13 @@ description: "Launch and operate an Aiur run end to end as its Executor: establi
 
 # Run Aiur as the Executor
 
+Never build or run a release whose stamped commit is not an ancestor of the
+tracked `origin/main` in the stamped repository. Every fix reaches the daemon
+through ticket → branch → PR → merge → rebuild. Do not pin local branches,
+cherry-pick unmerged work, or merge open PR heads into the running checkout.
+The November 2026 NUC incident ran 78 commits outside main for 17 days because
+local pin branches bypassed review and keep-current stopped detecting drift.
+
 When publishing an `aiur-build` build order, publication registers one epic for
 the pack, one feature per product feature group inside that epic, and each
 feature's lanes. An epic holds features, a feature holds tickets, and a lane is
@@ -14,7 +21,7 @@ ticket bodies and publication receipts.
 
 Before launch, resolve repository-local `.aiur/config`, then `~/.aiur/config`. If only global defaults exist, tell the user that Aiur will fall back to them; do not require `aiur init` or copy config into every repository. Global GitHub startup targets the current `origin` and ensures required workflow/marker and complexity labels before dispatch, without seeding model/effort/alias labels. Prefer config (`agent.priority`, backend settings, `agent.routing`) for model selection. Shared credentials belong in `~/.aiur/.env` outside Git, or configured App/keyring auth. Missing-label permission failures must be resolved before launch; existing pauses and human decisions remain binding. Omit `tracker.github.repo` in portable global defaults; a conflicting explicit repo fails safely. Use local `init` when repository-specific settings are needed.
 
-Home setup is performed once; each repository still needs readiness checks. Follow [per-repository setup](../aiur-intro/SKILL.md#prepare-each-repository-without-repeating-init): verify effective credential Write access, base-branch inputs, CODEOWNERS or
+Home setup is performed once; each repository still needs readiness checks. Follow [per-repository setup](../aiur-init/SKILL.md#prepare-each-repository-without-repeating-init): verify effective credential Write access, base-branch inputs, CODEOWNERS or
 explicit dispatch allowlist, and worker validation. Create missing CODEOWNERS with the approved human owner under the user's authority. Tell the user what was created and what remains blocked; distinguish startup from observed worker push/PR publication.
 
 Use this skill when the agent owns the whole Aiur run, not merely its launch. It replaces the former `aiur-loop` workflow. Read the canonical
@@ -59,13 +66,16 @@ only a token argument, terse lines are genuinely better for the person coming
 back.
 
 ```
-- merged #2637 init repo-local config — unblocks #2639 label creation
-- #2638 .env credential shadow — codex terra picked up, low effort
+- root cause #2640 executor requeue loop — requeued #2638 after owner issue filed
+- root cause #2642 stranded PR state — relabelled #2637 after repair
 - #2641 usage-probe — agent blocked, needs a decision: <url>
 - 90% — 10 agents on phase 3 tickets, 2 in review
 ```
 
 - One line. No preamble, no recap, no closing.
+- For each recovery, lead with the named root cause and its owner issue number,
+  then name the recovery. Pair it in the same turn with a fix or owning issue;
+  if unknown, say symptom-only and why.
 - Lead with the identifier — `#2637`, `merged`, `90%`. The first token is what
   the eye scans for.
 - **Carry enough context to be understood cold.** The reader has been away for
@@ -137,6 +147,9 @@ digest of what happened while they were gone, then answer what they asked. Do
 not make them reconstruct it by scrolling.
 
 Read now: [Establish the run contract](references/run-contract.md) before preflight.
+
+The repository's Claude `SessionStart` hook and `AGENTS.md` remind Executors to
+load this skill. Consumer setup adds the same reminder.
 
 ## 2. Preflight
 
@@ -240,8 +253,9 @@ arms the listener; `--executor` is what raises created and deferred Commands as
 needs-attention alerts, and it registers a renewing principal in
 `executor-roster`. A live peer with a different identity is recorded as an
 observer. Registration never acknowledges wakes or advances the shared cursor;
-only `executor-wait` does that. If you are acting as the Executor, launch with
-`--executor`; there is no valid Executor launch without it.
+only `executor-wait` does that. Launch with `--executor` and start the
+`executor-wait` drain immediately. Treat a wake-file tail as notification only.
+If the fleet is quiet, [check for unlabelled open tickets first](references/driving.md#a-quiet-fleet-is-usually-blocked-not-idle).
 
 Offer Executor conversation attachment as a separate opt-in; never attach the
 user's session merely because you operate the run. Before using
@@ -255,14 +269,11 @@ Codex prints configuration for manual merge and `/hooks` trust. Explain
 does not enable dashboard chat in attach-only builds. See
 [Executor opt-in and privacy](../../../website/docs-app/concepts/executor.md#talk-to-the-executor-from-the-dashboard).
 
-For a multi-instance fleet, run one Executor from one machine. Stop the
-per-machine Executors, then use `aiur --instance all executor-wait --as
-<executor-id> --json` in its loop. The CLI waits on every registered instance
-and returns records as soon as one instance has wakes; each instance has its
-own deferred-ack cursor, so a retry after interruption redelivers uncommitted
-wakes. Handle any records printed even when an unreachable instance makes the
-command exit nonzero. Use `--instance <name>` to wait on one remote instance.
-Remote waits require an explicit `--as` identity and cap `--timeout` at 600 seconds.
+For a fleet on several gateways, run one Executor from one gateway and follow
+[One Executor across gateways](references/gateways.md): stop the per-machine
+Executors, drain `aiur --gateway all executor-wait --as <executor-id> --json`
+beside the local `executor-wait` (the fan-out skips this gateway's own daemon),
+audit with `aiur --gateway all status`, and delegate with `aiur ticket assign`.
 
 Include `--debug` only when authorized. It controls evidence capture and never
 authorizes filing or commenting on an issue; those mutations require separately
@@ -284,17 +295,11 @@ moved), and say plainly when one is `stalled` or `expired`. Recommend; do not
 revoke a live peer's claim yourself. `aiur executor-revoke <id>` is the
 operator's decision.
 
-**Arm the wake monitor before dispatch.** The daemon holds the real event-bus
-subscription (28 bindings); **the Executor does not.** Events are projected to a file —
-`~/.aiur/repo/<owner>/<repo>/executor/<repo>.executor.wakes.ndjson`, with the read
-position in `<repo>.executor.wakes.cursor.json`. `<repo>` is the sanitized final
-segment of the tracker project identity (`Paths.repo_name/0`; for example,
-`khala`, producing `khala.executor.wakes.ndjson`), not always `aiur`. Nothing
-pushes. Without a
-monitor you see events only when you happen to run a command, and on the
-2026-08 run that meant 2,832 unconsumed records — 402 of them
-`ticket.branch.push` — with the cursor still at `wake_id: 1` and the oldest
-record five days old.
+**Arm the wake monitor before dispatch.** The daemon holds the event-bus
+bindings and writes judgment wakes to
+`~/.aiur/repo/<owner>/<repo>/executor/<repo>.executor.wakes.ndjson`. The
+read position is in `<repo>.executor.wakes.cursor.json`. Use the sanitized final segment of
+the tracker project identity (`Paths.repo_name/0`), for example `khala.executor.wakes.ndjson`.
 
 The requirement is: convert that file into a push signal by whatever mechanism
 your harness has, persistent for the session lifetime. In Claude Code that is
@@ -308,7 +313,7 @@ if [ ! -f "$wake_path" ]; then
 fi
 last="$(tail -n1 "$wake_path" | jq -s 'last.wake_id // 0')"
 tail -F -n0 "$wake_path" \
-  | jq -rcn --unbuffered --argjson last "${last:-0}" 'foreach inputs as $w ({last: $last}; {last: ([.last, $w.wake_id] | max), new: ($w.wake_id > .last)}; select(.new) | $w) | select((.topic_class // "") | test("allowed_contributor|branch\\.push|pr\\.ready_for_review|pr\\.opened|agent\\.handoff\\.human_review|ci\\.failed|agent\\.attention|retry_exhausted|tokens_exhausted|connectivity_lost")) | "\(.topic_class) ticket=\(.ticket // "-") pr=\(.pr_number // "-") observation=\(.observation // "-")"'
+  | jq -rcn --unbuffered --argjson last "${last:-0}" 'foreach inputs as $w ({last: $last}; {last: ([.last, $w.wake_id] | max), new: ($w.wake_id > .last)}; select(.new) | $w) | if .topic_class == "system.executor.wakes_expired" then .message else "\(.topic_class) ticket=\(.ticket // "-") pr=\(.pr_number // "-")" end'
 ```
 
 Each detail is a trap someone already hit: `tail -F` (follow by name), not
@@ -319,27 +324,27 @@ arm time: past its 10,000-record cap the daemon trims the journal to 8,000 by
 renaming a new file into place, and `tail -F` re-emits a renamed file from the
 top. Unseeded, a trim right after arming still replays all of it (#4166). The
 existence check makes a wrong repository or uninitialized state node fail
-visibly. The filter must cover **failure** signals (`ci.failed`,
-`agent.attention`, `retry_exhausted`, `tokens_exhausted`, `connectivity_lost`).
+visibly. The feed includes Commands, handoffs, and attentions.
 
-The tail is notification-only. It does **not** advance the durable cursor and
-cannot substitute for `executor-wait`: `-n0` skips the existing prefix, the
-filter intentionally omits many wake classes, and a follower has no Executor
-identity or owner lease. Ordinary `aiur status` prints `WAKES CURSOR <id>
-PENDING <count>`; a growing `PENDING` value means the authoritative consumer is
-not draining even when tail notifications are arriving.
+The tail displays notifications without advancing the durable cursor. Use
+`executor-wait` to read the backlog under the owner lease. Check `WAKES CURSOR
+<id> PENDING <count>` in `aiur status` to confirm the inbox is draining.
 
-`ticket.branch.push` is the **rework signal**: it names the PR and means "a
-blocking review has probably been addressed; re-review now". Agents also post
-an explicit PR comment on rework naming the head SHA and the findings they
-addressed, so an Executor that misses a rework has ignored two independent
-notifications. And an undrained wake inbox is itself a reportable finding —
-check its depth during the periodic audit, because a growing backlog means the
-monitor is not armed or its filter does not match.
+Re-review when a human-review handoff or the agent's PR reply identifies a
+head that addresses the findings. The daemon handles ordinary branch pushes
+and CI transitions. Check inbox depth during the periodic audit. When an expiry
+summary appears, check current Commands and attentions for unresolved work.
+
+Every periodic audit also runs `aiur ledger`. Treat every stalled row as an
+open finding: name the ticket, reason and age, then record the action taken
+(wake/retry, blocker follow-up, merge review, or explicit operator handoff).
+An audit is incomplete while any ledger row has no recorded action. The
+`TICKET LEDGER` line in `aiur status` is a quick signal; the command lists the
+rows and their age limits.
 
 **Say so to the human.** At the first status report after launch, state one
 line confirming the subscription, for example: "Listening for Executor events
-on all 28 reviewed bindings." This is a deliberate spoken confirmation, not a silent
+on the reviewed wake bindings." This is a deliberate spoken confirmation, not a silent
 internal step: a run that subscribes says so, so a run that says nothing is
 legible as broken immediately. If the listener is later confirmed dead or
 restarted, pair the same statement with that loss, so the operator learns about
@@ -355,7 +360,7 @@ builds; reduce concurrency before that fan-out.
 
 Read now: [Arm monitoring immediately](references/monitoring.md) after launch, including the [Command decision loop](references/command-decisions.md) and [Hourly meta-analysis](references/meta-analysis.md).
 
-Command triage: [deadlines, acknowledgement, and asking the human](references/command-decisions.md).
+Command triage: [deadlines, acknowledgement, and asking the human](references/command-decisions.md); the whole Command interface for workers and Executors is [aiur-command](../aiur-command/SKILL.md).
 
 Read now: [Drive the run](references/driving.md) on every observation, and [Review and merge](references/review-and-merge.md) before review, merge, or closure.
 
@@ -373,7 +378,18 @@ artifacts the spike names, linked from the Executor handoff. An investigation
 that lives only inside an Executor turn is invisible to the workers who must act
 on it.
 
+UI tickets (`area:ui`, `role:ui`, a new user-facing surface) start with a Claude
+Design stage you or a Claude agent you start own; dispatch holds them until
+`design:approved` and a `Design:` link exist. See
+[docs/design](../../../docs/design/README.md).
+
 ## 6. Backstop and defects
+
+Every relabel, requeue, budget reset, park, restart, or fresh thread is a
+recovery: name its root cause in the same turn and either fix it or file/link
+the owning issue. If unknown, say symptom-only and why. On the second occurrence
+of the same symptom, file the issue or add evidence to its existing owner before
+recovering again.
 
 Prioritize restoring productive Aiur workers, but do not preserve nominal
 worker ownership while delivery is demonstrably failing to converge. A single
@@ -425,8 +441,9 @@ Noticing a problem is the start of the work, not the report. In the same turn:
 3. **File and dispatch.** File the root cause with `agent:todo` and the
    evidence, so it joins the continuous build now. Do not keep it in a deferred
    ledger because it is "incidental": the queue orders it against other work.
-4. **Do it by hand once.** The second manual repeat of the same fix is an
-   automation ticket, with the counts as evidence (see `aiur-meta` 3b).
+4. **Do it by hand once.** On the second occurrence, file an owner issue or add
+   evidence to its existing owner before another recovery. If the repeated fix
+   should be automated, capture counts (see `aiur-meta` 3b).
 5. **Disarm before you review.** If a PR with auto-merge on gets a push after
    your approval, disable auto-merge first, then review the new commits; `main`
    has no review rule, so an unreviewed commit merges on green CI.
@@ -461,7 +478,9 @@ branch policy, rebuild, and resume only the remaining live GitHub scope.
 Before context exhaustion, update the durable handoff and create a three-to-five
 sentence goal describing the Executor role, authority, Build Order selector,
 terminal condition, and immediate next actions. A replacement Executor starts
-by querying live GitHub/Aiur state.
+by querying live GitHub/Aiur state. On resume, restart `executor-wait` using the
+owning identity and check the cursor and pending count. A tail is notification
+only. On a quiet fleet, start with the unlabelled-ticket supply check.
 
 The true terminal condition requires the bounded feature to be implemented and
 reviewed, integrated with green evidence on the current base, merged under the

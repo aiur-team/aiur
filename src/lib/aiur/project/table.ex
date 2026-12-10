@@ -23,12 +23,12 @@ defmodule Aiur.Project.Table do
 
   @doc "The table to read: the current project's tid, or `name` with no context. Unknown tables (including an unstarted named one) are `nil`, which `:ets` rejects with `ArgumentError`."
   @spec ref(atom()) :: :ets.table() | nil
-  def ref(name) do
-    case Context.current_id() do
-      nil -> if :ets.whereis(name) == :undefined, do: nil, else: name
-      id -> :persistent_term.get({__MODULE__, id, name}, nil)
-    end
-  end
+  def ref(name), do: ref(name, Context.current_id())
+
+  @doc "Reads a project's table without adopting that project's configuration."
+  @spec ref(atom(), Aiur.Project.id() | nil) :: :ets.table() | nil
+  def ref(name, nil), do: if(:ets.whereis(name) == :undefined, do: nil, else: name)
+  def ref(name, id), do: :persistent_term.get({__MODULE__, id, name}, nil)
 
   @doc "Forgets every table of `project_id`; called when the project stops."
   @spec drop(Aiur.Project.id()) :: :ok

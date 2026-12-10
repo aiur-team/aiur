@@ -13,6 +13,12 @@ defmodule AiurWeb.OperatorControlCenter.RouteRegistryTest do
     refute Enum.any?(RouteRegistry.routes(%{}), &(&1.path == "/github-cache"))
   end
 
+  test "Models page and navigation are removed" do
+    refute Enum.any?(AiurWeb.Router.__routes__(), &(&1.path == "/models" and &1.plug == Phoenix.LiveView.Plug))
+    assert RouteRegistry.route(:models, %{}) == :error
+    refute Enum.any?(RouteRegistry.routes(%{}), &(&1.path == "/models"))
+  end
+
   test "declares live routes with one active-match policy each" do
     analytics = %{available?: true, path: "/analytics", message: "Open analytics."}
 

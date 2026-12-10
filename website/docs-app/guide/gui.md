@@ -32,7 +32,7 @@ Use the browser when you need interactive detail; use the paired command when te
 | **Units** | CLI fleet inspection; legacy /units URLs redirect to Build. | `aiur units` |
 | **Talk to Executor** | `/voice`, from Home’s Settings menu; provider comparison, delivery receipts and worker conversation voice. | none |
 | **Commands** | `/commands` is the durable decision inbox and each decision's detail. Executor requests read **From Executor**; `?requester=executor` limits the inbox to them. | `aiur commands` |
-| **Analytics** | `/analytics` shows latest-run telemetry, with restart fallback and optional Build Order scope. It loads while background analysis runs; concurrent cold loads share one retained-summary scan. The source line identifies live or retained data and its age. A notice marks periods without analytics capture. | `aiur analytics` |
+| **Analytics** | `/analytics` shows latest-run telemetry, with restart fallback and optional Build Order scope from the daemon’s retained graph. It loads while background analysis runs; concurrent cold loads share one retained-summary scan. The source line identifies live or retained data and its age. A notice marks periods without analytics capture. | `aiur analytics` |
 | **Streamdeck** | `/streamdeck` is the browser emulator for the physical Stream Deck + sidecar. | none |
 
 | Route change | Behavior |
@@ -129,12 +129,15 @@ The Now band shows active agents between history and the plan, using the same
 card style as the other tickets. It scrolls with the board and pins to the top
 or bottom edge instead of leaving view.
 
+The header counts eligible live and planned tickets toward the remaining total.
+The ETA uses eligible planned tickets. Deferred tickets appear in a separate count.
+
 **Live** scrolls to its place. Minimize keeps state counts
 visible (`live=min`), and a state preset expands it. The clock shows cached
 observation time when stale and `—` when unknown.
 
-Agents in failure back-off carry `agent:retrying` and are counted separately
-from running agents. Labels such as `agent:ci-red` and
+Agents in failure back-off show `agent:retrying` and are counted separately
+from running agents. Waiting reasons such as `agent:ci-red` and
 `agent:paused-usage-limit` appear on cards and in agent-state filters. Tickets
 with spent retry latches have no live agent and are left out of Now.
 
@@ -206,19 +209,34 @@ forward, so measuring the gate never perturbs a real build acquisition.
 
 ### Executor
 
-Every dashboard page ends in an **Executor** footer. On the left it shows the
-Executor's state: `attached`, `idle`, `not attached`, `waiting for session` or
-`ended`. An unknown, stale or unavailable state carries its age (`stale 12m`,
-`unknown · age unknown`) and is never shown as `idle`. On a phone the footer sits
-above the bottom navigation.
+Every dashboard page ends in an **Executor** footer. Once attached, the footer
+shows harness activity, such as **Working**, **Waiting for input**, or **Idle**,
+and how long ago Aiur last saw it. When the observation expires, the footer
+shows **Status unknown** with the last-seen age. The footer sits above the
+bottom navigation on phones.
 
 The circle button on the right expands the footer into a panel of about 38% of the
 viewport (at most 360px; half the screen on a phone). Press the button again or
 Esc to collapse it. Each browser remembers whether the panel was open.
 
-The panel lists the latest Executor events, then the conversation and its message
-form. **Open full history** opens the complete conversation page, with paging and event
-filters.
+The expanded status header shows the harness and CLI version, transcript read
+capability and its reason, the wake cursor and pending count, and the Executor
+roster count and current owner.
+
+The header refreshes on Executor hooks and every five seconds. Unavailable
+fields are labeled individually. If the entire status read fails, **Retry**
+refreshes it while history remains available.
+
+**Blockers** lists Executor Commands, open asks, and fleet blockers. Answer
+Commands in the panel on a writable dashboard. Asks show the CLI command to
+resolve them. If one source is unavailable, the others still appear.
+
+**Background agents** lists agents observed for the current attachment, with
+their type, state, age, and latest message when available. The panel reports
+when the harness cannot provide a roster.
+
+The footer also shows recent events and the conversation. **Open full history**
+opens the complete conversation page, with paging and event filters.
 
 Attach with `aiur executor-attach --harness claude` or
 `aiur executor-attach --harness codex`; until then the panel shows that command.
@@ -391,7 +409,9 @@ Retained Analytics charts use at most 180 evenly spaced resource observations pe
 
 Full log combines newest runs that fit its bounded projection with current telemetry. Latest-run fallback and Full log decode at most 45 MiB per cold load. The source line reports included runs and omissions, and names skipped newer runs in Latest-run. Analytics is unavailable if none fit; without materialized history, raw files over 1 MiB are unavailable.
 
-The Build page usage strip shows API budgets and provider windows or credits. Bars and labels show what remains: full is 100% left, empty is unusable until reset, with warning colours near empty. Hover or focus a usage line for account details, observation age, GitHub snapshot age, and budget holds.
+The Build page usage strip shows API budgets and provider windows or credits. Bars and labels show what remains: full is 100% left, empty is unusable until reset, with warning colours near empty.
+
+Several logins of one provider are listed [each on its own bar](/concepts/build-history#usage-strip). Hover or focus a usage line for account details, observation age, GitHub snapshot age, and budget holds.
 
 On desktop, while the navigation is expanded, an experimental compact copy of the same APIS and MODELS lines sits at the bottom of the left navigation; hover a row for its reset and details.
 

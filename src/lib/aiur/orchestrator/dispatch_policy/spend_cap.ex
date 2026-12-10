@@ -4,7 +4,7 @@ defmodule Aiur.Orchestrator.DispatchPolicy.SpendCap do
   alias Aiur.Issue
   alias Aiur.Orchestrator.SpendCap.Store
 
-  @type decision :: :dispatch | {:skip, :spend_cap_exhausted | :spend_cap_unavailable}
+  @type decision :: :dispatch | {:skip, :spend_cap_exhausted | :spend_cap_settled | :spend_cap_unavailable}
 
   @spec decision(Issue.t()) :: decision()
   def decision(%Issue{} = issue), do: decision(issue, &Store.dispatch_admission/1)

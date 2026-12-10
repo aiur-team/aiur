@@ -8,15 +8,17 @@ defmodule Aiur.Machine.Settings do
   `write/1` merges a partial map into the existing file, preserving future sections.
   """
   alias Aiur.Machine.Settings.{Schema, Validation}
+  alias Aiur.Machine.Settings.Schema.Gateway
   alias Aiur.Machine.Yaml, as: MachineYaml
 
   defstruct mobile: %Schema.Mobile{},
-            gateway: %Schema.Gateway{},
+            gateway: %Gateway{},
             pairing: %Schema.Pairing{},
             transport: %Schema.Transport{},
             projects: [],
             capacity: %Schema.Capacity{},
             coordination: %Schema.Coordination{},
+            push: %Schema.Push{},
             last_error: nil
 
   @type t :: %__MODULE__{}
@@ -95,7 +97,9 @@ defmodule Aiur.Machine.Settings do
   end
 
   defp validate(attrs) do
-    changeset = Schema.changeset(%Schema{}, Map.take(attrs, ["mobile", "gateway", "pairing", "transport", "projects", "capacity", "coordination"]))
+    # Construct the current gateway defaults even when the parent embed was precompiled.
+    defaults = %Schema{gateway: %Gateway{}}
+    changeset = Schema.changeset(defaults, Map.take(attrs, ["mobile", "gateway", "pairing", "transport", "projects", "capacity", "coordination", "push"]))
     errors = Validation.unknown_keys(attrs, Schema) ++ Validation.errors(changeset)
 
     if errors == [] do

@@ -19,11 +19,11 @@ defmodule Aiur.Orchestrator.MachineGrant do
     end
   end
 
-  @spec acquire(term(), String.t() | :none) :: :ok | {:error, :machine_full | :project_full | :yielded | :broker_timeout}
-  def acquire(issue_id, feature \\ :none) do
+  @spec acquire(term(), String.t() | :none, boolean()) :: :ok | {:error, :machine_full | :project_full | :yielded | :broker_timeout}
+  def acquire(issue_id, feature \\ :none, ordered_locally? \\ false) do
     case Context.current_id() do
       nil -> :ok
-      id -> Capacity.acquire(id, issue_id, feature)
+      id -> Capacity.acquire(id, issue_id, feature, ordered_locally?)
     end
   end
 
@@ -49,7 +49,7 @@ defmodule Aiur.Orchestrator.MachineGrant do
 
       ready =
         issues
-        |> Enum.filter(&(DispatchPolicy.dispatch_candidate_decision(&1, state) == :dispatch and DispatchPolicy.state_slots_available?(&1, state)))
+        |> Enum.filter(&(DispatchPolicy.dispatch_candidate_decision(&1, state) == :dispatch))
         |> Enum.frequencies_by(&feature/1)
 
       Capacity.report_demand(id, cap(ready, local_free), feature_order())
@@ -99,7 +99,7 @@ defmodule Aiur.Orchestrator.MachineGrant do
   defp holds?(state, id, entry) do
     one = %{id => entry}
 
-    State.active_running_count(one) + State.reserved_paused_running_count(one) > 0 or
+    State.live_active_running_count(one) + State.reserved_paused_running_count(one) > 0 or
       (State.paused_running_entry?(entry) and match?(%{action: :resume}, ControlLifecycle.current_pending(state.control_lifecycle, id)))
   end
 

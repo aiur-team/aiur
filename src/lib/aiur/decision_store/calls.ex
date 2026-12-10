@@ -13,6 +13,7 @@ defmodule Aiur.DecisionStore.Calls do
   alias Aiur.DecisionStore.JournalRepair
   alias Aiur.DecisionStore.OverrideMerges
   alias Aiur.DecisionStore.Persistence
+  alias Aiur.DecisionStore.Reads
   alias Aiur.DecisionStore.Requests
   alias Aiur.DecisionStore.RetainedSnapshot
   alias Aiur.DecisionStore.Retry
@@ -20,6 +21,7 @@ defmodule Aiur.DecisionStore.Calls do
   alias Aiur.DecisionStore.Transport
   alias Aiur.DecisionStore.Withdrawals
   alias Aiur.DecisionStore.WorkerHandoffs
+  alias Aiur.DecisionTicketKey
 
   @spec handle_call(term(), term(), term()) :: term()
   def handle_call(
@@ -38,7 +40,7 @@ defmodule Aiur.DecisionStore.Calls do
 
   def handle_call(:await_failure_attention_reprojection, _from, state), do: {:reply, :ok, state}
 
-  def handle_call(:repair_journal, _from, state), do: JournalRepair.handle_call(state)
+  def handle_call(:repair_journal, from, state), do: JournalRepair.handle_call(from, state)
 
   def handle_call({:request, _payload, _opts}, _from, %{writable?: false} = state) do
     {:reply, {:error, {:store_unavailable, state.health}}, state}
@@ -56,6 +58,27 @@ defmodule Aiur.DecisionStore.Calls do
   def handle_call({:command_fact, id, type, data, opts}, _from, state) do
     CommandFacts.record(state, id, type, data, opts)
   end
+
+  def handle_call({:apply_optional_command_defaults, _ticket}, _from, %{writable?: false} = state),
+    do: {:reply, {:error, :store_read_only}, state}
+
+  def handle_call({:apply_optional_command_defaults, ticket}, _from, state) do
+    decisions = Enum.filter(Map.values(state.current), &(&1.ticket.identifier == ticket and not &1.blocking and is_nil(&1.answer) and not is_nil(&1.recommendation)))
+
+    Enum.reduce_while(decisions, {:ok, state}, fn decision, {:ok, acc} ->
+      case CommandFacts.record(acc, decision.decision_id, :default_applied, %{option_id: decision.recommendation.option_id, at: DateTime.utc_now()}, []) do
+        {:reply, {:ok, _result}, next} -> {:cont, {:ok, next}}
+        {:reply, {:error, reason}, next} -> {:halt, {{:error, reason}, next}}
+      end
+    end)
+    |> case do
+      {:ok, next} -> {:reply, :ok, next}
+      {{:error, reason}, next} -> {:reply, {:error, reason}, next}
+    end
+  end
+
+  def handle_call({:override_handoff_candidates, _identifier}, _from, %{writable?: false} = state),
+    do: {:reply, {:error, {:store_unavailable, state.health}}, state}
 
   def handle_call({:override_handoff_candidates, identifier}, _from, state),
     do: {:reply, {:ok, WorkerHandoffs.snapshots(state, identifier)}, state}
@@ -97,6 +120,11 @@ defmodule Aiur.DecisionStore.Calls do
 
   def handle_call({:answer, decision_id, payload, opts}, _from, state) do
     Answers.handle_answer(decision_id, payload, opts, state)
+  end
+
+  def handle_call({:consume_pending_for_session, _, _, _} = message, _from, %{journal_repair: _job} = state) do
+    {:noreply, state} = JournalRepair.handle_cast(message, state)
+    {:reply, :ok, state}
   end
 
   def handle_call({:consume_pending_for_session, ticket_identifier, session_id, action_ids}, _from, state) do
@@ -270,6 +298,9 @@ defmodule Aiur.DecisionStore.Calls do
     {:reply, Map.values(state.current), state}
   end
 
+  def handle_call({:handoff_commands, identifier, ticket_key}, _from, state),
+    do: {:reply, Reads.current_handoff_commands(state, identifier, ticket_key), state}
+
   def handle_call({:retained_lookup, decision_id}, _from, state) do
     {:reply, RetainedSnapshot.lookup(state.current, state.health, decision_id), state}
   end
@@ -323,7 +354,7 @@ defmodule Aiur.DecisionStore.Calls do
         state.current
         |> Map.values()
         |> Enum.filter(&Withdrawals.open_blocking_command?/1)
-        |> Enum.map(& &1.ticket.identifier)
+        |> Enum.map(&DecisionTicketKey.from_ticket(&1.ticket))
         |> MapSet.new()
 
       {:reply, {:ok, ids}, state}

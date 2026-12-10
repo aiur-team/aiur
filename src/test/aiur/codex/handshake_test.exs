@@ -3,7 +3,8 @@ defmodule Aiur.Codex.HandshakeTest do
 
   import ExUnit.CaptureLog
 
-  alias Aiur.Codex.{Frames, Handshake}
+  alias Aiur.Codex.{Frames, Handshake, TurnOverrides}
+  alias Aiur.Issue
 
   @policies %{approval_policy: "never", thread_sandbox: "read-only"}
 
@@ -139,7 +140,7 @@ defmodule Aiur.Codex.HandshakeTest do
         done
         """)
 
-      assert {:ok, "thread-1", false, true} = Handshake.establish_with_rate_limits(port, "/ws", @policies, nil)
+      assert {:ok, "thread-1", false, true, nil} = Handshake.establish_with_rate_limits(port, "/ws", @policies, nil)
 
       assert {:ok, %{auth_mode: "chatgpt"}} = Handshake.read_account(port)
     end
@@ -300,6 +301,44 @@ defmodule Aiur.Codex.HandshakeTest do
     end
   end
 
+  describe "per-turn effort" do
+    @describetag :tmp_dir
+
+    # A fidelity ladder raises one ticket from a cheap mock pass to a full
+    # build on the same thread; the raised effort must reach the next turn
+    # instead of the effort the thread started with (#7947).
+    test "a model:<effort> label changed between two turns reaches the second turn/start", %{tmp_dir: tmp_dir} do
+      frames_path = Path.join(tmp_dir, "frames.jsonl")
+
+      port =
+        script_port("""
+        n=0
+        while IFS= read -r line; do
+          printf '%s\\n' "$line" >> '#{frames_path}'
+          n=$((n+1))
+          printf '%s\\n' "{\\"id\\":3,\\"result\\":{\\"turn\\":{\\"id\\":\\"turn-$n\\"}}}"
+        done
+        """)
+
+      session = %{port: port, thread_id: "thread-1", workspace: "/ws", approval_policy: "never", turn_sandbox_policy: %{}, effort: "low"}
+      issue = %Issue{identifier: "OGM-1", title: "Mock then build", labels: ["model:low"]}
+
+      assert {:ok, "turn-1"} = Handshake.start_turn(session, "mock it", issue)
+      assert {:ok, "turn-2"} = Handshake.start_turn(session, "build it", %{issue | labels: ["model:xhigh"]})
+      Port.close(port)
+
+      assert [first, second] = frames_path |> File.read!() |> String.split("\n", trim: true) |> Enum.map(&Jason.decode!/1)
+      assert first["params"]["effort"] == "low"
+      assert second["method"] == "turn/start"
+      assert second["params"]["effort"] == "xhigh"
+      refute Map.has_key?(second["params"], "model")
+    end
+
+    test "a ticket with no effort sends no override, so the thread keeps its effort" do
+      assert TurnOverrides.params(%{}, %Issue{identifier: "OGM-1", labels: []}) == %{}
+    end
+  end
+
   describe "closed-port degradation" do
     test "start_turn/3 returns port_closed" do
       port = open_cat_port()
@@ -361,7 +400,22 @@ defmodule Aiur.Codex.HandshakeTest do
       done
       """)
 
-    assert {:ok, "thread-1", false, true} = Handshake.establish_with_rate_limits(port, "/ws", @policies, nil)
+    assert {:ok, "thread-1", false, true, nil} = Handshake.establish_with_rate_limits(port, "/ws", @policies, nil)
+  end
+
+  test "establish_with_rate_limits/4 reports the tier a resumed thread keeps after fast mode is turned off" do
+    port =
+      script_port("""
+      while IFS= read -r line; do
+        case "$line" in
+          *'\"id\":1'*) printf '%s\\n' '{"id":1,"result":{"ok":true}}' ;;
+          *'"method":"thread/resume"'*) printf '%s\\n' '{"id":2,"result":{"thread":{"id":"fast-thread"},"serviceTier":"priority"}}'; exit 0 ;;
+        esac
+      done
+      """)
+
+    refute Map.has_key?(@policies, :service_tier)
+    assert {:ok, "fast-thread", true, false, "priority"} = Handshake.establish_with_rate_limits(port, "/ws", @policies, "fast-thread")
   end
 
   defp open_cat_port do

@@ -46,6 +46,37 @@ Theme and banner behaviors are exported from the package root.
 import { getTheme, setTheme, onThemeChange, initThemeToggle } from 'aiur-style';
 ```
 
+## Components
+
+Every component is plain HTML plus `css/<name>.css`, bundled in `aiur-style.css`.
+LiveView, React, Expo-web and static pages share one markup contract. The
+[components gallery](gallery/components.html) shows each one.
+
+| Component | Root class | Variants and states | React |
+|---|---|---|---|
+| Status chip | `aiur-chip` | `--accent`, `--good`, `--attention`, `--blocking`, `--super`, `--faint`, `--wrap`; `__dot` | `Chip` |
+| Card | `aiur-card` | `--accent`, `--good`, `--attention`, `--blocking`; `__header`, `__eyebrow`, `__title`, `__body`, `__meta`, `__actions` | `Card` |
+| Command/review card | `aiur-card` + `aiur-review__options` | `aiur-review__option[data-recommended]` | `ReviewCard` |
+| Table | `aiur-table` in `aiur-table-wrap` | `aiur-table__num` cells | none |
+| Meter | `aiur-meter` | `--good`, `--attention`, `--blocking`, `--unknown`; width from `--aiur-meter-value` (0–1) | `Meter` (`value={null}` is unknown, never 0) |
+| Timeline | `aiur-timeline` | `__item--accent`, `--good`, `--attention`, `--blocking` | `Timeline` |
+| Workflow stage map | `aiur-stages` | `__stage[data-state=done\|current\|blocked\|pending]` | `StageMap` |
+| Chat and composer | `aiur-chat`, `aiur-composer` | `__message[data-role=agent\|operator\|system]` | `ChatMessage`, `Composer` |
+| Voice orb | `aiur-orb` | `[data-state=idle\|listening\|speaking\|thinking\|error]` | `VoiceOrb` |
+| Form fields | `aiur-form-field` | `aiur-label`, `aiur-input`, `aiur-select`, `aiur-textarea`, `aiur-check`, `aiur-hint`, `aiur-error`; `aria-invalid` | `FormField` |
+| Dialog | `<dialog class="aiur-dialog">` | `__header`, `__title`, `__body`, `__footer`; open with `showModal()` | `Dialog` |
+| Toast | `aiur-toasts` / `aiur-toast` | `--good`, `--attention`, `--blocking` | `showToast()` from the root |
+| Empty state | `aiur-empty` | `__title`, `__body` | `EmptyState` |
+
+The shell, page frame, buttons, tabs, banner, top bar, footer and command box are
+described below.
+
+**Replacing the look.** Components read only `--aiur-*` tokens plus their own
+custom properties (`--aiur-chip-bg`, `--aiur-card-edge`, `--aiur-meter-fill`,
+`--aiur-orb-color` and so on). A consumer such as OGM re-skins by overriding those
+properties on `:root` or a container, never by copying the stylesheet. Component
+rules live in `@layer aiur.components`, so any unlayered host rule wins.
+
 ## Theme
 
 The package supports light and dark themes via the `data-theme` attribute on `<html>`:

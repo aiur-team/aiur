@@ -42,6 +42,30 @@ defmodule Aiur.DecisionProvenanceTest do
     assert provenance.resolved_model == nil
   end
 
+  test "accepts provider-style requested and resolved model identifiers" do
+    for model <- [
+          "openai/gpt-5",
+          "claude-sonnet-4-5@20260101",
+          "openrouter:deepseek/deepseek-v4.1-flash-1017"
+        ] do
+      assert {:ok, provenance} =
+               DecisionProvenance.normalize(
+                 %{requested_model: model, resolved_model: model, source: "agent_runner"},
+                 @captured_at
+               )
+
+      assert provenance.requested_model == model
+      assert provenance.resolved_model == model
+
+      assert {:ok, decoded} =
+               provenance
+               |> DecisionProvenance.to_json_safe()
+               |> DecisionProvenance.from_json_safe()
+
+      assert decoded.requested_model == model
+    end
+  end
+
   test "restamps trusted struct provenance at acceptance" do
     assert {:ok, previous} =
              DecisionProvenance.normalize(

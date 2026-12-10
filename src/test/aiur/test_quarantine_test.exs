@@ -20,6 +20,15 @@ defmodule Aiur.TestQuarantineTest do
              TestQuarantine.parse("Aiur.ExampleTest\tkeeps the exact name\t#42\t2026-13-40\n")
   end
 
+  test "accepts any Elixir module name, top-level test modules included, and rejects non-aliases" do
+    assert {:ok, [%{module: "AiurEngineTest"}, %{module: "Mix.Tasks.FooTest"}]} =
+             TestQuarantine.parse("AiurEngineTest\tengine exports\t#8884\t2026-12-31\nMix.Tasks.FooTest\t*\t#1\t2026-12-31\n")
+
+    for module <- ["aiur_engine_test", "Aiur.lower", "Aiur..Test", ".AiurTest", "Aiur Test"] do
+      assert {:error, {:invalid_quarantine_entry, 1, _}} = TestQuarantine.parse("#{module}\tname\t#1\t2026-12-31\n")
+    end
+  end
+
   test "module wildcard is valid only in the test name field" do
     assert {:ok, [%{module: "Aiur.ExampleTest", name: "*"}]} =
              TestQuarantine.parse("Aiur.ExampleTest\t*\t#42\t2026-12-31\n")

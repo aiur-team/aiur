@@ -12,11 +12,13 @@ defmodule AiurWeb.Routes.CommandsApi do
         pipe_through([:commands_scope_auth])
 
         get("/api/v1/commands", AiurWeb.CommandsApiController, :index)
+        get("/api/v1/build-order/embed", AiurWeb.BuildOrderApiController, :embedded)
         get("/api/v1/commands/:decision_id", AiurWeb.CommandsApiController, :show)
         # Media reads stay on the same scoped grant: the host renders the
         # Command's typed media through this route, and the controller re-checks
         # the ticket set and the Command's own attachment list on every read.
         get("/api/v1/commands/:decision_id/media/:attachment_id", AiurWeb.CommandsApiController, :media)
+        match(:*, "/api/v1/build-order/embed", AiurWeb.BuildOrderApiController, :method_not_allowed)
       end
     end
   end
@@ -27,6 +29,7 @@ defmodule AiurWeb.Routes.CommandsApi do
         pipe_through([:commands_scope_auth, :require_writable])
 
         post("/api/v1/commands/:decision_id/answer", AiurWeb.CommandsApiController, :answer)
+        post("/api/v1/commands/:decision_id/dismiss", AiurWeb.CommandsApiController, :dismiss)
         post("/api/v1/commands/:decision_id/escalate", AiurWeb.CommandsApiController, :escalate)
         post("/api/v1/commands/:decision_id/reject", AiurWeb.CommandsApiController, :reject)
       end
@@ -37,6 +40,7 @@ defmodule AiurWeb.Routes.CommandsApi do
         pipe_through([:supervisor_auth, :require_writable])
 
         post("/api/v1/commands/scope", AiurWeb.CommandsApiController, :mint_scope)
+        post("/api/v1/build-order/scope", AiurWeb.BuildOrderApiController, :mint_scope)
       end
     end
   end
@@ -52,6 +56,9 @@ defmodule AiurWeb.Routes.CommandsApi do
         match(:put, "/api/v1/commands/scope", AiurWeb.CommandsApiController, :method_not_allowed)
         match(:patch, "/api/v1/commands/scope", AiurWeb.CommandsApiController, :method_not_allowed)
         match(:delete, "/api/v1/commands/scope", AiurWeb.CommandsApiController, :method_not_allowed)
+        match(:put, "/api/v1/build-order/scope", AiurWeb.BuildOrderApiController, :method_not_allowed)
+        match(:patch, "/api/v1/build-order/scope", AiurWeb.BuildOrderApiController, :method_not_allowed)
+        match(:delete, "/api/v1/build-order/scope", AiurWeb.BuildOrderApiController, :method_not_allowed)
       end
 
       # Unsupported methods stay on the scoped path, so they cannot fall
@@ -68,6 +75,7 @@ defmodule AiurWeb.Routes.CommandsApi do
         match(:put, "/api/v1/commands/:decision_id/answer", AiurWeb.CommandsApiController, :method_not_allowed)
         match(:patch, "/api/v1/commands/:decision_id/answer", AiurWeb.CommandsApiController, :method_not_allowed)
         match(:delete, "/api/v1/commands/:decision_id/answer", AiurWeb.CommandsApiController, :method_not_allowed)
+        match(:*, "/api/v1/commands/:decision_id/dismiss", AiurWeb.CommandsApiController, :method_not_allowed)
 
         match(:get, "/api/v1/commands/:decision_id/escalate", AiurWeb.CommandsApiController, :method_not_allowed)
         match(:put, "/api/v1/commands/:decision_id/escalate", AiurWeb.CommandsApiController, :method_not_allowed)

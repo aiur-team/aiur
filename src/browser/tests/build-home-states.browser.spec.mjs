@@ -36,8 +36,11 @@ test('loading matches design DOM and preserves existing animation nodes', async 
 test('failure stops loading animation and announces the cause', async ({ page }) => {
   await page.evaluate(() => m.renderLoading())
   expect(await page.locator('.bd-skel i').first().evaluate(el => getComputedStyle(el).animationName)).toBe('bdPulse')
+  // #8247: a timed-out first read keeps loading (spinner and pulse) while the hook retries.
   await page.evaluate(() => m.renderUnavailable('timeout'))
-  await expect(page.locator('[role=status]')).toHaveText('Build timeline unavailable · build index read timed out')
+  await expect(page.locator('[role=status]')).toHaveText('Loading build timeline · slow, retrying…')
+  await expect(page.locator('[role=status] .bd-spin')).toHaveCount(1)
+  expect(await page.locator('.bd-skel i').first().evaluate(el => getComputedStyle(el).animationName)).toBe('bdPulse')
   await page.evaluate(() => m.renderUnavailable('settings_loading'))
   await expect(page.locator('[role=status]')).toHaveText('Loading build settings…')
   await page.evaluate(() => m.renderUnavailable('epic_config_unavailable'))

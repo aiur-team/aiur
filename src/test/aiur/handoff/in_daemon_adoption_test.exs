@@ -62,6 +62,7 @@ defmodule Aiur.Handoff.InDaemonAdoptionTest do
            started_at: DateTime.utc_now()
          }}
       end)
+      |> put_in(["2", :worker_turn_attempted?], false)
 
     {:ok, owner} = start_supervised({Owner, %{running: running, retry_attempts: %{}, dispatch_recovery: %{}}})
 
@@ -99,6 +100,8 @@ defmodule Aiur.Handoff.InDaemonAdoptionTest do
 
     assert adopted.running |> Map.keys() |> Enum.sort() == ["1", "2"]
     assert adopted.claimed == MapSet.new(["1", "2"])
+    assert adopted.running["1"].worker_turn_attempted?
+    assert adopted.running["2"].worker_turn_attempted? == false
     for {_id, entry} <- adopted.running, do: assert(is_binary(entry.adopted_from))
 
     for {id, _identifier} <- tickets do

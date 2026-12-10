@@ -10,6 +10,7 @@ defmodule Aiur.Orchestrator.PauseResume.ControlCalls do
   alias Aiur.Orchestrator.PauseResume
   alias Aiur.Orchestrator.PauseResume.ControlRequest
   alias Aiur.Orchestrator.PauseResume.PauseRequest
+  alias Aiur.Orchestrator.PauseResume.QueuedResumes
   alias Aiur.Orchestrator.RemoteControlMode
   alias Aiur.Orchestrator.State
   alias Aiur.Signal
@@ -125,16 +126,27 @@ defmodule Aiur.Orchestrator.PauseResume.ControlCalls do
   defp request_running_control(state, issue_identifier, action, request_id) do
     case State.find_running_by_identifier(state.running, issue_identifier) do
       running_entry when is_map(running_entry) ->
-        {reply, state} =
-          case action do
-            :pause -> ControlRequest.submit_control_request(state, running_entry, issue_identifier, :pause, :operator, request_id)
-            :resume -> ControlRequest.submit_resume_control_request(state, running_entry, :operator, request_id)
-          end
-
+        {reply, state} = submit_running_control(state, running_entry, issue_identifier, action, request_id)
         {:reply, reply, state}
 
       nil ->
         {:reply, {:error, :no_running_agent}, state}
+    end
+  end
+
+  defp submit_running_control(state, entry, identifier, action, request_id) do
+    cond do
+      ControlLifecycle.get(state.control_lifecycle, request_id) ->
+        ControlRequest.submit_control_request(state, entry, identifier, action, :operator, request_id)
+
+      QueuedResumes.id_conflicts?(state, entry, action, request_id) ->
+        {{:error, :control_request_conflict}, state}
+
+      action == :pause ->
+        state |> QueuedResumes.clear(entry) |> ControlRequest.submit_control_request(entry, identifier, :pause, :operator, request_id)
+
+      action == :resume ->
+        QueuedResumes.request(state, entry, request_id)
     end
   end
 

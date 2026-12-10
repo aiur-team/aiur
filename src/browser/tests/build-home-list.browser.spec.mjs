@@ -279,7 +279,7 @@ test('Enter opens the real ticket modal and Escape restores the list row', async
   await expect(page.locator('#bm-title')).toContainText(title)
   await expect(page.locator('#bm-title')).toBeFocused()
   await expect(page).toHaveURL(new RegExp('ticket=' + id))
-  expect(await page.evaluate(() => window.keyboardOpens)).toEqual([{ id, loaded: true }])
+  expect(await page.evaluate(() => window.keyboardOpens)).toEqual([{ id, loaded: true, lifecycle: true }])
   await page.keyboard.press('Escape')
   await expect(page.locator('#tk-backdrop')).not.toHaveClass(/\bshow\b/)
   await expect(page).not.toHaveURL(/ticket=/)

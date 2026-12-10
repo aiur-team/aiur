@@ -4,11 +4,13 @@ defmodule Aiur.AgentRunner.SkillGate do
 
   Mapped skills are the role instructions a worker must follow. This gate runs
   after the workspace is prepared and before any session starts. A mapped
-  skill with no `SKILL.md`, or a mapped set over `agent.skills.preload_max_bytes`,
-  raises an alert naming the ticket, the skills and their mapping reasons.
-  Under `agent.skills.strict` the dispatch is blocked (held on the preflight
-  pause, so a resume re-checks); otherwise it proceeds with every installed
-  mapped skill inlined.
+  skill with no `SKILL.md` raises an alert naming the ticket, the skills and
+  their mapping reasons. Under `agent.skills.strict` the dispatch is blocked
+  (held on the preflight pause, so a resume re-checks); otherwise it proceeds.
+
+  A mapped set over `agent.skills.preload_max_bytes` never blocks: the prompt
+  inlines what fits and lists the rest to read on demand. It raises one
+  attention per distinct over-budget skill set, not per ticket or retry.
   """
 
   alias Aiur.AgentSkills.Preload
@@ -30,12 +32,14 @@ defmodule Aiur.AgentRunner.SkillGate do
   defp gate(issue, workspace, opts) do
     preload = Keyword.get_lazy(opts, :skill_preload, fn -> Preload.resolve(issue, workspace) end)
 
+    alert = Keyword.get(opts, :alert_fun, &Alerts.emit_system/2)
+    overflow_alert(issue, workspace, preload, alert)
+
     case problems(preload) do
       [] ->
         :ok
 
       problems ->
-        alert = Keyword.get(opts, :alert_fun, &Alerts.emit_system/2)
         detail = Enum.join(problems, "; ")
 
         if preload.strict? do
@@ -50,22 +54,30 @@ defmodule Aiur.AgentRunner.SkillGate do
     end
   end
 
+  defp overflow_alert(issue, workspace, %Preload{} = preload, alert) do
+    key = {__MODULE__, :overflow, preload.max_bytes, preload.mapped |> Enum.map(& &1.name) |> Enum.sort()}
+
+    if Preload.over_budget?(preload) and :persistent_term.get(key, nil) == nil do
+      :persistent_term.put(key, true)
+      largest = preload.mapped |> Enum.sort_by(& &1.bytes, :desc) |> Enum.take(3) |> Enum.map_join(", ", &"#{&1.name} #{&1.bytes}")
+      names = preload.mapped |> Enum.map(& &1.name) |> Enum.sort() |> Enum.join(", ")
+
+      message =
+        "Mapped skills [#{names}] total #{preload.bytes} bytes, over agent.skills.preload_max_bytes #{preload.max_bytes}. " <>
+          "Dispatching: #{length(Preload.inlined(preload))} inlined, #{length(preload.overflow)} listed to read on demand. Largest: #{largest}. " <>
+          "First seen on ##{issue.identifier}. Raise the budget or trim the mapping."
+
+      alert.("config.skills.over_budget", message: message, workspace: workspace, needs_attention: true, severity: "warning")
+    end
+
+    :ok
+  end
+
   defp problems(%Preload{} = preload) do
     # A recommended skill is never mandatory, so its absence neither warns nor blocks here.
-    missing =
-      case Enum.reject(preload.missing, &String.starts_with?(&1.reason, "recommended, ")) do
-        [] -> []
-        skills -> ["not installed: " <> Enum.map_join(skills, ", ", &"#{&1.name} (#{&1.reason})")]
-      end
-
-    over_budget =
-      if Preload.over_budget?(preload) do
-        sizes = Enum.map_join(preload.mapped, ", ", &"#{&1.name} #{&1.bytes}")
-        ["over agent.skills.preload_max_bytes: #{preload.bytes}/#{preload.max_bytes} bytes (#{sizes})"]
-      else
-        []
-      end
-
-    missing ++ over_budget
+    case Enum.reject(preload.missing, &String.starts_with?(&1.reason, "recommended, ")) do
+      [] -> []
+      skills -> ["not installed: " <> Enum.map_join(skills, ", ", &"#{&1.name} (#{&1.reason})")]
+    end
   end
 end

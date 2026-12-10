@@ -1,7 +1,5 @@
 defmodule Aiur.Orchestrator.Dispatcher.Launch do
-  @moduledoc """
-  Dispatch commit: revalidation, worker selection, runner spawn and pending answers.
-  """
+  @moduledoc "Dispatch commit: revalidation, worker selection, runner spawn and pending answers."
 
   require Logger
 
@@ -11,18 +9,18 @@ defmodule Aiur.Orchestrator.Dispatcher.Launch do
   alias Aiur.Commands
   alias Aiur.Issue
   alias Aiur.Orchestrator
-  alias Aiur.Orchestrator.Dispatcher.AnsweredDecisions
-  alias Aiur.Orchestrator.Dispatcher.Budgets
-  alias Aiur.Orchestrator.Dispatcher.Candidates
+  alias Aiur.Orchestrator.AgentTeardown
+  alias Aiur.Orchestrator.Dispatcher.{AnsweredDecisions, ApprovedWork}
+  alias Aiur.Orchestrator.Dispatcher.{Budgets, Candidates}
+  alias Aiur.Orchestrator.Dispatcher.FastLane
   alias Aiur.Orchestrator.Dispatcher.Prevalidated
+  alias Aiur.Orchestrator.Dispatcher.Selection
   alias Aiur.Orchestrator.Dispatcher.SharedLeaseDispatch
   alias Aiur.Orchestrator.DispatchPolicy
   alias Aiur.Orchestrator.HoldDecline
   alias Aiur.Orchestrator.ListenerModes
-  alias Aiur.Orchestrator.MachineGrant
   alias Aiur.Orchestrator.OperatorMessages.Capabilities
-  alias Aiur.Orchestrator.OptimisticDispatch
-  alias Aiur.Orchestrator.OptimisticSlots
+  alias Aiur.Orchestrator.{OptimisticDispatch, OptimisticSlots}
   alias Aiur.Orchestrator.RetryEngine
   alias Aiur.Orchestrator.ReworkDispatchClaim
   alias Aiur.Orchestrator.ReworkGate
@@ -54,10 +52,10 @@ defmodule Aiur.Orchestrator.Dispatcher.Launch do
   end
 
   @doc false
-  @spec dispatch_prevalidated_issue(State.t(), Issue.t()) ::
-          {{:ok, :started} | {:error, term()}, State.t()}
-  def dispatch_prevalidated_issue(%State{} = state, %Issue{} = issue) do
-    next_state = do_dispatch_issue(state, issue, nil, nil, dependency_checked: true)
+  @spec dispatch_prevalidated_issue(State.t(), Issue.t(), keyword()) ::
+          {{:ok, :started | :pending} | {:error, term()}, State.t()}
+  def dispatch_prevalidated_issue(%State{} = state, %Issue{} = issue, opts) do
+    next_state = do_dispatch_issue(state, issue, nil, nil, Keyword.put(opts, :dependency_checked, true))
 
     result =
       cond do
@@ -80,16 +78,14 @@ defmodule Aiur.Orchestrator.Dispatcher.Launch do
           {:error, :thrash_circuit_open}
 
         true ->
-          {:error, :dispatch_not_started}
+          if TrackerTasks.running?(next_state, {:dispatch_ownership, issue.id}), do: {:ok, :pending}, else: {:error, :dispatch_not_started}
       end
 
     {result, next_state}
   end
 
   @spec do_dispatch_issue(State.t(), term(), term(), term()) :: State.t()
-  def do_dispatch_issue(%State{} = state, issue, attempt, preferred_worker_host) do
-    do_dispatch_issue(state, issue, attempt, preferred_worker_host, [])
-  end
+  def do_dispatch_issue(%State{} = state, issue, attempt, preferred_worker_host), do: do_dispatch_issue(state, issue, attempt, preferred_worker_host, [])
 
   @doc false
   @spec do_dispatch_issue(State.t(), term(), term(), term(), keyword()) :: State.t()
@@ -99,9 +95,8 @@ defmodule Aiur.Orchestrator.Dispatcher.Launch do
       {:ok, checked} ->
         SharedLeaseDispatch.dispatch(state, checked, attempt, preferred_worker_host, opts, &dispatch_to_worker/5)
 
-      {:error, :waiting_for_dependencies} ->
-        Logger.info("Skipping dispatch; open blocker: #{State.issue_context(issue)}")
-        Candidates.emit_dispatch_attempt_decline(state, issue, :dependency, false)
+      {:held, hydrated} ->
+        Candidates.maybe_emit_dispatch_decline(state, hydrated, :dependency)
 
       {:error, {:dependency_hydration_failed, reason}} ->
         Logger.warning("Skipping dispatch; blocked-by read failed (fail-closed): #{State.issue_context(issue)}: #{inspect(reason)}")
@@ -161,12 +156,12 @@ defmodule Aiur.Orchestrator.Dispatcher.Launch do
       :no_worker_capacity ->
         Logger.debug("No SSH worker slots available for #{State.issue_context(issue)} preferred_worker_host=#{inspect(preferred_worker_host)}")
 
-        state
+        Candidates.emit_dispatch_attempt_decline(state, issue, :worker_capacity, false)
 
       :preferred_worker_unavailable ->
         Logger.warning("Backend cannot use the preferred SSH worker for #{State.issue_context(issue)} preferred_worker_host=#{inspect(preferred_worker_host)}")
 
-        state
+        Candidates.emit_dispatch_attempt_decline(state, issue, :preferred_worker_unavailable, false)
 
       worker_host ->
         claim_ticket_for_worker(state, issue, attempt, recipient, worker_host, opts)
@@ -181,12 +176,9 @@ defmodule Aiur.Orchestrator.Dispatcher.Launch do
           issue,
           attempt,
           &spawn_issue_on_worker_host(&1, issue, attempt, recipient, worker_host, opts),
-          &Candidates.emit_dispatch_attempt_decline(&1, issue, &2, true),
+          &Candidates.emit_dispatch_attempt_decline(&1, issue, &2, &2 != :dependency),
           &dispatch_input/2
         )
-
-      "todo" ->
-        spawn_issue_on_worker_host(state, issue, attempt, recipient, worker_host, opts)
 
       _ ->
         spawn_issue_on_worker_host(state, issue, attempt, recipient, worker_host, opts)
@@ -202,23 +194,19 @@ defmodule Aiur.Orchestrator.Dispatcher.Launch do
   defp dispatch_input(state, id) do
     entry = Map.get(state.running, id)
 
-    {if(is_map(entry),
-       do:
-         Map.take(entry, [
-           :pid,
-           :ref,
-           :session_id,
-           :telemetry_attempt_id,
-           :control,
-           :lifecycle_fence
-         ]),
-       else: entry
-     ), MapSet.member?(state.claimed, id), Map.get(state.auto_resume, id), Map.get(state.retry_attempts, id)}
+    # Enqueue can update the lifecycle fence while the claim write is in flight.
+    runner = if is_map(entry), do: Map.take(entry, [:pid, :ref, :session_id, :telemetry_attempt_id, :control])
+    {runner, MapSet.member?(state.claimed, id), Map.get(state.auto_resume, id), Map.get(state.retry_attempts, id)}
   end
 
-  # Out of machine or project grant: start nothing, the next poll retries.
+  @spec demote_fast_lane(State.t(), String.t()) :: State.t()
+  def demote_fast_lane(state, id), do: %{state | running: FastLane.demote(state.running, id)}
+
   defp spawn_issue_on_worker_host(%State{} = state, issue, attempt, recipient, worker_host, opts) do
-    MachineGrant.granted(issue.id, state, fn -> start_granted_worker(state, issue, attempt, recipient, worker_host, opts) end, MachineGrant.feature(issue))
+    case FastLane.admit(issue, state) do
+      {:ok, admitted} -> Selection.start_with_grant(state, admitted, opts, fn -> start_granted_worker(state, admitted, attempt, recipient, worker_host, opts) end)
+      {:held, reason} -> Candidates.emit_dispatch_attempt_decline(state, issue, reason, false)
+    end
   end
 
   defp start_granted_worker(state, issue, attempt, recipient, worker_host, opts) do
@@ -226,10 +214,7 @@ defmodule Aiur.Orchestrator.Dispatcher.Launch do
     worker_generation = System.unique_integer([:positive, :monotonic])
     lifecycle_attempt_id = Signal.new_attempt_id(dispatch_attempt_ticket(issue))
 
-    optimistic_blockers =
-      if issue.optimistic_start,
-        do: Enum.map(issue.optimistic_start.blockers, & &1.identifier),
-        else: []
+    optimistic_blockers = if issue.optimistic_start, do: Enum.map(issue.optimistic_start.blockers, & &1.identifier), else: []
 
     if Signal.lifecycle_enabled?() do
       TelemetryCohort.record_dispatch(issue, lifecycle_attempt_id, %{
@@ -266,7 +251,9 @@ defmodule Aiur.Orchestrator.Dispatcher.Launch do
         History.note_start(issue.identifier, :dispatch, DateTime.utc_now())
         ref = Process.monitor(pid)
 
-        Logger.info("Dispatching issue to agent: #{State.issue_context(issue)} pid=#{inspect(pid)} attempt=#{inspect(attempt)} worker_host=#{worker_host || "local"}")
+        Logger.info(
+          "Dispatching issue to agent: #{State.issue_context(issue)} pid=#{inspect(pid)} attempt=#{inspect(attempt)} worker_host=#{worker_host || "local"}#{Orchestrator.DependencyGate.describe_stage_release(issue)}"
+        )
 
         record_rework_resume(issue, lifecycle_attempt_id)
 
@@ -279,6 +266,7 @@ defmodule Aiur.Orchestrator.Dispatcher.Launch do
             optimistic_blockers: optimistic_blockers,
             optimistic_start: issue.optimistic_start,
             start_mode: OptimisticSlots.start_mode(optimistic_blockers),
+            fast_lane: is_binary(issue.expedite_work),
             worker_host: worker_host,
             workspace_path: Keyword.get(opts, :workspace_path),
             session_id: nil,
@@ -299,6 +287,7 @@ defmodule Aiur.Orchestrator.Dispatcher.Launch do
             agent_last_reported_total_tokens: 0,
             turn_count: 0,
             completed_turn_count: 0,
+            worker_turn_attempted?: false,
             control: default_running_control(issue, worker_generation),
             telemetry_attempt_id: lifecycle_attempt_id,
             retry_attempt: RetryEngine.normalize_retry_attempt(attempt),
@@ -306,28 +295,30 @@ defmodule Aiur.Orchestrator.Dispatcher.Launch do
             prior_work: Keyword.get(opts, :prior_work, false),
             redispatch_safety: Keyword.get(opts, :redispatch_safety),
             rework_head_sha: rework_head_sha,
-            pending_answered_decisions: Enum.map(runner_context.answered_decisions, & &1.action_id),
+            pending_answered_decisions: AnsweredDecisions.action_ids(runner_context.answered_decisions),
             decision_store: decision_store,
             started_at: DateTime.utc_now()
           }
           |> inherit_redispatch_safety(Map.get(state.running, issue.id))
+          |> inherit_reactivation_fence(Map.get(state.running, issue.id), opts[:reactivation])
           |> Map.merge(redispatch_safety_fields(opts))
 
-        running = Map.put(state.running, issue.id, running_entry)
         deliver_pending_answers(issue, opts)
 
         %{
           state
-          | running: running,
+          | running: Map.put(state.running, issue.id, running_entry),
             claimed: MapSet.put(state.claimed, issue.id),
             retry_attempts: Map.delete(state.retry_attempts, issue.id),
-            released_claims: Map.delete(state.released_claims, issue.id)
+            released_claims: Map.delete(state.released_claims, issue.id),
+            dispatch_declines: Map.delete(state.dispatch_declines, issue.id)
         }
+        |> AgentTeardown.clear_transient_reason_labels(issue.id)
         |> ListenerModes.on_session_execution(issue.id, nil)
 
       {:error, reason} ->
         Logger.error("Unable to spawn agent for #{State.issue_context(issue)}: #{inspect(reason)}")
-
+        state = Candidates.emit_dispatch_attempt_decline(state, issue, {:runner_start_failed, reason}, false)
         next_attempt = if is_integer(attempt), do: attempt + 1, else: nil
 
         RetryEngine.schedule_issue_retry(state, issue.id, next_attempt, %{
@@ -356,12 +347,15 @@ defmodule Aiur.Orchestrator.Dispatcher.Launch do
 
   defp start_runner_task(issue, runner, recipient, context, opts) do
     Task.Supervisor.start_child(Aiur.TaskSupervisor, fn ->
+      issue = FastLane.prepare_worker(issue, recipient)
       rework_head_sha = capture_rework_head(issue, context.rework_head_sha, opts)
       maybe_report_rework_head(recipient, issue, rework_head_sha)
+      Aiur.OverlapReviewer.before_dispatch(issue)
 
       runner.(issue, recipient,
         attempt: context.attempt,
         prior_work: Keyword.get(opts, :prior_work, false),
+        reactivation: Keyword.get(opts, :reactivation, false),
         fresh_session: Keyword.get(opts, :fresh_session, false),
         account_name: Keyword.get(opts, :account_name),
         resume_thread_id: Keyword.get(opts, :resume_thread_id),
@@ -370,7 +364,9 @@ defmodule Aiur.Orchestrator.Dispatcher.Launch do
         orchestrator: recipient,
         worker_generation: context.worker_generation,
         rework_head_sha: rework_head_sha,
-        answered_decisions: context.answered_decisions
+        answered_decisions: context.answered_decisions,
+        approved_work_prompt: {ApprovedWork, issue.blocked_by},
+        workflow_stages: Aiur.WorkflowEngine
       )
     end)
   end
@@ -452,6 +448,9 @@ defmodule Aiur.Orchestrator.Dispatcher.Launch do
   end
 
   defp inherit_redispatch_safety(entry, _previous), do: entry
+
+  defp inherit_reactivation_fence(entry, previous, true), do: maybe_put_redispatch_fence(entry, previous[:lifecycle_fence])
+  defp inherit_reactivation_fence(entry, _previous, _reactivation), do: entry
 
   defp redispatch_safety_fields(opts) do
     case Keyword.get(opts, :redispatch_safety) do

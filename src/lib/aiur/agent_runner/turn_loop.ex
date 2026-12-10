@@ -5,6 +5,7 @@ defmodule Aiur.AgentRunner.TurnLoop do
 
   alias Aiur.AgentRunner.{
     DependencyHold,
+    FirstTurnInput,
     Handoff,
     LocalGateCICache,
     MessageHandler,
@@ -17,6 +18,7 @@ defmodule Aiur.AgentRunner.TurnLoop do
   }
 
   alias Aiur.AgentRunner.{
+    GitHubRefreshOutage,
     RepeatedCommandGuard,
     RepeatedCommandStop,
     SessionResume,
@@ -36,12 +38,6 @@ defmodule Aiur.AgentRunner.TurnLoop do
   alias Aiur.Workspace.WipPreservation
 
   @type worker_host :: String.t() | nil
-
-  # A briefly overloaded orchestrator queue GenServer answers restore/fail/
-  # consume with `{:error, :unavailable}` / `:timeout`. For the Codex recovery
-  # restore that gates a clean replacement exit, retry that transient result a
-  # bounded number of times before giving up, so a genuinely dead orchestrator
-  # cannot spin the runner Task forever.
 
   @doc false
   @spec run_turns(
@@ -73,7 +69,7 @@ defmodule Aiur.AgentRunner.TurnLoop do
       workspace: workspace,
       issue: issue,
       codex_update_recipient: codex_update_recipient,
-      opts: opts,
+      opts: Keyword.put_new_lazy(opts, :handoff_command_retry, fn -> :atomics.new(2, []) end),
       issue_state_fetcher: issue_state_fetcher,
       orchestrator: orchestrator,
       worker_host: worker_host,
@@ -114,11 +110,12 @@ defmodule Aiur.AgentRunner.TurnLoop do
     opts = Aiur.Commands.prepare_override_prompt(issue.identifier, opts)
     turn_context = %{turn_context | opts: opts}
     {prompt, wip_notices} = Handoff.turn_prompt(turn_context)
+    {prompt, on_provider_delivery} = FirstTurnInput.attach(turn_context, prompt)
 
     # The prompt is a no-op witness: two consecutive
     # continuation prompts differ only in `#N`, so an unchanged prompt means the
     # agent was handed no new input for this turn.
-    turn_context = Map.put(turn_context, :prompt, prompt)
+    turn_context = turn_context |> Map.put(:prompt, prompt) |> TurnCompletion.capture_final_baseline()
     Process.put(:handoff_turn_context, turn_context)
 
     callbacks =
@@ -141,6 +138,7 @@ defmodule Aiur.AgentRunner.TurnLoop do
 
     lifecycle_attempt_id = Keyword.get(opts, :telemetry_attempt_id)
     operation_id = "turn:#{turn_number}"
+    tool_opts = Keyword.put(Keyword.take(opts, [:rework_head_sha, :handoff_command_retry, :workflow_stages]), :attempt_id, lifecycle_attempt_id)
 
     Signal.lifecycle(issue.identifier, lifecycle_attempt_id, :implement, :start, %{
       operation_id: operation_id,
@@ -162,22 +160,21 @@ defmodule Aiur.AgentRunner.TurnLoop do
 
     result =
       try do
+        MessageHandler.send_worker_turn_attempted(codex_update_recipient, issue)
+
         coding_agent_run_turn(opts).(
           app_session,
           prompt,
           issue,
           handoff_orchestrator: orchestrator,
           on_message: message_handler,
+          on_provider_delivery: on_provider_delivery,
           on_safe_checkpoint: callbacks.on_safe_checkpoint,
           on_native_reply: callbacks.on_native_reply,
           on_steer_claim: callbacks.on_steer_claim,
           on_operator_message: callbacks.on_operator_message,
           on_operator_response: callbacks.on_operator_response,
-          tool_executor:
-            ToolExecutor.build(issue, workspace, worker_host, app_session,
-              attempt_id: lifecycle_attempt_id,
-              rework_head_sha: Keyword.get(opts, :rework_head_sha)
-            )
+          tool_executor: ToolExecutor.build(issue, workspace, worker_host, app_session, tool_opts)
         )
       catch
         :throw, {:repeated_identical_command, command, count} ->
@@ -420,8 +417,8 @@ defmodule Aiur.AgentRunner.TurnLoop do
 
         return_completed(turn_context, refreshed_issue)
 
-      {:error, reason} ->
-        {:error, reason}
+      {:error, {:issue_state_refresh_failed, reason}} = error ->
+        GitHubRefreshOutage.retry(turn_context, app_session, issue, reason, error)
     end
   end
 
@@ -460,9 +457,9 @@ defmodule Aiur.AgentRunner.TurnLoop do
       {:ok, [%Issue{} = refreshed_issue | _]} ->
         refreshed_issue = %{refreshed_issue | optimistic_start: issue.optimistic_start}
         # The paused override parks a ticket even when its underlying state is active.
-        # An open blocker ends the run; dispatch resumes the ticket once it closes.
+        # A declared wait ends the run; dispatch resumes when its gate clears.
         if active_issue_state?(refreshed_issue.state) and not Issue.paused?(refreshed_issue) and
-             not DependencyHold.held?(refreshed_issue, opts) do
+             not DependencyHold.waiting?(refreshed_issue, opts) do
           {:continue, refreshed_issue}
         else
           {:done, refreshed_issue}

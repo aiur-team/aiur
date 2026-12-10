@@ -86,14 +86,14 @@ defmodule Aiur.Workspace.WipPreservation.BoundsTest do
 
     test "a terminal cleanup runs off the caller and reports when it is done", %{test_root: test_root} do
       identifier = "ASYNC-#{System.unique_integer([:positive])}"
-      write_workflow_file!(Workflow.workflow_file_path(), workspace_root: Path.join(test_root, "workspaces"))
+      write_workflow_file!(Workflow.workflow_file_path(), workspace_root: Path.join(test_root, "workspaces"), tracker_kind: "memory")
       {:ok, workspace} = Layout.workspace_path_for_issue(identifier, nil)
       clone_at!(test_root, workspace)
       File.write!(Path.join(workspace, "README.md"), "changed\n")
       fake_git!(test_root, {:delay, 2})
 
       started = System.monotonic_time(:millisecond)
-      assert :ok = WorkspaceCleanup.cleanup_terminal_issue_artifacts(identifier, nil)
+      assert :ok = WorkspaceCleanup.start_terminal_workspace_cleanups([{identifier, identifier, nil}], cleanup_options())
       assert System.monotonic_time(:millisecond) - started < 1_500
       assert File.exists?(workspace)
 
@@ -106,13 +106,13 @@ defmodule Aiur.Workspace.WipPreservation.BoundsTest do
     # the save runs. The new run's lease must stop the delete.
     test "a terminal cleanup keeps the workspace when a new run claims it during the save", %{test_root: test_root} do
       identifier = "RACE-#{System.unique_integer([:positive])}"
-      write_workflow_file!(Workflow.workflow_file_path(), workspace_root: Path.join(test_root, "workspaces"))
+      write_workflow_file!(Workflow.workflow_file_path(), workspace_root: Path.join(test_root, "workspaces"), tracker_kind: "memory")
       {:ok, workspace} = Layout.workspace_path_for_issue(identifier, nil)
       clone_at!(test_root, workspace)
       File.write!(Path.join(workspace, "README.md"), "changed\n")
       fake_git!(test_root, {:delay, 2})
 
-      assert :ok = WorkspaceCleanup.cleanup_terminal_issue_artifacts(identifier, nil)
+      assert :ok = WorkspaceCleanup.start_terminal_workspace_cleanups([{identifier, identifier, nil}], cleanup_options())
       assert_eventually(fn -> File.exists?(Path.join(test_root, "ls-files-entered")) end)
       assert {:ok, lease} = Ownership.claim(identifier)
       on_exit(fn -> Ownership.release(lease) end)
@@ -139,12 +139,17 @@ defmodule Aiur.Workspace.WipPreservation.BoundsTest do
 
     test "a crash in one terminal cleanup entry does not stop the next one", %{test_root: test_root} do
       identifier = "AFTER-CRASH-#{System.unique_integer([:positive])}"
-      write_workflow_file!(Workflow.workflow_file_path(), workspace_root: Path.join(test_root, "workspaces"))
+      write_workflow_file!(Workflow.workflow_file_path(), workspace_root: Path.join(test_root, "workspaces"), tracker_kind: "memory")
       {:ok, workspace} = Layout.workspace_path_for_issue(identifier, nil)
       clone_at!(test_root, workspace)
 
       # A non-binary workspace identifier makes the first entry fail.
-      assert :ok = WorkspaceCleanup.start_terminal_workspace_cleanups([{"CRASH", :not_a_leaf, nil}, {identifier, identifier, nil}])
+      assert :ok =
+               WorkspaceCleanup.start_terminal_workspace_cleanups(
+                 [{"CRASH", :not_a_leaf, nil}, {identifier, identifier, nil}],
+                 cleanup_options()
+               )
+
       assert_receive {:workspace_cleanup_finished, :not_a_leaf, {:error, _message}}, 10_000
       assert_receive {:workspace_cleanup_finished, ^identifier, :ok}, 10_000
       refute File.exists?(workspace)
@@ -237,7 +242,7 @@ defmodule Aiur.Workspace.WipPreservation.BoundsTest do
 
   describe "notices" do
     test "a notice belongs to its ticket and expires when the ticket closes before its next turn", %{test_root: test_root} do
-      workspace = cloned_workspace!(test_root, "NOTE-1")
+      workspace = cloned_workspace!(test_root, "NOTE-1", tracker_kind: "memory")
       File.write!(Path.join(workspace, "README.md"), "changed\n")
 
       assert {:ok, _} = Remove.remove(workspace, nil, ticket: "NOTE-1")
@@ -245,7 +250,7 @@ defmodule Aiur.Workspace.WipPreservation.BoundsTest do
       assert [] = WipPreservation.pending_notices(workspace, "OTHER")
 
       # The ticket closes; its terminal cleanup expires the notice.
-      assert :ok = WorkspaceCleanup.cleanup_terminal_issue_artifacts("NOTE-1", nil)
+      assert :ok = WorkspaceCleanup.start_terminal_workspace_cleanups([{"NOTE-1", "NOTE-1", nil}], cleanup_options())
       assert_receive {:workspace_cleanup_finished, "NOTE-1", _result}, 10_000
 
       # A reopened ticket gets a new workspace with the same leaf, and no notice.
@@ -296,6 +301,7 @@ defmodule Aiur.Workspace.WipPreservation.BoundsTest do
       printf '%s\\n--\\n' "$*" >> #{shell_quote(trace)}
       case "$*" in
         *"status --porcelain"*) exit 75 ;;
+        *inspectWorkspace*) echo null ;;
       esac
       exit 0
       """)
@@ -308,7 +314,7 @@ defmodule Aiur.Workspace.WipPreservation.BoundsTest do
       {:ok, trace: trace}
     end
 
-    test "a dirty remote workspace of a closed ticket alerts once and an authorized discard deletes it", %{trace: trace} do
+    test "a dirty remote workspace of a closed ticket alerts once and a discard authorization switches to trash", %{trace: trace} do
       workspace = "/remote/ws/RT-1"
       subscribe!("ticket.RT-1.workspace.wip_preservation_failed")
 
@@ -324,13 +330,11 @@ defmodule Aiur.Workspace.WipPreservation.BoundsTest do
       refute_receive {:event, %{topic: "ticket.RT-1.workspace.wip_preservation_failed"}}, 300
 
       assert :ok = WipPreservation.authorize_discard("RT-1")
-      subscribe!("ticket.RT-1.workspace.wip_discarded")
       assert {:ok, []} = Remove.remove(workspace, "worker-1", ticket: "RT-1", terminal?: true)
-      assert_receive {:event, %{topic: "ticket.RT-1.workspace.wip_discarded"}}, 1_000
       refute WipPreservation.discard_authorized?("RT-1")
 
       last_call = trace |> File.read!() |> String.split("\n--\n", trim: true) |> List.last()
-      assert last_call =~ "rm -rf"
+      assert last_call =~ "inspectWorkspace"
       refute last_call =~ "status --porcelain"
     end
 
@@ -393,7 +397,7 @@ defmodule Aiur.Workspace.WipPreservation.BoundsTest do
     test "teardown starts the workspace save only after the runner is gone", %{test_root: test_root} do
       identifier = "TEAR-#{System.unique_integer([:positive])}"
       issue_id = "issue-#{identifier}"
-      write_workflow_file!(Workflow.workflow_file_path(), workspace_root: Path.join(test_root, "workspaces"))
+      write_workflow_file!(Workflow.workflow_file_path(), workspace_root: Path.join(test_root, "workspaces"), tracker_kind: "memory")
       {:ok, workspace} = Layout.workspace_path_for_issue(identifier, nil)
       clone_at!(test_root, workspace)
       File.write!(Path.join(workspace, "README.md"), "changed\n")
@@ -448,5 +452,13 @@ defmodule Aiur.Workspace.WipPreservation.BoundsTest do
       assert [notice] = WipPreservation.pending_notices(workspace, identifier)
       assert notice["tracked_files"] == ["README.md"]
     end
+  end
+
+  defp cleanup_options do
+    [
+      tracker_kind: "github",
+      code_host_available?: true,
+      open_pr_fetcher: fn _ticket -> {:ok, []} end
+    ]
   end
 end

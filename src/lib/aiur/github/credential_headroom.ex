@@ -9,12 +9,10 @@ defmodule Aiur.GitHub.CredentialHeadroom do
   keeps the same headers keyed by the broker's stable one-way credential key, so
   `core` and `graphql` headroom can be compared across credentials.
 
-  It is a plain ETS-backed GenServer with no polling of its own. Every figure
-  here is a byproduct of a request the daemon was already making — asking GitHub
-  for headroom would itself cost headroom, which is the failure this whole
-  change exists to avoid. A credential the daemon has not called yet therefore
-  has *no* observation, and the selector treats that as "probably full" rather
-  than as zero: an unused credential is exactly the one worth trying.
+  It is an ETS-backed GenServer with no polling of its own. It records existing
+  daemon responses, including the free Core quota probe. A credential the
+  daemon has not used has no observation, so the credential selector can try
+  it and the request pacer applies its usual cap.
 
   Windows are only trusted while their `reset_at` is in the future. GitHub's
   hourly window rolls, so a stale `remaining: 0` from the previous hour must not
@@ -24,11 +22,13 @@ defmodule Aiur.GitHub.CredentialHeadroom do
   use GenServer
 
   alias Aiur.GitHub.Access.Settings
-  alias Aiur.GitHub.{Budget, Transport}
+  alias Aiur.GitHub.{Budget, EndpointPolicy, GraphQLErrors, Transport}
+  alias Aiur.GitHub.Quota.Windows
 
   @table __MODULE__
   @disagreements_table Module.concat(__MODULE__, Disagreements)
   @resources ["core", "graphql"]
+  @observed_resources @resources ++ ["core:issue_dependencies", "core:sub_issues"]
 
   @type window :: %{
           limit: non_neg_integer(),
@@ -53,9 +53,10 @@ defmodule Aiur.GitHub.CredentialHeadroom do
   def observe(request, result) do
     with %{token: token} <- request,
          key when is_binary(key) <- Map.get(request, :credential_key) || Budget.token_key(token),
-         {:ok, %{headers: headers}} <- result,
-         %{} = window <- window_from(headers) do
-      put(key, resource(headers, request), window)
+         {:ok, response} <- result,
+         false <- GraphQLErrors.secondary_rate_limited_response?(response),
+         {resource, %{} = window} <- observation(request, response) do
+      put(key, resource, window)
     else
       _nothing -> :ok
     end
@@ -78,7 +79,7 @@ defmodule Aiur.GitHub.CredentialHeadroom do
   def snapshot(now \\ DateTime.utc_now()) do
     @table
     |> :ets.tab2list()
-    |> Enum.filter(fn {_key, window} -> fresh?(window, now) end)
+    |> Enum.filter(fn {{_key, resource}, window} -> resource in @resources and fresh?(window, now) end)
     |> Enum.group_by(fn {{token_key, _resource}, _window} -> token_key end, fn {{_token_key, resource}, window} ->
       {resource, window}
     end)
@@ -245,7 +246,7 @@ defmodule Aiur.GitHub.CredentialHeadroom do
     end
   end
 
-  defp put(key, resource, window) when resource in @resources do
+  defp put(key, resource, window) when resource in @observed_resources do
     :ets.insert(@table, {{key, resource}, window})
     :ok
   rescue
@@ -257,28 +258,39 @@ defmodule Aiur.GitHub.CredentialHeadroom do
   defp fresh?(%{reset_at: reset_at}, now), do: DateTime.compare(reset_at, now) == :gt
   defp fresh?(_window, _now), do: false
 
-  defp resource(headers, request) do
-    case Transport.header(headers, "x-ratelimit-resource") do
-      resource when resource in @resources -> resource
-      _other -> Budget.request_resource(request)
+  defp observation(%{url: url} = request, response) do
+    if EndpointPolicy.free_endpoint?(url) do
+      core = get_in(response, [:body, "resources", "core"])
+      {"core", probe_window(core)}
+    else
+      observe_headers(request, Map.get(response, :headers, []))
     end
   end
 
-  defp window_from(headers) do
-    with limit when is_integer(limit) and limit > 0 <- integer_header(headers, "x-ratelimit-limit"),
-         remaining when is_integer(remaining) <- integer_header(headers, "x-ratelimit-remaining"),
-         reset when is_integer(reset) <- integer_header(headers, "x-ratelimit-reset") do
-      %{
-        limit: limit,
-        remaining: max(remaining, 0),
-        used: max(limit - remaining, 0),
-        reset_at: DateTime.from_unix!(reset),
-        observed_at: DateTime.utc_now()
-      }
-    else
-      _incomplete -> nil
+  defp observation(request, response), do: observe_headers(request, Map.get(response, :headers, []))
+
+  defp probe_window(%{"limit" => limit, "remaining" => remaining, "reset" => reset}), do: window_from(limit, remaining, reset)
+  defp probe_window(_unavailable), do: nil
+
+  defp observe_headers(request, headers) do
+    resource = Transport.header(headers, "x-ratelimit-resource") || Budget.request_resource(request)
+    resource = Windows.route_specific_resource(resource, request)
+    window = window_from(integer_header(headers, "x-ratelimit-limit"), integer_header(headers, "x-ratelimit-remaining"), integer_header(headers, "x-ratelimit-reset"))
+    {resource, window}
+  end
+
+  defp window_from(limit, remaining, reset)
+       when is_integer(limit) and limit > 0 and is_integer(remaining) and remaining >= 0 and remaining <= limit and is_integer(reset) do
+    case DateTime.from_unix(reset) do
+      {:ok, reset_at} ->
+        %{limit: limit, remaining: remaining, used: limit - remaining, reset_at: reset_at, observed_at: DateTime.utc_now()}
+
+      {:error, _invalid} ->
+        nil
     end
   end
+
+  defp window_from(_limit, _remaining, _reset), do: nil
 
   defp integer_header(headers, name) do
     case Transport.header(headers, name) do
@@ -287,8 +299,8 @@ defmodule Aiur.GitHub.CredentialHeadroom do
 
       value when is_binary(value) ->
         case Integer.parse(value) do
-          {integer, _rest} -> integer
-          :error -> nil
+          {integer, ""} -> integer
+          _invalid -> nil
         end
 
       _missing ->

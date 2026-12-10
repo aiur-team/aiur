@@ -6,6 +6,7 @@ defmodule Aiur.OrchestratorStatusCliStatusTest do
   import ExUnit.CaptureIO
 
   alias Aiur.Accounts.UsageReadings
+  alias Aiur.Executor.Session
   alias Aiur.ExecutorWakeInbox
 
   alias Aiur.Orchestrator.ControlCLI.TestFixture
@@ -17,6 +18,25 @@ defmodule Aiur.OrchestratorStatusCliStatusTest do
   end
 
   alias Aiur.Orchestrator.StatusCLI, as: AgentControlCLI
+
+  test "status includes held paused reservations in its report" do
+    snapshot = %{
+      statuses: [],
+      paused_reservations: %{
+        count: 1,
+        oldest_age_seconds: 600,
+        oldest_dated_age_seconds: 600,
+        unknown_age_count: 0
+      }
+    }
+
+    output =
+      capture_io(fn ->
+        AgentControlCLI.status(fleet_view: {:ok, snapshot, %{status: :current, reason: nil, age_seconds: 0}})
+      end)
+
+    assert output =~ "PAUSED RESERVATIONS 1 oldest_age=600s"
+  end
 
   test "status prints the instance roster section when the lease store is configured" do
     previous_url = Application.get_env(:aiur, :lease_database_url)
@@ -194,6 +214,14 @@ defmodule Aiur.OrchestratorStatusCliStatusTest do
     refute output =~ "WAKES CURSOR 0 PENDING 0"
   end
 
+  test "status prints the exact Executor attachment hint when no session is attached" do
+    start_supervised!({Session, instance_key: "status-detached"})
+    output = capture_io(fn -> AgentControlCLI.status() end)
+
+    assert "EXECUTOR not attached (aiur executor-attach --harness claude|codex)" in String.split(output, "\n")
+    assert output =~ "__AIUR_CONTROL_EXIT__:0"
+  end
+
   test "a stalled status snapshot names the active global pause and its start" do
     paused_at = ~U[2026-10-11 00:51:59.477172Z]
     snapshot = %{statuses: [], global_pause: %{globally_paused: true, paused_at: paused_at, source: "CLI"}}
@@ -319,7 +347,7 @@ defmodule Aiur.OrchestratorStatusCliStatusTest do
     # sized it rather than reading as a fault — and never says "has not polled
     # yet", because a backoff only exists after a completed poll (#2640).
     assert output =~
-             "AGENTS 0/2 (binding: idle backoff active (no dispatchable demand at last poll; polling.idle_widen_factor=5.0, next poll in 590s; ceiling: config max_concurrent_agents))"
+             "AGENTS 0/2 (session max=2; configured max=2; binding: idle backoff active (no dispatchable demand at last poll; polling.idle_widen_factor=5.0, next poll in 590s; ceiling: config max_concurrent_agents))"
 
     refute output =~ "binding: ticket supply"
     refute output =~ "has not polled yet"
@@ -347,7 +375,7 @@ defmodule Aiur.OrchestratorStatusCliStatusTest do
         AgentControlCLI.status(fleet_view: {:ok, snapshot, freshness})
       end)
 
-    assert output =~ "AGENTS 0/2 (binding: has not polled yet (ceiling: config max_concurrent_agents))"
+    assert output =~ "AGENTS 0/2 (session max=2; configured max=2; binding: has not polled yet (ceiling: config max_concurrent_agents))"
     refute output =~ "binding: ticket supply"
   end
 
@@ -377,7 +405,7 @@ defmodule Aiur.OrchestratorStatusCliStatusTest do
     session_output =
       capture_io(fn -> AgentControlCLI.status(fleet_view: {:ok, session_snapshot, freshness}) end)
 
-    assert session_output =~ "AGENTS 0/2 (binding: ticket supply; ceiling: session max_concurrent_agents)"
+    assert session_output =~ "AGENTS 0/2 (session max=2; configured max=16; binding: ticket supply; ceiling: session max_concurrent_agents)"
 
     config_snapshot = %{
       statuses: [],
@@ -389,7 +417,7 @@ defmodule Aiur.OrchestratorStatusCliStatusTest do
     config_output =
       capture_io(fn -> AgentControlCLI.status(fleet_view: {:ok, config_snapshot, freshness}) end)
 
-    assert config_output =~ "AGENTS 0/16 (binding: ticket supply; ceiling: AIMD envelope 2)"
+    assert config_output =~ "AGENTS 0/2 (session max=16; configured max=16; binding: ticket supply; ceiling: AIMD envelope 2)"
     refute config_output =~ "ceiling: session"
   end
 end

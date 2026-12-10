@@ -59,8 +59,9 @@ defmodule Aiur.Orchestrator.OperatorMessages.ControlAlerts do
       workspace: Map.get(running_entry, :workspace_path),
       worker_host: Map.get(running_entry, :worker_host),
       reason: "Agent paused (#{reason}); expected to clear #{pause_clearance(pause_reason)}.",
-      needs_attention: true,
-      severity: "warning"
+      # A preflight pause retries itself; `BeforeRunRetry` raises its one attention.
+      needs_attention: pause_reason != :before_run_failure,
+      severity: if(pause_reason == :before_run_failure, do: "info", else: "warning")
     )
   end
 

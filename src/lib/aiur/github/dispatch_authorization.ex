@@ -3,9 +3,9 @@ defmodule Aiur.GitHub.DispatchAuthorization do
 
   require Logger
 
-  alias Aiur.GitHub.{Access, Config, LocalProvenance, MainFixer, StatePolicy, TimelineCache}
-  alias Aiur.GitHub.DispatchAuthorization.{MissingTriggerLabel, Timeline}
-  alias Aiur.{Issue, Signal}
+  alias Aiur.GitHub.{Access, Config, StatePolicy, TimelineCache}
+  alias Aiur.GitHub.DispatchAuthorization.{Decision, MissingTriggerLabel, StateLabels, Timeline}
+  alias Aiur.{Issue, Signal, Tracker.QueueProvenance}
 
   @cache_key {__MODULE__, :timeline_cache}
   # The timeline cache holds full event lists — up to four pages of 100 raw
@@ -21,9 +21,8 @@ defmodule Aiur.GitHub.DispatchAuthorization do
   @spec authorize(Issue.t(), String.t(), String.t(), String.t(), keyword()) :: Issue.t()
   def authorize(issue, owner, repo, prefix, opts \\ [])
 
-  def authorize(%Issue{state_labels: [_, _ | _] = state_labels} = issue, _owner, _repo, _prefix, _opts) do
-    deny_ambiguous(issue, {:contradictory_state_labels, state_labels})
-  end
+  def authorize(%Issue{state_labels: [_, _ | _]} = issue, owner, repo, prefix, opts),
+    do: StateLabels.authorize(issue, &authorize(&1, owner, repo, prefix, opts), &deny_ambiguous/2)
 
   # Verified label provenance is primary; App fixers and registered local provenance are narrow exceptions.
   #
@@ -31,7 +30,7 @@ defmodule Aiur.GitHub.DispatchAuthorization do
   #
   # Who *filed* a ticket says nothing about whether anyone decided it should
   # run. Requiring the verified label applier costs one timeline fetch per
-  # issue — verified decisions are cached per `{id, label, updated_at}` — and makes "an actor
+  # issue — verified decisions are cached per repository, issue, label and update time — and makes "an actor
   # in `allowed_users` moved this into a dispatch state" the single, auditable
   # precondition; agent-authored markers never confer authority.
   def authorize(%Issue{} = issue, owner, repo, prefix, opts) do
@@ -89,50 +88,44 @@ defmodule Aiur.GitHub.DispatchAuthorization do
   defp trigger_label(_issue, _prefix), do: :error
 
   defp label_applier_decision(issue, label, prefix, owner, repo, opts) do
-    cached_decision(issue, label) || cached_deferred_authorization(issue, label, opts) || fetch_decision(issue, label, prefix, owner, repo, opts)
+    identity = {String.downcase(owner), String.downcase(repo), issue.id}
+    key = {identity, label, issue.updated_at}
+    cached_decision(key) || cached_deferred_authorization(key, opts) || fetch_decision(issue, label, prefix, owner, repo, Keyword.put(opts, :authorization_cache_key, key))
   end
 
-  # The trigger label is the issue's CURRENT state label, and Aiur moves that
-  # label itself on every transition (`agent:todo` → `agent:in-progress` → …)
-  # using the bot credential. So the latest applier of the current state label
-  # is routinely Aiur, not the human who triaged the ticket.
-  #
-  # Requiring the applier to be in `allowed_users` and stopping there would mean
-  # every ticket loses authorization the moment Aiur advances its state, and
-  # `Orchestrator.Reconciler` terminates the running agent with "dispatch
-  # authorization was revoked" on the next poll. The old `trusted_creator`
-  # short-circuit hid that for operator-filed tickets; removing it exposed it
-  # for all of them.
-  #
-  # So: an Aiur-applied state label carries forward the triage decision instead
-  # of replacing it — authorized only if some allowed user applied a
-  # `<prefix>:*` label to this issue at some point. That keeps the invariant
-  # that a human put this ticket into the pipeline, while letting Aiur drive its
-  # own state machine. Note this deliberately does NOT extend to any other
-  # actor: an outsider re-labelling a ticket still revokes, because "latest
-  # applier wins" is what stops a hostile relabel from riding a stale approval.
-  defp apply_label_decision({:verified, actor, event_id, prefix_appliers, label_actors}, issue, allowed_users, opts) do
-    triaged_by = Enum.find(prefix_appliers, &member?(allowed_users, &1))
+  # The latest state-label applier is often Aiur itself. A verified daemon
+  # label authorizes its queue action; agent transitions carry that decision
+  # forward. Trusted-user triage remains valid, while third-party relabels
+  # revoke authorization.
+  defp apply_label_decision({:verified, actor, event_id, prefix_appliers, label_actors, label, event_created_at, prefix_events}, issue, allowed_users, opts) do
+    triaged_by = Enum.find(prefix_appliers, &(member?(allowed_users, &1) and not daemon_actor?(&1, opts)))
 
-    {authorized?, source} =
-      cond do
-        MainFixer.authorized?(issue, opts) and aiur_actor?(actor, opts) -> {true, "main_watch_fixer"}
-        member?(allowed_users, actor) -> {true, "label_applier"}
-        aiur_actor?(actor, opts) and not is_nil(triaged_by) -> {true, "prior_triage:#{triaged_by}"}
-        true -> LocalProvenance.decision(issue, actor, label_actors, opts)
+    daemon_receipt? =
+      if issue.state == "todo" do
+        daemon_actor?(actor, opts) and QueueProvenance.matches?(issue.id, label, event_created_at, opts)
+      else
+        Enum.any?(prefix_events, fn event ->
+          daemon_actor?(event.actor, opts) and QueueProvenance.matches?(issue.id, event.label, event.created_at, opts)
+        end)
       end
 
-    log_decision(
-      if(authorized?, do: :allow, else: :deny),
-      issue,
-      source,
-      actor,
-      event_id
-    )
+    daemon_triage = Enum.find(prefix_appliers, &(daemon_actor?(&1, opts) and daemon_receipt?))
 
-    authorization = if authorized?, do: :authorized, else: :denied
+    {authorized?, source} = Decision.decide(issue, actor, triaged_by, daemon_triage, label_actors, allowed_users, opts)
+
+    reason = denial_reason(authorized?, source)
+    log_decision(if(authorized?, do: :allow, else: :deny), issue, source, actor, event_id, reason)
     clear_deferrals(issue)
-    %{issue | dispatch_authorized?: authorized?, dispatch_authorization: authorization}
+
+    %{
+      issue
+      | dispatch_authorized?: authorized?,
+        dispatch_authorization: if(authorized?, do: :authorized, else: :denied),
+        dispatch_authorization_actor: actor,
+        dispatch_authorization_source: source,
+        dispatch_authorization_label_event_id: event_id,
+        dispatch_authorization_reason: reason
+    }
   end
 
   defp apply_label_decision({:ambiguous, reason}, issue, _allowed_users, _opts), do: deny_ambiguous(issue, reason)
@@ -157,8 +150,20 @@ defmodule Aiur.GitHub.DispatchAuthorization do
     maybe_alert_deferral(issue, cause, reason)
     note_deferral(issue, cause, reason)
 
-    %{issue | dispatch_authorized?: false, dispatch_authorization: :deferred}
+    %{
+      issue
+      | dispatch_authorized?: false,
+        dispatch_authorization: :deferred,
+        dispatch_authorization_source: "deferred",
+        dispatch_authorization_reason: reason,
+        dispatch_authorization_actor: nil,
+        dispatch_authorization_label_event_id: nil
+    }
   end
+
+  defp denial_reason(true, _source), do: nil
+  defp denial_reason(false, "private_conversation_not_released"), do: :private_conversation_not_released
+  defp denial_reason(false, _source), do: :label_applier_not_allowed
 
   # A denial that comes from OUR OWN read limits reads identically to a denial
   # that comes from provenance unless it is labelled: both just stop dispatching.
@@ -174,31 +179,13 @@ defmodule Aiur.GitHub.DispatchAuthorization do
 
   defp maybe_alert_deferral(_issue, _cause, _reason), do: :ok
 
-  # Aiur's own identity, never a human decision. Both logins count, and it has
-  # to be both: the state label above is written with the *daemon's* credential,
-  # so under GitHub App auth the actor on the timeline event is the App bot —
-  # while an agent moving a label with its own credential appears as the bot
-  # account. Matching only one of them makes the other's transition read as a
-  # third party relabelling the ticket, which denies authorization and gets the
-  # running agent killed on the next reconcile. When neither is configured
-  # nothing carries forward and the stricter latest-applier rule applies
-  # unchanged.
-  defp aiur_actor?(actor, opts) do
-    trimmed = actor |> String.trim() |> String.downcase()
-
-    trimmed != "" and trimmed in aiur_logins(opts)
+  defp daemon_actor?(actor, opts) do
+    daemon = Keyword.get_lazy(opts, :daemon_account, &Config.daemon_account/0)
+    normalized_login(actor) != "" and normalized_login(actor) == normalized_login(daemon)
   end
 
-  defp aiur_logins(opts) do
-    [
-      Keyword.get_lazy(opts, :bot_account, &Config.bot_account/0),
-      Keyword.get_lazy(opts, :daemon_account, &Config.daemon_account/0)
-    ]
-    |> Enum.filter(&is_binary/1)
-    |> Enum.map(&(&1 |> String.trim() |> String.downcase()))
-    |> Enum.reject(&(&1 == ""))
-    |> Enum.uniq()
-  end
+  defp normalized_login(value) when is_binary(value), do: value |> String.trim() |> String.downcase()
+  defp normalized_login(_value), do: ""
 
   defp fetch_decision(issue, label, prefix, owner, repo, opts) do
     request_fun = Keyword.get(opts, :request_fun, &Access.default_request_fun/1)
@@ -222,29 +209,29 @@ defmodule Aiur.GitHub.DispatchAuthorization do
         # `timeline_decision` over a fetched timeline, which this branch never
         # reaches (#2409).
         {:error, reason} ->
-          deferred_fetch_result(issue, label, reason, opts)
+          deferred_fetch_result(reason, opts)
       end
     else
       {:ambiguous, :missing_github_token}
     end
   end
 
-  defp deferred_fetch_result(issue, label, :timeline_page_limit_exceeded = reason, opts) do
-    cache_deferred_authorization(issue, label, reason, opts, :until_issue_update)
+  defp deferred_fetch_result(:timeline_page_limit_exceeded = reason, opts) do
+    cache_deferred_authorization(opts[:authorization_cache_key], reason, opts, :until_issue_update)
     {:deferred, reason}
   end
 
-  defp deferred_fetch_result(_issue, _label, reason, _opts), do: {:deferred, reason}
+  defp deferred_fetch_result(reason, _opts), do: {:deferred, reason}
 
   defp decide_fetched_timeline(issue, label, prefix, events, owner, repo, opts) do
     decision = Timeline.decision(issue, label, prefix, events)
 
     case decision do
-      {:verified, _actor, event_id, _prefix_appliers, _label_actors} ->
-        cache_decision(issue, label, event_id, decision)
+      {:verified, _actor, event_id, _prefix_appliers, _label_actors, _label, _created_at, _prefix_events} ->
+        cache_decision(opts[:authorization_cache_key], event_id, decision)
 
       {:deferred, reason} ->
-        cache_deferred_authorization(issue, label, reason, opts)
+        cache_deferred_authorization(opts[:authorization_cache_key], reason, opts)
 
       _other ->
         :ok
@@ -274,31 +261,23 @@ defmodule Aiur.GitHub.DispatchAuthorization do
 
   defp invalidate_incomplete_timeline(_id, _owner, _repo), do: :ok
 
-  defp cached_decision(%Issue{id: id, updated_at: updated_at}, label) when is_binary(id) do
+  defp cached_decision({{_, _, id} = identity, label, _} = fingerprint) when is_binary(id) do
     cache = cache()
-    fingerprint = {id, label, updated_at}
 
     with event_id when is_binary(event_id) <- Map.get(cache.fingerprints, fingerprint),
-         decision when not is_nil(decision) <- Map.get(cache.decisions, {id, label, event_id}) do
+         decision when not is_nil(decision) <- Map.get(cache.decisions, {identity, label, event_id}) do
       decision
     end
   end
 
-  defp cached_decision(_issue, _label), do: nil
+  defp cached_decision(_fingerprint), do: nil
 
-  defp cache_decision(
-         %Issue{id: id, updated_at: updated_at},
-         label,
-         event_id,
-         decision
-       )
-       when is_binary(id) do
+  defp cache_decision({{_, _, id} = identity, label, _} = fingerprint, event_id, decision) when is_binary(id) do
     cache = cache()
-    fingerprint = {id, label, updated_at}
 
     updated = %{
       fingerprints: Map.put(cache.fingerprints, fingerprint, event_id),
-      decisions: Map.put(cache.decisions, {id, label, event_id}, decision),
+      decisions: Map.put(cache.decisions, {identity, label, event_id}, decision),
       alerted: cache.alerted,
       deferrals: cache.deferrals,
       deferred_authorizations: cache.deferred_authorizations
@@ -313,7 +292,7 @@ defmodule Aiur.GitHub.DispatchAuthorization do
     )
   end
 
-  defp cache_decision(_issue, _label, _event_id, _decision), do: :ok
+  defp cache_decision(_fingerprint, _event_id, _decision), do: :ok
 
   defp allowed_users(opts) do
     opts
@@ -325,7 +304,7 @@ defmodule Aiur.GitHub.DispatchAuthorization do
   defp member?(allowed_users, login),
     do: MapSet.member?(allowed_users, String.downcase(String.trim(login)))
 
-  defp log_decision(decision, issue, source, actor, event_id, reason \\ nil) do
+  defp log_decision(decision, issue, source, actor, event_id, reason) do
     Logger.info(
       "GitHub dispatch authorization decision=#{decision} issue_id=#{inspect(issue.id)} " <>
         "issue_identifier=#{inspect(issue.identifier)} " <>
@@ -338,7 +317,16 @@ defmodule Aiur.GitHub.DispatchAuthorization do
     log_decision(:deny, issue, "ambiguous", nil, nil, reason)
     maybe_alert_ambiguity(issue, reason)
     clear_deferrals(issue)
-    %{issue | dispatch_authorized?: false, dispatch_authorization: :denied}
+
+    %{
+      issue
+      | dispatch_authorized?: false,
+        dispatch_authorization: :denied,
+        dispatch_authorization_source: "ambiguous",
+        dispatch_authorization_reason: reason,
+        dispatch_authorization_actor: nil,
+        dispatch_authorization_label_event_id: nil
+    }
   end
 
   defp maybe_alert_ambiguity(issue, reason), do: maybe_alert_once(issue, reason, &alert_ambiguity/2)
@@ -366,8 +354,7 @@ defmodule Aiur.GitHub.DispatchAuthorization do
     Map.merge(defaults, :persistent_term.get(@cache_key, %{}))
   end
 
-  defp cached_deferred_authorization(%Issue{id: id, updated_at: updated_at}, label, opts) when is_binary(id) do
-    key = {id, label, updated_at}
+  defp cached_deferred_authorization({{_, _, id}, _, _} = key, opts) when is_binary(id) do
     now = authorization_now_ms(opts)
 
     case Map.get(cache().deferred_authorizations, key) do
@@ -377,13 +364,12 @@ defmodule Aiur.GitHub.DispatchAuthorization do
     end
   end
 
-  defp cached_deferred_authorization(_issue, _label, _opts), do: nil
+  defp cached_deferred_authorization(_fingerprint, _opts), do: nil
 
-  defp cache_deferred_authorization(issue, label, reason, opts, expiry \\ :cooldown)
+  defp cache_deferred_authorization(fingerprint, reason, opts, expiry \\ :cooldown)
 
-  defp cache_deferred_authorization(%Issue{id: id, updated_at: updated_at}, label, reason, opts, expiry) when is_binary(id) do
+  defp cache_deferred_authorization({{_, _, id}, _, _} = key, reason, opts, expiry) when is_binary(id) do
     cache = cache()
-    key = {id, label, updated_at}
 
     expires_at_ms =
       case expiry do
@@ -401,7 +387,7 @@ defmodule Aiur.GitHub.DispatchAuthorization do
     :persistent_term.put(@cache_key, %{cache | deferred_authorizations: deferred_authorizations})
   end
 
-  defp cache_deferred_authorization(_issue, _label, _reason, _opts, _expiry), do: :ok
+  defp cache_deferred_authorization(_fingerprint, _reason, _opts, _expiry), do: :ok
 
   defp authorization_now_ms(opts), do: Keyword.get(opts, :authorization_now_ms, System.monotonic_time(:millisecond))
 
@@ -491,7 +477,7 @@ defmodule Aiur.GitHub.DispatchAuthorization do
         "This is a transport limit, not a provenance denial.",
       issue: issue.identifier || issue.id,
       reason:
-        "Timeline provenance was unreadable at every page size in #{inspect(Timeline.page_sizes())}: " <>
+        "Timeline provenance was unreadable at every page size in #{inspect(Timeline.page_sizes())} and from the issue events: " <>
           "#{inspect(reason)}. Label provenance was never evaluated.",
       needs_attention: true,
       severity: "warning"

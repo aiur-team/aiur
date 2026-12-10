@@ -5,14 +5,20 @@ defmodule Aiur.Ownership.Record do
 
   `daemon_key` (the instance key) is required beside `gateway_id`, so two
   daemons on one machine never read each other's claims as their own.
+
+  An owned record may carry the expiring lease (`heartbeat_at`, `lease_expires_at`, see
+  `Aiur.Ownership.Lease`). Both are optional and omitted from the bytes when nil, so records
+  written before leases still decode unchanged.
   """
 
   @schema "aiur.ownership/v1"
   @fields ~w(schema repo ticket state gateway_id gateway_label daemon_key epoch previous_epoch actor reason at)a
 
+  # Optional, omitted from the bytes when nil. `note` is a transfer's `--reason`.
+  @optional ~w(note heartbeat_at lease_expires_at)a
+
   @enforce_keys @fields -- [:schema]
-  # `note` is optional free text (a transfer's `--reason`); it is omitted from the bytes when nil.
-  defstruct @fields ++ [note: nil]
+  defstruct @fields ++ Enum.map(@optional, &{&1, nil})
 
   @type t :: %__MODULE__{
           schema: String.t(),
@@ -27,7 +33,9 @@ defmodule Aiur.Ownership.Record do
           actor: %{kind: String.t(), id: String.t()},
           reason: String.t(),
           at: String.t(),
-          note: String.t() | nil
+          note: String.t() | nil,
+          heartbeat_at: String.t() | nil,
+          lease_expires_at: String.t() | nil
         }
 
   @doc "Validates `attrs` (atom keys) into a record."
@@ -36,7 +44,7 @@ defmodule Aiur.Ownership.Record do
     attrs = Map.put(attrs, :schema, @schema)
 
     with :ok <- validate(attrs) do
-      {:ok, struct!(__MODULE__, Map.take(attrs, [:note | @fields]))}
+      {:ok, struct!(__MODULE__, Map.take(attrs, @optional ++ @fields))}
     end
   end
 
@@ -49,8 +57,8 @@ defmodule Aiur.Ownership.Record do
         field -> {Atom.to_string(field), Map.fetch!(record, field)}
       end)
 
-    fields = if record.note, do: fields ++ [{"note", record.note}], else: fields
-    Jason.encode!(Jason.OrderedObject.new(fields))
+    optional = for field <- @optional, value = Map.fetch!(record, field), do: {Atom.to_string(field), value}
+    Jason.encode!(Jason.OrderedObject.new(fields ++ optional))
   end
 
   @spec decode(binary()) :: {:ok, t()} | {:error, term()}
@@ -66,11 +74,11 @@ defmodule Aiur.Ownership.Record do
   defp atomize(map) do
     actor = Map.get(map, "actor")
     actor = if is_map(actor), do: %{kind: actor["kind"], id: actor["id"]}, else: actor
-    for field <- [:note | @fields] -- [:actor], into: %{actor: actor}, do: {field, Map.get(map, Atom.to_string(field))}
+    for field <- (@optional ++ @fields) -- [:actor], into: %{actor: actor}, do: {field, Map.get(map, Atom.to_string(field))}
   end
 
   defp validate(attrs) do
-    Enum.find_value(@fields ++ [:note], :ok, fn field ->
+    Enum.find_value(@fields ++ @optional, :ok, fn field ->
       if valid?(field, Map.get(attrs, field), attrs), do: nil, else: {:error, {:invalid, field}}
     end)
   end
@@ -86,7 +94,8 @@ defmodule Aiur.Ownership.Record do
   defp valid?(:previous_epoch, v, %{epoch: e}), do: is_integer(e) and v == e - 1
   defp valid?(:actor, %{kind: k, id: id}, _), do: k in ["daemon", "human", "executor"] and is_binary(id)
   defp valid?(:actor, _, _), do: false
-  defp valid?(:reason, v, _), do: v in ["dispatch", "transfer", "release", "migration"]
+  defp valid?(:reason, v, _), do: v in ["dispatch", "transfer", "release", "migration", "reclaim"]
   defp valid?(:note, v, _), do: is_nil(v) or (is_binary(v) and String.length(v) in 1..500)
+  defp valid?(lease, v, _) when lease in [:heartbeat_at, :lease_expires_at], do: is_nil(v) or valid?(:at, v, %{})
   defp valid?(:at, v, _), do: is_binary(v) and String.ends_with?(v, "Z") and match?({:ok, _, _}, DateTime.from_iso8601(v))
 end

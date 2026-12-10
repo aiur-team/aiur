@@ -28,6 +28,7 @@ defmodule Aiur.Commands.HostApi do
   alias Aiur.DecisionApi.PublicProjection
   alias Aiur.DecisionQuery
   alias Aiur.DecisionStore
+  alias Aiur.DecisionTicketKey
   alias Aiur.JSONSafe
 
   @default_limit 25
@@ -117,9 +118,9 @@ defmodule Aiur.Commands.HostApi do
   @doc """
   Answers, supersedes or overrides one scoped Command as its authenticated user.
 
-  `payload` accepts `idempotency_key`, `expected_version`, one of `option_id` /
-  `custom_response` / `question_answers`, an optional `rationale`, optional
-  per-option `feedback`, and
+  `payload` accepts `idempotency_key`, `expected_version`, `option_id` and/or
+  `custom_response` (or structured `question_answers`), an optional `rationale`,
+  optional per-option `feedback`, and
   `replace: true` to replace an answer that already exists.
   """
   @spec answer(scope(), String.t(), map(), keyword()) :: {:ok, map()} | {:error, answer_error()}
@@ -162,6 +163,36 @@ defmodule Aiur.Commands.HostApi do
   end
 
   def reject(_scope, _decision_id, _payload, _opts), do: {:error, {:invalid_answer, :payload}}
+
+  @doc "Dismisses a scoped Command without an answer using its expected version and an idempotency key."
+  @spec dismiss(scope(), String.t(), map(), keyword()) :: {:ok, map(), map()} | {:error, answer_error()}
+  def dismiss(%{subject: subject} = scope, decision_id, payload, opts) do
+    with {:ok, decision} <- scoped_decision(authorized_tickets(scope, opts), decision_id, opts),
+         :ok <- authorize_dismissal(scope, decision),
+         {:ok, key} <- required_binary(payload, "idempotency_key", :idempotency_key),
+         {:ok, version} <- expected_version(payload),
+         {:ok, %{decision: dismissed} = result} <-
+           DecisionStore.dismiss(
+             decision.decision_id,
+             [actor: %{kind: :operator, id: subject}, actor_source: :host_api, expected_version: version, idempotency_key: key],
+             store(opts)
+           ) do
+      {:ok, %{"command" => component(dismissed), "scope" => Scope.to_public(scope)}, result}
+    end
+  catch
+    :exit, _reason -> {:error, :store_unavailable}
+  end
+
+  defp authorize_dismissal(%{project: nil}, _decision), do: :ok
+
+  defp authorize_dismissal(%{project: project}, %{ticket: ticket}) do
+    with {:github, owner, repo, _identifier} <- DecisionTicketKey.from_ticket(ticket),
+         true <- project == "#{owner}/#{repo}" do
+      :ok
+    else
+      _out_of_scope -> {:error, :not_found}
+    end
+  end
 
   defp submit(%{subject: subject} = scope, decision_id, payload, opts, keys, operation_fun) do
     with {:ok, decision} <- scoped_decision(authorized_tickets(scope, opts), decision_id, opts),

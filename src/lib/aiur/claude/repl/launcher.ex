@@ -13,8 +13,9 @@ defmodule Aiur.Claude.Repl.Launcher do
   alias Aiur.Claude.Repl.Command
   alias Aiur.Claude.Repl.RcAttach
   alias Aiur.Claude.Repl.Reaper
+  alias Aiur.Harness.NativeFork
   alias Aiur.ProcessTree
-  alias Aiur.Tmux.Socket
+  alias Aiur.Tmux
 
   @ready_prompt "❯"
   @ready_poll_ms 200
@@ -22,7 +23,7 @@ defmodule Aiur.Claude.Repl.Launcher do
 
   @spec start_session(Path.t(), keyword()) :: {:ok, Aiur.Claude.ReplAgent.session()} | {:error, term()}
   def start_session(workspace, opts \\ []) when is_binary(workspace) do
-    tmux = Keyword.get(opts, :tmux, Socket.agents())
+    tmux = Keyword.get(opts, :tmux, Tmux.agents_server())
     expanded = Path.expand(workspace)
     model = Keyword.get(opts, :model) || Config.model()
     effort = Keyword.get(opts, :effort)
@@ -94,7 +95,7 @@ defmodule Aiur.Claude.Repl.Launcher do
         ctx.rc_name,
         settings_path,
         resume_id,
-        Keyword.take(ctx.opts, [:base_branch, :provider_auth_file])
+        Keyword.take(ctx.opts, [:base_branch, :provider_auth_file, :nice, :nice_executable])
       )
 
     Aiur.Perf.event(:repl_agent_spawn,
@@ -250,7 +251,7 @@ defmodule Aiur.Claude.Repl.Launcher do
         # The pane runs `exec claude`, so the pane pid IS the REPL; register
         # both so shutdown reaps survive either teardown path going stale.
         actor_meta = [ticket: ctx.identifier, backend: "claude-repl", worker_host: nil, remote: false]
-        ProcessReaper.register(ctx.process_reaper, :agent, Socket.pane_ref(ctx.tmux, pane_id), actor_meta)
+        ProcessReaper.register(ctx.process_reaper, :agent, Tmux.pane_ref(ctx.tmux, pane_id), actor_meta)
         ProcessReaper.register(ctx.process_reaper, :agent, {:os_pid, os_pid}, [comm: "claude"] ++ actor_meta)
 
         build_ready_session(ctx, pane_id, os_pid, process_group_id, process_group_identity)
@@ -310,6 +311,7 @@ defmodule Aiur.Claude.Repl.Launcher do
       process_group_id: process_group_id,
       process_group_identity: process_group_identity,
       workspace: ctx.workspace,
+      fork_config_dir: NativeFork.config_dir(:claude_code, Keyword.get(ctx.opts, :env, [])),
       transcript_path: nil,
       started_at: ctx.started_at,
       projects_dir: Keyword.get(ctx.opts, :projects_dir),
@@ -329,7 +331,7 @@ defmodule Aiur.Claude.Repl.Launcher do
       # its presence is what routes run_turn to hook-driven detection.
       identifier: if(Map.get(ctx, :hooks?, false), do: ctx.identifier, else: nil),
       tmux: ctx.tmux,
-      tmux_socket: Socket.name(ctx.tmux)
+      tmux_socket: Tmux.socket_name(ctx.tmux)
     }
   end
 

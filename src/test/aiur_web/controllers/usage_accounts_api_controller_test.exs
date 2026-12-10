@@ -59,9 +59,19 @@ defmodule AiurWeb.UsageAccountsApiControllerTest do
     assert %{"age_ms" => age_ms, "observed_at" => reading_at} = account(body, "claude", "default")
     assert is_integer(age_ms) and is_binary(reading_at)
 
-    # The daemon has not polled this account yet: say so, never report 0%.
-    assert %{"freshness" => "usage_not_observed", "weekly_percent" => nil, "five_hour_percent" => nil, "remaining_percent" => nil, "age_ms" => nil} =
+    # Not in agent.accounts, so never polled: say so, never report 0%.
+    assert %{"freshness" => "not_configured", "weekly_percent" => nil, "five_hour_percent" => nil, "remaining_percent" => nil, "age_ms" => nil} =
              account(body, "claude", "work")
+  end
+
+  test "a second profile of one login is marked with the account it duplicates", %{home: home} do
+    twin = Path.join(home, "twin")
+    File.mkdir_p!(twin)
+    File.cp!(Path.join(home, ".claude.json"), Path.join(twin, ".claude.json"))
+    :ok = Accounts.register("claude", "twin", twin)
+
+    assert %{"duplicate_of" => "default", "freshness" => "duplicate", "fix" => "same login as default; run `aiur logout claude twin`"} =
+             account(get_json(@path <> "?harness=claude"), "claude", "twin")
   end
 
   test "an old reading is marked stale and keeps its age, and a failed poll names its reason" do
@@ -106,7 +116,7 @@ defmodule AiurWeb.UsageAccountsApiControllerTest do
   test "rows and identities carry exactly the allowlisted fields" do
     UsageReadings.record("claude", "default", {:ok, %{windows: [%{window: "seven_day", used_percent: 10}]}}, DateTime.utc_now())
     # Claude rows also say why the probe last failed (#5747); `nil` when it has not.
-    metered = ~w(name harness email org seat_tier identity weekly_percent five_hour_percent remaining_percent freshness observed_at age_ms last_error)
+    metered = ~w(name harness email org seat_tier identity weekly_percent five_hour_percent weekly_resets_at five_hour_resets_at remaining_percent freshness observed_at age_ms last_error)
 
     claude = account(get_json(@path <> "?harness=claude"), "claude", "default")
     assert Enum.sort(Map.keys(claude)) == Enum.sort(metered)

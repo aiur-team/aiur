@@ -34,7 +34,6 @@ defmodule Aiur.Application.ChildrenTest do
       Aiur.LauncherWatchdog,
       Aiur.Opencode.PaneSupervisor
     ]
-
     @dashboard [
       AiurWeb.ControlCenterCache,
       AiurWeb.FinancialData.Supervisor,
@@ -42,6 +41,7 @@ defmodule Aiur.Application.ChildrenTest do
     ]
     @always [
       Aiur.Orchestrator.TrackedSet,
+      Aiur.Orchestrator.Dispatcher.RebaseRework.Marks,
       Aiur.Orchestrator,
       Aiur.ProcessReaper,
       Aiur.PauseContainment,
@@ -141,6 +141,11 @@ defmodule Aiur.Application.ChildrenTest do
 
       for child <- @terminal_only ++ @dashboard, do: refute(child in mods, "lean background should skip #{inspect(child)}")
       for child <- @always, do: assert(child in mods, "headless still needs #{inspect(child)}")
+    end
+
+    test "a headless GitHub run bootstraps the sweep's ticket source" do
+      specs = AiurApp.child_specs(interactive_cli?: false, headless?: true, dashboard?: false, github_tracker?: true, repository_services?: true)
+      assert {Aiur.OpenTicketSource, [poll_on_start: true]} in specs
     end
 
     test "agent budget socket is supervised only with a shared lease store" do

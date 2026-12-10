@@ -78,6 +78,14 @@ defmodule VoiceConverse do
     end
   end
 
+  @doc "Requests a fresh agent note or proposes a confirmed pause from a client action."
+  @spec request_briefing(module(), String.t(), :refresh | :pause) :: {:ok, String.t()} | {:error, term()}
+  def request_briefing(instance, conversation_id, mode) when mode in [:refresh, :pause] do
+    with {:ok, pid} <- session_pid(instance, conversation_id) do
+      GenServer.call(pid, {:request_briefing, Atom.to_string(mode)})
+    end
+  end
+
   @doc "Ends a live conversation with one stable end reason."
   @spec end_session(module(), String.t(), atom()) :: :ok | {:error, :not_found}
   def end_session(instance, conversation_id, reason \\ :user_end) do

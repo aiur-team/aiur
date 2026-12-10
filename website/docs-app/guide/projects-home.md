@@ -57,4 +57,6 @@ Each call sets an absolute state, so a retry is harmless, and `request_id` is ec
 
 ## Not here yet
 
-The server summary does not yet carry current agents, queue entries or pending Decisions, so both pages say so rather than showing empty lists. There is no per-project pause or resume-all button yet (the endpoints exist), and no cross-gateway queue order.
+The Projects page shows each project's agent count, next ready ticket and pending Decisions. Gateway cards currently show capacity and per-project running counts.
+
+There is no per-project pause or resume-all button yet (the endpoints exist), and no cross-gateway queue order.

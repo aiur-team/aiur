@@ -111,7 +111,10 @@ export default withMermaid(defineConfig({
             { text: 'Overview', link: '/' },
             { text: 'Quick start', link: '/guide/quick-start' },
             { text: 'Accounts by backend', link: '/guide/claude-accounts' },
-            { text: 'Railway deployments', link: '/guide/railway' }
+            { text: 'Railway deployments', link: '/guide/railway' },
+            { text: 'Deploy on Railway', link: '/guide/deploy-railway' },
+            { text: 'Hosted service container', link: '/guide/hosted-service' },
+            { text: 'Push relay', link: '/guide/push-relay' }
           ]
         },
         {
@@ -129,6 +132,7 @@ export default withMermaid(defineConfig({
             { text: 'Plan refresh tool', link: '/reference/plan-refresh' },
             { text: 'GUI', link: '/guide/gui' },
             { text: 'GUI conversations', link: '/guide/gui-conversations' },
+            { text: 'Embed conversation components', link: '/guide/conversation-components' },
             { text: 'Dashboard and telemetry', link: '/guide/dashboard-and-telemetry' },
             { text: 'Projects home', link: '/guide/projects-home' },
             { text: 'Outbound events', link: '/guide/outbound-events' },
@@ -155,6 +159,7 @@ export default withMermaid(defineConfig({
             { text: 'Operating with aiurdev', link: '/concepts/operating-with-aiurdev' },
             { text: 'Headroom dispatch', link: '/concepts/headroom-dispatch' },
             { text: 'Capabilities', link: '/concepts/capabilities' },
+            { text: 'Workflows', link: '/concepts/workflows' },
             { text: 'Experiments', link: '/concepts/experiments' },
             { text: 'Message Bus', link: '/concepts/message-bus' },
             { text: 'Skills', link: '/skills' }
@@ -163,6 +168,8 @@ export default withMermaid(defineConfig({
         {
           text: 'APIs',
           items: [
+            { text: 'Models', link: '/apis/models' },
+            { text: 'Ticket detail', link: '/apis/ticket-detail' },
             { text: 'GitHub', link: '/apis/github' },
             { text: 'GitHub polling', link: '/apis/github-polling' },
             { text: 'GitHub API budgets', link: '/apis/github-budgets' },
@@ -183,6 +190,7 @@ export default withMermaid(defineConfig({
           items: [
             { text: 'Configuration', link: '/reference/configuration', collapsed: true, items: [
               { text: 'Daemon', link: '/reference/configuration-daemon' },
+              { text: 'Workflow optimizer', link: '/reference/configuration-optimizer' },
               { text: 'Tracker and polling', link: '/reference/configuration-tracker' },
               { text: 'Integrations', link: '/reference/configuration-integrations' }
             ] },

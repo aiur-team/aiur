@@ -1,3 +1,8 @@
+# Optional native workflow optimizer. Enable to receive recommendations in Aiur Commands.
+# optimizer:
+#   enabled: false
+#   cadence: weekly
+
 instance:
   mode: local                        # local | hosted; hosted requires safe boundaries and API-key auth/fallback
   deployment_kind: operator         # operator | consumer; hosted consumers use API keys only
@@ -79,9 +84,24 @@ polling:
     dispatch: 120
     review: 300
     planning: 0        # on-demand: no timer
+# Recommended retention for long-running fleets (opt-in, dry-run by default).
+# retention:
+#   enabled: true
+#   mode: apply                   # move eligible data into shared workspace trash
+#   interval_hours: 24            # 0 disables scheduled runs
+#   log_days: 90
+#   prewarm_days: 14
+#   low_disk_percent: 90          # 0 disables the disk-pressure trigger
+#   hook: ./.aiur/retention        # optional project-specific extension
+
 workspace:
   root: ~/code/aiur-workspaces
+  # retention_days: 7                      # maximum age of closed workspaces in trash
+  # retention_bytes: 107374182400          # size cap per repository and host (100 GiB)
+  # output_warning_bytes: 104857600        # report paths of at least this size (100 MiB)
+  # persistent_paths: {assets-local: /srv/aiur-assets}   # existing absolute host directory
 hooks:
+  # slow_alert_ms: 300000 # alert once per running agent hook after five minutes
   after_create: |
     # Aiur runs this in an empty atomic staging directory.
     git clone "$THIS_REPOSITORY_URL" .
@@ -90,16 +110,21 @@ hooks:
 agent:
   # ci_recovery_enabled: true             # false disables automatic CI reruns
   # ci_recovery_max_per_poll: 5
+  # ci_recovery_max_per_head: 2           # automatic retry rounds on the same PR head
+  # flake_repair_passes: 3                # consecutive test passes on the repair head
   # ci_recovery_max_per_hour: 20
-  # non_closing_merge_marker: needs-triage # label applied to an own-PR reference without closing keywords
+  # non_closing_merge_marker: needs-triage # accepted for older configs
   # relay: true                         # detached transport for local Codex / headless Claude
   # relay_orphan_timeout_seconds: 1800  # positive; stop provider after no controller
   # build_nice: 10 # CPU nice adjustment for admitted builds (0-19); 0 preserves priority
+  # nice: 10 # CPU nice adjustment for local agent processes (0-19); 0 runs agents at the daemon priority
   priority: [codex]
   # accounts: {claude: [default, work]}   # applies when a ticket routes to Claude
   # account_selection: balance
   max_concurrent_agents: 10
+  # resource_concurrency: false  # opt in to the measured dispatch ceiling
   max_turns: 20
+  # declared_wait_alert_after_seconds: 86400  # alert after a declared wait is observed for this long
   # max_turns_by_complexity: {1: 6, 2: 12, 3: 20}
   # max_repeated_identical_commands: 5
   # local_gate_wait_steer_minutes: 20
@@ -147,7 +172,8 @@ compaction:
 #   max_active_sets: null              # unfinished started sets; held sets do not count
 #   spill_reserve_slots: 0             # leave slots free for the earliest unfinished set
 #   optimistic_slot_share: 0.5         # 0..1 of effective slots; 0 disables optimistic starts
-#   start_trigger: pr_merged           # issue_closed, pr_merged, pr_approved, pr_ci_green, pr_opened
+#   fast_lane_slot_share: 0.5          # 0..1 of effective slots; 0 disables expedite routing
+#   start_trigger: pr_opened           # default; pr_merged makes lists serial; issue_closed, pr_merged, pr_approved, pr_ci_green, pr_opened
 #   enabled: true
 #   reconcile_interval_seconds: 60      # 10..3600 seconds
 #   max_writes_per_minute: 20           # 1..60 writes
@@ -197,8 +223,15 @@ netlify:
 #   native_capture: {codex: true, claude: true} # Claude requires aiur-claude >= 1.3.0
 #   require_suggested_responses: false # opt in after reviewing informational warnings
 #   embed_hosts: [] # hosts allowed to serve `embed` Command media; empty = off
+#   artifact_roots: [] # extra absolute directories for local Command artifacts and media
 #   escalation:
 #     enabled: true
 #     executor_ack_ms: 300000
 #     executor_answer_ms: 900000
 #     urgent_factor: 0.5
+
+# Source deployments can schedule aiurdev release-keeper.
+# release:
+#   windows: [0, 12]                  # one-hour UTC windows, at most two
+#   proof_timeout_seconds: 300         # wait for a new dispatch before rollback
+#   busy_hook: /path/to/check-busy      # optional, exit zero when safe to swap

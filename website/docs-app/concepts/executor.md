@@ -2,6 +2,9 @@
 
 The Executor is the role that runs Aiur, assigns tickets, and tracks progress.
 
+Aiur can dispatch work without a dedicated Executor session. Native automation
+handles repeatable coordination, with human review and approvals governed by policy.
+
 ## Who drives
 
 | Driver | How the role works |
@@ -10,6 +13,16 @@ The Executor is the role that runs Aiur, assigns tickets, and tracks progress.
 | Designated agent | Drives the same run through the CLI and Dashboard on the human's behalf. |
 
 Even when a human drives, a second agent is recommended for log analysis, snag detection, blockers, and background issues.
+
+Before operating a run, a designated agent loads the
+[`aiur-run` skill](/skills#executor-skills). The repository's Claude
+`SessionStart` hook gives non-workers a one-line reminder. `AGENTS.md` carries
+the same reminder for Codex.
+
+`aiur init` adds both to the current repository. The npm installer ships the
+same reminder and adds both files during
+a local install when the Git project's manifest already declares `aiur-cli`.
+Install the skill through the harness's own skill mechanism.
 
 ## Executor surfaces
 
@@ -38,9 +51,31 @@ When a designated Executor takes a Command, it records
 receiving a wake does not acknowledge it. Repeated acknowledgements are safe.
 Acknowledgement means “seen”, not “answered” or “resolved”.
 
+The durable inbox carries Commands, review handoffs, escalations, and other
+events that may need Executor judgment. The event bus still carries routine
+branch pushes, PR lifecycle events, and ticket CI results for the daemon and
+other subscribers.
+
+At startup and hourly, Aiur advances the cursor through the consecutive unread
+wakes that are at least 24 hours old. A fresh or undated record stops the
+advance.
+
+One `system.executor.wakes_expired` attention names the count and
+journal ID range, and the expired records remain in the journal until normal
+trimming. Open Commands and active attentions still appear in their own views.
+
 Every wake record carries `gateway_id` and `gateway_label`, naming the gateway
 whose daemon observed the event, so `executor-wait --json` shows
 which machine a wake came from. Both are `null` when that identity is unavailable.
+
+Aiur raises `system.executor.wakes_stalled` once when a renewing owner goes
+more than five minutes without acknowledging a wake while at least ten are
+pending. The alert appears in `aiur status`, `aiur agents`, and the dashboard
+Executor footer. It clears after the owner acknowledges a wake or its lease ends.
+
+If slots are free and no work is ready, `system.dispatch.unlabelled_supply`
+names open GitHub tickets missing dispatch labels, excluding epics and Build
+Order roots.
 
 To keep two Executors from answering the same Command, run
 `aiur executor-claim-decision <decision-id> --as <executor>`. Other Executors'
@@ -131,7 +166,7 @@ See [listener modes](/guide/gui#conversations) and
 [hook delivery](#attached-session-lifecycle-hooks). An idle session is not woken
 by a delivery hook, and queued does not mean read.
 
-Use `aiur executor-session --json` for the binding, liveness, last-hook age and freshness.
+Use `aiur executor-session --json` for binding, liveness, age and freshness, plus `read_capability`: harness, CLI version, status, reason and tested range. Status is `proven`, `untested`, `unsupported` or `unknown`.
 `awaiting_first_hook` means waiting for the first hook, not proof of transcript recording.
 
 Check enabled
@@ -279,14 +314,27 @@ Compatibility of two `Stop` hooks that both return `decision: "block"` has not
 been verified in either harness. Treat that combination as unsupported until
 both continuations have been observed in the real session.
 
+## One Executor across gateways
+
+One Executor session on one gateway can drive every enrolled gateway:
+
+- **Grants.** Each peer must grant this gateway `executor` for wakes and `tickets` for delegation, plus `message` or `agents` for worker control. The peer-bound token carries only the categories named in the peer's `aiur gateway invite --grant`, so name them there. See [gateway permissions](/reference/cli-gateways).
+- **One owner per wake stream.** Stop each per-machine Executor; `aiur --gateway all executor-roster` shows who holds each stream.
+- **Wakes.** `aiur --gateway all executor-wait --as <id> --json` waits on every callable registry entry and keeps a cursor per peer. It does not include this gateway's own daemon, so run `aiur executor-wait --as <id> --json` beside it.
+- **Audit.** `aiur --gateway all status`, `agents` and `commands` read the [reconciled view](/reference/cli-gateways#reconciled-repository-state). Writes go to one gateway at a time: `--gateway all` refuses them.
+- **Delegate** with `aiur ticket assign`, below, not by relabelling.
+- **Stream Deck.** The sidecar lists every gateway in `~/.aiur/remote-instances.yaml`; restart it after enrolling one, then pick the gateway on the Settings page. See [Stream Deck](/guide/stream-deck).
+
 ## Delegating a ticket to another gateway
 
-`aiur ticket assign <n> --to <gateway> --reason <text>` transfers ownership to a peer gateway. Before
-writing, it reads the cached project list for that peer (`~/.aiur/ownership/delegation.json`).
+`aiur ticket assign <n> --to <gateway> --reason <text>` fetches the peer's projects and daemon key
+(five-second timeout), then records the observation in `~/.aiur/ownership/delegation.json`. A fresh
+list missing the project refuses transfer; a stale list warns and allows it. A missing daemon key
+refuses transfer.
 
 - The list is fresh (10 minutes) and lacks the repo: exit 64, `<gateway> does not run <owner/repo>`, nothing written.
 - The list is stale or unknown: a warning, and the transfer is written. A stale "missing" never refuses.
-- The peer's `daemon_key` is not cached: exit 64, nothing written.
+- The peer's `daemon_key` is missing: exit 64, nothing written.
 
 The delegating gateway labels the issue `gateway-waiting:project-missing` once, when the peer's fresh list
 shows the repo missing.
@@ -296,5 +344,4 @@ shows the repo missing.
 - It stays while the peer is offline: the ticket remains owned by it, and no other gateway dispatches it.
 - Dispatch never reads the label.
 
-Nothing in the launcher fills the peer cache yet, so until a later change writes it, delegation to a peer needs
-its entry present in that file.
+`aiur gateway list` and `aiur gateway status <peer>` also cache answering peers' `daemon_key` and repos (matched case-insensitively). Only entries with a pinned `gateway_id` are cached. Older peers that report no daemon key still cause assign to exit 64 without writing.

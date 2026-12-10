@@ -6,8 +6,11 @@ defmodule Aiur.Orchestrator.WaitingReason do
   require Logger
 
   alias Aiur.BuildQueue.Hints
+  alias Aiur.GitHub.Config, as: GitHubConfig
   alias Aiur.Issue
-  alias Aiur.Orchestrator.{CiLifecycle, DispatchPolicy, QueueSetSlots}
+  alias Aiur.Orchestrator.{CiLifecycle, DispatchPolicy, QueueSetSlots, ReservedSlots, State}
+  alias Aiur.Orchestrator.WaitingReason.{Dispatch, Owners}
+  alias Aiur.TicketLedger.Reasons
   alias Aiur.Workspace.Ownership.Retention
 
   @type t ::
@@ -15,6 +18,7 @@ defmodule Aiur.Orchestrator.WaitingReason do
           | :waiting_for_supervisor
           | :queue_set_order
           | :optimistic_share
+          | :reserved_slot
           | :waiting_for_dependency
           | :waiting_for_ci
           | :waiting_for_review
@@ -22,6 +26,7 @@ defmodule Aiur.Orchestrator.WaitingReason do
           | :run_paused
           | :awaiting_dispatch
           | :paused_operator
+          | :parked
           | :paused_transient
           | :provider_limited
           | :latched_lifetime
@@ -35,37 +40,10 @@ defmodule Aiur.Orchestrator.WaitingReason do
           | :workspace_ownership_waiting
           | :active
 
-  # JSON-safe names identify the part that can clear the wait.
-  @owners %{
-    waiting_for_human: "Executor",
-    waiting_for_supervisor: "Executor",
-    waiting_for_dependency: "DispatchPolicy",
-    queue_set_order: "DispatchPolicy",
-    optimistic_share: "DispatchPolicy",
-    waiting_for_ci: "CiLifecycle",
-    waiting_for_review: "Executor",
-    paused: "PauseResume",
-    run_paused: "PauseResume",
-    awaiting_dispatch: "Dispatcher",
-    paused_operator: "PauseResume",
-    paused_transient: "AutoResume",
-    provider_limited: "RateLimitFallback",
-    latched_lifetime: "Dispatcher",
-    tracker_unavailable: "Dispatcher",
-    backing_off: "RetryEngine",
-    unresponsive: "RuntimeWatchdog",
-    claim_released: "AutoResume",
-    orphaned_claim: "StartupClaimReconciler",
-    stale_claim: "Reconciler",
-    workspace_ownership_waiting: "Workspace.Ownership",
-    workspace_retained: "Workspace.Ownership",
-    active: "AgentRunner"
-  }
-
   @spec describe(t(), map()) :: map()
   def describe(reason, facts) do
     {cause, since} = evidence(reason, facts)
-    owner = if reason == :backing_off and facts[:capacity_hold_active?], do: "Dispatcher", else: Map.fetch!(@owners, reason)
+    owner = if reason == :backing_off and facts[:capacity_hold_active?], do: "Dispatcher", else: Owners.fetch!(reason)
     %{reason: reason, owner: owner, cause: cause || :unknown, since: since} |> dependency_details(reason, facts)
   end
 
@@ -98,6 +76,7 @@ defmodule Aiur.Orchestrator.WaitingReason do
   defp evidence(:waiting_for_dependency, facts), do: {facts[:blocked_by], nil}
   defp evidence(:queue_set_order, facts), do: {facts[:queue_set_wait], nil}
   defp evidence(:optimistic_share, _facts), do: {:optimistic_share, nil}
+  defp evidence(:reserved_slot, facts), do: {facts[:reserved_slot_wait], nil}
   defp evidence(:latched_lifetime, facts), do: {facts[:dispatch_latch], nil}
 
   defp evidence(:claim_released, facts), do: {facts[:claim_release_cause], facts[:released_at]}
@@ -115,11 +94,17 @@ defmodule Aiur.Orchestrator.WaitingReason do
   @doc false
   @spec attach(map(), map(), map()) :: map()
   def attach(row, state, entry \\ %{}) do
+    issue = state.last_polled_issues[row.issue_id]
+    row = if match?(%Issue{}, issue) and issue.state == row[:tracker_state], do: Map.put(row, :lifecycle_status, issue.lifecycle_status), else: row
     now = DateTime.utc_now()
     facts = Map.merge(entry, row) |> Map.merge(wait_facts(row, state, now))
     waiting = row.waiting_reason |> describe(facts) |> fence_wait(entry)
     waiting = Map.put(waiting, :age_ms, age_ms(waiting.since, now))
-    Map.put(row, :waiting, waiting)
+
+    row
+    |> Map.put(:waiting, waiting)
+    |> Map.put(:dispatch_wait, Dispatch.for_row(row, state, now))
+    |> Reasons.project(GitHubConfig.label_prefix())
   end
 
   defp wait_facts(row, state, now) do
@@ -129,6 +114,7 @@ defmodule Aiur.Orchestrator.WaitingReason do
 
     %{
       queue_set_wait: if(row.waiting_reason == :queue_set_order, do: QueueSetSlots.waiting(row.issue_id, state)),
+      reserved_slot_wait: ReservedSlots.wait_fact(row, state),
       global_pause: state.global_pause,
       auto_resume_cause: resume[:cause],
       auto_resume_since: monotonic_since(resume[:scheduled_at_ms], now),
@@ -145,7 +131,11 @@ defmodule Aiur.Orchestrator.WaitingReason do
   # stays the row's own classification.
   defp fence_wait(waiting, %{lifecycle_fence: %{pending_item_ids: ids, opened_at: since}} = entry) do
     if Map.get(entry[:control] || %{}, :status) != :deactivated and MapSet.size(ids) > 0 and waiting.reason in [:active, :awaiting_dispatch] do
-      Map.merge(waiting, %{owner: "LifecycleFence", cause: :provider_delivery_pending, since: since, pending_item_ids: Enum.sort(ids)})
+      if State.live_worker?(entry) do
+        Map.merge(waiting, %{owner: "LifecycleFence", cause: :provider_delivery_pending, since: since, pending_item_ids: Enum.sort(ids)})
+      else
+        Map.merge(waiting, %{reason: :undeliverable_input, owner: "Dispatcher", cause: :worker_not_live, since: since, pending_item_ids: Enum.sort(ids)})
+      end
     else
       waiting
     end
@@ -177,13 +167,16 @@ defmodule Aiur.Orchestrator.WaitingReason do
   @spec render_wait(map()) :: String.t()
   def render_wait(%{waiting: %{reason: :active, owner: "AgentRunner"}}), do: ""
 
+  def render_wait(%{waiting: %{reason: :undeliverable_input, pending_item_ids: ids}}),
+    do: " · waiting: undeliverable input (#{length(ids)} items)"
+
   def render_wait(%{waiting: %{reason: reason, owner: owner, age_ms: age} = waiting}),
     do: " · #{render(reason)} · #{owner} · #{render_age(age)}" <> render_dependency(waiting) <> render_pending_ids(waiting)
 
   def render_wait(_row), do: ""
 
   defp render_dependency(%{reason: :waiting_for_dependency, description: description}), do: " · #{description}"
-  defp render_dependency(%{reason: :queue_set_order, cause: cause}) when is_binary(cause), do: " · #{cause}"
+  defp render_dependency(%{reason: reason, cause: cause}) when reason in [:queue_set_order, :reserved_slot] and is_binary(cause), do: " · #{cause}"
   defp render_dependency(_waiting), do: ""
 
   # `inspect/1` reads a small printable-byte list as a charlist (`[10]` -> `~c"\n"`).
@@ -251,7 +244,7 @@ defmodule Aiur.Orchestrator.WaitingReason do
       open_decision?(Map.get(attrs, :open_decision_count)) -> :waiting_for_human
       Map.get(attrs, :workspace_retained?) -> :workspace_retained
       # A completed runner parked in a tracker wait is not owed another dispatch (#4174).
-      Map.get(attrs, :work_state) == :completed -> if tracker_reason == :active, do: :awaiting_dispatch, else: tracker_reason
+      Map.get(attrs, :work_state) == :completed -> completed_reason(tracker_reason, attrs[:dispatch_decline_reason])
       unresponsive?(attrs) -> :unresponsive
       # A duration-capped pause is one consistent state, never re-labelled by
       # whatever the tracker state happens to be. #2310 and #2311 paused for
@@ -263,6 +256,10 @@ defmodule Aiur.Orchestrator.WaitingReason do
       true -> running_reason(attrs, tracker_reason)
     end
   end
+
+  defp completed_reason(:active, :dependency), do: :waiting_for_dependency
+  defp completed_reason(:active, _decline), do: :awaiting_dispatch
+  defp completed_reason(tracker_reason, _decline), do: tracker_reason
 
   # The residual classification once the overrides (open decision, completed,
   # unresponsive, duration cap) are ruled out: tracker state first, then the
@@ -281,39 +278,17 @@ defmodule Aiur.Orchestrator.WaitingReason do
   defp duration_capped_pause?(_attrs), do: false
 
   @doc "Every retry-queue row is backing off by definition."
-  @spec for_retry() :: t()
-  def for_retry, do: :backing_off
+  @spec for_retry(map()) :: t()
+  def for_retry(%{delay_type: :dependency_wait}), do: :waiting_for_dependency
+  def for_retry(_retry), do: :backing_off
 
   @spec render(t()) :: String.t()
-  def render(:waiting_for_human), do: "waiting_for_human"
-  def render(:waiting_for_supervisor), do: "waiting_for_supervisor"
-  def render(:queue_set_order), do: "queue_set_order"
-  def render(:optimistic_share), do: "optimistic_share"
-  def render(:waiting_for_dependency), do: "waiting_for_dependency"
-  def render(:waiting_for_ci), do: "waiting_for_ci"
-  def render(:waiting_for_review), do: "waiting_for_review"
-  def render(:paused), do: "paused"
-  def render(:run_paused), do: "run_paused"
-  def render(:awaiting_dispatch), do: "awaiting_dispatch"
-  def render(:paused_operator), do: "paused_operator"
-  def render(:paused_transient), do: "paused_transient"
-  def render(:provider_limited), do: "provider_limited"
-  def render(:latched_lifetime), do: "latched_lifetime"
-  def render(:tracker_unavailable), do: "tracker_unavailable"
-  def render(:backing_off), do: "backing_off"
-  def render(:unresponsive), do: "unresponsive"
-  def render(:claim_released), do: "claim_released"
-  def render(:orphaned_claim), do: "orphaned_claim"
-  def render(:workspace_ownership_waiting), do: "workspace_ownership_waiting"
-  def render(:stale_claim), do: "stale_claim"
-  def render(:active), do: "active"
-  def render(other), do: to_string(other)
+  def render(reason), do: to_string(reason)
 
   @doc """
   Classifies a tracker-active row with no live running process.
-  An open decision takes precedence, followed by `blocked_by_open?`, which is
-  only ever true for a `todo` or `rework` issue with an unresolved dependency (see
-  `DispatchPolicy.issue_held_by_dependency?/2`).
+  An open decision takes precedence, followed by an unresolved dependency
+  (see `DispatchPolicy.issue_held_by_dependency?/2`).
 
   The fourth argument is a keyword list of idle-reason evidence so #1457 can
   render *why* a row is idle rather than a bare "idle":
@@ -369,6 +344,9 @@ defmodule Aiur.Orchestrator.WaitingReason do
       Keyword.get(opts, :tracker_paused, false) ->
         :paused_operator
 
+      Keyword.get(opts, :parked, false) ->
+        :parked
+
       Keyword.get(opts, :auto_resume_retry_in_ms) != nil ->
         :paused_transient
 
@@ -394,6 +372,7 @@ defmodule Aiur.Orchestrator.WaitingReason do
     cond do
       Keyword.get(opts, :queue_set_order?, false) -> :queue_set_order
       Keyword.get(opts, :optimistic_share?, false) -> :optimistic_share
+      Keyword.get(opts, :reserved_slot?, false) -> :reserved_slot
       Keyword.get(opts, :capacity_hold_active?, false) -> capacity_or_tracker_state(tracker_state, opts)
       true -> idle_by_tracker_state(tracker_state, opts)
     end
@@ -440,6 +419,7 @@ defmodule Aiur.Orchestrator.WaitingReason do
       # human (#2737). The rate-limit fallback resumes it.
       provider_limited?(attrs) -> :provider_limited
       agent_requested_human?(Map.get(attrs, :pause_reason)) -> :waiting_for_human
+      Map.get(attrs, :pause_reason) == :blocker_dependency -> :waiting_for_dependency
       Map.get(attrs, :pause_reason) == :global_pause -> :run_paused
       Map.get(attrs, :work_state) in [:paused, :sleeping] -> :paused
       true -> :active

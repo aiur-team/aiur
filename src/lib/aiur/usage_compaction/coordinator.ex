@@ -21,15 +21,19 @@ defmodule Aiur.UsageCompaction.Coordinator do
   # at or after step 5 rolls forward (raw gone, re-run the idempotent retire and
   # finalize). A corrupt manifest is quarantined and destructive progress halts
   # until it is reconciled, preserving the last validated queryable state.
+  # A failed retire (step 6) is retried on every later tick, and raises an
+  # attention once it has failed @retire_attention_after times in a row.
 
   use GenServer
 
   require Logger
 
-  alias Aiur.{Config, Fs, UsageLedger}
+  alias Aiur.{Config, Fs, Signal, UsageLedger}
   alias Aiur.UsageCompaction.{Block, Manifest, Paths, Policy}
 
   @default_interval_ms 5 * 60 * 1000
+  @retire_attention_after 3
+  @alert "system.usage_compaction.retire_failed"
 
   @spec start_link(keyword()) :: GenServer.on_start()
   def start_link(opts \\ []) do
@@ -98,7 +102,9 @@ defmodule Aiur.UsageCompaction.Coordinator do
       ledger_generation_fun: Keyword.get(opts, :ledger_generation_fun, &UsageLedger.generation/0),
       ledger_retire_fun: Keyword.get(opts, :ledger_retire_fun, &UsageLedger.retire/1),
       raw_bytes_fun: Keyword.get(opts, :raw_bytes_fun, fn -> 0 end),
+      alert_fun: Keyword.get(opts, :alert_fun, &Signal.alert/2),
       interval_ms: Keyword.get(opts, :interval_ms, @default_interval_ms),
+      retire_failures: 0,
       last_cycle: :none
     }
   end
@@ -139,16 +145,59 @@ defmodule Aiur.UsageCompaction.Coordinator do
     case safe(fn -> state.ledger_retire_fun.(pending.last_position) end) do
       {:ok, {:ok, _retirement}} ->
         case Manifest.finalize(state.manifest) do
-          {:ok, finalized} -> persist_manifest(state, finalized)
+          {:ok, finalized} -> state |> retire_recovered() |> persist_manifest(finalized)
           {:error, reason} -> halt(state, reason)
         end
 
-      _retire_failed ->
-        halt(state, :retire_incomplete)
+      failure ->
+        retire_failed(state, failure)
     end
   end
 
+  # The manifest stays durably at `source_retired`, so the next tick re-runs the
+  # idempotent retire instead of halting until a daemon restart.
+  defp retire_failed(state, failure) do
+    failures = state.retire_failures + 1
+    error = retire_error(failure)
+    Logger.warning("aiur_usage_compaction phase=retire_retry reason=:retire_failed attempt=#{failures} error=#{inspect(error)}")
+
+    if failures == @retire_attention_after do
+      alert(state, @alert,
+        message: "Usage compaction cannot retire raw usage (#{inspect(error)}); the usage store grows until it does.",
+        reason: "Retire failed #{failures} times in a row; compaction retries every cycle.",
+        needs_attention: true,
+        severity: "warning"
+      )
+    end
+
+    %{state | health: {:retrying, :retire_failed}, retire_failures: failures, last_cycle: {:aborted, :retire_failed}}
+  end
+
+  defp retire_recovered(%{retire_failures: failures} = state) when failures >= @retire_attention_after do
+    alert(state, @alert <> ".resolved", message: "Usage compaction is retiring raw usage again.", needs_attention: false, severity: "info")
+    %{state | health: :ok, retire_failures: 0}
+  end
+
+  defp retire_recovered(state), do: %{state | health: :ok, retire_failures: 0}
+
+  defp retire_error({:ok, {:error, reason}}), do: reason
+  defp retire_error({:ok, other}), do: {:unexpected, other}
+  defp retire_error({:error, {:exit, {reason, _call}}}), do: {:exit, reason}
+  defp retire_error({:error, error}), do: error
+
+  defp alert(state, topic, opts) do
+    _ = safe(fn -> state.alert_fun.(topic, opts) end)
+    :ok
+  end
+
   # --- destructive cycle --------------------------------------------------
+
+  defp run_cycle(%{health: {:retrying, _reason}} = state) do
+    case roll_forward(state, Manifest.pending(state.manifest)) do
+      %{health: :ok} = next -> %{next | last_cycle: :retire_recovered}
+      next -> next
+    end
+  end
 
   defp run_cycle(%{health: health} = state) when health != :ok, do: %{state | last_cycle: {:skipped, health}}
 
@@ -212,15 +261,12 @@ defmodule Aiur.UsageCompaction.Coordinator do
   end
 
   # Past the point of no return: retire the raw (idempotent) and finalize. A
-  # failure here halts loudly; the boot reconciler rolls the durable
-  # `source_retired` manifest forward on the next start.
+  # failed retire keeps the durable `source_retired` manifest and retries on
+  # the next tick (or the boot reconciler rolls it forward).
   defp retire_and_finalize(state, first, last, _ref) do
-    with :ok <- retire_source(state, last),
-         {:ok, finalized} <- Manifest.finalize(state.manifest) do
-      state = persist_manifest(state, finalized)
-      %{state | last_cycle: {:compacted, first, last}}
-    else
-      {:error, reason} -> halt(%{state | last_cycle: {:aborted, reason}}, reason)
+    case roll_forward(state, Manifest.pending(state.manifest)) do
+      %{health: :ok} = next -> %{next | last_cycle: {:compacted, first, last}}
+      next -> next
     end
   end
 
@@ -241,13 +287,6 @@ defmodule Aiur.UsageCompaction.Coordinator do
     case Block.write(Paths.block_path(state.paths.root, ref), block) do
       :ok -> :ok
       {:error, reason} -> {:error, reason}
-    end
-  end
-
-  defp retire_source(state, last) do
-    case safe(fn -> state.ledger_retire_fun.(last) end) do
-      {:ok, {:ok, _retirement}} -> :ok
-      _other -> {:error, :retire_failed}
     end
   end
 
@@ -332,13 +371,15 @@ defmodule Aiur.UsageCompaction.Coordinator do
       ledger_generation_fun: Keyword.get(opts, :ledger_generation_fun, &UsageLedger.generation/0),
       ledger_retire_fun: Keyword.get(opts, :ledger_retire_fun, &UsageLedger.retire/1),
       raw_bytes_fun: Keyword.get(opts, :raw_bytes_fun, fn -> 0 end),
+      alert_fun: Keyword.get(opts, :alert_fun, &Signal.alert/2),
       interval_ms: Keyword.get(opts, :interval_ms, @default_interval_ms),
+      retire_failures: 0,
       last_cycle: :none
     }
   end
 
   defp schedule(%{interval_ms: interval} = state) when is_integer(interval) and interval > 0 do
-    if state.paths != nil and match?(:ok, state.health), do: Process.send_after(self(), :tick, interval)
+    if state.paths != nil and (state.health == :ok or match?({:retrying, _reason}, state.health)), do: Process.send_after(self(), :tick, interval)
     state
   end
 

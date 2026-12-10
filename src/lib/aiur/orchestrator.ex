@@ -2,10 +2,10 @@ defmodule Aiur.Orchestrator do
   @moduledoc "Polls the issue tracker and dispatches repository copies to agent-backed workers."
   use GenServer
 
+  alias Aiur.Orchestrator.IssueSync.ClosedIssueCleanup
   alias Aiur.Orchestrator.ListenerModes
   alias Aiur.Orchestrator.OperatorMessages.{ExecutorHookClaims, HeldReads}
   require Logger
-
   alias Aiur.{Issue, Signal}
 
   alias Aiur.Orchestrator.{
@@ -22,10 +22,11 @@ defmodule Aiur.Orchestrator do
 
   alias Aiur.Orchestrator.{Calls, Dispatcher, DispatchPolicy, EventTopics, HumanReview, Interrupts}
   alias Aiur.Orchestrator.{Lifecycle, PauseResume, PushRouting, RetryEngine}
-  alias Aiur.Orchestrator.{ReadyForReviewTransitions, RuntimeWatchdog, Slots, StaleOwner, State, StatusReport}
-
+  alias Aiur.Orchestrator.{ReadyForReviewTransitions, RuntimeWatchdog, Slots, StaleOwner, State, StateLabelGate, StatusReport}
   alias Aiur.Orchestrator.{TokenAccounting, TrackedSet, TrackerHealth, TrackerTasks, WorkspaceCleanup}
 
+  @spec request_closed_issue_reconcile(map(), map(), GenServer.server() | nil) :: :ok
+  defdelegate request_closed_issue_reconcile(hint, payload, orchestrator), to: ClosedIssueCleanup, as: :webhook
   @doc "Consume this ticket's held async operator messages in queue order."
   @spec read_held_messages(String.t(), pos_integer()) :: {:ok, map()} | {:error, term()}
   def read_held_messages(identifier, max \\ 50), do: HeldReads.read(server(), identifier, max)
@@ -89,7 +90,7 @@ defmodule Aiur.Orchestrator do
     do: {:noreply, StaleOwner.handle(state, identifier, epoch)}
 
   def handle_info(:propagate_blocker_tick, state), do: {:noreply, BlockerPropagation.flush(state)}
-  # Freeze scheduled polls during tests to keep live polling from changing the load envelope.
+  def handle_info({:reconcile_closed_issue, ticket, attempt}, state), do: {:noreply, ClosedIssueCleanup.reconcile(state, ticket, attempt)}
   def handle_info(:run_poll_cycle, %State{poll_frozen: true} = state), do: {:noreply, state}
   def handle_info(:run_poll_cycle, %State{} = state), do: Dispatcher.run_poll_cycle(state)
 
@@ -116,6 +117,9 @@ defmodule Aiur.Orchestrator do
     StatusReport.notify_dashboard(state)
     {:noreply, state}
   end
+
+  def handle_info({:state_label_preflight_result, token, result}, state) when is_reference(token),
+    do: {:noreply, StateLabelGate.handle_result(state, token, result)}
 
   def handle_info({:ci_readiness_timeout, token}, state) when is_reference(token) do
     state = Dispatcher.handle_ci_readiness_timeout(state, token)
@@ -156,15 +160,8 @@ defmodule Aiur.Orchestrator do
       when is_binary(issue_id) and is_map(runtime_info),
       do: State.handle_worker_runtime_info(state, issue_id, runtime_info)
 
-  # Only runners surviving provisioning bill one lifetime dispatch unit (#1453); preflight failures do not.
-  def handle_info({:dispatch_committed, issue_id}, state) when is_binary(issue_id) do
-    state =
-      state
-      |> Dispatcher.record_dispatch_committed(issue_id)
-      |> RetryEngine.clear_budget_hold_streak(issue_id)
-
-    {:noreply, state}
-  end
+  def handle_info({:worker_turn_attempted, issue_id, pid}, state) when is_binary(issue_id) and is_pid(pid),
+    do: {:noreply, Dispatcher.record_worker_turn(state, issue_id, pid)}
 
   def handle_info({:live_conversation_restarted, projection_epoch, observed_at}, state) do
     State.handle_live_conversation_restart(state, projection_epoch, observed_at)
@@ -184,8 +181,7 @@ defmodule Aiur.Orchestrator do
     {:noreply, Lifecycle.wake_tick(state)}
   end
 
-  # A waiter without a guardian retries availability; any new owner makes
-  # redispatch contend and subscribe again.
+  # A guardianless waiter retries availability and subscribes again if a new owner takes over.
   def handle_info({:workspace_ownership_available, identifier, :none, nil}, state)
       when is_binary(identifier) do
     state = RetryEngine.release_workspace_wait(state, identifier)
@@ -264,7 +260,7 @@ defmodule Aiur.Orchestrator do
     # rescheduled retry replaces it rather than being cancelled as "superseded".
     state = CommentWake.forget_comment_rework_retry(state, issue_number, source)
 
-    {:noreply, CommentWake.maybe_reactivate_on_comment(state, issue_number, source, event, attempt)}
+    {:noreply, CommentWake.ReworkRetries.retry(state, issue_number, source, event, attempt)}
   end
 
   def handle_info({:event, %{topic: topic} = event}, state) when is_binary(topic) do
@@ -469,7 +465,7 @@ defmodule Aiur.Orchestrator do
     do: State.note_agent_activity(state, identifier)
 
   @impl true
-  def handle_cast({:note_agent_activity, identifier}, state) do
+  def handle_cast({:note_agent_activity, identifier}, state) when is_binary(identifier) do
     {:noreply, note_agent_activity_state(state, identifier)}
   end
 

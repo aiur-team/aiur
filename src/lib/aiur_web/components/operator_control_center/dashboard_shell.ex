@@ -41,6 +41,9 @@ defmodule AiurWeb.OperatorControlCenter.DashboardShell do
       <header class="ax-top aiur-shell__topbar">
         <div class="ax-brand aiur-shell__brand">
           <img class="brand-logo aiur-shell__logo" src="/aiur-style/assets/aiur-logo.png" alt="Aiur" />
+          <%!-- The Build page shows this when its daemon reading is live (#8771); the server never sets it. --%>
+          <span class="aiur-shell__daemon-dot" id="ax-daemon-dot" role="img" aria-label="Daemon live" hidden
+            phx-mounted={JS.ignore_attributes(["hidden", "title"])}></span>
           <span class="wm aiur-shell__wordmark">aiur</span>
           <div class="ax-set aiur-shell__settings" id="ax-set" phx-hook="AxMenu"
             phx-mounted={JS.ignore_attributes(["class"]) |> JS.ignore_attributes(["aria-expanded"], to: "#ax-cog") |> JS.ignore_attributes(["inert"], to: "#ax-menu")}>

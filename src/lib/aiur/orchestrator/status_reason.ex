@@ -16,6 +16,8 @@ defmodule Aiur.Orchestrator.StatusReason do
           | {:transient, String.t() | nil, non_neg_integer() | nil}
           | {:paused, atom() | String.t() | nil}
           | {:paused, atom() | String.t() | nil, t()}
+          | {:preflight_blocked, String.t(), integer() | nil, String.t()}
+          | {:before_run_retry, String.t(), integer() | nil, pos_integer(), non_neg_integer(), term()}
           | {:backends, [{String.t(), :available | :limited | {:held, atom()}}]}
 
   @spec for_idle(boolean(), term(), non_neg_integer(), non_neg_integer()) :: t()
@@ -84,6 +86,18 @@ defmodule Aiur.Orchestrator.StatusReason do
     detail = if is_binary(error) and error != "", do: ": #{compact(error)}", else: ""
     retry = if is_integer(due_in_ms), do: ", retry #{format_duration(due_in_ms)}", else: ""
     "transient#{detail}#{retry}"
+  end
+
+  def render({:preflight_blocked, step, exit_status, tail}) do
+    status = if exit_status, do: " exit #{exit_status}", else: ""
+    detail = if tail in [nil, ""], do: "", else: ": #{compact(tail)}"
+    "blocked: preflight #{step}#{status}#{detail}"
+  end
+
+  def render({:before_run_retry, step, exit_status, failures, due_in_ms, blocked}) do
+    status = if exit_status, do: " exit #{exit_status}", else: ""
+    retry = if blocked, do: "retry blocked: #{humanize(blocked)}", else: "retry #{format_duration(due_in_ms)}"
+    "preflight failure: #{step}#{status}, #{failures} failure(s); #{retry}"
   end
 
   def render({:paused, reason}) do

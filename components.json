@@ -56,7 +56,9 @@
     "components/aiur-build-order.json",
     "components/aiur-commands.json",
     "components/aiur-contracts.json",
+    "components/aiur-conversation.json",
     "components/aiur-style.json",
+    "components/aiur-ticket-detail.json",
     "components/build-orders.json",
     "components/build-queue.json",
     "components/commands.json",
@@ -71,6 +73,7 @@
     "components/experiments-page.json",
     "components/experiments.json",
     "components/gateway-registry.json",
+    "components/gateway-state.json",
     "components/gateway-trust.json",
     "components/github-access.json",
     "components/github-listeners.json",
@@ -88,6 +91,7 @@
     "components/mobile-app.json",
     "components/newsletter.json",
     "components/notification-policy.json",
+    "components/optimizer.json",
     "components/orchestration.json",
     "components/pairing-discovery.json",
     "components/pr-lifecycle.json",
@@ -109,6 +113,7 @@
     "components/watch-apps.json",
     "components/web-kit.json",
     "components/web-shell.json",
+    "components/workflow-engine.json",
     "components/workspace.json"
   ]
 }

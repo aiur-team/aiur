@@ -369,7 +369,8 @@ aiur_engine_main executor-fast-forward 2832 --as agent-a|,
     state = tmp_state()
 
     {paused, _} = run_engine_real(["pause", "44,45"], [{"AIUR_RELEASE_DIR", rel}, {"AIUR_BG_STATE_DIR", state}])
-    assert paused =~ ~s|Aiur.AgentControlCLI.pause(["44", "45"])|
+    assert [_, encoded] = Regex.run(~r/Aiur\.ControlCall\.Project\.run_local\(Base\.decode64!\("([^"]+)"\)\)/, paused)
+    assert Base.decode64!(encoded) =~ ~s|Aiur.AgentControlCLI.pause(["44", "45"]|
 
     {resumed, _} = run_engine_real(["resume", "--all"], [{"AIUR_RELEASE_DIR", rel}, {"AIUR_BG_STATE_DIR", state}])
     assert resumed =~ "Aiur.AgentControlCLI.resume(:all)"
@@ -405,6 +406,16 @@ aiur_engine_main executor-fast-forward 2832 --as agent-a|,
     assert out =~ ~s|RPC:Aiur.Usage.CLI.rpc(Base.decode64!("Y29kZXg="), true)|
   end
 
+  test "usage refresh dispatches only the Codex refresh RPC" do
+    {out, 0} = run_sourced_engine(~s|run_control_rpc() { echo "RPC:$1"; }\ncmd_usage codex --refresh|, [])
+    assert out =~ "RPC:Aiur.Usage.CLI.refresh_codex()"
+    {out, code} = run_sourced_engine(~s|run_control_rpc() { echo "RPC:$1"; }\ncmd_usage claude --refresh|, [])
+    assert code != 0
+    refute out =~ "RPC:"
+    {out, 64} = run_sourced_engine("ensure_remote_all_read_command usage codex --refresh", [])
+    assert out =~ "all is for read commands"
+  end
+
   # The launcher owns the provider-name allowlist, so a provider added to the
   # Elixir read model is unreachable until this gate accepts it. #7505 was
   # exactly that: `aiur usage openrouter` died in the shell with "unknown usage
@@ -412,6 +423,13 @@ aiur_engine_main executor-fast-forward 2832 --as agent-a|,
   test "usage accepts the openrouter provider" do
     {out, 0} = run_sourced_engine(~s|run_control_rpc() { echo "RPC:$1"; }\ncmd_usage openrouter --json|, [])
     assert out =~ ~s|RPC:Aiur.Usage.CLI.rpc(Base.decode64!("b3BlbnJvdXRlcg=="), true)|
+  end
+
+  test "capacity RPCs the capacity view and rejects other arguments" do
+    {out, 0} = run_sourced_engine(~s|run_control_rpc() { echo "RPC:$1"; }\ncmd_capacity --json|, [])
+    assert out =~ "RPC:Aiur.Capacity.View.rpc(true)"
+    {out, code} = run_sourced_engine(~s|run_control_rpc() { echo "RPC:$1"; }\ncmd_capacity codex|, [])
+    assert code != 0 and out =~ "capacity accepts only --json"
   end
 
   test "status RPCs the status expression" do

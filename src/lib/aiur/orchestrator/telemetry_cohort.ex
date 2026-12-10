@@ -1,14 +1,33 @@
 defmodule Aiur.Orchestrator.TelemetryCohort do
   @moduledoc "Bounded attempt cohort attributes resolved from the dispatched issue."
   alias Aiur.BuildOrder.Features
+  alias Aiur.BuildQueue.Hints
   alias Aiur.{CodingAgent, Config}
+  alias Aiur.Orchestrator.DependencyGate
   alias Aiur.RunTelemetry
   alias Aiur.Signal
+  alias Aiur.WorkflowEngine.StageRoute
 
   @spec record_dispatch(Aiur.Issue.t(), String.t(), map()) :: :ok
   def record_dispatch(issue, attempt_id, metadata) do
-    fields = issue |> attempt_fields() |> Map.put(:reason, dispatch_reason(issue))
+    # `account` and `priority` let `aiur capacity report` join samples and split windows.
+    fields =
+      Map.merge(attempt_fields(issue), %{
+        account: issue.selected_account,
+        priority: priority(),
+        reason: dispatch_reason(issue),
+        candidates: get_in(issue.dispatch_selection || %{}, [:candidates]),
+        workflow_stage_release: DependencyGate.stage_release(issue),
+        workflow_stage_route: StageRoute.resolve(issue)
+      })
+
     Signal.lifecycle(issue.identifier, attempt_id, :dispatch, :point, Map.merge(fields, metadata))
+  end
+
+  defp priority do
+    Enum.join(Config.agent_priority(), ",")
+  rescue
+    _error -> nil
   end
 
   @doc "Why the capacity policy chose this dispatch (`dispatch_selection.chosen.reason`), or `nil` (#7889)."
@@ -32,6 +51,22 @@ defmodule Aiur.Orchestrator.TelemetryCohort do
       blockers: Enum.map(issue.blocked_by, &blocker/1),
       start_mode: "normal"
     }
+    |> Map.merge(queue_attributes(issue.identifier))
+  end
+
+  defp queue_attributes(issue_id) do
+    case Hints.sets() do
+      %{members: members} when is_map(members) ->
+        case members[issue_id] do
+          %{set_id: id, start_trigger: trigger} -> %{queue_id: id, start_trigger: trigger}
+          _ -> %{}
+        end
+
+      _ ->
+        %{}
+    end
+  rescue
+    _ -> %{}
   end
 
   @doc "The issue's first `feature:<slug>` label in sorted order, else `:none`."

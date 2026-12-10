@@ -22,6 +22,27 @@ return 409, and an unavailable conversation index returns 503.
 
 The route uses the dashboard's read authorization.
 
+## Ticket message thread
+
+`GET /api/v1/ID/thread?after=POS&limit=N` returns the worker conversation's
+agent messages and operator messages after position `after` (default 0),
+oldest first. `limit` defaults to 50 and allows at most 200.
+
+Command anchors in the same span appear as `command` entries carrying their
+`decision_id`, ordered by position with the messages.
+
+| Field | Meaning |
+| --- | --- |
+| `entries` | `pos`, `role`, `kind`, `text`, `at`, `delivery_id`; a `command` entry has `pos` and `decision_id` only. |
+| `delivery_id` | The operator message's send-receipt `request_id`. |
+| `next_after` | Pass as `after` for the next page; equals `head_pos` once caught up. |
+| `head_pos` | The conversation's latest position. |
+
+Text is masked the same way as the full conversation display, with no reveal
+option. A ticket without a worker conversation returns 404 `thread_not_found`,
+duplicate matches return 409, and a malformed `after` or `limit` returns 422.
+Poll it after each `ticket.ID.agent.thread.changed` event.
+
 ## Where transcripts live
 
 The daemon stores journals beneath its decision-state directory:
@@ -187,3 +208,144 @@ gaps after recovery; it cannot promise to recover every missing entry.
 `system.conversation.journal.degraded.resolved` reports recovery. Corrupt
 journals become read-only. Stop the daemon and preserve the files for diagnosis
 before attempting repair; do not edit entry segments while the daemon runs.
+
+## On-demand agent conversations
+
+For host apps with private context, use a [private held start](#private-held-starts).
+
+The public ticket-backed flow accepts `POST /api/v1/agent-conversations` with a write client token.
+
+| Field | Meaning |
+| --- | --- |
+| `text` | The request (required, up to 20,000 bytes). |
+| `owner` | The host's user id (required). |
+| `path` | A relative path the work is scoped to, such as one game in a monorepo. |
+| `skills` | Up to 8 skill names the agent should use. |
+| `logs` | Text logs for context (up to 50,000 bytes). |
+| `images` | Up to 8 `{url, alt_text?}` objects. URLs must be stable HTTPS GitHub image URLs; signed/private URLs are rejected. |
+| `complexity` | 1–5; selects the route like a `complexity:N` ticket. Without it, the default route applies. |
+| `client_request_id` | Makes the start idempotent: a retry returns the first ticket. The `aiur-trigger:` prefix is reserved for automatic starts. |
+
+This endpoint requires the GitHub tracker because each conversation runs under a GitHub issue.
+
+Aiur files a ticket labelled `<prefix>:todo` and `<prefix>:conversation` and polls at once. The conversation runs as an ordinary worker on its own branch and keeps running after the host disconnects.
+
+The response (201, or 200 for a retry) names `conversation_id`, `ticket`, `thread` and `messages`. `conversation_id` echoes `client_request_id`, or a generated id when omitted.
+
+`thread` reads the worker transcript (`GET /api/v1/:ticket/thread`); `messages` sends follow-ups (`POST /api/v1/:ticket/messages`). Each image appears in the initial ticket context as a Markdown image.
+
+Each start wakes the Executor with `executor.agent_conversation.started` and publishes `operator.notify.info` for host feeds. To promote a conversation to an ordinary ticket, remove its `conversation` label: its history is that ticket's.
+
+The `conversation` label also expires 24 hours after application. Aiur posts
+a reminder in the final hour and a comment when it releases the label.
+If Aiur first sees the hold after expiry, it gives one hour's notice before release.
+
+Remove and reapply the label before expiry to restart the 24-hour period.
+Private held starts require their own release receipt and spend-cap check.
+
+### Private held starts
+
+Host apps can send `POST /api/v1/agent-conversations/held` with
+`{"private_context_ref":"ogm:context-123"}`. Use an opaque ID of 1–128 ASCII letters,
+digits, or characters from `._:-`.
+
+Keep the original message ID, timestamp, words, and logs on the host. Aiur stores the reference in project-local state and files a
+neutral GitHub issue that contains only an Aiur-generated conversation marker.
+The older start URL also selects the held flow when `private_context_ref` is present.
+
+For writes, use a write client bearer token, `Content-Type: application/json`,
+`X-Aiur-Request: 1`, and an `Origin` header matching the daemon URL. Status reads
+also accept a read client token.
+
+Send all requests to the same daemon. With multiple projects, include the same
+`?project=<owner/repo>` on each request.
+The daemon needs Node.js 22.18 or later on its PATH.
+
+1. Save the `conversation_id` and URLs from the 201 response. The response
+   includes `status: "held"`, `expires_at_ms` (Unix milliseconds), and the backing ticket.
+2. Set the cap at the returned `spend_cap` URL with `PUT` and
+   `{"amount":"1.00","currency":"USD"}`. This is the [ticket spend-cap API](/guide/dashboard-and-telemetry#per-ticket-spend-caps).
+3. Send the first worker message to the returned `messages` URL with `POST`
+   and `{"text":"…","message_id":"host-message-id"}`. Aiur queues it in the worker
+   message store. It can be sent while held or after release. Once the
+   conversation is `releasing` or `released`, a message needs a cap that is not
+   exhausted: an exhausted cap returns 409 `spend_cap_exhausted` and a missing
+   cap returns 409 `spend_cap_required`. Use a stable `message_id` when retrying.
+4. `POST` to the returned `release` URL. With a cap in place, Aiur makes the
+   issue eligible for normal dispatch and returns 200. Repeated releases return
+   the same `released` status without requeueing. The release reports 409
+   while the cap is missing. A successful release wakes the Executor once with
+   `executor.agent_conversation.started`.
+
+`GET` the returned `status_url` for `held`, `releasing`, `released`, or `expired`.
+`releasing` means Aiur admitted the release and a client retry can finish an
+interrupted tracker write. `released` means queued for normal dispatch. Read the
+returned `ticket_status` URL for worker state and `thread` for the transcript.
+
+### Settling a reservation
+
+An idle or status read is a snapshot, not a fence, and deleting a cap removes
+the fence. To be sure no later turn runs without a new reservation, settle the cap:
+
+1. Set the cap with an opaque `reservation_id` (1–128 letters, digits, or `._:-`):
+   `PUT` `{"amount":"1.00","currency":"USD","reservation_id":"res-1"}`.
+2. When the worker is idle, `POST` `{"reservation_id":"res-1"}` to the
+   `spend_cap` URL plus `/settle`. The response has `state: "settled"`,
+   `settled_at`, and the frozen `spent_amount` to settle against. A repeat
+   returns the same record.
+3. For another turn, `PUT` a cap with a different `reservation_id`. Spend counts
+   the whole ticket, so `amount` is the settled spend plus the new budget.
+
+A settled cap fences dispatch and every reactivation path: worker messages from
+any client, voice, and the outbox. Held conversation messages and releases
+return 409 `spend_cap_settled`. If a turn admitted just before the settle
+starts anyway, Aiur stops it.
+
+`DELETE` on a settled cap returns 409 `spend_cap_settled`. A `PUT` without a new
+`reservation_id` returns 409 `fresh_reservation_required`.
+
+Settle returns 409 `agent_running` during a turn, 409 `reservation_mismatch` for
+another reservation's id (the id is optional), and 503 while spend or the store
+is unavailable; retry later. An exhausted cap is already fenced and is returned unchanged.
+
+Like every cap, the fence follows the spend-cap store's ten-minute outage rule:
+if the store cannot load for ten minutes, Aiur alerts and dispatch proceeds
+until it recovers.
+
+A hold expires after
+[`held_conversation_ttl_seconds`](/reference/configuration-daemon#top-level)
+(default 3,600 seconds). Release and message calls for an expired hold return
+410. The expired backing issue stays unqueued.
+
+## Scheduled and event-driven agent conversations
+
+Set `agent_triggers` at the root of the [workflow config](/reference/configuration-daemon#top-level).
+The list defaults to empty. This requires the GitHub tracker and Node.js 22.18 or later on the daemon’s PATH. Restart Aiur to apply changes.
+
+```yaml
+agent_triggers:
+  - name: weekly-optimizer
+    schedule: weekly
+    skill: ce-optimize
+    prompt: Review the past week of runs and report measured optimization opportunities.
+    complexity: 3
+  - name: inspect-release-failure
+    event: system.release.failed
+    skill: aiur-debug
+    prompt: Investigate the release failure and report its cause.
+    complexity: 2
+```
+
+Use a unique, stable lowercase `name` and specify exactly one of `schedule` or `event`.
+Schedules accept `hourly`, `daily`, or `weekly`. Windows start on the UTC hour, at UTC midnight, or at Monday 00:00 UTC, respectively.
+Aiur checks the current window at startup and every 30 seconds. It skips windows that passed while the daemon was offline.
+
+`event` matches an exact topic on the project's live event bus. Events published while the trigger is offline are missed. Each event ID can start one worker per matching trigger. Choose a topic that the triggered worker's own actions will not emit.
+
+`skill` must name a bundled issue-worker skill, `prompt` supplies the worker request, and `complexity` must be an integer from 1 to 5. The event topic and ID select and deduplicate runs. Aiur writes the configured prompt and skill to the generated GitHub issue. The worker's launch prompt uses the normal per-ticket skill preload.
+
+Aiur keeps pending runs and completed ticket receipts under `agent-triggers/` in the project's daemon state directory. It retries pending runs while their trigger name is configured and uses the same conversation request ID when recovering after a restart.
+
+The repository leader runs automatic starts. For multiple daemons without shared leader election, configure the triggers on one daemon per repository.
+
+The created ticket goes through normal worker admission, uses a worker slot when dispatched, and appears in `aiur agents`. Routing, priority, usage accounting, Commands, and chat use the ordinary worker paths.

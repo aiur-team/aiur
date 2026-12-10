@@ -26,7 +26,9 @@
   "job_id": "5693",
   "reached_at": null,
   "remaining_amount": "0.75",
+  "reservation_id": null,
   "schema_version": 1,
+  "settled_at": null,
   "spent_amount": "0.50",
   "state": "active",
   "ticket": {

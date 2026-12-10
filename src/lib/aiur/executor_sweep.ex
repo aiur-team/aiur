@@ -73,11 +73,43 @@ defmodule Aiur.ExecutorSweep do
         complete? = not Enum.any?(findings, &(&1.kind == "sweep_source_unavailable"))
         # Without a seen file, the first sweep and the first complete one record the backlog instead of waking on it.
         quiet? = not state.seeded? and (complete? or state.seen == MapSet.new())
-        unless quiet?, do: findings |> Enum.reject(&(fingerprint(&1) in state.seen)) |> Enum.each(state.publish_fun)
+        findings = combine_skipped_checks(findings)
+
+        publish_new(findings, state, quiet?)
+
         {:noreply, record_seen(state, findings, complete?)}
 
       :error ->
         {:noreply, state}
+    end
+  end
+
+  defp publish_new(findings, state, quiet?) do
+    findings = if quiet?, do: Enum.filter(findings, &(&1.kind == "sweep_source_unavailable")), else: findings
+
+    findings
+    |> Enum.reject(&(fingerprint(&1) in state.seen))
+    |> Enum.each(state.publish_fun)
+  end
+
+  defp combine_skipped_checks(findings) do
+    case Enum.split_with(findings, &(&1.kind == "sweep_source_unavailable")) do
+      {[], other} ->
+        other
+
+      {skips, other} ->
+        sources = skips |> Enum.flat_map(& &1.sources) |> Enum.uniq() |> Enum.sort()
+        checks = skips |> Enum.map(& &1.check) |> Enum.sort() |> Enum.join(", ")
+
+        attention = %{
+          kind: "sweep_source_unavailable",
+          priority: 15,
+          sources: sources,
+          message: "Executor sweep skipped #{checks}. Unavailable sources: #{Enum.join(sources, ", ")}.",
+          action: "Restore the reported snapshot sources."
+        }
+
+        [attention | other]
     end
   end
 

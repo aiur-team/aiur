@@ -9,6 +9,7 @@ defmodule Aiur.Memory.Tracker do
   def config_module, do: Aiur.Memory.Config
 
   alias Aiur.Issue
+  alias Aiur.Tracker.StateAdmission
 
   @spec blocked_by(String.t()) :: {:ok, [String.t()]} | {:error, term()}
   def blocked_by(issue_id) do
@@ -126,14 +127,11 @@ defmodule Aiur.Memory.Tracker do
   @spec update_issue_state(String.t(), String.t(), keyword()) :: :ok | {:error, term()}
   def update_issue_state(issue_id, state_name, opts)
       when is_binary(issue_id) and is_binary(state_name) and is_list(opts) do
-    case Keyword.fetch(opts, :expected_state) do
-      :error ->
-        update_issue_state(issue_id, state_name)
+    case Keyword.get(opts, :expected_state, :any) do
+      expected when is_binary(expected) or expected in [:none, :any] ->
+        :global.trans({{__MODULE__, :issues}, self()}, fn -> update_issue_state_if_current(issue_id, state_name, expected) end, [node()])
 
-      {:ok, expected_state} when is_binary(expected_state) or expected_state == :none ->
-        update_issue_state_if_current(issue_id, state_name, expected_state)
-
-      {:ok, _invalid} ->
+      _invalid ->
         {:error, :invalid_expected_state}
     end
   end
@@ -152,7 +150,7 @@ defmodule Aiur.Memory.Tracker do
 
   @spec remove_label(String.t(), String.t()) :: :ok | {:error, term()}
   def remove_label(issue_id, label) do
-    remove_configured_label(issue_id, label)
+    :global.trans({{__MODULE__, :issues}, self()}, fn -> remove_configured_label(issue_id, label) end, [node()])
     send_event({:memory_tracker_remove_label, issue_id, label})
     :ok
   end
@@ -175,27 +173,25 @@ defmodule Aiur.Memory.Tracker do
         {:error, :issue_not_found}
 
       index ->
-        %Issue{state: current_state} = Enum.at(issues, index)
-
-        expected =
-          if expected_state == :none, do: :none, else: normalize_state_slug(expected_state)
-
-        actual = normalize_state_slug(current_state)
-
-        if actual == expected or (expected == :none and actual == "") do
-          Application.put_env(
-            :aiur,
-            :memory_tracker_issues,
-            List.update_at(issues, index, &%{&1 | state: state_name})
-          )
-
-          send_event({:memory_tracker_state_update, issue_id, state_name})
-          :ok
-        else
-          {:error, {:stale_issue_state, expected, actual}}
-        end
+        update_memory_state(issues, index, issue_id, state_name, expected_state)
     end
   end
+
+  defp update_memory_state(issues, index, issue_id, state_name, expected_state) do
+    current = Enum.at(issues, index).state
+    expected = if is_binary(expected_state), do: normalize_state_slug(expected_state), else: expected_state
+    actual = normalize_state_slug(current)
+
+    with :ok <- check_expected_state(expected, actual),
+         :ok <- StateAdmission.check(current, state_name) do
+      next = if state_name == "unlabelled", do: nil, else: state_name
+      Application.put_env(:aiur, :memory_tracker_issues, List.update_at(issues, index, &%{&1 | state: next}))
+      update_issue_state(issue_id, state_name)
+    end
+  end
+
+  defp check_expected_state(expected, actual) when expected in [:any, actual] or (expected == :none and actual == ""), do: :ok
+  defp check_expected_state(expected, actual), do: {:error, {:stale_issue_state, expected, actual}}
 
   defp matching_issue?(%Issue{} = issue, issue_id) do
     Issue.identifier_matches?(issue.id, issue.identifier, issue_id)
@@ -206,7 +202,7 @@ defmodule Aiur.Memory.Tracker do
   defp remove_issue_label(issue, issue_id, label) do
     if Issue.identifier_matches?(issue.id, issue.identifier, issue_id) do
       labels = Enum.reject(issue.labels, &(&1 == label))
-      %{issue | labels: labels, paused: issue.paused and not String.ends_with?(label, ":paused")}
+      %{issue | labels: labels, paused: issue.paused and not String.ends_with?(label, ":paused"), parked: issue.parked and not String.ends_with?(label, ":parked")}
     else
       issue
     end

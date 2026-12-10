@@ -2,6 +2,7 @@ defmodule Aiur.GitHub.Issues.NormalizeTest do
   use Aiur.TestSupport
 
   alias Aiur.GitHub.Issues
+  alias Aiur.Issue
 
   @token_cache_key {Aiur.GitHub.Access.Token, :resolved_token}
   @origin_cache_key {Aiur.GitHub.Config, :resolved_origin_repo}
@@ -209,11 +210,24 @@ defmodule Aiur.GitHub.Issues.NormalizeTest do
         "assignee" => nil,
         "state" => "closed",
         "created_at" => "2026-01-01T00:00:00Z",
+        "closed_at" => "2026-01-03T00:00:00Z",
         "updated_at" => "2026-01-02T00:00:00Z"
       }
 
       issue = Issues.normalize_issue(gh, "owner", "repo", "sym")
       assert issue.state == "Closed"
+      assert issue.closed_at == ~U[2026-01-03 00:00:00Z]
+    end
+
+    test "reads both cancellation spellings as cancelled on a closed issue" do
+      for labels <- [["agent:canceled"], ["agent:cancelled"], ["agent:canceled", "agent:cancelled"]] do
+        body = %{"number" => 11, "state" => "closed", "labels" => Enum.map(labels, &%{"name" => &1})}
+
+        assert %Issue{state: "cancelled", state_labels: ["cancelled"]} =
+                 Issues.normalize_issue(body, "owner", "repo", "agent")
+      end
+
+      assert Issues.extract_state(%{"state" => "closed"}, ["agent:cancelled", "agent:todo"], "agent") == "Closed"
     end
 
     test "marks paused issues" do

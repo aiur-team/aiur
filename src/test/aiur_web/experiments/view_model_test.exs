@@ -33,6 +33,18 @@ defmodule AiurWeb.Experiments.ViewModelTest do
     assert ViewModel.detail(%{spec: fixture("valid_ab"), snapshots: snapshots}).frozen_baseline == :unknown
   end
 
+  test "registered delivery metrics expose the latest frozen window and preserve missing coverage" do
+    ref = "delivery-speed/creation_to_final_merge"
+    spec = put_in(fixture("valid_line"), ["metrics"], [%{"ref" => ref}])
+    evidence = %{"coverage" => %{"state" => "partial"}, "summary" => %{"p50" => 8, "p90" => 32, "max" => 40, "censored_n" => 2, "censored_max" => 60}}
+    prior_revision = %{"window_name" => "before", "revision" => 1, "metrics" => %{ref => put_in(evidence, ["summary", "p90"], 16)}}
+    baseline = %{"window_name" => "before", "revision" => 2, "metrics" => %{ref => evidence}}
+    after_window = %{"window_name" => "after", "revision" => 1, "metrics" => %{ref => put_in(evidence, ["coverage", "state"], "unavailable")}}
+
+    assert [%{"frozen_evidence" => ["Before: p50 8 ms · p90 32 ms · max 40 ms · 2 censored (oldest ≥ 60 ms) (partial coverage)"]}] =
+             ViewModel.detail(%{spec: spec, snapshots: [baseline, after_window, prior_revision]}).metric_specs
+  end
+
   test "cohort chip reflects the actual design count" do
     spec = fixture("valid_ab")
     assert ViewModel.detail(%{spec: spec}).kind_label == "A/B"

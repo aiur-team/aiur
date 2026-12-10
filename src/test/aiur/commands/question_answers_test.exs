@@ -46,6 +46,15 @@ defmodule Aiur.Commands.QuestionAnswersTest do
     assert Answering.decode_question_answers([], %{custom_response: "Other"}) == {:error, {:question_answers, :invalid}}
   end
 
+  test "a selection and text both reach an Other-enabled multi-select question" do
+    [question | _] = questions()
+    question = %{question | allow_other: true, multi_select: true}
+    answer = %{custom_response: "Use the sandbox", selected_option_id: "yes"}
+
+    assert Answering.decode_question_answers([question], answer) == {:ok, %{"first" => ["Yes", "Use the sandbox"]}}
+    assert Answering.decode_question_answers([%{question | allow_other: false}], answer) == {:error, {:question_answers, :invalid}}
+  end
+
   test "maximum labelled multi-select answers fit the existing response bound" do
     questions =
       for q <- 1..4 do

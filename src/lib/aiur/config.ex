@@ -18,7 +18,8 @@ defmodule Aiur.Config do
   @type codex_runtime_settings :: %{
           approval_policy: String.t(),
           thread_sandbox: String.t(),
-          turn_sandbox_policy: map()
+          turn_sandbox_policy: map(),
+          service_tier: String.t() | nil
         }
 
   @doc "Whether the operator explicitly permits recording relayed answers."
@@ -252,6 +253,9 @@ defmodule Aiur.Config do
   @spec decisions_require_suggested_responses?() :: boolean()
   def decisions_require_suggested_responses?, do: settings!().decisions.require_suggested_responses
 
+  @spec decisions_require_option_media?() :: boolean()
+  def decisions_require_option_media?, do: settings!().decisions.require_option_media
+
   @doc "Hosts allowed to serve `embed` Command media; `[]` (embeds off) when config cannot be read."
   @spec decisions_embed_hosts() :: [String.t()]
   def decisions_embed_hosts do
@@ -288,6 +292,9 @@ defmodule Aiur.Config do
   defdelegate alerts_settings(), to: Aiur.Config.AgentSettings
   defdelegate executor_takeover_first_alert_hours(), to: Aiur.Config.AgentSettings
   defdelegate executor_takeover_continuous_alert_hours(), to: Aiur.Config.AgentSettings
+  defdelegate turn_wall_time_cap_minutes(), to: Aiur.Config.AgentSettings
+  defdelegate stale_draft_nudge_minutes(), to: Aiur.Config.AgentSettings
+  defdelegate ci_cancel_guard_threshold(), to: Aiur.Config.AgentSettings
   defdelegate max_retry_attempts(), to: Aiur.Config.AgentSettings
   defdelegate max_retry_backoff_ms(), to: Aiur.Config.AgentSettings
   defdelegate codex_thrash_max_per_window(), to: Aiur.Config.AgentSettings
@@ -300,12 +307,12 @@ defmodule Aiur.Config do
   defdelegate max_agent_duration_minutes(), to: Aiur.Config.AgentSettings
   defdelegate ci_wait_rewake_minutes(), to: Aiur.Config.AgentSettings
   defdelegate ci_recovery_enabled?(), to: Aiur.Config.AgentSettings
+  defdelegate ci_failed_rework?(), to: Aiur.Config.AgentSettings
   defdelegate ci_recovery_max_per_poll(), to: Aiur.Config.AgentSettings
   defdelegate ci_recovery_max_per_hour(), to: Aiur.Config.AgentSettings
   defdelegate usage_floor_percent(), to: Aiur.Config.AgentSettings
   defdelegate usage_floor_percent(settings), to: Aiur.Config.AgentSettings
   defdelegate usage_floor_percent_for(backend), to: Aiur.Config.AgentSettings
-  defdelegate max_concurrent_agents_for_state(state_name), to: Aiur.Config.CapacitySettings
   defdelegate usage_ledger_durability_timeout(), to: Aiur.Config.CapacitySettings
   defdelegate max_concurrent_agents(), to: Aiur.Config.CapacitySettings
   defdelegate default_max_concurrent_agents(), to: Aiur.Config.CapacitySettings

@@ -304,7 +304,9 @@ defmodule Aiur.Commands.ExecutorDeliveryTest do
       end
 
       assert :sys.get_state(pid).watermark >= event_id
-      assert {:ok, [wake]} = ExecutorWakeInbox.wait(0, ctx.inbox)
+      assert {:ok, [request_wake, wake]} = ExecutorWakeInbox.wait(0, ctx.inbox)
+      assert request_wake["decision_id"] == worker.decision_id
+      assert request_wake["topic_class"] == "ticket.agent.command.requested"
       assert wake["decision_id"] == "later-request"
       assert wake["ticket"] == "979"
       assert wake["topic_class"] == "ticket.agent.attention.operator-decision"

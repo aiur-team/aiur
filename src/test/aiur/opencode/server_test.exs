@@ -241,6 +241,17 @@ defmodule Aiur.Opencode.ServerTest do
       assert Keyword.fetch!(opts, :args) == ["-c", "opencode serve --port 0"]
     end
 
+    test "the serve runs at agent.nice below the daemon with its own pid as the port's os_pid" do
+      root = prepare_serve_root()
+      on_exit(root.cleanup)
+      %{server: server, os_pid: os_pid} = boot_serve(root)
+
+      nice = fn pid -> System.cmd("ps", ["-o", "nice=", "-p", to_string(pid)]) |> elem(0) |> String.trim() |> String.to_integer() end
+      serve_nice = nice.(os_pid)
+      :ok = GenServer.stop(server)
+      assert serve_nice == min(nice.(System.pid()) + Aiur.Config.settings!().agent.nice, 19)
+    end
+
     test "server reaps its opencode child when stopped" do
       root = prepare_serve_root()
       on_exit(root.cleanup)

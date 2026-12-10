@@ -7,12 +7,14 @@ defmodule Aiur.AgentRunner.ToolExecutor do
 
   alias Aiur.AgentRunner.{
     DecisionAttention,
+    DeclaredBlockers,
     EpicSetter,
     FeatureWriter,
     ToolCoordination,
     ToolEvents
   }
 
+  alias Aiur.AgentRunner.NoChangeHandoff
   alias Aiur.AgentRunner.ToolExecutor.TicketStateSetter
 
   alias Aiur.{Commands, CoordinationTasks, EventPublicationLog, Issue, Signal}
@@ -20,33 +22,24 @@ defmodule Aiur.AgentRunner.ToolExecutor do
   alias Aiur.AgentTools.Dispatch
   alias Aiur.BuildOrder.HistoryBackfill
   alias Aiur.Events
-  alias Aiur.GitHub.IssueDependencies
+  alias Aiur.GitHub.{IssueDependencies, Publication, TicketIntake}
   alias Aiur.{Orchestrator, Orchestrator.TicketTransition}
 
-  @invocation_key {__MODULE__, :invocation_id}
+  alias Aiur.CodingAgent.Backend.ToolInvocation
 
   @doc false
   @spec execute((String.t(), term() -> map()), String.t() | nil, term(), term()) :: map()
-  def execute(executor, tool, arguments, invocation_id)
-      when is_function(executor, 2) do
-    previous = Process.get(@invocation_key, :unset)
-    Process.put(@invocation_key, invocation_id)
-
-    try do
-      executor.(tool, arguments)
-    after
-      restore_invocation(previous)
-    end
-  end
+  defdelegate execute(executor, tool, arguments, invocation_id), to: ToolInvocation
 
   @doc false
   @spec invocation_id() :: term()
-  def invocation_id, do: Process.get(@invocation_key)
+  defdelegate invocation_id(), to: ToolInvocation
 
   @spec build(Issue.t(), Path.t() | nil, String.t() | nil, map(), keyword()) :: (String.t(), map() ->
                                                                                    map())
   def build(issue, workspace, worker_host, app_session \\ %{}, opts \\ []) do
     attempt_id = Keyword.get(opts, :attempt_id)
+    handoff_server = Orchestrator.server()
 
     coordination = %{
       enqueue:
@@ -68,8 +61,19 @@ defmodule Aiur.AgentRunner.ToolExecutor do
         Keyword.get(
           opts,
           :ticket_state_writer,
-          &TicketTransition.write_state(&1, &2, writer: :agent_tool)
+          &TicketTransition.write_state(&1, &2,
+            writer: :agent_tool,
+            identifier: issue.identifier,
+            handoff_server: handoff_server
+          )
         ),
+      outcome_gate_labels: Map.get(issue, :labels, []) || [],
+      outcome_gate_identifier: issue.identifier,
+      handoff_command_retry: Keyword.get_lazy(opts, :handoff_command_retry, fn -> :atomics.new(2, []) end),
+      outcome_decisions_fun: opts[:outcome_decisions_fun],
+      open_commands_fun: opts[:open_commands_fun],
+      outcome_outage_opts: Keyword.merge([decision_store: Keyword.get(opts, :decision_store, Commands.default_store()), ticket: issue], opts[:outcome_outage_opts] || []),
+      merged_pr_finder: opts[:merged_pr_finder],
       ci_wait_pr_fetcher:
         Keyword.get(
           opts,
@@ -80,6 +84,7 @@ defmodule Aiur.AgentRunner.ToolExecutor do
 
     event_handlers = %{
       decision_requester: Keyword.get(opts, :decision_requester, &Commands.request/2),
+      settled_finder: &Commands.settled_answer(&1, issue, workspace, worker_host, Keyword.get(opts, :settled_answer_opts, [])),
       decision_lifecycle_recorder: Keyword.get(opts, :decision_lifecycle_recorder, &Commands.agent_lifecycle/3),
       attention_enricher: Keyword.get(opts, :attention_enricher, &Commands.enrich_attention/2),
       attention_opener: Keyword.get(opts, :attention_opener, &Commands.open_attention_with_decision/6),
@@ -95,13 +100,6 @@ defmodule Aiur.AgentRunner.ToolExecutor do
       enqueue: coordination.enqueue,
       run: coordination.run,
       issue: issue,
-      ticket_state_writer:
-        Keyword.get(opts, :dependency_state_writer, fn issue_id, state_name ->
-          TicketTransition.write_state(issue_id, state_name,
-            writer: :agent_tool,
-            identifier: ToolCoordination.issue_identifier(issue)
-          )
-        end),
       publish: Keyword.get(opts, :event_bus_publisher, &Events.publish/3),
       publication_recorder:
         Keyword.get(opts, :event_publication_recorder, fn record ->
@@ -115,7 +113,12 @@ defmodule Aiur.AgentRunner.ToolExecutor do
       Dispatch.execute(
         tool,
         arguments,
-        message_reader: Keyword.get(opts, :message_reader, fn max -> Orchestrator.read_held_messages(issue.identifier, max) end),
+        ticket_follow_up: &TicketIntake.follow_up(&1, issue, Keyword.get(opts, :ticket_intake_opts, [])),
+        workflow_stage: workflow_stage(issue, opts[:workflow_stages]),
+        message_reader:
+          Keyword.get(opts, :message_reader, fn max ->
+            Orchestrator.read_held_messages(issue.identifier, max)
+          end),
         alert_emitter: fn name, message, reason, needs_attention, severity ->
           # Agent-emitted alerts are always per-ticket — namespace under
           # `ticket.<id>.agent.<name>` so subscribers can bind by ticket
@@ -144,12 +147,18 @@ defmodule Aiur.AgentRunner.ToolExecutor do
         subscriber: fn pattern -> ToolCoordination.subscribe_for_issue(issue, pattern) end,
         unsubscriber: fn pattern -> ToolCoordination.unsubscribe_for_issue(issue, pattern) end,
         blocker_declarer: fn blocker_number ->
-          ToolCoordination.declare_blocker_for_issue(issue, blocker_number, coordination)
+          issue
+          |> ToolCoordination.declare_blocker_for_issue(blocker_number, coordination)
+          |> DeclaredBlockers.after_declare(issue, blocker_number)
         end,
         unblocker: fn blocker_number ->
-          ToolCoordination.unblock_for_issue(issue, blocker_number, coordination)
+          issue
+          |> ToolCoordination.unblock_for_issue(blocker_number, coordination)
+          |> DeclaredBlockers.after_unblock(issue, blocker_number)
         end,
-        history_exporter: fn args -> HistoryBackfill.tool_call(issue, args, Keyword.get(opts, :history_export_opts, [])) end,
+        history_exporter: fn args ->
+          HistoryBackfill.tool_call(issue, args, Keyword.get(opts, :history_export_opts, []))
+        end,
         feature_writer: fn args ->
           FeatureWriter.write(issue, args, Keyword.get(opts, :feature_opts, []))
         end,
@@ -161,15 +170,36 @@ defmodule Aiur.AgentRunner.ToolExecutor do
             coordination,
             workspace,
             worker_host,
-            opts |> Keyword.put(:review_findings, review_findings) |> Keyword.put(:outside_blocker, outside_blocker),
+            opts
+            |> Keyword.put(:review_findings, review_findings)
+            |> Keyword.put(:outside_blocker, outside_blocker),
             &ToolCoordination.ticket_coordination_key/1,
             &ToolCoordination.coordination_operation_opts/1
           )
+        end,
+        no_change_finisher: fn evidence, _tool_opts ->
+          NoChangeHandoff.finish(issue, evidence, workspace, opts)
+        end,
+        publisher: fn request ->
+          Publication.publish(issue, workspace, worker_host, request, opts)
+        end,
+        status_publisher: fn request ->
+          Publication.pull_request_status(issue, request, opts)
+        end,
+        ready_publisher: fn request ->
+          Publication.mark_ready(issue, workspace, worker_host, request, opts)
+        end,
+        review_publisher: fn request ->
+          Publication.submit_review(issue, request, opts)
+        end,
+        comment_publisher: fn request ->
+          Publication.write_comment(issue, request, opts)
         end
       )
     end
   end
 
-  defp restore_invocation(:unset), do: Process.delete(@invocation_key)
-  defp restore_invocation(value), do: Process.put(@invocation_key, value)
+  # The dispatcher names the workflow engine module, so this component holds no reference to it (#8294).
+  defp workflow_stage(%Issue{id: id}, engine) when is_atom(engine) and not is_nil(engine), do: &engine.worker_stage(id, &1)
+  defp workflow_stage(_issue, _engine), do: nil
 end
