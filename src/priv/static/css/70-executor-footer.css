@@ -42,7 +42,7 @@ body:has(#executor-footer) .app-shell { padding-bottom: var(--executor-footer-ba
 .executor-footer #conversation-text:focus-visible { outline: none; }
 .executor-footer #conversation-composer button { align-self: flex-end; padding: .45rem .9rem; }
 .executor-footer #conversation-delivery { order: -1; margin: 0; }
-.executor-footer #conversation-delivery li { margin: 0 0 4px; padding: 6px 10px; border-radius: var(--aiur-radius-lg, 10px); border-style: dashed; color: var(--muted); font-size: .8125rem; }
+.executor-footer #conversation-delivery li { margin: 0 0 4px; padding: 6px 10px; border-radius: var(--aiur-radius-lg, 10px); border-color: var(--hairline); color: var(--muted); font-size: .8125rem; }
 .executor-footer #conversation-delivery p { margin: 0; }
 .executor-status__details { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 2px 12px; margin: 6px 0; }
 .executor-status__details dt { color: var(--muted); }
