@@ -16,7 +16,8 @@
 
     click(event) {
       if (event.target.closest("[data-converse-start], [data-converse-retry]")) this.start();
-      if (event.target.closest("[data-converse-end]")) this.end();
+      // Close ends the run at the click, before the server removes the panel, so a late microphone grant finds it ended.
+      if (event.target.closest("[data-converse-end], [data-converse-close]")) this.end();
       if (event.target.closest("[data-converse-resume]")) this.resume();
       if (event.target.closest("[data-converse-refresh]")) this.refresh();
     }
@@ -77,7 +78,7 @@
     state(run, frame) {
       if (this.run !== run || this.destroyed) return;
       const name = Object.hasOwn(this.copy.states, frame.state) ? frame.state : "unknown";
-      this.el.dataset.converseState = name;
+      this.field("status").dataset.state = name;
       this.field("status").textContent = this.copy.states[name];
       this.consulting(name === "consulting");
       if (["ended", "error"].includes(name)) this.stopCapture(run);
@@ -128,17 +129,30 @@
       if (frame.assistant) {
         run.turns ||= new Map();
         if (!run.turns.has(frame.turn_id)) {
-          const turn = document.createElement("li");
+          const turn = this.turn("assistant", "Assistant");
           run.turns.set(frame.turn_id, turn);
           turns.append(turn);
         }
-        run.turns.get(frame.turn_id).textContent = `Assistant: ${frame.text}`;
+        run.turns.get(frame.turn_id).lastChild.textContent = frame.text;
       } else {
         this.field("partial").textContent = "";
-        const turn = document.createElement("li");
-        turn.textContent = `You: ${frame.text}`;
+        const turn = this.turn("operator", "You");
+        turn.lastChild.textContent = frame.text;
         turns.append(turn);
       }
+    }
+
+    turn(role, author) {
+      const turn = document.createElement("li");
+      turn.className = "aiur-chat__message";
+      turn.dataset.role = role;
+      const label = document.createElement("span");
+      label.className = "aiur-chat__author";
+      label.textContent = author;
+      const text = document.createElement("p");
+      text.className = "aiur-chat__text";
+      turn.append(label, text);
+      return turn;
     }
 
     gap(run, frame) {

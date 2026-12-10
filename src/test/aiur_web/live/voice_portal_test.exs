@@ -102,7 +102,11 @@ defmodule AiurWeb.VoicePortalTest do
     [target] = view |> element(drawer <> " [data-voice-root]") |> render() |> Floki.parse_fragment!() |> Floki.attribute("data-voice-target")
     assert Jason.decode!(target) == %{"kind" => "worker", "ticket" => "1110"}
     render_hook(view, "open-voice-conversation", %{"surface" => "agent_composer", "target" => target})
-    assert :sys.get_state(view.pid).socket.assigns.voice_conversation_panel == %{target: %{kind: :worker, ticket: "1110", instance_id: nil}, surface: "agent_composer"}
+
+    assert %{id: "converse-panel-" <> _ = panel_id, target: %{kind: :worker, ticket: "1110", instance_id: nil}, surface: "agent_composer"} =
+             :sys.get_state(view.pid).socket.assigns.voice_conversation_panel
+
+    assert has_element?(view, drawer <> " section##{panel_id}.converse-panel")
     assert view |> render() |> Floki.parse_fragment!() |> Floki.find("[data-executor-voice]") |> length() == 1
     view |> element(drawer <> ~s( button[phx-click="close-conversation"])) |> render_click()
     assert_receive {:conversation_unsubscribed, ^handle}, 1_000

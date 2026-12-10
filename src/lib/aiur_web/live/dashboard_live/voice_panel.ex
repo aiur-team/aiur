@@ -50,6 +50,8 @@ defmodule AiurWeb.DashboardLive.VoicePanel do
       |> assign(:voice_page_count, page_count(workers))
       |> assign(:voice_catalog_status, Map.get(catalog, :status, :unavailable))
       |> assign(:voice_catalog_message, Map.get(catalog, :message))
+      # Converse opens from a drawer event; until then the panel assign does not exist.
+      |> assign_new(:voice_conversation_panel, fn -> nil end)
 
     ~H"""
     <section id="executor-voice-host" class="section-card" phx-hook="ExecutorVoice" aria-labelledby="executor-voice-heading">

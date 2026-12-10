@@ -11,7 +11,11 @@ defmodule Aiur.BrowserHarness.ConversePanelLive do
     Phoenix.Config.put(AiurWeb.Endpoint, :voice_target_payload_fun, fn -> %{fleet: %{running: [%{issue_identifier: "1110"}, %{issue_identifier: "2220"}]}} end)
     report = %{capabilities: %{"voice.conversation" => %{state: :available}}}
     Phoenix.Config.put(AiurWeb.Endpoint, :capabilities_report_fun, fn -> report end)
-    {:ok, socket |> assign(capabilities: report.capabilities, drawer: params["drawer"] == "1", view: Presenter.present(VoiceFixtureData.primary_row(), VoiceFixtureData.conversation_snapshot())) |> VoiceConversationEvents.close()}
+
+    {:ok,
+     socket
+     |> assign(capabilities: report.capabilities, drawer: params["drawer"] == "1", view: Presenter.present(VoiceFixtureData.primary_row(), VoiceFixtureData.conversation_snapshot()))
+     |> VoiceConversationEvents.close()}
   end
 
   @impl true

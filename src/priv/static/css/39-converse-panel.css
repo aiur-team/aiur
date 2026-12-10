@@ -1,10 +1,30 @@
-.converse-panel { min-width: 0; }
-.converse-panel header, .converse-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+/* Built from docs/design/converse-panel (Claude Design "Converse panel"). Buttons and turns are aiur-style components. */
+.converse-panel { display: grid; gap: 12px; min-width: 0; }
+.converse-panel > div { display: grid; gap: 12px; min-width: 0; }
+.converse-panel header, .converse-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .converse-panel header { justify-content: space-between; }
-.converse-panel p, .converse-panel li { overflow-wrap: anywhere; white-space: pre-wrap; }
-.converse-panel [data-converse-turns] { max-height: 40vh; overflow-y: auto; padding-inline-start: 24px; }
-.converse-panel [data-converse-gaps] { padding: 12px; background: var(--surface-2); border-radius: 8px; }
-.converse-panel button:focus-visible, .converse-panel a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.converse-panel h2 { margin: 0; font-size: 1rem; font-weight: 700; letter-spacing: -0.01em; }
+.converse-panel p { margin: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
+.converse-lede, .converse-partial, .converse-notice { color: var(--aiur-color-muted-app); font-size: 0.85rem; }
+.converse-partial { font-style: italic; }
+.converse-partial:empty, .converse-notice:empty { display: none; }
+
+.converse-status { display: flex; align-items: center; gap: 8px; font: 600 0.8rem/1.4 var(--aiur-font-mono); }
+.converse-status::before { content: ""; flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--aiur-color-muted); }
+.converse-status:is([data-state="listening"], [data-state="speaking"], [data-state="thinking"], [data-state="interrupted"])::before { background: var(--aiur-color-accent); box-shadow: 0 0 0 3px var(--aiur-color-accent-soft); }
+.converse-status[data-state="consulting"]::before { background: var(--aiur-color-super); box-shadow: 0 0 0 3px var(--aiur-color-super-soft); }
+.converse-status:is([data-state="error"], [data-state="reconnecting"])::before { background: var(--aiur-color-blocking); }
+.converse-status[data-state="error"] ~ .converse-notice { color: var(--aiur-color-blocking-ink); }
+
+.converse-meta { color: var(--aiur-color-muted-app); font: 0.74rem/1.4 var(--aiur-font-mono); }
+.converse-gaps { padding: 10px 12px; border: 1px dashed var(--aiur-color-line-strong); border-radius: 10px; color: var(--aiur-color-muted-app); font-size: 0.82rem; }
+
+.converse-panel h3 { margin: 4px 0 0; color: var(--aiur-color-muted); font: 700 0.68rem/1.2 var(--aiur-font-mono); letter-spacing: 0.06em; text-transform: uppercase; }
+.converse-panel [data-converse-turns] { max-height: 40vh; overflow-y: auto; }
+.converse-panel [data-converse-turns] .aiur-chat__message { max-width: 90%; font-size: 0.88rem; }
+.converse-panel [data-converse-turns] .aiur-chat__message:not([data-role="operator"]) { justify-self: start; }
+.converse-panel a { color: var(--aiur-color-accent-ink); font-size: 0.85rem; }
+.converse-panel button:focus-visible, .converse-panel a:focus-visible { outline: 2px solid var(--aiur-color-focus); outline-offset: 2px; }
 
 .converse-panel [hidden] { display: none !important; }
 .converse-panel button:disabled { opacity: 0.5; cursor: not-allowed; }
