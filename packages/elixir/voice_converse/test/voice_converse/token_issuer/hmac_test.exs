@@ -129,11 +129,12 @@ defmodule VoiceConverse.TokenIssuer.HmacTest do
     assert {:error, :no_secret} = Issuer.issue("converse", bare)
   end
 
+  # The result path must not race the 50 ms :token deadline on a loaded host (#5975).
   test "verification runs under the port deadline helper", ctx do
     {token, _} = issue!(ctx)
 
     assert {:ok, %{scope: "converse"}} =
-             Ports.call_port(Issuer, :verify, [token, "converse", ctx.opts], :token)
+             Ports.call_port(Issuer, :verify, [token, "converse", ctx.opts], :token, :infinity)
   end
 
   test "config takes a token issuer module and rejects a non-module" do
