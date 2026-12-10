@@ -30,7 +30,7 @@ defmodule AiurWeb.Build.UsageLoadTest do
     {:ok, path: path}
   end
 
-  defp opts(path), do: [meter_source: MeterSource, durable_path: path, accounts_fun: fn -> %{} end, github_server: :absent_usage_github, elevenlabs_server: :absent_usage_elevenlabs]
+  defp opts(path), do: [meter_source: MeterSource, durable_path: path, accounts_fun: fn -> %{} end, github_server: :absent_usage_github, voice_quota_fun: fn -> %{state: :unconfigured} end]
 
   test "every configured login gets a slot, read or not", %{path: path} do
     UsageReadings.reset()
