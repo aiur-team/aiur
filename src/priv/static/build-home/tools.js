@@ -4,7 +4,7 @@ import { writeURL } from './url.js';
 import { I } from './icons.js';
 import { KANBAN_COLUMNS, KANBAN_DEFAULT_COLUMNS, kanbanSize, toggleColumn } from './kanban.js';
 
-const VIEWS = [['kanban', 'Kanban'], ['graph', 'Timeline'], ['gantt', 'Gantt'], ['list', 'List'], ['build-order', 'Build order', 'layers']];
+const VIEWS = [['graph', 'Timeline'], ['kanban', 'Kanban'], ['gantt', 'Gantt'], ['list', 'List'], ['build-order', 'Build order', 'layers']];
 const LISTS = [['tickets', 'Tickets', 'ticket'], ['features', 'Features', 'feature'], ['lanes', 'Lanes', 'layers']];
 const FSORTS = [['goal', 'Goal order'], ['pct', 'Most done'], ['left', 'Most left']];
 let lastKey = null, bound = false;

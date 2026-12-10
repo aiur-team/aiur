@@ -113,7 +113,7 @@ The Build home page at `/` reads the repository timeline from local stores.
 It requires dashboard authentication and loads history by active day in the browser’s time zone.
 Live changes are coalesced; snapshots distinguish unavailable sources from empty sections.
 
-Build home opens on a Kanban board; the timeline is `?view=graph`. Columns run Backlog, To do
+Kanban (`?view=kanban`) shows the build as a board of columns: Backlog, To do
 (queue order), In progress and Done (newest first, 40 at a time). To do and In progress show by default;
 the toolbar toggles Backlog and Done and keeps one column visible.
 

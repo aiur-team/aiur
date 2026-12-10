@@ -69,13 +69,13 @@ defmodule AiurWeb.Build.URLStateTest do
     assert both.lane == ["docs", "ui"]
   end
 
-  test "view selection accepts the package-rendered build order and defaults unknown values to the kanban board" do
-    assert URLState.parse(%{"view" => "bogus"}).view == "kanban"
-    assert URLState.parse(%{}).view == "kanban"
+  test "view selection accepts the package-rendered build order and Kanban and defaults unknown values to the timeline" do
+    assert URLState.parse(%{"view" => "bogus"}).view == "graph"
+    assert URLState.parse(%{}).view == "graph"
     for value <- ~w(kanban graph gantt list build-order), do: assert(URLState.parse(%{"view" => value}).view == value)
-    # The default stays out of the URL; the timeline, no longer the default, is named.
-    assert canonical("view=kanban") == ""
-    assert canonical("view=graph") == "view=graph"
+    # Kanban is opt-in: the timeline default stays out of the URL and Kanban is named.
+    assert canonical("view=kanban") == "view=kanban"
+    assert canonical("view=graph") == ""
     assert canonical("view=build-order&feature=bo-42") == "view=build-order&feature=bo-42"
   end
 

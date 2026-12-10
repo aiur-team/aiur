@@ -1,4 +1,4 @@
-# Build page: Kanban board as the default view (#8111)
+# Build page: Kanban board view (#8111)
 
 Claude Design artifact: [Aiur Dashboard / Build Kanban](https://claude.ai/design/p/5e62b9a9-39c1-4ca2-9a76-6dff123a088c?file=Build+Kanban.html)
 
@@ -21,4 +21,5 @@ and its `assets/build.css` card styles. Its board rules are the PR's
   700 px board. Click or Enter opens the ticket.
 - **Scrolling.** Columns are at most 340 px and snap to their start as the board
   scrolls sideways: two to three columns on a phone, up to four on a desktop.
-- **URL.** Kanban is the default view; the timeline is `view=graph`.
+- **URL.** Kanban opens with `view=kanban`. A Build URL with no view keeps the
+  timeline default.
