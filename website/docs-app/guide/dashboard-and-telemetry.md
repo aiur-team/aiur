@@ -105,9 +105,7 @@ Tickets closed as not planned are hidden by default. Choose **Not planned** in t
 
 ### Build timeline range
 
-On the build timeline, Day, Week and Month set the visible range; − and + step
-through 1–30 days. The span is kept in the link. List and Build order hide the
-range controls; Timeline and Gantt restore them.
+On the build timeline, Day, Week and Month set the visible range; − and + step through 1–30 days. The span is kept in the link. List and Build order hide the range controls; Timeline and Gantt restore them.
 
 In List view, **List shows** switches between Tickets, Features, Lanes and Priority. The selection is kept in the `list` link parameter; `tickets` is the default and omitted. A bookmark with `list=epics` still opens the Lanes list.
 
@@ -133,9 +131,7 @@ On the build timeline, `?trees=1` enables dependency-chain hover. Lock the chain
 with its lock tab, use Fit to bring the loaded chain into view, or select the eye
 button to open the Dependency tree overlay.
 
-Each Fit action searches at most three earlier pages for undated, unloaded
-links; unresolved links stay counted.
-Fit also waits for history needed to measure zoom density, up to 30 more pages.
+Each Fit action searches at most three earlier pages for undated, unloaded links; unresolved links stay counted. Fit also waits for history needed to measure zoom density, up to 30 more pages.
 
 Clicking a dependency arrow locks its chain on touch screens too. Escape closes
 the tree, then releases the lock. Links outside the loaded board are counted;
