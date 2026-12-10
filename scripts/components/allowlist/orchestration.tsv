@@ -65,6 +65,7 @@ R-optional	Aiur.GitHub.Labels	#5838 TicketTransition uses the canonical runtime 
 R-optional	Aiur.GitHub.LandingWithdrawal	#5584 Orchestrator invokes auto-merge withdrawal only for GitHub synchronize and review events.
 R-optional	Aiur.GitHub.MergeQueue	baseline 22b2fa407c5d4218d25d63b1aa17472aeca51fb4
 R-optional	Aiur.GitHub.ReviewThreads	baseline 22b2fa407c5d4218d25d63b1aa17472aeca51fb4
+R-optional	Aiur.GitHub.StateLabelPreflight	#2639 dispatch runs the advisory workflow state-label preflight
 R-optional	Aiur.GitHub.StatePolicy	baseline 22b2fa407c5d4218d25d63b1aa17472aeca51fb4
 R-optional	Aiur.GitHub.StatusLabels	#8626 the ledger status sync writes Beads status labels on the GitHub-backed open ticket snapshot
 R-optional	Aiur.GitHub.Tracker	baseline 22b2fa407c5d4218d25d63b1aa17472aeca51fb4

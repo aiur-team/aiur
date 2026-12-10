@@ -1,7 +1,7 @@
 defmodule Aiur.GitHub.OperatorHolds do
   @moduledoc false
 
-  alias Aiur.GitHub.{Access, AgentMarker, Comments, Config, Issues, TimelineCache}
+  alias Aiur.GitHub.{Access, AgentMarker, Comments, Config, Issues}
   alias Aiur.GitHub.DispatchAuthorization.Timeline
   alias Aiur.Tracker.IssueTracker
 
@@ -19,24 +19,7 @@ defmodule Aiur.GitHub.OperatorHolds do
     }
   end
 
-  defp timeline(issue) do
-    with {:ok, {owner, repo}} <- Access.parse_repo(),
-         {:ok, token} <- Access.require_token() do
-      request = fn req -> Access.default_request_fun(Map.put(req, :caller, @caller)) end
-
-      case Timeline.fetch(request, token, owner, repo, issue, []) do
-        {:ok, events, etag, single_page?, size, pages} ->
-          TimelineCache.put(owner, repo, issue.id, etag, events, single_page?, size, pages)
-          {:ok, events}
-
-        {:reused, events} ->
-          {:ok, events}
-
-        {:error, _reason} = error ->
-          error
-      end
-    end
-  end
+  defp timeline(issue), do: Timeline.read(issue, @caller)
 
   defp refresh(issue) do
     case Issues.fetch_issue_raw_conditional(issue.id, revalidate: true, caller: @caller) do

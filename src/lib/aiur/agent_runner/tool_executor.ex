@@ -73,6 +73,7 @@ defmodule Aiur.AgentRunner.ToolExecutor do
       outcome_decisions_fun: opts[:outcome_decisions_fun],
       open_commands_fun: opts[:open_commands_fun],
       outcome_outage_opts: Keyword.merge([decision_store: Keyword.get(opts, :decision_store, Commands.default_store()), ticket: issue], opts[:outcome_outage_opts] || []),
+      merged_pr_finder: opts[:merged_pr_finder],
       ci_wait_pr_fetcher:
         Keyword.get(
           opts,
@@ -113,6 +114,7 @@ defmodule Aiur.AgentRunner.ToolExecutor do
         tool,
         arguments,
         ticket_follow_up: &TicketIntake.follow_up(&1, issue, Keyword.get(opts, :ticket_intake_opts, [])),
+        workflow_stage: workflow_stage(issue, opts[:workflow_stages]),
         message_reader:
           Keyword.get(opts, :message_reader, fn max ->
             Orchestrator.read_held_messages(issue.identifier, max)
@@ -196,4 +198,8 @@ defmodule Aiur.AgentRunner.ToolExecutor do
       )
     end
   end
+
+  # The dispatcher names the workflow engine module, so this component holds no reference to it (#8294).
+  defp workflow_stage(%Issue{id: id}, engine) when is_atom(engine) and not is_nil(engine), do: &engine.worker_stage(id, &1)
+  defp workflow_stage(_issue, _engine), do: nil
 end

@@ -1,5 +1,5 @@
 import {Invalid} from "./definition.mts";
-import {change, checkExpedite, finished, liveTargets, start} from "./engine.mts";
+import {change, checkExpedite, finished, gateEvidence, liveTargets, start} from "./engine.mts";
 import {expedite, ineligible, pullRequestRejection} from "./expedite.mts";
 import type {PullRequest} from "./expedite.mts";
 import type {Instance, Operation, Ticket, Answer} from "./engine.mts";
@@ -51,7 +51,10 @@ function summary(instance: Instance) {
   return {
     ticket: instance.ticket, workflow: instance.definition.id, revision: instance.revision,
     finished: finished(instance), skipped: instance.skipped ?? [],
-    current: active.map(({id, stage, lane, round, status}) => ({attempt: id, stage, lane, round, status})),
+    current: active.map(({id, stage, lane, round, status}) => {
+      const route = instance.definition.stages.find(item => item.id === stage)?.route;
+      return {attempt: id, stage, lane, round, status, ...(route ? {route} : {})};
+    }),
   };
 }
 
@@ -233,7 +236,7 @@ export class WorkflowService {
           op = {op: "answer", attempt: id, answer};
         } else {
           const stage = instance.definition.stages.find(item => item.id === attempt.stage)!;
-          const request = {ticket: instance.ticket, attempt, gate: stage.gate, targets: liveTargets(instance, stage)};
+          const request = {ticket: instance.ticket, attempt, gate: stage.gate, targets: liveTargets(instance, stage), evidence: gateEvidence(instance, stage)};
           const command_id = await this.host("request", request) as string;
           op = {op: "bind", attempt: id, command_id};
         }

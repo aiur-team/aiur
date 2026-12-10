@@ -17,7 +17,7 @@ defmodule Aiur.Orchestrator.Dispatcher.Candidates do
   alias Aiur.Orchestrator.DispatchPolicy
   alias Aiur.Orchestrator.{HoldDecline, OptimisticSlots}
   alias Aiur.Orchestrator.PauseGuard
-  alias Aiur.Orchestrator.QueueSetSlots
+  alias Aiur.Orchestrator.{QueueSetSlots, ReservedSlots}
   alias Aiur.Orchestrator.Slots
   alias Aiur.Orchestrator.{State, TrackerHealth, TrackerTasks}
   alias Aiur.Project.Context, as: ProjectContext
@@ -121,6 +121,9 @@ defmodule Aiur.Orchestrator.Dispatcher.Candidates do
 
   def maybe_emit_dispatch_decline(state, issue, reason) when reason in [:optimistic_share, :queue_set_order],
     do: record_dispatch_decline(state, issue, reason, QueueSetSlots.waiting_reason(reason, issue.id, state), false)
+
+  def maybe_emit_dispatch_decline(state, issue, :reserved_slot),
+    do: record_dispatch_decline(state, issue, :reserved_slot, ReservedSlots.waiting_text(issue, state), false)
 
   def maybe_emit_dispatch_decline(%State{} = state, %Issue{} = issue, reason)
       when reason in [:worker_capacity, :claimed_without_runtime, :blocked_on_decision, :unauthorized] or

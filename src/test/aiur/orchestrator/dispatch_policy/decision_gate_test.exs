@@ -52,6 +52,10 @@ defmodule Aiur.Orchestrator.DispatchPolicy.DecisionGateTest do
         max_concurrent_agents: 5
       )
 
+      path = Workflow.workflow_file_path()
+      write_workflow_file_atomic!(path, File.read!(path) <> "\ninstance:\n  ownership: github\n")
+      :ok = Aiur.WorkflowStore.force_reload(15_000)
+
       ticket =
         issue("foreign-owner",
           labels: ["pc:todo", "agent:in-progress"],
