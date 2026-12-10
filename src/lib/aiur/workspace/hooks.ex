@@ -169,8 +169,23 @@ defmodule Aiur.Workspace.Hooks do
           {:env, Enum.map(environment, fn {name, value} -> {String.to_charlist(name), if(is_binary(value), do: String.to_charlist(value), else: false)} end)}
         ])
 
+      # A runner killed mid-hook (redispatch, abort) skips its cleanup. The
+      # orphaned hook would keep the checkout busy, so the workspace guardian
+      # could never prove it idle and release ownership (#8946).
+      watcher =
+        case Port.info(port, :os_pid) do
+          {:os_pid, os_pid} -> Aiur.ProcessTree.kill_group_on_owner_exit(self(), os_pid)
+          # The hook already exited; there is nothing left to orphan.
+          nil -> nil
+        end
+
       deadline = System.monotonic_time(:millisecond) + timeout_ms
-      collect_hook_output(port, deadline, [])
+
+      try do
+        collect_hook_output(port, deadline, [])
+      after
+        if watcher, do: send(watcher, :finished)
+      end
     end
   end
 
