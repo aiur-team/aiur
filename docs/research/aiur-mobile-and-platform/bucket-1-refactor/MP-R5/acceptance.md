@@ -1,8 +1,25 @@
 # MP-R5 acceptance evidence
 
-[#3459](https://github.com/aiur-team/aiur/issues/3459) stays open. One member
-is still open, criterion 1 fails on one caller, and the live dictation checks
-below need the Executor.
+All nine members have merged. [#3459](https://github.com/aiur-team/aiur/issues/3459)
+stays open for the Executor host checks and the two-nightly promotion recheck.
+
+## 2026-12-11 recheck
+
+Main was `c0fff33ba1b175a4dd65a3fec7087fb108d3ef71`.
+
+| Check | Result | Evidence |
+| --- | --- | --- |
+| Criterion 1. Core callers use the voice port | Pass | The build-home usage strip calls `Aiur.Voice.quota_snapshot/0`. The core-only job runs a boundary test that fails on provider references under `src/lib`. [#8892](https://github.com/aiur-team/aiur/pull/8892), [CI run](https://github.com/aiur-team/aiur/actions/runs/48819607808) |
+| Criterion 4. Core builds without the voice provider | Pass | `voice-core-only` compiled with warnings treated as errors and passed the seam, absent-provider, and leftover-config tests. [#8927](https://github.com/aiur-team/aiur/pull/8927), [CI run](https://github.com/aiur-team/aiur/actions/runs/48819607808) |
+| Criterion 5. Config docs | Pass | `python3 scripts/check-config-docs.py` found all 421 keys documented. |
+| Dashboard dictation | Pass on the December 10 PC build | The Executor used Chromium's synthetic microphone, checked the transcript in the composer, sent it, and saw it reach the agent. [Executor captures and timeline](https://github.com/aiur-team/aiur/issues/3459#issuecomment-7598833363) |
+| Voice package promotion window | Pending | `python3 scripts/check-components.py --report --component voice-elevenlabs` reported zero rows on this SHA. Two successful post-merge nightlies are still needed. The latest run failed in publish. [Promotion record](package-promotion-record.md), [nightly run](https://github.com/aiur-team/aiur/actions/runs/48822671846) |
+
+The Executor still needs to record the loaded SHA after restarting the daemon
+and run the physical Stream Deck Mic check below. The dashboard observation
+about the TUI pane is recorded in [DF-017](../../../../build-order/deferred-findings.md#df-017--dashboard-dictation-text-in-the-tui).
+
+## 2026-12-10 evidence
 
 The recheck ran on 2026-12-10 UTC against `main` at
 `af47166dc16557277407298a00cbf4be8b7bae99`. The
@@ -130,5 +147,5 @@ background agent cannot run them.
    against the owning member. Record P2/P3 findings in the
    [deferred ledger](../../../../../docs/build-order/deferred-findings.md).
 
-The ticket can close only after these steps, the C3-T01 decision and the
-criterion 1 fix.
+Record the remaining steps against the SHA loaded on the Executor and attach
+the two-nightly boundary recheck before closing the ticket.
