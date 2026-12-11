@@ -199,3 +199,16 @@ critical-path capacity, or prevent completion.
   checker does not establish the plan's stricter historical monotonic claim.
 - Future disposition: reconcile criterion 3 with reviewed extraction exceptions
   and retain the dated [acceptance evidence](../research/aiur-mobile-and-platform/acceptance/MP-R1/README.md).
+
+## DF-017 — Dashboard dictation text in the TUI
+
+- Severity: P3 conversation display finding.
+- Evidence: the 2026-12-10 PC run showed the dictated message in the dashboard
+  chat and confirmed it reached the agent. The TUI chat pane did not display
+  the message. [Executor captures and timeline](https://github.com/aiur-team/aiur/issues/3459#issuecomment-7598833363)
+- Affected component: TUI chat rendering for messages sent from the dashboard
+  agent composer.
+- Why deferred: the composer showed the transcript and the intended agent
+  received it.
+- Future disposition: establish whether the TUI should show operator messages
+  sent from other surfaces before opening a rendering ticket.
