@@ -1,9 +1,11 @@
 import { test, expect } from '@playwright/test'
 import { dashboardCredentials } from './support/layout-worker.mjs'
+import { exposeBuildHomeModules, buildHomeModulesReady } from './support/build-home-modules.mjs'
 
 test.use({ httpCredentials: dashboardCredentials, timezoneId: 'America/Los_Angeles' })
 
 test.beforeEach(async ({ page }, testInfo) => {
+  await exposeBuildHomeModules(page)
   const renderAsset = testInfo.project.metadata.renderAsset
   if (renderAsset) await page.route('**/build-home/render.js', route => route.fulfill({ path: renderAsset, contentType: 'text/javascript' }))
 })
@@ -12,20 +14,21 @@ for (const width of [1440, 390]) {
   test(`section cards follow layout tiers after URL span changes and history paging at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 })
     await page.goto('/build-fixture/live')
+    await buildHomeModulesReady(page)
     await expect(page.locator('#bd-content')).toHaveCount(1)
     const details = new Set()
     for (const span of [1, 7, 30, 7]) {
       // Exercise the server URL event used by back/forward navigation, including
       // the subsequent real load-earlier replies; never force a local relayout.
       await page.evaluate(span => window.liveSocket.main.pushLinkPatch(new Event('click'), `/build?span=${span}`, null), span)
-      await expect.poll(() => page.evaluate(async span => {
-        const { S, ctx } = await import('/build-home/state.js')
-        const { H } = await import('/build-home/history.js')
-        const { histDays } = await import('/build-home/layout.js')
+      await expect.poll(() => page.evaluate(span => {
+        const { S, ctx } = window.bh.state
+        const { H } = window.bh.history
+        const { histDays } = window.bh.layout
         return S.span === span && H.state === 'idle' && (!H.more || histDays(ctx.D.hist).length >= span)
       }, span)).toBe(true)
-      const result = await page.evaluate(async () => {
-        const { ctx } = await import('/build-home/state.js')
+      const result = await page.evaluate(() => {
+        const { ctx } = window.bh.state
         const cards = [...document.querySelectorAll('.bd-sec .bd-card')]
         return {
           detail: ctx.L.det,
@@ -46,9 +49,10 @@ for (const width of [1440, 390]) {
 for (const used of [30, 12]) test(`history over ${used} of 30 lanes keeps cards readable at 1440px (#4769)`, async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto('/build-fixture/live')
+  await buildHomeModulesReady(page)
   await expect(page.locator('#bd-sec-hist .bd-card').first()).toBeAttached()
-  const cols = await page.evaluate(async used => {
-    const { ctx, fx } = await import('/build-home/state.js')
+  const cols = await page.evaluate(used => {
+    const { ctx, fx } = window.bh.state
     const D = ctx.D, base = D.lanes[D.order[0]]
     for (let i = 0; i < 30; i++) { D.lanes['lane' + i] = { ...base, label: 'Lane ' + i }; D.order.splice(-1, 0, 'lane' + i) }
     D.hist.forEach((t, i) => { t.epic = 'lane' + (i % used) })

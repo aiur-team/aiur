@@ -1,6 +1,8 @@
 import { test, expect } from '@playwright/test'
 import { dashboardCredentials } from './support/layout-worker.mjs'
 import { contrastRatio } from './support/build-home-a11y-audit.mjs'
+import { exposeBuildHomeModules, buildHomeModulesReady } from './support/build-home-modules.mjs'
+test.beforeEach(({ page }) => exposeBuildHomeModules(page))
 
 function colorChannels(color) {
   const match = color.match(/rgba?\(([^)]+)\)/)
@@ -27,13 +29,14 @@ for (const width of [1440, 390]) for (const theme of ['dark', 'light']) {
   test(`completed ticket tint at ${width}px in ${theme} theme`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 })
     await page.goto('/build-fixture/unknowns')
+    await buildHomeModulesReady(page)
     await expect(page.locator('#bd-content')).toHaveCount(1)
-    await page.evaluate(async theme => {
+    await page.evaluate(theme => {
       document.documentElement.dataset.theme = theme
-      const { ctx, S } = await import('/build-home/state.js')
-      const { makeCard } = await import('/build-home/cards.js')
-      const { H } = await import('/build-home/history.js')
-      const { listHTML } = await import('/build-home/list.js')
+      const { ctx, S } = window.bh.state
+      const { makeCard } = window.bh.cards
+      const { H } = window.bh.history
+      const { listHTML } = window.bh.list
       const completed = structuredClone(ctx.D.hist.find(ticket => ticket.status === 'done'))
       const notPlanned = structuredClone(ctx.D.hist.find(ticket => ticket.status === 'not_planned'))
       const running = structuredClone(ctx.D.now[0])

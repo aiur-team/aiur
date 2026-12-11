@@ -1,12 +1,15 @@
 import { test, expect } from '@playwright/test'
 import { dashboardCredentials } from './support/layout-worker.mjs'
+import { exposeBuildHomeModules, buildHomeModulesReady } from './support/build-home-modules.mjs'
+test.beforeEach(({ page }) => exposeBuildHomeModules(page))
 test.use({ httpCredentials: dashboardCredentials, timezoneId: 'America/Los_Angeles' })
 const open = async (page, name) => {
   await page.goto('/build-fixture/' + name)
+  await buildHomeModulesReady(page)
   await expect(page.locator('#build-root')).toHaveAttribute('data-bd-mounted', '')
 }
-const scroll = (page, sec) => page.evaluate(async sec => {
-  const { ctx, fx } = await import('/build-home/state.js')
+const scroll = (page, sec) => page.evaluate(sec => {
+  const { ctx, fx } = window.bh.state
   ctx.vp.scrollTop = ctx.secs[sec].el.offsetTop; fx.update()
 }, sec)
 test('degraded fixture renders aged failure markers and survives a LiveView patch', async ({ page }) => {
@@ -20,7 +23,7 @@ test('degraded fixture renders aged failure markers and survives a LiveView patc
   const status = 'history:unavailable index:stale queue:disabled'
   await expect(page.locator('#build-root')).toHaveAttribute('data-bd-states', status)
   await page.evaluate(async () => {
-    const { ctx } = await import('/build-home/state.js'); await ctx.push('build:url', { view: 'graph', span: '2' })
+    const { ctx } = window.bh.state; await ctx.push('build:url', { view: 'graph', span: '2' })
   })
   await expect(page).toHaveURL(/span=2/)
   await expect(page.locator('#build-root')).toHaveAttribute('data-bd-states', status)
@@ -36,8 +39,8 @@ test('age tick relayouts marker text through the live renderer', async ({ page }
 })
 test('sources-only diff keeps rows and changes freshness without moving the anchor', async ({ page }) => {
   await open(page, 'live'); await expect(page.locator('#bd-content')).toHaveCount(1); await scroll(page, 'plan')
-  const before = await page.evaluate(async () => {
-    const { ctx } = await import('/build-home/state.js'); window.oldCard = ctx.secs.plan.layer.querySelector('.bd-card')
+  const before = await page.evaluate(() => {
+    const { ctx } = window.bh.state; window.oldCard = ctx.secs.plan.layer.querySelector('.bd-card')
     return oldCard.getBoundingClientRect().top
   })
   expect((await page.request.get('/build-control/diff?name=queue-unavailable')).ok()).toBe(true)
@@ -70,8 +73,8 @@ test('initial unavailable response stops the loading spinner', async ({ page }) 
 
 test('snapshot history window reaches the layout instead of claiming no history', async ({ page }) => {
   await open(page, 'live'); await expect(page.locator('#bd-content')).toHaveCount(1)
-  await page.evaluate(async () => {
-    const { ctx, S, fx } = await import('/build-home/state.js'), { receive } = await import('/build-home/hook.js')
+  await page.evaluate(() => {
+    const { ctx, S, fx } = window.bh.state, { receive } = window.bh.hook
     S.ready = false
     receive({ ...ctx.snap, generation: ctx.snap.generation + 1, sections: { ...ctx.snap.sections, hist: [] },
       history: { ...ctx.snap.history, more: true, total: 10 } })
