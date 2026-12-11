@@ -2,10 +2,12 @@ import { test, expect } from '@playwright/test'
 import { readFileSync } from 'node:fs'
 import { dashboardCredentials } from './support/layout-worker.mjs'
 import { openFixture } from './support/browser-helpers.mjs'
+import { exposeBuildHomeModules, buildHomeModulesReady } from './support/build-home-modules.mjs'
 const fixture = name => JSON.parse(readFileSync(new URL(`../../test/fixtures/build_home/usage/${name}.json`, import.meta.url)))
 const NOW = 1791408000000
 
 test.beforeEach(async ({ page }) => {
+  await exposeBuildHomeModules(page)
   await page.addInitScript(() => {
     localStorage.setItem('aiur-theme', 'light')
     localStorage.setItem('aiur-palette', 'gruvbox')
@@ -15,11 +17,12 @@ test.beforeEach(async ({ page }) => {
   await page.clock.install({ time: NOW-1000 })
   await page.clock.pauseAt(NOW)
   await page.goto('/build-fixture/live')
+  await buildHomeModulesReady(page)
   await expect(page.locator('#build-root')).toHaveAttribute('data-build-generation', /\d+/)
   await expect(page.locator('.ax-usage')).toBeVisible()
-  await page.evaluate(async now => {
-    window.usage = await import('/build-home/usage.js'); window.state = await import('/build-home/state.js')
-    const clock = await import('/build-home/clock.js'); clock.setNow(now); state.fx.renderUsage()
+  await page.evaluate(now => {
+    window.usage = window.bh.usage; window.state = window.bh.state
+    const clock = window.bh.clock; clock.setNow(now); state.fx.renderUsage()
   }, NOW)
 })
 async function paint(page, block) {
@@ -248,9 +251,9 @@ test('hidden ticks wait for visibility and remount owns one popover', async ({ p
   await page.evaluate(() => Object.defineProperty(document,'hidden',{configurable:true,value:false}))
   await page.clock.runFor(30000)
   expect(await page.evaluate(() => lastUsage === document.querySelector('.ax-usage'))).toBe(false)
-  await page.evaluate(async () => {
+  await page.evaluate(() => {
     state.ctx.life.dispose(); state.resetState()
-    const {createLife}=await import('/build-home/life.js')
+    const {createLife}=window.bh.life
     state.ctx.root=document.querySelector('#build-root');state.ctx.life=createLife()
     state.ctx.snap={usage:{state:'authorized',apis:[],providers:[]}};usage.renderUsage()
   })

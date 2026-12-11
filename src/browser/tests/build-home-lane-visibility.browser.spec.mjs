@@ -1,15 +1,19 @@
 import { fileURLToPath } from 'node:url'
 import { test, expect } from '@playwright/test'
 import { dashboardCredentials } from './support/layout-worker.mjs'
+import { exposeBuildHomeModules, buildHomeModulesReady } from './support/build-home-modules.mjs'
 
 test.use({ httpCredentials: dashboardCredentials, timezoneId: 'America/Los_Angeles', viewport: { width: 1440, height: 900 } })
 test.beforeEach(async ({ page }) => {
+  await exposeBuildHomeModules(page)
   await page.route(/\/build-home\/(columns|state|render|hook|match)\.js$/, route => route.fulfill({ path: fileURLToPath(new URL('../../priv/static/build-home/' + new URL(route.request().url()).pathname.split('/').at(-1), import.meta.url)), contentType: 'text/javascript' }))
   expect(await page.request.get('/build-control/stream?key=w' + test.info().workerIndex).then(r => r.status())).toBe(200)
   await page.goto('/build-fixture/live'); await expect(page.locator('.bd-lane')).not.toHaveCount(0)
-  await page.evaluate(async () => {
-    window.st = await import('/build-home/state.js'); window.cols = await import('/build-home/columns.js')
-    window.ren = await import('/build-home/render.js'); window.ctx = st.ctx; window.S = st.S
+  await buildHomeModulesReady(page)
+  await buildHomeModulesReady(page)
+  await page.evaluate(() => {
+    window.st = window.bh.state; window.cols = window.bh.columns
+    window.ren = window.bh.render; window.ctx = st.ctx; window.S = st.S
   })
 })
 
@@ -28,8 +32,8 @@ test('agent-only lane stays hidden while its live card keeps its hue', async ({ 
 })
 
 test('visible ticket lanes follow filters and hide when the last ticket is filtered', async ({ page }) => {
-  const result = await page.evaluate(async () => {
-    const { computeLayout } = await import('/build-home/layout.js'), gantt = (await import('/build-home/gantt.js')).ganttExt
+  const result = await page.evaluate(() => {
+    const { computeLayout } = window.bh.layout, gantt = window.bh.gantt.ganttExt
     const day = Date.now(), ticket = (id, epic, sec) => ({ id, epic, sec, end: day, also: [], deps: [], type: 'bug', cue: {} })
     const infra = ticket('infra-ticket', 'infra', 'plan'), docs = ticket('docs-ticket', 'docs', 'plan')
     const agent = { ...ticket('agent', 'docs', 'now'), num: 93, agent: { state: 'running' } }

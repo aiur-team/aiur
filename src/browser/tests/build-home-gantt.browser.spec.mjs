@@ -1,9 +1,11 @@
 import { test, expect } from '@playwright/test'
 import { openFixture } from './support/browser-helpers.mjs'
 import { dashboardCredentials } from './support/layout-worker.mjs'
+import { exposeBuildHomeModules, buildHomeModulesReady } from './support/build-home-modules.mjs'
 
 test.use({ httpCredentials: dashboardCredentials, timezoneId: 'America/Los_Angeles' })
 test.beforeEach(async ({ page }) => {
+  await exposeBuildHomeModules(page)
   await openFixture(page)
   await page.evaluate(async () => {
     window.g = await import('/build-home/gantt.js')
@@ -144,10 +146,11 @@ test('B3 unknown cards expose honest markers and escape hostile titles', async (
 
 test('B3 unknown-start snapshot renders its card end-anchored on the history axis', async ({ page }) => {
   await page.goto('/build-fixture/live?view=gantt')
+  await buildHomeModulesReady(page)
   await expect(page.locator('#bd-content')).toHaveCount(1)
-  const result = await page.evaluate(async () => {
-    const { ctx, S, fx } = await import('/build-home/state.js'), { receive } = await import('/build-home/hook.js')
-    const { ganttHist } = await import('/build-home/gantt.js'), { CH, colKey } = await import('/build-home/layout.js')
+  const result = await page.evaluate(() => {
+    const { ctx, S, fx } = window.bh.state, { receive } = window.bh.hook
+    const { ganttHist } = window.bh.gantt, { CH, colKey } = window.bh.layout
     const end = ctx.snap.now, title = '<img src=x onerror="window.__ganttXss=1">'
     const t = { ...ctx.snap.sections.hist[0], id: 'unknown-snapshot', num: 7, start: null, end, title }
     S.span = 1; S.histFrom = end - 86400000
@@ -168,15 +171,16 @@ test('B3 unknown-start snapshot renders its card end-anchored on the history axi
 test('B5/B7 fixture route switches Gantt and Timeline with the legend, time label and planned hatching', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto('/build-fixture/live?view=gantt')
+  await buildHomeModulesReady(page)
   await expect(page.locator('#bd-content')).toHaveCount(1)
   await expect(page.locator('.bd-leg-h')).toHaveCount(1)
   await expect(page.locator('.bd-lane-g')).toHaveText('Time')
-  expect(await page.evaluate(async () => {
-    const { ctx, S } = await import('/build-home/state.js')
+  expect(await page.evaluate(() => {
+    const { ctx, S } = window.bh.state
     return { view: S.view, hist: ctx.L.secs.hist.items.length, plan: ctx.L.secs.plan.items.every(i => i.gantt), finite: ['hist', 'plan'].every(s => ctx.L.secs[s].items.every(i => Number.isFinite(i.y) && Number.isFinite(i.h))) }
   })).toMatchObject({ view: 'gantt', plan: true, finite: true })
-  await page.evaluate(async () => {
-    const { ctx, fx } = await import('/build-home/state.js')
+  await page.evaluate(() => {
+    const { ctx, fx } = window.bh.state
     ctx.snapping = true; fx.scrollVP(ctx.secs.plan.el.offsetTop, false); fx.update()
   })
   await expect(page.locator('.bd-card.gplan').first()).toBeVisible()
@@ -189,16 +193,16 @@ test('B5/B7 fixture route switches Gantt and Timeline with the legend, time labe
   await expect(page.locator('.bd-leg-h')).toHaveCount(0)
   await expect(page.locator('.bd-lane-g')).toHaveText('Order')
   const timelineClasses = async () => {
-    await page.evaluate(async () => {
-      const { ctx, fx } = await import('/build-home/state.js')
+    await page.evaluate(() => {
+      const { ctx, fx } = window.bh.state
       ctx.snapping = true; fx.scrollVP(ctx.secs.plan.el.offsetTop, false); fx.update()
     })
-    await expect.poll(() => page.evaluate(async () => {
-      const { ctx } = await import('/build-home/state.js')
+    await expect.poll(() => page.evaluate(() => {
+      const { ctx } = window.bh.state
       return [...ctx.R.values()].filter(el => el.classList.contains('noanim')).length
     })).toBe(0)
-    return page.evaluate(async () => {
-      const { ctx } = await import('/build-home/state.js')
+    return page.evaluate(() => {
+      const { ctx } = window.bh.state
       return [...ctx.R].map(([id, el]) => [id, el.className]).sort()
     })
   }
@@ -241,10 +245,11 @@ test('B4 EC-20 rendered card heights stay equal across zones while tick labels d
   for (const timezoneId of ['America/Los_Angeles', 'Asia/Kolkata']) {
     const context = await browser.newContext({ timezoneId, httpCredentials: dashboardCredentials, viewport: { width: 1440, height: 900 } })
     try {
-      const page = await context.newPage(); await page.goto('/build-fixture/live?view=gantt')
+      const page = await context.newPage(); await exposeBuildHomeModules(page)
+      await page.goto('/build-fixture/live?view=gantt'); await buildHomeModulesReady(page)
       await expect(page.locator('#bd-content')).toHaveCount(1)
-      results.push(await page.evaluate(async () => {
-        const { ctx, S, fx } = await import('/build-home/state.js'), { acceptSnapshot } = await import('/build-home/store.js')
+      results.push(await page.evaluate(() => {
+        const { ctx, S, fx } = window.bh.state, { acceptSnapshot } = window.bh.store
         const end = Date.parse('2026-10-07T02:00:00Z'), original = ctx.snap.sections.hist[0]
         const row = { ...original, id: 'timezone-history', start: end - 8 * 3600000, end }
         const result = acceptSnapshot({ ...ctx.snap, now: end, sections: { hist: [row], now: [], plan: [], nq: [] }, history: { ...ctx.snap.history, from: end - 86400000, more: false, total: 1 } })
@@ -271,9 +276,10 @@ test('full unknown-start card shows no invented timestamp or duration; skew uses
 
 test('B5 live now-to-history diff lays out the actual completed interval', async ({ page }) => {
   await page.goto('/build-fixture/live?view=gantt')
+  await buildHomeModulesReady(page)
   await expect(page.locator('#bd-content')).toHaveCount(1)
-  const before = await page.evaluate(async () => {
-    const { ctx, fx } = await import('/build-home/state.js'), { receive } = await import('/build-home/hook.js')
+  const before = await page.evaluate(() => {
+    const { ctx, fx } = window.bh.state, { receive } = window.bh.hook
     const original = ctx.snap.sections.now[0]
     if (!original) throw new Error('live fixture must contain a running ticket')
     const now = ctx.snap.now, neighbor = { ...original, id: 'gantt-neighbor', sec: 'hist', status: 'done', start: now - 8 * 3600000, end: now }
@@ -287,20 +293,20 @@ test('B5 live now-to-history diff lays out the actual completed interval', async
   })
   expect(before).toMatchObject({ tier: true, time: true })
   const id = before.id
-  await page.evaluate(async id => {
-    const { ctx } = await import('/build-home/state.js'), { receive } = await import('/build-home/hook.js')
+  await page.evaluate(id => {
+    const { ctx } = window.bh.state, { receive } = window.bh.hook
     const original = ctx.snap.sections.now.find(t => t.id === id), now = ctx.snap.now
     const t = { ...original, sec: 'hist', status: 'done', start: now - 8 * 3600000, end: now }
     receive({ v: 1, kind: 'diff', epoch: ctx.proto.epoch, generation: ctx.proto.generation + 1, now, upsert: [t], remove: [], set: {} })
   }, id)
-  await expect.poll(() => page.evaluate(async id => {
-    const { ctx } = await import('/build-home/state.js')
+  await expect.poll(() => page.evaluate(id => {
+    const { ctx } = window.bh.state
     return ctx.L.secs.hist.items.some(i => i.t.id === id)
   }, id)).toBe(true)
-  const result = await page.evaluate(async id => {
-    const { ctx } = await import('/build-home/state.js')
+  const result = await page.evaluate(id => {
+    const { ctx } = window.bh.state
     const it = ctx.L.secs.hist.items.find(i => i.t.id === id)
-    ctx.vp.scrollTop = ctx.secs.hist.el.offsetTop + it.y; (await import('/build-home/render.js')).update()
+    ctx.vp.scrollTop = ctx.secs.hist.el.offsetTop + it.y; window.bh.render.update()
     const el = document.querySelector(`#bd-sec-hist .bd-card[data-id="${CSS.escape(id)}"]`)
     return { hist: !!el, stillNow: ctx.D.now.some(r => r.id === id), h: it.h, domH: parseFloat(el.style.height) }
   }, id)
@@ -309,17 +315,18 @@ test('B5 live now-to-history diff lays out the actual completed interval', async
   const neighbor = page.locator('#bd-sec-hist .bd-card[data-id="gantt-neighbor"]')
   await expect(neighbor).toHaveClass(/\bline\b/)
   await expect(neighbor.locator('.bd-time')).toHaveCount(0)
-  expect(await page.evaluate(async () => {
-    const { ctx } = await import('/build-home/state.js')
+  expect(await page.evaluate(() => {
+    const { ctx } = window.bh.state
     return ctx.L.secs.hist.items.find(it => it.t.id === 'gantt-neighbor').lanes
   })).toBe(2)
 })
 
 test('known Unsorted follows the palette while missing lanes remain neutral', async ({ page }) => {
   await page.goto('/build-fixture/dense?view=gantt')
+  await buildHomeModulesReady(page)
   await expect(page.locator('.bd-card').first()).toBeVisible()
-  const colors = await page.evaluate(async () => {
-    const { ctx } = await import('/build-home/state.js'), { makeCard } = await import('/build-home/cards.js')
+  const colors = await page.evaluate(() => {
+    const { ctx } = window.bh.state, { makeCard } = window.bh.cards
     document.documentElement.dataset.palette = 'gruvbox'
     ctx.D.lanes['palette-reference'] = { key: 'palette-reference', hue: 0 }
     const color = epic => {
@@ -339,9 +346,10 @@ test('known Unsorted follows the palette while missing lanes remain neutral', as
 for (const width of [1440, 390]) test(`Gantt dependency edges connect existing cards: ${width}`, async ({ page }) => {
   await page.setViewportSize({ width, height: width === 390 ? 844 : 900 })
   await page.goto('/build-fixture/live?view=gantt')
+  await buildHomeModulesReady(page)
   await expect(page.locator('#bd-content')).toBeVisible()
-  const result = await page.evaluate(async () => {
-    const { ctx } = await import('/build-home/state.js')
+  const result = await page.evaluate(() => {
+    const { ctx } = window.bh.state
     const content = document.querySelector('#bd-content').getBoundingClientRect()
     const same = (actual, expected) => Math.abs(actual - expected) <= 1
     const matches = (actual, expected) => actual.length >= 8 &&

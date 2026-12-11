@@ -2,6 +2,8 @@ import { test, expect } from '@playwright/test'
 import { readFileSync } from 'node:fs'
 import { dashboardCredentials } from './support/layout-worker.mjs'
 import { openFixture } from './support/browser-helpers.mjs'
+import { exposeBuildHomeModules, buildHomeModulesReady } from './support/build-home-modules.mjs'
+test.beforeEach(({ page }) => exposeBuildHomeModules(page))
 const fixture = name => JSON.parse(readFileSync(new URL(`../../test/fixtures/build_home/usage/${name}.json`, import.meta.url)))
 const NOW = 1791408000000
 
@@ -13,10 +15,11 @@ async function open(page, width, height, block = fixture('n7')) {
   await page.clock.install({ time: NOW - 1000 })
   await page.clock.pauseAt(NOW)
   await page.goto('/build-fixture/live')
+  await buildHomeModulesReady(page)
   await expect(page.locator('#build-root')).toHaveAttribute('data-build-generation', /\d+/)
-  await page.evaluate(async ({ now, block }) => {
-    const usage = await import('/build-home/usage.js'), state = await import('/build-home/state.js')
-    ;(await import('/build-home/clock.js')).setNow(now)
+  await page.evaluate(({ now, block }) => {
+    const usage = window.bh.usage, state = window.bh.state
+    window.bh.clock.setNow(now)
     state.ctx.snap.usage = block; usage.renderUsage()
   }, { now: NOW, block })
 }

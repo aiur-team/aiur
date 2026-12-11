@@ -1,6 +1,8 @@
 import { test, expect } from '@playwright/test'
 import { readFile } from 'node:fs/promises'
 import { dashboardCredentials } from './support/layout-worker.mjs'
+import { exposeBuildHomeModules, buildHomeModulesReady } from './support/build-home-modules.mjs'
+test.beforeEach(({ page }) => exposeBuildHomeModules(page))
 
 const fixture = JSON.parse(await readFile(new URL('../../test/fixtures/build_home/live.json', import.meta.url), 'utf8'))
 test.use({ timezoneId: 'America/Los_Angeles' })
@@ -10,9 +12,10 @@ test('index-live serves a real store join through the connected build hook', asy
   const errors = []
   page.on('pageerror', error => errors.push(error.message))
   await page.goto('/build-fixture/index-live')
+  await buildHomeModulesReady(page)
   await expect(page.locator('#build-root')).toHaveAttribute('data-build-state', 'ready')
-  await expect.poll(() => page.evaluate(async () => (await import('/build-home/state.js')).ctx.snap?.sources?.index?.state)).toBe('ok')
-  const snapshot = await page.evaluate(async () => (await import('/build-home/state.js')).ctx.snap)
+  await expect.poll(() => page.evaluate(() => window.bh.state.ctx.snap?.sources?.index?.state)).toBe('ok')
+  const snapshot = await page.evaluate(() => window.bh.state.ctx.snap)
   // Some frozen demo feature owners use a general lane, which the real registry rejects.
   const expectedCounts = { ...fixture.counts }
   for (const row of Object.values(fixture.sections).flat()) {

@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test'
 import { productScreenshot, openProduct, productContextOptions, PRODUCT_VIEWPORTS } from '../support/build-home-product.mjs'
+import { exposeBuildHomeModules, buildHomeModulesReady } from './support/build-home-modules.mjs'
 
 const screenshotThreshold = 0.04
 
@@ -8,8 +9,8 @@ const screenshotThreshold = 0.04
 async function waitForCard(page, target, exposed = false) {
   await expect.poll(async () => {
     await page.clock.runFor(16)
-    return target.evaluate(async (el, exposed) => {
-      const { ctx, fx } = await import('/build-home/state.js'), box = el.getBoundingClientRect()
+    return target.evaluate((el, exposed) => {
+      const { ctx, fx } = window.bh.state, box = el.getBoundingClientRect()
       return {
         columns: ctx.cols.join('|') === fx.visibleCols().join('|'),
         scrolling: ctx.isScrolling() || ctx.content.classList.contains('scrolling'),
@@ -29,9 +30,10 @@ for (const width of [1440, 390]) for (const theme of ['dark', 'light']) test(`S-
   const cell = { ...PRODUCT_VIEWPORTS.find(v => v.viewport.width === width), theme, palette: 'aiur', dataset: 'live' }
   const context = await browser.newContext({ ...productContextOptions(cell), baseURL: info.project.use.baseURL })
   try {
-    const page = await context.newPage(); await openProduct(page, cell, { query: 'view=gantt', motion: true })
-    const markers = await page.evaluate(async () => {
-      const { ctx, S, fx } = await import('/build-home/state.js'), { receive } = await import('/build-home/hook.js')
+    const page = await context.newPage(); await exposeBuildHomeModules(page)
+    await openProduct(page, cell, { query: 'view=gantt', motion: true }); await buildHomeModulesReady(page)
+    const markers = await page.evaluate(() => {
+      const { ctx, S, fx } = window.bh.state, { receive } = window.bh.hook
       const end = ctx.snap.now
       const hist = { ...ctx.snap.sections.hist[0], id: 's5-start-unknown', start: null, end, title: 'Start unknown' }
       const plan = { ...ctx.snap.sections.plan[0], id: 's5-estimate-unknown', est: null, override: null, wave: 1, title: 'Estimate unknown' }
@@ -49,8 +51,8 @@ for (const width of [1440, 390]) for (const theme of ['dark', 'light']) test(`S-
     // Adopted unknown-value designs have no reference-page counterpart. Keep
     // committed regression baselines and attach the unmasked sign-off evidence.
     for (const marker of markers) {
-      await page.evaluate(async id => {
-        const { ctx, fx } = await import('/build-home/state.js')
+      await page.evaluate(id => {
+        const { ctx, fx } = window.bh.state
         ctx.snapping = true
         const sec = id.includes('start') ? 'hist' : 'plan', it = ctx.L.secs[sec].items.find(it => it.t.id === id)
         // #7758: a planned card scrolled near the top sits under the pinned LIVE band, so clear it.
