@@ -1,0 +1,1 @@
+Aiur.Orchestrator.PollAttentionSnapshotTest	standalone reads stay fresh and nested failures do not leak the poll snapshot	#7802	2026-11-22

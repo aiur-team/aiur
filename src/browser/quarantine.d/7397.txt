@@ -1,0 +1,1 @@
+BrowserSpec	src/browser/tests/shell-chrome.browser.spec.mjs	future regression guard: overlapping navigation choices survive older acknowledgements	231	#7397	2026-11-15

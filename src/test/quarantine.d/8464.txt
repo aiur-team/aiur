@@ -1,0 +1,2 @@
+Aiur.Orchestrator.DispatchChainOutcomeTest	a batch that cannot drain names its stop reason instead of :unknown	#8464	2026-12-16
+Aiur.Orchestrator.DispatchChainOutcomeTest	the outcome of an asynchronous chain is recorded when the chain ends, not when it starts	#8464	2026-12-16

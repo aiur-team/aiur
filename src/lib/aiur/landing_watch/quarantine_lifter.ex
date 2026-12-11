@@ -7,11 +7,12 @@ defmodule Aiur.LandingWatch.QuarantineLifter do
   alias Aiur.Events
   alias Aiur.GitHub.Access
   alias Aiur.LandingWatch.Journal
+  alias Aiur.LandingWatch.QuarantineDir
   alias Aiur.LandingWatch.QuarantineFixEvidence
   alias Aiur.LandingWatch.QuarantineNightlyResults
   alias Aiur.TestQuarantine
 
-  @list_paths ["src/test/quarantine.txt", "src/browser/quarantine.txt"]
+  @list_paths QuarantineDir.dirs()
   # A ticket closed without a merged fix PR never sees `pr.merged`, so its entries are swept.
   @sweep_interval_ms :timer.hours(1)
 
@@ -83,9 +84,10 @@ defmodule Aiur.LandingWatch.QuarantineLifter do
         fun.(opts)
 
       _ ->
-        with {:ok, context} <- context(hd(@list_paths), opts),
-             {:ok, contents, _sha} <- get_contents(context, opts) do
-          {:ok, contents}
+        with {:ok, context} <- context(hd(@list_paths), opts) do
+          QuarantineDir.read(fn -> list_dir(context, opts) end, fn path ->
+            with {:ok, contents, _sha} <- get_contents(%{context | path: path}, opts), do: {:ok, contents}
+          end)
         end
     end
   end
@@ -196,26 +198,15 @@ defmodule Aiur.LandingWatch.QuarantineLifter do
   defp quarantined_tickets(opts) do
     Enum.reduce_while(@list_paths, {:ok, []}, fn path, {:ok, acc} ->
       with {:ok, context} <- context(path, opts),
-           {:ok, contents, _sha} <- get_contents(context, opts) do
-        {:cont, {:ok, Enum.uniq(acc ++ list_tickets(contents))}}
+           {:ok, listing} when is_list(listing) <- list_dir(context, opts) do
+        {:cont, {:ok, Enum.uniq(acc ++ QuarantineDir.tickets(listing))}}
       else
+        {:ok, _} -> {:halt, {:error, :invalid_quarantine_list}}
         {:error, {:github, _, %{status: 404}}} -> {:cont, {:ok, acc}}
         {:error, _} = error -> {:halt, error}
       end
     end)
   end
-
-  defp list_tickets(contents) do
-    for line <- String.split(contents, "\n"),
-        fields <- [String.split(line, "\t")],
-        "#" <> number <- [ticket_field(fields)],
-        {ticket, ""} <- [Integer.parse(number)],
-        do: ticket
-  end
-
-  defp ticket_field(["BrowserSpec", _spec, _title, _line, ticket]), do: ticket
-  defp ticket_field([_module, _name, ticket | _rest]), do: ticket
-  defp ticket_field(_fields), do: nil
 
   defp issue_state(ticket, opts) do
     with {:ok, context} <- context(hd(@list_paths), opts) do
@@ -308,15 +299,14 @@ defmodule Aiur.LandingWatch.QuarantineLifter do
     end
   end
 
-  defp fetch_list(ticket, path, opts) do
-    with {:ok, context} <- context(path, opts),
-         {:ok, contents, file_sha} <- get_contents(context, opts),
-         {:ok, updated} <- remove_ticket(contents, ticket),
-         :ok <- open_removal_pr(context, file_sha, updated, ticket, opts) do
+  # Every row of a ticket's file names that ticket (CI checks it), so lifting deletes the file.
+  defp fetch_list(ticket, dir, opts) do
+    with {:ok, context} <- context(QuarantineDir.ticket_path(dir, ticket), opts),
+         {:ok, _contents, file_sha} <- get_contents(context, opts),
+         :ok <- open_removal_pr(context, file_sha, ticket, opts) do
       :ok
     else
-      {:error, :ticket_not_quarantined} -> :ok
-      # The browser list exists only once a spec has been quarantined.
+      # No file: the ticket has no quarantined test in this list.
       {:error, {:github, _, %{status: 404}}} -> :ok
       {:error, _} = error -> error
     end
@@ -326,6 +316,16 @@ defmodule Aiur.LandingWatch.QuarantineLifter do
     with {:ok, {owner, repo}} <- Access.parse_repo(),
          {:ok, token} <- Access.require_token(opts) do
       {:ok, %{path: path, owner: owner, repo: repo, token: token, base: Keyword.get_lazy(opts, :base_branch, &TrackerSettings.base_branch/0)}}
+    end
+  end
+
+  defp list_dir(context, opts) do
+    url = "#{Access.base_url()}/repos/#{context.owner}/#{context.repo}/contents/#{context.path}?ref=#{context.base}"
+
+    case request(opts).(%{method: :get, url: url, token: context.token, caller: "quarantine_lift_contents"}) do
+      {:ok, %{status: 200, body: body}} -> {:ok, body}
+      {:ok, response} -> {:error, Access.github_status_error(response)}
+      {:error, _} = error -> error
     end
   end
 
@@ -347,30 +347,13 @@ defmodule Aiur.LandingWatch.QuarantineLifter do
     end
   end
 
-  defp remove_ticket(contents, ticket) do
-    target = "##{ticket}"
-    lines = String.split(contents, "\n")
-    retained = Enum.reject(lines, &ticket_entry?(&1, target))
-
-    if retained == lines, do: {:error, :ticket_not_quarantined}, else: {:ok, Enum.join(retained, "\n")}
-  end
-
-  defp ticket_entry?(line, target) do
-    case String.split(line, "\t") do
-      [_module, _name, ^target] -> true
-      [_module, _name, ^target, _expires] -> true
-      ["BrowserSpec", _spec, _title, _line, ^target] -> true
-      _ -> false
-    end
-  end
-
-  defp open_removal_pr(context, file_sha, contents, ticket, opts) do
-    suffix = if context.path == hd(@list_paths), do: "", else: "-browser"
+  defp open_removal_pr(context, file_sha, ticket, opts) do
+    suffix = if String.starts_with?(context.path, QuarantineDir.test_dir()), do: "", else: "-browser"
     branch = "aiur/quarantine-lift-#{ticket}-#{context.base}#{suffix}"
 
     with {:ok, base_sha} <- base_sha(context, opts),
          :ok <- create_branch(context, branch, base_sha, opts),
-         :ok <- update_file(context, branch, file_sha, contents, opts) do
+         :ok <- delete_file(context, branch, file_sha, opts) do
       create_pr(context, branch, ticket, opts)
     end
   end
@@ -391,10 +374,10 @@ defmodule Aiur.LandingWatch.QuarantineLifter do
     expect_write(request(opts).(%{method: :post, url: url, token: context.token, caller: "quarantine_lift_branch", body: body}), [201])
   end
 
-  defp update_file(context, branch, sha, contents, opts) do
+  defp delete_file(context, branch, sha, opts) do
     url = "#{Access.base_url()}/repos/#{context.owner}/#{context.repo}/contents/#{context.path}"
-    body = %{"message" => "Lift fixed test quarantine", "content" => Base.encode64(contents), "branch" => branch, "sha" => sha}
-    expect_write(request(opts).(%{method: :put, url: url, token: context.token, caller: "quarantine_lift_file", body: body}), [200])
+    body = %{"message" => "Lift fixed test quarantine", "branch" => branch, "sha" => sha}
+    expect_write(request(opts).(%{method: :delete, url: url, token: context.token, caller: "quarantine_lift_file", body: body}), [200])
   end
 
   defp create_pr(context, branch, ticket, opts) do

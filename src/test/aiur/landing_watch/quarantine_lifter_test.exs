@@ -22,7 +22,7 @@ defmodule Aiur.LandingWatch.QuarantineLifterTest do
         send(parent, {:request, method, url, Map.get(call, :body)})
 
         if url == "https://api.github.com/repos/test-org/test-repo/pulls/#{pr_number}/files?per_page=100" do
-          {:ok, %{status: 200, body: [%{"filename" => "src/test/quarantine.txt", "patch" => "@@ -1 +1 @@\n-row\n+row"}]}}
+          {:ok, %{status: 200, body: [%{"filename" => "src/test/quarantine.d/#{ticket}.txt", "patch" => "@@ -1 +1 @@\n-row\n+row"}]}}
         else
           response(method, url, quarantine)
         end
@@ -37,7 +37,7 @@ defmodule Aiur.LandingWatch.QuarantineLifterTest do
                  journal_path: journal
                )
 
-      refute_received {:request, :put, _, _}
+      refute_received {:request, :delete, _, _}
       refute_received {:request, :post, "https://api.github.com/repos/test-org/test-repo/pulls", _}
     end
   end
@@ -67,7 +67,7 @@ defmodule Aiur.LandingWatch.QuarantineLifterTest do
                journal_path: journal
              )
 
-    refute_received {:request, :put, _, _}
+    refute_received {:request, :delete, _, _}
     refute_received {:request, :post, "https://api.github.com/repos/test-org/test-repo/pulls", _}
   end
 
@@ -119,15 +119,13 @@ defmodule Aiur.LandingWatch.QuarantineLifterTest do
                journal_path: journal
              )
 
-    assert_received {:request, :put, "https://api.github.com/repos/test-org/test-repo/contents/src/test/quarantine.txt", body}
-    {:ok, content} = Base.decode64(body["content"])
-    refute content =~ "#900"
-    assert content =~ "#901"
+    assert_received {:request, :delete, "https://api.github.com/repos/test-org/test-repo/contents/src/test/quarantine.d/900.txt", %{"sha" => "list-blob"}}
+    refute_received {:request, :delete, "https://api.github.com/repos/test-org/test-repo/contents/src/test/quarantine.d/901.txt", _}
     assert_received {:request, :post, "https://api.github.com/repos/test-org/test-repo/pulls", pr}
     assert pr["body"] =~ "#900"
   end
 
-  test "a merged fix ticket opens a PR removing its quarantine row" do
+  test "a merged fix ticket opens a PR deleting its quarantine file" do
     parent = self()
     journal = Path.join(System.tmp_dir!(), "quarantine-lifter-#{System.unique_integer([:positive])}.json")
     on_exit(fn -> Aiur.TestCleanup.rm_rf!(journal) end)
@@ -146,10 +144,8 @@ defmodule Aiur.LandingWatch.QuarantineLifterTest do
                journal_path: journal
              )
 
-    assert_received {:request, :put, "https://api.github.com/repos/test-org/test-repo/contents/src/test/quarantine.txt", body}
-    {:ok, content} = Base.decode64(body["content"])
-    refute content =~ "#900"
-    assert content =~ "#901"
+    assert_received {:request, :delete, "https://api.github.com/repos/test-org/test-repo/contents/src/test/quarantine.d/900.txt", body}
+    refute_received {:request, :delete, "https://api.github.com/repos/test-org/test-repo/contents/src/test/quarantine.d/901.txt", _}
     assert body["branch"] == "aiur/quarantine-lift-900-main"
 
     assert_received {:request, :post, "https://api.github.com/repos/test-org/test-repo/pulls", pr}
@@ -170,14 +166,12 @@ defmodule Aiur.LandingWatch.QuarantineLifterTest do
 
     assert :ok = QuarantineLifter.lift(5118, request_fun: request, token: "test-gh-token", base_branch: "main", journal_path: journal)
 
-    assert_received {:request, :put, "https://api.github.com/repos/test-org/test-repo/contents/src/browser/quarantine.txt", body}
-    {:ok, content} = Base.decode64(body["content"])
-    refute content =~ "build-home-list"
+    assert_received {:request, :delete, "https://api.github.com/repos/test-org/test-repo/contents/src/browser/quarantine.d/5118.txt", body}
     assert body["branch"] == "aiur/quarantine-lift-5118-main-browser"
-    refute_received {:request, :put, "https://api.github.com/repos/test-org/test-repo/contents/src/test/quarantine.txt", _}
+    refute_received {:request, :delete, "https://api.github.com/repos/test-org/test-repo/contents/src/test/quarantine.d/5118.txt", _}
   end
 
-  test "a merged fix ticket lifts a per-test browser row and list_tickets reads its ticket" do
+  test "a closed fix ticket lifts a per-test browser row found by its directory listing" do
     parent = self()
     journal = Path.join(System.tmp_dir!(), "quarantine-lifter-per-test-#{System.unique_integer([:positive])}.json")
     on_exit(fn -> Aiur.TestCleanup.rm_rf!(journal) end)
@@ -214,9 +208,7 @@ defmodule Aiur.LandingWatch.QuarantineLifterTest do
              )
 
     assert_received {:request, :get, "https://api.github.com/repos/test-org/test-repo/issues/5119", _}
-    assert_received {:request, :put, "https://api.github.com/repos/test-org/test-repo/contents/src/browser/quarantine.txt", body}
-    {:ok, content} = Base.decode64(body["content"])
-    refute content =~ "one test fails"
+    assert_received {:request, :delete, "https://api.github.com/repos/test-org/test-repo/contents/src/browser/quarantine.d/5119.txt", _body}
   end
 
   test "a closed ticket with only a quarantine PR reference keeps its entry" do
@@ -239,7 +231,7 @@ defmodule Aiur.LandingWatch.QuarantineLifterTest do
           {:ok, %{status: 200, body: [%{"event" => "cross-referenced", "source" => %{"issue" => %{"number" => 8123, "body" => "Closes #900", "pull_request" => %{}}}}]}}
 
         "https://api.github.com/repos/test-org/test-repo/pulls/8123/files?per_page=100" ->
-          {:ok, %{status: 200, body: [%{"filename" => "src/test/quarantine.txt", "patch" => "@@ -1 +1 @@\n+Aiur.ExampleTest\tflaky\t#900"}]}}
+          {:ok, %{status: 200, body: [%{"filename" => "src/test/quarantine.d/900.txt", "patch" => "@@ -1 +1 @@\n+Aiur.ExampleTest\tflaky\t#900"}]}}
 
         "https://api.github.com/repos/test-org/test-repo/pulls/8123" ->
           {:ok, %{status: 200, body: %{"merged_at" => "2026-10-29T00:00:00Z"}}}
@@ -259,7 +251,7 @@ defmodule Aiur.LandingWatch.QuarantineLifterTest do
              )
 
     assert_received {:request, :get, "https://api.github.com/repos/test-org/test-repo/issues/900/timeline?per_page=100", _}
-    refute_received {:request, :put, _, _}
+    refute_received {:request, :delete, _, _}
     refute_received {:request, :post, "https://api.github.com/repos/test-org/test-repo/pulls", _}
   end
 
@@ -339,7 +331,10 @@ defmodule Aiur.LandingWatch.QuarantineLifterTest do
 
     request = fn %{url: url} ->
       send(parent, {:contents_read, url})
-      {:ok, %{status: 200, body: %{"content" => Base.encode64(contents), "sha" => "list-sha", "encoding" => "base64"}}}
+
+      if String.ends_with?(url, "quarantine.d?ref=release"),
+        do: {:ok, %{status: 200, body: [%{"name" => "900.txt", "path" => "src/test/quarantine.d/900.txt"}]}},
+        else: {:ok, %{status: 200, body: %{"content" => Base.encode64(contents), "sha" => "list-sha", "encoding" => "base64"}}}
     end
 
     assert :ok =
@@ -351,7 +346,8 @@ defmodule Aiur.LandingWatch.QuarantineLifterTest do
                nightly_quarantine_results_fun: fn _ -> {:ok, []} end
              )
 
-    assert_received {:contents_read, "https://api.github.com/repos/test-org/test-repo/contents/src/test/quarantine.txt?ref=release"}
+    assert_received {:contents_read, "https://api.github.com/repos/test-org/test-repo/contents/src/test/quarantine.d?ref=release"}
+    assert_received {:contents_read, "https://api.github.com/repos/test-org/test-repo/contents/src/test/quarantine.d/900.txt?ref=release"}
   end
 
   test "two green runs and one failing run do not lift an expired entry" do
@@ -423,35 +419,48 @@ defmodule Aiur.LandingWatch.QuarantineLifterTest do
              )
   end
 
-  defp response(:get, "https://api.github.com/repos/test-org/test-repo/contents/src/test/quarantine.txt?ref=main", contents),
-    do: {:ok, %{status: 200, body: %{"content" => Base.encode64(contents), "sha" => "list-blob", "encoding" => "base64"}}}
+  @contents "https://api.github.com/repos/test-org/test-repo/contents/"
 
-  # The browser list does not exist until a spec is first quarantined.
-  defp response(:get, "https://api.github.com/repos/test-org/test-repo/contents/src/browser/quarantine.txt?ref=main", _contents),
-    do: {:ok, %{status: 404, body: %{"message" => "Not Found"}}}
+  # `contents` is the whole list; each ticket's rows are served as that ticket's file.
+  defp serve(method, @contents <> rest, dir, contents) do
+    [path | ref] = String.split(rest, "?ref=", parts: 2)
+    file? = Path.dirname(path) == dir
 
-  defp response(:get, "https://api.github.com/repos/test-org/test-repo/git/ref/heads/main", _contents),
+    cond do
+      method == :get and path == dir and ref == ["main"] -> {:ok, %{status: 200, body: Enum.map(tickets(contents), &%{"name" => "#{&1}.txt", "path" => "#{dir}/#{&1}.txt"})}}
+      method == :get and file? and ref == ["main"] -> ticket_file(contents, Path.basename(path, ".txt"))
+      method == :delete and file? -> {:ok, %{status: 200, body: %{}}}
+      true -> nil
+    end
+  end
+
+  defp serve(_method, _url, _dir, _contents), do: nil
+
+  defp tickets(contents), do: for([_, n] <- Regex.scan(~r/\t#([0-9]+)(?:\t|$)/m, contents), uniq: true, do: n)
+
+  defp ticket_file(contents, ticket) do
+    case contents |> String.split("\n") |> Enum.filter(&(("#" <> ticket) in String.split(&1, "\t"))) do
+      [] -> {:ok, %{status: 404, body: %{"message" => "Not Found"}}}
+      rows -> {:ok, %{status: 200, body: %{"content" => Base.encode64(Enum.join(rows, "\n") <> "\n"), "sha" => "list-blob", "encoding" => "base64"}}}
+    end
+  end
+
+  defp response(method, url, contents) do
+    serve(method, url, "src/test/quarantine.d", contents) || serve(method, url, "src/browser/quarantine.d", "") || fixed_response(method, url)
+  end
+
+  defp browser_response(method, url, contents) do
+    serve(method, url, "src/browser/quarantine.d", contents) || serve(method, url, "src/test/quarantine.d", "") || fixed_response(method, url)
+  end
+
+  defp fixed_response(:get, "https://api.github.com/repos/test-org/test-repo/git/ref/heads/main"),
     do: {:ok, %{status: 200, body: %{"object" => %{"sha" => "base-commit"}}}}
 
-  defp response(:post, "https://api.github.com/repos/test-org/test-repo/git/refs", _contents),
+  defp fixed_response(:post, "https://api.github.com/repos/test-org/test-repo/git/refs"),
     do: {:ok, %{status: 201, body: %{}}}
 
-  defp response(:put, "https://api.github.com/repos/test-org/test-repo/contents/src/test/quarantine.txt", _contents),
-    do: {:ok, %{status: 200, body: %{}}}
-
-  defp response(:post, "https://api.github.com/repos/test-org/test-repo/pulls", _contents),
+  defp fixed_response(:post, "https://api.github.com/repos/test-org/test-repo/pulls"),
     do: {:ok, %{status: 201, body: %{}}}
 
-  defp response(method, url, _contents), do: flunk("unexpected GitHub request #{method} #{url}")
-
-  defp browser_response(:get, "https://api.github.com/repos/test-org/test-repo/contents/src/browser/quarantine.txt?ref=main", contents),
-    do: {:ok, %{status: 200, body: %{"content" => Base.encode64(contents), "sha" => "browser-blob", "encoding" => "base64"}}}
-
-  defp browser_response(:get, "https://api.github.com/repos/test-org/test-repo/contents/src/test/quarantine.txt?ref=main", _contents),
-    do: {:ok, %{status: 200, body: %{"content" => Base.encode64("# Quarantine list\n"), "sha" => "list-blob", "encoding" => "base64"}}}
-
-  defp browser_response(:put, "https://api.github.com/repos/test-org/test-repo/contents/src/browser/quarantine.txt", _contents),
-    do: {:ok, %{status: 200, body: %{}}}
-
-  defp browser_response(method, url, contents), do: response(method, url, contents)
+  defp fixed_response(method, url), do: flunk("unexpected GitHub request #{method} #{url}")
 end
