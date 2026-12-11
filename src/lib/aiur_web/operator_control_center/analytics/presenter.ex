@@ -67,9 +67,10 @@ defmodule AiurWeb.OperatorControlCenter.Analytics.Presenter do
   Unavailable reasons distinguish an idle fleet from a persistence failure:
   `:no_telemetry` means nothing analyzable was recorded, `:retained_scan_limited`
   means no retained summary fit the cold scan budget, `:retained_unreadable` means
-  retained summaries could not be decoded, and `:error` is an unexpected failure.
+  retained summaries could not be decoded, and `{:error, detail}` preserves an
+  unexpected failure or a formatted exception and stack trace.
   """
-  @spec load(keyword()) :: {:ok, model()} | {:unavailable, atom()}
+  @spec load(keyword()) :: {:ok, model()} | {:unavailable, atom() | {:error, term()}}
   def load(opts \\ []) do
     file = Keyword.get(opts, :telemetry_file) || RunTelemetry.telemetry_file()
     analyzable? = fn dataset -> dataset |> scope(opts) |> dataset_analyzable?() end
@@ -98,9 +99,12 @@ defmodule AiurWeb.OperatorControlCenter.Analytics.Presenter do
 
       {:error, reason} when reason in [:retained_unreadable, :retained_scan_limited] ->
         {:unavailable, reason}
+
+      {:error, reason} ->
+        {:unavailable, {:error, reason}}
     end
   rescue
-    _error -> {:unavailable, :error}
+    error -> {:unavailable, {:error, Exception.format(:error, error, __STACKTRACE__)}}
   end
 
   defp cross_session(file, opts), do: SummaryMerge.load(file, current_boot_id(), opts)

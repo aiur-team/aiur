@@ -453,19 +453,22 @@ defmodule AiurWeb.OperatorControlCenter.Analytics.PresenterTest do
     end
   end
 
-  test "surfaces an unexpected analysis failure as :error, never as an idle fleet" do
+  test "preserves the exception and stack trace for an unexpected analysis failure" do
     # The latest-run loader's `:prior_loader` seam raises on purpose. An
-    # unhandled exception in the pipeline must map to `{:unavailable, :error}`
+    # unhandled exception in the pipeline retains its diagnostic detail
     # — the Analytics page renders a distinct "could not be analyzed" state for
     # it, not "no run telemetry" (which would send the operator hunting for a
     # telemetry problem where none exists). The unique cache identity keeps this
     # from reading a cached "no summaries" result left by a concurrent test.
-    assert {:unavailable, :error} =
+    assert {:unavailable, {:error, detail}} =
              Presenter.load(
                telemetry_file: "/nonexistent/telemetry.ndjson",
                session: :current,
                cache_identity: {__MODULE__, :error_probe, System.unique_integer([:positive])},
                prior_loader: fn -> raise "unexpected pipeline failure" end
              )
+
+    assert detail =~ "** (RuntimeError) unexpected pipeline failure"
+    assert detail =~ "presenter_test.exs:"
   end
 end

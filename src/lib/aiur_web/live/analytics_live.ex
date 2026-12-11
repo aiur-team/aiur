@@ -92,21 +92,29 @@ defmodule AiurWeb.AnalyticsLive do
           )
           |> assign_time_domain(domain)
 
+        {:unavailable, {:error, detail}} ->
+          Logger.warning("Analytics loading failed: #{inspect(detail)}")
+          unavailable(socket, :error, now)
+
         {:unavailable, reason} ->
-          assign(socket,
-            model: nil,
-            chart_model: nil,
-            provider_spend: %{state: :unavailable},
-            time_domain: nil,
-            selected: MapSet.new(),
-            source: nil,
-            unavailable: reason,
-            analytics_refreshing?: false,
-            now: now
-          )
+          unavailable(socket, reason, now)
       end
 
     {:noreply, socket}
+  end
+
+  defp unavailable(socket, reason, now) do
+    assign(socket,
+      model: nil,
+      chart_model: nil,
+      provider_spend: %{state: :unavailable},
+      time_domain: nil,
+      selected: MapSet.new(),
+      source: nil,
+      unavailable: reason,
+      analytics_refreshing?: false,
+      now: now
+    )
   end
 
   @impl true
