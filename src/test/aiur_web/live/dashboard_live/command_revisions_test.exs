@@ -112,6 +112,29 @@ defmodule AiurWeb.DashboardLive.CommandRevisionsTest do
     assert Decision.active_answer(revised).custom_response == "Hold deployment until the incident closes"
     assert revised.active_action_id == List.last(revised.revisions).action_id
 
+    _html = reload_view(view)
+    assert has_element?(view, ".decision-action-message[role=status]", "Revision recorded")
+
+    assert %{status: :accepted} =
+             Aiur.Commands.Answering.override(
+               decision.decision_id,
+               %{
+                 "idempotency_key" => "out-of-band-revision",
+                 "expected_version" => revised.version,
+                 "expected_action_id" => revised.active_action_id,
+                 "expected_revision_sequence" => revised.revision_sequence,
+                 "custom_response" => "Ship after the incident review",
+                 "rationale" => "Superseding correction"
+               },
+               actor: AiurWeb.OperatorControlCenter.DecisionCommands.actor(),
+               actor_source: :dashboard_session,
+               client: %{surface: :dashboard},
+               store: store
+             )
+
+    _html = reload_view(view)
+    refute has_element?(view, ".decision-action-message[role=status]", "Revision recorded")
+
     disable_dashboard_writes()
 
     html = render_submit(view, "revise-decision", revision_params)
@@ -120,7 +143,7 @@ defmodule AiurWeb.DashboardLive.CommandRevisionsTest do
     refute html =~ ~s(phx-submit="revise-decision")
 
     assert {:ok, audit} = DecisionStore.audit_history(decision.decision_id, store)
-    assert Enum.count(audit, &match?(%DecisionEvent{type: :revision_recorded}, &1)) == 1
+    assert Enum.count(audit, &match?(%DecisionEvent{type: :revision_recorded}, &1)) == 2
   end
 
   test "override retains the terminal follow-up on an observational nonactive route" do

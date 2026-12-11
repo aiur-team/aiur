@@ -210,6 +210,7 @@ defmodule AiurWeb.OperatorControlCenter.RevisionCommands do
   defp put_revision_notice(socket, decision_id, message) do
     update_state(socket, decision_id, fn state ->
       state
+      |> put_reloaded_identity(socket, decision_id)
       |> Map.put(:revision_notice, message)
       |> Map.delete(:revision_error)
       |> Map.delete(:revision_form)
@@ -228,10 +229,19 @@ defmodule AiurWeb.OperatorControlCenter.RevisionCommands do
   defp put_follow_up_notice(socket, decision_id, message) do
     update_state(socket, decision_id, fn state ->
       state
+      |> put_reloaded_identity(socket, decision_id)
       |> Map.put(:follow_up_notice, message)
       |> Map.delete(:follow_up_error)
       |> Map.delete(:follow_up_detail)
     end)
+  end
+
+  # Without the reloaded identity the next reload treats the notice as stale and clears it.
+  defp put_reloaded_identity(state, socket, decision_id) do
+    case socket.assigns[:selected_decision] do
+      %{decision_id: ^decision_id} = decision -> Map.put(state, :decision_identity, decision_identity(decision))
+      _other -> state
+    end
   end
 
   defp update_state(socket, decision_id, fun) do
