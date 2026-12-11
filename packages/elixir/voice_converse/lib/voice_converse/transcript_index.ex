@@ -23,6 +23,13 @@ defmodule VoiceConverse.TranscriptIndex do
     end
   end
 
+  @doc "One conversation's index fields plus each draft's final status and whether the last record is torn."
+  @spec conversation(Path.t(), String.t()) :: {:ok, map()} | {:error, term()}
+  def conversation(root, conversation_id) do
+    with {:ok, scan} <- Transcripts.scan(root, conversation_id),
+         do: {:ok, Map.drop(scan, [:provider_ids, :cleanup_provider_ids, :last_at])}
+  end
+
   @spec get(Path.t(), String.t(), keyword()) :: {:ok, [map()], non_neg_integer() | nil} | {:error, term()}
   def get(root, conversation_id, opts \\ []) do
     with {:ok, limit} <- limit(opts, 500),

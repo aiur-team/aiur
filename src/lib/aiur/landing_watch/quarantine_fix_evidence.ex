@@ -3,11 +3,12 @@ defmodule Aiur.LandingWatch.QuarantineFixEvidence do
 
   alias Aiur.Config.TrackerSettings
   alias Aiur.GitHub.{Access, Comments}
+  alias Aiur.LandingWatch.QuarantineDir
   alias Aiur.RecentMerge
 
-  @test_list "src/test/quarantine.txt"
-  @browser_list "src/browser/quarantine.txt"
-  @list_paths [@test_list, @browser_list]
+  @test_list QuarantineDir.test_dir()
+  @browser_list QuarantineDir.browser_dir()
+  @list_paths QuarantineDir.dirs()
 
   @spec merged_fix?(pos_integer(), map(), keyword()) :: {:ok, boolean()} | {:error, term()}
   def merged_fix?(ticket, %{"number" => number} = pr, opts) when is_integer(number) and number > 0 do
@@ -83,10 +84,10 @@ defmodule Aiur.LandingWatch.QuarantineFixEvidence do
   defp valid_pr_file?(_), do: false
 
   defp quarantine_targets(ticket, opts) do
-    Enum.reduce_while(@list_paths, {:ok, []}, fn path, {:ok, targets} ->
-      with {:ok, context} <- context(path, opts),
+    Enum.reduce_while(@list_paths, {:ok, []}, fn dir, {:ok, targets} ->
+      with {:ok, context} <- context(QuarantineDir.ticket_path(dir, ticket), opts),
            {:ok, contents, _sha} <- get_contents(context, opts) do
-        rows = contents |> String.split("\n") |> Enum.flat_map(&row_targets(&1, ticket, path))
+        rows = contents |> String.split("\n") |> Enum.flat_map(&row_targets(&1, ticket, dir))
         {:cont, {:ok, targets ++ rows}}
       else
         {:error, {:github, _, %{status: 404}}} -> {:cont, {:ok, targets}}
@@ -168,7 +169,7 @@ defmodule Aiur.LandingWatch.QuarantineFixEvidence do
 
   defp meaningful_file?(%{"filename" => path} = file) when is_binary(path) do
     cond do
-      path in @list_paths -> false
+      QuarantineDir.list_file?(path) -> false
       test_file?(path) -> meaningful_test_change?(file)
       true -> true
     end

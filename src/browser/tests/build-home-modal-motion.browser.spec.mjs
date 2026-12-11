@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test'
 import { openProduct, productContextOptions, PRODUCT_VIEWPORTS } from '../support/build-home-product.mjs'
+import { exposeBuildHomeModules, buildHomeModulesReady } from './support/build-home-modules.mjs'
 
 test.setTimeout(90_000)
 
@@ -9,10 +10,12 @@ test('product modal entrance uses the documented duration and easing, then close
     const context = await browser.newContext({ ...productContextOptions(cell), baseURL: test.info().project.use.baseURL })
     try {
       const page = await context.newPage()
+      await exposeBuildHomeModules(page)
       await openProduct(page, cell)
-      await page.evaluate(async () => {
-        const { ctx } = await import('/build-home/state.js')
-        ;(await import('/build-home/modal/frame.js')).openModal(ctx.D.now[0])
+      await buildHomeModulesReady(page)
+      await page.evaluate(() => {
+        const { ctx } = window.bh.state
+        window.bh.frame.openModal(ctx.D.now[0])
         const el = document.querySelector('#tk-modal')
         const animation = el.getAnimations().find(candidate => candidate.animationName === 'tkin')
         if (!animation) throw new Error('product modal entrance animation did not start')

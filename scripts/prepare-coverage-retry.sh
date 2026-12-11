@@ -11,7 +11,15 @@ mkdir -p "$RUNNER_TEMP/shard-evidence"
 git -C "$workspace" fetch --no-tags --depth=1 origin "$BASE_SHA"
 git -C "$workspace" diff --name-only "$BASE_SHA" HEAD > "$changed"
 git -C "$workspace" show "$BASE_SHA:.github/known-flaky-tests.txt" > "$RUNNER_TEMP/base-known-flaky-tests.txt"
-git -C "$workspace" show "$BASE_SHA:src/test/quarantine.txt" > "$RUNNER_TEMP/base-test-quarantine.txt"
+: > "$RUNNER_TEMP/base-test-quarantine.txt"
+if names=$(git -C "$workspace" ls-tree --name-only "$BASE_SHA:src/test/quarantine.d" 2>/dev/null); then
+  for name in $names; do
+    [[ "$name" == *.txt ]] && git -C "$workspace" show "$BASE_SHA:src/test/quarantine.d/$name" >> "$RUNNER_TEMP/base-test-quarantine.txt"
+  done
+else
+  # Bases from before the one-file-per-ticket split keep every row in one file.
+  git -C "$workspace" show "$BASE_SHA:src/test/quarantine.txt" > "$RUNNER_TEMP/base-test-quarantine.txt"
+fi
 python3 "$workspace/scripts/ci-flake-retry.py" \
   "$failed_log" "$changed" "$RUNNER_TEMP/base-known-flaky-tests.txt" \
   "$RUNNER_TEMP/base-test-quarantine.txt" \

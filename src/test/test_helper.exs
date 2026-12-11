@@ -60,10 +60,10 @@ manual_sandbox_reset_exclude =
 # check against the live provider — never a gate, because a gate that needs the
 # internet and someone's API key fails for reasons that have nothing to do with
 # the change under test. Run one with `mix test --only external`.
-quarantine_path = Path.join(__DIR__, "quarantine.txt")
+quarantine_path = Path.join(__DIR__, "quarantine.d")
 
 quarantine_entries =
-  case Aiur.TestQuarantine.read(quarantine_path) do
+  case Aiur.TestQuarantine.read_dir(quarantine_path) do
     {:ok, entries} -> entries
     {:error, reason} -> raise "invalid test quarantine list #{quarantine_path}: #{inspect(reason)}"
   end

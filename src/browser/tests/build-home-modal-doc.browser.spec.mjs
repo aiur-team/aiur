@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test'
 import { readFile } from 'node:fs/promises'
 import { dashboardCredentials } from './support/layout-worker.mjs'
+import { exposeBuildHomeModules } from './support/build-home-modules.mjs'
 
 test.use({ httpCredentials: dashboardCredentials, viewport: { width: 1440, height: 1000 } })
 test.beforeEach(async ({ page }, info) => {
@@ -11,12 +12,13 @@ test.beforeEach(async ({ page }, info) => {
     }))
   }
   page.on('pageerror', error => { throw error })
+  await exposeBuildHomeModules(page)
   await page.goto('/build-fixture/live')
-  await expect.poll(() => page.evaluate(async () => (await import('/build-home/state.js')).ctx.D?.all.length)).toBeGreaterThan(0)
+  await expect.poll(() => page.evaluate(() => window.bh?.state.ctx.D?.all.length)).toBeGreaterThan(0)
 })
 async function display(page, patch = {}, options = {}) {
-  const ticket = await page.evaluate(async ({ patch, options }) => {
-    const { ctx } = await import('/build-home/state.js')
+  const ticket = await page.evaluate(({ patch, options }) => {
+    const { ctx } = window.bh.state
     const t = { ...(patch.sec === 'nq' ? ctx.D.nq[0] : ctx.D.plan[0]), agent: null, ...patch }
     window.docCalls = []
     const push = window.docPush ||= ctx.push
@@ -31,7 +33,7 @@ async function display(page, patch = {}, options = {}) {
     if (options.missing) ctx.D.children[t.id] = ['998']
     const opts = {}
     if (options.note) { opts.note = document.createElement('p'); opts.note.textContent = 'Conversation not retained'; opts.note.id = 'not-retained' }
-    ;(await import('/build-home/modal/frame.js')).openModal(t, opts)
+    window.bh.frame.openModal(t, opts)
     return t
   }, { patch, options })
   if (!ticket.agent || ticket.start == null) await expect(page.locator('.bm-doc')).toBeVisible()
@@ -45,10 +47,10 @@ async function result(page, id, values) {
 }
 
 test('fixture body and author load through the real ticket-doc event', async ({ page }) => {
-  const t = await page.evaluate(async () => {
-    const { ctx } = await import('/build-home/state.js')
+  const t = await page.evaluate(() => {
+    const { ctx } = window.bh.state
     const t = ctx.D.plan[0]
-    ;(await import('/build-home/modal/frame.js')).openModal(t)
+    window.bh.frame.openModal(t)
     return t
   })
   await expect(page.locator('.bm-body h4').first()).toHaveText('Scope')
@@ -133,7 +135,7 @@ test('doc cues preserve order, hostile text, unknown facts, dependencies and not
 for (const [state, text] of [['loading', 'Loading the issue body…'], ['unavailable', 'Issue body unavailable · rate limited · retry in 30s'], ['identity_unknown', 'Issue body not loaded here · open it on GitHub'], ['empty', 'No description.'], ['stale', '(4m ago) · not refreshed']]) {
   test('body state ' + state + ' stays explicit', async ({ page }) => {
     const t = await display(page)
-    const observed = await page.evaluate(async () => (await import('/build-home/clock.js')).nowMs() - 240_000)
+    const observed = await page.evaluate(() => window.bh.clock.nowMs() - 240_000)
     await pushDoc(page, t.id, { state, reason: state === 'stale' ? 'not_fresh' : 'rate_limited', retry_after: 30, observed_at: observed, body_html: '<p>Retained description</p>' })
     await expect(page.locator('.bm-body')).toContainText(text)
     if (state !== 'empty') await expect(page.locator('.bm-body')).not.toContainText('No description.')
@@ -149,9 +151,9 @@ test('body links are isolated, foreign replies ignored, upserts retain body and 
   await page.locator('.bm-doc').evaluate(el => { el.scrollTop = 120 })
   await pushDoc(page, '99999', { state: 'empty' })
   await expect(page.locator('.bm-body a')).toHaveCount(1)
-  await page.evaluate(async t => {
-    const { ctx } = await import('/build-home/state.js')
-    ;(await import('/build-home/hook.js')).receive({ v: 1, kind: 'diff', epoch: ctx.proto.epoch, generation: ctx.proto.generation + 1, now: ctx.snap.now, upsert: [{ ...t, qpos: 3, wave: 2 }], remove: [], set: {} })
+  await page.evaluate(t => {
+    const { ctx } = window.bh.state
+    window.bh.hook.receive({ v: 1, kind: 'diff', epoch: ctx.proto.epoch, generation: ctx.proto.generation + 1, now: ctx.snap.now, upsert: [{ ...t, qpos: 3, wave: 2 }], remove: [], set: {} })
   }, t)
   await expect(page.locator('.bm-facts')).toContainText('QueueQ3WaveW2')
   expect(await page.locator('.bm-doc').evaluate(el => el.scrollTop)).toBe(120)
@@ -178,9 +180,9 @@ test('queue source set diffs hide the modal add control', async ({ page }) => {
   await display(page, { sec: 'nq' })
   const button = page.getByRole('button', { name: 'Add to queue' })
   await expect(button).toBeEnabled()
-  await page.evaluate(async () => {
-    const { ctx } = await import('/build-home/state.js')
-    ;(await import('/build-home/hook.js')).receive({ v: 1, kind: 'diff', epoch: ctx.proto.epoch,
+  await page.evaluate(() => {
+    const { ctx } = window.bh.state
+    window.bh.hook.receive({ v: 1, kind: 'diff', epoch: ctx.proto.epoch,
       generation: ctx.proto.generation + 1, now: ctx.snap.now, upsert: [], remove: [],
       set: { sources: { ...ctx.snap.sources, queue: { state: 'disabled' } } } })
   })
@@ -197,9 +199,9 @@ test('queue add pending, refusal, unknown outcome and success settle through reg
   await expect(button).toBeEnabled(); await expect(page.locator('.bm-side .bm-cue')).toContainText('outcome unknown')
   await button.click(); await result(page, t.id, { ok: true })
   await expect(button).toBeDisabled(); await expect(page.locator('.bm-qadd')).toHaveAttribute('title', 'Added · waiting for the queue')
-  await page.evaluate(async t => {
-    const { ctx } = await import('/build-home/state.js')
-    ;(await import('/build-home/hook.js')).receive({ v: 1, kind: 'diff', epoch: ctx.proto.epoch, generation: ctx.proto.generation + 1, now: ctx.snap.now, upsert: [{ ...t, sec: 'plan', qpos: 1, wave: 1 }], remove: [], set: {} })
+  await page.evaluate(t => {
+    const { ctx } = window.bh.state
+    window.bh.hook.receive({ v: 1, kind: 'diff', epoch: ctx.proto.epoch, generation: ctx.proto.generation + 1, now: ctx.snap.now, upsert: [{ ...t, sec: 'plan', qpos: 1, wave: 1 }], remove: [], set: {} })
   }, t)
   await expect(button).toHaveCount(0); await expect(page.locator('.bm-facts')).toContainText('QueueQ1WaveW1')
 })
@@ -207,9 +209,9 @@ test('queue add pending, refusal, unknown outcome and success settle through reg
 test('mounted hook reconnect re-reads doc and turns pending adds into unknown outcomes', async ({ page }) => {
   const t = await display(page, { sec: 'nq' })
   await page.getByRole('button', { name: 'Add to queue' }).click()
-  await page.evaluate(async () => {
-    const { ctx } = await import('/build-home/state.js')
-    const hook = (await import('/build-home/hook.js')).createBuildHomeHook()
+  await page.evaluate(() => {
+    const { ctx } = window.bh.state
+    const hook = window.bh.hook.createBuildHomeHook()
     const instance = { buildActive: true }
     hook.disconnected.call(instance); hook.reconnected.call(instance)
   })
@@ -231,10 +233,10 @@ test('conversation opens skip body reads; doc close unsubscribes and pack ids ne
   await display(page)
   await page.keyboard.press('Escape')
   expect(await page.evaluate(() => window.docCalls.filter(c => c.event === 'ticket-doc-close').length)).toBe(1)
-  await page.evaluate(async () => {
+  await page.evaluate(() => {
     window.docCalls = []
-    const { ctx } = await import('/build-home/state.js')
-    ;(await import('/build-home/modal/frame.js')).openModal({ ...ctx.D.plan[0], id: 'pack:future/item', num: null, agent: null, src: {kind:'pack',path:'docs/plan.md',wave:1} })
+    const { ctx } = window.bh.state
+    window.bh.frame.openModal({ ...ctx.D.plan[0], id: 'pack:future/item', num: null, agent: null, src: {kind:'pack',path:'docs/plan.md',wave:1} })
   })
   await expect(page.locator('.bm-doc')).toBeVisible()
   expect(await page.evaluate(() => window.docCalls.filter(c => c.event === 'ticket-doc'))).toEqual([])
@@ -248,9 +250,9 @@ test('read-only add reply removes the control and settled duplicates name their 
   await expect(page.locator('.bm-qadd')).toHaveAttribute('title', 'Already in queue paseo')
   // A different ticket exercises the event reply that discovers a server-side access change.
   await page.keyboard.press('Escape')
-  await page.evaluate(async () => {
-    const { ctx } = await import('/build-home/state.js')
-    ;(await import('/build-home/modal/frame.js')).openModal({ ...ctx.D.nq[1], agent: null })
+  await page.evaluate(() => {
+    const { ctx } = window.bh.state
+    window.bh.frame.openModal({ ...ctx.D.nq[1], agent: null })
   })
   await page.getByRole('button', { name: 'Add to queue' }).click()
   await page.evaluate(() => window['queue-addReply']({ v: 1, kind: 'error', reason: 'read_only' }))
@@ -258,9 +260,9 @@ test('read-only add reply removes the control and settled duplicates name their 
 })
 
 async function upsert(page, rows) {
-  await page.evaluate(async rows => {
-    const { ctx } = await import('/build-home/state.js')
-    ;(await import('/build-home/hook.js')).receive({ v: 1, kind: 'diff', epoch: ctx.proto.epoch, generation: ctx.proto.generation + 1, now: ctx.snap.now, upsert: rows, remove: [], set: {} })
+  await page.evaluate(rows => {
+    const { ctx } = window.bh.state
+    window.bh.hook.receive({ v: 1, kind: 'diff', epoch: ctx.proto.epoch, generation: ctx.proto.generation + 1, now: ctx.snap.now, upsert: rows, remove: [], set: {} })
   }, rows)
 }
 
@@ -282,9 +284,9 @@ for (const settleBeforeDiff of [true, false]) {
 
 test('opening the modal does not steal dependency focus set before its animation frame', async ({ page }) => {
   const focused = await page.evaluate(async () => {
-    const { ctx } = await import('/build-home/state.js')
+    const { ctx } = window.bh.state
     const ticket = { ...ctx.D.plan[0], deps: ['999'] }
-    ;(await import('/build-home/modal/frame.js')).openModal(ticket)
+    window.bh.frame.openModal(ticket)
     const dependency = document.querySelector('.bm-dep[data-goto="999"]')
     dependency.focus()
     await new Promise(requestAnimationFrame)
@@ -299,7 +301,7 @@ test('board diffs preserve dependency and queue focus without taking focus from 
   const button = page.getByRole('button', { name: 'Add to queue' })
   await dep.focus()
   await dep.evaluate(element => { window.focusedDependency = element })
-  const unrelated = await page.evaluate(async () => (await import('/build-home/state.js')).ctx.D.plan[0])
+  const unrelated = await page.evaluate(() => window.bh.state.ctx.D.plan[0])
   await upsert(page, [{ ...unrelated, title: unrelated.title + ' unrelated update' }])
   expect(await page.evaluate(() => document.querySelector('.bm-dep[data-goto="999"]') === window.focusedDependency)).toBe(true)
   await expect(dep).toBeFocused()
@@ -336,8 +338,8 @@ test('clearing another ticket queue state does not repaint the open modal', asyn
 
 test('doc removes a dependent after its relation is cleared', async ({ page }) => {
   const t = await display(page)
-  const dependent = await page.evaluate(async id => {
-    const { ctx } = await import('/build-home/state.js')
+  const dependent = await page.evaluate(id => {
+    const { ctx } = window.bh.state
     return structuredClone(ctx.D.plan.find(row => row.id !== id && !row.deps?.includes(id)))
   }, t.id)
   if (!dependent) throw new Error('fixture must contain an unrelated planned row')
