@@ -10,12 +10,14 @@ defmodule AiurWeb.Build.URLState do
   require Logger
   alias AiurWeb.OperatorControlCenter.UnitsURL
 
-  @views ~w(gantt list build-order)
+  @views ~w(kanban gantt list build-order)
   @spans [1, 2, 3, 5, 7, 10, 14, 21, 30]
   @tstates ["merged", "failed", "in progress", "queued", "held", "blocked", "open", "not planned"]
   @astates ~w(native_question active error retrying retries command paused parked merge-queued ci-red paused-usage-limit paused-decision paused-agent blocked handed-off rate-limit-fallback none)
   # ponytail: C5-T01/C6-T01 share this slug shape; widen together if their slugs change.
   @slug ~r/\A[A-Za-z0-9._-]{1,64}\z/
+  # Workflow stage ids (`definition.mts` slug), plus `unknown` for a stage the engine did not name.
+  @stage ~r/\A[a-z][a-z0-9_-]{0,39}\z/
   @model_key ~r/\A[a-z0-9][a-z0-9._-]{0,31}\z/
   @agent_presets %{
     active: ["active"],
@@ -43,6 +45,7 @@ defmodule AiurWeb.Build.URLState do
     model: [],
     tstate: [],
     astate: [],
+    stage: [],
     live_min: false,
     trees: false,
     ticket: nil
@@ -60,6 +63,7 @@ defmodule AiurWeb.Build.URLState do
           model: [String.t()],
           tstate: [String.t()],
           astate: [String.t()],
+          stage: [String.t()],
           live_min: boolean(),
           trees: boolean(),
           ticket: String.t() | nil
@@ -84,6 +88,7 @@ defmodule AiurWeb.Build.URLState do
       model: items(params["model"], &(&1 != "none" and valid_string(&1, @model_key) != nil)),
       tstate: items(params["tstate"], &(&1 in @tstates)),
       astate: items(params["astate"], &(&1 in @astates)),
+      stage: items(params["stage"], &(valid_string(&1, @stage) != nil)),
       live_min: params["live"] == "min",
       trees: params["trees"] == "1",
       ticket: ticket(params["ticket"])
@@ -106,6 +111,7 @@ defmodule AiurWeb.Build.URLState do
       {"model", Enum.join(state.model, ",")},
       {"tstate", Enum.join(state.tstate, ",")},
       {"astate", Enum.join(state.astate, ",")},
+      {"stage", Enum.join(state.stage, ",")},
       {"ticket", state.ticket}
     ]
     |> Enum.reject(fn {_key, value} -> value in [nil, ""] end)

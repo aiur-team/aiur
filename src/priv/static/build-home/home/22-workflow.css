@@ -1,0 +1,59 @@
+/* #8852: workflow stage markers on Build nodes. A ring marks a node with a workflow instance; the pill names its current stage. */
+.bd-card.wf .bd-in {
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--accent) 55%, transparent);
+}
+
+.bd-wf {
+  display: inline-flex;
+  align-items: center;
+  gap: .25em;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font: 600 .66em "JetBrains Mono", monospace;
+  padding: .1em .45em;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  white-space: nowrap;
+}
+
+.full .bd-wf {
+  align-self: flex-start;
+  margin-top: .35em;
+}
+
+.line .bd-wf {
+  flex: none;
+  margin-left: .35em;
+}
+
+.mini .bd-wf {
+  display: none;
+}
+
+/* A round that a send-back started: the return arrow and the attention tone. */
+.bd-wf.back {
+  color: var(--attn-ink);
+  border-color: var(--attn-line);
+  background: var(--attn-soft);
+}
+
+.bd-wf b {
+  font-weight: 700;
+}
+
+/* An engine entry without a named status: never styled as a stage. */
+.bd-wf.unk {
+  color: var(--muted);
+  border-color: var(--line);
+  border-style: dashed;
+  background: none;
+}
+
+.bd-wf-note {
+  margin: .3rem .4rem;
+  color: var(--muted);
+  font-size: .75rem;
+}

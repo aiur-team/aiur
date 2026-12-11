@@ -144,14 +144,17 @@ defmodule Aiur.BuildGate.ContainmentTest do
     # subshell (#2404).
     wait_for_adopted_daemon!(daemon_pid, holder_pid)
     wait_for_adopted_daemon!(default_term_daemon_pid, holder_pid)
+    wait_for_holder_waiting_on_command!(holder_pid)
 
-    # Signal the holder directly so its containment exception path (the one
-    # that used to sweep the adopted daemons) runs. In production
+    # Signal the holder directly so its running-build containment path (the
+    # one that used to sweep the adopted daemons) runs. In production
     # `PauseContainment` reaches it via the agent's process group.
     System.cmd("kill", ["-TERM", Integer.to_string(holder_pid)], stderr_to_stdout: true)
 
-    assert {_output, status} = Task.await(task, 10_000)
-    assert status in [125, 0]
+    # The TERM-killed build's status (128 + 15) reaches the parent every time;
+    # the holder used to delete it on the way out, which raced the read (#8450).
+    assert {output, 143} = Task.await(task, 10_000)
+    assert output =~ "slot=1 status=143"
 
     # The build's own process is contained...
     assert_process_gone!(mix_pid)

@@ -56,6 +56,15 @@ to need C3's reader, so it now ships inside C3.
    maps a classified CI poll result to a phase. The CI poll compares it with
    the label state and counts mismatches (log plus telemetry). No behavior
    change. Exit: one week of mismatch data on PC with `status_labels` on.
+
+   Census, PC logs 2026-12-08 16:00 to 12-09 11:00 PT: 479 mismatches on 15
+   tickets. One ticket gave 369 (`human-review`, derived `rework`). The log
+   line had no head, so it could not tell lag that the next poll fixes (red
+   CI on a `ci-wait` ticket) from a lasting disagreement.
+
+   So each mismatch now also says `persistent`: the previous poll saw the
+   same issue, head, label and derived phase. The exit judges persistent
+   mismatches only, and each one is either explained or fixed in `derive/1`.
 2. **C2: folded into C3.** The original C2 had the CI and comment pollers
    select issues by `status:*` plus a linked open PR, before any reader used
    the derived phase. It cannot ship alone, for two reasons:

@@ -366,8 +366,6 @@ defmodule Aiur.GitHub.TransportQuotaTest do
         args: ["-c", lock_script, db_path]
       ])
 
-    on_exit(fn -> if Port.info(lock), do: Port.close(lock) end)
-
     assert_receive {^lock, {:data, "locked\n"}}, 1_000
     refute_receive {^lock, {:data, "released\n"}}, 100
 

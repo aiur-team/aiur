@@ -230,6 +230,8 @@ function runBackgroundLauncher({ existingSession = false, controlReady = true, k
       AIUR_INSTANCE_KEY: `test-${path.basename(root)}`,
       AIUR_RELEASE_NODE: `aiur-${process.env.USER || "user"}-test-${path.basename(root)}@127.0.0.1`,
       AIUR_SESSION_PREFIX: "aiur-session-test",
+      // The 30-tick default spawns a control RPC per tick; on a loaded host that alone outran the 15 s budget (#4261).
+      AIUR_STALE_SESSION_GRACE_TICKS: "1",
       XDG_RUNTIME_DIR: root,
       PATH: `${fakeBin}:/usr/bin:/bin`,
     },

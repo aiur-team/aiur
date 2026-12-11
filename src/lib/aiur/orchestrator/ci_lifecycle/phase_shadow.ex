@@ -54,30 +54,66 @@ defmodule Aiur.Orchestrator.CiLifecycle.PhaseShadow do
 
   def derive(_result), do: nil
 
-  @doc "Compares each result's derived phase with its issue's label state. Always returns `state`."
+  @doc """
+  Compares each result's derived phase with its issue's label state.
+
+  A mismatch is `persistent?` when the previous poll saw the same issue, head,
+  label and derived phase. Most mismatches are lag: the same poll then moves
+  the label (red CI to rework, a queued head to merging), so the next poll
+  agrees. A persistent one survived that poll, and is the disagreement the C3
+  read switch would act on. Only the CI lifecycle's own map in `state` changes.
+  """
   @spec observe(state, [map()], %{optional(String.t()) => Issue.t()}) :: state when state: var
   def observe(state, results, issues_by_target) do
-    Enum.each(results, fn result -> compare(result, Map.get(issues_by_target, Map.get(result, :target))) end)
-    state
+    previous = previous_mismatches(state)
+
+    mismatches =
+      Enum.reduce(results, MapSet.new(), fn result, seen ->
+        compare(result, Map.get(issues_by_target, Map.get(result, :target)), previous, seen)
+      end)
+
+    remember(state, mismatches)
   end
 
-  defp compare(result, %Issue{state: label} = issue) when label in @phases do
+  defp compare(result, %Issue{state: label} = issue, previous, seen) when label in @phases do
     case derive(result) do
-      nil -> :ok
-      derived -> emit(issue, label, derived)
+      nil -> seen
+      derived -> emit(issue, result, label, derived, previous, seen)
     end
   end
 
-  defp compare(_result, _issue), do: :ok
+  defp compare(_result, _issue, _previous, seen), do: seen
 
-  defp emit(issue, label, derived) do
-    match? = label == derived
-    :telemetry.execute(@event, %{count: 1}, %{label: label, derived: derived, match?: match?})
-
-    unless match? do
-      Logger.info("lifecycle phase shadow mismatch issue=#{issue.identifier || issue.id} label=#{label} derived=#{derived}")
-    end
+  defp emit(_issue, _result, label, label, _previous, seen) do
+    :telemetry.execute(@event, %{count: 1}, %{label: label, derived: label, match?: true, persistent?: false})
+    seen
   end
+
+  defp emit(issue, result, label, derived, previous, seen) do
+    key = {issue.id, result.head_sha, label, derived}
+    persistent? = MapSet.member?(previous, key)
+    :telemetry.execute(@event, %{count: 1}, %{label: label, derived: derived, match?: false, persistent?: persistent?})
+
+    Logger.info("lifecycle phase shadow mismatch issue=#{issue.identifier || issue.id} label=#{label} derived=#{derived} head=#{result.head_sha} persistent=#{persistent?}")
+
+    MapSet.put(seen, key)
+  end
+
+  defp previous_mismatches(%{ci_lifecycle: %{} = ci_lifecycle}), do: Map.get(ci_lifecycle, :phase_shadow_mismatches, MapSet.new())
+  defp previous_mismatches(_state), do: MapSet.new()
+
+  # Replaced every poll, so a ticket that leaves the poll set drops out. No
+  # mismatch leaves no key, so an agreeing poll does not change the state.
+  defp remember(%{ci_lifecycle: %{} = ci_lifecycle} = state, mismatches) do
+    ci_lifecycle =
+      if MapSet.size(mismatches) == 0,
+        do: Map.delete(ci_lifecycle, :phase_shadow_mismatches),
+        else: Map.put(ci_lifecycle, :phase_shadow_mismatches, mismatches)
+
+    %{state | ci_lifecycle: ci_lifecycle}
+  end
+
+  defp remember(state, _mismatches), do: state
 
   # The poller reports an approved, queued head as `:pending` (`:merge_queue`)
   # and a queue failure as `:failed`; a failure is rework, not merging.
