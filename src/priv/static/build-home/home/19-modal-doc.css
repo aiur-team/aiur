@@ -59,6 +59,7 @@
 .bm-timeitem a { color: var(--accent); font: .65rem "JetBrains Mono", monospace; overflow-wrap: anywhere; }
 @container (max-width: 520px) { .bm-timeitem { grid-template-columns: minmax(0, 1fr); } .bm-timelane { grid-template-columns: minmax(0, 1fr); gap: .15rem; } }
 @media (max-width: 600px) { .bm-doc { grid-template-columns: minmax(0, 1fr); } .bm-side { border-left: 0; border-top: 1px solid var(--line); } }
+.bd-list-group { display: flex; align-items: center; gap: .5rem; }
 .bd-list-label { color: var(--muted); font: 600 .68rem "JetBrains Mono", monospace; white-space: nowrap; }
 .bd-list-shows button span { display: inline; }
 .bd-list-placeholder { padding: 2rem; color: var(--muted); text-align: center; font: .8rem "JetBrains Mono", monospace; }
@@ -81,7 +82,8 @@
 }
 @media (max-width: 480px) {
   .bd-toolbar:has(.bd-list-shows) { flex-wrap: wrap; }
-  .bd-toolbar:has(.bd-list-shows) .bd-bar-l { flex-wrap: wrap; }
+  /* Five view tabs and four list tabs outgrow a phone: the label and its options wrap as one row. */
+  .bd-toolbar:has(.bd-list-shows) .bd-bar-l { flex: 1 1 100%; flex-wrap: wrap; }
   .bd-seg.bd-list-shows button { padding: 0 .5rem; }
   .bd-seg.bd-list-shows button span { display: none; }
   .bd-seg.bd-list-shows button svg { width: 15px; height: 15px; }
