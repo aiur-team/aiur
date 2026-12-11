@@ -3,9 +3,11 @@ import { readFile } from 'node:fs/promises'
 import AxeBuilder from '@axe-core/playwright'
 import { openFixture } from './support/browser-helpers.mjs'
 import { dashboardCredentials } from './support/layout-worker.mjs'
+import { exposeBuildHomeModules, buildHomeModulesReady } from './support/build-home-modules.mjs'
 
 test.use({ httpCredentials: dashboardCredentials, timezoneId: 'America/Los_Angeles' })
 test.beforeEach(async ({ page }, info) => {
+  await exposeBuildHomeModules(page)
   const root = info.project.metadata.bandAssetRoot
   if (root) await page.route('**/build-home/*.js', async route => {
     const file = new URL(route.request().url()).pathname.split('/').at(-1)
@@ -17,7 +19,8 @@ async function open(page, dataset = 'live', query = '') {
   await page.goto('/build-fixture/' + dataset + query)
   await expect(page.locator('#build-root')).toHaveAttribute('data-build-generation', /\d+/, { timeout: 10000 })
   await expect(page.locator('.bd-now-h > b')).toHaveText('Live')
-  await page.evaluate(async () => { window.m = await import('/build-home/state.js'); window.band = await import('/build-home/band.js') })
+  await buildHomeModulesReady(page)
+  await page.evaluate(() => { window.m = window.bh.state; window.band = window.bh.band })
 }
 async function settle(page) { for (let i = 0; i < 64; i++) await page.clock.runFor(16) }
 
@@ -62,8 +65,8 @@ test('retained agents after a first-read timeout stay visible with their observa
   await open(page, 'live')
   expect((await page.request.get('/build-control/diff?name=agents-stale')).ok()).toBe(true)
   await expect.poll(() => page.evaluate(() => m.ctx.D.sources.agents.state)).toBe('stale')
-  await page.evaluate(async () => {
-    const { setNow } = await import('/build-home/clock.js'), { renderBand } = await import('/build-home/band.js')
+  await page.evaluate(() => {
+    const { setNow } = window.bh.clock, { renderBand } = window.bh.band
     setNow(1791407430000)
     renderBand()
   })
@@ -73,8 +76,8 @@ test('retained agents after a first-read timeout stay visible with their observa
 })
 test('unavailable band rows without a rendered card element are skipped during relayout', async ({ page }) => {
   await open(page, 'now0')
-  await page.evaluate(async () => {
-    const { place } = await import('/build-home/render.js')
+  await page.evaluate(() => {
+    const { place } = window.bh.render
     place(undefined, { sec: 'now', key: 'b0', y: 0, h: 20 })
   })
 })
@@ -161,8 +164,8 @@ test('tall fleet, paging and scrollbar drag suppress snapping', async ({ page })
   expect(await page.evaluate(() => m.ctx.vp.scrollTop)).toBe(before - 100)
   await open(page); await settle(page)
   for (const mode of ['paging', 'drag']) {
-    const result = await page.evaluate(async mode => {
-      if (mode === 'paging') (await import('/build-home/history.js')).H.state = 'loading'
+    const result = await page.evaluate(mode => {
+      if (mode === 'paging') window.bh.history.H.state = 'loading'
       else document.querySelector('#bd-sb').classList.add('drag')
       m.ctx.vp.scrollTop -= 100; return m.ctx.vp.scrollTop
     }, mode)
@@ -221,7 +224,7 @@ test('destroy cancels band frames, settle locks and clock ticks; remount resets 
   expect(await page.evaluate(() => ({ writes: old.writes, text: old.time.textContent, disposed: m.ctx.life.disposed }))).toEqual(stopped)
   await open(page); await expect(page.locator('.bd-now-h > b')).toHaveText('Live')
   await settle(page)
-  expect(await page.evaluate(async () => (await import('/build-home/state.js')).ctx.isScrolling())).toBe(false)
+  expect(await page.evaluate(() => window.bh.state.ctx.isScrolling())).toBe(false)
 })
 for (const theme of ['dark', 'light']) test(`normal and minimized band pass axe: ${theme}`, async ({ page }) => {
   await page.emulateMedia({ colorScheme: theme }); await open(page)
@@ -312,9 +315,9 @@ test('future guard: added agents stay pinned at the bottom without a new scroll 
 // Before the first snapshot renderBand is guarded by ctx.D; B3 mutates the null-clock presenter separately.
 test('future guard: a mounted hook awaiting its first snapshot never presents midnight', async ({ page }) => {
   await openFixture(page)
-  const state = await page.evaluate(async () => {
-    const { createBuildHomeHook } = await import('/build-home/hook.js')
-    const { ctx } = await import('/build-home/state.js'), clock = await import('/build-home/clock.js')
+  const state = await page.evaluate(() => {
+    const { createBuildHomeHook } = window.bh.hook
+    const { ctx } = window.bh.state, clock = window.bh.clock
     document.body.innerHTML = '<main id="build-root" class="bd-root">' + ['bd-usage', 'bd-offline', 'bd-fh', 'bd-tools-l', 'bd-filters', 'bd-tools', 'bd-vp', 'bd-sb', 'bd-tree', 'bd-status'].map(id => `<div id="${id}">${id === 'bd-sb' ? '<i></i>' : ''}</div>`).join('') + '<div id="tk-backdrop"><div id="tk-modal"><header id="tk-head"></header><div id="tk-body"></div></div></div></main>'
     const hook = Object.assign(createBuildHomeHook(), { el: document.querySelector('#build-root'), handleEvent() {}, pushEvent: () => new Promise(() => {}) })
     hook.mounted()
