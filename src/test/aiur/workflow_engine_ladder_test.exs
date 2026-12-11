@@ -111,6 +111,9 @@ defmodule Aiur.WorkflowEngineLadderTest do
              "earlier_rounds" => [%{"round" => 1, "status" => "completed", "output" => %{"artifact" => "mock-v1"}}]
            } = mock2 = current(saved, "mock")
 
+    # The instance list names the send-back source, so the Build view can draw its return arrow (#8852).
+    assert %{"current" => [%{"stage" => "mock", "round" => 2, "returned_from" => "prototype_review"}]} = cli_instance("801")
+
     refute saved["current"]["prototype"]
     assert attempt(saved, prototype["id"])["output"] == %{"artifact" => "prototype-v1"}
 

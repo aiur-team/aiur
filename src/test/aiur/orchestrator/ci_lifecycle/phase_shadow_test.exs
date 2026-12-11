@@ -88,7 +88,7 @@ defmodule Aiur.Orchestrator.CiLifecycle.PhaseShadowTest do
       {:ok, ref: ref}
     end
 
-    test "reports match and mismatch without changing state", %{ref: ref} do
+    test "reports match and mismatch", %{ref: ref} do
       issues = %{
         "1" => %Issue{id: "1", identifier: "1", state: "ci-wait"},
         "2" => %Issue{id: "2", identifier: "2", state: "human-review"}
@@ -99,6 +99,27 @@ defmodule Aiur.Orchestrator.CiLifecycle.PhaseShadowTest do
       assert PhaseShadow.observe(:state, results, issues) == :state
       assert_received {^ref, %{count: 1}, %{label: "ci-wait", derived: "ci-wait", match?: true}}
       assert_received {^ref, %{count: 1}, %{label: "human-review", derived: "rework", match?: false}}
+    end
+
+    test "marks a mismatch persistent only when the previous poll saw the same issue, head, label and phase", %{ref: ref} do
+      issues = %{"1" => %Issue{id: "1", state: "human-review"}, "2" => %Issue{id: "2", state: "ci-wait"}}
+      red = fn target -> %{result(:failed, nil) | target: target} end
+
+      # Poll 1: both disagree for the first time.
+      state = PhaseShadow.observe(%{ci_lifecycle: %{}}, [red.("1"), red.("2")], issues)
+      assert_received {^ref, _, %{label: "human-review", match?: false, persistent?: false}}
+      assert_received {^ref, _, %{label: "ci-wait", match?: false, persistent?: false}}
+
+      # Poll 2: #1 is unchanged; #2 has a new head, so its mismatch is new again.
+      state = PhaseShadow.observe(state, [red.("1"), %{red.("2") | head_sha: "def456"}], issues)
+      assert_received {^ref, _, %{label: "human-review", match?: false, persistent?: true}}
+      assert_received {^ref, _, %{label: "ci-wait", match?: false, persistent?: false}}
+
+      # Poll 3: the label caught up for #1, so a later disagreement starts over.
+      state = PhaseShadow.observe(state, [red.("1")], %{"1" => %Issue{id: "1", state: "rework"}})
+      assert_received {^ref, _, %{label: "rework", match?: true}}
+      PhaseShadow.observe(state, [red.("1")], issues)
+      assert_received {^ref, _, %{label: "human-review", match?: false, persistent?: false}}
     end
 
     test "skips issues outside the pull-request phases and results it cannot derive", %{ref: ref} do

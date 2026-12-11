@@ -174,7 +174,6 @@ defmodule Aiur.GitHub.BudgetBrokerTest do
     """
 
     lock = Port.open({:spawn_executable, System.find_executable("python3")}, [:binary, :exit_status, args: ["-c", script, Path.join(root, "budget.sqlite3")]])
-    on_exit(fn -> if Port.info(lock), do: Port.close(lock) end)
 
     receive do
       {^lock, {:data, "locked\n"}} -> :ok

@@ -133,8 +133,7 @@ defmodule Aiur.BuildQueue.AttentionTest do
 
   test "ledger failure keeps an un-emitted durable latch for the next reconcile" do
     path = AlertLedger.path()
-    File.rm!(path)
-    File.mkdir_p!(path)
+    replace_ledger_with_directory!(path)
     assert {:error, _} = Attention.open(:prerequisite_failed, "12", @payload)
     assert {:ok, %{latches: [%Latch{emitted?: false}]}} = Store.load()
     refute_received {:event, %{topic: @topic}}
@@ -178,8 +177,7 @@ defmodule Aiur.BuildQueue.AttentionTest do
     assert :ok = Attention.open(:prerequisite_failed, "12", @payload)
     path = AlertLedger.path()
     bytes = File.read!(path)
-    File.rm!(path)
-    File.mkdir!(path)
+    replace_ledger_with_directory!(path)
     assert {:error, _} = Attention.resolve(:prerequisite_failed, "12")
     assert {:ok, %{latches: [%Latch{emitted?: true}]}} = Store.load()
     File.rmdir!(path)
@@ -251,6 +249,18 @@ defmodule Aiur.BuildQueue.AttentionTest do
     assert :ok = Attention.resolve(:inputs_unavailable, nil)
     assert :ok = Attention.resolve(:inputs_unavailable, nil)
     assert length(alerts(topic <> ".resolved")) == 1
+  end
+
+  # #4320: background alerts append to this VM-global ledger, and any `AlertLedger.path/0`
+  # call re-creates a missing file; hold both locks so neither lands between rm and mkdir.
+  defp replace_ledger_with_directory!(path) do
+    :ok =
+      :global.trans({{Aiur.LaunchStateAdoption, :file, path}, self()}, fn ->
+        AlertLedger.with_lock([], fn ->
+          File.rm!(path)
+          File.mkdir!(path)
+        end)
+      end)
   end
 
   defp alerts(topic), do: AlertLedger.read(AlertLedger.path()) |> Enum.filter(&(&1["topic"] == topic))

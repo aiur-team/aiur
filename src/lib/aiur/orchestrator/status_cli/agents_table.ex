@@ -180,6 +180,10 @@ defmodule Aiur.Orchestrator.StatusCLI.AgentsTable do
         "startup failed: {:port_exit, " <> _ = error ->
           if String.match?(error, ~r/^startup failed: \{:port_exit, \d+\}$/), do: error, else: "previous worker failure"
 
+        # A capacity backoff is not a worker failure (#2945): name the cause.
+        "no available orchestrator slots" = error ->
+          "waiting for capacity: " <> error
+
         _ ->
           "previous worker failure"
       end
