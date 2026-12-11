@@ -12,7 +12,6 @@ Aiur.Core.AgentRunnerPauseTest	agent runner interrupts an active turn and waits 
 Aiur.ExecutorAttention.CLITest	executor-wait renders initial sync only on backfilled wakes	#8280	2026-12-23
 Aiur.Gateway.DiscoveryHttpTest	http_get keeps a disabled hello (404) apart from a garbage or failing one	#7941	2026-11-23
 Aiur.Gateway.SnapshotTransportTest	authenticates a conditional snapshot pull and discards a different gateway identity	#8895	2026-12-24
-Aiur.GitHub.Budget.LedgerAndCeilingsTest	warn_metering_unavailable/0 stays silent when the broker can run	#7550	2026-11-20
 Aiur.GitHub.Quota.RefreshAndAnonymousTest	*	#8419	2026-12-15
 Aiur.GitHub.ResourceStore.MergeTest	merging into a held body concurrent merges lose nothing and the body never goes backwards	#6609	2026-11-10
 Aiur.Opencode.SlotSupervisorTest	acquire_slot_or_grow/0 with a consumed slot delegates growth to the globally registered slot policy	#7848	2026-11-22
