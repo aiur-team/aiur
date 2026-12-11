@@ -57,6 +57,21 @@ class RelayIOTest(unittest.TestCase):
         self.send(client, op='stdin', line='cannot persist\n')
         self.assert_io_failure_stops(client, stream, metadata)
 
+    def test_write_to_closed_provider_stdin_keeps_controller_for_exit_status(self):
+        # Same pipe state as a provider that exited but is not reaped yet (#6212).
+        self.start("import os, time\nos.close(0)\nprint('ready', flush=True)\ntime.sleep(30)")
+        client, stream, _ = self.connect(1)
+        self.assertEqual(self.read_frame(client, stream)['line'], 'ready')
+        self.send(client, op='stdin', line='first\n')
+        self.send(client, op='stdin', line='second\n')
+        self.assertEqual(self.read(stream), {'op': 'error', 'error': 'provider_exited'})
+        self.send(client, op='signal', name='TERM')
+        replies = []
+        while (reply := self.read(stream))['op'] != 'exit':
+            replies.append(reply)
+        self.assertEqual(reply['status'], 143)
+        self.assertTrue(all(r == {'op': 'error', 'error': 'provider_exited'} for r in replies), replies)
+
     def test_stderr_is_delivered_and_journaled_once_without_duplicate_log(self):
         self.start("import os\nos.write(2, b'diagnostic\\nlatest\\n')")
         self.wait(lambda: json.loads((self.directory / 'relay.json').read_text())['exit_status'] == 0)

@@ -106,7 +106,7 @@ defmodule Aiur.AiurSkillSurfaceTest do
 
     assert routed ==
              Enum.sort(
-               ~w(references/executor.md references/run-contract.md references/monitoring.md references/command-decisions.md references/meta-analysis.md references/driving.md references/review-and-merge.md)
+               ~w(references/executor.md references/run-contract.md references/monitoring.md references/command-decisions.md references/meta-analysis.md references/driving.md references/review-and-merge.md references/gateways.md)
              )
 
     for path <- routed do
