@@ -18,10 +18,12 @@ def main():
         if dirty:
             print('structural gate: commit all changes before running', file=sys.stderr)
             return 1
+        # Measure the PR's own change set: a newer base must not turn its unrelated shrinkage into PR growth.
+        base = subprocess.check_output(['git', '-C', str(root), 'merge-base', args.base, 'HEAD'], text=True).strip()
         commands = [
-            [sys.executable, 'scripts/check-file-size.py', '--base', args.base],
+            [sys.executable, 'scripts/check-file-size.py', '--base', base],
             ['node', 'scripts/check-docs-prose.mjs'],
-            [sys.executable, '-B', 'scripts/check-components.py', '--require-elixir', '--growth-base', args.base],
+            [sys.executable, '-B', 'scripts/check-components.py', '--require-elixir', '--growth-base', base],
             [sys.executable, 'scripts/check-bare-assert-receive.py'],
             ['mix', 'format', '--check-formatted'],
             ['bash', '../scripts/with-test-environment.sh', 'mix', 'test', '--max-cases', '4', 'test/aiur/orchestrator/state_owners_test.exs'],

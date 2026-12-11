@@ -61,8 +61,7 @@ defmodule Aiur.Workspace.RestackGit do
 
   defp execute(port, pid, args, lease) do
     deadline = System.monotonic_time(:millisecond) + if(hd(args) in ["fetch", "push"], do: 30_000, else: 5_000)
-    owner = self()
-    watcher = if is_nil(lease), do: spawn(fn -> watch_owner(owner, pid) end)
+    watcher = if is_nil(lease), do: ProcessTree.kill_group_on_owner_exit(self(), pid)
 
     try do
       result = collect(port, pid, deadline, [])
@@ -89,15 +88,6 @@ defmodule Aiur.Workspace.RestackGit do
     Enum.find(candidates, fn path ->
       is_binary(path) and not String.contains?(path, ["/.aiur/bin/", "/github-budget/bin/", "/.aiur-runtime/bin/"]) and File.regular?(path)
     end)
-  end
-
-  defp watch_owner(owner, pid) do
-    ref = Process.monitor(owner)
-
-    receive do
-      :finished -> Process.demonitor(ref, [:flush])
-      {:DOWN, ^ref, :process, ^owner, _reason} -> ProcessTree.graceful_kill_process_group(pid)
-    end
   end
 
   defp collect(port, pid, deadline, chunks) do

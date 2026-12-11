@@ -253,6 +253,40 @@ create_lock_holder_alive() {
   [ -z "$holder_start" ] || [ -z "$live_start" ] || [ "$holder_start" = "$live_start" ]
 }
 
+# One create at a time per repository (#4193), and prune waits for it too
+# (#2741): `worktree prune` treats a half-initialized worktree as disposable.
+# Sets $create_lock; the caller's EXIT trap must remove it.
+take_create_lock() {
+  repo_root=$1
+  # `git worktree add` writes .git/worktrees/<id>/commondir non-atomically,
+  # and both `fetch` into a branch and `worktree add` read every registered
+  # worktree's commondir, so a concurrent create dies with "failed to read
+  # .../commondir".
+  # The holder records its pid and start time so a create killed with SIGKILL
+  # does not wedge the repository: a waiter that finds the holder dead takes
+  # the lock over. A live holder is still waited on for up to 300s.
+  # ponytail: a kill between mkdir and the owner write (or while holding the
+  # .reclaim mutex) is not reclaimed; later creates time out loudly instead.
+  create_lock=$(git -C "$repo_root" rev-parse --path-format=absolute --git-common-dir)/agent-worktree-create.lock
+  lock_ticks=0
+  until mkdir "$create_lock" 2>/dev/null; do
+    # Only one waiter may reclaim, and it re-checks under the mutex so it
+    # cannot delete a lock another waiter has just taken.
+    if ! create_lock_holder_alive "$create_lock" && mkdir "$create_lock.reclaim" 2>/dev/null; then
+      create_lock_holder_alive "$create_lock" || rm -rf "$create_lock"
+      rmdir "$create_lock.reclaim"
+      continue
+    fi
+    lock_ticks=$((lock_ticks + 1))
+    if [ "$lock_ticks" -gt 3000 ]; then
+      printf 'agent-worktree: timed out waiting for another create; if none is running, remove %s\n' "$create_lock" >&2
+      exit 1
+    fi
+    sleep 0.1
+  done
+  printf '%s\n%s\n' "$$" "$(process_start "$$")" > "$create_lock/owner"
+}
+
 create_worktree() {
   repo_root=$1
   pr_number=$2
@@ -278,33 +312,7 @@ create_worktree() {
     exit 64
   fi
 
-  # One create at a time per repository (#4193). `git worktree add` writes
-  # .git/worktrees/<id>/commondir non-atomically, and both `fetch` into a
-  # branch and `worktree add` read every registered worktree's commondir, so a
-  # concurrent create dies with "failed to read .../commondir".
-  # The holder records its pid and start time so a create killed with SIGKILL
-  # does not wedge the repository: a waiter that finds the holder dead takes
-  # the lock over. A live holder is still waited on for up to 300s.
-  # ponytail: a kill between mkdir and the owner write (or while holding the
-  # .reclaim mutex) is not reclaimed; later creates time out loudly instead.
-  create_lock=$(git -C "$repo_root" rev-parse --path-format=absolute --git-common-dir)/agent-worktree-create.lock
-  lock_ticks=0
-  until mkdir "$create_lock" 2>/dev/null; do
-    # Only one waiter may reclaim, and it re-checks under the mutex so it
-    # cannot delete a lock another waiter has just taken.
-    if ! create_lock_holder_alive "$create_lock" && mkdir "$create_lock.reclaim" 2>/dev/null; then
-      create_lock_holder_alive "$create_lock" || rm -rf "$create_lock"
-      rmdir "$create_lock.reclaim"
-      continue
-    fi
-    lock_ticks=$((lock_ticks + 1))
-    if [ "$lock_ticks" -gt 3000 ]; then
-      printf 'agent-worktree: timed out waiting for another create; if none is running, remove %s\n' "$create_lock" >&2
-      exit 1
-    fi
-    sleep 0.1
-  done
-  printf '%s\n%s\n' "$$" "$(process_start "$$")" > "$create_lock/owner"
+  take_create_lock "$repo_root"
   trap 'rm -rf "$create_lock"' EXIT
   trap 'exit 129' HUP INT TERM
 
@@ -328,12 +336,18 @@ prune_worktrees() {
   repo_root=$1
   base_ref=$2
 
+  # Hold the create lock so neither prune below can remove a worktree that a
+  # concurrent create has registered but not yet initialized.
+  tmp_list=
+  take_create_lock "$repo_root"
+  trap 'rm -f "$tmp_list"; rm -rf "$create_lock"' EXIT
+  trap 'exit 129' HUP INT TERM
+
   # Let git drop entries whose worktree directory is already gone, so a real
   # collision is not hidden behind a pile of stale registrations.
   git -C "$repo_root" worktree prune 2>/dev/null || true
 
   tmp_list=$(mktemp "${TMPDIR:-/tmp}/agent-worktree-list.XXXXXX") || exit 1
-  trap 'rm -f "$tmp_list"' EXIT HUP INT TERM
 
   # Collect non-main worktrees (path + branch). The main checkout is always
   # the first porcelain block; it must never be pruned - the `first` flag drops

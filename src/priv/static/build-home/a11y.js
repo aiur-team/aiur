@@ -2,6 +2,7 @@ import { S, ctx, fx, onReset } from './state.js';
 import { agentText } from './agents.js';
 import { stText } from './list.js';
 import { isUnfiled, refText, refTitle } from './unfiled.js';
+import { stageText } from './workflow.js';
 
 let announceTimer = null;
 let pendingAnnouncements = new Map();
@@ -32,6 +33,7 @@ export function cardLabel(ticket, data, element) {
   const children = Object.hasOwn(data?.children ?? {}, ticket.id) && Array.isArray(data.children[ticket.id])
     ? 'unblocks ' + data.children[ticket.id].length : 'unblock count unknown';
   parts.push(dependencies + ', ' + children);
+  parts.push(stageText(ticket.id));
   if (element?.classList.contains('ghost')) parts.push('outside feature');
   if (element?.classList.contains('also')) parts.push('also affects');
   if (element?.classList.contains('dim')) parts.push('dimmed by filter');
@@ -80,7 +82,7 @@ function visibleOrder(order) {
 }
 
 export function syncRoving() {
-  if (!ctx.a11y || !ctx.L || S.view === 'list') return;
+  if (!ctx.a11y || !ctx.L || S.view === 'list' || S.view === 'kanban') return;
   const order = readingOrder();
   const ids = new Set(order.map(item => item.t.id));
   const focused = document.activeElement?.closest?.('.bd-card')?.dataset.id ?? null;

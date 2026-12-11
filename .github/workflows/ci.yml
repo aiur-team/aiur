@@ -196,6 +196,8 @@ jobs:
           # Put per-test SQLite state in private runner temp, avoiding quota-mounted
           # /tmp; df free space does not reflect EDQUOT limits.
           TMPDIR: ${{ runner.temp }}
+          # Crash reports never reach the job log (LogFile drops the console handler); the evidence upload keeps them.
+          AIUR_TEST_CRASH_LOG: ${{ runner.temp }}/shard-evidence/crash-reports.log
         # Keep the step timeout and file-backed log so failure evidence survives runner loss.
         run: AIUR_LIFECYCLE_LEAK_GUARD_MODE=report AIUR_LIFECYCLE_LEAK_REPORT="$RUNNER_TEMP/lifecycle-leaks-${{ matrix.partition }}.txt" bash ../scripts/run-coverage-partition.sh "$RUNNER_TEMP/coverage-partition-${{ matrix.partition }}.log" "$RUNNER_TEMP/shard-evidence/coverage-file-times.tsv" "$RUNNER_TEMP/coverage-partition-${{ matrix.partition }}.status"
       - name: Report shard composition
