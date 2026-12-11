@@ -37,6 +37,35 @@ defmodule Aiur.Opencode.ChatCompletions.DeltaRenderer do
 
   def transcript_delta(_event, _last_role), do: :drop
 
+  @doc """
+  Records streamed assistant deltas per message id and turns the matching
+  completed snapshot into a `stream_body` remainder, so a backend that streams
+  deltas and then the full text (Codex) renders the message once (#2857).
+  A completion with no preceding deltas, or one that already carries
+  `stream_body`, passes through unchanged.
+  """
+  @spec track_stream(map(), %{optional(String.t()) => String.t()}) :: {map(), map()}
+  def track_stream(%{kind: :assistant_delta, msg_id: id, body: body} = event, streamed) when is_binary(id) and is_binary(body),
+    do: {event, Map.update(streamed, id, body, &(&1 <> body))}
+
+  def track_stream(%{role: :assistant, msg_id: id, body: body} = event, streamed) when is_binary(id) and is_binary(body) do
+    case Map.pop(streamed, id) do
+      {sent, streamed} when is_binary(sent) and not is_map_key(event, :stream_body) ->
+        {Map.put(event, :stream_body, stream_remainder(body, sent)), streamed}
+
+      {_sent, streamed} ->
+        {event, streamed}
+    end
+  end
+
+  def track_stream(event, streamed), do: {event, streamed}
+
+  defp stream_remainder(body, sent) do
+    if String.starts_with?(body, sent),
+      do: binary_part(body, byte_size(sent), byte_size(body) - byte_size(sent)),
+      else: "\n\n" <> body
+  end
+
   # Format a transcript event's body as a chat-completion delta. The
   # SQL part written by SessionWriter is authoritative; this is the
   # live-stream summary. Public so tests can exercise it without going
