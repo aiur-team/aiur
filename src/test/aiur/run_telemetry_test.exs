@@ -29,15 +29,35 @@ defmodule Aiur.RunTelemetryTest do
   end
 
   test "boot state initializes lazily and invalid facade inputs remain no-ops" do
-    boot_state_key = {RunTelemetry, :boot_state}
-    :persistent_term.erase(boot_state_key)
-    on_exit(&RunTelemetry.start_boot/0)
+    script = """
+    alias Aiur.RunTelemetry
+    :persistent_term.erase({RunTelemetry, :boot_state})
+    true = is_binary(RunTelemetry.boot_id())
+    %DateTime{} = RunTelemetry.boot_started_at()
+    IO.puts("ready")
+    IO.gets("")
+    1 = RunTelemetry.next_sequence()
+    :ok = RunTelemetry.record(123, :invalid, :invalid)
+    :ok = RunTelemetry.record_batch(:invalid, :invalid)
+    """
 
-    assert is_binary(RunTelemetry.boot_id())
-    assert %DateTime{} = RunTelemetry.boot_started_at()
-    assert RunTelemetry.next_sequence() == 1
-    assert :ok = RunTelemetry.record(123, :invalid, :invalid)
-    assert :ok = RunTelemetry.record_batch(:invalid, :invalid)
+    ebin = RunTelemetry |> :code.which() |> Path.dirname()
+
+    port =
+      Port.open({:spawn_executable, System.find_executable("elixir")}, [
+        :binary,
+        :exit_status,
+        :stderr_to_stdout,
+        {:line, 4096},
+        {:args, ["--erl", "+S 2:2", "-pa", ebin, "-e", script]}
+      ])
+
+    on_exit(fn -> if Port.info(port), do: Port.close(port) end)
+
+    assert_receive {^port, {:data, {:eol, "ready"}}}, 10_000
+    Task.async(&RunTelemetry.next_sequence/0) |> Task.await()
+    assert Port.command(port, "continue\n")
+    assert_receive {^port, {:exit_status, 0}}, 10_000
   end
 
   test "boot_id/0 observes a simulated reboot immediately without a separate start_boot/0 call" do
