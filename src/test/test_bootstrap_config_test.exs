@@ -25,6 +25,7 @@ defmodule Aiur.TestBootstrapConfigTest do
              ~r/^aiur-test-logs-\d+-#{System.pid()}-ns-(\d+|unknown)-\d+$/,
              Path.basename(config[:aiur][:test_state_root])
            )
+
     assert config[:aiur][:test_state_root] != next_config[:aiur][:test_state_root]
     on_exit(fn -> Aiur.TestCleanup.rm_rf!(next_config[:aiur][:test_state_root]) end)
 
