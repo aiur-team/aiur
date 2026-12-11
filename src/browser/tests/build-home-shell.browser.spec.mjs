@@ -2,7 +2,8 @@
 import { expect, test } from '@playwright/test'
 import { dashboardCredentials } from './support/layout-worker.mjs'
 import { exposeBuildHomeModules, buildHomeModulesReady } from './support/build-home-modules.mjs'
-test.beforeEach(({ page }) => exposeBuildHomeModules(page))
+// @hook-load tests time hook.js themselves; window.bh would request it early.
+test.beforeEach(({ page }, info) => info.tags.includes('@hook-load') || exposeBuildHomeModules(page))
 
 // Shell lifecycle cases share one live fixture to verify transitions across mounts.
 const pageErrors = new WeakMap()
@@ -324,7 +325,7 @@ test('B13 version mismatch reloads only once', async ({ page }) => {
   await expect(page.locator('.bd-loading')).toHaveText('Build timeline unavailable · page out of date, reload')
 })
 
-test('B14 missing host fails loudly without throwing', async ({ page }) => {
+test('B14 missing host fails loudly without throwing', { tag: '@hook-load' }, async ({ page }) => {
   const errors = []; page.on('console', msg => { if (msg.type() === 'error') errors.push(msg.text()) })
   let release; const gate = new Promise(resolve => { release = resolve })
   await page.route('**/build-home/hook.js', async route => { await gate; await route.continue() })
