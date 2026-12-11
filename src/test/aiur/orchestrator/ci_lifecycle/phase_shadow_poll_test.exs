@@ -61,6 +61,7 @@ defmodule Aiur.Orchestrator.CiLifecycle.PhaseShadowPollTest do
 
   test "an empty target poll breaks mismatch persistence" do
     issue = %Issue{id: "8626", identifier: "8626", state: "ci-wait", title: "Queued"}
+
     result = %{
       target: "8626",
       decision: :passed,
@@ -72,6 +73,7 @@ defmodule Aiur.Orchestrator.CiLifecycle.PhaseShadowPollTest do
       auto_merge_request: nil,
       merge_queue_entry: nil
     }
+
     issues = %{"8626" => issue}
     state = PhaseShadow.observe(empty_orchestrator_state(), [result], issues)
     assert_received {:phase_shadow, %{match?: false, persistent?: false}}
