@@ -18,6 +18,10 @@ defmodule Aiur.TestGit do
   @spec executable() :: String.t()
   def executable, do: System.get_env("AIUR_REAL_GIT") || System.find_executable("git")
 
+  @doc "Git configuration isolation for tests that launch git through a wrapper."
+  @spec isolated_env() :: [{String.t(), String.t()}]
+  def isolated_env, do: @env
+
   @doc "Runs isolated git with `args`, returning `{output, status}` with stderr merged."
   @spec cmd([String.t()], keyword()) :: {String.t(), non_neg_integer()}
   def cmd(args, opts \\ []) do
