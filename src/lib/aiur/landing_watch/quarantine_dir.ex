@@ -42,12 +42,7 @@ defmodule Aiur.LandingWatch.QuarantineDir do
       {:ok, listing} when is_list(listing) ->
         listing
         |> Enum.filter(&(is_binary(&1["path"]) and list_file?(&1["path"])))
-        |> Enum.reduce_while({:ok, ""}, fn %{"path" => path}, {:ok, acc} ->
-          case read.(path) do
-            {:ok, contents} -> {:cont, {:ok, acc <> String.trim_trailing(contents, "\n") <> "\n"}}
-            {:error, _} = error -> {:halt, error}
-          end
-        end)
+        |> Enum.reduce_while({:ok, ""}, &append_file(&1, &2, read))
 
       {:ok, _} ->
         {:error, :invalid_quarantine_list}
@@ -57,6 +52,13 @@ defmodule Aiur.LandingWatch.QuarantineDir do
 
       {:error, _} = error ->
         error
+    end
+  end
+
+  defp append_file(%{"path" => path}, {:ok, acc}, read) do
+    case read.(path) do
+      {:ok, contents} -> {:cont, {:ok, acc <> String.trim_trailing(contents, "\n") <> "\n"}}
+      {:error, _} = error -> {:halt, error}
     end
   end
 end

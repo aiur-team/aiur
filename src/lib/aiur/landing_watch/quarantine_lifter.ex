@@ -84,12 +84,18 @@ defmodule Aiur.LandingWatch.QuarantineLifter do
         fun.(opts)
 
       _ ->
-        with {:ok, context} <- context(hd(@list_paths), opts) do
-          QuarantineDir.read(fn -> list_dir(context, opts) end, fn path ->
-            with {:ok, contents, _sha} <- get_contents(%{context | path: path}, opts), do: {:ok, contents}
-          end)
-        end
+        read_test_list(opts)
     end
+  end
+
+  defp read_test_list(opts) do
+    with {:ok, context} <- context(hd(@list_paths), opts) do
+      QuarantineDir.read(fn -> list_dir(context, opts) end, &file_text(context, &1, opts))
+    end
+  end
+
+  defp file_text(context, path, opts) do
+    with {:ok, contents, _sha} <- get_contents(%{context | path: path}, opts), do: {:ok, contents}
   end
 
   defp expire_entry(entry, runs, opts) do

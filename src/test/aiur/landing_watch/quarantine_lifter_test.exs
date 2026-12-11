@@ -424,17 +424,22 @@ defmodule Aiur.LandingWatch.QuarantineLifterTest do
   # `contents` is the whole list; each ticket's rows are served as that ticket's file.
   defp serve(method, @contents <> rest, dir, contents) do
     [path | ref] = String.split(rest, "?ref=", parts: 2)
-    file? = Path.dirname(path) == dir
-
-    cond do
-      method == :get and path == dir and ref == ["main"] -> {:ok, %{status: 200, body: Enum.map(tickets(contents), &%{"name" => "#{&1}.txt", "path" => "#{dir}/#{&1}.txt"})}}
-      method == :get and file? and ref == ["main"] -> ticket_file(contents, Path.basename(path, ".txt"))
-      method == :delete and file? -> {:ok, %{status: 200, body: %{}}}
-      true -> nil
-    end
+    serve_path(method, path, ref, dir, contents)
   end
 
   defp serve(_method, _url, _dir, _contents), do: nil
+
+  defp serve_path(:get, dir, ["main"], dir, contents),
+    do: {:ok, %{status: 200, body: Enum.map(tickets(contents), &%{"name" => "#{&1}.txt", "path" => "#{dir}/#{&1}.txt"})}}
+
+  defp serve_path(method, path, ref, dir, contents) do
+    cond do
+      Path.dirname(path) != dir -> nil
+      method == :get and ref == ["main"] -> ticket_file(contents, Path.basename(path, ".txt"))
+      method == :delete -> {:ok, %{status: 200, body: %{}}}
+      true -> nil
+    end
+  end
 
   defp tickets(contents), do: for([_, n] <- Regex.scan(~r/\t#([0-9]+)(?:\t|$)/m, contents), uniq: true, do: n)
 

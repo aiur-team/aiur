@@ -17,19 +17,27 @@ defmodule Aiur.TestQuarantine do
     |> Path.join("*.txt")
     |> Path.wildcard()
     |> Enum.reduce_while({:ok, []}, fn path, {:ok, acc} ->
-      ticket = Path.basename(path, ".txt")
-
-      case read(path) do
-        {:ok, entries} ->
-          if Enum.all?(entries, &(String.trim_leading(&1.ticket, "#") == ticket)),
-            do: {:cont, {:ok, acc ++ entries}},
-            else: {:halt, {:error, {:ticket_does_not_match_file, path}}}
-
-        {:error, reason} ->
-          {:halt, {:error, {path, reason}}}
+      case read_ticket_file(path) do
+        {:ok, entries} -> {:cont, {:ok, acc ++ entries}}
+        {:error, _} = error -> {:halt, error}
       end
     end)
   end
+
+  defp read_ticket_file(path) do
+    ticket = Path.basename(path, ".txt")
+
+    with {:ok, entries} <- read(path) |> tag_error(path),
+         true <- Enum.all?(entries, &(String.trim_leading(&1.ticket, "#") == ticket)) do
+      {:ok, entries}
+    else
+      false -> {:error, {:ticket_does_not_match_file, path}}
+      {:error, _} = error -> error
+    end
+  end
+
+  defp tag_error({:error, reason}, path), do: {:error, {path, reason}}
+  defp tag_error(ok, _path), do: ok
 
   @spec parse(String.t()) :: {:ok, [entry()]} | {:error, term()}
   def parse(contents) when is_binary(contents) do
