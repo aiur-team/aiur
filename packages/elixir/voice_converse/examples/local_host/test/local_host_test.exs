@@ -146,7 +146,6 @@ defmodule LocalHostTest do
         ]
       )
 
-    on_exit(fn -> if Port.info(client), do: Port.close(client) end)
     receive_barrier({:fake_provider, :open_spec, spec})
     assert spec.context =~ "Building a telescope"
     assert spec.context =~ "Command data unavailable"
