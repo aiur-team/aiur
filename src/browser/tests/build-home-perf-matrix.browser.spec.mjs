@@ -2,6 +2,7 @@ import { test, expect } from '@playwright/test'
 import { readFile } from 'node:fs/promises'
 import path from 'node:path'
 import { dashboardCredentials } from './support/layout-worker.mjs'
+import { exposeBuildHomeModules, buildHomeModulesReady } from './support/build-home-modules.mjs'
 import { createReport } from '../scripts/build-home-perf-report.mjs'
 
 // Report mode for MP-E8-C12-T06: `npm run perf:build-home`. Measures every client metric in
@@ -48,6 +49,7 @@ async function session(browser, name, { palette } = {}) {
     if (palette) document.addEventListener('DOMContentLoaded', () => { document.documentElement.dataset.palette = palette })
   }, palette ?? null)
   const page = await context.newPage()
+  await exposeBuildHomeModules(page)
   const cdp = await context.newCDPSession(page)
   await cdp.send('Performance.enable')
   if (throttle) await cdp.send('Emulation.setCPUThrottlingRate', { rate: throttle })
@@ -76,7 +78,8 @@ function parse(payload) { try { return JSON.parse(String(payload)) } catch { ret
 
 async function load(page, dataset) {
   await page.goto(`/build-fixture/${dataset}`)
-  await expect.poll(() => page.evaluate(async () => (await import('/build-home/state.js')).ctx.D?.now.length > 0), { timeout: 60_000 }).toBe(true)
+  await buildHomeModulesReady(page)
+  await expect.poll(() => page.evaluate(() => window.bh.state.ctx.D?.now.length > 0), { timeout: 60_000 }).toBe(true)
 }
 
 const durations = (page, name, since = 0) => page.evaluate(({ name, since }) => performance.getEntriesByName('bd:' + name).filter(m => m.startTime >= since).map(m => m.duration), { name, since })
@@ -86,7 +89,7 @@ const last = values => { if (!values.length) throw new Error('no samples'); retu
 
 // rAF intervals over 60 scripted 300 px steps.
 const scrollFrames = page => page.evaluate(async () => {
-  const { ctx } = await import('/build-home/state.js')
+  const { ctx } = window.bh.state
   const gaps = []; let prev = performance.now()
   for (let i = 0; i < 60; i++) {
     ctx.vp.scrollTop += (i < 30 ? 300 : -300); ctx.vp.dispatchEvent(new Event('scroll'))
@@ -117,13 +120,13 @@ for (const name of ['D', 'P']) {
       let since = await now(page)
       await record('C2 scroll frame p95', name, 'C2', async () => ({ value: p95(await scrollFrames(page)), unit: 'ms' }))
       await record('C4 drawEdges p95', name, 'C4', async () => ({ value: p95(await durations(page, 'drawEdges', since)), unit: 'ms' }))
-      await record('C3 cards per fit (band)', name, 'C3', () => page.evaluate(async () => {
-        const { ctx } = await import('/build-home/state.js')
+      await record('C3 cards per fit (band)', name, 'C3', () => page.evaluate(() => {
+        const { ctx } = window.bh.state
         return { value: ctx.R.size / (Math.ceil(ctx.vp.clientHeight / ctx.L.pitch) * Math.max(1, ctx.cols.length)), unit: 'x' }
       }))
 
       const relayoutAt = days => page.evaluate(async days => {
-        const { ctx, fx } = await import('/build-home/state.js'), hist = await import('/build-home/history.js'), { histDays } = await import('/build-home/layout.js')
+        const { ctx, fx } = window.bh.state, hist = window.bh.history, { histDays } = window.bh.layout
         await hist.ensureDays(days)
         const start = performance.now(); fx.relayout(); fx.update()
         const [m] = performance.getEntriesByName('bd:relayout').filter(e => e.startTime >= start)
@@ -131,8 +134,8 @@ for (const name of ['D', 'P']) {
       }, days)
       await record('C5 relayout at 30 days', name, 'C5_30', () => relayoutAt(30))
       await record('C5 relayout at 90 days', name, 'C5_90', () => relayoutAt(90))
-      await record('C3 cards per fit (90 days)', name, 'C3', () => page.evaluate(async () => {
-        const { ctx, fx } = await import('/build-home/state.js')
+      await record('C3 cards per fit (90 days)', name, 'C3', () => page.evaluate(() => {
+        const { ctx, fx } = window.bh.state
         ctx.vp.scrollTop = Math.floor(ctx.vp.scrollHeight / 3); fx.update()
         return { value: ctx.R.size / (Math.ceil(ctx.vp.clientHeight / ctx.L.pitch) * Math.max(1, ctx.cols.length)), unit: 'x' }
       }))
@@ -146,7 +149,7 @@ for (const name of ['D', 'P']) {
         since = await now(page)
         // Pointer hover on rendered history cards; a scroll in between would suppress hover (the .scrolling guard).
         await page.evaluate(async () => {
-          const { S, ctx } = await import('/build-home/state.js')
+          const { S, ctx } = window.bh.state
           S.trees = true; ctx.content.classList.remove('scrolling')
           const cards = [...ctx.R.values()].filter(el => el.closest('#bd-sec-hist'))
           for (let i = 0; i < 20 && cards.length; i++) {
@@ -166,15 +169,15 @@ for (const name of ['D', 'P']) {
         await page.setViewportSize(base); await page.waitForTimeout(400)
         return { value: p95(await durations(page, 'applyCols', start)), unit: 'ms' }
       })
-      await record('C13 gantt relayout at 90 days', name, 'C13', () => page.evaluate(async () => {
-        const { fx } = await import('/build-home/state.js')
+      await record('C13 gantt relayout at 90 days', name, 'C13', () => page.evaluate(() => {
+        const { fx } = window.bh.state
         fx.setView('gantt'); const start = performance.now(); fx.relayout()
         const [m] = performance.getEntriesByName('bd:relayout').filter(e => e.startTime >= start)
         fx.setView('graph')
         return { value: m.duration, unit: 'ms' }
       }))
       await record('C5 relayout per 1,000 rows (all loaded)', name, null, () => page.evaluate(async () => {
-        const { ctx, fx } = await import('/build-home/state.js'), hist = await import('/build-home/history.js')
+        const { ctx, fx } = window.bh.state, hist = window.bh.history
         while (hist.H.more && await hist.loadEarlier(31));
         const start = performance.now(); fx.relayout()
         const [m] = performance.getEntriesByName('bd:relayout').filter(e => e.startTime >= start)
@@ -187,7 +190,7 @@ for (const name of ['D', 'P']) {
       await load(page, 'nq1000')
       await record('C9 list view, 1,000 not-queued rows', name, 'C9', async () => {
         since = await now(page)
-        await page.evaluate(async () => (await import('/build-home/state.js')).fx.setView('list'))
+        await page.evaluate(() => window.bh.state.fx.setView('list'))
         return { value: last(await durations(page, 'renderList', since)), unit: 'ms' }
       })
 
@@ -209,7 +212,7 @@ for (const name of ['D', 'P']) {
       const { page } = s
       await load(page, 'scale10k')
       await record('C12 span=30 fill', name, 'C12_ms', () => page.evaluate(async () => {
-        const { ctx } = await import('/build-home/state.js'), hist = await import('/build-home/history.js')
+        const { ctx } = window.bh.state, hist = window.bh.history
         let requests = 0; const push = ctx.push
         ctx.push = (event, payload) => { if (event === 'load-earlier') requests++; return push(event, payload) }
         const start = performance.now(); await hist.ensureDays(30)
@@ -221,7 +224,7 @@ for (const name of ['D', 'P']) {
       const before = await s.heap()
       await record('C7 heap growth, 20 modal cycles', name, 'C7_modal', async () => {
         for (let i = 0; i < 20; i++) await page.evaluate(async () => {
-          const { ctx } = await import('/build-home/state.js'), { openModal, closeModal } = await import('/build-home/modal/frame.js')
+          const { ctx } = window.bh.state, { openModal, closeModal } = window.bh.frame
           openModal(ctx.D.now[1] ?? ctx.D.now[0])
           for (let j = 0; j < 100 && !document.querySelector('#cv-log [data-k]'); j++) await new Promise(resolve => setTimeout(resolve, 20))
           closeModal()
@@ -231,7 +234,7 @@ for (const name of ['D', 'P']) {
 
       const modalStart = await s.heap()
       await record('C8 modal open to first entries (5,000-entry log)', name, 'C8_open', () => page.evaluate(async id => {
-        const { ctx } = await import('/build-home/state.js'), { openModal } = await import('/build-home/modal/frame.js')
+        const { ctx } = window.bh.state, { openModal } = window.bh.frame
         const start = performance.now(); openModal(ctx.D.byId[id])
         while (!document.querySelector('#cv-log [data-k]')) await new Promise(resolve => requestAnimationFrame(resolve))
         return { value: performance.now() - start, unit: 'ms' }

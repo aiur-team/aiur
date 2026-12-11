@@ -1,18 +1,21 @@
 import { test, expect } from '@playwright/test'
 import { measureBrowserWork, assertMeasurementBudget } from './support/measurements.mjs'
 import { dashboardCredentials } from './support/layout-worker.mjs'
+import { exposeBuildHomeModules, buildHomeModulesReady } from './support/build-home-modules.mjs'
 
 test.use({ httpCredentials: dashboardCredentials, timezoneId: 'America/Los_Angeles', viewport: { width: 1440, height: 900 } })
 test.beforeEach(async ({ page }) => {
+  await exposeBuildHomeModules(page)
   await page.goto('/build-fixture/live')
+  await buildHomeModulesReady(page)
   await expect(page.locator('#bd-content')).toHaveCount(1)
-  await page.evaluate(async () => {
-    window.st = await import('/build-home/state.js')
-    window.ren = await import('/build-home/render.js')
-    window.hist = await import('/build-home/history.js')
-    window.store = await import('/build-home/store.js')
-    window.hook = await import('/build-home/hook.js')
-    window.heads = await import('/build-home/render-heads.js')
+  await page.evaluate(() => {
+    window.st = window.bh.state
+    window.ren = window.bh.render
+    window.hist = window.bh.history
+    window.store = window.bh.store
+    window.hook = window.bh.hook
+    window.heads = window.bh.renderHeads
     window.ctx = st.ctx; window.S = st.S
     // Keep the paging trigger inactive until each case explicitly scrolls into it.
     ctx.vp.scrollTop = Math.min(ctx.vp.scrollHeight - ctx.vp.clientHeight, 800)
@@ -175,22 +178,22 @@ test('span ensures days via server days parameter; no board anchor is safe', asy
     await hist.loadEarlier() // Finish any initial page before measuring the helper's own requests.
     const push = ctx.push, requests = []
     ctx.push = (event, params) => { if (event === 'load-earlier') requests.push(params); return push(event, params) }
-    const days = (await import('/build-home/layout.js')).histDays(ctx.D.hist).length
+    const days = window.bh.layout.histDays(ctx.D.hist).length
     await hist.ensureDays(days + 2)
     ctx.content = null
-    return { requests, days: (await import('/build-home/layout.js')).histDays(ctx.D.hist).length, anchor: ren.takeAnchor(), restore: ren.restoreAnchor(null) }
+    return { requests, days: window.bh.layout.histDays(ctx.D.hist).length, anchor: ren.takeAnchor(), restore: ren.restoreAnchor(null) }
   })
   expect(result.requests[0].days).toBe(2); expect(result.days).toBeGreaterThanOrEqual(4); expect(result.anchor).toBeNull()
 })
 
 for (const kind of ['card', 'band']) test(`live move keeps ${kind} anchor and suppresses sliding`, async ({ page }) => {
-  const before = await page.evaluate(async kind => {
+  const before = await page.evaluate(kind => {
     // Anchor with the band docked under the header; it no longer snaps there (#7446).
     if (kind === 'band') ctx.vp.scrollTop = ctx.secs.hist.el.offsetTop + ctx.L.secs.hist.h - 46
     else ctx.vp.scrollTop = ctx.secs.nq.el.offsetTop - 40
     ren.update();
     const a = ren.takeAnchor()
-    const layout = await import('/build-home/layout.js')
+    const layout = window.bh.layout
     const row = kind === 'band' ? ctx.D.now[0] : ctx.D.plan.find(row => {
       const D = { ...ctx.D, plan: ctx.D.plan.filter(t => t.id !== row.id) }
       return layout.computeLayout(D, S, { vpH: ctx.vp.clientHeight }, ctx.snap.sources).secs.plan.h < ctx.L.secs.plan.h
@@ -253,9 +256,10 @@ test('paging keeps newer rows already installed by a diff', async ({ page }) => 
 // Future performance guard; C12-T06 owns final budgets and the full 10k benchmark.
 test('performance regression guard: dense scroll stays bounded', async ({ page }) => {
   await page.goto('/build-fixture/dense')
+  await buildHomeModulesReady(page)
   await expect(page.locator('#bd-content')).toHaveCount(1)
-  await page.evaluate(async () => {
-    const { ctx, fx } = await import('/build-home/state.js')
+  await page.evaluate(() => {
+    const { ctx, fx } = window.bh.state
     ctx.vp.scrollTop = 800
     window.__aiurDenseScrollPositions = []
     window.__aiurBrowserHarnessOperations = { 'bd-scroll-step': () => {
@@ -272,8 +276,8 @@ test('performance regression guard: dense scroll stays bounded', async ({ page }
   const measuredScrolls = await page.evaluate(() => window.__aiurDenseScrollPositions.slice(1))
   expect(measuredScrolls).toHaveLength(ci ? 20 : 3)
   expect(measuredScrolls.every(({ before, after }) => before !== after)).toBe(true)
-  const counts = await page.evaluate(async () => {
-    const { ctx } = await import('/build-home/state.js')
+  const counts = await page.evaluate(() => {
+    const { ctx } = window.bh.state
     return { rendered: ctx.R.size, fits: Math.ceil(ctx.vp.clientHeight / ctx.L.pitch) * Math.max(1, ctx.cols.length) }
   })
   expect(counts.rendered).toBeLessThanOrEqual(3 * counts.fits)
@@ -294,11 +298,11 @@ test('span URL pages before settling and paging state survives server patches', 
   await page.evaluate(() => window.liveSocket.main.pushLinkPatch(new Event('click'), '/commands', null))
   await expect(page.locator('#build-root')).toHaveCount(0)
   await page.evaluate(() => window.liveSocket.main.pushLinkPatch(new Event('click'), '/build?span=3', null))
-  await expect.poll(() => page.evaluate(async () => (await import('/build-home/state.js')).S.span)).toBe(3)
+  await expect.poll(() => page.evaluate(() => window.bh.state.S.span)).toBe(3)
   await expect.poll(() => page.evaluate(() => spanRequests.some(params => params.days === 2))).toBe(true)
-  await expect.poll(() => page.evaluate(async () => {
-    const { ctx } = await import('/build-home/state.js')
-    return ctx.D ? (await import('/build-home/layout.js')).histDays(ctx.D.hist).length : 0
+  await expect.poll(() => page.evaluate(() => {
+    const { ctx } = window.bh.state
+    return ctx.D ? window.bh.layout.histDays(ctx.D.hist).length : 0
   })).toBeGreaterThanOrEqual(3)
   await page.locator('#ax-drag').evaluate(el => el.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true })))
   await expect(page.locator('#ax-drag')).toHaveAttribute('data-nav-collapsed', 'true')

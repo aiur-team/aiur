@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test'
 import { dashboardCredentials } from './support/layout-worker.mjs'
+import { exposeBuildHomeModules, buildHomeModulesReady } from './support/build-home-modules.mjs'
 
 test.use({ httpCredentials: dashboardCredentials, timezoneId: 'America/Los_Angeles' })
 
@@ -8,9 +9,11 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
   page.on('pageerror', error => { throw error })
   await page.setViewportSize(viewport)
   await page.clock.install({ time: 1791407999000 }); await page.clock.pauseAt(1791408000000)
+  await exposeBuildHomeModules(page)
   await page.goto('/build-fixture/live')
+  await buildHomeModulesReady(page)
   await expect(page.locator('#build-root')).toHaveAttribute('data-build-generation', /\d+/, { timeout: 10000 })
-  await page.evaluate(async () => { window.m = await import('/build-home/state.js'); await import('/build-home/band.js') })
+  await page.evaluate(() => { window.m = window.bh.state; window.bh.band })
   await page.clock.runFor(2000)
   const bandTop = () => page.evaluate(() => Math.round(m.ctx.bandEl.getBoundingClientRect().top - m.ctx.vp.getBoundingClientRect().top))
 
