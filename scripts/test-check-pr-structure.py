@@ -87,6 +87,18 @@ class StructuralGateTest(unittest.TestCase):
         self.commit()
         self.check(1, 'oversized.txt: base 0 -> head 501')
 
+    def test_base_only_shrinkage_is_not_pr_growth(self):
+        self.write('oversized.txt', 'line\n' * 600)
+        self.commit()
+        fork = self.git('rev-parse', 'HEAD').strip()
+        self.write('oversized.txt', 'line\n' * 550)
+        self.commit()
+        self.base = self.git('rev-parse', 'HEAD').strip()
+        self.git('checkout', '-q', '-b', 'feature', fork)
+        self.write('unrelated.txt', 'line\n')
+        self.commit()
+        self.check(0, 'all 3 source files owned')
+
     def test_long_paragraph(self):
         self.write('website/docs-app/guide/fixture.md', 'a' * 361 + '\n')
         self.commit()

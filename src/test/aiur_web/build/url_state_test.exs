@@ -69,9 +69,13 @@ defmodule AiurWeb.Build.URLStateTest do
     assert both.lane == ["docs", "ui"]
   end
 
-  test "view selection accepts the package-rendered build order and defaults unknown values to the timeline" do
+  test "view selection accepts the package-rendered build order and Kanban and defaults unknown values to the timeline" do
     assert URLState.parse(%{"view" => "bogus"}).view == "graph"
-    for value <- ~w(graph gantt list build-order), do: assert(URLState.parse(%{"view" => value}).view == value)
+    assert URLState.parse(%{}).view == "graph"
+    for value <- ~w(kanban graph gantt list build-order), do: assert(URLState.parse(%{"view" => value}).view == value)
+    # Kanban is opt-in: the timeline default stays out of the URL and Kanban is named.
+    assert canonical("view=kanban") == "view=kanban"
+    assert canonical("view=graph") == ""
     assert canonical("view=build-order&feature=bo-42") == "view=build-order&feature=bo-42"
   end
 
@@ -145,7 +149,7 @@ defmodule AiurWeb.Build.URLStateTest do
 
   property "200 generated valid states round trip every field" do
     check all(
-            view <- member_of(["graph", "gantt", "list", "build-order"]),
+            view <- member_of(["kanban", "graph", "gantt", "list", "build-order"]),
             list <- member_of(["tickets", "features", "lanes"]),
             fsort <- member_of(["goal", "pct", "left"]),
             span <- member_of([1, 2, 3, 5, 7, 10, 14, 21, 30]),

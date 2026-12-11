@@ -266,6 +266,11 @@ defmodule Aiur.Claude.CodingAgentRefusalTest do
     assert {:error, {:turn_failed, %{"provider_error" => %{"error" => "model_not_found"}}}} =
              ClaudeAgent.run_turn(session, "unknown model", issue, on_message: on_message)
 
+    # #2739: a non-limit class whose text holds a legacy marker ("credit
+    # balance") stays a failure; the free-text fallback never sees it.
+    assert {:error, {:turn_failed, %{"provider_error" => %{"error" => "invalid_request"}}}} =
+             ClaudeAgent.run_turn(session, "legacy marker text", issue, on_message: on_message)
+
     # The legacy wire shape (untagged banner text, bare exit 1) stays a failure.
     assert {:error, {:turn_failed, %{"error" => "Error: claude exited with code 1"} = params}} =
              ClaudeAgent.run_turn(session, "untagged banner", issue, on_message: on_message)
@@ -388,6 +393,7 @@ defmodule Aiur.Claude.CodingAgentRefusalTest do
 
     refusal = %{"error" => "rate_limit", "api_error_status" => 429, "message" => banner}
     model = %{"error" => "model_not_found", "api_error_status" => 404, "message" => not_found}
+    credit = %{"error" => "invalid_request", "api_error_status" => 400, "message" => "Credit balance is too low"}
 
     script =
       "n=0; while IFS= read -r line; do echo \"$line\" >> #{frames}; " <>
@@ -398,6 +404,7 @@ defmodule Aiur.Claude.CodingAgentRefusalTest do
         "case \"$n\" in " <>
         "1) echo '#{progress}'; echo '#{created.("rate_limit")}'; echo '#{failed.(refusal)}' ;; " <>
         "2) echo '#{failed.(model)}' ;; " <>
+        "3) echo '#{failed.(credit)}' ;; " <>
         "*) echo '#{progress}'; echo '#{created.(nil)}'; echo '#{failed.(nil)}' ;; " <>
         "esac ;; " <>
         "esac; done"

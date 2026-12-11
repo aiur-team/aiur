@@ -20,6 +20,8 @@ defmodule Aiur.Claude.NotificationPolicy do
   ]
   @limit_statuses [429, "429"]
   @limit_types ["rate_limit_error", "rate_limit"]
+  # Billing exhaustion has no reset time; resume waits for recovery (#2739).
+  @billing_types ["billing_error"]
 
   # Free-text 429s, anchored so an unrelated "429" (a line number, a token
   # count) in provider stream output is not read as an exhaustion signal.
@@ -67,6 +69,16 @@ defmodule Aiur.Claude.NotificationPolicy do
   refusal (#2727).
   """
   @spec provider_refusal(map(), DateTime.t()) :: {:paused, map()} | :unclassified
+  def provider_refusal(%{"provider_error" => %{"error" => error} = provider_error}, _now) when error in @billing_types do
+    reason =
+      case provider_error["message"] do
+        message when is_binary(message) and message != "" -> message
+        _ -> "Claude billing limit exhausted"
+      end
+
+    {:paused, %{kind: :usage_limit_exhausted, reason: reason, reset_hint: nil, reset_at: nil, provider_error: error}}
+  end
+
   def provider_refusal(%{"provider_error" => %{"error" => error} = provider_error}, now) when is_binary(error) do
     if error in @limit_types or provider_error["api_error_status"] in @limit_statuses do
       reason =

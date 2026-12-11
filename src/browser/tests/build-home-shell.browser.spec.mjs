@@ -251,11 +251,10 @@ test('B8 offline URL write reaches server after reconnect', async ({ page }) => 
 test('B9 canonical initial state; B10 corrected URL never echoes', async ({ page }) => {
   await page.context().setHTTPCredentials(dashboardCredentials)
   await open(page)
-  // A live navigation mounts with params; the harness's nested HTTP router drops query params.
-  await page.evaluate(() => window.liveSocket.main.pushLinkPatch(new Event('click'), '/commands', null))
-  await expect(page.locator('#build-root')).toHaveCount(0)
-  await page.evaluate(() => window.liveSocket.main.pushLinkPatch(new Event('click'), '/build?feature=%3Cb%3E&astate=bogus,paused&example=dense&span=7', null))
-  await expect(page.locator('#build-root')).toHaveAttribute('data-build-generation', /\d+/)
+  // A direct HTTP load must reach BuildLive with its query intact through the harness router (#4402).
+  await page.goto('/build?feature=%3Cb%3E&astate=bogus,paused&example=dense&span=7')
+  await expect(page).toHaveURL(/\/build\?span=7&astate=paused$/)
+  await expect(page.locator('#build-root')).toHaveAttribute('data-build-home-hook', 'mounted')
   const before = await page.evaluate(async () => {
     const { S, ctx } = await import('/build-home/state.js'); window.urlCalls = 0; const push = ctx.push
     ctx.push = (event, params) => { if (event === 'build:url') window.urlCalls++; return push(event, params) }
