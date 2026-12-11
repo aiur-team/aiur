@@ -9,8 +9,8 @@ const messageCount = page => page.locator('#cv-log [data-k]')
 const top = page => page.locator('#cv-log').evaluate(el => { el.scrollTop = 0; el.dispatchEvent(new Event('scroll')) })
 
 test('mounted body requests the real exported conversation and closes its subscription', async ({ page }) => {
-  const id = await page.evaluate(async () => {
-    const { ctx } = await import('/build-home/state.js'), { openModal } = await import('/build-home/modal/frame.js')
+  const id = await page.evaluate(() => {
+    const { ctx } = window.bh.state, { openModal } = window.bh.frame
     window.conversationCalls = []; const original = ctx.push
     ctx.push = (event, payload) => { window.conversationCalls.push({ event, payload }); return original(event, payload) }
     const t = ctx.D.hist.find(t => t.agent && t.start != null); openModal(t); return t.id
@@ -102,8 +102,8 @@ test('state cues, retained-history handoff and unknown dates render explicitly',
   await expect(page.locator('.bm-art > .bm-cue')).toHaveText('Conversation not retained')
   await expect(page.locator('.bm-body h4').first()).toHaveText('Scope')
   await proof(page, 'conversation-not-retained')
-  await page.evaluate(async () => {
-    const { registerBody } = await import('/build-home/modal/frame.js')
+  await page.evaluate(() => {
+    const { registerBody } = window.bh.frame
     registerBody('doc', (_t, body, opts) => { window.docNote = opts.note; body.innerHTML = '<div class="bm-doc"><p class="bm-cue"></p></div>'; body.querySelector('p').textContent = opts.note })
   })
   await scenario(page, 'not_retained'); await expect(page.locator('.cv')).toHaveCount(0)
@@ -120,9 +120,9 @@ test('state cues, retained-history handoff and unknown dates render explicitly',
     await expect(page.locator('#cv-log > :first-child')).toHaveText(text)
   }
   await page.clock.install()
-  await page.evaluate(async () => (await import('/build-home/clock.js')).setNow(1791408000000))
+  await page.evaluate(() => window.bh.clock.setNow(1791408000000))
   await scenario(page, 'stale'); await expect(page.locator('#cv-footer')).toHaveText('Live updates unavailable · read 7m ago')
-  await page.evaluate(async () => (await import('/build-home/clock.js')).setNow(1791408000000 + 3 * 60000))
+  await page.evaluate(() => window.bh.clock.setNow(1791408000000 + 3 * 60000))
   await page.clock.runFor(60000)
   await expect(page.locator('#cv-footer')).toHaveText('Live updates unavailable · read 10m ago')
   await proof(page, 'conversation-stale-age')
@@ -158,30 +158,30 @@ test('older loading, retry without a loop, anchor preservation, cap and tail rec
     await expect(messageCount(page)).toHaveCount(count)
     await expect(page.locator('#cv-log > :first-child')).not.toHaveText('Loading earlier…')
   }
-  expect(await page.evaluate(async () => (await import('/build-home/modal/conversation.js')).trimmedBottom())).toBe(true)
-  await page.evaluate(async () => {
-    const { fx } = await import('/build-home/state.js'); fx.appendItem({ id: 'ignored', k: 'op', text: 'new', at: null })
+  expect(await page.evaluate(() => window.bh.conversation.trimmedBottom())).toBe(true)
+  await page.evaluate(() => {
+    const { fx } = window.bh.state; fx.appendItem({ id: 'ignored', k: 'op', text: 'new', at: null })
   })
   await expect(page.locator('[data-eid=ignored]')).toHaveCount(0)
-  await page.evaluate(async () => (await import('/build-home/modal/conversation.js')).requestTail())
+  await page.evaluate(() => window.bh.conversation.requestTail())
   await expect(messageCount(page)).toHaveCount(100)
-  expect(await page.evaluate(async () => (await import('/build-home/modal/conversation.js')).trimmedBottom())).toBe(false)
+  expect(await page.evaluate(() => window.bh.conversation.trimmedBottom())).toBe(false)
 })
 
 test('mounted hook routes appends and states; ids replace in place and append trims synchronously', async ({ page }) => {
   await scenario(page, 'kinds')
-  await page.evaluate(async () => {
-    const { fx } = await import('/build-home/state.js')
+  await page.evaluate(() => {
+    const { fx } = window.bh.state
     fx.appendItem({ k: 'op', id: 'echo', text: 'first', at: null }); fx.appendItem({ k: 'op', id: 'echo', text: 'second', at: null })
     fx.onConversation = msg => { window.receivedConversation = msg }
-    window.dispatchEvent(new CustomEvent('phx:build-conversation', { detail: { v: 1, kind: 'conversation-append', id: (await import('/build-home/modal/frame.js')).MS.t.id,
+    window.dispatchEvent(new CustomEvent('phx:build-conversation', { detail: { v: 1, kind: 'conversation-append', id: window.bh.frame.MS.t.id,
       entries: [{ id: 'push', k: 'say', text: 'Pushed through hook', at: null }], gap: true } }))
   })
   await expect(page.locator('[data-eid=echo]')).toHaveCount(1); await expect(page.locator('[data-eid=echo] p')).toHaveText('second')
   await expect(page.locator('[data-eid=push] p')).toHaveText('Pushed through hook')
   expect(await page.evaluate(() => window.receivedConversation.gap)).toBe(true)
-  await page.evaluate(async () => {
-    const { fx } = await import('/build-home/state.js'), { MS } = await import('/build-home/modal/frame.js')
+  await page.evaluate(() => {
+    const { fx } = window.bh.state, { MS } = window.bh.frame
     fx.appendEntries(Array.from({ length: 510 }, (_, n) => ({ id: n === 10 ? 'answer:act' : 'many:' + n, cursor: n === 10 ? 'ab:40' : 'many:' + n, k: 'say', text: 'Row ' + n, at: null })))
     window.synchronousRows = document.querySelectorAll('#cv-log [data-k]').length
     window.dispatchEvent(new CustomEvent('phx:build-conversation', { detail: { v: 1, kind: 'conversation-state', id: MS.t.id, state: 'restart_unknown', live: false, observed_at: null } }))
@@ -193,8 +193,8 @@ test('mounted hook routes appends and states; ids replace in place and append tr
 })
 
 test('late first replies and pushes cannot overwrite another ticket or reopen a closed modal', async ({ page }) => {
-  await page.evaluate(async () => {
-    const { ctx } = await import('/build-home/state.js'), { openModal } = await import('/build-home/modal/frame.js'), original = ctx.push
+  await page.evaluate(() => {
+    const { ctx } = window.bh.state, { openModal } = window.bh.frame, original = ctx.push
     window.held = []; ctx.push = (e, p) => e === 'conversation-page' ? new Promise(resolve => window.held.push({ resolve, id: p.id })) : original(e, p)
     openModal(ctx.D.now[0]); openModal(ctx.D.now[1]);
     const reply = (n, text) => window.held[n].resolve({ v: 1, kind: 'conversation', id: window.held[n].id, entries: [{ id: text, k: 'say', text, at: null }], state: 'live', more: false, before: null })
@@ -202,8 +202,8 @@ test('late first replies and pushes cannot overwrite another ticket or reopen a 
   })
   await expect(page.locator('#cv-log')).toContainText('Current ticket'); await expect(page.locator('#cv-log')).not.toContainText('Old ticket')
   await page.locator('#bd-tk-close').click()
-  await page.evaluate(async () => {
-    const { ctx } = await import('/build-home/state.js'), { openModal, closeModal } = await import('/build-home/modal/frame.js')
+  await page.evaluate(() => {
+    const { ctx } = window.bh.state, { openModal, closeModal } = window.bh.frame
     openModal(ctx.D.now[0]); closeModal()
     window.held[2].resolve({ v: 1, kind: 'conversation', id: window.held[2].id, entries: [], state: 'known_empty', more: false, before: null })
   })
