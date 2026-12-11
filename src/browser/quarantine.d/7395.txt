@@ -1,1 +1,0 @@
-BrowserSpec	src/browser/tests/shell-chrome.browser.spec.mjs	B-2 drag clamps to boolean rails, click toggles and resize follows release	51	#7395	2026-11-15

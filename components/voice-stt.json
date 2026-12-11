@@ -4,8 +4,6 @@
   "layer": 3,
   "kind": "in-app",
   "paths": [
-    "src/lib/aiur/eleven_labs.ex",
-    "src/lib/aiur/eleven_labs/**",
     "src/lib/aiur/voice.ex",
     "src/lib/aiur/voice/**",
     "src/lib/aiur_web/executor_voice_target.ex",
@@ -29,12 +27,8 @@
   ],
   "optional": [],
   "owns": {
-    "config": [
-      "elevenlabs"
-    ],
-    "env": [
-      "ELEVENLABS_API_KEY"
-    ],
+    "config": [],
+    "env": [],
     "state": [],
     "capabilities": [
       "voice.stt",
@@ -53,12 +47,8 @@
   "docs": [
     "apis/elevenlabs.md"
   ],
-  "config": [
-    "elevenlabs"
-  ],
-  "env": [
-    "ELEVENLABS_API_KEY"
-  ],
+  "config": [],
+  "env": [],
   "capabilities": [
     "voice.stt",
     "voice.tts"

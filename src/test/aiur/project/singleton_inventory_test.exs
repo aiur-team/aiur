@@ -2,7 +2,8 @@ defmodule Aiur.Project.SingletonInventoryTest do
   use ExUnit.Case, async: true
 
   @adr Enum.map(["MPG-301.md", "MPG-301-inventory.md"], &Path.expand("../../../../docs/research/" <> &1, __DIR__))
-  @lib Path.expand("../../../lib", __DIR__)
+  # Core lib plus the source packages src/mix.exs compiles into :aiur (#3456).
+  @libs Enum.map(["../../../lib", "../../../../packages/elixir/voice_elevenlabs/lib"], &Path.expand(&1, __DIR__))
   @row ~r/^\|\s*(?:\d+\s*\|\s*)?`([A-Za-z0-9_.]+)`\s*\|\s*(per-project|machine)\s*\|.*\|\s*([^|]+?)\s*\|$/
   @registering ~r/name: __MODULE__|:name, __MODULE__|Project\.via\(__MODULE__\)/
   # Rows whose process is not started with a literal `name: __MODULE__` (its supervisor child
@@ -22,7 +23,7 @@ defmodule Aiur.Project.SingletonInventoryTest do
 
   # Module => source for every lib module that registers a process under its own name.
   defp scanned do
-    for file <- Path.wildcard(Path.join(@lib, "**/*.ex")),
+    for file <- Enum.flat_map(@libs, &Path.wildcard(Path.join(&1, "**/*.ex"))),
         src = read_source!(file),
         Regex.match?(@registering, src),
         [_, mod] <- [Regex.run(~r/^\s*defmodule ([A-Za-z0-9_.]+) do/m, src)],

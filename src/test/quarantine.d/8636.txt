@@ -1,4 +1,0 @@
-Aiur.OrchestratorStatusCliCapacityLimitsTest	status counts paused reservations as occupied capacity	#8636	2026-12-23
-Aiur.OrchestratorStatusCliCapacityLimitsTest	status does not blame paused reservations when the cap is already binding	#8636	2026-12-23
-Aiur.OrchestratorStatusCliCapacityLimitsTest	status treats blocked tracker rows as ticket supply, not dispatch demand	#8636	2026-12-23
-Aiur.OrchestratorStatusCliCapacityLimitsTest	status uses a source-neutral session cap label	#8636	2026-12-23
