@@ -1,3 +1,0 @@
-Aiur.Orchestrator.OrphanedWorkersTest	a restarted Orchestrator stops the runner its predecessor left holding a lease and redispatches the ticket	#8475	2026-12-16
-Aiur.Orchestrator.OrphanedWorkersTest	a runner that reports to a live Orchestrator without a running entry is stopped and redispatched	#8475	2026-12-16
-Aiur.Orchestrator.OrphanedWorkersTest	a tracked runner survives repeated ticks on the same lease generation	#8475	2026-12-16
