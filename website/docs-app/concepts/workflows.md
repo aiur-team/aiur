@@ -52,7 +52,9 @@ type on an open ticket returns its existing instance. The caller manages
 tracker labels and ticket closure.
 
 Run `aiur workflows instances` to list every instance with its current
-stages, rounds and statuses.
+stages, rounds and statuses. A round that a send-back started also
+names that stage in `returned_from`. The Build view shows these stages on
+its ticket cards ([dashboard guide](../guide/gui.md)).
 
 ### Stages and open parent tickets
 
