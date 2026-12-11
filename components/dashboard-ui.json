@@ -45,7 +45,8 @@
     "telemetry",
     "ticket-context",
     "voice-conversation",
-    "voice-stt"
+    "voice-stt",
+    "workflow-engine"
   ],
   "owns": {
     "config": [],
