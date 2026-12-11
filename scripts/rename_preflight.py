@@ -143,7 +143,7 @@ def main() -> int:
     parser.add_argument("--root", type=Path, default=Path.cwd())
     parser.add_argument("--old", required=True, help="old owner/name slug")
     parser.add_argument("--new", required=True, help="new owner/name slug")
-    parser.add_argument("--partitions", type=int, default=4, help="Mix test partition count (default: 4)")
+    parser.add_argument("--partitions", type=int, default=6, help="CI coverage partition count (default: 6, as in ci.yml)")
     args = parser.parse_args()
     if args.partitions < 1:
         parser.error("--partitions must be positive")

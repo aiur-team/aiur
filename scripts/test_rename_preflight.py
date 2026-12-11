@@ -39,6 +39,8 @@ class RenamePreflightTest(unittest.TestCase):
                 "old-owner/old-name",
                 "--new",
                 "new-owner/new-name",
+                "--partitions",
+                "4",
             ]
             output = subprocess.run(
                 command,

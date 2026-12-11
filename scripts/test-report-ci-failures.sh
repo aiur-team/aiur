@@ -143,7 +143,7 @@ fi
 require 'the test partition reporter must run from the repository root' \
   'working-directory: .' "$test_step"
 require 'the test partition reporter must name the partition jobs exactly' \
-  "run: bash scripts/report-ci-failures.sh '^coverage \\([1-4]/4\\)$' \"\${{ needs.coverage-partition.result }}\"" \
+  "run: bash scripts/report-ci-failures.sh '^coverage \\([1-6]/6\\)$' \"\${{ needs.coverage-partition.result }}\"" \
   "$test_step"
 
 if ! grep -Eq '^    needs: (coverage-partition$|\[[^]]*\bcoverage-partition\b[^]]*\])' <<<"$test_job"; then
