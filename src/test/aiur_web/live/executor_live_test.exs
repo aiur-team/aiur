@@ -102,6 +102,40 @@ defmodule AiurWeb.ExecutorLiveTest do
     assert has_element?(view, "#executor-footer[data-state=live]")
   end
 
+  test "chat pane: messages are aiur-chat bubbles with author and time, tool work is an activity row", %{ref: ref} do
+    Phoenix.Config.put(Endpoint, :dashboard_writable, true)
+    assert {:ok, binding} = Session.attach(%{harness: "claude"})
+    assert {:ok, _} = Session.bind_provider_session(binding.binding_id, %{session_id: "session-one"})
+    at = DateTime.utc_now()
+
+    Ingest.append(ref, source(), [
+      %{role: "user", msg_id: "ask", body: "Is the PR safe to merge?", timestamp: at},
+      %{role: "command", msg_id: "checks", payload: %{command: "gh pr checks 1", output: "ok", exit_code: 2}, timestamp: at},
+      %{role: "assistant", msg_id: "answer", body: "Yes, CI is green.", timestamp: at}
+    ])
+
+    assert :ok = flush(ref)
+    {_page, view, _html} = footer()
+    assert has_element?(view, "#executor-footer-entries.aiur-chat")
+    assert has_element?(view, "#entry-1 .aiur-chat__message[data-role=operator] .aiur-chat__author", "You")
+    assert has_element?(view, "#entry-1 .aiur-chat__message[data-role=operator] .aiur-chat__text", "Is the PR safe to merge?")
+    assert has_element?(view, "#entry-2 .executor-chat__activity[data-kind=command]", "Exit 2")
+    refute has_element?(view, "#entry-2 .aiur-chat__message")
+    assert has_element?(view, "#entry-3 .aiur-chat__message[data-role=agent] .aiur-chat__author", "Executor")
+    hhmm = Calendar.strftime(at, "%H:%M")
+    assert has_element?(view, "#entry-3 time.aiur-chat__time[datetime]", hhmm)
+    refute render(element(view, "#executor-footer-entries")) =~ "· agent · message"
+  end
+
+  test "chat pane composer is the aiur-style composer" do
+    Phoenix.Config.put(Endpoint, :dashboard_writable, true)
+    assert {:ok, binding} = Session.attach(%{harness: "claude"})
+    assert {:ok, _} = Session.bind_provider_session(binding.binding_id, %{session_id: "session-one"})
+    {_page, view, _html} = footer()
+    assert has_element?(view, "#executor-footer form#conversation-composer.aiur-composer textarea.aiur-composer__input[placeholder='Message the Executor']")
+    assert has_element?(view, "#executor-footer #conversation-composer button.aiur-button", "Send")
+  end
+
   test "Executor status refreshes on a hook and advances the last-heard age on a tick" do
     now = DateTime.utc_now()
     clock = start_supervised!({Agent, fn -> now end})

@@ -25,7 +25,7 @@ test.beforeEach(async ({ page }) => {
   })
 })
 test('mounted loading toolbar reports unknown and early switch preserves unavailable board', async ({ page }) => {
-  await expect(page.getByRole('tab')).toHaveCount(4)
+  await expect(page.getByRole('tab')).toHaveCount(5)
   await expect(page.locator('.bd-daemon')).toHaveText('Daemon status unknown')
   await expect(page.locator('.bd-daemon')).toHaveClass('bd-daemon off')
   await page.evaluate(() => document.querySelector('#bd-vp').textContent = 'Build timeline unavailable')
@@ -54,10 +54,10 @@ test('manual keyboard wraps, activates and preserves focus through cached and re
   await page.keyboard.press('End'); await expect(tab('Build order')).toBeFocused()
   expect(await page.evaluate(() => m.S.view)).toBe('graph')
   // Activate List rather than the document view: this page has no projection to read.
-  await page.keyboard.press('Home'); await page.keyboard.press('ArrowRight'); await page.keyboard.press('ArrowRight')
+  await page.keyboard.press('Home'); await page.keyboard.press('ArrowRight'); await page.keyboard.press('ArrowRight'); await page.keyboard.press('ArrowRight')
   await page.keyboard.press('Enter'); await expect(tab('List')).toBeFocused()
   await expect(tab('List')).toHaveAttribute('aria-selected', 'true')
-  await page.keyboard.press('Home'); await page.keyboard.press('ArrowRight')
+  await page.keyboard.press('Home'); await page.keyboard.press('ArrowRight'); await page.keyboard.press('ArrowRight')
   await page.evaluate(() => { window.focused = document.activeElement; m.fx.renderTools() })
   expect(await page.evaluate(() => document.activeElement === focused)).toBe(true)
   await page.evaluate(() => { m.S.span = 7; m.fx.renderTools() })
@@ -278,4 +278,23 @@ test('default daemon helper remains unknown before offline module registration',
     await expect(page.locator('.bd-daemon')).toHaveText('Daemon status unknown')
     await expect(page.locator('.bd-daemon')).toHaveClass('bd-daemon off')
   } finally { await page.close() }
+})
+
+// Kanban is opt-in (view=kanban); its own toolbar picks columns and card size.
+test('kanban toolbar shows To do and In progress by default and keeps one column', async ({ page }) => {
+  await expect(page.getByRole('tab', { name: 'Timeline' })).toHaveAttribute('aria-selected', 'true')
+  await page.getByRole('tab', { name: 'Kanban' }).click()
+  await expect(page.getByRole('tab', { name: 'Kanban' })).toHaveAttribute('aria-selected', 'true')
+  const col = name => page.locator('[data-kcol]', { hasText: name })
+  await expect(page.locator('[data-kcol][aria-pressed="true"]')).toHaveText(['To do', 'In progress'])
+  await expect(page.locator('[data-span]')).toHaveCount(0)
+  await page.evaluate(() => { m.S.loading = false; window.drawn = 0; m.fx.renderKanban = () => drawn++ })
+  await col('Done').click()
+  await expect(col('Done')).toHaveAttribute('aria-pressed', 'true')
+  await col('Done').click(); await col('To do').click(); await col('In progress').click()
+  await expect(col('In progress')).toHaveAttribute('aria-pressed', 'true')
+  expect(await page.evaluate(() => ({ cols: m.S.kCols, drawn }))).toEqual({ cols: { nq: false, plan: false, now: true, hist: false }, drawn: 3 })
+  await page.locator('[data-ksize="full"]').click()
+  await expect(page.locator('[data-ksize="full"]')).toHaveAttribute('aria-pressed', 'true')
+  expect(await page.evaluate(() => m.S.kSize)).toBe('full')
 })

@@ -10,7 +10,7 @@ defmodule AiurWeb.Build.URLState do
   require Logger
   alias AiurWeb.OperatorControlCenter.UnitsURL
 
-  @views ~w(graph gantt list build-order)
+  @views ~w(kanban graph gantt list build-order)
   @spans [1, 2, 3, 5, 7, 10, 14, 21, 30]
   @tstates ["merged", "failed", "in progress", "queued", "held", "blocked", "open", "not planned"]
   @astates ~w(native_question active error retrying retries command paused parked merge-queued ci-red paused-usage-limit paused-decision paused-agent blocked handed-off rate-limit-fallback none)

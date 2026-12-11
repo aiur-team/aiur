@@ -13,6 +13,7 @@ export function resetState(urlState = {}) {
     f: { type: [], model: [], feature: [], lane: [], tstate: [], astate: [] },
     pop: null, loading: true, ready: false, flow: false, K: 2,
     density: 'card', trees: false, liveMin: false, ticket: null,
+    kCols: null, kSize: null, kDone: null,
   });
   fromServer(urlState);
   for (const key of Object.keys(ctx)) delete ctx[key];
@@ -56,7 +57,7 @@ export const fx = {
   activeFeature: () => S.feature && ctx.D && Object.hasOwn(ctx.D.features, S.feature) ? ctx.D.features[S.feature] : null,
   visibleCols: () => [], applyCols() {}, scheduleCols() {},
   initModal() {}, closeModal() {}, syncTicket() {}, modalSync() {}, renderDocBody() {}, renderConversation() {},
-  drawEdges() {}, renderBand() {}, renderList() {}, renderPriority() {}, mountBuildOrder() {}, openModal() {}, openById() {}, onHover() {}, setHover() {},
+  drawEdges() {}, renderBand() {}, renderList() {}, renderKanban() {}, renderPriority() {}, mountBuildOrder() {}, openModal() {}, openById() {}, onHover() {}, setHover() {},
   lockTree() {}, fitTree() {}, openTree() {},
   appendEntries() {}, appendItem() {}, claimLocalOp: () => null, renderComposer() {}, composerState() {}, sendStatus() {}, scheduleMap() {}, disposeLive() {}, conversationApplied() {}, updateTyping() {}, onConversation() {}, reconnectConversation() {},
   renderCommand() {}, placeCommand() {},

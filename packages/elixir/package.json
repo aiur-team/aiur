@@ -1,0 +1,13 @@
+{
+  "name": "@aiur/elixir-test-tools",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "prepare:voice-converse-style": "npm --prefix ../aiur-style ci && node ../aiur-style/scripts/sync.mjs voice_converse/priv/static --only fonts,tokens,css",
+    "test:voice-converse-browser": "playwright test --config voice_converse/test/browser/playwright.config.mjs"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "4.11.3",
+    "@playwright/test": "1.61.1"
+  }
+}

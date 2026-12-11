@@ -8,7 +8,7 @@ async function ready(page, reset = '/conversation-fixture/reset?empty=true') {
   expect((await page.request.post(reset)).ok()).toBe(true)
 }
 
-for (const [width, height, maxPanel] of [[1440, 900, 360], [390, 844, 844 / 2]]) {
+for (const [width, height, maxPanel] of [[1440, 900, 520], [390, 844, 844 / 2]]) {
   test(`${width} px: Executor footer on every dashboard page expands within bounds and Esc closes it`, async ({ page }) => {
     await page.setViewportSize({ width, height })
     await ready(page)
@@ -30,7 +30,7 @@ for (const [width, height, maxPanel] of [[1440, 900, 360], [390, 844, 844 / 2]])
     await expect(toggle).toHaveAttribute('aria-expanded', 'true')
     await expect(panel).toContainText('aiur executor-attach --harness claude')
     const panelHeight = (await panel.boundingBox()).height
-    expect(panelHeight).toBeLessThanOrEqual(Math.min(maxPanel, height * (width > 960 ? 0.4 : 0.5)) + 1)
+    expect(panelHeight).toBeLessThanOrEqual(Math.min(maxPanel, height * (width > 960 ? 0.56 : 0.5)) + 1)
 
     if (width <= 960) {
       const nav = await page.locator('.aiur-shell__sidebar').boundingBox()
@@ -63,6 +63,29 @@ test('open state survives navigation and reload; /executor opens the footer expa
   await page.reload()
   await expect(page.locator('#executor-footer-panel')).toBeVisible()
 })
+
+for (const [width, height] of [[1440, 900], [390, 844]]) {
+  test(`${width} px: chat pane keeps the thread and composer inside the panel, beside or below the rail`, async ({ page }) => {
+    await page.setViewportSize({ width, height })
+    await ready(page, '/conversation-fixture/reset')
+    await page.goto('/executor')
+    await expect(page.locator('#executor-footer-panel')).toBeVisible()
+    await expect(page.locator('#executor-footer-entries .aiur-chat__message').first()).toBeVisible()
+    const panel = await page.locator('#executor-footer-panel').boundingBox()
+    const rail = await page.locator('.executor-footer__rail').boundingBox()
+    const chat = await page.locator('.executor-footer__conversation').boundingBox()
+    if (width > 960) expect(chat.x).toBeGreaterThanOrEqual(rail.x + rail.width - 1)
+    else expect(chat.y).toBeGreaterThanOrEqual(rail.y + rail.height - 1)
+    const compose = await page.locator('#conversation-compose').boundingBox()
+    expect(compose.y + compose.height).toBeLessThanOrEqual(panel.y + panel.height + 1)
+    const thread = page.locator('#executor-footer-entries')
+    expect(await thread.evaluate((el) => getComputedStyle(el).overflowY)).toBe('auto')
+    // The newest message is in view when the pane opens.
+    await expect.poll(() => thread.evaluate((el) => el.scrollHeight > el.clientHeight && el.scrollHeight - el.scrollTop - el.clientHeight < 2)).toBe(true)
+    if (process.env.AIUR_BROWSER_SCREENSHOTS) await page.screenshot({ path: test.info().outputPath(`footer-${width}.png`) })
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true)
+  })
+}
 
 test('background agents report unavailable when the harness does not expose a roster', async ({ page }) => {
   await ready(page)
