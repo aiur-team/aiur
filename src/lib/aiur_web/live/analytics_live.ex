@@ -71,7 +71,7 @@ defmodule AiurWeb.AnalyticsLive do
 
   defp accept_analytics_result(socket, result, rtk) do
     now = DateTime.utc_now()
-    if socket.assigns[:analytics_cache_key], do: Runtime.cache_result(socket.assigns.analytics_cache_key, result)
+    if socket.assigns[:analytics_cache_key] && match?({:ok, _model}, result), do: Runtime.cache_result(socket.assigns.analytics_cache_key, result)
     socket = assign(socket, :rtk, rtk)
 
     socket =

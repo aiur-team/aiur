@@ -188,6 +188,12 @@ defmodule AiurWeb.AnalyticsLoadingTest do
            end) =~ "analysis failed"
   end
 
+  test "cache ignores unavailable analysis errors and logs their detail" do
+    assert capture_log(fn ->
+             assert :ok = Runtime.cache_result(:test, {:unavailable, {:error, "boom"}})
+           end) =~ "boom"
+  end
+
   defp build_conn do
     Phoenix.ConnTest.build_conn()
     |> Plug.Conn.put_req_header("authorization", "Basic " <> Base.encode64("operator:test-dashboard-secret"))
