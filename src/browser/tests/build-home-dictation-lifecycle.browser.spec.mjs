@@ -1,18 +1,21 @@
 import { test, expect } from '@playwright/test'
 import { dashboardCredentials } from './support/layout-worker.mjs'
+import { exposeBuildHomeModules, buildHomeModulesReady } from './support/build-home-modules.mjs'
 
 test.use({ httpCredentials: dashboardCredentials, viewport: { width: 1440, height: 900 }, timezoneId: 'America/Los_Angeles' })
 test.beforeEach(async ({ page }) => {
+  await exposeBuildHomeModules(page)
   page.on('pageerror', error => { throw error })
   await page.goto('/build-fixture/live')
-  await expect.poll(() => page.evaluate(async () => !!(await import('/build-home/state.js')).ctx.D?.now.length)).toBe(true)
+  await buildHomeModulesReady(page)
+  await expect.poll(() => page.evaluate(() => !!window.bh.state.ctx.D?.now.length)).toBe(true)
 })
 
 // Opens a running ticket against a stubbed server: `send` answers from `opts.replies`
 // in order (a `hold` reply waits for window.releaseSend()); every pushed event is recorded in window.calls.
 async function open(page, opts = {}) {
-  await page.evaluate(async opts => {
-    const { ctx } = await import('/build-home/state.js'), { openModal } = await import('/build-home/modal/frame.js')
+  await page.evaluate(opts => {
+    const { ctx } = window.bh.state, { openModal } = window.bh.frame
     ctx.snap.writable = opts.writable ?? true
     ctx.offline.isLive = () => ctx.socket === 'up'
     window.calls = []; window.replies = opts.replies || []

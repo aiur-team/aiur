@@ -1,10 +1,12 @@
 import { test, expect } from '@playwright/test'
 import { readFile } from 'node:fs/promises'
 import { dashboardCredentials } from './support/layout-worker.mjs'
+import { exposeBuildHomeModules, buildHomeModulesReady } from './support/build-home-modules.mjs'
 
 test.use({ httpCredentials: dashboardCredentials, viewport: { width: 1440, height: 1000 } })
 // Mutation runs serve the isolated production module through the real mounted hook.
 test.beforeEach(async ({ page }, info) => {
+  await exposeBuildHomeModules(page)
   const root = info.project.metadata.agentAssets
   if (root) await page.route('**/build-home/modal/agent-control.js', async route => route.fulfill({
     body: await readFile(root + '/modal/agent-control.js', 'utf8'), contentType: 'text/javascript',
@@ -24,9 +26,10 @@ const chat = page => page.locator('#tk-head [data-a="chat"]')
 async function open(page, writable = true, state = 'active') {
   await page.request.get('/streamdeck-control/' + (writable ? 'writable' : 'read_only'))
   await page.goto('/build-fixture/live')
-  await expect.poll(() => page.evaluate(async () => (await import('/build-home/state.js')).ctx.D?.now.length)).not.toBeUndefined()
-  const row = await page.evaluate(async state => (await import('/build-home/state.js')).ctx.D.now.find(t => t.agent?.state === state), state)
-  await page.evaluate(async row => (await import('/build-home/modal/frame.js')).openModal(row), row)
+  await buildHomeModulesReady(page)
+  await expect.poll(() => page.evaluate(() => window.bh.state.ctx.D?.now.length)).not.toBeUndefined()
+  const row = await page.evaluate(state => window.bh.state.ctx.D.now.find(t => t.agent?.state === state), state)
+  await page.evaluate(row => window.bh.frame.openModal(row), row)
   await expect(page.locator('.bm-agent')).toHaveAttribute('data-control', 'ready')
   return row
 }
@@ -34,8 +37,8 @@ async function lifecycle(page, id, control, status, rejection) {
   await page.request.get('/build-control/lifecycle?' + new URLSearchParams({ id, control, status, ...(rejection ? { class: rejection } : {}) }))
 }
 async function calls(page) {
-  await page.evaluate(async () => {
-    const { ctx } = await import('/build-home/state.js'), push = ctx.push
+  await page.evaluate(() => {
+    const { ctx } = window.bh.state, push = ctx.push
     window.controlCalls = []
     ctx.push = (event, payload) => { window.controlCalls.push({ event, payload }); return push(event, payload) }
   })
@@ -50,7 +53,7 @@ test('pending pause waits for lifecycle and diff, keeps focus, then resumes', as
   await expect(pause(page)).toBeFocused()
   await expect(page.locator('.bm-agent [role="status"]')).toHaveText('Pause requested…')
   await capture(page, 'pending')
-  expect(await page.evaluate(async id => (await import('/build-home/state.js')).ctx.D.byId[id].agent.state, row.id)).toBe('active')
+  expect(await page.evaluate(id => window.bh.state.ctx.D.byId[id].agent.state, row.id)).toBe('active')
   await pause(page).click({ force: true })
   expect(await page.evaluate(() => window.controlCalls.filter(c => c.event === 'request-unit-control').length)).toBe(1)
   await lifecycle(page, row.id, 'pause', 'applied')
@@ -101,17 +104,17 @@ test('expiry permits retry, same-row diffs preserve control and error feedback',
 
 test('unavailable and historical controls stay safe, mobile keeps live buttons', async ({ page }) => {
   const row = await open(page)
-  await page.evaluate(async id => (await import('/build-home/modal/frame.js')).controlMessage({ v: 1, kind: 'control', id, control: null, chat: null }), row.id)
+  await page.evaluate(id => window.bh.frame.controlMessage({ v: 1, kind: 'control', id, control: null, chat: null }), row.id)
   await expect(pause(page)).toHaveAttribute('title', 'Agent control unavailable')
   await expect(pause(page)).toHaveAttribute('aria-disabled', 'true')
   await expect(chat(page)).toBeHidden()
   await capture(page, 'unavailable')
   await page.evaluate(async () => {
-    const { ctx } = await import('/build-home/state.js')
-    await (await import('/build-home/modal/frame.js')).openModal(ctx.D.hist.find(t => t.agent && t.start))
+    const { ctx } = window.bh.state
+    await window.bh.frame.openModal(ctx.D.hist.find(t => t.agent && t.start))
   })
   await expect(chat(page)).toBeHidden()
-  await page.evaluate(async row => (await import('/build-home/modal/frame.js')).openModal(row), row)
+  await page.evaluate(row => window.bh.frame.openModal(row), row)
   await expect(chat(page)).toBeHidden()
   await page.setViewportSize({ width: 390, height: 844 })
   await expect(page.locator('.bm-agent > span').first()).toBeHidden()
@@ -123,9 +126,9 @@ test('guard: parked and command rows retain the existing design visibility rule'
   await open(page, true, 'command')
   await expect(pause(page)).toHaveCount(0)
   await page.evaluate(async () => {
-    const { ctx } = await import('/build-home/state.js'), row = structuredClone(ctx.D.now[0])
+    const { ctx } = window.bh.state, row = structuredClone(ctx.D.now[0])
     row.agent.state = 'parked'
-    await (await import('/build-home/modal/frame.js')).openModal(row)
+    await window.bh.frame.openModal(row)
   })
   await expect(pause(page)).toHaveCount(0)
 })
@@ -135,7 +138,7 @@ test('conversation handoff stays hidden while legacy chat routes return to this 
   const row = await open(page)
   await expect(page).toHaveURL(new RegExp('ticket=' + row.id))
   await expect(chat(page)).toBeHidden()
-  const reply = await page.evaluate(async id => (await import('/build-home/state.js')).ctx.push('open-conversation', { id }), row.id)
+  const reply = await page.evaluate(id => window.bh.state.ctx.push('open-conversation', { id }), row.id)
   expect(reply).toEqual({ v: 1, kind: 'error', reason: 'unavailable' })
   await expect(page).toHaveURL(new RegExp('ticket=' + row.id))
   await expect(page.locator('#tk-backdrop')).toHaveClass(/show/)

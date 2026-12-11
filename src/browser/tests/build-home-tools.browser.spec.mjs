@@ -4,8 +4,10 @@ import AxeBuilder from '@axe-core/playwright'
 import { expectSpanAuditClean } from './support/build-home-span-audit.mjs'
 import { dashboardCredentials } from './support/layout-worker.mjs'
 import { openFixture, assertNoDocumentOverflow, assertControlsRemainReachable } from './support/browser-helpers.mjs'
+import { exposeBuildHomeModules, buildHomeModulesReady } from './support/build-home-modules.mjs'
 
 test.beforeEach(async ({ page }) => {
+  await exposeBuildHomeModules(page)
   await page.route(/\/build-home\/tools\.js$/, route => route.fulfill({
     path: fileURLToPath(new URL('../../priv/static/build-home/tools.js', import.meta.url)), contentType: 'text/javascript'
   }))
@@ -149,10 +151,11 @@ test('phone footer shows the whole held note and keeps the status dot', async ({
   await page.setViewportSize({ width: 390, height: 844 })
   await page.context().setHTTPCredentials(dashboardCredentials)
   await page.goto('/build-fixture/live')
+  await buildHomeModulesReady(page)
   await expect(page.locator('#build-root')).toHaveAttribute('data-build-generation', /\d+/)
   // Longest production source name and two-digit ages: the widest label the footer can get (#4770).
-  await page.evaluate(async () => {
-    const { ctx, fx } = await import('/build-home/state.js'); const { nowMs } = await import('/build-home/clock.js')
+  await page.evaluate(() => {
+    const { ctx, fx } = window.bh.state; const { nowMs } = window.bh.clock
     ctx.snap = { ...ctx.snap, daemon: { state: 'unknown', heartbeat_at: nowMs() - 59 * 60_000 },
       sources: { ...ctx.snap.sources, open_tickets: { state: 'stale', observed_at: nowMs() - 47 * 3_600_000, reason: 'catch_up_held' } } }
     fx.renderStatus()
@@ -167,9 +170,10 @@ test('phone footer shows the whole held note and keeps the status dot', async ({
 test('live navigation away from Build puts the logo dot out (#8771)', async ({ page }) => {
   await page.context().setHTTPCredentials(dashboardCredentials)
   await page.goto('/build-fixture/live')
+  await buildHomeModulesReady(page)
   await expect(page.locator('#build-root')).toHaveAttribute('data-build-generation', /\d+/)
-  await page.evaluate(async () => {
-    const { ctx, fx } = await import('/build-home/state.js')
+  await page.evaluate(() => {
+    const { ctx, fx } = window.bh.state
     ctx.snap = { ...ctx.snap, daemon: { state: 'live' } }; fx.renderStatus()
   })
   await expect(page.locator('#ax-daemon-dot')).toBeVisible()
@@ -192,6 +196,7 @@ async function expectSpanTargets(page) {
 test('toolbar wraps the filters below 1181px and reduced motion stops the live pulse', async ({ page }) => {
   await page.context().setHTTPCredentials(dashboardCredentials)
   await page.goto('/build-fixture/live')
+  await buildHomeModulesReady(page)
   await expect(page.locator('#build-root')).toHaveAttribute('data-build-generation', /\d+/)
   await expect(page.locator('#bd-tools-l .bd-seg.vw')).toHaveCount(1)
   await expectSpanTargets(page)
@@ -226,9 +231,10 @@ test('real LiveView URL history and server diff retain selected view and focused
   await openFixture(page)
   await page.context().setHTTPCredentials(dashboardCredentials)
   await page.goto('/build-fixture/live')
+  await buildHomeModulesReady(page)
   await expect(page.locator('#build-root')).toHaveAttribute('data-build-generation', /\d+/)
-  await page.evaluate(async () => {
-    const { ctx } = await import('/build-home/state.js'); const push = ctx.push
+  await page.evaluate(() => {
+    const { ctx } = window.bh.state; const push = ctx.push
     window.urlCalls = 0; ctx.push = (name, params) => { if (name === 'build:url') urlCalls++; return push(name, params) }
   })
   await page.getByRole('tab', { name: 'Gantt' }).click()
@@ -253,9 +259,9 @@ test('real LiveView URL history and server diff retain selected view and focused
   await expect(page.locator('#build-root')).not.toHaveAttribute('data-build-generation', generation)
   expect(await page.evaluate(() => document.activeElement === savedFocus)).toBe(true)
   // The fixture's HTTP diff has an empty set; exercise the chrome redraw path too.
-  await page.evaluate(async () => {
-    const { ctx } = await import('/build-home/state.js')
-    const { receive } = await import('/build-home/hook.js')
+  await page.evaluate(() => {
+    const { ctx } = window.bh.state
+    const { receive } = window.bh.hook
     receive({ v: 1, kind: 'diff', epoch: ctx.proto.epoch, generation: ctx.proto.generation + 1,
       now: ctx.snap.now, set: { daemon: ctx.snap.daemon }, upsert: [], remove: [] })
   })
@@ -268,6 +274,7 @@ test('default daemon helper remains unknown before offline module registration',
     await openFixture(page)
     await page.route('**/tools-default', route => route.fulfill({ contentType: 'text/html', body: '<main id="build-root"><div id="bd-status"></div></main>' }))
     await page.goto('/tools-default')
+    // Imports only state and tools on purpose: window.bh would also register offline.js.
     await page.evaluate(async () => {
       const { ctx, resetState } = await import('/build-home/state.js')
       const { renderStatus } = await import('/build-home/tools.js')

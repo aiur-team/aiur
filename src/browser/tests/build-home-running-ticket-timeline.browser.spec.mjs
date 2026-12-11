@@ -18,10 +18,10 @@ test('running ticket modal switches between live conversation and timeline with 
     id: 'older:' + index,
     at: Date.now() - (201 - index) * 1000,
   }))
-  await page.evaluate(async () => { (await import('/build-home/state.js')).ctx.snap.writable = true })
+  await page.evaluate(() => { window.bh.state.ctx.snap.writable = true })
   await scenario(page, 'kinds', { entries, reply: { composer: 'ready', live: false } })
-  await page.evaluate(async () => {
-    const { ctx } = await import('/build-home/state.js')
+  await page.evaluate(() => {
+    const { ctx } = window.bh.state
     const push = ctx.push
     window.timelineReplies = []
     ctx.push = (event, payload) => {
@@ -38,9 +38,9 @@ test('running ticket modal switches between live conversation and timeline with 
   await expect(page.locator('#cv-log [data-eid="older:1"]')).toBeAttached()
   await expect(page.locator('#cv-log [data-eid="older:101"]')).toBeAttached()
   await page.locator('#cv-log').evaluate(el => { el.scrollTop = Math.floor(el.scrollHeight / 2); el.dispatchEvent(new Event('scroll')) })
-  await page.evaluate(async () => {
-    const { MS } = await import('/build-home/modal/frame.js')
-    const { receiveConversation } = await import('/build-home/modal/conversation.js')
+  await page.evaluate(() => {
+    const { MS } = window.bh.frame
+    const { receiveConversation } = window.bh.conversation
     receiveConversation({ v: 1, kind: 'conversation-append', id: MS.t.id, entries: [{ id: 'live:new', k: 'say', text: 'New live message', at: Date.now() }] })
   })
   await expect(page.locator('#cv-log [data-eid="live:new"]')).toBeAttached()
@@ -52,7 +52,7 @@ test('running ticket modal switches between live conversation and timeline with 
   await expect(tabs.getByRole('tab', { name: 'Timeline' })).toBeFocused()
   await expect(page.locator('#cv-panel-timeline')).toBeVisible()
   await expect(page.locator('#cv-panel-conversation')).toBeHidden()
-  const id = await page.evaluate(async () => (await import('/build-home/modal/frame.js')).MS.t.id)
+  const id = await page.evaluate(() => window.bh.frame.MS.t.id)
   await expect.poll(() => page.evaluate(() => window.timelineReplies.length)).toBe(1)
   await page.evaluate(id => window.timelineReplies.shift()({
     v: 1, kind: 'doc', id,
@@ -63,7 +63,7 @@ test('running ticket modal switches between live conversation and timeline with 
   await expect(page.locator('#cv-panel-timeline')).toBeVisible()
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
   await page.setViewportSize({ width: 1440, height: 900 })
-  await expect.poll(() => page.evaluate(async () => !!(await import('/build-home/state.js')).ctx.D?.now.length)).toBe(true)
+  await expect.poll(() => page.evaluate(() => !!window.bh.state.ctx.D?.now.length)).toBe(true)
   await tabs.getByRole('tab', { name: 'Conversation' }).click()
   await expect(page.locator('#cv-panel-conversation')).toBeVisible()
   await expect(page.locator('#cv-log [data-eid="older:1"]')).toBeAttached()

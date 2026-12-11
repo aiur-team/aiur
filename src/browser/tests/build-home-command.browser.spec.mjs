@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test'
 import { dashboardCredentials } from './support/layout-worker.mjs'
+import { exposeBuildHomeModules, buildHomeModulesReady } from './support/build-home-modules.mjs'
 
 // MP-E8-C11-T08: the ticket modal's Command card on fixture ticket 601 (design J:206 `a3`).
 test.setTimeout(120_000)
@@ -9,10 +10,12 @@ async function open(page, scenario) {
   const seeded = await page.request.get('/build-command-control/' + scenario)
   expect(seeded.status(), await seeded.text()).toBe(200)
   page.on('pageerror', error => { throw error })
+  await exposeBuildHomeModules(page)
   await page.goto('/build-fixture/live')
-  await expect.poll(() => page.evaluate(async () => !!(await import('/build-home/state.js')).ctx.D?.byId['601'])).toBe(true)
-  await page.evaluate(async () => {
-    const { ctx } = await import('/build-home/state.js'), { openModal } = await import('/build-home/modal/frame.js')
+  await buildHomeModulesReady(page)
+  await expect.poll(() => page.evaluate(() => !!window.bh.state.ctx.D?.byId['601'])).toBe(true)
+  await page.evaluate(() => {
+    const { ctx } = window.bh.state, { openModal } = window.bh.frame
     const original = ctx.push
     window.answerCalls = []; window.holdAnswer = null
     ctx.push = async (event, payload) => {
@@ -63,7 +66,7 @@ test('answering records through the server and appends the answer only after it 
 
   // A fresh open of the now-answered ticket never shows a settled card.
   await page.locator('#bd-tk-close').click()
-  await page.evaluate(async () => { const { ctx } = await import('/build-home/state.js'), { openModal } = await import('/build-home/modal/frame.js'); openModal(ctx.D.byId['601']) })
+  await page.evaluate(() => { const { ctx } = window.bh.state, { openModal } = window.bh.frame; openModal(ctx.D.byId['601']) })
   await expect(page.locator('#cv-log')).toBeVisible()
   // The fixture row still says `command`, so the card reports the disagreement; it never re-offers the answered Command.
   await expect(card(page).locator('p').first()).toHaveText('This agent is waiting on a Command this page cannot load.')
@@ -82,7 +85,7 @@ test('an answer recorded elsewhere settles the open card and marks the winner', 
 test('a stale click after another answer won shows the settled card, not a second answer', async ({ page }) => {
   await open(page, 'answerable')
   // Hold the signal back: the click reaches the server before the push.
-  await page.evaluate(async () => { const { fx } = await import('/build-home/state.js'); window.realRender = fx.renderCommand; fx.renderCommand = () => {} })
+  await page.evaluate(() => { const { fx } = window.bh.state; window.realRender = fx.renderCommand; fx.renderCommand = () => {} })
   await page.request.get('/build-command-control/answer/local')
   await card(page).locator('button[data-ans=persist]').click()
   await expect(card(page).locator('.st')).toHaveText(/^Answered: Keep process-local/)
