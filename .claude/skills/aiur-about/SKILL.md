@@ -79,6 +79,6 @@ navigation. Paths are relative to the running Aiur instance.
 
 - Build and projects (`/`, `/build`, `/projects`)
 - Machines and gateways (`/instances`, `/gateways`)
-- Conversations and decisions (`/conversations/:conversation_id`, `/commands`, `/commands/:decision_id`, `/voice`)
+- Conversations and decisions (`/conversations/:conversation_id`, `/commands`, `/commands/:decision_id`, `/voice`, `/voice/history`, `/voice/history/:conversation_id`)
 - Usage and measuring results (`/analytics`, `/experiments`, `/experiments/:id`, `/post-deploy`)
 - Stream Deck emulator (`/streamdeck`)
