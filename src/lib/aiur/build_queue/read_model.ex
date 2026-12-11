@@ -304,6 +304,7 @@ defmodule Aiur.BuildQueue.ReadModel do
     %{
       queue_id: queue.id,
       set_rank: queue.rank,
+      effort_weight: queue.effort_weight,
       kind: queue.kind,
       root: queue.root,
       feature: queue.feature,

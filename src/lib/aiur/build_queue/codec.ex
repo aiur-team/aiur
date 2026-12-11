@@ -9,6 +9,7 @@ defmodule Aiur.BuildQueue.Codec do
        id: :queue_id,
        name: :string,
        rank: {:default, {:nullable, :nonnegative}, nil},
+       effort_weight: {:default, :positive, 1},
        kind: {:enum, [:list, :build_order, :feature, :epic]},
        root: {:nullable, :positive},
        feature: {:omit_nil, :string},

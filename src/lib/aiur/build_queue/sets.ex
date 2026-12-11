@@ -40,6 +40,7 @@ defmodule Aiur.BuildQueue.Sets do
       kind: Map.get(queue, :kind),
       created_at_ms: created_at_ms,
       rank: queue.rank,
+      effort_weight: Map.get(queue, :effort_weight, 1),
       held: queue.held,
       unfinished: unfinished,
       started: Enum.any?(states, &(&1.state in [:claimed, :completed, :cancelled, :removed])),

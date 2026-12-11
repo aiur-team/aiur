@@ -14,6 +14,7 @@ queue_workspace_guard() {
 cmd_queue() {
   local verb="${1:-}" json=0 queue="" after="" at="" to="" rank="" root="" feature="" epic="" start_on="" opts="" id status=0 force=0 remove_markers=0 yes=0
   local ids=() arg
+  local effort_weight=""
   for arg in "$@"; do
     case "$arg" in -h|--help) echo "aiur: queue $queue_verbs"; return 0 ;; esac
   done
@@ -42,6 +43,9 @@ cmd_queue() {
           *) queue_usage_error '--start-on must be one of: issue_closed, pr_merged, pr_approved, pr_ci_green, pr_opened (set also accepts default)' ;;
         esac
         start_on="$2"; shift ;;
+      --effort-weight)
+        [ "$verb" = set ] && [ "$#" -ge 2 ] && [[ "$2" =~ ^[1-9][0-9]*$ ]] && [ -z "$effort_weight" ] || queue_usage_error '--effort-weight requires set and a positive integer'
+        effort_weight="$2"; shift ;;
       --after)
         [ "$verb" = add ] && [ "$#" -ge 2 ] && [[ "$2" =~ ^[1-9][0-9]*$ ]] && [ -z "$after" ] || queue_usage_error '--after requires add and a positive ticket ID'
         after="$2"; shift ;;
@@ -90,7 +94,7 @@ cmd_queue() {
     order)
       { [ -z "$queue$to" ]; } || { [ -n "$queue" ] && [ -n "$to" ]; } || queue_usage_error 'order requires a queue name and --to POS, or no arguments'
       [ -z "$queue" ] || queue_workspace_guard ;;
-    set) [ -n "$queue" ] && [ -n "$start_on" ] || queue_usage_error 'set requires a queue name and --start-on TRIGGER|default' ;;
+    set) [ -n "$queue" ] && { { [ -n "$start_on" ] && [ -z "$effort_weight" ]; } || { [ -z "$start_on" ] && [ -n "$effort_weight" ]; }; } || queue_usage_error 'set requires a queue name and either --start-on or --effort-weight' ;;
     recover) [ "${#ids[@]}" -eq 0 ] || queue_usage_error 'recover does not take ticket IDs' ;;
     clear)
       [ "${#ids[@]}" -eq 0 ] && [ "$remove_markers" -eq 1 ] || queue_usage_error 'clear requires --remove-markers and no ticket IDs'
@@ -111,6 +115,7 @@ cmd_queue() {
   [ "$json" -eq 1 ] && opts="${opts:+$opts, }json: true"
   [ -n "$queue" ] && opts="${opts:+$opts, }queue: $(queue_string "$queue")"
   [ -n "$start_on" ] && opts="$opts, start_on: $(queue_string "$start_on")"
+  [ -n "$effort_weight" ] && opts="$opts, effort_weight: $effort_weight"
   [ -n "$root" ] && opts="$opts, build_order: $root"
   [ -n "$feature" ] && opts="$opts, feature: $(queue_string "$feature")"
   [ -n "$epic" ] && opts="$opts, epic: $(queue_string "$epic")"
