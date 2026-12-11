@@ -1,10 +1,12 @@
 import { fileURLToPath } from 'node:url'
 import { test, expect } from '@playwright/test'
 import { dashboardCredentials } from './support/layout-worker.mjs'
+import { exposeBuildHomeModules, buildHomeModulesReady } from './support/build-home-modules.mjs'
 
 // Cohesion: these browser cases exercise one shared lane-selection and transition lifecycle.
 test.use({ httpCredentials: dashboardCredentials, timezoneId: 'America/Los_Angeles', viewport: { width: 1440, height: 900 } })
 test.beforeEach(async ({ page }) => {
+  await exposeBuildHomeModules(page)
   page.on('pageerror', error => errors.push(error.message))
   const errors = []; page.columnErrors = errors
   // Resolve owned modules from this checkout even when the fixture uses a shared compiled release.
@@ -12,10 +14,11 @@ test.beforeEach(async ({ page }) => {
   // The fixture server is shared by all workers; scope this page's /build-control diffs to its worker.
   expect(await page.request.get('/build-control/stream?key=w' + test.info().workerIndex).then(r => r.status())).toBe(200)
   await page.goto('/build-fixture/live')
+  await buildHomeModulesReady(page)
   await expect(page.locator('.bd-lane')).not.toHaveCount(0)
-  await page.evaluate(async () => {
-    window.st = await import('/build-home/state.js'); window.cols = await import('/build-home/columns.js')
-    window.ren = await import('/build-home/render.js'); window.ctx = st.ctx; window.S = st.S
+  await page.evaluate(() => {
+    window.st = window.bh.state; window.cols = window.bh.columns
+    window.ren = window.bh.render; window.ctx = st.ctx; window.S = st.S
     S.ready = false
   })
 })
@@ -24,8 +27,8 @@ async function freeze(page) {
   // Dispose bootstrap timers (the 250ms scroll poll) before faking the clock: fake clear* cannot cancel native ids.
   const now = await page.evaluate(() => { ctx.life.dispose(); return Date.now() })
   await page.clock.install({ time: now }); await page.clock.pauseAt(now + 1000)
-  await page.evaluate(async () => {
-    ctx.life = (await import('/build-home/life.js')).createLife()
+  await page.evaluate(() => {
+    ctx.life = window.bh.life.createLife()
     ctx.laneEls.forEach(el => el.remove()); ctx.guideEls.forEach(el => el.remove())
     ctx.laneEls.clear(); ctx.guideEls.clear(); ctx.cols = []
     // Keep live updates (receive() → fx.dataChanged → flushLive → relayout → applyCols) from repainting under the fake clock.
@@ -182,13 +185,14 @@ test('rendered cards keep the current layout back-reference through a live pass'
 
 test('unknown URL lanes cannot become lanes', async ({ page }) => {
   await page.goto('/build?lane=nope')
+  await buildHomeModulesReady(page)
   await expect(page.locator('.bd-lane')).toHaveCount(0)
 })
 
 
 test('shared matching API preserves lane and feature filter semantics', async ({ page }) => {
-  const result = await page.evaluate(async () => {
-    const { colKey, match, tstate, astate } = await import('/build-home/match.js')
+  const result = await page.evaluate(() => {
+    const { colKey, match, tstate, astate } = window.bh.match
     const row = { sec: 'plan', epic: null, type: ['bug', 'docs'], feature: 'khala', cue: { held: false, waitAny: false, failed: false, blockedChain: false } }
     S.f.feature = ['khala']; S.f.lane = ['unsorted']
     const yes = match(row); S.f.feature = ['other']; const no = match(row)

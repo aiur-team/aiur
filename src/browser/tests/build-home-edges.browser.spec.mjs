@@ -2,6 +2,8 @@ import { fileURLToPath } from 'node:url'
 import { test, expect } from '@playwright/test'
 import { dashboardCredentials } from './support/layout-worker.mjs'
 import { openProduct, productContextOptions, PRODUCT_VIEWPORTS } from '../support/build-home-product.mjs'
+import { exposeBuildHomeModules, buildHomeModulesReady } from './support/build-home-modules.mjs'
+test.beforeEach(({ page }) => exposeBuildHomeModules(page))
 
 // Two isolated pages, font loading and six scroll windows exceed a single-page budget.
 test.setTimeout(120_000)
@@ -34,8 +36,9 @@ test.describe('product edges on live', () => {
   async function open(page) {
     await page.route(/\/build-home\/[\w-]+\.js$/, route => route.fulfill({ path: fileURLToPath(new URL('../../priv/static/build-home/' + new URL(route.request().url()).pathname.split('/').at(-1), import.meta.url)), contentType: 'text/javascript' }))
     await page.goto('/build-fixture/live')
+    await buildHomeModulesReady(page)
     await expect(page.locator('.bd-lane')).not.toHaveCount(0)
-    await page.evaluate(async () => { window.st = await import('/build-home/state.js'); st.ctx.vp.scrollTop = st.ctx.secs.plan.el.offsetTop })
+    await page.evaluate(() => { window.st = window.bh.state; st.ctx.vp.scrollTop = st.ctx.secs.plan.el.offsetTop })
     await expect.poll(() => edge(page, '615')).toBe('bd-e bl')
     await page.waitForTimeout(500)
   }
@@ -48,8 +51,8 @@ test.describe('product edges on live', () => {
   test('B6 generation alone invalidates cached edge classes', async ({ page }) => {
     await open(page)
     const diff = await import('../../test/fixtures/build_home/diffs/edge-state-cleared.json', { with: { type: 'json' } })
-    expect(await page.evaluate(async diff => {
-      const { applyDiff } = await import('/build-home/store.js')
+    expect(await page.evaluate(diff => {
+      const { applyDiff } = window.bh.store
       st.fx.drawEdges(true)
       const before = st.ctx.svg.innerHTML
       const result = applyDiff({ ...diff, epoch: st.ctx.proto.epoch, generation: st.ctx.proto.generation + 1 })
