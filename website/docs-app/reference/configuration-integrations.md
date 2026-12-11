@@ -1,5 +1,15 @@
 # Integration configuration
 
+## Design source check
+
+`dispatch.design_gate.command` defaults to `nil` (disabled). Set it to a shell command such as `gm design gate {ticket} --repo {repo}` to check an approved UI ticket's design source before dispatch. Aiur substitutes shell-escaped ticket and repository values and runs it from the base checkout, preparing one if pre-warm is disabled.
+
+The check requires Node.js 22.18 or newer on the daemon host. If Node.js is unavailable, the check fails open with an alert.
+
+Exit zero allows dispatch; another exit holds the ticket with stderr as its reason. A missing command, unavailable checkout, or a ten-second timeout fails open and raises an alert. Results are cached by ticket body and labels for up to one minute.
+
+A source update clears the hold after the checkout updates and the result is checked again. The existing approval hold still applies.
+
 ## elevenlabs
 
 Dashboard and Stream Deck dictation stream audio to Aiur, which calls ElevenLabs with this credential. Agent conversation can stream synthesized replies back to the browser. Neither client holds the key.

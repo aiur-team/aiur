@@ -68,6 +68,7 @@ defmodule Aiur.Application.ProjectChildren do
       Aiur.AgentPubSub.FleetRefresh,
       Aiur.AlertFeed.Backfill,
       Aiur.RepoBase,
+      Aiur.Orchestrator.DispatchPolicy.DesignSource,
       Aiur.Conversation.HeadTable,
       Aiur.Events.project_children(),
       {Aiur.WorkflowEngine, request_time: &WorkflowRequest.time/2},

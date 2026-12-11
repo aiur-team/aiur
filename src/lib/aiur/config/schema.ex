@@ -26,6 +26,7 @@ defmodule Aiur.Config.Schema do
     Dashboard,
     DashboardAuth,
     Decisions,
+    Dispatch,
     ElevenLabs,
     EnvResolver,
     Errors,
@@ -128,6 +129,7 @@ defmodule Aiur.Config.Schema do
     embeds_one(:decisions, Decisions, on_replace: :update, defaults_to_struct: true)
     embeds_one(:hooks, Hooks, on_replace: :update, defaults_to_struct: true)
     embeds_one(:gates, Gates, on_replace: :update, defaults_to_struct: true)
+    embeds_one(:dispatch, Dispatch, on_replace: :update, defaults_to_struct: true)
     embeds_one(:approved_work, ApprovedWork, on_replace: :update, defaults_to_struct: true)
     embeds_one(:merge_policy, MergePolicy, on_replace: :update, defaults_to_struct: true)
     embeds_one(:monitoring, Monitoring, on_replace: :update, defaults_to_struct: true)
@@ -291,6 +293,7 @@ defmodule Aiur.Config.Schema do
     |> cast_embed(:decisions, with: &Decisions.changeset/2)
     |> cast_embed(:hooks, with: &Hooks.changeset/2)
     |> cast_embed(:gates, with: &Gates.changeset/2)
+    |> cast_embed(:dispatch, with: &Dispatch.changeset/2)
     |> cast_embed(:approved_work, with: &ApprovedWork.changeset/2)
     |> cast_embed(:merge_policy, with: &MergePolicy.changeset/2)
     |> cast_embed(:monitoring, with: &Monitoring.changeset/2)

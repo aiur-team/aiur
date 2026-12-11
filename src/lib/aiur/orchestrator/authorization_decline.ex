@@ -13,6 +13,7 @@ defmodule Aiur.Orchestrator.AuthorizationDecline do
 
   @spec render(term()) :: String.t()
   def render({:waiting_state, state}), do: "waiting_state (state=#{state})"
+  def render({:design_source, detail}), do: "design_source: #{detail}"
   def render({reason, detail}) when reason in [:unauthorized, :authorization_deferred], do: "#{reason} (#{value(detail)})"
   def render(reason) when is_atom(reason), do: Atom.to_string(reason)
   def render(reason), do: inspect(reason)

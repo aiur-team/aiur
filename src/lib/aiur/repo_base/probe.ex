@@ -6,6 +6,7 @@ defmodule Aiur.RepoBase.Probe do
   """
 
   @remote_probe_timeout_ms 30_000
+  alias Aiur.Project.Context
 
   # An ls-remote probe answers "did the base branch advance?" without touching the base
   # working tree, so it is safe to run alongside an in-flight build.
@@ -13,10 +14,11 @@ defmodule Aiur.RepoBase.Probe do
   @spec ensure_probe(map(), String.t()) :: map()
   def ensure_probe(%{probe: nil, remote_head_fun: remote_head_fun} = state, repo_url) do
     parent = self()
+    project = Context.current()
 
     {pid, ref} =
       spawn_monitor(fn ->
-        send(parent, {:remote_head, self(), remote_head_fun.(repo_url)})
+        Context.with_project(project, fn -> send(parent, {:remote_head, self(), remote_head_fun.(repo_url)}) end)
       end)
 
     timer = Process.send_after(self(), {:probe_timeout, ref}, @remote_probe_timeout_ms)

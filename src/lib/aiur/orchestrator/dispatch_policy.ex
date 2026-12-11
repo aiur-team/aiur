@@ -180,6 +180,7 @@ defmodule Aiur.Orchestrator.DispatchPolicy do
           | :parked
           | :executor_owned
           | :design_required
+          | {:design_source, String.t()}
           | :spend_cap_exhausted
           | :spend_cap_settled
           | :spend_cap_unavailable
@@ -224,6 +225,7 @@ defmodule Aiur.Orchestrator.DispatchPolicy do
     :parked,
     :executor_owned,
     :design_required,
+    :design_source,
     :spend_cap_exhausted,
     :spend_cap_settled,
     :spend_cap_unavailable,

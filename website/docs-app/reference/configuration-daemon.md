@@ -47,6 +47,7 @@ Environment variables are declared once in the env schema (`Aiur.Env.Schema`), w
 | `agent_triggers.skill` | string | required | Bundled skill to preload in the worker. |
 | `ci_cancel_guard_threshold` | integer | 3 | CI runs cancelled on one PR before the worker is told to stop pushing until CI finishes; `0` disables. |
 | `debug` | boolean | false | Enables debug-level file logging without the CLI debug flag; background runs already retain normal-level logs. |
+| `dispatch.design_gate.command` | string | `nil` | Optional command checking approved design sources before dispatch. |
 | `executor_takeover_continuous_alert_hours` | integer | 1 | Repeated takeover advisory cadence in hours after the first; `0` disables repeats. |
 | `executor_takeover_first_alert_hours` | integer | 8 | First Executor takeover advisory threshold in hours; `0` disables. |
 | `held_conversation_ttl_seconds` | integer | 3600 | Seconds a private conversation can stay held before release expires. |

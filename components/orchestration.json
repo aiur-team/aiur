@@ -70,6 +70,7 @@
     "src/lib/aiur/toolchain.ex",
     "src/lib/aiur/toolchain/**",
     "src/priv/agent_triggers/**",
+    "src/priv/design-source.ts",
     "src/priv/held_agent_conversations/**",
     "src/priv/ticket-ledger/**"
   ],
@@ -107,6 +108,7 @@
       "agent_triggers",
       "approved_work",
       "ci_cancel_guard_threshold",
+      "dispatch",
       "held_conversation_ttl_seconds",
       "polling",
       "pr_health",
@@ -150,6 +152,7 @@
     "agent_triggers",
     "approved_work",
     "ci_cancel_guard_threshold",
+    "dispatch",
     "held_conversation_ttl_seconds",
     "polling",
     "pr_health",

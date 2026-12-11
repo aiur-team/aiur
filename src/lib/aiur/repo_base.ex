@@ -19,9 +19,9 @@ defmodule Aiur.RepoBase do
   import Aiur.RepoBase.Probe
   import Aiur.RepoBase.Watchdog
 
-  alias Aiur.AgentPubSub
-  alias Aiur.Config
+  alias Aiur.{AgentPubSub, Config}
   alias Aiur.Config.Paths
+  alias Aiur.Project.Context
   alias Aiur.RepoBase.BuildProcess
   alias Aiur.RepoBase.BuildTimeout
   alias Aiur.RepoBase.Clone
@@ -124,6 +124,8 @@ defmodule Aiur.RepoBase do
   """
   @spec status(timeout()) :: {atom() | {:error, term()}, Path.t() | nil}
   def status(timeout \\ 5_000), do: GenServer.call(Aiur.Project.whereis(__MODULE__), :status, timeout)
+  @spec design_gate_snapshot() :: {:ready, Path.t() | nil, String.t() | nil} | :unavailable
+  def design_gate_snapshot, do: GenServer.call(Aiur.Project.whereis(__MODULE__), :design_gate_snapshot, 50)
 
   @doc "Milliseconds the current phase has lasted, from its first status or dispatch read."
   @spec phase_age_ms(timeout()) :: non_neg_integer()
@@ -205,6 +207,7 @@ defmodule Aiur.RepoBase do
 
   @impl true
   def handle_call(:status, _from, state), do: {:reply, {state.phase, state.base_path}, stamp_phase(state)}
+  def handle_call(:design_gate_snapshot, _from, state), do: {:reply, if(state.phase == :ready, do: {:ready, state.base_path, state.ready_head}, else: :unavailable), state}
 
   def handle_call(:phase_age_ms, _from, state), do: {:reply, phase_age(stamp_phase(state)), stamp_phase(state)}
 
@@ -334,6 +337,7 @@ defmodule Aiur.RepoBase do
         disable_prewarm(state)
 
       {:ok, repo_url, base, command} ->
+        state = Settings.reset_on_change(state, base, &disable_prewarm/1)
         state = %{state | base_path: base}
 
         cond do
@@ -356,6 +360,8 @@ defmodule Aiur.RepoBase do
         disable_prewarm(state)
 
       {:ok, repo_url, base, command} ->
+        state = Settings.reset_on_change(state, base, &disable_prewarm/1)
+
         state
         |> Map.put(:base_path, base)
         |> dispatch_refresh_state(repo_url, base, command)
@@ -397,7 +403,8 @@ defmodule Aiur.RepoBase do
     timeout_ref = make_ref()
     timer = BuildTimeout.schedule(self(), timeout_ref, deadline)
     parent = self()
-    {pid, ref} = spawn_monitor(fn -> build_worker(parent, base, repo_url, command) end)
+    project = Context.current()
+    {pid, ref} = spawn_monitor(fn -> Context.with_project(project, fn -> build_worker(parent, base, repo_url, command) end) end)
 
     build = BuildTimeout.build_state(pid, ref, timeout_ref, timer, deadline, timeout_ms)
     %{state | phase: :building, base_path: base, build: build, freshness: :unknown, build_hold_timeout_ms: timeout_ms}
@@ -473,12 +480,7 @@ defmodule Aiur.RepoBase do
     end
   end
 
-  defp poll_interval_ms do
-    case Config.settings() do
-      {:ok, settings} -> max(settings.prewarm.poll_seconds || 0, 0) * 1000
-      _ -> 0
-    end
-  end
+  defp poll_interval_ms, do: Settings.poll_interval_ms()
 
   defp base_root, do: Paths.repo_state_root()
   defp emit(phase), do: AgentPubSub.broadcast_prewarm_phase(phase)

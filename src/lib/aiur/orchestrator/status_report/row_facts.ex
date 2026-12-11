@@ -37,7 +37,15 @@ defmodule Aiur.Orchestrator.StatusReport.RowFacts do
   @doc false
   # Why a queued ticket waits on the fleet provider hold: one clause per held source (#7892).
   @spec capacity_waiting(State.t(), atom() | nil, term()) :: String.t() | nil
-  def capacity_waiting(state, waiting_reason, issue \\ nil), do: RebaseRework.reason_text(RebaseRework.waiting?(issue), provider_wait(state, waiting_reason))
+  def capacity_waiting(state, waiting_reason, issue \\ nil) do
+    text =
+      case issue && Map.get(state.dispatch_declines, issue.id) do
+        {:design_source, detail} -> detail
+        _ -> provider_wait(state, waiting_reason)
+      end
+
+    RebaseRework.reason_text(RebaseRework.waiting?(issue), text)
+  end
 
   defp provider_wait(%State{capacity_hold: %{capacity: record}}, :backing_off), do: CapacityReasonText.waiting(record)
   defp provider_wait(_state, _waiting_reason), do: nil

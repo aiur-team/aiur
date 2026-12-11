@@ -145,6 +145,7 @@ defmodule Aiur.Application.Children do
       Aiur.DecisionDispatchTasks,
       Aiur.WorkflowStore,
       Aiur.RepoBase,
+      Aiur.Orchestrator.DispatchPolicy.DesignSource,
       Access.app_token_refresher_child_spec([]),
       # The next three are passive tables a GitHub request consults, started in
       # the order a request touches them: choose a credential, then look for a
