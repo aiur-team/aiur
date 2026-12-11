@@ -199,7 +199,7 @@ session_cleanup() {
   # tempfiles are spared (fresh + live pid) before the explicit rm below clears them.
   sweep_stale_tmp_artifacts || true
 
-  rm -f "$_session_tmpfile" "$_session_argv" "$_session_pidfile" \
+  rm -f "$_session_tmpfile" ${_session_tmpfile:+"$_session_tmpfile.poll"} "$_session_argv" "$_session_pidfile" \
     "$_session_workspace_root_file" "$_session_alert_ledger_path_file" \
     "$_session_crash_dump_baseline_file" 2>/dev/null || true
   [ "$_session_keep_capture" = 1 ] || rm -f "$_session_capture" 2>/dev/null || true
