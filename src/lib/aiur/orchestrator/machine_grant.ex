@@ -37,8 +37,8 @@ defmodule Aiur.Orchestrator.MachineGrant do
   end
 
   @doc """
-  Tells the broker how many of `issues` this project could start, so higher-priority
-  projects get slots first. Machine headroom is deliberately not counted: a full
+  Tells the broker how many of `issues` this project could start and its effort
+  weight. Machine headroom is deliberately not counted: a full
   machine must not zero the demand, or a waiting project never reclaims a freed slot.
   Returns `state`.
   """
@@ -47,12 +47,12 @@ defmodule Aiur.Orchestrator.MachineGrant do
     with id when id != nil <- Context.current_id() do
       local_free = max(Slots.effective_concurrent_agent_limit(state) - Slots.used_slots(state), 0)
 
-      ready =
-        issues
-        |> Enum.filter(&(DispatchPolicy.dispatch_candidate_decision(&1, state) == :dispatch))
-        |> Enum.frequencies_by(&feature/1)
+      decisions = Enum.map(issues, &{&1, DispatchPolicy.dispatch_candidate_decision(&1, state)})
+      ready = decisions |> Enum.filter(&(elem(&1, 1) == :dispatch)) |> Enum.frequencies_by(&feature(elem(&1, 0)))
+      backlogged = Enum.any?(decisions, fn {_issue, decision} -> decision in [:dispatch, {:skip, :worker_capacity}] end)
 
-      Capacity.report_demand(id, cap(ready, local_free), feature_order())
+      max_age = Aiur.PollCadence.stale_after_ms(2, class: :dispatch, effective_interval_ms: state.effective_poll_interval_ms || state.poll_interval_ms, floor_ms: 120_000)
+      Capacity.report_demand(id, cap(ready, local_free), feature_order(), effort_weight(), backlogged, max_age)
     end
 
     state
@@ -77,6 +77,13 @@ defmodule Aiur.Orchestrator.MachineGrant do
     case Config.settings() do
       {:ok, %{build_order: %{feature_order: order}}} when is_list(order) -> order
       _ -> []
+    end
+  end
+
+  defp effort_weight do
+    case Config.settings() do
+      {:ok, %{build_queue: %{project_effort_weight: weight}}} when is_integer(weight) and weight > 0 -> weight
+      _ -> 1
     end
   end
 

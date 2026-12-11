@@ -246,7 +246,7 @@ the machine, independently of repository workflows.
 | `machine:projects.repo` | string | required | `owner/name`. |
 | `machine:projects.config` | path | required | Absolute or `~/`-relative path to the project's `.aiur/config`; expanded on load, never printed in errors. |
 | `machine:projects.max_agents` | integer | `null` | At least 1; `null` means no project ceiling. |
-| `machine:projects.priority` | integer | `null` | At least 0; lower is served first, `null` last. |
+| `machine:projects.priority` | integer | `null` | At least 0; lower ranks placement first and breaks equal-share allocation ties, `null` last. |
 | `machine:capacity.max_agents` | integer | `null` | At least 1; `null` means no machine ceiling. |
 | `machine:capacity.sources` | map | `{}` | Capacity policy per backend (`claude`, `codex`, `openrouter`, ...). A backend not listed has no reserve, no limit and is not last resort. |
 | `machine:capacity.sources.<backend>.billing` | string | `unknown` | `subscription`, `prepaid`, `metered` or `unknown`. |

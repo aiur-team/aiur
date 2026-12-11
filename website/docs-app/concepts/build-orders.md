@@ -283,7 +283,7 @@ Ownership is ranked: a list owns over a feature, and a feature over an epic or B
 
 A queue is a feature set. In the ready tier, explicit ticket priority comes first. At the same priority, main-fix tickets lead, then ranked queue-set members in set and list order, followed by unqueued tickets. Queue hints and work kind break remaining ties. Dependency and capacity gates still apply.
 
-On a shared gateway, the broker gives capacity to projects by project priority, and the dispatcher selects tickets within its project.
+On a shared gateway, the broker shares capacity by project effort weight, and the dispatcher selects tickets within its project.
 
 Queue membership lets the Executor deliberately select maintenance work ahead of unqueued features. Spare capacity spreads into the next set so one deliverable can finish while another starts.
 

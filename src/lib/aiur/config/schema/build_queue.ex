@@ -8,7 +8,7 @@ defmodule Aiur.Config.Schema.BuildQueue do
 
   embedded_schema do
     # @config-reference config-configuration-21 build_queue.project_effort_weight
-    # @config-detail build_queue.project_effort_weight | integer | 1 | Relative project effort weight; must be positive. Stored for future scheduling; it does not yet affect dispatch. |
+    # @config-detail build_queue.project_effort_weight | integer | 1 | Positive relative weight for this project's agent slots on a shared gateway. Idle capacity goes to other ready projects. |
     field(:project_effort_weight, :integer, default: 1)
     # @config-reference config-configuration-21 build_queue.set_order
     # credo:disable-for-next-line Credo.Check.Readability.MaxLineLength

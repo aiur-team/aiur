@@ -1,6 +1,7 @@
 defmodule Aiur.Project.SupervisorTest do
   use ExUnit.Case, async: false
 
+  alias Aiur.Gateway.Capacity
   alias Aiur.Orchestrator.Slots
   alias Aiur.Project
   alias Aiur.Project.{Context, StatusRows, Supervisors, Table, Watcher}
@@ -92,6 +93,23 @@ defmodule Aiur.Project.SupervisorTest do
     assert Project.Registry.root_pid("o/b") == b_root
     assert orchestrator(b) == b_orchestrator
     refute_received {:alert, "system.project.boot_failed", _}
+  end
+
+  test "stopping a project removes its demand from the capacity broker", %{a: a} do
+    broker = start_supervised!({Capacity, ceiling: 1, projects: %{"o/a" => nil, "o/b" => nil}, clock: fn -> 0 end})
+    {:ok, _} = Supervisors.start_project(a)
+    worker = orchestrator(a)
+    :sys.suspend(worker)
+    on_exit(fn -> if Process.alive?(worker), do: :sys.resume(worker) end)
+    Capacity.report_demand("o/a", 1)
+    Capacity.report_demand("o/b", 1)
+    assert {:error, :yielded} = Capacity.acquire("o/b", 1)
+    :erlang.trace(broker, true, [:receive])
+    :sys.resume(worker)
+    assert :ok = Supervisors.stop_project("o/a")
+    assert_receive {:trace, ^broker, :receive, {:"$gen_call", _, {:forget_demand, "o/a"}}}, 1_000
+    :erlang.trace(broker, false, [:receive])
+    assert :ok = Capacity.acquire("o/b", 1)
   end
 
   test "reload retries a failed project and resolves its alert", %{a: a, b: b} do
