@@ -1,6 +1,12 @@
 Code.require_file("support/test_environment.ex", __DIR__)
 Aiur.TestEnvironment.clear_inherited!()
 
+# Ubuntu's tmux 3.4 server makes a blocking D-Bus call to the user's systemd for
+# every new pane, so a slow user bus stalls every test tmux server (#7282). A
+# missing bus socket makes that call fail at once; unset, sd-bus would still
+# fall back to $XDG_RUNTIME_DIR/bus.
+System.put_env("DBUS_SESSION_BUS_ADDRESS", "unix:path=/nonexistent/aiur-test-no-session-bus")
+
 # Phoenix.PubSub instances can run independently of the Aiur application, but
 # its adapter relies on the dependency application's local process registry.
 {:ok, _started} = Application.ensure_all_started(:phoenix_pubsub)
