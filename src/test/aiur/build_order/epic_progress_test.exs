@@ -97,6 +97,42 @@ defmodule Aiur.BuildOrder.EpicProgressTest do
     assert result.meta == %{unmatched: 0, observed_at: now(), reason: nil}
   end
 
+  test "cached lane matches preserve incomplete labels and fall back for added rows" do
+    a = %Aiur.Config.Schema.Lane{key: "a", label: "A", labels: ["area:a"], hue: 120, icon: "pen"}
+    b = %Aiur.Config.Schema.Lane{key: "b", label: "B", labels: ["area:b"], hue: 240, icon: "docs"}
+    rows = [{"1", %{num: 1, sec: "hist"}}, {"2", %{num: 2, sec: "now"}}, {"3", %{num: 3, sec: "hist"}}]
+    history = %{1 => %{labels: ["area:a"], labels_complete: false}, 2 => %{labels: ["area:a", "area:b"]}, 3 => %{labels: ["area:a"]}}
+
+    sources = %{
+      history: %{state: "ok", observed_at: now()},
+      agents: %{state: "ok", observed_at: now()},
+      queue: %{state: "ok", observed_at: now()},
+      open_tickets: %{state: "ok", observed_at: now(), truncated: false}
+    }
+
+    original = EpicProgress.compute([a, b], rows, history, sources)
+    cached = EpicProgress.compute([a, b], rows, history, sources, %{1 => ["a"], 2 => ["a", "b"]})
+    assert cached == original
+    assert cached.lanes["a"] == %{closed: 2, open: 1, total: 3, observed_at: now(), reason: nil}
+    assert cached.lanes["b"].reason == "Some ticket labels are incomplete"
+    assert cached.meta.unmatched == nil
+
+    # A deliberately different cache proves cached rows are not matched again.
+    sentinel = EpicProgress.compute([a], rows, history, sources, %{1 => ["a"], 2 => ["a"], 3 => []})
+    assert sentinel.lanes["a"].closed == 1
+  end
+
+  test "producer lane metadata cannot replace matches from history" do
+    lane = %Aiur.Config.Schema.Lane{key: "ui", label: "UI", labels: ["area:ui"], hue: 120, icon: "pen"}
+    p = parts([row(1, %{labels: ["area:ui"], lifecycle: %Lifecycle{state: :open}})])
+    settings = p.settings |> elem(1) |> put_in([:build_order, :lanes], [lane])
+    p = p |> Map.put(:settings, {:ok, settings}) |> put_in([:now, :rows], %{"1" => Map.put(now_row(1), :general_epics, [])})
+
+    assert {:ok, index} = assemble(p)
+    assert index.all["1"].general_epics == ["ui"]
+    assert index.lane_progress["ui"].open == 1
+  end
+
   test "epic progress excludes unpublished planned rows without label records" do
     epic = %Aiur.Config.Schema.Lane{key: "ui", label: "UI", labels: ["area:ui"], hue: 120, icon: "pen"}
     p = parts([row(1, %{labels: ["area:ui"]})])

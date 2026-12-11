@@ -22,9 +22,10 @@ defmodule Aiur.BuildOrder.Index do
       feature_parts = Map.put(feature_parts, :labels, parts[:labels])
       feature_parts = Map.put(feature_parts, :label_catalogue, parts[:label_catalogue])
       feature_progress = FeatureProgress.compute(feature_parts, all, catalogue.features, complete?, now)
+      lane_matches = Map.new(all, fn {_id, row} -> {row.num, row.general_epics} end)
       all = PackRows.merge(all, packs)
       counts = if complete?, do: counts(all, catalogue.order)
-      progress = EpicProgress.compute(general, all, parts.resolved_history, sources)
+      progress = EpicProgress.compute(general, all, parts.resolved_history, sources, lane_matches)
       hist = all |> Map.values() |> Enum.filter(&(&1.sec == "hist")) |> Enum.sort_by(&{&1.end, &1.id})
       available? = sources.history.state != "unavailable"
 

@@ -138,7 +138,7 @@ defmodule Aiur.BuildOrder.Index.Rows do
     base
     |> Map.merge(timing)
     |> Map.merge(dependencies)
-    |> Map.merge(Map.drop(producer, [:queue_ready, :lifecycle_status]))
+    |> Map.merge(Map.drop(producer, [:queue_ready, :lifecycle_status, :general_epics]))
     |> Map.update!(:created, &SourceFreshness.ms/1)
     |> align_dependencies()
     |> Estimates.row(parts[:estimates])
