@@ -36,7 +36,7 @@ def render_summary(partition, log_path, timings_path):
     suite_times = re.findall(r"Finished in ([\d.]+) seconds", log)
     completed = bool(suite_times)
 
-    lines = [f"### coverage ({partition}/4) shard composition", "", "```", *(composition or ["(no shard header; see the partition log)"]), "```", ""]
+    lines = [f"### coverage ({partition}/6) shard composition", "", "```", *(composition or ["(no shard header; see the partition log)"]), "```", ""]
     if completed:
         lines.extend([f"ExUnit suite runtime: {suite_times[-1]} seconds.", ""])
     else:

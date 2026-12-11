@@ -31,7 +31,7 @@ class CoverageFileTimingsTest(unittest.TestCase):
 
             summary = render_summary(2, log, timings)
 
-            self.assertIn("coverage (2/4) shard composition", summary)
+            self.assertIn("coverage (2/6) shard composition", summary)
             self.assertIn("400 test files", summary)
             self.assertIn("ExUnit suite runtime: 432.7 seconds", summary)
             self.assertLess(summary.index("slow_test.exs"), summary.index("fast_test.exs"))
@@ -54,7 +54,7 @@ class CoverageFileTimingsTest(unittest.TestCase):
 
             result = summary.read_text()
             self.assertTrue(result.startswith("workflow summary\n"))
-            self.assertIn("coverage (3/4) shard composition", result)
+            self.assertIn("coverage (3/6) shard composition", result)
             self.assertIn("ExUnit suite runtime: 12.5 seconds", result)
 
     def test_workflow_keeps_the_bound_and_uploads_timing_data_with_flake_evidence(self):

@@ -164,7 +164,7 @@ jobs:
         if: ${{ needs.changes.outputs.docs_only != 'true' }}
         uses: ./.github/actions/lint-guards
   coverage-partition:
-    name: coverage (${{ matrix.partition }}/4)
+    name: coverage (${{ matrix.partition }}/6)
     needs: changes
     if: ${{ !cancelled() && (needs.changes.outputs.full_ci == 'true') }}
     runs-on: ubuntu-24.04
@@ -172,7 +172,7 @@ jobs:
     permissions: { actions: read, contents: read }
     strategy:
       fail-fast: false
-      matrix: { partition: [1, 2, 3, 4] }
+      matrix: { partition: [1, 2, 3, 4, 5, 6] }
     defaults: { run: { working-directory: src } }
     steps:
       - name: Checkout
@@ -192,7 +192,7 @@ jobs:
         if: ${{ needs.changes.outputs.docs_only != 'true' }}
         env:
           MIX_TEST_PARTITION: ${{ matrix.partition }}
-          TEST_PARTITIONS: 4
+          TEST_PARTITIONS: 6
           # Put per-test SQLite state in private runner temp, avoiding quota-mounted
           # /tmp; df free space does not reflect EDQUOT limits.
           TMPDIR: ${{ runner.temp }}
@@ -284,7 +284,7 @@ jobs:
         if: ${{ (needs.coverage-partition.result != 'success') && needs.changes.outputs.docs_only != 'true' }}
         env: { GH_TOKEN: "${{ github.token }}" }
         working-directory: .
-        run: bash scripts/report-ci-failures.sh '^coverage \([1-4]/4\)$' "${{ needs.coverage-partition.result }}"
+        run: bash scripts/report-ci-failures.sh '^coverage \([1-6]/6\)$' "${{ needs.coverage-partition.result }}"
       - { name: Set up Elixir, if: "${{ needs.changes.outputs.docs_only != 'true' }}", uses: ./.github/actions/setup-elixir }
       - name: Download partition coverage
         if: ${{ needs.changes.outputs.docs_only != 'true' }}
@@ -296,7 +296,7 @@ jobs:
       - name: Verify partition coverage exports
         if: ${{ needs.changes.outputs.docs_only != 'true' }}
         run: |
-          for partition in 1 2 3 4; do
+          for partition in 1 2 3 4 5 6; do
             test -s "cover/${partition}.coverdata"
           done
       - name: Aggregate coverage gate

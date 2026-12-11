@@ -1,7 +1,7 @@
 .PHONY: help all setup deps build fmt fmt-check lint test coverage coverage-partition coverage-report ci dialyzer e2e regression rename-preflight
 
 MIX ?= mix
-TEST_PARTITIONS ?= 4
+TEST_PARTITIONS ?= 6
 TEST_ENV = bash ../scripts/with-test-environment.sh
 
 help:
