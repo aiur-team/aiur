@@ -1,1 +1,0 @@
-Aiur.Gateway.DiscoveryHttpTest	http_get keeps a disabled hello (404) apart from a garbage or failing one	#7941	2026-11-23
