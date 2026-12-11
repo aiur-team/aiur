@@ -66,7 +66,7 @@ function renderControls() {
   const focused = active?.dataset.v ? ['v', active.dataset.v] : active?.dataset.list ? ['list', active.dataset.list] : null;
   lastKey = key;
   left.innerHTML = '<div class="bd-seg vw" role="tablist" aria-label="View">' + VIEWS.map(viewButton).join('') + '</div>' +
-    (S.view === 'list' ? '<span class="bd-list-label">List shows</span><div class="bd-seg bd-list-shows" role="tablist" aria-label="List shows">' + LISTS.map(listButton).join('') + '</div>' : '');
+    (S.view === 'list' ? '<span class="bd-list-group"><span class="bd-list-label">List shows</span><div class="bd-seg bd-list-shows" role="tablist" aria-label="List shows">' + LISTS.map(listButton).join('') + '</div></span>' : '');
   right.innerHTML = '<button class="bd-live" type="button" id="bd-nowbtn" title="Jump to live"><i></i>Live</button>' +
     (S.view === 'list' && S.list === 'features' ? `<label class="fp-sort">Sort <select data-fsort>${FSORTS.map(([key, label]) => `<option value="${key}"${(S.fsort || 'goal') === key ? ' selected' : ''}>${label}</option>`).join('')}</select></label>` : '') + kanban + span;
   if (span) fx.wireSpanTools(right);
