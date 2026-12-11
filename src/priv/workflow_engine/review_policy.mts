@@ -76,7 +76,7 @@ function testPath(path: string) {
     /(^|\/)[^/]+\.test\.[^/]+$/.test(path);
 }
 
-const quarantineLists = new Set(["src/test/quarantine.txt", "src/browser/quarantine.txt"]);
+const quarantineList = (path: string) => /^src\/(?:test|browser)\/quarantine\.d\/[1-9][0-9]*\.txt$/.test(path);
 
 function quarantineTagChange(file: ChangedFile) {
   if (!/^src\/test\/.*_test\.exs$/.test(file.filename) || file.status !== "modified" || typeof file.patch !== "string") return false;
@@ -100,9 +100,9 @@ export function classifyChanges(files: ChangedFile[], enabled: ChangeClass[]): C
   if (paths.some(path => typeof path !== "string" || !path || protectedPath(path)) ||
       !files.every(siteMarkdownSafe)) return null;
   if (enabled.includes("quarantine") && files.every(file => file.status !== "renamed" &&
-    (quarantineLists.has(file.filename) || quarantineTagChange(file)))) return "quarantine";
+    (quarantineList(file.filename) || quarantineTagChange(file)))) return "quarantine";
   if (enabled.includes("docs") && paths.every(docsPath)) return "docs";
-  if (enabled.includes("tests") && paths.every(path => !quarantineLists.has(path) && testPath(path))) return "tests";
+  if (enabled.includes("tests") && paths.every(path => !quarantineList(path) && testPath(path))) return "tests";
   return null;
 }
 

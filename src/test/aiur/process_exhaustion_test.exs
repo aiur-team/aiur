@@ -6,16 +6,18 @@ defmodule Aiur.ProcessExhaustionTest do
 
   defmodule Sink do
     @moduledoc false
-    def emit_system(topic, opts), do: send(Aiur.ProcessExhaustionTest, {:alert, topic, opts})
+    def emit_system(topic, opts), do: send(Application.fetch_env!(:aiur, :signal)[:test_pid], {:alert, topic, opts})
   end
 
   setup do
     test_pid = self()
-    Process.register(test_pid, __MODULE__)
     signal = Application.get_env(:aiur, :signal)
 
-    # The alert must travel the configured sink, the route production uses.
-    Application.put_env(:aiur, :signal, alert_sink: Sink)
+    # The alert must travel the configured sink, the route production uses. The
+    # sink finds this test through the env, not a registered name: ExUnit starts
+    # the next test before the previous test process has exited, so a name it
+    # held can still be taken (#6139).
+    Application.put_env(:aiur, :signal, alert_sink: Sink, test_pid: test_pid)
 
     Application.put_env(:aiur, :process_exhaustion_cmd_fun, fn command, _args, _opts ->
       send(test_pid, {:spawn_attempt, Path.basename(command)})

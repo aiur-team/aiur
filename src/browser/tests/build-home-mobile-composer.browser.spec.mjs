@@ -7,7 +7,7 @@ import { mountConversation, scenario } from './support/build-conversation.mjs'
 test.use({ httpCredentials: dashboardCredentials, viewport: { width: 390, height: 844 }, reducedMotion: 'reduce' })
 test.beforeEach(async ({ page }, info) => {
   await mountConversation(page, info)
-  await page.evaluate(async () => { (await import('/build-home/state.js')).ctx.snap.writable = true })
+  await page.evaluate(() => { window.bh.state.ctx.snap.writable = true })
   await scenario(page, 'kinds', { entries: Array.from({ length: 40 }, (_, i) => ({
     id: 'row:' + i, k: 'say', text: 'Transcript row ' + i + ' ' + 'message '.repeat(12), at: null,
   })), reply: { live: true, composer: 'ready' }, ticket: { agent: { state: 'active', name: 'Worker' } } })
@@ -21,8 +21,8 @@ const lastVisible = page => log(page).evaluate(el =>
   [...el.querySelectorAll('[data-k]')].at(-1).getBoundingClientRect().bottom <= el.getBoundingClientRect().bottom + 1)
 const toBottom = page => log(page).evaluate(el => { el.scrollTop = el.scrollHeight; el.dispatchEvent(new Event('scroll')) })
 async function push(page, entries) {
-  await page.evaluate(async entries => {
-    const { fx } = await import('/build-home/state.js'), { MS } = await import('/build-home/modal/frame.js')
+  await page.evaluate(entries => {
+    const { fx } = window.bh.state, { MS } = window.bh.frame
     fx.receiveConversation({ v: 1, id: MS.t.id, kind: 'conversation-append', entries })
   }, entries)
 }
