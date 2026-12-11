@@ -119,6 +119,46 @@ defmodule Aiur.GitHub.ResourceStore.MergeTest do
              "the compare-and-swap ran out of budget under ordinary contention; it must resolve within it"
     end
 
+    # The deterministic form of the coverage flake (#6609). A writer whose merge
+    # is slower than its competitors' always reads first and swaps last, so while
+    # any competitor keeps writing it loses every round and its budget runs out.
+    # A starving writer must still land its write.
+    test "a writer slower than its competitors still lands its merge" do
+      key = ResourceStore.key(:issue, "owner", "repo", 8206)
+      ResourceStore.put_resource(key, %{"gen" => 0}, version: "v0")
+      slow_done = :atomics.new(1, [])
+      bump = fn held -> %{"gen" => Map.get(held || %{}, "gen", 0) + 1} end
+
+      competitors =
+        for _writer <- 1..4 do
+          Task.async(fn ->
+            loop = fn loop, count ->
+              if :atomics.get(slow_done, 1) == 1 do
+                count
+              else
+                :ok = ResourceStore.update_resource(key, bump, source: :mutation, version: &"v#{&1["gen"]}")
+                loop.(loop, count + 1)
+              end
+            end
+
+            loop.(loop, 0)
+          end)
+        end
+
+      log =
+        ExUnit.CaptureLog.capture_log(fn ->
+          # About a millisecond of work per merge, far longer than a competitor's round.
+          slow = fn held -> Enum.each(1..2_000, fn _ -> :crypto.hash(:sha256, "slow merge") end) && bump.(held) end
+          assert :ok = ResourceStore.update_resource(key, slow, source: :mutation, version: &"v#{&1["gen"]}")
+          :atomics.put(slow_done, 1, 1)
+        end)
+
+      writes = competitors |> Enum.map(&Task.await(&1, 30_000)) |> Enum.sum()
+
+      refute log =~ "abandoned a contended write"
+      assert ResourceStore.data(key) == %{"gen" => writes + 1}
+    end
+
     test "a merge sees the held body and nil when there is none" do
       key = ResourceStore.key(:issue, "owner", "repo", 8201)
 
