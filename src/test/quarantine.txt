@@ -11,7 +11,6 @@ Aiur.OperatorSendTimeoutTest	*	#6144	2026-12-31
 Aiur.Orchestrator.DispatchChainOutcomeTest	a batch that cannot drain names its stop reason instead of :unknown	#8464	2026-12-16
 Aiur.Orchestrator.DispatchChainOutcomeTest	the outcome of an asynchronous chain is recorded when the chain ends, not when it starts	#8464	2026-12-16
 Aiur.Orchestrator.OperatorMessages.CorrelatedReplayWakeTest	*	#6126	2026-12-31
-Aiur.Orchestrator.PollAttentionSnapshotTest	standalone reads stay fresh and nested failures do not leak the poll snapshot	#7802	2026-11-22
 Aiur.Orchestrator.QueueSetsDispatchTest	CLI reorders three persisted sets and real reconciliation and dispatch follow the new ranks	#5564	2026-12-31
 Aiur.OrchestratorStatusCliCapacityTest	status gives the GitHub quota measurement and its observation time	#6232	2026-12-17
 Aiur.OrchestratorStatusCliCapacityTest	status names the config cap and AIMD envelope binding constraints	#6232	2026-12-17
