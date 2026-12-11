@@ -112,7 +112,7 @@ defmodule Aiur.Orchestrator.CiLifecycle.Poll do
 
     case observation do
       :no_targets ->
-        complete_no_target_poll(state)
+        state |> PhaseShadow.observe([], %{}) |> complete_no_target_poll()
 
       {started_at, :held} ->
         Logger.warning("GithubCIPoller held by local budget; retaining the normal poll cadence")
