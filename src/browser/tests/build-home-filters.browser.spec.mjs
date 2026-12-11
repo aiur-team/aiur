@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test'
 import { dashboardCredentials } from './support/layout-worker.mjs'
 import { readFile } from 'node:fs/promises'
+import { exposeBuildHomeModules, buildHomeModulesReady } from './support/build-home-modules.mjs'
 
 test.use({ httpCredentials: dashboardCredentials, viewport: { width: 1440, height: 900 } })
 let errors
@@ -8,14 +9,16 @@ const group = (p, k) => p.locator(`[data-g="${k}"]`)
 const option = (p, v) => p.locator(`[data-o="${v}"]`)
 async function open(page, dataset = 'unknowns', query = '') {
   await page.goto('/build-fixture/' + dataset + query)
+  await buildHomeModulesReady(page)
   await expect(page.locator('#build-root')).toHaveAttribute('data-build-generation', /\d+/)
-  await expect.poll(() => page.evaluate(async () => (await import('/build-home/history.js')).H.state)).toBe('idle')
+  await expect.poll(() => page.evaluate(() => window.bh.history.H.state)).toBe('idle')
   await page.evaluate(async () => {
     window.m = await import('/build-home/state.js'); window.f = await import('/build-home/filters.js')
     window.matching = await import('/build-home/match.js')
   })
 }
 test.beforeEach(async ({ page }) => {
+  await exposeBuildHomeModules(page)
   errors = []; page.on('pageerror', e => errors.push(e.message))
   // Mutation runs use the actual isolated-worktree source, never copied logic.
   const mutationRoot = test.info().project.metadata.filtersRoot
@@ -44,13 +47,14 @@ test('unknown live counts preserve lane options without page errors', async ({ p
 })
 test('loading filter bar accepts selections before a snapshot', async ({ page }) => {
   await page.goto('/build-fixture/hold')
+  await buildHomeModulesReady(page)
   await expect(page.locator('.bd-loading')).toBeVisible()
   await expect(page.locator('.bd-fg')).toHaveText(['Lane', 'Feature', 'Model', 'Ticket', 'Agent'])
   await group(page, 'model').click(); await option(page, 'claude').click()
   await expect(option(page, 'claude')).toHaveAttribute('aria-pressed', 'true')
   await expect(page.locator('.bd-loading')).toBeVisible()
-  expect(await page.evaluate(async () => {
-    const { S } = await import('/build-home/state.js')
+  expect(await page.evaluate(() => {
+    const { S } = window.bh.state
     return { loading: S.loading, models: S.f.model }
   })).toEqual({ loading: true, models: ['claude'] })
 })
@@ -66,8 +70,8 @@ test('F2 F3 not planned removes layout space, toggles via URL and hides incoming
   await expect(page.locator('.bd-card.hist.dim').first()).toBeAttached()
   await option(page, 'not planned').click()
   await expect(page).not.toHaveURL(/tstate/)
-  await page.evaluate(async () => {
-    const { receive } = await import('/build-home/hook.js'), { ctx } = m
+  await page.evaluate(() => {
+    const { receive } = window.bh.hook, { ctx } = m
     const row = { ...ctx.D.byId['9010'], id: '9021', num: 9021 }
     receive({ v: 1, kind: 'diff', epoch: ctx.proto.epoch, generation: ctx.proto.generation + 1, now: ctx.snap.now, set: {}, remove: [], upsert: [row] })
     m.fx.flushLive()
@@ -138,6 +142,7 @@ test('F10 filters survive reload, navigation and history without URL echo', asyn
   }
   await expect(page).toHaveURL(/lane=bugs&model=claude&astate=error/)
   await page.reload()
+  await buildHomeModulesReady(page)
   for (const [k, v] of [['lane', 'bugs'], ['model', 'claude'], ['astate', 'error']]) {
     await group(page, k).click(); await expect(option(page, v)).toHaveAttribute('aria-pressed', 'true')
   }

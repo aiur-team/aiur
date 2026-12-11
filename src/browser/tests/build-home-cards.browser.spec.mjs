@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test'
 import { readFile } from 'node:fs/promises'
 import { dashboardCredentials } from './support/layout-worker.mjs'
+import { exposeBuildHomeModules, buildHomeModulesReady } from './support/build-home-modules.mjs'
 
 // unknowns.json: live.json plus schema-valid rows 9001–9012 and pack:unknowns/alpha.
 // Reproduce from repo root (frozen now retained; only schema-valid values):
@@ -18,6 +19,7 @@ test.use({ httpCredentials: dashboardCredentials, timezoneId: 'America/Los_Angel
 let errors
 
 test.beforeEach(async ({ page }, info) => {
+  await exposeBuildHomeModules(page)
   errors = []; page.on('pageerror', error => errors.push(error.message))
   // Mutation runs serve the actual asset from an isolated worktree while reusing
   // the unchanged fixture backend. No source is inlined or reimplemented here.
@@ -31,12 +33,13 @@ async function routeCardAsset(target, asset) {
 }
 async function open(page, dataset = 'unknowns') {
   await page.goto('/build-fixture/' + dataset)
+  await buildHomeModulesReady(page)
   await expect(page.locator('#bd-content')).toHaveCount(1)
-  await page.evaluate(async () => {
-    window.st = await import('/build-home/state.js')
-    window.cards = await import('/build-home/cards.js')
-    window.store = await import('/build-home/store.js')
-    window.ren = await import('/build-home/render.js')
+  await page.evaluate(() => {
+    window.st = window.bh.state
+    window.cards = window.bh.cards
+    window.store = window.bh.store
+    window.ren = window.bh.render
     window.ctx = st.ctx; window.S = st.S
     window.draw = (id, tier = 'full') => {
       document.querySelector('#card-probe')?.remove()
@@ -57,8 +60,8 @@ async function open(page, dataset = 'unknowns') {
   })
   // Initial history paging relayouts replace ctx.L, including its band items.
   // Settle that response before a test captures or supplies layout objects.
-  await expect.poll(() => page.evaluate(async () =>
-    (await import('/build-home/history.js')).H.state)).toBe('idle')
+  await expect.poll(() => page.evaluate(() =>
+    window.bh.history.H.state)).toBe('idle')
 }
 const probe = page => page.locator('#card-probe')
 async function draw(page, id, tier = 'full') { await page.evaluate(([id, tier]) => draw(id, tier), [id, tier]); return probe(page) }
@@ -297,7 +300,7 @@ test('promotion ages use payload time, tick without rebuilding and restart after
     // Finish any history response before observing identity across the age tick.
     // Paging legitimately rebuilds section cards independently of this timer.
     await page.evaluate(async () => {
-      const { loadEarlier } = await import('/build-home/history.js')
+      const { loadEarlier } = window.bh.history
       ctx.vp.scrollTop = ctx.secs.plan.el.offsetTop; ren.update()
       await loadEarlier()
       ctx.vp.scrollTop = ctx.secs.plan.el.offsetTop; ren.update()
@@ -318,8 +321,8 @@ test('promotion ages use payload time, tick without rebuilding and restart after
   }
   await page.request.get('/build-control/diff?name=card-clock-3h')
   await expect(page.locator('#bd-sec-plan .bd-q.promo').first()).toContainText('promoted 3h ago')
-  expect(await page.evaluate(async () => {
-    const { setNow } = await import('/build-home/clock.js')
+  expect(await page.evaluate(() => {
+    const { setNow } = window.bh.clock
     setNow(1); const future = cards.age(100000); setNow(null)
     return { future, unknown: cards.age(100000) }
   })).toEqual({ future: 'just now', unknown: '<span data-unknown="promoted" title="Promotion time unknown">—</span>' })
