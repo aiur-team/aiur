@@ -29,35 +29,22 @@ defmodule Aiur.RunTelemetryTest do
   end
 
   test "boot state initializes lazily and invalid facade inputs remain no-ops" do
-    script = """
-    alias Aiur.RunTelemetry
-    :persistent_term.erase({RunTelemetry, :boot_state})
-    true = is_binary(RunTelemetry.boot_id())
-    %DateTime{} = RunTelemetry.boot_started_at()
-    IO.puts("ready")
-    IO.gets("")
-    1 = RunTelemetry.next_sequence()
-    :ok = RunTelemetry.record(123, :invalid, :invalid)
-    :ok = RunTelemetry.record_batch(:invalid, :invalid)
-    """
+    boot_state_key = {RunTelemetry, :boot_state}
+    original_state = :persistent_term.get(boot_state_key, :unset)
+    on_exit(fn -> restore_persistent_term(boot_state_key, original_state) end)
+    :persistent_term.erase(boot_state_key)
 
-    ebin = RunTelemetry |> :code.which() |> Path.dirname()
+    assert is_binary(RunTelemetry.boot_id())
+    assert %DateTime{} = RunTelemetry.boot_started_at()
+    assert :persistent_term.get(boot_state_key, :unset) == :unset
 
-    port =
-      Port.open({:spawn_executable, System.find_executable("elixir")}, [
-        :binary,
-        :exit_status,
-        :stderr_to_stdout,
-        {:line, 4096},
-        {:args, ["--erl", "+S 2:2", "-pa", ebin, "-e", script]}
-      ])
-
-    on_exit(fn -> if Port.info(port), do: Port.close(port) end)
-
-    assert_receive {^port, {:data, {:eol, "ready"}}}, 10_000
-    Task.async(&RunTelemetry.next_sequence/0) |> Task.await()
-    assert Port.command(port, "continue\n")
-    assert_receive {^port, {:exit_status, 0}}, 10_000
+    competing_sequence = Task.async(&RunTelemetry.next_sequence/0) |> Task.await()
+    refute :persistent_term.get(boot_state_key, :unset) == :unset
+    sequence = RunTelemetry.next_sequence()
+    assert sequence > competing_sequence
+    assert RunTelemetry.next_sequence() == sequence + 1
+    assert :ok = RunTelemetry.record(123, :invalid, :invalid)
+    assert :ok = RunTelemetry.record_batch(:invalid, :invalid)
   end
 
   test "boot_id/0 observes a simulated reboot immediately without a separate start_boot/0 call" do
