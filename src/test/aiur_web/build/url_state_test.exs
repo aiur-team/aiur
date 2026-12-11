@@ -5,7 +5,7 @@ defmodule AiurWeb.Build.URLStateTest do
 
   test "parse keeps every valid design key in canonical order" do
     q =
-      "view=gantt&list=lanes&fsort=left&trees=1&live=min&span=7&feature=f-docs&features=khala,pag&fmode=compact&lane=bugs,docs&model=claude&tstate=in+progress&astate=error,retries,command&ticket=2748"
+      "view=gantt&list=lanes&fsort=left&trees=1&live=min&span=7&feature=f-docs&features=khala,pag&fmode=compact&lane=bugs,docs&model=claude&tstate=in+progress&astate=error,retries,command&stage=implementation,mock_review&ticket=2748"
 
     assert URLState.parse(URI.decode_query(q)) == %{
              view: "gantt",
@@ -19,6 +19,7 @@ defmodule AiurWeb.Build.URLStateTest do
              model: ["claude"],
              tstate: ["in progress"],
              astate: ["error", "retries", "command"],
+             stage: ["implementation", "mock_review"],
              live_min: true,
              trees: true,
              ticket: "2748"
@@ -27,6 +28,10 @@ defmodule AiurWeb.Build.URLStateTest do
     assert canonical(q) == q
     assert canonical("span=7&view=gantt") == "view=gantt&span=7"
     assert canonical("") == ""
+  end
+
+  test "stage filters keep workflow stage slugs and drop anything else (#8852)" do
+    assert URLState.parse(%{"stage" => "verification,unknown,Bad,<x>,9x"}).stage == ["verification", "unknown"]
   end
 
   test "agent-state filters accept runtime reason labels" do
@@ -162,6 +167,7 @@ defmodule AiurWeb.Build.URLStateTest do
             models <- ordered_subset(["claude", "zz-new", "muse"]),
             tstates <- ordered_subset(["merged", "in progress", "not planned", "queued"]),
             astates <- ordered_subset(~w(active error retries command paused parked none)),
+            stages <- ordered_subset(~w(mock prototype_review unknown)),
             ticket <- member_of([nil, "7", "99999"]),
             max_runs: 200
           ) do
@@ -179,6 +185,7 @@ defmodule AiurWeb.Build.URLStateTest do
         model: models,
         tstate: tstates,
         astate: astates,
+        stage: stages,
         ticket: ticket
       }
 

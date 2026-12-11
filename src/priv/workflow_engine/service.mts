@@ -51,9 +51,10 @@ function summary(instance: Instance) {
   return {
     ticket: instance.ticket, workflow: instance.definition.id, revision: instance.revision,
     finished: finished(instance), skipped: instance.skipped ?? [], review: instance.review ?? "stages",
-    current: active.map(({id, stage, lane, round, status}) => {
+    current: active.map(({id, stage, lane, round, status, returned_from}) => {
       const route = instance.definition.stages.find(item => item.id === stage)?.route;
-      return {attempt: id, stage, lane, round, status, ...(route ? {route} : {})};
+      // The Build view draws a return arrow on a round that a send-back started (#8852).
+      return {attempt: id, stage, lane, round, status, ...(route ? {route} : {}), ...(returned_from ? {returned_from: returned_from.stage} : {})};
     }),
   };
 }

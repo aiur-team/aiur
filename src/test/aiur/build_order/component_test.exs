@@ -70,7 +70,7 @@ defmodule Aiur.BuildOrder.ComponentTest do
     Aiur.GitHub.BrokerTimeout.child_spec([]),
     Aiur.GitHub.HoldPressure,
     Aiur.GitHub.BudgetBroker.child_spec([]),
-    Aiur.ElevenLabs.Quota,
+    :voice_children,
     {Aiur.BuildOrder.TicketDetailCoordinator, [runtime_config?: true]},
     {Aiur.BuildOrder.GraphProjection, [runtime_config?: true]},
     {Aiur.Events.IdGenerator,
@@ -281,6 +281,7 @@ defmodule Aiur.BuildOrder.ComponentTest do
 
     expected =
       Enum.flat_map(expected, fn
+        :voice_children -> Aiur.Voice.child_specs()
         :reason_label_retirement -> [ReasonLabelRetirement.primary_child(&Aiur.OpenTicketSource.subscribe/0, &Aiur.OpenTicketSource.snapshot/0)]
         Aiur.BuildOrder.Estimates -> [Fence, fence_socket, Aiur.BuildOrder.Estimates]
         child -> [child]

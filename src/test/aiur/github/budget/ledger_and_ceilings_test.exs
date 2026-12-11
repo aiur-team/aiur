@@ -165,7 +165,8 @@ defmodule Aiur.GitHub.Budget.LedgerAndCeilingsTest do
         assert :ok = Budget.warn_metering_unavailable(state_dir: root, enabled?: true, python: "python3")
       end)
 
-    assert log == ""
+    # capture_log sees every process's log, so other tests' lines can land here (#7550).
+    refute log =~ "budget_metering_disabled"
   end
 
   test "lease duration can outlive the broker command timeout" do

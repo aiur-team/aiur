@@ -176,7 +176,7 @@ defmodule Aiur.ApplicationChildOrderTest do
 
   test "the fully enabled tree retains every existing child in its pinned order" do
     children = child_ids(Keyword.put(Enum.map(@flags, &{&1, true}), :headless?, false))
-    assert_order(children, @existing_children)
+    assert_order(children, existing_children())
   end
 
   test "the ticket ledger monitor starts with the application" do
@@ -231,6 +231,11 @@ defmodule Aiur.ApplicationChildOrderTest do
     assert_raise ExUnit.AssertionError, fn ->
       assert_order(children, @existing_children, %{early_child_fixture: ""})
     end
+  end
+
+  # A core-only build (AIUR_VOICE_ELEVENLABS=0) has no provider quota child.
+  defp existing_children do
+    if Code.ensure_loaded?(Aiur.ElevenLabs.Quota), do: @existing_children, else: List.delete(@existing_children, Aiur.ElevenLabs.Quota)
   end
 
   defp child_ids(opts) do

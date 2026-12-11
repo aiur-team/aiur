@@ -21,4 +21,9 @@ defmodule Aiur.Voice.Provider do
 
   @doc "Whether a credential is present. Never returns the credential."
   @callback configured?() :: boolean()
+
+  @doc "The provider's `aiur init` contribution (see `Aiur.Init.Contributions`)."
+  @callback init_contribution() :: map() | nil
+
+  @optional_callbacks init_contribution: 0
 end

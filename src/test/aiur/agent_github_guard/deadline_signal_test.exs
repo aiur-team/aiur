@@ -124,8 +124,6 @@ defmodule Aiur.AgentGitHubGuard.DeadlineSignalTest do
           _ = System.cmd("kill", ["-KILL", Integer.to_string(pid)], stderr_to_stdout: true)
         end
       end)
-
-      if Port.info(port), do: Port.close(port)
     end)
 
     wait_for_setup = fn wait_for_setup, attempts ->
