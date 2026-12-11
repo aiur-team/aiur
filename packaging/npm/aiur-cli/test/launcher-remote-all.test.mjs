@@ -332,10 +332,24 @@ test("idle instances each report timeout", () => {
 });
 
 test("an unreachable instance is reported while another delivers", () => {
-  const nuc = startServer({ name: "nuc", body: successBody('{"status":"woken","role":"owner","records":[{"wake_id":9}]}\n__AIUR_CONTROL_EXIT__:0\n') });
+  // A delivery cancels every peer still pending and reports it idle, so nuc answers only once pc's failure is recorded (#7933).
+  const waitTmp = path.join(root, "wait-tmp");
+  mkdirSync(waitTmp, { recursive: true });
+  const handler = path.join(root, "deliver-after-pc-fails.mjs");
+  writeFileSync(handler, `import { readdirSync, readFileSync } from "node:fs";
+export default async () => {
+  const deadline = Date.now() + 10000;
+  while (Date.now() < deadline) {
+    for (const dir of readdirSync(${JSON.stringify(waitTmp)})) {
+      try { if (readFileSync(${JSON.stringify(waitTmp)} + "/" + dir + "/0.status", "utf8") !== "") return; } catch (_) {}
+    }
+    await Bun.sleep(10);
+  }
+};`);
+  const nuc = startServer({ name: "nuc", body: successBody('{"status":"woken","role":"owner","records":[{"wake_id":9}]}\n__AIUR_CONTROL_EXIT__:0\n'), onRequest: handler });
   try {
     const setup = setupRemoteLauncher(registry({ pc: "http://127.0.0.1:1", nuc: nuc.url }));
-    const result = runRemote(setup, ["--instance", "all", "executor-wait", "--timeout", "1", "--as", "fleet", "--json"]);
+    const result = runRemote(setup, ["--instance", "all", "executor-wait", "--timeout", "1", "--as", "fleet", "--json"], { TMPDIR: waitTmp });
     expect(result.status).toBe(69);
     expect(result.stderr).toContain('"instance":"nuc"');
     expect(result.stderr).toContain('"wake_id":9');
