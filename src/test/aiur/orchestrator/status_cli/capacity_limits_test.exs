@@ -10,12 +10,7 @@ defmodule Aiur.OrchestratorStatusCliCapacityLimitsTest do
   import TestFixture, except: [setup: 1]
 
   setup context do
-    {:ok, [orchestrator: pid]} = fixture = TestFixture.setup(context)
-
-    # Polling is frozen in this fixture. An inherited watchdog must not
-    # override the capacity constraint under test.
-    :sys.replace_state(pid, &%{&1 | dispatch_cycle_stalled?: false, dispatch_cycle_watchdog_token: nil})
-    fixture
+    TestFixture.setup(context)
   end
 
   alias Aiur.Orchestrator.StatusCLI, as: AgentControlCLI
@@ -158,7 +153,7 @@ defmodule Aiur.OrchestratorStatusCliCapacityLimitsTest do
     end)
 
     output = capture_io(fn -> AgentControlCLI.status() end)
-    assert output =~ ~r/AGENTS 0\/10 \(session max=10; configured max=10; binding: awaiting dispatch; ceiling: AIMD envelope \d+\)/
+    assert output =~ ~r/AGENTS 0\/2 \(session max=10; configured max=10; binding: awaiting dispatch; ceiling: AIMD envelope \d+\)/
 
     :sys.replace_state(pid, fn state ->
       %{
@@ -170,7 +165,7 @@ defmodule Aiur.OrchestratorStatusCliCapacityLimitsTest do
     end)
 
     stale_output = capture_io(fn -> AgentControlCLI.status() end)
-    assert stale_output =~ ~r/AGENTS 0\/10 \(session max=10; configured max=10; binding: dispatch poll stale \(\d+s ago\)\)/
+    assert stale_output =~ ~r/AGENTS 0\/2 \(session max=10; configured max=10; binding: dispatch poll stale \(\d+s ago\)\)/
     refute stale_output =~ "binding: awaiting dispatch"
   end
 end

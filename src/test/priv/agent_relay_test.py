@@ -54,7 +54,8 @@ class RelayTest(unittest.TestCase):
         completed = subprocess.run([sys.executable, str(SCRIPT), "--directory", str(self.directory),
                                     "--spec", str(path)], capture_output=True, timeout=15)
         self.assertEqual(completed.returncode, 0, completed.stderr.decode())
-        self.wait(lambda: socket_mode(self.directory) == 0o600)
+        # A short orphan timeout can stop the relay before this poll first sees its socket.
+        self.wait(lambda: socket_mode(self.directory) == 0o600 or relay_exited(self.directory))
         self.assertFalse(path.exists())
         self.assertEqual((self.directory.stat().st_mode & 0o777), 0o700)
 
@@ -299,6 +300,13 @@ class RelayTest(unittest.TestCase):
         self.assertEqual(self.read(stream)["op"], "error")
         _, _, hello = self.connect()
         self.assertEqual(hello["acked_offset"], 0)
+
+
+def relay_exited(directory):
+    try:
+        return json.loads((directory / "relay.json").read_text())["exit_status"] is not None
+    except FileNotFoundError:
+        return False
 
 
 def socket_mode(directory):

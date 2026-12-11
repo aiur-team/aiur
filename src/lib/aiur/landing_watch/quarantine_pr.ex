@@ -12,22 +12,20 @@ defmodule Aiur.LandingWatch.QuarantinePR do
   alias Aiur.Config.TrackerSettings
   alias Aiur.GitHub.Access
   alias Aiur.LandingWatch.PolicyLanding
+  alias Aiur.LandingWatch.QuarantineDir
   alias Aiur.TestQuarantine
 
   @branch_prefix "aiur/quarantine/"
-  @exunit_list "src/test/quarantine.txt"
-  @browser_list "src/browser/quarantine.txt"
-
   @auto_merge """
   mutation($id: ID!) {
     enablePullRequestAutoMerge(input: {pullRequestId: $id}) { pullRequest { number } }
   }
   """
 
-  @doc "The quarantine list for a test identity: Playwright tests use the browser list."
+  @doc "The quarantine directory for a test identity: Playwright tests use the browser one."
   @spec list_path(String.t()) :: String.t()
   def list_path(identity),
-    do: if(String.starts_with?(identity, "BrowserSpec :: "), do: @browser_list, else: @exunit_list)
+    do: if(String.starts_with?(identity, "BrowserSpec :: "), do: QuarantineDir.browser_dir(), else: QuarantineDir.test_dir())
 
   @doc "The key quarantine candidates are grouped by: the test module, or the browser spec file."
   @spec module_key(String.t()) :: String.t()
@@ -55,9 +53,11 @@ defmodule Aiur.LandingWatch.QuarantinePR do
            repo: repo,
            token: token,
            base: base,
-           path: list_path(identity),
+           path: QuarantineDir.ticket_path(list_path(identity), ticket),
            opts: opts
          },
+         {:ok, listed} <- list_contents(%{ctx | path: list_path(identity)}),
+         [_ | _] = identities <- Enum.reject(identities, &listed?(listed, &1)),
          {:ok, existing} <- list_contents(ctx),
          expires <- expiry(ctx, opts),
          tests_root <- Keyword.get_lazy(opts, :tests_root, &default_test_root/0),
@@ -70,6 +70,7 @@ defmodule Aiur.LandingWatch.QuarantinePR do
          :ok <- maybe_enable_auto_merge(ctx, pr) do
       {:ok, pr}
     else
+      [] -> {:ok, :already_quarantined}
       {:error, :already_quarantined} -> {:ok, :already_quarantined}
       {:error, _} = error -> error
     end
@@ -161,8 +162,8 @@ defmodule Aiur.LandingWatch.QuarantinePR do
   defp quarantine_fields(module, name, ticket, expires),
     do: [module, name, "##{ticket}"] ++ if(expires, do: [Date.to_iso8601(expires)], else: [])
 
-  defp expiry(%{path: @browser_list}, _opts), do: nil
-  defp expiry(_ctx, opts), do: Keyword.fetch!(opts, :quarantine_expires_on)
+  defp expiry(ctx, opts), do: if(browser?(ctx), do: nil, else: Keyword.fetch!(opts, :quarantine_expires_on))
+  defp browser?(ctx), do: String.starts_with?(ctx.path, QuarantineDir.browser_dir())
 
   defp listed?(contents, identity) do
     [module, name] = String.split(identity, " :: ", parts: 2)
@@ -259,8 +260,13 @@ defmodule Aiur.LandingWatch.QuarantinePR do
   defp list_contents(ctx) do
     case Keyword.get(ctx.opts, :quarantine_list_fun) do
       fun when is_function(fun, 0) -> fun.()
-      _ -> fetch_list_contents(ctx)
+      _ -> if String.ends_with?(ctx.path, ".txt"), do: fetch_list_contents(ctx), else: fetch_dir_contents(ctx)
     end
+  end
+
+  defp fetch_dir_contents(ctx) do
+    list = fn -> get(ctx, "contents/#{ctx.path}?ref=#{ctx.base}", "landing_watch_quarantine_contents") end
+    QuarantineDir.read(list, &fetch_list_contents(%{ctx | path: &1}))
   end
 
   defp fetch_list_contents(ctx) do
@@ -274,9 +280,9 @@ defmodule Aiur.LandingWatch.QuarantinePR do
       {:ok, _} ->
         {:error, :invalid_quarantine_list}
 
-      # The browser list is created by its first entry.
+      # A ticket's file is created by its first entry.
       {:error, {:github, _, %{status: 404}}} ->
-        {:ok, "# BrowserSpec, spec path (as the failure annotation names it), and tracking ticket. Tabs delimit fields.\n"}
+        {:ok, ""}
 
       {:error, _} = error ->
         error
@@ -423,8 +429,7 @@ defmodule Aiur.LandingWatch.QuarantinePR do
     """
   end
 
-  defp expiry_description(%{path: @browser_list}), do: ""
-  defp expiry_description(ctx), do: " through #{Keyword.fetch!(ctx.opts, :quarantine_expires_on)}"
+  defp expiry_description(ctx), do: if(browser?(ctx), do: "", else: " through #{Keyword.fetch!(ctx.opts, :quarantine_expires_on)}")
 
   defp skip_scope([_, _ | _] = identities), do: {"#{length(identities)} flaky tests", "those tests"}
   defp skip_scope([identity]), do: skip_scope(identity)
