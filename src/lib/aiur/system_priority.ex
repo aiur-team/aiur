@@ -3,7 +3,7 @@ defmodule Aiur.SystemPriority do
 
   @spec nice() :: integer() | :unavailable
   def nice do
-    source = Application.get_env(:aiur, :proc_self_stat_source_override, fn -> File.read("/proc/self/stat") end)
+    source = Application.get_env(:aiur, :proc_self_stat_source_override, fn -> :prim_file.read_file("/proc/self/stat") end)
 
     with {:ok, contents} when is_binary(contents) <- source.(),
          {:ok, %{nice: nice}} <- parse_stat(contents) do

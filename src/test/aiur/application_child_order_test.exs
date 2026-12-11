@@ -159,6 +159,7 @@ defmodule Aiur.ApplicationChildOrderTest do
     Aiur.Orchestrator.SpendCap.Store => "Seed fail-closed admission before Orchestrator starts its initial dispatch",
     Aiur.PostDeployChecklist => "Subscribe before Orchestrator's initial poll so merged PR checklist events are not missed",
     Aiur.ProjectRegistry => "Resolve project-scoped names before Orchestrator registers under one",
+    Aiur.AlertLedger.Locks => "Serve node-local ledger locks before any child can emit an alert",
     # The index, exporter, optional backfill and Executor children reserve the trailing slots.
     Aiur.Workspace.Trash.Sweeper => "Start the sweeper before the dashboard and preserve the existing supervision tail"
   }

@@ -26,7 +26,7 @@ defmodule Aiur.AgentResourceGuard.RunawayGroups do
     proc_root = Keyword.get(opts, :proc_root, "/proc")
     threshold = Keyword.get(opts, :threshold, @threshold)
 
-    case File.ls(proc_root) do
+    case Aiur.ProcFs.ls(proc_root) do
       {:ok, entries} ->
         entries
         |> Enum.flat_map(&group_key(proc_root, &1))

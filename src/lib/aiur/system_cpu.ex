@@ -132,6 +132,6 @@ defmodule Aiur.SystemCpu do
   defp percentage(value, total), do: value * 100.0 / total
 
   defp stat_source do
-    Application.get_env(:aiur, :proc_stat_source_override, fn -> File.read("/proc/stat") end)
+    Application.get_env(:aiur, :proc_stat_source_override, fn -> :prim_file.read_file("/proc/stat") end)
   end
 end

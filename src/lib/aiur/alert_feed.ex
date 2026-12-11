@@ -120,17 +120,30 @@ defmodule Aiur.AlertFeed do
       |> Map.new(&{&1 <> @resolution_suffix, {&1, :resolved}})
       |> Map.merge(Map.new(topics, &{&1, {&1, :firing}}))
 
-    initial = Map.new(topics, &{&1, :unknown})
+    initial = Map.new(topics, &{&1, {nil, :unknown}})
 
+    # One pass over the raw records, keeping the latest per topic by the same {missing?, timestamp}
+    # order the stable sort used (ties go to the later record). Projecting every record first ran
+    # a regex per ledger line on each `.resolved` emit from the orchestrator (#8959).
     opts
     |> AlertLedger.paths()
-    |> Enum.flat_map(&read_alerts(&1, opts))
-    |> Enum.filter(&Map.has_key?(transitions, &1["topic"]))
-    |> Enum.sort_by(&{is_nil(Map.get(&1, "timestamp")), Map.get(&1, "timestamp") || ""})
+    |> Enum.flat_map(&read_raw_alerts(&1, opts))
     |> Enum.reduce(initial, fn alert, states ->
-      {topic, state} = Map.fetch!(transitions, alert["topic"])
-      Map.put(states, topic, state)
+      case Map.fetch(transitions, string_field(alert, "topic") || string_field(alert, "name") || "") do
+        {:ok, {topic, state}} -> latest_transition(states, topic, state, string_field(alert, "timestamp"))
+        :error -> states
+      end
     end)
+    |> Map.new(fn {topic, {_order, state}} -> {topic, state} end)
+  end
+
+  defp latest_transition(states, topic, state, timestamp) do
+    order = {is_nil(timestamp), timestamp || ""}
+
+    case Map.fetch!(states, topic) do
+      {previous, _state} when not is_nil(previous) and previous > order -> states
+      _ -> Map.put(states, topic, {order, state})
+    end
   end
 
   @doc """
@@ -310,12 +323,19 @@ defmodule Aiur.AlertFeed do
   end
 
   defp read_alerts(path, opts) do
+    path
+    |> read_raw_alerts(opts)
+    |> Enum.map(&normalize_alert(&1, agent_from_path(path, &1)))
+  rescue
+    error -> if Keyword.get(opts, :strict, false), do: reraise(error, __STACKTRACE__), else: []
+  end
+
+  defp read_raw_alerts(path, opts) do
     reader = if Keyword.get(opts, :strict, false), do: &StrictRead.read/2, else: &AlertLedger.read/2
 
     path
     |> reader.(opts)
-    |> Stream.filter(&(Map.get(&1, "event") == "alert"))
-    |> Enum.map(&normalize_alert(&1, agent_from_path(path, &1)))
+    |> Enum.filter(&(Map.get(&1, "event") == "alert"))
   rescue
     error -> if Keyword.get(opts, :strict, false), do: reraise(error, __STACKTRACE__), else: []
   end

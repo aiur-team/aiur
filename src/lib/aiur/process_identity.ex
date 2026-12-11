@@ -1,14 +1,15 @@
 defmodule Aiur.ProcessIdentity do
   @moduledoc false
+  alias Aiur.ProcFs
   @alive_probe_timeout_ms 250
 
   @spec alive?(nil | integer()) :: boolean()
   def alive?(os_pid) when is_integer(os_pid) and os_pid > 0 do
     proc_root = Process.get({__MODULE__, :proc_root}, "/proc")
 
-    case File.stat(proc_root) do
+    case ProcFs.stat(proc_root) do
       {:ok, %File.Stat{type: :directory}} ->
-        case File.stat(Path.join(proc_root, Integer.to_string(os_pid))) do
+        case ProcFs.stat(Path.join(proc_root, Integer.to_string(os_pid))) do
           {:ok, %File.Stat{type: :directory}} -> true
           {:error, :enoent} -> false
           _ -> bounded_kill_probe(os_pid)
@@ -69,7 +70,7 @@ defmodule Aiur.ProcessIdentity do
   def resolve(_os_pid), do: :gone
 
   defp resolve(os_pid, ps_env) do
-    case File.read("/proc/#{os_pid}/stat") do
+    case :prim_file.read_file("/proc/#{os_pid}/stat") do
       {:ok, stat} -> procfs_process_identity(stat)
       {:error, _reason} -> ps_process_identity(os_pid, ps_env)
     end

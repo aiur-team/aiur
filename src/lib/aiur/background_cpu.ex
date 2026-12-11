@@ -71,7 +71,7 @@ defmodule Aiur.BackgroundCpu do
 
   def scan(proc_root, daemon_nice, daemon_pid, fleet_roots)
       when is_integer(daemon_nice) and is_integer(daemon_pid) and daemon_pid > 0 and is_list(fleet_roots) do
-    with {:ok, entries} <- File.ls(proc_root),
+    with {:ok, entries} <- Aiur.ProcFs.ls(proc_root),
          pids = Enum.filter(entries, &numeric?/1),
          true <- length(pids) <= @max_processes do
       processes = read_processes(proc_root, pids)
@@ -90,7 +90,7 @@ defmodule Aiur.BackgroundCpu do
     pids
     |> Enum.map(fn pid ->
       process =
-        with {:ok, contents} <- File.read(Path.join([proc_root, pid, "stat"])),
+        with {:ok, contents} <- :prim_file.read_file(Path.join([proc_root, pid, "stat"])),
              {:ok, parsed} <- SystemPriority.parse_stat(contents) do
           parsed
         else
