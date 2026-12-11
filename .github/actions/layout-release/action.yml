@@ -33,10 +33,13 @@ runs:
       shell: bash
       working-directory: src/browser
       run: npm ci
+    # The runner image already has Chromium's libraries; --with-deps only added
+    # nine CJK/X11 font packages this structural smoke never renders, and a
+    # stalled font mirror once spent the whole job budget on them (#7527).
     - name: Install Chromium
       shell: bash
       working-directory: src/browser
-      run: bash ../../scripts/retry-apt.sh npx playwright install --with-deps chromium
+      run: npx playwright install chromium
     - name: Build packaged production release
       shell: bash
       id: build
