@@ -76,7 +76,11 @@ defmodule Aiur.GitHub.ResourceStore.Cas do
   #     phase-lock by moving this process's reduction budget relative to its
   #     competitors;
   #   * after that each retry sleeps a randomised millisecond, which decorrelates
-  #     writers outright;
+  #     writers outright, and the writer claims the key: other writers wait at
+  #     the start of their next attempt until the claim is released. A writer
+  #     whose merge is slower than its competitors' reads first and swaps last,
+  #     so without the claim it loses every round while they keep writing and
+  #     runs out of budget (#6609);
   #   * and if even that budget runs out the write is **abandoned**, never
   #     forced. Abandoning costs a reader one full-price fetch, which is this
   #     module's documented fail-open direction. Forcing costs correctness: a
@@ -85,6 +89,11 @@ defmodule Aiur.GitHub.ResourceStore.Cas do
   @update_yield_attempts 64
   @update_backoff_attempts 128
   @update_attempts @update_spin_attempts + @update_yield_attempts + @update_backoff_attempts
+  @claims __MODULE__.Claims
+
+  @doc "Creates the claim table; called by the store's owner alongside the resource table."
+  @spec init_claims() :: atom()
+  def init_claims, do: :ets.new(@claims, [:named_table, :public, :set, write_concurrency: true])
 
   @spec update(:ets.table(), term(), (map() -> map())) :: :ok
   def update(table, key, fun), do: MembershipAccess.run(key, :ok, fn -> update_entry(table, key, fun) end)
@@ -118,6 +127,8 @@ defmodule Aiur.GitHub.ResourceStore.Cas do
   end
 
   defp update_cas(table, key, fun, abandon_reply, attempts_left) do
+    await_claim(key)
+
     existing =
       case :ets.lookup(table, key) do
         [{^key, entry}] -> entry
@@ -162,7 +173,40 @@ defmodule Aiur.GitHub.ResourceStore.Cas do
 
   defp retry_update(table, key, fun, abandon_reply, attempts_left) do
     pace(attempts_left)
-    update_cas(table, key, fun, abandon_reply, attempts_left)
+
+    # Only the frame that took the claim releases it; a nested retry finds it held.
+    if attempts_left <= @update_backoff_attempts and claim?(key) do
+      try do
+        update_cas(table, key, fun, abandon_reply, attempts_left)
+      after
+        release(key)
+      end
+    else
+      update_cas(table, key, fun, abandon_reply, attempts_left)
+    end
+  end
+
+  defp claim?(key) do
+    :ets.insert_new(@claims, {key, self()})
+  rescue
+    ArgumentError -> false
+  end
+
+  defp release(key), do: :ets.delete_object(@claims, {key, self()})
+
+  # A claim outlives a writer that died holding it, so a dead holder's claim is
+  # dropped rather than waited on. No claim table (a store not started) means no waiting.
+  defp await_claim(key) do
+    case :ets.lookup(@claims, key) do
+      [{^key, holder}] when holder != self() ->
+        if Process.alive?(holder), do: Process.sleep(1), else: :ets.delete_object(@claims, {key, holder})
+        await_claim(key)
+
+      _unclaimed ->
+        :ok
+    end
+  rescue
+    ArgumentError -> :ok
   end
 
   # Immediate while contention is ordinary, then progressively decorrelating. The

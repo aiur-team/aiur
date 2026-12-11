@@ -43,7 +43,7 @@ defmodule Aiur.GitHub.ResourceStore do
   use GenServer
 
   alias Aiur.GitHub.ResourceEvents
-  alias Aiur.GitHub.ResourceStore.{Body, Checkpoint, Collections, Deposit, Docs, Marks, Persistence, Reads, Retention, Storage, Types, Validators}
+  alias Aiur.GitHub.ResourceStore.{Body, Cas, Checkpoint, Collections, Deposit, Docs, Marks, Persistence, Reads, Retention, Storage, Types, Validators}
 
   @table __MODULE__.Table
   @sweep_interval_ms 5 * 60 * 1000
@@ -244,6 +244,7 @@ defmodule Aiur.GitHub.ResourceStore do
     Process.flag(:trap_exit, true)
     table = :ets.new(@table, [:named_table, :public, :set, read_concurrency: true, write_concurrency: true])
     Checkpoint.init()
+    Cas.init_claims()
 
     path = Persistence.resolve_path(opts)
     loaded = Persistence.load(path)
