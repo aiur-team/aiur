@@ -29,7 +29,6 @@ defmodule Aiur.OperatorSendTimeoutTest do
     original_timeout = Application.get_env(:aiur, :operator_message_call_timeout_ms)
     dir = Aiur.TestSupport.tmp_root!("aiur-send-timeout")
     Application.put_env(:aiur, :decision_state_dir, dir)
-    Application.put_env(:aiur, :operator_message_call_timeout_ms, @call_timeout_ms)
 
     on_exit(fn ->
       restore_env(:decision_state_dir, original_dir)
@@ -160,7 +159,7 @@ defmodule Aiur.OperatorSendTimeoutTest do
       {orchestrator, orchestrator_pid} = start_orchestrator!(:PlainRetry)
       payload = %{kind: :text, body: "Please rebase", message_id: "msg-2717"}
 
-      :ok = :sys.suspend(orchestrator_pid)
+      :ok = suspend_with_short_timeout!(orchestrator_pid)
 
       assert {:error, {:outcome_unknown, %{message_id: "msg-2717", item_id: nil}}} =
                OperatorMessages.send_operator_message(orchestrator, @identifier, payload)
@@ -183,12 +182,9 @@ defmodule Aiur.OperatorSendTimeoutTest do
       assert {:ok, first_id} =
                OperatorMessages.send_operator_message(orchestrator, @identifier, %{kind: :text, body: "yes", message_id: "m-1"})
 
-      :ok = :sys.suspend(orchestrator_pid)
+      :ok = suspend_with_short_timeout!(orchestrator_pid)
 
-      spawn(fn ->
-        Process.sleep(@call_timeout_ms + div(@call_timeout_ms, 2))
-        :sys.resume(orchestrator_pid)
-      end)
+      resume_when_lookup_queued(orchestrator_pid)
 
       assert {:error, {:message_id_conflict, ^first_id}} =
                OperatorMessages.send_operator_message(orchestrator, @identifier, %{kind: :text, body: "no", message_id: "m-1"})
@@ -201,12 +197,9 @@ defmodule Aiur.OperatorSendTimeoutTest do
       {orchestrator, orchestrator_pid} = start_orchestrator!(:PlainLookup)
       payload = %{kind: :text, body: "Please rebase", message_id: "msg-lookup"}
 
-      :ok = :sys.suspend(orchestrator_pid)
-      # Resume after the send timed out but before the follow-up lookup does.
-      spawn(fn ->
-        Process.sleep(@call_timeout_ms + div(@call_timeout_ms, 2))
-        :sys.resume(orchestrator_pid)
-      end)
+      :ok = suspend_with_short_timeout!(orchestrator_pid)
+      # Resume after the send timed out, once its follow-up lookup is queued.
+      resume_when_lookup_queued(orchestrator_pid)
 
       assert {:ok, queue_item_id} = OperatorMessages.send_operator_message(orchestrator, @identifier, payload)
       assert_receive {:agent_queue_updated, @identifier, ^queue_item_id, _delivery}, 1_000
@@ -281,7 +274,7 @@ defmodule Aiur.OperatorSendTimeoutTest do
 
   defp answer_while_orchestrator_is_slow!(store, orchestrator_pid, key) do
     assert {:ok, %{decision: decision}} = DecisionStore.request(request_payload(key), [ticket: @ticket, source: @source], store)
-    :ok = :sys.suspend(orchestrator_pid)
+    :ok = suspend_with_short_timeout!(orchestrator_pid)
 
     answer = %{"idempotency_key" => key, "expected_version" => 1, "option_id" => "ship"}
     assert {:ok, %{status: :accepted, action: action}} = DecisionStore.answer(decision.decision_id, answer, [actor: @actor], store)
@@ -318,8 +311,10 @@ defmodule Aiur.OperatorSendTimeoutTest do
     worker_pid = spawn(fn -> worker_probe(parent) end)
     issue_id = "issue-#{@identifier}"
 
+    # Freeze the poll so no tick competes with the calls queued during a
+    # suspension; a startup tick can run for hundreds of ms (#6144).
     :sys.replace_state(pid, fn state ->
-      %{state | running: %{issue_id => running_entry(issue_id, worker_pid)}}
+      %{state | running: %{issue_id => running_entry(issue_id, worker_pid)}, poll_frozen: true}
     end)
 
     on_exit(fn ->
@@ -391,6 +386,32 @@ defmodule Aiur.OperatorSendTimeoutTest do
       true ->
         Process.sleep(10)
         do_wait_for_decision(store, decision_id, predicate, deadline)
+    end
+  end
+
+  # Only a call to a suspended Orchestrator should time out. Every other call
+  # keeps the default timeout, so a slow but live Orchestrator under load does
+  # not turn an ordinary send into an unknown outcome (#6144).
+  defp suspend_with_short_timeout!(orchestrator_pid) do
+    Application.put_env(:aiur, :operator_message_call_timeout_ms, @call_timeout_ms)
+    :sys.suspend(orchestrator_pid)
+  end
+
+  # Resume the suspended Orchestrator once the caller's post-timeout lookup is in
+  # its mailbox: the send has then timed out for certain, and the lookup gets its
+  # whole call timeout. A fixed sleep could wake after that lookup expired (#6144).
+  defp resume_when_lookup_queued(orchestrator_pid) do
+    spawn(fn -> await_lookup_then_resume(orchestrator_pid) end)
+  end
+
+  defp await_lookup_then_resume(orchestrator_pid) do
+    {:messages, messages} = Process.info(orchestrator_pid, :messages)
+
+    if Enum.any?(messages, &match?({:"$gen_call", _from, request} when elem(request, 0) == :lookup_operator_message, &1)) do
+      :sys.resume(orchestrator_pid)
+    else
+      Process.sleep(1)
+      await_lookup_then_resume(orchestrator_pid)
     end
   end
 
