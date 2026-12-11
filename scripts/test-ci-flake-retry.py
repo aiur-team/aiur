@@ -190,7 +190,9 @@ coverage (2/4)\tTest coverage partition\t2026-10-22T01:00:01Z  1 test, 1 failure
             (seed / ".github/known-flaky-tests.txt").write_text(
                 "Aiur.RetryFixtureTest :: flaky one\n"
             )
-            (seed / "src/test/quarantine.txt").write_text("")
+            (seed / "src/test/quarantine.d").mkdir()
+            (seed / "src/test/quarantine.d/7.txt").write_text("Aiur.OtherFixtureTest\tother\t#7\t2026-12-31\n")
+            (seed / "src/test/quarantine.d/README.md").write_text("not a row\n")
             for name in ("ci-flake-retry.py", "prepare-coverage-retry.sh"):
                 (seed / "scripts" / name).write_bytes((ROOT / "scripts" / name).read_bytes())
             subprocess.run(["git", "-C", str(seed), "add", "."], check=True)
@@ -244,6 +246,7 @@ coverage (2/4)\tTest coverage partition\t2026-10-22T01:00:01Z  1 test, 1 failure
             self.assertIn("test/aiur/retry_fixture_test.exs:10", (runner_temp / "shard-evidence/retry-tests.txt").read_text())
             plan = json.loads((runner_temp / "shard-evidence/retry-plan.json").read_text())
             self.assertEqual(plan["tests"][0]["test"], "Aiur.RetryFixtureTest :: flaky one")
+            self.assertEqual((runner_temp / "base-test-quarantine.txt").read_text(), "Aiur.OtherFixtureTest\tother\t#7\t2026-12-31\n")
 
     def test_retry_script_enforces_timeout_and_records_green_result(self):
         with tempfile.TemporaryDirectory() as directory:

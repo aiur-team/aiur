@@ -31,7 +31,13 @@ defmodule Aiur.Listener.Spec do
   @spec modes() :: [String.t()] | {:error, :not_installed | :spec_invalid}
   def modes, do: value(:modes)
 
-  defp root, do: Application.app_dir(:aiur, "priv/listener_spec")
+  # app_dir is a code_server call; the release root does not move while the VM runs (#8897).
+  defp root do
+    case :persistent_term.get({__MODULE__, :root}, nil) do
+      nil -> tap(Application.app_dir(:aiur, "priv/listener_spec"), &:persistent_term.put({__MODULE__, :root}, &1))
+      root -> root
+    end
+  end
 
   defp value(key) do
     case snapshot(root()) do
@@ -40,9 +46,17 @@ defmodule Aiur.Listener.Spec do
     end
   end
 
+  # Hits are lock-free; only the first read per path takes the :global lock (#8897).
   defp snapshot(path) do
     key = {__MODULE__, path}
 
+    case :persistent_term.get(key, :unread) do
+      :unread -> load_once(key, path)
+      result -> result
+    end
+  end
+
+  defp load_once(key, path) do
     :global.trans({key, self()}, fn ->
       case :persistent_term.get(key, :unread) do
         :unread -> cache(key, path)
