@@ -80,6 +80,36 @@ Stream Deck+. [Smoke follow-up][smoke]
 Record each pass or fail with the tested SHA, date and evidence in
 [#8483][smoke]. File and link a separate ticket for each observed failure.
 
+## Recheck on 2026-12-10
+
+**Result: automated acceptance passes; the operator smoke is still not run.**
+Tree: [PR #8900][archive] head `6fc90d6b72164bbcff37eedd920e00285fbedd6a`,
+on `main` at `c91bfa87a1aabaa1d5649893b0a2045de668fc44`.
+
+Of the 74 members, 72 are closed: 70 completed, each with a merged PR, and
+the two superseded tickets above. [#3416][style] is open on PR #8900, which
+archives the style plan. [#3446][ledger] is the ledger closeout and runs last.
+
+Every follow-up ticket from this report is closed with a merged PR. The size
+residue closed with [#8479][f8479] (PR #8495) and the lockfile rule with
+[#8480][f8480] (PR #8494). Standalone consumption closed with [#8481][f8481]
+(PR #8519) and [#8482][f8482] (PR #8520).
+
+The size checks ran on that tree.
+
+| Check at `6fc90d6b7` | Command | Result |
+| --- | --- | --- |
+| Paths above 500 lines | Git blob count with the gate's own exemption rules | 33: 26 skill or vendor exemptions, 7 listed lockfiles, 0 ordinary |
+| Census against `main` | `python3 scripts/check-file-size.py --census origin/main HEAD` | Ordinary oversized files: 1 (base), 0 (head) |
+| Gate on the change | `python3 scripts/check-file-size.py --base origin/main --head HEAD` | exit 0 |
+| Gate fixtures | `bash scripts/test-check-file-size.sh` | 68 PASS, including new 500 and new 501 |
+| Archive tool | `bash scripts/test-archive-historical-doc.sh` | ok |
+
+[#8483][smoke] was closed when PR #8522 merged. That PR only recorded the
+four smoke checks as pending; none has been run. They need the Executor at
+the repo root, with the daemon rebuilt from `main` after PR #8900 merges.
+The steps and the evidence for each check are in the table above.
+
 [acceptance]: https://github.com/aiur-team/aiur/issues/3487
 [api-docs]: https://github.com/aiur-team/aiur/issues/3409
 [audit]: 2026-11-29-module-boundaries.md
@@ -93,3 +123,8 @@ Record each pass or fail with the tested SHA, date and evidence in
 [smoke-source]: https://github.com/aiur-team/aiur/pull/8474#local-tests
 [skills]: https://github.com/aiur-team/aiur/issues/3392
 [style]: https://github.com/aiur-team/aiur/issues/3416
+[archive]: https://github.com/aiur-team/aiur/pull/8900
+[f8479]: https://github.com/aiur-team/aiur/issues/8479
+[f8480]: https://github.com/aiur-team/aiur/issues/8480
+[f8481]: https://github.com/aiur-team/aiur/issues/8481
+[f8482]: https://github.com/aiur-team/aiur/issues/8482

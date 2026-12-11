@@ -213,7 +213,15 @@ defmodule Aiur.Orchestrator.ControlCLI.TestFixture do
           # Capacity fixtures start without dispatch holds from earlier polls.
           dispatch_hold: nil,
           dispatch_selection_hold: nil,
-          dispatch_capacity_sample: %{load: :unavailable, load_threshold: nil, target: nil, schedulers: nil}
+          dispatch_capacity_sample: %{load: :unavailable, load_threshold: nil, target: nil, schedulers: nil},
+          # The live Orchestrator's last dispatch cycle also leaves these behind.
+          # An armed watchdog latches "dispatch cycle stalled" (#8636) and a
+          # DecisionStore outage leaves `:unavailable`, which blocks every
+          # injected candidate and turns "awaiting dispatch" into "ticket
+          # supply" (#8466). Polling is frozen, so neither can refresh.
+          dispatch_cycle_stalled?: false,
+          dispatch_cycle_watchdog_token: nil,
+          blocked_ticket_ids: nil
       }
     end)
 
