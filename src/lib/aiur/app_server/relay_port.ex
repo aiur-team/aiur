@@ -464,6 +464,9 @@ defmodule Aiur.AppServer.RelayPort do
     %{state | exited: true}
   end
 
+  # A write raced the provider's exit; the relay still forwards the real exit status.
+  defp deliver(%{"op" => "error", "error" => "provider_exited"}, state), do: state
+
   defp deliver(%{"op" => "error", "error" => reason}, state) do
     send(state.owner, {self(), {:exit_status, 1}})
     Logger.warning("relay controller error: #{inspect(reason)}")
