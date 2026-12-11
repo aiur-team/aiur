@@ -36,7 +36,12 @@ defmodule Aiur.Gateway.Capacity do
   @type project_id :: String.t()
 
   @spec start_link(keyword()) :: GenServer.on_start()
-  def start_link(opts \\ []), do: GenServer.start_link(__MODULE__, opts, name: __MODULE__)
+  def start_link(opts \\ []) do
+    case Keyword.get(opts, :name, __MODULE__) do
+      nil -> GenServer.start_link(__MODULE__, opts)
+      name -> GenServer.start_link(__MODULE__, opts, name: name)
+    end
+  end
 
   @doc "Slots a project may still take now: `:infinity` when nothing bounds it (no broker, unknown project)."
   @spec headroom(project_id()) :: :infinity | non_neg_integer()
@@ -79,12 +84,35 @@ defmodule Aiur.Gateway.Capacity do
   @spec snapshot() :: %{ceiling: pos_integer() | nil, held: non_neg_integer(), projects: [map()]} | :unavailable
   def snapshot, do: call(:snapshot, :unavailable)
 
+  @doc false
+  @spec configure(GenServer.server(), pos_integer(), %{project_id() => non_neg_integer()}) :: :ok
+  def configure(server, ceiling, priorities), do: call_on(server, {:configure, ceiling, priorities}, :ok)
+
+  @doc false
+  @spec report_to(GenServer.server(), project_id(), non_neg_integer(), pos_integer(), boolean(), pos_integer()) :: :ok
+  def report_to(server, id, ready, weight, backlogged, max_age_ms),
+    do: call_on(server, {:demand, id, %{none: ready}, [], weight, backlogged, max_age_ms}, :ok)
+
+  @doc false
+  @spec sync_to(GenServer.server(), project_id(), Enumerable.t()) :: :ok
+  def sync_to(server, id, issue_ids), do: call_on(server, {:sync, id, MapSet.new(issue_ids), self()}, :ok)
+
+  @doc false
+  @spec sync_all(GenServer.server(), %{project_id() => Enumerable.t()}) :: :ok
+  def sync_all(server, groups), do: call_on(server, {:sync_all, groups, self()}, :ok)
+
+  @doc false
+  @spec acquire_from(GenServer.server(), project_id(), term()) :: :ok | {:error, :machine_full | :project_full | :yielded | :broker_timeout}
+  def acquire_from(server, id, issue_id), do: call_on(server, {:acquire, id, issue_id, :none, self(), true}, :ok, {:error, :broker_timeout})
+
   # Numbers sort before atoms, so `Enum.min/1` over these picks the tighter bound.
   defp bound(nil, _held), do: :infinity
   defp bound(limit, held), do: max(limit - held, 0)
 
-  defp call(request, fallback, on_timeout \\ nil) do
-    GenServer.call(__MODULE__, request, @call_timeout)
+  defp call(request, fallback, on_timeout \\ nil), do: call_on(__MODULE__, request, fallback, on_timeout)
+
+  defp call_on(server, request, fallback, on_timeout \\ nil) do
+    GenServer.call(server, request, @call_timeout)
   catch
     :exit, {:timeout, _} when on_timeout != nil ->
       Logger.warning("Gateway capacity broker timed out; refusing the grant until the next poll")
@@ -97,13 +125,14 @@ defmodule Aiur.Gateway.Capacity do
 
   @impl true
   def init(opts) do
-    :ets.new(@table, [:named_table, :protected, read_concurrency: true])
+    table = if Keyword.get(opts, :private_table, false), do: :ets.new(@table, [:protected]), else: :ets.new(@table, [:named_table, :protected, read_concurrency: true])
     {ceiling, maxes, priorities} = limits(opts)
     clock = Keyword.get(opts, :clock, fn -> System.monotonic_time(:millisecond) end)
     settings = Keyword.get(opts, :settings_fn, if(Keyword.has_key?(opts, :projects), do: nil, else: &Settings.get/0))
 
     state = %{
       ceiling: ceiling,
+      table: table,
       priorities: priorities,
       demands: %{},
       backlogs: %{},
@@ -133,6 +162,16 @@ defmodule Aiur.Gateway.Capacity do
   end
 
   @impl true
+  def handle_call({:configure, ceiling, priorities}, _from, state) when is_integer(ceiling) and ceiling > 0 and is_map(priorities) do
+    state = account(state)
+    projects = Enum.reduce(Map.keys(priorities), state.projects, &Map.put_new(&2, &1, %{max: nil, holders: MapSet.new(), features: %{}, ref: nil}))
+    removed = Map.keys(projects) -- Map.keys(priorities)
+    state = %{state | ceiling: ceiling, priorities: priorities, projects: projects, demands: Map.drop(state.demands, removed), backlogs: Map.drop(state.backlogs, removed)}
+    state = active(state, nil)
+    publish(state)
+    {:reply, :ok, state}
+  end
+
   def handle_call({:acquire, id, issue_id, feature, pid, ordered_locally?}, _from, state) do
     state = state |> register(id) |> account() |> active(id)
     projects = state.projects
@@ -163,6 +202,22 @@ defmodule Aiur.Gateway.Capacity do
     else
       {:reply, :ok, state}
     end
+  end
+
+  def handle_call({:sync_all, groups, pid}, _from, state) when is_map(groups) do
+    state = state |> account() |> active(nil)
+
+    state =
+      Enum.reduce(Map.keys(state.projects), state, fn id, acc ->
+        holders = groups |> Map.get(id, []) |> MapSet.new()
+        project = acc.projects[id]
+        ref = project.ref || Process.monitor(pid)
+        project = %{project | holders: holders, features: Map.take(project.features, MapSet.to_list(holders)), ref: ref}
+        put_in(acc.projects[id], project)
+      end)
+
+    publish(state)
+    {:reply, :ok, state}
   end
 
   def handle_call({:demand, id, by_feature, order, weight, backlogged, max_age_ms}, _from, state)
@@ -318,8 +373,8 @@ defmodule Aiur.Gateway.Capacity do
   defp total(state), do: state.projects |> Map.values() |> Enum.map(&MapSet.size(&1.holders)) |> Enum.sum()
 
   defp publish(state) do
-    :ets.insert(@table, {:machine, total(state), state.ceiling})
-    Enum.each(state.projects, fn {id, p} -> :ets.insert(@table, {id, MapSet.size(p.holders), p.max}) end)
+    :ets.insert(state.table, {:machine, total(state), state.ceiling})
+    Enum.each(state.projects, fn {id, p} -> :ets.insert(state.table, {id, MapSet.size(p.holders), p.max}) end)
   end
 
   defp override do

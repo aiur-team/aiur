@@ -14,6 +14,7 @@ defmodule Aiur.Application.Children do
   alias Aiur.GitHub.{Access, BlockerProgress, Config}
   alias Aiur.Instance.{Heartbeat, LeaseStore, RepositoryLeader}
   alias Aiur.Orchestrator.{InstanceHeartbeatMetadata, PremiseChanges}
+  alias Aiur.Orchestrator.QueueShare, as: Share
   alias Aiur.Project.Supervisors, as: ProjectSupervisors
   alias Aiur.TicketLedger.ReasonLabelRetirement
 
@@ -287,8 +288,9 @@ defmodule Aiur.Application.Children do
       DashboardChildren.ownership_view_child(projects, opts),
       # Intent store and sync precede the Orchestrator: its boot reads the fleet pause after a bounded pull.
       intent_children(),
-      Aiur.GitHub.Listeners,
+      Share.child(recording?),
       if(github_tracker?, do: [Aiur.OverlapReviewer, Aiur.OverlapReviewer.Live]),
+      Aiur.GitHub.Listeners,
       {Aiur.Orchestrator, name: Aiur.Project.name(Aiur.Orchestrator), initial_poll?: Application.get_env(:aiur, :orchestrator_initial_poll?, true)},
       Aiur.BuildQueue.child(recording?),
       Aiur.Commands.Routing,
@@ -382,8 +384,6 @@ defmodule Aiur.Application.Children do
     |> with_projects(projects, recording?)
   end
 
-  # `projects:` empty leaves today's tree untouched. Otherwise the machine list drops
-  # what polls or dispatches one repository, and one project tree per entry starts last.
   defp with_projects(children, [], _recording?), do: children
 
   defp with_projects(children, _projects, recording?) do
@@ -393,6 +393,7 @@ defmodule Aiur.Application.Children do
       [Aiur.Gateway.Capacity, ProjectSupervisors, {Aiur.Project.Watcher, alert_fun: &Aiur.Alerts.emit_system/2}, ProjectSupervisors.boot_child_spec(recording?: recording?)]
   end
 
+  defp child_module(%{id: module}) when is_atom(module), do: module
   defp child_module({module, _opts}), do: module
   defp child_module(module) when is_atom(module), do: module
   defp child_module(_spec), do: nil

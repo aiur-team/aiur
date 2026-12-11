@@ -281,11 +281,11 @@ Ownership is ranked: a list owns over a feature, and a feature over an epic or B
 
 ### Feature sets
 
-A queue is a feature set. In the ready tier, explicit ticket priority comes first. At the same priority, main-fix tickets lead, then ranked queue-set members in set and list order, followed by unqueued tickets. Queue hints and work kind break remaining ties. Dependency and capacity gates still apply.
+A queue is a feature set. The dispatcher considers explicit ticket priority first, then main-fix tickets, ranked queue members and unqueued tickets. A set may yield a slot to another ready set under the share policy below. Queue hints and work kind break remaining ties. Dependency and capacity gates still apply.
 
 On a shared gateway, the broker shares capacity by project effort weight, and the dispatcher selects tickets within its project.
 
-`aiur queue set NAME --effort-weight N` records a positive relative weight for a set (default 1), shown in `aiur queue show`. Queue admission does not yet use it.
+`aiur queue set NAME --effort-weight N` sets a positive relative weight (default 1), shown in `aiur queue show`. Ready sets share project slots by weight over time; unused slots flow to other ready sets. Unqueued tickets share as a default-weight group. Running agents are not stopped.
 
 Queue membership lets the Executor deliberately select maintenance work ahead of unqueued features. Spare capacity spreads into the next set so one deliverable can finish while another starts.
 

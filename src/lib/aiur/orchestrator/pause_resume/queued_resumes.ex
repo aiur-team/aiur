@@ -4,6 +4,7 @@ defmodule Aiur.Orchestrator.PauseResume.QueuedResumes do
   alias Aiur.Issue
   alias Aiur.Orchestrator.{DispatchPolicy, Lifecycle, MachineGrant, PausedReservations, PauseGuard, Slots, State}
   alias Aiur.Orchestrator.PauseResume.{ControlRequest, Resume}
+  alias Aiur.Orchestrator.QueueShare, as: Share
 
   @spec request(State.t(), map(), pos_integer() | nil) :: {term(), State.t()}
   def request(state, entry, request_id \\ nil) do
@@ -48,6 +49,8 @@ defmodule Aiur.Orchestrator.PauseResume.QueuedResumes do
 
   defp finish_attempt({:error, {:machine_grant, reason}}, state, _) when reason in [:broker_timeout, :machine_full, :project_full],
     do: {:halt, state}
+
+  defp finish_attempt({:error, reason}, state, _) when reason in [:queue_share_broker_timeout, :queue_share_full], do: {:halt, state}
 
   defp finish_attempt({:error, :control_id_unavailable}, state, _entry), do: {:halt, state}
 
@@ -94,12 +97,25 @@ defmodule Aiur.Orchestrator.PauseResume.QueuedResumes do
   @spec resume_with_grant(State.t(), map(), (-> {term(), State.t()})) :: {term(), State.t()}
   def resume_with_grant(state, entry, resume) do
     if PausedReservations.expired?(entry) do
-      case MachineGrant.acquire(entry.issue.id, MachineGrant.feature(entry.issue), true) do
-        :ok -> run_with_grant(resume)
-        {:error, reason} -> {{:error, {:machine_grant, reason}}, state}
+      :ok = Share.sync(state)
+
+      case Share.acquire(entry.issue, state) do
+        :ok -> resume_with_machine_grant(state, entry, resume)
+        {:error, reason} -> {{:error, reason}, state}
       end
     else
       resume.()
+    end
+  end
+
+  defp resume_with_machine_grant(state, entry, resume) do
+    case MachineGrant.acquire(entry.issue.id, MachineGrant.feature(entry.issue), true) do
+      :ok ->
+        run_with_grant(resume)
+
+      {:error, reason} ->
+        :ok = Share.sync(state)
+        {{:error, {:machine_grant, reason}}, state}
     end
   end
 
@@ -109,7 +125,9 @@ defmodule Aiur.Orchestrator.PauseResume.QueuedResumes do
     {reply, next}
   end
 
-  defp capacity_wait?({:error, reason}) when reason in [:max_concurrent_agents_reached, :no_worker_capacity], do: true
+  defp capacity_wait?({:error, reason})
+       when reason in [:max_concurrent_agents_reached, :no_worker_capacity, :queue_share_full, :queue_share_group_full, :queue_share_yielded, :queue_share_broker_timeout], do: true
+
   defp capacity_wait?({:error, {:machine_grant, _}}), do: true
   defp capacity_wait?({:error, {:max_concurrent_agents_reached, _}}), do: true
   defp capacity_wait?(_reply), do: false
