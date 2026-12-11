@@ -99,7 +99,6 @@ defmodule Aiur.Codex.UsageLimitBackoffTest do
 
   test "a bare rate-limit update replaces the snapshot's codex window" do
     port = Port.open({:spawn_executable, System.find_executable("cat")}, [:binary])
-    on_exit(fn -> if Port.info(port), do: Port.close(port) end)
     session = %{port: port}
     epoch = DateTime.to_unix(@refused_at) + 3600
 
