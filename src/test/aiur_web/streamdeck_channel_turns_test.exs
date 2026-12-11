@@ -41,37 +41,37 @@ defmodule AiurWeb.StreamdeckChannelTurnsTest do
   test "real transcript turns appear on pushed keys, selection scrolls and LIVE restores the newest entry", %{id: id} do
     socket = joined_socket()
     assert_push("frame", _initial, 2_000)
-    assert_reply(push(socket, "input", %{"kind" => "key", "index" => 0, "action" => "down"}), :ok, navigation, 2_000)
+    navigation = input(socket, %{"kind" => "key", "index" => 0, "action" => "down"})
     refute Map.has_key?(navigation, "frame") or Map.has_key?(navigation, :frame)
-    assert_push("chat", %{"id" => ^id, "latest" => %{"text" => latest}}, 2_000)
+    assert %{"id" => ^id, "latest" => %{"text" => latest}} = chat_after_frames()
     assert latest =~ "Turn 30"
     assert_push("frame", %{keys: keys, strip: [%{label: newest}]}, 2_000)
     assert Enum.map(keys, & &1.label) == Enum.map(24..30, &text/1) ++ ["LIVE"]
     assert newest =~ "Turn 30"
     refute_received %Phoenix.Socket.Message{event: "logs"}
 
-    assert_reply(push(socket, "input", %{"kind" => "key", "index" => 0, "action" => "down"}), :ok, selected_reply, 2_000)
+    selected_reply = input(socket, %{"kind" => "key", "index" => 0, "action" => "down"})
     refute Map.has_key?(selected_reply, "frame") or Map.has_key?(selected_reply, :frame)
     assert_push("frame", %{strip: [%{label: selected}]}, 2_000)
     assert selected =~ "Turn 24"
     refute selected =~ "Turn 30"
-    assert_reply(push(socket, "input", %{"kind" => "dial", "index" => 0, "action" => "turn", "delta" => 1}), :ok, _scroll, 2_000)
+    input(socket, %{"kind" => "dial", "index" => 0, "action" => "turn", "delta" => 1})
     assert_push("frame", %{strip: [%{label: scrolled}]}, 2_000)
     refute scrolled =~ "Turn 24"
     assert scrolled =~ "continuation"
 
-    assert_reply(push(socket, "input", %{"kind" => "dial", "index" => 0, "action" => "turn", "delta" => 32}), :ok, _end, 2_000)
+    input(socket, %{"kind" => "dial", "index" => 0, "action" => "turn", "delta" => 32})
     assert_push("frame", %{strip: [%{label: last_page}]}, 2_000)
     assert last_page =~ "continuation"
     refute last_page == "Conversation ended"
 
     # Focused physical keys select the turn actually drawn at that slot.
-    assert_reply(push(socket, "input", %{"kind" => "key", "index" => 1, "action" => "down"}), :ok, _second, 2_000)
+    input(socket, %{"kind" => "key", "index" => 1, "action" => "down"})
     assert_push("frame", %{strip: [%{label: second_turn}]}, 2_000)
     assert second_turn =~ "Turn 25"
     assert Enum.at(keys, 1).label =~ "Turn 25"
 
-    assert_reply(push(socket, "input", %{"kind" => "key", "index" => 7, "action" => "down"}), :ok, _live, 2_000)
+    input(socket, %{"kind" => "key", "index" => 7, "action" => "down"})
     assert_push("frame", %{strip: [%{label: ^newest}]}, 2_000)
     assert_reply(push(socket, "unfocus", %{}), :ok, _unfocused, 2_000)
     Process.unlink(socket.channel_pid)
@@ -101,6 +101,28 @@ defmodule AiurWeb.StreamdeckChannelTurnsTest do
     assert_reply(push(socket, "unfocus", %{}), :ok, _unfocused, 2_000)
     Process.unlink(socket.channel_pid)
     close(socket)
+  end
+
+  # Chat polls push frames on their own timer. A frame queued before an input's
+  # reply, or before the chat push, shows the state before that step: drop it.
+  defp input(socket, payload), do: socket |> push("input", payload) |> reply_after_frames()
+
+  defp reply_after_frames(ref) do
+    receive do
+      %Phoenix.Socket.Message{event: "frame"} -> reply_after_frames(ref)
+      %Phoenix.Socket.Reply{ref: ^ref, status: :ok, payload: reply} -> reply
+    after
+      2_000 -> flunk("no :ok reply to the deck input")
+    end
+  end
+
+  defp chat_after_frames do
+    receive do
+      %Phoenix.Socket.Message{event: "frame"} -> chat_after_frames()
+      %Phoenix.Socket.Message{event: "chat", payload: chat} -> chat
+    after
+      2_000 -> flunk("no chat push")
+    end
   end
 
   defp line(n) do
