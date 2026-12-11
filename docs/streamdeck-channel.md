@@ -194,6 +194,11 @@ path sends conversation frames and chat updates.
 Missing, unavailable and stale conversations are named on the strip; stale state
 includes the observation age.
 
+`ConversationSource.call/3` clips over-length entry text and replaces an invalid
+entry with a placeholder for every reader, so one long tool result cannot make
+the whole deck conversation unavailable. The deck logs the reason when its
+conversation becomes unavailable.
+
 ### Conversation pages
 
 A turn groups one `say` with preceding `tool`/`sys` entries back to the previous

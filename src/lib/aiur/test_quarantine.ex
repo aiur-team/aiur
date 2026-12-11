@@ -10,6 +10,35 @@ defmodule Aiur.TestQuarantine do
   @spec read(Path.t()) :: {:ok, [entry()]} | {:error, term()}
   def read(path), do: File.read(path) |> then(&parse_result/1)
 
+  @doc "Reads every `<ticket>.txt` file of a quarantine directory; each row must name its file's ticket."
+  @spec read_dir(Path.t()) :: {:ok, [entry()]} | {:error, term()}
+  def read_dir(dir) do
+    dir
+    |> Path.join("*.txt")
+    |> Path.wildcard()
+    |> Enum.reduce_while({:ok, []}, fn path, {:ok, acc} ->
+      case read_ticket_file(path) do
+        {:ok, entries} -> {:cont, {:ok, acc ++ entries}}
+        {:error, _} = error -> {:halt, error}
+      end
+    end)
+  end
+
+  defp read_ticket_file(path) do
+    ticket = Path.basename(path, ".txt")
+
+    with {:ok, entries} <- read(path) |> tag_error(path),
+         true <- Enum.all?(entries, &(String.trim_leading(&1.ticket, "#") == ticket)) do
+      {:ok, entries}
+    else
+      false -> {:error, {:ticket_does_not_match_file, path}}
+      {:error, _} = error -> error
+    end
+  end
+
+  defp tag_error({:error, reason}, path), do: {:error, {path, reason}}
+  defp tag_error(ok, _path), do: ok
+
   @spec parse(String.t()) :: {:ok, [entry()]} | {:error, term()}
   def parse(contents) when is_binary(contents) do
     contents
