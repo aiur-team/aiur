@@ -3,9 +3,9 @@ defmodule Aiur.DaemonHotPathsTest do
   use Aiur.TestSupport
 
   import Aiur.TestSupport, only: [receive_barrier: 1]
+  alias Aiur.{AlertLedger, Alerts, IssueSyncTestSupport, Listener, SystemCgroup, TestCleanup, TestSupport, TicketActivity, TicketObservation, TrackerIdentity}
   alias Aiur.CurrentRunMembership.{Reconciler, Store}
   alias Aiur.CurrentRunProjections.CheckpointPersistence
-  alias Aiur.{IssueSyncTestSupport, SystemCgroup, TestCleanup, TestSupport, TicketActivity, TicketObservation, TrackerIdentity}
   alias Aiur.Orchestrator.{DispatchPolicy, State, WaitingReason}
   alias Aiur.Orchestrator.IssueSync.CapacityConstraints
   alias Aiur.Workspace.Ownership.Retention
@@ -218,6 +218,33 @@ defmodule Aiur.DaemonHotPathsTest do
     assert calls == []
     File.write!(Path.join(dir, "cpu.max"), "300000 100000")
     assert SystemCgroup.cpu_quota() == 3.0
+  end
+
+  test "tick-path listener routing and alert writes skip :global, code_server, YAML parsing and the file server (#8897)" do
+    dir = TestSupport.tmp_root!("tick-hot-path")
+    File.mkdir_p!(dir)
+    alerts = Path.join(dir, "alerts")
+    ledger = Path.join([dir, "log", "aiur.alerts.ndjson"])
+    previous = Application.get_env(:aiur, :alerts_file_path)
+    Application.put_env(:aiur, :alerts_file_path, alerts)
+
+    on_exit(fn ->
+      if previous, do: Application.put_env(:aiur, :alerts_file_path, previous), else: Application.delete_env(:aiur, :alerts_file_path)
+      TestCleanup.rm_rf!(dir)
+    end)
+
+    File.write!(alerts, "alerts:\n  system.one:\n    message: One\n")
+    tick = fn -> {Listener.routing(), Alerts.definitions(), AlertLedger.append(%{"topic" => "system.one"}, ledger_path: ledger)} end
+    {routing, _definitions, :ok} = tick.()
+
+    patterns = [{:global, :trans, 2}, {:code_server, :call, 1}, {:yamerl_constr, :string, 2}, {:file, :make_dir, 1}, {:file, :read_file_info, 1}, {:file, :read_file_info, 2}]
+    {result, calls} = run_traced(patterns, fn -> Enum.map(1..5, fn _ -> tick.() end) end)
+    assert Enum.uniq(result) == [{routing, %{"system.one" => %{message: "One", sound: []}}, :ok}]
+    assert calls == []
+    assert ledger |> File.read!() |> String.split("\n", trim: true) |> length() == 6
+
+    File.write!(alerts, "alerts:\n  system.two:\n    message: Two\n")
+    assert Map.keys(Alerts.definitions()) == ["system.two"]
   end
 
   defp run_traced(patterns, fun) do

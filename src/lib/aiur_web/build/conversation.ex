@@ -304,15 +304,12 @@ defmodule AiurWeb.Build.Conversation do
   defp signature(_ref), do: nil
 
   defp call(socket, function, args) do
-    socket.assigns.conversation_source |> ConversationSource.call(function, args) |> fit()
+    ConversationSource.call(socket.assigns.conversation_source, function, args)
   rescue
     _ -> {:error, :unavailable}
   catch
     _, _ -> {:error, :unavailable}
   end
-
-  defp fit({:ok, %{entries: entries} = view}) when is_list(entries), do: {:ok, %{view | entries: ConversationPayload.fit(entries)}}
-  defp fit(result), do: result
 
   defp validated_reply(socket, message) do
     if Payload.validate(message) == :ok, do: {:reply, message, socket}, else: reply_error(socket, :unavailable)
