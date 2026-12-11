@@ -2,7 +2,6 @@
 Aiur.AgentGitMergeQueuePushGuardTest	refuses detached pushes to a branch ref after handoff	#6538	2026-12-31
 Aiur.AgentRunner.NativeReplyDeliveryTest	a superseded queued answer is refused before writing and only the current action replies	#8414	2026-12-23
 Aiur.AiurSkillSurfaceTest	Executor entry routes every split reference to an existing file	#8888	2026-12-24
-Aiur.AppServer.AgentRelayScriptTest	detached relay passes its socket, journal and process lifecycle contracts	#8210	2026-12-12
 Aiur.BuildGate.ContainmentTest	pause containment spares adopted session daemons while reaping the build	#8450	2026-12-23
 Aiur.BuildPriorityTest	admitted commands and nested leases inherit priority once and preserve exit status	#7291	2026-11-13
 Aiur.BuildQueue.BuildOrderSourceTest	an unresponsive projection is tried once per cycle while an independent list promotes	#7861	2026-11-22
