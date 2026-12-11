@@ -149,12 +149,15 @@ defmodule Aiur.BuildQueue.Reconcile do
 
   @spec observed_snapshot(map()) :: {:fresh | :unknown, map(), integer() | nil}
   def observed_snapshot(state) do
-    now = state.clock.()
     max_age = Settings.observation_max_age_ms(state.settings)
     pending = if state.document, do: Enum.filter(state.document.intents, &(is_nil(&1.outcome) and not in_flight?(state, &1))), else: []
     after_intent = pending |> Enum.map(& &1.recorded_at_ms) |> Enum.max(fn -> 0 end)
 
-    case Map.get_lazy(state, :snapshot_read, fn -> state.tracker.open_issue_labels(max_age) end) do
+    listing = Map.get_lazy(state, :snapshot_read, fn -> state.tracker.open_issue_labels(max_age) end)
+    # The tracker can publish a newer observation while this read is in progress.
+    now = state.clock.()
+
+    case listing do
       {:ok, labels, observed_at_ms} when observed_at_ms >= after_intent and observed_at_ms <= now and now - observed_at_ms <= max_age ->
         observations =
           Map.new(labels, fn {id, row} ->
