@@ -54,7 +54,6 @@ defmodule Aiur.AgentCompaction.CodexClientTest do
 
     on_exit(fn ->
       Aiur.TestCleanup.rm_rf!(dir)
-      if Port.info(port), do: Port.close(port)
     end)
 
     assert {:ok, %{thread_id: "thr_original", turn_id: "turn_compact"}} =
@@ -69,7 +68,6 @@ defmodule Aiur.AgentCompaction.CodexClientTest do
 
     on_exit(fn ->
       Aiur.TestCleanup.rm_rf!(dir)
-      if Port.info(port), do: Port.close(port)
     end)
 
     assert {:ok, %{thread_id: "thr_original", turn_id: "turn_compact"}} =
@@ -81,7 +79,6 @@ defmodule Aiur.AgentCompaction.CodexClientTest do
 
     on_exit(fn ->
       Aiur.TestCleanup.rm_rf!(failure_dir)
-      if Port.info(failure_port), do: Port.close(failure_port)
     end)
 
     assert {:error, {:response_error, %{"message" => "compaction rejected"}}} =
@@ -91,18 +88,13 @@ defmodule Aiur.AgentCompaction.CodexClientTest do
 
     on_exit(fn ->
       Aiur.TestCleanup.rm_rf!(timeout_dir)
-      if Port.info(timeout_port), do: Port.close(timeout_port)
     end)
 
     assert {:error, :compaction_completion_timeout} =
              Compaction.request_compact(timeout_port, "thr_original", timeout_ms: 1_000)
   end
 
-  defp port do
-    port = Port.open({:spawn, "sleep 1"}, [:binary, {:line, 65_536}])
-    on_exit(fn -> if Port.info(port), do: Port.close(port) end)
-    port
-  end
+  defp port, do: Port.open({:spawn, "sleep 1"}, [:binary, {:line, 65_536}])
 
   defp server_port(mode) do
     dir = Aiur.TestSupport.tmp_root!("aiur_codex_compaction_server")
