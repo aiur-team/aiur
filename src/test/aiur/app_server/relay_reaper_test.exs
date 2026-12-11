@@ -143,7 +143,6 @@ defmodule Aiur.AppServer.RelayReaperTest do
     on_exit(fn ->
       ProcessTree.graceful_kill_tree(pid)
       ProcessReaper.unregister({:os_pid, pid})
-      if Port.info(port), do: Port.close(port)
     end)
 
     pid

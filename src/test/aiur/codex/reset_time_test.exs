@@ -136,9 +136,7 @@ defmodule Aiur.Codex.ResetTimeTest do
   end
 
   defp open_port do
-    port = Port.open({:spawn, "cat"}, [:binary])
-    on_exit(fn -> if Port.info(port), do: Port.close(port) end)
-    {:ok, port}
+    {:ok, Port.open({:spawn, "cat"}, [:binary])}
   end
 
   test "past, invalid and unknown hints stay unknown" do
