@@ -13,8 +13,13 @@ CHECKER = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(CHECKER)
 
 
+# Commit and merge spawn a detached `git maintenance run --auto` that repacks into
+# .git/objects after git returns, racing TemporaryDirectory cleanup (#6261).
+GIT = ['/usr/bin/git', '-c', 'maintenance.auto=false', '-c', 'gc.auto=0']
+
+
 def git(root, *args):
-    return subprocess.run(['/usr/bin/git', '-C', str(root), *args], check=True, capture_output=True, text=True).stdout
+    return subprocess.run([*GIT, '-C', str(root), *args], check=True, capture_output=True, text=True).stdout
 
 
 class SharedListMergeTest(unittest.TestCase):
@@ -39,7 +44,7 @@ class SharedListMergeTest(unittest.TestCase):
             self.commit(root, 'right row')
 
             git(root, 'checkout', '-q', 'left')
-            result = subprocess.run(['/usr/bin/git', '-C', str(root), 'merge', '--no-edit', 'right'],
+            result = subprocess.run([*GIT, '-C', str(root), 'merge', '--no-edit', 'right'],
                                     capture_output=True, text=True)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             self.assertEqual(CHECKER.check(root), [])
@@ -70,7 +75,7 @@ class SharedListMergeTest(unittest.TestCase):
             self.commit(root, 'right row')
 
             git(root, 'checkout', '-q', 'left')
-            result = subprocess.run(['/usr/bin/git', '-C', str(root), 'merge', '--no-edit', 'right'],
+            result = subprocess.run([*GIT, '-C', str(root), 'merge', '--no-edit', 'right'],
                                     capture_output=True, text=True)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             self.assertEqual(CHECKER.check(root), [])
