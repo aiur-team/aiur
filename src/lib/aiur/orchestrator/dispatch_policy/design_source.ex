@@ -38,7 +38,7 @@ defmodule Aiur.Orchestrator.DispatchPolicy.DesignSource do
         _ -> nil
       end
 
-    key = {issue.id, issue.identifier, issue.description, Enum.sort(issue.labels || []), command, repo, path, revision}
+    key = {issue.id, issue.identifier, issue.description, Enum.sort(issue.labels), command, repo, path, revision}
     GenServer.call(Project.whereis(__MODULE__), {:check, key}, 50)
   rescue
     error ->
