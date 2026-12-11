@@ -2,9 +2,9 @@ defmodule Aiur.Capabilities.OptionalProvidersTest do
   use ExUnit.Case, async: true
   alias Aiur.BuildOrder.CapabilityProvider, as: Orders
   alias Aiur.Claude.RemoteControl.CapabilityProvider, as: Remote
-  alias Aiur.ElevenLabs.CapabilityProvider, as: Voice
   alias Aiur.LiveConversation.CapabilityProvider, as: Conversations
   alias Aiur.ProviderMeterProjection.CapabilityProvider, as: Meters
+  alias Aiur.Voice.CapabilityProvider, as: Voice
   alias Aiur.Webhooks.CapabilityProvider, as: Webhooks
   alias Aiur.Webhooks.DeliveryMode
   alias AiurWeb.StreamdeckCapabilityProvider, as: Deck
@@ -30,7 +30,7 @@ defmodule Aiur.Capabilities.OptionalProvidersTest do
         lookup_fun: fn _ -> self() end,
         http_port_fun: fn -> 4000 end,
         env_fun: fn _ -> "secret" end,
-        provider_fun: fn -> Aiur.ElevenLabs end,
+        provider_fun: fn -> __MODULE__ end,
         catalog_fun: fn -> %{health: %{state: :healthy}, data: %{entries: [:root]}} end
       ],
       overrides

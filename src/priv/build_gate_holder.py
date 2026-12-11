@@ -404,9 +404,10 @@ def record_hold_timeout(reason: str) -> None:
 def wait_for_status_ack(path: str, token: str, parent_pid: int, deadline: float) -> None:
     expected = f"ack={token}\n".encode("utf-8")
 
+    # No cancel check here (#8450): the status is already published, and a
+    # cancel that tore it down raced the parent's read (143 or a false 125).
+    # Parent liveness and the deadline still bound this wait.
     while True:
-        raise_if_cancelled()
-
         if read_regular_bytes(path) == expected:
             return
 

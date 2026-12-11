@@ -162,7 +162,12 @@ test('Features list rows hold only name, bar and merged/total, with an all-featu
     return usableTop - top >= 6 * rowHeight
   })).toBe(true)
   await page.screenshot({ path: info.outputPath('features-list-390.png') })
-  await page.locator('.fp-row[data-feature="pag"]').press('Enter')
+  // The resize schedules a relayout that re-renders the rows; a focused row must survive it (#7859).
+  const pagRow = page.locator('.fp-row[data-feature="pag"]')
+  await pagRow.focus()
+  await page.evaluate(() => m.fx.relayout())
+  await expect(pagRow).toBeFocused()
+  await page.keyboard.press('Enter')
   await expect(page).toHaveURL(/feature=pag/)
 })
 test('epic rows group their features and clicking one focuses the graph on them', async ({ page }, info) => {

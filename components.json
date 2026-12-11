@@ -108,6 +108,7 @@
     "components/tui.json",
     "components/voice-conversation-core.json",
     "components/voice-conversation.json",
+    "components/voice-elevenlabs.json",
     "components/voice-stt.json",
     "components/voice-transcribe-core.json",
     "components/watch-apps.json",
