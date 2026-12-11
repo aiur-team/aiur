@@ -66,8 +66,6 @@ defmodule Aiur.Claude.Repl.HookTurn do
         :ok ->
           # Backstop deadline is reset by every hook event, so it only fires for a
           # session that has gone fully silent (no tools, no Stop) — not a long turn.
-          deadline = System.monotonic_time(:millisecond) + timeout_ms
-
           loop = %{
             session: session,
             identifier: identifier,
@@ -77,11 +75,12 @@ defmodule Aiur.Claude.Repl.HookTurn do
             poll_ms: poll_ms,
             pause_confirm_ms: pause_confirm_ms,
             timeout_ms: timeout_ms,
+            clock_ms: Keyword.get(opts, :clock_ms, &monotonic_ms/0),
             pubsub: pubsub
           }
 
           loop
-          |> await_hook_turn(deadline, %{
+          |> await_hook_turn(reset_deadline(loop), %{
             session_id: nil,
             message: nil,
             provider_delivered?: false
@@ -116,6 +115,7 @@ defmodule Aiur.Claude.Repl.HookTurn do
       poll_ms: Keyword.get(opts, :poll_interval_ms, @turn_poll_ms),
       pause_confirm_ms: Keyword.get(opts, :pause_confirm_ms, @pause_confirm_ms),
       timeout_ms: timeout,
+      clock_ms: Keyword.get(opts, :clock_ms, &monotonic_ms/0),
       pubsub: pubsub
     }
 
@@ -136,7 +136,7 @@ defmodule Aiur.Claude.Repl.HookTurn do
       Reaper.pane_liveness(loop.session) == :gone ->
         {:error, :repl_gone}
 
-      System.monotonic_time(:millisecond) >= deadline ->
+      loop.clock_ms.() >= deadline ->
         # No hook event at all within the (event-reset) backstop window: treat as a
         # stalled session. Not the normal completion path — that is the Stop event.
         Logger.warning("repl_hook_turn backstop_timeout identifier=#{loop.identifier}")
@@ -237,7 +237,9 @@ defmodule Aiur.Claude.Repl.HookTurn do
     end
   end
 
-  defp reset_deadline(loop), do: System.monotonic_time(:millisecond) + loop.timeout_ms
+  defp reset_deadline(loop), do: loop.clock_ms.() + loop.timeout_ms
+
+  defp monotonic_ms, do: System.monotonic_time(:millisecond)
 
   defp interrupt_for_pause(session, payload) do
     case OperatorInject.interrupt(session) do
