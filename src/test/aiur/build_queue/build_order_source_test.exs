@@ -2,8 +2,7 @@ defmodule Aiur.BuildQueue.BuildOrderSourceTest do
   use ExUnit.Case, async: false
   import ExUnit.CaptureLog
   alias Aiur.BuildOrder.{Dependency, GraphProjection, GraphProjection.Snapshot, Lifecycle, Member, ProviderHealth, RootSummary, SelectedRoot}
-  alias Aiur.BuildQueue.{Hints, ListMutations, Model, MutationCLI, Server}
-  alias Aiur.BuildQueue.Sources.BuildOrder
+  alias Aiur.BuildQueue.{Hints, ListMutations, Model, MutationCLI, Server, Sources.BuildOrder}
   alias Aiur.Config.Schema
   alias Aiur.Events.Exchange
   alias Aiur.TrackerIdentity
@@ -423,11 +422,11 @@ defmodule Aiur.BuildQueue.BuildOrderSourceTest do
     projection = start_supervised!({Projection, snapshot([member(1)])})
     :sys.replace_state(projection, &%{&1 | timeout?: true})
     start_supervised!({Aiur.BuildProgress, state_file: Path.join(Aiur.TestSupport.tmp_root!("build-order-source"), "progress.json")})
-    server(projection)
+    pid = server(projection, 20, nil)
     assert {:add, "4", "agent:todo"} in get(:calls)
     # A snapshot recorded elsewhere on the shared topic must not reach this server and re-try the projection.
     Phoenix.PubSub.broadcast(Aiur.PubSub, "tracker:open_issues", {:open_issues_recorded, nil})
-    assert {:ok, %{sources: sources}} = GenServer.call(Server, :show)
+    assert {:ok, %{sources: sources}} = GenServer.call(pid, :show)
     assert sources == %{"build_order:99" => {:unavailable, :projection_unavailable}, "build_order:100" => {:unavailable, :projection_unavailable}}
     assert get(:catalog_calls) == 1
   end
@@ -457,12 +456,13 @@ defmodule Aiur.BuildQueue.BuildOrderSourceTest do
     %Snapshot{scope: {:selected, identity(99)}, repository: {"owner", "repo"}, generation: health.generation, health: health, data: selected}
   end
 
-  defp server(projection, max_writes \\ 20) do
+  defp server(projection, max_writes \\ 20, name \\ Aiur.Project.via(Server)) do
     {:ok, settings} = Schema.parse(%{"tracker" => %{"kind" => "github"}, "build_queue" => %{"enabled" => true, "reconcile_interval_seconds" => 60, "max_writes_per_minute" => max_writes}})
 
     pid =
       start_supervised!(
         {Server,
+         name: name,
          settings: {:ok, settings},
          tracker: Boundary,
          store: Boundary,

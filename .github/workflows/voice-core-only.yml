@@ -1,0 +1,49 @@
+name: voice-core-only
+
+# Builds and tests core with the optional ElevenLabs voice package excluded
+# (MP-R5-C3-T01, #3456): core must compile without it and report voice absent.
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'src/**'
+      - 'packages/elixir/voice_elevenlabs/**'
+      - '.github/workflows/voice-core-only.yml'
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - 'src/**'
+      - 'packages/elixir/voice_elevenlabs/**'
+      - '.github/workflows/voice-core-only.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  voice-core-only:
+    if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      AIUR_VOICE_ELEVENLABS: "0"
+      MIX_ENV: test
+    defaults: { run: { working-directory: src } }
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+      - { name: Set up Elixir, uses: ./.github/actions/setup-elixir }
+      - name: Compile core without the provider package
+        run: mix compile --warnings-as-errors
+      - name: Test the voice seam, absent path and leftover config without the package
+        run: >-
+          mix test --max-cases 4
+          test/aiur/voice_boundary_test.exs
+          test/aiur/voice_test.exs
+          test/aiur/voice_quota_test.exs
+          test/aiur/application_child_order_test.exs
+          test/aiur/capabilities/optional_providers_test.exs
+          test/aiur/config/schema_values_test.exs
+          test/aiur_web/voice_absent_test.exs
+          test/aiur_web/voice_channel_test.exs
+          test/aiur_web/voice_dictate_join_test.exs
+          test/aiur_web/streamdeck_channel_voice_test.exs
+          test/aiur_web/streamdeck_projection_test.exs
