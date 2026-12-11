@@ -66,8 +66,6 @@ defmodule Aiur.AgentGitHubGuard.CallerGroupTest do
           _ = System.cmd("kill", ["-KILL", Integer.to_string(pid)], stderr_to_stdout: true)
         end
       end)
-
-      if Port.info(port), do: Port.close(port)
     end)
 
     wait_for_port_files(port, [child_pid_file, supervisor_pgid_file])
@@ -155,8 +153,6 @@ defmodule Aiur.AgentGitHubGuard.CallerGroupTest do
           _ = System.cmd("kill", ["-KILL", Integer.to_string(pid)], stderr_to_stdout: true)
         end
       end)
-
-      if Port.info(port), do: Port.close(port)
     end)
 
     wait_for_port_files(port, [ready_file])

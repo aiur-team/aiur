@@ -64,10 +64,12 @@ defmodule Aiur.VoiceTest do
 
   defp provider(module), do: Application.put_env(:aiur, :voice_provider, module)
 
-  test "the default provider is Aiur.ElevenLabs" do
+  # Core names no provider; the default comes from config (#3456).
+  test "an unset provider is absent" do
     Application.delete_env(:aiur, :voice_provider)
 
-    assert Voice.provider() == Aiur.ElevenLabs
+    assert Voice.provider() == nil
+    assert Voice.availability() == %{available: false, reason: :not_installed}
   end
 
   test "availability is available when the provider reports a credential" do

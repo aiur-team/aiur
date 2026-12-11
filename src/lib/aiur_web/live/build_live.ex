@@ -6,7 +6,7 @@ defmodule AiurWeb.BuildLive do
   require Logger
 
   alias Aiur.GitHub.Access
-  alias AiurWeb.Build.{CommandCard, Composer, Controls, Conversation, DataSource, Freshness, OverrideSummary, Protocol, QueueAdd, Read, Ticket, TicketDoc, URLState, UsageUpdates}
+  alias AiurWeb.Build.{CommandCard, Composer, Controls, Conversation, DataSource, Freshness, OverrideSummary, Protocol, QueueAdd, Read, Ticket, TicketDoc, URLState, UsageUpdates, WorkflowStages}
   alias AiurWeb.BuildOrder.Runtime
   alias AiurWeb.EndpointConfig
   alias AiurWeb.OperatorControlCenter.{AwaitingCommands, DashboardShell, DecisionCommands, NavState, Overview, RouteRegistry}
@@ -47,7 +47,7 @@ defmodule AiurWeb.BuildLive do
         analytics: Presenter.analytics_navigation()
       )
 
-    {:ok, if(connected, do: socket |> refresh_dispatch_capacity() |> load_snapshot(), else: socket)}
+    {:ok, if(connected, do: socket |> refresh_dispatch_capacity() |> load_snapshot() |> WorkflowStages.init(), else: socket)}
   end
 
   @impl true
@@ -119,6 +119,7 @@ defmodule AiurWeb.BuildLive do
   def handle_async(:build_snapshot, {:exit, _reason}, %{assigns: %{build_state: :loading}} = socket),
     do: {:noreply, snapshot_unavailable(socket, "crashed")}
 
+  def handle_async(:workflow_stages, result, socket), do: {:noreply, WorkflowStages.result(socket, result)}
   def handle_async({:queue_add, id}, result, socket), do: {:noreply, QueueAdd.result(socket, id, result)}
 
   def handle_async(:build_snapshot, _result, socket), do: {:noreply, socket}
@@ -128,6 +129,7 @@ defmodule AiurWeb.BuildLive do
   def handle_info(:build_snapshot_timeout, %{assigns: %{build_state: :loading}} = socket),
     do: {:noreply, socket |> cancel_async(:build_snapshot) |> snapshot_unavailable("timeout")}
 
+  def handle_info(:workflow_stages, socket), do: {:noreply, WorkflowStages.poll(socket)}
   def handle_info(:build_daemon_hint, socket), do: {:noreply, refresh_daemon_hint(socket)}
 
   def handle_info({:build_changes, changes} = message, socket), do: {:noreply, socket |> Protocol.changes(changes, source_opts(socket)) |> Controls.refresh() |> Conversation.info(message)}
