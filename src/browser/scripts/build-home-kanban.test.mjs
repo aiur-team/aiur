@@ -12,8 +12,8 @@ const data = sections => ({ lanes: P.lanes, features: P.features, children: {}, 
 const state = patch => ({ ...structuredClone(base), ...patch });
 const keys = cols => cols.map(c => c.key);
 
-test('the page opens on the timeline; Kanban shows To do and In progress', () => {
-  assert.equal(base.view, 'graph');
+test('the page opens on the Priority list; Kanban shows To do and In progress', () => {
+  assert.equal(base.view, 'list');
   assert.deepEqual(keys(kanbanColumns(data({}), base)), ['plan', 'now']);
 });
 
