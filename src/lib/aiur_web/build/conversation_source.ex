@@ -1,6 +1,8 @@
 defmodule AiurWeb.Build.ConversationSource do
   @moduledoc "Read seam for ticket conversations, independent of the retained history store."
 
+  alias AiurWeb.Build.ConversationPayload
+
   @type ref :: map()
   @type view :: map()
   @callback prepare(ref(), keyword()) :: {:ok, ref()} | {:error, term()}
@@ -22,7 +24,7 @@ defmodule AiurWeb.Build.ConversationSource do
 
   # Every reader gets wire-valid entries, so one over-length tool result cannot refuse a whole conversation (#8249, #8945).
   defp fit({:ok, %{entries: entries} = view}, function) when function in [:tail, :page] and is_list(entries),
-    do: {:ok, %{view | entries: AiurWeb.Build.ConversationPayload.fit(entries)}}
+    do: {:ok, %{view | entries: ConversationPayload.fit(entries)}}
 
   defp fit(result, _function), do: result
 
