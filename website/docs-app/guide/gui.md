@@ -31,6 +31,7 @@ Use the browser when you need interactive detail; use the paired command when te
 | **Build** | `/` is the continuous build timeline; `/build` is a live alias. [Continuous build history](/concepts/build-history) describes its sections, views, ticket modal and usage strip. Old Build Order links redirect here: `/build-orders/<root>` opens the home focused on the root's imported feature `bo-<root>`. | none; `aiur agents`, `aiur queue show` and `aiur feature show` cover its parts |
 | **Units** | CLI fleet inspection; legacy /units URLs redirect to Build. | `aiur units` |
 | **Talk to Executor** | `/voice`, from Home’s Settings menu; provider comparison, delivery receipts and worker conversation voice. | none |
+| **Voice history** | `/voice/history` lists past voice conversations, newest first; `?target=executor` or `?target=<ticket>` keeps one target. A row opens `/voice/history/<id>`, the full stored transcript: every record, 200 at a time with **Load more**. | `aiur voice transcripts` |
 | **Commands** | `/commands` is the durable decision inbox and each decision's detail. Executor requests read **From Executor**; `?requester=executor` limits the inbox to them. | `aiur commands` |
 | **Analytics** | `/analytics` shows latest-run telemetry, with restart fallback and optional Build Order scope from the daemon’s retained graph. It loads while background analysis runs; concurrent cold loads share one retained-summary scan. The source line identifies live or retained data and its age. A notice marks periods without analytics capture. | `aiur analytics` |
 | **Streamdeck** | `/streamdeck` is the browser emulator for the physical Stream Deck + sidecar. | none |
@@ -149,6 +150,11 @@ from running agents. Waiting reasons such as `agent:ci-red` and
 `agent:paused-usage-limit` appear on cards and in agent-state filters. Tickets
 with spent retry latches have no live agent and are left out of Now.
 
+A ticket with a [workflow](../concepts/workflows.md) instance gets a ring and a pill that names its
+current stage. A `↩` marks a round that a send-back started. The **Stage** filter
+keeps tickets at the selected stages (`stage=`). If the engine cannot be read, cards
+show no stage and the filter says so.
+
 In List view, a Now row's agent cell ends with the capacity policy's reason for
 its source, the same text `aiur agents` prints, for example
 `codex/default (preferred; 62% left at dispatch, reading 40s old)`. The
@@ -168,7 +174,7 @@ to select. The status line shows the daemon state, including unknown before
 the first snapshot, and the legend for the selected view.
 
 Its links retain view, span, feature focus, filters and ticket selection in
-`view`, `span`, `feature`, `fmode`, `epic`, `model`, `tstate`, `astate`,
+`view`, `span`, `feature`, `fmode`, `epic`, `model`, `tstate`, `astate`, `stage`,
 `live`, `trees` and `ticket`. Invalid values are removed.
 
 Legacy Units

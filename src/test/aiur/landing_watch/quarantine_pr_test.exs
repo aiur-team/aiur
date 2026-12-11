@@ -33,7 +33,7 @@ defmodule Aiur.LandingWatch.QuarantinePRTest do
     assert contents =~
              "Aiur.Claude.Repl.ReaperTest\tstop_session/1 reports cleanup unknown while the process group remains alive\t#4786\t"
 
-    assert_received {:request, :post, @api <> "/git/trees", %{"tree" => [%{"path" => "src/test/quarantine.txt"}]}}
+    assert_received {:request, :post, @api <> "/git/trees", %{"tree" => [%{"path" => "src/test/quarantine.d/4786.txt"}]}}
 
     assert_received {:request, :post, @api <> "/pulls", body}
     assert body["base"] == "main"
@@ -180,7 +180,7 @@ defmodule Aiur.LandingWatch.QuarantinePRTest do
       :get, @api <> "/pulls?" <> _query ->
         {:ok, %{status: 200, body: []}}
 
-      :get, @api <> "/contents/src/test/quarantine.txt?ref=aiur/quarantine/" <> _ ->
+      :get, @api <> "/contents/src/test/quarantine.d/4786.txt?ref=aiur/quarantine/" <> _ ->
         {:ok, %{status: 200, body: %{"encoding" => "base64", "content" => Base.encode64("# Existing entries\n")}}}
 
       :post, @api <> "/git/refs" ->
@@ -212,7 +212,7 @@ defmodule Aiur.LandingWatch.QuarantinePRTest do
       :get, @api <> "/pulls?" <> _query ->
         {:ok, %{status: 200, body: [%{"number" => 880, "node_id" => "PR_node_880"}]}}
 
-      :get, @api <> "/contents/src/test/quarantine.txt?ref=aiur/quarantine/" <> _ ->
+      :get, @api <> "/contents/src/test/quarantine.d/4786.txt?ref=aiur/quarantine/" <> _ ->
         {:ok, %{status: 200, body: %{"encoding" => "base64", "content" => Base.encode64(branch_list)}}}
 
       :get, @api <> "/git/commits/open-head" ->
@@ -282,7 +282,7 @@ defmodule Aiur.LandingWatch.QuarantinePRTest do
           head -> {:ok, %{status: 200, body: %{"object" => %{"sha" => head}}}}
         end
 
-      :get, @api <> "/contents/src/test/quarantine.txt?ref=aiur/quarantine/" <> _ ->
+      :get, @api <> "/contents/src/test/quarantine.d/4786.txt?ref=aiur/quarantine/" <> _ ->
         {:ok, %{status: 200, body: %{"encoding" => "base64", "content" => Base.encode64(listed)}}}
 
       :post, @api <> "/git/refs" ->
@@ -359,11 +359,14 @@ defmodule Aiur.LandingWatch.QuarantinePRTest do
     assert contents =~ "Aiur.Claude.Repl.ReaperTest\t*\t#4786\t"
   end
 
-  test "a Playwright spec goes to the browser quarantine list, created on first use" do
+  test "a Playwright spec goes to its ticket's file in the browser quarantine directory, created on first use" do
     parent = self()
 
     browser = fn
-      :get, @api <> "/contents/src/browser/quarantine.txt?ref=main" ->
+      :get, @api <> "/contents/src/browser/quarantine.d?ref=main" ->
+        {:ok, %{status: 404, body: %{"message" => "Not Found"}}}
+
+      :get, @api <> "/contents/src/browser/quarantine.d/5118.txt?ref=main" ->
         {:ok, %{status: 404, body: %{"message" => "Not Found"}}}
 
       method, url ->
@@ -381,10 +384,9 @@ defmodule Aiur.LandingWatch.QuarantinePRTest do
              )
 
     assert_received {:request, :post, @api <> "/git/blobs", %{"content" => contents}}
-    assert contents =~ ~r/\A# BrowserSpec/
-    assert contents =~ "BrowserSpec\tsrc/browser/tests/build-home-list.browser.spec.mjs\t#5118\n"
+    assert contents == "BrowserSpec\tsrc/browser/tests/build-home-list.browser.spec.mjs\t#5118\n"
 
-    assert_received {:request, :post, @api <> "/git/trees", %{"tree" => [%{"path" => "src/browser/quarantine.txt"}]}}
+    assert_received {:request, :post, @api <> "/git/trees", %{"tree" => [%{"path" => "src/browser/quarantine.d/5118.txt"}]}}
 
     # The entry skips the whole spec file, so the body must name the file rather than "the test".
     assert_received {:request, :post, @api <> "/pulls", %{"body" => pr_body}}
@@ -406,7 +408,10 @@ defmodule Aiur.LandingWatch.QuarantinePRTest do
     wrapped = first <> "\n" <> rest
 
     listed = fn
-      :get, @api <> "/contents/src/test/quarantine.txt?ref=main" ->
+      :get, @api <> "/contents/src/test/quarantine.d?ref=main" ->
+        {:ok, %{status: 200, body: [%{"name" => "900.txt", "path" => "src/test/quarantine.d/900.txt"}, %{"name" => "README.md", "path" => "src/test/quarantine.d/README.md"}]}}
+
+      :get, @api <> "/contents/src/test/quarantine.d/900.txt?ref=main" ->
         {:ok, %{status: 200, body: %{"encoding" => "base64", "content" => wrapped}}}
 
       method, url ->

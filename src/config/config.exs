@@ -74,6 +74,10 @@ config :aiur, :experiment_daemon_events, {Aiur.DaemonLifecycle, :daemon_events, 
 
 config :aiur, :init_contributions, [Aiur.Voice]
 
+# The default voice provider lives in packages/elixir/voice_elevenlabs. A build
+# without that package (AIUR_VOICE_ELEVENLABS=0) cannot load it, so voice is absent.
+config :aiur, :voice_provider, Aiur.ElevenLabs
+
 config :aiur, :capability_providers, [
   Aiur.Capabilities.IdentityProvider,
   Aiur.Listener.CapabilityProvider,
@@ -86,7 +90,7 @@ config :aiur, :capability_providers, [
   Aiur.Tracker.CapabilityProvider,
   Aiur.Executor.CapabilityProvider,
   Aiur.BuildOrder.CapabilityProvider,
-  Aiur.ElevenLabs.CapabilityProvider,
+  Aiur.Voice.CapabilityProvider,
   Aiur.VoiceConverse.Host.Capability,
   AiurWeb.StreamdeckCapabilityProvider,
   Aiur.Webhooks.CapabilityProvider,

@@ -11,6 +11,8 @@ Aiur uses ElevenLabs for Stream Deck and Dashboard voice input, and for spoken D
 
 Aiur holds the credential and makes every ElevenLabs call; neither the Stream Deck sidecar nor the browser ever receives it.
 
+Voice is an optional component, included in every release. A build without it shows "Voice input isn't installed in this Aiur", and typed messages work as usual.
+
 ## Who does what
 
 | Stage | Responsibility |

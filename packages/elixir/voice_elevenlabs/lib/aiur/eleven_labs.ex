@@ -4,7 +4,7 @@ defmodule Aiur.ElevenLabs do
   @behaviour Aiur.Voice.Provider
 
   alias Aiur.Config
-  alias Aiur.ElevenLabs.Quota
+  alias Aiur.ElevenLabs.{Init, Quota}
 
   @impl true
   def transcriber, do: Aiur.ElevenLabs.Realtime
@@ -18,6 +18,9 @@ defmodule Aiur.ElevenLabs do
 
   @impl true
   def quota_snapshot, do: Quota.snapshot()
+
+  @impl true
+  def init_contribution, do: Init.contribution()
 
   @impl true
   def configured? do

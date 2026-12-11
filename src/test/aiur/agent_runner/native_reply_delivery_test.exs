@@ -73,7 +73,7 @@ defmodule Aiur.AgentRunner.NativeReplyDeliveryTest do
     on_exit(fn -> Aiur.TestSupport.safe_stop(store) end)
     owner = self()
     port = Port.open({:spawn_executable, String.to_charlist(System.find_executable("cat"))}, [:binary, :exit_status])
-    on_exit(fn -> if Port.info(port), do: Port.close(port) end)
+    # The test process owns the port, so its exit closes it. An on_exit close raced that exit (#8414).
     %{store: store, queue: queue, port: port, on_message: fn msg -> send(owner, {:event, msg}) end}
   end
 
