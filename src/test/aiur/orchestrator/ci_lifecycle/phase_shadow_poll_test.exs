@@ -81,4 +81,38 @@ defmodule Aiur.Orchestrator.CiLifecycle.PhaseShadowPollTest do
     PhaseShadow.observe(state, [result], issues)
     assert_received {:phase_shadow, %{match?: false, persistent?: false}}
   end
+
+  test "an interrupted poll breaks mismatch persistence" do
+    issue = %Issue{id: "8626", identifier: "8626", state: "ci-wait", title: "Queued"}
+
+    result = %{
+      target: "8626",
+      decision: :passed,
+      head_sha: "h",
+      pr_number: 8626,
+      draft?: false,
+      mergeable: "MERGEABLE",
+      review_decision: "REVIEW_REQUIRED",
+      auto_merge_request: nil,
+      merge_queue_entry: nil
+    }
+
+    issues = %{"8626" => issue}
+
+    interruptions = [
+      [ci_issue_fetcher: fn _ -> {:error, :unavailable} end],
+      [ci_issue_fetcher: fn _ -> {:ok, [issue]} end, ci_batch_fetcher: fn _, _ -> {:error, {:aiur, :locally_held, :quota}} end],
+      [ci_issue_fetcher: fn _ -> {:ok, [issue]} end, ci_poller: fn _, _ -> {:error, :unavailable} end],
+      [ci_issue_fetcher: fn _ -> {:ok, [issue]} end, ci_poller: fn _, _ -> :unexpected end]
+    ]
+
+    for opts <- interruptions do
+      state = PhaseShadow.observe(empty_orchestrator_state(), [result], issues)
+      assert_received {:phase_shadow, %{match?: false, persistent?: false}}
+
+      state = CiLifecycle.poll_github_ci(state, opts)
+      PhaseShadow.observe(state, [result], issues)
+      assert_received {:phase_shadow, %{match?: false, persistent?: false}}
+    end
+  end
 end

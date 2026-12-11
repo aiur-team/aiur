@@ -116,7 +116,7 @@ defmodule Aiur.Orchestrator.CiLifecycle.Poll do
 
       {started_at, :held} ->
         Logger.warning("GithubCIPoller held by local budget; retaining the normal poll cadence")
-        state |> Map.put(:last_ci_poll_started_at_ms, started_at) |> clear_broker_retry_pending()
+        state |> PhaseShadow.observe([], %{}) |> Map.put(:last_ci_poll_started_at_ms, started_at) |> clear_broker_retry_pending()
 
       {started_at, result} ->
         state = %{state | last_ci_poll_started_at_ms: started_at}
@@ -125,7 +125,7 @@ defmodule Aiur.Orchestrator.CiLifecycle.Poll do
   end
 
   defp apply_ci_poll(state, {:error, reason}, _generations, _baseline, _opts) do
-    state = schedule_ci_retry(state, reason, "target refresh")
+    state = state |> PhaseShadow.observe([], %{}) |> schedule_ci_retry(reason, "target refresh")
 
     TrackerHealth.note_github_connectivity_failure(state, :ci, reason)
   end
@@ -144,14 +144,14 @@ defmodule Aiur.Orchestrator.CiLifecycle.Poll do
   end
 
   defp apply_ci_observation(state, {:error, reason}, _targets, _issues, _opts) do
-    state = schedule_ci_retry(state, reason, "poll")
+    state = state |> PhaseShadow.observe([], %{}) |> schedule_ci_retry(reason, "poll")
 
     TrackerHealth.note_github_connectivity_failure(state, :ci, reason)
   end
 
   defp apply_ci_observation(state, other, _targets, _issues, _opts) do
     Logger.warning("GithubCIPoller returned unexpected value=#{inspect(other)}")
-    state
+    PhaseShadow.observe(state, [], %{})
   end
 
   defp ci_generation(nil), do: nil
