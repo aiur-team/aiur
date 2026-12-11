@@ -7,7 +7,6 @@ Aiur.Core.AgentRunnerPauseTest	agent runner interrupts an active turn and waits 
 Aiur.Gateway.DiscoveryHttpTest	http_get keeps a disabled hello (404) apart from a garbage or failing one	#7941	2026-11-23
 Aiur.GitHub.ResourceStore.MergeTest	merging into a held body concurrent merges lose nothing and the body never goes backwards	#6609	2026-11-10
 Aiur.Opencode.SlotSupervisorTest	acquire_slot_or_grow/0 with a consumed slot delegates growth to the globally registered slot policy	#7848	2026-11-22
-Aiur.OperatorSendTimeoutTest	*	#6144	2026-12-31
 Aiur.Orchestrator.DispatchChainOutcomeTest	a batch that cannot drain names its stop reason instead of :unknown	#8464	2026-12-16
 Aiur.Orchestrator.DispatchChainOutcomeTest	the outcome of an asynchronous chain is recorded when the chain ends, not when it starts	#8464	2026-12-16
 Aiur.Orchestrator.OperatorMessages.CorrelatedReplayWakeTest	*	#6126	2026-12-31
