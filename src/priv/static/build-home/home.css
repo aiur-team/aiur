@@ -19,7 +19,8 @@
 @import url("home/18-palette-fixes.css");
 @import url("home/19-modal-doc.css");
 @import url("home/20-touch.css");
-@import url("home/21-workflow.css");
+@import url("home/21-kanban.css");
+@import url("home/22-workflow.css");
 
 /* MP-E8-C10-T04: states the design lacks */
 .ax-seg.none { background: none; border: 1px dashed var(--line-strong); box-sizing: border-box; }

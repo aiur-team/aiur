@@ -59,5 +59,5 @@ export function receiveWorkflows(msg) {
   if (Object.keys(W.tickets).length) seen = true;
   if (ctx.root) fx.renderFilters();
   if (S.loading || !ctx.D) return;
-  if (S.view === 'list') fx.renderList(); else fx.decorateAll();
+  if (S.view === 'list') fx.renderList(); else if (S.view === 'kanban') fx.renderKanban(); else fx.decorateAll();
 }

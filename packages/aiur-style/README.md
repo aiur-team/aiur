@@ -179,7 +179,11 @@ sample in either theme. `?theme=system` previews the system preference.
 
 ## Development
 
-See the aiur-style plan: [docs/aiur-style/plan.md](../../docs/aiur-style/plan.md).
+Contracts: [tokens](https://github.com/aiur-team/aiur/blob/main/packages/aiur-style/docs/tokens.md),
+[theming](https://github.com/aiur-team/aiur/blob/main/packages/aiur-style/docs/theming.md),
+[components and exports](https://github.com/aiur-team/aiur/blob/main/packages/aiur-style/docs/components.md)
+and [visual regression](https://github.com/aiur-team/aiur/blob/main/packages/aiur-style/docs/visual-regression.md).
+The finished plan is archived at `docs/aiur-style/plan.md`.
 
 `dist/` is generated and is not committed. The `prepare` lifecycle builds it
 when the package is installed from this repository and when npm packs it for

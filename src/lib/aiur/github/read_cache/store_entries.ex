@@ -3,7 +3,7 @@ defmodule Aiur.GitHub.ReadCache.StoreEntries do
   Entry deposits and write-retirement markers for the daemon read cache.
 
   The cache GenServer owns the public ETS tables; these operations run on the
-  calling process, retaining the request-start timestamp for both reads and writes.
+  calling process, stamping reads at request start and write markers at write return.
   """
 
   alias Aiur.GitHub.ReadCache.{Identity, Metrics, Outcome}
@@ -25,15 +25,16 @@ defmodule Aiur.GitHub.ReadCache.StoreEntries do
   # what it changed — the free half of the design, and the reason a mutation
   # cannot leave a stale read behind it.
   #
-  # The marker is stamped from *before* the write, and reads are stamped from
-  # before their fetch, so the two are on the same footing: whichever request
-  # left GitHub first is the older fact. A read that started before this write
-  # is retired by it even if it lands afterwards, which is the ordering the
-  # cache has to get right.
+  # Reads are stamped at fetch start; the marker is stamped at write *return*.
+  # GitHub can apply the write at any moment before it answers, and send order
+  # does not fix apply order, so every read that started before the write
+  # returned is retired, including one that left after the write did. A read
+  # that starts after the write returned is kept: that relies on GitHub serving
+  # its own answered write to later requests, not on any client-side ordering.
   @spec write_through(map(), (-> term()), String.t()) :: term()
   def write_through(request, fetch, caller) do
-    started_at = now_ms()
     result = fetch.()
+    returned_at = now_ms()
 
     # Any HTTP response at all retires, including a 500: a write that failed
     # somewhere past the server's front door may still have applied, and
@@ -42,7 +43,7 @@ defmodule Aiur.GitHub.ReadCache.StoreEntries do
     # `{:error, _}` from the transport — is treated as having changed nothing.
     if answered?(result) do
       identities = write_identities(request)
-      Enum.each(identities, &mark(&1, started_at))
+      Enum.each(identities, &mark(&1, returned_at))
       Metrics.invalidation(length(identities))
     end
 

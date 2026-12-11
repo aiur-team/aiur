@@ -174,6 +174,51 @@ defmodule Aiur.Workspace.OwnershipRunnerTest do
     refute Enum.any?(AlertLedger.read(alert_path), &(&1["topic"] == "ticket.#{ticket}.workspace.live_session"))
   end
 
+  # #8946: a redispatch kills the runner during before_run, before any provider
+  # starts. The replacement must claim the workspace, not strand behind a hold.
+  test "a runner killed during before_run releases ownership to its replacement" do
+    root = Aiur.TestSupport.tmp_root!("workspace-hook-redispatch")
+    marker = Path.join(root, "hook.pid")
+    ticket = "HOOK-#{System.unique_integer([:positive])}"
+    issue_id = "issue-#{ticket}"
+    issue = %Issue{id: issue_id, identifier: ticket, state: "todo", labels: ["agent:todo"]}
+    parent = self()
+
+    File.mkdir_p!(root)
+
+    on_exit(fn ->
+      with {:ok, pid} <- File.read(marker), do: System.cmd("kill", ["-KILL", "-" <> String.trim(pid)], stderr_to_stdout: true)
+      Aiur.TestCleanup.rm_rf!(root)
+    end)
+
+    write_workflow_file!(Workflow.workflow_file_path(),
+      tracker_kind: "memory",
+      workspace_root: Path.join(root, "workspaces"),
+      hook_after_create: """
+      git init --quiet -b main
+      git config user.email t@example.com
+      git config user.name T
+      touch initialized
+      git add initialized
+      git commit --quiet -m initial
+      """,
+      # The first attempt blocks inside the checkout; the replacement fails fast.
+      hook_before_run: "if [ -e #{marker} ]; then exit 7; fi; echo $$ > #{marker}; sleep 60"
+    )
+
+    first = Task.Supervisor.async_nolink(Aiur.TaskSupervisor, fn -> AgentRunner.run(issue, parent) end)
+    assert_eventually(fn -> File.exists?(marker) end, 400)
+    Process.exit(first.pid, :kill)
+    # The guardian sees the dead owner and leaves :provisioning (it reaps or releases).
+    assert_eventually(fn -> not match?({:ok, %{phase: :provisioning}}, Ownership.current(ticket)) end)
+
+    second = Task.Supervisor.async_nolink(Aiur.TaskSupervisor, fn -> AgentRunner.run(issue, parent) end)
+    on_exit(fn -> if Process.alive?(second.pid), do: Process.exit(second.pid, :kill) end)
+
+    assert_receive {:worker_control_state, ^issue_id, :paused, %{kind: :before_run_failure}}, 10_000
+    refute_received {:workspace_setup_contended, ^issue_id, _, _, _}
+  end
+
   test "a competing runner cannot replace the checkout owned by a paused provisioning generation" do
     test_root = Aiur.TestSupport.tmp_root!("workspace-ownership")
     workspace_root = Path.join(test_root, "workspaces")

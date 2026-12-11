@@ -186,6 +186,7 @@ Code.put_compiler_option(:no_warn_undefined, [])
 Aiur.TestSupport.EndpointStubs.init!()
 Aiur.TestSupport.LifecycleLeakGuard.start!()
 Aiur.TestSupport.LifecycleLeakGuard.install_late_log_handler!()
+Aiur.TestSupport.CrashReportLog.install(System.get_env("AIUR_TEST_CRASH_LOG"))
 
 # Keep plain ExUnit.Case modules and between-case application timers from
 # publishing Orchestrator poll state or alerts into the suite-wide ledger.

@@ -5,7 +5,7 @@ Claude Design artifact: [Aiur Dashboard / Build workflow stage markers](https://
 The page borrows the tokens and shell CSS of the `Aiur Dashboard.html` artifact.
 Its markers come from the shipped `markerHTML` in
 `src/priv/static/build-home/workflow.js` and the shipped
-`src/priv/static/build-home/home/21-workflow.css`.
+`src/priv/static/build-home/home/22-workflow.css`.
 
 | Image | Content |
 | --- | --- |
