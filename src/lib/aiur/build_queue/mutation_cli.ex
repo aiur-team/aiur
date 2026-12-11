@@ -64,7 +64,7 @@ defmodule Aiur.BuildQueue.MutationCLI do
   defp allowed_options(verb) do
     case verb do
       :add -> [:ids, :queue, :after, :at, :build_order, :feature, :epic, :start_on, :rank, :json]
-      :set -> [:queue, :start_on]
+      :set -> [:queue, :start_on, :effort_weight]
       :recover -> [:force]
       :clear -> [:remove_markers, :yes]
       :remove -> [:ids]
@@ -84,7 +84,13 @@ defmodule Aiur.BuildQueue.MutationCLI do
   end
 
   defp valid_command?(:order, [], opts), do: is_binary(opts[:queue]) and position?(opts[:to])
-  defp valid_command?(:set, [], opts), do: is_binary(opts[:queue]) and Keyword.has_key?(opts, :start_on)
+
+  defp valid_command?(:set, [], opts) do
+    trigger? = Keyword.has_key?(opts, :start_on)
+    weight? = Keyword.has_key?(opts, :effort_weight)
+    is_binary(opts[:queue]) and trigger? != weight? and (not weight? or positive?(opts[:effort_weight]))
+  end
+
   defp valid_command?(:recover, [], opts), do: Keyword.get(opts, :force, false) in [true, false]
   defp valid_command?(:clear, [], opts), do: opts[:remove_markers] == true and Keyword.get(opts, :yes, false) in [true, false]
   defp valid_command?(:remove, ids, opts), do: ids != [] and is_nil(opts[:queue])
@@ -272,6 +278,21 @@ defmodule Aiur.BuildQueue.MutationCLI do
   defp dispatch(:order, opts), do: {:ok, [{opts[:queue], call({:mutate, {:order, opts[:queue], opts[:to]}}, opts)}]}
 
   defp dispatch(:set, opts) do
+    if Keyword.has_key?(opts, :effort_weight), do: set_weight(opts), else: set_trigger(opts)
+  end
+
+  defp dispatch(:recover, opts), do: {:ok, [{"recover", call({:recover, Keyword.get(opts, :force, false)}, opts)}]}
+  defp dispatch(:clear, opts), do: {:ok, [{"clear", call({:mutate, {:clear, Keyword.take(opts, [:remove_markers, :yes])}}, opts)}]}
+  defp dispatch(:remove, opts), do: {:ok, Enum.map(opts[:ids], &{"##{&1}", removal(call({:mutate, {:remove, &1}}, opts))})}
+  defp dispatch(:reorder, opts), do: {:ok, [{"##{hd(opts[:ids])}", call({:mutate, {:reorder, hd(opts[:ids]), opts[:to]}}, opts)}]}
+
+  defp dispatch(verb, opts) do
+    with {:ok, target} <- target(opts) do
+      {:ok, [{opts[:queue] || "##{target}", call({verb, target}, opts)}]}
+    end
+  end
+
+  defp set_trigger(opts) do
     # Leave room for both confirmation reads within the 30s control RPC budget.
     opts = Keyword.put_new(opts, :call_timeout, 25_000)
     result = call({:mutate, {:set_trigger, opts[:queue], opts[:start_on]}}, opts)
@@ -289,14 +310,21 @@ defmodule Aiur.BuildQueue.MutationCLI do
     {:ok, [{opts[:queue], result}]}
   end
 
-  defp dispatch(:recover, opts), do: {:ok, [{"recover", call({:recover, Keyword.get(opts, :force, false)}, opts)}]}
-  defp dispatch(:clear, opts), do: {:ok, [{"clear", call({:mutate, {:clear, Keyword.take(opts, [:remove_markers, :yes])}}, opts)}]}
-  defp dispatch(:remove, opts), do: {:ok, Enum.map(opts[:ids], &{"##{&1}", removal(call({:mutate, {:remove, &1}}, opts))})}
-  defp dispatch(:reorder, opts), do: {:ok, [{"##{hd(opts[:ids])}", call({:mutate, {:reorder, hd(opts[:ids]), opts[:to]}}, opts)}]}
+  defp set_weight(opts) do
+    opts = Keyword.put_new(opts, :call_timeout, 25_000)
+    result = call({:mutate, {:set_effort_weight, opts[:queue], opts[:effort_weight]}}, opts)
+    result = if result in [:ok, {:error, :outcome_unknown}], do: confirm_weight(opts), else: result
+    {:ok, [{opts[:queue], result}]}
+  end
 
-  defp dispatch(verb, opts) do
-    with {:ok, target} <- target(opts) do
-      {:ok, [{opts[:queue] || "##{target}", call({verb, target}, opts)}]}
+  defp confirm_weight(opts) do
+    with %{queues: queues, snapshot: snapshot} <- BuildQueue.show(server(opts)),
+         false <- Map.has_key?(snapshot, :carried_age_ms),
+         %{effort_weight: weight} <- Enum.find(queues, &(&1.name == opts[:queue])),
+         true <- weight == opts[:effort_weight] do
+      :ok
+    else
+      _ -> {:error, :outcome_unknown}
     end
   end
 

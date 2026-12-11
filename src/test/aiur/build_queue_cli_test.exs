@@ -96,8 +96,10 @@ defmodule Aiur.BuildQueueCLITest do
     pid = read_server(model)
     output = capture_io(fn -> BuildQueueCLI.run(server: pid) end)
     assert output =~ "startable unknown"
+    assert output =~ "effort weight 1"
     assert output =~ "queue order  actual paseo  declared unavailable"
     json = capture_io(fn -> BuildQueueCLI.run(server: pid, json: true) end) |> Jason.decode!()
+    assert hd(json["queues"])["effort_weight"] == 1
     assert json["order"]["actual"] == ["paseo"]
     assert json["queues"] |> hd() |> Map.fetch!("counts") |> Map.has_key?("startable")
   end

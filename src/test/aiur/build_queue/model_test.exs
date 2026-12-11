@@ -52,6 +52,14 @@ defmodule Aiur.BuildQueue.ModelTest do
     assert {:ok, %{intents: [%Intent{preexisting_todo?: false}]}} = Model.decode(legacy)
   end
 
+  test "queue effort weights round-trip and legacy queues default to one" do
+    doc = put_in(document(), [:queues, Access.at(0), Access.key!(:effort_weight)], 7)
+    assert {:ok, ^doc} = doc |> Model.encode() |> Jason.encode!() |> Jason.decode!() |> Model.decode()
+    legacy = update_in(encoded(), ["queues", Access.at(0)], &Map.delete(&1, "effort_weight"))
+    assert {:ok, %{queues: [%Queue{effort_weight: 1}]}} = Model.decode(legacy)
+    for invalid <- [0, -1, nil, "7"], do: assert({:error, {:invalid, ["queues", 0, "effort_weight"]}} = Model.decode(put_in(encoded(), ["queues", Access.at(0), "effort_weight"], invalid)))
+  end
+
   test "rejects version 2 and every other version" do
     for version <- [2, 0, nil, "1", %{}, []] do
       assert Model.decode(Map.put(encoded(), "version", version)) == {:error, {:unsupported_version, version}}

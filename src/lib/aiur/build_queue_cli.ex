@@ -133,6 +133,7 @@ defmodule Aiur.BuildQueueCLI do
   defp print_queue(queue) do
     IO.puts("#{queue["name"]}  #{progress(queue["progress"])}#{if queue["held"], do: "  held", else: ""}#{if queue["stalled?"], do: "  STALLED >1h with free slots", else: ""}")
 
+    if is_integer(queue["effort_weight"]), do: IO.puts("  effort weight #{queue["effort_weight"]}")
     print_summary(queue)
 
     if queue["start_trigger"],

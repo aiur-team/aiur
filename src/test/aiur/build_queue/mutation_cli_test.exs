@@ -470,6 +470,15 @@ defmodule Aiur.BuildQueue.MutationCLITest do
     assert {:error, :invalid_arguments} = MutationCLI.execute(verb: :set, queue: "wave", server: pid)
   end
 
+  test "set effort weight persists and appears in queue show", %{server: pid} do
+    run(pid, :add, ids: ["1"], queue: "wave")
+    assert run(pid, :set, queue: "wave", effort_weight: 7) =~ "wave: ok"
+    assert hd(document().queues).effort_weight == 7
+    assert hd(Aiur.BuildQueue.show(pid).queues).effort_weight == 7
+    assert {:error, :invalid_arguments} = MutationCLI.execute(verb: :set, queue: "wave", effort_weight: 0, server: pid)
+    assert hd(document().queues).effort_weight == 7
+  end
+
   defp reconcile(pid) do
     assert_received {:scheduled, ^pid, {:reconcile, token}}
     send(pid, {:reconcile, token})

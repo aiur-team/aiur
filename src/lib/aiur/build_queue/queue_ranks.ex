@@ -58,4 +58,21 @@ defmodule Aiur.BuildQueue.QueueRanks do
 
   defp rank_queue(%{rank: rank} = queue, rank), do: queue
   defp rank_queue(queue, rank), do: %{queue | rank: rank, generation: queue.generation + 1}
+
+  @spec set_effort_weight(map(), String.t(), pos_integer()) :: {:ok, map(), []} | {:error, atom()}
+  def set_effort_weight(document, name, weight) do
+    queue = Enum.find(document.queues, &(&1.name == name))
+
+    cond do
+      not is_integer(weight) or weight < 1 ->
+        {:error, :invalid_weight}
+
+      is_nil(queue) ->
+        {:error, :not_found}
+
+      true ->
+        queues = Enum.map(document.queues, &if(&1.id == queue.id, do: %{&1 | effort_weight: weight, generation: &1.generation + 1}, else: &1))
+        {:ok, %{document | queues: queues}, []}
+    end
+  end
 end

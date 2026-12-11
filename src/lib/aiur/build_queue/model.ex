@@ -16,12 +16,13 @@ defmodule Aiur.BuildQueue.Model do
   defmodule Queue do
     @moduledoc "A named list, imported build order, or queued feature."
     @enforce_keys [:id, :name, :kind, :root, :held, :generation, :created_at]
-    defstruct @enforce_keys ++ [start_trigger: nil, rank: 0, feature: nil, epic: nil]
+    defstruct @enforce_keys ++ [start_trigger: nil, rank: 0, feature: nil, epic: nil, effort_weight: 1]
 
     @type t :: %__MODULE__{
             id: String.t(),
             name: String.t(),
             rank: non_neg_integer(),
+            effort_weight: pos_integer(),
             start_trigger: Aiur.StartTrigger.trigger() | nil,
             kind: :list | :build_order | :feature | :epic,
             root: pos_integer() | nil,

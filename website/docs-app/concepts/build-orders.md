@@ -285,6 +285,8 @@ A queue is a feature set. In the ready tier, explicit ticket priority comes firs
 
 On a shared gateway, the broker shares capacity by project effort weight, and the dispatcher selects tickets within its project.
 
+`aiur queue set NAME --effort-weight N` records a positive relative weight for a set (default 1), shown in `aiur queue show`. Queue admission does not yet use it.
+
 Queue membership lets the Executor deliberately select maintenance work ahead of unqueued features. Spare capacity spreads into the next set so one deliverable can finish while another starts.
 
 `build_queue.set_order` selects `none` (default) or `ranked`; `max_active_sets` caps unfinished sets, and `spill_reserve_slots` reserves slots for the earliest unfinished set. `aiur queue order` adjusts ranks; holds stop sets. `NEXT` marks dispatch's selected set.
