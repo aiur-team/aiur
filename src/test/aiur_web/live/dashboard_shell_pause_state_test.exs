@@ -142,7 +142,8 @@ defmodule AiurWeb.DashboardShellPauseStateTest do
 
   test "unpublished daemon snapshot renders a loading pause state" do
     pid = start_supervised!({StartingOrchestrator, []})
-    assert :loading == PauseState.pause_state(pid)
+    # Pass the boot age: the real one passes the 10-minute startup bound in long coverage shards (#5983).
+    assert :loading == PauseState.pause_state(pid, 0)
 
     html =
       render_component(&DashboardShell.dashboard_shell/1,

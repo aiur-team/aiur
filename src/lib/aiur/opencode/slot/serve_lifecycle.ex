@@ -56,7 +56,7 @@ defmodule Aiur.Opencode.Slot.ServeLifecycle do
              state.generation,
              Keyword.put(display_opt, :attached_identifiers, MapSet.to_list(Map.get(state, :attached_identifiers, MapSet.new())))
            ),
-         {:ok, server_pid, base_url} <- start_serve_with_retry(state, server_module) do
+         {:ok, server_pid, base_url} <- start_serve_or_revoke(state, server_module, token) do
       Logger.info("opencode_slot phase=serve_ready elapsed_ms=#{Aiur.Boot.elapsed_ms()} slot=#{state.slot_index} base_url=#{base_url}")
 
       if span = Process.get(:slot_serve_span) do
@@ -70,6 +70,19 @@ defmodule Aiur.Opencode.Slot.ServeLifecycle do
         Logger.warning("opencode_slot phase=serve_failed elapsed_ms=#{Aiur.Boot.elapsed_ms()} slot=#{state.slot_index} reason=#{inspect(error)}")
 
         {:error, error}
+    end
+  end
+
+  # A failed generation retains no token, so terminate cleanup cannot revoke
+  # it; revoke it here on every terminal boot failure (#2861).
+  defp start_serve_or_revoke(state, server_module, token) do
+    case start_serve_with_retry(state, server_module) do
+      {:ok, _server_pid, _base_url} = ok ->
+        ok
+
+      error ->
+        TokenRegistry.delete(token)
+        error
     end
   end
 

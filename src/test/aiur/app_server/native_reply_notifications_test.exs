@@ -9,7 +9,6 @@ defmodule Aiur.AppServer.NativeReplyNotificationsTest do
 
   test "held questions inspect queue updates even when deliver-now is false" do
     port = Port.open({:spawn_executable, String.to_charlist(System.find_executable("cat"))}, [:binary, :exit_status])
-    on_exit(fn -> if Port.info(port), do: Port.close(port) end)
 
     state = %{
       backend: DoneBackend,
