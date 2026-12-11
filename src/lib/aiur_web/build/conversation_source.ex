@@ -1,6 +1,8 @@
 defmodule AiurWeb.Build.ConversationSource do
   @moduledoc "Read seam for ticket conversations, independent of the retained history store."
 
+  alias AiurWeb.Build.ConversationPayload
+
   @type ref :: map()
   @type view :: map()
   @callback prepare(ref(), keyword()) :: {:ok, ref()} | {:error, term()}
@@ -17,8 +19,14 @@ defmodule AiurWeb.Build.ConversationSource do
   def source, do: Application.get_env(:aiur, :build_conversation_source, AiurWeb.Build.ConversationSource.Journal)
 
   @spec call(module() | {module(), keyword()}, atom(), list()) :: term()
-  def call({module, opts}, function, args), do: safe_apply(module, function, args ++ [opts])
-  def call(module, function, args), do: safe_apply(module, function, args ++ [[]])
+  def call({module, opts}, function, args), do: module |> safe_apply(function, args ++ [opts]) |> fit(function)
+  def call(module, function, args), do: module |> safe_apply(function, args ++ [[]]) |> fit(function)
+
+  # Every reader gets wire-valid entries, so one over-length tool result cannot refuse a whole conversation (#8249, #8945).
+  defp fit({:ok, %{entries: entries} = view}, function) when function in [:tail, :page] and is_list(entries),
+    do: {:ok, %{view | entries: ConversationPayload.fit(entries)}}
+
+  defp fit(result, _function), do: result
 
   defp safe_apply(module, :prepare, [ref, opts]) do
     if Code.ensure_loaded?(module) and function_exported?(module, :prepare, 2), do: module.prepare(ref, opts), else: {:ok, ref}

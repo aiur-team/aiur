@@ -18,6 +18,7 @@ defmodule Aiur.LandingWatch.MergeGroupQuarantine do
   }
 
   alias Aiur.MainWatch
+  require Logger
   alias Aiur.TestQuarantine.Detector
 
   @window_ms 24 * 60 * 60 * 1_000
@@ -108,6 +109,7 @@ defmodule Aiur.LandingWatch.MergeGroupQuarantine do
 
   defp process_run(run, base, opts) do
     with prs when prs != [] <- run_prs(run, base),
+         run = Map.put(run, "queue_prs", queue_prs(run, base, prs, opts)),
          {:ok, at_ms} <- MainRunEvidence.run_time(run),
          {:ok, jobs, found, evidence_complete?} <- JobEvidence.load(run["id"], opts),
          pr_caused? = MergeGroupQuarantineBlame.pr_caused_failure?(run, prs, jobs, base, cached_paths_opts(opts)),
@@ -217,7 +219,8 @@ defmodule Aiur.LandingWatch.MergeGroupQuarantine do
       "path" => failure.path,
       "job" => failure.job,
       "excerpt" => failure.excerpt,
-      "group_prs" => prs
+      "group_prs" => prs,
+      "queue_prs" => run["queue_prs"] || prs
     }
   end
 
@@ -411,6 +414,33 @@ defmodule Aiur.LandingWatch.MergeGroupQuarantine do
     branch = run["head_branch"] || ""
     if String.starts_with?(branch, prefix), do: pr_numbers(branch), else: []
   end
+
+  # The branch names only the PR its group was built for, but the group also carries every PR queued
+  # ahead. Failures in groups that share such a PR are not independent flake evidence (#6362).
+  # Advisory like blame: unreadable history keeps the branch PRs alone.
+  defp queue_prs(%{"head_sha" => sha} = run, base, prs, opts) when is_binary(sha) do
+    read = Keyword.get(opts, :actions_read_fun, &CIRecovery.read/2)
+
+    case read.("/compare/#{base}...#{sha}", Keyword.put(opts, :caller, "landing_watch_quarantine_queue_prs")) do
+      {:ok, %{"commits" => commits}} when is_list(commits) ->
+        Enum.uniq(prs ++ Enum.flat_map(commits, &squash_pr/1))
+
+      other ->
+        Logger.warning("merge-group membership unavailable; using the branch PR run=#{run["id"]} result=#{inspect(other, limit: 5)}")
+        prs
+    end
+  end
+
+  defp queue_prs(_run, _base, prs, _opts), do: prs
+
+  defp squash_pr(%{"commit" => %{"message" => message}}) when is_binary(message) do
+    case Regex.run(~r/\(#(\d+)\)\s*$/, message |> String.split("\n", parts: 2) |> hd(), capture: :all_but_first) do
+      [number] -> [String.to_integer(number)]
+      _ -> []
+    end
+  end
+
+  defp squash_pr(_commit), do: []
 
   defp pr_numbers(branch), do: Regex.scan(~r/pr-(\d+)-/, branch, capture: :all_but_first) |> List.flatten() |> Enum.map(&String.to_integer/1) |> Enum.uniq()
 end
