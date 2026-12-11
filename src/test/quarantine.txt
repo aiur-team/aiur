@@ -18,7 +18,6 @@ Aiur.Orchestrator.PollAttentionSnapshotTest	standalone reads stay fresh and nest
 Aiur.Orchestrator.QueueSetsDispatchTest	CLI reorders three persisted sets and real reconciliation and dispatch follow the new ranks	#5564	2026-12-31
 Aiur.OrchestratorStatusCliCapacityTest	status gives the GitHub quota measurement and its observation time	#6232	2026-12-17
 Aiur.OrchestratorStatusCliCapacityTest	status names the config cap and AIMD envelope binding constraints	#6232	2026-12-17
-Aiur.ProcessExhaustionTest	*	#6139	2026-12-31
 Aiur.Scripts.AgentWorktreeTest	create checks out the PR head in a unique worktree with a unique branch	#7539	2026-11-20
 Aiur.TestBootstrapConfigTest	test environment boots with a disposable copy of the workflow fixture	#8693	2026-12-18
 AiurWeb.CapabilityErrorTest	degraded dependency returns 409 with the typed envelope and current identity	#6345	2026-12-31
