@@ -21,6 +21,25 @@ defmodule Aiur.Orchestrator.OperatorMessages.CorrelatedReplayWakeTest do
 
   @identifier "981"
 
+  # Each Orchestrator start spawns its startup cleanup under the app-wide
+  # `Aiur.TaskSupervisor`. A sibling that crashed an earlier `:rest_for_one`
+  # child leaves it mid-restart; wait for the app tree before starting. Correlated
+  # items persist across restarts, so each test gets its own store file (#6126).
+  setup do
+    :ok = Aiur.TestSupport.ensure_runtime_children_running()
+    root = Aiur.TestSupport.tmp_root!("correlated-replay-wake")
+    path = Path.join(root, "messages.json")
+    previous = Application.get_env(:aiur, :pending_operator_messages_store_path)
+    Application.put_env(:aiur, :pending_operator_messages_store_path, path)
+
+    on_exit(fn ->
+      if is_nil(previous), do: Application.delete_env(:aiur, :pending_operator_messages_store_path), else: Application.put_env(:aiur, :pending_operator_messages_store_path, previous)
+      Aiur.TestCleanup.rm_rf!(root)
+    end)
+
+    %{store_path: path}
+  end
+
   test "a replayed decision answer resumes an agent that paused again" do
     {orchestrator, pid} = start_orchestrator!(Module.concat(__MODULE__, :Replay))
 
@@ -76,17 +95,8 @@ defmodule Aiur.Orchestrator.OperatorMessages.CorrelatedReplayWakeTest do
     end
   end
 
-  test "correlated verdicts are durable and retain interrupt delivery after restart" do
-    root = Aiur.TestSupport.tmp_root!("correlated-verdict-restart")
-    path = Path.join(root, "messages.json")
-    previous = Application.get_env(:aiur, :pending_operator_messages_store_path)
-    Application.put_env(:aiur, :pending_operator_messages_store_path, path)
+  test "correlated verdicts are durable and retain interrupt delivery after restart", %{store_path: path} do
     name = Module.concat(__MODULE__, :Durable)
-
-    on_exit(fn ->
-      if is_nil(previous), do: Application.delete_env(:aiur, :pending_operator_messages_store_path), else: Application.put_env(:aiur, :pending_operator_messages_store_path, previous)
-      Aiur.TestCleanup.rm_rf!(root)
-    end)
 
     {:ok, first} = Orchestrator.start_link(name: name, initial_poll?: false)
     payload = correlated_payload("durable")

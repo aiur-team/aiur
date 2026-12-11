@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run only tests named by src/test/quarantine.txt; `--check` only validates the list."""
+"""Run only tests named by src/test/quarantine.d/<ticket>.txt; `--check` only validates the list."""
 
 from pathlib import Path
 import re
@@ -9,7 +9,8 @@ from datetime import date, timedelta
 
 
 ROOT = Path(__file__).resolve().parents[1]
-LIST = ROOT / "src/test/quarantine.txt"
+LIST_DIR = ROOT / "src/test/quarantine.d"
+LIST_DIR_PATH = "src/test/quarantine.d"
 TESTS = ROOT / "src/test"
 
 # Any Elixir module alias; Aiur.TestQuarantine.valid_module?/1 uses the same pattern.
@@ -20,7 +21,7 @@ DESCRIBE_PATTERN = re.compile(r"^\s*describe\s+" + STRING)
 TEST_PATTERN = re.compile(r"^\s*test\s+" + STRING)
 
 
-def entries(path=LIST, grandfathered=frozenset(), today=None):
+def entries(path, grandfathered=frozenset(), today=None):
     today = today or date.today()
     maximum = today + timedelta(days=14)
     result = []
@@ -39,13 +40,39 @@ def entries(path=LIST, grandfathered=frozenset(), today=None):
     return result
 
 
+def listed_entries(directory=LIST_DIR, grandfathered=frozenset(), today=None):
+    """Rows of every <ticket>.txt in the directory; a row must name its file's ticket."""
+    result = []
+    for path in sorted(directory.glob("*.txt")):
+        rows = entries(path, grandfathered, today)
+        if any(row[2].lstrip("#") != path.stem for row in rows):
+            raise ValueError(f"every row in {path} must name ticket #{path.stem}")
+        result.extend(rows)
+    return result
+
+
+def rows_at(ref):
+    """The quarantine rows at a git ref, or None when the ref cannot be read."""
+    tree = subprocess.run(["git", "ls-tree", "--name-only", f"{ref}:{LIST_DIR_PATH}"], cwd=ROOT, capture_output=True, text=True, check=False)
+    if tree.returncode == 0:
+        names = [name for name in tree.stdout.splitlines() if name.endswith(".txt")]
+        text = "".join(subprocess.run(["git", "show", f"{ref}:{LIST_DIR_PATH}/{name}"], cwd=ROOT, capture_output=True, text=True, check=True).stdout for name in names)
+    else:
+        # Refs from before the split keep every row in one file.
+        old = subprocess.run(["git", "show", f"{ref}:src/test/quarantine.txt"], cwd=ROOT, capture_output=True, text=True, check=False)
+        if old.returncode != 0:
+            return None
+        text = old.stdout
+    return frozenset(tuple(line.rstrip().split("\t")) for line in text.splitlines() if line and not line.startswith("#") and len(line.split("\t")) == 4)
+
+
 def baseline_entries():
     merge_base = subprocess.run(["git", "merge-base", "HEAD", "origin/main"], cwd=ROOT, capture_output=True, text=True, check=False)
     refs = ([merge_base.stdout.strip()] if merge_base.returncode == 0 else []) + ["origin/main", "HEAD^"]
     for ref in refs:
-        result = subprocess.run(["git", "show", f"{ref}:src/test/quarantine.txt"], cwd=ROOT, capture_output=True, text=True, check=False)
-        if result.returncode == 0:
-            return frozenset(tuple(line.rstrip().split("\t")) for line in result.stdout.splitlines() if line and not line.startswith("#") and len(line.split("\t")) == 4)
+        rows = rows_at(ref)
+        if rows is not None:
+            return rows
     raise RuntimeError("cannot read base quarantine list to identify grandfathered expiries")
 
 
@@ -77,7 +104,7 @@ def scan(tests_root=TESTS):
 
 def selectors(tests_root=TESTS, listed=None):
     """Resolve every entry to focused test locations; an entry that is not exactly one test fails."""
-    listed = entries(grandfathered=baseline_entries()) if listed is None else listed
+    listed = listed_entries(grandfathered=baseline_entries()) if listed is None else listed
     tests = list(scan(tests_root))
     problems = []
     selected = set()
@@ -100,7 +127,7 @@ def selectors(tests_root=TESTS, listed=None):
 
 def main():
     try:
-        selected = selectors(listed=entries(grandfathered=baseline_entries()))
+        selected = selectors(listed=listed_entries(grandfathered=baseline_entries()))
     except (OSError, ValueError) as error:
         print(f"quarantine selection failed: {error}", file=sys.stderr)
         return 2

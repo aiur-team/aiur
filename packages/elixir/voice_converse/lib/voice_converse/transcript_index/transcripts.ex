@@ -55,6 +55,7 @@ defmodule VoiceConverse.TranscriptIndex.Transcripts do
         |> Enum.reduce_while({:ok, empty_scan()}, fn line, {:ok, scan} ->
           case decode_complete_line(line) do
             {:ok, %{} = record} -> scan_record(scan, record)
+            :torn_tail -> {:cont, {:ok, %{scan | torn_tail: true}}}
             _ -> {:cont, {:ok, scan}}
           end
         end)
@@ -106,7 +107,8 @@ defmodule VoiceConverse.TranscriptIndex.Transcripts do
     with {:ok, %{last_at: at}} <- scan(root, conversation_id), do: {:ok, at || fallback}
   end
 
-  def public_conversation(scan), do: Map.drop(scan, [:provider_ids, :cleanup_provider_ids, :last_at])
+  def public_conversation(scan),
+    do: Map.drop(scan, [:provider_ids, :cleanup_provider_ids, :last_at, :draft_statuses, :torn_tail])
 
   defp empty_scan,
     do: %{
@@ -116,7 +118,8 @@ defmodule VoiceConverse.TranscriptIndex.Transcripts do
       drafts: %{},
       provider_ids: [],
       cleanup_provider_ids: [],
-      last_at: nil
+      last_at: nil,
+      torn_tail: false
     }
 
   defp scan_record(%{started: nil} = scan, %{"type" => "session_started"} = record),
@@ -164,6 +167,8 @@ defmodule VoiceConverse.TranscriptIndex.Transcripts do
       end_reason: ended && ended["reason"],
       turn_count: scan.turn_count,
       draft_counts: scan.drafts |> Map.values() |> Enum.frequencies(),
+      draft_statuses: scan.drafts,
+      torn_tail: scan.torn_tail,
       duration_s: ended && duration(ended, started),
       provider_ids: Enum.reverse(scan.provider_ids),
       cleanup_provider_ids: Enum.reverse(scan.cleanup_provider_ids),
