@@ -315,9 +315,10 @@ test('future guard: added agents stay pinned at the bottom without a new scroll 
 // Before the first snapshot renderBand is guarded by ctx.D; B3 mutates the null-clock presenter separately.
 test('future guard: a mounted hook awaiting its first snapshot never presents midnight', async ({ page }) => {
   await openFixture(page)
-  const state = await page.evaluate(() => {
-    const { createBuildHomeHook } = window.bh.hook
-    const { ctx } = window.bh.state, clock = window.bh.clock
+  // The fixture page has no window.bh: it loads only the modules this test names.
+  const state = await page.evaluate(async () => {
+    const { createBuildHomeHook } = await import('/build-home/hook.js')
+    const { ctx } = await import('/build-home/state.js'), clock = await import('/build-home/clock.js')
     document.body.innerHTML = '<main id="build-root" class="bd-root">' + ['bd-usage', 'bd-offline', 'bd-fh', 'bd-tools-l', 'bd-filters', 'bd-tools', 'bd-vp', 'bd-sb', 'bd-tree', 'bd-status'].map(id => `<div id="${id}">${id === 'bd-sb' ? '<i></i>' : ''}</div>`).join('') + '<div id="tk-backdrop"><div id="tk-modal"><header id="tk-head"></header><div id="tk-body"></div></div></div></main>'
     const hook = Object.assign(createBuildHomeHook(), { el: document.querySelector('#build-root'), handleEvent() {}, pushEvent: () => new Promise(() => {}) })
     hook.mounted()
