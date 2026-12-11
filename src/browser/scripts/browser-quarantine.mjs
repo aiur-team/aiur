@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
@@ -7,7 +7,8 @@ const browserRoot = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
   "..",
 );
-export const QUARANTINE_LIST = path.join(browserRoot, "quarantine.txt");
+// One `<ticket>.txt` per tracking ticket, so PRs for different tickets never conflict.
+export const QUARANTINE_DIR = path.join(browserRoot, "quarantine.d");
 // Specs that fail on purpose (scripts/verify-failure-artifacts.mjs): never annotated, never quarantinable.
 export const PROBE_SPECS = [
   "src/browser/tests/failure-evidence.spec.mjs",
@@ -54,13 +55,26 @@ export function parseQuarantine(text) {
   });
 }
 
-export function readQuarantine(file = QUARANTINE_LIST) {
+export function readQuarantine(dir = QUARANTINE_DIR) {
+  let files;
   try {
-    return parseQuarantine(readFileSync(file, "utf8"));
+    files = readdirSync(dir).filter((name) => name.endsWith(".txt")).sort();
   } catch (error) {
     if (error.code === "ENOENT") return [];
     throw error;
   }
+  return files.flatMap((name) => {
+    const file = path.join(dir, name);
+    let entries;
+    try {
+      entries = parseQuarantine(readFileSync(file, "utf8"));
+    } catch (error) {
+      throw new Error(`${file}: ${error.message}`);
+    }
+    if (entries.some((entry) => entry.ticket.replace(/^#/, "") !== name.slice(0, -4)))
+      throw new Error(`${file}: every row must name ticket #${name.slice(0, -4)}`);
+    return entries;
+  });
 }
 
 const escapeRegex = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");

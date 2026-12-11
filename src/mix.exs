@@ -1,9 +1,19 @@
 defmodule Aiur.MixProject do
   use Mix.Project
 
+  # The ElevenLabs voice provider is a source package compiled into :aiur by
+  # default. It implements host behaviours, so it cannot be a path dependency.
+  # AIUR_VOICE_ELEVENLABS=0 builds and tests core without it (#3456).
+  # elixirc_paths outside the project must be absolute; test_paths stay relative
+  # so content-stable test shards (Aiur.TestShard) key on the same path everywhere.
+  @voice_elevenlabs "../packages/elixir/voice_elevenlabs"
+  @voice_elevenlabs? System.get_env("AIUR_VOICE_ELEVENLABS") != "0"
+
   def project do
     [
       app: :aiur,
+      elixirc_paths: ["lib"] ++ if(@voice_elevenlabs?, do: [Path.expand(@voice_elevenlabs <> "/lib", __DIR__)], else: []),
+      test_paths: ["test"] ++ if(@voice_elevenlabs?, do: [@voice_elevenlabs <> "/test"], else: []),
       version: "0.0.9",
       elixir: "~> 1.19",
       compilers: [:phoenix_live_view] ++ Mix.compilers() ++ [:native_policies, :github_budget],

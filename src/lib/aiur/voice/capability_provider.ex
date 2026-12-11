@@ -1,4 +1,4 @@
-defmodule Aiur.ElevenLabs.CapabilityProvider do
+defmodule Aiur.Voice.CapabilityProvider do
   @moduledoc """
   Read-only voice availability; secrets never enter the report.
 

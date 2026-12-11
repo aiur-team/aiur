@@ -1,7 +1,8 @@
 defmodule Aiur.Init.TemplatesTest do
   use ExUnit.Case, async: true
 
-  alias Aiur.Init.{ElevenLabs, Resume, Templates}
+  alias Aiur.ElevenLabs.Init, as: ElevenLabs
+  alias Aiur.Init.{Resume, Templates}
 
   test "embedded templates return non-empty content" do
     assert Templates.config_example() =~ "tracker:"

@@ -73,6 +73,25 @@ class QuarantinedTestSelectionTest(unittest.TestCase):
                 RUNNER.entries(path, today=date(2026, 12, 20))
             self.assertEqual(RUNNER.entries(path, grandfathered={row}, today=date(2026, 12, 20)), [row])
 
+    def test_directory_reads_one_file_per_ticket_and_rejects_a_row_under_another_ticket(self):
+        with tempfile.TemporaryDirectory() as root:
+            directory = Path(root)
+            (directory / "42.txt").write_text("Aiur.FixtureTest\tunique exact name\t#42\t2026-12-31\n")
+            (directory / "7.txt").write_text("# comment\nAiur.OtherFixtureTest\t*\t#7\t2026-12-31\n")
+            (directory / "README.md").write_text("not a row\n")
+            self.assertEqual(
+                RUNNER.listed_entries(directory, today=date(2026, 12, 20)),
+                [("Aiur.FixtureTest", "unique exact name", "#42", "2026-12-31"), ("Aiur.OtherFixtureTest", "*", "#7", "2026-12-31")],
+            )
+            (directory / "8.txt").write_text("Aiur.FixtureTest\touter inside\t#9\t2026-12-31\n")
+            with self.assertRaisesRegex(ValueError, "must name ticket #8"):
+                RUNNER.listed_entries(directory, today=date(2026, 12, 20))
+
+    def test_baseline_reads_the_directory_at_a_ref(self):
+        rows = RUNNER.rows_at("HEAD")
+        self.assertIsNotNone(rows)
+        self.assertTrue(all(len(row) == 4 for row in rows))
+
     def test_describe_entry_uses_the_full_exunit_name(self):
         self.assertEqual(self.select(("Aiur.FixtureTest", "outer inside")), ["test/fixture_test.exs:5"])
 

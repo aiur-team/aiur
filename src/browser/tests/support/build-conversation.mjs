@@ -1,5 +1,6 @@
 import { expect } from '@playwright/test'
 import { readFile } from 'node:fs/promises'
+import { exposeBuildHomeModules } from './build-home-modules.mjs'
 export const states = JSON.parse(await readFile(new URL('../../../test/fixtures/build_home/conversations/states.json', import.meta.url), 'utf8'))
 export async function mountConversation(page, info) {
   page.on('pageerror', error => { throw error })
@@ -9,16 +10,17 @@ export async function mountConversation(page, info) {
     try { await route.fulfill({ body: await readFile(root + '/' + relative, 'utf8'), contentType: 'text/javascript' }) }
     catch { await route.continue() }
   })
+  await exposeBuildHomeModules(page)
   await page.goto('/build-fixture/live')
   await expect(page).toHaveURL(/\/build$/)
   await expect(page.locator('[data-phx-main]')).toHaveClass(/phx-connected/)
   // Evaluates stay synchronous: Chromium can garbage-collect an awaited evaluate promise
   // ("Promise was collected"), which Playwright reports as a navigation (#7426).
+  await expect.poll(() => page.evaluate(() => !!window.bh?.state.ctx.D?.now.length)).toBe(true)
   await page.evaluate(() => {
-    Promise.all([import('/build-home/state.js'), import('/build-home/modal/frame.js')])
-      .then(([{ ctx, fx }, { openModal, MS }]) => { window.buildConversation = { ctx, fx, openModal, MS } })
+    const { state: { ctx, fx }, frame: { openModal, MS } } = window.bh
+    window.buildConversation = { ctx, fx, openModal, MS }
   })
-  await expect.poll(() => page.evaluate(() => !!window.buildConversation?.ctx.D?.now.length)).toBe(true)
 }
 export async function scenario(page, name, opts = {}) {
   await page.evaluate(({ fixture, opts }) => {
