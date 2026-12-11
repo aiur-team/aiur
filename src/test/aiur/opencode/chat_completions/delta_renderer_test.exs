@@ -1,6 +1,7 @@
 defmodule Aiur.Opencode.ChatCompletions.DeltaRendererTest do
   use ExUnit.Case, async: true
 
+  alias Aiur.Codex.Transcript
   alias Aiur.Opencode.ChatCompletions.DeltaRenderer
 
   describe "format_delta/2" do
@@ -219,6 +220,49 @@ defmodule Aiur.Opencode.ChatCompletions.DeltaRendererTest do
     test "nil previous (first chunk of the turn) never adds a connector" do
       assert DeltaRenderer.bar_connector(nil, :command) == ""
       assert DeltaRenderer.bar_connector(nil, :assistant) == ""
+    end
+  end
+
+  describe "track_stream/2 (#2857)" do
+    defp codex_delta(id, text), do: %{payload: %{"method" => "item/agentMessage/delta", "params" => %{"itemId" => id, "delta" => text}}}
+
+    defp codex_completed(id, text),
+      do: %{payload: %{"method" => "item/completed", "params" => %{"item" => %{"type" => "agentMessage", "id" => id, "text" => text}}}}
+
+    # Feed real Codex notifications through the transcript extractor and the
+    # stream tracker, then concatenate what the chat pane would receive.
+    defp rendered(messages) do
+      {chunks, _streamed} =
+        Enum.map_reduce(messages, %{}, fn message, streamed ->
+          {:ok, event} = Transcript.extract(message, "turn-1")
+          {event, streamed} = DeltaRenderer.track_stream(event, streamed)
+
+          case DeltaRenderer.transcript_delta(event, :assistant) do
+            {:delta, delta, _role} -> {delta, streamed}
+            :drop -> {"", streamed}
+          end
+        end)
+
+      Enum.join(chunks)
+    end
+
+    test "deltas followed by their completed snapshot render the response once" do
+      messages = [
+        codex_delta("msg_1", "accept"),
+        codex_delta("msg_1", "ance"),
+        codex_delta("msg_1", " received"),
+        codex_completed("msg_1", "acceptance received")
+      ]
+
+      assert rendered(messages) == "acceptance received"
+    end
+
+    test "a completion with no preceding deltas still renders in full" do
+      assert rendered([codex_completed("msg_2", "acceptance received")]) == "acceptance received"
+    end
+
+    test "a completion longer than its deltas streams only the remainder" do
+      assert rendered([codex_delta("msg_3", "accept"), codex_completed("msg_3", "acceptance received")]) == "acceptance received"
     end
   end
 end
