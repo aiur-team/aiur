@@ -1,6 +1,8 @@
 defmodule AiurWeb.OperatorControlCenter.Analytics.Runtime do
   @moduledoc "Loads Analytics outside the HTTP request and LiveView event loop."
 
+  require Logger
+
   import Phoenix.Component, only: [assign: 2, assign: 3]
   import Phoenix.LiveView, only: [start_async: 3]
 
@@ -79,7 +81,12 @@ defmodule AiurWeb.OperatorControlCenter.Analytics.Runtime do
   def handle_info(message, socket), do: DashboardShell.handle_info(message, socket)
 
   @doc false
-  @spec cache_result(term(), {:ok, Presenter.model()} | {:unavailable, atom()}) :: :ok
+  @spec cache_result(term(), {:ok, Presenter.model()} | {:unavailable, atom() | {:error, term()}}) :: :ok
+  def cache_result(_key, {:unavailable, {:error, detail}}) do
+    Logger.warning("Analytics loading failed: #{inspect(detail)}")
+    :ok
+  end
+
   def cache_result(_key, {:unavailable, _reason}), do: :ok
 
   def cache_result(key, {:ok, model}) do

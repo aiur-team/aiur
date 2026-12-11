@@ -175,6 +175,25 @@ defmodule AiurWeb.AnalyticsLoadingTest do
            end) =~ "Analytics loading failed: :killed"
   end
 
+  test "analysis errors retain their detail in logs and render as unavailable" do
+    socket = %Phoenix.LiveView.Socket{assigns: %{__changed__: %{}, unavailable: :loading}}
+    detail = "** (RuntimeError) analysis failed\n    analytics.ex:42"
+
+    assert capture_log(fn ->
+             {:noreply, failed} =
+               AiurWeb.AnalyticsLive.handle_async(:analytics_model, {:ok, {{:unavailable, {:error, detail}}, %{}}}, socket)
+
+             assert failed.assigns.unavailable == :error
+             assert failed.assigns.model == nil
+           end) =~ "analysis failed"
+  end
+
+  test "cache ignores unavailable analysis errors and logs their detail" do
+    assert capture_log(fn ->
+             assert :ok = Runtime.cache_result(:test, {:unavailable, {:error, "boom"}})
+           end) =~ "boom"
+  end
+
   defp build_conn do
     Phoenix.ConnTest.build_conn()
     |> Plug.Conn.put_req_header("authorization", "Basic " <> Base.encode64("operator:test-dashboard-secret"))

@@ -71,7 +71,7 @@ defmodule AiurWeb.AnalyticsLive do
 
   defp accept_analytics_result(socket, result, rtk) do
     now = DateTime.utc_now()
-    if socket.assigns[:analytics_cache_key], do: Runtime.cache_result(socket.assigns.analytics_cache_key, result)
+    if socket.assigns[:analytics_cache_key] && match?({:ok, _model}, result), do: Runtime.cache_result(socket.assigns.analytics_cache_key, result)
     socket = assign(socket, :rtk, rtk)
 
     socket =
@@ -92,21 +92,29 @@ defmodule AiurWeb.AnalyticsLive do
           )
           |> assign_time_domain(domain)
 
+        {:unavailable, {:error, detail}} ->
+          Logger.warning("Analytics loading failed: #{inspect(detail)}")
+          unavailable(socket, :error, now)
+
         {:unavailable, reason} ->
-          assign(socket,
-            model: nil,
-            chart_model: nil,
-            provider_spend: %{state: :unavailable},
-            time_domain: nil,
-            selected: MapSet.new(),
-            source: nil,
-            unavailable: reason,
-            analytics_refreshing?: false,
-            now: now
-          )
+          unavailable(socket, reason, now)
       end
 
     {:noreply, socket}
+  end
+
+  defp unavailable(socket, reason, now) do
+    assign(socket,
+      model: nil,
+      chart_model: nil,
+      provider_spend: %{state: :unavailable},
+      time_domain: nil,
+      selected: MapSet.new(),
+      source: nil,
+      unavailable: reason,
+      analytics_refreshing?: false,
+      now: now
+    )
   end
 
   @impl true

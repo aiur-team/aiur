@@ -2,6 +2,7 @@ defmodule Aiur.AnalyticsCLITest do
   use ExUnit.Case, async: true
 
   import ExUnit.CaptureIO
+  import ExUnit.CaptureLog
 
   alias Aiur.AnalyticsCLI
 
@@ -155,6 +156,22 @@ defmodule Aiur.AnalyticsCLITest do
       end)
 
     assert output =~ "Window: unavailable; requested 2026-08-09T10:00:00Z to 2026-08-09T11:00:00Z (run)"
+  end
+
+  test "logs analysis errors without exposing their detail in JSON" do
+    log =
+      capture_log(fn ->
+        output =
+          capture_io(fn ->
+            assert 0 == AnalyticsCLI.run(json: true, presenter_load: fn _opts -> {:unavailable, {:error, "boom"}} end)
+          end)
+
+        envelope = Jason.decode!(output)
+        assert envelope["sources"]["telemetry"]["reasons"] == ["error"]
+        refute output =~ "boom"
+      end)
+
+    assert log =~ "boom"
   end
 
   test "does not claim an unavailable Build Order graph is available" do

@@ -1,6 +1,8 @@
 defmodule Aiur.AnalyticsCLI do
   @moduledoc false
 
+  require Logger
+
   alias Aiur.JSONSafe
   alias AiurWeb.OperatorControlCenter.Analytics.{Charts, Presenter, ScopeResolver}
 
@@ -108,8 +110,15 @@ defmodule Aiur.AnalyticsCLI do
     telemetry_file = Keyword.get(opts, :telemetry_file, Application.get_env(:aiur, :analytics_telemetry_file))
 
     case load.([range: request.range, session: session, telemetry_file: telemetry_file] ++ ScopeResolver.telemetry_opts(scope)) do
-      {:ok, model} -> {:ok, model}
-      {:unavailable, reason} -> {:unavailable, {reason, scope}}
+      {:ok, model} ->
+        {:ok, model}
+
+      {:unavailable, {:error, detail}} ->
+        Logger.warning("Analytics loading failed: #{inspect(detail)}")
+        {:unavailable, {:error, scope}}
+
+      {:unavailable, reason} ->
+        {:unavailable, {reason, scope}}
     end
   end
 

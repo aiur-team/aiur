@@ -154,7 +154,9 @@ defmodule Aiur.RunTelemetry.Writer.LifecycleTest do
     assert [%{id: "165", status: :merged, merged_at: merged_at}] = model.tickets
     assert merged_at == DateTime.to_unix(~U[2026-09-09 23:46:54Z], :millisecond)
 
-    assert {:ok, loaded} = Presenter.load(telemetry_file: path, session: :current)
+    result = Presenter.load(telemetry_file: path, session: :current)
+    assert match?({:ok, _}, result), "Presenter.load failed: #{inspect(result, limit: :infinity, printable_limit: :infinity)}"
+    {:ok, loaded} = result
     assert loaded.kpis.merged == 1
   end
 
