@@ -89,10 +89,10 @@ for (const width of [1440, 390]) {
   })
 }
 
-async function openCommand(page) {
+async function openCommand(page, { history = false } = {}) {
   // Load the checkout's assets so an isolated mutation worktree exercises its
   // own production source even when reusing the same synthetic HTTP fixture.
-  await page.route(/\/(conversation-voice-controller|voice-input-hook)\.js$/, (route) => {
+  await page.route(/\/(conversation-voice-controller|voice-input-hook|sortable-table-hook)\.js$/, (route) => {
     const file = new URL(route.request().url()).pathname.split('/').pop()
     return route.fulfill({ path: fileURLToPath(new URL(`../../priv/static/${file}`, import.meta.url)), contentType: 'application/javascript' })
   })
@@ -123,7 +123,7 @@ async function openCommand(page) {
   await openFixture(page, 'writable')
   await page.goto('/voice-input-fixture?command=true')
   await expect(page.locator('#standalone-voice')).toBeVisible()
-  await page.goto('/command-answer-control/answerable')
+  await page.goto(history ? '/command-answer-control/answerable?history=true' : '/command-answer-control/answerable')
   const decisionId = new URL(page.url()).pathname.split('/').pop()
   const form = page.locator(`#decision-answer-form-${decisionId}`)
   await expect(form.getByRole('button', { name: 'Decision', exact: true })).toBeEnabled()
@@ -218,12 +218,71 @@ test('Command Cancel restores the existing response without deciding the Command
   expect((await (await page.request.get('/command-answer-state')).json()).decision_status).toBe('open')
 })
 
+async function holdTranscriptReply(page, transcript) {
+  let capture
+  const reply = new Promise(resolve => { capture = resolve })
+  await page.routeWebSocket('**/live/websocket*', client => {
+    const server = client.connectToServer()
+    let transcriptRef
+    let frames
+    client.onMessage(message => {
+      const [, ref, , event, payload] = JSON.parse(message)
+      if (event === 'event' && payload.event === 'decision-revision-change'
+        && new URLSearchParams(payload.value).get('revision[custom_response]') === transcript) transcriptRef = ref
+      server.send(message)
+    })
+    server.onMessage(message => {
+      const [, ref, , event] = JSON.parse(message)
+      if (frames) {
+        frames.push(message)
+        return
+      }
+      if (event !== 'phx_reply' || ref !== transcriptRef) return client.send(message)
+      frames = [message]
+      transcriptRef = undefined
+      capture(() => {
+        const queued = frames
+        frames = null
+        for (const frame of queued) client.send(frame)
+      })
+    })
+  })
+  return async () => {
+    const release = await reply
+    release()
+  }
+}
+
+async function replaceSelectedResponse(page, input, releaseReply, text) {
+  await input.selectText()
+  await input.evaluate(field => {
+    const ref = field.getAttribute('data-phx-ref-lock')
+    if (!ref) throw new Error('The transcript must have an outstanding LiveView reply')
+    window.__revisionChangeApplied = new Promise(resolve => {
+      field.addEventListener('phx:undo-lock:' + ref, () => queueMicrotask(resolve), { once: true })
+    })
+  })
+  // Chromium selects the field and inserts text in separate operations. Let
+  // the real LiveView patch and history sort finish between those operations.
+  await releaseReply()
+  await page.evaluate(() => window.__revisionChangeApplied)
+  await page.keyboard.insertText(text)
+}
+
 test('revision dictation auto-selects Custom response and submits the reviewed correction', async ({ page }) => {
-  const answer = await openCommand(page)
+  const transcript = 'Hold the rollout hello browser'
+  const reviewed = 'Hold the rollout after review'
+  const releaseReply = await holdTranscriptReply(page, transcript)
+  const answer = await openCommand(page, { history: true })
   await answer.getByRole('button', { name: 'Decision', exact: true }).click()
+  const history = page.getByRole('table', { name: 'Command history' })
+  const commandColumn = history.getByRole('columnheader', { name: /^Command\b/ })
+  await expect(commandColumn).toHaveAttribute('aria-sort', 'ascending')
+  await expect(history.locator('.history-row').first()).toContainText('Earlier browser fixture Command')
   const form = page.locator('[id^="decision-revision-form-"]')
+  const input = form.locator('[data-voice-input]')
   await expect(form).toBeVisible()
-  await expect(form.locator('[data-voice-input]')).toHaveCount(0)
+  await expect(input).toHaveCount(0)
   await start(form)
   await expect(form.getByRole('button', { name: 'Send correction', exact: true })).toBeDisabled()
   expect(await page.evaluate(() => window.__micRequests)).toEqual([{ field: true, custom: true }])
@@ -232,14 +291,14 @@ test('revision dictation auto-selects Custom response and submits the reviewed c
   })
   await page.evaluate(() => window.__voiceHandlers.transcript({ kind: 'final', text: 'Hold the rollout' }))
   await form.getByRole('button', { name: 'Stop dictation' }).click()
-  await expect(form.locator('[data-voice-input]')).toHaveValue(/Hold the rollout/)
+  await expect(input).toHaveValue(transcript)
   await expect(form.locator('[data-voice-status]')).toHaveText('Dictation ready. Review the text, then send your correction.')
   await expect(page.locator('.decision-revision-list')).toHaveCount(0)
-  await form.locator('[data-voice-input]').fill('Hold the rollout after review')
-  await expect(page.locator('[data-voice-input]')).toHaveValue('Hold the rollout after review')
+  await replaceSelectedResponse(page, input, releaseReply, reviewed)
+  await expect(input).toHaveValue(reviewed)
   await form.locator('[name="revision[reason]"]').fill('New evidence')
   await form.getByRole('button', { name: 'Send correction', exact: true }).click()
-  await expect(page.locator('.decision-revision-list')).toContainText('Hold the rollout after review')
+  await expect(page.locator('.decision-revision-list')).toContainText(reviewed)
   await expect(page.locator('.decision-revision-list')).toContainText('New evidence')
 })
 

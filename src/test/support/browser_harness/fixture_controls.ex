@@ -62,12 +62,15 @@ defmodule Aiur.BrowserHarness.CommandAnswerFixture do
   def configure(conn, params) do
     native? = params["native"] == "true"
     executor? = params["executor"] == "true"
+    history? = params["history"] == "true"
+    if history?, do: seed_history!()
     decision = seed_decision!(native?, executor?)
     if executor?, do: Phoenix.Config.put(AiurWeb.Endpoint, :decision_store, @store)
     Phoenix.Config.put(AiurWeb.Endpoint, :dashboard_writable, true)
-    :persistent_term.put({__MODULE__, :join_delay_ms}, if(native?, do: 0, else: 4_000))
+    :persistent_term.put({__MODULE__, :join_delay_ms}, if(native? or history?, do: 0, else: 4_000))
     :persistent_term.put({__MODULE__, :join_state}, :waiting)
-    redirect(conn, to: "/commands/#{decision.decision_id}")
+    sort = if history?, do: "?sort=command-history:command:asc", else: ""
+    redirect(conn, to: "/commands/#{decision.decision_id}#{sort}")
   end
 
   def join_status(conn, _params) do
@@ -113,7 +116,13 @@ defmodule Aiur.BrowserHarness.CommandAnswerFixture do
 
   defp question_answers(_decision), do: nil
 
-  defp seed_decision!(native?, executor?) do
+  defp seed_history! do
+    decision = seed_decision!(false, false, "Earlier browser fixture Command")
+    payload = %{"idempotency_key" => "fixture-history-#{decision.decision_id}", "expected_version" => decision.version, "option_id" => "approve"}
+    {:ok, _accepted} = DecisionStore.answer(decision.decision_id, payload, [actor: %{kind: :operator, id: "history-fixture"}], @store)
+  end
+
+  defp seed_decision!(native?, executor?, question \\ nil) do
     unless Process.whereis(@store) do
       dir = Path.join(System.tmp_dir!(), "aiur-browser-command-answer-#{System.unique_integer([:positive])}")
       File.mkdir_p!(dir)
@@ -136,7 +145,7 @@ defmodule Aiur.BrowserHarness.CommandAnswerFixture do
       System.at_exit(fn _ -> Aiur.TestCleanup.rm_rf!(dir) end)
     end
 
-    question = if executor?, do: "Should the Executor continue the browser fixture?", else: "Should the browser fixture record this operator decision?"
+    question = question || if executor?, do: "Should the Executor continue the browser fixture?", else: "Should the browser fixture record this operator decision?"
     ticket = if executor?, do: %{identifier: "executor"}, else: %{identifier: "BROWSER-5149", title: "Browser answer fixture", url: "https://example.invalid/5149"}
     requester = if executor?, do: [requester: %{kind: :executor, executor_id: "operator"}, origin: :executor_cli], else: []
 
