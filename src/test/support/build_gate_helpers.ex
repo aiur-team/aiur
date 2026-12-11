@@ -388,24 +388,34 @@ defmodule Aiur.TestSupport.BuildGateHelpers do
   # Gating on "not the wrapped command" was satisfiable before the reparent,
   # because the daemon's immediate parent is the intermediate subshell, never
   # the wrapped command itself (#2404).
-  def wait_for_adopted_daemon!(daemon_pid, holder_pid, attempts \\ 300)
+  def wait_for_adopted_daemon!(daemon_pid, holder_pid) do
+    poll_until!("the daemon to reparent onto the holder", fn ->
+      case System.cmd("ps", ["-o", "ppid=", "-p", Integer.to_string(daemon_pid)], stderr_to_stdout: true) do
+        {output, 0} -> output |> String.trim() |> String.to_integer() == holder_pid
+        _ -> false
+      end
+    end)
+  end
 
-  def wait_for_adopted_daemon!(_daemon_pid, _holder_pid, 0),
-    do: flunk("timed out waiting for the daemon to reparent onto the holder")
+  # The holder points its stdout at /dev/null only after the parent's
+  # command-ready handshake, right before it waits on the command. A pause
+  # signalled earlier takes the handshake's 125 exit instead of the running
+  # build's containment path, so a test pinned to that path waits here (#8450).
+  def wait_for_holder_waiting_on_command!(holder_pid) do
+    poll_until!("the holder to finish the command handshake", fn ->
+      File.read_link("/proc/#{holder_pid}/fd/1") == {:ok, "/dev/null"}
+    end)
+  end
 
-  def wait_for_adopted_daemon!(daemon_pid, holder_pid, attempts) do
-    case System.cmd("ps", ["-o", "ppid=", "-p", Integer.to_string(daemon_pid)], stderr_to_stdout: true) do
-      {output, 0} ->
-        if output |> String.trim() |> String.to_integer() == holder_pid do
-          :ok
-        else
-          Process.sleep(10)
-          wait_for_adopted_daemon!(daemon_pid, holder_pid, attempts - 1)
-        end
+  defp poll_until!(what, fun, attempts \\ 300)
+  defp poll_until!(what, _fun, 0), do: flunk("timed out waiting for #{what}")
 
-      _ ->
-        Process.sleep(10)
-        wait_for_adopted_daemon!(daemon_pid, holder_pid, attempts - 1)
+  defp poll_until!(what, fun, attempts) do
+    if fun.() do
+      :ok
+    else
+      Process.sleep(10)
+      poll_until!(what, fun, attempts - 1)
     end
   end
 
