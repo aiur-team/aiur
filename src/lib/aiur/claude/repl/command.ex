@@ -50,11 +50,12 @@ defmodule Aiur.Claude.Repl.Command do
     |> Enum.join(" && ")
   end
 
-  # `nice` execs claude in place, so the pane pid is still the REPL (#8713).
+  # The optional user-slice helper and `nice` exec claude in place (#8713).
   defp priority_prefix(opts) do
     case AgentEnvironment.worker_launch("claude", [], Keyword.take(opts, [:nice, :nice_executable])) do
       {"claude", []} -> ""
       {nice, ["-n", adjustment, "claude"]} -> "#{shell_escape(nice)} -n #{adjustment} "
+      {program, args} -> Enum.map_join([program | Enum.drop(args, -1)], " ", &shell_escape/1) <> " "
     end
   end
 

@@ -7,8 +7,10 @@ defmodule Aiur.Application.ProjectChildren do
   Unmigrated per-project modules stay machine-level and serve the daemon config.
   """
 
+  alias Aiur.AgentEnvironment.UserSlice.Supervisor, as: SliceSupervisor
   alias Aiur.Application.WorkflowRequest
   alias Aiur.Orchestrator.QueueShare, as: Share
+  alias Aiur.Project.Supervisors, as: ProjectSupervisors
   alias Aiur.TicketLedger.ReasonLabelRetirement
 
   @doc "Repository-scoped workers that projects mode starts in each project tree."
@@ -28,6 +30,18 @@ defmodule Aiur.Application.ProjectChildren do
       Aiur.Retention.Runner,
       Aiur.Workspace.Trash.Sweeper | List.wrap(Aiur.BuildQueue.child(true))
     ]
+
+  @doc false
+  @spec machine_children(boolean()) :: [Supervisor.child_spec() | module() | {module(), keyword()}]
+  def machine_children(recording?) do
+    [
+      Supervisor.child_spec(SliceSupervisor, restart: :temporary),
+      Aiur.Gateway.Capacity,
+      ProjectSupervisors,
+      {Aiur.Project.Watcher, alert_fun: &Aiur.Alerts.emit_system/2},
+      ProjectSupervisors.boot_child_spec(recording?: recording?)
+    ]
+  end
 
   @doc false
   @spec local_merge_queue_child(boolean()) :: module() | nil

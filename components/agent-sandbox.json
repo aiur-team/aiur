@@ -50,7 +50,7 @@
     "RUN"
   ],
   "dependency_kind": "required",
-  "summary": "Limits agent processes and concurrent builds to protect the host during a run.",
+  "summary": "Limits agent processes and builds, and applies per-project CPU weights when user slices are available.",
   "status": "core",
   "install": {
     "type": "included"

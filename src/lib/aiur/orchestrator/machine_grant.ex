@@ -6,6 +6,7 @@ defmodule Aiur.Orchestrator.MachineGrant do
   single-project daemon behaves exactly as before.
   """
 
+  alias Aiur.AgentEnvironment.UserSlice
   alias Aiur.Config
   alias Aiur.Gateway.Capacity
   alias Aiur.Orchestrator.{ControlLifecycle, DispatchPolicy, Slots, State, TelemetryCohort}
@@ -55,7 +56,9 @@ defmodule Aiur.Orchestrator.MachineGrant do
       backlogged = Enum.any?(decisions, fn {_issue, decision} -> decision in [:dispatch, {:skip, :worker_capacity}] end)
 
       max_age = Aiur.PollCadence.stale_after_ms(2, class: :dispatch, effective_interval_ms: state.effective_poll_interval_ms || state.poll_interval_ms, floor_ms: 120_000)
-      Capacity.report_demand(id, cap(ready, local_free), feature_order(), effort_weight(), backlogged, max_age)
+      weight = effort_weight()
+      UserSlice.report(id, weight)
+      Capacity.report_demand(id, cap(ready, local_free), feature_order(), weight, backlogged, max_age)
     end
 
     state

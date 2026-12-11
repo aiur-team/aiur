@@ -259,7 +259,7 @@ defmodule Aiur.AppServer.Adapter do
           trusted_bash_env: true
         )
 
-      # `nice` execs bash in place, so the os_pid/pgid contract above holds.
+      # The optional user-slice helper and `nice` exec bash in place.
       {program, args} = AgentEnvironment.worker_launch(executable, ["-c", shell_command])
 
       port =
