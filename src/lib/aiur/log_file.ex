@@ -240,7 +240,7 @@ defmodule Aiur.LogFile do
 
     %{
       level: :all,
-      formatter: {:logger_formatter, %{single_line: true}},
+      formatter: {Aiur.LogFile.Formatter, %{single_line: true}},
       config:
         Map.merge(rotation, %{
           file: String.to_charlist(path),

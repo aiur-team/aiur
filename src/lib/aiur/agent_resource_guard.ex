@@ -134,7 +134,7 @@ defmodule Aiur.AgentResourceGuard do
   @spec workspace_orphans(Path.t(), Path.t()) :: [orphan()]
   def workspace_orphans(workspace_root, proc_dir \\ "/proc") when is_binary(workspace_root) do
     with {:ok, root} <- scan_root(workspace_root),
-         {:ok, entries} <- File.ls(proc_dir) do
+         {:ok, entries} <- Aiur.ProcFs.ls(proc_dir) do
       procs = for entry <- entries, {pid, ""} <- [Integer.parse(entry)], stat = proc_stat(proc_dir, pid), into: %{}, do: {pid, stat}
 
       for {pid, %{ppid: ppid, sid: sid}} <- procs,
@@ -168,7 +168,7 @@ defmodule Aiur.AgentResourceGuard do
   @spec orphaned_build_gate_holders(Path.t(), (pos_integer() -> {:ok, term()} | :gone | :unknown)) ::
           [{pos_integer(), term()}]
   def orphaned_build_gate_holders(proc_dir \\ "/proc", identity_fun \\ &ProcessTree.process_identity/1) do
-    case File.ls(proc_dir) do
+    case Aiur.ProcFs.ls(proc_dir) do
       {:ok, entries} ->
         for entry <- entries,
             {pid, ""} <- [Integer.parse(entry)],
@@ -413,7 +413,7 @@ defmodule Aiur.AgentResourceGuard do
   end
 
   defp children_index(proc_dir) do
-    case File.ls(proc_dir) do
+    case Aiur.ProcFs.ls(proc_dir) do
       {:ok, entries} ->
         Enum.group_by(for(entry <- entries, {pid, ""} <- [Integer.parse(entry)], %{ppid: ppid} <- [proc_stat(proc_dir, pid)], do: {ppid, pid}), &elem(&1, 0), &elem(&1, 1))
 

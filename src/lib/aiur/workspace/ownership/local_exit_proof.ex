@@ -4,6 +4,7 @@ defmodule Aiur.Workspace.Ownership.LocalExitProof do
   alias Aiur.Handoff.Protection
   alias Aiur.PathSafety
   alias Aiur.ProcessIdentity
+  alias Aiur.ProcFs
   alias Aiur.Workspace.HostLock
 
   @spec for_hold(map(), boolean()) :: :same_daemon_idle | nil
@@ -28,7 +29,7 @@ defmodule Aiur.Workspace.Ownership.LocalExitProof do
   @spec idle?(Path.t(), (-> {:ok, [String.t()]} | {:error, term()})) :: boolean()
   def idle?(workspace, list_processes \\ &list_processes/0) do
     with {:ok, root} <- PathSafety.canonicalize(workspace),
-         {:ok, %File.Stat{uid: uid}} <- File.stat("/proc/self"),
+         {:ok, %File.Stat{uid: uid}} <- ProcFs.stat("/proc/self"),
          {:ok, entries} <- list_processes.() do
       stage_prefix = Path.join(Path.dirname(root), ".#{Path.basename(root)}.aiur-stage-")
       ports = live_port_pids()
@@ -41,7 +42,7 @@ defmodule Aiur.Workspace.Ownership.LocalExitProof do
 
   @doc false
   @spec list_processes() :: {:ok, [String.t()]} | {:error, term()}
-  def list_processes, do: File.ls("/proc")
+  def list_processes, do: ProcFs.ls("/proc")
 
   defp proc_entry_clear?(entry, root, stage_prefix, uid, ports) do
     case Integer.parse(entry) do
@@ -55,7 +56,7 @@ defmodule Aiur.Workspace.Ownership.LocalExitProof do
   end
 
   defp cwd_clear?(proc, root, stage_prefix, uid, port?) do
-    case File.read_link(Path.join(proc, "cwd")) do
+    case ProcFs.read_link(Path.join(proc, "cwd")) do
       {:ok, cwd} ->
         not workspace_path?(cwd, root, stage_prefix) and port_clear?(proc, root, stage_prefix, port?)
 
@@ -74,7 +75,7 @@ defmodule Aiur.Workspace.Ownership.LocalExitProof do
   end
 
   defp inaccessible_cwd_clear?(proc, uid, port?) do
-    case File.stat(proc) do
+    case ProcFs.stat(proc) do
       {:error, reason} when reason in [:enoent, :esrch] -> true
       {:ok, %File.Stat{uid: other_uid}} when not port? -> other_uid != uid or predates_daemon?(proc)
       _ -> gone_or_zombie?(proc)
@@ -98,7 +99,7 @@ defmodule Aiur.Workspace.Ownership.LocalExitProof do
 
   # A procfs entry or BEAM port can survive briefly after the OS process exits.
   defp gone_or_zombie?(proc) do
-    case File.read(Path.join(proc, "stat")) do
+    case :prim_file.read_file(Path.join(proc, "stat")) do
       {:error, reason} when reason in [:enoent, :esrch] -> true
       {:ok, stat} -> zombie?(stat)
       _ -> false
@@ -121,7 +122,7 @@ defmodule Aiur.Workspace.Ownership.LocalExitProof do
   defp port_clear?(_proc, _root, _stage_prefix, false), do: true
 
   defp port_clear?(proc, root, stage_prefix, true) do
-    case File.read(Path.join(proc, "environ")) do
+    case :prim_file.read_file(Path.join(proc, "environ")) do
       {:ok, env} ->
         not Enum.any?(:binary.split(env, <<0>>, [:global]), fn
           "AIUR_AGENT_WORKSPACE=" <> path -> workspace_path?(path, root, stage_prefix)

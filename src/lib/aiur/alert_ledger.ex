@@ -27,6 +27,7 @@ defmodule Aiur.AlertLedger do
   @append_lock_timeout 1_000
   @backfill_lock_timeout 60_000
   @max_bytes 8 * 1_024 * 1_024
+  @locks Aiur.AlertLedger.Locks
 
   @spec append(map(), keyword()) :: :ok | {:error, term()}
   def append(alert, opts \\ []) when is_map(alert) do
@@ -119,14 +120,14 @@ defmodule Aiur.AlertLedger do
     case Process.get(lock_key) do
       nil ->
         case acquire_lock(name, timeout) do
-          :ok ->
+          {:ok, lock} ->
             Process.put(lock_key, 1)
 
             try do
               fun.()
             after
               Process.delete(lock_key)
-              :ok = :global.unregister_name(name)
+              release_lock(lock, name)
             end
 
           {:error, :lock_timeout} = error ->
@@ -155,7 +156,7 @@ defmodule Aiur.AlertLedger do
         parent_monitor = Process.monitor(parent)
 
         case acquire_lock(name, timeout) do
-          :ok ->
+          {:ok, lock} ->
             send(parent, {:external_lock_acquired, ref, self()})
 
             receive do
@@ -163,7 +164,7 @@ defmodule Aiur.AlertLedger do
               {:DOWN, ^parent_monitor, :process, ^parent, _reason} -> :ok
             end
 
-            :ok = :global.unregister_name(name)
+            release_lock(lock, name)
             send(parent, {:external_lock_released, ref})
 
           {:error, :lock_timeout} = error ->
@@ -360,9 +361,9 @@ defmodule Aiur.AlertLedger do
   end
 
   defp do_acquire_lock(name, deadline) do
-    case :global.register_name(name, self()) do
-      :yes ->
-        :ok
+    case try_lock(name) do
+      {:yes, lock} ->
+        {:ok, lock}
 
       :no ->
         remaining = deadline - System.monotonic_time(:millisecond)
@@ -375,6 +376,23 @@ defmodule Aiur.AlertLedger do
         end
     end
   end
+
+  # The ledger is a host-local file, so a node-local Registry entry serializes its writers. A
+  # :global name cost two cluster-wide lock round trips per append on the orchestrator's tick
+  # (#8959). Processes without the daemon's supervision tree (CLI tools) keep the :global lock.
+  defp try_lock(name) do
+    if Process.whereis(@locks) do
+      case Registry.register(@locks, name, nil) do
+        {:ok, _owner} -> {:yes, :local}
+        {:error, {:already_registered, _pid}} -> :no
+      end
+    else
+      if :global.register_name(name, self()) == :yes, do: {:yes, :global}, else: :no
+    end
+  end
+
+  defp release_lock(:local, name), do: Registry.unregister(@locks, name)
+  defp release_lock(:global, name), do: :global.unregister_name(name)
 
   defp log_root(opts), do: List.first(log_roots(opts)) || default_root()
 

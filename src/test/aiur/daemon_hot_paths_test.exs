@@ -3,11 +3,31 @@ defmodule Aiur.DaemonHotPathsTest do
   use Aiur.TestSupport
 
   import Aiur.TestSupport, only: [receive_barrier: 1]
-  alias Aiur.{AlertLedger, Alerts, IssueSyncTestSupport, Listener, SystemCgroup, TestCleanup, TestSupport, TicketActivity, TicketObservation, TrackerIdentity}
+
+  alias Aiur.{
+    AgentResourceGuard,
+    AlertFeed,
+    AlertLedger,
+    Alerts,
+    BackgroundCpu,
+    IssueSyncTestSupport,
+    Listener,
+    LogFile,
+    ProcessIdentity,
+    SystemCgroup,
+    SystemCpu,
+    TestCleanup,
+    TestSupport,
+    TicketActivity,
+    TicketObservation,
+    TrackerIdentity
+  }
+
   alias Aiur.CurrentRunMembership.{Reconciler, Store}
   alias Aiur.CurrentRunProjections.CheckpointPersistence
   alias Aiur.Orchestrator.{DispatchPolicy, State, WaitingReason}
   alias Aiur.Orchestrator.IssueSync.CapacityConstraints
+  alias Aiur.Workspace.Ownership.LocalExitProof
   alias Aiur.Workspace.Ownership.Retention
 
   test "activity scans reuse ingested keys while membership changes remain visible" do
@@ -192,7 +212,7 @@ defmodule Aiur.DaemonHotPathsTest do
     row = %{issue_id: "1", identifier: "1", waiting_reason: :active}
 
     {rendered, calls} =
-      run_traced([{Retention, :for_ticket, 1}], fn ->
+      run_traced([{Retention, :for_ticket, 1}, {:file, :call, 2, :local}], fn ->
         WaitingReason.attach(row, %State{})
       end)
 
@@ -247,6 +267,65 @@ defmodule Aiur.DaemonHotPathsTest do
     assert Map.keys(Alerts.definitions()) == ["system.two"]
   end
 
+  test "single-line log messages format without a regex pass and match stock output (#8959)" do
+    event = fn message -> %{level: :info, msg: {:string, message}, meta: %{time: 1_765_400_000_000_000}} end
+    config = %{single_line: true}
+    {formatted, calls} = run_traced([{:re, :replace, 3}, {:re, :replace, 4}], fn -> LogFile.Formatter.format(event.("retry scheduled ticket=1"), config) end)
+    assert calls == []
+    assert IO.chardata_to_string(formatted) == IO.chardata_to_string(:logger_formatter.format(event.("retry scheduled ticket=1"), config))
+
+    for message <- ["one,\n  two", " padded ", "", "tab\tinside"],
+        do: assert(IO.chardata_to_string(LogFile.Formatter.format(event.(message), config)) == IO.chardata_to_string(:logger_formatter.format(event.(message), config)))
+  end
+
+  test "alert resolution checks and ledger appends skip per-record regex and :global (#8959)" do
+    dir = TestSupport.tmp_root!("alert-hot-path")
+    on_exit(fn -> TestCleanup.rm_rf!(dir) end)
+    unless Process.whereis(AlertLedger.Locks), do: start_supervised!({Registry, keys: :unique, name: AlertLedger.Locks})
+    opts = [ledger_path: Path.join(dir, "ledger.ndjson")]
+    record = fn topic, at -> :ok = AlertLedger.append(%{"topic" => topic, "timestamp" => at, "message" => "m"}, opts) end
+    for n <- 1..50, do: record.("ticket.#{n}.noise", "2026-12-10T00:00:#{String.pad_leading("#{rem(n, 60)}", 2, "0")}Z")
+    record.("system.disk.resolved", "2026-12-10T01:00:00Z")
+    # An older firing appended later must not win: order is by timestamp, as the sorted read had it.
+    record.("system.disk", "2026-12-10T00:30:00Z")
+    record.("system.cpu.resolved", "2026-12-10T01:00:00Z")
+    record.("system.cpu", "2026-12-10T02:00:00Z")
+
+    patterns = [{:re, :run, 2}, {:re, :run, 3}, {:global, :register_name, 2}, {:global, :unregister_name, 1}, {:global, :trans, 2}]
+
+    {result, calls} =
+      run_traced(patterns, fn ->
+        {AlertFeed.duplicate_resolution?("system.disk.resolved", opts), AlertFeed.duplicate_resolution?("system.cpu.resolved", opts), AlertFeed.condition_state("system.never", opts),
+         AlertLedger.append(%{"topic" => "system.mem"}, opts)}
+      end)
+
+    assert result == {true, false, :unknown, :ok}
+    assert calls == []
+  end
+
+  test "host /proc scans never queue on the file server (#8959)" do
+    dir = TestSupport.tmp_root!("proc-scan")
+    File.mkdir_p!(dir)
+    on_exit(fn -> TestCleanup.rm_rf!(dir) end)
+    os_pid = String.to_integer(System.pid())
+
+    {results, calls} =
+      run_traced([{:file, :call, 2, :local}], fn ->
+        [
+          LocalExitProof.idle?(dir),
+          BackgroundCpu.scan("/proc", 19, os_pid),
+          AgentResourceGuard.workspace_orphans(dir),
+          AgentResourceGuard.RunawayGroups.scan(),
+          ProcessIdentity.alive?(os_pid),
+          SystemCpu.counters()
+        ]
+      end)
+
+    assert [true, %{}, [], groups, true, %{}] = results
+    assert is_list(groups)
+    assert calls == []
+  end
+
   defp run_traced(patterns, fun) do
     parent = self()
 
@@ -268,10 +347,17 @@ defmodule Aiur.DaemonHotPathsTest do
   defp identity(id), do: %TrackerIdentity{status: :joinable, kind: :github, owner: "Owner", repository: "Repo", provider_id: id, identifier: "42", reason: nil}
 
   defp trace_calls(owner, patterns) do
-    for {module, _function, _arity} = pattern <- patterns do
+    for pattern <- patterns do
+      # Local patterns also catch module-internal calls, such as :file's call/2 into the file server.
+      {{module, _function, _arity} = pattern, flags} =
+        case pattern do
+          {m, f, a, :local} -> {{m, f, a}, [:local]}
+          pattern -> {pattern, []}
+        end
+
       Code.ensure_loaded!(module)
-      assert :erlang.trace_pattern(pattern, true, []) > 0
-      on_exit(fn -> :erlang.trace_pattern(pattern, false, []) end)
+      assert :erlang.trace_pattern(pattern, true, flags) > 0
+      on_exit(fn -> :erlang.trace_pattern(pattern, false, flags) end)
     end
 
     :erlang.trace(owner, true, [:call])

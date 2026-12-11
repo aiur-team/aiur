@@ -119,6 +119,8 @@ defmodule Aiur.Application.Children do
       {Aiur.PubSub.Boot, name: Aiur.PubSub},
       Aiur.AgentPubSub.FleetRefresh,
       {Registry, keys: :unique, name: Aiur.IssueLog.Registry},
+      # Node-local alert ledger append locks (#8959).
+      {Registry, keys: :unique, name: Aiur.AlertLedger.Locks},
       {Registry, keys: :unique, name: Aiur.ProjectRegistry},
       {Registry, keys: :unique, name: Aiur.Opencode.PaneRegistry},
       {Registry, keys: :duplicate, name: Aiur.Opencode.SessionWriterRegistry.Registry},

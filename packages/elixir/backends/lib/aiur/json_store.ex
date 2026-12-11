@@ -68,7 +68,8 @@ defmodule Aiur.JsonStore do
   """
   @spec read(Path.t(), term()) :: {:ok, term()} | {:error, term()}
   def read(path, default \\ nil) when is_binary(path) do
-    case File.read(path) do
+    # Raw read: daemon status paths read these per ticket, and :file_server_2 serializes callers (#8959).
+    case :prim_file.read_file(path) do
       {:ok, content} ->
         case Jason.decode(content) do
           {:ok, term} -> {:ok, term}

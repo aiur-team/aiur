@@ -101,7 +101,7 @@ defmodule Aiur.SystemLoad do
         end
 
       _ ->
-        File.read("/proc/loadavg")
+        :prim_file.read_file("/proc/loadavg")
     end
   rescue
     error in ErlangError -> {:error, error.original}
