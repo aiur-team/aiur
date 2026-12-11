@@ -224,6 +224,8 @@ defmodule AiurWeb.FinancialDataAccessTest do
              "/commands",
              "/commands/:decision_id",
              "/voice",
+             "/voice/history",
+             "/voice/history/:conversation_id",
              "/build",
              "/analytics",
              "/experiments",
