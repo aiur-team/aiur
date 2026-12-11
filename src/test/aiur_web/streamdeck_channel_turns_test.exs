@@ -8,11 +8,14 @@ defmodule AiurWeb.StreamdeckChannelTurnsTest do
 
   setup do
     root = Aiur.TestSupport.tmp_root!("deck-turn-keys")
+    # Alerts land in the workspace of their ticket under the active workspace root,
+    # so a shared number like "7" let another case's late alert join this transcript.
+    id = Integer.to_string(900_000_000 + System.unique_integer([:positive]))
     Aiur.TestSupport.write_workflow_file!(Workflow.workflow_file_path(), tracker_kind: "github", tracker_repo: "owner/aiur", workspace_root: root)
-    workspace = Path.join([root, "owner", "aiur", "7"])
+    workspace = Path.join([root, "owner", "aiur", id])
     File.mkdir_p!(Path.join(workspace, "logs"))
     File.write!(Path.join(workspace, "logs/agent.ndjson"), Enum.map_join(1..30, &line/1))
-    snapshot = %{running: [AgentEvents.agent_summary("7", :running, 0, %{title: "Turn paging"})], retrying: [], idle: []}
+    snapshot = %{running: [AgentEvents.agent_summary(id, :running, 0, %{title: "Turn paging"})], retrying: [], idle: []}
 
     put_endpoint_config(
       build_conversation_snapshot_fun: fn _, _ -> {:ok, %{running: []}} end,
@@ -32,15 +35,15 @@ defmodule AiurWeb.StreamdeckChannelTurnsTest do
       end
     end)
 
-    :ok
+    {:ok, id: id}
   end
 
-  test "real transcript turns appear on pushed keys, selection scrolls and LIVE restores the newest entry" do
+  test "real transcript turns appear on pushed keys, selection scrolls and LIVE restores the newest entry", %{id: id} do
     socket = joined_socket()
     assert_push("frame", _initial, 2_000)
     assert_reply(push(socket, "input", %{"kind" => "key", "index" => 0, "action" => "down"}), :ok, navigation, 2_000)
     refute Map.has_key?(navigation, "frame") or Map.has_key?(navigation, :frame)
-    assert_push("chat", %{"id" => "7", "latest" => %{"text" => latest}}, 2_000)
+    assert_push("chat", %{"id" => ^id, "latest" => %{"text" => latest}}, 2_000)
     assert latest =~ "Turn 30"
     assert_push("frame", %{keys: keys, strip: [%{label: newest}]}, 2_000)
     assert Enum.map(keys, & &1.label) == Enum.map(24..30, &text/1) ++ ["LIVE"]
@@ -75,11 +78,11 @@ defmodule AiurWeb.StreamdeckChannelTurnsTest do
     close(socket)
   end
 
-  test "dial paging fetches the opaque desktop cursor and chat_page never repeats the first page" do
+  test "dial paging fetches the opaque desktop cursor and chat_page never repeats the first page", %{id: id} do
     socket = joined_socket()
     assert_push("frame", _initial, 2_000)
     assert_reply(push(socket, "input", %{"kind" => "key", "index" => 0, "action" => "down"}), :ok, _navigation, 2_000)
-    assert_push("chat", %{"id" => "7"}, 2_000)
+    assert_push("chat", %{"id" => ^id}, 2_000)
     assert_push("frame", %{keys: first_keys}, 2_000)
     assert Enum.map(first_keys, & &1.label) == Enum.map(24..30, &text/1) ++ ["LIVE"]
     state = :sys.get_state(socket.channel_pid).assigns.deck_chat
