@@ -30,8 +30,20 @@ async function startDrag(page, x) {
 async function collapsed(page, value) {
   await expect(page.locator('#ax-drag')).toHaveAttribute('data-nav-collapsed', String(value))
   await expect(page.locator('#ax-drag')).toHaveAttribute('aria-valuenow', value ? '60' : '188')
-  expect(await page.evaluate(() => localStorage.getItem('aiur-nav-collapsed'))).toBe(String(value))
+  // The hook writes storage once its storage module has loaded, which can trail the acknowledgement.
+  await expect.poll(() => page.evaluate(() => localStorage.getItem('aiur-nav-collapsed'))).toBe(String(value))
 }
+
+test('a navigation choice acknowledged before the storage module loads is still remembered', async ({ page }) => {
+  let release
+  const held = new Promise(resolve => { release = resolve })
+  await page.route('**/aiur-style/js/storage.js', async route => { await held; await route.continue() })
+  await openProbe(page)
+  await page.locator('#ax-drag').dispatchEvent('keydown', { key: 'Enter' })
+  await expect(page.locator('#ax-drag')).toHaveAttribute('data-nav-collapsed', 'true')
+  release()
+  await collapsed(page, true)
+})
 
 test('B-1 collapse is restored before socket connection and round-trips to the server', async ({ page }) => {
   await page.addInitScript(() => {

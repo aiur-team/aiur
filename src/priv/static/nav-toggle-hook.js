@@ -40,9 +40,11 @@ window.AiurNavToggleHook = {
     this.el.addEventListener("pointerup", this.onUp);
     this.el.addEventListener("pointercancel", this.onCancel);
     this.el.addEventListener("lostpointercapture", this.onCancel);
-    import("/aiur-style/js/storage.js").then((storage) => {
-      if (!this.el.isConnected) return;
-      this.navStorage = storage;
+    // Writes chain on the module promise: a choice acknowledged before it loads must still be stored.
+    this.navStorage = import("/aiur-style/js/storage.js");
+    this.navStorage.then((storage) => {
+      // A choice made before the module loaded outranks the stored one.
+      if (!this.el.isConnected || this.chosen) return;
       const stored = storage.readStorage("aiur-nav-collapsed");
       if ((stored === "true" || stored === "false") && (stored === "true") !== this.collapsed()) {
         this.pending = stored === "true";
@@ -62,9 +64,11 @@ window.AiurNavToggleHook = {
     if (this.pending !== undefined && this.collapsed() !== this.pending) return;
     this.pending = undefined;
     this.mirror();
-    this.navStorage?.writeStorage("aiur-nav-collapsed", String(this.collapsed()));
+    var collapsed = String(this.collapsed());
+    this.navStorage.then((storage) => storage.writeStorage("aiur-nav-collapsed", collapsed));
   },
   commit: function (collapsed) {
+    this.chosen = true;
     this.pending = collapsed;
     this.root.classList.toggle("nav-collapsed", this.media.matches && collapsed);
     this.pushEvent("restore-nav", {collapsed: collapsed}, () => {});

@@ -133,9 +133,12 @@ defmodule Aiur.Gateway.Discovery do
 
   # ponytail: the 4 KiB cap is checked after the read; switch to a streaming `into:` if a hostile peer matters.
   @doc false
-  @spec http_get(String.t()) :: {:ok, map()} | {:error, term()}
-  def http_get(url) do
-    case Req.get(url, receive_timeout: 2000, connect_options: [timeout: 2000], redirect: false, retry: false, decode_body: false, headers: []) do
+  # `req_opts` lets a test answer in-process (`plug:`) instead of racing a 2 s socket timeout on a loaded runner (#7941).
+  @spec http_get(String.t(), keyword()) :: {:ok, map()} | {:error, term()}
+  def http_get(url, req_opts \\ []) do
+    defaults = [receive_timeout: 2000, connect_options: [timeout: 2000], redirect: false, retry: false, decode_body: false, headers: []]
+
+    case Req.get(url, Keyword.merge(defaults, req_opts)) do
       {:ok, %{status: 200, body: body}} when is_binary(body) and byte_size(body) <= @max_body ->
         case Jason.decode(body) do
           {:ok, %{} = map} -> {:ok, map}

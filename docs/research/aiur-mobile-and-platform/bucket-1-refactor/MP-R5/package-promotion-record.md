@@ -1,83 +1,57 @@
 # Voice package promotion record
 
-MP-R5-C3-T01 (#3456), first checked 2026-11-27 and rechecked 2026-12-10 UTC on
-main at `0fd30d870bfd2492f613b9db37af3ac9d7ae917f`.
+MP-R5-C3-T01 (#3456). First checked 2026-11-27 (no-go), rechecked and
+implemented 2026-12-10 UTC on main at `c91bfa87a1aabaa1d5649893b0a2045de668fc44`.
 
-**NO-GO for physical extraction.** MP-R5 remains complete at C1 + C2 + C4,
-as the ticket's stop rule specifies. This record does not implement the
-optional provider package or prove a core-only build.
+**GO pending the criterion 1 recheck after two post-merge nightly
+releases.** The ElevenLabs provider now lives in
+`packages/elixir/voice_elevenlabs/`; core compiles and tests without it.
+Criteria 2 to 5 hold. Criterion 1 has zero allowlisted violations today; its
+two-release window starts at this merge.
 
-## Prerequisites and decision
+## Mechanism
 
 [MP-R1's promotion test](../MP-R1/migration-plan.md#5-promotion-test-when-a-logical-component-becomes-a-physical-package)
-requires all five criteria before a logical component becomes a package.
+names an in-repo Mix path dependency. The provider cannot take that form: it
+implements host behaviours (`Aiur.Voice.Provider`, `Transcriber`,
+`Synthesizer`) and reads `Aiur.Config`, so a separate Mix project would depend
+on its own host. It is a **source package** instead: `src/mix.exs` adds its
+`lib/` to `elixirc_paths` and its `test/` to `test_paths`.
 
-The chosen form is an in-repo Mix path dependency under
-`packages/elixir/<app>/`, included in the default release; `src/` stays a
-single project. DESIGN-R5 approves default npm inclusion and unchanged UX,
-but does not waive the promotion test.
+- Default build: included, so every release ships voice (DESIGN-R5: include by
+  default, unchanged UX).
+- `AIUR_VOICE_ELEVENLABS=0`: excluded. The `voice-core-only` workflow compiles
+  core with `--warnings-as-errors` and runs the voice seam, absent-path and
+  config tests in that build.
 
-The required first promotion did not happen: #3478 was re-scoped to in-tree
-harness repairs. Its [scorecard](../MP-R7/plan.md#c4-t03-in-tree-recheck-2026-11-21)
-still says no-go.
+The reusable Scribe session stays in the `voice_transcribe` path dependency
+(#7523). `Config.Schema.ElevenLabs` stays in core `config`, so a leftover
+`elevenlabs:` section parses in a core-only build.
 
-#3480 closed through #8194, which checks that every
-registered adapter loads from the assembled `aiur` OTP release
-([chunks](../MP-R7/chunks.md)). That check covers in-tree adapters, not an
-`aiur_harness` package.
+## Criteria
 
-Since 2026-12-02, `src/mix.exs` also takes `aiur_backends`,
-`aiur_agent_runner`, `aiur_orchestration` and `voice_converse` as path
-dependencies. These are standalone-consumption packages. None has a
-promotion record that passes the five criteria; the GitHub access
-[record](../MP-R1/github-access/promotion-record.md) is also no-go.
-
-Voice scores against the five criteria as follows.
-
-| Promotion criterion | Current evidence | Result |
+| Promotion criterion | Evidence | Result |
 | --- | --- | --- |
-| Zero allowlisted violations in/out for two consecutive releases | `scripts/components/allowlist/voice-stt.tsv` has six outgoing exemptions: two R-declared and four R-down. This is a file census, not a live violation count or a release census. | Not established; zero-debt evidence is missing |
-| Component-declared children | `Aiur.ElevenLabs.child_specs/0` returns quota children through `Aiur.Voice.child_specs/0`; application assembly uses that facade. | Declaration present |
-| Own state and tests independent of the host | Provider tests remain under `src/test/aiur/eleven_labs/`; quota and config still use Aiur. No independent provider no-start run was performed for this record. | Not established |
-| Manifest config ownership | `components/voice-stt.json` owns `elevenlabs` and `ELEVENLABS_API_KEY`. The schema embed stays in core. | Present |
-| Second consumer or stated independent-release need | The Scribe protocol has a pinnable package, but this is not evidence that another host consumes the entire Aiur provider, quota and init integration. | Not established for the proposed package |
+| 1. Zero allowlisted violations in/out for two consecutive releases | New component `voice-elevenlabs` (`components/voice-elevenlabs.json`) has no allowlist file and no violations under `scripts/check-components.py --rules all`. Core reaches it only through `Aiur.Voice`; `test/aiur/voice_boundary_test.exs` fails on any `Aiur.ElevenLabs` name under `src/lib`. The two `voice-stt` exemptions for `Aiur.Init.ElevenLabs` and `Aiur.Init.ResumeSummary` are gone. | Zero today; **two-release window open** (nightly releases; recheck after two post-merge nightlies) |
+| 2. Component-declared children | `Aiur.ElevenLabs.child_specs/0` returns `[Quota]`; the composition root assembles it through `Aiur.Voice.child_specs/0`. | Met |
+| 3. Own state and tests independent of the host | Provider, quota, speech, realtime and init code plus their tests live in the package. The quota has no durable state. Provider tests run under `mix test --no-start`. | Met |
+| 4. Manifest config ownership | `voice-elevenlabs` owns `elevenlabs` and `ELEVENLABS_API_KEY`; the schema embed stays in core. | Met |
+| 5. Second consumer or stated independent-release need | The stated need is a build without voice (brief R5); MP-R1 § 5 names voice as the optional-package example. | Met by stated need |
 
-## Existing extraction and overlap
+## What moved
 
-PR #7523 extracted `VoiceTranscribe.Scribe` and its three transport modules
-into `packages/elixir/voice_transcribe/`. Its standalone CI proves that
-package's isolation. `Aiur.ElevenLabs.Realtime` now supplies Aiur credential
-and language readers and delegates to it. Do not recreate the moved transports
-when resuming this ticket.
+| From | To |
+| --- | --- |
+| `src/lib/aiur/eleven_labs.ex`, `eleven_labs/{quota,realtime,tts}.ex` | `packages/elixir/voice_elevenlabs/lib/aiur/` |
+| `src/lib/aiur/init/eleven_labs.ex` (`Aiur.Init.ElevenLabs`) | `Aiur.ElevenLabs.Init`, served through the optional `init_contribution/0` provider callback |
+| `src/lib/aiur/eleven_labs/capability_provider.ex` | `Aiur.Voice.CapabilityProvider` in core, so a core-only build still reports `voice.stt` as `not_installed` |
+| `src/test/aiur/eleven_labs/*_test.exs` | `packages/elixir/voice_elevenlabs/test/aiur/eleven_labs/` |
 
-The provider, quota, TTS, capability provider and init contribution remain
-in core. `src/mix.exs` still includes `voice_transcribe` unconditionally;
-standalone package CI does not prove core compiles or tests without voice.
-The `Aiur.Voice` nil-provider seam is also not that proof.
+`Aiur.Voice.provider/0` no longer names a default; `config/config.exs` sets
+`:voice_provider` to `Aiur.ElevenLabs`, which cannot load in a core-only build.
 
-The overlap suggestion naming #4084 is a title/path match, not equivalent
-scope: #4084 is a paid conversational-provider spike with no production
-extraction deliverable. Keep its spend and conversation work separate.
+## Recheck
 
-## Recheck and implementation handoff
-
-Recheck when MP-R1 records a successful first promotion and release proof,
-or explicitly revises that prerequisite. Score all five voice criteria with
-release references, a boundary census in both directions, and independent
-test evidence.
-
-Repairing today's exemptions alone does not establish two
-consecutive releases. Do not mark physical extraction complete on the basis
-of this record or the in-tree adapter release check.
-
-Once promotion is permitted, move the remaining provider modules and tests,
-including the newer capability provider. Remove core references to the
-provider and relocate init contribution bodies behind the provider port.
-
-Preserve the existing Scribe package and keep `Config.Schema.ElevenLabs` in
-core. Add a clean core-only compile/test job with the dependency actually
-excluded, exercise absent-provider rendering and leftover config parsing,
-and verify the default release still includes voice.
-
-Update `website/docs-app/apis/elevenlabs.md` with the installed/absent distinction
-in the same implementation PR.
+After two nightly releases from main that include this change, rerun
+`python3 scripts/check-components.py --report --component voice-elevenlabs`.
+Zero rows in both releases closes criterion 1.

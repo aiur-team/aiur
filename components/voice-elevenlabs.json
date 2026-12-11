@@ -1,0 +1,49 @@
+{
+  "id": "voice-elevenlabs",
+  "name": "ElevenLabs voice provider",
+  "layer": 3,
+  "kind": "package",
+  "paths": [
+    ".github/workflows/voice-core-only.yml",
+    "packages/elixir/voice_elevenlabs/**"
+  ],
+  "facades": [
+    "Aiur.ElevenLabs"
+  ],
+  "requires": [
+    "config",
+    "voice-stt",
+    "voice-transcribe-core"
+  ],
+  "optional": [],
+  "owns": {
+    "config": [
+      "elevenlabs"
+    ],
+    "env": [
+      "ELEVENLABS_API_KEY"
+    ],
+    "state": [],
+    "capabilities": []
+  },
+  "prior": [
+    "VOX"
+  ],
+  "dependency_kind": "optional",
+  "summary": "Implements the default voice provider with ElevenLabs speech-to-text, speech and quota; core builds without it.",
+  "status": "optional",
+  "install": {
+    "type": "included"
+  },
+  "docs": [
+    "apis/elevenlabs.md"
+  ],
+  "config": [
+    "elevenlabs"
+  ],
+  "env": [
+    "ELEVENLABS_API_KEY"
+  ],
+  "capabilities": [],
+  "goal": "voice"
+}
