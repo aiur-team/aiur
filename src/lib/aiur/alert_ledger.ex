@@ -28,6 +28,7 @@ defmodule Aiur.AlertLedger do
   @backfill_lock_timeout 60_000
   @max_bytes 8 * 1_024 * 1_024
   @locks Aiur.AlertLedger.Locks
+  @read_all 1_073_741_824
 
   @spec append(map(), keyword()) :: :ok | {:error, term()}
   def append(alert, opts \\ []) when is_map(alert) do
@@ -224,34 +225,67 @@ defmodule Aiur.AlertLedger do
     end
   end
 
+  # Writers in another lock domain (a CLI VM, a daemon on :global vs the Registry) can append while
+  # this rewrite runs. Their O_APPEND writes land on the old inode, so after the rename the bytes
+  # past the offset compaction read are copied onto the new ledger instead of being lost (#8959).
   defp compact_file(path, appended, max_bytes) do
-    with {:ok, entries} <- read_entries(path) do
-      entries = if appended, do: entries ++ [appended], else: entries
-      {retained, dropped_active_count} = retained_entries(entries, max_bytes)
-
-      if dropped_active_count > 0 do
-        Logger.warning("alert_ledger compaction dropped_active_count=#{dropped_active_count} path=#{path} max_bytes=#{max_bytes}")
+    with {:ok, old} <- :file.open(path, [:read, :binary, :raw]) do
+      try do
+        with {:ok, entries, offset} <- read_entries(old),
+             :ok <- before_rewrite(),
+             entries = if(appended, do: entries ++ [appended], else: entries),
+             {retained, dropped_active_count} = retained_entries(entries, max_bytes),
+             :ok <- warn_dropped(dropped_active_count, path, max_bytes),
+             :ok <- Fs.atomic_write(path, Enum.map(retained, & &1.line), fsync: true, mode: 0o600) do
+          carry_over(old, offset, path)
+        end
+      after
+        :file.close(old)
       end
-
-      retained
-      |> Enum.map(& &1.line)
-      |> then(&Fs.atomic_write(path, &1, fsync: true, mode: 0o600))
     end
   end
 
-  defp read_entries(path) do
+  # Test seam: lets a test append from another lock domain between the read and the rename.
+  defp before_rewrite do
+    case Process.get({__MODULE__, :before_rewrite}) do
+      fun when is_function(fun, 0) -> fun.()
+      _ -> :ok
+    end
+  end
+
+  defp warn_dropped(0, _path, _max_bytes), do: :ok
+
+  defp warn_dropped(count, path, max_bytes) do
+    Logger.warning("alert_ledger compaction dropped_active_count=#{count} path=#{path} max_bytes=#{max_bytes}")
+  end
+
+  defp carry_over(old, offset, path) do
+    case :file.pread(old, offset, @read_all) do
+      {:ok, late} -> File.write(path, late, [:append, :raw])
+      :eof -> :ok
+      {:error, _reason} = error -> error
+    end
+  end
+
+  # Returns the entries and the byte offset after the last one. An undecodable trailing fragment
+  # (a line a concurrent writer is still writing) is left past the offset for carry_over.
+  defp read_entries(device) do
+    {:ok, contents} = with(:eof <- :file.pread(device, 0, @read_all), do: {:ok, ""})
+    lines = :binary.split(contents, "\n", [:global])
+    tail = List.last(lines)
+    {complete, offset} = if Jsonl.decode_line(tail) == :skip, do: {Enum.drop(lines, -1), byte_size(contents) - byte_size(tail)}, else: {lines, byte_size(contents)}
+
     entries =
-      path
-      |> File.stream!(:line, [])
+      complete
       |> Stream.with_index()
       |> Enum.flat_map(fn {line, index} ->
         case Jsonl.decode_line(line) do
-          {:ok, record} -> [entry(record, index, line)]
+          {:ok, record} -> [entry(record, index, line <> "\n")]
           :skip -> []
         end
       end)
 
-    {:ok, entries}
+    {:ok, entries, offset}
   rescue
     error -> {:error, error}
   end
