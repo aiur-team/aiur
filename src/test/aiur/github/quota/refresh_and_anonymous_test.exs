@@ -8,6 +8,10 @@ defmodule Aiur.GitHub.Quota.RefreshAndAnonymousTest do
   @now ~U[2026-08-09 21:00:00Z]
   @reset ~U[2026-08-09 22:00:00Z]
 
+  # A low-quota observe emits an alert inside the meter process; the real sink does disk
+  # and bus work that can outlast dispatch_status/1's 250 ms call timeout under CI load.
+  defp silent_alert(_topic, _opts), do: :ok
+
   test "refreshes immediately and schedules the next probe after completion" do
     parent = self()
 
@@ -88,6 +92,8 @@ defmodule Aiur.GitHub.Quota.RefreshAndAnonymousTest do
              body: %{"resources" => %{"core" => %{"limit" => 5000, "remaining" => 4569, "reset" => DateTime.to_unix(@reset)}}}
            }}
         )
+      else
+        send(parent, :baseline_probe)
       end
     end
 
@@ -98,10 +104,14 @@ defmodule Aiur.GitHub.Quota.RefreshAndAnonymousTest do
         refresh_interval_ms: 600_000,
         refresh_fun: refresh,
         clock: fn -> Agent.get(clock, & &1) end,
-        recovery_fun: fn -> send(parent, :dispatch_recovered) end
+        recovery_fun: fn -> send(parent, :dispatch_recovered) end,
+        emit_fun: &silent_alert/2
       )
 
-    assert eventually(fn -> is_reference(:sys.get_state(quota).refresh_timer) end)
+    # init already holds a 0 ms timer; wait until the boot probe has run and rescheduled,
+    # or a stale hold seen mid-probe finds no timer and cannot expedite.
+    receive_barrier(:baseline_probe)
+    assert eventually(fn -> match?(%{refresh_ref: nil, refresh_timer: timer} when is_reference(timer), :sys.get_state(quota)) end)
     Quota.observe(quota, request(:get, "/repos/owner/repo/issues"), response("core", 5000, 176))
     assert {:hold, %{remaining: 176}} = Quota.dispatch_status(quota)
 
@@ -126,7 +136,8 @@ defmodule Aiur.GitHub.Quota.RefreshAndAnonymousTest do
     quota =
       start_quota(
         clock: fn -> Agent.get(clock, & &1) end,
-        recovery_fun: fn -> send(parent, :github_quota_recovered) end
+        recovery_fun: fn -> send(parent, :github_quota_recovered) end,
+        emit_fun: &silent_alert/2
       )
 
     Quota.observe(quota, request(:get, "/repos/owner/repo/issues"), response("core", 5000, 500))
@@ -159,7 +170,7 @@ defmodule Aiur.GitHub.Quota.RefreshAndAnonymousTest do
   end
 
   test "an exhausted anonymous allowance does not hold authenticated dispatch" do
-    quota = start_quota()
+    quota = start_quota(emit_fun: &silent_alert/2)
 
     Quota.observe(quota, request(:get, "/repos/owner/repo/issues/1670"), response("core", 5000, 5000))
     Quota.observe(quota, anonymous_request("/repos/owner/repo/contents/CODEOWNERS"), response("core", 60, 0))

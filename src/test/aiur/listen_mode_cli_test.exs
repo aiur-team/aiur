@@ -13,6 +13,11 @@ defmodule Aiur.ListenModeCliTest do
     def handle_call({:listener_get_mode, id}, _from, state), do: ListenerModes.get_mode(state, id)
     def handle_call({:listener_set_mode, "timeout", _mode, _opts}, _from, state), do: {:reply, {:error, {:outcome_unknown, %{}}}, state}
     def handle_call({:listener_set_mode, id, mode, opts}, _from, state), do: ListenerModes.set_mode(state, id, mode, opts)
+    # The live app keeps calling and casting the borrowed name (event digests, wakes); crashing on that
+    # traffic dropped the name between a set and the next read (#8523).
+    def handle_call(_request, _from, state), do: {:reply, {:error, :unavailable}, state}
+    @impl true
+    def handle_cast(_request, state), do: {:noreply, state}
   end
 
   setup do

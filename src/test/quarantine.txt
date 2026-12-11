@@ -1,18 +1,13 @@
 # Module, full ExUnit test name (describe prefix included, as failures print it), owner fix ticket, and YYYY-MM-DD expiry. Tabs delimit four fields.
 Aiur.AgentGitMergeQueuePushGuardTest	refuses detached pushes to a branch ref after handoff	#6538	2026-12-31
 Aiur.AgentRunner.NativeReplyDeliveryTest	a superseded queued answer is refused before writing and only the current action replies	#8414	2026-12-23
-Aiur.AiurSkillSurfaceTest	Executor entry routes every split reference to an existing file	#8888	2026-12-24
 Aiur.AppServer.AgentRelayScriptTest	detached relay passes its socket, journal and process lifecycle contracts	#8210	2026-12-12
-Aiur.BuildGate.ContainmentTest	pause containment spares adopted session daemons while reaping the build	#8450	2026-12-23
 Aiur.BuildPriorityTest	admitted commands and nested leases inherit priority once and preserve exit status	#7291	2026-11-13
 Aiur.BuildQueue.BuildOrderSourceTest	an unresponsive projection is tried once per cycle while an independent list promotes	#7861	2026-11-22
 Aiur.Claude.Repl.HookTurnTest	post_tool_use hook resets the deadline so the loop survives past the original timeout	#6227	2026-12-31
 Aiur.Codex.StartupFailureTest	a process exiting before initialize persists its status and a redacted bounded diagnostic	#6212	2026-12-31
 Aiur.Core.AgentRunnerPauseTest	agent runner interrupts an active turn and waits for the next operator message before resuming	#6070	2026-12-31
-Aiur.ExecutorAttention.CLITest	executor-wait renders initial sync only on backfilled wakes	#8280	2026-12-23
 Aiur.Gateway.DiscoveryHttpTest	http_get keeps a disabled hello (404) apart from a garbage or failing one	#7941	2026-11-23
-Aiur.Gateway.SnapshotTransportTest	authenticates a conditional snapshot pull and discards a different gateway identity	#8895	2026-12-24
-Aiur.GitHub.Quota.RefreshAndAnonymousTest	*	#8419	2026-12-15
 Aiur.GitHub.ResourceStore.MergeTest	merging into a held body concurrent merges lose nothing and the body never goes backwards	#6609	2026-11-10
 Aiur.Opencode.SlotSupervisorTest	acquire_slot_or_grow/0 with a consumed slot delegates growth to the globally registered slot policy	#7848	2026-11-22
 Aiur.OperatorSendTimeoutTest	*	#6144	2026-12-31
@@ -25,7 +20,6 @@ Aiur.Orchestrator.OrphanedWorkersTest	a runner that reports to a live Orchestrat
 Aiur.Orchestrator.OrphanedWorkersTest	a tracked runner survives repeated ticks on the same lease generation	#8475	2026-12-16
 Aiur.Orchestrator.PollAttentionSnapshotTest	standalone reads stay fresh and nested failures do not leak the poll snapshot	#7802	2026-11-22
 Aiur.Orchestrator.QueueSetsDispatchTest	CLI reorders three persisted sets and real reconciliation and dispatch follow the new ranks	#5564	2026-12-31
-Aiur.Orchestrator.Status.StatusRowsTest	snapshot renders an issue's pending operator messages without crashing	#8189	2026-12-11
 Aiur.OrchestratorStatusCliCapacityLimitsTest	status counts paused reservations as occupied capacity	#8636	2026-12-23
 Aiur.OrchestratorStatusCliCapacityLimitsTest	status does not blame paused reservations when the cap is already binding	#8636	2026-12-23
 Aiur.OrchestratorStatusCliCapacityLimitsTest	status fixture refreshes an inherited stale dispatch poll	#8466	2026-12-16
@@ -40,5 +34,4 @@ Aiur.TmuxAgentSocketTest	agent calls target their own server despite colliding p
 AiurWeb.CapabilityErrorTest	degraded dependency returns 409 with the typed envelope and current identity	#6345	2026-12-31
 AiurWeb.DashboardLive.RetainedActionsTest	a revision uses the rendered retained version when the overview has an older same-ID row	#8218	2026-12-12
 AiurWeb.DashboardLive.RetainedActionsTest	an answer uses the rendered retained version when the overview has an older same-ID row	#8408	2026-12-15
-AiurWeb.StreamdeckChannelTurnsTest	dial paging fetches the opaque desktop cursor and chat_page never repeats the first page	#8756	2026-12-20
 AiurWeb.StreamdeckChannelTurnsTest	real transcript turns appear on pushed keys, selection scrolls and LIVE restores the newest entry	#8232	2026-12-12
