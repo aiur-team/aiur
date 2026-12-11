@@ -80,6 +80,14 @@ defmodule Aiur.DiskWatchdog do
   @doc "The last published status, `{:stale, age_ms}` once the watchdog stops sampling, or `nil` before the first sample."
   @spec current() :: status() | nil
   def current do
+    # Tests pin the host's disk like its other probes (`:disk_status_override`), so admission never reads this machine's df.
+    case Application.fetch_env(:aiur, :disk_status_override) do
+      {:ok, status} -> status
+      :error -> published()
+    end
+  end
+
+  defp published do
     case :ets.lookup(__MODULE__, :status) do
       [{:status, status}] -> fresh(status, now_ms())
       [] -> nil

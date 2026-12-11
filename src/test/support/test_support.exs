@@ -117,6 +117,7 @@ defmodule Aiur.TestSupport do
     :loadavg_source_override,
     :cpu_pressure_source_override,
     :proc_stat_source_override,
+    :disk_status_override,
     :workflow_store_config_reader
   ]
 
@@ -320,6 +321,8 @@ defmodule Aiur.TestSupport do
         Application.put_env(:aiur, :loadavg_source_override, Aiur.TestSupport.quiet_loadavg_source())
         Application.put_env(:aiur, :cpu_pressure_source_override, fn -> {:error, :enoent} end)
         Application.put_env(:aiur, :proc_stat_source_override, Aiur.TestSupport.quiet_proc_stat_source())
+        # Not sampled: the disk gate fails open instead of holding on this host's free space (#8475).
+        Application.put_env(:aiur, :disk_status_override, nil)
 
         Application.put_env(:aiur, :repo_base_root, Path.join(workflow_root, "repo"))
 
