@@ -10,7 +10,6 @@ test.beforeEach(async ({ page }) => {
   expect(await page.request.get('/build-control/stream?key=w' + test.info().workerIndex).then(r => r.status())).toBe(200)
   await page.goto('/build-fixture/live'); await expect(page.locator('.bd-lane')).not.toHaveCount(0)
   await buildHomeModulesReady(page)
-  await buildHomeModulesReady(page)
   await page.evaluate(() => {
     window.st = window.bh.state; window.cols = window.bh.columns
     window.ren = window.bh.render; window.ctx = st.ctx; window.S = st.S
