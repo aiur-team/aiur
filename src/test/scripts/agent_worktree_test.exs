@@ -269,6 +269,26 @@ defmodule Aiur.Scripts.AgentWorktreeTest do
     assert git!(repo, ["rev-parse", "--show-toplevel"]) == repo
   end
 
+  # #2741: a create holds the lock from before it registers the worktree until
+  # it is initialized. `git worktree prune` deletes a registration with no
+  # gitdir backlink yet, so prune must wait for that lock.
+  test "prune waits for a concurrent create instead of pruning its half-initialized worktree" do
+    {repo, _origin} = new_repo!()
+    lock = hold_create_lock!(repo, System.pid(), process_start(System.pid()))
+    initializing = Path.join(repo, ".git/worktrees/in-progress")
+    File.mkdir_p!(initializing)
+
+    task = Task.async(fn -> run_helper!(repo, ["prune", "--base", "main"]) end)
+
+    assert Task.yield(task, 1_000) == nil, "prune ran while a create held the lock"
+    assert File.dir?(initializing), "prune removed a worktree a concurrent create is still initializing"
+
+    File.rm_rf!(initializing)
+    File.rm_rf!(lock)
+    assert {_out, 0} = Task.await(task, 30_000)
+    refute File.dir?(lock), "prune must release the lock when it finishes"
+  end
+
   test "prune default scope leaves non-.worktrees worktrees alone and never the main checkout; --all reaches them" do
     {repo, _origin} = new_repo!()
     add_pr!(repo, 123)

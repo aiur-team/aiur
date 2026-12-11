@@ -53,6 +53,10 @@ defmodule Aiur.Opencode.ChatCompletions.TurnStream do
           opened_at: now_ms(),
           last_event_at: now_ms(),
           streamed?: false,
+          # Assistant text already streamed per message id (#2857).
+          # ponytail: per segment; a completion that lands in the segment after
+          # its deltas still renders whole. Hoist to the connection if seen.
+          assistant_text: %{},
           threshold_ms: StreamPolicy.segment_threshold_ms()
         }
 
@@ -189,6 +193,9 @@ defmodule Aiur.Opencode.ChatCompletions.TurnStream do
   # boundary or keep looping. Split from the receive loop for readability
   # (and credo's complexity budget).
   defp stream_event_then_continue(conn, identifier, parent_id, completion_id, last_role, seg, event) do
+    {event, assistant_text} = DeltaRenderer.track_stream(event, seg.assistant_text)
+    seg = %{seg | assistant_text: assistant_text}
+
     case DeltaRenderer.transcript_delta(event, last_role) do
       {:delta, delta, new_role} ->
         conn = Sse.chunk(conn, completion_id, delta, nil)

@@ -150,6 +150,9 @@ defmodule Aiur.Opencode.Slot.ServeLifecycleTest do
     failed_servers = Process.get(:failed_servers)
     assert length(failed_servers) == 3
     assert Enum.all?(failed_servers, &(not Process.alive?(&1)))
+    # #2861: the failed generation keeps no state, so termination cannot revoke
+    # its bridge token later; boot must revoke it itself.
+    assert :ets.match(TokenRegistry, {:"$1", {99, :_, :_, :_, :_}}) == []
   end
 
   # --- writers_for_base_url/2 ---

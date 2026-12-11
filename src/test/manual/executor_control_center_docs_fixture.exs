@@ -126,8 +126,10 @@ defmodule Aiur.Docs.ControlCenterFixture do
     configure_endpoint()
     configure_build_home()
     {:ok, _} = AiurWeb.Endpoint.start_link()
+    # Print the bound port: with AIUR_DOCS_PORT=0 the OS picks it at bind time, so no caller races a released port.
+    {:ok, {_ip, port}} = AiurWeb.Endpoint.server_info(:http)
 
-    IO.puts("Operator Control Center docs fixture ready at http://127.0.0.1:#{@port}")
+    IO.puts("Operator Control Center docs fixture ready at http://127.0.0.1:#{port}")
     Process.sleep(:infinity)
   end
 

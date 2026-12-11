@@ -373,7 +373,7 @@ defmodule Aiur.Claude.ReplAgentTest do
           process_group_fun: fn pid -> pid end,
           # The pane pid 5050 is a fixture, not a host process: answer every
           # host probe and signal for it here so cleanup never depends on, or
-          # touches, whatever host process owns that pid (#3097).
+          # touches, whatever host process owns that pid (#3097, #5227).
           group_alive_fun: fn 5050 -> false end,
           group_cleanup_fun: fn 5050, _identity, _pane_proven? -> {:ok, :gone} end,
           tree_kill_fun: fn 5050 -> :ok end,
