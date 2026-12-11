@@ -16,9 +16,12 @@ defmodule Aiur.Gateway.Placement do
 
   @spec plan(map(), String.t(), map(), Aiur.Issue.t(), keyword()) :: plan()
   def plan(observed, repo, self, issue, opts) do
-    case Capabilities.requirements(issue) do
-      [] -> :unchanged
-      requirements -> place_unassigned(observed, String.downcase(repo), self, issue, requirements, opts)
+    requirements = Capabilities.requirements(issue)
+
+    if requirements == [] and Keyword.get(opts, :placement_live_instances, []) == [] do
+      :unchanged
+    else
+      place_unassigned(observed, String.downcase(repo), self, issue, requirements, opts)
     end
   end
 
@@ -26,7 +29,7 @@ defmodule Aiur.Gateway.Placement do
     if Projection.gateway_labels(issue.labels) == [] and available_owner?(observed) do
       pick(repo, self, issue, requirements, opts)
     else
-      check_local(requirements, opts)
+      if requirements == [], do: :unchanged, else: check_local(requirements, opts)
     end
   end
 
@@ -58,15 +61,20 @@ defmodule Aiur.Gateway.Placement do
     case PlacementCache.facts(cache) do
       {:ok, facts} ->
         candidates = candidates(repo, self, issue, facts, opts)
-
-        case policy(cache, "rank", requirements, candidates) do
-          {:ok, "none"} -> {:hold, {:no_eligible_gateway, requirements}}
-          {:ok, result} -> selected(result, candidates, requirements, self)
-          other -> hold(other)
-        end
+        rank(cache, requirements, candidates, self)
 
       other ->
         hold(other)
+    end
+  end
+
+  defp rank(_cache, [], [_local], _self), do: :unchanged
+
+  defp rank(cache, requirements, candidates, self) do
+    case policy(cache, "rank", requirements, candidates) do
+      {:ok, "none"} -> {:hold, {:no_eligible_gateway, requirements}}
+      {:ok, result} -> selected(result, candidates, requirements, self)
+      other -> hold(other)
     end
   end
 
@@ -85,7 +93,8 @@ defmodule Aiur.Gateway.Placement do
     with [index, count] <- String.split(result, " "),
          {index, ""} when index >= 0 <- Integer.parse(index),
          %{} = target <- Enum.at(candidates, index) do
-      reason = "#{count} eligible; priority #{target.priority || "unset"}; #{target.slots} free slot(s); matches #{Enum.join(requirements, ", ")}"
+      matching = if requirements == [], do: "no capability requirements", else: "matches #{Enum.join(requirements, ", ")}"
+      reason = "#{count} eligible; priority #{target.priority || "unset"}; #{target.slots} free slot(s); #{matching}"
       target = Map.take(target, [:gateway_id, :gateway_label, :daemon_key])
       kind = if target.gateway_id == self.gateway_id, do: "dispatch", else: "transfer"
       actor = %{kind: "daemon", id: self.daemon_key}
