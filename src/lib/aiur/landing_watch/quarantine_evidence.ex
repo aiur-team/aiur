@@ -31,7 +31,7 @@ defmodule Aiur.LandingWatch.QuarantineEvidence do
       run_url: row["run_url"],
       at_ms: row["at_ms"],
       path: row["path"],
-      group_prs: row["group_prs"],
+      group_prs: row["queue_prs"] || row["group_prs"],
       checked_paths: row["checked_paths"] || []
     }
   end
