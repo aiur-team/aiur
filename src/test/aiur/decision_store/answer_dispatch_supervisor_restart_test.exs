@@ -3,6 +3,9 @@ Code.require_file("../../support/decision_store_case.ex", __DIR__)
 defmodule Aiur.DecisionStore.AnswerDispatchSupervisorRestartTest do
   use Aiur.DecisionStoreCase, async: false
 
+  alias Aiur.GitHub.CodeOwners
+  alias Aiur.TestSupport.OrchestratorGuard
+
   defp child_pid(supervisor, child_id) do
     supervisor
     |> Supervisor.which_children()
@@ -165,8 +168,8 @@ defmodule Aiur.DecisionStore.AnswerDispatchSupervisorRestartTest do
 
       # The reboot also restarts CodeOwners, whose fresh allowlist follows the
       # current config, not the suite baseline the guard compares against (#7802).
-      codeowners = %{allowlist: Aiur.GitHub.CodeOwners.snapshot(), codeowners: Aiur.GitHub.CodeOwners.codeowners_snapshot()}
-      on_exit(fn -> Aiur.TestSupport.OrchestratorGuard.restore_codeowners_state!(codeowners) end)
+      codeowners = %{allowlist: CodeOwners.snapshot(), codeowners: CodeOwners.codeowners_snapshot()}
+      on_exit(fn -> OrchestratorGuard.restore_codeowners_state!(codeowners) end)
 
       :ok = :sys.trace(root, true)
       Process.exit(earlier_sibling_pid, :kill)
