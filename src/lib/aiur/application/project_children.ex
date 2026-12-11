@@ -8,6 +8,7 @@ defmodule Aiur.Application.ProjectChildren do
   """
 
   alias Aiur.Application.WorkflowRequest
+  alias Aiur.Orchestrator.QueueShare, as: Share
   alias Aiur.TicketLedger.ReasonLabelRetirement
 
   @doc "Repository-scoped workers that projects mode starts in each project tree."
@@ -21,6 +22,7 @@ defmodule Aiur.Application.ProjectChildren do
       Aiur.Orchestrator.OperatorHoldSweep,
       Aiur.OverlapReviewer,
       Aiur.OverlapReviewer.Live,
+      Share,
       Aiur.Orchestrator,
       Aiur.AgentTriggers,
       Aiur.Retention.Runner,
@@ -87,6 +89,7 @@ defmodule Aiur.Application.ProjectChildren do
       Aiur.Orchestrator.OperatorHoldSweep,
       Aiur.OverlapReviewer,
       Aiur.OverlapReviewer.Live,
+      Share.child(Keyword.get(opts, :recording?, true)),
       {Aiur.Orchestrator, name: Aiur.Project.name(Aiur.Orchestrator, id), initial_poll?: Application.get_env(:aiur, :orchestrator_initial_poll?, true)},
       Aiur.LocalMergeQueue,
       Aiur.BuildQueue.child(Keyword.get(opts, :recording?, true)),

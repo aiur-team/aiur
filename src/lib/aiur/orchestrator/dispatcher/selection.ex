@@ -11,6 +11,7 @@ defmodule Aiur.Orchestrator.Dispatcher.Selection do
   alias Aiur.{Issue, Signal}
   alias Aiur.Orchestrator.{AuthorizationDecline, DependencyGate, DispatchBatch, DispatchCandidates, DispatchPolicy, MachineGrant, Slots, State, StatusReport, TrackerTasks}
   alias Aiur.Orchestrator.Dispatcher.{Candidates, Launch, RebaseRework}
+  alias Aiur.Orchestrator.QueueShare, as: Share
 
   @recent_selections 10
   @selection_failure_limit 3
@@ -186,6 +187,11 @@ defmodule Aiur.Orchestrator.Dispatcher.Selection do
     end
   end
 
+  # A normal share wait is not a failed worker start or a reason to cool down demand.
+  defp record_failed_selection(state, issue, reason, batch)
+       when reason in [:queue_share_full, :queue_share_group_full, :queue_share_yielded, :queue_share_broker_timeout],
+       do: {state, note_skip(batch, issue, reason)}
+
   defp record_failed_selection(state, issue, reason, batch) do
     if MapSet.member?(batch.failed, issue.id) do
       {state, note_skip(batch, issue, reason)}
@@ -260,22 +266,40 @@ defmodule Aiur.Orchestrator.Dispatcher.Selection do
         :shared_lease_unavailable,
         :shared_lease_held,
         :worker_capacity,
+        :queue_share_full,
+        :queue_share_group_full,
+        :queue_share_yielded,
+        :queue_share_broker_timeout,
         :instance_ownership_unavailable
       ]
 
   @doc "Obtains the machine grant and records the result of an automatic start."
   @spec start_with_grant(State.t(), Issue.t(), keyword(), (-> State.t())) :: State.t()
-  def start_with_grant(state, %Issue{id: id} = issue, opts, start) do
+  def start_with_grant(state, %Issue{} = issue, opts, start) do
+    case Share.acquire(issue, state) do
+      :ok -> start_with_machine_grant(state, issue, opts, start)
+      {:error, reason} -> Candidates.emit_dispatch_attempt_decline(state, issue, reason, false)
+    end
+  end
+
+  defp start_with_machine_grant(state, %Issue{id: id} = issue, opts, start) do
     ordered_locally? = Keyword.has_key?(opts, :dispatch_skips) or opts[:automatic_recovery] == true
 
     case MachineGrant.acquire(id, MachineGrant.feature(issue), ordered_locally?) do
       :ok ->
         case start.() do
-          %{running: %{^id => entry}} = next -> next |> note_rebase_start(entry, issue) |> record_start(issue, opts)
-          next -> next
+          %{running: %{^id => entry}} = next ->
+            next = next |> note_rebase_start(entry, issue) |> record_start(issue, opts)
+            :ok = Share.sync(next)
+            next
+
+          next ->
+            :ok = Share.sync(next)
+            next
         end
 
       {:error, reason} ->
+        :ok = Share.sync(state)
         Candidates.emit_dispatch_attempt_decline(state, issue, {:machine_grant, reason}, false)
     end
   end

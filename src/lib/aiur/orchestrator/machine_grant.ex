@@ -9,6 +9,7 @@ defmodule Aiur.Orchestrator.MachineGrant do
   alias Aiur.Config
   alias Aiur.Gateway.Capacity
   alias Aiur.Orchestrator.{ControlLifecycle, DispatchPolicy, Slots, State, TelemetryCohort}
+  alias Aiur.Orchestrator.QueueShare, as: Share
   alias Aiur.Project.Context
 
   @spec headroom() :: :infinity | non_neg_integer()
@@ -44,6 +45,8 @@ defmodule Aiur.Orchestrator.MachineGrant do
   """
   @spec report_demand(State.t(), [Aiur.Issue.t()]) :: State.t()
   def report_demand(%State{} = state, issues) do
+    state = Share.report(state, issues)
+
     with id when id != nil <- Context.current_id() do
       local_free = max(Slots.effective_concurrent_agent_limit(state) - Slots.used_slots(state), 0)
 
@@ -89,6 +92,8 @@ defmodule Aiur.Orchestrator.MachineGrant do
 
   @spec sync(State.t()) :: :ok
   def sync(%State{} = state) do
+    :ok = Share.sync(state)
+
     case Context.current_id() do
       nil -> :ok
       id -> Capacity.sync(id, holder_ids(state))
