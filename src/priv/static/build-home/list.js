@@ -204,8 +204,11 @@ function featureRowsHTML(sorted, epics, state, row, cells) {
 function renderListImpl() {
   const vp = ctx.vp, rows = () => [...vp.querySelectorAll('.lr[data-id]')], previous = rows();
   if (S.list === 'features') {
+    // A resize or live relayout re-renders the rows; keep keyboard focus on the same feature or epic row.
+    const held = vp.contains(document.activeElement) ? document.activeElement.closest('.fp-go') : null;
     ctx.L = null; ctx.content = null; ctx.R.clear(); ctx.cols = [];
     vp.innerHTML = listHTML(ctx.D, S, H, ctx.snap, nowMs());
+    if (held) [...vp.querySelectorAll('.fp-go')].find(el => el.dataset.feature === held.dataset.feature && el.dataset.epic === held.dataset.epic)?.focus({ preventScroll: true });
     bindOnce(vp); return;
   }
   const focused = document.activeElement?.closest?.('.lr[data-id]'), index = previous.indexOf(focused);

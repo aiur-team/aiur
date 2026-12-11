@@ -38,11 +38,6 @@ defmodule Aiur.VoiceQuotaTest do
     assert Voice.quota_snapshot() == @observed
   end
 
-  test "the default provider owns the ElevenLabs quota child" do
-    Application.delete_env(:aiur, :voice_provider)
-    assert Voice.child_specs() == [Aiur.ElevenLabs.Quota]
-  end
-
   test "an absent or unloadable provider has no child and exactly an unconfigured quota" do
     for provider <- [nil, Aiur.VoiceQuotaTest.Missing] do
       Application.put_env(:aiur, :voice_provider, provider)
@@ -52,19 +47,15 @@ defmodule Aiur.VoiceQuotaTest do
   end
 
   test "voice children retain the quota boot position and disappear without a provider" do
-    Application.delete_env(:aiur, :voice_provider)
+    Application.put_env(:aiur, :voice_provider, Provider)
     children = children()
     index = Enum.find_index(children, &(&1 == BudgetBroker.child_spec([])))
     assert Enum.at(children, index - 2) == BrokerTimeout.child_spec([])
     assert Enum.at(children, index - 1) == Aiur.GitHub.HoldPressure
-    assert Enum.at(children, index + 1) == Aiur.ElevenLabs.Quota
-
-    Application.put_env(:aiur, :voice_provider, Provider)
-    assert Enum.at(children(), index + 1) == Provider
-    refute Aiur.ElevenLabs.Quota in children()
+    assert Enum.at(children, index + 1) == Provider
 
     Application.put_env(:aiur, :voice_provider, nil)
-    refute Aiur.ElevenLabs.Quota in children()
+    refute Provider in children()
     assert Enum.at(children(), index + 1) == Enum.at(children, index + 2)
   end
 

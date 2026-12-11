@@ -71,12 +71,12 @@ for (const [width, height] of [[1440, 900], [390, 844]]) {
     await page.goto('/executor')
     await expect(page.locator('#executor-footer-panel')).toBeVisible()
     await expect(page.locator('#executor-footer-entries .aiur-chat__message').first()).toBeVisible()
-    const panel = await page.locator('#executor-footer-panel').boundingBox()
-    const rail = await page.locator('.executor-footer__rail').boundingBox()
-    const chat = await page.locator('.executor-footer__conversation').boundingBox()
+    // One frame for all boxes: the panel's open animation moves them between separate reads (#8951).
+    const { panel, rail, chat, compose } = await page.evaluate(() => Object.fromEntries(Object.entries({
+      panel: '#executor-footer-panel', rail: '.executor-footer__rail', chat: '.executor-footer__conversation', compose: '#conversation-compose'
+    }).map(([name, selector]) => [name, document.querySelector(selector).getBoundingClientRect().toJSON()])))
     if (width > 960) expect(chat.x).toBeGreaterThanOrEqual(rail.x + rail.width - 1)
     else expect(chat.y).toBeGreaterThanOrEqual(rail.y + rail.height - 1)
-    const compose = await page.locator('#conversation-compose').boundingBox()
     expect(compose.y + compose.height).toBeLessThanOrEqual(panel.y + panel.height + 1)
     const thread = page.locator('#executor-footer-entries')
     expect(await thread.evaluate((el) => getComputedStyle(el).overflowY)).toBe('auto')

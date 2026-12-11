@@ -28,7 +28,6 @@ defmodule Aiur.GitHub.BudgetBrokerTimeoutAttributionTest do
     """
 
     lock = Port.open({:spawn_executable, System.find_executable("python3")}, [:binary, :exit_status, args: ["-c", script, Path.join(root, "budget.sqlite3")]])
-    on_exit(fn -> if Port.info(lock), do: Port.close(lock) end)
 
     assert_receive {^lock, {:data, "locked\n"}}, 1_000
     assert :timeout = BudgetBroker.command(server, Budget.broker_path(), args, System.monotonic_time(:millisecond) + 50)

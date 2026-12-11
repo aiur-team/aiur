@@ -109,8 +109,12 @@ class Relay:
                 raise ValueError('invalid_line')
             if self.provider.returncode is not None:
                 raise ValueError('provider_exited')
-            self.provider.stdin.write(line.encode())
-            await self.provider.stdin.drain()
+            try:
+                self.provider.stdin.write(line.encode())
+                await self.provider.stdin.drain()
+            except (BrokenPipeError, ConnectionResetError):
+                # Exited but not yet reaped: keep the controller so the exit frame still reaches it.
+                raise ValueError('provider_exited')
         elif op == 'ack':
             offset = request['offset']
             if not self.valid_offset(offset) or offset > self.controller[1]:
