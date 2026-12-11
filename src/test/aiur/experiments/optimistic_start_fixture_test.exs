@@ -15,7 +15,7 @@ defmodule Aiur.Experiments.OptimisticStartFixtureTest do
     previous = Application.get_env(:aiur, :experiments_dir)
     Application.put_env(:aiur, :experiments_dir, root)
     {:ok, _apps} = Application.ensure_all_started(:phoenix_pubsub)
-    unless Process.whereis(Aiur.PubSub), do: start_supervised!({Phoenix.PubSub, name: Aiur.PubSub})
+    :ok = Aiur.TestSupport.ensure_pubsub_running()
     start_supervised!({Store, catalog_context: %{repo_path: @repo}})
 
     on_exit(fn ->
