@@ -2,9 +2,11 @@ import { test, expect } from '@playwright/test'
 import AxeBuilder from '@axe-core/playwright'
 import { readFile } from 'node:fs/promises'
 import { dashboardCredentials } from './support/layout-worker.mjs'
+import { exposeBuildHomeModules, buildHomeModulesReady } from './support/build-home-modules.mjs'
 
 test.use({ httpCredentials: dashboardCredentials, timezoneId: 'America/Los_Angeles', viewport: { width: 1440, height: 900 } })
 test.beforeEach(async ({ page }, info) => {
+  await exposeBuildHomeModules(page)
   // Mutation checks serve real production assets from an isolated worktree.
   const root = info.project.metadata.agentAssets
   if (root) for (const file of ['agents.js', 'cards.js', 'home.css']) await page.route('**/build-home/' + file, async route => route.fulfill({
@@ -14,12 +16,13 @@ test.beforeEach(async ({ page }, info) => {
 })
 async function open(page, dataset = 'unknowns') {
   await page.goto('/build-fixture/' + dataset)
+  await buildHomeModulesReady(page)
   await expect(page.locator('#bd-content')).toHaveCount(1)
-  await expect.poll(() => page.evaluate(async () => (await import('/build-home/history.js')).H.state)).toBe('idle')
+  await expect.poll(() => page.evaluate(() => window.bh.history.H.state)).toBe('idle')
 }
 async function draw(page, id, tier = 'full', width = 260) {
-  await page.evaluate(async ({ id, tier, width }) => {
-    const { ctx } = await import('/build-home/state.js'), { makeCard } = await import('/build-home/cards.js')
+  await page.evaluate(({ id, tier, width }) => {
+    const { ctx } = window.bh.state, { makeCard } = window.bh.cards
     document.querySelector('#agent-probe')?.remove()
     const det = ctx.L.det; ctx.L.det = tier
     const t = ctx.D.byId[id], el = makeCard({ t, sec: t.sec, h: 160 })
@@ -45,7 +48,7 @@ for (const tier of ['full', 'line', 'mini', 'bar']) test(`screen-reader state on
 })
 test('narrow state remains complete and known logo is decorative', async ({ page }) => {
   await open(page, 'live')
-  const id = await page.evaluate(async () => (await import('/build-home/state.js')).ctx.D.now.find(t => t.agent.state === 'retries').id)
+  const id = await page.evaluate(() => window.bh.state.ctx.D.now.find(t => t.agent.state === 'retries').id)
   const card = await draw(page, id, 'full', 140)
   await expect(card.locator('.sr-only')).toHaveText('Agent Kimi: Retries exhausted')
   await expect(card.locator('.bd-ag')).toHaveAttribute('aria-hidden', 'true')
@@ -83,10 +86,10 @@ test('unknown state and absent agent on every tier', async ({ page }) => {
 })
 test('offline age and unavailable ages', async ({ page }) => {
   await open(page, 'offline')
-  const id = await page.evaluate(async () => (await import('/build-home/state.js')).ctx.D.now[0].id)
+  const id = await page.evaluate(() => window.bh.state.ctx.D.now[0].id)
   await draw(page, id); await expect(page.locator('#agent-probe .sr-only')).toHaveText(/, as of 14:14$/)
-  expect(await page.evaluate(async () => {
-    const { agentText } = await import('/build-home/agents.js')
+  expect(await page.evaluate(() => {
+    const { agentText } = window.bh.agents
     const t = { sec: 'now', agent: { model: 'claude', state: 'active' } }
     const read = (daemon, agents = { state: 'ok' }) => agentText(t, { daemon, sources: { agents } })
     return [read({ state: 'offline', heartbeat_at: null }, { state: 'stale', observed_at: 1791407400000 }),
@@ -97,8 +100,8 @@ test('offline age and unavailable ages', async ({ page }) => {
 })
 test('pure helpers protect unknown keys and escape payload names', async ({ page }) => {
   await open(page)
-  expect(await page.evaluate(async () => {
-    const a = await import('/build-home/agents.js'), { UNKNOWN_STATE } = await import('/build-home/now-state.js')
+  expect(await page.evaluate(() => {
+    const a = window.bh.agents, { UNKNOWN_STATE } = window.bh.nowState
     const t = { sec: 'now', agent: { model: 'claude', name: 'a"b<i>', state: 'active' } }
     const slot = document.createElement('div'); slot.innerHTML = a.logoHTML(t, 'full')
     return { unknown: [null, 'zz', 'constructor', '__proto__'].map(state => a.rowState({ sec: 'now', agent: { state } }) === UNKNOWN_STATE),
@@ -112,8 +115,8 @@ test('pure helpers protect unknown keys and escape payload names', async ({ page
 })
 test('payload names reach rebuilt accessible cards through the store', async ({ page }) => {
   await open(page, 'live')
-  const id = await page.evaluate(async () => {
-    const { ctx } = await import('/build-home/state.js'), { acceptSnapshot } = await import('/build-home/store.js')
+  const id = await page.evaluate(() => {
+    const { ctx } = window.bh.state, { acceptSnapshot } = window.bh.store
     const snap = structuredClone(ctx.snap), t = snap.sections.now.find(t => t.agent.model === 'claude')
     t.agent.name = 'Claude Opus 4.1'
     if (acceptSnapshot(snap).error) throw new Error('snapshot rejected')
@@ -128,7 +131,7 @@ test('payload names reach rebuilt accessible cards through the store', async ({ 
 // These are regression guards for the existing design classes and animation cascade.
 for (const theme of ['dark', 'light']) test(`design indicator regression guard in ${theme}`, async ({ page }) => {
   await open(page, 'live'); await page.evaluate(theme => document.documentElement.dataset.theme = theme, theme)
-  const rows = await page.evaluate(async () => (await import('/build-home/state.js')).ctx.D.now.map(t => ({ id: t.id, state: t.agent.state, model: t.agent.model })))
+  const rows = await page.evaluate(() => window.bh.state.ctx.D.now.map(t => ({ id: t.id, state: t.agent.state, model: t.agent.model })))
   for (const row of rows) {
     const cls = row.state === 'active' ? 'active' : ['paused', 'parked', 'usage_limited', 'ci_wait'].includes(row.state) ? 'idle' : 'stuck'
     const card = await draw(page, row.id)
@@ -148,19 +151,19 @@ for (const theme of ['dark', 'light']) test(`design indicator regression guard i
 test('reduced motion regression guard', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' }); await open(page, 'live')
   await expect(page.locator('#build-root')).toHaveClass(/\brm\b/)
-  const id = await page.evaluate(async () => (await import('/build-home/state.js')).ctx.D.now.find(t => t.agent.state === 'active').id)
+  const id = await page.evaluate(() => window.bh.state.ctx.D.now.find(t => t.agent.state === 'active').id)
   const card = await draw(page, id)
   expect(await card.evaluate(el => ['.bd-glow', '.bd-ag'].map(sel => getComputedStyle(el.querySelector(sel)).animationName))).toEqual(['none', 'none'])
   expect(await card.locator('.bd-glow').evaluate(el => getComputedStyle(el).backgroundImage)).toBe('none')
 })
 test('state changes rebuild indicators without retained classes', async ({ page }) => {
   await open(page, 'live')
-  const id = await page.evaluate(async () => (await import('/build-home/state.js')).ctx.D.now.find(t => t.agent.state === 'active').id)
+  const id = await page.evaluate(() => window.bh.state.ctx.D.now.find(t => t.agent.state === 'active').id)
   const card = await draw(page, id)
   for (const [state, cls, text] of [['error', 'stuck', 'Error'], ['paused', 'idle', 'Paused']]) {
-    await page.evaluate(async ({ id, state }) => {
-      const { ctx } = await import('/build-home/state.js'), { applyDiff } = await import('/build-home/store.js')
-      const { refreshTicket } = await import('/build-home/cards.js'), el = document.querySelector('#agent-probe'), it = el._it
+    await page.evaluate(({ id, state }) => {
+      const { ctx } = window.bh.state, { applyDiff } = window.bh.store
+      const { refreshTicket } = window.bh.cards, el = document.querySelector('#agent-probe'), it = el._it
       const t = structuredClone(ctx.D.byId[id]); t.agent.state = state
       if (applyDiff({ now: ctx.snap.now, generation: ctx.snap.generation + 1, remove: [], upsert: [t], set: {} }).error) throw new Error('diff rejected')
       it.el = el; it.key = 'agent-probe'; it.y = 20; ctx.L.band.items = [it]; ctx.bandMap[it.key] = { x: 200, w: 260 }
@@ -175,8 +178,8 @@ test('state changes rebuild indicators without retained classes', async ({ page 
 // Relayout rebuilds a moved row; agent helpers must not carry now-state into history.
 test('history transition removes state and keeps the accessible identity', async ({ page }) => {
   await open(page, 'live')
-  const id = await page.evaluate(async () => {
-    const { ctx } = await import('/build-home/state.js'), { applyDiff } = await import('/build-home/store.js')
+  const id = await page.evaluate(() => {
+    const { ctx } = window.bh.state, { applyDiff } = window.bh.store
     const t = structuredClone(ctx.D.now[0]); t.sec = 'hist'; t.status = 'done'; t.end = ctx.snap.now; t.agent.state = null
     if (applyDiff({ now: ctx.snap.now, generation: ctx.snap.generation + 1, remove: [], upsert: [t], set: {} }).error) throw new Error('history diff rejected')
     return t.id
