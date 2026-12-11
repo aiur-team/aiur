@@ -21,7 +21,6 @@ test('fixture dataset stays scoped to its page during a competing switch', async
   })).toBe(true)
 
   await otherPage.goto('/build-fixture/live')
-
   await buildHomeModulesReady(otherPage)
   await expect.poll(() => otherPage.evaluate(() => window.bh.state.ctx.snap != null)).toBe(true)
   await otherPage.goto('/build-fixture/unknowns')
@@ -32,7 +31,6 @@ test('fixture dataset stays scoped to its page during a competing switch', async
   })).toBe(true)
 
   await densePage.goto('/build')
-
   await buildHomeModulesReady(densePage)
   await expect(densePage.locator('#bd-content')).toHaveCount(1)
   await expect.poll(() => densePage.evaluate(() => {
