@@ -1,6 +1,7 @@
 defmodule AiurWeb.Streamdeck.Deck.Chat do
   @moduledoc "Owner-process conversation tail, subscriptions and bounded refresh."
   import AiurWeb.Streamdeck.Deck.ChatOwner, only: [assign: 2]
+  require Logger
   alias Aiur.Conversation.History
   alias AiurWeb.Build.{ConversationEvents, ConversationPayload, ConversationSource, Payload}
   alias AiurWeb.Streamdeck.Deck.{ChatOwner, ChatPage}
@@ -70,7 +71,7 @@ defmodule AiurWeb.Streamdeck.Deck.Chat do
 
       read_update(socket, state)
     else
-      _ -> unavailable(socket)
+      error -> unavailable(socket, {:refresh, error})
     end
   end
 
@@ -86,7 +87,7 @@ defmodule AiurWeb.Streamdeck.Deck.Chat do
       last = view[:last] || if(reset?, do: nil, else: state.last)
       socket |> assign(deck_chat: %{state | last: last, latest: latest}) |> push_view(view, latest)
     else
-      _ -> unavailable(socket)
+      error -> unavailable(socket, {:read, error})
     end
   end
 
@@ -132,8 +133,10 @@ defmodule AiurWeb.Streamdeck.Deck.Chat do
     end
   end
 
-  defp unavailable(socket) do
+  defp unavailable(socket, reason) do
     state = socket.assigns.deck_chat
+    # Log the transition only; a failing source would otherwise repeat on every poll.
+    if socket.assigns[:deck_chat_view]["state"] != "unavailable", do: Logger.warning("streamdeck chat unavailable ticket=#{state.ref.id} reason=#{inspect(reason, limit: 20, printable_limit: 200)}")
     push_view(socket, %{state: :unavailable, observed_at: nil}, state.latest)
   end
 

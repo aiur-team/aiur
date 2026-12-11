@@ -167,7 +167,7 @@ defmodule AiurWeb.StreamdeckChannelChatTest do
     assert_reply(push(socket, "unfocus", %{}), :ok, %{"focused" => nil}, 2_000)
   end
 
-  test "source errors and invalid entries fail closed instead of exposing raw fields" do
+  test "source errors fail closed and an invalid entry becomes a placeholder instead of exposing raw fields" do
     handle = Notify.random_handle()
     agent = start_supervised!({Agent, fn -> {:error, :unavailable} end})
     source({Source, agent: agent, handle: handle, observer: self()})
@@ -177,7 +177,8 @@ defmodule AiurWeb.StreamdeckChannelChatTest do
     {:ok, clean} = view("message", "next")
     Agent.update(agent, fn _ -> {:ok, %{clean | entries: [%{id: "x", at: nil, k: "say", text: "message", raw: "secret"}]}} end)
     send(socket.channel_pid, {:live_conversation_changed, %{generation_handle: handle}})
-    assert_push("chat", %{"state" => "unavailable", "latest" => nil}, 1_000)
+    assert_push("chat", %{"state" => "live", "latest" => latest}, 1_000)
+    assert latest == %{"id" => "x", "k" => "sys", "at" => nil, "text" => "Entry unavailable"}
     assert_reply(push(socket, "unfocus", %{}), :ok, %{"focused" => nil})
   end
 
