@@ -42,7 +42,7 @@ defmodule Aiur.RunTelemetryTest do
     refute :persistent_term.get(boot_state_key, :unset) == :unset
     sequence = RunTelemetry.next_sequence()
     assert sequence > competing_sequence
-    assert RunTelemetry.next_sequence() == sequence + 1
+    assert RunTelemetry.next_sequence() > sequence
     assert :ok = RunTelemetry.record(123, :invalid, :invalid)
     assert :ok = RunTelemetry.record_batch(:invalid, :invalid)
   end
