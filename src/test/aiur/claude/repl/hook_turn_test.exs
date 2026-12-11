@@ -231,41 +231,42 @@ defmodule Aiur.Claude.Repl.HookTurnTest do
   } do
     identifier = "HT-RESET-#{System.unique_integer([:positive])}"
     session = hook_session(tmux, identifier)
+    # The test owns the clock, so scheduler load cannot expire the backstop (#6227).
+    {:ok, clock} = Agent.start_link(fn -> 0 end)
+    test_pid = self()
 
     task =
       Task.async(fn ->
-        # 200ms backstop — will expire but PostToolUse keeps resetting it
-        HookTurn.run(session, "work", poll_interval_ms: 10, turn_timeout_ms: 200)
+        HookTurn.run(session, "work",
+          poll_interval_ms: 10,
+          turn_timeout_ms: 200,
+          clock_ms: fn -> Agent.get(clock, & &1) end,
+          on_provider_delivery: &send(test_pid, {:provider_delivered, &1})
+        )
       end)
 
     expect_prompt_submit(tmux)
+    # The first liveness poll proves the loop set its deadline at clock 0 (200).
+    receive_barrier({:tmux_mock_out, "display-message" <> _})
+    respond(tmux, "4242\n")
 
-    # Dispatch heartbeats from a background task while the main process
-    # drains pane-alive polls. Without this split, the HookTurn loop is
-    # blocked in pane_alive? while the test sleeps — PostToolUse events
-    # accumulate in the mailbox but never reset the deadline before it
-    # expires, causing a spurious :turn_timeout.
-    heartbeater =
-      Task.async(fn ->
-        for _ <- 1..6 do
-          Process.sleep(50)
+    Agent.update(clock, fn _ -> 150 end)
+    dispatch_hook(identifier, %{"hook_event_name" => "PostToolUse", "tool_name" => "Read"})
+    await_provider_delivery(tmux)
 
-          dispatch_hook(identifier, %{
-            "hook_event_name" => "PostToolUse",
-            "tool_name" => "Read"
-          })
-        end
+    # Past the original 200 ms deadline; the PostToolUse moved it to at least 350.
+    Agent.update(clock, fn _ -> 300 end)
+    receive_barrier({:tmux_mock_out, "display-message" <> _})
+    respond(tmux, "4242\n")
 
-        dispatch_hook(identifier, %{
-          "hook_event_name" => "Stop",
-          "last_assistant_message" => "done",
-          "session_id" => "sess-reset"
-        })
-      end)
+    dispatch_hook(identifier, %{
+      "hook_event_name" => "Stop",
+      "last_assistant_message" => "done",
+      "session_id" => "sess-reset"
+    })
 
     assert {:ok, result} = drain_pane_pid(tmux, task)
     assert result.result == :completed
-    Task.await(heartbeater, 2_000)
   end
 
   test "Stop with a session id returns that raw id as thread_id", %{tmux: tmux} do
