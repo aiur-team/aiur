@@ -167,7 +167,8 @@ defmodule Aiur.OrchestratorStatusCliAgentsTest do
           | running: %{"issue-2895" => starting},
             retry_attempts: %{
               "issue-2896" => retry,
-              "issue-2897" => %{retry | identifier: "repo#2897", error: "startup failed: private-key-value"}
+              "issue-2897" => %{retry | identifier: "repo#2897", error: "startup failed: private-key-value"},
+              "issue-2898" => %{retry | identifier: "repo#2898", error: "no available orchestrator slots"}
             }
         }
       end)
@@ -180,6 +181,9 @@ defmodule Aiur.OrchestratorStatusCliAgentsTest do
       assert output =~ DateTime.to_iso8601(at)
       assert output =~ "#2897"
       refute output =~ "private-key-value"
+      assert [line_2898] = output |> String.split("\n") |> Enum.filter(&(&1 =~ "#2898"))
+      assert line_2898 =~ "(retrying: waiting for capacity: no available orchestrator slots"
+      refute line_2898 =~ "previous worker failure"
     end
 
     test "status and agents agree on the human wait for a decision and a rework ticket (#2698)",

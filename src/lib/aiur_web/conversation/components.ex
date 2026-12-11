@@ -24,6 +24,57 @@ defmodule AiurWeb.Conversation.Components do
   end
 
   attr(:entry, :map, required: true)
+  attr(:sessions, :list, default: [])
+  attr(:can_reveal, :boolean, default: false)
+  attr(:time_zone, :string, default: "Etc/UTC")
+  @doc "One Executor chat-pane entry: messages as aiur-chat bubbles, tool work as a quiet activity row."
+  @spec chat_entry(map()) :: Phoenix.LiveView.Rendered.t()
+  def chat_entry(assigns) do
+    assigns = assign(assigns, :role, chat_role(assigns.entry))
+
+    ~H"""
+    <p :for={session <- @sessions} :if={session.first_pos == @entry.pos} class="aiur-chat__message" data-role="system">
+      <span class="aiur-chat__text">Session {session.session_seq} · {EntryContent.session_reason(session.start_reason)}</span>
+    </p>
+    <article data-pos={@entry.pos} aria-label={"Entry #{@entry.pos}"}
+      class={if @role == "activity", do: "executor-chat__activity", else: "aiur-chat__message"} data-role={@role} data-kind={@entry.kind}>
+      <span :if={@role in ["agent", "operator"]}>
+        <span class="aiur-chat__author">{if @role == "agent", do: "Executor", else: "You"}</span>
+        <.chat_time at={Map.get(@entry, :occurred_at) || @entry.observed_at} time_zone={@time_zone} />
+      </span>
+      <span :if={Map.get(@entry, :redacted, false)} class="conversation-masked">masked</span>
+      <button :if={Map.get(@entry, :redacted, false) && @can_reveal} phx-click="reveal_entry" phx-value-pos={@entry.pos}>Show raw</button>
+      <p :if={@role == "operator"} class="aiur-chat__text">{@entry.body}</p>
+      <EntryContent.content :if={@role != "operator"} entry={@entry} />
+      <.truncation_marker :if={@entry.body_truncated} text={@entry.body} />
+      <.truncation_marker :if={@entry.output_truncated} text={@entry.output} />
+    </article>
+    """
+  end
+
+  defp chat_role(%{kind: "message", role: "agent"}), do: "agent"
+  defp chat_role(%{kind: "operator_message"}), do: "operator"
+  defp chat_role(%{kind: kind}) when kind in ["system", "gap"], do: "system"
+  defp chat_role(_entry), do: "activity"
+
+  defp chat_time(assigns) do
+    at = Presenter.age(assigns.at, DateTime.utc_now()).observed_at
+
+    local =
+      case at && DateTime.shift_zone(at, assigns.time_zone) do
+        {:ok, local} -> local
+        _ -> at
+      end
+
+    assigns = assign(assigns, at: at, local: local)
+
+    ~H"""
+    <time :if={@at} class="aiur-chat__time" datetime={DateTime.to_iso8601(@at)}>{Calendar.strftime(@local, "%H:%M")}</time>
+    <span :if={!@at} class="aiur-chat__time">time unknown</span>
+    """
+  end
+
+  attr(:entry, :map, required: true)
   @spec gap(map()) :: Phoenix.LiveView.Rendered.t()
   def gap(assigns), do: EntryContent.gap(assigns)
 
