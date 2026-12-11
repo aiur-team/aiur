@@ -1,7 +1,6 @@
 import { test, expect } from '@playwright/test'
 import { readFile } from 'node:fs/promises'
 import { dashboardCredentials } from './support/layout-worker.mjs'
-import { exposeBuildHomeModules, buildHomeModulesReady } from './support/build-home-modules.mjs'
 import { allowedEvents, runTarget } from '../scripts/build-home-perf-target.mjs'
 
 // Enforced build-home performance budgets (MP-E8-C12-T06). CI runners are shared and noisy,
@@ -30,7 +29,6 @@ async function open(browser, { perf = false, blockStorage = false } = {}) {
     if (blockStorage) Storage.prototype.getItem = () => { throw new DOMException('blocked', 'SecurityError') }
   }, { perf, blockStorage })
   const page = await context.newPage()
-  await exposeBuildHomeModules(page)
   const errors = []
   page.on('pageerror', error => errors.push(error))
   return { context, page, errors }
@@ -38,16 +36,15 @@ async function open(browser, { perf = false, blockStorage = false } = {}) {
 
 async function load(page, dataset, query = '') {
   await page.goto(`/build-fixture/${dataset}${query}`)
-  await buildHomeModulesReady(page)
-  await expect.poll(() => page.evaluate(() => window.bh.state.ctx.D?.now.length > 0), { timeout: 20_000 }).toBe(true)
+  await expect.poll(() => page.evaluate(async () => (await import('/build-home/state.js')).ctx.D?.now.length > 0), { timeout: 20_000 }).toBe(true)
   await expect(page.locator('#bd-content .bd-card').first()).toBeVisible()
 }
 
 const measures = page => page.evaluate(() => performance.getEntriesByType('measure').filter(m => m.name.startsWith('bd:')).map(m => m.name))
 
 async function cardCounts(page) {
-  return page.evaluate(() => {
-    const { ctx } = window.bh.state
+  return page.evaluate(async () => {
+    const { ctx } = await import('/build-home/state.js')
     return { rendered: ctx.R.size, fits: Math.ceil(ctx.vp.clientHeight / ctx.L.pitch) * Math.max(1, ctx.cols.length) }
   })
 }
@@ -57,7 +54,7 @@ test('P1 perf.js is off by default: no measures and timed() is the identity', as
   try {
     await load(page, 'live')
     expect(await measures(page)).toEqual([])
-    expect(await page.evaluate(() => { const { timed } = window.bh.perf; const fn = () => 1; return timed('x', fn) === fn })).toBe(true)
+    expect(await page.evaluate(async () => { const { timed } = await import('/build-home/perf.js'); const fn = () => 1; return timed('x', fn) === fn })).toBe(true)
   } finally { await context.close() }
 })
 
@@ -65,8 +62,8 @@ test('P2 perf.js records the hot path when the tab opts in', async ({ browser })
   const { context, page } = await open(browser, { perf: true })
   try {
     await load(page, 'live')
-    await page.evaluate(() => {
-      const { ctx } = window.bh.state
+    await page.evaluate(async () => {
+      const { ctx } = await import('/build-home/state.js')
       ctx.vp.scrollTop += 300; ctx.vp.dispatchEvent(new Event('scroll'))
     })
     const expected = ['bd:first-board', 'bd:relayout', 'bd:update', 'bd:drawEdges']
@@ -89,7 +86,7 @@ test('P4 every wrap is on the binding its callers use', async ({ browser }) => {
   try {
     await load(page, 'live')
     // Chain hover runs with dependency trees on, over a history card (band cards do not highlight chains).
-    await page.evaluate(() => { window.bh.state.S.trees = true })
+    await page.evaluate(async () => { (await import('/build-home/state.js')).S.trees = true })
     await page.locator('#bd-sec-hist .bd-card').first().hover()
     await page.setViewportSize({ width: 1100, height: 900 })
     await page.waitForTimeout(400) // the design's 220 ms column debounce
@@ -97,7 +94,7 @@ test('P4 every wrap is on the binding its callers use', async ({ browser }) => {
     await page.getByRole('tab', { name: 'List', exact: true }).click()
     await page.getByRole('tab', { name: 'Timeline', exact: true }).click()
     expect(await page.request.get('/build-control/diff?name=card-pct-null').then(r => r.status())).toBe(200)
-    await page.evaluate(async () => { const hist = window.bh.history; await hist.loadEarlier(1) })
+    await page.evaluate(async () => { const hist = await import('/build-home/history.js'); await hist.loadEarlier(1) })
     const expected = ['bd:chainOf', 'bd:applyCols', 'bd:renderList', 'bd:applyDiff', 'bd:mergeEarlier']
     await expect.poll(async () => { const names = new Set(await measures(page)); return expected.filter(name => !names.has(name)) }).toEqual([])
   } finally { await context.close() }
@@ -111,7 +108,7 @@ test('guard: B1 render window stays bounded at 10,000 tickets and 91 loaded days
     const band = await cardCounts(page)
     expect(band.rendered).toBeLessThanOrEqual(BUDGETS.cardsPerFit * band.fits)
     const loaded = await page.evaluate(async () => {
-      const { ctx, fx } = window.bh.state, hist = window.bh.history, { histDays } = window.bh.layout
+      const { ctx, fx } = await import('/build-home/state.js'), hist = await import('/build-home/history.js'), { histDays } = await import('/build-home/layout.js')
       await hist.ensureDays(91)
       ctx.vp.scrollTop = Math.floor(ctx.vp.scrollHeight / 3); fx.update()
       return histDays(ctx.D.hist).length
@@ -127,8 +124,8 @@ test('guard: B2 transcript DOM stays capped while paging a 5,000-entry log', asy
   const { context, page } = await open(browser, { perf: true })
   try {
     await load(page, 'scale10k')
-    await page.evaluate(id => {
-      const { ctx } = window.bh.state, { openModal } = window.bh.frame
+    await page.evaluate(async id => {
+      const { ctx } = await import('/build-home/state.js'), { openModal } = await import('/build-home/modal/frame.js')
       window.pages = 0; const push = ctx.push
       ctx.push = (event, payload) => push(event, payload).then(reply => { if (event === 'conversation-page' && payload.before) window.pages++; return reply })
       openModal(ctx.D.byId[id])
@@ -208,7 +205,7 @@ test('B5 modal open and close do not leak', async ({ browser }) => {
       return metrics.find(m => m.name === 'JSHeapUsedSize').value
     }
     const cycle = () => page.evaluate(async () => {
-      const { ctx } = window.bh.state, { openModal, closeModal } = window.bh.frame
+      const { ctx } = await import('/build-home/state.js'), { openModal, closeModal } = await import('/build-home/modal/frame.js')
       openModal(ctx.D.now[0])
       for (let i = 0; i < 100 && !document.querySelector('#cv-log [data-k]'); i++) await new Promise(resolve => setTimeout(resolve, 20))
       closeModal()
@@ -239,9 +236,9 @@ test('guard: B7 span 30 fills with one load-earlier request', async ({ browser }
     await page.evaluate(() => window.liveSocket.main.pushLinkPatch(new Event('click'), '/commands', null))
     await expect(page.locator('#build-root')).toHaveCount(0)
     await page.evaluate(() => { window.spanRequests = []; window.liveSocket.main.pushLinkPatch(new Event('click'), '/build?span=30', null) })
-    await expect.poll(() => page.evaluate(() => window.bh.state.S.span)).toBe(30)
-    await expect.poll(() => page.evaluate(() => {
-      const { ctx } = window.bh.state, { H } = window.bh.history, { histDays } = window.bh.layout
+    await expect.poll(() => page.evaluate(async () => (await import('/build-home/state.js')).S.span)).toBe(30)
+    await expect.poll(() => page.evaluate(async () => {
+      const { ctx } = await import('/build-home/state.js'), { H } = await import('/build-home/history.js'), { histDays } = await import('/build-home/layout.js')
       return !!ctx.D && H.state === 'idle' && histDays(ctx.D.hist).length >= 30
     }), { timeout: 20_000 }).toBe(true)
     const requests = await page.evaluate(() => window.spanRequests)

@@ -13,7 +13,7 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
   await page.goto('/build-fixture/live')
   await buildHomeModulesReady(page)
   await expect(page.locator('#build-root')).toHaveAttribute('data-build-generation', /\d+/, { timeout: 10000 })
-  await page.evaluate(() => { window.m = window.bh.state; window.bh.band })
+  await page.evaluate(() => { window.m = window.bh.state })
   await page.clock.runFor(2000)
   const bandTop = () => page.evaluate(() => Math.round(m.ctx.bandEl.getBoundingClientRect().top - m.ctx.vp.getBoundingClientRect().top))
 

@@ -13,7 +13,7 @@ async function open(page, viewport, view) {
   await page.goto('/build-fixture/live' + (view ? '?view=' + view : ''))
   await buildHomeModulesReady(page)
   await expect(page.locator('#build-root')).toHaveAttribute('data-build-generation', /\d+/, { timeout: 10000 })
-  await page.evaluate(() => { window.m = window.bh.state; window.bh.band })
+  await page.evaluate(() => { window.m = window.bh.state })
   await page.clock.runFor(2000)
 }
 

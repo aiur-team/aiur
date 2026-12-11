@@ -14,7 +14,7 @@ test('order header drops its shadow only while Live is docked at the top', async
   await page.goto('/build-fixture/live')
   await buildHomeModulesReady(page)
   await expect(page.locator('#build-root')).toHaveAttribute('data-build-generation', /\d+/, { timeout: 10000 })
-  await page.evaluate(() => { window.m = window.bh.state; window.bh.band })
+  await page.evaluate(() => { window.m = window.bh.state })
   await settle(page)
   const vp = page.locator('#bd-vp'), lanes = page.locator('#bd-lanes')
 
