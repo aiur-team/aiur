@@ -83,4 +83,51 @@ defmodule Aiur.Orchestrator.CiLifecycle.PhaseShadowPollTest do
     PhaseShadow.observe(state, [result], issues)
     assert_received {:phase_shadow, %{match?: false, persistent?: false}}
   end
+
+  test "a failed target fetch breaks mismatch persistence" do
+    assert_interruption(fn _issue -> [ci_issue_fetcher: fn _ -> {:error, :unavailable} end] end)
+  end
+
+  test "a budget-held poll breaks mismatch persistence" do
+    assert_interruption(fn issue ->
+      [ci_issue_fetcher: fn _ -> {:ok, [issue]} end, ci_batch_fetcher: fn _, _ -> {:error, {:aiur, :locally_held, :quota}} end]
+    end)
+  end
+
+  test "a failed CI poll breaks mismatch persistence" do
+    assert_interruption(fn issue ->
+      [ci_issue_fetcher: fn _ -> {:ok, [issue]} end, ci_poller: fn _, _ -> {:error, :unavailable} end]
+    end)
+  end
+
+  test "an unexpected CI result breaks mismatch persistence" do
+    assert_interruption(fn issue ->
+      [ci_issue_fetcher: fn _ -> {:ok, [issue]} end, ci_poller: fn _, _ -> :unexpected end]
+    end)
+  end
+
+  defp assert_interruption(options) do
+    issue = %Issue{id: "8626", identifier: "8626", state: "ci-wait", title: "Queued"}
+
+    result = %{
+      target: "8626",
+      decision: :passed,
+      head_sha: "h",
+      pr_number: 8626,
+      draft?: false,
+      mergeable: "MERGEABLE",
+      review_decision: "REVIEW_REQUIRED",
+      auto_merge_request: nil,
+      merge_queue_entry: nil
+    }
+
+    issues = %{"8626" => issue}
+
+    state = PhaseShadow.observe(empty_orchestrator_state(), [result], issues)
+    assert_received {:phase_shadow, %{match?: false, persistent?: false}}
+
+    state = CiLifecycle.poll_github_ci(state, options.(issue))
+    PhaseShadow.observe(state, [result], issues)
+    assert_received {:phase_shadow, %{match?: false, persistent?: false}}
+  end
 end
