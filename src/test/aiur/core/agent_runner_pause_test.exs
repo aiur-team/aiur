@@ -133,7 +133,8 @@ defmodule Aiur.Core.AgentRunnerPauseTest do
           )
         end)
 
-      assert_receive {:codex_worker_update, "issue-pause-resume", %{event: :session_started}}, 5_000
+      # Workspace provisioning precedes the turn and is not part of the pause deadline.
+      receive_barrier({:codex_worker_update, "issue-pause-resume", %{event: :session_started}})
 
       send(task.pid, {:pause_agent, 91})
 
