@@ -74,8 +74,10 @@ test('tool rows share one clipped result style beside the minimap in every theme
     await page.setViewportSize({ width, height: 900 })
     await page.locator('html').evaluate((html, selected) => { html.dataset.theme = selected }, theme)
     await scenario(page, 'kinds', { entries })
-    const rows = page.locator('#cv-log > .cv-tool-row')
+    // Rows sit in work-phase sections (#8261) and only the newest is open; open all so every row lays out.
+    const rows = page.locator('#cv-log > .cv-phase .cv-tool-row')
     await expect(rows).toHaveCount(entries.length)
+    await page.locator('#cv-log > .cv-phase').evaluateAll(sections => sections.forEach(section => { section.open = true }))
     const fontSizes = await page.locator('.cv-tool-summary').evaluateAll(items => [...new Set(items.map(item => getComputedStyle(item).fontSize))])
     expect(fontSizes).toHaveLength(1)
     expect(fontSizes[0]).toBe('11.52px')
