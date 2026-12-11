@@ -273,7 +273,7 @@ executor:
 
 # Build queue (GitHub only; defaults shown except opt-in set ordering).
 # build_queue:
-#   project_effort_weight: 1          # stored for future scheduling; no dispatch effect yet
+#   project_effort_weight: 1          # relative project weight on shared gateways
 #   set_order: ranked                  # opt in to set rank order; default none preserves ordinary dispatch
 #   max_active_sets: null              # unfinished started sets; held sets do not count
 #   spill_reserve_slots: 0             # leave slots free for the earliest unfinished set

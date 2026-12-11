@@ -8,11 +8,10 @@ defmodule Aiur.Gateway.Capacity do
   tick, which releases finished work. The broker monitors each holder process, so
   a crashed orchestrator returns its grants at once.
 
-  When a project reports its ready work (`report_demand/2`), `acquire/2` yields
-  to any higher-priority project that has ready work and room, using
-  `Aiur.Gateway.Allocation`: lower `projects[].priority` first, ties by repo id.
-  Priority only orders new starts; a running agent is never stopped. A project
-  that never reported (or whose report is older than two minutes) is treated as
+  When projects report ready work (`report_demand/2`), `acquire/2` shares slots
+  by their configured effort weights. Accumulated slot time selects between
+  projects, with priority breaking ties. A running agent is never stopped. A project
+  that never reported (or whose report is older than its freshness window) is treated as
   asking for just this one start, so it can never hold slots back from others.
 
   The ceiling is `--max-agents` when given, else `capacity.max_agents` in
@@ -61,15 +60,20 @@ defmodule Aiur.Gateway.Capacity do
   @spec sync(project_id(), Enumerable.t()) :: :ok
   def sync(project_id, issue_ids), do: call({:sync, project_id, MapSet.new(issue_ids), self()}, :ok)
 
+  @doc "Drops a stopped project's demand while its monitored holders finish releasing."
+  @spec forget_demand(project_id()) :: :ok
+  def forget_demand(project_id), do: call({:forget_demand, project_id}, :ok)
+
   @doc """
   Records how many tickets `project_id` could start now; refreshed each poll. `ready` is a
   count, or a map of feature slug (`:none` when unlabelled) to count; `feature_order` is the
   project's `build_order.feature_order`, which ranks its features after its own priority.
   """
-  @spec report_demand(project_id(), non_neg_integer() | %{(String.t() | :none) => non_neg_integer()}, [String.t()]) :: :ok
-  def report_demand(project_id, ready, feature_order \\ []) do
+  @spec report_demand(project_id(), non_neg_integer() | %{(String.t() | :none) => non_neg_integer()}, [String.t()], pos_integer(), boolean() | nil, pos_integer()) :: :ok
+  def report_demand(project_id, ready, feature_order \\ [], weight \\ 1, backlogged \\ nil, max_age_ms \\ @demand_ttl_ms) do
     by_feature = if is_map(ready), do: ready, else: %{none: ready}
-    call({:demand, project_id, by_feature, feature_order}, :ok)
+    backlogged = if is_nil(backlogged), do: Enum.any?(by_feature, fn {_feature, count} -> count > 0 end), else: backlogged
+    call({:demand, project_id, by_feature, feature_order, weight, backlogged, max_age_ms}, :ok)
   end
 
   @spec snapshot() :: %{ceiling: pos_integer() | nil, held: non_neg_integer(), projects: [map()]} | :unavailable
@@ -95,7 +99,23 @@ defmodule Aiur.Gateway.Capacity do
   def init(opts) do
     :ets.new(@table, [:named_table, :protected, read_concurrency: true])
     {ceiling, maxes, priorities} = limits(opts)
-    state = %{ceiling: ceiling, priorities: priorities, demands: %{}, projects: Map.new(maxes, fn {id, max} -> {id, %{max: max, holders: MapSet.new(), features: %{}, ref: nil}} end)}
+    clock = Keyword.get(opts, :clock, fn -> System.monotonic_time(:millisecond) end)
+    settings = Keyword.get(opts, :settings_fn, if(Keyword.has_key?(opts, :projects), do: nil, else: &Settings.get/0))
+
+    state = %{
+      ceiling: ceiling,
+      priorities: priorities,
+      demands: %{},
+      backlogs: %{},
+      weights: %{},
+      service: %{},
+      active: MapSet.new(),
+      clock: clock,
+      accounted_at: clock.(),
+      settings: settings,
+      projects: Map.new(maxes, fn {id, max} -> {id, %{max: max, holders: MapSet.new(), features: %{}, ref: nil}} end)
+    }
+
     publish(state)
     {:ok, state}
   end
@@ -113,7 +133,10 @@ defmodule Aiur.Gateway.Capacity do
   end
 
   @impl true
-  def handle_call({:acquire, id, issue_id, feature, pid, ordered_locally?}, _from, %{projects: projects} = state) do
+  def handle_call({:acquire, id, issue_id, feature, pid, ordered_locally?}, _from, state) do
+    state = state |> register(id) |> account() |> active(id)
+    projects = state.projects
+
     case projects do
       %{^id => project} ->
         case admit(state, id, project, issue_id, feature, ordered_locally?) do
@@ -130,7 +153,10 @@ defmodule Aiur.Gateway.Capacity do
     end
   end
 
-  def handle_call({:sync, id, issue_ids, pid}, _from, %{projects: projects} = state) do
+  def handle_call({:sync, id, issue_ids, pid}, _from, state) do
+    state = state |> register(id) |> account() |> active(nil)
+    projects = state.projects
+
     if Map.has_key?(projects, id) do
       state = update_in(state.projects[id].features, &Map.take(&1, MapSet.to_list(issue_ids)))
       {:reply, :ok, put_holders(state, id, issue_ids, pid)}
@@ -139,8 +165,22 @@ defmodule Aiur.Gateway.Capacity do
     end
   end
 
-  def handle_call({:demand, id, by_feature, order}, _from, state) do
-    {:reply, :ok, put_in(state.demands[id], {by_feature, order, System.monotonic_time(:millisecond)})}
+  def handle_call({:demand, id, by_feature, order, weight, backlogged, max_age_ms}, _from, state)
+      when is_integer(weight) and weight > 0 and is_boolean(backlogged) and is_integer(max_age_ms) and max_age_ms > 0 do
+    state = state |> register(id) |> account() |> active(nil)
+    previous_weight = Map.get(state.weights, id, 1)
+    changed = previous_weight != weight
+    state = if changed, do: put_in(state.service[id], div(Map.get(state.service, id, 0) * weight, previous_weight)), else: state
+    state = put_in(state.weights[id], weight)
+    state = put_in(state.demands[id], {by_feature, order, state.accounted_at, max_age_ms})
+    state = put_in(state.backlogs[id], {backlogged, state.accounted_at, max_age_ms})
+    {:reply, :ok, active(state, nil, if(changed, do: [id], else: []))}
+  end
+
+  def handle_call({:forget_demand, id}, _from, state) do
+    state = account(state)
+    state = %{state | demands: Map.delete(state.demands, id), backlogs: Map.delete(state.backlogs, id)}
+    {:reply, :ok, active(state, nil)}
   end
 
   def handle_call(:snapshot, _from, state) do
@@ -150,8 +190,11 @@ defmodule Aiur.Gateway.Capacity do
 
   @impl true
   def handle_info({:DOWN, ref, :process, _pid, _reason}, state) do
+    state = account(state)
+    stopped = for {id, project} <- state.projects, project.ref == ref, do: id
     projects = Map.new(state.projects, fn {id, p} -> {id, if(p.ref == ref, do: %{p | holders: MapSet.new(), features: %{}, ref: nil}, else: p)} end)
-    state = %{state | projects: projects}
+    state = %{state | projects: projects, demands: Map.drop(state.demands, stopped), backlogs: Map.drop(state.backlogs, stopped)}
+    state = active(state, nil)
     publish(state)
     {:noreply, state}
   end
@@ -165,14 +208,14 @@ defmodule Aiur.Gateway.Capacity do
     end
   end
 
-  # Would the priority walk give this ticket's group a new start? Other projects count
+  # Would weighted allocation give this ticket's group a new start? Other projects count
   # only by their fresh reported demand; this group counts at least this ask. Groups are
-  # (project, feature): projects by priority, then a project's features in its feature_order.
+  # (project, feature): priority and feature_order break ties within each share.
   # A caller that already ran ticket ordering can still yield to another
   # project. Its own feature groups must not veto the chosen ticket.
   defp priority_check(state, id, feature, ordered_locally?) do
-    now = System.monotonic_time(:millisecond)
-    fresh = for {p, {by_feature, _order, at}} <- state.demands, now - at <= @demand_ttl_ms, not ordered_locally? or p != id, do: {p, by_feature}
+    now = state.accounted_at
+    fresh = for {p, {by_feature, _order, at, max_age}} <- state.demands, Map.has_key?(state.projects, p), now - at <= max_age, not ordered_locally? or p != id, do: {p, by_feature}
 
     running = running_by_group(state)
     demands = demand_groups(fresh, id, feature)
@@ -180,7 +223,7 @@ defmodule Aiur.Gateway.Capacity do
     capacity = state.ceiling || Enum.sum(Map.values(running)) + Enum.sum(for {_, d} <- demands, do: d.ready)
     order = [Map.keys(running), Map.keys(demands)] |> Enum.concat() |> Enum.uniq() |> Enum.sort_by(&rank(state, &1))
 
-    if Allocation.allocate(capacity, demands, order, limits, running)[{id, feature}], do: :ok, else: {:error, :yielded}
+    if Allocation.allocate(capacity, demands, order, limits, running, state.weights, state.service)[{id, feature}], do: :ok, else: {:error, :yielded}
   end
 
   # ponytail: a holder adopted after a restart has no recorded feature and counts as :none.
@@ -202,10 +245,66 @@ defmodule Aiur.Gateway.Capacity do
   end
 
   defp rank(state, {p, feature}) do
-    order = with {_, o, _} <- state.demands[p], do: o
+    order = with {_, o, _, _} <- state.demands[p], do: o
     order = if is_list(order), do: order, else: []
     position = if feature == :none, do: :none, else: Enum.find_index(order, &(&1 == feature)) || length(order)
     {state.priorities[p] || :infinity, p, (position == :none && 1) || 0, if(is_integer(position), do: position, else: 0), to_string(feature)}
+  end
+
+  defp account(state) do
+    now = max(state.clock.(), state.accounted_at)
+    elapsed = now - state.accounted_at
+
+    service =
+      Enum.reduce(state.projects, state.service, fn {id, project}, acc ->
+        Map.update(acc, id, elapsed * MapSet.size(project.holders), &(&1 + elapsed * MapSet.size(project.holders)))
+      end)
+
+    %{state | service: service, accounted_at: now}
+  end
+
+  # A project added by gateway reload can report before the broker is restarted.
+  defp register(%{settings: nil} = state, _id), do: state
+
+  defp register(state, id) do
+    with {:ok, settings} <- state.settings.(),
+         entry when not is_nil(entry) <- Enum.find(settings.projects, &(String.downcase(&1.repo) == id)) do
+      project = Map.get(state.projects, id, %{max: nil, holders: MapSet.new(), features: %{}, ref: nil})
+      state = put_in(state.projects[id], %{project | max: entry.max_agents})
+      state = put_in(state.priorities[id], entry.priority)
+      publish(state)
+      state
+    else
+      _ -> state
+    end
+  end
+
+  defp active(state, extra, reset \\ []) do
+    # Past the capped freshness window, even a long-polling project stops competing until it reports again.
+    ids =
+      for {id, {backlogged, at, max_age}} <- state.backlogs,
+          state.accounted_at - at <= max_age,
+          backlogged,
+          Map.has_key?(state.projects, id),
+          do: id
+
+    ids = if Map.has_key?(state.projects, extra), do: [extra | ids], else: ids
+    active = MapSet.new(ids)
+    state = if MapSet.size(state.active) == 0 and MapSet.size(active) > 0, do: %{state | service: %{}}, else: state
+    reset = MapSet.union(MapSet.difference(active, state.active), MapSet.intersection(active, MapSet.new(reset)))
+    peers = MapSet.difference(active, reset)
+    service = Enum.reduce(reset, state.service, &normalize(&1, &2, peers, state.weights))
+    %{state | active: active, service: service}
+  end
+
+  defp normalize(id, service, peers, weights) do
+    best = Enum.reduce(peers, nil, fn peer, best -> if best == nil or lower_service?(peer, best, service, weights), do: peer, else: best end)
+    baseline = if best, do: div(Map.get(service, best, 0) * Map.get(weights, id, 1), Map.get(weights, best, 1)), else: 0
+    Map.put(service, id, max(Map.get(service, id, 0), baseline))
+  end
+
+  defp lower_service?(a, b, service, weights) do
+    Map.get(service, a, 0) * Map.get(weights, b, 1) < Map.get(service, b, 0) * Map.get(weights, a, 1)
   end
 
   defp put_holders(state, id, holders, pid) do

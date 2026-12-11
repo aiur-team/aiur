@@ -6,6 +6,9 @@
   shares agent slots; unused capacity flows to other ready work.
 - The scheduler assigns work to machines without per-machine percentages.
   Shares are separate from provider quotas, pressure thresholds and fast-lane caps.
+- A project competes only while its demand is fresh; the existing two-hour
+  freshness cap also applies when its polling interval is longer. This keeps
+  old demand from reserving idle capacity.
 - Ticket: #8050; placement: #8311. CPU cgroup weights follow slot shares.
 
 This is the record of product and direction decisions made by Kevin, the

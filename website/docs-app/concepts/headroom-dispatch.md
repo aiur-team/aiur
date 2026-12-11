@@ -279,14 +279,14 @@ A figure that is not known prints `unknown`, never `0`. The same data is `select
 
 ## Machine capacity across projects
 
-With `projects:` set, one broker shares slots by priority. A project yields a slot to any
-project with a lower `projects[].priority` number (ties by repo) that has ready work and room.
+With `projects:` set, one broker shares agent slots by each project's `build_queue.project_effort_weight`.
+Equal weights share equally; a weight of 7 versus 3 targets a 70/30 split over time. Priority breaks ties.
+When a project has no ready work, others can use its slots. Running agents are never stopped.
 
-The higher project fills to its maximum first. With no ready work, the others use every free slot.
-A running agent is never stopped: a project that becomes ready waits for the next slot to free.
+A project that has not reported ready work for two effective poll intervals (at least two minutes and at most two hours) counts as having none, so a hung
+project cannot hold slots back. A project polling less often than the two-hour cap competes only while its last report is fresh.
 
-A project that has not reported ready work in two minutes counts as having none, so a hung
-project cannot hold slots back. A start must also fit under `capacity.max_agents` (or
+A start must also fit under `capacity.max_agents` (or
 `--max-agents`) and its `projects[].max_agents`: the lowest wins. Unset means no machine cap.
 Slots return on the next poll tick, or at once if a project crashes.
 

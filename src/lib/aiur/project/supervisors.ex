@@ -12,6 +12,7 @@ defmodule Aiur.Project.Supervisors do
 
   require Logger
 
+  alias Aiur.Gateway.Capacity
   alias Aiur.Project
   alias Aiur.Project.{Registry, Watcher}
 
@@ -60,7 +61,9 @@ defmodule Aiur.Project.Supervisors do
         {:error, :not_found}
 
       pid ->
-        _ = DynamicSupervisor.terminate_child(__MODULE__, pid)
+        if DynamicSupervisor.terminate_child(__MODULE__, pid) == :ok and Process.whereis(Capacity),
+          do: Capacity.forget_demand(String.downcase(project_id))
+
         Project.Table.drop(String.downcase(project_id))
     end
   end

@@ -28,7 +28,7 @@ defmodule Aiur.Gateway.CapacityPriorityTest do
 
   defp granted(results), do: Enum.count(results, &(&1 == :ok))
 
-  test "saturated: A fills to its max before B, even when B asks first" do
+  test "saturated: equally weighted projects receive half each" do
     start()
     Capacity.report_demand("o/a", 10)
     Capacity.report_demand("o/b", 10)
@@ -36,8 +36,8 @@ defmodule Aiur.Gateway.CapacityPriorityTest do
     b = orchestrator("o/b", Enum.to_list(11..20))
     a = orchestrator("o/a", Enum.to_list(1..10))
 
-    assert granted(b) == 4
-    assert granted(a) == 8
+    assert granted(b) == 6
+    assert granted(a) == 6
     assert %{held: 12} = Capacity.snapshot()
   end
 
@@ -75,12 +75,12 @@ defmodule Aiur.Gateway.CapacityPriorityTest do
     assert orchestrator_feature("o/a", 2, "f2") == :ok
   end
 
-  test "a lower-priority project's listed feature does not outrank a higher project's unlabelled work" do
+  test "a lower-priority project can use its share alongside higher-priority work" do
     start(%{"o/a" => nil, "o/b" => 8})
     Capacity.report_demand("o/a", %{none: 12})
     Capacity.report_demand("o/b", %{"f1" => 12}, ["f1"])
 
-    assert orchestrator_feature("o/b", 1, "f1") == {:error, :yielded}
+    assert orchestrator_feature("o/b", 1, "f1") == :ok
   end
 
   defp orchestrator_feature(project, issue, feature) do
