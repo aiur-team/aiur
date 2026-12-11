@@ -267,8 +267,12 @@ test('performance regression guard: dense scroll stays bounded', async ({ page }
   })
   const ci = process.env.CI === 'true'
   const measured = await measureBrowserWork(page, { operation: 'bd-scroll-step', targetSelector: '#bd-content', warmups: 1, repetitions: ci ? 20 : 3 })
-  // CI uses p95 across 20 scrolls so one runner interruption cannot fail the cell; local checks every pass.
-  assertMeasurementBudget({ samples: measured.samples }, { maxLongTaskMs: 50, ...(ci ? { longTaskPercentile: 95 } : {}) })
+  // The Long Tasks API reports only tasks of 50ms or more, so the budget sits at its floor and runner stalls land on it (#6153).
+  // CI: the median step must stay under it (a slow render slows every step) and p95 gets a wider cap for stalls. Local checks every pass.
+  if (ci) {
+    assertMeasurementBudget({ samples: measured.samples }, { maxLongTaskMs: 50, longTaskPercentile: 50 })
+    assertMeasurementBudget({ samples: measured.samples }, { maxLongTaskMs: 100, longTaskPercentile: 95 })
+  } else assertMeasurementBudget({ samples: measured.samples }, { maxLongTaskMs: 50 })
   const measuredScrolls = await page.evaluate(() => window.__aiurDenseScrollPositions.slice(1))
   expect(measuredScrolls).toHaveLength(ci ? 20 : 3)
   expect(measuredScrolls.every(({ before, after }) => before !== after)).toBe(true)
@@ -280,6 +284,9 @@ test('performance regression guard: dense scroll stays bounded', async ({ page }
 })
 
 test('span URL pages before settling and paging state survives server patches', async ({ page }) => {
+  // The dataset lives in the LiveView session (#6974), so switch it with a real page load, not page.request.
+  await page.goto('/build-fixture/dense')
+  await expect(page.locator('#bd-content')).toHaveCount(1)
   await page.evaluate(() => {
     window.spanRequests = []
     const send = WebSocket.prototype.send
@@ -289,7 +296,6 @@ test('span URL pages before settling and paging state survives server patches', 
       return send.call(this, body)
     }
   })
-  await page.request.get('/build-fixture/dense')
   // Nested harness HTTP routes drop queries; mount with a real LiveView navigation.
   await page.evaluate(() => window.liveSocket.main.pushLinkPatch(new Event('click'), '/commands', null))
   await expect(page.locator('#build-root')).toHaveCount(0)
