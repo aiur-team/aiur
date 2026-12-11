@@ -113,28 +113,25 @@ defmodule Aiur.BuildOrder.Epics.Projection do
   end
 
   defp merge_derived(stored, features) do
-    owners = owners_by_lane(features)
-
-    derived =
-      features
-      |> imported()
-      |> Enum.sort()
-      |> Enum.reduce(%{}, fn slug, acc ->
-        case Map.get(features.features, slug) do
-          nil -> acc
-          feature -> Map.put(acc, slug, derive(slug, feature, owners))
-        end
-      end)
+    imported_features = for slug <- imported(features), feature = Map.get(features.features, slug), into: %{}, do: {slug, feature}
+    owners = owners_by_lane(features.owners, imported_features)
+    derived = Map.new(imported_features, fn {slug, feature} -> {slug, derive(slug, feature, owners)} end)
 
     Map.merge(derived, stored.epics, fn _slug, derivation, record -> %{record | lanes: derivation.lanes} end)
   end
 
   defp imported(features), do: Map.get(features, :imported, MapSet.new())
 
-  defp owners_by_lane(features) do
-    features.owners
-    |> Enum.reduce(%{}, fn {number, owner}, acc -> Map.update(acc, owner.epic, [number], &[number | &1]) end)
-    |> Map.new(fn {key, numbers} -> {key, Enum.sort(numbers)} end)
+  defp owners_by_lane(owners, imported_features) do
+    lanes = for {_slug, feature} <- imported_features, lane <- feature.epics, into: %{}, do: {lane.key, []}
+
+    if map_size(lanes) == 0 do
+      lanes
+    else
+      owners
+      |> Enum.reduce(lanes, fn {number, owner}, acc -> Map.replace_lazy(acc, owner.epic, &[number | &1]) end)
+      |> Map.new(fn {key, numbers} -> {key, Enum.sort(numbers)} end)
+    end
   end
 
   defp derive(slug, feature, owners) do

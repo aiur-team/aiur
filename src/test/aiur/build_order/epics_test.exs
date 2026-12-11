@@ -5,6 +5,7 @@ defmodule Aiur.BuildOrder.EpicsTest do
   """
   use ExUnit.Case, async: false
 
+  alias Aiur.BuildOrder.Epics.Projection
   alias Aiur.BuildOrder.Features
   alias Aiur.Journal, as: AppendJournal
 
@@ -49,6 +50,19 @@ defmodule Aiur.BuildOrder.EpicsTest do
     assert {:ok, _} = Features.epic_add("combat", ["khala-srv"], meta)
     assert {:error, {:feature_in_epic, "khala-srv", "combat"}} = Features.epic_add("infra", ["khala-srv"], meta)
     assert {:ok, %{features: []}} = Features.epic("infra", server: c.pid)
+  end
+
+  test "stored epics skip the membership scan when there are no imported lanes" do
+    stored = %{epics: %{"combat" => %{slug: "combat", root: nil, created_at: @now}}}
+    projection = %{features: %{"regular" => %{epics: [%{key: "regular-lane"}]}}, owners: %{}}
+    crowded = %{projection | owners: Map.new(1..10_000, &{&1, %{feature: "regular", epic: "regular-lane"}})}
+
+    {expected, empty_work} = projection_work(stored, projection)
+    {actual, crowded_work} = projection_work(stored, crowded)
+
+    assert actual == expected
+    # A reductions margin keeps the assertion independent of wall clock and VM scheduling.
+    assert crowded_work < empty_work + 1_000
   end
 
   test "an older build replaying only features.ndjson keeps every feature and member", c do
@@ -97,6 +111,13 @@ defmodule Aiur.BuildOrder.EpicsTest do
     assert {:ok, snapshot} = Features.snapshot(server: pid)
     assert Map.has_key?(snapshot.features, "combat")
     assert snapshot.epic_health.failure == :epics_corrupt
+  end
+
+  defp projection_work(stored, projection) do
+    {:reductions, before} = Process.info(self(), :reductions)
+    rows = Projection.epics(stored, projection)
+    {:reductions, after_read} = Process.info(self(), :reductions)
+    {rows, after_read - before}
   end
 
   defp meta(pid), do: [server: pid, source: "cli:executor", actor: "executor"]
