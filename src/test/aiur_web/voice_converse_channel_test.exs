@@ -56,7 +56,7 @@ defmodule AiurWeb.VoiceConverseChannelTest do
   test "joined clients receive durable transcripts, assistant text and split audio", ctx do
     start_core(ctx)
     assert {:ok, %{conversation_id: id}, joined} = subscribe_and_join(client(), "voice:converse", payload())
-    # These pushes follow transcript fsyncs, which can exceed the 100 ms assert_receive default on a busy disk (#8842).
+    # These pushes follow transcript fsyncs, which can exceed the default 100 ms receive timeout on a busy disk (#8842).
     assert_push("state", %{"state" => "connecting"}, 2_000)
     assert_push("state", %{"state" => "listening"}, 2_000)
     provider = provider(ctx.name, id)
