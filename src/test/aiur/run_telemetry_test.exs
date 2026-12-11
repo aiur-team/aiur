@@ -30,12 +30,19 @@ defmodule Aiur.RunTelemetryTest do
 
   test "boot state initializes lazily and invalid facade inputs remain no-ops" do
     boot_state_key = {RunTelemetry, :boot_state}
+    original_state = :persistent_term.get(boot_state_key, :unset)
+    on_exit(fn -> restore_persistent_term(boot_state_key, original_state) end)
     :persistent_term.erase(boot_state_key)
-    on_exit(&RunTelemetry.start_boot/0)
 
     assert is_binary(RunTelemetry.boot_id())
     assert %DateTime{} = RunTelemetry.boot_started_at()
-    assert RunTelemetry.next_sequence() == 1
+    assert :persistent_term.get(boot_state_key, :unset) == :unset
+
+    competing_sequence = Task.async(&RunTelemetry.next_sequence/0) |> Task.await()
+    refute :persistent_term.get(boot_state_key, :unset) == :unset
+    sequence = RunTelemetry.next_sequence()
+    assert sequence > competing_sequence
+    assert RunTelemetry.next_sequence() > sequence
     assert :ok = RunTelemetry.record(123, :invalid, :invalid)
     assert :ok = RunTelemetry.record_batch(:invalid, :invalid)
   end
