@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test'
 import { dashboardCredentials } from './support/layout-worker.mjs'
+import { exposeBuildHomeModules, buildHomeModulesReady } from './support/build-home-modules.mjs'
 
 test.use({ httpCredentials: dashboardCredentials, timezoneId: 'America/Los_Angeles', viewport: { width: 1440, height: 900 } })
 
@@ -9,9 +10,11 @@ async function settle(page) { for (let i = 0; i < 64; i++) await page.clock.runF
 test('order header drops its shadow only while Live is docked at the top', async ({ page }) => {
   page.on('pageerror', error => { throw error })
   await page.clock.install({ time: 1791407999000 }); await page.clock.pauseAt(1791408000000)
+  await exposeBuildHomeModules(page)
   await page.goto('/build-fixture/live')
+  await buildHomeModulesReady(page)
   await expect(page.locator('#build-root')).toHaveAttribute('data-build-generation', /\d+/, { timeout: 10000 })
-  await page.evaluate(async () => { window.m = await import('/build-home/state.js'); await import('/build-home/band.js') })
+  await page.evaluate(() => { window.m = window.bh.state })
   await settle(page)
   const vp = page.locator('#bd-vp'), lanes = page.locator('#bd-lanes')
 
