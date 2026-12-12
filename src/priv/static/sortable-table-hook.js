@@ -87,6 +87,19 @@
     return row.id || row.dataset.sortId || null;
   }
 
+  function reorderRows(body, ordered, anchor) {
+    var sorted = new Set(ordered);
+    var first = Array.from(body.rows).filter(function (row) { return !sorted.has(row); });
+    var next = null;
+
+    // Moving the expanded row detaches its form and cancels in-flight typing
+    // or clicks. Move the surrounding rows instead.
+    first.concat(ordered).reverse().forEach(function (row) {
+      if (row !== anchor && row.nextElementSibling !== next) body.insertBefore(row, next);
+      next = row;
+    });
+  }
+
   window.AiurSortableTableHook = {
     mounted: function () {
       this.tableKey = this.el.dataset.sortTable;
@@ -222,13 +235,13 @@
         if (rows.every(function (row, index) { return row === records[index].row; })) return;
 
         var details = detailRows(body);
-        var fragment = document.createDocumentFragment();
-        records.forEach(function (record) {
-          fragment.appendChild(record.row);
+        var ordered = records.flatMap(function (record) {
           var detail = details.get(record.row.id);
-          if (detail) fragment.appendChild(detail);
+          return detail ? [record.row, detail] : [record.row];
         });
-        body.appendChild(fragment);
+        var focused = document.activeElement?.closest("tr");
+        var anchor = ordered.includes(focused) ? focused : details.values().next().value;
+        reorderRows(body, ordered, anchor);
       });
     }
   };

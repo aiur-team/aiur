@@ -143,6 +143,39 @@ test('a history row expands in place and reports the recorded decision honestly'
   await expect(page.locator(answeredPanel)).toHaveCount(0)
 })
 
+test('sorting keeps an expanded history detail focused and next to its row', async ({ page }) => {
+  await openCommands(page)
+  await page.locator(`${answeredRow} button.history-row-toggle`).click()
+
+  const detail = page.locator('#decision-detail-answered-command')
+  await expect(detail).toBeFocused()
+
+  const rows = page.locator('#command-history-rows > tr')
+  const rowOrder = () => rows.evaluateAll(elements => elements.map(row => row.id))
+  await expect.poll(rowOrder).toEqual([
+    'history-answered-command', 'history-detail-history-answered-command', 'history-expired-command', 'history-deferred-command'
+  ])
+
+  // Apply a client sort without taking focus away from the open detail.
+  const sort = page.locator('#command-history-table [data-sort-key="command"]')
+  await sort.evaluate(header => {
+    header.closest('table').setAttribute('data-sort-client-only', '')
+    header.click()
+  })
+  await expect(sort).toHaveAttribute('aria-sort', 'descending')
+  await expect.poll(rowOrder).toEqual([
+    'history-answered-command', 'history-detail-history-answered-command', 'history-deferred-command', 'history-expired-command'
+  ])
+  await expect(detail).toBeFocused()
+
+  await sort.evaluate(header => header.click())
+  await expect(sort).toHaveAttribute('aria-sort', 'ascending')
+  await expect.poll(rowOrder).toEqual([
+    'history-expired-command', 'history-deferred-command', 'history-answered-command', 'history-detail-history-answered-command'
+  ])
+  await expect(detail).toBeFocused()
+})
+
 // Enter and Space are asserted from a freshly loaded page each time. Opening a
 // row moves focus into the panel, so reusing one page would mean wrestling
 // focus back from the app between presses and asserting a race, not a keymap.
