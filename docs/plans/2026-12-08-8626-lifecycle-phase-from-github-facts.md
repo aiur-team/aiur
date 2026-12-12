@@ -97,6 +97,9 @@ to need C3's reader, so it now ships inside C3.
 
 Prerequisite for C1's exit and everything after: `tracker.github.status_labels`
 enabled on PC (asked of the Executor, decision `dec_37cb48e7abfe5c61`).
+On 2026-12-12 that decision was still open and no open issue had a
+`status:*` label, so C1's week of data had not started. C3, C4 and D wait
+for it.
 C1's shadow covers only `ci-wait` and `human-review` tickets, the two states
 the CI poll fetches today. `rework` and `merging` get no mismatch data until
 C3 widens the poll set. C3's own rollout (reader flag on PC first, then the
