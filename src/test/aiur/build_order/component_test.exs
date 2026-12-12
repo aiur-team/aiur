@@ -239,6 +239,13 @@ defmodule Aiur.BuildOrder.ComponentTest do
   test "future regression guard: full application child specs retain their order and options" do
     {early, final} = Enum.split_while(@foreground, &(&1 != AiurWeb.DashboardAuth.ChallengeStore))
     assert {:ok, voice_config} = Aiur.VoiceConversation.config()
+    specs = Aiur.Application.child_specs(@opts)
+
+    assert %{start: {Aiur.Gateway.Capacity, :start_link, [share_opts]}} =
+             Enum.find(specs, &match?(%{id: Aiur.Orchestrator.QueueShare}, &1))
+
+    peer_refresh = Keyword.fetch!(share_opts, :peer_refresh)
+    assert is_function(peer_refresh, 0)
 
     # Start this independent observer before the dashboard and optional
     # backfill/Executor tails, whose final child positions are pinned.
@@ -284,13 +291,23 @@ defmodule Aiur.BuildOrder.ComponentTest do
 
     expected =
       Enum.flat_map(expected, fn
-        :voice_children -> Aiur.Voice.child_specs()
-        :reason_label_retirement -> [ReasonLabelRetirement.primary_child(&Aiur.OpenTicketSource.subscribe/0, &Aiur.OpenTicketSource.snapshot/0)]
-        Aiur.BuildOrder.Estimates -> [Fence, fence_socket, Aiur.BuildOrder.Estimates]
-        child -> [child]
+        :voice_children ->
+          Aiur.Voice.child_specs()
+
+        :reason_label_retirement ->
+          [ReasonLabelRetirement.primary_child(&Aiur.OpenTicketSource.subscribe/0, &Aiur.OpenTicketSource.snapshot/0)]
+
+        Aiur.BuildOrder.Estimates ->
+          [Fence, fence_socket, Aiur.BuildOrder.Estimates]
+
+        %{id: Aiur.Orchestrator.QueueShare, start: {module, :start_link, [opts]}} = child ->
+          [%{child | start: {module, :start_link, [opts ++ [peer_refresh: peer_refresh]]}}]
+
+        child ->
+          [child]
       end)
 
-    assert Aiur.Application.child_specs(@opts) == expected
+    assert specs == expected
 
     without_dashboard =
       expected
