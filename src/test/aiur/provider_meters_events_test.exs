@@ -9,18 +9,21 @@ defmodule Aiur.ProviderMeters.EventsTest do
     :ok
   end
 
+  # The fan-out topic is shared with every test that drives a real projection,
+  # so negative assertions match only this test's own unique generation.
   test "an observation reaches both the generation-scoped and the fan-out topic" do
-    :ok = Events.subscribe(:codex, :app_server, "gen-1")
+    generation = unique_generation()
+    :ok = Events.subscribe(:codex, :app_server, generation)
     :ok = Events.subscribe_observed()
 
-    snapshot = snapshot("gen-1")
+    snapshot = snapshot(generation)
     :ok = Events.broadcast(snapshot)
 
     # Both subscriptions are held by this process, so a correct broadcast
     # delivers exactly twice — once per topic.
     assert_receive {:provider_meter_changed, ^snapshot}, 1000
     assert_receive {:provider_meter_changed, ^snapshot}, 1000
-    refute_receive {:provider_meter_changed, _other}, 50
+    refute_receive {:provider_meter_changed, %{provider_account_generation: ^generation}}, 50
   end
 
   # The point of the fan-out topic: a listener that holds no binding, and so
@@ -47,20 +50,21 @@ defmodule Aiur.ProviderMeters.EventsTest do
   end
 
   test "a generation-scoped subscriber only sees its own generation" do
-    :ok = Events.subscribe(:codex, :app_server, "gen-mine")
+    :ok = Events.subscribe(:codex, :app_server, unique_generation())
 
-    :ok = Events.broadcast(snapshot("gen-theirs"))
+    :ok = Events.broadcast(snapshot(unique_generation()))
 
     refute_receive {:provider_meter_changed, _snapshot}, 50
   end
 
   test "broadcast_from excludes the publishing projection from both topics" do
-    :ok = Events.subscribe(:codex, :app_server, "gen-1")
+    generation = unique_generation()
+    :ok = Events.subscribe(:codex, :app_server, generation)
     :ok = Events.subscribe_observed()
 
-    :ok = Events.broadcast_from(self(), snapshot("gen-1"))
+    :ok = Events.broadcast_from(self(), snapshot(generation))
 
-    refute_receive {:provider_meter_changed, _snapshot}, 50
+    refute_receive {:provider_meter_changed, %{provider_account_generation: ^generation}}, 50
   end
 
   test "topics are distinct and stable" do
@@ -68,6 +72,8 @@ defmodule Aiur.ProviderMeters.EventsTest do
     assert Events.fanout_topic() == "provider_meters:observed"
     refute Events.fanout_topic() == Events.topic(:codex, :app_server, "gen-1")
   end
+
+  defp unique_generation, do: "gen-test-#{System.unique_integer([:positive])}"
 
   defp snapshot(generation) do
     %ProviderMeterSnapshot{

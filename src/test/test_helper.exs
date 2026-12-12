@@ -1,6 +1,12 @@
 Code.require_file("support/test_environment.ex", __DIR__)
 Aiur.TestEnvironment.clear_inherited!()
 
+# Ubuntu's tmux 3.4 server makes a blocking D-Bus call to the user's systemd for
+# every new pane, so a slow user bus stalls every test tmux server (#7282). A
+# missing bus socket makes that call fail at once; unset, sd-bus would still
+# fall back to $XDG_RUNTIME_DIR/bus.
+System.put_env("DBUS_SESSION_BUS_ADDRESS", "unix:path=/nonexistent/aiur-test-no-session-bus")
+
 # Phoenix.PubSub instances can run independently of the Aiur application, but
 # its adapter relies on the dependency application's local process registry.
 {:ok, _started} = Application.ensure_all_started(:phoenix_pubsub)
@@ -54,10 +60,10 @@ manual_sandbox_reset_exclude =
 # check against the live provider — never a gate, because a gate that needs the
 # internet and someone's API key fails for reasons that have nothing to do with
 # the change under test. Run one with `mix test --only external`.
-quarantine_path = Path.join(__DIR__, "quarantine.txt")
+quarantine_path = Path.join(__DIR__, "quarantine.d")
 
 quarantine_entries =
-  case Aiur.TestQuarantine.read(quarantine_path) do
+  case Aiur.TestQuarantine.read_dir(quarantine_path) do
     {:ok, entries} -> entries
     {:error, reason} -> raise "invalid test quarantine list #{quarantine_path}: #{inspect(reason)}"
   end
@@ -186,6 +192,7 @@ Code.put_compiler_option(:no_warn_undefined, [])
 Aiur.TestSupport.EndpointStubs.init!()
 Aiur.TestSupport.LifecycleLeakGuard.start!()
 Aiur.TestSupport.LifecycleLeakGuard.install_late_log_handler!()
+Aiur.TestSupport.CrashReportLog.install(System.get_env("AIUR_TEST_CRASH_LOG"))
 
 # Keep plain ExUnit.Case modules and between-case application timers from
 # publishing Orchestrator poll state or alerts into the suite-wide ledger.

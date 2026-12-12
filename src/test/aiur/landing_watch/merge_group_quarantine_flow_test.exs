@@ -33,6 +33,28 @@ defmodule Aiur.LandingWatch.MergeGroupQuarantineFlowTest do
     assert candidate.observations |> Enum.map(& &1.pr) |> Enum.sort() == [4995, 5108]
   end
 
+  # #6359: PR 6294 sat ahead of each failing group; the branch names showed only the PR behind it.
+  test "failures in groups that all carry one PR queued ahead are not quarantined as a flake", %{journal: journal} do
+    runs = [group_run(39_136_853_814, "pr-4995-aaa", 30), group_run(39_139_000_001, "pr-5108-bbb", 10)]
+
+    read = fn
+      "/compare/main...group-head-" <> id, _opts ->
+        own = if id == "39136853814", do: 4995, else: 5108
+        {:ok, %{"commits" => [%{"commit" => %{"message" => "Add catalog topics (#6294)\n\nbody (#1)"}}, %{"commit" => %{"message" => "Own change (##{own})"}}]}}
+
+      path, _opts ->
+        flunk("unexpected read #{path}")
+    end
+
+    opts = journal |> opts(self()) |> Keyword.put(:actions_read_fun, read)
+
+    assert :ok = MergeGroupQuarantine.process_completed(runs, [], "main", opts)
+    refute_received {:flake_ticket, _, _}
+    refute_received {:quarantine_pr, _, _}
+    assert {:ok, rows} = Journal.failure_observations(opts)
+    assert rows |> Enum.map(& &1["queue_prs"]) |> Enum.sort() == [[4995, 6294], [5108, 6294]]
+  end
+
   test "a touched merge-group failure reaches neither Detector.repeated nor the quarantined-run reader", %{journal: journal} do
     runs = [group_run(39_136_853_814, "pr-4995-aaa", 30), group_run(39_139_000_001, "pr-5108-bbb", 10)]
     opts = opts(journal, self()) |> Keyword.put(:changed_paths_fun, fn _pr, _opts -> {:ok, [@reaper_path]} end)

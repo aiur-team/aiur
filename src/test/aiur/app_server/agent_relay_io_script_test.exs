@@ -6,6 +6,6 @@ defmodule Aiur.AppServer.AgentRelayIOScriptTest do
     script = Path.expand("../../priv/agent_relay_io_test.py", __DIR__)
     {output, status} = System.cmd("python3", [script, "-v"], stderr_to_stdout: true)
     assert status == 0, output
-    assert output =~ "Ran 3 tests"
+    assert output =~ "Ran 4 tests"
   end
 end

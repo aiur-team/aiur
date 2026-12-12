@@ -5,7 +5,6 @@ defmodule Aiur.Muse.SteerFallbackTest do
 
   setup do
     port = Port.open({:spawn_executable, System.find_executable("cat")}, [:binary, {:line, 65_536}])
-    on_exit(fn -> if Port.info(port), do: Port.close(port) end)
     %{session: %{port: port, thread_id: "session", gateway: make_ref()}}
   end
 

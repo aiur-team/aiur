@@ -134,10 +134,13 @@ test('CSS contains every token once in each of the three theme blocks', () => {
   assert.deepEqual(breakpoints, { shell: 960, features2: 720, features1: 440 });
 });
 
-test('token inventory includes every explicit color and non-color token in the plan', () => {
-  const plan = fs.readFileSync(new URL('../../../docs/aiur-style/plan.md', import.meta.url), 'utf8');
+test('token inventory includes every explicit color and non-color token in the tokens doc', () => {
+  const plan = fs.readFileSync(new URL('../docs/tokens.md', import.meta.url), 'utf8');
   const colorSection = plan.split('### 7.1')[1].split('### 7.2')[0];
-  for (const match of colorSection.matchAll(/\| `--aiur-(color-[\w-]+)` \| `([^`]+)` \| `([^`]+)`/g)) {
+  const rows = [...colorSection.matchAll(/\| `--aiur-(color-[\w-]+)` \| `([^`]+)` \| `([^`]+)`/g)];
+  // An archived index keeps the 7.1 heading but no table, so require the rows.
+  assert.ok(rows.length > 0, `expected the 7.1 colour table, found ${rows.length} rows`);
+  for (const match of rows) {
     const name = match[1].replace('color-', 'color.');
     assert.equal(tokens.light[name], match[2], name);
     assert.equal(tokens.dark[name], match[3], name);

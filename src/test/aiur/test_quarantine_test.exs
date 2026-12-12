@@ -37,14 +37,36 @@ defmodule Aiur.TestQuarantineTest do
              TestQuarantine.parse("*\tkeeps the exact name\t#42\t2026-12-31\n")
   end
 
-  test "the checked-in quarantine list parses with sorted rows, owner tickets and expiries" do
+  @tag :tmp_dir
+  test "a quarantine directory reads one file per ticket and rejects a row filed under another ticket", %{tmp_dir: dir} do
+    File.write!(Path.join(dir, "42.txt"), "Aiur.ATest\talpha\t#42\t2026-12-31\nAiur.ATest\tbeta\t#42\t2026-12-31\n")
+    File.write!(Path.join(dir, "7.txt"), "# comment\nAiur.ZTest\t*\t7\t2026-12-31\n")
+    File.write!(Path.join(dir, "README.md"), "not a row\n")
+
+    assert {:ok, entries} = TestQuarantine.read_dir(dir)
+    assert Enum.map(entries, &{&1.module, &1.name, &1.ticket}) == [{"Aiur.ATest", "alpha", "#42"}, {"Aiur.ATest", "beta", "#42"}, {"Aiur.ZTest", "*", "7"}]
+    assert {:ok, []} = TestQuarantine.read_dir(Path.join(dir, "missing"))
+
+    File.write!(Path.join(dir, "8.txt"), "Aiur.BTest\tgamma\t#9\t2026-12-31\n")
+    assert {:error, {:ticket_does_not_match_file, path}} = TestQuarantine.read_dir(dir)
+    assert Path.basename(path) == "8.txt"
+
+    File.write!(Path.join(dir, "8.txt"), "Aiur.BTest\tgamma\n")
+    assert {:error, {_path, {:invalid_quarantine_entry, 1}}} = TestQuarantine.read_dir(dir)
+  end
+
+  test "the checked-in quarantine directory parses with sorted rows per file, owner tickets and expiries" do
     test_root = Path.join(File.cwd!(), "test")
-    path = Path.join(test_root, "quarantine.txt")
-    assert {:ok, entries} = TestQuarantine.read(path)
+    assert {:ok, entries} = TestQuarantine.read_dir(Path.join(test_root, "quarantine.d"))
 
     identities = Enum.map(entries, &TestQuarantine.sort_key/1)
-    assert identities == Enum.sort(identities)
     assert length(identities) == length(Enum.uniq(identities))
+
+    for {_ticket, rows} <- Enum.group_by(entries, & &1.ticket) do
+      keys = Enum.map(rows, &TestQuarantine.sort_key/1)
+      assert keys == Enum.sort(keys)
+    end
+
     assert Enum.all?(entries, &(&1.ticket =~ ~r/^#?[1-9][0-9]*$/))
     assert Enum.all?(entries, &match?(%Date{}, &1.expires))
 
@@ -97,8 +119,8 @@ defmodule Aiur.TestQuarantineTest do
   end
 
   test "test helper wires parsed quarantine rows into ExUnit exclusions" do
-    path = Path.join([File.cwd!(), "test", "quarantine.txt"])
-    assert {:ok, entries} = TestQuarantine.read(path)
+    path = Path.join([File.cwd!(), "test", "quarantine.d"])
+    assert {:ok, entries} = TestQuarantine.read_dir(path)
     configured_exclusions = ExUnit.configuration()[:exclude]
 
     assert Enum.all?(TestQuarantine.filters(entries), &(&1 in configured_exclusions))

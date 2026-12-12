@@ -11,25 +11,26 @@ defmodule Aiur.Capabilities.GraphProjectionCapabilityTest do
     tasks = start_supervised!({Task.Supervisor, []})
 
     projection =
-      start_supervised!(
-        {GraphProjection,
-         [
-           name: nil,
-           task_supervisor: tasks,
-           authority_snapshot: fn -> Agent.get(authority, & &1) end,
-           configuration_subscriber: fn _ -> :ok end,
-           reconciliation_fun: fn _ -> :ok end,
-           catalog_reader: fn _ ->
-             send(parent, {:catalog_reader_started, self()})
+      start_supervised!({GraphProjection,
+       [
+         name: nil,
+         task_supervisor: tasks,
+         authority_snapshot: fn -> Agent.get(authority, & &1) end,
+         configuration_subscriber: fn _ -> :ok end,
+         # Global resource and delivery-mode broadcasts from async tests would re-read the changed authority (#4540).
+         resource_subscription: fn _ -> :ok end,
+         mode_events_subscriber: fn -> :ok end,
+         reconciliation_fun: fn _ -> :ok end,
+         catalog_reader: fn _ ->
+           send(parent, {:catalog_reader_started, self()})
 
-             receive do
-               :finish -> {:error, :test_finished}
-             end
-           end,
-           clock_ms: fn -> 0 end,
-           after_broadcast: fn event -> send(parent, {:capability_projection_event, event}) end
-         ]}
-      )
+           receive do
+             :finish -> {:error, :test_finished}
+           end
+         end,
+         clock_ms: fn -> 0 end,
+         after_broadcast: fn event -> send(parent, {:capability_projection_event, event}) end
+       ]})
 
     receive_barrier({:catalog_reader_started, reader})
     before = :sys.get_state(projection)
