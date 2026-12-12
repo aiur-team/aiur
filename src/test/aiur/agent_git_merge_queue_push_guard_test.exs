@@ -2,7 +2,7 @@ defmodule Aiur.AgentGitMergeQueuePushGuardTest do
   use ExUnit.Case, async: true
   @moduletag :tmp_dir
 
-  alias Aiur.AgentGitHubGuard
+  alias Aiur.{AgentGitHubGuard, TestGit}
 
   setup %{tmp_dir: root} do
     workspace = Path.join(root, "4200")
@@ -11,7 +11,7 @@ defmodule Aiur.AgentGitMergeQueuePushGuardTest do
     bin = AgentGitHubGuard.bin_dir(workspace)
     # Inside an agent workspace PATH resolves `git` to the guard itself; a fake
     # that execs the guard recurses without end (it took the host down once).
-    real_git = System.get_env("AIUR_REAL_GIT") || System.find_executable("git")
+    real_git = TestGit.executable()
     refute real_git =~ ".aiur-runtime/bin", "resolved the agent git guard instead of the real git"
 
     # Stands in for the governed gh: answers queue GraphQL and ticket-label REST reads.
@@ -33,35 +33,39 @@ defmodule Aiur.AgentGitMergeQueuePushGuardTest do
     File.chmod!(fake_git, 0o755)
 
     for args <- [["init", "--quiet", "-b", "aiur/4200-x"], ["remote", "add", "origin", "https://github.com/owner/repo.git"]] do
-      assert {_, 0} = System.cmd(real_git, ["-C", workspace | args], stderr_to_stdout: true)
+      assert {_, 0} = TestGit.cmd(["-C", workspace | args])
     end
 
     assert {_, 0} =
-             System.cmd(real_git, ["-C", workspace, "-c", "user.name=Agent Test", "-c", "user.email=test@example.com", "commit", "--allow-empty", "--quiet", "-m", "initial"], stderr_to_stdout: true)
+             TestGit.cmd(["-C", workspace, "-c", "user.name=Agent Test", "-c", "user.email=test@example.com", "commit", "--allow-empty", "--quiet", "-m", "initial"])
 
     {:ok, workspace: workspace, git: Path.join(bin, "git"), fake_git: fake_git}
   end
 
-  defp push(context, state, args \\ ["origin", "HEAD"], ticket_state \\ "agent:in-progress", detached \\ false, labels \\ nil) do
-    detached_flag = if detached, do: "--detached", else: ""
-    labels = labels || "priority:2 " <> ticket_state
-    if detached, do: System.cmd(context.fake_git, ["-C", context.workspace, "checkout", "--detach"], stderr_to_stdout: true)
+  defp push(context, state, args \\ ["origin", "HEAD"], ticket_state \\ "agent:in-progress", labels \\ nil) do
+    run_guard(context, ["push" | args], [
+      {"AIUR_GITHUB_REPO", "owner/repo"},
+      {"AIUR_AGENT_WORKSPACE", context.workspace},
+      {"FAKE_QUEUE_STATE", state},
+      {"FAKE_TICKET_LABELS", labels || "priority:2 " <> ticket_state}
+    ])
+  end
 
-    result =
-      System.cmd(context.git, ["-C", context.workspace, "push" | args],
-        env: [
-          {"AIUR_REAL_GIT", context.fake_git},
-          {"AIUR_GITHUB_REPO", "owner/repo"},
-          {"AIUR_AGENT_WORKSPACE", context.workspace},
-          {"FAKE_QUEUE_STATE", state},
-          {"FAKE_TICKET_LABELS", labels},
-          {"FAKE_TICKET_STATE", ticket_state}
-        ],
-        stderr_to_stdout: true
-      )
-
-    if detached_flag != "", do: System.cmd(context.fake_git, ["-C", context.workspace, "checkout", "aiur/4200-x"], stderr_to_stdout: true)
-    result
+  defp run_guard(context, args, env) do
+    # The wrapper itself runs git reads before reaching the fake push. Keep
+    # them independent of Git configuration and credentials on the runner.
+    System.cmd(context.git, ["-C", context.workspace | args],
+      env:
+        TestGit.isolated_env() ++
+          [
+            {"AIUR_REAL_GIT", context.fake_git},
+            {"AIUR_OWNERSHIP_FENCE_SOCKET", nil},
+            {"AIUR_GITHUB_CREDENTIAL_FILE", nil},
+            {"GH_TOKEN", nil},
+            {"GITHUB_TOKEN", nil}
+          ] ++ env,
+      stderr_to_stdout: true
+    )
   end
 
   test "refuses a push to a pull request that is in the merge queue", context do
@@ -73,13 +77,10 @@ defmodule Aiur.AgentGitMergeQueuePushGuardTest do
   end
 
   test "refuses a local base merge on an approved queued PR before moving HEAD", context do
-    assert {_, 0} = System.cmd(context.fake_git, ["-C", context.workspace, "branch", "main"])
+    assert {_, 0} = TestGit.cmd(["-C", context.workspace, "branch", "main"])
 
     merge = fn queue_state ->
-      System.cmd(context.git, ["-C", context.workspace, "merge", "--no-edit", "main"],
-        env: [{"AIUR_BASE_BRANCH", "main"}, {"AIUR_REAL_GIT", context.fake_git}, {"FAKE_QUEUE_STATE", queue_state}],
-        stderr_to_stdout: true
-      )
+      run_guard(context, ["merge", "--no-edit", "main"], [{"AIUR_BASE_BRANCH", "main"}, {"FAKE_QUEUE_STATE", queue_state}])
     end
 
     assert {output, 64} = merge.("true MERGEABLE APPROVED")
@@ -104,7 +105,7 @@ defmodule Aiur.AgentGitMergeQueuePushGuardTest do
     for state <- ["agent:human-review", "agent:ci-wait"] do
       for label_order <- [:priority_first, :state_first] do
         ticket_labels = if label_order == :priority_first, do: "priority:2 " <> state, else: state <> " priority:2"
-        assert {output, 64} = push(context, "false MERGEABLE APPROVED", ["origin", "HEAD"], state, false, ticket_labels)
+        assert {output, 64} = push(context, "false MERGEABLE APPROVED", ["origin", "HEAD"], state, ticket_labels)
         assert output =~ "if GitHub reports the PR CONFLICTING or a reviewer asked for integration"
         assert output =~ "first move the ticket to agent:in-progress"
         refute output =~ "PUSHED"
@@ -115,7 +116,10 @@ defmodule Aiur.AgentGitMergeQueuePushGuardTest do
   end
 
   test "refuses detached pushes to a branch ref after handoff", context do
-    assert {output, 64} = push(context, "false MERGEABLE APPROVED", ["origin", "HEAD:refs/heads/aiur/4200-x"], "agent:human-review", true)
+    assert {_, 0} = TestGit.cmd(["-C", context.workspace, "checkout", "--detach"])
+    assert {"", 1} = TestGit.cmd(["-C", context.workspace, "symbolic-ref", "--quiet", "HEAD"])
+
+    assert {output, 64} = push(context, "false MERGEABLE APPROVED", ["origin", "HEAD:refs/heads/aiur/4200-x"], "agent:human-review")
     assert output =~ "ticket #4200 is handed off"
     refute output =~ "PUSHED"
   end
