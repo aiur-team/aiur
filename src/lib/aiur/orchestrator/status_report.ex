@@ -261,6 +261,7 @@ defmodule Aiur.Orchestrator.StatusReport do
       :waiting_for_human_episodes
     ])
     |> then(&struct!(State, &1))
+    |> Map.put(:tracker_tasks, Map.new(for {ref, %{key: {:rework_claim, _} = key}} <- state.tracker_tasks, do: {ref, %{key: key}}))
     |> SnapshotStore.without_issue_descriptions()
     |> Map.put(:ci_lifecycle, snapshot_ci_lifecycle(state, identifiers))
     |> Map.put(:control_lifecycle, snapshot_control_lifecycle(state))

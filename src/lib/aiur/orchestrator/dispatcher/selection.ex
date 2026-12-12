@@ -27,7 +27,24 @@ defmodule Aiur.Orchestrator.Dispatcher.Selection do
 
     held_reasons = for issue <- held, do: {issue, Map.get(state.dispatch_declines, issue.id, :dependency)}
     skipped = Map.new(held_reasons ++ deferred, fn {issue, reason} -> {issue.id, {issue, reason}} end)
-    batch = %{active: active, terminal: terminal, initial?: state.initial_dispatch_cycle == true, index: 0, skipped: skipped, retry: [], failed: MapSet.new()}
+
+    batch = %{
+      active: active,
+      terminal: terminal,
+      initial?: state.initial_dispatch_cycle == true,
+      index: 0,
+      skipped: skipped,
+      retry: [],
+      failed: MapSet.new(),
+      population: Enum.reject(issues, &cooling_down?(state, &1)),
+      ordered: candidates,
+      excluded: MapSet.new(),
+      share_retried: MapSet.new(),
+      recounted?: false,
+      generation: state.dispatch_cycle_started_at_ms,
+      cycles: state.poll_cycles_completed
+    }
+
     choose_in_order(state, candidates, opts, batch)
   end
 
@@ -100,12 +117,32 @@ defmodule Aiur.Orchestrator.Dispatcher.Selection do
   defp choose_in_order(%State{} = state, _issues, opts, _batch) when effective_paused?(state),
     do: DispatchBatch.finish(state, opts, nil)
 
-  defp choose_in_order(state, [], opts, _batch), do: DispatchBatch.finish(state, opts, nil)
+  defp choose_in_order(state, [], opts, batch), do: finish_or_retry_shares(state, opts, batch)
 
   defp choose_in_order(state, [issue | rest] = remaining, opts, batch) do
     DispatchBatch.advance(state, remaining, opts, fn -> choose_ready_issue(state, issue, rest, opts, batch) end, fn current, resume_opts ->
       choose_in_order(current, remaining, resume_opts, batch)
     end)
+  end
+
+  defp finish_or_retry_shares(state, opts, %{recounted?: false, excluded: excluded} = batch) do
+    if MapSet.size(excluded) > 0 and same_cycle?(state, batch) do
+      population = Enum.reject(batch.population, &MapSet.member?(excluded, &1.id))
+      yielded = Enum.filter(batch.ordered, &match?({_, :queue_share_yielded}, batch.skipped[&1.id]))
+      ids = MapSet.new(yielded, & &1.id)
+      Share.report(state, population, Keyword.put(opts, :share_recount_ids, ids))
+      batch = %{batch | recounted?: true, share_retried: ids, retry: Enum.reject(batch.retry, &MapSet.member?(ids, &1.id))}
+      choose_in_order(state, yielded, opts, batch)
+    else
+      DispatchBatch.finish(state, opts, nil)
+    end
+  end
+
+  defp finish_or_retry_shares(state, opts, _batch), do: DispatchBatch.finish(state, opts, nil)
+
+  defp same_cycle?(state, batch) do
+    (state.poll_cycles_completed == batch.cycles and state.dispatch_cycle_started_at_ms == batch.generation) or
+      (state.poll_cycles_completed == batch.cycles + 1 and is_nil(state.dispatch_cycle_started_at_ms))
   end
 
   defp choose_ready_issue(state, issue, rest, opts, batch) do
@@ -193,6 +230,8 @@ defmodule Aiur.Orchestrator.Dispatcher.Selection do
        do: {state, note_skip(batch, issue, reason)}
 
   defp record_failed_selection(state, issue, reason, batch) do
+    batch = if locally_ineligible?(reason), do: %{batch | excluded: MapSet.put(batch.excluded, issue.id)}, else: batch
+
     if MapSet.member?(batch.failed, issue.id) do
       {state, note_skip(batch, issue, reason)}
     else
@@ -208,6 +247,10 @@ defmodule Aiur.Orchestrator.Dispatcher.Selection do
       {state, note_skip(batch, issue, skip)}
     end
   end
+
+  defp locally_ineligible?(reason) when reason in [:instance_not_owner, :ownership_not_owner], do: true
+  defp locally_ineligible?({:placement, {reason, _}}) when reason in [:requirements_not_met, :no_eligible_gateway], do: true
+  defp locally_ineligible?(_reason), do: false
 
   defp selection_input(issue), do: {issue.state, Enum.sort(issue.labels)}
 
@@ -240,7 +283,8 @@ defmodule Aiur.Orchestrator.Dispatcher.Selection do
   defp note_skip(batch, issue, :already_running), do: %{batch | skipped: Map.delete(batch.skipped, issue.id)}
 
   defp note_skip(batch, issue, reason) do
-    retry = if retry_next_slot?(reason), do: [issue | batch.retry], else: batch.retry
+    retried = reason == :queue_share_yielded and MapSet.member?(batch.share_retried, issue.id)
+    retry = if retry_next_slot?(reason) and not retried, do: [issue | batch.retry], else: batch.retry
     %{batch | skipped: put_skip(batch.skipped, issue, reason), retry: retry}
   end
 
@@ -276,7 +320,7 @@ defmodule Aiur.Orchestrator.Dispatcher.Selection do
   @doc "Obtains the machine grant and records the result of an automatic start."
   @spec start_with_grant(State.t(), Issue.t(), keyword(), (-> State.t())) :: State.t()
   def start_with_grant(state, %Issue{} = issue, opts, start) do
-    case Share.acquire(issue, state) do
+    case Share.acquire(issue, state, opts) do
       :ok -> start_with_machine_grant(state, issue, opts, start)
       {:error, reason} -> Candidates.emit_dispatch_attempt_decline(state, issue, reason, false)
     end

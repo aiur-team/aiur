@@ -4,7 +4,7 @@ defmodule Aiur.Orchestrator.ReworkDispatchClaim do
   require Logger
 
   alias Aiur.{Issue, Orchestrator.State}
-  alias Aiur.Orchestrator.{DispatchPolicy, RetryEngine, TicketTransition, TrackerTasks}
+  alias Aiur.Orchestrator.{DispatchPolicy, RetryEngine, StatusReport, TicketTransition, TrackerTasks}
   alias Aiur.Orchestrator.RetryEngine.PollFailure
 
   @spec dispatch(
@@ -28,18 +28,28 @@ defmodule Aiur.Orchestrator.ReworkDispatchClaim do
     expected_input = input_fun.(claimed, issue.id)
     issue_key = to_string(issue.id || issue.identifier)
 
-    TrackerTasks.run(
-      claimed,
-      {:rework_claim, issue.id},
-      fn ->
-        TicketTransition.write_state(issue_key, "in-progress",
-          writer: :dispatcher,
-          expected_state: issue.state,
-          identifier: issue.identifier
-        )
-      end,
-      &apply_result(&1, &2, target, expected_input, dispatch_fun, decline_fun, input_fun)
-    )
+    next =
+      TrackerTasks.run(
+        claimed,
+        {:rework_claim, issue.id},
+        fn ->
+          TicketTransition.write_state(issue_key, "in-progress",
+            writer: :dispatcher,
+            expected_state: issue.state,
+            identifier: issue.identifier
+          )
+        end,
+        fn current, result ->
+          current |> apply_result(result, target, expected_input, dispatch_fun, decline_fun, input_fun) |> publish()
+        end
+      )
+
+    if TrackerTasks.running?(next, {:rework_claim, issue.id}), do: publish(next), else: next
+  end
+
+  defp publish(state) do
+    if state.snapshot_ready? == true and state.candidate_snapshot_fresh? != false, do: StatusReport.publish_snapshot(state)
+    state
   end
 
   defp apply_result(current, result, {issue, attempt}, expected_input, dispatch_fun, decline_fun, input_fun) do

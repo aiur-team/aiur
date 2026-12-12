@@ -98,6 +98,10 @@ defmodule Aiur.Gateway.Capacity do
     do: call_on(server, {:demand, id, %{none: ready}, [], weight, backlogged, max_age_ms}, :ok)
 
   @doc false
+  @spec report_peers(GenServer.server(), map(), integer()) :: :ok
+  def report_peers(server, peers, observed \\ System.unique_integer([:monotonic, :positive])), do: call_on(server, {:peers, peers, observed}, :ok)
+
+  @doc false
   @spec sync_to(GenServer.server(), project_id(), Enumerable.t()) :: :ok
   def sync_to(server, id, issue_ids), do: call_on(server, {:sync, id, MapSet.new(issue_ids), self()}, :ok)
 
@@ -142,14 +146,19 @@ defmodule Aiur.Gateway.Capacity do
       backlogs: %{},
       weights: %{},
       service: %{},
+      peers: %{},
+      peers_observed: 0,
       active: MapSet.new(),
       clock: clock,
+      peer_refresh: Keyword.get(opts, :peer_refresh),
+      peer_interval: Keyword.get(opts, :peer_interval, 5_000),
       accounted_at: clock.(),
       settings: settings,
       projects: Map.new(maxes, fn {id, max} -> {id, %{max: max, holders: MapSet.new(), features: %{}, ref: nil}} end)
     }
 
     publish(state)
+    schedule_peers(state)
     {:ok, state}
   end
 
@@ -242,12 +251,38 @@ defmodule Aiur.Gateway.Capacity do
     {:reply, :ok, active(state, nil)}
   end
 
+  def handle_call({:peers, peers, observed}, _from, state) when is_map(peers) do
+    {:reply, :ok, update_peers(state, peers, observed)}
+  end
+
   def handle_call(:snapshot, _from, state) do
     rows = Enum.map(state.projects, fn {id, p} -> %{id: id, held: MapSet.size(p.holders), max: p.max} end)
     {:reply, %{ceiling: state.ceiling, held: total(state), projects: rows}, state}
   end
 
   @impl true
+  def handle_info(:refresh_peers, %{peer_refresh: refresh} = state) when is_function(refresh, 0) do
+    observed = System.unique_integer([:monotonic, :positive])
+
+    result =
+      try do
+        refresh.()
+      rescue
+        _ -> :unavailable
+      catch
+        :exit, _ -> :unavailable
+      end
+
+    state =
+      case result do
+        {:ok, peers} when is_map(peers) -> update_peers(state, peers, observed)
+        _ -> state
+      end
+
+    schedule_peers(state)
+    {:noreply, state}
+  end
+
   def handle_info({:DOWN, ref, :process, _pid, _reason}, state) do
     state = account(state)
     stopped = for {id, project} <- state.projects, project.ref == ref, do: id
@@ -257,6 +292,14 @@ defmodule Aiur.Gateway.Capacity do
     publish(state)
     {:noreply, state}
   end
+
+  defp schedule_peers(%{peer_refresh: refresh, peer_interval: interval}) when is_function(refresh, 0), do: Process.send_after(self(), :refresh_peers, interval)
+  defp schedule_peers(_state), do: :ok
+
+  defp update_peers(state, peers, observed) when observed > state.peers_observed,
+    do: %{account(state) | peers: peers, peers_observed: observed}
+
+  defp update_peers(state, _peers, _observed), do: state
 
   defp admit(state, project_id, %{holders: holders, max: max}, issue_id, feature, ordered_locally?) do
     cond do
@@ -276,10 +319,11 @@ defmodule Aiur.Gateway.Capacity do
     now = state.accounted_at
     fresh = for {p, {by_feature, _order, at, max_age}} <- state.demands, Map.has_key?(state.projects, p), now - at <= max_age, not ordered_locally? or p != id, do: {p, by_feature}
 
-    running = running_by_group(state)
+    remote = remote_running(state)
+    running = Map.merge(running_by_group(state), remote, fn _group, local, other -> local + other end)
     demands = demand_groups(fresh, id, feature)
     limits = for {p, %{max: max}} <- state.projects, max, into: %{}, do: {p, max}
-    capacity = state.ceiling || Enum.sum(Map.values(running)) + Enum.sum(for {_, d} <- demands, do: d.ready)
+    capacity = if state.ceiling, do: state.ceiling + Enum.sum(Map.values(remote)), else: Enum.sum(Map.values(running)) + Enum.sum(for {_, d} <- demands, do: d.ready)
     order = [Map.keys(running), Map.keys(demands)] |> Enum.concat() |> Enum.uniq() |> Enum.sort_by(&rank(state, &1))
 
     if Allocation.allocate(capacity, demands, order, limits, running, state.weights, state.service)[{id, feature}], do: :ok, else: {:error, :yielded}
@@ -319,7 +363,24 @@ defmodule Aiur.Gateway.Capacity do
         Map.update(acc, id, elapsed * MapSet.size(project.holders), &(&1 + elapsed * MapSet.size(project.holders)))
       end)
 
+    service = account_peers(state.peers, service, state.accounted_at, now)
     %{state | service: service, accounted_at: now}
+  end
+
+  defp account_peers(peers, service, previous, now) do
+    Enum.reduce(peers, service, fn {_peer, %{until: until, groups: groups}}, acc ->
+      elapsed = max(min(now, until) - previous, 0)
+      Enum.reduce(groups, acc, fn {id, count}, values -> Map.update(values, id, elapsed * count, &(&1 + elapsed * count)) end)
+    end)
+  end
+
+  defp remote_running(state) do
+    for {_peer, %{until: until, groups: groups}} <- state.peers,
+        until >= state.accounted_at,
+        {id, count} <- groups,
+        reduce: %{} do
+      acc -> Map.update(acc, {id, :none}, count, &(&1 + count))
+    end
   end
 
   # A project added by gateway reload can report before the broker is restarted.
