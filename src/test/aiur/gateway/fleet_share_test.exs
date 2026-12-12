@@ -2,7 +2,7 @@ defmodule Aiur.Gateway.FleetShareTest do
   use Aiur.TestSupport, async: false
 
   alias Aiur.BuildQueue.Hints
-  alias Aiur.Gateway.{Capacity, FleetShares, PlacementCache, RepoSnapshot, SnapshotCache}
+  alias Aiur.Gateway.{Capacity, FleetShares, RepoSnapshot, SnapshotCache}
   alias Aiur.Issue
   alias Aiur.Orchestrator.{DispatchPolicy, ReworkDispatchClaim, SnapshotPublisher, SnapshotStore, State, StatusReport, TrackerTasks}
   alias Aiur.Orchestrator.QueueShare, as: Share
@@ -186,7 +186,7 @@ defmodule Aiur.Gateway.FleetShareTest do
     end
   end
 
-  test "a cold peer policy permits local work and applies occupancy after it completes" do
+  test "fresh peer occupancy immediately affects local share allocation" do
     parent = self()
     ensure_task_supervisor()
     gateway_cache = :fleet_gateways_test
@@ -212,17 +212,6 @@ defmodule Aiur.Gateway.FleetShareTest do
 
     deliver_snapshot(cache_pid, snapshot)
 
-    task_supervisor = start_supervised!({Task.Supervisor, name: :fleet_share_test_tasks})
-
-    policy = fn args ->
-      send(parent, {:policy, self()})
-      receive do: (:run -> :ok)
-      {out, 0} = System.cmd(Application.app_dir(:aiur, "priv/fleet-share-policy"), args)
-      {:ok, String.trim(out)}
-    end
-
-    cache = :fleet_share_test_cache
-    policy_pid = start_supervised!({PlacementCache, name: cache, task_supervisor: task_supervisor, facts_fun: fn -> %{} end, fleet_policy_fun: policy})
     start_supervised!({Capacity, name: Share, private_table: true, projects: %{}, ceiling: nil})
     set = fn id, rank -> %{id: id, rank: rank, effort_weight: 1, held: false, unfinished: true, active: false, startable: true, unknown: false, observed_at_ms: System.system_time(:millisecond)} end
     hints = %{sets: [set.("q-a", 0), set.("q-b", 1)], members: %{"1" => %{set_id: "q-a"}, "2" => %{set_id: "q-b"}}, max_age_ms: 120_000}
@@ -230,34 +219,67 @@ defmodule Aiur.Gateway.FleetShareTest do
     a = %Issue{id: "1", identifier: "1", title: "ready", state: "todo", selected_backend: "codex"}
     b = %{a | id: "2", identifier: "2"}
     state = %State{max_concurrent_agents: 1, effective_concurrent_agents: 1}
-    opts = [cache: cache, gateway_cache: gateway_cache, repo: "o/repo", gateway_id: "local-gateway"]
+    opts = [gateway_cache: gateway_cache, repo: "o/repo", gateway_id: "local-gateway"]
     Share.report(state, [a, b], opts)
-    assert_receive {:policy, task}, 1_000
-    assert :ok = Share.acquire(a, state, opts)
-    assert :ok = Share.sync(state)
-    :erlang.trace(policy_pid, true, [:receive])
-    send(task, :run)
-    assert_receive {:trace, ^policy_pid, :receive, {ref, {:ok, output}}} when is_reference(ref) and is_binary(output), 5_000
-    _ = :sys.get_state(policy_pid)
     assert {:ok, peers} = FleetShares.remote(hints, opts)
     assert [%{groups: %{"q-a" => 1, "unlisted" => 1}}] = Map.values(peers)
     assert {:error, :queue_share_yielded} = Share.acquire(a, state, opts)
     assert :ok = Share.acquire(b, state, opts)
-    :erlang.trace(policy_pid, false, [:receive])
 
-    # A newer transport observation of the same holders must reuse the policy result.
+    # A newer transport observation of the same holders keeps the same counts.
     :atomics.put(clock, 1, now)
     send(cache_pid, :refresh)
     deliver_snapshot(cache_pid, snapshot)
     assert {:ok, refreshed} = FleetShares.remote(hints, opts)
     assert [%{groups: %{"q-a" => 1, "unlisted" => 1}}] = Map.values(refreshed)
-    refute_received {:policy, _}
 
     # A reachable peer's old source observation cannot keep reserving capacity.
     stale = snapshot |> put_in(["projects", Access.at(0), "initiative_usage", "observed_at_ms"], now - 120_000) |> put_in(["projects", Access.at(0), "initiative_usage", "valid_until_ms"], now - 1)
     send(cache_pid, :refresh)
     deliver_snapshot(cache_pid, stale)
-    assert {:ok, %{}} = FleetShares.remote(hints, opts)
+    assert FleetShares.remote(hints, opts) == {:ok, %{}}
+  end
+
+  test "groups unique peer holders by their valid local queue membership" do
+    now = System.system_time(:millisecond)
+    cache = :ets.new(:fleet_grouping_peers, [:named_table, :public])
+    entries = [{"peer-a", %{"gateway_id" => "peer-a"}}, {"peer-b", %{"gateway_id" => "peer-b"}}]
+    :ets.insert(cache, [{:targets, entries}, {"peer-a", peer("peer-a", ["1", "1", 1], now)}, {"peer-b", peer("peer-b", ["1", "2", "3", "pr-4", "4"], now)}])
+    snapshot = %{sets: [%{id: "q-a"}, %{id: "q-b"}], members: %{"1" => %{set_id: "q-a"}, "2" => %{set_id: "q-b"}, "4" => %{set_id: "q/a"}}}
+
+    assert {:ok, peers} = FleetShares.remote(snapshot, gateway_cache: cache, repo: "o/repo", gateway_id: "local")
+    assert Enum.sort(Map.keys(peers)) == ["0", "1"]
+    assert peers["0"].groups == %{"q-a" => 1}
+    assert peers["1"].groups == %{"q-a" => 1, "q-b" => 1, "unlisted" => 3}
+    assert peers["0"].until > System.monotonic_time(:millisecond)
+    assert peers["1"].until > System.monotonic_time(:millisecond)
+
+    :ets.insert(cache, {"peer-b", peer("peer-b", ["3"], now)})
+    assert {:ok, updated} = FleetShares.remote(snapshot, gateway_cache: cache, repo: "o/repo", gateway_id: "local")
+    assert updated["1"].groups == %{"unlisted" => 1}
+  end
+
+  test "rejects a peer observation containing a malformed ticket" do
+    now = System.system_time(:millisecond)
+    cache = :ets.new(:fleet_invalid_peer, [:named_table, :public])
+    :ets.insert(cache, {:targets, [{"peer", %{"gateway_id" => "peer"}}]})
+    snapshot = %{sets: [%{id: "q-a"}], members: %{"1" => %{set_id: "q-a"}}}
+    opts = [gateway_cache: cache, repo: "o/repo", gateway_id: "local"]
+
+    for invalid <- ["x", "2:extra", "", "0", "01", "pr-0", "2\n", 0, -1, nil] do
+      :ets.insert(cache, {"peer", peer("peer", ["1", invalid], now)})
+      assert FleetShares.remote(snapshot, opts) == {:ok, %{}}
+    end
+  end
+
+  defp peer(id, holders, now) do
+    %{
+      id: id,
+      name: id,
+      connectivity: "online",
+      observed_at: now,
+      snapshot: %{"projects" => [%{"repo" => "o/repo", "initiative_usage" => %{"holders" => holders, "observed_at_ms" => now, "valid_until_ms" => now + 120_000}}]}
+    }
   end
 
   defp deliver_snapshot(cache_pid, snapshot) do

@@ -99,7 +99,6 @@ defmodule Aiur.Orchestrator.QueueShare do
 
     case Keyword.get(opts, :fleet_fun, &FleetShares.remote/2).(snapshot, opts) do
       {:ok, peers} -> Capacity.report_peers(server(), peers, observed)
-      :pending -> :pending
       :unavailable -> :ok
     end
   end
