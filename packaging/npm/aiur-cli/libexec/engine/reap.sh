@@ -44,7 +44,8 @@ agent_pid_matches() {
 # Reap every aiur agent the BEAM can no longer reap itself.
 #
 #   $1 socket   aiur tmux socket (-L); kill-server nukes all panes (may be empty)
-#   $2 pidfile  AIUR_AGENT_TMPFILE (BEAM-written agent refs; may be empty/missing)
+#   $2 pidfile  AIUR_AGENT_TMPFILE (BEAM-written process refs; may be empty/missing)
+#   $3 mode     "agents" defers serves until after the BEAM's session deletion
 #
 # tmux runs on aiur's PRIVATE socket (-L aiur-$USER), so kill-server tears down
 # every REPL/chat pane agent in one shot AND leaves no live aiur tmux server —
@@ -53,7 +54,7 @@ agent_pid_matches() {
 # BEAM crash; kill-server can't see them, so they're reaped from the pidfile by
 # process tree, checking the recorded identity and command. Idempotent.
 reap_aiur_agents() {
-  local socket="$1" pidfile="${2:-}"
+  local socket="$1" pidfile="${2:-}" mode="${3:-all}"
   local tmux_bin
   tmux_bin="$(command -v tmux || true)"
 
@@ -68,7 +69,11 @@ reap_aiur_agents() {
   # signalling, so descendants that reparent mid-reap are already on the list.
   local kind pid token comm tree=() branch=() p birth entry
   while read -r kind pid token comm; do
-    [ "$kind" = "pid-v2" ] || continue
+    case "$kind" in
+      pid-v2) ;;
+      serve-v2) [ "$mode" != agents ] || continue ;;
+      *) continue ;;
+    esac
     agent_pid_matches "$pid" "$token" "$comm" || continue
     branch=()
     while IFS= read -r p; do

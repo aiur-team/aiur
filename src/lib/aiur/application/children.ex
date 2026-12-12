@@ -15,7 +15,6 @@ defmodule Aiur.Application.Children do
   alias Aiur.Instance.{Heartbeat, LeaseStore, RepositoryLeader}
   alias Aiur.Orchestrator.{InstanceHeartbeatMetadata, PremiseChanges}
   alias Aiur.Orchestrator.QueueShare, as: Share
-  alias Aiur.Project.Supervisors, as: ProjectSupervisors
   alias Aiur.TicketLedger.ReasonLabelRetirement
 
   @doc """
@@ -389,8 +388,7 @@ defmodule Aiur.Application.Children do
   defp with_projects(children, _projects, recording?) do
     pollers = ProjectChildren.pollers()
 
-    Enum.reject(children, &(child_module(&1) in pollers)) ++
-      [Aiur.Gateway.Capacity, ProjectSupervisors, {Aiur.Project.Watcher, alert_fun: &Aiur.Alerts.emit_system/2}, ProjectSupervisors.boot_child_spec(recording?: recording?)]
+    Enum.reject(children, &(child_module(&1) in pollers)) ++ ProjectChildren.machine_children(recording?)
   end
 
   defp child_module(%{id: module}) when is_atom(module), do: module

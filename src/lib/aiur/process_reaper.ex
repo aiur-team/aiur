@@ -34,7 +34,7 @@ defmodule Aiur.ProcessReaper do
   to the `reap_workspace_agents` pgrep layer.
 
   A **dead BEAM** (e.g. an `:emfile` crash) can reap nothing from inside itself,
-  so on each `:agent` register this module also appends the agent's os_pid/pane
+  so registrations also append the process os_pid/pane
   to the `AIUR_AGENT_TMPFILE` pidfile (see `record_agent_pidfile/4`; a
   `:pidfile` start option overrides the env var, which is read once at start). The bash
   launcher's BEAM-death watchdog reads that file to kill pane + headless agents
@@ -267,32 +267,32 @@ defmodule Aiur.ProcessReaper do
   # ----------------------------------------------------- crash-reaper pidfile
 
   # Mirrors the `AIUR_SESSION_TMPFILE` precedent: the BEAM appends one line per
-  # spawned agent so the bash launcher's BEAM-death watchdog can reap pane and
-  # headless agents after the BEAM itself is gone (a dead BEAM can kill nothing).
-  # Only `:agent` entries are recorded — `:serve` (opencode-serve) is handled by
-  # the session tmpfile + HTTP delete path. Best-effort: a write failure must
-  # never break agent registration.
+  # spawned process so the bash launcher's BEAM-death watchdog can reap it after
+  # the BEAM itself is gone. Serves have their own row so foreground shutdown
+  # can defer their reap until after the BEAM has deleted opencode sessions.
+  # Best-effort: a write failure must never break registration.
   #
   # The file is append-only by design: `unregister/2` does not prune it. The
   # launcher checks the recorded birth before reaping. Versioned rows let
   # older launchers ignore records they cannot validate.
-  defp record_agent_pidfile(path, :agent, ref, meta) when is_binary(path) and path != "" do
-    if line = pidfile_line(ref, meta), do: append_pidfile_line(path, line)
+  defp record_agent_pidfile(path, kind, ref, meta) when is_binary(path) and path != "" do
+    if line = pidfile_line(ref, meta, kind), do: append_pidfile_line(path, line)
   end
 
   defp record_agent_pidfile(_path, _kind, _ref, _meta), do: :ok
 
-  defp pidfile_line({:os_pid, pid}, meta) do
+  defp pidfile_line({:os_pid, pid}, meta, kind) do
     if token = ProcessIdentity.pidfile_token(pid) do
       comm = meta[:comm]
-      if is_binary(comm) and comm != "", do: "pid-v2 #{pid} #{token} #{comm}", else: "pid-v2 #{pid} #{token}"
+      prefix = if kind == :serve, do: "serve-v2", else: "pid-v2"
+      if is_binary(comm) and comm != "", do: "#{prefix} #{pid} #{token} #{comm}", else: "#{prefix} #{pid} #{token}"
     end
   end
 
   # Pane lines are recorded for diagnostics/symmetry; the launcher reaps panes via
   # `tmux kill-server`, not this pidfile.
-  defp pidfile_line({:pane, pane_id, socket}, _meta), do: "pane #{pane_id} #{socket}"
-  defp pidfile_line({:pane, pane_id}, _meta), do: "pane #{pane_id}"
+  defp pidfile_line({:pane, pane_id, socket}, _meta, _kind), do: "pane #{pane_id} #{socket}"
+  defp pidfile_line({:pane, pane_id}, _meta, _kind), do: "pane #{pane_id}"
 
   defp append_pidfile_line(path, line) do
     File.write(path, line <> "\n", [:append])

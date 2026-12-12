@@ -9,7 +9,10 @@ defmodule Aiur.AppServer.RelayPort do
 
   @spec start(Path.t(), String.t(), list(), keyword()) :: {:ok, pid()} | {:error, term()}
   def start(workspace, command, env, opts \\ []) do
-    GenServer.start(__MODULE__, {:spawn, self(), workspace, command, env, opts})
+    argv = relay_argv(command, opts)
+    GenServer.start(__MODULE__, {:spawn, self(), workspace, argv, env, opts})
+  rescue
+    error -> {:error, {:relay_launch_failed, Exception.message(error)}}
   end
 
   @spec call(pid(), term()) :: term()
@@ -72,9 +75,9 @@ defmodule Aiur.AppServer.RelayPort do
   end
 
   @impl true
-  def init({:spawn, owner, workspace, command, env, opts}) do
+  def init({:spawn, owner, workspace, argv, env, opts}) do
     with {:ok, root} <- Paths.runtime_state_dir(),
-         {:ok, directory} <- launch(root, workspace, command, env, opts) do
+         {:ok, directory} <- launch(root, workspace, argv, env, opts) do
       try do
         case connect(owner, directory, generation(Path.join(root, "agent-relays")), 0) do
           {:stop, _reason} = error ->
@@ -97,7 +100,7 @@ defmodule Aiur.AppServer.RelayPort do
   def init({:attach, owner, directory, generation, offset, actor_meta}),
     do: connect(owner, directory, generation, offset, actor_meta)
 
-  # `nice` execs bash in place, so the relay's provider pid stays the group leader.
+  # The user-slice helper and `nice` exec bash in place, retaining the provider pid.
   defp relay_argv(command, opts) do
     shell_command =
       AgentEnvironment.scrub_shell_command(
@@ -109,7 +112,7 @@ defmodule Aiur.AppServer.RelayPort do
     [program | args]
   end
 
-  defp launch(root, workspace, command, env, opts) do
+  defp launch(root, workspace, argv, env, opts) do
     nonce = :crypto.strong_rand_bytes(8) |> Base.encode16(case: :lower)
     id = "#{Paths.repo_name()}.#{Paths.sanitize(Path.basename(workspace))}.#{nonce}"
     directory = Path.join([root, "agent-relays", id])
@@ -118,7 +121,7 @@ defmodule Aiur.AppServer.RelayPort do
     spec_path = Path.join(directory, "spawn.json")
 
     spec = %{
-      argv: relay_argv(command, opts),
+      argv: argv,
       cwd: workspace,
       env: launch_env(env),
       backend: Keyword.get(opts, :backend, "app_server"),

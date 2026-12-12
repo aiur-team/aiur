@@ -283,7 +283,7 @@ Ownership is ranked: a list owns over a feature, and a feature over an epic or B
 
 A queue is a feature set. The dispatcher considers explicit ticket priority first, then main-fix tickets, ranked queue members and unqueued tickets. A set may yield a slot to another ready set under the share policy below. Queue hints and work kind break remaining ties. Dependency and capacity gates still apply.
 
-On a shared gateway, the broker shares capacity by project effort weight, and the dispatcher selects tickets within its project.
+On a shared gateway, project effort weights govern slot shares and Linux user-slice CPU weights when compatible `systemd-run` and `systemctl` tools are available. Aiur probes the user manager and starts agents normally if it is unavailable or weight updates time out. Weight edits apply after the project reports demand.
 
 `aiur queue set NAME --effort-weight N` sets a positive relative weight (default 1), shown in `aiur queue show`. Ready sets share project slots by weight over time; unused slots flow to other ready sets. Unqueued tickets share as a default-weight group. Running agents are not stopped.
 

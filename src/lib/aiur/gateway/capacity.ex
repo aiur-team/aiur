@@ -26,6 +26,7 @@ defmodule Aiur.Gateway.Capacity do
 
   require Logger
 
+  alias Aiur.AgentEnvironment.UserSlice
   alias Aiur.Gateway.Allocation
   alias Aiur.Machine.Settings
 
@@ -67,7 +68,10 @@ defmodule Aiur.Gateway.Capacity do
 
   @doc "Drops a stopped project's demand while its monitored holders finish releasing."
   @spec forget_demand(project_id()) :: :ok
-  def forget_demand(project_id), do: call({:forget_demand, project_id}, :ok)
+  def forget_demand(project_id) do
+    :ok = UserSlice.forget(project_id)
+    call({:forget_demand, project_id}, :ok)
+  end
 
   @doc """
   Records how many tickets `project_id` could start now; refreshed each poll. `ready` is a
