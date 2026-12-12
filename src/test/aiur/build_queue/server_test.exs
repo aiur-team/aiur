@@ -16,24 +16,6 @@ defmodule Aiur.BuildQueue.ServerTest do
     end
   end
 
-  defp await_message_queue(pid, expected, deadline) do
-    expired? = System.monotonic_time(:millisecond) >= deadline
-
-    case Process.info(pid, :message_queue_len) do
-      {:message_queue_len, ^expected} ->
-        :ok
-
-      _ when expired? ->
-        flunk("server mailbox did not reach #{expected} messages")
-
-      _ ->
-        receive do
-        after
-          10 -> await_message_queue(pid, expected, deadline)
-        end
-    end
-  end
-
   defmodule Boundary do
     alias Aiur.GitHub.Tracker
 
@@ -139,11 +121,25 @@ defmodule Aiur.BuildQueue.ServerTest do
     pid = server(name: Aiur.Project.via(Server), store: Store)
     assert :ok = :sys.suspend(pid)
 
-    task = Task.async(fn -> Aiur.BuildQueue.optimistic_attention(:resolve, "11", %{}) end)
-    await_message_queue(pid, 1, System.monotonic_time(:millisecond) + 1_000)
-    refute Task.yield(task, 5_100)
+    task =
+      Task.async(fn ->
+        receive_barrier(:resolve)
+        Aiur.BuildQueue.optimistic_attention(:resolve, "11", %{})
+      end)
 
-    assert :ok = :sys.resume(pid)
+    task_pid = task.pid
+    assert 1 = :erlang.trace(task_pid, true, [:send])
+    send(task_pid, :resolve)
+
+    try do
+      receive_barrier({:trace, ^task_pid, :send, {:"$gen_call", _, {:optimistic_attention, :resolve, "11", call_payload}}, ^pid})
+      assert call_payload == %{}
+      assert 1 = :erlang.trace(task_pid, false, [:send])
+      refute Task.yield(task, 5_100)
+    after
+      :sys.resume(pid)
+    end
+
     assert Task.await(task) == :ok
     assert_received {:attention, "ticket.11.queue.attention.optimistic_blocker_failed.resolved"}
     refute_received {:attention, "ticket.11.queue.attention.optimistic_blocker_failed.resolved"}

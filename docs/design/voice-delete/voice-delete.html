@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Voice delete</title>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="../voice-history/aiur-style-voice.css" />
+<style>
+body { margin: 0; padding: 32px; background: #161719; color: #edeef0; font-family: "Space Grotesk", system-ui, sans-serif; }
+h1 { font-size: 1.1rem; margin: 0 0 4px; }
+.note { color: #8c8d93; font-size: .85rem; margin: 0 0 28px; max-width: 80ch; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 640px), 1fr)); gap: 28px; align-items: start; }
+.case-label { font: 600 .72rem "JetBrains Mono", monospace; color: #8c8d93; text-transform: uppercase; letter-spacing: .06em; margin: 0 0 4px; }
+.case-note { color: #8c8d93; font-size: .8rem; margin: 0 0 8px; max-width: 80ch; }
+.static-dialog { position: static; display: block; margin: 0; }
+a { color: #8fbcff; } a:hover { color: #edeef0; }
+</style>
+</head>
+<body>
+<h1>Delete a voice conversation (#4141)</h1>
+<p class="note">E6-OQ5: only you delete, one whole conversation at a time, with confirmation; never automatic. The Delete button sits in the history detail view. The transcript file goes; a content-free record that the conversation existed and was deleted stays.</p>
+<div class="grid">
+
+<section data-screen-label="Detail with Delete">
+<p class="case-label">Ended conversation</p>
+<p class="case-note">Delete is a danger button beside All sessions. Read-only dashboards do not show it.</p>
+<div class="voice-history">
+  <div class="voice-history__head"><h2>Voice conversation</h2>
+    <span class="voice-history__meta">vc_3kq9Zt1xW0aL7mB2cD4eFg · executor · 2026-12-10 14:02 · 6m 12s <span class="aiur-chip">you ended</span></span>
+    <span class="voice-history__actions"><a class="aiur-button aiur-button--tool" href="#">All sessions</a><button type="button" class="aiur-button aiur-button--danger aiur-button--sm">Delete</button></span></div>
+  <ol class="aiur-chat">
+    <li class="aiur-chat__message" data-role="operator"><span><span class="aiur-chat__author">You</span> <span class="aiur-chat__time">14:02:11</span></span><p class="aiur-chat__text">What is blocking the gateway tickets?</p></li>
+    <li class="aiur-chat__message" data-role="system"><p class="aiur-chat__text">Session ended · you ended · 14:08:17</p></li>
+  </ol>
+</div>
+</section>
+
+<section data-screen-label="Confirm">
+<p class="case-label">Confirmation</p>
+<p class="case-note">A modal dialog. Focus starts on Cancel; Escape cancels. Only Delete conversation deletes.</p>
+<dialog class="aiur-dialog static-dialog" open="" aria-labelledby="vd-title">
+  <header class="aiur-dialog__header"><h2 class="aiur-dialog__title" id="vd-title">Delete this conversation?</h2></header>
+  <div class="aiur-dialog__body"><p>This removes the full transcript of vc_3kq9Zt1xW0aL7mB2cD4eFg from this machine. A record that it existed and was deleted stays. This cannot be undone.</p></div>
+  <footer class="aiur-dialog__footer"><button type="button" class="aiur-button aiur-button--ghost aiur-button--sm">Cancel</button><button type="button" class="aiur-button aiur-button--danger aiur-button--sm">Delete conversation</button></footer>
+</dialog>
+</section>
+
+<section data-screen-label="Active">
+<p class="case-label">Active conversation</p>
+<p class="case-note">An active conversation cannot be deleted. The button is disabled and the reason is shown.</p>
+<div class="voice-history">
+  <div class="voice-history__head"><h2>Voice conversation</h2>
+    <span class="voice-history__meta">vc_8Pq2Lm0Nb7Vc5Xz1As3DfG · executor · live <span class="aiur-chip aiur-chip--accent">active</span></span>
+    <span class="voice-history__actions"><a class="aiur-button aiur-button--tool" href="#">All sessions</a><button type="button" class="aiur-button aiur-button--danger aiur-button--sm" disabled="">Delete</button></span></div>
+  <p class="voice-history__note">End the conversation first.</p>
+</div>
+</section>
+
+<section data-screen-label="Deleted">
+<p class="case-label">After delete</p>
+<p class="case-note">The page returns to the list for the same target; a status line confirms. The row is gone.</p>
+<div class="voice-history">
+  <div class="voice-history__head"><h2>Voice history</h2><span class="voice-history__meta">Target executor</span></div>
+  <p class="voice-history__note" role="status">Conversation deleted.</p>
+  <div class="aiur-table-wrap"><table class="aiur-table">
+    <thead><tr><th>Started</th><th>Duration</th><th>Ended</th><th class="aiur-table__num">Turns</th><th>Drafts</th></tr></thead>
+    <tbody><tr><td><a href="#">2026-12-10 09:41</a></td><td>2m 03s</td><td><span class="aiur-chip aiur-chip--attention">idle</span></td><td class="aiur-table__num">3</td><td>1 stale</td></tr></tbody>
+  </table></div>
+</div>
+</section>
+
+<section data-screen-label="Failed">
+<p class="case-label">Delete failed</p>
+<p class="case-note">The transcript stays and the cause is named.</p>
+<div class="voice-history">
+  <div class="voice-history__head"><h2>Voice conversation</h2>
+    <span class="voice-history__actions"><a class="aiur-button aiur-button--tool" href="#">All sessions</a><button type="button" class="aiur-button aiur-button--danger aiur-button--sm">Delete</button></span></div>
+  <p class="voice-history__note" role="alert">Could not delete this conversation: eacces</p>
+</div>
+</section>
+
+</div>
+</body>
+</html>

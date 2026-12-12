@@ -19,6 +19,9 @@ defmodule Aiur.VoiceConversation do
   @spec transcript_records(Path.t(), String.t(), keyword()) :: {:ok, [map()], non_neg_integer() | nil} | {:error, term()}
   defdelegate transcript_records(root, conversation_id, opts), to: VoiceConverse.TranscriptIndex, as: :get
 
+  @spec delete_transcript(Path.t(), String.t(), keyword()) :: :ok | {:error, term()}
+  defdelegate delete_transcript(root, conversation_id, opts), to: VoiceConverse.TranscriptStore, as: :delete
+
   @spec instance() :: module()
   def instance, do: @instance
 

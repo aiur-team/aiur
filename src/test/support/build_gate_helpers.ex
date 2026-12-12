@@ -346,6 +346,22 @@ defmodule Aiur.TestSupport.BuildGateHelpers do
     end
   end
 
+  def wait_for_process_exit!(pid) do
+    python = System.find_executable("python3") || flunk("python3 is required for the process exit barrier")
+
+    script = ~S"""
+    import os, select, sys
+    try:
+        fd = os.pidfd_open(int(sys.argv[1]))
+    except ProcessLookupError:
+        raise SystemExit(0)
+    select.select([fd], [], [])
+    """
+
+    assert {_output, 0} = System.cmd(python, ["-c", script, Integer.to_string(pid)], stderr_to_stdout: true)
+    :ok
+  end
+
   def wait_for_wildcard!(pattern, attempts \\ 50) do
     script = ~S"""
     for ((attempt = 0; attempt < $2; attempt++)); do

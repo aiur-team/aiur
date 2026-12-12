@@ -132,7 +132,7 @@ Usage: aiur [--interactive] [--no-dashboard] [--executor] [--pause] [--max-agent
        aiur feature show [<slug>] [--unconfirmed] [--json]
        aiur gateway permissions [<peer>] [--json] | grant <peer> <categories> | revoke <peer> [<categories>] | trust <peer> --full | reload  local only
        aiur gateway discover | list | status <gateway> | migrate-state | prove <ownership|gateways|mvp>  discover gateways, migrate state, or record runbook evidence
-       aiur voice transcripts [<conversation_id>] [--target <ticket>|executor] [--limit N] [--json]
+       aiur voice transcripts [<conversation_id>] [--target <ticket>|executor] [--limit N] [--json] [--delete --confirm <id>]
        aiur analytics [--range run|full] [--since <ISO-8601>] [--until <ISO-8601>] [--build-order <id>] [--json]
        aiur github-cost [--budget graphql|core|all] [--format auto|table|records] [--json]  deprecated; rank GitHub API spend by call site
        aiur workflows list | instances | start <type> <ticket-id> [--skip <stages>] [--review final|stages] | show <ticket-id>

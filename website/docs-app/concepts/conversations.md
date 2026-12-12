@@ -349,3 +349,21 @@ Aiur keeps pending runs and completed ticket receipts under `agent-triggers/` in
 The repository leader runs automatic starts. For multiple daemons without shared leader election, configure the triggers on one daemon per repository.
 
 The created ticket goes through normal worker admission, uses a worker slot when dispatched, and appears in `aiur agents`. Routing, priority, usage accounting, Commands, and chat use the ordinary worker paths.
+
+## Deleting a voice transcript
+
+An operator can delete a whole ended voice conversation with
+`aiur voice transcripts <id> --delete --confirm <id>`. The confirmation must
+repeat the same conversation ID; an active conversation must be ended first.
+There is no bulk deletion or automatic retention policy.
+
+Deletion removes the local transcript, including its text, context, drafts and
+metadata. A content-free tombstone retains only the conversation ID, deletion
+time and actor.
+
+Deleted sessions disappear from transcript listings and no
+longer contribute to local daily minute accounting. Interrupted deletions are
+completed during boot reconciliation; an index rebuild preserves tombstones.
+
+This action does not retract instructions or Command answers already delivered
+to another conversation. Provider cleanup runs independently at session end.
