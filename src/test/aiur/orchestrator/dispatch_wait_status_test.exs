@@ -20,6 +20,8 @@ defmodule Aiur.Orchestrator.DispatchWaitStatusTest do
     end
 
     assert {:ok, {:bookkeeping, "Dispatcher", _release}} = Dispatch.classify(:dispatch_pending)
+    assert {:ok, {:dependency, "Running ticket", "The overlapping worker finishes or stops"}} = Dispatch.classify(:overlap_hot_path)
+    assert {:ok, {:retry_backoff, "Dispatcher", "Refresh ticket and pull-request path evidence"}} = Dispatch.classify(:overlap_unavailable)
     assert :error = Dispatch.classify(:a_new_reason)
   end
 

@@ -3,7 +3,7 @@ defmodule Aiur.GitHub.IssueCreation do
 
   require Logger
 
-  alias Aiur.GitHub.{Access, Config, Issues, TicketIntake, WriteThrough}
+  alias Aiur.GitHub.{Access, Config, Issues, TicketIntake, TicketIntakeRequest, WriteThrough}
   alias Aiur.Signal
   alias Aiur.Tracker.{QueueProvenance, StateTransitions}
 
@@ -25,7 +25,8 @@ defmodule Aiur.GitHub.IssueCreation do
     [owner, repo] = String.split(proposal.repository, "/", parts: 2)
 
     with {:ok, token} <- Access.require_token(opts) do
-      body = if source = opts[:source_url], do: proposal.body <> "\n\n[Originating ticket](#{source})", else: proposal.body
+      body = TicketIntakeRequest.body_with_paths(proposal.body, proposal.paths)
+      body = if source = opts[:source_url], do: body <> "\n\n[Originating ticket](#{source})", else: body
       attrs = reviewed_body(%{"title" => proposal.title, "body" => body, "labels" => proposal.labels}, reason)
 
       opts = Keyword.put_new(opts, :caller, "ticket_intake_create")

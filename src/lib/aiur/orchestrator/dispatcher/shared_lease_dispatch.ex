@@ -21,6 +21,7 @@ defmodule Aiur.Orchestrator.Dispatcher.SharedLeaseDispatch do
   alias Aiur.Orchestrator.Dispatcher.OwnershipReadBackoff
   alias Aiur.Orchestrator.Dispatcher.Selection
   alias Aiur.Orchestrator.{DispatchPolicy, HostedModeCheck, OptimisticDispatch, PauseGuard, Reconciler, Slots, State, TrackerTasks}
+  alias Aiur.Orchestrator.DispatchPolicy.Overlap
   alias Aiur.Ownership.Fence
   alias Aiur.Ownership.LabelHold
   alias Aiur.Signal
@@ -29,7 +30,10 @@ defmodule Aiur.Orchestrator.Dispatcher.SharedLeaseDispatch do
 
   @spec dispatch(State.t(), Issue.t(), term(), term(), keyword(), function()) :: State.t()
   def dispatch(state, issue, attempt, worker_host, opts, dispatch_to_worker) do
+    overlap = Overlap.dispatch_decision(issue, state.running)
+
     cond do
+      overlap != :dispatch -> Candidates.emit_dispatch_attempt_decline(state, issue, elem(overlap, 1), false)
       ClaimChurn.holding?(state, issue.id) -> Candidates.emit_dispatch_attempt_decline(state, issue, :claim_churn_backoff, false)
       OwnershipReadBackoff.holding?(ownership_reads(state), issue.id) -> Candidates.emit_dispatch_attempt_decline(state, issue, :ownership_unknown, false)
       TrackerTasks.running?(state, {:dispatch_ownership, issue.id}) -> state
@@ -75,7 +79,12 @@ defmodule Aiur.Orchestrator.Dispatcher.SharedLeaseDispatch do
   end
 
   defp finish_current_admission(state, issue, selected, {_attempt, _host, opts, _dispatch} = launch, expected, {:admitted, owned, _, {:ok, _} = lease} = result) do
+    overlap = Overlap.dispatch_decision(selected, state.running)
+
     cond do
+      overlap != :dispatch ->
+        finish_admission(discard_admission(state, selected, opts, owned, lease), issue, selected, launch, {:declined, elem(overlap, 1)})
+
       ClaimChurn.holding?(state, issue.id) ->
         finish_admission(discard_admission(state, selected, opts, owned, lease), issue, selected, launch, {:declined, :claim_churn_backoff})
 
