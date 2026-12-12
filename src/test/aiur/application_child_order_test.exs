@@ -139,6 +139,7 @@ defmodule Aiur.ApplicationChildOrderTest do
     Aiur.Commands.Routing => "Route from the durable store before DecisionExpiry begins retiring Commands",
     # The orchestrator resets listeners before its first dispatch.
     Aiur.GitHub.Listeners => "Start poll-source owners before Orchestrator resets and polls them",
+    Aiur.Orchestrator.QueueShare => "Start the share broker before Orchestrator's initial dispatch",
     Aiur.Opencode.ActiveTurns => "Create the turn table before agent tasks can start or be adopted",
     Aiur.Accounts.UsageReadings => "Create the usage table before meter probes write it or dispatch reads it",
     # Initial orchestrator dispatch must persist attempts before starting runners.
