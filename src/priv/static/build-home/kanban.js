@@ -59,11 +59,20 @@ function renderKanbanImpl() {
   const scroll = vp.querySelector('.kb')?.scrollLeft ?? 0;
   ctx.L = null; ctx.content = null; ctx.R.clear(); ctx.cols = [];
   const det = kanbanSize(S, ctx.root.clientWidth);
+  const board = createKanbanBoard(ctx.D, S, det);
+  vp.replaceChildren(board);
+  board.scrollLeft = scroll;
+  if (focused) board.querySelector('.bd-card[data-id="' + CSS.escape(focused) + '"]')?.focus({ preventScroll: true });
+  bindOnce(vp);
+}
+
+/** The dashboard and embedded hosts render the same board and supply their card context. */
+export function createKanbanBoard(data, state, det, card = makeCard) {
   const board = document.createElement('div');
   board.className = 'kb';
   board.setAttribute('role', 'region');
   board.setAttribute('aria-label', 'Kanban board');
-  for (const col of kanbanColumns(ctx.D, S)) {
+  for (const col of kanbanColumns(data, state)) {
     const sec = document.createElement('section');
     sec.className = 'kb-col';
     sec.dataset.col = col.key;
@@ -71,18 +80,15 @@ function renderKanbanImpl() {
     sec.innerHTML = '<h3 class="kb-h">' + (col.key === 'now' ? '<i class="lh-live" aria-hidden="true"></i>' : '') +
       esc(col.label) + '<em>' + col.count.toLocaleString() + '</em></h3>';
     for (const t of col.tickets) {
-      const card = makeCard({ t, sec: t.sec, kb: true, det });
-      card.tabIndex = 0;
-      sec.appendChild(card);
+      const node = card({ t, sec: t.sec, kb: true, det });
+      node.tabIndex = 0;
+      sec.appendChild(node);
     }
     if (!col.count) sec.insertAdjacentHTML('beforeend', '<div class="kb-empty">No tickets</div>');
     if (col.more > 0) sec.insertAdjacentHTML('beforeend', '<button type="button" class="lr-more kb-more">Show ' + col.more + ' more</button>');
     board.appendChild(sec);
   }
-  vp.replaceChildren(board);
-  board.scrollLeft = scroll;
-  if (focused) board.querySelector('.bd-card[data-id="' + CSS.escape(focused) + '"]')?.focus({ preventScroll: true });
-  bindOnce(vp);
+  return board;
 }
 
 function bindOnce(vp) {

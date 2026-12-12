@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Build Activity host fixture</title>
+  <link rel="stylesheet" href="/build-activity/dist/style.css">
+  <link rel="stylesheet" href="/ticket-detail/src/view.css">
+</head>
+<body>
+  <main id="north"></main>
+  <main id="south"></main>
+  <div id="details"></div>
+  <script type="module">
+    import { mountBuildActivity } from '/build-activity/dist/index.mjs';
+    import { TicketDetailController } from '/ticket-detail/src/index.mjs';
+    import { mountTicketDetail } from '/ticket-detail/dist/view.mjs';
+
+    const north = 'org/north', south = 'org/south';
+    const root = document.querySelector('#details');
+    const member = (repository, title, section, id, extra = {}) => ({
+      identity: { repository, id, kind: id.startsWith('pack:') ? 'planning' : 'ticket' },
+      id, number: id.startsWith('pack:') ? null : Number(id), title, section,
+      status: section === 'hist' ? 'done' : 'open', lane: 'shipping', feature: null, progress: null,
+      started_at: null, ended_at: section === 'hist' ? 2400 : null, estimate_hours: null, queue_position: null,
+      dependencies: [], unblocks: [], ...extra,
+    });
+    const active = member(north, 'North live', 'now', '42');
+    const plan = member(north, 'North planning', 'plan', 'pack:work/PLAN', { lane: 'game', dependencies: ['42'] });
+    const history = member(north, 'North older', 'hist', '41');
+    const group = key => ({ key, label: key, hue: null });
+    const sourceHealth = { state: 'ok', observed_at: 3000 };
+    const snapshot = (repository, available, planned = []) => ({
+      contract: 'aiur.build_activity', contract_version: 1, version: 'v1', repository, observed_at: 3000,
+      sections: { now: [available], plan: planned, nq: [], hist: [] },
+      lanes: ['shipping', 'game'].map(group), features: [],
+      sources: Object.fromEntries(['agents', 'queue', 'history', 'index', 'open_tickets'].map(key => [key, sourceHealth])),
+      history: { total: repository === north ? 1 : 0, next_cursor: repository === north ? 'opaque' : null },
+    });
+    const main = snapshot(north, active, [plan]);
+    const graphNode = (entry, id) => ({
+      id, number: entry.number, title: entry.title, activity_identity: entry.identity,
+      url: null, kind: 'executable', provenance: entry.number === null ? 'planned' : 'discovered',
+      epic: null, feature: null, lane: null, phase: null, wave: null, complexity: null, points: null,
+      estimate_hours: null, status: 'open', progress_percent: null, started_at: null, ended_at: null,
+    });
+    const graph = {
+      contract: 'aiur.build_order', contract_version: 1, build_order_id: 'fixture', repository: north,
+      title: 'Build order', root: null, generated_at: '2026-12-12T09:00:00Z', tickets: [graphNode(active, '42'), graphNode(plan, 'PLAN')],
+      sources: Object.fromEntries(['pack', 'tracker', 'progress'].map(key => [key, { status: 'known', observed_at: null, reason: null }])),
+      epics: [], features: [], lanes: [], gates: [], waves: [],
+      edges: [{ kind: 'depends_on', from: 'PLAN', to: '42', state: 'blocking', source: 'pack' }],
+      critical_path: { status: 'unknown', hours: null, tickets: [], reason: null },
+      progress: { status: 'known', total: 2, done: 0, open: 2, failed: 0, percent: 0, by_status: null, observed_at: null, reason: null },
+    };
+    window.activated = [];
+    window.ticketReads = 0;
+    let modal;
+    const detail = (title, identifier = '42') => ({ title, identifier, status: 'in_progress', phase: 'implementation', timeline: [], version: 'v1' });
+    function activate({ identity, origin, member }) {
+      window.activated.push(identity.repository + '#' + identity.id);
+      modal?.destroy();
+      const actions = document.createElement('button');
+      actions.textContent = 'Operator action';
+      const controller = new TicketDetailController({
+        read: () => { window.ticketReads++; return Promise.resolve(detail(identity.repository === north ? 'First detail' : 'South detail')); },
+      });
+      const options = identity.kind === 'planning' ? { planning: { title: member.title, text: 'Planning brief' } } : { controller };
+      modal = mountTicketDetail(root, { ...options, origin, baseUrl: location.href, slots: { actions } });
+    }
+    window.north = mountBuildActivity(document.querySelector('#north'), {
+      snapshot: main, onActivate: activate, pollMs: null,
+      source: {
+        snapshot: async () => main,
+        history: async (cursor, repository) => {
+          if (cursor !== 'opaque' || repository !== north) throw new Error('Wrong history query');
+          return { version: 'v1', rows: [history], history: { total: 1, next_cursor: null } };
+        },
+        buildOrder: async () => graph,
+      },
+    });
+    window.south = mountBuildActivity(document.querySelector('#south'), {
+      snapshot: snapshot(south, member(south, 'South live', 'now', '42')), onActivate: activate,
+    });
+    window.handleStale = async () => {
+      let release;
+      const controller = new TicketDetailController({ read: () => new Promise(resolve => { release = resolve; }) });
+      modal?.destroy();
+      modal = mountTicketDetail(root, { controller, baseUrl: location.href });
+      controller.adapters = { read: async () => detail('Fresh result', '43') };
+      await controller.load();
+      release(detail('Stale result', '42'));
+    };
+  </script>
+</body>
+</html>

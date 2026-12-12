@@ -84,6 +84,14 @@ defmodule AiurWeb.Router do
     plug(AiurWeb.CommandsScopeAuth)
   end
 
+  pipeline :build_activity_auth do
+    plug(AiurWeb.CommandsScopeAuth, :build_activity)
+  end
+
+  pipeline :build_activity_project do
+    plug(AiurWeb.ProjectScope, :required)
+  end
+
   pipeline :ticket_detail_auth do
     plug(:fetch_session)
     plug(AiurWeb.TicketDetailAuth)
@@ -200,6 +208,8 @@ defmodule AiurWeb.Router do
   CommandsApi.reads()
   CommandsApi.mutations()
   CommandsApi.method_catches()
+  require AiurWeb.Routes.BuildActivityApi
+  AiurWeb.Routes.BuildActivityApi.routes()
 
   scope "/", AiurWeb do
     pipe_through(:ticket_detail_auth)

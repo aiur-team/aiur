@@ -77,15 +77,24 @@ function restoreFocus(id) {
   (card || ctx.vp).focus({ preventScroll: true });
 }
 function relayoutImpl({ live = false } = {}) {
-  if (S.view === 'build-order') return fx.mountBuildOrder();
+  if (S.view === 'build-order') {
+    if (!ctx.activityViews?.render(S.view)) fx.mountBuildOrder();
+    return;
+  }
   if (S.loading) return fx.renderLoading();
   setLastKey(layoutKey(S));
   syncStates();
   const reconnect = H.epoch !== null && H.epoch !== ctx.proto.epoch;
   const anchor = reconnect ? takeAnchor() : null, oldFrom = S.histFrom, focused = focusId();
   syncHistory();
+  const layout = { live, reconnect, anchor, oldFrom, focused };
+  if (ctx.activityViews?.render(S.view, layout)) return;
   if (S.view === 'list') return fx.renderList();
   if (S.view === 'kanban') return fx.renderKanban();
+  relayoutTimeline(layout);
+}
+
+export function relayoutTimeline({ live, reconnect, anchor, oldFrom, focused }) {
   if (!ctx.content) viewport();
   const dims = { vpW: ctx.vp.clientWidth, vpH: ctx.vp.clientHeight, gut: gutW() };
   Object.assign(S, measureFlow(ctx.D, dims));
