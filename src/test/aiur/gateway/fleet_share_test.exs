@@ -168,7 +168,7 @@ defmodule Aiur.Gateway.FleetShareTest do
     issue = %Issue{id: "2", identifier: "2", state: "rework"}
     ref = make_ref()
     task = %{key: {:rework_claim, "2"}, apply: [], timer: nil}
-    state = %State{snapshot_key: self(), snapshot_generation: make_ref(), tracker_tasks: %{ref => task}}
+    state = %State{snapshot_key: self(), snapshot_generation: make_ref(), tracker_tasks: %{ref => task}, snapshot_ready?: true}
     dispatch = fn current -> %{current | running: %{"2" => %{pid: self(), issue: issue}}} end
     pending = ReworkDispatchClaim.dispatch(state, issue, nil, dispatch, fn current, _ -> current end, fn _, _ -> :same end)
     assert [{_, _, _, projected}] = :ets.lookup(Table.ref(SnapshotPublisher), self())
@@ -177,6 +177,12 @@ defmodule Aiur.Gateway.FleetShareTest do
     assert [{_, _, _, projected}] = :ets.lookup(Table.ref(SnapshotPublisher), self())
     assert projected.tracker_tasks == %{}
     assert Map.has_key?(projected.running, "2")
+
+    retained = :ets.lookup(Table.ref(SnapshotPublisher), self())
+    for unavailable <- [%{state | candidate_snapshot_fresh?: false}, %{state | snapshot_ready?: false}] do
+      ReworkDispatchClaim.dispatch(unavailable, issue, nil, dispatch, fn current, _ -> current end, fn _, _ -> :same end)
+      assert ^retained = :ets.lookup(Table.ref(SnapshotPublisher), self())
+    end
   end
 
   test "a cold peer policy permits local work and applies occupancy after it completes" do

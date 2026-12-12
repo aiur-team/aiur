@@ -48,7 +48,7 @@ defmodule Aiur.Orchestrator.ReworkDispatchClaim do
   end
 
   defp publish(state) do
-    :ok = StatusReport.publish_snapshot(state)
+    if state.snapshot_ready? == true and state.candidate_snapshot_fresh? != false, do: StatusReport.publish_snapshot(state)
     state
   end
 
