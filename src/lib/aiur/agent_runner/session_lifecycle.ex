@@ -56,6 +56,8 @@ defmodule Aiur.AgentRunner.SessionLifecycle do
          pull_tool_installed: Map.get(session, :pull_tool_installed, false),
          requested_model: Map.get(session, :model),
          effort: Map.get(session, :effort),
+         launch_effort: Map.get(session, :effort),
+         routed_launch_effort: Map.get(session, :routed_launch_effort),
          account: Map.get(session, :account_name),
          account_selection_reason: Map.get(session, :account_selection_reason),
          skills: skill_preload && Preload.summary(skill_preload),

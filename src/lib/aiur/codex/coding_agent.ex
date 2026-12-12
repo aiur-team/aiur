@@ -125,7 +125,8 @@ defmodule Aiur.Codex.CodingAgent do
       }
 
       notification_handler = SessionLifecycle.notification_handler(lifecycle_session, on_message)
-      handshake_opts = [on_notification: notification_handler]
+      settings_ref = make_ref()
+      handshake_opts = [on_notification: notification_handler, on_thread_settings: fn settings -> send(self(), {settings_ref, settings}) end]
 
       # Local spawns wrap Codex in bash; remote spawns expose ssh as the local pid.
       reaper_comm = if is_binary(worker_host), do: "ssh", else: "codex"
@@ -149,6 +150,16 @@ defmodule Aiur.Codex.CodingAgent do
              ),
            :ok <- SessionLifecycle.observe_startup(port, supports_account_reads?, lifecycle_session, handshake_opts),
            {:ok, provider_turn_store} <- ProviderTurnLedger.start_store() do
+        reported =
+          receive do
+            {^settings_ref, settings} -> settings
+          after
+            0 -> %{}
+          end
+
+        model = reported["model"] || model
+        effort = reported["reasoningEffort"] || effort
+
         {:ok,
          lifecycle_session
          |> Map.merge(%{
@@ -166,6 +177,7 @@ defmodule Aiur.Codex.CodingAgent do
            worker_host: worker_host,
            model: model,
            effort: effort,
+           routed_launch_effort: Keyword.get(opts, :effort),
            # The tier the thread runs on: the app-server's report wins, because
            # a resumed thread keeps the tier it was started with.
            service_tier: reported_service_tier || Map.get(session_policies, :service_tier),

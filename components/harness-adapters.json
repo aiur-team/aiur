@@ -25,7 +25,8 @@
     "src/lib/aiur/rtk.ex",
     "src/lib/aiur/rtk_startup_check.ex",
     "src/priv/agent_relay.py",
-    "src/priv/claude_hook_spool.py"
+    "src/priv/claude_hook_spool.py",
+    "src/priv/conversation_settings/**"
   ],
   "facades": [
     "Aiur.AgentTools.Catalog",
@@ -63,7 +64,8 @@
     "config",
     "identity",
     "kernel",
-    "signal"
+    "signal",
+    "tracker"
   ],
   "optional": [
     "accounting"

@@ -3,7 +3,8 @@ defmodule Aiur.Codex.OperatorDelivery do
   Codex Executor-message delivery over the app-server turn/start request.
   """
 
-  alias Aiur.Codex.{Frames, Rpc}
+  alias Aiur.Codex.{Frames, Rpc, TurnOverrides}
+  alias Aiur.CodingAgent.ConversationEffort
 
   @spec steer(map(), Aiur.CodingAgent.operator_payload(), String.t() | nil) :: {:ok, integer()} | {:error, term()}
   def steer(_session, _payload, nil), do: {:error, :no_active_turn}
@@ -28,11 +29,20 @@ defmodule Aiur.Codex.OperatorDelivery do
       when (is_port(port) or is_pid(port)) and is_binary(thread_id) and is_binary(workspace) and is_binary(text) do
     request_id = :erlang.unique_integer([:positive])
 
-    frame = Frames.operator_turn_frame(session, request_id, text)
+    fetch = Map.get(session, :turn_issue_fetcher, &Aiur.Tracker.fetch_issue_states_by_ids/1)
 
-    Rpc.send_message(port, frame)
-    {:ok, request_id}
+    case ConversationEffort.refresh_issue(Map.get(session, :turn_issue), fetch) do
+      {:ok, issue} ->
+        frame = Frames.operator_turn_frame(session, request_id, text)
+        frame = update_in(frame["params"], &Map.merge(&1, TurnOverrides.params(session, issue)))
+        Rpc.send_message(port, frame)
+        {:ok, request_id}
+
+      {:error, reason} ->
+        {:error, {:conversation_effort, reason}}
+    end
   rescue
+    error in ConversationEffort.Error -> {:error, {:conversation_effort, error.reason}}
     ArgumentError -> {:error, :port_closed}
   end
 

@@ -1,5 +1,6 @@
 defmodule Aiur.ModelCatalogTest do
   use ExUnit.Case, async: true
+  import Aiur.TestSupport, only: [receive_barrier: 1]
 
   alias Aiur.ModelCatalog
 
@@ -85,6 +86,77 @@ defmodule Aiur.ModelCatalogTest do
 
     test "a registry backend without model discovery opts out explicitly" do
       assert ModelCatalog.discover("fake") == {:error, {:model_catalog_unsupported, "fake"}}
+    end
+  end
+
+  describe "model-specific effort discovery" do
+    test "concurrent settings probes are refused before another subprocess starts" do
+      parent = self()
+
+      task =
+        Task.async(fn ->
+          ModelCatalog.with_effort_limit(fn ->
+            send(parent, :probe_started)
+
+            receive do
+              :release -> :ok
+            end
+          end)
+        end)
+
+      receive_barrier(:probe_started)
+      assert {:error, :busy} = ModelCatalog.with_effort_limit(fn -> flunk("a second probe started") end)
+      assert :worker_available = ModelCatalog.with_effort_limit(fn -> :worker_available end, worker: true)
+      send(task.pid, :release)
+      assert :ok = Task.await(task)
+    end
+
+    test "uses the selected model's advertised efforts and default" do
+      payload =
+        {:ok,
+         %{
+           "data" => [
+             %{"model" => "model-a", "isDefault" => true, "defaultReasoningEffort" => "medium", "supportedReasoningEfforts" => [%{"reasoningEffort" => "medium"}, %{"reasoningEffort" => "high"}]},
+             %{"model" => "model-b", "defaultReasoningEffort" => "low", "supportedReasoningEfforts" => [%{"reasoningEffort" => "low"}]}
+           ]
+         }}
+
+      assert {:ok, %{model: "model-a", default_effort: "medium", efforts: ["medium", "high"]}} =
+               ModelCatalog.effort_info("codex", nil, probe(payload))
+
+      assert {:ok, %{model: "model-b", default_effort: "low", efforts: ["low"]}} =
+               ModelCatalog.effort_info("codex", "model-b", probe(payload))
+    end
+
+    test "uses the provider's configured model and effort before catalogue defaults" do
+      payload =
+        {:ok,
+         %{
+           "_settings" => %{"model" => "model-b", "model_reasoning_effort" => "high"},
+           "data" => [
+             %{"model" => "model-a", "isDefault" => true, "defaultReasoningEffort" => "medium", "supportedReasoningEfforts" => [%{"reasoningEffort" => "medium"}]},
+             %{"model" => "model-b", "defaultReasoningEffort" => "low", "supportedReasoningEfforts" => [%{"reasoningEffort" => "low"}, %{"reasoningEffort" => "high"}]}
+           ]
+         }}
+
+      assert {:ok, %{model: "model-b", default_effort: "high", efforts: ["low", "high"]}} =
+               ModelCatalog.effort_info("codex", nil, probe(payload))
+    end
+
+    test "uses Muse model variants and refuses unknown capabilities" do
+      model = %{"modelId" => "native-model", "isDefault" => true, "variants" => ["minimal", "medium", "high"], "defaultReasoningEffort" => "medium"}
+
+      assert {:ok, %{model: "native-model", default_effort: nil, efforts: ["minimal", "medium", "high"]}} =
+               ModelCatalog.effort_info("muse", nil, probe({:ok, %{"models" => [model]}}))
+
+      assert {:error, :effort_metadata_unavailable} =
+               ModelCatalog.effort_info("muse", "native-model", probe({:ok, %{"models" => [%{model | "variants" => "unknown"}]}}))
+    end
+
+    test "does not claim model-specific support when the catalogue has no matching effort metadata" do
+      payload = {:ok, %{"data" => [%{"model" => "model-a", "isDefault" => true}]}}
+      assert {:error, :effort_metadata_unavailable} = ModelCatalog.effort_info("codex", "model-a", probe(payload))
+      assert {:error, :effort_metadata_unavailable} = ModelCatalog.effort_info("codex", "unknown", probe(payload))
     end
   end
 end

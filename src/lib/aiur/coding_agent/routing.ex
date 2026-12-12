@@ -263,6 +263,41 @@ defmodule Aiur.CodingAgent.Routing do
     override_effort(issue) || routing_effort(issue)
   end
 
+  @doc "Provenance of the values chosen by the existing issue-routing resolver."
+  @spec sources(Issue.t()) :: %{backend: String.t(), model: String.t(), effort: String.t()}
+  def sources(%Issue{} = issue) do
+    %{backend: backend_source(issue), model: model_source(issue), effort: effort_source(issue)}
+  end
+
+  defp backend_source(issue) do
+    backend_override = override_backend(issue)
+
+    cond do
+      backend_override && backend_override == backend_for(issue) -> "override"
+      routing_backend(issue) || issue.selected_backend || Config.agent_priority() != [] -> "routing"
+      true -> "default"
+    end
+  end
+
+  defp model_source(issue) do
+    model_override = override_model(issue, [])
+    resolved_model = model_for(issue)
+
+    cond do
+      model_override && model_override == resolved_model -> "override"
+      resolved_model -> "routing"
+      true -> "default"
+    end
+  end
+
+  defp effort_source(issue) do
+    cond do
+      override_effort(issue) -> "override"
+      routing_effort(issue) -> "routing"
+      true -> "default"
+    end
+  end
+
   # Per-complexity routing effort, suppressed when a `model:<backend>`
   # override label is present (that label bypasses routing entirely).
   @spec routing_effort(Issue.t()) :: String.t() | nil

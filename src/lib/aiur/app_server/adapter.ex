@@ -90,7 +90,10 @@ defmodule Aiur.AppServer.Adapter do
     # Each turn starts and ends without load an earlier tool command left behind.
     Transport.reap_orphans(session.port)
 
-    case backend.start_turn(session, prompt, issue) do
+    effort = turn_effort(backend, session, issue)
+    prepared_session = Map.put(session, :prepared_turn_effort, effort)
+
+    case backend.start_turn(prepared_session, prompt, issue) do
       {:ok, turn_id} ->
         TurnState.safe_invoke_success_callback(callbacks.on_provider_delivery, %{
           transport: :app_server,
@@ -98,7 +101,6 @@ defmodule Aiur.AppServer.Adapter do
         })
 
         session_id = "#{thread_id}-#{turn_id}"
-        effort = turn_effort(backend, session, issue)
         Logger.info("#{backend.backend_label()} session started for #{Messages.issue_context(issue)} session_id=#{session_id} effort=#{inspect(effort)}")
 
         Messages.emit_message(
@@ -164,6 +166,8 @@ defmodule Aiur.AppServer.Adapter do
           :unclassified -> {:error, {:turn_start_failed, reason}}
         end
     end
+  rescue
+    error in Aiur.CodingAgent.ConversationEffort.Error -> {:error, {:turn_start_failed, {:conversation_effort, error.reason}}}
   end
 
   defp cancel_turn_liveness_probe({:continue, state}), do: cancel_probe_timer(state)

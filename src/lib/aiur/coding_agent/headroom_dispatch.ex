@@ -166,7 +166,7 @@ defmodule Aiur.CodingAgent.HeadroomDispatch do
     readings = readings(candidates, opts)
     # The capacity policy holds or defers a candidate; the rest keep their score (#7504, #7889).
     %{allowed: allowed, floor_held: held, entries: entries} = CapacityGate.evaluate(candidates, readings, opts)
-    UsageFloorGate.record(held, Enum.map(candidates, &UsageFloorGate.label/1), opts)
+    unless opts[:preview?], do: UsageFloorGate.record(held, Enum.map(candidates, &UsageFloorGate.label/1), opts)
 
     case DispatchOrder.select(selection(opts), allowed, readings, opts) do
       {:ok, chosen, ranked} ->
@@ -220,7 +220,7 @@ defmodule Aiur.CodingAgent.HeadroomDispatch do
   defp apply_choice(issue, %{candidate: candidate} = chosen, ranked, pinned?, opts, entries) do
     log(issue, chosen, ranked)
 
-    if chosen.status == :unknown do
+    if chosen.status == :unknown and opts[:preview?] != true do
       UsageReadings.mark_explored(account_backend(candidate.backend), candidate.account || "default", Keyword.get(opts, :now, DateTime.utc_now()))
     end
 
@@ -313,7 +313,7 @@ defmodule Aiur.CodingAgent.HeadroomDispatch do
     now = Keyword.get(opts, :now, DateTime.utc_now())
     state = ledger_state(opts)
     opts = Keyword.put(opts, :max_reading_age_seconds, max_reading_age_seconds(opts))
-    maybe_probe_stale_codex(candidates, state, now, opts)
+    unless opts[:preview?], do: maybe_probe_stale_codex(candidates, state, now, opts)
     meters = account_meters(candidates, now, opts)
     per_backend = candidates |> Enum.uniq_by(&{&1.backend, &1.account}) |> Enum.frequencies_by(& &1.backend)
 

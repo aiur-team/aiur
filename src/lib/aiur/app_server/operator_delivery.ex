@@ -63,7 +63,7 @@ defmodule Aiur.AppServer.OperatorDelivery do
 
       {:deliver_text, text, on_success, on_failure}
       when is_binary(text) and is_function(on_success, 1) and is_function(on_failure, 1) ->
-        case state.backend.send_operator_message(session, %{kind: :text, body: text}) do
+        case state.backend.send_operator_message(Map.put(session, :turn_issue, Map.get(state, :issue)), %{kind: :text, body: text}) do
           {:ok, request_id} ->
             pending_operator_requests =
               Map.put(state.pending_operator_requests, request_id, %{

@@ -245,7 +245,6 @@ defmodule Aiur.AgentRunner.CheckpointDeliveryTest do
       handler = CheckpointDelivery.safe_checkpoint_handler(issue(), orch, "codex")
 
       assert {:deliver_text, "cp", _s, failure} = handler.(:checkpoint)
-
       failure.({:turn_cancelled, %{}})
       assert_receive {:restore, 21}, 1000
     end
@@ -270,7 +269,6 @@ defmodule Aiur.AgentRunner.CheckpointDeliveryTest do
       handler = CheckpointDelivery.safe_checkpoint_handler(issue(), orch, "codex")
 
       assert {:deliver_text, "cp", _success, failure} = handler.(:checkpoint)
-
       failure.({:provider_turn_retired, "turn-old"})
       assert_receive {:restore, 23}, 1000
     end
@@ -280,11 +278,9 @@ defmodule Aiur.AgentRunner.CheckpointDeliveryTest do
       orch = start_fake(checkpoint: {:ok, item})
       decision_store = start_decision_store({:ok, :accepted})
       handler = CheckpointDelivery.safe_checkpoint_handler(issue(), orch, "codex", decision_store)
-
       assert {:deliver_text, "durable answer", success, _failure} = handler.(:checkpoint)
       assert_receive {:decision_delivery_prepared, 22}, 1000
       refute_receive {:decision_delivery, 22}, 100
-
       assert success.(%{turn_id: "provider-22"}) == :ok
       assert_receive {:decision_delivery, 22}, 1000
       assert_receive {:provider_delivered, 22, %{turn_id: "provider-22"}}, 1000
@@ -294,11 +290,19 @@ defmodule Aiur.AgentRunner.CheckpointDeliveryTest do
       item = %{category: :operator_message, id: 33, body: %{text: "cp"}}
       orch = start_fake(checkpoint: {:ok, item})
       handler = CheckpointDelivery.safe_checkpoint_handler(issue(), orch, "codex")
-
       assert {:deliver_text, "cp", _s, failure} = handler.(:checkpoint)
-
       failure.({:some_other, :boom})
       assert_receive {:mark_failed, 33, {:some_other, :boom}}, 1000
+    end
+
+    test "a busy effort catalogue restores the unsent checkpoint item" do
+      item = %{category: :operator_message, id: 40, body: %{text: "retry checkpoint"}}
+      orch = start_fake(checkpoint: {:ok, item})
+      handler = CheckpointDelivery.safe_checkpoint_handler(issue(), orch, "codex")
+      assert {:deliver_text, "retry checkpoint", _success, failure} = handler.(:checkpoint)
+      failure.({:conversation_effort, :busy})
+      assert_received {:restore, 40}
+      refute_received {:mark_failed, 40, _reason}
     end
 
     # #1238: a closed Codex app-server port during the mid-turn checkpoint

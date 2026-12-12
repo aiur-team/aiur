@@ -101,6 +101,14 @@ defmodule Aiur.CodingAgent.HeadroomDispatchFloorTest do
     :ok
   end
 
+  test "a route preview does not mark an unknown account as dispatched" do
+    options = [preview?: true, state: %{"backends" => %{}}, usage_snapshot: meters(%{"everdred" => {74, 0}})]
+    assert {:ok, %Issue{selected_account: "default"}} = select(ticket(), options)
+    refute UsageReadings.recently_explored?("claude", "default", @now)
+    assert {:ok, %Issue{selected_account: "default"}} = select(ticket(), Keyword.delete(options, :preview?))
+    assert UsageReadings.recently_explored?("claude", "default", @now)
+  end
+
   describe "issue #7504 usage floor" do
     test "a backend at the floor is skipped and the next allowed route takes the dispatch" do
       assert {:ok, %Issue{selected_backend: "codex"} = issue} =
