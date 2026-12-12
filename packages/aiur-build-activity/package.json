@@ -14,6 +14,8 @@
   "scripts": {
     "build": "node scripts/build.mjs",
     "prepack": "npm run build",
+    "types:check": "node scripts/check-types.mjs",
+    "types:generate": "node scripts/check-types.mjs --write",
     "test": "npm run build && node --test test/*.test.mjs"
   }
 }

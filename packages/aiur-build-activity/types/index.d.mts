@@ -1,12 +1,12 @@
-import { type ActivityFilters, type ActivityMember, type ActivitySnapshot, type ActivityView, type TicketIdentity } from './contract.mjs';
+import { type ActivityFilters, type ActivitySnapshot, type ActivityView, type SelectedMember, type TicketIdentity } from './contract.mjs';
 import { type BuildActivitySource } from './transport.mjs';
 export { ACTIVITY_VIEWS, BUILD_ACTIVITY_CONTRACT, BUILD_ACTIVITY_VERSION, identityKey, parseSnapshot } from './contract.mjs';
-export type { ActivityBuildOrder, ActivityFilters, ActivityHistoryPage, ActivityMember, ActivitySnapshot, ActivityView, TicketIdentity } from './contract.mjs';
+export type { ActivityBuildOrder, ActivityFilters, ActivityHistoryPage, ActivityMember, ActivitySnapshot, ActivityView, SelectedMember, TicketIdentity } from './contract.mjs';
 export { BuildActivityError, buildActivityHttp } from './transport.mjs';
 export type { BuildActivityClientOptions, BuildActivitySource } from './transport.mjs';
 export type TicketActivation = {
     identity: TicketIdentity;
-    member: ActivityMember;
+    member: SelectedMember;
     view: ActivityView;
     origin: HTMLElement | SVGElement;
 };

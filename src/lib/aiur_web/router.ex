@@ -6,6 +6,10 @@ defmodule AiurWeb.Router do
   use Phoenix.Router
   import Phoenix.LiveView.Router
 
+  alias AiurWeb.Routes.BuildActivityApi
+
+  require BuildActivityApi
+
   pipeline :dashboard_auth do
     plug(:fetch_session)
     plug(:dashboard_basic_auth)
@@ -208,8 +212,7 @@ defmodule AiurWeb.Router do
   CommandsApi.reads()
   CommandsApi.mutations()
   CommandsApi.method_catches()
-  require AiurWeb.Routes.BuildActivityApi
-  AiurWeb.Routes.BuildActivityApi.routes()
+  BuildActivityApi.routes()
 
   scope "/", AiurWeb do
     pipe_through(:ticket_detail_auth)

@@ -34,6 +34,9 @@ export type ActivityGroup = {
     label: string;
     hue: number | null;
 };
+export type SelectedMember = Omit<ActivityMember, 'section'> & {
+    section: ActivitySection | null;
+};
 export type ActivityHistory = {
     total: number | null;
     next_cursor: string | null;
@@ -64,6 +67,11 @@ export type BuildOrderTicket = {
     id: string;
     number: number | null;
     title: string;
+    status?: string;
+    lane?: string | null;
+    feature?: string | null;
+    estimate_hours?: number | null;
+    progress_percent?: number | null;
     activity_identity?: TicketIdentity;
 };
 export type ActivityBuildOrder = {

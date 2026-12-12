@@ -27,3 +27,5 @@ Use the light DOM stylesheet in a light DOM host. A shadow host can load the sam
 ## Release artifacts
 
 Check out the reviewed Aiur commit and run `npm pack` in this directory using the repository's pinned Node version. Keep the commit SHA and SHA-256 of the tarball with the host pin. `prepack` builds from the dashboard assets in that checkout. The packed runtime supports Node 20+ and evergreen browsers. The repository's Chromium fixture builds and unpacks both packages before testing the host integration.
+
+Use `npm run types:check` to compare the published declarations with the source, and `npm run types:generate` when changing the public types. These commands use the repository's locked component compiler installed from the repo root with `npm ci --prefix scripts/components --ignore-scripts`.
