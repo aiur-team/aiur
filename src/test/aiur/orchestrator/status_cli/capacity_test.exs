@@ -13,12 +13,7 @@ defmodule Aiur.OrchestratorStatusCliCapacityTest do
   import TestFixture, except: [setup: 1]
 
   setup context do
-    {:ok, [orchestrator: pid]} = fixture = TestFixture.setup(context)
-
-    # Polling is frozen in this fixture. An inherited watchdog must not
-    # override the capacity constraint under test.
-    :sys.replace_state(pid, &%{&1 | dispatch_cycle_stalled?: false, dispatch_cycle_watchdog_token: nil})
-    fixture
+    TestFixture.setup(context)
   end
 
   alias Aiur.Orchestrator.StatusCLI, as: AgentControlCLI

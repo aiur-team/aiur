@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
@@ -173,6 +174,34 @@ test("a caller's --grep-invert survives the quarantine filter", () => {
 
 test("the checked-in list parses", () => {
   assert.ok(Array.isArray(readQuarantine()));
+  assert.ok(readQuarantine().length > 0);
+});
+
+test("the quarantine directory reads one file per ticket and rejects a row under another ticket", () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "browser-quarantine-"));
+  try {
+    writeFileSync(path.join(dir, "5118.txt"), list);
+    writeFileSync(
+      path.join(dir, "7.txt"),
+      "BrowserSpec\tsrc/browser/tests/a.browser.spec.mjs\t#7\n",
+    );
+    writeFileSync(path.join(dir, "README.md"), "not a row\n");
+    assert.deepEqual(
+      readQuarantine(dir).map((entry) => [entry.spec, entry.ticket]),
+      [
+        ["src/browser/tests/build-home-list.browser.spec.mjs", "#5118"],
+        ["src/browser/tests/a.browser.spec.mjs", "#7"],
+      ],
+    );
+    assert.deepEqual(readQuarantine(path.join(dir, "missing")), []);
+    writeFileSync(
+      path.join(dir, "8.txt"),
+      "BrowserSpec\tsrc/browser/tests/b.browser.spec.mjs\t#9\n",
+    );
+    assert.throws(() => readQuarantine(dir), /8\.txt: every row must name ticket #8/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test("a malformed entry fails loudly instead of quarantining nothing", () => {

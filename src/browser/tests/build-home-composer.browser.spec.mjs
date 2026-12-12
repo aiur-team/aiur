@@ -1,21 +1,23 @@
 import { test, expect } from '@playwright/test'
 import { dashboardCredentials } from './support/layout-worker.mjs'
+import { exposeBuildHomeModules } from './support/build-home-modules.mjs'
 
 test.use({ httpCredentials: dashboardCredentials, viewport: { width: 1440, height: 900 }, timezoneId: 'America/Los_Angeles' })
 test.beforeEach(async ({ page }) => {
   page.on('pageerror', error => { throw error })
+  await exposeBuildHomeModules(page)
   await page.goto('/build-fixture/live')
   // The fixture route redirects to /build; open() evaluates only once that LiveView is connected (#6089).
   await expect(page).toHaveURL(/\/build\?view=graph$/)
   await expect(page.locator('[data-phx-main]')).toHaveClass(/phx-connected/)
-  await expect.poll(() => page.evaluate(async () => !!(await import('/build-home/state.js')).ctx.D?.now.length)).toBe(true)
+  await expect.poll(() => page.evaluate(() => !!window.bh?.state.ctx.D?.now.length)).toBe(true)
 })
 
 // Opens a running ticket against a stubbed server: `send` answers from `opts.replies`
 // in order (a `hold` reply waits for window.releaseSend()); every pushed event is recorded in window.calls.
 async function open(page, opts = {}) {
-  await page.evaluate(async opts => {
-    const { ctx } = await import('/build-home/state.js'), { openModal } = await import('/build-home/modal/frame.js')
+  await page.evaluate(opts => {
+    const { ctx } = window.bh.state, { openModal } = window.bh.frame
     ctx.snap.writable = opts.writable ?? true
     ctx.offline.isLive = () => ctx.socket === 'up'
     window.calls = []; window.replies = opts.replies || []
@@ -38,7 +40,7 @@ async function open(page, opts = {}) {
   }, opts)
 }
 const sends = page => page.evaluate(() => window.calls.filter(c => c.event === 'send'))
-const status = (page, msg) => page.evaluate(async msg => (await import('/build-home/state.js')).fx.sendStatus({ v: 1, kind: 'send-status', id: window.ticketId, ...msg }), msg)
+const status = (page, msg) => page.evaluate(msg => window.bh.state.fx.sendStatus({ v: 1, kind: 'send-status', id: window.ticketId, ...msg }), msg)
 const box = page => page.locator('#cv-in textarea')
 const line = page => page.locator('#cv-in-st')
 
@@ -236,13 +238,13 @@ test('read-only, history, no agent and ambiguous targets render no form', async 
 test('offline disables send but keeps the draft editable', async ({ page }) => {
   await open(page)
   await page.clock.install()
-  await page.evaluate(async () => { (await import('/build-home/state.js')).ctx.socket = 'down' })
+  await page.evaluate(() => { window.bh.state.ctx.socket = 'down' })
   await page.clock.runFor(1_000)
   await expect(page.locator('#cv-in .cv-send')).toBeDisabled()
   await expect(line(page)).toHaveText('Offline · reconnect to send')
   await box(page).fill('later'); await box(page).press('Enter')
   expect(await sends(page)).toHaveLength(0)
-  await page.evaluate(async () => { (await import('/build-home/state.js')).ctx.socket = 'up' })
+  await page.evaluate(() => { window.bh.state.ctx.socket = 'up' })
   await page.clock.runFor(1_000)
   await expect(page.locator('#cv-in .cv-send')).toBeEnabled(); await expect(line(page)).toBeHidden()
   await expect(box(page)).toHaveValue('later')
@@ -258,7 +260,7 @@ test('a draft survives closing and reopening the modal', async ({ page }) => {
 
 test('a local-worker transcript echo replaces the local row, including a cut long message', async ({ page }) => {
   await open(page)
-  const echo = entry => page.evaluate(async entry => (await import('/build-home/state.js')).fx.appendEntries([entry]), entry)
+  const echo = entry => page.evaluate(entry => window.bh.state.fx.appendEntries([entry]), entry)
   await box(page).fill('hello'); await box(page).press('Enter')
   await expect(page.locator('#cv-log .cv-op')).toHaveCount(1)
   await echo({ id: 'g1:4096', k: 'op', text: 'hello', at: 1791408000000 })

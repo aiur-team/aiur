@@ -15,12 +15,14 @@ defmodule Aiur.Gateway.SnapshotTransport do
   # oversized payload, is `:error`: the peer may be reachable and needs a different fix.
   @unreachable ~w(econnrefused timeout closed nxdomain ehostunreach enetunreach econnreset econnaborted ehostdown enetdown)a
 
-  @spec fetch(map(), String.t() | nil) :: {:ok, map(), String.t() | nil} | :not_modified | :refused | :unreachable | :error
-  def fetch(entry, etag) do
+  # `timeout_ms` bounds connect and receive. Tests that pin the protocol pass a longer one, so a
+  # starved test VM cannot turn a reachable stub into `:unreachable` (#8895).
+  @spec fetch(map(), String.t() | nil, pos_integer()) :: {:ok, map(), String.t() | nil} | :not_modified | :refused | :unreachable | :error
+  def fetch(entry, etag, timeout_ms \\ 2_500) do
     with {:ok, url} <- url(entry["url"]),
          true <- is_nil(entry["tls_pin_sha256"]) or String.starts_with?(url, "https://"),
          {:ok, token} <- token(entry),
-         {:ok, options} <- options(entry, token, etag),
+         {:ok, options} <- options(entry, token, etag, timeout_ms),
          {:ok, response} <- Req.get(url <> @path, options) do
       decode(response, entry["gateway_id"])
     else
@@ -66,12 +68,12 @@ defmodule Aiur.Gateway.SnapshotTransport do
     end
   end
 
-  defp options(entry, token, etag) do
+  defp options(entry, token, etag, timeout_ms) do
     headers = [{"authorization", "Bearer " <> token}]
     headers = if etag, do: [{"if-none-match", etag} | headers], else: headers
 
     with {:ok, tls} <- tls_options(entry["tls_pin_sha256"]) do
-      {:ok, headers: headers, retry: false, redirect: false, raw: true, compressed: false, receive_timeout: 2_500, connect_options: [timeout: 2_500, transport_opts: tls], into: &collect/2}
+      {:ok, headers: headers, retry: false, redirect: false, raw: true, compressed: false, receive_timeout: timeout_ms, connect_options: [timeout: timeout_ms, transport_opts: tls], into: &collect/2}
     end
   end
 

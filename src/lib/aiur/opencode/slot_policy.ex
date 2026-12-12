@@ -182,8 +182,8 @@ defmodule Aiur.Opencode.SlotPolicy do
     :ok = Phoenix.PubSub.subscribe(pubsub, Slot.slots_topic())
     :ok = AgentPubSub.subscribe_poll_state(pubsub)
 
-    send(self(), :start_all_slots)
-
+    # A continue runs before any queued message: the name is registered before init, so a
+    # grow_slot sent then would otherwise start slot 1 ahead of the boot pass, which crashed on it (#7848).
     {:ok,
      %__MODULE__{
        target_count: target_count,
@@ -194,16 +194,16 @@ defmodule Aiur.Opencode.SlotPolicy do
        pubsub: pubsub,
        slot_starter: slot_starter,
        slot_stopper: slot_stopper
-     }}
+     }, {:continue, :start_all_slots}}
   end
 
   @impl true
-  def handle_info(:start_all_slots, %{target_count: 0} = state) do
+  def handle_continue(:start_all_slots, %{target_count: 0} = state) do
     Logger.info("opencode_slot_policy phase=chain_skipped target_count=0")
     {:noreply, state}
   end
 
-  def handle_info(:start_all_slots, %{target_count: target, pubsub: pubsub} = state) do
+  def handle_continue(:start_all_slots, %{target_count: target, pubsub: pubsub} = state) do
     Aiur.Perf.event(:slot_policy_start_first, target_count: target)
 
     Logger.info("opencode_slot_policy phase=parallel_boot_start elapsed_ms=#{Boot.elapsed_ms()} target=#{target}")
@@ -233,6 +233,7 @@ defmodule Aiur.Opencode.SlotPolicy do
     {:noreply, %{state | highest_started: highest, live_slots: live_slots}}
   end
 
+  @impl true
   def handle_info({:slot_ready, n, _pid}, %{target_count: target} = state)
       when n >= target do
     if n == target do

@@ -68,14 +68,21 @@ defmodule Aiur.Orchestrator.QueueSetsDispatchTest do
     end
 
     assert Enum.map(Agent.get(QueueBoundary, & &1.queues), &{&1.name, &1.rank}) == [{"set 2", 0}, {"set 1", 1}, {"set 0", 2}]
-    assert Enum.sort(Map.keys(dispatch(issues).running)) == ~w(10 11 12 3 8 9)
+    dispatched = dispatch(issues)
+
+    assert Enum.sort(Map.keys(dispatched.running)) == ~w(10 11 12 3 8 9),
+           "dispatch declines by issue: #{inspect(dispatched.dispatch_declines)}"
+
     output = capture_io(fn -> assert Aiur.BuildQueueCLI.run(verb: :order, server: pid, caller_agent_workspace: "/caller") == 0 end)
     assert output =~ "queue order  actual set 2 > set 1 > set 0  declared unavailable"
     assert output =~ "0  set 2\n1  set 1\n2  set 0\n"
     output = capture_io(fn -> Aiur.BuildQueueCLI.run(server: pid, claim_probe: QueueBoundary) end)
     assert output =~ "NEXT  set 2  rank 0"
     json = capture_io(fn -> Aiur.BuildQueueCLI.run(server: pid, json: true, claim_probe: QueueBoundary) end) |> Jason.decode!()
-    assert Enum.map(json["queues"], &{&1["set_rank"], &1["state"]}) == [{0, "next"}, {1, "waiting"}, {2, "waiting"}]
+    declines = dispatch(issues).dispatch_declines
+
+    assert Enum.map(json["queues"], &{&1["set_rank"], &1["state"]}) == [{0, "next"}, {1, "waiting"}, {2, "waiting"}],
+           "dispatch declines by issue: #{inspect(declines)}"
   end
 
   test "six slots dispatch two A and four B members by set rank then position" do

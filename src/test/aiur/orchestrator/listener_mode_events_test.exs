@@ -20,6 +20,8 @@ defmodule Aiur.Orchestrator.ListenerModeEventsTest do
     Application.put_env(:aiur, :runtime_state_dir, dir)
     Application.put_env(:aiur, HistoryStore, History)
     Application.put_env(:aiur, :listener_event_test_receiver, self())
+    # A restarted shared Orchestrator reinstalls the publisher's tracked_fn at the end of init/1 (#7845).
+    await_orchestrator_init()
     tracked = :persistent_term.get({Publisher, :tracked_fn}, :absent)
     Publisher.set_tracked_fn(fn _ -> true end)
     id = Integer.to_string(System.unique_integer([:positive]))
@@ -110,5 +112,13 @@ defmodule Aiur.Orchestrator.ListenerModeEventsTest do
     assert SubscriptionStore.snapshot(id).last_seen_event_id == nil
     assert SubscriptionStore.snapshot(blocker).last_seen_event_id == nil
     refute_received {:enqueued, _, _}
+  end
+
+  # The name is registered before init/1 runs; a :sys call returns only once init/1 has finished.
+  defp await_orchestrator_init do
+    pid = Process.whereis(Aiur.Orchestrator)
+    if pid, do: :sys.get_state(pid)
+  catch
+    :exit, _gone -> :ok
   end
 end

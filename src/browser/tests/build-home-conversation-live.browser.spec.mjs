@@ -177,12 +177,12 @@ test('L16/L18: map geometry survives resize; ticks jump to their row and cancell
 
 test('typing responds to real diff, conversation and socket facts, including unknown states', async ({ page }) => {
   // Match the open row with the store so subsequent real diff messages update that exact row.
-  const row = await page.evaluate(async () => {
-    const { MS } = await import('/build-home/modal/frame.js')
+  const row = await page.evaluate(() => {
+    const { MS } = window.bh.frame
     return MS.t
   })
-  const diff = async patch => page.evaluate(async ({ row, patch }) => {
-    const { receive } = await import('/build-home/hook.js'), { ctx } = await import('/build-home/state.js')
+  const diff = async patch => page.evaluate(({ row, patch }) => {
+    const { receive } = window.bh.hook, { ctx } = window.bh.state
     receive({ v: 1, kind: 'diff', epoch: ctx.proto.epoch, generation: ctx.proto.generation + 1, now: ctx.snap.now,
       upsert: [{ ...row, ...patch }], remove: [], set: {} })
   }, { row, patch })
@@ -204,8 +204,8 @@ test('typing responds to real diff, conversation and socket facts, including unk
   }
   await push(page, [], { kind: 'conversation-state', state: 'live', live: true })
   await expect(page.locator('#cv-typing')).toBeVisible()
-  await page.evaluate(async () => {
-    const { receive } = await import('/build-home/hook.js'), { ctx } = await import('/build-home/state.js')
+  await page.evaluate(() => {
+    const { receive } = window.bh.hook, { ctx } = window.bh.state
     receive({ v: 1, kind: 'diff', epoch: ctx.proto.epoch, generation: ctx.proto.generation + 1, now: ctx.snap.now, upsert: [], remove: [], set: { daemon: { ...ctx.snap.daemon, state: 'offline' } } })
   })
   await expect(page.locator('#cv-typing')).toBeHidden()
@@ -278,7 +278,7 @@ test('pending older page keeps event tick indices current and status rows out of
 test('L9: reset removes retired listeners and observers; one scroll synchronizes the new viewport once', async ({ page }) => {
   await page.evaluate(async () => {
     window.retired = [...document.querySelectorAll('#cv-log, #cv-map, #cv-new')]
-    const { fx } = await import('/build-home/state.js'), { MS } = await import('/build-home/modal/frame.js')
+    const { fx } = window.bh.state, { MS } = window.bh.frame
     fx.receiveConversation({ v: 1, kind: 'conversation', id: MS.t.id, reset: true, state: 'live', live: true, more: false, before: null,
       entries: Array.from({ length: 60 }, (_, i) => ({ id: 'reset:' + i, k: 'say', text: 'Reset message ' + i, at: null })) })
     await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
@@ -342,7 +342,7 @@ test('L23: three reopens retain one live registration set and one map rebuild fo
 
 test('L7: close cancels the pending map frame and late server/local appends leave the conversation closed', async ({ page }) => {
   expect(await page.evaluate(async () => {
-    const { fx } = await import('/build-home/state.js'), { MS, closeModal } = await import('/build-home/modal/frame.js')
+    const { fx } = window.bh.state, { MS, closeModal } = window.bh.frame
     await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
     const before = new Set(window.liveAudit.frames), id = MS.t.id, oldLog = document.querySelector('#cv-log')
     fx.appendItem({ id: 'before-close', k: 'say', text: 'Pending map frame', at: null })

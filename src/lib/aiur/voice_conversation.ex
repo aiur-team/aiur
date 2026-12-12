@@ -10,6 +10,15 @@ defmodule Aiur.VoiceConversation do
   @spec print_transcripts(Path.t(), [String.t()]) :: 0 | 1 | 64
   defdelegate print_transcripts(root, args), to: VoiceConverse.Transcripts, as: :print
 
+  @spec list_transcripts(Path.t(), keyword()) :: {:ok, [map()], String.t() | nil} | {:error, term()}
+  defdelegate list_transcripts(root, opts), to: VoiceConverse.TranscriptIndex, as: :list
+
+  @spec transcript(Path.t(), String.t()) :: {:ok, map()} | {:error, term()}
+  defdelegate transcript(root, conversation_id), to: VoiceConverse.TranscriptIndex, as: :conversation
+
+  @spec transcript_records(Path.t(), String.t(), keyword()) :: {:ok, [map()], non_neg_integer() | nil} | {:error, term()}
+  defdelegate transcript_records(root, conversation_id, opts), to: VoiceConverse.TranscriptIndex, as: :get
+
   @spec instance() :: module()
   def instance, do: @instance
 

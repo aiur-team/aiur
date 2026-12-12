@@ -15,16 +15,13 @@ defmodule Aiur.Gateway.DiscoveryHttpTest do
     def call(conn, _), do: send_resp(conn, 500, "")
   end
 
-  setup do
-    {:ok, pid} = Bandit.start_link(plug: Stub, port: 0, ip: :loopback, startup_log: false)
-    {:ok, {_ip, port}} = ThousandIsland.listener_info(pid)
-    %{base: "http://127.0.0.1:#{port}"}
-  end
+  # The stub answers in-process: a real listener let a starved CI runner hit the 2 s receive timeout (#7941).
+  defp get(path), do: Discovery.http_get("http://gateway.test" <> path, plug: Stub)
 
-  test "http_get keeps a disabled hello (404) apart from a garbage or failing one", %{base: base} do
-    assert Discovery.http_get(base <> "/off") == {:error, :hello_disabled}
-    assert Discovery.http_get(base <> "/garbage") == {:error, :unrecognised}
-    assert Discovery.http_get(base <> "/boom") == {:error, :unrecognised}
-    assert Discovery.http_get(base <> "/ok") == {:ok, %{"gateway_id" => "g"}}
+  test "http_get keeps a disabled hello (404) apart from a garbage or failing one" do
+    assert get("/off") == {:error, :hello_disabled}
+    assert get("/garbage") == {:error, :unrecognised}
+    assert get("/boom") == {:error, :unrecognised}
+    assert get("/ok") == {:ok, %{"gateway_id" => "g"}}
   end
 end

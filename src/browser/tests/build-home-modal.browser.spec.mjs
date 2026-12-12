@@ -1,11 +1,13 @@
 import { test, expect } from '@playwright/test'
 import { readFile } from 'node:fs/promises'
 import { dashboardCredentials } from './support/layout-worker.mjs'
+import { exposeBuildHomeModules } from './support/build-home-modules.mjs'
 
 test.use({ httpCredentials: dashboardCredentials, viewport: { width: 1440, height: 1000 } })
 // Cohesive end-to-end modal flows share the same mounted hook and fixture helpers.
 test.beforeEach(async ({ page }, info) => {
   page.on('pageerror', error => { throw error })
+  await exposeBuildHomeModules(page)
   const root = info.project.metadata.agentAssets
   if (root) await page.route('**/build-home/home.css', async route => route.fulfill({
     body: await readFile(root + '/home.css', 'utf8'), contentType: 'text/css',
@@ -17,18 +19,18 @@ test.beforeEach(async ({ page }, info) => {
 async function open(page, dataset = 'live', query = '') {
   await page.goto('/build-fixture/' + dataset + query)
   await expect(page.locator('#bd-content')).toHaveCount(1)
-  await expect.poll(() => page.evaluate(async () => (await import('/build-home/state.js')).ctx.D?.now.length)).not.toBeUndefined()
+  await expect.poll(() => page.evaluate(() => window.bh?.state.ctx.D?.now.length)).not.toBeUndefined()
 }
 async function row(page, section = 'now', index = 0) {
-  return page.evaluate(async ({ section, index }) => structuredClone((await import('/build-home/state.js')).ctx.D[section][index]), { section, index })
+  return page.evaluate(({ section, index }) => structuredClone(window.bh.state.ctx.D[section][index]), { section, index })
 }
 async function display(page, t) {
-  await page.evaluate(async t => (await import('/build-home/modal/frame.js')).openModal(t), t)
+  await page.evaluate(t => window.bh.frame.openModal(t), t)
   await expect(page.locator('#bm-title')).toHaveText('#' + t.num + t.title)
 }
 async function installSpy(page) {
-  await page.evaluate(async () => {
-    const { ctx } = await import('/build-home/state.js'), push = ctx.push
+  await page.evaluate(() => {
+    const { ctx } = window.bh.state, push = ctx.push
     window.modalCalls = []
     ctx.push = (event, payload) => { window.modalCalls.push({ event, payload }); return push(event, payload) }
   })
@@ -67,7 +69,7 @@ test('card open, header identity, notices, focus trap and all close paths', asyn
 
 test('stale progress displays a dash while retaining its observed age', async ({ page }) => {
   await open(page)
-  await page.evaluate(async () => (await import('/build-home/clock.js')).setNow(Date.now()))
+  await page.evaluate(() => window.bh.clock.setNow(Date.now()))
   const t = await row(page)
   t.pct = 73
   t.progress_freshness = 'stale'
@@ -183,7 +185,7 @@ test('deep links open loaded and older history rows; unknown and malformed links
   await expect(page.locator('#bm-title')).toHaveText('#' + t.num + t.title)
   await open(page, 'dense')
   const old = await page.evaluate(async () => {
-    const { ctx } = await import('/build-home/state.js')
+    const { ctx } = window.bh.state
     const reply = await ctx.push('load-earlier', { before: ctx.snap.history.from })
     return reply.rows.at(-1)
   })
@@ -202,8 +204,8 @@ test('deep links open loaded and older history rows; unknown and malformed links
 
 test('loaded opens never wait for replies; stale fetches cannot replace a newer selection', async ({ page }) => {
   await open(page); const t = await row(page)
-  await page.evaluate(async () => {
-    const { ctx } = await import('/build-home/state.js'), { openById } = await import('/build-home/modal/frame.js')
+  await page.evaluate(() => {
+    const { ctx } = window.bh.state, { openById } = window.bh.frame
     const push = ctx.push; window.modalCalls = []
     ctx.push = (event, payload) => {
       window.modalCalls.push({ event, payload })
@@ -216,7 +218,7 @@ test('loaded opens never wait for replies; stale fetches cannot replace a newer 
   expect(await calls(page)).toEqual([{ event: 'open-ticket', payload: { id: t.id, loaded: true, lifecycle: true } }])
   await page.evaluate(() => window.replyTicket({ kind: 'ticket', lifecycle_status: 'in_progress' }))
   await expect(page.locator('#tk-head .bm-meta').getByText('in_progress', { exact: true })).toBeVisible()
-  await page.evaluate(async () => { void (await import('/build-home/modal/frame.js')).openById('99999') })
+  await page.evaluate(() => { void window.bh.frame.openById('99999') })
   await page.evaluate(() => { window.lateTicketReply = window.replyTicket })
   await display(page, t)
   await page.evaluate(() => window.lateTicketReply({ kind: 'error', reason: 'not_found' }))
@@ -226,8 +228,8 @@ test('loaded opens never wait for replies; stale fetches cannot replace a newer 
 test('a narrow ticket modal keeps its status visible during a live update', async ({ page }) => {
   await page.setViewportSize({ width: 600, height: 850 })
   await open(page); const t = await row(page)
-  await page.evaluate(async () => {
-    const { ctx } = await import('/build-home/state.js')
+  await page.evaluate(() => {
+    const { ctx } = window.bh.state
     const push = ctx.push
     ctx.push = (event, payload) => event === 'open-ticket'
       ? new Promise(resolve => { window.lifecycleReply = resolve }) : push(event, payload)
@@ -236,8 +238,8 @@ test('a narrow ticket modal keeps its status visible during a live update', asyn
   await page.evaluate(() => window.lifecycleReply({ kind: 'ticket', lifecycle_status: 'in_progress' }))
   const status = page.locator('#tk-head .bm-meta').getByText('in_progress', { exact: true })
   await expect(status).toBeVisible()
-  await page.evaluate(async t => {
-    const { ctx } = await import('/build-home/state.js'), { receive } = await import('/build-home/hook.js')
+  await page.evaluate(t => {
+    const { ctx } = window.bh.state, { receive } = window.bh.hook
     receive({ v: 1, kind: 'diff', epoch: ctx.proto.epoch, generation: ctx.proto.generation + 1, now: ctx.snap.now,
       upsert: [{ ...t, pct: 61 }], remove: [], set: {} })
   }, t)
@@ -251,26 +253,26 @@ test('unavailable, disconnected, lost replies and unknown causes never say not f
   await open(page)
   for (const [reason, text] of [['unavailable', 'source unavailable'], ['invalid_params', 'invalid ticket id'], ['odd', 'unknown cause']]) {
     await page.evaluate(async reason => {
-      const { ctx } = await import('/build-home/state.js'), push = ctx.push
+      const { ctx } = window.bh.state, push = ctx.push
       ctx.push = (e, p) => e === 'open-ticket' ? Promise.resolve({ kind: 'error', reason }) : push(e, p)
-      await (await import('/build-home/modal/frame.js')).openById('99999')
+      await window.bh.frame.openById('99999')
     }, reason)
     await expect(page.locator('#bm-title')).toHaveText('#99999Ticket unavailable')
     await expect(page.locator('#tk-head .bm-meta')).toHaveText(text)
   }
   await page.evaluate(async () => {
-    const { ctx } = await import('/build-home/state.js'); ctx.socket = 'down'
+    const { ctx } = window.bh.state; ctx.socket = 'down'
     const push = ctx.push; window.offlineTicketReads = 0
     ctx.push = (e, p) => { if (e === 'open-ticket') window.offlineTicketReads++; return push(e, p) }
-    await (await import('/build-home/modal/frame.js')).openById('88888')
+    await window.bh.frame.openById('88888')
   })
   await expect(page.locator('#tk-head .bm-meta')).toHaveText('connection lost')
   expect(await page.evaluate(() => window.offlineTicketReads)).toBe(0)
   await page.clock.install()
-  await page.evaluate(async () => {
-    const { ctx } = await import('/build-home/state.js'); ctx.socket = 'up'; const push = ctx.push
+  await page.evaluate(() => {
+    const { ctx } = window.bh.state; ctx.socket = 'up'; const push = ctx.push
     ctx.push = (e, p) => e === 'open-ticket' ? new Promise(() => {}) : push(e, p)
-    void (await import('/build-home/modal/frame.js')).openById('77777')
+    void window.bh.frame.openById('77777')
   })
   await page.clock.runFor(10_001)
   await expect(page.locator('#bm-title')).toHaveText('#77777Ticket unavailable')
@@ -279,8 +281,8 @@ test('unavailable, disconnected, lost replies and unknown causes never say not f
 
 test('goto and server URL pushes replace without replaying tkin; body seams clean up', async ({ page }) => {
   await open(page); const t = await row(page), next = await row(page, 'now', 1)
-  await page.evaluate(async () => {
-    const { fx } = await import('/build-home/state.js'), { onModalClose } = await import('/build-home/modal/frame.js')
+  await page.evaluate(() => {
+    const { fx } = window.bh.state, { onModalClose } = window.bh.frame
     window.bodyCalls = []; window.cleanups = 0
     fx.renderConversation = (t, el, opts) => { window.bodyCalls.push(['conversation', t.id, opts.note]); el.textContent = 'conversation body' }
     fx.renderDocBody = (t, el, opts) => { window.bodyCalls.push(['doc', t.id, opts.note]); el.textContent = 'doc body' }
@@ -293,15 +295,15 @@ test('goto and server URL pushes replace without replaying tkin; body seams clea
   await expect(page.locator('#bm-title')).toHaveText('#' + next.num + next.title)
   expect(await page.locator('#tk-modal').evaluate(el => el.getAnimations().length)).toBe(0)
   expect(await page.evaluate(() => window.bodyCalls.map(c => c.slice(0, 2)))).toEqual([['conversation', t.id], ['conversation', next.id]])
-  await page.evaluate(async id => {
-    const state = { ...(await import('/build-home/state.js')).S, ticket: id }
+  await page.evaluate(id => {
+    const state = { ...window.bh.state.S, ticket: id }
     window.dispatchEvent(new CustomEvent('phx:build:url', { detail: { state } }))
   }, t.id)
   await expect(page.locator('#bm-title')).toHaveText('#' + t.num + t.title)
   await page.evaluate(() => window.dispatchEvent(new CustomEvent('phx:build:url', { detail: { state: {} } })))
   await expect(page.locator('#tk-backdrop')).not.toHaveClass(/\bshow\b/)
   expect(await page.evaluate(() => window.cleanups)).toBeGreaterThanOrEqual(3)
-  await page.evaluate(async t => (await import('/build-home/modal/frame.js')).openModal({ ...t, agent: null }, { note: 'handoff' }), t)
+  await page.evaluate(t => window.bh.frame.openModal({ ...t, agent: null }, { note: 'handoff' }), t)
   await expect(page.locator('#tk-body')).toHaveText('doc body')
   expect(await page.evaluate(() => window.bodyCalls.at(-1))).toEqual(['doc', t.id, 'handoff'])
 })
@@ -321,7 +323,7 @@ test('unknown header values, real links, PR absence, pack safety and hostile tex
   await display(page, cases[0][0]); await expect(page.locator('#bm-pct')).toHaveText('—')
   await expect(page.locator('#bm-pct')).toHaveAttribute('title', 'Progress unknown · age unknown')
   await expect(page.locator('[data-unknown="pts"]')).toHaveText('—')
-  const ageNow = await page.evaluate(async () => (await import('/build-home/clock.js')).nowMs())
+  const ageNow = await page.evaluate(() => window.bh.clock.nowMs())
   await display(page, { ...cases[0][0], progress_observed_at: ageNow - 120_000 })
   await expect(page.locator('#bm-pct')).toHaveAttribute('title', 'Progress unknown · 2m old')
   await expect(page.locator('.bm-agent .ax-mono')).toHaveText('A')
@@ -330,16 +332,16 @@ test('unknown header values, real links, PR absence, pack safety and hostile tex
   await page.setViewportSize({ width: 1440, height: 1000 })
   await expect(page.locator('.bm-agent')).not.toHaveAttribute('title', /null/)
   const hostile = { ...base, title: '<img src=x onerror="window.__xss=1">', epic: 'missing', feature: '<script>bad</script>', pr: { num: 233, state: 'merged' } }
-  await page.evaluate(async () => { (await import('/build-home/state.js')).ctx.D.repo = { url: 'https://github.com/acme/widgets/' } })
+  await page.evaluate(() => { window.bh.state.ctx.D.repo = { url: 'https://github.com/acme/widgets/' } })
   await display(page, hostile)
   await expect(page.locator('.bm-pr.merged')).toHaveAttribute('href', 'https://github.com/acme/widgets/pull/233')
   await expect(page.getByRole('link', { name: `Issue #${base.num} on GitHub` })).toHaveAttribute('href', `https://github.com/acme/widgets/issues/${base.num}`)
   expect(await page.evaluate(() => window.__xss)).toBeUndefined()
   await expect(page.locator('#bm-title img')).toHaveCount(0)
   await display(page, { ...base, pr: null }); await expect(page.locator('.bm-pr')).toHaveCount(0)
-  await page.evaluate(async () => { (await import('/build-home/state.js')).ctx.D.repo = null })
+  await page.evaluate(() => { window.bh.state.ctx.D.repo = null })
   await display(page, hostile); await expect(page.locator('.bm-links a')).toHaveCount(0)
-  await page.evaluate(async t => (await import('/build-home/modal/frame.js')).openModal({ ...t, id: 'pack:test/item', num: null, sec: 'plan', src: {kind:'pack',path:'docs/plan.md',wave:1} }), base)
+  await page.evaluate(t => window.bh.frame.openModal({ ...t, id: 'pack:test/item', num: null, sec: 'plan', src: {kind:'pack',path:'docs/plan.md',wave:1} }), base)
   await expect(page.locator('.bm-num')).toHaveText('—')
   await expect(page.locator('[data-a="none"]')).toHaveAttribute('aria-disabled', 'true')
   await expect.poll(() => new URL(page.url()).searchParams.get('ticket')).toBe('pack:test/item')
@@ -371,8 +373,8 @@ test('applied diffs refresh metadata and retire removed rows without rerendering
   await copy.focus()
   await expect(copy).toBeFocused()
   await page.evaluate(() => { window.copyButtonBeforeDiff = document.querySelector('[data-a="link"]') })
-  await page.evaluate(async t => {
-    const { ctx } = await import('/build-home/state.js'), { receive } = await import('/build-home/hook.js')
+  await page.evaluate(t => {
+    const { ctx } = window.bh.state, { receive } = window.bh.hook
     receive({ v: 1, kind: 'diff', epoch: ctx.proto.epoch, generation: ctx.proto.generation + 1, now: ctx.snap.now,
       upsert: [{ ...t, pct: 61 }], remove: [], set: {} })
   }, t)
@@ -383,8 +385,8 @@ test('applied diffs refresh metadata and retire removed rows without rerendering
     activeAction: document.activeElement?.dataset?.a ?? null,
   }))).toEqual({ sameNode: false, activeAction: 'link' })
   await expect(copy).toBeFocused()
-  await page.evaluate(async id => {
-    const { ctx } = await import('/build-home/state.js'), { receive } = await import('/build-home/hook.js')
+  await page.evaluate(id => {
+    const { ctx } = window.bh.state, { receive } = window.bh.hook
     receive({ v: 1, kind: 'diff', epoch: ctx.proto.epoch, generation: ctx.proto.generation + 1, now: ctx.snap.now, upsert: [], remove: [id], set: {} })
   }, t.id)
   await expect(page.locator('#bm-title')).toHaveText('#' + t.num + 'Ticket not found')
