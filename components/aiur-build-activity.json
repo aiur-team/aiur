@@ -30,8 +30,7 @@
     "type": "included"
   },
   "docs": [
-    "apis/build-activity.md",
-    "guide/conversation-components.md"
+    "apis/build-activity.md"
   ],
   "config": [],
   "env": [],
