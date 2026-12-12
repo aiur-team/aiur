@@ -9,6 +9,12 @@ defmodule AiurWeb.BuildLiveURLTest do
     refute_url_push(view)
   end
 
+  test "a connected page pushes the workflow engine's stage read to the Build hook (#8852)" do
+    {:ok, view, _html} = live(build_conn(), "/build")
+    assert_push_event(view, "build-workflows", %{state: state, tickets: tickets})
+    assert state in ["ok", "unavailable"] and is_map(tickets)
+  end
+
   test "noncanonical first loads redirect, including malformed escapes and nested values" do
     for {query, target} <- [
           {"view=gantt&zoom=2", "/build?view=gantt"},

@@ -32,6 +32,7 @@ import './modal/composer.js';
 import './modal/command.js';
 import { announceState, noteDiff } from './a11y.js';
 import './filters.js';
+import { receiveWorkflows } from './workflow.js';
 
 export function writeOwnData() {
   if (ctx.bdTrees != null) ctx.root.dataset.bdTrees = ctx.bdTrees;
@@ -170,7 +171,7 @@ export function createBuildHomeHook() {
       this.handleEvent('build-queue-order', applyQueueOrder);
       this.handleEvent('send-status', msg => fx.sendStatus(msg));
       this.handleEvent('modal:command', msg => fx.renderCommand(msg));
-      this.handleEvent('build-diff', receive); this.handleEvent('build:url', onServerURL);
+      this.handleEvent('build-workflows', receiveWorkflows); this.handleEvent('build-diff', receive); this.handleEvent('build:url', onServerURL);
       showServerState(this.el.dataset); resync();
     },
     updated() { if (this.buildActive) { writeOwnData(); showServerState(this.el.dataset); } },
