@@ -153,6 +153,10 @@ repository and have free slots. It ranks eligible
 gateways by `projects[].priority` (lower first, unset last), then by free slots
 (more first), then by gateway ID and daemon key.
 
+Unassigned tickets without `requires:` labels can also use a peer's free slots.
+Gateways advertise project capacity even when their capability list is empty.
+Explicit asset requirements still restrict placement to a matching gateway.
+
 When the policy needs to evaluate new inputs, dispatch holds the ticket
 until a later poll. Each poll uses the current capacity and cached gateway
 settings.

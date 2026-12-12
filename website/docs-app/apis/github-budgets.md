@@ -154,7 +154,7 @@ The ticket ownership refs (`refs/aiur/owners/<ticket>`) add two callers:
 - With ownership on, each poll lists once with a conditional REST `git/matching-refs` request. A `304` is free and reuses the held records. When any ref moved, the poll costs one Core request plus one GraphQL read per 100 refs.
 - `ownership_ref_write`: the git object REST calls and the `updateRefs` compare-and-set. A write refused with a GraphQL `errors` result or a 422 while the ref is unchanged is retried up to three times, each costing one re-read and one `updateRefs`.
 - Lease heartbeats use both callers: one read and one write (three git object calls plus `updateRefs`) per running ticket every 15 minutes, made only when half of the 30-minute lease is left. The per-minute renewal check itself makes no GitHub call.
-- Automatic gateway placement uses the same ownership write caller to assign an absent or released ref with the already observed before-OID.
+- Automatic gateway placement, including tickets without capability requirements, uses the same ownership write caller to assign an absent or released ref with the already observed before-OID.
 - Neither caller is a leader-fenced repo-global write.
 
 Below the ranking, one reconciliation line per budget compares the sum of the

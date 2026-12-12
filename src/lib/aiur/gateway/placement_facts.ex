@@ -10,8 +10,9 @@ defmodule Aiur.Gateway.PlacementFacts do
   @spec advertise() :: map() | nil
   def advertise do
     with {:ok, settings} <- Settings.get(),
-         [_ | _] = capabilities <- Capabilities.configured(settings.gateway),
          {:ok, daemon_key} <- Aiur.Identity.instance_key() do
+      capabilities = Capabilities.configured(settings.gateway)
+
       projects =
         for {repo, project, priority} <- projects(settings),
             slots = Project.Context.with_project(project, &available_slots/0),

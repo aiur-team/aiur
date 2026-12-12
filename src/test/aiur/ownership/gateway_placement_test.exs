@@ -1,9 +1,15 @@
 defmodule Aiur.Ownership.GatewayPlacementTest do
   use ExUnit.Case, async: false
 
+  alias Aiur.Config
+  alias Aiur.Config.SettingsSnapshot
+  alias Aiur.Gateway.PlacementFacts
   alias Aiur.Issue
+  alias Aiur.Orchestrator.SnapshotCache
   alias Aiur.Ownership
   alias Aiur.Ownership.{Lease, Record}
+  alias Aiur.Project
+  alias Aiur.Project.{Context, Table}
 
   @moduletag :tmp_dir
   @cache :test_ownership_placement_cache
@@ -64,6 +70,44 @@ defmodule Aiur.Ownership.GatewayPlacementTest do
 
     assert_received {:delegation, %{repo: @repo, ticket: "12", gateway_id: id, epoch: 1}}
     assert id == @nook.gateway_id
+  end
+
+  test "places unassigned work without requirements on a peer with capacity" do
+    live = [heartbeat(@nook, [], 3), heartbeat(@lab, [], 0)]
+    plain = %{issue() | labels: ["agent:todo"]}
+
+    assert {:declined, :not_owner, %Record{gateway_label: "Nook", reason: "transfer", note: note}} = ensure_owned(plain, opts(live))
+    assert note == "Automatic placement: 2 eligible; priority 1; 3 free slot(s); no capability requirements"
+    assert_received {:delegation, %{repo: @repo, ticket: "12", gateway_id: id}}
+    assert id == @nook.gateway_id
+  end
+
+  test "a gateway with no special capabilities still advertises project placement facts" do
+    original = System.get_env("AIUR_INSTANCE_KEY")
+    System.put_env("AIUR_INSTANCE_KEY", "test-placement")
+    on_exit(fn -> if original, do: System.put_env("AIUR_INSTANCE_KEY", original), else: System.delete_env("AIUR_INSTANCE_KEY") end)
+    File.write!(Application.fetch_env!(:aiur, :machine_settings_path), "projects:\n  - repo: owner/game\n    config: /tmp/test-placement\n    priority: 3\n")
+    if is_nil(Process.whereis(Aiur.ProjectRegistry)), do: start_supervised!({Registry, keys: :unique, name: Aiur.ProjectRegistry})
+    project = Project.from_machine_entry(%{repo: @repo, config: "/tmp/test-placement"}, "/tmp/test-placement-state")
+    assert {:ok, _} = Project.Registry.register_root(project)
+    assert {:ok, _} = Registry.register(Aiur.ProjectRegistry, {project.id, Aiur.Orchestrator}, nil)
+    on_exit(fn -> Table.drop(project.id) end)
+    settings = Config.settings!() |> put_in([Access.key(:instance), Access.key(:ownership)], "github")
+    Process.put({SettingsSnapshot, :settings}, {project.id, {:ok, settings}})
+
+    Context.with_project(project, fn ->
+      Table.new(SnapshotCache, [:set, :public])
+
+      SnapshotCache.put(Project.name(Aiur.Orchestrator), %{
+        generation: nil,
+        snapshot: %{globally_paused: false, placement_slots: 4},
+        observed_at: DateTime.utc_now(),
+        observed_at_ms: System.monotonic_time(:millisecond),
+        recent_gaps_ms: []
+      })
+    end)
+
+    assert %{"capabilities" => [], "daemon_key" => "test-placement", "projects" => %{@repo => %{"priority" => 3, "slots" => 4}}} = PlacementFacts.advertise()
   end
 
   test "respects project priority among available peers and skips full or unrelated builds" do
