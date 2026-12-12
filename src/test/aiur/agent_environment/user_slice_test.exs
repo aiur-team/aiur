@@ -143,6 +143,8 @@ defmodule Aiur.AgentEnvironment.UserSliceTest do
       end)
 
     assert_receive {:trace, ^manager, :receive, {:"$gen_call", _from, :ready}}, 1_000
+    assert %{waiters: [{waiter, _} | _]} = :sys.get_state(manager)
+    assert waiter == task.pid
     ref = task.ref
     refute_received {^ref, _}
     File.write!(fifo, "continue\n")
