@@ -17,6 +17,7 @@ defmodule AiurWeb.OperatorControlCenter.ConversationDrawer do
   import AiurWeb.Components.VoiceInput, only: [voice_input: 1]
 
   alias Aiur.OpaqueIdentifier
+  alias AiurWeb.Components.ConversePanel
   alias AiurWeb.OperatorControlCenter.AgentUsageSnapshot
 
   attr(:listener, :any, default: :unavailable)
@@ -38,6 +39,7 @@ defmodule AiurWeb.OperatorControlCenter.ConversationDrawer do
   attr(:usage_snapshot, :map, default: nil)
   attr(:usage_error, :atom, default: nil)
   attr(:context_occupancy, :map, default: nil)
+  attr(:voice_conversation_panel, :map, default: nil)
   attr(:voice_conversation_error, :map, default: nil)
   attr(:voice_capabilities, :map, default: %{})
 
@@ -91,6 +93,7 @@ defmodule AiurWeb.OperatorControlCenter.ConversationDrawer do
         </header>
 
         <div class="conversation-drawer-summary">
+          <ConversePanel.converse_panel panel={@voice_conversation_panel} />
           <p class="conversation-drawer-notice">
             {if(@composer_writable,
               do: "Live conversation mirror. Messages you send here are delivered to this agent.",

@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Converse panel (#4143)</title>
+<link href="https://fonts.googleapis.com/css2?family=Bungee&amp;family=Space+Grotesk:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet" />
+<link rel="stylesheet" id="build-css" href="assets/build.css" />
+<script>
+/* Borrow the dashboard artifact's own tokens and drawer CSS so these frames cannot drift from it. */
+fetch("Aiur Dashboard.html").then((r) => r.text()).then((html) => {
+  const doc = new DOMParser().parseFromString(html, "text/html");
+  const css = [...doc.querySelectorAll("style:not([data-omelette-injected])")].map((s) => s.textContent).join("\n");
+  const el = document.createElement("style"); el.textContent = css;
+  document.head.insertBefore(el, document.getElementById("build-css"));
+  document.documentElement.setAttribute("data-palette", "gruvbox");
+});
+</script>
+<style>
+body { margin: 0; padding: 32px; background: var(--bg-2, #161719); color: var(--fg, #edeef0); font-family: "Space Grotesk", system-ui, sans-serif; }
+h1.board { font: 400 1.2rem/1.2 "Bungee", system-ui; margin: 0 0 6px; }
+.note { color: var(--muted); font-size: .88rem; margin: 0 0 28px; max-width: 78ch; }
+.cases { display: flex; flex-wrap: wrap; gap: 28px; align-items: flex-start; }
+.case-label { margin: 0 0 8px; font: 600 .72rem "JetBrains Mono", monospace; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
+.frame { width: 560px; max-width: 100%; border: 1px solid var(--line-strong); border-radius: 10px; overflow: hidden; background: var(--bg-2); }
+.frame.phone { width: 390px; }
+.frame .conv-drawer { position: static; height: auto; width: 100%; animation: none; box-shadow: none; border-left: 0; }
+
+/* Converse panel. Buttons are aiur-style .aiur-button--dashboard (primary) and .aiur-button--ghost (the dashboard .btn and .btn.ghost looks); turns are aiur-style .aiur-chat__message. */
+.converse { display: grid; gap: .75rem; padding: 1rem; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); }
+.converse-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; }
+.converse-head h2 { margin: 0; font-size: 1rem; font-weight: 700; letter-spacing: -.01em; }
+.converse-lede { margin: 0; color: var(--muted); font-size: .85rem; }
+.converse-status { display: flex; align-items: center; gap: .5rem; margin: 0; font: 600 .8rem/1.4 "JetBrains Mono", monospace; color: var(--fg); }
+.converse-status::before { content: ""; flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+.converse[data-state="listening"] .converse-status::before { background: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.converse[data-state="consulting"] .converse-status::before { background: var(--super); box-shadow: 0 0 0 3px var(--super-soft); }
+.converse[data-state="error"] .converse-status::before { background: var(--block); }
+.converse-meta { margin: 0; color: var(--muted); font: .74rem/1.4 "JetBrains Mono", monospace; }
+.converse-notice { margin: 0; color: var(--block-ink); font-size: .85rem; }
+.converse-gaps { margin: 0; padding: .6rem .75rem; border: 1px dashed var(--line-strong); border-radius: 10px; color: var(--muted); font-size: .82rem; }
+.converse-controls { display: flex; flex-wrap: wrap; gap: .5rem; }
+.converse-controls .btn:disabled { opacity: .5; }
+.converse h3 { margin: .25rem 0 0; font: 700 .68rem/1.2 "JetBrains Mono", monospace; letter-spacing: .06em; text-transform: uppercase; color: var(--faint); }
+.aiur-chat { display: grid; gap: .6rem; max-height: 40vh; overflow-y: auto; margin: 0; padding: 0; list-style: none; }
+.aiur-chat__message { display: grid; gap: .2rem; max-width: 90%; padding: .55rem .75rem; border: 1px solid var(--line); border-radius: 12px; background: var(--surface-2); font-size: .88rem; line-height: 1.45; }
+.aiur-chat__message[data-role="operator"] { justify-self: end; border-color: var(--accent-line); background: var(--accent-soft); }
+.aiur-chat__author { color: var(--muted); font: 700 .64rem/1.2 "JetBrains Mono", monospace; letter-spacing: .06em; text-transform: uppercase; }
+.converse-partial { margin: 0; color: var(--muted); font-size: .85rem; font-style: italic; }
+.converse-link { color: var(--accent-ink); font-size: .85rem; }
+</style>
+</head>
+<body>
+<h1 class="board">Converse panel</h1>
+<p class="note">Converse opens inside the worker conversation drawer (and on the Executor conversation page) from the voice input menu. Opening never asks for the microphone; Start does. A mono status line with a state dot says what the assistant is doing, provider and cost sit under it, context gaps are a dashed note, and the transcript is a short chat (You on the right, Assistant on the left) under the controls. Errors keep the transcript and offer Retry when it can help. Start and Retry are primary; End, Refresh briefing, Resume microphone and Close Converse are ghost buttons.</p>
+
+<div class="cases">
+<section data-screen-label="Idle">
+  <p class="case-label">1 · Opened, microphone off</p>
+  <div class="frame"><aside class="conv-drawer"><div class="conv-body">
+    <section class="converse" data-state="idle">
+      <header class="converse-head"><h2>Converse · Ticket 1110</h2><button class="btn ghost sm">Close Converse</button></header>
+      <p class="converse-lede">Discuss this target with the voice assistant. Instructions require a separate confirmation.</p>
+      <p class="converse-status">Press Start to begin. Your microphone is off.</p>
+      <div class="converse-controls"><button class="btn">Start</button><button class="btn ghost" disabled>End</button><button class="btn ghost" disabled>Refresh briefing</button></div>
+    </section>
+  </div></aside></div>
+</section>
+
+<section data-screen-label="Listening">
+  <p class="case-label">2 · Listening, transcript and live partial</p>
+  <div class="frame"><aside class="conv-drawer"><div class="conv-body">
+    <section class="converse" data-state="listening">
+      <header class="converse-head"><h2>Converse · Ticket 1110</h2><button class="btn ghost sm">Close Converse</button></header>
+      <p class="converse-lede">Discuss this target with the voice assistant. Instructions require a separate confirmation.</p>
+      <p class="converse-status">Listening. You can speak now.</p>
+      <p class="converse-meta">Provider: OpenAI Realtime · Estimated cost: $0.04 · 12 min left today</p>
+      <div class="converse-controls"><button class="btn" disabled>Start</button><button class="btn ghost">End</button><button class="btn ghost">Refresh briefing</button></div>
+      <h3>Conversation transcript</h3>
+      <ol class="aiur-chat">
+        <li class="aiur-chat__message" data-role="operator"><span class="aiur-chat__author">You</span>Why is the soak still red?</li>
+        <li class="aiur-chat__message" data-role="assistant"><span class="aiur-chat__author">Assistant</span>The late-stream case flakes when Close races the microphone grant.</li>
+      </ol>
+      <p class="converse-partial">You: so the fix belongs in the</p>
+    </section>
+  </div></aside></div>
+</section>
+
+<section data-screen-label="Consulting">
+  <p class="case-label">3 · Consulting the agent, with a context gap</p>
+  <div class="frame"><aside class="conv-drawer"><div class="conv-body">
+    <section class="converse" data-state="consulting">
+      <header class="converse-head"><h2>Converse · Ticket 1110</h2><button class="btn ghost sm">Close Converse</button></header>
+      <p class="converse-lede">Discuss this target with the voice assistant. Instructions require a separate confirmation.</p>
+      <p class="converse-status">Asking the agent. The question is visible to the agent; you can keep talking.</p>
+      <p class="converse-meta">Waiting for the agent: 12 s</p>
+      <p class="converse-gaps" role="note">No CI logs in the briefing · Workpad older than 30 min</p>
+      <div class="converse-controls"><button class="btn" disabled>Start</button><button class="btn ghost">End</button><button class="btn ghost">Refresh briefing</button></div>
+      <h3>Conversation transcript</h3>
+      <ol class="aiur-chat">
+        <li class="aiur-chat__message" data-role="operator"><span class="aiur-chat__author">You</span>Ask the agent which run failed.</li>
+      </ol>
+    </section>
+  </div></aside></div>
+</section>
+
+<section data-screen-label="Error">
+  <p class="case-label">4 · Connection lost (phone)</p>
+  <div class="frame phone"><aside class="conv-drawer"><div class="conv-body">
+    <section class="converse" data-state="error">
+      <header class="converse-head"><h2>Converse · Ticket 1110</h2><button class="btn ghost sm">Close Converse</button></header>
+      <p class="converse-lede">Discuss this target with the voice assistant. Instructions require a separate confirmation.</p>
+      <p class="converse-status">The conversation encountered an error. Your transcript remains visible.</p>
+      <p class="converse-notice">The connection was lost. You can retry.</p>
+      <div class="converse-controls"><button class="btn" disabled>Start</button><button class="btn">Retry</button></div>
+      <h3>Conversation transcript</h3>
+      <ol class="aiur-chat">
+        <li class="aiur-chat__message" data-role="operator"><span class="aiur-chat__author">You</span>Why is the soak still red?</li>
+        <li class="aiur-chat__message" data-role="assistant"><span class="aiur-chat__author">Assistant</span>The late-stream case flakes when Close races the microphone grant.</li>
+      </ol>
+      <a class="converse-link" href="#">Review transcript</a>
+    </section>
+  </div></aside></div>
+</section>
+</div>
+</body>
+</html>

@@ -14,7 +14,7 @@ defmodule AiurWeb.VoiceConversationEvents do
     with {:ok, %{target: target, surface: surface}} <- parse(params),
          :ok <- VoiceTargets.validate(target, surface),
          :ok <- available() do
-      assign(socket, voice_conversation_panel: %{target: target, surface: surface}, voice_conversation_error: nil)
+      assign(socket, voice_conversation_panel: panel(socket, target, surface), voice_conversation_error: nil)
     else
       {:error, refusal} -> assign(socket, voice_conversation_panel: nil, voice_conversation_error: refusal)
     end
@@ -22,6 +22,13 @@ defmodule AiurWeb.VoiceConversationEvents do
 
   @spec close(Phoenix.LiveView.Socket.t()) :: Phoenix.LiveView.Socket.t()
   def close(socket), do: assign(socket, voice_conversation_panel: nil, voice_conversation_error: nil)
+
+  defp panel(socket, target, surface) do
+    case socket.assigns[:voice_conversation_panel] do
+      %{target: ^target} = panel -> panel
+      _ -> %{id: "converse-panel-#{System.unique_integer([:positive])}", target: target, surface: surface}
+    end
+  end
 
   defp parse(%{"surface" => surface, "target" => json}) when surface in ["agent_composer", "executor_composer"] and is_binary(json) and byte_size(json) <= 2048 do
     # Reuse the strict wire target parser used by Dictate, including its

@@ -1,3 +1,4 @@
+import './support/converse-panel-cases.mjs'
 import './support/voice-cancel-cases.mjs'
 import './support/voice-input-state-cases.mjs'
 import { test, expect } from '@playwright/test'

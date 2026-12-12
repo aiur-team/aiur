@@ -45,6 +45,7 @@
     "telemetry",
     "ticket-context",
     "voice-conversation",
+    "voice-conversation-core",
     "voice-stt",
     "workflow-engine"
   ],

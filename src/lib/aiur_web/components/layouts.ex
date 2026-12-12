@@ -38,7 +38,7 @@ defmodule AiurWeb.Layouts do
         <script defer src="/nav-toggle-hook.js"></script>
         <script defer src="/aiur-dom-svg-layout-loader.js"></script>
         <script defer src="/ticket-context-dialog-hook.js"></script>
-        <script defer src="/voice-capture.js"></script><script defer src="/voice-transport.js"></script><script defer src="/voice-mode-choice.js"></script><script defer src="/voice-waveform.js"></script><script defer src="/voice-playback.js"></script><script defer src="/conversation-voice-controller.js"></script>
+        <script defer src="/voice-converse.js"></script><script defer src="/voice-capture.js"></script><script defer src="/voice-transport.js"></script><script defer src="/voice-mode-choice.js"></script><script defer src="/voice-waveform.js"></script><script defer src="/voice-playback.js"></script><script defer src="/conversation-voice-controller.js"></script>
         <script defer src="/executor-voice-controller.js"></script><script defer src="/executor-voice-hook.js"></script><script defer src="/voice-input-hook.js"></script><script defer src="/conversation-drawer-hook.js"></script>
         <script defer src="/conversation-scroll-hook.js"></script>
         <script defer src="/time-brush-hook.js"></script>
@@ -298,6 +298,7 @@ defmodule AiurWeb.Layouts do
               Hooks.TicketContextDialog = window.AiurTicketContextDialogHook;
             }
 
+            if (window.AiurConversePanelHook) Hooks.ConversePanel = window.AiurConversePanelHook;
             if (window.AiurVoiceInputHook) Hooks.VoiceInput = window.AiurVoiceInputHook;
             if (window.AiurExecutorVoiceHook) Hooks.ExecutorVoice = window.AiurExecutorVoiceHook;
             if (window.AiurConversationDrawerHook) Hooks.ConversationDrawer = window.AiurConversationDrawerHook;
@@ -378,10 +379,11 @@ defmodule AiurWeb.Layouts do
           });
         </script>
         <link rel="stylesheet" href="/aiur-style/tokens.css" /><link rel="stylesheet" href="/aiur-style/css/focus.css" />
-        <link rel="stylesheet" href="/aiur-style/css/button.css" /><link rel="stylesheet" href="/aiur-style/css/chat.css" />
+        <link rel="stylesheet" href="/aiur-style/css/button.css" />
         <link rel="stylesheet" href="/aiur-style/css/dashboard-button.css" />
+        <link rel="stylesheet" href="/aiur-style/css/chat.css" />
         <link rel="stylesheet" href="/aiur-style/css/dashboard-shell.css" />
-        <link rel="stylesheet" href="/aiur-style/css/chip.css" /><link rel="stylesheet" href="/aiur-style/css/chat.css" />
+        <link rel="stylesheet" href="/aiur-style/css/chip.css" />
         <link rel="stylesheet" href="/aiur-style/css/empty.css" /><link rel="stylesheet" href="/aiur-style/css/table.css" />
         <link rel="stylesheet" href="/dashboard.css" />
         <link rel="stylesheet" href="/build-home/home.css" />

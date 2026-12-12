@@ -1,7 +1,9 @@
 defmodule AiurWeb.ConversationLive do
   @moduledoc "Paged durable conversation with a bounded live chronology and listener-mode composer."
   use Phoenix.LiveView, layout: {AiurWeb.Layouts, :app}
+  alias AiurWeb.Components.ConversePanel
   alias AiurWeb.Conversation.{CommandCards, Commands, Components, Composer, ComposerEvents, EventComponents, Navigation, Paging, Session}
+  alias AiurWeb.VoiceConversationEvents
 
   @decision_events AiurWeb.OperatorControlCenter.DecisionEvents.events()
 
@@ -46,6 +48,9 @@ defmodule AiurWeb.ConversationLive do
     end
   end
 
+  def handle_event("open-voice-conversation", params, socket), do: {:noreply, VoiceConversationEvents.open(socket, params)}
+  def handle_event("close-voice-conversation", _params, socket), do: {:noreply, VoiceConversationEvents.close(socket)}
+
   def handle_event("draft", %{"text" => text}, socket), do: {:noreply, ComposerEvents.draft(socket, text)}
   def handle_event("send", %{"text" => text}, socket), do: {:noreply, ComposerEvents.send_message(socket, text)}
 
@@ -84,6 +89,8 @@ defmodule AiurWeb.ConversationLive do
     ~H"""
     <section id="conversation" class="conversation-page">
       <a href="/">Build</a>
+      <ConversePanel.converse_panel panel={@voice_conversation_panel} />
+      <p :if={@voice_conversation_error} role="alert">{@voice_conversation_error.reason}</p>
       <Components.status state={@state} age={@age} reason={@reason} last_entry={@last_entry} />
       <div :if={@state == :loading} role="status" aria-busy="true" class="conversation-skeleton">Loading conversation…</div>
       <p :if={@page && not @page.complete_from_start} role="note">Earlier history is not available</p>
@@ -116,7 +123,7 @@ defmodule AiurWeb.ConversationLive do
         </div>
       </div>
       <button :if={@new_below > 0} id="conversation-new" phx-click="jump_latest">{@new_below} new entries below</button>
-      <Composer.composer writable={@writable} target={@composer_target} draft={@draft} overlay={@delivery_overlay} listener={@composer_listener} capability={@composer_capability} />
+      <Composer.composer writable={@writable} target={@composer_target} draft={@draft} overlay={@delivery_overlay} listener={@composer_listener} capability={@composer_capability} voice_capabilities={@voice_capabilities} />
     </section>
     """
   end

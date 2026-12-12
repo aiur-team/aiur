@@ -90,6 +90,22 @@ remain pull-only.
 Aiur extends this count-only notice to leaving Mute for Sync or
 Steer; the Mute-exit notice is outside the shared listener spec.
 
+When Converse is available, choose **Converse** from the microphone menu to
+open the assistant panel for that ticket or the Executor project conversation.
+Opening leaves the microphone off; **Start** requests permission and begins a
+session.
+
+The panel keeps the live transcript visible through errors and shows
+whether retry is available for the specific cause. It names the active provider
+and any context the assistant is missing. On a ticket, **Refresh briefing** asks
+the worker for a fresh note, as described in
+[Executor voice](/guide/executor-voice).
+
+**End**, closing the panel,
+or switching targets stops capture; switching targets ends the old session.
+Hiding the page pauses capture while the server's idle timeout remains in force.
+Return and choose **Resume microphone** to continue before that timeout.
+
 The drawer shows receipts for messages sent during this visit;
 “Accepted” and “Handed to the agent” do not mean the message was read. An unknown
 outcome is shown explicitly.

@@ -13,6 +13,7 @@ defmodule AiurWeb.DashboardLive.Conversation do
   alias AiurWeb.OperatorControlCenter.OperatorSend
   alias AiurWeb.OperatorControlCenter.UnitControls
   alias AiurWeb.OperatorControlCenter.UnitsPresenter
+  alias AiurWeb.VoiceConversationEvents
 
   @doc false
   @spec pause_agent_action(Phoenix.LiveView.Socket.t(), term()) :: term()
@@ -56,6 +57,7 @@ defmodule AiurWeb.DashboardLive.Conversation do
       end
 
     socket
+    |> VoiceConversationEvents.close()
     |> replace_conversation_subscription(handle)
     |> assign(:conversation_handle, handle)
     |> assign(:conversation_identity, Map.get(row, :identity))
@@ -73,6 +75,7 @@ defmodule AiurWeb.DashboardLive.Conversation do
 
   defp close_conversation(socket) do
     socket
+    |> VoiceConversationEvents.close()
     |> unsubscribe_conversation()
     |> AiurWeb.ListenerModeEvents.close()
     |> assign(:conversation_drawer, nil)

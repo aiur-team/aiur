@@ -39,6 +39,22 @@ defmodule AiurWeb.VoiceConverseChannelTest do
     def fork_query(_, _, _), do: {:error, :unsupported}
   end
 
+  defmodule BriefingAgentChannel do
+    @behaviour VoiceConverse.Ports.AgentChannel
+    @impl true
+    def capabilities(_), do: %{fork: :none, instruct: true}
+    @impl true
+    def subscribe(_, _), do: :unsupported
+    @impl true
+    def instruct(_, _, _, _), do: {:error, :unsupported}
+    @impl true
+    def ask(_, _, _, _), do: {:error, :unsupported}
+    @impl true
+    def fork_query(_, _, _), do: {:error, :unsupported}
+    @impl true
+    def request_briefing(_, :refresh), do: :ok
+  end
+
   setup do
     Process.flag(:trap_exit, true)
     Aiur.TestSupport.ensure_pubsub_running()
@@ -278,13 +294,30 @@ defmodule AiurWeb.VoiceConverseChannelTest do
     assert_push("state", %{"state" => "ended"}, 2_000)
   end
 
-  defp start_core(ctx, fake \\ []) do
+  test "Refresh briefing replies with the session's result and refuses without host support", ctx do
+    start_core(ctx, [], BriefingAgentChannel)
+    assert {:ok, _, joined} = subscribe_and_join(client(), "voice:converse", payload())
+    ref = push(joined, "request_briefing", %{"mode" => "refresh"})
+    assert_reply(ref, :ok, %{text: "Refresh requested." <> _})
+    ref = push(joined, "request_briefing", %{"mode" => "pause"})
+    assert_push("error", %{"reason_code" => "invalid_payload"})
+    refute_reply(ref, :ok)
+  end
+
+  test "Refresh briefing is unavailable when the host cannot request one", ctx do
+    start_core(ctx)
+    assert {:ok, _, joined} = subscribe_and_join(client(), "voice:converse", payload())
+    ref = push(joined, "request_briefing", %{"mode" => "refresh"})
+    assert_reply(ref, :error, %{reason_code: "briefing_unavailable"})
+  end
+
+  defp start_core(ctx, fake \\ [], agent_channel \\ AgentChannel) do
     {:ok, config} =
       Config.new(
         name: ctx.name,
         transcript_root: ctx.root,
         credentials: StaticCredentials,
-        agent_channel: AgentChannel,
+        agent_channel: agent_channel,
         allowed_tools: ["get_status", "end_conversation"],
         briefing_source: Briefing,
         provider: {FakeProvider, Keyword.put_new(fake, :script, [%Events.ProviderConversationId{id: "fake-session"}])},
