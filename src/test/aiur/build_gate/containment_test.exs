@@ -265,8 +265,10 @@ defmodule Aiur.BuildGate.ContainmentTest do
       end)
 
     wait_for_file!(release_path <> ".waiting", 500)
-    holder_pid = wait_for_holder_pid!(context.gate_dir)
-    assert_process_gone!(holder_pid)
+    holder_pid = holder_pid_from_owner_file(release_path <> ".waiting") || flunk("missing holder pid in publication")
+    # The parent is still blocked; wait for the holder's actual exit, even if
+    # the host deschedules it before its own handshake ceiling starts.
+    wait_for_process_exit!(holder_pid)
     File.write!(release_path, "")
 
     assert {_output, 125} = Task.await(run, 10_000)

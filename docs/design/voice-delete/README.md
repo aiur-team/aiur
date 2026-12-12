@@ -1,10 +1,8 @@
 # Delete a voice conversation (#4141)
 
-Claude Design artifact: [Aiur Dashboard / Voice delete](https://claude.ai/design/p/5e62b9a9-39c1-4ca2-9a76-6dff123a088c?file=Voice+delete.html)
-
 | File | Content |
 | --- | --- |
-| `voice-delete.html` | Source of the Claude Design page; it uses `../voice-history/aiur-style-voice.css` |
+| `voice-delete.html` | Design source; it uses `../voice-history/aiur-style-voice.css` |
 | `design.png` | Export of the page at 1440 px |
 
 E6-OQ5 (approved 2026-10-30): only the operator deletes, one whole conversation

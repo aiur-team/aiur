@@ -139,6 +139,7 @@ defmodule Aiur.TestSupport.BuildGateFixtures do
     File.write!(path, """
     #!/usr/bin/env bash
     destination=${!#}
+    gate=${AIUR_TEST_HOLD_OWNER_MV:-}
 
     if [[ $destination == */slot-1.owner ]]; then
       exec 8>>"$AIUR_TEST_MV_COUNT.lock"
@@ -152,6 +153,10 @@ defmodule Aiur.TestSupport.BuildGateFixtures do
       if [[ ${AIUR_TEST_FAIL_FINAL_OWNER_MV:-0} == 1 ]] && ((count == 3)); then
         exit 88
       fi
+
+      if [[ -n $gate ]] && ((count == ${AIUR_TEST_HOLD_OWNER_MV_COUNT:-3})); then
+        holder_identity=$(sed -n '/^holder_pid=/p' "${@: -2:1}")
+      fi
     fi
 
     "#{real_mv}" "$@"
@@ -163,10 +168,10 @@ defmodule Aiur.TestSupport.BuildGateFixtures do
     fi
 
     # Hold one publication (the final one by default) open until the test releases it.
-    gate=${AIUR_TEST_HOLD_OWNER_MV:-}
     if ((status == 0)) && [[ -n $gate && $destination == */slot-1.owner ]] &&
       ((count == ${AIUR_TEST_HOLD_OWNER_MV_COUNT:-3})); then
-      : > "$gate.waiting"
+      printf '%s\n' "$holder_identity" > "$gate.waiting.pending"
+      "#{real_mv}" "$gate.waiting.pending" "$gate.waiting"
       until [[ -e $gate ]]; do sleep 0.01; done
     fi
 
