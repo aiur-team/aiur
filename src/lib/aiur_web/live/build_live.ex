@@ -311,8 +311,8 @@ defmodule AiurWeb.BuildLive do
       </div>
     </DashboardShell.dashboard_shell>
     <div id="usage-watch" phx-hook="UsageWatch" hidden></div>
-    <dialog class="tk-backdrop" id="tk-backdrop" phx-update="ignore" aria-labelledby="bm-title">
-      <div class="tk-modal" id="tk-modal" aria-label="Ticket context">
+    <dialog class="tk-backdrop" id="tk-backdrop" phx-update="ignore" aria-label="Ticket context">
+      <div class="tk-modal" id="tk-modal">
         <header class="tk-head" id="tk-head"></header>
         <div class="tk-body" id="tk-body"></div>
       </div>

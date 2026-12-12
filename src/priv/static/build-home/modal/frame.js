@@ -32,7 +32,8 @@ function remember(nextId) {
 }
 function show({ focusTitle = true } = {}) {
   const modal = $('#tk-modal');
-  modal.classList.add('bdm'); modal.removeAttribute('aria-label'); modal.setAttribute('aria-labelledby', 'bm-title');
+  const dialog = frame?.dialog ?? modal;
+  modal.classList.add('bdm'); dialog.setAttribute('aria-labelledby', 'bm-title');
   $('#tk-backdrop').classList.add('show'); document.body.style.overflow = 'hidden';
   frame?.open(MS.origin);
   if (focusTitle) ctx.life.frame('modal-focus', () => {
