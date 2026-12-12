@@ -143,6 +143,7 @@ defmodule Aiur.ApplicationChildOrderTest do
     Aiur.Accounts.UsageReadings => "Create the usage table before meter probes write it or dispatch reads it",
     # Initial orchestrator dispatch must persist attempts before starting runners.
     Aiur.Orchestrator.OptimisticLedger => "Load durable attempts before Orchestrator starts its first dispatch",
+    Aiur.Orchestrator.DispatchPolicy.DesignSource => "Start design checks before Orchestrator's first dispatch",
     # Handoff adoption rebuilds capacity holds during Orchestrator init.
     Aiur.Capacity.LedgerStore => "Hold capacity reservations before Orchestrator adopts agents or dispatches",
     Aiur.BuildOrder.History.Feeder => "Subscribe to History before Backfill starts so completion triggers catch-up",

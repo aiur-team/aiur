@@ -20,6 +20,15 @@ defmodule Aiur.Orchestrator.DispatchPolicy.DesignGate do
       not (@approved_label in names and is_binary(body) and Enum.any?(String.splitter(body, "\n"), &design_line?/1))
   end
 
+  @doc false
+  @spec approved?(Issue.t()) :: boolean()
+  def approved?(%Issue{state: state, labels: labels, description: body}) do
+    names = Enum.map(labels || [], &String.downcase/1)
+
+    IssueStates.normalize_issue_state(state) == "todo" and Enum.any?(@ui_labels, &(&1 in names)) and
+      @approved_label in names and is_binary(body) and Enum.any?(String.splitter(body, "\n"), &design_line?/1)
+  end
+
   defp design_line?("Design:" <> rest), do: design_value?(rest)
   defp design_line?(_line), do: false
 

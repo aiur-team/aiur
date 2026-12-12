@@ -12,8 +12,8 @@ No model/effort/alias labels are seeded and existing labels are neither deleted 
 
 Label read/create failures stop startup before agents start and explain the required Issues permissions. Repository-local configurations keep the explicit init flow.
 
-
 ## What Aiur polls
+
 | Poll | What it tracks | Why it exists |
 | --- | --- | --- |
 | Tracker state | Issue labels, active tickets, blockers, and pull requests | Keeps dispatch and the Units page aligned with GitHub. |
@@ -26,6 +26,7 @@ Label read/create failures stop startup before agents start and explain the requ
 | Base-branch CI and release failures (main watch enabled) | Completed watched workflow runs for up to 20 recent base commits, using a successful `merge_group` run for the main SHA when no completed push run exists; completed `nightly-release` and `release-npm` runs on the base branch | Detects CI failures and two consecutive release workflow failures through the existing main watch. The release observation is one additional `actions/runs` listing per poll (caller `main_watch_release_runs`); at the default 120s interval it adds at most 30 calls/hr. Release alerts are retained across restarts and resolve on a later success. Fixer mode is opt-in (`on_red: dispatch_fixer`) and retries a broker timeout once after a logged 1s backoff. The watcher follows up to ten pages each for push and merge-group runs until the commit window is covered or the listing ends. An incomplete census keeps the watcher unavailable and retries on the next poll. The watcher raises one outage attention on the first failed poll at least 15 minutes into the outage. [Fixer dispatch](/reference/merge-policy). |
 | Quarantine expiry | Hourly: up to 20 scheduled main CI runs, plus job details for each run | Determines whether expired test-quarantine entries can be lifted or their fix tickets need a priority escalation. |
 | Experiment release lines | Boot/hourly warm-clone `git ls-remote --tags --refs origin`; eligible tags are fetched and dated locally. | Creates [release experiments](/concepts/experiments#version-and-release-lines) without GitHub API calls. |
+| Design source checks | Checks use the Git-refreshed base; without pre-warm, cache misses initiate a refresh. | Checks the [design source](/reference/configuration-integrations#design-source-check) before dispatch. |
 | Repository events | Default-branch pushes and opened, reopened, merged or closed-unmerged pull requests | Refreshes work whose base or review state changed. Merged PR bodies also supply `Post-deploy check:` lines for the Executor checklist. `GithubFirehose.enrich_merged_event/2` and `GithubWebhook.Triples.maybe_enrich_commit_messages/4` share commit-message reads through caller `pull_request_commits`, cached by repository, PR number and immutable head SHA for four hours. `Refs #N`, `issue N`, and similar references remain nonclosing links. |
 | Workspace retention | One paginated closed-issue listing per pass. Before moving candidates, refresh a batched open-issue and open-PR veto, including GitHub-linked issues. | Keeps checkouts with open tickets or related PRs. Unavailable tracker state keeps checkouts in place. |
 | Analytics facts | Terminal and on-demand backfill PR facts; boot/hourly base history and tags | Body-free `pr_facts` and `analytics/repo-timeline.ndjson`; callers `analytics_facts` and `analytics_repo_timeline`. |
@@ -495,5 +496,4 @@ running tickets. A local bare Git cache fetches missing commits in one batch
 and computes paths from each merge base to its pinned head. Path collection
 uses zero GitHub REST compare calls.
 
-Worker notices show a bounded path list. If a commit or its merge base is
-unavailable, path evidence stays pending until a later refresh.
+Worker notices show a bounded path list. If a commit or its merge base is unavailable, path evidence stays pending until a later refresh.

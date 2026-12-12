@@ -19,6 +19,7 @@ defmodule Aiur.Orchestrator.WaitingReason.Dispatch do
     parked: {:operator_hold, "Planner", "Unpark the ticket"},
     executor_owned: {:operator_hold, "Executor", "The Executor releases the ticket"},
     design_required: {:design_approval, "Operator", "Add an approved design and its link"},
+    design_source: {:design_approval, "Operator", "Check the design source"},
     spend_cap_exhausted: {:spend_cap, "Operator", "The exhaustion transition moves the ticket out of todo"},
     spend_cap_settled: {:spend_cap, "Operator", "A cap under a new reservation id replaces the settled cap"},
     spend_cap_unavailable: {:spend_cap, "Dispatcher", @store_release},
@@ -105,6 +106,13 @@ defmodule Aiur.Orchestrator.WaitingReason.Dispatch do
 
   defp wait(row, reason, since) do
     {kind, owner, release} = classification(reason)
+
+    release =
+      case reason do
+        {:design_source, detail} when is_binary(detail) and detail != "" -> detail
+        _ -> release
+      end
+
     %{kind: kind, owner: owner(row, reason, owner), since: since, release: release, reason: reason_code(reason), gate?: kind != :bookkeeping}
   end
 

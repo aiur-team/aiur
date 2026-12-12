@@ -93,6 +93,10 @@ See [top-level daemon configuration](./configuration-daemon#top-level).
 
 [Read this section](./configuration-daemon#workspace).
 
+## dispatch
+
+[Read this section](./configuration-integrations#design-source-check).
+
 ## worker
 
 [Read this section](./configuration-daemon#worker).

@@ -145,6 +145,8 @@ defmodule Aiur.Application.Children do
       Aiur.DecisionDispatchTasks,
       Aiur.WorkflowStore,
       Aiur.RepoBase,
+      # The first Orchestrator dispatch must find the project-scoped check ready.
+      Aiur.Orchestrator.DispatchPolicy.DesignSource,
       Access.app_token_refresher_child_spec([]),
       # The next three are passive tables a GitHub request consults, started in
       # the order a request touches them: choose a credential, then look for a

@@ -16,6 +16,11 @@
 
 # aiur configuration — annotated reference. `aiur init` fills {{PLACEHOLDERS}}; uncommented = essentials, commented = advanced defaults, omitted = built-in default.
 
+# Optional project check for approved UI designs; deploy support before enabling.
+# dispatch:
+#   design_gate:
+#     command: "gm design gate {ticket} --repo {repo}"
+
 # === Issue tracker ===
 tracker:
   kind: {{TRACKER_KIND}}                 # github | linear | memory

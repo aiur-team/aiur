@@ -8,6 +8,7 @@ defmodule Aiur.Orchestrator.DispatchPolicy.Eligibility do
   alias Aiur.BuildQueue.Hints
   alias Aiur.{Commands, Issue}
   alias Aiur.Orchestrator.{ConfirmedBlockers, DependencyGate, DispatchPolicy, DispatchPolicy.DesignGate, DispatchPolicy.Epic, DispatchPolicy.IssueStates, DispatchPolicy.SpendCap}
+  alias Aiur.Orchestrator.DispatchPolicy.DesignSource
 
   require Logger
 
@@ -45,7 +46,15 @@ defmodule Aiur.Orchestrator.DispatchPolicy.Eligibility do
       not issue_not_parked?(issue) -> {:skip, :parked}
       not issue_not_executor_owned?(issue) -> {:skip, :executor_owned}
       DesignGate.held?(issue) -> {:skip, :design_required}
+      decision = design_source_decline(issue) -> decision
       true -> SpendCap.decision(issue)
+    end
+  end
+
+  defp design_source_decline(issue) do
+    case DesignSource.decision(issue) do
+      :dispatch -> nil
+      {:skip, _reason} = decline -> decline
     end
   end
 
