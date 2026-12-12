@@ -148,9 +148,13 @@ defmodule Aiur.BuildOrder.ComponentTest do
     Aiur.Orchestrator.SpendCap.Store,
     Aiur.Intent.Hlc,
     Aiur.Intent.Store,
-    Aiur.GitHub.Listeners,
+    %{
+      id: Aiur.Orchestrator.QueueShare,
+      start: {Aiur.Gateway.Capacity, :start_link, [[name: Aiur.Orchestrator.QueueShare, private_table: true, projects: %{}, ceiling: nil]]}
+    },
     Aiur.OverlapReviewer,
     Aiur.OverlapReviewer.Live,
+    Aiur.GitHub.Listeners,
     {Aiur.Orchestrator, [name: Aiur.Orchestrator, initial_poll?: true]},
     Aiur.BuildQueue.Server,
     Aiur.Commands.Routing,
