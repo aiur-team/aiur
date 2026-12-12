@@ -158,7 +158,7 @@ session_cleanup() {
   # from the pidfile. Idempotent with the watchdog's own reap and the kill-session
   # above. reap_aiur_agents re-resolves tmux itself and reaps headless agents even
   # when tmux is absent, so it is not gated on $_session_tmux.
-  reap_aiur_agents "$_session_socket" "$_session_pidfile"
+  reap_aiur_agents "$_session_socket" "$_session_pidfile" agents
 
   # Reap only this instance's BEAM. Multiple keyed instances can share the same
   # release dir, so release-path pgrep would terminate sibling workflows. Give
@@ -166,6 +166,9 @@ session_cleanup() {
   # default) so its own graceful shutdown — ProcessReaper reaping the agent tree
   # plus the BEAM-side workspace sweep — completes before any SIGKILL lands.
   [ -n "$_session_node" ] && kill_beams_matching "-name ${_session_node}" 300
+
+  # Session deletion needs live opencode servers until the BEAM has stopped.
+  reap_aiur_agents "" "$_session_pidfile"
 
   # Final cwd-sweep backstop after the BEAM is gone: catches workspace-rooted
   # agents or test children that registered too late, reparented during the

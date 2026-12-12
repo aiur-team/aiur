@@ -243,12 +243,11 @@ defmodule Aiur.ProcessReaperTest do
       assert wait_for_lines(path) == ["pane %7"]
     end
 
-    test "does not record :serve entries (handled by session tmpfile)", %{reaper: reaper, pidfile: path, os_pid: pid, token: token} do
+    test "records :serve entries for the launcher after a crash", %{reaper: reaper, pidfile: path, os_pid: pid, token: token} do
       :ok = ProcessReaper.register(reaper, :serve, {:os_pid, pid}, comm: "opencode")
-      # A later agent registration proves the writer ran but skipped the serve.
       :ok = ProcessReaper.register(reaper, :agent, {:os_pid, pid}, comm: "codex")
 
-      assert wait_for_lines(path) == ["pid-v2 #{pid} #{token} codex"]
+      assert wait_for_lines(path) == ["serve-v2 #{pid} #{token} opencode", "pid-v2 #{pid} #{token} codex"]
     end
 
     test "a second reaper's agents never land in this reaper's pidfile", %{reaper: reaper, pidfile: path, os_pid: pid, token: token} do

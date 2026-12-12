@@ -99,7 +99,6 @@ src/priv/static/vendor/elk/0.11.1/aiur-layout-client.js
 
 # Assembled from tracked fragments by the github_budget Mix compiler.
 /src/priv/github_budget.py
-/src/priv/agent-user-slice*
 /src/priv/executor-health*
 /src/priv/experiment-availability*
 /src/priv/command-delivery-policy*

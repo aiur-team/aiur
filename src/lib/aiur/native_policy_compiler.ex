@@ -4,7 +4,6 @@ defmodule Mix.Tasks.Compile.NativePolicies do
   @moduledoc "Builds the native policies bundled in the OTP release."
 
   @policies [
-    {"lib/aiur/agent_environment/user_slice.rs", "agent-user-slice"},
     {"lib/aiur/commands/delivery_policy.rs", "command-delivery-policy"},
     {"lib/aiur/gateway/placement_policy.rs", "gateway-placement-policy"},
     {"lib/aiur/gateway/fleet_share_policy.rs", "fleet-share-policy"},

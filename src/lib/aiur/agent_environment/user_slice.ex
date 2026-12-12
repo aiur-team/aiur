@@ -9,6 +9,9 @@ defmodule Aiur.AgentEnvironment.UserSlice do
 
   @state_key {__MODULE__, :weights}
   @retry_ms 60_000
+  @ready_timeout_ms 1_000
+  @command_timeout_ms 5_000
+  @scope_args ["--user", "--scope", "--quiet", "--collect", "--expand-environment=no"]
 
   @spec start_link(keyword()) :: GenServer.on_start()
   def start_link(opts \\ []), do: GenServer.start_link(__MODULE__, opts, name: __MODULE__)
@@ -23,13 +26,13 @@ defmodule Aiur.AgentEnvironment.UserSlice do
   def wrap(executable, args) do
     with {:unix, :linux} <- :os.type(),
          id when is_binary(id) <- Context.current_id(),
-         {pid, native, weights} when is_pid(pid) <- :persistent_term.get(@state_key, nil),
-         true <- Process.alive?(pid) and File.regular?(native),
+         {pid, runner, weights} when is_pid(pid) and is_binary(runner) <- :persistent_term.get(@state_key, nil),
+         true <- Process.alive?(pid) and File.regular?(runner),
          :ok <- ensure_weight(id, weights),
          :ok <- ready(),
-         {^pid, ^native, updated} when is_map_key(updated, id) <- :persistent_term.get(@state_key, nil),
-         true <- Process.alive?(pid) do
-      {native, ["run", slug(id), "--", executable | args]}
+         {^pid, ^runner, updated} when is_map_key(updated, id) <- :persistent_term.get(@state_key, nil),
+         true <- Process.alive?(pid) and File.regular?(runner) do
+      {runner, @scope_args ++ ["--slice=#{unit(id)}", "--", executable | args]}
     else
       _ -> {executable, args}
     end
@@ -54,15 +57,29 @@ defmodule Aiur.AgentEnvironment.UserSlice do
   end
 
   defp ready do
-    GenServer.call(__MODULE__, :ready, :infinity)
+    GenServer.call(__MODULE__, :ready, @ready_timeout_ms)
   catch
     :exit, _ -> :unavailable
   end
 
   @impl true
-  def init(opts) do
-    native = Keyword.get_lazy(opts, :native, fn -> Application.app_dir(:aiur, "priv/agent-user-slice") end)
-    state = %{native: native, weights: %{}, port: nil, timer: nil, dirty?: false, failed?: false, attempted_at: nil, waiters: []}
+  def init(_opts) do
+    state = %{
+      runner: System.find_executable("systemd-run"),
+      systemctl: System.find_executable("systemctl"),
+      true_command: System.find_executable("true"),
+      availability: :unknown,
+      weights: %{},
+      port: nil,
+      timer: nil,
+      current: nil,
+      queue: [],
+      dirty?: false,
+      failed?: true,
+      attempted_at: nil,
+      waiters: []
+    }
+
     publish(state)
     {:ok, state}
   end
@@ -74,13 +91,16 @@ defmodule Aiur.AgentEnvironment.UserSlice do
     publish(state)
     now = System.monotonic_time(:millisecond)
     due? = is_nil(state.attempted_at) or now - state.attempted_at >= @retry_ms
-    {:reply, :ok, if(changed? or due?, do: update(state, now), else: state)}
+    update? = due? or (changed? and state.availability != :unavailable)
+    {:reply, :ok, if(update?, do: update(state, now), else: state)}
   end
 
   def handle_call({:forget, id}, _from, state) do
     state = %{state | weights: Map.delete(state.weights, id)}
     publish(state)
-    {:reply, :ok, update(state, System.monotonic_time(:millisecond))}
+    now = System.monotonic_time(:millisecond)
+    due? = is_nil(state.attempted_at) or now - state.attempted_at >= @retry_ms
+    {:reply, :ok, if(state.availability != :unavailable or due?, do: update(state, now), else: state)}
   end
 
   def handle_call(:ready, from, %{port: port} = state) when is_port(port), do: {:noreply, %{state | waiters: [from | state.waiters]}}
@@ -91,9 +111,16 @@ defmodule Aiur.AgentEnvironment.UserSlice do
 
   def handle_info({port, {:exit_status, status}}, %{port: port} = state) do
     if state.timer, do: Process.cancel_timer(state.timer)
-    if status != 0 and not state.failed?, do: Logger.warning("Could not update project CPU weights; workers retain their current systemd weights")
-    state = %{state | port: nil, timer: nil, failed?: status != 0}
-    state = if(state.dirty?, do: update(%{state | dirty?: false}, System.monotonic_time(:millisecond)), else: state)
+    state = %{state | port: nil, timer: nil}
+
+    state =
+      if status == 0 do
+        state = if state.current == :probe, do: %{state | availability: :available}, else: state
+        if state.dirty?, do: update(%{state | dirty?: false}, System.monotonic_time(:millisecond)), else: next(state)
+      else
+        unavailable(state, "Project CPU weight command failed")
+      end
+
     {:noreply, finish_waiters(state)}
   end
 
@@ -104,10 +131,7 @@ defmodule Aiur.AgentEnvironment.UserSlice do
       ArgumentError -> :ok
     end
 
-    if not state.failed?, do: Logger.warning("Project CPU weight update timed out; workers retain their current systemd weights")
-    state = %{state | port: nil, timer: nil, failed?: true}
-    state = if(state.dirty?, do: update(%{state | dirty?: false}, System.monotonic_time(:millisecond)), else: state)
-    {:noreply, finish_waiters(state)}
+    {:noreply, state |> Map.merge(%{port: nil, timer: nil}) |> unavailable("Project CPU weight command timed out") |> finish_waiters()}
   end
 
   def handle_info(_message, state), do: {:noreply, state}
@@ -119,20 +143,47 @@ defmodule Aiur.AgentEnvironment.UserSlice do
   end
 
   defp update(%{port: port} = state, _now) when is_port(port), do: %{state | dirty?: true}
-  defp update(%{weights: weights} = state, now) when map_size(weights) == 0, do: %{state | attempted_at: now}
+  defp update(%{weights: weights} = state, now) when map_size(weights) == 0, do: %{state | attempted_at: now, queue: []}
 
   defp update(state, now) do
-    if :os.type() == {:unix, :linux} and File.regular?(state.native) do
-      port = Port.open({:spawn_executable, state.native}, [:binary, :exit_status, :stderr_to_stdout, args: ["update" | entries(state.weights)]])
-      timer = Process.send_after(self(), {:update_timeout, port}, 5_000 + map_size(state.weights) * 3_000)
-      %{state | port: port, timer: timer, attempted_at: now}
+    if (:os.type() == {:unix, :linux} and state.runner) && state.systemctl && state.true_command do
+      commands = commands(state.weights, state.systemctl)
+      probe = if state.availability == :available, do: [], else: [{:probe, state.runner, @scope_args ++ ["--", state.true_command]}]
+      next(%{state | queue: probe ++ commands, attempted_at: now})
     else
-      %{state | attempted_at: now}
+      %{state | availability: :unavailable, failed?: true, attempted_at: now, queue: []}
     end
+  end
+
+  defp commands(weights, systemctl) do
+    max_weight = weights |> Map.values() |> Enum.max()
+
+    weights
+    |> Enum.sort_by(&elem(&1, 0))
+    |> Enum.flat_map(fn {id, weight} ->
+      unit = unit(id)
+      normalized = max(div(weight * 10_000, max_weight), 1)
+
+      [
+        {:start, systemctl, ["--user", "start", unit]},
+        {:weight, systemctl, ["--user", "set-property", "--runtime", unit, "CPUWeight=#{normalized}"]}
+      ]
+    end)
+  end
+
+  defp next(%{queue: []} = state), do: %{state | failed?: false, current: nil}
+
+  defp next(%{queue: [{kind, executable, args} | rest]} = state) do
+    port = Port.open({:spawn_executable, executable}, [:binary, :exit_status, :stderr_to_stdout, args: args])
+    timer = Process.send_after(self(), {:update_timeout, port}, @command_timeout_ms)
+    %{state | port: port, timer: timer, current: kind, queue: rest}
   rescue
-    error in [ArgumentError, ErlangError] ->
-      Logger.warning("Could not start project CPU weight update: #{Exception.message(error)}")
-      %{state | attempted_at: now, failed?: true}
+    error in [ArgumentError, ErlangError] -> unavailable(state, "Could not start project CPU weight command: #{Exception.message(error)}")
+  end
+
+  defp unavailable(state, message) do
+    if state.availability == :available, do: Logger.warning("#{message}; starting workers without a user scope")
+    %{state | availability: :unavailable, failed?: true, queue: [], dirty?: false}
   end
 
   defp finish_waiters(%{port: port} = state) when is_port(port), do: state
@@ -143,7 +194,6 @@ defmodule Aiur.AgentEnvironment.UserSlice do
     %{state | waiters: []}
   end
 
-  defp publish(state), do: :persistent_term.put(@state_key, {self(), state.native, state.weights})
-  defp entries(weights), do: weights |> Enum.sort_by(&elem(&1, 0)) |> Enum.map(fn {id, weight} -> "#{slug(id)}=#{weight}" end)
-  defp slug(id), do: :crypto.hash(:sha256, id) |> Base.encode16(case: :lower)
+  defp publish(state), do: :persistent_term.put(@state_key, {self(), state.runner, state.weights})
+  defp unit(id), do: "aiur-project-#{:crypto.hash(:sha256, id) |> Base.encode16(case: :lower)}.slice"
 end
