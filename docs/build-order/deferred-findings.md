@@ -199,3 +199,42 @@ critical-path capacity, or prevent completion.
   checker does not establish the plan's stricter historical monotonic claim.
 - Future disposition: reconcile criterion 3 with reviewed extraction exceptions
   and retain the dated [acceptance evidence](../research/aiur-mobile-and-platform/acceptance/MP-R1/README.md).
+
+## DF-018 — Harness boundary exceeds the in-tree target
+
+- Severity: P2 architecture debt, observed on 2026-12-12 for #3485.
+- Evidence: the component promotion report found 44 live keys at main
+  `c0fff33ba1b175a4dd65a3fec7087fb108d3ef71`; C4-T03 recorded a target of
+  at most 40. The component checker itself passed.
+- Affected component: harness-adapters and its inbound consumers.
+- Why deferred: physical promotion is already a no-go; this census is not a
+  newly observed runtime failure. The extra outward keys include the daemon
+  publication boundary and must not be removed merely to improve the count.
+- Future disposition: remove real dependencies and repeat the promotion
+  scorecard before proposing a physical package. See the dated
+  [MP-R7 acceptance record](../research/aiur-mobile-and-platform/bucket-1-refactor/MP-R7/acceptance.md#recheck-on-2026-12-12).
+
+## DF-019 — Operator message held during a workspace hook
+
+- Severity: P2 delivery and visibility observation.
+- Evidence: during the 2026-12-10 foreground smoke, a message held during
+  `before_run` was marked `unreadable_timeout`; the eventual reply appeared in
+  the log but not in the chat pane. See the
+  [Executor capture](https://github.com/aiur-team/aiur/issues/3485#issuecomment-7598832468).
+- Affected component: lifecycle fence and TUI chat projection.
+- Why deferred: this is an earlier observation; its status at the 2026-12-12
+  recheck SHA has not been established without a new foreground run.
+- Future disposition: reproduce through the TUI on current main and trace the
+  fence release and rendered reply before choosing a fix.
+
+## DF-020 — Chat accepts a message after a worker exits
+
+- Severity: P3 delivery-feedback observation.
+- Evidence: the same [foreground smoke](https://github.com/aiur-team/aiur/issues/3485#issuecomment-7598832468)
+  accepted a message after exit without showing that it was undelivered; it
+  remained queued until the next dispatch.
+- Affected component: TUI chat input and worker lifecycle projection.
+- Why deferred: this earlier observation has not been retested on the
+  2026-12-12 recheck SHA.
+- Future disposition: reproduce on current main and make the pending state
+  clear to the operator if the behavior persists.
