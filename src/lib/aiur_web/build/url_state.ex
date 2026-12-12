@@ -180,6 +180,7 @@ defmodule AiurWeb.Build.URLState do
   # Canonical list names, plus the pre-rename "epics" bookmark.
   defp list("features"), do: "features"
   defp list("lanes"), do: "lanes"
+  defp list("priority"), do: "priority"
   defp list("epics"), do: "lanes"
   defp list(_value), do: "tickets"
 
