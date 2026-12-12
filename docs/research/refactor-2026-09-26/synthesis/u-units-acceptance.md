@@ -1,5 +1,8 @@
 # U-units acceptance evidence
 
+The [2026-12-12 recheck](u-units-recheck-2026-12-12.md) records newer
+per-member results and outstanding blockers.
+
 [#3499](https://github.com/aiur-team/aiur/issues/3499) remains open until the
 U8 and U9 chain below merges and the Executor records the integrated smoke.
 

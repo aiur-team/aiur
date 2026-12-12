@@ -37,17 +37,25 @@ test("a remote write sends contract 2 and a generated UUIDv7 request id", () => 
   });
 });
 
-test("--request-id and AIUR_REQUEST_ID are sent verbatim and bad ids are refused", () => {
-  withServer({ body: successBody() }, (server, setup) => {
-    expect(runRemote(setup, ["--instance", "t", "--request-id", GIVEN, "pause"]).status).toBe(0);
-    expect(runRemote(setup, ["--request-id=" + GIVEN, "--instance=t", "pause"]).status).toBe(0);
-    expect(runRemote(setup, ["--instance", "t", "pause"], { AIUR_REQUEST_ID: GIVEN }).status).toBe(0);
-    expect(server.requests().map((r) => r.body.request_id)).toEqual([GIVEN, GIVEN, GIVEN]);
+for (const [name, args, env] of [
+  ["separate flag", ["--instance", "t", "--request-id", GIVEN, "pause"], {}],
+  ["equals flag", [`--request-id=${GIVEN}`, "--instance=t", "pause"], {}],
+  ["environment", ["--instance", "t", "pause"], { AIUR_REQUEST_ID: GIVEN }],
+]) {
+  test(`request id from ${name} is sent verbatim`, () => {
+    withServer({ body: successBody() }, (server, setup) => {
+      expect(runRemote(setup, args, env).status).toBe(0);
+      expect(server.requests().map((r) => r.body.request_id)).toEqual([GIVEN]);
+    });
+  });
+}
 
+test("bad request ids are refused before sending", () => {
+  withServer({ body: successBody() }, (server, setup) => {
     const bad = runRemote(setup, ["--instance", "t", "--request-id", "nope", "pause"]);
     expect(bad.status).toBe(64);
     expect(bad.stderr).toContain("--request-id must be a UUIDv7");
-    expect(server.requests()).toHaveLength(3);
+    expect(server.requests()).toHaveLength(0);
   });
 });
 

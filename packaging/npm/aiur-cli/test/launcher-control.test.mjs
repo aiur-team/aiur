@@ -226,17 +226,15 @@ test("accounts falls back to the offline reader after preparing the control iden
   expect(capture).not.toContain("RPC_EXPR:");
 });
 
-test("usage compatibility commands preserve readers and emit deprecations", () => {
-  const cases = [
-    { argv: ["accounts"], replacement: "aiur usage", expression: "Aiur.Usage.CLI.legacy_accounts(false, nil)" },
-    { argv: ["accounts", "kimi", "--json"], replacement: "aiur usage", expression: 'Aiur.Usage.CLI.legacy_accounts(true, Base.decode64!("a2ltaQ=="))' },
-    { argv: ["accounts", "--all", "kimi", "--json"], replacement: "aiur usage", expression: 'Aiur.Usage.CLI.legacy_accounts(true, Base.decode64!("a2ltaQ=="))' },
-    { argv: ["github-cost", "--budget", "core", "--format", "records"], replacement: "aiur usage github", expression: 'Aiur.AgentControlCLI.github_cost([budget: "core", format: :records])' },
-    { argv: ["github-usage", "--json"], replacement: "aiur usage github", expression: 'Aiur.AgentControlCLI.github_usage([json: true])' },
-    { argv: ["ticket-usage", "42", "--json"], replacement: "aiur usage ticket", expression: 'Aiur.TicketUsageCLI.rpc(Base.decode64!("NDI="), json: true)' },
-  ];
-
-  for (const item of cases) {
+for (const item of [
+  { argv: ["accounts"], replacement: "aiur usage", expression: "Aiur.Usage.CLI.legacy_accounts(false, nil)" },
+  { argv: ["accounts", "kimi", "--json"], replacement: "aiur usage", expression: 'Aiur.Usage.CLI.legacy_accounts(true, Base.decode64!("a2ltaQ=="))' },
+  { argv: ["accounts", "--all", "kimi", "--json"], replacement: "aiur usage", expression: 'Aiur.Usage.CLI.legacy_accounts(true, Base.decode64!("a2ltaQ=="))' },
+  { argv: ["github-cost", "--budget", "core", "--format", "records"], replacement: "aiur usage github", expression: 'Aiur.AgentControlCLI.github_cost([budget: "core", format: :records])' },
+  { argv: ["github-usage", "--json"], replacement: "aiur usage github", expression: 'Aiur.AgentControlCLI.github_usage([json: true])' },
+  { argv: ["ticket-usage", "42", "--json"], replacement: "aiur usage ticket", expression: 'Aiur.TicketUsageCLI.rpc(Base.decode64!("NDI="), json: true)' },
+]) {
+  test(`usage compatibility ${item.argv.join(" ")} preserves its reader and emits a deprecation`, () => {
     const { launcher, releaseDir } = setupControlRpc();
     const result = runControl(launcher, releaseDir, {
       AIUR_FAKE_RPC_MODE: "ok",
@@ -246,8 +244,10 @@ test("usage compatibility commands preserve readers and emit deprecations", () =
     expect(result.status).toBe(0);
     expect(result.stderr).toContain(`aiur: '${item.argv[0]}' is deprecated; use '${item.replacement}'`);
     expect(readFileSync(captureFile, "utf8")).toContain(`RPC_EXPR:${item.expression}`);
-  }
+  });
+}
 
+test("github-cost refuses an invalid budget before the RPC", () => {
   const { launcher, releaseDir } = setupControlRpc();
   rmSync(captureFile, { force: true });
   const filtered = runControl(launcher, releaseDir, {
