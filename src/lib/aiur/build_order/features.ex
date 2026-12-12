@@ -99,6 +99,16 @@ defmodule Aiur.BuildOrder.Features do
 
   @impl true
   def handle_call(:health, _from, state), do: {:reply, state.health, state}
+
+  # The store owns both journals, so a snapshot stays valid until an append
+  # changes either projection or its health.
+  def handle_call({:read, :snapshot}, _from, %{snapshot_cache: snapshot} = state), do: {:reply, snapshot, state}
+
+  def handle_call({:read, :snapshot}, _from, state) do
+    snapshot = Reads.read(:snapshot, state)
+    {:reply, snapshot, Map.put(state, :snapshot_cache, snapshot)}
+  end
+
   def handle_call({:read, query}, _from, state), do: {:reply, Reads.read(query, state), state}
 
   def handle_call({:write, _, _, _, _}, _from, %{writable?: false} = state) do
@@ -163,10 +173,10 @@ defmodule Aiur.BuildOrder.Features do
       {:ok, next} ->
         result = Reads.changed(record.events, next)
         broadcast(@topic, {:build_order_features_changed, result})
-        {:reply, {:ok, result}, next}
+        {:reply, {:ok, result}, Map.delete(next, :snapshot_cache)}
 
       {:error, reason, next} ->
-        {:reply, {:error, reason}, next}
+        {:reply, {:error, reason}, Map.delete(next, :snapshot_cache)}
     end
   end
 
@@ -186,10 +196,10 @@ defmodule Aiur.BuildOrder.Features do
       {:ok, next} ->
         result = epic_result(record.events, next)
         broadcast(@epic_topic, {:build_order_epics_changed, result})
-        {:reply, {:ok, result}, next}
+        {:reply, {:ok, result}, Map.delete(next, :snapshot_cache)}
 
       {:error, reason, next} ->
-        {:reply, {:error, reason}, next}
+        {:reply, {:error, reason}, Map.delete(next, :snapshot_cache)}
     end
   end
 
@@ -234,7 +244,6 @@ defmodule Aiur.BuildOrder.Features do
   defp epic_write(_, _, _, _), do: {:error, :invalid_meta}
   defp read(query, opts), do: call({:read, query}, opts, :read)
 
-  # ponytail: mailbox reads suffice; add ETS only after measured read latency exceeds 5 ms.
   defp call(message, opts, kind) do
     GenServer.call(Keyword.get(opts, :server, Aiur.Project.via(__MODULE__)), message, Keyword.get(opts, :timeout, 60_000))
   catch

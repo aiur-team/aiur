@@ -88,12 +88,14 @@ defmodule Aiur.BuildOrder.FeaturesPersistenceTest do
         end
       )
 
+    assert {:ok, %{owners: owners, generation: generation, health: %ProviderHealth{state: :healthy}}} = Features.snapshot(server: broken)
     assert {:error, {:journal_append_failed, :enospc}} = Features.add("a", [2], meta(broken))
     # barrier: add returns only after append_fun completed.
     assert_received :append_attempt
     assert :none = Features.owner(2, server: broken)
     assert {:ok, %{feature: "a"}} = Features.owner(1, server: broken)
-    assert %ProviderHealth{state: :stale, failure: :journal_append_failed} = Features.health(server: broken)
+    assert %ProviderHealth{state: :stale, failure: :journal_append_failed} = health = Features.health(server: broken)
+    assert {:ok, %{owners: ^owners, generation: ^generation, health: ^health}} = Features.snapshot(server: broken)
     assert {:error, :journal_append_failed} = Features.add("a", [2], meta(broken))
     refute_received :append_attempt
     GenServer.stop(broken)
