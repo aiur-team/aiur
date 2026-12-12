@@ -33,6 +33,15 @@ defmodule Aiur.Gateway.SnapshotCache do
     end
   end
 
+  @doc false
+  @spec peers(atom()) :: [map()]
+  def peers(table \\ __MODULE__) do
+    (lookup(table, :targets) || [])
+    |> Enum.reject(fn {key, _entry} -> key == :local end)
+    |> Enum.map(fn {key, entry} -> lookup(table, key) || initial(key, entry) end)
+    |> Enum.uniq_by(&(&1.id || {:name, &1.name}))
+  end
+
   @impl true
   def init(opts) do
     table = Keyword.get(opts, :name, __MODULE__)

@@ -2,9 +2,10 @@ defmodule Aiur.Orchestrator.QueueShare do
   @moduledoc "Connects queue-set demand and holders to a project-scoped capacity broker."
 
   alias Aiur.BuildQueue.Hints
-  alias Aiur.Gateway.Capacity
+  alias Aiur.Gateway.{Capacity, FleetShares}
   alias Aiur.Orchestrator.{DispatchPolicy, MachineGrant, Slots, State}
   alias Aiur.Project
+  alias Aiur.Project.Context
 
   @unlisted "unlisted"
 
@@ -13,17 +14,19 @@ defmodule Aiur.Orchestrator.QueueShare do
 
   def child(true) do
     if match?({:ok, %{build_queue: %{enabled: true}}}, Aiur.Config.settings()) do
-      opts = [name: server(), private_table: true, projects: %{}, ceiling: nil]
+      project = Context.current()
+      opts = [name: server(), private_table: true, projects: %{}, ceiling: nil, peer_refresh: fn -> Context.with_project(project, &peer_usage/0) end]
       %{id: __MODULE__, start: {Capacity, :start_link, [opts]}}
     end
   end
 
-  @spec report(State.t(), [Aiur.Issue.t()]) :: State.t()
-  def report(state, issues) do
+  @spec report(State.t(), [Aiur.Issue.t()], keyword()) :: State.t()
+  def report(state, issues, opts \\ []) do
     with snapshot when is_map(snapshot) <- Hints.sets(), true <- available?() do
       configure(state, snapshot)
       sync_groups(state, snapshot)
-      {ready, backlogged} = demand(issues, state, snapshot)
+      sync_peers(snapshot, opts)
+      {ready, backlogged} = demand(issues, state, snapshot, opts)
       # Even a poll interval above two hours loses its share when this cap expires.
       max_age = Aiur.PollCadence.stale_after_ms(2, class: :dispatch, effective_interval_ms: state.effective_poll_interval_ms || state.poll_interval_ms, floor_ms: 120_000)
 
@@ -47,13 +50,15 @@ defmodule Aiur.Orchestrator.QueueShare do
 
   @type decline :: :queue_share_full | :queue_share_group_full | :queue_share_yielded | :queue_share_broker_timeout
 
-  @spec acquire(Aiur.Issue.t(), State.t()) :: :ok | {:error, decline()}
-  def acquire(issue, state) do
+  @spec acquire(Aiur.Issue.t(), State.t(), keyword()) :: :ok | {:error, decline()}
+  def acquire(issue, state, opts \\ []) do
     case Hints.sets() do
       snapshot when is_map(snapshot) ->
         # Preserve the existing main-fixer priority; sync still counts its slot.
         if available?() and not Aiur.MergePolicy.fixer_ticket?(issue) do
           configure(state, snapshot)
+
+          sync_peers(snapshot, opts)
           Capacity.acquire_from(server(), group(snapshot, issue.id), issue.id) |> name_decline()
         else
           :ok
@@ -89,11 +94,31 @@ defmodule Aiur.Orchestrator.QueueShare do
     Capacity.sync_all(server(), groups)
   end
 
-  defp demand(issues, state, snapshot) do
+  defp sync_peers(snapshot, opts) do
+    observed = System.unique_integer([:monotonic, :positive])
+
+    case Keyword.get(opts, :fleet_fun, &FleetShares.remote/2).(snapshot, opts) do
+      {:ok, peers} -> Capacity.report_peers(server(), peers, observed)
+      :pending -> :pending
+      :unavailable -> :ok
+    end
+  end
+
+  defp peer_usage do
+    case Hints.sets() do
+      snapshot when is_map(snapshot) -> FleetShares.remote(snapshot)
+      _ -> :unavailable
+    end
+  end
+
+  defp demand(issues, state, snapshot, opts) do
+    recount = Keyword.get(opts, :share_recount_ids, MapSet.new())
+
     Enum.reduce(issues, {%{}, MapSet.new()}, fn issue, {ready, backlogged} ->
       id = group(snapshot, issue.id)
+      candidate_state = if MapSet.member?(recount, issue.id), do: %{state | claimed: MapSet.delete(state.claimed, issue.id)}, else: state
 
-      case DispatchPolicy.dispatch_candidate_decision(issue, state) do
+      case DispatchPolicy.dispatch_candidate_decision(issue, candidate_state) do
         :dispatch -> {Map.update(ready, id, 1, &(&1 + 1)), MapSet.put(backlogged, id)}
         {:skip, :worker_capacity} -> {ready, MapSet.put(backlogged, id)}
         _ -> {ready, backlogged}

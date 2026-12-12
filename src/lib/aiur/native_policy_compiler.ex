@@ -7,6 +7,7 @@ defmodule Mix.Tasks.Compile.NativePolicies do
     {"lib/aiur/agent_environment/user_slice.rs", "agent-user-slice"},
     {"lib/aiur/commands/delivery_policy.rs", "command-delivery-policy"},
     {"lib/aiur/gateway/placement_policy.rs", "gateway-placement-policy"},
+    {"lib/aiur/gateway/fleet_share_policy.rs", "fleet-share-policy"},
     {"lib/aiur/gateway/reconcile_policy.rs", "gateway-reconcile-policy"},
     {"lib/aiur/retention/policy.rs", "retention-policy"},
     {"native/experiment_availability.rs", "experiment-availability", ["native/experiment_availability/history.rs"]},

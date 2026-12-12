@@ -285,7 +285,7 @@ A queue is a feature set. The dispatcher considers explicit ticket priority firs
 
 On a shared gateway, project effort weights govern slot shares and Linux user-slice CPU weights when systemd is available. Agents start normally without it. An accepted scope job must move the worker before launch or the launch fails. Weight edits apply after the project reports demand.
 
-`aiur queue set NAME --effort-weight N` sets a positive relative weight (default 1), shown in `aiur queue show`. Ready sets share project slots by weight over time; unused slots flow to other ready sets. Unqueued tickets share as a default-weight group. Running agents are not stopped.
+`aiur queue set NAME --effort-weight N` sets a relative weight (default 1), shown in `aiur queue show`. Ready sets share slots by weight; unused slots flow to others. Unqueued work has weight 1. Fresh peer snapshots add remote holders. Unavailable peers are ignored; while processing, the last fresh observation applies. Running agents keep their slots.
 
 Queue membership lets the Executor deliberately select maintenance work ahead of unqueued features. Spare capacity spreads into the next set so one deliverable can finish while another starts.
 

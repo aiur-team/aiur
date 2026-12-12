@@ -2,7 +2,7 @@ defmodule Aiur.Gateway.RepoSnapshot do
   @moduledoc "Builds a gateway's own read-only snapshot from daemon projections."
 
   alias Aiur.{AlertFeed, BuildQueue, Commands, Project}
-  alias Aiur.Gateway.Identity
+  alias Aiur.Gateway.{FleetShares, Identity}
   alias Aiur.GitHub.{BudgetLedger, OpenIssueSnapshot}
   alias Aiur.GitHub.Config, as: GitHubConfig
   alias Aiur.Orchestrator.SnapshotStore
@@ -50,7 +50,9 @@ defmodule Aiur.Gateway.RepoSnapshot do
 
   defp project(%{repo: repo}), do: %{repo: repo, freshness: "unavailable"}
 
-  defp read_project(repo) do
+  @doc false
+  @spec read_project(String.t()) :: map()
+  def read_project(repo) do
     case SnapshotStore.read(Project.whereis(Aiur.Orchestrator), 1_500) do
       {freshness, snapshot, metadata} when freshness in [:current, :stale] ->
         {tracked, tracked_freshness} = tracked_tickets(repo)
@@ -61,6 +63,7 @@ defmodule Aiur.Gateway.RepoSnapshot do
           freshness: if(tracked_freshness == :unavailable, do: :stale, else: freshness),
           observed_at: metadata.observed_at,
           tickets: ticket_rows(repo, snapshot, tracked),
+          initiative_usage: FleetShares.local_usage(),
           queue: Map.take(BuildQueue.show(), [:status, :queues, :order]),
           alerts: AlertFeed.list() |> Enum.take(-100) |> Enum.map(&Map.take(&1, ~w(timestamp issue name severity message needs_attention)))
         }

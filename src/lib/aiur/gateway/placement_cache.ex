@@ -43,6 +43,22 @@ defmodule Aiur.Gateway.PlacementCache do
     end
   end
 
+  @doc false
+  @spec fleet(atom(), [String.t()]) :: {:ok, String.t()} | :pending | :error
+  def fleet(cache, args) do
+    case lookup(cache, {:fleet, args}) do
+      :pending ->
+        GenServer.cast(cache, {:evaluate_fleet, args})
+        :pending
+
+      {:ok, result} ->
+        result
+
+      :error ->
+        :error
+    end
+  end
+
   defp lookup(cache, key) do
     case :ets.lookup(cache, key) do
       [{^key, result}] -> {:ok, result}
@@ -62,6 +78,7 @@ defmodule Aiur.Gateway.PlacementCache do
       jobs: %{},
       facts: Keyword.get(opts, :facts_fun, &PlacementFacts.snapshot/0),
       policy: Keyword.get(opts, :policy_fun, &run_policy/1),
+      fleet_policy: Keyword.get(opts, :fleet_policy_fun, &run_fleet_policy/1),
       supervisor: Keyword.get(opts, :task_supervisor, Aiur.TaskSupervisor)
     }
 
@@ -72,21 +89,24 @@ defmodule Aiur.Gateway.PlacementCache do
   def handle_continue(:refresh, state), do: refresh(state)
 
   @impl true
-  def handle_cast({:evaluate, args}, state) do
-    if map_size(state.jobs) < @max_jobs and not :ets.member(state.table, {:policy, args}) and not pending?(state.jobs, args) do
-      {:noreply, start_job(args, state)}
+  def handle_cast({:evaluate, args}, state), do: evaluate(:policy, args, state)
+  def handle_cast({:evaluate_fleet, args}, state), do: evaluate(:fleet, args, state)
+
+  defp evaluate(kind, args, state) do
+    if map_size(state.jobs) < @max_jobs and not :ets.member(state.table, {kind, args}) and not pending?(state.jobs, kind, args) do
+      {:noreply, start_job(kind, args, state)}
     else
       {:noreply, state}
     end
   end
 
-  defp pending?(jobs, args), do: Enum.any?(jobs, fn {_ref, job} -> job.args == args end)
+  defp pending?(jobs, kind, args), do: Enum.any?(jobs, fn {_ref, job} -> job.kind == kind and job.args == args end)
 
-  defp start_job(args, state) do
-    policy = state.policy
+  defp start_job(kind, args, state) do
+    policy = if kind == :fleet, do: state.fleet_policy, else: state.policy
     task = Task.Supervisor.async_nolink(state.supervisor, fn -> policy.(args) end)
     timer = Process.send_after(self(), {:timeout, task.ref}, @job_timeout_ms)
-    put_in(state.jobs[task.ref], %{args: args, pid: task.pid, timer: timer})
+    put_in(state.jobs[task.ref], %{kind: kind, args: args, pid: task.pid, timer: timer})
   end
 
   @impl true
@@ -96,7 +116,7 @@ defmodule Aiur.Gateway.PlacementCache do
     Process.demonitor(ref, [:flush])
     {job, jobs} = Map.pop(jobs, ref)
     Process.cancel_timer(job.timer)
-    remember(result, job.args, state)
+    remember(result, job.kind, job.args, state)
     {:noreply, %{state | jobs: jobs}}
   end
 
@@ -110,7 +130,7 @@ defmodule Aiur.Gateway.PlacementCache do
 
     if job do
       Process.cancel_timer(job.timer)
-      remember(:error, job.args, state)
+      remember(:error, job.kind, job.args, state)
     end
 
     {:noreply, %{state | jobs: jobs}}
@@ -119,18 +139,29 @@ defmodule Aiur.Gateway.PlacementCache do
   defp refresh(state) do
     facts = state.facts.()
     :ets.match_delete(state.table, {{:policy, :_}, :error})
+    :ets.match_delete(state.table, {{:fleet, :_}, :error})
     :ets.insert(state.table, {:facts, {System.monotonic_time(:millisecond) + 2 * @refresh_ms, facts}})
     Process.send_after(self(), :refresh, @refresh_ms)
     {:noreply, state}
   end
 
-  defp remember(result, args, state) do
-    if :ets.info(state.table, :size) > @max_results, do: :ets.match_delete(state.table, {{:policy, :_}, :_})
-    :ets.insert(state.table, {{:policy, args}, result})
+  defp remember(result, kind, args, state) do
+    if :ets.info(state.table, :size) > @max_results do
+      :ets.match_delete(state.table, {{:policy, :_}, :_})
+      :ets.match_delete(state.table, {{:fleet, :_}, :_})
+    end
+
+    :ets.insert(state.table, {{kind, args}, result})
   end
 
   defp run_policy(args) do
-    executable = Application.app_dir(:aiur, "priv/gateway-placement-policy")
+    run_native("gateway-placement-policy", args)
+  end
+
+  defp run_fleet_policy(args), do: run_native("fleet-share-policy", args)
+
+  defp run_native(name, args) do
+    executable = Application.app_dir(:aiur, "priv/#{name}")
 
     case System.cmd(executable, args) do
       {output, 0} -> {:ok, String.trim(output)}
