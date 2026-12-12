@@ -13,6 +13,16 @@ review work that touches the areas below.
 Entries are newest first. Each one has a date, the decision, the reason, and the
 tickets that carry it out.
 
+## 2026-12-10
+
+### Build opens on the Priority feature list
+
+The default Build view is the Priority list of features, so operators see
+feature progress first. Timeline, Gantt and the Tickets list remain available
+and bookmarkable.
+
+- Decision and implementation: [#8768](https://github.com/aiur-team/aiur/issues/8768), PR #8913.
+
 ## 2026-12-03
 
 ### DecisionStore-down worker handoffs stay fail-closed
