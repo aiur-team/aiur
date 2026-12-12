@@ -25,6 +25,7 @@ defmodule Aiur.BuildOrder.EpicsTest do
     epic_path = Path.join(c.dir, "epics.ndjson")
     features_before = File.read!(features_path)
     assert File.read!(epic_path) == ""
+    assert {:ok, %{epics: [], generation: generation}} = Features.snapshot(server: c.pid)
 
     assert {:ok, %{changed: ["epic.created"], epic: "combat-pack"}} = Features.epic_create("combat-pack", %{label: "Combat pack", hue: 120}, meta)
     assert {:ok, %{changed: ["epic.feature_added"]}} = Features.epic_add("combat-pack", ["combat"], meta)
@@ -35,6 +36,7 @@ defmodule Aiur.BuildOrder.EpicsTest do
     assert length(records(epic_path)) == 2
 
     assert {:ok, %{epics: epics}} = Features.epics(server: c.pid)
+    assert {:ok, %{epics: ^epics, generation: ^generation}} = Features.snapshot(server: c.pid)
     epic = Enum.find(epics, &(&1.slug == "combat-pack"))
     assert epic.label == "Combat pack"
     assert epic.hue == 120
