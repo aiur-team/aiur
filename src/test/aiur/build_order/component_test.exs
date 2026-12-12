@@ -62,6 +62,7 @@ defmodule Aiur.BuildOrder.ComponentTest do
     Aiur.DecisionDispatchTasks,
     Aiur.WorkflowStore,
     Aiur.RepoBase,
+    Aiur.Orchestrator.DispatchPolicy.DesignSource,
     Aiur.GitHub.AppTokenRefresher.child_spec([]),
     Aiur.GitHub.CredentialHeadroom.child_spec([]),
     Aiur.GitHub.ReadCache.child_spec([]),

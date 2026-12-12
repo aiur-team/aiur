@@ -3,7 +3,7 @@ defmodule Aiur.Orchestrator.DispatchPolicy.DesignSource do
   use GenServer
   require Logger
 
-  alias Aiur.{Alerts, Config, Project, RepoBase, Shell}
+  alias Aiur.{Config, Project, RepoBase, Shell, Signal}
   alias Aiur.Config.Schema.Dispatch
   alias Aiur.Orchestrator.DispatchPolicy.DesignGate
   alias Aiur.Project.Context
@@ -193,7 +193,7 @@ defmodule Aiur.Orchestrator.DispatchPolicy.DesignSource do
   end
 
   defp alert(message) do
-    Alerts.emit_system("system.design-source-check", message: message, needs_attention: true, severity: "warning")
+    Signal.alert("system.design-source-check", message: message, needs_attention: true, severity: "warning")
   rescue
     _ -> Logger.warning(message)
   catch

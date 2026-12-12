@@ -496,5 +496,4 @@ running tickets. A local bare Git cache fetches missing commits in one batch
 and computes paths from each merge base to its pinned head. Path collection
 uses zero GitHub REST compare calls.
 
-Worker notices show a bounded path list. If a commit or its merge base is
-unavailable, path evidence stays pending until a later refresh.
+Worker notices show a bounded path list. If a commit or its merge base is unavailable, path evidence stays pending until a later refresh.

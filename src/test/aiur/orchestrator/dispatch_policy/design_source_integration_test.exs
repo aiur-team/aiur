@@ -44,7 +44,12 @@ defmodule Aiur.Orchestrator.DispatchPolicy.DesignSourceIntegrationTest do
     state = %State{max_concurrent_agents: 3}
 
     try do
-      assert DispatchPolicy.dispatch_decision(%{issue | labels: ["role:ui"]}, state) == {:skip, :design_required}
+      unapproved = %{issue | id: "unapproved-#{System.unique_integer([:positive])}", labels: ["role:ui"]}
+      entries = :sys.get_state(server).entries
+      assert DesignSource.decision(unapproved) == :dispatch
+      assert DispatchPolicy.dispatch_decision(unapproved, state) == {:skip, :design_required}
+      assert :sys.get_state(server).entries == entries
+
       assert {:skip, {:design_source, "Checking design source"}} = DispatchPolicy.dispatch_decision(issue, state)
       assert_receive {:trace, ^server, :receive, {:result, _key, _pid, {:checked, _head, {:skip, {:design_source, "missing source"}}}}}, 20_000
       assert DispatchPolicy.dispatch_decision(issue, state) == {:skip, {:design_source, "missing source"}}
