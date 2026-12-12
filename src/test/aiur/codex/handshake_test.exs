@@ -1,6 +1,7 @@
 defmodule Aiur.Codex.HandshakeTest do
   use ExUnit.Case, async: true
 
+  import Aiur.TestSupport, only: [receive_barrier: 1]
   import ExUnit.CaptureLog
 
   alias Aiur.Codex.{Frames, Handshake, TurnOverrides}
@@ -426,12 +427,16 @@ defmodule Aiur.Codex.HandshakeTest do
   end
 
   defp script_port(command) do
-    Port.open({:spawn_executable, String.to_charlist(System.find_executable("bash"))}, [
-      :binary,
-      :exit_status,
-      :stderr_to_stdout,
-      args: [~c"-lc", String.to_charlist(command)],
-      line: 64_000
-    ])
+    port =
+      Port.open({:spawn_executable, String.to_charlist(System.find_executable("bash"))}, [
+        :binary,
+        :exit_status,
+        :stderr_to_stdout,
+        args: [~c"-lc", String.to_charlist("printf 'handshake-fixture-ready\\n'; " <> command)],
+        line: 64_000
+      ])
+
+    receive_barrier({^port, {:data, {:eol, "handshake-fixture-ready"}}})
+    port
   end
 end
