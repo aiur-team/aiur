@@ -160,6 +160,12 @@ defmodule Aiur.GitHub.Transport do
   defp do_request(%{method: :put} = req),
     do: Put.request(req, &quota_request/2, &github_headers/2, &RequestOptions.options/2)
 
+  # The contents API deletes a file with a JSON body (message, sha, branch).
+  defp do_request(%{method: :delete, url: url, token: token, body: body} = req) when is_map(body) do
+    options = RequestOptions.headers(token, req) |> then(&RequestOptions.options(&1, req)) |> Keyword.put(:json, body)
+    quota_request(req, fn -> Req.delete(url, options) end)
+  end
+
   defp do_request(%{method: :delete, url: url, token: token} = req) do
     quota_request(req, fn -> Req.delete(url, RequestOptions.options(RequestOptions.headers(token, req), req)) end)
   end

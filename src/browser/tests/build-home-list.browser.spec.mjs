@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test'
 import AxeBuilder from '@axe-core/playwright'
 import { dashboardCredentials } from './support/layout-worker.mjs'
+import { exposeBuildHomeModules, buildHomeModulesReady } from './support/build-home-modules.mjs'
 
 // list-edges.json: generated from live by slicing now[:3], hist[-5:], clearing deps,
 // setting nullable/closure/skew/XSS cases and unavailable queue/open_tickets sources.
@@ -11,6 +12,7 @@ let b4ConsoleStart
 let b4CdpErrors
 async function open(page, dataset = 'live') {
   await page.goto('/build-fixture/' + dataset + '?view=list')
+  await buildHomeModulesReady(page)
   await expect(page.locator('.bd-list')).toHaveCount(1)
 }
 test.beforeEach(async ({ page }) => {
@@ -22,6 +24,7 @@ test.beforeEach(async ({ page }) => {
       liveViewConsoleEvents.push({ type: 'console', text })
     }
   })
+  await exposeBuildHomeModules(page)
   await open(page)
 })
 test.afterEach(async ({ page }, testInfo) => {
@@ -52,8 +55,8 @@ const rows = page => page.locator('.lr[data-id]')
 
 test('B1 list registration renders sections and counts in design order', async ({ page }) => {
   expect(await page.locator('.lh b').allTextContents()).toEqual(['Live', 'Planned', 'Not queued', 'History'])
-  const result = await page.evaluate(async () => {
-    const { ctx } = await import('/build-home/state.js')
+  const result = await page.evaluate(() => {
+    const { ctx } = window.bh.state
     return { layout: ctx.L, content: ctx.content, expected: Object.fromEntries(['now', 'plan', 'nq', 'hist'].map(sec => [sec, ctx.D[sec].length])),
       hist: ctx.D.hist.filter(t => t.end >= 0).sort((a, b) => b.end - a.end).map(t => t.id) }
   })
@@ -80,6 +83,7 @@ test('List shows selection is keyboard accessible, persisted, and scoped to List
   expect(await page.locator('.ep-row').evaluateAll(rows => rows.map(row => row.dataset.lane))).toEqual(['bugs', 'infra', 'docs', 'design'])
   await expect(tabs.getByRole('tab', { name: 'Lanes' })).toHaveAttribute('aria-selected', 'true')
   await page.reload()
+  await buildHomeModulesReady(page)
   const restored = page.getByRole('tablist', { name: 'List shows' })
   await expect(restored.getByRole('tab', { name: 'Lanes' })).toHaveAttribute('aria-selected', 'true')
   await page.getByRole('tab', { name: 'Timeline' }).click()
@@ -92,14 +96,14 @@ test('List shows selection is keyboard accessible, persisted, and scoped to List
 })
 test('Lanes sort unknown last, expose overlap and unmatched count, and filter on Enter', async ({ page }) => {
   await page.getByRole('tab', { name: 'Lanes' }).click()
-  await page.evaluate(async () => {
-    const { ctx, fx } = await import('/build-home/state.js')
+  await page.evaluate(() => {
+    const { ctx, fx } = window.bh.state
     for (const key of ['design', 'docs']) Object.assign(ctx.snap.lane_progress[key], { closed: 1, open: 0, total: 1 })
     fx.renderList()
   })
   expect(await page.locator('.ep-row').evaluateAll(rows => rows.map(row => row.dataset.lane))).toEqual(['bugs', 'infra', 'design', 'docs'])
-  await page.evaluate(async () => {
-    const { ctx, fx } = await import('/build-home/state.js')
+  await page.evaluate(() => {
+    const { ctx, fx } = window.bh.state
     ctx.snap.lane_progress.design = { ...ctx.snap.lane_progress.design, closed: null, open: null, total: null, reason: 'history incomplete' }
     fx.renderList()
   })
@@ -115,8 +119,8 @@ test('Lanes sort unknown last, expose overlap and unmatched count, and filter on
 })
 test('Lanes tab renders one row per configured lane with its count', async ({ page }) => {
   await page.getByRole('tab', { name: 'Lanes' }).click()
-  const configured = await page.evaluate(async () => {
-    const { ctx } = await import('/build-home/state.js')
+  const configured = await page.evaluate(() => {
+    const { ctx } = window.bh.state
     return Object.entries(ctx.D.lanes).filter(([key, lane]) => key !== 'unsorted' && !lane.feature).map(([key, lane]) => [key, lane.label])
   })
   expect(configured.length).toBeGreaterThan(0)
@@ -133,9 +137,9 @@ test('Lane naming leaves no Epic in the tab bar or the lane column guide', async
   // The lane column guide only renders in the board views, so switch to Timeline.
   await page.getByRole('tab', { name: 'Timeline' }).click()
   await expect(page.locator('#bd-lanes .bd-lane-g')).toHaveText('Order')
-  const guide = await page.evaluate(async () => {
-    const { S } = await import('/build-home/state.js')
-    const cols = await import('/build-home/columns.js')
+  const guide = await page.evaluate(() => {
+    const { S } = window.bh.state
+    const cols = window.bh.columns
     S.flow = true; cols.applyCols(cols.visibleCols(), true)
     return document.querySelector('#bd-lanes .bd-lane-g').textContent
   })
@@ -159,8 +163,8 @@ test('Lanes phone rows fit and pass axe', async ({ page }) => {
 async function listCard(page, list) {
   await page.getByRole('tab', { name: list }).click()
   if (list === 'Features') {
-    await page.evaluate(async () => {
-      const { ctx, fx } = await import('/build-home/state.js')
+    await page.evaluate(() => {
+      const { ctx, fx } = window.bh.state
       ctx.D.feature_progress = { ...ctx.D.feature_progress, bars: [{ key: 'pag', label: 'Pagination', merged: 3, total: 4 }, { key: 'x', label: 'X', merged: 2, total: 2 }] }
       fx.renderList()
     })
@@ -215,8 +219,8 @@ for (const theme of ['dark', 'light']) test(`Tickets, Features and Lanes share o
 })
 test('Lanes with no configured rows show the configuration empty state', async ({ page }) => {
   await page.getByRole('tab', { name: 'Lanes' }).click()
-  await page.evaluate(async () => {
-    const { ctx, fx } = await import('/build-home/state.js')
+  await page.evaluate(() => {
+    const { ctx, fx } = window.bh.state
     ctx.D.lanes = { unsorted: ctx.D.lanes.unsorted }
     fx.renderList()
   })
@@ -226,8 +230,8 @@ test('Lanes with no configured rows show the configuration empty state', async (
 })
 test('Lanes with no matching tickets show the configuration empty state', async ({ page }) => {
   await page.getByRole('tab', { name: 'Lanes' }).click()
-  await page.evaluate(async () => {
-    const { ctx, fx } = await import('/build-home/state.js')
+  await page.evaluate(() => {
+    const { ctx, fx } = window.bh.state
     for (const value of Object.values(ctx.snap.lane_progress)) Object.assign(value, { closed: 0, open: 0, total: 0, reason: null })
     fx.renderList()
   })
@@ -257,8 +261,8 @@ test('B2 delegated Enter opens once across renders and remounts', async ({ page 
       await expect(page.locator('.bd-list')).toHaveCount(1)
       expect(await page.evaluate(() => window.listSentinel)).toBe(true)
     } else await page.evaluate(() => { window.listSentinel = true })
-    await page.evaluate(async () => {
-      const { fx } = await import('/build-home/state.js'); window.opened = []; fx.openModal = t => opened.push(t.id)
+    await page.evaluate(() => {
+      const { fx } = window.bh.state; window.opened = []; fx.openModal = t => opened.push(t.id)
       fx.relayout(); fx.relayout()
     })
     await rows(page).first().focus(); await page.keyboard.press('Enter')
@@ -271,8 +275,8 @@ test('B2 delegated Enter opens once across renders and remounts', async ({ page 
 test('Enter opens the real ticket modal and Escape restores the list row', async ({ page }) => {
   const row = rows(page).first(), id = await row.getAttribute('data-id')
   const title = await row.locator('.c-tt').textContent()
-  await page.evaluate(async () => {
-    const { ctx } = await import('/build-home/state.js'), push = ctx.push
+  await page.evaluate(() => {
+    const { ctx } = window.bh.state, push = ctx.push
     window.keyboardOpens = []
     ctx.push = (event, params) => {
       if (event === 'open-ticket') window.keyboardOpens.push(params)
@@ -298,14 +302,14 @@ test('B3 real live diff preserves focus and position; removal and empty filters 
   await expect(rows(page).nth(1)).toContainText('updated')
   await expect(page.locator('.lr[data-id="' + id + '"]')).toBeFocused()
   expect(Math.abs((await row.boundingBox()).y - before.y)).toBeLessThanOrEqual(1)
-  const fallback = await page.evaluate(async id => {
-    const { ctx, fx } = await import('/build-home/state.js')
+  const fallback = await page.evaluate(id => {
+    const { ctx, fx } = window.bh.state
     const all = [...ctx.vp.querySelectorAll('.lr[data-id]')], index = all.findIndex(el => el.dataset.id === id), next = all[index + 1].dataset.id
     ctx.D.now = ctx.D.now.filter(t => t.id !== id); ctx.D.plan = ctx.D.plan.filter(t => t.id !== id); ctx.D.nq = ctx.D.nq.filter(t => t.id !== id); ctx.D.hist = ctx.D.hist.filter(t => t.id !== id)
     fx.relayout(); return { next, focused: document.activeElement.dataset.id }
   }, id)
   expect(fallback.focused).toBe(fallback.next)
-  await page.evaluate(async () => { const { S, fx } = await import('/build-home/state.js'); S.f.lane = ['none']; fx.relayout() })
+  await page.evaluate(() => { const { S, fx } = window.bh.state; S.f.lane = ['none']; fx.relayout() })
   await expect(page.locator('.bd-list')).toBeFocused()
 })
 test('B4 server paging disables duplicate clicks and permits an explicit retry', async ({ page }) => {
@@ -348,8 +352,8 @@ test('B4 server paging disables duplicate clicks and permits an explicit retry',
   const count = await page.locator('.lr.hist').count()
   await more.focus()
   const scroll = await page.locator('#bd-vp').evaluate(vp => vp.scrollTop)
-  await page.evaluate(async () => {
-    const { ctx } = await import('/build-home/state.js'); const push = ctx.push; window.calls = 0
+  await page.evaluate(() => {
+    const { ctx } = window.bh.state; const push = ctx.push; window.calls = 0
     ctx.push = (event, params) => {
       if (event !== 'load-earlier') return push(event, params)
       calls++
@@ -387,7 +391,7 @@ test('B4 server paging disables duplicate clicks and permits an explicit retry',
     const b = document.querySelector('#lr-more'); b.click(); b.click()
   })
   await expect(more).toBeDisabled(); await expect(more).toHaveAttribute('aria-busy', 'true')
-  await page.evaluate(async () => { const { fx } = await import('/build-home/state.js'); fx.renderList() })
+  await page.evaluate(() => { const { fx } = window.bh.state; fx.renderList() })
   await expect(more).toBeDisabled(); await expect(more).toHaveAttribute('aria-busy', 'true')
   const cdp = await page.context().newCDPSession(page)
   try {
@@ -433,8 +437,8 @@ test('B5 unavailable sections name cause and age; healthy empty queue stays hidd
   await expect(page.locator('.lh[data-sec=plan] em')).toHaveText('unavailable · timed out · read 6 min ago (14:14)')
   await expect(page.locator('.lh[data-sec=nq]')).toHaveAttribute('data-st', 'unavailable')
   await expect(page.locator('.lh[data-sec=hist] em')).toContainText('stale, read 6 min ago (14:14)')
-  const emptyQueue = await page.evaluate(async () => {
-    const { ctx, fx } = await import('/build-home/state.js')
+  const emptyQueue = await page.evaluate(() => {
+    const { ctx, fx } = window.bh.state
     ctx.snap.sections.plan = []
     ctx.snap.sources.queue = { state: 'ok', observed_at: Date.now(), reason: null }
     ctx.D.plan = []
@@ -461,10 +465,10 @@ test('B6 table accessibility and forced-colour focus; B7 hostile title stays tex
 
 test('history button focus survives live rerenders and falls back when exhausted', async ({ page }) => {
   const more = page.locator('#lr-more'); await more.focus()
-  await page.evaluate(async () => { const { fx } = await import('/build-home/state.js'); fx.renderList() })
+  await page.evaluate(() => { const { fx } = window.bh.state; fx.renderList() })
   await expect(more).toBeFocused()
-  await page.evaluate(async () => {
-    const { H } = await import('/build-home/history.js'), { fx } = await import('/build-home/state.js')
+  await page.evaluate(() => {
+    const { H } = window.bh.history, { fx } = window.bh.state
     H.more = false; fx.renderList()
   })
   await expect(rows(page).last()).toBeFocused()

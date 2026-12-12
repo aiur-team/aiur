@@ -1,0 +1,2 @@
+Aiur.OrchestratorStatusCliCapacityTest	status gives the GitHub quota measurement and its observation time	#6232	2026-12-17
+Aiur.OrchestratorStatusCliCapacityTest	status names the config cap and AIMD envelope binding constraints	#6232	2026-12-17

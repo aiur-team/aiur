@@ -58,6 +58,8 @@ defmodule AiurWeb.Routes.DashboardPages do
           live("/commands", AiurWeb.DashboardLive, :decisions)
           live("/commands/:decision_id", AiurWeb.DashboardLive, :decision)
           live("/voice", AiurWeb.DashboardLive, :voice)
+          live("/voice/history", AiurWeb.VoiceHistoryLive, :index)
+          live("/voice/history/:conversation_id", AiurWeb.VoiceHistoryLive, :show)
           live("/build", AiurWeb.BuildLive, :build)
           live("/analytics", AiurWeb.AnalyticsLive, :analytics)
           ExperimentsRoutes.pages()

@@ -6,7 +6,26 @@ defmodule AiurWeb.BuildLive do
   require Logger
 
   alias Aiur.GitHub.Access
-  alias AiurWeb.Build.{CommandCard, Composer, Controls, Conversation, DataSource, Freshness, OverrideSummary, Protocol, QueueAdd, QueueOrder, Read, Ticket, TicketDoc, URLState, UsageUpdates, WorkflowStages}
+
+  alias AiurWeb.Build.{
+    CommandCard,
+    Composer,
+    Controls,
+    Conversation,
+    DataSource,
+    Freshness,
+    OverrideSummary,
+    Protocol,
+    QueueAdd,
+    QueueOrder,
+    Read,
+    Ticket,
+    TicketDoc,
+    URLState,
+    UsageUpdates,
+    WorkflowStages
+  }
+
   alias AiurWeb.BuildOrder.Runtime
   alias AiurWeb.EndpointConfig
   alias AiurWeb.OperatorControlCenter.{AwaitingCommands, DashboardShell, DecisionCommands, NavState, Overview, RouteRegistry}

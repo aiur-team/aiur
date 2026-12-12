@@ -135,11 +135,13 @@ for (const path of [
 }
 
 test("quarantine tags need a complete patch consisting only of literal tag edits", () => {
-  const list = changed("src/browser/quarantine.txt");
+  const list = changed("src/browser/quarantine.d/7395.txt");
   const tagged = {...changed("src/test/example_test.exs"), patch: "@@ -1 +1,2 @@\n+  @tag :quarantine\n   test \"example\" do"};
   assert.equal(classifyChanges([list, tagged], ["quarantine"]), "quarantine");
   assert.equal(classifyChanges([tagged], ["quarantine"]), "quarantine");
   assert.equal(classifyChanges([list], ["tests"]), null);
+  assert.equal(classifyChanges([{...changed("src/test/quarantine.d/8464.txt"), status: "removed"}], ["quarantine"]), "quarantine");
+  assert.equal(classifyChanges([changed("src/test/quarantine.d/x.txt")], ["quarantine"]), null);
   assert.equal(classifyChanges([{...tagged, additions: 2}], ["quarantine"]), null);
   assert.equal(classifyChanges([{...tagged, patch: tagged.patch.replace(":quarantine", "quarantine: run_code()")}], ["quarantine"]), null);
   assert.equal(classifyChanges([{...tagged, patch: undefined}], ["quarantine"]), null);

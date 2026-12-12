@@ -2,8 +2,10 @@ import { test, expect } from '@playwright/test'
 import { readFile } from 'node:fs/promises'
 import AxeBuilder from '@axe-core/playwright'
 import { dashboardCredentials } from './support/layout-worker.mjs'
+import { exposeBuildHomeModules, buildHomeModulesReady } from './support/build-home-modules.mjs'
 test.use({ httpCredentials: dashboardCredentials, timezoneId: 'America/Los_Angeles', viewport: { width: 1440, height: 900 } })
 test.beforeEach(async ({ page }) => {
+  await exposeBuildHomeModules(page)
   page.featureErrors = []; page.on('pageerror', error => page.featureErrors.push(error.message))
   const root = test.info().project.metadata.featuresRoot
   if (root) await page.route('**/build-home/home.css*', async route => route.fulfill({ contentType: 'text/css', body: await readFile(root + '/src/priv/static/build-home/home.css', 'utf8') }))
@@ -14,10 +16,8 @@ test.afterEach(async ({ page }) => { await page.request.get('/build-control/earl
 async function open(page, query = '?feature=pag', dataset = 'live') {
   await page.goto('/build-fixture/' + dataset + query)
   await expect(page.locator('#build-root')).toHaveAttribute('data-build-generation', /\d+/)
-  await page.evaluate(async () => {
-    window.m = await import('/build-home/state.js')
-    window.h = await import('/build-home/hook.js'); window.hist = await import('/build-home/history.js')
-  })
+  await buildHomeModulesReady(page)
+  await page.evaluate(() => { window.m = window.bh.state; window.h = window.bh.hook; window.hist = window.bh.history })
 }
 const mode = (p, m) => p.locator(`#bd-fh [data-m="${m}"]`)
 async function diff(page, patch) {
@@ -162,7 +162,12 @@ test('Features list rows hold only name, bar and merged/total, with an all-featu
     return usableTop - top >= 6 * rowHeight
   })).toBe(true)
   await page.screenshot({ path: info.outputPath('features-list-390.png') })
-  await page.locator('.fp-row[data-feature="pag"]').press('Enter')
+  // The resize schedules a relayout that re-renders the rows; a focused row must survive it (#7859).
+  const pagRow = page.locator('.fp-row[data-feature="pag"]')
+  await pagRow.focus()
+  await page.evaluate(() => m.fx.relayout())
+  await expect(pagRow).toBeFocused()
+  await page.keyboard.press('Enter')
   await expect(page).toHaveURL(/feature=pag/)
 })
 test('epic rows group their features and clicking one focuses the graph on them', async ({ page }, info) => {
@@ -238,7 +243,8 @@ test('epic rows group their features and clicking one focuses the graph on them'
   // The filter is in the link: a reload keeps the same focused graph.
   await page.reload()
   await expect(page.locator('#build-root')).toHaveAttribute('data-build-generation', /\d+/)
-  await page.evaluate(async () => { window.m = await import('/build-home/state.js') })
+  await buildHomeModulesReady(page)
+  await page.evaluate(() => { window.m = window.bh.state })
   await expect(page).toHaveURL(/features=khala,pag/)
   expect(await page.evaluate(() => m.S.f.feature)).toEqual(['khala', 'pag'])
   await expect(page.locator('[data-g="feature"]')).toContainText('Feature 2')
@@ -347,8 +353,9 @@ test('compact Gantt and list focus use active membership', async ({ page }) => {
   const result = await page.evaluate(() => ['hist', 'plan', 'nq'].flatMap(k => m.ctx.L.secs[k].items).filter(i => !i.ghost && i.t.feature !== 'pag' && !i.t.also.includes('pag')).length)
   expect(result).toBe(0)
   await page.goto('/build-fixture/live?feature=pag&view=list')
+  await buildHomeModulesReady(page)
   await expect(page.locator('.lr.dim').first()).toBeVisible()
-  const mismatch = await page.locator('.lr[data-id]').evaluateAll(async rows => { const { ctx } = await import('/build-home/state.js'); return rows.filter(el => {
+  const mismatch = await page.locator('.lr[data-id]').evaluateAll(rows => { const { ctx } = window.bh.state; return rows.filter(el => {
     const t = ctx.D.byId[el.dataset.id]; return el.classList.contains('dim') === (t.feature === 'pag' || t.also.includes('pag'))
   }).length })
   expect(mismatch).toBe(0)

@@ -172,6 +172,12 @@ defmodule AiurWeb.DashboardLiveSupport.StoreStubs do
       send(state.report, {:versioned_detail_revision, decision_id, payload, opts})
       {:reply, {:ok, %{status: :accepted, decision: state.detail}}, state}
     end
+
+    # Dashboard loads also read these; an unhandled call crashed the stub, and a
+    # call that landed while it restarted saw no store (#8218, #8408).
+    def handle_call(:list, _from, state), do: {:reply, [state.overview], state}
+    def handle_call({:recent_audit_history, _limit}, _from, state), do: {:reply, %{records: [], contexts: %{}, revisions: %{}}, state}
+    def handle_call({:audit_history, _decision_id}, _from, state), do: {:reply, {:error, :not_found}, state}
   end
 
   defmodule StaleDetailStore do

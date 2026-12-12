@@ -31,11 +31,12 @@ defmodule Aiur.Gateway.SnapshotTransportTest do
     on_exit(fn -> File.rm(path) end)
 
     entry = %{"url" => "http://127.0.0.1:#{port}", "token_file" => path, "gateway_id" => "nook-id"}
-    assert {:ok, %{"gateway_id" => "nook-id"}, ^etag} = SnapshotTransport.fetch(entry, nil)
+    # The stub is reachable by construction; a 2.5 s production deadline would fail on a starved VM.
+    assert {:ok, %{"gateway_id" => "nook-id"}, ^etag} = SnapshotTransport.fetch(entry, nil, 30_000)
     assert_receive {:request, ["Bearer test-peer-token"], []}, 500
-    assert :not_modified = SnapshotTransport.fetch(entry, etag)
+    assert :not_modified = SnapshotTransport.fetch(entry, etag, 30_000)
     assert_receive {:request, ["Bearer test-peer-token"], [^etag]}, 500
-    assert :error = SnapshotTransport.fetch(%{entry | "gateway_id" => "another-id"}, nil)
+    assert :error = SnapshotTransport.fetch(%{entry | "gateway_id" => "another-id"}, nil, 30_000)
   end
 
   test "only a failed connection is unreachable" do

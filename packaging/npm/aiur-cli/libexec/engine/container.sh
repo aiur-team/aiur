@@ -64,9 +64,9 @@ validate_container_options() {
 wait_container_startup() {
   local tick control_state child_state startup_limit="${AIUR_NODE_GRACE_TICKS:-1200}"
   for ((tick = 0; tick < startup_limit; tick++)); do
-    control_state="$(probe_control_liveness)"
+    container_poll control_state probe_control_liveness
     [ "$control_state" != "up" ] || return 0
-    child_state="$(ps -o stat= -p "$child" 2>/dev/null || true)"
+    container_poll child_state ps -o stat= -p "$child"
     if ! container_child_alive "$child" "$child_state"; then
       container_start_failed
       return $?
@@ -74,6 +74,16 @@ wait_container_startup() {
     sleep 0.1
   done
   stop_container_after_startup_timeout "$child" "$startup_limit"
+}
+
+# A TERM that lands while bash 5.2 parses a $(...) can fail to parse the trap
+# itself and the signal is lost (#6562). Startup polls are where TERM usually
+# lands, so they read probe output from a file; ( ) is parsed only once.
+container_poll() {
+  local __name="$1" __file="${AIUR_SESSION_TMPFILE}.poll"
+  shift
+  ( "$@" ) >"$__file" || true
+  IFS= read -r "$__name" <"$__file" || true
 }
 
 container_child_alive() {
@@ -172,7 +182,7 @@ wait_container_child_shutdown() {
     sleep 0.1
   done
 
-  echo "aiur container daemon did not stop within $(awk "BEGIN{printf \"%.0f\", ${grace_ticks} / 10}")s; sending SIGKILL" >&2
+  echo "aiur container daemon did not stop within $((grace_ticks / 10))s; sending SIGKILL" >&2
   kill -KILL "$pid" 2>/dev/null || true
   wait "$pid" 2>/dev/null || true
   return 0

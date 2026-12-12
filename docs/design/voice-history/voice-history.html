@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Voice history</title>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="aiur-style-voice.css" />
+<style>
+body { margin: 0; padding: 32px; background: #161719; color: #edeef0; font-family: "Space Grotesk", system-ui, sans-serif; }
+h1 { font-size: 1.1rem; margin: 0 0 4px; }
+.note { color: #8c8d93; font-size: .85rem; margin: 0 0 28px; max-width: 80ch; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 640px), 1fr)); gap: 28px; align-items: start; }
+.case-label { font: 600 .72rem "JetBrains Mono", monospace; color: #8c8d93; text-transform: uppercase; letter-spacing: .06em; margin: 0 0 4px; }
+.case-note { color: #8c8d93; font-size: .8rem; margin: 0 0 8px; max-width: 80ch; }
+a { color: #8fbcff; } a:hover { color: #edeef0; }
+</style>
+</head>
+<body>
+<h1>Voice conversation history (#4146)</h1>
+<p class="note">A page at <code>/voice/history</code> lists past voice conversations, filtered to one target with <code>?target=</code>. Each row opens <code>/voice/history/:id</code>, which shows the full stored transcript: every record kind, never a summary. The page uses aiur-style table, chat, chip and empty-state components.</p>
+<div class="grid">
+
+<section data-screen-label="List">
+<p class="case-label">List · one target</p>
+<p class="case-note">Newest first. Drafts show sent / proposed / discarded / stale counts. A daemon restart is an end reason of its own.</p>
+<div class="voice-history">
+  <div class="voice-history__head"><h2>Voice history</h2><span class="voice-history__meta">Target executor</span></div>
+  <div class="aiur-table-wrap"><table class="aiur-table">
+    <thead><tr><th>Started</th><th>Duration</th><th>Ended</th><th class="aiur-table__num">Turns</th><th>Drafts</th></tr></thead>
+    <tbody>
+      <tr><td><a href="#">2026-12-10 14:02</a></td><td>6m 12s</td><td><span class="aiur-chip">you ended</span></td><td class="aiur-table__num">14</td><td>2 sent · 1 discarded</td></tr>
+      <tr><td><a href="#">2026-12-10 09:41</a></td><td>2m 03s</td><td><span class="aiur-chip aiur-chip--attention">idle</span></td><td class="aiur-table__num">3</td><td>1 stale</td></tr>
+      <tr><td><a href="#">2026-12-09 21:17</a></td><td>11m 48s</td><td><span class="aiur-chip aiur-chip--attention">ended by a daemon restart</span></td><td class="aiur-table__num">22</td><td>none</td></tr>
+      <tr><td><a href="#">2026-12-09 18:05</a></td><td>live</td><td><span class="aiur-chip aiur-chip--accent">active</span></td><td class="aiur-table__num">5</td><td>1 proposed</td></tr>
+    </tbody>
+  </table></div>
+  <a class="aiur-button aiur-button--tool" href="#">Older sessions</a>
+</div>
+</section>
+
+<section data-screen-label="Detail">
+<p class="case-label">Detail · full transcript</p>
+<p class="case-note">Turns in chat bubbles; context blocks collapsed by default; tool calls and results as system lines; each draft carries its final outcome chip; the end reason closes the transcript.</p>
+<div class="voice-history">
+  <div class="voice-history__head"><h2>Voice conversation</h2>
+    <span class="voice-history__meta">vc_3kq9Zt1xW0aL7mB2cD4eFg · executor · 2026-12-10 14:02 · 6m 12s <span class="aiur-chip">you ended</span></span>
+    <span class="voice-history__actions"><a class="aiur-button aiur-button--tool" href="#">All sessions</a></span></div>
+  <ol class="aiur-chat">
+    <li class="aiur-chat__message" data-role="system"><p class="aiur-chat__text">Session started · 14:02:05</p></li>
+    <li class="aiur-chat__message" data-role="system"><details class="voice-history__context"><summary>Context · status card · observed 4s before</summary><p class="aiur-chat__text">Fleet 6/9 running. #8812 in human-review. CI red on main at 4c1e…</p></details></li>
+    <li class="aiur-chat__message" data-role="operator"><span><span class="aiur-chat__author">You</span> <span class="aiur-chat__time">14:02:11</span></span><p class="aiur-chat__text">What is blocking the gateway tickets?</p></li>
+    <li class="aiur-chat__message" data-role="system"><p class="aiur-chat__text">Tool ticket_status → {"ticket":"#8529"}</p></li>
+    <li class="aiur-chat__message" data-role="system"><p class="aiur-chat__text">Tool ticket_status → #8529 waits on #8531 (rework)</p></li>
+    <li class="aiur-chat__message" data-role="agent"><span><span class="aiur-chat__author">Assistant</span> <span class="aiur-chat__time">14:02:19</span></span><p class="aiur-chat__text">#8529 waits on #8531, which is in rework. Do you want me to draft a nudge to its worker?</p></li>
+    <li class="aiur-chat__message" data-role="agent"><span><span class="aiur-chat__author">Draft to #8531</span> <span class="aiur-chip aiur-chip--good">sent</span></span><p class="aiur-chat__text">Please finish the rework on the snapshot transport; #8529 is waiting.</p></li>
+    <li class="aiur-chat__message" data-role="agent"><span><span class="aiur-chat__author">Draft to #8812</span> <span class="aiur-chip aiur-chip--blocking">stale</span></span><p class="aiur-chat__text">Merge after CI is green.</p></li>
+    <li class="aiur-chat__message" data-role="system"><p class="aiur-chat__text">Delivery of draft to #8531 · delivered</p></li>
+    <li class="aiur-chat__message" data-role="system"><p class="aiur-chat__text">Session ended · you ended · 14:08:17</p></li>
+  </ol>
+</div>
+</section>
+
+<section data-screen-label="Detail paging and torn tail">
+<p class="case-label">Detail · paging, unknown record, torn tail</p>
+<p class="case-note">The detail loads 200 records at a time; Load more reads the next page by cursor. A record kind this page does not know shows as its raw JSON line. A last record cut off by a crash is not shown, and a note says so.</p>
+<div class="voice-history">
+  <p class="voice-history__note">Showing records 1–200.</p>
+  <ol class="aiur-chat">
+    <li class="aiur-chat__message" data-role="operator"><span><span class="aiur-chat__author">You</span> <span class="aiur-chat__time">09:44:02</span></span><p class="aiur-chat__text">Read me the next one.</p></li>
+    <li class="aiur-chat__message" data-role="system"><pre class="voice-history__raw">{"v":1,"type":"side_query","at":"2026-12-10T09:44:03Z","cost_usd":0.004}</pre></li>
+  </ol>
+  <button type="button" class="aiur-button aiur-button--tool">Load more</button>
+  <p class="voice-history__note" role="note">The last record was cut off by a crash and is not shown.</p>
+</div>
+</section>
+
+<section data-screen-label="Loading">
+<p class="case-label">Loading</p>
+<p class="case-note">Skeleton rows while past sessions load; never a false "no past sessions".</p>
+<div class="voice-history" aria-busy="true">
+  <div class="voice-history__head"><h2>Voice history</h2><span class="voice-history__meta">Target executor</span></div>
+  <p class="voice-history__note" role="status">Loading past sessions…</p>
+  <div class="voice-history__skeleton"></div><div class="voice-history__skeleton"></div><div class="voice-history__skeleton"></div>
+</div>
+</section>
+
+<section data-screen-label="Empty">
+<p class="case-label">Empty</p>
+<p class="case-note">The store answered and holds no conversation for this target.</p>
+<div class="voice-history">
+  <div class="voice-history__head"><h2>Voice history</h2><span class="voice-history__meta">Target #8531</span></div>
+  <div class="aiur-empty"><p class="aiur-empty__title">No past sessions for this target</p><p class="aiur-empty__body">Conversations appear here after they start.</p></div>
+</div>
+</section>
+
+<section data-screen-label="Unavailable">
+<p class="case-label">Unavailable</p>
+<p class="case-note">The store could not be read. The page names the cause and never shows the empty state.</p>
+<div class="voice-history">
+  <div class="voice-history__head"><h2>Voice history</h2><span class="voice-history__meta">Target executor</span></div>
+  <div class="aiur-empty" role="alert"><p class="aiur-empty__title">Voice history unavailable</p><p class="aiur-empty__body">eacces</p></div>
+</div>
+</section>
+
+</div>
+</body>
+</html>

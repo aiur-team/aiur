@@ -123,10 +123,22 @@ defmodule Aiur.TestShardTest do
       # The shard set must be the set mix would load. If someone introduces a
       # `:test_pattern` or `:test_load_filters` override, this fails and forces
       # a look at whether the shard rule still sees the same files.
-      wildcard = "test" |> Path.join("**/*_test.exs") |> Path.wildcard() |> Enum.sort()
+      wildcard =
+        Mix.Project.config()[:test_paths]
+        |> Enum.flat_map(&Path.wildcard(Path.join(&1, "**/*_test.exs")))
+        |> Enum.sort()
 
       assert TestShard.discover() == wildcard
-      assert wildcard != []
+      assert Enum.any?(wildcard, &String.starts_with?(&1, "test/"))
+    end
+
+    test "the voice provider package's tests are sharded unless the package is excluded" do
+      # Relative, so a package test file keys on the same shard on every machine.
+      package = "../packages/elixir/voice_elevenlabs/test"
+      included? = System.get_env("AIUR_VOICE_ELEVENLABS") != "0"
+
+      assert package in Mix.Project.config()[:test_paths] == included?
+      assert Enum.any?(TestShard.discover(), &String.starts_with?(&1, package <> "/")) == included?
     end
   end
 

@@ -282,6 +282,8 @@ The Elixir examples below apply only to Aiur's Elixir core.
 
    On a flake ticket, run the quarantined test or spec with `AIUR_RUN_QUARANTINED=1`.
    Without it the run skips the quarantined entry, reports 0 tests and exits 0: that is not a pass.
+   Quarantine rows live in `src/test/quarantine.d/<ticket>.txt` and `src/browser/quarantine.d/<ticket>.txt`.
+   To unquarantine after the fix, delete your ticket's file; never edit another ticket's file.
 
    **For an Elixir failure that looks impossible, rule out a stale test
    build.** `mix compile --force` rebuilds `dev`, **not** `test`, so a stale

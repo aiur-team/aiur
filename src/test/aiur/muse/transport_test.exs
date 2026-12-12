@@ -71,8 +71,6 @@ defmodule Aiur.Muse.TransportTest do
 
   defp fixture_port(script) do
     python = System.find_executable("python3") || raise "python3 is required for transport boundary tests"
-    port = Port.open({:spawn_executable, python}, [:binary, :exit_status, args: ["-u", "-c", script], line: 1_048_576])
-    on_exit(fn -> if Port.info(port), do: Port.close(port) end)
-    port
+    Port.open({:spawn_executable, python}, [:binary, :exit_status, args: ["-u", "-c", script], line: 1_048_576])
   end
 end
