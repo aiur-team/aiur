@@ -28,7 +28,6 @@ defmodule Aiur.Commands.NativeCapture.ClaudeReleaseTest do
     store = start_supervised!({DecisionStore, name: nil, state_dir: dir, filesystem_sync_fun: fn -> :ok end, dispatch_delay_ms: 60_000})
     :ok = DecisionPubSub.subscribe()
     port = Port.open({:spawn_executable, String.to_charlist(System.find_executable("cat"))}, [:binary, :exit_status])
-    on_exit(fn -> if Port.info(port), do: Port.close(port) end)
     %{dir: dir, store: store, port: port, ctx: %{ticket: @ticket, source: @source, store: store, tool_call_thread_id: "thread", turn_id: "turn", send_response: &CodingAgent.send_frame/2}}
   end
 

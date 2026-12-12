@@ -196,21 +196,21 @@ defmodule Aiur.AlertLedger do
 
   defp backfill_marker(opts), do: path(opts) <> @backfill_suffix
 
+  # Alerts append on the orchestrator's tick, so the common path uses raw file calls that skip
+  # :file_server_2, and creates the directory only when the ledger is missing (#8897).
   defp append_locked(path, appended, max_bytes) do
-    with :ok <- File.mkdir_p(Path.dirname(path)) do
-      case File.stat(path) do
-        {:ok, %{size: size}} when size + appended.size <= max_bytes ->
-          File.write(path, appended.line, [:append])
+    case :prim_file.read_file_info(path) do
+      {:ok, info} when elem(info, 1) + appended.size <= max_bytes ->
+        File.write(path, appended.line, [:append, :raw])
 
-        {:ok, _stat} ->
-          compact_file(path, appended, max_bytes)
+      {:ok, _info} ->
+        compact_file(path, appended, max_bytes)
 
-        {:error, :enoent} ->
-          File.write(path, appended.line)
+      {:error, :enoent} ->
+        with :ok <- File.mkdir_p(Path.dirname(path)), do: File.write(path, appended.line, [:raw])
 
-        {:error, _reason} = error ->
-          error
-      end
+      {:error, _reason} = error ->
+        error
     end
   end
 

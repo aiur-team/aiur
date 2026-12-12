@@ -31,6 +31,7 @@ Use the browser when you need interactive detail; use the paired command when te
 | **Build** | `/` is the continuous build timeline; `/build` is a live alias. [Continuous build history](/concepts/build-history) describes its sections, views, ticket modal and usage strip. Old Build Order links redirect here: `/build-orders/<root>` opens the home focused on the root's imported feature `bo-<root>`. | none; `aiur agents`, `aiur queue show` and `aiur feature show` cover its parts |
 | **Units** | CLI fleet inspection; legacy /units URLs redirect to Build. | `aiur units` |
 | **Talk to Executor** | `/voice`, from Home’s Settings menu; provider comparison, delivery receipts and worker conversation voice. | none |
+| **Voice history** | `/voice/history` lists past voice conversations, newest first; `?target=executor` or `?target=<ticket>` keeps one target. A row opens `/voice/history/<id>`, the full stored transcript: every record, 200 at a time with **Load more**. | `aiur voice transcripts` |
 | **Commands** | `/commands` is the durable decision inbox and each decision's detail. Executor requests read **From Executor**; `?requester=executor` limits the inbox to them. | `aiur commands` |
 | **Analytics** | `/analytics` shows latest-run telemetry, with restart fallback and optional Build Order scope from the daemon’s retained graph. It loads while background analysis runs; concurrent cold loads share one retained-summary scan. The source line identifies live or retained data and its age. A notice marks periods without analytics capture. | `aiur analytics` |
 | **Streamdeck** | `/streamdeck` is the browser emulator for the physical Stream Deck + sidecar. | none |
@@ -129,6 +130,14 @@ The Build home page at `/` reads the repository timeline from local stores.
 It requires dashboard authentication and loads history by active day in the browser’s time zone.
 Live changes are coalesced; snapshots distinguish unavailable sources from empty sections.
 
+Kanban (`?view=kanban`) shows the build as a board of columns: Backlog, To do
+(queue order), In progress and Done (newest first, 40 at a time). To do and In progress show by default;
+the toolbar toggles Backlog and Done and keeps one column visible.
+
+**S**/**M** picks small or medium
+cards, with small the default below a 700 px board. Columns snap as the board scrolls sideways.
+Click a card or press Enter on it to open the ticket.
+
 List (`?view=list`) shows Live, Planned, Not queued and newest-first History as table rows.
 Ticket rows support keyboard focus. Use **Load earlier day** to fetch more history.
 Unknown values stay explicit, and degraded section headings show their source state and read age.
@@ -138,7 +147,7 @@ dependency graph — through the `aiur-build-order` package. A `bo-<root>` featu
 otherwise the view shows the whole catalog. Stale and unknown sources render the document's own banner.
 
 Build home intentionally renders two surfaces: Build order is a static review of the published plan,
-while Timeline, Gantt and List stay on the interactive board (scrolling, the Now band, dependency
+while Kanban, Timeline, Gantt and List stay on the interactive board (scrolling, the Now band, dependency
 chains and time range), which the package does not provide.
 
 The Now band shows active agents between history and the plan, using the same
@@ -157,6 +166,11 @@ from running agents. Waiting reasons such as `agent:ci-red` and
 `agent:paused-usage-limit` appear on cards and in agent-state filters. Tickets
 with spent retry latches have no live agent and are left out of Now.
 
+A ticket with a [workflow](../concepts/workflows.md) instance gets a ring and a pill that names its
+current stage. A `↩` marks a round that a send-back started. The **Stage** filter
+keeps tickets at the selected stages (`stage=`). If the engine cannot be read, cards
+show no stage and the filter says so.
+
 In List view, a Now row's agent cell ends with the capacity policy's reason for
 its source, the same text `aiur agents` prints, for example
 `codex/default (preferred; 62% left at dispatch, reading 40s old)`. The
@@ -166,7 +180,7 @@ When the capacity policy allows no source, each queued ticket's card shows a
 `no authorized source` cue; hover it for one clause per held source. In List
 view the same text fills the queued row's agent cell.
 
-The toolbar selects Timeline, Gantt or List and retains the view in the URL.
+The toolbar selects Kanban, Timeline, Gantt, List or Build order and retains the view in the URL.
 
 In Gantt, history card height represents elapsed run time; idle gaps over three hours fold into hatched bands.
 Hatched, dashed planned cards show estimates. A “start unknown” card has minimum height and ends at its recorded end time; unknown estimates stay marked as unknown.
@@ -176,7 +190,7 @@ to select. The status line shows the daemon state, including unknown before
 the first snapshot, and the legend for the selected view.
 
 Its links retain view, span, feature focus, filters and ticket selection in
-`view`, `span`, `feature`, `fmode`, `epic`, `model`, `tstate`, `astate`,
+`view`, `span`, `feature`, `fmode`, `epic`, `model`, `tstate`, `astate`, `stage`,
 `live`, `trees` and `ticket`. Invalid values are removed.
 
 Legacy Units
@@ -231,8 +245,8 @@ and how long ago Aiur last saw it. When the observation expires, the footer
 shows **Status unknown** with the last-seen age. The footer sits above the
 bottom navigation on phones.
 
-The circle button on the right expands the footer into a panel of about 38% of the
-viewport (at most 360px; half the screen on a phone). Press the button again or
+The circle button on the right expands the footer into a panel of about 56% of the
+viewport (at most 520px; half the screen on a phone). Press the button again or
 Esc to collapse it. Each browser remembers whether the panel was open.
 
 The expanded status header shows the harness and CLI version, transcript read
@@ -251,8 +265,13 @@ resolve them. If one source is unavailable, the others still appear.
 their type, state, age, and latest message when available. The panel reports
 when the harness cannot provide a roster.
 
-The footer also shows recent events and the conversation. **Open full history**
-opens the complete conversation page, with paging and event filters.
+The panel is a chat: status, blockers, background agents and recent events sit
+in a narrow rail, and the conversation fills the rest. Your messages and the
+Executor's replies are bubbles with author and time; commands and tool calls are
+quiet rows with collapsed output. The message field stays below the thread.
+
+**Open full history** opens the complete conversation page, with paging and event
+filters.
 
 Attach with `aiur executor-attach --harness claude` or
 `aiur executor-attach --harness codex`; until then the panel shows that command.

@@ -11,11 +11,40 @@ defmodule Aiur.Alerts.Config do
   alias Aiur.Project.Context
   @spec definitions() :: %{optional(String.t()) => Aiur.Alerts.definition()}
   def definitions do
-    alerts_path()
-    |> load_yaml()
-    |> Map.get("alerts", %{})
-    |> normalize_definitions()
+    path = alerts_path()
+
+    case read_raw(path) do
+      {:ok, bytes} -> cached_definitions(path, bytes)
+      :error -> %{}
+    end
   end
+
+  # Alerts fire on the orchestrator's tick: re-parse YAML only when the file bytes change (#8897).
+  defp cached_definitions(path, bytes) do
+    key = {__MODULE__, :definitions}
+
+    case :persistent_term.get(key, nil) do
+      {^path, ^bytes, definitions} ->
+        definitions
+
+      _stale ->
+        definitions = bytes |> parse_yaml() |> Map.get("alerts", %{}) |> normalize_definitions()
+        :persistent_term.put(key, {path, bytes, definitions})
+        definitions
+    end
+  end
+
+  # :prim_file skips the serial :file_server_2, which stalls under host load (#8897).
+  defp read_raw(path) when is_binary(path) do
+    case :prim_file.read_file(path) do
+      {:ok, bytes} -> {:ok, bytes}
+      {:error, _reason} -> :error
+    end
+  end
+
+  defp read_raw(_path), do: :error
+
+  defp exists_raw?(path), do: match?({:ok, _info}, :prim_file.read_file_info(path))
 
   # Path precedence: the `:alerts_file_path` app-env override (tests) wins, then
   # the config `alerts.alerts_file`, then the default `<config-dir>/alerts`.
@@ -47,7 +76,7 @@ defmodule Aiur.Alerts.Config do
   defp warn_if_legacy_yaml_only(path) do
     legacy = path <> ".yaml"
 
-    if not File.exists?(path) and File.exists?(legacy) do
+    if not exists_raw?(path) and exists_raw?(legacy) do
       warn_legacy_yaml_once(path, legacy)
     end
 
@@ -91,21 +120,19 @@ defmodule Aiur.Alerts.Config do
     case settings().alerts_file do
       file when is_binary(file) and file != "" ->
         expanded = Sound.expand_path(file)
-        if File.exists?(expanded), do: expanded
+        if exists_raw?(expanded), do: expanded
 
       _ ->
         nil
     end
   end
 
-  defp load_yaml(path) when is_binary(path) do
-    case Aiur.Yaml.read_from_file(path) do
+  defp parse_yaml(bytes) do
+    case Aiur.Yaml.read_from_string(bytes) do
       {:ok, %{} = yaml} -> yaml
       _ -> %{}
     end
   end
-
-  defp load_yaml(_path), do: %{}
 
   defp normalize_definitions(definitions) when is_map(definitions) do
     Enum.reduce(definitions, %{}, fn {key, value}, acc ->

@@ -56,6 +56,7 @@ defmodule AiurWeb.DashboardLive.VoicePanel do
     ~H"""
     <section id="executor-voice-host" class="section-card" phx-hook="ExecutorVoice" aria-labelledby="executor-voice-heading">
       <h2 id="executor-voice-heading">Talk to Executor</h2>
+      <p><a href="/voice/history">Voice history</a></p>
       <ExecutorVoice.executor_voice id="executor-voice-prototype" writable={@writable} />
     </section>
     <section id="voice-workers" class="section-card" aria-labelledby="voice-workers-heading">

@@ -77,13 +77,16 @@ defmodule AiurWeb.Streamdeck.ChatTurnsTest do
     end
   end
 
-  test "unavailable or invalid older payloads preserve the existing page without claiming success" do
-    for response <- [{:error, :unavailable}, {:ok, view([Map.put(entry("say", 1), :raw, "private")], "older", true)}] do
-      socket = retained([entry("say", 3)], page: response)
-      {reply, unchanged} = ChatPage.page(socket, "opaque")
-      assert reply == %{reason: "unavailable"}
-      assert unchanged == socket
-    end
+  test "unavailable older payloads preserve the existing page; an invalid entry becomes a placeholder" do
+    socket = retained([entry("say", 3)], page: {:error, :unavailable})
+    {reply, unchanged} = ChatPage.page(socket, "opaque")
+    assert reply == %{reason: "unavailable"}
+    assert unchanged == socket
+
+    socket = retained([entry("say", 3)], page: {:ok, view([Map.put(entry("say", 1), :raw, "private")], "older", true)})
+    {reply, _socket} = ChatPage.page(socket, "opaque")
+    assert [%{id: "e1", k: "sys", text: "Entry unavailable"} = placeholder] = Enum.flat_map(reply.turns, & &1.entries)
+    refute Map.has_key?(placeholder, :raw)
 
     socket = retained([entry("say", 3)])
     assert {%{reason: "invalid_chat_page"}, ^socket} = ChatPage.page(socket, nil)

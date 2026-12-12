@@ -90,6 +90,7 @@ defmodule Aiur.Orchestrator.State do
             optional(:ci_wait_draft_alerts | :ci_wait_draft_recovered | :ci_wait_draft_comments) => MapSet.t(),
             optional(:ci_wait_draft_pending_alerts) => map(),
             optional(:draft_stall_alerts) => MapSet.t(),
+            optional(:phase_shadow_mismatches) => MapSet.t(),
             approved_heads: map(),
             passed_heads: map(),
             test_failure_heads: map(),

@@ -46,7 +46,8 @@
     "ticket-context",
     "voice-conversation",
     "voice-conversation-core",
-    "voice-stt"
+    "voice-stt",
+    "workflow-engine"
   ],
   "owns": {
     "config": [],

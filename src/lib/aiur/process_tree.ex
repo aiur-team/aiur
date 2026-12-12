@@ -128,6 +128,23 @@ defmodule Aiur.ProcessTree do
 
   def graceful_kill_process_group(_process_group_id), do: {:ok, :gone}
 
+  @doc """
+  Kill `process_group_id` if `owner` dies before it sends the returned watcher
+  `:finished`. A brutally killed owner skips its own cleanup, so a port it
+  started would otherwise outlive it.
+  """
+  @spec kill_group_on_owner_exit(pid(), pos_integer()) :: pid()
+  def kill_group_on_owner_exit(owner, process_group_id) do
+    spawn(fn ->
+      ref = Process.monitor(owner)
+
+      receive do
+        :finished -> Process.demonitor(ref, [:flush])
+        {:DOWN, ^ref, :process, ^owner, _reason} -> graceful_kill_process_group(process_group_id)
+      end
+    end)
+  end
+
   @doc false
   @spec reap_process_group(nil | integer(), term()) :: {:ok, :gone | :reaped} | {:error, term()}
   def reap_process_group(process_group_id, expected_identity),

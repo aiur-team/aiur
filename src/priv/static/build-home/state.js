@@ -1,7 +1,7 @@
 import { fromServer } from './url.js';
 
 export const SPANS = [1, 2, 3, 5, 7, 10, 14, 21, 30];
-export const FKEYS = ['lane', 'feature', 'model', 'tstate', 'astate'];
+export const FKEYS = ['lane', 'feature', 'model', 'tstate', 'astate', 'stage'];
 export const LH = 46, SEC = 36;
 export const S = {}, ctx = {};
 const resets = [];
@@ -10,9 +10,10 @@ export function resetState(urlState = {}) {
   for (const key of Object.keys(S)) delete S[key];
   Object.assign(S, {
     view: 'graph', list: 'tickets', span: 1, feature: null, fmode: 'focus', fsort: 'goal',
-    f: { type: [], model: [], feature: [], lane: [], tstate: [], astate: [] },
+    f: { type: [], model: [], feature: [], lane: [], tstate: [], astate: [], stage: [] },
     pop: null, loading: true, ready: false, flow: false, K: 2,
     density: 'card', trees: false, liveMin: false, ticket: null,
+    kCols: null, kSize: null, kDone: null,
   });
   fromServer(urlState);
   for (const key of Object.keys(ctx)) delete ctx[key];
@@ -56,7 +57,7 @@ export const fx = {
   activeFeature: () => S.feature && ctx.D && Object.hasOwn(ctx.D.features, S.feature) ? ctx.D.features[S.feature] : null,
   visibleCols: () => [], applyCols() {}, scheduleCols() {},
   initModal() {}, closeModal() {}, syncTicket() {}, modalSync() {}, renderDocBody() {}, renderConversation() {},
-  drawEdges() {}, renderBand() {}, renderList() {}, mountBuildOrder() {}, openModal() {}, onHover() {}, setHover() {},
+  drawEdges() {}, renderBand() {}, renderList() {}, renderKanban() {}, mountBuildOrder() {}, openModal() {}, onHover() {}, setHover() {},
   lockTree() {}, fitTree() {}, openTree() {},
   appendEntries() {}, appendItem() {}, claimLocalOp: () => null, renderComposer() {}, composerState() {}, sendStatus() {}, scheduleMap() {}, disposeLive() {}, conversationApplied() {}, updateTyping() {}, onConversation() {}, reconnectConversation() {},
   renderCommand() {}, placeCommand() {},

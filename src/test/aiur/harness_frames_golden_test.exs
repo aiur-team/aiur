@@ -11,7 +11,6 @@ defmodule Aiur.HarnessFramesGoldenTest do
   setup do
     write_workflow_file!(Workflow.workflow_file_path(), claude_model: nil)
     port = Port.open({:spawn_executable, System.find_executable("cat")}, [:binary, line: 64_000])
-    on_exit(fn -> if Port.info(port), do: Port.close(port) end)
     {:ok, port: port}
   end
 

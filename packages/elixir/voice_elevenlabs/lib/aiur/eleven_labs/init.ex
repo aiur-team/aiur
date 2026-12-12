@@ -1,4 +1,4 @@
-defmodule Aiur.Init.ElevenLabs do
+defmodule Aiur.ElevenLabs.Init do
   @moduledoc """
   ElevenLabs voice opt-in flow for `aiur init`.
 
@@ -7,15 +7,14 @@ defmodule Aiur.Init.ElevenLabs do
   operator to a `$ELEVENLABS_API_KEY` env reference rather than an inline value.
   """
 
-  alias Aiur.Init.Format
-
   @env_reference "$ELEVENLABS_API_KEY"
 
   # ISO-639-3, the code family the ElevenLabs speech-to-text API expects.
   @language_code "eng"
 
   @doc false
-  @spec prompt_eleven_labs(Aiur.Init.io(), Aiur.Init.deps(), Path.t() | atom()) :: %{
+  # io and deps follow Aiur.Init.Runtime; typed loosely so the package names no host module.
+  @spec prompt_eleven_labs(map(), map(), Path.t() | atom()) :: %{
           enabled: boolean(),
           api_key: String.t() | nil
         }
@@ -23,7 +22,7 @@ defmodule Aiur.Init.ElevenLabs do
     if io.confirm.("Enable Stream Deck voice input with ElevenLabs speech-to-text?", false) do
       io.puts.([
         "Keep the default ",
-        Format.dim(@env_reference),
+        IO.ANSI.format([:faint, @env_reference]),
         " and set the key in ~/.aiur/.env (machine-wide) or ./.env (this repo; overrides ~/.aiur/.env) — aiur resolves the reference and never writes the secret into the config."
       ])
 
@@ -76,4 +75,40 @@ defmodule Aiur.Init.ElevenLabs do
   @doc false
   @spec env_reference() :: String.t()
   def env_reference, do: @env_reference
+
+  @doc "The `aiur init` contribution registered through `Aiur.Voice`."
+  @spec contribution() :: map()
+  def contribution do
+    %{
+      id: :elevenlabs,
+      prompt: &prompt_eleven_labs/3,
+      yaml: &eleven_labs_section_yaml/1,
+      resume: &resume_line/1,
+      backfill: fn ->
+        %{
+          key: "elevenlabs",
+          label: "ElevenLabs voice input",
+          prompt: &prompt_eleven_labs/3,
+          opted_in?: fn answer -> answer.enabled end,
+          to_yaml: &eleven_labs_section_yaml/1,
+          first_run: fn _io, _deps, _target, _tracker, _answer -> :ok end
+        }
+      end
+    }
+  end
+
+  @doc false
+  @spec resume_line(map()) :: String.t() | nil
+  def resume_line(config) do
+    case config["elevenlabs"] do
+      nil -> nil
+      %{"enabled" => false} -> "elevenlabs_voice_input: declined"
+      # ElevenLabs predates its enabled key, so a present legacy section stays enabled.
+      section -> "elevenlabs_voice_input: enabled (#{key_state(section)})"
+    end
+  end
+
+  # The credential is secret, so report only whether one is configured.
+  defp key_state(%{"api_key" => key}) when is_binary(key) and key != "", do: "api_key set"
+  defp key_state(_section), do: "api_key not set"
 end

@@ -4,6 +4,7 @@ defmodule Aiur.Opencode.ChatCompletions.TurnStreamTest do
   import Plug.Test
 
   alias Aiur.AgentRunner.TurnLoop
+  alias Aiur.Codex.Transcript
   alias Aiur.Opencode.ActiveTurns
   alias Aiur.Opencode.ChatCompletions.TurnStream
 
@@ -62,5 +63,40 @@ defmodule Aiur.Opencode.ChatCompletions.TurnStreamTest do
       # finalize_stream(:input_required) chunks the awaiting-approval notice.
       assert result.resp_body =~ "awaiting approval"
     end
+
+    # #2857: Codex streams deltas and then the full completed text for the
+    # same message id; the chat pane must receive the sentence once.
+    test "a streamed Codex message and its completed snapshot render once" do
+      identifier = "dedupe-#{System.unique_integer()}"
+      turn_id = "dedupe-turn-#{System.unique_integer()}"
+      :ok = ActiveTurns.put(identifier, turn_id)
+
+      for delta <- ["accept", "ance", " received"] do
+        send(self(), {:transcript_event, codex_event("item/agentMessage/delta", %{"itemId" => "msg_1", "delta" => delta})})
+      end
+
+      completed = %{"item" => %{"type" => "agentMessage", "id" => "msg_1", "text" => "acceptance received"}}
+      send(self(), {:transcript_event, codex_event("item/completed", completed)})
+      send(self(), {:aiur_turn_done, identifier, turn_id, :done})
+
+      response = TurnStream.stream(conn(:post, "/"), identifier, turn_id)
+
+      assert streamed_content(response.resp_body) == "acceptance received"
+    end
+  end
+
+  defp codex_event(method, params) do
+    {:ok, event} = Transcript.extract(%{payload: %{"method" => method, "params" => params}}, "turn-1")
+    event
+  end
+
+  defp streamed_content(body) do
+    body
+    |> String.split("\n")
+    |> Enum.flat_map(fn
+      "data: {" <> _ = line -> [Jason.decode!(String.trim_leading(line, "data: "))]
+      _other -> []
+    end)
+    |> Enum.map_join(fn chunk -> get_in(chunk, ["choices", Access.at(0), "delta", "content"]) || "" end)
   end
 end
