@@ -446,9 +446,10 @@ across representative Claude and Codex turns and a build or test step. Record
 peak RSS and CPU, date, provider/model, workload, cgroup CPU and memory limits,
 and the sampling method in the table.
 
-These limits apply to Linux cgroup v2; cgroup v1 is unsupported. Without a
-finite cgroup limit, Aiur keeps the host behavior. The reader checks only the
-daemon's own cgroup, so limits on a parent cgroup are not discovered.
+Cgroup v1 is unsupported. Without a finite cgroup v2 limit, Aiur keeps host behavior.
+The reader checks only the daemon's cgroup and does not discover parent limits.
+Project user scopes outside it escape its CPU, memory and PID limits and its memory usage.
+Limits on a shared ancestor still apply to both.
 
 If `cpu.pressure` is absent, the CPU pressure gate fails open; a CPU quota then
 contributes only to the default cap. Scheduler-based admission diagnostics use
