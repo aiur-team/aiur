@@ -71,6 +71,15 @@ defmodule AiurWeb.ProjectsHomeLiveTest do
     refute html =~ ~s(id="projects-home")
   end
 
+  test "a root Build link stays on Build when switching to the default view", %{workflow_path: path} do
+    projects_home!(path, true)
+    assert {:ok, view, _html} = live(build_conn(), "/?view=graph")
+
+    render_hook(view, "build:url", %{"view" => "list"})
+    assert_patch(view, "/?view=list")
+    assert render(view) =~ ~s(id="build-root")
+  end
+
   test "renders local rows with a Build link; an unreadable count is unknown, not zero", %{workflow_path: path} do
     projects_home!(path, true)
 

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { P, priorityHTML, stepTarget, applyQueueOrder, renderPriority } from '../../priv/static/build-home/priority.js';
+import { P, priorityHTML, stepTarget, applyQueueOrder, renderPriority, thumbHTML } from '../../priv/static/build-home/priority.js';
 import { resetState, ctx } from '../../priv/static/build-home/state.js';
 
 const sets = [
@@ -70,4 +70,34 @@ test('a late reply from an older queue read never replaces a newer one', async (
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(P.state, 'ok');
   assert.deepEqual(P.sets.map(set => set.name), ['first', 'later']);
+});
+
+const feature = images => ({ name: 'f4-home', kind: 'list', held: false, completed: 1, total: 2, tickets: [{ number: 11, state: 'ready' }, { number: 12, state: 'in_review' }], images });
+const shots = [{ url: '/commands/dec-new/media/med_new', ticket: '12', alt: 'Home mock' }, { url: '/commands/dec-old/media/med_old', ticket: '11', alt: null }];
+
+test('a feature row leads with its newest image', () => {
+  const html = thumbHTML(feature(shots));
+  assert.match(html, /<img src="\/commands\/dec-new\/media\/med_new" alt="Home mock"/);
+  assert.doesNotMatch(html, /med_old/);
+  assert.match(row(priorityHTML(model({ sets: [feature(shots)] }), true), 'f4-home'), /pr-thumb"><img src="\/commands\/dec-new/);
+});
+
+test('no imagery yet and unreadable imagery are different empty states', () => {
+  assert.match(thumbHTML(feature([])), /pr-empty[^>]*><b>No mock yet</);
+  assert.match(thumbHTML(feature(null)), /pr-empty[^>]*><b>Imagery unavailable</);
+  assert.match(priorityHTML(model({ sets: [feature(null)] }), true), /images unknown · 2 tickets/);
+  assert.match(priorityHTML(model({ sets: [feature([])] }), true), /0 images · 2 tickets/);
+});
+
+test('an open feature lists every image and its tickets under its row; a closed one does not', () => {
+  const title = n => ({ 11: 'Draw the home', 12: 'Ship the home' })[n];
+  const closed = priorityHTML(model({ sets: [feature(shots)] }), true, title);
+  assert.match(closed, /aria-expanded="false"/);
+  assert.doesNotMatch(closed, /pr-detail/);
+  const open = priorityHTML(model({ sets: [feature(shots)], open: 'f4-home' }), true, title);
+  assert.match(open, /aria-expanded="true"/);
+  const detail = open.slice(open.indexOf('pr-detail'));
+  assert.deepEqual([...detail.matchAll(/class="pr-shot" href="([^"]+)"/g)].map(m => m[1]), ['/commands/dec-new/media/med_new', '/commands/dec-old/media/med_old']);
+  assert.match(detail, /data-ticket="11"><b>#11<\/b> <span>Draw the home<\/span><em>ready<\/em>/);
+  assert.match(detail, /data-ticket="12"><b>#12<\/b> <span>Ship the home<\/span><em>in review<\/em>/);
 });

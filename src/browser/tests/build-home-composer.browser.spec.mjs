@@ -8,7 +8,7 @@ test.beforeEach(async ({ page }) => {
   await exposeBuildHomeModules(page)
   await page.goto('/build-fixture/live')
   // The fixture route redirects to /build; open() evaluates only once that LiveView is connected (#6089).
-  await expect(page).toHaveURL(/\/build$/)
+  await expect(page).toHaveURL(/\/build\?view=graph$/)
   await expect(page.locator('[data-phx-main]')).toHaveClass(/phx-connected/)
   await expect.poll(() => page.evaluate(() => !!window.bh?.state.ctx.D?.now.length)).toBe(true)
 })

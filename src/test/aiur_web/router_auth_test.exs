@@ -259,9 +259,9 @@ defmodule AiurWeb.RouterAuthTest do
   # opening the right Build home view after the pages retired.
   test "a Build Order root URL redirects permanently to its imported feature focus" do
     for {path, location} <- [
-          {"/build-orders/2573", "/?feature=bo-2573"},
-          {"/build-orders/42?view=gantt&x=1", "/?feature=bo-42"},
-          {"/build-orders/42?ticket=7", "/?feature=bo-42&ticket=7"}
+          {"/build-orders/2573", "/?view=graph&feature=bo-2573"},
+          {"/build-orders/42?view=gantt&x=1", "/?view=graph&feature=bo-42"},
+          {"/build-orders/42?ticket=7", "/?view=graph&feature=bo-42&ticket=7"}
         ] do
       conn = build_order_request(:get, path)
       assert conn.status == 301, path
@@ -286,7 +286,7 @@ defmodule AiurWeb.RouterAuthTest do
     end
 
     hostile_ticket = build_order_request(:get, "/build-orders/42?ticket=%2F%2Fevil.example")
-    assert get_resp_header(hostile_ticket, "location") == ["/?feature=bo-42"]
+    assert get_resp_header(hostile_ticket, "location") == ["/?view=graph&feature=bo-42"]
   end
 
   test "Build Order redirects stay behind dashboard authentication and answer GET only" do

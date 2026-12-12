@@ -162,3 +162,31 @@ html .lr.completed :is(.c-id, .c-tt, .c-ep, .lr-mu, .c-ag) { color: var(--fg) !i
 .pr-pos { font: .72rem "JetBrains Mono", monospace; color: var(--muted); }
 .pr-live { padding: 0 1rem .7rem; color: var(--muted); font: .68rem/1.6 "JetBrains Mono", monospace; }
 .pr-live:empty { display: none; }
+/* #8768: every queue set is a large feature row led by its newest image and opens to every image and ticket. */
+.pr-list .lr.fp-grid { grid-template-columns: minmax(0, 3fr) minmax(96px, 1fr) 72px 80px; }
+.lr.pr-feat { min-height: 104px; }
+.lr.pr-feat .fp-name { display: flex; align-items: center; gap: .6rem; }
+.pr-nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.pr-meta { display: block; font: .66rem "JetBrains Mono", monospace; font-weight: 400; color: var(--muted); }
+.pr-thumb { flex: none; display: grid; place-content: center; width: 152px; aspect-ratio: 16 / 9; overflow: hidden; border-radius: 6px; background: var(--line); }
+.pr-thumb img { width: 100%; height: 100%; object-fit: cover; }
+.pr-thumb.pr-empty { gap: .15rem; padding: .4rem; border: 1px dashed var(--line-strong); background: none; text-align: center; white-space: normal; }
+.pr-thumb.pr-empty b { font-size: .72rem; color: var(--muted); }
+.pr-thumb.pr-empty small { font-size: .6rem; font-weight: 400; line-height: 1.25; color: var(--muted); }
+.pr-detail { padding: .7rem 1rem 1rem; border-bottom: 1px solid var(--line); background: color-mix(in srgb, var(--fg) 3%, transparent); }
+.pr-shots { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: .6rem; }
+.pr-shot { display: grid; gap: .2rem; color: var(--muted); font: .66rem "JetBrains Mono", monospace; text-decoration: none; }
+.pr-shot img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border: 1px solid var(--line); border-radius: 6px; }
+.pr-tks { display: grid; gap: .2rem; margin-top: .7rem; }
+.pr-tk { display: flex; gap: .5rem; align-items: baseline; padding: .3rem .4rem; border: 0; border-radius: 4px; background: none; color: var(--fg); font: inherit; font-size: .8rem; text-align: left; cursor: pointer; }
+.pr-tk:hover, .pr-tk:focus-visible { background: color-mix(in srgb, var(--fg) 6%, transparent); }
+.pr-tk span { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.pr-tk em { font: .66rem "JetBrains Mono", monospace; font-style: normal; color: var(--muted); }
+.pr-none { margin: 0; color: var(--muted); font-size: .78rem; }
+@container (max-width: 640px) {
+  /* Narrow: the Done count carries progress, so the bar gives its width to the image and name. */
+  .pr-list .lr.fp-grid { grid-template-columns: minmax(0, 1fr) 56px; }
+  .pr-list .fp-pg { display: none; }
+  .pr-thumb { width: 88px; }
+  .pr-thumb.pr-empty small { display: none; }
+}

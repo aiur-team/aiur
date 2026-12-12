@@ -179,7 +179,7 @@ test('F14 lane removes rows, other groups dim; list uses the same visibility rul
   await page.locator('#bd-fclr').click(); await group(page, 'tstate').click(); await option(page, 'merged').click()
   expect(await page.evaluate(() => Object.values(m.ctx.L.secs).flatMap(s => s.items).length)).toBe(before)
   await expect(page.locator('.bd-card.plan.dim').first()).toBeAttached()
-  await open(page, 'unknowns', '?view=list')
+  await open(page, 'unknowns', '?view=list&list=tickets')
   await expect(page.locator('.lr[data-id="9010"], .lr[data-id="9020"]')).toHaveCount(0)
   await group(page, 'tstate').click(); await option(page, 'not planned').click()
   await expect(page.locator('.lr[data-id="9010"], .lr[data-id="9020"]')).toHaveCount(2)
@@ -190,7 +190,7 @@ for (const dataset of ['live', 'dense', 'newrepo', 'noqueue', 'unknowns']) test(
 })
 
 test('Feature selection and Clear redraw direct list view without graph columns', async ({ page }) => {
-  await open(page, 'live', '?view=list')
+  await open(page, 'live', '?view=list&list=tickets')
   await group(page, 'feature').click(); await option(page, 'pag').click()
   await expect(page).toHaveURL(/feature=pag/)
   await expect(group(page, 'feature').locator('b')).toHaveText('1')

@@ -73,11 +73,14 @@ defmodule AiurWeb.Build.SeamTest do
     progress_pr_facts = Path.join(@root, "lib/aiur_web/build/progress_pr_facts.ex")
     # Only the index reader formats the dispatch waits supplied by Units.
     index_reader = Path.join(@root, "lib/aiur_web/build/index_reader.ex")
+    # #8768 feature rows read Command imagery only through this reader.
+    feature_images = Path.join(@root, "lib/aiur_web/build/feature_images.ex")
     # #8852: only the stage-marker read talks to the workflow engine.
     workflow_stages = Path.join(@root, "lib/aiur_web/build/workflow_stages.ex")
     # The landing page shares the dispatch ceiling presentation with the dashboard.
     assert offenders([build_live], &(allowed?(&1) or &1 == "AiurWeb.OperatorControlCenter.Overview")) == []
-    assert offenders(files -- [freshness, conversation, journal, events, document, identity, progress_pr_facts, index_reader, workflow_stages], &allowed?/1) == []
+    assert offenders(files -- [freshness, conversation, journal, events, document, identity, progress_pr_facts, index_reader, feature_images, workflow_stages], &allowed?/1) == []
+    assert offenders([feature_images], &(allowed?(&1) or &1 in ~w(Aiur.Commands.Media Aiur.DecisionStore))) == []
     assert offenders([workflow_stages], &(allowed?(&1) or &1 == "Aiur.WorkflowEngine")) == []
     assert offenders([index_reader], &(allowed?(&1) or &1 == "Aiur.Orchestrator.WaitingReason.Dispatch")) == []
     assert offenders([progress_pr_facts], &(allowed?(&1) or &1 == "Aiur.StartTrigger.ProgressStore")) == []

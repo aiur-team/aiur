@@ -21,6 +21,8 @@ function routeQuery(route, { query = '', ticket }) {
   const url = new URL(route, 'http://fixture.invalid')
   for (const [key, value] of new URLSearchParams(query.replace(/^\?/, ''))) url.searchParams.set(key, value)
   if (ticket) url.searchParams.set('ticket', ticket)
+  // Product shots were taken on the timeline; bare / and /build now open the feature list (#8768).
+  if (['/', '/build'].includes(url.pathname) && !url.searchParams.has('view')) url.searchParams.set('view', 'graph')
   return `${url.pathname}${url.search}`
 }
 

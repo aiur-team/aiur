@@ -6,7 +6,8 @@ defmodule Aiur.BrowserHarness.FixtureBuildDataset do
   def configure(conn, %{"dataset" => dataset}) do
     if dataset in FixtureSource.datasets() do
       conn = Plug.Conn.fetch_query_params(conn)
-      query = URI.encode_query(conn.query_params)
+      # Fixture specs were written against the timeline; bare /build now opens the feature list (#8768).
+      query = conn.query_params |> Map.put_new("view", "graph") |> URI.encode_query()
 
       conn
       |> Plug.Conn.put_session("fixture_dataset", dataset)

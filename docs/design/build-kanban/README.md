@@ -21,5 +21,5 @@ and its `assets/build.css` card styles. Its board rules are the PR's
   700 px board. Click or Enter opens the ticket.
 - **Scrolling.** Columns are at most 340 px and snap to their start as the board
   scrolls sideways: two to three columns on a phone, up to four on a desktop.
-- **URL.** Kanban opens with `view=kanban`. A Build URL with no view keeps the
-  timeline default.
+- **URL.** Kanban opens with `view=kanban`. A Build URL with no view opens
+  the Priority list (#8768).

@@ -11,7 +11,7 @@ let liveViewConsoleEvents
 let b4ConsoleStart
 let b4CdpErrors
 async function open(page, dataset = 'live') {
-  await page.goto('/build-fixture/' + dataset + '?view=list')
+  await page.goto('/build-fixture/' + dataset + '?view=list&list=tickets')
   await buildHomeModulesReady(page)
   await expect(page.locator('.bd-list')).toHaveCount(1)
 }
@@ -73,7 +73,8 @@ test('List shows selection is keyboard accessible, persisted, and scoped to List
   await expect(tabs.getByRole('tab', { name: 'Features' })).toBeFocused()
   await page.keyboard.press('End')
   await page.keyboard.press('Enter')
-  await expect(page).toHaveURL(/list=priority/)
+  // Priority is the default list, so the link omits it.
+  await expect(page).not.toHaveURL(/list=/)
   await expect(tabs.getByRole('tab', { name: 'Priority' })).toHaveAttribute('aria-selected', 'true')
   await tabs.getByRole('tab', { name: 'Priority' }).focus()
   await page.keyboard.press('ArrowLeft')
@@ -91,7 +92,7 @@ test('List shows selection is keyboard accessible, persisted, and scoped to List
   await page.getByRole('tab', { name: 'List' }).click()
   await expect(page.getByRole('tablist', { name: 'List shows' }).getByRole('tab', { name: 'Lanes' })).toHaveAttribute('aria-selected', 'true')
   await page.getByRole('tab', { name: 'Tickets' }).click()
-  await expect(page).not.toHaveURL(/list=/)
+  await expect(page).toHaveURL(/list=tickets/)
   await expect(page.locator('.bd-list')).toHaveCount(1)
 })
 test('Lanes sort unknown last, expose overlap and unmatched count, and filter on Enter', async ({ page }) => {
@@ -114,7 +115,7 @@ test('Lanes sort unknown last, expose overlap and unmatched count, and filter on
   await expect(page.locator('.epic-list .lr-cap')).toContainText('3 tickets match no lane')
   await page.locator('.ep-row[data-lane="infra"]').focus()
   await page.keyboard.press('Enter')
-  await expect(page).toHaveURL(/view=list.*lane=infra|lane=infra.*view=list/)
+  await expect(page).toHaveURL(/list=tickets.*lane=infra/)
   await expect(page.getByRole('tab', { name: 'Tickets' })).toHaveAttribute('aria-selected', 'true')
 })
 test('Lanes tab renders one row per configured lane with its count', async ({ page }) => {
@@ -257,7 +258,7 @@ test('B2 delegated Enter opens once across renders and remounts', async ({ page 
     if (mount) {
       await page.evaluate(() => window.liveSocket.main.pushLinkPatch(new Event('click'), '/commands', null))
       await expect(page.locator('#build-root')).toHaveCount(0)
-      await page.evaluate(() => window.liveSocket.main.pushLinkPatch(new Event('click'), '/build?view=list', null))
+      await page.evaluate(() => window.liveSocket.main.pushLinkPatch(new Event('click'), '/build?view=list&list=tickets', null))
       await expect(page.locator('.bd-list')).toHaveCount(1)
       expect(await page.evaluate(() => window.listSentinel)).toBe(true)
     } else await page.evaluate(() => { window.listSentinel = true })

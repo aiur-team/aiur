@@ -17,11 +17,11 @@ defmodule AiurWeb.BuildLiveURLTest do
 
   test "noncanonical first loads redirect, including malformed escapes and nested values" do
     for {query, target} <- [
-          {"view=list&zoom=2", "/build?view=list"},
+          {"view=gantt&zoom=2", "/build?view=gantt"},
           {"epic=%zz", "/build"},
           {"epic[]=x", "/build"},
-          {"view=list&view=gantt", "/build?view=gantt"},
-          {"view=list&list=epics&epic=ui", "/build?view=list&list=lanes&lane=ui"}
+          {"view=gantt&view=list", "/build"},
+          {"view=list&list=epics&epic=ui", "/build?list=lanes&lane=ui"}
         ] do
       assert build_conn() |> get("/build?" <> query) |> redirected_to() == target
     end
@@ -64,9 +64,9 @@ defmodule AiurWeb.BuildLiveURLTest do
 
   test "params canonicalize, map legacy presets and let explicit home groups win" do
     {:ok, view, _} = live(build_conn(), "/build")
-    render_patch(view, "/build?span=4&view=list&zoom=2")
-    assert_patch(view, "/build?view=list")
-    assert_push_event(view, "build:url", %{state: %{view: "list", span: 1}})
+    render_patch(view, "/build?span=4&view=gantt&zoom=2")
+    assert_patch(view, "/build?view=gantt")
+    assert_push_event(view, "build:url", %{state: %{view: "gantt", span: 1}})
     render_patch(view, "/build?v=1&scope=unfinished&conditions=active")
     assert_patch(view, "/build?astate=active")
     assert_push_event(view, "build:url", %{state: %{astate: ["active"]}})
@@ -88,10 +88,10 @@ defmodule AiurWeb.BuildLiveURLTest do
 
   test "hook retains absent ticket and clears explicit empty ticket" do
     {:ok, view, _} = live(build_conn(), "/build?ticket=12")
-    render_hook(view, "build:url", %{"view" => "list"})
-    assert_patch(view, "/build?view=list&ticket=12")
-    render_hook(view, "build:url", %{"view" => "list", "ticket" => ""})
-    assert_patch(view, "/build?view=list")
+    render_hook(view, "build:url", %{"view" => "gantt"})
+    assert_patch(view, "/build?view=gantt&ticket=12")
+    render_hook(view, "build:url", %{"view" => "gantt", "ticket" => ""})
+    assert_patch(view, "/build?view=gantt")
     render_hook(view, "build:url", %{})
     assert_patch(view, "/build")
     refute_url_push(view)
@@ -115,10 +115,10 @@ defmodule AiurWeb.BuildLiveURLTest do
   test "back and forward push restored state and defaults" do
     {:ok, view, _} = live(build_conn(), "/build")
     render_patch(view, "/build?view=list&epic=bugs")
-    assert_patch(view, "/build?view=list&lane=bugs")
+    assert_patch(view, "/build?lane=bugs")
     assert_push_event(view, "build:url", %{state: %{view: "list", lane: ["bugs"]}})
     render_patch(view, "/build")
-    assert_push_event(view, "build:url", %{state: %{view: "graph", lane: []}})
+    assert_push_event(view, "build:url", %{state: %{view: "list", list: "priority", lane: []}})
     render_patch(view, "/build")
     refute_url_push(view)
   end
@@ -126,10 +126,10 @@ defmodule AiurWeb.BuildLiveURLTest do
   test "list mode round trips through server URL state and unknown values default" do
     {:ok, view, _} = live(build_conn(), "/build")
     render_hook(view, "build:url", %{"view" => "list", "list" => "epics"})
-    assert_patch(view, "/build?view=list&list=lanes")
+    assert_patch(view, "/build?list=lanes")
     render_hook(view, "build:url", %{"view" => "list", "list" => "bogus"})
-    assert_patch(view, "/build?view=list")
-    assert_push_event(view, "build:url", %{state: %{view: "list", list: "tickets"}})
+    assert_patch(view, "/build")
+    assert_push_event(view, "build:url", %{state: %{view: "list", list: "priority"}})
   end
 
   defp refute_url_patch(view) do

@@ -8,7 +8,7 @@ const root = fileURLToPath(new URL('../../test/fixtures/build_home/', import.met
 const rows = [
   ['', ''],
   ['view=gantt', 'view=gantt'],
-  ['view=list', 'view=list'],
+  ['view=list', '', 'Default view: the daemon opens the Priority feature list (#8768); the design opens the timeline.'],
   ['trees=1', 'trees=1'],
   ['live=min', 'live=min'],
   ['span=7', 'span=7'],
@@ -36,7 +36,7 @@ const rows = [
   ['feature=%3Cscript%3E', '', 'Feature slugs are shape-checked.'],
   ['v=1&conditions=alert', 'astate=error,retries,command,native_question', 'Legacy Units keys map to home presets.'],
   ['zoom=2&density=compact', ''],
-  ['view=graph&span=1&fmode=compact', ''],
+  ['view=graph&span=1&fmode=compact', 'view=graph', 'Default view: the daemon opens the Priority feature list (#8768); the design opens the timeline.'],
 ];
 const cases = rows.map(([query, canonical, differs]) => {
   let output;

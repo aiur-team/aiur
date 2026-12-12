@@ -10,7 +10,7 @@ defmodule AiurWeb.Build.URLState do
   require Logger
   alias AiurWeb.OperatorControlCenter.UnitsURL
 
-  @views ~w(kanban gantt list build-order)
+  @views ~w(kanban graph gantt list build-order)
   @spans [1, 2, 3, 5, 7, 10, 14, 21, 30]
   @tstates ["merged", "failed", "in progress", "queued", "held", "blocked", "open", "not planned"]
   @astates ~w(native_question active error retrying retries command paused parked merge-queued ci-red paused-usage-limit paused-decision paused-agent blocked handed-off rate-limit-fallback none)
@@ -34,8 +34,8 @@ defmodule AiurWeb.Build.URLState do
     finished: ~w(merged failed)
   }
   @defaults %{
-    view: "graph",
-    list: "tickets",
+    view: "list",
+    list: "priority",
     span: 1,
     feature: nil,
     features: [],
@@ -77,7 +77,7 @@ defmodule AiurWeb.Build.URLState do
     feature = valid_string(params["feature"], @slug)
 
     %{
-      view: if(params["view"] in @views, do: params["view"], else: "graph"),
+      view: if(params["view"] in @views, do: params["view"], else: "list"),
       list: list(params["list"]),
       span: span(params["span"]),
       feature: feature,
@@ -98,8 +98,8 @@ defmodule AiurWeb.Build.URLState do
   @spec to_query(t()) :: String.t()
   def to_query(state) do
     [
-      {"view", if(state.view != "graph", do: state.view)},
-      {"list", if(state.list != "tickets", do: state.list)},
+      {"view", if(state.view != "list", do: state.view)},
+      {"list", if(state.list != "priority", do: state.list)},
       {"fsort", if(state.fsort != "goal", do: state.fsort)},
       {"trees", if(state.trees, do: "1")},
       {"live", if(state.live_min, do: "min")},
@@ -180,9 +180,9 @@ defmodule AiurWeb.Build.URLState do
   # Canonical list names, plus the pre-rename "epics" bookmark.
   defp list("features"), do: "features"
   defp list("lanes"), do: "lanes"
-  defp list("priority"), do: "priority"
+  defp list("tickets"), do: "tickets"
   defp list("epics"), do: "lanes"
-  defp list(_value), do: "tickets"
+  defp list(_value), do: "priority"
 
   # "lane" is canonical; "epic" is the pre-rename alias and keeps old bookmarks working.
   defp lane_items(params) do
