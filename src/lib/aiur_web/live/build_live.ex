@@ -76,6 +76,9 @@ defmodule AiurWeb.BuildLive do
   defp keep_project(query, _project), do: query
 
   defp patch_url(socket, current, query) do
+    # A queried root is a Build link; a bare root may redirect to Projects.
+    query = if socket.assigns.url_path == "/" and current != "" and query == "", do: "view=list", else: query
+
     if current == query do
       socket
     else

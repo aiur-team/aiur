@@ -12,7 +12,7 @@ test.use({ httpCredentials: dashboardCredentials, timezoneId: 'America/Los_Angel
 
 async function open(page, dataset = 'live', view = 'graph', mode = 'read_only') {
   await openFixture(page, mode)
-  const query = view === 'graph' ? '' : '?view=' + view
+  const query = '?view=' + view + '&list=tickets'
   await page.goto('/build-fixture/' + dataset + query)
   await expect(page.locator(view === 'list' ? '.bd-list' : '#bd-content')).toHaveCount(1)
   await page.evaluate(async () => {
