@@ -42,6 +42,7 @@
     "Aiur.BuildOrder.Metadata",
     "Aiur.BuildOrder.ProgressRenderer",
     "Aiur.BuildOrder.ProviderHealth",
+    "Aiur.BuildOrder.Published",
     "Aiur.BuildOrder.Readiness",
     "Aiur.BuildOrder.RootSummary",
     "Aiur.BuildOrder.SourceFreshness",

@@ -7,8 +7,9 @@ import { acceptSnapshot, applyDiff } from './store.js';
 import { H } from './history.js';
 import { fromServer, flushURL } from './url.js';
 import { markFirstBoard } from './perf.js';
+import { mountActivityViews } from './view-mount.js';
+import { relayoutTimeline } from './render.js';
 import './clock.js';
-import './render.js';
 import './columns.js';
 import './cards.js';
 import { seedDaemon } from './offline.js';
@@ -156,13 +157,21 @@ export function createBuildHomeHook() {
       try { urlState = JSON.parse(this.el.dataset.urlState || '{}'); } catch { urlState = {}; }
       resetState(urlState); seedDaemon(this.el.dataset.daemon);
       ctx.root = this.el; ctx.life = createLife(); ctx.resync = resync;
+      const activityViews = mountActivityViews({
+        list: () => fx.renderList(),
+        kanban: () => fx.renderKanban(),
+        timeline: relayoutTimeline,
+        'build-order': () => fx.mountBuildOrder(),
+      });
+      ctx.activityViews = activityViews;
+      ctx.life.cleanup(() => activityViews.dispose());
       ctx.push = (e, p) => this.pushEvent(e, p); ctx.reload = () => location.reload();
       this.buildLife = ctx.life;
       this.buildActive = shell();
       if (!this.buildActive) return;
       fx.wireTrees();
       fx.renderTools(); fx.renderFilters(); fx.initModal();
-      if (S.view === 'build-order') fx.mountBuildOrder();
+      if (S.view === 'build-order') activityViews.render(S.view);
       writeOwnData();
       this.handleEvent('build-ticket-control', controlMessage);
       this.handleEvent('build-conversation', msg => fx.receiveConversation(msg));

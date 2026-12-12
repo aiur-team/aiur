@@ -5,6 +5,7 @@ import { $, $$ } from '../dom.js';
 import { controlBodies, applyControl, receiveControl, wireAgentControl, resetControls } from './agent-control.js';
 import { trap, restore } from './focus.js';
 import { bodyKind, headerHTML, errorHTML } from './header.js';
+import { connectTicketFrame } from '../../aiur-ticket-detail/frame.mjs';
 
 export const MS = { t: null, req: 0, origin: null, state: null, control: controlBodies };
 const closers = new Set(), bodies = new Map();
@@ -13,7 +14,7 @@ export function registerBody(kind, fn) {
   bodies.set(kind, fn); fx[key] = fn; return () => bodies.delete(kind);
 }
 export const bodyRenderer = kind => bodies.get(kind);
-let id = null, originId = null, pendingTimer = null, noticeVersion = 0;
+let id = null, originId = null, pendingTimer = null, noticeVersion = 0, frame = null;
 export const onModalClose = fn => { closers.add(fn); return () => closers.delete(fn); };
 const shown = () => $('#tk-backdrop')?.classList.contains('show');
 function cleanup() {
@@ -31,8 +32,10 @@ function remember(nextId) {
 }
 function show({ focusTitle = true } = {}) {
   const modal = $('#tk-modal');
-  modal.classList.add('bdm'); modal.removeAttribute('aria-label'); modal.setAttribute('aria-labelledby', 'bm-title');
+  const dialog = frame?.dialog ?? modal;
+  modal.classList.add('bdm'); dialog.setAttribute('aria-labelledby', 'bm-title');
   $('#tk-backdrop').classList.add('show'); document.body.style.overflow = 'hidden';
+  frame?.open(MS.origin);
   if (focusTitle) ctx.life.frame('modal-focus', () => {
     if (shown() && !$('#tk-modal').contains(document.activeElement)) $('#bm-title')?.focus();
   });
@@ -99,6 +102,7 @@ export function openFromURL() { if (S.ticket) return openById(S.ticket); }
 export function closeModal({ url = true, notify = true, focus = true } = {}) {
   const origin = MS.origin, savedId = originId;
   MS.req++; cleanup(); resetControls();
+  frame?.close({ focus: false, notify: false });
   $('#tk-backdrop')?.classList.remove('show'); $('#tk-modal')?.classList.remove('bdm');
   document.body.style.overflow = '';
   MS.t = null; MS.origin = null; MS.state = null; id = null; originId = null;
@@ -128,7 +132,7 @@ async function copyLink(button) {
   if (req !== MS.req || !shown()) return;
   if (!copied) {
     const input = document.createElement('textarea'), active = document.activeElement;
-    input.value = url.href; input.style.cssText = 'position:fixed;left:-9999px'; document.body.append(input); input.select();
+    input.value = url.href; input.style.cssText = 'position:fixed;left:-9999px'; $('#tk-modal').append(input); input.select();
     try { copied = document.execCommand('copy'); } catch { copied = false; }
     input.remove(); active?.focus();
   }
@@ -140,9 +144,12 @@ export function controlMessage(body) { receiveControl($('#tk-head'), MS.t, body)
 export function initModal() {
   wireAgentControl($('#tk-head'), () => MS.t);
   const back = $('#tk-backdrop');
+  if (back instanceof HTMLDialogElement) {
+    frame = connectTicketFrame(back, () => $('#bm-title'), () => closeModal(), true);
+  }
   ctx.life.on(back, 'click', event => {
     if (event.target.closest('[data-a="none"]')) { event.preventDefault(); return; }
-    if (event.target === back || event.target.closest('#bd-tk-close')) closeModal();
+    if ((!frame && event.target === back) || event.target.closest('#bd-tk-close')) closeModal();
     else if (event.target.closest('[data-goto]')) { event.preventDefault(); openById(event.target.closest('[data-goto]').dataset.goto); }
     else if (event.target.closest('[data-a="link"]')) copyLink(event.target.closest('[data-a="link"]'));
   });
@@ -150,9 +157,16 @@ export function initModal() {
     if (!shown()) return;
     if (event.key === 'Escape') { event.preventDefault(); closeModal(); } else trap(event, $('#tk-modal'));
   }, { capture: true });
-  ctx.life.cleanup(() => closeModal({ url: false, notify: false, focus: false }));
+  ctx.life.cleanup(() => {
+    closeModal({ url: false, notify: false, focus: false });
+    frame?.destroy();
+    frame = null;
+  });
 }
 onReset(() => {
+  frame?.close({ focus: false, notify: false });
+  frame?.destroy();
+  frame = null;
   MS.req++; clearTimeout(pendingTimer); pendingTimer = null;
   MS.t = null; MS.origin = null; MS.state = null; id = null; originId = null;
   if (typeof document !== 'undefined') {

@@ -97,14 +97,15 @@ export function computeLayout(D, S, dims, sources, ext = {}) {
     return y;
   }
   const out = { det, base: baseDet, fs, ch, pitch, gap, secs: {} };
-  const P = { sources }, H = ext.history ?? {}, mctx = { nqCount: NQL.length, index: sources?.index, now: nowMs() };
+  const now = Object.hasOwn(ext, 'now') ? ext.now : nowMs();
+  const P = { sources }, H = ext.history ?? {}, mctx = { nqCount: NQL.length, index: sources?.index, now };
   /* history */
   const hs = { items: [], marks: [], labels: [], h: 0, unplaced: D.hist.filter(t => !Number.isFinite(t.end)).map(t => t.id) };
   if (hs.unplaced.length && !warned.has(D.hist)) {
     warned.add(D.hist);
     console.warn("History rows without finite end:", hs.unplaced);
   }
-  const gctx = y => ({ span, pph: pphG, flow, K, compact, gapLabel, colKey, CH, gap, det, now: nowMs(), nowRows: NOWL, hs, y });
+  const gctx = y => ({ span, pph: pphG, flow, K, compact, gapLabel, colKey, CH, gap, det, now, nowRows: NOWL, hs, y });
   const hst = sectionState(P, D, H, 'hist', histList);
   if (hst.show !== 'rows') { hs.marks.push(emptyMark('hist', hst, mctx)); hs.h = SEC + 104; }
   else if (S.view === "gantt") ext.gantt.hist(entries(histList), gctx(SEC + 4));

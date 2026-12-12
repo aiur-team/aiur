@@ -1,0 +1,39 @@
+{
+  "id": "aiur-build-activity",
+  "name": "Build Activity views",
+  "layer": 5,
+  "kind": "package",
+  "paths": [
+    "packages/aiur-build-activity/**"
+  ],
+  "facades": [
+    "*"
+  ],
+  "facade_pending": "Published ESM and TypeScript types for host applications",
+  "requires": [
+    "aiur-build-order"
+  ],
+  "optional": [
+    "aiur-ticket-detail"
+  ],
+  "owns": {
+    "config": [],
+    "env": [],
+    "state": [],
+    "capabilities": []
+  },
+  "prior": [],
+  "dependency_kind": "optional",
+  "summary": "Embeds scoped List, Kanban, Timeline and Build Order views in host applications.",
+  "status": "optional",
+  "install": {
+    "type": "included"
+  },
+  "docs": [
+    "apis/build-activity.md"
+  ],
+  "config": [],
+  "env": [],
+  "capabilities": [],
+  "goal": "run-agents"
+}

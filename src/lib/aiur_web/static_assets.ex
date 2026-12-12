@@ -16,6 +16,7 @@ defmodule AiurWeb.StaticAssets do
 
   @revalidated_static_paths ~w(
     aiur-build-order
+    aiur-ticket-detail
     aiur-style
     aiur-dom-svg-layout
     aiur-dom-svg-layout-adapter.js

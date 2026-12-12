@@ -170,6 +170,7 @@ export default withMermaid(defineConfig({
           items: [
             { text: 'Models', link: '/apis/models' },
             { text: 'Ticket detail', link: '/apis/ticket-detail' },
+            { text: 'Build Activity', link: '/apis/build-activity' },
             { text: 'GitHub', link: '/apis/github' },
             { text: 'GitHub polling', link: '/apis/github-polling' },
             { text: 'GitHub API budgets', link: '/apis/github-budgets' },
