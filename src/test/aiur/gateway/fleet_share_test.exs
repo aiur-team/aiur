@@ -179,6 +179,7 @@ defmodule Aiur.Gateway.FleetShareTest do
     assert Map.has_key?(projected.running, "2")
 
     retained = :ets.lookup(Table.ref(SnapshotPublisher), self())
+
     for unavailable <- [%{state | candidate_snapshot_fresh?: false}, %{state | snapshot_ready?: false}] do
       ReworkDispatchClaim.dispatch(unavailable, issue, nil, dispatch, fn current, _ -> current end, fn _, _ -> :same end)
       assert ^retained = :ets.lookup(Table.ref(SnapshotPublisher), self())
