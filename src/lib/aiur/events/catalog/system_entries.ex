@@ -189,6 +189,12 @@ defmodule Aiur.Events.Catalog.SystemEntries do
     {"system.orchestrator.unresponsive.resolved", "orchestration"},
     # aiur/ownership/projection.ex
     {"system.ownership.ambiguous", "config"},
+    # aiur/ownership/external_claims.ex
+    {"system.ownership.external_claim_expired", "orchestration"},
+    # aiur/ownership/external_rework_alerts.ex
+    {"system.ownership.rework_uncertain.*.*.*", "orchestration"},
+    # aiur/ownership/rework_wake.ex
+    {"system.ownership.rework_resume_deferred.*.*", "orchestration"},
     # aiur/landing_watch/pr_rerun.ex
     {"system.pr.ci_recovery.rerun_limit", "orchestration"},
     # aiur/landing_watch/conflict_update.ex
