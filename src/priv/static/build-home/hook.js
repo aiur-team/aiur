@@ -23,6 +23,7 @@ import './states.js';
 import './list.js';
 import './build-order.js';
 import './kanban.js';
+import { applyQueueOrder } from './priority.js';
 import { controlMessage } from './modal/frame.js';
 import './modal/conversation.js';
 import './modal/live.js';
@@ -167,6 +168,7 @@ export function createBuildHomeHook() {
       this.handleEvent('build-ticket-control', controlMessage);
       this.handleEvent('build-conversation', msg => fx.receiveConversation(msg));
       this.handleEvent('build-ticket-doc', applyDoc); this.handleEvent('build-queue-add', applyQueueAdd);
+      this.handleEvent('build-queue-order', applyQueueOrder);
       this.handleEvent('send-status', msg => fx.sendStatus(msg));
       this.handleEvent('modal:command', msg => fx.renderCommand(msg));
       this.handleEvent('build-workflows', receiveWorkflows); this.handleEvent('build-diff', receive); this.handleEvent('build:url', onServerURL);

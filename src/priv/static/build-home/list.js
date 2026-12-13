@@ -77,9 +77,9 @@ function lanesHTML(D, P, now) {
     headRow('ln-grid', [['ep-name', 'Lane'], ['ep-meter', 'Progress'], ['ep-left', 'Remaining'], ['ep-count', 'Done']]) + content + capRow(caption) + '</div>';
 }
 // Features and Lanes share the Tickets table: the same card, header row and row class.
-const headRow = (cls, cols) => '<div class="lr lr-h ' + cls + '" role="row">' + cols.map(([cls, label]) => '<span class="' + cls + '" role="columnheader">' + label + '</span>').join('') + '</div>';
-const capRow = (text, cls = '') => '<div class="lr-cap' + cls + '" role="row"><span role="cell">' + esc(text) + '</span></div>';
-const fpBar = (m, t, cls, word = 'merged') => `<span class="fp-bar${cls}" role="img" aria-label="${m} of ${t} ${word}"><i style="width:${t > 0 ? m / t * 100 : 0}%"></i></span>`;
+export const headRow = (cls, cols) => '<div class="lr lr-h ' + cls + '" role="row">' + cols.map(([cls, label]) => '<span class="' + cls + '" role="columnheader">' + label + '</span>').join('') + '</div>';
+export const capRow = (text, cls = '') => '<div class="lr-cap' + cls + '" role="row"><span role="cell">' + esc(text) + '</span></div>';
+export const fpBar = (m, t, cls, word = 'merged') => `<span class="fp-bar${cls}" role="img" aria-label="${m} of ${t} ${word}"><i style="width:${t > 0 ? m / t * 100 : 0}%"></i></span>`;
 function progCell(t) {
   if (t.sec === 'now') {
     const p = progress(t.pct);
@@ -217,6 +217,7 @@ function renderListImpl() {
   const anchor = previous.find(el => el.getBoundingClientRect().top >= top);
   const offset = anchor ? anchor.getBoundingClientRect().top - top : null, scroll = vp.scrollTop;
   ctx.L = null; ctx.content = null; ctx.R.clear(); ctx.cols = [];
+  if (S.list === 'priority') { fx.renderPriority(); bindOnce(vp); return; }
   if (S.list === 'lanes') {
     vp.innerHTML = lanesHTML(ctx.D, ctx.snap, nowMs());
     vp.scrollTop = 0; bindOnce(vp); return;

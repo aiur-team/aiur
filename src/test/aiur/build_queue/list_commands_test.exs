@@ -282,6 +282,15 @@ defmodule Aiur.BuildQueue.ListCommandsTest do
     assert [%{issue_id: "3", action: :mark, outcome: :ok, target_labels: ["agent:queued", "game:blobs"]}] = Enum.filter(document.intents, &(&1.issue_id == "3"))
   end
 
+  test "order moves a set through the same queue mutation as aiur queue order" do
+    server()
+    assert :ok = Aiur.BuildQueue.add(["1"], "first")
+    assert :ok = Aiur.BuildQueue.add(["2"], "second")
+    assert :ok = Aiur.BuildQueue.order("second", 0)
+    assert document().queues |> Enum.sort_by(& &1.rank) |> Enum.map(& &1.name) == ["second", "first"]
+    assert {:error, :not_found} = Aiur.BuildQueue.order("missing", 0)
+  end
+
   defp server(max_writes \\ 20) do
     pid = start(max_writes)
     assert_received {:scheduled, ^pid, {:reconcile, token}}
