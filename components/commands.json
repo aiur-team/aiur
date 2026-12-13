@@ -32,6 +32,7 @@
     "Aiur.Commands.Answering",
     "Aiur.Commands.CLIAnswers",
     "Aiur.Commands.DeliveryTarget",
+    "Aiur.Commands.HostGrants",
     "Aiur.Commands.Media",
     "Aiur.Commands.NativeCapture",
     "Aiur.Commands.NativeCapture.Claude",

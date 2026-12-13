@@ -1,12 +1,22 @@
 {
   "name": "@aiur/ticket-detail",
-  "version": "0.1.0",
-  "description": "Headless ticket detail controller and transport for Aiur hosts",
+  "version": "0.2.0",
+  "description": "Ticket detail controller, transport and dialog for Aiur hosts",
   "type": "module",
   "license": "MIT",
   "engines": { "node": ">=20" },
-  "sideEffects": false,
-  "exports": { ".": { "types": "./src/index.d.ts", "default": "./src/index.mjs" }, "./controller": { "types": "./src/controller.d.mts", "default": "./src/controller.mjs" } },
-  "files": ["src", "README.md", "LICENSE"],
-  "scripts": { "test": "node --test test/*.test.mjs" }
+  "sideEffects": ["**/*.css"],
+  "exports": {
+    ".": { "types": "./src/index.d.ts", "default": "./src/index.mjs" },
+    "./controller": { "types": "./src/controller.d.mts", "default": "./src/controller.mjs" },
+    "./view": { "types": "./src/view.d.mts", "default": "./dist/view.mjs" },
+    "./view.css": { "default": "./src/view.css" }
+  },
+  "files": ["src", "dist", "README.md", "LICENSE"],
+  "scripts": {
+    "build": "node scripts/build-view.mjs",
+    "prepack": "npm run build",
+    "sync:dashboard": "node scripts/build-view.mjs --sync-dashboard",
+    "test": "node scripts/build-view.mjs --check-dashboard && node --test test/*.test.mjs"
+  }
 }

@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test'
+import { readFile } from 'node:fs/promises'
 import { dashboardCredentials } from './support/layout-worker.mjs'
 import { assertNoDocumentOverflow } from './support/browser-helpers.mjs'
 
@@ -66,6 +67,28 @@ test('a focused build-order root reads its own document', async ({ page }) => {
   await expect(element(page)).toHaveAttribute('src', '/api/v1/build-order?root=43')
   await expect(page.locator('#bd-bo .aiur-bo-title')).toHaveText('Stale planning lane')
   await expect(page.locator('#bd-bo .aiur-bo-meta')).toContainText('1 tickets')
+})
+
+test('a tracked graph node opens its scoped ticket and restores keyboard focus', async ({ page }) => {
+  const fixture = JSON.parse(await readFile(new URL('../../test/fixtures/build_home/live.json', import.meta.url), 'utf8'))
+  const ticket = fixture.sections.now[0]
+  const repo = new URL(fixture.repo.url)
+  const repository = repo.pathname.replace(/^\/|\/$/g, '')
+  await page.route('**/api/v1/build-order?root=43', async route => {
+    const response = await route.fetch()
+    const document = await response.json()
+    document.repository = repository
+    Object.assign(document.tickets[0], { number: ticket.num, title: ticket.title, url: new URL(`issues/${ticket.num}`, repo).href })
+    await route.fulfill({ response, json: document })
+  })
+  await openView(page, '&feature=bo-43')
+  const node = page.getByRole('button', { name: ticket.title, exact: true })
+  await expect(node).toHaveAttribute('data-activity-graph-id', String(ticket.num))
+  await node.press('Enter')
+  await expect(page.locator('#tk-backdrop')).toHaveClass(/\bshow\b/)
+  await expect(page).toHaveURL(new RegExp(`ticket=${ticket.num}(?:&|$)`))
+  await page.keyboard.press('Escape')
+  await expect(node).toBeFocused()
 })
 
 test('phone width keeps the review inside the board scroller', async ({ page }) => {

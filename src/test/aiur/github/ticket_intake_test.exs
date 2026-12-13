@@ -73,7 +73,7 @@ defmodule Aiur.GitHub.TicketIntakeTest do
     request = fn %{method: :post, url: url, body: body} ->
       assert url == "https://api.github.com/repos/team/core/issues"
       assert body["labels"] == @proposal.labels
-      assert body["body"] == @proposal.body <> "\n\n## Creation review\n\nLinux stalls before the retry stage"
+      assert body["body"] == "## Planned paths\n\n- `src/archive.ts`\n\n" <> @proposal.body <> "\n\n## Creation review\n\nLinux stalls before the retry stage"
       {:ok, %{status: 201, body: %{"number" => 95, "html_url" => "https://github.com/team/core/issues/95"}}}
     end
 

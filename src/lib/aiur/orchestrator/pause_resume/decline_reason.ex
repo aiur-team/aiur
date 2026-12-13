@@ -46,6 +46,7 @@ defmodule Aiur.Orchestrator.PauseResume.DeclineReason do
 
   def resume_decline_reason(:dependency, _issue, _state, _opts), do: :waiting_for_dependencies
   def resume_decline_reason(:build_queue_hold, _issue, _state, _opts), do: :build_queue_hold
+  def resume_decline_reason(reason, _issue, _state, _opts) when reason in [:overlap_hot_path, :overlap_unavailable], do: reason
 
   # An open blocking Decision holds dispatch until it is answered; an operator
   # resume does not override it, exactly as it does not override a dependency.

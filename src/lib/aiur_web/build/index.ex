@@ -32,7 +32,12 @@ defmodule AiurWeb.Build.Index do
 
   @doc "Cuts one mount's window in the caller, so concurrent mounts never queue behind the server's sort and page work."
   @spec window(GenServer.server(), String.t(), timeout()) :: {:ok, map()} | {:error, term()}
-  def window(server, zone, timeout \\ 5_000) do
+  def window(server, zone, timeout \\ 5_000),
+    do: project(server, timeout, fn base, now -> Core.window(base, zone, now) end)
+
+  @doc false
+  @spec project(GenServer.server(), timeout(), (map(), integer() -> map())) :: {:ok, map()} | {:error, term()}
+  def project(server, timeout, projection) do
     case GenServer.call(server, :table, timeout) do
       {:ok, table, now} ->
         with {:ok, generation, index, daemon} <- read_table(table),
@@ -40,7 +45,7 @@ defmodule AiurWeb.Build.Index do
              do:
                {:ok,
                 base
-                |> Core.window(zone, now)
+                |> projection.(now)
                 |> Map.merge(%{index_generation: generation, daemon: daemon})}
 
       {:error, reason} ->

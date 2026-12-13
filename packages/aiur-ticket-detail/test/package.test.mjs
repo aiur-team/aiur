@@ -8,7 +8,7 @@ const packageRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
 test('every exported runtime and type entry exists', async () => {
   const manifest = JSON.parse(await readFile(resolve(packageRoot, 'package.json'), 'utf8'));
-  for (const target of Object.values(manifest.exports).flatMap((entry) => [entry.default, entry.types])) {
+  for (const target of Object.values(manifest.exports).flatMap((entry) => Object.values(entry))) {
     await access(resolve(packageRoot, target));
   }
 });

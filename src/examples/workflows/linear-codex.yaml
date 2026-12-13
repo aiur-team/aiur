@@ -108,6 +108,7 @@ hooks:
   before_remove: |
     git status --short
 agent:
+  # overlap_hot_paths: []  # overlap admission currently requires a GitHub tracker
   # ci_recovery_enabled: true             # false disables automatic CI reruns
   # ci_recovery_max_per_poll: 5
   # ci_recovery_max_per_head: 2           # automatic retry rounds on the same PR head
@@ -168,6 +169,7 @@ compaction:
 
 # Build queue is unsupported on Linear; no queue label writes.
 # build_queue:
+#   project_effort_weight: 1          # stored for future scheduling; no dispatch effect yet
 #   set_order: ranked                  # opt in to set rank order; default none preserves ordinary dispatch
 #   max_active_sets: null              # unfinished started sets; held sets do not count
 #   spill_reserve_slots: 0             # leave slots free for the earliest unfinished set

@@ -6,7 +6,7 @@ defmodule Aiur.Orchestrator.DispatchPolicy do
   alias Aiur.{BuildQueue.Hints, Config, Issue, MergePolicy, RunTelemetry, SystemCpu, SystemFileDescriptors}
   alias Aiur.Orchestrator.Dispatcher.ClaimChurn
   alias Aiur.Orchestrator.Dispatcher.EmptyDispatch
-  alias Aiur.Orchestrator.DispatchPolicy.{Eligibility, Gates, IssueStates}
+  alias Aiur.Orchestrator.DispatchPolicy.{Eligibility, Gates, IssueStates, Overlap}
   alias Aiur.Orchestrator.{OptimisticSlots, QueueSetSlots, Slots, State, TrackerTasks}
 
   @type admission_reason :: Gates.admission_reason()
@@ -189,6 +189,8 @@ defmodule Aiur.Orchestrator.DispatchPolicy do
           | :dependency
           | :build_queue_hold
           | :blocked_on_decision
+          | :overlap_hot_path
+          | :overlap_unavailable
           | :already_running
           | :auto_resume_pending
           | :retry_backoff
@@ -233,6 +235,8 @@ defmodule Aiur.Orchestrator.DispatchPolicy do
     :dependency,
     :build_queue_hold,
     :blocked_on_decision,
+    :overlap_hot_path,
+    :overlap_unavailable,
     :already_running,
     :auto_resume_pending,
     :retry_backoff,
@@ -430,11 +434,13 @@ defmodule Aiur.Orchestrator.DispatchPolicy do
   end
 
   defp dispatch_capacity_decision(issue, state, terminal_states) do
-    cond do
-      QueueSetSlots.reason(issue.id, state) != nil -> {:skip, :queue_set_order}
-      not OptimisticSlots.available?(issue, state, terminal_states) -> {:skip, :optimistic_share}
-      not Slots.worker_slots_available?(state) -> {:skip, :worker_capacity}
-      true -> :dispatch
+    with :dispatch <- Overlap.dispatch_decision(issue, state.running) do
+      cond do
+        QueueSetSlots.reason(issue.id, state) != nil -> {:skip, :queue_set_order}
+        not OptimisticSlots.available?(issue, state, terminal_states) -> {:skip, :optimistic_share}
+        not Slots.worker_slots_available?(state) -> {:skip, :worker_capacity}
+        true -> :dispatch
+      end
     end
   end
 

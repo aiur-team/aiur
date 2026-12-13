@@ -20,12 +20,15 @@
   },
   "prior": [],
   "dependency_kind": "required",
-  "summary": "Headless ticket detail controller and HTTP transport for host applications.",
+  "summary": "Ticket detail controller, HTTP transport and host-themed dialog.",
   "status": "core",
   "install": {
     "type": "included"
   },
-  "docs": [],
+  "docs": [
+    "apis/ticket-detail.md",
+    "guide/conversation-components.md"
+  ],
   "config": [],
   "env": [],
   "capabilities": [],

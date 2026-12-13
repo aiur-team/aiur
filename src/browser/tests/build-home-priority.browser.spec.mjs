@@ -1,0 +1,65 @@
+import { test, expect } from '@playwright/test'
+import { dashboardCredentials } from './support/layout-worker.mjs'
+
+test.use({ httpCredentials: dashboardCredentials, viewport: { width: 1440, height: 900 } })
+
+const sets = names => ({ state: 'ok', sets: names.map(name => ({ name, kind: 'list', held: false, completed: 1, total: 2 })) })
+
+// The fixture has no build queue, so `queue-sets` and `queue-order` are answered here; the
+// assertions are on what the page sends, which is what the server turns into `aiur queue order`.
+async function open(page, writable = true) {
+  page.on('pageerror', error => { throw error })
+  await page.goto('/build-fixture/live?view=list&list=priority')
+  await expect.poll(() => page.evaluate(async () => (await import('/build-home/state.js')).ctx.snap != null)).toBe(true)
+  await page.evaluate(async ({ initial, writable }) => {
+    const { ctx, fx } = await import('/build-home/state.js'), { P } = await import('/build-home/priority.js')
+    window.orderCalls = []
+    ctx.snap.writable = writable
+    ctx.push = (event, payload) => {
+      if (event === 'queue-sets') return Promise.resolve(initial)
+      if (event === 'queue-order') { window.orderCalls.push(payload); return Promise.resolve({ v: 1, kind: 'queue-order', state: 'pending' }) }
+      return Promise.resolve({})
+    }
+    P.at = null; fx.renderList()
+  }, { initial: sets(['alpha', 'beta', 'gamma']), writable })
+  // Wait for the stubbed read to land; a read the page started before the stub must not replace it.
+  await expect.poll(() => page.evaluate(async () => {
+    const { P } = await import('/build-home/priority.js')
+    return P.state === 'ok' ? P.sets.map(set => set.name).join() : P.state
+  })).toBe('alpha,beta,gamma')
+  await expect(page.locator('.pr-row')).toHaveCount(3)
+}
+const result = (page, msg) => page.evaluate(detail => window.dispatchEvent(new CustomEvent('phx:build-queue-order', { detail })), { v: 1, kind: 'queue-order-result', ...msg })
+const calls = page => page.evaluate(() => window.orderCalls)
+
+test('Alt+ArrowUp moves the focused set one place and focus follows the stored order', async ({ page }) => {
+  await open(page)
+  await page.locator('.pr-row[data-set="beta"]').focus()
+  await page.keyboard.press('Alt+ArrowUp')
+  expect(await calls(page)).toEqual([{ name: 'beta', to: 0 }])
+  await result(page, { name: 'beta', ok: true, sets: sets(['beta', 'alpha', 'gamma']) })
+  expect(await page.locator('.pr-row').evaluateAll(rows => rows.map(row => row.dataset.set))).toEqual(['beta', 'alpha', 'gamma'])
+  await expect(page.locator('.pr-row[data-set="beta"]')).toBeFocused()
+  await expect(page.locator('.pr-live')).toHaveText('Moved beta to priority 1 of 3')
+})
+
+test('dragging a set onto another sends that set\'s rank position', async ({ page }) => {
+  await open(page)
+  await page.locator('.pr-row[data-set="alpha"]').dragTo(page.locator('.pr-row[data-set="gamma"]'))
+  expect(await calls(page)).toEqual([{ name: 'alpha', to: 2 }])
+})
+
+test('move buttons work and a pending move blocks a second one', async ({ page }) => {
+  await open(page)
+  await page.getByRole('button', { name: 'Move gamma up' }).click()
+  await expect(page.getByRole('button', { name: 'Move alpha down' })).toBeDisabled()
+  expect(await calls(page)).toEqual([{ name: 'gamma', to: 1 }])
+})
+
+test('a read-only dashboard shows the order without move controls', async ({ page }) => {
+  await open(page, false)
+  await expect(page.locator('.pr-mv')).toHaveCount(0)
+  await page.locator('.pr-row[data-set="beta"]').focus()
+  await page.keyboard.press('Alt+ArrowUp')
+  expect(await calls(page)).toEqual([])
+})
