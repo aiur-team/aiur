@@ -48,16 +48,6 @@ defmodule AiurWeb.Router do
     plug(AiurWeb.ClientTokenAuth)
   end
 
-  pipeline :conversation_settings_read do
-    plug(:fetch_session)
-    plug(AiurWeb.ConversationSettingsAuth)
-  end
-
-  pipeline :conversation_settings_write do
-    plug(:fetch_session)
-    plug(AiurWeb.ConversationSettingsAuth, write?: true)
-  end
-
   # CORS runs first so the 401 for a signed-out page still carries CORS headers.
   pipeline :gateway_summary do
     plug(AiurWeb.DashboardCors)
@@ -239,8 +229,9 @@ defmodule AiurWeb.Router do
   scope "/", AiurWeb do
     pipe_through(:supervisor_auth)
     post("/api/v1/tickets/grants", TicketDetailApiController, :mint_grant)
-    post("/api/v1/agent-conversations/:conversation_id/settings/grants", AgentConversationSettingsApiController, :grant)
   end
+
+  Api.conversation_settings()
 
   Decisions.mutations()
   Decisions.reads()

@@ -2,6 +2,26 @@ defmodule AiurWeb.Routes.Api do
   @moduledoc "Component routes expanded inside AiurWeb.Router."
   use AiurWeb.Kit, :routes
 
+  # Settings pipelines and the supervisor-minted grant route; kept here so the router stays within its line limit.
+  defmacro conversation_settings do
+    quote do
+      pipeline :conversation_settings_read do
+        plug(:fetch_session)
+        plug(AiurWeb.ConversationSettingsAuth)
+      end
+
+      pipeline :conversation_settings_write do
+        plug(:fetch_session)
+        plug(AiurWeb.ConversationSettingsAuth, write?: true)
+      end
+
+      scope "/", AiurWeb do
+        pipe_through(:supervisor_auth)
+        post("/api/v1/agent-conversations/:conversation_id/settings/grants", AgentConversationSettingsApiController, :grant)
+      end
+    end
+  end
+
   defmacro agent_writes do
     quote do
       scope "/" do
