@@ -7,7 +7,7 @@ defmodule Aiur.Ownership.LocalReworkTest do
   alias Aiur.{AgentQueueStore, Issue, Orchestrator}
   alias Aiur.ControlCall.ReplayStore
   alias Aiur.Orchestrator.OperatorMessages.{ExternalRework, PendingStore}
-  alias Aiur.Ownership.{GitHubRef, RemoteRework, ReworkForwarder, ReworkRoute}
+  alias Aiur.Ownership.{GitHubRef, RemoteRework, ReworkForwarder, ReworkRoute, ReworkWake}
   alias Aiur.TestSupport.OwnershipGitStub, as: Stub
 
   setup do
@@ -106,6 +106,19 @@ defmodule Aiur.Ownership.LocalReworkTest do
     GenServer.stop(ctx.pid)
   end
 
+  test "paused dispatch raises a separate actionable attention for each ticket", ctx do
+    parent = self()
+    emit = fn topic, opts -> send(parent, {topic, opts[:message], opts[:needs_attention]}) && :ok end
+    opts = [repo: "o/r", resume_fun: fn _ -> {:error, :globally_paused} end, emit_fun: emit]
+    assert :ok = ReworkWake.resume("328", opts)
+    assert :ok = ReworkWake.resume("329", opts)
+    assert_received {first, message, true}
+    assert_received {second, _, true}
+    refute first == second
+    assert message =~ "resume this ticket"
+    GenServer.stop(ctx.pid)
+  end
+
   test "a stale owner listing cannot promote rework to the old local owner", ctx do
     assert {:ok, observed} = GitHubRef.read("o/r", "328", ctx.github)
     payload = %{kind: :text, body: "fix once", actor: "rework", message_id: "intent-2", persist_across_restart?: true}
@@ -147,8 +160,7 @@ defmodule Aiur.Ownership.LocalReworkTest do
       ownership_enabled: true,
       identity: {ctx.owner.gateway_id, ctx.owner.daemon_key},
       read_fun: ctx.read,
-      send_fun: fn ticket, text, _ -> Orchestrator.send_operator_message(ctx.name, ticket, %{kind: :text, body: text, actor: "rework"}) end,
-      pin_fun: fn _ -> :ok end,
+      enqueue_fun: &ExternalRework.enqueue_owner(ctx.name, &1, &2),
       state_fun: state,
       resume_fun: fn _ -> send(parent, :wrong_resume) && {:ok, :resumed} end
     ]

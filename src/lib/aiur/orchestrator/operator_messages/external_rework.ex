@@ -28,6 +28,15 @@ defmodule Aiur.Orchestrator.OperatorMessages.ExternalRework do
   @spec begin_local(GenServer.server(), String.t(), String.t(), String.t(), pos_integer()) :: {:ok, pos_integer()} | {:error, term()}
   def begin_local(server, ticket, text, message_id, epoch), do: call(server, {:external_rework_begin_local, ticket, text, message_id, epoch})
 
+  @spec enqueue_owner(GenServer.server(), String.t(), map()) :: {:ok, pos_integer()} | {:error, term()}
+  def enqueue_owner(server, ticket, payload), do: call(server, {:external_rework_enqueue_owner, ticket, payload}, 30_000)
+
+  @doc false
+  @spec handle_enqueue_owner(Aiur.Orchestrator.State.t(), String.t(), map()) :: tuple()
+  def handle_enqueue_owner(state, ticket, payload) do
+    state |> LifecycleFence.pin_rework(ticket) |> OperatorMessages.send_operator_message_call(ticket, payload)
+  end
+
   @doc false
   @spec handle_begin_local(Aiur.Orchestrator.State.t(), String.t(), String.t(), String.t(), pos_integer()) :: tuple()
   def handle_begin_local(state, ticket, text, message_id, epoch) do
@@ -53,9 +62,7 @@ defmodule Aiur.Orchestrator.OperatorMessages.ExternalRework do
           capacity_exempt_external_rework_id: id
         }
 
-        pinned = LifecycleFence.pin_rework(prepared, ticket)
-
-        case OperatorMessages.send_operator_message_call(pinned, ticket, payload) do
+        case handle_enqueue_owner(prepared, ticket, payload) do
           {:reply, {:ok, _}, next} -> {:reply, {:ok, id}, next}
           {:reply, {:error, reason}, next} -> {:reply, {:error, {:local_queue_failed, id, reason}}, next}
         end
@@ -183,8 +190,8 @@ defmodule Aiur.Orchestrator.OperatorMessages.ExternalRework do
       generation: generation(item.delivery)
     }
 
-  defp call(server, request) do
-    GenServer.call(server, request, 5_000)
+  defp call(server, request, timeout \\ 5_000) do
+    GenServer.call(server, request, timeout)
   catch
     :exit, _ -> {:error, :orchestrator_unavailable}
   end

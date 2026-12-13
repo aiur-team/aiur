@@ -315,6 +315,9 @@ defmodule Aiur.Orchestrator.Calls do
   def handle_call({:external_rework_begin_local, ticket, text, message_id, epoch}, _from, state),
     do: ExternalRework.handle_begin_local(state, ticket, text, message_id, epoch)
 
+  def handle_call({:external_rework_enqueue_owner, ticket, payload}, _from, state),
+    do: ExternalRework.handle_enqueue_owner(state, ticket, payload)
+
   def handle_call({:external_rework_ack, ticket, id, epoch, generation}, _from, state),
     do: ExternalRework.handle_ack(state, ticket, id, epoch, generation)
 

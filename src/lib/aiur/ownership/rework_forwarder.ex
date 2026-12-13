@@ -31,7 +31,7 @@ defmodule Aiur.Ownership.ReworkForwarder do
     with :ok <- write.(record.ticket, "rework", writer: :executor_rework),
          :ok <- current_local_owner(record.repo, record, opts),
          :ok <- ExternalRework.acknowledge(server, record.ticket, id, record.epoch) do
-      case ReworkWake.resume(record.ticket, Keyword.put(opts, :server, server)) do
+      case ReworkWake.resume(record.ticket, opts |> Keyword.put(:server, server) |> Keyword.put(:repo, record.repo)) do
         :ok -> {:ok, id}
         {:error, reason} -> {:error, {reason, id}}
       end
@@ -230,7 +230,7 @@ defmodule Aiur.Ownership.ReworkForwarder do
     end
   end
 
-  defp resume_delivery(:local, server, record, opts), do: ReworkWake.resume(record.ticket, Keyword.put(opts, :server, server))
+  defp resume_delivery(:local, server, record, opts), do: ReworkWake.resume(record.ticket, opts |> Keyword.put(:server, server) |> Keyword.put(:repo, record.repo))
   defp resume_delivery(_peer, _server, _record, _opts), do: :ok
 
   defp deliver(:local, repo, record, text, {_key, message_key}, id, server, opts) do
@@ -246,10 +246,9 @@ defmodule Aiur.Ownership.ReworkForwarder do
     }
 
     write = Keyword.get(opts, :state_fun, &TicketTransition.write_state/3)
-    send = Keyword.get(opts, :local_send_fun, &Orchestrator.send_operator_message/3)
+    send = Keyword.get(opts, :local_send_fun, &ExternalRework.enqueue_owner/3)
 
     with :ok <- current_local_owner(repo, record, opts),
-         :ok <- GenServer.call(server, {:pin_rework, record.ticket}, 5_000),
          {:ok, _} <- send.(server, record.ticket, payload),
          do: write.(record.ticket, "rework", writer: :executor_rework)
   catch

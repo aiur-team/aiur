@@ -12,12 +12,14 @@ defmodule Aiur.Ownership.ReworkWake do
       end
     end
 
+    deferred = Keyword.get(opts, :deferred_fun, fn id -> deferred(id, opts) end)
+
     case Keyword.get(opts, :resume_fun, default).(ticket) do
       {:ok, _} ->
         :ok
 
       {:error, :globally_paused} ->
-        Keyword.get(opts, :deferred_fun, &deferred/1).(ticket)
+        deferred.(ticket)
         :ok
 
       {:error, reason} ->
@@ -25,11 +27,14 @@ defmodule Aiur.Ownership.ReworkWake do
     end
   end
 
-  defp deferred(ticket) do
-    Aiur.Alerts.emit_system("system.ownership.rework_resume_deferred",
+  defp deferred(ticket, opts) do
+    repo = Keyword.get_lazy(opts, :repo, &Aiur.GitHub.Config.repo/0) || "unknown"
+    hash = :crypto.hash(:sha256, String.downcase(repo)) |> Base.encode16(case: :lower) |> binary_part(0, 12)
+
+    Keyword.get(opts, :emit_fun, &Aiur.Alerts.emit_system/2).("system.ownership.rework_resume_deferred.#{hash}.#{ticket}",
       issue: ticket,
       message: "Rework is queued while dispatch is paused. After resuming dispatch, resume this ticket if its worker remains individually paused.",
-      dedup_key: {:rework_resume_deferred, ticket},
+      dedup_key: {:rework_resume_deferred, repo, ticket},
       needs_attention: true,
       severity: "warning"
     )

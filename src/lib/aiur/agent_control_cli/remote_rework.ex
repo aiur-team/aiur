@@ -3,6 +3,7 @@ defmodule Aiur.Ownership.RemoteRework do
 
   alias Aiur.ControlCall.KeyedReceipt
   alias Aiur.GitHub.Config, as: GitHubConfig
+  alias Aiur.Orchestrator.OperatorMessages.ExternalRework
   alias Aiur.Orchestrator.TicketTransition
   alias Aiur.Ownership
   alias Aiur.Ownership.{ExternalClaims, GitHubRef, Lease, Record, ReworkWake}
@@ -29,23 +30,13 @@ defmodule Aiur.Ownership.RemoteRework do
   end
 
   defp deliver(repo, record, opts) do
-    send = Keyword.get(opts, :send_fun, &Aiur.AgentChat.send/3)
-    pin = Keyword.get(opts, :pin_fun, &pin/1)
     write = Keyword.get(opts, :state_fun, &TicketTransition.write_state/3)
 
     attempt = fn ->
-      with :ok <- pin.(opts[:ticket]),
-           {:ok, id} <-
-             send.(opts[:ticket], opts[:text],
-               actor: "rework",
-               message_id: "remote-rework:" <> opts[:message_key],
-               delivery_mode: :non_interrupting,
-               persist_across_restart?: true,
-               defer_parked_wake: true
-             ),
+      with {:ok, id} <- enqueue(opts),
            :ok <- write.(opts[:ticket], "rework", writer: :executor_rework),
            :ok <- still_owned(repo, record, opts),
-           :ok <- ReworkWake.resume(opts[:ticket], opts) do
+           :ok <- ReworkWake.resume(opts[:ticket], Keyword.put(opts, :repo, repo)) do
         %{"ok" => true, "id" => id}
       else
         {:error, reason} -> %{"ok" => false, "reason" => inspect(reason)}
@@ -58,6 +49,23 @@ defmodule Aiur.Ownership.RemoteRework do
       {:replay, _failed} -> {:error, :delivery_uncertain}
       {:error, :outcome_unknown} -> {:error, :delivery_uncertain}
       {:error, reason} -> {:error, {:receipt, reason}}
+    end
+  end
+
+  defp enqueue(opts) do
+    payload = %{
+      kind: :text,
+      body: opts[:text],
+      actor: "rework",
+      message_id: "remote-rework:" <> opts[:message_key],
+      delivery_mode: :non_interrupting,
+      persist_across_restart?: true,
+      defer_parked_wake: true
+    }
+
+    case opts[:enqueue_fun] do
+      fun when is_function(fun, 2) -> fun.(opts[:ticket], payload)
+      _ -> ExternalRework.enqueue_owner(Aiur.Project.whereis(Aiur.Orchestrator), opts[:ticket], payload)
     end
   end
 
@@ -87,13 +95,6 @@ defmodule Aiur.Ownership.RemoteRework do
 
   defp valid_text?(text), do: is_binary(text) and String.valid?(text) and String.length(text) in 1..8_000
   defp valid_key?(key), do: is_binary(key) and Regex.match?(~r/\A[A-Za-z0-9._:-]{1,128}\z/, key)
-
-  defp pin(identifier) do
-    server = Aiur.Project.whereis(Aiur.Orchestrator)
-    GenServer.call(server, {:pin_rework, identifier}, 10_000)
-  catch
-    :exit, _ -> {:error, :orchestrator_unavailable}
-  end
 
   defp identity do
     case {Aiur.Gateway.Identity.current(), Aiur.Identity.instance_key()} do

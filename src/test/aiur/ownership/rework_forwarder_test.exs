@@ -73,17 +73,15 @@ defmodule Aiur.Ownership.ReworkForwarderTest do
     calls = :counters.new(1, [])
     parent = self()
 
-    send_target = fn ticket, text, opts ->
+    enqueue_target = fn ticket, payload ->
       Application.put_env(:aiur, :pending_operator_messages_store_path, ctx.target_path)
-      payload = %{kind: :text, body: text, actor: opts[:actor], message_id: opts[:message_id], delivery_mode: opts[:delivery_mode], persist_across_restart?: true}
-      result = Orchestrator.send_operator_message(target, ticket, payload)
+      result = ExternalRework.enqueue_owner(target, ticket, payload)
       Application.put_env(:aiur, :pending_operator_messages_store_path, ctx.source_path)
       result
     end
 
     control = fn _peer, expression ->
       assert {:ok, %{args: [options], project: {"o/r", nil}}} = ControlCall.parse(expression, remote: true)
-      pin = fn ticket -> GenServer.call(target, {:pin_rework, ticket}) end
 
       state = fn ticket, "rework", _ ->
         assert %{issue: %{state: "rework"}, lifecycle_fence: %{authoritative_state: "rework"}} = :sys.get_state(target).running[ticket]
@@ -98,8 +96,7 @@ defmodule Aiur.Ownership.ReworkForwarderTest do
             ownership_enabled: true,
             identity: {ctx.owner.gateway_id, ctx.owner.daemon_key},
             read_fun: read,
-            send_fun: send_target,
-            pin_fun: pin,
+            enqueue_fun: enqueue_target,
             state_fun: state,
             resume_fun: fn ticket -> send(parent, {:resume, ticket}) && {:error, :globally_paused} end,
             deferred_fun: fn ticket -> send(parent, {:deferred, ticket}) end
@@ -157,13 +154,8 @@ defmodule Aiur.Ownership.ReworkForwarderTest do
     assert :ok = ReplayStore.reload()
     parent = self()
 
-    pin = fn id ->
-      send(parent, {:pin, id})
-      :ok
-    end
-
-    queue = fn id, received, opts ->
-      send(parent, {:queue, id, received, opts[:message_id]})
+    queue = fn id, payload ->
+      send(parent, {:queue, id, payload.body, payload.message_id})
       {:ok, 82}
     end
 
@@ -185,16 +177,14 @@ defmodule Aiur.Ownership.ReworkForwarderTest do
       ownership_enabled: true,
       identity: {ctx.owner.gateway_id, ctx.owner.daemon_key},
       read_fun: read,
-      send_fun: queue,
-      pin_fun: pin,
+      enqueue_fun: queue,
       state_fun: state,
       resume_fun: fn _ -> {:ok, :resumed} end
     ]
 
     assert {:error, :delivery_uncertain} = RemoteRework.receive_message(opts)
-    refute_received {:pin, "328"}
+    refute_received {:queue, "328", _, _}
     assert {:ok, 82} = RemoteRework.receive_message(Keyword.put(opts, :key, "fresh-receipt"))
-    assert_received {:pin, "328"}
     assert_received {:queue, "328", ^text, "remote-rework:message-1"}
     assert_received {:state, "328", "rework"}
   end
@@ -220,8 +210,7 @@ defmodule Aiur.Ownership.ReworkForwarderTest do
       ownership_enabled: true,
       identity: {ctx.owner.gateway_id, ctx.owner.daemon_key},
       read_fun: read,
-      send_fun: fn _, _, _ -> {:ok, 17} end,
-      pin_fun: fn _ -> :ok end,
+      enqueue_fun: fn _, _ -> {:ok, 17} end,
       state_fun: state
     ]
 
@@ -244,7 +233,7 @@ defmodule Aiur.Ownership.ReworkForwarderTest do
 
     send_local = fn server, ticket, message ->
       assert [%{delivery: %{external_rework_prepared_epoch: 2}}] = PendingStore.load() |> AgentQueueStore.list_pending(ExternalRework.target("328"))
-      Orchestrator.send_operator_message(server, ticket, message)
+      ExternalRework.enqueue_owner(server, ticket, message)
     end
 
     opts = [
@@ -328,9 +317,9 @@ defmodule Aiur.Ownership.ReworkForwarderTest do
     parent = self()
     read = fn repo, ticket, _ -> GitHubRef.read(repo, ticket, ctx.github) end
 
-    send_target = fn ticket, text, opts ->
+    enqueue_target = fn ticket, payload ->
       Application.put_env(:aiur, :pending_operator_messages_store_path, ctx.target_path)
-      result = Orchestrator.send_operator_message(target, ticket, %{kind: :text, body: text, actor: opts[:actor], message_id: opts[:message_id], persist_across_restart?: true})
+      result = ExternalRework.enqueue_owner(target, ticket, payload)
       Application.put_env(:aiur, :pending_operator_messages_store_path, ctx.source_path)
       result
     end
@@ -348,8 +337,7 @@ defmodule Aiur.Ownership.ReworkForwarderTest do
               ownership_enabled: true,
               identity: {ctx.owner.gateway_id, ctx.owner.daemon_key},
               read_fun: read,
-              send_fun: send_target,
-              pin_fun: fn _ -> :ok end,
+              enqueue_fun: enqueue_target,
               state_fun: fn _, _, _ -> :ok end,
               resume_fun: fn _ -> {:ok, :resumed} end
             ]
