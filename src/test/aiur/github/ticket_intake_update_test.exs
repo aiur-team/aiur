@@ -4,7 +4,7 @@ defmodule Aiur.GitHub.TicketIntakeUpdateTest do
   alias Aiur.GitHub.{AgentCache, AgentMarker, TicketIntakeUpdate}
 
   @target %{repository: "team/storage", number: 42}
-  @proposal %{repository: "team/core", title: "Report another stalled upload", body: "Observed on the Linux runner.", labels: [], paths: []}
+  @proposal %{repository: "team/core", title: "Report another stalled upload", body: "Observed on the Linux runner.", labels: [], paths: ["src/upload.ts"]}
   @issue_url "https://github.com/team/storage/issues/42"
   @comment_url @issue_url <> "#issuecomment-31"
   @source_url "https://github.com/team/core/issues/9"
@@ -34,8 +34,10 @@ defmodule Aiur.GitHub.TicketIntakeUpdateTest do
 
     assert %{issue: %{"body" => updated}, comments: [%{"body" => comment}]} = Agent.get(state, & &1)
     assert updated =~ "Existing description\n\n## Ticket intake update"
+    assert updated =~ "- `src/upload.ts`"
     assert updated =~ "[Discussion](#{@comment_url})"
     assert comment =~ "[Originating ticket](#{@source_url})"
+    assert comment =~ "- `src/upload.ts`"
     assert comment =~ AgentMarker.intake_notice()
     assert [_, _] = String.split(updated, "## Ticket intake update")
   end

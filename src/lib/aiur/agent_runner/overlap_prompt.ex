@@ -6,6 +6,14 @@ defmodule Aiur.AgentRunner.OverlapPrompt do
 
   @max_age_ms 600_000
 
+  @doc false
+  @spec fingerprint(map()) :: String.t()
+  def fingerprint(issue) do
+    title = Map.get(issue, :title) || ""
+    body = String.slice(Map.get(issue, :description) || "", 0, 4_000)
+    :sha256 |> :crypto.hash([title, <<0>>, body]) |> Base.encode16(case: :lower)
+  end
+
   @doc "Returns the latest advisory evidence for the current project's worker."
   @spec render(Issue.t()) :: String.t()
   def render(%Issue{identifier: identifier}) do

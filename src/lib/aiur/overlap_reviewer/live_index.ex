@@ -3,6 +3,7 @@ defmodule Aiur.OverlapReviewer.LiveIndex do
 
   alias Aiur.AgentRunner.OverlapPrompt
   alias Aiur.Instance.{Identity, LeaseStore}
+  alias Aiur.OverlapReviewer.{Corpus, Matcher}
   alias Aiur.Project.{Context, Registry, Table}
 
   @max_age_ms 600_000
@@ -10,16 +11,29 @@ defmodule Aiur.OverlapReviewer.LiveIndex do
   @max_output_bytes 16_000_000
   @max_wait_ms 2_000
 
-  @spec match([map()], [map()], [map()], integer()) :: {:ok, map()} | :unavailable
-  def match(local, peers, manifest, now) do
+  @spec match([map()], [map()], [map()], integer(), map() | nil) :: {:ok, map()} | :unavailable
+  def match(local, peers, manifest, now, admission \\ nil) do
     case System.find_executable("node") do
       nil ->
         :unavailable
 
       node ->
         script = Path.join(:code.priv_dir(:aiur), "overlap/index.ts")
-        input = Jason.encode!(%{local: local, peers: peers, manifest: manifest, now: now})
+        input = Jason.encode!(%{local: local, peers: peers, manifest: manifest, now: now, admission: admission})
         run(node, script, input)
+    end
+  end
+
+  @doc false
+  @spec admission_issue(map()) :: [map()]
+  def admission_issue(issue) do
+    case Corpus.number(Map.get(issue, :identifier)) do
+      number when is_integer(number) ->
+        doc = Matcher.document(:issue, number, Map.get(issue, :title), Map.get(issue, :description))
+        [%{ticket: number, fingerprint: OverlapPrompt.fingerprint(issue), paths: Enum.sort(doc.files)}]
+
+      _ ->
+        []
     end
   end
 
@@ -61,7 +75,7 @@ defmodule Aiur.OverlapReviewer.LiveIndex do
     |> Enum.flat_map(&snapshot/1)
     |> Enum.sort_by(fn row -> {row["running"] == [], -row["observed_at"], row["repo"], row["branch"]} end)
     |> Enum.reduce_while({[], @max_peer_bytes}, fn row, {rows, budget} ->
-      compact = Map.update!(row, "paths", &Enum.take(&1, 32))
+      compact = row |> Map.update!("paths", &Enum.take(&1, 32)) |> Map.update("paths_complete", false, &(&1 == true and length(row["paths"]) <= 32))
       size = byte_size(Jason.encode!(compact)) + 1
       if size <= budget, do: {:cont, {[compact | rows], budget - size}}, else: {:cont, {rows, budget}}
     end)

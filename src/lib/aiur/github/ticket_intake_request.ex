@@ -23,6 +23,11 @@ defmodule Aiur.GitHub.TicketIntakeRequest do
 
   def decode(_params, _repository), do: invalid("request")
 
+  @doc false
+  @spec body_with_paths(String.t(), [String.t()]) :: String.t()
+  def body_with_paths(body, []), do: body
+  def body_with_paths(body, paths), do: "## Planned paths\n\n" <> Enum.map_join(paths, "\n", &("- `" <> &1 <> "`")) <> "\n\n" <> body
+
   defp operation(value) do
     case Map.fetch(@operations, value) do
       {:ok, _operation} = accepted -> accepted
