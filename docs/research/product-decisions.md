@@ -1,5 +1,13 @@
 # Product decisions
 
+### Initiative effort shares
+
+- Initiatives have relative effort shares as well as queue positions. Ready work
+  shares agent slots; unused capacity flows to other ready work.
+- The scheduler assigns work to machines without per-machine percentages.
+  Shares are separate from provider quotas, pressure thresholds and fast-lane caps.
+- Ticket: #8050; placement: #8311. CPU cgroup weights follow slot shares.
+
 This is the record of product and direction decisions made by Kevin, the
 operator. It lives in the repository so every machine, Executor and worker reads
 the same decisions.
@@ -12,6 +20,17 @@ review work that touches the areas below.
 
 Entries are newest first. Each one has a date, the decision, the reason, and the
 tickets that carry it out.
+
+## 2026-12-12
+
+### Aiur supplies the shared Activity views
+
+Aiur is the source of truth for the ticket data, List, Kanban, Timeline,
+Build Order and ticket detail used by OGM. This gives both apps the same ticket
+status, ordering and selection behavior. OGM applies its Glass theme and
+provides its authorized host actions.
+
+- Decision and implementation [Aiur #9036](https://github.com/aiur-team/aiur/issues/9036) and [OGM #2598](https://github.com/its-everdred/open-game-maker/issues/2598).
 
 ## 2026-12-03
 

@@ -18,9 +18,10 @@ The host-styling contract currently covers these packages:
 | `@aiur/conversation` | Chat composer and ticket thread | Controller state and commands, replacement controls, slots and CSS properties. |
 | `aiur-build-order` | Build Order review and graph | `build-order.v1` document renderers, `<aiur-build-order>`, and host CSS tokens. |
 | `@aiur/commands` | Command list and response | Static HTML renderers and `data-part` CSS hooks. |
+| `@aiur/build-activity` | List, Kanban, cross-ticket Timeline and Build Order | Scoped snapshot and history, typed ticket activation and host CSS variables. |
+| `@aiur/ticket-detail/view` | Ticket detail dialog | Controller transport, document, conversation, composer and action slots, and CSS variables and parts. |
 
-Kanban, timeline and agent views do not have an export contract yet. The Build
-Order element accepts `view="fit"` to render the review without its wide graph;
+The Build Order element accepts `view="fit"` to render the review without its wide graph;
 this is suitable for narrow containers. Hosts should verify their exact content
 at 390×844 and 1440×900 because ticket titles and host fonts vary.
 

@@ -7,6 +7,9 @@ defmodule Aiur.Config.Schema.BuildQueue do
   @primary_key false
 
   embedded_schema do
+    # @config-reference config-configuration-21 build_queue.project_effort_weight
+    # @config-detail build_queue.project_effort_weight | integer | 1 | Relative project effort weight; must be positive. Stored for future scheduling; it does not yet affect dispatch. |
+    field(:project_effort_weight, :integer, default: 1)
     # @config-reference config-configuration-21 build_queue.set_order
     # credo:disable-for-next-line Credo.Check.Readability.MaxLineLength
     # credo:disable-for-next-line Credo.Check.Readability.MaxLineLength
@@ -63,6 +66,7 @@ defmodule Aiur.Config.Schema.BuildQueue do
     |> cast(
       attrs,
       [
+        :project_effort_weight,
         :set_order,
         :max_active_sets,
         :spill_reserve_slots,
@@ -80,7 +84,8 @@ defmodule Aiur.Config.Schema.BuildQueue do
       empty_values: []
     )
     |> validate_inclusion(:start_trigger, Enum.map(Aiur.StartTrigger.triggers(), &Atom.to_string/1), message: "must be one of: #{Enum.join(Aiur.StartTrigger.triggers(), ", ")}")
-    |> validate_required([:start_trigger, :optimistic_slot_share, :fast_lane_slot_share, :set_order, :spill_reserve_slots])
+    |> validate_required([:start_trigger, :optimistic_slot_share, :fast_lane_slot_share, :set_order, :spill_reserve_slots, :project_effort_weight])
+    |> validate_number(:project_effort_weight, greater_than: 0)
     |> validate_inclusion(:set_order, ["ranked", "none"])
     |> validate_number(:max_active_sets, greater_than_or_equal_to: 1)
     |> validate_number(:spill_reserve_slots, greater_than_or_equal_to: 0)

@@ -1,7 +1,7 @@
 defmodule Aiur.GitHub.TicketIntakeUpdate do
   @moduledoc false
 
-  alias Aiur.GitHub.{Access, AgentMarker, Comments, Issues, TicketIntake, WriteThrough}
+  alias Aiur.GitHub.{Access, AgentMarker, Comments, Issues, TicketIntake, TicketIntakeRequest, WriteThrough}
 
   @spec update(TicketIntake.candidate(), TicketIntake.proposal(), keyword()) :: {:ok, map()} | {:error, term()}
   def update(%{repository: repository, number: number}, proposal, opts) do
@@ -100,7 +100,7 @@ defmodule Aiur.GitHub.TicketIntakeUpdate do
     end
   end
 
-  defp update_content(proposal, nil), do: proposal.title <> "\n\n" <> proposal.body
+  defp update_content(proposal, nil), do: proposal.title <> "\n\n" <> TicketIntakeRequest.body_with_paths(proposal.body, proposal.paths)
   defp update_content(proposal, source_url), do: "[Originating ticket](#{source_url})\n\n" <> update_content(proposal, nil)
 
   defp marker(content), do: "<!-- aiur:ticket-intake-update " <> Base.encode16(:crypto.hash(:sha256, content), case: :lower) <> " -->"

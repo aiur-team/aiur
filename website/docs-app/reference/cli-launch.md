@@ -50,6 +50,8 @@ Background and container runs persist Logger output at `<logs-root>/log/aiur.log
 
 The `MERGE QUEUE` line shows the configured base’s first entry, time since enqueue, and observed GitHub Actions suite states. `actions=none` means GitHub returned zero Actions suites. `actions=unknown` means suite data is unavailable.
 
+`PR CONFLICTS` shows the repository's open and conflicting PR counts from the landing watcher's last observation, plus unknown PR state or mergeability and its age. A missing watcher or observation is unavailable.
+
 When a lease store is configured, it also shows the shared instance roster, with `executor=` and `projects=`; an unpublished value shows `unknown`. Daemon-read sections share a 1.5s bound: slow sections show last good output with `STALE` age, or `unavailable` and exit 1 without a saved result.
 
 `CI WAIT` lists tickets, PRs, recovery state (including `draft_pr`) and failing checks, including tickets without workers. `aiur capabilities` shows `ci=<mode> local_tests=<mode>` ([merge policy](/reference/merge-policy)).

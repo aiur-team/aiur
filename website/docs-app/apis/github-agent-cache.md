@@ -155,3 +155,46 @@ This is a policy boundary: later label edits, exempt labels, or a direct call
 to the real `gh` can bypass creation-time parking. The guard matches the
 configured fixer label case-sensitively; main-watch fixer classification
 matches it case-insensitively.
+
+## Work overlap evidence
+
+Ticket intake reuses the candidate poll’s open-issue snapshot and held GitHub
+issue records across gateway projects. A cached closure is eligible for fourteen
+days after closure, subject to the resource cache’s retention. The live overlap
+index supplies branch paths, PRs, and active gateway attribution.
+
+Intake reads these sources without refreshing them. Automatic filers with a
+fixed reason, including main repairs and recorded flakes, skip the lookup and
+record their reason.
+
+Overlap review uses the existing complete open-issue listing, shared conditional open-PR listing, and the newest recorded merges from the last 14 days. A background scan refreshes this evidence every five minutes. Dispatch reads the local snapshot, and review events reuse it. The reviewer can report unavailable evidence while the source is loading.
+
+Live overlap refreshes about once a minute per GitHub project. It reuses the
+shared open-PR listing and reads pushed Aiur ticket refs with `git ls-remote`.
+
+Each refresh diffs up to eight uncached base and head pairs, prioritizing
+running tickets. A local bare Git cache fetches missing commits in one batch
+and computes paths from each merge base to its pinned head. Path collection
+uses zero GitHub REST compare calls.
+
+With `agent.overlap_hot_paths` configured, dispatch also uses this local scan to
+hold tickets sharing a matching file with a running ticket. It compares file
+references in the first 4,000 characters of ticket descriptions and observed
+paths of their open PRs.
+
+Missing or changed ticket evidence holds until a fresh scan; an incomplete or
+truncated running PR diff also holds admission.
+
+Tickets with no predicted paths can run when the evidence is complete. Intake
+persists supplied `paths` in the ticket body. The scan normally refreshes every
+minute. Running peers reported by the live overlap index are included when that evidence is available;
+without peer evidence, admission can only compare local workers.
+
+Patterns use `*` within one path component and `**` across directories.
+
+The landing watcher reuses its open-PR observations for the `aiur status`
+conflict count; unknown PR state or mergeability is shown separately. No extra
+GitHub read is needed for the count.
+
+Worker notices show a bounded path list. If a commit or its merge base is
+unavailable, path evidence stays pending until a later refresh.
