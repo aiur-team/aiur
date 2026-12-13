@@ -1,3 +1,44 @@
+# External claims share the gateway ownership ref and carry an epoch for fencing.
+cmd_claim() {
+  local verb=claim target="" repo="" ticket="" host="" epoch="" message_id="" action="" json=0 opts
+  case "${1:-}" in list|heartbeat|release|ack|resolve) verb="$1"; shift ;; esac
+  if [ "$verb" != list ]; then
+    target="${1:-}"
+    [[ "$target" =~ ^([A-Za-z0-9._-]+/[A-Za-z0-9._-]+)#([1-9][0-9]{0,9})$ ]] || { echo 'aiur: claim expects owner/repo#number' >&2; return 64; }
+    repo="${BASH_REMATCH[1]}"; ticket="${BASH_REMATCH[2]}"; shift
+  fi
+  while [ "$#" -gt 0 ]; do
+    case "$1" in
+      --host|--message-id) [ "$#" -ge 2 ] || { echo "aiur: $1 requires a value" >&2; return 64; }; if [ "$1" = --host ]; then host="$2"; else message_id="$2"; fi; shift 2 ;;
+      --epoch) [ "$#" -ge 2 ] || { echo 'aiur: --epoch requires a value' >&2; return 64; }; epoch="$2"; shift 2 ;;
+      --action) [ "$#" -ge 2 ] || { echo 'aiur: --action requires a value' >&2; return 64; }; action="$2"; shift 2 ;;
+      --json) json=1; shift ;;
+      *) echo "aiur: unknown claim option: $1" >&2; return 64 ;;
+    esac
+  done
+  if [ "$verb" != list ] || [ -n "$host" ]; then
+    [[ "$host" =~ ^[A-Za-z0-9_-]{1,64}$ ]] || { echo 'aiur: claim requires a valid --host' >&2; return 64; }
+  fi
+  if [ "$verb" = heartbeat ] || [ "$verb" = release ] || [ "$verb" = ack ] || [ "$verb" = resolve ]; then
+    [[ "$epoch" =~ ^[1-9][0-9]{0,9}$ ]] || { echo 'aiur: claim heartbeat, release, ack and resolve require --epoch' >&2; return 64; }
+  elif [ -n "$epoch" ]; then echo 'aiur: --epoch is only valid for heartbeat, release, ack or resolve' >&2; return 64; fi
+  if [ "$verb" = ack ] || [ "$verb" = resolve ]; then [[ "$message_id" =~ ^[1-9][0-9]{0,9}$ ]] || { echo 'aiur: claim ack or resolve requires --message-id' >&2; return 64; }; elif [ -n "$message_id" ]; then echo 'aiur: --message-id is only valid for claim ack or resolve' >&2; return 64; fi
+  if [ "$verb" = resolve ]; then case "$action" in replay|dismiss) ;; *) echo 'aiur: claim resolve requires --action replay or dismiss' >&2; return 64 ;; esac; elif [ -n "$action" ]; then echo 'aiur: --action is only valid for claim resolve' >&2; return 64; fi
+  if [ -n "$repo" ]; then
+    if [ -n "${AIUR_PROJECT:-}" ] && [ "${AIUR_PROJECT,,}" != "${repo,,}" ]; then echo 'aiur: claim repository does not match --project' >&2; return 64; fi
+    AIUR_PROJECT="$repo"
+  fi
+  opts="verb: :$verb"
+  [ -z "$ticket" ] || opts="$opts, ticket: \"$ticket\", repo: \"$repo\""
+  [ -z "$host" ] || opts="$opts, host: \"$host\""
+  [ -z "$epoch" ] || opts="$opts, epoch: $epoch"
+  [ -z "$message_id" ] || opts="$opts, message_id: $message_id"
+  [ -z "$action" ] || opts="$opts, action: :$action"
+  [ "$json" -eq 0 ] || opts="$opts, json: true"
+  aiur_ticket_project_join opts
+  AIUR_CONTROL_COMMAND=claim run_control_rpc "Aiur.AgentControlCLI.claim_ticket([$opts])"
+}
+
 # Durable estimate overrides; every unchecked string crosses RPC as base64.
 cmd_ticket() {
   case "${1:-}" in
@@ -220,7 +261,7 @@ cmd_ticket_consolidate() {
 # `rework <n> --reason <text>`: move a ticket back to agent:rework, keep its PR as is, give the worker a turn.
 cmd_rework() {
   local usage='usage: aiur rework <id> --reason <text> [--key <key>]'
-  local id="${1:-}" reason="" key=""
+  local id="${1:-}" reason="" key="" opts=""
   [[ "$id" =~ ^[1-9][0-9]{0,9}$ ]] || { echo 'aiur: rework expects a positive numeric id' >&2; echo "$usage" >&2; exit 64; }
   shift
   while [ "$#" -gt 0 ]; do
@@ -241,8 +282,10 @@ cmd_rework() {
   # The reason may hold quotes and newlines, so it crosses the RPC as base64.
   export AIUR_CONTROL_RPC_TIMEOUT_SECONDS=70
   # `--key` makes a retry return the first receipt instead of running again.
-  if [ -n "$key" ]; then
-    run_control_rpc "Aiur.AgentControlCLI.rework(\"$id\", Base.decode64!(\"$(encode_control_value "$reason")\"), key: \"$key\")"
+  [ -z "$key" ] || opts="key: \"$key\""
+  aiur_ticket_project_join opts
+  if [ -n "$opts" ]; then
+    run_control_rpc "Aiur.AgentControlCLI.rework(\"$id\", Base.decode64!(\"$(encode_control_value "$reason")\"), $opts)"
   else
     run_control_rpc "Aiur.AgentControlCLI.rework(\"$id\", Base.decode64!(\"$(encode_control_value "$reason")\"))"
   fi

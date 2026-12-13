@@ -83,6 +83,7 @@ test("ticket commands carry an explicit project through the launcher", () => {
       ["resume", ["--project", "o/b", "resume", "12"]],
       ["park", ["park", "12", "--project", "o/b"]],
       ["redispatch", ["redispatch", "12", "--project", "o/b", "--backend", "codex"]],
+      ["rework", ["rework", "12", "--reason", "--project=keep/this", "--project", "o/b"]],
       ["todo", ["--todo", "12", "--project", "o/b", "--only"]],
       ["message", ["--project", "o/b", "message", "12", "--message-id", "note-1", "--project", "keep/this"]],
       ["message_status", ["message", "--project", "o/b", "--status", "4"]],
@@ -96,6 +97,7 @@ test("ticket commands carry an explicit project through the launcher", () => {
       expect(expression).toContain(`project: Base.decode64!("${b64("o/b")}")`);
       if (command === "message") expect(expression).toContain(`Base.decode64!("${b64("--project keep/this")}")`);
       if (command === "ticket_assign") expect(expression).toContain(`reason: Base.decode64!("${b64("--project=keep/this")}")`);
+      if (command === "rework") expect(expression).toContain(`Base.decode64!("${b64("--project=keep/this")}")`);
     }
   });
 }, 30_000);

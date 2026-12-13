@@ -6,12 +6,14 @@
   "paths": [
     "src/lib/aiur/gateway/grants.ex",
     "src/lib/aiur/gateway/protection.ex",
-    "src/lib/aiur/gateway/registry.ex"
+    "src/lib/aiur/gateway/registry.ex",
+    "src/lib/aiur/gateway/snapshot_transport.ex"
   ],
   "facades": [
     "Aiur.Gateway.Grants",
     "Aiur.Gateway.Protection",
-    "Aiur.Gateway.Registry"
+    "Aiur.Gateway.Registry",
+    "Aiur.Gateway.SnapshotTransport"
   ],
   "facade_pending": null,
   "requires": [
@@ -28,7 +30,7 @@
   },
   "prior": [],
   "dependency_kind": "required",
-  "summary": "Parses and checks the per-peer grants in the gateway registry file.",
+  "summary": "Checks gateway registry grants and provides the authenticated peer transport.",
   "status": "core",
   "install": {
     "type": "included"

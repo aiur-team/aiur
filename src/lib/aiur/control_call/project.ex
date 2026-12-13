@@ -31,11 +31,14 @@ defmodule Aiur.ControlCall.Project do
     {[:Aiur, :AgentControlCLI], :pause},
     {[:Aiur, :AgentControlCLI], :resume},
     {[:Aiur, :AgentControlCLI], :redispatch},
+    {[:Aiur, :AgentControlCLI], :rework},
     {[:Aiur, :AgentControlCLI], :todo},
     {[:Aiur, :AgentControlCLI], :message},
     {[:Aiur, :AgentControlCLI], :message_status},
     {[:Aiur, :AgentControlCLI], :ticket_owner},
     {[:Aiur, :AgentControlCLI], :ticket_assign},
+    {[:Aiur, :AgentControlCLI], :claim_ticket},
+    {[:Aiur, :AgentControlCLI], :receive_remote_rework},
     {[:Aiur, :ControlCLI, :TicketIntake], :rpc},
     {[:Aiur, :ControlCLI, :ConfigExplain], :explain}
   ]

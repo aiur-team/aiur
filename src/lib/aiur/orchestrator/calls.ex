@@ -28,7 +28,7 @@ defmodule Aiur.Orchestrator.Calls do
 
   alias Aiur.Orchestrator.OperatorMessages, as: OM
   alias Aiur.Orchestrator.OperatorMessages.Calls, as: MessageCalls
-  alias Aiur.Orchestrator.OperatorMessages.{ExecutorHookClaims, HeldReads, Snapshot}
+  alias Aiur.Orchestrator.OperatorMessages.{ExecutorHookClaims, ExternalRework, HeldReads, Snapshot}
   alias Aiur.Orchestrator.RemoteControlMode, as: RC
 
   @spec handle_call(term(), GenServer.from(), State.t()) :: tuple()
@@ -308,6 +308,24 @@ defmodule Aiur.Orchestrator.Calls do
   def handle_call({:mark_queue_item_consumed, item_id}, _from, state)
       when is_integer(item_id),
       do: OM.mark_queue_item_consumed_call(state, item_id)
+
+  def handle_call({:external_rework_pending, tickets}, _from, state),
+    do: ExternalRework.handle_pending(state, tickets)
+
+  def handle_call({:external_rework_begin_local, ticket, text, message_id, epoch}, _from, state),
+    do: ExternalRework.handle_begin_local(state, ticket, text, message_id, epoch)
+
+  def handle_call({:external_rework_enqueue_owner, ticket, payload}, _from, state),
+    do: ExternalRework.handle_enqueue_owner(state, ticket, payload)
+
+  def handle_call({:external_rework_ack, ticket, id, epoch, generation}, _from, state),
+    do: ExternalRework.handle_ack(state, ticket, id, epoch, generation)
+
+  def handle_call({:external_rework_prepare, ticket, id, epoch, generation, kind}, _from, state),
+    do: ExternalRework.handle_prepare(state, ticket, id, epoch, generation, kind)
+
+  def handle_call({:external_rework_resolve, ticket, id, epoch, action, generation}, _from, state),
+    do: ExternalRework.handle_resolve(state, ticket, id, epoch, action, generation)
 
   def handle_call({:restore_queue_item_pending, item_id}, _from, state)
       when is_integer(item_id),

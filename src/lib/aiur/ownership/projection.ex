@@ -14,8 +14,9 @@ defmodule Aiur.Ownership.Projection do
 
   alias Aiur.GitHub.Labels
   alias Aiur.Orchestrator.TicketTransition
+  alias Aiur.Ownership.ExternalClaims
 
-  @type ref_read :: {:owned, map()} | :unowned | {:unreadable, term()}
+  @type ref_read :: {:owned, map()} | :unowned | :external_released | {:unreadable, term()}
   @type decision ::
           {:project, String.t()}
           | {:relabel, String.t(), [String.t()]}
@@ -55,8 +56,16 @@ defmodule Aiur.Ownership.Projection do
 
   defp decide({:unreadable, _}, _found, _state?, _mine, _self), do: {:ambiguous, :ref_unreadable}
 
+  defp decide(:external_released, found, _state?, mine, _self) do
+    case found -- [mine] do
+      [] -> :unlabelled
+      stale -> {:relabel, mine, stale}
+    end
+  end
+
   defp decide({:owned, r}, found, _state?, mine, self) do
     cond do
+      ExternalClaims.external?(r) -> :foreign
       r.gateway_id == self.gateway_id and r.daemon_key != self.daemon_key -> :foreign
       r.gateway_id == self.gateway_id -> own(found, mine, Map.get(r, :reason))
       found in [[], [slug(Map.get(r, :gateway_label), r.gateway_id)]] -> :foreign

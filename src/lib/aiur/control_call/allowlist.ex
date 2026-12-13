@@ -139,6 +139,19 @@ defmodule Aiur.ControlCall.Allowlist do
     {:ticket_reopen, 1, :tickets, [:keyword], %{id: :positive, state: {:enum, ["todo", "rework"]}, reason: :estimate_reason, by: :estimate_actor, json: :boolean}},
     {:ticket_consolidate, 1, :tickets, [:keyword], %{id: :positive, other: :positive, into: :positive, reason: :estimate_reason, by: :estimate_actor, json: :boolean}},
     {:ticket_owner, 1, :read, [:keyword], %{ticket: {:regex, ~r/^(pr-)?[1-9][0-9]{0,9}$/}, json: :boolean}},
+    {:claim_ticket, 1, :tickets, [:keyword],
+     %{
+       verb: {:enum, [:claim, :heartbeat, :release, :list, :ack, :resolve]},
+       ticket: {:regex, ~r/^[1-9][0-9]{0,9}$/},
+       repo: {:regex, ~r/^[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+$/},
+       host: {:regex, ~r/^[A-Za-z0-9_-]{1,64}$/},
+       epoch: :positive,
+       message_id: :positive,
+       action: {:enum, [:replay, :dismiss]},
+       json: :boolean
+     }},
+    {:receive_remote_rework, 1, :tickets, [:keyword],
+     %{ticket: {:regex, ~r/^[1-9][0-9]{0,9}$/}, epoch: :positive, text: :non_empty_string, key: {:regex, ~r/^[A-Za-z0-9._:-]{1,128}$/}, message_key: {:regex, ~r/^[A-Za-z0-9._:-]{1,128}$/}}},
     {:ticket_assign, 1, &__MODULE__.ticket_assign_category/2, [:keyword],
      %{
        ticket: {:regex, ~r/^(pr-)?[1-9][0-9]{0,9}$/},
