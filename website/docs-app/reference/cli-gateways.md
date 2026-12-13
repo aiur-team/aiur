@@ -36,6 +36,34 @@ Workload is `active` (running agents), `idle`, or `unknown` unless the gateway i
 
 The hello answer contains `gateway_id`, `gateway_label`, `instance_key`, `build`, `tls_fingerprint_sha256` and `enrollment`. When configured, it also contains `capabilities`, a public list of names. [`server.gateway_hello`](./configuration-daemon) turns the endpoint off.
 
+## External ticket claims
+
+External lanes share the GitHub ownership refs used by gateway workers. Set `instance.ownership: github` on every participating daemon before using claims; a daemon with ownership off does not honor them.
+
+The commands need the `tickets` grant.
+
+| Command | Behavior | Example |
+| --- | --- | --- |
+| `aiur claim OWNER/REPO#N --host ID [--json]` | Claims an unowned ticket, or refuses with the owner and heartbeat age. Returns an epoch for this claim. | `aiur claim org/game#123 --host pc` |
+| `aiur claim heartbeat OWNER/REPO#N --host ID --epoch N` | Renews the matching, unexpired claim. | `aiur claim heartbeat org/game#123 --host pc --epoch 1` |
+| `aiur claim release OWNER/REPO#N --host ID --epoch N` | Releases the matching claim. | `aiur claim release org/game#123 --host pc --epoch 1` |
+| `aiur claim list [--host ID] [--json]` | Lists current claims and pending remote rework for the selected project. | `aiur claim list --host pc --project org/game` |
+| `aiur claim ack OWNER/REPO#N --host ID --epoch N --message-id N` | Acknowledges one queued rework message for the current owner. | `aiur claim ack org/game#123 --host pc --epoch 1 --message-id 2` |
+
+Use a distinct host ID for each concurrent external lane. A second claim is refused even when it uses the same ID. The epoch distinguishes a new claim from an earlier claim by the same host; retain it for heartbeats, releases and acknowledgements.
+
+The lease lasts 30 minutes. External lanes must send heartbeats and stop work before the lease expires if a renewal cannot be confirmed; the daemon cannot stop an external process. Expired external claims are released during an ownership refresh or reclaimed by a new claimant, with an alert.
+
+For a ticket owned by a registered gateway, `aiur rework` queues its reason durably on the receiving daemon even while dispatch is paused. Ownership refresh forwards it to the owner, which pins and queues the reason before writing rework. The peer token needs the `tickets` grant.
+
+The registry entry must point to the owning daemon, including when two daemons share a gateway ID. If no entry reaches that daemon, the request remains queued. When the old claim expires or is released, a daemon holding an undelivered request can claim the ticket and queue the reason locally.
+
+A standalone external lane reads `claim list --host ID` from the daemon that received rework, stops any old turn, then acknowledges the ID before starting rework. Acknowledgement writes the rework state. It is tied to the current epoch, so a new owner can recover a message after a transfer.
+
+Delivery retries after interruptions. If a daemon crashes after a worker consumed a reason but before its receipt was recorded, that reason can be delivered again. The source retains up to 4,096 acknowledged remote rework receipts for open tickets; reaching that limit blocks new remote rework until tickets close.
+
+With a local owner and dispatch paused, rework stays in the local worker queue until dispatch resumes. A failed ownership read refuses rework instead of selecting a host by guess.
+
 ## Reconciled repository state
 
 `aiur --gateway all status`, `aiur --gateway all agents`, and `aiur --gateway all commands` read a single view from the local daemon. Add `--json` to any of them for the same versioned envelope with gateway observations and repository rows.

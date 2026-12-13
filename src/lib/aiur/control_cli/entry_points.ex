@@ -12,7 +12,9 @@ defmodule Aiur.ControlCLI.EntryPoints do
   alias Aiur.GitHubUsageCLI
   alias Aiur.Orchestrator.StatusReport
   alias Aiur.Ownership.CLI, as: OwnershipCLI
+  alias Aiur.Ownership.ExternalClaimsCLI
   alias Aiur.Ownership.MigrateCLI
+  alias Aiur.Ownership.RemoteRework
   alias Aiur.UnitsCLI
   alias Aiur.Workspace.Ownership
   alias Aiur.Workspace.Ownership.HoldStatus
@@ -143,6 +145,24 @@ defmodule Aiur.ControlCLI.EntryPoints do
 
   @spec ticket_assign(keyword()) :: :ok
   def ticket_assign(opts), do: guarded("ticket assign", fn -> opts |> Keyword.put(:error_fun, &control_error/1) |> OwnershipCLI.assign() |> exit_marker() end)
+
+  @spec claim_ticket(keyword()) :: :ok
+  def claim_ticket(opts), do: guarded("claim", fn -> opts |> Keyword.put(:error_fun, &control_error/1) |> ExternalClaimsCLI.run() |> exit_marker() end)
+
+  @spec receive_remote_rework(keyword()) :: :ok
+  def receive_remote_rework(opts) do
+    guarded("remote rework", fn ->
+      case RemoteRework.receive_message(opts) do
+        {:ok, id} ->
+          IO.puts("queued rework request #{id}")
+          exit_marker(0)
+
+        {:error, reason} ->
+          control_error("aiur: remote rework refused: #{inspect(reason)}")
+          exit_marker(75)
+      end
+    end)
+  end
 
   @spec ownership_migrate(keyword()) :: :ok
   def ownership_migrate(opts), do: guarded("ownership migrate", fn -> opts |> Keyword.put(:error_fun, &control_error/1) |> MigrateCLI.run() |> exit_marker() end)

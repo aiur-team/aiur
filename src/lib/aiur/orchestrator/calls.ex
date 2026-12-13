@@ -28,7 +28,7 @@ defmodule Aiur.Orchestrator.Calls do
 
   alias Aiur.Orchestrator.OperatorMessages, as: OM
   alias Aiur.Orchestrator.OperatorMessages.Calls, as: MessageCalls
-  alias Aiur.Orchestrator.OperatorMessages.{ExecutorHookClaims, HeldReads, Snapshot}
+  alias Aiur.Orchestrator.OperatorMessages.{ExecutorHookClaims, ExternalRework, HeldReads, Snapshot}
   alias Aiur.Orchestrator.RemoteControlMode, as: RC
 
   @spec handle_call(term(), GenServer.from(), State.t()) :: tuple()
@@ -308,6 +308,15 @@ defmodule Aiur.Orchestrator.Calls do
   def handle_call({:mark_queue_item_consumed, item_id}, _from, state)
       when is_integer(item_id),
       do: OM.mark_queue_item_consumed_call(state, item_id)
+
+  def handle_call({:external_rework_pending, tickets}, _from, state),
+    do: ExternalRework.handle_pending(state, tickets)
+
+  def handle_call({:external_rework_ack, ticket, id, epoch}, _from, state),
+    do: ExternalRework.handle_ack(state, ticket, id, epoch)
+
+  def handle_call({:external_rework_prune_closed, open, listed_from_ms}, _from, state),
+    do: ExternalRework.handle_prune_closed(state, open, listed_from_ms)
 
   def handle_call({:restore_queue_item_pending, item_id}, _from, state)
       when is_integer(item_id),

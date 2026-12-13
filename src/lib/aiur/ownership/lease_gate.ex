@@ -18,7 +18,7 @@ defmodule Aiur.Ownership.LeaseGate do
   alias Aiur.Orchestrator.DispatchPolicy
   alias Aiur.Orchestrator.DispatchPolicy.IssueStates
   alias Aiur.Orchestrator.TicketTransition
-  alias Aiur.Ownership.{Fence, GitHubRef, Lease, Projection, Record}
+  alias Aiur.Ownership.{ExternalClaims, Fence, GitHubRef, Lease, Projection, Record}
 
   @doc """
   Compatibility alias, kept for one release after #8625: a ticket carrying another lifecycle
@@ -56,6 +56,7 @@ defmodule Aiur.Ownership.LeaseGate do
     case reclaim.(repo, ticket, observed, claimant, opts) do
       {:won, record} = won ->
         Logger.info("Reclaimed ##{ticket} in #{repo} from #{previous.gateway_label} (lease expired #{previous.lease_expires_at}); epoch #{record.epoch}")
+        if ExternalClaims.external?(previous), do: ExternalClaims.alert_expired(previous, opts)
         take_over_labels(issue, previous, self, opts)
         won
 

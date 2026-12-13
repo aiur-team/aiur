@@ -11,7 +11,7 @@ defmodule Aiur.Orchestrator.OperatorMessages.Enqueue do
   alias Aiur.AgentQueueStore.TargetIndex
   alias Aiur.Listener.{Effective, Scheduler}
   alias Aiur.Orchestrator.{AutoSubscriptions, CommentWake, LifecycleFence, ListenerModes, OverrideRecovery, PauseGuard, PauseResume, State, TicketTransition}
-  alias Aiur.Orchestrator.OperatorMessages.{Capabilities, CommandWake, CorrelatedEnqueue, DeliveryPolicy, EnqueueNextWorker, Unread}
+  alias Aiur.Orchestrator.OperatorMessages.{Capabilities, CommandWake, CorrelatedEnqueue, DeliveryPolicy, EnqueueNextWorker}
 
   @doc false
   @spec payload_key(map(), term()) :: String.t() | nil
@@ -106,6 +106,7 @@ defmodule Aiur.Orchestrator.OperatorMessages.Enqueue do
       delivery_mode: Map.get(payload, :delivery_mode),
       queue_when_full: Map.get(payload, :queue_when_full) == true,
       defer_parked_wake: Map.get(payload, :defer_parked_wake) == true,
+      capacity_exempt_external_rework_id: Map.get(payload, :capacity_exempt_external_rework_id),
       mode: mode
     }
 
@@ -385,16 +386,16 @@ defmodule Aiur.Orchestrator.OperatorMessages.Enqueue do
   defp finish_operator_enqueue(state, running_entry, attrs, %{mode: :plain} = request) do
     case enqueue_plain(state.queue_store, attrs, request) do
       {:ok, queue_store, item, :accepted} ->
-        Unread.broadcast_change(state.queue_store, queue_store, item.target_issue_identifier)
-        record_operator_queued_evidence(item)
-        queue_store = Scheduler.notify_enqueued(%{state | queue_store: queue_store}, running_entry, item)
+        {result, next_state} =
+          CorrelatedEnqueue.finish(state, running_entry, queue_store, item, :accepted,
+            record_evidence: &record_operator_queued_evidence/1,
+            notify_enqueued: &Scheduler.notify_enqueued/3,
+            replace_completed_runner: fn current, entry, delivery -> maybe_replace_completed_runner(current, entry, delivery) end,
+            protect_item: fn current, queued, _status -> LifecycleFence.protect_queued_item(current, queued.target_issue_identifier, queued) end
+          )
 
-        next_state =
-          %{state | queue_store: queue_store}
-          |> maybe_replace_completed_runner(running_entry, item.delivery)
-          |> LifecycleFence.protect_queued_item(item.target_issue_identifier, item)
-
-        {{:ok, item.id}, next_state}
+        reply = if match?({:ok, _}, result), do: {:ok, item.id}, else: result
+        {reply, next_state}
 
       {:ok, queue_store, item, :duplicate} ->
         {{:ok, item.id}, %{state | queue_store: queue_store}}

@@ -155,6 +155,8 @@ The ticket ownership refs (`refs/aiur/owners/<ticket>`) add two callers:
 - `ownership_ref_write`: the git object REST calls and the `updateRefs` compare-and-set. A write refused with a GraphQL `errors` result or a 422 while the ref is unchanged is retried up to three times, each costing one re-read and one `updateRefs`.
 - Lease heartbeats use both callers: one read and one write (three git object calls plus `updateRefs`) per running ticket every 15 minutes, made only when half of the 30-minute lease is left. The per-minute renewal check itself makes no GitHub call.
 - Automatic gateway placement uses the same ownership write caller to assign an absent or released ref with the already observed before-OID.
+- External claims, heartbeats, releases and expiry sweeps use the same ownership callers. Listing claims uses the ownership-ref listing; each expired claim released by a sweep also needs an uncached read and a compare-and-set write.
+- A gateway receiving forwarded rework reads the ticket ownership ref before accepting it. Forwarding itself uses the registered gateway control connection.
 - Neither caller is a leader-fenced repo-global write.
 
 Below the ranking, one reconciliation line per budget compares the sum of the

@@ -74,6 +74,43 @@ defmodule Aiur.AgentControlCLI.ReworkTest do
     assert output =~ "__AIUR_CONTROL_EXIT__:1"
   end
 
+  test "paused dispatch leaves the reason in the durable queue" do
+    parent = self()
+    {output, _calls} = run("327", "redo", send: fn _, _, opts -> send(parent, {:options, opts}) && {:ok, 12} end, resume: fn _ -> {:error, :globally_paused} end)
+
+    assert_received {:options, opts}
+    assert opts[:persist_across_restart?]
+    assert opts[:delivery_mode] == :non_interrupting
+    assert output =~ "dispatch is paused; rework for 327 remains in the durable queue"
+    assert output =~ "__AIUR_CONTROL_EXIT__:0"
+  end
+
+  test "rework for a remote owner is queued for that host without resuming locally" do
+    owner = %{gateway_label: "pc", epoch: 4}
+    {output, calls} = run("327", "redo", owner: fn _ -> {:remote, owner} end)
+
+    assert [{:send, "external-rework:327", text}] = calls
+    assert text =~ "redo"
+    assert output =~ "rework queued for owning host pc (epoch 4, request"
+    assert output =~ "__AIUR_CONTROL_EXIT__:0"
+  end
+
+  test "unknown ownership refuses rework before queuing or relabelling" do
+    {output, calls} = run("327", "redo", owner: fn _ -> {:error, :unavailable} end)
+    assert calls == []
+    assert output =~ "could not determine the owning host"
+    assert output =~ "__AIUR_CONTROL_EXIT__:1"
+  end
+
+  test "a remote queue failure does not change the ticket state" do
+    owner = %{gateway_label: "pc", epoch: 4}
+    {output, calls} = run("327", "redo", owner: fn _ -> {:remote, owner} end, send: fn _, _, _ -> {:error, :queue_full} end)
+
+    assert [{:send, "external-rework:327", _}] = calls
+    assert output =~ "could not queue the reason for its owning host (:queue_full)"
+    assert output =~ "__AIUR_CONTROL_EXIT__:1"
+  end
+
   test "a failed label write stops before resuming the worker" do
     {output, calls} = run("327", "redo", state: fn _, _, _ -> {:error, :github_down} end)
 
@@ -170,6 +207,7 @@ defmodule Aiur.AgentControlCLI.ReworkTest do
     record = fn call -> send(parent, {:call, call}) end
 
     defaults = [
+      owner: fn _id -> :local end,
       pin: fn _id -> :ok end,
       send: fn _id, _text, _opts -> {:ok, 12} end,
       state: fn _id, _state, _opts -> :ok end,
@@ -181,6 +219,7 @@ defmodule Aiur.AgentControlCLI.ReworkTest do
     deps = [
       key: overrides[:key],
       identifier: & &1,
+      owner: fn id -> funs[:owner].(id) end,
       pin: fn id -> record.({:pin, id}) && funs[:pin].(id) end,
       send: fn id, text, opts -> record.({:send, id, text}) && funs[:send].(id, text, opts) end,
       state: fn id, state, opts -> record.({:state, id, state, opts}) && funs[:state].(id, state, opts) end,

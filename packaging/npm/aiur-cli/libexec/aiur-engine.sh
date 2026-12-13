@@ -107,7 +107,7 @@ Usage: aiur [--interactive] [--no-dashboard] [--executor] [--pause] [--max-agent
        aiur history export|label-writes ...  local history export or optional paced classification labels
        aiur ticket estimate <id> [<hours> | --clear] [--reason <text>] [--by <who>] [--json] | reopen <id> --reason <text> [--state todo|rework] [--json]
        aiur ticket owner <id> [--json]  show ownership; find|create|update <request.json|-> reviews ticket intake
-       aiur ownership migrate --map <prefix>=<gateway> [--map ...] [--apply] [--json]  claim tickets from state labels
+       aiur ownership migrate --map <prefix>=<gateway> [--apply] [--json] | claim <owner/repo#n>|list|heartbeat|release [options]
        aiur ticket assign <id> --to <gateway> --reason <text> [--force] [--as <id>] [--json]  transfer ownership
        aiur blocker confirm|dismiss <ticket> <blocker>  hold a ticket on a worker-declared blocker, or keep it advisory
        aiur lane set <lane> <ids...> [--as <who>] [--source cli|backfill-agent] [--json]
@@ -351,7 +351,7 @@ aiur_engine_main() {
       shift
       cmd_queue "$@"
       ;;
-    ticket) shift; cmd_ticket "$@" ;;
+    ticket | claim) shift; if [ "$cmd" = claim ]; then cmd_claim "$@"; else cmd_ticket "$@"; fi ;;
     blocker) shift; cmd_blocker "$@" ;;
     ownership) shift; cmd_ownership "$@" ;;
     lane) shift; cmd_lane "$@" ;;

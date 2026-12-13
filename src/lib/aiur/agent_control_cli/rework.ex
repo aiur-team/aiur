@@ -15,7 +15,9 @@ defmodule Aiur.AgentControlCLI.Rework do
   import Aiur.Orchestrator.ControlCLI.Output, only: [canonical_identifier: 1, target_matches?: 2]
 
   alias Aiur.ControlCall.KeyedReceipt
+  alias Aiur.Orchestrator.OperatorMessages.ExternalRework
   alias Aiur.Orchestrator.{OverrideRecovery, PauseResume, TicketTransition}
+  alias Aiur.Ownership.ReworkRoute
 
   @spec rework(String.t(), String.t()) :: :ok
   def rework(issue, reason), do: rework(issue, reason, [])
@@ -68,19 +70,54 @@ defmodule Aiur.AgentControlCLI.Rework do
 
   defp run(issue, reason, deps) do
     id = Keyword.get(deps, :identifier, &resolve_identifier/1).(issue)
-    Keyword.get(deps, :pin, &pin/1).(id)
+
+    case Keyword.get(deps, :owner, &ReworkRoute.owner/1).(id) do
+      {:error, why} -> fail(issue, "could not determine the owning host (#{inspect(why)})")
+      owner -> run_for_owner(issue, id, reason, Keyword.put(deps, :owner_route, owner))
+    end
+  end
+
+  defp run_for_owner(issue, id, reason, deps) do
+    if match?({:remote, _}, deps[:owner_route]) and byte_size(message(reason)) > 40_000 do
+      fail(issue, "the reason is too large to forward to the owning host")
+    else
+      enqueue_for_owner(issue, id, reason, deps)
+    end
+  end
+
+  defp enqueue_for_owner(issue, id, reason, deps) do
+    if not match?({:remote, _}, deps[:owner_route]), do: Keyword.get(deps, :pin, &pin/1).(id)
 
     # Queue on a parked worker before starting its claim; resume runs after the rework label is written.
-    send_opts = [queue_when_full: true, defer_parked_wake: true] ++ if(is_binary(deps[:key]), do: [message_id: "rework:" <> deps[:key]], else: [])
-    send = fn -> Keyword.get(deps, :send, &Aiur.AgentChat.send/3).(id, message(reason), send_opts) end
+    message_id = if is_binary(deps[:key]), do: "rework:" <> deps[:key], else: "rework:" <> Base.url_encode64(:crypto.strong_rand_bytes(16), padding: false)
+    send_opts = [queue_when_full: true, defer_parked_wake: true, delivery_mode: :non_interrupting, persist_across_restart?: true, actor: "rework", message_id: message_id]
+
+    target = if match?({:remote, _}, deps[:owner_route]), do: ExternalRework.target(id), else: id
+    send = fn -> Keyword.get(deps, :send, &Aiur.AgentChat.send/3).(target, message(reason), send_opts) end
     write_state = fn -> Keyword.get(deps, :state, &TicketTransition.write_state/3).(id, "rework", writer: :executor_rework) end
 
-    with {:send, {:ok, request}} <- {:send, send.()},
-         {:state, :ok} <- {:state, write_state.()} do
-      queued(issue, id, request, deps)
+    if match?({:remote, _}, deps[:owner_route]) do
+      queue_remote(issue, send, deps)
     else
-      {:send, {:error, reason}} -> retry_after_label(issue, id, reason, send, write_state, deps)
-      {:state, {:error, reason}} -> fail(issue, "could not write agent:rework (#{inspect(reason)})")
+      with {:send, {:ok, request}} <- {:send, send.()},
+           {:state, :ok} <- {:state, write_state.()} do
+        queued(issue, id, request, deps)
+      else
+        {:send, {:error, reason}} -> retry_after_label(issue, id, reason, send, write_state, deps)
+        {:state, {:error, reason}} -> fail(issue, "could not write agent:rework (#{inspect(reason)})")
+      end
+    end
+  end
+
+  defp queue_remote(issue, send, deps) do
+    case send.() do
+      {:ok, request} ->
+        {:remote, record} = deps[:owner_route]
+        IO.puts("aiur: rework queued for owning host #{record.gateway_label} (epoch #{record.epoch}, request #{request_id(request)})")
+        {0, request_id(request)}
+
+      {:error, reason} ->
+        fail(issue, "could not queue the reason for its owning host (#{inspect(reason)})")
     end
   end
 
@@ -102,7 +139,18 @@ defmodule Aiur.AgentControlCLI.Rework do
 
   defp queued(issue, id, request, deps) do
     IO.puts("aiur: ticket #{issue} is in agent:rework; its PR is unchanged and the reason is queued for the worker (request #{request_id(request)})")
-    {report_turn(issue, Keyword.get(deps, :resume, &PauseResume.resume_agent/1).(id)), request_id(request)}
+
+    code =
+      case deps[:owner_route] do
+        {:remote, record} ->
+          IO.puts("aiur: rework queued for owning host #{record.gateway_label} (epoch #{record.epoch})")
+          0
+
+        _ ->
+          report_turn(issue, Keyword.get(deps, :resume, &PauseResume.resume_agent/1).(id))
+      end
+
+    {code, request_id(request)}
   end
 
   defp request_id(request) when is_integer(request), do: request
@@ -126,6 +174,11 @@ defmodule Aiur.AgentControlCLI.Rework do
 
   defp report_turn(issue, {:ok, _resumed}) do
     IO.puts("aiur: resumed worker for #{issue}")
+    0
+  end
+
+  defp report_turn(issue, {:error, :globally_paused}) do
+    IO.puts("aiur: dispatch is paused; rework for #{issue} remains in the durable queue")
     0
   end
 

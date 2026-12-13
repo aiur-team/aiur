@@ -64,6 +64,10 @@ defmodule Aiur.AgentControlCLI do
   defdelegate ticket_consolidate(opts), to: Aiur.ControlCLI.EntryPoints
   defdelegate ticket_owner(opts), to: Aiur.ControlCLI.EntryPoints
   defdelegate ticket_assign(opts), to: Aiur.ControlCLI.EntryPoints
+  @spec claim_ticket(keyword()) :: :ok
+  defdelegate claim_ticket(opts), to: Aiur.ControlCLI.EntryPoints
+  @spec receive_remote_rework(keyword()) :: :ok
+  defdelegate receive_remote_rework(opts), to: Aiur.ControlCLI.EntryPoints
   defdelegate ownership_migrate(opts), to: Aiur.ControlCLI.EntryPoints
   defdelegate queue(opts \\ []), to: Aiur.ControlCLI.EntryPoints
   defdelegate analytics(opts \\ []), to: Aiur.ControlCLI.EntryPoints

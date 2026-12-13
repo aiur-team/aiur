@@ -31,6 +31,39 @@ defmodule Aiur.Gateway.SnapshotTransport do
     end
   end
 
+  @doc "Sends an allowlisted control expression to a pinned gateway."
+  @spec control(map(), String.t(), keyword()) :: :ok | {:error, term()}
+  def control(entry, expression, opts \\ []) do
+    timeout = Keyword.get(opts, :timeout_ms, 5_000)
+    request = Keyword.get(opts, :request_fun, &Req.post/2)
+    body = %{contract: "aiur.control.call", contract_version: 1, expression: expression, max_scope: "write", timeout_ms: timeout}
+
+    with id when is_binary(id) and id != "" <- entry["gateway_id"],
+         {:ok, url} <- url(entry["url"]),
+         true <- is_nil(entry["tls_pin_sha256"]) or String.starts_with?(url, "https://"),
+         {:ok, token} <- token(entry),
+         {:ok, options} <- options(entry, token, nil, timeout),
+         {:ok, response} <- request.(url <> "/api/v1/control", Keyword.put(options, :json, body)),
+         :ok <- control_result(response, id) do
+      :ok
+    else
+      {:error, reason} -> {:error, reason}
+      _ -> {:error, :gateway_unavailable}
+    end
+  end
+
+  defp control_result(%{status: 200, body: {_size, chunks}}, id) do
+    with {:ok, %{"contract" => "aiur.control.result", "contract_version" => 1, "gateway_id" => ^id, "output" => output}} when is_binary(output) <-
+           chunks |> Enum.reverse() |> IO.iodata_to_binary() |> Jason.decode(),
+         true <- Regex.match?(~r/(?:\A|\n)__AIUR_CONTROL_EXIT__:0\s*\z/, output) do
+      :ok
+    else
+      _ -> {:error, :control_refused}
+    end
+  end
+
+  defp control_result(_response, _id), do: {:error, :control_refused}
+
   defp url(raw) when is_binary(raw) do
     with {:ok, %URI{host: host, path: path, userinfo: nil, query: nil, fragment: nil} = uri} when is_binary(host) and path in [nil, "", "/"] <- URI.new(raw),
          true <- uri.scheme == "https" or (uri.scheme == "http" and loopback?(host)) do

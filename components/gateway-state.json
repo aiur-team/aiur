@@ -8,8 +8,7 @@
     "src/lib/aiur/gateway/reconciled_view.ex",
     "src/lib/aiur/gateway/repo_snapshot.ex",
     "src/lib/aiur/gateway/snapshot_cache.ex",
-    "src/lib/aiur/gateway/snapshot_cli.ex",
-    "src/lib/aiur/gateway/snapshot_transport.ex"
+    "src/lib/aiur/gateway/snapshot_cli.ex"
   ],
   "facades": [
     "Aiur.Gateway.ReconciledView",

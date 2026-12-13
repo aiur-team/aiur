@@ -29,3 +29,11 @@ test("rework refuses a missing reason, a bad id and unknown options before any R
     assert.equal(result.stdout, "");
   }
 });
+
+test("rework selects the project without treating the reason as a project flag", () => {
+  const script = 'source "$1"; run_control_rpc() { printf "%s\\n" "$1"; }; AIUR_FLAGS_CONSUMED=0; aiur_project_args rework 327 --reason --project=keep/this --project o/b; cmd_rework "${AIUR_ARGS[@]:1}"';
+  const result = spawnSync("bash", ["-c", script, "rework-test", engine], { encoding: "utf8", cwd: "/" });
+  assert.equal(result.status, 0);
+  assert.match(result.stdout, new RegExp(`Base.decode64!\\("${Buffer.from("--project=keep/this").toString("base64")}"\\)`));
+  assert.match(result.stdout, new RegExp(`project: Base.decode64!\\("${Buffer.from("o/b").toString("base64")}"\\)`));
+});
