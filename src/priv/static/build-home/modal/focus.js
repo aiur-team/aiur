@@ -10,7 +10,7 @@ export function trap(event, modal) {
   } else if (!event.shiftKey && active === last) { event.preventDefault(); first.focus(); }
 }
 export function restorable(el) {
-  return el instanceof HTMLElement && el.isConnected && el !== document.body && el !== document.documentElement &&
+  return (el instanceof HTMLElement || el instanceof SVGElement) && el.isConnected && el !== document.body && el !== document.documentElement &&
     !el.hasAttribute('disabled') && el.getAttribute('aria-disabled') !== 'true';
 }
 export function restore(origin, id) {

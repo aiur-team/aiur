@@ -10,7 +10,7 @@ defmodule Aiur.OverlapReviewer.LiveCapture do
   @path_refresh_limit 8
   @changed_path_limit 300
 
-  @spec read(map(), integer()) :: {[map()], [map()], map(), map()}
+  @spec read(map(), integer()) :: {[map()], [map()], map(), map(), [map()]}
   def read(cache, now) do
     with "github" <- Config.tracker_kind(),
          {:ok, {owner, name}} <- Access.parse_repo(),
@@ -24,9 +24,9 @@ defmodule Aiur.OverlapReviewer.LiveCapture do
       git_dir = Path.join(RepoBase.repo_path(repo), "overlap.git")
       {rows, cache} = paths(candidates, cache, running, now, &LiveGitPaths.read(&1, git_dir, remote, token))
       plans = plan_rows(repo, rows, running)
-      {Enum.map(rows ++ plans, &describe(&1, issues, running, now)), manifest(repo), running, cache}
+      {Enum.map(rows ++ plans, &describe(&1, issues, running, now)), manifest(repo), running, cache, Map.values(issues)}
     else
-      _ -> {[], [], %{}, cache}
+      _ -> {[], [], %{}, cache, []}
     end
   end
 
@@ -88,7 +88,9 @@ defmodule Aiur.OverlapReviewer.LiveCapture do
     end
   end
 
-  defp paths(rows, previous, running, now, read_paths) do
+  @doc false
+  @spec paths([map()], map(), map(), integer(), ([map()] -> map())) :: {[map()], map()}
+  def paths(rows, previous, running, now, read_paths) do
     keys = Enum.map(rows, &path_key/1)
     cache = previous |> Map.take(keys) |> Map.reject(fn {_key, value} -> retry?(value, now) end)
 
@@ -107,21 +109,33 @@ defmodule Aiur.OverlapReviewer.LiveCapture do
 
         value =
           case Map.fetch(found, key) do
-            {:ok, paths} -> {:paths, paths |> Stream.filter(&safe_path?/1) |> Enum.take(@changed_path_limit)}
-            :error -> {:retry_at, now + 300_000}
+            {:ok, paths} ->
+              safe = Enum.filter(paths, &safe_path?/1)
+              {:paths, Enum.take(safe, @changed_path_limit), length(safe) == length(paths) and length(safe) <= @changed_path_limit}
+
+            :error ->
+              {:retry_at, now + 300_000}
           end
 
         Map.put(acc, key, value)
       end)
 
-    {Enum.map(rows, &Map.put(&1, :paths, cached_paths(cache[path_key(&1)]))), cache}
+    rows =
+      Enum.map(rows, fn row ->
+        value = cache[path_key(row)]
+        row |> Map.put(:paths, cached_paths(value)) |> Map.put(:paths_complete, complete_paths?(value))
+      end)
+
+    {rows, cache}
   end
 
   defp retry?({:retry_at, at}, now), do: at <= now
   defp retry?(_value, _now), do: false
 
-  defp cached_paths({:paths, paths}), do: paths
+  defp cached_paths({:paths, paths, _complete}), do: paths
   defp cached_paths(_value), do: []
+  defp complete_paths?({:paths, _paths, true}), do: true
+  defp complete_paths?(_value), do: false
 
   defp plan_rows(repo, rows, running) do
     represented = rows |> Enum.flat_map(& &1.tickets) |> MapSet.new()

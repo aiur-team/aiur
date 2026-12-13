@@ -26,6 +26,8 @@ defmodule Aiur.Orchestrator.WaitingReason.Dispatch do
     no_agent_work_state: {:needs_person, "Planner", "Move the ticket to a dispatchable state"},
     terminal_state: {:needs_person, "Planner", "Reopen and queue the ticket"},
     dependency: {:dependency, "Blocker ticket", "The blocker reaches its configured start trigger"},
+    overlap_hot_path: {:dependency, "Running ticket", "The overlapping worker finishes or stops"},
+    overlap_unavailable: {:retry_backoff, "Dispatcher", "Refresh ticket and pull-request path evidence"},
     build_queue_hold: {:operator_hold, "Build queue", "The build queue promotes the ticket"},
     blocked_on_decision: {:decision, "Command recipient", "Answer, dismiss, or expire the blocking Command"},
     decision_store_unavailable: {:decision, "Dispatcher", @store_release},

@@ -48,6 +48,7 @@ defmodule Aiur.Regression.ProgressRendererBoundaryTest do
     "aiur_web/api/usage_progress.ex",
     "aiur_web/build_order/planning_source.ex",
     "aiur_web/build/now_rows.ex",
+    "aiur_web/build/queue_order.ex",
     "aiur_web/components/operator_control_center/build_order_grid_model.ex",
     "aiur_web/streamdeck/deck/build_order.ex"
   ]
@@ -59,6 +60,7 @@ defmodule Aiur.Regression.ProgressRendererBoundaryTest do
     "aiur/voice_conversation/briefing_source.ex" => ["ProgressRenderer.terminal("],
     "aiur_web/api/usage_progress.ex" => ["ProgressRenderer.json("],
     "aiur_web/build/now_rows.ex" => ["ProgressRenderer.json("],
+    "aiur_web/build/queue_order.ex" => ["ProgressRenderer.json("],
     "aiur/build_orders_cli.ex" => [
       "ProgressRenderer.terminal(",
       "ProgressRenderer.terminal(",

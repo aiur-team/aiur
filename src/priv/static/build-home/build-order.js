@@ -14,6 +14,8 @@
 import { S, ctx, fx, onReset } from './state.js';
 import { $ } from './dom.js';
 import { buildOrderViewport } from './render.js';
+import { markBuildOrderTickets } from './build-order-selection.js';
+import { openById } from './modal/frame.js';
 
 const SOURCE = '/api/v1/build-order';
 const MODULE_URL = '/aiur-build-order/index.js';
@@ -95,6 +97,39 @@ function unavailable(host, text) {
   host.appendChild(note);
 }
 
+function hostTicket(ticket, document_) {
+  if (!ticket || !document_.repository) return null;
+  const repo = 'https://github.com/' + document_.repository.toLowerCase();
+  const boardRepo = ctx.snap?.repo?.url?.toLowerCase().replace(/\/$/, '');
+  if (boardRepo && boardRepo !== repo) return null;
+  if (Number.isSafeInteger(ticket.number) && ticket.url?.toLowerCase() === repo + '/issues/' + ticket.number) {
+    return { id: String(ticket.number), title: ticket.title };
+  }
+  const key = document_.build_order_id?.split(':').at(-1);
+  const id = `pack:${key}/${ticket.id}`;
+  return Object.hasOwn(ctx.D?.byId ?? {}, id) ? { id, title: ticket.title } : null;
+}
+
+function wireTicketSelection(node) {
+  function select(event) {
+    if (event.type === 'keydown' && event.key !== 'Enter' && event.key !== ' ') return;
+    const box = event.target.closest?.('[data-activity-graph-id]');
+    if (!box) return;
+    const ticket = document_?.tickets.find(t => t.id === box.dataset.ticket);
+    const identity = hostTicket(ticket, document_);
+    if (!identity) return;
+    event.preventDefault();
+    void openById(identity.id, { origin: box });
+  }
+  listeners.push(ctx.life.on(node, 'click', select), ctx.life.on(node, 'keydown', select));
+}
+
+function decorateSelection(node) {
+  if (!document_) return;
+  const tickets = new Map(document_.tickets.map(ticket => [ticket.id, ticket]));
+  markBuildOrderTickets(node, id => hostTicket(tickets.get(id), document_));
+}
+
 function mount(host, next) {
   clearMount();
   mounting = next;
@@ -111,12 +146,14 @@ function mount(host, next) {
       document_ = event.detail?.document ?? null;
       failure = null;
       writeStatus(host);
+      decorateSelection(node);
     }));
     listeners.push(ctx.life.on(node, 'aiur-build-order:error', event => {
       document_ = null;
       failure = event.detail?.error?.code ?? 'error';
       writeStatus(host);
     }));
+    wireTicketSelection(node);
     host.appendChild(node);
     element = node;
     mounting = null;
@@ -144,6 +181,7 @@ export function mountBuildOrder() {
     mountedEpoch = ctx.proto.epoch;
     if (element.isConnected) element.load?.();
   }
+  decorateSelection(element);
   writeStatus(host);
 }
 

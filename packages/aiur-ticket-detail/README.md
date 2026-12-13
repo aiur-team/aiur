@@ -1,9 +1,33 @@
 # @aiur/ticket-detail
 
-Headless state and transport for embedding an Aiur ticket's detail (summary,
-status, media and timeline) in a host app. The package ships no visible view
-yet: the default view will be built from a Claude Design export on
-`aiur-style` shared components. Until then the host renders `state.detail`.
+State, transport and a host-themed dialog for embedding an Aiur ticket's
+summary, status, media and timeline.
+
+```js
+import { TicketDetailController, ticketDetailHttpAdapters } from '@aiur/ticket-detail';
+import { mountTicketDetail } from '@aiur/ticket-detail/view';
+import '@aiur/ticket-detail/view.css';
+
+const controller = new TicketDetailController(
+  ticketDetailHttpAdapters({ baseUrl, token, identifier }),
+);
+const detail = mountTicketDetail(document.querySelector('#ticket-detail'), {
+  controller, baseUrl, origin,
+  slots: { conversation, composer },
+});
+```
+
+Use `planning: { title, text }` for an authorized unfiled member. The planning
+dialog opens its read-only document with no ticket read. For a tracked member,
+the host supplies the ticket grant and any `document`, `conversation`,
+`composer` or `actions` DOM slots. `allowOperatorActions: true` exposes the
+actions slot after the host has checked the viewer's capability.
+
+`destroy()` removes the view and disconnects its controller. Closing the
+dialog stops active reads and restores focus to its trigger. The dialog's
+`part` attributes and `--aiur-ticket-*` CSS properties support host themes.
+
+The headless controller and HTTP transport remain available on the root export.
 
 ```js
 import { TicketDetailController, ticketDetailHttpAdapters } from '@aiur/ticket-detail';

@@ -5,7 +5,7 @@ defmodule Aiur.LandingWatch do
 
   alias Aiur.Alerts
   alias Aiur.Events
-  alias Aiur.GitHub.{Access, CiReadiness, CIRecovery, Client, HumanReviewGate}
+  alias Aiur.GitHub.{Access, CiReadiness, CIRecovery, Client, Config, HumanReviewGate}
 
   alias Aiur.LandingWatch.{
     ApprovalGuard,
@@ -52,14 +52,25 @@ defmodule Aiur.LandingWatch do
     send(self(), :poll)
 
     {:ok,
-     %{watcher: :running, last_poll_at_ms: nil, last_error: nil, interval_ms: interval, opts: opts, task: nil, pending_recovery_window: nil, active_recovery_window: nil, active_recovery_attempt: 0}}
+     %{
+       watcher: :running,
+       last_poll_at_ms: nil,
+       last_error: nil,
+       conflict_census: nil,
+       interval_ms: interval,
+       opts: opts,
+       task: nil,
+       pending_recovery_window: nil,
+       active_recovery_window: nil,
+       active_recovery_attempt: 0
+     }}
   end
 
   @impl true
   def handle_call(:state, _from, state) do
     queue_head = with {:ok, journal} <- Journal.state(state.opts), do: MergeQueueHead.snapshot(journal)
     extra = %{merge_group_requeues_by_hour: Journal.merge_group_requeues_by_hour(state.opts), rerun_backlog: Journal.rerun_backlog(state.opts), queue_head: queue_head}
-    {:reply, Map.merge(Map.take(state, [:watcher, :last_poll_at_ms, :last_error]), extra), state}
+    {:reply, Map.merge(Map.take(state, [:watcher, :last_poll_at_ms, :last_error, :conflict_census]), extra), state}
   end
 
   @impl true
@@ -70,7 +81,8 @@ defmodule Aiur.LandingWatch do
 
   def handle_info(:poll, state) do
     schedule_poll(state)
-    task = Task.Supervisor.async_nolink(Aiur.TaskSupervisor, fn -> poll(state.opts) end)
+    owner = self()
+    task = Task.Supervisor.async_nolink(Aiur.TaskSupervisor, fn -> poll(Keyword.put(state.opts, :conflict_census_to, owner)) end)
     {:noreply, %{state | task: task, watcher: :running}}
   rescue
     error ->
@@ -97,14 +109,18 @@ defmodule Aiur.LandingWatch do
     if state.task do
       {:noreply, %{state | pending_recovery_window: {window, attempt}}}
     else
+      owner = self()
+
       task =
         Task.Supervisor.async_nolink(Aiur.TaskSupervisor, fn ->
-          poll(Keyword.put(state.opts, :main_ci_recovery_window, window))
+          poll(Keyword.merge(state.opts, main_ci_recovery_window: window, conflict_census_to: owner))
         end)
 
       {:noreply, %{state | task: task, active_recovery_window: window, active_recovery_attempt: attempt}}
     end
   end
+
+  def handle_info({:conflict_census, census}, state), do: {:noreply, %{state | conflict_census: census}}
 
   def handle_info({ref, result}, %{task: %{ref: ref}} = state) do
     Process.demonitor(ref, [:flush])
@@ -162,6 +178,7 @@ defmodule Aiur.LandingWatch do
     if Enum.all?(observations, &is_map/1) do
       case Keyword.get(opts, :journal_prune_fun, &Journal.retain_current_heads/2).(observations, opts) do
         :ok ->
+          record_conflicts(observations, opts)
           _ = report_runner_queue(observations, opts)
           process_and_reconcile(observations, opts)
 
@@ -173,6 +190,24 @@ defmodule Aiur.LandingWatch do
       end
     else
       {:error, :invalid_observations}
+    end
+  end
+
+  defp record_conflicts(observations, opts) do
+    if owner = opts[:conflict_census_to] do
+      open = Enum.filter(observations, &(&1[:state] == "OPEN"))
+      unknown_state = Enum.count(observations, &(&1[:state] not in ["OPEN", "CLOSED", "MERGED"]))
+      unknown = unknown_state + Enum.count(open, &(&1[:mergeable] not in ["CONFLICTING", "MERGEABLE"]))
+
+      census = %{
+        repo: Config.repo(),
+        open: length(open),
+        conflicting: Enum.count(open, &(&1[:mergeable] == "CONFLICTING")),
+        unknown: unknown,
+        observed_at_ms: System.system_time(:millisecond)
+      }
+
+      send(owner, {:conflict_census, census})
     end
   end
 

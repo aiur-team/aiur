@@ -3,7 +3,8 @@ export class TicketDetailController extends EventTarget {
   #state = { detail: null, loading: false, error: null, version: null };
   #adapters;
   #unsubscribe;
-  #generation = 0;
+  #request;
+  #stream;
 
   constructor(adapters = {}) { super(); this.#adapters = adapters; }
   get state() {
@@ -17,31 +18,48 @@ export class TicketDetailController extends EventTarget {
 
   set adapters(value) {
     this.disconnect();
-    this.#generation++;
     this.#adapters = value ?? {};
     this.#patch({ detail: null, error: null, version: null });
   }
   get adapters() { return this.#adapters; }
 
   async load(options = {}) {
-    const generation = this.#generation;
+    return this.#load(options, false);
+  }
+
+  async loadEarlier() {
+    const cursor = this.#state.detail?.next_cursor;
+    if (!cursor || this.#state.loading) return false;
+    return this.#load({ cursor }, true);
+  }
+
+  async #load(options, older) {
+    this.#request?.abort();
+    const request = new AbortController();
+    this.#request = request;
     this.#patch({ loading: true, error: null });
     try {
-      const detail = await this.#adapters.read(options);
-      if (generation !== this.#generation) return false;
-      this.#patch({ detail, version: detail.version ?? null });
+      const detail = await this.#adapters.read(options, request.signal);
+      if (this.#request !== request) return false;
+      this.#patch(older ? { detail: appendEarlier(this.#state.detail, detail) } : { detail, version: detail.version ?? null });
       return true;
     } catch (error) {
-      if (generation === this.#generation) this.#patch({ error: conversationError('read', error) });
+      if (this.#request === request) this.#patch({ error: conversationError('read', error) });
       return false;
     } finally {
-      if (generation === this.#generation) this.#patch({ loading: false });
+      if (this.#request === request) {
+        this.#request = null;
+        this.#patch({ loading: false });
+      }
     }
   }
 
   connect() {
-    this.disconnect();
+    this.#stopStream();
+    const stream = new AbortController();
+    this.#stream = stream;
     this.#unsubscribe = this.#adapters.subscribe?.((event) => {
+      if (stream.signal.aborted) return;
       if (event?.error) {
         this.#patch({ error: conversationError('read', event.error) });
         return;
@@ -49,10 +67,24 @@ export class TicketDetailController extends EventTarget {
       if (event?.version && event.version === this.#state.version) return;
       void this.load();
     }) ?? null;
-    return () => this.disconnect();
+    return () => { if (this.#stream === stream) this.disconnect(); };
   }
 
-  disconnect() { this.#unsubscribe?.(); this.#unsubscribe = null; }
+  disconnect() {
+    this.#stopStream();
+    if (this.#request) {
+      this.#request.abort();
+      this.#request = null;
+      this.#patch({ loading: false });
+    }
+  }
+
+  #stopStream() {
+    this.#stream?.abort();
+    this.#stream = null;
+    this.#unsubscribe?.();
+    this.#unsubscribe = null;
+  }
 
   #patch(patch) {
     this.#state = { ...this.#state, ...patch };
@@ -61,6 +93,11 @@ export class TicketDetailController extends EventTarget {
     this.dispatchEvent(new CustomEvent('aiur-ticket-detail-state', { detail: state }));
     if (this.#state.error) this.dispatchEvent(new CustomEvent('aiur-conversation-error', { detail: this.#state.error }));
   }
+}
+
+function appendEarlier(current, page) {
+  const timeline = new Map([...page.timeline ?? [], ...current.timeline ?? []].map(entry => [JSON.stringify(entry), entry]));
+  return { ...current, timeline: [...timeline.values()], next_cursor: page.next_cursor };
 }
 
 function conversationError(action, error) {

@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Build Priority queue sets</title>
+<link href="https://fonts.googleapis.com/css2?family=Bungee&amp;family=Space+Grotesk:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet" />
+<link rel="stylesheet" id="build-css" href="assets/build.css" />
+<script>
+/* Borrow the dashboard artifact's own tokens and shell CSS so these frames cannot drift from it. */
+fetch("Aiur Dashboard.html").then((r) => r.text()).then((html) => {
+  const doc = new DOMParser().parseFromString(html, "text/html");
+  const css = [...doc.querySelectorAll("style:not([data-omelette-injected])")].map((s) => s.textContent).join("\n");
+  const el = document.createElement("style"); el.textContent = css;
+  document.head.insertBefore(el, document.getElementById("build-css"));
+  document.documentElement.setAttribute("data-palette", "gruvbox");
+});
+</script>
+<style>
+/* List rules as shipped in src/priv/static/build-home (15-list-models.css, 19-modal-doc.css, home.css #8768). */
+/* The list is a plain card in every tab, on the card surface: no dotted grid and no inner shadow. */
+#build-root.list-view .bd-vp { background: var(--surface) !important; box-shadow: none; }
+.lr.fp-grid { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.6fr) 80px 96px; }
+.lr.ln-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr) 96px 170px; }
+.lr.fp-row { cursor: default; }
+.lr.fp-go:hover, .lr.ep-row:hover { background: color-mix(in srgb, var(--fg) 4%, transparent); }
+.lr.fp-go { cursor: pointer; }
+.lr.fp-go:focus-visible, .lr.ep-row:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.fp-name, .ep-name b { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: .86rem; font-weight: 550; color: var(--fg); }
+.ep-name { display: flex; align-items: center; gap: .5rem; min-width: 0; }
+.fp-count, .fp-left, .ep-left, .ep-count { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; text-align: right; font: .72rem "JetBrains Mono", monospace; font-variant-numeric: tabular-nums; color: var(--muted); }
+.fp-left, .ep-left { color: var(--fg); }
+.fp-all .fp-name { font-weight: 700; }
+.lr-cap { padding: .7rem 1rem; color: var(--muted); font: .68rem/1.6 "JetBrains Mono", monospace; }
+.bd-ep-empty { max-width: 650px; margin: 3rem auto; padding: 1.5rem; text-align: center; color: var(--muted); }
+.bd-ep-empty a { display: inline-block; margin: .8rem; color: var(--accent); }
+@container (max-width: 640px) {
+  .lr.fp-grid, .lr.ln-grid { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr) 56px; }
+  .fp-left, .ep-count { display: none; }
+}
+.fp-sort { display: flex; gap: .4rem; align-items: center; color: var(--muted); font-size: .75rem; }
+.fp-sort select { color: var(--fg); background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: .2rem .35rem; font: inherit; }
+.fp-bar { display: block; overflow: hidden; height: 14px; border-radius: 999px; background: var(--line-strong); }
+.fp-bar i { display: block; height: 100%; border-radius: 999px; background: var(--accent); }
+.fp-bar.done i { background: var(--good); }
+.fp-bar.all i { background: var(--attention); }
+.lr.fp-epic-row .fp-name, .lr.fp-noepic-row .fp-name { font-weight: 700; }
+.lr.fp-noepic-row { color: var(--muted); }
+.lr.fp-feat .fp-name { padding-left: 1rem; }
+/* #8768: the Priority list moves build queue sets by drag, Alt+Arrow or the move buttons. */
+.lr.pr-row { cursor: grab; }
+.lr.pr-row:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.lr.pr-row.pr-over { box-shadow: inset 0 2px 0 var(--accent); }
+.lr.pr-row.pr-busy { opacity: .6; }
+.pr-mv { margin-right: .2rem; padding: 0 .3rem; border: 1px solid var(--line); border-radius: 4px; background: none; color: var(--muted); font: inherit; cursor: pointer; }
+.pr-mv:disabled { opacity: .35; cursor: default; }
+.pr-pos { font: .72rem "JetBrains Mono", monospace; color: var(--muted); }
+.pr-live { padding: 0 1rem .7rem; color: var(--muted); font: .68rem/1.6 "JetBrains Mono", monospace; }
+.pr-live:empty { display: none; }
+/* Frame chrome for this sheet only. */
+body { margin: 0; padding: 32px; background: var(--bg-2, #1a1b1e); color: var(--fg); font-family: "Space Grotesk", system-ui, sans-serif; }
+h1 { font-size: 1.1rem; margin: 0 0 4px; }
+.note { color: var(--muted); font-size: .85rem; margin: 0 0 28px; max-width: 80ch; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(720px, 1fr)); gap: 28px; align-items: start; }
+.case-label { font: 600 .72rem "JetBrains Mono", monospace; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; margin: 0 0 4px; }
+.case-note { color: var(--muted); font-size: .8rem; margin: 0 0 8px; max-width: 80ch; }
+.frame { border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: var(--surface); }
+.frame.narrow { width: 390px; }
+.frame.narrow .bd-seg button span { display: none; }
+.tools { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; padding: .6rem 1rem; border-bottom: 1px solid var(--line); }
+.tools .bd-seg button svg { width: 15px; height: 15px; }
+</style>
+</head>
+<body>
+<h1>Build page · List shows Priority</h1>
+<p class="note">Slice 1 of #8768. A fourth List tab, Priority, shows build queue sets in rank order. A drag, Alt+↑ / Alt+↓, or a move button sends queue-order — the same mutation as <code>aiur queue order NAME --to POS</code>. The page only ever shows the order the queue returns. Feature rows inside a set come in a later slice. Frames below are rendered by the shipped <code>priorityHTML</code>.</p>
+<div class="grid" id="frames"></div>
+<template id="tabs"><div class="bd-seg vw" role="tablist" aria-label="View"><button type="button" class="" role="tab"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="8" r="3"/><path d="M6 9v6M18 11a9 9 0 0 1-9 9"/></svg><span>Timeline</span></button><button type="button" class="" role="tab"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4v16M7 6h6M10 11h9M7 16h7"/></svg><span>Gantt</span></button><button type="button" class="on" role="tab"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01"/></svg><span>List</span></button><button type="button" class="" role="tab"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 2 10 5-10 5L2 7z"/><path d="m2 17 10 5 10-5M2 12l10 5 10-5"/></svg><span>Build order</span></button></div><span class="bd-list-label">List shows</span><div class="bd-seg bd-list-shows" role="tablist" aria-label="List shows"><button type="button" class="" role="tab"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h5"/></svg><span>Tickets</span></button><button type="button" class="" role="tab"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 8 12 3 3 8v8l9 5 9-5z"/><path d="m3 8 9 5 9-5M12 13v8"/></svg><span>Features</span></button><button type="button" class="" role="tab"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 2 10 5-10 5L2 7z"/><path d="m2 17 10 5 10-5M2 12l10 5 10-5"/></svg><span>Lanes</span></button><button type="button" class="on" role="tab"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01"/></svg><span>Priority</span></button></div></template>
+<script>
+/* Verbatim from src/priv/static/build-home: protocol.js/dom.js esc, list.js headRow/capRow/fpBar, priority.js stepTarget/priorityHTML. */
+const escape = value => String(value).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const esc = value => escape(value == null ? '' : value);
+const headRow = (cls, cols) => '<div class="lr lr-h ' + cls + '" role="row">' + cols.map(([cls, label]) => '<span class="' + cls + '" role="columnheader">' + label + '</span>').join('') + '</div>';
+const capRow = (text, cls = '') => '<div class="lr-cap' + cls + '" role="row"><span role="cell">' + esc(text) + '</span></div>';
+const fpBar = (m, t, cls, word = 'merged') => `<span class="fp-bar${cls}" role="img" aria-label="${m} of ${t} ${word}"><i style="width:${t > 0 ? m / t * 100 : 0}%"></i></span>`;
+// The rank position one step up or down, or null at either end.
+function stepTarget(sets, name, delta) {
+  const from = sets.findIndex(set => set.name === name), to = from + delta;
+  return from < 0 || to < 0 || to >= sets.length ? null : to;
+}
+
+function priorityHTML(model, writable) {
+  const n = model.sets.length;
+  const row = (set, i) => {
+    const known = Number.isInteger(set.completed) && Number.isInteger(set.total);
+    // Unknown progress keeps an empty track and a dash, never a zero.
+    const bar = known ? fpBar(set.completed, set.total, set.total > 0 && set.completed === set.total ? ' done' : '', 'done')
+      : '<span class="fp-bar" role="img" aria-label="Progress unknown"></span>';
+    const mv = (delta, glyph, word) => writable
+      ? `<button type="button" class="pr-mv" data-mv="${delta}" aria-label="Move ${esc(set.name)} ${word}"${stepTarget(model.sets, set.name, delta) === null || model.pending ? ' disabled' : ''}>${glyph}</button>` : '';
+    return `<div class="lr fp-grid fp-row pr-row${model.pending === set.name ? ' pr-busy' : ''}" role="row" tabindex="0" data-set="${esc(set.name)}"` +
+      (writable ? ' draggable="true" aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"' : '') +
+      ` aria-label="${esc(set.name)}, priority ${i + 1} of ${n}${set.held ? ', held' : ''}">` +
+      `<span class="fp-name" role="cell">${mv(-1, '↑', 'up')}${mv(1, '↓', 'down')}<b class="pr-pos">${i + 1}</b> <span title="${esc(set.name)}">${esc(set.name)}</span></span>` +
+      `<span class="fp-pg" role="cell">${bar}</span>` +
+      `<span class="fp-count" role="cell">${known ? set.completed + '/' + set.total : '—'}</span>` +
+      `<span class="fp-left" role="cell">${set.held ? 'Held' : esc(String(set.kind).replace('_', ' '))}</span></div>`;
+  };
+  const body = model.state === 'loading' ? capRow('Loading build queue…')
+    : model.state === 'unavailable' ? capRow('Build queue unavailable · ' + (model.reason || 'unknown cause'))
+      : n ? model.sets.map(row).join('') : capRow('No build queue sets');
+  const help = writable ? 'Drag a set, or press Alt+↑ / Alt+↓ on it, to change dispatch priority. This is the order aiur queue order sets.'
+    : 'Read-only dashboard: change this order with aiur queue order.';
+  return '<div class="bd-list fp-list pr-list" role="table" aria-label="Build queue priority" tabindex="-1">' +
+    headRow('fp-grid', [['fp-name', 'Set'], ['fp-pg', 'Progress'], ['fp-count', 'Done'], ['fp-left', 'Kind']]) +
+    body + capRow(help, ' fp-sum') + '</div><div class="pr-live" role="status" aria-live="polite">' + esc(model.note) + '</div>';
+}
+
+
+const sets = [
+  { name: 'Build page priority', kind: 'build_order', held: false, completed: 3, total: 8 },
+  { name: 'Gateway reconciliation', kind: 'build_order', held: false, completed: 5, total: 5 },
+  { name: 'Flaky test quarantine', kind: 'list', held: true, completed: 1, total: 6 },
+  { name: 'Docs sweep', kind: 'list', held: false, completed: null, total: 4 },
+];
+const m = p => ({ state: 'ok', reason: null, sets, pending: null, note: '', ...p });
+const frames = [
+  ['Writable', 'Rows in stored rank order. Each row has move buttons, is draggable, and takes Alt+↑ / Alt+↓. A move at either end is disabled. Unknown progress shows an empty track and a dash, never zero.', priorityHTML(m({}), true)],
+  ['Drag over a row', "The drop target gets an accent rule on its top edge. Dropping sends queue-order with that row's index.", priorityHTML(m({}), true), 'Gateway reconciliation'],
+  ['Move pending', 'One move at a time: the moving row dims, every move button disables, and a polite live region reads the progress. The reply repaints the stored order.', priorityHTML(m({ pending: 'Docs sweep', note: 'Moving Docs sweep…' }), true)],
+  ['Moved', 'After the queue confirms, the live region names the new position and focus returns to the moved row.', priorityHTML(m({ sets: [sets[0], sets[3], sets[1], sets[2]], note: 'Moved Docs sweep to priority 2 of 4' }), true)],
+  ['Refused', 'A refused or unknown outcome keeps the stored order and names the reason.', priorityHTML(m({ note: 'Could not move Docs sweep · store_unavailable' }), true)],
+  ['Read-only dashboard', 'No move buttons and no drag. The caption points at aiur queue order.', priorityHTML(m({}), false)],
+  ['Loading', 'First read of the queue.', priorityHTML(m({ state: 'loading', sets: [] }), true)],
+  ['Unavailable', 'The queue is not running; the reason is shown, never an empty list.', priorityHTML(m({ state: 'unavailable', reason: 'disabled', sets: [] }), true)],
+  ['Empty', 'The queue runs but holds no sets.', priorityHTML(m({ sets: [] }), true)],
+  ['390 px', 'Narrow layout: the Kind column hides and tab labels collapse to icons.', priorityHTML(m({}), true), null, ' narrow'],
+];
+const host = document.getElementById('frames');
+for (const [label, note, html, over, cls = ''] of frames) {
+  const sec = document.createElement('section'); sec.dataset.screenLabel = label;
+  sec.innerHTML = `<p class="case-label">${label}</p><p class="case-note">${note}</p><div class="frame${cls}"><div class="tools"></div>${html}</div>`;
+  sec.querySelector('.tools').append(document.getElementById('tabs').content.cloneNode(true));
+  if (over) sec.querySelector(`.pr-row[data-set="${over}"]`).classList.add('pr-over');
+  host.append(sec);
+}
+</script>
+</body>
+</html>

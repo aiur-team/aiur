@@ -1,0 +1,21 @@
+{
+  "name": "@aiur/build-activity",
+  "version": "0.1.0",
+  "description": "Aiur Build dashboard views and scoped transport for embedding hosts",
+  "type": "module",
+  "license": "MIT",
+  "engines": { "node": ">=20" },
+  "sideEffects": ["**/*.css", "**/build-order/index.js"],
+  "exports": {
+    ".": { "types": "./types/index.d.mts", "default": "./dist/index.mjs" },
+    "./style.css": "./dist/style.css"
+  },
+  "files": ["dist", "types", "README.md", "LICENSE"],
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "prepack": "npm run build",
+    "types:check": "node scripts/check-types.mjs",
+    "types:generate": "node scripts/check-types.mjs --write",
+    "test": "npm run build && node --test test/*.test.mjs"
+  }
+}
