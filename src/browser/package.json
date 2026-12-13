@@ -4,6 +4,7 @@
   "version": "0.0.0",
   "type": "module",
   "scripts": {
+    "test:build-activity-host": "node scripts/build-activity-packed.mjs",
     "test:build-modal": "node scripts/run-browser-tests.mjs tests/build-home-modal.browser.spec.mjs",
     "test:build-modal-motion": "node scripts/run-browser-tests.mjs tests/build-home-modal-motion.browser.spec.mjs",
     "test:build-home-protocol": "TZ=America/Los_Angeles node --test scripts/build-home-protocol.test.mjs",

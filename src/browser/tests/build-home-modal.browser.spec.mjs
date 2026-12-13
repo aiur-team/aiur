@@ -40,11 +40,18 @@ const calls = page => page.evaluate(() => window.modalCalls.filter(c => ['open-t
 test('card open, header identity, notices, focus trap and all close paths', async ({ page }) => {
   await open(page); await installSpy(page)
   const t = await row(page), card = page.locator('.bd-card[data-id="' + t.id + '"]').first()
+  const dialog = page.getByRole('dialog')
   await card.scrollIntoViewIfNeeded()
+  await expect(dialog).toHaveCount(0)
   for (const close of ['button', 'escape', 'backdrop']) {
     await card.click()
+    await expect(dialog).toHaveCount(1)
+    await expect(dialog).toHaveAttribute('id', 'tk-backdrop')
+    await expect(page.locator('#tk-backdrop:modal')).toHaveCount(1)
+    await expect(dialog).toHaveAttribute('aria-labelledby', 'bm-title')
+    await expect(dialog).toHaveAccessibleName(new RegExp(t.title.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '$'))
     await expect(page.locator('#tk-modal')).toHaveClass(/\bbdm\b/)
-    await expect(page.locator('#tk-modal')).toHaveAttribute('aria-labelledby', 'bm-title')
+    await expect(page.locator('#tk-modal')).not.toHaveAttribute('aria-labelledby')
     await expect(page.locator('#bm-title')).toHaveText('#' + t.num + t.title)
     await expect(page.locator('#bm-title')).toBeFocused()
     await expect(page).toHaveURL(new RegExp('ticket=' + t.id))
@@ -58,6 +65,7 @@ test('card open, header identity, notices, focus trap and all close paths', asyn
     }
     if (close === 'backdrop') await page.locator('#tk-backdrop').click({ position: { x: 2, y: 2 } })
     await expect(page.locator('#tk-backdrop')).not.toHaveClass(/\bshow\b/)
+    await expect(dialog).toHaveCount(0)
     await expect(page).not.toHaveURL(/ticket=/)
     await expect(card).toBeFocused()
     expect(await page.evaluate(() => document.body.style.overflow)).toBe('')

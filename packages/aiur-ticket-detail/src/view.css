@@ -1,0 +1,97 @@
+.aiur-ticket-detail {
+  box-sizing: border-box;
+  width: min(68rem, calc(100vw - 2rem));
+  max-height: calc(100dvh - 2rem);
+  padding: 0;
+  color: var(--aiur-ticket-text, CanvasText);
+  background: var(--aiur-ticket-surface, Canvas);
+  border: 1px solid var(--aiur-ticket-line, color-mix(in srgb, CanvasText 24%, Canvas));
+  border-radius: var(--aiur-ticket-radius, 0.75rem);
+}
+
+.aiur-ticket-detail::backdrop {
+  background: var(--aiur-ticket-backdrop, rgb(0 0 0 / 55%));
+}
+
+.aiur-ticket-detail > header,
+.aiur-ticket-detail [part="actions"],
+.aiur-ticket-detail [part="links"] {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.aiur-ticket-detail > header {
+  justify-content: space-between;
+  padding: 1rem;
+  border-bottom: 1px solid var(--aiur-ticket-line, color-mix(in srgb, CanvasText 24%, Canvas));
+}
+
+.aiur-ticket-detail :is(h2, h3, p, figure) {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.aiur-ticket-detail [part="announcement"]:empty {
+  display: none;
+}
+
+.aiur-ticket-detail [part="announcement"] {
+  padding: 0.75rem 1rem 0;
+}
+
+.aiur-ticket-detail [part="panels"] {
+  display: grid;
+  grid-template-columns: minmax(12rem, 1fr) minmax(0, 2fr);
+}
+
+.aiur-ticket-detail [part="sidebar"],
+.aiur-ticket-detail [part="main"] {
+  display: grid;
+  align-content: start;
+  gap: 1rem;
+  padding: 1rem;
+}
+
+.aiur-ticket-detail [part="sidebar"] {
+  border-inline-end: 1px solid var(--aiur-ticket-line, color-mix(in srgb, CanvasText 24%, Canvas));
+}
+
+.aiur-ticket-detail [part="sidebar"]:empty {
+  display: none;
+}
+
+.aiur-ticket-detail [part="panels"]:has([part="sidebar"]:empty) {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.aiur-ticket-detail [part="document"] p {
+  white-space: pre-wrap;
+}
+
+.aiur-ticket-detail [part="timeline-list"] {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0.5rem 0;
+  padding-inline-start: 1.5rem;
+}
+
+.aiur-ticket-detail [part="timeline-item"] time {
+  display: block;
+}
+
+.aiur-ticket-detail :is(img, video, audio) {
+  max-width: 100%;
+}
+
+@media (max-width: 40rem) {
+  .aiur-ticket-detail [part="panels"] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .aiur-ticket-detail [part="sidebar"] {
+    border-inline-end: 0;
+    border-block-end: 1px solid var(--aiur-ticket-line, color-mix(in srgb, CanvasText 24%, Canvas));
+  }
+}

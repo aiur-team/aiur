@@ -30,11 +30,17 @@ defmodule AiurWeb.CommandsScopeAuth do
   def init(opts), do: opts
 
   @impl Plug
-  def call(conn, _opts) do
-    case signing_secret(conn) do
+  def call(conn, opts) do
+    case if(opts == :build_activity, do: activity_secret(conn), else: signing_secret(conn)) do
       {:ok, secret} -> authenticate(conn, secret)
       :error -> unauthorized(conn, @unconfigured_body)
     end
+  end
+
+  @doc false
+  @spec activity_secret(Plug.Conn.t()) :: {:ok, String.t()} | :error
+  def activity_secret(conn) do
+    with {:ok, secret} <- signing_secret(conn), do: {:ok, secret <> ":build-activity:v1"}
   end
 
   @doc """

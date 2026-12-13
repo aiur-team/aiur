@@ -4,10 +4,10 @@ export function ticketDetailHttpAdapters({ baseUrl, token, identifier }) {
   const headers = { authorization: `Bearer ${token}` };
   const detailPath = `/api/v1/tickets/${encodeURIComponent(identifier)}/detail`;
   return {
-    async read(query = {}) {
+    async read(query = {}, signal) {
       const url = new URL(detailPath, base);
       for (const [key, value] of Object.entries(query)) if (value != null) url.searchParams.set(key, value);
-      const response = await fetch(url, { headers });
+      const response = await fetch(url, { headers, signal });
       if (!response.ok) throw Object.assign(new Error(`Ticket detail request failed (${response.status})`), { code: `http_${response.status}` });
       return response.json();
     },

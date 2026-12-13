@@ -1,0 +1,78 @@
+@import "./dashboard/home/04-build-cards.css";
+@import "./dashboard/home/05-build-cards.css";
+@import "./dashboard/home/06-build-cards.css";
+@import "./dashboard/home/07-build-cards.css";
+@import "./dashboard/home/15-list-models.css";
+@import "./dashboard/home/16-list-models.css";
+@import "./dashboard/home/21-kanban.css";
+@import "./build-order/aiur-build-order.css";
+
+.aiur-build-activity {
+  --fg: var(--aiur-activity-text, CanvasText);
+  --surface-2: var(--aiur-activity-surface, Canvas);
+  --line: var(--aiur-activity-line, color-mix(in srgb, CanvasText 24%, Canvas));
+  --accent: var(--aiur-activity-accent, Highlight);
+  --muted: color-mix(in srgb, var(--fg) 70%, var(--surface-2));
+  --faint: var(--muted);
+  --r: 0.65rem;
+  --fs: 13px;
+  min-width: 0;
+  color: var(--fg);
+}
+
+.aiur-build-activity .activity-viewport {
+  overflow: auto;
+  max-height: var(--aiur-activity-viewport-height, 72vh);
+}
+
+.aiur-build-activity .activity-timeline,
+.aiur-build-activity .activity-timeline > section {
+  position: relative;
+}
+
+.aiur-build-activity .activity-timeline section > h3 {
+  margin: 0;
+  padding: 0.5rem;
+  font-size: 0.9rem;
+}
+
+.aiur-build-activity .activity-timeline .bd-card {
+  z-index: 2;
+}
+
+.aiur-build-activity .activity-timeline :is(.bd-lbl, .bd-mk, .bd-dl) {
+  position: absolute;
+}
+
+.aiur-build-activity .activity-unplaced .bd-card {
+  position: relative;
+  min-height: 2.3rem;
+}
+
+.aiur-build-activity .activity-connections {
+  position: absolute;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  pointer-events: none;
+}
+
+.aiur-build-activity .activity-connections .line {
+  fill: none;
+  stroke: var(--muted);
+  stroke-width: 1.5;
+}
+
+.aiur-build-activity .activity-connections .arrow {
+  fill: var(--muted);
+}
+
+.aiur-build-activity [role="button"]:focus-visible,
+.aiur-build-activity [data-id]:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.aiur-build-activity [data-activity-graph-id] {
+  cursor: pointer;
+}
