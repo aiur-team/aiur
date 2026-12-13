@@ -1,6 +1,7 @@
 defmodule Aiur.Ownership.ReworkWake do
   @moduledoc false
 
+  alias Aiur.GitHub.Config, as: GitHubConfig
   alias Aiur.Orchestrator.{OverrideRecovery, PauseResume}
 
   @spec resume(String.t(), keyword()) :: :ok | {:error, term()}
@@ -28,7 +29,7 @@ defmodule Aiur.Ownership.ReworkWake do
   end
 
   defp deferred(ticket, opts) do
-    repo = Keyword.get_lazy(opts, :repo, &Aiur.GitHub.Config.repo/0) || "unknown"
+    repo = Keyword.get_lazy(opts, :repo, &GitHubConfig.repo/0) || "unknown"
     hash = :crypto.hash(:sha256, String.downcase(repo)) |> Base.encode16(case: :lower) |> binary_part(0, 12)
 
     Keyword.get(opts, :emit_fun, &Aiur.Alerts.emit_system/2).("system.ownership.rework_resume_deferred.#{hash}.#{ticket}",
