@@ -35,8 +35,7 @@ While an active worker refreshes issue state, transient transport and server err
 
 When an own-branch merge record lacks a closing keyword or an explicit
 non-closing reference, the merge reconciler requests the PR body and
-same-repository closing issue references through the
-`merge_closing_evidence` GraphQL caller.
+same-repository closing issue references through the `merge_closing_evidence` GraphQL caller.
 
 The reconciler starts up to five evidence lookups per poll. Failed lookups
 are eligible for retry after five minutes. A successful
