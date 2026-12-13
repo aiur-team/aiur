@@ -49,20 +49,25 @@ The commands need the `tickets` grant.
 | `aiur claim release OWNER/REPO#N --host ID --epoch N` | Releases the matching claim. | `aiur claim release org/game#123 --host pc --epoch 1` |
 | `aiur claim list [--host ID] [--json]` | Lists current claims and pending remote rework for the selected project. | `aiur claim list --host pc --project org/game` |
 | `aiur claim ack OWNER/REPO#N --host ID --epoch N --message-id N` | Acknowledges one queued rework message for the current owner. | `aiur claim ack org/game#123 --host pc --epoch 1 --message-id 2` |
+| `aiur claim resolve OWNER/REPO#N --host ID --epoch N --message-id N --action replay\|dismiss` | Resolves a delivery whose outcome is uncertain. | `aiur claim resolve org/game#123 --host pc --epoch 2 --message-id 2 --action replay` |
 
 Use a distinct host ID for each concurrent external lane. A second claim is refused even when it uses the same ID. The epoch distinguishes a new claim from an earlier claim by the same host; retain it for heartbeats, releases and acknowledgements.
 
 The lease lasts 30 minutes. External lanes must send heartbeats and stop work before the lease expires if a renewal cannot be confirmed; the daemon cannot stop an external process. Expired external claims are released during an ownership refresh or reclaimed by a new claimant, with an alert.
 
-For a ticket owned by a registered gateway, `aiur rework` queues its reason durably on the receiving daemon even while dispatch is paused. Ownership refresh forwards it to the owner, which pins and queues the reason before writing rework. The peer token needs the `tickets` grant.
+For a ticket owned by a registered gateway, `aiur rework` queues its reason durably even while dispatch is paused. A local owner queues and fences it immediately; ownership refresh forwards a remote request to the owner. The peer token needs the `tickets` grant.
 
 The registry entry must point to the owning daemon, including when two daemons share a gateway ID. If no entry reaches that daemon, the request remains queued. When the old claim expires or is released, a daemon holding an undelivered request can claim the ticket and queue the reason locally.
 
-A standalone external lane reads `claim list --host ID` from the daemon that received rework, stops any old turn, then acknowledges the ID before starting rework. Acknowledgement writes the rework state. It is tied to the current epoch, so a new owner can recover a message after a transfer.
+A standalone external lane reads `claim list --host ID` from the daemon that received rework, stops any old turn, then acknowledges the ID before starting rework. Acknowledgement writes the rework state and transfers responsibility for the reason to that host.
 
-Delivery retries after interruptions. If a daemon crashes after a worker consumed a reason but before its receipt was recorded, that reason can be delivered again. The source retains up to 4,096 acknowledged remote rework receipts for open tickets; reaching that limit blocks new remote rework until tickets close.
+When delivery is uncertain or ownership changes after acknowledgement, `claim list` shows the retained reason under `reconciliation` and an attention fires. After checking the old owner, use `claim resolve --action replay` to send it again or `--action dismiss` to discard it. A registered gateway can be named by its gateway ID.
 
-With a local owner and dispatch paused, rework stays in the local worker queue until dispatch resumes. A failed ownership read refuses rework instead of selecting a host by guess.
+An unanswered remote attempt can still be running, so replay is refused for that case. Check or stop the original receiver before dismissing the uncertainty and issuing a new rework request if one is needed.
+
+Acknowledged receipts remain visible in `claim list`. After confirming the work is complete, dismiss them with `claim resolve --action dismiss`. At 4,096 retained receipts, the source refuses new remote rework until some are dismissed. Previously queued requests can still be acknowledged.
+
+With dispatch paused, rework stays in the owning worker's queue and raises an attention. After resuming dispatch, resume the ticket too if its worker remains individually paused. With GitHub ownership enabled, a missing, released, expired or unreadable owner refuses rework; assign or claim the ticket before retrying.
 
 ## Reconciled repository state
 

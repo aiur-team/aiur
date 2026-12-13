@@ -5,7 +5,7 @@ defmodule Aiur.Ownership.ReworkRoute do
   alias Aiur.Ownership
   alias Aiur.Ownership.{ExternalClaims, GitHubRef, Lease, Record}
 
-  @spec owner(String.t(), keyword()) :: :local | {:remote, Record.t()} | {:error, term()}
+  @spec owner(String.t(), keyword()) :: :local | {:managed, Record.t(), :local | :remote} | {:error, term()}
   def owner(ticket, opts \\ []) do
     if Keyword.get_lazy(opts, :ownership_enabled, &Ownership.enabled?/0) do
       repo = Keyword.get_lazy(opts, :repo, &GitHubConfig.repo/0)
@@ -26,7 +26,7 @@ defmodule Aiur.Ownership.ReworkRoute do
         end
 
       {:ok, _unowned} ->
-        :local
+        {:error, :unowned}
 
       {:unknown, reason} ->
         {:error, {:ownership_unknown, reason}}
@@ -34,15 +34,15 @@ defmodule Aiur.Ownership.ReworkRoute do
   end
 
   defp route_matched(%Record{state: "owned"} = record, opts), do: route(record, opts)
-  defp route_matched(_record, _opts), do: :local
+  defp route_matched(_record, _opts), do: {:error, :unowned}
 
   defp route(record, opts) do
     now = Keyword.get_lazy(opts, :now, &DateTime.utc_now/0)
 
     cond do
       Lease.expired?(record, now) -> {:error, :owner_lease_expired}
-      local?(record, opts) -> :local
-      true -> {:remote, record}
+      local?(record, opts) -> {:managed, record, :local}
+      true -> {:managed, record, :remote}
     end
   end
 

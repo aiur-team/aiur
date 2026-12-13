@@ -53,12 +53,16 @@ defmodule Aiur.Gateway.SnapshotTransport do
   end
 
   defp control_result(%{status: 200, body: {_size, chunks}}, id) do
-    with {:ok, %{"contract" => "aiur.control.result", "contract_version" => 1, "gateway_id" => ^id, "output" => output}} when is_binary(output) <-
-           chunks |> Enum.reverse() |> IO.iodata_to_binary() |> Jason.decode(),
-         true <- Regex.match?(~r/(?:\A|\n)__AIUR_CONTROL_EXIT__:0\s*\z/, output) do
-      :ok
-    else
-      _ -> {:error, :control_refused}
+    case chunks |> Enum.reverse() |> IO.iodata_to_binary() |> Jason.decode() do
+      {:ok, %{"contract" => "aiur.control.result", "contract_version" => 1, "gateway_id" => ^id, "output" => output}} when is_binary(output) ->
+        cond do
+          String.contains?(output, "__AIUR_REWORK_UNCERTAIN__") -> {:error, :delivery_uncertain}
+          Regex.match?(~r/(?:\A|\n)__AIUR_CONTROL_EXIT__:0\s*\z/, output) -> :ok
+          true -> {:error, :control_refused}
+        end
+
+      _ ->
+        {:error, :control_refused}
     end
   end
 

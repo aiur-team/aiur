@@ -41,7 +41,7 @@ defmodule Aiur.Ownership.ReworkForwarderTest do
     %{source_path: source_path, target_path: target_path, github: github, now: now, record: record, owner: owner}
   end
 
-  test "a paused remote gateway receives durable rework once even when the first reply is lost", ctx do
+  test "a lost reply holds a paused gateway's durable rework for reconciliation", ctx do
     forward_while_paused(ctx, String.duplicate("a", 26))
   end
 
@@ -66,11 +66,12 @@ defmodule Aiur.Ownership.ReworkForwarderTest do
     end
 
     capture_io(fn ->
-      Rework.rework("328", "fix the board", identifier: & &1, owner: fn _ -> {:remote, ctx.record} end, pin: fn _ -> :ok end, send: send_source, state: fn _, _, _ -> :ok end)
+      Rework.rework("328", "fix the board", identifier: & &1, owner: fn _ -> {:managed, ctx.record, :remote} end, pin: fn _ -> :ok end, send: send_source, state: fn _, _, _ -> :ok end)
     end)
 
     read = fn repo, ticket, _ -> GitHubRef.read(repo, ticket, ctx.github) end
     calls = :counters.new(1, [])
+    parent = self()
 
     send_target = fn ticket, text, opts ->
       Application.put_env(:aiur, :pending_operator_messages_store_path, ctx.target_path)
@@ -90,7 +91,19 @@ defmodule Aiur.Ownership.ReworkForwarderTest do
       end
 
       options =
-        options ++ [repo: "o/r", now: ctx.now, ownership_enabled: true, identity: {ctx.owner.gateway_id, ctx.owner.daemon_key}, read_fun: read, send_fun: send_target, pin_fun: pin, state_fun: state]
+        options ++
+          [
+            repo: "o/r",
+            now: ctx.now,
+            ownership_enabled: true,
+            identity: {ctx.owner.gateway_id, ctx.owner.daemon_key},
+            read_fun: read,
+            send_fun: send_target,
+            pin_fun: pin,
+            state_fun: state,
+            resume_fun: fn ticket -> send(parent, {:resume, ticket}) && {:error, :globally_paused} end,
+            deferred_fun: fn ticket -> send(parent, {:deferred, ticket}) end
+          ]
 
       assert {:ok, _} = RemoteRework.receive_message(options)
       :counters.add(calls, 1, 1)
@@ -98,14 +111,31 @@ defmodule Aiur.Ownership.ReworkForwarderTest do
     end
 
     registry = fn -> {:ok, %{instances: %{"pc" => %{"gateway_id" => ctx.owner.gateway_id, "instance_key" => ctx.owner.daemon_key}}, last_error: nil}} end
-    opts = [server: source, now: ctx.now, identity: %{gateway_id: source_id}, daemon_key: "source-daemon", registry_fun: registry, control_fun: control]
+
+    opts = [
+      server: source,
+      now: ctx.now,
+      identity: %{gateway_id: source_id},
+      daemon_key: "source-daemon",
+      registry_fun: registry,
+      control_fun: control,
+      uncertain_fun: fn repo, ticket, epoch, id -> send(parent, {:uncertain, repo, ticket, epoch, id}) end
+    ]
+
     assert {:ok, entries} = GitHubRef.list_owned("o/r", "refs/aiur/owners/", ctx.github)
 
     opts = [list_owned_fun: fn _, _, _ -> {:ok, entries} end] ++ opts
     assert :ok = Refresh.run("o/r", opts)
-    assert {:ok, %{"328" => [_]}} = ExternalRework.pending(source, [{"328", ctx.record.epoch}])
+    assert_received {:resume, "328"}
+    assert_received {:deferred, "328"}
+    assert {:ok, %{"328" => [%{id: id, prepared_epoch: epoch}]}} = ExternalRework.pending(source, [{"328", 0}])
+    assert epoch == ctx.record.epoch
+    assert_received {:uncertain, "o/r", "328", ^epoch, ^id}
+    assert {:ok, %{"328" => []}} = ExternalRework.pending(source, [{"328", epoch}])
     assert :ok = Refresh.run("o/r", opts)
-    assert {:ok, %{"328" => []}} = ExternalRework.pending(source, [{"328", ctx.record.epoch}])
+    assert :counters.get(calls, 1) == 1
+    assert {:error, :remote_attempt_unsettled} = ExternalRework.resolve(source, "328", id, epoch, :replay)
+    assert :ok = ExternalRework.resolve(source, "328", id, epoch, :dismiss)
     assert [%{body: %{text: text}}] = target |> :sys.get_state() |> Map.fetch!(:queue_store) |> AgentQueueStore.list_pending("328")
     assert text =~ "fix the board"
     assert :sys.get_state(target).globally_paused
@@ -118,7 +148,7 @@ defmodule Aiur.Ownership.ReworkForwarderTest do
     GenServer.stop(restarted)
   end
 
-  test "an unknown receipt after restart retries a multibyte reason in pin, queue, state order", ctx do
+  test "an unknown receipt stops replay while a fresh multibyte reason is queued safely", ctx do
     text = String.duplicate("🍎", 2_100)
     key = "receipt-1"
     args = {"o/r", "328", ctx.record.epoch, text}
@@ -157,16 +187,134 @@ defmodule Aiur.Ownership.ReworkForwarderTest do
       read_fun: read,
       send_fun: queue,
       pin_fun: pin,
-      state_fun: state
+      state_fun: state,
+      resume_fun: fn _ -> {:ok, :resumed} end
     ]
 
-    assert {:ok, 82} = RemoteRework.receive_message(opts)
+    assert {:error, :delivery_uncertain} = RemoteRework.receive_message(opts)
+    refute_received {:pin, "328"}
+    assert {:ok, 82} = RemoteRework.receive_message(Keyword.put(opts, :key, "fresh-receipt"))
     assert_received {:pin, "328"}
     assert_received {:queue, "328", ^text, "remote-rework:message-1"}
     assert_received {:state, "328", "rework"}
   end
 
-  test "rework follows ownership back to an earlier gateway without duplicating its queued reason", ctx do
+  test "a failed remote state write is not repeated under the same receipt", ctx do
+    calls = :counters.new(1, [])
+
+    state = fn _, _, _ ->
+      :counters.add(calls, 1, 1)
+      {:error, :reply_lost}
+    end
+
+    read = fn repo, ticket, _ -> GitHubRef.read(repo, ticket, ctx.github) end
+
+    opts = [
+      ticket: "328",
+      epoch: ctx.record.epoch,
+      text: "fix once",
+      key: "failed-receipt",
+      message_key: "failed-message",
+      repo: "o/r",
+      now: ctx.now,
+      ownership_enabled: true,
+      identity: {ctx.owner.gateway_id, ctx.owner.daemon_key},
+      read_fun: read,
+      send_fun: fn _, _, _ -> {:ok, 17} end,
+      pin_fun: fn _ -> :ok end,
+      state_fun: state
+    ]
+
+    assert {:error, {:queue_failed, _}} = RemoteRework.receive_message(opts)
+    assert {:error, :delivery_uncertain} = RemoteRework.receive_message(opts)
+    assert :counters.get(calls, 1) == 1
+  end
+
+  test "local promotion holds an uncertain receipt instead of rewriting completed state", ctx do
+    source = Module.concat(__MODULE__, LocalUncertain)
+    {:ok, pid} = Orchestrator.start_link(name: source, initial_poll?: false)
+    payload = %{kind: :text, body: "fix once", actor: "rework", message_id: "local-intent", persist_across_restart?: true}
+    assert {:ok, id} = Orchestrator.send_operator_message(source, ExternalRework.target("328"), payload)
+    identity = %{gateway_id: String.duplicate("a", 26), gateway_label: "source", daemon_key: "source-daemon", actor: %{kind: "daemon", id: "source-daemon"}, reason: "dispatch"}
+    assert {:ok, observed} = GitHubRef.read("o/r", "328", ctx.github)
+    assert {:won, %{epoch: 2}} = GitHubRef.transfer("o/r", "328", observed, identity, ctx.github)
+    calls = :counters.new(1, [])
+    parent = self()
+    list = fn repo, prefix, _ -> GitHubRef.list_owned(repo, prefix, ctx.github) end
+
+    send_local = fn server, ticket, message ->
+      assert [%{delivery: %{external_rework_prepared_epoch: 2}}] = PendingStore.load() |> AgentQueueStore.list_pending(ExternalRework.target("328"))
+      Orchestrator.send_operator_message(server, ticket, message)
+    end
+
+    opts = [
+      server: source,
+      now: ctx.now,
+      identity: identity,
+      daemon_key: identity.daemon_key,
+      registry_fun: fn -> {:error, :unavailable} end,
+      list_owned_fun: list,
+      read_fun: fn repo, ticket, _ -> GitHubRef.read(repo, ticket, ctx.github) end,
+      state_fun: fn _, _, _ ->
+        :counters.add(calls, 1, 1)
+        :ok
+      end,
+      local_send_fun: send_local,
+      ack_fun: fn _, _, _, _, _ -> {:error, :disk_full} end,
+      uncertain_fun: fn repo, ticket, epoch, message -> send(parent, {:uncertain, repo, ticket, epoch, message}) end
+    ]
+
+    assert :ok = Refresh.run("o/r", opts)
+    assert :counters.get(calls, 1) == 1
+    GenServer.stop(pid)
+    {:ok, restarted} = Orchestrator.start_link(name: source, initial_poll?: false)
+    assert :ok = Refresh.run("o/r", opts)
+    assert_received {:uncertain, "o/r", "328", 2, ^id}
+    assert :counters.get(calls, 1) == 1
+    assert {:ok, %{"328" => [%{id: ^id, prepared_epoch: 2}]}} = ExternalRework.pending(source, [{"328", 0}])
+    GenServer.stop(restarted)
+  end
+
+  test "a transfer during a remote send retains an uncertain intent before any replay", ctx do
+    source = Module.concat(__MODULE__, InFlightSource)
+    {:ok, pid} = Orchestrator.start_link(name: source, initial_poll?: false)
+    payload = %{kind: :text, body: "fix once", actor: "rework", message_id: "remote-intent", persist_across_restart?: true}
+    assert {:ok, id} = Orchestrator.send_operator_message(source, ExternalRework.target("328"), payload)
+    other = %{gateway_id: String.duplicate("c", 26), gateway_label: "cloud", daemon_key: "cloud-daemon", actor: %{kind: "daemon", id: "cloud-daemon"}, reason: "dispatch"}
+    peers = %{"pc" => %{"gateway_id" => ctx.owner.gateway_id}, "cloud" => %{"gateway_id" => other.gateway_id}}
+    parent = self()
+
+    control = fn _, _ ->
+      assert [%{delivery: %{external_rework_prepared_epoch: 1}}] = PendingStore.load() |> AgentQueueStore.list_pending(ExternalRework.target("328"))
+      assert {:ok, observed} = GitHubRef.read("o/r", "328", ctx.github)
+      assert {:won, %{epoch: 2}} = GitHubRef.transfer("o/r", "328", observed, other, ctx.github)
+      send(parent, :sent_once)
+      {:error, :timeout}
+    end
+
+    list = fn repo, prefix, _ -> GitHubRef.list_owned(repo, prefix, ctx.github) end
+
+    opts = [
+      server: source,
+      now: ctx.now,
+      identity: %{gateway_id: String.duplicate("a", 26)},
+      daemon_key: "source-daemon",
+      registry_fun: fn -> {:ok, %{instances: peers, last_error: nil}} end,
+      control_fun: control,
+      list_owned_fun: list,
+      uncertain_fun: fn repo, ticket, epoch, message -> send(parent, {:uncertain, repo, ticket, epoch, message}) end
+    ]
+
+    assert :ok = Refresh.run("o/r", opts)
+    assert_received :sent_once
+    assert :ok = Refresh.run("o/r", opts)
+    assert_received {:uncertain, "o/r", "328", 2, ^id}
+    refute_received :sent_once
+    assert {:ok, %{"328" => [%{id: ^id, prepared_epoch: 1}]}} = ExternalRework.pending(source, [{"328", 0}])
+    GenServer.stop(pid)
+  end
+
+  test "completed rework is held for reconciliation rather than replayed after transfer", ctx do
     source = Module.concat(__MODULE__, TransferSource)
     target = Module.concat(__MODULE__, TransferTarget)
     {:ok, source_pid} = Orchestrator.start_link(name: source, initial_poll?: false)
@@ -174,7 +322,7 @@ defmodule Aiur.Ownership.ReworkForwarderTest do
     {:ok, target_pid} = Orchestrator.start_link(name: target, initial_poll?: false)
     Application.put_env(:aiur, :pending_operator_messages_store_path, ctx.source_path)
     payload = %{kind: :text, body: "fix the board", actor: "rework", message_id: "intent-328", persist_across_restart?: true}
-    assert {:ok, _} = Orchestrator.send_operator_message(source, ExternalRework.target("328"), payload)
+    assert {:ok, id} = Orchestrator.send_operator_message(source, ExternalRework.target("328"), payload)
     other = %{gateway_id: String.duplicate("c", 26), gateway_label: "cloud", daemon_key: "cloud-daemon", actor: %{kind: "daemon", id: "cloud-daemon"}, reason: "dispatch"}
     peers = %{"pc" => %{"gateway_id" => ctx.owner.gateway_id, "instance_key" => ctx.owner.daemon_key}, "cloud" => %{"gateway_id" => other.gateway_id, "instance_key" => other.daemon_key}}
     parent = self()
@@ -202,7 +350,8 @@ defmodule Aiur.Ownership.ReworkForwarderTest do
               read_fun: read,
               send_fun: send_target,
               pin_fun: fn _ -> :ok end,
-              state_fun: fn _, _, _ -> :ok end
+              state_fun: fn _, _, _ -> :ok end,
+              resume_fun: fn _ -> {:ok, :resumed} end
             ]
 
         assert {:ok, _} = RemoteRework.receive_message(options)
@@ -220,20 +369,30 @@ defmodule Aiur.Ownership.ReworkForwarderTest do
       daemon_key: "source-daemon",
       registry_fun: fn -> {:ok, %{instances: peers, last_error: nil}} end,
       control_fun: control,
+      uncertain_fun: fn repo, ticket, epoch, item -> send(parent, {:uncertain, repo, ticket, epoch, item}) end,
+      resolved_fun: fn _, _, _ -> :ok end,
       list_owned_fun: list
     ]
 
     assert :ok = Refresh.run("o/r", opts)
-    assert_received {:delivery, _, 1, first_key, message_key}
+    assert_received {:delivery, _, 1, _first_key, message_key}
     assert {:ok, observed} = GitHubRef.read("o/r", "328", ctx.github)
     assert {:won, %{epoch: 2}} = GitHubRef.transfer("o/r", "328", observed, other, ctx.github)
     assert :ok = Refresh.run("o/r", opts)
-    assert_received {:delivery, _, 2, _, ^message_key}
+    assert_received {:uncertain, "o/r", "328", 2, ^id}
+    refute_received {:delivery, _, 2, _, _}
+    assert :ok = ExternalRework.resolve(source, "328", id, 2, :replay)
+    assert :ok = Refresh.run("o/r", opts)
+    assert_received {:delivery, _, 2, _, replay_key}
+    refute replay_key == message_key
     assert {:ok, observed} = GitHubRef.read("o/r", "328", ctx.github)
     assert {:won, %{epoch: 3}} = GitHubRef.transfer("o/r", "328", observed, ctx.owner, ctx.github)
     assert :ok = Refresh.run("o/r", opts)
-    assert_received {:delivery, _, 3, last_key, ^message_key}
-    refute first_key == last_key
+    assert_received {:uncertain, "o/r", "328", 3, ^id}
+    refute_received {:delivery, _, 3, _, _}
+    assert :ok = ExternalRework.resolve(source, "328", id, 3, :dismiss, 1)
+    assert :ok = Refresh.run("o/r", opts)
+    refute_received {:delivery, _, 3, _, _}
     assert [_] = target |> :sys.get_state() |> Map.fetch!(:queue_store) |> AgentQueueStore.list_pending("328")
     assert {:ok, %{"328" => []}} = ExternalRework.pending(source, [{"328", 3}])
     GenServer.stop(source_pid)
@@ -244,7 +403,7 @@ defmodule Aiur.Ownership.ReworkForwarderTest do
     recover_full_queue(ctx, %{gateway_id: String.duplicate("a", 26), gateway_label: "source"}, "source-daemon", false)
   end
 
-  test "an expired same-daemon claim recovers an acknowledged but unconsumed rework", ctx do
+  test "an expired same-daemon claim holds acknowledged rework for reconciliation", ctx do
     recover_full_queue(ctx, %{gateway_id: ctx.owner.gateway_id, gateway_label: ctx.owner.gateway_label}, ctx.owner.daemon_key, true)
   end
 
@@ -280,6 +439,8 @@ defmodule Aiur.Ownership.ReworkForwarderTest do
         identity: identity,
         daemon_key: daemon_key,
         registry_fun: fn -> {:error, :unavailable} end,
+        uncertain_fun: fn repo, ticket, epoch, id -> send(self(), {:uncertain, repo, ticket, epoch, id}) end,
+        resolved_fun: fn _, _, _ -> :ok end,
         state_fun: fn "328", "rework", _ -> :ok end,
         list_owned_fun: list,
         placement_fun: fn _, _ -> :unchanged end
@@ -288,12 +449,21 @@ defmodule Aiur.Ownership.ReworkForwarderTest do
     assert :ok = Refresh.run("o/r", Keyword.put(opts, :placement_fun, fn _, _ -> {:hold, :requirements_not_met} end))
     assert {:ok, %{record: %{epoch: 1}}} = GitHubRef.read("o/r", "328", github)
     assert :ok = Refresh.run("o/r", opts)
-    assert {:ok, %{record: %{gateway_label: label, epoch: 2, reason: "reclaim"}}} = GitHubRef.read("o/r", "328", github)
-    assert label == identity.gateway_label
-    assert {:ok, %{"328" => []}} = ExternalRework.pending(source, [{"328", 2}])
     queue = :sys.get_state(source).queue_store
-    assert [%{body: %{text: "fix 328"}}] = AgentQueueStore.list_pending(queue, "328")
-    assert PendingStore.active_count(queue) == PendingStore.capacity()
+
+    if acknowledged? do
+      assert {:ok, %{record: %{epoch: 1}}} = GitHubRef.read("o/r", "328", github)
+      assert_received {:uncertain, "o/r", "328", 1, 1}
+      assert AgentQueueStore.list_pending(queue, "328") == []
+      assert {:ok, %{"328" => [%{id: 1, ack_epoch: 1}]}} = ExternalRework.pending(source, [{"328", 0}])
+    else
+      assert {:ok, %{record: %{gateway_label: label, epoch: 2, reason: "reclaim"}}} = GitHubRef.read("o/r", "328", github)
+      assert label == identity.gateway_label
+      assert {:ok, %{"328" => []}} = ExternalRework.pending(source, [{"328", 2}])
+      assert [%{body: %{text: "fix 328"}}] = AgentQueueStore.list_pending(queue, "328")
+      assert PendingStore.active_count(queue) == PendingStore.capacity()
+    end
+
     assert :sys.get_state(source).globally_paused
     GenServer.stop(pid)
   end

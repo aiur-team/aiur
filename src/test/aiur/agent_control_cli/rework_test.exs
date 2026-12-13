@@ -87,7 +87,7 @@ defmodule Aiur.AgentControlCLI.ReworkTest do
 
   test "rework for a remote owner is queued for that host without resuming locally" do
     owner = %{gateway_label: "pc", epoch: 4}
-    {output, calls} = run("327", "redo", owner: fn _ -> {:remote, owner} end)
+    {output, calls} = run("327", "redo", owner: fn _ -> {:managed, owner, :remote} end)
 
     assert [{:send, "external-rework:327", text}] = calls
     assert text =~ "redo"
@@ -104,7 +104,7 @@ defmodule Aiur.AgentControlCLI.ReworkTest do
 
   test "a remote queue failure does not change the ticket state" do
     owner = %{gateway_label: "pc", epoch: 4}
-    {output, calls} = run("327", "redo", owner: fn _ -> {:remote, owner} end, send: fn _, _, _ -> {:error, :queue_full} end)
+    {output, calls} = run("327", "redo", owner: fn _ -> {:managed, owner, :remote} end, send: fn _, _, _ -> {:error, :queue_full} end)
 
     assert [{:send, "external-rework:327", _}] = calls
     assert output =~ "could not queue the reason for its owning host (:queue_full)"
@@ -192,13 +192,14 @@ defmodule Aiur.AgentControlCLI.ReworkTest do
       assert clash_calls == []
     end
 
-    test "a failed first attempt runs again under the same key" do
+    test "a failed keyed attempt is not run again, including after restart" do
       {failed, _calls} = run("768", "redo", key: "recon-768-r3", state: fn _, _, _ -> {:error, :github_down} end)
       assert failed =~ "__AIUR_CONTROL_EXIT__:1"
 
+      ReplayStore.reload()
       {retried, calls} = run("768", "redo", key: "recon-768-r3")
-      assert retried =~ "__AIUR_CONTROL_EXIT__:0"
-      assert Enum.any?(calls, &match?({:state, "768", "rework", _}, &1))
+      assert retried =~ "__AIUR_CONTROL_EXIT__:1"
+      assert calls == []
     end
   end
 

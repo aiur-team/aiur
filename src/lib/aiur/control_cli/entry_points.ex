@@ -157,6 +157,11 @@ defmodule Aiur.ControlCLI.EntryPoints do
           IO.puts("queued rework request #{id}")
           exit_marker(0)
 
+        {:error, :delivery_uncertain} ->
+          IO.puts("__AIUR_REWORK_UNCERTAIN__")
+          control_error("aiur: remote rework outcome is uncertain; inspect the retained request")
+          exit_marker(75)
+
         {:error, reason} ->
           control_error("aiur: remote rework refused: #{inspect(reason)}")
           exit_marker(75)

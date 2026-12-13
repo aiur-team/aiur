@@ -141,12 +141,13 @@ defmodule Aiur.ControlCall.Allowlist do
     {:ticket_owner, 1, :read, [:keyword], %{ticket: {:regex, ~r/^(pr-)?[1-9][0-9]{0,9}$/}, json: :boolean}},
     {:claim_ticket, 1, :tickets, [:keyword],
      %{
-       verb: {:enum, [:claim, :heartbeat, :release, :list, :ack]},
+       verb: {:enum, [:claim, :heartbeat, :release, :list, :ack, :resolve]},
        ticket: {:regex, ~r/^[1-9][0-9]{0,9}$/},
        repo: {:regex, ~r/^[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+$/},
        host: {:regex, ~r/^[A-Za-z0-9_-]{1,64}$/},
        epoch: :positive,
        message_id: :positive,
+       action: {:enum, [:replay, :dismiss]},
        json: :boolean
      }},
     {:receive_remote_rework, 1, :tickets, [:keyword],

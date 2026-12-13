@@ -9,8 +9,10 @@ defmodule Aiur.Gateway.ReworkControlTransportTest do
 
     def call(%{method: "POST", request_path: "/api/v1/control"} = conn, opts) do
       {:ok, body, conn} = read_body(conn)
-      send(opts[:test], {:control, get_req_header(conn, "authorization"), Jason.decode!(body)})
-      response = %{contract: "aiur.control.result", contract_version: 1, gateway_id: "peer-id", output: "queued\n__AIUR_CONTROL_EXIT__:0\n"}
+      payload = Jason.decode!(body)
+      send(opts[:test], {:control, get_req_header(conn, "authorization"), payload})
+      output = if payload["expression"] == "uncertain", do: "__AIUR_REWORK_UNCERTAIN__\n__AIUR_CONTROL_EXIT__:75\n", else: "queued\n__AIUR_CONTROL_EXIT__:0\n"
+      response = %{contract: "aiur.control.result", contract_version: 1, gateway_id: "peer-id", output: output}
       conn |> put_resp_content_type("application/json") |> send_resp(200, Jason.encode!(response))
     end
   end
@@ -27,6 +29,7 @@ defmodule Aiur.Gateway.ReworkControlTransportTest do
     assert :ok = SnapshotTransport.control(entry, "Aiur.AgentControlCLI.receive_remote_rework([])", timeout_ms: 30_000)
     assert_received {:control, ["Bearer test-peer-token"], %{"contract" => "aiur.control.call", "max_scope" => "write"}}
     assert {:error, :control_refused} = SnapshotTransport.control(%{entry | "gateway_id" => "different"}, "x", timeout_ms: 30_000)
+    assert {:error, :delivery_uncertain} = SnapshotTransport.control(entry, "uncertain", timeout_ms: 30_000)
     GenServer.stop(pid)
   end
 end

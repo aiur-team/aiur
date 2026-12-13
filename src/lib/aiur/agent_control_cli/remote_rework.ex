@@ -5,7 +5,7 @@ defmodule Aiur.Ownership.RemoteRework do
   alias Aiur.GitHub.Config, as: GitHubConfig
   alias Aiur.Orchestrator.TicketTransition
   alias Aiur.Ownership
-  alias Aiur.Ownership.{ExternalClaims, GitHubRef, Lease, Record}
+  alias Aiur.Ownership.{ExternalClaims, GitHubRef, Lease, Record, ReworkWake}
 
   @spec receive_message(keyword()) :: {:ok, term()} | {:error, term()}
   def receive_message(opts) do
@@ -20,7 +20,7 @@ defmodule Aiur.Ownership.RemoteRework do
          {:ok, %{record: %Record{state: "owned"} = record}} <- read.(repo, opts[:ticket], []),
          :ok <- ExternalClaims.matching_record(record, repo, opts[:ticket]),
          true <- ({record.gateway_id, record.daemon_key} == identity and record.epoch == opts[:epoch] and not Lease.expired?(record, now)) || {:error, :not_owner} do
-      deliver(repo, opts)
+      deliver(repo, record, opts)
     else
       {:unknown, reason} -> {:error, {:ownership_unknown, reason}}
       {:error, _} = error -> error
@@ -28,7 +28,7 @@ defmodule Aiur.Ownership.RemoteRework do
     end
   end
 
-  defp deliver(repo, opts) do
+  defp deliver(repo, record, opts) do
     send = Keyword.get(opts, :send_fun, &Aiur.AgentChat.send/3)
     pin = Keyword.get(opts, :pin_fun, &pin/1)
     write = Keyword.get(opts, :state_fun, &TicketTransition.write_state/3)
@@ -43,7 +43,9 @@ defmodule Aiur.Ownership.RemoteRework do
                persist_across_restart?: true,
                defer_parked_wake: true
              ),
-           :ok <- write.(opts[:ticket], "rework", writer: :executor_rework) do
+           :ok <- write.(opts[:ticket], "rework", writer: :executor_rework),
+           :ok <- still_owned(repo, record, opts),
+           :ok <- ReworkWake.resume(opts[:ticket], opts) do
         %{"ok" => true, "id" => id}
       else
         {:error, reason} -> %{"ok" => false, "reason" => inspect(reason)}
@@ -53,9 +55,25 @@ defmodule Aiur.Ownership.RemoteRework do
     case KeyedReceipt.run("remote-rework", opts[:key], {repo, opts[:ticket], opts[:epoch], opts[:text]}, attempt) do
       {:new, receipt} -> result(receipt)
       {:replay, %{"ok" => true} = receipt} -> result(receipt)
-      {:replay, _failed} -> result(attempt.())
-      {:error, :outcome_unknown} -> result(attempt.())
+      {:replay, _failed} -> {:error, :delivery_uncertain}
+      {:error, :outcome_unknown} -> {:error, :delivery_uncertain}
       {:error, reason} -> {:error, {:receipt, reason}}
+    end
+  end
+
+  defp still_owned(repo, record, opts) do
+    read = Keyword.get(opts, :read_fun, &GitHubRef.read/3)
+    now = Keyword.get_lazy(opts, :now, &DateTime.utc_now/0)
+
+    case read.(repo, record.ticket, []) do
+      {:ok, %{record: %Record{state: "owned"} = current}} ->
+        if ExternalClaims.matching_record(current, repo, record.ticket) == :ok and
+             {current.gateway_id, current.daemon_key, current.epoch} == {record.gateway_id, record.daemon_key, record.epoch} and not Lease.expired?(current, now),
+           do: :ok,
+           else: {:error, :not_owner}
+
+      _ ->
+        {:error, :ownership_unknown}
     end
   end
 

@@ -29,6 +29,14 @@ test("claim ack carries the message id and owning epoch", () => {
   assert.match(result.stdout, /verb: :ack.*host: "pc", epoch: 3, message_id: 8/);
 });
 
+test("claim resolve sends an explicit replay or dismissal", () => {
+  for (const action of ["replay", "dismiss"]) {
+    const result = run(["resolve", "owner/repo#12", "--host", "pc", "--epoch", "3", "--message-id", "8", "--action", action]);
+    assert.equal(result.status, 0);
+    assert.match(result.stdout, new RegExp(`verb: :resolve.*epoch: 3, message_id: 8, action: :${action}`));
+  }
+});
+
 test("claim refuses malformed inputs before making an RPC", () => {
   for (const args of [["owner/repo#0", "--host", "pc"], ["owner/repo#12"], ["release", "owner/repo#12", "--host", "pc"], ["owner/repo#12", "--host", 'pc"bad']]) {
     const result = run(args);

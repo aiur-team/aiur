@@ -312,11 +312,17 @@ defmodule Aiur.Orchestrator.Calls do
   def handle_call({:external_rework_pending, tickets}, _from, state),
     do: ExternalRework.handle_pending(state, tickets)
 
-  def handle_call({:external_rework_ack, ticket, id, epoch}, _from, state),
-    do: ExternalRework.handle_ack(state, ticket, id, epoch)
+  def handle_call({:external_rework_begin_local, ticket, text, message_id, epoch}, _from, state),
+    do: ExternalRework.handle_begin_local(state, ticket, text, message_id, epoch)
 
-  def handle_call({:external_rework_prune_closed, open, listed_from_ms}, _from, state),
-    do: ExternalRework.handle_prune_closed(state, open, listed_from_ms)
+  def handle_call({:external_rework_ack, ticket, id, epoch, generation}, _from, state),
+    do: ExternalRework.handle_ack(state, ticket, id, epoch, generation)
+
+  def handle_call({:external_rework_prepare, ticket, id, epoch, generation, kind}, _from, state),
+    do: ExternalRework.handle_prepare(state, ticket, id, epoch, generation, kind)
+
+  def handle_call({:external_rework_resolve, ticket, id, epoch, action, generation}, _from, state),
+    do: ExternalRework.handle_resolve(state, ticket, id, epoch, action, generation)
 
   def handle_call({:restore_queue_item_pending, item_id}, _from, state)
       when is_integer(item_id),
