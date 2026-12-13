@@ -5,6 +5,7 @@ defmodule Aiur.OverlapReviewer.Matcher do
 
   @title_noise ~w(a an the of on to for from and or by with in add fix update implement make change support)
   @file_pattern ~r"(?<![\w/:.-])(?:[\w.-]+/)+[\w.-]+\.[a-zA-Z][a-zA-Z0-9]{0,9}\b"
+  @listed_path_pattern ~r"(?m)^\s*[-*]\s+`((?:[\w.-]+/)*[\w.-]+)`(?:\s|$)"
   @symbol_pattern ~r"(?<![\w./])(?:[A-Z]\w*\.)+[a-z_]\w*[!?]?(?:/\d+)?|(?<![\w./])[a-z_]\w*[!?]?/\d+\b"
   @empty_evidence %{title_terms: [], files: [], symbols: []}
   @scope_types ~w(game feature lane)
@@ -45,7 +46,7 @@ defmodule Aiur.OverlapReviewer.Matcher do
       number: number,
       ticket_numbers: if(kind == :issue and number > 0, do: [number], else: Enum.uniq(ticket_numbers)),
       title_terms: title_terms(title),
-      files: references(@file_pattern, text),
+      files: MapSet.union(references(@file_pattern, text), listed_paths(text)),
       symbols: references(@symbol_pattern, text)
     }
   end
@@ -214,6 +215,14 @@ defmodule Aiur.OverlapReviewer.Matcher do
   defp references(pattern, text) do
     pattern
     |> Regex.scan(text)
+    |> Enum.map(&hd/1)
+    |> Enum.filter(&(byte_size(&1) <= 160))
+    |> MapSet.new()
+  end
+
+  defp listed_paths(text) do
+    @listed_path_pattern
+    |> Regex.scan(text, capture: :all_but_first)
     |> Enum.map(&hd/1)
     |> Enum.filter(&(byte_size(&1) <= 160))
     |> MapSet.new()

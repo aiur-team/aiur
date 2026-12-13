@@ -6,7 +6,7 @@ const readline = require("node:readline");
 /** @typedef {{id: string, paths: string[]}} Component */
 /** @typedef {{repo: string, branch: string, head: string, pr?: number, tickets: number[],
  *  running: number[], title_terms: string[], planned_paths: string[], paths: string[],
- *  components: string[], observed_at: number}} Work */
+ *  components: string[], observed_at: number, paths_complete?: boolean}} Work */
 /** @typedef {{self: Work, other: Work, paths: string[], components: string[],
  *   planned: string[], strong: boolean}} Match */
 
@@ -86,8 +86,40 @@ function overlap(self, other) {
   }
 }
 
-/** @param {{local: Work[], peers: Work[], manifest: Component[], now: number}} input */
-function index({ local, peers, manifest, now }) {
+/** @param {{ticket: number, fingerprint: string, paths: string[]}[]} issues @param {Work[]} rows @param {string[]} hotPaths @param {Set<number>} remoteRunning */
+function admission(issues, rows, hotPaths, remoteRunning = new Set()) {
+  const patterns = hotPaths.map(pathPattern);
+  const byTicket = new Map(issues.map((issue) => [issue.ticket, new Set(issue.paths)]));
+  const incomplete = new Set();
+  for (const row of rows) {
+    if (!row.pr) continue;
+    for (const ticket of row.tickets) {
+      if (row.paths_complete !== true) incomplete.add(ticket);
+      const paths = byTicket.get(ticket);
+      if (paths) for (const path of row.paths) paths.add(path);
+    }
+  }
+  const groupByPath = new Map();
+  const groupsByTicket = new Map();
+  for (const [ticket, paths] of byTicket) {
+    const groups = [];
+    for (const path of paths) {
+      if (!patterns.some((pattern) => pattern.test(path))) continue;
+      if (!groupByPath.has(path)) groupByPath.set(path, groupByPath.size);
+      groups.push(groupByPath.get(path));
+    }
+    groupsByTicket.set(ticket, groups);
+  }
+  const tickets = Object.fromEntries(issues.map((issue) => [String(issue.ticket), {
+    fingerprint: issue.fingerprint, groups: groupsByTicket.get(issue.ticket), incomplete: incomplete.has(issue.ticket),
+  }]));
+  const remoteGroups = new Set([...remoteRunning].flatMap((ticket) => groupsByTicket.get(ticket) ?? []));
+  return { tickets, remote_groups: [...remoteGroups], remote_running: remoteRunning.size > 0,
+    remote_incomplete: [...remoteRunning].some((ticket) => incomplete.has(ticket) || !byTicket.has(ticket)) };
+}
+
+/** @param {{local: Work[], peers: Work[], manifest: Component[], now: number, admission?: {issues: {ticket: number, fingerprint: string, paths: string[]}[], hot_paths: string[], repo: string}}} input */
+function index({ local, peers, manifest, now, admission: admissionInput }) {
   const owners = componentOwners(manifest);
   const rows = local.map((row) => ({ ...row, components: owners([...row.paths, ...row.planned_paths]) }));
   const candidates = new Map();
@@ -117,10 +149,12 @@ function index({ local, peers, manifest, now }) {
       .slice(0, 12);
   });
 
-  return { rows, matches };
+  const relevantPeers = admissionInput ? peers.filter((row) => row.repo === admissionInput.repo && row.observed_at >= now - MAX_AGE_MS && row.observed_at <= now + 30_000) : [];
+  const remoteRunning = new Set(relevantPeers.flatMap((row) => row.running));
+  return { rows, matches, admission: admissionInput ? admission(admissionInput.issues, [...rows, ...relevantPeers], admissionInput.hot_paths, remoteRunning) : null };
 }
 
-module.exports = { index };
+module.exports = { index, admission };
 
 if (require.main === module) {
   const input = readline.createInterface({ input: process.stdin });

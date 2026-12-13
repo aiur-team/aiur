@@ -27,6 +27,7 @@ defmodule Aiur.MergePolicyCLI do
 
     IO.puts(status_line(policy, role, state, landing))
     IO.puts(queue_line(landing, System.system_time(:millisecond)))
+    IO.puts(conflict_line(landing, System.system_time(:millisecond)))
     IO.puts("REVIEW POLICY " <> Aiur.ReviewPolicy.describe(Aiur.ReviewPolicy.effective(policy)))
 
     Enum.each(Aiur.ReviewPolicy.ticket_overrides(policy), fn {_ticket, effective} ->
@@ -61,6 +62,13 @@ defmodule Aiur.MergePolicyCLI do
   end
 
   def queue_line(_landing, _now), do: "MERGE QUEUE unavailable"
+
+  @doc false
+  @spec conflict_line(map(), integer()) :: String.t()
+  def conflict_line(%{conflict_census: %{repo: repo, open: open, conflicting: conflicting, unknown: unknown, observed_at_ms: observed}}, now),
+    do: "PR CONFLICTS repo=#{repo || "unknown"} conflicting=#{conflicting} open=#{open} unknown=#{unknown} observed=#{age(observed, now)} ago"
+
+  def conflict_line(_, _), do: "PR CONFLICTS unavailable"
 
   defp age(timestamp, now) when is_integer(timestamp), do: "#{div(max(now - timestamp, 0), 1_000)}s"
   defp age(_, _), do: "unknown"

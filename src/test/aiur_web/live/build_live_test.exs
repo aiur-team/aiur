@@ -205,8 +205,9 @@ defmodule AiurWeb.BuildLiveTest do
 
   test "modal frame is an ignored sibling of the shell" do
     html = build_conn() |> get("/build") |> html_response(200) |> Floki.parse_document!()
-    assert Floki.find(html, ".dashboard-shell #tk-backdrop") == []
-    assert length(Floki.find(html, "#tk-backdrop.tk-backdrop[phx-update=ignore] > #tk-modal.tk-modal[role=dialog][aria-modal=true][aria-label='Ticket context']")) == 1
+    assert length(Floki.find(html, "#ax-frame ~ dialog#tk-backdrop.tk-backdrop[phx-update=ignore][aria-label='Ticket context']:not([open])")) == 1
+    assert length(Floki.find(html, "#tk-backdrop > div#tk-modal.tk-modal")) == 1
+    assert Floki.find(html, "#tk-backdrop dialog, #tk-backdrop [role=dialog]") == []
     assert length(Floki.find(html, "#tk-modal > header#tk-head.tk-head")) == 1
     assert length(Floki.find(html, "#tk-modal > div#tk-body.tk-body")) == 1
   end

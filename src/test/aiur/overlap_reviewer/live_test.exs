@@ -104,7 +104,7 @@ defmodule Aiur.OverlapReviewer.LiveTest do
     table = Table.new(OverlapPrompt, [:protected, :set])
     ticket = row.tickets |> hd() |> Integer.to_string()
     running = %{hd(row.tickets) => %{identifier: ticket, session_id: ticket}}
-    capture = fn cache, now -> {[%{row | observed_at: now}], @manifest, running, cache} end
+    capture = fn cache, now -> {[%{row | observed_at: now}], @manifest, running, cache, []} end
     pid = self()
 
     notify = fn identifier, notice ->

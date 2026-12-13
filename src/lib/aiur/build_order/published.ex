@@ -25,7 +25,7 @@ defmodule Aiur.BuildOrder.Published do
   """
 
   alias Aiur.BuildOrder.GraphProjection.Snapshot
-  alias Aiur.BuildOrder.Published.{Catalog, Document, SelectedRoot, Unavailable}
+  alias Aiur.BuildOrder.Published.{Catalog, Document, Graph, Progress, SelectedRoot, Unavailable}
 
   @spec contract() :: String.t()
   defdelegate contract, to: Document
@@ -35,6 +35,16 @@ defmodule Aiur.BuildOrder.Published do
 
   @spec contract_name() :: String.t()
   defdelegate contract_name, to: Document
+
+  @doc "Derives published wave placement from a caller's authorized tickets and dependencies."
+  @spec waves([String.t()], [{String.t(), String.t()}], [map()]) :: [map()]
+  defdelegate waves(ids, dependencies, tickets), to: Graph
+
+  @spec critical_path([String.t()], [{String.t(), String.t()}], [map()], keyword()) :: map()
+  defdelegate critical_path(ids, dependencies, tickets, opts), to: Graph
+
+  @spec aggregate_progress([map()], keyword()) :: map()
+  defdelegate aggregate_progress(tickets, opts), to: Progress, as: :aggregate
 
   @spec encode(Snapshot.t(), keyword()) :: map()
   def encode(%Snapshot{} = snapshot, opts \\ []) do

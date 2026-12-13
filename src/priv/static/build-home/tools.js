@@ -5,7 +5,7 @@ import { I } from './icons.js';
 import { KANBAN_COLUMNS, KANBAN_DEFAULT_COLUMNS, kanbanSize, toggleColumn } from './kanban.js';
 
 const VIEWS = [['graph', 'Timeline'], ['kanban', 'Kanban'], ['gantt', 'Gantt'], ['list', 'List'], ['build-order', 'Build order', 'layers']];
-const LISTS = [['tickets', 'Tickets', 'ticket'], ['features', 'Features', 'feature'], ['lanes', 'Lanes', 'layers']];
+const LISTS = [['tickets', 'Tickets', 'ticket'], ['features', 'Features', 'feature'], ['lanes', 'Lanes', 'layers'], ['priority', 'Priority', 'list']];
 const FSORTS = [['goal', 'Goal order'], ['pct', 'Most done'], ['left', 'Most left']];
 let lastKey = null, bound = false;
 onReset(() => { lastKey = null; bound = false; });
@@ -58,7 +58,7 @@ function renderControls() {
   const span = S.view === 'graph' || S.view === 'gantt' ? fx.spanToolsHTML() : '';
   const kanban = S.view === 'kanban' ? kanbanToolsHTML() : '';
   const key = S.view + '|' + S.list + '|' + S.span + '|' + span + '|' + kanban;
-  ctx.root.classList.toggle('feature-list', S.view === 'list' && S.list === 'features');
+  ctx.root.classList.toggle('feature-list', S.view === 'list' && (S.list === 'features' || S.list === 'priority'));
   ctx.root.classList.toggle('list-view', S.view === 'list');
   ctx.root.classList.toggle('kanban-view', S.view === 'kanban');
   if (lastKey === key) return;
@@ -66,7 +66,7 @@ function renderControls() {
   const focused = active?.dataset.v ? ['v', active.dataset.v] : active?.dataset.list ? ['list', active.dataset.list] : null;
   lastKey = key;
   left.innerHTML = '<div class="bd-seg vw" role="tablist" aria-label="View">' + VIEWS.map(viewButton).join('') + '</div>' +
-    (S.view === 'list' ? '<span class="bd-list-label">List shows</span><div class="bd-seg bd-list-shows" role="tablist" aria-label="List shows">' + LISTS.map(listButton).join('') + '</div>' : '');
+    (S.view === 'list' ? '<span class="bd-list-group"><span class="bd-list-label">List shows</span><div class="bd-seg bd-list-shows" role="tablist" aria-label="List shows">' + LISTS.map(listButton).join('') + '</div></span>' : '');
   right.innerHTML = '<button class="bd-live" type="button" id="bd-nowbtn" title="Jump to live"><i></i>Live</button>' +
     (S.view === 'list' && S.list === 'features' ? `<label class="fp-sort">Sort <select data-fsort>${FSORTS.map(([key, label]) => `<option value="${key}"${(S.fsort || 'goal') === key ? ' selected' : ''}>${label}</option>`).join('')}</select></label>` : '') + kanban + span;
   if (span) fx.wireSpanTools(right);
