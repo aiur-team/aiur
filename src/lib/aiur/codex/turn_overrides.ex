@@ -49,8 +49,6 @@ defmodule Aiur.Codex.TurnOverrides do
     if effort in CodingAgent.efforts(@backend), do: effort
   end
 
-  defp effort(_issue), do: nil
-
   defp model(issue) do
     with model when is_binary(model) <- CodingAgent.model_for(issue),
          @backend <- CodingAgent.backend_for(issue) do
