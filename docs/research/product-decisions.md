@@ -1,5 +1,13 @@
 # Product decisions
 
+### Initiative effort shares
+
+- Initiatives have relative effort shares as well as queue positions. Ready work
+  shares agent slots; unused capacity flows to other ready work.
+- The scheduler assigns work to machines without per-machine percentages.
+  Shares are separate from provider quotas, pressure thresholds and fast-lane caps.
+- Ticket: #8050; placement: #8311. CPU cgroup weights follow slot shares.
+
 This is the record of product and direction decisions made by Kevin, the
 operator. It lives in the repository so every machine, Executor and worker reads
 the same decisions.
