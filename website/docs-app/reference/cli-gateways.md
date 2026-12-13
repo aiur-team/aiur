@@ -65,7 +65,7 @@ When delivery is uncertain or ownership changes after acknowledgement, `claim li
 
 An unanswered remote attempt can still be running, so replay is refused for that case. Check or stop the original receiver before dismissing the uncertainty and issuing a new rework request if one is needed.
 
-Acknowledged receipts remain visible in `claim list`. After confirming the work is complete, dismiss them with `claim resolve --action dismiss`. At 4,096 retained receipts, the source refuses new remote rework until some are dismissed. Previously queued requests can still be acknowledged.
+Acknowledged receipts remain visible in `claim list`. After confirming the work is complete, dismiss them with `claim resolve --action dismiss`. At 4,096 retained receipts, the source refuses new owner-routed rework until some are dismissed. Previously queued requests can still be acknowledged.
 
 With dispatch paused, rework stays in the owning worker's queue and raises an attention. After resuming dispatch, resume the ticket too if its worker remains individually paused. With GitHub ownership enabled, a missing, released, expired or unreadable owner refuses rework; assign or claim the ticket before retrying.
 
