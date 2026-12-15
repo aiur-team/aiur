@@ -1,7 +1,7 @@
 defmodule Aiur.AppServer.RelayPortTest do
   use Aiur.TestSupport
 
-  alias Aiur.AppServer.{Adapter, RelayPort, Transport}
+  alias Aiur.AppServer.{Adapter, RelayPort, Rpc, Transport}
   alias Aiur.Config.Paths
 
   test "enabled relay delivers lines, exit status and provider metadata" do
@@ -20,6 +20,34 @@ defmodule Aiur.AppServer.RelayPortTest do
     assert Transport.close(relay)
     assert_stopped(metadata.relay_pid)
     assert_stopped(metadata.provider_pid)
+  end
+
+  test "relay errors distinguish storage failure from an unknown cause" do
+    for {error, expected} <- [{"io_failure", :io_failure}, {"unexpected", :unknown}] do
+      {:ok, relay} = Adapter.start_port(File.cwd!(), "exec cat")
+
+      try do
+        socket = :sys.get_state(relay).socket
+        frame = Jason.encode!(%{op: "error", error: error}) <> "\n"
+        send(relay, {:tcp, socket, frame})
+
+        assert {:error, {:relay_error, ^expected}} = Rpc.with_timeout_response(relay, 42, 1_000, "", "Test")
+      after
+        Transport.close(relay)
+      end
+    end
+  end
+
+  test "a closed relay socket reports disconnection rather than a provider exit status" do
+    {:ok, relay} = Adapter.start_port(File.cwd!(), "exec cat")
+
+    try do
+      send(relay, {:tcp_closed, :test_socket})
+
+      assert {:error, {:relay_disconnected, :closed}} = Rpc.with_timeout_response(relay, 42, 1_000, "", "Test")
+    after
+      Transport.close(relay)
+    end
   end
 
   test "close acknowledges a pending frame before stopping the relay" do

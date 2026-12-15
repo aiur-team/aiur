@@ -23,7 +23,7 @@ defmodule Aiur.Codex.AppServerPort do
           {:error, {:invalid_workspace_cwd, :workspace_root, canonical_workspace}}
 
         String.starts_with?(canonical_workspace <> "/", canonical_root_prefix) ->
-          {:ok, canonical_workspace}
+          validate_existing_cwd(canonical_workspace)
 
         String.starts_with?(workspace_path <> "/", expanded_root_prefix) ->
           {:error, {:invalid_workspace_cwd, :symlink_escape, workspace_path, canonical_root}}
@@ -49,6 +49,10 @@ defmodule Aiur.Codex.AppServerPort do
       true ->
         {:ok, workspace}
     end
+  end
+
+  defp validate_existing_cwd(workspace) do
+    with :ok <- Adapter.validate_cwd(workspace), do: {:ok, workspace}
   end
 
   @spec start_port(Path.t(), String.t() | nil, String.t() | nil, String.t() | nil) ::

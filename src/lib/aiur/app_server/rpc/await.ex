@@ -32,15 +32,23 @@ defmodule Aiur.AppServer.Rpc.Await do
         )
 
       {^port, {:exit_status, status}} ->
-        unless sensitive_response? or pending_line == "", do: StreamDiagnostics.record(port, pending_line)
+        record_pending(port, pending_line, sensitive_response?)
         {:error, {:port_exit, status}}
 
+      {^port, {:transport_error, reason}} ->
+        record_pending(port, pending_line, sensitive_response?)
+        {:error, reason}
+
       {:DOWN, _ref, :port, ^port, reason} ->
-        unless sensitive_response? or pending_line == "", do: StreamDiagnostics.record(port, pending_line)
+        record_pending(port, pending_line, sensitive_response?)
         {:error, {:port_exit, reason}}
 
+      {:DOWN, _ref, :process, ^port, reason} ->
+        record_pending(port, pending_line, sensitive_response?)
+        {:error, {:relay_exit, relay_exit_reason(reason)}}
+
       {:EXIT, ^port, reason} ->
-        unless sensitive_response? or pending_line == "", do: StreamDiagnostics.record(port, pending_line)
+        record_pending(port, pending_line, sensitive_response?)
         {:error, {:port_exit, reason}}
     after
       timeout_ms ->
@@ -72,6 +80,17 @@ defmodule Aiur.AppServer.Rpc.Await do
   end
 
   defp retain_timeout(_port, _request_id, _pending_line, false), do: {:error, :response_timeout}
+
+  defp record_pending(_port, _line, true), do: :ok
+  defp record_pending(_port, "", false), do: :ok
+  defp record_pending(port, line, false), do: StreamDiagnostics.record(port, line)
+
+  defp relay_exit_reason(reason) when is_atom(reason), do: reason
+
+  defp relay_exit_reason({:shutdown, {:relay_send_failed, operation, reason}}) when is_atom(operation) and is_atom(reason),
+    do: {:relay_send_failed, operation, reason}
+
+  defp relay_exit_reason(_reason), do: :unknown
 
   defp log_discarded_sensitive_response(data, backend_label) do
     case Jason.decode(data) do

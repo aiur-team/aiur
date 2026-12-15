@@ -105,7 +105,8 @@ defmodule Aiur.AgentCompaction.Orchestrator do
 
       {:error, reason} ->
         Logger.error("Compaction request failed session_id=#{session_id} error=#{inspect(reason)}")
-        {:error, "failed to submit compaction request: #{reason}"}
+        detail = if is_binary(reason) or is_atom(reason), do: to_string(reason), else: inspect(reason)
+        {:error, "failed to submit compaction request: #{detail}"}
     end
   end
 

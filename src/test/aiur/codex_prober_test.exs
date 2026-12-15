@@ -35,6 +35,7 @@ defmodule Aiur.CodexProberTest do
              CodexProber.fetch_limits("codex",
                start_port_fun: fn workspace, nil, nil, nil ->
                  send(parent, {:probe_workspace, workspace})
+                 assert {:ok, ^workspace} = AppServerPort.validate_workspace_cwd(workspace, nil)
                  {:ok, :fake_port}
                end,
                initialize_fun: fn :fake_port -> :ok end,
@@ -49,7 +50,6 @@ defmodule Aiur.CodexProberTest do
 
     assert_receive {:probe_workspace, workspace}, 1_000
     assert String.starts_with?(Path.expand(workspace) <> "/", Path.expand(Config.workspace_root()) <> "/")
-    assert {:ok, ^workspace} = AppServerPort.validate_workspace_cwd(workspace, nil)
     assert_receive :probe_port_stopped, 1_000
     refute File.exists?(workspace)
   end
@@ -140,6 +140,43 @@ defmodule Aiur.CodexProberTest do
 
     refute File.exists?(workspace)
     assert Process.info(self(), :trap_exit) == {:trap_exit, trapping_exits?}
+  end
+
+  test "probe reports a provider that exited before its initialize write" do
+    workspace = Aiur.TestSupport.tmp_root!("codex-probe-early-exit")
+    on_exit(fn -> Aiur.TestCleanup.rm_rf!(workspace) end)
+
+    log =
+      ExUnit.CaptureLog.capture_log(fn ->
+        assert {:error, {:port_exit, 23}} =
+                 CodexProber.fetch_limits("codex",
+                   workspace: workspace,
+                   start_port_fun: fn dir, nil, nil, nil ->
+                     {:ok, port} = Adapter.start_port(dir, "printf 'probe refused\\n' >&2; exit 23", fn _ -> :ok end, relay: false)
+                     monitor = Port.monitor(port)
+                     receive do: ({:DOWN, ^monitor, :port, ^port, _reason} -> :ok)
+                     {:ok, port}
+                   end
+                 )
+      end)
+
+    assert log =~ "Codex usage probe startup exited: status=23"
+    assert log =~ "probe refused"
+  end
+
+  test "a probe cannot take or delete another probe's workspace" do
+    workspace = Aiur.TestSupport.tmp_root!("codex-owned-probe")
+    File.mkdir_p!(workspace)
+    File.write!(Path.join(workspace, "owner"), "another daemon")
+    on_exit(fn -> Aiur.TestCleanup.rm_rf!(workspace) end)
+
+    assert {:error, {:probe_workspace_unavailable, ^workspace, :eexist}} =
+             CodexProber.fetch_limits("codex",
+               workspace: workspace,
+               start_port_fun: fn _dir, nil, nil, nil -> {:error, :unexpected_launch} end
+             )
+
+    assert File.read!(Path.join(workspace, "owner")) == "another daemon"
   end
 
   test "probe_async executes the provider probe and persists its reading" do

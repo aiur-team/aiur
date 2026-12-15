@@ -34,6 +34,24 @@ defmodule Aiur.Opencode.ChatCompletions.TurnStreamTest do
       assert result.resp_body =~ ~s("finish_reason":"stop")
     end
 
+    test "future guard: structured startup and port-exit reasons format safely in the turn stream" do
+      for {reason, expected} <- [
+            {{:response_timeout, %{method: "thread/start", elapsed_ms: 1_234, stderr: "waiting"}}, ["response_timeout", "thread/start", "1234", "waiting"]},
+            {{:port_exit, 23}, ["port_exit", "23"]}
+          ] do
+        identifier = "reason-#{System.unique_integer()}"
+        turn_id = "turn-#{System.unique_integer()}"
+        :ok = ActiveTurns.put(identifier, turn_id)
+        :ok = ActiveTurns.mark_closed(identifier, turn_id, {:failed, reason})
+
+        result = TurnStream.stream(conn(:post, "/"), identifier, turn_id)
+        content = streamed_content(result.resp_body)
+        assert result.status == 200
+        for text <- expected, do: assert(content =~ text)
+        assert result.resp_body =~ ~s("finish_reason":"stop")
+      end
+    end
+
     test "a correlated operator pause renders resume guidance without claiming an approval" do
       identifier = "paused-#{System.unique_integer()}"
       turn_id = "paused-turn-#{System.unique_integer()}"
