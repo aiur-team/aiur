@@ -161,6 +161,7 @@ defmodule Aiur.MainWatch do
   defp bounded_requests(opts) do
     count = :atomics.new(1, [])
     request = Keyword.get(opts, :request_fun, &Access.default_request_fun/1)
+    opts = Keyword.put(opts, :main_watch_requests_left, fn -> max(@request_limit - :atomics.get(count, 1), 0) end)
 
     Keyword.put(opts, :request_fun, fn call ->
       if :atomics.add_get(count, 1, 1) <= @request_limit, do: request.(call), else: {:error, :main_watch_request_limit}
@@ -185,10 +186,10 @@ defmodule Aiur.MainWatch do
 
     fixer_latest = Enum.map(latest, &Map.put(&1, :last_green_sha, state.last_green_sha))
     # Filing errors raise their own attention and retry next poll; CI observations still advance.
-    Fixer.reconcile(older ++ fixer_latest, server.config, server.opts)
+    fixer_context = %{branch: server.branch, runs: result.runs, commits: result.commits, early_merges: server.data.early_merges}
+    Fixer.reconcile(older ++ fixer_latest, server.config, Keyword.put(server.opts, :fixer_context, fixer_context))
 
     completed = completed_at(result, server.data)
-
     decision = canary_decision(completed, result, now, server)
     window = max(server.config.canary_minutes * 60_000, 1)
     allowed = is_nil(server.data.canary_at) or now - server.data.canary_at >= window
@@ -233,7 +234,6 @@ defmodule Aiur.MainWatch do
 
     if Enum.any?(events, &(elem(&1, 0) == "system.main.ci.flaked")) do
       runs = Enum.filter(result.runs, &(&1.sha == observation.sha and &1.conclusion == "failure"))
-
       outcome = flake_outcome(runs, result.actions_write, now, server)
 
       [{"system.main.ci.flake_rerun", %{sha: observation.sha, signature: observation.digest.signature, outcome: outcome, run_urls: observation.run_urls}}]

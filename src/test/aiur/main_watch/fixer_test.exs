@@ -50,7 +50,7 @@ defmodule Aiur.MainWatch.FixerTest do
     assert Enum.map(issue["labels"], & &1["name"]) == ["agent:todo", "priority:1", "complexity:1", "main-fix"]
     assert MainFixer.marker(issue["body"]) == {@signature, @sha}
     assert issue["body"] =~ "new_failure"
-    assert issue["body"] =~ "mix test test/example_test.exs"
+    assert issue["body"] =~ "Unknown; inspect the repository's CI workflow."
     assert issue["body"] =~ "PR #42 (early merge)"
     assert issue["body"] =~ "Last green: green"
     assert issue["body"] =~ "This PR waits for full CI"

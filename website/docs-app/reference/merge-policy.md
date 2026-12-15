@@ -182,8 +182,13 @@ Fixer filing is opt-in: the default `on_red: alert` never files tickets. With
 the failed run fails again on a rerun attempt, or the next base commit fails the same job.
 
 Confirmed red files a `priority:1`, `complexity:1` ticket with the fixer label.
-The body includes run links, classified failures, red/last-green commits,
-suspect merges and local reproduction commands. Known flakes alone file no fixer.
+It names the latest successful earlier main run, failed jobs and short test-log
+excerpts, and PRs merged since that success. Known flakes alone file no fixer.
+
+Each suspect says whether its changed files overlap a failing test or a resolved
+JavaScript/TypeScript import. Incomplete reads, unsupported imports and missing
+history remain unknown. Suggested test commands come from failed CI steps or
+repository metadata; when they cannot be determined, inspect the CI workflow.
 
 Repeated signatures and overlapping test failures update the existing ticket;
 a separate ticket requires proven disjoint tests. A persisted creation receipt

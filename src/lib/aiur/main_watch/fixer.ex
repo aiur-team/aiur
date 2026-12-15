@@ -1,7 +1,7 @@
 defmodule Aiur.MainWatch.Fixer do
   @moduledoc "Files and reconciles fixer tickets from the base-CI background task."
   alias Aiur.GitHub.{Access, Config, MainFixer, StatePolicy}
-  alias Aiur.MainWatch.{FixerGitHub, FixerWatchdog, State}
+  alias Aiur.MainWatch.{FixerEvidence, FixerGitHub, FixerWatchdog, State}
   require Logger
 
   @spec reconcile([map()], map(), keyword()) :: :ok | {:error, term()}
@@ -63,27 +63,52 @@ defmodule Aiur.MainWatch.Fixer do
   defp file(observation, issues, watch, opts) do
     signature = signature(observation)
     matching = Enum.find(issues, fn issue -> String.contains?(issue["body"], "signature=#{signature}") or overlap?(issue["body"], observation.digest.tests) end)
-    body = body(observation, signature)
 
     case matching do
       nil ->
-        once("create:#{signature}:#{observation.sha}", opts, fn -> create(observation, body, watch, opts) end)
+        once("create:#{signature}:#{observation.sha}", opts, fn -> create(observation, body(observation, signature, opts), watch, opts) end)
 
       issue ->
         # A foreign fixer still matches, so this instance neither comments on it nor files a duplicate.
-        if Aiur.Instance.skip?(issue, issue["labels"], :main_watch_fixer), do: :ok, else: comment_run(issue, observation, body, opts)
+        if Aiur.Instance.skip?(issue, issue["labels"], :main_watch_fixer), do: :ok, else: comment_run(issue, observation, opts)
     end
   end
 
   defp own(issues), do: Enum.reject(issues, &Aiur.Instance.skip?(&1, &1["labels"], :main_watch_fixer))
 
-  defp comment_run(issue, observation, body, opts) do
+  defp comment_run(issue, observation, opts) do
     id = to_string(issue["number"])
 
-    if String.contains?(issue["body"], "signature=#{signature(observation)} sha=#{observation.sha}") and
-         Enum.all?(observation.run_urls, &String.contains?(issue["body"], &1)) and observation.run_urls != [],
-       do: :ok,
-       else: once("run:#{id}:#{hash({signature(observation), observation.sha, observation.run_urls})}", opts, fn -> call(opts, :fixer_comment, [id, body, opts], &FixerGitHub.comment/3) end)
+    same_run =
+      String.contains?(issue["body"], "signature=#{signature(observation)} sha=#{observation.sha}") and
+        Enum.all?(observation.run_urls, &String.contains?(issue["body"], &1)) and observation.run_urls != []
+
+    cond do
+      same_run and is_map(Keyword.get(opts, :fixer_context)) and incomplete_evidence?(issue["body"]) ->
+        once("evidence:#{id}:#{hash({signature(observation), observation.sha, observation.run_urls})}", opts, fn ->
+          retry_evidence(issue, id, observation, opts)
+        end)
+
+      same_run ->
+        :ok
+
+      true ->
+        once("run:#{id}:#{hash({signature(observation), observation.sha, observation.run_urls})}", opts, fn ->
+          call(opts, :fixer_comment, [id, body(observation, signature(observation), opts), opts], &FixerGitHub.comment/3)
+        end)
+    end
+  end
+
+  defp retry_evidence(issue, id, observation, opts) do
+    updated = body(observation, signature(observation), opts)
+    if String.contains?(issue["body"], updated), do: :ok, else: call(opts, :fixer_comment, [id, updated, opts], &FixerGitHub.comment/3)
+  end
+
+  defp incomplete_evidence?(body) do
+    case Regex.scan(~r/<!-- aiur:main-watch evidence=(complete|incomplete) -->/, body, capture: :all_but_first) |> List.last() do
+      ["complete"] -> false
+      _ -> true
+    end
   end
 
   defp create(observation, body, watch, opts) do
@@ -150,18 +175,21 @@ defmodule Aiur.MainWatch.Fixer do
   defp signature(observation), do: observation.digest.signature || hash(observation.checks |> Enum.reject(&(&1.conclusion in ~w(success neutral skipped))) |> Enum.map(& &1.name) |> Enum.sort())
   defp hash(value), do: :crypto.hash(:sha256, :erlang.term_to_binary(value)) |> Base.encode16(case: :lower)
 
-  defp body(observation, signature) do
+  defp body(observation, signature, opts) do
+    evidence = FixerEvidence.collect(observation, opts)
     tests = observation.digest.tests
     detail = if is_list(tests), do: Enum.map_join(tests, "\n", &"- #{&1.identity} (#{&1.classification}) #{test_marker(&1.identity)}"), else: "Unknown; inspect the failing checks."
-    paths = if is_list(tests), do: tests |> Enum.map(&Map.get(&1, :path)) |> Enum.filter(&is_binary/1) |> Enum.uniq(), else: []
-    commands = if paths == [], do: "mix test", else: Enum.map_join(paths, "\n", &"mix test #{Aiur.Shell.escape(&1, fast_path: true)}")
-    evidence = Map.get(observation, :suspect_merges, [])
-    prs = if is_map(evidence), do: evidence.pull_requests, else: evidence
-    suspects = Enum.map_join(prs, "\n", &"- PR ##{&1.number}#{if Map.get(&1, :early, false) == true, do: " (early merge)", else: ""}")
+    jobs = Enum.map_join(evidence.jobs, "\n", &job_detail/1)
+    jobs = if evidence.jobs_complete, do: jobs, else: jobs <> "\nSome failed jobs or test names are unavailable; inspect the run logs."
+    suspects = Enum.map_join(evidence.suspects, "\n", &suspect_detail/1)
+    suspects = if evidence.suspects_complete, do: suspects, else: suspects <> "\nThe merge range or its PR associations are incomplete."
+    command = if evidence.commands != [], do: Enum.map_join(evidence.commands, "\n", &"- `#{&1}`"), else: "Unknown; inspect the repository's CI workflow."
+    completeness = evidence_completeness(evidence)
 
     """
     <!-- aiur:main-watch signature=#{signature} sha=#{observation.sha} -->
-    #{Aiur.Config.base_branch()} CI failed at #{observation.sha}. Last green: #{Map.get(observation, :last_green_sha) || "unknown"}.
+    <!-- aiur:main-watch evidence=#{completeness} -->
+    #{Aiur.Config.base_branch()} CI failed at #{observation.sha}. Last green: #{evidence.last_green_sha || "unknown"}.
 
     Runs: #{Enum.join(observation.run_urls, "\n")}
     Failing checks: \n#{Enum.map_join(Enum.reject(observation.checks, &(&1.conclusion in ~w(success neutral skipped))), "\n", &"- #{&1.name}: #{&1.conclusion}")}
@@ -169,16 +197,41 @@ defmodule Aiur.MainWatch.Fixer do
     Failing tests:
     #{detail}
 
+    Failed jobs and test log excerpts:
+    #{jobs}
+
     Suspect PRs (early merges marked):
     #{suspects}
 
     Reproduce locally:
-    ```sh
-    #{commands}
-    ```
+    #{command}
 
     This PR waits for full CI. Diagnose and fix the base CI failure; do not automatically revert a suspect PR.
     """
+  end
+
+  defp evidence_completeness(evidence) do
+    complete = evidence.jobs_complete and evidence.suspects_complete and evidence.commands != [] and Enum.all?(evidence.suspects, &(Map.get(&1, :impact) != :unknown))
+    if complete, do: "complete", else: "incomplete"
+  end
+
+  defp job_detail(job) do
+    lines = Enum.map_join(job.lines, "\n", &"  - `#{&1.excerpt}`")
+    suffix = if job.truncated, do: " (test list truncated)", else: ""
+    "- #{job.name}" <> suffix <> if(lines == "", do: " (test names unavailable)", else: "\n" <> lines)
+  end
+
+  defp suspect_detail(pr) do
+    early = if Map.get(pr, :early, false) == true, do: " (early merge)", else: ""
+
+    impact =
+      case Map.get(pr, :impact) do
+        :touches -> "touches failing test or import"
+        :no_match -> "no matching test or import"
+        _ -> "test/import overlap unknown"
+      end
+
+    "- PR ##{pr.number}#{early}: #{impact}"
   end
 
   @spec once(String.t(), keyword(), (-> :ok | {:error, term()})) :: :ok | {:error, term()}
