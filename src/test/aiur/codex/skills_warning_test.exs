@@ -52,9 +52,9 @@ defmodule Aiur.Codex.SkillsWarningTest do
     node_modules = Path.join([home, "skills", "a", "b", "node_modules"])
     File.mkdir_p!(node_modules)
 
-    assert SkillsWarning.find_node_modules(home, max_depth: 3, max_directories: 4) == node_modules
-    assert SkillsWarning.find_node_modules(home, max_depth: 2) == nil
-    assert SkillsWarning.find_node_modules(home, max_directories: 3) == nil
+    assert SkillsWarning.find_node_modules(home, max_depth: 3, max_directories: 4, timeout_ms: :infinity) == node_modules
+    assert SkillsWarning.find_node_modules(home, max_depth: 2, timeout_ms: :infinity) == nil
+    assert SkillsWarning.find_node_modules(home, max_directories: 3, timeout_ms: :infinity) == nil
   end
 
   test "warning preserves ordinary token names while escaping controls and redacting secret values", %{root: root} do
@@ -92,7 +92,7 @@ defmodule Aiur.Codex.SkillsWarningTest do
       File.ls(path)
     end
 
-    assert SkillsWarning.find_node_modules(home, list_dir: list_dir) == nil
+    assert SkillsWarning.find_node_modules(home, list_dir: list_dir, timeout_ms: :infinity) == nil
     assert_received {:listed, ^skills}
     refute_received {:listed, _}
   end
@@ -105,7 +105,7 @@ defmodule Aiur.Codex.SkillsWarningTest do
     File.ln_s!(node_modules, Path.join(skills, "a"))
     list_dir = fn path -> if path == skills, do: {:ok, ["a", "z"]}, else: File.ls(path) end
 
-    assert SkillsWarning.find_node_modules(home, list_dir: list_dir) == node_modules
+    assert SkillsWarning.find_node_modules(home, list_dir: list_dir, timeout_ms: :infinity) == node_modules
   end
 
   test "direct node_modules takes priority when a directory has many other entries", %{root: root} do
@@ -117,7 +117,7 @@ defmodule Aiur.Codex.SkillsWarningTest do
     File.write!(Path.join(skills, "two"), "")
     list_dir = fn path -> if path == skills, do: {:ok, ["one", "two", "node_modules"]}, else: File.ls(path) end
 
-    assert SkillsWarning.find_node_modules(home, list_dir: list_dir, max_directories: 2) == node_modules
+    assert SkillsWarning.find_node_modules(home, list_dir: list_dir, max_directories: 2, timeout_ms: :infinity) == node_modules
   end
 
   test "a stalled directory read does not hold up launch", %{root: root} do
