@@ -2,7 +2,7 @@
 # Server side: Aiur.ControlCall.Project. Only flag-given values count (no AIUR_PROJECT default).
 
 # Commands whose RPC carries `aiur_project_join`. Keep in step with @project_scoped in project.ex.
-AIUR_PROJECT_COMMANDS=" queue lane epic feature units build-orders workflows analytics set take release park pause resume redispatch --todo message ticket "
+AIUR_PROJECT_COMMANDS=" queue lane epic feature units build-orders workflows analytics set take release park pause resume redispatch rework --todo message ticket claim "
 
 # @cli-reference aiur --project OWNER/REPO | Targets one project on a multi-project gateway; see [Choosing a project](#choosing-a-project). | aiur --gateway nook queue show --project o/b
 aiur_b64() { printf '%s' "$1" | base64 | tr -d '\n'; }
@@ -75,6 +75,9 @@ aiur_project_args() {
       case "$word" in
         --reason|--to|--as) rest+=("$1" "$2"); shift 2; continue ;;
       esac
+    fi
+    if [ "$cmd" = rework ] && [ "$#" -ge 2 ]; then
+      case "$word" in --reason|--key) rest+=("$1" "$2"); shift 2; continue ;; esac
     fi
     if [ "$word" = "--project" ] || [[ "$word" == --project=* ]]; then
       if [ -n "$cmd" ] && [[ "$AIUR_PROJECT_COMMANDS" != *" $cmd "* ]]; then rest+=("$word"); shift; continue; fi

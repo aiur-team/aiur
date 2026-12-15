@@ -1,0 +1,808 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Aiur · Analytics</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="/_blob/8241c08eae4991313d566278660f6e41">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bungee&amp;family=Space+Grotesk:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500;600;700&amp;display=swap">
+<style>
+body{margin:0}
+a.snav{text-decoration:none}
+.aiur[data-palette]{background-color:var(--bg)}
+@media (max-width:960px){.sidenav-nav{overflow-x:auto;scrollbar-width:none}.sidenav-nav::-webkit-scrollbar{display:none}.sidenav-nav .snav{flex:0 0 64px}}
+</style>
+</helmet>
+<div class="{{rootCls}}" data-theme="{{theme}}" data-palette="{{palette}}" ref="{{rootRef}}" tabIndex="-1" style="outline: none" onClick="{{rootClick}}" onKeyDown="{{rootKey}}">
+<header class="ax-top">
+  <div class="ax-brand">
+    <img class="brand-logo" src="{{logo}}" alt="Aiur">
+    <span class="wm">aiur</span>
+    <div class="{{setCls}}" id="ax-set">
+      <button class="ax-ib ax-cog" id="ax-cog" type="button" title="Settings" aria-haspopup="true" aria-expanded="{{setOpen}}" onClick="{{toggleSet}}"><svg viewBox="0 0 24 24" fill="{{icons.cog.f}}" stroke="{{icons.cog.s}}" stroke-width="{{icons.cog.w}}" stroke-linecap="{{icons.cog.cap}}" stroke-linejoin="{{icons.cog.join}}" stroke-dasharray="{{icons.cog.dash}}" aria-hidden="true"><path d="{{icons.cog.d}}"></path></svg></button>
+      <div class="ax-menu" id="ax-menu" role="menu">
+        <button class="{{pauseCls}}" id="ax-pause" type="button" role="menuitemcheckbox" aria-pressed="{{paused}}" title="{{pauseTip}}" onClick="{{togglePause}}"><svg viewBox="0 0 24 24" fill="{{icons.pause.f}}" stroke="{{icons.pause.s}}" stroke-width="{{icons.pause.w}}" stroke-linecap="{{icons.pause.cap}}" stroke-linejoin="{{icons.pause.join}}" stroke-dasharray="{{icons.pause.dash}}" aria-hidden="true"><path d="{{icons.pause.d}}"></path></svg><span>Pause all agents</span><i class="ax-sw"></i></button>
+        <button class="ax-mi" id="theme-toggle" type="button" role="menuitem" onClick="{{toggleTheme}}">
+          <span class="toggle-icon"><svg class="sun" viewBox="0 0 24 24" fill="{{icons.sun.f}}" stroke="{{icons.sun.s}}" stroke-width="{{icons.sun.w}}" stroke-linecap="{{icons.sun.cap}}" stroke-linejoin="{{icons.sun.join}}" stroke-dasharray="{{icons.sun.dash}}" aria-hidden="true"><path d="{{icons.sun.d}}"></path></svg><svg class="moon" viewBox="0 0 24 24" fill="{{icons.moon.f}}" stroke="{{icons.moon.s}}" stroke-width="{{icons.moon.w}}" stroke-linecap="{{icons.moon.cap}}" stroke-linejoin="{{icons.moon.join}}" stroke-dasharray="{{icons.moon.dash}}" aria-hidden="true"><path d="{{icons.moon.d}}"></path></svg></span><span>Switch theme</span>
+        </button>
+        <button class="ax-mi" id="ax-palette" type="button" role="menuitemcheckbox" aria-pressed="{{gruv}}" onClick="{{togglePalette}}"><svg viewBox="0 0 24 24" fill="{{icons.palette.f}}" stroke="{{icons.palette.s}}" stroke-width="{{icons.palette.w}}" stroke-linecap="{{icons.palette.cap}}" stroke-linejoin="{{icons.palette.join}}" stroke-dasharray="{{icons.palette.dash}}" aria-hidden="true"><path d="{{icons.palette.d}}"></path></svg><span>Gruvbox palette</span><i class="ax-sw"></i></button>
+      </div>
+    </div>
+  </div>
+  <div class="ax-title" id="ax-title"><b>Analytics</b></div>
+  <span class="{{pausedCls}}" id="ax-paused">All agents paused</span>
+</header>
+<div class="app-shell">
+  <div class="app-layout">
+    <aside class="sidenav">
+      <div class="ax-drag" id="ax-drag" role="separator" aria-orientation="vertical" aria-label="Drag to resize navigation" title="Drag to resize" onPointerDown="{{navDrag}}"></div>
+      <button class="ax-collapse" id="ax-collapse" type="button" title="{{collapseTip}}" aria-label="Collapse sidebar" onClick="{{toggleNav}}"><svg viewBox="0 0 24 24" fill="{{icons.collapse.f}}" stroke="{{icons.collapse.s}}" stroke-width="{{icons.collapse.w}}" stroke-linecap="{{icons.collapse.cap}}" stroke-linejoin="{{icons.collapse.join}}" stroke-dasharray="{{icons.collapse.dash}}" aria-hidden="true"><path d="{{icons.collapse.d}}"></path></svg></button>
+      <nav class="sidenav-nav" aria-label="Views">
+        <a class="snav" href="Main.dc.html"><span class="snav-ic"><svg viewBox="0 0 24 24" fill="{{icons.build.f}}" stroke="{{icons.build.s}}" stroke-width="{{icons.build.w}}" stroke-linecap="{{icons.build.cap}}" stroke-linejoin="{{icons.build.join}}" stroke-dasharray="{{icons.build.dash}}" aria-hidden="true"><path d="{{icons.build.d}}"></path></svg></span><span class="snav-label">Build</span><span class="snav-c" id="tabcount-fleet">31</span></a>
+        <a class="snav" href="Commands.dc.html"><span class="snav-ic"><svg viewBox="0 0 24 24" fill="{{icons.inbox.f}}" stroke="{{icons.inbox.s}}" stroke-width="{{icons.inbox.w}}" stroke-linecap="{{icons.inbox.cap}}" stroke-linejoin="{{icons.inbox.join}}" stroke-dasharray="{{icons.inbox.dash}}" aria-hidden="true"><path d="{{icons.inbox.d}}"></path></svg></span><span class="snav-label">Commands</span><span class="snav-c attn" id="tabcount-inbox" title="{{inboxTip}}" hidden="{{inboxHidden}}">{{inboxCount_}}</span></a>
+        <a class="snav is-active" href="Analytics.dc.html" aria-current="page"><span class="snav-ic"><svg viewBox="0 0 24 24" fill="{{icons.analytics.f}}" stroke="{{icons.analytics.s}}" stroke-width="{{icons.analytics.w}}" stroke-linecap="{{icons.analytics.cap}}" stroke-linejoin="{{icons.analytics.join}}" stroke-dasharray="{{icons.analytics.dash}}" aria-hidden="true"><path d="{{icons.analytics.d}}"></path></svg></span><span class="snav-label">Analytics</span></a>
+        <a class="snav" href="Khala.dc.html"><span class="snav-ic"><svg viewBox="0 0 24 24" fill="{{icons.khala.f}}" stroke="{{icons.khala.s}}" stroke-width="{{icons.khala.w}}" stroke-linecap="{{icons.khala.cap}}" stroke-linejoin="{{icons.khala.join}}" stroke-dasharray="{{icons.khala.dash}}" aria-hidden="true"><path d="{{icons.khala.d}}"></path></svg></span><span class="snav-label">Khala</span></a>
+        <a class="snav" href="Voice.dc.html"><span class="snav-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a3 3 0 0 1 3 3v5a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3z M5 11a7 7 0 0 0 14 0M12 18v3"></path></svg></span><span class="snav-label">Voice</span></a>
+        <a class="snav" href="Streamdeck.dc.html"><span class="snav-ic"><svg viewBox="0 0 24 24" fill="{{icons.streamdeck.f}}" stroke="{{icons.streamdeck.s}}" stroke-width="{{icons.streamdeck.w}}" stroke-linecap="{{icons.streamdeck.cap}}" stroke-linejoin="{{icons.streamdeck.join}}" stroke-dasharray="{{icons.streamdeck.dash}}" aria-hidden="true"><path d="{{icons.streamdeck.d}}"></path></svg></span><span class="snav-label">Streamdeck</span></a>
+      </nav>
+    </aside>
+    <section class="dashboard-shell">
+      <div class="panel is-active" data-panel="analytics"><div id="analytics-root" class="analytics-root">
+        <div class="an-kpis"><sc-for list="{{kpis}}" as="k" hint-placeholder-count="6"><div class="{{k.cls}}"><span class="an-kpi-label">{{k.label_}}</span><span class="an-kpi-val">{{k.val_}}</span><span class="an-kpi-sub">{{k.sub_}}</span></div></sc-for></div>
+        <div id="an-zoombar" class="an-zoombar" style="{{zoomStyle}}"><svg class="an-zoom-ic" viewBox="0 0 24 24" fill="{{zoomIc.f}}" stroke="{{zoomIc.s}}" stroke-width="{{zoomIc.w}}" stroke-linecap="{{zoomIc.cap}}" stroke-linejoin="{{zoomIc.join}}" stroke-dasharray="{{zoomIc.dash}}" aria-hidden="true"><path d="{{zoomIc.d}}"></path></svg><span>Zoomed to <b class="an-zoom-range">{{zoomRange_}}</b> — drag any time chart to zoom</span><button class="an-zoom-reset" type="button" onClick="{{resetZoom}}">Reset zoom</button></div>
+        <div class="an-grid">
+          <section class="section-card an-card wide scroll">
+            <div class="an-card-head"><div><h3 class="an-card-title">Tickets</h3><p class="an-card-sub">Lifecycle per ticket — queued → in-progress → review → merged. Click a bar for the ticket.</p></div></div>
+            <div class="an-chart" id="an-gantt" ref="{{rGantt}}"><svg width="{{gantt.w}}" height="{{gantt.h}}" viewBox="{{gantt.vb}}" style="display: block; width: 100%"><g transform="{{gantt.tr}}"><sc-for list="{{gantt.els}}" as="e" hint-placeholder-count="0"><sc-if value="{{e.isPath}}" hint-placeholder-val="{{ false }}"><path class="{{e.cls}}" d="{{e.d}}" fill="{{e.fill}}" fill-opacity="{{e.fo}}" stroke="{{e.stroke}}" stroke-width="{{e.sw}}" opacity="{{e.op}}"></path></sc-if><sc-if value="{{e.isLine}}" hint-placeholder-val="{{ false }}"><line x1="{{e.x1}}" x2="{{e.x2}}" y1="{{e.y1}}" y2="{{e.y2}}" stroke="{{e.stroke}}" stroke-width="{{e.sw}}" stroke-dasharray="{{e.dash}}" opacity="{{e.op}}"></line></sc-if><sc-if value="{{e.isText}}" hint-placeholder-val="{{ false }}"><text x="{{e.x}}" y="{{e.y}}" text-anchor="{{e.anchor}}" fill="{{e.fill}}" style="{{e.style}}">{{e.text_}}</text></sc-if><sc-if value="{{e.isRect}}" hint-placeholder-val="{{ false }}"><rect x="{{e.x}}" y="{{e.y}}" width="{{e.w}}" height="{{e.h}}" rx="{{e.rx}}" fill="{{e.fill}}" fill-opacity="{{e.fo}}" opacity="{{e.op}}"></rect></sc-if><sc-if value="{{e.isCircle}}" hint-placeholder-val="{{ false }}"><circle cx="{{e.cx}}" cy="{{e.cy}}" r="{{e.r}}" fill="{{e.fill}}" stroke="{{e.stroke}}" stroke-width="{{e.sw}}"></circle></sc-if><sc-if value="{{e.isAxis}}" hint-placeholder-val="{{ false }}"><g transform="{{e.tr}}" fill="none" font-size="10" font-family="sans-serif" text-anchor="{{e.anchor}}"><path class="domain" stroke="{{e.dstroke}}" d="{{e.domain}}"></path><sc-for list="{{e.ticks}}" as="k" hint-placeholder-count="0"><g class="tick" opacity="1" transform="{{k.tr}}"><line stroke="{{k.stroke}}" x2="{{k.x2}}" y2="{{k.y2}}"></line><text fill="{{k.fill}}" x="{{k.tx}}" y="{{k.ty}}" dy="{{k.dy}}" style="font-family: &quot;JetBrains Mono&quot;, monospace; font-size: 10px">{{k.label_}}</text></g></sc-for></g></sc-if><sc-if value="{{e.isRow}}" hint-placeholder-val="{{ false }}"><g class="{{e.cls}}" transform="{{e.tr}}" opacity="{{e.op}}" style="{{e.cur}}" onClick="{{e.open}}"><sc-for list="{{e.kids}}" as="c" hint-placeholder-count="0"><sc-if value="{{c.isPath}}" hint-placeholder-val="{{ false }}"><path class="{{c.cls}}" d="{{c.d}}" fill="{{c.fill}}" fill-opacity="{{c.fo}}" stroke="{{c.stroke}}" stroke-width="{{c.sw}}" opacity="{{c.op}}"></path></sc-if><sc-if value="{{c.isLine}}" hint-placeholder-val="{{ false }}"><line x1="{{c.x1}}" x2="{{c.x2}}" y1="{{c.y1}}" y2="{{c.y2}}" stroke="{{c.stroke}}" stroke-width="{{c.sw}}" stroke-dasharray="{{c.dash}}" opacity="{{c.op}}"></line></sc-if><sc-if value="{{c.isText}}" hint-placeholder-val="{{ false }}"><text x="{{c.x}}" y="{{c.y}}" text-anchor="{{c.anchor}}" fill="{{c.fill}}" style="{{c.style}}">{{c.text_}}</text></sc-if><sc-if value="{{c.isRect}}" hint-placeholder-val="{{ false }}"><rect x="{{c.x}}" y="{{c.y}}" width="{{c.w}}" height="{{c.h}}" rx="{{c.rx}}" fill="{{c.fill}}" fill-opacity="{{c.fo}}" opacity="{{c.op}}"></rect></sc-if><sc-if value="{{c.isCircle}}" hint-placeholder-val="{{ false }}"><circle cx="{{c.cx}}" cy="{{c.cy}}" r="{{c.r}}" fill="{{c.fill}}" stroke="{{c.stroke}}" stroke-width="{{c.sw}}"></circle></sc-if></sc-for></g></sc-if><sc-if value="{{e.isBrush}}" hint-placeholder-val="{{ false }}"><g class="an-brush" fill="none" pointer-events="all" style="-webkit-tap-highlight-color: rgba(0, 0, 0, 0)"><rect class="overlay" pointer-events="all" cursor="crosshair" x="{{e.ox}}" y="{{e.oy}}" width="{{e.ow}}" height="{{e.oh}}" onPointerDown="{{e.down}}"></rect><rect class="selection" cursor="move" fill="{{e.fill}}" fill-opacity="0.14" stroke="{{e.stroke}}" stroke-opacity="0.5" shape-rendering="crispEdges" x="{{e.sx}}" y="{{e.sy}}" width="{{e.sw}}" height="{{e.sh}}" style="display: {{e.sdisp}}; pointer-events: none"></rect></g></sc-if></sc-for></g></svg></div>
+          </section>
+          <section class="section-card an-card wide">
+            <div class="an-card-head"><div><h3 class="an-card-title">Per-unit CPU</h3><p class="an-card-sub">Stacked CPU across the Executor and every unit. The machine ceiling caps the stack.</p></div></div>
+            <div id="an-legend-slot"><div class="an-legend"><div class="an-legend-head"><span class="an-legend-title">Tickets</span><div class="an-legend-acts"><button class="an-lg-btn" data-lg="all" onClick="{{lgAll}}">All</button><button class="an-lg-btn" data-lg="none" onClick="{{lgNone}}">None</button></div></div>
+              <div class="an-legend-groups"><sc-for list="{{legend}}" as="g" hint-placeholder-count="4"><div class="an-lg-group"><span class="an-lg-gtitle" style="{{g.style}}">{{g.label_}}</span><div class="an-lg-chips"><sc-for list="{{g.chips}}" as="c" hint-placeholder-count="4"><button class="{{c.cls}}" title="{{c.tip}}" onClick="{{c.toggle}}"><i style="{{c.dot}}"></i>{{c.num_}}</button></sc-for></div></div></sc-for></div></div></div>
+            <div class="an-chart" id="an-cpu" ref="{{rCpu}}"><svg width="{{cpu.w}}" height="{{cpu.h}}" viewBox="{{cpu.vb}}" style="display: block; width: 100%"><g transform="{{cpu.tr}}"><sc-for list="{{cpu.els}}" as="e" hint-placeholder-count="0"><sc-if value="{{e.isPath}}" hint-placeholder-val="{{ false }}"><path class="{{e.cls}}" d="{{e.d}}" fill="{{e.fill}}" fill-opacity="{{e.fo}}" stroke="{{e.stroke}}" stroke-width="{{e.sw}}" opacity="{{e.op}}"></path></sc-if><sc-if value="{{e.isLine}}" hint-placeholder-val="{{ false }}"><line x1="{{e.x1}}" x2="{{e.x2}}" y1="{{e.y1}}" y2="{{e.y2}}" stroke="{{e.stroke}}" stroke-width="{{e.sw}}" stroke-dasharray="{{e.dash}}" opacity="{{e.op}}"></line></sc-if><sc-if value="{{e.isText}}" hint-placeholder-val="{{ false }}"><text x="{{e.x}}" y="{{e.y}}" text-anchor="{{e.anchor}}" fill="{{e.fill}}" style="{{e.style}}">{{e.text_}}</text></sc-if><sc-if value="{{e.isRect}}" hint-placeholder-val="{{ false }}"><rect x="{{e.x}}" y="{{e.y}}" width="{{e.w}}" height="{{e.h}}" rx="{{e.rx}}" fill="{{e.fill}}" fill-opacity="{{e.fo}}" opacity="{{e.op}}"></rect></sc-if><sc-if value="{{e.isCircle}}" hint-placeholder-val="{{ false }}"><circle cx="{{e.cx}}" cy="{{e.cy}}" r="{{e.r}}" fill="{{e.fill}}" stroke="{{e.stroke}}" stroke-width="{{e.sw}}"></circle></sc-if><sc-if value="{{e.isAxis}}" hint-placeholder-val="{{ false }}"><g transform="{{e.tr}}" fill="none" font-size="10" font-family="sans-serif" text-anchor="{{e.anchor}}"><path class="domain" stroke="{{e.dstroke}}" d="{{e.domain}}"></path><sc-for list="{{e.ticks}}" as="k" hint-placeholder-count="0"><g class="tick" opacity="1" transform="{{k.tr}}"><line stroke="{{k.stroke}}" x2="{{k.x2}}" y2="{{k.y2}}"></line><text fill="{{k.fill}}" x="{{k.tx}}" y="{{k.ty}}" dy="{{k.dy}}" style="font-family: &quot;JetBrains Mono&quot;, monospace; font-size: 10px">{{k.label_}}</text></g></sc-for></g></sc-if><sc-if value="{{e.isRow}}" hint-placeholder-val="{{ false }}"><g class="{{e.cls}}" transform="{{e.tr}}" opacity="{{e.op}}" style="{{e.cur}}" onClick="{{e.open}}"><sc-for list="{{e.kids}}" as="c" hint-placeholder-count="0"><sc-if value="{{c.isPath}}" hint-placeholder-val="{{ false }}"><path class="{{c.cls}}" d="{{c.d}}" fill="{{c.fill}}" fill-opacity="{{c.fo}}" stroke="{{c.stroke}}" stroke-width="{{c.sw}}" opacity="{{c.op}}"></path></sc-if><sc-if value="{{c.isLine}}" hint-placeholder-val="{{ false }}"><line x1="{{c.x1}}" x2="{{c.x2}}" y1="{{c.y1}}" y2="{{c.y2}}" stroke="{{c.stroke}}" stroke-width="{{c.sw}}" stroke-dasharray="{{c.dash}}" opacity="{{c.op}}"></line></sc-if><sc-if value="{{c.isText}}" hint-placeholder-val="{{ false }}"><text x="{{c.x}}" y="{{c.y}}" text-anchor="{{c.anchor}}" fill="{{c.fill}}" style="{{c.style}}">{{c.text_}}</text></sc-if><sc-if value="{{c.isRect}}" hint-placeholder-val="{{ false }}"><rect x="{{c.x}}" y="{{c.y}}" width="{{c.w}}" height="{{c.h}}" rx="{{c.rx}}" fill="{{c.fill}}" fill-opacity="{{c.fo}}" opacity="{{c.op}}"></rect></sc-if><sc-if value="{{c.isCircle}}" hint-placeholder-val="{{ false }}"><circle cx="{{c.cx}}" cy="{{c.cy}}" r="{{c.r}}" fill="{{c.fill}}" stroke="{{c.stroke}}" stroke-width="{{c.sw}}"></circle></sc-if></sc-for></g></sc-if><sc-if value="{{e.isBrush}}" hint-placeholder-val="{{ false }}"><g class="an-brush" fill="none" pointer-events="all" style="-webkit-tap-highlight-color: rgba(0, 0, 0, 0)"><rect class="overlay" pointer-events="all" cursor="crosshair" x="{{e.ox}}" y="{{e.oy}}" width="{{e.ow}}" height="{{e.oh}}" onPointerDown="{{e.down}}"></rect><rect class="selection" cursor="move" fill="{{e.fill}}" fill-opacity="0.14" stroke="{{e.stroke}}" stroke-opacity="0.5" shape-rendering="crispEdges" x="{{e.sx}}" y="{{e.sy}}" width="{{e.sw}}" height="{{e.sh}}" style="display: {{e.sdisp}}; pointer-events: none"></rect></g></sc-if></sc-for></g></svg></div>
+          </section>
+          <section class="section-card an-card ">
+            <div class="an-card-head"><div><h3 class="an-card-title">Concurrency vs cap</h3><p class="an-card-sub">Active units against the cap. Shaded band is wasted headroom.</p></div></div>
+            <div class="an-chart" id="an-conc" ref="{{rConc}}"><svg width="{{conc.w}}" height="{{conc.h}}" viewBox="{{conc.vb}}" style="display: block; width: 100%"><g transform="{{conc.tr}}"><sc-for list="{{conc.els}}" as="e" hint-placeholder-count="0"><sc-if value="{{e.isPath}}" hint-placeholder-val="{{ false }}"><path class="{{e.cls}}" d="{{e.d}}" fill="{{e.fill}}" fill-opacity="{{e.fo}}" stroke="{{e.stroke}}" stroke-width="{{e.sw}}" opacity="{{e.op}}"></path></sc-if><sc-if value="{{e.isLine}}" hint-placeholder-val="{{ false }}"><line x1="{{e.x1}}" x2="{{e.x2}}" y1="{{e.y1}}" y2="{{e.y2}}" stroke="{{e.stroke}}" stroke-width="{{e.sw}}" stroke-dasharray="{{e.dash}}" opacity="{{e.op}}"></line></sc-if><sc-if value="{{e.isText}}" hint-placeholder-val="{{ false }}"><text x="{{e.x}}" y="{{e.y}}" text-anchor="{{e.anchor}}" fill="{{e.fill}}" style="{{e.style}}">{{e.text_}}</text></sc-if><sc-if value="{{e.isRect}}" hint-placeholder-val="{{ false }}"><rect x="{{e.x}}" y="{{e.y}}" width="{{e.w}}" height="{{e.h}}" rx="{{e.rx}}" fill="{{e.fill}}" fill-opacity="{{e.fo}}" opacity="{{e.op}}"></rect></sc-if><sc-if value="{{e.isCircle}}" hint-placeholder-val="{{ false }}"><circle cx="{{e.cx}}" cy="{{e.cy}}" r="{{e.r}}" fill="{{e.fill}}" stroke="{{e.stroke}}" stroke-width="{{e.sw}}"></circle></sc-if><sc-if value="{{e.isAxis}}" hint-placeholder-val="{{ false }}"><g transform="{{e.tr}}" fill="none" font-size="10" font-family="sans-serif" text-anchor="{{e.anchor}}"><path class="domain" stroke="{{e.dstroke}}" d="{{e.domain}}"></path><sc-for list="{{e.ticks}}" as="k" hint-placeholder-count="0"><g class="tick" opacity="1" transform="{{k.tr}}"><line stroke="{{k.stroke}}" x2="{{k.x2}}" y2="{{k.y2}}"></line><text fill="{{k.fill}}" x="{{k.tx}}" y="{{k.ty}}" dy="{{k.dy}}" style="font-family: &quot;JetBrains Mono&quot;, monospace; font-size: 10px">{{k.label_}}</text></g></sc-for></g></sc-if><sc-if value="{{e.isRow}}" hint-placeholder-val="{{ false }}"><g class="{{e.cls}}" transform="{{e.tr}}" opacity="{{e.op}}" style="{{e.cur}}" onClick="{{e.open}}"><sc-for list="{{e.kids}}" as="c" hint-placeholder-count="0"><sc-if value="{{c.isPath}}" hint-placeholder-val="{{ false }}"><path class="{{c.cls}}" d="{{c.d}}" fill="{{c.fill}}" fill-opacity="{{c.fo}}" stroke="{{c.stroke}}" stroke-width="{{c.sw}}" opacity="{{c.op}}"></path></sc-if><sc-if value="{{c.isLine}}" hint-placeholder-val="{{ false }}"><line x1="{{c.x1}}" x2="{{c.x2}}" y1="{{c.y1}}" y2="{{c.y2}}" stroke="{{c.stroke}}" stroke-width="{{c.sw}}" stroke-dasharray="{{c.dash}}" opacity="{{c.op}}"></line></sc-if><sc-if value="{{c.isText}}" hint-placeholder-val="{{ false }}"><text x="{{c.x}}" y="{{c.y}}" text-anchor="{{c.anchor}}" fill="{{c.fill}}" style="{{c.style}}">{{c.text_}}</text></sc-if><sc-if value="{{c.isRect}}" hint-placeholder-val="{{ false }}"><rect x="{{c.x}}" y="{{c.y}}" width="{{c.w}}" height="{{c.h}}" rx="{{c.rx}}" fill="{{c.fill}}" fill-opacity="{{c.fo}}" opacity="{{c.op}}"></rect></sc-if><sc-if value="{{c.isCircle}}" hint-placeholder-val="{{ false }}"><circle cx="{{c.cx}}" cy="{{c.cy}}" r="{{c.r}}" fill="{{c.fill}}" stroke="{{c.stroke}}" stroke-width="{{c.sw}}"></circle></sc-if></sc-for></g></sc-if><sc-if value="{{e.isBrush}}" hint-placeholder-val="{{ false }}"><g class="an-brush" fill="none" pointer-events="all" style="-webkit-tap-highlight-color: rgba(0, 0, 0, 0)"><rect class="overlay" pointer-events="all" cursor="crosshair" x="{{e.ox}}" y="{{e.oy}}" width="{{e.ow}}" height="{{e.oh}}" onPointerDown="{{e.down}}"></rect><rect class="selection" cursor="move" fill="{{e.fill}}" fill-opacity="0.14" stroke="{{e.stroke}}" stroke-opacity="0.5" shape-rendering="crispEdges" x="{{e.sx}}" y="{{e.sy}}" width="{{e.sw}}" height="{{e.sh}}" style="display: {{e.sdisp}}; pointer-events: none"></rect></g></sc-if></sc-for></g></svg></div>
+          </section>
+          <section class="section-card an-card ">
+            <div class="an-card-head"><div><h3 class="an-card-title">Memory over run</h3><p class="an-card-sub">Aggregate memory against the host ceiling — the real limiter on running more units.</p></div></div>
+            <div class="an-chart" id="an-mem" ref="{{rMem}}"><svg width="{{mem.w}}" height="{{mem.h}}" viewBox="{{mem.vb}}" style="display: block; width: 100%"><g transform="{{mem.tr}}"><sc-for list="{{mem.els}}" as="e" hint-placeholder-count="0"><sc-if value="{{e.isPath}}" hint-placeholder-val="{{ false }}"><path class="{{e.cls}}" d="{{e.d}}" fill="{{e.fill}}" fill-opacity="{{e.fo}}" stroke="{{e.stroke}}" stroke-width="{{e.sw}}" opacity="{{e.op}}"></path></sc-if><sc-if value="{{e.isLine}}" hint-placeholder-val="{{ false }}"><line x1="{{e.x1}}" x2="{{e.x2}}" y1="{{e.y1}}" y2="{{e.y2}}" stroke="{{e.stroke}}" stroke-width="{{e.sw}}" stroke-dasharray="{{e.dash}}" opacity="{{e.op}}"></line></sc-if><sc-if value="{{e.isText}}" hint-placeholder-val="{{ false }}"><text x="{{e.x}}" y="{{e.y}}" text-anchor="{{e.anchor}}" fill="{{e.fill}}" style="{{e.style}}">{{e.text_}}</text></sc-if><sc-if value="{{e.isRect}}" hint-placeholder-val="{{ false }}"><rect x="{{e.x}}" y="{{e.y}}" width="{{e.w}}" height="{{e.h}}" rx="{{e.rx}}" fill="{{e.fill}}" fill-opacity="{{e.fo}}" opacity="{{e.op}}"></rect></sc-if><sc-if value="{{e.isCircle}}" hint-placeholder-val="{{ false }}"><circle cx="{{e.cx}}" cy="{{e.cy}}" r="{{e.r}}" fill="{{e.fill}}" stroke="{{e.stroke}}" stroke-width="{{e.sw}}"></circle></sc-if><sc-if value="{{e.isAxis}}" hint-placeholder-val="{{ false }}"><g transform="{{e.tr}}" fill="none" font-size="10" font-family="sans-serif" text-anchor="{{e.anchor}}"><path class="domain" stroke="{{e.dstroke}}" d="{{e.domain}}"></path><sc-for list="{{e.ticks}}" as="k" hint-placeholder-count="0"><g class="tick" opacity="1" transform="{{k.tr}}"><line stroke="{{k.stroke}}" x2="{{k.x2}}" y2="{{k.y2}}"></line><text fill="{{k.fill}}" x="{{k.tx}}" y="{{k.ty}}" dy="{{k.dy}}" style="font-family: &quot;JetBrains Mono&quot;, monospace; font-size: 10px">{{k.label_}}</text></g></sc-for></g></sc-if><sc-if value="{{e.isRow}}" hint-placeholder-val="{{ false }}"><g class="{{e.cls}}" transform="{{e.tr}}" opacity="{{e.op}}" style="{{e.cur}}" onClick="{{e.open}}"><sc-for list="{{e.kids}}" as="c" hint-placeholder-count="0"><sc-if value="{{c.isPath}}" hint-placeholder-val="{{ false }}"><path class="{{c.cls}}" d="{{c.d}}" fill="{{c.fill}}" fill-opacity="{{c.fo}}" stroke="{{c.stroke}}" stroke-width="{{c.sw}}" opacity="{{c.op}}"></path></sc-if><sc-if value="{{c.isLine}}" hint-placeholder-val="{{ false }}"><line x1="{{c.x1}}" x2="{{c.x2}}" y1="{{c.y1}}" y2="{{c.y2}}" stroke="{{c.stroke}}" stroke-width="{{c.sw}}" stroke-dasharray="{{c.dash}}" opacity="{{c.op}}"></line></sc-if><sc-if value="{{c.isText}}" hint-placeholder-val="{{ false }}"><text x="{{c.x}}" y="{{c.y}}" text-anchor="{{c.anchor}}" fill="{{c.fill}}" style="{{c.style}}">{{c.text_}}</text></sc-if><sc-if value="{{c.isRect}}" hint-placeholder-val="{{ false }}"><rect x="{{c.x}}" y="{{c.y}}" width="{{c.w}}" height="{{c.h}}" rx="{{c.rx}}" fill="{{c.fill}}" fill-opacity="{{c.fo}}" opacity="{{c.op}}"></rect></sc-if><sc-if value="{{c.isCircle}}" hint-placeholder-val="{{ false }}"><circle cx="{{c.cx}}" cy="{{c.cy}}" r="{{c.r}}" fill="{{c.fill}}" stroke="{{c.stroke}}" stroke-width="{{c.sw}}"></circle></sc-if></sc-for></g></sc-if><sc-if value="{{e.isBrush}}" hint-placeholder-val="{{ false }}"><g class="an-brush" fill="none" pointer-events="all" style="-webkit-tap-highlight-color: rgba(0, 0, 0, 0)"><rect class="overlay" pointer-events="all" cursor="crosshair" x="{{e.ox}}" y="{{e.oy}}" width="{{e.ow}}" height="{{e.oh}}" onPointerDown="{{e.down}}"></rect><rect class="selection" cursor="move" fill="{{e.fill}}" fill-opacity="0.14" stroke="{{e.stroke}}" stroke-opacity="0.5" shape-rendering="crispEdges" x="{{e.sx}}" y="{{e.sy}}" width="{{e.sw}}" height="{{e.sh}}" style="display: {{e.sdisp}}; pointer-events: none"></rect></g></sc-if></sc-for></g></svg></div>
+          </section>
+          <section class="section-card an-card scroll">
+            <div class="an-card-head"><div><h3 class="an-card-title">Cost per ticket</h3><p class="an-card-sub">CPU-seconds burned per ticket. Toggle to rank by peak CPU or peak memory.</p></div><div class="an-seg" id="an-cost-seg"><sc-for list="{{cost}}" as="b" hint-placeholder-count="3"><button data-s="{{b.s}}" class="{{b.cls}}" onClick="{{b.pick}}">{{b.label_}}</button></sc-for></div></div>
+            <div class="an-chart" id="an-cost" ref="{{rCost}}"><svg width="{{costC.w}}" height="{{costC.h}}" viewBox="{{costC.vb}}" style="display: block; width: 100%"><g transform="{{costC.tr}}"><sc-for list="{{costC.els}}" as="e" hint-placeholder-count="0"><sc-if value="{{e.isPath}}" hint-placeholder-val="{{ false }}"><path class="{{e.cls}}" d="{{e.d}}" fill="{{e.fill}}" fill-opacity="{{e.fo}}" stroke="{{e.stroke}}" stroke-width="{{e.sw}}" opacity="{{e.op}}"></path></sc-if><sc-if value="{{e.isLine}}" hint-placeholder-val="{{ false }}"><line x1="{{e.x1}}" x2="{{e.x2}}" y1="{{e.y1}}" y2="{{e.y2}}" stroke="{{e.stroke}}" stroke-width="{{e.sw}}" stroke-dasharray="{{e.dash}}" opacity="{{e.op}}"></line></sc-if><sc-if value="{{e.isText}}" hint-placeholder-val="{{ false }}"><text x="{{e.x}}" y="{{e.y}}" text-anchor="{{e.anchor}}" fill="{{e.fill}}" style="{{e.style}}">{{e.text_}}</text></sc-if><sc-if value="{{e.isRect}}" hint-placeholder-val="{{ false }}"><rect x="{{e.x}}" y="{{e.y}}" width="{{e.w}}" height="{{e.h}}" rx="{{e.rx}}" fill="{{e.fill}}" fill-opacity="{{e.fo}}" opacity="{{e.op}}"></rect></sc-if><sc-if value="{{e.isCircle}}" hint-placeholder-val="{{ false }}"><circle cx="{{e.cx}}" cy="{{e.cy}}" r="{{e.r}}" fill="{{e.fill}}" stroke="{{e.stroke}}" stroke-width="{{e.sw}}"></circle></sc-if><sc-if value="{{e.isAxis}}" hint-placeholder-val="{{ false }}"><g transform="{{e.tr}}" fill="none" font-size="10" font-family="sans-serif" text-anchor="{{e.anchor}}"><path class="domain" stroke="{{e.dstroke}}" d="{{e.domain}}"></path><sc-for list="{{e.ticks}}" as="k" hint-placeholder-count="0"><g class="tick" opacity="1" transform="{{k.tr}}"><line stroke="{{k.stroke}}" x2="{{k.x2}}" y2="{{k.y2}}"></line><text fill="{{k.fill}}" x="{{k.tx}}" y="{{k.ty}}" dy="{{k.dy}}" style="font-family: &quot;JetBrains Mono&quot;, monospace; font-size: 10px">{{k.label_}}</text></g></sc-for></g></sc-if><sc-if value="{{e.isRow}}" hint-placeholder-val="{{ false }}"><g class="{{e.cls}}" transform="{{e.tr}}" opacity="{{e.op}}" style="{{e.cur}}" onClick="{{e.open}}"><sc-for list="{{e.kids}}" as="c" hint-placeholder-count="0"><sc-if value="{{c.isPath}}" hint-placeholder-val="{{ false }}"><path class="{{c.cls}}" d="{{c.d}}" fill="{{c.fill}}" fill-opacity="{{c.fo}}" stroke="{{c.stroke}}" stroke-width="{{c.sw}}" opacity="{{c.op}}"></path></sc-if><sc-if value="{{c.isLine}}" hint-placeholder-val="{{ false }}"><line x1="{{c.x1}}" x2="{{c.x2}}" y1="{{c.y1}}" y2="{{c.y2}}" stroke="{{c.stroke}}" stroke-width="{{c.sw}}" stroke-dasharray="{{c.dash}}" opacity="{{c.op}}"></line></sc-if><sc-if value="{{c.isText}}" hint-placeholder-val="{{ false }}"><text x="{{c.x}}" y="{{c.y}}" text-anchor="{{c.anchor}}" fill="{{c.fill}}" style="{{c.style}}">{{c.text_}}</text></sc-if><sc-if value="{{c.isRect}}" hint-placeholder-val="{{ false }}"><rect x="{{c.x}}" y="{{c.y}}" width="{{c.w}}" height="{{c.h}}" rx="{{c.rx}}" fill="{{c.fill}}" fill-opacity="{{c.fo}}" opacity="{{c.op}}"></rect></sc-if><sc-if value="{{c.isCircle}}" hint-placeholder-val="{{ false }}"><circle cx="{{c.cx}}" cy="{{c.cy}}" r="{{c.r}}" fill="{{c.fill}}" stroke="{{c.stroke}}" stroke-width="{{c.sw}}"></circle></sc-if></sc-for></g></sc-if><sc-if value="{{e.isBrush}}" hint-placeholder-val="{{ false }}"><g class="an-brush" fill="none" pointer-events="all" style="-webkit-tap-highlight-color: rgba(0, 0, 0, 0)"><rect class="overlay" pointer-events="all" cursor="crosshair" x="{{e.ox}}" y="{{e.oy}}" width="{{e.ow}}" height="{{e.oh}}" onPointerDown="{{e.down}}"></rect><rect class="selection" cursor="move" fill="{{e.fill}}" fill-opacity="0.14" stroke="{{e.stroke}}" stroke-opacity="0.5" shape-rendering="crispEdges" x="{{e.sx}}" y="{{e.sy}}" width="{{e.sw}}" height="{{e.sh}}" style="display: {{e.sdisp}}; pointer-events: none"></rect></g></sc-if></sc-for></g></svg></div>
+          </section>
+          <section class="section-card an-card ">
+            <div class="an-card-head"><div><h3 class="an-card-title">Burn-up</h3><p class="an-card-sub">Cumulative tickets merged against total scope.</p></div></div>
+            <div class="an-chart" id="an-burn" ref="{{rBurn}}"><svg width="{{burn.w}}" height="{{burn.h}}" viewBox="{{burn.vb}}" style="display: block; width: 100%"><g transform="{{burn.tr}}"><sc-for list="{{burn.els}}" as="e" hint-placeholder-count="0"><sc-if value="{{e.isPath}}" hint-placeholder-val="{{ false }}"><path class="{{e.cls}}" d="{{e.d}}" fill="{{e.fill}}" fill-opacity="{{e.fo}}" stroke="{{e.stroke}}" stroke-width="{{e.sw}}" opacity="{{e.op}}"></path></sc-if><sc-if value="{{e.isLine}}" hint-placeholder-val="{{ false }}"><line x1="{{e.x1}}" x2="{{e.x2}}" y1="{{e.y1}}" y2="{{e.y2}}" stroke="{{e.stroke}}" stroke-width="{{e.sw}}" stroke-dasharray="{{e.dash}}" opacity="{{e.op}}"></line></sc-if><sc-if value="{{e.isText}}" hint-placeholder-val="{{ false }}"><text x="{{e.x}}" y="{{e.y}}" text-anchor="{{e.anchor}}" fill="{{e.fill}}" style="{{e.style}}">{{e.text_}}</text></sc-if><sc-if value="{{e.isRect}}" hint-placeholder-val="{{ false }}"><rect x="{{e.x}}" y="{{e.y}}" width="{{e.w}}" height="{{e.h}}" rx="{{e.rx}}" fill="{{e.fill}}" fill-opacity="{{e.fo}}" opacity="{{e.op}}"></rect></sc-if><sc-if value="{{e.isCircle}}" hint-placeholder-val="{{ false }}"><circle cx="{{e.cx}}" cy="{{e.cy}}" r="{{e.r}}" fill="{{e.fill}}" stroke="{{e.stroke}}" stroke-width="{{e.sw}}"></circle></sc-if><sc-if value="{{e.isAxis}}" hint-placeholder-val="{{ false }}"><g transform="{{e.tr}}" fill="none" font-size="10" font-family="sans-serif" text-anchor="{{e.anchor}}"><path class="domain" stroke="{{e.dstroke}}" d="{{e.domain}}"></path><sc-for list="{{e.ticks}}" as="k" hint-placeholder-count="0"><g class="tick" opacity="1" transform="{{k.tr}}"><line stroke="{{k.stroke}}" x2="{{k.x2}}" y2="{{k.y2}}"></line><text fill="{{k.fill}}" x="{{k.tx}}" y="{{k.ty}}" dy="{{k.dy}}" style="font-family: &quot;JetBrains Mono&quot;, monospace; font-size: 10px">{{k.label_}}</text></g></sc-for></g></sc-if><sc-if value="{{e.isRow}}" hint-placeholder-val="{{ false }}"><g class="{{e.cls}}" transform="{{e.tr}}" opacity="{{e.op}}" style="{{e.cur}}" onClick="{{e.open}}"><sc-for list="{{e.kids}}" as="c" hint-placeholder-count="0"><sc-if value="{{c.isPath}}" hint-placeholder-val="{{ false }}"><path class="{{c.cls}}" d="{{c.d}}" fill="{{c.fill}}" fill-opacity="{{c.fo}}" stroke="{{c.stroke}}" stroke-width="{{c.sw}}" opacity="{{c.op}}"></path></sc-if><sc-if value="{{c.isLine}}" hint-placeholder-val="{{ false }}"><line x1="{{c.x1}}" x2="{{c.x2}}" y1="{{c.y1}}" y2="{{c.y2}}" stroke="{{c.stroke}}" stroke-width="{{c.sw}}" stroke-dasharray="{{c.dash}}" opacity="{{c.op}}"></line></sc-if><sc-if value="{{c.isText}}" hint-placeholder-val="{{ false }}"><text x="{{c.x}}" y="{{c.y}}" text-anchor="{{c.anchor}}" fill="{{c.fill}}" style="{{c.style}}">{{c.text_}}</text></sc-if><sc-if value="{{c.isRect}}" hint-placeholder-val="{{ false }}"><rect x="{{c.x}}" y="{{c.y}}" width="{{c.w}}" height="{{c.h}}" rx="{{c.rx}}" fill="{{c.fill}}" fill-opacity="{{c.fo}}" opacity="{{c.op}}"></rect></sc-if><sc-if value="{{c.isCircle}}" hint-placeholder-val="{{ false }}"><circle cx="{{c.cx}}" cy="{{c.cy}}" r="{{c.r}}" fill="{{c.fill}}" stroke="{{c.stroke}}" stroke-width="{{c.sw}}"></circle></sc-if></sc-for></g></sc-if><sc-if value="{{e.isBrush}}" hint-placeholder-val="{{ false }}"><g class="an-brush" fill="none" pointer-events="all" style="-webkit-tap-highlight-color: rgba(0, 0, 0, 0)"><rect class="overlay" pointer-events="all" cursor="crosshair" x="{{e.ox}}" y="{{e.oy}}" width="{{e.ow}}" height="{{e.oh}}" onPointerDown="{{e.down}}"></rect><rect class="selection" cursor="move" fill="{{e.fill}}" fill-opacity="0.14" stroke="{{e.stroke}}" stroke-opacity="0.5" shape-rendering="crispEdges" x="{{e.sx}}" y="{{e.sy}}" width="{{e.sw}}" height="{{e.sh}}" style="display: {{e.sdisp}}; pointer-events: none"></rect></g></sc-if></sc-for></g></svg></div>
+          </section>
+          <section class="section-card an-card ">
+            <div class="an-card-head"><div><h3 class="an-card-title">Complexity breakdown</h3><p class="an-card-sub">Ticket count by complexity tier with average wall-clock.</p></div></div>
+            <div class="an-chart" id="an-cx" ref="{{rCx}}"><svg width="{{cx.w}}" height="{{cx.h}}" viewBox="{{cx.vb}}" style="display: block; width: 100%"><g transform="{{cx.tr}}"><sc-for list="{{cx.els}}" as="e" hint-placeholder-count="0"><sc-if value="{{e.isPath}}" hint-placeholder-val="{{ false }}"><path class="{{e.cls}}" d="{{e.d}}" fill="{{e.fill}}" fill-opacity="{{e.fo}}" stroke="{{e.stroke}}" stroke-width="{{e.sw}}" opacity="{{e.op}}"></path></sc-if><sc-if value="{{e.isLine}}" hint-placeholder-val="{{ false }}"><line x1="{{e.x1}}" x2="{{e.x2}}" y1="{{e.y1}}" y2="{{e.y2}}" stroke="{{e.stroke}}" stroke-width="{{e.sw}}" stroke-dasharray="{{e.dash}}" opacity="{{e.op}}"></line></sc-if><sc-if value="{{e.isText}}" hint-placeholder-val="{{ false }}"><text x="{{e.x}}" y="{{e.y}}" text-anchor="{{e.anchor}}" fill="{{e.fill}}" style="{{e.style}}">{{e.text_}}</text></sc-if><sc-if value="{{e.isRect}}" hint-placeholder-val="{{ false }}"><rect x="{{e.x}}" y="{{e.y}}" width="{{e.w}}" height="{{e.h}}" rx="{{e.rx}}" fill="{{e.fill}}" fill-opacity="{{e.fo}}" opacity="{{e.op}}"></rect></sc-if><sc-if value="{{e.isCircle}}" hint-placeholder-val="{{ false }}"><circle cx="{{e.cx}}" cy="{{e.cy}}" r="{{e.r}}" fill="{{e.fill}}" stroke="{{e.stroke}}" stroke-width="{{e.sw}}"></circle></sc-if><sc-if value="{{e.isAxis}}" hint-placeholder-val="{{ false }}"><g transform="{{e.tr}}" fill="none" font-size="10" font-family="sans-serif" text-anchor="{{e.anchor}}"><path class="domain" stroke="{{e.dstroke}}" d="{{e.domain}}"></path><sc-for list="{{e.ticks}}" as="k" hint-placeholder-count="0"><g class="tick" opacity="1" transform="{{k.tr}}"><line stroke="{{k.stroke}}" x2="{{k.x2}}" y2="{{k.y2}}"></line><text fill="{{k.fill}}" x="{{k.tx}}" y="{{k.ty}}" dy="{{k.dy}}" style="font-family: &quot;JetBrains Mono&quot;, monospace; font-size: 10px">{{k.label_}}</text></g></sc-for></g></sc-if><sc-if value="{{e.isRow}}" hint-placeholder-val="{{ false }}"><g class="{{e.cls}}" transform="{{e.tr}}" opacity="{{e.op}}" style="{{e.cur}}" onClick="{{e.open}}"><sc-for list="{{e.kids}}" as="c" hint-placeholder-count="0"><sc-if value="{{c.isPath}}" hint-placeholder-val="{{ false }}"><path class="{{c.cls}}" d="{{c.d}}" fill="{{c.fill}}" fill-opacity="{{c.fo}}" stroke="{{c.stroke}}" stroke-width="{{c.sw}}" opacity="{{c.op}}"></path></sc-if><sc-if value="{{c.isLine}}" hint-placeholder-val="{{ false }}"><line x1="{{c.x1}}" x2="{{c.x2}}" y1="{{c.y1}}" y2="{{c.y2}}" stroke="{{c.stroke}}" stroke-width="{{c.sw}}" stroke-dasharray="{{c.dash}}" opacity="{{c.op}}"></line></sc-if><sc-if value="{{c.isText}}" hint-placeholder-val="{{ false }}"><text x="{{c.x}}" y="{{c.y}}" text-anchor="{{c.anchor}}" fill="{{c.fill}}" style="{{c.style}}">{{c.text_}}</text></sc-if><sc-if value="{{c.isRect}}" hint-placeholder-val="{{ false }}"><rect x="{{c.x}}" y="{{c.y}}" width="{{c.w}}" height="{{c.h}}" rx="{{c.rx}}" fill="{{c.fill}}" fill-opacity="{{c.fo}}" opacity="{{c.op}}"></rect></sc-if><sc-if value="{{c.isCircle}}" hint-placeholder-val="{{ false }}"><circle cx="{{c.cx}}" cy="{{c.cy}}" r="{{c.r}}" fill="{{c.fill}}" stroke="{{c.stroke}}" stroke-width="{{c.sw}}"></circle></sc-if></sc-for></g></sc-if><sc-if value="{{e.isBrush}}" hint-placeholder-val="{{ false }}"><g class="an-brush" fill="none" pointer-events="all" style="-webkit-tap-highlight-color: rgba(0, 0, 0, 0)"><rect class="overlay" pointer-events="all" cursor="crosshair" x="{{e.ox}}" y="{{e.oy}}" width="{{e.ow}}" height="{{e.oh}}" onPointerDown="{{e.down}}"></rect><rect class="selection" cursor="move" fill="{{e.fill}}" fill-opacity="0.14" stroke="{{e.stroke}}" stroke-opacity="0.5" shape-rendering="crispEdges" x="{{e.sx}}" y="{{e.sy}}" width="{{e.sw}}" height="{{e.sh}}" style="display: {{e.sdisp}}; pointer-events: none"></rect></g></sc-if></sc-for></g></svg></div>
+          </section>
+        </div>
+      </div></div>
+</section>
+  </div>
+</div>
+
+<!-- ticket context modal -->
+<div class="{{modalCls}}" id="tk-backdrop" onClick="{{backdrop}}"><sc-if value="{{modal}}" hint-placeholder-val="{{ false }}">
+  <div class="tk-modal" id="tk-modal" role="dialog" aria-modal="true" aria-label="Ticket context">
+    <header class="tk-head" id="tk-head">
+      <button class="tk-close" id="tk-close" type="button" aria-label="Close" onClick="{{closeModal}}"><svg viewBox="0 0 24 24" fill="{{xIc.f}}" stroke="{{xIc.s}}" stroke-width="{{xIc.w}}" stroke-linecap="{{xIc.cap}}" stroke-linejoin="{{xIc.join}}" stroke-dasharray="{{xIc.dash}}" aria-hidden="true"><path d="{{xIc.d}}"></path></svg></button>
+      <div class="tk-title-row">
+        <span class="tk-emoji" title="{{modal.emojiTip}}">{{modal.emoji_}}</span>
+        <span class="tk-num num">{{modal.num_}}</span>
+        <span class="model-stack"><span class="model-row model-row-top"><span class="{{modal.vclass}}"><img class="vendor-logo" src="{{modal.vlogo}}" alt="" aria-hidden="true">{{modal.vendor_}}</span><sc-if value="{{modal.cx}}" hint-placeholder-val="{{ false }}"><span class="cx-pill" title="{{modal.cxTip}}">{{modal.cxText_}}</span></sc-if></span><span class="model-row"><sc-if value="{{modal.mid}}" hint-placeholder-val="{{ false }}"><span class="{{modal.midCls}}">{{modal.mid_}}</span></sc-if><sc-if value="{{modal.effort}}" hint-placeholder-val="{{ false }}"><span class="{{modal.effortCls}}">{{modal.effort_}}</span></sc-if></span></span>
+      </div>
+      <h3 class="tk-title">{{modal.title_}}</h3>
+      <div class="tk-meta"><span class="{{modal.chipCls}}"><span class="cdot"></span>{{modal.phaseLabel_}}</span><span class="chip age"><svg viewBox="0 0 24 24" fill="{{clockIc.f}}" stroke="{{clockIc.s}}" stroke-width="{{clockIc.w}}" stroke-linecap="{{clockIc.cap}}" stroke-linejoin="{{clockIc.join}}" stroke-dasharray="{{clockIc.dash}}" aria-hidden="true"><path d="{{clockIc.d}}"></path></svg>{{modal.runtime_}}</span></div>
+      <div class="tk-ctas">
+        <sc-if value="{{modal.dec}}" hint-placeholder-val="{{ false }}"><a class="btn sm" href="Commands.dc.html" data-tk="dec"><svg viewBox="0 0 24 24" fill="{{inboxIc.f}}" stroke="{{inboxIc.s}}" stroke-width="{{inboxIc.w}}" stroke-linecap="{{inboxIc.cap}}" stroke-linejoin="{{inboxIc.join}}" stroke-dasharray="{{inboxIc.dash}}" aria-hidden="true"><path d="{{inboxIc.d}}"></path></svg> View command</a></sc-if>
+        <button class="btn secondary sm" type="button" data-tk="chat" onClick="{{readChat}}"><svg viewBox="0 0 24 24" fill="{{chatIc.f}}" stroke="{{chatIc.s}}" stroke-width="{{chatIc.w}}" stroke-linecap="{{chatIc.cap}}" stroke-linejoin="{{chatIc.join}}" stroke-dasharray="{{chatIc.dash}}" aria-hidden="true"><path d="{{chatIc.d}}"></path></svg> Read chat</button>
+        <sc-if value="{{modal.remote}}" hint-placeholder-val="{{ false }}"><a class="btn ghost sm" href="https://claude.ai/chat" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" fill="{{extIc.f}}" stroke="{{extIc.s}}" stroke-width="{{extIc.w}}" stroke-linecap="{{extIc.cap}}" stroke-linejoin="{{extIc.join}}" stroke-dasharray="{{extIc.dash}}" aria-hidden="true"><path d="{{extIc.d}}"></path></svg> Remote control</a></sc-if>
+        <a class="btn ghost sm" href="{{modal.gh}}" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" fill="{{ghIc.f}}" stroke="{{ghIc.s}}" stroke-width="{{ghIc.w}}" stroke-linecap="{{ghIc.cap}}" stroke-linejoin="{{ghIc.join}}" stroke-dasharray="{{ghIc.dash}}" aria-hidden="true"><path d="{{ghIc.d}}"></path></svg> Open in GitHub</a>
+      </div>
+    </header>
+    <div class="tk-body" id="tk-body">
+      <section class="tk-section"><h4 class="tk-h">Ticket description</h4><div class="tk-desc">{{modal.desc_}}</div></section>
+      <sc-if value="{{modal.hasDeps}}" hint-placeholder-val="{{ false }}"><section class="tk-section"><h4 class="tk-h">Dependencies</h4><div class="tk-deps">
+        <sc-if value="{{modal.hasUp}}" hint-placeholder-val="{{ false }}"><div class="tk-dep-group"><span class="tk-dep-label up"><span class="cdot"></span>Blocked by</span><div class="tk-dep-row"><sc-for list="{{modal.up}}" as="t" hint-placeholder-count="1"><button class="tk-dep" type="button" onClick="{{t.go}}"><span class="tk-dep-num">{{t.num_}}</span><span class="tk-dep-title">{{t.title_}}</span></button></sc-for></div></div></sc-if>
+        <sc-if value="{{modal.hasDown}}" hint-placeholder-val="{{ false }}"><div class="tk-dep-group"><span class="tk-dep-label down"><span class="cdot"></span>Blocking</span><div class="tk-dep-row"><sc-for list="{{modal.down}}" as="t" hint-placeholder-count="1"><button class="tk-dep" type="button" onClick="{{t.go}}"><span class="tk-dep-num">{{t.num_}}</span><span class="tk-dep-title">{{t.title_}}</span></button></sc-for></div></div></sc-if>
+      </div></section></sc-if>
+      <section class="tk-section"><h4 class="tk-h">Progress</h4><div class="pbar-wrap tk-pbar"><div class="pbar" role="progressbar" aria-valuenow="{{modal.pct}}" aria-valuemin="0" aria-valuemax="100"><div class="pbar-fill" style="{{modal.fill}}"></div></div><div class="pbar-foot"><span class="pbar-num num">{{modal.pctL_}}</span></div></div><p class="tk-latest-line">Latest: <b>{{modal.latest_}}</b></p></section>
+      <section class="tk-section"><h4 class="tk-h">Logs</h4><ul class="tk-events"><sc-for list="{{modal.events}}" as="ev" hint-placeholder-count="2"><li class="{{ev.cls}}"><sc-if value="{{ev.badge}}" hint-placeholder-val="{{ false }}"><span class="{{ev.bcls}}">{{ev.btext_}}</span></sc-if><div class="tk-ev-body"><p>{{ev.text_}}</p><sc-if value="{{ev.at}}" hint-placeholder-val="{{ false }}"><span class="tk-ev-time">{{ev.at_}}</span></sc-if></div></li></sc-for></ul></section>
+    </div>
+  </div>
+</sc-if></div>
+
+<!-- conversation drawer -->
+<div class="{{convCls}}" id="conv-backdrop" onClick="{{convBackdrop}}">
+  <aside class="conv-drawer" id="conv-drawer" role="dialog" aria-modal="true" aria-label="Agent conversation">
+    <header class="conv-head" id="conv-head"><sc-if value="{{conv}}" hint-placeholder-val="{{ false }}">
+      <button class="conv-close" id="conv-close" type="button" aria-label="Close" onClick="{{closeConv}}"><svg viewBox="0 0 24 24" fill="{{xIc.f}}" stroke="{{xIc.s}}" stroke-width="{{xIc.w}}" stroke-linecap="{{xIc.cap}}" stroke-linejoin="{{xIc.join}}" stroke-dasharray="{{xIc.dash}}" aria-hidden="true"><path d="{{xIc.d}}"></path></svg></button>
+      <div class="conv-title-row"><span class="conv-emoji" title="{{conv.emojiTip}}">{{conv.emoji_}}</span><span class="conv-num num">{{conv.num_}}</span><span class="{{conv.mcls}}">{{conv.model_}}</span></div>
+      <h3 class="conv-title">{{conv.title_}}</h3>
+      <div class="conv-meta"><span class="{{conv.chipCls}}"><span class="cdot"></span>{{conv.phaseLabel_}}</span><span class="chip age"><svg viewBox="0 0 24 24" fill="{{clockIc.f}}" stroke="{{clockIc.s}}" stroke-width="{{clockIc.w}}" stroke-linecap="{{clockIc.cap}}" stroke-linejoin="{{clockIc.join}}" stroke-dasharray="{{clockIc.dash}}" aria-hidden="true"><path d="{{clockIc.d}}"></path></svg>{{conv.runtime_}}</span><sc-if value="{{conv.remoteLink}}" hint-placeholder-val="{{ false }}"><a class="conv-remote" href="https://claude.ai/chat" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" fill="{{extIc.f}}" stroke="{{extIc.s}}" stroke-width="{{extIc.w}}" stroke-linecap="{{extIc.cap}}" stroke-linejoin="{{extIc.join}}" stroke-dasharray="{{extIc.dash}}" aria-hidden="true"><path d="{{extIc.d}}"></path></svg> Open live conversation</a></sc-if><sc-if value="{{conv.remoteOff}}" hint-placeholder-val="{{ false }}"><span class="chip">Remote control off</span></sc-if></div>
+    </sc-if></header>
+    <div class="conv-body" id="conv-body"><sc-if value="{{conv}}" hint-placeholder-val="{{ false }}"><sc-for list="{{conv.msgs}}" as="m" hint-placeholder-count="1"><div class="{{m.cls}}"><sc-if value="{{m.tool}}" hint-placeholder-val="{{ false }}"><span class="cm-role"><svg viewBox="0 0 24 24" fill="{{commitIc.f}}" stroke="{{commitIc.s}}" stroke-width="{{commitIc.w}}" stroke-linecap="{{commitIc.cap}}" stroke-linejoin="{{commitIc.join}}" stroke-dasharray="{{commitIc.dash}}" aria-hidden="true"><path d="{{commitIc.d}}"></path></svg> tool call</span><code class="mono">{{m.text_}}</code></sc-if><sc-if value="{{m.sys}}" hint-placeholder-val="{{ false }}"><span class="cm-sys-text">{{m.text_}}</span></sc-if><sc-if value="{{m.plain}}" hint-placeholder-val="{{ true }}"><span class="cm-role">{{m.label_}}</span><p>{{m.text_}}</p></sc-if></div></sc-for></sc-if></div>
+    <footer class="conv-foot"><span class="conv-ro">Read-only mirror · you're viewing this conversation, not participating.</span></footer>
+  </aside>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":2650}}'>
+/* ============================================================
+   Shared shell: top bar, settings menu, sidebar.
+   Theme, palette and nav width persist per viewer (same keys as the original)
+   and follow along across artboards through the storage event.
+   Use: Object.assign(Component.prototype, SHELL); call shellInit() in
+   componentDidMount, shellDone() in componentWillUnmount, spread shellVals()
+   into renderVals, and route the root onClick/onKeyDown through shellClick/shellKey.
+   ============================================================ */
+const SHELL_ICONS = {"cog":{"d":"M9 12a3 3 0 1 0 6 0a3 3 0 1 0 -6 0z M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"},"pause":{"d":"M8.1 5h1.2a1.1 1.1 0 0 1 1.1 1.1v11.8a1.1 1.1 0 0 1 -1.1 1.1h-1.2a1.1 1.1 0 0 1 -1.1 -1.1v-11.8a1.1 1.1 0 0 1 1.1 -1.1z M14.7 5h1.2a1.1 1.1 0 0 1 1.1 1.1v11.8a1.1 1.1 0 0 1 -1.1 1.1h-1.2a1.1 1.1 0 0 1 -1.1 -1.1v-11.8a1.1 1.1 0 0 1 1.1 -1.1z","f":1},"sun":{"d":"M8 12a4 4 0 1 0 8 0a4 4 0 1 0 -8 0z M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"},"moon":{"d":"M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"},"palette":{"d":"M12 6.5a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0 -3 0z M16 10.5a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0 -3 0z M7 7.5a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0 -3 0z M5 12.5a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0 -3 0z M12 2a10 10 0 0 0 0 20c1.1 0 2-.9 2-2 0-.5-.2-1-.5-1.3-.3-.4-.5-.8-.5-1.3 0-1.1.9-2 2-2h2.4A5.6 5.6 0 0 0 22 9.8C22 5.5 17.5 2 12 2z"},"collapse":{"d":"M5.5 4h13a2.5 2.5 0 0 1 2.5 2.5v11a2.5 2.5 0 0 1 -2.5 2.5h-13a2.5 2.5 0 0 1 -2.5 -2.5v-11a2.5 2.5 0 0 1 2.5 -2.5z M9 4v16"},"build":{"d":"M4.5 3h4a1.5 1.5 0 0 1 1.5 1.5v4a1.5 1.5 0 0 1 -1.5 1.5h-4a1.5 1.5 0 0 1 -1.5 -1.5v-4a1.5 1.5 0 0 1 1.5 -1.5z M15.5 3h4a1.5 1.5 0 0 1 1.5 1.5v4a1.5 1.5 0 0 1 -1.5 1.5h-4a1.5 1.5 0 0 1 -1.5 -1.5v-4a1.5 1.5 0 0 1 1.5 -1.5z M4.5 14h4a1.5 1.5 0 0 1 1.5 1.5v4a1.5 1.5 0 0 1 -1.5 1.5h-4a1.5 1.5 0 0 1 -1.5 -1.5v-4a1.5 1.5 0 0 1 1.5 -1.5z M15.5 14h4a1.5 1.5 0 0 1 1.5 1.5v4a1.5 1.5 0 0 1 -1.5 1.5h-4a1.5 1.5 0 0 1 -1.5 -1.5v-4a1.5 1.5 0 0 1 1.5 -1.5z"},"inbox":{"d":"M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z M12 9v4M12 17h.01"},"analytics":{"d":"M3 3v18h18 M7 12h3v5h-3z M12 8h3v9h-3z M17 5h3v12h-3z"},"khala":{"d":"M21 11.5a8.4 8.4 0 0 1-9 8.4 9 9 0 0 1-3.8-.8L3 21l1.9-5.1A8.4 8.4 0 1 1 21 11.5z M8 10.5h.01M12 10.5h.01M16 10.5h.01"},"streamdeck":{"d":"M4.5 4h15a2.5 2.5 0 0 1 2.5 2.5v11a2.5 2.5 0 0 1 -2.5 2.5h-15a2.5 2.5 0 0 1 -2.5 -2.5v-11a2.5 2.5 0 0 1 2.5 -2.5z M5.3 9a1.7 1.7 0 1 0 3.4 0a1.7 1.7 0 1 0 -3.4 0z M10.3 9a1.7 1.7 0 1 0 3.4 0a1.7 1.7 0 1 0 -3.4 0z M15.3 9a1.7 1.7 0 1 0 3.4 0a1.7 1.7 0 1 0 -3.4 0z M5.3 15a1.7 1.7 0 1 0 3.4 0a1.7 1.7 0 1 0 -3.4 0z M10.3 15a1.7 1.7 0 1 0 3.4 0a1.7 1.7 0 1 0 -3.4 0z M15.3 15a1.7 1.7 0 1 0 3.4 0a1.7 1.7 0 1 0 -3.4 0z","nc":1}};
+const shIc = (o) => ({ d: o.d, f: o.f ? "currentColor" : "none", s: o.f ? "none" : "currentColor", w: o.w || 2, dash: o.dash || undefined, cap: o.nc ? "butt" : "round", join: o.nc ? "miter" : "round" });
+const SHELL_LOGO = "/_blob/442010166591a85133e1460beb24fa78";
+const shGet = (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } };
+const shSet = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
+const SHELL = {
+  shellInit() {
+    this.ui = this.ui || {};
+    const ui = this.ui;
+    ui.theme = shGet("aiur-theme") || (window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark");
+    ui.palette = shGet("aiur-palette") || "gruvbox";
+    ui.navCollapsed = shGet("aiur-nav-collapsed") === "1";
+    ui.setOpen = false; ui.paused = !!ui.paused;
+    this.shRefs = this.shRefs || {};
+    this.shRootRef = this.shRootRef || ((el) => { this.shRefs.root = el; });
+    this.onShellStorage = (e) => {
+      if (e.key === "aiur-theme" && e.newValue) { ui.theme = e.newValue; this.forceUpdate(); if (this.onThemeChange) this.onThemeChange(); }
+      if (e.key === "aiur-palette" && e.newValue) { ui.palette = e.newValue; this.forceUpdate(); if (this.onThemeChange) this.onThemeChange(); }
+      if (e.key === "aiur-nav-collapsed") { ui.navCollapsed = e.newValue === "1"; this.forceUpdate(); if (this.onNavChange) setTimeout(() => this.onNavChange(), 260); }
+    };
+    window.addEventListener("storage", this.onShellStorage);
+  },
+  shellDone() { window.removeEventListener("storage", this.onShellStorage); },
+  setTheme(t) { this.ui.theme = t; shSet("aiur-theme", t); this.forceUpdate(); if (this.onThemeChange) this.onThemeChange(); },
+  setPalette(p) { this.ui.palette = p; shSet("aiur-palette", p); this.forceUpdate(); if (this.onThemeChange) this.onThemeChange(); },
+  toggleNav() { this.ui.navCollapsed = !this.ui.navCollapsed; shSet("aiur-nav-collapsed", this.ui.navCollapsed ? "1" : "0"); this.forceUpdate(); if (this.onNavChange) setTimeout(() => this.onNavChange(), 240); },
+  navDrag(e) {
+    const d = e.currentTarget, root = this.shRefs.root, MIN = 60, MAX = 188;
+    if (!root) return;
+    e.preventDefault(); d.setPointerCapture(e.pointerId);
+    const x0 = e.clientX, w0 = this.ui.navCollapsed ? MIN : MAX;
+    root.classList.add("nav-drag");
+    const mv = (ev) => { const w = Math.max(MIN - 10, Math.min(MAX + 16, w0 + ev.clientX - x0)); root.style.setProperty("--navw", w + "px"); root.classList.toggle("nav-collapsed", w < (MIN + MAX) / 2); };
+    const up = (ev) => {
+      d.removeEventListener("pointermove", mv); d.removeEventListener("pointerup", up);
+      const w = parseFloat(root.style.getPropertyValue("--navw")) || w0, moved = Math.abs(ev.clientX - x0) > 3;
+      const col = moved ? w < (MIN + MAX) / 2 : !this.ui.navCollapsed;
+      root.classList.remove("nav-drag"); void root.offsetWidth;
+      root.classList.toggle("nav-collapsed", col); root.style.removeProperty("--navw");
+      this.ui.navCollapsed = col; shSet("aiur-nav-collapsed", col ? "1" : "0"); this.forceUpdate();
+      if (this.onNavChange) setTimeout(() => this.onNavChange(), 260);
+    };
+    d.addEventListener("pointermove", mv); d.addEventListener("pointerup", up);
+  },
+  /* settings menu closes on any click outside it, Escape closes it */
+  shellClick(e) {
+    if (this.ui.setOpen && !e.target.closest(".ax-set")) { this.ui.setOpen = false; this.forceUpdate(); }
+    /* keep keyboard focus inside the page after a click removed the focused control, so Escape still reaches onKeyDown */
+    setTimeout(() => { const r = this.shRefs.root; if (r && r.isConnected && (document.activeElement === document.body || !document.activeElement)) r.focus({ preventScroll: true }); }, 0);
+  },
+  shellKey(e) { if (e.key === "Escape" && this.ui.setOpen) { this.ui.setOpen = false; this.forceUpdate(); } },
+  shellVals() {
+    const ui = this.ui, n = this.inboxCount == null ? 2 : this.inboxCount;
+    return {
+      rootCls: "aiur" + (ui.navCollapsed ? " nav-collapsed" : "") + (this.rootExtraCls ? " " + this.rootExtraCls : ""), theme: ui.theme, palette: ui.palette, rootRef: this.shRootRef,
+      logo: SHELL_LOGO, setCls: "ax-set" + (ui.setOpen ? " open" : ""), setOpen: ui.setOpen ? "true" : "false", toggleSet: (e) => { e.stopPropagation(); ui.setOpen = !ui.setOpen; this.forceUpdate(); },
+      paused: ui.paused ? "true" : "false", pauseCls: "ax-mi" + (ui.paused ? " on" : ""), pauseTip: ui.paused ? "Resume all agents" : "Pause all agents", togglePause: () => { ui.paused = !ui.paused; this.forceUpdate(); },
+      pausedCls: "ax-paused" + (ui.paused ? " show" : ""), toggleTheme: () => this.setTheme(ui.theme === "light" ? "dark" : "light"),
+      gruv: ui.palette === "gruvbox" ? "true" : "false", togglePalette: () => this.setPalette(ui.palette !== "gruvbox" ? "gruvbox" : "aiur"),
+      navDrag: (e) => this.navDrag(e), toggleNav: () => this.toggleNav(), collapseTip: ui.navCollapsed ? "Expand sidebar" : "Collapse sidebar",
+      inboxCount: String(n), inboxHidden: !n, inboxTip: n + " need a command",
+      icons: Object.assign({}, this.extraIcons || {}, { cog: shIc(SHELL_ICONS.cog), pause: shIc(SHELL_ICONS.pause), sun: shIc(SHELL_ICONS.sun), moon: shIc(SHELL_ICONS.moon), palette: shIc(SHELL_ICONS.palette), collapse: shIc(SHELL_ICONS.collapse), build: shIc(SHELL_ICONS.build), inbox: shIc(SHELL_ICONS.inbox), analytics: shIc(SHELL_ICONS.analytics), khala: shIc(SHELL_ICONS.khala), streamdeck: shIc(SHELL_ICONS.streamdeck) }),
+    };
+  },
+};
+/* text holes bind to key_ = [value]: the runtime renders an array as bare text instead of wrapping it in a span */
+const addT = (o, seen) => {
+  if (!o || typeof o !== "object" || seen.has(o)) return o;
+  seen.add(o);
+  if (Array.isArray(o)) { o.forEach((x) => addT(x, seen)); return o; }
+  for (const k of Object.keys(o)) { const v = o[k]; if (typeof v === "string" || typeof v === "number") o[k + "_"] = [String(v)]; else if (v && typeof v === "object" && !(v instanceof Element)) addT(v, seen); }
+  return o;
+};
+
+/* ============================================================
+   AIUR — RUN ANALYTICS
+   Live utilization / concurrency / per-ticket strain view.
+   Ported from assets/analytics.js: same model and charts. The d3
+   pieces it used (linear/band scales, ticks, stack, basis/step
+   curves, axes, brushX) are reimplemented here so every chart is
+   template markup.
+   ============================================================ */
+const AN = {"fleet":[{"id":"AIUR-305","num":305,"title":"Repo structure & tooling","epic":"docs","phase":1,"complexity":2,"icon":"repo","blockedBy":[],"model":"Codex Sol 5.6","effort":"Medium","agent":"codex","claude":false,"remote":false,"phaseKind":"finished","latest":"Merged to main","pct":100,"runtime":"30m","blocked":false,"control":"Merged","openDec":0,"conv":[{"role":"agent","text":"Scaffolded the monorepo, linting and CI config."}]},{"id":"AIUR-500","num":500,"title":"Design system foundation","epic":"frontend","phase":1,"complexity":3,"icon":"palette","blockedBy":[],"model":"Claude Sonnet 4.6","effort":"High","agent":"sonnet","claude":true,"remote":false,"phaseKind":"finished","latest":"Merged to main","pct":100,"runtime":"30m","blocked":false,"control":"Merged","openDec":0,"conv":[{"role":"agent","text":"Tokens, type scale and theme wiring landed."}]},{"id":"AIUR-302","num":302,"title":"API scaffolding & routing","epic":"backend","phase":1,"complexity":3,"icon":"flow","blockedBy":[],"model":"Claude Opus 4.6","effort":"Ultra","agent":"opus","claude":true,"remote":false,"phaseKind":"finished","latest":"Merged to main","pct":100,"runtime":"30m","blocked":false,"control":"Merged","openDec":0,"conv":[{"role":"agent","text":"Base router, middleware and error plumbing in place."}]},{"id":"AIUR-304","num":304,"title":"Data models & migrations","epic":"backend","phase":1,"complexity":3,"icon":"database","blockedBy":[],"model":"Codex Sol 5.6","effort":"xHigh","agent":"codex","claude":false,"remote":false,"phaseKind":"finished","latest":"Merged to main","pct":100,"runtime":"30m","blocked":false,"control":"Merged","openDec":0,"conv":[{"role":"agent","text":"Core schema and migration runner shipped."}]},{"id":"AIUR-300","num":300,"title":"CI/CD pipeline setup","epic":"infra","phase":1,"complexity":4,"icon":"pipeline","blockedBy":[],"model":"Claude Opus 4.6","effort":"Ultra","agent":"opus","claude":true,"remote":false,"phaseKind":"finished","latest":"Merged to main","pct":100,"runtime":"30m","blocked":false,"control":"Merged","openDec":0,"conv":[{"role":"agent","text":"Build/test/deploy pipelines with per-branch previews."}]},{"id":"AIUR-600","num":600,"title":"Contributing guide","epic":"docs","phase":2,"complexity":2,"icon":"pencil","blockedBy":["AIUR-305"],"model":"Codex Sol 5.6","effort":"Low","agent":"codex","claude":false,"remote":false,"phaseKind":"finished","latest":"Merged to main","pct":100,"runtime":"14m","blocked":false,"control":"Merged","openDec":0,"conv":[{"role":"agent","text":"Documenting local setup and PR flow."}]},{"id":"AIUR-610","num":610,"title":"API reference — initial","epic":"docs","phase":2,"complexity":3,"icon":"book","blockedBy":[],"model":"Codex Sol 5.6","effort":"Medium","agent":"codex","claude":false,"remote":false,"phaseKind":"finished","latest":"Merged to main","pct":100,"runtime":"12m","blocked":false,"control":"Merged","openDec":0,"conv":[{"role":"agent","text":"Auto-generating the endpoint reference from routes."}]},{"id":"AIUR-510","num":510,"title":"Build core components","epic":"frontend","phase":2,"complexity":4,"icon":"components","blockedBy":["AIUR-500"],"model":"Claude Sonnet 4.6","effort":"High","agent":"sonnet","claude":true,"remote":true,"phaseKind":"finished","latest":"Merged to main","pct":100,"runtime":"31m","blocked":false,"control":"Merged","openDec":0,"conv":[{"role":"agent","text":"Building shared table, card and pill components."}]},{"id":"AIUR-515","num":515,"title":"Button & form primitives","epic":"frontend","phase":2,"complexity":3,"icon":"components","blockedBy":["AIUR-302"],"model":"Codex Sol 5.6","effort":"Medium","agent":"codex","claude":false,"remote":false,"phaseKind":"finished","latest":"Merged to main","pct":100,"runtime":"17m","blocked":false,"control":"Merged","openDec":0,"conv":[{"role":"agent","text":"Buttons, inputs and selects with focus states."}]},{"id":"AIUR-401","num":401,"title":"Auth refactor — extract token service","epic":"backend","phase":3,"complexity":4,"icon":"key","blockedBy":["AIUR-304"],"model":"Claude Sonnet 4.6","effort":"High","agent":"sonnet","claude":true,"remote":false,"phaseKind":"brainstorm","latest":"Weighing base-branch options","pct":72,"runtime":"26m","blocked":false,"control":"Running","openDec":1,"conv":[{"role":"agent","text":"Token service extracted; base-branch decision pending."}]},{"id":"AIUR-412","num":412,"title":"Restore retry state across daemon restarts","epic":"backend","phase":2,"complexity":4,"icon":"database","blockedBy":["AIUR-302"],"model":"Claude Sonnet 4.6","effort":"High","agent":"sonnet","claude":true,"remote":true,"phaseKind":"blocked","latest":"Posted a decision request","pct":35,"runtime":"41m","blocked":true,"control":"Blocked","openDec":1,"conv":[{"role":"agent","text":"Raising a decision on the durability model."}]},{"id":"AIUR-408","num":408,"title":"Verify inbound GitHub webhooks","epic":"backend","phase":2,"complexity":3,"icon":"shield","blockedBy":["AIUR-304"],"model":"Codex Sol 5.6","effort":"xHigh","agent":"codex","claude":false,"remote":false,"phaseKind":"finished","latest":"Merged to main","pct":100,"runtime":"12m","blocked":false,"control":"Merged","openDec":0,"conv":[{"role":"agent","text":"HMAC signature verification for inbound webhooks."}]},{"id":"AIUR-310","num":310,"title":"Environment provisioning","epic":"infra","phase":2,"complexity":3,"icon":"cloud","blockedBy":["AIUR-300"],"model":"Claude Opus 4.6","effort":"Ultra","agent":"opus","claude":true,"remote":false,"phaseKind":"finished","latest":"Merged to main","pct":100,"runtime":"24m","blocked":false,"control":"Merged","openDec":0,"conv":[{"role":"agent","text":"Terraforming the staging environment and DNS."}]},{"id":"AIUR-620","num":620,"title":"Docs site integration","epic":"docs","phase":3,"complexity":2,"icon":"globe","blockedBy":["AIUR-610"],"model":"Codex Sol 5.6","effort":"Low","agent":"codex","claude":false,"remote":false,"phaseKind":"working","latest":"Wiring docs site build","pct":30,"runtime":"7m","blocked":false,"control":"Running","openDec":0,"conv":[{"role":"agent","text":"Publishing the reference to the docs site."}]},{"id":"AIUR-640","num":640,"title":"Tutorials — draft","epic":"docs","phase":3,"complexity":2,"icon":"book","blockedBy":["AIUR-600"],"model":"Codex Sol 5.6","effort":"Low","agent":"codex","claude":false,"remote":false,"phaseKind":"working","latest":"Outlining tutorials","pct":20,"runtime":"5m","blocked":false,"control":"Running","openDec":0,"conv":[{"role":"agent","text":"Drafting the getting-started tutorials."}]},{"id":"AIUR-530","num":530,"title":"State management integration","epic":"frontend","phase":3,"complexity":4,"icon":"flow","blockedBy":["AIUR-510"],"model":"Claude Sonnet 4.6","effort":"High","agent":"sonnet","claude":true,"remote":false,"phaseKind":"working","latest":"Wiring store + auth","pct":45,"runtime":"11m","blocked":false,"control":"Running","openDec":0,"conv":[{"role":"agent","text":"Store scaffolding and data wiring."}]},{"id":"AIUR-540","num":540,"title":"UI polish & theming","epic":"frontend","phase":3,"complexity":3,"icon":"palette","blockedBy":["AIUR-515"],"model":"Claude Sonnet 4.6","effort":"Medium","agent":"sonnet","claude":true,"remote":false,"phaseKind":"working","latest":"Theming pass underway","pct":25,"runtime":"6m","blocked":false,"control":"Running","openDec":0,"conv":[{"role":"agent","text":"Applying theme tokens across components."}]},{"id":"AIUR-520","num":520,"title":"Navigation shell","epic":"frontend","phase":2,"complexity":3,"icon":"flow","blockedBy":[],"model":"Claude Sonnet 4.6","effort":"High","agent":"sonnet","claude":true,"remote":false,"phaseKind":"working","latest":"Wiring tab + route shell","pct":40,"runtime":"9m","blocked":false,"control":"Running","openDec":0,"conv":[{"role":"agent","text":"Standing up the nav shell and routing."}]},{"id":"AIUR-338","num":338,"title":"Structured error responses for the API","epic":"backend","phase":3,"complexity":3,"icon":"alert","blockedBy":["AIUR-408"],"model":"Codex Sol 5.6","effort":"xHigh","agent":"codex","claude":false,"remote":false,"phaseKind":"paused","latest":"Paused by operator","pct":50,"runtime":"18m","blocked":true,"control":"Paused","openDec":0,"conv":[{"role":"agent","text":"Paused for a scope review on error envelopes."}]},{"id":"AIUR-395","num":395,"title":"Add pagination to the events API","epic":"backend","phase":3,"complexity":4,"icon":"list","blockedBy":["AIUR-408"],"model":"Claude Opus 4.6","effort":"Ultra","agent":"opus","claude":true,"remote":true,"phaseKind":"working","latest":"Pushed branch, CI running","pct":30,"runtime":"33m","blocked":false,"control":"Running","openDec":0,"conv":[{"role":"agent","text":"Cursor pagination on /events with stable ordering."}]},{"id":"AIUR-333","num":333,"title":"Fleet-wide retry policy","epic":"infra","phase":3,"complexity":4,"icon":"retry","blockedBy":["AIUR-310"],"model":"Claude Sonnet 4.6","effort":"High","agent":"sonnet","claude":true,"remote":false,"phaseKind":"retry","latest":"Rate limit — backing off","pct":55,"runtime":"51m","blocked":true,"control":"Backing off","openDec":0,"conv":[{"role":"agent","text":"Backing off with decorrelated jitter — attempt 3 of 5."}]},{"id":"AIUR-650","num":650,"title":"User guides","epic":"docs","phase":4,"complexity":2,"icon":"book","blockedBy":["AIUR-610"],"model":"Codex Sol 5.6","effort":"Low","agent":"codex","claude":false,"remote":false,"phaseKind":"queued","latest":"Queued behind docs site","pct":0,"runtime":"0m","blocked":true,"control":"Waiting","openDec":0,"conv":[{"role":"agent","text":"Awaiting the docs site integration."}]},{"id":"AIUR-550","num":550,"title":"Accessibility audit","epic":"frontend","phase":4,"complexity":2,"icon":"eye","blockedBy":["AIUR-510"],"model":"Claude Sonnet 4.6","effort":"Medium","agent":"sonnet","claude":true,"remote":false,"phaseKind":"queued","latest":"Queued behind state integration","pct":10,"runtime":"0m","blocked":true,"control":"Waiting","openDec":0,"conv":[{"role":"agent","text":"Queued behind state management."}]},{"id":"AIUR-560","num":560,"title":"Component test coverage","epic":"frontend","phase":4,"complexity":3,"icon":"beaker","blockedBy":["AIUR-540"],"model":"Codex Sol 5.6","effort":"Medium","agent":"codex","claude":false,"remote":false,"phaseKind":"queued","latest":"Queued behind theming","pct":0,"runtime":"0m","blocked":true,"control":"Waiting","openDec":0,"conv":[{"role":"agent","text":"Queued behind UI polish."}]},{"id":"AIUR-390","num":390,"title":"API integration test suite","epic":"backend","phase":4,"complexity":4,"icon":"beaker","blockedBy":["AIUR-395"],"model":"Codex Sol 5.6","effort":"High","agent":"codex","claude":false,"remote":false,"phaseKind":"queued","latest":"Queued behind pagination","pct":10,"runtime":"0m","blocked":true,"control":"Waiting","openDec":0,"conv":[{"role":"agent","text":"Queued behind events pagination."}]},{"id":"AIUR-344","num":344,"title":"Retry queue metrics endpoint","epic":"infra","phase":4,"complexity":3,"icon":"chart","blockedBy":["AIUR-333"],"model":"Claude Opus 4.6","effort":"Ultra","agent":"opus","claude":true,"remote":false,"phaseKind":"queued","latest":"Blocked on retry policy","pct":10,"runtime":"9m","blocked":true,"control":"Waiting","openDec":0,"conv":[{"role":"agent","text":"Waiting on the fleet-wide retry policy."}]},{"id":"AIUR-570","num":570,"title":"Perf & bundle optimization","epic":"frontend","phase":5,"complexity":3,"icon":"gauge","blockedBy":["AIUR-560"],"model":"Claude Sonnet 4.6","effort":"Medium","agent":"sonnet","claude":true,"remote":false,"phaseKind":"queued","latest":"Future wave","pct":0,"runtime":"0m","blocked":true,"control":"Waiting","openDec":0,"conv":[{"role":"agent","text":"Future wave — perf hardening."}]},{"id":"AIUR-398","num":398,"title":"E2E test suite","epic":"backend","phase":5,"complexity":4,"icon":"beaker","blockedBy":["AIUR-390"],"model":"Codex Sol 5.6","effort":"High","agent":"codex","claude":false,"remote":false,"phaseKind":"queued","latest":"Future wave","pct":0,"runtime":"0m","blocked":true,"control":"Waiting","openDec":0,"conv":[{"role":"agent","text":"Future wave — full E2E coverage."}]},{"id":"AIUR-330","num":330,"title":"Monitoring & logging dashboards","epic":"infra","phase":5,"complexity":4,"icon":"chart","blockedBy":["AIUR-344"],"model":"Claude Opus 4.6","effort":"Ultra","agent":"opus","claude":true,"remote":false,"phaseKind":"queued","latest":"Future wave","pct":0,"runtime":"0m","blocked":true,"control":"Waiting","openDec":0,"conv":[{"role":"agent","text":"Future wave — observability dashboards."}]},{"id":"AIUR-399","num":399,"title":"Load & chaos testing","epic":"backend","phase":6,"complexity":4,"icon":"bug","blockedBy":["AIUR-398"],"model":"Codex Sol 5.6","effort":"High","agent":"codex","claude":false,"remote":false,"phaseKind":"queued","latest":"Future wave","pct":0,"runtime":"0m","blocked":true,"control":"Waiting","openDec":0,"conv":[{"role":"agent","text":"Future wave — resilience testing."}]},{"id":"AIUR-315","num":315,"title":"Scale & disaster recovery","epic":"infra","phase":6,"complexity":4,"icon":"gauge","blockedBy":["AIUR-330"],"model":"Claude Opus 4.6","effort":"Ultra","agent":"opus","claude":true,"remote":false,"phaseKind":"queued","latest":"Future wave","pct":0,"runtime":"0m","blocked":true,"control":"Waiting","openDec":0,"conv":[{"role":"agent","text":"Future wave — scale + DR."}]}],"detail":{"AIUR-412":{"desc":"The retry scheduler tracks per-issue backoff state in an in-memory map keyed by issue_id. On any daemon restart — deploy, crash, or manual restart — that map is lost, so in-flight retries are dropped and backing-off tickets reset their attempt counters to zero. This ticket makes retry state survive restarts. The open question is the durability model: a write-ahead log, a periodic snapshot, or a small persistent store.","events":[{"at":"41m ago","dir":"info","text":"Session started on fix/retry-persistence."},{"at":"39m ago","dir":"consume","text":"Consumed repo snapshot + AIUR-333 backoff schema."},{"at":"31m ago","dir":"emit","text":"Emitted plan: restart handler + durability layer."},{"at":"12m ago","dir":"emit","text":"Emitted decision request: retry-state durability model."},{"at":"6m ago","dir":"info","text":"Blocked — awaiting human decision."}]},"AIUR-408":{"desc":"Inbound GitHub webhooks are currently trusted without verification. This ticket adds HMAC-SHA256 signature verification for every inbound webhook, rejecting unsigned or mismatched payloads, and handles GitHub's redelivery and replay semantics so retried deliveries aren't double-processed.","events":[{"at":"12m ago","dir":"info","text":"Session started on feat/webhook-verify."},{"at":"10m ago","dir":"consume","text":"Consumed GitHub webhook spec + signing secret."},{"at":"4m ago","dir":"emit","text":"Emitted 6 of 9 signature handlers."},{"at":"1m ago","dir":"info","text":"Working — implementing redelivery/replay cases."}]},"AIUR-395":{"desc":"The /events API returns the full result set in one response, which is slow and memory-heavy as event volume grows. This ticket adds cursor-based pagination with a stable ordering key so clients can page forward reliably even as new events arrive.","events":[{"at":"33m ago","dir":"emit","text":"Emitted cursor pagination implementation."},{"at":"6m ago","dir":"emit","text":"Pushed feat/events-pagination."},{"at":"5m ago","dir":"consume","text":"Consumed CI trigger."},{"at":"4m ago","dir":"info","text":"Running — CI build + unit suite (~4m)."}]},"AIUR-401":{"desc":"Auth logic is spread across the request pipeline, making token issuance and validation hard to test and reuse. This ticket extracts a dedicated token service with a clean interface. The PR is staged; the agent is weighing whether to target main or the auth-epic integration branch.","events":[{"at":"26m ago","dir":"emit","text":"Emitted extracted token service."},{"at":"9m ago","dir":"emit","text":"Staged draft PR."},{"at":"5m ago","dir":"emit","text":"Emitted decision request: base branch."},{"at":"4m ago","dir":"info","text":"Awaiting supervising-agent decision."}]},"AIUR-370":{"desc":"Billing webhooks from the payment provider can arrive out of order or be duplicated, leaving the ledger inconsistent. This ticket reconciles incoming webhook state against the ledger before applying changes. Paused for an operator scope review before touching the billing tables.","events":[{"at":"18m ago","dir":"emit","text":"Emitted reconciliation flow map."},{"at":"14m ago","dir":"consume","text":"Consumed ledger schema."},{"at":"12m ago","dir":"info","text":"Paused by operator — scope review."}]},"AIUR-333":{"desc":"Individual tickets each implement their own ad-hoc retry behavior. This ticket introduces a single fleet-wide retry policy with decorrelated jitter and a shared attempt ceiling, so upstream rate limits don't cause synchronized retry storms.","events":[{"at":"51m ago","dir":"emit","text":"Emitted policy draft."},{"at":"6m ago","dir":"consume","text":"Consumed upstream rate-limit signal."},{"at":"4m ago","dir":"info","text":"codex upstream: rate_limit_exceeded."},{"at":"1m ago","dir":"info","text":"Backing off — attempt 3 of 5."}]},"AIUR-338":{"desc":"API errors currently return inconsistent shapes and bare strings, making client handling brittle. This ticket standardizes every error response into a structured envelope with a stable code, message, and details field. CI is green and the PR is up for review.","events":[{"at":"44m ago","dir":"emit","text":"Emitted structured error envelope."},{"at":"10m ago","dir":"consume","text":"Consumed CI result: passed."},{"at":"8m ago","dir":"emit","text":"Opened PR #245; requested review."},{"at":"8m ago","dir":"info","text":"Awaiting your review."}]},"AIUR-344":{"desc":"There's no visibility into the retry queue's depth, age, or failure rate. This ticket adds a metrics endpoint exposing retry-queue health. It depends on the retry schema landing in AIUR-412 and can't start until then.","events":[{"at":"12m ago","dir":"consume","text":"Consumed dependency graph."},{"at":"9m ago","dir":"info","text":"Blocked on dependency AIUR-412 (retry schema)."}]},"AIUR-350":{"desc":"On retry, the same session_id is reused across attempts, causing cross-attempt log bleed and confusing traces. This ticket ensures each retry attempt gets a fresh session. The agent stopped emitting heartbeats mid-investigation and may need a restart.","events":[{"at":"27m ago","dir":"emit","text":"Emitted repro of the session_id reuse."},{"at":"16m ago","dir":"consume","text":"Consumed lib/retry/session.ex."},{"at":"14m ago","dir":"info","text":"No heartbeat for 14m — possibly unresponsive."}]},"AIUR-360":{"desc":"Orchestrator diagnostics relied on ad-hoc IO.inspect calls with no structure. This ticket replaces them with structured Logger metadata and per-issue correlation IDs, so a single session can be traced end to end. Merged to main; run complete.","events":[{"at":"1h ago","dir":"emit","text":"Emitted structured Logger metadata."},{"at":"1h ago","dir":"consume","text":"Consumed CI result: passed; review approved."},{"at":"1h ago","dir":"emit","text":"Merged PR #241 to main."},{"at":"1h ago","dir":"info","text":"Run complete."}]}},"phase":{"working":{"emoji":"🔨","label":"Working","tone":"good"},"brainstorm":{"emoji":"🧠","label":"Brainstorming","tone":"super"},"finished":{"emoji":"🏁","label":"Finished","tone":"good"},"blocked":{"emoji":"🚧","label":"Blocked","tone":"block"},"paused":{"emoji":"⏸️","label":"Paused","tone":"attn"},"retry":{"emoji":"🔁","label":"Retrying","tone":"attn"},"unresponsive":{"emoji":"⚠️","label":"Unresponsive","tone":"block"},"review":{"emoji":"👀","label":"In review","tone":"accent"}}};
+const ICONS = {"I.bug":{"d":"M9 7.5V6a3 3 0 0 1 6 0v1.5 M12 20c-3.3 0-6-2.7-6-6v-3a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v3c0 3.3-2.7 6-6 6z M12 20v-8M6 13H2.5M21.5 13H18M6.3 9 3.5 7.5M17.7 9l2.8-1.5M6.3 17.5 3.5 19M17.7 17.5l2.8 1.5"},"I.feature":{"d":"M21 8 12 3 3 8v8l9 5 9-5z m3 8 9 5 9-5M12 13v8"},"I.chore":{"d":"M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.6 2.6-2.4-.6-.6-2.4z"},"I.docs":{"d":"M4 19.5A2.5 2.5 0 0 1 6.5 17H20V3H6.5A2.5 2.5 0 0 0 4 5.5z M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"},"I.pen":{"d":"m12 19 7-7 3 3-7 7z m18 13-1.5-7.5L2 2l3.5 14.5L13 18z m2 2 7.6 7.6 M9 11a2 2 0 1 0 4 0a2 2 0 1 0 -4 0z"},"I.server":{"d":"M5 3h14a2 2 0 0 1 2 2v3a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-3a2 2 0 0 1 2 -2z M5 14h14a2 2 0 0 1 2 2v3a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-3a2 2 0 0 1 2 -2z M7 6.5h.01M7 17.5h.01"},"I.layers":{"d":"m12 2 10 5-10 5L2 7z m2 17 10 5 10-5M2 12l10 5 10-5"},"I.unsorted":{"d":"M7 4h10a3 3 0 0 1 3 3v10a3 3 0 0 1 -3 3h-10a3 3 0 0 1 -3 -3v-10a3 3 0 0 1 3 -3z","dash":"3 3"},"I.lock":{"d":"M7 11h10a2 2 0 0 1 2 2v6a2 2 0 0 1 -2 2h-10a2 2 0 0 1 -2 -2v-6a2 2 0 0 1 2 -2z M8 11V7a4 4 0 0 1 8 0v4"},"I.chev":{"d":"m6 9 6 6 6-6","w":"2.4"},"I.x":{"d":"M18 6 6 18M6 6l12 12","w":"2.4"},"I.filter":{"d":"M3 5h18l-7 8v6l-4 2v-8z"},"I.now":{"d":"M12 3v4M12 17v4 M8 12a4 4 0 1 0 8 0a4 4 0 1 0 -8 0z M3 12h3M18 12h3"},"I.fit":{"d":"M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"},"I.graph":{"d":"M3 6a3 3 0 1 0 6 0a3 3 0 1 0 -6 0z M3 18a3 3 0 1 0 6 0a3 3 0 1 0 -6 0z M15 8a3 3 0 1 0 6 0a3 3 0 1 0 -6 0z M6 9v6M18 11a9 9 0 0 1-9 9"},"I.gantt":{"d":"M3 4v16M7 6h6M10 11h9M7 16h7"},"I.focus":{"d":"M9 12a3 3 0 1 0 6 0a3 3 0 1 0 -6 0z M3 9V5a2 2 0 0 1 2-2h4M15 3h4a2 2 0 0 1 2 2v4M21 15v4a2 2 0 0 1-2 2h-4M9 21H5a2 2 0 0 1-2-2v-4"},"I.compact":{"d":"M4 6h16M4 12h16M4 18h16 M9 3l3 3 3-3M9 21l3-3 3 3"},"I.warn":{"d":"M12 9v4M12 17h.01 M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"},"I.up":{"d":"M12 19V5M5 12l7-7 7 7","w":"2.4"},"I.hourglass":{"d":"M6 2h12M6 22h12M7 2c0 6 10 6 10 10S7 16 7 22M17 2c0 6-10 6-10 10s10 4 10 10"},"I.pencil":{"d":"M12 20h9 M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"},"I.commit":{"d":"M8.5 12a3.5 3.5 0 1 0 7 0a3.5 3.5 0 1 0 -7 0z M3 12h5.5M15.5 12H21"},"I.pr":{"d":"M3.5 6a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0 -5 0z M3.5 18a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0 -5 0z M15.5 18a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0 -5 0z M6 8.5v7M18 15.5V12a4 4 0 0 0-4-4h-3"},"I.merge":{"d":"M3.5 6a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0 -5 0z M3.5 18a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0 -5 0z M15.5 12a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0 -5 0z M6 8.5v7M8.5 6a9 9 0 0 0 7 6"},"I.chat":{"d":"M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"},"I.link":{"d":"M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7 M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"},"I.ext":{"d":"M7 17 17 7M7 7h10v10"},"I.github":{"d":"M12 2C6.48 2 2 6.58 2 12.26c0 4.5 2.87 8.32 6.84 9.67.5.1.68-.22.68-.49 0-.24-.01-.87-.01-1.71-2.78.62-3.37-1.37-3.37-1.37-.46-1.18-1.11-1.5-1.11-1.5-.91-.63.07-.62.07-.62 1 .07 1.53 1.05 1.53 1.05.9 1.57 2.35 1.12 2.92.85.09-.66.35-1.12.63-1.38-2.22-.26-4.55-1.14-4.55-5.05 0-1.12.39-2.03 1.03-2.75-.1-.26-.45-1.3.1-2.71 0 0 .84-.28 2.75 1.05a9.35 9.35 0 0 1 2.5-.34c.85 0 1.71.12 2.5.34 1.91-1.33 2.75-1.05 2.75-1.05.55 1.41.2 2.45.1 2.71.64.72 1.03 1.63 1.03 2.75 0 3.92-2.34 4.79-4.57 5.04.36.32.68.95.68 1.92 0 1.39-.01 2.51-.01 2.85 0 .27.18.6.69.49A10.02 10.02 0 0 0 22 12.26C22 6.58 17.52 2 12 2z","f":1},"I.ticket":{"d":"M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z M14 3v6h6M8 13h8M8 17h5"},"I.tree":{"d":"M3 12h6 M9 12c3.5 0 4.5-6 10-6M9 12c3.5 0 4.5 6 10 6 m16 3.5 3 2.5-3 2.5M16 15.5l3 2.5-3 2.5"},"I.list":{"d":"M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01","w":"2.4"},"I.chevU":{"d":"m6 15 6-6 6 6","w":"2.4"},"I.eye":{"d":"M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z M9 12a3 3 0 1 0 6 0a3 3 0 1 0 -6 0z"},"I.cycle":{"d":"M20 11a8 8 0 0 0-14.8-3.5M4 13a8 8 0 0 0 14.8 3.5 M4 3.5V8h4.5M20 20.5V16h-4.5","w":"2.2"},"I.dId":{"d":"M4 6h16M4 10h16M4 14h16M4 18h16"},"I.dLine":{"d":"M4.5 4h15a1.5 1.5 0 0 1 1.5 1.5v3a1.5 1.5 0 0 1 -1.5 1.5h-15a1.5 1.5 0 0 1 -1.5 -1.5v-3a1.5 1.5 0 0 1 1.5 -1.5z M4.5 14h15a1.5 1.5 0 0 1 1.5 1.5v3a1.5 1.5 0 0 1 -1.5 1.5h-15a1.5 1.5 0 0 1 -1.5 -1.5v-3a1.5 1.5 0 0 1 1.5 -1.5z"},"I.dCard":{"d":"M5 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1 -2 2h-4a2 2 0 0 1 -2 -2v-14a2 2 0 0 1 2 -2z M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1 -2 2h-4a2 2 0 0 1 -2 -2v-14a2 2 0 0 1 2 -2z M6 7h2M16 7h2"},"I.bars":{"d":"M7 4h2a1 1 0 0 1 1 1v14a1 1 0 0 1 -1 1h-2a1 1 0 0 1 -1 -1v-14a1 1 0 0 1 1 -1z M15 4h2a1 1 0 0 1 1 1v14a1 1 0 0 1 -1 1h-2a1 1 0 0 1 -1 -1v-14a1 1 0 0 1 1 -1z","f":1},"GLYPH.active":{"d":"M8 5v14l11-7z","f":1},"GLYPH.error":{"d":"M12 5v8M12 18.5v.5","w":"3.4"},"GLYPH.retries":{"d":"M20 12a8 8 0 1 1-2.3-5.7L20 8 M20 3v5h-5","w":"3"},"GLYPH.command":{"d":"M9 9a3 3 0 1 1 4.5 2.6c-.9.5-1.5 1.2-1.5 2.4M12 18.5v.5","w":"3"},"GLYPH.paused":{"d":"M7 5h2.2a1 1 0 0 1 1 1v12a1 1 0 0 1 -1 1h-2.2a1 1 0 0 1 -1 -1v-12a1 1 0 0 1 1 -1z M14.8 5h2.2a1 1 0 0 1 1 1v12a1 1 0 0 1 -1 1h-2.2a1 1 0 0 1 -1 -1v-12a1 1 0 0 1 1 -1z","f":1},"GLYPH.parked":{"d":"M9 19V5h4.5a4 4 0 0 1 0 8H9","w":"3.2"},"MI.mic":{"d":"M12 3h0a3 3 0 0 1 3 3v5a3 3 0 0 1 -3 3h-0a3 3 0 0 1 -3 -3v-5a3 3 0 0 1 3 -3z M5 11a7 7 0 0 0 14 0M12 18v3"},"MI.send":{"d":"M5 12h14M13 6l6 6-6 6","w":"2.2"},"MI.expand":{"d":"M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"},"MI.review":{"d":"M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z M9 12a3 3 0 1 0 6 0a3 3 0 1 0 -6 0z"},"MI.prog":{"d":"M3 12h4l3-8 4 16 3-8h4"},"MI.tool":{"d":"m8 8-5 4 5 4M16 8l5 4-5 4"},"MI.pause":{"d":"M7 5h2a1 1 0 0 1 1 1v12a1 1 0 0 1 -1 1h-2a1 1 0 0 1 -1 -1v-12a1 1 0 0 1 1 -1z M15 5h2a1 1 0 0 1 1 1v12a1 1 0 0 1 -1 1h-2a1 1 0 0 1 -1 -1v-12a1 1 0 0 1 1 -1z","f":1},"MI.play":{"d":"M8 5v14l11-7z","f":1},"MI.down":{"d":"M12 5v14M5 12l7 7 7-7","w":"2.4"},"CALI.1":{"d":"M6.5 4h11a2.5 2.5 0 0 1 2.5 2.5v11a2.5 2.5 0 0 1 -2.5 2.5h-11a2.5 2.5 0 0 1 -2.5 -2.5v-11a2.5 2.5 0 0 1 2.5 -2.5z M4 9h16","w":"1.9"},"CALI.7":{"d":"M5.5 4h13a2.5 2.5 0 0 1 2.5 2.5v11a2.5 2.5 0 0 1 -2.5 2.5h-13a2.5 2.5 0 0 1 -2.5 -2.5v-11a2.5 2.5 0 0 1 2.5 -2.5z M3 9h18M9 9v11M15 9v11","w":"1.9"},"CALI.31":{"d":"M5.5 4h13a2.5 2.5 0 0 1 2.5 2.5v11a2.5 2.5 0 0 1 -2.5 2.5h-13a2.5 2.5 0 0 1 -2.5 -2.5v-11a2.5 2.5 0 0 1 2.5 -2.5z M3 9h18M3 14.5h18M9 9v11M15 9v11","w":"1.9"},"SH.cog":{"d":"M9 12a3 3 0 1 0 6 0a3 3 0 1 0 -6 0z M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"},"SH.pause":{"d":"M8.1 5h1.2a1.1 1.1 0 0 1 1.1 1.1v11.8a1.1 1.1 0 0 1 -1.1 1.1h-1.2a1.1 1.1 0 0 1 -1.1 -1.1v-11.8a1.1 1.1 0 0 1 1.1 -1.1z M14.7 5h1.2a1.1 1.1 0 0 1 1.1 1.1v11.8a1.1 1.1 0 0 1 -1.1 1.1h-1.2a1.1 1.1 0 0 1 -1.1 -1.1v-11.8a1.1 1.1 0 0 1 1.1 -1.1z","f":1},"SH.sun":{"d":"M8 12a4 4 0 1 0 8 0a4 4 0 1 0 -8 0z M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"},"SH.moon":{"d":"M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"},"SH.palette":{"d":"M12 6.5a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0 -3 0z M16 10.5a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0 -3 0z M7 7.5a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0 -3 0z M5 12.5a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0 -3 0z M12 2a10 10 0 0 0 0 20c1.1 0 2-.9 2-2 0-.5-.2-1-.5-1.3-.3-.4-.5-.8-.5-1.3 0-1.1.9-2 2-2h2.4A5.6 5.6 0 0 0 22 9.8C22 5.5 17.5 2 12 2z"},"SH.collapse":{"d":"M5.5 4h13a2.5 2.5 0 0 1 2.5 2.5v11a2.5 2.5 0 0 1 -2.5 2.5h-13a2.5 2.5 0 0 1 -2.5 -2.5v-11a2.5 2.5 0 0 1 2.5 -2.5z M9 4v16"},"SH.build":{"d":"M4.5 3h4a1.5 1.5 0 0 1 1.5 1.5v4a1.5 1.5 0 0 1 -1.5 1.5h-4a1.5 1.5 0 0 1 -1.5 -1.5v-4a1.5 1.5 0 0 1 1.5 -1.5z M15.5 3h4a1.5 1.5 0 0 1 1.5 1.5v4a1.5 1.5 0 0 1 -1.5 1.5h-4a1.5 1.5 0 0 1 -1.5 -1.5v-4a1.5 1.5 0 0 1 1.5 -1.5z M4.5 14h4a1.5 1.5 0 0 1 1.5 1.5v4a1.5 1.5 0 0 1 -1.5 1.5h-4a1.5 1.5 0 0 1 -1.5 -1.5v-4a1.5 1.5 0 0 1 1.5 -1.5z M15.5 14h4a1.5 1.5 0 0 1 1.5 1.5v4a1.5 1.5 0 0 1 -1.5 1.5h-4a1.5 1.5 0 0 1 -1.5 -1.5v-4a1.5 1.5 0 0 1 1.5 -1.5z"},"SH.inbox":{"d":"M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z M12 9v4M12 17h.01"},"SH.analytics":{"d":"M3 3v18h18 M7 12h3v5h-3z M12 8h3v9h-3z M17 5h3v12h-3z"},"SH.khala":{"d":"M21 11.5a8.4 8.4 0 0 1-9 8.4 9 9 0 0 1-3.8-.8L3 21l1.9-5.1A8.4 8.4 0 1 1 21 11.5z M8 10.5h.01M12 10.5h.01M16 10.5h.01"},"SH.streamdeck":{"d":"M4.5 4h15a2.5 2.5 0 0 1 2.5 2.5v11a2.5 2.5 0 0 1 -2.5 2.5h-15a2.5 2.5 0 0 1 -2.5 -2.5v-11a2.5 2.5 0 0 1 2.5 -2.5z M5.3 9a1.7 1.7 0 1 0 3.4 0a1.7 1.7 0 1 0 -3.4 0z M10.3 9a1.7 1.7 0 1 0 3.4 0a1.7 1.7 0 1 0 -3.4 0z M15.3 9a1.7 1.7 0 1 0 3.4 0a1.7 1.7 0 1 0 -3.4 0z M5.3 15a1.7 1.7 0 1 0 3.4 0a1.7 1.7 0 1 0 -3.4 0z M10.3 15a1.7 1.7 0 1 0 3.4 0a1.7 1.7 0 1 0 -3.4 0z M15.3 15a1.7 1.7 0 1 0 3.4 0a1.7 1.7 0 1 0 -3.4 0z","nc":1},"IC.chevron":{"d":"m6 9 6 6 6-6","w":"2.2"},"IC.github":{"d":"M12 2C6.48 2 2 6.58 2 12.26c0 4.5 2.87 8.32 6.84 9.67.5.1.68-.22.68-.49 0-.24-.01-.87-.01-1.71-2.78.62-3.37-1.37-3.37-1.37-.46-1.18-1.11-1.5-1.11-1.5-.91-.63.07-.62.07-.62 1 .07 1.53 1.05 1.53 1.05.9 1.57 2.35 1.12 2.92.85.09-.66.35-1.12.63-1.38-2.22-.26-4.55-1.14-4.55-5.05 0-1.12.39-2.03 1.03-2.75-.1-.26-.45-1.3.1-2.71 0 0 .84-.28 2.75 1.05a9.35 9.35 0 0 1 2.5-.34c.85 0 1.71.12 2.5.34 1.91-1.33 2.75-1.05 2.75-1.05.55 1.41.2 2.45.1 2.71.64.72 1.03 1.63 1.03 2.75 0 3.92-2.34 4.79-4.57 5.04.36.32.68.95.68 1.92 0 1.39-.01 2.51-.01 2.85 0 .27.18.6.69.49A10.02 10.02 0 0 0 22 12.26C22 6.58 17.52 2 12 2z","f":1},"IC.ext":{"d":"M7 17 17 7 M7 7h10v10"},"IC.issue":{"d":"M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0z M9.5 12a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0 -5 0z"},"IC.pr":{"d":"M3.5 6a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0 -5 0z M3.5 18a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0 -5 0z M15.5 18a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0 -5 0z M6 8.5v7M18 15.5V12a4 4 0 0 0-4-4h-3 m13 5 -2 3 3 2"},"IC.commit":{"d":"M8.5 12a3.5 3.5 0 1 0 7 0a3.5 3.5 0 1 0 -7 0z M3 12h5.5M15.5 12H21"},"IC.logs":{"d":"M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-14a2 2 0 0 1 2 -2z M7 8h6M7 12h10M7 16h8"},"IC.files":{"d":"M13 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z M13 3v6h6"},"IC.warn":{"d":"M12 9v4M12 17h.01 M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"},"IC.check":{"d":"M20 6 9 17l-5-5","w":"2.4"},"IC.checkCircle":{"d":"M22 11.1V12a10 10 0 1 1-5.9-9.1 m9 11 3 3L22 4"},"IC.send":{"d":"M22 2 11 13 M22 2 15 22l-4-9-9-4z"},"IC.clock":{"d":"M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0z M12 7v5l3 2"},"IC.x":{"d":"M18 6 6 18M6 6l12 12","w":"2.2"},"IC.retry":{"d":"M21 12a9 9 0 1 1-3-6.7L21 8 M21 3v5h-5"},"IC.pencil":{"d":"M12 20h9 M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"},"IC.defer":{"d":"M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0z M12 8v4M8 14h5"},"IC.chat":{"d":"M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"},"IC.inbox":{"d":"M22 12h-6l-2 3h-4l-2-3H2 M5.5 5.5 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.5-6.5A2 2 0 0 0 16.8 4H7.2a2 2 0 0 0-1.7 1.5z"},"IC.pause":{"d":"M8.1 5h1.2a1.1 1.1 0 0 1 1.1 1.1v11.8a1.1 1.1 0 0 1 -1.1 1.1h-1.2a1.1 1.1 0 0 1 -1.1 -1.1v-11.8a1.1 1.1 0 0 1 1.1 -1.1z M14.7 5h1.2a1.1 1.1 0 0 1 1.1 1.1v11.8a1.1 1.1 0 0 1 -1.1 1.1h-1.2a1.1 1.1 0 0 1 -1.1 -1.1v-11.8a1.1 1.1 0 0 1 1.1 -1.1z","f":1},"IC.pauseOutline":{"d":"M8.1 5h1.2a1.1 1.1 0 0 1 1.1 1.1v11.8a1.1 1.1 0 0 1 -1.1 1.1h-1.2a1.1 1.1 0 0 1 -1.1 -1.1v-11.8a1.1 1.1 0 0 1 1.1 -1.1z M14.7 5h1.2a1.1 1.1 0 0 1 1.1 1.1v11.8a1.1 1.1 0 0 1 -1.1 1.1h-1.2a1.1 1.1 0 0 1 -1.1 -1.1v-11.8a1.1 1.1 0 0 1 1.1 -1.1z"},"IC.zoom":{"d":"M4 11a7 7 0 1 0 14 0a7 7 0 1 0 -14 0z m21 21-4.3-4.3M8 11h6"}};
+const ic = (name) => {
+  const o = ICONS[name] || ICONS["IC." + name] || ICONS["I." + name];
+  if (!o) return { d: "", f: "none", s: "currentColor", w: 2, cap: "round", join: "round" };
+  return { d: o.d, f: o.f ? "currentColor" : "none", s: o.f ? "none" : "currentColor", w: o.w || 2, dash: o.dash || undefined, cap: o.nc ? "butt" : "round", join: o.nc ? "miter" : "round" };
+};
+const LOGO = { claude: "/_blob/e6153c4e9fcbc8d6fb6ff3284ea58166", codex: "/_blob/747659331a69923b76c26ac6575493db" };
+
+var NOW = 107;          // minutes elapsed in the current run
+var STEP = 1;           // sample cadence (min)
+var CAP = 20;           // max-agents cap
+var CORES = 100;        // CPU ceiling expressed as % of machine
+var HOST_MEM = 32;      // host memory ceiling (GB)
+
+var EPIC_COLOR = { docs: "#c69bff", frontend: "#2f86ff", backend: "#4fd6c4", infra: "#f0883e" };
+var EPIC_LABEL = { docs: "Docs", frontend: "Front end", backend: "Back end", infra: "Infra" };
+var EXEC_COLOR = "#9aa2ad";
+var MONO = '"JetBrains Mono", monospace';
+
+/* ---- deterministic PRNG (mulberry32) ---- */
+function rng(seed) {
+  return function () {
+    seed |= 0; seed = (seed + 0x6D2B79F5) | 0;
+    var t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+function parseMin(s) {
+  if (!s) return 0;
+  var h = /(\d+)\s*h/.exec(s), m = /(\d+)\s*m/.exec(s);
+  return (h ? +h[1] * 60 : 0) + (m ? +m[1] : 0);
+}
+function fmtElapsed(min) {
+  var h = Math.floor(min / 60), m = Math.round(min % 60);
+  return h > 0 ? h + "h" + (m ? " " + m + "m" : "") : m + "m";
+}
+function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
+var ACTIVE_KINDS = { working: 1, brainstorm: 1, retry: 1, blocked: 1, paused: 1 };
+
+/* ---- derive per-ticket lifecycle + resource profile ---- */
+var MODEL = null;
+function buildModel() {
+  if (MODEL) return MODEL;
+  var fleet = AN.fleet;
+  var agentBonus = { opus: 1.5, sonnet: 0.7, codex: 0.5 };
+  var tickets = fleet.map(function (f) {
+    var r = rng(f.num);
+    var active = parseMin(f.runtime) || (f.complexity * 6);
+    var finished = f.phaseKind === "finished";
+    var isActive = !!ACTIVE_KINDS[f.phaseKind];
+    var queued = f.phaseKind === "queued";
+    var coreLoad = 3 + f.complexity * 1.15 + (agentBonus[f.agent] || 0.6) + r() * 1.2;
+    var memLoad = 0.55 + f.complexity * 0.42 + (agentBonus[f.agent] || 0.6) * 0.35 + r() * 0.4;
+    var start = null, ipEnd = null, reviewEnd = null, queuedAt, merged = null, stallAt = null;
+    if (finished) {
+      var phaseStart = (f.phase - 1) * 13 + r() * 5;
+      start = clamp(phaseStart, 0, NOW - 8);
+      ipEnd = Math.min(start + active, NOW - 4);
+      reviewEnd = Math.min(ipEnd + 2.5 + r() * 2, NOW - 1);
+      merged = reviewEnd;
+      queuedAt = Math.max(0, start - (2 + r() * 4));
+    } else if (isActive) {
+      start = clamp(NOW - active, 0, NOW - 1);
+      ipEnd = NOW;
+      queuedAt = Math.max(0, start - (2 + r() * 4));
+      if (f.phaseKind === "blocked" || f.phaseKind === "paused" || f.phaseKind === "retry") {
+        stallAt = clamp(NOW - active * (0.25 + r() * 0.2), start + 1, NOW - 1);
+      }
+    } else {
+      queuedAt = clamp((f.phase - 1) * 15 + r() * 6, 0, NOW);
+    }
+    var dur = (finished ? (ipEnd - start) : isActive ? (start != null ? NOW - start : 0) : 0);
+    var cpuSeconds = Math.round((coreLoad / 100) * 8 * dur * 60);
+    var peakCPU = +(coreLoad * (1.3 + r() * 0.3)).toFixed(1);
+    var peakMem = +(memLoad * (1.25 + r() * 0.25)).toFixed(2);
+    return {
+      id: f.id, num: f.num, title: f.title, epic: f.epic, phase: f.phase,
+      complexity: f.complexity, agent: f.agent, kind: f.phaseKind, pct: f.pct,
+      finished: finished, isActive: isActive, queued: queued,
+      start: start, ipEnd: ipEnd, reviewEnd: reviewEnd, merged: merged,
+      queuedAt: queuedAt, stallAt: stallAt, active: active,
+      coreLoad: coreLoad, memLoad: memLoad,
+      cpuSeconds: cpuSeconds, peakCPU: peakCPU, peakMem: peakMem,
+      color: EPIC_COLOR[f.epic] || "#8a929e"
+    };
+  });
+  var agents = tickets.filter(function (t) { return t.start != null; });
+  var series = [];
+  for (var t = 0; t <= NOW; t += STEP) {
+    var execCPU = 7 + Math.sin(t / 9) * 1.6 + 1.2;
+    var execMem = 1.6 + Math.sin(t / 13) * 0.25;
+    var totCPU = execCPU, totMem = execMem, conc = 0;
+    var perAgent = {};
+    agents.forEach(function (a) {
+      var on = t >= a.start && t <= a.ipEnd;
+      if (a.stallAt != null && t > a.stallAt) on = a.kind === "retry" ? (Math.sin(t) > 0.4) : false;
+      if (on) {
+        var jr = rng(a.num * 97 + Math.floor(t)); var n = jr();
+        var cpu = a.coreLoad * (0.8 + n * 0.4);
+        var mem = a.memLoad * (0.9 + n * 0.2);
+        perAgent[a.id] = cpu;
+        totCPU += cpu; totMem += mem; conc++;
+      } else { perAgent[a.id] = 0; }
+    });
+    series.push({ t: t, execCPU: execCPU, execMem: execMem, cpu: totCPU, mem: totMem, conc: conc, per: perAgent });
+  }
+  var peakConc = 0, concNow = series[series.length - 1].conc, utilSum = 0, waste = 0;
+  series.forEach(function (s) { peakConc = Math.max(peakConc, s.conc); utilSum += s.cpu / CORES; waste += (CAP - s.conc) * STEP; });
+  var meanUtil = Math.round((utilSum / series.length) * 100);
+  var memNow = series[series.length - 1].mem;
+  var memHeadroom = Math.round((1 - memNow / HOST_MEM) * 100);
+  var merged = tickets.filter(function (t) { return t.finished; });
+  var wasteHrs = +(waste / 60).toFixed(1);
+  MODEL = { tickets: tickets, agents: agents, series: series,
+    kpi: { peakConc: peakConc, concNow: concNow, meanUtil: meanUtil, memHeadroom: memHeadroom, memNow: memNow.toFixed(1), merged: merged.length, done: merged.length, total: tickets.length, waste: wasteHrs } };
+  return MODEL;
+}
+
+/* ============================================================ d3 subset (same algorithms) */
+var e10 = Math.sqrt(50), e5 = Math.sqrt(10), e2 = Math.sqrt(2);
+function tickSpec(start, stop, count) {
+  var step = (stop - start) / Math.max(0, count), power = Math.floor(Math.log10(step)), error = step / Math.pow(10, power), factor = error >= e10 ? 10 : error >= e5 ? 5 : error >= e2 ? 2 : 1;
+  var i1, i2, inc;
+  if (power < 0) { inc = Math.pow(10, -power) / factor; i1 = Math.round(start * inc); i2 = Math.round(stop * inc); if (i1 / inc < start) ++i1; if (i2 / inc > stop) --i2; inc = -inc; }
+  else { inc = Math.pow(10, power) * factor; i1 = Math.round(start / inc); i2 = Math.round(stop / inc); if (i1 * inc < start) ++i1; if (i2 * inc > stop) --i2; }
+  if (i2 < i1 && 0.5 <= count && count < 2) return tickSpec(start, stop, count * 2);
+  return [i1, i2, inc];
+}
+function ticks(start, stop, count) {
+  if (!(count > 0)) return [];
+  if (start === stop) return [start];
+  var reverse = stop < start, s = reverse ? tickSpec(stop, start, count) : tickSpec(start, stop, count), i1 = s[0], i2 = s[1], inc = s[2];
+  if (!(i2 >= i1)) return [];
+  var n = i2 - i1 + 1, out = new Array(n), i;
+  if (reverse) { if (inc < 0) for (i = 0; i < n; ++i) out[i] = (i2 - i) / -inc; else for (i = 0; i < n; ++i) out[i] = (i2 - i) * inc; }
+  else { if (inc < 0) for (i = 0; i < n; ++i) out[i] = (i1 + i) / -inc; else for (i = 0; i < n; ++i) out[i] = (i1 + i) * inc; }
+  return out;
+}
+function tickIncrement(start, stop, count) { return tickSpec(start, stop, count)[2]; }
+function linear(domain, range) {
+  var d = domain.slice(), r = range.slice();
+  var s = function (v) { return r[0] + (v - d[0]) / (d[1] - d[0]) * (r[1] - r[0]); };
+  s.invert = function (v) { return d[0] + (v - r[0]) / (r[1] - r[0]) * (d[1] - d[0]); };
+  s.ticks = function (c) { return ticks(d[0], d[1], c == null ? 10 : c); };
+  s.domain = function () { return d.slice(); };
+  s.range = function () { return r.slice(); };
+  s.nice = function (count) {
+    if (count == null) count = 10;
+    var start = d[0], stop = d[1], prestep, step, maxIter = 10;
+    while (maxIter-- > 0) {
+      step = tickIncrement(start, stop, count);
+      if (step === prestep) { d[0] = start; d[1] = stop; return s; }
+      else if (step > 0) { start = Math.floor(start / step) * step; stop = Math.ceil(stop / step) * step; }
+      else if (step < 0) { start = Math.ceil(start * step) / step; stop = Math.floor(stop * step) / step; }
+      else break;
+      prestep = step;
+    }
+    return s;
+  };
+  return s;
+}
+function band(domain, range, padding) {
+  var n = domain.length, start = range[0], stop = range[1], pi = padding, po = padding, align = 0.5;
+  var step = (stop - start) / Math.max(1, n - pi + po * 2);
+  start += (stop - start - step * (n - pi)) * align;
+  var bw = step * (1 - pi), idx = {};
+  domain.forEach(function (k, i) { idx[k] = start + step * i; });
+  var s = function (k) { return idx[k]; };
+  s.bandwidth = function () { return bw; };
+  return s;
+}
+var r3 = function (v) { return Math.round(v * 1000) / 1000; };
+function Path() { this.s = ""; }
+Path.prototype = {
+  moveTo: function (x, y) { this.s += "M" + r3(x) + "," + r3(y); },
+  lineTo: function (x, y) { this.s += "L" + r3(x) + "," + r3(y); },
+  bezierCurveTo: function (a, b, c, d, e, f) { this.s += "C" + r3(a) + "," + r3(b) + "," + r3(c) + "," + r3(d) + "," + r3(e) + "," + r3(f); },
+  closePath: function () { this.s += "Z"; },
+};
+function Basis(ctx) { this._context = ctx; }
+Basis.prototype = {
+  areaStart: function () { this._line = 0; }, areaEnd: function () { this._line = NaN; },
+  lineStart: function () { this._x0 = this._x1 = this._y0 = this._y1 = NaN; this._point = 0; },
+  lineEnd: function () {
+    switch (this._point) { case 3: this.bz(this._x1, this._y1); // falls through
+      case 2: this._context.lineTo(this._x1, this._y1); break; }
+    if (this._line || (this._line !== 0 && this._point === 1)) this._context.closePath();
+    this._line = 1 - this._line;
+  },
+  bz: function (x, y) { var t = this; t._context.bezierCurveTo((2 * t._x0 + t._x1) / 3, (2 * t._y0 + t._y1) / 3, (t._x0 + 2 * t._x1) / 3, (t._y0 + 2 * t._y1) / 3, (t._x0 + 4 * t._x1 + x) / 6, (t._y0 + 4 * t._y1 + y) / 6); },
+  point: function (x, y) {
+    switch (this._point) {
+      case 0: this._point = 1; this._line ? this._context.lineTo(x, y) : this._context.moveTo(x, y); break;
+      case 1: this._point = 2; break;
+      case 2: this._point = 3; this._context.lineTo((5 * this._x0 + this._x1) / 6, (5 * this._y0 + this._y1) / 6); this.bz(x, y); break;
+      default: this.bz(x, y); break;
+    }
+    this._x0 = this._x1; this._x1 = x; this._y0 = this._y1; this._y1 = y;
+  },
+};
+function StepAfter(ctx) { this._context = ctx; this._t = 1; }
+StepAfter.prototype = {
+  areaStart: function () { this._line = 0; }, areaEnd: function () { this._line = NaN; },
+  lineStart: function () { this._x = this._y = NaN; this._point = 0; },
+  lineEnd: function () {
+    if (0 < this._t && this._t < 1 && this._point === 2) this._context.lineTo(this._x, this._y);
+    if (this._line || (this._line !== 0 && this._point === 1)) this._context.closePath();
+    if (this._line >= 0) { this._t = 1 - this._t; this._line = 1 - this._line; }
+  },
+  point: function (x, y) {
+    switch (this._point) {
+      case 0: this._point = 1; this._line ? this._context.lineTo(x, y) : this._context.moveTo(x, y); break;
+      case 1: this._point = 2; // falls through
+      default:
+        if (this._t <= 0) { this._context.lineTo(this._x, y); this._context.lineTo(x, y); }
+        else { var x1 = this._x * (1 - this._t) + x * this._t; this._context.lineTo(x1, this._y); this._context.lineTo(x1, y); }
+        break;
+    }
+    this._x = x; this._y = y;
+  },
+};
+/* d3.area / d3.line with all points defined */
+function areaPath(data, x, y0, y1, Curve) {
+  var p = new Path(), c = new Curve(p), n = data.length;
+  if (!n) return "";
+  c.areaStart(); c.lineStart();
+  var bx = [], by = [];
+  data.forEach(function (d, i) { bx[i] = x(d); by[i] = y0(d); c.point(bx[i], y1(d)); });
+  c.lineEnd(); c.lineStart();
+  for (var k = n - 1; k >= 0; --k) c.point(bx[k], by[k]);
+  c.lineEnd(); c.areaEnd();
+  return p.s;
+}
+function linePath(data, x, y, Curve) {
+  var p = new Path(), c = new Curve(p);
+  if (!data.length) return "";
+  c.lineStart(); data.forEach(function (d) { c.point(x(d), y(d)); }); c.lineEnd();
+  return p.s;
+}
+function stackOf(keys, rows) {
+  var out = keys.map(function (k) { var s = rows.map(function () { return [0, 0]; }); s.key = k; return s; });
+  rows.forEach(function (row, j) { var acc = 0; keys.forEach(function (k, i) { var v = +row[k] || 0; out[i][j] = [acc, acc + v]; out[i][j].data = row; acc += v; }); });
+  return out;
+}
+function groups(arr, f) { var m = new Map(); arr.forEach(function (x) { var k = f(x); if (!m.has(k)) m.set(k, []); m.get(k).push(x); }); return Array.from(m); }
+var OFFSET = (typeof window !== "undefined" && window.devicePixelRatio > 1) ? 0 : 0.5;
+/* d3.axisBottom / axisLeft output: g.tick per value + .domain path */
+function axis(kind, scale, tickVals, fmt, inner, transform, p) {
+  var k = kind === "bottom" ? 1 : -1, outer = inner, spacing = Math.max(inner, 0) + 3, r = scale.range();
+  var domain = kind === "bottom" ? "M" + r[0] + "," + k * outer + "V" + OFFSET + "H" + r[1] + "V" + k * outer : "M" + k * outer + "," + r[0] + "H" + OFFSET + "V" + r[1] + "H" + k * outer;
+  return { isAxis: true, tr: transform || undefined, anchor: kind === "bottom" ? "middle" : "end", domain: domain, dstroke: p.line,
+    ticks: tickVals.map(function (v) {
+      var pos = scale(v) + OFFSET;
+      return kind === "bottom"
+        ? { tr: "translate(" + pos + ",0)", x2: undefined, y2: k * inner, tx: undefined, ty: k * spacing, dy: "0.71em", label: fmt(v), stroke: p.hair, fill: p.muted }
+        : { tr: "translate(0," + pos + ")", x2: k * inner, y2: undefined, tx: k * spacing, ty: undefined, dy: "0.32em", label: fmt(v), stroke: p.hair, fill: p.muted };
+    }) };
+}
+var num = function (v) { return String(v); };
+var el = {
+  line: function (o) { o.isLine = true; return o; },
+  text: function (o) { o.isText = true; o.style = "font-family: " + MONO + "; font-size: " + (o.fs || "9px") + (o.fw ? "; font-weight: " + o.fw : ""); return o; },
+  path: function (o) { o.isPath = true; return o; },
+  rect: function (o) { o.isRect = true; return o; },
+  circle: function (o) { o.isCircle = true; return o; },
+};
+
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.ui = { paused: false };
+    this.timeDomain = [0, NOW];
+    this.selected = null;
+    this.costSort = "cpu";
+    this.widths = {};
+    this.brush = null;
+    this.modal = null; this.conv = null;
+    this.r = {};
+    this.refFn = {};
+    this.extraIcons = {};
+  }
+  ref(k) { return this.refFn[k] || (this.refFn[k] = (e) => { this.r[k] = e; }); }
+  componentDidMount() {
+    this.shellInit();
+    this.onThemeChange = () => { this.palDirty = true; this.forceUpdate(); };
+    this.onNavChange = () => this.measure();
+    var deb;
+    this.onResize = () => { clearTimeout(deb); deb = setTimeout(() => this.measure(), 160); };
+    window.addEventListener("resize", this.onResize);
+    const m = buildModel();
+    this.selected = new Set(m.agents.map((a) => a.id));
+    this.palDirty = true;
+    this.measure();
+  }
+  componentWillUnmount() { this.shellDone(); window.removeEventListener("resize", this.onResize); }
+  componentDidUpdate() {
+    if (this.palDirty) { this.palDirty = false; this.readPal(); this.forceUpdate(); return; }
+    this.measure(true);
+  }
+  /* chart widths come from their containers (el.clientWidth || 640 in the original) */
+  measure(quiet) {
+    let changed = false;
+    ["an-gantt", "an-cpu", "an-conc", "an-mem", "an-cost", "an-burn", "an-cx"].forEach((k) => {
+      const e = this.r[k]; const w = (e && e.clientWidth) || 640;
+      if (this.widths[k] !== w) { this.widths[k] = w; changed = true; }
+    });
+    if (changed || !quiet) this.forceUpdate();
+  }
+  readPal() {
+    const root = this.shRefs && this.shRefs.root; if (!root) return;
+    const cs = getComputedStyle(root), v = (n) => cs.getPropertyValue(n).trim();
+    this.P = { fg: v("--fg"), muted: v("--muted"), faint: v("--faint"), line: v("--line"), hair: v("--hairline"), surf: v("--surface-2"), accent: v("--accent"), block: v("--block"), good: v("--good"), attn: v("--attn"), surface: v("--surface") };
+  }
+  pal() { return this.P || { fg: "#ebdbb2", muted: "#bdae93", faint: "#a89984", line: "rgba(235,219,178,.12)", hair: "rgba(235,219,178,.08)", surf: "#282828", accent: "#83a598", block: "#fb4934", good: "#b8bb26", attn: "#fabd2f", surface: "#282828" }; }
+  isSel(id) { return this.selected.has(id); }
+  tdFilter(t) { const td = this.timeDomain; return t >= td[0] - STEP && t <= td[1] + STEP; }
+  xTicks(x, p, ih) { return axis("bottom", x, x.ticks(6), fmtElapsed, -4, "translate(0," + ih + ")", p); }
+
+  /* ---------- brush: drag across a time chart to zoom every time chart ---------- */
+  brushEl(chart, x, iw, y0, y1, p) {
+    const b = this.brush && this.brush.chart === chart ? this.brush : null;
+    return { isBrush: true, chart, ox: 0, oy: y0, ow: iw, oh: y1 - y0, sx: b ? Math.min(b.a, b.b) : 0, sw: b ? Math.abs(b.b - b.a) : 0, sy: y0, sh: y1 - y0, sdisp: b ? "inline" : "none", fill: p.accent, stroke: p.accent,
+      down: (e) => {
+        const rect = e.currentTarget, box = rect.getBoundingClientRect(), sc = iw / box.width;
+        const pos = (ev) => clamp((ev.clientX - box.left) * sc, 0, iw);
+        e.preventDefault(); rect.setPointerCapture(e.pointerId);
+        const a = pos(e); this.brush = { chart, a, b: a }; this.forceUpdate();
+        const mv = (ev) => { this.brush.b = pos(ev); this.forceUpdate(); };
+        const up = (ev) => {
+          rect.removeEventListener("pointermove", mv); rect.removeEventListener("pointerup", up);
+          const s0 = Math.min(this.brush.a, this.brush.b), s1 = Math.max(this.brush.a, this.brush.b);
+          this.brush = null;
+          if (s1 - s0 > 0) {
+            const d0 = x.invert(s0), d1 = x.invert(s1);
+            if (d1 - d0 >= 2) this.timeDomain = [Math.max(0, d0), Math.min(NOW, d1)];
+          }
+          this.forceUpdate();
+        };
+        rect.addEventListener("pointermove", mv); rect.addEventListener("pointerup", up);
+      } };
+  }
+  nowLine(els, x, ih, p, iw, noBrush, chart) {
+    if (iw != null && !noBrush) els.push(this.brushEl(chart, x, iw, 0, ih, p));
+    if (NOW < this.timeDomain[0] || NOW > this.timeDomain[1]) return;
+    els.push(el.line({ x1: x(NOW), x2: x(NOW), y1: 0, y2: ih, stroke: p.fg, sw: 1, op: 0.35 }));
+    els.push(el.text({ x: x(NOW) - 4, y: 10, anchor: "end", fill: p.muted, text: "now" }));
+  }
+  frame(W, H, mg) { return { w: W, h: H, vb: "0 0 " + W + " " + H, tr: "translate(" + mg.l + "," + mg.t + ")", els: [] }; }
+
+  /* ---------- 1. per-actor CPU (stacked area) ---------- */
+  chartCPU(m) {
+    const p = this.pal(), W = this.widths["an-cpu"] || 640, H = 300, mg = { t: 14, r: 14, b: 26, l: 40 };
+    const iw = W - mg.l - mg.r, ih = H - mg.t - mg.b, c = this.frame(W, H, mg), els = c.els;
+    const x = linear(this.timeDomain, [0, iw]);
+    const ags = m.agents.filter((a) => this.isSel(a.id)).sort((a, b) => a.start - b.start);
+    const keys = ["__exec"].concat(ags.map((a) => a.id));
+    const rows = m.series.filter((s) => this.tdFilter(s.t)).map((s) => { const o = { t: s.t, __exec: s.execCPU }; ags.forEach((a) => { o[a.id] = s.per[a.id] || 0; }); return o; });
+    const stack = stackOf(keys, rows);
+    const top = stack[stack.length - 1];
+    const maxY = Math.max(CORES, top.length ? Math.max.apply(null, top.map((d) => d[1])) : 0);
+    const y = linear([0, maxY], [ih, 0]);
+    els.push(el.line({ x1: 0, x2: iw, y1: y(CORES), y2: y(CORES), stroke: p.block, sw: 1, dash: "4 3", op: 0.7 }));
+    els.push(el.text({ x: iw, y: y(CORES) - 5, anchor: "end", fill: p.block, text: "machine ceiling 100%" }));
+    stack.forEach((s) => {
+      els.push(el.path({ cls: "lyr", d: areaPath(s, (d) => x(d.data.t), (d) => y(d[0]), (d) => y(d[1]), Basis),
+        fill: s.key === "__exec" ? EXEC_COLOR : (m.agents.find((a) => a.id === s.key) || {}).color, fo: s.key === "__exec" ? 0.55 : 0.82, stroke: p.surface, sw: 0.4 }));
+    });
+    els.push(this.xTicks(x, p, ih));
+    els.push(axis("left", y, y.ticks(4), (d) => d + "%", -iw, null, p));
+    this.nowLine(els, x, ih, p, iw, false, "cpu");
+    return c;
+  }
+  /* ---------- 2. concurrency vs cap ---------- */
+  chartConc(m) {
+    const p = this.pal(), W = this.widths["an-conc"] || 640, H = 250, mg = { t: 16, r: 14, b: 26, l: 34 };
+    const iw = W - mg.l - mg.r, ih = H - mg.t - mg.b, c = this.frame(W, H, mg), els = c.els;
+    const x = linear(this.timeDomain, [0, iw]), y = linear([0, CAP], [ih, 0]);
+    const data = m.series.filter((s) => this.tdFilter(s.t)).map((s) => { let n = 0; m.agents.forEach((a) => { if (this.isSel(a.id) && s.per[a.id] > 0) n++; }); return { t: s.t, conc: n }; });
+    els.push(el.path({ d: areaPath(data, (d) => x(d.t), () => y(CAP), (d) => y(d.conc), StepAfter), fill: p.block, fo: 0.08 }));
+    els.push(el.line({ x1: 0, x2: iw, y1: y(CAP), y2: y(CAP), stroke: p.attn, sw: 1.2, dash: "5 3" }));
+    els.push(el.text({ x: 2, y: y(CAP) - 5, fill: p.attn, text: "cap " + CAP }));
+    els.push(el.path({ d: areaPath(data, (d) => x(d.t), () => ih, (d) => y(d.conc), StepAfter), fill: p.accent, fo: 0.16 }));
+    els.push(el.path({ d: linePath(data, (d) => x(d.t), (d) => y(d.conc), StepAfter), fill: "none", stroke: p.accent, sw: 1.8 }));
+    els.push(this.xTicks(x, p, ih));
+    els.push(axis("left", y, y.ticks(5), num, -iw, null, p));
+    this.nowLine(els, x, ih, p, iw, false, "conc");
+    return c;
+  }
+  /* ---------- 3. memory over run ---------- */
+  chartMem(m) {
+    const p = this.pal(), W = this.widths["an-mem"] || 640, H = 250, mg = { t: 16, r: 14, b: 26, l: 40 };
+    const iw = W - mg.l - mg.r, ih = H - mg.t - mg.b, c = this.frame(W, H, mg), els = c.els;
+    const x = linear(this.timeDomain, [0, iw]), y = linear([0, HOST_MEM], [ih, 0]);
+    const data = m.series.filter((s) => this.tdFilter(s.t)).map((s) => { let mem = s.execMem; m.agents.forEach((a) => { if (this.isSel(a.id) && s.per[a.id] > 0) mem += a.memLoad; }); return { t: s.t, mem }; });
+    els.push(el.path({ d: areaPath(data, (d) => x(d.t), () => ih, (d) => y(d.mem), Basis), fill: p.good, fo: 0.14 }));
+    els.push(el.path({ d: linePath(data, (d) => x(d.t), (d) => y(d.mem), Basis), fill: "none", stroke: p.good, sw: 1.8 }));
+    els.push(el.line({ x1: 0, x2: iw, y1: y(HOST_MEM), y2: y(HOST_MEM), stroke: p.block, sw: 1, dash: "4 3", op: 0.8 }));
+    els.push(el.text({ x: iw, y: y(HOST_MEM) + 12, anchor: "end", fill: p.block, text: "host " + HOST_MEM + " GB" }));
+    els.push(this.xTicks(x, p, ih));
+    els.push(axis("left", y, y.ticks(4), (d) => d + "G", -iw, null, p));
+    this.nowLine(els, x, ih, p, iw, false, "mem");
+    return c;
+  }
+  /* ---------- 4. ticket gantt / waterfall ---------- */
+  chartGantt(m) {
+    const p = this.pal(), W = this.widths["an-gantt"] || 640, rowH = 17, mg = { t: 22, r: 14, b: 4, l: 66 };
+    const rows = m.tickets.slice().sort((a, b) => { const sa = a.start != null ? a.start : a.queuedAt + 1000, sb = b.start != null ? b.start : b.queuedAt + 1000; return sa - sb; });
+    const ih = rows.length * rowH, H = ih + mg.t + mg.b, iw = W - mg.l - mg.r, c = this.frame(W, H, mg), els = c.els;
+    const x = linear(this.timeDomain, [0, iw]);
+    x.ticks(6).forEach((t) => {
+      els.push(el.line({ x1: x(t), x2: x(t), y1: -6, y2: ih, stroke: p.hair }));
+      els.push(el.text({ x: x(t), y: -10, anchor: "middle", fill: p.muted, text: fmtElapsed(t) }));
+    });
+    const bh = rowH - 6, by = 3;
+    rows.forEach((d, i) => {
+      const kids = [];
+      kids.push(el.text({ x: -mg.l + 2, y: rowH / 2 + 3, fill: (d.start != null && !this.isSel(d.id)) ? p.faint : p.muted, fs: "9.5px", text: String(d.num) }));
+      const end = d.start != null ? d.start : NOW;
+      kids.push(el.rect({ x: x(d.queuedAt), y: by + bh / 2 - 1.5, w: Math.max(0, x(end) - x(d.queuedAt)), h: 3, rx: 1.5, fill: p.faint, op: 0.4 }));
+      if (d.start != null) kids.push(el.rect({ x: x(d.start), y: by, w: Math.max(2, x(d.ipEnd) - x(d.start)), h: bh, rx: 3, fill: d.color, fo: this.isSel(d.id) ? 0.9 : 0.25 }));
+      if (d.finished) kids.push(el.rect({ x: x(d.ipEnd), y: by, w: Math.max(2, x(d.reviewEnd) - x(d.ipEnd)), h: bh, rx: 2, fill: d.color, fo: this.isSel(d.id) ? 0.4 : 0.15 }));
+      if (d.start != null) kids.push(el.circle({ cx: x(d.finished ? d.reviewEnd : d.ipEnd), cy: by + bh / 2, r: 3, fill: d.finished ? p.good : d.kind === "blocked" ? p.block : d.kind === "paused" ? p.faint : d.kind === "retry" ? p.attn : p.accent, stroke: p.surface, sw: 1 }));
+      els.push({ isRow: true, cur: "cursor: pointer", cls: "row", tr: "translate(0," + (i * rowH) + ")", op: d.start == null || this.isSel(d.id) ? 1 : 0.9, kids, open: () => this.openTicket(d.id) });
+    });
+    this.nowLine(els, x, ih, p);
+    els.push(this.brushEl("gantt", x, iw, -mg.t + 2, -2, p));
+    return c;
+  }
+  /* ---------- 5. cost-per-ticket (ranked bars) ---------- */
+  chartCost(m) {
+    const p = this.pal(), W = this.widths["an-cost"] || 640, mg = { t: 6, r: 54, b: 6, l: 66 }, cs = this.costSort;
+    const data = m.tickets.filter((t) => t.start != null && this.isSel(t.id));
+    data.sort((a, b) => cs === "cpu" ? b.cpuSeconds - a.cpuSeconds : cs === "mem" ? b.peakMem - a.peakMem : b.peakCPU - a.peakCPU);
+    const rowH = 22, ih = data.length * rowH, H = ih + mg.t + mg.b, iw = W - mg.l - mg.r, c = this.frame(W, H, mg), els = c.els;
+    const valOf = (d) => cs === "cpu" ? d.cpuSeconds : cs === "mem" ? d.peakMem : d.peakCPU;
+    const max = data.length ? Math.max.apply(null, data.map(valOf)) || 1 : 1;
+    const x = linear([0, max], [0, iw]);
+    data.forEach((d, i) => {
+      els.push({ isRow: true, cur: "cursor: pointer", cls: "b", tr: "translate(0," + (i * rowH) + ")", op: undefined, open: () => this.openTicket(d.id), kids: [
+        el.text({ x: -mg.l + 2, y: rowH / 2 + 3, fill: p.muted, fs: "9.5px", text: String(d.num) }),
+        el.rect({ x: 0, y: 3, h: rowH - 8, rx: 3, w: Math.max(2, x(valOf(d))), fill: d.color, fo: 0.85 }),
+        el.text({ x: x(valOf(d)) + 6, y: rowH / 2 + 3, fill: p.fg, fs: "9.5px", text: cs === "cpu" ? (d.cpuSeconds + "s") : cs === "mem" ? (d.peakMem + "G") : (d.peakCPU + "%") }),
+      ] });
+    });
+    return c;
+  }
+  /* ---------- 6. burn-up ---------- */
+  chartBurn(m) {
+    const p = this.pal(), W = this.widths["an-burn"] || 640, H = 250, mg = { t: 16, r: 40, b: 26, l: 30 };
+    const iw = W - mg.l - mg.r, ih = H - mg.t - mg.b, c = this.frame(W, H, mg), els = c.els;
+    const x = linear(this.timeDomain, [0, iw]), total = m.tickets.length, y = linear([0, total], [ih, 0]);
+    const mergeTimes = m.tickets.filter((t) => t.finished).map((t) => t.merged).sort((a, b) => a - b);
+    let data = [];
+    for (let t = 0; t <= NOW; t += STEP) data.push({ t, done: mergeTimes.filter((mt) => mt <= t).length });
+    data = data.filter((d) => this.tdFilter(d.t));
+    els.push(el.line({ x1: 0, x2: iw, y1: y(total), y2: y(total), stroke: p.muted, sw: 1, dash: "5 3", op: 0.6 }));
+    els.push(el.text({ x: iw, y: y(total) - 5, anchor: "end", fill: p.muted, text: "scope " + total }));
+    els.push(el.path({ d: areaPath(data, (d) => x(d.t), () => ih, (d) => y(d.done), StepAfter), fill: p.good, fo: 0.15 }));
+    els.push(el.path({ d: linePath(data, (d) => x(d.t), (d) => y(d.done), StepAfter), fill: "none", stroke: p.good, sw: 2 }));
+    const last = data[data.length - 1];
+    els.push(el.text({ x: x(last.t) + 5, y: y(last.done) + 3, fill: p.good, fs: "10px", fw: 700, text: String(last.done) }));
+    els.push(this.xTicks(x, p, ih));
+    els.push(axis("left", y, y.ticks(5), num, -iw, null, p));
+    this.nowLine(els, x, ih, p, iw, false, "burn");
+    return c;
+  }
+  /* ---------- 7. complexity breakdown ---------- */
+  chartComplexity(m) {
+    const p = this.pal(), W = this.widths["an-cx"] || 640, H = 220, mg = { t: 14, r: 16, b: 40, l: 34 };
+    const iw = W - mg.l - mg.r, ih = H - mg.t - mg.b, c = this.frame(W, H, mg), els = c.els;
+    const tiers = groups(m.tickets, (t) => t.complexity).map((grp) => {
+      const arr = grp[1], withCpu = arr.filter((t) => t.cpuSeconds > 0);
+      const mean = (f) => withCpu.reduce((s, t) => s + f(t), 0) / withCpu.length;
+      return { c: grp[0], count: arr.length, avgCpu: withCpu.length ? Math.round(mean((t) => t.cpuSeconds)) : 0, avgWall: withCpu.length ? Math.round(mean((t) => t.active)) : 0 };
+    }).sort((a, b) => a.c - b.c);
+    const x = band(tiers.map((d) => d.c), [0, iw], 0.35);
+    const y = linear([0, Math.max.apply(null, tiers.map((d) => d.count))], [ih, 0]).nice();
+    const bw = x.bandwidth();
+    tiers.forEach((d) => {
+      els.push({ isRow: true, cls: "c", tr: "translate(" + x(d.c) + ",0)", noClick: true, kids: [
+        el.rect({ x: 0, y: y(d.count), w: bw, h: ih - y(d.count), rx: 4, fill: p.accent, fo: 0.8 }),
+        el.text({ x: bw / 2, y: y(d.count) - 6, anchor: "middle", fill: p.fg, fs: "11px", fw: 700, text: String(d.count) }),
+        el.text({ x: bw / 2, y: ih + 15, anchor: "middle", fill: p.muted, fs: "9.5px", text: "C" + d.c }),
+        el.text({ x: bw / 2, y: ih + 28, anchor: "middle", fill: p.faint, fs: "8.5px", text: d.avgWall ? "~" + fmtElapsed(d.avgWall) : "—" }),
+      ] });
+    });
+    els.push(axis("left", y, y.ticks(4), num, -iw, null, p));
+    return c;
+  }
+
+  /* ---------- ticket modal + conversation drawer (index.html openTicketModal / openConversation) ---------- */
+  openTicket(id) { const f = AN.fleet.find((x) => x.id === id); if (!f) return; this.conv = null; this.modal = f; this.lockBody(true); this.forceUpdate(); }
+  /* the original locks page scroll while the modal or drawer is open */
+  lockBody(on) { try { document.body.style.overflow = on ? "hidden" : ""; } catch (e) {} }
+  closeAll() { this.modal = null; this.conv = null; this.lockBody(false); this.forceUpdate(); }
+  modalVM() {
+    const f = this.modal; if (!f) return null;
+    const p = AN.phase[f.phaseKind] || AN.phase.working;
+    const det = AN.detail[f.id] || { desc: "No expanded description available.", events: [] };
+    const blockedByT = (f.blockedBy || []).map((id) => AN.fleet.find((x) => x.id === id)).filter(Boolean);
+    const blockingT = AN.fleet.filter((x) => (x.blockedBy || []).includes(f.id));
+    const DIR = { emit: { label: "emitted", tone: "accent", sign: "↑" }, consume: { label: "consumed", tone: "super", sign: "↓" }, info: { label: "status", tone: "faint", sign: "•" } };
+    const w = String(f.model).trim().split(/\s+/), mid = w.slice(1).join(" ");
+    const hue = (Math.max(0, Math.min(100, f.pct)) / 100) * 125;
+    const dep = (t) => ({ id: t.id, num: "#" + t.num, title: t.title, go: () => this.openTicket(t.id) });
+    return {
+      emojiTip: p.label, emoji: p.emoji, num: "#" + f.num,
+      vclass: "vendor-tag " + (f.claude ? "vendor-claude" : "vendor-codex"), vlogo: f.claude ? LOGO.claude : LOGO.codex, vendor: w[0] || "",
+      cx: !!f.complexity, cxTip: "Complexity " + f.complexity + "/5", cxText: "Cx:" + f.complexity,
+      mid: mid, midCls: "modelname-tag " + (f.claude ? "mn-claude" : "mn-codex"), effort: f.effort ? (f.effort === "Medium" ? "Med" : f.effort) : "", effortCls: "effort-tag effort-" + String(f.effort || "").toLowerCase(),
+      title: f.title, chipCls: "chip " + p.tone, phaseLabel: p.label, runtime: " " + f.runtime + " elapsed",
+      dec: f.openDec > 0, remote: !!(f.claude && f.remote), gh: "https://github.com/aiur-labs/aiur/issues/" + f.num,
+      desc: det.desc, hasDeps: blockedByT.length > 0 || blockingT.length > 0, up: blockedByT.map(dep), down: blockingT.map(dep), hasUp: blockedByT.length > 0, hasDown: blockingT.length > 0,
+      pct: f.pct, pctL: f.pct + "%", fill: "width: " + f.pct + "%; background: hsl(" + hue.toFixed(0) + " 72% 45%)", latest: f.latest,
+      events: det.events.length ? det.events.map((ev) => { const d = DIR[ev.dir] || DIR.info; return { cls: "tk-event " + ev.dir, badge: true, bcls: "tk-ev-badge t-" + d.tone, btext: d.sign + " " + d.label, text: ev.text, at: ev.at }; })
+        : [{ cls: "tk-event info", badge: false, text: "No events emitted yet.", at: "" }],
+    };
+  }
+  convVM() {
+    const f = this.conv; if (!f) return null;
+    const p = AN.phase[f.phaseKind] || AN.phase.working;
+    const ROLE = { agent: { label: "Agent", cls: "cm-agent" }, op: { label: "You", cls: "cm-op" }, tool: { label: "Tool", cls: "cm-tool" }, sys: { label: "System", cls: "cm-sys" } };
+    return { emojiTip: p.label, emoji: p.emoji, num: "#" + f.num, mcls: "model-tag " + (f.claude ? "model-claude" : "model-codex"), model: f.model, title: f.title, chipCls: "chip " + p.tone, phaseLabel: p.label, runtime: " " + f.runtime + " elapsed",
+      remoteLink: !!(f.claude && f.remote), remoteOff: !!(f.claude && !f.remote),
+      msgs: f.conv.map((m) => { const r = ROLE[m.role] || ROLE.sys; return { cls: "cm " + r.cls, tool: m.role === "tool", sys: m.role === "sys", plain: m.role !== "tool" && m.role !== "sys", label: r.label, text: m.text }; }) };
+  }
+
+  /* ---------- KPI strip + legend ---------- */
+  kpis(m) {
+    const k = m.kpi;
+    return [
+      { label: "Peak concurrency", val: k.peakConc, sub: k.concNow + " now / " + CAP + " cap" },
+      { label: "Mean utilization", val: k.meanUtil + "%", sub: "machine CPU" },
+      { label: "Memory headroom", val: k.memHeadroom + "%", sub: k.memNow + " / " + HOST_MEM + " GB" },
+      { label: "PRs merged", val: k.merged, sub: "this run" },
+      { label: "Tickets done", val: k.done + " / " + k.total, sub: Math.round(k.done / k.total * 100) + "% complete" },
+      { label: "Wasted capacity", val: k.waste + "h", sub: "idle unit-slots", tone: "block" },
+    ].map((it) => ({ cls: "an-kpi" + (it.tone ? " " + it.tone : ""), label: it.label, val: String(it.val), sub: it.sub }));
+  }
+  legend(m) {
+    const order = ["docs", "frontend", "backend", "infra"];
+    const byEpic = groups(m.agents, (a) => a.epic).sort((a, b) => order.indexOf(a[0]) - order.indexOf(b[0]));
+    return byEpic.map((grp) => ({ style: "color: " + EPIC_COLOR[grp[0]], label: EPIC_LABEL[grp[0]],
+      chips: grp[1].slice().sort((a, b) => a.num - b.num).map((a) => ({ cls: "an-chip" + (this.isSel(a.id) ? " on" : ""), tip: a.title.replace(/"/g, ""), dot: "background: " + a.color, num: String(a.num),
+        toggle: () => { if (this.selected.has(a.id)) this.selected.delete(a.id); else this.selected.add(a.id); this.forceUpdate(); } })) }));
+  }
+
+  renderVals() { return addT(this.vals(), new WeakSet()); }
+  vals() {
+    const m = buildModel();
+    if (!this.selected) this.selected = new Set(m.agents.map((a) => a.id));
+    const td = this.timeDomain, full = td[0] <= 0.6 && td[1] >= NOW - 0.6;
+    const cs = this.costSort;
+    return Object.assign(this.shellVals(), {
+      rootClick: (e) => this.shellClick(e), rootKey: (e) => { this.shellKey(e); if (e.key === "Escape") { if (this.conv || this.modal) this.closeAll(); } },
+      kpis: this.kpis(m), zoomStyle: full ? "display: none" : "display: flex", zoomRange: fmtElapsed(td[0]) + " – " + fmtElapsed(td[1]), zoomIc: ic("zoom"),
+      resetZoom: () => { this.timeDomain = [0, NOW]; this.forceUpdate(); },
+      legend: this.legend(m), lgAll: () => { m.agents.forEach((a) => this.selected.add(a.id)); this.forceUpdate(); }, lgNone: () => { this.selected.clear(); this.forceUpdate(); },
+      cost: [["cpu", "CPU·s"], ["peakcpu", "Peak CPU"], ["mem", "Peak mem"]].map((o) => ({ s: o[0], label: o[1], cls: (cs === "cpu" ? "cpu" : cs === "mem" ? "mem" : "peakcpu") === o[0] ? "on" : "", pick: () => { this.costSort = o[0] === "cpu" ? "cpu" : o[0] === "mem" ? "mem" : "peakcpu"; this.forceUpdate(); } })),
+      gantt: this.chartGantt(m), cpu: this.chartCPU(m), conc: this.chartConc(m), mem: this.chartMem(m), costC: this.chartCost(m), burn: this.chartBurn(m), cx: this.chartComplexity(m),
+      rGantt: this.ref("an-gantt"), rCpu: this.ref("an-cpu"), rConc: this.ref("an-conc"), rMem: this.ref("an-mem"), rCost: this.ref("an-cost"), rBurn: this.ref("an-burn"), rCx: this.ref("an-cx"),
+      rowClick: (e) => { const g = e.target.closest("[data-row]"); if (!g) return; },
+      modal: this.modalVM(), modalCls: "tk-backdrop" + (this.modal ? " show" : ""), closeModal: () => this.closeAll(),
+      backdrop: (e) => { if (e.target === e.currentTarget) this.closeAll(); },
+      readChat: () => { const f = this.modal; this.modal = null; this.conv = f; this.lockBody(true); this.forceUpdate(); },
+      conv: this.convVM(), convCls: "conv-backdrop" + (this.conv ? " show" : ""), closeConv: () => this.closeAll(),
+      convBackdrop: (e) => { if (e.target === e.currentTarget) this.closeAll(); },
+      xIc: ic("x"), clockIc: ic("clock"), inboxIc: ic("inbox"), chatIc: ic("chat"), extIc: ic("ext"), ghIc: ic("github"), commitIc: ic("commit"),
+    });
+  }
+}
+Object.assign(Component.prototype, SHELL);
+
+</script>
+</body>
+</html>

@@ -16,12 +16,10 @@ defmodule Aiur.AppServer.Rpc.Stream do
   defp log_stream_line(data, stream_label, backend_label) do
     text = StartupFailure.safe_excerpt(to_string(data))
 
-    if text != "" do
-      if String.match?(text, ~r/\b(error|warn|warning|failed|fatal|panic|exception)\b/i) do
-        Logger.warning("#{backend_label} #{stream_label} output: #{text}")
-      else
-        Logger.debug("#{backend_label} #{stream_label} output: #{text}")
-      end
+    if text != "" and (stream_label == "response stream" or String.match?(text, ~r/\b(error|warn|warning|failed|fatal|panic|exception)\b/i)) do
+      Logger.warning("#{backend_label} #{stream_label} output: #{text}")
+    else
+      if text != "", do: Logger.debug("#{backend_label} #{stream_label} output: #{text}")
     end
   end
 end

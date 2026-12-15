@@ -8,7 +8,7 @@ defmodule Aiur.Ownership do
 
   alias Aiur.Gateway.Placement
   alias Aiur.GitHub.Config, as: GitHubConfig
-  alias Aiur.Ownership.{Fence, GitHubRef, Lease, LeaseGate, PeerState}
+  alias Aiur.Ownership.{ExternalClaims, Fence, GitHubRef, Lease, LeaseGate, PeerState}
   alias Aiur.Ownership.Projection
   alias Aiur.Ownership.Record
   alias Aiur.Ownership.View
@@ -66,7 +66,7 @@ defmodule Aiur.Ownership do
 
       label = if ref_read(observed) == :unowned, do: legacy_owner(issue, opts)
 
-      case Projection.reconcile(ref_read(observed), %{labels: issue.labels, self: self}) do
+      case Projection.reconcile(projection_ref(observed), %{labels: issue.labels, self: self}) do
         _decision when is_binary(label) -> {:declined, :not_owner, {:legacy_label, label}}
         {:ambiguous, reason} -> ambiguous(issue, reason, observed, opts)
         {:assignment_request, slugs} -> assignment_request(issue, slugs)
@@ -118,6 +118,12 @@ defmodule Aiur.Ownership do
   defp ref_read({:ok, %{record: %{state: "owned"} = record}}), do: {:owned, record}
   defp ref_read({:ok, _absent_or_released}), do: :unowned
   defp ref_read({:unknown, why}), do: {:unreadable, why}
+
+  defp projection_ref({:ok, %{record: %Record{state: "released"} = record}} = observed) do
+    if ExternalClaims.external?(record), do: :external_released, else: ref_read(observed)
+  end
+
+  defp projection_ref(observed), do: ref_read(observed)
 
   # An unreadable ref already holds dispatch; the alert is added only when a gateway label shows
   # someone expects this ticket to be owned.

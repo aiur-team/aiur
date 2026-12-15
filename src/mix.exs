@@ -186,7 +186,7 @@ defmodule Aiur.MixProject do
       {:ex_json_schema, "~> 0.11", only: :test},
       {:phoenix, "~> 1.8.9"},
       {:phoenix_html, "~> 4.4"},
-      {:phoenix_live_view, "~> 1.1.0"},
+      {:phoenix_live_view, "~> 1.1.36"},
       {:req, "~> 0.7"},
       {:assent, "~> 0.3.1"},
       {:wax_, "~> 0.7.0"},

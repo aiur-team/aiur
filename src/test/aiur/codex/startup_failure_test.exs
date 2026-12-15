@@ -13,14 +13,23 @@ defmodule Aiur.Codex.StartupFailureTest do
 
     File.write!(
       script,
-      "#!/bin/sh\nprintf '%s\\n' 'fatal: startup refused' 'API key abc123' 'Authorization: Bearer visible-secret' '{\"id\":1,\"authorization\":\"visible-secret\"}'\nexit 23\n"
+      "#!/bin/sh\nprintf '%s\\n' 'fatal: startup refused' 'API key abc123' 'Authorization: Bearer visible-secret' '{\"id\":1,\"authorization\":\"visible-secret\"}' >&2\nprintf 'helper unavailable' >&2\nexit 23\n"
     )
 
     File.chmod!(script, 0o700)
     write_workflow_file!(Aiur.Workflow.workflow_file_path(), codex_command: script)
 
-    assert {:error, {:port_exit, 23}} =
-             CodingAgent.start_session(workspace, identifier: "2895", attempt_id: "2895:test")
+    log =
+      ExUnit.CaptureLog.capture_log(fn ->
+        assert {:error, {:port_exit, 23}} =
+                 CodingAgent.start_session(workspace, identifier: "2895", attempt_id: "2895:test")
+      end)
+
+    assert log =~ "Codex app-server startup exited: status=23"
+    assert log =~ "fatal: startup refused"
+    assert log =~ "helper unavailable"
+    refute log =~ "visible-secret"
+    refute log =~ "abc123"
 
     path = Path.join(Paths.log_root_dir(), "#{Paths.repo_name()}.2895.startup-failures.ndjson")
     assert {:ok, body} = File.read(path)
@@ -29,6 +38,7 @@ defmodule Aiur.Codex.StartupFailureTest do
     assert record["attempt_id"] == "2895:test"
     assert record["exit_status"] == 23
     assert record["diagnostic"] =~ "fatal: startup refused"
+    assert record["diagnostic"] =~ "helper unavailable"
     refute body =~ "visible-secret"
     refute body =~ "abc123"
     refute body =~ "authorization"
@@ -43,6 +53,12 @@ defmodule Aiur.Codex.StartupFailureTest do
     refute excerpt =~ "hidden"
     assert String.length(excerpt) == 250
     assert byte_size(excerpt) <= 1_000
+  end
+
+  test "a long earlier diagnostic does not hide the last stderr line" do
+    output = String.duplicate("earlier details ", 50) <> "\nfinal failure"
+
+    assert StartupFailure.safe_excerpt(output) =~ "final failure"
   end
 
   test "diagnostics omit ANSI-colored protocol frames" do

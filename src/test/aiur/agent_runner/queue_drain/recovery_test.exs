@@ -74,6 +74,29 @@ defmodule Aiur.AgentRunner.QueueDrain.RecoveryTest do
       assert Aiur.AgentRunner.transient_run_error?(reason, "codex")
     end
 
+    test "a detailed turn/start timeout restores the queued message after the parent turn finishes" do
+      identifier = Integer.to_string(System.unique_integer([:positive]))
+      identity = queue_identity(identifier)
+      issue = %Issue{id: "gid-#{identifier}", identifier: identifier, tracker_identity: identity}
+      item = %{category: :operator_message, id: 2, body: %{text: "preserve this instruction"}}
+      {:ok, orchestrator} = FakeQueueOrchestrator.start_link(item, self())
+      timeout = {:response_timeout, %{method: "turn/start", elapsed_ms: 1_000, stderr: "waiting"}}
+
+      assert :ok =
+               QueueDrain.drain_operator_messages(
+                 %{backend: "codex", thread_id: "thread"},
+                 issue,
+                 fn _message -> :ok end,
+                 orchestrator,
+                 nil,
+                 run_turn: fn _session, _text, _issue, _opts -> {:error, {:turn_start_failed, timeout}} end
+               )
+
+      assert_received {:queue_item_restored, ^identifier}
+      refute_received {:queue_item_consumed, ^identifier}
+      refute_received {:queue_item_failed, ^identifier, _reason}
+    end
+
     test "provider exits restore the queued message for a replacement to drain once" do
       identifier = Integer.to_string(System.unique_integer([:positive]))
       identity = queue_identity(identifier)

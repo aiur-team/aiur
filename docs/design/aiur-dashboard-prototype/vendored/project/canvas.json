@@ -1,0 +1,465 @@
+{
+ "v": 3,
+ "createdOnFiles": {
+  "v": 1,
+  "at": "2026-12-04T06:00:00Z"
+ },
+ "title": "Aiur + OGM: dashboard, app UI and build queues",
+ "launch": {
+  "view": "canvas",
+  "page": "desktop"
+ },
+ "pages": [
+  {
+   "id": "desktop",
+   "name": "aiur · Pages · desktop"
+  },
+  {
+   "id": "phone",
+   "name": "aiur · Pages · phone"
+  },
+  {
+   "id": "voice",
+   "name": "aiur · Voice states"
+  },
+  {
+   "id": "components",
+   "name": "aiur · Components"
+  },
+  {
+   "id": "choices",
+   "name": "aiur · Open choices"
+  },
+  {
+   "id": "queue-aiur",
+   "name": "aiur · Build Queue"
+  }
+ ],
+ "boards": {
+  "Main.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 1440,
+   "h": 1800,
+   "title": "Build",
+   "page": "desktop",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "Commands.dc.html": {
+   "x": 1520,
+   "y": 0,
+   "w": 1440,
+   "h": 1500,
+   "title": "Commands",
+   "page": "desktop",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "CommandsOpen.dc.html": {
+   "x": 3040,
+   "y": 0,
+   "w": 1440,
+   "h": 1800,
+   "title": "Commands · open card",
+   "page": "desktop",
+   "is_interactive": true
+  },
+  "Chat.dc.html": {
+   "x": 4560,
+   "y": 0,
+   "w": 1440,
+   "h": 1400,
+   "title": "Ticket chat",
+   "page": "desktop",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "WorkflowTypes.dc.html": {
+   "x": 0,
+   "y": 1920,
+   "w": 1440,
+   "h": 1260,
+   "title": "Workflow types, start, progress (11-30)",
+   "page": "desktop",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "WorkflowInstance.dc.html": {
+   "x": 1520,
+   "y": 1920,
+   "w": 1440,
+   "h": 1640,
+   "title": "Workflow instance · OGM feature (11-30)",
+   "page": "desktop",
+   "expand": "fill"
+  },
+  "WorkflowBackend.dc.html": {
+   "x": 3040,
+   "y": 1920,
+   "w": 1440,
+   "h": 1080,
+   "title": "Workflow instance · backend (11-30)",
+   "page": "desktop",
+   "expand": "fill"
+  },
+  "Gateways.dc.html": {
+   "x": 4560,
+   "y": 1920,
+   "w": 1440,
+   "h": 1460,
+   "title": "Gateways and build queue (11-30)",
+   "page": "desktop",
+   "expand": "fill"
+  },
+  "Allocation.dc.html": {
+   "x": 0,
+   "y": 3680,
+   "w": 1440,
+   "h": 1300,
+   "title": "Allocation",
+   "page": "desktop",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "Voice.dc.html": {
+   "x": 1520,
+   "y": 3680,
+   "w": 1440,
+   "h": 1000,
+   "title": "Voice",
+   "page": "desktop",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "Analytics.dc.html": {
+   "x": 3040,
+   "y": 3680,
+   "w": 1440,
+   "h": 2650,
+   "title": "Analytics",
+   "page": "desktop",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "Khala.dc.html": {
+   "x": 4560,
+   "y": 3680,
+   "w": 1440,
+   "h": 1000,
+   "title": "Khala",
+   "page": "desktop",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "Streamdeck.dc.html": {
+   "x": 0,
+   "y": 6450,
+   "w": 1440,
+   "h": 1150,
+   "title": "Streamdeck",
+   "page": "desktop",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "CommandsPhone.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 390,
+   "h": 1900,
+   "title": "Commands · phone",
+   "page": "phone",
+   "is_interactive": true
+  },
+  "CommandsSinglePhone.dc.html": {
+   "x": 470,
+   "y": 0,
+   "w": 390,
+   "h": 2000,
+   "title": "Commands · one waiting · phone",
+   "page": "phone",
+   "is_interactive": true
+  },
+  "CommandsAnsweredPhone.dc.html": {
+   "x": 940,
+   "y": 0,
+   "w": 390,
+   "h": 1700,
+   "title": "Commands · answered · phone",
+   "page": "phone",
+   "is_interactive": true
+  },
+  "CommandsEmptyPhone.dc.html": {
+   "x": 1410,
+   "y": 0,
+   "w": 390,
+   "h": 1100,
+   "title": "Commands · empty · phone",
+   "page": "phone",
+   "is_interactive": true
+  },
+  "ChatPhone.dc.html": {
+   "x": 1880,
+   "y": 0,
+   "w": 390,
+   "h": 2300,
+   "title": "Ticket chat · phone",
+   "page": "phone",
+   "is_interactive": true
+  },
+  "WorkflowPhone.dc.html": {
+   "x": 2350,
+   "y": 0,
+   "w": 390,
+   "h": 1900,
+   "title": "Workflow instance · phone (11-30)",
+   "page": "phone",
+   "is_interactive": false
+  },
+  "AllocationPhone.dc.html": {
+   "x": 2820,
+   "y": 0,
+   "w": 390,
+   "h": 2400,
+   "title": "Allocation · phone",
+   "page": "phone",
+   "is_interactive": true
+  },
+  "VoiceIdle.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 1440,
+   "h": 1000,
+   "title": "Voice · Idle",
+   "page": "voice",
+   "is_interactive": true
+  },
+  "VoiceListening.dc.html": {
+   "x": 1520,
+   "y": 0,
+   "w": 1440,
+   "h": 1000,
+   "title": "Voice · Listening",
+   "page": "voice",
+   "is_interactive": true
+  },
+  "VoiceSpeaking.dc.html": {
+   "x": 3040,
+   "y": 0,
+   "w": 1440,
+   "h": 1000,
+   "title": "Voice · Speaking",
+   "page": "voice",
+   "is_interactive": true
+  },
+  "VoiceBargeIn.dc.html": {
+   "x": 4560,
+   "y": 0,
+   "w": 1440,
+   "h": 1000,
+   "title": "Voice · BargeIn",
+   "page": "voice",
+   "is_interactive": true
+  },
+  "VoiceText.dc.html": {
+   "x": 6080,
+   "y": 0,
+   "w": 1440,
+   "h": 1000,
+   "title": "Voice · Text",
+   "page": "voice",
+   "is_interactive": true
+  },
+  "VoiceError.dc.html": {
+   "x": 7600,
+   "y": 0,
+   "w": 1440,
+   "h": 1000,
+   "title": "Voice · Error",
+   "page": "voice",
+   "is_interactive": true
+  },
+  "VoiceTimeOut.dc.html": {
+   "x": 9120,
+   "y": 0,
+   "w": 1440,
+   "h": 1000,
+   "title": "Voice · TimeOut",
+   "page": "voice",
+   "is_interactive": true
+  },
+  "VoiceIdlePhone.dc.html": {
+   "x": 0,
+   "y": 1120,
+   "w": 390,
+   "h": 1700,
+   "title": "Voice · Idle · phone",
+   "page": "voice",
+   "is_interactive": true
+  },
+  "VoiceListeningPhone.dc.html": {
+   "x": 470,
+   "y": 1120,
+   "w": 390,
+   "h": 1700,
+   "title": "Voice · Listening · phone",
+   "page": "voice",
+   "is_interactive": true
+  },
+  "VoiceSpeakingPhone.dc.html": {
+   "x": 940,
+   "y": 1120,
+   "w": 390,
+   "h": 1700,
+   "title": "Voice · Speaking · phone",
+   "page": "voice",
+   "is_interactive": true
+  },
+  "VoiceBargeInPhone.dc.html": {
+   "x": 1410,
+   "y": 1120,
+   "w": 390,
+   "h": 1700,
+   "title": "Voice · BargeIn · phone",
+   "page": "voice",
+   "is_interactive": true
+  },
+  "VoiceTextPhone.dc.html": {
+   "x": 1880,
+   "y": 1120,
+   "w": 390,
+   "h": 1700,
+   "title": "Voice · Text · phone",
+   "page": "voice",
+   "is_interactive": true
+  },
+  "VoiceErrorPhone.dc.html": {
+   "x": 2350,
+   "y": 1120,
+   "w": 390,
+   "h": 1700,
+   "title": "Voice · Error · phone",
+   "page": "voice",
+   "is_interactive": true
+  },
+  "VoiceTimeOutPhone.dc.html": {
+   "x": 2820,
+   "y": 1120,
+   "w": 390,
+   "h": 1700,
+   "title": "Voice · TimeOut · phone",
+   "page": "voice",
+   "is_interactive": true
+  },
+  "Sidebar.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 188,
+   "h": 900,
+   "title": "Sidebar (11-30 Workflow pages)",
+   "page": "components"
+  },
+  "OpenChoices.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 1440,
+   "h": 1400,
+   "title": "Open choices",
+   "page": "choices",
+   "expand": "fill"
+  },
+  "BuildQueueAiur.dc.html": {
+   "x": 1520,
+   "y": 0,
+   "w": 1440,
+   "h": 2636,
+   "title": "aiur build queues",
+   "page": "queue-aiur",
+   "expand": "fill"
+  },
+  "AiurBuildQueue.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 1440,
+   "h": 5040,
+   "title": "aiur Build Queue",
+   "page": "queue-aiur",
+   "expand": "fill"
+  }
+ },
+ "order": [
+  "Main.dc.html",
+  "Commands.dc.html",
+  "CommandsOpen.dc.html",
+  "Chat.dc.html",
+  "WorkflowTypes.dc.html",
+  "WorkflowInstance.dc.html",
+  "WorkflowBackend.dc.html",
+  "Gateways.dc.html",
+  "Allocation.dc.html",
+  "Voice.dc.html",
+  "Analytics.dc.html",
+  "Khala.dc.html",
+  "Streamdeck.dc.html",
+  "CommandsPhone.dc.html",
+  "CommandsSinglePhone.dc.html",
+  "CommandsAnsweredPhone.dc.html",
+  "CommandsEmptyPhone.dc.html",
+  "ChatPhone.dc.html",
+  "WorkflowPhone.dc.html",
+  "AllocationPhone.dc.html",
+  "VoiceIdle.dc.html",
+  "VoiceListening.dc.html",
+  "VoiceSpeaking.dc.html",
+  "VoiceBargeIn.dc.html",
+  "VoiceText.dc.html",
+  "VoiceError.dc.html",
+  "VoiceTimeOut.dc.html",
+  "VoiceIdlePhone.dc.html",
+  "VoiceListeningPhone.dc.html",
+  "VoiceSpeakingPhone.dc.html",
+  "VoiceBargeInPhone.dc.html",
+  "VoiceTextPhone.dc.html",
+  "VoiceErrorPhone.dc.html",
+  "VoiceTimeOutPhone.dc.html",
+  "Sidebar.dc.html",
+  "OpenChoices.dc.html",
+  "BuildQueueAiur.dc.html",
+  "AiurBuildQueue.dc.html"
+ ],
+ "notes": {
+  "tDesk": {
+   "x": 0,
+   "y": -300,
+   "text": "aiur dashboard · desktop",
+   "kind": "title1",
+   "maxW": 5920,
+   "page": "desktop"
+  },
+  "tPhone": {
+   "x": 0,
+   "y": -300,
+   "text": "aiur dashboard · phone",
+   "kind": "title1",
+   "maxW": 3210,
+   "page": "phone"
+  },
+  "tVoice": {
+   "x": 0,
+   "y": -300,
+   "text": "Voice states · desktop + phone",
+   "kind": "title1",
+   "maxW": 10560,
+   "page": "voice"
+  }
+ },
+ "designSystems": [
+  {
+   "title": "Aiur",
+   "namespace": "aiur",
+   "artifact": "https://claude.ai/artifact/LEeeCtv9o1hrgQST6Q2G5g",
+   "version": "1795494404-b1e4",
+   "copiedAt": "2026-12-02T05:50:00Z"
+  }
+ ]
+}

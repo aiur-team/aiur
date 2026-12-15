@@ -466,6 +466,7 @@ defmodule Aiur.Codex.RateLimitAdapter do
 
   defp failure_reason(:account_read_failed), do: :authentication
   defp failure_reason(:response_timeout), do: :timeout
+  defp failure_reason({:response_timeout, details}) when is_map(details), do: :timeout
   defp failure_reason(:malformed), do: :malformed
   defp failure_reason({:invalid_rate_limits_payload, _payload}), do: :malformed
   defp failure_reason(_reason), do: :transport

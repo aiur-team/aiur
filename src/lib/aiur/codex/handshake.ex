@@ -109,7 +109,7 @@ defmodule Aiur.Codex.Handshake do
 
   defp thread_init(port, frame, opts) do
     Rpc.send_message(port, frame)
-    response = Rpc.await_startup_response(port, Frames.thread_start_id(), opts)
+    response = Rpc.await_startup_response(port, Frames.thread_start_id(), Keyword.put(opts, :method, frame["method"]))
 
     with {:ok, thread_id} <- parse_thread_response(response) do
       report_thread_settings(response, opts)
@@ -144,7 +144,7 @@ defmodule Aiur.Codex.Handshake do
   defp initialize(port, opts) do
     Rpc.send_message(port, Messages.initialize_frame())
 
-    with {:ok, response} <- Rpc.await_startup_response(port, Messages.initialize_id(), opts) do
+    with {:ok, response} <- Rpc.await_startup_response(port, Messages.initialize_id(), Keyword.put(opts, :method, "initialize")) do
       Rpc.send_message(port, Messages.initialized_frame())
       {:ok, response}
     end
@@ -218,7 +218,10 @@ defmodule Aiur.Codex.Handshake do
     frame = Frames.turn_start_frame(thread_id, prompt, issue, workspace, approval_policy, turn_sandbox_policy, overrides)
     Rpc.send_message(port, frame)
 
-    case Rpc.await_startup_response(port, Frames.turn_start_id(), on_notification: Map.get(session, :account_generation_notification_handler, fn _payload -> :ignore end)) do
+    case Rpc.await_startup_response(port, Frames.turn_start_id(),
+           method: frame["method"],
+           on_notification: Map.get(session, :account_generation_notification_handler, fn _payload -> :ignore end)
+         ) do
       {:ok, %{"turn" => %{"id" => turn_id}}} -> {:ok, turn_id}
       other -> other
     end

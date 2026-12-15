@@ -15,6 +15,11 @@ defmodule Aiur.AgentRunner.QueueTurn do
   alias Aiur.Workspace
   import Aiur.AgentRunner.DeliveryCorrelation
 
+  defguardp queue_start_timeout?(reason)
+            when reason in [:response_timeout, :turn_timeout] or
+                   (is_tuple(reason) and tuple_size(reason) == 2 and elem(reason, 0) == :response_timeout and
+                      is_map(elem(reason, 1)))
+
   @doc false
   @spec queue_item_text(map()) :: String.t()
   def queue_item_text(%{category: category, body: %{text: text}}) when category in [:operator_message, :system_notice], do: text
@@ -199,7 +204,7 @@ defmodule Aiur.AgentRunner.QueueTurn do
           complete_queue_item_turn(orchestrator, issue, item, backend, callbacks.live_opts, turn_id)
         end)
 
-      {:error, {:turn_start_failed, reason}} when reason in [:response_timeout, :turn_timeout] ->
+      {:error, {:turn_start_failed, reason}} when queue_start_timeout?(reason) ->
         # Reporting a successful requeue without a durable restore would strand the claimed message.
         :ok = Aiur.Orchestrator.restore_delivered_queue_items(orchestrator, issue.identifier)
 

@@ -1,0 +1,230 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Aiur · Voice</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="/_blob/8241c08eae4991313d566278660f6e41">
+<link rel="stylesheet" href="ax-mobile.css">
+</head>
+<body>
+<x-dc><helmet><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bungee&amp;family=Space+Grotesk:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500;600;700&amp;display=swap"><style>
+.aiur[data-palette]{background-color:var(--bg)}
+body{margin:0}
+a.snav{text-decoration:none}
+</style></helmet>
+<div class="{{rootCls}}" data-theme="{{theme}}" data-palette="{{palette}}" ref="{{rootRef}}" tabIndex="-1" style="outline: none" onClick="{{rootClick}}" onKeyDown="{{rootKey}}">
+<header class="ax-top">
+  <div class="ax-brand">
+    <img class="brand-logo" src="{{logo}}" alt="Aiur">
+    <span class="wm">aiur</span>
+    <div class="{{setCls}}" id="ax-set">
+      <button class="ax-ib ax-cog" id="ax-cog" type="button" title="Settings" aria-haspopup="true" aria-expanded="{{setOpen}}" onClick="{{toggleSet}}"><svg viewBox="0 0 24 24" fill="{{icons.cog.f}}" stroke="{{icons.cog.s}}" stroke-width="{{icons.cog.w}}" stroke-linecap="{{icons.cog.cap}}" stroke-linejoin="{{icons.cog.join}}" stroke-dasharray="{{icons.cog.dash}}" aria-hidden="true"><path d="{{icons.cog.d}}"></path></svg></button>
+      <div class="ax-menu" id="ax-menu" role="menu">
+        <button class="{{pauseCls}}" id="ax-pause" type="button" role="menuitemcheckbox" aria-pressed="{{paused}}" title="{{pauseTip}}" onClick="{{togglePause}}"><svg viewBox="0 0 24 24" fill="{{icons.pause.f}}" stroke="{{icons.pause.s}}" stroke-width="{{icons.pause.w}}" stroke-linecap="{{icons.pause.cap}}" stroke-linejoin="{{icons.pause.join}}" stroke-dasharray="{{icons.pause.dash}}" aria-hidden="true"><path d="{{icons.pause.d}}"></path></svg><span>Pause all agents</span><i class="ax-sw"></i></button>
+        <button class="ax-mi" id="theme-toggle" type="button" role="menuitem" onClick="{{toggleTheme}}">
+          <span class="toggle-icon"><svg class="sun" viewBox="0 0 24 24" fill="{{icons.sun.f}}" stroke="{{icons.sun.s}}" stroke-width="{{icons.sun.w}}" stroke-linecap="{{icons.sun.cap}}" stroke-linejoin="{{icons.sun.join}}" stroke-dasharray="{{icons.sun.dash}}" aria-hidden="true"><path d="{{icons.sun.d}}"></path></svg><svg class="moon" viewBox="0 0 24 24" fill="{{icons.moon.f}}" stroke="{{icons.moon.s}}" stroke-width="{{icons.moon.w}}" stroke-linecap="{{icons.moon.cap}}" stroke-linejoin="{{icons.moon.join}}" stroke-dasharray="{{icons.moon.dash}}" aria-hidden="true"><path d="{{icons.moon.d}}"></path></svg></span><span>Switch theme</span>
+        </button>
+        <button class="ax-mi" id="ax-palette" type="button" role="menuitemcheckbox" aria-pressed="{{gruv}}" onClick="{{togglePalette}}"><svg viewBox="0 0 24 24" fill="{{icons.palette.f}}" stroke="{{icons.palette.s}}" stroke-width="{{icons.palette.w}}" stroke-linecap="{{icons.palette.cap}}" stroke-linejoin="{{icons.palette.join}}" stroke-dasharray="{{icons.palette.dash}}" aria-hidden="true"><path d="{{icons.palette.d}}"></path></svg><span>Gruvbox palette</span><i class="ax-sw"></i></button>
+      </div>
+    </div>
+  </div>
+  <div class="ax-title" id="ax-title"><b>Voice</b></div>
+  <span class="{{pausedCls}}" id="ax-paused">All agents paused</span>
+</header>
+<div class="app-shell">
+  <div class="app-layout">
+    <aside class="sidenav">
+      <div class="ax-drag" id="ax-drag" role="separator" aria-orientation="vertical" aria-label="Drag to resize navigation" title="Drag to resize" onPointerDown="{{navDrag}}"></div>
+      <button class="ax-collapse" id="ax-collapse" type="button" title="{{collapseTip}}" aria-label="Collapse sidebar" onClick="{{toggleNav}}"><svg viewBox="0 0 24 24" fill="{{icons.collapse.f}}" stroke="{{icons.collapse.s}}" stroke-width="{{icons.collapse.w}}" stroke-linecap="{{icons.collapse.cap}}" stroke-linejoin="{{icons.collapse.join}}" stroke-dasharray="{{icons.collapse.dash}}" aria-hidden="true"><path d="{{icons.collapse.d}}"></path></svg></button>
+      <nav class="sidenav-nav" aria-label="Views">
+        <a class="snav" href="Main.dc.html"><span class="snav-ic"><svg viewBox="0 0 24 24" fill="{{icons.build.f}}" stroke="{{icons.build.s}}" stroke-width="{{icons.build.w}}" stroke-linecap="{{icons.build.cap}}" stroke-linejoin="{{icons.build.join}}" stroke-dasharray="{{icons.build.dash}}" aria-hidden="true"><path d="{{icons.build.d}}"></path></svg></span><span class="snav-label">Build</span><span class="snav-c" id="tabcount-fleet">31</span></a>
+        <a class="snav" href="Commands.dc.html"><span class="snav-ic"><svg viewBox="0 0 24 24" fill="{{icons.inbox.f}}" stroke="{{icons.inbox.s}}" stroke-width="{{icons.inbox.w}}" stroke-linecap="{{icons.inbox.cap}}" stroke-linejoin="{{icons.inbox.join}}" stroke-dasharray="{{icons.inbox.dash}}" aria-hidden="true"><path d="{{icons.inbox.d}}"></path></svg></span><span class="snav-label">Commands</span><span class="snav-c attn" id="tabcount-inbox" title="{{inboxTip}}" hidden="{{inboxHidden}}">{{inboxCount_}}</span></a>
+        <a class="snav" href="Analytics.dc.html"><span class="snav-ic"><svg viewBox="0 0 24 24" fill="{{icons.analytics.f}}" stroke="{{icons.analytics.s}}" stroke-width="{{icons.analytics.w}}" stroke-linecap="{{icons.analytics.cap}}" stroke-linejoin="{{icons.analytics.join}}" stroke-dasharray="{{icons.analytics.dash}}" aria-hidden="true"><path d="{{icons.analytics.d}}"></path></svg></span><span class="snav-label">Analytics</span></a>
+        <a class="snav" href="Khala.dc.html"><span class="snav-ic"><svg viewBox="0 0 24 24" fill="{{icons.khala.f}}" stroke="{{icons.khala.s}}" stroke-width="{{icons.khala.w}}" stroke-linecap="{{icons.khala.cap}}" stroke-linejoin="{{icons.khala.join}}" stroke-dasharray="{{icons.khala.dash}}" aria-hidden="true"><path d="{{icons.khala.d}}"></path></svg></span><span class="snav-label">Khala</span></a>
+        <a class="snav is-active" href="Voice.dc.html" aria-current="page"><span class="snav-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a3 3 0 0 1 3 3v5a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3z M5 11a7 7 0 0 0 14 0M12 18v3"></path></svg></span><span class="snav-label">Voice</span></a>
+        <a class="snav" href="Streamdeck.dc.html"><span class="snav-ic"><svg viewBox="0 0 24 24" fill="{{icons.streamdeck.f}}" stroke="{{icons.streamdeck.s}}" stroke-width="{{icons.streamdeck.w}}" stroke-linecap="{{icons.streamdeck.cap}}" stroke-linejoin="{{icons.streamdeck.join}}" stroke-dasharray="{{icons.streamdeck.dash}}" aria-hidden="true"><path d="{{icons.streamdeck.d}}"></path></svg></span><span class="snav-label">Streamdeck</span></a>
+      </nav>
+    </aside>
+    <section class="dashboard-shell">
+<div class="m-page">
+<div class="m-head">
+  <div class="m-hl"><span class="m-eye">Voice · #8341 · OGM feature</span><h1 class="m-h1">Cellar torchlight</h1></div>
+  <a class="btn secondary m-tall" href="Chat.dc.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg>Ticket chat</a>
+</div>
+<div class="m-grid side">
+<div class="m-col" style="gap: 14px">
+  <section class="m-card" style="align-items: center; gap: 12px">
+    <div class="m-vstage" style="{{tint}}">
+      <button type="button" class="{{orbCls}}" style="border: 0; background: none; padding: 0; cursor: pointer" aria-label="Voice state: {{label}}" onClick="{{cycle}}"><i></i><i></i><i></i><b></b><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a3 3 0 0 1 3 3v5a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3z M5 11a7 7 0 0 0 14 0M12 18v3"></path></svg></button>
+      <span class="m-vstate">{{label_}}</span>
+      <div class="{{waveCls}}" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+      <p class="{{liveCls}}">{{live_}}<sc-if value="{{caret}}" hint-placeholder-val="{{ false }}"><span class="m-caret"></span></sc-if></p>
+      <sc-if value="{{note}}" hint-placeholder-val="{{ false }}"><span class="m-sys">{{note_}}</span></sc-if>
+    </div>
+    <sc-if value="{{isIdle}}" hint-placeholder-val="{{ false }}"><div class="m-pills" style="justify-content: center"><button type="button" class="m-pill" onClick="{{start}}">What is #8341 waiting on?</button><button type="button" class="m-pill" onClick="{{start}}">Answer the sprite review</button><button type="button" class="m-pill" onClick="{{start}}">Note for Codex</button></div></sc-if>
+    <sc-if value="{{isText}}" hint-placeholder-val="{{ false }}"><div class="m-composer" style="position: static; width: 100%; box-shadow: none"><input aria-label="Type to the agents" placeholder="Type to the agents"><button type="button" class="btn m-sq" aria-label="Send"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"></path></svg></button></div></sc-if>
+  </section>
+  <div class="m-cta" style="display: block"><div class="m-vctl" style="width: 100%">
+    <sc-for list="{{ctl}}" as="c" hint-placeholder-count="3"><sc-if value="{{c.link}}" hint-placeholder-val="{{ false }}"><a class="m-vbtn" href="Chat.dc.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg>Chat</a></sc-if><sc-if value="{{c.btn}}" hint-placeholder-val="{{ true }}"><button type="button" class="{{c.cls}}" onClick="{{c.act}}"><sc-if value="{{c.mic}}" hint-placeholder-val="{{ false }}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a3 3 0 0 1 3 3v5a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3z M5 11a7 7 0 0 0 14 0M12 18v3"></path></svg></sc-if><sc-if value="{{c.mute}}" hint-placeholder-val="{{ false }}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a3 3 0 0 1 3 3v5a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3z M5 11a7 7 0 0 0 14 0M12 18v3 M3 3l18 18"></path></svg></sc-if><sc-if value="{{c.kbd}}" hint-placeholder-val="{{ false }}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1z M7 10h.01M11 10h.01M15 10h.01M7 14h10"></path></svg></sc-if><sc-if value="{{c.end}}" hint-placeholder-val="{{ false }}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 15c5-5 13-5 18 0l-2.5 2.5-3-1.5v-2.5a9 9 0 0 0-7 0V16l-3 1.5z"></path></svg></sc-if><sc-if value="{{c.retry}}" hint-placeholder-val="{{ false }}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.3-5.7L20 8 M20 3v5h-5"></path></svg></sc-if>{{c.label_}}</button></sc-if></sc-for>
+  </div></div>
+  <section class="m-card flat" style="gap: 8px">
+    <div class="m-row"><span class="m-eye m-grow">Session</span><span class="m-id">{{left_}} · 38 min today</span></div>
+    <div class="m-meter"><i style="{{sessW}}"></i></div>
+    <div class="m-row wrap"><span class="chip sm">realtime ≈ $0.18</span><span class="chip sm">text ≈ $0.04</span></div>
+  </section>
+</div>
+<div class="m-col" style="gap: 14px">
+  <section class="m-card block">
+    <div class="m-row"><span class="chip block sm"><span class="cdot"></span>waiting on you</span><span class="m-grow"></span><span class="m-id">17:48</span></div>
+    <span class="m-t wrap">Smaller torch sprite on phone?</span>
+    <span class="m-sub">Say the answer. Aiur drafts it; you confirm.</span>
+  </section>
+  <sc-if value="{{hasDraft}}" hint-placeholder-val="{{ true }}">
+  <section class="m-card accent">
+    <div class="m-row"><span class="chip accent sm">draft · needs OK</span><span class="m-grow"></span><span class="m-id">→ Command #8341</span></div>
+    <p class="m-q">Half-size torch sprite on phone. Full sprite on desktop.</p>
+    <sc-if value="{{unsent}}" hint-placeholder-val="{{ true }}"><div class="m-grid c3" style="gap: 8px"><button type="button" class="btn m-tall" onClick="{{confirm}}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5 9-10"></path></svg>Confirm</button><button type="button" class="btn secondary m-tall">Edit</button><button type="button" class="btn ghost m-tall">Discard</button></div></sc-if>
+    <sc-if value="{{sent}}" hint-placeholder-val="{{ false }}"><span class="m-sys" style="align-self: flex-start; color: var(--good-ink)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5 9-10"></path></svg> Sent to the Executor</span></sc-if>
+  </section>
+  </sc-if>
+  <section class="m-card">
+    <div class="m-ch"><span class="m-eye">Transcript · posts to ticket chat</span></div>
+    <div class="m-chat">
+      <div class="m-msg me"><div class="m-bub"><div class="m-who">you · 17:52</div>Where is the torch work at?</div></div>
+      <div class="m-msg"><span class="m-av" style="display: grid; place-items: center; color: var(--accent)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a3 3 0 0 1 3 3v5a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3z M5 11a7 7 0 0 0 14 0M12 18v3"></path></svg></span><div class="m-bub"><div class="m-who">Aiur · from agent reports</div>Lane A filmed a walk-up: door reads at 8 m. Lane B on audio. One review waits on you.</div></div>
+      <sc-if value="{{hasDraft}}" hint-placeholder-val="{{ true }}"><div class="m-msg me"><div class="m-bub"><div class="m-who">you · 17:53</div>Smaller sprite on phone, full on desktop.</div></div></sc-if>
+    </div>
+  </section>
+</div>
+</div>
+</div>
+    </section>
+  </div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"state": {"editor": "enum", "options": ["idle", "listening", "speaking", "barge", "text", "error", "timeout"], "default": "listening"}, "$preview": {"width": 1440, "height": 1000}}'>
+/* ============================================================
+   Shared shell: top bar, settings menu, sidebar.
+   Theme, palette and nav width persist per viewer (same keys as the original)
+   and follow along across artboards through the storage event.
+   Use: Object.assign(Component.prototype, SHELL); call shellInit() in
+   componentDidMount, shellDone() in componentWillUnmount, spread shellVals()
+   into renderVals, and route the root onClick/onKeyDown through shellClick/shellKey.
+   ============================================================ */
+const SHELL_ICONS = {"cog":{"d":"M9 12a3 3 0 1 0 6 0a3 3 0 1 0 -6 0z M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"},"pause":{"d":"M8.1 5h1.2a1.1 1.1 0 0 1 1.1 1.1v11.8a1.1 1.1 0 0 1 -1.1 1.1h-1.2a1.1 1.1 0 0 1 -1.1 -1.1v-11.8a1.1 1.1 0 0 1 1.1 -1.1z M14.7 5h1.2a1.1 1.1 0 0 1 1.1 1.1v11.8a1.1 1.1 0 0 1 -1.1 1.1h-1.2a1.1 1.1 0 0 1 -1.1 -1.1v-11.8a1.1 1.1 0 0 1 1.1 -1.1z","f":1},"sun":{"d":"M8 12a4 4 0 1 0 8 0a4 4 0 1 0 -8 0z M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"},"moon":{"d":"M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"},"palette":{"d":"M12 6.5a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0 -3 0z M16 10.5a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0 -3 0z M7 7.5a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0 -3 0z M5 12.5a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0 -3 0z M12 2a10 10 0 0 0 0 20c1.1 0 2-.9 2-2 0-.5-.2-1-.5-1.3-.3-.4-.5-.8-.5-1.3 0-1.1.9-2 2-2h2.4A5.6 5.6 0 0 0 22 9.8C22 5.5 17.5 2 12 2z"},"collapse":{"d":"M5.5 4h13a2.5 2.5 0 0 1 2.5 2.5v11a2.5 2.5 0 0 1 -2.5 2.5h-13a2.5 2.5 0 0 1 -2.5 -2.5v-11a2.5 2.5 0 0 1 2.5 -2.5z M9 4v16"},"build":{"d":"M4.5 3h4a1.5 1.5 0 0 1 1.5 1.5v4a1.5 1.5 0 0 1 -1.5 1.5h-4a1.5 1.5 0 0 1 -1.5 -1.5v-4a1.5 1.5 0 0 1 1.5 -1.5z M15.5 3h4a1.5 1.5 0 0 1 1.5 1.5v4a1.5 1.5 0 0 1 -1.5 1.5h-4a1.5 1.5 0 0 1 -1.5 -1.5v-4a1.5 1.5 0 0 1 1.5 -1.5z M4.5 14h4a1.5 1.5 0 0 1 1.5 1.5v4a1.5 1.5 0 0 1 -1.5 1.5h-4a1.5 1.5 0 0 1 -1.5 -1.5v-4a1.5 1.5 0 0 1 1.5 -1.5z M15.5 14h4a1.5 1.5 0 0 1 1.5 1.5v4a1.5 1.5 0 0 1 -1.5 1.5h-4a1.5 1.5 0 0 1 -1.5 -1.5v-4a1.5 1.5 0 0 1 1.5 -1.5z"},"inbox":{"d":"M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z M12 9v4M12 17h.01"},"analytics":{"d":"M3 3v18h18 M7 12h3v5h-3z M12 8h3v9h-3z M17 5h3v12h-3z"},"khala":{"d":"M21 11.5a8.4 8.4 0 0 1-9 8.4 9 9 0 0 1-3.8-.8L3 21l1.9-5.1A8.4 8.4 0 1 1 21 11.5z M8 10.5h.01M12 10.5h.01M16 10.5h.01"},"streamdeck":{"d":"M4.5 4h15a2.5 2.5 0 0 1 2.5 2.5v11a2.5 2.5 0 0 1 -2.5 2.5h-15a2.5 2.5 0 0 1 -2.5 -2.5v-11a2.5 2.5 0 0 1 2.5 -2.5z M5.3 9a1.7 1.7 0 1 0 3.4 0a1.7 1.7 0 1 0 -3.4 0z M10.3 9a1.7 1.7 0 1 0 3.4 0a1.7 1.7 0 1 0 -3.4 0z M15.3 9a1.7 1.7 0 1 0 3.4 0a1.7 1.7 0 1 0 -3.4 0z M5.3 15a1.7 1.7 0 1 0 3.4 0a1.7 1.7 0 1 0 -3.4 0z M10.3 15a1.7 1.7 0 1 0 3.4 0a1.7 1.7 0 1 0 -3.4 0z M15.3 15a1.7 1.7 0 1 0 3.4 0a1.7 1.7 0 1 0 -3.4 0z","nc":1}};
+const shIc = (o) => ({ d: o.d, f: o.f ? "currentColor" : "none", s: o.f ? "none" : "currentColor", w: o.w || 2, dash: o.dash || undefined, cap: o.nc ? "butt" : "round", join: o.nc ? "miter" : "round" });
+const SHELL_LOGO = "/_blob/442010166591a85133e1460beb24fa78";
+const shGet = (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } };
+const shSet = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
+const SHELL = {
+  shellInit() {
+    this.ui = this.ui || {};
+    const ui = this.ui;
+    ui.theme = shGet("aiur-theme") || (window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark");
+    ui.palette = shGet("aiur-palette") || "gruvbox";
+    ui.navCollapsed = shGet("aiur-nav-collapsed") === "1";
+    ui.setOpen = false; ui.paused = !!ui.paused;
+    this.shRefs = this.shRefs || {};
+    this.shRootRef = this.shRootRef || ((el) => { this.shRefs.root = el; });
+    this.onShellStorage = (e) => {
+      if (e.key === "aiur-theme" && e.newValue) { ui.theme = e.newValue; this.forceUpdate(); if (this.onThemeChange) this.onThemeChange(); }
+      if (e.key === "aiur-palette" && e.newValue) { ui.palette = e.newValue; this.forceUpdate(); if (this.onThemeChange) this.onThemeChange(); }
+      if (e.key === "aiur-nav-collapsed") { ui.navCollapsed = e.newValue === "1"; this.forceUpdate(); if (this.onNavChange) setTimeout(() => this.onNavChange(), 260); }
+    };
+    window.addEventListener("storage", this.onShellStorage);
+  },
+  shellDone() { window.removeEventListener("storage", this.onShellStorage); },
+  setTheme(t) { this.ui.theme = t; shSet("aiur-theme", t); this.forceUpdate(); if (this.onThemeChange) this.onThemeChange(); },
+  setPalette(p) { this.ui.palette = p; shSet("aiur-palette", p); this.forceUpdate(); if (this.onThemeChange) this.onThemeChange(); },
+  toggleNav() { this.ui.navCollapsed = !this.ui.navCollapsed; shSet("aiur-nav-collapsed", this.ui.navCollapsed ? "1" : "0"); this.forceUpdate(); if (this.onNavChange) setTimeout(() => this.onNavChange(), 240); },
+  navDrag(e) {
+    const d = e.currentTarget, root = this.shRefs.root, MIN = 60, MAX = 188;
+    if (!root) return;
+    e.preventDefault(); d.setPointerCapture(e.pointerId);
+    const x0 = e.clientX, w0 = this.ui.navCollapsed ? MIN : MAX;
+    root.classList.add("nav-drag");
+    const mv = (ev) => { const w = Math.max(MIN - 10, Math.min(MAX + 16, w0 + ev.clientX - x0)); root.style.setProperty("--navw", w + "px"); root.classList.toggle("nav-collapsed", w < (MIN + MAX) / 2); };
+    const up = (ev) => {
+      d.removeEventListener("pointermove", mv); d.removeEventListener("pointerup", up);
+      const w = parseFloat(root.style.getPropertyValue("--navw")) || w0, moved = Math.abs(ev.clientX - x0) > 3;
+      const col = moved ? w < (MIN + MAX) / 2 : !this.ui.navCollapsed;
+      root.classList.remove("nav-drag"); void root.offsetWidth;
+      root.classList.toggle("nav-collapsed", col); root.style.removeProperty("--navw");
+      this.ui.navCollapsed = col; shSet("aiur-nav-collapsed", col ? "1" : "0"); this.forceUpdate();
+      if (this.onNavChange) setTimeout(() => this.onNavChange(), 260);
+    };
+    d.addEventListener("pointermove", mv); d.addEventListener("pointerup", up);
+  },
+  /* settings menu closes on any click outside it, Escape closes it */
+  shellClick(e) {
+    if (this.ui.setOpen && !e.target.closest(".ax-set")) { this.ui.setOpen = false; this.forceUpdate(); }
+    /* keep keyboard focus inside the page after a click removed the focused control, so Escape still reaches onKeyDown */
+    setTimeout(() => { const r = this.shRefs.root; if (r && r.isConnected && (document.activeElement === document.body || !document.activeElement)) r.focus({ preventScroll: true }); }, 0);
+  },
+  shellKey(e) { if (e.key === "Escape" && this.ui.setOpen) { this.ui.setOpen = false; this.forceUpdate(); } },
+  shellVals() {
+    const ui = this.ui, n = this.inboxCount == null ? 2 : this.inboxCount;
+    return {
+      rootCls: "aiur" + (ui.navCollapsed ? " nav-collapsed" : "") + (this.rootExtraCls ? " " + this.rootExtraCls : ""), theme: ui.theme, palette: ui.palette, rootRef: this.shRootRef,
+      logo: SHELL_LOGO, setCls: "ax-set" + (ui.setOpen ? " open" : ""), setOpen: ui.setOpen ? "true" : "false", toggleSet: (e) => { e.stopPropagation(); ui.setOpen = !ui.setOpen; this.forceUpdate(); },
+      paused: ui.paused ? "true" : "false", pauseCls: "ax-mi" + (ui.paused ? " on" : ""), pauseTip: ui.paused ? "Resume all agents" : "Pause all agents", togglePause: () => { ui.paused = !ui.paused; this.forceUpdate(); },
+      pausedCls: "ax-paused" + (ui.paused ? " show" : ""), toggleTheme: () => this.setTheme(ui.theme === "light" ? "dark" : "light"),
+      gruv: ui.palette === "gruvbox" ? "true" : "false", togglePalette: () => this.setPalette(ui.palette !== "gruvbox" ? "gruvbox" : "aiur"),
+      navDrag: (e) => this.navDrag(e), toggleNav: () => this.toggleNav(), collapseTip: ui.navCollapsed ? "Expand sidebar" : "Collapse sidebar",
+      inboxCount: String(n), inboxHidden: !n, inboxTip: n + " need a command",
+      icons: Object.assign({}, this.extraIcons || {}, { cog: shIc(SHELL_ICONS.cog), pause: shIc(SHELL_ICONS.pause), sun: shIc(SHELL_ICONS.sun), moon: shIc(SHELL_ICONS.moon), palette: shIc(SHELL_ICONS.palette), collapse: shIc(SHELL_ICONS.collapse), build: shIc(SHELL_ICONS.build), inbox: shIc(SHELL_ICONS.inbox), analytics: shIc(SHELL_ICONS.analytics), khala: shIc(SHELL_ICONS.khala), streamdeck: shIc(SHELL_ICONS.streamdeck) }),
+    };
+  },
+};
+/* text holes bind to key_ = [value]: the runtime renders an array as bare text instead of wrapping it in a span */
+const addT = (o, seen) => {
+  if (!o || typeof o !== "object" || seen.has(o)) return o;
+  seen.add(o);
+  if (Array.isArray(o)) { o.forEach((x) => addT(x, seen)); return o; }
+  for (const k of Object.keys(o)) { const v = o[k]; if (typeof v === "string" || typeof v === "number") o[k + "_"] = [String(v)]; else if (v && typeof v === "object" && !(v instanceof Element)) addT(v, seen); }
+  return o;
+};
+
+const LOGO = {"claude": "/_blob/e6153c4e9fcbc8d6fb6ff3284ea58166", "codex": "/_blob/747659331a69923b76c26ac6575493db"};
+/* hand Build a lens/filter preset across the artboard link (read once by Main) */
+const preset = (p) => { try { localStorage.setItem('aiur-build-preset', JSON.stringify(p)); } catch (e) {} };
+const VS = {
+  idle: { orb: 'idle', label: 'Ready', live: 'Ask how #8341 is going, or answer a review.', dim: true, ctl: ['kbd:Type', 'mic:Start talking:main', 'chat:Chat'] },
+  listening: { orb: 'listening', label: 'Listening', live: 'Use the smaller sprite on phone, and keep the full one on desk', caret: true, ctl: ['mute:Mute', 'end:End:end', 'kbd:Text'] },
+  speaking: { orb: 'speaking', label: 'Aiur speaking', live: 'Got it. I drafted that as your answer to the sprite review.', note: 'Talk to interrupt', ctl: ['mute:Mute', 'end:End:end', 'kbd:Text'] },
+  barge: { orb: 'barge', label: 'You cut in', live: 'Wait, also ask Codex to film the door on phone', caret: true, note: 'Aiur stopped at 0:04', ctl: ['mute:Mute', 'end:End:end', 'kbd:Text'] },
+  text: { orb: 'text', label: 'Text only', live: 'Voice off. Replies come as text.', dim: true, ctl: ['mic:Voice', 'end:End:end', 'chat:Chat'] },
+  error: { orb: 'error', label: 'Voice unavailable', live: 'Realtime voice did not answer (503). Transcript kept.', dim: true, ctl: ['kbd:Text', 'retry:Try again:main', 'chat:Chat'] },
+  timeout: { orb: 'timeout', label: '1:00 left', live: 'Session ends 18:04. Drafts stay on the ticket.', dim: true, ctl: ['kbd:Text', 'end:End now:end', 'chat:Chat'] },
+};
+const VCYCLE = { listening: 'speaking', speaking: 'barge', barge: 'listening' };
+
+class Component extends DCLogic {
+  constructor(props) { super(props); this.ui = { paused: false }; this.state = { vs: null, muted: false, sent: false }; }
+  componentDidMount() { this.shellInit(); }
+  componentWillUnmount() { this.shellDone(); }
+  renderVals() {
+    return addT(Object.assign(this.shellVals(), { rootClick: (e) => this.shellClick(e), rootKey: (e) => this.shellKey(e) }, this.page()), new WeakSet());
+  }
+  page() {
+const vs = this.state.vs || this.props.state || 'listening', v = VS[vs] || VS.listening, go = (s) => this.setState({ vs: s });
+    const act = { kbd: () => go('text'), mic: () => go('listening'), end: () => go('idle'), retry: () => go('listening'), mute: () => this.setState({ muted: !this.state.muted }) };
+    const ctl = v.ctl.map((c) => { const [k, label, kind] = c.split(':'); return {
+      label: k === 'mute' && this.state.muted ? 'Unmute' : label, cls: 'm-vbtn' + (kind ? ' ' + kind : ''),
+      link: k === 'chat', btn: k !== 'chat', mic: k === 'mic', mute: k === 'mute', kbd: k === 'kbd', end: k === 'end', retry: k === 'retry', act: act[k] }; });
+    const left = vs === 'timeout' ? '1:00 left' : vs === 'idle' ? '9:00 session' : '6:12 left';
+    return {
+      label: v.label, live: v.live, liveCls: 'm-live' + (v.dim ? ' dim' : ''), caret: !!v.caret, note: v.note || '', orbCls: 'm-orb ' + v.orb,
+      waveCls: 'm-wave' + (['listening', 'speaking', 'barge'].includes(vs) ? '' : ' still'), tint: '',
+      isIdle: vs === 'idle', isText: vs === 'text', hasDraft: !['idle', 'error'].includes(vs), sent: !!this.state.sent, unsent: !this.state.sent,
+      confirm: () => this.setState({ sent: true }), start: () => go('listening'), cycle: () => go(VCYCLE[vs] || 'listening'),
+      ctl, left, sessW: '--v: ' + (vs === 'timeout' ? 89 : vs === 'idle' ? 0 : 31) + '%; --c: ' + (vs === 'timeout' ? 'var(--attn)' : 'var(--accent)'),
+    };
+  }
+}
+Object.assign(Component.prototype, SHELL);
+</script>
+</body>
+</html>

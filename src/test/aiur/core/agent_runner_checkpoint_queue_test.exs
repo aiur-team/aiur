@@ -294,10 +294,16 @@ defmodule Aiur.Core.AgentRunnerCheckpointQueueTest do
         |> Enum.filter(&String.contains?(&1, "issue_id=issue-checkpoint-completion-race"))
         |> Enum.join("\n")
 
-      assert matching_log =~ "Queued item delivery lost completion race"
-      assert matching_log =~ "request_id="
-      assert matching_log =~ "reason=:response_timeout"
-      assert matching_log =~ "decision=requeue_after_parent_turn_completed"
+      queue_log =
+        matching_log
+        |> String.split("\n")
+        |> Enum.find(&String.contains?(&1, "Queued item delivery lost completion race"))
+
+      assert queue_log =~ "request_id="
+      assert queue_log =~ "reason={:response_timeout, %{"
+      assert queue_log =~ ~s(method: "turn/start")
+      assert queue_log =~ ~r/elapsed_ms: \d+/
+      assert queue_log =~ "decision=requeue_after_parent_turn_completed"
       refute matching_log =~ "Agent run failed"
     after
       System.delete_env("SYMP_TEST_CODEX_TRACE")

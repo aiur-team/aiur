@@ -28,6 +28,13 @@ defmodule Aiur.Listener.TicketReceiptTest do
     end
 
     def read_snapshot(2, _timeout), do: {:ok, %Aiur.AgentQueueItem{id: 2, target_issue_identifier: "645", status: :failed, failure_reason: {:provider, :closed}, delivery: %{}}}
+
+    def read_snapshot(3, _timeout) do
+      reason = {:response_timeout, %{method: "turn/start", elapsed_ms: 1_234, stderr: "waiting"}}
+      {:ok, %Aiur.AgentQueueItem{id: 3, target_issue_identifier: "645", status: :failed, failure_reason: reason, delivery: %{}}}
+    end
+
+    def read_snapshot(4, _timeout), do: {:ok, %Aiur.AgentQueueItem{id: 4, target_issue_identifier: "645", status: :failed, failure_reason: {:port_exit, 23}, delivery: %{}}}
     def read_snapshot(_id, _timeout), do: {:ok, nil}
   end
 
@@ -54,6 +61,14 @@ defmodule Aiur.Listener.TicketReceiptTest do
 
     assert %{"error" => %{"code" => "message_not_found"}} = receipt_request("632", "1") |> json_response(404)
     assert %{"error" => %{"code" => "invalid_request_id"}} = receipt_request("645", "abc") |> json_response(422)
+  end
+
+  test "future guard: structured timeout and port-exit receipts encode as JSON" do
+    for {id, expected} <- [{"3", ["response_timeout", "turn/start", "1234", "waiting"]}, {"4", ["port_exit", "23"]}] do
+      body = receipt_request("645", id) |> json_response(200)
+      assert %{"receipt" => "failed", "failure_reason" => reason} = body
+      for text <- expected, do: assert(reason =~ text)
+    end
   end
 
   defp receipt_request(issue, request_id) do

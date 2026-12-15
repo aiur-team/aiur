@@ -7,6 +7,7 @@ defmodule Aiur.Orchestrator.OperatorMessages.PendingStore do
 
   @filename "pending-operator-messages.json"
   @max_persisted_items 256
+  @max_external_rework_receipts 4096
   @recovery_alert "operator_message_queue.recovery"
 
   @doc false
@@ -14,9 +15,23 @@ defmodule Aiur.Orchestrator.OperatorMessages.PendingStore do
   def capacity, do: @max_persisted_items
 
   @doc false
+  @spec external_rework_capacity() :: pos_integer()
+  def external_rework_capacity, do: @max_external_rework_receipts
+
+  @doc false
   @spec active_count(AgentQueueStore.t()) :: non_neg_integer()
   def active_count(%AgentQueueStore{} = store),
-    do: Enum.count(Map.values(store.items), &persistable?/1)
+    do: Enum.count(Map.values(store.items), &(persistable?(&1) and not external_rework_receipt?(&1)))
+
+  @doc false
+  @spec external_rework_receipt_count(AgentQueueStore.t()) :: non_neg_integer()
+  def external_rework_receipt_count(%AgentQueueStore{} = store),
+    do: Enum.count(Map.values(store.items), &external_rework_receipt?/1)
+
+  defp external_rework_receipt?(%AgentQueueItem{target_issue_identifier: "external-rework:" <> _, actor: "rework", status: :pending, delivery: delivery}),
+    do: is_integer(delivery[:external_rework_ack_epoch])
+
+  defp external_rework_receipt?(_), do: false
 
   @spec load() :: AgentQueueStore.t()
   def load do

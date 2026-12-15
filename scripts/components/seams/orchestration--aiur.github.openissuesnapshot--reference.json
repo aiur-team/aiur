@@ -1,0 +1,9 @@
+{
+  "from": "orchestration",
+  "to_module": "Aiur.GitHub.OpenIssueSnapshot",
+  "kind": "reference",
+  "reason": "#9044: prune acknowledged rework only after an existing complete open-issue listing proves the ticket is closed",
+  "only_paths": [
+    "src/lib/aiur/ownership/rework_forwarder.ex"
+  ]
+}
