@@ -185,6 +185,14 @@ defmodule Aiur.Codex.RateLimitAdapterTest do
     refute Map.has_key?(failure, :raw_response)
   end
 
+  test "classifies a detailed response timeout without exposing its diagnostics" do
+    reason = {:response_timeout, %{method: "thread/start", elapsed_ms: 1_000, stderr: "sample diagnostic"}}
+    failure = RateLimitAdapter.failure(make_ref(), reason, @observed_at)
+
+    assert failure.reason == :timeout
+    refute inspect(failure) =~ "sample diagnostic"
+  end
+
   test "rejects protocol drift instead of replacing a snapshot with unknown facts" do
     unknown_only = %{
       "rateLimits" => %{"newWindowType" => %{"value" => 1}},

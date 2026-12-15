@@ -145,6 +145,20 @@ defmodule Aiur.AgentEventLogTest do
       assert markdown =~ ~s("reason":["port_exit",1])
     end
 
+    test "future guard: persists a detailed timeout reason in both log projections" do
+      workspace = tmp_workspace()
+      detail = %{method: "thread/start", elapsed_ms: 1_234, stderr: "waiting"}
+
+      assert :ok = AgentEventLog.write(workspace, nil, %{event: :startup_failed, reason: {:response_timeout, detail}})
+
+      ndjson = File.read!(Path.join(workspace, "logs/agent.ndjson"))
+      markdown = File.read!(Path.join(workspace, "logs/agent.md"))
+      assert %{"reason" => ["response_timeout", %{"method" => "thread/start", "elapsed_ms" => 1_234, "stderr" => "waiting"}]} = Jason.decode!(ndjson)
+      assert markdown =~ "thread/start"
+      assert markdown =~ "1234"
+      assert markdown =~ "waiting"
+    end
+
     test "persists a crash reason that carries the turn's loop state" do
       # Regression for #7963: `{:response_timeout, :codex_liveness_probe, state}`
       # carries the loop state, which holds the `%Aiur.Issue{}` struct, timer

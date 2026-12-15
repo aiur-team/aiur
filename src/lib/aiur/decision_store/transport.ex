@@ -385,6 +385,7 @@ defmodule Aiur.DecisionStore.Transport do
 
   @spec transport_failure_class(term()) :: term()
   def transport_failure_class(:response_timeout), do: "response_timeout"
+  def transport_failure_class({:response_timeout, details}) when is_map(details), do: "response_timeout"
   def transport_failure_class(:turn_timeout), do: "turn_timeout"
   def transport_failure_class(:send_failed), do: "send_failed"
   def transport_failure_class({:turn_start_failed, _reason}), do: "turn_start_failed"

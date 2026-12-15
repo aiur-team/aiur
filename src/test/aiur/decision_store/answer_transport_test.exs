@@ -4,6 +4,30 @@ defmodule Aiur.DecisionStore.AnswerTransportTest do
   use Aiur.DecisionStoreCase, async: false
 
   describe "answer outbox" do
+    test "persists a detailed response timeout as a timeout", %{dir: dir} do
+      parent = self()
+
+      dispatcher = fn _decision, opts ->
+        send(parent, {:queue_attempt, opts[:attempt_id]})
+        {:ok, %{status: :accepted, item: %{id: 90}}}
+      end
+
+      pid = start_store!(dir, dispatcher: dispatcher, dispatch_delay_ms: 0)
+      assert {:ok, %{decision: decision}} = request(pid, answerable_request("answer-timeout"))
+      payload = %{"idempotency_key" => "timeout-1", "expected_version" => 1, "option_id" => "ship"}
+      assert {:ok, %{action: action}} = answer(pid, decision.decision_id, payload)
+      receive_barrier({:queue_attempt, attempt_id})
+      _queued = wait_for_decision(pid, decision.decision_id, &(&1.delivery_status == :queued))
+
+      item = correlated_queue_item(decision, action, attempt_id, 90)
+      assert {:ok, :accepted} = DecisionStore.record_delivery(item, pid)
+      reason = {:response_timeout, %{method: "turn/start", elapsed_ms: 1_000, stderr: "waiting"}}
+      assert :ok = DecisionStore.record_transport_async(:failed, item, reason, pid)
+
+      failed = wait_for_decision(pid, decision.decision_id, &(&1.delivery_status == :failed))
+      assert List.last(failed.dispatch_attempts).failure_reason_class == "response_timeout"
+    end
+
     test "correlated handoff and consumption append idempotent transport evidence", %{dir: dir} do
       parent = self()
 

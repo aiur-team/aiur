@@ -19,12 +19,17 @@ defmodule Aiur.Codex.Rpc do
   @spec await_startup_response(port() | pid(), integer(), keyword()) :: {:ok, map()} | {:error, term()}
   def await_startup_response(port, request_id, opts \\ []) do
     timeout_ms = Keyword.get_lazy(opts, :timeout_ms, &startup_response_timeout_ms/0)
+    started_at = System.monotonic_time(:millisecond)
 
     case await_response(port, request_id, timeout_ms, opts) do
-      {:error, :response_timeout} = error ->
+      {:error, :response_timeout} ->
+        method = if is_binary(opts[:method]), do: opts[:method], else: :unknown
+        elapsed_ms = System.monotonic_time(:millisecond) - started_at
         diagnostic = port |> StreamDiagnostics.recent_text() |> StartupFailure.safe_excerpt()
-        Logger.warning("Codex app-server startup response timed out: request_id=#{request_id} timeout_ms=#{timeout_ms} recent output=#{inspect(diagnostic)}")
-        error
+
+        Logger.warning("Codex app-server startup response timed out: method=#{method} request_id=#{request_id} elapsed_ms=#{elapsed_ms} recent output=#{inspect(diagnostic)}")
+
+        {:error, {:response_timeout, %{method: method, elapsed_ms: elapsed_ms, stderr: diagnostic}}}
 
       result ->
         result

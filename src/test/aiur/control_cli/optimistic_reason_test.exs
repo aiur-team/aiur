@@ -3,6 +3,17 @@ defmodule Aiur.ControlCLI.OptimisticReasonTest do
 
   alias Aiur.ControlCLI.Reasons
 
+  test "future guard: startup failure diagnostics format for timeout and port exit" do
+    for {reason, expected} <- [
+          {{:response_timeout, %{method: "thread/start", elapsed_ms: 1_234, stderr: "waiting"}}, ["response_timeout", "thread/start", "1234", "waiting"]},
+          {{:port_exit, 23}, ["port_exit", "23"]}
+        ] do
+      message = Reasons.format_reason({:worker_startup_failed, reason})
+      for text <- expected, do: assert(message =~ text)
+      assert Aiur.Signal.reason_class(reason) == hd(expected)
+    end
+  end
+
   test "optimistic share declines name the occupied slots and cap" do
     assert Reasons.format_reason({:optimistic_share, %{running: 4, cap: 4, share: 0.5}}) == "optimistic share full (4/4)"
     assert Reasons.format_reason({:optimistic_share, %{running: 0, cap: 0, share: 0.0}}) == "optimistic share full (0/0)"

@@ -1,6 +1,6 @@
 defmodule Aiur.Codex.StartupFailure do
   @moduledoc """
-  Durable, bounded evidence for a Codex process that exits before handshake.
+  Durable, bounded diagnostics for Codex startup.
 
   This file belongs to the daemon's run log, so it exists even when the agent
   workspace transcript has not been created. JSON-RPC frames are never copied.
@@ -10,6 +10,7 @@ defmodule Aiur.Codex.StartupFailure do
   alias Aiur.Config.Paths
 
   @max_excerpt_chars 250
+  @max_skills_path_chars 500
 
   @spec record(String.t() | nil, String.t() | nil, integer(), String.t()) :: :ok
   def record(identifier, attempt_id, status, output)
@@ -32,6 +33,45 @@ defmodule Aiur.Codex.StartupFailure do
       diagnostic: safe_excerpt(output)
     }
 
+    append_record(identifier, record, writer)
+  end
+
+  def record_with_writer(_identifier, _attempt_id, _status, _output, _writer), do: :ok
+
+  @doc false
+  @spec record_skills_warning(String.t() | nil, String.t() | nil, String.t()) :: :ok
+  def record_skills_warning(identifier, attempt_id, path) when is_binary(identifier) and is_binary(path) do
+    record = %{
+      ticket: identifier,
+      attempt_id: attempt_id,
+      observed_at: DateTime.utc_now() |> DateTime.to_iso8601(),
+      reason_class: "skills_node_modules",
+      diagnostic: skills_diagnostic(path)
+    }
+
+    append_record(identifier, record, &File.write(&1, &2, [:append]))
+  end
+
+  def record_skills_warning(_identifier, _attempt_id, _path), do: :ok
+
+  @doc false
+  @spec skills_diagnostic(Path.t()) :: String.t()
+  def skills_diagnostic(path) when is_binary(path) do
+    path =
+      if String.valid?(path) do
+        path
+        |> String.replace(~r{(?i)((?:authorization|password|secret|token|credentials?|api[\s_-]*key|session[_-]?key|cookie)\s*[:=]\s*)[^/]+}, "\\1[redacted]")
+        |> String.replace(~r/(?i)\b(?:sk|ghp|github_pat|glpat|xox[baprs])[-_][A-Za-z0-9_-]{12,}/, "[redacted value]")
+        |> String.replace(~r/[A-Za-z0-9+_=-]{40,}/, "[redacted value]")
+        |> String.slice(-@max_skills_path_chars, @max_skills_path_chars)
+      else
+        "[non-UTF-8 path]"
+      end
+
+    "Codex skills contain node_modules at #{inspect(path)}; thread startup may be delayed"
+  end
+
+  defp append_record(identifier, record, writer) do
     path = Path.join(Paths.log_root_dir(), "#{Paths.repo_name()}.#{Paths.sanitize(identifier)}.startup-failures.ndjson")
 
     with :ok <- File.mkdir_p(Path.dirname(path)),
@@ -46,8 +86,6 @@ defmodule Aiur.Codex.StartupFailure do
 
     :ok
   end
-
-  def record_with_writer(_identifier, _attempt_id, _status, _output, _writer), do: :ok
 
   defp prune_records(path) do
     # ponytail: rewrite these small records; use streaming if the 50-record limit grows.

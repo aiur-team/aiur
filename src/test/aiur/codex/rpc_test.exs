@@ -23,7 +23,7 @@ defmodule Aiur.Codex.RpcTest do
     end
   end
 
-  test "a silent thread start times out while startup stderr is logged as a warning" do
+  test "a silent thread start reports its phase, elapsed time, and redacted stderr" do
     port =
       script_port("""
       IFS= read -r initialize
@@ -31,6 +31,7 @@ defmodule Aiur.Codex.RpcTest do
       IFS= read -r initialized
       IFS= read -r thread_start
       printf '%s\\n' 'MCP helper is starting' >&2
+      printf '%s\\n' 'token=do-not-expose' >&2
       exec cat >/dev/null
       """)
 
@@ -38,13 +39,39 @@ defmodule Aiur.Codex.RpcTest do
       log =
         ExUnit.CaptureLog.capture_log([level: :warning], fn ->
           policies = %{approval_policy: "never", thread_sandbox: "read-only"}
-          assert {:error, :response_timeout} = Handshake.establish(port, "/ws", policies, nil, timeout_ms: 1_000)
+
+          assert {:error, {:response_timeout, %{method: "thread/start", elapsed_ms: elapsed_ms, stderr: stderr}}} =
+                   Handshake.establish(port, "/ws", policies, nil, timeout_ms: 100)
+
+          assert elapsed_ms >= 100
+          assert stderr =~ "MCP helper is starting"
+          assert stderr =~ "[redacted sensitive output]"
+          refute stderr =~ "do-not-expose"
         end)
 
       assert log =~ "Codex response stream output: MCP helper is starting"
-      assert log =~ "startup response timed out: request_id=2"
+      assert log =~ "startup response timed out: method=thread/start"
+      refute log =~ "do-not-expose"
     after
       Port.close(port)
+    end
+  end
+
+  test "initialize and thread resume timeouts retain their distinct methods" do
+    policies = %{approval_policy: "never", thread_sandbox: "read-only"}
+
+    for {method, run} <- [
+          {"initialize", fn port -> Handshake.send_initialize(port, timeout_ms: 50) end},
+          {"thread/resume", fn port -> Handshake.resume_thread(port, "/ws", policies, "prior-thread", timeout_ms: 50) end}
+        ] do
+      port = script_port("exec cat >/dev/null")
+
+      try do
+        assert {:error, {:response_timeout, %{method: ^method, elapsed_ms: elapsed_ms, stderr: ""}}} = run.(port)
+        assert elapsed_ms >= 50
+      after
+        Port.close(port)
+      end
     end
   end
 

@@ -19,6 +19,7 @@ defmodule Aiur.Codex.CodingAgent do
     LivenessProbe,
     OperatorDelivery,
     SessionLifecycle,
+    SkillsWarning,
     StartupFailure,
     TurnEvents,
     TurnLoop,
@@ -98,6 +99,7 @@ defmodule Aiur.Codex.CodingAgent do
     account_generation_server = Keyword.get(opts, :account_generation_server, Aiur.ProviderAccountGeneration)
 
     with {:ok, expanded_workspace} <- AppServerPort.validate_workspace_cwd(workspace, worker_host),
+         :ok <- SkillsWarning.warn(expanded_workspace, worker_host, opts),
          {:ok, port} <-
            AppServerPort.start_port(
              expanded_workspace,
