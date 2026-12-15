@@ -190,7 +190,7 @@ defmodule Aiur.Codex.RateLimitAdapterTest do
     failure = RateLimitAdapter.failure(make_ref(), reason, @observed_at)
 
     assert failure.reason == :timeout
-    refute inspect(failure) =~ "sample diagnostic"
+    Aiur.TestSupport.refute_leak(failure, "sample diagnostic")
   end
 
   test "rejects protocol drift instead of replacing a snapshot with unknown facts" do
