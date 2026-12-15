@@ -1,0 +1,383 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Aiur · Commands</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="/_blob/8241c08eae4991313d566278660f6e41">
+<link rel="stylesheet" href="ax-mobile.css">
+</head>
+<body>
+<x-dc><helmet><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bungee&amp;family=Space+Grotesk:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500;600;700&amp;display=swap"><style>
+.aiur[data-palette]{background-color:var(--bg)}
+body{margin:0}
+a.snav{text-decoration:none}
+</style></helmet>
+<div class="{{rootCls}}" data-theme="{{theme}}" data-palette="{{palette}}" ref="{{rootRef}}" tabIndex="-1" style="outline: none" onClick="{{rootClick}}" onKeyDown="{{rootKey}}">
+<header class="ax-top">
+  <div class="ax-brand">
+    <img class="brand-logo" src="{{logo}}" alt="Aiur">
+    <span class="wm">aiur</span>
+    <div class="{{setCls}}" id="ax-set">
+      <button class="ax-ib ax-cog" id="ax-cog" type="button" title="Settings" aria-haspopup="true" aria-expanded="{{setOpen}}" onClick="{{toggleSet}}"><svg viewBox="0 0 24 24" fill="{{icons.cog.f}}" stroke="{{icons.cog.s}}" stroke-width="{{icons.cog.w}}" stroke-linecap="{{icons.cog.cap}}" stroke-linejoin="{{icons.cog.join}}" stroke-dasharray="{{icons.cog.dash}}" aria-hidden="true"><path d="{{icons.cog.d}}"></path></svg></button>
+      <div class="ax-menu" id="ax-menu" role="menu">
+        <button class="{{pauseCls}}" id="ax-pause" type="button" role="menuitemcheckbox" aria-pressed="{{paused}}" title="{{pauseTip}}" onClick="{{togglePause}}"><svg viewBox="0 0 24 24" fill="{{icons.pause.f}}" stroke="{{icons.pause.s}}" stroke-width="{{icons.pause.w}}" stroke-linecap="{{icons.pause.cap}}" stroke-linejoin="{{icons.pause.join}}" stroke-dasharray="{{icons.pause.dash}}" aria-hidden="true"><path d="{{icons.pause.d}}"></path></svg><span>Pause all agents</span><i class="ax-sw"></i></button>
+        <button class="ax-mi" id="theme-toggle" type="button" role="menuitem" onClick="{{toggleTheme}}">
+          <span class="toggle-icon"><svg class="sun" viewBox="0 0 24 24" fill="{{icons.sun.f}}" stroke="{{icons.sun.s}}" stroke-width="{{icons.sun.w}}" stroke-linecap="{{icons.sun.cap}}" stroke-linejoin="{{icons.sun.join}}" stroke-dasharray="{{icons.sun.dash}}" aria-hidden="true"><path d="{{icons.sun.d}}"></path></svg><svg class="moon" viewBox="0 0 24 24" fill="{{icons.moon.f}}" stroke="{{icons.moon.s}}" stroke-width="{{icons.moon.w}}" stroke-linecap="{{icons.moon.cap}}" stroke-linejoin="{{icons.moon.join}}" stroke-dasharray="{{icons.moon.dash}}" aria-hidden="true"><path d="{{icons.moon.d}}"></path></svg></span><span>Switch theme</span>
+        </button>
+        <button class="ax-mi" id="ax-palette" type="button" role="menuitemcheckbox" aria-pressed="{{gruv}}" onClick="{{togglePalette}}"><svg viewBox="0 0 24 24" fill="{{icons.palette.f}}" stroke="{{icons.palette.s}}" stroke-width="{{icons.palette.w}}" stroke-linecap="{{icons.palette.cap}}" stroke-linejoin="{{icons.palette.join}}" stroke-dasharray="{{icons.palette.dash}}" aria-hidden="true"><path d="{{icons.palette.d}}"></path></svg><span>Gruvbox palette</span><i class="ax-sw"></i></button>
+      </div>
+    </div>
+  </div>
+  <div class="ax-title" id="ax-title"><b>Commands</b></div>
+  <span class="{{pausedCls}}" id="ax-paused">All agents paused</span>
+</header>
+<div class="app-shell">
+  <div class="app-layout">
+    <aside class="sidenav">
+      <div class="ax-drag" id="ax-drag" role="separator" aria-orientation="vertical" aria-label="Drag to resize navigation" title="Drag to resize" onPointerDown="{{navDrag}}"></div>
+      <button class="ax-collapse" id="ax-collapse" type="button" title="{{collapseTip}}" aria-label="Collapse sidebar" onClick="{{toggleNav}}"><svg viewBox="0 0 24 24" fill="{{icons.collapse.f}}" stroke="{{icons.collapse.s}}" stroke-width="{{icons.collapse.w}}" stroke-linecap="{{icons.collapse.cap}}" stroke-linejoin="{{icons.collapse.join}}" stroke-dasharray="{{icons.collapse.dash}}" aria-hidden="true"><path d="{{icons.collapse.d}}"></path></svg></button>
+      <nav class="sidenav-nav" aria-label="Views">
+        <a class="snav" href="Main.dc.html"><span class="snav-ic"><svg viewBox="0 0 24 24" fill="{{icons.build.f}}" stroke="{{icons.build.s}}" stroke-width="{{icons.build.w}}" stroke-linecap="{{icons.build.cap}}" stroke-linejoin="{{icons.build.join}}" stroke-dasharray="{{icons.build.dash}}" aria-hidden="true"><path d="{{icons.build.d}}"></path></svg></span><span class="snav-label">Build</span><span class="snav-c" id="tabcount-fleet">31</span></a>
+        <a class="snav is-active" href="Commands.dc.html" aria-current="page"><span class="snav-ic"><svg viewBox="0 0 24 24" fill="{{icons.inbox.f}}" stroke="{{icons.inbox.s}}" stroke-width="{{icons.inbox.w}}" stroke-linecap="{{icons.inbox.cap}}" stroke-linejoin="{{icons.inbox.join}}" stroke-dasharray="{{icons.inbox.dash}}" aria-hidden="true"><path d="{{icons.inbox.d}}"></path></svg></span><span class="snav-label">Commands</span><span class="snav-c attn" id="tabcount-inbox" title="{{inboxTip}}" hidden="{{inboxHidden}}">{{inboxCount_}}</span></a>
+        <a class="snav" href="Analytics.dc.html"><span class="snav-ic"><svg viewBox="0 0 24 24" fill="{{icons.analytics.f}}" stroke="{{icons.analytics.s}}" stroke-width="{{icons.analytics.w}}" stroke-linecap="{{icons.analytics.cap}}" stroke-linejoin="{{icons.analytics.join}}" stroke-dasharray="{{icons.analytics.dash}}" aria-hidden="true"><path d="{{icons.analytics.d}}"></path></svg></span><span class="snav-label">Analytics</span></a>
+        <a class="snav" href="Khala.dc.html"><span class="snav-ic"><svg viewBox="0 0 24 24" fill="{{icons.khala.f}}" stroke="{{icons.khala.s}}" stroke-width="{{icons.khala.w}}" stroke-linecap="{{icons.khala.cap}}" stroke-linejoin="{{icons.khala.join}}" stroke-dasharray="{{icons.khala.dash}}" aria-hidden="true"><path d="{{icons.khala.d}}"></path></svg></span><span class="snav-label">Khala</span></a>
+        <a class="snav" href="Voice.dc.html"><span class="snav-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a3 3 0 0 1 3 3v5a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3z M5 11a7 7 0 0 0 14 0M12 18v3"></path></svg></span><span class="snav-label">Voice</span></a>
+        <a class="snav" href="Streamdeck.dc.html"><span class="snav-ic"><svg viewBox="0 0 24 24" fill="{{icons.streamdeck.f}}" stroke="{{icons.streamdeck.s}}" stroke-width="{{icons.streamdeck.w}}" stroke-linecap="{{icons.streamdeck.cap}}" stroke-linejoin="{{icons.streamdeck.join}}" stroke-dasharray="{{icons.streamdeck.dash}}" aria-hidden="true"><path d="{{icons.streamdeck.d}}"></path></svg></span><span class="snav-label">Streamdeck</span></a>
+      </nav>
+    </aside>
+    <section class="dashboard-shell">
+<div class="m-page">
+<div class="m-head">
+  <div class="m-hl"><span class="m-eye">{{eye_}}</span><h1 class="m-h1">Commands</h1></div>
+  <a class="btn secondary m-tall" href="Voice.dc.html"><svg class="m-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a3 3 0 0 1 3 3v5a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3z M5 11a7 7 0 0 0 14 0M12 18v3"></path></svg>Answer by voice</a>
+</div>
+<sc-if value="{{showKpi}}" hint-placeholder-val="{{ true }}"><div class="m-grid k4">
+  <div class="m-kpi block"><span class="m-eye">Blocking</span><span class="m-num">{{k.block_}}</span><span class="m-sub">work stops until you answer</span></div>
+  <div class="m-kpi"><span class="m-eye">Tickets held</span><span class="m-num" style="color: var(--block-ink)">{{k.held_}}</span><div class="m-held"><sc-for list="{{k.dots}}" as="d" hint-placeholder-count="11"><i></i></sc-for></div></div>
+  <div class="m-kpi attn"><span class="m-eye">Oldest wait</span><span class="m-num">{{k.oldest_}}</span><div class="m-meter"><i style="--v: {{k.oldPct}}; --c: var(--attn)"></i><u style="--t: 100%"></u></div><span class="m-sub">push again at 4h</span></div>
+  <div class="m-kpi good"><span class="m-eye">Answered today</span><span class="m-num">{{k.ans_}}</span><span class="m-sub">median answer 9 min</span></div>
+</div></sc-if>
+<sc-if value="{{mismatch}}" hint-placeholder-val="{{ false }}"><section class="m-card attn">
+  <div class="m-pol warn"><svg class="" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l7 3v6c0 4.5-3 7.6-7 9-4-1.4-7-4.5-7-9V6z M12 8v4 M12 16h.01"></path></svg><span class="m-t wrap">Review policy mismatch on #{{mm.id_}} · {{mm.repo_}}</span><span class="m-sub">{{mm.warn_}}</span></div>
+  <div class="m-row"><button type="button" class="btn secondary" onClick="{{mm.open}}">Open #{{mm.id_}}</button></div>
+</section></sc-if>
+<sc-if value="{{showFilters}}" hint-placeholder-val="{{ true }}"><div class="m-col" style="gap: 10px">
+  <div class="m-tabs" role="tablist" aria-label="Status" style="align-self: flex-start"><sc-for list="{{tabs}}" as="t" hint-placeholder-count="2"><button type="button" role="tab" aria-selected="{{t.sel}}" class="{{t.cls}}" onClick="{{t.pick}}">{{t.label_}}<b>{{t.n_}}</b></button></sc-for></div>
+  <div class="m-fbar" role="group" aria-label="Filters"><sc-for list="{{fbar}}" as="f" hint-placeholder-count="9"><sc-if value="{{f.sep}}" hint-placeholder-val="{{ false }}"><hr></sc-if><sc-if value="{{f.pill}}" hint-placeholder-val="{{ true }}"><button type="button" class="{{f.cls}}" aria-pressed="{{f.on}}" onClick="{{f.pick}}">{{f.label_}}<b>{{f.n_}}</b></button></sc-if></sc-for></div>
+</div></sc-if>
+<sc-if value="{{showEmpty}}" hint-placeholder-val="{{ false }}"><section class="m-card m-empty">
+  <svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 36l8-22h32l8 22v14a4 4 0 0 1-4 4H12a4 4 0 0 1-4-4z M8 36h14l4 6h12l4-6h14"></path><path d="M24 25l6 6 10-11" stroke-width="3.5"></path></svg>
+  <h2 class="m-h2">No Commands wait</h2>
+  <span class="m-sub">Agents work without you. A new Command sends a push.</span>
+  <div class="m-row wrap" style="justify-content: center"><a class="btn m-tall" href="Main.dc.html">Open Build</a><button type="button" class="btn secondary m-tall" onClick="{{toAnswered}}">Answered today · {{k.ans_}}</button></div>
+</section></sc-if>
+<sc-if value="{{noMatch}}" hint-placeholder-val="{{ false }}"><section class="m-card m-empty"><h2 class="m-h2">No Commands match</h2><button type="button" class="btn secondary" onClick="{{clearF}}">Clear filters</button></section></sc-if>
+<sc-if value="{{showList}}" hint-placeholder-val="{{ true }}"><section class="m-card" style="padding: 6px 8px">
+  <sc-if value="{{many}}" hint-placeholder-val="{{ true }}"><div class="m-chead" aria-hidden="true"><span></span><span>Command</span><span>{{colWait_}}</span><span style="text-align: right">{{colHeld_}}</span><span></span></div></sc-if>
+  <div class="m-cmds">
+  <sc-for list="{{cmds}}" as="c" hint-placeholder-count="6"><div class="{{c.cls}}">
+    <button type="button" class="m-crow" aria-expanded="{{c.exp}}" onClick="{{c.toggle}}">
+      <sc-if value="{{c.is_block}}" hint-placeholder-val="{{ false }}"><svg class="m-lvl block" viewBox="0 0 20 20" role="img" aria-label="Blocking"><path d="M6.5 1.5h7l5 5v7l-5 5h-7l-5-5v-7z" fill="var(--block)"></path><path d="M6 10h8" stroke="#fff" stroke-width="2.4" stroke-linecap="round"></path></svg></sc-if><sc-if value="{{c.is_default}}" hint-placeholder-val="{{ false }}"><svg class="m-lvl" viewBox="0 0 20 20" role="img" aria-label="Nonblocking, default in use"><circle cx="10" cy="10" r="8.5" fill="var(--attn)"></circle><circle cx="10" cy="10" r="3" fill="var(--surface)"></circle></svg></sc-if><sc-if value="{{c.is_info}}" hint-placeholder-val="{{ false }}"><svg class="m-lvl" viewBox="0 0 20 20" role="img" aria-label="Delegated, for information"><circle cx="10" cy="10" r="8.5" fill="var(--good)"></circle><path d="M6 10.3l2.7 2.7L14 7.6" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"></path></svg></sc-if>
+      <span class="m-col" style="gap: 4px"><span class="m-cq">{{c.q_}}</span><span class="m-cmeta"><span class="chip sm m-proj">{{c.proj_}}</span><span>#{{c.id_}}</span><svg class="{{c.polCls}}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="{{c.polLabel}}"><path d="{{c.polD}}"></path></svg><span>{{c.meta_}}</span></span></span>
+      <span class="m-cwait"><span>{{c.wait_}}</span><sc-if value="{{c.waiting}}" hint-placeholder-val="{{ true }}"><span class="m-meter"><i style="--v: {{c.agePct}}; --c: {{c.ageC}}"></i></span></sc-if></span>
+      <span class="{{c.heldCls}}"><b>{{c.stat_}}</b>{{c.statLbl_}}</span>
+      <svg class="m-cchev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"></path></svg>
+    </button>
+    <sc-if value="{{c.isOpen}}" hint-placeholder-val="{{ false }}"><div class="m-cbody"><div class="m-grid side" style="gap: 18px">
+      <div class="m-col" style="gap: 12px">
+        <div class="m-row wrap"><span class="{{c.lvlChip}}">{{c.lvlLbl_}}</span><span class="chip sm">{{c.repo_}}</span><span class="chip sm">asked by {{c.by_}}</span></div>
+        <p class="m-q">{{c.why_}}</p>
+        <sc-if value="{{c.capMock}}" hint-placeholder-val="{{ false }}"><div class="m-grid c2" style="gap: 8px; grid-template-columns: repeat(2, minmax(0, 1fr))"><div class="m-shot lit"><span>now</span></div><div class="m-shot lit2 yes"><span>mock #3</span><em>new</em></div></div></sc-if>
+        <sc-if value="{{c.capBlobs}}" hint-placeholder-val="{{ false }}"><div style="border-radius: 12px; background: #1b2027; display: grid; place-items: center; padding: 12px"><svg width="100%" height="120" viewBox="0 0 300 110" role="img" aria-label="Two-browser test: browser 2 disconnected, its blob frozen"><rect x="6" y="10" width="138" height="90" rx="8" fill="#26303c" stroke="#3b4656"></rect><rect x="156" y="10" width="138" height="90" rx="8" fill="#26303c" stroke="#3b4656"></rect><circle cx="50" cy="62" r="12" fill="#5fb0ff"></circle><circle cx="104" cy="56" r="12" fill="#ff9b6a"></circle><circle cx="200" cy="62" r="12" fill="none" stroke="#5fb0ff" stroke-width="2" stroke-dasharray="4 4"></circle><circle cx="254" cy="56" r="12" fill="#ff9b6a"></circle><text x="14" y="28" fill="#9fb0c4" font-family="monospace" font-size="10">browser 1 · host</text><text x="164" y="28" fill="#ffb3ad" font-family="monospace" font-size="10">browser 2 · dropped</text></svg></div></sc-if>
+        <div class="m-col" style="gap: 8px" role="radiogroup" aria-label="Options">
+          <sc-for list="{{c.opts}}" as="o" hint-placeholder-count="3"><button type="button" role="radio" aria-checked="{{o.on}}" class="{{o.cls}}" onClick="{{o.pick}}">
+            <span class="m-key">{{o.k_}}</span>
+            <sc-if value="{{o.shot}}" hint-placeholder-val="{{ false }}"><span class="m-ill"><span class="{{o.shotCls}}"></span></span></sc-if>
+            <sc-if value="{{o.illA}}" hint-placeholder-val="{{ false }}"><span class="m-ill"><svg width="60" height="36" viewBox="0 0 120 70" aria-hidden="true"><circle cx="30" cy="40" r="11" fill="#5fb0ff"></circle><circle cx="90" cy="38" r="11" fill="#ff9b6a"></circle><circle cx="52" cy="22" r="9" fill="none" stroke="#5fb0ff" stroke-width="2" stroke-dasharray="3 3"></circle></svg></span></sc-if><sc-if value="{{o.illB}}" hint-placeholder-val="{{ false }}"><span class="m-ill"><svg width="60" height="36" viewBox="0 0 120 70" aria-hidden="true"><rect x="20" y="16" width="80" height="40" rx="6" fill="none" stroke="#f3ead6" stroke-width="3"></rect><circle cx="60" cy="36" r="9" fill="#5fb0ff"></circle></svg></span></sc-if><sc-if value="{{o.illC}}" hint-placeholder-val="{{ false }}"><span class="m-ill"><svg width="60" height="36" viewBox="0 0 120 70" aria-hidden="true"><circle cx="30" cy="40" r="11" fill="#5fb0ff" opacity=".5"></circle><circle cx="90" cy="38" r="11" fill="#ff9b6a"></circle><path d="M44 30c6-6 14-6 20 0" stroke="#f3ead6" stroke-width="3" fill="none"></path></svg></span></sc-if>
+            <span class="m-col m-grow" style="gap: 2px"><span class="m-t wrap">{{o.t_}}</span><span class="m-sub">{{o.s_}}</span></span>
+            <sc-if value="{{o.rec}}" hint-placeholder-val="{{ false }}"><span class="chip good sm">best</span></sc-if>
+          </button></sc-for>
+        </div>
+        <sc-if value="{{c.canSend}}" hint-placeholder-val="{{ true }}"><div class="m-field"><label for="{{c.noteId}}">Note with your choice (optional)</label><input id="{{c.noteId}}" type="text" placeholder="e.g. keep the glow subtle" onChange="{{c.setNote}}"></div>
+        <div class="m-cta"><button type="button" class="btn m-tall" onClick="{{c.send}}">Send {{c.choice_}}</button><a class="btn secondary m-tall" href="Voice.dc.html"><svg class="m-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a3 3 0 0 1 3 3v5a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3z M5 11a7 7 0 0 0 14 0M12 18v3"></path></svg>Voice</a><a class="btn ghost m-tall" href="Chat.dc.html"><svg class="m-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg>Discuss</a></div></sc-if>
+        <sc-if value="{{c.hasAns}}" hint-placeholder-val="{{ false }}"><div class="m-card flat" style="gap: 10px">
+          <div class="m-row wrap"><span class="chip good sm">{{c.ansWho_}}</span><span class="m-sub">{{c.ansHow_}} · {{c.ansAt_}}</span></div>
+          <sc-if value="{{c.hasNote}}" hint-placeholder-val="{{ false }}"><p class="m-q" style="font-style: italic">“{{c.note_}}”</p></sc-if>
+          <ol class="m-dlv" aria-label="Delivery"><sc-for list="{{c.dlv}}" as="d" hint-placeholder-count="3"><li class="{{d.cls}}"><i></i><b>{{d.t_}}</b>{{d.at_}}</li></sc-for></ol>
+        </div></sc-if>
+      </div>
+      <div class="m-rail">
+        <div class="m-card flat" style="gap: 8px">
+          <div class="m-ch"><span class="m-eye">{{c.impactT_}}</span><a href="Main.dc.html" onClick="{{c.toBuild}}">Build ›</a></div>
+          <sc-if value="{{c.hasHeld}}" hint-placeholder-val="{{ false }}"><div class="m-list"><sc-for list="{{c.heldT}}" as="t" hint-placeholder-count="3"><a class="m-item" style="min-height: 44px; padding: 6px 2px" href="Main.dc.html" onClick="{{t.go}}"><span class="m-id">#{{t.id_}}</span><span class="m-t m-grow">{{t.t_}}</span><span class="{{t.cls}}">{{t.st_}}</span></a></sc-for></div></sc-if>
+          <sc-if value="{{c.noHeld}}" hint-placeholder-val="{{ false }}"><span class="m-sub">{{c.noHeldT_}}</span></sc-if>
+        </div>
+        <div class="{{c.polCard}}" style="gap: 8px">
+          <span class="m-eye">Review policy · effective</span>
+          <div class="{{c.polRow}}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{c.polD}}"></path></svg><span class="m-t wrap">{{c.polT_}}</span><span class="m-sub">Source: <b>{{c.polSrc_}}</b></span></div>
+          <sc-if value="{{c.polWarn}}" hint-placeholder-val="{{ false }}"><span class="chip sm attn" style="align-self: flex-start">mismatch</span><span class="m-sub">{{c.warn_}}</span></sc-if>
+        </div>
+        <details class="m-details"><summary><svg class="m-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"></path></svg>History · {{c.histN_}}</summary><ol class="m-ev"><sc-for list="{{c.hist}}" as="e" hint-placeholder-count="3"><li style="--c: {{e.c}}"><i></i><div>{{e.t_}} <span>· {{e.who_}}</span></div><time>{{e.at_}}</time></li></sc-for></ol></details>
+      </div>
+    </div></div></sc-if>
+  </div></sc-for>
+  </div>
+</section></sc-if>
+<section class="m-card flat">
+  <div class="m-ch"><span class="m-eye">Review policy by repo · effective now</span></div>
+  <div class="m-grid c2" style="gap: 12px"><sc-for list="{{pols}}" as="r" hint-placeholder-count="4"><div class="{{r.cls}}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{r.d}}"></path></svg><span class="m-t wrap">{{r.repo_}} · {{r.t_}}</span><span class="m-sub">{{r.src_}}</span></div></sc-for></div>
+</section>
+</div>
+    </section>
+  </div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"single": {"editor": "boolean", "default": false}, "empty": {"editor": "boolean", "default": false}, "tab": {"editor": "enum", "options": ["waiting", "answered"], "default": "waiting"}, "openId": {"editor": null}, "$preview": {"width": 1440, "height": 1500}}'>
+/* ============================================================
+   Shared shell: top bar, settings menu, sidebar.
+   Theme, palette and nav width persist per viewer (same keys as the original)
+   and follow along across artboards through the storage event.
+   Use: Object.assign(Component.prototype, SHELL); call shellInit() in
+   componentDidMount, shellDone() in componentWillUnmount, spread shellVals()
+   into renderVals, and route the root onClick/onKeyDown through shellClick/shellKey.
+   ============================================================ */
+const SHELL_ICONS = {"cog":{"d":"M9 12a3 3 0 1 0 6 0a3 3 0 1 0 -6 0z M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"},"pause":{"d":"M8.1 5h1.2a1.1 1.1 0 0 1 1.1 1.1v11.8a1.1 1.1 0 0 1 -1.1 1.1h-1.2a1.1 1.1 0 0 1 -1.1 -1.1v-11.8a1.1 1.1 0 0 1 1.1 -1.1z M14.7 5h1.2a1.1 1.1 0 0 1 1.1 1.1v11.8a1.1 1.1 0 0 1 -1.1 1.1h-1.2a1.1 1.1 0 0 1 -1.1 -1.1v-11.8a1.1 1.1 0 0 1 1.1 -1.1z","f":1},"sun":{"d":"M8 12a4 4 0 1 0 8 0a4 4 0 1 0 -8 0z M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"},"moon":{"d":"M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"},"palette":{"d":"M12 6.5a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0 -3 0z M16 10.5a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0 -3 0z M7 7.5a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0 -3 0z M5 12.5a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0 -3 0z M12 2a10 10 0 0 0 0 20c1.1 0 2-.9 2-2 0-.5-.2-1-.5-1.3-.3-.4-.5-.8-.5-1.3 0-1.1.9-2 2-2h2.4A5.6 5.6 0 0 0 22 9.8C22 5.5 17.5 2 12 2z"},"collapse":{"d":"M5.5 4h13a2.5 2.5 0 0 1 2.5 2.5v11a2.5 2.5 0 0 1 -2.5 2.5h-13a2.5 2.5 0 0 1 -2.5 -2.5v-11a2.5 2.5 0 0 1 2.5 -2.5z M9 4v16"},"build":{"d":"M4.5 3h4a1.5 1.5 0 0 1 1.5 1.5v4a1.5 1.5 0 0 1 -1.5 1.5h-4a1.5 1.5 0 0 1 -1.5 -1.5v-4a1.5 1.5 0 0 1 1.5 -1.5z M15.5 3h4a1.5 1.5 0 0 1 1.5 1.5v4a1.5 1.5 0 0 1 -1.5 1.5h-4a1.5 1.5 0 0 1 -1.5 -1.5v-4a1.5 1.5 0 0 1 1.5 -1.5z M4.5 14h4a1.5 1.5 0 0 1 1.5 1.5v4a1.5 1.5 0 0 1 -1.5 1.5h-4a1.5 1.5 0 0 1 -1.5 -1.5v-4a1.5 1.5 0 0 1 1.5 -1.5z M15.5 14h4a1.5 1.5 0 0 1 1.5 1.5v4a1.5 1.5 0 0 1 -1.5 1.5h-4a1.5 1.5 0 0 1 -1.5 -1.5v-4a1.5 1.5 0 0 1 1.5 -1.5z"},"inbox":{"d":"M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z M12 9v4M12 17h.01"},"analytics":{"d":"M3 3v18h18 M7 12h3v5h-3z M12 8h3v9h-3z M17 5h3v12h-3z"},"khala":{"d":"M21 11.5a8.4 8.4 0 0 1-9 8.4 9 9 0 0 1-3.8-.8L3 21l1.9-5.1A8.4 8.4 0 1 1 21 11.5z M8 10.5h.01M12 10.5h.01M16 10.5h.01"},"streamdeck":{"d":"M4.5 4h15a2.5 2.5 0 0 1 2.5 2.5v11a2.5 2.5 0 0 1 -2.5 2.5h-15a2.5 2.5 0 0 1 -2.5 -2.5v-11a2.5 2.5 0 0 1 2.5 -2.5z M5.3 9a1.7 1.7 0 1 0 3.4 0a1.7 1.7 0 1 0 -3.4 0z M10.3 9a1.7 1.7 0 1 0 3.4 0a1.7 1.7 0 1 0 -3.4 0z M15.3 9a1.7 1.7 0 1 0 3.4 0a1.7 1.7 0 1 0 -3.4 0z M5.3 15a1.7 1.7 0 1 0 3.4 0a1.7 1.7 0 1 0 -3.4 0z M10.3 15a1.7 1.7 0 1 0 3.4 0a1.7 1.7 0 1 0 -3.4 0z M15.3 15a1.7 1.7 0 1 0 3.4 0a1.7 1.7 0 1 0 -3.4 0z","nc":1}};
+const shIc = (o) => ({ d: o.d, f: o.f ? "currentColor" : "none", s: o.f ? "none" : "currentColor", w: o.w || 2, dash: o.dash || undefined, cap: o.nc ? "butt" : "round", join: o.nc ? "miter" : "round" });
+const SHELL_LOGO = "/_blob/442010166591a85133e1460beb24fa78";
+const shGet = (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } };
+const shSet = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
+const SHELL = {
+  shellInit() {
+    this.ui = this.ui || {};
+    const ui = this.ui;
+    ui.theme = shGet("aiur-theme") || (window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark");
+    ui.palette = shGet("aiur-palette") || "gruvbox";
+    ui.navCollapsed = shGet("aiur-nav-collapsed") === "1";
+    ui.setOpen = false; ui.paused = !!ui.paused;
+    this.shRefs = this.shRefs || {};
+    this.shRootRef = this.shRootRef || ((el) => { this.shRefs.root = el; });
+    this.onShellStorage = (e) => {
+      if (e.key === "aiur-theme" && e.newValue) { ui.theme = e.newValue; this.forceUpdate(); if (this.onThemeChange) this.onThemeChange(); }
+      if (e.key === "aiur-palette" && e.newValue) { ui.palette = e.newValue; this.forceUpdate(); if (this.onThemeChange) this.onThemeChange(); }
+      if (e.key === "aiur-nav-collapsed") { ui.navCollapsed = e.newValue === "1"; this.forceUpdate(); if (this.onNavChange) setTimeout(() => this.onNavChange(), 260); }
+    };
+    window.addEventListener("storage", this.onShellStorage);
+  },
+  shellDone() { window.removeEventListener("storage", this.onShellStorage); },
+  setTheme(t) { this.ui.theme = t; shSet("aiur-theme", t); this.forceUpdate(); if (this.onThemeChange) this.onThemeChange(); },
+  setPalette(p) { this.ui.palette = p; shSet("aiur-palette", p); this.forceUpdate(); if (this.onThemeChange) this.onThemeChange(); },
+  toggleNav() { this.ui.navCollapsed = !this.ui.navCollapsed; shSet("aiur-nav-collapsed", this.ui.navCollapsed ? "1" : "0"); this.forceUpdate(); if (this.onNavChange) setTimeout(() => this.onNavChange(), 240); },
+  navDrag(e) {
+    const d = e.currentTarget, root = this.shRefs.root, MIN = 60, MAX = 188;
+    if (!root) return;
+    e.preventDefault(); d.setPointerCapture(e.pointerId);
+    const x0 = e.clientX, w0 = this.ui.navCollapsed ? MIN : MAX;
+    root.classList.add("nav-drag");
+    const mv = (ev) => { const w = Math.max(MIN - 10, Math.min(MAX + 16, w0 + ev.clientX - x0)); root.style.setProperty("--navw", w + "px"); root.classList.toggle("nav-collapsed", w < (MIN + MAX) / 2); };
+    const up = (ev) => {
+      d.removeEventListener("pointermove", mv); d.removeEventListener("pointerup", up);
+      const w = parseFloat(root.style.getPropertyValue("--navw")) || w0, moved = Math.abs(ev.clientX - x0) > 3;
+      const col = moved ? w < (MIN + MAX) / 2 : !this.ui.navCollapsed;
+      root.classList.remove("nav-drag"); void root.offsetWidth;
+      root.classList.toggle("nav-collapsed", col); root.style.removeProperty("--navw");
+      this.ui.navCollapsed = col; shSet("aiur-nav-collapsed", col ? "1" : "0"); this.forceUpdate();
+      if (this.onNavChange) setTimeout(() => this.onNavChange(), 260);
+    };
+    d.addEventListener("pointermove", mv); d.addEventListener("pointerup", up);
+  },
+  /* settings menu closes on any click outside it, Escape closes it */
+  shellClick(e) {
+    if (this.ui.setOpen && !e.target.closest(".ax-set")) { this.ui.setOpen = false; this.forceUpdate(); }
+    /* keep keyboard focus inside the page after a click removed the focused control, so Escape still reaches onKeyDown */
+    setTimeout(() => { const r = this.shRefs.root; if (r && r.isConnected && (document.activeElement === document.body || !document.activeElement)) r.focus({ preventScroll: true }); }, 0);
+  },
+  shellKey(e) { if (e.key === "Escape" && this.ui.setOpen) { this.ui.setOpen = false; this.forceUpdate(); } },
+  shellVals() {
+    const ui = this.ui, n = this.inboxCount == null ? 2 : this.inboxCount;
+    return {
+      rootCls: "aiur" + (ui.navCollapsed ? " nav-collapsed" : "") + (this.rootExtraCls ? " " + this.rootExtraCls : ""), theme: ui.theme, palette: ui.palette, rootRef: this.shRootRef,
+      logo: SHELL_LOGO, setCls: "ax-set" + (ui.setOpen ? " open" : ""), setOpen: ui.setOpen ? "true" : "false", toggleSet: (e) => { e.stopPropagation(); ui.setOpen = !ui.setOpen; this.forceUpdate(); },
+      paused: ui.paused ? "true" : "false", pauseCls: "ax-mi" + (ui.paused ? " on" : ""), pauseTip: ui.paused ? "Resume all agents" : "Pause all agents", togglePause: () => { ui.paused = !ui.paused; this.forceUpdate(); },
+      pausedCls: "ax-paused" + (ui.paused ? " show" : ""), toggleTheme: () => this.setTheme(ui.theme === "light" ? "dark" : "light"),
+      gruv: ui.palette === "gruvbox" ? "true" : "false", togglePalette: () => this.setPalette(ui.palette !== "gruvbox" ? "gruvbox" : "aiur"),
+      navDrag: (e) => this.navDrag(e), toggleNav: () => this.toggleNav(), collapseTip: ui.navCollapsed ? "Expand sidebar" : "Collapse sidebar",
+      inboxCount: String(n), inboxHidden: !n, inboxTip: n + " need a command",
+      icons: Object.assign({}, this.extraIcons || {}, { cog: shIc(SHELL_ICONS.cog), pause: shIc(SHELL_ICONS.pause), sun: shIc(SHELL_ICONS.sun), moon: shIc(SHELL_ICONS.moon), palette: shIc(SHELL_ICONS.palette), collapse: shIc(SHELL_ICONS.collapse), build: shIc(SHELL_ICONS.build), inbox: shIc(SHELL_ICONS.inbox), analytics: shIc(SHELL_ICONS.analytics), khala: shIc(SHELL_ICONS.khala), streamdeck: shIc(SHELL_ICONS.streamdeck) }),
+    };
+  },
+};
+/* text holes bind to key_ = [value]: the runtime renders an array as bare text instead of wrapping it in a span */
+const addT = (o, seen) => {
+  if (!o || typeof o !== "object" || seen.has(o)) return o;
+  seen.add(o);
+  if (Array.isArray(o)) { o.forEach((x) => addT(x, seen)); return o; }
+  for (const k of Object.keys(o)) { const v = o[k]; if (typeof v === "string" || typeof v === "number") o[k + "_"] = [String(v)]; else if (v && typeof v === "object" && !(v instanceof Element)) addT(v, seen); }
+  return o;
+};
+
+const LOGO = {"claude": "/_blob/e6153c4e9fcbc8d6fb6ff3284ea58166", "codex": "/_blob/747659331a69923b76c26ac6575493db"};
+/* hand Build a lens/filter preset across the artboard link (read once by Main) */
+const preset = (p) => { try { localStorage.setItem('aiur-build-preset', JSON.stringify(p)); } catch (e) {} };
+const tabsOf = (self, list, key) => list.map((t) => ({ label: t[1], n: t[2] || '', sel: self.state[key] === t[0] ? 'true' : 'false', cls: self.state[key] === t[0] ? 'on' : '', pick: () => self.setState({ [key]: t[0], open: null }) }));
+
+/* review policy shields: required, off, mismatch */
+const SH = 'M12 3l7 3v6c0 4.5-3 7.6-7 9-4-1.4-7-4.5-7-9V6z';
+const POL = {
+  req: { d: SH + ' M9 12l2 2 4-4', t: 'Human review required' },
+  off: { d: SH + ' M4 4l16 16', t: 'Human review off' },
+  warn: { d: SH + ' M12 8v4 M12 16h.01', t: 'Human review required' },
+};
+const REPO_POL = [
+  { repo: 'ogm-game', p: 'req', t: 'required: mock, prototype, merge', src: 'repo policy · .aiur/config' },
+  { repo: 'ogm-assets', p: 'warn', t: 'required: deletes, merge', src: 'repo policy · 1 ticket label disagrees' },
+  { repo: 'aiur', p: 'off', t: 'off · checks gate merge', src: '.aiur/config · review.human = false' },
+  { repo: 'khala', p: 'off', t: 'off', src: 'default · no policy set' },
+];
+const LVL_RANK = { block: 0, default: 1, info: 2 };
+const LVL_LBL = { block: 'Blocking · work stops', default: 'Default in use · work goes on', info: 'Delegated · for your record' };
+const LVL_CHIP = { block: 'chip sm block', default: 'chip sm attn', info: 'chip sm good' };
+const EV_C = { ask: 'var(--super)', rev: 'var(--accent)', push: 'var(--attn)', ans: 'var(--good)', dlv: 'var(--good)' };
+const ST = (st) => ({ st, cls: 'chip sm' + (st === 'Held' ? ' block' : '') });
+
+const WAIT = [
+  { id: '8344', proj: 'OGM', repo: 'ogm-game', to: 'you', q: 'Does the cellar mock look right?', lvl: 'block', age: '3h 05m', mins: 185, by: 'Claude · NUC', cap: 'mock', pol: 'req',
+    why: 'Creative gate. The prototype lanes wait for it.', rec: 'A',
+    opts: [['A', 'Approve mock #3', 'prototype starts', 'm-shot lit2'], ['B', 'Request changes', 'back to Requirements', 'm-shot lit'], ['C', 'Not sure', 'talk it through']],
+    heldT: [['8350', 'Cellar prototype', 'Held'], ['8351', 'Torch lighting pass', 'Held'], ['8352', 'Cellar audio', 'Queued'], ['8353', 'Cellar QA', 'Queued'], ['8355', 'Phone build', 'Queued']],
+    hist: [['ask', 'Asked · v1, mocks #1–2', 'Claude · NUC', '3h 05m'], ['rev', 'Revised · v2, mock #3 added', 'Claude · NUC', '1h 40m'], ['push', 'Push to your phone', 'Executor', '40m']] },
+  { id: '8361', proj: 'OGM', repo: 'ogm-assets', to: 'you', q: 'Delete 2.1 GB of unused cellar textures?', lvl: 'block', age: '48m', mins: 48, by: 'Codex · NUC', pol: 'warn',
+    warn: 'Ticket label review:auto says no review. Repo policy requires you for deletes, and repo policy wins.',
+    why: 'Deletion always asks. Archive keeps a copy for 30 days.', rec: 'C',
+    opts: [['A', 'Delete', 'frees 2.1 GB now'], ['B', 'Keep', 'no change'], ['C', 'Archive, then delete', 'safe · slower']],
+    heldT: [['8362', 'Asset index rebuild', 'Held']],
+    hist: [['ask', 'Asked · v1', 'Codex · NUC', '48m'], ['rev', 'Policy check: label and repo disagree', 'Executor', '47m']] },
+  { id: '8341', proj: 'OGM', repo: 'ogm-game', to: 'exec', q: 'Smaller torch sprite on phone?', lvl: 'block', age: '40m', mins: 40, by: 'Executor', pol: 'req',
+    why: 'Full sprite is 4× the phone budget (+1.4 s load). Desktop keeps full size.', rec: 'A',
+    opts: [['A', 'Smaller on phone', 'same look at phone distance'], ['B', 'Keep full size', '+1.4 s phone load']],
+    heldT: [['8357', 'Phone performance budget', 'Held'], ['8358', 'Torch level of detail', 'Queued']],
+    hist: [['ask', 'Asked in ticket chat', 'Codex · PC', '52m'], ['rev', 'Relayed to Commands', 'Executor', '40m']] },
+  { id: '8347', proj: 'OGM', repo: 'ogm-game · Blobs', to: 'you', q: 'Dropped player: where do they come back?', lvl: 'block', age: '22m', mins: 22, by: 'Claude · NUC', cap: 'blobs', ill: true, pol: 'req',
+    why: 'It changes how a match feels. A ≈ +40 min work. You can change it later.', rec: 'A',
+    opts: [['A', 'Same team, same spot', 'fastest back in'], ['B', 'Back to lobby', 'loses the match'], ['C', 'Watch, rejoin next round', 'fair · slower']],
+    heldT: [['8348', 'Reconnect flow', 'Held'], ['8370', 'Lobby state', 'Queued'], ['8371', 'Match timer', 'Queued']],
+    hist: [['ask', 'Asked · v1 with test capture', 'Claude · NUC', '22m']] },
+  { id: '8341', key: '8341f', proj: 'OGM', repo: 'ogm-game', to: 'you', q: 'Torch flicker 0.6 Hz?', lvl: 'default', age: '1h 06m', mins: 66, by: 'Claude · NUC', pol: 'req',
+    why: 'The worker went on with a default you can undo. A change re-runs the prototype lane.', rec: 'A',
+    opts: [['A', 'Keep 0.6 Hz', 'default in use'], ['B', 'Slower', '0.4 Hz'], ['C', 'Faster', '0.9 Hz']], heldT: [],
+    hist: [['ask', 'Asked · default A in use', 'Claude · NUC', '1h 06m']] },
+  { id: '8356', proj: 'aiur', repo: 'aiur', to: 'exec', q: 'Retry the usage read 3× after reset?', lvl: 'default', age: '1h 30m', mins: 90, by: 'Codex · PC', pol: 'off',
+    why: 'Work went on. A change opens a follow-up on this ticket.', rec: 'A',
+    opts: [['A', 'Keep 3 retries', 'default in use'], ['B', 'Retry once', 'fails faster']], heldT: [],
+    hist: [['ask', 'Asked · default A in use', 'Codex · PC', '1h 30m']] },
+  { id: '8322', proj: 'aiur', repo: 'aiur', to: 'exec', q: 'Claim lease TTL 300 s', lvl: 'info', age: '9h', mins: 540, by: 'Executor', pol: 'off',
+    why: 'Decided in delegated engineering scope. You can override at any time.', rec: 'A',
+    opts: [['A', 'Keep 300 s', 'decided'], ['B', 'Override', 'opens the choice again']], heldT: [],
+    hist: [['ask', 'Asked', 'Claude · PC', '9h 10m'], ['ans', 'Answered A · delegated', 'Executor', '9h']] },
+  { id: '8349', proj: 'Khala', repo: 'khala', to: 'exec', q: 'Gateway RPC over gRPC (tonic)', lvl: 'info', age: '10h', mins: 600, by: 'planning agent', pol: 'off',
+    why: 'Library choice, reversible. Recorded for you.', rec: 'A',
+    opts: [['A', 'Keep gRPC (tonic)', 'decided'], ['B', 'Override', 'opens the choice again']], heldT: [],
+    hist: [['ask', 'Asked', 'planning agent', '10h 20m'], ['ans', 'Answered A · delegated', 'planning agent', '10h']] },
+].sort((a, b) => (LVL_RANK[a.lvl] - LVL_RANK[b.lvl]) || (b.mins - a.mins));
+
+/* answered today: who = you | relayed | delegated; dlv = delivery times, '' = not yet */
+const DONE = [
+  { id: '8330', proj: 'OGM', repo: 'ogm-game', to: 'you', q: 'Cellar palette: warm or cold?', lvl: 'block', by: 'Claude · NUC', pol: 'req', ans: 'A', who: 'You', how: 'by voice, relayed by Executor', at: '12m ago', released: 4,
+    note: 'Keep the torch glow subtle.', dlv: ['14:02', '14:02', '14:03'], why: 'Sets the look for every cellar room.',
+    opts: [['A', 'Warm', 'torch orange', 'm-shot lit2'], ['B', 'Cold', 'moonlight blue', 'm-shot']],
+    hist: [['ask', 'Asked · v1', 'Claude · NUC', '2h 10m'], ['ans', 'Answered A by voice', 'You → Executor', '12m'], ['dlv', 'Read by worker', 'Claude · NUC', '11m']] },
+  { id: '8318', proj: 'aiur', repo: 'aiur', to: 'you', q: 'Merge queue batch size 4?', lvl: 'default', by: 'Codex · PC', pol: 'off', ans: 'B', who: 'You', how: 'on this page', at: '1h ago', released: 0,
+    dlv: ['13:11', '13:11', '13:14'], why: 'Bigger batches merge faster but fail together.',
+    opts: [['A', 'Batch of 4', 'default'], ['B', 'Batch of 3', 'fewer group failures']],
+    hist: [['ask', 'Asked · default A in use', 'Codex · PC', '3h'], ['ans', 'Answered B', 'You', '1h'], ['dlv', 'Read by worker', 'Codex · PC', '58m']] },
+  { id: '8326', proj: 'aiur', repo: 'aiur', to: 'exec', q: 'Shared UI library: one package or two?', lvl: 'info', by: 'Claude · PC', pol: 'off', ans: 'A', who: 'Delegated', how: 'Executor, engineering scope', at: '2h ago', released: 2,
+    dlv: ['12:20', '12:20', '12:21'], why: 'Package layout only. Reversible.',
+    opts: [['A', 'One package', 'simpler imports'], ['B', 'Two packages', 'web and phone apart']],
+    hist: [['ask', 'Asked', 'Claude · PC', '2h 15m'], ['ans', 'Answered A · delegated', 'Executor', '2h'], ['dlv', 'Read by worker', 'Claude · PC', '2h']] },
+  { id: '8309', proj: 'Khala', repo: 'khala', to: 'you', q: 'Keep relay logs 14 days?', lvl: 'default', by: 'Codex · NUC', pol: 'off', ans: 'A', who: 'You', how: 'in ticket chat, relayed', at: '3h ago', released: 0,
+    dlv: ['11:05', '11:06', ''], why: 'Disk use is about 1 GB a week.',
+    opts: [['A', 'Keep 14 days', 'about 2 GB'], ['B', 'Keep 7 days', 'about 1 GB']],
+    hist: [['ask', 'Asked', 'Codex · NUC', '3h 30m'], ['ans', 'Answered A in chat', 'You → Executor', '3h'], ['dlv', 'Delivered · worker idle', 'aiur', '3h']] },
+];
+const PROJ = ['OGM', 'aiur', 'Khala'];
+const DLV_T = ['Sent', 'Delivered', 'Read by worker'];
+
+class Component extends DCLogic {
+  constructor(props) {
+    super(props); this.ui = { paused: false }; this.notes = {}; this.timers = [];
+    this.state = { tab: props.tab || 'waiting', fp: null, fl: null, fw: null, open: props.openId || null, choice: {}, sent: {} };
+  }
+  componentDidMount() { this.shellInit(); }
+  componentWillUnmount() { this.shellDone(); this.timers.forEach(clearTimeout); }
+  renderVals() {
+    return addT(Object.assign(this.shellVals(), { rootClick: (e) => this.shellClick(e), rootKey: (e) => this.shellKey(e) }, this.page()), new WeakSet());
+  }
+  send(key) {
+    const step = (n) => this.setState({ sent: Object.assign({}, this.state.sent, { [key]: n }) });
+    step(1); this.timers.push(setTimeout(() => step(2), 900), setTimeout(() => step(3), 2600));
+  }
+  page() {
+    const s = this.state, single = !!this.props.single, empty = !!this.props.empty, done = s.tab === 'answered';
+    const waitAll = empty ? [] : single ? WAIT.slice(0, 1) : WAIT;
+    const pass = (c, skip) => (skip === 'p' || !s.fp || c.proj === s.fp) && (skip === 'l' || !s.fl || c.lvl === s.fl) && (skip === 'w' || !s.fw || c.to === s.fw);
+    const base = done ? DONE : waitAll, list = base.filter((c) => pass(c));
+    const many = list.length > 1, upd = (k, id, v) => this.setState({ [k]: Object.assign({}, s[k], { [id]: v }) });
+    const cmds = list.map((c) => {
+      const key = c.key || c.id, open = !many || s.open === key, sent = s.sent[key] || 0, choice = done ? c.ans : (s.choice[key] || c.rec);
+      const p = POL[c.pol], held = (c.heldT || []).length, hist = c.hist.slice();
+      const dlv = done ? c.dlv : sent ? ['now', sent > 1 ? 'now' : '', sent > 2 ? 'now' : ''] : null;
+      if (sent) hist.push(['ans', 'Answered ' + choice + (this.notes[key] ? ' with a note' : ''), 'You', 'now']);
+      return {
+        id: c.id, proj: c.proj, repo: c.repo, q: c.q, by: c.by, why: c.why, choice, waiting: !done,
+        is_block: c.lvl === 'block', is_default: c.lvl === 'default', is_info: c.lvl === 'info',
+        lvlLbl: LVL_LBL[c.lvl], lvlChip: LVL_CHIP[c.lvl],
+        meta: done ? c.at : c.age, wait: done ? c.who : c.age,
+        agePct: Math.min(100, Math.round(c.mins / 240 * 100)) + '%', ageC: c.mins >= 180 ? 'var(--block)' : c.mins >= 60 ? 'var(--attn)' : 'var(--faint)',
+        stat: done ? c.ans : String(held), statLbl: done ? (c.dlv[2] ? 'read' : 'delivered') : 'held',
+        heldCls: 'm-cheld' + (done ? ' ans' : held ? ' on' : ''),
+        polD: p.d, polCls: 'm-ic' + (c.pol === 'warn' ? ' warn' : ''), polLabel: p.t + (c.pol === 'warn' ? ', mismatch' : ''),
+        polT: p.t, polSrc: (REPO_POL.find((r) => c.repo.indexOf(r.repo) === 0) || {}).src || 'default', polWarn: c.pol === 'warn', warn: c.warn || '',
+        polCard: 'm-card ' + (c.pol === 'warn' ? 'attn' : 'flat'), polRow: 'm-pol ' + c.pol,
+        cls: 'm-cmd' + (open ? ' open' : '') + ' lv-' + c.lvl, exp: open ? 'true' : 'false', isOpen: open,
+        toggle: () => this.setState({ open: open ? null : key }),
+        capBlobs: c.cap === 'blobs', capMock: c.cap === 'mock',
+        canSend: !done && !sent, hasAns: !!dlv, noteId: 'note-' + key, setNote: (e) => { this.notes[key] = e.target.value; },
+        ansWho: done ? c.who + ' · ' + c.ans : 'You · ' + choice, ansHow: done ? c.how : 'on this page', ansAt: done ? c.at : 'now',
+        hasNote: !!(done ? c.note : this.notes[key]), note: (done ? c.note : this.notes[key]) || '',
+        dlv: dlv ? DLV_T.map((t, i) => ({ t, at: dlv[i] || 'waiting', cls: dlv[i] ? 'd' : (dlv[i - 1] ? 'n' : '') })) : [],
+        send: () => this.send(key),
+        impactT: done ? (c.released ? 'Released ' + c.released + ' tickets' : 'Held no tickets') : held ? 'Holds ' + held + ' ticket' + (held > 1 ? 's' : '') : 'Holds no tickets',
+        hasHeld: !done && held > 0, noHeld: done || !held, noHeldT: done ? 'Work went on after the answer.' : 'Work goes on. An answer only changes what comes next.',
+        heldT: (c.heldT || []).map((t) => Object.assign({ id: t[0], t: t[1], go: () => preset({ lens: 'workflow', view: 'kanban', f: { blocked: ['blocked'] } }) }, ST(t[2]))),
+        toBuild: () => preset({ lens: 'workflow', view: 'kanban', f: { blocked: ['blocked'] } }),
+        histN: hist.length + (hist.length > 1 ? ' events' : ' event'), hist: hist.map((e) => ({ c: EV_C[e[0]], t: e[1], who: e[2], at: e[3] })),
+        opts: c.opts.map((o) => ({ k: o[0], t: o[1], s: o[2], rec: !done && o[0] === c.rec, on: choice === o[0] ? 'true' : 'false',
+          shot: !!o[3], shotCls: o[3] || '',
+          illA: !!c.ill && o[0] === 'A', illB: !!c.ill && o[0] === 'B', illC: !!c.ill && o[0] === 'C',
+          cls: 'm-opt' + (choice === o[0] ? ' on' : (done || sent ? ' dim' : '')), pick: () => { if (!done && !sent) upd('choice', key, o[0]); } })),
+      };
+    });
+    const heldN = waitAll.reduce((a, c) => a + (c.heldT || []).length, 0), mm = !done && waitAll.find((c) => c.pol === 'warn' && pass(c));
+    const pill = (g, v, label, skip) => ({ pill: true, label, n: String(base.filter((c) => pass(c, skip) && (g === 'fp' ? c.proj : g === 'fl' ? c.lvl : c.to) === v).length),
+      on: s[g] === v ? 'true' : 'false', cls: 'm-pill' + (s[g] === v ? ' on' : ''), pick: () => this.setState({ [g]: s[g] === v ? null : v, open: null }) });
+    const sep = { sep: true };
+    return {
+      cmds, many, eye: empty ? 'Inbox clear' : waitAll.length + ' waiting · ' + heldN + ' tickets held',
+      colWait: done ? 'Answered by' : 'Waiting', colHeld: done ? 'Answer' : 'Held',
+      showKpi: !single && !empty && !done, showFilters: !single && !empty,
+      showEmpty: empty && !done, noMatch: !list.length && !(empty && !done), showList: list.length > 0,
+      k: { block: String(waitAll.filter((c) => c.lvl === 'block').length), held: String(heldN), dots: Array.from({ length: heldN }, () => ({})),
+        oldest: (waitAll[0] || {}).age || '0m', oldPct: Math.min(100, Math.round(Math.max(0, ...waitAll.filter((c) => c.lvl !== 'info').map((c) => c.mins)) / 240 * 100)) + '%', ans: String(DONE.length) },
+      mismatch: !!mm, mm: mm ? { id: mm.id, repo: mm.repo, warn: mm.warn, open: () => this.setState({ open: mm.key || mm.id }) } : {},
+      tabs: tabsOf(this, [['waiting', 'Waiting', String(waitAll.length)], ['answered', 'Answered', String(DONE.length)]], 'tab'),
+      fbar: [].concat(PROJ.map((p) => pill('fp', p, p, 'p')), [sep, pill('fl', 'block', 'Blocking', 'l'), pill('fl', 'default', 'Default in use', 'l'), pill('fl', 'info', 'Delegated', 'l'), sep, pill('fw', 'you', 'For me', 'w'), pill('fw', 'exec', 'Executor can answer', 'w')]),
+      toAnswered: () => this.setState({ tab: 'answered' }), clearF: () => this.setState({ fp: null, fl: null, fw: null }),
+      pols: REPO_POL.map((r) => ({ repo: r.repo, t: r.t, src: r.src, d: POL[r.p].d, cls: 'm-pol ' + r.p })),
+    };
+  }
+}
+Object.assign(Component.prototype, SHELL);
+</script>
+</body>
+</html>

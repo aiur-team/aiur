@@ -1,0 +1,1099 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Aiur · Khala</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="/_blob/8241c08eae4991313d566278660f6e41">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bungee&amp;family=Space+Grotesk:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500;600;700&amp;display=swap">
+<style>
+.aiur[data-palette]{background-color:var(--bg)}
+body{margin:0}
+a.snav{text-decoration:none}
+/* the original composer is a bare <form>, so it keeps the browser default 1em bottom margin */
+form.kh-comp{margin:0 0 1em}
+@media (max-width:960px){.sidenav-nav{overflow-x:auto;scrollbar-width:none}.sidenav-nav::-webkit-scrollbar{display:none}.sidenav-nav .snav{flex:0 0 64px}}
+</style>
+</helmet>
+<div class="{{rootCls}}" data-theme="{{theme}}" data-palette="{{palette}}" ref="{{rootRef}}" tabIndex="-1" style="outline: none" onClick="{{rootClick}}" onKeyDown="{{rootKey}}">
+<header class="ax-top">
+  <div class="ax-brand">
+    <img class="brand-logo" src="{{logo}}" alt="Aiur">
+    <span class="wm">aiur</span>
+    <div class="{{setCls}}" id="ax-set">
+      <button class="ax-ib ax-cog" id="ax-cog" type="button" title="Settings" aria-haspopup="true" aria-expanded="{{setOpen}}" onClick="{{toggleSet}}"><svg viewBox="0 0 24 24" fill="{{icons.cog.f}}" stroke="{{icons.cog.s}}" stroke-width="{{icons.cog.w}}" stroke-linecap="{{icons.cog.cap}}" stroke-linejoin="{{icons.cog.join}}" stroke-dasharray="{{icons.cog.dash}}" aria-hidden="true"><path d="{{icons.cog.d}}"></path></svg></button>
+      <div class="ax-menu" id="ax-menu" role="menu">
+        <button class="{{pauseCls}}" id="ax-pause" type="button" role="menuitemcheckbox" aria-pressed="{{paused}}" title="{{pauseTip}}" onClick="{{togglePause}}"><svg viewBox="0 0 24 24" fill="{{icons.pause.f}}" stroke="{{icons.pause.s}}" stroke-width="{{icons.pause.w}}" stroke-linecap="{{icons.pause.cap}}" stroke-linejoin="{{icons.pause.join}}" stroke-dasharray="{{icons.pause.dash}}" aria-hidden="true"><path d="{{icons.pause.d}}"></path></svg><span>Pause all agents</span><i class="ax-sw"></i></button>
+        <button class="ax-mi" id="theme-toggle" type="button" role="menuitem" onClick="{{toggleTheme}}">
+          <span class="toggle-icon"><svg class="sun" viewBox="0 0 24 24" fill="{{icons.sun.f}}" stroke="{{icons.sun.s}}" stroke-width="{{icons.sun.w}}" stroke-linecap="{{icons.sun.cap}}" stroke-linejoin="{{icons.sun.join}}" stroke-dasharray="{{icons.sun.dash}}" aria-hidden="true"><path d="{{icons.sun.d}}"></path></svg><svg class="moon" viewBox="0 0 24 24" fill="{{icons.moon.f}}" stroke="{{icons.moon.s}}" stroke-width="{{icons.moon.w}}" stroke-linecap="{{icons.moon.cap}}" stroke-linejoin="{{icons.moon.join}}" stroke-dasharray="{{icons.moon.dash}}" aria-hidden="true"><path d="{{icons.moon.d}}"></path></svg></span><span>Switch theme</span>
+        </button>
+        <button class="ax-mi" id="ax-palette" type="button" role="menuitemcheckbox" aria-pressed="{{gruv}}" onClick="{{togglePalette}}"><svg viewBox="0 0 24 24" fill="{{icons.palette.f}}" stroke="{{icons.palette.s}}" stroke-width="{{icons.palette.w}}" stroke-linecap="{{icons.palette.cap}}" stroke-linejoin="{{icons.palette.join}}" stroke-dasharray="{{icons.palette.dash}}" aria-hidden="true"><path d="{{icons.palette.d}}"></path></svg><span>Gruvbox palette</span><i class="ax-sw"></i></button>
+      </div>
+    </div>
+  </div>
+  <div class="ax-title" id="ax-title"><b>Khala</b></div>
+  <span class="{{pausedCls}}" id="ax-paused">All agents paused</span>
+</header>
+<div class="app-shell">
+  <div class="app-layout">
+    <aside class="sidenav">
+      <div class="ax-drag" id="ax-drag" role="separator" aria-orientation="vertical" aria-label="Drag to resize navigation" title="Drag to resize" onPointerDown="{{navDrag}}"></div>
+      <button class="ax-collapse" id="ax-collapse" type="button" title="{{collapseTip}}" aria-label="Collapse sidebar" onClick="{{toggleNav}}"><svg viewBox="0 0 24 24" fill="{{icons.collapse.f}}" stroke="{{icons.collapse.s}}" stroke-width="{{icons.collapse.w}}" stroke-linecap="{{icons.collapse.cap}}" stroke-linejoin="{{icons.collapse.join}}" stroke-dasharray="{{icons.collapse.dash}}" aria-hidden="true"><path d="{{icons.collapse.d}}"></path></svg></button>
+      <nav class="sidenav-nav" aria-label="Views">
+        <a class="snav" href="Main.dc.html"><span class="snav-ic"><svg viewBox="0 0 24 24" fill="{{icons.build.f}}" stroke="{{icons.build.s}}" stroke-width="{{icons.build.w}}" stroke-linecap="{{icons.build.cap}}" stroke-linejoin="{{icons.build.join}}" stroke-dasharray="{{icons.build.dash}}" aria-hidden="true"><path d="{{icons.build.d}}"></path></svg></span><span class="snav-label">Build</span><span class="snav-c" id="tabcount-fleet">31</span></a>
+        <a class="snav" href="Commands.dc.html"><span class="snav-ic"><svg viewBox="0 0 24 24" fill="{{icons.inbox.f}}" stroke="{{icons.inbox.s}}" stroke-width="{{icons.inbox.w}}" stroke-linecap="{{icons.inbox.cap}}" stroke-linejoin="{{icons.inbox.join}}" stroke-dasharray="{{icons.inbox.dash}}" aria-hidden="true"><path d="{{icons.inbox.d}}"></path></svg></span><span class="snav-label">Commands</span><span class="snav-c attn" id="tabcount-inbox" title="{{inboxTip}}" hidden="{{inboxHidden}}">{{inboxCount_}}</span></a>
+        <a class="snav" href="Analytics.dc.html"><span class="snav-ic"><svg viewBox="0 0 24 24" fill="{{icons.analytics.f}}" stroke="{{icons.analytics.s}}" stroke-width="{{icons.analytics.w}}" stroke-linecap="{{icons.analytics.cap}}" stroke-linejoin="{{icons.analytics.join}}" stroke-dasharray="{{icons.analytics.dash}}" aria-hidden="true"><path d="{{icons.analytics.d}}"></path></svg></span><span class="snav-label">Analytics</span></a>
+        <a class="snav is-active" href="Khala.dc.html" aria-current="page"><span class="snav-ic"><svg viewBox="0 0 24 24" fill="{{icons.khala.f}}" stroke="{{icons.khala.s}}" stroke-width="{{icons.khala.w}}" stroke-linecap="{{icons.khala.cap}}" stroke-linejoin="{{icons.khala.join}}" stroke-dasharray="{{icons.khala.dash}}" aria-hidden="true"><path d="{{icons.khala.d}}"></path></svg></span><span class="snav-label">Khala</span></a>
+        <a class="snav" href="Voice.dc.html"><span class="snav-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a3 3 0 0 1 3 3v5a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3z M5 11a7 7 0 0 0 14 0M12 18v3"></path></svg></span><span class="snav-label">Voice</span></a>
+        <a class="snav" href="Streamdeck.dc.html"><span class="snav-ic"><svg viewBox="0 0 24 24" fill="{{icons.streamdeck.f}}" stroke="{{icons.streamdeck.s}}" stroke-width="{{icons.streamdeck.w}}" stroke-linecap="{{icons.streamdeck.cap}}" stroke-linejoin="{{icons.streamdeck.join}}" stroke-dasharray="{{icons.streamdeck.dash}}" aria-hidden="true"><path d="{{icons.streamdeck.d}}"></path></svg></span><span class="snav-label">Streamdeck</span></a>
+      </nav>
+    </aside>
+    <section class="dashboard-shell">
+    <div class="panel is-active" data-panel="khala">
+      <section class="{{cardCls}}" id="kh-card" ref="{{cardRef}}" onClick="{{cardClick}}">
+        <aside class="kh-list">
+          <div class="kh-list-head"><b>Conversations</b><span id="kh-list-n">{{list.n_}}</span><button type="button" class="kh-ib sm" data-kh-act="new" data-tip="New channel" aria-label="New channel" aria-expanded="{{newExp}}"><svg viewBox="0 0 24 24" fill="{{ki.plus.f}}" stroke="{{ki.plus.s}}" stroke-width="{{ki.plus.w}}" stroke-linecap="{{ki.plus.cap}}" stroke-linejoin="{{ki.plus.join}}" stroke-dasharray="{{ki.plus.dash}}" aria-hidden="true"><path d="{{ki.plus.d}}"></path></svg></button></div>
+          <div class="kh-search"><svg viewBox="0 0 24 24" fill="{{ki.search.f}}" stroke="{{ki.search.s}}" stroke-width="{{ki.search.w}}" stroke-linecap="{{ki.search.cap}}" stroke-linejoin="{{ki.search.join}}" stroke-dasharray="{{ki.search.dash}}" aria-hidden="true"><path d="{{ki.search.d}}"></path></svg><input id="kh-q" type="search" placeholder="Search" onInput="{{qInput}}"></div>
+          <div class="kh-convos" id="kh-convos">
+            <sc-for list="{{list.items}}" as="c" hint-placeholder-count="6"><button type="button" class="{{c.cls}}" data-kh-convo="{{c.id}}"><span class="kh-cv-av"><sc-for list="{{c.av}}" as="a" hint-placeholder-count="2"><sc-if value="{{a.as}}" hint-placeholder-val="{{ false }}"><span class="{{a.cls}}" style="{{a.style}}" data-kh-agent="{{a.ag}}" aria-label="{{a.aria}}"><img src="{{a.img}}" alt=""><span class="kh-own" style="{{a.ownStyle}}" title="{{a.ownTip}}">{{a.ini_}}</span><sc-if value="{{a.st}}" hint-placeholder-val="{{ false }}"><span class="{{a.st.cls}}" data-tip="{{a.st.tip}}"></span></sc-if></span></sc-if><sc-if value="{{a.hs}}" hint-placeholder-val="{{ false }}"><span class="{{a.cls}}" style="{{a.style}}" aria-label="{{a.aria}}">{{a.ini_}}</span></sc-if><sc-if value="{{a.tx}}" hint-placeholder-val="{{ false }}"><span class="{{a.cls}}">{{a.text_}}</span></sc-if></sc-for></span><span class="kh-cv-t"><span><b>{{c.title_}}</b><time>{{c.t_}}</time></span><span class="kh-cv-pv">{{c.pv_}}</span></span></button></sc-for>
+            <sc-if value="{{list.empty}}" hint-placeholder-val="{{ false }}"><div class="kh-cv-empty">No conversations match.</div></sc-if>
+          </div>
+          <div class="kh-list-foot"><span>Preview</span><button type="button" class="kh-chip" data-kh-act="pv-used">Used link</button><button type="button" class="kh-chip" data-kh-act="pv-finish">Agent finish</button></div>
+        </aside>
+        <div class="kh-main" ref="{{mainRef}}">
+          <div class="kh-head" ref="{{headRef}}">
+            <button type="button" class="kh-back" id="kh-back" aria-label="All conversations" onClick="{{back}}"><svg viewBox="0 0 24 24" fill="{{ki.back.f}}" stroke="{{ki.back.s}}" stroke-width="{{ki.back.w}}" stroke-linecap="{{ki.back.cap}}" stroke-linejoin="{{ki.back.join}}" stroke-dasharray="{{ki.back.dash}}" aria-hidden="true"><path d="{{ki.back.d}}"></path></svg></button>
+            <div class="kh-stack" id="kh-stack"><sc-for list="{{head.stack}}" as="a" hint-placeholder-count="4"><sc-if value="{{a.ab}}" hint-placeholder-val="{{ false }}"><button type="button" class="{{a.cls}}" style="{{a.style}}" data-kh-agent="{{a.ag}}" aria-label="{{a.aria}}"><img src="{{a.img}}" alt=""><span class="kh-own" style="{{a.ownStyle}}" title="{{a.ownTip}}">{{a.ini_}}</span></button></sc-if><sc-if value="{{a.as}}" hint-placeholder-val="{{ false }}"><span class="{{a.cls}}" style="{{a.style}}" data-kh-agent="{{a.ag}}" aria-label="{{a.aria}}"><img src="{{a.img}}" alt=""><span class="kh-own" style="{{a.ownStyle}}" title="{{a.ownTip}}">{{a.ini_}}</span><sc-if value="{{a.st}}" hint-placeholder-val="{{ false }}"><span class="{{a.st.cls}}" data-tip="{{a.st.tip}}"></span></sc-if></span></sc-if><sc-if value="{{a.hb}}" hint-placeholder-val="{{ false }}"><button type="button" class="{{a.cls}}" style="{{a.style}}" data-kh-human="{{a.hu}}" aria-label="{{a.aria}}">{{a.ini_}}</button></sc-if><sc-if value="{{a.hs}}" hint-placeholder-val="{{ false }}"><span class="{{a.cls}}" style="{{a.style}}" aria-label="{{a.aria}}">{{a.ini_}}</span></sc-if><sc-if value="{{a.tx}}" hint-placeholder-val="{{ false }}"><span class="{{a.cls}}">{{a.text_}}</span></sc-if></sc-for></div>
+            <button type="button" class="kh-head-t" id="kh-head-btn" aria-expanded="{{headExp}}" onClick="{{headClick}}"><b><span id="kh-title">{{head.title_}}</span><span class="kh-badge" id="kh-badge" hidden="{{head.badgeHidden}}" aria-label="{{head.badgeAria}}">{{head.badge_}}</span><svg class="kh-chev" viewBox="0 0 24 24" fill="{{ki.chev.f}}" stroke="{{ki.chev.s}}" stroke-width="{{ki.chev.w}}" stroke-linecap="{{ki.chev.cap}}" stroke-linejoin="{{ki.chev.join}}" stroke-dasharray="{{ki.chev.dash}}" aria-hidden="true"><path d="{{ki.chev.d}}"></path></svg></b><span id="kh-sub">{{head.subText_}}<sc-if value="{{head.subOn}}" hint-placeholder-val="{{ true }}"><span class="on">{{head.subOn_}}</span></sc-if></span></button>
+            <div class="kh-hacts" id="kh-hacts"><sc-for list="{{head.acts}}" as="b" hint-placeholder-count="2"><button type="button" class="kh-ib" data-kh-act="{{b.act}}" data-tip="{{b.tip}}" aria-label="{{b.aria}}" aria-expanded="{{b.exp}}"><svg viewBox="0 0 24 24" fill="{{b.icon.f}}" stroke="{{b.icon.s}}" stroke-width="{{b.icon.w}}" stroke-linecap="{{b.icon.cap}}" stroke-linejoin="{{b.icon.join}}" stroke-dasharray="{{b.icon.dash}}" aria-hidden="true"><path d="{{b.icon.d}}"></path></svg></button></sc-for></div>
+          </div>
+          <div class="{{roster.cls}}" id="kh-roster"><div class="kh-roster-in" ref="{{rosterInRef}}" onScroll="{{rosterScroll}}">
+            <sc-if value="{{roster.hasReqs}}" hint-placeholder-val="{{ false }}"><div class="kh-rg"><div class="kh-rlbl">Requests<span class="kh-badge">{{roster.nReq_}}</span></div>
+              <sc-for list="{{roster.reqs}}" as="q" hint-placeholder-count="2"><div class="kh-req"><span class="kh-req-av">{{q.ini_}}</span><span class="kh-req-t"><b>{{q.email_}}</b><sc-if value="{{q.hasAgs}}" hint-placeholder-val="{{ false }}"><span class="kh-req-ags"><sc-for list="{{q.ags}}" as="m" hint-placeholder-count="2"><span class="kh-rep" data-tip="Reported, not verified"><img src="{{m.img}}" alt="">{{m.name_}}</span></sc-for><em>reported</em></span></sc-if></span><span class="kh-racts"><button type="button" class="kh-ib sm ok" data-kh-act="req-ok" data-i="{{q.i}}" data-tip="Approve" aria-label="Approve"><svg viewBox="0 0 24 24" fill="{{q.ok.f}}" stroke="{{q.ok.s}}" stroke-width="{{q.ok.w}}" stroke-linecap="{{q.ok.cap}}" stroke-linejoin="{{q.ok.join}}" stroke-dasharray="{{q.ok.dash}}" aria-hidden="true"><path d="{{q.ok.d}}"></path></svg></button><button type="button" class="kh-ib sm no" data-kh-act="req-no" data-i="{{q.i}}" data-tip="Decline" aria-label="Decline"><svg viewBox="0 0 24 24" fill="{{q.no.f}}" stroke="{{q.no.s}}" stroke-width="{{q.no.w}}" stroke-linecap="{{q.no.cap}}" stroke-linejoin="{{q.no.join}}" stroke-dasharray="{{q.no.dash}}" aria-hidden="true"><path d="{{q.no.d}}"></path></svg></button></span></div></sc-for>
+            </div></sc-if>
+            <sc-for list="{{roster.groups}}" as="g" hint-placeholder-count="3"><div class="kh-rg">
+              <sc-if value="{{g.confirm}}" hint-placeholder-val="{{ false }}"><div class="kh-confirm"><b>{{g.label_}}</b><button type="button" class="kh-btn danger" data-kh-act="rm-yes" data-id="{{g.k}}">Remove</button><button type="button" class="kh-ib sm" data-kh-act="rm-no" data-tip="Cancel" aria-label="Cancel"><svg viewBox="0 0 24 24" fill="{{g.xIc.f}}" stroke="{{g.xIc.s}}" stroke-width="{{g.xIc.w}}" stroke-linecap="{{g.xIc.cap}}" stroke-linejoin="{{g.xIc.join}}" stroke-dasharray="{{g.xIc.dash}}" aria-hidden="true"><path d="{{g.xIc.d}}"></path></svg></button></div></sc-if>
+              <sc-if value="{{g.normal}}" hint-placeholder-val="{{ true }}">
+                <div class="kh-rrow"><button type="button" class="kh-rh" data-kh-human="{{g.k}}"><sc-if value="{{g.av.as}}" hint-placeholder-val="{{ false }}"><span class="{{g.av.cls}}" style="{{g.av.style}}" data-kh-agent="{{g.av.ag}}" aria-label="{{g.av.aria}}"><img src="{{g.av.img}}" alt=""><span class="kh-own" style="{{g.av.ownStyle}}" title="{{g.av.ownTip}}">{{g.av.ini_}}</span><sc-if value="{{g.av.st}}" hint-placeholder-val="{{ false }}"><span class="{{g.av.st.cls}}" data-tip="{{g.av.st.tip}}"></span></sc-if></span></sc-if><sc-if value="{{g.av.hs}}" hint-placeholder-val="{{ false }}"><span class="{{g.av.cls}}" style="{{g.av.style}}" aria-label="{{g.av.aria}}">{{g.av.ini_}}</span></sc-if><sc-if value="{{g.av.tx}}" hint-placeholder-val="{{ false }}"><span class="{{g.av.cls}}">{{g.av.text_}}</span></sc-if><span><b>{{g.name_}}<sc-if value="{{g.crown}}" hint-placeholder-val="{{ false }}"><span class="kh-crw" data-tip="Admin" aria-label="Admin"><svg viewBox="0 0 24 24" fill="{{g.crownIc.f}}" stroke="{{g.crownIc.s}}" stroke-width="{{g.crownIc.w}}" stroke-linecap="{{g.crownIc.cap}}" stroke-linejoin="{{g.crownIc.join}}" stroke-dasharray="{{g.crownIc.dash}}" aria-hidden="true"><path d="{{g.crownIc.d}}"></path></svg></span></sc-if></b><em>{{g.role_}}</em></span><i>{{g.n_}}</i></button><span class="kh-racts"><sc-if value="{{g.addAgent}}" hint-placeholder-val="{{ false }}"><button type="button" class="kh-ib sm" data-kh-act="add-agent" data-tip="Add agent" aria-label="Add agent" aria-expanded="{{g.addExp}}"><svg viewBox="0 0 24 24" fill="{{g.agentIc.f}}" stroke="{{g.agentIc.s}}" stroke-width="{{g.agentIc.w}}" stroke-linecap="{{g.agentIc.cap}}" stroke-linejoin="{{g.agentIc.join}}" stroke-dasharray="{{g.agentIc.dash}}" aria-hidden="true"><path d="{{g.agentIc.d}}"></path></svg></button></sc-if><sc-if value="{{g.keb}}" hint-placeholder-val="{{ false }}"><button type="button" class="kh-ib sm kh-keb" data-kh-act="keb" data-kind="keb-human" data-id="{{g.k}}" data-tip="More" aria-label="More" aria-expanded="{{g.kebExp}}"><svg viewBox="0 0 24 24" fill="{{g.kebIc.f}}" stroke="{{g.kebIc.s}}" stroke-width="{{g.kebIc.w}}" stroke-linecap="{{g.kebIc.cap}}" stroke-linejoin="{{g.kebIc.join}}" stroke-dasharray="{{g.kebIc.dash}}" aria-hidden="true"><path d="{{g.kebIc.d}}"></path></svg></button></sc-if></span></div>
+                <sc-if value="{{g.hasAgents}}" hint-placeholder-val="{{ false }}"><div class="kh-ra"><sc-for list="{{g.agents}}" as="r" hint-placeholder-count="2"><div class="kh-rrow"><button type="button" class="kh-rai" data-kh-agent="{{r.id}}"><sc-if value="{{r.av.as}}" hint-placeholder-val="{{ false }}"><span class="{{r.av.cls}}" style="{{r.av.style}}" data-kh-agent="{{r.av.ag}}" aria-label="{{r.av.aria}}"><img src="{{r.av.img}}" alt=""><span class="kh-own" style="{{r.av.ownStyle}}" title="{{r.av.ownTip}}">{{r.av.ini_}}</span><sc-if value="{{r.av.st}}" hint-placeholder-val="{{ false }}"><span class="{{r.av.st.cls}}" data-tip="{{r.av.st.tip}}"></span></sc-if></span></sc-if><sc-if value="{{r.av.hs}}" hint-placeholder-val="{{ false }}"><span class="{{r.av.cls}}" style="{{r.av.style}}" aria-label="{{r.av.aria}}">{{r.av.ini_}}</span></sc-if><sc-if value="{{r.av.tx}}" hint-placeholder-val="{{ false }}"><span class="{{r.av.cls}}">{{r.av.text_}}</span></sc-if><span><b>{{r.short_}} <span class="kh-id" style="{{r.idStyle}}">{{r.num_}}</span></b><em>{{r.title_}}</em></span><span class="kh-rai-p"><span class="kh-d-bar"><i style="{{r.w}}"></i></span>{{r.pct_}}</span></button><span class="kh-racts">
+                  <sc-if value="{{r.mine}}" hint-placeholder-val="{{ false }}"><span class="kh-seg ic" role="radiogroup"><sc-for list="{{r.seg}}" as="s" hint-placeholder-count="3"><button type="button" role="radio" aria-checked="{{s.checked}}" class="{{s.on}}" data-kh-act="mode" data-v="{{s.v}}" data-id="{{r.id}}" data-tip="{{s.tip}}" aria-label="{{s.tip}}"><svg viewBox="0 0 24 24" fill="{{s.icon.f}}" stroke="{{s.icon.s}}" stroke-width="{{s.icon.w}}" stroke-linecap="{{s.icon.cap}}" stroke-linejoin="{{s.icon.join}}" stroke-dasharray="{{s.icon.dash}}" aria-hidden="true"><path d="{{s.icon.d}}"></path></svg></button></sc-for></span><button type="button" class="kh-ib sm kh-mode-btn" data-kh-act="mode-menu" data-id="{{r.id}}" data-tip="{{r.modeTip}}" aria-label="Mode" aria-expanded="{{r.modeExp}}"><svg viewBox="0 0 24 24" fill="{{r.modeIc.f}}" stroke="{{r.modeIc.s}}" stroke-width="{{r.modeIc.w}}" stroke-linecap="{{r.modeIc.cap}}" stroke-linejoin="{{r.modeIc.join}}" stroke-dasharray="{{r.modeIc.dash}}" aria-hidden="true"><path d="{{r.modeIc.d}}"></path></svg></button></sc-if>
+                  <sc-if value="{{r.ro}}" hint-placeholder-val="{{ false }}"><span class="kh-mode-ro" data-tip="{{r.modeTip}}" aria-label="{{r.modeTip}}"><svg viewBox="0 0 24 24" fill="{{r.modeIc.f}}" stroke="{{r.modeIc.s}}" stroke-width="{{r.modeIc.w}}" stroke-linecap="{{r.modeIc.cap}}" stroke-linejoin="{{r.modeIc.join}}" stroke-dasharray="{{r.modeIc.dash}}" aria-hidden="true"><path d="{{r.modeIc.d}}"></path></svg></span></sc-if>
+                  <sc-if value="{{r.keb}}" hint-placeholder-val="{{ false }}"><button type="button" class="kh-ib sm kh-keb" data-kh-act="keb" data-kind="keb-agent" data-id="{{r.id}}" data-tip="More" aria-label="More" aria-expanded="{{r.kebExp}}"><svg viewBox="0 0 24 24" fill="{{r.kebIc.f}}" stroke="{{r.kebIc.s}}" stroke-width="{{r.kebIc.w}}" stroke-linecap="{{r.kebIc.cap}}" stroke-linejoin="{{r.kebIc.join}}" stroke-dasharray="{{r.kebIc.dash}}" aria-hidden="true"><path d="{{r.kebIc.d}}"></path></svg></button></sc-if>
+                </span></div></sc-for></div></sc-if>
+              </sc-if>
+            </div></sc-for>
+          </div></div>
+          <div class="kh-thread" id="kh-thread" ref="{{threadRef}}" onClick="{{threadClick}}"><sc-for list="{{thread}}" as="m" hint-placeholder-count="0">
+            <sc-if value="{{m.ask}}" hint-placeholder-val="{{ false }}"><div class="kh-ask"><span class="kh-mchip"><img src="{{m.img}}" alt="">{{m.name_}}</span><b>Your agent?</b><button type="button" class="kh-ib sm ok" data-kh-act="ask-ok" data-tip="Yes" aria-label="Yes"><svg viewBox="0 0 24 24" fill="{{m.ok.f}}" stroke="{{m.ok.s}}" stroke-width="{{m.ok.w}}" stroke-linecap="{{m.ok.cap}}" stroke-linejoin="{{m.ok.join}}" stroke-dasharray="{{m.ok.dash}}" aria-hidden="true"><path d="{{m.ok.d}}"></path></svg></button><button type="button" class="kh-ib sm no" data-kh-act="ask-no" data-tip="No" aria-label="No"><svg viewBox="0 0 24 24" fill="{{m.no.f}}" stroke="{{m.no.s}}" stroke-width="{{m.no.w}}" stroke-linecap="{{m.no.cap}}" stroke-linejoin="{{m.no.join}}" stroke-dasharray="{{m.no.dash}}" aria-hidden="true"><path d="{{m.no.d}}"></path></svg></button></div></sc-if>
+            <sc-if value="{{m.empty}}" hint-placeholder-val="{{ false }}"><div class="kh-empty"><b>No messages yet</b><button type="button" class="kh-btn pri" data-kh-act="share" aria-expanded="false">Invite</button></div></sc-if>
+            <sc-if value="{{m.day}}" hint-placeholder-val="{{ false }}"><div class="kh-day"><b>{{m.d_}}</b>{{m.t_}}</div></sc-if>
+            <sc-if value="{{m.ev}}" hint-placeholder-val="{{ false }}"><button type="button" class="kh-ev" data-kh-agent="{{m.ref}}"><i></i>{{m.text_}}</button></sc-if>
+            <sc-if value="{{m.row}}" hint-placeholder-val="{{ false }}"><div class="{{m.cls}}" title="{{m.title}}"><sc-if value="{{m.av}}" hint-placeholder-val="{{ false }}"><sc-if value="{{m.av.ab}}" hint-placeholder-val="{{ false }}"><button type="button" class="{{m.av.cls}}" style="{{m.av.style}}" data-kh-agent="{{m.av.ag}}" aria-label="{{m.av.aria}}"><img src="{{m.av.img}}" alt=""><span class="kh-own" style="{{m.av.ownStyle}}" title="{{m.av.ownTip}}">{{m.av.ini_}}</span></button></sc-if><sc-if value="{{m.av.as}}" hint-placeholder-val="{{ false }}"><span class="{{m.av.cls}}" style="{{m.av.style}}" data-kh-agent="{{m.av.ag}}" aria-label="{{m.av.aria}}"><img src="{{m.av.img}}" alt=""><span class="kh-own" style="{{m.av.ownStyle}}" title="{{m.av.ownTip}}">{{m.av.ini_}}</span><sc-if value="{{m.av.st}}" hint-placeholder-val="{{ false }}"><span class="{{m.av.st.cls}}" data-tip="{{m.av.st.tip}}"></span></sc-if></span></sc-if><sc-if value="{{m.av.hb}}" hint-placeholder-val="{{ false }}"><button type="button" class="{{m.av.cls}}" style="{{m.av.style}}" data-kh-human="{{m.av.hu}}" aria-label="{{m.av.aria}}">{{m.av.ini_}}</button></sc-if><sc-if value="{{m.av.hs}}" hint-placeholder-val="{{ false }}"><span class="{{m.av.cls}}" style="{{m.av.style}}" aria-label="{{m.av.aria}}">{{m.av.ini_}}</span></sc-if><sc-if value="{{m.av.tx}}" hint-placeholder-val="{{ false }}"><span class="{{m.av.cls}}">{{m.av.text_}}</span></sc-if></sc-if><div class="kh-col"><sc-if value="{{m.name}}" hint-placeholder-val="{{ false }}"><button type="button" class="kh-name" style="{{m.name.style}}" data-kh-agent="{{m.name.ag}}" data-kh-human="{{m.name.hu}}"><b>{{m.name.b_}}</b><sc-if value="{{m.name.htag}}" hint-placeholder-val="{{ false }}"><span class="kh-htag">Human</span></sc-if><sc-if value="{{m.name.kid}}" hint-placeholder-val="{{ false }}"><span class="kh-id">{{m.name.kid_}}</span></sc-if><sc-if value="{{m.name.otag}}" hint-placeholder-val="{{ false }}"><span class="kh-otag" style="{{m.name.otag.style}}">{{m.name.otag.text_}}</span></sc-if>{{m.name.tail_}}</button></sc-if><div class="kh-b"><sc-for list="{{m.segs}}" as="sg" hint-placeholder-count="1"><sc-if value="{{sg.p}}" hint-placeholder-val="{{ true }}">{{sg.t_}}</sc-if><sc-if value="{{sg.code}}" hint-placeholder-val="{{ false }}"><code>{{sg.t_}}</code></sc-if><sc-if value="{{sg.men}}" hint-placeholder-val="{{ false }}"><span class="{{sg.cls}}" style="{{sg.style}}" data-kh-agent="{{sg.ag}}" data-kh-human="{{sg.hu}}">{{sg.t_}}</span></sc-if></sc-for><sc-if value="{{m.react}}" hint-placeholder-val="{{ false }}"><span class="kh-react">{{m.react_}}</span></sc-if></div></div><sc-if value="{{m.failed}}" hint-placeholder-val="{{ false }}"><button type="button" class="kh-ib sm kh-retry" data-kh-act="retry" data-i="{{m.i}}" data-tip="Retry" aria-label="Retry"><svg viewBox="0 0 24 24" fill="{{m.retryIc.f}}" stroke="{{m.retryIc.s}}" stroke-width="{{m.retryIc.w}}" stroke-linecap="{{m.retryIc.cap}}" stroke-linejoin="{{m.retryIc.join}}" stroke-dasharray="{{m.retryIc.dash}}" aria-hidden="true"><path d="{{m.retryIc.d}}"></path></svg></button></sc-if></div></sc-if>
+            <sc-if value="{{m.rcpt}}" hint-placeholder-val="{{ false }}"><div class="{{m.cls}}"><sc-if value="{{m.fail}}" hint-placeholder-val="{{ false }}">Not sent</sc-if><sc-if value="{{m.read}}" hint-placeholder-val="{{ false }}"><b>Read</b>{{m.at_}}</sc-if><sc-if value="{{m.delivered}}" hint-placeholder-val="{{ false }}">Delivered</sc-if></div></sc-if>
+            <sc-if value="{{m.typing}}" hint-placeholder-val="{{ false }}"><div class="{{m.cls}}"><sc-if value="{{m.av.ab}}" hint-placeholder-val="{{ false }}"><button type="button" class="{{m.av.cls}}" style="{{m.av.style}}" data-kh-agent="{{m.av.ag}}" aria-label="{{m.av.aria}}"><img src="{{m.av.img}}" alt=""><span class="kh-own" style="{{m.av.ownStyle}}" title="{{m.av.ownTip}}">{{m.av.ini_}}</span></button></sc-if><sc-if value="{{m.av.as}}" hint-placeholder-val="{{ false }}"><span class="{{m.av.cls}}" style="{{m.av.style}}" data-kh-agent="{{m.av.ag}}" aria-label="{{m.av.aria}}"><img src="{{m.av.img}}" alt=""><span class="kh-own" style="{{m.av.ownStyle}}" title="{{m.av.ownTip}}">{{m.av.ini_}}</span><sc-if value="{{m.av.st}}" hint-placeholder-val="{{ false }}"><span class="{{m.av.st.cls}}" data-tip="{{m.av.st.tip}}"></span></sc-if></span></sc-if><sc-if value="{{m.av.hb}}" hint-placeholder-val="{{ false }}"><button type="button" class="{{m.av.cls}}" style="{{m.av.style}}" data-kh-human="{{m.av.hu}}" aria-label="{{m.av.aria}}">{{m.av.ini_}}</button></sc-if><sc-if value="{{m.av.hs}}" hint-placeholder-val="{{ false }}"><span class="{{m.av.cls}}" style="{{m.av.style}}" aria-label="{{m.av.aria}}">{{m.av.ini_}}</span></sc-if><sc-if value="{{m.av.tx}}" hint-placeholder-val="{{ false }}"><span class="{{m.av.cls}}">{{m.av.text_}}</span></sc-if><div class="kh-col"><button type="button" class="kh-name" style="{{m.name.style}}" data-kh-agent="{{m.name.ag}}" data-kh-human="{{m.name.hu}}"><b>{{m.name.b_}}</b><sc-if value="{{m.name.htag}}" hint-placeholder-val="{{ false }}"><span class="kh-htag">Human</span></sc-if><sc-if value="{{m.name.kid}}" hint-placeholder-val="{{ false }}"><span class="kh-id">{{m.name.kid_}}</span></sc-if><sc-if value="{{m.name.otag}}" hint-placeholder-val="{{ false }}"><span class="kh-otag" style="{{m.name.otag.style}}">{{m.name.otag.text_}}</span></sc-if>{{m.name.tail_}}</button><div class="kh-b kh-typing"><i></i><i></i><i></i></div></div></div></sc-if>
+          </sc-for></div>
+          <div class="kh-state" id="kh-state" hidden="{{stateHidden}}"><sc-if value="{{state}}" hint-placeholder-val="{{ false }}"><div class="kh-state-c"><sc-if value="{{state.pending}}" hint-placeholder-val="{{ false }}"><span class="kh-spin"></span><b>Waiting for approval</b></sc-if><sc-if value="{{state.icon}}" hint-placeholder-val="{{ false }}"><svg viewBox="0 0 24 24" fill="{{state.icon.f}}" stroke="{{state.icon.s}}" stroke-width="{{state.icon.w}}" stroke-linecap="{{state.icon.cap}}" stroke-linejoin="{{state.icon.join}}" stroke-dasharray="{{state.icon.dash}}" aria-hidden="true"><path d="{{state.icon.d}}"></path></svg><b>{{state.label_}}</b><button type="button" class="kh-btn" data-kh-act="back">Back</button></sc-if></div></sc-if></div>
+          <div class="{{toastCls}}" id="kh-toast" role="status"><svg viewBox="0 0 24 24" fill="{{checkIc.f}}" stroke="{{checkIc.s}}" stroke-width="{{checkIc.w}}" stroke-linecap="{{checkIc.cap}}" stroke-linejoin="{{checkIc.join}}" stroke-dasharray="{{checkIc.dash}}" aria-hidden="true"><path d="{{checkIc.d}}"></path></svg>{{toastText_}}</div>
+          <div class="{{to.cls}}" id="kh-to">
+            <sc-if value="{{to.flat}}" hint-placeholder-val="{{ true }}"><div class="kh-to-flat"><sc-for list="{{to.chips}}" as="ch" hint-placeholder-count="3"><sc-if value="{{ch.me}}" hint-placeholder-val="{{ false }}"><span class="kh-chip kh-chip-h kh-chip-me" style="{{ch.style}}"><i>{{ch.ini_}}</i>You</span></sc-if><sc-if value="{{ch.h}}" hint-placeholder-val="{{ false }}"><button type="button" class="kh-chip kh-chip-h" style="{{ch.style}}" data-kh-mention="{{ch.k}}"><i>{{ch.ini_}}</i>{{ch.name_}}</button></sc-if><sc-if value="{{ch.a}}" hint-placeholder-val="{{ false }}"><button type="button" class="kh-chip kh-chip-a" style="{{ch.style}}" data-kh-mention="{{ch.k}}" title="{{ch.tip}}"><img src="{{ch.img}}" alt="">{{ch.name_}}<i>{{ch.ini_}}</i></button></sc-if></sc-for><sc-if value="{{to.tog}}" hint-placeholder-val="{{ false }}"><button type="button" class="kh-to-tog" id="kh-to-tog" aria-expanded="{{to.tog.exp}}" onClick="{{togClick}}">{{to.tog.label_}}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m6 15 6-6 6 6"></path></svg></button></sc-if></div></sc-if>
+            <sc-if value="{{to.grid}}" hint-placeholder-val="{{ false }}"><div class="kh-to-grid"><sc-for list="{{to.rows}}" as="row" hint-placeholder-count="2"><div class="kh-to-h"><sc-if value="{{row.h.me}}" hint-placeholder-val="{{ false }}"><span class="kh-chip kh-chip-h kh-chip-me" style="{{row.h.style}}"><i>{{row.h.ini_}}</i>You</span></sc-if><sc-if value="{{row.h.h}}" hint-placeholder-val="{{ false }}"><button type="button" class="kh-chip kh-chip-h" style="{{row.h.style}}" data-kh-mention="{{row.h.k}}"><i>{{row.h.ini_}}</i>{{row.h.name_}}</button></sc-if><sc-if value="{{row.h.a}}" hint-placeholder-val="{{ false }}"><button type="button" class="kh-chip kh-chip-a" style="{{row.h.style}}" data-kh-mention="{{row.h.k}}" title="{{row.h.tip}}"><img src="{{row.h.img}}" alt="">{{row.h.name_}}<i>{{row.h.ini_}}</i></button></sc-if></div><div class="kh-to-ags"><sc-for list="{{row.ags}}" as="ch" hint-placeholder-count="2"><sc-if value="{{ch.me}}" hint-placeholder-val="{{ false }}"><span class="kh-chip kh-chip-h kh-chip-me" style="{{ch.style}}"><i>{{ch.ini_}}</i>You</span></sc-if><sc-if value="{{ch.h}}" hint-placeholder-val="{{ false }}"><button type="button" class="kh-chip kh-chip-h" style="{{ch.style}}" data-kh-mention="{{ch.k}}"><i>{{ch.ini_}}</i>{{ch.name_}}</button></sc-if><sc-if value="{{ch.a}}" hint-placeholder-val="{{ false }}"><button type="button" class="kh-chip kh-chip-a" style="{{ch.style}}" data-kh-mention="{{ch.k}}" title="{{ch.tip}}"><img src="{{ch.img}}" alt="">{{ch.name_}}<i>{{ch.ini_}}</i></button></sc-if></sc-for></div></sc-for></div><div class="kh-to-foot"><span>Mention a human or agent</span><button type="button" class="kh-to-tog" id="kh-to-tog" aria-expanded="{{to.tog.exp}}" onClick="{{togClick}}">{{to.tog.label_}}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m6 15 6-6 6 6"></path></svg></button></div></sc-if>
+          </div>
+          <form class="kh-comp" id="kh-form" onSubmit="{{submit}}">
+            <textarea class="kh-input" id="kh-input" rows="1" placeholder="Message the Khala" ref="{{inputRef}}" onInput="{{inputSync}}" onKeyDown="{{inputKey}}"></textarea>
+            <button class="kh-send" id="kh-send" type="submit" disabled="{{sendOff}}" aria-label="Send"><svg viewBox="0 0 24 24" fill="{{ki.send.f}}" stroke="{{ki.send.s}}" stroke-width="{{ki.send.w}}" stroke-linecap="{{ki.send.cap}}" stroke-linejoin="{{ki.send.join}}" stroke-dasharray="{{ki.send.dash}}" aria-hidden="true"><path d="{{ki.send.d}}"></path></svg></button>
+          </form>
+        </div>
+        <aside class="kh-detail" id="kh-detail"><sc-if value="{{hasDet}}" hint-placeholder-val="{{ false }}"><div class="kh-d-in">
+          <div class="kh-d-top"><span class="kh-d-lbl">{{det.lbl_}}</span><button type="button" class="kh-d-x" id="kh-d-x" aria-label="Close" onClick="{{closeDet}}">×</button></div>
+          <sc-if value="{{det.human}}" hint-placeholder-val="{{ false }}">
+            <div class="kh-d-hero"><sc-if value="{{det.heroAv.ab}}" hint-placeholder-val="{{ false }}"><button type="button" class="{{det.heroAv.cls}}" style="{{det.heroAv.style}}" data-kh-agent="{{det.heroAv.ag}}" aria-label="{{det.heroAv.aria}}"><img src="{{det.heroAv.img}}" alt=""><span class="kh-own" style="{{det.heroAv.ownStyle}}" title="{{det.heroAv.ownTip}}">{{det.heroAv.ini_}}</span></button></sc-if><sc-if value="{{det.heroAv.as}}" hint-placeholder-val="{{ false }}"><span class="{{det.heroAv.cls}}" style="{{det.heroAv.style}}" data-kh-agent="{{det.heroAv.ag}}" aria-label="{{det.heroAv.aria}}"><img src="{{det.heroAv.img}}" alt=""><span class="kh-own" style="{{det.heroAv.ownStyle}}" title="{{det.heroAv.ownTip}}">{{det.heroAv.ini_}}</span><sc-if value="{{det.heroAv.st}}" hint-placeholder-val="{{ false }}"><span class="{{det.heroAv.st.cls}}" data-tip="{{det.heroAv.st.tip}}"></span></sc-if></span></sc-if><sc-if value="{{det.heroAv.hb}}" hint-placeholder-val="{{ false }}"><button type="button" class="{{det.heroAv.cls}}" style="{{det.heroAv.style}}" data-kh-human="{{det.heroAv.hu}}" aria-label="{{det.heroAv.aria}}">{{det.heroAv.ini_}}</button></sc-if><sc-if value="{{det.heroAv.hs}}" hint-placeholder-val="{{ false }}"><span class="{{det.heroAv.cls}}" style="{{det.heroAv.style}}" aria-label="{{det.heroAv.aria}}">{{det.heroAv.ini_}}</span></sc-if><sc-if value="{{det.heroAv.tx}}" hint-placeholder-val="{{ false }}"><span class="{{det.heroAv.cls}}">{{det.heroAv.text_}}</span></sc-if><b>{{det.full_}}</b><span>{{det.sub_}}</span></div>
+            <div class="kh-d-sec"><span class="kh-d-lbl">{{det.agLbl_}}</span><div class="kh-d-agents"><sc-for list="{{det.owned}}" as="o" hint-placeholder-count="2"><div role="button" tabindex="0" class="kh-d-agent" data-kh-agent="{{o.id}}"><sc-if value="{{o.av.ab}}" hint-placeholder-val="{{ false }}"><button type="button" class="{{o.av.cls}}" style="{{o.av.style}}" data-kh-agent="{{o.av.ag}}" aria-label="{{o.av.aria}}"><img src="{{o.av.img}}" alt=""><span class="kh-own" style="{{o.av.ownStyle}}" title="{{o.av.ownTip}}">{{o.av.ini_}}</span></button></sc-if><sc-if value="{{o.av.as}}" hint-placeholder-val="{{ false }}"><span class="{{o.av.cls}}" style="{{o.av.style}}" data-kh-agent="{{o.av.ag}}" aria-label="{{o.av.aria}}"><img src="{{o.av.img}}" alt=""><span class="kh-own" style="{{o.av.ownStyle}}" title="{{o.av.ownTip}}">{{o.av.ini_}}</span><sc-if value="{{o.av.st}}" hint-placeholder-val="{{ false }}"><span class="{{o.av.st.cls}}" data-tip="{{o.av.st.tip}}"></span></sc-if></span></sc-if><sc-if value="{{o.av.hb}}" hint-placeholder-val="{{ false }}"><button type="button" class="{{o.av.cls}}" style="{{o.av.style}}" data-kh-human="{{o.av.hu}}" aria-label="{{o.av.aria}}">{{o.av.ini_}}</button></sc-if><sc-if value="{{o.av.hs}}" hint-placeholder-val="{{ false }}"><span class="{{o.av.cls}}" style="{{o.av.style}}" aria-label="{{o.av.aria}}">{{o.av.ini_}}</span></sc-if><sc-if value="{{o.av.tx}}" hint-placeholder-val="{{ false }}"><span class="{{o.av.cls}}">{{o.av.text_}}</span></sc-if><span><b>{{o.short_}} <span class="kh-id" style="{{o.idStyle}}">{{o.num_}}</span></b><em>{{o.title_}}</em></span><i>{{o.pct_}}</i></div></sc-for></div></div>
+            <sc-if value="{{det.hasSaid}}" hint-placeholder-val="{{ false }}"><div class="kh-d-sec"><span class="kh-d-lbl">Recent in Khala</span><div class="kh-d-log"><sc-for list="{{det.said}}" as="sd" hint-placeholder-count="1"><div><time>{{sd.t_}}</time><span><sc-for list="{{sd.segs}}" as="sg" hint-placeholder-count="1"><sc-if value="{{sg.p}}" hint-placeholder-val="{{ true }}">{{sg.t_}}</sc-if><sc-if value="{{sg.code}}" hint-placeholder-val="{{ false }}"><code>{{sg.t_}}</code></sc-if><sc-if value="{{sg.men}}" hint-placeholder-val="{{ false }}"><span class="{{sg.cls}}" style="{{sg.style}}" data-kh-agent="{{sg.ag}}" data-kh-human="{{sg.hu}}">{{sg.t_}}</span></sc-if></sc-for></span></div></sc-for></div></div></sc-if>
+            <sc-if value="{{det.mentionBtn}}" hint-placeholder-val="{{ false }}"><div class="kh-d-act"><button type="button" class="pri" id="kh-d-mention" onClick="{{mention}}">{{det.mentionLabel_}}</button></div></sc-if>
+          </sc-if>
+          <sc-if value="{{det.agent}}" hint-placeholder-val="{{ false }}">
+            <div class="kh-d-hero"><sc-if value="{{det.heroAv.ab}}" hint-placeholder-val="{{ false }}"><button type="button" class="{{det.heroAv.cls}}" style="{{det.heroAv.style}}" data-kh-agent="{{det.heroAv.ag}}" aria-label="{{det.heroAv.aria}}"><img src="{{det.heroAv.img}}" alt=""><span class="kh-own" style="{{det.heroAv.ownStyle}}" title="{{det.heroAv.ownTip}}">{{det.heroAv.ini_}}</span></button></sc-if><sc-if value="{{det.heroAv.as}}" hint-placeholder-val="{{ false }}"><span class="{{det.heroAv.cls}}" style="{{det.heroAv.style}}" data-kh-agent="{{det.heroAv.ag}}" aria-label="{{det.heroAv.aria}}"><img src="{{det.heroAv.img}}" alt=""><span class="kh-own" style="{{det.heroAv.ownStyle}}" title="{{det.heroAv.ownTip}}">{{det.heroAv.ini_}}</span><sc-if value="{{det.heroAv.st}}" hint-placeholder-val="{{ false }}"><span class="{{det.heroAv.st.cls}}" data-tip="{{det.heroAv.st.tip}}"></span></sc-if></span></sc-if><sc-if value="{{det.heroAv.hb}}" hint-placeholder-val="{{ false }}"><button type="button" class="{{det.heroAv.cls}}" style="{{det.heroAv.style}}" data-kh-human="{{det.heroAv.hu}}" aria-label="{{det.heroAv.aria}}">{{det.heroAv.ini_}}</button></sc-if><sc-if value="{{det.heroAv.hs}}" hint-placeholder-val="{{ false }}"><span class="{{det.heroAv.cls}}" style="{{det.heroAv.style}}" aria-label="{{det.heroAv.aria}}">{{det.heroAv.ini_}}</span></sc-if><sc-if value="{{det.heroAv.tx}}" hint-placeholder-val="{{ false }}"><span class="{{det.heroAv.cls}}">{{det.heroAv.text_}}</span></sc-if><b>{{det.short_}} <span class="kh-id" style="{{det.idStyle}}">{{det.num_}}</span></b><span>{{det.sub_}}</span><button type="button" class="kh-d-owner" data-kh-human="{{det.ownerK}}" style="{{det.ownerStyle}}"><i>{{det.ownerIni_}}</i><span>Running on <b>{{det.host_}}</b>{{det.ownerName_}}</span></button></div>
+            <div class="kh-d-sec"><span class="kh-d-lbl">{{det.workLbl_}}</span><p><b>{{det.title_}}</b></p><p style="color: var(--muted)">{{det.latest_}}</p><div class="kh-d-bar"><i style="{{det.w}}"></i></div></div>
+            <div class="kh-d-sec"><dl class="kh-d-kv"><sc-for list="{{det.kv}}" as="kv" hint-placeholder-count="5"><dt>{{kv.k_}}</dt><dd>{{kv.v_}}</dd></sc-for></dl></div>
+            <sc-if value="{{det.hasSaid}}" hint-placeholder-val="{{ false }}"><div class="kh-d-sec"><span class="kh-d-lbl">Recent in Khala</span><div class="kh-d-log"><sc-for list="{{det.said}}" as="sd" hint-placeholder-count="1"><div><time>{{sd.t_}}</time><span><sc-for list="{{sd.segs}}" as="sg" hint-placeholder-count="1"><sc-if value="{{sg.p}}" hint-placeholder-val="{{ true }}">{{sg.t_}}</sc-if><sc-if value="{{sg.code}}" hint-placeholder-val="{{ false }}"><code>{{sg.t_}}</code></sc-if><sc-if value="{{sg.men}}" hint-placeholder-val="{{ false }}"><span class="{{sg.cls}}" style="{{sg.style}}" data-kh-agent="{{sg.ag}}" data-kh-human="{{sg.hu}}">{{sg.t_}}</span></sc-if></sc-for></span></div></sc-for></div></div></sc-if>
+            <div class="kh-d-act"><button type="button" id="kh-d-mention" onClick="{{mention}}">@ Mention</button><button type="button" class="pri" id="kh-d-open" onClick="{{openTicket}}">Open ticket</button></div>
+          </sc-if>
+        </div></sc-if></aside>
+        <div class="{{pop.cls}}" id="kh-pop" hidden="{{popHidden}}" ref="{{popRef}}" style="{{pop.style}}" onKeyDown="{{popKey}}" onInput="{{popInput}}"><sc-if value="{{pop}}" hint-placeholder-val="{{ false }}">
+          <sc-if value="{{pop.isNew}}" hint-placeholder-val="{{ false }}"><div class="kh-pop-h">New channel</div><input class="kh-txt" id="kh-new-name" placeholder="Name (optional)" maxlength="60" autocomplete="off"><button type="button" class="kh-btn pri" data-kh-act="create">Create</button><div class="kh-or">or</div><div class="kh-oneliner"><code>Open a channel using Khala</code><button type="button" class="kh-ib sm" data-kh-act="copy-oneliner" data-tip="Copy for agent" aria-label="Copy"><svg viewBox="0 0 24 24" fill="{{pop.copyIc.f}}" stroke="{{pop.copyIc.s}}" stroke-width="{{pop.copyIc.w}}" stroke-linecap="{{pop.copyIc.cap}}" stroke-linejoin="{{pop.copyIc.join}}" stroke-dasharray="{{pop.copyIc.dash}}" aria-hidden="true"><path d="{{pop.copyIc.d}}"></path></svg></button></div></sc-if>
+          <sc-if value="{{pop.isInv}}" hint-placeholder-val="{{ false }}"><div class="kh-pop-h">Invite</div>
+            <div class="kh-f"><span>Type</span><span class="{{pop.type.cls}}" role="radiogroup"><sc-for list="{{pop.type.opts}}" as="o" hint-placeholder-count="2"><button type="button" role="radio" aria-checked="{{o.checked}}" class="{{o.on}}" data-kh-act="{{o.act}}" data-v="{{o.v}}" disabled="{{o.dis}}">{{o.l_}}</button></sc-for></span></div>
+            <sc-if value="{{pop.open}}" hint-placeholder-val="{{ false }}"><div class="kh-f"><span>Approve joins</span><button type="button" class="kh-sw" role="switch" aria-checked="{{pop.approve}}" data-kh-act="inv-approve" aria-label="Approve joins"></button></div></sc-if>
+            <div class="kh-f"><sc-if value="{{pop.lock}}" hint-placeholder-val="{{ false }}"><span class="kh-lk" data-tip="Channel default">History<svg viewBox="0 0 24 24" fill="{{pop.lockIc.f}}" stroke="{{pop.lockIc.s}}" stroke-width="{{pop.lockIc.w}}" stroke-linecap="{{pop.lockIc.cap}}" stroke-linejoin="{{pop.lockIc.join}}" stroke-dasharray="{{pop.lockIc.dash}}" aria-hidden="true"><path d="{{pop.lockIc.d}}"></path></svg></span></sc-if><sc-if value="{{pop.unlocked}}" hint-placeholder-val="{{ true }}"><span>History</span></sc-if><span class="{{pop.hist.cls}}" role="radiogroup"><sc-for list="{{pop.hist.opts}}" as="o" hint-placeholder-count="2"><button type="button" role="radio" aria-checked="{{o.checked}}" class="{{o.on}}" data-kh-act="{{o.act}}" data-v="{{o.v}}" disabled="{{o.dis}}">{{o.l_}}</button></sc-for></span></div>
+            <div class="kh-link"><code>{{pop.link_}}</code><button type="button" class="kh-ib sm" data-kh-act="copy-invite" data-tip="Copy link" aria-label="Copy link"><svg viewBox="0 0 24 24" fill="{{pop.copyIc.f}}" stroke="{{pop.copyIc.s}}" stroke-width="{{pop.copyIc.w}}" stroke-linecap="{{pop.copyIc.cap}}" stroke-linejoin="{{pop.copyIc.join}}" stroke-dasharray="{{pop.copyIc.dash}}" aria-hidden="true"><path d="{{pop.copyIc.d}}"></path></svg></button></div></sc-if>
+          <sc-if value="{{pop.isSet}}" hint-placeholder-val="{{ false }}"><div class="kh-pop-h">Channel</div>
+            <div class="kh-f col"><span>History default</span><span class="{{pop.shist.cls}}" role="radiogroup"><sc-for list="{{pop.shist.opts}}" as="o" hint-placeholder-count="2"><button type="button" role="radio" aria-checked="{{o.checked}}" class="{{o.on}}" data-kh-act="{{o.act}}" data-v="{{o.v}}" disabled="{{o.dis}}">{{o.l_}}</button></sc-for></span></div>
+            <div class="kh-f"><span>Member invites</span><span class="{{pop.sinv.cls}}" role="radiogroup"><sc-for list="{{pop.sinv.opts}}" as="o" hint-placeholder-count="2"><button type="button" role="radio" aria-checked="{{o.checked}}" class="{{o.on}}" data-kh-act="{{o.act}}" data-v="{{o.v}}" disabled="{{o.dis}}">{{o.l_}}</button></sc-for></span></div>
+            <div class="kh-sep"></div>
+            <sc-if value="{{pop.delAsk}}" hint-placeholder-val="{{ false }}"><div class="kh-row2"><input class="kh-txt" id="kh-del-name" placeholder="{{pop.ph}}" autocomplete="off" aria-label="Type channel name"><button type="button" class="kh-btn danger" data-kh-act="del-go" disabled="{{pop.delDis}}">Delete</button></div></sc-if>
+            <sc-if value="{{pop.noDelAsk}}" hint-placeholder-val="{{ true }}"><button type="button" class="kh-tbtn" data-kh-act="del-ask">Delete channel</button></sc-if></sc-if>
+          <sc-if value="{{pop.isLeave}}" hint-placeholder-val="{{ false }}"><button type="button" class="kh-mi danger" data-kh-act="leave"><svg viewBox="0 0 24 24" fill="{{pop.leaveIc.f}}" stroke="{{pop.leaveIc.s}}" stroke-width="{{pop.leaveIc.w}}" stroke-linecap="{{pop.leaveIc.cap}}" stroke-linejoin="{{pop.leaveIc.join}}" stroke-dasharray="{{pop.leaveIc.dash}}" aria-hidden="true"><path d="{{pop.leaveIc.d}}"></path></svg>Leave</button></sc-if>
+          <sc-if value="{{pop.isKebA}}" hint-placeholder-val="{{ false }}"><button type="button" class="kh-mi danger" data-kh-act="rm-agent" data-id="{{pop.id}}"><svg viewBox="0 0 24 24" fill="{{pop.xIc.f}}" stroke="{{pop.xIc.s}}" stroke-width="{{pop.xIc.w}}" stroke-linecap="{{pop.xIc.cap}}" stroke-linejoin="{{pop.xIc.join}}" stroke-dasharray="{{pop.xIc.dash}}" aria-hidden="true"><path d="{{pop.xIc.d}}"></path></svg>Remove agent</button></sc-if>
+          <sc-if value="{{pop.isKebH}}" hint-placeholder-val="{{ false }}"><button type="button" class="kh-mi danger" data-kh-act="rm-ask" data-id="{{pop.id}}"><svg viewBox="0 0 24 24" fill="{{pop.userxIc.f}}" stroke="{{pop.userxIc.s}}" stroke-width="{{pop.userxIc.w}}" stroke-linecap="{{pop.userxIc.cap}}" stroke-linejoin="{{pop.userxIc.join}}" stroke-dasharray="{{pop.userxIc.dash}}" aria-hidden="true"><path d="{{pop.userxIc.d}}"></path></svg>Remove</button></sc-if>
+          <sc-if value="{{pop.isMode}}" hint-placeholder-val="{{ false }}"><sc-for list="{{pop.modes}}" as="md" hint-placeholder-count="3"><button type="button" class="{{md.cls}}" data-kh-act="mode" data-v="{{md.v}}" data-id="{{pop.id}}"><svg viewBox="0 0 24 24" fill="{{md.icon.f}}" stroke="{{md.icon.s}}" stroke-width="{{md.icon.w}}" stroke-linecap="{{md.icon.cap}}" stroke-linejoin="{{md.icon.join}}" stroke-dasharray="{{md.icon.dash}}" aria-hidden="true"><path d="{{md.icon.d}}"></path></svg>{{md.l_}}<em>{{md.s_}}</em></button></sc-for></sc-if>
+          <sc-if value="{{pop.isAdd}}" hint-placeholder-val="{{ false }}"><div class="kh-pop-h">Add agent</div><button type="button" class="kh-btn pri kh-btn-ic" data-kh-act="copy-agent"><svg viewBox="0 0 24 24" fill="{{pop.copyIc.f}}" stroke="{{pop.copyIc.s}}" stroke-width="{{pop.copyIc.w}}" stroke-linecap="{{pop.copyIc.cap}}" stroke-linejoin="{{pop.copyIc.join}}" stroke-dasharray="{{pop.copyIc.dash}}" aria-hidden="true"><path d="{{pop.copyIc.d}}"></path></svg>Copy link</button><span class="kh-hint">paste into your agent</span></sc-if>
+        </sc-if></div>
+        <div class="kh-fin" id="kh-fin" hidden="{{noFin}}"><sc-if value="{{fin}}" hint-placeholder-val="{{ false }}"><button type="button" class="kh-ib kh-fin-x" data-kh-act="fin-x" data-tip="Close" aria-label="Close"><svg viewBox="0 0 24 24" fill="{{xIc.f}}" stroke="{{xIc.s}}" stroke-width="{{xIc.w}}" stroke-linecap="{{xIc.cap}}" stroke-linejoin="{{xIc.join}}" stroke-dasharray="{{xIc.dash}}" aria-hidden="true"><path d="{{xIc.d}}"></path></svg></button><div class="kh-fin-c"><span class="kh-fin-eb">Khala</span><span class="kh-mchip"><img src="/_blob/e6153c4e9fcbc8d6fb6ff3284ea58166" alt="">Claude</span><div class="kh-fin-n">Release retro</div><span class="kh-fin-adm"><svg viewBox="0 0 24 24" fill="{{crownIc.f}}" stroke="{{crownIc.s}}" stroke-width="{{crownIc.w}}" stroke-linecap="{{crownIc.cap}}" stroke-linejoin="{{crownIc.join}}" stroke-dasharray="{{crownIc.dash}}" aria-hidden="true"><path d="{{crownIc.d}}"></path></svg>Admin</span><button type="button" class="kh-btn pri" data-kh-act="fin-in">Sign in with Google</button></div></sc-if></div>
+      </section>
+    </div>
+</section>
+  </div>
+</div>
+
+<!-- conversation drawer -->
+<div class="{{cvCls}}" id="conv-backdrop" onClick="{{cvBack}}">
+  <aside class="conv-drawer" id="conv-drawer" role="dialog" aria-modal="true" aria-label="Agent conversation">
+    <header class="conv-head" id="conv-head"><sc-if value="{{cv}}" hint-placeholder-val="{{ false }}">
+      <button class="conv-close" id="conv-close" type="button" aria-label="Close" onClick="{{cvClose}}"><svg viewBox="0 0 24 24" fill="{{ki.x.f}}" stroke="{{ki.x.s}}" stroke-width="{{ki.x.w}}" stroke-linecap="{{ki.x.cap}}" stroke-linejoin="{{ki.x.join}}" stroke-dasharray="{{ki.x.dash}}" aria-hidden="true"><path d="{{ki.x.d}}"></path></svg></button>
+      <div class="conv-title-row"><span class="conv-emoji" title="{{cv.label}}">{{cv.emoji_}}</span><span class="conv-num num">{{cv.num_}}</span><span class="{{cv.mcls}}">{{cv.model_}}</span></div>
+      <h3 class="conv-title">{{cv.title_}}</h3>
+      <div class="conv-meta"><span class="{{cv.tone}}"><span class="cdot"></span>{{cv.label_}}</span><span class="chip age"><svg viewBox="0 0 24 24" fill="{{ki.clock.f}}" stroke="{{ki.clock.s}}" stroke-width="{{ki.clock.w}}" stroke-linecap="{{ki.clock.cap}}" stroke-linejoin="{{ki.clock.join}}" stroke-dasharray="{{ki.clock.dash}}" aria-hidden="true"><path d="{{ki.clock.d}}"></path></svg>{{cv.runtime_}}</span><sc-if value="{{cv.remote}}" hint-placeholder-val="{{ false }}"><a class="conv-remote" href="https://claude.ai/chat" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" fill="{{ki.ext.f}}" stroke="{{ki.ext.s}}" stroke-width="{{ki.ext.w}}" stroke-linecap="{{ki.ext.cap}}" stroke-linejoin="{{ki.ext.join}}" stroke-dasharray="{{ki.ext.dash}}" aria-hidden="true"><path d="{{ki.ext.d}}"></path></svg> Open live conversation</a></sc-if><sc-if value="{{cv.remoteOff}}" hint-placeholder-val="{{ false }}"><span class="chip">Remote control off</span></sc-if></div>
+    </sc-if></header>
+    <div class="conv-body" id="conv-body"><sc-if value="{{cv}}" hint-placeholder-val="{{ false }}"><sc-for list="{{cv.msgs}}" as="cm" hint-placeholder-count="2"><div class="{{cm.cls}}"><sc-if value="{{cm.tool}}" hint-placeholder-val="{{ false }}"><span class="cm-role"><svg viewBox="0 0 24 24" fill="{{ki.commit.f}}" stroke="{{ki.commit.s}}" stroke-width="{{ki.commit.w}}" stroke-linecap="{{ki.commit.cap}}" stroke-linejoin="{{ki.commit.join}}" stroke-dasharray="{{ki.commit.dash}}" aria-hidden="true"><path d="{{ki.commit.d}}"></path></svg> tool call</span><code class="mono">{{cm.text_}}</code></sc-if><sc-if value="{{cm.sys}}" hint-placeholder-val="{{ false }}"><span class="cm-sys-text">{{cm.text_}}</span></sc-if><sc-if value="{{cm.plain}}" hint-placeholder-val="{{ true }}"><span class="cm-role">{{cm.role_}}</span><p>{{cm.text_}}</p></sc-if></div></sc-for></sc-if></div>
+    <footer class="conv-foot"><span class="conv-ro">Read-only mirror · you're viewing this conversation, not participating.</span></footer>
+  </aside>
+</div>
+
+<!-- ticket context modal -->
+<div class="{{tkCls}}" id="tk-backdrop" onClick="{{tkBack}}">
+  <div class="tk-modal" id="tk-modal" role="dialog" aria-modal="true" aria-label="Ticket context" onClick="{{tkClick}}">
+    <header class="tk-head" id="tk-head"><sc-if value="{{tk}}" hint-placeholder-val="{{ false }}">
+      <button class="tk-close" id="tk-close" type="button" aria-label="Close" onClick="{{tkClose}}"><svg viewBox="0 0 24 24" fill="{{ki.x.f}}" stroke="{{ki.x.s}}" stroke-width="{{ki.x.w}}" stroke-linecap="{{ki.x.cap}}" stroke-linejoin="{{ki.x.join}}" stroke-dasharray="{{ki.x.dash}}" aria-hidden="true"><path d="{{ki.x.d}}"></path></svg></button>
+      <div class="tk-title-row"><span class="tk-emoji" title="{{tk.label}}">{{tk.emoji_}}</span><span class="tk-num num">{{tk.num_}}</span><span class="model-stack"><span class="model-row model-row-top"><span class="{{tk.vclass}}"><img class="vendor-logo" src="{{tk.vlogo}}" alt="" aria-hidden="true">{{tk.vendor_}}</span><sc-if value="{{tk.cx}}" hint-placeholder-val="{{ false }}"><span class="cx-pill" title="{{tk.cxTip}}">{{tk.cx_}}</span></sc-if></span><span class="model-row"><sc-if value="{{tk.mid}}" hint-placeholder-val="{{ false }}"><span class="{{tk.mcls}}">{{tk.mid_}}</span></sc-if><sc-if value="{{tk.effort}}" hint-placeholder-val="{{ false }}"><span class="{{tk.ecls}}">{{tk.effort_}}</span></sc-if></span></span></div>
+      <h3 class="tk-title">{{tk.title_}}</h3>
+      <div class="tk-meta"><span class="{{tk.tone}}"><span class="cdot"></span>{{tk.label_}}</span><span class="chip age"><svg viewBox="0 0 24 24" fill="{{ki.clock.f}}" stroke="{{ki.clock.s}}" stroke-width="{{ki.clock.w}}" stroke-linecap="{{ki.clock.cap}}" stroke-linejoin="{{ki.clock.join}}" stroke-dasharray="{{ki.clock.dash}}" aria-hidden="true"><path d="{{ki.clock.d}}"></path></svg>{{tk.runtime_}}</span></div>
+      <div class="tk-ctas">
+        <sc-if value="{{tk.dec}}" hint-placeholder-val="{{ false }}"><a class="btn sm" href="Commands.dc.html"><svg viewBox="0 0 24 24" fill="{{ki.inbox.f}}" stroke="{{ki.inbox.s}}" stroke-width="{{ki.inbox.w}}" stroke-linecap="{{ki.inbox.cap}}" stroke-linejoin="{{ki.inbox.join}}" stroke-dasharray="{{ki.inbox.dash}}" aria-hidden="true"><path d="{{ki.inbox.d}}"></path></svg> View command</a></sc-if>
+        <button class="btn secondary sm" type="button" data-tk="chat"><svg viewBox="0 0 24 24" fill="{{ki.chat.f}}" stroke="{{ki.chat.s}}" stroke-width="{{ki.chat.w}}" stroke-linecap="{{ki.chat.cap}}" stroke-linejoin="{{ki.chat.join}}" stroke-dasharray="{{ki.chat.dash}}" aria-hidden="true"><path d="{{ki.chat.d}}"></path></svg> Read chat</button>
+        <sc-if value="{{tk.remote}}" hint-placeholder-val="{{ false }}"><a class="btn ghost sm" href="https://claude.ai/chat" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" fill="{{ki.ext.f}}" stroke="{{ki.ext.s}}" stroke-width="{{ki.ext.w}}" stroke-linecap="{{ki.ext.cap}}" stroke-linejoin="{{ki.ext.join}}" stroke-dasharray="{{ki.ext.dash}}" aria-hidden="true"><path d="{{ki.ext.d}}"></path></svg> Remote control</a></sc-if>
+        <a class="btn ghost sm" href="{{tk.gh}}" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" fill="{{ki.github.f}}" stroke="{{ki.github.s}}" stroke-width="{{ki.github.w}}" stroke-linecap="{{ki.github.cap}}" stroke-linejoin="{{ki.github.join}}" stroke-dasharray="{{ki.github.dash}}" aria-hidden="true"><path d="{{ki.github.d}}"></path></svg> Open in GitHub</a>
+      </div>
+    </sc-if></header>
+    <div class="tk-body" id="tk-body"><sc-if value="{{tk}}" hint-placeholder-val="{{ false }}">
+      <section class="tk-section"><h4 class="tk-h">Ticket description</h4><div class="tk-desc">{{tk.desc_}}</div></section>
+      <sc-if value="{{tk.hasDeps}}" hint-placeholder-val="{{ false }}"><section class="tk-section"><h4 class="tk-h">Dependencies</h4><div class="tk-deps">
+        <sc-if value="{{tk.hasBy}}" hint-placeholder-val="{{ false }}"><div class="tk-dep-group"><span class="tk-dep-label up"><span class="cdot"></span>Blocked by</span><div class="tk-dep-row"><sc-for list="{{tk.by}}" as="d" hint-placeholder-count="1"><button class="tk-dep" type="button" data-goto="{{d.id}}"><span class="tk-dep-num">{{d.num_}}</span><span class="tk-dep-title">{{d.title_}}</span></button></sc-for></div></div></sc-if>
+        <sc-if value="{{tk.hasBlocking}}" hint-placeholder-val="{{ false }}"><div class="tk-dep-group"><span class="tk-dep-label down"><span class="cdot"></span>Blocking</span><div class="tk-dep-row"><sc-for list="{{tk.blocking}}" as="d" hint-placeholder-count="1"><button class="tk-dep" type="button" data-goto="{{d.id}}"><span class="tk-dep-num">{{d.num_}}</span><span class="tk-dep-title">{{d.title_}}</span></button></sc-for></div></div></sc-if>
+      </div></section></sc-if>
+      <section class="tk-section"><h4 class="tk-h">Progress</h4><div class="pbar-wrap tk-pbar"><div class="pbar" role="progressbar" aria-valuenow="{{tk.pct}}" aria-valuemin="0" aria-valuemax="100"><div class="pbar-fill" style="{{tk.pfill}}"></div></div><div class="pbar-foot"><span class="pbar-num num">{{tk.pct_}}</span></div></div><p class="tk-latest-line">Latest: <b>{{tk.latest_}}</b></p></section>
+      <section class="tk-section"><h4 class="tk-h">Logs</h4><ul class="tk-events"><sc-for list="{{tk.events}}" as="ev" hint-placeholder-count="2"><li class="{{ev.cls}}"><sc-if value="{{ev.badge}}" hint-placeholder-val="{{ false }}"><span class="{{ev.bcls}}">{{ev.b_}}</span></sc-if><div class="tk-ev-body"><p>{{ev.text_}}</p><sc-if value="{{ev.at}}" hint-placeholder-val="{{ false }}"><span class="tk-ev-time">{{ev.at_}}</span></sc-if></div></li></sc-for></ul></section>
+    </sc-if></div>
+  </div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1000}}'>
+/* ============================================================
+   Shared shell: top bar, settings menu, sidebar.
+   Theme, palette and nav width persist per viewer (same keys as the original)
+   and follow along across artboards through the storage event.
+   Use: Object.assign(Component.prototype, SHELL); call shellInit() in
+   componentDidMount, shellDone() in componentWillUnmount, spread shellVals()
+   into renderVals, and route the root onClick/onKeyDown through shellClick/shellKey.
+   ============================================================ */
+const SHELL_ICONS = {"cog":{"d":"M9 12a3 3 0 1 0 6 0a3 3 0 1 0 -6 0z M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"},"pause":{"d":"M8.1 5h1.2a1.1 1.1 0 0 1 1.1 1.1v11.8a1.1 1.1 0 0 1 -1.1 1.1h-1.2a1.1 1.1 0 0 1 -1.1 -1.1v-11.8a1.1 1.1 0 0 1 1.1 -1.1z M14.7 5h1.2a1.1 1.1 0 0 1 1.1 1.1v11.8a1.1 1.1 0 0 1 -1.1 1.1h-1.2a1.1 1.1 0 0 1 -1.1 -1.1v-11.8a1.1 1.1 0 0 1 1.1 -1.1z","f":1},"sun":{"d":"M8 12a4 4 0 1 0 8 0a4 4 0 1 0 -8 0z M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"},"moon":{"d":"M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"},"palette":{"d":"M12 6.5a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0 -3 0z M16 10.5a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0 -3 0z M7 7.5a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0 -3 0z M5 12.5a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0 -3 0z M12 2a10 10 0 0 0 0 20c1.1 0 2-.9 2-2 0-.5-.2-1-.5-1.3-.3-.4-.5-.8-.5-1.3 0-1.1.9-2 2-2h2.4A5.6 5.6 0 0 0 22 9.8C22 5.5 17.5 2 12 2z"},"collapse":{"d":"M5.5 4h13a2.5 2.5 0 0 1 2.5 2.5v11a2.5 2.5 0 0 1 -2.5 2.5h-13a2.5 2.5 0 0 1 -2.5 -2.5v-11a2.5 2.5 0 0 1 2.5 -2.5z M9 4v16"},"build":{"d":"M4.5 3h4a1.5 1.5 0 0 1 1.5 1.5v4a1.5 1.5 0 0 1 -1.5 1.5h-4a1.5 1.5 0 0 1 -1.5 -1.5v-4a1.5 1.5 0 0 1 1.5 -1.5z M15.5 3h4a1.5 1.5 0 0 1 1.5 1.5v4a1.5 1.5 0 0 1 -1.5 1.5h-4a1.5 1.5 0 0 1 -1.5 -1.5v-4a1.5 1.5 0 0 1 1.5 -1.5z M4.5 14h4a1.5 1.5 0 0 1 1.5 1.5v4a1.5 1.5 0 0 1 -1.5 1.5h-4a1.5 1.5 0 0 1 -1.5 -1.5v-4a1.5 1.5 0 0 1 1.5 -1.5z M15.5 14h4a1.5 1.5 0 0 1 1.5 1.5v4a1.5 1.5 0 0 1 -1.5 1.5h-4a1.5 1.5 0 0 1 -1.5 -1.5v-4a1.5 1.5 0 0 1 1.5 -1.5z"},"inbox":{"d":"M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z M12 9v4M12 17h.01"},"analytics":{"d":"M3 3v18h18 M7 12h3v5h-3z M12 8h3v9h-3z M17 5h3v12h-3z"},"khala":{"d":"M21 11.5a8.4 8.4 0 0 1-9 8.4 9 9 0 0 1-3.8-.8L3 21l1.9-5.1A8.4 8.4 0 1 1 21 11.5z M8 10.5h.01M12 10.5h.01M16 10.5h.01"},"streamdeck":{"d":"M4.5 4h15a2.5 2.5 0 0 1 2.5 2.5v11a2.5 2.5 0 0 1 -2.5 2.5h-15a2.5 2.5 0 0 1 -2.5 -2.5v-11a2.5 2.5 0 0 1 2.5 -2.5z M5.3 9a1.7 1.7 0 1 0 3.4 0a1.7 1.7 0 1 0 -3.4 0z M10.3 9a1.7 1.7 0 1 0 3.4 0a1.7 1.7 0 1 0 -3.4 0z M15.3 9a1.7 1.7 0 1 0 3.4 0a1.7 1.7 0 1 0 -3.4 0z M5.3 15a1.7 1.7 0 1 0 3.4 0a1.7 1.7 0 1 0 -3.4 0z M10.3 15a1.7 1.7 0 1 0 3.4 0a1.7 1.7 0 1 0 -3.4 0z M15.3 15a1.7 1.7 0 1 0 3.4 0a1.7 1.7 0 1 0 -3.4 0z","nc":1}};
+const shIc = (o) => ({ d: o.d, f: o.f ? "currentColor" : "none", s: o.f ? "none" : "currentColor", w: o.w || 2, dash: o.dash || undefined, cap: o.nc ? "butt" : "round", join: o.nc ? "miter" : "round" });
+const SHELL_LOGO = "/_blob/442010166591a85133e1460beb24fa78";
+const shGet = (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } };
+const shSet = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
+const SHELL = {
+  shellInit() {
+    this.ui = this.ui || {};
+    const ui = this.ui;
+    ui.theme = shGet("aiur-theme") || (window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark");
+    ui.palette = shGet("aiur-palette") || "gruvbox";
+    ui.navCollapsed = shGet("aiur-nav-collapsed") === "1";
+    ui.setOpen = false; ui.paused = !!ui.paused;
+    this.shRefs = this.shRefs || {};
+    this.shRootRef = this.shRootRef || ((el) => { this.shRefs.root = el; });
+    this.onShellStorage = (e) => {
+      if (e.key === "aiur-theme" && e.newValue) { ui.theme = e.newValue; this.forceUpdate(); if (this.onThemeChange) this.onThemeChange(); }
+      if (e.key === "aiur-palette" && e.newValue) { ui.palette = e.newValue; this.forceUpdate(); if (this.onThemeChange) this.onThemeChange(); }
+      if (e.key === "aiur-nav-collapsed") { ui.navCollapsed = e.newValue === "1"; this.forceUpdate(); if (this.onNavChange) setTimeout(() => this.onNavChange(), 260); }
+    };
+    window.addEventListener("storage", this.onShellStorage);
+  },
+  shellDone() { window.removeEventListener("storage", this.onShellStorage); },
+  setTheme(t) { this.ui.theme = t; shSet("aiur-theme", t); this.forceUpdate(); if (this.onThemeChange) this.onThemeChange(); },
+  setPalette(p) { this.ui.palette = p; shSet("aiur-palette", p); this.forceUpdate(); if (this.onThemeChange) this.onThemeChange(); },
+  toggleNav() { this.ui.navCollapsed = !this.ui.navCollapsed; shSet("aiur-nav-collapsed", this.ui.navCollapsed ? "1" : "0"); this.forceUpdate(); if (this.onNavChange) setTimeout(() => this.onNavChange(), 240); },
+  navDrag(e) {
+    const d = e.currentTarget, root = this.shRefs.root, MIN = 60, MAX = 188;
+    if (!root) return;
+    e.preventDefault(); d.setPointerCapture(e.pointerId);
+    const x0 = e.clientX, w0 = this.ui.navCollapsed ? MIN : MAX;
+    root.classList.add("nav-drag");
+    const mv = (ev) => { const w = Math.max(MIN - 10, Math.min(MAX + 16, w0 + ev.clientX - x0)); root.style.setProperty("--navw", w + "px"); root.classList.toggle("nav-collapsed", w < (MIN + MAX) / 2); };
+    const up = (ev) => {
+      d.removeEventListener("pointermove", mv); d.removeEventListener("pointerup", up);
+      const w = parseFloat(root.style.getPropertyValue("--navw")) || w0, moved = Math.abs(ev.clientX - x0) > 3;
+      const col = moved ? w < (MIN + MAX) / 2 : !this.ui.navCollapsed;
+      root.classList.remove("nav-drag"); void root.offsetWidth;
+      root.classList.toggle("nav-collapsed", col); root.style.removeProperty("--navw");
+      this.ui.navCollapsed = col; shSet("aiur-nav-collapsed", col ? "1" : "0"); this.forceUpdate();
+      if (this.onNavChange) setTimeout(() => this.onNavChange(), 260);
+    };
+    d.addEventListener("pointermove", mv); d.addEventListener("pointerup", up);
+  },
+  /* settings menu closes on any click outside it, Escape closes it */
+  shellClick(e) {
+    if (this.ui.setOpen && !e.target.closest(".ax-set")) { this.ui.setOpen = false; this.forceUpdate(); }
+    /* keep keyboard focus inside the page after a click removed the focused control, so Escape still reaches onKeyDown */
+    setTimeout(() => { const r = this.shRefs.root; if (r && r.isConnected && (document.activeElement === document.body || !document.activeElement)) r.focus({ preventScroll: true }); }, 0);
+  },
+  shellKey(e) { if (e.key === "Escape" && this.ui.setOpen) { this.ui.setOpen = false; this.forceUpdate(); } },
+  shellVals() {
+    const ui = this.ui, n = this.inboxCount == null ? 2 : this.inboxCount;
+    return {
+      rootCls: "aiur" + (ui.navCollapsed ? " nav-collapsed" : "") + (this.rootExtraCls ? " " + this.rootExtraCls : ""), theme: ui.theme, palette: ui.palette, rootRef: this.shRootRef,
+      logo: SHELL_LOGO, setCls: "ax-set" + (ui.setOpen ? " open" : ""), setOpen: ui.setOpen ? "true" : "false", toggleSet: (e) => { e.stopPropagation(); ui.setOpen = !ui.setOpen; this.forceUpdate(); },
+      paused: ui.paused ? "true" : "false", pauseCls: "ax-mi" + (ui.paused ? " on" : ""), pauseTip: ui.paused ? "Resume all agents" : "Pause all agents", togglePause: () => { ui.paused = !ui.paused; this.forceUpdate(); },
+      pausedCls: "ax-paused" + (ui.paused ? " show" : ""), toggleTheme: () => this.setTheme(ui.theme === "light" ? "dark" : "light"),
+      gruv: ui.palette === "gruvbox" ? "true" : "false", togglePalette: () => this.setPalette(ui.palette !== "gruvbox" ? "gruvbox" : "aiur"),
+      navDrag: (e) => this.navDrag(e), toggleNav: () => this.toggleNav(), collapseTip: ui.navCollapsed ? "Expand sidebar" : "Collapse sidebar",
+      inboxCount: String(n), inboxHidden: !n, inboxTip: n + " need a command",
+      icons: Object.assign({}, this.extraIcons || {}, { cog: shIc(SHELL_ICONS.cog), pause: shIc(SHELL_ICONS.pause), sun: shIc(SHELL_ICONS.sun), moon: shIc(SHELL_ICONS.moon), palette: shIc(SHELL_ICONS.palette), collapse: shIc(SHELL_ICONS.collapse), build: shIc(SHELL_ICONS.build), inbox: shIc(SHELL_ICONS.inbox), analytics: shIc(SHELL_ICONS.analytics), khala: shIc(SHELL_ICONS.khala), streamdeck: shIc(SHELL_ICONS.streamdeck) }),
+    };
+  },
+};
+/* text holes bind to key_ = [value]: the runtime renders an array as bare text instead of wrapping it in a span */
+const addT = (o, seen) => {
+  if (!o || typeof o !== "object" || seen.has(o)) return o;
+  seen.add(o);
+  if (Array.isArray(o)) { o.forEach((x) => addT(x, seen)); return o; }
+  for (const k of Object.keys(o)) { const v = o[k]; if (typeof v === "string" || typeof v === "number") o[k + "_"] = [String(v)]; else if (v && typeof v === "object" && !(v instanceof Element)) addT(v, seen); }
+  return o;
+};
+
+/* ============================================================
+   KHALA — shared chat between the operator and agents.
+   Ported from the original index.html Khala tab: same data, same
+   behaviour, rendered through the template instead of innerHTML.
+   ============================================================ */
+const fleet = [
+    /* epic (docs|frontend|backend|infra) · phase (1-6 build wave) · complexity (1-5)
+       · icon (line-art id) · blockedBy (upstream ids). Build Order derives from these. */
+    {
+      id: "AIUR-305", num: 305, title: "Repo structure & tooling", epic: "docs", phase: 1, complexity: 2, icon: "repo", blockedBy: [],
+      model: "Codex Sol 5.6", effort: "Medium", agent: "codex", claude: false, remote: false,
+      phaseKind: "finished", latest: "Merged to main", pct: 100, runtime: "30m", blocked: false, control: "Merged", openDec: 0,
+      conv: [ { role: "agent", text: "Scaffolded the monorepo, linting and CI config." } ],
+    },
+    {
+      id: "AIUR-500", num: 500, title: "Design system foundation", epic: "frontend", phase: 1, complexity: 3, icon: "palette", blockedBy: [],
+      model: "Claude Sonnet 4.6", effort: "High", agent: "sonnet", claude: true, remote: false,
+      phaseKind: "finished", latest: "Merged to main", pct: 100, runtime: "30m", blocked: false, control: "Merged", openDec: 0,
+      conv: [ { role: "agent", text: "Tokens, type scale and theme wiring landed." } ],
+    },
+    {
+      id: "AIUR-302", num: 302, title: "API scaffolding & routing", epic: "backend", phase: 1, complexity: 3, icon: "flow", blockedBy: [],
+      model: "Claude Opus 4.6", effort: "Ultra", agent: "opus", claude: true, remote: false,
+      phaseKind: "finished", latest: "Merged to main", pct: 100, runtime: "30m", blocked: false, control: "Merged", openDec: 0,
+      conv: [ { role: "agent", text: "Base router, middleware and error plumbing in place." } ],
+    },
+    {
+      id: "AIUR-304", num: 304, title: "Data models & migrations", epic: "backend", phase: 1, complexity: 3, icon: "database", blockedBy: [],
+      model: "Codex Sol 5.6", effort: "xHigh", agent: "codex", claude: false, remote: false,
+      phaseKind: "finished", latest: "Merged to main", pct: 100, runtime: "30m", blocked: false, control: "Merged", openDec: 0,
+      conv: [ { role: "agent", text: "Core schema and migration runner shipped." } ],
+    },
+    {
+      id: "AIUR-300", num: 300, title: "CI/CD pipeline setup", epic: "infra", phase: 1, complexity: 4, icon: "pipeline", blockedBy: [],
+      model: "Claude Opus 4.6", effort: "Ultra", agent: "opus", claude: true, remote: false,
+      phaseKind: "finished", latest: "Merged to main", pct: 100, runtime: "30m", blocked: false, control: "Merged", openDec: 0,
+      conv: [ { role: "agent", text: "Build/test/deploy pipelines with per-branch previews." } ],
+    },
+    {
+      id: "AIUR-600", num: 600, title: "Contributing guide", epic: "docs", phase: 2, complexity: 2, icon: "pencil", blockedBy: ["AIUR-305"],
+      model: "Codex Sol 5.6", effort: "Low", agent: "codex", claude: false, remote: false,
+      phaseKind: "finished", latest: "Merged to main", pct: 100, runtime: "14m", blocked: false, control: "Merged", openDec: 0,
+      conv: [ { role: "agent", text: "Documenting local setup and PR flow." } ],
+    },
+    {
+      id: "AIUR-610", num: 610, title: "API reference — initial", epic: "docs", phase: 2, complexity: 3, icon: "book", blockedBy: [],
+      model: "Codex Sol 5.6", effort: "Medium", agent: "codex", claude: false, remote: false,
+      phaseKind: "finished", latest: "Merged to main", pct: 100, runtime: "12m", blocked: false, control: "Merged", openDec: 0,
+      conv: [ { role: "agent", text: "Auto-generating the endpoint reference from routes." } ],
+    },
+    {
+      id: "AIUR-510", num: 510, title: "Build core components", epic: "frontend", phase: 2, complexity: 4, icon: "components", blockedBy: ["AIUR-500"],
+      model: "Claude Sonnet 4.6", effort: "High", agent: "sonnet", claude: true, remote: true,
+      phaseKind: "finished", latest: "Merged to main", pct: 100, runtime: "31m", blocked: false, control: "Merged", openDec: 0,
+      conv: [ { role: "agent", text: "Building shared table, card and pill components." } ],
+    },
+    {
+      id: "AIUR-515", num: 515, title: "Button & form primitives", epic: "frontend", phase: 2, complexity: 3, icon: "components", blockedBy: ["AIUR-302"],
+      model: "Codex Sol 5.6", effort: "Medium", agent: "codex", claude: false, remote: false,
+      phaseKind: "finished", latest: "Merged to main", pct: 100, runtime: "17m", blocked: false, control: "Merged", openDec: 0,
+      conv: [ { role: "agent", text: "Buttons, inputs and selects with focus states." } ],
+    },
+    {
+      id: "AIUR-401", num: 401, title: "Auth refactor — extract token service", epic: "backend", phase: 3, complexity: 4, icon: "key", blockedBy: ["AIUR-304"],
+      model: "Claude Sonnet 4.6", effort: "High", agent: "sonnet", claude: true, remote: false,
+      phaseKind: "brainstorm", latest: "Weighing base-branch options", pct: 72, runtime: "26m", blocked: false, control: "Running", openDec: 1,
+      conv: [ { role: "agent", text: "Token service extracted; base-branch decision pending." } ],
+    },
+    {
+      id: "AIUR-412", num: 412, title: "Restore retry state across daemon restarts", epic: "backend", phase: 2, complexity: 4, icon: "database", blockedBy: ["AIUR-302"],
+      model: "Claude Sonnet 4.6", effort: "High", agent: "sonnet", claude: true, remote: true,
+      phaseKind: "blocked", latest: "Posted a decision request", pct: 35, runtime: "41m", blocked: true, control: "Blocked", openDec: 1,
+      conv: [ { role: "agent", text: "Raising a decision on the durability model." } ],
+    },
+    {
+      id: "AIUR-408", num: 408, title: "Verify inbound GitHub webhooks", epic: "backend", phase: 2, complexity: 3, icon: "shield", blockedBy: ["AIUR-304"],
+      model: "Codex Sol 5.6", effort: "xHigh", agent: "codex", claude: false, remote: false,
+      phaseKind: "finished", latest: "Merged to main", pct: 100, runtime: "12m", blocked: false, control: "Merged", openDec: 0,
+      conv: [ { role: "agent", text: "HMAC signature verification for inbound webhooks." } ],
+    },
+    {
+      id: "AIUR-310", num: 310, title: "Environment provisioning", epic: "infra", phase: 2, complexity: 3, icon: "cloud", blockedBy: ["AIUR-300"],
+      model: "Claude Opus 4.6", effort: "Ultra", agent: "opus", claude: true, remote: false,
+      phaseKind: "finished", latest: "Merged to main", pct: 100, runtime: "24m", blocked: false, control: "Merged", openDec: 0,
+      conv: [ { role: "agent", text: "Terraforming the staging environment and DNS." } ],
+    },
+    {
+      id: "AIUR-620", num: 620, title: "Docs site integration", epic: "docs", phase: 3, complexity: 2, icon: "globe", blockedBy: ["AIUR-610"],
+      model: "Codex Sol 5.6", effort: "Low", agent: "codex", claude: false, remote: false,
+      phaseKind: "working", latest: "Wiring docs site build", pct: 30, runtime: "7m", blocked: false, control: "Running", openDec: 0,
+      conv: [ { role: "agent", text: "Publishing the reference to the docs site." } ],
+    },
+    {
+      id: "AIUR-640", num: 640, title: "Tutorials — draft", epic: "docs", phase: 3, complexity: 2, icon: "book", blockedBy: ["AIUR-600"],
+      model: "Codex Sol 5.6", effort: "Low", agent: "codex", claude: false, remote: false,
+      phaseKind: "working", latest: "Outlining tutorials", pct: 20, runtime: "5m", blocked: false, control: "Running", openDec: 0,
+      conv: [ { role: "agent", text: "Drafting the getting-started tutorials." } ],
+    },
+    {
+      id: "AIUR-530", num: 530, title: "State management integration", epic: "frontend", phase: 3, complexity: 4, icon: "flow", blockedBy: ["AIUR-510"],
+      model: "Claude Sonnet 4.6", effort: "High", agent: "sonnet", claude: true, remote: false,
+      phaseKind: "working", latest: "Wiring store + auth", pct: 45, runtime: "11m", blocked: false, control: "Running", openDec: 0,
+      conv: [ { role: "agent", text: "Store scaffolding and data wiring." } ],
+    },
+    {
+      id: "AIUR-540", num: 540, title: "UI polish & theming", epic: "frontend", phase: 3, complexity: 3, icon: "palette", blockedBy: ["AIUR-515"],
+      model: "Claude Sonnet 4.6", effort: "Medium", agent: "sonnet", claude: true, remote: false,
+      phaseKind: "working", latest: "Theming pass underway", pct: 25, runtime: "6m", blocked: false, control: "Running", openDec: 0,
+      conv: [ { role: "agent", text: "Applying theme tokens across components." } ],
+    },
+    {
+      id: "AIUR-520", num: 520, title: "Navigation shell", epic: "frontend", phase: 2, complexity: 3, icon: "flow", blockedBy: [],
+      model: "Claude Sonnet 4.6", effort: "High", agent: "sonnet", claude: true, remote: false,
+      phaseKind: "working", latest: "Wiring tab + route shell", pct: 40, runtime: "9m", blocked: false, control: "Running", openDec: 0,
+      conv: [ { role: "agent", text: "Standing up the nav shell and routing." } ],
+    },
+    {
+      id: "AIUR-338", num: 338, title: "Structured error responses for the API", epic: "backend", phase: 3, complexity: 3, icon: "alert", blockedBy: ["AIUR-408"],
+      model: "Codex Sol 5.6", effort: "xHigh", agent: "codex", claude: false, remote: false,
+      phaseKind: "paused", latest: "Paused by operator", pct: 50, runtime: "18m", blocked: true, control: "Paused", openDec: 0,
+      conv: [ { role: "agent", text: "Paused for a scope review on error envelopes." } ],
+    },
+    {
+      id: "AIUR-395", num: 395, title: "Add pagination to the events API", epic: "backend", phase: 3, complexity: 4, icon: "list", blockedBy: ["AIUR-408"],
+      model: "Claude Opus 4.6", effort: "Ultra", agent: "opus", claude: true, remote: true,
+      phaseKind: "working", latest: "Pushed branch, CI running", pct: 30, runtime: "33m", blocked: false, control: "Running", openDec: 0,
+      conv: [ { role: "agent", text: "Cursor pagination on /events with stable ordering." } ],
+    },
+    {
+      id: "AIUR-333", num: 333, title: "Fleet-wide retry policy", epic: "infra", phase: 3, complexity: 4, icon: "retry", blockedBy: ["AIUR-310"],
+      model: "Claude Sonnet 4.6", effort: "High", agent: "sonnet", claude: true, remote: false,
+      phaseKind: "retry", latest: "Rate limit — backing off", pct: 55, runtime: "51m", blocked: true, control: "Backing off", openDec: 0,
+      conv: [ { role: "agent", text: "Backing off with decorrelated jitter — attempt 3 of 5." } ],
+    },
+    {
+      id: "AIUR-650", num: 650, title: "User guides", epic: "docs", phase: 4, complexity: 2, icon: "book", blockedBy: ["AIUR-610"],
+      model: "Codex Sol 5.6", effort: "Low", agent: "codex", claude: false, remote: false,
+      phaseKind: "queued", latest: "Queued behind docs site", pct: 0, runtime: "0m", blocked: true, control: "Waiting", openDec: 0,
+      conv: [ { role: "agent", text: "Awaiting the docs site integration." } ],
+    },
+    {
+      id: "AIUR-550", num: 550, title: "Accessibility audit", epic: "frontend", phase: 4, complexity: 2, icon: "eye", blockedBy: ["AIUR-510"],
+      model: "Claude Sonnet 4.6", effort: "Medium", agent: "sonnet", claude: true, remote: false,
+      phaseKind: "queued", latest: "Queued behind state integration", pct: 10, runtime: "0m", blocked: true, control: "Waiting", openDec: 0,
+      conv: [ { role: "agent", text: "Queued behind state management." } ],
+    },
+    {
+      id: "AIUR-560", num: 560, title: "Component test coverage", epic: "frontend", phase: 4, complexity: 3, icon: "beaker", blockedBy: ["AIUR-540"],
+      model: "Codex Sol 5.6", effort: "Medium", agent: "codex", claude: false, remote: false,
+      phaseKind: "queued", latest: "Queued behind theming", pct: 0, runtime: "0m", blocked: true, control: "Waiting", openDec: 0,
+      conv: [ { role: "agent", text: "Queued behind UI polish." } ],
+    },
+    {
+      id: "AIUR-390", num: 390, title: "API integration test suite", epic: "backend", phase: 4, complexity: 4, icon: "beaker", blockedBy: ["AIUR-395"],
+      model: "Codex Sol 5.6", effort: "High", agent: "codex", claude: false, remote: false,
+      phaseKind: "queued", latest: "Queued behind pagination", pct: 10, runtime: "0m", blocked: true, control: "Waiting", openDec: 0,
+      conv: [ { role: "agent", text: "Queued behind events pagination." } ],
+    },
+    {
+      id: "AIUR-344", num: 344, title: "Retry queue metrics endpoint", epic: "infra", phase: 4, complexity: 3, icon: "chart", blockedBy: ["AIUR-333"],
+      model: "Claude Opus 4.6", effort: "Ultra", agent: "opus", claude: true, remote: false,
+      phaseKind: "queued", latest: "Blocked on retry policy", pct: 10, runtime: "9m", blocked: true, control: "Waiting", openDec: 0,
+      conv: [ { role: "agent", text: "Waiting on the fleet-wide retry policy." } ],
+    },
+    {
+      id: "AIUR-570", num: 570, title: "Perf & bundle optimization", epic: "frontend", phase: 5, complexity: 3, icon: "gauge", blockedBy: ["AIUR-560"],
+      model: "Claude Sonnet 4.6", effort: "Medium", agent: "sonnet", claude: true, remote: false,
+      phaseKind: "queued", latest: "Future wave", pct: 0, runtime: "0m", blocked: true, control: "Waiting", openDec: 0,
+      conv: [ { role: "agent", text: "Future wave — perf hardening." } ],
+    },
+    {
+      id: "AIUR-398", num: 398, title: "E2E test suite", epic: "backend", phase: 5, complexity: 4, icon: "beaker", blockedBy: ["AIUR-390"],
+      model: "Codex Sol 5.6", effort: "High", agent: "codex", claude: false, remote: false,
+      phaseKind: "queued", latest: "Future wave", pct: 0, runtime: "0m", blocked: true, control: "Waiting", openDec: 0,
+      conv: [ { role: "agent", text: "Future wave — full E2E coverage." } ],
+    },
+    {
+      id: "AIUR-330", num: 330, title: "Monitoring & logging dashboards", epic: "infra", phase: 5, complexity: 4, icon: "chart", blockedBy: ["AIUR-344"],
+      model: "Claude Opus 4.6", effort: "Ultra", agent: "opus", claude: true, remote: false,
+      phaseKind: "queued", latest: "Future wave", pct: 0, runtime: "0m", blocked: true, control: "Waiting", openDec: 0,
+      conv: [ { role: "agent", text: "Future wave — observability dashboards." } ],
+    },
+    {
+      id: "AIUR-399", num: 399, title: "Load & chaos testing", epic: "backend", phase: 6, complexity: 4, icon: "bug", blockedBy: ["AIUR-398"],
+      model: "Codex Sol 5.6", effort: "High", agent: "codex", claude: false, remote: false,
+      phaseKind: "queued", latest: "Future wave", pct: 0, runtime: "0m", blocked: true, control: "Waiting", openDec: 0,
+      conv: [ { role: "agent", text: "Future wave — resilience testing." } ],
+    },
+    {
+      id: "AIUR-315", num: 315, title: "Scale & disaster recovery", epic: "infra", phase: 6, complexity: 4, icon: "gauge", blockedBy: ["AIUR-330"],
+      model: "Claude Opus 4.6", effort: "Ultra", agent: "opus", claude: true, remote: false,
+      phaseKind: "queued", latest: "Future wave", pct: 0, runtime: "0m", blocked: true, control: "Waiting", openDec: 0,
+      conv: [ { role: "agent", text: "Future wave — scale + DR." } ],
+    },
+  ];
+const EPICS = {
+    docs:     { label: "Documentation", short: "Docs",  icon: "book",       hue: 265 },
+    frontend: { label: "Frontend",      short: "FE",    icon: "components", hue: 210 },
+    backend:  { label: "Backend",       short: "BE",    icon: "database",   hue: 150 },
+    infra:    { label: "Infrastructure",short: "Infra", icon: "cloud",      hue: 32  },
+  };
+const TICKET_DETAIL = {
+    "AIUR-412": {
+      desc: "The retry scheduler tracks per-issue backoff state in an in-memory map keyed by issue_id. On any daemon restart \u2014 deploy, crash, or manual restart \u2014 that map is lost, so in-flight retries are dropped and backing-off tickets reset their attempt counters to zero. This ticket makes retry state survive restarts. The open question is the durability model: a write-ahead log, a periodic snapshot, or a small persistent store.",
+      events: [
+        { at: "41m ago", dir: "info", text: "Session started on fix/retry-persistence." },
+        { at: "39m ago", dir: "consume", text: "Consumed repo snapshot + AIUR-333 backoff schema." },
+        { at: "31m ago", dir: "emit", text: "Emitted plan: restart handler + durability layer." },
+        { at: "12m ago", dir: "emit", text: "Emitted decision request: retry-state durability model." },
+        { at: "6m ago", dir: "info", text: "Blocked \u2014 awaiting human decision." },
+      ],
+    },
+    "AIUR-408": {
+      desc: "Inbound GitHub webhooks are currently trusted without verification. This ticket adds HMAC-SHA256 signature verification for every inbound webhook, rejecting unsigned or mismatched payloads, and handles GitHub's redelivery and replay semantics so retried deliveries aren't double-processed.",
+      events: [
+        { at: "12m ago", dir: "info", text: "Session started on feat/webhook-verify." },
+        { at: "10m ago", dir: "consume", text: "Consumed GitHub webhook spec + signing secret." },
+        { at: "4m ago", dir: "emit", text: "Emitted 6 of 9 signature handlers." },
+        { at: "1m ago", dir: "info", text: "Working \u2014 implementing redelivery/replay cases." },
+      ],
+    },
+    "AIUR-395": {
+      desc: "The /events API returns the full result set in one response, which is slow and memory-heavy as event volume grows. This ticket adds cursor-based pagination with a stable ordering key so clients can page forward reliably even as new events arrive.",
+      events: [
+        { at: "33m ago", dir: "emit", text: "Emitted cursor pagination implementation." },
+        { at: "6m ago", dir: "emit", text: "Pushed feat/events-pagination." },
+        { at: "5m ago", dir: "consume", text: "Consumed CI trigger." },
+        { at: "4m ago", dir: "info", text: "Running \u2014 CI build + unit suite (~4m)." },
+      ],
+    },
+    "AIUR-401": {
+      desc: "Auth logic is spread across the request pipeline, making token issuance and validation hard to test and reuse. This ticket extracts a dedicated token service with a clean interface. The PR is staged; the agent is weighing whether to target main or the auth-epic integration branch.",
+      events: [
+        { at: "26m ago", dir: "emit", text: "Emitted extracted token service." },
+        { at: "9m ago", dir: "emit", text: "Staged draft PR." },
+        { at: "5m ago", dir: "emit", text: "Emitted decision request: base branch." },
+        { at: "4m ago", dir: "info", text: "Awaiting supervising-agent decision." },
+      ],
+    },
+    "AIUR-370": {
+      desc: "Billing webhooks from the payment provider can arrive out of order or be duplicated, leaving the ledger inconsistent. This ticket reconciles incoming webhook state against the ledger before applying changes. Paused for an operator scope review before touching the billing tables.",
+      events: [
+        { at: "18m ago", dir: "emit", text: "Emitted reconciliation flow map." },
+        { at: "14m ago", dir: "consume", text: "Consumed ledger schema." },
+        { at: "12m ago", dir: "info", text: "Paused by operator \u2014 scope review." },
+      ],
+    },
+    "AIUR-333": {
+      desc: "Individual tickets each implement their own ad-hoc retry behavior. This ticket introduces a single fleet-wide retry policy with decorrelated jitter and a shared attempt ceiling, so upstream rate limits don't cause synchronized retry storms.",
+      events: [
+        { at: "51m ago", dir: "emit", text: "Emitted policy draft." },
+        { at: "6m ago", dir: "consume", text: "Consumed upstream rate-limit signal." },
+        { at: "4m ago", dir: "info", text: "codex upstream: rate_limit_exceeded." },
+        { at: "1m ago", dir: "info", text: "Backing off \u2014 attempt 3 of 5." },
+      ],
+    },
+    "AIUR-338": {
+      desc: "API errors currently return inconsistent shapes and bare strings, making client handling brittle. This ticket standardizes every error response into a structured envelope with a stable code, message, and details field. CI is green and the PR is up for review.",
+      events: [
+        { at: "44m ago", dir: "emit", text: "Emitted structured error envelope." },
+        { at: "10m ago", dir: "consume", text: "Consumed CI result: passed." },
+        { at: "8m ago", dir: "emit", text: "Opened PR #245; requested review." },
+        { at: "8m ago", dir: "info", text: "Awaiting your review." },
+      ],
+    },
+    "AIUR-344": {
+      desc: "There's no visibility into the retry queue's depth, age, or failure rate. This ticket adds a metrics endpoint exposing retry-queue health. It depends on the retry schema landing in AIUR-412 and can't start until then.",
+      events: [
+        { at: "12m ago", dir: "consume", text: "Consumed dependency graph." },
+        { at: "9m ago", dir: "info", text: "Blocked on dependency AIUR-412 (retry schema)." },
+      ],
+    },
+    "AIUR-350": {
+      desc: "On retry, the same session_id is reused across attempts, causing cross-attempt log bleed and confusing traces. This ticket ensures each retry attempt gets a fresh session. The agent stopped emitting heartbeats mid-investigation and may need a restart.",
+      events: [
+        { at: "27m ago", dir: "emit", text: "Emitted repro of the session_id reuse." },
+        { at: "16m ago", dir: "consume", text: "Consumed lib/retry/session.ex." },
+        { at: "14m ago", dir: "info", text: "No heartbeat for 14m \u2014 possibly unresponsive." },
+      ],
+    },
+    "AIUR-360": {
+      desc: "Orchestrator diagnostics relied on ad-hoc IO.inspect calls with no structure. This ticket replaces them with structured Logger metadata and per-issue correlation IDs, so a single session can be traced end to end. Merged to main; run complete.",
+      events: [
+        { at: "1h ago", dir: "emit", text: "Emitted structured Logger metadata." },
+        { at: "1h ago", dir: "consume", text: "Consumed CI result: passed; review approved." },
+        { at: "1h ago", dir: "emit", text: "Merged PR #241 to main." },
+        { at: "1h ago", dir: "info", text: "Run complete." },
+      ],
+    },
+  };
+const PHASE = {
+    working:      { emoji: "🔨", label: "Working", tone: "good" },
+    brainstorm:   { emoji: "🧠", label: "Brainstorming", tone: "super" },
+    finished:     { emoji: "🏁", label: "Finished", tone: "good" },
+    blocked:      { emoji: "🚧", label: "Blocked", tone: "block" },
+    paused:       { emoji: "⏸️", label: "Paused", tone: "attn" },
+    retry:        { emoji: "🔁", label: "Retrying", tone: "attn" },
+    unresponsive: { emoji: "⚠️", label: "Unresponsive", tone: "block" },
+    review:       { emoji: "👀", label: "In review", tone: "accent" },
+  };
+const EVENT_DIR = {
+    emit:    { label: "emitted", tone: "accent", sign: "↑" },
+    consume: { label: "consumed", tone: "super", sign: "↓" },
+    info:    { label: "status", tone: "faint", sign: "•" },
+  };
+const CONV_ROLE = {
+    agent: { label: "Agent", cls: "cm-agent" },
+    op:    { label: "You",   cls: "cm-op" },
+    tool:  { label: "Tool",  cls: "cm-tool" },
+    sys:   { label: "System",cls: "cm-sys" },
+  };
+const KH_HUMANS = {
+    me:   { name: "You", full: "You", ini: "YO", hue: 214, role: "Operator", host: "operator-mbp" },
+    maya: { name: "Maya", full: "Maya Chen", ini: "MC", hue: 330, role: "Docs lead", host: "maya-studio" },
+    kai:  { name: "Kai", full: "Kai Watanabe", ini: "KW", hue: 150, role: "Frontend lead", host: "kai-thinkpad" },
+  };
+const KH_OWNER = { "AIUR-395": "me", "AIUR-530": "me", "AIUR-620": "maya" };
+const KH_CONVOS = [
+    { id: "release", title: "Release 0.9 go / no-go", admin: "me", members: ["me", "maya", "kai", "AIUR-395", "AIUR-530", "AIUR-620", "AIUR-640", "AIUR-520", "AIUR-540"], unread: 3, readAt: null,
+      req: [{ email: "priya.nair@example.com", agents: ["Claude", "Codex"] }, { email: "d.ortiz@example.com", agents: [] }],
+      modes: { "AIUR-395": "steer", "AIUR-530": "async", "AIUR-520": "steer", "AIUR-640": "async" }, ask: { claude: false }, msgs: [
+      { day: "Today", t: "10:02 AM" },
+      { from: "kai", t: "10:02", text: "Thanks for pulling everyone in. Go / no-go at noon. Agents: post status in one line, blockers first." },
+      { from: "AIUR-395", t: "10:03", text: "Events pagination: CI green, awaiting review. No blockers." },
+      { from: "AIUR-530", t: "10:03", text: "State + auth: auth lands in ~20m. Cursor hook after. Soft blocker on @395 merge." },
+      { from: "AIUR-520", t: "10:04", text: "Nav shell: protected routes gated on <code>useSession()</code>. Waiting on @530." },
+      { from: "AIUR-540", t: "10:04", text: "Theming: 46 / 52 components done. Two light-mode contrast fixes pending review." },
+      { from: "AIUR-620", t: "10:05", text: "Docs site: preview live, search index building. Ready by 11:30." },
+      { from: "AIUR-640", t: "10:05", text: "Tutorials: 2 of 3 drafted. Stream Deck tutorial in progress." },
+      { from: "maya", t: "10:07", text: "Docs are a go from my side as long as @620 ships the migration callout." },
+      { from: "me", t: "10:08", text: "@kai I'll review @395 now so @530 isn't blocked." },
+      { event: "AIUR-395 review requested · feat/events-cursor", ref: "AIUR-395", t: "10:09" },
+      { from: "kai", t: "10:10", text: "Thanks. @540 ship the contrast fixes, I'll approve. @640 the third tutorial can slip to 0.9.1." },
+      { from: "AIUR-640", t: "10:10", text: "Understood — marking it for 0.9.1." },
+      { from: "AIUR-540", t: "10:11", text: "Pushing both fixes now. @kai screenshots attached to the PR." },
+      { from: "me", t: "10:12", text: "@620 ping here when the search index is built.", failed: true },
+    ] },
+    { id: "pagination", title: "Events pagination rollout", admin: "maya", set: { history: "link", invites: "block" }, members: ["me", "maya", "AIUR-395", "AIUR-530", "AIUR-620"], readAt: "9:49", msgs: [
+      { day: "Today", t: "9:41 AM" },
+      { from: "AIUR-395", t: "9:41", text: "Heads up: cursor pagination on <code>/events</code> is pushed. Response shape is changing — <code>next_cursor</code> replaces <code>page</code>, and <code>limit</code> caps at 200." },
+      { from: "AIUR-395", t: "9:41", text: "@530 your store hits this endpoint in the activity feed. Want the diff?" },
+      { from: "AIUR-530", t: "9:42", text: "Yes please. I'm on the auth wiring right now, so I can pick it up after. Is ordering stable across inserts?" },
+      { from: "AIUR-395", t: "9:42", text: "Stable. Keyset on <code>(created_at, id)</code>, so no dupes or gaps when new events land mid-scroll." },
+      { from: "AIUR-530", t: "9:43", text: "Perfect, that means infinite scroll just works. I'll swap the offset hook for a cursor one.", react: "+1" },
+      { from: "AIUR-620", t: "9:44", text: "Jumping in from docs — the API reference still documents <code>?page=</code>. @395 is that param removed or just deprecated?" },
+      { from: "AIUR-395", t: "9:44", text: "Deprecated for one release, returns a <code>Deprecation</code> header. Removed after that." },
+      { from: "maya", t: "9:45", text: "@620 that's my call, not the API's — keep <code>?page=</code> in the reference with a deprecation badge until the next release ships." },
+      { from: "AIUR-620", t: "9:45", text: "Got it @maya. Badge plus a sunset date." },
+      { event: "AIUR-395 pushed feat/events-cursor · CI running", ref: "AIUR-395", t: "9:46" },
+      { from: "me", t: "9:48", text: "Nice work. @620 make sure the migration note is at the top of the reference page, not buried in the changelog." },
+      { from: "me", t: "9:48", text: "@530 finish auth first — don't context switch mid-ticket." },
+      { from: "maya", t: "9:48", text: "Agreed on the top-of-page note. I'll review it before it merges." },
+      { from: "AIUR-620", t: "9:49", text: "On it. Adding a callout block above the endpoint table with a before/after example." },
+      { from: "AIUR-530", t: "9:49", text: "Understood. Auth first, then the cursor hook. I'll ping here when the feed is on the new shape." },
+      { from: "AIUR-620", t: "9:51", text: "@530 when you land it, can you send me a real response payload? I'd rather document from the actual shape than the spec." },
+    ] },
+    { id: "docs-launch", title: "Docs site launch", admin: "maya", members: ["me", "maya", "AIUR-620", "AIUR-640"], unread: 2, readAt: null, msgs: [
+      { day: "Today", t: "8:55 AM" },
+      { from: "maya", t: "8:55", text: "Morning. Target is to have the docs site live by Thursday. @620 @640 can you split the work?" },
+      { from: "AIUR-620", t: "8:57", text: "I'll own the site build and deploy preview. @640 takes getting-started tutorials." },
+      { from: "AIUR-640", t: "8:58", text: "Works. Outlining three tutorials: install, first run, and connecting a Stream Deck." },
+      { from: "me", t: "9:02", text: "Make the Stream Deck one short — link to the hardware page rather than duplicating it." },
+      { from: "AIUR-640", t: "9:03", text: "Will keep it under 5 steps." },
+      { event: "AIUR-620 deploy preview ready · docs-pr-41", ref: "AIUR-620", t: "9:30" },
+      { from: "AIUR-620", t: "9:31", text: "Preview is up. Search index isn't built yet, so the search box is a no-op for now." },
+      { from: "maya", t: "9:52", text: "Looks clean. @you can you sanity check the nav order on your side?" },
+    ] },
+    { id: "nav-auth", title: "Nav shell ↔ auth handoff", members: ["me", "kai", "AIUR-520", "AIUR-530"], readAt: "9:20", msgs: [
+      { day: "Today", t: "9:10 AM" },
+      { from: "AIUR-520", t: "9:10", text: "Route shell is in. Protected routes currently render a blank frame until the session resolves." },
+      { from: "AIUR-530", t: "9:12", text: "I'll expose <code>useSession()</code> with a <code>status</code> of loading / authed / anon. You can gate on that." },
+      { from: "AIUR-520", t: "9:13", text: "Great — I'll show a skeleton on loading and redirect on anon." },
+      { from: "me", t: "9:18", text: "Keep the redirect client-side for now. We'll revisit SSR later." },
+      { from: "AIUR-530", t: "9:20", text: "Noted. Hook lands with the auth PR.", react: "+1" },
+    ] },
+    { id: "theming", title: "Theming pass review", admin: "kai", members: ["me", "maya", "kai", "AIUR-540"], unread: 1, readAt: null, msgs: [
+      { day: "Yesterday", t: "5:40 PM" },
+      { from: "AIUR-540", t: "5:40", text: "Theme tokens applied to 38 of 52 components. Remaining ones use hard-coded colors in charts." },
+      { from: "maya", t: "5:44", text: "Leave charts for last — they need the semantic palette, not the brand one." },
+      { from: "me", t: "5:51", text: "Agreed. @540 flag any contrast failures in light mode as you go." },
+      { from: "AIUR-540", t: "8:12", text: "Two failures so far: muted text on the sand surface, and the attention badge. Proposing darker ink for both." },
+    ] },
+    { id: "ci", title: "CI flake on migrations", members: ["me", "AIUR-395"], readAt: "Mon", msgs: [
+      { day: "Monday", t: "4:02 PM" },
+      { from: "AIUR-395", t: "4:02", text: "Migration test is flaky — about 1 in 6 runs times out waiting on the DB container." },
+      { from: "me", t: "4:05", text: "Bump the healthcheck retries and see if it clears." },
+      { from: "AIUR-395", t: "4:31", text: "20 green runs in a row after the change. Closing this out." },
+    ] },
+    { id: "infra", title: "Infra on-call", state: "pending", admin: "kai", members: ["me"], msgs: [], pv: "Waiting for approval" },
+    { id: "old-launch", title: "0.8 launch room", state: "deleted", members: ["me"], msgs: [], pv: "Channel deleted" },
+    { id: "design-crit", title: "Design crit", state: "removed", members: ["me"], msgs: [], pv: "You were removed" },
+  ];
+const KH_REPLIES = {
+    "AIUR-395": ["Copy. I'll keep that in mind while CI finishes.", "Noted — adding it to the PR description."],
+    "AIUR-530": ["Got it. Adjusting my plan for the store accordingly.", "Understood, I'll fold that into the auth work."],
+    "AIUR-620": ["Will do. I'll reflect that in the reference page.", "Makes sense — updating the docs draft now."],
+    maya: ["Sounds good, I'll take a look after standup.", "Works for me. Looping in my agent if needed."],
+    kai: ["Good call. I'll update the release checklist.", "Ack — I'll sync with my agents on it."],
+  };
+const KH_MODES = [["steer", "Steer", "interrupts"], ["sync", "Sync", "next turn"], ["async", "Async", "on demand"]];
+const KH_STATUS = { "AIUR-640": "off", "AIUR-540": "err" };
+const KH_ST_TIP = { on: "Connected", off: "Offline", err: "Error" };
+KH_OWNER["AIUR-640"] = "maya"; KH_OWNER["AIUR-540"] = "kai"; KH_OWNER["AIUR-520"] = "kai";
+
+const ICONS = {"I.bug":{"d":"M9 7.5V6a3 3 0 0 1 6 0v1.5 M12 20c-3.3 0-6-2.7-6-6v-3a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v3c0 3.3-2.7 6-6 6z M12 20v-8M6 13H2.5M21.5 13H18M6.3 9 3.5 7.5M17.7 9l2.8-1.5M6.3 17.5 3.5 19M17.7 17.5l2.8 1.5"},"I.feature":{"d":"M21 8 12 3 3 8v8l9 5 9-5z M3 8 l9 5 9-5M12 13v8"},"I.chore":{"d":"M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.6 2.6-2.4-.6-.6-2.4z"},"I.docs":{"d":"M4 19.5A2.5 2.5 0 0 1 6.5 17H20V3H6.5A2.5 2.5 0 0 0 4 5.5z M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"},"I.pen":{"d":"M12 19 l7-7 3 3-7 7z M18 13 l-1.5-7.5L2 2l3.5 14.5L13 18z M2 2 l7.6 7.6 M9 11a2 2 0 1 0 4 0a2 2 0 1 0 -4 0z"},"I.server":{"d":"M5 3h14a2 2 0 0 1 2 2v3a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-3a2 2 0 0 1 2 -2z M5 14h14a2 2 0 0 1 2 2v3a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-3a2 2 0 0 1 2 -2z M7 6.5h.01M7 17.5h.01"},"I.layers":{"d":"M12 2 l10 5-10 5L2 7z M2 17 l10 5 10-5M2 12l10 5 10-5"},"I.unsorted":{"d":"M7 4h10a3 3 0 0 1 3 3v10a3 3 0 0 1 -3 3h-10a3 3 0 0 1 -3 -3v-10a3 3 0 0 1 3 -3z","dash":"3 3"},"I.lock":{"d":"M7 11h10a2 2 0 0 1 2 2v6a2 2 0 0 1 -2 2h-10a2 2 0 0 1 -2 -2v-6a2 2 0 0 1 2 -2z M8 11V7a4 4 0 0 1 8 0v4"},"I.chev":{"d":"M6 9 l6 6 6-6","w":"2.4"},"I.x":{"d":"M18 6 6 18M6 6l12 12","w":"2.4"},"I.filter":{"d":"M3 5h18l-7 8v6l-4 2v-8z"},"I.now":{"d":"M12 3v4M12 17v4 M8 12a4 4 0 1 0 8 0a4 4 0 1 0 -8 0z M3 12h3M18 12h3"},"I.fit":{"d":"M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"},"I.graph":{"d":"M3 6a3 3 0 1 0 6 0a3 3 0 1 0 -6 0z M3 18a3 3 0 1 0 6 0a3 3 0 1 0 -6 0z M15 8a3 3 0 1 0 6 0a3 3 0 1 0 -6 0z M6 9v6M18 11a9 9 0 0 1-9 9"},"I.gantt":{"d":"M3 4v16M7 6h6M10 11h9M7 16h7"},"I.focus":{"d":"M9 12a3 3 0 1 0 6 0a3 3 0 1 0 -6 0z M3 9V5a2 2 0 0 1 2-2h4M15 3h4a2 2 0 0 1 2 2v4M21 15v4a2 2 0 0 1-2 2h-4M9 21H5a2 2 0 0 1-2-2v-4"},"I.compact":{"d":"M4 6h16M4 12h16M4 18h16 M9 3l3 3 3-3M9 21l3-3 3 3"},"I.warn":{"d":"M12 9v4M12 17h.01 M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"},"I.up":{"d":"M12 19V5M5 12l7-7 7 7","w":"2.4"},"I.hourglass":{"d":"M6 2h12M6 22h12M7 2c0 6 10 6 10 10S7 16 7 22M17 2c0 6-10 6-10 10s10 4 10 10"},"I.pencil":{"d":"M12 20h9 M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"},"I.commit":{"d":"M8.5 12a3.5 3.5 0 1 0 7 0a3.5 3.5 0 1 0 -7 0z M3 12h5.5M15.5 12H21"},"I.pr":{"d":"M3.5 6a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0 -5 0z M3.5 18a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0 -5 0z M15.5 18a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0 -5 0z M6 8.5v7M18 15.5V12a4 4 0 0 0-4-4h-3"},"I.merge":{"d":"M3.5 6a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0 -5 0z M3.5 18a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0 -5 0z M15.5 12a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0 -5 0z M6 8.5v7M8.5 6a9 9 0 0 0 7 6"},"I.chat":{"d":"M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"},"I.link":{"d":"M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7 M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"},"I.ext":{"d":"M7 17 17 7M7 7h10v10"},"I.github":{"d":"M12 2C6.48 2 2 6.58 2 12.26c0 4.5 2.87 8.32 6.84 9.67.5.1.68-.22.68-.49 0-.24-.01-.87-.01-1.71-2.78.62-3.37-1.37-3.37-1.37-.46-1.18-1.11-1.5-1.11-1.5-.91-.63.07-.62.07-.62 1 .07 1.53 1.05 1.53 1.05.9 1.57 2.35 1.12 2.92.85.09-.66.35-1.12.63-1.38-2.22-.26-4.55-1.14-4.55-5.05 0-1.12.39-2.03 1.03-2.75-.1-.26-.45-1.3.1-2.71 0 0 .84-.28 2.75 1.05a9.35 9.35 0 0 1 2.5-.34c.85 0 1.71.12 2.5.34 1.91-1.33 2.75-1.05 2.75-1.05.55 1.41.2 2.45.1 2.71.64.72 1.03 1.63 1.03 2.75 0 3.92-2.34 4.79-4.57 5.04.36.32.68.95.68 1.92 0 1.39-.01 2.51-.01 2.85 0 .27.18.6.69.49A10.02 10.02 0 0 0 22 12.26C22 6.58 17.52 2 12 2z","f":1},"I.ticket":{"d":"M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z M14 3v6h6M8 13h8M8 17h5"},"I.tree":{"d":"M3 12h6 M9 12c3.5 0 4.5-6 10-6M9 12c3.5 0 4.5 6 10 6 M16 3.5 l3 2.5-3 2.5M16 15.5l3 2.5-3 2.5"},"I.list":{"d":"M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01","w":"2.4"},"I.chevU":{"d":"M6 15 l6-6 6 6","w":"2.4"},"I.eye":{"d":"M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z M9 12a3 3 0 1 0 6 0a3 3 0 1 0 -6 0z"},"I.cycle":{"d":"M20 11a8 8 0 0 0-14.8-3.5M4 13a8 8 0 0 0 14.8 3.5 M4 3.5V8h4.5M20 20.5V16h-4.5","w":"2.2"},"I.dId":{"d":"M4 6h16M4 10h16M4 14h16M4 18h16"},"I.dLine":{"d":"M4.5 4h15a1.5 1.5 0 0 1 1.5 1.5v3a1.5 1.5 0 0 1 -1.5 1.5h-15a1.5 1.5 0 0 1 -1.5 -1.5v-3a1.5 1.5 0 0 1 1.5 -1.5z M4.5 14h15a1.5 1.5 0 0 1 1.5 1.5v3a1.5 1.5 0 0 1 -1.5 1.5h-15a1.5 1.5 0 0 1 -1.5 -1.5v-3a1.5 1.5 0 0 1 1.5 -1.5z"},"I.dCard":{"d":"M5 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1 -2 2h-4a2 2 0 0 1 -2 -2v-14a2 2 0 0 1 2 -2z M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1 -2 2h-4a2 2 0 0 1 -2 -2v-14a2 2 0 0 1 2 -2z M6 7h2M16 7h2"},"I.bars":{"d":"M7 4h2a1 1 0 0 1 1 1v14a1 1 0 0 1 -1 1h-2a1 1 0 0 1 -1 -1v-14a1 1 0 0 1 1 -1z M15 4h2a1 1 0 0 1 1 1v14a1 1 0 0 1 -1 1h-2a1 1 0 0 1 -1 -1v-14a1 1 0 0 1 1 -1z","f":1},"GLYPH.active":{"d":"M8 5v14l11-7z","f":1},"GLYPH.error":{"d":"M12 5v8M12 18.5v.5","w":"3.4"},"GLYPH.retries":{"d":"M20 12a8 8 0 1 1-2.3-5.7L20 8 M20 3v5h-5","w":"3"},"GLYPH.command":{"d":"M9 9a3 3 0 1 1 4.5 2.6c-.9.5-1.5 1.2-1.5 2.4M12 18.5v.5","w":"3"},"GLYPH.paused":{"d":"M7 5h2.2a1 1 0 0 1 1 1v12a1 1 0 0 1 -1 1h-2.2a1 1 0 0 1 -1 -1v-12a1 1 0 0 1 1 -1z M14.8 5h2.2a1 1 0 0 1 1 1v12a1 1 0 0 1 -1 1h-2.2a1 1 0 0 1 -1 -1v-12a1 1 0 0 1 1 -1z","f":1},"GLYPH.parked":{"d":"M9 19V5h4.5a4 4 0 0 1 0 8H9","w":"3.2"},"MI.mic":{"d":"M12 3h0a3 3 0 0 1 3 3v5a3 3 0 0 1 -3 3h-0a3 3 0 0 1 -3 -3v-5a3 3 0 0 1 3 -3z M5 11a7 7 0 0 0 14 0M12 18v3"},"MI.send":{"d":"M5 12h14M13 6l6 6-6 6","w":"2.2"},"MI.expand":{"d":"M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"},"MI.review":{"d":"M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z M9 12a3 3 0 1 0 6 0a3 3 0 1 0 -6 0z"},"MI.prog":{"d":"M3 12h4l3-8 4 16 3-8h4"},"MI.tool":{"d":"M8 8 l-5 4 5 4M16 8l5 4-5 4"},"MI.pause":{"d":"M7 5h2a1 1 0 0 1 1 1v12a1 1 0 0 1 -1 1h-2a1 1 0 0 1 -1 -1v-12a1 1 0 0 1 1 -1z M15 5h2a1 1 0 0 1 1 1v12a1 1 0 0 1 -1 1h-2a1 1 0 0 1 -1 -1v-12a1 1 0 0 1 1 -1z","f":1},"MI.play":{"d":"M8 5v14l11-7z","f":1},"MI.down":{"d":"M12 5v14M5 12l7 7 7-7","w":"2.4"},"CALI.1":{"d":"M6.5 4h11a2.5 2.5 0 0 1 2.5 2.5v11a2.5 2.5 0 0 1 -2.5 2.5h-11a2.5 2.5 0 0 1 -2.5 -2.5v-11a2.5 2.5 0 0 1 2.5 -2.5z M4 9h16","w":"1.9"},"CALI.7":{"d":"M5.5 4h13a2.5 2.5 0 0 1 2.5 2.5v11a2.5 2.5 0 0 1 -2.5 2.5h-13a2.5 2.5 0 0 1 -2.5 -2.5v-11a2.5 2.5 0 0 1 2.5 -2.5z M3 9h18M9 9v11M15 9v11","w":"1.9"},"CALI.31":{"d":"M5.5 4h13a2.5 2.5 0 0 1 2.5 2.5v11a2.5 2.5 0 0 1 -2.5 2.5h-13a2.5 2.5 0 0 1 -2.5 -2.5v-11a2.5 2.5 0 0 1 2.5 -2.5z M3 9h18M3 14.5h18M9 9v11M15 9v11","w":"1.9"},"SH.cog":{"d":"M9 12a3 3 0 1 0 6 0a3 3 0 1 0 -6 0z M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"},"SH.pause":{"d":"M8.1 5h1.2a1.1 1.1 0 0 1 1.1 1.1v11.8a1.1 1.1 0 0 1 -1.1 1.1h-1.2a1.1 1.1 0 0 1 -1.1 -1.1v-11.8a1.1 1.1 0 0 1 1.1 -1.1z M14.7 5h1.2a1.1 1.1 0 0 1 1.1 1.1v11.8a1.1 1.1 0 0 1 -1.1 1.1h-1.2a1.1 1.1 0 0 1 -1.1 -1.1v-11.8a1.1 1.1 0 0 1 1.1 -1.1z","f":1},"SH.sun":{"d":"M8 12a4 4 0 1 0 8 0a4 4 0 1 0 -8 0z M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"},"SH.moon":{"d":"M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"},"SH.palette":{"d":"M12 6.5a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0 -3 0z M16 10.5a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0 -3 0z M7 7.5a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0 -3 0z M5 12.5a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0 -3 0z M12 2a10 10 0 0 0 0 20c1.1 0 2-.9 2-2 0-.5-.2-1-.5-1.3-.3-.4-.5-.8-.5-1.3 0-1.1.9-2 2-2h2.4A5.6 5.6 0 0 0 22 9.8C22 5.5 17.5 2 12 2z"},"SH.collapse":{"d":"M5.5 4h13a2.5 2.5 0 0 1 2.5 2.5v11a2.5 2.5 0 0 1 -2.5 2.5h-13a2.5 2.5 0 0 1 -2.5 -2.5v-11a2.5 2.5 0 0 1 2.5 -2.5z M9 4v16"},"SH.build":{"d":"M4.5 3h4a1.5 1.5 0 0 1 1.5 1.5v4a1.5 1.5 0 0 1 -1.5 1.5h-4a1.5 1.5 0 0 1 -1.5 -1.5v-4a1.5 1.5 0 0 1 1.5 -1.5z M15.5 3h4a1.5 1.5 0 0 1 1.5 1.5v4a1.5 1.5 0 0 1 -1.5 1.5h-4a1.5 1.5 0 0 1 -1.5 -1.5v-4a1.5 1.5 0 0 1 1.5 -1.5z M4.5 14h4a1.5 1.5 0 0 1 1.5 1.5v4a1.5 1.5 0 0 1 -1.5 1.5h-4a1.5 1.5 0 0 1 -1.5 -1.5v-4a1.5 1.5 0 0 1 1.5 -1.5z M15.5 14h4a1.5 1.5 0 0 1 1.5 1.5v4a1.5 1.5 0 0 1 -1.5 1.5h-4a1.5 1.5 0 0 1 -1.5 -1.5v-4a1.5 1.5 0 0 1 1.5 -1.5z"},"SH.inbox":{"d":"M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z M12 9v4M12 17h.01"},"SH.analytics":{"d":"M3 3v18h18 M7 12h3v5h-3z M12 8h3v9h-3z M17 5h3v12h-3z"},"SH.khala":{"d":"M21 11.5a8.4 8.4 0 0 1-9 8.4 9 9 0 0 1-3.8-.8L3 21l1.9-5.1A8.4 8.4 0 1 1 21 11.5z M8 10.5h.01M12 10.5h.01M16 10.5h.01"},"SH.streamdeck":{"d":"M4.5 4h15a2.5 2.5 0 0 1 2.5 2.5v11a2.5 2.5 0 0 1 -2.5 2.5h-15a2.5 2.5 0 0 1 -2.5 -2.5v-11a2.5 2.5 0 0 1 2.5 -2.5z M5.3 9a1.7 1.7 0 1 0 3.4 0a1.7 1.7 0 1 0 -3.4 0z M10.3 9a1.7 1.7 0 1 0 3.4 0a1.7 1.7 0 1 0 -3.4 0z M15.3 9a1.7 1.7 0 1 0 3.4 0a1.7 1.7 0 1 0 -3.4 0z M5.3 15a1.7 1.7 0 1 0 3.4 0a1.7 1.7 0 1 0 -3.4 0z M10.3 15a1.7 1.7 0 1 0 3.4 0a1.7 1.7 0 1 0 -3.4 0z M15.3 15a1.7 1.7 0 1 0 3.4 0a1.7 1.7 0 1 0 -3.4 0z","nc":1},"KI.share":{"d":"M15 5a3 3 0 1 0 6 0a3 3 0 1 0 -6 0z M3 12a3 3 0 1 0 6 0a3 3 0 1 0 -6 0z M15 19a3 3 0 1 0 6 0a3 3 0 1 0 -6 0z M8.6 13.5 l6.8 4M15.4 6.5l-6.8 4"},"KI.gear":{"d":"M9 12a3 3 0 1 0 6 0a3 3 0 1 0 -6 0z M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"},"KI.copy":{"d":"M11 9h8a2 2 0 0 1 2 2v8a2 2 0 0 1 -2 2h-8a2 2 0 0 1 -2 -2v-8a2 2 0 0 1 2 -2z M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"},"KI.check":{"d":"M20 6 9 17l-5-5","w":"2.6"},"KI.x":{"d":"M18 6 6 18M6 6l12 12","w":"2.4"},"KI.kebab":{"d":"M10.2 5a1.8 1.8 0 1 0 3.6 0a1.8 1.8 0 1 0 -3.6 0z M10.2 12a1.8 1.8 0 1 0 3.6 0a1.8 1.8 0 1 0 -3.6 0z M10.2 19a1.8 1.8 0 1 0 3.6 0a1.8 1.8 0 1 0 -3.6 0z","f":1},"KI.crown":{"d":"M3 7.5 7.5 11 12 4l4.5 7L21 7.5 19 19H5z","f":1},"KI.steer":{"d":"M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0z M9.8 12a2.2 2.2 0 1 0 4.4 0a2.2 2.2 0 1 0 -4.4 0z M3.3 10.5c3 .9 5.6 1.4 6.5 1.5M20.7 10.5c-3 .9-5.6 1.4-6.5 1.5M12 14.2V21"},"KI.sync":{"d":"M20 11a8 8 0 0 0-14.6-4.5M4 13a8 8 0 0 0 14.6 4.5 M5 3v4h4M19 21v-4h-4"},"KI.async":{"d":"M22 12h-6l-2 3h-4l-2-3H2 M5.5 5h13L22 12v6a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-6z"},"KI.shield":{"d":"M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"},"KI.restore":{"d":"M3 12a9 9 0 1 0 3-6.7L3 8 M3 3v5h5"},"KI.agent":{"d":"M6 8h7a3 3 0 0 1 3 3v5a3 3 0 0 1 -3 3h-7a3 3 0 0 1 -3 -3v-5a3 3 0 0 1 3 -3z M9.5 4v4M7 13.5h.01M12 13.5h.01M20 4v6M17 7h6"},"KI.leave":{"d":"M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"},"KI.trash":{"d":"M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"},"KI.link":{"d":"M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7 M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"},"KI.userx":{"d":"M5 8a4 4 0 1 0 8 0a4 4 0 1 0 -8 0z M2 21a7 7 0 0 1 14 0M17 8l5 5M22 8l-5 5"},"KI.lock":{"d":"M6 11h12a2 2 0 0 1 2 2v6a2 2 0 0 1 -2 2h-12a2 2 0 0 1 -2 -2v-6a2 2 0 0 1 2 -2z M8 11V7a4 4 0 0 1 8 0v4"},"ICON.chevron":{"d":"M6 9 l6 6 6-6","w":"2.2"},"ICON.github":{"d":"M12 2C6.48 2 2 6.58 2 12.26c0 4.5 2.87 8.32 6.84 9.67.5.1.68-.22.68-.49 0-.24-.01-.87-.01-1.71-2.78.62-3.37-1.37-3.37-1.37-.46-1.18-1.11-1.5-1.11-1.5-.91-.63.07-.62.07-.62 1 .07 1.53 1.05 1.53 1.05.9 1.57 2.35 1.12 2.92.85.09-.66.35-1.12.63-1.38-2.22-.26-4.55-1.14-4.55-5.05 0-1.12.39-2.03 1.03-2.75-.1-.26-.45-1.3.1-2.71 0 0 .84-.28 2.75 1.05a9.35 9.35 0 0 1 2.5-.34c.85 0 1.71.12 2.5.34 1.91-1.33 2.75-1.05 2.75-1.05.55 1.41.2 2.45.1 2.71.64.72 1.03 1.63 1.03 2.75 0 3.92-2.34 4.79-4.57 5.04.36.32.68.95.68 1.92 0 1.39-.01 2.51-.01 2.85 0 .27.18.6.69.49A10.02 10.02 0 0 0 22 12.26C22 6.58 17.52 2 12 2z","f":1},"ICON.ext":{"d":"M7 17 17 7 M7 7h10v10"},"ICON.issue":{"d":"M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0z M9.5 12a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0 -5 0z"},"ICON.pr":{"d":"M3.5 6a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0 -5 0z M3.5 18a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0 -5 0z M15.5 18a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0 -5 0z M6 8.5v7M18 15.5V12a4 4 0 0 0-4-4h-3 M13 5 l-2 3 3 2"},"ICON.commit":{"d":"M8.5 12a3.5 3.5 0 1 0 7 0a3.5 3.5 0 1 0 -7 0z M3 12h5.5M15.5 12H21"},"ICON.logs":{"d":"M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-14a2 2 0 0 1 2 -2z M7 8h6M7 12h10M7 16h8"},"ICON.files":{"d":"M13 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z M13 3v6h6"},"ICON.warn":{"d":"M12 9v4M12 17h.01 M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"},"ICON.check":{"d":"M20 6 9 17l-5-5","w":"2.4"},"ICON.checkCircle":{"d":"M22 11.1V12a10 10 0 1 1-5.9-9.1 M9 11 l3 3L22 4"},"ICON.send":{"d":"M22 2 11 13 M22 2 15 22l-4-9-9-4z"},"ICON.clock":{"d":"M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0z M12 7v5l3 2"},"ICON.x":{"d":"M18 6 6 18M6 6l12 12","w":"2.2"},"ICON.retry":{"d":"M21 12a9 9 0 1 1-3-6.7L21 8 M21 3v5h-5"},"ICON.pencil":{"d":"M12 20h9 M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"},"ICON.defer":{"d":"M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0z M12 8v4M8 14h5"},"ICON.chat":{"d":"M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"},"ICON.inbox":{"d":"M22 12h-6l-2 3h-4l-2-3H2 M5.5 5.5 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.5-6.5A2 2 0 0 0 16.8 4H7.2a2 2 0 0 0-1.7 1.5z"},"ICON.pause":{"d":"M8.1 5h1.2a1.1 1.1 0 0 1 1.1 1.1v11.8a1.1 1.1 0 0 1 -1.1 1.1h-1.2a1.1 1.1 0 0 1 -1.1 -1.1v-11.8a1.1 1.1 0 0 1 1.1 -1.1z M14.7 5h1.2a1.1 1.1 0 0 1 1.1 1.1v11.8a1.1 1.1 0 0 1 -1.1 1.1h-1.2a1.1 1.1 0 0 1 -1.1 -1.1v-11.8a1.1 1.1 0 0 1 1.1 -1.1z","f":1},"ICON.pauseOutline":{"d":"M8.1 5h1.2a1.1 1.1 0 0 1 1.1 1.1v11.8a1.1 1.1 0 0 1 -1.1 1.1h-1.2a1.1 1.1 0 0 1 -1.1 -1.1v-11.8a1.1 1.1 0 0 1 1.1 -1.1z M14.7 5h1.2a1.1 1.1 0 0 1 1.1 1.1v11.8a1.1 1.1 0 0 1 -1.1 1.1h-1.2a1.1 1.1 0 0 1 -1.1 -1.1v-11.8a1.1 1.1 0 0 1 1.1 -1.1z"},"KP.plus":{"d":"M12 5v14M5 12h14","w":"2.2"},"KP.search":{"d":"M4 11a7 7 0 1 0 14 0a7 7 0 1 0 -14 0z M20 20 l-3.5-3.5"},"KP.back":{"d":"M15 18 l-6-6 6-6","w":"2.4"},"KP.chev":{"d":"M6 9 l6 6 6-6","w":"2.4"},"KP.send":{"d":"M12 19V5M5 12l7-7 7 7","w":"2.4"}};
+const ic = (name) => {
+  const o = ICONS[name];
+  if (!o) return { d: "", f: "none", s: "currentColor", w: 2, cap: "round", join: "round" };
+  return { d: o.d, f: o.f ? "currentColor" : "none", s: o.f ? "none" : "currentColor", w: o.w || 2, dash: o.dash || undefined, cap: o.nc ? "butt" : "round", join: o.nc ? "miter" : "round" };
+};
+const BLOB = { claude: "/_blob/e6153c4e9fcbc8d6fb6ff3284ea58166", codex: "/_blob/747659331a69923b76c26ac6575493db" };
+const KI_ = (k) => ic("KI." + k);
+const khF = (id) => fleet.find((f) => f.id === id);
+const khShort = (f) => (f.model.match(/Opus|Sonnet|Haiku|Codex|DeepSeek|Kimi/) || [f.agent])[0];
+const khHue = (f) => (EPICS[f.epic] || { hue: 210 }).hue;
+const khLogo = (f) => f.claude ? BLOB.claude : BLOB.codex;
+const khOwn = (f) => KH_HUMANS[KH_OWNER[f.id]] || KH_HUMANS.me;
+const khLast = (c) => c.msgs.filter((m) => m.text).slice(-1)[0];
+const khWho = (id) => id === "me" ? "You" : KH_HUMANS[id] ? KH_HUMANS[id].name : (khF(id) ? khShort(khF(id)) + " #" + khF(id).num : id);
+const unEsc = (s) => s.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&amp;/g, "&");
+const khPlain = (s) => unEsc(s.replace(/<[^>]+>/g, "")).replace(/@(\d{3})/g, (m, n) => { const f = fleet.find((x) => x.num === +n); return f ? "@" + khShort(f) + " #" + n : m; }).replace(/@maya\b/gi, "@Maya").replace(/@kai\b/gi, "@Kai").replace(/@you\b/gi, "@You");
+const KH_MODE_TIP = (m) => { const x = KH_MODES.find((y) => y[0] === m); return x[1] + " · " + x[2]; };
+const khMode = (c, id) => c.modes[id] || "sync";
+const khIsAdm = (c) => c.admin === "me";
+function khInitC(c) { c.admin = c.admin || "me"; c.inv = c.inv || { type: "open", approve: true, history: "full" }; c.set = c.set || { history: "link", invites: "allow" }; c.req = c.req || []; c.modes = c.modes || {}; c.down = c.down || {}; return c; }
+const khHist = (c) => c.set.history !== "link" ? c.set.history : c.inv.history;
+const khTok = (s) => { let h = 7; for (const ch of s) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return h.toString(36).slice(0, 7); };
+const khInvLink = (c) => "khala.app/" + (c.inv.type === "single" ? "s/" : "j/") + khTok(c.id + c.inv.type + c.inv.approve + khHist(c));
+function khNow() { const d = new Date(); return d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }).replace(/\s?[AP]M$/i, ""); }
+
+/* avatars: agent (logo + owner initials) or human (initials); `span` = the non-interactive copies used in lists */
+const avA = (f, cls, span, keepData) => { const o = khOwn(f); return { ab: !span, as: !!span, cls: "kh-av " + (cls || ""), style: "--h: " + khHue(f), ag: !span || keepData ? f.id : undefined, aria: khShort(f) + " #" + f.num, img: khLogo(f), ownStyle: "--oh: " + o.hue, ownTip: "Running on " + o.host, ini: o.ini, st: null }; };
+const avH = (k, cls, span, keepData) => { const p = KH_HUMANS[k]; return { hb: !span, hs: !!span, cls: "kh-av kh-hav " + (cls || ""), style: "--oh: " + p.hue, hu: !span || keepData ? k : undefined, aria: p.full, ini: p.ini }; };
+const avM = (id, span) => KH_HUMANS[id] ? avH(id, "", span) : avA(khF(id), "", span);
+const avT = (cls, text) => ({ tx: true, cls, text });
+
+/* message text: plain runs, <code> runs and @mentions (same regex as the original khText) */
+function khSegs(s) {
+  const out = [];
+  const parts = s.split(/(<code>[\s\S]*?<\/code>)/);
+  parts.forEach((p) => {
+    if (!p) return;
+    const cm = p.match(/^<code>([\s\S]*)<\/code>$/);
+    if (cm) { out.push({ code: true, t: unEsc(cm[1]) }); return; }
+    let last = 0; const re = /@(\d{3}|maya|kai|you)\b/gi; let m;
+    while ((m = re.exec(p))) {
+      const n = m[1], hk = n.toLowerCase() === "you" ? "me" : n.toLowerCase();
+      let seg = null;
+      if (KH_HUMANS[hk]) { const h = KH_HUMANS[hk]; seg = { men: true, cls: "kh-mention kh-hm", style: "--mh: " + h.hue, hu: hk, t: "@" + h.name }; }
+      else { const f = fleet.find((x) => x.num === +n); if (f) seg = { men: true, cls: "kh-mention", style: "--mh: " + khHue(f), ag: f.id, t: "@" + khShort(f) + " #" + n }; }
+      if (!seg) continue;
+      if (m.index > last) out.push({ p: true, t: unEsc(p.slice(last, m.index)) });
+      out.push(seg); last = m.index + m[0].length;
+    }
+    if (last < p.length) out.push({ p: true, t: unEsc(p.slice(last)) });
+  });
+  return out;
+}
+
+/* fleet ticket modal + conversation drawer (opened from the agent detail) */
+const PBAR_FILL = (p) => "hsl(" + ((Math.max(0, Math.min(100, p)) / 100) * 125).toFixed(0) + " 72% 45%)";
+const EFFORT_SHORT = (e) => e === "Medium" ? "Med" : e;
+
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.ui = { paused: false };
+    this.R = {};
+    this.ref = (k) => this.R["_" + k] || (this.R["_" + k] = (el) => { this.R[k] = el; });
+    KH_CONVOS.forEach(khInitC);
+    this.K = { cur: KH_CONVOS[0], q: "", toOpen: false, rosterOpen: false, detailId: null, typing: null, readAt: KH_CONVOS[0].readAt,
+      confirm: null, popKey: null, popKind: null, popId: null, delAsk: false, delOk: false, toast: null, toastOn: false, fin: false, inThread: false, sendOff: true, popPos: null };
+    this.K.cur.unread = 0;
+    this.tk = null; this.cv = null;
+    this.timers = [];
+  }
+  componentDidMount() {
+    this.shellInit();
+    this.onWin = () => this.popPlace();
+    window.addEventListener("resize", this.onWin);
+    this.scrollThread = true; this.forceUpdate();
+  }
+  componentWillUnmount() { this.shellDone(); window.removeEventListener("resize", this.onWin); this.timers.forEach(clearTimeout); }
+  componentDidUpdate() {
+    const K = this.K;
+    const main = this.R.main, hd = this.R.head;
+    if (main && hd) {
+      main.style.setProperty("--kh-head-h", hd.offsetHeight + "px");
+      main.style.setProperty("--kh-roster-max", Math.max(160, Math.round((main.clientHeight - hd.offsetHeight) * 0.7)) + "px");
+    }
+    const ri = this.R.rosterIn; if (ri) ri.classList.toggle("more", ri.scrollTop + ri.clientHeight < ri.scrollHeight - 4);
+    if (this.scrollThread && this.R.thread) { this.scrollThread = false; this.R.thread.scrollTop = this.R.thread.scrollHeight; }
+    if (this.popFresh) { this.popFresh = false; const f = this.R.pop && this.R.pop.querySelector("input"); if (f && matchMedia("(hover: hover)").matches) f.focus(); }
+    if (this.focusDel) { this.focusDel = false; const f = this.R.pop && this.R.pop.querySelector("#kh-del-name"); if (f) f.focus(); }
+    if (K.popKey) this.popPlace();
+  }
+  later(fn, ms) { const t = setTimeout(fn, ms); this.timers.push(t); return t; }
+
+  /* ---------- open / navigate ---------- */
+  khOpen(id, toThread) {
+    const K = this.K;
+    K.cur.readAt = K.readAt;
+    K.cur = typeof id === "object" ? khInitC(id) : (KH_CONVOS.find((c) => c.id === id) || KH_CONVOS[0]);
+    K.cur.unread = 0; K.readAt = K.cur.readAt; K.typing = null; K.toOpen = false; K.rosterOpen = false; K.confirm = null; this.popClose(true);
+    K.detailId = null;
+    if (toThread) K.inThread = true;
+    this.scrollThread = true; this.forceUpdate();
+  }
+  khGoFirst() { const nx = KH_CONVOS.find((x) => !x.state) || KH_CONVOS[0]; if (nx) this.khOpen(nx.id, false); this.K.inThread = false; this.forceUpdate(); }
+  khBack() { const c = this.K.cur; if (c.state === "deleted" || c.state === "removed") { const i = KH_CONVOS.indexOf(c); if (i > -1) KH_CONVOS.splice(i, 1); } this.khGoFirst(); }
+  khMembersChanged() { const K = this.K; if (K.detailId && !K.cur.members.includes(K.detailId)) K.detailId = null; this.forceUpdate(); }
+  khDetail(id) { this.K.detailId = id; this.forceUpdate(); }
+
+  /* ---------- composer ---------- */
+  khInsert(s) { const i = this.R.input; if (!i) return; i.value = (i.value && !/\s$/.test(i.value) ? i.value + " " : i.value) + s; i.focus(); this.khSync(); }
+  khSync() { const i = this.R.input; if (!i) return; const off = !i.value.trim(); i.style.height = "auto"; i.style.height = Math.min(140, i.scrollHeight) + "px"; if (off !== this.K.sendOff) { this.K.sendOff = off; this.forceUpdate(); } }
+  khSend(text) {
+    const K = this.K, conv = K.cur;
+    conv.msgs.push({ from: "me", t: khNow(), text: text.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])), pop: true });
+    K.readAt = null; this.scrollThread = true; this.forceUpdate();
+    let target = null;
+    const pool = conv.members.filter((x) => x !== "me");
+    const hm = pool.find((x) => KH_HUMANS[x] && new RegExp("@" + x + "\\b", "i").test(text));
+    if (hm) target = hm;
+    else { const n = (text.match(/@(\d{3})/) || [])[1]; target = n && pool.find((id) => khF(id) && khF(id).num === +n); }
+    if (!target) { const ag = pool.filter((x) => !KH_HUMANS[x]); target = ag[Math.floor(Math.random() * ag.length)]; }
+    if (!target) return;
+    this.later(() => { if (K.cur !== conv) { conv.readAt = khNow(); return; } K.readAt = khNow(); K.typing = target; this.scrollThread = true; this.forceUpdate(); }, 700);
+    this.later(() => {
+      const r = KH_REPLIES[target] || ["On it.", "Got it — updating my plan.", "Acknowledged."];
+      conv.msgs.push({ from: target, t: khNow(), text: r[Math.floor(Math.random() * r.length)], pop: true });
+      if (K.cur !== conv) { conv.unread = (conv.unread || 0) + 1; this.forceUpdate(); return; }
+      K.typing = null; this.scrollThread = true; this.forceUpdate();
+    }, KH_HUMANS[target] ? 3200 : 2200);
+  }
+  submit(e) { e.preventDefault(); const i = this.R.input; const v = i.value.trim(); if (!v) return; i.value = ""; this.khSync(); this.khSend(v); }
+
+  /* ---------- popover ---------- */
+  popShow(anchor, kind, id) {
+    const K = this.K, key = kind + ":" + (id || "");
+    if (K.popKey === key) { this.popClose(); return; }
+    this.popClose(true); K.popKey = key; K.popKind = kind; K.popId = id; this.popAnchor = anchor; K.delAsk = false; K.delOk = false; K.popPos = null;
+    this.popFresh = true; this.forceUpdate();
+  }
+  popClose(quiet) { const K = this.K; K.popKey = K.popKind = K.popId = null; this.popAnchor = null; K.popPos = null; if (!quiet) this.forceUpdate(); }
+  popPlace() {
+    const pop = this.R.pop, card = this.R.card, a = this.popAnchor, K = this.K;
+    if (!a || !a.isConnected || !K.popKey || !pop || !card) return;
+    const cr = card.getBoundingClientRect(), ar = a.getBoundingClientRect(), pw = pop.offsetWidth, ph = pop.offsetHeight;
+    let left = ar.left - cr.left < cr.width / 2 ? ar.left - cr.left : ar.right - cr.left - pw;
+    left = Math.max(8, Math.min(left, cr.width - pw - 8));
+    let top = ar.bottom - cr.top + 6;
+    if (top + ph > cr.height - 8) top = Math.max(8, ar.top - cr.top - ph - 6);
+    const pos = "left: " + left + "px; top: " + top + "px";
+    if (pos !== K.popPos) { K.popPos = pos; this.forceUpdate(); }
+  }
+  toast(s) { const K = this.K; K.toast = s; K.toastOn = true; clearTimeout(this.toastT); this.toastT = this.later(() => { K.toastOn = false; this.forceUpdate(); }, 1600); this.forceUpdate(); }
+  copy(s) { try { navigator.clipboard.writeText(s).catch(() => {}); } catch (e) {} this.toast("Copied"); }
+  khGuest(email) {
+    const nm = email.split("@")[0].split(/[._-]/).filter(Boolean).map((s) => s[0].toUpperCase() + s.slice(1));
+    const k = "g" + Date.now();
+    KH_HUMANS[k] = { name: nm[0], full: nm.join(" "), ini: (nm[0][0] + (nm[1] ? nm[1][0] : nm[0][1] || "")).toUpperCase(), hue: 32, role: "Guest", host: email };
+    return k;
+  }
+  khAdopt(c, claude) {
+    const f = fleet.find((x) => !!x.claude === claude && !KH_OWNER[x.id] && x.pct < 100 && !c.members.includes(x.id));
+    if (!f) return null;
+    KH_OWNER[f.id] = "me"; c.members.push(f.id); c.modes[f.id] = "sync"; return f;
+  }
+  khCreate(name, viaAgent) {
+    const c = khInitC({ id: "c" + Date.now(), title: name, admin: "me", members: ["me"], msgs: [] });
+    if (viaAgent) this.khAdopt(c, true);
+    KH_CONVOS.unshift(c); this.khOpen(c.id, true); this.toast(viaAgent ? "Signed in" : "Created");
+  }
+  khAct(act, el) {
+    const K = this.K, c = K.cur, id = el.dataset.id, v = el.dataset.v;
+    switch (act) {
+      case "new": return this.popShow(el, "new");
+      case "create": { const inp = this.R.pop && this.R.pop.querySelector("#kh-new-name"); const n = ((inp && inp.value) || "").trim() || "Untitled channel"; this.popClose(true); return this.khCreate(n); }
+      case "copy-oneliner": return this.copy("Open a channel using Khala");
+      case "share": return this.popShow(el, "invite");
+      case "inv-type": c.inv.type = v; return this.forceUpdate();
+      case "inv-approve": c.inv.approve = !c.inv.approve; return this.forceUpdate();
+      case "inv-hist": c.inv.history = v; return this.forceUpdate();
+      case "copy-invite": return this.copy("https://" + khInvLink(c));
+      case "settings": return this.popShow(el, khIsAdm(c) ? "settings" : "leave");
+      case "set-hist": c.set.history = v; return this.forceUpdate();
+      case "set-inv": c.set.invites = v; return this.forceUpdate();
+      case "del-ask": K.delAsk = true; this.focusDel = true; return this.forceUpdate();
+      case "del-go": c.state = "deleted"; c.pv = "Channel deleted"; this.popClose(true); K.detailId = null; return this.forceUpdate();
+      case "leave": { this.popClose(true); const i = KH_CONVOS.indexOf(c); if (i > -1) KH_CONVOS.splice(i, 1); this.khGoFirst(); return this.toast("Left"); }
+      case "keb": return this.popShow(el, el.dataset.kind, id);
+      case "rm-agent": this.popClose(true); c.members = c.members.filter((x) => x !== id); this.khMembersChanged(); return this.toast("Agent removed");
+      case "rm-ask": this.popClose(true); K.confirm = id; return this.forceUpdate();
+      case "rm-no": K.confirm = null; return this.forceUpdate();
+      case "rm-yes": { K.confirm = null; const p = KH_HUMANS[id]; c.members = c.members.filter((x) => x !== id && KH_OWNER[x] !== id); this.khMembersChanged(); return this.toast(p.name + " removed"); }
+      case "mode": c.modes[id] = v; if (K.popKind === "mode") this.popClose(true); return this.forceUpdate();
+      case "mode-menu": return this.popShow(el, "mode", id);
+      case "req-ok": { const q = c.req.splice(+el.dataset.i, 1)[0]; const k = this.khGuest(q.email); c.members.push(k); this.khMembersChanged(); return this.toast(KH_HUMANS[k].name + " joined"); }
+      case "req-no": c.req.splice(+el.dataset.i, 1); return this.forceUpdate();
+      case "add-agent": return this.popShow(el, "add-agent");
+      case "copy-agent": { this.popClose(true); this.copy("https://khala.app/a/" + khTok(c.id + "agent")); this.later(() => { if (c.ask || c.state) return; c.ask = { claude: true }; if (K.cur === c) { this.scrollThread = true; this.forceUpdate(); } }, 2600); return; }
+      case "ask-ok": { const f = this.khAdopt(c, c.ask.claude); c.ask = null; this.khMembersChanged(); this.scrollThread = true; return this.toast(f ? khShort(f) + " #" + f.num + " added" : "Added"); }
+      case "ask-no": c.ask = null; this.scrollThread = true; return this.forceUpdate();
+      case "retry": { const m = c.msgs[+el.dataset.i]; if (m) { m.failed = false; K.readAt = null; this.scrollThread = true; this.forceUpdate(); } return; }
+      case "back": return this.khBack();
+      case "pv-used": return this.khOpen({ id: "_used", title: "Invite link", state: "used", members: ["me"], msgs: [] }, true);
+      case "pv-finish": K.fin = true; return this.forceUpdate();
+      case "fin-x": K.fin = false; return this.forceUpdate();
+      case "fin-in": K.fin = false; return this.khCreate("Release retro", true);
+    }
+  }
+  cardClick(e) {
+    const K = this.K;
+    const act = e.target.closest("[data-kh-act]"); if (act) { this.khAct(act.dataset.khAct, act); return; }
+    if (e.target.closest("#kh-pop, #kh-fin")) return;
+    const cv = e.target.closest("[data-kh-convo]"); if (cv) { this.khOpen(cv.dataset.khConvo, true); return; }
+    const m = e.target.closest("[data-kh-mention]"); if (m) { this.khInsert("@" + m.dataset.khMention + " "); return; }
+    const t = e.target.closest("[data-kh-agent],[data-kh-human]"); if (!t || t.classList.contains("ghost") || (t.closest(".kh-d-hero") && !t.classList.contains("kh-d-owner"))) return;
+    if (t.classList.contains("kh-own")) return;
+    const id = t.dataset.khAgent || t.dataset.khHuman;
+    this.khDetail(K.detailId === id && !t.closest(".kh-detail") ? null : id);
+  }
+  rootClick(e) {
+    this.shellClick(e);
+    const K = this.K;
+    if (K.popKey && e.target.isConnected && !e.target.closest("#kh-pop") && !(this.popAnchor && this.popAnchor.contains(e.target))) this.popClose();
+  }
+  rootKey(e) {
+    this.shellKey(e);
+    if (e.key !== "Escape") return;
+    if (this.K.popKey) this.popClose();
+    if (this.cv || this.tk) { this.cv = null; this.tk = null; this.forceUpdate(); }
+  }
+  popKey(e) {
+    if (e.key !== "Enter") return;
+    if (e.target.id === "kh-new-name") { e.preventDefault(); this.khAct("create", e.target); }
+    if (e.target.id === "kh-del-name" && e.target.value.trim() === this.K.cur.title) { e.preventDefault(); this.khAct("del-go", e.target); }
+  }
+  popInput(e) { if (e.target.id === "kh-del-name") { const ok = e.target.value.trim() === this.K.cur.title; if (ok !== this.K.delOk) { this.K.delOk = ok; this.forceUpdate(); } } }
+
+  /* ============================================================ view models */
+  groups(c) {
+    const hs = ["me"].concat(c.members.filter((x) => KH_HUMANS[x] && x !== "me"));
+    return hs.map((k) => ({ k, p: KH_HUMANS[k], agents: c.members.filter((x) => !KH_HUMANS[x] && KH_OWNER[x] === k).map(khF).filter(Boolean) }));
+  }
+  exp(kind, id) { const K = this.K; return K.popKind === kind && (id == null || K.popId === id) ? "true" : "false"; }
+  listVM() {
+    const K = this.K, q = K.q.toLowerCase();
+    const list = KH_CONVOS.filter((c) => !q || c.title.toLowerCase().includes(q) || c.msgs.some((m) => m.text && khPlain(m.text).toLowerCase().includes(q)));
+    return {
+      n: KH_CONVOS.reduce((n, c) => n + (c.unread || 0), 0) + " unread", empty: !list.length,
+      items: list.map((c) => {
+        const l = khLast(c), others = c.members.filter((x) => x !== "me");
+        const av = others.length ? others.slice(0, 2).map((x) => avM(x, true)) : [avT("kh-av kh-gen", "#")];
+        const live = !c.state && l;
+        return { id: c.id, cls: "kh-cv" + (c === K.cur ? " is-active" : "") + (c.unread ? " unread" : "") + (c.state === "deleted" || c.state === "removed" ? " dead" : ""), av, title: c.title, t: live ? l.t : "", pv: live ? khWho(l.from) + ": " + khPlain(l.text) : (c.pv || "No messages yet") };
+      }),
+    };
+  }
+  headVM() {
+    const K = this.K, c = K.cur, st = c.state, adm = khIsAdm(c);
+    const nReq = !st && adm ? c.req.length : 0;
+    const acts = st ? [] : [].concat(!adm && c.set.invites === "block" ? [] : [{ act: "share", tip: "Invite", aria: "Invite", exp: this.exp("invite"), icon: KI_("share") }],
+      [{ act: "settings", tip: adm ? "Settings" : "Channel", aria: "Channel settings", exp: adm ? this.exp("settings") : this.exp("leave"), icon: KI_("gear") }]);
+    if (st) return { title: c.title, badgeHidden: !nReq, badge: String(nReq), badgeAria: nReq + " requests", stack: [], subText: { pending: "Pending", deleted: "Deleted", removed: "Removed", used: "Invite" }[st], subOn: "", acts };
+    const others = c.members.filter((x) => x !== "me");
+    const hs = others.filter((x) => KH_HUMANS[x]), ags = others.filter((x) => !KH_HUMANS[x]).map(khF);
+    const stack = others.slice(0, 4).map((x) => avM(x)); if (others.length > 4) stack.push(avT("kh-av kh-more", "+" + (others.length - 4)));
+    return { title: c.title, badgeHidden: !nReq, badge: String(nReq), badgeAria: nReq + " requests", stack, subText: ["You"].concat(hs.map((x) => KH_HUMANS[x].name)).join(", ") + " · ", subOn: (hs.length + 1) + " human" + (hs.length ? "s" : "") + " · " + ags.length + " agent" + (ags.length === 1 ? "" : "s"), acts };
+  }
+  chipH(k) { const p = KH_HUMANS[k]; return k === "me" ? { me: true, style: "--oh: " + p.hue, ini: p.ini } : { h: true, style: "--oh: " + p.hue, k, ini: p.ini, name: "@" + p.name }; }
+  chipA(f) { const o = khOwn(f); return { a: true, style: "--oh: " + o.hue, k: String(f.num), tip: "Running on " + o.host, img: khLogo(f), name: "@" + khShort(f) + " #" + f.num, ini: o.ini }; }
+  toVM() {
+    const K = this.K, g = this.groups(K.cur);
+    const flat = []; g.forEach((x) => { if (x.k !== "me") flat.push(this.chipH(x.k)); x.agents.forEach((f) => flat.push(this.chipA(f))); });
+    const tog = { exp: String(K.toOpen), label: K.toOpen ? "Less" : "+" + (flat.length - 3) };
+    if (flat.length <= 3) return { cls: "kh-to" + (K.toOpen ? " is-open" : ""), flat: true, chips: flat, tog: null, grid: false };
+    if (K.toOpen) return { cls: "kh-to is-open", flat: false, grid: true, rows: g.filter((x) => x.k !== "me" || x.agents.length).map((x) => ({ h: this.chipH(x.k), ags: x.agents.map((f) => this.chipA(f)) })), tog };
+    return { cls: "kh-to", flat: true, chips: flat.slice(0, 3), tog, grid: false };
+  }
+  rosterVM() {
+    const K = this.K, c = K.cur, adm = khIsAdm(c);
+    const reqs = adm && c.req.length ? c.req.map((q, i) => ({ i: String(i), ini: q.email[0].toUpperCase(), email: q.email, ags: q.agents.map((m) => ({ img: m === "Claude" ? BLOB.claude : BLOB.codex, name: m })), hasAgs: q.agents.length > 0, ok: KI_("check"), no: KI_("x") })) : [];
+    const groups = this.groups(c).map((x) => {
+      const n = x.agents.length;
+      if (K.confirm === x.k) return { confirm: true, normal: false, label: "Remove " + x.p.name + (n ? " + " + n + " agent" + (n === 1 ? "" : "s") : "") + "?", k: x.k, xIc: KI_("x") };
+      return { confirm: false, normal: true, k: x.k, av: avH(x.k, "", true), name: x.k === "me" ? "You" : x.p.full, crown: c.admin === x.k, crownIc: KI_("crown"), role: x.p.role + " · " + x.p.host, n: n + " agent" + (n === 1 ? "" : "s"),
+        addAgent: x.k === "me", addExp: this.exp("add-agent"), agentIc: KI_("agent"), keb: x.k !== "me" && adm, kebExp: this.exp("keb-human", x.k), kebIc: KI_("kebab"),
+        hasAgents: n > 0, agents: x.agents.map((f) => this.agentRowVM(c, f, adm)) };
+    });
+    return { cls: "kh-roster" + (K.rosterOpen ? " is-open" : ""), hasReqs: reqs.length > 0, nReq: String(reqs.length), reqs, groups };
+  }
+  agentRowVM(c, f, adm) {
+    const mine = KH_OWNER[f.id] === "me", m = khMode(c, f.id), st = KH_STATUS[f.id] || "on";
+    const av = avA(f, "", true); av.st = { cls: "kh-st " + st, tip: KH_ST_TIP[st] };
+    return { id: f.id, av, short: khShort(f), idStyle: "--h: " + khHue(f), num: "#" + f.num, title: f.title, pct: f.pct + "%", w: "width: " + f.pct + "%",
+      mine, seg: KH_MODES.map(([v, l, s]) => ({ v, on: v === m ? "on" : "", checked: String(v === m), tip: l + " · " + s, icon: KI_(v) })), modeTip: KH_MODE_TIP(m), modeIc: KI_(m), modeExp: this.exp("mode", f.id),
+      ro: !mine, keb: adm, kebExp: this.exp("keb-agent", f.id), kebIc: KI_("kebab") };
+  }
+  threadVM() {
+    const K = this.K, c = K.cur, msgs = c.msgs, out = [];
+    if (c.ask) { const cl = c.ask.claude; out.push({ ask: true, img: cl ? BLOB.claude : BLOB.codex, name: cl ? "Claude" : "Codex", ok: KI_("check"), no: KI_("x") }); }
+    if (!msgs.length) out.push({ empty: true });
+    const lastMe = msgs.map((m, i) => m.from === "me" ? i : -1).filter((i) => i >= 0).pop();
+    msgs.forEach((m, i) => {
+      if (m.day) { out.push({ day: true, d: m.day, t: " " + m.t }); return; }
+      if (m.event) { out.push({ ev: true, ref: m.ref, text: m.event + " · " + m.t }); return; }
+      const prev = msgs[i - 1], next = msgs[i + 1];
+      const first = !prev || prev.from !== m.from, last = !next || next.from !== m.from;
+      const me = m.from === "me", hum = KH_HUMANS[m.from] && !me ? KH_HUMANS[m.from] : null, f = me || hum ? null : khF(m.from);
+      const cls = ["kh-row", m.failed ? "failed" : "", me ? "me" : "", hum ? "human" : "", first ? "first" : "", !first && !last ? "mid" : "", !first && last ? "last-of" : "", m.pop ? "pop" : ""].join(" ");
+      let name = null, av = null;
+      if (hum) { if (first) name = { style: "--h: " + hum.hue, hu: m.from, b: hum.full, htag: true, tail: m.t }; av = avH(m.from, last ? "" : "ghost"); }
+      else if (f) { const o = khOwn(f); if (first) name = { style: "--h: " + khHue(f), ag: f.id, b: khShort(f), kid: "#" + f.num, otag: { style: "--oh: " + o.hue, text: o === KH_HUMANS.me ? "Your machine" : o.name + "’s machine" }, tail: m.t }; av = avA(f, last ? "" : "ghost"); }
+      out.push({ row: true, cls, title: m.t, av, name, segs: khSegs(m.text), react: m.react || "", failed: !!m.failed, i: String(i), retryIc: KI_("restore") });
+      if (i === lastMe) out.push(m.failed ? { rcpt: true, cls: "kh-rcpt kh-fail", fail: true } : { rcpt: true, cls: "kh-rcpt", read: !!K.readAt, at: " " + (K.readAt || ""), delivered: !K.readAt });
+      m.pop = false;
+    });
+    if (K.typing) {
+      const hum = KH_HUMANS[K.typing], f = hum ? null : khF(K.typing);
+      out.push({ typing: true, cls: "kh-row first" + (hum ? " human" : ""), av: hum ? avH(K.typing) : avA(f), name: hum ? { style: "--h: " + hum.hue, hu: K.typing, b: hum.full, tail: "typing…" } : { style: "--h: " + khHue(f), ag: f.id, b: khShort(f), kid: "#" + f.num, tail: "typing…" } });
+    }
+    return out;
+  }
+  stateVM() {
+    const st = this.K.cur.state;
+    if (!st) return null;
+    if (st === "pending") return { pending: true };
+    const m = { deleted: ["trash", "Channel deleted"], removed: ["userx", "You were removed"], used: ["link", "Link already used"] }[st];
+    return { pending: false, icon: KI_(m[0]), label: m[1] };
+  }
+  detailVM() {
+    const K = this.K, id = K.detailId, msgs = K.cur.msgs;
+    if (!id) return null;
+    const said = msgs.filter((m) => m.from === id).slice(-3).reverse().map((m) => ({ t: m.t, segs: khSegs(m.text) }));
+    const base = { lbl: KH_HUMANS[id] ? "Human" : "Agent", said, hasSaid: said.length > 0 };
+    if (KH_HUMANS[id]) {
+      const p = KH_HUMANS[id];
+      const owned = Object.keys(KH_OWNER).filter((a) => KH_OWNER[a] === id).map(khF).filter(Boolean);
+      return Object.assign(base, { human: true, agent: false, heroAv: avH(id), full: p.full, sub: p.role + " · " + p.host, agLbl: "Agents on " + p.host + " · " + owned.length,
+        owned: owned.map((f) => ({ id: f.id, av: avA(f, "", true, true), short: khShort(f), idStyle: "--h: " + khHue(f), num: "#" + f.num, title: f.title, pct: f.pct + "%" })),
+        mentionBtn: id !== "me", mentionLabel: "@ Mention " + p.name, mention: id === "me" ? "@you " : "@" + id + " " });
+    }
+    const f = khF(id) || fleet.find((x) => x.id === id); if (!f) return null;
+    const e = EPICS[f.epic] || {}, o = khOwn(f);
+    return Object.assign(base, { human: false, agent: true, heroAv: avA(f), short: khShort(f), idStyle: "--h: " + khHue(f), num: "#" + f.num, sub: f.model + " · " + f.effort + " effort",
+      ownerK: KH_OWNER[f.id], ownerStyle: "--oh: " + o.hue, ownerIni: o.ini, host: o.host, ownerName: " · " + (o === KH_HUMANS.me ? "you" : o.full),
+      workLbl: "Working on · " + f.id, title: f.title, latest: f.latest, w: "width: " + f.pct + "%",
+      kv: [["Epic", e.label || f.epic], ["Phase", String(f.phase)], ["Status", f.control], ["Runtime", f.runtime], ["Progress", f.pct + "%"]].map((x) => ({ k: x[0], v: x[1] })), mention: "@" + f.num + " ", fid: f.id });
+  }
+  popVM() {
+    const K = this.K, c = K.cur, k = K.popKind, id = K.popId;
+    if (!K.popKey) return null;
+    const seg = (act, opts, cur, o) => ({ cls: "kh-seg" + (o && o.ic ? " ic" : "") + (o && o.full ? " full" : "") + (o && o.dis ? " lock" : ""), opts: opts.map(([v, l]) => ({ act, v, l, on: v === cur ? "on" : "", checked: String(v === cur), dis: !!(o && o.dis) })) });
+    const vm = { cls: "kh-pop" + (/^(leave|keb|mode)/.test(k) ? " menu" : ""), style: K.popPos || "visibility: hidden", kind: k };
+    vm.isNew = k === "new"; vm.isInv = k === "invite"; vm.isSet = k === "settings"; vm.isLeave = k === "leave"; vm.isKebA = k === "keb-agent"; vm.isKebH = k === "keb-human"; vm.isMode = k === "mode"; vm.isAdd = k === "add-agent";
+    vm.copyIc = KI_("copy"); vm.leaveIc = KI_("leave"); vm.xIc = KI_("x"); vm.userxIc = KI_("userx"); vm.lockIc = KI_("lock"); vm.id = id || "";
+    if (vm.isInv) { const lock = c.set.history !== "link"; Object.assign(vm, { unlocked: !lock, type: seg("inv-type", [["open", "Open"], ["single", "Single-use"]], c.inv.type), open: c.inv.type === "open", approve: String(c.inv.approve), lock, hist: seg("inv-hist", [["full", "Full"], ["join", "From join"]], khHist(c), { dis: lock }), link: khInvLink(c) }); }
+    if (vm.isSet) Object.assign(vm, { shist: seg("set-hist", [["link", "Per link"], ["full", "Full"], ["join", "From join"]], c.set.history, { full: true }), sinv: seg("set-inv", [["allow", "Allow"], ["block", "Block"]], c.set.invites), delAsk: K.delAsk, noDelAsk: !K.delAsk, ph: c.title, delDis: !K.delOk });
+    if (vm.isMode) vm.modes = KH_MODES.map(([v, l, s]) => ({ cls: "kh-mi" + (khMode(c, id) === v ? " on" : ""), v, l, s, icon: KI_(v) }));
+    return vm;
+  }
+  /* ---------- fleet ticket modal + conversation drawer ---------- */
+  tkVM() {
+    const f = this.tk; if (!f) return null;
+    const p = PHASE[f.phaseKind] || PHASE.working;
+    const det = TICKET_DETAIL[f.id] || { desc: "No expanded description available.", events: [] };
+    const by = (f.blockedBy || []).map((id) => khF(id)).filter(Boolean), blocking = fleet.filter((x) => (x.blockedBy || []).includes(f.id));
+    const w = String(f.model).trim().split(/\s+/);
+    const dep = (t) => ({ id: t.id, num: "#" + t.num, title: t.title });
+    return { emoji: p.emoji, label: p.label, tone: "chip " + p.tone, num: "#" + f.num, title: f.title, runtime: " " + f.runtime + " elapsed",
+      vclass: "vendor-tag " + (f.claude ? "vendor-claude" : "vendor-codex"), vlogo: khLogo(f), vendor: w[0] || "", cx: f.complexity ? "Cx:" + f.complexity : "", cxTip: "Complexity " + f.complexity + "/5", mid: w.slice(1).join(" "), mcls: "modelname-tag " + (f.claude ? "mn-claude" : "mn-codex"),
+      effort: f.effort ? EFFORT_SHORT(f.effort) : "", ecls: "effort-tag effort-" + String(f.effort || "").toLowerCase(),
+      dec: f.openDec > 0, remote: !!(f.claude && f.remote), gh: "https://github.com/aiur-labs/aiur/issues/" + f.num, desc: det.desc,
+      hasDeps: by.length + blocking.length > 0, by: by.map(dep), hasBy: by.length > 0, blocking: blocking.map(dep), hasBlocking: blocking.length > 0,
+      pct: f.pct + "%", pfill: "width: " + f.pct + "%; background: " + PBAR_FILL(f.pct), latest: f.latest,
+      events: det.events.length ? det.events.map((ev) => { const d = EVENT_DIR[ev.dir] || EVENT_DIR.info; return { cls: "tk-event " + ev.dir, badge: true, bcls: "tk-ev-badge t-" + d.tone, b: d.sign + " " + d.label, text: ev.text, at: ev.at }; }) : [{ cls: "tk-event info", badge: false, text: "No events emitted yet.", at: "" }],
+      noAt: !det.events.length };
+  }
+  cvVM() {
+    const f = this.cv; if (!f) return null;
+    const p = PHASE[f.phaseKind] || PHASE.working;
+    return { emoji: p.emoji, label: p.label, tone: "chip " + p.tone, num: "#" + f.num, model: f.model, mcls: "model-tag " + (f.claude ? "model-claude" : "model-codex"), title: f.title, runtime: " " + f.runtime + " elapsed",
+      remote: !!(f.claude && f.remote), remoteOff: !!(f.claude && !f.remote),
+      msgs: f.conv.map((m) => { const r = CONV_ROLE[m.role] || CONV_ROLE.sys; return { cls: "cm " + r.cls, tool: m.role === "tool", sys: m.role === "sys", plain: m.role !== "tool" && m.role !== "sys", role: r.label, text: m.text }; }) };
+  }
+  tkClick(e) {
+    const g = e.target.closest("[data-goto]"); if (g) { const t = khF(g.dataset.goto); if (t) { this.tk = t; this.forceUpdate(); } return; }
+    const a = e.target.closest("[data-tk]"); if (a) { const f = this.tk; this.tk = null; if (a.dataset.tk === "chat") this.cv = f; this.forceUpdate(); }
+  }
+
+  renderVals() { return addT(this.vals(), new WeakSet()); }
+  vals() {
+    const K = this.K, c = K.cur, st = c.state;
+    const det = this.detailVM(), tk = this.tkVM(), cv = this.cvVM();
+    return Object.assign(this.shellVals(), {
+      rootClick: (e) => this.rootClick(e), rootKey: (e) => this.rootKey(e),
+      cardCls: "section-card kh-card" + (st ? " is-state" : "") + (K.rosterOpen ? " roster-open" : "") + (K.detailId ? " has-detail" : "") + (K.inThread ? " in-thread" : ""), cardRef: this.ref("card"), cardClick: (e) => this.cardClick(e),
+      list: this.listVM(), newExp: this.exp("new"), qInput: (e) => { K.q = e.target.value; this.forceUpdate(); },
+      mainRef: this.ref("main"), headRef: this.ref("head"), head: this.headVM(), headExp: String(K.rosterOpen),
+      headClick: () => { K.rosterOpen = !K.rosterOpen; if (K.rosterOpen && K.toOpen) K.toOpen = false; this.forceUpdate(); },
+      back: () => { K.detailId = null; K.inThread = false; this.forceUpdate(); },
+      roster: this.rosterVM(), rosterInRef: this.ref("rosterIn"), rosterScroll: (e) => { const ri = e.currentTarget; ri.classList.toggle("more", ri.scrollTop + ri.clientHeight < ri.scrollHeight - 4); },
+      threadRef: this.ref("thread"), thread: st ? [] : this.threadVM(), threadClick: () => { if (K.rosterOpen) { K.rosterOpen = false; this.forceUpdate(); } },
+      stateHidden: !st, state: this.stateVM(),
+      toastCls: "kh-toast" + (K.toastOn ? " on" : ""), toastText: K.toast || "", checkIc: KI_("check"),
+      to: this.toVM(), togClick: () => { K.toOpen = !K.toOpen; if (K.toOpen && K.rosterOpen) K.rosterOpen = false; this.forceUpdate(); },
+      inputRef: this.ref("input"), inputSync: () => this.khSync(), inputKey: (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); this.submit(e); } }, submit: (e) => this.submit(e), sendOff: K.sendOff,
+      det, hasDet: !!det, closeDet: () => this.khDetail(null), mention: () => det && this.khInsert(det.mention), openTicket: () => { if (det && det.fid) { this.tk = khF(det.fid); this.forceUpdate(); } },
+      pop: this.popVM(), popRef: this.ref("pop"), popHidden: !K.popKey, popKey: (e) => this.popKey(e), popInput: (e) => this.popInput(e),
+      fin: K.fin, noFin: !K.fin, crownIc: KI_("crown"), xIc: KI_("x"),
+      tk, tkCls: "tk-backdrop" + (tk ? " show" : ""), tkBack: (e) => { if (e.target === e.currentTarget) { this.tk = null; this.forceUpdate(); } }, tkClose: () => { this.tk = null; this.forceUpdate(); }, tkClick: (e) => this.tkClick(e),
+      cv, cvCls: "conv-backdrop" + (cv ? " show" : ""), cvBack: (e) => { if (e.target === e.currentTarget) { this.cv = null; this.forceUpdate(); } }, cvClose: () => { this.cv = null; this.forceUpdate(); },
+      ki: { x: ic("ICON.x"), clock: ic("ICON.clock"), inbox: ic("ICON.inbox"), chat: ic("ICON.chat"), ext: ic("ICON.ext"), github: ic("ICON.github"), commit: ic("ICON.commit"), plus: ic("KP.plus"), search: ic("KP.search"), back: ic("KP.back"), chev: ic("KP.chev"), send: ic("KP.send") },
+    });
+  }
+}
+Object.assign(Component.prototype, SHELL);
+
+</script>
+</body>
+</html>

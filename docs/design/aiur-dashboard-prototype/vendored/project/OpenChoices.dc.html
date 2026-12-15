@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Open choices</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;600&amp;display=swap">
+<style>
+body{margin:0}
+a{color:#7fb0ff}a:hover{color:#b4d0ff}
+</style>
+</helmet>
+<div style="box-sizing: border-box; min-height: 1400px; padding: 56px 48px; background: #0f1216; color: #e8ebef; font-family: 'Space Grotesk', sans-serif; display: flex; flex-direction: column; gap: 28px">
+<div style="max-width: 1100px; display: flex; flex-direction: column; gap: 10px">
+<div style="font: 600 12px 'JetBrains Mono', monospace; letter-spacing: .1em; text-transform: uppercase; color: #9aa3ad">aiur dashboard · consolidated 2026-12-02</div>
+<h1 style="margin: 0; font-size: 44px; line-height: 1.1">Open choices</h1>
+</div>
+<ol style="max-width: 1100px; margin: 0; padding: 0 0 0 26px; display: flex; flex-direction: column; gap: 22px; font-size: 17px; line-height: 1.5">
+<li><b>Workflows and Gateways: own pages, or lenses on Build?</b><br>The 12-02 dashboard shows Workflows and Gateways as lenses in Build's More row, and its ten-view nav has no Workflows or Gateways item. The 11-30 canvas has dedicated pages: <a href="WorkflowTypes.dc.html">Workflow types</a>, <a href="WorkflowInstance.dc.html">Workflow instance</a>, <a href="WorkflowBackend.dc.html">backend instance</a>, <a href="WorkflowPhone.dc.html">phone</a> and <a href="Gateways.dc.html">Gateways and build queue</a>. They are kept here until you choose.</li>
+<li><b>One look for every page.</b><br>The 12-02 pages use the OCC stylesheet and the mobile-first page kit (ax-mobile.css). The 11-30 Workflow and Gateways pages still use the Aiur design system (aiur.css, with a Light tweak for the tan paper theme) and their own <a href="Sidebar.dc.html">sidebar</a>. Choose whether they move to the 12-02 kit or the dashboard moves to the design system.</li>
+<li><b>Ticket conversation.</b><br>The 11-30 "Ticket conversation with review cards / timeline" is superseded by the 12-02 <a href="Chat.dc.html">Ticket chat</a>, which has review cards and a timeline. Check that nothing from the 11-30 page was dropped.</li>
+<li><b>Command review policy.</b><br>The 11-30 "Command Requests with review policy" page is superseded by the 12-02 <a href="Commands.dc.html">Commands</a> list, whose <a href="CommandsOpen.dc.html">open card</a> carries the review policy in its side rail.</li>
+<li><b>Alerts and Weekly report are left out.</b><br>You asked PC-Aiur to delete both pages as duplicates of Commands. Its deletion is staged and waits for your OK. The 11-30 "Stalled roots and alerts" and "Weekly optimization report" pages are left out too.</li>
+<li><b>Voice.</b><br>The 11-30 voice screen (with a Light tweak) is superseded by the 12-02 <a href="Voice.dc.html">Voice</a> page and its seven states. The separate "aiur voice conversation page (2026-11-30)" canvas is empty.</li>
+</ol>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1400}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>
