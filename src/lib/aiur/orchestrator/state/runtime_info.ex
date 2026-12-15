@@ -121,6 +121,8 @@ defmodule Aiur.Orchestrator.State.RuntimeInfo do
           requested_model: optional_runtime_string(info[:requested_model]),
           resolved_model: nil,
           effort: optional_runtime_string(info[:effort]),
+          launch_effort: optional_runtime_string(info[:launch_effort]),
+          routed_launch_effort: optional_runtime_string(info[:routed_launch_effort]),
           account: optional_runtime_string(info[:account]),
           account_selection_reason: optional_runtime_string(info[:account_selection_reason]),
           # The skills this worker loaded first and why, as the preload summary

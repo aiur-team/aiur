@@ -50,6 +50,30 @@ defmodule Aiur.AgentRunner.QueueDrain.RecoveryTest do
   end
 
   describe "drain_operator_messages/6" do
+    test "a queued conversation turn uses refreshed routing", do: queued_conversation_uses_refreshed_routing()
+
+    test "a busy effort catalogue restores an unsent queued message" do
+      identifier = Integer.to_string(System.unique_integer([:positive]))
+      issue = %Issue{id: "gid-#{identifier}", identifier: identifier, tracker_identity: queue_identity(identifier)}
+      item = %{category: :operator_message, id: 7, body: %{text: "retry me"}}
+      {:ok, orchestrator} = FakeQueueOrchestrator.start_link(item, self())
+      server = start_supervised!({LiveConversation, name: nil})
+      reason = {:turn_start_failed, {:conversation_effort, :busy}}
+
+      assert {:error, ^reason} =
+               QueueDrain.drain_operator_messages(%{backend: "codex", thread_id: "thread"}, issue, fn _ -> :ok end, orchestrator, nil,
+                 attempt_id: "attempt-#{identifier}",
+                 session_id: "thread",
+                 worker_generation: 1,
+                 live_conversation_server: server,
+                 run_turn: fn _session, _text, _issue, _opts -> {:error, reason} end
+               )
+
+      assert_receive {:queue_item_restored, ^identifier}, 1000
+      refute_received {:queue_item_failed, ^identifier, _}
+      assert Aiur.AgentRunner.transient_run_error?(reason, "codex")
+    end
+
     test "a detailed turn/start timeout restores the queued message after the parent turn finishes" do
       identifier = Integer.to_string(System.unique_integer([:positive]))
       identity = queue_identity(identifier)
@@ -355,6 +379,32 @@ defmodule Aiur.AgentRunner.QueueDrain.RecoveryTest do
       refute_received {:queue_item_failed, ^identifier, _reason}
       refute_received {:muse_replacement_turn, "replacement-native-session", "survive Muse closed start"}
     end
+  end
+
+  defp queued_conversation_uses_refreshed_routing do
+    identifier = Integer.to_string(System.unique_integer([:positive]))
+    marker = "<!-- aiur:agent-conversation:owner/repo:chat -->"
+    issue = %Issue{id: identifier, identifier: identifier, tracker_identity: queue_identity(identifier), description: marker, selected_backend: "codex", selected_model: "stale-model"}
+    fresh = %{issue | selected_backend: nil, selected_model: nil, labels: ["complexity:2"]}
+    item = %{category: :operator_message, id: 8, body: %{text: "next turn"}}
+    {:ok, orchestrator} = FakeQueueOrchestrator.start_link(item, self())
+    server = start_supervised!({LiveConversation, name: nil})
+    owner = self()
+
+    assert :ok =
+             QueueDrain.drain_operator_messages(%{backend: "codex", thread_id: "thread"}, issue, fn _ -> :ok end, orchestrator, nil,
+               attempt_id: "attempt-#{identifier}",
+               session_id: "thread",
+               worker_generation: 1,
+               live_conversation_server: server,
+               issue_state_fetcher: fn [^identifier] -> {:ok, [fresh]} end,
+               run_turn: fn session, _text, next_issue, _opts ->
+                 send(owner, {:used_issue, next_issue})
+                 {:ok, session}
+               end
+             )
+
+    assert_received {:used_issue, ^fresh}
   end
 
   setup do

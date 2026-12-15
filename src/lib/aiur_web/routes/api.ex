@@ -2,8 +2,33 @@ defmodule AiurWeb.Routes.Api do
   @moduledoc "Component routes expanded inside AiurWeb.Router."
   use AiurWeb.Kit, :routes
 
+  # Settings pipelines and the supervisor-minted grant route; kept here so the router stays within its line limit.
+  defmacro conversation_settings do
+    quote do
+      pipeline :conversation_settings_read do
+        plug(:fetch_session)
+        plug(AiurWeb.ConversationSettingsAuth)
+      end
+
+      pipeline :conversation_settings_write do
+        plug(:fetch_session)
+        plug(AiurWeb.ConversationSettingsAuth, write?: true)
+      end
+
+      scope "/", AiurWeb do
+        pipe_through(:supervisor_auth)
+        post("/api/v1/agent-conversations/:conversation_id/settings/grants", AgentConversationSettingsApiController, :grant)
+      end
+    end
+  end
+
   defmacro agent_writes do
     quote do
+      scope "/" do
+        pipe_through([:conversation_settings_write, :api_write, :require_writable])
+        put("/api/v1/agent-conversations/:conversation_id/settings", AiurWeb.AgentConversationSettingsApiController, :update)
+      end
+
       # Agent-write endpoints driven from the browser/API. Writes are enabled by
       # default; set `observability.dashboard_writable: false` to make them read-only.
       scope "/" do
@@ -53,6 +78,11 @@ defmodule AiurWeb.Routes.Api do
 
   defmacro reads_and_catch_all do
     quote do
+      scope "/" do
+        pipe_through(:conversation_settings_read)
+        get("/api/v1/agent-conversations/:conversation_id/settings", AiurWeb.AgentConversationSettingsApiController, :show)
+      end
+
       scope "/" do
         pipe_through(:client_token_read)
 

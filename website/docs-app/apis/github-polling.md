@@ -17,6 +17,7 @@ Label read/create failures stop startup before agents start and explain the requ
 | Poll | What it tracks | Why it exists |
 | --- | --- | --- |
 | Tracker state | Issue labels, active tickets, blockers, and pull requests | Keeps dispatch and the Units page aligned with GitHub. |
+| Agent conversation settings and turns | An on-demand issue-by-ID read for settings and before a turn; settings may also read dispatch authorization | Resolves current labels for the next turn. Clearing needs no GitHub read; an unavailable turn read leaves the message pending. |
 | Ticket ledger blockers | For open `agent:todo` issues older than 24 hours, the existing bounded dependency cache refreshes up to 20 oldest blocker lists per listing. Failed or capped reads leave blocker status unknown instead of claiming no blocker. | Distinguishes blocker waits from other idle todo tickets without adding dependency reads for fresh tickets. |
 | Ticket ownership (`instance.ownership: github`) | One uncached listing of `refs/aiur/owners/` per dispatch poll after tracker preflight succeeds, using [`ownership_ref_read`](/apis/github-budgets#ownership-callers). Expiry adds a ref read and conditional write; refresh forwards queued rework. | Startup claim recovery waits for a usable local snapshot. A failed listing or one older than three effective dispatch intervals gives unknown ownership. |
 | Ticket branches | Validated refs and commits; subscribed known-ref changes trigger async compare (`per_page=1`, caller `ticket_branch_rewrite`) | `behind`/`diverged` or 404 emits `ticket.N.branch.force-push` (404: `previous_missing`). Errors/holds log and count `[:aiur, :events, :branch_rewrite, :error]`; new/unsubscribed refs skip compare. |
@@ -34,8 +35,7 @@ While an active worker refreshes issue state, transient transport and server err
 
 When an own-branch merge record lacks a closing keyword or an explicit
 non-closing reference, the merge reconciler requests the PR body and
-same-repository closing issue references through the
-`merge_closing_evidence` GraphQL caller.
+same-repository closing issue references through the `merge_closing_evidence` GraphQL caller.
 
 The reconciler starts up to five evidence lookups per poll. Failed lookups
 are eligible for retry after five minutes. A successful

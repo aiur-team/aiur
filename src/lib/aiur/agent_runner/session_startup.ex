@@ -153,7 +153,8 @@ defmodule Aiur.AgentRunner.SessionStartup do
     session
     |> Map.put(:backend, backend)
     |> Map.put(:model, established_model(session, opts))
-    |> Map.put(:effort, supported_effort(backend, Keyword.get(opts, :effort)))
+    |> Map.put(:effort, supported_effort(backend, Map.get(session, :effort) || Keyword.get(opts, :effort)))
+    |> Map.put(:routed_launch_effort, supported_effort(backend, Keyword.get(opts, :effort)))
     |> maybe_put_attempt_id(Keyword.get(opts, :attempt_id))
     |> maybe_put_telemetry_launch_session(Keyword.get(opts, :telemetry_launch))
   end

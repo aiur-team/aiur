@@ -3,6 +3,7 @@ defmodule Aiur.Muse.Turn do
 
   alias Aiur.AgentTools.MCP
   alias Aiur.AppServer.Messages
+  alias Aiur.CodingAgent
   alias Aiur.Muse.{Protocol, Transport, TurnLoop}
 
   @spec run(map(), String.t(), map(), keyword()) :: {:ok, map()} | {:paused, map()} | {:error, term()}
@@ -19,6 +20,8 @@ defmodule Aiur.Muse.Turn do
         MCP.unbind(gateway, binding)
       end
     end
+  rescue
+    error in Aiur.CodingAgent.ConversationEffort.Error -> {:error, {:turn_start_failed, {:conversation_effort, error.reason}}}
   end
 
   def run(_, _, _, _), do: {:error, :invalid_native_turn}
@@ -27,7 +30,8 @@ defmodule Aiur.Muse.Turn do
     command_id = Protocol.command_id()
     request_id = System.unique_integer([:positive])
     frame_opts = [command_id: command_id]
-    frame_opts = if is_binary(session[:effort]), do: Keyword.put(frame_opts, :reasoning_effort, session.effort), else: frame_opts
+    effort = turn_effort(session, issue)
+    frame_opts = if is_binary(effort), do: Keyword.put(frame_opts, :reasoning_effort, effort), else: frame_opts
     frame = Protocol.turn_start_frame(request_id, session_id, prompt, frame_opts)
     timeout = Keyword.get(opts, :turn_timeout_ms, Aiur.Config.agent_turn_timeout_ms())
     turn_start_timeout = max(timeout, 30_000)
@@ -50,6 +54,15 @@ defmodule Aiur.Muse.Turn do
       {:error, reason} -> {:error, {:turn_start_failed, reason}}
     end
   end
+
+  @doc false
+  @spec turn_effort(map(), map()) :: String.t() | nil
+  def turn_effort(session, %Aiur.Issue{} = issue) do
+    opts = [worker: true, workspace: session[:workspace], worker_host: session[:worker_host]]
+    CodingAgent.resolve_conversation_effort!(issue, "muse", session[:model], session[:effort], opts)
+  end
+
+  def turn_effort(session, _issue), do: session[:effort]
 
   defp notify_delivery(opts, turn_id) do
     callback = Keyword.get(opts, :on_provider_delivery, fn _ -> :ok end)

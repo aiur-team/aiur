@@ -263,6 +263,7 @@ The daemon needs Node.js 22.18 or later on its PATH.
 
 1. Save the `conversation_id` and URLs from the 201 response. The response
    includes `status: "held"`, `expires_at_ms` (Unix milliseconds), and the backing ticket.
+   An operator can issue a scoped grant for the [settings API](/apis/models#agent-conversation-settings).
 2. Set the cap at the returned `spend_cap` URL with `PUT` and
    `{"amount":"1.00","currency":"USD"}`. This is the [ticket spend-cap API](/guide/dashboard-and-telemetry#per-ticket-spend-caps).
 3. Send the first worker message to the returned `messages` URL with `POST`

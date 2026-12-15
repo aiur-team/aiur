@@ -231,6 +231,8 @@ defmodule AiurWeb.Router do
     post("/api/v1/tickets/grants", TicketDetailApiController, :mint_grant)
   end
 
+  Api.conversation_settings()
+
   Decisions.mutations()
   Decisions.reads()
   Decisions.method_catches()

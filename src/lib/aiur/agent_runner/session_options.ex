@@ -16,21 +16,13 @@ defmodule Aiur.AgentRunner.SessionOptions do
   @spec resolve_session_options(Issue.t(), keyword(), worker_host()) ::
           {String.t(), boolean(), keyword()}
   def resolve_session_options(issue, opts, worker_host) do
-    backend = CodingAgent.backend_for(issue)
-    effort = CodingAgent.effort_for(issue)
-
-    rc? =
-      (CodingAgent.remote_control_forced?(issue) or CodingAgent.routing_remote?(issue) or
-         Config.agent_remote_control?()) and CodingAgent.remote_control?(backend)
-
-    session_backend = remote_session_backend(backend, rc?)
+    %{backend: session_backend, model: model, effort: effort, remote_control: rc?} = CodingAgent.session_route(issue)
 
     # Resolved against the transport that actually receives the string, so a
     # generic tag (`codex:sol`) becomes the newest version in that family
     # while an explicitly pinned one stays pinned. An unrecognized model is
     # passed through unchanged and surfaced in `run_session/5` rather than
     # swapped for something else.
-    model = CodingAgent.resolve_model(session_backend, CodingAgent.model_for(issue))
 
     # Rejoin the prior agent thread across an aiur restart instead of cold-
     # starting a fresh conversation that re-discovers the work (issue #378).

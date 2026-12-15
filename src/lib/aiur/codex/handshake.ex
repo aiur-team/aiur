@@ -112,11 +112,18 @@ defmodule Aiur.Codex.Handshake do
     response = Rpc.await_startup_response(port, Frames.thread_start_id(), Keyword.put(opts, :method, frame["method"]))
 
     with {:ok, thread_id} <- parse_thread_response(response) do
+      report_thread_settings(response, opts)
       {:ok, thread_id, thread_service_tier(response)}
     end
   rescue
     ArgumentError -> {:error, :port_closed}
   end
+
+  defp report_thread_settings({:ok, payload}, opts) do
+    if callback = opts[:on_thread_settings], do: callback.(Map.take(payload, ["model", "reasoningEffort"]))
+  end
+
+  defp report_thread_settings(_response, _opts), do: :ok
 
   defp thread_service_tier({:ok, %{"serviceTier" => tier}}) when is_binary(tier) and tier != "", do: tier
   defp thread_service_tier(_response), do: nil
@@ -219,6 +226,7 @@ defmodule Aiur.Codex.Handshake do
       other -> other
     end
   rescue
+    error in Aiur.CodingAgent.ConversationEffort.Error -> {:error, {:conversation_effort, error.reason}}
     ArgumentError -> {:error, :port_closed}
   end
 end

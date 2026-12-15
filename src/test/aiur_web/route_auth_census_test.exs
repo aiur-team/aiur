@@ -14,6 +14,8 @@ defmodule AiurWeb.RouteAuthCensusTest do
     :dashboard_auth_required,
     :client_token_read,
     :client_token_write,
+    :conversation_settings_read,
+    :conversation_settings_write,
     :commands_scope_auth,
     :build_activity_auth,
     :control_token,

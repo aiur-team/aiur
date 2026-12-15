@@ -443,6 +443,8 @@ defmodule Aiur.Orchestrator.StatusReport.SnapshotPayload do
       requested_model: Map.get(execution, :requested_model),
       resolved_model: Map.get(execution, :resolved_model),
       effort: Map.get(execution, :effort),
+      launch_effort: Map.get(execution, :launch_effort),
+      routed_launch_effort: Map.get(execution, :routed_launch_effort),
       account: Map.get(execution, :account),
       account_selection_reason: Map.get(execution, :account_selection_reason),
       skills: Map.get(execution, :skills),

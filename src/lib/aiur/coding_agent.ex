@@ -16,6 +16,7 @@ defmodule Aiur.CodingAgent do
   alias Aiur.AppServer.Rpc.StreamDiagnostics
   alias Aiur.CodingAgent.Backend
   alias Aiur.CodingAgent.CapacityGate
+  alias Aiur.CodingAgent.ConversationEffort
   alias Aiur.CodingAgent.ModelGrammar
   alias Aiur.CodingAgent.ProvidersView
   alias Aiur.CodingAgent.RouteCredentials
@@ -23,6 +24,50 @@ defmodule Aiur.CodingAgent do
   alias Aiur.Config
   alias Aiur.Harness.Capabilities
   alias Aiur.OpenAICompat.Handoff, as: InDaemonHandoff
+
+  @doc "Read the durable effort override for a conversation's ticket."
+  @spec conversation_effort(String.t()) :: {:ok, map() | nil} | {:error, term()}
+  defdelegate conversation_effort(identifier), to: ConversationEffort, as: :get
+
+  @doc "Write or clear the durable effort override for a conversation's ticket."
+  @spec put_conversation_effort(String.t(), String.t(), String.t() | nil, String.t() | nil) :: :ok | {:error, term()}
+  defdelegate put_conversation_effort(identifier, backend, model, effort), to: ConversationEffort, as: :put
+
+  @doc "Clear a conversation's effort override."
+  @spec clear_conversation_effort(String.t()) :: :ok | {:error, term()}
+  defdelegate clear_conversation_effort(identifier), to: ConversationEffort, as: :clear
+
+  @doc "Refresh a managed conversation before delivering queued input."
+  @spec refresh_conversation_issue(term(), (list() -> term())) :: {:ok, term()} | {:error, atom()}
+  defdelegate refresh_conversation_issue(issue, fetch), to: ConversationEffort, as: :refresh_issue
+
+  @doc "The model a Codex conversation's next turn will use."
+  @spec conversation_turn_model(map(), Aiur.Issue.t()) :: String.t() | nil
+  defdelegate conversation_turn_model(session, issue), to: Aiur.Codex.TurnOverrides, as: :model
+
+  @doc "The routed effort a Codex conversation's next turn will use."
+  @spec conversation_turn_routed_effort(map(), Aiur.Issue.t()) :: String.t() | nil
+  defdelegate conversation_turn_routed_effort(session, issue), to: Aiur.Codex.TurnOverrides, as: :routed_effort
+
+  @doc "Apply a conversation's saved effort to its selected route."
+  @spec resolve_conversation_effort!(Aiur.Issue.t(), String.t(), String.t() | nil, String.t() | nil) :: String.t() | nil
+  defdelegate resolve_conversation_effort!(issue, backend, model, effort), to: ConversationEffort, as: :resolve!
+
+  @spec resolve_conversation_effort!(Aiur.Issue.t(), String.t(), String.t() | nil, String.t() | nil, keyword()) :: String.t() | nil
+  defdelegate resolve_conversation_effort!(issue, backend, model, effort, opts), to: ConversationEffort, as: :resolve!
+
+  @doc "Report the provenance of the issue routing values."
+  @spec routing_sources(Aiur.Issue.t()) :: map()
+  defdelegate routing_sources(issue), to: Routing, as: :sources
+
+  @doc "Resolve the transport, model and routed effort used when an issue starts a session."
+  @spec session_route(Aiur.Issue.t()) :: map()
+  def session_route(issue) do
+    backend = backend_for(issue)
+    remote? = (remote_control_forced?(issue) or routing_remote?(issue) or Config.agent_remote_control?()) and remote_control?(backend)
+    transport = if remote?, do: remote_transport(backend), else: backend
+    %{backend: transport, model: resolve_model(transport, model_for(issue)), effort: effort_for(issue), remote_control: remote?}
+  end
 
   @type backend :: String.t()
   @type provider_descriptor :: ProvidersView.provider_descriptor()
@@ -178,6 +223,9 @@ defmodule Aiur.CodingAgent do
 
   @doc "Whether the provider can safely replace its session after this error."
   @spec recoverable_session_error?(backend(), term()) :: boolean()
+  def recoverable_session_error?(_backend, {:turn_start_failed, {:conversation_effort, _reason}}), do: true
+  def recoverable_session_error?(_backend, {:conversation_effort, _reason}), do: true
+
   def recoverable_session_error?(backend, reason) do
     case Map.fetch(backends(), backend) do
       {:ok, %{recoverable_session_error: classifier}} -> classifier.(reason)

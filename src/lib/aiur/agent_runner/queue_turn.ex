@@ -112,12 +112,14 @@ defmodule Aiur.AgentRunner.QueueTurn do
     workspace = SessionLifecycle.session_workspace(app_session)
     worker_host = SessionLifecycle.session_worker_host(app_session)
 
-    case Workspace.ensure_agent_support_before_turn(workspace, issue, worker_host) do
-      :ok ->
-        run_supported_queue_item_turn(app_session, issue, item, orchestrator, codex_update_recipient, opts)
+    fetch = Keyword.get(opts, :issue_state_fetcher, &Aiur.Tracker.fetch_issue_states_by_ids/1)
 
-      {:error, _reason} = error ->
-        TurnLoop.confirm_restore_for_replacement(orchestrator, issue, opts, error)
+    with {:ok, fresh} <- CodingAgent.refresh_conversation_issue(issue, fetch),
+         :ok <- Workspace.ensure_agent_support_before_turn(workspace, fresh, worker_host) do
+      run_supported_queue_item_turn(app_session, fresh, item, orchestrator, codex_update_recipient, opts)
+    else
+      {:error, :issue_unavailable} -> TurnLoop.confirm_restore_for_replacement(orchestrator, issue, opts, {:error, {:turn_start_failed, {:conversation_effort, :issue_unavailable}}})
+      {:error, _reason} = error -> TurnLoop.confirm_restore_for_replacement(orchestrator, issue, opts, error)
     end
   end
 

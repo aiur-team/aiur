@@ -93,5 +93,5 @@ defmodule Aiur.CodingAgent.Routing.FloorChain do
   end
 
   # Claim-time evaluation records floor holds and recoveries, as the floor did.
-  defp allowed(routes, opts), do: CapacityGate.allowed_routes(routes, Keyword.put(opts, :record, true))
+  defp allowed(routes, opts), do: CapacityGate.allowed_routes(routes, Keyword.put(opts, :record, opts[:preview?] != true))
 end

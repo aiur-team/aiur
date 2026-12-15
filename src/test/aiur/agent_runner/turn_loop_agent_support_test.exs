@@ -129,6 +129,57 @@ defmodule Aiur.AgentRunner.TurnLoopAgentSupportTest do
   end
 
   describe "Muse first-turn transport recovery" do
+    test "a managed first turn refreshes its issue before sending queued input", ctx do
+      marker = "<!-- aiur:agent-conversation:owner/repo:chat -->"
+      optimistic = %{blockers: [%{identifier: "123", pr_number: 9, ref: "refs/heads/aiur/123", sha: String.duplicate("a", 40)}], primary: "123", pr_base: :base_branch, started_at: DateTime.utc_now()}
+
+      issue = %{
+        ctx.issue
+        | description: marker,
+          selected_backend: "codex",
+          selected_model: "old-model",
+          optimistic_start: optimistic,
+          expedite_work: "Continue quickly",
+          continuation_head_ref: "branch"
+      }
+
+      fresh = %{issue | selected_backend: nil, selected_model: nil, labels: ["complexity:2"], optimistic_start: nil, expedite_work: nil, continuation_head_ref: nil}
+      expected = %{fresh | optimistic_start: optimistic, expedite_work: issue.expedite_work, continuation_head_ref: issue.continuation_head_ref}
+      reason = {:turn_start_failed, {:conversation_effort, :busy}}
+      owner = self()
+
+      runner = fn _session, prompt, next_issue, _opts ->
+        send(owner, {:first_turn_issue, next_issue, prompt})
+        {:error, reason}
+      end
+
+      assert {:error, ^reason} =
+               TurnLoop.run_turns(
+                 %{backend: "codex", workspace: ctx.workspace, worker_host: nil},
+                 ctx.workspace,
+                 issue,
+                 nil,
+                 [resumed: true, run_turn: runner],
+                 fn [_] -> {:ok, [fresh]} end,
+                 ctx.orchestrator,
+                 nil,
+                 1,
+                 1
+               )
+
+      assert_received {:first_turn_issue, ^expected, prompt}
+      assert prompt =~ "Optimistic start"
+      assert_received {:queue_item_restored, _}
+    end
+
+    test "a busy effort catalogue restores a claimed first-turn message", ctx do
+      reason = {:turn_start_failed, {:conversation_effort, :busy}}
+      assert {:error, ^reason} = run_first_turn(ctx, fn _session, _prompt, _issue, _opts -> {:error, reason} end, "codex")
+      identifier = ctx.issue.identifier
+      assert_received {:queue_item_restored, ^identifier}
+      refute_received {:queue_item_failed, ^identifier, _}
+    end
+
     test "a Muse first turn completed during pause consumes its delivered work", ctx do
       {:ok, worker} =
         Task.start(fn ->

@@ -79,8 +79,11 @@ defmodule Aiur.AgentRunner.TurnLoop do
 
     app_session = Handoff.before_turn(app_session, turn_context)
 
-    case Workspace.ensure_agent_support_before_turn(workspace, issue, worker_host) do
-      :ok -> run_supported_turn(turn_context, app_session)
+    with {:ok, fresh} <- CodingAgent.refresh_conversation_issue(issue, issue_state_fetcher),
+         :ok <- Workspace.ensure_agent_support_before_turn(workspace, fresh, worker_host) do
+      run_supported_turn(%{turn_context | issue: fresh}, app_session)
+    else
+      {:error, :issue_unavailable} -> refuse_unsupported_turn(turn_context, {:error, {:turn_start_failed, {:conversation_effort, :issue_unavailable}}})
       {:error, _reason} = error -> refuse_unsupported_turn(turn_context, error)
     end
   end
