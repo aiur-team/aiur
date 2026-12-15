@@ -247,28 +247,22 @@ defmodule Aiur.MainWatch.FixerTest do
     assert Agent.get(store, & &1.issues) == []
   end
 
-  test "single failure alerts only and failed rerun confirms filing", %{store: store, opts: opts} do
+  test "a single completed failure files a fixer without waiting for a rerun", %{store: store, opts: opts} do
     red = %{observation() | run_fingerprint: [{"ci", 1, 1, 1, "completed", "failure", 1}]}
     assert :ok = Fixer.reconcile([red], @watch, opts)
+    assert length(Agent.get(store, & &1.issues)) == 1
     assert :ok = Fixer.reconcile([red], @watch, opts)
-    assert Agent.get(store, & &1.issues) == []
+    assert length(Agent.get(store, & &1.issues)) == 1
     passing_rerun = %{observation() | checks: [%{name: "test", conclusion: "success"}]}
     assert :ok = Fixer.reconcile([passing_rerun], @watch, opts)
-    assert Agent.get(store, & &1.issues) == []
-    assert :ok = Fixer.reconcile([observation()], @watch, opts)
     assert length(Agent.get(store, & &1.issues)) == 1
   end
 
-  test "next commit needs the same failing job and green breaks confirmation", %{store: store, opts: opts} do
+  test "a new failure after green files even without an earlier matching failure", %{store: store, opts: opts} do
     first = %{observation() | run_fingerprint: []}
     next = %{first | sha: String.duplicate("c", 40), completed_at: 2}
-    other = %{first | checks: [%{name: "lint", conclusion: "failure"}]}
-    assert :ok = Fixer.reconcile([other, next], @watch, opts)
-    assert Agent.get(store, & &1.issues) == []
     green = %{first | checks: [%{name: "test", conclusion: "success"}]}
-    assert :ok = Fixer.reconcile([first, green, next], @watch, opts)
-    assert Agent.get(store, & &1.issues) == []
-    assert :ok = Fixer.reconcile([first, next], @watch, opts)
+    assert :ok = Fixer.reconcile([green, next], @watch, opts)
     assert length(Agent.get(store, & &1.issues)) == 1
   end
 

@@ -107,7 +107,7 @@ A label write also corrects the labels on the issue Aiur already holds, and does
 
 A write that fails records nothing.
 
-Main watch debounces base Actions deliveries for two seconds. At the default 120-second cadence, commit lists use GitHub ETags (unchanged responses are free `304`s); push and merge_group run censuses continue. Run fingerprints reuse completed checks until changed, while run and commit dates bound pagination.
+Main watch debounces base Actions deliveries for two seconds. At the default 120-second cadence, commit lists use GitHub ETags (unchanged responses are free `304`s); push and merge_group run censuses continue. Run fingerprints reuse complete check details until changed; missing details are re-read. Run and commit dates bound pagination.
 
 Landing-watch failure classification reuses completed base-run jobs for two
 minutes per head and attempt, then revalidates them with GitHub's ETag. A new

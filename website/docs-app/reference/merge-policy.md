@@ -13,7 +13,7 @@ The operator merge command enforces this policy, status and capabilities display
 | `merge_policy.main_watch.canary_minutes` | integer | 45 | Minutes without a completed watched run before rerunning the newest cancelled run; requires Actions write permission, otherwise raises attention. `0` disables. |
 | `merge_policy.main_watch.enabled` | boolean | false | Watches completed CI on the configured base branch through webhooks and polling. |
 | `merge_policy.main_watch.fixer_label` | string | `main-fix` | Label for fixer tickets and their full-CI requirement. |
-| `merge_policy.main_watch.on_red` | string | `alert` | `alert` reports failed CI; `dispatch_fixer` files a P1 fixer after confirmed red CI and dispatches it first. |
+| `merge_policy.main_watch.on_red` | string | `alert` | `alert` reports failed CI; `dispatch_fixer` files a P1 fixer after a failed CI run and dispatches it first. |
 | `merge_policy.main_watch.red_fallback_minutes` | integer | 0 | Optional full-CI wait after main stays red this many minutes; absent/`0` disables, `60` enables a one-hour threshold; the merge-policy consumer enforces the threshold using the watcher’s retained state. |
 | `merge_policy.main_watch.workflows` | array | `[]` | Workflow names to watch; empty means every workflow on the base branch. |
 | `merge_policy.premerge_checks` | array | `[]` | Commands to run on the merge result before merging. |
@@ -178,10 +178,9 @@ Commands and ticket views show the effective mode, source, and basis.
 For main-watch reruns, give the daemon's fine-grained PAT **Actions: Read and write** on the watched repository. A confirmed PAT permission refusal raises one attention and pauses reruns for 15 minutes. The next eligible rerun after that delay can clear the attention without a restart.
 
 Fixer filing is opt-in: the default `on_red: alert` never files tickets. With
-`on_red: dispatch_fixer`, a first-time failure alerts only. Red is confirmed when
-the failed run fails again on a rerun attempt, or the next base commit fails the same job.
+`on_red: dispatch_fixer`, the first completed failed run files a `priority:1`,
+`complexity:1` ticket with the fixer label on the same poll.
 
-Confirmed red files a `priority:1`, `complexity:1` ticket with the fixer label.
 The body includes run links, classified failures, red/last-green commits,
 suspect merges and local reproduction commands. Known flakes alone file no fixer.
 
@@ -237,8 +236,9 @@ succeeded.
 The AGENTS.md revert check for new tests applies in every local-test mode,
 including `none`.
 
-`aiur status` shows `main=unknown` or a color with the completed-run SHA and age.
-Example: `main=green sha=abc123 age=180s`. Red includes its full UTC start date and any fixer ticket. Failed polls show `main=unavailable last_known=green sha=abc123 age=180s`; missing metadata stays `unknown`.
+`aiur status` shows the completed-run verdict, SHA and age. A new head without a verdict shows `main=pending` with the head SHA and last known verdict, SHA and age. A prior red stays `main=red`, with the pending head shown as `pending_sha`.
+
+Red includes its full UTC start date and any fixer ticket. Failed polls show `main=unavailable` with the last known status; missing metadata stays `unknown`.
 
 A successful merge-queue run on the landed SHA counts as that SHA's result when its push run was cancelled; merge-queue failures never count.
 
@@ -246,7 +246,11 @@ New failure signatures emit `system.main.ci.failed`; known-flake-only failures e
 
 Actions read permission is required to attribute checks to workflows. Failed or denied reads retain the last known state and emit `system.main.ci.unavailable` once until the next successful observation.
 
-Named workflows must run on every base push. For example, `[ci, "Publish Docker Image"]` works when both run on every push; a path-filtered workflow can leave status on an older SHA. Merge-queue commits without push runs are skipped. The first Actions page must reach back to the oldest commit in the 20-commit window.
+Named workflows must run on every base push. With an empty list, Aiur uses the workflows from its first complete green verdict as a baseline. After a failure, the failed workflows become the baseline and must pass before a newer verdict is green.
+
+If the baseline includes path-filtered workflows, set explicit always-run workflow names to avoid leaving later heads pending.
+
+A failed workflow with incomplete job details can file a fixer with unknown test evidence. If later details show only known flakes, an already-filed fixer remains open.
 
 Status reports `watcher=running|unavailable|not_running` for base CI and `landing_watcher=...` separately. The landing watcher follows approved heads through CI and queue, reruns failures with a non-PR cause, routes real failures to rework, and counts automatic merge-group requeues by hour. Starting base watching after boot requires a daemon restart.
 

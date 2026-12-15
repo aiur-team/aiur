@@ -109,20 +109,27 @@ defmodule Aiur.MergePolicyCLI do
       end
 
     fixer = if state[:fixer_ticket], do: " (##{state.fixer_ticket})", else: ""
-    "main=red" <> observation(state, now_ms) <> since <> fixer
+    "main=red" <> observation(state, now_ms) <> since <> fixer <> pending_sha(state)
+  end
+
+  def main_state(%{status: :pending} = state, now_ms) do
+    "main=pending sha=#{state.pending_sha} last_known=#{state.last_status}" <> observation(state, now_ms, "last_sha")
   end
 
   def main_state(%{status: :green} = state, now_ms), do: "main=green" <> event_source(state) <> observation(state, now_ms)
   def main_state(_state, _now_ms), do: "main=unknown"
 
-  defp observation(state, now_ms) do
+  defp pending_sha(%{pending_sha: sha}), do: " pending_sha=#{sha}"
+  defp pending_sha(_state), do: ""
+
+  defp observation(state, now_ms, sha_label \\ "sha") do
     age =
       case Map.get(state, :completed_at) do
         timestamp when is_integer(timestamp) -> "#{div(max(now_ms - timestamp, 0), 1_000)}s"
         _ -> "unknown"
       end
 
-    " sha=#{Map.get(state, :sha) || "unknown"} age=#{age}"
+    " #{sha_label}=#{Map.get(state, :sha) || "unknown"} age=#{age}"
   end
 
   defp runner_starvation(%{runner_starvation: %{queued_runs: queued, running_runs: running, status_url: url}}),

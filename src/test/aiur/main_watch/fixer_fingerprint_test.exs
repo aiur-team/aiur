@@ -1,6 +1,5 @@
 defmodule Aiur.MainWatch.FixerFingerprintTest do
   use Aiur.TestSupport
-  import ExUnit.CaptureLog
   alias Aiur.MainWatch.{Fixer, GitHub}
 
   @watch %{on_red: "dispatch_fixer", fixer_label: "main-fix"}
@@ -54,19 +53,17 @@ defmodule Aiur.MainWatch.FixerFingerprintTest do
     assert title =~ "red at sha-red"
   end
 
-  test "a confirmation crash degrades to unconfirmed with the error logged", %{opts: opts} do
+  test "a completed failure does not require a run fingerprint", %{opts: opts} do
     red = %{
       sha: String.duplicate("a", 40),
       completed_at: 1,
-      run_fingerprint: :malformed,
       run_urls: ["https://github.com/run/1"],
       checks: [%{name: "test", conclusion: "failure"}],
       digest: %Aiur.CI.FailureDigest{signature: String.duplicate("b", 64), tests: :unknown}
     }
 
-    log = capture_log(fn -> assert :ok = Fixer.reconcile([red], @watch, opts) end)
-    assert log =~ "treating red as unconfirmed"
-    refute_received {:created, _}
+    assert :ok = Fixer.reconcile([red], @watch, opts)
+    assert_received {:created, _}
   end
 
   defp evidence_response(url, run, check) do

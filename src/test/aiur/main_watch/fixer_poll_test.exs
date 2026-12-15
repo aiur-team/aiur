@@ -144,7 +144,7 @@ defmodule Aiur.MainWatch.FixerPollTest do
 
     receive_barrier({:saved_queue_only, data})
     assert data.state.status == :unknown
-    assert MainWatch.state(server).status == :unknown
+    assert %{status: :pending, pending_sha: "landed", last_status: :unknown} = MainWatch.state(server)
     refute_received {:emitted_queue_only, "system.main.ci.failed", _}
   end
 

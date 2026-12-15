@@ -12,7 +12,7 @@ defmodule Aiur.MainWatch.Fixer do
 
     with {:ok, issues} <- call(opts, :fixer_open, [watch.fixer_label, opts], &FixerGitHub.open/2),
          issues = Enum.filter(issues, &(not is_nil(MainFixer.marker(&1["body"])))),
-         :ok <- act(observation, observations, issues, watch, opts) do
+         :ok <- act(observation, issues, watch, opts) do
       FixerWatchdog.check(own(issues), opts)
     else
       {:error, _reason} = error -> retry_or_alert(error, observations, watch, opts)
@@ -26,39 +26,19 @@ defmodule Aiur.MainWatch.Fixer do
     state.status
   end
 
-  defp act(observation, observations, issues, watch, opts) do
+  defp act(observation, issues, watch, opts) do
     case classification(observation) do
       :green ->
         recover(own(issues), observation.sha, opts)
 
       :red ->
         flake? = observation.digest.flake_only and observation.digest.tests != :unknown and not observation.digest.truncated
-        if not flake? and confirmed?(observation, observations, opts), do: file(observation, issues, watch, opts), else: :ok
+        if flake?, do: :ok, else: file(observation, issues, watch, opts)
 
       _ ->
         :ok
     end
   end
-
-  defp confirmed?(observation, observations, opts) do
-    rerun? = Enum.any?(Map.get(observation, :run_fingerprint, []), &failed_rerun?/1)
-    history = Keyword.get(opts, :history, []) ++ Enum.drop(observations, -1)
-    previous = List.last(Enum.reject(history, &(&1.sha == observation.sha)))
-
-    rerun? or
-      (is_map(previous) and classification(previous) == :red and
-         Enum.any?(observation.checks, fn check ->
-           check.conclusion not in ~w(success neutral skipped) and Enum.any?(previous.checks, &(&1.name == check.name and &1.conclusion not in ~w(success neutral skipped)))
-         end))
-  rescue
-    error ->
-      Logger.error("default-branch fixer confirmation failed; treating red as unconfirmed: " <> Exception.format(:error, error, __STACKTRACE__))
-      false
-  end
-
-  # github.ex emits {name, id, attempt, suite, status, conclusion, started, completed}; persisted history may hold the older 7-element shape.
-  defp failed_rerun?(run) when is_tuple(run) and tuple_size(run) >= 6, do: elem(run, 2) > 1 and elem(run, 5) not in ~w(success neutral skipped)
-  defp failed_rerun?(_run), do: false
 
   defp file(observation, issues, watch, opts) do
     signature = signature(observation)

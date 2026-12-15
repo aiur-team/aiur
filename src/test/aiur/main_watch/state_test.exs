@@ -100,6 +100,21 @@ defmodule Aiur.MainWatch.StateTest do
     assert payload.failing_tests == [%{identity: "ExampleTest :: broken", classification: :new_failure}]
   end
 
+  test "a failed workflow cannot become green when its available checks passed" do
+    observation = observation("workflow-failed", 1, "success") |> Map.put(:failed_workflow, true)
+    assert State.record_history(State.new(), observation, 1).last_green_sha == nil
+    assert {%{status: :red, sha: "workflow-failed"}, [{"system.main.ci.failed", %{failing_checks: []}}]} = State.observe(State.new(), observation, 1)
+  end
+
+  test "different failed workflows without check details emit distinct alerts" do
+    failure = observation("ci-red", 1, "failure") |> Map.merge(%{checks: [], failed_workflow: true, failed_workflows: ["ci"], digest: %FailureDigest{tests: :unknown}})
+    {state, [{"system.main.ci.failed", %{sha: "ci-red"}}]} = State.observe(State.new(), failure, 1)
+    {state, []} = State.observe(state, %{failure | sha: "ci-red-again", completed_at: 2}, 2)
+    {state, [{"system.main.ci.failed.resolved", _}]} = observe(state, "green", 3, "success")
+    other = %{failure | sha: "deploy-red", completed_at: 4, failed_workflows: ["deploy"]}
+    assert {_, [{"system.main.ci.failed", %{sha: "deploy-red"}}]} = State.observe(state, other, 4)
+  end
+
   defp observe(state, sha, at, conclusion), do: State.observe(state, observation(sha, at, conclusion), at)
 
   defp observation(sha, at, conclusion) do

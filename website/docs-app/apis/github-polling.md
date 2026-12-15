@@ -30,6 +30,14 @@ Label read/create failures stop startup before agents start and explain the requ
 | Workspace retention | One paginated closed-issue listing per pass. Before moving candidates, refresh a batched open-issue and open-PR veto, including GitHub-linked issues. | Keeps checkouts with open tickets or related PRs. Unavailable tracker state keeps checkouts in place. |
 | Analytics facts | Terminal and on-demand backfill PR facts; boot/hourly base history and tags | Body-free `pr_facts` and `analytics/repo-timeline.ndjson`; callers `analytics_facts` and `analytics_repo_timeline`. |
 
+With an empty main-watch workflow list, a green verdict needs completed non-cancelled runs for workflows observed on that SHA and the baseline. The baseline starts with the first complete green and changes to the failed workflows after a failure.
+
+Missing or cancelled workflows without a usable completed run leave the new head pending and retain the previous verdict.
+
+The watcher also reads completed workflows' checks while sibling workflows are pending, so a failed check is visible without waiting for those siblings. If the census contains a failed workflow, it prioritizes that SHA and newer commits, then attempts a bounded lookup for the nearest older green.
+
+These reads share the existing 64-request poll limit. Failure-digest, suspect and older-green lookups stop once 48 requests have been used, leaving remaining capacity for fixer actions; their evidence can be incomplete. No quota saving is claimed.
+
 While an active worker refreshes issue state, transient transport and server errors keep its session and claim alive with capped backoff. An outage lasting 15 minutes raises one attention. Auth refusals (401/403/404), rate limits, and local budget holds keep their existing handling.
 
 When an own-branch merge record lacks a closing keyword or an explicit

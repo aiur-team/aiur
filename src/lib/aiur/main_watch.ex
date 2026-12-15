@@ -6,7 +6,7 @@ defmodule Aiur.MainWatch do
   alias Aiur.Events
   alias Aiur.GitHub.{Access, MergeQueue}
   alias Aiur.GitHub.Config, as: GitHubConfig
-  alias Aiur.MainWatch.{Canary, Fixer, GitHub, PatRerun, Persistence, State, Suspects}
+  alias Aiur.MainWatch.{Budget, Canary, Fixer, GitHub, PatRerun, Persistence, State, Suspects}
   alias Aiur.MergePolicy
 
   @request_limit 64
@@ -59,9 +59,8 @@ defmodule Aiur.MainWatch do
 
     state =
       server.data.state
-      |> Map.put(:unavailable, server.data.unavailable)
-      |> Map.put(:watcher, watcher)
-      |> Map.put(:last_error, Map.get(server.data, :last_error))
+      |> State.with_head(List.first(server.data.commit_window))
+      |> Map.merge(%{unavailable: server.data.unavailable, watcher: watcher, last_error: Map.get(server.data, :last_error)})
       |> Map.put(:merge_groups, Map.get(server.data, :merge_groups, []))
       |> Map.put(:runner_starvation, runner_starvation(server.data.merge_groups, now_ms(server)))
 
@@ -163,27 +162,28 @@ defmodule Aiur.MainWatch do
     request = Keyword.get(opts, :request_fun, &Access.default_request_fun/1)
 
     Keyword.put(opts, :request_fun, fn call ->
-      if :atomics.add_get(count, 1, 1) <= @request_limit, do: request.(call), else: {:error, :main_watch_request_limit}
+      Budget.request(count, call, request, @request_limit)
     end)
   end
 
   defp prepare(result, server) do
     now = now_ms(server)
-    result = PatRerun.gate(result, server.data, now)
+    result = result |> PatRerun.gate(server.data, now) |> Map.merge(State.validate_cached_green(server.data.state, result))
+    result = Map.update!(result, :observations, &State.current_or_newer(&1, result.baseline_state, commit_order(result.commits, server.data.commits)))
     {older, latest} = Enum.split(result.observations, -1)
-    state = Enum.reduce(older, server.data.state, &State.record_history(&2, &1, now))
+    state = Enum.reduce(older, result.baseline_state, &State.record_history(&2, &1, now))
     suspects = Keyword.get(server.opts, :suspects_fun, &Suspects.fetch/5)
 
     latest =
       Enum.map(latest, fn observation ->
-        if observation.sha == state.sha or Enum.all?(observation.checks, &(&1.conclusion in ~w(success neutral skipped))) do
+        if observation.sha == state.sha or State.green_observation?(observation) do
           observation
         else
           Map.put(observation, :suspect_merges, suspects.(state.last_green_sha, observation.sha, result.commits, server.data.early_merges, server.opts))
         end
       end)
 
-    fixer_latest = Enum.map(latest, &Map.put(&1, :last_green_sha, state.last_green_sha))
+    fixer_latest = State.fixer_observations(latest, state)
     # Filing errors raise their own attention and retry next poll; CI observations still advance.
     Fixer.reconcile(older ++ fixer_latest, server.config, server.opts)
 
@@ -336,12 +336,12 @@ defmodule Aiur.MainWatch do
 
     data =
       server.data
-      |> Map.put(:commits, commit_order(result.commits, server.data.commits))
+      |> Map.merge(%{state: result.baseline_state, commits: commit_order(result.commits, server.data.commits)})
       |> Map.merge(%{commit_window: result.commits, commit_dates: Map.get(result, :commit_dates, [])})
       |> Map.merge(%{commit_etag: Map.get(result, :commit_etag), merge_groups: Map.get(result, :merge_groups, [])})
       |> Map.merge(%{unavailable: false, last_error: nil, unavailable_since_ms: nil, outage_alerted?: false})
 
-    data = observe(data, result.observations, now)
+    data = observe(%{data | pending: data.pending ++ result.baseline_events}, result.observations, now)
     {release_runs, release_events} = observe_release_runs(Map.get(result, :release_runs, []), data.release_runs)
     data = %{data | release_runs: release_runs, pending: data.pending ++ release_events}
     data = %{data | commits: retained_commits(data.commits, data.state.history)}
