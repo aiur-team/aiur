@@ -1,0 +1,890 @@
+{
+  "scope": "Draft dependency index. Open the linked component page for the full review.",
+  "tickets": [
+    {
+      "id": "BO-01",
+      "title": "Agent Runner",
+      "component": "group-runner",
+      "impact": 1,
+      "wave": 1,
+      "depends_on": [],
+      "review": "area-04.md#bo-01"
+    },
+    {
+      "id": "BO-02",
+      "title": "GitHub Access",
+      "component": "github-access",
+      "impact": 2,
+      "wave": 1,
+      "depends_on": [],
+      "review": "area-13.md#bo-02"
+    },
+    {
+      "id": "BO-03",
+      "title": "Work Claims",
+      "component": "work-claims",
+      "impact": 3,
+      "wave": 1,
+      "depends_on": [],
+      "review": "area-03.md#bo-03"
+    },
+    {
+      "id": "BO-04",
+      "title": "Shared Contracts",
+      "component": "shared-contracts",
+      "impact": 4,
+      "wave": 1,
+      "depends_on": [],
+      "review": "area-14.md#bo-04"
+    },
+    {
+      "id": "BO-05",
+      "title": "Experiments",
+      "component": "group-experiments",
+      "impact": 5,
+      "wave": 1,
+      "depends_on": [],
+      "review": "area-08.md#bo-05"
+    },
+    {
+      "id": "BO-06",
+      "title": "Main Branch Health",
+      "component": "main-branch-health",
+      "impact": 6,
+      "wave": 2,
+      "depends_on": [
+        "BO-02"
+      ],
+      "review": "area-06.md#bo-06"
+    },
+    {
+      "id": "BO-07",
+      "title": "Issue Tracker",
+      "component": "group-tracker",
+      "impact": 7,
+      "wave": 2,
+      "depends_on": [
+        "BO-02"
+      ],
+      "review": "area-13.md#bo-07"
+    },
+    {
+      "id": "BO-08",
+      "title": "Request Intake",
+      "component": "group-intake",
+      "impact": 8,
+      "wave": 3,
+      "depends_on": [
+        "BO-07",
+        "BO-03"
+      ],
+      "review": "area-03.md#bo-08"
+    },
+    {
+      "id": "BO-09",
+      "title": "Ticket Handling",
+      "component": "group-tickets",
+      "impact": 9,
+      "wave": 3,
+      "depends_on": [
+        "BO-01",
+        "BO-03",
+        "BO-07"
+      ],
+      "review": "area-03.md#bo-09"
+    },
+    {
+      "id": "BO-10",
+      "title": "PR Evidence Check",
+      "component": "pr-evidence-check",
+      "impact": 10,
+      "wave": 2,
+      "depends_on": [
+        "BO-02"
+      ],
+      "review": "area-06.md#bo-10"
+    },
+    {
+      "id": "BO-11",
+      "title": "Merge Queue",
+      "component": "merge-queue",
+      "impact": 11,
+      "wave": 3,
+      "depends_on": [
+        "BO-06",
+        "BO-10",
+        "BO-14"
+      ],
+      "review": "area-06.md#bo-11"
+    },
+    {
+      "id": "BO-12",
+      "title": "Code Health",
+      "component": "group-code-health",
+      "impact": 12,
+      "wave": 1,
+      "depends_on": [],
+      "review": "area-14.md#bo-12"
+    },
+    {
+      "id": "BO-13",
+      "title": "Agent Sandbox",
+      "component": "agent-sandbox",
+      "impact": 13,
+      "wave": 1,
+      "depends_on": [],
+      "review": "area-04.md#bo-13"
+    },
+    {
+      "id": "BO-14",
+      "title": "Review Policy",
+      "component": "review-policy",
+      "impact": 14,
+      "wave": 1,
+      "depends_on": [],
+      "review": "area-06.md#bo-14"
+    },
+    {
+      "id": "BO-15",
+      "title": "Command Requests",
+      "component": "group-commands",
+      "impact": 15,
+      "wave": 2,
+      "depends_on": [
+        "BO-04"
+      ],
+      "review": "area-02.md#bo-15"
+    },
+    {
+      "id": "BO-16",
+      "title": "Message Bus",
+      "component": "event-journal",
+      "impact": 16,
+      "wave": 2,
+      "depends_on": [
+        "BO-04"
+      ],
+      "review": "area-09.md#bo-16"
+    },
+    {
+      "id": "BO-17",
+      "title": "Repository Events",
+      "component": "repository-mirror",
+      "impact": 17,
+      "wave": 3,
+      "depends_on": [
+        "BO-02",
+        "BO-16"
+      ],
+      "review": "area-06.md#bo-17"
+    },
+    {
+      "id": "BO-18",
+      "title": "Triggers",
+      "component": "group-triggers",
+      "impact": 18,
+      "wave": 1,
+      "depends_on": [],
+      "review": "area-05.md#bo-18"
+    },
+    {
+      "id": "BO-78",
+      "title": "Executor",
+      "component": "executor-fallback",
+      "impact": 19,
+      "wave": 4,
+      "depends_on": [
+        "BO-03",
+        "BO-09",
+        "BO-15"
+      ],
+      "review": "area-09.md#bo-78"
+    },
+    {
+      "id": "BO-19",
+      "title": "Workflow Engine",
+      "component": "group-workflow",
+      "impact": 20,
+      "wave": 2,
+      "depends_on": [
+        "BO-01",
+        "BO-04"
+      ],
+      "review": "area-05.md#bo-19"
+    },
+    {
+      "id": "BO-20",
+      "title": "Capability Routing",
+      "component": "capability-routing",
+      "impact": 21,
+      "wave": 1,
+      "depends_on": [],
+      "review": "area-04.md#bo-20"
+    },
+    {
+      "id": "BO-21",
+      "title": "Configuration",
+      "component": "configuration",
+      "impact": 22,
+      "wave": 2,
+      "depends_on": [
+        "BO-04"
+      ],
+      "review": "area-13.md#bo-21"
+    },
+    {
+      "id": "BO-22",
+      "title": "Usage Ledger",
+      "component": "group-usage",
+      "impact": 23,
+      "wave": 2,
+      "depends_on": [
+        "BO-04"
+      ],
+      "review": "area-07.md#bo-22"
+    },
+    {
+      "id": "BO-23",
+      "title": "Quota Monitor",
+      "component": "group-quota",
+      "impact": 24,
+      "wave": 1,
+      "depends_on": [],
+      "review": "area-07.md#bo-23"
+    },
+    {
+      "id": "BO-24",
+      "title": "Provider Selection",
+      "component": "group-providers",
+      "impact": 25,
+      "wave": 4,
+      "depends_on": [
+        "BO-23",
+        "BO-25"
+      ],
+      "review": "area-07.md#bo-24"
+    },
+    {
+      "id": "BO-25",
+      "title": "Spend Limits",
+      "component": "spend-limits",
+      "impact": 26,
+      "wave": 3,
+      "depends_on": [
+        "BO-22"
+      ],
+      "review": "area-07.md#bo-25"
+    },
+    {
+      "id": "BO-26",
+      "title": "Workspace Manager",
+      "component": "workspace-manager",
+      "impact": 27,
+      "wave": 1,
+      "depends_on": [],
+      "review": "area-04.md#bo-26"
+    },
+    {
+      "id": "BO-27",
+      "title": "Workspace Prewarming",
+      "component": "workspace-prewarming",
+      "impact": 28,
+      "wave": 2,
+      "depends_on": [
+        "BO-26"
+      ],
+      "review": "area-04.md#bo-27"
+    },
+    {
+      "id": "BO-28",
+      "title": "Host Capacity",
+      "component": "host-capacity",
+      "impact": 29,
+      "wave": 1,
+      "depends_on": [],
+      "review": "area-05.md#bo-28"
+    },
+    {
+      "id": "BO-29",
+      "title": "Build Queue",
+      "component": "group-queue",
+      "impact": 30,
+      "wave": 2,
+      "depends_on": [
+        "BO-04"
+      ],
+      "review": "area-03.md#bo-29"
+    },
+    {
+      "id": "BO-30",
+      "title": "Scheduler",
+      "component": "group-scheduler",
+      "impact": 31,
+      "wave": 3,
+      "depends_on": [
+        "BO-28",
+        "BO-29",
+        "BO-03"
+      ],
+      "review": "area-05.md#bo-30"
+    },
+    {
+      "id": "BO-31",
+      "title": "Run Telemetry",
+      "component": "group-telemetry",
+      "impact": 32,
+      "wave": 2,
+      "depends_on": [
+        "BO-01"
+      ],
+      "review": "area-09.md#bo-31"
+    },
+    {
+      "id": "BO-32",
+      "title": "Run Snapshots",
+      "component": "run-snapshots",
+      "impact": 33,
+      "wave": 3,
+      "depends_on": [
+        "BO-31"
+      ],
+      "review": "area-09.md#bo-32"
+    },
+    {
+      "id": "BO-33",
+      "title": "Analytics",
+      "component": "group-delivery",
+      "impact": 34,
+      "wave": 3,
+      "depends_on": [
+        "BO-31",
+        "BO-07"
+      ],
+      "review": "area-08.md#bo-33"
+    },
+    {
+      "id": "BO-34",
+      "title": "CI Diagnosis",
+      "component": "ci-diagnosis",
+      "impact": 35,
+      "wave": 2,
+      "depends_on": [
+        "BO-02"
+      ],
+      "review": "area-06.md#bo-34"
+    },
+    {
+      "id": "BO-35",
+      "title": "Incident Alerts",
+      "component": "incident-alerts",
+      "impact": 36,
+      "wave": 3,
+      "depends_on": [
+        "BO-16"
+      ],
+      "review": "area-09.md#bo-35"
+    },
+    {
+      "id": "BO-36",
+      "title": "Attention Inbox",
+      "component": "attention-inbox",
+      "impact": 37,
+      "wave": 4,
+      "depends_on": [
+        "BO-15",
+        "BO-35"
+      ],
+      "review": "area-02.md#bo-36"
+    },
+    {
+      "id": "BO-37",
+      "title": "Project Runtime",
+      "component": "project-runtime",
+      "impact": 38,
+      "wave": 2,
+      "depends_on": [
+        "BO-01",
+        "BO-13",
+        "BO-26",
+        "BO-28"
+      ],
+      "review": "area-09.md#bo-37"
+    },
+    {
+      "id": "BO-38",
+      "title": "Machine Gateway",
+      "component": "group-gateway",
+      "impact": 39,
+      "wave": 3,
+      "depends_on": [
+        "BO-37"
+      ],
+      "review": "area-09.md#bo-38"
+    },
+    {
+      "id": "BO-39",
+      "title": "Fleet View",
+      "component": "fleet-view",
+      "impact": 40,
+      "wave": 4,
+      "depends_on": [
+        "BO-38",
+        "BO-32"
+      ],
+      "review": "area-09.md#bo-39"
+    },
+    {
+      "id": "BO-40",
+      "title": "Build Order",
+      "component": "group-build-order",
+      "impact": 41,
+      "wave": 2,
+      "depends_on": [
+        "BO-04"
+      ],
+      "review": "area-03.md#bo-40"
+    },
+    {
+      "id": "BO-41",
+      "title": "Skill Manager",
+      "component": "group-skills",
+      "impact": 42,
+      "wave": 2,
+      "depends_on": [
+        "BO-04"
+      ],
+      "review": "area-12.md#bo-41"
+    },
+    {
+      "id": "BO-42",
+      "title": "Skill Directory",
+      "component": "group-discovery",
+      "impact": 43,
+      "wave": 2,
+      "depends_on": [
+        "BO-04"
+      ],
+      "review": "area-12.md#bo-42"
+    },
+    {
+      "id": "BO-43",
+      "title": "Release Automation",
+      "component": "release-automation",
+      "impact": 44,
+      "wave": 2,
+      "depends_on": [
+        "BO-04"
+      ],
+      "review": "area-06.md#bo-43"
+    },
+    {
+      "id": "BO-44",
+      "title": "Aiur SDK",
+      "component": "aiur-sdk",
+      "impact": 45,
+      "wave": 2,
+      "depends_on": [
+        "BO-04"
+      ],
+      "review": "area-01.md#bo-44"
+    },
+    {
+      "id": "BO-45",
+      "title": "CLI",
+      "component": "cli",
+      "impact": 46,
+      "wave": 2,
+      "depends_on": [
+        "BO-04"
+      ],
+      "review": "area-01.md#bo-45"
+    },
+    {
+      "id": "BO-46",
+      "title": "Web API Host",
+      "component": "web-api-host",
+      "impact": 47,
+      "wave": 2,
+      "depends_on": [
+        "BO-04"
+      ],
+      "review": "area-01.md#bo-46"
+    },
+    {
+      "id": "BO-47",
+      "title": "UI Kit",
+      "component": "ui-kit",
+      "impact": 48,
+      "wave": 2,
+      "depends_on": [
+        "BO-04"
+      ],
+      "review": "area-10.md#bo-47"
+    },
+    {
+      "id": "BO-48",
+      "title": "Dashboard",
+      "component": "dashboard",
+      "impact": 49,
+      "wave": 3,
+      "depends_on": [
+        "BO-47"
+      ],
+      "review": "area-01.md#bo-48"
+    },
+    {
+      "id": "BO-49",
+      "title": "Shared Chat",
+      "component": "group-chat",
+      "impact": 50,
+      "wave": 1,
+      "depends_on": [],
+      "review": "area-02.md#bo-49"
+    },
+    {
+      "id": "BO-50",
+      "title": "Message Delivery",
+      "component": "message-delivery",
+      "impact": 51,
+      "wave": 2,
+      "depends_on": [
+        "BO-01",
+        "BO-49",
+        "BO-20"
+      ],
+      "review": "area-02.md#bo-50"
+    },
+    {
+      "id": "BO-51",
+      "title": "Agent Transcripts",
+      "component": "conversations",
+      "impact": 52,
+      "wave": 3,
+      "depends_on": [
+        "BO-31"
+      ],
+      "review": "area-02.md#bo-51"
+    },
+    {
+      "id": "BO-52",
+      "title": "TUI",
+      "component": "tui",
+      "impact": 53,
+      "wave": 2,
+      "depends_on": [
+        "BO-04"
+      ],
+      "review": "area-01.md#bo-52"
+    },
+    {
+      "id": "BO-53",
+      "title": "MCP Server",
+      "component": "mcp-server",
+      "impact": 54,
+      "wave": 2,
+      "depends_on": [
+        "BO-04"
+      ],
+      "review": "area-01.md#bo-53"
+    },
+    {
+      "id": "BO-54",
+      "title": "Project Setup",
+      "component": "project-setup",
+      "impact": 55,
+      "wave": 3,
+      "depends_on": [
+        "BO-21",
+        "BO-41"
+      ],
+      "review": "area-13.md#bo-54"
+    },
+    {
+      "id": "BO-55",
+      "title": "Research Spike",
+      "component": "research-spike",
+      "impact": 56,
+      "wave": 1,
+      "depends_on": [],
+      "review": "area-12.md#bo-55"
+    },
+    {
+      "id": "BO-56",
+      "title": "Documentation Site",
+      "component": "documentation-site",
+      "impact": 57,
+      "wave": 3,
+      "depends_on": [
+        "BO-42",
+        "BO-47"
+      ],
+      "review": "area-12.md#bo-56"
+    },
+    {
+      "id": "BO-57",
+      "title": "Release Manager",
+      "component": "release-manager",
+      "impact": 58,
+      "wave": 4,
+      "depends_on": [
+        "BO-38",
+        "BO-43"
+      ],
+      "review": "area-06.md#bo-57"
+    },
+    {
+      "id": "BO-58",
+      "title": "Build Activity Board",
+      "component": "build-activity-board",
+      "impact": 59,
+      "wave": 4,
+      "depends_on": [
+        "BO-40",
+        "BO-32"
+      ],
+      "review": "area-10.md#bo-58"
+    },
+    {
+      "id": "BO-59",
+      "title": "Ticket Details",
+      "component": "ticket-details",
+      "impact": 60,
+      "wave": 3,
+      "depends_on": [
+        "BO-07"
+      ],
+      "review": "area-10.md#bo-59"
+    },
+    {
+      "id": "BO-60",
+      "title": "Conversation Widget",
+      "component": "conversation-widget",
+      "impact": 61,
+      "wave": 3,
+      "depends_on": [
+        "BO-15"
+      ],
+      "review": "area-10.md#bo-60"
+    },
+    {
+      "id": "BO-61",
+      "title": "Experiment Statistics",
+      "component": "experiment-statistics",
+      "impact": 62,
+      "wave": 1,
+      "depends_on": [],
+      "review": "area-08.md#bo-61"
+    },
+    {
+      "id": "BO-62",
+      "title": "Configuration Optimizer",
+      "component": "configuration-optimizer",
+      "impact": 63,
+      "wave": 3,
+      "depends_on": [
+        "BO-05",
+        "BO-61",
+        "BO-21"
+      ],
+      "review": "area-08.md#bo-62"
+    },
+    {
+      "id": "BO-63",
+      "title": "Artifact Bridge",
+      "component": "artifact-bridge",
+      "impact": 64,
+      "wave": 2,
+      "depends_on": [
+        "BO-20"
+      ],
+      "review": "area-12.md#bo-63"
+    },
+    {
+      "id": "BO-64",
+      "title": "Host Actions",
+      "component": "host-actions",
+      "impact": 65,
+      "wave": 4,
+      "depends_on": [
+        "BO-38"
+      ],
+      "review": "area-04.md#bo-64"
+    },
+    {
+      "id": "BO-65",
+      "title": "Session Launcher",
+      "component": "session-launcher",
+      "impact": 66,
+      "wave": 1,
+      "depends_on": [],
+      "review": "area-04.md#bo-65"
+    },
+    {
+      "id": "BO-66",
+      "title": "Notification Rules",
+      "component": "notification-rules",
+      "impact": 67,
+      "wave": 3,
+      "depends_on": [
+        "BO-16"
+      ],
+      "review": "area-02.md#bo-66"
+    },
+    {
+      "id": "BO-67",
+      "title": "MCP Builder",
+      "component": "mcp-builder",
+      "impact": 68,
+      "wave": 1,
+      "depends_on": [],
+      "review": "area-12.md#bo-67"
+    },
+    {
+      "id": "BO-68",
+      "title": "Device Pairing",
+      "component": "device-pairing",
+      "impact": 69,
+      "wave": 4,
+      "depends_on": [
+        "BO-38"
+      ],
+      "review": "area-11.md#bo-68"
+    },
+    {
+      "id": "BO-69",
+      "title": "Push Relay",
+      "component": "push-relay",
+      "impact": 70,
+      "wave": 5,
+      "depends_on": [
+        "BO-68",
+        "BO-66"
+      ],
+      "review": "area-11.md#bo-69"
+    },
+    {
+      "id": "BO-70",
+      "title": "Phone App",
+      "component": "phone-app",
+      "impact": 71,
+      "wave": 5,
+      "depends_on": [
+        "BO-68"
+      ],
+      "review": "area-11.md#bo-70"
+    },
+    {
+      "id": "BO-71",
+      "title": "Watch App",
+      "component": "watch-app",
+      "impact": 72,
+      "wave": 6,
+      "depends_on": [
+        "BO-70"
+      ],
+      "review": "area-11.md#bo-71"
+    },
+    {
+      "id": "BO-72",
+      "title": "Speech Transcription",
+      "component": "speech-transcription",
+      "impact": 73,
+      "wave": 1,
+      "depends_on": [],
+      "review": "area-11.md#bo-72"
+    },
+    {
+      "id": "BO-73",
+      "title": "Speech Synthesis",
+      "component": "speech-synthesis",
+      "impact": 74,
+      "wave": 1,
+      "depends_on": [],
+      "review": "area-11.md#bo-73"
+    },
+    {
+      "id": "BO-74",
+      "title": "ElevenLabs Adapter",
+      "component": "elevenlabs-adapter",
+      "impact": 75,
+      "wave": 2,
+      "depends_on": [
+        "BO-72",
+        "BO-73"
+      ],
+      "review": "area-11.md#bo-74"
+    },
+    {
+      "id": "BO-75",
+      "title": "Voice Conversation",
+      "component": "voice-conversation",
+      "impact": 76,
+      "wave": 2,
+      "depends_on": [
+        "BO-72",
+        "BO-73"
+      ],
+      "review": "area-11.md#bo-75"
+    },
+    {
+      "id": "BO-76",
+      "title": "Stream Deck",
+      "component": "stream-deck",
+      "impact": 77,
+      "wave": 2,
+      "depends_on": [
+        "BO-04"
+      ],
+      "review": "area-11.md#bo-76"
+    },
+    {
+      "id": "BO-77",
+      "title": "Component Tests",
+      "component": "group-testing",
+      "impact": 78,
+      "wave": 7,
+      "depends_on": [
+        "BO-08",
+        "BO-11",
+        "BO-12",
+        "BO-17",
+        "BO-18",
+        "BO-78",
+        "BO-19",
+        "BO-24",
+        "BO-27",
+        "BO-30",
+        "BO-33",
+        "BO-34",
+        "BO-36",
+        "BO-39",
+        "BO-44",
+        "BO-45",
+        "BO-46",
+        "BO-48",
+        "BO-50",
+        "BO-51",
+        "BO-52",
+        "BO-53",
+        "BO-54",
+        "BO-55",
+        "BO-56",
+        "BO-57",
+        "BO-58",
+        "BO-59",
+        "BO-60",
+        "BO-62",
+        "BO-63",
+        "BO-64",
+        "BO-65",
+        "BO-67",
+        "BO-69",
+        "BO-71",
+        "BO-74",
+        "BO-75",
+        "BO-76"
+      ],
+      "review": "area-14.md#bo-77"
+    }
+  ]
+}
