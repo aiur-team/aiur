@@ -41,7 +41,7 @@ defmodule Aiur.Codex.SkillsWarning do
     task =
       Task.async(fn ->
         try do
-          scan(:queue.in({Path.join(home, "skills"), 0}, :queue.new()), MapSet.new(), max_depth, max_directories, list_dir)
+          scan(:queue.in({Path.join(home, "skills"), 0}, :queue.new()), %{}, max_depth, max_directories, list_dir)
         rescue
           _ -> nil
         catch
@@ -73,15 +73,15 @@ defmodule Aiur.Codex.SkillsWarning do
           Path.basename(path) == "node_modules" ->
             canonical_path(path)
 
-          MapSet.member?(visited, key) ->
+          Map.has_key?(visited, key) ->
             scan(queue, visited, max_depth, remaining, list_dir)
 
           depth < max_depth ->
             queue = enqueue_children(queue, path, depth, remaining, list_dir)
-            scan(queue, MapSet.put(visited, key), max_depth, remaining - 1, list_dir)
+            scan(queue, Map.put(visited, key, true), max_depth, remaining - 1, list_dir)
 
           true ->
-            scan(queue, MapSet.put(visited, key), max_depth, remaining - 1, list_dir)
+            scan(queue, Map.put(visited, key, true), max_depth, remaining - 1, list_dir)
         end
 
       _ ->
