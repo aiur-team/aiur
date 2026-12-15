@@ -10,6 +10,10 @@ defmodule AiurWeb.ConversationSettingsAuth do
   @impl true
   def init(opts), do: opts
 
+  @doc false
+  @spec max_age() :: pos_integer()
+  def max_age, do: @max_age
+
   @impl true
   def call(conn, opts) do
     case bearer(conn) do

@@ -38,7 +38,7 @@ defmodule AiurWeb.AgentConversationSettingsApiController do
   def grant(conn, %{"conversation_id" => id}) do
     with {:ok, _receipt} <- AgentConversationSettings.lookup(id, opts()),
          {:ok, token} <- ConversationSettingsAuth.mint(conn, id) do
-      conn |> put_status(201) |> json(%{token: token, expires_in: 86_400})
+      conn |> put_status(201) |> json(%{token: token, expires_in: ConversationSettingsAuth.max_age()})
     else
       {:error, reason} -> error(conn, reason)
     end

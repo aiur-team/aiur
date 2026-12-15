@@ -63,7 +63,7 @@ defmodule AiurWeb.AgentConversationSettingsApiTest do
     %{owner: owner, other: other, issue: issue}
   end
 
-  test "the owner reads routed values; another client gets 404", ctx do
+  test "a grant reads routed values; owner and other clients get 404", ctx do
     grant = conversation_grant()
     response = request(:get, @settings, grant)
     assert response.status == 200
@@ -241,6 +241,21 @@ defmodule AiurWeb.AgentConversationSettingsApiTest do
     assert request(:get, other_settings, conversation_grant(other_settings)).status == 200
     assert request(:get, other_settings, grant).status == 404
     assert request(:get, @settings, "acs1.invalid").status == 401
+  end
+
+  # Guards the existing expiry contract against future regressions.
+  test "expired conversation grants stay rejected" do
+    grant = conversation_grant()
+    "acs1." <> signed = grant
+    salt = "agent-conversation-settings-v1"
+    max_age = AiurWeb.ConversationSettingsAuth.max_age()
+    assert {:ok, claims} = Phoenix.Token.verify(AiurWeb.Endpoint, salt, signed, max_age: max_age)
+    expired_at = System.system_time(:second) - max_age - 1
+    expired = "acs1." <> Phoenix.Token.sign(AiurWeb.Endpoint, salt, claims, signed_at: expired_at)
+
+    assert request(:get, @settings, grant).status == 200
+    assert request(:get, @settings, expired).status == 401
+    assert request(:put, @settings, expired, %{"effort" => "high"}).status == 401
   end
 
   test "an override survives a compatible route change and can be cleared after an incompatible one" do
