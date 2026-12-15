@@ -64,7 +64,13 @@ defmodule Aiur.AppServer.Rpc do
           {:ok, map()} | {:error, term()}
   def with_timeout_response(port, request_id, timeout_ms, pending_line, backend_label, on_notification, sensitive_response?)
       when is_function(on_notification, 1) and is_boolean(sensitive_response?) do
-    Await.response(port, request_id, timeout_ms, pending_line, backend_label, on_notification, sensitive_response?)
+    monitor = if is_pid(port), do: Process.monitor(port)
+
+    try do
+      Await.response(port, request_id, timeout_ms, pending_line, backend_label, on_notification, sensitive_response?)
+    after
+      if monitor, do: Process.demonitor(monitor, [:flush])
+    end
   end
 
   @spec handle_response(port() | pid(), integer(), binary(), non_neg_integer(), String.t()) ::
@@ -149,7 +155,7 @@ defmodule Aiur.AppServer.Rpc do
     :ok = Transport.acknowledge(port)
 
     with :ok <- routing do
-      with_timeout_response(port, request_id, timeout_ms, "", backend_label, on_notification, sensitive_response?)
+      Await.response(port, request_id, timeout_ms, "", backend_label, on_notification, sensitive_response?)
     end
   end
 
@@ -157,7 +163,7 @@ defmodule Aiur.AppServer.Rpc do
     unless sensitive_response?, do: StreamDiagnostics.record(port, payload)
     log_non_json_stream_line(payload, "response stream", backend_label, sensitive_response?: sensitive_response?)
     :ok = Transport.acknowledge(port)
-    with_timeout_response(port, request_id, timeout_ms, "", backend_label, on_notification, sensitive_response?)
+    Await.response(port, request_id, timeout_ms, "", backend_label, on_notification, sensitive_response?)
   end
 
   defp maybe_route_notification(payload, on_notification, backend_label) do

@@ -109,6 +109,17 @@ defmodule Aiur.AppServer.TurnLoopTest do
     assert TurnLoop.receive_loop(%{port: port}, state(%{timeout_ms: 1})) == {:error, :turn_timeout}
   end
 
+  test "preserves relay errors during a turn and when replaying a handoff" do
+    port = cat_port()
+    reason = {:relay_error, :io_failure}
+    send(self(), {port, {:transport_error, reason}})
+
+    assert TurnLoop.receive_loop(%{port: port}, state()) == {:error, reason}
+
+    Process.put(:handoff_replay_frames, [{:transport_error, reason}])
+    assert TurnLoop.receive_loop(%{port: port}, state()) == {:error, reason}
+  end
+
   @tag :tmp_dir
   test "active relay turn keeps a sustained output flood below one hundred mailbox messages", %{tmp_dir: workspace} do
     parent = self()

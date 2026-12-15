@@ -9,6 +9,17 @@ defmodule Aiur.AppServer.Adapter.PortTest do
     assert_receive {^port, {:data, {:eol, "ready"}}}, 1_000
   end
 
+  test "direct and relay launches reject a missing workspace before spawning" do
+    workspace = Aiur.TestSupport.tmp_root!("aiur-missing-app-server-cwd")
+
+    for relay? <- [false, true] do
+      assert {:error, {:invalid_workspace_cwd, :missing, ^workspace}} =
+               Adapter.start_port(workspace, "exit 0", fn _ -> :ok end, relay: relay?)
+    end
+
+    refute File.exists?(workspace)
+  end
+
   test "start_port does not source a supplied BASH_ENV file" do
     bash_env = Aiur.TestSupport.tmp_root!("aiur-adapter-startup")
     File.write!(bash_env, "printf 'profile-loaded\n'")

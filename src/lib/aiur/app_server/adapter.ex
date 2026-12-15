@@ -210,15 +210,23 @@ defmodule Aiur.AppServer.Adapter do
   @doc false
   @spec start_port(Path.t(), String.t(), (port() | pid() -> term()), keyword()) :: {:ok, port() | pid()} | {:error, term()}
   def start_port(workspace, command, on_port_started, opts \\ []) when is_function(on_port_started, 1) and is_list(opts) do
-    case ProviderAuth.stage(workspace, Keyword.get(opts, :env, [])) do
-      {:ok, provider_env, auth_file} ->
-        opts = opts |> Keyword.put(:env, provider_env) |> Keyword.put(:provider_auth_file, auth_file)
-        result = start_staged_port(workspace, command, on_port_started, opts, provider_env)
-        if match?({:error, _}, result), do: ProviderAuth.cleanup(auth_file)
-        result
+    with :ok <- validate_cwd(workspace),
+         {:ok, provider_env, auth_file} <- ProviderAuth.stage(workspace, Keyword.get(opts, :env, [])) do
+      opts = opts |> Keyword.put(:env, provider_env) |> Keyword.put(:provider_auth_file, auth_file)
+      result = start_staged_port(workspace, command, on_port_started, opts, provider_env)
+      if match?({:error, _}, result), do: ProviderAuth.cleanup(auth_file)
+      result
+    end
+  end
 
-      {:error, reason} ->
-        {:error, reason}
+  @doc false
+  @spec validate_cwd(Path.t()) :: :ok | {:error, term()}
+  def validate_cwd(workspace) do
+    case File.stat(workspace) do
+      {:ok, %File.Stat{type: :directory}} -> :ok
+      {:ok, _} -> {:error, {:invalid_workspace_cwd, :not_directory, workspace}}
+      {:error, :enoent} -> {:error, {:invalid_workspace_cwd, :missing, workspace}}
+      {:error, reason} -> {:error, {:invalid_workspace_cwd, :path_unreadable, workspace, reason}}
     end
   end
 

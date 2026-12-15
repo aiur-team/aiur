@@ -6,6 +6,13 @@ defmodule Aiur.Codex.AppServerPortTest do
   alias Aiur.Codex.Config, as: CodexConfig
 
   describe "validate_workspace_cwd/2 local" do
+    test "rejects a missing workspace before starting a process" do
+      workspace = Path.join(Config.workspace_root(), "missing-workspace")
+
+      assert {:error, {:invalid_workspace_cwd, :missing, ^workspace}} =
+               AppServerPort.validate_workspace_cwd(workspace, nil)
+    end
+
     test "accepts a genuine sub-path and rejects the workspace root" do
       root = Config.workspace_root()
       File.mkdir_p!(Path.join(root, "issue-1"))

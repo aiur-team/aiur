@@ -13,6 +13,9 @@ defmodule Aiur.Codex.SessionRecovery do
   @spec recoverable?(term()) :: boolean()
   def recoverable?(:port_closed), do: true
   def recoverable?({:port_exit, status}) when is_integer(status) or is_atom(status), do: true
+  def recoverable?({:relay_exit, _reason}), do: true
+  def recoverable?({:relay_disconnected, _reason}), do: true
+  def recoverable?({:relay_error, _reason}), do: true
   def recoverable?({:response_timeout, :codex_liveness_probe, _state}), do: true
   def recoverable?({:liveness_probe_failed, :port_closed}), do: true
   def recoverable?({:liveness_probe_failed, {:response_error, _error}, _state}), do: true
@@ -27,6 +30,9 @@ defmodule Aiur.Codex.SessionRecovery do
 
   defp transport_loss?(:port_closed), do: true
   defp transport_loss?({:port_exit, status}) when is_integer(status) or is_atom(status), do: true
+  defp transport_loss?({:relay_exit, _reason}), do: true
+  defp transport_loss?({:relay_disconnected, _reason}), do: true
+  defp transport_loss?({:relay_error, _reason}), do: true
 
   defp transport_loss?({wrapper, reason})
        when wrapper in [:turn_start_failed, :turn_interrupt_failed],
