@@ -4,7 +4,9 @@ defmodule Aiur.Codex.CodingAgent do
   @behaviour Aiur.CodingAgent.Backend
   @behaviour Aiur.AppServer.Adapter
 
-  alias Aiur.AppServer.{Adapter, InterruptHandshake, Messages, ProviderTurnLedger, Rpc, Transport}
+  require Logger
+
+  alias Aiur.AppServer.{Adapter, InterruptHandshake, Messages, ProviderTurnLedger, Rpc}
   alias Aiur.AppServer.Rpc.StreamDiagnostics
 
   alias Aiur.Codex.{
@@ -183,7 +185,7 @@ defmodule Aiur.Codex.CodingAgent do
   end
 
   defp handle_startup_failure(port, reason, identifier, opts, lifecycle_session, containment) do
-    reason = recover_startup_exit(port, reason)
+    reason = Aiur.Codex.Rpc.recover_startup_exit(port, reason)
     record_startup_exit(port, reason, identifier, opts)
     StreamDiagnostics.clear(port)
     AccountGeneration.process_stopped(lifecycle_session)
@@ -192,42 +194,13 @@ defmodule Aiur.Codex.CodingAgent do
   end
 
   defp record_startup_exit(port, {:port_exit, status}, identifier, opts) do
-    StartupFailure.record(identifier, Keyword.get(opts, :attempt_id), status, StreamDiagnostics.recent_text(port))
+    output = StreamDiagnostics.recent_text(port)
+    diagnostic = StartupFailure.safe_excerpt(output)
+    Logger.warning("Codex app-server startup exited: status=#{inspect(status)} recent output=#{inspect(diagnostic)}")
+    StartupFailure.record(identifier, Keyword.get(opts, :attempt_id), status, output)
   end
 
   defp record_startup_exit(_port, _reason, _identifier, _opts), do: :ok
-
-  defp recover_startup_exit(port, :port_closed) do
-    collect_startup_exit(port, System.monotonic_time(:millisecond) + 100, "")
-  end
-
-  defp recover_startup_exit(port, {:response_error, _} = reason) when is_pid(port) do
-    case collect_startup_exit(port, System.monotonic_time(:millisecond) + 100, "") do
-      :port_closed -> reason
-      exit -> exit
-    end
-  end
-
-  defp recover_startup_exit(_port, reason), do: reason
-
-  defp collect_startup_exit(port, deadline, pending) do
-    receive do
-      {^port, {:data, {:eol, chunk}}} ->
-        StreamDiagnostics.record(port, pending <> to_string(chunk))
-        :ok = Transport.acknowledge(port)
-        collect_startup_exit(port, deadline, "")
-
-      {^port, {:data, {:noeol, chunk}}} ->
-        next = String.slice(pending <> to_string(chunk), -1_000, 1_000)
-        collect_startup_exit(port, deadline, next)
-
-      {^port, {:exit_status, status}} ->
-        if pending != "", do: StreamDiagnostics.record(port, pending)
-        {:port_exit, status}
-    after
-      max(0, deadline - System.monotonic_time(:millisecond)) -> :port_closed
-    end
-  end
 
   @impl Aiur.CodingAgent.Backend
   def run_turn(

@@ -3,7 +3,12 @@ defmodule Aiur.Codex.Rpc do
   Codex-specific startup RPC helpers layered over the shared app-server RPC.
   """
 
+  require Logger
+
   alias Aiur.AppServer.Rpc, as: AppServerRpc
+  alias Aiur.AppServer.Rpc.StreamDiagnostics
+  alias Aiur.AppServer.Transport
+  alias Aiur.Codex.StartupFailure
   alias Aiur.Config
 
   @cold_start_response_timeout_ms 30_000
@@ -13,7 +18,17 @@ defmodule Aiur.Codex.Rpc do
 
   @spec await_startup_response(port() | pid(), integer(), keyword()) :: {:ok, map()} | {:error, term()}
   def await_startup_response(port, request_id, opts \\ []) do
-    await_response(port, request_id, startup_response_timeout_ms(), opts)
+    timeout_ms = Keyword.get_lazy(opts, :timeout_ms, &startup_response_timeout_ms/0)
+
+    case await_response(port, request_id, timeout_ms, opts) do
+      {:error, :response_timeout} = error ->
+        diagnostic = port |> StreamDiagnostics.recent_text() |> StartupFailure.safe_excerpt()
+        Logger.warning("Codex app-server startup response timed out: request_id=#{request_id} timeout_ms=#{timeout_ms} recent output=#{inspect(diagnostic)}")
+        error
+
+      result ->
+        result
+    end
   end
 
   @spec await_response(port() | pid(), integer(), non_neg_integer(), keyword()) :: {:ok, map()} | {:error, term()}
@@ -26,5 +41,43 @@ defmodule Aiur.Codex.Rpc do
   @spec startup_response_timeout_ms(non_neg_integer()) :: non_neg_integer()
   def startup_response_timeout_ms(read_timeout_ms \\ Config.agent_read_timeout_ms()) do
     max(read_timeout_ms, @cold_start_response_timeout_ms)
+  end
+
+  @doc false
+  @spec recover_startup_exit(port() | pid(), term()) :: term()
+  def recover_startup_exit(port, :port_closed) do
+    collect_startup_exit(port, System.monotonic_time(:millisecond) + 100, "")
+  end
+
+  def recover_startup_exit(port, {:response_error, _} = reason) when is_pid(port) do
+    case collect_startup_exit(port, System.monotonic_time(:millisecond) + 100, "") do
+      :port_closed -> reason
+      exit -> exit
+    end
+  end
+
+  def recover_startup_exit(_port, reason), do: reason
+
+  defp collect_startup_exit(port, deadline, pending) do
+    receive do
+      {^port, {:data, {:eol, chunk}}} ->
+        StreamDiagnostics.record(port, pending <> to_string(chunk))
+        :ok = Transport.acknowledge(port)
+        collect_startup_exit(port, deadline, "")
+
+      {^port, {:data, {:noeol, chunk}}} ->
+        next = String.slice(pending <> to_string(chunk), -1_000, 1_000)
+        collect_startup_exit(port, deadline, next)
+
+      {^port, {:exit_status, status}} ->
+        if pending != "", do: StreamDiagnostics.record(port, pending)
+        {:port_exit, status}
+
+      {^port, {:transport_error, reason}} ->
+        if pending != "", do: StreamDiagnostics.record(port, pending)
+        reason
+    after
+      max(0, deadline - System.monotonic_time(:millisecond)) -> :port_closed
+    end
   end
 end

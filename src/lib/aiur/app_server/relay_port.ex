@@ -372,19 +372,11 @@ defmodule Aiur.AppServer.RelayPort do
 
   def handle_info({:tcp, socket, chunk}, %{socket: socket} = state), do: receive_chunk(socket, chunk, state)
 
-  def handle_info({:tcp_closed, _socket}, state) do
-    unless state.exited, do: send(state.owner, {self(), {:exit_status, 1}})
+  def handle_info({:tcp_closed, _socket}, state), do: relay_disconnected(state, :closed)
 
-    if state.closing do
-      GenServer.reply(state.closing, true)
-      {:stop, :normal, state}
-    else
-      {:noreply, %{state | exited: true}}
-    end
+  def handle_info({:tcp_error, _socket, reason}, state) do
+    relay_disconnected(state, if(is_atom(reason), do: reason, else: :unknown))
   end
-
-  def handle_info({:tcp_error, socket, _reason}, state),
-    do: handle_info({:tcp_closed, socket}, state)
 
   def handle_info({:DOWN, monitor, :process, _owner, _reason}, %{monitor: monitor} = state) do
     send_json(state.socket, %{op: "stop", grace_ms: 1_000})
@@ -395,6 +387,17 @@ defmodule Aiur.AppServer.RelayPort do
     ProcessTree.graceful_kill_tree(state.metadata.relay_pid)
     GenServer.reply(state.closing, true)
     {:stop, :normal, state}
+  end
+
+  defp relay_disconnected(state, reason) do
+    unless state.exited or state.closing, do: send(state.owner, {self(), {:transport_error, {:relay_disconnected, reason}}})
+
+    if state.closing do
+      GenServer.reply(state.closing, true)
+      {:stop, :normal, state}
+    else
+      {:noreply, %{state | exited: true}}
+    end
   end
 
   defp receive_chunk(socket, chunk, state) do
@@ -468,10 +471,15 @@ defmodule Aiur.AppServer.RelayPort do
   defp deliver(%{"op" => "error", "error" => "provider_exited"}, state), do: state
 
   defp deliver(%{"op" => "error", "error" => reason}, state) do
-    send(state.owner, {self(), {:exit_status, 1}})
+    reason = relay_error_reason(reason)
+    send(state.owner, {self(), {:transport_error, {:relay_error, reason}}})
     Logger.warning("relay controller error: #{inspect(reason)}")
     %{state | exited: true}
   end
+
+  defp relay_error_reason("io_failure"), do: :io_failure
+  defp relay_error_reason("lossy"), do: :lossy
+  defp relay_error_reason(_reason), do: :unknown
 
   defp deliver_line(owner, line) when byte_size(line) > 1_048_576 do
     <<chunk::binary-size(1_048_576), rest::binary>> = line

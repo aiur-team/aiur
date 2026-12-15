@@ -89,6 +89,27 @@ defmodule Aiur.AppServer.RpcTest do
                Rpc.with_timeout_response(exit_port, 42, @script_response_timeout_ms, "", "Test")
     end
 
+    test "reports a relay process crash instead of waiting for a response" do
+      owner = self()
+
+      relay =
+        spawn_link(fn ->
+          send(owner, {self(), {:data, {:eol, ~s({"method":"ready"})}}})
+
+          receive do
+            {:"$gen_call", from, :acknowledge} ->
+              GenServer.reply(from, :ok)
+              exit(:relay_crashed)
+          end
+        end)
+
+      on_exit(fn -> if Process.alive?(relay), do: Process.exit(relay, :kill) end)
+      Process.unlink(relay)
+
+      assert {:error, {:relay_exit, :relay_crashed}} =
+               Rpc.with_timeout_response(relay, 42, 1_000, "", "Test")
+    end
+
     test "keeps an ordinary response after a missing sensitive response" do
       port = gated_script_port(~S|printf '%s\n' '{"id":6,"result":{"ok":true}}'|)
       on_exit(fn -> Rpc.clear_late_sensitive_responses(port) end)

@@ -1,7 +1,7 @@
 defmodule Aiur.Codex.RpcTest do
   use ExUnit.Case, async: true
 
-  alias Aiur.Codex.Rpc
+  alias Aiur.Codex.{Handshake, Rpc}
 
   describe "startup_response_timeout_ms/1" do
     test "floors at thirty seconds without shortening larger timeouts" do
@@ -20,6 +20,31 @@ defmodule Aiur.Codex.RpcTest do
       port = script_port(command)
 
       assert {:ok, %{"ok" => true}} = Rpc.await_startup_response(port, 42)
+    end
+  end
+
+  test "a silent thread start times out while startup stderr is logged as a warning" do
+    port =
+      script_port("""
+      IFS= read -r initialize
+      printf '%s\\n' '{"id":1,"result":{}}'
+      IFS= read -r initialized
+      IFS= read -r thread_start
+      printf '%s\\n' 'MCP helper is starting' >&2
+      exec cat >/dev/null
+      """)
+
+    try do
+      log =
+        ExUnit.CaptureLog.capture_log([level: :warning], fn ->
+          policies = %{approval_policy: "never", thread_sandbox: "read-only"}
+          assert {:error, :response_timeout} = Handshake.establish(port, "/ws", policies, nil, timeout_ms: 1_000)
+        end)
+
+      assert log =~ "Codex response stream output: MCP helper is starting"
+      assert log =~ "startup response timed out: request_id=2"
+    after
+      Port.close(port)
     end
   end
 

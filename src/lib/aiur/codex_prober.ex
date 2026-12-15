@@ -9,8 +9,9 @@ defmodule Aiur.CodexProber do
 
   require Logger
 
+  alias Aiur.AppServer.Rpc.StreamDiagnostics
   alias Aiur.AppServer.Transport
-  alias Aiur.Codex.{AppServerPort, Handshake}
+  alias Aiur.Codex.{AppServerPort, Handshake, Rpc, StartupFailure}
   alias Aiur.{Config, ModelAvailability, Workspace}
 
   @doc """
@@ -124,15 +125,28 @@ defmodule Aiur.CodexProber do
       end
 
     try do
-      with :ok <- initialize_probe_port(port, opts),
-           {:ok, limits} <- read_probe_limits(port, opts) do
-        normalize_codex_limits(limits)
+      case initialize_probe_port(port, opts) do
+        :ok ->
+          with {:ok, limits} <- read_probe_limits(port, opts), do: normalize_codex_limits(limits)
+
+        {:error, reason} ->
+          reason = Rpc.recover_startup_exit(port, reason)
+          log_startup_exit(port, reason)
+          {:error, reason}
       end
     after
       stop_probe_port(port, os_pid, opts)
       flush_probe_exit(port)
+      StreamDiagnostics.clear(port)
     end
   end
+
+  defp log_startup_exit(port, {:port_exit, status}) do
+    diagnostic = port |> StreamDiagnostics.recent_text() |> StartupFailure.safe_excerpt()
+    Logger.warning("Codex usage probe startup exited: status=#{inspect(status)} recent output=#{inspect(diagnostic)}")
+  end
+
+  defp log_startup_exit(_port, _reason), do: :ok
 
   defp flush_probe_exit(port) do
     receive do
@@ -148,18 +162,25 @@ defmodule Aiur.CodexProber do
   def probe_workspace(opts \\ []) do
     workspace =
       case Keyword.get(opts, :workspace) do
-        path when is_binary(path) -> path
-        _ -> Workspace.workspace_path_under(Config.workspace_root(), "codex-usage-probe-#{:erlang.unique_integer([:positive])}")
-      end
+        path when is_binary(path) ->
+          path
 
-    case File.mkdir_p(workspace) do
-      :ok -> {:ok, Path.expand(workspace)}
-      {:error, reason} -> {:error, reason}
+        _ ->
+          suffix = :crypto.strong_rand_bytes(16) |> Base.url_encode64(padding: false)
+          Workspace.workspace_path_under(Config.workspace_root(), "codex-usage-probe-#{suffix}")
+      end
+      |> Path.expand()
+
+    with :ok <- File.mkdir_p(Path.dirname(workspace)),
+         :ok <- File.mkdir(workspace) do
+      {:ok, workspace}
+    else
+      {:error, reason} -> {:error, {:probe_workspace_unavailable, workspace, reason}}
     end
   rescue
-    _error -> {:error, :no_workspace_root}
+    _error -> {:error, :workspace_unavailable}
   catch
-    _kind, _reason -> {:error, :no_workspace_root}
+    _kind, _reason -> {:error, :workspace_unavailable}
   end
 
   defp start_probe_port(workspace, opts) do

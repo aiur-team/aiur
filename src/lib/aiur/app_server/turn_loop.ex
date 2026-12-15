@@ -37,6 +37,7 @@ defmodule Aiur.AppServer.TurnLoop do
     do: {:continue, %{state | pending_line: state.pending_line <> to_string(chunk)}}
 
   defp replay_frame(session, state, {:exit_status, status}), do: handle_port_exit(session, state, status)
+  defp replay_frame(_session, _state, {:transport_error, reason}), do: {:error, reason}
 
   defp receive_messages(%{port: port} = session, state) do
     probe_token = Map.get(state, :liveness_probe_token)
@@ -71,6 +72,9 @@ defmodule Aiur.AppServer.TurnLoop do
 
       {^port, {:exit_status, status}} ->
         handle_port_exit(session, state, status)
+
+      {^port, {:transport_error, reason}} ->
+        {:error, reason}
 
       {:DOWN, _ref, :port, ^port, reason} ->
         port_exit_failure(session, state, reason)

@@ -75,7 +75,7 @@ defmodule Aiur.Codex.StartupFailure do
     |> Enum.reject(&(&1 == ""))
     |> Enum.take(-4)
     |> Enum.join("\n")
-    |> String.slice(0, @max_excerpt_chars)
+    |> then(&String.slice(&1, max(String.length(&1) - @max_excerpt_chars, 0), @max_excerpt_chars))
   rescue
     _ -> "[diagnostic unavailable]"
   end
