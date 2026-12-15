@@ -32,6 +32,26 @@ provides its authorized host actions.
 
 - Decision and implementation [Aiur #9036](https://github.com/aiur-team/aiur/issues/9036) and [OGM #2598](https://github.com/its-everdred/open-game-maker/issues/2598).
 
+## 2026-12-07
+
+### Gas City trial on hold; replace aiur in small measured pieces
+
+- The OGM Gas City trial, including its second round, is on hold. Gas City and
+  Beads stay design references; a small existing part may still be adopted
+  where it fits exactly. This replaces the 2026-12-03 spike and temporary
+  switch below.
+- No fixed capacity split between Aiur and the game fleets; the one-third
+  figure of 2026-12-03 no longer applies.
+- Substantial replacement of Aiur is acceptable in small pieces while the
+  factory keeps shipping, preferably Rust for rewritten backend parts. Finish
+  the machine lease (#8625) first, then the lifecycle (#8626), then retire the
+  machinery they make obsolete.
+- Turn off recurring self-generated audits and low-fleet work creation until
+  the operator re-enables them; health checks and focused before/after
+  experiments continue.
+- Proposal for the next step: [Replaceable Core](2026-12-07-replaceable-core/README.md)
+  (not yet decided).
+
 ## 2026-12-03
 
 ### DecisionStore-down worker handoffs stay fail-closed
@@ -83,6 +103,55 @@ and Aiur reminds them before it expires. A deadline lets unattended holds
 clear without requiring the operator to revisit each ticket.
 
 - Ticket and decision [#8621](https://github.com/aiur-team/aiur/issues/8621#issuecomment-7380966941).
+
+### Defer to Gas City and Beads designs (2026-12-03)
+
+- When Aiur redesigns a mechanism that Gas City or Beads also has, copy their
+  design: their state model, readiness rule, dependency types, claim and lease
+  semantics, and naming. Do not invent an Aiur variant.
+- Lifecycle states use the Beads statuses and categories (`open`, `in_progress`,
+  `blocked`, `deferred`, `closed`, mapped to `active`, `wip`, `done`, `frozen`),
+  with readiness as a materialized `is_blocked` flag.
+- Deviate only where GitHub stays the authority (handoff §10) or a verified
+  defect makes their design unsafe for us; record each deviation with its reason.
+
+### Simplify and stabilize first; Gas City/Beads spike; one-third Aiur capacity (2026-12-03)
+
+- Full direction: [execution-handoff.md](2026-12-03-aiur-retrospective/execution-handoff.md).
+  It supersedes the voice handoff where they differ.
+- Capacity: about one third Aiur improvement, two thirds OGM and Open Games.
+- P0 restores a blocked repo with the smallest repair; P1 is the simplification
+  and stabilization initiative; below that, delivery-speed work before features.
+- Radically reduce ticket states and gates; completion follows merge evidence.
+- Success = shorter creation-to-merge time, fewer hung tickets, less no-progress
+  time, measured with the existing Experiments feature before and after.
+- A durable optimization loop that turns findings into measured fixes, without
+  needing an Executor conversation alive.
+- GitHub stays authoritative; new Aiur builds prove out on Aiur's own fleet
+  before promotion to the game fleets.
+- OGM removes core update churn urgently (shared, versioned core).
+- Both Executors run a bounded Gas City/Beads integration spike; a temporary
+  wholesale switch for OGM is acceptable if it is faster.
+- Leave the TUI alone; keep the ability to enter agent conversations.
+
+### aiur evolves in small steps; game development comes first (2026-12-03)
+
+- Top priority: build Open Game Maker and Open Games fast, and make new games
+  and game features quick to add. aiur work serves that.
+- No full rewrite of aiur: it costs too many tokens and would repeat the same
+  problems. Keep what works (ticket workflows, Commands, the dashboard, voice).
+- The ticket lifecycle thrashes most. The dashboard's GitHub token use is a
+  problem. The CLI is mainly for agents; the TUI should support any harness.
+- Goal: keep optimizing aiur for speed, with fewer hangs, pauses and failed CI
+  or lint. Improve the QA process so that agent-written code stays clean.
+- Modularity: decompose one small component at a time from the monolith. New
+  or rewritten components use Rust, or TypeScript for front ends.
+- Gas City, Beads and other open-source factory parts may be adopted, alone or
+  as a hybrid with the aiur pieces they lack (Go is acceptable for adopted parts).
+- No big cutover. Change little by little toward a target design. In-flight and
+  planned features continue, built with the new design in mind.
+- Research: docs/research/2026-12-03-aiur-retrospective/ (synthesis.md and
+  voice-handoff.md), and docs/research/2026-12-03-yegge-factory/.
 
 ## 2026-12-02
 

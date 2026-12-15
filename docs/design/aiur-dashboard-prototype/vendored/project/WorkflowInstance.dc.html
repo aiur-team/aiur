@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Workflow instance — OGM feature</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="aiur.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bungee&amp;family=Space+Grotesk:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500;600;700&amp;display=swap">
+<style>body{margin:0}</style>
+</helmet>
+<div class="aiur {{theme}}" style="font-family: var(--sans); color: var(--fg); background: var(--bg);">
+  <header class="top">
+    <span class="logo" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2l9 5v10l-9 5-9-5V7z"></path><path d="M12 8v8M8 10l4-2 4 2"></path></svg></span>
+    <span class="wm">aiur</span>
+    <span class="vt">Workflows</span>
+    <span class="crumb">ogm-game · #8341</span>
+    <span class="sp"></span>
+    <span class="chip good"><i></i>Live</span>
+    <span class="chip">PC · NUC</span>
+  </header>
+  <div class="shell">
+    <div class="side"><dc-import name="Sidebar" active="workflows" hint-size="188px,900px"></dc-import></div>
+    <main class="main">
+      <div class="head">
+        <div style="display: flex; flex-direction: column; gap: 6px; min-width: 0;">
+          <div class="eyebrow">Workflow instance · OGM feature v3 · started 14:04</div>
+          <h1 class="page-title">#8341 Cellar entrance torchlight</h1>
+          <div class="row" style="gap: 6px;">
+            <span class="chip" style="color: var(--epic-design); border-color: currentColor;">Goblin Cellar</span>
+            <span class="chip">ogm-game</span>
+            <span class="chip accent">NUC · holds cellar assets</span>
+            <span class="chip attn"><i></i>Human review: creative gates + merge</span>
+            <span class="chip">stage 4 of 6</span>
+            <span class="chip mono">3h 52m since request</span>
+          </div>
+        </div>
+        <span class="sp"></span>
+        <div class="seg" role="group" aria-label="View">
+          <button type="button" class="on">Map</button>
+          <a href="Chat.dc.html">Chat</a>
+          <a href="Chat.dc.html">Timeline</a>
+        </div>
+        <button type="button" class="btn sm">Pause ticket</button>
+      </div>
+
+      <div class="grid2" style="grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);">
+        <section class="panel">
+          <div class="row"><span class="eyebrow">Original request</span><span class="sp"></span><span class="meta">voice · 2026-11-29 14:02 · Khala thread</span></div>
+          <p style="font-size: .95rem;">“The cellar entrance is too dark. Add torches either side and make the door readable from across the room.”</p>
+        </section>
+        <section class="panel">
+          <div class="row"><span class="eyebrow">Agent interpretation</span><span class="sp"></span><span class="meta">Requirements #2 · approved 15:20</span></div>
+          <p class="muted" style="font-size: .86rem;">Two wall torches with flicker; warm key light on the door; door silhouette must read at 8 m in-game on desktop and phone. Existing cellar navigation and save points must not change.</p>
+        </section>
+      </div>
+
+      <section class="panel">
+        <div class="row">
+          <span class="eyebrow">Stages</span>
+          <span class="meta">solid line = dependency met · dashed = pending · gates come from Command Requests</span>
+          <span class="sp"></span>
+          <span class="lg"><b style="background: var(--good);"></b>done</span>
+          <span class="lg"><b style="background: var(--accent);"></b>active</span>
+          <span class="lg"><b style="background: var(--attn);"></b>moved back</span>
+        </div>
+        <div class="wf">
+          <div class="stage done">
+            <div class="sh"><span class="dot"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5 9-10"></path></svg></span><span class="nm">Concept</span><span class="rail"></span></div>
+            <div class="card old"><div class="row" style="gap: 6px;"><span class="disc cl">CL</span><span class="t">Scope + reference board</span></div><span class="meta">18m work · 6m slot wait</span></div>
+            <div class="gate none"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"></circle></svg>No gate (agent)</div>
+          </div>
+          <div class="stage done">
+            <div class="sh"><span class="dot"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5 9-10"></path></svg></span><span class="nm">Requirements</span><span class="rail"></span></div>
+            <div class="card old"><div class="row" style="gap: 6px;"><span class="chip" style="height: 18px; font-size: .6rem;">#1</span><span class="t">Torches + door glow</span></div><span class="meta">14:31 · superseded</span></div>
+            <div class="card old" style="border-color: var(--attn-line);"><div class="row" style="gap: 6px;"><span class="chip attn" style="height: 18px; font-size: .6rem;">#2</span><span class="t">+ door reads at 8 m</span></div><span class="meta">reopened by Mock #1 review</span></div>
+            <div class="gate ok"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5 9-10"></path></svg>Nonblocking · agent default</div>
+          </div>
+          <div class="stage done">
+            <div class="sh"><span class="dot"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5 9-10"></path></svg></span><span class="nm">Visual mock</span><span class="rail"></span></div>
+            <div class="card old">
+              <div class="row" style="gap: 6px;"><span class="chip block" style="height: 18px; font-size: .6rem;">#1 rejected</span><span class="meta">14:48</span></div>
+              <div class="shot scene-a" style="aspect-ratio: 16 / 8;"></div>
+              <span class="meta">“Door unreadable” → back to Requirements</span>
+            </div>
+            <div class="card old"><div class="row" style="gap: 6px;"><span class="chip good" style="height: 18px; font-size: .6rem;">#2 approved</span><span class="meta">16:42</span></div><div class="shot scene-b" style="aspect-ratio: 16 / 8;"></div></div>
+            <div class="gate ok"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5 9-10"></path></svg>Blocking · you · approved</div>
+          </div>
+          <div class="stage now">
+            <div class="sh"><span class="dot"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="12" r="5"></circle></svg></span><span class="nm">In-engine prototype</span><span class="rail"></span></div>
+            <div class="card now" style="--p: 62%;"><div class="row" style="gap: 6px;"><span class="disc run cx">CX</span><span class="t">Lane A · scene build</span></div><span class="meta">Codex · NUC · 62% · 31m</span></div>
+            <div class="card now" style="--p: 30%;"><div class="row" style="gap: 6px;"><span class="disc run cl">CL</span><span class="t">Lane B · torch audio</span></div><span class="meta">Claude · NUC · 30% · 12m</span></div>
+            <div class="gate"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="10" rx="2"></rect><path d="M8 11V7a4 4 0 0 1 8 0v4"></path></svg>Blocking · you · joins A + B</div>
+          </div>
+          <div class="stage">
+            <div class="sh"><span class="dot"><span class="mono" style="font-size: .6rem; font-weight: 700;">5</span></span><span class="nm">Implementation</span><span class="rail" style="background: repeating-linear-gradient(90deg, var(--line-strong) 0 6px, transparent 6px 10px);"></span></div>
+            <div class="card plan"><span class="t">Ship scene + audio, PR</span><span class="meta">self code review in-lane</span></div>
+            <div class="card plan" style="border-color: var(--good-line);"><div class="row" style="gap: 6px;"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="var(--good)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5 9-10"></path></svg><span class="meta">needs #8338 asset import · merged</span></div></div>
+            <div class="gate"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="10" rx="2"></rect><path d="M8 11V7a4 4 0 0 1 8 0v4"></path></svg>Human merge approval (repo policy)</div>
+          </div>
+          <div class="stage">
+            <div class="sh"><span class="dot"><span class="mono" style="font-size: .6rem; font-weight: 700;">6</span></span><span class="nm">QA + verification</span></div>
+            <div class="card plan"><span class="t">Verify in running game</span><span class="meta">/cellar · desktop + phone · regression pack · matches Mock #2</span></div>
+            <div class="gate none"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"></circle><path d="M12 7v5l3 2"></path></svg>Evidence required · fail → stage 5</div>
+          </div>
+        </div>
+        <div class="divider"></div>
+        <div class="row" style="gap: 8px;">
+          <span class="eyebrow">Path</span>
+          <span class="chip good">Concept</span><span class="faint">→</span>
+          <span class="chip good">Requirements #1</span><span class="faint">→</span>
+          <span class="chip block">Mock #1 ✕</span>
+          <span class="chip attn"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14L4 9l5-5"></path><path d="M4 9h11a5 5 0 0 1 0 10h-3"></path></svg>back to Requirements #2</span><span class="faint">→</span>
+          <span class="chip good">Mock #2 ✓</span><span class="faint">→</span>
+          <span class="chip accent">Prototype (now)</span>
+          <span class="sp"></span>
+          <a class="btn sm" href="#attempts">Compare Mock #1 ↔ #2</a>
+        </div>
+      </section>
+
+      <div class="grid2" style="grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);">
+        <section class="panel">
+          <div class="row"><span class="eyebrow">Stage timing</span><span class="sp"></span><span class="meta">from Flow events · measured from the original request</span></div>
+          <div class="tstrip" role="img" aria-label="Time split: work 54 percent, waiting on your review 31 percent, CI 4 percent, slot 3 percent, dependency 8 percent">
+            <span class="w-work" style="width: 54%;"></span><span class="w-review" style="width: 31%;"></span><span class="w-ci" style="width: 4%;"></span><span class="w-slot" style="width: 3%;"></span><span class="w-dep" style="width: 8%;"></span>
+          </div>
+          <div class="row" style="gap: 14px;">
+            <span class="lg"><b class="w-work"></b>work 2h 04m</span><span class="lg"><b class="w-review"></b>your review 1h 12m</span><span class="lg"><b class="w-ci"></b>CI 9m</span><span class="lg"><b class="w-slot"></b>slot 6m</span><span class="lg"><b class="w-dep"></b>dependency 19m</span>
+          </div>
+          <div class="scroll-x">
+            <table class="tbl">
+              <thead><tr><th>Stage</th><th>Tries</th><th style="text-align: right;">Active</th><th style="text-align: right;">Waiting</th><th>Waiting cause</th><th style="text-align: right;">Total</th></tr></thead>
+              <tbody>
+                <tr><td>Concept</td><td class="mono">1</td><td class="num">18m</td><td class="num">6m</td><td class="muted">worker slot on NUC</td><td class="num">24m</td></tr>
+                <tr><td>Requirements</td><td class="mono">2</td><td class="num">31m</td><td class="num">10m</td><td class="muted">revision after Mock #1</td><td class="num">41m</td></tr>
+                <tr><td>Visual mock</td><td class="mono">2</td><td class="num">46m</td><td class="num" style="color: var(--attn-ink);">1h 12m</td><td class="muted">your review (blocking gate)</td><td class="num">1h 58m</td></tr>
+                <tr><td>Prototype</td><td class="mono">1</td><td class="num">29m</td><td class="num">18m</td><td class="muted">#8338 asset import, then CI</td><td class="num">47m ▸</td></tr>
+                <tr><td class="muted">Implementation</td><td class="mono faint">–</td><td class="num faint">–</td><td class="num faint">–</td><td class="faint">not started</td><td class="num faint">–</td></tr>
+                <tr><td class="muted">QA + verification</td><td class="mono faint">–</td><td class="num faint">–</td><td class="num faint">–</td><td class="faint">not started</td><td class="num faint">–</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+        <div style="display: flex; flex-direction: column; gap: 1rem; min-width: 0;">
+          <section class="panel">
+            <div class="row"><span class="eyebrow">Active agents</span><span class="sp"></span><span class="meta">2 of 6 NUC slots</span></div>
+            <div class="row" style="gap: 10px; flex-wrap: nowrap;"><span class="disc run cx">CX</span><div style="flex: 1; min-width: 0;"><div style="font-weight: 600; font-size: .86rem;">Codex · Lane A scene build</div><div class="meta">NUC · since 17:02 · last capture 17:31</div></div><span class="chip accent"><i></i>running</span></div>
+            <div class="row" style="gap: 10px; flex-wrap: nowrap;"><span class="disc run cl">CL</span><div style="flex: 1; min-width: 0;"><div style="font-weight: 600; font-size: .86rem;">Claude · Lane B torch audio</div><div class="meta">NUC · since 17:21 · helper agent: sound search</div></div><span class="chip accent"><i></i>running</span></div>
+          </section>
+          <section class="panel">
+            <div class="row"><span class="eyebrow">Next reviews</span><span class="sp"></span><a class="meta" href="Commands.dc.html">Commands ›</a></div>
+            <div class="row" style="flex-wrap: nowrap;"><span class="chip attn">blocking</span><span style="flex: 1; font-size: .84rem;">Prototype playtest · after lanes A + B join</span><span class="meta">≈40m</span></div>
+            <div class="row" style="flex-wrap: nowrap;"><span class="chip attn">blocking</span><span style="flex: 1; font-size: .84rem;">Merge approval · ogm-game policy</span><span class="meta">after stage 5</span></div>
+            <div class="row" style="flex-wrap: nowrap;"><span class="chip">nonblocking</span><span style="flex: 1; font-size: .84rem;">Flicker rate default 0.6 Hz · reversible</span><span class="meta">answer any time</span></div>
+          </section>
+        </div>
+      </div>
+
+      <section class="panel" id="attempts">
+        <div class="row"><span class="eyebrow">Progress artifacts</span><span class="meta">from normal worker captures · reused by review and QA · earlier attempts kept</span><span class="sp"></span><div class="seg" role="group" aria-label="Filter"><button type="button" class="on">All</button><button type="button">Current stage</button><button type="button">Recordings</button></div></div>
+        <div class="grid3" style="grid-template-columns: repeat(5, minmax(0, 1fr));">
+          <figure style="margin: 0; display: flex; flex-direction: column; gap: 6px;"><div class="shot scene-dark"><span class="cap">14:20 · Concept</span></div><figcaption class="meta">Before · current build</figcaption></figure>
+          <figure style="margin: 0; display: flex; flex-direction: column; gap: 6px;"><div class="shot scene-a" style="outline: 2px solid var(--block-line);"><span class="cap">14:48 · Mock #1</span></div><figcaption class="meta" style="color: var(--block-ink);">Rejected · “door unreadable”</figcaption></figure>
+          <figure style="margin: 0; display: flex; flex-direction: column; gap: 6px;"><div class="shot scene-b" style="outline: 2px solid var(--good-line);"><span class="cap">16:30 · Mock #2</span></div><figcaption class="meta" style="color: var(--good-ink);">Approved 16:42</figcaption></figure>
+          <figure style="margin: 0; display: flex; flex-direction: column; gap: 6px;"><div class="shot scene-c"><span class="rec">● REC 0:14</span><span class="cap">17:31 · Prototype · Lane A</span></div><figcaption class="meta">In-engine walk-up · 62%</figcaption></figure>
+          <figure style="margin: 0; display: flex; flex-direction: column; gap: 6px;"><div class="shot" style="border-style: dashed; background: transparent; display: grid; place-items: center;"><span class="meta">next capture at join</span></div><figcaption class="meta faint">QA evidence goes here</figcaption></figure>
+        </div>
+      </section>
+    </main>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"light":{"editor":"boolean","default":false},"$preview":{"width":1440,"height":1640}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return { theme: (this.props.light ?? false) ? 'light' : '' };
+  }
+}
+</script>
+</body>
+</html>

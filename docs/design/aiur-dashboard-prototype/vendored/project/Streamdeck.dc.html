@@ -1,0 +1,742 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Aiur · Streamdeck</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="/_blob/8241c08eae4991313d566278660f6e41">
+</head>
+<body>
+<x-dc><helmet><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bungee&amp;family=Space+Grotesk:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500;600;700&amp;display=swap"><style>
+.aiur[data-palette]{background-color:var(--bg)}
+body{margin:0}
+a.snav{text-decoration:none}
+@media (max-width:960px){.sidenav-nav{overflow-x:auto;scrollbar-width:none}.sidenav-nav::-webkit-scrollbar{display:none}.sidenav-nav .snav{flex:0 0 64px}}
+</style></helmet>
+<div class="{{rootCls}}" data-theme="{{theme}}" data-palette="{{palette}}" ref="{{rootRef}}" tabIndex="-1" style="outline: none" onClick="{{rootClick}}" onKeyDown="{{rootKey}}">
+<header class="ax-top">
+  <div class="ax-brand">
+    <img class="brand-logo" src="{{logo}}" alt="Aiur">
+    <span class="wm">aiur</span>
+    <div class="{{setCls}}" id="ax-set">
+      <button class="ax-ib ax-cog" id="ax-cog" type="button" title="Settings" aria-haspopup="true" aria-expanded="{{setOpen}}" onClick="{{toggleSet}}"><svg viewBox="0 0 24 24" fill="{{icons.cog.f}}" stroke="{{icons.cog.s}}" stroke-width="{{icons.cog.w}}" stroke-linecap="{{icons.cog.cap}}" stroke-linejoin="{{icons.cog.join}}" stroke-dasharray="{{icons.cog.dash}}" aria-hidden="true"><path d="{{icons.cog.d}}"></path></svg></button>
+      <div class="ax-menu" id="ax-menu" role="menu">
+        <button class="{{pauseCls}}" id="ax-pause" type="button" role="menuitemcheckbox" aria-pressed="{{paused}}" title="{{pauseTip}}" onClick="{{togglePause}}"><svg viewBox="0 0 24 24" fill="{{icons.pause.f}}" stroke="{{icons.pause.s}}" stroke-width="{{icons.pause.w}}" stroke-linecap="{{icons.pause.cap}}" stroke-linejoin="{{icons.pause.join}}" stroke-dasharray="{{icons.pause.dash}}" aria-hidden="true"><path d="{{icons.pause.d}}"></path></svg><span>Pause all agents</span><i class="ax-sw"></i></button>
+        <button class="ax-mi" id="theme-toggle" type="button" role="menuitem" onClick="{{toggleTheme}}">
+          <span class="toggle-icon"><svg class="sun" viewBox="0 0 24 24" fill="{{icons.sun.f}}" stroke="{{icons.sun.s}}" stroke-width="{{icons.sun.w}}" stroke-linecap="{{icons.sun.cap}}" stroke-linejoin="{{icons.sun.join}}" stroke-dasharray="{{icons.sun.dash}}" aria-hidden="true"><path d="{{icons.sun.d}}"></path></svg><svg class="moon" viewBox="0 0 24 24" fill="{{icons.moon.f}}" stroke="{{icons.moon.s}}" stroke-width="{{icons.moon.w}}" stroke-linecap="{{icons.moon.cap}}" stroke-linejoin="{{icons.moon.join}}" stroke-dasharray="{{icons.moon.dash}}" aria-hidden="true"><path d="{{icons.moon.d}}"></path></svg></span><span>Switch theme</span>
+        </button>
+        <button class="ax-mi" id="ax-palette" type="button" role="menuitemcheckbox" aria-pressed="{{gruv}}" onClick="{{togglePalette}}"><svg viewBox="0 0 24 24" fill="{{icons.palette.f}}" stroke="{{icons.palette.s}}" stroke-width="{{icons.palette.w}}" stroke-linecap="{{icons.palette.cap}}" stroke-linejoin="{{icons.palette.join}}" stroke-dasharray="{{icons.palette.dash}}" aria-hidden="true"><path d="{{icons.palette.d}}"></path></svg><span>Gruvbox palette</span><i class="ax-sw"></i></button>
+      </div>
+    </div>
+  </div>
+  <div class="ax-title" id="ax-title"><b>Streamdeck+</b></div>
+  <span class="{{pausedCls}}" id="ax-paused">All agents paused</span>
+</header>
+<div class="app-shell">
+  <div class="app-layout">
+    <aside class="sidenav">
+      <div class="ax-drag" id="ax-drag" role="separator" aria-orientation="vertical" aria-label="Drag to resize navigation" title="Drag to resize" onPointerDown="{{navDrag}}"></div>
+      <button class="ax-collapse" id="ax-collapse" type="button" title="{{collapseTip}}" aria-label="Collapse sidebar" onClick="{{toggleNav}}"><svg viewBox="0 0 24 24" fill="{{icons.collapse.f}}" stroke="{{icons.collapse.s}}" stroke-width="{{icons.collapse.w}}" stroke-linecap="{{icons.collapse.cap}}" stroke-linejoin="{{icons.collapse.join}}" stroke-dasharray="{{icons.collapse.dash}}" aria-hidden="true"><path d="{{icons.collapse.d}}"></path></svg></button>
+      <nav class="sidenav-nav" aria-label="Views">
+        <a class="snav" href="Main.dc.html"><span class="snav-ic"><svg viewBox="0 0 24 24" fill="{{icons.build.f}}" stroke="{{icons.build.s}}" stroke-width="{{icons.build.w}}" stroke-linecap="{{icons.build.cap}}" stroke-linejoin="{{icons.build.join}}" stroke-dasharray="{{icons.build.dash}}" aria-hidden="true"><path d="{{icons.build.d}}"></path></svg></span><span class="snav-label">Build</span><span class="snav-c" id="tabcount-fleet">31</span></a>
+        <a class="snav" href="Commands.dc.html"><span class="snav-ic"><svg viewBox="0 0 24 24" fill="{{icons.inbox.f}}" stroke="{{icons.inbox.s}}" stroke-width="{{icons.inbox.w}}" stroke-linecap="{{icons.inbox.cap}}" stroke-linejoin="{{icons.inbox.join}}" stroke-dasharray="{{icons.inbox.dash}}" aria-hidden="true"><path d="{{icons.inbox.d}}"></path></svg></span><span class="snav-label">Commands</span><span class="snav-c attn" id="tabcount-inbox" title="{{inboxTip}}" hidden="{{inboxHidden}}">{{inboxCount_}}</span></a>
+        <a class="snav" href="Analytics.dc.html"><span class="snav-ic"><svg viewBox="0 0 24 24" fill="{{icons.analytics.f}}" stroke="{{icons.analytics.s}}" stroke-width="{{icons.analytics.w}}" stroke-linecap="{{icons.analytics.cap}}" stroke-linejoin="{{icons.analytics.join}}" stroke-dasharray="{{icons.analytics.dash}}" aria-hidden="true"><path d="{{icons.analytics.d}}"></path></svg></span><span class="snav-label">Analytics</span></a>
+        <a class="snav" href="Khala.dc.html"><span class="snav-ic"><svg viewBox="0 0 24 24" fill="{{icons.khala.f}}" stroke="{{icons.khala.s}}" stroke-width="{{icons.khala.w}}" stroke-linecap="{{icons.khala.cap}}" stroke-linejoin="{{icons.khala.join}}" stroke-dasharray="{{icons.khala.dash}}" aria-hidden="true"><path d="{{icons.khala.d}}"></path></svg></span><span class="snav-label">Khala</span></a>
+        <a class="snav" href="Voice.dc.html"><span class="snav-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a3 3 0 0 1 3 3v5a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3z M5 11a7 7 0 0 0 14 0M12 18v3"></path></svg></span><span class="snav-label">Voice</span></a>
+        <a class="snav is-active" href="Streamdeck.dc.html" aria-current="page"><span class="snav-ic"><svg viewBox="0 0 24 24" fill="{{icons.streamdeck.f}}" stroke="{{icons.streamdeck.s}}" stroke-width="{{icons.streamdeck.w}}" stroke-linecap="{{icons.streamdeck.cap}}" stroke-linejoin="{{icons.streamdeck.join}}" stroke-dasharray="{{icons.streamdeck.dash}}" aria-hidden="true"><path d="{{icons.streamdeck.d}}"></path></svg></span><span class="snav-label">Streamdeck</span></a>
+      </nav>
+    </aside>
+    <section class="dashboard-shell">
+      <div class="panel is-active" data-panel="streamdeck"><section class="section-card sd-card"><div class="sd-stage"><div class="sd-device" role="group" aria-label="Stream Deck Plus emulator"><div class="sd-brand"><svg class="sd-brand-logo" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="9" stroke="#fff" stroke-width="2"></circle><path d="M15 12a3 3 0 1 0-3 3" stroke="#fff" stroke-width="2" fill="none"></path><circle cx="12" cy="12" r="2" fill="#fff"></circle></svg><span class="sd-brand-name">STREAM DECK</span></div><div class="sd-keys" id="sd-keys" aria-label="8 LCD keys" data-screen="{{screen}}"><sc-for list="{{keys}}" as="k" hint-placeholder-count="8"><sc-if value="{{k.empty}}" hint-placeholder-val="{{ false }}"><button class="sd-key sd-empty" type="button" disabled aria-hidden="true"><span class="sd-key-face"></span></button></sc-if><sc-if value="{{k.agent}}" hint-placeholder-val="{{ true }}"><button class="{{k.cls}}" type="button" data-id="{{k.id}}" style="{{k.glow}}" onClick="{{k.click}}"><span class="sd-key-face sd-agent" style="{{k.face}}"><span class="sd-agent-top"><span class="sd-ag-ic" style="{{k.icStyle}}"><svg viewBox="0 0 24 24" fill="{{k.icon.f}}" stroke="{{k.icon.s}}" stroke-width="{{k.icon.w}}" stroke-linecap="{{k.icon.cap}}" stroke-linejoin="{{k.icon.join}}" stroke-dasharray="{{k.icon.dash}}" aria-hidden="true"><path d="{{k.icon.d}}"></path></svg></span><img class="sd-ag-vendor" src="{{k.vendor}}" alt=""><span class="sd-ag-idwrap"><sc-if value="{{k.prio}}" hint-placeholder-val="{{ false }}"><span class="sd-ag-prio" title="Prioritized"><svg viewBox="0 0 24 24" fill="{{k.prioIc.f}}" stroke="{{k.prioIc.s}}" stroke-width="{{k.prioIc.w}}" stroke-linecap="{{k.prioIc.cap}}" stroke-linejoin="{{k.prioIc.join}}" stroke-dasharray="{{k.prioIc.dash}}" aria-hidden="true"><path d="{{k.prioIc.d}}"></path></svg></span></sc-if><span class="sd-ag-id">{{k.num_}}</span></span></span><span class="sd-ag-title">{{k.title_}}</span><sc-if value="{{k.queued}}" hint-placeholder-val="{{ false }}"><span class="sd-ag-foot col"><span class="sd-ag-stat" style="{{k.statStyle}}">{{k.statLabel_}}</span><span class="{{k.tagCls}}">{{k.tag_}}</span></span></sc-if><sc-if value="{{k.notQueued}}" hint-placeholder-val="{{ true }}"><span class="sd-ag-foot"><span class="sd-ag-dot" style="{{k.dotStyle}}"></span><span class="sd-ag-bar"><i style="{{k.barStyle}}"></i></span></span></sc-if></span></button></sc-if><sc-if value="{{k.cmd}}" hint-placeholder-val="{{ false }}"><button class="{{k.cls}}" type="button" data-cmd="{{k.cmdId}}" onClick="{{k.click}}" onPointerDown="{{k.down}}" onPointerUp="{{k.up}}" onPointerLeave="{{k.up}}" onPointerCancel="{{k.up}}"><span class="sd-key-face"><span class="sd-cmd"><span class="sd-cmd-ic" style="{{k.icStyle}}"><svg viewBox="0 0 24 24" fill="{{k.icon.f}}" stroke="{{k.icon.s}}" stroke-width="{{k.icon.w}}" stroke-linecap="{{k.icon.cap}}" stroke-linejoin="{{k.icon.join}}" stroke-dasharray="{{k.icon.dash}}" aria-hidden="true"><path d="{{k.icon.d}}"></path></svg></span><span class="sd-cmd-label">{{k.label_}}</span></span></span></button></sc-if><sc-if value="{{k.live}}" hint-placeholder-val="{{ false }}"><button class="{{k.cls}}" type="button" data-evidx="0" onClick="{{k.click}}"><span class="sd-key-face"><span class="sd-live"><span class="sd-live-title"><span class="sd-live-dot"></span>LIVE</span></span></span></button></sc-if><sc-if value="{{k.logk}}" hint-placeholder-val="{{ false }}"><button class="{{k.cls}}" type="button" data-evidx="{{k.evidx}}" onClick="{{k.click}}"><span class="sd-key-face"><span class="sd-log"><span class="sd-log-dir" style="{{k.dirStyle}}">{{k.dir_}}</span><span class="sd-log-text">{{k.text_}}</span><span class="sd-log-time">{{k.t_}}</span></span></span></button></sc-if></sc-for></div><div class="sd-screen" id="sd-screen" aria-label="Touch strip"><sc-if value="{{strip.grid}}" hint-placeholder-val="{{ true }}"><div class="sd-seg sd-seg-info"><div class="sd-info-hd"><img class="sd-hd-logo" src="{{strip.logo}}" alt="">SUMMARY</div><div class="sd-info-live"><b>10</b> live · <b>20</b> left</div><div class="sd-mini"><div class="sd-mini-top"><span class="sd-mini-lbl">{{strip.build.lbl_}}</span><span class="sd-mini-r">{{strip.build.r_}}</span></div><div class="sd-mini-bar"><i style="{{strip.build.w}}"></i></div></div></div><div class="sd-seg sd-seg-info"><div class="sd-info-hd"><img class="sd-hd-logo" src="{{strip.claude}}" alt="">Claude</div><div class="sd-mini"><div class="sd-mini-top"><span class="sd-mini-lbl">{{strip.cs.lbl_}}</span><span class="sd-mini-r">{{strip.cs.r_}}</span></div><div class="sd-mini-bar"><i style="{{strip.cs.w}}"></i></div></div><div class="sd-mini"><div class="sd-mini-top"><span class="sd-mini-lbl">{{strip.cw.lbl_}}</span><span class="sd-mini-r">{{strip.cw.r_}}</span></div><div class="sd-mini-bar"><i style="{{strip.cw.w}}"></i></div></div></div><div class="sd-seg sd-seg-info"><div class="sd-info-hd"><img class="sd-hd-logo" src="{{strip.codex}}" alt="">Codex</div><div class="sd-mini"><div class="sd-mini-top"><span class="sd-mini-lbl">{{strip.xs.lbl_}}</span><span class="sd-mini-r">{{strip.xs.r_}}</span></div><div class="sd-mini-bar"><i style="{{strip.xs.w}}"></i></div></div><div class="sd-mini"><div class="sd-mini-top"><span class="sd-mini-lbl">{{strip.xw.lbl_}}</span><span class="sd-mini-r">{{strip.xw.r_}}</span></div><div class="sd-mini-bar"><i style="{{strip.xw.w}}"></i></div></div></div><div class="sd-seg sd-seg-d" id="sd-seg-d"><span class="sd-seg-dlabel">MORE AGENTS</span><div class="sd-pager-nav"><div class="sd-pg-dots"><sc-for list="{{strip.dots}}" as="d" hint-placeholder-count="3"><span class="{{d.cls}}"></span></sc-for></div></div><span class="sd-pager-label"></span></div></sc-if><sc-if value="{{strip.cmd}}" hint-placeholder-val="{{ false }}"><div class="sd-cmd-page"><div class="sd-ci-main"><span class="sd-ci-ic" style="{{strip.icStyle}}"><svg viewBox="0 0 24 24" fill="{{strip.icon.f}}" stroke="{{strip.icon.s}}" stroke-width="{{strip.icon.w}}" stroke-linecap="{{strip.icon.cap}}" stroke-linejoin="{{strip.icon.join}}" stroke-dasharray="{{strip.icon.dash}}" aria-hidden="true"><path d="{{strip.icon.d}}"></path></svg></span><img class="sd-ci-vendor" src="{{strip.vendor}}" alt=""><span class="sd-ci-id">{{strip.num_}}</span><span class="sd-ci-title">{{strip.title_}}</span><span class="sd-ci-status" style="{{strip.stStyle}}">{{strip.stLabel_}}</span><span class="sd-ci-pct">{{strip.pct_}}</span></div><div class="sd-ci-bar"><i style="{{strip.barStyle}}"></i></div><div class="sd-log-hints"><span class="sd-log-hint a">BACK</span><span></span><span></span><span></span></div></div></sc-if><sc-if value="{{strip.logs}}" hint-placeholder-val="{{ false }}"><div class="sd-log-page"><div class="sd-chat-screen"><div class="sd-chat-body"><sc-if value="{{strip.empty}}" hint-placeholder-val="{{ false }}"><div class="sd-chat-empty">No chat yet.</div></sc-if><sc-for list="{{strip.rows}}" as="r" hint-placeholder-count="2"><sc-if value="{{r.ev}}" hint-placeholder-val="{{ false }}"><div class="sd-chat-ev"><span class="sd-chat-ev-dir" style="{{r.dirStyle}}">{{r.dir_}}</span><span class="sd-chat-ev-x">{{r.text_}}</span><span class="sd-chat-ev-t">{{r.t_}}</span></div></sc-if><sc-if value="{{r.diff}}" hint-placeholder-val="{{ false }}"><div class="sd-chat-diff"><span class="sd-chat-file">{{r.file_}} <span class="add">{{r.add_}}</span> <span class="del">{{r.del_}}</span></span><sc-if value="{{r.hasLine}}" hint-placeholder-val="{{ false }}"><code class="{{r.lineCls}}">{{r.line_}}</code></sc-if></div></sc-if><sc-if value="{{r.msg}}" hint-placeholder-val="{{ false }}"><div class="sd-chat-msg"><span class="sd-chat-who" style="{{r.whoStyle}}">{{r.who_}}</span>{{r.text_}}</div></sc-if></sc-for></div></div><div class="sd-log-hints"><span class="sd-log-hint a" id="sd-backhint"><span class="sd-hint-ar" style="{{strip.bL}}">‹</span>BACK<span class="sd-hint-ar" style="{{strip.bR}}">›</span></span><span></span><span></span><span class="sd-log-hint d" id="sd-evhint"><span class="sd-hint-ar" style="{{strip.eL}}">‹</span>EVENTS<span class="sd-hint-ar" style="{{strip.eR}}">›</span></span></div></div></sc-if></div><div class="sd-well"><div class="sd-knobs" id="sd-knobs" aria-label="4 rotary dials — turn to adjust, press to activate"><sc-for list="{{knobs}}" as="n" hint-placeholder-count="4"><div class="{{n.cls}}" id="{{n.id}}" tabindex="0" role="slider" aria-label="{{n.label}}" style="{{n.style}}" ref="{{n.ref}}"><span class="sd-knob-dial"></span></div></sc-for></div></div></div></div></section></div>
+</section>
+  </div>
+</div>
+<div class="toast-wrap" id="toast-wrap"><sc-for list="{{toasts}}" as="t" hint-placeholder-count="0"><div class="{{t.cls}}" style="{{t.css}}"><svg viewBox="0 0 24 24" fill="{{t.icon.f}}" stroke="{{t.icon.s}}" stroke-width="{{t.icon.w}}" stroke-linecap="{{t.icon.cap}}" stroke-linejoin="{{t.icon.join}}" stroke-dasharray="{{t.icon.dash}}" aria-hidden="true"><path d="{{t.icon.d}}"></path></svg><div><b>{{t.title_}}</b><span class="tmuted">{{t.body_}}</span></div></div></sc-for></div></div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1150}}'>
+/* ============================================================
+   Shared shell: top bar, settings menu, sidebar.
+   Theme, palette and nav width persist per viewer (same keys as the original)
+   and follow along across artboards through the storage event.
+   Use: Object.assign(Component.prototype, SHELL); call shellInit() in
+   componentDidMount, shellDone() in componentWillUnmount, spread shellVals()
+   into renderVals, and route the root onClick/onKeyDown through shellClick/shellKey.
+   ============================================================ */
+const SHELL_ICONS = {"cog":{"d":"M9 12a3 3 0 1 0 6 0a3 3 0 1 0 -6 0z M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"},"pause":{"d":"M8.1 5h1.2a1.1 1.1 0 0 1 1.1 1.1v11.8a1.1 1.1 0 0 1 -1.1 1.1h-1.2a1.1 1.1 0 0 1 -1.1 -1.1v-11.8a1.1 1.1 0 0 1 1.1 -1.1z M14.7 5h1.2a1.1 1.1 0 0 1 1.1 1.1v11.8a1.1 1.1 0 0 1 -1.1 1.1h-1.2a1.1 1.1 0 0 1 -1.1 -1.1v-11.8a1.1 1.1 0 0 1 1.1 -1.1z","f":1},"sun":{"d":"M8 12a4 4 0 1 0 8 0a4 4 0 1 0 -8 0z M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"},"moon":{"d":"M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"},"palette":{"d":"M12 6.5a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0 -3 0z M16 10.5a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0 -3 0z M7 7.5a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0 -3 0z M5 12.5a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0 -3 0z M12 2a10 10 0 0 0 0 20c1.1 0 2-.9 2-2 0-.5-.2-1-.5-1.3-.3-.4-.5-.8-.5-1.3 0-1.1.9-2 2-2h2.4A5.6 5.6 0 0 0 22 9.8C22 5.5 17.5 2 12 2z"},"collapse":{"d":"M5.5 4h13a2.5 2.5 0 0 1 2.5 2.5v11a2.5 2.5 0 0 1 -2.5 2.5h-13a2.5 2.5 0 0 1 -2.5 -2.5v-11a2.5 2.5 0 0 1 2.5 -2.5z M9 4v16"},"build":{"d":"M4.5 3h4a1.5 1.5 0 0 1 1.5 1.5v4a1.5 1.5 0 0 1 -1.5 1.5h-4a1.5 1.5 0 0 1 -1.5 -1.5v-4a1.5 1.5 0 0 1 1.5 -1.5z M15.5 3h4a1.5 1.5 0 0 1 1.5 1.5v4a1.5 1.5 0 0 1 -1.5 1.5h-4a1.5 1.5 0 0 1 -1.5 -1.5v-4a1.5 1.5 0 0 1 1.5 -1.5z M4.5 14h4a1.5 1.5 0 0 1 1.5 1.5v4a1.5 1.5 0 0 1 -1.5 1.5h-4a1.5 1.5 0 0 1 -1.5 -1.5v-4a1.5 1.5 0 0 1 1.5 -1.5z M15.5 14h4a1.5 1.5 0 0 1 1.5 1.5v4a1.5 1.5 0 0 1 -1.5 1.5h-4a1.5 1.5 0 0 1 -1.5 -1.5v-4a1.5 1.5 0 0 1 1.5 -1.5z"},"inbox":{"d":"M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z M12 9v4M12 17h.01"},"analytics":{"d":"M3 3v18h18 M7 12h3v5h-3z M12 8h3v9h-3z M17 5h3v12h-3z"},"khala":{"d":"M21 11.5a8.4 8.4 0 0 1-9 8.4 9 9 0 0 1-3.8-.8L3 21l1.9-5.1A8.4 8.4 0 1 1 21 11.5z M8 10.5h.01M12 10.5h.01M16 10.5h.01"},"streamdeck":{"d":"M4.5 4h15a2.5 2.5 0 0 1 2.5 2.5v11a2.5 2.5 0 0 1 -2.5 2.5h-15a2.5 2.5 0 0 1 -2.5 -2.5v-11a2.5 2.5 0 0 1 2.5 -2.5z M5.3 9a1.7 1.7 0 1 0 3.4 0a1.7 1.7 0 1 0 -3.4 0z M10.3 9a1.7 1.7 0 1 0 3.4 0a1.7 1.7 0 1 0 -3.4 0z M15.3 9a1.7 1.7 0 1 0 3.4 0a1.7 1.7 0 1 0 -3.4 0z M5.3 15a1.7 1.7 0 1 0 3.4 0a1.7 1.7 0 1 0 -3.4 0z M10.3 15a1.7 1.7 0 1 0 3.4 0a1.7 1.7 0 1 0 -3.4 0z M15.3 15a1.7 1.7 0 1 0 3.4 0a1.7 1.7 0 1 0 -3.4 0z","nc":1}};
+const shIc = (o) => ({ d: o.d, f: o.f ? "currentColor" : "none", s: o.f ? "none" : "currentColor", w: o.w || 2, dash: o.dash || undefined, cap: o.nc ? "butt" : "round", join: o.nc ? "miter" : "round" });
+const SHELL_LOGO = "/_blob/442010166591a85133e1460beb24fa78";
+const shGet = (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } };
+const shSet = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
+const SHELL = {
+  shellInit() {
+    this.ui = this.ui || {};
+    const ui = this.ui;
+    ui.theme = shGet("aiur-theme") || (window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark");
+    ui.palette = shGet("aiur-palette") || "gruvbox";
+    ui.navCollapsed = shGet("aiur-nav-collapsed") === "1";
+    ui.setOpen = false; ui.paused = !!ui.paused;
+    this.shRefs = this.shRefs || {};
+    this.shRootRef = this.shRootRef || ((el) => { this.shRefs.root = el; });
+    this.onShellStorage = (e) => {
+      if (e.key === "aiur-theme" && e.newValue) { ui.theme = e.newValue; this.forceUpdate(); if (this.onThemeChange) this.onThemeChange(); }
+      if (e.key === "aiur-palette" && e.newValue) { ui.palette = e.newValue; this.forceUpdate(); if (this.onThemeChange) this.onThemeChange(); }
+      if (e.key === "aiur-nav-collapsed") { ui.navCollapsed = e.newValue === "1"; this.forceUpdate(); if (this.onNavChange) setTimeout(() => this.onNavChange(), 260); }
+    };
+    window.addEventListener("storage", this.onShellStorage);
+  },
+  shellDone() { window.removeEventListener("storage", this.onShellStorage); },
+  setTheme(t) { this.ui.theme = t; shSet("aiur-theme", t); this.forceUpdate(); if (this.onThemeChange) this.onThemeChange(); },
+  setPalette(p) { this.ui.palette = p; shSet("aiur-palette", p); this.forceUpdate(); if (this.onThemeChange) this.onThemeChange(); },
+  toggleNav() { this.ui.navCollapsed = !this.ui.navCollapsed; shSet("aiur-nav-collapsed", this.ui.navCollapsed ? "1" : "0"); this.forceUpdate(); if (this.onNavChange) setTimeout(() => this.onNavChange(), 240); },
+  navDrag(e) {
+    const d = e.currentTarget, root = this.shRefs.root, MIN = 60, MAX = 188;
+    if (!root) return;
+    e.preventDefault(); d.setPointerCapture(e.pointerId);
+    const x0 = e.clientX, w0 = this.ui.navCollapsed ? MIN : MAX;
+    root.classList.add("nav-drag");
+    const mv = (ev) => { const w = Math.max(MIN - 10, Math.min(MAX + 16, w0 + ev.clientX - x0)); root.style.setProperty("--navw", w + "px"); root.classList.toggle("nav-collapsed", w < (MIN + MAX) / 2); };
+    const up = (ev) => {
+      d.removeEventListener("pointermove", mv); d.removeEventListener("pointerup", up);
+      const w = parseFloat(root.style.getPropertyValue("--navw")) || w0, moved = Math.abs(ev.clientX - x0) > 3;
+      const col = moved ? w < (MIN + MAX) / 2 : !this.ui.navCollapsed;
+      root.classList.remove("nav-drag"); void root.offsetWidth;
+      root.classList.toggle("nav-collapsed", col); root.style.removeProperty("--navw");
+      this.ui.navCollapsed = col; shSet("aiur-nav-collapsed", col ? "1" : "0"); this.forceUpdate();
+      if (this.onNavChange) setTimeout(() => this.onNavChange(), 260);
+    };
+    d.addEventListener("pointermove", mv); d.addEventListener("pointerup", up);
+  },
+  /* settings menu closes on any click outside it, Escape closes it */
+  shellClick(e) {
+    if (this.ui.setOpen && !e.target.closest(".ax-set")) { this.ui.setOpen = false; this.forceUpdate(); }
+    /* keep keyboard focus inside the page after a click removed the focused control, so Escape still reaches onKeyDown */
+    setTimeout(() => { const r = this.shRefs.root; if (r && r.isConnected && (document.activeElement === document.body || !document.activeElement)) r.focus({ preventScroll: true }); }, 0);
+  },
+  shellKey(e) { if (e.key === "Escape" && this.ui.setOpen) { this.ui.setOpen = false; this.forceUpdate(); } },
+  shellVals() {
+    const ui = this.ui, n = this.inboxCount == null ? 2 : this.inboxCount;
+    return {
+      rootCls: "aiur" + (ui.navCollapsed ? " nav-collapsed" : "") + (this.rootExtraCls ? " " + this.rootExtraCls : ""), theme: ui.theme, palette: ui.palette, rootRef: this.shRootRef,
+      logo: SHELL_LOGO, setCls: "ax-set" + (ui.setOpen ? " open" : ""), setOpen: ui.setOpen ? "true" : "false", toggleSet: (e) => { e.stopPropagation(); ui.setOpen = !ui.setOpen; this.forceUpdate(); },
+      paused: ui.paused ? "true" : "false", pauseCls: "ax-mi" + (ui.paused ? " on" : ""), pauseTip: ui.paused ? "Resume all agents" : "Pause all agents", togglePause: () => { ui.paused = !ui.paused; this.forceUpdate(); },
+      pausedCls: "ax-paused" + (ui.paused ? " show" : ""), toggleTheme: () => this.setTheme(ui.theme === "light" ? "dark" : "light"),
+      gruv: ui.palette === "gruvbox" ? "true" : "false", togglePalette: () => this.setPalette(ui.palette !== "gruvbox" ? "gruvbox" : "aiur"),
+      navDrag: (e) => this.navDrag(e), toggleNav: () => this.toggleNav(), collapseTip: ui.navCollapsed ? "Expand sidebar" : "Collapse sidebar",
+      inboxCount: String(n), inboxHidden: !n, inboxTip: n + " need a command",
+      icons: Object.assign({}, this.extraIcons || {}, { cog: shIc(SHELL_ICONS.cog), pause: shIc(SHELL_ICONS.pause), sun: shIc(SHELL_ICONS.sun), moon: shIc(SHELL_ICONS.moon), palette: shIc(SHELL_ICONS.palette), collapse: shIc(SHELL_ICONS.collapse), build: shIc(SHELL_ICONS.build), inbox: shIc(SHELL_ICONS.inbox), analytics: shIc(SHELL_ICONS.analytics), khala: shIc(SHELL_ICONS.khala), streamdeck: shIc(SHELL_ICONS.streamdeck) }),
+    };
+  },
+};
+/* text holes bind to key_ = [value]: the runtime renders an array as bare text instead of wrapping it in a span */
+const addT = (o, seen) => {
+  if (!o || typeof o !== "object" || seen.has(o)) return o;
+  seen.add(o);
+  if (Array.isArray(o)) { o.forEach((x) => addT(x, seen)); return o; }
+  for (const k of Object.keys(o)) { const v = o[k]; if (typeof v === "string" || typeof v === "number") o[k + "_"] = [String(v)]; else if (v && typeof v === "object" && !(v instanceof Element)) addT(v, seen); }
+  return o;
+};
+
+/* ============================================================
+   STREAMDECK — Stream Deck + emulator (live agent surface)
+   Ported from index.html (sd* functions): same fleet data, modes,
+   knob behaviour and strip pages, rendered through the template.
+   ============================================================ */
+const fleet = [
+  /* epic (docs|frontend|backend|infra) · phase (1-6 build wave) · complexity (1-5)
+     · icon (line-art id) · blockedBy (upstream ids). Build Order derives from these. */
+  {
+    id: "AIUR-305", num: 305, title: "Repo structure & tooling", epic: "docs", phase: 1, complexity: 2, icon: "repo", blockedBy: [],
+    model: "Codex Sol 5.6", effort: "Medium", agent: "codex", claude: false, remote: false,
+    phaseKind: "finished", latest: "Merged to main", pct: 100, runtime: "30m", blocked: false, control: "Merged", openDec: 0,
+    conv: [ { role: "agent", text: "Scaffolded the monorepo, linting and CI config." } ],
+  },
+  {
+    id: "AIUR-500", num: 500, title: "Design system foundation", epic: "frontend", phase: 1, complexity: 3, icon: "palette", blockedBy: [],
+    model: "Claude Sonnet 4.6", effort: "High", agent: "sonnet", claude: true, remote: false,
+    phaseKind: "finished", latest: "Merged to main", pct: 100, runtime: "30m", blocked: false, control: "Merged", openDec: 0,
+    conv: [ { role: "agent", text: "Tokens, type scale and theme wiring landed." } ],
+  },
+  {
+    id: "AIUR-302", num: 302, title: "API scaffolding & routing", epic: "backend", phase: 1, complexity: 3, icon: "flow", blockedBy: [],
+    model: "Claude Opus 4.6", effort: "Ultra", agent: "opus", claude: true, remote: false,
+    phaseKind: "finished", latest: "Merged to main", pct: 100, runtime: "30m", blocked: false, control: "Merged", openDec: 0,
+    conv: [ { role: "agent", text: "Base router, middleware and error plumbing in place." } ],
+  },
+  {
+    id: "AIUR-304", num: 304, title: "Data models & migrations", epic: "backend", phase: 1, complexity: 3, icon: "database", blockedBy: [],
+    model: "Codex Sol 5.6", effort: "xHigh", agent: "codex", claude: false, remote: false,
+    phaseKind: "finished", latest: "Merged to main", pct: 100, runtime: "30m", blocked: false, control: "Merged", openDec: 0,
+    conv: [ { role: "agent", text: "Core schema and migration runner shipped." } ],
+  },
+  {
+    id: "AIUR-300", num: 300, title: "CI/CD pipeline setup", epic: "infra", phase: 1, complexity: 4, icon: "pipeline", blockedBy: [],
+    model: "Claude Opus 4.6", effort: "Ultra", agent: "opus", claude: true, remote: false,
+    phaseKind: "finished", latest: "Merged to main", pct: 100, runtime: "30m", blocked: false, control: "Merged", openDec: 0,
+    conv: [ { role: "agent", text: "Build/test/deploy pipelines with per-branch previews." } ],
+  },
+  {
+    id: "AIUR-600", num: 600, title: "Contributing guide", epic: "docs", phase: 2, complexity: 2, icon: "pencil", blockedBy: ["AIUR-305"],
+    model: "Codex Sol 5.6", effort: "Low", agent: "codex", claude: false, remote: false,
+    phaseKind: "finished", latest: "Merged to main", pct: 100, runtime: "14m", blocked: false, control: "Merged", openDec: 0,
+    conv: [ { role: "agent", text: "Documenting local setup and PR flow." } ],
+  },
+  {
+    id: "AIUR-610", num: 610, title: "API reference — initial", epic: "docs", phase: 2, complexity: 3, icon: "book", blockedBy: [],
+    model: "Codex Sol 5.6", effort: "Medium", agent: "codex", claude: false, remote: false,
+    phaseKind: "finished", latest: "Merged to main", pct: 100, runtime: "12m", blocked: false, control: "Merged", openDec: 0,
+    conv: [ { role: "agent", text: "Auto-generating the endpoint reference from routes." } ],
+  },
+  {
+    id: "AIUR-510", num: 510, title: "Build core components", epic: "frontend", phase: 2, complexity: 4, icon: "components", blockedBy: ["AIUR-500"],
+    model: "Claude Sonnet 4.6", effort: "High", agent: "sonnet", claude: true, remote: true,
+    phaseKind: "finished", latest: "Merged to main", pct: 100, runtime: "31m", blocked: false, control: "Merged", openDec: 0,
+    conv: [ { role: "agent", text: "Building shared table, card and pill components." } ],
+  },
+  {
+    id: "AIUR-515", num: 515, title: "Button & form primitives", epic: "frontend", phase: 2, complexity: 3, icon: "components", blockedBy: ["AIUR-302"],
+    model: "Codex Sol 5.6", effort: "Medium", agent: "codex", claude: false, remote: false,
+    phaseKind: "finished", latest: "Merged to main", pct: 100, runtime: "17m", blocked: false, control: "Merged", openDec: 0,
+    conv: [ { role: "agent", text: "Buttons, inputs and selects with focus states." } ],
+  },
+  {
+    id: "AIUR-401", num: 401, title: "Auth refactor — extract token service", epic: "backend", phase: 3, complexity: 4, icon: "key", blockedBy: ["AIUR-304"],
+    model: "Claude Sonnet 4.6", effort: "High", agent: "sonnet", claude: true, remote: false,
+    phaseKind: "brainstorm", latest: "Weighing base-branch options", pct: 72, runtime: "26m", blocked: false, control: "Running", openDec: 1,
+    conv: [ { role: "agent", text: "Token service extracted; base-branch decision pending." } ],
+  },
+  {
+    id: "AIUR-412", num: 412, title: "Restore retry state across daemon restarts", epic: "backend", phase: 2, complexity: 4, icon: "database", blockedBy: ["AIUR-302"],
+    model: "Claude Sonnet 4.6", effort: "High", agent: "sonnet", claude: true, remote: true,
+    phaseKind: "blocked", latest: "Posted a decision request", pct: 35, runtime: "41m", blocked: true, control: "Blocked", openDec: 1,
+    conv: [ { role: "agent", text: "Raising a decision on the durability model." } ],
+  },
+  {
+    id: "AIUR-408", num: 408, title: "Verify inbound GitHub webhooks", epic: "backend", phase: 2, complexity: 3, icon: "shield", blockedBy: ["AIUR-304"],
+    model: "Codex Sol 5.6", effort: "xHigh", agent: "codex", claude: false, remote: false,
+    phaseKind: "finished", latest: "Merged to main", pct: 100, runtime: "12m", blocked: false, control: "Merged", openDec: 0,
+    conv: [ { role: "agent", text: "HMAC signature verification for inbound webhooks." } ],
+  },
+  {
+    id: "AIUR-310", num: 310, title: "Environment provisioning", epic: "infra", phase: 2, complexity: 3, icon: "cloud", blockedBy: ["AIUR-300"],
+    model: "Claude Opus 4.6", effort: "Ultra", agent: "opus", claude: true, remote: false,
+    phaseKind: "finished", latest: "Merged to main", pct: 100, runtime: "24m", blocked: false, control: "Merged", openDec: 0,
+    conv: [ { role: "agent", text: "Terraforming the staging environment and DNS." } ],
+  },
+  {
+    id: "AIUR-620", num: 620, title: "Docs site integration", epic: "docs", phase: 3, complexity: 2, icon: "globe", blockedBy: ["AIUR-610"],
+    model: "Codex Sol 5.6", effort: "Low", agent: "codex", claude: false, remote: false,
+    phaseKind: "working", latest: "Wiring docs site build", pct: 30, runtime: "7m", blocked: false, control: "Running", openDec: 0,
+    conv: [ { role: "agent", text: "Publishing the reference to the docs site." } ],
+  },
+  {
+    id: "AIUR-640", num: 640, title: "Tutorials — draft", epic: "docs", phase: 3, complexity: 2, icon: "book", blockedBy: ["AIUR-600"],
+    model: "Codex Sol 5.6", effort: "Low", agent: "codex", claude: false, remote: false,
+    phaseKind: "working", latest: "Outlining tutorials", pct: 20, runtime: "5m", blocked: false, control: "Running", openDec: 0,
+    conv: [ { role: "agent", text: "Drafting the getting-started tutorials." } ],
+  },
+  {
+    id: "AIUR-530", num: 530, title: "State management integration", epic: "frontend", phase: 3, complexity: 4, icon: "flow", blockedBy: ["AIUR-510"],
+    model: "Claude Sonnet 4.6", effort: "High", agent: "sonnet", claude: true, remote: false,
+    phaseKind: "working", latest: "Wiring store + auth", pct: 45, runtime: "11m", blocked: false, control: "Running", openDec: 0,
+    conv: [ { role: "agent", text: "Store scaffolding and data wiring." } ],
+  },
+  {
+    id: "AIUR-540", num: 540, title: "UI polish & theming", epic: "frontend", phase: 3, complexity: 3, icon: "palette", blockedBy: ["AIUR-515"],
+    model: "Claude Sonnet 4.6", effort: "Medium", agent: "sonnet", claude: true, remote: false,
+    phaseKind: "working", latest: "Theming pass underway", pct: 25, runtime: "6m", blocked: false, control: "Running", openDec: 0,
+    conv: [ { role: "agent", text: "Applying theme tokens across components." } ],
+  },
+  {
+    id: "AIUR-520", num: 520, title: "Navigation shell", epic: "frontend", phase: 2, complexity: 3, icon: "flow", blockedBy: [],
+    model: "Claude Sonnet 4.6", effort: "High", agent: "sonnet", claude: true, remote: false,
+    phaseKind: "working", latest: "Wiring tab + route shell", pct: 40, runtime: "9m", blocked: false, control: "Running", openDec: 0,
+    conv: [ { role: "agent", text: "Standing up the nav shell and routing." } ],
+  },
+  {
+    id: "AIUR-338", num: 338, title: "Structured error responses for the API", epic: "backend", phase: 3, complexity: 3, icon: "alert", blockedBy: ["AIUR-408"],
+    model: "Codex Sol 5.6", effort: "xHigh", agent: "codex", claude: false, remote: false,
+    phaseKind: "paused", latest: "Paused by operator", pct: 50, runtime: "18m", blocked: true, control: "Paused", openDec: 0,
+    conv: [ { role: "agent", text: "Paused for a scope review on error envelopes." } ],
+  },
+  {
+    id: "AIUR-395", num: 395, title: "Add pagination to the events API", epic: "backend", phase: 3, complexity: 4, icon: "list", blockedBy: ["AIUR-408"],
+    model: "Claude Opus 4.6", effort: "Ultra", agent: "opus", claude: true, remote: true,
+    phaseKind: "working", latest: "Pushed branch, CI running", pct: 30, runtime: "33m", blocked: false, control: "Running", openDec: 0,
+    conv: [ { role: "agent", text: "Cursor pagination on /events with stable ordering." } ],
+  },
+  {
+    id: "AIUR-333", num: 333, title: "Fleet-wide retry policy", epic: "infra", phase: 3, complexity: 4, icon: "retry", blockedBy: ["AIUR-310"],
+    model: "Claude Sonnet 4.6", effort: "High", agent: "sonnet", claude: true, remote: false,
+    phaseKind: "retry", latest: "Rate limit — backing off", pct: 55, runtime: "51m", blocked: true, control: "Backing off", openDec: 0,
+    conv: [ { role: "agent", text: "Backing off with decorrelated jitter — attempt 3 of 5." } ],
+  },
+  {
+    id: "AIUR-650", num: 650, title: "User guides", epic: "docs", phase: 4, complexity: 2, icon: "book", blockedBy: ["AIUR-610"],
+    model: "Codex Sol 5.6", effort: "Low", agent: "codex", claude: false, remote: false,
+    phaseKind: "queued", latest: "Queued behind docs site", pct: 0, runtime: "0m", blocked: true, control: "Waiting", openDec: 0,
+    conv: [ { role: "agent", text: "Awaiting the docs site integration." } ],
+  },
+  {
+    id: "AIUR-550", num: 550, title: "Accessibility audit", epic: "frontend", phase: 4, complexity: 2, icon: "eye", blockedBy: ["AIUR-510"],
+    model: "Claude Sonnet 4.6", effort: "Medium", agent: "sonnet", claude: true, remote: false,
+    phaseKind: "queued", latest: "Queued behind state integration", pct: 10, runtime: "0m", blocked: true, control: "Waiting", openDec: 0,
+    conv: [ { role: "agent", text: "Queued behind state management." } ],
+  },
+  {
+    id: "AIUR-560", num: 560, title: "Component test coverage", epic: "frontend", phase: 4, complexity: 3, icon: "beaker", blockedBy: ["AIUR-540"],
+    model: "Codex Sol 5.6", effort: "Medium", agent: "codex", claude: false, remote: false,
+    phaseKind: "queued", latest: "Queued behind theming", pct: 0, runtime: "0m", blocked: true, control: "Waiting", openDec: 0,
+    conv: [ { role: "agent", text: "Queued behind UI polish." } ],
+  },
+  {
+    id: "AIUR-390", num: 390, title: "API integration test suite", epic: "backend", phase: 4, complexity: 4, icon: "beaker", blockedBy: ["AIUR-395"],
+    model: "Codex Sol 5.6", effort: "High", agent: "codex", claude: false, remote: false,
+    phaseKind: "queued", latest: "Queued behind pagination", pct: 10, runtime: "0m", blocked: true, control: "Waiting", openDec: 0,
+    conv: [ { role: "agent", text: "Queued behind events pagination." } ],
+  },
+  {
+    id: "AIUR-344", num: 344, title: "Retry queue metrics endpoint", epic: "infra", phase: 4, complexity: 3, icon: "chart", blockedBy: ["AIUR-333"],
+    model: "Claude Opus 4.6", effort: "Ultra", agent: "opus", claude: true, remote: false,
+    phaseKind: "queued", latest: "Blocked on retry policy", pct: 10, runtime: "9m", blocked: true, control: "Waiting", openDec: 0,
+    conv: [ { role: "agent", text: "Waiting on the fleet-wide retry policy." } ],
+  },
+  {
+    id: "AIUR-570", num: 570, title: "Perf & bundle optimization", epic: "frontend", phase: 5, complexity: 3, icon: "gauge", blockedBy: ["AIUR-560"],
+    model: "Claude Sonnet 4.6", effort: "Medium", agent: "sonnet", claude: true, remote: false,
+    phaseKind: "queued", latest: "Future wave", pct: 0, runtime: "0m", blocked: true, control: "Waiting", openDec: 0,
+    conv: [ { role: "agent", text: "Future wave — perf hardening." } ],
+  },
+  {
+    id: "AIUR-398", num: 398, title: "E2E test suite", epic: "backend", phase: 5, complexity: 4, icon: "beaker", blockedBy: ["AIUR-390"],
+    model: "Codex Sol 5.6", effort: "High", agent: "codex", claude: false, remote: false,
+    phaseKind: "queued", latest: "Future wave", pct: 0, runtime: "0m", blocked: true, control: "Waiting", openDec: 0,
+    conv: [ { role: "agent", text: "Future wave — full E2E coverage." } ],
+  },
+  {
+    id: "AIUR-330", num: 330, title: "Monitoring & logging dashboards", epic: "infra", phase: 5, complexity: 4, icon: "chart", blockedBy: ["AIUR-344"],
+    model: "Claude Opus 4.6", effort: "Ultra", agent: "opus", claude: true, remote: false,
+    phaseKind: "queued", latest: "Future wave", pct: 0, runtime: "0m", blocked: true, control: "Waiting", openDec: 0,
+    conv: [ { role: "agent", text: "Future wave — observability dashboards." } ],
+  },
+  {
+    id: "AIUR-399", num: 399, title: "Load & chaos testing", epic: "backend", phase: 6, complexity: 4, icon: "bug", blockedBy: ["AIUR-398"],
+    model: "Codex Sol 5.6", effort: "High", agent: "codex", claude: false, remote: false,
+    phaseKind: "queued", latest: "Future wave", pct: 0, runtime: "0m", blocked: true, control: "Waiting", openDec: 0,
+    conv: [ { role: "agent", text: "Future wave — resilience testing." } ],
+  },
+  {
+    id: "AIUR-315", num: 315, title: "Scale & disaster recovery", epic: "infra", phase: 6, complexity: 4, icon: "gauge", blockedBy: ["AIUR-330"],
+    model: "Claude Opus 4.6", effort: "Ultra", agent: "opus", claude: true, remote: false,
+    phaseKind: "queued", latest: "Future wave", pct: 0, runtime: "0m", blocked: true, control: "Waiting", openDec: 0,
+    conv: [ { role: "agent", text: "Future wave — scale + DR." } ],
+  },
+];
+const SDI = {"BO.repo":{"d":"M4 4h11l5 5v11H4z M15 4v5h5","w":"1.7"},"BO.pipeline":{"d":"M3.6 6a2.4 2.4 0 1 0 4.8 0a2.4 2.4 0 1 0 -4.8 0z M15.6 18a2.4 2.4 0 1 0 4.8 0a2.4 2.4 0 1 0 -4.8 0z M8.4 6H16a2 2 0 0 1 2 2v7.6M6 8.4V16a2 2 0 0 0 2 2h7.6","w":"1.7"},"BO.logs":{"d":"M5 4h14v16H5z M8 8h8M8 12h8M8 16h5","w":"1.7"},"BO.palette":{"d":"M12 3a9 9 0 1 0 0 18c1.7 0 2-1.3 1.2-2.2-.8-.9-.5-2.3.8-2.3H17a4 4 0 0 0 4-4c0-4.6-4-7.5-9-7.5z M6.5 11a1 1 0 1 0 2 0a1 1 0 1 0 -2 0z M11 8a1 1 0 1 0 2 0a1 1 0 1 0 -2 0z M15 11a1 1 0 1 0 2 0a1 1 0 1 0 -2 0z","w":"1.7"},"BO.database":{"d":"M5 6a7 3 0 1 0 14 0a7 3 0 1 0 -14 0z M5 6v12c0 1.7 3.1 3 7 3s7-1.3 7-3V6 M5 12c0 1.7 3.1 3 7 3s7-1.3 7-3","w":"1.7"},"BO.shield":{"d":"M12 3l7 3v5c0 4.6-3 8.4-7 10-4-1.6-7-5.4-7-10V6z M0 0 m9 12 2 2 4-4","w":"1.7"},"BO.key":{"d":"M4 8a4 4 0 1 0 8 0a4 4 0 1 0 -8 0z M0 0 m11 11 8 8M16 16l2-2M18 18l2-2","w":"1.7"},"BO.alert":{"d":"M12 4 3 20h18z M12 10v4M12 17h.01","w":"1.7"},"BO.components":{"d":"M5.4 4h4.2a1.4 1.4 0 0 1 1.4 1.4v4.2a1.4 1.4 0 0 1 -1.4 1.4h-4.2a1.4 1.4 0 0 1 -1.4 -1.4v-4.2a1.4 1.4 0 0 1 1.4 -1.4z M14.4 4h4.2a1.4 1.4 0 0 1 1.4 1.4v4.2a1.4 1.4 0 0 1 -1.4 1.4h-4.2a1.4 1.4 0 0 1 -1.4 -1.4v-4.2a1.4 1.4 0 0 1 1.4 -1.4z M5.4 13h4.2a1.4 1.4 0 0 1 1.4 1.4v4.2a1.4 1.4 0 0 1 -1.4 1.4h-4.2a1.4 1.4 0 0 1 -1.4 -1.4v-4.2a1.4 1.4 0 0 1 1.4 -1.4z M14.4 13h4.2a1.4 1.4 0 0 1 1.4 1.4v4.2a1.4 1.4 0 0 1 -1.4 1.4h-4.2a1.4 1.4 0 0 1 -1.4 -1.4v-4.2a1.4 1.4 0 0 1 1.4 -1.4z","w":"1.7"},"BO.cloud":{"d":"M7 18a4 4 0 0 1 0-8 5 5 0 0 1 9.6-1.3A3.8 3.8 0 0 1 18 18z","w":"1.7"},"BO.retry":{"d":"M4 12a8 8 0 0 1 13.7-5.6L20 8 M20 4v4h-4 M20 12a8 8 0 0 1-13.7 5.6L4 16 M4 20v-4h4","w":"1.7"},"BO.list":{"d":"M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01","w":"1.7"},"BO.flow":{"d":"M3.8 6a2.2 2.2 0 1 0 4.4 0a2.2 2.2 0 1 0 -4.4 0z M15.8 6a2.2 2.2 0 1 0 4.4 0a2.2 2.2 0 1 0 -4.4 0z M9.8 18a2.2 2.2 0 1 0 4.4 0a2.2 2.2 0 1 0 -4.4 0z M6 8.2V12a2 2 0 0 0 2 2h1M18 8.2V12a2 2 0 0 1-2 2h-4","w":"1.7"},"BO.book":{"d":"M5 4h9a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3z M17 7h2v13H8","w":"1.7"},"BO.chart":{"d":"M4 4v16h16 M8 16v-4M12 16V8M16 16v-6","w":"1.7"},"BO.beaker":{"d":"M9 3h6M10 3v6l-5 9a2 2 0 0 0 1.8 3h10.4a2 2 0 0 0 1.8-3l-5-9V3 M7.5 15h9","w":"1.7"},"BO.gauge":{"d":"M4 16a8 8 0 0 1 16 0 M12 16l4-4 M10.7 16a1.3 1.3 0 1 0 2.6 0a1.3 1.3 0 1 0 -2.6 0z","w":"1.7"},"BO.eye":{"d":"M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6-10-6-10-6z M9.4 12a2.6 2.6 0 1 0 5.2 0a2.6 2.6 0 1 0 -5.2 0z","w":"1.7"},"BO.pencil":{"d":"M4 20h4L19 9a2 2 0 0 0-3-3L5 17z M14 7l3 3","w":"1.7"},"BO.globe":{"d":"M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0z M3 12h18M12 3c3 3.5 3 14 0 18M12 3c-3 3.5-3 14 0 18","w":"1.7"},"BO.lock":{"d":"M7 10h10a2 2 0 0 1 2 2v6a2 2 0 0 1 -2 2h-10a2 2 0 0 1 -2 -2v-6a2 2 0 0 1 2 -2z M8 10V7a4 4 0 0 1 8 0v3","w":"1.7"},"BO.bug":{"d":"M12 8h0a5 5 0 0 1 5 5v0a5 5 0 0 1 -5 5h-0a5 5 0 0 1 -5 -5v-0a5 5 0 0 1 5 -5z M12 3v3M7 11H3M21 11h-4M7 16l-3 2M17 16l3 2M9 6 7 4M15 6l2-2","w":"1.7"},"CMD.back":{"d":"M15 6l-6 6 6 6","w":"2.2"},"CMD.pause":{"d":"M7.5 5h1.6a1 1 0 0 1 1 1v12a1 1 0 0 1 -1 1h-1.6a1 1 0 0 1 -1 -1v-12a1 1 0 0 1 1 -1z M14.9 5h1.6a1 1 0 0 1 1 1v12a1 1 0 0 1 -1 1h-1.6a1 1 0 0 1 -1 -1v-12a1 1 0 0 1 1 -1z","f":1},"CMD.play":{"d":"M8 5.5v13l11-6.5z","f":1},"CMD.up":{"d":"M12 19V5M6 11l6-6 6 6","w":"2.2"},"CMD.down":{"d":"M12 5v14M6 13l6 6 6-6","w":"2.2"},"CMD.mic":{"d":"M12 3h0a3 3 0 0 1 3 3v5a3 3 0 0 1 -3 3h-0a3 3 0 0 1 -3 -3v-5a3 3 0 0 1 3 -3z M6 11a6 6 0 0 0 12 0M12 17v4"},"CMD.logs":{"d":"M4 6h16M4 12h16M4 18h10"},"PRIO":{"d":"M12 3l2.6 5.7 6.2.6-4.7 4.2 1.4 6.1L12 17l-5.5 2.6 1.4-6.1L3.2 9.3l6.2-.6z","f":1},"SEND":{"d":"M22 2 11 13 M22 2 15 22l-4-9-9-4z"}};
+const sdIc = (name) => { const o = SDI[name] || SDI["BO.list"]; return { d: o.d, f: o.f ? "currentColor" : "none", s: o.f ? "none" : "currentColor", w: o.w || 2, dash: undefined, cap: "round", join: "round" }; };
+const boIcon = (id) => sdIc(SDI["BO." + id] ? "BO." + id : "BO.list");
+const SD_LOGO = { aiur: "/_blob/442010166591a85133e1460beb24fa78", claude: "/_blob/e6153c4e9fcbc8d6fb6ff3284ea58166", codex: "/_blob/747659331a69923b76c26ac6575493db" };
+
+function bucketOf(f) {
+  if (f.control === "Merged" || f.phaseKind === "finished") return "finished";
+  if (f.openDec > 0) return "alert";
+  if (f.control === "Paused") return "paused";
+  if (f.control === "Unresponsive" || f.control === "Backing off" || f.phaseKind === "unresponsive") return "stuck";
+  if (f.control === "Waiting") return "queued";
+  return "running";
+}
+function togglePause(f) {
+  if (f.control === "Paused") {
+    f.control = f._prevControl || "Running";
+    f.phaseKind = f._prevPhase || "working";
+  } else {
+    f._prevControl = f.control;
+    f._prevPhase = f.phaseKind;
+    f.control = "Paused";
+    f.phaseKind = "paused";
+  }
+}
+const SD_LOG_DIR = {
+  emit:    { l: "EMIT",    c: "#9fd0ff" },
+  consume: { l: "CONSUME", c: "#88e0a6" },
+  info:    { l: "INFO",    c: "#c2c6cf" },
+  agent:   { l: "AGENT",   c: "#9fd0ff" },
+  system:  { l: "SYSTEM",  c: "#ffcf87" },
+};
+const SD_ST = {
+  running: { glow: "linear-gradient(180deg,#3f8bff,#7b4bf5)", face: "linear-gradient(180deg,#18212d,#0f151d)", accent: "#9fd0ff", label: "Running" },
+  paused:  { glow: "linear-gradient(180deg,#4a4d55,#33363d)", face: "linear-gradient(180deg,#1e2025,#131419)", accent: "#c2c6cf", label: "Paused" },
+  stuck:   { glow: "linear-gradient(180deg,#ff6a5e,#c0392b)", face: "linear-gradient(180deg,#271317,#160c0e)", accent: "#ff9a90", label: "Stuck" },
+  alert:   { glow: "linear-gradient(180deg,#ffc061,#e08a1e)", face: "linear-gradient(180deg,#241d0e,#15110a)", accent: "#ffcf87", label: "Needs input" },
+  queued:  { glow: "linear-gradient(180deg,#3a3f47,#23262c)", face: "linear-gradient(180deg,#191b21,#111318)", accent: "#9096a4", label: "Unstarted" },
+};
+const SD_RANK = { alert: 0, stuck: 1, running: 2, paused: 3, queued: 4 };
+function sdStateOf(f) {
+  const b = bucketOf(f);
+  if (b === "stuck") return "stuck";
+  if (b === "paused") return "paused";
+  if (b === "alert") return "alert";
+  if (b === "queued") return "queued";
+  return "running";
+}
+function sdReady(f) {
+  return (f.blockedBy || []).every((bid) => { const b = fleet.find((x) => x.id === bid); return b && (b.pct >= 100 || b.control === "Merged"); });
+}
+function sdBuildLog(f) {
+  const pr = 200 + (f.num % 90);
+  const heads = [
+    ["just now", "info", "Awaiting your review on PR #" + pr],
+    ["3m ago", "emit", "Opened PR #" + pr],
+    ["7m ago", "consume", "CI passed — 214 tests green"],
+    ["12m ago", "emit", "Pushed feat/token-service"],
+    ["18m ago", "consume", "Ran the full test suite"],
+    ["25m ago", "emit", "Wrote token refresh logic"],
+    ["32m ago", "emit", "Extracted TokenService class"],
+    ["40m ago", "info", "Chose base branch: main + cherry-pick"],
+    ["49m ago", "consume", "Reviewed auth middleware"],
+    ["58m ago", "emit", "Drafted the extraction plan"],
+    ["1h 8m ago", "emit", "Refactored session store access"],
+    ["1h 19m ago", "consume", "Reproduced the token-expiry bug"],
+    ["1h 31m ago", "emit", "Added structured error envelopes"],
+    ["1h 44m ago", "consume", "Rate limit — backed off 40s"],
+    ["1h 58m ago", "emit", "Prototyped an in-memory token cache"],
+    ["2h 13m ago", "consume", "Indexed the repository"],
+    ["2h 29m ago", "info", "Clarified acceptance criteria"],
+    ["2h 46m ago", "emit", "Set up the working branch"],
+    ["3h 4m ago", "consume", "Consumed repo snapshot + ticket"],
+    ["3h 23m ago", "info", "Session started"],
+    ["1d 2h ago", "emit", "Parked overnight — pushed WIP branch"],
+    ["1d 6h ago", "consume", "Reviewed prior attempt on this ticket"],
+    ["2d ago", "info", "Picked up after triage; read the design doc"],
+    ["4d ago", "info", "Ticket created and assigned"],
+  ];
+  return heads.map((h, i) => ({ t: h[0], dir: h[1], text: h[2], chat: sdGenChat(i, f) }));
+}
+function sdGenChat(i, f) {
+  const files = ["src/auth/token.ts", "src/auth/session.ts", "src/auth/middleware.ts", "src/errors/envelope.ts", "src/http/router.ts", "test/auth/token.spec.ts"];
+  const syms = ["TokenService", "refresh", "verifyToken", "SessionStore", "errorEnvelope", "withAuth"];
+  const fp = (n) => files[(i * 2 + n) % files.length];
+  const sp = (n) => syms[(i * 3 + n) % syms.length];
+  const num = (n, mod, base) => base + ((i * 7 + n * 11) % mod);
+  const adds = [
+    "+ export class TokenService {",
+    "+ async refresh(token: string): Promise<Token> {",
+    "+   if (isExpiring(token, SKEW_MS)) return this.reissue(token)",
+    "+ const svc = new TokenService(secret, clock)",
+    "+ router.use(withAuth(svc))",
+    "+ return errorEnvelope(400, 'invalid_grant')",
+    "+ export const SKEW_MS = 60_000",
+  ];
+  const dels = [
+    "- const token = jwt.sign(payload, secret)",
+    "- // TODO: pull this out of the handler",
+    "- let cache: Record<string, Token> = {}",
+    "- if (!req.headers.authorization) throw 401",
+  ];
+  const think = [
+    "Mapping the call sites before touching anything.",
+    "Safe to extract — no shared mutable state here.",
+    "Two callers rely on the old signature; adding a shim.",
+    "Rerunning the suite to confirm the fix.",
+    "Cleaning up debug logging and stray comments.",
+    "Keeping the diff small — rebasing onto main.",
+    "Edge case: clock skew around expiry. Handling it.",
+    "That branch wasn't covered; adding a test.",
+  ];
+  const c = [];
+  const A = (t) => c.push({ k: "msg", who: "agent", text: t });
+  const T = (t) => c.push({ k: "msg", who: "tool", text: t });
+  const C = (t) => c.push({ k: "msg", who: "ci", text: t });
+  const D = (file, add, del, line) => c.push({ k: "diff", file: file, add: add, del: del, line: line });
+  A("Working on: " + f.title.toLowerCase() + ".");
+  T("$ grep -rn \"" + sp(0) + "\" src/  →  " + num(1, 6, 3) + " matches");
+  A(think[i % think.length]);
+  T("$ sed -n '1,40p' " + fp(0));
+  A("Found " + sp(0) + " wired through " + fp(1) + "; isolating it first.");
+  D(fp(0), num(2, 40, 8), num(3, 8, 0), adds[i % adds.length]);
+  A("Extracted the core logic and tightened the types.");
+  D(fp(1), num(4, 22, 4), num(5, 16, 3), dels[i % dels.length]);
+  T("$ npx tsc --noEmit  →  0 errors");
+  A("Types are clean. Wiring the new service into the router.");
+  D(fp(2), num(6, 14, 3), num(7, 4, 0), adds[(i + 2) % adds.length]);
+  T("$ git add -p  ·  staged " + num(8, 6, 2) + " hunks");
+  A("Adding unit coverage for the refreshed path.");
+  D(fp(5), num(9, 12, 6), 1, adds[(i + 4) % adds.length]);
+  T("$ vitest run " + fp(5));
+  C("✗ " + num(10, 30, 180) + " passed  ·  " + (1 + i % 3) + " failed  (" + num(11, 9, 20) + "." + (i % 9) + "s)");
+  A("A couple expiry cases failing — the clock mock wasn't frozen. Fixing.");
+  D(fp(5), num(12, 10, 4), 2, "+ vi.setSystemTime(new Date('2026-01-01T00:00:00Z'))");
+  T("$ vitest run " + fp(5));
+  C("✓ " + num(13, 30, 200) + " passed  ·  0 failed  (" + num(14, 9, 18) + "." + (i % 9) + "s)");
+  A("Green. Removing the debug logs I added.");
+  D(fp(0), 0, num(15, 6, 2), dels[(i + 1) % dels.length]);
+  T("$ npm run lint  →  0 problems");
+  A("Committing this slice.");
+  T("$ git commit  ·  " + num(16, 5, 2) + " files changed, " + num(17, 60, 20) + " insertions(+)");
+  let s = i * 9301 + 49297;
+  const rnd = () => { s = (s * 9301 + 49297) % 233280; return s / 233280; };
+  const rest = c.slice(1);
+  for (let k = rest.length - 1; k > 0; k--) { const j = Math.floor(rnd() * (k + 1)); const tmp = rest[k]; rest[k] = rest[j]; rest[j] = tmp; }
+  return [c[0]].concat(rest);
+}
+
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.ui = { paused: false };
+    this.sd = { dials: [0, 0, 0], agents: [], colOff: 0, maxOff: 0, windows: 1, knob3: 0, log: [], flat: [], evStart: [], eventIdx: 0, sel: 0, chatIdx: 0, knobA: 0, mode: "grid", active: null };
+    this.rot = [0, 0, 0, 0];            // last value applied to each knob's --a (mirrors sdApplyRot)
+    this.mic = false;
+    this.toasts = []; this.toastN = 0;
+    this.knobRefs = [0, 1, 2, 3].map((i) => (el) => this.wireKnob(i, el));
+  }
+  componentDidMount() {
+    this.shellInit();
+    const sd = this.sd;
+    sd.agents = fleet
+      .filter((f) => ["running", "alert", "paused", "stuck", "queued"].includes(bucketOf(f)))
+      .sort((a, b) => {
+        const ra = SD_RANK[sdStateOf(a)], rb = SD_RANK[sdStateOf(b)];
+        if (ra !== rb) return ra - rb;
+        if (ra === SD_RANK.queued) return (sdReady(b) ? 1 : 0) - (sdReady(a) ? 1 : 0);
+        return 0;
+      });
+    sd.maxOff = Math.max(0, Math.ceil(sd.agents.length / 2) - 4);
+    sd.windows = Math.max(1, Math.ceil(sd.agents.length / 8));
+    this.forceUpdate();
+  }
+  componentWillUnmount() { this.shellDone(); this.toasts.forEach((t) => { clearTimeout(t.t1); clearTimeout(t.t2); }); }
+
+  /* ---------- knobs ---------- */
+  applyRot(i, val) { this.rot[i] = val; }
+  setDial(i, v) { const sd = this.sd; sd.dials[i] = Math.max(0, Math.min(100, Math.round(v))); this.applyRot(i, sd.dials[i]); }
+  knobDelta(i, inc) {
+    const sd = this.sd;
+    if (i === 3) {
+      sd.knob3 = Math.max(0, Math.min(100, sd.knob3 + inc));
+      this.applyRot(3, sd.knob3);
+      if (sd.mode === "logs") {
+        const maxStart = Math.max(0, sd.log.length - 8);
+        const idx = maxStart > 0 ? Math.round((sd.knob3 / 100) * maxStart) : 0;
+        if (idx !== sd.eventIdx) sd.eventIdx = idx;
+      } else if (sd.mode === "grid") {
+        const off = sd.maxOff > 0 ? Math.round((sd.knob3 / 100) * sd.maxOff) : 0;
+        if (off !== sd.colOff) sd.colOff = off;
+      }
+      this.forceUpdate(); return;
+    }
+    if (i === 0 && sd.mode === "logs") {
+      sd.knobA = Math.max(0, Math.min(100, sd.knobA + inc));
+      this.applyRot(0, sd.knobA);
+      const maxC = this.chatMax();
+      const idx = maxC - Math.round((sd.knobA / 100) * maxC);
+      if (idx !== sd.chatIdx) {
+        sd.chatIdx = idx;
+        const ev = sd.flat[idx].ev;
+        if (ev !== sd.sel) { sd.sel = ev; this.ensureVisible(); }
+      }
+      this.forceUpdate(); return;
+    }
+    this.setDial(i, sd.dials[i] + inc);
+    this.forceUpdate();
+  }
+  /* knob input is wired natively: wheel must be non-passive so the page does not scroll */
+  wireKnob(i, k) {
+    if (!k || k._sdWired) return;
+    k._sdWired = true;
+    k.addEventListener("wheel", (e) => { e.preventDefault(); this.knobDelta(i, -Math.sign(e.deltaY) * 4); }, { passive: false });
+    let dragging = false, lastAng = 0, moved = 0;
+    const angOf = (e) => { const r = k.getBoundingClientRect(); return Math.atan2(e.clientY - (r.top + r.height / 2), e.clientX - (r.left + r.width / 2)) * 180 / Math.PI; };
+    k.addEventListener("pointerdown", (e) => { dragging = true; moved = 0; lastAng = angOf(e); try { k.setPointerCapture(e.pointerId); } catch (err) {} });
+    k.addEventListener("pointermove", (e) => {
+      if (!dragging) return;
+      const a = angOf(e); let d = a - lastAng;
+      if (d > 180) d -= 360; else if (d < -180) d += 360;
+      lastAng = a; moved += Math.abs(d);
+      this.knobDelta(i, d / 2.7); // 270° sweep spans the full range
+    });
+    k.addEventListener("pointerup", () => {
+      if (dragging && moved < 8) {
+        k.classList.remove("press"); void k.offsetWidth; k.classList.add("press");
+        setTimeout(() => k.classList.remove("press"), 160);
+        if (i === 0) this.back(); else if (i === 3) this.cycleWindow();
+      }
+      dragging = false;
+    });
+    k.addEventListener("keydown", (e) => {
+      if (e.key === "ArrowUp" || e.key === "ArrowRight") { e.preventDefault(); this.knobDelta(i, 4); }
+      if (e.key === "ArrowDown" || e.key === "ArrowLeft") { e.preventDefault(); this.knobDelta(i, -4); }
+    });
+  }
+  stopCol(w) { return Math.min(w * 4, this.sd.maxOff); }
+  curWin() { const sd = this.sd; let w = 0; for (let i = 0; i < sd.windows; i++) if (sd.colOff >= this.stopCol(i)) w = i; return w; }
+  cycleWindow() {
+    const sd = this.sd;
+    if (sd.mode === "grid") {
+      if (sd.windows <= 1) return;
+      const next = (this.curWin() + 1) % sd.windows;
+      sd.colOff = this.stopCol(next);
+      sd.knob3 = sd.maxOff > 0 ? (sd.colOff / sd.maxOff) * 100 : 0; // sync without rotating on press
+      this.forceUpdate(); return;
+    }
+    if (sd.mode === "logs") {
+      const pages = Math.max(1, Math.ceil(sd.log.length / 8));
+      if (pages <= 1) return;
+      const next = (Math.floor(sd.eventIdx / 8) + 1) % pages;
+      sd.eventIdx = next * 8;
+      const maxStart = Math.max(0, sd.log.length - 8);
+      sd.knob3 = maxStart > 0 ? (Math.min(sd.eventIdx, maxStart) / maxStart) * 100 : 0; // sync without rotating
+      this.forceUpdate();
+    }
+  }
+
+  /* ---------- modes ---------- */
+  enterCmd(f) { this.sd.mode = "cmd"; this.sd.active = f; this.forceUpdate(); }
+  runCmd(id) {
+    const sd = this.sd, f = sd.active; if (!f) return;
+    if (id === "back") { sd.mode = "grid"; sd.active = null; this.forceUpdate(); return; }
+    if (id === "logs") { this.enterLogs(); return; }
+    if (id === "pause") {
+      togglePause(f);
+      this.toast("accent", f.control === "Paused" ? "Paused" : "Resumed", "AIUR-" + f.num + " · " + f.title);
+    }
+    if (id === "prio") {
+      f._prio = !f._prio;
+      this.toast("accent", f._prio ? "Prioritized" : "Deprioritized", "AIUR-" + f.num + " · " + f.title);
+    }
+    this.forceUpdate();
+  }
+  buildFlat() {
+    const sd = this.sd; sd.flat = []; sd.evStart = [];
+    for (let i = sd.log.length - 1; i >= 0; i--) {
+      const ev = sd.log[i];
+      sd.evStart[i] = sd.flat.length;
+      sd.flat.push({ k: "evhdr", ev: i, text: ev.text, t: ev.t, dir: ev.dir });
+      (ev.chat || []).forEach((c) => sd.flat.push(Object.assign({ ev: i }, c)));
+    }
+  }
+  chatMax() { return Math.max(0, this.sd.flat.length - 2); }
+  ensureVisible() {
+    const sd = this.sd, maxStart = Math.max(0, sd.log.length - 8);
+    if (sd.sel < sd.eventIdx) sd.eventIdx = sd.sel;
+    else if (sd.sel > sd.eventIdx + 7) sd.eventIdx = Math.min(sd.sel - 7, maxStart);
+    sd.eventIdx = Math.max(0, Math.min(sd.eventIdx, maxStart));
+  }
+  enterLogs() {
+    const sd = this.sd;
+    sd.mode = "logs"; sd.log = sdBuildLog(sd.active); this.buildFlat(); sd.eventIdx = 0; sd.sel = 0; sd.chatIdx = this.chatMax(); sd.knob3 = 0; sd.knobA = 0;
+    this.applyRot(3, 0); this.applyRot(0, 0);
+    this.forceUpdate();
+  }
+  pickEvent(idx) {
+    const sd = this.sd, maxC = this.chatMax();
+    sd.sel = idx; sd.chatIdx = Math.min(sd.evStart[idx] || 0, maxC);
+    sd.knobA = maxC > 0 ? ((maxC - sd.chatIdx) / maxC) * 100 : 0; this.applyRot(0, sd.knobA);
+    this.forceUpdate();
+  }
+  back() {
+    const sd = this.sd;
+    if (sd.mode === "logs") sd.mode = "cmd";
+    else if (sd.mode === "cmd") { sd.mode = "grid"; sd.active = null; }
+    this.forceUpdate();
+  }
+
+  /* ---------- toasts ---------- */
+  toast(tone, title, body) {
+    const t = { id: ++this.toastN, tone, title, body, fading: false };
+    this.toasts.push(t);
+    t.t1 = setTimeout(() => { t.fading = true; this.forceUpdate(); t.t2 = setTimeout(() => { this.toasts = this.toasts.filter((x) => x !== t); this.forceUpdate(); }, 320); }, 4200);
+  }
+
+  /* ---------- view models ---------- */
+  emptyKey() { return { empty: true, agent: false, cmd: false, live: false, logk: false }; }
+  keysVM() {
+    const sd = this.sd, keys = [];
+    if (sd.mode === "cmd" && sd.active) {
+      const f = sd.active, paused = f.control === "Paused", prio = !!f._prio;
+      const cmds = [
+        { id: "pause", ic: paused ? "CMD.play" : "CMD.pause", label: paused ? "Play" : "Pause", tint: "#ffcf87" },
+        { id: "prio", ic: prio ? "CMD.down" : "CMD.up", label: prio ? "Deprioritize" : "Prioritize", tint: "#9fd0ff" },
+        { id: "logs", ic: "CMD.logs", label: "Logs", tint: "#9fd0ff" },
+        { id: "mic", ic: "CMD.mic", label: "Mic", tint: "#7fe0a0", mic: true },
+      ];
+      for (let i = 0; i < 8; i++) {
+        const c = cmds[i];
+        if (!c) { keys.push(this.emptyKey()); continue; }
+        keys.push({ empty: false, agent: false, cmd: true, live: false, logk: false, cls: "sd-key sd-cmd-key" + (c.mic ? " sd-mic-key" + (this.mic ? " mic-live" : "") : ""), cmdId: c.id,
+          icon: sdIc(c.ic), icStyle: "color: " + c.tint, label: c.label,
+          click: c.mic ? () => {} : () => this.runCmd(c.id),
+          down: c.mic ? (e) => { e.preventDefault(); this.mic = true; this.forceUpdate(); } : () => {},
+          up: c.mic ? () => { if (this.mic) { this.mic = false; this.forceUpdate(); } } : () => {} });
+      }
+      return keys;
+    }
+    if (sd.mode === "logs" && sd.active) {
+      for (let i = 0; i < 8; i++) {
+        const idx = sd.eventIdx + i, ev = sd.log[idx];
+        if (!ev) { keys.push(this.emptyKey()); continue; }
+        if (idx === 0) { keys.push({ empty: false, agent: false, cmd: false, live: true, logk: false, cls: "sd-key sd-live-key" + (sd.sel === 0 ? " sel" : ""), evidx: "0", click: () => this.pickEvent(0) }); continue; }
+        const dd = SD_LOG_DIR[ev.dir] || SD_LOG_DIR.info;
+        keys.push({ empty: false, agent: false, cmd: false, live: false, logk: true, cls: "sd-key sd-log-key" + (idx === sd.sel ? " focus" : ""), evidx: String(idx), dirStyle: "color: " + dd.c, dir: dd.l, text: ev.text, t: ev.t, click: () => this.pickEvent(idx) });
+      }
+      return keys;
+    }
+    for (let i = 0; i < 8; i++) {
+      const col = i % 4, row = i < 4 ? 0 : 1;
+      const f = sd.agents[(sd.colOff + col) * 2 + row];
+      if (!f) { keys.push(this.emptyKey()); continue; }
+      const st = sdStateOf(f), c = SD_ST[st];
+      const pct = Math.max(0, Math.min(100, f.pct));
+      const hue = (pct / 100 * 125).toFixed(0);
+      const q = st === "queued", rdy = q && sdReady(f);
+      keys.push({ empty: false, agent: true, cmd: false, live: false, logk: false, cls: "sd-key sd-agent-key st-" + st, id: f.id, glow: "background: " + c.glow, face: "background: " + c.face,
+        icStyle: "color: " + c.accent, icon: boIcon(f.icon), vendor: f.claude ? SD_LOGO.claude : SD_LOGO.codex, prio: !!f._prio, prioIc: sdIc("PRIO"), num: String(f.num), title: f.title,
+        queued: q, notQueued: !q, statStyle: "color: " + c.accent, statLabel: c.label, tagCls: "sd-ag-tag " + (rdy ? "ready" : "blocked"), tag: rdy ? "Unblocked" : "Blocked",
+        dotStyle: "background: " + c.accent, barStyle: "width: " + pct + "%; background: hsl(" + hue + " 72% 50%)", click: () => this.enterCmd(f) });
+    }
+    return keys;
+  }
+  stripVM() {
+    const sd = this.sd;
+    const mini = (lbl, pct, meta) => ({ lbl, r: meta ? (pct + "% · " + meta) : (pct + "%"), w: "width: " + pct + "%" });
+    if (sd.mode === "logs") {
+      const whoC = { agent: "#9fd0ff", ci: "#88e0a6", tool: "#ffcf87", you: "#ffffff" };
+      const len = sd.flat.length, rows = [];
+      for (let j = sd.chatIdx; j < Math.min(len, sd.chatIdx + 2); j++) {
+        const c = sd.flat[j];
+        if (c.k === "evhdr") { const dd = SD_LOG_DIR[c.dir] || SD_LOG_DIR.info; rows.push({ ev: true, diff: false, msg: false, dirStyle: "color: " + dd.c, dir: dd.l, text: c.text, t: c.t }); }
+        else if (c.k === "diff") { const cls = c.line && c.line[0] === "+" ? "add" : (c.line && c.line[0] === "-" ? "del" : ""); rows.push({ ev: false, diff: true, msg: false, file: c.file, add: "+" + c.add, del: "-" + c.del, hasLine: !!c.line, lineCls: cls, line: c.line || "" }); }
+        else rows.push({ ev: false, diff: false, msg: true, whoStyle: "color: " + (whoC[c.who] || "#9fd0ff"), who: c.who || "agent", text: c.text });
+      }
+      const canPrev = sd.eventIdx > 0, canNext = sd.eventIdx < Math.max(0, sd.log.length - 8);
+      const vis = (b) => "visibility: " + (b ? "visible" : "hidden");
+      return { grid: false, cmd: false, logs: true, empty: !len, rows,
+        bL: vis(sd.chatIdx > 0), bR: vis(sd.chatIdx < this.chatMax()), eL: vis(canPrev), eR: vis(canNext) };
+    }
+    if (sd.mode === "cmd" && sd.active) {
+      const f = sd.active, st = SD_ST[sdStateOf(f)], pct = Math.max(0, Math.min(100, f.pct)), hue = (pct / 100 * 125).toFixed(0);
+      return { grid: false, cmd: true, logs: false, icStyle: "color: " + st.accent, icon: boIcon(f.icon), vendor: f.claude ? SD_LOGO.claude : SD_LOGO.codex, num: String(f.num), title: f.title,
+        stStyle: "color: " + st.accent, stLabel: st.label, pct: pct + "%", barStyle: "width: " + pct + "%; background: hsl(" + hue + " 72% 50%)" };
+    }
+    const cur = this.curWin(), dots = [];
+    for (let p = 0; p < sd.windows; p++) dots.push({ cls: "sd-pg-dot" + (p === cur ? " on" : "") });
+    return { grid: true, cmd: false, logs: false, logo: SD_LOGO.aiur, claude: SD_LOGO.claude, codex: SD_LOGO.codex,
+      build: mini("Build", 65, "ETA 58m"), cs: mini("Session", 28, "22m"), cw: mini("Weekly", 47, "Thu 6PM"), xs: mini("Session", 19, "40m"), xw: mini("Weekly", 31, "Mon 9AM"), dots };
+  }
+  renderVals() { return addT(this.vals(), new WeakSet()); }
+  vals() {
+    const sd = this.sd;
+    return Object.assign(this.shellVals(), {
+      rootClick: (e) => this.shellClick(e), rootKey: (e) => this.shellKey(e),
+      screen: sd.mode === "grid" ? "agents" : (sd.mode === "cmd" ? "agent" : "logs"),
+      keys: this.keysVM(), strip: this.stripVM(),
+      knobs: [0, 1, 2, 3].map((i) => ({ i: String(i), id: "sd-knob-" + i, cls: "sd-knob", style: "--a: " + (-135 + (this.rot[i] / 100) * 270).toFixed(1) + "deg",
+        label: i === 3 ? "Dial D — turn or press to page agents" : "Dial " + "ABC"[i], ref: this.knobRefs[i] })),
+      toasts: this.toasts.map((t) => ({ cls: "toast " + t.tone, css: t.fading ? "transition: opacity .3s, transform .3s; opacity: 0; transform: translateY(8px)" : "", title: t.title, body: t.body, icon: sdIc("SEND") })),
+    });
+  }
+}
+Object.assign(Component.prototype, SHELL);
+
+</script>
+</body>
+</html>

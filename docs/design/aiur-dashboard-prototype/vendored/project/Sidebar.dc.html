@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Sidebar</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="aiur.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bungee&amp;family=Space+Grotesk:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500;600;700&amp;display=swap">
+<style>body{margin:0}</style>
+</helmet>
+<nav class="nav" aria-label="Views" style="font-family: var(--sans); color: var(--fg);">
+  <a class="it {{c.build}}" href="Gateways.dc.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"></rect><rect x="14" y="3" width="7" height="7" rx="1"></rect><rect x="3" y="14" width="7" height="7" rx="1"></rect><rect x="14" y="14" width="7" height="7" rx="1"></rect></svg><span class="lbl">Build</span><span class="cnt">62</span></a>
+  <a class="it {{c.workflows}}" href="WorkflowTypes.dc.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="6" r="2.5"></circle><circle cx="19" cy="6" r="2.5"></circle><circle cx="12" cy="18" r="2.5"></circle><path d="M7.5 6h9M6.3 8.2l4.4 7.6M17.7 8.2l-4.4 7.6"></path></svg><span class="lbl">Workflows</span><span class="new">NEW</span></a>
+  <a class="it {{c.commands}}" href="Commands.dc.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 17l6-6-6-6M12 19h8"></path></svg><span class="lbl">Commands</span><span class="cnt attn">3</span></a>
+  <a class="it {{c.gateways}}" href="Gateways.dc.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="4" width="20" height="6" rx="2"></rect><rect x="2" y="14" width="20" height="6" rx="2"></rect><path d="M6 7h.01M6 17h.01"></path></svg><span class="lbl">Gateways</span><span class="cnt">2</span></a>
+  <a class="it {{c.models}}" href="Allocation.dc.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l9 5-9 5-9-5 9-5z"></path><path d="M3 13l9 5 9-5"></path></svg><span class="lbl">Models</span></a>
+  <a class="it {{c.analytics}}" href="Commands.dc.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"></path></svg><span class="lbl">Analytics</span></a>
+  <a class="it" href="Gateways.dc.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path></svg><span class="lbl">Projects</span></a>
+  <a class="it {{c.voice}}" href="VoiceIdle.dc.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3"></rect><path d="M5 11a7 7 0 0 0 14 0M12 18v4"></path></svg><span class="lbl">Voice</span></a>
+  <a class="it" href="Commands.dc.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 3h6M10 3v6l-5 9a2 2 0 0 0 2 3h10a2 2 0 0 0 2-3l-5-9V3"></path></svg><span class="lbl">Experiments</span></a>
+  <div class="eyebrow grp">Minerals · Gas</div>
+  <div class="meter">
+    <div class="row" style="gap: 6px;"><span class="mono" style="font-size: .68rem; font-weight: 600;">Codex</span><span class="sp"></span><span class="mono muted" style="font-size: .68rem;">54% 2h/5h</span></div>
+    <div class="bar thin"><span style="width: 54%;"></span></div>
+  </div>
+  <div class="meter">
+    <div class="row" style="gap: 6px;"><span class="mono" style="font-size: .68rem; font-weight: 600;">Claude</span><span class="sp"></span><span class="mono muted" style="font-size: .68rem;">83% 4h/5h</span></div>
+    <div class="bar thin"><span style="width: 83%; background: var(--attn);"></span></div>
+  </div>
+</nav>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"active":{"editor":"enum","options":["build","workflows","commands","gateways","models","analytics","voice"],"default":"workflows"},"$preview":{"width":188,"height":900}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const a = this.props.active ?? 'workflows';
+    const keys = ['build', 'workflows', 'commands', 'gateways', 'models', 'analytics', 'voice'];
+    const c = {};
+    keys.forEach((k) => { c[k] = k === a ? 'on' : ''; });
+    return { c };
+  }
+}
+</script>
+</body>
+</html>
