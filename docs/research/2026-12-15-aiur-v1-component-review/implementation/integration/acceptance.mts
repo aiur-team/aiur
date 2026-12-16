@@ -6,7 +6,8 @@ const batch='637080fbe2af28cf8e1e4cfc10710d01adc0b2ae'
 const queueReview='331aa653b30c5ddbd6d601dabc0ebba734ce2745'
 const throughputReview='ba4455b285a5479983b82e66cce4d859f8be1c87'
 const comparisonReview='2bfdd74d311d40299f71fb1a7c5dd6efb0125a1d'
-export const revision='fea2bf6db8d76b8768d83d91099162bf88da384e'
+const improvementReview='fea2bf6db8d76b8768d83d91099162bf88da384e'
+export const revision='e34f2d6767aae43fb0a4c7eeb6b10fcf9717d1f9'
 const improvement=new Set(['19-C','33-D','42-C','62-A','62-C'].map(s=>'V1-'+s))
 const queueUpdate=new Set(['03-C','06-A','10-C','11-A','11-B','11-D','34-B'].map(s=>'V1-'+s))
 
@@ -19,12 +20,15 @@ export function reviewed(id:string,original:string){
   const throughput=ogm.some(c=>c.source.includes('/OGM-THROUGHPUT.md#'))
   const compare=id==='V1-11-D'
   const previous=throughput?throughputReview:ogm.length?queueReview:queueUpdate.has(id)?batch:first
-  const pinned=improvement.has(id)?revision:compare?comparisonReview:previous
+  const design=id==='V1-42-B'||id==='V1-62-A'
+  const priorReview=improvement.has(id)?improvementReview:compare?comparisonReview:previous
+  const pinned=design?revision:priorReview
   const base=repo+'/blob/'+pinned+'/docs/research/2026-12-15-aiur-v1-component-review/implementation/integration/'
   const focus=ogm.length?' · '+ogm.map(c=>c.key).join(', '):''
   const anchor='[Boundary check'+(history?' and '+history+' case'+(history===1?'':'s'):'')+focus+']('+base+row.path+')'
   const comparison=compare?' Compare [GitHub alone, GitHub with Aiur advice and combined builds]('+base+'QUEUE.md) in fixtures only. Keep per-PR evidence and one landing authority.':''
-  const example=improvement.has(id)?' Use the [shared improvement example]('+base+'OPTIMIZE.md#ticket-checks).':''
+  const example=design?' See the [factory design examples]('+base+'OPTIMIZE.md#start-with-a-factory-request).':
+    improvement.has(id)?' Use the [shared improvement example]('+base+'OPTIMIZE.md#ticket-checks).':''
   const updated=original
     .replace('No sibling features, speculative abstractions, incidental dependencies, services or extra states. Stop after the example passes.',
       'No sibling features, extra dependencies, services or states. Stop after verification.')
