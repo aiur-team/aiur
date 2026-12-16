@@ -21,7 +21,7 @@ A typo fix needs none of this process. No extra ticket, agent, review or depende
 
 ## Who owns what
 
-A profile may reuse the same general skill or subskill as another role. Use one reference and load only what the step needs. [Sharing guidance](implementation/integration/INTERFACES.md#sharing-guidance) creates no prerequisite between the components. Required content still needs a delivery check even when the component that authored it is absent.
+A profile may reuse the same general skill or subskill as another role. Choose the [smallest relevant branch](implementation/integration/SKILLS.md) for the active step. A role may require an action or rule directly without loading any parent menus. [Sharing guidance](implementation/integration/INTERFACES.md#sharing-guidance) creates no prerequisite between the components. Required content still needs a delivery check even when the component that authored it is absent.
 
 - **Build Order, BO-40** stores role IDs on an epic, track or step. A planner can propose tags using acceptance criteria. Project rules apply known mappings automatically. Show where each tag came from and allow corrections. Unknown mappings remain visible. Only a real input dependency creates a graph edge.
 - **Agent Roles inside Agent Runner, BO-01** accepts explicit role inputs or the active ticket context. Preview the combined instructions and capabilities without starting an agent. Deduplicate shared content. Required wins over suggested. Project requirements survive ticket text overrides. Roles never grant permissions. An unprofiled direct call still needs only the normal runner inputs.

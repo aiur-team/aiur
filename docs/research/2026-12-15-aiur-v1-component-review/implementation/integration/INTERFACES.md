@@ -8,6 +8,8 @@ These are proposed bindings, including command spellings and typed IDs. They do 
 
 ## Sharing guidance
 
+Use the [skill hierarchy](SKILLS.md) to select one branch. The directory alias `/aiur-tools discover` opens lookup. Follow `/aiur-tools audit` only for a requested workflow review.
+
 **Removal test.** Take away the other component, its process and its package. Keep the selected guide or a supplied input. Name the first result that becomes impossible. Reusing the same advice, example or skill prefix creates no component dependency. Record a prerequisite only when the selected test really consumes another result. This applies even when the skill has several subskills.
 
 | Relationship | Smallest representation | What absence means |
@@ -244,8 +246,8 @@ The owner links to the design and the packet to the nearest implementation examp
 | --- | --- | --- | --- | --- |
 | `agent-skills` [BO-41](../components/BO-41.md) | binding · `planSkills` · preview | `/aiur-skill-sync` | bound | [V1-41-A](../tickets/V1-41-A.md) Resolve one skill's scripts and references from the selected manifest. Defer installation. |
 | `skill-sync` [BO-41](../components/BO-41.md) | operation · `skills.apply` · change · `aiur skills apply` | `/aiur-skill-sync` | bound | [V1-41-C](../tickets/V1-41-C.md) Install an approved file plan through native tooling. Detect local edits and preserve recovery evidence. |
-| `skill-directory` [BO-42](../components/BO-42.md) | skill · `/aiur` · read | `/aiur-tools discover` | skill | [V1-42-B](../tickets/V1-42-B.md) Start with one focused guide and version requirements. Retain /aiur-tools discover for existing guidance. |
-| `workflow-audit` [BO-42](../components/BO-42.md) | skill · `/aiur-tools discover` · preview | `/aiur-tools discover` | skill | [V1-42-C](../tickets/V1-42-C.md) Compare one optional capability with native coverage for Optimize. Discovery grants no installation authority. |
+| `skill-directory` [BO-42](../components/BO-42.md) | skill · `/aiur` · read | `/aiur` | skill | [V1-42-B](../tickets/V1-42-B.md) Start with one focused guide and version requirements. Retain /aiur-tools discover for existing guidance. |
+| `workflow-audit` [BO-42](../components/BO-42.md) | skill · `/aiur-tools audit` · preview | `/aiur-tools audit` | skill | [V1-42-C](../tickets/V1-42-C.md) Compare one optional capability with native coverage for Optimize. Discovery grants no installation authority. |
 | `release-automation` [BO-43](../components/BO-43.md) | binding · `reconcileRelease` · change | `/aiur-release` | bound | [V1-43-C](../tickets/V1-43-C.md) Use the selected publisher workflow. Verify each registry digest before retrying an ambiguous publication. |
 | `aiur-sdk` [BO-44](../components/BO-44.md) | host · `bindOperation` · delegate | `/aiur-sdk` | surface | [V1-44-A](../tickets/V1-44-A.md) Call a single owner with typed codecs. Composition requires no umbrella CLI or global registry. |
 | `cli` [BO-45](../components/BO-45.md) | host · `aiur --help` · read | `/aiur-tools cli` | surface | [V1-45-A](../tickets/V1-45-A.md) Display selected metadata before imports. Each actual subcommand appears under its owner. |

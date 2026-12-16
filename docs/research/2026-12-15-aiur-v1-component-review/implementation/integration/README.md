@@ -18,6 +18,8 @@ Start with the assigned issue. Use one test in its own scope and fake the missin
 
 8. [Review a factory change](OPTIMIZE.md#start-with-a-factory-request) once with `aiur-improve`. For measured delays Analytics supplies a frozen digest. The checkpoint and Optimize consult the same component skill. Compare a setting or a missing capability before asking the user. Run `node optimize-study.mts` to reproduce a case where no Request is warranted.
 
+9. [Choose one skill branch](SKILLS.md) for the current request. Follow a link only when its question remains open. Run `node skills.mts` to check the hierarchy.
+
 ## What changed
 
 All 285 packets across 78 components received a peer review. **125** need an additional assertion. **201** have a direct or indirect historical case. The groups overlap. Their union is **222** issues across 77 components. The other 63 keep the original acceptance and have a documented boundary check. No empty case list is proof that a component is risk-free.

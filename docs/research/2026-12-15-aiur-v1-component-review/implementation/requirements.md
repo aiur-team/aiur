@@ -20,6 +20,7 @@
 | How much should we borrow? | [Import constraints](LICENSES.md). Original code only, use existing Aiur assets where proven. | Verified license, actual parity and lower ownership cost. |
 | What can remain intact? | [Audit](../audit/REPORT.md) and [prior ownership](OVERLAP.md). Try existing implementations with the adverse case. | A reproducible failure in the independent client. |
 | How do we earn overhead? | [Review rule](LEAN.md) and [controlled trials](../BENCHMARK.md). Compare time to verified output including stalls, retries and cost. | Remove any layer without a useful gain or required safety property. |
+| How do agents share guidance? | [Skill hierarchy](integration/SKILLS.md). Start with the action or use the directory. Each conditional link answers one unresolved question. | Reuse one rule across roles. Reject conflicting pins without loading siblings. |
 | How does the factory suggest improvements? | [Analytics and Optimize](integration/OPTIMIZE.md). Reuse the component skill, compare one option with the current setup and bring a supported proposal to the user via Request. | Withhold weak recommendations. Retire review steps that fail to improve decisions. |
 
 ## Open before activation

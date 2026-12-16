@@ -2,12 +2,12 @@
 import {skillRoute} from './home/trials.js';
 
 export function skillDrafts(library,plan){
- const {actions,shared,sources}=library.study;
+ const {actions,sources}=library.study;
  const homes=new Map(plan.list.map(x=>[x.id,x]));
  return actions.map(a=>{
   const owner=homes.get(a.owner);
   const entry=owner&&skillRoute(owner).entry;
-  const rule=shared[a.rule]?.[1]||library.shared[a.rule]?.text;
+  const rule=library.shared[a.rule]?.text;
   const instruction=[a.method,rule,'Use only the supplied evidence. Make no changes.'].join(' ');
   return {...a,owner,command:entry+' '+a.action,ruleText:rule,instruction,
    examplePrompt:instruction+'\n\n'+a.example,refs:a.sources.map(id=>sources[id])};
@@ -50,7 +50,7 @@ export function pureSkills({d,plan,block,details,refs,esc,p,line}){
    refs(source.design,source.routing,source.roles,source.voice,['Full skill map','#guide/skill-routes']))+
   details('What the earlier work already covers',
    p('The December 8 OGM audit found 137 of 249 rules were missing or only partly reachable. It also found 14 groups of rules repeated in three to ten skills. Use a single source for each procedure and test that the right agent receives it.')+
-   p('Workflow Audit is already inside Skill Directory. Daily Digest is inside Analytics. The proposed handoff and debugging actions adapt existing Aiur guidance. Retain old names as aliases where needed. Meta-improve can call the lesson review without starting another listener.')+
+   p('Workflow Audit is already inside Skill Directory. Daily Digest is inside Analytics. The proposed handoff and debugging actions adapt existing Aiur guidance. Keep old names for search only. The improvement checkpoint can consult the lesson review without starting another listener.')+
    p('Start with one past request, load only its required instructions, and remove all other packages. The result should still cite the input and leave unanswered questions open. Track which version of each guide was supplied separately from whether the agent followed it.')+
    refs(source.audit,source.facts,source.handoff,source.debug,source.lessons)));
  const paint=a=>`<div class="psRoute"><code>${esc(a.command)}</code>${ownerLink(a.owner)}</div>
@@ -60,7 +60,7 @@ export function pureSkills({d,plan,block,details,refs,esc,p,line}){
   <div class="wrap"><button class="control primary" data-ps-copy="examplePrompt">Copy sample prompt</button><button class="control" data-ps-copy="instruction">Copy skill</button></div></div>
   <strong>What to look for</strong><p>${esc(a.pass)}</p>
   ${a.comparison?line(esc(a.outcome)+'.',esc(a.comparison)):''}
-  <details><summary>Shared guidance and ownership</summary><p>${esc(a.ruleText)}</p><p>${esc(a.boundary)}</p>${refs(...a.refs)}</details>`;
+  <details><summary>Shared guidance and ownership</summary><p><code>${esc(a.rule)}</code> · ${ownerLink(plan.list.find(x=>x.id===lib.shared[a.rule].owner))}</p><p>${esc(a.ruleText)}</p><p>${esc(a.boundary)}</p>${refs(...a.refs)}</details>`;
  return {html,bind($,notify){
   const select=$('#psChoice'),out=$('#psResult'),box=$('#pure-skills');
   function choose(action,update){

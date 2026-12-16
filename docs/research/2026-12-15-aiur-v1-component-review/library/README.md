@@ -19,6 +19,8 @@ Open the loopback URL printed after the checks. Append a fragment from the table
 | Inspect who owns each decision | `#consolidation` |
 | Compare judgment with deterministic checks | `#spectrum` |
 | Read the 10 shared studies | `#research` |
+| Follow a task to its procedure and shared rule | `#guide/skill-routes` |
+| Try one read-only procedure | `#guide/pure-skills/delta` |
 | Export the 78 proposed investigation briefs | `#research/tickets` |
 | Explore the dependency graph | `#build-order` |
 | Export the factory trial worksheet | `#build-order/BO-05/handoff/trial` |
@@ -29,6 +31,7 @@ The trial worksheet starts with 30 empty assignments. It covers two small compon
 ## Source and checks
 
 - [Catalog](src/catalog.json) contains the original registry mapping, proposed groups, component audits, fleet references and consumer proposals. [Policies](src/policies.json) adds the shared interface, measurement, migration and review contracts.
+- Edit skill procedures and shared rules once under `skillLibrary` in [policies](src/policies.json). Run `node scripts/skill-study.mjs --write` here to refresh the [study](../studies/skills.md). For conditional links between skills, see the [V1 hierarchy](../implementation/integration/SKILLS.md).
 - [Study map](src/study-map.js) pairs the research questions with [sources](src/study-sources.js). [Build plan](src/build-plan.js) and [trial protocol](src/factory-trial.js) define the proposed work and comparison criteria.
 - [Agent guide](src/llms.txt) describes the local records generated in `dist/`. Run the command above with `--check` to generate and validate them without starting the server.
 - The builder uses the repository’s Aiur styles, graph renderer and dashboard fixtures. It shares icons, examples and the comparison sources with [the homepage](../../../../website/src/home/). It only writes to this directory’s ignored `dist/`. The public site does not serve the review app or its exports.

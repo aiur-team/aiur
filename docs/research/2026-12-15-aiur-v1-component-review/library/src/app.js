@@ -10,6 +10,7 @@ import {standaloneNote} from './standalone.js';
 import {eventUnits,listenerUnits} from './events.js';
 import {projection,catalogSwitch,groupIntro,reviewPlan,groupChoices} from './proposal.js';
 import {guides,contextLinks} from './guides.js';
+import {skillMatches} from './skill-map.js';
 import {createFlowField} from './field.js';
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
 const d=await fetch('catalog.json').then(x=>{if(!x.ok)throw Error('catalog');return x.json()}).catch(()=>{$('#content').textContent='The catalog could not load. Refresh the page to try again.';throw Error('load')});
@@ -118,9 +119,8 @@ function render(){
  const phrase=query.trim().toLowerCase();
  const matchedName=x=>[x,...(x.members||[])].some(m=>[m.id,m.name,m.proposedName].some(n=>n&&n.toLowerCase()===phrase));
  if(phrase.startsWith('/')){
-  const current=visible.filter(x=>x.skill===phrase||invocation(x)===phrase);
-  const match=current.length?current:visible.filter(x=>skillAliases(x).includes(phrase));
-  if(match.length)visible=match;
+  const match=skillMatches(visible,phrase);
+  if(match.length||phrase==='/aiur')visible=match;
  }
  if(phrase&&visible.some(matchedName))visible=visible.filter(matchedName);
  if(sort!=='category')visible.sort((a,b)=>titleOf(a).localeCompare(titleOf(b))*(sort==='Name A–Z'?1:-1));

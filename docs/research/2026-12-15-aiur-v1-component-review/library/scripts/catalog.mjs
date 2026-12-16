@@ -1,4 +1,5 @@
 import {skillDrafts} from '../dist/pure-skills.js';
+import {skillMatches} from '../dist/skill-map.js';
 // Run node scripts/catalog.mjs --write to regenerate. Without flags, check for drift.
 import {readFileSync,writeFileSync,readdirSync} from 'node:fs';
 import {deepStrictEqual as equal, throws, ok} from 'node:assert';
@@ -40,6 +41,10 @@ function validate(d){
   ok(/^\/aiur-[a-z0-9]+(?:-[a-z0-9]+)*(?: [a-z0-9-]+)?$/.test(x.skill),'invalid Aiur skill prefix '+x.id);
  }
  const plan=projection(d);
+ const matches=term=>skillMatches(plan.list,term).map(x=>x.id).sort();
+ equal(matches('/aiur'),['group-discovery'],'reserved /aiur root');
+ equal(matches('/aiur-tools discover'),matches('/aiur'),'directory alias');
+ equal(matches('/host-jobs'),['group-triggers','host-actions'],'ambiguous historical term');
  unique(plan.list.map(x=>x.icon),'missing or duplicate component icon');
  unique([...plan.list.map(x=>strokes[x.icon]),...d.homepage.categories.map(x=>strokes[x.art])],'missing or repeated icon artwork');
  unique(d.homepage.categories.map(x=>x.id),'duplicate directory category');
@@ -57,13 +62,17 @@ function validate(d){
  unique(routes.map(r=>r.procedure),'duplicate guide');
  unique(plan.list.map(x=>x.trial.goal),'duplicate demo');
  const sharedGuides=d.skillLibrary.shared;
+ ok(!Object.hasOwn(d.skillLibrary.study,'shared'),'second rule source');
+ unique(Object.values(sharedGuides).map(x=>x.text?.trim()),'duplicate or empty rule');
  for (const r of routes) {
   if(r.reference)ok(sharedGuides[r.reference]?.text,'missing shared reference');
   if(routes.filter(s=>s.entry===r.entry).length>1)ok(r.action,'ambiguous shared route');
   if(r.previous)ok(r.reason&&r.previous!==r.entry,'missing routing rationale');
  }
  for(const [id,ref] of Object.entries(sharedGuides)){
-  ok(plan.list.some(x=>x.id===ref.owner)&&routes.some(r=>r.reference===id),'orphan shared rule');
+  ok(plan.list.some(x=>x.id===ref.owner),'unknown rule owner '+id);
+  ok(routes.some(r=>r.reference===id)||study.some(a=>a.rule===id),'orphan shared rule '+id);
+  ok(study.every(a=>!a.method.includes(ref.text)),'inline copy of rule '+id);
  }
  for(const x of plan.list){
   const prompt=tryPrompt(x);
@@ -145,6 +154,12 @@ fault(x=>{const [a,b]=x.groups.filter(q=>q.measures);b.measures.push(a.measures[
 fault(x=>x.skillLibrary.study.actions[0].rule='unresolved',/incomplete pure skill/);
 fault(x=>x.skillLibrary.study.actions[0].action=x.skillLibrary.study.actions[1].action,/duplicate proposal link/);
 fault(x=>delete x.skillLibrary.shared.ownership,/missing shared reference/);
+fault(x=>x.skillLibrary.shared.intent.owner='missing',/unknown rule owner/);
+fault(x=>x.skillLibrary.shared.intent.text=x.skillLibrary.shared.reuse.text,/duplicate or empty rule/);
+fault(x=>x.skillLibrary.study.shared={},/second rule source/);
+fault(x=>x.skillLibrary.study.actions[0].method+=x.skillLibrary.shared.intent.text,/inline copy of rule/);
+fault(x=>x.items.find(i=>i.id==='cli').searchAliases.push('/aiur'),/reserved \/aiur root/);
+fault(x=>x.items.find(i=>i.id==='scheduled-jobs').searchAliases=[],/ambiguous historical term/);
 fault(x=>x.items.find(i=>i.id==='work-claims').trial.action='ticket',/duplicate skill action/);
 fault(x=>delete x.groups[0].trial.goal,/missing demo/);
 fault(x=>delete x.groups.find(q=>q.measures).measures[0].unit,/incomplete metric/);

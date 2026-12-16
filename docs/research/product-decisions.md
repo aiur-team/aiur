@@ -23,6 +23,15 @@ tickets that carry it out.
 
 ## 2026-12-16
 
+### Follow only relevant skill branches
+
+Give each instruction one owner. Let an agent start at the action it knows
+or use the [skill hierarchy](2026-12-15-aiur-v1-component-review/implementation/integration/SKILLS.md).
+Each link names the question that justifies reading more. Load shared
+guidance once, preserve required policy and stop when the request is
+answered. This prevents conflicting copies and keeps unrelated instructions
+out of context. See #9062, #9215, #9219 and #9220.
+
 ### Share guidance without coupling components
 
 Components may share skills, subskills and references. General guidance

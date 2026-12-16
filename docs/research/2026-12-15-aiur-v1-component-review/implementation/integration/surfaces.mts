@@ -80,7 +80,10 @@ for (const row of rows) {
   assert(owner && owner.members.includes(row.capability), row.capability)
   assert(kinds.includes(row.kind) && row.reason.trim().length > 20, row.capability)
   assert.equal(row.kind === 'operation', !!row.cli, row.capability)
-  if (row.kind === 'skill') assert.equal(row.entry, row.capability === 'skill-directory' ? '/aiur' : owner.skill)
+  if (row.kind === 'skill') {
+    const special = { 'skill-directory': '/aiur', 'workflow-audit': '/aiur-tools audit' }
+    assert.equal(row.entry, special[row.capability as keyof typeof special] ?? owner.skill)
+  }
   if (row.more) assert.equal(row.kind, 'operation')
   for (const action of [row, ...(row.more ?? [])]) {
     const packet = packets.get(action.packet)
@@ -169,7 +172,7 @@ for (const row of rows) {
   const entries = [row, ...(row.more ?? [])]
   const links = [...new Set(entries.map(item => evidence(item.packet)))].join(' ')
   output.push('| ' + code(row.capability) + ' [' + row.owner + '](../components/' + row.owner + '.md) | ' +
-    row.kind + ' · ' + entries.map(operation).join(' / ') + ' | ' + code(owner.skill) +
+    row.kind + ' · ' + entries.map(operation).join(' / ') + ' | ' + code(row.kind === 'skill' ? row.entry : owner.skill) +
     ' | ' + owner.mcp.route + ' | ' + links + ' ' + row.reason + ' |')
 }
 const rendered = output.join('\n') + '\n'
