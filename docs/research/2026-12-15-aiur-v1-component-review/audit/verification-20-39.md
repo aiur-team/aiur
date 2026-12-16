@@ -81,7 +81,7 @@ node --test scripts/host-alerts/host-alerts.test.mjs
 bash scripts/test-report-ci-failures.sh
 ```
 
-For BO-31 and BO-33, the independent Python import and summary reported 17 records, two tickets, one merged and one open in session A. The 41 targeted reducer, source and rendering tests passed. In the first 181-test run the power-analysis timing test took 7.48 seconds against its 6.67-second ceiling. It passed alone in 6.32 seconds.
+For BO-31 and BO-33, the independent Python import and summary reported 17 records, two tickets, one merged and one open in session A. The 41 targeted reducer, source and rendering tests passed. In the first 181-test run the power-analysis timing test took 7.48 seconds against its 6.67-second ceiling. It passed alone in 6.32 seconds. A second full run in a disposable checkout passed all 181 tests in 81.96 seconds.
 
 ```sh
 scratch=$(mktemp -d)
@@ -92,4 +92,4 @@ PYTHONPATH=analytics/lib python3 -m unittest discover -s analytics/tests -t anal
 PYTHONPATH=analytics/lib:analytics python3 -m unittest tests.test_stats_power.PowerTest.test_primary_at_n200_within_per_metric_runtime_budget
 ```
 
-The checkout lacked Mix and Elixir. For the daemon paths the evidence is caller and test inspection, supplemented by the isolated checks above. The [previous multi-gateway report](../../MPG-701-evidence.md) also leaves coupled live trials open. A mock passing a command to a named project cannot establish restart isolation, cross-host budget enforcement or gateway replay after an actual partition.
+The checkout lacked Mix and Elixir. For the daemon paths the evidence is caller and test inspection, supplemented by the isolated checks above. The [earlier multi-gateway review](https://github.com/aiur-team/aiur/pull/8906) also leaves coupled live trials open. A mock passing a command to a named project cannot establish restart isolation, cross-host budget enforcement or gateway replay after an actual partition.

@@ -7,7 +7,7 @@ The four JSON files are one versioned set of findings. Join them by stable BO ID
 | Records | Verification |
 | --- | --- |
 | [BO-01 to BO-19](01-19.json) | [Execution, claims and workflow fixtures](verification-01-19.md) |
-| [BO-20 to BO-39](20-39.json) | Placement, accounting and fleet checks in the verification field |
+| [BO-20 to BO-39](20-39.json) | [Placement, accounting and fleet checks](verification-20-39.md) |
 | [BO-40 to BO-59](40-59.json) | [Interfaces, distribution and dashboard](verification-40-59.md) |
 | [BO-60 to BO-78](60-78.json) | [Consumer, device and extension checks](verification-60-78.md) |
 
