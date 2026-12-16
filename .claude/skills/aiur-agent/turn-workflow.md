@@ -120,6 +120,8 @@ Before planning or writing code:
    `git log -S "<symbol>" origin/<base>`).
 3. If someone already addressed part of the ticket, update the workpad plan and
    build on that work instead of redoing it.
+   For a feature in Aiur itself, check [who owns the behavior](../../../CONTRIBUTING.md#reuse-before-invention)
+   even if the files differ. Other projects use their own conventions.
 
 ## PR review feedback loop
 

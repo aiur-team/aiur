@@ -23,6 +23,15 @@ tickets that carry it out.
 
 ## 2026-12-16
 
+### Keep future features easy to change
+
+Carry simplicity, reuse and learning from earlier failures into new features
+long after the initial rewrite. Preserve engineering judgment. A design
+preference alone must never strand a worker or force a redesign. Check the
+outcome, keep independent work moving and revisit rules that create needless
+work. See [future feature review](2026-12-15-aiur-v1-component-review/implementation/integration/learning/FEATURES.md)
+and #9088, #9108, #9114 and #9132.
+
 ### Revisit decisions when their evidence changes
 
 Build the habit of finding and testing improvements into normal work.

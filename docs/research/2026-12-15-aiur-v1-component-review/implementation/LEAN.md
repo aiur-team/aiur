@@ -1,6 +1,8 @@
 # The smallest verified change
 
-**Implementation rule for every V1 ticket.** Read the issue and its one example first. Stop when the example and safety checks pass. A proposal, dependency diagram or estimate does not authorize more scope. If the existing command already passes, show the transcript, document its limit and close the gap without a new package.
+**For the planned V1 tickets.** Read the issue and its one example first. Stop when the example and safety checks pass. A proposal, dependency diagram or estimate does not authorize more scope. If the existing command already passes, show the transcript, document its limit and close the gap without a new package.
+
+**New feature outside the launch plan?** Follow the [normal contribution guidance](../../../../CONTRIBUTING.md#reuse-before-invention). The packet paths, evidence template and scope checker below belong to the launch plan. [Examples](integration/learning/FEATURES.md) show when a design concern deserves action.
 
 ## Before writing code
 
@@ -16,7 +18,7 @@ For changes to the factory, reuse the [aiur-improve](../../../../.claude/skills/
 - Zero **incidental** dependencies, network calls, polls, durable stores, resident processes, background work, required accounts, public switches or lifecycle states. An explicitly required effect such as a single provider call has a named budget and failure test. A local read stays local. A skill never needs a daemon just to display instructions.
 - Bound input, fan-out, cancellation, retries and retention. Distinguish unavailable, empty and unknown. Fail safely on ambiguous external writes. Test the smallest success and the cheapest adversarial case. Run the established repository checks. No relaxed assertions, hidden prewarming, unbounded queues or fake success.
 - Keep the hot path visible. Count package bytes, transitive installs, startup, peak memory, I/O and external calls at the consumer. Report a direct invocation and a clean install. Include cold startup for CLIs, idle cost for services and first useful paint for a UI. Show p50 and p95 with sample counts. A Rust binary must work from Node without a compiler.
-- Open a single review only for an actual exception. List what grew, why a smaller option failed, evidence, owner and rollback trigger. No new tracking state, permanent review committee, running telemetry service or requirement to instrument every helper. Scope growth needs a separate decision. A speedup never licenses weaker correctness, ownership, accessibility or recovery.
+- Resolve design tradeoffs in the existing review. Request a separate decision only when required by authority or scope. List what grew, why a smaller option failed, evidence, owner and rollback trigger. No new tracking state, permanent review committee, running telemetry service or requirement to instrument every helper. Scope growth needs a separate decision. A speedup never licenses weaker correctness, ownership, accessibility or recovery.
 
 ## When an optimization earns its complexity
 

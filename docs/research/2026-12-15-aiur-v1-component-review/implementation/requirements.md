@@ -8,6 +8,7 @@
 - Keep new code in TypeScript or Rust. Supply native artifacts to Node users without Cargo. Compare with direct delegation and native tools. An agent can use a component without the factory or an Executor.
 - An agent opens a Request. A user or authorized Executor responds with a Command. Keep the original names solely for historical evidence.
 - Use a future V1 branch for implementation. This work creates linked, parked tickets. Leave runtime, backlog, live queue and production alone. No paid trials.
+- Carry simplicity and regression learning into [future features](integration/learning/FEATURES.md). Preserve engineering judgment and keep unrelated work moving when a decision is blocked.
 - Reduce lifecycle states, repeated work and shared edits. Stop at the lightest working path. Require a measured improvement to justify optimization.
 
 ## Proposed defaults

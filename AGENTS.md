@@ -21,7 +21,7 @@ Executors use [`aiur-run`](.claude/skills/aiur-run/SKILL.md) to operate a run an
 [`aiur-init`](.claude/skills/aiur-init/SKILL.md) handles first-time setup.
 [`aiur-agent`](.claude/skills/aiur-agent/SKILL.md) guides workers inside a run.
 For a request to change how the factory works, use [`aiur-improve`](.claude/skills/aiur-improve/SKILL.md)
-once before choosing a design. Skip this review for ordinary product work.
+once before choosing a design. For ordinary Aiur features use [reuse before invention](CONTRIBUTING.md#reuse-before-invention) in normal review.
 
 If you are evaluating Aiur rather than working in it, read the operating modes before
 forming a verdict; the feature list does not imply them.

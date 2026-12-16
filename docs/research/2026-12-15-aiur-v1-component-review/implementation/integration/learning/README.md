@@ -8,6 +8,8 @@ Make each important correction leave a small example that will fail if the mista
 
 **What runs today** is a check of the research directory, a ticket coverage check and the offline experiments below. All descriptions of V1 collection, replay at implementation time, proposals and follow-up are requirements for future work. No worker monitors conversations or changes its own instructions.
 
+For work outside the original 285 tickets, use [the future feature examples](FEATURES.md). An architectural suggestion by itself never holds a feature. Test the rule itself when it starts causing unnecessary work.
+
 ## Review method
 
 Six independent passes covered thirteen components each. For each ticket we examined the original acceptance and later review, then picked one consequential future change per component. We asked who notices, which existing evidence could distinguish a regression from an expected outcome and when to stop. The selected case is a sample, not a certification of every future behavior.
