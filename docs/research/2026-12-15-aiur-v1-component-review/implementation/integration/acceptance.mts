@@ -1,14 +1,17 @@
 // Render the dated addition to a filed issue. No tracker writes.
 import assert from 'node:assert/strict'
 import {byTicket,repo} from './model.mts'
-export const revision='0d6af619227bd8b5ed8d431a585abd48656e7936'
-const base=repo+'/blob/'+revision+'/docs/research/2026-12-15-aiur-v1-component-review/implementation/integration/'
+const first='0d6af619227bd8b5ed8d431a585abd48656e7936'
+export const revision='637080fbe2af28cf8e1e4cfc10710d01adc0b2ae'
+const queueUpdate=new Set(['03-C','06-A','10-C','11-A','11-B','11-D','34-B'].map(s=>'V1-'+s))
 
 export function reviewed(id:string,original:string){
   const row=byTicket.get(id)
   if(!row.affected)return original
   const history=row.direct.length+row.indirect.length
   const proof=history?'Check only this slice of the linked cases. Simulate peers.':'Keep peer checks local.'
+  const pinned=queueUpdate.has(id)?revision:first
+  const base=repo+'/blob/'+pinned+'/docs/research/2026-12-15-aiur-v1-component-review/implementation/integration/'
   const anchor='[Boundary check'+(history?' and '+history+' case'+(history===1?'':'s'):'')+']('+base+row.path+')'
   const updated=original
     .replace('No sibling features, speculative abstractions, incidental dependencies, services or extra states. Stop after the example passes.',
