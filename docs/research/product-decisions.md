@@ -23,6 +23,14 @@ tickets that carry it out.
 
 ## 2026-12-16
 
+### Let each project steer its own agents
+
+Factory operators need to adjust product taste and review habits in the
+project without changing Aiur. An application embedding Aiur can supply
+its own domain context and criteria for quality. Keep preferences separate
+from permissions and enforced settings. The [design alternatives](2026-12-15-aiur-v1-component-review/implementation/integration/STEERING.md)
+are proposals for #9062, #9137, #9220 and #9342.
+
 ### Ask without stopping delivery
 
 Prefer an authorized reversible default for small decisions. Omit needless

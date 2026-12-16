@@ -2,6 +2,10 @@
 
 **Current handoff** · [Beyond the launch tickets](implementation/integration/learning/FEATURES.md) · [Keeping decisions current](implementation/integration/learning/README.md) · [Skill hierarchy](implementation/integration/SKILLS.md) · [Updated acceptance and V0 replays](implementation/integration/README.md) · [Implementation research and linked tickets](implementation/README.md) · [Small change rule](implementation/LEAN.md) · [Three ticket states](implementation/STATE.md) · [Shared state across machines](implementation/STORAGE.md)
 
+## Project guidance and embedded use
+
+Read [how to steer one project](implementation/integration/STEERING.md) and [the evidence](implementation/integration/STEERING-EVIDENCE.md). Use the [component map](implementation/integration/steering/README.md) for a specific ticket. [Two host apps](implementation/integration/EMBEDDED.md) show which responsibilities stay with the product.
+
 ## Request decisions
 
 Start with [which choices need to wait](implementation/integration/REQUEST.md) and the [updated skill](implementation/integration/SKILLS.md#aiur-request). Only a required decision can block the affected step. Reuse a correction after delivery. The [tracker receipt](implementation/integration/publication.json) includes the updated visual review conditions.

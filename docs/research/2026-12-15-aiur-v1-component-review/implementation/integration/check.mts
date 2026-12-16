@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import './skills.mts'
 import './learning/review.mts'
+import './steering/review.mts'
 import {gaps} from './learning/coverage.mts'
 import {features,feedback,hasFeedback} from './acceptance.mts'
 import {join} from 'node:path'
@@ -79,6 +80,7 @@ save('README.md',[
   '9. [Choose one skill branch](SKILLS.md) for the current request. Follow a link only when its question remains open. Run `node skills.mts` to check the hierarchy.', '',
   '10. [Revisit a decision](learning/README.md) when its evidence changes. The [second pass](learning/AUDIT.md) identifies which future regressions need a new example. Keep checks at the owning component.', '',
   '11. [Ask without waiting](REQUEST.md) when a safe provisional result can ship. Only the affected decision can hold work. Reuse one correction after merge and tune preferences within a single project area.','',
+  '12. [Let the project guide judgment](STEERING.md). The [component review](steering/README.md) shows which operations can use advice and which remain fixed. Compare [two embedding hosts](EMBEDDED.md) before adding shared abstractions.','',
   '## Follow-up on decisions that can change','',
   'The [follow-up](learning/AUDIT.md) adds one example each to '+gaps.size+' parked issues. Of these, '+(gaps.size-extra)+' already had a supplement and '+extra+' received their first. Across both passes **'+(affected.length+extra)+'** of '+rows.length+' issues have additional acceptance criteria. No prerequisites changed.','',
   'The [future feature examples](learning/FEATURES.md#four-acceptance-examples) cover '+features.size+' existing issues. They test legitimate alternatives alongside real violations. Across all passes **'+supplemented+'** issues have supplements. The original launch scope stays fixed.','',

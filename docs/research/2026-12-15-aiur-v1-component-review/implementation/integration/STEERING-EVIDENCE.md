@@ -1,8 +1,10 @@
 # How far can an owner steer Aiur today?
 
+[Owner workflow](STEERING.md) · [Embedding a product](EMBEDDED.md) · [Request decisions](REQUEST.md)
+
 **Evidence review · 16 December 2026.** Start with a short, owner-approved note beside the work. Link an example or a local skill only when the task needs it. An isolated V0 probe found that mentioning another game in a title could change the answer selected from project files.
 
-Select the project and source revision explicitly. Let an agent interpret taste inside the permitted choices. Keep permissions, review requirements and the [decision to wait](REQUEST.md) distinct.
+Select the project and source revision explicitly. Let an agent interpret taste inside the permitted choices. Keep permissions, review requirements and the decision to wait distinct.
 
 ## What V0 already supplies
 
@@ -15,7 +17,7 @@ Select the project and source revision explicitly. Let an agent interpret taste 
 | [Settled answers][settled] and [tests][settled-tests] | A registered answer can save a repeat question. Re-review can ask again. Sensitive and irreversible choices have separate handling. | A soft preference is weaker than an answer. The daemon skips remote checkout files and can still check ticket or PR comments. See the scope probe below. |
 | [Memory tracker][memory] | A local test tracker can exercise workflow behavior. | It provides no durable preference history. Reuse the host's existing private records for personal feedback. |
 
-In V0, a repo with an existing `art` lane could add this fragment under its [agent settings][agent-settings] and supply `.claude/skills/garden-art/SKILL.md` in the checkout. The optional skill can link one current example. Its presence says nothing about whether an individual worker read it.
+A V0 repo with an existing `art` lane could merge this fragment into [its configuration][agent-settings] and supply `.claude/skills/garden-art/SKILL.md` in the checkout. The optional skill can link one current example. Its presence says nothing about whether an individual worker read it.
 
 ```yaml
 agent:
@@ -39,7 +41,7 @@ Both game folders answer “Which side?” for the same HUD identifier. A Sprint
 
 ### A cold recommendation can disappear on resume
 
-A single synthetic recommended skill produced a **576-byte** cold skill block, a **0-byte** resume pointer and **0** recorded mapped skill bytes. The bytes include generic instructions and the cue. These counts measure individual strings. Total prompt cost, token count and actual model recall remain unmeasured.
+One synthetic recommendation produced a **576-byte** cold skill block, a **0-byte** resume pointer and **0** recorded mapped skill bytes. The cold block includes generic instructions and the cue. These counts measure individual strings. Total prompt cost, token count and actual model recall remain unmeasured.
 
 [Resume][resume] uses [mapped pointers][pointers]. [Delivery tracking][delivered] compares names. Editing the text of an already mapped skill under its original name produced no new inline block. Its pointer still existed. [Dispatch records][records] count mapped bytes and list recommendations separately.
 
@@ -57,6 +59,7 @@ for {game, answer} <- [{"garden", "left"}, {"sprint", "right"}] do
     Jason.encode!([%{id: "hud", question: "Which side?", answer: answer}]))
 end
 
+# Compare the same question with different context.
 read = fn labels, title, host ->
   Aiur.Commands.SettledAnswers.find(%{question: "Which side?"},
     %{labels: labels, title: title}, root, host, decision_files: ["*/decisions.json"])
@@ -66,6 +69,7 @@ nil = read.(["game:sprint"], "Adjust HUD", "remote")
 %{answer: "left"} = read.(["game:sprint"], "Compare with Garden", nil)
 IO.puts("right / no match / left")
 
+# Compare cold and resumed skill blocks.
 alias Aiur.AgentSkills.Preload
 skill = %Preload.Skill{name: "hud", reason: "lane:art", path: ".claude/skills/hud/SKILL.md", description: "HUD taste"}
 p = %Preload{recommended: [skill], max_bytes: 32_768}
@@ -135,25 +139,33 @@ Reject either approach on a wrong-project answer or skipped required review. If 
 [prompt]: ../../../../../src/lib/aiur/prompt_builder.ex#L36-L70
 [prompt-file]: ../../../../../AGENTS.md#layout
 [inherited]: ../../../../../src/lib/aiur/workflow.ex#L247-L267
+
 [inherited-tests]: ../../../../../src/test/aiur/workflow_global_skills_test.exs#L38-L77
 [provenance]: ../../../../../src/lib/aiur/config/provenance.ex#L126-L158
 [registry]: ../../../../../src/lib/aiur/agent_skills/registry.ex#L20-L31
 [recommended]: ../../../../../src/lib/aiur/agent_skills/preload.ex#L327-L353
+
 [gate]: ../../../../../src/lib/aiur/agent_runner/skill_gate.ex#L23-L80
 [settled]: ../../../../../src/lib/aiur/commands/settled_answers.ex#L19-L73
 [settled-tests]: ../../../../../src/test/aiur/commands/settled_answers_test.exs#L28-L70
 [memory]: ../../../../../src/lib/aiur/memory/tracker.ex#L1-L9
+
 [agent-settings]: ../../../../../website/docs-app/reference/configuration-agent.md#agent
 [snapshot]: https://github.com/aiur-team/aiur/tree/be8676b3be01919d599e82492bc8e64ec71921fc
 [scope]: ../../../../../src/lib/aiur/commands/settled_answers/files.ex#L15-L61
+
 [resume]: ../../../../../src/lib/aiur/agent_runner/turn_prompt.ex#L16-L39
 [pointers]: ../../../../../src/lib/aiur/agent_skills/preload/prompt.ex#L33-L56
 [delivered]: ../../../../../src/lib/aiur/agent_skills/delivered.ex#L22-L41
 [records]: ../../../../../src/lib/aiur/agent_skills/preload.ex#L172-L190
+
 [tune]: https://github.com/garrytan/gstack/blob/6bcda130f10340fa84911fddfbcbe4474f95b8df/plan-tune/SKILL.md.tmpl#L35-L46
 [gstack]: https://github.com/garrytan/gstack/blob/6bcda130f10340fa84911fddfbcbe4474f95b8df/bin/gstack-question-preference#L115-L180
+
 [hook]: https://github.com/garrytan/gstack/blob/6bcda130f10340fa84911fddfbcbe4474f95b8df/hosts/claude/hooks/question-preference-hook.ts#L3-L21
 [gtests]: https://github.com/garrytan/gstack/blob/6bcda130f10340fa84911fddfbcbe4474f95b8df/test/gstack-question-preference.test.ts
+
 [symphony]: https://github.com/openai/symphony/blob/be10a1b79df723d6d7612b5651c8522704dafb2e/SPEC.md#L560-L578
 [packs]: https://github.com/gastownhall/gascity/blob/7b8fe12c52201372714904511380f9d423a01ca2/docs/guides/understanding-packs.md#L47-L96
+
 [paperclip]: https://github.com/paperclipai/paperclip/blob/88826b5bbc3239ab92defdacacbc62fbf8f36e8d/server/src/__tests__/agent-instructions-service.test.ts#L109-L184

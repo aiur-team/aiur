@@ -6,7 +6,7 @@
 
 **Recommendation.** Add a place for advice in the work flow. Start with a short section in the project's existing agent instructions or an existing host-owned brief. Introduce no required filename, policy language, shared database, dedicated component or per-ticket model call.
 
-[Current behavior and prior art](STEERING-EVIDENCE.md) · [Embedding Aiur](EMBEDDED.md) · [Two-host probe](steering/HOST-PROBE.md)
+[All 78 boundaries](steering/README.md) · [Current behavior and prior art](STEERING-EVIDENCE.md) · [Embedding Aiur](EMBEDDED.md) · [Two-host probe](steering/HOST-PROBE.md)
 
 ## Four things a person can mean by “always”
 
