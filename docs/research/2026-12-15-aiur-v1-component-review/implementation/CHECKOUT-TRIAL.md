@@ -11,3 +11,26 @@
 - Reject a general optimization claim even if this passes. Serial trials on one host can share noise. Memory, other platforms, changing HEAD during a read, the full checkout and verified delivery remain separate tests. If mean time to delivery is dominated by provider work, spend no engineering effort here.
 
 Apply [the existing review rule](LEAN.md) and its [checker](tools/proof.mts). Keep raw observations and report failures.
+
+## Observed result
+
+[Plan committed before collection](https://github.com/aiur-team/aiur/commit/82c9d40ef7be48237f3adf327749ac61916f1f26) · [Raw pairs](checkout-pairs.json) · [Fixture](tools/checkout-trial.mts)
+
+Linux x64, Git 2.56.1, Node 24.22.3. All 60 pairs returned identical root and revision after both paths refused the unborn HEAD with status 128. Zero samples excluded. No paid calls.
+
+| Checkout read | p50 | p95 | Git processes |
+| --- | ---: | ---: | ---: |
+| Separate | 6.96 ms | 12.33 ms | 2 |
+| Combined | 3.34 ms | 5.93 ms | 1 |
+
+Median of the 60 within-pair percentage reductions was **50.6%**. The combined read exceeded the 20% threshold in 57 pairs (27/30 AB and 30/30 BA). The one-sided binomial tail under the independent-pair model is about 3.13 × 10⁻¹⁴. That calculation is conditional on independence. Machine load could be shared. The result passes this local screen. It gives no estimate of whole-task speedup.
+
+**Decision.** If an existing caller needs both facts, try one Git call and discard all stdout on any failure. Keep root-only reads unchanged. Do not introduce a new helper, cache or daemon for this difference. Test bare repositories, unusual path bytes, platform support and concurrent revision changes before widening scope. This experiment cannot establish a workspace lease or atomic snapshot.
+
+```sh
+node tools/proof.mts checkout-pairs.json
+node tools/checkout-trial.mts > /tmp/checkout-repeat.json
+node tools/proof.mts /tmp/checkout-repeat.json
+```
+
+The first command replays the recorded observations. The next two run and score a new experiment. Preserve a failed repeat. Do not overwrite the original sample.
