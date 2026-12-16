@@ -10,15 +10,19 @@ export default defineConfig({
       ? { executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH }
       : {}
   },
-  webServer: {
+  webServer: [{
     command: 'npm run preview -- --host 127.0.0.1 --port 43127',
     url: 'http://127.0.0.1:43127',
     reuseExistingServer: false
-  },
+  }, {
+    command: 'vite build --config tests/fixture.config.ts && vite preview --config tests/fixture.config.ts --host 127.0.0.1 --port 43128 --strictPort',
+    url: 'http://127.0.0.1:43128/tests/fixtures/install.html',
+    reuseExistingServer: false
+  }],
   projects: [
     {
       name: 'brand',
-      testMatch: ['**/brand.spec.ts', '**/gui-docs.spec.ts'],
+      testMatch: ['**/brand.spec.ts', '**/homepage.spec.ts', '**/gui-docs.spec.ts'],
       use: {
         ...devices['Desktop Chrome']
       }

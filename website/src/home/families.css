@@ -1,0 +1,13 @@
+[data-family]{--family:var(--accent)}
+[data-family=plan]{--family:light-dark(#733fb8,#bfabff)}
+[data-family=run]{--family:light-dark(#145bad,#8bbcff)}
+[data-family=ship]{--family:light-dark(#116c53,#63e5bd)}
+[data-family=usage]{--family:light-dark(#934709,#ffbe76)}
+[data-family=connect]{--family:light-dark(#a82b65,#ffa4cc)}
+[data-family=extend]{--family:light-dark(#00677f,#61d8ee)}
+.family{display:inline-flex;align-items:center;line-height:1.28;font:550 .81rem/1.3 var(--font,inherit);font-family:inherit;font-weight:550;font-size:.81rem;padding:4px 10px;border-radius:100px;color:var(--family);background:color-mix(in srgb,var(--family) 10%,transparent);text-align:left;max-width:100%;overflow-wrap:anywhere}
+
+.meta .family{white-space:normal;line-height:1.3;font-size:.76rem}
+.trialNav{gap:.5em;margin:1em 0;flex-wrap:wrap}
+.trialNav code{font-size:.87rem;overflow-wrap:anywhere}
+@media(min-width:661px){.list .meta{max-width:36%;justify-content:flex-end}}

@@ -1,3 +1,4 @@
+import { installFixture } from './support/install'
 import { test, expect } from '@playwright/test'
 import { seedTheme, settle } from './support/visual'
 
@@ -5,7 +6,7 @@ test.use({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1, isMobil
 
 test('visual selftest detects 2px install-box padding drift', async ({ page }, testInfo) => {
   await seedTheme(page, 'light')
-  await page.goto('/')
+  await page.goto(installFixture)
   await settle(page)
   const box = page.locator('.install-box')
   await expect(box).toBeVisible()

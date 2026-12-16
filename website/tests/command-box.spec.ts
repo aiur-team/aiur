@@ -1,3 +1,4 @@
+import { installFixture } from './support/install'
 import { test, expect } from '@playwright/test'
 import { settle } from './support/visual'
 
@@ -7,11 +8,11 @@ test.beforeEach(async ({ page }) => {
 })
 
 test('command box and canvas keepout follow every selected tab', async ({ page }, testInfo) => {
-  await page.route('http://127.0.0.1:43127/', async (route) => {
+  await page.route(installFixture, async (route) => {
     const response = await route.fetch()
     await route.fulfill({ response, body: (await response.text()).replace('<html', '<html data-field-debug') })
   })
-  await page.goto('/')
+  await page.goto(installFixture)
   await settle(page)
   expect(await page.evaluate(() => matchMedia('(prefers-reduced-motion: reduce)').matches)).toBe(true)
   let promptWidth = 0
@@ -76,7 +77,7 @@ test('command box and canvas keepout follow every selected tab', async ({ page }
 })
 
 test('hero resizing updates the canvas without a window resize', async ({ page }) => {
-  await page.goto('/')
+  await page.goto(installFixture)
   await settle(page)
   const before = await page.locator('#field').evaluate((canvas) => (canvas as HTMLCanvasElement).height)
   await page.locator('.hero').evaluate((hero) => {
@@ -92,7 +93,7 @@ test('browsers without ResizeObserver retain window resize support', async ({ pa
   })
   const errors: string[] = []
   page.on('pageerror', (error) => errors.push(error.message))
-  await page.goto('/')
+  await page.goto(installFixture)
   await settle(page)
   await page.getByRole('tab', { name: 'npm', exact: true }).click()
   await expect(page.locator('#installCmd')).toHaveText('npm i -g aiur-cli')

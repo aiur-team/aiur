@@ -1,4 +1,5 @@
 // One browser contract covers cross-site theme persistence and shared marketing component accessibility.
+import { installFixture } from './support/install'
 import { expect, test } from '@playwright/test'
 
 const themes = ['light', 'dark'] as const
@@ -185,7 +186,7 @@ async function renderedColors(locator: import('@playwright/test').Locator): Prom
 test('marketing features use the shared 720px breakpoint', async ({ page }, testInfo) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.setViewportSize({ width: 700, height: 900 })
-  await page.goto('/')
+  await page.goto(installFixture)
   await page.evaluate(() => document.fonts.ready)
   const grid = page.locator('.aiur-features')
   await grid.scrollIntoViewIfNeeded()
@@ -204,7 +205,7 @@ test('marketing features use the shared 720px breakpoint', async ({ page }, test
 
 test('shared command tabs support keyboard selection and announce copies', async ({ page }) => {
   await page.context().grantPermissions(['clipboard-read', 'clipboard-write'])
-  await page.goto('/')
+  await page.goto(installFixture)
   const prompt = page.getByRole('tab', { name: 'Prompt', exact: true })
   const npm = page.getByRole('tab', { name: 'npm', exact: true })
   await prompt.focus()
@@ -227,7 +228,7 @@ test('shared command tabs support keyboard selection and announce copies', async
 
 test('light marketing scroll cue meets text contrast', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('aiur-theme', 'light'))
-  await page.goto('/')
+  await page.goto(installFixture)
   expect(contrastRatio(...await renderedColors(page.locator('.aiur-scrollcue')))).toBeGreaterThanOrEqual(4.5)
 })
 

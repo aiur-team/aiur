@@ -1,0 +1,38 @@
+.settingLine,.settingDetail>div,.settingDetail ul{display:flex;align-items:center}
+.settingLine{gap:6px;color:var(--muted);line-height:1.3;font-size:.815rem;min-width:0;margin-top:6px}
+.settingLine svg,.settingDetail svg{flex:none;color:var(--family,var(--accent))}
+.settingNames{overflow-wrap:anywhere}
+.settingBrief{display:none}
+.settingDetail{display:grid;grid-template-columns:max-content 1fr;align-items:center;gap:6px 16px;margin:15px 0 22px;font-size:.95rem;line-height:1.48}
+.settingDetail>div{gap:7px}
+.settingDetail b{font-weight:600}
+.settingDetail ul{list-style:none;flex-wrap:wrap;gap:2px 15px;padding:0;margin:0}
+.settingDetail li{display:flex;gap:6px;align-items:center;padding:0;margin:0;font-size:.91rem}
+.settingDetail li:before{content:"";width:5px;height:5px;border-radius:50%;background:var(--family,var(--accent));flex:none}
+.settingDetail p,.sheet .settingDetail p{grid-column:1/-1;color:var(--muted);font-size:.96rem;margin:0;line-height:1.5}
+#about .flow{margin-bottom:18px}
+#about .settingDetail{border-bottom:1px solid var(--line);padding-bottom:18px}
+.sheet .settingDetail{margin-block:16px 19px}
+#results .settingLine{grid-column:2}
+#results[data-view=grid][data-scope=featured] .settingLine{margin-top:auto;padding-top:2px}
+#results[data-view=list] .unitTop svg{grid-row:1/5}
+#results[data-view=list] .settingLine{margin-top:1px}
+#results.dense[data-view=grid] .settingLine{margin-top:1px;font-size:.78rem}
+@media(max-width:1080px){#results[data-view=grid]:not([data-scope=featured]) .settingLine{grid-column:1/-1}}
+@media(max-width:720px){
+ .settingDetail{grid-template-columns:1fr;gap:5px}
+ .settingDetail ul{gap:2px 12px}
+ #results[data-view=grid] .settingNames{display:none}
+ #results[data-view=grid] .settingLine{margin-top:auto;font-size:.73rem;max-width:100%;gap:4px}
+ #results[data-view=grid] .settingLine svg{width:13px;height:13px}
+ #results[data-view=grid] .settingBrief{display:inline;text-wrap:balance;line-height:1.2}
+}
+@media(max-width:595px){
+ #results[data-view=list] .settingLine{grid-column:1/-1}
+ #results[data-view=list] .unitTop svg{grid-row:1}
+}
+
+@media(min-width:661px){
+ .cards.grid .summary:has(.settingLine){display:flex;flex:1;flex-direction:column}
+ .cards.grid .settingLine{margin-top:auto;padding-top:8px}
+}
