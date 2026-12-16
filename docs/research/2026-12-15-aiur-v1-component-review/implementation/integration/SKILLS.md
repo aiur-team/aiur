@@ -38,6 +38,8 @@ Other historical terms are search hints only. Return matching choices or no matc
 
 ## Verify this design
 
+Keep a corrected decision and its opposite with the owning guide. After a change, replay callers that still use it, even when their own files are untouched. See [what a valid link can miss](learning/README.md#the-wrong-guide-can-still-pass).
+
 - [Directory index](reviews/40-52.md#v1-42-a) and [routing](reviews/40-52.md#v1-42-b) cover ambiguity, absent siblings and direct entry. [Manifest](reviews/40-52.md#v1-41-a) covers matching and incompatible pins. [Runner](reviews/01-13.md#v1-01-b) covers two roles and stale session receipts.
 - Replay an obvious failure, a wrong-head check and an unrelated edit with direct delegation, a single guide and selective links. Count correct stops, missed rules, extra reads, bytes, tokens and time to a verified answer. Reject a branch that changes no decision or increases cost without improving correctness. [Historical controls](history/structure.md#size-10).
 - Run `node skills.mts` here with Node 24. The check compares the plan and catalog, validates ownership and links, injects invalid routes and checks the generated directory. It cannot detect every semantic contradiction or prove runtime behavior. Review a conflicting example when changing guidance.

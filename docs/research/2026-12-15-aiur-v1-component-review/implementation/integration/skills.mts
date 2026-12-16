@@ -114,6 +114,11 @@ function selectedRules(...path: string[]) {
 assert.deepEqual(selectedRules('BO-34'), ['revision'])
 assert.deepEqual(selectedRules('BO-11','BO-34','BO-10'), ['revision'])
 assert.deepEqual(selectedRules('BO-08','delta','decisions'), ['intent'])
+// Quota loss and stale data are different questions, even if both targets resolve.
+const dashboard = new Map(index.get('BO-48')!.when)
+assert.equal(dashboard.get('Navigation coincides with GitHub quota loss'), 'BO-02')
+assert.equal(dashboard.get('The data appears stale'), 'BO-32')
+assert.deepEqual(selectedRules('BO-48','BO-02','BO-17'), ['observation','ticket-id'])
 assert.throws(()=>selectedRules('BO-34','BO-11'), /Unrelated guide/)
 assert.deepEqual(index.get('BO-23')?.when ?? [], [])
 

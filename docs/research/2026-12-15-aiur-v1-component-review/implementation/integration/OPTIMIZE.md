@@ -24,6 +24,8 @@ The design review selects an approach. The V1 checkpoint identifies recurring lo
 
 ## Where the judgement lives
 
+A successful run can still hide a wrong turn, an unnecessary wrapper or repeated human rescue. At an existing review, [check what could invalidate the decision](learning/README.md#when-to-reopen-a-decision). Reuse the same digest and owner.
+
 [The original handoff](../../../2026-12-03-aiur-retrospective/execution-handoff.md#L63-L71) describes hourly reports that never established whether a problem got better. V0 already separates [observation](../../../../../.claude/skills/aiur-monitor/SKILL.md#feed-the-hourly-meta-analysis), [analysis](../../../../../src/priv/optimizer/analyze.mts#L56-L93) and [human approval](../../../../../src/lib/aiur/optimizer/approvals.ex#L22-L62). Preserve its [restart and follow-up cases](../../../../../src/test/aiur/optimizer_test.exs#L6-L103). Drop fixed percentage predictions and report-specific question keys. Another report on the same problem does not justify another interruption.
 
 1. **Measure mechanically.** In a monitored project, [Analytics](../components/BO-33.md) consumes the existing authorized observations as work changes. At the configured checkpoint, [Triggers](../components/BO-18.md) coalesce events and timer retries by project, subject and window. Use the native host, even when the original session is gone. Single-component users can supply a saved result. No listener installation, dashboard refresh or always-on Executor is required.

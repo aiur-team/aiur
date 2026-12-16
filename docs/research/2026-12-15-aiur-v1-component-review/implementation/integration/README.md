@@ -20,9 +20,11 @@ Start with the assigned issue. Use one test in its own scope and fake the missin
 
 9. [Choose one skill branch](SKILLS.md) for the current request. Follow a link only when its question remains open. Run `node skills.mts` to check the hierarchy.
 
-## What changed
+10. [Revisit a decision](learning/README.md) when its evidence changes. The [second pass](learning/AUDIT.md) identifies which future regressions need a new example. Keep checks at the owning component.
 
-All 285 packets across 78 components received a peer review. **125** need an additional assertion. **201** have a direct or indirect historical case. The groups overlap. Their union is **222** issues across 77 components. The other 63 keep the original acceptance and have a documented boundary check. No empty case list is proof that a component is risk-free.
+## Original peer review
+
+All 285 packets across 78 components received a peer review. **125** need an additional assertion. **201** have a direct or indirect historical case. The groups overlap. Their union is **222** issues across 77 components. The other 63 had no change in that pass and have a documented boundary check. No empty case list is proof that a component is risk-free.
 
 | Review | Tickets | Added checks | With historical cases | Either |
 | --- | ---: | ---: | ---: | ---: |

@@ -23,6 +23,15 @@ tickets that carry it out.
 
 ## 2026-12-16
 
+### Revisit decisions when their evidence changes
+
+Build the habit of finding and testing improvements into normal work.
+The factory must be able to discover repeated corrections and revisit old
+assumptions without waiting for the operator to repeat the design review.
+Keep skills hierarchical as they change. Preserve simplicity and require
+measured gains for optimization. See the [ticket review](2026-12-15-aiur-v1-component-review/implementation/integration/learning/README.md)
+and #9132, #9187, #9220, #9271 and #9294.
+
 ### Follow only relevant skill branches
 
 Give each instruction one owner. Let an agent start at the action it knows
