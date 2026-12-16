@@ -73,7 +73,7 @@
 }
 .layouts span + span { background-size: 70% 4px, 75% 9px; border-color: var(--accent); }
 .theme-sample { font-size: 13px; }
-.theme-sample.Editor { background: var(--aiur-color-surface); }
+.theme-sample :is(b, small) { color: inherit; }
 .palette i { width: 24px; height: 24px; border-radius: 50%; background: currentColor; }
 .palette i:nth-child(2) { background: var(--aiur-color-fill); }
 .palette i:nth-child(3) { background: var(--aiur-color-good); }

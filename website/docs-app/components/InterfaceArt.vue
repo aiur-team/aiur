@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tokens } from 'aiur-style/tokens'
 import { glyph } from '../../src/home/glyphs.js'
 
 // Fixed examples only. No live status, remote assets or enabled controls.
@@ -19,6 +20,11 @@ const surfaces: Record<string, [string, string, string]> = {
   'BO-71': ['watch-face', 'Mirrored alert', 'Locked'],
   'BO-75': ['microphone', 'Voice conversation', 'Turn 4'],
   'BO-76': ['squares-deck', 'Stream Deck', 'Shop · Web']
+}
+
+const samples = {
+  Dashboard: { background: tokens.dark['color.bg'], color: tokens.dark['color.fg'] },
+  Editor: { background: tokens.light['color.surface'], color: tokens.light['color.fg'] }
 }
 
 const lanes = [
@@ -77,7 +83,7 @@ const wave = [5, 9, 6, 23, 38, 12, 23, 16, 34, 20, 10, 8, 6, 12, 26, 35, 14, 28,
       </div>
 
       <div v-else-if="id === 'BO-47'" class="pair">
-        <div v-for="theme in ['Dashboard', 'Editor']" :key="theme" :class="['theme-sample', theme]">
+        <div v-for="(colors, theme) in samples" :key="theme" class="theme-sample" :style="colors">
           <small>{{ theme }}</small><b>Discard draft?</b>
           <div class="palette" aria-hidden="true"><i></i><i></i><i></i></div>
           Esc keeps your changes
