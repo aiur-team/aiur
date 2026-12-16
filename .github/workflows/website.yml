@@ -125,6 +125,7 @@ jobs:
         run: |
           plan=docs/research/2026-12-15-aiur-v1-component-review/implementation
           bun "$plan/tools/pack.mts"
+          bun "$plan/tools/receipt.mts"
           bun "$plan/tools/scope.mts" --test
           bun "$plan/tools/proof.mts" --test
       - name: Test components loader

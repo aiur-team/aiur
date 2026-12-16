@@ -93,6 +93,14 @@ Determinism runs from 1 (skill only) through 2 (skill-led), 3 (shared), 4 (code-
 | [BO-77 · Component Tests](components/BO-77.md) | 4 · TypeScript | Partial / Partial | [#9340](https://github.com/aiur-team/aiur/issues/9340) [#9341](https://github.com/aiur-team/aiur/issues/9341) [#9342](https://github.com/aiur-team/aiur/issues/9342) [#9343](https://github.com/aiur-team/aiur/issues/9343) |
 | [BO-78 · Executor](components/BO-78.md) | 2 · Skill | Partial / Not built | [#9344](https://github.com/aiur-team/aiur/issues/9344) [#9345](https://github.com/aiur-team/aiur/issues/9345) [#9346](https://github.com/aiur-team/aiur/issues/9346) |
 
+## Filing and verification
+
+The [GitHub filing snapshot](tracker.json) binds the [reviewed packets](https://github.com/aiur-team/aiur/tree/8896816273ef8c9b016bc11a3ba8d80a8e1c9640/docs/research/2026-12-15-aiur-v1-component-review/implementation/tickets) to real issue numbers. Relative links were expanded to that revision. On 16 December 2026 a read-only comparison matched 285 open, unassigned, parked issues with six labels each and all 383 native prerequisites. This preserves research-only scope. There was no daemon receipt, live Aiur collection registration or queue change. See [intake limitations](decisions.md#intake-and-exceptions).
+
+Run `node tools/receipt.mts` to check the frozen scope locally, or add `--live` to compare current GitHub titles, bodies, labels, assignments, state and exact blocker sets through authenticated read-only GitHub CLI queries. A later legitimate ticket edit will register as drift. Treat GitHub as current and investigate the difference. Never overwrite newer work from the snapshot.
+
+[The paired checkout trial](CHECKOUT-TRIAL.md) shows how to evaluate a proposed optimization. The review has a [browser test](tools/test-view.mjs) using the existing website Playwright installation. Run `node tools/test-view.mjs ../../../..` from this directory with Chromium installed.
+
 ## Reproduce the pack
 
 Run with Node 24 in this directory. No installation needed. Use `node tools/proof.mts --test` for the optimization review controls and `node tools/pack.mts` to check the generated files. Set `V1_SNAPSHOTS` to a directory of Git repositories named by the final segment of each [upstream pin](../studies/shell/pins.json) for offline path and line verification. Run `node tools/pack.mts --write` to refresh views from the [sources](sources/), [audit](../audit/), [baseline](../plan.json) and optional tracker receipt. Preserve filed packets by revision. The [typed graph](graph.json) is derived. Open review.html in a local checkout to use search and the critical path.

@@ -32,3 +32,12 @@ The current [audit](audit/README.md) tests those leads against the checkout. A r
 [Comparison data](../../../website/src/home/compare.js) supplies 13 feature rows across Aiur, gstack, Symphony and Gas Town. The [pinned projects](../../../website/src/home/factories.js) have 52 linked cells. Gas City and Beads are design references. The [current popularity review](BENCHMARK.md#selection-and-popularity) describes selection bias. The table compares documented behavior and establishes no winner.
 
 The [trial](BENCHMARK.md) includes two small builds from identical specifications, the three peers, direct delegation and Aiur. Each assignment starts from a clean kit. Thirty assignments cover three repetitions. The [original worksheet](trial.json) stays blank. [BO-14](benchmark/BO-14/SPEC.md) and [BO-20](benchmark/BO-20/SPEC.md) have public and held-out checks. Count all arms, cache usage, failures, interventions and total costs. The offline checks exercise the harness. Running the factories and measuring any advantage require a qualifying build and explicit spend approval.
+
+## Implementation guidance and filing
+
+The [component directory](implementation/README.md) maps 78 reviews to 285 separate outcomes. Each decision records the code boundary, language, migration risk, prior art and evidence that could remove the proposed implementation. Twenty-three V1 planning labels identify product groups and technical workstreams. They add no dispatch states.
+
+- [Prior work](implementation/OVERLAP.md) identifies 16 overlap groups. [Licenses](implementation/LICENSES.md) covers 95 references. No upstream code import is proposed.
+- [Lifecycle](implementation/STATE.md) proposes Open, Active and Done. [Storage](implementation/STORAGE.md) starts with recoverable local records, a single shared authority for contested operations and no unconditional database dependency.
+- [Performance and scope](implementation/LEAN.md) requires one caller, the simplest correct baseline and measured gains. [The checkout comparison](implementation/CHECKOUT-TRIAL.md) records the advance threshold and all local measurements. It leaves whole-task delivery unmeasured.
+- [The filing snapshot](implementation/tracker.json) separates GitHub issue numbers and prerequisites from live queue membership. [Build order](implementation/decisions.md) identifies the first supervised self-hosting point. The original component review and its example tickets remain historical.

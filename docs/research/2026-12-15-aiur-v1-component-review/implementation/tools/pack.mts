@@ -221,6 +221,8 @@ ${waves.map((rows,i)=>`| ${i+1} | ${rows.length} | ${asRange(rows)} |`).join('\n
 
 One longest chain by edge count is ${graph.critical_path.map(id=>link(id,'tickets/')).join(' → ')}. It ends in the **full coverage report**. An optional watch, a phone or another late consumer never blocks a narrower pilot. Every terminal proof reports the scope actually verified.
 
+The graph, receipt and offline review keep one row per ticket to simplify diffs. Each generator keeps the corresponding template together. These planning files are never installed by a component.
+
 ## Capacity sensitivity
 
 | Workers | Illustrative completion units |
@@ -254,6 +256,14 @@ Determinism runs from 1 (skill only) through 2 (skill-led), 3 (shared), 4 (code-
 | Component and evidence | Level and approach | Existing / standalone | Tickets |
 | --- | --- | --- | --- |
 ${rows.join('\n')}
+
+## Filing and verification
+
+The [GitHub filing snapshot](tracker.json) binds the [reviewed packets](https://github.com/aiur-team/aiur/tree/8896816273ef8c9b016bc11a3ba8d80a8e1c9640/docs/research/2026-12-15-aiur-v1-component-review/implementation/tickets) to real issue numbers. Relative links were expanded to that revision. On 16 December 2026 a read-only comparison matched 285 open, unassigned, parked issues with six labels each and all 383 native prerequisites. This preserves research-only scope. There was no daemon receipt, live Aiur collection registration or queue change. See [intake limitations](decisions.md#intake-and-exceptions).
+
+Run ${code('node tools/receipt.mts')} to check the frozen scope locally, or add ${code('--live')} to compare current GitHub titles, bodies, labels, assignments, state and exact blocker sets through authenticated read-only GitHub CLI queries. A later legitimate ticket edit will register as drift. Treat GitHub as current and investigate the difference. Never overwrite newer work from the snapshot.
+
+[The paired checkout trial](CHECKOUT-TRIAL.md) shows how to evaluate a proposed optimization. The review has a [browser test](tools/test-view.mjs) using the existing website Playwright installation. Run ${code('node tools/test-view.mjs ../../../..')} from this directory with Chromium installed.
 
 ## Reproduce the pack
 

@@ -20,6 +20,8 @@
 
 One longest chain by edge count is [V1-01-A](tickets/V1-01-A.md) → [V1-01-B](tickets/V1-01-B.md) → [V1-01-D](tickets/V1-01-D.md) → [V1-37-D](tickets/V1-37-D.md) → [V1-38-D](tickets/V1-38-D.md) → [V1-68-D](tickets/V1-68-D.md) → [V1-70-C](tickets/V1-70-C.md) → [V1-71-C](tickets/V1-71-C.md) → [V1-77-D](tickets/V1-77-D.md). It ends in the **full coverage report**. An optional watch, a phone or another late consumer never blocks a narrower pilot. Every terminal proof reports the scope actually verified.
 
+The graph, receipt and offline review keep one row per ticket to simplify diffs. Each generator keeps the corresponding template together. These planning files are never installed by a component.
+
 ## Capacity sensitivity
 
 | Workers | Illustrative completion units |

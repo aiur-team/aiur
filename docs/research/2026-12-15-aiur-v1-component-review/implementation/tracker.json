@@ -1,7 +1,7 @@
 {
   "source_commit": "8896816273ef8c9b016bc11a3ba8d80a8e1c9640",
   "repository": "aiur-team/aiur",
-  "verified_edges": 0,
+  "verified_edges": 383,
   "issues": {
     "V1-01-A": 9061,
     "V1-01-B": 9062,
@@ -288,5 +288,6 @@
     "V1-78-A": 9344,
     "V1-78-B": 9345,
     "V1-78-C": 9346
-  }
+  },
+  "sha256": "58033eaea9f521fe12af8918683ea6d8987716c4bc701f5e605b95d92f7efc59"
 }
