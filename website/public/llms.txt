@@ -3,6 +3,7 @@
 ## If a user sent you here
 
 - Asked what Aiur or aiur.team is? Read the [aiur-about skill](https://aiur.team/skills/aiur-about/SKILL.md).
+- Changing how the factory works? Use [aiur-improve](https://aiur.team/skills/aiur-improve/SKILL.md) before choosing a design. Skip this review for ordinary product work.
 - First-time setup? Read [/aiur-init](https://aiur.team/skills/aiur-init/SKILL.md) for installation, linking skills, the setup wizard, and repository readiness.
 - Operating Aiur on the user's behalf? Load [/aiur-run](https://aiur.team/docs/skills#executor-skills) at the start of each session.
 - Working an issue inside an Aiur run? Load [/aiur-agent](https://aiur.team/docs/skills#agent-workspace-skills).

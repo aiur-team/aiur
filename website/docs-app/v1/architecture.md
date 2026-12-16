@@ -98,6 +98,8 @@ If both halves pass, report a possible interaction. If the base fails or the run
 
 ## From Analytics to a Request
 
+For a direct suggestion or a recurring bottleneck, use [aiur-improve](/skills#designing-a-factory-improvement) once to choose the smallest design. For example, an agent can judge whether queue delays warrant an experiment. Code counts attempts and GitHub enforces merge order. The design may need no new setting.
+
 **Proposed V1 workflow.** When monitoring is enabled, [Analytics](/components/group-delivery) measures delivery from the original request through verification. The [improvement checkpoint](/components/group-workflow) reviews changed evidence even if the original agent session has ended. A quiet window needs no agent call.
 
 1. **Find the delay.** For a slow merge, separate review, waiting to enter the queue, job scheduling and failed builds. Count retries once and keep unfinished work visible. A higher merge count can reflect work started under the previous settings.

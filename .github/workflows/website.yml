@@ -14,6 +14,7 @@ on:
       - "website/**"
       - "docs/research/2026-12-15-aiur-v1-component-review/**"
       - ".claude/skills/aiur-about/**"
+      - ".claude/skills/aiur-improve/**"
       - ".claude/skills/aiur-init/**"
       - "packages/aiur-style/**"
       - "components.json"
@@ -34,6 +35,7 @@ on:
       - "website/**"
       - "docs/research/2026-12-15-aiur-v1-component-review/**"
       - ".claude/skills/aiur-about/**"
+      - ".claude/skills/aiur-improve/**"
       - ".claude/skills/aiur-init/**"
       - "packages/aiur-style/**"
       - "components.json"
@@ -101,7 +103,7 @@ jobs:
         run: npm run build
       - name: Verify public skills match their sources
         run: |
-          for skill in aiur-about aiur-init; do
+          for skill in aiur-about aiur-improve aiur-init; do
             cmp "../.claude/skills/$skill/SKILL.md" "dist/skills/$skill/SKILL.md" || exit 1
             grep -Fq "https://aiur.team/skills/$skill/SKILL.md" dist/llms.txt || exit 1
           done

@@ -4,6 +4,24 @@
 
 [Five ticket checks](#ticket-checks) · [Merge queue study](QUEUE.md) · [Offline recount](#when-optimize-must-stay-quiet) · [Public walkthrough](../../../../../website/docs-app/v1/architecture.md#from-analytics-to-a-request)
 
+## Start with a factory request
+
+Use the [aiur-improve skill](../../../../../.claude/skills/aiur-improve/SKILL.md) once for a proposed change to how the factory works. It is available in this checkout. A user can bring an idea directly, before any metrics exist. A retrospective can bring a recurring problem. Both use the same design questions. A routine task, status check or incident response skips this step.
+
+**The skill itself is level 1.** It uses existing evidence and returns advice. It has no settings, new runtime, installer dependency, ticket state or per-event model call. Use the existing [determinism scale](../../DESIGN.md#what-would-justify-a-component) separately for the operations under review. Record the result in the existing answer or plan. Reuse it in [discovery](reviews/40-52.md#v1-42-b) and [Optimize](reviews/53-65.md#v1-62-a). Revisit the decision when the evidence, constraints or native capabilities change.
+
+| Input | Smallest decision | Check |
+| --- | --- | --- |
+| Refresh GitHub on every dashboard open | Keep the shared collector. Explain freshness in the guide (1) and enforce shared quotas independently of the viewer (5). No new key. | [Compare one viewer with fifty](BUDGET.md). Check both upstream cost and whether the observed age meets the user's need. |
+| Raise concurrency because landings rose | Judge whether a trial is warranted (1). Compute exposure and unfinished attempts mechanically (5). Keep the current value on the [October evidence](#when-optimize-must-stay-quiet). | A later sample must include work that actually used the candidate. Count total time before and after admission. |
+| Rename a pricing page label in an application | Skip the skill. | No factory review, new setting or extra work item. |
+
+These were desk checks with an agent reading the Markdown. They test interpretation only. Track actual files and context loaded in [the discovery test](history/structure.md#size-10). Compare decisions against direct review before claiming time or token savings.
+
+**Configuration example, hypothetical.** If a reviewed host permits one to four local workers and currently defaults to four, preview three for one run on that host only. Use the existing owner's override. Show the winning source and confirmed revision. Respect a tighter policy ceiling. Let the override expire without overwriting a later edit. No additional optimizer setting is needed.
+
+The design review selects an approach. The V1 checkpoint identifies recurring losses and follows up. Optimize evaluates one candidate against measured evidence. Keep one proposal across these steps. A request to discuss a change does not need an approval question just to produce a design.
+
 ## Where the judgement lives
 
 [The original handoff](../../../2026-12-03-aiur-retrospective/execution-handoff.md#L63-L71) describes hourly reports that never established whether a problem got better. V0 already separates [observation](../../../../../.claude/skills/aiur-monitor/SKILL.md#feed-the-hourly-meta-analysis), [analysis](../../../../../src/priv/optimizer/analyze.mts#L56-L93) and [human approval](../../../../../src/lib/aiur/optimizer/approvals.ex#L22-L62). Preserve its [restart and follow-up cases](../../../../../src/test/aiur/optimizer_test.exs#L6-L103). Drop fixed percentage predictions and report-specific question keys. Another report on the same problem does not justify another interruption.

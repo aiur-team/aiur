@@ -227,11 +227,23 @@ agent:
       4: [ce-brainstorm, ce-plan, ce-work, ce-code-review]
 ```
 
+## Designing a factory improvement
+
+Use [aiur-improve](https://aiur.team/skills/aiur-improve/SKILL.md) when proposing a change to the factory itself. In a checkout, open `.claude/skills/aiur-improve/SKILL.md` or ask your agent to use `aiur-improve`. It works from a plain request, with no running factory, tracker or Analytics report.
+
+> Use aiur-improve to decide whether opening the dashboard should refresh every pull request. Several people watch the same repository and share one GitHub budget.
+
+The skill starts with the existing collector and a freshness target. If the shared snapshot meets that target, show its age and reuse it. If it falls short, compare one bounded refresh by the collector with the current policy. Check that fifty viewers cost no more upstream calls than one.
+
+The agent explains [where judgment belongs](/v1/architecture#skills-and-agent-discovery), who owns the guarantee, whether a setting is necessary and which test would change the recommendation. No settings or installs change during this review.
+
+Reuse the decision in a plan or an [improvement review](/v1/architecture#from-analytics-to-a-request). The skill stays out of the default ticket instructions. Use `aiur-monitor` for live status and `aiur-debug` to investigate an individual failure.
+
 ## Executor skills
 
 These stay with the Executor and are not copied into ticket workspaces.
 
-The site serves the canonical `aiur-about` and `aiur-init` skill sources. Update
+The site serves the canonical `aiur-about`, `aiur-improve` and `aiur-init` skill sources. Update
 `aiur-about` when the component manifest, CLI groups or dashboard routes change.
 Run `bun scripts/check-aiur-about.ts` from the repository root to check coverage.
 

@@ -23,6 +23,15 @@ tickets that carry it out.
 
 ## 2026-12-16
 
+### Review factory changes before adding machinery
+
+Use [aiur-improve](../../.claude/skills/aiur-improve/SKILL.md) for direct
+factory requests and measured improvement proposals. Choose the balance of
+judgment and code for each operation. Justify new settings and overhead
+against the smallest existing path. Carry the decision into planning once.
+Use #9220 for discovery and #9292 for the Optimize handoff. Keep ordinary
+product work free of this review.
+
 ### Turn measured bottlenecks into decisions
 
 Use [Analytics and Optimize](2026-12-15-aiur-v1-component-review/implementation/integration/OPTIMIZE.md)

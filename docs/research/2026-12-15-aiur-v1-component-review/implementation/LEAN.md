@@ -4,6 +4,8 @@
 
 ## Before writing code
 
+For changes to the factory, reuse the [aiur-improve](../../../../.claude/skills/aiur-improve/SKILL.md) decision from intake. [Worked decisions](integration/OPTIMIZE.md#start-with-a-factory-request) show when a guide is enough and which guarantees need code. Skip a repeat review on each ticket.
+
 1. Name the one caller, input, expected result and failure case. Try the native command or an existing function in a clean workspace. Save that reproduction. For a new capability without a baseline, implement the simplest correct reference first.
 2. Reserve only the issue's exact paths and a colocated test. No concurrent edits to a manifest, lockfile, barrel, schema, registry or public command. When a shared edit is essential, stop, use its one owner and re-level the graph. Prefer deletion or an adapter over a second writer.
 3. Write down the performance budget **before** timing. Use the caller's actual latency or resource limit where one exists. Otherwise keep the current envelope, measure the first useful version and use it as the next baseline. New work must specify the waiting time the user can tolerate. No universal millisecond target across a parser, a network call and a model run.

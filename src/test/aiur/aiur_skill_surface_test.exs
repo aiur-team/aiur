@@ -18,7 +18,7 @@ defmodule Aiur.AiurSkillSurfaceTest do
     stub-then-fetch.md
     dictated-input.md
   )
-  @codex_exposed_aiur_skills ~w(aiur-about aiur-agent aiur-build aiur-command aiur-debug aiur-experiment aiur-init aiur-monitor aiur-run design-import land)
+  @codex_exposed_aiur_skills ~w(aiur-about aiur-agent aiur-build aiur-command aiur-debug aiur-experiment aiur-improve aiur-init aiur-monitor aiur-run design-import land)
   # Executor-only skills are not installed into issue workers or exposed to Codex.
   @claude_executor_only_skills ~w(aiur-handoff aiur-meta aiur-newsletter release)
 
@@ -30,7 +30,7 @@ defmodule Aiur.AiurSkillSurfaceTest do
 
   test "Codex backend surface: every Codex-exposed Aiur skill uses canonical Claude source" do
     for skill <- @codex_exposed_aiur_skills do
-      if skill in ~w(aiur-debug aiur-experiment) do
+      if skill in ~w(aiur-debug aiur-experiment aiur-improve) do
         assert_codex_skill_is_tracked_symlink(skill)
       else
         assert_codex_skill_symlink_resolves_to_claude(skill)
@@ -45,6 +45,7 @@ defmodule Aiur.AiurSkillSurfaceTest do
     issue_worker = Aiur.AgentSkills.issue_worker_skills()
     compound_engineering = Aiur.AgentSkills.compound_engineering_skills()
     aiur_issue_worker = issue_worker -- compound_engineering
+    refute "aiur-improve" in issue_worker
 
     assert aiur_issue_worker -- @codex_exposed_aiur_skills == [],
            "Aiur-authored issue-worker skills must be a subset of @codex_exposed_aiur_skills"
