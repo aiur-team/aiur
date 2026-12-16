@@ -30,6 +30,22 @@ test('rejects corrupt evidence, mappings, dependencies and estimates', () => {
   }
 })
 
+test('workspace retention keeps the V0 example separate from the V1 proposal', async ({ page }) => {
+  await page.goto('components/workspace-manager#workspace-retention')
+  await expect(page.locator('main #workspace-retention')).toBeVisible()
+  const proposal = page.locator('main pre').filter({ hasText: 'trash_bytes' })
+  await expect(proposal).toContainText('mode: report')
+  await expect(proposal).toContainText('idle_hours: 24')
+  await page.getByRole('link', { name: 'What V0 does today' }).click()
+  await expect(page.locator('main #find-missed-workspaces')).toBeVisible()
+  const current = page.locator('main pre').filter({ hasText: 'low_disk_percent' })
+  await expect(current).toContainText('mode: dry_run')
+  await expect(current).not.toContainText('trash_bytes')
+  await expect(page.locator('main')).toContainText('younger entries')
+  await page.getByRole('link', { name: 'V1 retention proposal' }).click()
+  await expect(page).toHaveURL(/components\/workspace-manager#workspace-retention$/)
+})
+
 test('each public record has one static page, card, matrix row and search entry', () => {
   expect(file('index.html')).toContain('id="overview"')
   const index = JSON.parse(file('components.json'))

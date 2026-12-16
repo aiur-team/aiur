@@ -80,8 +80,8 @@ export const feedback=new Map([
 ])
 export const hasFeedback=(id:string)=>feedback.has(id)||byTicket.get(id)?.ticket.gates.includes(visualGate)
 
-export const revision='1874b92167736753919f2ee59cd5448d792f4101'
-const map=repo+'/blob/'+revision+'/docs/research/2026-12-15-aiur-v1-component-review/implementation/integration/steering/README.md#'
+const hostReview='1874b92167736753919f2ee59cd5448d792f4101'
+const map=repo+'/blob/'+hostReview+'/docs/research/2026-12-15-aiur-v1-component-review/implementation/integration/steering/README.md#'
 export const hostExamples=new Map([
   ['V1-01-B','Distinguish a suggested guide from one actually supplied on resume. Continue without optional advice.'],
   ['V1-05-A','Freeze the host rubric before comparing clips. Preserve abstentions and unrated work.'],
@@ -95,6 +95,16 @@ export const hostExamples=new Map([
   ['V1-77-C','Compare a game and a newsroom using one artifact. Allow different wording. Refuse an extra write.']
 ])
 
+export const revision='8615702ef6990535376655d2cb16dca3589f6565'
+const retentionStudy=repo+'/blob/'+revision+'/docs/research/2026-12-15-aiur-v1-component-review/implementation/integration/RETENTION.md#build-order-and-disproof'
+export const retentionChecks=new Map([
+  ['V1-18-C','Race scheduled and pressure triggers. Reserve one retention pass per due host.'],
+  ['V1-21-A','Show the effective retention policy and its source. Switching to report must stop the next move or purge.'],
+  ['V1-26-C','Use the same plan for report and apply, including size pressure. Recheck closure, ownership and saved outputs before each change.'],
+  ['V1-26-D','Recover once after a lost staging reply. Restore to an unused path. Measure freed bytes separately from moves.'],
+  ['V1-28-B','Report disk pressure per volume. A stale sample cannot confirm reclaimed space. Pressure grants no cleanup permission.']
+])
+
 export function reviewed(id:string,original:string){
   let body=beforeLearning(id,original)
   const r=gaps.get(id)
@@ -106,7 +116,9 @@ export function reviewed(id:string,original:string){
   if(body.includes(visualGate))body=body.replace(visualGate,visualGate.replace('safe defaults','[safe defaults]('+decisionGuide+')'))
   const host=hostExamples.get(id)
   if(host)body+='\n- [ ] '+host+' [Boundary]('+map+byTicket.get(id).ticket.component.toLowerCase()+')'
-  if(!r && !change && !hasFeedback(id) && !host)return body
+  const maintenance=retentionChecks.get(id)
+  if(maintenance)body+='\n- [ ] '+maintenance+' [Retention]('+retentionStudy+')'
+  if(!r && !change && !hasFeedback(id) && !host && !maintenance)return body
   const compact=body.replace(/\]\(https:\/\/[^)]+\)/g,']()')
   assert(compact.split(/\s+/).length<=350 && compact.length<=3000,id+' length '+compact.length)
   return body

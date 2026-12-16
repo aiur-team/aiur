@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { anchor, skillTree } from '../../../docs/research/2026-12-15-aiur-v1-component-review/implementation/integration/skill-tree.mts'
 import { assemble, research, reviewed, revision, source, type Audit } from '../scripts/audit'
@@ -25,6 +26,10 @@ const guides: Record<string, string> = {
 }
 
 const skillSource = 'https://github.com/aiur-team/aiur/blob/f1fa5daaa8493ca2b5e5dc1344c48a6aa0e1a023/docs/research/2026-12-15-aiur-v1-component-review'
+// Publish only the reviewed settings example and table from the workspace study.
+const retentionStudy = readFileSync(resolve('../..', research, 'implementation/integration/RETENTION.md'), 'utf8')
+const retention = retentionStudy.match(/### Proposed settings\n([\s\S]*?)\nReject malformed/)
+if (!retention || !retention[1].includes('trash_bytes') || /[<>]/.test(retention[1])) throw Error('Review the retention excerpt')
 const skills = new Map(skillTree(resolve('../..', research)).leaves.map(leaf => [leaf.id, leaf]))
 function skillSection(id: string, rows: Audit['directory']['rows']) {
   const leaf = skills.get(id)!
@@ -155,6 +160,19 @@ ${line('Proposed options', tokens(settings.options) || 'No persistent settings p
 ${settings.example} [Configuration defaults](/v1/architecture#configuration)
 
 **Data ownership** · ${story.data}
+
+${s.id === 'BO-26' ? `### Workspace retention
+
+**V1 proposal** · Workspace Manager checks ended attempts, picks up missed closures on startup and can run on a schedule or under disk pressure. A standalone caller can request one report without installing a timer.
+
+1. Report eligible moves, early purges, protected paths and reasons. Automatic cleanup requires an explicit choice for this project and host.
+2. Confirm the attempt ended, the checkout still belongs to it and the result is safe elsewhere. Preserve live, borrowed, dirty, reopened or uncertain workspaces. A clean Git status can hide ignored renders and unpublished commits.
+3. Recheck before each change. Stage recoverable work first. Allow rescue during the grace period and confirm actual free space after a purge.
+
+${retention[1].trim()}
+
+[What V0 does today](/concepts/workspaces#find-missed-workspaces) · [Process, evidence and recovery tests](https://github.com/aiur-team/aiur/blob/8615702ef6990535376655d2cb16dca3589f6565/docs/research/2026-12-15-aiur-v1-component-review/implementation/integration/RETENTION.md)
+` : ''}
 
 ### Project guidance
 

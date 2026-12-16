@@ -293,12 +293,12 @@ Running agents keep the binary they started with; only new spawns use the update
 
 ## retention
 
-For long-running fleets, enable daily cleanup and trigger it at 90% disk usage, ahead of the default 97% dispatch stop.
+Start with [scheduled reports](/concepts/workspaces#find-missed-workspaces) daily and at 90% disk use. Review recovery and trash limits before enabling moves.
 
 ```yaml
 retention:
   enabled: true
-  mode: apply
+  mode: dry_run
   interval_hours: 24
   low_disk_percent: 90
 ```
