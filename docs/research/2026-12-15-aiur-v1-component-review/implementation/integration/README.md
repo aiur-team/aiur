@@ -22,11 +22,13 @@ Start with the assigned issue. Use one test in its own scope and fake the missin
 
 10. [Revisit a decision](learning/README.md) when its evidence changes. The [second pass](learning/AUDIT.md) identifies which future regressions need a new example. Keep checks at the owning component.
 
+11. [Ask without waiting](REQUEST.md) when a safe provisional result can ship. Only the affected decision can hold work. Reuse one correction after merge and tune preferences within a single project area.
+
 ## Follow-up on decisions that can change
 
 The [follow-up](learning/AUDIT.md) adds one example each to 20 parked issues. Of these, 16 already had a supplement and 4 received their first. Across both passes **226** of 285 issues have additional acceptance criteria. No prerequisites changed.
 
-The [future feature examples](learning/FEATURES.md#four-acceptance-examples) cover 4 existing issues. They test legitimate alternatives alongside real violations. Across all passes **227** issues have supplements. The original launch scope stays fixed.
+The [future feature examples](learning/FEATURES.md#four-acceptance-examples) cover 4 existing issues. They test legitimate alternatives alongside real violations. Across all passes **239** issues have supplements. The original launch scope stays fixed.
 
 ## Original peer review
 

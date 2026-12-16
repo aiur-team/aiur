@@ -1,6 +1,7 @@
 // Render the dated addition to a filed issue. No tracker writes.
 import assert from 'node:assert/strict'
 import {byTicket,repo} from './model.mts'
+import {visualGate} from '../tools/graph.mts'
 import {gaps} from './learning/coverage.mts'
 const first='0d6af619227bd8b5ed8d431a585abd48656e7936'
 const batch='637080fbe2af28cf8e1e4cfc10710d01adc0b2ae'
@@ -51,7 +52,7 @@ function beforeLearning(id:string,original:string){
 }
 
 const learningReview='eda187bc7a491fbc6e4dc42ede46a21e1ee28b81'
-export const revision='0aa6be7c626ba2f6291f3dc507b854374527cc17'
+const featureReview='0aa6be7c626ba2f6291f3dc507b854374527cc17'
 export const features=new Map([
   ['V1-08-A',['intake','Propose a new local filter without a launch ID. Distinguish a related write action from a duplicate filter.']],
   ['V1-12-D',['code-health','Allow three paths and similar helpers with different semantics. Only the forbidden import introduces a violation.']],
@@ -60,13 +61,35 @@ export const features=new Map([
 ])
 const link=(sha:string)=>repo+'/blob/'+sha+'/docs/research/2026-12-15-aiur-v1-component-review/implementation/integration/learning/'
 
+export const revision='f1fa5daaa8493ca2b5e5dc1344c48a6aa0e1a023'
+const decisionGuide=repo+'/blob/'+revision+'/docs/research/2026-12-15-aiur-v1-component-review/implementation/integration/REQUEST.md'
+export const feedback=new Map([
+  ['V1-08-D','Replay a changed Command after merge from two hosts. Reuse one linked correction and keep Done.'],
+  ['V1-09-B','Reconstruct only the required hold on another machine. An optional Request never blocks.'],
+  ['V1-15-A','Skip a trivial choice. Persist an optional default or the required effect, reason and responder.'],
+  ['V1-15-B','A provisional choice is no Command. Accept one authorized late answer for the current revision.'],
+  ['V1-15-C','Distinguish provisional from approved. Show exactly what waits or ships.'],
+  ['V1-15-D','Same answer after delivery creates nothing. Replay a changed answer through intake once.'],
+  ['V1-19-B','Continue independent steps. Refuse a required effect even if the caller marked the question optional.'],
+  ['V1-21-A','Apply a confirmed preference only for its user, project and area within policy. Demonstrate reset.'],
+  ['V1-21-C','Recover the current preference and its source after reconnect. Retain required reviews.'],
+  ['V1-33-D','Count bulk approval once. Separate saved waits from rework.'],
+  ['V1-62-A','Repeated approvals suggest fewer interruptions. Corrections suggest earlier scoped previews. Never infer authorization.'],
+  ['V1-62-C','Accept, narrow and reset one preference. Preserve other areas and mandatory review.'],
+  ['V1-78-B','Without an Executor, ship safe authorized defaults. Keep a human-only decision reserved.']
+])
+export const hasFeedback=(id:string)=>feedback.has(id)||byTicket.get(id)?.ticket.gates.includes(visualGate)
+
 export function reviewed(id:string,original:string){
   let body=beforeLearning(id,original)
   const r=gaps.get(id)
   if(r)body+='\n- [ ] '+r.check+' [Replay]('+link(learningReview)+'AUDIT.md#'+r.id.toLowerCase()+')'
   const change=features.get(id)
-  if(change)body+='\n- [ ] '+change[1]+' [Example]('+link(revision)+'FEATURES.md#'+change[0]+')'
-  if(!r && !change)return body
+  if(change)body+='\n- [ ] '+change[1]+' [Example]('+link(featureReview)+'FEATURES.md#'+change[0]+')'
+  const check=feedback.get(id)
+  if(check)body+='\n- [ ] '+check+' [Decision]('+decisionGuide+')'
+  if(body.includes(visualGate))body=body.replace(visualGate,visualGate.replace('safe defaults','[safe defaults]('+decisionGuide+')'))
+  if(!r && !change && !hasFeedback(id))return body
   const compact=body.replace(/\]\(https:\/\/[^)]+\)/g,']()')
   assert(compact.split(/\s+/).length<=350 && compact.length<=3000,id+' length '+compact.length)
   return body

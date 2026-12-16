@@ -80,7 +80,7 @@ Edit [conditional links](skill-links.json), [planned names](../../plan.json) or 
 | `/aiur-pr-review` | [policy](#aiur-pr-review-policy) · [main](#aiur-pr-review-main) · [evidence](#aiur-pr-review-evidence) · [queue](#aiur-pr-review-queue) · [ci](#aiur-pr-review-ci) · [fidelity](#aiur-pr-review-fidelity) · [deep](#aiur-pr-review-deep) |
 | `/aiur-project-runtime` | [Identify the selected project and running instance](#aiur-project-runtime) |
 | `/aiur-release` | [Verify the build and provenance of a release artifact](#aiur-release) |
-| `/aiur-request` | [Inspect a Request or its authorized Command](#aiur-request) · [brief](#aiur-request-brief) |
+| `/aiur-request` | [Decide whether to skip a Request, ship provisionally or wait for a Command](#aiur-request) · [brief](#aiur-request-brief) |
 | `/aiur-research-spike` | [Investigate a scoped uncertainty](#aiur-research-spike) · [decisions](#aiur-research-spike-decisions) · [reconcile](#aiur-research-spike-reconcile) |
 | `/aiur-run` | [capacity](#aiur-run-capacity) · [tui](#aiur-run-tui) · [session](#aiur-run-session) |
 | `/aiur-sdk` | [Use a typed client for a selected operation](#aiur-sdk) |
@@ -350,7 +350,7 @@ Verify the build and provenance of a release artifact · [BO-43](../components/B
 
 ### /aiur-request
 
-Inspect a Request or its authorized Command · [BO-15](../components/BO-15.md#design)<br>An agent needs help drafting the question → [/aiur-request brief](#aiur-request-brief)
+Decide whether to skip a Request, ship provisionally or wait for a Command · [BO-15](../components/BO-15.md#design)<br>An agent needs to weigh the choice or draft the question → [/aiur-request brief](#aiur-request-brief)<br>A later Command changes delivered work → [/aiur-work-intake](#aiur-work-intake)<br>The active project preference is unclear → [/aiur-config explain](#aiur-config-explain)<br>The user keeps accepting defaults or correcting similar decisions in this project → [/aiur-analytics](#aiur-analytics)
 
 ### /aiur-request brief
 
