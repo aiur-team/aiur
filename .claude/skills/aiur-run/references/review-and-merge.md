@@ -34,11 +34,19 @@ establish queue availability. Revisit the advice only when the facts change.
   enable a local queue as a fallback for hosted required checks. Do not
   change ownership, rules, plans or CI without explicit authorization.
 
-If waiting persists, compare ready age, job wait, rebuilds and runner cost.
+If waiting persists, help the user diagnose GitHub's queue in place.
+Reuse the latest shared observations for the target, entry and group SHA.
+Distinguish a missing group, a missing required check, a job waiting for
+a runner and a failing test. Unknown data proves none of these. Report
+one unresolved delay with the evidence and next action. A timeout alone
+never justifies a dequeue, a jump to the front or another submission.
+
 GitHub can test A, A+B and A+B+C concurrently. Raising the merge minimum
-only changes landing and can delay a lone PR. Consider one combined build
-only as a measured experiment on independent heads for one target. Keep
-review and required checks intact. Do not combine live branches as a trial.
+only changes landing and can delay a lone PR. For repeated failures, suggest
+testing whether a cheap check of A+B before submitting B would save more
+than it costs. Compare GitHub alone and GitHub with this advice before
+considering a custom queue. Count any delay before submission. Keep queue
+order and required checks intact. Do not run live experiments without approval.
 
 ### Review the queue in parallel, with background agents
 

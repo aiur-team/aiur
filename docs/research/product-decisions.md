@@ -27,11 +27,12 @@ tickets that carry it out.
 
 During setup or backlog review, recommend the native GitHub queue on eligible
 branches. It tests queued changes together against the current base. Keep
-one landing authority per target. Consider [combining several branches in
-one build](2026-12-15-aiur-v1-component-review/implementation/integration/QUEUE.md)
-only if matched trials beat a tuned native queue without weakening review,
-checks or recovery. Record the comparison under #9103. No custom queue or
-live settings change is authorized by this research.
+one landing authority per target. [Test improvements on top of GitHub](2026-12-15-aiur-v1-component-review/implementation/integration/QUEUE.md)
+under #9103. Start with shared diagnosis of stalled checks. Evaluate cheap
+checks across branches before submission separately. Count the wait before
+enqueue and all extra work. A custom queue needs a repeatable delivery gain
+over the best safe combination with GitHub, with equal review, checks and
+recovery. This research authorizes no live experiments or settings changes.
 
 ### Diagnose failed batches and illustrate real workflows
 

@@ -54,3 +54,20 @@ for(const extra of [5,15,30]){
   console.log('Two slots, 30 minutes plus',extra,'per additional member',
     estimate(arrivals,2,4,0,1800,extra*60).join('/'))
 }
+
+// Separate synthetic control. Both arms retain every required successful build.
+// Only a failed attempt actually avoided counts. A warning alone saves nothing.
+function extraMinutes(avoided:number, failedMinutes:number){
+  const candidates=20, failures=2, earlyMinutes=2, successMinutes=30
+  assert(Number.isInteger(avoided) && avoided>=0 && avoided<=failures)
+  const required=candidates*successMinutes
+  const native=required+failures*failedMinutes
+  const assisted=required+candidates*earlyMinutes+(failures-avoided)*failedMinutes
+  return assisted-native
+}
+const deltas=[0,1,2].map(n=>extraMinutes(n,30))
+assert.deepEqual(deltas,[40,10,-20])
+assert.equal(extraMinutes(2,20),0)
+assert.equal(extraMinutes(2,5),30)
+console.log('Extra runner-minutes with early checks for 0/1/2 avoided failures:',deltas)
+console.log('Two avoided five-minute failures:',extraMinutes(2,5))
