@@ -1,5 +1,7 @@
 # Codex Cloud handoff for Aiur V1
 
+**Current handoff** · [Implementation research and linked tickets](implementation/README.md) · [Small change rule](implementation/LEAN.md) · [Three ticket states](implementation/STATE.md) · [Shared state across machines](implementation/STORAGE.md)
+
 ## Continue from 16 December
 
 The original assignment below records the scope. Start from the [reviewed implementation](https://github.com/aiur-team/aiur/commit/9fa063c5cc48dc1dc0333765b6e70c56e5f7e7fd) for historical claims and use the findings in this branch for the continuation. The [coverage map](TRACEABILITY.md) lists the decisions and remaining proof for each request.

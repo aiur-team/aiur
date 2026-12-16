@@ -172,7 +172,7 @@ echo "wins=$wins old=$old"
 
 There are 549 permissions, 102 pairs and 33 writer names. Eight can request `todo` to `in-progress`. This counts permissions only. A [single write helper](https://github.com/aiur-team/aiur/blob/9fa063c5cc48dc1dc0333765b6e70c56e5f7e7fd/src/lib/aiur/orchestrator/ticket_transition.ex#L1-L12) still lets callers choose competing outcomes.
 
-Keep the five [recorded dispositions](https://github.com/aiur-team/aiur/blob/9fa063c5cc48dc1dc0333765b6e70c56e5f7e7fd/docs/research/product-decisions.md#L87-L107). Derive the recorded categories for display. Materialize `is_blocked` from versioned dependency evidence. Expose unknown freshness separately and refresh before acting.
+The [three-state V1 proposal](https://github.com/aiur-team/aiur/blob/e6024c8b6b13ce27dbc0ce7e1b8ebaf67a68ab81/docs/research/2026-12-15-aiur-v1-component-review/implementation/STATE.md) revises the five [recorded dispositions](https://github.com/aiur-team/aiur/blob/9fa063c5cc48dc1dc0333765b6e70c56e5f7e7fd/docs/research/product-decisions.md#L87-L107). Keep only `open`, `in_progress` and `closed`. Display Open, Active and Done. Holds and blockers can coexist at either live stage. Materialize `is_blocked` from versioned dependency evidence. Expose unknown freshness separately and refresh before acting.
 
 Follow [Gas City's distinction between blocking and other edges](https://github.com/gastownhall/gascity/blob/7b8fe12c52201372714904511380f9d423a01ca2/internal/beads/beads.go#L847-L874). Require affirmative delivery evidence for a dependency that promises an artifact, since a cancelled ticket can also be closed. V0 [status labels](https://github.com/aiur-team/aiur/blob/9fa063c5cc48dc1dc0333765b6e70c56e5f7e7fd/src/lib/aiur/config/schema/tracker.ex#L39-L42) are optional and single-project. Avoid writing a second lifecycle during a trial.
 
@@ -182,15 +182,17 @@ BO-09 evaluates current tracker facts, policy, holds, claims and evidence once. 
 | --- | --- | --- |
 | Eligible, waiting for capacity | `open`. Record the limiting resource. | Recheck on a resource change or deadline. No worker attempt consumed. |
 | Claim and confirmed launch | `in_progress`. Follow the same attempt through review and CI. | Release the compute slot while waiting. Reconcile a lost launch before retrying. |
-| Required input or blocker outstanding | `blocked`. Name the missing fact and its owner. | Refresh on change and at a bounded deadline. An authorized answer can release it. |
-| Explicit hold | `deferred`. Retain reason, owner and expiry or manual release. | Resume only on an applicable release or expiry. Recheck eligibility. |
+| Required input or blocker outstanding | Preserve the live state. Show a derived blocker. Name the missing fact and its owner. | Refresh on change and at a bounded deadline. An authorized answer can release it. |
+| Explicit hold | Preserve the live state. Show a hold. Retain reason, owner and expiry or manual release. | Resume only on an applicable release or expiry. Recheck eligibility. |
 | Final merge, verified no-change or authorized cancellation | `closed`. Record distinct outcomes. Intermediate merges and incomplete epics stay active. | Release the slot. Retry cleanup independently. Reopen only with new authority. |
 
 More lifecycle states can make queues easier to scan. Keep CI, review and landing as separately timed observations. Replay [a delayed dispatch mistaken for missing work](https://github.com/aiur-team/aiur/pull/8868), an intermediate merge and a final merge followed by stale rework.
 
-Require zero false rework launches and exactly one final closure. Compare the next action against current behavior in read-only mode. If the five dispositions hide a decision, identify the missing fact before adding a state.
+Require zero false rework launches and exactly one final closure. Compare the next action against current behavior in read-only mode. If the three dispositions hide a decision, identify the missing fact before adding a state.
 
 ### Storage and offline reconciliation
+
+The [database comparison](https://github.com/aiur-team/aiur/blob/e6024c8b6b13ce27dbc0ce7e1b8ebaf67a68ab81/docs/research/2026-12-15-aiur-v1-component-review/implementation/STORAGE.md) recommends no mandatory database for one run. Prefer local files, SQLite for demonstrated transaction needs and one shared authority for contested effects.
 
 **BO-16–18, BO-29, BO-32, BO-38, BO-39.** [Gas City](https://github.com/gastownhall/gascity/blob/7b8fe12c52201372714904511380f9d423a01ca2/cmd/gc/init_storage.go#L70-L121) separates its work ledger from local SQLite session and messaging data for eligible configurations, with an explicit exception for remote sessions. Aiur already has [optional PostgreSQL tables](https://github.com/aiur-team/aiur/blob/9fa063c5cc48dc1dc0333765b6e70c56e5f7e7fd/src/lib/aiur/instance/lease_store/postgres.ex#L6-L46), [outbox synchronization](https://github.com/aiur-team/aiur/blob/9fa063c5cc48dc1dc0333765b6e70c56e5f7e7fd/src/lib/aiur/intent/sync.ex#L1-L10) and an [order-independent reducer](https://github.com/aiur-team/aiur/blob/9fa063c5cc48dc1dc0333765b6e70c56e5f7e7fd/src/lib/aiur/intent/reconciler.ex#L1-L58).
 

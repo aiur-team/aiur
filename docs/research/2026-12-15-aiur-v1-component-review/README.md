@@ -2,7 +2,9 @@
 
 **15 December 2026 · Research draft · Planning and evidence**
 
-Can a smaller set of independently useful tools deliver verified work at least as quickly as asking an agent directly? This snapshot covers 78 proposed components, their build order and the decisions each would own. The BO identifiers refer to proposals in this review. No V1 runtime implementation or ticket filing follows from this proposal.
+Can a smaller set of independently useful tools deliver verified work at least as quickly as asking an agent directly? This snapshot covers 78 proposed components, their build order and the decisions each would own. The BO identifiers refer to proposals in this review. The original proposal is historical. Later ticket work remains separate from runtime implementation.
+
+**Current handoff** · [Implementation research and linked tickets](implementation/README.md) · [Small change rule](implementation/LEAN.md) · [Three ticket states](implementation/STATE.md) · [Shared state across machines](implementation/STORAGE.md)
 
 ## Start here
 

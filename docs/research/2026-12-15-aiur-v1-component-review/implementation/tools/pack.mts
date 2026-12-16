@@ -1,0 +1,264 @@
+import { strict as assert } from 'node:assert'
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { execFileSync } from 'node:child_process'
+import { graph, root, read, sources, byId, history, inventory, plan, schedule } from './graph.mts'
+const write=process.argv.includes('--write')
+const upstream=process.env.V1_SNAPSHOTS
+const pins=read('../studies/shell/pins.json')
+const anchor='https://github.com/aiur-team/aiur'
+const auditRev='9fa063c5cc48dc1dc0333765b6e70c56e5f7e7fd'
+const levels=['','Skill only','Skill-led','Shared','Code-led','Code']
+const oldOwners=read('prior-work.json')
+const save=(file:string,text:string)=>{
+  const path=join(root,file), content=text.trimEnd()+'\n'
+  assert(content.split('\n').length<=501,file)
+  if(write)writeFileSync(path,content)
+  else assert(readFileSync(path,'utf8')===content,'regenerate '+file)
+}
+const code=(s:string)=>'`'+s.replaceAll('`','')+'`'
+const recordRows = (list:any[])=>list.map(t=>JSON.stringify(t)).join(',\n')
+const link=(id:string,dir='')=>`[${id}](${dir}${id}.md)`
+const issue=(num:number)=>`[#${num}](${anchor}/issues/${num})`
+const component=(id:string)=>link(id,'components/')
+const order=graph.tickets
+const counts=(key:string)=>Object.entries(Object.groupBy(sources,s=>s[key]))
+  .map(([k,v])=>`${k} × ${v!.length}`).join(' · ')
+const refs=new Set<string>()
+function citation([name,path,action,lesson]:string[]){
+  const repo=Object.keys(pins).find(k=>k.endsWith('/'+name))
+  assert(repo && ['Adapt','Reference','Use','Reject'].includes(action) && lesson.trim())
+  const match=path.match(/^([^#]+)#L(\d+)(?:-L(\d+))?$/)
+  assert(match,path)
+  const [,file,start,end=start]=match
+  assert(+start>0 && +end>=+start)
+  if(upstream){
+    const source=execFileSync('git',['-C',join(upstream,name),'show',pins[repo]+':'+file],
+      {encoding:'utf8',maxBuffer:10_000_000})
+    assert(+end<=source.split(/\n/).length-Number(source.endsWith('\n')),path)
+  }
+  refs.add(repo+'/'+file)
+  return `- **${action}** [${repo} · ${path.replace('#',' ')}](https://github.com/${repo}/blob/${pins[repo]}/${path}) — ${lesson}`
+}
+if(write)for(const dir of ['components','tickets'])mkdirSync(join(root,dir),{recursive:true})
+const rows:string[]=[]
+let maxWords=0
+for(const s of sources){
+  const id=s.id, a=byId(history,id), t=byId(plan.tickets,id), inv=byId(inventory,id)
+  const group=order.filter(r=>r.component===id)
+  const upstreams=t.depends_on.map(dep=>byId(sources,dep))
+  const existing=oldOwners[id]?.join(', ')
+  const context=existing ? `Check [prior work](../OVERLAP.md) (${existing}) first. Reuse any passing behavior. Limit this ticket to the V1 example.` :
+    'Try the existing path first. If it passes, record proof and stop.'
+  const heading=`${id} · ${t.title}`
+  rows.push(`| [${heading}](components/${id}.md) | ${s.level} · ${s.mode} | ${a.current} / ${a.ready} | ${group.map(r=>r.tracker?issue(r.tracker):link(r.id,'tickets/')).join(' ')} |`)
+  const units=group.map((r,i)=>{
+    const [title,file,symbol,design,example]=s.slices[i]
+    const deps=r.depends_on.length>8?'[Full coverage list](../components/BO-77.md#v1-77-d)':r.depends_on.map(id=>link(id)).join(', ') || 'None'
+    const test=code(example)
+    const proof=`[scope and performance rule](../LEAN.md)`
+    const ticket=`# ${r.id} — ${r.title}
+
+**Complexity** ${r.complexity} · **Phase hint** ${r.phase} · **Depends on** ${deps}
+
+> ${r.gates.join(' ')}
+
+## Outcome
+
+${design}
+
+## Context and evidence
+
+[${heading}](../components/${id}.md#${r.id.toLowerCase()}) · [Research and existing code](../components/${id}.md#existing-work) · [Contract](../components/${id}.md#interfaces)
+
+## Scope
+
+Only ${code(r.owner_paths[0])} → ${code(symbol)} and its colocated test. ${s.language}.
+
+## Non-goals
+
+No sibling features, speculative abstractions, incidental dependencies, services or extra states. Stop after the example passes.
+
+## Existing owner and reuse target
+
+${context}
+
+## Contract and invariants
+
+${s.owner}
+
+## Refreshable implementation notes
+
+Refresh owner and callers on pickup. Use a fixture for unavailable peers. Stop on conflicting ownership. Follow the ${proof}.
+
+## Acceptance and verification
+
+- [ ] Reproduce ${test}
+- [ ] Show the smallest direct alternative and one failure or recovery case. Run affected checks. Distinguish simulated and live evidence.
+- [ ] Report surface and cost changes. Keep optimizations only with repeatable measured gains, equivalent results and intact recovery. Provide a reason if timing cannot apply.`
+    const words=ticket.split(/\s+/).length
+    maxWords=Math.max(maxWords,words)
+    assert(words<=350 && ticket.length<=3000 && !ticket.includes('undefined'),r.id)
+    save('tickets/'+r.id+'.md',ticket)
+    return `### ${r.id}
+
+**[${title}](../tickets/${r.id}.md)** · ${r.kind} · ${code(r.owner_paths[0])} → ${code(symbol)}
+
+${design}
+
+**Check** ${test}
+
+${r.depends_on.length?'Needs '+r.depends_on.map(k=>link(k,'../tickets/')).join(' · '):'Independent first example.'}`
+  })
+  const ownership=upstreams.length ? upstreams.map(dep=>`- ${link(dep.id)} · ${code(dep.contract)}`).join('\n') : 'No prerequisite component. Keep the first example local.'
+  const integrations=id==='BO-77' ? 'The final report collects consumer proofs from '+upstreams.map(u=>link(u.id)).join(', ')+'. Narrow pilots take only their declared cases.' : ownership
+  save('components/'+id+'.md',`# ${heading}
+
+[All components](../README.md) · [Original brief](../../${inv.proposal}) · [Earlier research](../../${inv.study}) · [Scope rule](../LEAN.md)
+
+**Proposed V1 design.** Read one linked ticket to implement a change. The rest is background. No requirement to ship a separate package.
+
+## Outcome
+
+${t.outcome} ${t.example}
+
+**Covered capabilities** · ${t.members.map(code).join(' · ')}
+
+## Design
+
+**${s.level}/5 · ${levels[s.level]} · ${s.mode}.** ${s.language}.
+
+${s.choice}
+
+**Boundary.** ${s.owner}
+
+## Existing work
+
+| Integrated implementation | Standalone readiness | Earlier recommendation | Remaining / full | Confidence |
+| --- | --- | --- | --- | --- |
+| ${a.current} | ${a.ready} | ${a.approach} | ${a.effort} / ${a.full} | ${a.confidence} |
+
+${a.works}
+
+**Try today.** ${a.usage}
+
+**Gap.** ${a.gap}
+
+**Reuse.** ${a.reuse} ${context} ${oldOwners[id]?.map(issue).join(' · ')??''}
+
+**Transition.** ${s.migration}
+
+**Audit limits.** ${a.verification}
+
+${a.evidence.map(path=>`- [${code(path)}](${anchor}/blob/${auditRev}/${path})`).join('\n')}
+
+## Prior art
+
+${s.references.map(citation).join('\n')}
+
+[License and import rules](../LICENSES.md) · No third-party source copy proposed.
+
+## Interfaces
+
+Proposed operation sketch. Keep only the fields needed by the selected case. Treat authority checks as mandatory for effects.
+
+\`\`\`text
+${s.contract}
+\`\`\`
+
+**Inputs for the complete consumer proof** · The dependency links describe evidence required for this plan. They do not require installing every peer. Earlier units use reviewed fixtures.
+
+${integrations}
+
+## Implementation units
+
+${units.join('\n\n')}
+
+## Test scenarios
+
+${a.test}
+
+## Data and assets
+
+Use the identifiers, version and examples above with isolated synthetic records. [Earlier acceptance cases](../../${inv.proposal}) are regression candidates. A missing device, consumer or permission leaves that case unverified.
+
+## Evidence to produce
+
+Record the exact input and revision, output or refusal, a replay after failure, elapsed time and any new surface. Apply [the evidence rule](../LEAN.md). Do not infer delivery from exit status.
+
+## Risks
+
+${s.failure}
+
+**Original risk.** ${a.risk}
+
+## Open questions
+
+${s.probe}
+
+**Estimate sensitivity.** ${a.estimate} [Estimation method](../../ROADMAP.md#estimates). The original estimate covers the audited scope. A narrower proof can end earlier.`)
+}
+import {renderView} from './view.mts'
+const {tickets,...meta}=graph
+save('graph.json',JSON.stringify(meta).slice(0,-1)+',\n"tickets":[\n'+recordRows(order)+'\n]}\n')
+save('review.html',renderView(graph))
+const waves=Array.from({length:graph.critical_path.length},(_,i)=>order.filter(r=>r.phase===i+1))
+const mapped=order.filter(t=>t.tracker).length
+const edges=order.flatMap(t=>t.depends_on).length
+const references=sources.flatMap(s=>s.references).length
+const asRange=(rows:any[])=>rows.map(t=>link(t.id,'tickets/')).join(' ')
+save('validation.md',`# Planning checks
+
+[Review offline](review.html) · [Graph](graph.json) · [Method and gates](decisions.md) · [Back to the directory](README.md)
+
+**Frozen planning snapshot.** ${order.length} distinct outcomes, ${edges} prerequisite edges, ${graph.product_features.length} product features and ${graph.workstreams.length} lanes. ${mapped} tracker mappings in this snapshot. Refer to GitHub for current facts. No execution approval or queue rank.
+
+## Structural waves
+
+| Wave | Width | Tickets |
+| --- | ---: | --- |
+${waves.map((rows,i)=>`| ${i+1} | ${rows.length} | ${asRange(rows)} |`).join('\n')}
+
+One longest chain by edge count is ${graph.critical_path.map(id=>link(id,'tickets/')).join(' → ')}. It ends in the **full coverage report**. An optional watch, a phone or another late consumer never blocks a narrower pilot. Every terminal proof reports the scope actually verified.
+
+## Capacity sensitivity
+
+| Workers | Illustrative completion units |
+| ---: | ---: |
+${[1,4,8,16,order.length].map(n=>`| ${n} | ${schedule(n)} |`).join('\n')}
+
+A deterministic list schedule starts the lowest priority number, wave and ID among eligible items. Complexity 1, 2 and 3 weigh 1, 2 and 4 nominal units. These are scheduling sensitivities, **never engineering estimates**. Unlimited eligible workers isolate dependency waits. Smaller pools add capacity waits. Real slots, external service access, review, rejected scope, failures, holds and verified progress are unknown. No automatic dispatch follows from a wave.
+
+## Checks
+
+- 78 stable IDs, 113 unique capabilities, one research row and one audit per component. ${references} references to ${refs.size} distinct upstream paths. Pinned line checks use the optional snapshot directory.
+- Every path is scoped and unique, one feature per ticket, no cycles, no dangling or unreachable tickets. All ${order.length} outcomes lead to ${graph.capstone}. Sibling operations consume the reviewed example and write disjoint files. A changed common surface forces replanning.
+- Each packet is limited to 350 words and 3,000 characters. Longest packet here is ${maxWords} words. The fixture, owner, proposed scope, adverse case and performance rule travel with the issue. The [evidence checker](tools/proof.mts) has independent negative controls.
+- Review caught an attempt identity arriving after workspace preparation, missing unticketed usage settlement, paired trials reaching independent inference and a gateway envelope restricted to one operation. Revised BO-01, 05, 22, 25, 37, 38, 61, 62 and 64. BO-15 now has a scoped read and fake client ports.
+- [Overlap analysis](OVERLAP.md) qualifies reuse. [Historical findings](../audit/README.md) own availability and effort. Planned acceptance scenarios have not run against a V1 implementation.
+`)
+save('README.md',`# Aiur V1 implementation research
+
+**Start with one ticket.** Pick the caller, prove the direct alternative, then stop at the first passing version. Scope, examples and evidence are in the packet. No runtime changes, paid trials, blanket rewrite or queue activation are authorized by this plan.
+
+[Build sequence](decisions.md) · [Requirements](requirements.md) · [Review rule](LEAN.md) · [Ticket states](STATE.md) · [Storage](STORAGE.md) · [Overlap](OVERLAP.md) · [Licenses](LICENSES.md) · [Validation](validation.md) · [Offline review](review.html)
+
+## Directory
+
+${order.length} bounded outcomes · ${mapped} issue mappings · 78 proposals · 113 capabilities · ${references} prior-art references. **Classification describes the preferred first path.** Reuse and mixed designs may retain existing Rust. A native tool or skill can finish with documented proof alone.
+
+${counts('mode')}
+
+Determinism runs from 1 (skill only) through 2 (skill-led), 3 (shared), 4 (code-led) to 5 (code). A code-owned invariant can be enforced by a native operation. The number does not prescribe a package, complexity or amount of code.
+
+| Component and evidence | Level and approach | Existing / standalone | Tickets |
+| --- | --- | --- | --- |
+${rows.join('\n')}
+
+## Reproduce the pack
+
+Run with Node 24 in this directory. No installation needed. Use `+code('node tools/proof.mts --test')+` for the optimization review controls and `+code('node tools/pack.mts')+` to check the generated files. Set `+code('V1_SNAPSHOTS')+` to a directory of Git repositories named by the final segment of each [upstream pin](../studies/shell/pins.json) for offline path and line verification. Run `+code('node tools/pack.mts --write')+` to refresh views from the [sources](sources/), [audit](../audit/), [baseline](../plan.json) and optional tracker receipt. Preserve filed packets by revision. The [typed graph](graph.json) is derived. Open review.html in a local checkout to use search and the critical path.
+`)
+for(const [path,count] of [['tickets',order.length],['components',sources.length]] as const)
+  assert.equal(readdirSync(join(root,path)).filter(file=>file.endsWith('.md')).length,count)
+console.log({components:sources.length,packets:order.length,edges,waves:waves.map(w=>w.length),maxWords,references,mapped})
