@@ -20,3 +20,10 @@ node --input-type=module -e 'import {assemble} from "./website/docs-app/scripts/
 Each finding records current scope, independent readiness, delivery channel, current entry point, individual gaps, reuse, proposed strategy, incremental and replacement effort, assumptions, confidence, failure risk and a falsifiable acceptance test. The source paths and line anchors refer to the review commit. A successful fixture is evidence only for what that fixture exercised. Release metadata, a local pack and a clean installation are distinct observations.
 
 Preserve the original worksheet. The [offline benchmark kit](../benchmark/) adds two assignments and a scorer. No participant trials or runtime changes accompanied this audit. The conversation reconstruction in [CONTEXT.md](../CONTEXT.md) is incomplete by definition. Only public, attributable decisions belong here.
+
+## Two failure experiments
+
+- [Runner recovery](run-recovery.md) kills a synthetic caller. Three scenarios recover exit zero. Only the attempt with the promised bytes verifies.
+- [Ownership and publication](lease-race.md) separates the winning claim from the right to publish. An unprotected destination accepted the stale worker. The local transaction rejected it and reconciled a lost success response.
+
+Both fixtures run offline with Node 24 on Linux. They specify counterexamples for a real provider trial. No live provider or distributed delivery result follows from them.
