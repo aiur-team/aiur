@@ -4,6 +4,8 @@
 
 [Current CI and a timed run](OGM-CI.md) · [Core batching](OGM-BATCH.md) · [Work in progress](OGM-FLOW.md) · [Game publication](OGM-GAMES.md) · [Split experiments](BISECT.md)
 
+[Ten regression cases](history/ogm.md) identify one owner per failure class and the downstream fixtures to test. Reuse the same evidence across affected tickets. A producer proves its contract once. A consumer tests its reaction without implementing the producer.
+
 ## What was measured
 
 The [December 15 public report][report] covers seven days ending 06:40 UTC. Its timestamps, attempt counts and release observations use different cohorts. The audit checks the arithmetic against the daily rows and recounted all 427 failed workflows in the published appendix. The original live systems and unreported attempts were not resampled.

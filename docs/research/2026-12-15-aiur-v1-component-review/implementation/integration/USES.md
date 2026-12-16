@@ -2,7 +2,7 @@
 
 The [historical worksheet](../../archive/catalog.md) proposed **96 uses**. All were pending decisions about tasks someone wanted to perform. The [ten library scenarios](../../library/src/catalog.json) compare ways to solve recurring problems and can revisit the same tasks.
 
-The [historical evidence review](README.md#historical-evidence) counts **184 cases** independently. It includes repairs, measurements and design risks. A single incident can motivate several checks across multiple uses. Neither count measures unique incidents.
+The [historical evidence review](README.md#historical-evidence) counts **194 cases** independently. It includes repairs, measurements and design risks. A single incident can motivate several checks across multiple uses. Neither count measures unique incidents.
 
 Each row pairs one proposed acceptance exercise with the responsible component and the peer identified by its ticket review. Follow the ticket for the original scope and the check for the specific interaction. These are tests to run, with no claim of passing or shipping. A peer can be simulated. This table adds no installation or scheduling dependencies.
 

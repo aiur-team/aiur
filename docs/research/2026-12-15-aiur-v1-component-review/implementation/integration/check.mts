@@ -15,6 +15,7 @@ const caseName={
   lifecycle:'Ticket lifecycle, approvals and holds',
   budget:'GitHub budget and dashboard availability',
   landing:'Review, queue and landing',
+  ogm:'Open Game Maker integration and delivery',
   stability:'Reliability, restart and fleet operation',
   structure:'Size, shared surfaces and configuration',
   operator:'Manual work, automation and evidence',
@@ -38,7 +39,8 @@ for(const file of histories){
   const text=['# '+caseName[file],'','[Review index](../README.md) · [Coordination](../COORDINATION.md) · [Viewer budget](../BUDGET.md)','',
     'Each entry translates historical evidence into a proposed test. The owner proves its part once. Consumers inject the documented condition at their own boundary. These are overlapping cases, including proposals and preservation tests. Counts cannot establish incident frequency or successful remediation.','']
   for(const c of cases.filter(c=>c.file===file)){
-    const source=c.source.startsWith('#')?repo+(c.source==='#8650'?'/pull/':'/issues/')+c.source.slice(1):repo+'/blob/'+evidence+'/docs/research/'+c.source
+    const snapshot=file==='ogm'?'03f587bb093a104f14cf1f46ca3bc4070962b426':evidence
+    const source=c.source.startsWith('#')?repo+(c.source==='#8650'?'/pull/':'/issues/')+c.source.slice(1):repo+'/blob/'+snapshot+'/docs/research/'+c.source
     const link=(id:string)=>ticket(id).replace('](','](../')
     text.push('### '+c.key,'','[Evidence '+(c.source.startsWith('#')?c.source:c.source.split('#').at(-1))+']('+source+') · Owner '+link(c.direct)+' · Affected '+c.indirect.map(link).join(' '),'',c.failure,'','**Replay** — '+c.proof,'')
   }
@@ -65,7 +67,7 @@ save('README.md',[
     return '| [BO-'+g+'](reviews/'+g+'.md) | '+group.length+' | '+group.filter(r=>r.change).length+' | '+group.filter(r=>r.direct.length+r.indirect.length).length+' | '+group.filter(r=>r.affected).length+' |'
   }),'',
   '## Historical evidence','',
-  'The [Open Game Maker follow-up](OGM.md) recounts 427 failed workflows, separates Core from Games and compares the measured bottleneck with the newer CI and merge code. Begin with base health and repair capacity. A split is useful only for a reproducible batch failure.','',
+  'The [Open Game Maker follow-up](OGM.md) maps [ten specific replays](history/ogm.md) to thirty affected tickets and recounts 427 failed workflows, separates Core from Games and compares the measured bottleneck with the newer CI and merge code. Begin with base health and repair capacity. A split is useful only for a reproducible batch failure.','',
   'The '+cases.length+' cases below link one accountable owner each and '+peers+' indirect consumer relationships. They include observed defects, earlier repairs, interrupted plans, measurements and unverified design risks. Related observations can share an incident. Each test has one local responsibility per affected issue. Related tests can share one fixture. Preserve the original incident context when interpreting counts.','',
   '| Evidence and proposed tests | Cases | Owners | Other affected tickets |',
   '| --- | ---: | ---: | ---: |',
@@ -74,7 +76,7 @@ save('README.md',[
     return '| ['+caseName[f]+'](history/'+f+'.md) | '+cs.length+' | '+direct.size+' | '+new Set(cs.flatMap(c=>c.indirect).filter(id=>!direct.has(id))).size+' |'
   }),'',
   '## Evidence and maintenance','',
-  'Six parallel reviews each covered thirteen components. The historical pass covered the eleven retrospective themes, follow-up investigations, committed integration studies and selected primary issues. Each source span points to the [audited revision]('+repo+'/tree/'+evidence+'/docs/research) or an explicit issue or PR. An indirect link names a contract under test. It grants no permission to implement the peer, add a dependency or expand a write set.','',
+  'Six parallel reviews each covered thirteen components. The historical pass covered the eleven retrospective themes, follow-up investigations, committed integration studies and selected primary issues. The OGM cases point to the [pinned follow-up](OGM.md). Earlier spans point to the [audited revision]('+repo+'/tree/'+evidence+'/docs/research) or an explicit issue or PR. An indirect link names a contract under test. It grants no permission to implement the peer, add a dependency or expand a write set.','',
   'On 16 December 2026 a guarded description update linked the affected issues to their exact review sections. The [supplement receipt](publication.json) records the normalized SHA-256 over all 285 entries after a complete GitHub readback. Titles, six labels per issue, open state, zero assignments and 383 native dependencies matched the original snapshot. No work was activated.','',
   'Keep the original [filing receipt](../tracker.json) intact. The review and history JSON files own this dated assessment. Later operator changes in GitHub take precedence. Do not replay a checklist over newer work.','',
   'From this directory on Node 24 run `node check.mts`, `node surfaces.mts` and `node uses.mts`. Add `--write` to those commands to regenerate the Markdown from its source. Run `node meter.mts` and `node replay.mts` for the synthetic cost controls and isolated Git experiment. The latter needs Git and child processes. `node ../tools/receipt.mts --live` reads the authorized GitHub tracker to detect drift.','',

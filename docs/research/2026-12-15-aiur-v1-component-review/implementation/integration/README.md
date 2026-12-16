@@ -16,12 +16,12 @@ Start with the assigned issue. Use one test in its own scope and fake the missin
 
 ## What changed
 
-All 285 packets across 78 components received a peer review. **119** need an additional assertion. **199** have a direct or indirect historical case. The groups overlap. Their union is **222** issues across 77 components. The other 63 keep the original acceptance and have a documented boundary check. No empty case list is proof that a component is risk-free.
+All 285 packets across 78 components received a peer review. **119** need an additional assertion. **200** have a direct or indirect historical case. The groups overlap. Their union is **222** issues across 77 components. The other 63 keep the original acceptance and have a documented boundary check. No empty case list is proof that a component is risk-free.
 
 | Review | Tickets | Added checks | With historical cases | Either |
 | --- | ---: | ---: | ---: | ---: |
 | [BO-01-13](reviews/01-13.md) | 51 | 25 | 42 | 43 |
-| [BO-14-26](reviews/14-26.md) | 47 | 20 | 28 | 34 |
+| [BO-14-26](reviews/14-26.md) | 47 | 20 | 29 | 34 |
 | [BO-27-39](reviews/27-39.md) | 51 | 21 | 46 | 47 |
 | [BO-40-52](reviews/40-52.md) | 51 | 21 | 34 | 38 |
 | [BO-53-65](reviews/53-65.md) | 43 | 16 | 26 | 32 |
@@ -29,9 +29,9 @@ All 285 packets across 78 components received a peer review. **119** need an add
 
 ## Historical evidence
 
-The [Open Game Maker follow-up](OGM.md) recounts 427 failed workflows, separates Core from Games and compares the measured bottleneck with the newer CI and merge code. Begin with base health and repair capacity. A split is useful only for a reproducible batch failure.
+The [Open Game Maker follow-up](OGM.md) maps [ten specific replays](history/ogm.md) to thirty affected tickets and recounts 427 failed workflows, separates Core from Games and compares the measured bottleneck with the newer CI and merge code. Begin with base health and repair capacity. A split is useful only for a reproducible batch failure.
 
-The 184 cases below link one accountable owner each and 478 indirect consumer relationships. They include observed defects, earlier repairs, interrupted plans, measurements and unverified design risks. Related observations can share an incident. Each test has one local responsibility per affected issue. Related tests can share one fixture. Preserve the original incident context when interpreting counts.
+The 194 cases below link one accountable owner each and 511 indirect consumer relationships. They include observed defects, earlier repairs, interrupted plans, measurements and unverified design risks. Related observations can share an incident. Each test has one local responsibility per affected issue. Related tests can share one fixture. Preserve the original incident context when interpreting counts.
 
 | Evidence and proposed tests | Cases | Owners | Other affected tickets |
 | --- | ---: | ---: | ---: |
@@ -39,13 +39,14 @@ The 184 cases below link one accountable owner each and 478 indirect consumer re
 | [Cross-product integration and delivery](history/integration.md) | 33 | 32 | 52 |
 | [Review, queue and landing](history/landing.md) | 26 | 18 | 22 |
 | [Ticket lifecycle, approvals and holds](history/lifecycle.md) | 26 | 21 | 32 |
+| [Open Game Maker integration and delivery](history/ogm.md) | 10 | 10 | 20 |
 | [Manual work, automation and evidence](history/operator.md) | 31 | 31 | 51 |
 | [Reliability, restart and fleet operation](history/stability.md) | 25 | 24 | 43 |
 | [Size, shared surfaces and configuration](history/structure.md) | 23 | 23 | 46 |
 
 ## Evidence and maintenance
 
-Six parallel reviews each covered thirteen components. The historical pass covered the eleven retrospective themes, follow-up investigations, committed integration studies and selected primary issues. Each source span points to the [audited revision](https://github.com/aiur-team/aiur/tree/661faa30fdba78d8bb96a9dc9ceb3ee39ed0d276/docs/research) or an explicit issue or PR. An indirect link names a contract under test. It grants no permission to implement the peer, add a dependency or expand a write set.
+Six parallel reviews each covered thirteen components. The historical pass covered the eleven retrospective themes, follow-up investigations, committed integration studies and selected primary issues. The OGM cases point to the [pinned follow-up](OGM.md). Earlier spans point to the [audited revision](https://github.com/aiur-team/aiur/tree/661faa30fdba78d8bb96a9dc9ceb3ee39ed0d276/docs/research) or an explicit issue or PR. An indirect link names a contract under test. It grants no permission to implement the peer, add a dependency or expand a write set.
 
 On 16 December 2026 a guarded description update linked the affected issues to their exact review sections. The [supplement receipt](publication.json) records the normalized SHA-256 over all 285 entries after a complete GitHub readback. Titles, six labels per issue, open state, zero assignments and 383 native dependencies matched the original snapshot. No work was activated.
 
