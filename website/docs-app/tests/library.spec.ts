@@ -1,0 +1,152 @@
+import { test, expect } from '@playwright/test'
+import { readFileSync, readdirSync, existsSync } from 'node:fs'
+import { resolve } from 'node:path'
+import { assemble, readInputs, validate, type Inputs } from '../scripts/audit'
+
+const root = resolve('../..')
+const { entries, directory } = assemble(root)
+const dist = resolve('../dist/docs')
+const file = (path: string) => readFileSync(resolve(dist, path), 'utf8')
+
+test('rejects corrupt evidence, mappings, dependencies and estimates', () => {
+  const invalid: Array<(i: Inputs) => void> = [
+    i => { i.findings.pop() },
+    i => { i.findings[0].id = i.findings[1].id },
+    i => { i.tickets[0].members[0] = 'unknown' },
+    i => { i.tickets.find(t => t.depends_on.length)!.depends_on[0] = 'BO-77' },
+    i => { i.findings[0].current = 'Nearly' },
+    i => { i.findings[0].ready = 'Built' },
+    i => { i.findings[0].effort = 'C4' },
+    i => { i.findings[0].estimate = '' },
+    i => { i.findings[0].days = [5, 1] },
+    i => { i.findings[0].evidence[0] = 'README.md#L999999' },
+    i => { i.findings[0].evidence = ['README.md'] },
+    i => { i.findings[0].current = 'Built'; i.findings[0].evidence = ['README.md', 'NOTICE', 'LICENSE'] }
+  ]
+  for (const corrupt of invalid) {
+    const inputs = readInputs(root)
+    corrupt(inputs)
+    expect(() => validate(root, inputs), String(corrupt)).toThrow()
+  }
+})
+
+test('each public record has one static page, card, matrix row and search entry', () => {
+  expect(file('index.html')).toContain('id="overview"')
+  const index = JSON.parse(file('components.json'))
+  const cards = file('components/index.html')
+  const matrix = file('components/matrix.html')
+  const search = file('assets/chunks/' + readdirSync(resolve(dist, 'assets/chunks'))
+    .find(name => name.startsWith('@localSearchIndexroot.')))
+  expect(index.components).toHaveLength(78)
+  expect(index.totals).toEqual(directory.totals)
+  expect(cards.match(/class="atlas-card"/g)).toHaveLength(78)
+  expect(matrix.match(/scope="row"/g)).toHaveLength(78)
+  for (const { summary: r, finding, capabilities, ticket } of entries) {
+    const path = '/docs/components/' + r.slug
+    const html = file('components/' + r.slug + '.html')
+    expect(index.components.find((c: {id: string}) => c.id === r.id)).toMatchObject({ ...r, path })
+    for (const page of [cards, matrix]) expect(page.includes('href="' + path + '"')).toBe(true)
+    expect(search.includes('"' + path + '"'), path).toBe(true)
+    expect(html.includes('<title>' + r.name.replaceAll('&', '&amp;') + ' | Aiur Docs')).toBe(true)
+    expect(html).not.toMatch(/chatgpt\.com\/c\/|chatgpt\.site|<iframe|My review|aiur-library-1/)
+    for (const field of ['using-it-today', 'standalone-v1-proposal', 'integration-graph',
+      'failure-and-recovery', 'what-remains', 'evidence', 'research-priorities']) {
+      expect(html.includes('id="' + field + '"'), path + '#' + field).toBe(true)
+    }
+    for (const op of ticket.operations ?? []) {
+      for (const value of [op.id, op.grant, op.bindings.http, op.bindings.client]) expect(html).toContain(value)
+    }
+    for (const c of capabilities) expect(html.includes('<code>' + c.id + '</code>'), c.id).toBe(true)
+    for (const evidence of finding.evidence) expect(html.includes('/' + evidence + '"'), evidence).toBe(true)
+    for (const status of [r.current, r.ready, r.effort, r.confidence]) {
+      expect(html.includes('data-state="' + status + '"'), path + ' ' + status).toBe(true)
+    }
+  }
+})
+
+test('all new static links and fragment targets exist', () => {
+  const seen = new Set<string>()
+  const paths = ['index.html', ...['components', 'v1'].flatMap(dir =>
+    readdirSync(resolve(dist, dir)).filter(f => f.endsWith('.html')).map(f => dir + '/' + f))]
+  const missing = new Set<string>()
+  for (const path of paths) {
+    const html = file(path)
+    const base = new URL(path.replace(/(index)?\.html$/, ''), 'https://aiur.team/docs/')
+    for (const [, href] of html.matchAll(/<a\b[^>]*? href="([^"]+)"/g)) {
+      if (!href.startsWith('/docs/') && !href.startsWith('#')) continue
+      const url = new URL(href, base)
+      if (seen.has(url.href)) continue
+      seen.add(url.href)
+      let target = url.pathname.slice(6)
+      if (!target || target.endsWith('/')) target += 'index'
+      if (!target.endsWith('.json')) target += '.html'
+      const anchor = decodeURIComponent(url.hash.slice(1))
+      if (!existsSync(resolve(dist, target)) || (anchor && !file(target).includes('id="' + anchor + '"'))) {
+        missing.add(path + ' → ' + href)
+      }
+    }
+  }
+  expect([...missing]).toEqual([])
+})
+
+test('directory remembers filters, matrix sorts and graph follows links', async ({ page }) => {
+  await page.goto('components/')
+  await expect(page.locator('.family')).toHaveCount(14)
+  await page.getByRole('button', { name: /Filters/ }).click()
+  await page.getByLabel('Research method').selectOption({ label: 'Compare Gas City & Beads' })
+  await expect(page.locator('.atlas-card')).toHaveCount(6)
+  await page.getByRole('button', { name: 'Clear filters' }).click()
+  await page.getByLabel('Requires', { exact: true }).selectOption('BO-15')
+  await expect(page.locator('.atlas-card')).toHaveCount(3)
+  await page.getByRole('button', { name: 'Clear filters' }).click()
+  await page.getByLabel('Search components').fill('provider-adapters')
+  await expect(page.locator('.atlas-card')).toHaveCount(1)
+  await page.getByRole('navigation', { name: 'Component views' }).getByText('Implementation matrix').click()
+  await expect(page.locator('.matrix tbody tr')).toHaveCount(1)
+  await page.reload()
+  await expect(page.locator('.matrix tbody tr')).toHaveCount(1)
+  await page.getByRole('button', { name: 'Clear filters' }).click()
+  await page.getByRole('button', { name: /Requires/ }).click()
+  await page.getByRole('button', { name: /Requires/ }).click()
+  await expect(page.locator('.matrix tbody tr').first()).toContainText('Component Tests')
+  await page.goto('components/graph?focus=BO-15')
+  await expect(page.locator('.focus-node')).toContainText('Request')
+  await page.getByRole('button', { name: 'Shared Contracts', exact: true }).first().click()
+  await expect(page).toHaveURL(/focus=BO-04/)
+  await page.locator('.focus-node a').click()
+  await expect(page.locator('h1')).toContainText('Shared Contracts')
+})
+
+test('search indexes dynamic pages, proposed routes and the pinned comparison', async ({ page }) => {
+  await page.goto('components/request#evidence')
+  await expect(page.locator('#evidence')).toBeInViewport()
+  await page.reload()
+  await expect(page.locator('main')).toContainText('/aiur-request')
+  await page.locator('.DocSearch-Button').click()
+  await page.locator('#localsearch-input').fill('provider-adapters')
+  await expect(page.locator('#localsearch-list a[href*="/components/group-runner"]').first()).toBeVisible()
+  await page.keyboard.press('Escape')
+  await page.goto('v1/benchmark')
+  await expect(page.locator('.peers td a')).toHaveCount(52)
+  await page.locator('.peers select').selectOption('symphony')
+  await expect(page.locator('.peers td a')).toHaveCount(26)
+})
+
+test('phone layout, reduced motion and keyboard access', async ({ browser }) => {
+  const page = await browser.newPage({ isMobile: true, viewport: { width: 360, height: 780 },
+    deviceScaleFactor: 3, reducedMotion: 'reduce' })
+  await page.addInitScript(() => localStorage.setItem('aiur-theme', 'light'))
+  for (const path of ['components/', 'components/matrix', 'components/graph', 'components/request',
+    'v1/architecture', 'v1/decisions', 'v1/roadmap', 'v1/benchmark']) {
+    await page.goto(path)
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'light')
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), path).toBe(true)
+  }
+  await page.goto('components/')
+  await page.getByLabel('Search components').fill('BO-15')
+  await expect(page.locator('.atlas-card')).toHaveCount(1)
+  await page.locator('.atlas-card').focus()
+  await page.keyboard.press('Enter')
+  await expect(page).toHaveURL(/components\/request$/)
+  await page.close()
+})

@@ -52,6 +52,8 @@ interface Ticket {
   risk: string
   mcp: { route: string, note: string }
   assessment: { level: number, agent: string, code: string, retirement: string, test: string }
+  operations?: { id: string, grant: string,
+    bindings: { cli: string, http: string, client: string, mcp?: string } }[]
   measures?: { unit: string, rule: string, id: string }[]
 }
 interface Capability { id: string, name: string, long: string, guide: string, example: string }
@@ -98,10 +100,16 @@ export function validate(root: string, { tickets, catalog, findings, inventory }
     catalog.items.map(i => i.id).filter(id => !catalog.internal.includes(id)).sort(), 'orphan capability')
   assert.equal(catalog.authority.length, 43)
   assert.equal(tickets.flatMap(t => t.depends_on).length, 125)
+  const request = tickets.find(t => t.id === 'BO-15')!
+  assert.deepEqual([request.component, request.title, request.skill], ['request', 'Request', '/aiur-request'])
+  assert.deepEqual(request.operations?.map(op => op.id), ['request.open', 'request.respond'])
   for (const a of catalog.authority) {
     assert.equal(tickets.filter(t => t.members.includes(a.id) || t.component === a.id).length, 1, a.id)
   }
-  const files = new Map<string, number>()
+  // Source links are permanent. Keep a shallow build independent of later V0 deletions.
+  const manifest = JSON.parse(readFileSync(resolve(root, research, 'audit/source-lines.json'), 'utf8'))
+  assert.equal(manifest.revision, revision)
+  const files = new Map<string, number>(Object.entries(manifest.lineCounts))
   for (const t of tickets) {
     const check = (ok: unknown, label: string) => assert(ok, t.id + ' ' + label)
     check(/^BO-(0[1-9]|[1-6]\d|7[0-8])$/.test(t.id) && /^[a-z][a-z0-9-]+$/.test(t.component), 'identity')
@@ -128,7 +136,7 @@ export function validate(root: string, { tickets, catalog, findings, inventory }
       const match = /^([\w@./+\[\]-]+)(?:#L(\d+)(?:-L(\d+))?)?$/.exec(ref)
       assert(match && !match[1].startsWith('/') && !match[1].split('/').includes('..'), 'path ' + ref)
       const [, file, start, end] = match
-      if (!files.has(file)) files.set(file, readFileSync(resolve(root, file), 'utf8').trimEnd().split('\n').length)
+      check(Number.isInteger(files.get(file)), file + ' missing at review revision')
       if (start) check(+start > 0 && +(end || start) >= +start && +(end || start) <= files.get(file)!, ref)
     }
     if (row.current === 'Built' || row.ready === 'Built') {

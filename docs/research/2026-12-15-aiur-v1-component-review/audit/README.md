@@ -27,3 +27,9 @@ Preserve the original worksheet. The [offline benchmark kit](../benchmark/) adds
 - [Ownership and publication](lease-race.md) separates the winning claim from the right to publish. An unprotected destination accepted the stale worker. The local transaction rejected it and reconciled a lost success response.
 
 Both fixtures run offline with Node 24 on Linux. They specify counterexamples for a real provider trial. No live provider or distributed delivery result follows from them.
+
+## Verify the cited revision
+
+Run `node website/docs-app/scripts/audit-evidence.mts` from a checkout with the reviewed commit in Git. This checks the [file line counts](source-lines.json) against Git objects at the exact revision linked from the pages. Shallow builds use the saved counts so removing V0 code later cannot break the historical links. A path or line range check establishes location only. Review the cited behavior before changing a status.
+
+To rebase the evidence, recheck the affected findings, change the revision and review date in [audit.ts](../../../../website/docs-app/scripts/audit.ts), regenerate with `node website/docs-app/scripts/audit-evidence.mts --write` and run `node website/docs-app/scripts/audit-report.mts --write`. Commit the updated findings, counts and report together.

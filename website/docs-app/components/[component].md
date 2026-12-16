@@ -1,0 +1,4 @@
+---
+pageClass: component-profile
+---
+<!-- @content -->

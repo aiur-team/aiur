@@ -1,8 +1,13 @@
-# Overview
+---
+title: Aiur documentation
+aside: false
+pageClass: handbook
+---
+<script setup>
+import Start from './components/Start.vue'
+</script>
 
-Coordinate coding agents via events.
-
-<VPButton theme="brand" text="Quick start" href="/guide/quick-start" />
+<Start />
 
 ## What Aiur is
 

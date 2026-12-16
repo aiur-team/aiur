@@ -9,10 +9,16 @@
 
 ### 1. Install the CLI and skills
 
-Run `npm install --global aiur-cli`, then `aiur skills install` to link the
+Run `npm install --global aiur-cli`. Check the installed version first. Stable
+0.0.8 lacks the installer. On builds that provide it, run `aiur skills install` to link the
 bundled skills for Claude and Codex. The package uses the repository's
 `.claude/skills` sources, also available under `.codex/skills` in a checkout.
 For the rest of setup, follow [/aiur-init](https://aiur.team/skills/aiur-init/SKILL.md).
+
+## Component discovery
+
+- [Component directory](https://aiur.team/docs/components/) and [JSON index](https://aiur.team/docs/components.json)
+- V1 skill names are proposals. Check current usage, evidence and permissions. A directory entry grants no authority.
 
 ## Docs
 
