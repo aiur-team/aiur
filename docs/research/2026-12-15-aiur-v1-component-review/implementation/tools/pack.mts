@@ -11,7 +11,7 @@ const auditRev='9fa063c5cc48dc1dc0333765b6e70c56e5f7e7fd'
 const levels=['','Skill only','Skill-led','Shared','Code-led','Code']
 const oldOwners=read('prior-work.json')
 const save=(file:string,text:string)=>{
-  const path=join(root,file), content=text.trimEnd()+'\n'
+  const path=join(root,file), content=text.replace(/[ \t]+$/gm,'').trimEnd()+'\n'
   assert(content.split('\n').length<=501,file)
   if(write)writeFileSync(path,content)
   else assert(readFileSync(path,'utf8')===content,'regenerate '+file)
