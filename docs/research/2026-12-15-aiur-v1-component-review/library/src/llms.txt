@@ -1,0 +1,96 @@
+# Aiur component guide | V1 design review, December 15, 2026
+
+Start with the developer’s goal. If they ask what might help, stay read-only.
+You do not need to install a CLI, start a daemon or create a ticket to evaluate a tool.
+
+## Choose the right balance of agent judgment and code
+Give each task the right balance of agent judgment and deterministic code. Let the agent interpret a goal. Use code where a result must hold across retries, machines or models. Revisit that balance whenever native tools improve. Use the judgment_audit in ./components.json to compare responsibilities, native alternatives and evidence before recommending a component.
+
+## Prefer the best native path
+Check actual capabilities for the current session, target, operation and account. Prefer an equivalent native tool when available. Bridge missing capabilities only when authorized. Explicit denial stops the action. If delivery is queued or unknown, check its outcome before another attempt. Keep the same audience, limits, approvals and evidence.
+- Messaging across accounts or models — message-delivery, group-chat (Shared Chat, separate khala-backend and khala-frontend releases)
+- Parallel work and gated steps — workflow-engine, agent-runner
+- Artifact access — artifact-bridge
+Compare to the strongest available direct route including native features. If native support is faster, recommend it.
+
+## Analytics, experiments and follow-up
+Start at #design/analytics, #design/experiments or #design/meta-improve. Read measurement_policy in ./components.json and proposed_entries[].measures. These are proposals. Reuse a versioned definition from its owner. Require the same scope, units, coverage and source revision from each client. Analytics (group-delivery, /aiur-analytics) includes Delivery Analytics (/aiur-delivery-report). Keep measurement optional and avoid repeated collection.
+Experiments (/aiur-experiment) can start from a saved comparison. Distinguish observed cohorts from assigned builds and verified deployment. Require a pinned baseline, comparable outcomes and explicit rollout authority. Insufficient evidence earns no promotion.
+For a recurring workaround, failure or slowdown, use the proposed standalone /aiur-meta-improve recipe in example_workflows, owned by workflow-packs under BO-19.1. Review a bounded window. Search for existing findings and active work. Test a cause, route the smallest authorized patch to its owner and verify it after deployment. Use this during Aiur development from BO-01. No recurring audit is enabled. Do not infer permission to file, change, notify or deploy from a review.
+
+## Dashboard review
+For changes visible in Aiur Dashboard, follow #design/dashboard-review and dashboard_policy.review in components.json. Use the existing Claude Design canvas, check the latest board revision and open one versioned Request for the reviewer and record their confirmed choice as a Command. An example on this site never grants approval. The Build Order ticket BO-48.1 lives under Dashboard at #design/build-slices. Epic and feature assignments in this planning example are illustrative.
+
+## Trace an operation
+Review #design/operations and #design/interface-audit. Resolve quota.windows to Quota Monitor and usage.ticket to Usage Ledger. For decisions use request.open to create a Request and request.respond to return the authorized Command. These are proposed operations. Read proposed_entries[].operations and operation_audit in ./components.json. Each component ticket starts with an inventory of behavior across existing callers. Trace each client to its handler, cite the revision, identify one owner and test promised interfaces against the same direct operation. Keep presentation local. A worker-only action does not become a public MCP tool automatically. Derive the report from exports and tests. Package, integration and live support remain unverified.
+
+## Access without installing a CLI
+Check what the current client actually exposes before suggesting an installation. Prefer an equivalent native feature or an authorized connector. A server reachable through Streamable HTTP needs no local Aiur executable on the agent side. Local stdio needs a server process. A managed chat may not see a server installed inside its execution environment.
+
+Read mcp_policy and proposed_entries[].mcp in ./components.json for design recommendations only. These records do not register live tools or grant access. Use an existing direct Khala connection only for a supported client and approved channel. Keep posting and waking an agent distinct from reading. For usage questions distinguish provider limits, ticket consumption and policy-adjusted capacity. Report scope, freshness, coverage and unknowns. Never sum a canonical total with its breakdowns.
+
+## Standalone use with your agent
+Read standalone in ./components.json for the proposed acceptance checks and examples. Select only the operations requested and their necessary dependencies. A public entry points to a proposed native skill route. Confirm it is available in this session. A shared skill name never authorizes every operation it can describe.
+Prefer the requested native interface. Use the same component result, action rules, evidence and receipts in a Claude Artifact, a Site made with Codex, chat, the dashboard or another app. A view can use fewer permissions than its creator. Label live results, dated snapshots, agent handoffs and unavailable actions. Do not present an unverified write as complete. Test both agents without the full factory and compare verified completion with direct use. See #guide/standalone for the request builder.
+
+## Example workflows
+Inspect example_workflows in ./components.json for optional prompts and steps. These examples are proposals. For design fidelity, check whether the existing request-ladder workflow and project skills already meet the need. Reuse the approved source and compare the working build at matching states and sizes. Treat a measured difference as review evidence. Skip unrelated stages.
+
+## Search by outcome
+1. Inspect the authorized project’s instructions, existing commands, tests and CI. Trace a recent task if evidence is available. Check for scripts or built-in tools that already solve the problem. Keep local information local.
+2. Fetch ./components.json relative to this file. Search goal, id and name by verb, symptom and synonym. Fetch the matching record paths at this site root, then check current and evidence before reading related records. These are research proposals, not an install feed.
+3. Cross-check the source registry at https://github.com/aiur-team/aiur/blob/main/components.json and components/<registry-id>.json. In a checkout use rg -i 'prewarm|cache|workspace' components.json components/ and follow manifest paths to the owner, published artifact, prerequisites, example and tests. A preview ID can have zero or several registry IDs. Check external owners such as aiur-team/khala directly.
+4. Compare the smallest usable tool with a direct agent run, including existing scripts and parallel agents. Use equivalent tests and review. Time from request through verified result including setup, retries and waiting. Record failures, uncertainty and cost. Never infer savings from a feature list.
+5. Report up to three useful matches. Cite observed friction and frequency, current workaround, evidence, version, prerequisites, unknowns, total time delta if measured, failure modes and a reversible test. Keep unsupported ideas separate. A recommendation to use no Aiur component is valid. Ask before making changes.
+
+## GitHub API limits
+The standalone GitHub Access component (github-access) includes the gh-access CLI. Inspect components/github-access.json before use. Share eligible reads on the same host, keep checks and merge verdicts live and account for each caller. A cache hit saves a lookup. Actual API points and job latency still need measurement. No Aiur daemon or tracker is required for the command.
+
+## Try these search terms
+- Slow worker setup — workspace-prewarming workspace-manager
+- Duplicate requests — related-work-search work-overlap-check work-claims
+- Slow delivery — delivery-analytics agent-runner direct-agent-benchmark
+- Stuck work — event-listeners ticket-reconciler attention-inbox
+- Unclear capacity — quota-monitor host-capacity work-placement
+- One small edit — use the direct path
+
+## Availability
+Proposed skill names, target designs and benchmarks are illustrative. This review catalog does not install software. Verify releases independently. Never count a timeout as a win or substitute a worker exit for an accepted change.
+
+## Proposed component boundaries
+The review keeps 114 capability IDs searchable, with 113 grouped under 78 proposed public entries. One helper is internal. The 14 OGM proposals remain separate. Read the proposed_entries mapping in components.json. Use a single operation directly when possible. Do not install packages based on these proposed names. Confirm which release supplies the operation. Each group should let a caller use one operation without requiring its optional adapters or a running factory. See #consolidation for the review.
+
+## Agent Roles
+See #original/agent-roles and BO-01. Preview the effective role from the project, epic, work item and active step. Separate required instructions and tool access from suggestions. Check what reached the actual session before work starts or resumes. A delivery record cannot prove the worker performed an action. Ask for current evidence where the project requires it. A role-free request still works with a prompt and workspace alone.
+
+## Messages and events
+Use Message Bus (event-journal) for publication and subscriptions. Use Repository Events (repository-mirror) to observe GitHub through webhooks and polling. Use Triggers (group-triggers) only when a fact or scheduled time should cause an action. Message Delivery decides when an agent is interrupted. Prefer a suitable native route. Use approved Khala channels for conversations or selected summaries. Never treat a chat message as an authoritative CI result or ownership claim. These are proposed responsibilities. See #consolidation/events.
+
+For agent interruptions, inspect Listener Settings inside Message Delivery. Use the shared Khala wake rules. Expose provider-specific hooks only through the optional listener interface in Provider Adapters. Check the current session, requested mode, effective mode, reason, lock and backlog behavior before changing anything. Notification Rules controls devices. The proposed Unread view in Attention Inbox combines authorized references. Previewing it must never consume a message, acknowledge a wake or answer a Request. See #consolidation/listening and listener_policy in components.json.
+
+## Reuse before building
+Resolve a capability through components.json and proposed_home. Look up proposed_authority by action. Confirm actual support in the upstream repository manifests, installed release and consumer. Source references and shared skill names do not confer write authority. Review current tickets, changes, decisions and evidence. Distinguish a missing feature from a configuration, adoption or delivery gap. Check overlaps and fresh claims before pickup.
+
+See #consolidation/owners for the ownership review, #fleet/storage for the state research and #guide/knowledge for the optional Obsidian pilot. Work can proceed from a clean Git checkout with no vault application. Keep the primary answer, ticket and run evidence at their respective origins.
+
+## Component settings
+Each component ships its own settings contract and works directly. Read configuration_policy in components.json for the optional cascade and bundling rules. See #design/config-cascade.
+
+## Optional user interfaces
+Read dashboard_policy in components.json. A visual component ships its own optional view. The dashboard hosts pages, panels, widgets and actions. Import just the view into a themed app or use the same result in a native agent interface. An unavailable view must leave other tools usable. Keep action checks and receipts with the owning operation. See #guide/standalone and #components/dashboard.
+
+## Model and account priority
+Look under Usage & capacity for Provider Selection. Check the required model and effort before comparing allowed accounts. Smart ranks by projected unused quota and the risk of running dry. In V1, the configured effort for each task is a hard minimum. Smart mode may raise effort when the extra work fits within subscription quota forecast to expire unused. Never go below that minimum on retries or failover. Report the configured effort, chosen effort and reason. See #design/smart.
+
+Executor (executor-fallback) is an optional command-center agent. Use attention-inbox for open cases and conversations for Agent Transcripts. Use group-chat for Shared Chat. Read independent_releases on paired entries before choosing a package.
+
+For proposed integration dependencies read graph.json and join tickets.component to proposed_entries.id. Use the Build Order tab to review each ticket. Rank and wave are separate. No ticket has been filed or approved.
+
+Review the skill and code boundary before implementing. Join judgment_audit in components.json by component ID to proposed_entries.id. The skill describes when and why to call an operation. Its owner enforces the required effects. These are recommendations, not approvals.
+Read standalone.composition and standalone.distribution for host and release scope. Every interface must accept a single selected tool, a subset or all. Skill aliases never replace operation IDs. Native package metadata owns dependency versions and installation. Only describe extra runtime requirements and supported operations when needed. Keep Node first-class alongside native packages. Verify supported combinations in clean consumers. See #spectrum, #design/interfaces, #design/distribution and #design/decisions.
+
+For role examples, read proposed_profiles in components/agent-roles.json. Build Order can tag each step from project rules. A role controls context and checks without changing the dependency graph.
+
+## Find the right skill
+All proposed Aiur skills begin with /aiur-. Start with /aiur-tools discover. Use /aiur-work-start ticket to inspect progress and /aiur-work-start claim for ownership. Use /aiur-request when an agent needs a decision. The Request is the question. The Command is the response from a user or authorized Executor, bound to that Request ID and revision. The request namespace owns both. Request Intake handles incoming work separately. Use old names only for search. Confirm the installed command and permissions before any action.
+See #guide/skill-routes and proposed_entries[].skill_route in ./components.json. Choose the action by intent or the component ID. Resolve its procedure and the one shared reference it names when present. The proposed paths describe future packaging. Check installed skills before invoking commands. A demo_prompt is a sample-data exercise. Use https://aiur.team/?try=group-build-order#workflows for an example or substitute any proposed entry ID.

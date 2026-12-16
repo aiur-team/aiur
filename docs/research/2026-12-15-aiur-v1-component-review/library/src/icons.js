@@ -1,0 +1,57 @@
+const paths={
+download:'M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5',
+grid:'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',
+list:'M4 5h.5M8 5h13M4 12h.5M8 12h13M4 19h.5M8 19h13',
+book:'M12 6Q8 3 2 5v15q6-2 10 1 4-3 10-1V5q-6-2-10 1v15',
+folder:'M2 6q0-2 2-2h5l3 3h8q2 0 2 2v10H2z',
+cube:'M12 2 22 7.5v10L12 23 2 17.5v-10z M2 7.5 12 13l10-5.5M12 13v10',
+monitor:'M4 4h16q2 0 2 2v10H2V6q0-2 2-2 M12 16v4M8 20h8',
+messages:'M4 3h11q2 0 2 2v7q0 2-2 2H8l-5 3v-3q-1 0-1-2V5q0-2 2-2 M20 8q2 0 2 2v11l-5-3h-6q-2 0-2-1',
+plan:'M4 4h16v16H4z M7.5 9l1.4 1.4L11 8M13 9h4M7.5 15l1.4 1.4L11 14M13 15h4',
+bot:'M5 7h14q2 0 2 2v9q0 2-2 2H5q-2 0-2-2V9q0-2 2-2M12 7V3M11 3h2M8 12v2M16 12v2M1 12v3M23 12v3',
+workflow:'M3 3h7v7H3zM14 14h7v7h-7zM6.5 10v5q0 2.5 2.5 2.5h5M15 6.5h5M17.5 4v5',
+branch:'M6 10v6M9 18c7 0 9-3 9-9 M3 6a3 3 0 1 0 6 0 3 3 0 1 0-6 0 M3 18a3 3 0 1 0 6 0 3 3 0 1 0-6 0 M15 6a3 3 0 1 0 6 0 3 3 0 1 0-6 0',
+gauge:'M3.5 19a10 10 0 1 1 17 0zM12 15l5-6M7 11l-1-1M12 7V6',
+chart:'M3 20V4M3 20h18M8 16v-4M13 16V5M18 16V9',
+pulse:'M2 12h5l3-9 4 18 3-9h5',
+layout:'M3 4h18v16H3z M3 9h18M10 9v11',
+mic:'M9 5a3 3 0 0 1 6 0v7a3 3 0 0 1-6 0z M5 10v2a7 7 0 0 0 14 0v-2M12 19v3M9 22h6',
+sliders:'M3 7h3m6 0h9M3 17h9m6 0h3M6 7a3 3 0 1 0 6 0 3 3 0 1 0-6 0M12 17a3 3 0 1 0 6 0 3 3 0 1 0-6 0',
+shield:'M12 2Q9 5 3 6v4q0 8 9 12 9-4 9-12V6q-6-1-9-4M8 12l3 3 5-6',
+search:'M3 10a7.5 7.5 0 1 0 15 0 7.5 7.5 0 1 0-15 0M16 16l5 5',
+star:'M12 2l3 6.3 7 1-5 5 1.2 7-6.2-3.4-6.2 3.4L7 14.3l-5-5 7-1z',
+save:'M5 21V5q0-2 2-2h10q2 0 2 2v16l-7-4z',
+exit:'M6 6l12 12M18 6 6 18',
+sun:'M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1 1M18 18l1 1M5 19l1-1M18 6l1-1M7 12a5 5 0 1 0 10 0 5 5 0 1 0-10 0',
+moon:'M21 14A9.6 9.6 0 0 1 10 3a9.5 9.5 0 1 0 11 11Z',
+prev:'M15 5l-7 7 7 7',next:'M9 5l7 7-7 7',down:'M5 9l7 7 7-7',
+check:'M4 12l5 5L20 6', notes:'M16 4h3v17H5V4h3M9 2h6v4H9zM9 11h6M9 15h4',
+link:'M9 15l6-6M13 5l1-1a4.5 4.5 0 1 1 6 6l-4 4M8 10l-4 4a4.5 4.5 0 0 0 6 6l1-1',
+layers:'M12 3 2 8l10 5 10-5zM2 12l10 5 10-5M2 16l10 5 10-5',
+game:'M7 6h10q4 0 5 11 0 4-6-1H8q-6 5-6 1Q3 6 7 6M6 11h4M8 9v4M16 12h.4M18 10h.4',
+code:'M8 6l-6 6 6 6M16 6l6 6-6 6M14 4l-4 16',
+server:'M3 4h18v6H3zM3 14h18v6H3zM7 7h1M7 17h1',
+data:'M3 6a9 3.5 0 1 0 18 0 9 3.5 0 1 0-18 0M3 6v12a9 3.5 0 0 0 18 0V6M3 12a9 3.5 0 0 0 18 0',
+bolt:'M14 2 4 14h7l-1 8 10-12h-7z',
+chat:'M3 4h18v13H9l-6 4zM7 9h10M7 12h6',
+terminal:'M4 6l7 6-7 6M13 18h7',
+git:'M12 22V10m0 0 7-4m-7 4L5 6M2 4a3 3 0 1 0 6 0 3 3 0 1 0-6 0M16 4a3 3 0 1 0 6 0 3 3 0 1 0-6 0',
+bell:'M3 17h18l-2-3V9a7 7 0 0 0-14 0v5zM10 21h4',
+play:'M6 3l15 9-15 9z',
+clock:'M2 12a10 10 0 1 0 20 0 10 10 0 1 0-20 0M12 6v6l4 2',
+audio:'M3 10v4m4-8v12m5-15v18m5-15v12m4-8v4',
+phone:'M6 2h12v20H6zM11 18h2',
+flask:'M9 2h6M10 2v7L4 19q-1 2 2 2h12q3 0 2-2L14 9V2M8 14h8',
+ticket:'M3 5h18v5a2 2 0 0 0 0 4v5H3v-5a2 2 0 0 0 0-4zM14 6v2m0 3v2m0 3v2',
+plug:'M8 2v6m8-6v6M5 8h14v4a7 7 0 0 1-14 0zM12 19v3',
+file:'M5 2h9l5 5v15H5zM14 2v6h5M8 12h8M8 16h6',
+watch:'M7 7h10q2 0 2 2v6q0 2-2 2H7q-2 0-2-2V9q0-2 2-2M8 7V2h8v5M8 17v5h8v-5M12 10v2l2 1',
+spark:'M11 2q1 9 9 10-8 1-9 10-1-9-9-10 8-1 9-10M19 1v6m-3-3h6'
+};
+function icon(n,size=19,fill=false){return '<svg aria-hidden="true" width="'+size+'" height="'+size+'" viewBox="0 0 24 24" fill="'+(fill?'currentColor':'none')+'" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="'+paths[n]+'"/></svg>'}
+const glyphs='plan chat bot terminal layout chart messages messages chart flask gauge data gauge layers sliders pulse git bolt file clock sliders file ticket list plan clock workflow layers book plug folder shield bot terminal link clock gauge pulse clock layers branch ticket ticket branch plug check shield pulse git pulse chat messages bell bell list bell pulse layers server shield monitor sliders phone folder terminal workflow layout chat messages ticket chart grid audio mic audio plug mic grid phone watch bell sliders code play layers git shield server code book book search layers search workflow plan layers bolt code plug code'.split(' ');
+
+function thumbnail(index,def){
+ const kind=({4:'layout',5:'monitor',6:'messages',7:'chat',98:'code',87:'server',99:'plug',100:'workflow',115:'server',116:'layers',117:'sliders',118:'terminal',119:'bolt',120:'workflow',121:'bot',122:'shield',123:'search',124:'gauge',125:'plug',126:'file'})[index]||glyphs[index]||def;
+ return '<div class="thumb">'+icon(kind,29)+'</div>';
+}

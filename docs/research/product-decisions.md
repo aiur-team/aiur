@@ -21,6 +21,26 @@ review work that touches the areas below.
 Entries are newest first. Each one has a date, the decision, the reason, and the
 tickets that carry it out.
 
+## 2026-12-15
+
+### Keep the V1 review separate from the public homepage
+
+Replace the marketing homepage with the factory walkthrough. Keep the
+[detailed component library](2026-12-15-aiur-v1-component-review/library/README.md)
+and the [research behind it](2026-12-15-aiur-v1-component-review/README.md)
+in the repository. The local review and its decisions stay outside the public
+site build. The next [docs assignment](2026-12-15-aiur-v1-component-review/HANDOFF.md)
+uses the detailed library to replace the old docs. Each component should show
+which behavior works today, what remains to build and the research behind
+the effort estimate. This keeps design proposals distinguishable from releases.
+
+### Use Request for a question and Command for its answer
+
+In V1, an agent opens a Request. The user or an authorized Executor answers
+with a Command for that revision. Use the Request name for the component,
+namespace, skill, service and widget. This decision covers the proposal.
+Existing public commands keep their current behavior.
+
 ## 2026-12-12
 
 ### Aiur supplies the shared Activity views

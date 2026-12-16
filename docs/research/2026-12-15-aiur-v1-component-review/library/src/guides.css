@@ -1,0 +1,145 @@
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
+html,body{max-width:100%}body{overflow-x:clip}
+html:has(dialog[open]){overflow:hidden;overscroll-behavior:none}
+dialog{box-sizing:border-box;min-inline-size:0}
+#detail{position:fixed;inset:0 0 0 auto;width:min(576px,100%);max-width:100%;height:100%;height:100dvh;max-height:100%;margin:0;overscroll-behavior:none}
+#detail .sheet{flex:1 1 0;overflow-x:hidden}
+:is(.sheet,.dtop,.dfoot,.descTop>div,.mini,.wrap,.reg,.sub,.source,.chosen,.actions,.records button>span,.reviewbox,.select,.guides,.guides section,.guideToc,.picker,.task>div){min-width:0;max-width:100%;overflow-wrap:anywhere}
+.dtop .actions{flex-shrink:0}
+.dtop,.dfoot,.sheet{width:100%}
+.shortLabel,.guideToc{display:none}
+.guides{grid-template-columns:minmax(0,1fr)}
+.guides section{border-radius:12px}
+.guides h2{font-size:clamp(1.36rem,2.3vw,1.8rem);line-height:1.18;letter-spacing:-.035em}
+.guides h3{font-size:1.16rem;line-height:1.3}
+.guides strong,.guides b{color:var(--ink);font-weight:630}
+.guides .callout{background:var(--tint);margin:20px 0;padding:20px 22px;border-radius:10px}
+.guides .callout b{color:var(--accent);font-size:1.12rem}
+.guides .callout p:last-child,.guides .response p:last-child{margin-bottom:0}
+.guides .callout p#promptText{color:var(--ink);font-size:1.055rem;margin:12px 0 16px}
+.guides .callout .control{display:inline-flex;color:var(--accent);height:38px}
+.guides .picker{position:relative;display:grid;grid-template-columns:minmax(0,1fr);width:min(100%,420px);font:500 .88rem var(--mono);margin-top:22px}
+.picker select{height:44px;font:500 1rem var(--aiur-font-body);background:var(--soft)}
+.picker svg{position:absolute;bottom:14px;right:13px;pointer-events:none}
+.response{padding-left:18px;border-left:3px solid var(--aiur-color-accent);margin:22px 0}
+.guides .wrap+p{margin-top:18px}
+.guides details{border-top:1px solid var(--line);margin-top:16px}
+.guides details+details{margin-top:0}
+.guides summary{color:var(--accent);font-family:var(--mono);font-size:.91rem;cursor:pointer;padding:15px 0}
+.guides summary:hover{text-decoration:underline}
+.guides pre{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.65}
+.guides pre code{font-size:.86rem}
+.milestone{border-top:1px solid var(--line);padding:21px 0 9px}
+.milestone:first-of-type{margin-top:26px}
+.milestone h3{display:flex;align-items:baseline;gap:14px}
+.milestone h3 span,.criterion b{color:var(--accent);font:500 .98rem var(--mono)}
+.milestone details{border-top:0;margin:0}
+.milestone summary{padding-top:4px}
+.task,.criterion{border-top:1px solid var(--line);padding:14px 0;display:grid;grid-template-columns:156px minmax(0,1fr);gap:12px;color:var(--body);line-height:1.46}
+.task span a{display:block;margin-bottom:5px}
+.task a{font:500 .85rem var(--mono);color:var(--accent)}
+.task a:hover{text-decoration:underline}
+.criterion{grid-template-columns:40px minmax(0,1fr)}
+.criterion b{padding-top:2px}
+.guides .chosen,.sheet .chosen{line-height:1.35}
+#tabs{min-width:0}
+@media(min-width:1101px) and (max-width:1290px){#tabs{gap:16px}#tabs a{font-size:.84rem}#tabs svg,.tools .docs{display:none}}
+@media(max-width:1100px){#tabs svg,#tabs .smallcount{display:none}#tabs{gap:15px}}
+@media(max-width:980px){#tabs .fullLabel{display:none}#tabs .shortLabel{display:inline}}
+@media(max-width:936px){
+ .guideToc{display:flex;flex-wrap:wrap;gap:5px 16px;margin-bottom:18px}
+ .guideToc .cat{width:auto;min-height:30px;margin:0;padding:4px 0;color:var(--accent);font-size:.89rem}
+ .guideToc .cat svg{display:none}
+}
+@media(max-width:700px){#tabs{gap:10px}}
+@media(max-width:660px){
+ html,body,#workspace,main{min-width:0;width:100%;margin-inline:0}
+ #tabs{width:100%;max-width:100%;justify-content:space-between;padding:0 12px;gap:5px}
+ #tabs a{font-size:clamp(.77rem,3.35vw,.88rem);letter-spacing:-.04em}
+ #detail,#screens{position:fixed;inset:0;margin:0;inline-size:auto;min-inline-size:0;max-inline-size:100%;block-size:100%;max-block-size:100%;border-radius:0}
+ #detail[open],#screens[open]{display:flex;width:100%;height:100%;max-height:100dvh;max-width:100%}
+ #detail .sheet,#settings .sheet{padding:20px max(16px,env(safe-area-inset-right)) 22px max(16px,env(safe-area-inset-left));overflow-wrap:anywhere}
+ .dtop,.dfoot{gap:6px;padding-inline:max(12px,env(safe-area-inset-left)) max(12px,env(safe-area-inset-right))}
+ .dtop{padding-block:max(8px,env(safe-area-inset-top)) 8px}
+ .dtop .mini{line-height:1.4;gap:7px}
+ .dfoot{padding-block:8px max(12px,env(safe-area-inset-bottom))}
+ .dfoot button{height:42px;gap:4px}
+ .actions .plain,.dtop>.plain{width:40px;height:42px}
+ .dfoot span{font-size:.8rem;text-align:center}
+ .sheet .lead{font-size:1.055rem}
+ .sheet select,.sheet textarea,#toolbar input,#filterPanel select{font-size:16px}
+ .guides .callout{padding:16px}
+ .guides .callout p#promptText{font-size:1rem}
+ .task{grid-template-columns:minmax(0,1fr);gap:5px}
+ .task span a{display:inline-block;margin:0 10px 0 0}
+ #browse span{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+ #browse{min-width:0}
+ .guideToc{display:grid;grid-template-columns:1fr 1fr;gap:5px 10px}
+ .guideToc .cat{font-size:.87rem}
+}
+@media(max-width:365px){#tabs a{font-size:.75rem;letter-spacing:-.075em}#tabs{padding-inline:8px}.dtop .mini svg{display:none}.dtop .mini{font-size:.77rem}.dfoot button{font-size:.78rem}.actions .plain{width:36px}}
+
+#detail .descTop h2[tabindex="-1"]:focus{outline:none}
+
+#standalone{min-width:0;scroll-margin-top:8px;overflow-wrap:anywhere}
+#standalone li{color:var(--body);margin-bottom:10px;line-height:1.52}
+#standalone ol{padding-left:22px}
+.compose{padding:22px;margin:22px 0;border:1px solid var(--line);border-radius:12px;background:var(--bg)}
+.compose .paths{margin:14px 0 20px;flex-wrap:wrap}
+.compose .paths button{min-height:42px;white-space:normal}
+.composeFields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.compose label,.compose .mini{font:500 .86rem/1.4 var(--mono);color:var(--body);display:block;min-width:0}
+.compose .mini{color:var(--accent)}
+.compose select,.compose textarea{font:400 1rem/1.5 var(--aiur-font-body);display:block;appearance:auto;width:100%;min-width:0;color:var(--ink);margin-top:7px;box-shadow:none;max-width:100%;padding:10px 12px;background-color:var(--paper)}
+.compose select{height:46px}
+.compose textarea{height:auto;min-height:98px;resize:vertical}
+.compose .wrap{margin:12px 0 18px}
+.compose .chosen{min-height:38px;max-width:100%;text-align:left}
+.compose .chosen span{font-size:1.2rem;margin-left:3px;line-height:1}
+.compose .copyRow{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-top:14px}
+.compose .primary{min-height:44px;padding:9px 17px;color:white;border:none}
+.compose .primary:disabled{opacity:.52;cursor:default}
+#requestCount{font:500 .82rem/1.45 var(--mono);color:var(--muted)}
+.compose .viewProof{background:var(--tint);border-radius:9px;padding:17px}
+.compose .viewProof p{margin:7px 0 0}
+#handoffText{white-space:pre-wrap}
+@media(max-width:660px){
+ .compose{padding:14px;margin:15px 0}
+ .composeFields{grid-template-columns:minmax(0,1fr);gap:12px}
+ .compose textarea{min-height:138px}
+ .compose .viewProof{padding:14px}
+ .compose .paths button{min-height:44px;padding:8px 10px}
+ .compose .chosen{min-height:44px}
+ .compose .copyRow{gap:9px}
+}
+
+/* Proposed procedures sit alongside the component map, outside the release list. */
+.psNote{color:var(--accent);font-size:.94rem;font-weight:550}
+.psDesk{display:grid;grid-template-columns:minmax(225px,32%) minmax(0,1fr);margin:24px 0;border:1px solid var(--line);border-radius:12px;align-items:start;background:var(--soft)}
+.psList{padding:12px}
+.guides .psGroup h3{font:600 .8rem var(--mono);color:var(--muted);margin:12px 10px 6px}
+.psGroup+.psGroup{margin-top:15px}
+.psGroup button{display:block;width:100%;padding:8px 10px;text-align:left;border-radius:7px;line-height:1.3;color:var(--body);font-size:.94rem}
+.psGroup button:hover,.psGroup button[aria-pressed=true]{background:var(--tint);color:var(--accent)}
+.psGroup button[aria-pressed=true]{font-weight:620;box-shadow:inset 3px 0 var(--accent)}
+#pure-skills .psPicker{display:none}
+.psResult{background:var(--paper);border-left:1px solid var(--line);padding:24px;min-width:0;border-radius:0 12px 12px 0;align-self:stretch;overflow-wrap:anywhere}
+.psRoute{display:flex;align-items:center;gap:8px 16px;flex-wrap:wrap;justify-content:space-between;font-size:.88rem;color:var(--accent);margin-bottom:16px}
+.psRoute code{font-size:.87rem}
+.guides .psResult h3{font-size:1.38rem}
+.psResult .psDemo{padding:18px;background:var(--soft);border-radius:10px;margin:20px 0}
+.guides .psDemo p{color:var(--ink)}
+.psDemo .control{display:flex;align-items:center;justify-content:center;height:42px;border:1px solid var(--line);padding-inline:12px}
+.psDemo .primary{border-color:transparent}
+@media(max-width:800px),(min-width:937px) and (max-width:1100px){
+ .psDesk{display:block}
+ .psList{display:none}
+ #pure-skills .psPicker{display:grid;width:100%;padding:14px;max-width:none;margin:0;gap:6px}
+ #pure-skills .psPicker select{max-width:100%;width:100%;background:var(--paper);padding-right:8px;appearance:auto}
+ .psResult{padding:17px;border:0;border-top:1px solid var(--line);border-radius:0 0 12px 12px}
+}
+@media(max-width:520px){
+ .psDemo .control{width:100%}
+ .psResult .psDemo{margin-inline:-4px;padding:14px}
+ .psRoute code{white-space:normal}
+}
