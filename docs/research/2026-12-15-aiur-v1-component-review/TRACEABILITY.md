@@ -19,7 +19,7 @@ The current [audit](audit/README.md) tests those leads against the checkout. A r
 
 ## Alternatives and differentiation
 
-- [Alternatives](studies/alternatives.md) compares infrastructure, factories, skill systems and evaluation evidence. [Skills](studies/skills.md) maps 21 existing entries, 15 draft actions and five synthetic pairs. Compare discovery against native work as well as explicit invocation. Popularity alone cannot justify another dependency.
+- [Alternatives](studies/alternatives.md) compares infrastructure, factories, skill systems and evaluation evidence. [Skills](studies/skills.md) maps 21 existing entries, 15 draft actions and five synthetic pairs. Compare discovery against native work as well as explicit invocation. [Six skill libraries](studies/skill-ecosystem.md) checks maintenance, licensing and specific handoff tests. Popularity alone cannot justify another dependency.
 - [Architecture experiments](DECISIONS.md) translate the design references into small tests. The differentiator worth testing is one recoverable operation, installable independently, whose evidence remains usable across providers, repositories and machines. Drop the bridge wherever equivalent native operation wins.
 - [PR 9057](https://github.com/aiur-team/aiur/pull/9057) grouped responsibilities at a coarser level and challenged a ticket-core-first rewrite. [PR 9058](https://github.com/aiur-team/aiur/pull/9058) recovered incidents and the preceding architecture. Neither the twelve responsibility groups nor the 78 product proposals establish a package count. Preserve the shipped lease work, test the runner first and retire a replaced writer only after parity.
 
