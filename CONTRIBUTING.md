@@ -96,10 +96,11 @@ change. A local addition can ship through ordinary review with its focused
 test. No rewrite ID, design document or extra approval is needed for this
 guidance. Follow the repository's existing requirements.
 
-When a change crosses a boundary, test the guarantee at risk through the new
-caller and an existing one. If the simpler design fails, explain why in the
-existing PR. Similar code with different semantics can stay separate. Share
-the same decision across callers even when the code looks different.
+When a change crosses a boundary, test the guarantee at risk. Include an
+unchanged caller if it shares that guarantee. If the simpler design fails,
+explain why in the existing PR. Similar code with different semantics can
+stay separate. Share the same decision across callers even when the code
+looks different.
 
 Treat suggestions as advice. A concrete violation needs the rule, a
 reproduction and a way to proceed. Keep unrelated work moving. If a mistake

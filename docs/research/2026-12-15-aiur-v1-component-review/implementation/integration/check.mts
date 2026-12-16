@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import './skills.mts'
 import './learning/review.mts'
 import {gaps} from './learning/coverage.mts'
+import {features} from './acceptance.mts'
 import {join} from 'node:path'
 import {readFileSync, writeFileSync} from 'node:fs'
 import {groups,histories,cases,rows,byTicket,affected,historical,changed,peers,count,repo,evidence,dir} from './model.mts'
@@ -54,6 +55,13 @@ for(const file of histories){
 const ogm=cases.filter(c=>c.file==='ogm')
 const ogmTickets=new Set(ogm.flatMap(c=>[c.direct,...c.indirect]))
 const extra=rows.filter(r=>!r.affected && gaps.has(r.id)).length
+const supplemented=rows.filter(r=>r.affected || gaps.has(r.id) || features.has(r.id)).length
+// Check published anchors and issue links without prescribing paragraph order.
+const examples=readFileSync(join(dir,'learning/FEATURES.md'),'utf8').split(/^### /m)
+for (const [id,[anchor]] of features){
+  const section=examples.find(s=>s.split('\n')[0].trim().toLowerCase().replaceAll(' ','-')===anchor)
+  assert(section?.includes(repo+'/issues/'+byTicket.get(id).ticket.tracker+')'),id+' example link')
+}
 save('README.md',[
   '# Ticket and incident review','',
   '**16 December 2026** · [Implementation index](../README.md) · [Small change rule](../LEAN.md) · [Architecture](../decisions.md)','',
@@ -71,6 +79,7 @@ save('README.md',[
   '10. [Revisit a decision](learning/README.md) when its evidence changes. The [second pass](learning/AUDIT.md) identifies which future regressions need a new example. Keep checks at the owning component.', '',
   '## Follow-up on decisions that can change','',
   'The [follow-up](learning/AUDIT.md) adds one example each to '+gaps.size+' parked issues. Of these, '+(gaps.size-extra)+' already had a supplement and '+extra+' received their first. Across both passes **'+(affected.length+extra)+'** of '+rows.length+' issues have additional acceptance criteria. No prerequisites changed.','',
+  'The [future feature examples](learning/FEATURES.md#four-acceptance-examples) cover '+features.size+' existing issues. They test legitimate alternatives alongside real violations. Across all passes **'+supplemented+'** issues have supplements. The original launch scope stays fixed.','',
   '## Original peer review','',
   'All '+rows.length+' packets across '+count(rows)+' components received a peer review. **'+changed.length+'** need an additional assertion. **'+historical.length+'** have a direct or indirect historical case. The groups overlap. Their union is **'+affected.length+'** issues across '+count(affected)+' components. The other '+(rows.length-affected.length)+' had no change in that pass and have a documented boundary check. No empty case list is proof that a component is risk-free.','',
   '| Review | Tickets | Added checks | With historical cases | Either |',
@@ -95,4 +104,4 @@ save('README.md',[
   'From this directory on Node 24 run `node check.mts`, `node surfaces.mts` and `node uses.mts`. Add `--write` to those commands to regenerate the Markdown from its source. Run `node meter.mts` and `node replay.mts` for the synthetic cost controls and isolated Git experiment. The latter needs Git and child processes. `node ../tools/receipt.mts --live` reads the authorized GitHub tracker to detect drift.','',
   'Still unresolved are the cost and permissions of real conditional storage, provider lookup after an ambiguous acceptance, the atomic boundary of external effects, full egress coverage, and acceptable observation age under measured load. Fail the affected guarantee closed until independently verified.'
 ])
-console.log(rows.length,'reviews,',changed.length,'changes,',cases.length,'cases,',peers,'indirect links,',affected.length,'initially affected,',affected.length+extra,'including follow-up')
+console.log(rows.length,'reviews,',changed.length,'changes,',cases.length,'cases,',peers,'indirect links,',affected.length,'initially affected,',supplemented,'including follow-ups')

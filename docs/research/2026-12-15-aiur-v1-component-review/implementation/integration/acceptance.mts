@@ -50,14 +50,24 @@ function beforeLearning(id:string,original:string){
   return updated
 }
 
-export const revision='eda187bc7a491fbc6e4dc42ede46a21e1ee28b81'
+const learningReview='eda187bc7a491fbc6e4dc42ede46a21e1ee28b81'
+export const revision='0aa6be7c626ba2f6291f3dc507b854374527cc17'
+export const features=new Map([
+  ['V1-08-A',['intake','Propose a new local filter without a launch ID. Distinguish a related write action from a duplicate filter.']],
+  ['V1-12-D',['code-health','Allow three paths and similar helpers with different semantics. Only the forbidden import introduces a violation.']],
+  ['V1-14-B',['review-policy','Repeat a nonbinding suggestion. Require no dismissal or approval for it. Keep an independent blocking finding effective.']],
+  ['V1-19-C',['improvement-checkpoint','Two needless delays and one mirror yield one rule review. No new wait or policy edit.']]
+])
+const link=(sha:string)=>repo+'/blob/'+sha+'/docs/research/2026-12-15-aiur-v1-component-review/implementation/integration/learning/'
+
 export function reviewed(id:string,original:string){
-  const body=beforeLearning(id,original)
+  let body=beforeLearning(id,original)
   const r=gaps.get(id)
-  if(!r)return body
-  const base=repo+'/blob/'+revision+'/docs/research/2026-12-15-aiur-v1-component-review/implementation/integration/learning/'
-  const updated=body+'\n- [ ] '+r.check+' [Replay]('+base+'AUDIT.md#'+r.id.toLowerCase()+')'
-  const compact=updated.replace(/\]\(https:\/\/[^)]+\)/g,']()')
+  if(r)body+='\n- [ ] '+r.check+' [Replay]('+link(learningReview)+'AUDIT.md#'+r.id.toLowerCase()+')'
+  const change=features.get(id)
+  if(change)body+='\n- [ ] '+change[1]+' [Example]('+link(revision)+'FEATURES.md#'+change[0]+')'
+  if(!r && !change)return body
+  const compact=body.replace(/\]\(https:\/\/[^)]+\)/g,']()')
   assert(compact.split(/\s+/).length<=350 && compact.length<=3000,id+' length '+compact.length)
-  return updated
+  return body
 }
