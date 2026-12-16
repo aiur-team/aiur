@@ -73,10 +73,7 @@
 }
 .layouts span + span { background-size: 70% 4px, 75% 9px; border-color: var(--accent); }
 .theme-sample { font-size: 13px; }
-.theme-sample.Dashboard { background: #1a1b1e; }
-.theme-sample.Editor { background: #f4ecd9; }
-.theme-sample.Dashboard, .theme-sample.Dashboard :is(b, small) { color: var(--aiur-color-fg-dark); }
-.theme-sample.Editor, .theme-sample.Editor :is(b, small) { color: #2a2520; }
+.theme-sample.Editor { background: var(--aiur-color-surface); }
 .palette i { width: 24px; height: 24px; border-radius: 50%; background: currentColor; }
 .palette i:nth-child(2) { background: var(--aiur-color-fill); }
 .palette i:nth-child(3) { background: var(--aiur-color-good); }
