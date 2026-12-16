@@ -45,3 +45,14 @@ Any new cost, its explicit requirement, owner and rollback:
 Optimization only: preregistration, paired data, script, result and end-to-end check:
 Stop here. Remaining ideas are deferred:
 ```
+
+## Mechanical enforcement
+
+The existing website checks validate the research graph, exclusive paths, ticket size and synthetic performance controls. A future implementation review can run the following from the repository root with the reviewed tools present. Pass the **complete** committed diff and the assigned ID. Keep the checker and plan from the trusted base. A proof with no edits needs only the reproduction.
+
+```sh
+R=docs/research/2026-12-15-aiur-v1-component-review/implementation
+git diff --no-renames --name-only -z "$base" "$head" | node "$R/tools/scope.mts" V1-01-A
+```
+
+This rejects out-of-scope paths, including shared manifests and lockfiles. The optional adjacent test uses the same stem with a `.test` infix. Changes needing different ownership require a reviewed scope adjustment before implementation. Path checks cannot prove a dependency-free implementation or validate a timing claim. Review the imports, actual install tree, runtime behavior and raw samples. The research workflow tests the rule. Runtime branch protection remains a separate activation decision.

@@ -120,6 +120,13 @@ jobs:
       - name: Check implementation matrix
         working-directory: .
         run: bun website/docs-app/scripts/audit-report.mts
+      - name: Check V1 planning scope and evidence rules
+        working-directory: .
+        run: |
+          plan=docs/research/2026-12-15-aiur-v1-component-review/implementation
+          bun "$plan/tools/pack.mts"
+          bun "$plan/tools/scope.mts" --test
+          bun "$plan/tools/proof.mts" --test
       - name: Test components loader
         working-directory: website/docs-app
         run: bun run test:components
