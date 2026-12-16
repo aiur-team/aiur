@@ -1,0 +1,177 @@
+.ticketScene{
+ --travel:360px;
+ overflow:hidden;
+ background-color:#101e33;
+ background-image:radial-gradient(ellipse at 50% 56%,#26528759,transparent 73%),linear-gradient(90deg,#42688f24 1px,transparent 1px),linear-gradient(0deg,#42688f24 1px,transparent 1px);
+ background-size:100% 100%,32px 32px,32px 32px;
+}
+.ticketScene>svg{width:100%;height:auto}
+.tl-source{transform:translateX(calc(-1 * var(--travel)))}
+.tl-destination{transform:translateX(var(--travel))}
+.ticketScene [data-steam]{display:none}
+.tl-ticket{animation:ticket-travel var(--line-cycle) linear infinite}
+.tl-belt{animation:ticket-treads var(--line-cycle) linear infinite}
+.tl-data{animation:ticket-impulse 1.25s linear infinite}
+.tl-beam{animation:ticket-scan var(--line-cycle) ease-in-out infinite;opacity:.48}
+.tl-read{animation:ticket-reader var(--line-cycle) ease-in-out infinite}
+.tl-sweep{animation:ticket-sweep var(--line-cycle) linear infinite;opacity:0}
+.ticketScene [data-rotor]{animation:ticket-spin 4s linear infinite}
+@keyframes ticket-travel{
+ 0%{transform:translateX(calc(-1 * var(--travel)))}
+ 42%,58%{transform:translateX(0)}
+ 100%{transform:translateX(var(--travel))}
+}
+@keyframes ticket-treads{
+ 0%{stroke-dashoffset:0}
+ 42%,58%{stroke-dashoffset:-364}
+ 100%{stroke-dashoffset:-728}
+}
+@keyframes ticket-impulse{to{stroke-dashoffset:-40}}
+@keyframes ticket-scan{0%,40%,60%,100%{opacity:0}45%,55%{opacity:.85}}
+@keyframes ticket-reader{0%,40%{opacity:.16}48%,86%{opacity:1}100%{opacity:.16}}
+@keyframes ticket-sweep{
+ 0%,41%{transform:translateX(-43px);opacity:0}
+ 43%,56%{opacity:1}
+ 58%,100%{transform:translateX(43px);opacity:0}
+}
+@keyframes ticket-spin{to{transform:rotate(360deg)}}
+#frame.tl-paused .ticketScene *{animation-play-state:paused}
+#frame.tl-rest .ticketScene *, .quiet .ticketScene *{animation:none}
+
+/* The overview and the detail use the same stage colors and event index. */
+#demo{max-width:1100px;--space:clamp(16px,2vw,27px);overflow:hidden}
+.fleetHead,.fleetHead h3,.transport,#focusBar,.lineLabels button,.stateChange,.logHead,.issue{display:flex;align-items:center}
+.fleetHead,#focusBar{justify-content:space-between;gap:12px;padding:14px var(--space)}
+.fleetHead{border-bottom:1px solid var(--line)}
+.fleetHead h3{font-size:1.15rem;gap:11px;color:var(--light)}
+.fleetHead h3 svg,#focusTitle h3 span{color:var(--blue)}
+.transport{gap:5px}
+#play{width:99px}
+#lanes{padding:4px 12px 13px}
+.fleetGrid{display:grid;grid-template-columns:minmax(240px,1.9fr) repeat(6,minmax(0,1fr)) minmax(68px,.81fr);align-items:center;gap:6px;width:100%;padding-inline:14px}
+.phases{color:var(--muted);font-size:.9rem;text-align:center;font-weight:550}
+.phases button{min-height:42px}
+.phases button[aria-pressed=true]{color:var(--blue)}
+.phases>span:first-child{text-align:left}
+.lane{min-height:49px;border-radius:9px;color:var(--light);border:1px solid transparent}
+.lane+.lane{margin-top:2px}
+.lane:hover{background:var(--rule)}
+.lane[aria-pressed=true]{background:var(--tint);border-color:color-mix(in srgb,var(--blue) 48%,transparent)}
+.issue{gap:11px;text-align:left;font-weight:560;font-size:.96rem;line-height:1.28}
+.issue em,.agentName,#focusTitle h3 span{font:500 .9rem var(--mono)}
+.issue em{color:var(--muted)}
+.lane[aria-pressed=true] em{color:var(--blue)}
+[data-tint]{--signal:var(--blue)}
+[data-tint="0"],[data-tint="done"]{--signal:light-dark(#006758,#68e3bb)}
+[data-tint="3"]{--signal:light-dark(#7748b1,#c4a6ff)}
+[data-tint="4"],[data-tint="5"]{--signal:var(--blue2)}
+[data-tint="attention"]{--signal:light-dark(#975409,#ffc373)}
+.rail{height:9px;border-radius:3px;background:var(--edge);overflow:hidden;position:relative}
+.rail i{height:100%;display:block;width:0;background:var(--signal);opacity:.55;border-radius:inherit;transition:width .7s ease}
+.rail.past i{width:100%}
+.rail.active{background:color-mix(in srgb,var(--signal) 19%,var(--bg));height:13px}
+.rail.active i{width:max(30%,var(--progress));opacity:1}
+.rail.active:after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,transparent,color-mix(in srgb,var(--signal) 92%,white),transparent);animation:tick-lane 2.7s ease-in-out infinite}
+#demo:not(.is-playing) .rail:after,.quiet .rail:after{display:none}
+@keyframes tick-lane{0%{transform:translateX(-100%)}100%{transform:translateX(100%)}}
+.agentName{color:var(--signal);font-size:.84rem}
+#focusBar{border-top:1px solid var(--line);padding-block:18px;background:var(--paper)}
+#focusTitle h3{font-size:1.23rem}
+#focusTitle h3 span{font-size:1.03rem;margin-right:6px}
+#focusTitle div{margin-top:4px;font-size:.94rem;color:var(--muted)}
+#frame{display:grid;grid-template-columns:minmax(0,1.12fr) minmax(0,1fr);gap:var(--space);background:var(--paper);padding:0 var(--space) var(--space)}
+.ticketLine,.trace{border-radius:12px;overflow:hidden;background:var(--bg);border:1px solid var(--line)}
+.ticketLine{display:flex;flex-direction:column}
+.ticketScene{display:flex;align-items:center;flex:1;min-height:127px;--travel:300px}
+.ticketScene>svg{width:122%;margin-inline:-11%;flex:none}
+.lineLabels{display:grid;grid-template-columns:1fr 1fr 1fr;border-block:1px solid var(--line)}
+.lineLabels button{flex-direction:column;gap:6px;text-align:center;padding:14px 6px;font-size:.93rem;line-height:1.22;min-width:0}
+.lineLabels button+button{border-left:1px solid var(--line)}
+.lineLabels button:is(:hover,:focus-visible){background:var(--tint);outline-offset:-4px}
+.lineLabels button svg{color:var(--blue)}
+.lineLabels button:nth-child(2) svg{color:var(--signal)}
+.lineLabels button:last-child svg{color:var(--blue2)}
+.lineLabels strong,.lineLabels small{display:block;overflow-wrap:anywhere}
+.lineLabels small{font:500 .8rem var(--mono);color:var(--muted);margin-bottom:4px}
+.eventTopic{padding:11px 8px;text-align:center;color:var(--signal);font:500 .88rem/1.45 var(--mono);overflow-wrap:anywhere}
+.trace{display:flex;flex-direction:column;align-items:stretch;padding:18px 20px 14px}
+.stateChange{gap:10px;color:var(--muted);font-weight:570;line-height:1.2;font-size:.98rem}
+.stateChange strong{font-size:1rem;color:var(--signal);background:color-mix(in srgb,var(--signal) 11%,transparent);padding:5px 10px;border-radius:8px}
+.trace p{margin:11px 0 15px;font-size:1.01rem;color:var(--light);line-height:1.48}
+.logHead{gap:8px;border-top:1px solid var(--line);padding:13px 0 6px;color:var(--muted);font:500 .84rem var(--mono)}
+.logHead span{margin-left:auto}
+.history{list-style:none;margin:0;padding:0;min-height:94px}
+.history button{width:100%;text-align:left;display:flex;gap:10px;padding:5px 0;font:450 .85rem/1.45 var(--mono);color:var(--muted)}
+.history span{flex:none;color:var(--muted)}
+.history [aria-current=step],.history [aria-current=step] span{color:var(--signal)}
+.history button:hover{color:var(--blue);text-decoration:underline;text-underline-offset:3px}
+#demo.is-playing .history [aria-current=step]{animation:reveal-log .45s ease-out both}
+@keyframes reveal-log{from{transform:translateY(4px);opacity:.3}}
+@media(max-width:980px){
+ .fleetGrid{grid-template-columns:1.4fr repeat(6,minmax(0,1fr)) 1fr;gap:5px}
+ .issue{display:block;font-size:.89rem}
+ .issue em{display:block;margin-bottom:3px;font-size:.79rem}
+ .lane{min-height:64px}
+ .trace{padding:14px}
+ .history button{font-size:.8rem}
+ .lineLabels button{font-size:.85rem}
+ .ticketScene{--travel:258px}
+ .ticketScene>svg{width:137%;margin-inline:-18.5%}
+}
+@media(max-width:760px){
+ #demo{--space:14px}
+ .fleetHead{padding:10px var(--space)}
+ .fleetHead h3{font-size:1rem;gap:6px}
+ #frame{grid-template-columns:100%;gap:12px}
+ #focusBar{align-items:start;flex-direction:column;padding:14px}
+ .segments{width:100%}
+ .segments button{flex:1 0 auto}
+ #focusTitle h3{font-size:1.08rem}
+ #lanes{padding:0 6px 10px}
+ .fleetGrid{grid-template-columns:56px repeat(6,minmax(0,1fr));gap:4px;padding:0 7px}
+ .phases{font-size:.84rem}
+ .phases span:last-child{display:none}
+ .lane{position:relative;min-height:52px}
+ .issue span{display:none}
+ .issue em{font-size:.84rem;position:absolute;top:7px;left:7px}
+ .agentName{position:absolute;bottom:6px;left:7px;font-size:.74rem}
+ .rail{height:8px}
+ .rail.active{height:12px}
+ .ticketScene{min-height:0}
+ .lineLabels button{min-height:0;padding:10px 3px}
+ .lineLabels small{font-size:.74rem}
+ .eventTopic{font-size:.81rem}
+ .history button{padding-block:7px}
+ .trace p{font-size:.97rem}
+ .transport{gap:0}
+ .transport .square{width:39px}
+ #play{width:82px;font-size:.9rem;gap:5px}
+}
+@media(max-width:560px){
+ .fleetHead h3{max-width:78px;font-size:.89rem}
+ .fleetHead h3 svg{display:none}
+ .phases{font-size:clamp(.67rem,2.8vw,.82rem)}
+ .fleetGrid{grid-template-columns:44px 1.12fr 1fr .65fr 1.33fr 1.3fr 1.1fr;gap:3px;padding:0 5px}
+ .issue em,.agentName{left:5px}
+ .ticketScene{--travel:220px}
+ .ticketScene>svg{width:151%;margin-inline:-25.5%}
+ .lineLabels button{font-size:.82rem}
+ .lineLabels svg{width:19px;height:19px}
+}
+@media(max-width:375px){
+ .transport .square{width:34px}
+ #play{width:71px;font-size:.85rem}
+ .fleetHead{padding:8px 9px;gap:4px}
+ .fleetHead h3{font-size:.83rem}
+ .phases{font-size:.605rem;letter-spacing:-.03em}
+ .segments button{font-size:.8rem}
+ .lineLabels button{font-size:.745rem}
+ #demo{--space:10px}
+}
+@media(prefers-reduced-motion:reduce){.ticketScene *,.rail:after,.history button{animation:none!important}}
+
+
+@media(max-width:400px){#mast .preview{white-space:nowrap}.branding{gap:5px}#mast .row{gap:4px}}
+@media(min-width:761px){.trace{min-height:307px}}
+@media(min-width:761px) and (max-width:980px){.trace{min-height:370px}}
+@media(max-width:760px){.trace{min-height:341px}}

@@ -1,3 +1,4 @@
+import { installFixture } from './support/install'
 import { test, expect } from '@playwright/test'
 import { seedTheme, settle, screenshotMask } from './support/visual'
 
@@ -26,13 +27,13 @@ for (const theme of themes) {
       const suffix = `${theme}-${viewport.name}`
 
       test('landing top', async ({ page }) => {
-        await page.goto('/')
+        await page.goto(installFixture)
         await settle(page)
         await expect(page).toHaveScreenshot(`landing-top-${suffix}.png`, { mask: screenshotMask(page) })
       })
 
       test('landing scrolled 900px', async ({ page }) => {
-        await page.goto('/')
+        await page.goto(installFixture)
         await page.evaluate(() => window.scrollTo(0, 900))
         await settle(page)
         await expect(page).toHaveScreenshot(`landing-scrolled-${suffix}.png`, { mask: screenshotMask(page) })
@@ -40,7 +41,7 @@ for (const theme of themes) {
 
       test('landing banner dismissed', async ({ page }) => {
         await page.addInitScript(() => localStorage.setItem('aiur-banner:khala-launch', 'dismissed'))
-        await page.goto('/')
+        await page.goto(installFixture)
         await expect(page.locator('.announce')).toBeHidden()
         await settle(page)
         await expect(page).toHaveScreenshot(`landing-banner-dismissed-${suffix}.png`, { mask: screenshotMask(page) })
@@ -48,7 +49,7 @@ for (const theme of themes) {
 
       for (const tab of ['Prompt', 'npm', 'bun', 'pnpm', 'yarn']) {
         test(`landing ${tab} tab selected`, async ({ page }) => {
-          await page.goto('/')
+          await page.goto(installFixture)
           const button = page.getByRole('tab', { name: tab, exact: true })
           await button.click()
           await expect(button).toHaveAttribute('aria-selected', 'true')
@@ -61,7 +62,7 @@ for (const theme of themes) {
 
       test('landing npm copy opens next steps', async ({ page }) => {
         await page.context().grantPermissions(['clipboard-read', 'clipboard-write'])
-        await page.goto('/')
+        await page.goto(installFixture)
         await page.getByRole('tab', { name: 'npm', exact: true }).click()
         await page.locator('#copyBtn').click()
         await expect(page.locator('#nextSteps')).toHaveAttribute('aria-hidden', 'false')
@@ -123,11 +124,11 @@ for (const theme of themes) {
       })
 
       for (const { selector, name, path } of [
-        { selector: '.announce', name: 'announce', path: '/' },
-        { selector: '.topbar', name: 'topbar', path: '/' },
-        { selector: '.install-box', name: 'install-box', path: '/' },
-        { selector: '.features', name: 'features', path: '/' },
-        { selector: '.site-foot', name: 'site-foot', path: '/' },
+        { selector: '.announce', name: 'announce', path: installFixture },
+        { selector: '.topbar', name: 'topbar', path: installFixture },
+        { selector: '.install-box', name: 'install-box', path: installFixture },
+        { selector: '.features', name: 'features', path: installFixture },
+        { selector: '.site-foot', name: 'site-foot', path: installFixture },
         { selector: '.VPNav', name: 'vpnav', path: '/docs/' }
       ]) {
         test(`${name} element`, async ({ page }) => {

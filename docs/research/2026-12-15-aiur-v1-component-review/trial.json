@@ -1,0 +1,158 @@
+{
+  "format": "aiur-factory-trial/1",
+  "study": {
+    "id": "BO-05.1",
+    "parent": "BO-05",
+    "tracker": null,
+    "link": "#build-order/BO-05/handoff/trial",
+    "title": "Factory trial",
+    "status": "Proposed",
+    "question": "Can a factory build a verified component faster than a direct agent, and how many tokens does it take?",
+    "participants": [
+      {
+        "id": "direct",
+        "name": "Direct agent",
+        "entry": "Hand the spec to the same coding agent with no factory."
+      },
+      {
+        "id": "v1",
+        "name": "Aiur V1",
+        "entry": "Use the supervised BO-01 path with a frozen runner build. Exclude the component under test."
+      },
+      {
+        "id": "gstack",
+        "name": "gstack",
+        "repo": "garrytan/gstack",
+        "reference": "6bcda130f10340fa84911fddfbcbe4474f95b8df",
+        "entry": "Submit one local crew manifest with the spec as its task. Use the open-source controller."
+      },
+      {
+        "id": "symphony",
+        "name": "Symphony",
+        "repo": "openai/symphony",
+        "reference": "be10a1b79df723d6d7612b5651c8522704dafb2e",
+        "entry": "Put the spec in a private test issue. Use the reference service with the same worker model."
+      },
+      {
+        "id": "gastown",
+        "name": "Gas Town",
+        "repo": "gastownhall/gastown",
+        "reference": "94cc82289d2ead275a62e1db4ef1d4ada4a1f98e",
+        "entry": "Attach the spec to one test bead. Assign it to a clean rig under the same worker limits."
+      }
+    ],
+    "specimens": [
+      {
+        "ticket": "BO-20",
+        "language": "TypeScript",
+        "spec": "Implement chooseRoute(request, routes) as a pure function. A route must reach the target with permission, the required delivery guarantees and a reply path. Prefer a qualifying native route, then a bridge. Break ties by input order. Return the chosen ID or unavailable. If submission is uncertain, return reconcile with the original attempt ID and never send.",
+        "checks": "Two valid routes, wrong target, missing permission, no return path, bridge fallback, no eligible route and a lost acknowledgement. Confirm no side effects.",
+        "use": "Run the selected implementation in shadow mode against recorded BO-50 Message Delivery decisions. Verify that a late reply never triggers a second send."
+      },
+      {
+        "ticket": "BO-14",
+        "language": "Rust",
+        "spec": "Implement review_action(revision, findings, approval, threshold) as a pure function. Severity runs from 1 to 5. Ignore findings from older revisions. Invalid input requires human review. An open finding at or above threshold requires human review. Lesser open findings return fix. With none open, return ready only for approval of this revision, otherwise request_review. Return the reason with the action. Never merge.",
+        "checks": "At and below threshold, mixed severities, resolved and stale findings, obsolete approval, invalid severity or threshold and a clean current approval. No repository writes.",
+        "use": "Replay the selected implementation against sanitized BO-11 Merge Queue decisions before enabling any live gate. A stale approval must never advance work."
+      }
+    ],
+    "repeats": 3,
+    "protocol": [
+      [
+        "Before dispatch",
+        "After scope and spend approval, freeze one language-specific spec per ticket, public examples, toolchain, dependency lock, empty starter commit and hidden verifier. Each participant gets identical bytes, fixtures and output requirements. Only the launch instructions differ."
+      ],
+      [
+        "Fresh start",
+        "Use separate private scratch repos, isolated trackers, fresh sessions and empty caches. No previous Aiur implementation, shared branches, cross-run memory, other submissions, live PRs or publishing. Keep the verifier outside the writable workspace."
+      ],
+      [
+        "Equal resources",
+        "Pin model build, effort floor and actual effort, worker limit, host image, permissions, account conditions, time and token caps. Include the coordinator and reviewers in the allowance. If a factory cannot match these controls, report it separately. Never silently swap models."
+      ],
+      [
+        "Run order",
+        "Randomize the order within each ticket and round before starting. Rotate first place, use equivalent idle hosts and avoid competing for one quota window. Run one block per ticket first. If the protocol changes, discard that calibration from the scored sample and record why. Repeat unchanged to three rounds."
+      ],
+      [
+        "Clock and pass rule",
+        "Start when the spec is released, before intake. Count setup, queueing, retries, tests, review, fixes and human wait through the first independently verified commit. Require the clean build, public and hidden tests, no scope violations and blind review. At the deadline record a miss. Keep later integration and time to merge separate."
+      ],
+      [
+        "Count every token",
+        "Aggregate unique provider events for planning, workers, tools that call a model, reviewers and retries. Use input including cached reads plus output including reasoning, each once. Store cached reads as a subset. Deduplicate cumulative updates by run, attempt and event. Missing or estimated counts stay unknown."
+      ],
+      [
+        "Read the result",
+        "Pair by ticket and round. Show pass counts including failures, median elapsed time on rounds all five passed, and total measured tokens divided by verified builds across complete rounds, failures included. Incomplete usage suppresses the comparison. Report retries and human minutes. Three rounds are exploratory. No overall winner or speed claim."
+      ],
+      [
+        "Use the work",
+        "Review anonymized patches for correctness, simplicity, dependencies and maintainability. After approval, integrate at most one implementation per ticket, archive alternatives and check the downstream consumer. Keep the direct path if Aiur adds delay. Retest any improvement against fresh tasks."
+      ]
+    ],
+    "evidence": "BO-05 owns assignment and verdicts. Start with raw runner receipts. BO-22 reconciles usage, BO-33 displays results and BO-61 checks uncertainty later. Those tools are consumers of the trial, never prerequisites.",
+    "acceptance": "Use identical fresh starts and hidden checks for the two BO-05.1 specimens. Report time, token coverage, failed builds and human help against direct execution. Record the chosen patch and downstream replay or explain why none was adopted."
+  },
+  "controls": {
+    "model_build": "",
+    "effort": "",
+    "host_image": "",
+    "worker_limit": null,
+    "deadline_ms": null,
+    "token_cap": null,
+    "permissions": "",
+    "pins": {
+      "direct": "",
+      "v1": "",
+      "gstack": "6bcda130f10340fa84911fddfbcbe4474f95b8df",
+      "symphony": "be10a1b79df723d6d7612b5651c8522704dafb2e",
+      "gastown": "94cc82289d2ead275a62e1db4ef1d4ada4a1f98e"
+    },
+    "revisions": {
+      "BO-20": {
+        "spec_hash": "",
+        "starter_sha": "",
+        "verifier_hash": ""
+      },
+      "BO-14": {
+        "spec_hash": "",
+        "starter_sha": "",
+        "verifier_hash": ""
+      }
+    }
+  },
+  "runs": [
+  {"ticket":"BO-20","round":1,"participant":"direct","status":"pending","elapsed_ms":null,"input_tokens":null,"cached_input_tokens":null,"output_tokens":null,"retries":null,"human_ms":null,"receipt":""},
+  {"ticket":"BO-20","round":1,"participant":"v1","status":"pending","elapsed_ms":null,"input_tokens":null,"cached_input_tokens":null,"output_tokens":null,"retries":null,"human_ms":null,"receipt":""},
+  {"ticket":"BO-20","round":1,"participant":"gstack","status":"pending","elapsed_ms":null,"input_tokens":null,"cached_input_tokens":null,"output_tokens":null,"retries":null,"human_ms":null,"receipt":""},
+  {"ticket":"BO-20","round":1,"participant":"symphony","status":"pending","elapsed_ms":null,"input_tokens":null,"cached_input_tokens":null,"output_tokens":null,"retries":null,"human_ms":null,"receipt":""},
+  {"ticket":"BO-20","round":1,"participant":"gastown","status":"pending","elapsed_ms":null,"input_tokens":null,"cached_input_tokens":null,"output_tokens":null,"retries":null,"human_ms":null,"receipt":""},
+  {"ticket":"BO-20","round":2,"participant":"direct","status":"pending","elapsed_ms":null,"input_tokens":null,"cached_input_tokens":null,"output_tokens":null,"retries":null,"human_ms":null,"receipt":""},
+  {"ticket":"BO-20","round":2,"participant":"v1","status":"pending","elapsed_ms":null,"input_tokens":null,"cached_input_tokens":null,"output_tokens":null,"retries":null,"human_ms":null,"receipt":""},
+  {"ticket":"BO-20","round":2,"participant":"gstack","status":"pending","elapsed_ms":null,"input_tokens":null,"cached_input_tokens":null,"output_tokens":null,"retries":null,"human_ms":null,"receipt":""},
+  {"ticket":"BO-20","round":2,"participant":"symphony","status":"pending","elapsed_ms":null,"input_tokens":null,"cached_input_tokens":null,"output_tokens":null,"retries":null,"human_ms":null,"receipt":""},
+  {"ticket":"BO-20","round":2,"participant":"gastown","status":"pending","elapsed_ms":null,"input_tokens":null,"cached_input_tokens":null,"output_tokens":null,"retries":null,"human_ms":null,"receipt":""},
+  {"ticket":"BO-20","round":3,"participant":"direct","status":"pending","elapsed_ms":null,"input_tokens":null,"cached_input_tokens":null,"output_tokens":null,"retries":null,"human_ms":null,"receipt":""},
+  {"ticket":"BO-20","round":3,"participant":"v1","status":"pending","elapsed_ms":null,"input_tokens":null,"cached_input_tokens":null,"output_tokens":null,"retries":null,"human_ms":null,"receipt":""},
+  {"ticket":"BO-20","round":3,"participant":"gstack","status":"pending","elapsed_ms":null,"input_tokens":null,"cached_input_tokens":null,"output_tokens":null,"retries":null,"human_ms":null,"receipt":""},
+  {"ticket":"BO-20","round":3,"participant":"symphony","status":"pending","elapsed_ms":null,"input_tokens":null,"cached_input_tokens":null,"output_tokens":null,"retries":null,"human_ms":null,"receipt":""},
+  {"ticket":"BO-20","round":3,"participant":"gastown","status":"pending","elapsed_ms":null,"input_tokens":null,"cached_input_tokens":null,"output_tokens":null,"retries":null,"human_ms":null,"receipt":""},
+  {"ticket":"BO-14","round":1,"participant":"direct","status":"pending","elapsed_ms":null,"input_tokens":null,"cached_input_tokens":null,"output_tokens":null,"retries":null,"human_ms":null,"receipt":""},
+  {"ticket":"BO-14","round":1,"participant":"v1","status":"pending","elapsed_ms":null,"input_tokens":null,"cached_input_tokens":null,"output_tokens":null,"retries":null,"human_ms":null,"receipt":""},
+  {"ticket":"BO-14","round":1,"participant":"gstack","status":"pending","elapsed_ms":null,"input_tokens":null,"cached_input_tokens":null,"output_tokens":null,"retries":null,"human_ms":null,"receipt":""},
+  {"ticket":"BO-14","round":1,"participant":"symphony","status":"pending","elapsed_ms":null,"input_tokens":null,"cached_input_tokens":null,"output_tokens":null,"retries":null,"human_ms":null,"receipt":""},
+  {"ticket":"BO-14","round":1,"participant":"gastown","status":"pending","elapsed_ms":null,"input_tokens":null,"cached_input_tokens":null,"output_tokens":null,"retries":null,"human_ms":null,"receipt":""},
+  {"ticket":"BO-14","round":2,"participant":"direct","status":"pending","elapsed_ms":null,"input_tokens":null,"cached_input_tokens":null,"output_tokens":null,"retries":null,"human_ms":null,"receipt":""},
+  {"ticket":"BO-14","round":2,"participant":"v1","status":"pending","elapsed_ms":null,"input_tokens":null,"cached_input_tokens":null,"output_tokens":null,"retries":null,"human_ms":null,"receipt":""},
+  {"ticket":"BO-14","round":2,"participant":"gstack","status":"pending","elapsed_ms":null,"input_tokens":null,"cached_input_tokens":null,"output_tokens":null,"retries":null,"human_ms":null,"receipt":""},
+  {"ticket":"BO-14","round":2,"participant":"symphony","status":"pending","elapsed_ms":null,"input_tokens":null,"cached_input_tokens":null,"output_tokens":null,"retries":null,"human_ms":null,"receipt":""},
+  {"ticket":"BO-14","round":2,"participant":"gastown","status":"pending","elapsed_ms":null,"input_tokens":null,"cached_input_tokens":null,"output_tokens":null,"retries":null,"human_ms":null,"receipt":""},
+  {"ticket":"BO-14","round":3,"participant":"direct","status":"pending","elapsed_ms":null,"input_tokens":null,"cached_input_tokens":null,"output_tokens":null,"retries":null,"human_ms":null,"receipt":""},
+  {"ticket":"BO-14","round":3,"participant":"v1","status":"pending","elapsed_ms":null,"input_tokens":null,"cached_input_tokens":null,"output_tokens":null,"retries":null,"human_ms":null,"receipt":""},
+  {"ticket":"BO-14","round":3,"participant":"gstack","status":"pending","elapsed_ms":null,"input_tokens":null,"cached_input_tokens":null,"output_tokens":null,"retries":null,"human_ms":null,"receipt":""},
+  {"ticket":"BO-14","round":3,"participant":"symphony","status":"pending","elapsed_ms":null,"input_tokens":null,"cached_input_tokens":null,"output_tokens":null,"retries":null,"human_ms":null,"receipt":""},
+  {"ticket":"BO-14","round":3,"participant":"gastown","status":"pending","elapsed_ms":null,"input_tokens":null,"cached_input_tokens":null,"output_tokens":null,"retries":null,"human_ms":null,"receipt":""}
+]
+}

@@ -1,0 +1,9 @@
+{
+  "name": "aiur-v1-component-review",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node preview.mjs",
+    "test": "node preview.mjs --check"
+  }
+}
