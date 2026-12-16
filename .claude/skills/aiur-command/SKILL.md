@@ -70,6 +70,15 @@ check for a corrective ticket first. Reuse it or route one linked follow-up thro
 Keep the original delivery history. A changed question needs fresh confirmation. A provisional
 default is not an answer to supersede.
 
+### V0 limits
+
+A blocking Command can stop the entire ticket worker. Finish safe independent work first when
+practical. Leave the exact remaining decision in the handoff. Other tickets can keep running.
+
+An optional flag alone does not record what shipped. V0 can record the recommended option as
+`default_applied` on a continuing turn. Keep that recommendation aligned with the work. Check the
+actual result and the existing correction before relying on automatic follow-up.
+
 ### Existing V0 timers
 
 - A blocking Command wakes the Executor at once, again at 15 and 30 minutes, and alerts the operator from 45 minutes.
@@ -99,7 +108,8 @@ evidence to that round's card, and raise it only for a new round of review.
 An answer arrives as a message carrying `decision_id`, `action_id` and the answered version. Apply it once, emit
 `decision.acknowledged`, and emit `decision.resolved` when the governed work is done:
 [Acknowledging a delivered Decision answer](../aiur-agent/emit-and-subscribe.md#acknowledging-a-delivered-decision-answer).
-A dismissed Command means "use your best judgement": proceed, then resolve it.
+Operator dismissal releases the dispatch gate without an answer. Use your judgement within existing
+authority. A separate mandatory review or permission still applies.
 
 ## Handle one (Executor)
 

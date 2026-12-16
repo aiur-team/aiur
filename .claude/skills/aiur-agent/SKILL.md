@@ -122,7 +122,7 @@ shared [dictated-input note](dictated-input.md).
 - **Decide, don't ask.** For a small reversible detail, use the best authorized default
   and note it in the workpad. If input is valuable, [choose whether to wait](../aiur-command/SKILL.md#blocking-is-the-exception)
   before asking. A preference can arrive after delivery.
-- **A blocker never stops you.** Declare a real dependency with
+- **Keep working on a declared ticket dependency.** Declare it with
   `aiur_declare_blocker`, then keep working: do everything that doesn't need
   the blocker, and build on its pushed branch for what does. Never add an
   `agent:blocked` label or pause your ticket to wait for another one to merge.

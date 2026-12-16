@@ -45,7 +45,7 @@ A structured agent question with `blocking: false` stays visible while the worke
 
 For a routine choice within scope, the agent can decide without raising a Command. If feedback matters but correction is cheap, describe the provisional choice. An Executor asking through `aiur command request` must pass `--non-blocking` for that behavior.
 
-Idle workers wake when you answer. If you choose a different outcome from the recorded default, Aiur can route a corrective ticket once it verifies the merge. Answer a provisional choice normally. Use [an override](#overriding-an-answer) to replace a previous answer.
+On a continuing turn V0 can record the recommendation as `default_applied`. A different option or custom answer can trigger a corrective ticket after a verified merge. Check what shipped and whether a worker or follow-up received the change. Use [an override](#overriding-an-answer) only to replace a previous answer.
 
 Open blocking Commands count toward `waiting_for_human`. Expired unanswered blockers stay visible and answerable, and stop gating dispatch. A matching re-raise moots the stale record before opening its replacement. The Executor can moot or dismiss a blocker when its ticket closes or its question becomes moot.
 
@@ -246,8 +246,8 @@ Enabling the relay gate on a running daemon raises an info alert. Every relay al
 
 A host can reject a Command with a free-text reason (`POST
 /api/v1/commands/:id/reject`, see [embedded Commands](../guide/embedded-commands.md)).
-Unlike dismissal, which delivers nothing and is refused for a blocking Command,
-a rejection is recorded as the answer.
+Aiur records a rejection as an answer. An operator can also dismiss a blocking Command.
+Dismissal releases the dispatch gate without granting permission or recording an answer.
 
 The reason is stored verbatim, the agent receives a message naming the
 rejection and the reason, and a blocking Command unblocks. The component state is `rejected`.

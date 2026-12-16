@@ -14,6 +14,14 @@ The same word can hide two decisions. Does the user have something useful to say
 | [New Game][new-game] uses timed defaults for some design questions. [Answer routing][routing] revisits affected tickets. [Store tests][history] preserve default attribution and link superseding choices. | Avoid a universal timer. A safe choice can ship immediately. Elapsed time cannot authorize a protected step. |
 | [Aiur corrective work][correction] recovers an unknown creation result. [OGM preferences][prefs] carry scope, evidence and supersession links. | Reuse the correction path and explicit project guidance. Neither establishes that a pattern of approvals grants permission. |
 
+### Where V0 falls short
+
+A [blocking Command can stop a ticket worker](../../../../../website/docs-app/concepts/ticket-lifecycle-steps.md). The [operator can dismiss it](../../../../../src/test/aiur/decision_store/withdrawals_test.exs#L103-L120) without selecting an option. V1 needs to track the affected step and check permission separately.
+
+The [V0 runner](../../../../../src/lib/aiur/agent_runner/turn_completion.ex#L64-L150) can [record a recommendation](../../../../../src/lib/aiur/decision_store/calls.ex#L65-L76) on a continuing turn. A final turn can end first. The optional flag alone proves neither a recorded choice nor delivery.
+
+[Late routing](../../../../../src/lib/aiur/decision_store/info.ex#L232-L265) checks for that record, a different option or custom text, and a merged PR number and SHA. A custom reply can restate what shipped. Test V1 with a lost worker immediately after delivery and a free-text confirmation. Require an actual change before filing work.
+
 ## The smallest decision
 
 Read the applicable instructions and existing answers first. Identify the next effect, its authority, who would notice a mistake and the cost of undoing it. Use judgment here. Enforce authority, revision checks and duplicate suppression in code.

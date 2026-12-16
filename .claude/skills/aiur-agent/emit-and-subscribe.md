@@ -265,7 +265,8 @@ state their system consequence, every symbol is defined, and silence has an
 explicit outcome.
 
 If the Executor message says the decision was dismissed and instructs you to
-use your best judgement, proceed autonomously with the best supported option.
+use your best judgement, proceed with the best supported option within your
+existing authority. Dismissal grants no additional permission.
 After completing that work, emit `decision.resolved` for the dismissed request
 using the correlation supplied by Aiur when available; do not keep waiting for
 another answer.
