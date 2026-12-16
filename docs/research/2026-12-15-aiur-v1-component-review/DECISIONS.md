@@ -406,6 +406,18 @@ A dedicated watch client may shorten urgent responses. Revoke a paired device wh
 
 Require zero stale effects. Defer the dedicated client if a native deep link completes the same task as quickly with equal evidence. Test on actual hardware before claiming parity.
 
+## When is a shell enough?
+
+**BO-26, BO-43, BO-65, BO-77.** Call Git directly for a trusted local checkout. Offer terminal attachment as a skill. Keep existing Unix release and smoke scripts small. Put shared decisions, receipts and retries in typed code.
+
+The [eleven-repository study](https://github.com/aiur-team/aiur/blob/b542417a692f5a172622d430c5eaba68d5b7be59/docs/research/2026-12-15-aiur-v1-component-review/studies/shell/README.md) found that files declaring Bash accounted for 4.42% of measured source lines in gstack, 1.56% in Gas Town, 1.07% in Gas City and 0.05% in Symphony. These counts include tests. They miss shell embedded in other languages and sourced fragments without an interpreter declaration.
+
+Aiur measured 1.35% by the same rule. Its launcher alone has another 9,663 lines of shell fragments. A shell entry point can hide substantial work.
+
+In a [local test of 600 Git calls](https://github.com/aiur-team/aiur/blob/b542417a692f5a172622d430c5eaba68d5b7be59/docs/research/2026-12-15-aiur-v1-component-review/studies/shell/launch.md), a compiled Rust forwarder saved a paired median of 0.30 ms over Bash. Direct Git had the lowest median. Measure the full request before adding a binary for launch speed.
+
+[Git preserved interrupted edits](https://github.com/aiur-team/aiur/blob/b542417a692f5a172622d430c5eaba68d5b7be59/docs/research/2026-12-15-aiur-v1-component-review/studies/shell/worktree.md) and refused ordinary removal of a dirty checkout. Before unattended cleanup, require proof of ownership even for a clean directory at the expected revision. Prefer TypeScript for a portable caller and Rust for missing native process guarantees.
+
 ## Guardrails against growth
 
 **BO-12, BO-77.** The earlier [size reconstruction](https://github.com/aiur-team/aiur/blob/9fa063c5cc48dc1dc0333765b6e70c56e5f7e7fd/docs/research/2026-12-15-aiur-v1-component-review/archive/architecture.md) used a different revision. At the reviewed SHA, counting newline bytes over the files returned by `git ls-files src/lib` produced 482,834 across 3,296 files. Of these lines, 64,953 are under `src/lib/aiur/orchestrator/` and 55,353 under `src/lib/aiur_web/`.
