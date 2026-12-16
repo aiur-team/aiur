@@ -18,6 +18,10 @@ for trial in $(seq 1 12); do node "$probe" || exit 1; done
 
 Each trial creates three temporary bare repositories with empty templates. Each worker has its own local repository and a symlink to the destination. Removing a worker's link models disconnection. The fixture checks that Git fails to read through that path before reconnecting it. It contacts no remote, installs no packages and removes the temporary directory on exit.
 
+## Observed results
+
+All 12 fresh trials passed on Linux with Node 24.22.3 and Git 2.56.1. Across 24 disconnected local claims, 24 succeeded. There was one shared winner per trial. The unprotected path accepted 12 stale writes. The protected path accepted zero. All 12 lost replies resolved from the destination after handback. These controlled cases establish a counterexample without estimating its frequency in production.
+
 ## What the checks distinguish
 
 | Situation | Required observation |
@@ -43,7 +47,7 @@ For this fixture the entire input is a fixed one-shot delivery of exact bytes. A
 
 ## Where this evidence stops
 
-A symlink simulates reachability. It provides no process isolation. Reopening a journal simulates lost caller state. The trial does not kill a host, corrupt storage, inject clock skew, test lease expiry or exercise GitHub. The transfer order is deliberate. Only the initial shared claim is concurrent.
+A symlink simulates reachability. It provides no process isolation. Reopening a journal simulates lost caller state. The trial does not kill a host, corrupt storage, inject clock skew, test lease expiry or exercise GitHub. A short trial retains loose Git objects. A production journal must keep every referenced artifact reachable across garbage collection or store the bytes separately. The transfer order is deliberate. Only the initial shared claim is concurrent.
 
 [Aiur's ownership record](../../../../src/lib/aiur/ownership/github_ref.ex) and [pre-action check](../../../../src/lib/aiur/ownership/fence.ex) inform the scenario. This fixture neither reproduces a live defect nor proves that a GitHub merge, process launch or downstream API can be included in a Git transaction. A separately written receipt can lose the race with a remote action.
 
