@@ -22,6 +22,10 @@ Start with the assigned issue. Use one test in its own scope and fake the missin
 
 10. [Revisit a decision](learning/README.md) when its evidence changes. The [second pass](learning/AUDIT.md) identifies which future regressions need a new example. Keep checks at the owning component.
 
+## Follow-up on decisions that can change
+
+The [follow-up](learning/AUDIT.md) adds one example each to 20 parked issues. Of these, 16 already had a supplement and 4 received their first. Across both passes **226** of 285 issues have additional acceptance criteria. No prerequisites changed.
+
 ## Original peer review
 
 All 285 packets across 78 components received a peer review. **125** need an additional assertion. **201** have a direct or indirect historical case. The groups overlap. Their union is **222** issues across 77 components. The other 63 had no change in that pass and have a documented boundary check. No empty case list is proof that a component is risk-free.

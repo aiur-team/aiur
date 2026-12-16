@@ -1,6 +1,7 @@
 // Render the dated addition to a filed issue. No tracker writes.
 import assert from 'node:assert/strict'
 import {byTicket,repo} from './model.mts'
+import {gaps} from './learning/coverage.mts'
 const first='0d6af619227bd8b5ed8d431a585abd48656e7936'
 const batch='637080fbe2af28cf8e1e4cfc10710d01adc0b2ae'
 const queueReview='331aa653b30c5ddbd6d601dabc0ebba734ce2745'
@@ -8,12 +9,12 @@ const throughputReview='ba4455b285a5479983b82e66cce4d859f8be1c87'
 const comparisonReview='2bfdd74d311d40299f71fb1a7c5dd6efb0125a1d'
 const improvementReview='fea2bf6db8d76b8768d83d91099162bf88da384e'
 const sharingReview='12da5ca0eefa7fd95f22eb4cc17cf6f67ddaa808'
-export const revision='8f559419fb8753ba79b6d0b5d38099119b33e909'
+const hierarchyReview='8f559419fb8753ba79b6d0b5d38099119b33e909'
 const hierarchy=new Set(['01-B','41-A','42-A','42-B'].map(s=>'V1-'+s))
 const improvement=new Set(['19-C','33-D','42-C','62-A','62-C'].map(s=>'V1-'+s))
 const queueUpdate=new Set(['03-C','06-A','10-C','11-A','11-B','11-D','34-B'].map(s=>'V1-'+s))
 
-export function reviewed(id:string,original:string){
+function beforeLearning(id:string,original:string){
   const row=byTicket.get(id)
   if(!row.affected)return original
   const history=row.direct.length+row.indirect.length
@@ -25,7 +26,7 @@ export function reviewed(id:string,original:string){
   const design=id==='V1-42-B'||id==='V1-62-A'
   const shared=design||id==='V1-41-A'||id==='V1-19-C'
   const priorReview=improvement.has(id)?improvementReview:compare?comparisonReview:previous
-  const pinned=hierarchy.has(id)?revision:shared?sharingReview:priorReview
+  const pinned=hierarchy.has(id)?hierarchyReview:shared?sharingReview:priorReview
   const base=repo+'/blob/'+pinned+'/docs/research/2026-12-15-aiur-v1-component-review/implementation/integration/'
   const focus=ogm.length?' · '+ogm.map(c=>c.key).join(', '):''
   const anchor='[Boundary check'+(history?' and '+history+' case'+(history===1?'':'s'):'')+focus+']('+base+row.path+')'
@@ -45,6 +46,18 @@ export function reviewed(id:string,original:string){
     .replace('Two hosts claiming one task → one worker.', 'Two hosts contesting one scope → one grant.')
   const compact=updated.replace(/\]\(https:\/\/[^)]+\)/g,']()')
   assert(updated.includes(anchor) && updated.includes('Parked for research.'),id)
+  assert(compact.split(/\s+/).length<=350 && compact.length<=3000,id+' length '+compact.length)
+  return updated
+}
+
+export const revision='eda187bc7a491fbc6e4dc42ede46a21e1ee28b81'
+export function reviewed(id:string,original:string){
+  const body=beforeLearning(id,original)
+  const r=gaps.get(id)
+  if(!r)return body
+  const base=repo+'/blob/'+revision+'/docs/research/2026-12-15-aiur-v1-component-review/implementation/integration/learning/'
+  const updated=body+'\n- [ ] '+r.check+' [Replay]('+base+'AUDIT.md#'+r.id.toLowerCase()+')'
+  const compact=updated.replace(/\]\(https:\/\/[^)]+\)/g,']()')
   assert(compact.split(/\s+/).length<=350 && compact.length<=3000,id+' length '+compact.length)
   return updated
 }

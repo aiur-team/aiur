@@ -4,7 +4,7 @@
 
 ## Before writing code
 
-For changes to the factory, reuse the [aiur-improve](../../../../.claude/skills/aiur-improve/SKILL.md) decision from intake. [Worked decisions](integration/OPTIMIZE.md#start-with-a-factory-request) show when a guide is enough and which guarantees need code. Skip a repeat review on each ticket.
+For changes to the factory, reuse the [aiur-improve](../../../../.claude/skills/aiur-improve/SKILL.md) decision from intake. [Worked decisions](integration/OPTIMIZE.md#start-with-a-factory-request) show when a guide is enough and which guarantees need code. Skip a repeat review on each ticket. When evidence changes, [replay the affected example](integration/learning/README.md#when-to-reopen-a-decision) and keep an opposite case that must still work.
 
 1. Name the one caller, input, expected result and failure case. Try the native command or an existing function in a clean workspace. Save that reproduction. For a new capability without a baseline, implement the simplest correct reference first.
 2. Reserve only the issue's exact paths and a colocated test. No concurrent edits to a manifest, lockfile, barrel, schema, registry or public command. When a shared edit is essential, stop, use its one owner and re-level the graph. Prefer deletion or an adapter over a second writer.

@@ -13,7 +13,7 @@ Name the caller, desired result and current path. Find the existing owner, skill
 
 ## Place each decision on the determinism spectrum
 
-Choose the lightest level that preserves the guarantee. Explain what requires judgment and what must hold through retries, model changes or a lost machine.
+Choose the lightest level that preserves the guarantee. Separate judgment from guarantees across retries, model changes and host loss.
 
 | Level | Use when |
 | --- | --- |
@@ -23,13 +23,14 @@ Choose the lightest level that preserves the guarantee. Explain what requires ju
 | 4 · Code-led | The operation completes on its own. An agent can explain exceptions. |
 | 5 · Code | A fixed rule or native guarantee suffices without a model. |
 
-For example, a skill can suggest a queue change. Code counts distinct attempts. The authorized queue enforces order. Never entrust permissions, exclusive claims or duplicate prevention to a prompt alone.
+For example, a skill can suggest a queue change. Code counts distinct attempts. The queue enforces order. Never entrust permissions, exclusive claims or duplicate prevention to a prompt alone.
 
 ## Choose the smallest design
 
 - Compare doing nothing, direct delegation and native tools with one candidate. Reuse or remove work first. Name the owner, callers and smallest interface. Keep a standalone path. Avoid new polls, services, states and model calls on routine events.
-- For skill changes, put each rule in one owned reference. Link to a relevant action with a short “when” cue. A direct user can skip the menu. Follow a link only for an unresolved question, reuse shared content once and stop when answered. Preserve required policy and flag unresolved conflicts.
-- Share general guidance as a skill, subskill or short reference. Ask what fails if the other component is absent. If only advice disappears, add no install, import or ticket prerequisite. Pin required content separately. For a real dependency, name the exact operation, data or guarantee and test its absence.
+- Give each rule one owner. Link only for an unresolved question with a short “when” cue. Allow direct entry, read shared guidance once and stop when answered. Pin required policy and flag conflicts.
+- Remove the peer in a fixture. If only advice disappears, share a skill, subskill or reference without an install, import or ticket prerequisite. For a hard dependency, name and test the missing guarantee.
+- Name what would reopen the decision. Replay a correction and its opposite at the owner, including unchanged callers. Recheck against native support on upgrade. Retire obsolete advice at its source.
 - Identify the work that disappears. For new Aiur code, use TypeScript for composition or Rust for a demonstrated constraint. Keep shell glue local and bounded. Justify added dependencies, storage or cross-machine coordination against the simpler path.
 - Start with **no new setting**. When valid choices differ, show one example value, default, scope, owner, precedence, bounds, effective revision and rollback. Distinguish proposed keys from supported ones. Policy limits bind every override.
 - Compare time to verified delivery on equivalent inputs, including setup, waiting, retries, human work, tokens and cost. Specify a useful gain and a failure or recovery test before timing. Count unfinished work. Keep the simpler path if the gain is uncertain or a guarantee weakens.
