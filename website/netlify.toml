@@ -19,7 +19,7 @@
 # the docs landing page and the sidebar, so external links to it still exist.
 [[redirects]]
   from = "/docs/concepts/what-is-aiur"
-  to = "/docs/"
+  to = "/docs/v0/"
   status = 301
 
 # The GUI rename changes the canonical guide URL, but existing bookmarks and

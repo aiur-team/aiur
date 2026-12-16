@@ -16,7 +16,7 @@ const guides: Record<string, string> = {
   'BO-26': '/concepts/workspaces', 'BO-34': '/apis/ci-failure-evidence', 'BO-40': '/concepts/build-orders',
   'BO-41': '/skills', 'BO-42': '/skills', 'BO-45': '/reference/cli', 'BO-48': '/guide/dashboard-and-telemetry',
   'BO-49': '/khala/quick-start', 'BO-51': '/concepts/conversations', 'BO-52': '/guide/tui',
-  'BO-54': '/guide/quick-start', 'BO-56': '/', 'BO-58': '/apis/build-activity', 'BO-59': '/apis/ticket-detail',
+  'BO-54': '/guide/quick-start', 'BO-56': '/v0/', 'BO-58': '/apis/build-activity', 'BO-59': '/apis/ticket-detail',
   'BO-60': '/guide/conversation-components', 'BO-61': '/reference/experiment-statistics',
   'BO-62': '/reference/configuration-optimizer', 'BO-72': '/apis/elevenlabs',
   'BO-73': '/apis/elevenlabs', 'BO-75': '/guide/executor-voice',
@@ -57,46 +57,111 @@ function render(entry: Audit['entries'][number], { rows }: Audit['directory']) {
   const evidence = f.evidence.map(ref => '- [' + code(ref) + '](' + source + ref + ')').join('\n')
   const pill = (label: string, value: string) =>
     '<span class="audit-tag" data-state="' + value + '">' + label + ' <b>' + value + '</b></span>'
+  const { story, level, language, contract, peers, ports, entries } = entry.profile
+  const escape = (value: string) => value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
+  const attr = (values: string[]) => escape(JSON.stringify(values)).replaceAll("'", '&#39;')
+  const line = (label: string, html: string) => '<p class="topic-line"><strong>' + label + '</strong>' + html + '</p>'
+  const tokens = (values: string[]) => [...new Set(values)].map(v => '<code>' + escape(v) + '</code>').join(' ')
+  const commands = ports.flatMap(p => p.cli ? [p.cli] : [])
+  const operations = t.operations ?? []
+  const surfaces = [
+    line('Dashboard & views', escape(story.dashboard)),
+    line('CLI', tokens(commands) || 'No dedicated V1 command proposed.'),
+    line('SDK & HTTP', operations.length ? operations.map(({bindings:b}) =>
+      tokens([b.client, b.http])).join('<br>') : 'No separate SDK or HTTP binding specified.'),
+    line('MCP', tokens(operations.flatMap(o => o.bindings.mcp ? [o.bindings.mcp] : [])) +
+      ' ' + routes[t.mcp.route] + '. ' + escape(t.mcp.note)),
+    line('Entry points', tokens(ports.map(p => p.entry)))
+  ].join('\n\n')
+  const metrics = (t.measures ?? []).map(m => '**' + code(m.id) + '** · ' + m.unit + '. ' + m.rule)
+  const example = '<SequenceChart icon="' + s.icon + '" :actors=\'' + attr(story.actors) +
+    '\' :messages=\'' + attr(story.messages) + '\' />'
   return `[All components](/components/) / ${s.category} / ${s.id}
 
 # ${s.name}
 
+<p class="profile-value">${escape(story.value)}</p>
+
 <div class="audit-strip">${pill('Today', f.current)}${pill('V1', f.ready)}${pill('Effort', f.effort)}${pill('Confidence', f.confidence)}</div>
 
-**Proposed purpose** · ${s.id === 'BO-15' ? t.why : s.goal + '\n\n' + t.why}
+<div class="summary-wrap"><b>V1 proposal</b>${escape(s.goal)}</div>
 
-## Using it today
+<nav class="profile-links" aria-label="Page shortcuts"><a href="#standalone-v1-proposal">How it works</a><a href="#proposed-skill">Skills</a><a href="#interfaces">Interfaces</a><a href="#using-it-today">Using it today</a></nav>
 
-**${f.availability}** · ${f.works}
-
-${f.usage}
-
-${/\baiur (?!team)/i.test(f.usage) ? 'Check your installed help first. Some checkout commands are missing from the stable CLI 0.0.8 package.' : ''}
-
-${guides[s.id] ? '[Current documentation](' + guides[s.id] + ') · ' : ''}[Review evidence](#evidence)
+<InterfaceArt id="${s.id}" />
 
 ## Standalone V1 proposal
 
-${group?.boundary ?? capabilities[0].long}
+${story.detail}
 
-**Example** · ${t.example}
+${example}
 
-**Configuration** · ${settings.options.join(' · ') || 'No persistent settings proposed'}. ${settings.example} [How defaults work](/v1/architecture#configuration).
+**Try this scenario** · ${t.example}
 
-**MCP** · ${routes[t.mcp.route]}. ${t.mcp.note} [Interface rules](/v1/architecture#interfaces).
+## Who decides
 
-${t.operations ? '### Proposed operations\n\nThese bindings describe the V1 contract. Check the installed version before using them.\n\n' +
-  t.operations.map(({ id, bindings: b, grant }) => '**' + code(id) + '** · Requires ' + code(grant) +
-    '\n\n- CLI ' + code(b.cli) + '\n- HTTP ' + code(b.http) + '\n- SDK ' + code(b.client) +
-    (b.mcp ? '\n- MCP ' + code(b.mcp) : '')).join('\n\n') : ''}
+**Determinism · ${level}/5 · ${s.balance}**
+
+<Spectrum :level="${level}" />
+
+${story.why}
+
+**Agent judgment** · ${a.agent}
+
+**Code and native tools** · ${a.code}
+
+${rules.map(r => '**' + r.question + '** ' + r.rule).join('\n\n')}
+
+[Permissions and ownership](/v1/architecture#ownership)
+
+## Capabilities
+
+${group?.boundary || ''}
+
+${capabilities.map(c => {
+    const port = entries.find(p => p.capability === c.id)!
+    return '**' + c.name + '** · ' + code(c.id) + '\n\n' +
+      c.long + '\n\n' + port.reason
+  }).join('\n\n')}
 
 ${skillSection(s.id, rows)}
 
-### Capabilities
+## Interfaces
 
-${group?.reason || ''}
+These are proposed entry points. Check [current availability](#using-it-today) before trying a command.
 
-${capabilities.map(c => '**' + c.name + '** · ' + code(c.id) + '\n\n' + (group ? c.long + '\n\n' : '') + c.guide).join('\n\n')}
+${surfaces}
+
+${operations.length ? '### Proposed operations\n\n' + operations.map(({ id, bindings: b, grant }) =>
+    '**' + code(id) + '** · Requires ' + code(grant) + '\n\n- CLI ' + code(b.cli) +
+    '\n- Dashboard · ' + b.dashboard + '\n- Terminal · ' + b.tui +
+    '\n- HTTP ' + code(b.http) + '\n- SDK ' + code(b.client) + (b.mcp ? '\n- MCP ' + code(b.mcp) : '')
+  ).join('\n\n') : ''}
+
+::: details Proposed contract
+${language}
+
+<div class="profile-contract">${escape(contract)}</div>
+:::
+
+[How interfaces work](/v1/architecture#interfaces)
+
+## Configuration and data
+
+${line('Proposed options', tokens(settings.options) || 'No persistent settings proposed.')}
+
+${settings.example} [Configuration defaults](/v1/architecture#configuration)
+
+**Data ownership** · ${story.data}
+
+### Analytics
+
+**Suggested measure** · ${story.metric}
+
+${metrics.length ? 'The plan defines these metrics.\n\n' + metrics.join('\n\n') : 'No named tracking event is specified in this plan.'}
+
+${['BO-11','BO-15','BO-19','BO-33','BO-34','BO-42','BO-62'].includes(s.id)
+    ? '[Worked example · From Analytics to a Request](/v1/architecture#from-analytics-to-a-request)' : ''}
 
 ## Integration graph
 
@@ -112,23 +177,25 @@ ${capabilities.map(c => '**' + c.name + '** · ' + code(c.id) + '\n\n' + (group 
 
 These links describe integration tests. [Sharing a skill](/v1/architecture#sharing-skills) alone adds no dependency. A standalone consumer supplies only the inputs its operation needs. [Explore dependencies](/components/graph?focus=${s.id}) · [Build order](/v1/roadmap)
 
-### Who decides
-
-**${s.balance}** · ${a.agent}
-
-${a.code}
-
-${rules.map(r => '**' + r.question + '** ' + r.rule).join('\n\n')}
-
-[Permission and ownership rules](/v1/architecture#ownership)
-${['BO-11', 'BO-15', 'BO-19', 'BO-33', 'BO-34', 'BO-42', 'BO-62'].includes(s.id)
-    ? '\n[Worked example · From Analytics to a Request](/v1/architecture#from-analytics-to-a-request)\n' : ''}
-
 ### Failure and recovery
 
 ${t.risk} ${a.test}
 
-${(t.measures ?? []).map(m => '**Measure** · ' + code(m.id) + ' (' + m.unit + '). ' + m.rule).join('\n\n')}
+## Using it today
+
+**${f.availability}** · ${f.works}
+
+${f.usage}
+
+${/\baiur (?!team)/i.test(f.usage) ? 'Check your installed help first. Some checkout commands are missing from the stable CLI 0.0.8 package.' : ''}
+
+[V0 documentation](${guides[s.id] ?? '/v0/'}) · [Review evidence](#evidence)
+
+## Factory comparisons
+
+${peers.map(p => '**[' + p.project + '](' + p.url + ')** · ' + p.action + '\n\n' + p.lesson).join('\n\n')}
+
+[Compare factories and trial methods](/v1/benchmark)
 
 ## What remains
 

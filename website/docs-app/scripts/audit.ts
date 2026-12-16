@@ -1,3 +1,4 @@
+import { profiles } from './profiles.ts'
 import { readFileSync } from 'node:fs'
 import { methods, questions } from '../../../docs/research/2026-12-15-aiur-v1-component-review/library/src/study-map.js'
 import { resolve } from 'node:path'
@@ -53,7 +54,7 @@ interface Ticket {
   mcp: { route: string, note: string }
   assessment: { level: number, agent: string, code: string, retirement: string, test: string }
   operations?: { id: string, grant: string,
-    bindings: { cli: string, http: string, client: string, mcp?: string } }[]
+    bindings: { cli: string, http: string, client: string, dashboard: string, tui: string, mcp?: string } }[]
   measures?: { unit: string, rule: string, id: string }[]
 }
 interface Capability { id: string, name: string, long: string, guide: string, example: string }
@@ -191,7 +192,9 @@ export function assemble(root: string) {
   const inputs = readInputs(root)
   validate(root, inputs)
   const { catalog, tickets, inventory, findings, levels } = inputs
+  const profileFor = profiles(root, research)
   const entries = tickets.map(t => {
+    const profile = profileFor(t.id, t.members)
     const f = findings.find(f => f.id === t.id)!
     const record = inventory.find(i => i.id === t.id)!
     const group = catalog.groups.find(g => g.id === t.component)
@@ -204,13 +207,13 @@ export function assemble(root: string) {
     const [codes, , question] = questions[Number(t.id.slice(3)) as keyof typeof questions]
     const leads = [...codes].map(key => methods[key as keyof typeof methods][0])
     const summary = {
-      method: leads[0],
+      method: leads[0], value: profile.story.value, level: profile.level,
       id: t.id, name: t.title, slug: t.component, category: t.category, icon: t.icon, goal: t.outcome,
       members: t.members, skill: t.skill, phase: t.milestone, wave: t.wave, dependencies: t.depends_on,
       current: f.current, ready: f.ready, effort: f.effort, full: f.full, confidence: f.confidence,
       approach: f.approach, availability: f.availability, balance: levels[t.assessment.level - 1][0]
     }
-    return { summary, leads, question, finding: f, ticket: t, capabilities, rules, settings, group,
+    return { summary, profile, leads, question, finding: f, ticket: t, capabilities, rules, settings, group,
       study: record.study, proposal: record.proposal }
   })
   const rows = entries.map(e => e.summary)

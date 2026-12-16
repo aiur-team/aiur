@@ -1,0 +1,402 @@
+[
+  {
+    "id": "BO-01",
+    "value": "Recover a worker’s answer after a disconnect without paying for a second attempt.",
+    "detail": "Ask another model to reproduce a failing test in a clean checkout. If the caller disconnects, it can use the same attempt key to read the missing events and saved answer. A successful exit still leaves delivery unverified if the worker never produced the promised file.",
+    "why": "A model can choose the prompt and role. Code must bind them to one session and recover the same attempt on every reconnect, even when the caller forgets what happened.",
+    "dashboard": "No dedicated screen. A run view can show the attempt, last event and process exit separately from verification of the result.",
+    "data": "The runner records the attempt key, session acknowledgments, event position, exit and output reference. Other components own work claims, spending limits and delivery checks.",
+    "metric": "Count distinct attempt IDs per request. Reading the same attempt after reconnect adds zero.",
+    "actors": [
+      "Calling agent",
+      "Agent Runner",
+      "Model provider"
+    ],
+    "messages": [
+      "Reproduce a failing test",
+      "Start one bounded session",
+      "Return answer and exit",
+      "Recover the saved result"
+    ]
+  },
+  {
+    "id": "BO-02",
+    "value": "Share repeated lookups so a busy dashboard leaves GitHub capacity for work that needs a fresh answer.",
+    "detail": "Two workers open the same issue under matching permissions. One GitHub call can serve both reads. After a write, the next reader needs updated data, and a merge decision always requires fresh evidence.",
+    "why": "The caller states the purpose of a read. Only fixed rules can enforce the account boundary, invalidate old answers and keep concurrent callers inside one budget.",
+    "dashboard": "Views read shared observations with their age. Opening a page or reconnecting does not trigger a GitHub request, even when the cache is empty.",
+    "data": "GitHub Access tracks reusable responses, observation times and quota usage by host and access scope. The tracker interprets issues and the merge queue decides when to land.",
+    "metric": "Count actual GitHub API requests and GraphQL points separately for the same workload with zero viewers and fifty viewers.",
+    "actors": [
+      "Two issue readers",
+      "GitHub Access",
+      "GitHub"
+    ],
+    "messages": [
+      "Read the same issue",
+      "Fetch once for this scope",
+      "Return issue and quota",
+      "Share the dated result"
+    ]
+  },
+  {
+    "id": "BO-03",
+    "value": "Keep two machines from implementing the same change or publishing over each other.",
+    "detail": "Two workers ask to own the same task. One receives a time-limited claim. If another worker takes over, the destination checks the claim version at the moment of publication and refuses the former owner’s late result.",
+    "why": "An agent can identify likely overlap, but two machines can disagree about who arrived first. A shared authority must settle that race and reject obsolete versions on every protected write.",
+    "dashboard": "A ticket view can show the current holder and expiry. An assignee name alone never grants permission to publish.",
+    "data": "Claims bind a repository and work key to a holder, version and expiry. The publisher returns a receipt for a committed result. Ticket state belongs to Ticket Handling.",
+    "metric": "Count successful claims per contested work key and version. Count any accepted writes from an earlier version separately.",
+    "actors": [
+      "Former owner",
+      "Work Claims",
+      "Shared authority"
+    ],
+    "messages": [
+      "Publish under version 4",
+      "Check version at commit",
+      "Version 5 now owns work",
+      "Reject the late result"
+    ]
+  },
+  {
+    "id": "BO-04",
+    "value": "Catch incompatible changes before one component breaks the CLI, SDK or a second language.",
+    "detail": "A package adds an operation that returns a revision too large for a JavaScript integer. Rust and TypeScript read the same example and preserve every digit as text. An unsupported major version disables only the affected operation.",
+    "why": "Both clients must agree on valid inputs, error codes and versions. Machine checks make that agreement repeatable while leaving the meaning of each operation with its author.",
+    "dashboard": "No dedicated panel. An interface can use a validated declaration to discover which operations it can display.",
+    "data": "Each component supplies its operation ID, version, schemas, errors and examples. Shared Contracts validates those declarations while each client owns its transport.",
+    "metric": "Count examples that round-trip through both Rust and TypeScript with the same values, out of all examples tested.",
+    "actors": [
+      "Package author",
+      "Shared Contracts",
+      "Client fixtures"
+    ],
+    "messages": [
+      "Declare a revision field",
+      "Check both language examples",
+      "Return decoded revisions",
+      "Report any changed digits"
+    ]
+  },
+  {
+    "id": "BO-05",
+    "value": "Find out whether a faster-looking workflow actually delivers more verified work on time.",
+    "detail": "Compare fresh checkouts with prewarmed ones on the same revision. Freeze the tests and deadline before recording any runs. Keep every assigned run in the report, including timeouts and lost results, so a fast subset cannot disguise a low completion rate.",
+    "why": "The investigator decides which gain matters and what risks are acceptable. Code preserves the original comparison and counts every assignment so the criteria cannot drift after results arrive.",
+    "dashboard": "An optional read-only viewer compares groups and highlights missing results. The saved report also opens locally without a dashboard server.",
+    "data": "Experiments owns the study definition, assignment IDs, actual builds used, outcomes and evidence. Experiment Statistics handles inference and Release Manager owns rollout.",
+    "metric": "Report verified completions by the deadline divided by all assigned runs, with missing results and unknown costs shown separately.",
+    "actors": [
+      "Investigator",
+      "Experiments",
+      "Trial records"
+    ],
+    "messages": [
+      "Set the checkout comparison",
+      "Match runs to assignments",
+      "Return results and gaps",
+      "Show verified completion rates"
+    ]
+  },
+  {
+    "id": "BO-06",
+    "value": "Keep a green result from yesterday’s main branch from admitting a risky merge today.",
+    "detail": "Commit A passed every required check. A new commit B arrives and its tests are still running. A remains visible in history while the current branch shows pending until B has its own complete results.",
+    "why": "Code can match required checks to the exact commit and policy without a model call. An agent can explain failures, but an explanation cannot substitute for missing evidence.",
+    "dashboard": "A branch indicator can show the current commit, verdict and observation time. Keep the previous passing commit in history.",
+    "data": "Each observation ties a repository, branch tip and policy revision to the required results and their sources. CI Diagnosis explains failures and Merge Queue controls admission.",
+    "metric": "Measure seconds from each new branch tip to its first complete verdict. Show unresolved tips alongside the measured times.",
+    "actors": [
+      "Merge reviewer",
+      "Main Branch Health",
+      "Check provider"
+    ],
+    "messages": [
+      "Check the current tip B",
+      "Read required results for B",
+      "A passed, B still running",
+      "Report B as pending"
+    ]
+  },
+  {
+    "id": "BO-07",
+    "value": "Let the same planning tool work across GitHub and Linear without guessing how either tracker handles updates.",
+    "detail": "Open an issue whose project key changed after a move. Follow its permanent tracker ID even if another issue now has the old key. Before editing a dependency, check whether the tracker supports that change and whether the revision is still current.",
+    "why": "Projects can choose how to map fields. Code must preserve identity and reject unsupported or stale edits so moving an issue never redirects an update to the wrong work.",
+    "dashboard": "A ticket details view can display native fields and flag unavailable actions. Ticket Handling supplies the combined status and reasons.",
+    "data": "The adapter returns native IDs, project scope, field values, revisions and supported operations. The source tracker owns its records. Credentials stay with the adapter.",
+    "metric": "Count attempted changes by outcome, separating confirmed, stale, unsupported and unresolved results for each tracker.",
+    "actors": [
+      "Intake tool",
+      "Issue Tracker",
+      "Linear"
+    ],
+    "messages": [
+      "Resolve a moved issue",
+      "Read by permanent ID",
+      "Return new key and revision",
+      "Show supported changes"
+    ]
+  },
+  {
+    "id": "BO-08",
+    "value": "Catch duplicate requests before a second worker starts solving the same problem.",
+    "detail": "A user asks for autosave after a crash. An active ticket already covers recovery but omits the restore check, so propose extending that ticket. Keep an unrelated export request separate even if both changes touch the same file.",
+    "why": "An agent can recognize the same goal under different wording and explain a genuine difference. A small check catches outdated evidence before a reviewed proposal reaches the tracker.",
+    "dashboard": "No dedicated screen. The proposal can link to matching issues and active owners, with any gaps in search coverage visible.",
+    "data": "Intake collects acceptance criteria, candidate revisions, owners and dependencies. Its output is a recommendation. Tracker changes and work claims stay with their respective owners.",
+    "metric": "Count confirmed duplicate proposals avoided and incorrect duplicate matches overturned in review, per hundred requests considered.",
+    "actors": [
+      "Project lead",
+      "Request Intake",
+      "Tracker search"
+    ],
+    "messages": [
+      "Ask for crash recovery",
+      "Find related work and owners",
+      "Return active recovery ticket",
+      "Propose adding a restore test"
+    ]
+  },
+  {
+    "id": "BO-09",
+    "value": "Give every machine the same answer about what a ticket needs next and prevent duplicate starts.",
+    "detail": "A ticket is Active, paused by a user and waiting on a prerequisite. A second machine resumes it. The pause clears, the dependency remains visible as a blocker and no new worker starts.",
+    "why": "Open, Active and Done can coexist with several independent reasons to wait. Code derives the next action from current evidence so delayed updates cannot erase a blocker or repeat a launch.",
+    "dashboard": "Show the lifecycle, delivery result and separate Paused and Blocked filters. Ticket details list each cause, its scope and the actions currently allowed.",
+    "data": "Ticket Handling combines tracker facts, holds, attempts, claims and pull request results into a decision. The tracker keeps native revisions and the merge queue supplies landing proof.",
+    "metric": "Count new worker starts while any required hold or prerequisite remains unresolved. The expected count is zero across all machines.",
+    "actors": [
+      "Second machine",
+      "Ticket Handling",
+      "Issue Tracker"
+    ],
+    "messages": [
+      "Release one named pause",
+      "Check the current revision",
+      "Prerequisite still open",
+      "Show Active and Blocked"
+    ]
+  },
+  {
+    "id": "BO-10",
+    "value": "Spot missing or outdated proof before reviewers spend time on the wrong revision.",
+    "detail": "A developer pushes a layout fix after taking a screenshot. The verifier checks the image and test report against the current pull request. It flags the old image and identifies which evidence still applies.",
+    "why": "Code can compare revisions, check sources and test attempts consistently. A reviewer still judges the visual result and whether the change meets the design goal.",
+    "dashboard": "A pull request view can list satisfied, missing, failed and outdated checks with links to the underlying evidence.",
+    "data": "The report ties each result to a repository, pull request, head commit, scope, policy, verifier and attempt. Review Policy applies the requirements and checks exceptions.",
+    "metric": "Measure the share of pull requests with all required evidence current on the first verification attempt.",
+    "actors": [
+      "Reviewer",
+      "PR Evidence Check",
+      "Artifact store"
+    ],
+    "messages": [
+      "Verify the latest layout",
+      "Look up screenshot provenance",
+      "Image belongs to older commit",
+      "Flag the stale screenshot"
+    ]
+  },
+  {
+    "id": "BO-11",
+    "value": "Land approved changes in order while keeping a failed batch from stalling unrelated work.",
+    "detail": "Submit a reviewed commit once to GitHub’s protected queue. If a batch fails repeatedly against a healthy base, test smaller groups to isolate the interaction, then recheck the survivors together. Confirm each landing on the intended branch before reporting success.",
+    "why": "Order, branch protection and proof of the landed revision need a single authority. Agents can explain delays or suggest tests, but only the authorized queue can accept and land a change.",
+    "dashboard": "A queue view can distinguish waiting, blocked and confirmed results. A pull request leaving the queue without a matching target commit still needs investigation.",
+    "data": "Track the target, reviewed commit, admission evidence, queue entry and confirmed landing commit. Review Policy determines eligibility and Ticket Handling decides closure.",
+    "metric": "Measure elapsed time from eligibility to confirmed landing, including waits before enqueue. Report unfinished entries and runner minutes alongside the 90th percentile.",
+    "actors": [
+      "Release owner",
+      "Merge Queue",
+      "GitHub queue"
+    ],
+    "messages": [
+      "Submit reviewed commit",
+      "Enqueue once on main",
+      "Confirm exact target commit",
+      "Return the landing receipt"
+    ]
+  },
+  {
+    "id": "BO-12",
+    "value": "Catch real boundary violations without blocking legitimate changes that merely look similar.",
+    "detail": "A CLI formatter resembles a permission check because both handle missing values. Keep the similarity visible as advice. If the formatter also imports a private module, identify that specific import as the violation and allow the two helpers to stay separate.",
+    "why": "Compilers and manifests can identify forbidden imports and conflicting owners. A reviewer can tell when similar code represents different rules, avoiding a rigid duplication threshold.",
+    "dashboard": "No dedicated view required. A review report can link to offending source lines and separate new violations, suggestions and existing debt.",
+    "data": "The report compares ownership, imports and source changes between revisions. Generated output and moved code stay separate from authored growth. Review Policy sets the blocking threshold.",
+    "metric": "Compare net authored lines against both the parent commit and the last accepted release. Exclude pure moves and report generated bytes separately.",
+    "actors": [
+      "CLI author",
+      "Code Health",
+      "Dependency graph"
+    ],
+    "messages": [
+      "Check the formatter change",
+      "Inspect changed imports",
+      "Identify a private import",
+      "Separate violation from advice"
+    ]
+  },
+  {
+    "id": "BO-13",
+    "value": "Keep one heavy build from exhausting resources needed by neighboring workers.",
+    "detail": "A build starts a helper that continues running after the main process exits. Apply the host’s memory limit to the entire worker tree. Keep capacity reserved until the host confirms the helper has also stopped.",
+    "why": "A person chooses acceptable limits. Native controls must enforce them continuously because an agent checking usage occasionally can miss a short spike or a surviving helper.",
+    "dashboard": "No dedicated panel. A run view can show the effective limits, unsupported controls and any cleanup still awaiting confirmation.",
+    "data": "The sandbox binds a host, workspace, access rules and resource limits to one worker tree and records cleanup. Host Capacity owns available slots and Agent Runner owns the attempt.",
+    "metric": "Measure seconds from cancellation to confirmed cleanup of the full worker tree. Report attempts with missing confirmation separately.",
+    "actors": [
+      "Agent Runner",
+      "Agent Sandbox",
+      "Worker host"
+    ],
+    "messages": [
+      "Cancel a capped build",
+      "Check the full worker tree",
+      "One helper still running",
+      "Keep capacity reserved"
+    ]
+  },
+  {
+    "id": "BO-14",
+    "value": "Keep minor suggestions from delaying a pull request while preserving required human review.",
+    "detail": "A reviewer suggests clearer wording and flags a billing change that needs a human decision. Repeating the wording suggestion adds no approval step. The billing requirement stays open until an authorized reviewer satisfies the current policy for the latest commit.",
+    "why": "Reviewers judge the significance of a finding. Code can evaluate that finding against the project’s rules and reviewer permissions without calling another model or inventing a new approval.",
+    "dashboard": "The review view can explain which requirements remain, why a human is needed and which suggestions are optional. The queue uses the same decision.",
+    "data": "Each decision uses the pull request head, policy version, current findings, approvals and check evidence. The verifier supplies the proof and only the queue can request landing.",
+    "metric": "Count pull requests held solely by nonbinding suggestions when all mandatory requirements pass. Repeated suggestions should add zero holds.",
+    "actors": [
+      "PR author",
+      "Review Policy",
+      "Project rules"
+    ],
+    "messages": [
+      "Check review requirements",
+      "Look up the billing rule",
+      "Human approval required",
+      "Explain the remaining review"
+    ]
+  },
+  {
+    "id": "BO-15",
+    "value": "Get one clear decision back to a waiting agent while unrelated work continues.",
+    "detail": "An agent opens a Request asking which checkout layout to ship. The user or an authorized Executor answers with a Command choosing the compact layout. If the reply is lost, retrying the same choice with the original key recovers one receipt.",
+    "why": "The agent frames the options and the responder chooses. Code checks permission and the exact question revision so a retry cannot record two Commands or accept an answer to a superseded question.",
+    "dashboard": "The standalone Request Widget shows the question, options and evidence. Only explicit confirmation submits a Command. Reading the card or editing a note leaves it open.",
+    "data": "Request owns question revisions, allowed responders, evidence references and Command receipts. The workflow decides which step can resume.",
+    "metric": "Measure time from confirmed visibility of a revision to the first accepted Command. Show pending Requests and unknown visibility separately.",
+    "actors": [
+      "Coding agent",
+      "Request",
+      "User or Executor"
+    ],
+    "messages": [
+      "Ask which layout to ship",
+      "Show both layouts",
+      "Command to use compact layout",
+      "Return one recorded decision"
+    ]
+  },
+  {
+    "id": "BO-16",
+    "value": "Let several tools follow one progress update without asking the worker to repeat it.",
+    "detail": "A dashboard and terminal subscribe to the same build. The terminal reconnects with its last saved position and receives retained updates it missed. For a live-only signal, it reads the source again.",
+    "why": "Code can match topics, preserve order within each source and reject duplicate event IDs across restarts. A model interpreting every update would add delay without improving delivery.",
+    "dashboard": "A live view subscribes to selected progress updates. A gap in retained history is a reason to refresh the view from its source, never to start another worker.",
+    "data": "The bus owns topic subscriptions, event identities and positions in retained streams. Producers own the facts and Triggers decides which events warrant an action.",
+    "metric": "Count missing and repeated event IDs at a subscriber after reconnect, scoped to each retained source and topic.",
+    "actors": [
+      "Terminal",
+      "Message Bus",
+      "Retained events"
+    ],
+    "messages": [
+      "Resume after event 4",
+      "Read the build topic",
+      "Return events 5 and 6",
+      "Deliver updates through 6"
+    ]
+  },
+  {
+    "id": "BO-17",
+    "value": "Recover missed repository updates without asking an agent to process the same review twice.",
+    "detail": "A review comment arrives by webhook and appears again in a catch-up read. Publish one observation for that revision. If the reviewer edits the comment, the new revision gets its own observation.",
+    "why": "A delivery ID can identify a repeated webhook but cannot identify the same comment in a poll. Code compares the underlying object and revision across both sources, even after restart.",
+    "dashboard": "Views consume the shared repository observations and can show their age. Opening another view adds no independent GitHub polling loop.",
+    "data": "Repository Events records each object’s identity, revision and the last fully checked range. GitHub Access manages the API budget and the tracker interprets ticket fields.",
+    "metric": "Count emitted observations per distinct comment revision across webhooks and catch-up reads, including edits during a restart.",
+    "actors": [
+      "Catch-up reader",
+      "Repository Events",
+      "Observation log"
+    ],
+    "messages": [
+      "Submit comment revision 2",
+      "Check stored comment revision",
+      "Webhook already recorded it",
+      "Suppress the repeated update"
+    ]
+  },
+  {
+    "id": "BO-18",
+    "value": "Run routine maintenance once even when a timer and an alert fire together.",
+    "detail": "A nightly cleanup becomes due just as the machine reports low disk space. Both signals identify the same cleanup window. If the machine restarts after submission, the caller can check the original result before attempting more work.",
+    "why": "A fixed rule can match the subject and time window across different signals. Identifying the same action by key keeps routine triggers independent of an agent’s memory.",
+    "dashboard": "No dedicated panel. A host can show the matching rule and the target’s recorded result, including a still-unconfirmed action.",
+    "data": "Triggers maps rule versions, event IDs and time windows to operation keys. The target records execution receipts and the workflow controls retries.",
+    "metric": "Count distinct cleanup starts for each target and scheduled window when both signals arrive. Surface missing receipts separately.",
+    "actors": [
+      "Timer and alert",
+      "Triggers",
+      "Trigger rules"
+    ],
+    "messages": [
+      "Report cleanup due twice",
+      "Match target and time window",
+      "Both signals match one job",
+      "Return the same operation key"
+    ]
+  },
+  {
+    "id": "BO-19",
+    "value": "Resume unfinished steps after an interruption without paying to repeat approved work.",
+    "detail": "Start with an approved mockup, build a prototype and pass it to an implementation agent. After a restart, recover the verified prototype and its original workflow version. Continue the implementation while independent tests run in parallel.",
+    "why": "Authors choose where a handoff needs judgment. Code checks dependencies, saved outputs and authorized decisions before releasing the next step, even if the workflow definition has changed since launch.",
+    "dashboard": "A workflow view can show ready steps, waits and verified outputs. It can link a waiting step to the exact Request that would unblock it.",
+    "data": "The engine records the pinned workflow, current attempts, retry limits and output receipts. The runner executes attempts and Request records authorized Commands.",
+    "metric": "Count completed steps repeated after recovery and measure seconds until the first eligible unfinished step resumes.",
+    "actors": [
+      "Build coordinator",
+      "Workflow Engine",
+      "Saved workflow"
+    ],
+    "messages": [
+      "Resume the app build",
+      "Check pinned step results",
+      "Prototype already verified",
+      "Continue implementation"
+    ]
+  },
+  {
+    "id": "BO-20",
+    "value": "Reach another agent through the simplest authorized route without sending duplicate work.",
+    "detail": "An agent needs to send a message and wake a recipient on another provider. Check what the active session can do before suggesting a shared Khala channel. A missing capability can justify an authorized bridge, but a refusal stops the attempt and a delayed reply calls for checking the original receipt.",
+    "why": "An agent can interpret the audience and decide which capabilities matter. Small checks against the live session distinguish missing support from refusal, avoiding a provider directory that goes stale.",
+    "dashboard": "No dedicated screen. The calling tool can explain the selected route, missing capability or need to check an earlier send.",
+    "data": "Routing uses the current host, account, session, permissions and available actions. The sender owns the message receipt and the runner owns any resulting attempt.",
+    "metric": "Count requests completed through native tools, authorized bridges and unresolved routes separately. Check for duplicate sends after delayed acknowledgments.",
+    "actors": [
+      "Sending agent",
+      "Capability Routing",
+      "Active session"
+    ],
+    "messages": [
+      "Find a way to send and wake",
+      "Check available operations",
+      "Send supported, wake absent",
+      "Check bridge permissions"
+    ]
+  }
+]

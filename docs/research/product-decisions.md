@@ -23,6 +23,15 @@ tickets that carry it out.
 
 ## 2026-12-16
 
+### Lead with the V1 component guides
+
+Open the public docs on the V1 plan. Keep the operating manual available
+from a V0 link so readers can distinguish proposals from commands they can
+run today. Explain the delivery benefit first, then show an example, who
+decides, the interfaces, skills, data, settings, measurements and dependencies.
+Use a screen sketch or a sequence diagram to make the handoffs visible.
+See [the handbook guide](../../website/DOCUMENTATION.md) and #9060.
+
 ### Keep future features easy to change
 
 Carry simplicity, reuse and learning from earlier failures into new features

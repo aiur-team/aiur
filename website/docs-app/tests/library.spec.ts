@@ -66,7 +66,7 @@ test('each public record has one static page, card, matrix row and search entry'
 
 test('all new static links and fragment targets exist', () => {
   const seen = new Set<string>()
-  const paths = ['index.html', ...['components', 'v1'].flatMap(dir =>
+  const paths = ['index.html', ...['components', 'v1', 'v0'].flatMap(dir =>
     readdirSync(resolve(dist, dir)).filter(f => f.endsWith('.html')).map(f => dir + '/' + f))]
   const missing = new Set<string>()
   for (const path of paths) {
@@ -156,8 +156,14 @@ test('search indexes dynamic pages, proposed routes and the pinned comparison', 
   await expect(page.locator('#evidence')).toBeInViewport()
   await page.reload()
   await expect(page.locator('main')).toContainText('/aiur-request')
+  // VitePress lazily fetches the index on the first search. Include its
+  // transfer in the navigation budget before timing the local lookup.
+  const index = page.waitForResponse(r => r.url().includes('@localSearchIndexroot.'))
   await page.locator('.DocSearch-Button').click()
   await page.locator('#localsearch-input').fill('provider-adapters')
+  const response = await index
+  expect(response.ok()).toBe(true)
+  await response.finished()
   await expect(page.locator('#localsearch-list a[href*="/components/group-runner"]').first()).toBeVisible()
   await page.keyboard.press('Escape')
   await page.goto('v1/benchmark')
@@ -183,4 +189,53 @@ test('phone layout, reduced motion and keyboard access', async ({ browser }) => 
   await page.keyboard.press('Enter')
   await expect(page).toHaveURL(/components\/request$/)
   await page.close()
+})
+
+test('V1 is home and the complete V0 guide keeps legacy bookmarks', async ({ page }) => {
+  await page.goto('./')
+  await expect(page.locator('h1')).toHaveText('Component guide')
+  await expect(page.locator('.topics a')).toHaveCount(directory.categories.length)
+  await page.getByRole('button', { name: 'Verify with PR Evidence Check' }).click()
+  await expect(page.locator('.station-detail a')).toHaveAttribute('href', '/docs/components/pr-evidence-check')
+  const name = directory.categories.find(c => c.includes('&'))!
+  await page.locator('.topics a').filter({ hasText: name }).first().click()
+  await expect(page.locator('.family')).toHaveCount(1)
+  await expect(page.locator('.family h2')).toContainText(name)
+  await page.goto('./#the-label-lifecycle')
+  await expect(page).toHaveURL(/\/docs\/v0\/#the-label-lifecycle$/)
+  await expect(page.locator('#the-label-lifecycle')).toBeInViewport()
+  await page.locator('.VPNavBarMenu').getByText('V1 docs', { exact:true }).click()
+  await expect(page.locator('#overview')).toHaveText('Component guide')
+})
+
+test('guides join the reviewed plan to illustrated examples', () => {
+  const illustrated = new Set([15,36,39,47,48,51,52,56,58,59,60,70,71,75,76])
+  for (const { summary: s, profile } of entries) {
+    const html = file('components/' + s.slug + '.html')
+    expect(html.includes('class="profile-value"'), s.id).toBe(true)
+    expect(html.includes('class="interface-art"'), s.id).toBe(illustrated.has(Number(s.id.slice(3))))
+    expect(html.match(/class="lifeline"/g), s.id).toHaveLength(3)
+    expect(html.match(/class="payload"/g), s.id).toHaveLength(4)
+    for (const field of ['who-decides','capabilities','interfaces','configuration-and-data','analytics','factory-comparisons']) {
+      expect(html.includes('id="' + field + '"'), s.id + ' ' + field).toBe(true)
+    }
+    expect(html.includes('Determinism · ' + profile.level + '/5 · ' + s.balance), s.id).toBe(true)
+    for (const p of profile.peers) expect(html.includes(p.url), p.url).toBe(true)
+  }
+})
+
+test('sequence messages connect their participants at both screen sizes', async ({ page }) => {
+  for (const width of [390, 1400]) {
+    await page.setViewportSize({ width, height: 840 })
+    await page.goto('components/group-runner')
+    const check = await page.locator('.sequence').evaluate(node => {
+      const rects = (s:string) => Array.from(node.querySelectorAll(s), e => e.getBoundingClientRect())
+      const centers = rects('.lifeline').map(r => r.x + r.width/2)
+      return rects('li').map((r, i) => {
+        const lane = i===1 || i===2 ? 1 : 0
+        return Math.abs(r.left-centers[lane]) < 2 && Math.abs(r.right-centers[lane+1]) < 2
+      })
+    })
+    expect(check).toEqual([true, true, true, true])
+  }
 })

@@ -115,7 +115,7 @@ test('docs, factory and theme remain available if the preview directory fails', 
   await page.route('**/directory.json', route => route.fulfill({ status: 503, body: 'Unavailable' }))
   await page.goto('/')
   await expect(page.locator('#directoryStatus')).toContainText('unavailable')
-  await expect(page.locator('#nav a[href="/docs/guide/quick-start"]')).toBeVisible()
+  await expect(page.locator('#nav a[href="/docs/"]')).toBeVisible()
   await expect(page.locator('#factory svg').first()).toBeVisible()
   await page.locator('#themeToggle').click()
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light')

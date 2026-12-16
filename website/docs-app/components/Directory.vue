@@ -39,7 +39,7 @@ const matched = computed(() => {
   return rows.filter(row => {
     if (!keys.every(k => !filters[k] || (k === 'dependencies'
       ? row.dependencies.includes(filters[k]) : row[k] === filters[k]))) return false
-    const text = [row.id, row.slug, row.name, row.category, row.goal, row.skill, row.approach,
+    const text = [row.id, row.slug, row.name, row.category, row.goal, row.value, row.skill, row.approach,
       row.availability, row.method, ...row.members].join(' ').toLowerCase()
     return words.every(w => text.includes(w))
   })
@@ -92,7 +92,7 @@ onMounted(() => {
     <div class="kicker"><a :href="withBase('/')">Aiur docs</a> / V1 design review</div>
     <h1>{{ views[view] }}</h1>
     <p>{{ rows.length }} proposals in {{ categories.length }} categories. Compare current behavior with standalone V1 readiness.</p>
-    <a :href="withBase('/reference/components')">Current product registry ↗</a>
+    <a :href="withBase('/reference/components')">V0 component registry ↗</a>
   </div>
   <nav aria-label="Component views" class="view-tabs">
     <a v-for="(title, key) of views" :key="key" :aria-label="title" :aria-current="view === key ? 'page' : undefined"
@@ -149,7 +149,7 @@ onMounted(() => {
           <a v-for="r in group.entries" :key="r.id" class="atlas-card" :href="rowUrl(r)">
             <div class="card-mark"><span v-html="glyph(r.icon, 26)"></span>{{ r.id }}</div>
             <h3>{{ r.name }}</h3>
-            <p>{{ r.goal }}</p>
+            <p>{{ r.value }}</p>
             <div class="audit-strip">
               <span class="audit-tag" :data-state="r.current">Today <b>{{ r.current }}</b></span>
               <span class="audit-tag" :data-state="r.ready">V1 <b>{{ r.ready }}</b></span>

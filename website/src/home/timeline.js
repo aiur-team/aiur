@@ -108,6 +108,9 @@ export function timeline({byId,open,glyph,esc}){
   for(const b of document.querySelectorAll('[data-scenario]'))b.setAttribute('aria-pressed',String((b.dataset.scenario==='revise')===revise));
   range.max=String(steps.length);
   log.innerHTML=steps.map((s,i)=>`<button data-jump="${i}"><span>${two(i+1)}</span>${esc(s.title)}${s.model?logo(s.model):s.message?glyph('chat-bubble-left-right',17):s.rework?glyph('arrow-path',17):''}</button>`).join('');
+  // A new project owns a new list. Stop the previous project's smooth
+  // scroll before a visitor selects a step in the replacement list.
+  if(n===0)log.scrollTo({top:0,behavior:'instant'});
   move(n,false,init);
  }
  pick.onchange=()=>load(+pick.value);

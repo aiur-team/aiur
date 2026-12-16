@@ -76,7 +76,7 @@ for (const theme of themes) {
       await route.fulfill({ response })
     })
     await page.getByRole('link', { name: 'Docs' }).first().click()
-    await expect(page).toHaveURL(/\/docs\/guide\/quick-start/)
+    await expect(page).toHaveURL(/\/docs\/$/)
     await expect(page.locator('html')).toHaveClass(theme === 'dark' ? /dark/ : /^(?!.*dark)/)
     expect(localStorageTheme(await page.evaluate(() => localStorage.getItem('aiur-theme')))).toBe(theme)
 
@@ -107,6 +107,9 @@ for (const theme of themes) {
     }
     expect(contrastRatio(contrast.brandButton.foreground, contrast.brandButton.background)).toBeGreaterThanOrEqual(4.5)
 
+    await page.locator('.intro .legacy a').click()
+    await page.locator('.v0-handbook .VPButton.brand').click()
+    await expect(page).toHaveURL(/\/docs\/guide\/quick-start/)
     const codeLanguageLabel = page.locator('.lang').first()
     await expect.poll(async () => contrastRatio(...await renderedColors(codeLanguageLabel))).toBeGreaterThanOrEqual(4.5)
 
