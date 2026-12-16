@@ -11,6 +11,13 @@ Use once when shaping a change to the factory. A direct user idea needs no prior
 
 Name the caller, desired result and current path. Find the existing owner, skill, setting and overlapping work. Check a real input or failure if available. Separate measured cost and affected volume from assumptions. If the current path already meets the need, give the evidence and usage in one sentence and stop here.
 
+**Check whose change it is.** A product example or preference can live in the
+project's existing instructions or the application's scoped brief. Use one
+counterexample to show when the advice stops applying. Keep private feedback
+at its owner. Test a second product with the opposite preference before adding
+a shared mechanism. For a repeatable limit or required review, use the existing
+enforcement point. A sentence in a guide cannot enforce an action.
+
 ## Place each decision on the determinism spectrum
 
 Choose the lightest level that preserves the guarantee. Separate judgment from guarantees across retries, model changes and host loss.

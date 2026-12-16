@@ -202,7 +202,12 @@ defmodule Aiur.AiurAgentSkillTest do
     assert relay =~ "No answer:"
     assert relay =~ "under a minute"
 
-    [_guidance, worked_example] = String.split(relay, "#### Before and after: a real Command from sandbox issue #101", parts: 2)
+    [_, authoring] = String.split(relay, "### Requesting an operator decision", parts: 2)
+    [guidance, worked_example] = String.split(authoring, "#### Before and after: a real Command from sandbox issue #101", parts: 2)
+    [_, template_json] = Regex.run(~r/```jsonc\n(.*?)\n```/s, guidance)
+    assert Jason.decode!(template_json)["blocking"] == false
+
+    assert worked_example =~ "Normally, skip the Command"
     [_, payload_json] = Regex.run(~r/```jsonc\n(.*?)\n```/s, worked_example)
     payload = Jason.decode!(payload_json)
 
@@ -215,8 +220,9 @@ defmodule Aiur.AiurAgentSkillTest do
     assert options["multiply"]["description"] =~ "supporting powers other than two later would require changing the expression"
     assert options["power"]["description"] =~ "another integer exponent later becomes a one-argument edit"
     assert payload["recommendation"]["option_id"] == "multiply"
-    assert payload["consequence_of_delay"] =~ "No answer: issue #101's agent remains paused"
-    assert payload["consequence_of_delay"] =~ "no timeout chooses automatically"
+    assert payload["blocking"] == false
+    assert payload["consequence_of_delay"] =~ "No answer: the demo ships with direct multiplication"
+    assert payload["consequence_of_delay"] =~ "provisional default"
   end
 
   test "Command authoring classifies routine reversible operations as delegable" do

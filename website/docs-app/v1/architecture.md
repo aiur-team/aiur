@@ -56,6 +56,32 @@ For shared work, find related issues, active attempts and pull requests before f
 
 In [12 offline Git races](https://github.com/aiur-team/aiur/blob/e4c3eed0c617620db416140993c36746c3eb13cb/docs/research/2026-12-15-aiur-v1-component-review/audit/lease-race.md), a destination that skipped the ownership check accepted every stale write. Verifying ownership inside the transaction refused all 12. GitHub remains untested.
 
+## When to wait
+
+The proposed [Request skill](/components/request#proposed-skill) starts with the next action. What would go wrong if the user picked the other option tomorrow? Check permission and explicit instructions first. The agent can make routine choices without an Executor.
+
+Choose the least disruptive option that the project allows.
+
+| Situation | Action | Game project example |
+| --- | --- | --- |
+| Little value in asking | Decide, verify and ship within scope. | A menu needs a spacing value to finish. Use the existing spacing. |
+| Useful feedback, cheap correction | Ship the recommendation provisionally and keep the Request open. | “The HUD is on the left. Want it on the right instead?” |
+| Required approval or no safe default | Identify the step that must wait and who can release it. Continue the rest. | The creator wants to review hero art. Finish input tests and previews while holding the artwork change. |
+
+An optional Request never adds a dependency. The agent states what will happen without a reply. Each host can see whether a specific step requires a decision. Silence grants no permission to spend, publish, or cross another protected boundary.
+
+A later Command confirming what shipped needs no ticket. For a different authorized choice, update active work once. After merge, [Intake](/components/group-intake) reuses or files one linked correction and keeps the original ticket Done. If the question or evidence changed, show the current version before accepting the choice.
+
+### Tune a project
+
+Tell the agent who the preference covers, which project and area it applies to, and what to do. For example, “For Garden, choose routine UI details yourself, show me palette previews without waiting, and wait for me before changing the hero.” Ask to see, narrow or reset that direction at any time.
+
+For a single project, start with its existing instructions. At the [improvement review](#from-analytics-to-a-request), repeated unchanged approvals may justify fewer questions. A bulk approval is one interaction. Repeated corrections in one area can justify earlier previews or a wait when a mistake would be costly.
+
+Show the examples and compare delays with correction time. A pattern can inform a recommendation. Only an explicit choice changes a standing preference. Keep other users and projects separate. This is a proposed workflow. There is no automatic approval threshold or new configuration key.
+
+[Set project guidance or embed Aiur](/v1/project-guidance) with worked examples for two games in the same repository.
+
 ## One ticket on two machines
 
 Open, Active and Done describe progress. **Paused** and **Blocked** describe conditions that can coexist. A ticket can be Active, paused by its owner and blocked on a required design decision. Resuming removes only that pause. It leaves the pending Request in place.
@@ -138,7 +164,7 @@ The [skill ecosystem study](https://github.com/aiur-team/aiur/blob/2d59276cd2d96
 
 Components can share a skill, a subskill or a short reference. Ask what would fail if the component that supplied it were unavailable. If only advice disappears, keep the operation independent.
 
-In the [V1 skill hierarchy](https://github.com/aiur-team/aiur/blob/8f559419fb8753ba79b6d0b5d38099119b33e909/docs/research/2026-12-15-aiur-v1-component-review/implementation/integration/SKILLS.md#aiur), pick one action or go straight to it by name. Follow another guide only for an open question. Stop when the request is answered.
+In the [V1 skill hierarchy](https://github.com/aiur-team/aiur/blob/f1fa5daaa8493ca2b5e5dc1344c48a6aa0e1a023/docs/research/2026-12-15-aiur-v1-component-review/implementation/integration/SKILLS.md#aiur), pick one action or go straight to it by name. Follow another guide only for an open question. Stop when the request is answered.
 
 Keep one source for each rule and load it once for the active step.
 
