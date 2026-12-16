@@ -17,10 +17,10 @@ const fields = {
   effort: Object.keys(totals.effort), confidence: Object.keys(totals.confidence),
   approach: Object.keys(totals.approach), balance: [...new Set(rows.map(r => r.balance))]
 }
-const labels = { category: 'Category', method: 'Research method', dependencies: 'Requires', current: 'Today', ready: 'V1 readiness', effort: 'Effort',
+const labels = { category: 'Category', method: 'Research method', dependencies: 'Test input', current: 'Today', ready: 'V1 readiness', effort: 'Effort',
   confidence: 'Confidence', approach: 'Approach', balance: 'Judgment' }
 const columns = { name: 'Component', current: 'Today', ready: 'V1', effort: 'Effort', full: 'Full',
-  confidence: 'Confidence', approach: 'Approach', dependencies: 'Requires' }
+  confidence: 'Confidence', approach: 'Approach', dependencies: 'Test inputs' }
 type Field = keyof typeof fields
 type Column = keyof typeof columns
 const filters = reactive(Object.fromEntries(Object.keys(fields).map(k => [k, ''])) as Record<Field, string>)

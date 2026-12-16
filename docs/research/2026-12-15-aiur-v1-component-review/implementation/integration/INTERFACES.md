@@ -2,9 +2,30 @@
 
 **V1 research decision · 16 December 2026.** A component opts into each interface. A CLI entry earns its place when a person or script can accomplish a distinct task with a bounded input and meaningful result. A library function, skill, view or adapter can stand alone without a new command. Start with one offline graph reader. Then add Request and compare a real decision across callers. Keep the remaining candidates subject to demand and the [scope rule](../LEAN.md).
 
-[Library examples](#four-library-examples) · [All 113 capabilities](#capability-decisions) · [Ticket controls](#ticket-controls) · [Disproof tests](#disproof-tests)
+[Library examples](#four-library-examples) · [All 113 capabilities](#capability-decisions) · [Shared skill routes](#shared-skill-routes) · [Ticket controls](#ticket-controls) · [Disproof tests](#disproof-tests)
 
 These are proposed bindings, including command spellings and typed IDs. They do not establish installation, release or authorization. For usable V0 paths and their constraints see [CLI](../components/BO-45.md#existing-work), [Usage Ledger](../components/BO-22.md#existing-work) and [Quota Monitor](../components/BO-23.md#existing-work). In particular a CLI example in the recovered library can be absent in a released package.
+
+## Sharing guidance
+
+**Removal test.** Take away the other component, its process and its package. Keep the selected guide or a supplied input. Name the first result that becomes impossible. Reusing the same advice, example or skill prefix creates no component dependency. Record a prerequisite only when the selected test really consumes another result. This applies even when the skill has several subskills.
+
+| Relationship | Smallest representation | What absence means |
+| --- | --- | --- |
+| General advice | Link to one short section or use supplied text. Load on demand. | Skip the reference. No peer install, build order, background call or new permission. |
+| Required subskill, reference or script | Declare the exact files and version for that step. Share identical content once per client. | A missing required file fails that step’s preparation. Never pull in a sibling component by following every Markdown link. |
+| Real operation or input | Name a consumed result, provider contract, permission or guarantee. Test a supplied fixture or native equivalent first. | Report the missing capability for the affected operation. Preserve independent work. A package dependency is justified only if its code is actually needed. |
+
+Use [Skill Manager](reviews/40-52.md#v1-41-a) for explicitly selected files and [Skill Directory](reviews/40-52.md#v1-42-b) for lookup. A supplied guide works without either service running. Removing one consumer preserves a shared file for the other. A conflicting digest or local edit stops replacement. A project can require a particular version. The [runner](reviews/01-13.md#v1-01-b) then verifies delivery to the current session. A link or installation receipt alone never proves delivery or authorizes an action.
+
+### Check the borderline cases
+
+- [CI Diagnosis](../components/BO-34.md) can explain a missing check without [Merge Queue](../components/BO-11.md). The queue actually consumes main health, required results and review policy. Both can reuse the same troubleshooting paragraph. [The shared names below](#shared-skill-routes) are a discovery aid.
+- [Optimize](OPTIMIZE.md) and the improvement checkpoint can use the same advice or work separately from a saved digest. Testing a settings change consumes the applied revision and bounds from Configuration. The scoped owner alone applies it.
+- [Artifact Bridge](../components/BO-63.md#v1-63-c) can rehearse a lost write reply from destination history alone. Only the integrated helper handoff tests [routing](../components/BO-20.md) for an absent capability versus a refused grant. A messaging receipt cannot prove an artifact update.
+- [Terminal review](../components/BO-52.md#v1-52-c) can replay a decision from a saved receipt. The wider host check uses [Shared Contracts](../components/BO-04.md) to reject ambiguous or incompatible operations. Keep the offline example independent of that check.
+
+Run `node surfaces.mts` here to compare every cross-component ticket edge with the integration plan. The check also preserves a shared-name pair with no direct link and one whose check evidence is required. This is a planning check. It cannot establish runtime independence without an isolated consumer trial.
 
 ## What the audit found
 
@@ -93,6 +114,33 @@ From this directory run `node surfaces.mts` with Node 24. It checks the [decisio
 | `request.respond` | `aiur request respond` | `POST /requests/{id}/commands` | Excluded | Request Widget / Confirm Command | `request:respond` |
 | `quota.windows` | `aiur accounts --json` | `GET /api/v1/usage/accounts` | `aiur_quota_windows` | Quota windows widget / Account limits | `quota:read` |
 | `usage.ticket` | `aiur ticket-usage <id> --json` | `GET /api/v1/:id/usage` | `aiur_ticket_usage` | Ticket usage panel / Ticket totals | `usage:read` |
+
+## Shared skill routes
+
+Grouping the proposed routes by their first word gives 18 shared names across 59 components. Of 86 pairs under those names, 22 have a direct integration link and 64 do not. Indirect paths may still exist. A shared name alone proves neither shared files nor installation requirements.
+
+Arrows run from input to consumer. All 125 cross-component prerequisites in the ticket graph match the original integration plan. [How to classify a dependency](#sharing-guidance).
+
+| Skill prefix | Components with this prefix | Direct integration tests within the group |
+| --- | --- | --- |
+| `/aiur-agent-run` | [BO-01](../components/BO-01.md) · [BO-13](../components/BO-13.md) · [BO-26](../components/BO-26.md) · [BO-27](../components/BO-27.md) | BO-26 → BO-27 |
+| `/aiur-work-start` | [BO-03](../components/BO-03.md) · [BO-09](../components/BO-09.md) | BO-03 → BO-09 |
+| `/aiur-component-test` | [BO-04](../components/BO-04.md) · [BO-77](../components/BO-77.md) | None |
+| `/aiur-tools` | [BO-20](../components/BO-20.md) · [BO-45](../components/BO-45.md) · [BO-42](../components/BO-42.md) · [BO-56](../components/BO-56.md) | BO-42 → BO-56 |
+| `/aiur-agent-messages` | [BO-50](../components/BO-50.md) · [BO-51](../components/BO-51.md) | None |
+| `/aiur-experiment` | [BO-05](../components/BO-05.md) · [BO-61](../components/BO-61.md) | None |
+| `/aiur-tracker` | [BO-07](../components/BO-07.md) · [BO-17](../components/BO-17.md) | None |
+| `/aiur-events` | [BO-16](../components/BO-16.md) · [BO-18](../components/BO-18.md) | None |
+| `/aiur-run` | [BO-28](../components/BO-28.md) · [BO-52](../components/BO-52.md) · [BO-65](../components/BO-65.md) | None |
+| `/aiur-usage` | [BO-23](../components/BO-23.md) · [BO-22](../components/BO-22.md) · [BO-25](../components/BO-25.md) · [BO-24](../components/BO-24.md) | BO-22 → BO-25, BO-23 → BO-24, BO-25 → BO-24 |
+| `/aiur-config` | [BO-21](../components/BO-21.md) · [BO-62](../components/BO-62.md) | BO-21 → BO-62 |
+| `/aiur-gateway` | [BO-38](../components/BO-38.md) · [BO-64](../components/BO-64.md) | BO-38 → BO-64 |
+| `/aiur-monitor` | [BO-31](../components/BO-31.md) · [BO-32](../components/BO-32.md) · [BO-39](../components/BO-39.md) · [BO-35](../components/BO-35.md) · [BO-36](../components/BO-36.md) · [BO-48](../components/BO-48.md) | BO-31 → BO-32, BO-32 → BO-39, BO-35 → BO-36 |
+| `/aiur-mcp` | [BO-53](../components/BO-53.md) · [BO-67](../components/BO-67.md) | None |
+| `/aiur-pr-review` | [BO-14](../components/BO-14.md) · [BO-06](../components/BO-06.md) · [BO-10](../components/BO-10.md) · [BO-11](../components/BO-11.md) · [BO-34](../components/BO-34.md) | BO-06 → BO-11, BO-10 → BO-11, BO-14 → BO-11 |
+| `/aiur-embed` | [BO-47](../components/BO-47.md) · [BO-46](../components/BO-46.md) · [BO-58](../components/BO-58.md) · [BO-59](../components/BO-59.md) · [BO-60](../components/BO-60.md) | None |
+| `/aiur-devices` | [BO-66](../components/BO-66.md) · [BO-68](../components/BO-68.md) · [BO-69](../components/BO-69.md) · [BO-70](../components/BO-70.md) · [BO-71](../components/BO-71.md) · [BO-76](../components/BO-76.md) | BO-68 → BO-69, BO-66 → BO-69, BO-68 → BO-70, BO-70 → BO-71 |
+| `/aiur-voice` | [BO-72](../components/BO-72.md) · [BO-73](../components/BO-73.md) · [BO-74](../components/BO-74.md) · [BO-75](../components/BO-75.md) | BO-72 → BO-74, BO-73 → BO-74, BO-72 → BO-75, BO-73 → BO-75 |
 
 ## Capability decisions
 

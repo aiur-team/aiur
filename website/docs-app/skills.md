@@ -237,7 +237,7 @@ The skill starts with the existing collector and a freshness target. If the shar
 
 The agent explains [where judgment belongs](/v1/architecture#skills-and-agent-discovery), who owns the guarantee, whether a setting is necessary and which test would change the recommendation. No settings or installs change during this review.
 
-Reuse the decision in a plan or an [improvement review](/v1/architecture#from-analytics-to-a-request). The skill stays out of the default ticket instructions. Use `aiur-monitor` for live status and `aiur-debug` to investigate an individual failure.
+Reuse the decision in a plan or an [improvement review](/v1/architecture#from-analytics-to-a-request). Components can [share guidance](/v1/architecture#sharing-skills) independently. The skill stays out of the default ticket instructions. Use `aiur-monitor` for live status and `aiur-debug` to investigate an individual failure.
 
 ## Executor skills
 

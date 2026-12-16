@@ -15,7 +15,7 @@ Run `node website/docs-app/scripts/audit-report.mts --write` at the repository r
 
 Click a component for its proposal or a BO identifier for the original research brief. The final column lists integration prerequisites.
 
-| BO | Component | Today | V1 | Approach | Remaining | Full | Confidence | Requires |
+| BO | Component | Today | V1 | Approach | Remaining | Full | Confidence | Test inputs |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | [BO-01](../studies/round-1-run.md#bo-01) | [Agent Runner](../area-04.md#bo-01) | Partial | Not built | Rewrite | L | XL | Medium | — |
 | [BO-02](../studies/round-1-claim.md#bo-02) | [GitHub Access](../area-13.md#bo-02) | Built | Partial | Wrap | S | L | High | — |

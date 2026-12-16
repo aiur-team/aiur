@@ -10,9 +10,11 @@ decomposition rules live in the shared `build-order` skill; this skill adds only
 what Aiur needs on top of them. Do not restate a general rule here — a second
 copy is exactly the drift this layering exists to stop.
 
-For a change to the factory itself, reuse the
-[aiur-improve](../aiur-improve/SKILL.md) decision or make it once before
-decomposition. If the existing path suffices, explain it and stop.
+For factory changes, reuse the design decision or consult
+[aiur-improve](../aiur-improve/SKILL.md) when available. If the existing
+path suffices, explain it and stop. Shared instructions alone create no
+build-order edge. Name the result a consumer actually needs before making
+another ticket a prerequisite.
 
 Act as the **Feature Planner**: build the system of understanding that a later
 Executor can execute. Reserve “Executor” for the human or agent operating

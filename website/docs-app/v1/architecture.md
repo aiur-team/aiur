@@ -134,6 +134,22 @@ Assign a role only when it changes required instructions or tools. A design step
 
 The [skill ecosystem study](https://github.com/aiur-team/aiur/blob/2d59276cd2d962d73dcda13e11be06c9631c6999/docs/research/2026-12-15-aiur-v1-component-review/studies/skill-ecosystem.md) checks six libraries. Test a concise handoff first. Compare discovery, instruction delivery and verified outcomes separately.
 
+### Sharing skills
+
+Components can share a skill, a subskill or a short reference. Ask what would fail if the component that supplied it were unavailable. If only advice disappears, keep the operation independent.
+
+Keep one source for the guidance and load just the relevant section on demand.
+
+| What gets shared | What the consumer needs |
+| --- | --- |
+| Optional advice or an example | A link or supplied text. Skip it when absent. |
+| Instructions the project requires | The specified version of the guide. Verify delivery for that step. |
+| An operation, data or guarantee | The exact input or supported provider. Check permissions and handle absence explicitly. |
+
+For example, [CI Diagnosis](/components/ci-diagnosis) and [Merge Queue](/components/merge-queue) both use the proposed `/aiur-pr-review` skill. A reviewer can learn to distinguish missing checks from busy runners without installing a queue. Landing a PR still needs current check evidence and an authorized queue.
+
+The [graph](/components/graph?focus=BO-11) shows shared skill routes separately from the inputs needed for integration tests. A common name grants no access and creates no ticket prerequisite.
+
 ## Compose a workflow
 
 For a broken build, start with [CI evidence](/apis/ci-failure-evidence). Search for existing repair work. If a claim is needed, acquire it once. Run a focused reproduction, prepare the patch and run independent checks in parallel. Verify the PR head against [review policy](/reference/merge-policy), then observe its merge.

@@ -125,7 +125,8 @@
   .results a { margin-left: 0; }
   .flow-grid { grid-template-columns: 1fr; gap: 8px; }
   .flow-grid > span { transform: rotate(90deg); justify-self: center; }
-  .graph-panel select { margin: 4px 0; }
+  .graph-panel select { max-width: 100%; margin: 4px 0; }
+  .graph-panel h3 { overflow-wrap: anywhere; }
   .atlas select, .atlas input { font-size: 16px; }
   .matrix th:first-child { min-width: 108px; }
 }

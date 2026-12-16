@@ -13,7 +13,7 @@ const lines = [
   'Run `node website/docs-app/scripts/audit-report.mts --write` at the repository root to refresh this report.', '',
   '| Measure | Count across ' + d.rows.length + ' proposals |', '| --- | --- |', ...summary, '',
   'Click a component for its proposal or a BO identifier for the original research brief. The final column lists integration prerequisites.', '',
-  '| BO | Component | Today | V1 | Approach | Remaining | Full | Confidence | Requires |',
+  '| BO | Component | Today | V1 | Approach | Remaining | Full | Confidence | Test inputs |',
   '| --- | --- | --- | --- | --- | --- | --- | --- | --- |'
 ]
 for (const entry of [...entries].sort((a, b) => a.summary.id.localeCompare(b.summary.id))) {

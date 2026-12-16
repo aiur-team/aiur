@@ -10,8 +10,8 @@ type Entry = {entry: string, cli?: string, effect: string, packet: string}
 type Row = Entry & {capability: string, owner: string, kind: string, reason: string, more?: Entry[]}
 type Pilot = {id: string, grant: string, bindings: {cli: string, client: string, http: string, mcp?: string, dashboard: string, tui: string}}
 type Item = {id: string, members?: string[], skill: string, operations?: Pilot[], mcp: {route: string}}
-type Owner = {id: string, component: string, members: string[], skill: string, mcp: {route: string}}
-type Ticket = {id: string, component: string, symbol: string}
+type Owner = {id: string, component: string, members: string[], skill: string, mcp: {route: string}, depends_on: string[]}
+type Ticket = {id: string, component: string, symbol: string, depends_on: string[]}
 
 const rows = json<Row[]>('interfaces.json')
 const catalog = json<{items: Item[], groups: Item[], internal: string[]}>('../../library/src/catalog.json')
@@ -21,6 +21,27 @@ const publicItems = catalog.items.filter(item => !catalog.internal.includes(item
 const library = new Map([...publicItems, ...catalog.groups].map(item => [item.id, item]))
 const owners = new Map(plan.map(owner => [owner.id, owner]))
 const packets = new Map(tickets.map(ticket => [ticket.id, ticket]))
+// Cross-component prerequisites come exclusively from integration checks.
+// Reusing a guide, description or subcommand prefix cannot create a blocker.
+const planned = plan.flatMap(t => t.depends_on.map(id => id + ' → ' + t.id))
+const filed = tickets.flatMap(t => t.depends_on.map(id => packets.get(id)!.component)
+  .filter(id => id !== t.component).map(id => id + ' → ' + t.component))
+assert.deepEqual(filed.sort(), planned.sort(), 'Unexpected cross-component prerequisite')
+
+const routes = new Map<string, Owner[]>()
+for (const owner of plan) {
+  const prefix = owner.skill.split(' ')[0]
+  const group = routes.get(prefix) ?? []
+  group.push(owner)
+  routes.set(prefix, group)
+}
+const shared = [...routes].filter(([, group]) => group.length > 1)
+const pairs = shared.reduce((n, [, g]) => n + g.length * (g.length - 1) / 2, 0)
+const sharedLinks = (group: Owner[]) => group.flatMap(t => t.depends_on
+  .filter(id => group.some(peer => peer.id === id)).map(id => id + ' → ' + t.id))
+const direct = shared.flatMap(([, group]) => sharedLinks(group)).length
+assert(!planned.includes('BO-34 → BO-11') && !planned.includes('BO-11 → BO-34'))
+assert(planned.includes('BO-10 → BO-11'), 'Merge admission needs current check evidence')
 const ids = rows.map(row => row.capability)
 const commands = new Map<string, Entry & {owner: string}>()
 const paths = new Set<string>()
@@ -118,6 +139,17 @@ const output = [
   '| --- | --- | --- | --- | --- | --- |',
   ...[...pilots.values()].map(({bindings: b, grant}) =>
     '| ' + [code(b.client), code(b.cli), code(b.http), b.mcp ? code(b.mcp) : 'Excluded', b.dashboard + ' / ' + b.tui, code(grant)].join(' | ') + ' |'),
+  '', '## Shared skill routes', '',
+  'Grouping the proposed routes by their first word gives ' + shared.length + ' shared names across ' +
+    shared.flatMap(([, g]) => g).length + ' components. Of ' + pairs + ' pairs under those names, ' +
+    direct + ' have a direct integration link and ' + (pairs - direct) + ' do not. Indirect paths may still exist. ' +
+    'A shared name alone proves neither shared files nor installation requirements.', '',
+  'Arrows run from input to consumer. All ' + planned.length + ' cross-component prerequisites in the ticket graph match the original integration plan. [How to classify a dependency](#sharing-guidance).', '',
+  '| Skill prefix | Components with this prefix | Direct integration tests within the group |',
+  '| --- | --- | --- |',
+  ...shared.map(([prefix, g]) => '| ' + code(prefix) + ' | ' +
+    g.map(t => '[' + t.id + '](../components/' + t.id + '.md)').join(' · ') +
+    ' | ' + (sharedLinks(g).join(', ') || 'None') + ' |'),
   '', '## Capability decisions', '',
   'Of ' + rows.length + ' capabilities, ' + rows.filter(row => row.cli).length +
   ' have a proposed CLI entry, covering ' + commands.size + ' operations including secondary actions. The others use a narrower route. Only the four examples above have recovered operation bindings. All entries remain proposals.', '',

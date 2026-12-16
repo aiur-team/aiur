@@ -23,6 +23,15 @@ tickets that carry it out.
 
 ## 2026-12-16
 
+### Share guidance without coupling components
+
+Components may share skills, subskills and references. General guidance
+creates no installation, runtime or build-order dependency. A required
+guide needs its own delivery check. Add a component prerequisite only for
+an actual result or guarantee the consumer needs. See the
+[removal test](2026-12-15-aiur-v1-component-review/implementation/integration/INTERFACES.md#sharing-guidance)
+in #9215, #9220, #9132 and #9292.
+
 ### Review factory changes before adding machinery
 
 Use [aiur-improve](../../.claude/skills/aiur-improve/SKILL.md) for direct

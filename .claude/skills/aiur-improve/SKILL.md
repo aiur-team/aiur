@@ -28,6 +28,7 @@ For example, a skill can suggest a queue change. Code counts distinct attempts. 
 ## Choose the smallest design
 
 - Compare doing nothing, direct delegation and native tools with one candidate. Reuse or remove work first. Name the owner, callers and smallest interface. Keep a standalone path. Avoid new polls, services, states and model calls on routine events.
+- Share general guidance as a skill, subskill or short reference. Ask what fails if the other component is absent. If only advice disappears, add no install, import or ticket prerequisite. Pin required content separately. For a real dependency, name the exact operation, data or guarantee and test its absence.
 - Identify the work that disappears. For new Aiur code, use TypeScript for composition or Rust for a demonstrated constraint. Keep shell glue local and bounded. Justify added dependencies, storage or cross-machine coordination against the simpler path.
 - Start with **no new setting**. When valid choices differ, show one example value, default, scope, owner, precedence, bounds, effective revision and rollback. Distinguish proposed keys from supported ones. Policy limits bind every override.
 - Compare time to verified delivery on equivalent inputs, including setup, waiting, retries, human work, tokens and cost. Specify a useful gain and a failure or recovery test before timing. Count unfinished work. Keep the simpler path if the gain is uncertain or a guarantee weakens.

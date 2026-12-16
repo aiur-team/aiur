@@ -18,6 +18,8 @@ Each component should be usable by Claude and Codex through a skill, with only t
 
 ## A small first path
 
+Sharing a skill or subskill does not require installing the components together. Apply the [removal test](implementation/integration/INTERFACES.md#sharing-guidance) before drawing a dependency. Keep general advice optional. Pin mandatory instructions separately. Name the operation, result or guarantee behind each integration prerequisite.
+
 1. [BO-01 Agent Runner](area-04.md#bo-01) takes a workspace, prompt, backend, model, effort, caps and sandbox. A caller can wait or reconnect to a durable run record. The record distinguishes events, final message, process exit and verification. No ticket, label, daemon or scheduling service is required.
 2. [BO-05 Experiments](area-08.md#bo-05) can compare a saved direct attempt with that run immediately. Preserve source evidence and uncertainty. Start the independent install checks in [BO-77 Component Tests](area-14.md#bo-77) here. Its final integration verdict comes last.
 3. For tracked work, add [BO-02 GitHub Access](area-13.md#bo-02) to coalesce GitHub reads and expose freshness. [BO-08 Request Intake](area-03.md#bo-08) searches for prior requests and overlapping active work. [BO-03 Work Claims](area-03.md#bo-03) grants the right to act. A stale worker must lose the right to publish.

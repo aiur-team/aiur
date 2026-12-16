@@ -79,15 +79,15 @@ ${capabilities.map(c => '**' + c.name + '** · ' + code(c.id) + '\n\n' + (group 
 
 <div class="audit-flow">
 
-**Requires** · ${flow(s.dependencies)}
+**Test inputs** · ${flow(s.dependencies)}
 
 **↓ ${s.name}** · Wave ${s.wave}
 
-**Used by** · ${flow(rows.filter(r => r.dependencies.includes(s.id)).map(r => r.id))}
+**Downstream tests** · ${flow(rows.filter(r => r.dependencies.includes(s.id)).map(r => r.id))}
 
 </div>
 
-These are proposed integration tests. A standalone consumer supplies only the inputs its operation needs. [Explore dependencies](/components/graph?focus=${s.id}) · [Build order](/v1/roadmap)
+These links describe integration tests. [Sharing a skill](/v1/architecture#sharing-skills) alone adds no dependency. A standalone consumer supplies only the inputs its operation needs. [Explore dependencies](/components/graph?focus=${s.id}) · [Build order](/v1/roadmap)
 
 ### Who decides
 
