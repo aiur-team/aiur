@@ -23,6 +23,16 @@ tickets that carry it out.
 
 ## 2026-12-16
 
+### Ask without stopping delivery
+
+Prefer an authorized reversible default for small decisions. Omit needless
+questions. When feedback matters, ship provisionally and let a later Command
+redirect active work or open one linked correction. Hold only an action that
+needs approval or has no safe default. Learn where each project owner wants
+earlier review from corrections and bulk approvals. Confirm standing changes.
+See the [decision guide](../../.claude/skills/aiur-command/SKILL.md#blocking-is-the-exception)
+and #9116–#9119.
+
 ### Lead with the V1 component guides
 
 Open the public docs on the V1 plan. Keep the operating manual available
