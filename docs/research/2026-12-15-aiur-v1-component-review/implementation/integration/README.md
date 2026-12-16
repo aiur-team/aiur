@@ -43,6 +43,8 @@ The 183 cases below link one accountable owner each and 474 indirect consumer re
 
 Six parallel reviews each covered thirteen components. The historical pass covered the eleven retrospective themes, follow-up investigations, committed integration studies and selected primary issues. Each source span points to the [audited revision](https://github.com/aiur-team/aiur/tree/661faa30fdba78d8bb96a9dc9ceb3ee39ed0d276/docs/research) or an explicit issue or PR. An indirect link names a contract under test. It grants no permission to implement the peer, add a dependency or expand a write set.
 
+On 16 December 2026 a guarded description update linked the affected issues to their exact review sections. The [supplement receipt](publication.json) records the normalized SHA-256 over all 285 entries after a complete GitHub readback. Titles, six labels per issue, open state, zero assignments and 383 native dependencies matched the original snapshot. No work was activated.
+
 Keep the original [filing receipt](../tracker.json) intact. The review and history JSON files own this dated assessment. Later operator changes in GitHub take precedence. Do not replay a checklist over newer work.
 
 From this directory on Node 24 run `node check.mts`, `node surfaces.mts` and `node uses.mts`. Add `--write` to those commands to regenerate the Markdown from its source. Run `node meter.mts` and `node replay.mts` for the synthetic cost controls and isolated Git experiment. The latter needs Git and child processes. `node ../tools/receipt.mts --live` reads the authorized GitHub tracker to detect drift.

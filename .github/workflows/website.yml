@@ -128,6 +128,10 @@ jobs:
           bun "$plan/tools/receipt.mts"
           bun "$plan/tools/scope.mts" --test
           bun "$plan/tools/proof.mts" --test
+          bun "$plan/integration/check.mts"
+          bun "$plan/integration/uses.mts"
+          bun "$plan/integration/surfaces.mts"
+          bun "$plan/integration/meter.mts"
       - name: Test components loader
         working-directory: website/docs-app
         run: bun run test:components
