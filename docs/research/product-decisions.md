@@ -21,6 +21,18 @@ review work that touches the areas below.
 Entries are newest first. Each one has a date, the decision, the reason, and the
 tickets that carry it out.
 
+## 2026-12-16
+
+### Prefer the shortest verified delivery path
+
+For the [V1 audit](2026-12-15-aiur-v1-component-review/README.md), allow a fresh
+Rust and TypeScript design without a V0 compatibility requirement. Preserve useful
+implementations, especially the dashboard. Require a Node distribution without
+Cargo for new native components. Keep the Executor optional. Compare against
+direct delegation from request to verified result. A roughly 90% code reduction
+is an ambition subject to equivalent behavior. This assignment covers research
+and public documentation only. No runtime cutover or paid trials are approved.
+
 ## 2026-12-15
 
 ### Keep the V1 review separate from the public homepage

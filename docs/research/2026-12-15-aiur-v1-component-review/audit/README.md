@@ -1,0 +1,22 @@
+# V1 implementation audit
+
+**16 December 2026 UTC** · [Reviewed source](https://github.com/aiur-team/aiur/commit/9fa063c5cc48dc1dc0333765b6e70c56e5f7e7fd) · [Estimate definitions and roadmap](../ROADMAP.md) · [Design decisions](../DECISIONS.md) · [Factory protocol](../BENCHMARK.md)
+
+The four JSON files are one versioned set of findings. Join them by stable BO ID to [plan.json](../plan.json) for the component, public members and integration prerequisites. The [starter inventory](../inventory.json) remains a historical baseline. Its null estimates and research status are superseded by these findings.
+
+| Records | Verification |
+| --- | --- |
+| [BO-01 to BO-19](01-19.json) | [Execution, claims and workflow fixtures](verification-01-19.md) |
+| [BO-20 to BO-39](20-39.json) | Placement, accounting and fleet checks in the verification field |
+| [BO-40 to BO-59](40-59.json) | [Interfaces, distribution and dashboard](verification-40-59.md) |
+| [BO-60 to BO-78](60-78.json) | [Consumer, device and extension checks](verification-60-78.md) |
+
+Run the [validator and projection](../../../../website/docs-app/scripts/audit.ts) from the repository root with Node 24.
+
+```sh
+node --input-type=module -e 'import {assemble} from "./website/docs-app/scripts/audit.ts"; console.log(assemble(".").directory.totals)'
+```
+
+Each finding records current scope, independent readiness, delivery channel, current entry point, individual gaps, reuse, proposed strategy, incremental and replacement effort, assumptions, confidence, failure risk and a falsifiable acceptance test. The source paths and line anchors refer to the review commit. A successful fixture is evidence only for what that fixture exercised. Release metadata, a local pack and a clean installation are distinct observations.
+
+Preserve the original worksheet. The [offline benchmark kit](../benchmark/) adds two assignments and a scorer. No participant trials or runtime changes accompanied this audit. The conversation reconstruction in [CONTEXT.md](../CONTEXT.md) is incomplete by definition. Only public, attributable decisions belong here.
