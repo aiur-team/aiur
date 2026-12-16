@@ -1,6 +1,6 @@
 # V1 implementation audit
 
-**16 December 2026 UTC** · [Reviewed source](https://github.com/aiur-team/aiur/commit/9fa063c5cc48dc1dc0333765b6e70c56e5f7e7fd) · [Estimate definitions and roadmap](../ROADMAP.md) · [Design decisions](../DECISIONS.md) · [Factory protocol](../BENCHMARK.md)
+**16 December 2026 UTC** · [Implementation matrix](REPORT.md) · [Reviewed source](https://github.com/aiur-team/aiur/commit/9fa063c5cc48dc1dc0333765b6e70c56e5f7e7fd) · [Estimate definitions and roadmap](../ROADMAP.md) · [Design decisions](../DECISIONS.md) · [Factory protocol](../BENCHMARK.md)
 
 The four JSON files are one versioned set of findings. Join them by stable BO ID to [plan.json](../plan.json) for the component, public members and integration prerequisites. The [starter inventory](../inventory.json) remains a historical baseline. Its null estimates and research status are superseded by these findings.
 

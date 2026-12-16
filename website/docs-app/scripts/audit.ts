@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs'
+import { methods, questions } from '../../../docs/research/2026-12-15-aiur-v1-component-review/library/src/study-map.js'
 import { resolve } from 'node:path'
 import { strict as assert } from 'node:assert'
 
@@ -158,13 +159,16 @@ export function assemble(root: string) {
       return { id, name, long, guide, example }
     })
     const rules = catalog.authority.filter(a => a.id === t.component || t.members.includes(a.id))
+    const [codes, , question] = questions[Number(t.id.slice(3)) as keyof typeof questions]
+    const leads = [...codes].map(key => methods[key as keyof typeof methods][0])
     const summary = {
+      method: leads[0],
       id: t.id, name: t.title, slug: t.component, category: t.category, icon: t.icon, goal: t.outcome,
       members: t.members, skill: t.skill, phase: t.milestone, wave: t.wave, dependencies: t.depends_on,
       current: f.current, ready: f.ready, effort: f.effort, full: f.full, confidence: f.confidence,
       approach: f.approach, availability: f.availability, balance: levels[t.assessment.level - 1][0]
     }
-    return { summary, finding: f, ticket: t, capabilities, rules, settings, group,
+    return { summary, leads, question, finding: f, ticket: t, capabilities, rules, settings, group,
       study: record.study, proposal: record.proposal }
   })
   const rows = entries.map(e => e.summary)
