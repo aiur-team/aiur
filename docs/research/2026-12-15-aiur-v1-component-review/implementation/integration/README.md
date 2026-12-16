@@ -12,13 +12,15 @@ Start with the assigned issue. Use one test in its own scope and fake the missin
 4. [Interface map](INTERFACES.md) covers all 113 capabilities. [V1-04-A](reviews/01-13.md#v1-04-a) declares opt-in bindings. [V1-45-A](reviews/40-52.md#v1-45-a) checks composition. Cross-check the [96 archived uses and ten stories](USES.md). An entry in this map is never a requirement to ship an unused wrapper.
 5. Try a supervised, unticketed handoff once [V1-01-D](reviews/01-13.md#v1-01-d) passes. Before coordinated self-build repeat [V1-09-D](reviews/01-13.md#v1-09-d) with a lost host. [V1-77-D](reviews/66-78.md#v1-77-d) records wider fleet evidence. No live two-host proof, cost reduction or provider guarantee is claimed.
 
+6. [Bisect a failing batch](BISECT.md) only with exact membership, a healthy base and a reproducible failure. Keep the native queue in charge. Recheck the remaining changes together. Run `node batch-check.mts` for the synthetic controls.
+
 ## What changed
 
-All 285 packets across 78 components received a peer review. **117** need an additional assertion. **199** have a direct or indirect historical case. The groups overlap. Their union is **222** issues across 77 components. The other 63 keep the original acceptance and have a documented boundary check. No empty case list is proof that a component is risk-free.
+All 285 packets across 78 components received a peer review. **119** need an additional assertion. **199** have a direct or indirect historical case. The groups overlap. Their union is **222** issues across 77 components. The other 63 keep the original acceptance and have a documented boundary check. No empty case list is proof that a component is risk-free.
 
 | Review | Tickets | Added checks | With historical cases | Either |
 | --- | ---: | ---: | ---: | ---: |
-| [BO-01-13](reviews/01-13.md) | 51 | 23 | 42 | 43 |
+| [BO-01-13](reviews/01-13.md) | 51 | 25 | 42 | 43 |
 | [BO-14-26](reviews/14-26.md) | 47 | 20 | 28 | 34 |
 | [BO-27-39](reviews/27-39.md) | 51 | 21 | 46 | 47 |
 | [BO-40-52](reviews/40-52.md) | 51 | 21 | 34 | 38 |
@@ -27,13 +29,13 @@ All 285 packets across 78 components received a peer review. **117** need an add
 
 ## Historical evidence
 
-The 183 cases below link one accountable owner each and 474 indirect consumer relationships. They include observed defects, earlier repairs, interrupted plans, measurements and unverified design risks. Related observations can share an incident. Each test has one local responsibility per affected issue. Related tests can share one fixture. Preserve the original incident context when interpreting counts.
+The 184 cases below link one accountable owner each and 478 indirect consumer relationships. They include observed defects, earlier repairs, interrupted plans, measurements and unverified design risks. Related observations can share an incident. Each test has one local responsibility per affected issue. Related tests can share one fixture. Preserve the original incident context when interpreting counts.
 
 | Evidence and proposed tests | Cases | Owners | Other affected tickets |
 | --- | ---: | ---: | ---: |
 | [GitHub budget and dashboard availability](history/budget.md) | 20 | 14 | 21 |
 | [Cross-product integration and delivery](history/integration.md) | 33 | 32 | 52 |
-| [Review, queue and landing](history/landing.md) | 25 | 18 | 21 |
+| [Review, queue and landing](history/landing.md) | 26 | 18 | 22 |
 | [Ticket lifecycle, approvals and holds](history/lifecycle.md) | 26 | 21 | 32 |
 | [Manual work, automation and evidence](history/operator.md) | 31 | 31 | 51 |
 | [Reliability, restart and fleet operation](history/stability.md) | 25 | 24 | 43 |

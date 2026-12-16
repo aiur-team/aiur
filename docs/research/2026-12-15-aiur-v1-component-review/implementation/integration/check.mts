@@ -24,7 +24,7 @@ assert.deepEqual(histories,Object.keys(caseName).sort())
 for(const group of groups){
   const unit=rows.filter(r=>r.group===group)
   const text=['# Ticket review · components '+group,'',
-    '[Review index](../README.md) · [Coordination](../COORDINATION.md) · [API budget](../BUDGET.md) · [Interface map](../INTERFACES.md)','',
+    '[Review index](../README.md) · [Coordination](../COORDINATION.md) · [API budget](../BUDGET.md) · [Interface map](../INTERFACES.md) · [Batch diagnosis](../BISECT.md)','',
     'Use the check only within the named packet. For owner cases show the relevant guarantee. For consumer cases inject the upstream result and show the safe reaction. A single example can prove multiple cases. Peers are fixtures, never implicit dependencies. The issue carries current scope. Original packets preserve the filing baseline.','']
   for(const r of unit){
     const {id,ticket:t}=r
@@ -55,6 +55,7 @@ save('README.md',[
   '3. [Viewer cost](BUDGET.md) has two independent tests. Navigation causes no upstream work, even indirectly. Background work stays within a shared quota through restart and failover. '+ticket('V1-02-C')+' covers budgets, '+ticket('V1-17-B')+' covers freshness and takeover, '+ticket('V1-77-C')+' compares live-poller simulations. [Synthetic controls](METER.md) test the measurement method only.',
   '4. [Interface map](INTERFACES.md) covers all 113 capabilities. '+ticket('V1-04-A')+' declares opt-in bindings. '+ticket('V1-45-A')+' checks composition. Cross-check the [96 archived uses and ten stories](USES.md). An entry in this map is never a requirement to ship an unused wrapper.',
   '5. Try a supervised, unticketed handoff once '+ticket('V1-01-D')+' passes. Before coordinated self-build repeat '+ticket('V1-09-D')+' with a lost host. '+ticket('V1-77-D')+' records wider fleet evidence. No live two-host proof, cost reduction or provider guarantee is claimed.','',
+  '6. [Bisect a failing batch](BISECT.md) only with exact membership, a healthy base and a reproducible failure. Keep the native queue in charge. Recheck the remaining changes together. Run `node batch-check.mts` for the synthetic controls.','',
   '## What changed','',
   'All '+rows.length+' packets across '+count(rows)+' components received a peer review. **'+changed.length+'** need an additional assertion. **'+historical.length+'** have a direct or indirect historical case. The groups overlap. Their union is **'+affected.length+'** issues across '+count(affected)+' components. The other '+(rows.length-affected.length)+' keep the original acceptance and have a documented boundary check. No empty case list is proof that a component is risk-free.','',
   '| Review | Tickets | Added checks | With historical cases | Either |',

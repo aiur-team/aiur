@@ -132,6 +132,7 @@ jobs:
           bun "$plan/integration/uses.mts"
           bun "$plan/integration/surfaces.mts"
           bun "$plan/integration/meter.mts"
+          bun "$plan/integration/batch-check.mts"
       - name: Test components loader
         working-directory: website/docs-app
         run: bun run test:components

@@ -23,6 +23,19 @@ tickets that carry it out.
 
 ## 2026-12-16
 
+### Diagnose failed batches and illustrate real workflows
+
+Include [failed-batch bisection](2026-12-15-aiur-v1-component-review/implementation/integration/BISECT.md)
+in the V1 merge setup so one repeatable failure need not stall unrelated work.
+Use the existing merge queue tickets #9100, #9101 and #9103. Keep V1
+implementation parked.
+
+On the homepage, connect the factory to ten product stories. Show the work,
+handoffs and benefits of each step without assigning permanent agent names.
+Include games, a multiple-model design handoff, linked tickets, DeFi, marketing
+and other web uses. Keep categories primary and show determinism inside the
+directory. See [homepage maintenance](../../website/HOMEPAGE.md).
+
 ### Design for several machines from the first coordinated run
 
 The V1 runner and ticket model must support multiple instances and agents

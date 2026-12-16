@@ -203,3 +203,11 @@ A failed queue tip coincided with landing under a successful descendant. Empty m
 An approval workaround ignored failures in two named checks. Copying that behavior into a generic client could bypass required project checks.
 
 **Replay** — Replay approval at a pinned head with a failing mandatory body check, a passing optional test and an older green check of the same name. Require the current failure to block admission. A corrected body alone cannot release it until the required check passes.
+
+### LAND-26
+
+[Evidence L41-L41](https://github.com/aiur-team/aiur/blob/661faa30fdba78d8bb96a9dc9ceb3ee39ed0d276/docs/research/2026-12-03-aiur-retrospective/voice-handoff.md#L41-L41) · Owner [V1-11-D](../reviews/01-13.md#v1-11-d) · Affected [V1-34-B](../reviews/27-39.md#v1-34-b) [V1-06-A](../reviews/01-13.md#v1-06-a) [V1-10-C](../reviews/01-13.md#v1-10-c) [V1-03-C](../reviews/01-13.md#v1-03-c)
+
+The retrospective recommended preserving failed-batch bisection. A failed merge group alone cannot identify one faulty PR. Treating every member as faulty risks unnecessary rework.
+
+**Replay** — Replay a failing ordered group ABCD with a passing base. Reproduce the same failure on CD and C alone. Preserve A, B and D in order for fresh validation. Repeat with a red base, lost runner, intermittent result and revoked writer. Permit no automatic removal or merge.
