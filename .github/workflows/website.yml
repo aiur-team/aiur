@@ -12,6 +12,7 @@ on:
     types: [opened, synchronize, reopened, ready_for_review, closed]
     paths:
       - "website/**"
+      - "docs/research/2026-12-15-aiur-v1-component-review/**"
       - ".claude/skills/aiur-about/**"
       - ".claude/skills/aiur-init/**"
       - "packages/aiur-style/**"
@@ -31,6 +32,7 @@ on:
       - main
     paths:
       - "website/**"
+      - "docs/research/2026-12-15-aiur-v1-component-review/**"
       - ".claude/skills/aiur-about/**"
       - ".claude/skills/aiur-init/**"
       - "packages/aiur-style/**"
@@ -115,12 +117,15 @@ jobs:
       - name: Build docs
         working-directory: website/docs-app
         run: python3 scripts/test-cli-reference.py && python3 ../../scripts/test-reference-carry.py && bun run build
+      - name: Check implementation matrix
+        working-directory: .
+        run: bun website/docs-app/scripts/audit-report.mts
       - name: Test components loader
         working-directory: website/docs-app
         run: bun run test:components
       - name: Install browser
         run: npx playwright install --with-deps chromium
-      - name: Test lifecycle timeline responsiveness
+      - name: Test component library and lifecycle responsiveness
         working-directory: website/docs-app
         run: bun run test:responsive
       - name: Test brand accessibility and theme navigation
