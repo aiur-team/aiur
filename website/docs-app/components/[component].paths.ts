@@ -1,4 +1,5 @@
 import { resolve } from 'node:path'
+import { anchor, skillTree } from '../../../docs/research/2026-12-15-aiur-v1-component-review/implementation/integration/skill-tree.mts'
 import { assemble, research, reviewed, revision, source, type Audit } from '../scripts/audit'
 
 const tick = String.fromCharCode(96)
@@ -21,6 +22,28 @@ const guides: Record<string, string> = {
   'BO-73': '/apis/elevenlabs', 'BO-75': '/guide/executor-voice',
   'BO-69': '/guide/push-relay', 'BO-70': '/guide/mobile', 'BO-74': '/apis/elevenlabs',
   'BO-76': '/guide/stream-deck', 'BO-78': '/concepts/executor'
+}
+
+const skillSource = 'https://github.com/aiur-team/aiur/blob/8f559419fb8753ba79b6d0b5d38099119b33e909/docs/research/2026-12-15-aiur-v1-component-review'
+const skills = new Map(skillTree(resolve('../..', research)).leaves.map(leaf => [leaf.id, leaf]))
+function skillSection(id: string, rows: Audit['directory']['rows']) {
+  const leaf = skills.get(id)!
+  const route = (target: string) => {
+    const { name } = skills.get(target)!
+    const component = rows.find(r => r.id === target)
+    const href = component ? '/components/' + component.slug + '#proposed-skill'
+      : skillSource + '/implementation/integration/SKILLS.md#' + anchor(name)
+    return '[' + code(name) + '](' + href + ')'
+  }
+  const shared = leaf.rule ? ' · [Shared rule ' + code(leaf.rule) +
+    '](' + skillSource + '/studies/skills.md#rule-' + leaf.rule + ')' : ''
+  const choices = leaf.when?.map(([cue, target]) => '- ' + cue + ' → ' + route(target))
+  return [
+    '### Proposed skill',
+    (id === 'BO-42' ? code('/aiur') + ' or ' : '') + code(leaf.name) + ' · ' + leaf.task + shared,
+    choices?.length ? 'Consult another guide only if the question remains open.' + '\n\n' + choices.join('\n') : '',
+    '[How to choose a guide](/v1/architecture#sharing-skills) · [Installed skills](/skills)'
+  ].filter(Boolean).join('\n\n')
 }
 
 // Only these selected public fields enter the Markdown or search index.
@@ -58,8 +81,6 @@ ${group?.boundary ?? capabilities[0].long}
 
 **Example** · ${t.example}
 
-**Proposed skill** · ${code(s.skill)}. Check [installed skills](/skills) before trying a proposed route.
-
 **Configuration** · ${settings.options.join(' · ') || 'No persistent settings proposed'}. ${settings.example} [How defaults work](/v1/architecture#configuration).
 
 **MCP** · ${routes[t.mcp.route]}. ${t.mcp.note} [Interface rules](/v1/architecture#interfaces).
@@ -68,6 +89,8 @@ ${t.operations ? '### Proposed operations\n\nThese bindings describe the V1 cont
   t.operations.map(({ id, bindings: b, grant }) => '**' + code(id) + '** · Requires ' + code(grant) +
     '\n\n- CLI ' + code(b.cli) + '\n- HTTP ' + code(b.http) + '\n- SDK ' + code(b.client) +
     (b.mcp ? '\n- MCP ' + code(b.mcp) : '')).join('\n\n') : ''}
+
+${skillSection(s.id, rows)}
 
 ### Capabilities
 

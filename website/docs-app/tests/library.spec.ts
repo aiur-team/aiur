@@ -49,7 +49,7 @@ test('each public record has one static page, card, matrix row and search entry'
     expect(search.includes('"' + path + '"'), path).toBe(true)
     expect(html.includes('<title>' + r.name.replaceAll('&', '&amp;') + ' | Aiur Docs')).toBe(true)
     expect(html).not.toMatch(/chatgpt\.com\/c\/|chatgpt\.site|<iframe|My review|aiur-library-1/)
-    for (const field of ['using-it-today', 'standalone-v1-proposal', 'integration-graph',
+    for (const field of ['using-it-today', 'standalone-v1-proposal', 'proposed-skill', 'integration-graph',
       'failure-and-recovery', 'what-remains', 'evidence', 'research-priorities']) {
       expect(html.includes('id="' + field + '"'), path + '#' + field).toBe(true)
     }
@@ -115,6 +115,22 @@ test('directory remembers filters, matrix sorts and graph follows links', async 
   await expect(page).toHaveURL(/focus=BO-04/)
   await page.locator('.focus-node a').click()
   await expect(page.locator('h1')).toContainText('Shared Contracts')
+})
+
+test('follow a relevant skill without loading an unrelated sibling', async ({ page }) => {
+  await page.goto('components/merge-queue#proposed-skill')
+  const link = (name: string) => page.getByRole('link', {name, exact: true}).first()
+  await expect(link('/aiur-pr-review ci')).toBeVisible()
+  const rule = await link('Shared rule revision').getAttribute('href')
+  expect(rule).toMatch(/skills.md#rule-revision$/)
+  await link('/aiur-pr-review ci').click()
+  await expect(page).toHaveURL(/ci-diagnosis#proposed-skill$/)
+  await expect(link('Shared rule revision')).toHaveAttribute('href', rule!)
+  await expect(link('/aiur-pr-review queue')).toHaveCount(0)
+  await link('/aiur-pr-review evidence').click()
+  await expect(page).toHaveURL(/pr-evidence-check#proposed-skill$/)
+  await expect(link('Shared rule revision')).toHaveAttribute('href', rule!)
+  await expect(link('/aiur-pr-review fidelity')).toHaveAttribute('href', /SKILLS.md#aiur-pr-review-fidelity$/)
 })
 
 test('shared skill routes remain separate from integration inputs', async ({ page }) => {

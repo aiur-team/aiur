@@ -138,7 +138,9 @@ The [skill ecosystem study](https://github.com/aiur-team/aiur/blob/2d59276cd2d96
 
 Components can share a skill, a subskill or a short reference. Ask what would fail if the component that supplied it were unavailable. If only advice disappears, keep the operation independent.
 
-Keep one source for the guidance and load just the relevant section on demand.
+In the [V1 skill hierarchy](https://github.com/aiur-team/aiur/blob/8f559419fb8753ba79b6d0b5d38099119b33e909/docs/research/2026-12-15-aiur-v1-component-review/implementation/integration/SKILLS.md#aiur), pick one action or go straight to it by name. Follow another guide only for an open question. Stop when the request is answered.
+
+Keep one source for each rule and load it once for the active step.
 
 | What gets shared | What the consumer needs |
 | --- | --- |
@@ -146,7 +148,9 @@ Keep one source for the guidance and load just the relevant section on demand.
 | Instructions the project requires | The specified version of the guide. Verify delivery for that step. |
 | An operation, data or guarantee | The exact input or supported provider. Check permissions and handle absence explicitly. |
 
-For example, [CI Diagnosis](/components/ci-diagnosis) and [Merge Queue](/components/merge-queue) both use the proposed `/aiur-pr-review` skill. A reviewer can learn to distinguish missing checks from busy runners without installing a queue. Landing a PR still needs current check evidence and an authorized queue.
+For example, [Merge Queue](/components/merge-queue#proposed-skill) points to [CI Diagnosis](/components/ci-diagnosis#proposed-skill) for a missing check. If the check might cover a different commit, consult [PR Evidence Check](/components/pr-evidence-check#proposed-skill). All three share one revision rule. Diagnosis alone needs no queue installation.
+
+A shared name with several matches gives the agent a choice. A suggestion cannot override required instructions. If two required versions conflict, report both and stop the affected step. An unrelated step can continue.
 
 The [graph](/components/graph?focus=BO-11) shows shared skill routes separately from the inputs needed for integration tests. A common name grants no access and creates no ticket prerequisite.
 

@@ -3,23 +3,13 @@ import assert from 'node:assert/strict'
 import {readFileSync, writeFileSync} from 'node:fs'
 import {join} from 'node:path'
 import {plan, read} from '../tools/graph.mts'
-import {skillAliases, skillRoute} from '../../../../../website/src/home/trials.js'
+import {skillAliases} from '../../../../../website/src/home/trials.js'
 
-type Branch = {id: string, task?: string, when?: [string, string][]}
-type Leaf = Branch & {name: string, owner: string, guide: string, rule?: string}
+import {skillTree, anchor, study, type Leaf} from './skill-tree.mts'
+
 const local = (name: string) => join(import.meta.dirname, name)
 const text = (name: string) => readFileSync(local(name), 'utf8')
-const catalog = read('../library/src/catalog.json')
-const {skillLibrary: library, recipes} = read('../library/src/policies.json')
-const rules: Record<string, {owner: string, text: string}> = library.shared
-const actions = library.study.actions
-const links: Branch[] = read('integration/skill-links.json')
-const branches = new Map(links.map(b => [b.id, b]))
-const items = new Map([...catalog.items, ...catalog.groups].map(item => [item.id, item]))
-const owners = new Map<string,string>(plan.tickets.map(t => [t.component, t.id]))
-const leaves: Leaf[] = []
-const study = '../../studies/skills.md'
-const anchor = (s: string) => s.toLowerCase().replace(/[/?]/g, '').replaceAll(' ', '-')
+const {leaves, items, owners, rules, links, checkpoint, catalog} = skillTree(local('../..'))
 const hints = new Map<string, Set<string>>()
 function suggest(term: string, id: string) {
   const ids = hints.get(term) ?? new Set<string>()
@@ -27,15 +17,9 @@ function suggest(term: string, id: string) {
   hints.set(term, ids)
 }
 
-assert.equal(branches.size, links.length, 'Duplicate skill selector')
-assert.equal(owners.size, 78)
+for (const term of skillAliases(checkpoint)) suggest(term, 'meta-improve')
 const members = new Map<string,string>()
 for (const t of plan.tickets) {
-  const {command, reference} = skillRoute(items.get(t.component))
-  assert.equal(command, t.skill)
-  assert(branches.get(t.id)?.task, t.id)
-  leaves.push({...branches.get(t.id)!, owner: t.id, name: command, rule: reference,
-    guide: '../components/' + t.id + '.md#design'})
   for (const id of t.members) {
     assert(!members.has(id) && items.has(id), id)
     members.set(id, t.id)
@@ -47,24 +31,6 @@ for (const t of plan.tickets) {
 }
 assert.equal(members.size, 113)
 assert.deepEqual([...members.keys()].sort(), catalog.items.map(i=>i.id).filter(id=>!catalog.internal.includes(id)).sort())
-assert.equal(new Set(leaves.map(l=>l.name.split(' ')[0])).size, 37)
-assert.equal(actions.length, 15)
-for (const action of actions) {
-  const owner = owners.get(action.owner)!
-  const entry = skillRoute(items.get(action.owner)).entry
-  leaves.push({...branches.get(action.action), id: action.action, owner, name: entry + ' ' + action.action,
-    rule: action.rule, task: action.title, guide: study + '#' + anchor(action.title)})
-}
-const checkpoint = recipes.find(r => r.skill === '/aiur-meta-improve')
-assert.equal(recipes.filter(r => r.skill).length, 1)
-for (const term of skillAliases(checkpoint)) suggest(term, 'meta-improve')
-leaves.push(
-  {...branches.get('deep')!, owner:'BO-14', name:'/aiur-pr-review deep', rule:'revision',
-    guide:study + '#deep-review-as-an-optional-action'},
-  {...branches.get('meta-improve')!, owner:'BO-19', name:checkpoint.skill, guide:'OPTIMIZE.md#where-the-judgement-lives'},
-  {...branches.get('improve')!, owner:'aiur-improve', name:'/aiur-improve',
-    guide:'../../../../../.claude/skills/aiur-improve/SKILL.md'}
-)
 
 function validate(list: Leaf[]) {
   const byId = new Map(list.map(l => [l.id,l]))

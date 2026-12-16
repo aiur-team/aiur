@@ -227,6 +227,10 @@ agent:
       4: [ce-brainstorm, ce-plan, ce-work, ce-code-review]
 ```
 
+## Choosing a V1 guide
+
+The [proposed directory](/v1/architecture#sharing-skills) starts at `/aiur`. Each [component page](/components/) shows the action it would offer and when another guide might help. Start at the action if you know it. The V1 names describe a design. Confirm the installed skill and version before invoking it.
+
 ## Designing a factory improvement
 
 Use [aiur-improve](https://aiur.team/skills/aiur-improve/SKILL.md) when proposing a change to the factory itself. In a checkout, open `.claude/skills/aiur-improve/SKILL.md` or ask your agent to use `aiur-improve`. It works from a plain request, with no running factory, tracker or Analytics report.
