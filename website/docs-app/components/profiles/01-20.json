@@ -281,22 +281,22 @@
   },
   {
     "id": "BO-15",
-    "value": "Get one clear decision back to a waiting agent while unrelated work continues.",
-    "detail": "An agent opens a Request asking which checkout layout to ship. The user or an authorized Executor answers with a Command choosing the compact layout. If the reply is lost, retrying the same choice with the original key recovers one receipt.",
-    "why": "The agent frames the options and the responder chooses. Code checks permission and the exact question revision so a retry cannot record two Commands or accept an answer to a superseded question.",
-    "dashboard": "The standalone Request Widget shows the question, options and evidence. Only explicit confirmation submits a Command. Reading the card or editing a note leaves it open.",
-    "data": "Request owns question revisions, allowed responders, evidence references and Command receipts. The workflow decides which step can resume.",
-    "metric": "Measure time from confirmed visibility of a revision to the first accepted Command. Show pending Requests and unknown visibility separately.",
+    "value": "Ship small, reversible choices now. Let the user change direction later without losing the work already delivered.",
+    "detail": "An agent ships the approved checkout flow using the existing roomy layout. A nonblocking Request invites a preference. After delivery the user chooses compact. Intake links one correction to the shipped change. Replaying the Command finds the same correction.",
+    "why": "An agent can judge the cost of waiting and reversing a choice. Code must check the responder, evidence revision and permission. Only a required decision can hold a step. A provisional default never supplies consent.",
+    "dashboard": "Show what shipped provisionally or exactly which step is waiting. Keep optional feedback reachable. Only confirmation records a Command. Show the linked correction separately from the original delivery.",
+    "data": "Request stores the question revision, evidence, allowed responders, provisional choice or required effect, and any Command receipt. Workflow checks the dependency. Intake owns corrections.",
+    "metric": "Compare time waiting on required answers against delivery time and subsequent correction work. Count a bulk action once and separate human choices from defaults.",
     "actors": [
       "Coding agent",
       "Request",
       "User or Executor"
     ],
     "messages": [
-      "Ask which layout to ship",
-      "Show both layouts",
-      "Command to use compact layout",
-      "Return one recorded decision"
+      "Ship roomy and ask",
+      "Show optional preview",
+      "Prefer compact instead",
+      "Return one correction link"
     ]
   },
   {

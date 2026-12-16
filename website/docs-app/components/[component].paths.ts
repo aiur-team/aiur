@@ -24,7 +24,7 @@ const guides: Record<string, string> = {
   'BO-76': '/guide/stream-deck', 'BO-78': '/concepts/executor'
 }
 
-const skillSource = 'https://github.com/aiur-team/aiur/blob/8f559419fb8753ba79b6d0b5d38099119b33e909/docs/research/2026-12-15-aiur-v1-component-review'
+const skillSource = 'https://github.com/aiur-team/aiur/blob/f1fa5daaa8493ca2b5e5dc1344c48a6aa0e1a023/docs/research/2026-12-15-aiur-v1-component-review'
 const skills = new Map(skillTree(resolve('../..', research)).leaves.map(leaf => [leaf.id, leaf]))
 function skillSection(id: string, rows: Audit['directory']['rows']) {
   const leaf = skills.get(id)!
@@ -93,6 +93,8 @@ function render(entry: Audit['entries'][number], { rows }: Audit['directory']) {
 ## Standalone V1 proposal
 
 ${story.detail}
+
+${s.id==='BO-15' ? '[When to wait and how to set preferences](/v1/architecture#when-to-wait) · [Evidence and tests](' + skillSource + '/implementation/integration/REQUEST.md)' : ''}
 
 ${example}
 

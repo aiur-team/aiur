@@ -28,7 +28,7 @@ The new paths under `components/<slug>/` replace the earlier illustrative `aiur-
 
 The 125 original links constrain complete integration proofs. Only consumer units inherit these links. The [graph](graph.json) also contains internal handoffs. No serialization edges are needed with disjoint proposed files. The planning capstone reports what can be verified for the complete set. A narrower release enumerates its own required cases and never claims full coverage. A deferred experiment may remain unverified. It cannot be silently counted as a pass.
 
-For visible work use the [existing design inventory](../../../design/build-kanban/README.md), [desktop](../../../design/build-kanban/build-home.png) and [phone](../../../design/build-kanban/build-home-phone.png) references. BO-48.1 names the earlier design handoff. Capture the approved revision in the Request, compare exact route, keyboard, focus, error and mobile behavior, then refresh the Command after changes. A screenshot does not establish working navigation. Headless fixtures may proceed independently.
+For visible work use the [existing design inventory](../../../design/build-kanban/README.md), [desktop](../../../design/build-kanban/build-home.png) and [phone](../../../design/build-kanban/build-home-phone.png) references. BO-48.1 names the earlier design handoff. Apply the [Request decision](integration/REQUEST.md). Ship safe, authorized details. For a required design review bind the Command to the exact revision. Compare route, keyboard, focus, errors and mobile behavior in either case. A screenshot does not establish working navigation. Headless fixtures may proceed independently.
 
 ## Intake and exceptions
 

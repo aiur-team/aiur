@@ -45,7 +45,10 @@ A rejected correction keeps your draft and shows the existing revision error.
 ## Authority and attention signals
 
 A structured agent question with `blocking: false` stays visible while the worker keeps working. Bare coordination pauses and explicit operator-decision pauses, including legacy attentions, remain valid.
-Defaults persist, merged work gets a corrective ticket, and idle workers wake.
+
+For a routine choice within scope, the agent can decide without raising a Command. If feedback matters but correction is cheap, describe the provisional choice. An Executor asking through `aiur command request` must pass `--non-blocking` for that behavior.
+
+For a different answer to a recorded optional default, Aiur checks whether the change already merged. With verified merge evidence it can route a corrective ticket. The first answer to a provisional choice is an ordinary answer. Use [an override](#overriding-an-answer) to replace a previous answer.
 
 Open blocking Commands count toward `waiting_for_human`. Expired unanswered blockers stay visible and answerable, and stop gating dispatch. A matching re-raise moots the stale record before opening its replacement. The Executor can moot or dismiss a blocker when its ticket closes or its question becomes moot.
 
