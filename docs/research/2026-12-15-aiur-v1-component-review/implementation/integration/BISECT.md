@@ -2,7 +2,7 @@
 
 **Proposed V1 behavior for [Merge Queue](../components/BO-11.md).** When an admitted batch repeatedly fails a required check, test smaller ordered subsets to find a reproducer. Keep one protected queue in charge of landing. A diagnostic pass never authorizes a merge. This is a research specification. No live queue or CI jobs were changed.
 
-Read the [merge bottleneck review](OGM.md) first. The [current Core implementation](OGM-BATCH.md) probes a retained prefix. The independent-halves proposal below is a comparison candidate. Keep the simpler existing method if it satisfies the same tests at lower cost.
+Start with [GitHub queue behavior and the combined-build comparison](QUEUE.md) and the [merge bottleneck review](OGM.md). The [current Core implementation](OGM-BATCH.md) probes a retained prefix. The independent-halves proposal below is a comparison candidate. Keep the simpler existing method if it satisfies the same tests at lower cost.
 
 ## Why split only confirmed batches?
 

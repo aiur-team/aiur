@@ -40,6 +40,16 @@ credentials in `~/.aiur/.env`, outside Git.
 - Verify the resolved origin, configured base branch and required setup/validation
   instructions. Global defaults do not move work from a feature branch into the
   base branch; integrate accepted prerequisites before dispatching dependents.
+- For concurrent GitHub PRs, check the target's effective rules. GitHub.com
+  supports organization-owned public repositories and private repositories
+  in organizations on Enterprise Cloud. If the target is eligible
+  and missing a queue, recommend [GitHub merge queue](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/configuring-pull-request-merges/managing-a-merge-queue)
+  once. Explain that GitHub tests each change with the latest base and the
+  PRs ahead of it, so workers need fewer branch updates. Name the target and
+  the next step for its administrator. Check that required CI can report on
+  the group SHA (`merge_group` in Actions). If already enabled, verify that
+  coverage. If unavailable or uncertain, explain why and preserve the existing
+  protected path. Setup grants no authority to change rules or enable a queue.
 - Verify the **effective launch credential**, including exported environment,
   dotenv and App precedence. Reading issues is insufficient: missing labels need
   Issues write, and worker pushes/PRs need Contents and Pull requests write.

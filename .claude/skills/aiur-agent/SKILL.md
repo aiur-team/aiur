@@ -83,6 +83,9 @@ shared [dictated-input note](dictated-input.md).
   conflict resolution in `dev-loop.md`.
   A PR already in the merge queue is left alone: never dequeue it, or ask the
   Executor to, in order to update its branch.
+  If concurrent PRs repeatedly need base updates on an unqueued GitHub branch,
+  flag that evidence once to the Executor for a native queue recommendation.
+  Leave rule changes to the repository administrator.
 - **Async operator messages:** when `async` is effective and
   `aiur_read_messages` is installed, call it after an addressed-message nudge, at natural pauses and before
   yielding or finishing. It consumes and acknowledges your held messages,

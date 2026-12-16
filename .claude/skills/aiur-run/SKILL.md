@@ -161,7 +161,9 @@ From the repository root:
 
 1. confirm auth, config discovery, tracker state slugs, workspace hooks, and the
    base branch required by the repository;
-2. run `"$AIUR_CMD" status` and resolve an existing session deliberately;
+2. run `"$AIUR_CMD" status` and resolve an existing session deliberately.
+   For concurrent PRs, [check the target and recommend GitHub merge queue](references/review-and-merge.md#choose-the-landing-path)
+   when eligible. Reuse the setup finding until conditions change.
 3. inspect the scoped queue and native blockers before dispatch; if explicit
    IDs are in scope, queue them separately before launch:
 

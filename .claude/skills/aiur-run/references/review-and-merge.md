@@ -1,7 +1,7 @@
 # Review and merge
 
 Read `aiur status` for the configured repository and ticket review policy.
-`aiur pr merge --dry-run` evaluates the policy for a specific pull request.
+`aiur pr merge <N> --reviewed-sha <full-sha> --dry-run` previews a hosted PR.
 Workers own implementation code review and should finish it at the pushed
 head while CI runs. For `off`, the worker's exact-head self-review and
 required checks release the PR to the landing watcher. For `required`, an
@@ -10,6 +10,35 @@ Use the queue-review workflow below for repositories on legacy rules or when
 the effective policy requires your human review. Continue creative review
 and functional QA through their own gates, using a blocking Command when a
 decision must precede landing.
+
+## Choose the landing path
+
+Check the actual target branch once at setup or when a backlog develops.
+Use the current rules and CI evidence. A workflow trigger alone does not
+establish queue availability. Revisit the advice only when the facts change.
+
+- **Eligible and missing.** On GitHub.com, check organization ownership and
+  public visibility or private Enterprise Cloud coverage. For concurrent PRs,
+  tell the user why the [native queue](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/configuring-pull-request-merges/managing-a-merge-queue)
+  helps. For example, “I recommend GitHub merge queue on `main`. It tests
+  each PR with earlier changes, reducing the need for manual updates.
+  Have an administrator verify group checks and require the queue on `main`.”
+  Adapt the message to the target. Respect a prior decision to decline.
+- **Enabled.** Check required Actions workflows handle `merge_group` or that
+  external CI watches `gh-readonly-queue/<base>`. Verify required results on
+  the group SHA. With required review, check native approval and dismissal of
+  stale approvals. Preserve holds and stack order. `ENQUEUED` means wait for
+  each PR's verified landing. Never race the queue with a second writer.
+- **Unavailable, unknown or missing checks.** Name the missing capability
+  or evidence. Keep existing protections and unrelated work moving. Never
+  enable a local queue as a fallback for hosted required checks. Do not
+  change ownership, rules, plans or CI without explicit authorization.
+
+If waiting persists, compare ready age, job wait, rebuilds and runner cost.
+GitHub can test A, A+B and A+B+C concurrently. Raising the merge minimum
+only changes landing and can delay a lone PR. Consider one combined build
+only as a measured experiment on independent heads for one target. Keep
+review and required checks intact. Do not combine live branches as a trial.
 
 ### Review the queue in parallel, with background agents
 

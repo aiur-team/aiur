@@ -23,6 +23,16 @@ tickets that carry it out.
 
 ## 2026-12-16
 
+### Recommend GitHub merge queue for concurrent work
+
+During setup or backlog review, recommend the native GitHub queue on eligible
+branches. It tests queued changes together against the current base. Keep
+one landing authority per target. Consider [combining several branches in
+one build](2026-12-15-aiur-v1-component-review/implementation/integration/QUEUE.md)
+only if matched trials beat a tuned native queue without weakening review,
+checks or recovery. Record the comparison under #9103. No custom queue or
+live settings change is authorized by this research.
+
 ### Diagnose failed batches and illustrate real workflows
 
 Include [failed-batch bisection](2026-12-15-aiur-v1-component-review/implementation/integration/BISECT.md)

@@ -84,6 +84,8 @@ In the [Open Game Maker study](https://github.com/aiur-team/aiur/blob/74f515af88
 2. **Check the combination.** If main changes, verify the candidate against the new base when it reaches the front. A newer pending check supersedes an old success on the same head. Use one protected landing path that guards the target during the write. If the repository cannot guarantee that, show the reason and leave automatic landing off.
 3. **Avoid repeated work.** A refused merge waits for changed evidence. A lost reply requires a lookup. Keep one repair open for a confirmed shared failure across revisions. Preserve independent defects and recheck affected candidates after recovery.
 
+Start with [GitHub merge queue](/reference/merge-policy#github-merge-queue) where supported. A proposed experiment would test several reviewed branches together in one build. A custom queue needs a repeatable delivery advantage over tuned GitHub settings with the same protections and recovery.
+
 ## When a merge batch fails
 
 Suppose four reviewed changes fail together on a healthy base. Once the failure repeats, test the two ordered halves under the same conditions. If the second half reproduces it, test the third and fourth changes separately. Reuse matching native results and stop at the job or time limit.

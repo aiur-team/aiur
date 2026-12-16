@@ -270,6 +270,21 @@ A conflict rework with no requested changes dispatches ahead of other ready tick
 
 The priority ends when a worker starts, review feedback arrives, or the ticket enters rework for another reason. `aiur status` and `aiur agents` show `rebase-only rework` on the row.
 
+## GitHub merge queue
+
+When several PRs target a busy branch, prefer [GitHub merge queue](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/configuring-pull-request-merges/managing-a-merge-queue).
+It checks each change with the current base and those ahead of it.
+
+GitHub.com supports public repositories owned by organizations and private repositories in organizations on Enterprise Cloud.
+
+1. Check the rules for the exact target. If the queue is available, ask the repository administrator to confirm the CI setup before requiring it. Keep existing review requirements, including stale approval dismissal when required.
+2. Trigger required Actions workflows on `merge_group` as well as `pull_request`. External CI must watch `gh-readonly-queue/<base>`. Verify each required result on the temporary group's SHA.
+3. Use the existing [operator command](/reference/cli-operations#pr-merge) on an authorized hosted target. An `ENQUEUED` result confirms entry. Verify each PR on the target before counting it as merged.
+
+GitHub can test A, A+B and A+B+C concurrently. Build concurrency limits parallel group builds. Merge limits control how many tested entries land together. A higher minimum can delay one ready change without saving any builds.
+
+If the queue is unavailable, keep the repository's protected process. A [local queue](#local-merge-queue) has separate requirements. Never run competing landing processes on the same target.
+
 ## Local merge queue
 
 For a GitHub repository whose required builds and tests run locally, opt in
