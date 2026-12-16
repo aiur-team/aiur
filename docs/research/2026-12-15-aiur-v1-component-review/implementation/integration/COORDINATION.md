@@ -38,6 +38,12 @@ Use the existing ticket ownership record as the first candidate for a small, con
 | Launch and completion | Reserve once by semantic operation key and intent digest. Bind attempt, approved scope, generation, limits and prepared input digest before calling the provider. Retain acceptance, result digest or unresolved outcome by key across takeover and retries. Store only opaque references allowed by the repository's visibility. Keep transcript, prompts, private answers and raw credentials out. |
 | Liveness | A separate dated observation of the current boot and attempt. Expired observations cannot authorize replacement. No per-agent heartbeat writes to GitHub. Retain unresolved receipts through the entire retry horizon. Compact only after the owner can still prevent replay. |
 
+### Control and conflict boundaries
+
+- [V1-09-B](reviews/01-13.md#v1-09-b) reconciles explicit control intents outside pure projection. [V1-07-B](reviews/01-13.md#v1-07-b) handles supported tracker edits only. For strict manual controls use the protected record. Name-only GitHub removal cannot protect against a stop removed and re-added in between. Where conditional release is unavailable, surface the current native control for deliberate operator resolution. Never report success until reconciled. Include protected blocks as independent causes, even while the raw label is absent.
+- Per-ticket conditional writes cannot exclude two tickets promising the same manifest. [The offline experiment](REPLAY.md) reproduces this failure. Reserve the whole set of overlapping writes under one repository authority or prove disjoint work before admission. Fail a contested set as a unit. Permit independent preparation with isolated outputs. A shared manifest edit needs one designated writer. Measure false conflicts before adopting finer locks.
+- During a strict pause, one child can stop while another is partitioned. [V1-37-C](reviews/27-39.md#v1-37-c) retains uncertain occupancy. Unaffected work with proven free resources continues. A receipt for the control is distinct from acknowledgment by each child.
+
 ### Required revisions to the earlier sketches
 
 1. **BO-07 and BO-17** supply scoped, versioned evidence with independent completeness for labels, dependencies and tracker incarnation. Fetch once per eligible refresh through BO-02. Replaying an old notification cannot erase a newer fact. Treat a tracker-provided Active as a candidate until the shared launch fact is confirmed.

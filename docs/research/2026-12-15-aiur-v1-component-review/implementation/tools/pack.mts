@@ -243,7 +243,7 @@ save('README.md',`# Aiur V1 implementation research
 
 **Start with one ticket.** Pick the caller, prove the direct alternative, then stop at the first passing version. Scope, examples and evidence are in the packet. No runtime changes, paid trials, blanket rewrite or queue activation are authorized by this plan.
 
-[Build sequence](decisions.md) · [Requirements](requirements.md) · [Review rule](LEAN.md) · [Ticket states](STATE.md) · [Storage](STORAGE.md) · [Overlap](OVERLAP.md) · [Licenses](LICENSES.md) · [Validation](validation.md) · [Offline review](review.html)
+[Ticket and incident review](integration/README.md) · [Build sequence](decisions.md) · [Requirements](requirements.md) · [Review rule](LEAN.md) · [Ticket states](STATE.md) · [Storage](STORAGE.md) · [Overlap](OVERLAP.md) · [Licenses](LICENSES.md) · [Validation](validation.md) · [Offline review](review.html)
 
 ## Directory
 

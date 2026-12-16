@@ -1,6 +1,6 @@
 # Codex Cloud handoff for Aiur V1
 
-**Current handoff** · [Implementation research and linked tickets](implementation/README.md) · [Small change rule](implementation/LEAN.md) · [Three ticket states](implementation/STATE.md) · [Shared state across machines](implementation/STORAGE.md)
+**Current handoff** · [Updated acceptance and V0 replays](implementation/integration/README.md) · [Implementation research and linked tickets](implementation/README.md) · [Small change rule](implementation/LEAN.md) · [Three ticket states](implementation/STATE.md) · [Shared state across machines](implementation/STORAGE.md)
 
 ## Continue from 16 December
 

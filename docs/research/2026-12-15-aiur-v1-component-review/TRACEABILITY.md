@@ -2,6 +2,12 @@
 
 **16 December 2026** · Reconciliation of product requirements with public artifacts. This is a record of decisions and remaining proofs. Private transcripts and review notes do not belong in this directory.
 
+## Shared work and V0 regressions
+
+- [All 285 ticket reviews](implementation/integration/README.md) connect the primary owner and affected consumers to evidence. Test the scoped guarantee in the existing issue. Preserve the initial filing packets.
+- [Coordination](implementation/integration/COORDINATION.md) and the [offline Git experiment](implementation/integration/REPLAY.md) address two machines, many instances and independent children. Active can remain both Paused and Blocked. A fresh machine needs shared evidence of the start.
+- [Dashboard and quota](implementation/integration/BUDGET.md) separates zero incremental viewer traffic from independently bounded refresh. [Interface coverage](implementation/integration/INTERFACES.md) examines every capability for CLI and other clients. [Use cases](implementation/integration/USES.md) cross-reference the archived tasks.
+
 ## Research before implementation
 
 The [research map](studies/README.md#how-to-test-a-proposal) assigns every BO identifier one lead method, several optional checks and one of ten shared studies. [Source assignments](library/src/study-map.js) and the [library checks](library/scripts/study.mjs) distinguish a shared research question from a runtime dependency. A new owner should start with the four first-round investigations before dividing implementation.

@@ -10,7 +10,7 @@ Two machines can work independently without sharing a database. Two machines pro
 | --- | --- | --- |
 | Project policy and setup | Versioned repository files and explicit local settings, resolved by BO-21 | Read the effective revision. Keep machine-specific settings local. |
 | Tracked work, PRs and checks | GitHub through BO-07 and BO-02. BO-09 derives Open, Active or Done and reports holds separately. | Refresh before acting. A local queue or cached check cannot complete work. |
-| Attempt, output and verification | BO-01 stores the provider handle, artifact digest and exit record. The verifier records its own result for that digest. | Recover from the original owner or a deliberately published copy. A missing record leaves the outcome unknown. |
+| Attempt, output and verification | BO-01 stores the provider handle, artifact digest and exit record. The verifier records its own result for that digest. | For coordinated attempts require [shared intent and independently recoverable acceptance](integration/COORDINATION.md) even if the original host and disk disappear. An unresolved receipt blocks replacement. |
 | Ticket claim | One BO-03 record per repository and work key, with attempt, generation and expiry. Try the existing conditional GitHub ref first. | Compete against the same observed version. A display label, assignee or synced copy grants no rights. |
 | Request and Command | One BO-15 writer per Request revision. Record the authorized response before notifying readers. | Submit to that writer. A second answer conflicts even if both clients started offline. |
 | Machine capacity | Native admission or one BO-28 owner for all projects on that machine | Read dated capacity. Ask the destination for an actual grant. |

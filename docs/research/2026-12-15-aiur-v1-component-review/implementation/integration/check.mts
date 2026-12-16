@@ -1,0 +1,80 @@
+import assert from 'node:assert/strict'
+import {join} from 'node:path'
+import {readFileSync, writeFileSync} from 'node:fs'
+import {groups,histories,cases,rows,byTicket,affected,historical,changed,peers,count,repo,evidence,dir} from './model.mts'
+
+const save=(path:string,lines:string[])=>{
+  const text=lines.join('\n').trim()+'\n'
+  assert(text.split('\n').length<=500 && !/ +$/m.test(text),path)
+  if(process.argv.includes('--write'))writeFileSync(join(dir,path),text)
+  else assert(readFileSync(join(dir,path),'utf8')===text,'Regenerate '+path+' with check.mts --write')
+}
+const ticket=(id:string)=>'['+id+']('+byTicket.get(id).path+')'
+const casesFor=(cs:any[])=>cs.map(c=>'['+c.key+'](../history/'+c.file+'.md#'+c.key.toLowerCase()+')').join(' ')
+const caseName={
+  lifecycle:'Ticket lifecycle, approvals and holds',
+  budget:'GitHub budget and dashboard availability',
+  landing:'Review, queue and landing',
+  stability:'Reliability, restart and fleet operation',
+  structure:'Size, shared surfaces and configuration',
+  operator:'Manual work, automation and evidence',
+  integration:'Cross-product integration and delivery'
+}
+assert.deepEqual(histories,Object.keys(caseName).sort())
+for(const group of groups){
+  const unit=rows.filter(r=>r.group===group)
+  const text=['# Ticket review · components '+group,'',
+    '[Review index](../README.md) · [Coordination](../COORDINATION.md) · [API budget](../BUDGET.md) · [Interface map](../INTERFACES.md)','',
+    'Use the check only within the named packet. For owner cases show the relevant guarantee. For consumer cases inject the upstream result and show the safe reaction. A single example can prove multiple cases. Peers are fixtures, never implicit dependencies. The issue carries current scope. Original packets preserve the filing baseline.','']
+  for(const r of unit){
+    const {id,ticket:t}=r
+    text.push('### '+id,'[#'+t.tracker+' · '+t.title+']('+repo+'/issues/'+t.tracker+') · [Packet](../../tickets/'+id+'.md) · [Peer '+r.peer+'](../../components/'+r.peer+'.md)','',
+      r.finding,'','**'+(r.change?'Added check':'Retained boundary')+'** — '+r.check,'')
+    if(r.direct.length || r.indirect.length)text.push([r.direct.length?'Own '+casesFor(r.direct):'',r.indirect.length?'Consume '+casesFor(r.indirect):''].filter(Boolean).join(' · '),'')
+  }
+  save('reviews/'+group+'.md',text)
+}
+for(const file of histories){
+  const text=['# '+caseName[file],'','[Review index](../README.md) · [Coordination](../COORDINATION.md) · [Viewer budget](../BUDGET.md)','',
+    'Each entry translates historical evidence into a proposed test. The owner proves its part once. Consumers inject the documented condition at their own boundary. These are overlapping cases, including proposals and preservation tests. Counts cannot establish incident frequency or successful remediation.','']
+  for(const c of cases.filter(c=>c.file===file)){
+    const source=c.source.startsWith('#')?repo+(c.source==='#8650'?'/pull/':'/issues/')+c.source.slice(1):repo+'/blob/'+evidence+'/docs/research/'+c.source
+    const link=(id:string)=>ticket(id).replace('](','](../')
+    text.push('### '+c.key,'','[Evidence '+(c.source.startsWith('#')?c.source:c.source.split('#').at(-1))+']('+source+') · Owner '+link(c.direct)+' · Affected '+c.indirect.map(link).join(' '),'',c.failure,'','**Replay** — '+c.proof,'')
+  }
+  save('history/'+file+'.md',text)
+}
+
+save('README.md',[
+  '# Ticket and incident review','',
+  '**16 December 2026** · [Implementation index](../README.md) · [Small change rule](../LEAN.md) · [Architecture](../decisions.md)','',
+  'Start with the assigned issue. Use one test in its own scope and fake the missing peers. This review changes the acceptance criteria for coordinated work. It adds no services, tickets, dispatch gates, build prerequisites or runtime code. Native behavior that passes still wins.','',
+  '## Decisions that change the first build','',
+  '1. [Direct delegation](../decisions.md#the-smallest-useful-run) remains independent of the tracker. In parallel start '+['V1-01-A','V1-03-A','V1-07-A','V1-09-A'].map(ticket).join(', ')+' with one shared test story. Distinguish ticket incarnation, current holder generation, separately authorized child attempts, durable starts and actual liveness. A reservation alone proves no start.',
+  '2. [Coordination](COORDINATION.md) keeps Open, Active and Done. Give Paused and Blocked separate visible filters and independent, simultaneous causes. '+ticket('V1-09-B')+' reconciles explicit controls. '+ticket('V1-07-B')+' refuses unsafe tracker edits. Unknown authority prevents new affected work. Reproduce the [offline counterexamples](REPLAY.md) before attempting the first coordinated run.',
+  '3. [Viewer cost](BUDGET.md) has two independent tests. Navigation causes no upstream work, even indirectly. Background work stays within a shared quota through restart and failover. '+ticket('V1-02-C')+' covers budgets, '+ticket('V1-17-B')+' covers freshness and takeover, '+ticket('V1-77-C')+' compares live-poller simulations. [Synthetic controls](METER.md) test the measurement method only.',
+  '4. [Interface map](INTERFACES.md) covers all 113 capabilities. '+ticket('V1-04-A')+' declares opt-in bindings. '+ticket('V1-45-A')+' checks composition. Cross-check the [96 archived uses and ten stories](USES.md). An entry in this map is never a requirement to ship an unused wrapper.',
+  '5. Try a supervised, unticketed handoff once '+ticket('V1-01-D')+' passes. Before coordinated self-build repeat '+ticket('V1-09-D')+' with a lost host. '+ticket('V1-77-D')+' records wider fleet evidence. No live two-host proof, cost reduction or provider guarantee is claimed.','',
+  '## What changed','',
+  'All '+rows.length+' packets across '+count(rows)+' components received a peer review. **'+changed.length+'** need an additional assertion. **'+historical.length+'** have a direct or indirect historical case. The groups overlap. Their union is **'+affected.length+'** issues across '+count(affected)+' components. The other '+(rows.length-affected.length)+' keep the original acceptance and have a documented boundary check. No empty case list is proof that a component is risk-free.','',
+  '| Review | Tickets | Added checks | With historical cases | Either |',
+  '| --- | ---: | ---: | ---: | ---: |',
+  ...groups.map(g=>{
+    const group=rows.filter(r=>r.group===g)
+    return '| [BO-'+g+'](reviews/'+g+'.md) | '+group.length+' | '+group.filter(r=>r.change).length+' | '+group.filter(r=>r.direct.length+r.indirect.length).length+' | '+group.filter(r=>r.affected).length+' |'
+  }),'',
+  '## Historical evidence','',
+  'The '+cases.length+' cases below link one accountable owner each and '+peers+' indirect consumer relationships. They include observed defects, earlier repairs, interrupted plans, measurements and unverified design risks. Related observations can share an incident. Each test has one local responsibility per affected issue. Related tests can share one fixture. Preserve the original incident context when interpreting counts.','',
+  '| Evidence and proposed tests | Cases | Owners | Other affected tickets |',
+  '| --- | ---: | ---: | ---: |',
+  ...histories.map(f=>{
+    const cs=cases.filter(c=>c.file===f),direct=new Set(cs.map(c=>c.direct))
+    return '| ['+caseName[f]+'](history/'+f+'.md) | '+cs.length+' | '+direct.size+' | '+new Set(cs.flatMap(c=>c.indirect).filter(id=>!direct.has(id))).size+' |'
+  }),'',
+  '## Evidence and maintenance','',
+  'Six parallel reviews each covered thirteen components. The historical pass covered the eleven retrospective themes, follow-up investigations, committed integration studies and selected primary issues. Each source span points to the [audited revision]('+repo+'/tree/'+evidence+'/docs/research) or an explicit issue or PR. An indirect link names a contract under test. It grants no permission to implement the peer, add a dependency or expand a write set.','',
+  'Keep the original [filing receipt](../tracker.json) intact. The review and history JSON files own this dated assessment. Later operator changes in GitHub take precedence. Do not replay a checklist over newer work.','',
+  'From this directory on Node 24 run `node check.mts`, `node surfaces.mts` and `node uses.mts`. Add `--write` to those commands to regenerate the Markdown from its source. Run `node meter.mts` and `node replay.mts` for the synthetic cost controls and isolated Git experiment. The latter needs Git and child processes. `node ../tools/receipt.mts --live` reads the authorized GitHub tracker to detect drift.','',
+  'Still unresolved are the cost and permissions of real conditional storage, provider lookup after an ambiguous acceptance, the atomic boundary of external effects, full egress coverage, and acceptable observation age under measured load. Fail the affected guarantee closed until independently verified.'
+])
+console.log(rows.length,'reviews,',changed.length,'changes,',cases.length,'cases,',peers,'indirect links,',affected.length,'affected issues')

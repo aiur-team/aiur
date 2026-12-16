@@ -1,5 +1,7 @@
 # Three ticket states for V1
 
+**Current acceptance.** [Cross-machine coordination](integration/COORDINATION.md) adds two visible, simultaneous conditions to these phases. Paused and Blocked preserve independent manual and derived causes. The [control routes](integration/INTERFACES.md#ticket-controls) require shared evidence, scoped authorization and guarded release.
+
 **Proposal for read-only replay.** The [V1 brief](../../product-decisions.md#keep-each-v1-change-small-and-measurable) asks for the smallest useful lifecycle. Preserve the [V0 decision in #8626](https://github.com/aiur-team/aiur/issues/8626#issuecomment-7381055884) on live projects. This proposal revises the [earlier five-state design](../DECISIONS.md#one-ticket-decision) for V1 only. It authorizes no tracker edits, label migration or second lifecycle.
 
 ## What can be removed?
@@ -29,7 +31,7 @@ These are replay hypotheses. Labels alone cannot reconstruct ownership, launch o
 | `closed` | Done | Either live state can close with current final proof or authorized cancellation. Only an authorized reopen starts a new generation at Open. |
 
 1. [BO-07](sources/01-13.json#L8) reads the authoritative tracker by provider, instance, project and immutable ID. GitHub owns its native issue state. Project mappings and confirmed work evidence distinguish Open from Active on a two-state tracker. Preserve native reasons without adding a shadow label.
-2. [BO-09](sources/01-13.json#L10) alone runs `decide` on a coherent revision. Return one of `start`, `attach`, `requestReview`, `repair`, `close` or `none` with a reason. A timer, webhook or operator can request reevaluation. Missing required evidence yields `incomplete`, superseded evidence yields `stale`. Refresh before effects.
+2. [BO-09](sources/01-13.json#L10) alone runs `decide` on a coherent revision. Return one of `start`, `attach`, `requestReview`, `repair`, `close` or `none` with every applicable reason, scope and evidence revision. A timer, webhook or operator can request reevaluation. Missing required evidence yields `incomplete`, superseded evidence yields `stale`. Refresh before effects.
 3. BO-07 alone applies a requested tracker change with `ref`, `expectedRevision`, operation key and patch. Bind the key to ticket generation, action and supporting revision. Check [BO-03 ownership](sources/01-13.json#L4) before shared effects. Unsupported conditional writes stay read-only. On a lost reply reconcile the original receipt and read back the tracker before retrying.
 4. On reopen, advance the ticket generation and invalidate prior closure, review and launch authority. Preserve history. Distinguish this generation from a claim generation, which can change during handoff. If a close/reopen gap prevents proving continuity, require a fresh lifecycle read before acting.
 

@@ -35,4 +35,6 @@ Use an isolated fake upstream, virtual clock and seeded event sequence. Repeat e
 | Saturation | Keep 530 holds with one due, breach actor cap, inject secondary throttling, lose a lease owner, then leave one Core request for simultaneous workers. | Per-ticket polling, uncontrolled retries, two grants, a new allowance on restart, budget borrowing or another independent funded account stops. After reset require one coalesced recovery per key. |
 | Availability | Hang one producer during dispatch. Expire access during a pending detail fetch. Delay one success reply. | Blank page, stale success, revived data, a repeated write or a disabled independent panel. Compare time to first usable row and verified decision with the baseline. |
 
+Run the [synthetic comparator controls](METER.md) before relying on the measurement. They exercise detection only.
+
 Report attempts, admissions, actual REST debits, GraphQL points, missing receipts, residual against observed window movement, scheduled jobs, queue delay, display age, dispatch stalls and verified recovery time by trace. Split reset boundaries. Never charge unobserved spend to a convenient caller. A passing isolated route test is insufficient. Any proposed speedup needs repeated comparable runs with identical delivery, permissions and recovery. No live fleet savings are claimed here.
