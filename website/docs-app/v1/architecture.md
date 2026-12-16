@@ -76,6 +76,14 @@ Compare the same five minutes of scheduled work with zero, one, three and fifty 
 
 The [measurement study](https://github.com/aiur-team/aiur/blob/637080fbe2af28cf8e1e4cfc10710d01adc0b2ae/docs/research/2026-12-15-aiur-v1-component-review/implementation/integration/BUDGET.md) explains why historical quota exhaustion alone cannot identify what each page cost.
 
+## When changes arrive faster than they merge
+
+In the [Open Game Maker study](https://github.com/aiur-team/aiur/blob/74f515af8855056f825913fcbbf8620170935d5c/docs/research/2026-12-15-aiur-v1-component-review/implementation/integration/OGM-THROUGHPUT.md), 198 of 215 changes that started level with main in a matched sample had fallen behind by merge time. V1 proposes three controls.
+
+1. **Finish open work.** Check open PRs even after their workers exit. Count an intended PR once when reserving capacity across machines. A held parent still blocks a change that includes it. Keep room for repairs and let unrelated work continue.
+2. **Check the combination.** If main changes, verify the candidate against the new base when it reaches the front. A newer pending check supersedes an old success on the same head. Use one protected landing path that guards the target during the write. If the repository cannot guarantee that, show the reason and leave automatic landing off.
+3. **Avoid repeated work.** A refused merge waits for changed evidence. A lost reply requires a lookup. Keep one repair open for a confirmed shared failure across revisions. Preserve independent defects and recheck affected candidates after recovery.
+
 ## When a merge batch fails
 
 Suppose four reviewed changes fail together on a healthy base. Once the failure repeats, test the two ordered halves under the same conditions. If the second half reproduces it, test the third and fourth changes separately. Reuse matching native results and stop at the job or time limit.

@@ -39,7 +39,8 @@ for(const file of histories){
   const text=['# '+caseName[file],'','[Review index](../README.md) · [Coordination](../COORDINATION.md) · [Viewer budget](../BUDGET.md)','',
     'Each entry translates historical evidence into a proposed test. The owner proves its part once. Consumers inject the documented condition at their own boundary. These are overlapping cases, including proposals and preservation tests. Counts cannot establish incident frequency or successful remediation.','']
   for(const c of cases.filter(c=>c.file===file)){
-    const snapshot=file==='ogm'?'03f587bb093a104f14cf1f46ca3bc4070962b426':evidence
+    const snapshot=c.source.includes('/OGM-THROUGHPUT.md#')?'74f515af8855056f825913fcbbf8620170935d5c':
+      file==='ogm'?'03f587bb093a104f14cf1f46ca3bc4070962b426':evidence
     const source=c.source.startsWith('#')?repo+(c.source==='#8650'?'/pull/':'/issues/')+c.source.slice(1):repo+'/blob/'+snapshot+'/docs/research/'+c.source
     const link=(id:string)=>ticket(id).replace('](','](../')
     text.push('### '+c.key,'','[Evidence '+(c.source.startsWith('#')?c.source:c.source.split('#').at(-1))+']('+source+') · Owner '+link(c.direct)+' · Affected '+c.indirect.map(link).join(' '),'',c.failure,'','**Replay** — '+c.proof,'')
@@ -47,6 +48,8 @@ for(const file of histories){
   save('history/'+file+'.md',text)
 }
 
+const ogm=cases.filter(c=>c.file==='ogm')
+const ogmTickets=new Set(ogm.flatMap(c=>[c.direct,...c.indirect]))
 save('README.md',[
   '# Ticket and incident review','',
   '**16 December 2026** · [Implementation index](../README.md) · [Small change rule](../LEAN.md) · [Architecture](../decisions.md)','',
@@ -67,7 +70,7 @@ save('README.md',[
     return '| [BO-'+g+'](reviews/'+g+'.md) | '+group.length+' | '+group.filter(r=>r.change).length+' | '+group.filter(r=>r.direct.length+r.indirect.length).length+' | '+group.filter(r=>r.affected).length+' |'
   }),'',
   '## Historical evidence','',
-  'The [Open Game Maker follow-up](OGM.md) maps [ten specific replays](history/ogm.md) to thirty affected tickets and recounts 427 failed workflows, separates Core from Games and compares the measured bottleneck with the newer CI and merge code. Begin with base health and repair capacity. A split is useful only for a reproducible batch failure.','',
+  'The [December 16 Open Game Maker audit](OGM-THROUGHPUT.md) checks the branch backlog and all 49 red periods. The [earlier report](OGM.md) recounts 427 failed workflows in a different window. Their ['+ogm.length+' regression cases](history/ogm.md) cover '+ogmTickets.size+' tickets. Bound starts, preserve repair capacity and verify the exact candidate before diagnosing a failed batch.','',
   'The '+cases.length+' cases below link one accountable owner each and '+peers+' indirect consumer relationships. They include observed defects, earlier repairs, interrupted plans, measurements and unverified design risks. Related observations can share an incident. Each test has one local responsibility per affected issue. Related tests can share one fixture. Preserve the original incident context when interpreting counts.','',
   '| Evidence and proposed tests | Cases | Owners | Other affected tickets |',
   '| --- | ---: | ---: | ---: |',

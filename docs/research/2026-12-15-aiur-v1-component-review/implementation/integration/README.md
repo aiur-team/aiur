@@ -16,22 +16,22 @@ Start with the assigned issue. Use one test in its own scope and fake the missin
 
 ## What changed
 
-All 285 packets across 78 components received a peer review. **119** need an additional assertion. **200** have a direct or indirect historical case. The groups overlap. Their union is **222** issues across 77 components. The other 63 keep the original acceptance and have a documented boundary check. No empty case list is proof that a component is risk-free.
+All 285 packets across 78 components received a peer review. **119** need an additional assertion. **201** have a direct or indirect historical case. The groups overlap. Their union is **222** issues across 77 components. The other 63 keep the original acceptance and have a documented boundary check. No empty case list is proof that a component is risk-free.
 
 | Review | Tickets | Added checks | With historical cases | Either |
 | --- | ---: | ---: | ---: | ---: |
 | [BO-01-13](reviews/01-13.md) | 51 | 25 | 42 | 43 |
 | [BO-14-26](reviews/14-26.md) | 47 | 20 | 29 | 34 |
 | [BO-27-39](reviews/27-39.md) | 51 | 21 | 46 | 47 |
-| [BO-40-52](reviews/40-52.md) | 51 | 21 | 34 | 38 |
+| [BO-40-52](reviews/40-52.md) | 51 | 21 | 35 | 38 |
 | [BO-53-65](reviews/53-65.md) | 43 | 16 | 26 | 32 |
 | [BO-66-78](reviews/66-78.md) | 42 | 16 | 23 | 28 |
 
 ## Historical evidence
 
-The [Open Game Maker follow-up](OGM.md) maps [ten specific replays](history/ogm.md) to thirty affected tickets and recounts 427 failed workflows, separates Core from Games and compares the measured bottleneck with the newer CI and merge code. Begin with base health and repair capacity. A split is useful only for a reproducible batch failure.
+The [December 16 Open Game Maker audit](OGM-THROUGHPUT.md) checks the branch backlog and all 49 red periods. The [earlier report](OGM.md) recounts 427 failed workflows in a different window. Their [16 regression cases](history/ogm.md) cover 32 tickets. Bound starts, preserve repair capacity and verify the exact candidate before diagnosing a failed batch.
 
-The 194 cases below link one accountable owner each and 511 indirect consumer relationships. They include observed defects, earlier repairs, interrupted plans, measurements and unverified design risks. Related observations can share an incident. Each test has one local responsibility per affected issue. Related tests can share one fixture. Preserve the original incident context when interpreting counts.
+The 200 cases below link one accountable owner each and 525 indirect consumer relationships. They include observed defects, earlier repairs, interrupted plans, measurements and unverified design risks. Related observations can share an incident. Each test has one local responsibility per affected issue. Related tests can share one fixture. Preserve the original incident context when interpreting counts.
 
 | Evidence and proposed tests | Cases | Owners | Other affected tickets |
 | --- | ---: | ---: | ---: |
@@ -39,7 +39,7 @@ The 194 cases below link one accountable owner each and 511 indirect consumer re
 | [Cross-product integration and delivery](history/integration.md) | 33 | 32 | 52 |
 | [Review, queue and landing](history/landing.md) | 26 | 18 | 22 |
 | [Ticket lifecycle, approvals and holds](history/lifecycle.md) | 26 | 21 | 32 |
-| [Open Game Maker integration and delivery](history/ogm.md) | 10 | 10 | 20 |
+| [Open Game Maker integration and delivery](history/ogm.md) | 16 | 15 | 17 |
 | [Manual work, automation and evidence](history/operator.md) | 31 | 31 | 51 |
 | [Reliability, restart and fleet operation](history/stability.md) | 25 | 24 | 43 |
 | [Size, shared surfaces and configuration](history/structure.md) | 23 | 23 | 46 |

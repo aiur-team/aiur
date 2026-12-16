@@ -11,7 +11,7 @@ The original assignment below records the scope. Start from the [reviewed implem
 - [Decisions](DECISIONS.md) and [delivery sequence](ROADMAP.md) set out what could eliminate a component. The [skill study](studies/skill-ecosystem.md) identifies a small handoff test before introducing a manager.
 - [Bash and native tools](studies/shell/README.md) compares 11 repositories. Try the direct Git path for BO-26 before building a wrapper. Test a clean borrowed checkout before permitting unattended cleanup.
 
-[Open Game Maker queue follow-up](implementation/integration/OGM.md) separates healthy-base recovery, conditional bisection, runner wait and verified publication. It links the source recount and proposed disproof tests.
+Read the [December 16 throughput audit](implementation/integration/OGM-THROUGHPUT.md) first for queue growth, the 49 red periods and protected landing requirements. The earlier [Open Game Maker queue follow-up](implementation/integration/OGM.md) separates healthy-base recovery, conditional bisection, runner wait and verified publication. It links the source recount and proposed disproof tests.
 
 ### Next evidence
 
