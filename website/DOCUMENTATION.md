@@ -13,6 +13,10 @@ The marketing page at `/` and the handbook at `/docs/` share the Aiur theme. Bui
 | `components.json` | Machine-readable summary and evidence built by the [site config](docs-app/.vitepress/config.ts). The earlier registry stays at `directory.json`. |
 | `v1/` | [Architecture and decision guides](docs-app/v1/). The roadmap and decisions include their research sources directly. |
 
+### Route compatibility
+
+The build at the review baseline had 81 HTML files, including the error page. All 81 relative paths and their 826 heading anchors remain at the same URLs. The replacement adds 85 pages. The landing heading retains the old `/docs/#overview` fragment. Existing redirect rules remain in place.
+
 ## Updating the evidence
 
 Follow the [audit instructions](../docs/research/2026-12-15-aiur-v1-component-review/audit/README.md). The [projection](docs-app/scripts/audit.ts) joins the stable plan and catalog to the findings. Change estimates there by editing the corresponding JSON finding. The generated [report](../docs/research/2026-12-15-aiur-v1-component-review/audit/REPORT.md) must match that join. The VitePress local search splitter indexes dynamic routes explicitly. Review field selection in the splitter, the component template and the JSON export before adding data. Keep private notes and browser state out of all three.

@@ -16,8 +16,8 @@ Can a smaller set of independently useful tools deliver verified work at least a
 | Research assignments and external evidence | [Ten studies and 78 briefs](studies/README.md) |
 | What can be tried first and what must be verified | [Six milestones](ROLLOUT.md) and [seven dependency waves](#build-order) |
 | How four factories compare | [13 features, 52 references, and the proposed BO-05.1 trial](FACTORIES.md) |
-| A starting row for each implementation audit | [Inventory](inventory.json) with evidence leads and unverified fields. [Audit rubric](HANDOFF.md#implementation-and-effort-audit) |
-| What the website serves | [Marketing homepage](../../../website/HOMEPAGE.md). The detailed library runs separately. |
+| Current findings and their origins | [Generated matrix](audit/REPORT.md) and [historical starter inventory](inventory.json). [Audit rubric](HANDOFF.md#implementation-and-effort-audit) |
+| What the website serves | [Marketing homepage](../../../website/HOMEPAGE.md) and [documentation build](../../../website/DOCUMENTATION.md). The detailed research library runs separately. |
 
 The current snapshot supersedes the [earlier branch export](https://github.com/aiur-team/aiur/tree/34ff131957118e459a7c2fbede2c185369f97cf8/docs/research/2026-12-15-aiur-v1-component-review). **BO-15 is Request**. A user or authorized Executor answers with a Command. Public capability counts exclude one internal helper. The proposed interfaces are research targets. Audit current behavior before advertising them as available.
 
