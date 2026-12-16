@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { records, modes } from '../../../docs/research/2026-12-15-aiur-v1-component-review/implementation/integration/steering/records.mts'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 
@@ -32,6 +33,7 @@ const projects: Record<string, string> = {
 // have one source in the reviewed component plan.
 export function profiles(root: string, research: string) {
   const read = (file: string) => JSON.parse(readFileSync(resolve(root, file + '.json'), 'utf8'))
+  const guidance = records(resolve(root, research, 'implementation/integration/steering'))
   const stories: Story[] = ['01-20','21-40','41-60','61-78']
     .flatMap(f => read('website/docs-app/components/profiles/' + f))
   const pins: Record<string, string> = read(research + '/studies/shell/pins')
@@ -58,6 +60,8 @@ export function profiles(root: string, research: string) {
     const entries = surfaces.filter(p => p.owner === id)
     assert.deepEqual(entries.map(p => p.capability).sort(), [...members].sort(), id + ' interfaces')
     const ports = entries.flatMap(({ entry, effect, cli, more }) => [{ entry, effect, cli }, ...(more ?? [])])
-    return { story, level, mode, language, contract, peers, entries, ports }
+    const rule = guidance.find(r => r.id === id)!
+    const host = { label: modes[rule.mode], preference: rule.preference, boundary: rule.boundary }
+    return { story, level, mode, language, contract, peers, entries, ports, host }
   }
 }

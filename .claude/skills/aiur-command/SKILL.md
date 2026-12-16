@@ -52,6 +52,13 @@ project, area, action, default and exceptions. For example, “For Garden, pick 
 Show me character silhouettes before release.” A direct instruction applies immediately within policy.
 Prefer the most specific applicable direction. Confirm a genuine conflict before the disputed effect.
 
+Match the actual repository, product or game, user and action. A comparison
+in a ticket title cannot select another project's answers. A team can review
+one example in its own guide. Keep personal advice in the user's private
+project settings or current brief. Never put taste into a settled-answer
+file. If an optional cue vanished on resume, recover the relevant reference
+when useful. Do not infer that the user changed their mind.
+
 At an existing review, compare similar decisions for this person in this area. Repeated unchanged
 approvals can suggest fewer questions. Count a bulk approval once. Repeated corrections can justify
 showing an earlier preview. If another reversal would be expensive, wait at that boundary.

@@ -24,6 +24,8 @@ function librarySearch(file: string) {
         ...profile.ports.map(p => [p.cli, p.entry].join(' '))].join(' ') },
       { titles: [row.name, 'Configuration and data'], anchor: 'configuration-and-data',
         text: [profile.story.data, profile.story.metric, ...settings.options].join(' ') },
+      { titles: [row.name, 'Project guidance'], anchor: 'project-guidance',
+        text: [profile.host.label, profile.host.preference, profile.host.boundary].join(' ') },
       { titles: [row.name, 'Who decides'], anchor: 'who-decides', text: row.balance + ' ' + profile.story.why },
       { titles: [row.name, 'Using it today'], anchor: 'using-it-today', text: f.works + ' ' + f.usage },
       { titles: [row.name, 'What remains'], anchor: 'what-remains', text: f.gap + ' ' + f.test }
@@ -44,6 +46,7 @@ const handbook = [
       { text: 'Overview', link: '/' },
       { text: 'Getting started', link: '/v1/quick-start' },
       { text: 'Architecture', link: '/v1/architecture' },
+      { text: 'Project guidance', link: '/v1/project-guidance' },
       { text: 'Design decisions', link: '/v1/decisions' },
       { text: 'Build order and estimates', link: '/v1/roadmap' },
       { text: 'Factory comparison', link: '/v1/benchmark' }

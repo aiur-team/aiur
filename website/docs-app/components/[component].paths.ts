@@ -57,7 +57,7 @@ function render(entry: Audit['entries'][number], { rows }: Audit['directory']) {
   const evidence = f.evidence.map(ref => '- [' + code(ref) + '](' + source + ref + ')').join('\n')
   const pill = (label: string, value: string) =>
     '<span class="audit-tag" data-state="' + value + '">' + label + ' <b>' + value + '</b></span>'
-  const { story, level, language, contract, peers, ports, entries } = entry.profile
+  const { story, host, level, language, contract, peers, ports, entries } = entry.profile
   const escape = (value: string) => value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
   const attr = (values: string[]) => escape(JSON.stringify(values)).replaceAll("'", '&#39;')
   const line = (label: string, html: string) => '<p class="topic-line"><strong>' + label + '</strong>' + html + '</p>'
@@ -155,6 +155,14 @@ ${line('Proposed options', tokens(settings.options) || 'No persistent settings p
 ${settings.example} [Configuration defaults](/v1/architecture#configuration)
 
 **Data ownership** · ${story.data}
+
+### Project guidance
+
+**${host.label}** · ${escape(host.preference)}
+
+${escape(host.boundary)}
+
+[How to steer one project](/v1/project-guidance) · [Test this boundary](https://github.com/aiur-team/aiur/blob/1874b92167736753919f2ee59cd5448d792f4101/docs/research/2026-12-15-aiur-v1-component-review/implementation/integration/steering/README.md#${s.id.toLowerCase()})
 
 ### Analytics
 

@@ -119,6 +119,9 @@ shared [dictated-input note](dictated-input.md).
 
 ## Default policy: keep the ticket moving
 
+- **Use project guidance for judgment.** Follow a relevant example from the
+  current product's instructions or supplied brief. Keep other products' choices
+  separate. A preference cannot grant permission. Load only what this task needs.
 - **Decide, don't ask.** For a small reversible detail, use the best authorized default
   and note it in the workpad. If input is valuable, [choose whether to wait](../aiur-command/SKILL.md#blocking-is-the-exception)
   before asking. A preference can arrive after delivery.

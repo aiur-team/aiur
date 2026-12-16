@@ -50,7 +50,7 @@ test('each public record has one static page, card, matrix row and search entry'
     expect(html.includes('<title>' + r.name.replaceAll('&', '&amp;') + ' | Aiur Docs')).toBe(true)
     expect(html).not.toMatch(/chatgpt\.com\/c\/|chatgpt\.site|<iframe|My review|aiur-library-1/)
     for (const field of ['using-it-today', 'standalone-v1-proposal', 'proposed-skill', 'integration-graph',
-      'failure-and-recovery', 'what-remains', 'evidence', 'research-priorities']) {
+      'project-guidance', 'failure-and-recovery', 'what-remains', 'evidence', 'research-priorities']) {
       expect(html.includes('id="' + field + '"'), path + '#' + field).toBe(true)
     }
     for (const op of ticket.operations ?? []) {

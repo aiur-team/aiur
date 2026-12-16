@@ -80,6 +80,8 @@ For a single project, start with its existing instructions. At the [improvement 
 
 Show the examples and compare delays with correction time. A pattern can inform a recommendation. Only an explicit choice changes a standing preference. Keep other users and projects separate. This is a proposed workflow. There is no automatic approval threshold or new configuration key.
 
+[Set project guidance or embed Aiur](/v1/project-guidance) with worked examples for two games in the same repository.
+
 ## One ticket on two machines
 
 Open, Active and Done describe progress. **Paused** and **Blocked** describe conditions that can coexist. A ticket can be Active, paused by its owner and blocked on a required design decision. Resuming removes only that pause. It leaves the pending Request in place.

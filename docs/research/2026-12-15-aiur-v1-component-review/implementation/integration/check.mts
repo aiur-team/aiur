@@ -3,7 +3,7 @@ import './skills.mts'
 import './learning/review.mts'
 import './steering/review.mts'
 import {gaps} from './learning/coverage.mts'
-import {features,feedback,hasFeedback} from './acceptance.mts'
+import {features,feedback,hasFeedback,hostExamples} from './acceptance.mts'
 import {join} from 'node:path'
 import {readFileSync, writeFileSync} from 'node:fs'
 import {groups,histories,cases,rows,byTicket,affected,historical,changed,peers,count,repo,evidence,dir} from './model.mts'
@@ -56,8 +56,8 @@ for(const file of histories){
 const ogm=cases.filter(c=>c.file==='ogm')
 const ogmTickets=new Set(ogm.flatMap(c=>[c.direct,...c.indirect]))
 const extra=rows.filter(r=>!r.affected && gaps.has(r.id)).length
-for (const id of feedback.keys()) assert(byTicket.has(id),id)
-const supplemented=rows.filter(r=>r.affected || gaps.has(r.id) || features.has(r.id) || hasFeedback(r.id)).length
+for (const id of [...feedback.keys(),...hostExamples.keys()]) assert(byTicket.has(id),id)
+const supplemented=rows.filter(r=>r.affected || gaps.has(r.id) || features.has(r.id) || hasFeedback(r.id) || hostExamples.has(r.id)).length
 // Check published anchors and issue links without prescribing paragraph order.
 const examples=readFileSync(join(dir,'learning/FEATURES.md'),'utf8').split(/^### /m)
 for (const [id,[anchor]] of features){

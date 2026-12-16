@@ -61,8 +61,8 @@ export const features=new Map([
 ])
 const link=(sha:string)=>repo+'/blob/'+sha+'/docs/research/2026-12-15-aiur-v1-component-review/implementation/integration/learning/'
 
-export const revision='f1fa5daaa8493ca2b5e5dc1344c48a6aa0e1a023'
-const decisionGuide=repo+'/blob/'+revision+'/docs/research/2026-12-15-aiur-v1-component-review/implementation/integration/REQUEST.md'
+const decisionReview='f1fa5daaa8493ca2b5e5dc1344c48a6aa0e1a023'
+const decisionGuide=repo+'/blob/'+decisionReview+'/docs/research/2026-12-15-aiur-v1-component-review/implementation/integration/REQUEST.md'
 export const feedback=new Map([
   ['V1-08-D','Replay a changed Command after merge from two hosts. Reuse one linked correction and keep Done.'],
   ['V1-09-B','Reconstruct only the required hold on another machine. An optional Request never blocks.'],
@@ -80,6 +80,21 @@ export const feedback=new Map([
 ])
 export const hasFeedback=(id:string)=>feedback.has(id)||byTicket.get(id)?.ticket.gates.includes(visualGate)
 
+export const revision='1874b92167736753919f2ee59cd5448d792f4101'
+const map=repo+'/blob/'+revision+'/docs/research/2026-12-15-aiur-v1-component-review/implementation/integration/steering/README.md#'
+export const hostExamples=new Map([
+  ['V1-01-B','Distinguish a suggested guide from one actually supplied on resume. Continue without optional advice.'],
+  ['V1-05-A','Freeze the host rubric before comparing clips. Preserve abstentions and unrated work.'],
+  ['V1-15-C','Expose the revision and wait status in accessible text. A change to a data attribute alone fails.'],
+  ['V1-19-D','Resume after a visitor comment. Keep it separate from project instructions and approval.'],
+  ['V1-21-A','Change a product style note. Keep both projects’ enforced bounds unchanged.'],
+  ['V1-41-D','Upgrade and roll back without rewriting a local product guide.'],
+  ['V1-42-B','Reject cross-game guide matches.'],
+  ['V1-58-D','Partial views stay partial. Two products can reuse a ticket number without sharing selection.'],
+  ['V1-60-A','Preserve drafts on false or unknown send outcomes.'],
+  ['V1-77-C','Compare a game and a newsroom using one artifact. Allow different wording. Refuse an extra write.']
+])
+
 export function reviewed(id:string,original:string){
   let body=beforeLearning(id,original)
   const r=gaps.get(id)
@@ -89,7 +104,9 @@ export function reviewed(id:string,original:string){
   const check=feedback.get(id)
   if(check)body+='\n- [ ] '+check+' [Decision]('+decisionGuide+')'
   if(body.includes(visualGate))body=body.replace(visualGate,visualGate.replace('safe defaults','[safe defaults]('+decisionGuide+')'))
-  if(!r && !change && !hasFeedback(id))return body
+  const host=hostExamples.get(id)
+  if(host)body+='\n- [ ] '+host+' [Boundary]('+map+byTicket.get(id).ticket.component.toLowerCase()+')'
+  if(!r && !change && !hasFeedback(id) && !host)return body
   const compact=body.replace(/\]\(https:\/\/[^)]+\)/g,']()')
   assert(compact.split(/\s+/).length<=350 && compact.length<=3000,id+' length '+compact.length)
   return body
