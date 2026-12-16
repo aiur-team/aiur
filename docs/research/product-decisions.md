@@ -23,6 +23,18 @@ tickets that carry it out.
 
 ## 2026-12-16
 
+### Design for several machines from the first coordinated run
+
+The V1 runner and ticket model must support multiple instances and agents
+working across machines on one repository. A fresh machine must be able to
+determine pauses, blockers and evidence of work after losing the first one.
+Keep the model simple. Review shared surfaces such as the CLI across all
+components. Trace V0 failures to both direct and indirect consumers, including
+dashboard reliability and GitHub budget use, before enabling work.
+See the [coordination tests](2026-12-15-aiur-v1-component-review/implementation/integration/COORDINATION.md)
+and [dashboard tests](2026-12-15-aiur-v1-component-review/implementation/integration/BUDGET.md)
+for BO-01, 02, 03, 07, 09, 45, 48 and 77.
+
 ### Keep each V1 change small and measurable
 
 Use the 78 proposals to guide research and create linked, parallel tickets for a
