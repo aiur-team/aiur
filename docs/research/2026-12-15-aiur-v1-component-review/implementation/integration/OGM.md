@@ -4,7 +4,7 @@
 
 [Current CI and a timed run](OGM-CI.md) · [Core batching](OGM-BATCH.md) · [Work in progress](OGM-FLOW.md) · [Game publication](OGM-GAMES.md) · [Split experiments](BISECT.md)
 
-[Ten regression cases](history/ogm.md) identify one owner per failure class and the downstream fixtures to test. Reuse the same evidence across affected tickets. A producer proves its contract once. A consumer tests its reaction without implementing the producer.
+[December 16 follow-up](OGM-THROUGHPUT.md) updates admission, repair ownership and protected landing. The [regression cases](history/ogm.md) identify one owner per failure class and the downstream fixtures to test. Reuse the same evidence across affected tickets. A producer proves its contract once. A consumer tests its reaction without implementing the producer.
 
 ## What was measured
 
@@ -29,9 +29,9 @@ The failure rows name 243 first web shard failures, 199 second shard failures, 1
 ## Minimal decision sequence
 
 1. **One read.** BO-17 and BO-02 take one scoped observation of main and PRs. Use events to wake the owner plus bounded catch-up. BO-06 keeps the newest applicable completed main verdict. Ignore older late successes. If eligibility is unknown, refresh once under budget. The dashboard consumes the observation without scheduling another read.
-2. **One repair owner.** On a confirmed shared defect, BO-08 finds an existing repair or creates one keyed by base and failure. BO-30 keeps room for the repair within real capacity. Defer work that depends on the failed revision. Preserve unrelated work, feedback and independent games. Do not mass-cancel PRs merely because main was red. A recovery candidate must still pass normal repository protection.
+2. **One repair owner.** BO-08 reuses the repair for the same confirmed failure across successive tips in an unresolved incident. Keep evidence per revision. A verified recovery ends the incident. BO-30 keeps room for the repair within real capacity. Defer work that depends on the failed revision. Preserve unrelated work, feedback and independent games. Do not mass-cancel PRs merely because main was red. A recovery candidate must still pass normal repository protection.
 3. **Refresh the actual candidate.** BO-26 records checkout tip and tested base. BO-10 rejects a result from before the repair even when its PR head is unchanged. Rerunning the same workflow usually retains its original SHA. Obtain a new combined candidate after a base change. BO-34 can use a bounded same-input retry to investigate a flake or infrastructure loss.
-4. **Control intake.** Count existing open PRs, held work and in-flight claims once per logical change. Serialize conflicting writes across tickets, including shared lockfiles. Freeing a worker does not resolve its PR. Rank repair ahead of speculative starts. Keep capacity, provider spend and GitHub allowance separate.
+4. **Control intake.** Count a reservation or its corresponding PR once under the selected population rule. Check overlap with held and draft work even when excluded from the threshold. Serialize conflicting writes across tickets, including shared lockfiles. Freeing a worker does not resolve its PR. Rank repair ahead of speculative starts. Keep capacity, provider spend and GitHub allowance separate.
 5. **Land under one authority.** Prefer the repository’s existing protected integration mechanism. Never race an independent writer against the same target. Pin heads, ordered members, base, resulting tree, policy and CI identity. Split only a proven failure under budget. Preserve the positions of survivors and revalidate them together after any exclusion. An uncertain reply blocks another submission until reconciliation.
 6. **Verify per member.** Require target reachability and matched merge evidence for each member. Wake each dependent once. A merged batch does not prove each promised result exists. For a game, check the publisher’s inputs before landing and verify the released build separately.
 
