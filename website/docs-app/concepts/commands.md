@@ -1,7 +1,6 @@
 # Commands
 
-A Command is a durable question raised by a worker or an Executor. Routing
-decides who is asked first; authority decides who may answer.
+In V0, a Command is a question a worker or Executor records. Routing decides who gets it first. Authority decides who may answer.
 
 ## What the Commands page shows
 
@@ -28,14 +27,12 @@ position, including after the Command is answered. An observed position is marke
 | Defer | Leave the Command for a designated Executor agent to investigate and decide. |
 | Send correction | Append a corrected action without rewriting the original record. |
 
-On writable Command cards and detail pages, open the microphone menu and choose
-**Dictate** to speak a custom response. This selects **Custom response** and
-appends to any text already there. Review and edit the text, then use the existing
-answer button to record it; dictation never submits an answer.
+On writable Command cards and detail pages, choose **Dictate** from the microphone menu.
+Aiur selects **Custom response** and appends your speech to the draft. Review the text
+and press the answer button to submit it. Dictation alone never submits an answer.
 
-Capture stops at the 4,000-character limit and keeps the full transcript for editing. If voice is
-unavailable, you can still type. Structured multi-question forms use their own
-answer fields and do not offer this custom-response microphone.
+Capture stops at 4,000 characters and keeps the transcript for editing. You can always type.
+Structured multi-question forms have separate fields without this microphone.
 
 On an answered Command, **Send correction** offers the same dictation flow for
 the revised response. Dictation selects **Custom response** and appends to your draft.
@@ -48,7 +45,7 @@ A structured agent question with `blocking: false` stays visible while the worke
 
 For a routine choice within scope, the agent can decide without raising a Command. If feedback matters but correction is cheap, describe the provisional choice. An Executor asking through `aiur command request` must pass `--non-blocking` for that behavior.
 
-For a different answer to a recorded optional default, Aiur checks whether the change already merged. With verified merge evidence it can route a corrective ticket. The first answer to a provisional choice is an ordinary answer. Use [an override](#overriding-an-answer) to replace a previous answer.
+Idle workers wake when you answer. If you choose a different outcome from the recorded default, Aiur can route a corrective ticket once it verifies the merge. Answer a provisional choice normally. Use [an override](#overriding-an-answer) to replace a previous answer.
 
 Open blocking Commands count toward `waiting_for_human`. Expired unanswered blockers stay visible and answerable, and stop gating dispatch. A matching re-raise moots the stale record before opening its replacement. The Executor can moot or dismiss a blocker when its ticket closes or its question becomes moot.
 
