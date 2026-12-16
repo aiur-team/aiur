@@ -37,6 +37,20 @@ The planner returned stable IDs within a UTC window and on repeated delivery. An
 
 In a disposable copy, replacing the planner’s event ID with a constant failed the distinct-ID assertion. Separately removing the workflow’s changed-output rejection failed the expected-exception assertion. Both probes passed after restoring the copied files.
 
+## Which revision did the user see?
+
+**BO-15 · 16 December 2026.** The [offline probe](request-widget.mts) runs against the V0 renderer. From the repository root, run `node docs/research/2026-12-15-aiur-v1-component-review/audit/request-widget.mts`. Use Node 24. No provider or host is needed.
+
+For each pending [shared fixture](../../../../packages/aiur-commands/test/fixtures/command-states.json) the probe sets an answerable state. It renders twice with the same ID, choices, prompt and action. Only the version changes. The three pairs cover option selection, free response and media. All three produced byte-identical HTML. Changing the prompt, removing the action and changing the ID produced the expected differences in all nine controls.
+
+The [form](../../../../packages/aiur-commands/src/render.mjs#L352-L365) identifies the decision. The [example](../../../../packages/aiur-commands/examples/host.mjs#L105-L126) serves a list and has no answer handler. The [host API](../../../../src/lib/aiur/commands/host_api.ex#L333-L362) requires a positive expected version and a nonempty retry key. The form alone cannot recover the version the user saw. This is a host responsibility under the existing contract. The result says nothing about how a running dashboard retains its data.
+
+For the proposed Request Widget, keep the revision with each displayed snapshot. Bind the Command and its retry key to that snapshot when the user commits. Reusing the newest version on submit would bind a choice to a question the user might never have seen. Reuse the display code if a real host can pass the following test.
+
+1. Show a Request in two clients. Advance the revision in one client while keeping the visible question and choices identical. The first client's Command must encounter a conflict. It must not silently advance to the new revision.
+2. Refresh and submit a Command on the current revision. Drop the acknowledgement. Resolve it from the other client with the same operation identity and scope. Verify one recorded decision and check downstream execution separately.
+3. If a native host already preserves the snapshot and proves both cases, keep that binding. Extract a shared client helper only after another host demonstrates a repeated need.
+
 ## Distribution checks
 
 BO-04 used a clean copy of the source package. The following steps can contact npm. The 176 tests and the packed TypeScript consumer passed.

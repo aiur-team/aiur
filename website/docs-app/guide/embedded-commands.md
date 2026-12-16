@@ -99,6 +99,10 @@ Omit `option_id` for a response given entirely in free text. The worker receives
 both fields when the user selects an option and adds text. Send `replace: true`
 to replace an answer that already exists.
 
+The example host demonstrates rendering. To accept answers, implement the host handler and retain the version from the displayed projection. Two versions can render identical HTML. Create one key for a submission and reuse it with the same payload after a lost reply.
+
+If the version is stale, refresh the Command and ask the user to review it again. Substituting the newest version during submission could apply the answer to a revision the user never saw.
+
 Answers go through
 Aiur's canonical human-answer path, so optimistic version checks, idempotency,
 replacement precedence, and audit attribution all behave exactly as they do on

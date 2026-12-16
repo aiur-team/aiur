@@ -21,12 +21,13 @@ Each finding records current scope, independent readiness, delivery channel, cur
 
 Preserve the original worksheet. The [offline benchmark kit](../benchmark/) adds two assignments and a scorer. No participant trials or runtime changes accompanied this audit. The conversation reconstruction in [CONTEXT.md](../CONTEXT.md) is incomplete by definition. Only public, attributable decisions belong here.
 
-## Two failure experiments
+## Three offline experiments
 
 - [Runner recovery](run-recovery.md) kills a synthetic caller. Three scenarios recover exit zero. Only the attempt with the promised bytes verifies.
 - [Ownership and publication](lease-race.md) separates the winning claim from the right to publish. An unprotected destination accepted the stale worker. The local transaction rejected it and reconciled a lost success response.
+- [Request Widget](verification-01-19.md#which-revision-did-the-user-see) rendered the same HTML after a version change. Retain the viewed revision separately from the display.
 
-Both fixtures run offline with Node 24 on Linux. They specify counterexamples for a real provider trial. No live provider or distributed delivery result follows from them.
+All three fixtures run offline with Node 24 on Linux. They specify counterexamples for a real provider trial. No live provider or distributed delivery result follows from them.
 
 ## Verify the cited revision
 
