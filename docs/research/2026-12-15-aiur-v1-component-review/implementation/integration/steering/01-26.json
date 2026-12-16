@@ -1,0 +1,236 @@
+[
+  {
+    "id": "BO-01",
+    "mode": "carry",
+    "preference": "Offer a HUD guide to the design turn. Keep unrelated roles free of its text.",
+    "boundary": "The host supplies the brief and selected references. Aiur records what the session actually received against its attempt.",
+    "proof": "On a remote worker, omit the optional guide and continue. Omit a required role and start zero turns.",
+    "ticket": "V1-01-B",
+    "evidence": "src/test/aiur/agent_runner/skill_gate_test.exs#L59-L71"
+  },
+  {
+    "id": "BO-02",
+    "mode": "invariant",
+    "preference": "A preference for instant previews cannot turn cached status into permission to ship.",
+    "boundary": "The host identifies the repository, reader and purpose. Aiur isolates visibility, shares eligible reads and reports budget use.",
+    "proof": "Two identical views share one read. A second account gets its own result. A landing decision requires a fresh read.",
+    "ticket": "V1-02-B",
+    "evidence": "packages/gh-access/test/standalone_test.py#L102-L150"
+  },
+  {
+    "id": "BO-03",
+    "mode": "invariant",
+    "preference": "A favored editor or model has no priority over a live claim.",
+    "boundary": "The host maps a product task to a stable repository and work key. Aiur grants one writer and identifies its generation.",
+    "proof": "Race the editor and CLI on the same task. Changing the display title or project guidance cannot produce a second owner.",
+    "ticket": "V1-03-A",
+    "evidence": "src/test/aiur/ownership/external_claims_test.exs#L14-L25"
+  },
+  {
+    "id": "BO-04",
+    "mode": "invariant",
+    "preference": "Avoid adding game genres, style labels or review habits to shared operation types.",
+    "boundary": "The host maps its vocabulary to the owner's declared inputs. Aiur validates versions and examples without loading the host.",
+    "proof": "Read the same result in a game editor and an offline tool with no game types. Both refuse an unsupported major version.",
+    "ticket": "V1-04-D",
+    "evidence": "packages/aiur-contracts/src/command-dismiss.ts#L6-L25"
+  },
+  {
+    "id": "BO-05",
+    "mode": "advise",
+    "preference": "For a menu redesign, the owner may value legibility during play more than visual novelty.",
+    "boundary": "The host defines the judgment rubric and supplies ratings. Aiur freezes the comparison and retains failed or unrated assignments.",
+    "proof": "Change the legibility rubric after seeing a result. Require a new study digest. An unrated output stays unverified.",
+    "ticket": "V1-05-A",
+    "evidence": "src/test/aiur/experiments/optimistic_start_fixture_test.exs#L29-L55"
+  },
+  {
+    "id": "BO-06",
+    "mode": "invariant",
+    "preference": "A studio's tolerance for broken nightly builds cannot change the observed branch verdict.",
+    "boundary": "The host names a branch and its effective rules. Aiur evaluates required evidence for the exact tip and reports missing inputs.",
+    "proof": "Keep a green historical build visible. Show a pending check on the new tip even if the editor prefers its last green preview.",
+    "ticket": "V1-06-A",
+    "evidence": "src/test/aiur/main_watch/state_test.exs#L45-L52"
+  },
+  {
+    "id": "BO-07",
+    "mode": "invariant",
+    "preference": "Map labels like “playable” or “approved” explicitly before they affect tracked state.",
+    "boundary": "The host supplies the provider, project and field mapping. Aiur preserves native identity, revision, reason and supported writes.",
+    "proof": "Read item 7 in two projects with different labels. Keep separate references and return unmapped for an unknown state.",
+    "ticket": "V1-07-A",
+    "evidence": "packages/elixir/backends/examples/local_host/test/backend_consumer_test.exs#L27-L55"
+  },
+  {
+    "id": "BO-08",
+    "mode": "advise",
+    "preference": "Use the project's glossary to recognize “resume play” and “restore save” as possible descriptions of the same outcome.",
+    "boundary": "The host supplies the goal, examples and search scope. Aiur checks current candidate evidence and preserves unmet requirements.",
+    "proof": "Find an existing autosave fix under a different name. Propose extending it for restore coverage and keep export work separate.",
+    "ticket": "V1-08-A",
+    "evidence": "src/lib/aiur/github/ticket_intake.ex#L93-L117"
+  },
+  {
+    "id": "BO-09",
+    "mode": "invariant",
+    "preference": "Frequent requests for previews do not establish a project-wide hold.",
+    "boundary": "The host supplies scoped holds and required decisions. Aiur derives readiness from shared facts, independently of an agent's memory.",
+    "proof": "Rebuild on a second machine with no preference text. Optional feedback leaves work eligible. A required hold still applies.",
+    "ticket": "V1-09-B",
+    "evidence": "src/test/aiur/orchestrator/nonblocking_question_test.exs#L23-L65"
+  },
+  {
+    "id": "BO-10",
+    "mode": "invariant",
+    "preference": "A reviewer can prefer a short gameplay clip. Only an explicit evidence requirement makes its absence a failure.",
+    "boundary": "The host supplies the artifact, reviewer result and required evidence kinds. Aiur checks producer, scope and revision.",
+    "proof": "Reuse an approved clip from the previous head. Mark it stale and keep current test results separate from creative approval.",
+    "ticket": "V1-10-A",
+    "evidence": "src/lib/aiur/agent_runner/required_evidence.ex#L38-L61"
+  },
+  {
+    "id": "BO-11",
+    "mode": "invariant",
+    "preference": "A request to ship faster cannot skip the protected queue or extend approval to a different head.",
+    "boundary": "The host submits a reviewed head, target and proof references. Aiur checks admission and distinguishes queue entry from landing.",
+    "proof": "Replace reviewed head A with B before submission. Even an urgent release instruction yields zero admissions for B.",
+    "ticket": "V1-11-A",
+    "evidence": "src/lib/aiur/pr_merge/queue.ex#L5-L26"
+  },
+  {
+    "id": "BO-12",
+    "mode": "advise",
+    "preference": "A maintainer may prefer reusing an existing animation helper when two implementations look similar.",
+    "boundary": "The host supplies package boundaries and examples for review. Aiur separates likely duplication from proven ownership or import violations.",
+    "proof": "Mark similar helpers for discussion. Changing the style guide cannot remove a forbidden import or turn similarity into a failure.",
+    "ticket": "V1-12-D",
+    "evidence": "scripts/check-components.py#L234-L262"
+  },
+  {
+    "id": "BO-13",
+    "mode": "invariant",
+    "preference": "A convenient local art tool is never implicitly allowed by its mention in a guide.",
+    "boundary": "The host selects a workspace and approved execution profile. Aiur verifies the actual worker's isolation and resource bounds.",
+    "proof": "A remote host with only per-command limits cannot run work requiring a whole-worker cap, even for a trusted project.",
+    "ticket": "V1-13-A",
+    "evidence": "src/lib/aiur/open_ai_compat/command_runner.ex#L25-L47"
+  },
+  {
+    "id": "BO-14",
+    "mode": "advise",
+    "preference": "Ask reviewers to examine motion comfort in an action game or keyboard access in a storefront.",
+    "boundary": "The host supplies review priorities and authorized policy separately. Aiur evaluates the submitted findings, threshold and reviewer authority.",
+    "proof": "Keep a high-risk finding open despite a preference for fast review. A different checklist cannot dismiss it or lower the threshold.",
+    "ticket": "V1-14-B",
+    "evidence": "src/priv/workflow_engine/review_policy.mts#L118-L130"
+  },
+  {
+    "id": "BO-15",
+    "mode": "advise",
+    "preference": "A creator may welcome early character sketches and prefer to see menu spacing only after delivery.",
+    "boundary": "The host presents alternatives and the provisional choice. Aiur records the required effect, if any, and checks responder and revision.",
+    "proof": "Show a menu preview without a Command. Keep work moving. Opening or annotating a preview cannot approve a reserved art change.",
+    "ticket": "V1-15-C",
+    "evidence": "src/lib/aiur/commands/host_api.ex#L197-L211"
+  },
+  {
+    "id": "BO-16",
+    "mode": "carry",
+    "preference": "A project can announce an approved guide revision by reference without publishing private comments.",
+    "boundary": "The host chooses a scoped topic and resolves access to the guide. Aiur transports the reference and tracks delivery within that stream.",
+    "proof": "Publish a revision for project A. Project B receives nothing. Replaying the announcement cannot install guidance.",
+    "ticket": "V1-16-A",
+    "evidence": "packages/elixir/backends/examples/local_host/test/backend_consumer_test.exs#L131-L152"
+  },
+  {
+    "id": "BO-17",
+    "mode": "observe",
+    "preference": "A review edit is evidence of feedback. Its wording cannot silently change the project's review practice.",
+    "boundary": "The host selects the repository and authorized scope. Aiur reconciles comments and review revisions across event and polling sources.",
+    "proof": "Send one critique by webhook and poll, then edit it. Preserve two revisions of one source without counting two reviewers.",
+    "ticket": "V1-17-C",
+    "evidence": "src/test/aiur/events/github_webhook_equivalence_test.exs#L34-L76"
+  },
+  {
+    "id": "BO-18",
+    "mode": "invariant",
+    "preference": "Repeated requests for more previews do not enable a scheduled job.",
+    "boundary": "The host explicitly enables a scoped rule and action. Aiur matches the occurrence and supplies a stable operation key.",
+    "proof": "Replay an event with its rule disabled. Expect no task. Once enabled, a matching timer and event produce one action.",
+    "ticket": "V1-18-C",
+    "evidence": "src/priv/agent_triggers/plan.mts#L11-L33"
+  },
+  {
+    "id": "BO-19",
+    "mode": "carry",
+    "preference": "Supply a blue palette reference for the mock step. A later visitor suggestion remains attributed feedback.",
+    "boundary": "The host defines its stages and relevant guidance. Aiur pins the workflow, verifies current artifacts and enforces required reviews.",
+    "proof": "Resume a prototype after a visitor comments. The note neither rewrites project guidance nor releases a required review.",
+    "ticket": "V1-19-D",
+    "evidence": "src/test/aiur/workflow_engine_ladder_test.exs#L64-L87"
+  },
+  {
+    "id": "BO-20",
+    "mode": "advise",
+    "preference": "An owner may prefer a quiet in-editor note over waking a collaborator for routine art feedback.",
+    "boundary": "The host specifies the audience, permitted channels and required effect. Aiur checks which available route can actually deliver it.",
+    "proof": "A send-only session handles the note. An unattended action that also needs to wake the collaborator reports the missing capability.",
+    "ticket": "V1-20-A",
+    "evidence": "src/test/aiur/listener/receipt_test.exs#L18-L38"
+  },
+  {
+    "id": "BO-21",
+    "mode": "carry",
+    "preference": "Keep a confirmed instruction about illustration style separate from typed controls such as a concurrency cap.",
+    "boundary": "The host supplies scoped guidance by reference alongside explicit options. Aiur explains option sources and bounds without interpreting prose.",
+    "proof": "Replace one project's style note. Its advice changes. Both projects keep their previous effective limits.",
+    "ticket": "V1-21-A",
+    "evidence": "src/lib/aiur/config/provenance.ex#L45-L63"
+  },
+  {
+    "id": "BO-22",
+    "mode": "observe",
+    "preference": "A longer art guide may add tokens. Measure the cost without storing the guide or assigning a quality score.",
+    "boundary": "The host links an authorized attempt to a comparison. Aiur accounts for measured usage, cached input and incomplete observations.",
+    "proof": "Replay a guided attempt after restart. Count its usage once even after the advice changes. Compare the unguided attempt separately.",
+    "ticket": "V1-22-B",
+    "evidence": "src/test/aiur/usage_ledger/store_test.exs#L57-L85"
+  },
+  {
+    "id": "BO-23",
+    "mode": "invariant",
+    "preference": "The wish to finish another prototype cannot turn absent meter readings into spare capacity.",
+    "boundary": "The host requests an authorized account view. Aiur reports each applicable window, freshness and uncertainty.",
+    "proof": "Remove a required short-window reading. A weekly surplus and an urgent product note still yield unknown capacity.",
+    "ticket": "V1-23-A",
+    "evidence": "src/test/aiur/provider_meter_projection_test.exs#L28-L47"
+  },
+  {
+    "id": "BO-24",
+    "mode": "invariant",
+    "preference": "A studio may favor a particular model for mockups. Only an explicit pin restricts the choice to that model.",
+    "boundary": "The host supplies candidate routes, effort floor and any pin. Aiur checks capabilities and ranks eligible routes again on retry.",
+    "proof": "Pin a model below the required effort. Even a strongly worded style guide cannot authorize that launch or an unapproved substitute.",
+    "ticket": "V1-24-A",
+    "evidence": "src/lib/aiur/coding_agent/smart_dispatch.ex#L34-L54"
+  },
+  {
+    "id": "BO-25",
+    "mode": "invariant",
+    "preference": "Enthusiasm for more visual variants is never permission to spend beyond a cap.",
+    "boundary": "The host submits a bounded cost request against a named allowance. Aiur reserves the amount before launch and reconciles actual usage.",
+    "proof": "Race a game preview and a web build for the final shared unit. One gets a reservation even if both briefs say to prioritize speed.",
+    "ticket": "V1-25-B",
+    "evidence": "src/lib/aiur/capacity/ledger.ex#L73-L101"
+  },
+  {
+    "id": "BO-26",
+    "mode": "invariant",
+    "preference": "Familiar art notes do not identify the requested checkout or revision.",
+    "boundary": "The host identifies a borrowed checkout and expected revision. Aiur verifies its identity before setup and retains no right to remove it.",
+    "proof": "Point at the wrong commit with identical guide text. Reject setup, leave local files untouched and never clean the borrowed checkout.",
+    "ticket": "V1-26-A",
+    "evidence": "src/lib/aiur/workspace/checkout.ex#L53-L65"
+  }
+]

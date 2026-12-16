@@ -1,0 +1,236 @@
+[
+  {
+    "id": "BO-53",
+    "mode": "invariant",
+    "preference": "A preference for low cost cannot expose account tools.",
+    "boundary": "The host selects reads and supplies identity. Aiur checks the current binding before each call.",
+    "proof": "Revoke a listed usage read while queued. Both transports must refuse it and leave the other read usable.",
+    "ticket": "V1-53-D",
+    "evidence": "src/lib/aiur/agent_tools/mcp.ex#L25-L44"
+  },
+  {
+    "id": "BO-54",
+    "mode": "carry",
+    "preference": "A team can point new contributors to its existing art brief.",
+    "boundary": "The project supplies the selected guidance and root. Aiur previews only the requested changes, preserving local edits.",
+    "proof": "Choose guidance alone in project A with global defaults from B. No tracker, package install or change in B.",
+    "ticket": "V1-54-B",
+    "evidence": "src/lib/aiur/init.ex#L64-L76"
+  },
+  {
+    "id": "BO-55",
+    "mode": "advise",
+    "preference": "A studio may prioritize a playable example over a written comparison.",
+    "boundary": "The host names the decision and audience. The agent chooses relevant evidence and records assumptions and disproof in one linked note.",
+    "proof": "Show a fork button without a successful copy. Report copying as unverified even if the studio prefers that design.",
+    "ticket": "V1-55-A",
+    "evidence": ".claude/skills/aiur-run/SKILL.md#L369-L381"
+  },
+  {
+    "id": "BO-56",
+    "mode": "invariant",
+    "preference": "Team taste and personal feedback stay outside public documentation.",
+    "boundary": "The host offers reviewed public examples. Aiur joins them to release evidence and publishes the same claims in pages and search.",
+    "proof": "Add a private preference beside one public example. Check the page, search and agent index for zero occurrences.",
+    "ticket": "V1-56-A",
+    "evidence": "website/docs-app/.vitepress/config.ts#L79-L90"
+  },
+  {
+    "id": "BO-57",
+    "mode": "invariant",
+    "preference": "A preference for fast previews cannot widen release exposure.",
+    "boundary": "The host specifies permitted targets and a functional probe. Aiur verifies the serving build and traffic against that scope.",
+    "proof": "A successful game preview approved only for B also reaches A. Hold the release even if the project favors speed.",
+    "ticket": "V1-57-A",
+    "evidence": "packaging/npm/aiur-cli/test/release-keeper-policy.test.mjs#L8-L23"
+  },
+  {
+    "id": "BO-58",
+    "mode": "carry",
+    "preference": "An editor can show scene thumbnails while a newsroom uses section labels.",
+    "boundary": "The host supplies authorized rows and presentation. Aiur keeps ticket identity, ordering, focus and selection across views.",
+    "proof": "Mount two products with ticket 7. Restore one selection after a view switch and route its activation only to that product.",
+    "ticket": "V1-58-D",
+    "evidence": "packages/aiur-build-activity/src/index.mts#L18-L50"
+  },
+  {
+    "id": "BO-59",
+    "mode": "carry",
+    "preference": "Show a link to the approved design beside a ticket when the host permits it.",
+    "boundary": "The host supplies scoped reads and actions. Aiur binds evidence and revision to the current selection.",
+    "proof": "Switch from A to B with the same number. Deliver A’s old review last and show only B’s context.",
+    "ticket": "V1-59-B",
+    "evidence": "packages/aiur-ticket-detail/src/controller.mjs#L36-L54"
+  },
+  {
+    "id": "BO-60",
+    "mode": "carry",
+    "preference": "A chat suggestion is draft text until explicitly adopted.",
+    "boundary": "The host reports send outcomes. Aiur keeps the draft until acceptance and separates chat from the Request control.",
+    "proof": "Resolve a send as false, then replay with an unknown receipt. Preserve the suggestion both times. Chat never answers a Request.",
+    "ticket": "V1-60-A",
+    "evidence": "packages/aiur-conversation/src/composer-controller.mjs#L146-L167"
+  },
+  {
+    "id": "BO-61",
+    "mode": "observe",
+    "preference": "A desire to interrupt less cannot justify omitting unanswered or unfinished work.",
+    "boundary": "The host supplies the frozen trial and outcomes. Aiur reports uncertainty and limitations without choosing the next preference.",
+    "proof": "Compare completed work alone with the full sample. Keep an inconclusive result when unfinished work erases the apparent gain.",
+    "ticket": "V1-61-C",
+    "evidence": "analytics/tests/test_stats_analyze_censoring.py#L33-L47"
+  },
+  {
+    "id": "BO-62",
+    "mode": "advise",
+    "preference": "Repeated palette corrections may justify showing color options earlier.",
+    "boundary": "The host supplies scoped feedback and current guidance. Optimize suggests a reversible change or abstains. The owner decides.",
+    "proof": "Replay one bulk approval and unrelated corrections. Count one interaction, keep projects separate and write nothing automatically.",
+    "ticket": "V1-62-A",
+    "evidence": "src/test/aiur/optimizer_test.exs#L56-L78"
+  },
+  {
+    "id": "BO-63",
+    "mode": "carry",
+    "preference": "An approved mood board can guide an artist without being copied into every prompt.",
+    "boundary": "The host identifies the permitted artifact and revision. Aiur verifies the handoff. The design agent interprets the contents.",
+    "proof": "Pin the brief to revision 7. Refuse revision 8 even with identical bytes and reject a truncated export.",
+    "ticket": "V1-63-B",
+    "evidence": ".claude/skills/design-import/SKILL.md#L14-L28"
+  },
+  {
+    "id": "BO-64",
+    "mode": "invariant",
+    "preference": "Taste can motivate a screenshot but cannot define an executable action.",
+    "boundary": "The project owns the capture recipe and input schema. Aiur validates declared inputs, grants and the build reference.",
+    "proof": "Submit a valid viewport and an extra instruction from the brief. Refuse the extra field before any job starts.",
+    "ticket": "V1-64-A",
+    "evidence": "src/lib/aiur/gateway/grants.ex#L13-L27"
+  },
+  {
+    "id": "BO-65",
+    "mode": "invariant",
+    "preference": "A favorite shell layout cannot identify the intended checkout.",
+    "boundary": "The host names the worktree and profile. Aiur checks the canonical target before attaching to the native session.",
+    "proof": "Give two projects the same display name. Opening the second must never enter the first project’s shell.",
+    "ticket": "V1-65-A",
+    "evidence": "packaging/npm/aiur-cli/libexec/engine/run.sh#L70-L99"
+  },
+  {
+    "id": "BO-66",
+    "mode": "invariant",
+    "preference": "Often approving artwork does not opt a user into alerts or override quiet hours.",
+    "boundary": "The host supplies explicit device subscriptions and timing rules. Aiur previews interruption eligibility independently of whether work waits.",
+    "proof": "Mute one phone and leave the desktop subscribed. Only the desktop receives the alert. Agent scheduling stays unchanged.",
+    "ticket": "V1-66-C",
+    "evidence": "packages/aiur-push-relay/lib/aiur_push_relay/router.ex#L44-L54"
+  },
+  {
+    "id": "BO-67",
+    "mode": "advise",
+    "preference": "A game editor can describe a read as listing scenes. A publisher may prefer the term sections.",
+    "boundary": "The host selects an existing operation and owns its schema. The skill advises on names and examples and preserves owner checks.",
+    "proof": "Bind one selected read in an editor without Aiur. Match the direct result while leaving the adjacent delete action unavailable.",
+    "ticket": "V1-67-C",
+    "evidence": "src/lib/aiur/agent_tools/dispatch.ex#L19-L36"
+  },
+  {
+    "id": "BO-68",
+    "mode": "invariant",
+    "preference": "Frequent collaboration cannot grant a device access to another project.",
+    "boundary": "The host provides current project grants. Aiur tracks the device binding and checks revocation on reconnect.",
+    "proof": "Reconnect a paired phone after removing its last project grant. The project list stays empty even if the user recently approved work.",
+    "ticket": "V1-68-D",
+    "evidence": "src/lib/aiur/machine/store_records.ex#L40-L68"
+  },
+  {
+    "id": "BO-69",
+    "mode": "invariant",
+    "preference": "Provider acceptance supplies no evidence of a user’s preference.",
+    "boundary": "The sender supplies a scoped handle and submission key. Aiur separates relay admission from provider status. The client owns display evidence.",
+    "proof": "Admit a notification then lose the provider reply. Report unknown delivery and record no human response.",
+    "ticket": "V1-69-A",
+    "evidence": "packages/aiur-push-relay/lib/aiur_push_relay/send.ex#L13-L42"
+  },
+  {
+    "id": "BO-70",
+    "mode": "carry",
+    "preference": "Restore a pending review in the right project without carrying a previous user’s choice.",
+    "boundary": "The host provides the signed-in user and project link. Beyond today’s phone scaffold, Aiur would check the Request revision and recover its receipt.",
+    "proof": "Answer once, lose the reply and reopen as a different user. Hide the first receipt and send no second Command.",
+    "ticket": "V1-70-B",
+    "evidence": "packages/aiur-mobile/src/App.tsx#L1-L13"
+  },
+  {
+    "id": "BO-71",
+    "mode": "carry",
+    "preference": "Keep creative briefs off a locked watch even if detailed previews are preferred elsewhere.",
+    "boundary": "The host supplies an opaque notice reference. Aiur would offer a generic handoff to the original phone review only when safe.",
+    "proof": "Mirror an art review on a locked device. Show no project text. Local dismissal leaves the Request open.",
+    "ticket": "V1-71-A",
+    "evidence": "packages/aiur-push-relay/test/relay_test.exs#L144-L168"
+  },
+  {
+    "id": "BO-72",
+    "mode": "carry",
+    "preference": "Dictating a preference produces editable text. A partial phrase cannot settle a choice.",
+    "boundary": "The host supplies recognition events. Aiur separates previews from committed segments and leaves submission to the composer.",
+    "proof": "Correct a dictated project name, then receive a late preview. Preserve the correction and submit nothing.",
+    "ticket": "V1-72-C",
+    "evidence": "packages/elixir/voice_transcribe/lib/voice_transcribe/scribe.ex#L63-L71"
+  },
+  {
+    "id": "BO-73",
+    "mode": "invariant",
+    "preference": "The host chooses the narrative style before playback. Synthesis must preserve the supplied words.",
+    "boundary": "The app supplies text, voice and output limits. Aiur enforces the byte and time budgets independently of the script.",
+    "proof": "Give both narrators a 12-byte cap. After the first 8-byte chunk, refuse a second 8-byte chunk from either voice.",
+    "ticket": "V1-73-A",
+    "evidence": "packages/elixir/voice_elevenlabs/lib/aiur/eleven_labs/tts.ex#L72-L96"
+  },
+  {
+    "id": "BO-74",
+    "mode": "invariant",
+    "preference": "A favorite narrator cannot silently switch provider accounts.",
+    "boundary": "The host selects an authorized account, model and purpose. Aiur binds the stream to that selection and translates provider events.",
+    "proof": "Change the default voice account mid-session. Keep the original binding until revoked and never replay the stream on the new account.",
+    "ticket": "V1-74-D",
+    "evidence": "packages/elixir/voice_elevenlabs/lib/aiur/eleven_labs.ex#L9-L28"
+  },
+  {
+    "id": "BO-75",
+    "mode": "carry",
+    "preference": "A spoken correction applies to the draft the user actually confirmed.",
+    "boundary": "The host supplies the target and verified gesture. Aiur checks the current turn and draft version before submitting to the decision owner.",
+    "proof": "Interrupt an art note, change the target and confirm the stale draft. Submit nothing until the user confirms the new draft once.",
+    "ticket": "V1-75-A",
+    "evidence": "packages/elixir/voice_converse/test/voice_converse/confirm_test.exs#L17-L58"
+  },
+  {
+    "id": "BO-76",
+    "mode": "invariant",
+    "preference": "A favorite shortcut is a presentation choice. It grants no authority over the selected project.",
+    "boundary": "The host maps buttons to operations. Aiur checks the displayed binding and connection generation. The operation owner checks permission.",
+    "proof": "Press on A, reconnect to B and release. Neither project receives a write even if the shortcut looks identical.",
+    "ticket": "V1-76-B",
+    "evidence": "packages/streamdeck/src/instance-switcher.ts#L32-L50"
+  },
+  {
+    "id": "BO-77",
+    "mode": "observe",
+    "preference": "Different hosts may prefer different outcomes. Compare the guarantees both promised.",
+    "boundary": "The host supplies scenarios and domain assertions. Aiur compares effects and reports missing evidence for the same package across hosts.",
+    "proof": "Run game and newsroom fixtures against one package. Allow different labels. Fail on an extra write and leave live adoption unverified.",
+    "ticket": "V1-77-C",
+    "evidence": "src/test/aiur/commands/component_contract_parity_test.exs#L28-L50"
+  },
+  {
+    "id": "BO-78",
+    "mode": "advise",
+    "preference": "Use a project’s preference for early character previews when choosing what to show next.",
+    "boundary": "The app supplies goals, current guidance and explicit delegation. The optional Executor advises within scope. The Request service verifies any Command.",
+    "proof": "Switch projects after a bulk approval. Keep a human-only decision with its owner while safe work continues without an Executor.",
+    "ticket": "V1-78-B",
+    "evidence": ".claude/skills/aiur-run/references/command-decisions.md#L43-L58"
+  }
+]
