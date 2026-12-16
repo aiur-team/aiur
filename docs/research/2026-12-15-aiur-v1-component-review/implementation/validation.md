@@ -2,7 +2,7 @@
 
 [Review offline](review.html) · [Graph](graph.json) · [Method and gates](decisions.md) · [Back to the directory](README.md)
 
-**Frozen planning snapshot.** 285 distinct outcomes, 383 prerequisite edges, 14 product features and 9 lanes. 0 tracker mappings in this snapshot. Refer to GitHub for current facts. No execution approval or queue rank.
+**Frozen planning snapshot.** 285 distinct outcomes, 383 prerequisite edges, 14 product features and 9 lanes. 285 tracker mappings in this snapshot. Refer to GitHub for current facts. No execution approval or queue rank.
 
 ## Structural waves
 
