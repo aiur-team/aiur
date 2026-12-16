@@ -16,17 +16,19 @@ Start with the assigned issue. Use one test in its own scope and fake the missin
 
 7. [Bisect a failing batch](BISECT.md) only with exact membership, a healthy base and a reproducible failure. Keep the native queue in charge. Recheck the remaining changes together. Run `node batch-check.mts` for the synthetic controls.
 
+8. [Turn measured delays into one decision](OPTIMIZE.md). Analytics supplies a frozen digest. The checkpoint and Optimize consult the same component skill. Compare a setting or a missing capability before asking the user. Run `node optimize-study.mts` to reproduce a case where no Request is warranted.
+
 ## What changed
 
-All 285 packets across 78 components received a peer review. **119** need an additional assertion. **201** have a direct or indirect historical case. The groups overlap. Their union is **222** issues across 77 components. The other 63 keep the original acceptance and have a documented boundary check. No empty case list is proof that a component is risk-free.
+All 285 packets across 78 components received a peer review. **124** need an additional assertion. **201** have a direct or indirect historical case. The groups overlap. Their union is **222** issues across 77 components. The other 63 keep the original acceptance and have a documented boundary check. No empty case list is proof that a component is risk-free.
 
 | Review | Tickets | Added checks | With historical cases | Either |
 | --- | ---: | ---: | ---: | ---: |
 | [BO-01-13](reviews/01-13.md) | 51 | 25 | 42 | 43 |
-| [BO-14-26](reviews/14-26.md) | 47 | 20 | 29 | 34 |
-| [BO-27-39](reviews/27-39.md) | 51 | 21 | 46 | 47 |
-| [BO-40-52](reviews/40-52.md) | 51 | 21 | 35 | 38 |
-| [BO-53-65](reviews/53-65.md) | 43 | 16 | 26 | 32 |
+| [BO-14-26](reviews/14-26.md) | 47 | 21 | 29 | 34 |
+| [BO-27-39](reviews/27-39.md) | 51 | 22 | 46 | 47 |
+| [BO-40-52](reviews/40-52.md) | 51 | 22 | 35 | 38 |
+| [BO-53-65](reviews/53-65.md) | 43 | 18 | 26 | 32 |
 | [BO-66-78](reviews/66-78.md) | 42 | 16 | 23 | 28 |
 
 ## Historical evidence

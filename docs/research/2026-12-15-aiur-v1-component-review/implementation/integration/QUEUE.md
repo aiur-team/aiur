@@ -28,6 +28,8 @@ For three eligible heads A, B and C targeting the same branch, GitHub can test *
 
 ## What Aiur could add without owning the queue
 
+Use the [Analytics and Optimize handoff](OPTIMIZE.md) for recurring delays. The [October recount](OPTIMIZE.md#when-optimize-must-stay-quiet) shows why the agent must check timestamps and exposure before opening a Request.
+
 The [V0 incident log](../../../2026-12-03-aiur-retrospective/04-merge-queue-and-ci.md#L11-L45) records three distinct failures. Eleven concurrent rebases flooded runners. Manual dequeues cancelled 15 group runs. A queue head waited about four hours with no group runs. Starting more jobs in all three cases would risk repeating the first two failures.
 
 ### First experiment · Explain the wait

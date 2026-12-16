@@ -98,6 +98,8 @@ ${a.code}
 ${rules.map(r => '**' + r.question + '** ' + r.rule).join('\n\n')}
 
 [Permission and ownership rules](/v1/architecture#ownership)
+${['BO-11', 'BO-15', 'BO-19', 'BO-33', 'BO-34', 'BO-42', 'BO-62'].includes(s.id)
+    ? '\n[Worked example · From Analytics to a Request](/v1/architecture#from-analytics-to-a-request)\n' : ''}
 
 ### Failure and recovery
 

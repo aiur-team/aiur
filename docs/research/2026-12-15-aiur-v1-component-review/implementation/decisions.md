@@ -18,7 +18,7 @@ The graph budgets investigation and independent checks. It is **not a release ch
 | Tracker and scheduling | BO-07 performs tracker I/O. BO-09 chooses one action. BO-29 owns desired order, BO-30 ranks eligible work, BO-28 admits host resources. Drop callback state writers. |
 | Events and messages | BO-16 delivers facts, BO-49 owns conversations and BO-50 checks message delivery. No generic cross-host broker until a measured loss case demands it. |
 | Requests and review | BO-15 owns authorized decisions. BO-14 evaluates review evidence. BO-11 lands the reviewed revision. An optional BO-78 session can respond only inside delegated authority. |
-| Ledger, statistics and optimization | BO-22 measures, BO-25 reserves, BO-05 defines comparison, BO-61 checks inference. BO-62 is a recommendation skill. Delete automatic tuning from this scope. |
+| Ledger, statistics and optimization | BO-22 measures usage, BO-25 reserves, BO-05 defines comparison, BO-61 checks inference. [Analytics and Optimize](integration/OPTIMIZE.md) share component guidance with the BO-19 checkpoint. BO-62 previews one trial. An agent opens a BO-15 Request for the user. No automatic tuning. |
 | Public surfaces | BO-04 owns the small shared declaration. BO-44 through BO-46 and BO-53 adapt selected operations. No policy in wrappers. Reuse BO-47, 48 and 58–60 where the real host passes. |
 | Extensions | Prove the browser and existing devices before building phone and watch clients. Defer custom TUI, launcher, diagnosis bot, hardware and provider extensions without a measured gap. |
 

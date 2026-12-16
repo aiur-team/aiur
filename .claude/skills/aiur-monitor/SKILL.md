@@ -126,6 +126,12 @@ consumes — counts, timestamps, and recurrences of the same symptom or failure
 class — rather than performing the analysis itself. Note when the same class
 of problem (not the same incident) repeats across tickets or hours.
 
+For an improvement review, pass along the scoped observation window, affected
+attempts, unfinished work and missing coverage. Reuse available Analytics
+results. For merges, distinguish approval wait, queue entry, job scheduling
+and time to diagnose a failure. Count mirrored observations once. Keep
+possible remedies separate from measurements.
+
 If no Executor is active, the monitor itself files the systemic ticket when a
 class crosses the threshold (3+ reproductions, or 2 with a shared root cause),
 recording the reproductions that justify it, under the normal issue-creation

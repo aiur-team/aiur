@@ -23,6 +23,17 @@ tickets that carry it out.
 
 ## 2026-12-16
 
+### Turn measured bottlenecks into decisions
+
+Use [Analytics and Optimize](2026-12-15-aiur-v1-component-review/implementation/integration/OPTIMIZE.md)
+to monitor delivery and suggest a better setup. Individual components and
+the improvement checkpoint share the same focused skill guidance. Compare
+the current setup with a reversible settings change or a useful missing
+component. An agent puts a supported proposal to the user in one Request.
+The Command covers only the choice offered. Check the outcome against
+verified delivery before recommending adoption. Start with merge flow in
+#9187, #9132, #9221, #9292 and #9294.
+
 ### Recommend GitHub merge queue for concurrent work
 
 During setup or backlog review, recommend the native GitHub queue on eligible

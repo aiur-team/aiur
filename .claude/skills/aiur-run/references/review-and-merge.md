@@ -48,6 +48,13 @@ than it costs. Compare GitHub alone and GitHub with this advice before
 considering a custom queue. Count any delay before submission. Keep queue
 order and required checks intact. Do not run live experiments without approval.
 
+For an improvement review, share the same evidence with the analyst.
+Compare runs by the setting in force when validation started. Landings
+from earlier builds cannot prove the new setting helped. If reviewers
+repeatedly rerun failed jobs to discover why they failed, compare the
+available CI diagnosis guidance against direct review on saved failures.
+Leave concurrency alone unless measured scheduling pressure warrants a test.
+
 ### Review the queue in parallel, with background agents
 
 **Review is the Executor's own throughput ceiling, and reviewing serially is the

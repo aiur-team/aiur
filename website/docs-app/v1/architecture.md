@@ -96,6 +96,18 @@ If both halves pass, report a possible interaction. If the base fails or the run
 
 [Merge Queue](/components/merge-queue) · [Bisection examples and limits](https://github.com/aiur-team/aiur/blob/637080fbe2af28cf8e1e4cfc10710d01adc0b2ae/docs/research/2026-12-15-aiur-v1-component-review/implementation/integration/BISECT.md)
 
+## From Analytics to a Request
+
+**Proposed V1 workflow.** When monitoring is enabled, [Analytics](/components/group-delivery) measures delivery from the original request through verification. The [improvement checkpoint](/components/group-workflow) reviews changed evidence even if the original agent session has ended. A quiet window needs no agent call.
+
+1. **Find the delay.** For a slow merge, separate review, waiting to enter the queue, job scheduling and failed builds. Count retries once and keep unfinished work visible. A higher merge count can reflect work started under the previous settings.
+2. **Consult the component.** The [Merge Queue](/components/merge-queue) skill explains which delays each control can affect. [Optimize](/components/configuration-optimizer) reads that same guidance. It can propose a reversible setting change or ask the [Skill Directory](/components/group-discovery) whether a missing component would help. Keep the current setup when evidence is weak.
+3. **Ask once.** An authorized agent opens a nonblocking [Request](/components/request) with the evidence, cost, stop rule and rollback. The user answers with a Command. Other work continues while the decision is open.
+
+For example, suppose reviewers keep rerunning failed checks to identify the cause. The agent could ask “Compare the CI diagnosis skill with our current review on saved failures? This would use one offline review session, with no installs or live CI runs.” The user can authorize that comparison or keep the current setup.
+
+The next checkpoint checks what actually changed and whether delivery improved. Permission to compare options expires with the trial. Adopting a component or changing the permanent configuration requires its own decision.
+
 ## Configuration
 
 For the current product see the [configuration reference](/reference/configuration). In V1, resolve ordinary settings from component defaults, then shared profile, project and finally run overrides. Apply host settings only to machine-owned fields. Reject duplicate active keys. Preserve unknown inactive sections without running them.

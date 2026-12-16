@@ -244,6 +244,16 @@ tickets ahead of features, innocent merge-queue ejections, capacity, and
 body-only rework. Act within the current mandate; if no change is possible,
 name what blocks it.
 
+For a proposed improvement, reuse the affected component's guidance. For
+example, see [merge delays](../aiur-run/references/review-and-merge.md#choose-the-landing-path).
+Use one scoped Analytics result. Compare doing nothing and the native path
+with one reversible change or one missing capability. Include evidence gaps,
+cost, the smallest useful gain, a stop condition and how to undo the trial.
+If the data cannot distinguish competing causes, say so and withhold the
+change. Check for an existing decision before asking the user. Keep the
+current setup until authorized and check the next comparable window after
+the owner confirms the change. A proposal alone grants no install or edit.
+
 **When the bottleneck is review, the remedy is parallel review, not fewer
 agents.** A queue that is growing with nothing approved is the Executor's own
 throughput ceiling, and it is the most common steady-state bottleneck once the
