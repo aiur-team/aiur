@@ -9,6 +9,29 @@ ticket docs before they open. Generated 2026-07-06.
 
 ---
 
+## Framing: machinery, not a monolith
+
+Aiur began as one software factory: a single daemon that took tickets in and
+shipped merged PRs out. It is now a collection and library of software-factory
+machinery. Each component does one job, has its own contract, and is useful
+alone; together they form the suite.
+
+- **Independent first.** A component must be adoptable without the rest: its
+  own package or module boundary, documented inputs and outputs, no hidden
+  dependency on the daemon's internal state. Examples: the build activity
+  feed, the Command interface, the UI kit (`aiur-style`), the gateway
+  protocol, the event bus.
+- **Suite second.** The daemon composes the components; it does not own their
+  internals. Wiring between components goes through their public contracts,
+  so a consumer can swap one out or run one without the others.
+- **Packaging follows.** Stable components publish as their own packages
+  (see `packages/`), and the docs describe each one on its own before they
+  describe the suite.
+
+Every decomposition below serves this framing. When a seam is cut, ask
+whether the piece on each side could ship and be used independently. If it
+could not, the seam is in the wrong place.
+
 ## Principles (the house style)
 
 Proven in-repo by the prewarm/attach simplification

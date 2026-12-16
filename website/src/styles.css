@@ -39,6 +39,16 @@ body { color: var(--aiur-color-fg); font-family: var(--aiur-font-body); -webkit-
     padding: 0 24px;
   }
 
+  /* subtext tucked directly under the wordmark */
+  .runtime {
+    margin: 6px 0 0;
+    font-family: var(--aiur-font-mono);
+    font-size: clamp(12px, 1.4vw, 15px);
+    color: var(--aiur-color-muted);
+    letter-spacing: 0.08em;
+    text-align: center;
+  }
+
   /* secondary block (placeholder copy — easy to revise) */
   .sub {
     margin-top: clamp(28px, 5vh, 52px);
