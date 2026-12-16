@@ -2,6 +2,8 @@
 
 **Proposed V1 behavior for [Merge Queue](../components/BO-11.md).** When an admitted batch repeatedly fails a required check, test smaller ordered subsets to find a reproducer. Keep one protected queue in charge of landing. A diagnostic pass never authorizes a merge. This is a research specification. No live queue or CI jobs were changed.
 
+Read the [merge bottleneck review](OGM.md) first. The [current Core implementation](OGM-BATCH.md) probes a retained prefix. The independent-halves proposal below is a comparison candidate. Keep the simpler existing method if it satisfies the same tests at lower cost.
+
 ## Why split only confirmed batches?
 
 - [Open Game Maker’s retrospective](../../../2026-12-03-aiur-retrospective/voice-handoff.md#L39-L41) recommended keeping bisection. [Gas Town’s Refinery](https://github.com/gastownhall/gastown/blob/94cc82289d2ead275a62e1db4ef1d4ada4a1f98e/README.md#L651-L661) describes it. The [earlier code study](../../../2026-12-03-yegge-factory/gastown.md#L92-L97) found one retry before splitting, alongside [uncertain rollout status](../../../2026-12-03-yegge-factory/gastown.md#L141-L143). Neither establishes a speedup for Aiur.

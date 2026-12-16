@@ -29,6 +29,8 @@ All 285 packets across 78 components received a peer review. **119** need an add
 
 ## Historical evidence
 
+The [Open Game Maker follow-up](OGM.md) recounts 427 failed workflows, separates Core from Games and compares the measured bottleneck with the newer CI and merge code. Begin with base health and repair capacity. A split is useful only for a reproducible batch failure.
+
 The 184 cases below link one accountable owner each and 478 indirect consumer relationships. They include observed defects, earlier repairs, interrupted plans, measurements and unverified design risks. Related observations can share an incident. Each test has one local responsibility per affected issue. Related tests can share one fixture. Preserve the original incident context when interpreting counts.
 
 | Evidence and proposed tests | Cases | Owners | Other affected tickets |

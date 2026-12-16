@@ -65,6 +65,7 @@ save('README.md',[
     return '| [BO-'+g+'](reviews/'+g+'.md) | '+group.length+' | '+group.filter(r=>r.change).length+' | '+group.filter(r=>r.direct.length+r.indirect.length).length+' | '+group.filter(r=>r.affected).length+' |'
   }),'',
   '## Historical evidence','',
+  'The [Open Game Maker follow-up](OGM.md) recounts 427 failed workflows, separates Core from Games and compares the measured bottleneck with the newer CI and merge code. Begin with base health and repair capacity. A split is useful only for a reproducible batch failure.','',
   'The '+cases.length+' cases below link one accountable owner each and '+peers+' indirect consumer relationships. They include observed defects, earlier repairs, interrupted plans, measurements and unverified design risks. Related observations can share an incident. Each test has one local responsibility per affected issue. Related tests can share one fixture. Preserve the original incident context when interpreting counts.','',
   '| Evidence and proposed tests | Cases | Owners | Other affected tickets |',
   '| --- | ---: | ---: | ---: |',

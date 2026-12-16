@@ -11,6 +11,8 @@ The original assignment below records the scope. Start from the [reviewed implem
 - [Decisions](DECISIONS.md) and [delivery sequence](ROADMAP.md) set out what could eliminate a component. The [skill study](studies/skill-ecosystem.md) identifies a small handoff test before introducing a manager.
 - [Bash and native tools](studies/shell/README.md) compares 11 repositories. Try the direct Git path for BO-26 before building a wrapper. Test a clean borrowed checkout before permitting unattended cleanup.
 
+[Open Game Maker queue follow-up](implementation/integration/OGM.md) separates healthy-base recovery, conditional bisection, runner wait and verified publication. It links the source recount and proposed disproof tests.
+
 ### Next evidence
 
 1. Repeat the [interrupted run](audit/run-recovery.md) with a real provider alongside direct delegation. A recovered exit code alone failed to distinguish missing output locally.
