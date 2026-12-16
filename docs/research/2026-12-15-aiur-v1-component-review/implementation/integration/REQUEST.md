@@ -12,7 +12,7 @@ The same word can hide two decisions. Does the user have something useful to say
 | [OGM #669][expiry] temporarily used blocking to prevent lost feedback. [Aiur expiry tests][retention] distinguish human-routed questions from Executor-only questions after a worker stops. | Give human feedback a durable destination independent of worker life or dispatch. |
 | [V0 CLI defaults][cli] differ between `aiur ask` and `aiur command request`. [Worker tests][pause] distinguish waiting from open attention. | Specify the flag explicitly in V0. In V1 keep optional questions out of the scheduler's required inputs. |
 | [New Game][new-game] uses timed defaults for some design questions. [Answer routing][routing] revisits affected tickets. [Store tests][history] preserve default attribution and link superseding choices. | Avoid a universal timer. A safe choice can ship immediately. Elapsed time cannot authorize a protected step. |
-| [Aiur corrective work][correction] recovers an unknown creation result. [OGM preferences][prefs] carry scope, evidence and supersession links. | Reuse the correction path and explicit project guidance. Neither establishes that a pattern of approvals grants permission. |
+| [Aiur override recovery][correction] recovers an unknown creation result. [OGM preferences][prefs] carry scope, evidence and supersession links. | Reuse the correction path and explicit project guidance. Neither establishes that a pattern of approvals grants permission. |
 
 ### Where V0 falls short
 
@@ -20,7 +20,9 @@ A [blocking Command can stop a ticket worker](../../../../../website/docs-app/co
 
 The [V0 runner](../../../../../src/lib/aiur/agent_runner/turn_completion.ex#L64-L150) can [record a recommendation](../../../../../src/lib/aiur/decision_store/calls.ex#L65-L76) on a continuing turn. A final turn can end first. The optional flag alone proves neither a recorded choice nor delivery.
 
-[Late routing](../../../../../src/lib/aiur/decision_store/info.ex#L232-L265) checks for that record, a different option or custom text, and a merged PR number and SHA. A custom reply can restate what shipped. Test V1 with a lost worker immediately after delivery and a free-text confirmation. Require an actual change before filing work.
+[Late routing](../../../../../src/lib/aiur/decision_store/info.ex#L232-L265) checks for that record, a different option or custom text, and a merged PR number and SHA. A custom reply can restate what shipped.
+
+[First-answer tests](../../../../../src/test/aiur/decision_store/answer_dispatch_test.exs#L128-L194) inject tracker callbacks. The [real lookup](../../../../../src/lib/aiur/commands/corrective_ticket_body.ex#L9-L29) uses the answer action ID. Finding no linked issue does not prove that the default shipped.
 
 ## The smallest decision
 
@@ -69,7 +71,7 @@ A single answer never becomes a project rule by accident. For coordinated work, 
 ## Smallest ways to disprove the recommendation
 
 1. Replay one label change, one preview and one protected release with the user offline. Fail if either safe delivery waits, the release proceeds or a second host disagrees about the blocker.
-2. Race a layout correction with merge. Lose the ticket creation receipt and retry from another host. Fail on two tickets, lost feedback, a reopened original or changed work after an identical Command.
+2. Race a layout correction with merge. Lose the ticket creation receipt and retry from another host. Fail on two tickets, lost feedback or a reopened original. Expect zero new tickets if the change already shipped before merge. Repeat with worker loss immediately after delivery and a free-text confirmation of the shipped choice.
 3. Replay a bulk approval followed by artwork corrections and a different project's menu edit. Fail on an automatic rule change, an inferred grant or an unrelated hold. Reset the preference and replay.
 4. Compare matched reversible edits with and without a wait. Include failures, time to verified delivery, interruptions and correction time through a fixed follow-up window. Reject a speed claim if rework erases the gain. No timing result is claimed here.
 
