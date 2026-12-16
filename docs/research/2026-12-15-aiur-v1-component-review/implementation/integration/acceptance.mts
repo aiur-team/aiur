@@ -5,7 +5,7 @@ const first='0d6af619227bd8b5ed8d431a585abd48656e7936'
 const batch='637080fbe2af28cf8e1e4cfc10710d01adc0b2ae'
 const queueReview='331aa653b30c5ddbd6d601dabc0ebba734ce2745'
 const throughputReview='ba4455b285a5479983b82e66cce4d859f8be1c87'
-export const revision='92b66c774716751c91f115b24716e463956f1455'
+export const revision='2bfdd74d311d40299f71fb1a7c5dd6efb0125a1d'
 const queueUpdate=new Set(['03-C','06-A','10-C','11-A','11-B','11-D','34-B'].map(s=>'V1-'+s))
 
 export function reviewed(id:string,original:string){
@@ -20,7 +20,7 @@ export function reviewed(id:string,original:string){
   const base=repo+'/blob/'+pinned+'/docs/research/2026-12-15-aiur-v1-component-review/implementation/integration/'
   const focus=ogm.length?' · '+ogm.map(c=>c.key).join(', '):''
   const anchor='[Boundary check'+(history?' and '+history+' case'+(history===1?'':'s'):'')+focus+']('+base+row.path+')'
-  const comparison=compare?' Use [GitHub queue behavior]('+base+'QUEUE.md) as the baseline. Compare combined candidates in fixtures only. Keep per-PR evidence and one landing authority.':''
+  const comparison=compare?' Compare [GitHub alone, GitHub with Aiur advice and combined builds]('+base+'QUEUE.md) in fixtures only. Keep per-PR evidence and one landing authority.':''
   const updated=original
     .replace('No sibling features, speculative abstractions, incidental dependencies, services or extra states. Stop after the example passes.',
       'No sibling features, extra dependencies, services or states. Stop after verification.')
