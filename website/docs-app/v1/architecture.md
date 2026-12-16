@@ -1,0 +1,161 @@
+# V1 architecture
+
+**Proposal** · Choose the smallest operation that produces a result someone can check. A developer asking an agent to reproduce a failure should be able to stop there. A tracker, dashboard, second machine and supervising [Executor](/concepts/executor) are each optional.
+
+Use the [quick start](/guide/quick-start) for today's product. The [implementation matrix](/components/matrix) lists the evidence behind each proposed change.
+
+## Try a current operation
+
+A checkout of Aiur contains a GitHub reader that works outside the daemon. With GitHub CLI already authenticated, run this from the checkout and substitute a public repository and issue number.
+
+```sh
+make -C packages/gh-access install PREFIX="$HOME/.local"
+"$HOME/.local/bin/gh-access" api repos/aiur-team/aiur/issues/9059 --jq .title
+```
+
+Use the [offline tests and credential instructions](/apis/gh-access) if you lack access. For a running Aiur instance, [`aiur status --json`](/reference/cli-operations) shows current state. Neither example requires V1.
+
+## One run
+
+1. **Select** the active provider and account. Check supported limits, workspace access, output recovery and cancellation for this session. Use the native operation when it can satisfy the goal. An unsupported feature may justify an adapter. A permission denial stops the action.
+2. **Run** in a supplied workspace with an explicit limit. Persist an attempt ID before launching. Return events, final output, an exit marker and the location of any promised artifact. An interrupted parent can look up that attempt.
+3. **Verify** the artifact against the user's acceptance test at a known revision. Exit zero with no file is still unverified. Record failure, success or missing evidence separately from process exit.
+
+If a child is already running, reattach or wait. If the launch outcome is unknown, inspect the process and durable record before starting another. If replay cannot determine whether a remote write succeeded, read the target or ask for a decision. Keep the original attempt visible in the cost and time totals.
+
+[Agent Runner](/components/group-runner) · [Workspace Manager](/components/workspace-manager) · [Capability Routing](/components/capability-routing)
+
+The [offline recovery fixture](https://github.com/aiur-team/aiur/blob/e4c3eed0c617620db416140993c36746c3eb13cb/docs/research/2026-12-15-aiur-v1-component-review/audit/run-recovery.md) recovered three successful exit markers after caller loss. Only one attempt delivered the expected file. A real provider still needs to pass the same test.
+
+## Interfaces
+
+Each component owns its input, output, error types, defaults and behavior tests. Keep one implementation in its monorepo package. Accept a narrow reader or supplied data when possible. Keep host-specific adapters beside the owner.
+
+Do not require a global SDK, registry process or message bus for a direct import.
+
+| Interface | How to use it |
+| --- | --- |
+| Current CLI | [Launch and setup](/reference/cli-launch) and [operations](/reference/cli-operations) document supported commands. |
+| Proposed CLI | Bind named operations. Return a stable result and a readable diagnostic with the failed stage and safe next action. |
+| Proposed SDK | Import a typed operation directly. Publish TypeScript packages or typed Node bindings over prebuilt Rust artifacts. Test npm, pnpm and Yarn without Cargo. Reject an unsupported platform before any side effect. |
+| Proposed MCP | Expose only operations the session has permission to use. Prefer bounded reads. Local stdio needs a server process. Remote HTTP clients can use their configured service. Never expose arbitrary shell execution. |
+| Current UI and APIs | Try [ticket details](/apis/ticket-detail), [the activity board](/apis/build-activity) or [embedded conversations](/guide/conversation-components). Preserve the dashboard's working views. |
+
+For example, a proposed `request.open` accepts a question, choices and evidence. A proposed `request.respond` checks actor, revision and retry key. A widget, CLI or SDK would return the same receipt. The initial MCP proposal covers two reads only. These operation names are design examples.
+
+## Ownership
+
+**An agent opens a [Request](/components/request). The user or an authorized Executor answers with a Command.** A response applies to that revision only. Replaying it returns the original receipt. Reject a late response after the question changes. Today's [Commands](/concepts/commands) keep their V0 vocabulary.
+
+For shared work, find related issues, active attempts and pull requests before filing. Show likely overlaps to a person when scopes differ. Reuse an exact match. Scope every claim by repository identity and work item. A claim grants temporary authority to work. Publication requires current ownership, the intended revision and repository permission.
+
+- GitHub owns tracked work and merge evidence. Direct attempts may stay local. Coordinated work needs receipts that survive loss of the initiating host.
+- One reconciliation step decides the next action from current facts. Review, CI and merge remain observations with different owners. A final merge closes the ticket. Deployment is a distinct observation.
+- A disconnected machine can do local work within its authority. Delay shared writes until the current claim is confirmed. Re-read after a timeout before retrying.
+- Khala can deliver a message. A delivered message establishes neither task completion nor permission to publish.
+
+In [12 offline Git races](https://github.com/aiur-team/aiur/blob/e4c3eed0c617620db416140993c36746c3eb13cb/docs/research/2026-12-15-aiur-v1-component-review/audit/lease-race.md), a destination that skipped the ownership check accepted every stale write. Verifying ownership inside the transaction refused all 12. GitHub remains untested.
+
+## One ticket on two machines
+
+Open, Active and Done describe progress. **Paused** and **Blocked** describe conditions that can coexist. A ticket can be Active, paused by its owner and blocked on a required design decision. Resuming removes only that pause. It leaves the pending Request in place.
+
+In the proposed GitHub mapping, `aiur:paused` and `aiur:blocked` are manual stops. Native dependencies, required Requests and versioned holds retain separate causes. Only the hold’s own current version may expire. Repeating an old request to remove a label can erase a newer stop at the same name.
+
+Two instances on one host and a third on another can share an authorized parent claim. Each child works on an explicit, disjoint scope. Protect shared paths across tickets too. A different ticket number cannot make two writes to the same manifest independent.
+
+If the first host disappears after asking a provider to start, the second host checks the shared launch key. A confirmed start supports Active. An unresolved launch forbids a replacement even after ownership expires.
+
+The [offline experiment](https://github.com/aiur-team/aiur/blob/637080fbe2af28cf8e1e4cfc10710d01adc0b2ae/docs/research/2026-12-15-aiur-v1-component-review/implementation/integration/REPLAY.md) uses local Git stores. Live provider behavior still needs verification.
+
+## Dashboard reads under load
+
+Opening the board, scrolling, reconnecting or opening details must add zero GitHub calls or refresh jobs. A separate owner reconciles missed events under a shared budget. An empty cache shows unavailable sections. Authorized older results include their age. They cannot grant a launch or merge.
+
+Compare the same five minutes of scheduled work with zero, one, three and fifty viewers. Include retries, background jobs, conditional requests and subprocesses.
+
+The [measurement study](https://github.com/aiur-team/aiur/blob/637080fbe2af28cf8e1e4cfc10710d01adc0b2ae/docs/research/2026-12-15-aiur-v1-component-review/implementation/integration/BUDGET.md) explains why historical quota exhaustion alone cannot identify what each page cost.
+
+## When changes arrive faster than they merge
+
+In the [Open Game Maker study](https://github.com/aiur-team/aiur/blob/74f515af8855056f825913fcbbf8620170935d5c/docs/research/2026-12-15-aiur-v1-component-review/implementation/integration/OGM-THROUGHPUT.md), 198 of 215 changes that started level with main in a matched sample had fallen behind by merge time. V1 proposes three controls.
+
+1. **Finish open work.** Check open PRs even after their workers exit. Count an intended PR once when reserving capacity across machines. A held parent still blocks a change that includes it. Keep room for repairs and let unrelated work continue.
+2. **Check the combination.** If main changes, verify the candidate against the new base when it reaches the front. A newer pending check supersedes an old success on the same head. Use one protected landing path that guards the target during the write. If the repository cannot guarantee that, show the reason and leave automatic landing off.
+3. **Avoid repeated work.** A refused merge waits for changed evidence. A lost reply requires a lookup. Keep one repair open for a confirmed shared failure across revisions. Preserve independent defects and recheck affected candidates after recovery.
+
+Start with [GitHub merge queue](/reference/merge-policy#github-merge-queue) where supported. V1 would first help diagnose delays. If a group has no checks, look for a missing workflow trigger. If jobs are waiting for runners, avoid starting extra builds. Leave the entry in place.
+
+Aiur could also test two reviewed branches together before submitting the second. An early failure could save a rebuild. A pass never replaces GitHub’s required checks. Compare each idea against GitHub alone, counting time spent waiting to enter the queue. A custom queue would have to beat the best safe combination.
+
+## When a merge batch fails
+
+Suppose four reviewed changes fail together on a healthy base. Once the failure repeats, test the two ordered halves under the same conditions. If the second half reproduces it, test the third and fourth changes separately. Reuse matching native results and stop at the job or time limit.
+
+If both halves pass, report a possible interaction. If the base fails or the runner disappears, diagnose that first. Even after isolating a problem, validate the surviving combination against its current target. Only the protected queue can land it.
+
+[Merge Queue](/components/merge-queue) · [Bisection examples and limits](https://github.com/aiur-team/aiur/blob/637080fbe2af28cf8e1e4cfc10710d01adc0b2ae/docs/research/2026-12-15-aiur-v1-component-review/implementation/integration/BISECT.md)
+
+## From Analytics to a Request
+
+For a direct suggestion or a recurring bottleneck, use [aiur-improve](/skills#designing-a-factory-improvement) once to choose the smallest design. For example, an agent can judge whether queue delays warrant an experiment. Code counts attempts and GitHub enforces merge order. The design may need no new setting.
+
+**Proposed V1 workflow.** When monitoring is enabled, [Analytics](/components/group-delivery) measures delivery from the original request through verification. The [improvement checkpoint](/components/group-workflow) reviews changed evidence even if the original agent session has ended. A quiet window needs no agent call.
+
+1. **Find the delay.** For a slow merge, separate review, waiting to enter the queue, job scheduling and failed builds. Count retries once and keep unfinished work visible. A higher merge count can reflect work started under the previous settings.
+2. **Consult the component.** The [Merge Queue](/components/merge-queue) skill explains which delays each control can affect. [Optimize](/components/configuration-optimizer) reads that same guidance. It can propose a reversible setting change or ask the [Skill Directory](/components/group-discovery) whether a missing component would help. Keep the current setup when evidence is weak.
+3. **Ask once.** An authorized agent opens a nonblocking [Request](/components/request) with the evidence, cost, stop rule and rollback. The user answers with a Command. Other work continues while the decision is open.
+
+For example, suppose reviewers keep rerunning failed checks to identify the cause. The agent could ask “Compare the CI diagnosis skill with our current review on saved failures? This would use one offline review session, with no installs or live CI runs.” The user can authorize that comparison or keep the current setup.
+
+The next checkpoint checks what actually changed and whether delivery improved. Permission to compare options expires with the trial. Adopting a component or changing the permanent configuration requires its own decision.
+
+## Configuration
+
+For the current product see the [configuration reference](/reference/configuration). In V1, resolve ordinary settings from component defaults, then shared profile, project and finally run overrides. Apply host settings only to machine-owned fields. Reject duplicate active keys. Preserve unknown inactive sections without running them.
+
+For example, a proposed provider promotion window might default to 48 hours. A project chooses 24 and a single run requests 12. Report the effective 12 hours and its source, then return to 24 on the next run. Permissions and spending ceilings still bind. Expose secret references only.
+
+## Skills and agent discovery
+
+Start with the [current skills](/skills), [agent guide](https://aiur.team/llms.txt) or [component index](/components.json). The proposed `/aiur` directory would search by goal, component, skill or capability. Try [provider adapters](/components/?q=provider-adapters).
+
+A proposed skill name does not establish that the skill is installed.
+
+| Where judgment belongs | Example |
+| --- | --- |
+| Skill only | A research spike weighs conflicting evidence. |
+| Skill-led | A coordinator uses small helpers to prepare parallel work. |
+| Shared | An agent suggests overlapping tasks. Code checks identity and authority. |
+| Code-led | A tool records a response. An agent explains a rejected revision. |
+| Code | A runner enforces cancellation and records exit. |
+
+Assign a role only when it changes required instructions or tools. A design step may need a reference and a UI check. A typo fix rarely does. Resolve required skills once by content hash at launch and resume. Report a missing prerequisite before execution. Validate required outcomes independently of whether instructions arrived.
+
+The [skill ecosystem study](https://github.com/aiur-team/aiur/blob/2d59276cd2d962d73dcda13e11be06c9631c6999/docs/research/2026-12-15-aiur-v1-component-review/studies/skill-ecosystem.md) checks six libraries. Test a concise handoff first. Compare discovery, instruction delivery and verified outcomes separately.
+
+### Sharing skills
+
+Components can share a skill, a subskill or a short reference. Ask what would fail if the component that supplied it were unavailable. If only advice disappears, keep the operation independent.
+
+In the [V1 skill hierarchy](https://github.com/aiur-team/aiur/blob/8f559419fb8753ba79b6d0b5d38099119b33e909/docs/research/2026-12-15-aiur-v1-component-review/implementation/integration/SKILLS.md#aiur), pick one action or go straight to it by name. Follow another guide only for an open question. Stop when the request is answered.
+
+Keep one source for each rule and load it once for the active step.
+
+| What gets shared | What the consumer needs |
+| --- | --- |
+| Optional advice or an example | A link or supplied text. Skip it when absent. |
+| Instructions the project requires | The specified version of the guide. Verify delivery for that step. |
+| An operation, data or guarantee | The exact input or supported provider. Check permissions and handle absence explicitly. |
+
+For example, [Merge Queue](/components/merge-queue#proposed-skill) points to [CI Diagnosis](/components/ci-diagnosis#proposed-skill) for a missing check. If the check might cover a different commit, consult [PR Evidence Check](/components/pr-evidence-check#proposed-skill). All three share one revision rule. Diagnosis alone needs no queue installation.
+
+A shared name with several matches gives the agent a choice. A suggestion cannot override required instructions. If two required versions conflict, report both and stop the affected step. An unrelated step can continue.
+
+The [graph](/components/graph?focus=BO-11) shows shared skill routes separately from the inputs needed for integration tests. A common name grants no access and creates no ticket prerequisite.
+
+## Compose a workflow
+
+For a broken build, start with [CI evidence](/apis/ci-failure-evidence). Search for existing repair work. If a claim is needed, acquire it once. Run a focused reproduction, prepare the patch and run independent checks in parallel. Verify the PR head against [review policy](/reference/merge-policy), then observe its merge.
+
+An optional Executor handles exceptions within delegated limits. Resume a stalled change from the last verified effect. Preserve the direct path if coordinating takes longer. Compare [design tradeoffs](/v1/decisions), [build priorities](/v1/roadmap) and the [unrun trial](/v1/benchmark).

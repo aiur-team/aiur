@@ -66,6 +66,7 @@ __pycache__/
 /.npm/
 /.config/
 /website/test-results/
+/website/docs-app/test-results/
 
 # Runtime build-gate lock namespace created by agent-launched Mix verification.
 .aiur/build-gate.locks/

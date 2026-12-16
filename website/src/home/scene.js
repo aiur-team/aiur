@@ -1,5 +1,5 @@
 import {animateModels} from './app-art.js';
-import {armPose,at,chamber,distance,job,loop,offset,order,orders,period,rail,routes,scaleOf,spurs,stations,switchState,wrap} from './yard-motion.js';
+import {armPose,at,chamber,distance,job,lerp,loop,offset,order,orders,period,rail,routes,scaleOf,spurs,stations,switchState,wrap} from './yard-motion.js';
 import {inputs} from './projects.js';
 import {craneArt,floorArt,plant,productArt,trainArt,yardDefs} from './yard-art.js';
 import {definitions} from './station.js';
@@ -20,7 +20,7 @@ const buildArm=(el,hands)=>{
  const [l,i]=numbers(el,'crane'),a=routes[l][i];
  const get=s=>el.querySelector('[data-'+s+']');
  const shoulder=at(...a.base,30),upper=get('upper'),lower=get('lower'),elbow=get('elbow'),grip=get('grip'),wrist=get('wrist');
- const fingers=Array.from(el.querySelectorAll('[data-finger]'));
+ const fingers=Array.from(el.querySelectorAll('[data-finger]')),light=get('grip-light');
  hands.append(grip,wrist);
  return time=>{
   const t=time-offset(l),p=armPose(a,t);
@@ -32,6 +32,7 @@ const buildArm=(el,hands)=>{
   const mid=at(a.base[0]+f*dx,a.base[1]+f*dy,30+dz/2+h*r/length);
   bar(upper,shoulder,mid);bar(lower,mid,end);shift(elbow,...mid);shift(wrist,...end);
   shift(grip,end[0],end[1]+23);
+  light.setAttribute('opacity',round(.18+.82*p.closed));
   fingers.forEach(v=>transform(v,`translate(${round((p.top>12?5:0)*v.dataset.finger)} 0) rotate(${round(-v.dataset.finger*26*(1-p.closed))} ${14*v.dataset.finger} 0)`));
  };
 };
@@ -84,7 +85,25 @@ export function makeScene(host){
   work:el.querySelector('[data-work]'),fill:el.querySelector('[data-fill]')
  }));
  const animate=animateModels(host);
- const runners=all('[data-direction]'),switches=all('[data-switch]');
+ const runners=all('[data-direction]');
+ const switches=all('[data-splitter]').map(el=>{
+  const spur=spurs[+el.dataset.splitter],rotor=el.querySelector('[data-switch]');
+  const exits=Array.from(el.querySelectorAll('[data-outlet]'),port=>({
+   bearing:+port.dataset.outlet,light:port.querySelector('[data-signal]'),stop:port.querySelector('[data-stop]')
+  }));
+  let last=-1;
+  return t=>{
+   const turn=switchState(t-offset(spur.lane),spur);
+   if(turn===last)return;
+   last=turn;
+   transform(rotor,'rotate('+round(lerp(exits[0].bearing,exits[1].bearing,turn))+')');
+   exits.forEach(({light,stop},i)=>{
+    const open=i?turn:1-turn;
+    light.setAttribute('opacity',round(open));
+    transform(stop,`scale(1 ${round(1-open)})`);
+   });
+  };
+ });
  const spurBelts=all('[data-spur]').map(el=>[el,+el.dataset.spur]);
  const belts=all('[data-tread]').map(el=>[el,...numbers(el,'tread')]);
  return (t,rotation)=>{
@@ -100,8 +119,7 @@ export function makeScene(host){
    for(const [el,x,y] of bars)shift(el,36*x,y*(15+29*(x<0?s.input:s.output)));
    work.setAttribute('opacity',round(s.busy));fill.setAttribute('width',round(42*s.progress));
   }
-  transform(switches[0],'rotate('+round(90*switchState(t-offset(1),spurs[0]))+')');
-  transform(switches[1],'rotate('+round(-52*switchState(t,spurs[1]))+')');
+  switches.forEach(render=>render(t));
   for(const [el,speed] of spurBelts)el.setAttribute('stroke-dashoffset',-round(t*speed%15));
   for(const el of runners)el.setAttribute('stroke-dashoffset',-round(t*115%44));
   for(const [el,l,k] of belts)el.setAttribute('stroke-dashoffset',-round((t*(k?96:115))%15));

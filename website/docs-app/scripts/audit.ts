@@ -1,0 +1,230 @@
+import { profiles } from './profiles.ts'
+import { readFileSync } from 'node:fs'
+import { methods, questions } from '../../../docs/research/2026-12-15-aiur-v1-component-review/library/src/study-map.js'
+import { resolve } from 'node:path'
+import { strict as assert } from 'node:assert'
+
+export const revision = '9fa063c5cc48dc1dc0333765b6e70c56e5f7e7fd'
+export const reviewed = '2026-12-16'
+export const research = 'docs/research/2026-12-15-aiur-v1-component-review'
+export const source = 'https://github.com/aiur-team/aiur/blob/' + revision + '/'
+export const states = ['Built', 'Partial', 'Not built', 'Unverified']
+export const sizes = ['None', 'S', 'M', 'L', 'XL']
+export const strategies = ['Reuse unchanged', 'Extract', 'Wrap', 'Refactor', 'Rewrite',
+  'Build from scratch', 'Native', 'Skill', 'Consolidate', 'Retire']
+export const confidence = ['High', 'Medium', 'Low']
+const availability = ['Released', 'Source', 'Integrated', 'Experimental', 'Absent', 'Unknown']
+
+export interface Finding {
+  id: string
+  current: string
+  ready: string
+  availability: string
+  effort: string
+  full: string
+  approach: string
+  confidence: string
+  works: string
+  usage: string
+  gap: string
+  reuse: string
+  estimate: string
+  risk: string
+  test: string
+  evidence: string[]
+  verification: string
+  days?: [number, number]
+}
+
+interface Ticket {
+  id: string
+  title: string
+  component: string
+  members: string[]
+  category: string
+  icon: string
+  outcome: string
+  example: string
+  why: string
+  skill: string
+  depends_on: string[]
+  wave: number
+  milestone: string
+  risk: string
+  mcp: { route: string, note: string }
+  assessment: { level: number, agent: string, code: string, retirement: string, test: string }
+  operations?: { id: string, grant: string,
+    bindings: { cli: string, http: string, client: string, dashboard: string, tui: string, mcp?: string } }[]
+  measures?: { unit: string, rule: string, id: string }[]
+}
+interface Capability { id: string, name: string, long: string, guide: string, example: string }
+interface Catalog {
+  items: Capability[]
+  cats: [string, string][]
+  internal: string[]
+  groups: { id: string, boundary: string, reason: string }[]
+  audit: { component: string, settings: { options: string[], example: string } }[]
+  authority: { id: string, question: string, rule: string }[]
+}
+interface Identity { id: string, name: string, component: string, members: string[], proposal: string, study: string }
+export interface Inputs {
+  catalog: Catalog
+  tickets: Ticket[]
+  inventory: Identity[]
+  levels: string[][]
+  findings: Finding[]
+}
+
+export function readInputs(root: string): Inputs {
+  const read = (name: string) => JSON.parse(readFileSync(resolve(root, research, name + '.json'), 'utf8'))
+  // The later implementation review supersedes the plan's original determinism ratings.
+  const reviewed: { id: string, level: number, choice: string, failure: string, probe: string }[] =
+    ['01-13', '14-26', '27-39', '40-52', '53-65', '66-78']
+    .flatMap(file => read('implementation/sources/' + file))
+  const tickets: Ticket[] = read('plan').tickets
+  const catalog: Catalog = read('library/src/catalog')
+  const preview = JSON.parse(readFileSync(resolve(root, 'website/public/directory.json'), 'utf8'))
+  unique(reviewed.map(r => r.id), tickets.length, 'reviewed rating')
+  for (const t of tickets) {
+    const rating = reviewed.find(r => r.id === t.id)
+    assert(rating && Number.isInteger(rating.level) && rating.level >= 1 && rating.level <= 5, t.id + ' rating')
+    const card = preview.components.find((c: { id: string }) => c.id === t.component)
+    assert.equal(card?.level, rating.level, t.id + ' homepage rating')
+    t.assessment.level = rating.level
+    // Both surfaces narrowed to native tools. Keep the original, broader proposals in the archive.
+    if (t.component === 'tui' || t.component === 'watch-app') {
+      t.outcome = card.summary
+      t.example = card.example
+      t.why = rating.choice
+      t.assessment.agent = card.judgment
+      t.assessment.code = card.operation
+      t.assessment.test = rating.failure
+      t.assessment.retirement = rating.probe
+      catalog.audit.find(a => a.component === t.component)!.settings = card.settings
+      const capability = catalog.items.find(c => c.id === t.component)!
+      capability.long = t.component === 'tui'
+        ? 'Open a saved result in a terminal pager. Use a separate pane for a live session if one is available.'
+        : 'Mirror an existing phone notification. Show the observation time when available and keep locked previews generic.'
+      capability.guide = t.component === 'tui'
+        ? 'Check the project and session before attaching. Keep the worker running when you detach.'
+        : 'Open the latest revision on the paired phone before answering a Request.'
+      capability.example = card.example
+    }
+  }
+  return {
+    catalog, tickets, inventory: read('inventory'),
+    levels: read('library/src/policies').method.levels,
+    findings: ['01-19', '20-39', '40-59', '60-78'].flatMap(file => read('audit/' + file))
+  }
+}
+
+function unique(keys: string[], size: number, what: string) {
+  assert.equal(keys.length, size, what + ' count')
+  assert.equal(new Set(keys).size, size, 'duplicate ' + what)
+}
+
+export function validate(root: string, { tickets, catalog, findings, inventory }: Inputs) {
+  for (const rows of [tickets, findings, inventory]) unique(rows.map(r => r.id), 78, 'BO ID')
+  unique(tickets.map(t => t.component), 78, 'component')
+  unique(tickets.flatMap(t => t.members), 113, 'public capability')
+  unique(catalog.items.map(i => i.id), 114, 'catalog capability')
+  unique(catalog.audit.map(a => a.component), 78, 'settings owner')
+  unique(catalog.cats.map(c => c[0]), 14, 'category')
+  assert.deepEqual(catalog.internal, ['system-utilities'])
+  assert.deepEqual(tickets.flatMap(t => t.members).sort(),
+    catalog.items.map(i => i.id).filter(id => !catalog.internal.includes(id)).sort(), 'orphan capability')
+  assert.equal(catalog.authority.length, 43)
+  assert.equal(tickets.flatMap(t => t.depends_on).length, 125)
+  const request = tickets.find(t => t.id === 'BO-15')!
+  assert.deepEqual([request.component, request.title, request.skill], ['request', 'Request', '/aiur-request'])
+  assert.deepEqual(request.operations?.map(op => op.id), ['request.open', 'request.respond'])
+  for (const a of catalog.authority) {
+    assert.equal(tickets.filter(t => t.members.includes(a.id) || t.component === a.id).length, 1, a.id)
+  }
+  // Source links are permanent. Keep a shallow build independent of later V0 deletions.
+  const manifest = JSON.parse(readFileSync(resolve(root, research, 'audit/source-lines.json'), 'utf8'))
+  assert.equal(manifest.revision, revision)
+  const files = new Map<string, number>(Object.entries(manifest.lineCounts))
+  for (const t of tickets) {
+    const check = (ok: unknown, label: string) => assert(ok, t.id + ' ' + label)
+    check(/^BO-(0[1-9]|[1-6]\d|7[0-8])$/.test(t.id) && /^[a-z][a-z0-9-]+$/.test(t.component), 'identity')
+    const record = inventory.find(i => i.id === t.id)
+    assert(record && record.component === t.component && record.name === t.title, t.id + ' mismatch')
+    assert.deepEqual(record.members, t.members)
+    check(catalog.cats.some(([name]) => name === t.category), 'category')
+    check(catalog.audit.some(a => a.component === t.component), 'settings')
+    unique(t.depends_on, t.depends_on.length, 'edge')
+    for (const id of t.depends_on) check(tickets.some(o => o.id === id && o.wave < t.wave), 'edge ' + id)
+    const row = findings.find(f => f.id === t.id)
+    assert(row, t.id + ' missing finding')
+    for (const [key, valid] of Object.entries({ current: states, ready: states, approach: strategies,
+      confidence, availability, effort: sizes, full: sizes }) as [keyof Finding, string[]][]) {
+      check(valid.includes(String(row[key])), key)
+    }
+    for (const key of ['works', 'usage', 'gap', 'reuse', 'estimate', 'risk', 'test', 'verification'] as const) {
+      check(typeof row[key] === 'string' && row[key].trim().length > 8, key)
+    }
+    if (row.days) check(row.days.length === 2 && row.days.every(Number.isFinite)
+      && row.days[0] >= 0 && row.days[1] >= row.days[0], 'day range')
+    check(Array.isArray(row.evidence) && new Set(row.evidence.map(e => e.split('#')[0])).size >= 3, 'evidence')
+    for (const ref of row.evidence) {
+      const match = /^([\w@./+\[\]-]+)(?:#L(\d+)(?:-L(\d+))?)?$/.exec(ref)
+      assert(match && !match[1].startsWith('/') && !match[1].split('/').includes('..'), 'path ' + ref)
+      const [, file, start, end] = match
+      check(Number.isInteger(files.get(file)), file + ' missing at review revision')
+      if (start) check(+start > 0 && +(end || start) >= +start && +(end || start) <= files.get(file)!, ref)
+    }
+    if (row.current === 'Built' || row.ready === 'Built') {
+      check(!['Absent', 'Unknown'].includes(row.availability)
+        && row.evidence.some(p => /test|spec|fixture|smoke|assert|check/i.test(p))
+        && row.evidence.some(p => /#L\d/.test(p)), 'Built needs test and source')
+    }
+    if (row.ready === 'Built') {
+      check(row.current === 'Built' && /clean|isolated|standalone/i.test(row.verification)
+        && /pass|succeed/i.test(row.verification), 'standalone proof')
+    }
+    if (row.effort === 'None') check(row.ready === 'Built' && row.approach === 'Reuse unchanged', 'reuse proof')
+  }
+}
+
+// Keep the public projection explicit. The review app also holds draft notes and private-source pointers.
+export function assemble(root: string) {
+  const inputs = readInputs(root)
+  validate(root, inputs)
+  const { catalog, tickets, inventory, findings, levels } = inputs
+  const profileFor = profiles(root, research)
+  const entries = tickets.map(t => {
+    const profile = profileFor(t.id, t.members)
+    const f = findings.find(f => f.id === t.id)!
+    const record = inventory.find(i => i.id === t.id)!
+    const group = catalog.groups.find(g => g.id === t.component)
+    const settings = catalog.audit.find(a => a.component === t.component)!.settings
+    const capabilities = t.members.map(id => {
+      const { name, long, guide, example } = catalog.items.find(i => i.id === id)!
+      return { id, name, long, guide, example }
+    })
+    const rules = catalog.authority.filter(a => a.id === t.component || t.members.includes(a.id))
+    const [codes, , question] = questions[Number(t.id.slice(3)) as keyof typeof questions]
+    const leads = [...codes].map(key => methods[key as keyof typeof methods][0])
+    const summary = {
+      method: leads[0], value: profile.story.value, level: profile.level,
+      id: t.id, name: t.title, slug: t.component, category: t.category, icon: t.icon, goal: t.outcome,
+      members: t.members, skill: t.skill, phase: t.milestone, wave: t.wave, dependencies: t.depends_on,
+      current: f.current, ready: f.ready, effort: f.effort, full: f.full, confidence: f.confidence,
+      approach: f.approach, availability: f.availability, balance: levels[t.assessment.level - 1][0]
+    }
+    return { summary, profile, leads, question, finding: f, ticket: t, capabilities, rules, settings, group,
+      study: record.study, proposal: record.proposal }
+  })
+  const rows = entries.map(e => e.summary)
+  const count = (key: keyof (typeof rows)[number], values: string[]) =>
+    Object.fromEntries(values.map(v => [v, rows.filter(r => r[key] === v).length]))
+  const totals = {
+    current: count('current', states), ready: count('ready', states), effort: count('effort', sizes),
+    full: count('full', sizes), confidence: count('confidence', confidence), approach: count('approach', strategies)
+  }
+  const categories = catalog.cats.map(([name]) => name)
+  return { entries, directory: { revision, reviewed, categories, totals, rows } }
+}
+export type Audit = ReturnType<typeof assemble>
+export type Row = Audit['entries'][number]['summary']

@@ -1,0 +1,200 @@
+[
+  {
+    "id": "BO-61",
+    "value": "Avoid adopting a slower build setup just because its longest runs never made it into the average.",
+    "detail": "A team compares startup times for two groups of builds. Five builds in the second group are still running at the cutoff. Their elapsed time still counts toward the comparison, which reports a range of plausible differences.",
+    "why": "The same samples and method must yield the same numbers on another machine. An agent can explain a wide interval, but choosing a new calculation after seeing the result could change the verdict.",
+    "dashboard": "No dedicated dashboard is required. A report can show sample counts, the estimated difference, its uncertainty and any unsupported comparison.",
+    "data": "Reads a frozen specification and observations. Produces estimates, intervals, warnings and input hashes. The experiment owner sets the metric and stopping rule.",
+    "metric": "Report unfinished builds at the cutoff as a count and a fraction of each group.",
+    "actors": ["Analyst", "Experiment stats", "Frozen samples"],
+    "messages": ["Compare startup times", "Read both groups at cutoff", "Return times and run status", "Show estimate and uncertainty"]
+  },
+  {
+    "id": "BO-62",
+    "value": "Find out whether a single setting could shorten delivery before changing defaults for everyone.",
+    "detail": "Four parallel builds keep competing for one machine. Preview a trial with two workers, define when to stop and identify the setting to restore. Discard the proposal if someone has already changed that machine’s configuration.",
+    "why": "An agent can weigh competing explanations for a slowdown. Existing tools can check the baseline and allowed range, so the adviser needs no power to edit settings.",
+    "dashboard": "Show one proposed change with its evidence, limits and rollback plan. An authorized agent can open a Request when the user needs to decide.",
+    "data": "Uses a measured baseline and the applied configuration revision. Owns the hypothesis and evaluation plan. The configuration owner applies and restores any approved trial.",
+    "metric": "Compare minutes to verified delivery under matched workloads, including setup, queue time and retries. Report unfinished work separately.",
+    "actors": ["Project owner", "Optimizer", "Configuration"],
+    "messages": ["Investigate slow builds", "Check the worker limit", "Return bounds and revision", "Preview a two-worker trial"]
+  },
+  {
+    "id": "BO-63",
+    "value": "Unblock a developer who needs one approved design file without giving the agent access to an entire design workspace.",
+    "detail": "A coding agent has no built-in way to open a mockup. An authorized helper retrieves the requested revision and returns its contents with a fingerprint. An explicit access refusal ends the handoff.",
+    "why": "An agent can choose a direct export or a narrow handoff. The source service must enforce access and revision checks because another editor can change the file mid-task.",
+    "dashboard": "No dedicated view is needed. The caller can show the source link, the reviewed revision and any unresolved operation.",
+    "data": "Carries one artifact ID, authorized operation and expected revision. Returns the source reference, version and content digest. Access and version history stay with the original service.",
+    "metric": "Measure seconds from an approved handoff to a verified revision. Count denied, conflicting and unresolved attempts separately.",
+    "actors": ["Coding agent", "Artifact Bridge", "Design service"],
+    "messages": ["Read mockup revision 7", "Fetch the approved version", "Return revision 7 and digest", "Deliver the verified mockup"]
+  },
+  {
+    "id": "BO-64",
+    "value": "Run a preview on the right machine and recover its result after a disconnect without launching a duplicate job.",
+    "detail": "A build needs a screenshot from a second machine. Send its named capture job with the exact build and a deadline. If the connection drops, look up the original job before considering another attempt.",
+    "why": "The host can compare the build, permissions and job identity exactly. Guessing whether a job ran could repeat the work or return an image from the wrong build.",
+    "dashboard": "A host view can show the named job, target, pending status and returned files. A delivery receipt alone cannot mark the job complete.",
+    "data": "Checks the recipe revision, host identity, job key and inputs. Interprets the execution receipt and artifact hashes. The target retains the job reservation and result.",
+    "metric": "Count actual starts per unique job key across retries and reconnects. Report jobs with unknown outcomes separately.",
+    "actors": ["Build worker", "Host Actions", "Preview machine"],
+    "messages": ["Capture a build preview", "Reserve and run capture", "Return job result and image", "Report the verified file"]
+  },
+  {
+    "id": "BO-65",
+    "value": "Return to a running project shell without rebuilding its context or accidentally starting a second session.",
+    "detail": "Two clients open the same project at once. The terminal manager creates a single session. Both clients verify the working directory and attach to the live pane, which can keep running after they disconnect.",
+    "why": "An agent can help select a project and explain how to reconnect. The terminal manager already resolves simultaneous starts and preserves the shell, so another session service adds little.",
+    "dashboard": "The terminal is the interface. A caller can offer an attach action for a verified pane without a separate dashboard.",
+    "data": "Matches the host, user, project root and shell profile. Returns native session and pane IDs. The terminal manager owns the process and Agent Runner owns supervised attempts.",
+    "metric": "Measure seconds from opening a project to attaching to the correct pane. Count duplicate sessions created for the same project and profile.",
+    "actors": ["Developer", "Session Launcher", "Terminal manager"],
+    "messages": ["Reopen the project shell", "Find or create one session", "Return pane and project root", "Attach to the matching pane"]
+  },
+  {
+    "id": "BO-66",
+    "value": "Protect focus by keeping routine updates quiet and withdrawing alerts for decisions that are already settled.",
+    "detail": "A phone is muted overnight while an agent still receives direct mentions. A Request closes before the phone reconnects. Checking its latest revision prevents a delayed event from raising the same alert again.",
+    "why": "People choose subscriptions and quiet hours. A repeatable check can apply those choices before any text leaves the machine, without asking a model to infer urgency.",
+    "dashboard": "A settings preview can explain which devices would receive an alert and why. Running the preview sends nothing.",
+    "data": "Evaluates recipient preferences, device access, the Request revision and any previous alert receipt. Push Relay handles transport and Message Delivery controls agent wakeups.",
+    "metric": "Count alerts issued for already closed Requests per device. Report intentional quiet-hour skips separately.",
+    "actors": ["Alert sender", "Notification Rules", "Request owner"],
+    "messages": ["Preview a delayed alert", "Check the current revision", "Report that the Request closed", "Skip the outdated alert"]
+  },
+  {
+    "id": "BO-67",
+    "value": "Give agents one useful tool from an existing application while keeping unrelated operations out of reach.",
+    "detail": "A game editor already has a function that lists scenes. Use its SDK to expose only that read operation through MCP. Compare its output with a direct call and check that invalid input never reaches the editor.",
+    "why": "Picking a useful operation and describing it clearly takes judgment. The host SDK and existing handler already validate calls, so a separate generator would duplicate their rules.",
+    "dashboard": "No dashboard is required. Inspect the tool description in the selected MCP client and run the project’s own tests.",
+    "data": "The skill references the selected operation, input schema, handler and test cases. The host serves the tool and the handler checks permission on every call.",
+    "metric": "Count differences between direct and MCP results on identical inputs, including rejected calls. Check how many unselected tools appear in discovery.",
+    "actors": ["Editor developer", "MCP Builder", "Editor SDK"],
+    "messages": ["Expose only listScenes", "Inspect the existing read", "Return its schema and handler", "Show binding and parity tests"]
+  },
+  {
+    "id": "BO-68",
+    "value": "Reconnect a device to the intended machine after a network change without granting it access to every project.",
+    "detail": "Pair a phone with a gateway and choose Open Game Maker from the projects the account can see. If the confirmation reply disappears, recover the original pairing. A second device cannot reuse that approval.",
+    "why": "The operator identifies the device. Software must record the approval and binding together so simultaneous attempts cannot consume the same approval twice.",
+    "dashboard": "The pairing view shows the intended device and gateway for confirmation. The project picker lists only instances visible to the current account.",
+    "data": "Owns the device binding, its version, expiry and revocation. The gateway decides project access on reconnect. Push registration and authorization to answer a Request stay separate.",
+    "metric": "Count successful bindings per approval and failed reconnections after an address change. Separate revoked devices from connection errors.",
+    "actors": ["Phone", "Device Pairing", "Enrollment store"],
+    "messages": ["Present approved device", "Claim approval and bind device", "Return the saved binding", "Confirm the paired gateway"]
+  },
+  {
+    "id": "BO-69",
+    "value": "Route a pending decision to a registered phone and show exactly how far the notification got before a failure.",
+    "detail": "A project encrypts a notice for a paired phone. The relay accepts it, then restarts before recording the push provider’s reply. Report the provider outcome as unknown and keep the original submission key for investigation.",
+    "why": "Receipt records establish which stages completed. A model cannot infer that someone saw a notification from a successful submission, and an automatic retry could send a duplicate.",
+    "dashboard": "An authorized sender can inspect relay acceptance, provider status and the last observation time. Whether the device displayed the alert needs separate evidence.",
+    "data": "Uses a registered device handle, submission key and encrypted payload. Owns relay and provider receipts. The client owns display evidence and Request records any Command.",
+    "metric": "Track the fraction of accepted submissions with unknown provider outcomes after a fixed interval. Keep device display counts separate.",
+    "actors": ["Project sender", "Push Relay", "Push provider"],
+    "messages": ["Submit an encrypted notice", "Send to registered device", "Accept the submission", "Report provider acceptance"]
+  },
+  {
+    "id": "BO-70",
+    "value": "Unblock a review away from your desk without sending a decision to the wrong project after the phone wakes.",
+    "detail": "Open a proposed fix on a train and send a Command asking for a revision. If the browser sleeps before the reply arrives, reopen the original project and check the receipt. Changing accounts must never replay your answer.",
+    "why": "The user weighs the evidence and decides how to respond. Software verifies the account, project and Request revision on return because a familiar ticket number can refer to different work.",
+    "dashboard": "Start with the responsive dashboard in a phone browser. Show project status on its own and offer review controls only for an authorized, current Request.",
+    "data": "Keeps a reference to the original review and operation for the current account. The dashboard renders the evidence and Request stores the Command and receipt.",
+    "metric": "Measure minutes from opening a Request on a phone to a confirmed response. Count unresolved submissions and duplicate Commands separately.",
+    "actors": ["Reviewer", "Phone review", "Request owner"],
+    "messages": ["Reopen a submitted decision", "Check the original operation", "Return its Command receipt", "Show the confirmed response"]
+  },
+  {
+    "id": "BO-71",
+    "value": "Spot a project update at a glance while keeping decisions on the phone where the evidence fits.",
+    "detail": "A mirrored notice appears during a meeting. The locked watch shows a generic update. Opening it on the phone retrieves the current review, even if the original notice has gone stale.",
+    "why": "Native mirroring handles the glance and a small set of display rules limits disclosure. A separate wrist approval flow would require fresh evidence and more context than the notice provides.",
+    "dashboard": "Use the phone’s native notification mirror. The watch shows a short update and a phone handoff, with no dedicated dashboard or approval controls.",
+    "data": "Uses a notice reference, observation time and display privacy state. The phone refreshes the original review. Dismissing a notice leaves the Request unchanged.",
+    "metric": "Compare time to open the correct review with and without a mirrored notice. Record handoffs that land on stale or unavailable content.",
+    "actors": ["Reviewer", "Watch notice", "Paired phone"],
+    "messages": ["Open an update on the phone", "Hand off the notice reference", "Confirm the handoff", "Continue review on the phone"]
+  },
+  {
+    "id": "BO-72",
+    "value": "Capture a spoken ticket draft without duplicating words when recognition reconnects or revises a phrase.",
+    "detail": "Dictate a bug report while the recognizer updates its guess at the project name. A repeated final segment appears only once. Correct the name in the draft before choosing whether to send it.",
+    "why": "The recognizer can change its prediction, but ordering and duplicate detection follow exact recording and segment IDs. The speaker decides whether the words are right.",
+    "dashboard": "An editor can distinguish tentative text from committed phrases. A recording can also produce a draft without the conversation view.",
+    "data": "Tracks the ordered segments and committed text for one recording. The host supplies audio and owns edits and submission. Transcription alone never sends a message.",
+    "metric": "Measure milliseconds from each segment’s first preview to commitment. Count duplicate insertions after reconnects and gaps that need review.",
+    "actors": ["Draft editor", "Transcription", "Recognizer"],
+    "messages": ["Start a voice draft", "Follow the recording stream", "Commit a revised phrase", "Append the phrase once"]
+  },
+  {
+    "id": "BO-73",
+    "value": "Listen to a build digest while working and stop it cleanly when a more urgent task arrives.",
+    "detail": "Choose a voice and play an approved release summary. Pressing stop clears buffered audio and ignores late chunks for that utterance. The player must confirm that sound stopped before the caller sees a cancellation.",
+    "why": "Playback is a sequence of observable events. Checking the player’s acknowledgment is more reliable than guessing from the provider’s last response whether audio is still playing.",
+    "dashboard": "A caller can supply play and stop controls or save the audio. Neither a chat window nor a dashboard is required.",
+    "data": "Tracks the utterance ID, voice, output limits, bytes and playback result. The host owns the audio device. Provider cancellation is recorded separately from local playback.",
+    "metric": "Measure milliseconds from a stop request to the player’s confirmation. Report unconfirmed stops and late audio separately.",
+    "actors": ["Digest reader", "Speech synthesis", "Audio player"],
+    "messages": ["Stop reading the digest", "Clear queued audio", "Confirm playback stopped", "Report local cancellation"]
+  },
+  {
+    "id": "BO-74",
+    "value": "Try a different ElevenLabs model without rewriting dictation, playback or usage displays in every client.",
+    "detail": "A narration preview starts under one account. Changing the default account affects the next session while the current preview keeps its original account. Revoking that access stops the session.",
+    "why": "A fixed mapping can translate provider events and enforce the chosen account throughout a session. Model judgment here could turn an unsupported operation into a call on the wrong account.",
+    "dashboard": "Speech controls can offer supported voices and models. A quota view can show the last dated reading and mark it stale after a failed refresh.",
+    "data": "Maps provider events, errors and quota observations for one account and purpose. Credentials stay with the host. Usage Ledger attributes costs and Quota Monitor interprets limits.",
+    "metric": "Count calls routed to a different account during a session. Measure the age in minutes of the last successful quota reading.",
+    "actors": ["Narration preview", "ElevenLabs adapter", "ElevenLabs"],
+    "messages": ["Select an account and voice", "Start speech for that account", "Return audio frames", "Supply audio to the player"]
+  },
+  {
+    "id": "BO-75",
+    "value": "Interrupt a spoken update to clarify a blocker without accidentally submitting a half-finished instruction.",
+    "detail": "During a release summary, ask which ticket is blocking the build. Playback stops and you can correct the ticket number in the draft. A late confirmation for the earlier wording cannot submit the correction.",
+    "why": "An agent can interpret a follow-up question and ask for clarification. Software must tie confirmation to the exact words and target because either can change during an interruption.",
+    "dashboard": "The conversation view can show listening, playback and an editable draft. Decisions that need supporting evidence open the relevant review before confirmation.",
+    "data": "Owns the active turn, interruption state and draft versions. The host keeps conversation history. Request accepts a Command only from an authorized actor.",
+    "metric": "Measure time from interruption to confirmed playback stop. Count stale confirmations and any unintended submissions.",
+    "actors": ["Speaker", "Voice conversation", "Speech synthesis"],
+    "messages": ["Interrupt with a question", "Stop the previous reply", "Confirm playback stopped", "Show the new draft for review"]
+  },
+  {
+    "id": "BO-76",
+    "value": "Check a busy queue with one keypress while preventing a stale key from acting on a different project.",
+    "detail": "A key shows the waiting queue for project A. The device reconnects to project B while the key is down. Ignore the old release and require a fresh press after the new label appears.",
+    "why": "A person chooses the shortcut and can interpret an exception. Code can resolve ordinary presses immediately and reject an outdated display without waiting for an agent.",
+    "dashboard": "The key face shows the selected project’s status or an unavailable indicator. A shortcut that needs confirmation opens the normal review surface.",
+    "data": "Tracks the displayed key, binding version, project and operation. The operation owner checks the current target and permissions before making a change.",
+    "metric": "Compare seconds to verify queue status using a physical key and a native shortcut. Count stale presses and actions sent to the wrong project.",
+    "actors": ["Operator", "Stream Deck", "Queue owner"],
+    "messages": ["Press the queue status key", "Read the displayed project", "Return its waiting count", "Refresh the matching key"]
+  },
+  {
+    "id": "BO-77",
+    "value": "Find a broken install or missing verification before another team depends on a release.",
+    "detail": "Install the published artifact in an empty project and run its documented example. Compare two clients on the same error. If the second machine was offline, keep the required live test unverified even when an older version passed.",
+    "why": "Reviewers choose the failures worth testing. Once the cases are set, code can match each result to its release and environment without letting an agent infer success from missing evidence.",
+    "dashboard": "A release report can separate passed, failed and unverified cases by environment. The tests also run from a clean consumer without a dashboard.",
+    "data": "Combines the release digest and promised cases with observations, environments and evidence references. The release owner decides whether to publish.",
+    "metric": "Count verified cases against the required set for each release and environment. List failures and missing live evidence separately so skipped cases stay visible.",
+    "actors": ["Release reviewer", "Component Tests", "Test evidence"],
+    "messages": ["Check the proposed release", "Match cases to this artifact", "Return only an offline result", "Flag the missing live test"]
+  },
+  {
+    "id": "BO-78",
+    "value": "Coordinate a release across repositories without making delivery depend on one agent session staying open.",
+    "detail": "A release coordinator and a listener notice the same task. The coordinator checks who holds the claim and follows the existing attempt. After the session closes, work continues and the next session can pick up from recorded results.",
+    "why": "Breaking down a goal and resolving competing priorities need judgment. Existing tools already enforce claims, permissions and budgets, so a permanent supervisor would add another place to recover state.",
+    "dashboard": "Use an ordinary agent session with an optional command-center view. Unresolved Requests remain visible to the user even when no Executor is active.",
+    "data": "Uses a goal, allowed projects, limits and references to recorded outcomes. Work Claims owns claims, Ticket Handling owns lifecycle decisions and Request records authorized Commands.",
+    "metric": "Measure minutes to verified delivery and human interventions with and without a coordinator on comparable releases. Include handoff time and unfinished work.",
+    "actors": ["Release lead", "Executor", "Work Claims"],
+    "messages": ["Coordinate two repositories", "Check the shared task claim", "Report the listener’s claim", "Follow the existing attempt"]
+  }
+]

@@ -1,0 +1,242 @@
+import { resolve } from 'node:path'
+import { anchor, skillTree } from '../../../docs/research/2026-12-15-aiur-v1-component-review/implementation/integration/skill-tree.mts'
+import { assemble, research, reviewed, revision, source, type Audit } from '../scripts/audit'
+
+const tick = String.fromCharCode(96)
+const code = (s: string) => tick + s + tick
+const routes: Record<string, string> = {
+  bound: 'Restricted action', surface: 'Interface only', skill: 'Skill first',
+  owner: 'Expose through the owner', later: 'Deferred', pilot: 'Pilot candidate'
+}
+const guides: Record<string, string> = {
+  'BO-02': '/apis/gh-access', 'BO-03': '/apis/github', 'BO-07': '/reference/configuration-tracker',
+  'BO-09': '/concepts/ticket-lifecycle', 'BO-10': '/reference/pr-checks', 'BO-11': '/reference/merge-policy',
+  'BO-14': '/reference/merge-policy', 'BO-15': '/guide/embedded-commands', 'BO-16': '/concepts/message-bus',
+  'BO-17': '/apis/github-webhooks', 'BO-19': '/concepts/workflows', 'BO-21': '/reference/configuration',
+  'BO-26': '/concepts/workspaces', 'BO-34': '/apis/ci-failure-evidence', 'BO-40': '/concepts/build-orders',
+  'BO-41': '/skills', 'BO-42': '/skills', 'BO-45': '/reference/cli', 'BO-48': '/guide/dashboard-and-telemetry',
+  'BO-49': '/khala/quick-start', 'BO-51': '/concepts/conversations', 'BO-52': '/guide/tui',
+  'BO-54': '/guide/quick-start', 'BO-56': '/v0/', 'BO-58': '/apis/build-activity', 'BO-59': '/apis/ticket-detail',
+  'BO-60': '/guide/conversation-components', 'BO-61': '/reference/experiment-statistics',
+  'BO-62': '/reference/configuration-optimizer', 'BO-72': '/apis/elevenlabs',
+  'BO-73': '/apis/elevenlabs', 'BO-75': '/guide/executor-voice',
+  'BO-69': '/guide/push-relay', 'BO-70': '/guide/mobile', 'BO-74': '/apis/elevenlabs',
+  'BO-76': '/guide/stream-deck', 'BO-78': '/concepts/executor'
+}
+
+const skillSource = 'https://github.com/aiur-team/aiur/blob/8f559419fb8753ba79b6d0b5d38099119b33e909/docs/research/2026-12-15-aiur-v1-component-review'
+const skills = new Map(skillTree(resolve('../..', research)).leaves.map(leaf => [leaf.id, leaf]))
+function skillSection(id: string, rows: Audit['directory']['rows']) {
+  const leaf = skills.get(id)!
+  const route = (target: string) => {
+    const { name } = skills.get(target)!
+    const component = rows.find(r => r.id === target)
+    const href = component ? '/components/' + component.slug + '#proposed-skill'
+      : skillSource + '/implementation/integration/SKILLS.md#' + anchor(name)
+    return '[' + code(name) + '](' + href + ')'
+  }
+  const shared = leaf.rule ? ' · [Shared rule ' + code(leaf.rule) +
+    '](' + skillSource + '/studies/skills.md#rule-' + leaf.rule + ')' : ''
+  const choices = leaf.when?.map(([cue, target]) => '- ' + cue + ' → ' + route(target))
+  return [
+    '### Proposed skill',
+    (id === 'BO-42' ? code('/aiur') + ' or ' : '') + code(leaf.name) + ' · ' + leaf.task + shared,
+    choices?.length ? 'Consult another guide only if the question remains open.' + '\n\n' + choices.join('\n') : '',
+    '[How to choose a guide](/v1/architecture#sharing-skills) · [Installed skills](/skills)'
+  ].filter(Boolean).join('\n\n')
+}
+
+// Only these selected public fields enter the Markdown or search index.
+function render(entry: Audit['entries'][number], { rows }: Audit['directory']) {
+  const { ticket: t, finding: f, summary: s, group, capabilities, settings, rules } = entry
+  const a = t.assessment
+  const flow = (ids: string[]) => ids.map(id => {
+    const row = rows.find(r => r.id === id)!
+    return '[' + row.name + '](/components/' + row.slug + ')'
+  }).join(' · ') || 'No direct links'
+  const evidence = f.evidence.map(ref => '- [' + code(ref) + '](' + source + ref + ')').join('\n')
+  const pill = (label: string, value: string) =>
+    '<span class="audit-tag" data-state="' + value + '">' + label + ' <b>' + value + '</b></span>'
+  const { story, level, language, contract, peers, ports, entries } = entry.profile
+  const escape = (value: string) => value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
+  const attr = (values: string[]) => escape(JSON.stringify(values)).replaceAll("'", '&#39;')
+  const line = (label: string, html: string) => '<p class="topic-line"><strong>' + label + '</strong>' + html + '</p>'
+  const tokens = (values: string[]) => [...new Set(values)].map(v => '<code>' + escape(v) + '</code>').join(' ')
+  const commands = ports.flatMap(p => p.cli ? [p.cli] : [])
+  const operations = t.operations ?? []
+  const surfaces = [
+    line('Dashboard & views', escape(story.dashboard)),
+    line('CLI', tokens(commands) || 'No dedicated V1 command proposed.'),
+    line('SDK & HTTP', operations.length ? operations.map(({bindings:b}) =>
+      tokens([b.client, b.http])).join('<br>') : 'No separate SDK or HTTP binding specified.'),
+    line('MCP', tokens(operations.flatMap(o => o.bindings.mcp ? [o.bindings.mcp] : [])) +
+      ' ' + routes[t.mcp.route] + '. ' + escape(t.mcp.note)),
+    line('Entry points', tokens(ports.map(p => p.entry)))
+  ].join('\n\n')
+  const metrics = (t.measures ?? []).map(m => '**' + code(m.id) + '** · ' + m.unit + '. ' + m.rule)
+  const example = '<SequenceChart icon="' + s.icon + '" :actors=\'' + attr(story.actors) +
+    '\' :messages=\'' + attr(story.messages) + '\' />'
+  return `[All components](/components/) / ${s.category} / ${s.id}
+
+# ${s.name}
+
+<p class="profile-value">${escape(story.value)}</p>
+
+<div class="audit-strip">${pill('Today', f.current)}${pill('V1', f.ready)}${pill('Effort', f.effort)}${pill('Confidence', f.confidence)}</div>
+
+<div class="summary-wrap"><b>V1 proposal</b>${escape(s.goal)}</div>
+
+<nav class="profile-links" aria-label="Page shortcuts"><a href="#standalone-v1-proposal">How it works</a><a href="#proposed-skill">Skills</a><a href="#interfaces">Interfaces</a><a href="#using-it-today">Using it today</a></nav>
+
+<InterfaceArt id="${s.id}" />
+
+## Standalone V1 proposal
+
+${story.detail}
+
+${example}
+
+**Try this scenario** · ${t.example}
+
+## Who decides
+
+**Determinism · ${level}/5 · ${s.balance}**
+
+<Spectrum :level="${level}" />
+
+${story.why}
+
+**Agent judgment** · ${a.agent}
+
+**Code and native tools** · ${a.code}
+
+${rules.map(r => '**' + r.question + '** ' + r.rule).join('\n\n')}
+
+[Permissions and ownership](/v1/architecture#ownership)
+
+## Capabilities
+
+${group?.boundary || ''}
+
+${capabilities.map(c => {
+    const port = entries.find(p => p.capability === c.id)!
+    return '**' + c.name + '** · ' + code(c.id) + '\n\n' +
+      c.long + '\n\n' + port.reason
+  }).join('\n\n')}
+
+${skillSection(s.id, rows)}
+
+## Interfaces
+
+These are proposed entry points. Check [current availability](#using-it-today) before trying a command.
+
+${surfaces}
+
+${operations.length ? '### Proposed operations\n\n' + operations.map(({ id, bindings: b, grant }) =>
+    '**' + code(id) + '** · Requires ' + code(grant) + '\n\n- CLI ' + code(b.cli) +
+    '\n- Dashboard · ' + b.dashboard + '\n- Terminal · ' + b.tui +
+    '\n- HTTP ' + code(b.http) + '\n- SDK ' + code(b.client) + (b.mcp ? '\n- MCP ' + code(b.mcp) : '')
+  ).join('\n\n') : ''}
+
+::: details Proposed contract
+${language}
+
+<div class="profile-contract">${escape(contract)}</div>
+:::
+
+[How interfaces work](/v1/architecture#interfaces)
+
+## Configuration and data
+
+${line('Proposed options', tokens(settings.options) || 'No persistent settings proposed.')}
+
+${settings.example} [Configuration defaults](/v1/architecture#configuration)
+
+**Data ownership** · ${story.data}
+
+### Analytics
+
+**Suggested measure** · ${story.metric}
+
+${metrics.length ? 'The plan defines these metrics.\n\n' + metrics.join('\n\n') : 'No named tracking event is specified in this plan.'}
+
+${['BO-11','BO-15','BO-19','BO-33','BO-34','BO-42','BO-62'].includes(s.id)
+    ? '[Worked example · From Analytics to a Request](/v1/architecture#from-analytics-to-a-request)' : ''}
+
+## Integration graph
+
+<div class="audit-flow">
+
+**Test inputs** · ${flow(s.dependencies)}
+
+**↓ ${s.name}** · Wave ${s.wave}
+
+**Downstream tests** · ${flow(rows.filter(r => r.dependencies.includes(s.id)).map(r => r.id))}
+
+</div>
+
+These links describe integration tests. [Sharing a skill](/v1/architecture#sharing-skills) alone adds no dependency. A standalone consumer supplies only the inputs its operation needs. [Explore dependencies](/components/graph?focus=${s.id}) · [Build order](/v1/roadmap)
+
+### Failure and recovery
+
+${t.risk} ${a.test}
+
+## Using it today
+
+**${f.availability}** · ${f.works}
+
+${f.usage}
+
+${/\baiur (?!team)/i.test(f.usage) ? 'Check your installed help first. Some checkout commands are missing from the stable CLI 0.0.8 package.' : ''}
+
+[V0 documentation](${guides[s.id] ?? '/v0/'}) · [Review evidence](#evidence)
+
+## Factory comparisons
+
+${peers.map(p => '**[' + p.project + '](' + p.url + ')** · ' + p.action + '\n\n' + p.lesson).join('\n\n')}
+
+[Compare factories and trial methods](/v1/benchmark)
+
+## What remains
+
+**${f.approach}** · ${f.gap}
+
+**Reuse** · ${f.reuse}
+
+**Alternative** · ${a.retirement}
+
+**Remaining ${f.effort}${f.days ? ' (' + f.days.join('–') + ' engineering days)' : ''} · Full rewrite ${f.full}** · ${f.estimate}
+
+**Risk and assumptions** · ${f.risk}
+
+**Acceptance test** · ${f.test}
+
+[Estimate definitions](/v1/roadmap#estimates) · [Implementation matrix](/components/matrix)
+
+## Evidence
+
+Reviewed ${reviewed} at [${revision.slice(0, 7)}](https://github.com/aiur-team/aiur/commit/${revision}).
+
+${f.verification}
+
+${evidence}
+
+### Research priorities
+
+**Lead method** · ${entry.leads[0]}. ${entry.question}
+
+${entry.leads.length > 1 ? '**Also check** · ' + entry.leads.slice(1).join(' · ') : ''}
+
+[Original proposal](${source + research}/${entry.proposal}) · [Research question](${source + research}/${entry.study})
+`
+}
+
+export default {
+  paths() {
+    const { entries, directory } = assemble(resolve('../..'))
+    return entries.map(entry => ({
+      params: { component: entry.summary.slug },
+      content: render(entry, directory)
+    }))
+  }
+}

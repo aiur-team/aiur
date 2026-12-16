@@ -330,3 +330,11 @@ button:focus-visible {
     transform: none;
   }
 }
+
+.component-profile .vp-doc { overflow-wrap: anywhere; }
+.component-profile .audit-strip { margin: 20px 0; }
+.component-profile .audit-flow {
+  padding: 2px 16px;
+  border-left: 3px solid var(--vp-c-brand-1);
+  background: var(--vp-c-bg-soft);
+}

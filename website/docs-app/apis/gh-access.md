@@ -6,7 +6,7 @@ It needs `gh`, Python 3 and a POSIX shell; it runs without an Aiur daemon.
 
 ## Install and run
 
-The `aiur-cli` package includes `gh-access`. From a source checkout:
+The published `aiur-cli@0.0.8` package lacks the `gh-access` wrapper. Install it from a source checkout.
 
 ```sh
 make -C packages/gh-access install PREFIX="$HOME/.local"

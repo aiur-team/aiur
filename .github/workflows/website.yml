@@ -12,7 +12,9 @@ on:
     types: [opened, synchronize, reopened, ready_for_review, closed]
     paths:
       - "website/**"
+      - "docs/research/2026-12-15-aiur-v1-component-review/**"
       - ".claude/skills/aiur-about/**"
+      - ".claude/skills/aiur-improve/**"
       - ".claude/skills/aiur-init/**"
       - "packages/aiur-style/**"
       - "components.json"
@@ -31,7 +33,9 @@ on:
       - main
     paths:
       - "website/**"
+      - "docs/research/2026-12-15-aiur-v1-component-review/**"
       - ".claude/skills/aiur-about/**"
+      - ".claude/skills/aiur-improve/**"
       - ".claude/skills/aiur-init/**"
       - "packages/aiur-style/**"
       - "components.json"
@@ -99,7 +103,7 @@ jobs:
         run: npm run build
       - name: Verify public skills match their sources
         run: |
-          for skill in aiur-about aiur-init; do
+          for skill in aiur-about aiur-improve aiur-init; do
             cmp "../.claude/skills/$skill/SKILL.md" "dist/skills/$skill/SKILL.md" || exit 1
             grep -Fq "https://aiur.team/skills/$skill/SKILL.md" dist/llms.txt || exit 1
           done
@@ -115,12 +119,28 @@ jobs:
       - name: Build docs
         working-directory: website/docs-app
         run: python3 scripts/test-cli-reference.py && python3 ../../scripts/test-reference-carry.py && bun run build
+      - name: Check implementation matrix
+        working-directory: .
+        run: bun website/docs-app/scripts/audit-report.mts
+      - name: Check V1 planning scope and evidence rules
+        working-directory: .
+        run: |
+          plan=docs/research/2026-12-15-aiur-v1-component-review/implementation
+          bun "$plan/tools/pack.mts"
+          bun "$plan/tools/receipt.mts"
+          bun "$plan/tools/scope.mts" --test
+          bun "$plan/tools/proof.mts" --test
+          bun "$plan/integration/check.mts"
+          bun "$plan/integration/uses.mts"
+          bun "$plan/integration/surfaces.mts"
+          bun "$plan/integration/meter.mts"
+          bun "$plan/integration/batch-check.mts"
       - name: Test components loader
         working-directory: website/docs-app
         run: bun run test:components
       - name: Install browser
         run: npx playwright install --with-deps chromium
-      - name: Test lifecycle timeline responsiveness
+      - name: Test component library and lifecycle responsiveness
         working-directory: website/docs-app
         run: bun run test:responsive
       - name: Test brand accessibility and theme navigation

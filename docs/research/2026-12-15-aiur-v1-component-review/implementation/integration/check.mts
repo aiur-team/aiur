@@ -1,0 +1,107 @@
+import assert from 'node:assert/strict'
+import './skills.mts'
+import './learning/review.mts'
+import {gaps} from './learning/coverage.mts'
+import {features} from './acceptance.mts'
+import {join} from 'node:path'
+import {readFileSync, writeFileSync} from 'node:fs'
+import {groups,histories,cases,rows,byTicket,affected,historical,changed,peers,count,repo,evidence,dir} from './model.mts'
+
+const save=(path:string,lines:string[])=>{
+  const text=lines.join('\n').trim()+'\n'
+  assert(text.split('\n').length<=500 && !/ +$/m.test(text),path)
+  if(process.argv.includes('--write'))writeFileSync(join(dir,path),text)
+  else assert(readFileSync(join(dir,path),'utf8')===text,'Regenerate '+path+' with check.mts --write')
+}
+const ticket=(id:string)=>'['+id+']('+byTicket.get(id).path+')'
+const casesFor=(cs:any[])=>cs.map(c=>'['+c.key+'](../history/'+c.file+'.md#'+c.key.toLowerCase()+')').join(' ')
+const caseName={
+  lifecycle:'Ticket lifecycle, approvals and holds',
+  budget:'GitHub budget and dashboard availability',
+  landing:'Review, queue and landing',
+  ogm:'Open Game Maker integration and delivery',
+  stability:'Reliability, restart and fleet operation',
+  structure:'Size, shared surfaces and configuration',
+  operator:'Manual work, automation and evidence',
+  integration:'Cross-product integration and delivery'
+}
+assert.deepEqual(histories,Object.keys(caseName).sort())
+for(const group of groups){
+  const unit=rows.filter(r=>r.group===group)
+  const text=['# Ticket review · components '+group,'',
+    '[Review index](../README.md) · [Coordination](../COORDINATION.md) · [API budget](../BUDGET.md) · [Interface map](../INTERFACES.md) · [Batch diagnosis](../BISECT.md)','',
+    'Use the check only within the named packet. For owner cases show the relevant guarantee. For consumer cases inject the upstream result and show the safe reaction. A single example can prove multiple cases. Peers are fixtures, never implicit dependencies. The issue carries current scope. Original packets preserve the filing baseline.','']
+  for(const r of unit){
+    const {id,ticket:t}=r
+    text.push('### '+id,'[#'+t.tracker+' · '+t.title+']('+repo+'/issues/'+t.tracker+') · [Packet](../../tickets/'+id+'.md) · [Peer '+r.peer+'](../../components/'+r.peer+'.md)','',
+      r.finding,'','**'+(r.change?'Added check':'Retained boundary')+'** — '+r.check,'')
+    if(r.direct.length || r.indirect.length)text.push([r.direct.length?'Own '+casesFor(r.direct):'',r.indirect.length?'Consume '+casesFor(r.indirect):''].filter(Boolean).join(' · '),'')
+  }
+  save('reviews/'+group+'.md',text)
+}
+for(const file of histories){
+  const text=['# '+caseName[file],'','[Review index](../README.md) · [Coordination](../COORDINATION.md) · [Viewer budget](../BUDGET.md)','',
+    'Each entry translates historical evidence into a proposed test. The owner proves its part once. Consumers inject the documented condition at their own boundary. These are overlapping cases, including proposals and preservation tests. Counts cannot establish incident frequency or successful remediation.','']
+  for(const c of cases.filter(c=>c.file===file)){
+    const snapshot=c.source.includes('/OGM-THROUGHPUT.md#')?'74f515af8855056f825913fcbbf8620170935d5c':
+      file==='ogm'?'03f587bb093a104f14cf1f46ca3bc4070962b426':evidence
+    const source=c.source.startsWith('#')?repo+(c.source==='#8650'?'/pull/':'/issues/')+c.source.slice(1):repo+'/blob/'+snapshot+'/docs/research/'+c.source
+    const link=(id:string)=>ticket(id).replace('](','](../')
+    text.push('### '+c.key,'','[Evidence '+(c.source.startsWith('#')?c.source:c.source.split('#').at(-1))+']('+source+') · Owner '+link(c.direct)+' · Affected '+c.indirect.map(link).join(' '),'',c.failure,'','**Replay** — '+c.proof,'')
+  }
+  save('history/'+file+'.md',text)
+}
+
+const ogm=cases.filter(c=>c.file==='ogm')
+const ogmTickets=new Set(ogm.flatMap(c=>[c.direct,...c.indirect]))
+const extra=rows.filter(r=>!r.affected && gaps.has(r.id)).length
+const supplemented=rows.filter(r=>r.affected || gaps.has(r.id) || features.has(r.id)).length
+// Check published anchors and issue links without prescribing paragraph order.
+const examples=readFileSync(join(dir,'learning/FEATURES.md'),'utf8').split(/^### /m)
+for (const [id,[anchor]] of features){
+  const section=examples.find(s=>s.split('\n')[0].trim().toLowerCase().replaceAll(' ','-')===anchor)
+  assert(section?.includes(repo+'/issues/'+byTicket.get(id).ticket.tracker+')'),id+' example link')
+}
+save('README.md',[
+  '# Ticket and incident review','',
+  '**16 December 2026** · [Implementation index](../README.md) · [Small change rule](../LEAN.md) · [Architecture](../decisions.md)','',
+  'Start with the assigned issue. Use one test in its own scope and fake the missing peers. This review changes the acceptance criteria for coordinated work. It adds no services, tickets, dispatch gates, build prerequisites or runtime code. Native behavior that passes still wins.','',
+  '## Decisions that change the first build','',
+  '1. [Direct delegation](../decisions.md#the-smallest-useful-run) remains independent of the tracker. In parallel start '+['V1-01-A','V1-03-A','V1-07-A','V1-09-A'].map(ticket).join(', ')+' with one shared test story. Distinguish ticket incarnation, current holder generation, separately authorized child attempts, durable starts and actual liveness. A reservation alone proves no start.',
+  '2. [Coordination](COORDINATION.md) keeps Open, Active and Done. Give Paused and Blocked separate visible filters and independent, simultaneous causes. '+ticket('V1-09-B')+' reconciles explicit controls. '+ticket('V1-07-B')+' refuses unsafe tracker edits. Unknown authority prevents new affected work. Reproduce the [offline counterexamples](REPLAY.md) before attempting the first coordinated run.',
+  '3. [Viewer cost](BUDGET.md) has two independent tests. Navigation causes no upstream work, even indirectly. Background work stays within a shared quota through restart and failover. '+ticket('V1-02-C')+' covers budgets, '+ticket('V1-17-B')+' covers freshness and takeover, '+ticket('V1-77-C')+' compares live-poller simulations. [Synthetic controls](METER.md) test the measurement method only.',
+  '4. [Interface map](INTERFACES.md) covers all 113 capabilities. '+ticket('V1-04-A')+' declares opt-in bindings. '+ticket('V1-45-A')+' checks composition. Cross-check the [96 archived uses and ten stories](USES.md). An entry in this map is never a requirement to ship an unused wrapper.',
+  '5. Try a supervised, unticketed handoff once '+ticket('V1-01-D')+' passes. Before coordinated self-build repeat '+ticket('V1-09-D')+' with a lost host. '+ticket('V1-77-D')+' records wider fleet evidence. No live two-host proof, cost reduction or provider guarantee is claimed.','',
+  '6. [Recommend GitHub merge queue](QUEUE.md) for eligible busy branches. Test shared diagnosis and early checks with GitHub still in charge. Compare a protected combined build against the best safe combination. '+ticket('V1-11-D')+' keeps the comparison in the observer fixture. Run `node queue-comparison.mts` for the offline timing and cost models.','',
+  '7. [Bisect a failing batch](BISECT.md) only with exact membership, a healthy base and a reproducible failure. Keep the native queue in charge. Recheck the remaining changes together. Run `node batch-check.mts` for the synthetic controls.','',
+  '8. [Review a factory change](OPTIMIZE.md#start-with-a-factory-request) once with `aiur-improve`. For measured delays Analytics supplies a frozen digest. The checkpoint and Optimize consult the same component skill. Compare a setting or a missing capability before asking the user. Run `node optimize-study.mts` to reproduce a case where no Request is warranted.','',
+  '9. [Choose one skill branch](SKILLS.md) for the current request. Follow a link only when its question remains open. Run `node skills.mts` to check the hierarchy.', '',
+  '10. [Revisit a decision](learning/README.md) when its evidence changes. The [second pass](learning/AUDIT.md) identifies which future regressions need a new example. Keep checks at the owning component.', '',
+  '## Follow-up on decisions that can change','',
+  'The [follow-up](learning/AUDIT.md) adds one example each to '+gaps.size+' parked issues. Of these, '+(gaps.size-extra)+' already had a supplement and '+extra+' received their first. Across both passes **'+(affected.length+extra)+'** of '+rows.length+' issues have additional acceptance criteria. No prerequisites changed.','',
+  'The [future feature examples](learning/FEATURES.md#four-acceptance-examples) cover '+features.size+' existing issues. They test legitimate alternatives alongside real violations. Across all passes **'+supplemented+'** issues have supplements. The original launch scope stays fixed.','',
+  '## Original peer review','',
+  'All '+rows.length+' packets across '+count(rows)+' components received a peer review. **'+changed.length+'** need an additional assertion. **'+historical.length+'** have a direct or indirect historical case. The groups overlap. Their union is **'+affected.length+'** issues across '+count(affected)+' components. The other '+(rows.length-affected.length)+' had no change in that pass and have a documented boundary check. No empty case list is proof that a component is risk-free.','',
+  '| Review | Tickets | Added checks | With historical cases | Either |',
+  '| --- | ---: | ---: | ---: | ---: |',
+  ...groups.map(g=>{
+    const group=rows.filter(r=>r.group===g)
+    return '| [BO-'+g+'](reviews/'+g+'.md) | '+group.length+' | '+group.filter(r=>r.change).length+' | '+group.filter(r=>r.direct.length+r.indirect.length).length+' | '+group.filter(r=>r.affected).length+' |'
+  }),'',
+  '## Historical evidence','',
+  'The [December 16 Open Game Maker audit](OGM-THROUGHPUT.md) checks the branch backlog and all 49 red periods. The [earlier report](OGM.md) recounts 427 failed workflows in a different window. Their ['+ogm.length+' regression cases](history/ogm.md) cover '+ogmTickets.size+' tickets. Bound starts, preserve repair capacity and verify the exact candidate before diagnosing a failed batch.','',
+  'The '+cases.length+' cases below link one accountable owner each and '+peers+' indirect consumer relationships. They include observed defects, earlier repairs, interrupted plans, measurements and unverified design risks. Related observations can share an incident. Each test has one local responsibility per affected issue. Related tests can share one fixture. Preserve the original incident context when interpreting counts.','',
+  '| Evidence and proposed tests | Cases | Owners | Other affected tickets |',
+  '| --- | ---: | ---: | ---: |',
+  ...histories.map(f=>{
+    const cs=cases.filter(c=>c.file===f),direct=new Set(cs.map(c=>c.direct))
+    return '| ['+caseName[f]+'](history/'+f+'.md) | '+cs.length+' | '+direct.size+' | '+new Set(cs.flatMap(c=>c.indirect).filter(id=>!direct.has(id))).size+' |'
+  }),'',
+  '## Evidence and maintenance','',
+  'Six parallel reviews each covered thirteen components. The historical pass covered the eleven retrospective themes, follow-up investigations, committed integration studies and selected primary issues. The OGM cases point to the [pinned follow-up](OGM.md). Earlier spans point to the [audited revision]('+repo+'/tree/'+evidence+'/docs/research) or an explicit issue or PR. An indirect link names a contract under test. It grants no permission to implement the peer, add a dependency or expand a write set.','',
+  'On 16 December 2026 a guarded description update linked the affected issues to their exact review sections. The [supplement receipt](publication.json) records the normalized SHA-256 over all 285 entries after a complete GitHub readback. Titles, six labels per issue, open state, zero assignments and 383 native dependencies matched the original snapshot. No work was activated.','',
+  'Keep the original [filing receipt](../tracker.json) intact. The review and history JSON files own this dated assessment. Later operator changes in GitHub take precedence. Do not replay a checklist over newer work.','',
+  'From this directory on Node 24 run `node check.mts`, `node surfaces.mts` and `node uses.mts`. Add `--write` to those commands to regenerate the Markdown from its source. Run `node meter.mts` and `node replay.mts` for the synthetic cost controls and isolated Git experiment. The latter needs Git and child processes. `node ../tools/receipt.mts --live` reads the authorized GitHub tracker to detect drift.','',
+  'Still unresolved are the cost and permissions of real conditional storage, provider lookup after an ambiguous acceptance, the atomic boundary of external effects, full egress coverage, and acceptable observation age under measured load. Fail the affected guarantee closed until independently verified.'
+])
+console.log(rows.length,'reviews,',changed.length,'changes,',cases.length,'cases,',peers,'indirect links,',affected.length,'initially affected,',supplemented,'including follow-ups')

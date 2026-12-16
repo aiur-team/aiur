@@ -25,6 +25,8 @@ The first round defines a run, claim, interface and reliable baseline. The secon
 - [Handoffs, shared state and linked notes](handoffs.md) covers recovery across machines, seven failure cases, the database tradeoff and an optional Obsidian trial.
 - [Interfaces, distribution and configuration](interfaces.md) covers one-tool use, 16 hosts, installation checks and nine historical workarounds.
 - [Skills and routing](skills.md) covers 21 existing skills, 15 proposed actions, five synthetic pilot pairs and shared guidance.
+- [Six skill libraries](skill-ecosystem.md) checks maintenance, licenses, targeted reuse and controlled comparisons for discovery and handoff.
+- [Bash and native tools](shell/README.md) measures eleven repositories, tests a Git checkout after interruption and compares five ways to launch Git.
 - [Component review](../README.md) gives the broader build and integration context.
 
 ## What the estimates mean

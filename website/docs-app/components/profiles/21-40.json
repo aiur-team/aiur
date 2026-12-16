@@ -1,0 +1,222 @@
+[
+  {
+    "id": "BO-21",
+    "value": "Trace a surprising setting to the exact override that changed it before spending another run on the wrong configuration.",
+    "detail": "A project adjusts the provider reset window and a single run pins an account. Configuration shows which values came from each layer and whether the worker applied them. The pin expires without rewriting the project file.",
+    "why": "Every client needs to resolve the same inputs to the same values. Code can check precedence, expiry and hard limits directly, leaving an agent free to explain the result.",
+    "dashboard": "Show the source of a setting beside its effective value, hide sensitive fields and distinguish a requested revision from one a worker confirmed.",
+    "data": "Combines selected option schemas, preferences and limits. Tracks the source of each value and worker confirmations. Each component owns its defaults and enforces its options.",
+    "metric": "Measure seconds from an accepted change to each worker’s matching confirmation. List unconfirmed workers separately.",
+    "actors": ["Project owner", "Configuration", "Worker"],
+    "messages": ["Check the account override", "Look up applied revision", "Return last confirmation", "Show source and applied value"]
+  },
+  {
+    "id": "BO-22",
+    "value": "Find out how much of a ticket’s cost came from repeated reviews before cutting useful implementation work.",
+    "detail": "A patch succeeds on the first attempt but goes through three rounds of review. The ledger groups consumption by attempt, counts a replayed report once and separates the provider’s charge from an estimate at the selected rates.",
+    "why": "Counter resets, cached tokens and corrected readings have precise accounting rules. Code can replay them consistently without asking a model to infer the bill from a transcript.",
+    "dashboard": "Show one ticket total with a breakdown by model, account and retry. Mark incomplete readings and label estimates separately.",
+    "data": "Records provider observations and corrections against runs and attempts. Uses a versioned rate table for estimates. Spend Limits owns reservations.",
+    "metric": "Compare review retry cost with total ticket cost in the same currency and rate revision. Report how many attempts have complete usage.",
+    "actors": ["Ticket viewer", "Usage Ledger", "Usage records"],
+    "messages": ["Open ticket cost breakdown", "Read counters by attempt", "Return readings and fixes", "Show retry costs and gaps"]
+  },
+  {
+    "id": "BO-23",
+    "value": "Spot the quota window most likely to interrupt the next review while there is still time to choose another route.",
+    "detail": "An account has ample weekly allowance but little room in its five-hour window. Quota Monitor shows both readings, their ages and the expected reset. A forecast can estimate whether a review fits if you supply its likely usage.",
+    "why": "Window boundaries and reading ages are facts. Fixed calculations make the forecast repeatable and prevent a guessed refill from turning into available capacity.",
+    "dashboard": "Display each account window with its reset time and last observation. Flag a stale reading even when an older forecast still looks favorable.",
+    "data": "Keeps dated observations per provider account and window. Reads consumption history for forecasts. Provider Selection chooses a route and Spend Limits commits funds.",
+    "metric": "Compare the projected and observed time of exhaustion in minutes for each window. Keep windows with no observed exhaustion separate.",
+    "actors": ["Reviewer", "Quota Monitor", "Provider readings"],
+    "messages": ["Check room for a review", "Read both quota windows", "Return usage and reset times", "Show the tighter window"]
+  },
+  {
+    "id": "BO-24",
+    "value": "Use spare quota for a deeper review when it can help, while protecting the minimum effort promised to every task.",
+    "detail": "A task requires medium effort. Smart mode can propose high effort when unused quota is about to expire. If another job takes that capacity first, the caller can recompute at medium or wait.",
+    "why": "People decide which models are allowed and when an upgrade is worth trying. A fixed ranking rule then honors those choices, account pins and effort floors on every retry without a fresh model decision.",
+    "dashboard": "Show the proposed account, model and effort alongside the requested minimum. Explain why a candidate was excluded or an upgrade was skipped.",
+    "data": "Reads account permissions, health, quota windows and protected allowances. Returns a ranked choice or reasons to wait. Spend Limits handles the actual reservation.",
+    "metric": "Compare verified deliveries per assigned task at baseline and raised effort for the same model revision. Include failures, waits and extra cost.",
+    "actors": ["Run planner", "Provider Selection", "Quota Monitor"],
+    "messages": ["Request at least medium", "Check expiring allowance", "Report available surplus", "Propose high with a reason"]
+  },
+  {
+    "id": "BO-25",
+    "value": "Protect the budget for priority work when multiple machines try to spend the same remaining allowance.",
+    "detail": "An optional nightly analysis and a release check compete for the last available funds. Spend Limits checks all applicable ceilings together and reserves an amount once. If the first reply is lost, the requester can look up the same reservation.",
+    "why": "A forecast alone cannot keep two machines from committing the same money. One authority must check and reserve funds in a single operation, then settle against verified usage.",
+    "dashboard": "Show the amount available, the amount already held and which limit prevents a larger run. Label a quote as a preview.",
+    "data": "Owns reservation identifiers, held amounts and settlements by budget window. The Usage Ledger provides measured consumption and the execution system enforces the ceiling.",
+    "metric": "Track the amount held by unsettled attempts in each budget window. Count each reservation once across machines.",
+    "actors": ["Run launcher", "Spend Limits", "Budget records"],
+    "messages": ["Reserve for nightly analysis", "Check all applicable limits", "Report monthly limit reached", "Hold the optional run"]
+  },
+  {
+    "id": "BO-26",
+    "value": "Let agents test the same commit in parallel without overwriting each other’s changes or deleting a teammate’s checkout.",
+    "detail": "Two experiments start from the same revision. Workspace Manager verifies the commit in each working copy and records which copy it created. After an interruption, cleanup preserves any directory whose ownership is unclear.",
+    "why": "A caller can choose a borrowed checkout or a managed one. Git and a small ownership check can then verify the exact revision and decide whether removal is safe without relying on a familiar path name.",
+    "dashboard": "No dedicated workspace screen is needed. A run detail view can show the checked revision, checkout mode and why cleanup preserved a directory.",
+    "data": "Tracks repository, path, commit and the attempt that created a managed checkout. The caller owns borrowed files. Agent Sandbox handles process isolation.",
+    "metric": "Measure milliseconds from the preparation request to a verified checkout. Separate borrowed and managed workspaces and report failed preparations.",
+    "actors": ["Agent Runner", "Workspace Manager", "Git"],
+    "messages": ["Prepare a private checkout", "Check out requested commit", "Return actual revision", "Confirm path and ownership"]
+  },
+  {
+    "id": "BO-27",
+    "value": "Cut repeated setup time when many workers need the same dependencies at the same revision.",
+    "detail": "Sixteen workers need one build environment. A completed snapshot can supply reusable files to each private checkout. If the lockfile changes or the snapshot is incomplete, the worker returns to ordinary setup.",
+    "why": "An agent can choose the setup recipe, but matching inputs and verifying copied files require exact checks. A near match could silently test the wrong dependencies.",
+    "dashboard": "No separate control panel is required. Show whether setup reused a snapshot, built one or fell back to ordinary installation, with the reason.",
+    "data": "Owns a host-local snapshot and its manifest, keyed by project, revision, dependency inputs, recipe, environment and toolchain. Workspace Manager owns each working copy.",
+    "metric": "Compare total setup seconds per verified run with the package manager’s own cache. Include snapshot builds that no worker used.",
+    "actors": ["Workspace Manager", "Prewarming", "Snapshot store"],
+    "messages": ["Request setup for a commit", "Match recipe and lockfiles", "Return completed snapshot", "Supply verified setup files"]
+  },
+  {
+    "id": "BO-28",
+    "value": "Keep a new build from exhausting a machine’s last free resource and disrupting work already in progress.",
+    "detail": "A laptop has spare CPU but too little disk space for another checkout. Host Capacity reports the shortage and when to check again. If two projects race for the last slot, only one can reserve it.",
+    "why": "Operators choose the ceilings. Code checks a fresh machine reading and allocates capacity in one transaction, so two launchers cannot both act on the same free slot.",
+    "dashboard": "Show the limiting resource, measurement age and next check time. Distinguish a missing measurement from a resource with no configured ceiling.",
+    "data": "Owns grants for one machine across projects and reads CPU, memory, disk and process limits. The runner confirms termination and Spend Limits handles account budgets.",
+    "metric": "Measure minutes spent waiting per limiting resource. Keep delays due to missing measurements separate from confirmed saturation.",
+    "actors": ["Launcher", "Host Capacity", "Machine readings"],
+    "messages": ["Ask for another worker", "Check current resource use", "Report low disk space", "Return reason and retry time"]
+  },
+  {
+    "id": "BO-29",
+    "value": "Shift machine time toward an urgent release without accidentally taking another project’s weekly provider allowance.",
+    "detail": "Move Open Game Maker ahead of Aiur for machine time and leave the weekly account split unchanged. Preview the effect, then check which machines confirmed the accepted revision. An offline edit stays pending until the shared queue accepts it.",
+    "why": "An agent can explain the cost of moving a project forward. Code must validate both allocations and apply an authorized edit against the exact revision reviewed, so concurrent changes cannot silently overwrite each other.",
+    "dashboard": "Present queue order, holds, machine weights and weekly shares together. Show which machines are current and which still have a pending change.",
+    "data": "Owns the requested order, holds and allocation weights in a versioned queue. Build Order owns dependencies and the Scheduler decides actual placement.",
+    "metric": "Measure seconds from queue revision acceptance to confirmation by each machine. Count pending and stale peers separately.",
+    "actors": ["Project lead", "Build Queue", "Shared order"],
+    "messages": ["Preview a priority change", "Read current allocation", "Return weights and allowances", "Show the change before apply"]
+  },
+  {
+    "id": "BO-30",
+    "value": "Keep ready work moving when the first job in line needs a machine that is offline.",
+    "detail": "A graphics job needs a GPU, but the only capable machine is unavailable. The Scheduler can recommend running a local test on a different host and explain why the graphics job waits. The preview leaves both tickets untouched.",
+    "why": "The same queue, occupied time and capacity readings should lead to the same placement in every client. Stable ranking and tie rules make the decision reproducible without a model call.",
+    "dashboard": "Show the proposed job and host, excluded alternatives and the reason each one waits. Keep the preview distinct from an actual start.",
+    "data": "Uses a snapshot of ready tasks, host capabilities, allocations and occupied slot time. Returns a choice and exclusions. Other owners grant claims, capacity and spend.",
+    "metric": "Measure seconds from eligibility to accepted start by task class. Break out time with no capable host and include tasks still waiting.",
+    "actors": ["Dispatcher", "Scheduler", "Host snapshot"],
+    "messages": ["Find the next eligible job", "Check required capabilities", "GPU offline, CPU available", "Suggest the local test"]
+  },
+  {
+    "id": "BO-31",
+    "value": "Reconstruct where a run stalled even when the original worker has exited or live collection missed an event.",
+    "detail": "Live capture stops before a pull request merges. Importing the missing merge observation fills that part of the history. Repeating the import preserves one record and leaves any other gaps visible.",
+    "why": "Live events and later imports can describe the same action. Code can match source positions and revisions exactly, while an agent reading two accounts of the event could count it twice.",
+    "dashboard": "Mark missing intervals on the run timeline and show the source of an imported observation. A partial trace can accompany a successful run.",
+    "data": "Stores observations, source order, correction revisions and the last saved position for each import. Agent Runner retains execution receipts and Analytics calculates metrics.",
+    "metric": "Count attempts with a confirmed end to the trace out of all attempts observed. Report imports that filled gaps separately from duplicate events.",
+    "actors": ["Trace importer", "Run Telemetry", "Event history"],
+    "messages": ["Backfill a merge time", "Check source and revision", "Confirm one stored event", "Report remaining gaps"]
+  },
+  {
+    "id": "BO-32",
+    "value": "Give every client the same answer about a run so a reconnect cannot turn an old success into a new one.",
+    "detail": "A phone reconnects after a worker pauses. The phone and terminal can rebuild the same wait reason from the same event position. A passing result from an earlier attempt cannot verify the current one.",
+    "why": "Phase, waiting time and verification follow from ordered evidence for one attempt. Replaying those records in code prevents two clients from interpreting the same transcript differently.",
+    "dashboard": "Show the last supported phase and wait reason with the age and coverage of the evidence. Display process exit and verified delivery separately.",
+    "data": "Produces a read-only summary for one attempt at a chosen event position. Telemetry supplies history, the runner supplies exit receipts and Ticket Handling owns ticket state.",
+    "metric": "Compare the phase and verification shown by two clients at identical event positions and times. Count disagreements per matched pair.",
+    "actors": ["Phone app", "Run Snapshots", "Attempt history"],
+    "messages": ["Resume the run view", "Read through saved position", "Return pause and evidence", "Show wait reason and age"]
+  },
+  {
+    "id": "BO-33",
+    "value": "Show where requests lose time before changing the workflow or buying more capacity.",
+    "detail": "A team suspects one gateway is slowing delivery. Analytics can freeze the affected requests, measure their waits and show which still lack a closing merge. A reviewer can repeat the calculation on the same evidence before comparing a proposed fix.",
+    "why": "Choosing which delay to investigate takes judgment. Code must hold the population, time window and definitions steady so a report cannot look faster just because unfinished work disappeared.",
+    "dashboard": "Use the same saved result for a delivery panel and a digest. Show eligible and observed counts, unfinished work and intervals with missing evidence.",
+    "data": "Computes versioned measures from ticket facts, usage and run observations. Keeps the selected evidence and coverage identifiable. Experiments chooses comparison groups and Experiment Statistics evaluates uncertainty.",
+    "metric": "Measure time from issue creation to its closing merge in milliseconds. Show the ages of unfinished tickets alongside the completed distribution.",
+    "actors": ["Reviewer", "Analytics", "Saved observations"],
+    "messages": ["Inspect one gateway’s delays", "Select the fixed time window", "Return merges and open work", "Show waits and missing data"]
+  },
+  {
+    "id": "BO-34",
+    "value": "Help a reviewer distinguish a broken test from a lost runner before someone spends time patching healthy code.",
+    "detail": "An aggregate check is red, but the underlying job lost its runner before the tests began. CI Diagnosis cites that job and suggests the smallest confirming check. If a rerun supersedes the evidence, the old recommendation is withdrawn.",
+    "why": "A reviewer needs judgment to distinguish symptoms from causes across several jobs. Small checks bind the evidence to the exact commit and attempt, so the agent can reason without taking control of retries or merges.",
+    "dashboard": "No dedicated diagnosis screen is needed. The review view can link to the failed job and show the proposed next check alongside any missing evidence.",
+    "data": "Reads the commit, run, attempt, job results and available logs. Returns cited explanations and a next check. The CI provider owns execution and Review Policy owns approval requirements.",
+    "metric": "Measure minutes from a failed check to the first confirmed cause. Keep unresolved cases and superseded recommendations visible.",
+    "actors": ["PR reviewer", "CI Diagnosis", "CI provider"],
+    "messages": ["Investigate the red check", "Inspect jobs for this attempt", "Runner lost before tests", "Cite job and propose a check"]
+  },
+  {
+    "id": "BO-35",
+    "value": "Turn a burst of failures into one actionable incident so responders can focus on restoring service.",
+    "detail": "Two hundred requests fail during one provider outage. Incident Alerts groups them under one episode and tracks affected runs. A late recovery notice from that episode cannot close a newer outage.",
+    "why": "Code can group known failures and match recovery evidence without involving an agent on every event. An agent can still suggest a connection between unfamiliar symptoms without changing the incident record.",
+    "dashboard": "Show one active episode with the affected resource, run count and latest evidence. Distinguish restored service from a verified permanent fix.",
+    "data": "Owns incident history, episode identity and notice keys. Detectors provide signals, Attention Inbox routes cases and Notification Rules chooses devices.",
+    "metric": "Count distinct notices per incident episode alongside affected runs. Record recovery separately from verification of the fix.",
+    "actors": ["Failure detector", "Incident Alerts", "Incident history"],
+    "messages": ["Report another failed call", "Match project and outage", "Return the active episode", "Update count without alerting"]
+  },
+  {
+    "id": "BO-36",
+    "value": "Give each unresolved case one responder so teams can clear blockers without duplicating work across chat and the dashboard.",
+    "detail": "A failed check reaches both the message bus and Khala. The inbox can recognize the same source and list one update. Reading it leaves the related Request open until a user or authorized Executor answers with a Command.",
+    "why": "An agent can summarize updates and recommend a responder. Code must recheck access and assign a case once, keeping a message preview separate from acknowledgment or resolution.",
+    "dashboard": "List unresolved cases with their handler, age and source link. An optional Unread view can show messages from sources that support preview without marking them read.",
+    "data": "Stores the current handler and references to authorized source records. Request owns the decision, Incident Alerts owns recovery and Message Delivery records consumption.",
+    "metric": "Measure minutes from the first appearance of a case to assignment. Count mirrored updates once and keep unassigned cases in the report.",
+    "actors": ["Responder", "Attention Inbox", "Connected sources"],
+    "messages": ["Preview outstanding cases", "Read authorized updates", "Return two matching origins", "Show one unresolved case"]
+  },
+  {
+    "id": "BO-37",
+    "value": "Reload or pause one repository without interrupting builds for other projects on the same machine.",
+    "detail": "Open Game Maker needs a settings change while an Aiur worker is testing a patch. Project Runtime applies the new revision only to the selected project. If the revision is invalid, the last working settings remain in use.",
+    "why": "A directory name can be ambiguous and a delayed callback can refer to an older run. Code checks the project identity and active revision on every control action without asking an agent to infer the target.",
+    "dashboard": "Show each project’s host, pause status and applied or pending settings revision. Name the project explicitly on a control action.",
+    "data": "Binds a repository to its host, current generation, applied settings and pause status. Configuration resolves options and Host Capacity manages the shared machine limit.",
+    "metric": "Count starts interrupted in other projects per scoped reload. Record rejected settings separately from successful reloads.",
+    "actors": ["Project operator", "Project Runtime", "Configuration"],
+    "messages": ["Reload Open Game Maker", "Resolve its selected settings", "Return a valid revision", "Confirm only that project"]
+  },
+  {
+    "id": "BO-38",
+    "value": "Reach the intended machine from another device without accidentally repeating a remote action after a disconnect.",
+    "detail": "A laptop asks a remote host to pause one project and loses the reply. Machine Gateway checks the original target for a receipt. If a different machine has taken its address, the outcome stays unknown and the pause is never resent there.",
+    "why": "A remembered address cannot establish identity or permission. The receiving gateway must verify the caller, machine instance and operation each time, then use the original receipt to resolve a retry.",
+    "dashboard": "Show the selected machine, observation time, reachable projects and permitted operations. Distinguish a machine known to be offline before sending from an action with an unknown outcome.",
+    "data": "Keeps gateway and instance identity, grants and delivery receipts. Project Runtime performs project controls and Host Actions owns the registered machine operations.",
+    "metric": "Count interrupted calls resolved from a receipt at the original target. Report uncertain outcomes separately from confirmed failures.",
+    "actors": ["Laptop client", "Machine Gateway", "Original receiver"],
+    "messages": ["Check a lost pause reply", "Look up the original call", "Return recorded receipt", "Confirm without resending"]
+  },
+  {
+    "id": "BO-39",
+    "value": "See which machines are working on a project without mistaking a lost connection for an idle worker.",
+    "detail": "One host reports fresh progress while another last checked in an hour ago. Fleet View keeps both observations visible with their ages. If two hosts claim the same work at the same generation, the view flags the conflict for reconciliation.",
+    "why": "Every client needs the same rules for grouping observations and marking uncertainty. Code can compare source ages and claim generations consistently. A guess about who owns the work could lead to a duplicate start.",
+    "dashboard": "Group authorized workers and queues by project across machines. Show missing peers, stale reports and conflicting claims in the same read-only view.",
+    "data": "Combines dated gateway observations, run snapshots and work claims. Work Claims controls ownership, Build Queue sets desired shares and the Scheduler selects placement.",
+    "metric": "Report the number of peers with fresh observations out of all expected authorized peers, with stale and missing counts shown separately.",
+    "actors": ["Dashboard", "Fleet View", "Peer snapshots"],
+    "messages": ["Open one project across hosts", "Compare work and claim ages", "Return fresh and stale rows", "Show both hosts with ages"]
+  },
+  {
+    "id": "BO-40",
+    "value": "Start independent tickets in parallel while keeping real prerequisites visible across feature boundaries.",
+    "detail": "A team opens a saved plan for one feature and finds a prerequisite owned by another. Build Order keeps that dependency visible as the team narrows the view. A reviewer can trace the blocker and return to the same selection without changing the tracker.",
+    "why": "A planner must decide which deliverables truly depend on one another. Code can then detect cycles and compute parallel groups from the full plan, so a filtered view never hides an impossible order.",
+    "dashboard": "Embed the dependency tree in the build board or open it independently. Preserve selection through keyboard and browser navigation and show blockers outside the selected feature.",
+    "data": "Analyzes a revision of tickets, typed links, gates and write conflicts. Ticket Handling determines current readiness and the Scheduler chooses actual starts.",
+    "metric": "Count proposed prerequisites removed after checking whether the dependent task still works. Track missed blockers discovered during execution as a countercheck.",
+    "actors": ["Planner", "Build Order", "Saved graph"],
+    "messages": ["Inspect one feature", "Read full plan and links", "Return outside prerequisite", "Show blocker and parallel work"]
+  }
+]

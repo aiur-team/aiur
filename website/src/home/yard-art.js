@@ -1,6 +1,5 @@
 import {railBed} from './railway.js';
 import {strokes} from './glyphs.js';
-import {modelMark,modelColors} from './model-marks.js';
 import {models} from './app-art.js';
 import {trainDefinitions} from './rolling-stock.js';
 import {at,branch,bus,order,starts,pitch,spurs,stationX} from './yard-motion.js';
@@ -105,7 +104,8 @@ export function floorArt(){
  const deck=R(-18,-5,1506,720,'#061022',149,'#0b1827',5)+R(-15,-5,1500,709,'#304860',145,'#576f8b',2)+R(-8,0,1486,704,'url(#yd-tiles)',142,ink,3);
  const railBase=railBed();
  const inner=R(72,83,1326,544,'none',70,'#7493ae',2)+R(76,87,1318,536,'none',66,ink,2);
- return place(0,0,0,plane(deck+inner+pipes,-18)+plane(railBase)+plane(belts+switches(),-3));
+ return place(0,0,0,plane(deck+inner+pipes,-18)+plane(railBase)+plane(belts+switches(),-3))+
+  spurs.map(splitter).join('');
 }
 
 
@@ -133,12 +133,44 @@ function spur(path,speed,c){
    P(path,c,4,'stroke-dasharray="5 17"');
 }
 function switches(){
- const fork=(x,y,tag)=>tr(x,y,C(0,0,31,ink,metal,2)+C(0,0,26,'#213959',gold,2)+
-  `<g data-switch="${tag}">${P('M-15 0H14M3 -11L15 0L3 11',gold,5.5)}</g>`);
  return spur(spurs[0].path,112,'#cfbeff')+spur(spurs[1].path,51,mint)+
-  spurs.map(d=>fork(...d.fn(0),d.id)).join('')+
   tr(198,476,P('M-12 -7L0 5L12 -7',gold,4))+
   tr(550,73,P('M-8 -10L4 0L-8 10M4 -10L16 0L4 10',mint,4));
+}
+function rollers(count,height){
+ return rep(count,k=>tr((k-(count-1)/2)*8,0,
+  R(-4,-height/2,8,height,'url(#fm-steel)',3,ink,1.5)+
+  P(`M-1 ${4-height/2}v${height-8}`,'#aacce2',1.6)));
+}
+// Each outlet has a pair of illuminated guide rails and a moving stop.
+// The upper line's south-facing bay is a crane pickup, with no onward belt.
+function outlet(x,y,angle,c,pickup=false){
+ const rails=color=>[-1,1].map(k=>R(-10,k*27-3,24,6,color,2,ink,1.4)).join('');
+ const guide=pickup?'M5 -18H0V-9M5 18H0V9':'M-3 -12L6 0L-3 12';
+ return G(`translate(${x} ${y}) rotate(${angle})`,
+  R(-12,-30,25,60,ink,3)+R(-10,-23,21,46,navy,2)+rails(metal)+
+  (pickup?P('M8 -19H0M8 19H0M8 -19V19',metal,4):rollers(2,42))+
+  `<g data-signal>${rails(c)+P(guide,ink,9)+P(guide,c,4.5)}</g>`+
+  `<g data-stop>${R(-3,-22,10,44,'url(#fm-warn)',2,ink,2)}</g>`,
+  `data-outlet="${Math.atan2(y,x)*180/Math.PI}"`);
+}
+function splitter(d){
+ const upper=d.lane===0,[x,y]=d.fn(0);
+ const inlet=tr(-36,0,R(-10,-28,20,56,ink,3)+rollers(2,46)+
+  [-1,1].map(k=>R(-9,k*19-2,18,4,blue,1,ink,1.4)).join(''));
+ // The curved belt is already 22 units east of its pickup by the north lip.
+ const exits=upper?outlet(0,37,90,gold,true)+outlet(22,-37,-90,mint):
+  outlet(37,0,0,'#cfbeff')+outlet(0,37,90,mint);
+ const rim=C(0,0,31,ink,metal,2)+C(0,0,27,night,gold,3);
+ const rotor=rollers(5,31)+R(14,-17,9,34,gold,3,ink,2)+
+  P('M18 -10V10','#ffeeb2',2)+bolt(18,-12)+bolt(18,12);
+ const caps=[-1,1].map(i=>[-1,1].map(j=>tr(i*35+(upper&&i>0?14:0),j*34,
+  R(-9,-9,18,18,'#ac5919',3,ink,2)+R(-9,-12,18,17,gold,3,ink,2)+
+  P('M-6 -9H6','#ffdc86',2)+bolt(0,-3))).join('')).join('');
+ const side=upper?vent(36,-13,15,6):'';
+ const center=upper?7:0;
+ return place(x,y,0,tr(center,.16*center,slab(upper?98:84,84,10,1,'url(#yd-roof)'))+
+  plane(`<g data-splitter="${d.id}">${inlet+exits+rim}<g data-switch="${d.id}">${rotor}</g>${side+caps}</g>`,2));
 }
 function core(){
  return place(130,159,0,slab(101,108,23,17,'#547391')+slab(93,104,6,21,blue,blue)+slab(99,109,9,30,'url(#yd-roof)')+
@@ -183,13 +215,13 @@ function strut(upper){
    P(`M0 5Q40 ${w+11} 98 5`,ink,4)+P(`M0 5Q40 ${w+11} 98 5`,'#6087b0',1.5);
 }
 export function craneArt(a){
- const c=modelColors[a.model];
  const base=place(...a.base,0,plane(C(0,0,33,ink)+C(0,0,29,'#7193ae',navy,3)+C(0,0,22,night),-5)+
   R(-20,-23,40,24,'url(#fm-steel)',3,ink,2)+plane(C(0,0,24,'#d7edff',ink,3)+C(0,0,19,navy,ink,1.5),23));
- const badge=place(...a.base,30,C(0,0,25,ink,'#557492',2)+C(0,0,21,'#142841',c,2.5)+
-  `<g color="${c}">${modelMark(a.model,32)}</g>`);
+ const bearing=place(...a.base,30,C(0,0,17,ink)+C(0,0,14,'url(#fm-steel)',metal,1.5)+
+  fill('M-10 0L-5 -9H5L10 0L5 9H-5Z','#aac6dd')+C(0,0,6,night,ink)+
+  `<g data-grip-light>${light(0,0,mint)}</g>`);
  const claw=R(-6,-25,12,24,'url(#fm-steel)',2,ink,1.8)+R(-19,-7,38,14,'#ffbd55',4,ink,2)+stripe(-15,-4,30)+
   [-1,1].map(k=>`<g data-finger="${k}">${G('scale('+k+' 1)',P('M13 -1L26 9V24L21 27',ink,9)+P('M13 -1L26 9V24L21 27','#bbdaee',4.5)+C(14,0,3.8,navy,ink))}</g>`).join('');
- return `<g data-crane="${a.l} ${a.i}" data-provider="${a.model}">${base}<g data-upper>${strut(true)}</g><g data-lower>${strut(false)}</g>
- <g data-elbow>${hinge(15,gold)}</g>${badge}<g data-grip>${claw}</g><g data-wrist>${hinge(12,metal)}</g></g>`;
+ return `<g data-crane="${a.l} ${a.i}">${base}<g data-upper>${strut(true)}</g><g data-lower>${strut(false)}</g>
+ <g data-elbow>${hinge(15,gold)}</g>${bearing}<g data-grip>${claw}</g><g data-wrist>${hinge(12,metal)}</g></g>`;
 }

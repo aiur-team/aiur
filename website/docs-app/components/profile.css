@@ -1,0 +1,13 @@
+.component-profile .vp-doc { --thin: 1px solid var(--aiur-line); }
+.component-profile .vp-doc h1 { margin-top:14px; font-size:clamp(28px,4vw,44px); line-height:1.17; }
+.component-profile .vp-doc h2 { margin-top:36px; padding-top:24px; }
+.component-profile .profile-value { font-size:clamp(18px,1.8vw,21px); font-weight:510; line-height:1.46; margin:16px 0; }
+.component-profile .summary-wrap { background:var(--vp-c-bg-soft); border:var(--thin); padding:16px 20px; margin:22px 0; border-radius:12px; }
+.component-profile .summary-wrap b { display:block; color:var(--vp-c-brand-1); margin-bottom:4px; font-size:13px; letter-spacing:.04em; text-transform:uppercase; }
+.component-profile .profile-links { display:flex; flex-wrap:wrap; gap:6px 16px; margin:18px 0; font-size:14px; }
+.component-profile .vp-doc .topic-line { padding:12px 0; margin:0; border-bottom:var(--thin); line-height:1.65; }
+.component-profile .topic-line strong:first-child { display:block; color:var(--vp-c-text-2); font-size:13px; margin-bottom:2px; }
+.component-profile .vp-doc .topic-line code { display:inline-block; max-width:100%; white-space:normal; overflow-wrap:anywhere; margin:3px 4px 3px 0; line-height:1.5; }
+.component-profile .profile-caption { font:550 12px/1.4 var(--vp-font-family-mono); letter-spacing:.06em; color:var(--vp-c-text-2); text-transform:uppercase; margin:20px 0 10px; }
+.component-profile .profile-contract { white-space:pre-wrap; overflow-wrap:anywhere; font:13px/1.65 var(--vp-font-family-mono); }
+@media(max-width:480px){ .component-profile .vp-doc .audit-strip{display:grid; grid-template-columns:repeat(2,minmax(0,1fr));} .component-profile .vp-doc .audit-tag{white-space:normal;} }

@@ -10,7 +10,9 @@ Install the npm package with Node.js (the hosted quick-start uses Node 20):
 npm install -g aiur-cli
 ```
 
-Run `aiur skills install` to link the bundled skills into `~/.claude/skills`,
+The stable `aiur-cli@0.0.8` tarball lacks the skill installer. See [Skills](/skills) for checkout paths.
+
+On builds that include it, run `aiur skills install` to link the bundled skills into `~/.claude/skills`,
 `~/.codex/skills`, and `~/.agents/skills`. The command preserves existing
 entries and reports any name collisions. Start a new agent session if the
 skills are missing from the current session's skill list.

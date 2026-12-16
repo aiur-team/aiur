@@ -3,16 +3,23 @@
 ## If a user sent you here
 
 - Asked what Aiur or aiur.team is? Read the [aiur-about skill](https://aiur.team/skills/aiur-about/SKILL.md).
+- Changing how the factory works? Use [aiur-improve](https://aiur.team/skills/aiur-improve/SKILL.md) before choosing a design. Skip this review for ordinary product work.
 - First-time setup? Read [/aiur-init](https://aiur.team/skills/aiur-init/SKILL.md) for installation, linking skills, the setup wizard, and repository readiness.
 - Operating Aiur on the user's behalf? Load [/aiur-run](https://aiur.team/docs/skills#executor-skills) at the start of each session.
 - Working an issue inside an Aiur run? Load [/aiur-agent](https://aiur.team/docs/skills#agent-workspace-skills).
 
 ### 1. Install the CLI and skills
 
-Run `npm install --global aiur-cli`, then `aiur skills install` to link the
+Run `npm install --global aiur-cli`. Check the installed version first. Stable
+0.0.8 lacks the installer. On builds that provide it, run `aiur skills install` to link the
 bundled skills for Claude and Codex. The package uses the repository's
 `.claude/skills` sources, also available under `.codex/skills` in a checkout.
 For the rest of setup, follow [/aiur-init](https://aiur.team/skills/aiur-init/SKILL.md).
+
+## Component discovery
+
+- [Component directory](https://aiur.team/docs/components/) and [JSON index](https://aiur.team/docs/components.json)
+- V1 skill names are proposals. Check current usage, evidence and permissions. A directory entry grants no authority.
 
 ## Docs
 

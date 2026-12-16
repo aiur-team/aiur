@@ -5,11 +5,21 @@ The public page lives at `/`. Its V1 directory and ticket playback are simulatio
 ## Maintaining the page
 
 - `index.html` and `src/home.ts` load the shared Aiur theme, fonts and assets. The entry point loads the directory separately so a failed response leaves the docs, factory tour and comparison available.
-- `src/home/` contains the interactive examples and original SVG assembly line. The [lifecycle data](docs-app/.vitepress/theme/components/lifecycle-data.ts) informed the example event topics. The demonstration uses synthetic tickets and worker names. It makes no requests to live workers or GitHub.
+- `src/home/` contains the interactive examples and original SVG assembly line. The ten [stories](src/home/stories.js) follow the order of [the illustrated products](src/home/projects.js). The four overview stops and ten ticket stations read the same steps. Roles describe a handoff. A model mark travels only with its example output. The archived research library retains its earlier simulation in `fleet.js`. It makes no requests to live workers or GitHub.
 - `public/directory.json` is a reviewed snapshot of the proposed V1 components. It includes only public examples. Keep each component’s ID in sync with its entry in `src/home/examples.js` and its glyph in `src/home/glyphs.js`. Preserve the proposal label until implementation and availability have been verified.
 - The research library stays in [the research directory](../docs/research/2026-12-15-aiur-v1-component-review/library/). The deploy does not need its files or serve its review UI.
 - `src/home/factories.js` pins four project revisions. When changing the date or revision, verify every linked line range in `src/home/compare.js`. Speed and cost comparisons require separate measurements.
 - Heroicons and Lobe Icons notices ship in `public/`. Brand mark sources and licensing are also recorded in `src/home/model-marks.js`.
+
+## Ticket examples
+
+Keep proposed functionality visibly separate from shipped commands. Each project has a request, scope, tickets, a build order, implementation and verification. A review can approve the change or send it through a correction, retest and new review. Keep both paths coherent and link each step to the component responsible.
+
+- [Skyport](src/home/stories.js) shows the handoff from mockup to prototype to implementation. Block tower links two tickets through a received sample and a verified replay. The DeFi design uses synthetic balances and recovers a hosted run after a lost reply.
+- [Web products](src/home/stories-middle.js) illustrate deduplicating marketing work, parallel e-commerce decisions, data export review and staged delivery across two repositories.
+- [Browser and service stories](src/home/stories-last.js) show offline audio, merge-batch bisection and recovery of a missed dashboard event. The stories illustrate proposed behavior. They provide no benchmark evidence.
+
+Open `/?story=skyport&step=11#lifecycle` or `/?story=lighthouse#lifecycle` to inspect a story. The category directory accepts `?category=all&level=3#components`. Levels 1 through 5 follow the reviewed component research. Align changes in `public/directory.json` with the source reviews before pushing.
 
 ## Verification
 

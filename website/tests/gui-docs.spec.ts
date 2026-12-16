@@ -92,7 +92,7 @@ test('published entry points stay synchronized and portable', async () => {
 test('parity guides are linked and contain their operational contracts', async () => {
   const websiteRoot = path.resolve(import.meta.dirname, '..')
   const [index, quickStart, dashboard, streamDeck, sidecarRunbook, cli, operating, config] = await Promise.all([
-    readFile(path.join(websiteRoot, 'docs-app/index.md'), 'utf8'),
+    readFile(path.join(websiteRoot, 'docs-app/v0/index.md'), 'utf8'),
     readFile(path.join(websiteRoot, 'docs-app/guide/quick-start.md'), 'utf8'),
     readFile(path.join(websiteRoot, 'docs-app/guide/gui.md'), 'utf8'),
     readFile(path.join(websiteRoot, 'docs-app/guide/stream-deck.md'), 'utf8'),

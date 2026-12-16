@@ -244,6 +244,14 @@ tickets ahead of features, innocent merge-queue ejections, capacity, and
 body-only rework. Act within the current mandate; if no change is possible,
 name what blocks it.
 
+When evidence warrants a factory change, review the scoped Analytics result.
+Use relevant guidance when available, such as [aiur-improve](../aiur-improve/SKILL.md)
+or [merge delays](../aiur-run/references/review-and-merge.md#choose-the-landing-path).
+General advice needs no installation of the component that supplied it.
+Reuse an existing decision. Withhold the change if competing causes remain
+unresolved. Keep the current setup until authorized. Check the next comparable
+window after the owner confirms application.
+
 **When the bottleneck is review, the remedy is parallel review, not fewer
 agents.** A queue that is growing with nothing approved is the Executor's own
 throughput ceiling, and it is the most common steady-state bottleneck once the

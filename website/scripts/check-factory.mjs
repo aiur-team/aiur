@@ -5,7 +5,7 @@ import {eastDock} from '../src/home/railway.js';
 import {heights,inputs,paint,projects} from '../src/home/projects.js';
 import {modelColors,modelMark} from '../src/home/model-marks.js';
 import {appArt,models} from '../src/home/app-art.js';
-import {productArt,yardDefs} from '../src/home/yard-art.js';
+import {craneArt,productArt,yardDefs} from '../src/home/yard-art.js';
 
 function aligned(p,[x,y,z=0],label,tolerance=1e-7){
   const error=Math.hypot(p.x-x,p.y-y,p.z-z);
@@ -25,10 +25,18 @@ assert(playback>=2);
 assert.equal(slots,10);
 assert.equal(loop,slots*period);
 assert.equal(new Set(paint).size,slots);
-const marks=new Set(routes.flat().map(a=>a.model));
-assert.deepEqual(marks,new Set(['claude','codex','gemini','deepseek','kimi']));
-for(const key of marks)assert(modelColors[key]&&modelMark(key).includes('<path'));
-assert.equal(new Set([...marks].map(key=>modelMark(key))).size,5);
+// Story marks can move with a ticket. No crane has a fixed provider.
+const marks=['claude','codex','gemini','deepseek','kimi'].map(key=>{
+  const path=modelMark(key).match(/<path d="([^"]+)"/)?.[1];
+  assert(path&&modelColors[key],`missing story artwork for ${key}`);
+  return path;
+});
+assert.equal(new Set(marks).size,marks.length,'each story model needs a distinct glyph');
+for(const arm of routes.flat()){
+  const art=craneArt(arm);
+  assert(!('model' in arm)&&!art.includes('data-provider')&&!marks.some(path=>art.includes(path)));
+  assert(art.includes('data-grip-light'));
+}
 
 const built=models(),defs=yardDefs();
 assert.deepEqual(inputs,['Text message','Voice note','Live conversation']);
@@ -208,4 +216,4 @@ for(const l of [0,1]){
   assert(floor>=65&&screen>=60,report);
   console.log(report);
 }
-console.log('Verified 20 four-step builds, 3 inbound request types per lane, 10 finished models per lane, 5 crane marks, 12 stations, both switches and all handoffs.');
+console.log('Verified 20 four-step builds, 3 inbound request types per lane, 10 finished models per lane, 5 story marks, unbranded cranes, 12 stations, both switches and all handoffs.');

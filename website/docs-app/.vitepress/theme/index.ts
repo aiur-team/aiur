@@ -7,6 +7,7 @@ import 'aiur-style/tokens.css'
 import 'aiur-style/fonts.css'
 import 'aiur-style/vitepress.css'
 import './custom.css'
+import '../../components/directory.css'
 
 const Layout = defineComponent({
   setup() {

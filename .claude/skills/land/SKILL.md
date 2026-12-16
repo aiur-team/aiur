@@ -3,11 +3,18 @@ name: land
 disable-model-invocation: true
 description:
   Land a PR by monitoring conflicts, resolving them, waiting for checks, and
-  squash-merging when green; use when asked to land, merge, or shepherd a PR to
-  completion.
+  following the protected landing path. Use when asked to land, merge, or
+  shepherd a PR to completion.
 ---
 
 # Land
+
+Check the target's effective rules first. For an Aiur-managed target, follow
+[the Executor's landing instructions](../aiur-run/references/review-and-merge.md#choose-the-landing-path)
+and stop here. Workers hand off without merging. Recommend GitHub merge queue
+for eligible busy branches. If a queue is required, use the authorized queue
+and verify the PR actually merged. Unknown rules block direct merging.
+The squash steps below apply only where direct squash is explicitly allowed.
 
 ## Goals
 
@@ -121,8 +128,7 @@ Exit codes:
 - If checks fail, pull details with `gh pr checks` and `gh run view --log`, then
   fix locally, commit with the `commit` skill, push with the `push` skill, and
   re-run the watch.
-- Use judgment to identify flaky failures. If a failure is a flake (e.g., a
-  timeout on only one platform), you may proceed without fixing it.
+- Investigate suspected flakes. A timeout cannot waive a required check.
 - If CI pushes an auto-fix commit (authored by GitHub Actions), it does not
   trigger a fresh CI run. Detect the updated PR head, pull locally, merge
   `origin/main` if needed, add a real author commit, and force-push to retrigger
@@ -134,8 +140,7 @@ Exit codes:
 - Codex review jobs retry on failure and are non-blocking; use the presence of
   `## Codex Review — <persona>` issue comments (not job status) as the signal
   that review feedback is available.
-- Do not enable auto-merge; this repo has no required checks so auto-merge can
-  skip tests.
+- Do not enable auto-merge to work around the repository's review policy.
 - If the remote PR branch advanced due to your own prior force-push or merge,
   avoid redundant merges; re-run the formatter locally if needed and
   `git push --force-with-lease`.

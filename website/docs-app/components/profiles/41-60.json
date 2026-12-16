@@ -1,0 +1,222 @@
+[
+  {
+    "id": "BO-41",
+    "value": "Update a skill across clients without erasing local fixes or breaking another skill that shares its files.",
+    "detail": "A team installs Research Spike in two coding clients. When its guide changes, Skill Manager previews the files that need replacing in each client. A local edit stays in place for review, and removing one skill leaves any helper still used by another.",
+    "why": "Code can compare the exact contents and owners of each file before writing. An agent can explain a conflict and help the user decide which edits to keep.",
+    "dashboard": "No dedicated panel is required. The installer can show a preview of additions, removals and local conflicts before applying changes.",
+    "data": "Keeps the selected file list and an installation receipt for each client. Agent Runner separately verifies which instructions a session actually received.",
+    "metric": "Count unintended file changes per update, including local edits overwritten and shared files removed too soon.",
+    "actors": ["Maintainer", "Skill Manager", "Client files"],
+    "messages": ["Preview a guide update", "Compare current file contents", "Report a local edit", "Show conflict and keep edit"]
+  },
+  {
+    "id": "BO-42",
+    "value": "Find a suitable tool before spending time building or installing another one.",
+    "detail": "A developer asks how to shorten repeated workspace setup. The agent checks what the project already caches and follows the guide for prewarming only if setup work remains. When the existing cache covers the need, the review can end with no installation.",
+    "why": "An agent can interpret a symptom such as slow setup. A small generated index keeps exact action names, examples and compatibility checks consistent across lookups.",
+    "dashboard": "The proposed /aiur skill is the entry point. The documentation directory offers a browsable counterpart without requiring a running dashboard.",
+    "data": "Reads declared actions, client compatibility and installed versions. Returns matching guides and examples without granting permission to install or run anything.",
+    "metric": "Measure time to the first correct recommendation, including cases where the right answer is to keep the existing tool.",
+    "actors": ["Coding agent", "Skill Directory", "Action index"],
+    "messages": ["Find setup guidance", "Look up prewarming", "Return guide and requirements", "Show the matching guide"]
+  },
+  {
+    "id": "BO-43",
+    "value": "Ship changed tools together and recover a partial release without republishing packages that already arrived.",
+    "detail": "A Rust tool changes while its Node wrapper source stays the same. The release plan includes the rebuilt Node package. If the registry loses its reply, the next run checks the published bytes before retrying any upload.",
+    "why": "A maintainer judges whether a change warrants a new version or stable release. Once the target is chosen, code can verify every package against the approved build, even after an interruption.",
+    "dashboard": "The publishing workflow can report verified, pending and uncertain packages. It needs no separate dashboard page.",
+    "data": "Records the source revision, channel, package versions, content hashes and registry receipts. Release Manager checks what each machine is actually running.",
+    "metric": "Track minutes from the start of publication until every required package is verified, reporting incomplete releases separately.",
+    "actors": ["Release job", "Release Automation", "Package registry"],
+    "messages": ["Resume interrupted release", "Check the Node package hash", "Return the published hash", "Confirm upload already landed"]
+  },
+  {
+    "id": "BO-44",
+    "value": "Call one Aiur operation from TypeScript and catch incompatible replies before they reach the rest of the application.",
+    "detail": "A game editor asks for rework using a ticket ID and a reason. The SDK passes the request to Ticket Handling and checks the returned receipt. The editor can use a typed result instead of parsing shell output.",
+    "why": "The operation already defines valid inputs and outcomes. Code can check both sides of a remote call consistently, while the component that owns the operation decides whether to allow it.",
+    "dashboard": "Applications and dashboard panels can import the operation they need. The SDK has no screen of its own.",
+    "data": "Converts typed inputs and responses across the selected transport. The operation owner retains ticket state, permissions and the authoritative receipt.",
+    "metric": "Count differences in results or errors when the SDK and CLI call the same operation on identical inputs.",
+    "actors": ["Game editor", "Aiur SDK", "Ticket Handling"],
+    "messages": ["Send ticket ID and reason", "Request rework", "Return the owner receipt", "Return a checked result"]
+  },
+  {
+    "id": "BO-45",
+    "value": "Give people and scripts a predictable way to use one tool without starting the whole factory.",
+    "detail": "On a disconnected laptop, a developer opens a saved build order from the shell. Adding Request later exposes commands for pending questions. Removing it leaves the offline graph reader and its help intact.",
+    "why": "Scripts depend on consistent flags, output streams and exit codes. Fixed parsing and formatting let a caller distinguish a bad invocation from a failed operation without asking a model.",
+    "dashboard": "The terminal provides readable results for people and JSON for scripts. Commands can run without a dashboard session.",
+    "data": "Reads command declarations, arguments and standard input. Formats the result and exit status while each component keeps its own data and approval rules.",
+    "metric": "Measure cold start time in milliseconds for offline help and a saved graph read as optional commands are added.",
+    "actors": ["Shell script", "CLI", "Build Order"],
+    "messages": ["Read saved order as JSON", "Open the local graph", "Return the ordered work", "Print JSON and exit with 0"]
+  },
+  {
+    "id": "BO-46",
+    "value": "Add a live view to an existing web app without exposing every factory operation.",
+    "detail": "An internal project page subscribes to activity updates. The host exposes only the selected feed and checks access as events arrive. If the viewer loses access, the stream stops before the next update reaches the browser.",
+    "why": "Route selection, permission checks and stream cancellation need the same result on every request. A fixed adapter can enforce these at delivery time without adding a separate web service for local callers.",
+    "dashboard": "A dashboard panel or another web app can use the selected HTTP routes and event streams. The host supplies no page layout.",
+    "data": "Maps allowed routes to operations and tracks active subscriptions. The application supplies identity, the event source supplies replay positions and the operation owner checks permissions.",
+    "metric": "Count events delivered after access was revoked, with a target of zero across reconnects.",
+    "actors": ["Project page", "Web API Host", "Activity feed"],
+    "messages": ["Subscribe to project activity", "Open an authorized stream", "Send the next event", "Forward after checking access"]
+  },
+  {
+    "id": "BO-47",
+    "value": "Reuse accessible controls across apps so each new panel inherits tested keyboard and theme behavior.",
+    "detail": "A light editor opens a confirmation dialog inside a dark dashboard. The dialog uses the editor’s colors. Pressing Escape cancels it and returns keyboard focus to the original button without changing the surrounding page.",
+    "why": "A browser can handle cancellation and focus consistently when the dialog stays inside its themed container. The host still decides what a confirmed action means.",
+    "dashboard": "Provides shared buttons, cards, dialogs and styles for the dashboard and embedded tools. A host can override colors locally.",
+    "data": "Tracks the local theme, visual settings and focus target while a control is mounted. The host owns global preferences and the resulting business action.",
+    "metric": "Count failed focus returns and unintended theme changes across repeated dialog opens and cancellations.",
+    "actors": ["Editor panel", "UI Kit", "Browser dialog"],
+    "messages": ["Open a confirmation", "Show with the local theme", "Report Escape pressed", "Cancel and restore focus"]
+  },
+  {
+    "id": "BO-48",
+    "value": "Put evidence and decisions side by side so reviewers can unblock work without losing their place.",
+    "detail": "A reviewer opens a dependency graph beside a design Request. The graph stays usable if the decision panel fails to load. Switching projects clears old actions so a late reply cannot appear against the wrong ticket.",
+    "why": "Navigation and cancellation must behave consistently even when panels load out of order. Code keeps each view tied to its project while the user or authorized Executor makes the actual decision.",
+    "dashboard": "The dashboard hosts project navigation, pages, panels and actions contributed by selected components. A saved graph can also open on its own.",
+    "data": "Keeps the selected project, layout, navigation history and active views. Build Order owns dependencies and Request records Commands.",
+    "metric": "Count extra GitHub calls caused by passive viewing, reconnects and project switches, including delayed work from closed panels.",
+    "actors": ["Reviewer", "Dashboard", "Build Order"],
+    "messages": ["Open a saved graph", "Load project dependencies", "Return the selected graph", "Show graph beside the Request"]
+  },
+  {
+    "id": "BO-49",
+    "value": "Keep cross-provider handoffs in one recoverable thread so the next agent can find the context without a manual recap.",
+    "detail": "An agent shares prototype feedback in Khala with a teammate using another provider. The teammate opens the same thread inside a game editor. After a reconnect, message IDs let the client combine old and new history without showing the same update twice.",
+    "why": "An agent can choose direct contact for a quick exchange or a shared thread for a lasting handoff. Khala enforces membership and message identity regardless of that choice.",
+    "dashboard": "A host can embed the Khala channel view or open the standalone client. Either can serve the thread without the full Aiur dashboard.",
+    "data": "Khala owns membership, presence, channel history and transport receipts. Message Delivery tracks whether a worker consumed the message. A post cannot answer a Request.",
+    "metric": "Count duplicate or missing messages after a reconnect by comparing visible IDs with the authorized channel history.",
+    "actors": ["Game editor", "Shared Chat", "Khala service"],
+    "messages": ["Reopen a feedback thread", "Request history after cursor", "Return authorized messages", "Show each message once"]
+  },
+  {
+    "id": "BO-50",
+    "value": "Get urgent messages to the right session while keeping routine updates from interrupting focused work.",
+    "detail": "An agent switches one channel to Async. Routine chatter waits, while a direct mention can send a short alert. If the provider loses its reply, the sender checks the original route before trying another delivery.",
+    "why": "The user chooses when interruptions are welcome. Fixed rules then resolve each message against that setting and keep a queued message distinct from one an agent has actually read.",
+    "dashboard": "A host can show the effective listening mode and whether delivery was held, queued, consumed or unknown. No separate inbox is required.",
+    "data": "Keeps the listening rule and delivery evidence per recipient, account and session. Message content stays with its source and task acceptance requires separate confirmation.",
+    "metric": "Measure elapsed time from a direct mention to confirmed consumption, keeping unknown outcomes visible in the total.",
+    "actors": ["Sender", "Message Delivery", "Agent session"],
+    "messages": ["Send a direct mention", "Apply Async and send a ping", "Report queued", "Show queued, read unconfirmed"]
+  },
+  {
+    "id": "BO-51",
+    "value": "Trace a surprising change back to the exchange that prompted it before asking an agent to repeat the work.",
+    "detail": "A reviewer wants to know why a migration was skipped. The reader looks up the tool event in the original run and session. If the exact message is missing, the nearest exchange is labeled as approximate so the reviewer can see the gap.",
+    "why": "Interpreting a conversation takes judgment. Code checks the run, session and recorded references so an interpretation cannot turn a nearby comment into an exact citation.",
+    "dashboard": "A conversation view can show a cited exchange and missing spans. Joining a live session depends on a separate availability check.",
+    "data": "Reads authorized pages from native history or a saved journal and returns references, match quality and gaps. The source retains the transcript.",
+    "metric": "Track how many requested events resolve to an exact exchange, a related exchange or no recorded match.",
+    "actors": ["Reviewer", "Agent Transcripts", "Run journal"],
+    "messages": ["Find the migration decision", "Look up the run and event", "Return the matching exchange", "Show the cited messages"]
+  },
+  {
+    "id": "BO-52",
+    "value": "Inspect work from the keyboard without starting another service or disturbing a running agent.",
+    "detail": "An operator reads a saved dependency graph in a terminal pager and opens a separate pane for a live session. After detaching, the operator returns to the selected ticket. A lost connection prompts an identity check before any pane is reattached.",
+    "why": "The operator chooses what to inspect. A short guide can reuse the pager and provider controls that already handle navigation and detachment, avoiding another application to maintain.",
+    "dashboard": "The terminal is the interface. The first proposal uses existing commands and panes, with no dedicated dashboard view or new TUI executable.",
+    "data": "Uses a saved view, the selected ticket and a verified session identity when available. Existing tools retain the graph and the running worker.",
+    "metric": "Measure seconds to return from a live session to the same saved ticket and count selections that must be reconstructed.",
+    "actors": ["Operator", "TUI guide", "Native pager"],
+    "messages": ["Inspect a saved build order", "Open the selected file", "Display the graph offline", "Identify the blocked ticket"]
+  },
+  {
+    "id": "BO-53",
+    "value": "Let an agent inspect cost and quota from its existing client without installing the CLI or granting control of jobs.",
+    "detail": "A cloud agent requests the usage for one ticket. The server checks which reads are enabled for the current account and project. If permission changed since the tool list was loaded, the call is denied before the previous account’s data can be returned.",
+    "why": "Tool names can stay cached after access changes. Code must check every call against current permissions and the requested operation version, even when the agent chose a previously valid tool.",
+    "dashboard": "The agent’s MCP client lists the available reads. It can connect over standard input and output or authenticated HTTP without opening a dashboard.",
+    "data": "Tracks the tools exposed on each connection and routes authorized calls. Usage Ledger and Quota Monitor supply the results and observation times.",
+    "metric": "Count calls that return data after a grant is revoked, with a target of zero even when the client reuses an old tool list.",
+    "actors": ["Cloud agent", "MCP Server", "Usage Ledger"],
+    "messages": ["Read one ticket’s usage", "Route a scoped usage query", "Return cost and observed time", "Show the dated breakdown"]
+  },
+  {
+    "id": "BO-54",
+    "value": "Add just the capability a project needs and catch unintended settings changes before they reach the repository.",
+    "detail": "A developer wants faster workspace startup without connecting a ticket tracker. Project Setup previews the edits needed for prewarming and shows where each setting comes from. If a teammate changes those files before approval, the plan must be refreshed.",
+    "why": "An agent weighs whether prewarming is useful for this project. Code turns the choice into a reproducible preview and checks the approved files again before making changes.",
+    "dashboard": "The setup guide presents the proposed changes and verification steps directly. No dashboard or tracker onboarding is required.",
+    "data": "Keeps the selected capabilities, planned edits and fingerprints of the reviewed inputs. Configuration resolves defaults and the project’s package manager owns the lockfile.",
+    "metric": "Count unrelated files touched by setup and unexpected changes when the same approved setup is repeated.",
+    "actors": ["Developer", "Project Setup", "Configuration"],
+    "messages": ["Choose workspace prewarming", "Resolve settings for the repo", "Return values and origins", "Preview only the needed edits"]
+  },
+  {
+    "id": "BO-55",
+    "value": "Resolve the question that could change the build plan before committing a team to the wrong implementation.",
+    "detail": "A planner investigating project forks finds an existing button in a game editor. The agent checks whether the current revision can actually copy a project and records what remains unverified. Later tickets link to the same finding so a correction reaches every reader.",
+    "why": "Deciding which evidence would overturn a design is a judgment call. A skill can guide that investigation with source search and Git history without creating another store of research notes.",
+    "dashboard": "The output is a linked research note that a planner or reviewer can open in the repository. No dedicated dashboard is needed.",
+    "data": "Records one question, the checked revision, citations, alternatives, unresolved evidence and corrections. Build Order separately owns the implementation sequence.",
+    "metric": "Measure minutes for a fresh reviewer to recover the current answer and flag any decision based on superseded evidence.",
+    "actors": ["Planner", "Research Spike", "Source history"],
+    "messages": ["Can the editor fork projects?", "Trace the button to its action", "Show the verified behavior", "Link evidence and open gaps"]
+  },
+  {
+    "id": "BO-56",
+    "value": "Help readers pick a usable component and avoid losing time on examples their installed version cannot run.",
+    "detail": "A developer follows an old link to a Khala embed example. The site resolves the link and checks the published package evidence for that operation. A feature whose release cannot be verified stays labeled as a proposal.",
+    "why": "Authors explain the use case and tradeoffs. A build check can reliably match versions, examples, search entries and redirects to the same release record across every page.",
+    "dashboard": "The website provides searchable component pages, reference guides and stable links. Readers can browse it independently of the dashboard.",
+    "data": "Publishes selected descriptions, examples, route aliases and evidence links. Package publishers supply release records and the repository retains the full research notes.",
+    "metric": "Measure time from landing on the site to running a verified example and count examples that fail on the stated version.",
+    "actors": ["Docs build", "Documentation Site", "Release records"],
+    "messages": ["Check an embed example", "Match version and operation", "Return the verified package", "List the supported example"]
+  },
+  {
+    "id": "BO-57",
+    "value": "Catch a bad release on one machine before an upgrade interrupts the rest of the fleet.",
+    "detail": "An operator tries a nightly build on a second machine while the first keeps serving work. The verification step checks which build is running and whether it performs a real task. If a rollback is needed, the previous version has to pass the same checks.",
+    "why": "An operator decides how much exposure is acceptable. The deployment controller and repeatable checks hold that boundary through a disconnect and prevent a missing reply from being mistaken for success.",
+    "dashboard": "The existing deployment controller can show the target, running version and verification outcome. No additional deployment console is required.",
+    "data": "Compares approved machines, expected and previous build hashes, and fresh health evidence. The native controller owns rollout state and Release Automation owns publication.",
+    "metric": "Measure time from a failed upgrade to verified recovery, keeping unresolved rollbacks in the report.",
+    "actors": ["Operator", "Release Manager", "Deploy controller"],
+    "messages": ["Verify the trial machine", "Check serving build and health", "Report failed startup", "Hold the wider rollout"]
+  },
+  {
+    "id": "BO-58",
+    "value": "Find stalled work and trace its dependencies without reconstructing the same selection in several tools.",
+    "detail": "A lead selects a delayed ticket on a release timeline and switches to a board filtered to stalled work. The same ticket remains selected. When a dependency graph is available, the lead can inspect the blocker and return to the board at the same position.",
+    "why": "Selection, filtering and restored focus have to agree across views. Code can preserve the exact repository and ticket identity while letting Build Order supply one consistent dependency graph.",
+    "dashboard": "Use the list, Kanban board or timeline in the dashboard or another application. Hosts can add a graph view and custom cards.",
+    "data": "Tracks filters, selected items, zoom and scroll position for authorized snapshots. Build Order owns dependency relationships and Ticket Details supplies the evidence behind a card.",
+    "metric": "Count view switches that lose a still-visible selection or move keyboard focus to the wrong ticket.",
+    "actors": ["Team lead", "Activity Board", "Build Order"],
+    "messages": ["Trace a stalled ticket", "Request its dependency graph", "Return visible prerequisites", "Highlight the selected ticket"]
+  },
+  {
+    "id": "BO-59",
+    "value": "See why a ticket is blocked and who owns the next step without leaving the board.",
+    "detail": "A reviewer opens a ticket on a timeline, then switches to another before the first request finishes. The panel shows the second ticket’s owner, holds and latest review. A late reply for the first ticket cannot replace that evidence.",
+    "why": "The panel needs to reject stale replies and remove controls as soon as permission changes. Code can tie every update to the selected ticket even if the data source ignores cancellation.",
+    "dashboard": "Open an accessible detail dialog from a board or embedded timeline. Closing the panel restores focus to the triggering control and leaves all holds in place.",
+    "data": "Tracks the selected ticket and current history page. The tracker supplies revisions, Ticket Handling supplies holds and Work Claims verifies the current owner.",
+    "metric": "Count times an older selection’s evidence or controls appear after switching tickets, with a target of zero.",
+    "actors": ["Reviewer", "Ticket Details", "Host reader"],
+    "messages": ["Open a blocked ticket", "Load the selected ticket", "Return holds and review history", "Show the current evidence"]
+  },
+  {
+    "id": "BO-60",
+    "value": "Send a reproducible bug report from the app where it happened and keep the draft safe if the connection drops.",
+    "detail": "A tester dictates reproduction steps in a game editor and attaches a screenshot. If the editor disconnects after sending, the widget checks the original draft’s receipt before retrying. A later reply cannot erase a new draft.",
+    "why": "Microphone events, edits and delivery receipts can arrive in any order. Code can match them to the right thread and draft while keeping ordinary chat separate from a Command that answers a Request.",
+    "dashboard": "Embed a text composer in a dashboard or editor. Hosts can add attachments, dictation, voice controls and a separate Request Widget.",
+    "data": "Keeps the current draft, attachment references and pending input events. The host supplies delivery callbacks, Khala owns channel history and Request records Commands.",
+    "metric": "Count drafts lost and duplicate messages sent when a connection drops before the sender receives confirmation.",
+    "actors": ["Tester", "Conversation", "Editor host"],
+    "messages": ["Attach screenshot and steps", "Send draft with attachment IDs", "Confirm the original draft", "Clear only that draft"]
+  }
+]

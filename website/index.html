@@ -34,8 +34,8 @@
  <div class="branding"><a class="brand" href="#top" aria-label="Aiur home"><img width="42" height="37" src="/aiur-style/assets/aiur-logo.png" alt="">Aiur</a>
  <span class="preview">V1 preview</span></div>
  <nav id="nav" aria-label="On this page">
-  <a href="#components">Components</a><a href="#lifecycle">Ticket lifecycle</a><a href="#spectrum">Try a component</a>
-  <a href="#compare">Compare</a><a href="/docs/guide/quick-start">Docs</a>
+  <a href="#lifecycle">Ticket stories</a><a href="#components">Components</a><a href="#spectrum">Try a component</a>
+  <a href="#compare">Compare</a><a href="/docs/">Docs</a>
  </nav>
  <div class="controls">
  <a class="square" aria-label="GitHub repository" href="https://github.com/aiur-team/aiur" data-glyph="github-mark"></a>
@@ -50,14 +50,14 @@
   <div class="wrap">
    <div class="copy">
     <h1 id="pitch">Open Source<br>Machinery for<br><span>Your Software<br>Factory</span></h1>
-    <p>Run coding agents in parallel, track their progress and review their work from ticket to merge.</p>
+    <p>Turn a request into a build order. Run coding agents in parallel, pass work between models and verify each change before merge.</p>
     <div class="actions"><a class="primary" href="#components">Explore components</a>
-    <a href="#demo" class="secondary" id="watch"><span data-glyph="play-circle"></span>Play ticket demo</a></div>
+    <a href="#lifecycle" class="secondary" id="watch"><span data-glyph="play-circle"></span>Follow a ticket</a></div>
    </div>
    <div class="yardStage">
     <div id="factory" role="img" aria-label="The inbound train carries requests marked with a message bubble, microphone or sound wave. Each request visits four machines before a crane loads the finished project onto the outbound train."></div>
     <div class="yardActions">
-     <button id="follow" type="button"><span data-glyph="arrows-pointing-out"></span>Follow a request</button>
+     <button id="follow" type="button"><span data-glyph="arrows-pointing-out"></span>Explore the factory</button>
      <button class="square" id="motion" aria-pressed="false" aria-label="Pause motion"></button>
     </div>
    </div>
@@ -66,11 +66,50 @@
     <div id="viewport"><select id="yardModel" aria-label="Project to follow"></select></div>
     <div class="yardPanel">
      <div id="yardParts" role="group" aria-label="Inspect assembly steps"></div>
-     <div class="yardStatus"><div><h3 id="yardStep"></h3><p id="yardCaption"></p></div><button id="zoomYard" aria-pressed="true">Overview</button></div>
+     <div class="yardStatus"><div><h3 id="yardStep"></h3><p id="yardCaption"></p></div><div class="yardTools"><button id="yardStory" hidden>Ticket steps</button><button id="zoomYard" aria-pressed="true">Overview</button></div></div>
      <div class="yardSeek"><button id="yardPlay" class="square" aria-label="Pause"></button><input type="range" min="-1.8" max="32" value="-1.8" step="0.01" id="yardTime" aria-label="Request progress">
       <button id="yardReset" class="square" aria-label="Replay from arrival" data-glyph="arrow-path"></button></div>
     </div>
    </dialog>
+  </div>
+ </section>
+ <section id="lifecycle" aria-labelledby="storyHeading">
+  <div class="wrap">
+   <div class="storyIntro">
+    <div><h2 id="storyHeading">Follow a ticket</h2>
+     <p>Choose a sample project and follow the work from the first message to verified delivery.</p>
+    </div>
+    <div class="storyChoice">
+     <button class="square" id="storyBack" aria-label="Previous story" data-glyph="chevron-left"></button>
+     <label class="storyPicker"><span id="productArt"></span><span><small id="storyCount"></small><strong id="storyName"></strong></span>
+      <span data-glyph="chevron-down"></span><select id="storyPick" aria-label="Choose a ticket story"></select>
+     </label>
+     <button class="square" id="storyForward" aria-label="Next story" data-glyph="chevron-right"></button>
+    </div>
+   </div>
+   <div id="demo">
+    <div class="storyBrief"><div><span data-glyph="chat-bubble-left-right"></span><q id="storyAsk"></q></div>
+     <button id="storyTour" class="textButton">View in factory <span data-glyph="arrows-pointing-out"></span></button>
+    </div>
+    <div id="assembly" role="group" aria-label="Ticket stations"></div>
+    <div id="storyControls">
+     <div class="transport" role="group" aria-label="Ticket playback">
+      <button class="square" id="prev" aria-label="Previous step" data-glyph="chevron-left"></button>
+      <button id="play"></button>
+      <button class="square" id="next" aria-label="Next step" data-glyph="chevron-right"></button>
+      <button class="square" id="reset" aria-label="Restart story" data-glyph="arrow-path"></button>
+     </div>
+     <div class="seekStory"><input type="range" id="storyTime" min="1" value="1" aria-label="Ticket progress"><output for="storyTime" id="storyProgress"></output></div>
+     <div class="segments" role="group" aria-label="Review outcome">
+      <button data-scenario="pass" aria-pressed="false">Approved</button><button data-scenario="revise" aria-pressed="true">Changes requested</button>
+     </div>
+    </div>
+    <div class="storyBody">
+     <article id="frame"></article>
+     <div id="storySteps" role="group" aria-label="All ticket steps"></div>
+    </div>
+    <p class="sr" role="status" id="stepStatus"></p>
+   </div>
   </div>
  </section>
  <section id="components" class="directory">
@@ -78,7 +117,7 @@
   <div class="wrap">
    <div class="intro">
     <h2>Find a component</h2>
-    <p>Explore proposed V1 components. Copy a prompt to simulate one with your agent.</p>
+    <p>Browse the V1 proposal by category. See where agents make decisions and where code follows fixed rules.</p>
     <label class="field" id="openSearch"><span data-glyph="magnifying-glass"></span>
      <input id="libraryQuery" type="search" aria-label="Search the library" placeholder="Search by tool, skill or setting…" autocapitalize="off" spellcheck="false" autocomplete="off">
      <kbd>/</kbd></label>
@@ -93,45 +132,12 @@
        <button type="button" data-view="list" aria-label="List view" title="List view" aria-pressed="false" data-glyph="bars-3"></button>
       </div>
      </div>
+     <div id="levelFilter" role="group" aria-label="Filter by determinism"></div>
      <div id="results" aria-label="Component results"></div>
      <div class="browse"><button class="textButton" id="all">Browse the full directory</button></div>
     </div>
    </div>
-  </div>
- </section>
- <section id="lifecycle">
-  <div class="wrap">
-   <div class="intro"><h2>Follow a ticket</h2>
-   <p>Follow a sample ticket through the proposed workflow.<br class="wide"> See who sends each message and what happens next.</p></div>
-   <div id="demo">
-    <div class="fleetHead">
-     <h3><span data-glyph="squares-2x2"></span>Simulated fleet</h3>
-     <div class="transport" role="group" aria-label="Ticket playback">
-      <button class="square" id="prev" aria-label="Previous event" title="Previous event" data-glyph="chevron-left"></button>
-      <button id="play"></button>
-      <button class="square" id="next" aria-label="Next event" title="Next event" data-glyph="chevron-right"></button>
-      <button class="square" id="reset" aria-label="Restart all tickets" title="Restart all tickets" data-glyph="arrow-path"></button>
-     </div>
-    </div>
-    <div id="lanes" aria-label="Example tickets"></div>
-    <div id="focusBar">
-     <div id="focusTitle"></div>
-     <div class="segments" role="group" aria-label="Review outcome">
-      <button data-scenario="pass" aria-pressed="false">Approved</button><button data-scenario="revise" aria-pressed="true">Changes requested</button>
-     </div>
-    </div>
-    <div id="frame"></div>
-    <p class="sr" role="status" id="stepStatus"></p>
-   </div>
-   <p class="aside">Select a stage or log entry to pause there. <a href="/docs/concepts/lifecycle#ticket-lifecycle-timeline">See the original timeline</a>.</p>
-  </div>
- </section>
- <section id="spectrum" aria-labelledby="balanceTitle">
-  <div class="wrap">
-   <div class="intro"><h2 id="balanceTitle">When should your agent decide?</h2>
-   <p>An agent can choose how to solve a ticket. A rule ensures only one agent claims it. Pick a component to explore that balance.</p></div>
-   <div class="poles"><span>Agent judgment</span><span>Deterministic rules</span></div>
-   <div id="shelf" aria-label="Components by level of automation"></div>
+   <div id="spectrum">
    <div id="example" role="group" aria-label="Try a component">
     <div class="inspectHeading">
      <span id="tryIcon" aria-hidden="true"></span>
@@ -149,6 +155,7 @@
     <p id="workText" aria-live="polite" aria-atomic="true"></p>
     <div id="workAction"></div>
    </div>
+   </div>
    <div class="abstraction"><h3>Choose your level of abstraction</h3><p>Use <button data-level="work-claims">Work Claims</button> to reserve a ticket, or let the <button data-level="group-workflow">Workflow Engine</button> coordinate the handoff from planning through review. Both use the same claim check.</p></div>
   </div>
  </section>
@@ -163,7 +170,7 @@
  </section>
 </main>
 <footer><div class="wrap"><a class="brand" href="#top"><img src="/aiur-style/assets/aiur-logo.png" width="36" height="32" alt="">Aiur</a>
- <nav aria-label="Resources"><a href="/docs/skills">Skills</a><a href="/llms.txt">Agent guide</a><a href="/docs/guide/quick-start">Docs</a><a href="https://github.com/aiur-team/aiur">GitHub</a></nav></div></footer>
+ <nav aria-label="Resources"><a href="/docs/skills">Skills</a><a href="/llms.txt">Agent guide</a><a href="/docs/">Docs</a><a href="https://github.com/aiur-team/aiur">GitHub</a></nav></div></footer>
 <dialog id="finder" aria-labelledby="componentName">
  <div class="finderHead"><span id="componentCategory"></span><button class="square" type="button" id="close" data-glyph="x-mark" aria-label="Close component"></button></div>
  <article id="about"></article>

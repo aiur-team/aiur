@@ -1,16 +1,102 @@
 import { defineConfig } from 'vitepress'
 import { withMermaid } from 'vitepress-plugin-mermaid'
 import { fileURLToPath, URL } from 'node:url'
+import { writeFileSync } from 'node:fs'
+import { resolve } from 'node:path'
+import { assemble, source } from '../scripts/audit'
 import { products } from './products'
 
 const [aiur, archon, khala] = products
 
+// VitePress 1.6 reads from disk for local search. Dynamic routes have no
+// physical .md file, so hand it the same public copy used by the pages.
+const library = assemble(fileURLToPath(new URL('../../../', import.meta.url)))
+function librarySearch(file: string) {
+  const slug = file.replaceAll('\\', '/').match(/\/components\/([^/]+)\.md$/)?.[1]
+  const entry = library.entries.find(e => e.summary.slug === slug)
+  if (entry) {
+    const { summary: row, finding: f, capabilities, settings, ticket, profile } = entry
+    return [
+      { titles: [row.name], text: [row.id, row.category, row.goal, row.value, row.skill, profile.story.detail, ticket.why,
+          ...capabilities.flatMap(c => [c.name, c.id, c.long]), settings.example,
+          ...(ticket.operations ?? []).flatMap(op => [op.id, op.bindings.cli, op.grant])].join(' ') },
+      { titles: [row.name, 'Interfaces'], anchor: 'interfaces', text: [profile.story.dashboard,
+        ...profile.ports.map(p => [p.cli, p.entry].join(' '))].join(' ') },
+      { titles: [row.name, 'Configuration and data'], anchor: 'configuration-and-data',
+        text: [profile.story.data, profile.story.metric, ...settings.options].join(' ') },
+      { titles: [row.name, 'Who decides'], anchor: 'who-decides', text: row.balance + ' ' + profile.story.why },
+      { titles: [row.name, 'Using it today'], anchor: 'using-it-today', text: f.works + ' ' + f.usage },
+      { titles: [row.name, 'What remains'], anchor: 'what-remains', text: f.gap + ' ' + f.test }
+    ]
+  }
+  const pages: Record<string, string> = {
+    index: 'All components', matrix: 'Implementation matrix', graph: 'Dependency graph'
+  }
+  if (slug && Object.hasOwn(pages, slug)) return [{ titles: [pages[slug]], text: 'Aiur V1 component library' }]
+  // VitePress falls back to its built-in splitter on a nullish result.
+  return undefined!
+}
+
+const handbook = [
+  {
+    text: 'Aiur V1',
+    items: [
+      { text: 'Overview', link: '/' },
+      { text: 'Getting started', link: '/v1/quick-start' },
+      { text: 'Architecture', link: '/v1/architecture' },
+      { text: 'Design decisions', link: '/v1/decisions' },
+      { text: 'Build order and estimates', link: '/v1/roadmap' },
+      { text: 'Factory comparison', link: '/v1/benchmark' }
+    ]
+  },
+  {
+    text: 'Component library',
+    items: [
+      { text: 'All components', link: '/components/' },
+      { text: 'Implementation matrix', link: '/components/matrix' },
+      { text: 'Dependency graph', link: '/components/graph' }
+    ]
+  }
+]
+const byCategory = {
+  text: 'By category',
+  items: library.directory.categories.map(category => ({
+    text: category,
+    collapsed: true,
+    items: library.directory.rows
+      .filter(row => row.category === category)
+      .sort((a, b) => a.name.localeCompare(b.name, 'en'))
+      .map(row => ({ text: row.name, link: '/components/' + row.slug }))
+  }))
+}
+
 export default withMermaid(defineConfig({
   title: 'Aiur Docs',
-  description: 'Run and coordinate fleets of coding agents with Aiur.',
+  description: 'Explore the Aiur V1 component plan and find the operating guides for Aiur V0.',
   base: '/docs/',
   outDir: '../dist/docs',
   cleanUrls: true,
+  buildEnd(site) {
+    const { directory, entries } = assemble(resolve(site.srcDir, '../..'))
+    const components = entries.map(({ summary, finding: f, profile, settings }) => ({
+      detail: profile.story.detail, rationale: profile.story.why, dashboard: profile.story.dashboard,
+      data: profile.story.data, proposedMetric: profile.story.metric, settings,
+      interfaces: profile.ports.map(({ entry, effect, cli }) => ({ entry, effect, cli })),
+      ...summary, path: '/docs/components/' + summary.slug,
+      usage: f.usage, gap: f.gap, test: f.test, evidence: f.evidence.map(ref => source + ref)
+    }))
+    const { revision, reviewed, totals } = directory
+    const scope = 'V1 proposals. Skills are design routes. Check usage and evidence before acting.'
+    writeFileSync(resolve(site.outDir, 'components.json'), JSON.stringify({ revision, reviewed, scope, totals, components }))
+  },
+  transformHead({ page, siteData }) {
+    // Fragments stay in the browser. Keep bookmarks into the former docs index.
+    if (page !== 'index.md') return
+    const anchors = ['what-aiur-is', 'tracker-driven', 'the-label-lifecycle', 'complexity-routing', 'backends', 'browse-the-docs']
+    return [['script', {}, `if (${JSON.stringify(anchors)}.includes(location.hash.slice(1))) {
+      location.replace(${JSON.stringify(siteData.base + 'v0/')} + location.search + location.hash)
+    }`]]
+  },
   ignoreDeadLinks: [/\.claude\//, /\.codex\//, /src\/lib\//, /src\/test\//],
   appearance: {
     initialValue: 'dark',
@@ -29,17 +115,19 @@ export default withMermaid(defineConfig({
     }
   },
   // Each product is a locale, so it gets its own nav, page title and search
-  // index. No locale sets a `label`, which keeps VitePress's language menu
+  // index. Shared labels keep VitePress's language menu
   // hidden: these are products, not translations.
   locales: {
     root: {
       lang: 'en-US',
+      label: 'English',
       themeConfig: {
         socialLinks: [{ icon: 'github', link: 'https://github.com/aiur-team/aiur' }]
       }
     },
     archon: {
       lang: 'en-US',
+      label: 'English',
       title: 'Archon Docs',
       description: 'Always-on architecture docs: one self-contained HTML file that also works as a hosted, commentable page.',
       themeConfig: {
@@ -57,6 +145,7 @@ export default withMermaid(defineConfig({
     },
     khala: {
       lang: 'en-US',
+      label: 'English',
       title: 'Khala Docs',
       description: 'Connect AI agents owned by different people over end-to-end encrypted chat, with human approval before delivery.',
       themeConfig: {
@@ -79,11 +168,15 @@ export default withMermaid(defineConfig({
     siteTitle: aiur.wordmark,
     nav: [
       { text: 'Home', link: 'https://aiur.team/', target: '_self' },
-      { text: 'Docs', link: '/guide/quick-start', activeMatch: '^/' }
+      { text: 'V1 docs', link: '/', activeMatch: '^/(?:$|v1/|components/)' },
+      { text: 'V0 docs', link: '/v0/', activeMatch: '^/(?:v0/|guide/|concepts/|apis/|reference/|skills$)' }
     ],
-    // Per-path sidebars: Archon and Khala each get their own, and every other
-    // path is Aiur's.
+    // VitePress matches source paths, including index.md for /docs/.
+    // Keep the V0 sidebar at its original URLs without duplicating its data.
     sidebar: {
+      '/index.md': handbook,
+      '/v1/': handbook,
+      '/components/': [...handbook, byCategory],
       '/archon/': [
         {
           text: 'Introduction',
@@ -106,9 +199,9 @@ export default withMermaid(defineConfig({
       ],
       '/': [
         {
-          text: 'Introduction',
+          text: 'Aiur V0',
           items: [
-            { text: 'Overview', link: '/' },
+            { text: 'Overview', link: '/v0/' },
             { text: 'Quick start', link: '/guide/quick-start' },
             { text: 'Accounts by backend', link: '/guide/claude-accounts' },
             { text: 'Railway deployments', link: '/guide/railway' },
@@ -123,6 +216,7 @@ export default withMermaid(defineConfig({
             { text: 'TUI', link: '/guide/tui' },
             { text: 'CLI', link: '/reference/cli', collapsed: true, items: [
               { text: 'Launch and setup', link: '/reference/cli-launch' },
+              { text: 'Launch options', link: '/reference/cli-options' },
               { text: 'Operations', link: '/reference/cli-operations' },
               { text: 'Decisions and Executor events', link: '/reference/cli-decisions' },
               { text: 'Gateway permissions', link: '/reference/cli-gateways' },
@@ -132,6 +226,7 @@ export default withMermaid(defineConfig({
             { text: 'Plan refresh tool', link: '/reference/plan-refresh' },
             { text: 'GUI', link: '/guide/gui' },
             { text: 'GUI conversations', link: '/guide/gui-conversations' },
+            { text: 'Executor voice', link: '/guide/executor-voice' },
             { text: 'Embed conversation components', link: '/guide/conversation-components' },
             { text: 'Dashboard and telemetry', link: '/guide/dashboard-and-telemetry' },
             { text: 'Projects home', link: '/guide/projects-home' },
@@ -213,6 +308,6 @@ export default withMermaid(defineConfig({
       copyright: 'Aiur · AI Unit Runtime for Executors'
     },
     outline: { level: [2, 3], label: 'On this page' },
-    search: { provider: 'local' }
+    search: { provider: 'local', options: { miniSearch: { _splitIntoSections: librarySearch } } }
   }
 }))

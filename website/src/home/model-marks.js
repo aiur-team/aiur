@@ -31,7 +31,7 @@ SOFTWARE.
 */
 // Brand names and marks belong to their respective owners.
 
-// Colors remain legible at the smallest crane size on the navy badge.
+// Colors remain legible at small sizes on the navy ticket.
 export const modelColors = Object.freeze({
   claude: '#ff965e', codex: '#78e9d0', gemini: '#acbaff', deepseek: '#60b6ff', kimi: '#f2f6ff'
 });

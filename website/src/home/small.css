@@ -63,7 +63,6 @@
  .segments button{flex:1 0 auto}
  #demo{margin-top:28px;border-radius:15px}
  .aside,.intro .aside{font-size:.91rem}
- .poles{font-size:.81rem;letter-spacing:-.025em}
  #discover{padding-block:60px}
  .prompt{flex-direction:column;align-items:stretch;padding:18px}
  .prompt p{font-size:.92rem}
@@ -86,7 +85,6 @@
  .actions a{font-size:.88rem;padding:0 10px;gap:5px}
  .actions a svg{width:18px}
  #openSearch{font-size:.93rem}
- .poles{font-size:.765rem}
  .segments button{padding:0 6px;font-size:.86rem}
  .copy{padding-top:44px}
  .copy p{font-size:1rem}

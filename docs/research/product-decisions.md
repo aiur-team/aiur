@@ -21,6 +21,136 @@ review work that touches the areas below.
 Entries are newest first. Each one has a date, the decision, the reason, and the
 tickets that carry it out.
 
+## 2026-12-16
+
+### Lead with the V1 component guides
+
+Open the public docs on the V1 plan. Keep the operating manual available
+from a V0 link so readers can distinguish proposals from commands they can
+run today. Explain the delivery benefit first, then show an example, who
+decides, the interfaces, skills, data, settings, measurements and dependencies.
+Use a screen sketch or a sequence diagram to make the handoffs visible.
+See [the handbook guide](../../website/DOCUMENTATION.md) and #9060.
+
+### Keep future features easy to change
+
+Carry simplicity, reuse and learning from earlier failures into new features
+long after the initial rewrite. Preserve engineering judgment. A design
+preference alone must never strand a worker or force a redesign. Check the
+outcome, keep independent work moving and revisit rules that create needless
+work. See [future feature review](2026-12-15-aiur-v1-component-review/implementation/integration/learning/FEATURES.md)
+and #9088, #9108, #9114 and #9132.
+
+### Revisit decisions when their evidence changes
+
+Build the habit of finding and testing improvements into normal work.
+The factory must be able to discover repeated corrections and revisit old
+assumptions without waiting for the operator to repeat the design review.
+Keep skills hierarchical as they change. Preserve simplicity and require
+measured gains for optimization. See the [ticket review](2026-12-15-aiur-v1-component-review/implementation/integration/learning/README.md)
+and #9132, #9187, #9220, #9271 and #9294.
+
+### Follow only relevant skill branches
+
+Give each instruction one owner. Let an agent start at the action it knows
+or use the [skill hierarchy](2026-12-15-aiur-v1-component-review/implementation/integration/SKILLS.md).
+Each link names the question that justifies reading more. Load shared
+guidance once, preserve required policy and stop when the request is
+answered. This prevents conflicting copies and keeps unrelated instructions
+out of context. See #9062, #9215, #9219 and #9220.
+
+### Share guidance without coupling components
+
+Components may share skills, subskills and references. General guidance
+creates no installation, runtime or build-order dependency. A required
+guide needs its own delivery check. Add a component prerequisite only for
+an actual result or guarantee the consumer needs. See the
+[removal test](2026-12-15-aiur-v1-component-review/implementation/integration/INTERFACES.md#sharing-guidance)
+in #9215, #9220, #9132 and #9292.
+
+### Review factory changes before adding machinery
+
+Use [aiur-improve](../../.claude/skills/aiur-improve/SKILL.md) for direct
+factory requests and measured improvement proposals. Choose the balance of
+judgment and code for each operation. Justify new settings and overhead
+against the smallest existing path. Carry the decision into planning once.
+Use #9220 for discovery and #9292 for the Optimize handoff. Keep ordinary
+product work free of this review.
+
+### Turn measured bottlenecks into decisions
+
+Use [Analytics and Optimize](2026-12-15-aiur-v1-component-review/implementation/integration/OPTIMIZE.md)
+to monitor delivery and suggest a better setup. Individual components and
+the improvement checkpoint share the same focused skill guidance. Compare
+the current setup with a reversible settings change or a useful missing
+component. An agent puts a supported proposal to the user in one Request.
+The Command covers only the choice offered. Check the outcome against
+verified delivery before recommending adoption. Start with merge flow in
+#9187, #9132, #9221, #9292 and #9294.
+
+### Recommend GitHub merge queue for concurrent work
+
+During setup or backlog review, recommend the native GitHub queue on eligible
+branches. It tests queued changes together against the current base. Keep
+one landing authority per target. [Test improvements on top of GitHub](2026-12-15-aiur-v1-component-review/implementation/integration/QUEUE.md)
+under #9103. Start with shared diagnosis of stalled checks. Evaluate cheap
+checks across branches before submission separately. Count the wait before
+enqueue and all extra work. A custom queue needs a repeatable delivery gain
+over the best safe combination with GitHub, with equal review, checks and
+recovery. This research authorizes no live experiments or settings changes.
+
+### Diagnose failed batches and illustrate real workflows
+
+Include [failed-batch bisection](2026-12-15-aiur-v1-component-review/implementation/integration/BISECT.md)
+in the V1 merge setup so one repeatable failure need not stall unrelated work.
+Use the existing merge queue tickets #9100, #9101 and #9103. Keep V1
+implementation parked.
+
+On the homepage, connect the factory to ten product stories. Show the work,
+handoffs and benefits of each step without assigning permanent agent names.
+Include games, a multiple-model design handoff, linked tickets, DeFi, marketing
+and other web uses. Keep categories primary and show determinism inside the
+directory. See [homepage maintenance](../../website/HOMEPAGE.md).
+
+### Design for several machines from the first coordinated run
+
+The V1 runner and ticket model must support multiple instances and agents
+working across machines on one repository. A fresh machine must be able to
+determine pauses, blockers and evidence of work after losing the first one.
+Keep the model simple. Review shared surfaces such as the CLI across all
+components. Trace V0 failures to both direct and indirect consumers, including
+dashboard reliability and GitHub budget use, before enabling work.
+See the [coordination tests](2026-12-15-aiur-v1-component-review/implementation/integration/COORDINATION.md)
+and [dashboard tests](2026-12-15-aiur-v1-component-review/implementation/integration/BUDGET.md)
+for BO-01, 02, 03, 07, 09, 45, 48 and 77.
+
+### Keep each V1 change small and measurable
+
+Use the 78 proposals to guide research and create linked, parallel tickets for a
+future V1 branch. Keep implementation on hold. Audit each existing owner, test
+the simplest native path and choose how much policy needs deterministic code.
+Minimize the ticket lifecycle. Heavy research is reference material. Keep each
+change small, fast and simple. Accept an optimization only when a reproducible
+comparison shows a meaningful improvement with the same guarantees.
+See the [review rule](2026-12-15-aiur-v1-component-review/implementation/LEAN.md).
+
+### Evaluate shell before adding a V1 tool
+
+For [the V1 review](2026-12-15-aiur-v1-component-review/studies/shell/README.md),
+compare other factories’ Bash usage and test when a shell recipe or native tool
+can remove an implementation. The research question leaves the Rust and
+TypeScript language decision unchanged.
+
+### Prefer the shortest verified delivery path
+
+For the [V1 audit](2026-12-15-aiur-v1-component-review/README.md), allow a fresh
+Rust and TypeScript design without a V0 compatibility requirement. Preserve useful
+implementations, especially the dashboard. Require a Node distribution without
+Cargo for new native components. Keep the Executor optional. Compare against
+direct delegation from request to verified result. A roughly 90% code reduction
+is an ambition subject to equivalent behavior. This assignment covers research
+and public documentation only. No runtime cutover or paid trials are approved.
+
 ## 2026-12-15
 
 ### Keep the V1 review separate from the public homepage

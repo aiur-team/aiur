@@ -5,8 +5,8 @@ export const examples = {
     ['command-line','List blockers'], ['share','Read build plan'], ['ticket','3 blocked tickets']
   ],
   'tui': [
-    'Explore work through keyboard shortcuts in your terminal.',
-    ['window','Open queue'], ['ticket','Select ticket'], ['link','See blocker']
+    'Explore saved work with your terminal pager.',
+    ['window','Open saved queue'], ['ticket','Find ticket'], ['link','See blocker']
   ],
   'dashboard': [
     'Bring your chosen tools together on one screen.',
@@ -249,8 +249,8 @@ export const examples = {
     ['device-phone-mobile','Review alert'], ['camera','Compare previews'], ['paper-airplane','Request edits']
   ],
   'watch-app': [
-    'Check milestones and acknowledge updates from your wrist.',
-    ['check-badge','Milestone met'], ['watch-face','Wrist alert'], ['check','Tap to confirm']
+    'Glance at an alert and continue on your phone.',
+    ['check-badge','Milestone met'], ['watch-face','Wrist alert'], ['device-phone-mobile','Open on phone']
   ],
   'push-relay': [
     'Deliver encrypted alerts to the devices you’ve registered.',

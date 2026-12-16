@@ -35,7 +35,65 @@ export const definitions=`<defs>
  <pattern id="fm-warn" width="10" height="10" patternUnits="userSpaceOnUse" patternTransform="skewX(-30)">
  <rect width="10" height="10" fill="#13203a"/><rect width="5" height="10" fill="#ffc469"/></pattern>
  </defs>`;
-export function station(x,y,c,kind){
+// The ten machines share a chassis. Each tool sits on the same isometric deck.
+function tool(i,c){
+ const rim='#b3d4ef',steel='url(#fm-steel)';
+ const cable=(path,color,width)=>line(path,ink,width+5)+line(path,color,width);
+ const cap=(x,y,r)=>dot(x,y,r+3,ink)+dot(x,y,r,rim)+dot(x,y,r-4,'#355576')+dot(x,y,3,c);
+ switch(i){
+  case 0: // Intake hopper
+   return box(40,32,18,18,silver)+
+    poly([[-61,-50],[7,-13],[4,2],[-27,-15]],'#3e799a',ink,2)+
+    poly([[7,-13],[61,-42],[26,-11],[4,2]],'#1e4668',ink,2)+
+    box(68,54,49,6,silver)+flat(rect(-28,-21,56,42,ink,3,c,3),50)+
+    flat(line('M-7 -11L4 0L-7 11M4 -11L15 0L4 11',c,5),51)+beacon(37,-28,0,cyan);
+  case 1: // Scope dish
+   return drum(0,0,9,28,10,steel,'#193450')+drum(0,0,35,10,26,steel,rim)+
+    '<g transform="translate(-4 -45) rotate(25)">'+
+    '<path d="M-41 0 Q-34 28 0 29 Q34 28 41 0" fill="#386594" stroke="#07162b" stroke-width="3"/>'+
+    '<ellipse rx="41" ry="16" fill="#112746" stroke="#b3d4ef" stroke-width="4"/>'+
+    line('M-34 0L0 -31L34 0M0 -31V12',c,3)+dot(0,-31,6,c)+halo(0,-31,18,'amber')+'</g>';
+  case 2: // Ticket printer and paper feed
+   return box(65,46,33,33,silver)+side(true,23,33,rect(-26,5,52,11,ink,2)+rect(-18,8,36,3,c))+
+    flat(rect(-27,-11,54,15,ink,2,c,2),34)+
+    side(true,-3,76,rect(-21,0,42,43,'#d9ecfb',2,ink,2)+rect(-16,5,32,8,c)+
+     line('M-15 20H14M-15 27H5',dark[1],3)+line('M-20 35H20','#516786',2,'stroke-dasharray="4 4"'));
+  case 3: // Staggered trays
+   return repeat(3,j=>isoAt(-26+j*26,12-j*12,0,
+    box(24,36,16+j*17,16+j*17)+box(26,39,23+j*17,7,silver)+
+    side(true,18,16+j*17,rect(-8,4,16,4,[cyan,gold,c][j],1))+
+    flat(rect(-9,-16,18,32,[cyan,gold,c][j],2)+line('M-5 -6H5M-5 0H3',ink,2),24+j*17)));
+  case 4: // Pick-and-place arm
+   return drum(-26,5,10,22,12,steel,c)+drum(-26,5,24,15,15,steel,rim)+
+    cable('M-31 -35L-12 -72L35 -48',c,15)+line('M-35 -36L-14 -77L37 -51','#ffe4a8',3)+
+    cap(-31,-35,10)+cap(-12,-72,10)+cap(35,-48,8)+
+    cable('M35 -38V-25M25 -10L19 -20L35 -28L51 -20L45 -10',rim,5);
+  case 6: // Test bench
+   return isoAt(0,-25,0,box(14,9,23,23,silver))+
+    side(true,-25,59,rect(-37,0,74,39,ink,4,rim,3)+
+    line('M-29 21H-17L-10 10L-2 32L6 6L13 21H29',c,4))+
+    fan(-21,7,10,24,c)+fan(21,7,10,24,c);
+  case 7: // Optical inspection arch
+   return flat(rect(-26,-15,52,42,ink,2)+rect(-18,-9,36,29,rim,2),2)+
+    isoAt(-33,0,0,box(10,16,54,54,silver))+
+    side(true,0,51,rect(-27,0,54,50,'url(#fm-glass)')+line('M-27 49H27',c,4))+
+    isoAt(33,0,0,box(10,16,54,54,silver))+box(82,21,64,13,silver)+
+    side(true,11,63,rect(-34,3,68,6,c,1))+isoAt(0,9,2,halo(0,0,31));
+  case 8: // Two feed pipes and one outlet
+   return repeat(2,j=>isoAt(j?35:-35,-5,0,drum(0,0,37,16,37,steel,ink)+
+    drum(0,0,42,18,7,'#284869',j?c:gold)+drum(0,0,44,10,3,'#42698b',ink)))+
+    cable('M-30 -59V-42L0 -20L40 -4V-22',rim,10)+
+    drum(0,7,28,22,27,steel,c)+drum(0,7,33,13,7,'#39668f',ink);
+  case 9: // Parcel on rollers
+   return flat(repeat(7,j=>rect(-41+j*12,-25,9,50,'#7095b8',4,ink,2)),2)+
+    box(46,46,46,42,['#f6c577','#c17e46','#915439'])+
+    flat(rect(-5,-23,10,46,c)+rect(-23,-5,46,10,c),47)+
+    side(true,23,46,rect(-5,0,10,42,c)+rect(-18,16,11,13,'#fff6d7'))+
+    side(false,23,46,rect(-5,0,10,42,'#69ab61'))+beacon(36,-26,0,c);
+  default:return '';
+ }
+}
+export function station(x,y,c,kind,index){
  const core=kind==='core',w=core?127:98,d=core?104:83,h=core?61:49;
  let s=flat(rect(-w/2-3,-d/2-5,w+10,d+12,'#05132699',6),-18);
  s+=box(w+4,d+4,6,20)+box(w,d,11,6,silver)+box(w-9,d-11,h-7,h-18)+box(w-5,d-6,h-6,6,[c,c,c])+box(w,d,h,7,silver);
@@ -49,6 +107,8 @@ export function station(x,y,c,kind){
   s+=isoAt(0,0,h+17,`<g transform="scale(1 .54)"><g data-ring>${line('M0 -38A38 38 0 1 0 0 38A38 38 0 1 0 0 -38',cyan,2.7,'stroke-dasharray="28 12 6 14"')}</g></g>`+
     halo(0,-39,99)+'<path d="M-33 0L-54 -92H54L33 0Z" fill="url(#fm-glass)"/><g data-crystal><image href="/aiur-style/assets/aiur-logo.png" x="-54" y="-104" width="108" height="95"/></g>');
   s+=isoAt(-45,37,h+6,light(0,0,c))+isoAt(45,37,h+6,light(0,0,c));
+ }else if(index!==undefined){
+  s+=isoAt(0,0,h+1,tool(index,c));
  }else if(kind==='test'){
   s+=fan(-20,0,h+10,27,c)+fan(20,0,h+10,27,c)+beacon(37,-26,h,gold);
  }else{

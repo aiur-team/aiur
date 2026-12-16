@@ -1,0 +1,241 @@
+import { test, expect } from '@playwright/test'
+import { readFileSync, readdirSync, existsSync } from 'node:fs'
+import { resolve } from 'node:path'
+import { assemble, readInputs, validate, type Inputs } from '../scripts/audit'
+
+const root = resolve('../..')
+const { entries, directory } = assemble(root)
+const dist = resolve('../dist/docs')
+const file = (path: string) => readFileSync(resolve(dist, path), 'utf8')
+
+test('rejects corrupt evidence, mappings, dependencies and estimates', () => {
+  const invalid: Array<(i: Inputs) => void> = [
+    i => { i.findings.pop() },
+    i => { i.findings[0].id = i.findings[1].id },
+    i => { i.tickets[0].members[0] = 'unknown' },
+    i => { i.tickets.find(t => t.depends_on.length)!.depends_on[0] = 'BO-77' },
+    i => { i.findings[0].current = 'Nearly' },
+    i => { i.findings[0].ready = 'Built' },
+    i => { i.findings[0].effort = 'C4' },
+    i => { i.findings[0].estimate = '' },
+    i => { i.findings[0].days = [5, 1] },
+    i => { i.findings[0].evidence[0] = 'README.md#L999999' },
+    i => { i.findings[0].evidence = ['README.md'] },
+    i => { i.findings[0].current = 'Built'; i.findings[0].evidence = ['README.md', 'NOTICE', 'LICENSE'] }
+  ]
+  for (const corrupt of invalid) {
+    const inputs = readInputs(root)
+    corrupt(inputs)
+    expect(() => validate(root, inputs), String(corrupt)).toThrow()
+  }
+})
+
+test('each public record has one static page, card, matrix row and search entry', () => {
+  expect(file('index.html')).toContain('id="overview"')
+  const index = JSON.parse(file('components.json'))
+  const cards = file('components/index.html')
+  const matrix = file('components/matrix.html')
+  const search = file('assets/chunks/' + readdirSync(resolve(dist, 'assets/chunks'))
+    .find(name => name.startsWith('@localSearchIndexroot.')))
+  expect(index.components).toHaveLength(78)
+  expect(index.totals).toEqual(directory.totals)
+  expect(cards.match(/class="atlas-card"/g)).toHaveLength(78)
+  expect(matrix.match(/scope="row"/g)).toHaveLength(78)
+  for (const { summary: r, finding, capabilities, ticket } of entries) {
+    const path = '/docs/components/' + r.slug
+    const html = file('components/' + r.slug + '.html')
+    expect(index.components.find((c: {id: string}) => c.id === r.id)).toMatchObject({ ...r, path })
+    for (const page of [cards, matrix]) expect(page.includes('href="' + path + '"')).toBe(true)
+    expect(search.includes('"' + path + '"'), path).toBe(true)
+    expect(html.includes('<title>' + r.name.replaceAll('&', '&amp;') + ' | Aiur Docs')).toBe(true)
+    expect(html).not.toMatch(/chatgpt\.com\/c\/|chatgpt\.site|<iframe|My review|aiur-library-1/)
+    for (const field of ['using-it-today', 'standalone-v1-proposal', 'proposed-skill', 'integration-graph',
+      'failure-and-recovery', 'what-remains', 'evidence', 'research-priorities']) {
+      expect(html.includes('id="' + field + '"'), path + '#' + field).toBe(true)
+    }
+    for (const op of ticket.operations ?? []) {
+      for (const value of [op.id, op.grant, op.bindings.http, op.bindings.client]) expect(html).toContain(value)
+    }
+    for (const c of capabilities) expect(html.includes('<code>' + c.id + '</code>'), c.id).toBe(true)
+    for (const evidence of finding.evidence) expect(html.includes('/' + evidence + '"'), evidence).toBe(true)
+    for (const status of [r.current, r.ready, r.effort, r.confidence]) {
+      expect(html.includes('data-state="' + status + '"'), path + ' ' + status).toBe(true)
+    }
+  }
+})
+
+test('all new static links and fragment targets exist', () => {
+  const seen = new Set<string>()
+  const paths = ['index.html', ...['components', 'v1', 'v0'].flatMap(dir =>
+    readdirSync(resolve(dist, dir)).filter(f => f.endsWith('.html')).map(f => dir + '/' + f))]
+  const missing = new Set<string>()
+  for (const path of paths) {
+    const html = file(path)
+    const base = new URL(path.replace(/(index)?\.html$/, ''), 'https://aiur.team/docs/')
+    for (const [, href] of html.matchAll(/<a\b[^>]*? href="([^"]+)"/g)) {
+      if (!href.startsWith('/docs/') && !href.startsWith('#')) continue
+      const url = new URL(href, base)
+      if (seen.has(url.href)) continue
+      seen.add(url.href)
+      let target = url.pathname.slice(6)
+      if (!target || target.endsWith('/')) target += 'index'
+      if (!target.endsWith('.json')) target += '.html'
+      const anchor = decodeURIComponent(url.hash.slice(1))
+      if (!existsSync(resolve(dist, target)) || (anchor && !file(target).includes('id="' + anchor + '"'))) {
+        missing.add(path + ' → ' + href)
+      }
+    }
+  }
+  expect([...missing]).toEqual([])
+})
+
+test('directory remembers filters, matrix sorts and graph follows links', async ({ page }) => {
+  await page.goto('components/')
+  await expect(page.locator('.family')).toHaveCount(14)
+  await page.getByRole('button', { name: /Filters/ }).click()
+  await page.getByLabel('Research method').selectOption({ label: 'Compare Gas City & Beads' })
+  await expect(page.locator('.atlas-card')).toHaveCount(6)
+  await page.getByRole('button', { name: 'Clear filters' }).click()
+  await page.getByLabel('Test input', { exact: true }).selectOption('BO-15')
+  await expect(page.locator('.atlas-card')).toHaveCount(3)
+  await page.getByRole('button', { name: 'Clear filters' }).click()
+  await page.getByLabel('Search components').fill('provider-adapters')
+  await expect(page.locator('.atlas-card')).toHaveCount(1)
+  await page.getByRole('navigation', { name: 'Component views' }).getByText('Implementation matrix').click()
+  await expect(page.locator('.matrix tbody tr')).toHaveCount(1)
+  await page.reload()
+  await expect(page.locator('.matrix tbody tr')).toHaveCount(1)
+  await page.getByRole('button', { name: 'Clear filters' }).click()
+  await page.getByRole('button', { name: /Test inputs/ }).click()
+  await page.getByRole('button', { name: /Test inputs/ }).click()
+  await expect(page.locator('.matrix tbody tr').first()).toContainText('Component Tests')
+  await page.goto('components/graph?focus=BO-15')
+  await expect(page.locator('.focus-node')).toContainText('Request')
+  await page.getByRole('button', { name: 'Shared Contracts', exact: true }).first().click()
+  await expect(page).toHaveURL(/focus=BO-04/)
+  await page.locator('.focus-node a').click()
+  await expect(page.locator('h1')).toContainText('Shared Contracts')
+})
+
+test('follow a relevant skill without loading an unrelated sibling', async ({ page }) => {
+  await page.goto('components/merge-queue#proposed-skill')
+  const link = (name: string) => page.getByRole('link', {name, exact: true}).first()
+  await expect(link('/aiur-pr-review ci')).toBeVisible()
+  const rule = await link('Shared rule revision').getAttribute('href')
+  expect(rule).toMatch(/skills.md#rule-revision$/)
+  await link('/aiur-pr-review ci').click()
+  await expect(page).toHaveURL(/ci-diagnosis#proposed-skill$/)
+  await expect(link('Shared rule revision')).toHaveAttribute('href', rule!)
+  await expect(link('/aiur-pr-review queue')).toHaveCount(0)
+  await link('/aiur-pr-review evidence').click()
+  await expect(page).toHaveURL(/pr-evidence-check#proposed-skill$/)
+  await expect(link('Shared rule revision')).toHaveAttribute('href', rule!)
+  await expect(link('/aiur-pr-review fidelity')).toHaveAttribute('href', /SKILLS.md#aiur-pr-review-fidelity$/)
+})
+
+test('shared skill routes remain separate from integration inputs', async ({ page }) => {
+  await page.goto('components/graph?focus=BO-11')
+  const graph = page.locator('.flow-grid')
+  const routes = page.getByRole('region', { name: 'Related skill routes' })
+  await expect(graph).toContainText('Test inputs · 3')
+  await expect(graph).toContainText('PR Evidence Check')
+  await expect(graph).not.toContainText('CI Diagnosis')
+  await expect(routes).toContainText('/aiur-pr-review')
+  await expect(routes.getByRole('button')).toHaveCount(4)
+  await routes.getByRole('button', { name: /CI Diagnosis/ }).click()
+  await expect(page).toHaveURL(/focus=BO-34/)
+  await expect(graph).toContainText('GitHub Access')
+  await expect(graph).not.toContainText('Merge Queue')
+  await expect(routes).toContainText('Merge Queue')
+  await page.getByRole('combobox', { name: 'Focus' }).selectOption('BO-15')
+  await expect(routes).toHaveCount(0)
+})
+
+test('search indexes dynamic pages, proposed routes and the pinned comparison', async ({ page }) => {
+  await page.goto('components/request#evidence')
+  await expect(page.locator('#evidence')).toBeInViewport()
+  await page.reload()
+  await expect(page.locator('main')).toContainText('/aiur-request')
+  // VitePress lazily fetches the index on the first search. Include its
+  // transfer in the navigation budget before timing the local lookup.
+  const index = page.waitForResponse(r => r.url().includes('@localSearchIndexroot.'))
+  await page.locator('.DocSearch-Button').click()
+  await page.locator('#localsearch-input').fill('provider-adapters')
+  const response = await index
+  expect(response.ok()).toBe(true)
+  await response.finished()
+  await expect(page.locator('#localsearch-list a[href*="/components/group-runner"]').first()).toBeVisible()
+  await page.keyboard.press('Escape')
+  await page.goto('v1/benchmark')
+  await expect(page.locator('.peers td a')).toHaveCount(52)
+  await page.locator('.peers select').selectOption('symphony')
+  await expect(page.locator('.peers td a')).toHaveCount(26)
+})
+
+test('phone layout, reduced motion and keyboard access', async ({ browser }) => {
+  const page = await browser.newPage({ isMobile: true, viewport: { width: 360, height: 780 },
+    deviceScaleFactor: 3, reducedMotion: 'reduce' })
+  await page.addInitScript(() => localStorage.setItem('aiur-theme', 'light'))
+  for (const path of ['components/', 'components/matrix', 'components/graph', 'components/request',
+    'v1/architecture', 'v1/decisions', 'v1/roadmap', 'v1/benchmark']) {
+    await page.goto(path)
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'light')
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), path).toBe(true)
+  }
+  await page.goto('components/')
+  await page.getByLabel('Search components').fill('BO-15')
+  await expect(page.locator('.atlas-card')).toHaveCount(1)
+  await page.locator('.atlas-card').focus()
+  await page.keyboard.press('Enter')
+  await expect(page).toHaveURL(/components\/request$/)
+  await page.close()
+})
+
+test('V1 is home and the complete V0 guide keeps legacy bookmarks', async ({ page }) => {
+  await page.goto('./')
+  await expect(page.locator('h1')).toHaveText('Component guide')
+  await expect(page.locator('.topics a')).toHaveCount(directory.categories.length)
+  await page.getByRole('button', { name: 'Verify with PR Evidence Check' }).click()
+  await expect(page.locator('.station-detail a')).toHaveAttribute('href', '/docs/components/pr-evidence-check')
+  const name = directory.categories.find(c => c.includes('&'))!
+  await page.locator('.topics a').filter({ hasText: name }).first().click()
+  await expect(page.locator('.family')).toHaveCount(1)
+  await expect(page.locator('.family h2')).toContainText(name)
+  await page.goto('./#the-label-lifecycle')
+  await expect(page).toHaveURL(/\/docs\/v0\/#the-label-lifecycle$/)
+  await expect(page.locator('#the-label-lifecycle')).toBeInViewport()
+  await page.locator('.VPNavBarMenu').getByText('V1 docs', { exact:true }).click()
+  await expect(page.locator('#overview')).toHaveText('Component guide')
+})
+
+test('guides join the reviewed plan to illustrated examples', () => {
+  const illustrated = new Set([15,36,39,47,48,51,52,56,58,59,60,70,71,75,76])
+  for (const { summary: s, profile } of entries) {
+    const html = file('components/' + s.slug + '.html')
+    expect(html.includes('class="profile-value"'), s.id).toBe(true)
+    expect(html.includes('class="interface-art"'), s.id).toBe(illustrated.has(Number(s.id.slice(3))))
+    expect(html.match(/class="lifeline"/g), s.id).toHaveLength(3)
+    expect(html.match(/class="payload"/g), s.id).toHaveLength(4)
+    for (const field of ['who-decides','capabilities','interfaces','configuration-and-data','analytics','factory-comparisons']) {
+      expect(html.includes('id="' + field + '"'), s.id + ' ' + field).toBe(true)
+    }
+    expect(html.includes('Determinism · ' + profile.level + '/5 · ' + s.balance), s.id).toBe(true)
+    for (const p of profile.peers) expect(html.includes(p.url), p.url).toBe(true)
+  }
+})
+
+test('sequence messages connect their participants at both screen sizes', async ({ page }) => {
+  for (const width of [390, 1400]) {
+    await page.setViewportSize({ width, height: 840 })
+    await page.goto('components/group-runner')
+    const check = await page.locator('.sequence').evaluate(node => {
+      const rects = (s:string) => Array.from(node.querySelectorAll(s), e => e.getBoundingClientRect())
+      const centers = rects('.lifeline').map(r => r.x + r.width/2)
+      return rects('li').map((r, i) => {
+        const lane = i===1 || i===2 ? 1 : 0
+        return Math.abs(r.left-centers[lane]) < 2 && Math.abs(r.right-centers[lane+1]) < 2
+      })
+    })
+    expect(check).toEqual([true, true, true, true])
+  }
+})

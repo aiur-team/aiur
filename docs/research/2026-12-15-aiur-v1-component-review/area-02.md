@@ -150,7 +150,7 @@ An agent opens a Request. The user or an authorized Executor replies with a Comm
 
 Request Service owns the history. Request Widget displays it in a dashboard, chat or another app. Install either package independently. A terminal can ask and answer without a dashboard or a running factory. Request Intake still handles incoming work.
 
-**Example**  An agent asks “Which checkout should I ship?” You reply “Use the compact layout.” That Command goes back to the agent. Other work continues.
+**Example**  An agent asks “Which checkout layout should I ship?” You reply “Use the compact layout.” That Command goes back to the agent. Other work continues.
 
 **Release independently**  `request-service`, `request-widget`
 

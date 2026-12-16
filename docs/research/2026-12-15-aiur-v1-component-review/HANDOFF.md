@@ -1,6 +1,27 @@
 # Codex Cloud handoff for Aiur V1
 
-Use the following as the task prompt in a checkout of **aiur-team/aiur**.
+**Current handoff** · [Beyond the launch tickets](implementation/integration/learning/FEATURES.md) · [Keeping decisions current](implementation/integration/learning/README.md) · [Skill hierarchy](implementation/integration/SKILLS.md) · [Updated acceptance and V0 replays](implementation/integration/README.md) · [Implementation research and linked tickets](implementation/README.md) · [Small change rule](implementation/LEAN.md) · [Three ticket states](implementation/STATE.md) · [Shared state across machines](implementation/STORAGE.md)
+
+## Continue from 16 December
+
+The original assignment below records the scope. Start from the [reviewed implementation](https://github.com/aiur-team/aiur/commit/9fa063c5cc48dc1dc0333765b6e70c56e5f7e7fd) for historical claims and use the findings in this branch for the continuation. The [coverage map](TRACEABILITY.md) lists the decisions and remaining proof for each request.
+
+- [Generated matrix](audit/REPORT.md) and [audit records](audit/README.md) cover every proposal. The original inventory is historical. Separate the existence of code, a released entry point and independent readiness.
+- [Public docs sources and QA](../../../website/DOCUMENTATION.md) cover the replacement site. The [local library](library/README.md) retains the underlying experiments and planning controls.
+- [Decisions](DECISIONS.md) and [delivery sequence](ROADMAP.md) set out what could eliminate a component. The [skill study](studies/skill-ecosystem.md) identifies a small handoff test before introducing a manager.
+- [Bash and native tools](studies/shell/README.md) compares 11 repositories. Try the direct Git path for BO-26 before building a wrapper. Test a clean borrowed checkout before permitting unattended cleanup.
+
+Read the [December 16 throughput audit](implementation/integration/OGM-THROUGHPUT.md) first for queue growth, the 49 red periods and protected landing requirements. The earlier [Open Game Maker queue follow-up](implementation/integration/OGM.md) separates healthy-base recovery, conditional bisection, runner wait and verified publication. It links the source recount and proposed disproof tests.
+
+### Next evidence
+
+1. Repeat the [interrupted run](audit/run-recovery.md) with a real provider alongside direct delegation. A recovered exit code alone failed to distinguish missing output locally.
+2. Repeat the [disconnected writer test](audit/lease-race.md) with two hosts and an isolated publication target. Show how the old owner is excluded at the actual write and how to resolve a lost acknowledgement.
+3. Keep the [benchmark](BENCHMARK.md) unrun until a qualifying build and explicit budget approval exist. The scorer's synthetic tests establish no relative delivery result.
+
+No production runtime changed. Recheck the base, dependency checks and release versions at the start of the next session. Follow the normal review rules.
+
+## Original assignment brief
 
 ## Assignment
 

@@ -15,13 +15,13 @@ Aiur's intended operating modes are documented in
 the CLI directly or talk with an agent operating Aiur on their behalf. Aiur
 can dispatch work without a dedicated Executor session.
 
-The Executor skills live at [`.claude/skills/aiur-run`](.claude/skills/aiur-run/SKILL.md)
-(operate a run end to end) and
-[`.claude/skills/aiur-monitor`](.claude/skills/aiur-monitor/SKILL.md) (status and alert
-feed). [`aiur-about`](.claude/skills/aiur-about/SKILL.md) explains Aiur.
+Executors use [`aiur-run`](.claude/skills/aiur-run/SKILL.md) to operate a run and
+[`aiur-monitor`](.claude/skills/aiur-monitor/SKILL.md) for status and alerts.
+[`aiur-about`](.claude/skills/aiur-about/SKILL.md) explains Aiur.
 [`aiur-init`](.claude/skills/aiur-init/SKILL.md) handles first-time setup.
-[`.claude/skills/aiur-agent`](.claude/skills/aiur-agent/SKILL.md) is the manual for an
-agent working a ticket *inside* a run — a different job from operating one.
+[`aiur-agent`](.claude/skills/aiur-agent/SKILL.md) guides workers inside a run.
+For a request to change how the factory works, use [`aiur-improve`](.claude/skills/aiur-improve/SKILL.md)
+once before choosing a design. For ordinary Aiur features use [reuse before invention](CONTRIBUTING.md#reuse-before-invention) in normal review.
 
 If you are evaluating Aiur rather than working in it, read the operating modes before
 forming a verdict; the feature list does not imply them.

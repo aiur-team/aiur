@@ -53,7 +53,7 @@ function generateAndCheck() {
   assembleCatalog();
   sharedAssets();
   screenshots();
-  for (const name of ['catalog', 'plan', 'study', 'mcp-preview', 'factory-trial']) {
+  for (const name of ['catalog', 'plan', 'study', 'skill-study', 'mcp-preview', 'factory-trial']) {
     const flags = ['catalog', 'plan'].includes(name) ? ['--write'] : [];
     execFileSync(process.execPath, [join(here, 'scripts', name + '.mjs'), ...flags], { stdio: 'inherit' });
   }

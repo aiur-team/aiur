@@ -43,6 +43,7 @@ Check the linked guides for prerequisites and availability.
 Use [aiur-init](https://aiur.team/skills/aiur-init/SKILL.md) for setup and
 `aiur-run` to operate a run. Use `aiur-monitor` for live status, `aiur-agent`
 when working an assigned ticket, and `aiur-build` to plan a Build Order.
+Use `aiur-improve` to design a change to the factory itself.
 The [skills index](https://aiur.team/docs/skills) covers the rest of the family,
 including diagnostics, experiments, and Executor handoffs.
 
