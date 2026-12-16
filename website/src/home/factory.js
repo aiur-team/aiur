@@ -1,7 +1,8 @@
 import {glyph} from './glyphs.js';
 import {at,ease,job,loop,offset,order,orders,period,playback,scaleOf,wrap} from './yard-motion.js';
 import {projects,inputs,paint,heights} from './projects.js';
-import {itineraryCaptions} from './itinerary.js';
+import {stories} from './stories.js';
+import {itineraryCaptions,stops} from './itinerary.js';
 import {makeScene,wide} from './scene.js';
 const round=v=>Math.round(v*100)/100;
 const shift=(el,x,y)=>el.setAttribute('transform',`translate(${round(x)} ${round(y)})`);
@@ -16,7 +17,7 @@ export function factory(host){
  types.innerHTML=inputs.map((name,i)=>`<button type="button" aria-label="${name}" title="${name}" data-mode="${i}">
   <svg viewBox="-20 -20 40 40" aria-hidden="true" fill="none" stroke-linecap="round"><use href="#yd-input-${i}"/></svg>
   <span>${['Message','Mic','Live chat'][i]}</span></button>`).join('');
- pick.innerHTML=projects.map(p=>`<option value="${p.id}">${p.title}</option>`).join('');
+ pick.innerHTML=projects.map(p=>`<option value="${p.id}">${stories[p.id].title}</option>`).join('');
  let run=order(0,0),mode=run.mode,story=itineraryCaptions(run,mode),end=run.release+4,activePart=-1;
  let visible=false,paused=true,dialogPaused=false,follow=true,clock=.76,storyTime=first,last=0,raf=0,step=-1;
  const viewer=()=>modal.open;
@@ -76,14 +77,14 @@ export function factory(host){
   render();
  }
  function selectRoute(){
-  const id=Number(pick.value),project=projects[id];
+  const id=Number(pick.value);
   run=orders.flat().find(r=>r.id===id&&r.l===id%2);
   story=itineraryCaptions(run,mode);step=-1;activePart=-1;
   end=run.release+4;seek.max=end;
   storyTime=first;dialogPaused=paused;
   for(const b of types.children)b.setAttribute('aria-pressed',String(+b.dataset.mode===mode));
   marker.lastElementChild.setAttribute('stroke',paint[id]);
-  stages.innerHTML=project.parts.map((name,i)=>`<button type="button" aria-label="Inspect step ${i+1}, ${name}" data-step="${i}">
+  stages.innerHTML=stops.map((name,i)=>`<button type="button" aria-label="Inspect step ${i+1}, ${name}" data-step="${i}">
    <svg viewBox="-42 -71 84 91" aria-hidden="true" fill="none" stroke-linejoin="round" stroke-linecap="round" color="${paint[id]}"><use href="#model-${id}-${i+1}"/></svg><span>${name}</span></button>`).join('');
   lens();refresh();
  }

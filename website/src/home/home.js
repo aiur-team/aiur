@@ -73,7 +73,7 @@ export function displayDirectory(data){
  $('#copyPrompt').onclick=e=>copy(e.currentTarget,$('#ask').textContent);
  const trial=balance({data,glyph,esc,copy});
  const openComponent=directory({data,esc,menu,copy,glyph,trial});
- timeline({byId,open:openComponent,glyph});
+ timeline({byId,open:openComponent,glyph,esc});
  settleAnchor();
 }
 function settleAnchor(){

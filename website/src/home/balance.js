@@ -1,19 +1,19 @@
 import {tryPrompt,currentId} from './trials.js';
 
-// The chart, name picker and directory share a single current demonstration.
+// The directory, detail sheet and prompt picker share the proposal's five levels.
+export const levels=[
+ ['Skill only','An agent uses existing tools.'],
+ ['Skill-led','An agent leads. Code handles a small, repeatable task.'],
+ ['Shared','An agent decides and code verifies the result.'],
+ ['Code-led','Code runs the task. An agent can handle exceptions.'],
+ ['Code','Routine execution needs no model judgment.']
+];
+
 export function balance({data,glyph,esc,copy}){
  const $=s=>document.querySelector(s);
  const {components,categories,recipes}=data;
  const byId=new Map(components.map(c=>[c.id,c]));
- const board=$('#shelf'),inspector=$('#example'),pick=$('#tryPick'),workflow=$('#tryRecipe');
- const labels=['Explore','Interpret','Collaborate','Automate','Enforce'];
- const direction=['Agent judgment leads','Tools inform the decision','Agents and code share the work','Code handles routine cases','Rules apply every time'];
- const bins=labels.map((label,i)=>components.filter(x=>x.level===i+1));
- board.innerHTML=bins.map((entries,i)=>`<div class="bin" data-band="${i}">
-  <div class="binLabel"><strong>${labels[i]}</strong><span>${entries.length}</span></div>
-  <div class="parts">${entries.map(c=>`<button aria-label="${esc(c.name)}" data-part="${c.id}" title="${esc(c.name)}" aria-pressed="false" tabindex="-1">${glyph(c.icon,21)}</button>`).join('')}</div>
- </div>`).join('');
- const buttons=[...board.querySelectorAll('button')];
+ const inspector=$('#example'),pick=$('#tryPick'),workflow=$('#tryRecipe');
  pick.innerHTML=categories.map(g=>`<optgroup label="${esc(g.title)}">${components.filter(c=>c.category===g.id).sort((a,b)=>a.name.localeCompare(b.name)).map(c=>`<option value="${c.id}">${esc(c.name)}</option>`).join('')}</optgroup>`).join('');
  workflow.innerHTML='<option value="">Plan to review</option>'+recipes.map(r=>`<option value="${r.id}">${esc(r.name)}</option>`).join('');
  const params=new URLSearchParams(location.search);
@@ -40,32 +40,15 @@ export function balance({data,glyph,esc,copy}){
   inspector.dataset.selected=id;
   inspector.dataset.band=c.level-1;
   pick.value=c.id;
-  for(const b of buttons){
-   const selected=b.dataset.part===id;
-   b.tabIndex=selected?0:-1;
-   b.setAttribute('aria-pressed',String(selected));
-  }
   $('#tryIcon').innerHTML=glyph(c.icon,31);
   $('#tryName').textContent=c.name;
-  $('#tryLevel').textContent=direction[c.level-1];
+  $('#tryLevel').textContent=`Determinism ${c.level}/5 · ${levels[c.level-1][0]}`;
   $('#whichFlow').hidden=c.id!=='group-workflow';
   renderPrompt();
  }
  function reveal(){
   inspector.scrollIntoView({block:'nearest',behavior:'instant'});
  }
- board.onfocusin=e=>select(e.target.closest('[data-part]')?.dataset.part);
- board.onclick=e=>{
-  const b=e.target.closest('[data-part]');
-  if(!b)return;
-  select(b.dataset.part);
-  reveal();
- };
- board.addEventListener('keydown',e=>{
-  if(!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.key))return;
-  const next=buttons[buttons.indexOf(e.target)+(['ArrowLeft','ArrowUp'].includes(e.key)?-1:1)];
-  if(next){e.preventDefault();next.focus();reveal()}
- });
  pick.onchange=()=>{select(pick.value);reveal()};
  workflow.onchange=renderPrompt;
  for(const b of document.querySelectorAll('.abstraction button')){

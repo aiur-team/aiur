@@ -15,12 +15,17 @@ export const offset=l=>l*.32;
 // project range, with different projects on neighboring cars.
 export const variant=(j,l)=>wrap(j+3*l,slots);
 export const stationX=(i,k)=>starts[i]+pitch*(k+.5);
-const brands=[['claude','codex','gemini','deepseek','claude','kimi','codex','gemini'],
- ['gemini','kimi','codex','claude','deepseek','gemini','claude','deepseek']];
 export const routes=bus.map((y,l)=>{
  const mid=(branch[l]+y)/2,sign=l?1:-1;
  const bases=[[107,y+sign*78],...starts.flatMap(x=>[[x+30,mid],[x+2*pitch-30,mid]]),[eastDock-158,y+sign*80]];
- return bases.map((base,i)=>({base,model:brands[l][i],i,l,moves:[]}));
+ const arms=bases.map((base,i)=>({base,parkX:base[0]+(i%2?64:-64),parkY:base[1]+(l?40:-4),i,l,moves:[]}));
+ // Keep the through outlet visible. Stow the claw over the branch,
+ // clear of its neighbor and the bearing on the relocated base.
+ if(l===1){
+  arms[1].base[0]+=26;
+  arms[1].parkY=branch[l];
+ }
+ return arms;
 });
 // The train stops before its payload can be detached.
 export function distance(t){
@@ -49,7 +54,7 @@ export function connector(u){
  return [mirror?2*(x+2*r)-px:px,py];
 }
 export const switchPath=fn=>'M'+Array.from({length:61},(_,i)=>fn(i/60).map(x=>+x.toFixed(2))).join('L');
-export const spurs=[diverter,connector].map((fn,id)=>({fn,id,path:switchPath(fn),moves:[]}));
+export const spurs=[{fn:diverter,lane:1},{fn:connector,lane:0}].map(({fn,lane},id)=>({fn,lane,id,path:switchPath(fn),moves:[]}));
 export const stations=branch.map((y,l)=>starts.map((_,i)=>[0,1].map(k=>({x:stationX(i,k),l,i,k,moves:[]}))));
 const stageScale=[1,.86,.86,.86,1.06];
 const anchor=(id,stage)=>stage?Math.max(8,heights[id][stage-1]*stageScale[stage]-9):5;
@@ -133,8 +138,8 @@ export function armPose(a,t){
  // Stow each pair facing inward. Stay parallel to arriving freight until
  // the open fingers are directly over the flatcar, then lower the wrist.
  const dock=a.i===0||a.i===7;
- const py=dock?bus[a.l]+(a.l?18:-14):a.base[1]+(a.l?40:-4);
- const px=a.base[0]+(a.i===0?26:a.i===7?56:(a.i%2?64:-64)+.26*(py-a.base[1]));
+ const py=dock?bus[a.l]+(a.l?18:-14):a.parkY;
+ const px=dock?a.base[0]+(a.i===0?26:56):a.parkX+.26*(py-a.base[1]);
  const slide=(n,park)=>lerp(next.from[n],lerp(s.to[n],park,retreat),approach);
  return {x:slide(0,px),y:slide(1,py),closed:0,z:39*ease(since/.30)*ease(until/.30),
    top:lerp(next.top,lerp(s.top,17,retreat),approach)};

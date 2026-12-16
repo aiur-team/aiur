@@ -1,17 +1,17 @@
 // Each digit is a two-bit mask for a pair of machines in travel order.
 // 1 visits the first, 2 the second, 3 both. The project does not own the timing.
 export const projects=[
- ['Skyport','Build a flying game.',         '311','City grid','Skyline','Control tower','Jet'],
- ['Block tower','Build a falling-block puzzle.', '132','Base','Blue layer','Upper tiers','Gold piece'],
- ['Blockchain','Link a chain of blocks.',  '213','First node','Second node','Third node','Live circuit'],
- ['Wind island','Build a wind-powered island.', '322','Sea','Cliffs','Trees','Turbine'],
- ['Rover','Build a solar rover.',          '231','Wheelbase','Armor','Solar array','Cameras'],
- ['Lunar observatory','Track stars from the moon.', '123','Moon rock','Lab','Dome','Telescope'],
- ['Submarine','Explore a coral reef.',     '312','Ballast','Hull','Viewports','Periscope'],
- ['Pocket synth','Build a tiny synthesizer.', '232','Case','Keyboard','Controls','Meters'],
- ['Lighthouse','Light a rocky harbor.',    '113','Reef','Tower','Lantern room','Beacon'],
- ['Greenhouse','Grow a glass garden.',     '321','Garden bed','Seedlings','Canopy','Flowers']
-].map(([title,ask,route,...parts],id)=>({id,title,ask,pairs:Array.from(route,Number),parts}));
+ ['Skyport','311','City grid','Skyline','Control tower','Jet'],
+ ['Block tower','132','Base','Blue layer','Upper tiers','Gold piece'],
+ ['Blockchain','213','First node','Second node','Third node','Live circuit'],
+ ['Wind island','322','Sea','Cliffs','Trees','Turbine'],
+ ['Rover','231','Wheelbase','Armor','Solar array','Cameras'],
+ ['Lunar observatory','123','Moon rock','Lab','Dome','Telescope'],
+ ['Submarine','312','Ballast','Hull','Viewports','Periscope'],
+ ['Pocket synth','232','Case','Keyboard','Controls','Meters'],
+ ['Lighthouse','113','Reef','Tower','Lantern room','Beacon'],
+ ['Greenhouse','321','Garden bed','Seedlings','Canopy','Flowers']
+].map(([title,route,...parts],id)=>({id,title,pairs:Array.from(route,Number),parts}));
 export const inputs=['Text message','Voice note','Live conversation'];
 export const paint=['#55eaff','#ffbe58','#d9a2ff','#6affbb','#ff9c6a','#b4baff','#f8e87e','#ff90ce','#9ee3ff','#b1fa6b'];
 // Physical heights at the four grips, measured above the pallet.

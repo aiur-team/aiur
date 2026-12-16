@@ -41,7 +41,7 @@ Do not require a global SDK, registry process or message bus for a direct import
 | Proposed MCP | Expose only operations the session has permission to use. Prefer bounded reads. Local stdio needs a server process. Remote HTTP clients can use their configured service. Never expose arbitrary shell execution. |
 | Current UI and APIs | Try [ticket details](/apis/ticket-detail), [the activity board](/apis/build-activity) or [embedded conversations](/guide/conversation-components). Preserve the dashboard's working views. |
 
-For example, a proposed `request.open` accepts a question, choices and evidence. A proposed `request.respond` checks actor, revision and retry key. A widget, CLI, SDK or authorized MCP binding would return the same receipt. These operation names are design examples.
+For example, a proposed `request.open` accepts a question, choices and evidence. A proposed `request.respond` checks actor, revision and retry key. A widget, CLI or SDK would return the same receipt. The initial MCP proposal covers two reads only. These operation names are design examples.
 
 ## Ownership
 
@@ -49,12 +49,40 @@ For example, a proposed `request.open` accepts a question, choices and evidence.
 
 For shared work, find related issues, active attempts and pull requests before filing. Show likely overlaps to a person when scopes differ. Reuse an exact match. Scope every claim by repository identity and work item. A claim grants temporary authority to work. Publication requires current ownership, the intended revision and repository permission.
 
-- GitHub owns tracked work and merge evidence. Local records own attempts and receipts. Read caches expose their age.
+- GitHub owns tracked work and merge evidence. Direct attempts may stay local. Coordinated work needs receipts that survive loss of the initiating host.
 - One reconciliation step decides the next action from current facts. Review, CI and merge remain observations with different owners. A final merge closes the ticket. Deployment is a distinct observation.
 - A disconnected machine can do local work within its authority. Delay shared writes until the current claim is confirmed. Re-read after a timeout before retrying.
 - Khala can deliver a message. A delivered message establishes neither task completion nor permission to publish.
 
 In [12 offline Git races](https://github.com/aiur-team/aiur/blob/e4c3eed0c617620db416140993c36746c3eb13cb/docs/research/2026-12-15-aiur-v1-component-review/audit/lease-race.md), a destination that skipped the ownership check accepted every stale write. Verifying ownership inside the transaction refused all 12. GitHub remains untested.
+
+## One ticket on two machines
+
+Open, Active and Done describe progress. **Paused** and **Blocked** describe conditions that can coexist. A ticket can be Active, paused by its owner and blocked on a required design decision. Resuming removes only that pause. It leaves the pending Request in place.
+
+In the proposed GitHub mapping, `aiur:paused` and `aiur:blocked` are manual stops. Native dependencies, required Requests and versioned holds retain separate causes. Only the hold’s own current version may expire. Repeating an old request to remove a label can erase a newer stop at the same name.
+
+Two instances on one host and a third on another can share an authorized parent claim. Each child works on an explicit, disjoint scope. Protect shared paths across tickets too. A different ticket number cannot make two writes to the same manifest independent.
+
+If the first host disappears after asking a provider to start, the second host checks the shared launch key. A confirmed start supports Active. An unresolved launch forbids a replacement even after ownership expires.
+
+The [offline experiment](https://github.com/aiur-team/aiur/blob/637080fbe2af28cf8e1e4cfc10710d01adc0b2ae/docs/research/2026-12-15-aiur-v1-component-review/implementation/integration/REPLAY.md) uses local Git stores. Live provider behavior still needs verification.
+
+## Dashboard reads under load
+
+Opening the board, scrolling, reconnecting or opening details must add zero GitHub calls or refresh jobs. A separate owner reconciles missed events under a shared budget. An empty cache shows unavailable sections. Authorized older results include their age. They cannot grant a launch or merge.
+
+Compare the same five minutes of scheduled work with zero, one, three and fifty viewers. Include retries, background jobs, conditional requests and subprocesses.
+
+The [measurement study](https://github.com/aiur-team/aiur/blob/637080fbe2af28cf8e1e4cfc10710d01adc0b2ae/docs/research/2026-12-15-aiur-v1-component-review/implementation/integration/BUDGET.md) explains why historical quota exhaustion alone cannot identify what each page cost.
+
+## When a merge batch fails
+
+Suppose four reviewed changes fail together on a healthy base. Once the failure repeats, test the two ordered halves under the same conditions. If the second half reproduces it, test the third and fourth changes separately. Reuse matching native results and stop at the job or time limit.
+
+If both halves pass, report a possible interaction. If the base fails or the runner disappears, diagnose that first. Even after isolating a problem, validate the surviving combination against its current target. Only the protected queue can land it.
+
+[Merge Queue](/components/merge-queue) · [Bisection examples and limits](https://github.com/aiur-team/aiur/blob/637080fbe2af28cf8e1e4cfc10710d01adc0b2ae/docs/research/2026-12-15-aiur-v1-component-review/implementation/integration/BISECT.md)
 
 ## Configuration
 

@@ -76,8 +76,42 @@ export interface Inputs {
 
 export function readInputs(root: string): Inputs {
   const read = (name: string) => JSON.parse(readFileSync(resolve(root, research, name + '.json'), 'utf8'))
+  // The later implementation review supersedes the plan's original determinism ratings.
+  const reviewed: { id: string, level: number, choice: string, failure: string, probe: string }[] =
+    ['01-13', '14-26', '27-39', '40-52', '53-65', '66-78']
+    .flatMap(file => read('implementation/sources/' + file))
+  const tickets: Ticket[] = read('plan').tickets
+  const catalog: Catalog = read('library/src/catalog')
+  const preview = JSON.parse(readFileSync(resolve(root, 'website/public/directory.json'), 'utf8'))
+  unique(reviewed.map(r => r.id), tickets.length, 'reviewed rating')
+  for (const t of tickets) {
+    const rating = reviewed.find(r => r.id === t.id)
+    assert(rating && Number.isInteger(rating.level) && rating.level >= 1 && rating.level <= 5, t.id + ' rating')
+    const card = preview.components.find((c: { id: string }) => c.id === t.component)
+    assert.equal(card?.level, rating.level, t.id + ' homepage rating')
+    t.assessment.level = rating.level
+    // Both surfaces narrowed to native tools. Keep the original, broader proposals in the archive.
+    if (t.component === 'tui' || t.component === 'watch-app') {
+      t.outcome = card.summary
+      t.example = card.example
+      t.why = rating.choice
+      t.assessment.agent = card.judgment
+      t.assessment.code = card.operation
+      t.assessment.test = rating.failure
+      t.assessment.retirement = rating.probe
+      catalog.audit.find(a => a.component === t.component)!.settings = card.settings
+      const capability = catalog.items.find(c => c.id === t.component)!
+      capability.long = t.component === 'tui'
+        ? 'Open a saved result in a terminal pager. Use a separate pane for a live session if one is available.'
+        : 'Mirror an existing phone notification. Show the observation time when available and keep locked previews generic.'
+      capability.guide = t.component === 'tui'
+        ? 'Check the project and session before attaching. Keep the worker running when you detach.'
+        : 'Open the latest revision on the paired phone before answering a Request.'
+      capability.example = card.example
+    }
+  }
   return {
-    catalog: read('library/src/catalog'), tickets: read('plan').tickets, inventory: read('inventory'),
+    catalog, tickets, inventory: read('inventory'),
     levels: read('library/src/policies').method.levels,
     findings: ['01-19', '20-39', '40-59', '60-78'].flatMap(file => read('audit/' + file))
   }
