@@ -200,7 +200,7 @@ defmodule Aiur.MixProject do
       {:tz, "~> 0.27"},
       {:solid, "~> 1.3"},
       {:ecto, "~> 3.14.3"},
-      {:postgrex, "~> 0.22.4"},
+      {:postgrex, "~> 0.23.1"},
       {:exqlite, "~> 0.27"},
       {:owl, "~> 0.13"},
       {:aiur_backends, path: "../packages/elixir/backends"},
