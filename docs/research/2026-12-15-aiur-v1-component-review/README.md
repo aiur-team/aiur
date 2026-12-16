@@ -8,6 +8,8 @@ Can a smaller set of independently useful tools deliver verified work at least a
 
 **16 December continuation** · [Research coverage](TRACEABILITY.md) · [Implementation audit](audit/README.md) · [Architecture and experiments](DECISIONS.md) · [Build priorities](ROADMAP.md) · [Factory comparison and offline kit](BENCHMARK.md)
 
+[Bash, native Git and Rust](studies/shell/README.md) · [Measured startup costs](studies/shell/launch.md) · [Worktree recovery](studies/shell/worktree.md)
+
 [Codex Cloud handoff](HANDOFF.md) · [Decisions and open questions](CONTEXT.md) · [Local component library](library/README.md)
 
 | What you need | Where to look |

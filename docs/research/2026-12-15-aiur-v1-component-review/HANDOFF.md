@@ -7,6 +7,7 @@ The original assignment below records the scope. Start from the [reviewed implem
 - [Generated matrix](audit/REPORT.md) and [audit records](audit/README.md) cover every proposal. The original inventory is historical. Separate the existence of code, a released entry point and independent readiness.
 - [Public docs sources and QA](../../../website/DOCUMENTATION.md) cover the replacement site. The [local library](library/README.md) retains the underlying experiments and planning controls.
 - [Decisions](DECISIONS.md) and [delivery sequence](ROADMAP.md) set out what could eliminate a component. The [skill study](studies/skill-ecosystem.md) identifies a small handoff test before introducing a manager.
+- [Bash and native tools](studies/shell/README.md) compares 11 repositories. Try the direct Git path for BO-26 before building a wrapper. Test a clean borrowed checkout before permitting unattended cleanup.
 
 ### Next evidence
 

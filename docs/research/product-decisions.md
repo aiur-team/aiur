@@ -23,6 +23,13 @@ tickets that carry it out.
 
 ## 2026-12-16
 
+### Evaluate shell before adding a V1 tool
+
+For [the V1 review](2026-12-15-aiur-v1-component-review/studies/shell/README.md),
+compare other factories’ Bash usage and test when a shell recipe or native tool
+can remove an implementation. The research question leaves the Rust and
+TypeScript language decision unchanged.
+
 ### Prefer the shortest verified delivery path
 
 For the [V1 audit](2026-12-15-aiur-v1-component-review/README.md), allow a fresh
