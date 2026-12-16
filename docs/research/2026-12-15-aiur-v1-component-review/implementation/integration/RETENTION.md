@@ -6,7 +6,7 @@
 
 | Mechanism | Trigger and coverage | Limit |
 | --- | --- | --- |
-| [Terminal cleanup][terminal] | On observed closure, save work and move the checkout to trash. Startup also checks for terminal workspaces. A replacement lease protects a new run. | Startup is conservative about dirty trees. Missed closure events and failed moves can leave directories behind. |
+| [Terminal cleanup][terminal] | On closure or a startup scan of terminal tickets, try to save local work and move the checkout to trash. A replacement lease protects a new run. | A [timed-out terminal save](../../../../../src/lib/aiur/workspace/wip_preservation.ex#L33-L40) can leave only a manifest. Missed closure events and failed moves can leave directories behind. |
 | [Scheduled retention][runner] | Optional catch-up. The daemon checks every five minutes. Default disabled, dry run, daily interval, pressure trigger off. Under continuous pressure, retries are at most hourly. | [Closed checkout selection][closed] handles ordinary daemon-local numeric GitHub ticket directories. Do not assume it covers SSH checkouts, other trackers or arbitrary clones. |
 | [Trash sweeper][sweeper] | Separate startup, debounced and hourly checks, including configured SSH hosts. Age and allocated bytes apply per repository and host. | [V0 size pressure][storage] can prune large recorded output directories and then the oldest entries before the advertised age. |
 | [Saved edits][wip] | The work-in-progress save has separate size, age and skip rules. The default save budget is 2 GiB across saves, with 14-day retention. | A saved patch does not prove that ignored renders or all untracked files survived. |
@@ -37,13 +37,17 @@ retention:
 
 The [V0 settings](../../../../../website/docs-app/reference/configuration-daemon.md#retention) use hours and percent **used**. Zero disables each corresponding trigger. The [workspace settings](../../../../../website/docs-app/reference/configuration-daemon.md#workspace) separately default to `workspace.retention_days: 7` and `workspace.retention_bytes: 107374182400` (100 GiB).
 
+The first scheduled pass is due at the first five-minute check, including after restart. Pressure uses the fullest watched volume. The [runner][runner] logs aggregate reclaimable bytes. To see individual candidates, run the report manually.
+
 Review ignored outputs, open PRs and recoverability first. The [V0 execution path][apply] needs both enabled and mode `apply` to mutate on `aiur retention apply`. That mode also arms the schedule. It can sweep shared trash immediately. An apply hook runs after the sweep, too late to protect outputs. Restore dry run to stop future scheduled moves.
 
 If there are no candidates, inspect the actual host, tracker availability, numeric directory name, 24-hour activity window, owner, process and open PR. A skipped pass can look empty. Copy recoverable output from [closed workspace trash](../../../../../website/docs-app/concepts/workspaces.md#closed-workspace-trash) before its budget expires.
 
+A [local sweep](../../../../../src/lib/aiur/workspace/trash.ex#L80-L98) can also [stage Executor media](../../../../../src/priv/workspace_retention/storage.cts#L342-L389) by age or size, even with log and warm-base cleanup disabled. That selection is absent from the trash report. V1 workspace policy governs managed checkouts only. Other data needs its own owner's authority.
+
 ### Why a preview matters
 
-[Local teardown](../../../../../src/lib/aiur/workspace/remove.ex#L267-L285) enters the work-in-progress preservation path. [Catch-up](../../../../../src/lib/aiur/retention/closed_tickets.ex#L105-L124) enters [trash directly](../../../../../src/lib/aiur/workspace/trash.ex#L37-L60) under a lock.
+[Local teardown](../../../../../src/lib/aiur/workspace/remove.ex#L267-L285) enters the work-in-progress preservation path. [Catch-up](../../../../../src/lib/aiur/retention/closed_tickets.ex#L105-L124) enters [trash directly](../../../../../src/lib/aiur/workspace/trash.ex#L37-L60) under a lock, bypassing the normal removal hook.
 
 The [candidate check](../../../../../src/priv/workspace_retention/storage.cts#L187-L206) checks identity, age and location. I found no equivalent save or unpushed-commit check on that path. Verify unpublished work before opting in. V1 must apply the same protections to every path, including the final purge.
 
@@ -76,8 +80,10 @@ An interrupted rename leaves a durable intent. Source only means recheck before 
 
 ### Protected data
 
+- Report legacy workspaces without verifiable ownership separately. Do not infer permission from a ticket-shaped directory name. Require an operator to recover unknown work outside this automated path.
+
 - Always exclude borrowed directories, live or unknown workers, active leases, protected paths, mounted descendants, unresolved symlinks, locks and changed ownership. Never enter a persistent output target.
-- Hold dirty or untracked work, unexported ignored files, incomplete saves, stashes and local commits without a durable reachable copy. A clean Git status alone is insufficient. Inspect every local ref in a disposable clone. Check detached commits separately in a linked worktree.
+- Hold dirty or untracked work, unexported ignored files, incomplete saves, stashes and local commits without a durable reachable copy. Keep reproducible caches outside disposable trees where practical. A clean Git status alone is insufficient. Inspect every local ref in a disposable clone. Check detached commits separately in a linked worktree.
 - The embedding app can name required outputs such as a game render. Verify the external artifact and digest before treating a disposable copy as redundant. Missing proof means keep it. A host can add a hold but cannot waive the ownership checks.
 - Use native worktree operations for registered trees. A general filesystem rename may break Git metadata. If a backend cannot stage and recover that kind of checkout, leave it in place. There is no force fallback.
 
@@ -98,14 +104,14 @@ workspace:
 
 | Field | Proposed default and interpretation |
 | --- | --- |
-| mode | `report` for a managed fleet. `off` prevents automatic moves and purges. `apply` requires explicit host and project authorization. A standalone invocation installs no timer. |
+| mode | `report` for a managed fleet. `off` stops automatic passes. `report` never moves or purges data. `apply` requires explicit host and project authorization. A standalone invocation installs no timer. |
 | idle_hours | 24 complete hours since the later of termination and last activity. Positive integer. Unknown time or a future timestamp means hold. |
 | interval_hours | 24. Zero disables the periodic backstop. Startup and terminal checks remain subject to mode. |
 | pressure_percent | 90% used on the affected volume. Zero disables that trigger. Otherwise 1–100. Coalesce overlapping wakes and retry continuous pressure at most hourly. |
-| trash_days | Seven days after staging. Positive whole days. A fixed 24-hour recovery floor also applies under the byte cap. |
-| trash_bytes | 100 GiB of allocated blocks per host and repository. Positive integer. After grace, prefer the oldest fully recoverable entries until under budget. A protected entry can keep usage above target. |
+| trash_days | Eligible entries expire seven days after staging even when under budget. Positive whole days. Unknown or future staging time protects the entry. |
+| trash_bytes | 100 GiB of allocated blocks per host and repository. Positive integer. After projecting age expiry, select the oldest eligible entries only while over budget. Always allow at least 24 hours after staging for recovery. A protected entry can keep usage above target. |
 
-Reject malformed or conflicting values before mutation. Resolve the project policy using [Configuration](../components/BO-21.md) or an equivalent supplied value. Record the source and revision. For a rollback set mode to report or off and recheck it before each change. A report-only invocation never schedules later deletion.
+Reject malformed or conflicting values before mutation. An explicit report is always read-only. An explicit apply cannot override a more restrictive mode. Resolve the project policy using [Configuration](../components/BO-21.md) or an equivalent supplied value. Record the source and revision. For a rollback set mode to report or off and recheck it before each change. A report-only invocation never schedules later deletion.
 
 For example, 105 GiB in trash against a 100 GiB target with one eligible 8 GiB entry and 97 GiB still in grace selects only that entry. If the 8 GiB entry is newly protected, show the shortfall. Do not borrow another repo's budget. Limit new admissions on the affected volume if necessary and surface one actionable report.
 
@@ -121,7 +127,7 @@ For example, 105 GiB in trash against a 100 GiB target with one eligible 8 GiB e
 
 Build the first two locally with fake clocks, files and a tracker fixture. Other owners test their existing interfaces independently. Start the first fleet in report mode. Compare a bounded pass with terminal-only cleanup under a missed closure, a disconnected host, a reopened ticket and 1,889 synthetic records.
 
-Reject the design on any protected selection, duplicate mutation, false recovery claim, per-directory GitHub polling or work on the interactive dispatch path. Measure oldest eligible backlog, allocated bytes retained by reason, net free space, tracker calls, pass time, operator rescues and time to verified delivery. No timing gain is assumed.
+Reject the design on any protected selection, duplicate mutation, false recovery claim, per-directory GitHub polling or work on the interactive dispatch path. Measure oldest eligible backlog, allocated bytes retained by reason, net free space, tracker calls, pass time, operator rescues and time to verified delivery. Count holds for build caches separately from unexported work. If routine builds rarely qualify, first test keeping reproducible caches in [BO-27](../components/BO-27.md). No timing gain is assumed.
 
 **Alternatives.** [Symphony](https://github.com/openai/symphony/blob/be10a1b79df723d6d7612b5651c8522704dafb2e/SPEC.md#L831-L849) suggests terminal and startup triggers. Add scheduled discovery only for missed events. [Gas City](https://github.com/gastownhall/gascity/blob/7b8fe12c52201372714904511380f9d423a01ca2/cmd/gc/bead_worktree_reaper.go#L46-L95) checks live borrowers and recoverability.
 
