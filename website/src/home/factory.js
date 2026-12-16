@@ -1,5 +1,5 @@
 import {glyph} from './glyphs.js';
-import {at,ease,job,loop,offset,order,orders,period,playback,scaleOf} from './yard-motion.js';
+import {at,ease,job,loop,offset,order,orders,period,playback,scaleOf,wrap} from './yard-motion.js';
 import {projects,inputs,paint,heights} from './projects.js';
 import {itineraryCaptions} from './itinerary.js';
 import {makeScene,wide} from './scene.js';

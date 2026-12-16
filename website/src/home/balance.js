@@ -68,7 +68,9 @@ export function balance({data,glyph,esc,copy}){
  });
  pick.onchange=()=>{select(pick.value);reveal()};
  workflow.onchange=renderPrompt;
- for(const b of document.querySelectorAll('.abstraction button'))b.onclick=()=>{select(b.dataset.level);reveal()};
+ for(const b of document.querySelectorAll('.abstraction button')){
+  if(b instanceof HTMLButtonElement)b.onclick=()=>{select(b.dataset.level);reveal()};
+ }
  select(recipe?'group-workflow':byId.has(trialId)?trialId:'work-claims');
  function showWorkflow(){
   select('group-workflow');

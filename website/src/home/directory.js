@@ -64,7 +64,7 @@ export function directory({data,esc,menu,copy,glyph,trial}){
  }
  function setView(next){
   view=next;list.dataset.view=view;
-  document.querySelectorAll('[data-view][aria-pressed]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.view===view)));
+  document.querySelectorAll('[data-view][aria-pressed]').forEach(b=>b.setAttribute('aria-pressed',String(b.getAttribute('data-view')===view)));
   try{localStorage.setItem('aiur-view',view)}catch{}
  }
  function selectCategory(id){
@@ -143,7 +143,7 @@ export function directory({data,esc,menu,copy,glyph,trial}){
  list.onclick=about.onclick=handle;
  document.addEventListener('keydown',e=>{
   if(e.key==='Escape'&&$('#nav').classList.contains('show')){menu(false);$('#menu').focus()}
-  if(e.key==='/'&&!modal.open&&!$('#yardView').open&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&e.target!==search&&!e.target.matches('textarea,input')){
+  if(e.key==='/'&&!modal.open&&!$('#yardView').open&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&e.target instanceof Element&&e.target!==search&&!e.target.matches('textarea,input')){
    e.preventDefault();search.focus({preventScroll:true});search.select();$('#components').scrollIntoView();
   }
  });

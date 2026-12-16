@@ -14,6 +14,7 @@ const numbers=(el,key)=>{
 const round=v=>Math.round(v*100)/100;
 const transform=(el,m)=>el.setAttribute('transform',m);
 const shift=(el,x,y)=>transform(el,`translate(${round(x)} ${round(y)})`);
+/** @type {(node: SVGElement, from: number[], to: number[]) => void} */
 const bar=(node,[x,y],[u,v])=>transform(node,`translate(${round(x)} ${round(y)}) rotate(${round(Math.atan2(v-y,u-x)*180/Math.PI)}) scale(${round(Math.hypot(v-y,u-x)/100)} 1)`);
 const buildArm=(el,hands)=>{
  const [l,i]=numbers(el,'crane'),a=routes[l][i];

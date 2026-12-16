@@ -3,6 +3,7 @@ import {inputs,projects} from './projects.js';
 
 export function itineraryCaptions(run,mode){
  const product=projects[run.id];
+ /** @type {Array<[number, string, string]>} */
  const story=[[-1.8,inputs[mode],product.ask]];
  for(const s of run.segments){
   const add=(title,text,dt=0)=>story.push([s.start+offset(run.l)+dt,title,text]);

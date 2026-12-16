@@ -3,6 +3,7 @@ import {checked,factories,source} from './factories.js';
 const read='README.md#L',crew='docs/captain-without-capy.md#L',skills='docs/skills.md#L';
 const elixir='elixir/README.md#L',orchestrator='elixir/lib/symphony_elixir/orchestrator.ex#L';
 const aiur='website/docs-app/concepts/';
+/** @type {Array<[string, Array<[string, ...Array<[string, string]>]>]>} */
 export const groups=[
  ['Planning & execution',[
   ['Work intake',['GitHub or Linear issues',read+'36-L45'],['Task prompt or crew manifest',crew+'38-L79'],['GitHub, Linear, Jira Cloud, Asana or GitLab',elixir+'14-L27'],['Beads issues and convoys',read+'72-L80']],

@@ -182,6 +182,7 @@ export function timeline({byId,open,glyph}){
  $('#motion').addEventListener('click',()=>{running=!quiet()&&!completed();updatePlay()});
  matchMedia('(prefers-reduced-motion: reduce)').addEventListener('change',e=>{if(e.matches)pause()});
  document.addEventListener('focusin',e=>{
+  if(!(e.target instanceof Element))return;
   if(e.target.closest('dialog')||e.target.closest('#frame button')&&e.target.matches(':focus-visible'))pause();
  });
  new IntersectionObserver(([v])=>{inView=v.isIntersecting&&v.intersectionRatio>=.18;updatePlay()},{threshold:[0,.18]}).observe(demo);
