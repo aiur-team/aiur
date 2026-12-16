@@ -23,6 +23,16 @@ tickets that carry it out.
 
 ## 2026-12-16
 
+### Keep each V1 change small and measurable
+
+Use the 78 proposals to guide research and create linked, parallel tickets for a
+future V1 branch. Keep implementation on hold. Audit each existing owner, test
+the simplest native path and choose how much policy needs deterministic code.
+Minimize the ticket lifecycle. Heavy research is reference material. Keep each
+change small, fast and simple. Accept an optimization only when a reproducible
+comparison shows a meaningful improvement with the same guarantees.
+See the [review rule](2026-12-15-aiur-v1-component-review/implementation/LEAN.md).
+
 ### Evaluate shell before adding a V1 tool
 
 For [the V1 review](2026-12-15-aiur-v1-component-review/studies/shell/README.md),

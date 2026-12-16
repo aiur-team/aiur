@@ -1,0 +1,47 @@
+# The smallest verified change
+
+**Implementation rule for every V1 ticket.** Read the issue and its one example first. Stop when the example and safety checks pass. A proposal, dependency diagram or estimate does not authorize more scope. If the existing command already passes, show the transcript, document its limit and close the gap without a new package.
+
+## Before writing code
+
+1. Name the one caller, input, expected result and failure case. Try the native command or an existing function in a clean workspace. Save that reproduction. For a new capability without a baseline, implement the simplest correct reference first.
+2. Reserve only the issue's exact paths and a colocated test. No concurrent edits to a manifest, lockfile, barrel, schema, registry or public command. When a shared edit is essential, stop, use its one owner and re-level the graph. Prefer deletion or an adapter over a second writer.
+3. Write down the performance budget **before** timing. Use the caller's actual latency or resource limit where one exists. Otherwise keep the current envelope, measure the first useful version and use it as the next baseline. New work must specify the waiting time the user can tolerate. No universal millisecond target across a parser, a network call and a model run.
+
+## Review defaults
+
+- One operation and one owner. Use values and functions until two real callers need the same behavior. Use the standard library first. Keep branch decisions typed, exhaustive and testable without a model. No plugin system, universal event bus, abstract factory or configuration surface for hypothetical callers.
+- Zero **incidental** dependencies, network calls, polls, durable stores, resident processes, background work, required accounts, public switches or lifecycle states. An explicitly required effect such as a single provider call has a named budget and failure test. A local read stays local. A skill never needs a daemon just to display instructions.
+- Bound input, fan-out, cancellation, retries and retention. Distinguish unavailable, empty and unknown. Fail safely on ambiguous external writes. Test the smallest success and the cheapest adversarial case. Run the established repository checks. No relaxed assertions, hidden prewarming, unbounded queues or fake success.
+- Keep the hot path visible. Count package bytes, transitive installs, startup, peak memory, I/O and external calls at the consumer. Report a direct invocation and a clean install. Include cold startup for CLIs, idle cost for services and first useful paint for a UI. Show p50 and p95 with sample counts. A Rust binary must work from Node without a compiler.
+- Open a single review only for an actual exception. List what grew, why a smaller option failed, evidence, owner and rollback trigger. No new tracking state, permanent review committee, running telemetry service or requirement to instrument every helper. Scope growth needs a separate decision. A speedup never licenses weaker correctness, ownership, accessibility or recovery.
+
+## When an optimization earns its complexity
+
+Predict a mechanism from a profile and choose **one** primary metric, minimum useful gain, workload mix, tail and resource limits, independent sample count and stopping rule in advance. Examples include cold invocation time, peak bytes or provider requests per verified result. Lower is better here. For throughput use time per fixed amount of verified work. Verify the same outputs and recovery behavior. Repeat the end-to-end path even for a microbenchmark win.
+
+Compare immutable baseline and candidate revisions on identical hardware, inputs, versions and limits. Randomize or counterbalance order within independent pairs. Reset caches for cold trials and measure warm trials separately. Count setup, retries, failures, tokens, cost, human time and slow paths. Keep raw observations, script and environment with the review. Do not drop failures, select the fastest run or inspect repeatedly until a threshold passes.
+
+Use [the offline checker](tools/proof.mts) for cheap, independent paired trials. Its one-sided exact sign test asks if the median relative gain exceeds the predeclared threshold. Ties count against the change. At least 20 pairs and p ≤ 0.05 are a floor for this screen. Small samples barely characterize the tail. Increase the planned count for a consequential tail decision. Choose one representative primary workload or correct for multiple comparisons before collecting. Check every supported environment for regressions. A passing screen does not prove generality or causation.
+
+For each pair supply `before`, `after`, `sameResult`, `recoveryPassed`, `withinBudget` and `order` (AB or BA). Use finite positive baseline measurements and the same units. The other input fields are illustrated by the synthetic test. Attach the dated preregistration and raw evidence for all flags, including cost and memory. Reviewers must check these independently. The checker cannot detect an invented workload or verify a claim in a Boolean.
+
+```sh
+node tools/proof.mts --test
+node tools/proof.mts /path/to/paired-results.json
+```
+
+If the advantage is smaller than the planned threshold, noise dominates, a new failure appears or a guard regresses, keep the simpler path. For expensive or correlated measurements use the [factory protocol](../BENCHMARK.md) with independent review of the analysis and prior budget approval. Never extrapolate a shell timing into a model-delivery claim.
+
+## Pull request evidence
+
+Paste the following short record into the existing review. The owner checks scope and the reviewer checks the reproduction. Reject missing evidence. For documentation or a removal that cannot affect execution, give the reason timing is inapplicable and verify the example. The planning checks run offline. A future V1 branch must wire its own required checks before unattended work.
+
+```text
+Caller / issue / allowed paths / direct alternative:
+One success + one failure command, outputs and recovery:
+Before → after: surface counts, bytes, cold/warm p50/p95, attempts and cost:
+Any new cost, its explicit requirement, owner and rollback:
+Optimization only: preregistration, paired data, script, result and end-to-end check:
+Stop here. Remaining ideas are deferred:
+```
