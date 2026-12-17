@@ -16,7 +16,7 @@
 | A consumer ticket named no owner of a missing launch operation. | [Test the existing adapter first](PROVIDER.md). If it cannot satisfy the caller, return one specific scope correction. Do not grow the consumer into a service. |
 | A component-level package suggestion could be mistaken for a dependency on every ticket. | Map a comparison to one ticket or defer it. Each input and expected result in [cases](cases/) illustrates a failure within existing scope. Reuse an equivalent check where present. |
 
-The six deferred comparisons concern timing tools in BO-05, ingress verification in BO-17, exporting telemetry in BO-31, a new query in BO-33, a multi-parameter search in BO-62 and a second speech provider in BO-72. See the matching component brief for what would reopen the question. The other 72 decisions include keeping an existing path. They do not require 72 installations.
+The six deferred comparisons concern timing tools in BO-05, ingress verification in BO-17, exporting telemetry in BO-31, a new query in BO-33, a multi-parameter search in BO-62 and a second speech provider in BO-72. See the matching component brief for what would reopen the question. The other 72 have a comparison owner. All 78 choices remain open. Use `node docs/v1.mts BO-01` with the selected component ID to review both plans. A package recommendation alone grants no approval.
 
 ## Why wave numbers cannot authorize work
 

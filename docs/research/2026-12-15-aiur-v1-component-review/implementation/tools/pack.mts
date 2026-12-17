@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 
 import { join } from 'node:path'
 import { execFileSync } from 'node:child_process'
 import { graph, root, read, sources, byId, history, inventory, plan, schedule } from './graph.mts'
+import {groups} from '../../../2026-12-17-reuse-options/reuse.mts'
 const write=process.argv.includes('--write')
 const upstream=process.env.V1_SNAPSHOTS
 const pins=read('../studies/shell/pins.json')
@@ -116,7 +117,7 @@ ${r.depends_on.length?'Needs '+r.depends_on.map(k=>link(k,'../tickets/')).join('
 
 [All components](../README.md) · [Original brief](../../${inv.proposal}) · [Earlier research](../../${inv.study}) · [Scope rule](../LEAN.md)
 
-**Proposed V1 design.** Read one linked ticket to implement a change. The rest is background. No requirement to ship a separate package.
+**Proposed V1 design.** Read one linked ticket. Ship through the [Aiur package wrapper](../requirements.md#component-packages) for ${code(t.component)}. Both [implementation options](../../../2026-12-17-reuse-options/guide/${groups[Math.floor((Number(id.slice(3))-1)/13)]}.md#${id.toLowerCase()}) await operator review.
 
 ## Outcome
 
@@ -247,7 +248,7 @@ save('README.md',`# Aiur V1 implementation research
 
 ## Directory
 
-${order.length} bounded outcomes · ${mapped} issue mappings · 78 proposals · 113 capabilities · ${references} prior-art references. **Classification describes the preferred first path.** Reuse and mixed designs may retain existing Rust. A native tool or skill can finish with documented proof alone.
+${order.length} bounded outcomes · ${mapped} issue mappings · 78 proposals · 113 capabilities · ${references} prior-art references. **Classification describes the preferred first path.** Reuse and mixed designs may retain existing Rust. A native or skill trial can end with evidence alone. Delivery requires the [Aiur package wrapper](requirements.md#component-packages) for each component.
 
 ${counts('mode')}
 

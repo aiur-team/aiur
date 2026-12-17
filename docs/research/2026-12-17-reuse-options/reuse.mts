@@ -20,7 +20,7 @@ export type Option = {
   id: string, route: keyof typeof routes,
   factory: { name: string, url: string, lesson: string },
   tools: [Candidate, Candidate],
-  prototype: string, retain: string, exit: string,
+  inHouse: string, prototype: string, retain: string, exit: string,
   removal?: { days: Days, plan: string },
   direct: Days, reuse: Days, confidence: 'Low' | 'Medium' | 'High', basis: string
 }
@@ -45,7 +45,7 @@ export function check(row: Option, index: number) {
   }
   assert(Object.hasOwn(routes, row.route), id + ' route')
   assert(['High', 'Medium', 'Low'].includes(row.confidence), id + ' confidence')
-  for (const value of [row.prototype, row.retain, row.exit, row.basis, row.factory.lesson]) phrase(value, 24)
+  for (const value of [row.inHouse, row.prototype, row.retain, row.exit, row.basis, row.factory.lesson]) phrase(value, 24)
   phrase(row.factory.name)
   link(row.factory.url)
   assert.equal(row.tools.length, 2, id)

@@ -1,20 +1,26 @@
-# Reuse decisions for Aiur V1
+# Reuse options for Aiur V1
 
 [Compare all 78 components](REPORT.md) · [Cost of replacing a prototype](REPORT.md#cost-of-replacing-a-prototype) · [Existing implementation audit](../2026-12-15-aiur-v1-component-review/audit/REPORT.md) · [Separate Volunteer Agents study](../2026-12-17-volunteer-agents/OPTIONS.md)
 
-**17 December 2026.** Start with working Aiur code or a platform operation on 50 of the 78 first tasks. Two tools can be adopted as supplied for a specific job. Thirteen warrant a narrow adapter. Eight are candidates for a temporary dependency. Five need one small Aiur rule. None of the comparisons establishes a replacement for the entire factory.
+**Research suggestions · 17 December 2026.** Start with working Aiur code or a platform operation on 50 of the 78 first tasks. Two tools could be used unchanged inside their Aiur wrappers for a specific job. Thirteen warrant a narrow adapter. Eight are candidates for a temporary dependency. Five need one small Aiur rule. None of the comparisons establishes a replacement for the entire factory.
 
-## Where to start
+## Review one component
+
+All 78 choices remain open. Pick one component in the [comparison](REPORT.md) or run `node docs/v1.mts BO-01` from the repository root, substituting its ID. Review the Aiur-owned implementation, the reuse candidate, the work Aiur retains, the evidence that would rule out either path and the two estimates. Both ship through the [same Aiur package](../2026-12-15-aiur-v1-component-review/implementation/requirements.md#component-packages).
+
+Record the operator's choice with the component, operation, rationale and condition for revisiting it. An approved comparison covers only that experiment. Leave undecided components open, including any supporting package. Use a fixture while the choice is pending. No need to review the rest of the catalog to start with one component.
+
+## Candidate experiments
 
 | Order | First experiment | What could change our mind |
 | --- | --- | --- |
 | 1 | Run [publint](guide/66-78.md#bo-77) against a packed library alongside the existing consumer. Estimate 0.5–1 day against 1–2 for a bespoke guard. | The [broken declaration replay](probes/66-78.md) survived the consumer. Both lint tools caught it. Add the second only for a distinct failure. |
-| 2 | In parallel, validate [one shared operation](guide/01-13.md#bo-04) with Ajv and a Rust consumer. Try [one agent stream](guide/01-13.md#bo-01) only where native delegation lacks a required event. | Keep generated guards if they agree on unknown fields. Reject the SDK if a lost connection leaves an unobservable process. |
+| 2 | Validate [one shared operation](guide/01-13.md#bo-04) with Ajv and a Rust consumer. Try [one agent stream](guide/01-13.md#bo-01) only where native delegation lacks a required event. | Keep generated guards if they agree on unknown fields. Reject the SDK if a lost connection leaves an unobservable process. |
 | 3 | On an eligible branch, test the [native merge queue](guide/01-13.md#bo-11) with one failed group, lost enqueue reply and new head. Estimate 3–6 days against 7–13 for direct hardening. | A local queue is expensive to justify. Measure request to verified landing, including bisection and retries. Reject a second concurrent writer. |
 | 4 | Use the same MCP SDK in [one read-only recipe](guide/66-78.md#bo-67) and [the host](guide/53-65.md#bo-53). | If permissions can be revoked after discovery, the handler must still recheck before reading. Count protocol setup once. |
 | 5 | On the first repeated analysis, compare [one optional DuckDB query](guide/27-39.md#bo-33) with an offline fold. For [Build Order](guide/40-52.md#bo-40), try a graph library only if a stable witness is hard to get. | Include start time, native packaging and a shuffled replay. If a second complete traversal is needed, keep the smaller walk. |
 
-This order prioritizes cheap evidence for the [implementation plan](../2026-12-15-aiur-v1-component-review/implementation/README.md). Tasks are proposals on existing owners. No additional tickets, package installs in the product or hosted trials are implied.
+These suggestions apply only when a component is in scope. The [pilot](../2026-12-15-aiur-v1-component-review/implementation/launch/PILOT.md) sets the sequence for the [implementation plan](../2026-12-15-aiur-v1-component-review/implementation/README.md). Tasks are proposals on existing owners. No additional tickets, package installs in the product or hosted trials are implied.
 
 ## Where a dependency stops helping
 
@@ -31,7 +37,7 @@ One engineer-day means one focused day by an engineer familiar with this reposit
 
 **Saved** subtracts reuse from direct in each of the two scenarios. A negative value means the dependency adds work. A difference of one day inside overlapping ranges is a hypothesis worth testing, not a delivery promise. High confidence indicates a tested or tightly constrained comparison. Medium means the interfaces are known but integration work remains. Low flags a provider, hardware, topology or migration assumption with substantial impact. No paid benchmark informed these numbers. Never sum across owners, subtract from the V1 budget or convert an elapsed trial directly to engineer-days.
 
-| First approach | How to implement the decision |
+| Suggestion | What it means if selected |
 | --- | --- |
 | Adopt | Use the existing command or library directly for this small task. Keep one consumer test. |
 | Native | Detect host or provider support first. Expose unavailable operations honestly. |

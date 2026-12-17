@@ -6,18 +6,32 @@
 
 ## What to assign
 
-| Order | Ticket and owner | Stop when |
+**Nothing is active.** After authorization, plan one primary component at a time against roughly 20% of the weekly allocation for all Aiur work. At each handoff, include usage to date, outstanding commitments and enough headroom to verify or stop safely. Count retries, reviews and prerequisite work once. If the next bounded step will not fit or remaining usage is unclear, preserve the attempt and evidence and pause for reconciliation or the next window. This is a planning limit. It creates no automatic quota enforcement or launch at reset.
+
+Read the [two implementation options](../../../2026-12-17-reuse-options/REPORT.md) with the operator for the selected component. Keep the Aiur package stable either way. When a prerequisite blocks the caller, [supply only the missing operation](../requirements.md#when-a-prerequisite-is-missing) through its own package and return here. Keep independent work parked.
+
+| Focus | Preferred order | Smallest useful result |
 | --- | --- | --- |
-| 1 | [#9061](https://github.com/aiur-team/aiur/issues/9061) · V1-01-A · reserveAttempt | Two reservations for the same scoped key and intent yield one identity. The decision function launches nothing. |
-| Alongside 1 | [#9077](https://github.com/aiur-team/aiur/issues/9077) · V1-05-A · defineStudy | The direct control and candidate are fixed to the same task and verifier. A changed verifier invalidates old rows. |
-| Alongside 1 | [#9340](https://github.com/aiur-team/aiur/issues/9340) · V1-77-A · assess | A local pass, a skipped required live check and stale evidence produce one passed case and one unverified case. |
-| 2a after #9061 | [#9062](https://github.com/aiur-team/aiur/issues/9062) · V1-01-B · openSession | The fake session receives exactly the required role material and tools before its first turn. |
-| 2b after #9061 | [#9063](https://github.com/aiur-team/aiur/issues/9063) · V1-01-C · recoverAttempt | A second process can read the original attempt. An unknown outcome never causes another launch. |
-| 3 after 2a and 2b | [#9064](https://github.com/aiur-team/aiur/issues/9064) · V1-01-D · reproduceFailure | An independent Node consumer can recover the same result after caller loss, validate its bytes and reject a false green. |
+| Agent Runner | [#9061](https://github.com/aiur-team/aiur/issues/9061) → [#9063](https://github.com/aiur-team/aiur/issues/9063) → [#9062](https://github.com/aiur-team/aiur/issues/9062) → [#9064](https://github.com/aiur-team/aiur/issues/9064) | Reserve with zero launches. Recover the original attempt before expanding. Bind the role and test one packed adapter from a clean consumer. |
+| Request | [#9116](https://github.com/aiur-team/aiur/issues/9116) → [#9117](https://github.com/aiur-team/aiur/issues/9117) | An agent opens one Request without a ticket. The creator or authorized Executor returns one revision-bound Command. A lost response and repeated submission recover one receipt. |
+| Message Delivery | [#9251](https://github.com/aiur-team/aiur/issues/9251) → [#9253](https://github.com/aiur-team/aiur/issues/9253) | Choose the listener policy, then reconcile each recipient in a fake store. Test a wrong login, missing reply and duplicate receipt. Preserve an explicit hold. |
 
-With one worker, freeze the direct control before measuring either version and work down the table. With two, put one on the runner and one on the control then assessment. With three, the first three rows are independent. #9077 and #9340 supply comparison evidence. They are not graph prerequisites for #9061 or #9064. Do not wait for all of wave 1. If the existing direct path passes, record that outcome before adding a wrapper.
+This is priority order. #9062 and #9063 each depend on #9061. Keep the direct control and assessment rules from [#9077](../tickets/V1-05-A.md) and [#9340](../tickets/V1-77-A.md) as fixtures. Defer those implementations, other platforms and registry publication. Keep the single packed reader in #9064. If [the adapter](PROVIDER.md) is missing, name the gap, leave live recovery unverified and limit further review to isolated fixtures.
 
-## One example across all six tickets
+## First product test
+
+**Open Game Maker (OGM) owns the preview and approval policy.** Aiur owns recovery, authorized decisions and evidence of consumption. The [November timeline](https://github.com/its-everdred/open-game-maker/blob/3824a44da6157b98cb6ce34c46c76523e06271d8/docs/research/2026-11-20-review-loop/timeline.md) recorded nine completed rounds at 59 minutes median and 132 worst, with eight more still waiting. Publication alone took 39 minutes at the median. Recheck [metric compatibility](https://github.com/its-everdred/open-game-maker/issues/3316) on current and older records before timing. Collect a fresh control under the same conditions.
+
+1. With separate approval, use one visual ticket and five consecutive “needs changes” verdicts. Include a busy worker, an automatic park and a recovery. Kill the launcher before one delivery. Replay one submission after a lost reply. Reject a stale Command. A Command cannot lift an unrelated hold.
+2. Start the clock at the recorded verdict. Require the verbatim note exactly once in the intended worker's next eligible input within two minutes of the verdict, including on the first turn after recovery. Check the corresponding work record or commit references it. A queued receipt alone fails. Preserve the original worker without a second launch. Keep private text at its source.
+3. Render from the branch and stop the clock when the creator can see the new media beside the **last approved** still. A completed render or a merged PR alone fails. OGM requires a thumbs up for the exact visual revision before promotion or merge. Ordinary reversible changes keep the [usual Request policy](../integration/REQUEST.md).
+4. Report elapsed time, explicit creator or operator pauses and adjusted time separately. Subtract only deliberate holds from both targets. Automatic parks, recovery and publication count. Require five of five completed with adjusted median ≤15 minutes and worst ≤30. A missing round fails. Missing instrumentation leaves the claim unverified. Record time to consumption, render and visibility separately. Treat five passes as feasibility only.
+
+Use existing authorized [host bindings](../integration/EMBEDDED.md) where available. Missing real delivery or preview integration needs a scoped owner. #9253 uses fixtures. The broader [#9254](../tickets/V1-50-D.md) replay also uses fakes and retains #9252, #9253, #9064, #9250 and #9136 as prerequisites. Neither substitutes for the product test.
+
+**What follows** depends on measured delay. Consider [answer-only chat #9351](https://github.com/aiur-team/aiur/issues/9351) separately from the 285-ticket snapshot, then [#9092](../tickets/V1-09-A.md) → [#9093](../tickets/V1-09-B.md) to recover existing work, then [main health #9081](../tickets/V1-06-A.md). If publication dominates, address the host's preview path first. Keep merge and multi-machine work off the review round.
+
+## One Runner example
 
 Use a temporary checkout at revision R with a failing example named `trim`. The task is to reproduce the failure, leave the test unchanged and write the observed test name and result as the exact UTF-8 bytes `trim: failed` followed by one LF. The failing **subject test** and the successful **reproduction task** have different exit evidence. Keep the expected bytes with the independent verifier. Require the observed test result as well as the file. A worker that merely copies the answer fails.
 
@@ -58,6 +72,6 @@ On 17 December 2026 with Node 24.22.3, npm 11.19.1 and TypeScript 5.9.3, [two ti
 ## When Aiur may start building Aiur
 
 - **Rehearsal now.** Run the [caller-loss fixture](../../audit/run-recovery.md) and [lease replay](../../audit/lease-race.md). Show clean failure on missing bytes and stale ownership. They are historical simulations.
-- **One supervised handoff.** Once #9064 passes for the selected provider with an independent reader and authorization for that run, ask it for one isolated fixture, for example the contested lease input for [#9069](https://github.com/aiur-team/aiur/issues/9069). Confirm no other agent owns it. Preserve human or existing review and merge authority. If provider recovery is unknown, reconcile the original key without relaunching. Use direct delegation only for independent future tasks. A simulated adapter alone cannot earn this step.
+- **One supervised handoff.** Once #9064 passes for the selected provider with an independent reader and authorization for that run, ask it for one isolated fixture, for example the repeated Request input for [#9116](../tickets/V1-15-A.md). Confirm no other agent owns it. Preserve human or existing review and merge authority. If provider recovery is unknown, reconcile the original key without relaunching. Use direct delegation only for independent future tasks. A simulated adapter alone cannot earn this step.
 - **Coordinated work later.** Replay BO-01, BO-03, BO-07 and BO-09 together. Follow the [cross-machine test](../integration/COORDINATION.md#first-acceptance-run) with real authorized hosts before claiming that support. Require fencing at the protected destination. Stop on an unresolved effect. Never infer authority from a local status or a green dashboard.
 - **Expand only for a measured need.** Use the [roadmap](../../ROADMAP.md#delivery-sequence) to select the next caller. Compare verified completion including failed runs against direct delegation. A single clean run establishes feasibility. Use the [benchmark](../../BENCHMARK.md) before claiming a speedup.

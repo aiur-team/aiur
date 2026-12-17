@@ -34,7 +34,7 @@ Sharing a skill or subskill does not require installing the components together.
 
 ## One operation, several interfaces
 
-Put validation, state changes and errors in the component that owns the operation. CLI, TUI, SDK, MCP, Web API and Dashboard load only the chosen contributions. The host owns composition. Components ship their own optional panels and settings. Use normal package dependencies for installation and a small declaration for discoverable operations. Test a single contribution, several together and removal of one optional dependency.
+Give every component an independently installable [Aiur package wrapper](implementation/requirements.md#component-packages). Compare direct implementation and maintained dependencies under the same product contract. Leave the choice open for each component. Put validation, state changes and errors in the component that owns the operation. CLI, TUI, SDK, MCP, Web API and Dashboard load only the chosen contributions. The host owns composition. Components ship their own optional panels and settings. Use normal package dependencies for installation and a small declaration for discoverable operations. Test a single contribution, several together and removal of one optional dependency.
 
 Use `quota.windows` and `usage.ticket` in [the plan](plan.json) as worked examples. Compare an offline result, a CLI response, an MCP tool and the dashboard on the same fixture. A native provider can replace an adapter when it preserves required authority and receipts.
 

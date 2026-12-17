@@ -6,7 +6,7 @@
 
 ## Directory
 
-285 bounded outcomes · 285 issue mappings · 78 proposals · 113 capabilities · 95 prior-art references. **Classification describes the preferred first path.** Reuse and mixed designs may retain existing Rust. A native tool or skill can finish with documented proof alone.
+285 bounded outcomes · 285 issue mappings · 78 proposals · 113 capabilities · 95 prior-art references. **Classification describes the preferred first path.** Reuse and mixed designs may retain existing Rust. A native or skill trial can end with evidence alone. Delivery requires the [Aiur package wrapper](requirements.md#component-packages) for each component.
 
 Mixed × 6 · Reuse × 17 · TypeScript × 40 · Native × 9 · Skill × 6
 

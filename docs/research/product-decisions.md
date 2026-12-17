@@ -23,6 +23,22 @@ tickets that carry it out.
 
 ## 2026-12-17
 
+### Focus V1 on one component at a time
+
+Plan for about 20% of the weekly allocation across Aiur. If a prerequisite is
+missing, supply only the required operation in its own package and return to
+the primary component. Prioritize Agent Runner #9061, Request #9116 and
+Message Delivery #9251 for the [creator review round](2026-12-15-aiur-v1-component-review/implementation/launch/PILOT.md#first-product-test).
+Keep implementation parked. This budget changes no scheduler settings.
+
+### Keep the Aiur package when reusing a dependency
+
+Each component ships through its own [Aiur package wrapper](2026-12-15-aiur-v1-component-review/implementation/requirements.md#component-packages).
+Preserve features and interfaces across implementation changes. Keep direct
+and reuse options open for individual operator review across all 78 components.
+No dependency recommendation is approved by default. See #9064 for the first
+independent consumer.
+
 ### Give each implementation agent one starting point
 
 Use the [first supervised handoff](2026-12-15-aiur-v1-component-review/implementation/launch/PILOT.md)

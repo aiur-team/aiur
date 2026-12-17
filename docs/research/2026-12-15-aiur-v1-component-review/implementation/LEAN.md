@@ -1,6 +1,6 @@
 # The smallest verified change
 
-**For the planned V1 tickets.** Read the issue and its one example first. Stop when the example and safety checks pass. A proposal, dependency diagram or estimate does not authorize more scope. If the existing command already passes, show the transcript, document its limit and close the gap without a new package.
+**For the planned V1 tickets.** Read the issue and its one example first. Stop when the example and safety checks pass. A proposal, dependency diagram or estimate does not authorize more scope. If an existing command passes, save the evidence and skip custom logic. [Delivery still requires an Aiur package wrapper](requirements.md#component-packages). Reuse one that already passes.
 
 **New feature outside the launch plan?** Follow the [normal contribution guidance](../../../../CONTRIBUTING.md#reuse-before-invention). The packet paths, evidence template and scope checker below belong to the launch plan. [Examples](integration/learning/FEATURES.md) show when a design concern deserves action.
 
@@ -44,6 +44,7 @@ Paste the following short record into the existing review. The owner checks scop
 ```text
 Caller / issue / allowed paths / direct alternative:
 One success + one failure command, outputs and recovery:
+For delivery, Aiur package / unchanged caller / clean install / rollback:
 Before → after: surface counts, bytes, cold/warm p50/p95, attempts and cost:
 Any new cost, its explicit requirement, owner and rollback:
 Optimization only: preregistration, paired data, script, result and end-to-end check:

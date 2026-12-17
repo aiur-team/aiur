@@ -1,14 +1,14 @@
 # Build order and estimates
 
-**Recommendation · 16 December 2026**. Start with an independently recoverable run and a direct comparison. Preserve the dashboard. Stop after the first useful slice if subsequent automation fails to shorten verified delivery.
+**Planning update · 17 December 2026.** Focus on one primary component at a time. The first product milestone is a creator requesting changes and seeing a new preview without chasing a worker. No tickets are activated.
 
 ## What changes first
 
-1. **Prove delivery.** Reproduce a failed test in a clean workspace. Kill the parent. Retrieve the same attempt, output, exit record and test result. A missing artifact must fail verification even after a successful exit. Compare native delegation first. Keep only the missing guarantees in BO-01.
-2. **Prevent duplicate work.** Search existing PRs, tickets and active scopes. Use the same repository and work identity from search through publication. Race two claimants and reject a stale writer after reassignment. Keep the current claim mechanism if it passes. Never grant ownership through a message.
-3. **Recover without a supervisor.** Replay one run interrupted during handoff or review. Ask GitHub for the current head and actual effect. Return one next action or one revision-bound Request. Let an authorized Command resolve it once. Track stalls, retries and manual touches.
+1. **Agent Runner** · #9061 → #9063 → #9062 → #9064. Freeze the direct alternative in the same fixture. Lose the client, recover the original attempt and verify the output through one packed Node consumer. Keep the benchmark framework and broad distribution for later.
+2. **Request** · #9116 → #9117. Accept one authorized Command for the current revision. A retry returns the original receipt.
+3. **Message Delivery** · #9251 → #9253. Check listener policy and distinguish queue receipt from worker consumption. Prove the full round separately with the product.
 
-The first two probes and the direct baseline can start independently. A single supervised V1 attempt can build the next component as soon as the first proof passes. Assign it a disposable read-only fixture or an offline check for BO-03. A human still owns publication. Unattended work requires evidence for isolation, spending limits, cancellation, exclusive claims and restart.
+When a missing capability blocks the current result, supply only that operation in the dependency's own package. Check it independently, return to the primary package and rerun the caller. Keep both direct implementation and dependency reuse open for individual review. The research rankings are suggestions.
 
 ## What to keep and remove
 
@@ -20,20 +20,22 @@ The first two probes and the direct baseline can start independently. A single s
 | Consolidate | Project token and cost views from one ledger. Keep provider quota observations independently readable. Use one instruction delivery check for roles and skills. Collapse repository observation and dashboard polling onto one freshness contract. Let search and overlap detection share an index. |
 | Use skills | Research, scope clarification, likely duplicates, failure explanation and role selection benefit from judgment. Keep spending, authorization, verification and terminal outcomes in code. |
 | Use native tools | Prefer worktrees, platform isolation, provider sessions, GitHub checks, queues and scheduled actions where equivalent. A denial ends the attempt. A missing capability needs a demonstrated consumer before adding a bridge. |
-| Delete after proof | Remove duplicate wait loops, stale projections, ad hoc launch monitors and redundant transition writers one owner at a time. Require replay parity, a failed-path test, a migrated last caller and an exercised rollback. Drop any new shim once a native path passes. |
+| Delete after proof | Remove duplicate wait loops, stale projections, ad hoc launch monitors and redundant transition writers one owner at a time. Require replay parity, a failed-path test, a migrated last caller and an exercised rollback. Remove redundant internals once a native path passes. Preserve the Aiur package. |
 | Defer | A general workflow language, mandatory event infrastructure, SDK umbrella, device apps and new always-on services need their own benefit. Start with a function, a skill, a browser view or a platform action. |
 
-The 78 stable identifiers describe user needs and integration responsibilities. They need not become 78 packages. Keep an entry searchable even if the best implementation is an existing tool. A new separately installed package needs a named independent caller, a useful operation, a failure contract and an owner willing to remove the replaced route.
+Every component ships through an independently installable Aiur package wrapper. Preserve its features and public interfaces across changes of implementation. A skill can ship as content. An existing Aiur package that meets the contract can serve directly.
 
 ## Delivery sequence
 
-| Milestone | Parallel work | Evidence before expanding |
+| Milestone | Scope, one component at a time | Evidence before expanding |
 | --- | --- | --- |
-| First handoff | BO-01 plus the minimum BO-04 record and BO-77 consumer. BO-05 times the direct control. Independently test BO-03 and BO-20. | One provider, no ticket, no daemon. Recover the same answer. Reject missing output. Drop back to direct if it does as well. |
-| One repository | BO-02 and BO-07 read current facts. BO-08 searches scope. BO-09 decides one next action. BO-10 and BO-14 test evidence in parallel. | One real reviewed change through the existing queue, with no competing dispatch. Retry a lost response. Close on observed merge. |
+| First handoff | BO-01 with local control and evidence fixtures. | One provider, no ticket, no daemon. Verify recovery before any supervised self-build. |
+| Creator review | BO-15 then BO-50 with the existing Open Game Maker host. | Five revisions. Each note reaches the worker verbatim once within two minutes, even after launcher loss. Median verdict to visible preview ≤15 minutes, worst ≤30. Report deliberate pauses separately. |
+| Next bottleneck | Consider answer-only chat, then BO-09 attempt recovery and BO-06 main health. | Prefer the step that removes observed waiting. Preview the branch without waiting for merge. |
+| One repository | Verify BO-02, BO-07, BO-08, BO-03 and BO-09 at the current revision. Use BO-10 and BO-14 evidence. | One real reviewed change through the existing queue, with no competing dispatch. Retry a lost response. Close on observed merge. |
 | Controlled concurrency | BO-22 and BO-28 record separate account and host constraints. Replay BO-23–25 and BO-29–30 against two projects. | No overspend at reset or duplicate commitment. Quantify idle time and wait time separately. |
 | Two machines | BO-37 and BO-38 supply optional remote execution. BO-31 and BO-32 supply read-only observations. Test independent hosts before a shared queue. | Lose a host, reassign safely and reconnect. Preserve evidence age. Add a broker only if a strict shared limit cannot be enforced otherwise. |
-| Consumer adoption | Reuse BO-47, BO-48 and BO-58–60 with a single Open Game Maker consumer. Trial BO-15 and BO-50 with a dropped response. | Same selection and ordering. Confirm one decision and one receipt. Roll back the package independently. |
+| Consumer adoption | Reuse BO-47, BO-48 and BO-58–60 with a single Open Game Maker consumer. Repeat the dropped-response test with the full interface. | Same selection and ordering. Confirm one decision and one receipt. Roll back the package independently. |
 | Wider library | Select from the remaining proposals by actual blocked time. Run the complete BO-77 proof only for the chosen composition. | Demonstrate a new independent caller and a deletion or a measurable reliability benefit for each addition. |
 
 The dependency graph preserves the research plan's 125 integration links and seven waves. They constrain the combined proof. In particular the long chain through devices to BO-77 cannot sensibly gate the first use of its test fixtures.
@@ -56,7 +58,7 @@ High confidence requires a narrow tested boundary. Medium means a concrete imple
 
 ### Planning ranges
 
-These are proposed engineering budgets, including tests and packaging. They are neither observed velocity nor statistical intervals. One day means one engineer working one normal day. Provider wait time, approval queues and trials are excluded. Assume an experienced team, Linux first, one existing account, one provider and the current GitHub rules.
+These original scenarios include tests and packaging for the named slices. Re-estimate after component review. They exclude the new five-round product test and any extra wrapper work outside those slices. They are neither observed velocity nor statistical intervals. One day means one engineer working one normal day. Provider wait time, approval queues and trials are excluded. Assume an experienced team, Linux first, one existing account, one provider and the current GitHub rules.
 
 | Increment | Engineering days | Basis and largest uncertainty |
 | --- | ---: | --- |
