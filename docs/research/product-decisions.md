@@ -21,6 +21,16 @@ review work that touches the areas below.
 Entries are newest first. Each one has a date, the decision, the reason, and the
 tickets that carry it out.
 
+## 2026-12-17
+
+### Explore voluntary contributions from personal agents
+
+Research a one-prompt way to offer unused capacity near reset to a chosen
+project. The donor controls the reserve and maximum share. Project owners
+select eligible work and required model classes. Explore owner approval for
+automatic [spec reviews of contributor PRs](2026-12-17-volunteer-agents/REVIEW.md).
+This is a design study. It authorizes no deployment, paid use or ticket activation.
+
 ## 2026-12-16
 
 ### Lead with the V1 component guides
