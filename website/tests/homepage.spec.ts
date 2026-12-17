@@ -26,18 +26,37 @@ test('preview directory supports grouped browsing, keyboard search and a sample 
   await expect(query).toHaveValue('/aiur-request')
 })
 
-test('the same ticket carries the mockup, prototype and implementation through either review path', async ({ page }) => {
+test('a direct request skips planning and has no review switch', async ({ page }) => {
   await page.goto('/#demo')
-  await expect(page.locator('#storyPick option')).toHaveCount(10)
+  await expect(page.locator('#storyPick option')).toHaveCount(5)
   await expect(page.locator('#assembly [data-station]')).toHaveCount(10)
-  await expect(page.locator('#storySteps button')).toHaveCount(30)
+  await expect(page.locator('#storyAsk')).toContainText('Make the ship’s laser red')
+  await expect(page.locator('#storySteps button')).toHaveCount(11)
+  await expect(page.locator('#reviewPath')).toBeHidden()
+  for (const station of [1, 2, 3, 4]) {
+    await expect(page.locator(`[data-station="${station}"]`)).toBeDisabled()
+  }
+  await page.locator('#next').click()
+  await page.locator('#next').click()
+  await expect(page.locator('#frame .storyMeta')).toContainText('Build')
+  await expect(page.locator('[data-station="5"]')).toHaveAttribute('aria-current', 'step')
+})
+
+test('an Executor delegates three jobs and the flow follows either review path', async ({ page }) => {
+  await page.goto('/?story=executor-delegates#lifecycle')
+  await expect(page.locator('#storyAsk')).toContainText('Create a space combat video game.')
+  await expect(page.locator('#assembly [data-station]:disabled')).toHaveCount(0)
+  await expect(page.locator('#storySteps button')).toHaveCount(28)
+  await expect(page.locator('#frame [data-component]')).toContainText('Executor')
   for (const name of ['Codex', 'Claude', 'Gemini']) {
     await page.locator('.modelHops').getByRole('button', { name }).click()
     await expect(page.locator('#frame h3')).toContainText(name)
+    await expect(page.locator('#frame [data-component]')).toContainText('Agent Runner')
     await expect(page.locator('[data-station="5"]')).toHaveAttribute('aria-current', 'step')
   }
+  await expect(page.locator('#reviewPath')).toBeVisible()
   await page.locator('[data-scenario=pass]').click()
-  await expect(page.locator('#storySteps button')).toHaveCount(26)
+  await expect(page.locator('#storySteps button')).toHaveCount(24)
   await expect(page.locator('#frame .storyMeta')).toContainText('Review')
   await page.locator('[data-scenario=revise]').click()
   await expect(page.locator('#frame .handoff')).toContainText('Reviewer')
@@ -52,22 +71,24 @@ test('the same ticket carries the mockup, prototype and implementation through e
   await expect(page.locator('#storyTime')).toHaveValue('1')
 })
 
-test('every project links to the matching factory journey and keeps its handoffs', async ({ page }) => {
-  await page.goto('/?story=block-tower&step=14#lifecycle')
-  await expect(page.locator('#frame .handoff')).toContainText('Board developer')
-  await expect(page.locator('#frame p')).toContainText('#42')
-  await page.locator('#storyPick').selectOption('2')
-  await expect(page.locator('#storyAsk')).toContainText('Design a perps DEX chain')
-  await page.locator('#storyTour').click()
-  await expect(page.locator('#yardModel')).toHaveValue('2')
-  await page.locator('#yardModel').selectOption('8')
-  await page.locator('#yardStory').click()
-  await expect(page.locator('#storyPick')).toHaveValue('8')
-  await page.getByRole('button', { name: /Bisect the merge batch/ }).click()
-  await expect(page.locator('#frame h3')).toContainText('Bisect')
+test('every flow links to a factory load and keeps its place', async ({ page }) => {
+  await page.goto('/?story=crash-recovery&step=14#lifecycle')
+  await expect(page.locator('#frame h3')).toContainText('Recover the same attempt')
+  await expect(page.locator('#frame .handoff')).toContainText('Second machine')
   await page.reload()
-  await expect(page.locator('#frame h3')).toContainText('Bisect')
-  for (let i = 0; i < 10; i++) {
+  await expect(page.locator('#frame h3')).toContainText('Recover the same attempt')
+  await page.locator('#storyPick').selectOption('4')
+  await expect(page.locator('#storyAsk')).toContainText('Add online leaderboards.')
+  await page.locator('#storyTour').click()
+  await expect(page.locator('#yardModel')).toHaveValue('4')
+  // Ten loads share five flows. Load 8 follows the same flow as load 3.
+  await expect(page.locator('#yardModel option')).toHaveCount(10)
+  await page.locator('#yardModel').selectOption('7')
+  await page.locator('#yardStory').click()
+  await expect(page.locator('#storyPick')).toHaveValue('2')
+  await page.getByRole('button', { name: /The dependency merges/ }).click()
+  await expect(page.locator('#frame [data-component]')).toContainText('Triggers')
+  for (let i = 0; i < 5; i++) {
     await page.locator('#storyPick').selectOption(String(i))
     await page.locator('#storySteps button').last().click()
     await expect(page.locator('[data-station="9"]')).toHaveAttribute('aria-current', 'step')

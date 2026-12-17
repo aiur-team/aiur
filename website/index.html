@@ -34,7 +34,7 @@
  <div class="branding"><a class="brand" href="#top" aria-label="Aiur home"><img width="42" height="37" src="/aiur-style/assets/aiur-logo.png" alt="">Aiur</a>
  <span class="preview">V1 preview</span></div>
  <nav id="nav" aria-label="On this page">
-  <a href="#lifecycle">Ticket stories</a><a href="#components">Components</a><a href="#spectrum">Try a component</a>
+  <a href="#lifecycle">Factory flows</a><a href="#components">Components</a><a href="#spectrum">Try a component</a>
   <a href="#compare">Compare</a><a href="/docs/">Docs</a>
  </nav>
  <div class="controls">
@@ -52,7 +52,7 @@
     <h1 id="pitch">Open Source<br>Machinery for<br><span>Your Software<br>Factory</span></h1>
     <p>Turn a request into a build order. Run coding agents in parallel, pass work between models and verify each change before merge.</p>
     <div class="actions"><a class="primary" href="#components">Explore components</a>
-    <a href="#lifecycle" class="secondary" id="watch"><span data-glyph="play-circle"></span>Follow a ticket</a></div>
+    <a href="#lifecycle" class="secondary" id="watch"><span data-glyph="play-circle"></span>Follow a request</a></div>
    </div>
    <div class="yardStage">
     <div id="factory" role="img" aria-label="The inbound train carries requests marked with a message bubble, microphone or sound wave. Each request visits four machines before a crane loads the finished project onto the outbound train."></div>
@@ -63,10 +63,10 @@
    </div>
    <dialog id="yardView" aria-labelledby="yardName">
     <div class="viewHead"><h2 id="yardName">From request to release</h2><div class="routeSwitch" role="group" aria-label="Request type"></div><button class="square" id="yardClose" data-glyph="x-mark" aria-label="Close factory"></button></div>
-    <div id="viewport"><select id="yardModel" aria-label="Project to follow"></select></div>
+    <div id="viewport"><select id="yardModel" aria-label="Load to follow"></select></div>
     <div class="yardPanel">
      <div id="yardParts" role="group" aria-label="Inspect assembly steps"></div>
-     <div class="yardStatus"><div><h3 id="yardStep"></h3><p id="yardCaption"></p></div><div class="yardTools"><button id="yardStory" hidden>Ticket steps</button><button id="zoomYard" aria-pressed="true">Overview</button></div></div>
+     <div class="yardStatus"><div><h3 id="yardStep"></h3><p id="yardCaption"></p></div><div class="yardTools"><button id="yardStory" hidden>Flow steps</button><button id="zoomYard" aria-pressed="true">Overview</button></div></div>
      <div class="yardSeek"><button id="yardPlay" class="square" aria-label="Pause"></button><input type="range" min="-1.8" max="32" value="-1.8" step="0.01" id="yardTime" aria-label="Request progress">
       <button id="yardReset" class="square" aria-label="Replay from arrival" data-glyph="arrow-path"></button></div>
     </div>
@@ -76,15 +76,15 @@
  <section id="lifecycle" aria-labelledby="storyHeading">
   <div class="wrap">
    <div class="storyIntro">
-    <div><h2 id="storyHeading">Follow a ticket</h2>
-     <p>Choose a sample project and follow the work from the first message to verified delivery.</p>
+    <div><h2 id="storyHeading">Follow a request</h2>
+     <p>Choose a flow and follow one prompt through the components it touches, from the first message to verified delivery.</p>
     </div>
     <div class="storyChoice">
-     <button class="square" id="storyBack" aria-label="Previous story" data-glyph="chevron-left"></button>
+     <button class="square" id="storyBack" aria-label="Previous flow" data-glyph="chevron-left"></button>
      <label class="storyPicker"><span id="productArt"></span><span><small id="storyCount"></small><strong id="storyName"></strong></span>
-      <span data-glyph="chevron-down"></span><select id="storyPick" aria-label="Choose a ticket story"></select>
+      <span data-glyph="chevron-down"></span><select id="storyPick" aria-label="Choose a flow"></select>
      </label>
-     <button class="square" id="storyForward" aria-label="Next story" data-glyph="chevron-right"></button>
+     <button class="square" id="storyForward" aria-label="Next flow" data-glyph="chevron-right"></button>
     </div>
    </div>
    <div id="demo">
@@ -100,7 +100,7 @@
       <button class="square" id="reset" aria-label="Restart story" data-glyph="arrow-path"></button>
      </div>
      <div class="seekStory"><input type="range" id="storyTime" min="1" value="1" aria-label="Ticket progress"><output for="storyTime" id="storyProgress"></output></div>
-     <div class="segments" role="group" aria-label="Review outcome">
+     <div class="segments" id="reviewPath" role="group" aria-label="Review outcome">
       <button data-scenario="pass" aria-pressed="false">Approved</button><button data-scenario="revise" aria-pressed="true">Changes requested</button>
      </div>
     </div>

@@ -1,7 +1,7 @@
 import {glyph} from './glyphs.js';
 import {at,ease,job,loop,offset,order,orders,period,playback,scaleOf,wrap} from './yard-motion.js';
 import {projects,inputs,paint,heights} from './projects.js';
-import {stories} from './stories.js';
+import {flowOf,stories} from './stories.js';
 import {itineraryCaptions,stops} from './itinerary.js';
 import {makeScene,wide} from './scene.js';
 const round=v=>Math.round(v*100)/100;
@@ -17,7 +17,7 @@ export function factory(host){
  types.innerHTML=inputs.map((name,i)=>`<button type="button" aria-label="${name}" title="${name}" data-mode="${i}">
   <svg viewBox="-20 -20 40 40" aria-hidden="true" fill="none" stroke-linecap="round"><use href="#yd-input-${i}"/></svg>
   <span>${['Message','Mic','Live chat'][i]}</span></button>`).join('');
- pick.innerHTML=projects.map(p=>`<option value="${p.id}">${stories[p.id].title}</option>`).join('');
+ pick.innerHTML=projects.map(p=>`<option value="${p.id}">${String(p.id+1).padStart(2,'0')} · ${stories[flowOf(p.id)].title}</option>`).join('');
  let run=order(0,0),mode=run.mode,story=itineraryCaptions(run,mode),end=run.release+4,activePart=-1;
  let visible=false,paused=true,dialogPaused=false,follow=true,clock=.76,storyTime=first,last=0,raf=0,step=-1;
  const viewer=()=>modal.open;
