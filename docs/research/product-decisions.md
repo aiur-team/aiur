@@ -23,6 +23,15 @@ tickets that carry it out.
 
 ## 2026-12-17
 
+### Give each implementation agent one starting point
+
+Use the [first supervised handoff](2026-12-15-aiur-v1-component-review/implementation/launch/PILOT.md)
+to make the build order, trial boundaries and evidence clear before activation.
+Every existing packet needs an explicit dependency decision. Try the smallest
+relevant alternative once at its owner. Keep later agents on the proven path
+until evidence changes. Use a concrete negative example to expose the likely
+misreading without expanding the scope of the [285 mapped issues](2026-12-15-aiur-v1-component-review/implementation/README.md).
+
 ### Compare packages before rebuilding a component
 
 For each proposed component compare factory implementations, individual
