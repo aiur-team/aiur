@@ -15,7 +15,7 @@
 | [Metered APIs and Gemini CLI](#metered-apis-and-gemini-cli) | Rate headers, request counts or paid spend controls | Throughput, daily requests and dollars have different units | Keep paid sponsorship separate and off. |
 | [Local models](#local-models) | Local model digest, token counters and host resource controls | A machine can still cost money or be unavailable | After the report-only pilot, test a donor-controlled local model with no paid fallback. |
 
-During the last 48 hours before reset, show the tightest limit and explain the 30% reserve in the same units as the provider. If no supported route can prove both the donor's constraints and the ticket's model, show the missing condition. Offer a reminder if the listener can observe the trigger safely. Otherwise offer manual inspection. Never switch the donor to a different plan or model.
+In the final 48 hours, show the tightest limit and explain the 30% reserve in provider units. If the donor constraints or model cannot be verified, name the missing condition. Offer a reminder only for an observable trigger. Otherwise offer manual inspection. Never switch the donor to a different plan or model.
 
 ## ChatGPT plan in a connected app
 
