@@ -1,5 +1,20 @@
 <!--@include: ../../../docs/research/2026-12-15-aiur-v1-component-review/ROADMAP.md-->
 
+## Start the pilot
+
+Share the [one-page agent handoff](https://github.com/aiur-team/aiur/blob/645c1423c847a45474dec9c48b78c1e5142116eb/V1.md) with the issue number and the person who needs the result. It includes a prompt, the full plan and the sequence from request to verification.
+
+From the reviewed checkout with Node 24, read the order and open a brief.
+
+```sh
+node docs/v1.mts pilot
+node docs/v1.mts 9061
+```
+
+Start with [one reservation](/components/group-runner#ticket-examples). Freeze the control and evidence rules in parallel. Test delivery and recovery next. [Follow the six-ticket example](https://github.com/aiur-team/aiur/blob/645c1423c847a45474dec9c48b78c1e5142116eb/docs/research/2026-12-15-aiur-v1-component-review/implementation/launch/PILOT.md).
+
+The plan does not assign work. The first supervised handoff still needs a provider that can prove what happened to the original worker after the caller disappeared.
+
 ## Audit totals
 
 <script setup>

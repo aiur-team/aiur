@@ -279,3 +279,18 @@ test('reuse comparison opens the cost of replacing a specific prototype', async 
   await expect(page.locator('main').getByText('Later removal', { exact: true })).toBeVisible()
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360)
 })
+
+test('agent handoff opens the reservation example without starting work', async ({page}) => {
+  await page.setViewportSize({width: 360, height: 780})
+  await page.goto('v1/roadmap#start-the-pilot')
+  const main = page.locator('main')
+  await expect(main.getByRole('link', {name: 'one-page agent handoff'})).toHaveAttribute('href', /\/V1\.md$/)
+  await main.getByRole('link', {name: 'one reservation'}).click()
+  await expect(page).toHaveURL(/components\/group-runner#ticket-examples$/)
+  const example = main.locator('details').filter({hasText: 'V1-01-A'})
+  await example.locator('summary').press('Enter')
+  await expect(example.getByText(/Keep deadline 500/)).toBeVisible()
+  await expect(example.getByRole('link', {name: 'Issue #9061'})).toHaveAttribute('href', /\/issues\/9061$/)
+  await expect(example.locator('code')).toHaveText('node docs/v1.mts 9061')
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360)
+})

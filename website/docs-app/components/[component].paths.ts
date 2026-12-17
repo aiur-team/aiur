@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { anchor, skillTree } from '../../../docs/research/2026-12-15-aiur-v1-component-review/implementation/integration/skill-tree.mts'
 import { assemble, research, reviewed, revision, source, type Audit } from '../scripts/audit'
+import { ticketExamples } from '../scripts/ticket-examples'
 import { change, loadOptions, range, routes as reuseRoutes } from '../../../docs/research/2026-12-17-reuse-options/reuse.mts'
 
 const options = new Map(loadOptions(resolve('../..')).map(r => [r.id, r]))
@@ -96,7 +97,7 @@ function render(entry: Audit['entries'][number], { rows }: Audit['directory']) {
 
 <div class="summary-wrap"><b>V1 proposal</b>${escape(s.goal)}</div>
 
-<nav class="profile-links" aria-label="Page shortcuts"><a href="#standalone-v1-proposal">How it works</a><a href="#proposed-skill">Skills</a><a href="#interfaces">Interfaces</a><a href="#using-it-today">Using it today</a><a href="#reuse-options">Reuse options</a></nav>
+<nav class="profile-links" aria-label="Page shortcuts"><a href="#standalone-v1-proposal">How it works</a><a href="#proposed-skill">Skills</a><a href="#interfaces">Interfaces</a><a href="#using-it-today">Using it today</a><a href="#reuse-options">Reuse options</a><a href="#ticket-examples">Ticket examples</a></nav>
 
 <InterfaceArt id="${s.id}" />
 
@@ -245,6 +246,8 @@ ${choice.removal ? '**Later removal** · Add ' + range(choice.removal.days) + ' 
 **Estimated days saved** · ${change(choice)} at the low and high estimates. ${escape(choice.basis)}
 
 These figures compare the first listed alternative with the same small task in-house. They cover less work than the full component audit. [Compare all alternatives and read the estimate definitions](/v1/roadmap#reuse-options).
+
+${ticketExamples(s.id, escape)}
 
 ## Factory comparisons
 
