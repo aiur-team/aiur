@@ -29,6 +29,16 @@ If a child is already running, reattach or wait. If the launch outcome is unknow
 
 The [offline recovery fixture](https://github.com/aiur-team/aiur/blob/e4c3eed0c617620db416140993c36746c3eb13cb/docs/research/2026-12-15-aiur-v1-component-review/audit/run-recovery.md) recovered three successful exit markers after caller loss. Only one attempt delivered the expected file. A real provider still needs to pass the same test.
 
+## Implementation languages
+
+Bash, TypeScript and Rust are all options in V1. Choose for the caller. A short Unix command can ship entirely in Bash. Prefer TypeScript for shared client behavior and Rust for native guarantees or measured hot paths. Keep a working native tool or skill when it covers the whole operation.
+
+For a local example, inspecting the same detached tmux pane took a median 8.78 ms with Bash, 8.36 ms with Rust and 55.08 ms with fresh Node. An existing Node process took 5.56 ms. These timings cover a single read and verification on Linux. They do not predict time to finish a ticket.
+
+[Session Launcher](/components/session-launcher#reuse-options) and the [TUI](/components/tui#reuse-options) are candidates for standalone Bash commands. Keep an ordinary Aiur package with declared tool requirements. Check installation, failures and recovery on each supported host. A successful exit alone can hide a missing target.
+
+[Experiment and failure cases](https://github.com/aiur-team/aiur/blob/93dae3b2cf22ade82481598cf69859728eea42d1/docs/research/2026-12-15-aiur-v1-component-review/studies/shell/selection.md) · [Filter all 78 proposals](/v1/roadmap#reuse-options)
+
 ## Interfaces
 
 Each component ships through its own independently installable Aiur package. Keep both the direct and reuse paths open for [individual review](/v1/roadmap#reuse-options). Both preserve the same features, inputs, results, errors, defaults, permissions and recovery behavior.

@@ -5,6 +5,8 @@ import { data } from './reuse.data'
 
 const query = ref('')
 const route = ref('')
+const role = ref('')
+const roles = new Map(data.map(r => [r.role, r.label]))
 const order = ref('id')
 const routes = new Map(data.map(r => [r.route, r.meaning]))
 const routeNames = [...routes.keys()].sort()
@@ -12,7 +14,8 @@ const matches = computed(() => {
   const terms = query.value.trim().toLowerCase().split(/\s+/)
   const items = data.filter(r => {
     if (route.value && route.value !== r.route) return false
-    const text = [r.id, r.name, r.factory, ...r.tools].join(' ').toLowerCase()
+    if (role.value && role.value !== r.role) return false
+    const text = [r.id, r.name, r.factory, r.primary, r.role === 'None' ? '' : r.label, ...r.tools].join(' ').toLowerCase()
     return terms.every(t => text.includes(t))
   })
   if (order.value === 'reuse') items.sort((a, b) => a.high - b.high)
@@ -33,6 +36,12 @@ const matches = computed(() => {
           <option v-for="key in routeNames" :key="key" :value="key">{{ key }}</option>
         </select>
       </label>
+      <label>Bash scope
+        <select v-model="role">
+          <option value="">All components</option>
+          <option v-for="[key, label] in roles" :key="key" :value="key">{{ label }}</option>
+        </select>
+      </label>
       <label>Order by
         <select v-model="order">
           <option value="id">Component ID</option>
@@ -43,14 +52,14 @@ const matches = computed(() => {
     </div>
     <div class="count">
       <span role="status">{{ matches.length }} of {{ data.length }} components</span>
-      <button type="button" @click="query = ''; route = ''; order = 'id'">Reset comparison</button>
+      <button type="button" @click="query = ''; route = ''; role = ''; order = 'id'">Reset comparison</button>
     </div>
     <p v-if="route">{{ routes.get(route) }}</p>
-    <p v-if="!matches.length">No match. Try a shorter name or clear the approach.</p>
+    <p v-if="!matches.length">No match. Try a shorter name or reset the filters.</p>
     <ul v-else class="choices">
       <li v-for="r of matches" :key="r.id">
         <div>
-          <span class="code">{{ r.id }} · {{ r.route }}</span>
+          <span class="code">{{ r.id }} · {{ r.route }} · {{ r.implementation }}</span>
           <a :href="withBase('/components/' + r.slug + '#reuse-options')">{{ r.name }}</a>
           <small>{{ r.tools.join(' · ') }}</small>
           <small>{{ r.factory.split(' · ')[0] }}</small>
@@ -70,7 +79,7 @@ const matches = computed(() => {
 
 <style scoped>
 .reuse { margin: 1.5rem 0; font-size: 15px; }
-.controls { display: grid; grid-template-columns: 1.25fr 1fr 1.1fr; gap: .8rem; }
+.controls { display: grid; grid-template-columns: 1fr 1fr; gap: .8rem; }
 label, small, dt, .code { color: var(--vp-c-text-2); font-size: 13px; }
 label { min-width: 0; }
 input, select {
@@ -93,7 +102,6 @@ dl { display: grid; grid-template-columns: 1fr 1fr 1.3fr; gap: .4rem; }
 dl, dd { margin: 0; }
 dd { font-size: 14px; white-space: nowrap; }
 @media (max-width: 640px) {
-  .controls { grid-template-columns: 1fr 1fr; }
-  label:first-child { grid-column: 1 / -1; }
+  .controls { grid-template-columns: 1fr; }
 }
 </style>

@@ -3,7 +3,7 @@ import { resolve } from 'node:path'
 import { anchor, skillTree } from '../../../docs/research/2026-12-15-aiur-v1-component-review/implementation/integration/skill-tree.mts'
 import { assemble, research, reviewed, revision, source, type Audit } from '../scripts/audit'
 import { ticketExamples } from '../scripts/ticket-examples'
-import { change, loadOptions, range, routes as reuseRoutes } from '../../../docs/research/2026-12-17-reuse-options/reuse.mts'
+import { change, loadOptions, range, describeLanguage, routes as reuseRoutes } from '../../../docs/research/2026-12-17-reuse-options/reuse.mts'
 
 const options = new Map(loadOptions(resolve('../..')).map(r => [r.id, r]))
 const tick = String.fromCharCode(96)
@@ -68,6 +68,7 @@ function render(entry: Audit['entries'][number], { rows }: Audit['directory']) {
   const { story, host, level, language, contract, peers, ports, entries } = entry.profile
   const escape = (value: string) => value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
   const choice = options.get(s.id)!
+  const implementation = choice.language
   const link = (item: { name: string, url: string }) =>
     '<a href="' + escape(item.url).replaceAll('"', '&quot;') + '">' + escape(item.name) + '</a>'
   const attr = (values: string[]) => escape(JSON.stringify(values)).replaceAll("'", '&#39;')
@@ -152,7 +153,7 @@ ${operations.length ? '### Proposed operations\n\n' + operations.map(({ id, bind
   ).join('\n\n') : ''}
 
 ::: details Proposed contract
-${language}
+Original filing · ${language}
 
 <div class="profile-contract">${escape(contract)}</div>
 :::
@@ -228,6 +229,12 @@ ${/\baiur (?!team)/i.test(f.usage) ? 'Check your installed help first. Some chec
 ## Reuse options
 
 **Open for review** · Both paths keep the [Aiur package wrapper](/v1/architecture#interfaces) for ${code(t.component)} and its product interfaces.
+
+**${describeLanguage(implementation)}** · ${escape(implementation.why)}
+
+**Dependency impact** · ${escape(implementation.deps)}
+
+${implementation.test ? '**Shell check** · ' + escape(implementation.test) + ' [Language evidence](/v1/architecture#implementation-languages)' : ''}
 
 **Direct · ${range(choice.direct)} days** · ${escape(choice.inHouse)}
 

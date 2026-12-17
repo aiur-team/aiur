@@ -71,7 +71,7 @@ test('each public record has one static page, card, matrix row and search entry'
     }
     const review = html.split('id="reuse-options"')[1]?.split('<h2')[0] ?? ''
     for (const expected of ['Open for review', 'Aiur package wrapper', '<code>' + ticket.component + '</code>',
-      'Direct · ', 'Reuse · ', 'Candidate terms', 'Also considered', 'Research suggestion · ']) {
+      'Dependency impact', 'Direct · ', 'Reuse · ', 'Candidate terms', 'Also considered', 'Research suggestion · ']) {
       expect(review.includes(expected), path + ' missing ' + expected).toBe(true)
     }
     for (const op of ticket.operations ?? []) {
@@ -267,6 +267,22 @@ test('reuse comparison opens the cost of replacing a specific prototype', async 
   const comparisons = page.getByRole('region', { name: 'Compare reuse options' })
   const rows = comparisons.getByRole('listitem')
   await expect(rows).toHaveCount(directory.rows.length)
+  const role = comparisons.getByLabel('Bash scope')
+  await role.selectOption('Primary')
+  await expect(rows).toHaveCount(2)
+  await expect(rows.first()).toContainText('TUI')
+  await expect(rows.last()).toContainText('Session Launcher')
+  await role.selectOption('Operation')
+  await expect(rows).toHaveCount(10)
+  await role.selectOption('Existing')
+  await expect(rows).toHaveCount(1)
+  await expect(rows.first()).toContainText('Experiment Statistics')
+  await role.selectOption('None')
+  await expect(rows).toHaveCount(65)
+  await comparisons.getByRole('button', { name: 'Reset comparison' }).click()
+  await comparisons.getByRole('searchbox').fill('bash')
+  await expect(rows).toHaveCount(13)
+  await comparisons.getByRole('searchbox').clear()
   await comparisons.getByLabel('First approach').selectOption('Bridge')
   await expect(rows).toHaveCount(8)
   await comparisons.getByLabel('Order by').selectOption('reuse')
