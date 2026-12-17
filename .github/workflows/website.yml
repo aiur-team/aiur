@@ -13,6 +13,8 @@ on:
     paths:
       - "website/**"
       - "docs/research/2026-12-15-aiur-v1-component-review/**"
+      - "docs/research/2026-12-17-reuse-options/**"
+      - "docs/research/2026-12-17-volunteer-agents/GUIDE.md"
       - ".claude/skills/aiur-about/**"
       - ".claude/skills/aiur-improve/**"
       - ".claude/skills/aiur-init/**"
@@ -34,6 +36,8 @@ on:
     paths:
       - "website/**"
       - "docs/research/2026-12-15-aiur-v1-component-review/**"
+      - "docs/research/2026-12-17-reuse-options/**"
+      - "docs/research/2026-12-17-volunteer-agents/GUIDE.md"
       - ".claude/skills/aiur-about/**"
       - ".claude/skills/aiur-improve/**"
       - ".claude/skills/aiur-init/**"
@@ -121,7 +125,9 @@ jobs:
         run: python3 scripts/test-cli-reference.py && python3 ../../scripts/test-reference-carry.py && bun run build
       - name: Check implementation matrix
         working-directory: .
-        run: bun website/docs-app/scripts/audit-report.mts
+        run: |
+          bun website/docs-app/scripts/audit-report.mts
+          bun docs/research/2026-12-17-reuse-options/report.mts --test
       - name: Check V1 planning scope and evidence rules
         working-directory: .
         run: |

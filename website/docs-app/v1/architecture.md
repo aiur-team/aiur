@@ -4,6 +4,8 @@
 
 Use the [quick start](/guide/quick-start) for today's product. The [implementation matrix](/components/matrix) lists the evidence behind each proposed change.
 
+Read the [volunteer agent proposal](#volunteer-agents) for public contributions or [compare reusable tools](/v1/roadmap#reuse-options) before planning a new package.
+
 ## Try a current operation
 
 A checkout of Aiur contains a GitHub reader that works outside the daemon. With GitHub CLI already authenticated, run this from the checkout and substitute a public repository and issue number.
@@ -159,3 +161,9 @@ The [graph](/components/graph?focus=BO-11) shows shared skill routes separately 
 For a broken build, start with [CI evidence](/apis/ci-failure-evidence). Search for existing repair work. If a claim is needed, acquire it once. Run a focused reproduction, prepare the patch and run independent checks in parallel. Verify the PR head against [review policy](/reference/merge-policy), then observe its merge.
 
 An optional Executor handles exceptions within delegated limits. Resume a stalled change from the last verified effect. Preserve the direct path if coordinating takes longer. Compare [design tradeoffs](/v1/decisions), [build priorities](/v1/roadmap) and the [unrun trial](/v1/benchmark).
+
+<!--@include: ../../../docs/research/2026-12-17-volunteer-agents/GUIDE.md-->
+
+[Quota Monitor](/components/group-quota) · [Spend Limits](/components/spend-limits) · [Review Policy](/components/review-policy)
+
+[Component spec](https://github.com/aiur-team/aiur/blob/95793784eadb8233597e20b2e94ab14f1d004528/docs/spec/volunteer-agents.md) · [Provider limits, tools and experiments](https://github.com/aiur-team/aiur/tree/95793784eadb8233597e20b2e94ab14f1d004528/docs/research/2026-12-17-volunteer-agents)
