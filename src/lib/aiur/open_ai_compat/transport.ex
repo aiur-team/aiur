@@ -19,6 +19,20 @@ defmodule Aiur.OpenAICompat.Transport do
     attempt(config, messages, tools, cap(config), :initial)
   end
 
+  @doc "One request with an exact output cap, no tools and no retry, for a caller that fences spend itself."
+  @spec complete_once(map(), [map()], pos_integer()) :: {:ok, map()} | {:error, term()}
+  def complete_once(config, messages, cap) when is_integer(cap) and cap > 0 do
+    request = config |> build_request(messages, [], cap) |> OpenRouterTrace.attach(config)
+
+    with {{:ok, response}, _in_flight} <- request(config, request),
+         :ok <- status(response) do
+      decode(config, response)
+    else
+      {{:error, _reason} = error, _in_flight} -> error
+      {:error, _reason} = error -> error
+    end
+  end
+
   defp cap(config), do: OutputTokens.resolve(Map.get(config, :max_output_tokens))
 
   defp attempt(config, messages, tools, cap, stage) do
@@ -95,10 +109,9 @@ defmodule Aiur.OpenAICompat.Transport do
             %{
               "model" => config.model,
               "messages" => messages,
-              "tools" => tools,
-              "tool_choice" => "auto",
               "max_tokens" => cap
-            },
+            }
+            |> put_tools(tools),
             config
           ),
           config
@@ -114,6 +127,10 @@ defmodule Aiur.OpenAICompat.Transport do
       json: %{"model" => config.model, "input" => messages, "tools" => tools, "max_output_tokens" => cap}
     }
   end
+
+  # Providers reject `tool_choice` without tools, so a toolless request sends neither.
+  defp put_tools(json, []), do: json
+  defp put_tools(json, tools), do: Map.merge(json, %{"tools" => tools, "tool_choice" => "auto"})
 
   # `backend_configs.openrouter.provider` is a settings block for the OpenRouter
   # *transport*: which upstreams it may use, which to avoid, how to sort them.

@@ -68,6 +68,7 @@ defmodule AiurWeb.Routes.Api do
         match(:*, "/api/v1/:issue_identifier/claude-hook", AiurWeb.ObservabilityApiController, :method_not_allowed)
         post("/api/v1/operator/notify", AiurWeb.OperatorNotifyApiController, :create)
         post("/api/v1/agent-conversations/held", AiurWeb.HeldAgentConversationsApiController, :create)
+        post("/api/v1/answer-turns/threads/:thread_ref/turns", AiurWeb.AnswerTurnsApiController, :create)
         post("/api/v1/agent-conversations/:conversation_id/release", AiurWeb.HeldAgentConversationsApiController, :release)
         post("/api/v1/agent-conversations", AiurWeb.AgentConversationsApiController, :create)
         match(:*, "/api/v1/agent-conversations", AiurWeb.AgentConversationsApiController, :method_not_allowed)
@@ -87,6 +88,9 @@ defmodule AiurWeb.Routes.Api do
         pipe_through(:client_token_read)
 
         get("/api/v1/agent-conversations/:conversation_id", AiurWeb.HeldAgentConversationsApiController, :show)
+        get("/api/v1/answer-turns", AiurWeb.AnswerTurnsApiController, :show)
+        get("/api/v1/answer-turns/threads/:thread_ref", AiurWeb.AnswerTurnsApiController, :thread)
+        get("/api/v1/answer-turns/reservations/:reservation_id", AiurWeb.AnswerTurnsApiController, :reservation)
         get("/api/v1/models", AiurWeb.ModelsApiController, :index)
         match(:*, "/api/v1/models", AiurWeb.ModelsApiController, :method_not_allowed)
         get("/api/v1/events", AiurWeb.EventsController, :index)

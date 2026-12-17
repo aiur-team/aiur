@@ -105,6 +105,7 @@
   "owns": {
     "config": [
       "agent_triggers",
+      "answer_turn_route",
       "approved_work",
       "ci_cancel_guard_threshold",
       "held_conversation_ttl_seconds",
@@ -148,6 +149,7 @@
   ],
   "config": [
     "agent_triggers",
+    "answer_turn_route",
     "approved_work",
     "ci_cancel_guard_threshold",
     "held_conversation_ttl_seconds",

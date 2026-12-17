@@ -121,6 +121,9 @@ defmodule Aiur.Config.Schema do
     # @config-reference config-configuration-00 held_conversation_ttl_seconds
     # @config-detail held_conversation_ttl_seconds | integer | 3600 | Seconds a private conversation can stay held before release expires. |
     field(:held_conversation_ttl_seconds, :integer, default: 3600)
+    # @config-reference config-configuration-00 answer_turn_route
+    # @config-detail answer_turn_route | string | none | OpenAI-compatible `<backend>:<model>` route that answers private answer turns; unset disables them. |
+    field(:answer_turn_route, :string)
     # @config-reference config-optimizer optimizer
     # @config-detail optimizer | object | built-in defaults | Schedules a read-only optimization analysis. |
     embeds_one(:optimizer, Optimizer, on_replace: :update, defaults_to_struct: true)
@@ -261,7 +264,8 @@ defmodule Aiur.Config.Schema do
         :turn_wall_time_cap_minutes,
         :stale_draft_nudge_minutes,
         :ci_cancel_guard_threshold,
-        :held_conversation_ttl_seconds
+        :held_conversation_ttl_seconds,
+        :answer_turn_route
       ],
       empty_values: []
     )

@@ -42,6 +42,7 @@
     "Aiur.Codex.UserInputAnswers",
     "Aiur.CodexProber",
     "Aiur.CodingAgent",
+    "Aiur.CodingAgent.AnswerTurnProvider",
     "Aiur.CodingAgent.Backend",
     "Aiur.CodingAgent.Backend.ToolInvocation",
     "Aiur.CodingAgent.CapacityGate",

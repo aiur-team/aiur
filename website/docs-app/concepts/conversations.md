@@ -318,6 +318,80 @@ A hold expires after
 (default 3,600 seconds). Release and message calls for an expired hold return
 410. The expired backing issue stays unqueued.
 
+### Private answer turns
+
+An answer turn answers one host question with no backing issue, no ticket worker,
+and no tools. The model cannot file issues or start work. Aiur keeps the thread
+in project-local daemon state and never writes it to the tracker.
+
+Set [`answer_turn_route`](/reference/configuration-daemon#top-level) to an
+OpenAI-compatible `<backend>:<model>` route, such as `openrouter:deepseek/deepseek-v4-flash`.
+The backend uses its normal agent credentials. The model needs a built-in price-table rate.
+
+**Discover first.** `GET /api/v1/answer-turns` returns `contract: "aiur.answer_turn"`,
+`contract_version`, `available`, and the limits. Use answer turns only when the
+response is 200 with that contract and `available: true`. Older daemons return
+an error for this path, so a host must refuse rather than fall back.
+
+The first release with answer turns is the release after 0.0.9. Check the
+discovery response rather than the version number.
+
+**Ask.** `POST /api/v1/answer-turns/threads/<thread_ref>/turns` with a write
+client token and the same headers as the held start:
+
+```json
+{"request_id":"req-1","message_id":"msg-1","sent_at":"2026-12-17T10:00:00Z",
+ "text":"What is a sprite?",
+ "budget":{"reservation_id":"res-1","amount":"0.05","currency":"USD"}}
+```
+
+`thread_ref`, `request_id`, `message_id`, and `reservation_id` are opaque IDs of
+1–128 letters, digits, or `._:-`. `text` is 1–32,000 bytes. Aiur keeps the
+message ID, `sent_at`, and text verbatim and returns them with the reply.
+
+The call waits up to `deadline_ms` (60 seconds). It returns 200 with
+`status: "answered"` or `"failed"`, or 202 with `status: "pending"`. Read
+`thread_url` for the result. A turn that waits longer than the provider timeout
+(300 seconds) fails with `provider_timeout`.
+
+`reply.text` holds the answer. When the model proposes work, `reply.proposal` holds
+a JSON object for the host to show for review. Aiur never acts on it.
+
+**Budget fence.** Each turn needs its own reservation. Before the provider call,
+Aiur prices the prompt at the model's highest current input rate. It then limits
+output tokens so the worst case fits `amount`.
+
+A missing budget returns 402 `budget_required`. A budget that cannot fit 64 output
+tokens returns 402 `budget_exhausted`. Both happen before any provider work.
+
+The reservation settles once when the turn ends. `GET` the turn's
+`reservation.receipt_url` for `state`, `cap_amount`, `worst_case_amount`, and
+`spent_amount`. `coverage` is `provider_reported` when the provider returned
+token counts. It is `worst_case` for a failed turn or missing counts.
+
+**Retries and scope.** Retry with the same `request_id` and the same body to get
+the same turn with one provider call, also while it is pending. The client token
+name is the scope: use the same token for reads.
+
+These responses refuse a turn:
+
+| Response | Cause |
+| --- | --- |
+| 409 `request_conflict` | The `request_id` was used with a different body. |
+| 409 `reservation_used` | The `reservation_id` already funds another turn. Send a new one. |
+| 409 `turn_in_progress` | Another turn in the thread is pending. Thread order is kept. |
+| 404 `not_found` | The thread or reservation belongs to another client token. |
+| 503 `answer_turn_route_unset` | No route is configured. Other 503 codes name the route problem. |
+
+`GET /api/v1/answer-turns/threads/<thread_ref>` returns every turn in order after
+a reconnect. A turn still pending after a daemon restart becomes `failed` with
+`interrupted` and settles at its worst case. Answered turns go back to the model as
+history, up to the last 20.
+
+To verify a release, run `scripts/check-answer-turn-integration.mts` against a
+disposable host token and repository. It checks that turns and retries leave the
+issue list and the work-dispatch journal unchanged and free of chat text.
+
 ## Scheduled and event-driven agent conversations
 
 Set `agent_triggers` at the root of the [workflow config](/reference/configuration-daemon#top-level).

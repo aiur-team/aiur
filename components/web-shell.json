@@ -14,6 +14,8 @@
     "src/lib/aiur/ticket_detail/**",
     "src/lib/aiur_web/agent_conversation_settings.ex",
     "src/lib/aiur_web/agent_conversations.ex",
+    "src/lib/aiur_web/answer_turns.ex",
+    "src/lib/aiur_web/answer_turns/**",
     "src/lib/aiur_web/api/memory_issue_controller.ex",
     "src/lib/aiur_web/command_dismissal.ex",
     "src/lib/aiur_web/commands_scope_auth.ex",
@@ -54,6 +56,7 @@
     "src/lib/aiur_web/voice_converse/**",
     "src/lib/aiur_web/voice_converse_channel.ex",
     "src/lib/aiur_web/voice_socket.ex",
+    "src/priv/answer_turns/**",
     "src/priv/ticket_detail/**"
   ],
   "facades": [
@@ -64,6 +67,7 @@
     "config",
     "event-bus",
     "gateway-registry",
+    "harness-adapters",
     "identity",
     "kernel",
     "listener-modes",
