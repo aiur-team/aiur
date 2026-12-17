@@ -4,13 +4,9 @@ Setup lives in [`src/README.md`](src/README.md). Product decisions live in [`doc
 
 Engineering norms live in [`CONTRIBUTING.md`](CONTRIBUTING.md). New features use
 Rust or TypeScript. See the [language cutoff](CONTRIBUTING.md#language-cutoff).
+For V1 proposals start at [V1.md](V1.md) and read your reviewed brief with `node docs/v1.mts 9061` using your issue number.
 
 ## Orientation
-
-For the proposed V1 rewrite, start at [V1.md](V1.md). From the repository
-root, run `node docs/v1.mts 9061` with your issue number for the reviewed
-scope, prerequisites, dependency decision and examples. This is a read-only
-plan. An old ticket file alone can omit later acceptance checks.
 
 Operating aiur? Load the `aiur-run` skill first. (Ticket workers load `aiur-agent`.)
 

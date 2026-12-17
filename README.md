@@ -1,8 +1,8 @@
 # AIUR
 
-[V1 implementation plan](V1.md) · [First supervised handoff](docs/research/2026-12-15-aiur-v1-component-review/implementation/launch/PILOT.md)
-
 Oversee a fleet of coding agents that coordinate via events.
+
+[V1 implementation plan and agent handoff](https://github.com/aiur-team/aiur/blob/645c1423c847a45474dec9c48b78c1e5142116eb/V1.md) covers proposed work. The installation instructions below are for the released CLI.
 
 ## Install
 
