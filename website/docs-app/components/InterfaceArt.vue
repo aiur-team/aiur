@@ -51,16 +51,16 @@ const wave = [5, 9, 6, 23, 38, 12, 23, 16, 34, 20, 10, 8, 6, 12, 26, 35, 14, 28,
 
       <div v-if="id === 'BO-15'" class="pair">
         <div class="bubble">
-          <small>Agent · Request</small>
-          <b>Which checkout layout should I ship?</b>
+          <small>Agent · Optional Request</small>
+          <b>Roomy shipped. Prefer compact?</b>
           <div class="layouts" aria-hidden="true">
             <span></span><span></span>
           </div>
         </div>
         <div class="bubble chosen">
-          <small>User · Command</small>
+          <small>User · Later Command</small>
           <b>Use the compact layout.</b>
-          <span class="stamp"><span v-html="glyph('check-badge', 16)"></span>Recorded once</span>
+          <span class="stamp"><span v-html="glyph('check-badge', 16)"></span>One linked correction</span>
         </div>
       </div>
 

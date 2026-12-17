@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { anchor, skillTree } from '../../../docs/research/2026-12-15-aiur-v1-component-review/implementation/integration/skill-tree.mts'
 import { assemble, research, reviewed, revision, source, type Audit } from '../scripts/audit'
@@ -26,7 +27,11 @@ const guides: Record<string, string> = {
   'BO-76': '/guide/stream-deck', 'BO-78': '/concepts/executor'
 }
 
-const skillSource = 'https://github.com/aiur-team/aiur/blob/8f559419fb8753ba79b6d0b5d38099119b33e909/docs/research/2026-12-15-aiur-v1-component-review'
+const skillSource = 'https://github.com/aiur-team/aiur/blob/f1fa5daaa8493ca2b5e5dc1344c48a6aa0e1a023/docs/research/2026-12-15-aiur-v1-component-review'
+// Publish only the reviewed settings example and table from the workspace study.
+const retentionStudy = readFileSync(resolve('../..', research, 'implementation/integration/RETENTION.md'), 'utf8')
+const retention = retentionStudy.match(/### Proposed settings\n([\s\S]*?)\nReject malformed/)
+if (!retention || !retention[1].includes('trash_bytes') || /[<>]/.test(retention[1])) throw Error('Review the retention excerpt')
 const skills = new Map(skillTree(resolve('../..', research)).leaves.map(leaf => [leaf.id, leaf]))
 function skillSection(id: string, rows: Audit['directory']['rows']) {
   const leaf = skills.get(id)!
@@ -59,7 +64,7 @@ function render(entry: Audit['entries'][number], { rows }: Audit['directory']) {
   const evidence = f.evidence.map(ref => '- [' + code(ref) + '](' + source + ref + ')').join('\n')
   const pill = (label: string, value: string) =>
     '<span class="audit-tag" data-state="' + value + '">' + label + ' <b>' + value + '</b></span>'
-  const { story, level, language, contract, peers, ports, entries } = entry.profile
+  const { story, host, level, language, contract, peers, ports, entries } = entry.profile
   const escape = (value: string) => value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
   const choice = options.get(s.id)!
   const link = (item: { name: string, url: string }) =>
@@ -98,6 +103,8 @@ function render(entry: Audit['entries'][number], { rows }: Audit['directory']) {
 ## Standalone V1 proposal
 
 ${story.detail}
+
+${s.id==='BO-15' ? '[When to wait and how to set preferences](/v1/architecture#when-to-wait) · [Evidence and tests](' + skillSource + '/implementation/integration/REQUEST.md)' : ''}
 
 ${example}
 
@@ -158,6 +165,27 @@ ${line('Proposed options', tokens(settings.options) || 'No persistent settings p
 ${settings.example} [Configuration defaults](/v1/architecture#configuration)
 
 **Data ownership** · ${story.data}
+
+${s.id === 'BO-26' ? `### Workspace retention
+
+**V1 proposal** · Workspace Manager checks ended attempts, picks up missed closures on startup and can run on a schedule or under disk pressure. A standalone caller can request one report without installing a timer.
+
+1. Report eligible moves, early purges, protected paths and reasons. Automatic cleanup requires an explicit choice for this project and host.
+2. Confirm the attempt ended, the checkout still belongs to it and the result is safe elsewhere. Preserve live, borrowed, dirty, reopened or uncertain workspaces. A clean Git status can hide ignored renders and unpublished commits.
+3. Recheck before each change. Stage recoverable work first. Allow rescue during the grace period and confirm actual free space after a purge.
+
+${retention[1].trim()}
+
+[What V0 does today](/concepts/workspaces#find-missed-workspaces) · [Process, evidence and recovery tests](https://github.com/aiur-team/aiur/blob/8615702ef6990535376655d2cb16dca3589f6565/docs/research/2026-12-15-aiur-v1-component-review/implementation/integration/RETENTION.md)
+` : ''}
+
+### Project guidance
+
+**${host.label}** · ${escape(host.preference)}
+
+${escape(host.boundary)}
+
+[How to steer one project](/v1/project-guidance) · [Test this boundary](https://github.com/aiur-team/aiur/blob/1874b92167736753919f2ee59cd5448d792f4101/docs/research/2026-12-15-aiur-v1-component-review/implementation/integration/steering/README.md#${s.id.toLowerCase()})
 
 ### Analytics
 
