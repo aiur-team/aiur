@@ -23,6 +23,15 @@ tickets that carry it out.
 
 ## 2026-12-17
 
+### Compare packages before rebuilding a component
+
+For each proposed component compare factory implementations, individual
+packages and the smallest in-house path. A temporary wrapper is an option
+when it ships an independently useful result sooner. Include integration,
+replacement costs and a test for when to keep or remove the dependency.
+See [the reuse study](2026-12-17-reuse-options/README.md). This comparison
+does not authorize a runtime rewrite or changes to the 285 parked issues.
+
 ### Explore voluntary contributions from personal agents
 
 Research a one-prompt way to offer unused capacity near reset to a chosen
