@@ -16,6 +16,8 @@ Start with [one reservation](/components/group-runner#ticket-examples). Keep the
 
 [Read the pilot and creator review test](https://github.com/aiur-team/aiur/blob/93dae3b2cf22ade82481598cf69859728eea42d1/docs/research/2026-12-15-aiur-v1-component-review/implementation/launch/PILOT.md#first-product-test).
 
+Choose [one provider route](/v1/providers) per caller. The [Claude App Server](/v1/aiur-claude) is an existing standalone companion. Its proposed move into the monorepo and the [Neon follow-up](https://github.com/aiur-team/aiur/issues/9354) are outside the original 285 tickets. Neither blocks the first reservation.
+
 The plan does not assign work. The first supervised handoff still needs a provider that can prove what happened to the original worker after the caller disappeared.
 
 ## Audit totals

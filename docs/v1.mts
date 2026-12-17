@@ -7,6 +7,7 @@ import {reviewed} from './research/2026-12-15-aiur-v1-component-review/implement
 import {byTicket, repo} from './research/2026-12-15-aiur-v1-component-review/implementation/integration/model.mts'
 import {loadExamples, ranges, validate} from './research/2026-12-15-aiur-v1-component-review/implementation/launch/examples.mts'
 import {loadOptions, location, range, describeLanguage} from './research/2026-12-17-reuse-options/reuse.mts'
+import {providerNotes, providerTerms} from './research/2026-12-15-aiur-v1-component-review/implementation/launch/provider-owners.mts'
 
 const dir='docs/research/2026-12-15-aiur-v1-component-review/implementation'
 const {examples}=loadExamples(root)
@@ -31,11 +32,16 @@ const route=(component:string)=>{
   return {row,option,source,audit,link}
 }
 
+function providerGuide(id:string) {
+  const note=providerNotes[id]
+  return note ? 'Provider boundary · '+note+' See '+dir+'/launch/PROVIDERS.md' : ''
+}
+
 function compare(component:string) {
   const {option,link}=route(component)
   const [candidate,other]=option.tools
   const lang=option.language
-  return [decision,describeLanguage(lang)+' · '+lang.why, 'Dependencies · '+lang.deps,
+  return [decision,providerGuide(component),describeLanguage(lang)+' · '+lang.why, 'Dependencies · '+lang.deps,
     ...(lang.test?['Shell check · '+lang.test]:[]),
     'Direct · '+range(option.direct)+' days · '+option.inHouse,
     'Reuse · '+range(option.reuse)+' days · '+candidate.name+' · '+candidate.fit,
@@ -43,7 +49,7 @@ function compare(component:string) {
     'First-use estimates · '+option.confidence+' confidence. '+option.basis,
     'Same contract · '+option.retain,
     'Decision test · '+option.exit,
-    'Comparison and terms · '+link].join('\n')
+    'Comparison and terms · '+link].filter(Boolean).join('\n')
 }
 
 function supplements(body:string) {
@@ -99,6 +105,7 @@ function brief(t:Ticket) {
     intro+'\n'+t.gates.join(' ')+'\nAfter · '+needs(t),
     section('Outcome')+'\n'+scope+'\n'+test,
     rehearsal(t),
+    providerGuide(component),
     '## Smallest path · '+component+' · '+source.level+'/5 · '+describeLanguage(lang),
     lang.why+' '+lang.deps,
     lang.test?'Shell check · '+lang.test+' Keep filed paths until a scope change is approved.':'',
@@ -121,6 +128,10 @@ function brief(t:Ticket) {
 }
 
 function describe(key:string) {
+  if(key==='providers' || key==='aiur-claude'){
+    const path=key==='providers'?'PROVIDERS.md':'AIUR-CLAUDE.md'
+    return intro+'\n\n'+readFileSync(join(root,'launch',path),'utf8').trim()
+  }
   if(key==='pilot'){
     return ['Suggested order · '+intro, support, decision,
       'Keep the direct control and verifier inside Runner. Each After line shows hard prerequisites.',
@@ -139,7 +150,7 @@ function describe(key:string) {
   }
   const t=index.get(key) ?? all.find(t=>String(t.tracker)===key.replace(/^#/,''))
   if(t)return brief(t)
-  throw new Error('Expected pilot, BO-01, V1-01-A, an issue number such as 9061, or --check.')
+  throw new Error('Expected pilot, providers, aiur-claude, BO-01, V1-01-A, an issue number such as 9061, or --check.')
 }
 
 function check() {
@@ -157,10 +168,17 @@ function check() {
       last=at
     }
   }
+  for(const id of [...Object.keys(providerTerms),...Object.keys(providerNotes)]){
+    assert(providerNotes[id] && examples.some(row=>row.id===id),id+' provider owner')
+    assert(describe(id).includes(providerNotes[id]))
+  }
+  assert.match(describe('providers'),/openrouter:google\/gemini-4-neon/)
+  assert.match(describe('aiur-claude'),/packages\/aiur-claude/)
   let longest=0
   for (const t of all) {
     const text=describe(t.id)
     assert.equal(text,describe(String(t.tracker)))
+    if(providerNotes[t.component])assert(text.includes(providerNotes[t.component]), t.id+' provider boundary')
     const lang=route(t.component).option.language
     for(const line of [lang.deps,lang.why,lang.test ?? decision])assert(text.includes(line),t.id+' language')
     assert(text.includes(decision) && text.includes('node docs/v1.mts '+t.component) && text.includes(support))

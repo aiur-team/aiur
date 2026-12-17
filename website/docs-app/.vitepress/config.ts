@@ -5,6 +5,7 @@ import { writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { assemble, source } from '../scripts/audit'
 import { products } from './products'
+import { providerNotes, providerTerms } from '../../../docs/research/2026-12-15-aiur-v1-component-review/implementation/launch/provider-owners.mts'
 
 const [aiur, archon, khala] = products
 
@@ -20,6 +21,8 @@ function librarySearch(file: string) {
       { titles: [row.name], text: [row.id, row.category, row.goal, row.value, row.skill, profile.story.detail, ticket.why,
           ...capabilities.flatMap(c => [c.name, c.id, c.long]), settings.example,
           ...(ticket.operations ?? []).flatMap(op => [op.id, op.bindings.cli, op.grant])].join(' ') },
+      ...(providerNotes[row.id] ? [{ titles: [row.name, 'Provider boundary'], anchor: 'provider-boundary',
+        text: [providerTerms[row.id], providerNotes[row.id]].join(' ') }] : []),
       { titles: [row.name, 'Interfaces'], anchor: 'interfaces', text: [profile.story.dashboard,
         ...profile.ports.map(p => [p.cli, p.entry].join(' '))].join(' ') },
       { titles: [row.name, 'Configuration and data'], anchor: 'configuration-and-data',
@@ -46,6 +49,8 @@ const handbook = [
       { text: 'Overview', link: '/' },
       { text: 'Getting started', link: '/v1/quick-start' },
       { text: 'Architecture', link: '/v1/architecture' },
+      { text: 'Providers and agent access', link: '/v1/providers' },
+      { text: 'Claude App Server', link: '/v1/aiur-claude' },
       { text: 'Project guidance', link: '/v1/project-guidance' },
       { text: 'Design decisions', link: '/v1/decisions' },
       { text: 'Build order and estimates', link: '/v1/roadmap' },

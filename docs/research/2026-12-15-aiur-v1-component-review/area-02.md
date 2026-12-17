@@ -13,6 +13,8 @@ These are draft boundaries. Evidence describes the cited revision. The checks ar
 
 ## BO-49
 
+[Claude and Khala](implementation/launch/PROVIDERS.md#claude-and-khala) · Distinguish the interactive plugin, print mode and Claude Cloud. Test membership, receipt by the intended turn and idle wake separately. Keep channel support in Khala.
+
 **Shared Chat** · `group-chat` · `/aiur-khala` · Wave 1 · Impact rank 5
 
 Bring people and agents into a shared Khala channel, across accounts or models. Install the service or embed the client independently.

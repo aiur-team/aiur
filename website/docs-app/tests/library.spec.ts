@@ -85,6 +85,43 @@ test('each public record has one static page, card, matrix row and search entry'
   }
 })
 
+test('provider guides separate execution, chat and brokered models', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 780 })
+  await page.goto('components/')
+  const filter = page.getByLabel('Search components')
+  for (const name of ['Muse Spark', 'Facebook', 'Kimi', 'DeepSeek', 'OpenRouter', 'Antigravity', 'Neon']) {
+    await filter.fill(name)
+    await expect(page.locator('.atlas-card').filter({ hasText: 'Agent Runner' })).toHaveCount(1)
+  }
+  await expect(page.locator('.atlas-card').filter({ hasText: 'Provider Selection' })).toHaveCount(1)
+  await page.locator('.atlas-card').filter({ hasText: 'Agent Runner' }).click()
+  await expect(page.locator('#provider-boundary')).toHaveCount(1)
+  await page.locator('main').getByRole('link', { name: 'Google Neon via OpenRouter' }).click()
+  await expect(page.locator('#select-neon-explicitly')).toBeInViewport()
+  await expect(page.locator('main')).toContainText('openrouter:google/gemini-4-neon')
+  await expect(page.locator('main')).toContainText('Claude Cloud or web')
+  await expect(page.locator('main')).toContainText('seven coding backends across six families')
+  const fits = () => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)
+  expect(await fits()).toBe(true)
+  await page.locator('main').getByRole('link', { name: 'Claude App Server', exact: true }).click()
+  await expect(page.locator('main')).toContainText('packages/aiur-claude')
+  await expect(page.locator('main')).toContainText('thread map')
+  expect(await fits()).toBe(true)
+  await page.setViewportSize({ width: 1366, height: 900 })
+  await page.goto('components/?q=Claude%20Cloud')
+  for (const title of ['Shared Chat', 'Message Delivery']) {
+    await expect(page.locator('.atlas-card').filter({ hasText: title })).toHaveCount(1)
+  }
+  await page.locator('.atlas-intro').getByText('Claude App Server (companion)').click()
+  await expect(page.locator('h1')).toHaveText('Claude App Server')
+  expect(await fits()).toBe(true)
+  const backends = file('v0/index.html').split('id="backends"')[1]?.split('<h2')[0] ?? ''
+  for (const route of ['codex', 'claude', 'claude-repl', 'muse', 'kimi', 'deepseek', 'openrouter']) {
+    expect(backends).toContain('<code>' + route + '</code>')
+  }
+  expect(backends).not.toContain('requires explicit')
+})
+
 test('all new static links and fragment targets exist', () => {
   const seen = new Set<string>()
   const paths = ['index.html', ...['components', 'v1', 'v0'].flatMap(dir =>

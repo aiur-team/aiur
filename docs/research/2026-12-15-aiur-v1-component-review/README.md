@@ -10,6 +10,8 @@ Can a smaller set of independently useful tools deliver verified work at least a
 
 ## Start here
 
+**Provider review** · [V0 routes and V1 ownership](implementation/launch/PROVIDERS.md) · [Claude App Server](implementation/launch/AIUR-CLAUDE.md) · [Google Neon follow-up](https://github.com/aiur-team/aiur/issues/9354)
+
 **16 December continuation** · [Research coverage](TRACEABILITY.md) · [Implementation audit](audit/README.md) · [Architecture and experiments](DECISIONS.md) · [Build priorities](ROADMAP.md) · [Factory comparison and offline kit](BENCHMARK.md)
 
 [Bash, native Git and Rust](studies/shell/README.md) · [Measured startup costs](studies/shell/launch.md) · [Worktree recovery](studies/shell/worktree.md)

@@ -8,7 +8,13 @@
 
 The [runner sketch](../components/BO-01.md#interfaces) names `run`. The first three tickets own `reserveAttempt`, `openSession` and `recoverAttempt`. The fourth owns an example and its test. At the [integrated research baseline](https://github.com/aiur-team/aiur/tree/4cf2a691dd56aee978d338d999eb4eeb5a4a38ce) there is no standalone runner package at the proposed path. A consumer can compose reviewed exports, but cannot supply missing provider behavior or certify an adapter it just simulated.
 
-### First candidate to test
+### Pick one route
+
+Start from the [V0 provider inventory](PROVIDERS.md) and the caller's actual account and host. Try the installed route before adding software. Reuse the [Claude App Server](AIUR-CLAUDE.md) for headless Claude. Keep wire translation with its package and the attempt-to-session binding in BO-01. Prove the same failure boundaries on the selected route.
+
+Only the selected route needs this test. Google Neon [#9354](https://github.com/aiur-team/aiur/issues/9354) uses OpenRouter and remains parked outside the pilot. The following example and day estimates compare a Codex option. They do not limit provider coverage or authorize a second implementation.
+
+### One Codex candidate
 
 The reviewed [Codex TypeScript SDK](https://github.com/openai/codex/blob/fc20a54317edd6c76c6c40687d05274c69691051/sdk/typescript/src/codex.ts#L23-L39) starts a thread object or reconstructs it from a known thread ID. In [streaming](https://github.com/openai/codex/blob/fc20a54317edd6c76c6c40687d05274c69691051/sdk/typescript/src/thread.ts#L66-L113), the client learns that ID from a `thread.started` event. The [process adapter](https://github.com/openai/codex/blob/fc20a54317edd6c76c6c40687d05274c69691051/sdk/typescript/src/exec.ts#L216-L237) builds a resume command and spawns a child. The [exit path](https://github.com/openai/codex/blob/fc20a54317edd6c76c6c40687d05274c69691051/sdk/typescript/src/exec.ts#L258-L301) waits for exit and can report a failure while the client is alive. Locally, `codex exec --help` on 0.172.0-alpha.2 described session resume and JSON events. The local CLI and the linked source are separately identified observations.
 

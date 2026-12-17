@@ -8,20 +8,18 @@
   Shares are separate from provider quotas, pressure thresholds and fast-lane caps.
 - Ticket: #8050; placement: #8311. CPU cgroup weights follow slot shares.
 
-This is the record of product and direction decisions made by Kevin, the
-operator. It lives in the repository so every machine, Executor and worker reads
-the same decisions.
+This repository records operator decisions for every machine, Executor and worker.
 
-**Rule for Executors and agents:** when Kevin gives product direction or answers a
-product question, add an entry here in the same session. Do not record it only in
-agent memory, a ticket comment or a chat. Engineering details belong in tickets and
-code, so record only the decision and its reason. Read this file before you plan or
-review work that touches the areas below.
+**Rule for Executors and agents.** Read this file before planning or reviewing affected work. When Kevin gives direction or answers a product question, record the decision and reason here in the same session. Keep engineering details in tickets and code.
 
 Entries are newest first. Each one has a date, the decision, the reason, and the
 tickets that carry it out.
 
 ## 2026-12-17
+
+### Keep reusable provider packages
+
+Preserve [aiur-claude](2026-12-15-aiur-v1-component-review/implementation/launch/AIUR-CLAUDE.md) as its own installable component in the proposed monorepo. Share [provider facts](2026-12-15-aiur-v1-component-review/implementation/launch/PROVIDERS.md) across consumers without duplicating adapters. Separate #9064 execution from Khala access. Keep Google Neon on OpenRouter under parked #9354.
 
 ### Allow Bash components in V1
 

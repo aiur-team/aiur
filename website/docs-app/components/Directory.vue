@@ -5,6 +5,7 @@ import { data } from './directory.data'
 import type { Row } from '../scripts/audit'
 import { glyph } from '../../src/home/glyphs.js'
 import Graph from './Graph.vue'
+import { providerTerms } from '../../../docs/research/2026-12-15-aiur-v1-component-review/implementation/launch/provider-owners.mts'
 
 const props = defineProps<{ view: 'cards' | 'matrix' | 'graph' }>()
 const views = { cards: 'All components', matrix: 'Implementation matrix', graph: 'Dependency graph' }
@@ -40,7 +41,7 @@ const matched = computed(() => {
     if (!keys.every(k => !filters[k] || (k === 'dependencies'
       ? row.dependencies.includes(filters[k]) : row[k] === filters[k]))) return false
     const text = [row.id, row.slug, row.name, row.category, row.goal, row.value, row.skill, row.approach,
-      row.availability, row.method, ...row.members].join(' ').toLowerCase()
+      row.availability, row.method, providerTerms[row.id], ...row.members].join(' ').toLowerCase()
     return words.every(w => text.includes(w))
   })
 })
@@ -93,6 +94,8 @@ onMounted(() => {
     <h1>{{ views[view] }}</h1>
     <p>{{ rows.length }} proposals in {{ categories.length }} categories. Compare current behavior with standalone V1 readiness.</p>
     <a :href="withBase('/v1/roadmap#reuse-options')">Compare reuse options</a> ·
+    <a :href="withBase('/v1/providers')">Provider routes</a> ·
+    <a :href="withBase('/v1/aiur-claude')">Claude App Server (companion)</a> ·
     <a :href="withBase('/reference/components')">V0 component registry ↗</a>
   </div>
   <nav aria-label="Component views" class="view-tabs">

@@ -6,7 +6,7 @@
 
 Start with a direct request to an agent. Keep the machinery when it gets to a verified result faster, or when it matches that speed and adds a useful guarantee. Test the same task, permissions, model, effort and success criteria. Include setup, waiting, failed attempts, recovery and verification. Recheck after native tools improve. Retire a bridge when the native route covers the job.
 
-Each component should be usable by Claude and Codex through a skill, with only the dependencies for the selected operation. A skill alone can be enough. Choose the right balance of agent judgment and deterministic code for every task. Trust agents to interpret goals. Use code where a result must hold across retries, machines or models. Revisit that balance whenever native tools improve.
+Make each component discoverable from any supported agent. Require only the dependencies for the selected operation. A skill alone can be enough. Use code where a result must hold across retries, machines or models. Revisit that balance whenever native tools improve.
 
 | Level | Balance | Decision |
 |---|---|---|
@@ -24,6 +24,12 @@ Sharing a skill or subskill does not require installing the components together.
 2. [BO-05 Experiments](area-08.md#bo-05) can compare a saved direct attempt with that run immediately. Preserve source evidence and uncertainty. Start the independent install checks in [BO-77 Component Tests](area-14.md#bo-77) here. Its final integration verdict comes last.
 3. For tracked work, add [BO-02 GitHub Access](area-13.md#bo-02) to coalesce GitHub reads and expose freshness. [BO-08 Request Intake](area-03.md#bo-08) searches for prior requests and overlapping active work. [BO-03 Work Claims](area-03.md#bo-03) grants the right to act. A stale worker must lose the right to publish.
 4. [BO-09 Ticket Handling](area-03.md#bo-09) can use those facts to reconcile a ticket. [BO-10 PR Evidence Check](area-06.md#bo-10) checks the change, [BO-11 Merge Queue](area-06.md#bo-11) records the merge, and [BO-06 Main Branch Health](area-06.md#bo-06) watches the resulting main branch. Try the path against existing data before adding any new gate.
+
+## Shared provider capabilities
+
+[Provider routes](implementation/launch/PROVIDERS.md) separate the execution host, harness, transport, account and model. A provider wrapper can be an installable component and supply shared behavior. Reuse [aiur-claude](implementation/launch/AIUR-CLAUDE.md) as the first example. Move it into its own monorepo package after parity review. Keep its executable stable.
+
+Keep the existing provider-adapters capability in BO-01 for binding a selected worker to an attempt. Let the executable own its wire protocol. Ranking, access checks, billing and delivery consume the relevant facts. A new model reachable through OpenRouter needs no additional component. A Khala connector belongs with Khala.
 
 ## Where state lives
 

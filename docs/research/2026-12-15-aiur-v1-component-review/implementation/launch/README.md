@@ -1,6 +1,6 @@
 # Handoff review · 17 December 2026
 
-[Start at V1.md](../../../../../V1.md) · [Pilot](PILOT.md) · [Provider decision](PROVIDER.md) · [UI examples](UI-REPLAY.md)
+[Start at V1.md](../../../../../V1.md) · [Pilot](PILOT.md) · [Provider decision](PROVIDER.md) · [Provider routes](PROVIDERS.md) · [Claude App Server](AIUR-CLAUDE.md) · [UI examples](UI-REPLAY.md)
 
 **Ready for a scoped rehearsal.** The owner, dependencies and outcomes are defined for 285 tickets across 78 proposals. Implementation requires a named caller and activation. Feasibility still depends on the operation. No release or live provider recovery has been proven by this review.
 

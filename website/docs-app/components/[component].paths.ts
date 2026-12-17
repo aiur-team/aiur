@@ -3,6 +3,7 @@ import { resolve } from 'node:path'
 import { anchor, skillTree } from '../../../docs/research/2026-12-15-aiur-v1-component-review/implementation/integration/skill-tree.mts'
 import { assemble, research, reviewed, revision, source, type Audit } from '../scripts/audit'
 import { ticketExamples } from '../scripts/ticket-examples'
+import { providerNotes } from '../../../docs/research/2026-12-15-aiur-v1-component-review/implementation/launch/provider-owners.mts'
 import { change, loadOptions, range, describeLanguage, routes as reuseRoutes } from '../../../docs/research/2026-12-17-reuse-options/reuse.mts'
 
 const options = new Map(loadOptions(resolve('../..')).map(r => [r.id, r]))
@@ -111,6 +112,13 @@ ${s.id==='BO-15' ? '[When to wait and how to set preferences](/v1/architecture#w
 ${example}
 
 **Try this scenario** · ${t.example}
+
+${providerNotes[s.id] ? [
+  '### Provider boundary', escape(providerNotes[s.id]),
+  '[Compare provider routes](/v1/providers) · [Claude App Server](/v1/aiur-claude)' +
+    (['BO-49','BO-50','BO-60'].includes(s.id) ? ' · [Claude and Khala](/v1/providers#claude-and-khala)' : '') +
+    (['BO-01','BO-24'].includes(s.id) ? ' · [Google Neon via OpenRouter](/v1/providers#select-neon-explicitly)' : '')
+].join('\n\n') : ''}
 
 ## Who decides
 

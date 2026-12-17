@@ -29,6 +29,12 @@ If a child is already running, reattach or wait. If the launch outcome is unknow
 
 The [offline recovery fixture](https://github.com/aiur-team/aiur/blob/e4c3eed0c617620db416140993c36746c3eb13cb/docs/research/2026-12-15-aiur-v1-component-review/audit/run-recovery.md) recovered three successful exit markers after caller loss. Only one attempt delivered the expected file. A real provider still needs to pass the same test.
 
+## Provider ownership
+
+Choose a [provider route](/v1/providers) for a particular task. A provider package can also be useful by itself. The [Claude App Server](/v1/aiur-claude) translates a local Claude Code session into an app-server interface. Keep it independently installable. Agent Runner records what happened to an attempt using that interface.
+
+[Provider Selection](/components/group-providers) ranks allowed accounts and routes. [Shared Chat](/components/group-chat) can use Khala inside an existing session. [Message Delivery](/components/message-delivery) checks which turn consumed the message. None needs to start a second Claude server to do its job.
+
 ## Implementation languages
 
 Bash, TypeScript and Rust are all options in V1. Choose for the caller. A short Unix command can ship entirely in Bash. Prefer TypeScript for shared client behavior and Rust for native guarantees or measured hot paths. Keep a working native tool or skill when it covers the whole operation.
