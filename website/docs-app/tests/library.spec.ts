@@ -69,6 +69,11 @@ test('each public record has one static page, card, matrix row and search entry'
       'project-guidance', 'failure-and-recovery', 'what-remains', 'evidence', 'research-priorities']) {
       expect(html.includes('id="' + field + '"'), path + '#' + field).toBe(true)
     }
+    const review = html.split('id="reuse-options"')[1]?.split('<h2')[0] ?? ''
+    for (const expected of ['Open for review', 'Aiur package wrapper', '<code>' + ticket.component + '</code>',
+      'Direct · ', 'Reuse · ', 'Candidate terms', 'Also considered', 'Research suggestion · ']) {
+      expect(review.includes(expected), path + ' missing ' + expected).toBe(true)
+    }
     for (const op of ticket.operations ?? []) {
       for (const value of [op.id, op.grant, op.bindings.http, op.bindings.client]) expect(html).toContain(value)
     }
@@ -276,7 +281,12 @@ test('reuse comparison opens the cost of replacing a specific prototype', async 
   await rows.getByRole('link', { name: 'Build Order' }).click()
   await expect(page).toHaveURL(/#reuse-options$/)
   await expect(page.locator('h2#reuse-options')).toBeVisible()
-  await expect(page.locator('main').getByText('Later removal', { exact: true })).toBeVisible()
+  const main = page.locator('main')
+  await expect(main.getByText('Open for review', { exact: true })).toBeVisible()
+  await expect(main.getByText(/^Direct · [0-9.]+–[0-9.]+ days$/)).toBeVisible()
+  await expect(main.getByText(/^Reuse · [0-9.]+–[0-9.]+ days$/)).toBeVisible()
+  await expect(main.getByRole('link', { name: 'Aiur package wrapper' })).toHaveAttribute('href', /architecture#interfaces$/)
+  await expect(main.getByText('Later removal', { exact: true })).toBeVisible()
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360)
 })
 

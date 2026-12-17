@@ -31,7 +31,11 @@ The [offline recovery fixture](https://github.com/aiur-team/aiur/blob/e4c3eed0c6
 
 ## Interfaces
 
-Each component owns its input, output, error types, defaults and behavior tests. Keep one implementation in its monorepo package. Accept a narrow reader or supplied data when possible. Keep host-specific adapters beside the owner.
+Each component ships through its own independently installable Aiur package. Keep both the direct and reuse paths open for [individual review](/v1/roadmap#reuse-options). Both preserve the same features, inputs, results, errors, defaults, permissions and recovery behavior.
+
+Keep vendor types inside the wrapper. Reuse an existing Aiur package where it fits. A skill package can consist of guidance and assets.
+
+When a primary component needs a missing operation, supply just that operation in the dependency’s package. Check it alone and through the original caller. Then return to the primary component. For example, Message Delivery can use Agent Runner’s recovery result without maintaining its own worker history.
 
 Do not require a global SDK, registry process or message bus for a direct import.
 

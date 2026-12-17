@@ -227,11 +227,19 @@ ${/\baiur (?!team)/i.test(f.usage) ? 'Check your installed help first. Some chec
 
 ## Reuse options
 
-**${choice.route}** · ${reuseRoutes[choice.route]}
+**Open for review** · Both paths keep the [Aiur package wrapper](/v1/architecture#interfaces) for ${code(t.component)} and its product interfaces.
+
+**Direct · ${range(choice.direct)} days** · ${escape(choice.inHouse)}
+
+**Reuse · ${range(choice.reuse)} days** · ${link(choice.tools[0])} · ${escape(choice.tools[0].fit)}
+
+**Research suggestion · ${choice.route}** · ${reuseRoutes[choice.route]}
 
 ${escape(choice.prototype)}
 
-${choice.tools.map(t => '<p><strong>' + link(t) + '</strong> · ' + escape(t.terms) + '<br>' + escape(t.fit) + '</p>').join('\n\n')}
+**Candidate terms** · ${escape(choice.tools[0].terms)}
+
+**Also considered** · ${link(choice.tools[1])} · ${escape(choice.tools[1].terms)} · ${escape(choice.tools[1].fit)}
 
 <p><strong>Factory example</strong> · ${link(choice.factory)}<br>${escape(choice.factory.lesson)}</p>
 
@@ -241,9 +249,7 @@ ${choice.tools.map(t => '<p><strong>' + link(t) + '</strong> · ' + escape(t.ter
 
 ${choice.removal ? '**Later removal** · Add ' + range(choice.removal.days) + ' engineering days if replaced. Low confidence. ' + escape(choice.removal.plan) : ''}
 
-**First use in engineering days** · Direct ${range(choice.direct)} · Reuse ${range(choice.reuse)} · ${choice.confidence} confidence
-
-**Estimated days saved** · ${change(choice)} at the low and high estimates. ${escape(choice.basis)}
+**Estimated days saved** · ${change(choice)} at the low and high estimates · ${choice.confidence} confidence. ${escape(choice.basis)}
 
 These figures compare the first listed alternative with the same small task in-house. They cover less work than the full component audit. [Compare all alternatives and read the estimate definitions](/v1/roadmap#reuse-options).
 
@@ -257,7 +263,7 @@ ${peers.map(p => '**[' + p.project + '](' + p.url + ')** · ' + p.action + '\n\n
 
 ## What remains
 
-**${f.approach}** · ${f.gap}
+**Audit suggestion · ${f.approach}** · ${f.gap}
 
 **Reuse** · ${f.reuse}
 
