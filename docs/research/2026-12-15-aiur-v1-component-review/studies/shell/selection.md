@@ -1,0 +1,11 @@
+# Choosing a V1 implementation language
+
+**17 December 2026 · Local experiment design.** Bash may implement an entire V1 command. The question for a CLI is whether it finishes a verified operation sooner than a fresh Node process, and what changes when the caller is already running. A Rust build is a separate deployment choice. Keep it as a measured comparator.
+
+## Before timing
+
+- Primary case, BO-65. Read an existing detached session on a private local tmux socket. Require exact server, session, pane, live status and project path in a single record. Test a missing or prefix-only target and a different root. Replay after two concurrent create requests and a change of pane directory. Only the native tool creates a session. The reader never does.
+- Secondary cases. Check an exact, literal line at the end of a saved 78-line guide index, then 8,192 lines to expose scaling. No ranking, fuzzy search, JSON or claim of full BO-42 parity. Require a missing literal to fail. Compare an additional Bash call to a single fixed-string grep against Bash builtins for these files.
+- Compare fresh noninteractive Bash, optimized Rust, fresh JavaScript on Node (the runtime for emitted TypeScript) and JavaScript in the existing Node process. Same local input, no network, fixed locale and synthetic data. Include startup, I/O, validation and result status. Exclude fixture preparation, compilation, package installation and environment setup. No timed retries. Stop on an incorrect result. Run three warmups and 40 sequential matched blocks per workload. Rotate order then reverse it every full rotation.
+- For the primary question, require a paired improvement over fresh Node of more than 10% in a one-sided exact sign screen at 5%, no worse p95, the same result and a successful negative and recovery replay. Each call has a five-second limit. Report all medians and p95 using nearest ranks. Secondary comparisons are descriptive only. One host and serial trials cannot establish independent samples, an end-to-end delivery gain or a platform guarantee.
+- The first-command decision includes setup, supported systems, dependency footprint and failure behavior. A small difference can lose to a simpler existing path. Test a complete user request separately before claiming the factory is faster.
