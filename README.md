@@ -1,5 +1,7 @@
 # AIUR
 
+[V1 implementation plan](V1.md) · [First supervised handoff](docs/research/2026-12-15-aiur-v1-component-review/implementation/launch/PILOT.md)
+
 Oversee a fleet of coding agents that coordinate via events.
 
 ## Install

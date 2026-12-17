@@ -1,17 +1,12 @@
 // Offline planning control. Reads a Git path list and never executes a ticket.
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { extname } from 'node:path'
-import { graph } from './graph.mts'
+import { graph, allowedPaths } from './graph.mts'
 
 function scope(id:string, paths:string[]) {
   const t=graph.tickets.find(row=>row.id===id)
   assert(t,'Unknown V1 ticket')
-  const [owner]=t.owner_paths
-  const suffix=extname(owner)
-  const allowed=new Set([owner])
-  if (/^\.(?:[mc]?ts|tsx|rs|js|mjs)$/.test(suffix) && !/\.(test|spec)\./.test(owner))
-    allowed.add(owner.slice(0,-suffix.length)+'.test'+suffix)
+  const allowed=allowedPaths(t)
   for (const path of paths) assert(allowed.has(path),'Outside ticket scope: '+path)
   return allowed
 }

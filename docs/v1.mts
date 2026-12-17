@@ -1,0 +1,157 @@
+// Read-only planning aid. No checkout changes, tracker calls, execution or admission.
+import assert from 'node:assert/strict'
+import {readFileSync, existsSync} from 'node:fs'
+import {join, resolve} from 'node:path'
+import {allowedPaths, graph, history, read, root, sources} from './research/2026-12-15-aiur-v1-component-review/implementation/tools/graph.mts'
+import {reviewed} from './research/2026-12-15-aiur-v1-component-review/implementation/integration/acceptance.mts'
+import {byTicket, repo} from './research/2026-12-15-aiur-v1-component-review/implementation/integration/model.mts'
+import {loadExamples, ranges, validate} from './research/2026-12-15-aiur-v1-component-review/implementation/launch/examples.mts'
+import {loadOptions, location} from './research/2026-12-17-reuse-options/reuse.mts'
+
+const dir='docs/research/2026-12-15-aiur-v1-component-review/implementation'
+const {examples}=loadExamples(root)
+const options=loadOptions(resolve(import.meta.dirname,'..'))
+const all=graph.tickets
+type Ticket = typeof all[number]
+const index = new Map(all.map(t=>[t.id,t]))
+const pilot=['V1-01-A','V1-05-A','V1-77-A','V1-01-B','V1-01-C','V1-01-D']
+const ref=(id:string)=>id+' #'+index.get(id)!.tracker
+const needs=(t:Ticket)=>t.depends_on.map(ref).join(', ') || 'no graph prerequisite'
+const intro='Planning snapshot only. Check the live issue, authority, caller, current ownership and prerequisites before changes.'
+const ticketLine=(t:Ticket)=>ref(t.id)+' · '+t.title+'\n  After · '+needs(t)
+const readTicket=(t:Ticket)=>readFileSync(join(root,'tickets',t.id+'.md'),'utf8').trim()
+const plain=(s:string)=>s.replace(/\[([^\]]+)\]\([^)]+\)/g,'$1').replaceAll('`','')
+const route=(component:string)=>{
+  const i=+component.slice(-2)-1
+  const row=examples[i], option=options[i], source=sources[i], audit=history[i]
+  for(const entry of [row,option,source,audit]) assert.equal(entry.id,component)
+  const link=location+'/guide/'+ranges[Math.floor(i/13)]+'.md#'+component.toLowerCase()
+  return {row,option,source,audit,link}
+}
+
+function supplements(body:string) {
+  const links=new Set<string>()
+  for(const [,url] of body.matchAll(/\]\((https:\/\/[^)]+)\)/g)) {
+    const marker='/implementation/integration/'
+    const offset=url.indexOf(marker)
+    if(offset<0) continue
+    const path='integration/'+url.slice(offset+marker.length)
+    assert(existsSync(join(root,path.split('#')[0])),path)
+    links.add(path)
+  }
+  return [...links]
+}
+
+function rehearsal(t:Ticket) {
+  if(t.id==='V1-01-D')return 'Before live proof, name the packed entry and independent lookup. Never implement a missing adapter in the example. See '+dir+'/launch/PROVIDER.md and PILOT.md.'
+  if(t.id==='V1-01-A')return 'Reservation launches nothing. Race one simulated admission only. For the direct control and first assertion see '+dir+'/launch/PILOT.md'
+  if(pilot.includes(t.id))return 'First run · '+dir+'/launch/PILOT.md'
+  if(t.id==='V1-26-C')return 'Control · node '+dir+'/integration/retention-probe.mjs\nAt one day with a 4096-byte cap, V0 reports 0 but selects 1. The probe passes by reproducing that gap. Reconcile report and apply without touching a real workspace.'
+  if(['V1-59-B','V1-60-A'].includes(t.id))return 'Control · '+dir+'/launch/UI-REPLAY.md'
+  if(t.id==='V1-77-B')return 'Control · '+location+'/probes/66-78.md'
+  return ''
+}
+
+function brief(t:Ticket) {
+  const {id,component}=t
+  const {row,option,source,audit,link}=route(component)
+  const [input,expected]=row.cases[id]
+  const review=byTicket.get(id)!
+  const body=reviewed(id,readTicket(t))
+  const section=(name:string)=> {
+    const value=body.split('\n## '+name+'\n')[1]?.split('\n## ')[0].trim()
+    assert(value,id+' '+name)
+    return plain(value)
+  }
+  const trial=!row.trial?'Deferred. No current ticket owns the outside trial.'
+    :row.trial===id?'Compare here only if needed. Check fit and terms before adding anything.'
+    :'Decision belongs to '+ref(row.trial)+'. Reuse the owner’s result or simulate the boundary.'
+  const local=review.direct.map(c=>c.key)
+  const peer=review.indirect.map(c=>c.key)
+  const receipt=(label:string,ids:string[])=>ids.length ? label+' · '+ids.join(', ') : ''
+  const links=supplements(body).filter(l=>l!=='integration/'+review.path)
+  const permitted=[...allowedPaths(t)]
+  const scope=section('Scope').replace(' and its colocated test.','.')
+  const test=permitted[1]?'Optional test · '+permitted[1]:'No extra file. Exercise the owned artifact or use a disposable harness.'
+  const next=all.filter(u=>u.component===component && u.depends_on.includes(id))
+  const ids=next.map(t=>ref(t.id))
+  return [
+    '# '+ref(id)+' · '+t.title+'\n'+repo+'/issues/'+t.tracker,
+    intro+'\n'+t.gates.join(' ')+'\nAfter · '+needs(t),
+    section('Outcome')+'\n'+scope+'\n'+test,
+    rehearsal(t),
+    '## Smallest path · '+component+' · '+source.level+'/5 · '+source.mode,
+    section('Existing owner and reuse target')+'\n'+section('Contract and invariants'),
+    'Component study · '+option.route+' · '+trial+'\n'+row.decision+'\nComparison · '+link,
+    '## Reviewed acceptance',
+    section('Acceptance and verification'),
+    !review.change?'Boundary · '+plain(review.check):'',
+    '## Misreading to test · fold into the existing check',
+    'Given · '+input+'\nExpect · '+expected,
+    [receipt('Owner cases',local),receipt('Consumer fixtures',peer),
+      'Review · '+dir+'/integration/'+review.path].filter(Boolean).join('\n'),
+    ...links.map(l=>'Amendment · '+dir+'/'+l),
+    'Keep the change inside the listed path and allowed test. Simulate peers in incident replays. For integration, missing required counterpart or live evidence stays unverified. A passing existing path can finish with evidence alone.',
+    'Report control, failure and recovery, verification commands, cost, new surface, rollback and unresolved facts. No auto-dispatch.',
+    ids.length?'Local successors · '+ids.join(', ')+' (check their other inputs first)':'',
+    'Component · '+dir+'/components/'+component+'.md\nPrior evidence · '+repo+'/blob/9fa063c5cc48dc1dc0333765b6e70c56e5f7e7fd/'+audit.evidence[0]+' (historical)\nFlow and exceptions · V1.md'
+  ].filter(Boolean).join('\n\n')
+}
+
+function describe(key:string) {
+  if(key==='pilot'){
+    return ['First supervised handoff · '+intro, ...pilot.map(id=>ticketLine(index.get(id)!)),
+      'The comparison and evidence tracks can start alongside #9061. The full graph is not a release requirement.',
+      'Read '+dir+'/launch/PILOT.md\nOpen one brief with node docs/v1.mts 9061'].join('\n\n')
+  }
+  const component=examples.find(r=>r.id===key)
+  if(component){
+    const {row,source,link}=route(key)
+    return [intro,source.owner,...all.filter(t=>t.component===key).map(ticketLine),
+      (row.trial?'Compare at '+ref(row.trial):'Outside current tickets')+' · '+row.decision,
+      link,'Use node docs/v1.mts followed by one issue number.'].join('\n\n')
+  }
+  const t=index.get(key) ?? all.find(t=>String(t.tracker)===key.replace(/^#/,''))
+  if(t)return brief(t)
+  throw new Error('Expected pilot, BO-01, V1-01-A, an issue number such as 9061, or --check.')
+}
+
+function check() {
+  assert.deepEqual(read('graph.json'),graph,'Refresh graph before handoff')
+  assert.equal(new Set(all.map(t=>t.tracker)).size,285)
+  assert.deepEqual(pilot.map(id=>index.get(id)!.depends_on),[[],[],[],['V1-01-A'],['V1-01-A'],['V1-01-B','V1-01-C']])
+  let longest=0
+  for (const t of all) {
+    const text=describe(t.id)
+    assert.equal(text,describe(String(t.tracker)))
+    const [input,result]=examples[+t.component.slice(3)-1].cases[t.id]
+    const amended=reviewed(t.id,readTicket(t))
+    for(const value of [...allowedPaths(t),t.symbol,input,result,...t.depends_on,...t.gates,
+        ...supplements(amended),plain(byTicket.get(t.id)!.check)])
+      assert(text.includes(value),t.id+' missing '+value)
+    assert(!text.includes('undefined'),t.id)
+    longest=Math.max(longest,text.split(/\s+/).length)
+  }
+  for(const row of examples) assert(describe(row.id).includes(row.decision))
+  assert.match(describe('9158'),/retention-probe.mjs/)
+  assert.match(describe('9137'),/RETENTION.md#build-order-and-disproof/)
+  assert.match(describe('9137'),/steering\/README.md#bo-21/)
+  assert.match(describe('9137'),/REQUEST.md/)
+  assert.throws(()=>describe('V1-01-Z'),/Expected pilot/)
+  for(const error of ['trial','missing','empty','duplicate']){
+    const copy=structuredClone(examples)
+    const sample=copy[0]
+    if(error==='trial')sample.trial='V1-02-A'
+    if(error==='missing')delete sample.cases['V1-01-B']
+    if(error==='empty')sample.cases['V1-01-A'][1]=''
+    if(error==='duplicate')sample.cases['V1-01-C']=sample.cases['V1-01-A']
+    assert.throws(()=>validate(copy,all),error)
+  }
+  console.log(all.length,'briefs,',examples.length,'components,',examples.filter(x=>!x.trial).length,
+    'deferred comparisons. Longest brief',longest,'words. Four altered records rejected.')
+}
+
+const [key='pilot',...extra]=process.argv.slice(2)
+if(extra.length)throw new Error('Choose one component or one ticket.')
+if(key==='--check')check()
+else console.log(describe(key))
