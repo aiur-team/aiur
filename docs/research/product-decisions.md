@@ -23,6 +23,16 @@ tickets that carry it out.
 
 ## 2026-12-17
 
+### Build V1 in its own folder, away from V0
+
+All V1 code goes under [`v1/`](../../v1/README.md) on the main branch, with no
+separate long-lived branch. V1 workers start from a sparse checkout that holds
+only `v1/` and the V1 plan, so V0 code and V0 agent instructions are not on disk.
+V0 is evidence, not a template: a worker opens only the pinned prior-evidence
+link its brief names and lists any V0 file it read in the PR. V1 needs no
+backward compatibility with V0. Old V0 tickets and PRs may be archived after a
+backup.
+
 ### Focus V1 on one component at a time
 
 Plan for about 20% of the weekly allocation across Aiur. If a prerequisite is

@@ -50,7 +50,7 @@ for(const s of sources){
   const upstreams=t.depends_on.map(dep=>byId(sources,dep))
   const existing=oldOwners[id]?.join(', ')
   const context=existing ? `Check [prior work](../OVERLAP.md) (${existing}) first. Reuse any passing behavior. Limit this ticket to the V1 example.` :
-    'Try the existing path first. If it passes, record proof and stop.'
+    'Try a native tool first. If it passes, record proof and stop.'
   const heading=`${id} · ${t.title}`
   rows.push(`| [${heading}](components/${id}.md) | ${s.level} · ${s.mode} | ${a.current} / ${a.ready} | ${group.map(r=>r.tracker?issue(r.tracker):link(r.id,'tickets/')).join(' ')} |`)
   const units=group.map((r,i)=>{
