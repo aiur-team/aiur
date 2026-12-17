@@ -1,7 +1,6 @@
-import {middle} from './stories-middle.js';
-import {last} from './stories-last.js';
-
-// Illustrative V1 journeys. Keep station indices stable across all ten products.
+// Illustrative V1 flows. Each one starts from a plain prompt and follows the
+// components it passes through. Keep station indices stable across all flows.
+// A flow may skip stations it does not need.
 export const stations=[
  {title:'Intake',icon:'chat-bubble-left-right'},
  {title:'Scope',icon:'document-magnifying-glass'},
@@ -18,137 +17,172 @@ export const stations=[
 const step=(station,component,title,detail,extras={})=>({station,component,title,detail,...extras});
 const message=(from,to,text)=>({from,to,text});
 
-// Removing the four rework steps takes the same change straight to approval.
-const first3=[
+// A review that asks for changes adds the same four steps to any flow that has
+// one: the finding goes back, the same ticket runs again, the new commit is
+// checked and the reviewer looks at the new head.
+const rework=(to,finding)=>[
+ step(7,'message-delivery','Send the finding back','Message Delivery routes the reviewer’s finding to the session that holds the ticket and tracks whether it was read.',{
+  rework:true,message:message('Reviewer',to,finding)
+ }),
+ step(5,'group-runner','Run again on the same pull request','Ticket Handling allows one rework action. Agent Runner starts a new attempt for the same ticket and the worker pushes a new commit.',{rework:true}),
+ step(6,'pr-evidence-check','Check the new commit','The earlier evidence covered a commit that is no longer the head. PR Evidence Check rebuilds it for the new one.',{rework:true}),
+ step(7,'review-policy','Review the new head','The reviewer looks at the new commit. The earlier findings are matched against it.',{rework:true})
+];
+
+export const stories=[
  {
-  title:'Skyport’s landing lights',
-  short:'Game feature',
-  ask:'I want the runway to light up when I turn for home in Skyport.',
+  title:'Direct request',
+  short:'One agent, no tickets',
+  ask:'Make the ship’s laser red instead of green.',
   steps:[
-   step(0,'conversation-widget','A night flight in Skyport','The creator shares a clip in Open Game Maker. The runway disappears among the city lights.'),
-   step(0,'group-intake','Check for work in progress','An existing ticket adds lights to the control tower. It leaves the runway dark.'),
-   step(1,'research-spike','Find the right moment','The game already knows when the jet lines up for landing. The lights can use that signal.'),
-   step(1,'group-workflow','Define a good landing','Two rows of lights should guide the jet in, then fade when it turns away.'),
-   step(2,'group-tracker','Open two tickets','The design ticket covers the lights. A second ticket covers when they switch on and off.'),
-   step(2,'group-tickets','Keep the tests independent','A saved flight lets a tester check the approach signal before the artwork is ready.'),
-   step(3,'group-build-order','Map the design handoff','The mockup comes first, then a playable prototype. The game code waits for both approvals.'),
-   step(3,'group-queue','Start the flight tests in parallel','The replay ticket can run alongside design. It needs only the jet’s recorded position and heading.'),
-   step(4,'group-scheduler','Assign the first two jobs','A designer takes the mockup. A tester gets the flight recording in a separate workspace.'),
-   step(4,'work-claims','Keep one owner per edit','A second machine sees the design claim and leaves the runway artwork with its current owner.'),
-   step(5,'group-runner','Codex draws the mockup','Codex places amber lights along both edges of the runway in the original night scene.',{model:'codex'}),
-   step(5,'request','Ask the creator to choose','The designer opens a Request with two mockups. Only the prototype waits for a Command.'),
-   step(5,'group-testing','A flyby becomes a test case','The tester replays a sideways pass. The jet is close to the runway but never lines up.',{
-    message:message('Tester','Designer','I added a flyby where the runway should stay dark.')
-   }),
-   step(5,'request','The creator picks amber','The creator responds with a Command approving the amber mockup. The prototype can start.'),
-   step(5,'artifact-bridge','Claude builds a prototype','Claude uses the approved artwork in a playable scene. The creator can turn the jet midflight.',{model:'claude'}),
-   step(5,'request','Approve the playable version','The designer opens a second Request. The creator flies both routes and approves this version with a Command.'),
-   step(5,'group-workflow','Hand over the source','The workflow checks the prototype export against the approved version before releasing implementation.',{
-    message:message('Designer','Developer','Use the amber edges and the fade from the approved flight.')
-   }),
-   step(5,'group-runner','Gemini adds the lights','Gemini connects the prototype’s lights to the game’s approach signal and opens a pull request.',{model:'gemini'}),
-   step(6,'group-testing','Fly both routes','The test jet lines up and the lights turn on. The same jet crosses sideways and the runway stays dark.'),
-   step(6,'run-snapshots','Save the view from the cockpit','The tester records both flights and attaches the clips to the exact build under review.'),
-   step(7,'review-policy','Check the turn away','An independent reviewer compares the game with the approved prototype as the jet leaves the runway.'),
-   step(7,'message-delivery','The last light lingers','The reviewer pauses the replay on a stray light and sends that frame to the developer.',{
-    rework:true,message:message('Reviewer','Developer','One light stays on after the turn. Check the last row.')
-   }),
-   step(5,'group-runner','Fade the whole row','The developer fixes the last light and pushes a new commit. The previous checks no longer count.',{rework:true}),
-   step(6,'group-testing','Replay the turn','The new test follows the jet past the tower and checks every light at the end of the fade.',{rework:true}),
-   step(7,'pr-evidence-check','Review the new flight','The reviewer opens the clip from the new commit and confirms the last light goes dark.',{rework:true}),
-   step(7,'review-policy','Approve the current build','The reviewer approves the commit that matches the prototype and passes both flight tests.'),
-   step(8,'pr-evidence-check','Match the evidence','The pull request still points to the commit covered by the review, flight recordings and passing checks.'),
-   step(8,'merge-queue','Land the change','The merge queue checks the combined game build. GitHub merges the change into Skyport.'),
-   step(9,'release-manager','Publish the game update','Open Game Maker publishes the merged build. A fresh player session loads that exact version.'),
-   step(9,'group-testing','Bring the jet home','The player turns toward the tower. Two amber rows mark the runway all the way to touchdown.')
+   step(0,'cli','The prompt reaches one agent','Someone types the request into a terminal session. No Executor is running and no ticket exists.'),
+   step(0,'group-intake','Check for work in progress','Request Intake searches open tickets, branches and recent runs. Nothing overlaps and the change fits one agent, so no ticket is created.'),
+   step(5,'workspace-manager','Hand over a clean checkout','Workspace Manager creates an isolated checkout at the current revision and passes its path to Agent Runner.'),
+   step(5,'group-runner','Reserve one attempt','Agent Runner saves the prompt, the path and the revision under one key before anything launches. A repeated call returns the same attempt.'),
+   step(5,'group-skills','Deliver the instructions','Skill Manager supplies the developer role. Runner records exactly which version this session received before its first turn.'),
+   step(5,'group-runner','Run the session','Runner opens one coding session and stores its events, final answer and exit as three separate facts. The agent opens a pull request.'),
+   step(6,'pr-evidence-check','Check the change itself','A clean exit proves nothing. PR Evidence Check ties the passing checks to the pull request’s current commit.'),
+   step(6,'run-snapshots','Show the same status everywhere','Run Snapshots turns Runner’s events into one status. The terminal and the phone app read the same record.'),
+   step(7,'review-policy','Decide who must look','Review Policy reads the evidence for this commit. A one-line color change needs no person, so it clears review.'),
+   step(8,'merge-queue','Land and verify','Merge Queue lands the commit that was checked and confirms it on the main branch.'),
+   step(9,'release-manager','Deliver the build','Release Manager deploys the merged build and verifies the running version. The answer comes back in the same terminal.')
   ]
  },
  {
-  title:'Block tower’s combo score',
-  short:'Linked tickets',
-  ask:'I want a combo counter when I clear rows on consecutive drops in Block tower.',
+  title:'Executor delegates',
+  short:'A goal split into jobs',
+  ask:'Create a space combat video game.',
   steps:[
-   step(0,'group-intake','One idea arrives twice','A player posts a scoring idea in chat and files the same suggestion on the game board.'),
-   step(0,'group-intake','Keep one brief','The intake agent finds the matching issue and adds the player’s replay to it.'),
-   step(1,'research-spike','Read the scoring rules','The game counts cleared rows. The player wants to count consecutive drops that clear at least one row.'),
-   step(1,'group-workflow','Set the reset rule','Two scoring drops should show a combo of two. A drop that clears nothing should hide the counter.'),
-   step(2,'group-tracker','Give the engine one job','Ticket #41 asks the engine to report the current streak once per drop.'),
-   step(2,'group-tracker','Give the board another','Ticket #42 asks the board to show the streak beside the score and hide it after a miss.'),
-   step(3,'group-build-order','Link the two tickets','The board needs a sample from the engine. The engine needs a replay showing the board read it correctly.'),
-   step(3,'group-workflow','Let both tickets start','The engine can generate a sample while the board makes room for the counter. Only their final checks wait.'),
-   step(4,'group-scheduler','Assign two developers','One developer takes the scoring rules. A second takes the display and the replay test.'),
-   step(4,'workspace-manager','Keep the edits separate','Each developer starts from the same game version in a separate checkout.'),
-   step(5,'group-runner','Count each drop once','The engine records a streak of one, then two, then zero for two clears followed by a miss.'),
-   step(5,'group-chat','Send the sample to the board','The engine developer shares the three drops and their expected counts in the linked ticket thread.',{
-    message:message('Engine developer','Board developer','Replay #41’s three drops. The streak should read 1, 2, 0.')
+   step(0,'executor-fallback','The goal reaches an Executor','An ordinary agent session with the Executor skill receives the prompt, the project it may touch and its limits.'),
+   step(0,'group-intake','Check for work in progress','Request Intake finds no open ticket, branch or recent run for this goal. The Executor can plan new work.'),
+   step(1,'research-spike','Settle the unknowns','The Executor asks for a short spike on the engine and on what “playable” means. The findings land in versioned Markdown.'),
+   step(1,'request','Ask the one human question','A Request offers two options. The person answers with a Command, and the Request records it for that revision.',{
+    message:message('Executor','Person','2D or 3D? 2D ships sooner.')
    }),
-   step(5,'message-delivery','Wait for the right reader','Chat accepts the message. The board developer has yet to open the sample, so the handoff stays open.'),
-   step(5,'message-delivery','Confirm the sample arrived','The board agent’s next turn cites the message ID and the matching sample. Ticket #42 can use the data.',{
-    message:message('Board developer','Engine developer','I have the three drops. I’ll send back the screen replay.')
+   step(2,'group-tracker','Turn the plan into tickets','The Executor writes four tickets through Issue Tracker: ship movement, enemies, weapons and scoring.'),
+   step(2,'group-tickets','Give each ticket one next action','Ticket Handling reads each ticket’s facts and returns one permitted action. The Executor keeps no ticket state of its own.'),
+   step(3,'group-build-order','Order the work','Build Order records that movement, enemies and weapons can run side by side. Scoring waits for all three.'),
+   step(3,'group-queue','Set priority and shares','Build Queue holds the requested order and how much machine time this project gets.'),
+   step(4,'group-scheduler','Pick work for each free slot','Scheduler takes the ready tickets and one capacity snapshot and proposes a ticket for each free slot.'),
+   step(4,'work-claims','Grant one owner per ticket','Each proposed start needs a claim. A second start on the same ticket loses, whoever asked for it.'),
+   step(4,'spend-limits','Reserve the budget','Spend Limits checks each run against the project budget and reserves provider capacity before launch.'),
+   step(5,'workspace-manager','Give each job its own checkout','Workspace Manager creates three isolated checkouts at the same revision and hands each path to Agent Runner.'),
+   step(5,'group-runner','Codex builds ship movement','Agent Runner reserves one attempt for the first ticket and opens a Codex session. Its events and exit are recorded.',{model:'codex'}),
+   step(5,'group-runner','Claude builds the enemies','A second attempt runs at the same time on the enemies ticket. Each session knows only its own ticket.',{model:'claude'}),
+   step(5,'group-runner','Gemini builds the weapons','A third attempt runs on the weapons ticket. The Executor delegated all three and runs none of them.',{model:'gemini'}),
+   step(5,'message-delivery','Steer a running job','The Executor adds a late requirement. Message Delivery routes it to the session holding that ticket and tracks whether it was read.',{
+    message:message('Executor','Developer','Add a pause key to the weapons ticket.')
    }),
-   step(5,'group-runner','Draw the combo counter','The board developer shows the streak from the engine and hides it at zero.'),
-   step(6,'group-testing','Match the screen to the score','The replay records the counter at one, at two and finally hidden. Each frame lines up with one drop.'),
-   step(6,'group-chat','Send the replay back','The board developer sends the recording and both code revisions back to the engine ticket.',{
-    message:message('Board developer','Engine developer','The counter disappears on drop three. Here’s the replay.')
-   }),
-   step(6,'message-delivery','Confirm the return trip','The engine agent cites the reply and opens the attached replay. A duplicate notification starts no new run.'),
-   step(6,'group-workflow','Clear the remaining check','The engine’s expected counts match the recording. The evidence completes the last step on #41.'),
-   step(7,'review-policy','Review both changes together','A reviewer tries a single drop that clears two rows and compares the visible combo with the score.'),
-   step(7,'message-delivery','One drop counts twice','The reviewer finds two scoring events for one drop and sends the failing replay to the engine developer.',{
-    rework:true,message:message('Reviewer','Engine developer','A double clear adds two to the streak. It should add one.')
-   }),
-   step(5,'group-runner','Count after the piece settles','The developer moves the streak update outside the row loop and pushes a new engine commit.',{rework:true}),
-   step(6,'group-testing','Replay both boards','The original three drops still pass. A double clear now adds one to the streak.',{rework:true}),
-   step(7,'pr-evidence-check','Replace the old recording','The new engine commit invalidates the earlier review. The reviewer checks the new pair of builds.',{rework:true}),
-   step(7,'review-policy','Approve the matching pair','The reviewer confirms that a double clear counts once and approves the two tested revisions.'),
-   step(8,'merge-queue','Merge in dependency order','The engine lands first. The queue checks the board against the merged engine before it lands.'),
-   step(9,'release-manager','Open the updated game','A fresh session loads the release containing both changes. The tester plays the three recorded drops.'),
-   step(9,'group-testing','Watch the streak grow','The counter rises to two, then disappears on the miss. The player’s replay now passes in the released game.')
+   step(5,'executor-fallback','Close the command center','The Executor session ends. The jobs keep running, and a later Executor session rebuilds the picture from recorded outcomes.'),
+   step(6,'pr-evidence-check','Check each pull request','PR Evidence Check ties the tests and a recorded play session to each pull request’s current commit.'),
+   step(6,'group-tickets','Advance the tickets','Ticket Handling sees a pull request with evidence on each ticket and moves them to review. No worker runs twice.'),
+   step(7,'review-policy','Decide who must look','Review Policy lets an agent reviewer clear small findings and reserves changes to the game’s rules for a person.'),
+   ...rework('Developer','Lasers pass through enemies at the screen edge.'),
+   step(7,'review-policy','Approve the current head','Every review requirement is met for the commit under review.'),
+   step(8,'merge-queue','Land in order','Merge Queue lands each approved change and verifies it on the main branch. Scoring becomes ready and takes the same path.'),
+   step(9,'release-manager','Deliver a playable build','Release Manager deploys the merged build and verifies the running version.'),
+   step(9,'executor-fallback','Report back','The Executor answers the original prompt from the owners’ records: four tickets merged, one finding fixed, one build running.')
   ]
  },
  {
-  title:'A perps DEX chain',
-  short:'DeFi design',
-  ask:'Design a perps DEX chain. I want to see what happens if the price feed stops.',
+  title:'Listener, no Executor',
+  short:'Events wake the work',
+  ask:'Add a boss fight to the last level.',
   steps:[
-   step(0,'group-intake','Start with an outage','The brief calls for a blockchain design and a repeatable simulation for a perpetual futures exchange.'),
-   step(0,'group-intake','Find the existing simulator','An earlier project already models three connected nodes. The team can reuse its clock and fake prices.'),
-   step(1,'agent-sandbox','Keep the testnet isolated','Only synthetic balances and simulated orders enter the test. The testnet has no connection to live markets.'),
-   step(1,'research-spike','Choose a failure to test','When the price expires, every node should reject new simulated orders until a fresh price arrives.'),
-   step(2,'group-tracker','Write the design ticket','The architect will map how a price update reaches all three nodes and when each node must stop.'),
-   step(2,'group-tracker','Add a simulation ticket','The tester will freeze the price feed and compare the decisions and balances on all three nodes.'),
-   step(3,'group-build-order','Put the rule before the run','The tester can prepare sample prices now. The outage run needs the exact expiry rule from the design.'),
-   step(3,'group-workflow','Agree on the evidence','A replay must show each node’s clock, last price time, decision and balances before and after the outage.'),
-   step(4,'group-scheduler','Assign the simulation','Machine A coordinates a hosted test worker. Its job can keep running if A disconnects.'),
-   step(4,'work-claims','Reserve one run','Machine A claims the simulation ticket. The shared record ties the planned launch to that ticket.'),
-   step(5,'shared-contracts','Specify the cutoff','The design treats a price as stale at exactly five seconds in this example. All three nodes use that rule.',{
-    message:message('Architect','Tester','Freeze the clock at five seconds and compare all three nodes.')
+   step(0,'group-tracker','The prompt becomes an issue','Someone files the request from a phone. No agent session is open anywhere.'),
+   step(0,'repository-mirror','Observe the new issue once','Repository Events sees the issue by webhook and again by polling, and emits one change.'),
+   step(0,'event-journal','Publish the fact','Message Bus fans the change out to subscribers. Publishing gives nobody permission to act.'),
+   step(1,'group-triggers','Match a rule','Triggers matches the new issue to one action, checking this ticket, under a key that a duplicate delivery will share.'),
+   step(1,'group-intake','Check for work in progress','Request Intake finds an open ticket for the last level’s map and links the new request to it as a dependency.'),
+   step(2,'group-tickets','Ask what may happen next','Ticket Handling reads the tracker facts and returns one answer: wait, because the map ticket is still open.'),
+   step(3,'group-build-order','Record the dependency','Build Order holds the boss fight behind the map ticket. Nothing polls it in the meantime.'),
+   step(3,'group-triggers','The dependency merges','The merge arrives as a repository event. Triggers asks Ticket Handling again, and the answer is now to start one worker.'),
+   step(4,'group-scheduler','Pick a free slot','Scheduler pairs the ready ticket with a machine that has room.'),
+   step(4,'work-claims','Claim before starting','Work Claims grants one claim for the ticket. A second listener that saw the same event is refused and stops.'),
+   step(5,'workspace-manager','Hand over a clean checkout','Workspace Manager creates an isolated checkout and passes its path to Agent Runner.'),
+   step(5,'group-runner','Run one attempt','Ticket Handling calls Agent Runner with the ticket’s prompt. Runner records the attempt and the session opens a pull request.'),
+   step(5,'attention-inbox','Nothing waits for a person','No Executor is watching. Attention Inbox would show a case only if an owner ran out of evidence.'),
+   step(6,'repository-mirror','Checks report in','CI results arrive as repository events tied to the pull request’s commit.'),
+   step(6,'pr-evidence-check','Match the evidence to the commit','PR Evidence Check confirms the checks and the recorded fight belong to the current head.'),
+   step(7,'review-policy','Decide who must look','Review Policy asks for one human review because the change adds a new game rule.'),
+   ...rework('Developer','The boss never attacks after its second phase.'),
+   step(7,'review-policy','Approve the current head','The approval arrives as an event. Ticket Handling’s next answer is to land the change.'),
+   step(8,'merge-queue','Land and verify','Merge Queue lands the approved commit and confirms it on the main branch.'),
+   step(9,'release-manager','Deliver the build','Release Manager deploys the merged build and verifies the running version.'),
+   step(9,'group-tickets','Close the ticket once','Ticket Handling sees the verified merge and closes the issue. The whole path ran without a coordinating session.')
+  ]
+ },
+ {
+  title:'Crash recovery',
+  short:'The caller dies mid-run',
+  ask:'Add a two-player mode.',
+  steps:[
+   step(0,'conversation-widget','The prompt arrives in chat','Someone sends the request from a laptop. The laptop’s agent session becomes the caller for this work.'),
+   step(0,'group-intake','Check for work in progress','Request Intake finds no overlapping ticket, branch or recent run.'),
+   step(1,'research-spike','Scope the change','A short spike finds that input handling and the score display both need to change.'),
+   step(2,'group-tracker','Open one ticket','The work fits one ticket with two acceptance checks.'),
+   step(2,'group-tickets','Name the next action','Ticket Handling reads the ticket and returns one answer: start one worker.'),
+   step(3,'group-build-order','Nothing blocks it','Build Order shows no dependency, so the ticket is ready at once.'),
+   step(4,'work-claims','Claim the ticket','Work Claims grants the laptop’s session a claim with a generation number.'),
+   step(4,'spend-limits','Reserve the budget','Spend Limits reserves provider capacity for one run before launch.'),
+   step(5,'group-runner','Save the intent first','Agent Runner stores a key for this attempt before it asks the provider to start anything.'),
+   step(5,'group-runner','The provider accepts','A hosted session starts and streams events. Runner records each one at a numbered position.'),
+   step(5,'group-telemetry','The laptop goes to sleep','The caller disappears mid-run. The hosted session keeps working, and Run Telemetry keeps collecting its events.'),
+   step(5,'group-triggers','A timer notices the silence','Triggers runs the ticket check on a schedule. It asks Ticket Handling what may happen next.'),
+   step(5,'group-tickets','Look before retrying','Ticket Handling sees a live claim and a saved attempt key. Its answer is to recover the run. Starting another is not allowed.'),
+   step(5,'group-runner','Recover the same attempt','A second machine calls Runner with the key and the last position it saw. Runner returns the missed events and launches nothing.',{
+    message:message('Second machine','Laptop','I have attempt 1 from event 40. No new launch.')
    }),
-   step(5,'group-runner','Start the hosted test','Machine A saves a launch key before asking the provider to start. The provider accepts the job.'),
-   step(5,'fleet-view','Machine A goes offline','The reply never reaches A. The fleet view shows an uncertain start while the test worker keeps running.'),
-   step(5,'group-tickets','Recover on machine B','With an empty local history, B reads the shared claim and launch key. It holds off on a replacement.'),
-   step(5,'group-runner','Find the original worker','The provider returns the running job for that key. B can now confirm one accepted launch.'),
-   step(5,'work-claims','Transfer control safely','Once A’s claim expires, B takes the next claim. An old write from A cannot replace B’s result.'),
-   step(5,'group-runner','Rejoin the existing run','B reads the hosted job from its saved position. The same worker continues with no duplicate start.',{
-    message:message('Tester','Architect','I recovered the running test. All three nodes are still reporting.')
+   step(5,'work-claims','Move the claim safely','The laptop’s claim expires and the second machine takes the next generation. A late write from the laptop is refused.'),
+   step(5,'attention-inbox','If the exit were unknown','Had the provider lost the session, Runner would answer “uncertain” and Attention Inbox would show one case. Nothing relaunches by itself.'),
+   step(6,'group-runner','Read the exit','The session finishes. Runner stores the exit, the final answer and a digest of the output as separate facts.'),
+   step(6,'pr-evidence-check','Prove the delivery','A clean exit is not delivery. PR Evidence Check confirms the pull request exists and its checks pass on the current commit.'),
+   step(7,'review-policy','Decide who must look','Review Policy asks for one review of the new input handling.'),
+   ...rework('Developer','Player two’s controls stop after a restart.'),
+   step(7,'review-policy','Approve the current head','Every review requirement is met for the commit under review.'),
+   step(8,'merge-queue','Land and verify','Merge Queue lands the approved commit and confirms it on the main branch.'),
+   step(9,'release-manager','Deliver the build','Release Manager deploys the merged build and verifies the running version.'),
+   step(9,'conversation-widget','Answer the laptop','The laptop wakes. Its session reads the same attempt record and shows the delivered result. It starts nothing.')
+  ]
+ },
+ {
+  title:'Two gateways',
+  short:'Work spread across machines',
+  ask:'Add online leaderboards.',
+  steps:[
+   step(0,'conversation-widget','The prompt arrives on the laptop','The laptop runs one Machine Gateway. A workstation runs a second one for the same project.'),
+   step(0,'group-intake','Check both machines for overlap','Request Intake searches tickets, branches and recent runs. Claims are shared, so work on either machine would show up.'),
+   step(1,'research-spike','Split the change','A spike finds two parts: a score service and the leaderboard screen in the game.'),
+   step(2,'group-tracker','Open two tickets','Issue Tracker holds one ticket for the service and one for the screen.'),
+   step(2,'group-tickets','Name each next action','Ticket Handling gives the same answer on both machines because both read the same tracker facts.'),
+   step(3,'group-build-order','Link the tickets','The screen needs the service’s response format. Both can start, and only the final check waits.'),
+   step(3,'group-queue','Share machine time','Build Queue holds one order and one set of machine-time shares. Both gateways confirm they applied the same revision.'),
+   step(4,'group-gateway','Discover the gateways','Machine Gateway lists both machines and what each may be asked to do. The laptop can address the workstation because it was granted permission.'),
+   step(4,'host-capacity','Ask each host for room','Host Capacity grants the workstation two slots. The laptop is low on disk and gets one.'),
+   step(4,'group-scheduler','Place the work','Scheduler reads one capacity snapshot and proposes the service ticket for the workstation and the screen ticket for the laptop.'),
+   step(4,'work-claims','One claim per ticket across the fleet','Both machines see both tickets. Work Claims grants each ticket once, so neither machine starts the other’s job.'),
+   step(5,'project-runtime','Start on the workstation','Project Runtime on the workstation starts its worker through Agent Runner in an isolated checkout.'),
+   step(5,'group-runner','Start on the laptop','The laptop’s Runner starts the screen ticket. Each machine keeps its own attempt record.'),
+   step(5,'capability-routing','Choose a route between agents','The two sessions use different providers. Capability Routing finds no native channel between them and picks a shared chat channel.'),
+   step(5,'message-delivery','Pass the format across','Message Delivery sends the response format to the other machine’s session and tracks whether it was read.',{
+    message:message('API developer','Web developer','Scores come back sorted, ten per page.')
    }),
-   step(6,'group-testing','Stop the simulated feed','The tester freezes the price, advances the clock past expiry and submits the same test order to each node.'),
-   step(6,'run-snapshots','Compare all three records','All three nodes reject the stale price. The saved records show that every synthetic balance stayed intact.'),
-   step(7,'review-policy','Inspect the boundary','A reviewer compares the decision at exactly five seconds with the written rule.'),
-   step(7,'message-delivery','One node waits too long','The reviewer spots a node that still accepts an order at the exact cutoff.',{
-    rework:true,message:message('Reviewer','Tester','Node three accepts at five seconds. Check the comparison.')
-   }),
-   step(5,'group-runner','Align the expiry checks','The tester corrects the simulation and pushes the change. The old test report covers the previous commit.',{rework:true}),
-   step(6,'group-testing','Test either side of expiry','The new replay checks just before, exactly at and just after five seconds on all three nodes.',{rework:true}),
-   step(7,'pr-evidence-check','Read the corrected report','The reviewer confirms the new report uses the latest simulation and the original design rule.',{rework:true}),
-   step(7,'review-policy','Approve the design evidence','All nodes reject at the cutoff and resume only after a fresh update. The reviewer approves this revision.'),
-   step(8,'merge-queue','Merge the design and test','The queue reruns the isolated simulation and merges the design, test inputs and replay instructions.'),
-   step(9,'documentation-site','Deliver a replayable design','The design guide links the three-node diagram, testnet scenario and expected decisions for each timestamp.'),
-   step(9,'group-testing','Repeat the outage independently','A second reader runs the example and gets the same three decisions. No real funds or trades are involved.')
+   step(5,'fleet-view','See one project across machines','Fleet View shows both workers with the age of each report. It reads from the gateways and edits nothing.'),
+   step(5,'group-gateway','The workstation drops offline','A request to the workstation returns a visible failure. Nothing is queued for later, and its worker keeps running locally.'),
+   step(6,'fleet-view','Wait for a fresh report','The workstation reconnects. Fleet View replaces the stale entry, and its attempt now shows a finished pull request.'),
+   step(6,'pr-evidence-check','Check both pull requests','PR Evidence Check ties each pull request’s checks to its current commit, whichever machine produced it.'),
+   step(7,'review-policy','Decide who must look','Review Policy asks for one review that covers both changes together.'),
+   ...rework('Web developer','The screen shows page two first.'),
+   step(7,'review-policy','Approve both heads','Every review requirement is met for the two commits under review.'),
+   step(8,'merge-queue','Land on one target','Both machines submit to the same Merge Queue. The service lands first, then the screen is checked against it.'),
+   step(9,'release-manager','Roll out one machine at a time','Release Manager deploys the merged build to the workstation, verifies it, then upgrades the laptop.'),
+   step(9,'fleet-view','Confirm the fleet','Fleet View shows both machines on the new version with no open claims.')
   ]
  }
 ];
 
-export const stories=[...first3,...middle,...last];
-
+export const slug=story=>story.title.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
+// The yard still carries ten illustrated loads. Each one follows one of the flows.
+export const flowOf=load=>load%stories.length;
+export const hasReview=story=>story.steps.some(s=>s.rework);
 export const storySteps=(story,revise)=>story.steps.filter(s=>revise||!s.rework);

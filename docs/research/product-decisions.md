@@ -21,6 +21,22 @@ review work that touches the areas below.
 Entries are newest first. Each one has a date, the decision, the reason, and the
 tickets that carry it out.
 
+## 2026-12-17
+
+### Explain the factory through flows, not product stories
+
+On the homepage, replace the ten product stories with five flows through the
+factory: a direct request, an Executor that delegates jobs, a listener with no
+Executor, crash recovery and two gateways. Each flow starts from a plain prompt
+such as "Create a space combat video game." Every later step explains which
+component acts, what it receives and what it hands on. Leave out invented
+product detail.
+
+The product stories put the reader inside a made-up game or product, which hid
+how the modular components connect. This replaces the homepage paragraph in the
+2026-12-16 entry below. Its merge-setup decision stands. See
+[homepage maintenance](../../website/HOMEPAGE.md).
+
 ## 2026-12-16
 
 ### Lead with the V1 component guides
