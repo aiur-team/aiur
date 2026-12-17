@@ -118,7 +118,7 @@ Demonstrate a standalone install, a composed factory and a themed OGM consumer. 
 
 ### Scope and dispatch
 
-Review component notes, freeze the approved revision, then resolve overlapping writers and interfaces. Each handoff needs its ticket ID, pinned contract, allowed files, fixtures, acceptance command, direct baseline, stop conditions and rollback. Use fresh Rust and TypeScript workspaces. No V0 compatibility layer.
+Review component notes, freeze the approved revision, then resolve overlapping writers and interfaces. Each handoff needs its ticket ID, pinned contract, allowed files, fixtures, acceptance command, direct baseline, stop conditions and rollback. Choose [Bash, Rust or TypeScript](studies/shell/selection.md) per operation. No V0 compatibility layer.
 
 ### First assignment
 

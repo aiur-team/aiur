@@ -23,21 +23,25 @@ tickets that carry it out.
 
 ## 2026-12-17
 
+### Allow Bash components in V1
+
+Bash joins TypeScript and Rust for V1, including standalone components.
+Choose the simplest proven path behind each Aiur package. Revisit #9260
+and #9303 using the [language study](2026-12-15-aiur-v1-component-review/studies/shell/selection.md).
+Keep both implementation options open and all work parked.
+
 ### Focus V1 on one component at a time
 
-Plan for about 20% of the weekly allocation across Aiur. If a prerequisite is
-missing, supply only the required operation in its own package and return to
-the primary component. Prioritize Agent Runner #9061, Request #9116 and
-Message Delivery #9251 for the [creator review round](2026-12-15-aiur-v1-component-review/implementation/launch/PILOT.md#first-product-test).
+Plan about 20% of weekly allocation for one primary Aiur component.
+Supply missing operations in their own packages. Prioritize Agent Runner #9061,
+Request #9116 and Message Delivery #9251 for the [creator review round](2026-12-15-aiur-v1-component-review/implementation/launch/PILOT.md#first-product-test).
 Keep implementation parked. This budget changes no scheduler settings.
 
 ### Keep the Aiur package when reusing a dependency
 
 Each component ships through its own [Aiur package wrapper](2026-12-15-aiur-v1-component-review/implementation/requirements.md#component-packages).
-Preserve features and interfaces across implementation changes. Keep direct
-and reuse options open for individual operator review across all 78 components.
-No dependency recommendation is approved by default. See #9064 for the first
-independent consumer.
+Preserve features and interfaces. Keep both options open for individual review
+across all 78 components. See #9064 for the first independent consumer.
 
 ### Give each implementation agent one starting point
 
@@ -198,10 +202,8 @@ See the [review rule](2026-12-15-aiur-v1-component-review/implementation/LEAN.md
 
 ### Evaluate shell before adding a V1 tool
 
-For [the V1 review](2026-12-15-aiur-v1-component-review/studies/shell/README.md),
-compare other factories’ Bash usage and test when a shell recipe or native tool
-can remove an implementation. The research question leaves the Rust and
-TypeScript language decision unchanged.
+Compare [factory Bash usage](2026-12-15-aiur-v1-component-review/studies/shell/README.md)
+and test whether shell or a native tool can remove work. See the 17 December decision.
 
 ### Prefer the shortest verified delivery path
 

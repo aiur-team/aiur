@@ -16,7 +16,21 @@ export const routes = {
 
 type Days = [number, number]
 type Candidate = { name: string, url: string, terms: string, fit: string }
+const leads = ['Bash','TypeScript','Rust','Skill','Native','Existing'] as const
+export const roles = {
+  Primary: 'Bash command',
+  Operation: 'Bash operation',
+  Existing: 'Existing Bash entry',
+  None: 'No Bash needed'
+}
+type Language = {
+  id: string, primary: typeof leads[number], bash: keyof typeof roles,
+  why: string, deps: string, test?: string, boundary?: string
+}
+export const describeLanguage = (l: Language) =>
+  l.bash === 'Primary' ? roles.Primary : l.primary + ' · ' + roles[l.bash]
 export type Option = {
+  language: Language,
   id: string, route: keyof typeof routes,
   factory: { name: string, url: string, lesson: string },
   tools: [Candidate, Candidate],
@@ -43,6 +57,13 @@ export function check(row: Option, index: number) {
     const u = new URL(v)
     assert(u.protocol === 'https:' && !u.username && !u.password && !/[\s"\\]/.test(v), id + ' source')
   }
+  const l = row.language
+  assert.equal(l.id,id,'Language entry out of order')
+  assert(leads.includes(l.primary) && Object.hasOwn(roles,l.bash),id+' implementation choice')
+  assert.equal(l.primary === 'Bash',l.bash === 'Primary',id+' command owner')
+  assert.equal(l.bash === 'Primary',l.boundary !== undefined,id+' updated package ownership')
+  assert.equal(l.bash !== 'None',l.test !== undefined,id+' shell failure check')
+  for(const value of [l.why,l.deps,l.boundary ?? l.why,l.test ?? l.deps])phrase(value,24)
   assert(Object.hasOwn(routes, row.route), id + ' route')
   assert(['High', 'Medium', 'Low'].includes(row.confidence), id + ' confidence')
   for (const value of [row.inHouse, row.prototype, row.retain, row.exit, row.basis, row.factory.lesson]) phrase(value, 24)
@@ -65,10 +86,16 @@ export function check(row: Option, index: number) {
 }
 
 export function loadOptions(root: string): Option[] {
+  const languages: Language[] = JSON.parse(readFileSync(resolve(root,location,'languages.json'),'utf8'))
+  assert.equal(languages.length,78,'One language decision per component')
   return groups.flatMap((group, i) => {
-    const rows: Option[] = JSON.parse(readFileSync(resolve(root, location, 'records', group + '.json'), 'utf8'))
+    const rows: Omit<Option,'language'>[] = JSON.parse(readFileSync(resolve(root, location, 'records', group + '.json'), 'utf8'))
     assert.equal(rows.length, 13, group)
-    rows.forEach((r, j) => check(r, i * 13 + j))
-    return rows
+    return rows.map((row,j)=>{
+      const index = i*13+j
+      const option = {...row,language:languages[index]}
+      check(option,index)
+      return option
+    })
   })
 }

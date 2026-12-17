@@ -35,7 +35,15 @@ untrusted input.
 
 ## Language cutoff
 
-Since 2026-11-29, build new Aiur features in Rust for suitable backend modules
+**Aiur V1.** Bash, Rust and TypeScript are supported implementation languages.
+Bash may implement a complete component. For a bounded command on supported
+hosts, compare Bash with direct use of existing tools. Prefer TypeScript for
+shared structured decisions and Rust for native control or measured hot paths.
+Keep the same Aiur package, product interfaces and failure checks. Check the
+[language review](docs/research/2026-12-15-aiur-v1-component-review/studies/shell/selection.md)
+before choosing tools. The plan grants no activation or dependency approval.
+
+**V0.** Since 2026-11-29, build new Aiur features in Rust for suitable backend modules
 or TypeScript for frontend and other suitable modules. Use Elixir for bug
 fixes, stability work, and the integration glue existing code needs to call
 new modules. Build the feature itself in Rust or TypeScript even when its

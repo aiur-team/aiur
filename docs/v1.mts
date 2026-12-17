@@ -6,7 +6,7 @@ import {allowedPaths, graph, history, read, root, sources} from './research/2026
 import {reviewed} from './research/2026-12-15-aiur-v1-component-review/implementation/integration/acceptance.mts'
 import {byTicket, repo} from './research/2026-12-15-aiur-v1-component-review/implementation/integration/model.mts'
 import {loadExamples, ranges, validate} from './research/2026-12-15-aiur-v1-component-review/implementation/launch/examples.mts'
-import {loadOptions, location, range} from './research/2026-12-17-reuse-options/reuse.mts'
+import {loadOptions, location, range, describeLanguage} from './research/2026-12-17-reuse-options/reuse.mts'
 
 const dir='docs/research/2026-12-15-aiur-v1-component-review/implementation'
 const {examples}=loadExamples(root)
@@ -34,7 +34,9 @@ const route=(component:string)=>{
 function compare(component:string) {
   const {option,link}=route(component)
   const [candidate,other]=option.tools
-  return [decision,
+  const lang=option.language
+  return [decision,describeLanguage(lang)+' · '+lang.why, 'Dependencies · '+lang.deps,
+    ...(lang.test?['Shell check · '+lang.test]:[]),
     'Direct · '+range(option.direct)+' days · '+option.inHouse,
     'Reuse · '+range(option.reuse)+' days · '+candidate.name+' · '+candidate.fit,
     'Other candidate · '+other.name+' · '+other.fit,
@@ -87,6 +89,7 @@ function brief(t:Ticket) {
   const receipt=(label:string,ids:string[])=>ids.length ? label+' · '+ids.join(', ') : ''
   const links=supplements(body).filter(l=>l!=='integration/'+review.path)
   const permitted=[...allowedPaths(t)]
+  const lang=option.language
   const scope=section('Scope').replace(' and its colocated test.','.')
   const test=permitted[1]?'Optional test · '+permitted[1]:'No extra file. Exercise the owned artifact or use a disposable harness.'
   const next=all.filter(u=>u.component===component && u.depends_on.includes(id))
@@ -96,8 +99,10 @@ function brief(t:Ticket) {
     intro+'\n'+t.gates.join(' ')+'\nAfter · '+needs(t),
     section('Outcome')+'\n'+scope+'\n'+test,
     rehearsal(t),
-    '## Smallest path · '+component+' · '+source.level+'/5 · '+source.mode,
-    section('Existing owner and reuse target')+'\n'+section('Contract and invariants'),
+    '## Smallest path · '+component+' · '+source.level+'/5 · '+describeLanguage(lang),
+    lang.why+' '+lang.deps,
+    lang.test?'Shell check · '+lang.test+' Keep filed paths until a scope change is approved.':'',
+    section('Existing owner and reuse target')+'\n'+(lang.boundary ?? section('Contract and invariants')),
     'Research suggestion · '+option.route+' · '+trial+'\n'+row.decision,
     decision+' Review both paths with node docs/v1.mts '+component+'.\n'+support,
     '## Reviewed acceptance',
@@ -126,7 +131,7 @@ function describe(key:string) {
   const component=examples.find(r=>r.id===key)
   if(component){
     const {row,source,option}=route(key)
-    return [intro,source.owner,compare(key),
+    return [intro,option.language.boundary ?? source.owner,compare(key),
       'Research suggestion · '+option.route+' · '+row.decision,
       (row.trial?'Comparison owner · '+ref(row.trial):'Outside current tickets'),support,
       ...all.filter(t=>t.component===key).map(ticketLine),
@@ -156,6 +161,8 @@ function check() {
   for (const t of all) {
     const text=describe(t.id)
     assert.equal(text,describe(String(t.tracker)))
+    const lang=route(t.component).option.language
+    for(const line of [lang.deps,lang.why,lang.test ?? decision])assert(text.includes(line),t.id+' language')
     assert(text.includes(decision) && text.includes('node docs/v1.mts '+t.component) && text.includes(support))
     const [input,result]=examples[+t.component.slice(3)-1].cases[t.id]
     const amended=reviewed(t.id,readTicket(t))
@@ -168,7 +175,7 @@ function check() {
   for(const row of examples){
     const text=describe(row.id)
     const {option}=route(row.id)
-    for(const value of [decision,row.decision,option.inHouse,option.exit,...option.tools.map(t=>t.name)])
+    for(const value of [decision,row.decision,option.inHouse,option.exit,option.language.deps,...option.tools.map(t=>t.name)])
       assert(text.includes(value),row.id+' missing comparison')
   }
   assert.match(describe('9158'),/retention-probe.mjs/)

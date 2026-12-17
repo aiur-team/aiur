@@ -46,7 +46,7 @@ Producers define versioned measures and stable identities. [BO-33 Analytics](are
 
 ## Guardrails for a selective rewrite
 
-After scope approval, start in a clean workspace with the approved contracts, fixtures and explicit paths. Keep the old implementation available as read-only evidence. Bring over specific tested assets when reuse wins. Use Rust and TypeScript for rewritten code with native packages and typed Node access. Keep a release unit per independently useful artifact. Run changed-package nightlies and configure major, minor and patch policy per consumer.
+After scope approval, start in a clean workspace with the approved contracts, fixtures and explicit paths. Keep the old implementation available as read-only evidence. Bring over specific tested assets when reuse wins. Choose [Bash, Rust or TypeScript](studies/shell/selection.md) per operation with independent Aiur packages and Node distribution. Keep a release unit per independently useful artifact. Run changed-package nightlies and configure major, minor and patch policy per consumer.
 
 Before parallel assignments, resolve shared ownership and freeze the small contracts needed by the first slice. Compare each proposed change against the registry, existing skills and callers. Check dependency direction, cycles, repeated logic, clean installs, code growth and direct-agent completion time. Track any exception with a reason and removal test. Treat large code reduction as a hypothesis. Measure equivalent behavior and code before claiming savings.
 

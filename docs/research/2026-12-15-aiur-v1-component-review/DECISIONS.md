@@ -410,7 +410,9 @@ Require zero stale effects. Defer the dedicated client if a native deep link com
 
 ## When is a shell enough?
 
-**BO-26, BO-43, BO-65, BO-77.** Call Git directly for a trusted local checkout. Offer terminal attachment as a skill. Keep existing Unix release and smoke scripts small. Put shared decisions, receipts and retries in typed code.
+**Bash can implement a V1 component.** For BO-52 and BO-65 compare a Bash terminal command with the existing native path. Use Bash for bounded operations such as BO-26 checkout or BO-77 install checks. Keep shared decisions and receipts at the typed owner. Compare all 78 options in the roadmap.
+
+In 40 local blocks, inspecting a detached tmux pane took 8.78 ms median with Bash, 8.36 ms with Rust, 55.08 ms with fresh Node and 5.56 ms inside Node. Prefer direct calls from an existing process. Exact matching requires validating the returned session identity even on exit zero.
 
 The [eleven-repository study](https://github.com/aiur-team/aiur/blob/b542417a692f5a172622d430c5eaba68d5b7be59/docs/research/2026-12-15-aiur-v1-component-review/studies/shell/README.md) found that files declaring Bash accounted for 4.42% of measured source lines in gstack, 1.56% in Gas Town, 1.07% in Gas City and 0.05% in Symphony. These counts include tests. They miss shell embedded in other languages and sourced fragments without an interpreter declaration.
 

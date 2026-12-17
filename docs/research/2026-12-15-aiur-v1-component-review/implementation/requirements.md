@@ -5,7 +5,7 @@
 ## Decided
 
 - Preserve all 78 research identities and 113 capabilities as the evaluation set. Audit real code, callers, tests, release evidence and independent usability. Challenge each boundary before creating a deployable. No V0 compatibility obligation. Preserve the dashboard experience.
-- Keep new code in TypeScript or Rust. Supply native artifacts to Node users without Cargo. Compare with direct delegation and native tools. An agent can use a component without the factory or an Executor.
+- Choose [Bash, TypeScript or Rust](../studies/shell/selection.md) for new V1 code. Bash can implement the complete component. Preserve the wrapper and test its actual installed entry on each supported host. Supply native artifacts to Node users without Cargo. Compare with direct delegation and native tools. An agent can use a component without the factory or an Executor.
 - An agent opens a Request. A user or authorized Executor responds with a Command. Keep the original names solely for historical evidence.
 - Use a future V1 branch for implementation. This work creates linked, parked tickets. Leave runtime, backlog, live queue and production alone. No paid trials.
 - Carry simplicity and regression learning into [future features](integration/learning/FEATURES.md). Preserve engineering judgment and keep unrelated work moving when a decision is blocked.
