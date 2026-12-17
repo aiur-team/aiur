@@ -53,18 +53,19 @@ for (const [i,r] of rows.entries()) {
     '- **Keep in Aiur** · '+r.retain, '- **Decision test** · '+r.exit, '',
     ...(r.removal ? ['**Later removal** · Add '+range(r.removal.days)+' days if replaced. Low confidence. '+r.removal.plan, ''] : []),
     '**Days** · Direct '+range(r.direct)+' · Reuse '+range(r.reuse)+' · Saved '+change(r)+' · '+r.confidence+' confidence. '+r.basis, '')
+  const parsed = new URL(factory.url)
+  const m = decodeURIComponent(parsed.pathname).match(/^\/([^/]+\/[^/]+)\/blob\/([a-f0-9]{40})\/(.+)$/)
+  assert(m && parsed.hostname === 'github.com', id + ' pin')
+  const [,repo,sha,path] = m
+  assert.equal(sha, pins[repo], id + ' ' + repo)
+  const anchor = parsed.hash.match(/^#L(\d+)(?:-L(\d+))?$/)
+  assert(anchor, id + ' anchor')
+  const start = Number(anchor[1])
+  const end = Number(anchor[2] ?? start)
+  assert(start > 0 && end >= start, id + ' line order')
   if (process.env.V1_SNAPSHOTS) {
-    const parsed = new URL(factory.url)
-    const m = decodeURIComponent(parsed.pathname).match(/^\/([^/]+\/[^/]+)\/blob\/([a-f0-9]{40})\/(.+)$/)
-    assert(m && parsed.hostname === 'github.com', id + ' pin')
-    const [,repo,sha,path] = m
-    assert.equal(sha, pins[repo], id + ' ' + repo)
     const source = execFileSync('git', ['-C', resolve(process.env.V1_SNAPSHOTS,repo.split('/')[1]),'show',sha+':'+path], {encoding:'utf8',maxBuffer:10000000})
-    const anchor = parsed.hash.match(/^#L(\d+)(?:-L(\d+))?$/)
-    assert(anchor, id + ' anchor')
-    const start = Number(anchor[1])
-    const end = Number(anchor[2] ?? start)
-    assert(start>0 && end>=start && end<=source.trimEnd().split('\n').length,id + ' line range')
+    assert(end <= source.trimEnd().split('\n').length, id + ' line range')
     checked++
   }
 }

@@ -92,6 +92,7 @@ onMounted(() => {
     <div class="kicker"><a :href="withBase('/')">Aiur docs</a> / V1 design review</div>
     <h1>{{ views[view] }}</h1>
     <p>{{ rows.length }} proposals in {{ categories.length }} categories. Compare current behavior with standalone V1 readiness.</p>
+    <a :href="withBase('/v1/roadmap#reuse-options')">Compare reuse options</a> ·
     <a :href="withBase('/reference/components')">V0 component registry ↗</a>
   </div>
   <nav aria-label="Component views" class="view-tabs">

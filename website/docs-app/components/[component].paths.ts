@@ -1,7 +1,9 @@
 import { resolve } from 'node:path'
 import { anchor, skillTree } from '../../../docs/research/2026-12-15-aiur-v1-component-review/implementation/integration/skill-tree.mts'
 import { assemble, research, reviewed, revision, source, type Audit } from '../scripts/audit'
+import { change, loadOptions, range, routes as reuseRoutes } from '../../../docs/research/2026-12-17-reuse-options/reuse.mts'
 
+const options = new Map(loadOptions(resolve('../..')).map(r => [r.id, r]))
 const tick = String.fromCharCode(96)
 const code = (s: string) => tick + s + tick
 const routes: Record<string, string> = {
@@ -59,6 +61,9 @@ function render(entry: Audit['entries'][number], { rows }: Audit['directory']) {
     '<span class="audit-tag" data-state="' + value + '">' + label + ' <b>' + value + '</b></span>'
   const { story, level, language, contract, peers, ports, entries } = entry.profile
   const escape = (value: string) => value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
+  const choice = options.get(s.id)!
+  const link = (item: { name: string, url: string }) =>
+    '<a href="' + escape(item.url).replaceAll('"', '&quot;') + '">' + escape(item.name) + '</a>'
   const attr = (values: string[]) => escape(JSON.stringify(values)).replaceAll("'", '&#39;')
   const line = (label: string, html: string) => '<p class="topic-line"><strong>' + label + '</strong>' + html + '</p>'
   const tokens = (values: string[]) => [...new Set(values)].map(v => '<code>' + escape(v) + '</code>').join(' ')
@@ -86,7 +91,7 @@ function render(entry: Audit['entries'][number], { rows }: Audit['directory']) {
 
 <div class="summary-wrap"><b>V1 proposal</b>${escape(s.goal)}</div>
 
-<nav class="profile-links" aria-label="Page shortcuts"><a href="#standalone-v1-proposal">How it works</a><a href="#proposed-skill">Skills</a><a href="#interfaces">Interfaces</a><a href="#using-it-today">Using it today</a></nav>
+<nav class="profile-links" aria-label="Page shortcuts"><a href="#standalone-v1-proposal">How it works</a><a href="#proposed-skill">Skills</a><a href="#interfaces">Interfaces</a><a href="#using-it-today">Using it today</a><a href="#reuse-options">Reuse options</a></nav>
 
 <InterfaceArt id="${s.id}" />
 
@@ -190,6 +195,28 @@ ${f.usage}
 ${/\baiur (?!team)/i.test(f.usage) ? 'Check your installed help first. Some checkout commands are missing from the stable CLI 0.0.8 package.' : ''}
 
 [V0 documentation](${guides[s.id] ?? '/v0/'}) · [Review evidence](#evidence)
+
+## Reuse options
+
+**${choice.route}** · ${reuseRoutes[choice.route]}
+
+${escape(choice.prototype)}
+
+${choice.tools.map(t => '<p><strong>' + link(t) + '</strong> · ' + escape(t.terms) + '<br>' + escape(t.fit) + '</p>').join('\n\n')}
+
+<p><strong>Factory example</strong> · ${link(choice.factory)}<br>${escape(choice.factory.lesson)}</p>
+
+**What Aiur owns** · ${escape(choice.retain)}
+
+**Keep or replace** · ${escape(choice.exit)}
+
+${choice.removal ? '**Later removal** · Add ' + range(choice.removal.days) + ' engineering days if replaced. Low confidence. ' + escape(choice.removal.plan) : ''}
+
+**First use in engineering days** · Direct ${range(choice.direct)} · Reuse ${range(choice.reuse)} · ${choice.confidence} confidence
+
+**Estimated days saved** · ${change(choice)} at the low and high estimates. ${escape(choice.basis)}
+
+These figures compare the first listed alternative with the same small task in-house. They cover less work than the full component audit. [Compare all alternatives and read the estimate definitions](/v1/roadmap#reuse-options).
 
 ## Factory comparisons
 
