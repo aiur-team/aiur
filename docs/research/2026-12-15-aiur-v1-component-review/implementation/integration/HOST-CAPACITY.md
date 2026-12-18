@@ -2,7 +2,7 @@
 
 **V1 proposal · 18 December 2026.** Ten agents can need ten sessions and just two concurrent compilers. A third compile waits while a review can proceed. If those ten sessions themselves exhaust memory, another session must wait too. Ten and two illustrate a test, never a default.
 
-[Reproduce V0](#reproduce-v0) · [Operating systems](#operating-systems) · [Agent response](#what-the-agent-sees) · [Ticket checks](#ticket-checks) · [Experiment](#how-to-disprove-it)
+[Gateway requests and missing work](GATEWAYS.md) · [Reproduce V0](#reproduce-v0) · [Operating systems](#operating-systems) · [Agent response](#what-the-agent-sees) · [Ticket checks](#ticket-checks) · [Experiment](#how-to-disprove-it)
 
 ## Which limit changed
 
@@ -106,12 +106,13 @@ These additions refine the existing examples. Use fixtures within each filed pat
 
 | Owner | Smallest failing example |
 | --- | --- |
-| [#9164](https://github.com/aiur-team/aiur/issues/9164) and [#9165](https://github.com/aiur-team/aiur/issues/9165) | Replay the 7 GiB example and repeat with PID or scratch space binding. Swap in missing Windows load, a tighter parent and unavailable optional PSI. Keep the light step eligible when its required inputs are fresh. |
+| [#9164](https://github.com/aiur-team/aiur/issues/9164) and [#9165](https://github.com/aiur-team/aiur/issues/9165) | Replay the 7 GiB example and repeat with PID or scratch space binding. Replay the [constrained parent and launcher](GATEWAYS.md#v1-handoff). Distinguish descriptor exhaustion from a process cap. Swap in missing Windows load and unavailable optional PSI. Keep the light step eligible when its required inputs are fresh. |
 | [#9166](https://github.com/aiur-team/aiur/issues/9166) and [#9167](https://github.com/aiur-team/aiur/issues/9167) | Two projects race for one increment on one machine. Lose the winning reply. Cancel a waiter, lose the launcher and retain a helper. Recover once, release only on verified exit, admit exactly one successor and preserve the session count. |
 | [#9109](https://github.com/aiur-team/aiur/issues/9109), [#9111](https://github.com/aiur-team/aiur/issues/9111) and [#9135](https://github.com/aiur-team/aiur/issues/9135) | Try an uncontrolled tool and a session without wake support. Refuse an unprovable bound. Show the synchronous fallback. |
 | [#9203](https://github.com/aiur-team/aiur/issues/9203) and [#9207](https://github.com/aiur-team/aiur/issues/9207) | Register two projects on one host. Show session room, a full build resource and sample age once. Replace the boot. Reject the stale offer. A read grants nothing. |
+| [#9168](https://github.com/aiur-team/aiur/issues/9168), [#9173](https://github.com/aiur-team/aiur/issues/9173) and [#9175](https://github.com/aiur-team/aiur/issues/9175) | [V0 stored the weight without using it](GATEWAYS.md#offline-replays). Vary order, share and provider allowance independently. Within equal urgency let service change the winner. Check the fake launcher receives that winner. Withdraw its grant after preview and require no start. |
 | [#9172](https://github.com/aiur-team/aiur/issues/9172) and [#9174](https://github.com/aiur-team/aiur/issues/9174) | A has more session slots but no build room. B can build. Place a portable new build on B and a light review on A. Leave a pinned build pending. Preserve priority and tie breaks among eligible targets. |
-| [#9176](https://github.com/aiur-team/aiur/issues/9176), [#9186](https://github.com/aiur-team/aiur/issues/9186) and [#9293](https://github.com/aiur-team/aiur/issues/9293) | Repeat one wait event across two readers. Count queue time once, distinguish a resident waiting session from a free slot and reject a comparison confounded by changing cache state. |
+| [#9176](https://github.com/aiur-team/aiur/issues/9176), [#9186](https://github.com/aiur-team/aiur/issues/9186) and [#9293](https://github.com/aiur-team/aiur/issues/9293) | Repeat one wait event across two readers. Count one continuous wait across three polls as one episode, distinguish a resident waiting session from a free slot and reject a comparison confounded by changing cache state. |
 
 ## How to disprove it
 

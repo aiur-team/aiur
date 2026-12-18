@@ -132,6 +132,12 @@ A client with asynchronous tools could continue independent work while it waits.
 
 [Analytics](/components/group-delivery) would separate time spent waiting for a build from unused agent slots. A low provider budget, a hot laptop and a full disk each call for a different response.
 
+### How two projects share a machine
+
+In V0, saving a project effort weight leaves dispatch priority unchanged. With ten free slots and two busy projects, the higher priority project took all ten in an isolated test. A separate function split the same capacity seven to three when given those weights.
+
+In V1, [Build Queue](/components/group-queue) would keep queue position, relative effort and weekly provider allowance separate. Among equally urgent initiatives, Scheduler would favor the one that has used less slot time relative to its share. Either can borrow idle capacity within its own limits.
+
 The [capacity study and V0 replay](https://github.com/aiur-team/aiur/blob/5af7be22a798162189e4602ec8256be9a87bae82/docs/research/2026-12-15-aiur-v1-component-review/implementation/integration/HOST-CAPACITY.md) cover those distinctions.
 
 ## Dashboard reads under load

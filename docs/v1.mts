@@ -131,6 +131,7 @@ function brief(t:Ticket) {
 }
 
 function describe(key:string) {
+  if(key==='gateways')return intro+'\n\n'+readFileSync(join(root,'integration','GATEWAYS.md'),'utf8').trim()
   if(key==='capacity')return intro+'\n\n'+readFileSync(join(root,'integration','HOST-CAPACITY.md'),'utf8').trim()
   if(key==='khala')return intro+'\n\n'+readFileSync(join(root,'integration','KHALA.md'),'utf8').trim()
   if(key==='providers' || key==='aiur-claude'){
@@ -155,7 +156,7 @@ function describe(key:string) {
   }
   const t=index.get(key) ?? all.find(t=>String(t.tracker)===key.replace(/^#/,''))
   if(t)return brief(t)
-  throw new Error('Expected pilot, providers, aiur-claude, khala, capacity, BO-01, V1-01-A, an issue number such as 9061, or --check.')
+  throw new Error('Expected pilot, providers, aiur-claude, khala, gateways, capacity, BO-01, V1-01-A, an issue number such as 9061, or --check.')
 }
 
 function check() {
@@ -173,6 +174,9 @@ function check() {
       last=at
     }
   }
+  const gateways=describe('gateways')
+  assert.match(gateways,/gateway-probe\.exs/)
+  assert.match(gateways,/## Original decisions/)
   const capacity=describe('capacity')
   assert.match(capacity,/## Ticket checks/)
   for(const [id,fixture] of Object.entries(capacityChecks)){
