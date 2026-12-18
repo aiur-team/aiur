@@ -1,26 +1,42 @@
 # Ship Open Game Maker while Aiur V1 is being designed
 
-**Release review · 18 December 2026.** Keep the parts that can pass a creator journey independently. Move only the failing dispatch decision behind OGM’s existing job API. The first proof is a private question that receives a reply after a retry, creates no work and is charged once. The second is a deliberately requested change delivered to one worker and verified in the game.
+**Release review · 18 December 2026.** Keep the parts that can pass a creator journey independently. Keep private answers and job dispatch under OGM’s control. Use the OGM API as the single writer for launch decisions and delivery evidence. The first proof is a private question that receives a reply after a retry, creates no work and is charged once. The second is a deliberately requested change delivered to one worker and verified in the game.
 
 [Six reproducible failures](OGM-PROBES.md) · [OGM source](https://github.com/its-everdred/open-game-maker/blob/e63156404f94ce45bbbd722527109d51371b9dcc/AGENTS.md) · [Aiur main](https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/README.md) · [V1 plan at review](https://github.com/aiur-team/aiur/blob/6cbd769c04da89df26f74f0e696b65303dac03cf/V1.md) · [First supervised run](../launch/PILOT.md)
 
-**No V1 release date is committed.** Runner recovery, one revision-bound Request and proof of message consumption are ordered experiments. None is a reliable December 24 dependency. The separately requested [answer-only turn #9351](https://github.com/aiur-team/aiur/issues/9351) could help sooner. Its [last public update](https://github.com/aiur-team/aiur/issues/9351#issuecomment-7818853852) describes planned work. No supporting release or matching PR was verified at review. Do not start a duplicate implementation.
+**No V1 release date is committed.** [OGM #3257](https://github.com/its-everdred/open-game-maker/issues/3257#issuecomment-7849407486) now tracks the OGM answer path and work runner independently of [Aiur #9351](https://github.com/aiur-team/aiur/issues/9351). The December 24 target does not depend on a V1 release. The answer transport can be evaluated later against the same tests.
 
-## Decisions for the release owner
+## Release priorities
 
-1. **Decide the chat fallback now.** [OGM #3257](https://github.com/its-everdred/open-game-maker/issues/3257#issuecomment-7818400746) explicitly chose to wait for #9351. Recommend allowing an OGM-owned adapter behind the same private interface if no tested provider is available by December 19. That changes the previous decision and needs an explicit owner choice. Until then, prepare the client and tests with a fake. Neither ordinary nor [held V0 conversations](https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/website/docs-app/concepts/conversations.md#L214-L254) meet the zero-issue requirement. An unavailable answer path remains a release blocker.
-2. **Cut one dispatch path at a time.** OGM already [admits and schedules jobs](https://github.com/its-everdred/open-game-maker/blob/e63156404f94ce45bbbd722527109d51371b9dcc/services/api/src/jobs/scheduler.ts#L33-L109). The [current filing path](https://github.com/its-everdred/open-game-maker/blob/e63156404f94ce45bbbd722527109d51371b9dcc/services/builder/src/intake/file-job.ts#L204-L226) also calls the daemon, applies caps and later adds a dispatch label. Removing that daemon first can leave new work stranded. Start with one scoped, reversible editor change. Keep the existing owner for everything in flight.
+1. **Prove the private answer path first.** The preview reported a 503 for chat. Test with a fake while selecting an approved provider. Neither ordinary nor [held V0 conversations](https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/website/docs-app/concepts/conversations.md#L214-L254) meet the zero-issue requirement. An unavailable answer path remains a release blocker.
+2. **Cut one dispatch path at a time.** OGM already [admits and schedules jobs](https://github.com/its-everdred/open-game-maker/blob/e63156404f94ce45bbbd722527109d51371b9dcc/services/api/src/jobs/scheduler.ts#L33-L109). The [current filing path](https://github.com/its-everdred/open-game-maker/blob/e63156404f94ce45bbbd722527109d51371b9dcc/services/builder/src/intake/file-job.ts#L204-L226) also calls the daemon, applies caps and later adds a dispatch label. Removing that daemon first can leave new work stranded. Start with one scoped, reversible editor change. Reconcile work in flight with its original owner before disabling the daemon.
 3. **Treat Blobs multiplayer as a gameplay blocker.** The [latest two-browser result](https://github.com/its-everdred/open-game-maker/issues/3379#issuecomment-7849002051) reports matching winners in three runs but attacks crossing in only one direction. Diagnose [seat restoration #3424](https://github.com/its-everdred/open-game-maker/issues/3424) separately from input delay. The sample ran on one machine. Repeat across devices before changing the timing model.
 
-### If the owner approves a temporary chat adapter
+### Private chat during the transition
 
-First check the current #9351 owner and any unmerged branch. If its answer transport passes, wrap that single route. Otherwise compare one approved, tool-free provider behind the existing adapter. Keep thread order and durable receipts with the host. No coding session, shell, repo checkout, separate chat daemon or new public chat route is needed.
+Use one tool-free model call under the existing OGM adapter. Keep authorization separate for game chat, the owner’s Executor and a draft without a game. Keep thread order and durable receipts with the host. No coding session, shell, repo checkout, separate chat daemon or new public chat route is needed.
 
 Use one selected backend for a turn. If a provider cannot locate an uncertain request, keep it pending and offer reconciliation. Never race two providers or automatically fall back after the first might have spent money. Roll back by disabling new turns for that adapter and retaining lookup of its receipts.
 
+## Acceptance checks by OGM ticket
+
+Each link points to a test request on existing work. Reproduce the failure first, then attach passing evidence for the candidate build. The six [offline observations](OGM-PROBES.md) cover only part of this list.
+
+| OGM work | What the test must show |
+| --- | --- |
+| [#3427 · Disable Aiur](https://github.com/its-everdred/open-game-maker/issues/3427#issuecomment-7849781073) | Leave old settings in place and remove fresh capacity readings. Startup, background polls and fallback reads make zero calls to the disabled daemon. |
+| [#3428 · Dispatch](https://github.com/its-everdred/open-game-maker/issues/3428#issuecomment-7849769598) | Reserve one start or cancel per operation and reopen generation. Lose the acknowledgment after creation. Find the original issue by marker even if it closed before retry. |
+| [#3429 · Chat](https://github.com/its-everdred/open-game-maker/issues/3429#issuecomment-7849769044) | Submit the same turn concurrently, lose the reply and reload. Recover one private answer with one charge. An ordinary question creates no issue even if the model proposes an edit. |
+| [#3430 · Release QA](https://github.com/its-everdred/open-game-maker/issues/3430#issuecomment-7849784727) | Delay an answer by 27 seconds through the real proxy. Recover the same turn. Verify play on the served build and attacks in both directions after Blobs reconnects. |
+| [#3431 · Executor](https://github.com/its-everdred/open-game-maker/issues/3431#issuecomment-7849783553) | With the daemon absent, enforce the instance owner check for text, attachments and voice. A game editor alone cannot use the Executor. |
+| [#3432 · Voice and edits](https://github.com/its-everdred/open-game-maker/issues/3432#issuecomment-7849770226) | A spoken question starts zero jobs. A retried explicit edit has one effect. An unknown outcome stays pending until acknowledged. Track consumption separately. |
+| [#3433 · Budget](https://github.com/its-everdred/open-game-maker/issues/3433#issuecomment-7849771546) | Settle using the backend stored on the job. After success, cancellation or restart, account for actual spend once and release the verified balance once. Missing usage remains reserved. |
+| [#3434 · Progress](https://github.com/its-everdred/open-game-maker/issues/3434#issuecomment-7849770785) | Isolate games in one repository. Replay from the first unapplied event. A closed issue can still have a failed publish. Show playable only for the matching served build. |
+| [#3435 · New Game](https://github.com/its-everdred/open-game-maker/issues/3435#issuecomment-7849784155) | Type and speak before Finish, then reload without a repo or ticket. Preserve the draft session and accept only the next agreed revision. |
+
 ## What stays and what changes
 
-Keep the OGM call sites below stable and use the V1 IDs to find the future owners.
+Keep the OGM call sites below stable and use the V1 IDs to find the future owners. The V0 reads and Commands below apply only while that backend is enabled. With Aiur off, retain unresolved receipts and budget holds without making live daemon calls.
 
 | Area | Current evidence and release action | Future owner |
 | --- | --- | --- |
@@ -56,7 +72,7 @@ Use an OGM view over existing facts. Show **Open**, **Active** or **Done** with 
 
 ## Release work in priority order
 
-Proposed checkpoints for a release before December 24, 2026 follow. These dates are targets for OGM. Each item is an acceptance case to attach to existing work after checking the current branch, assignment and PR. Do not open a parallel ticket for the same outcome.
+The dates below are proposed OGM checkpoints for a release before December 24, 2026. Use the tickets above for the new checks and the linked earlier work for context. Check the active PR before filing anything else.
 
 ### December 18–19 · Prove chat and the first New Game path
 
