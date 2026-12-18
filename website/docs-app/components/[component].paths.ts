@@ -111,6 +111,8 @@ ${s.id==='BO-15' ? '[When to wait and how to set preferences](/v1/architecture#w
 
 ${example}
 
+${['BO-28','BO-30','BO-38','BO-39','BO-33'].includes(s.id) ? '[When a build waits and other work can continue](/v1/architecture#when-a-build-waits)' : ''}
+
 **Try this scenario** · ${t.example}
 
 ${providerNotes[s.id] ? [

@@ -375,3 +375,16 @@ test('agent handoff opens the reservation example without starting work', async 
   await expect(example.locator('code')).toHaveText('node docs/v1.mts 9061')
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360)
 })
+
+test('a waiting build keeps the active session visible in the V1 plan', async ({ page }) => {
+  await page.goto('components/host-capacity')
+  const grants = page.locator('main details').filter({ hasText: 'V1-28-C' })
+  await grants.locator('summary').click()
+  await expect(grants).toContainText('without consuming another session')
+  await page.setViewportSize({width: 390, height: 844})
+  await page.getByRole('link', { name: 'When a build waits and other work can continue' }).click()
+  await expect(page.locator('main #when-a-build-waits')).toBeInViewport()
+  await expect(page.locator('main blockquote').filter({ hasText: 'Build waiting' })).toContainText('Your session is active')
+  await expect(page.locator('main')).toContainText('synchronous client might have to wait')
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+})

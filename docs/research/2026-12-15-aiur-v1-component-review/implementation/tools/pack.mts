@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { execFileSync } from 'node:child_process'
 import { graph, root, read, sources, byId, history, inventory, plan, schedule } from './graph.mts'
 import {groups,loadOptions,describeLanguage} from '../../../2026-12-17-reuse-options/reuse.mts'
+import {capacityChecks} from '../launch/examples.mts'
 import {providerNotes,khalaSections} from '../launch/provider-owners.mts'
 const options=loadOptions(join(root,'../../../..'))
 const write=process.argv.includes('--write')
@@ -110,7 +111,7 @@ Refresh owner and callers on pickup. Use a fixture for unavailable peers. Stop o
 
 ${design}
 
-**Check** ${test}
+**Check** ${test}${capacityChecks[r.id]?'\n\n[Capacity check](../integration/HOST-CAPACITY.md#ticket-checks) · '+capacityChecks[r.id]:''}
 
 ${r.depends_on.length?'Needs '+r.depends_on.map(k=>link(k,'../tickets/')).join(' · '):'Independent first example.'}`
   })

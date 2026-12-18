@@ -1,5 +1,5 @@
 import {resolve} from 'node:path'
-import {loadExamples} from '../../../docs/research/2026-12-15-aiur-v1-component-review/implementation/launch/examples.mts'
+import {capacityChecks, loadExamples} from '../../../docs/research/2026-12-15-aiur-v1-component-review/implementation/launch/examples.mts'
 import {research} from './audit'
 
 const {tickets,examples}=loadExamples(resolve('../..',research,'implementation'))
@@ -15,6 +15,7 @@ export function ticketExamples(component:string, escape:(s:string)=>string) {
       '<details class="custom-block details"><summary>'+t.id+' · '+escape(subject)+'</summary>',
       '<p><strong>Given</strong> · '+escape(given)+'</p>',
       '<p><strong>Expect</strong> · '+escape(expected)+'</p>',
+      ...(capacityChecks[t.id] ? ['<p><strong>Capacity check</strong> · '+escape(capacityChecks[t.id])+'</p>'] : []),
       '<p><a href="'+repo+'/issues/'+t.tracker+'">Issue #'+t.tracker+
         '</a> · <code>node docs/v1.mts '+t.tracker+'</code></p></details>'
     ].join('\n')

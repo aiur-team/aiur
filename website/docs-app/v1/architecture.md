@@ -120,6 +120,20 @@ If the first host disappears after asking a provider to start, the second host c
 
 The [offline experiment](https://github.com/aiur-team/aiur/blob/637080fbe2af28cf8e1e4cfc10710d01adc0b2ae/docs/research/2026-12-15-aiur-v1-component-review/implementation/integration/REPLAY.md) uses local Git stores. Live provider behavior still needs verification.
 
+## When a build waits
+
+**V1 proposal.** Ten agents are working on a notebook. Two test suites are using all the available build capacity. A third suite waits while another agent reviews a diff. If the notebook is running out of memory, even a new review session may need to wait.
+
+> Build waiting · 2 of 2 test slots occupied. Your session is active. The host will recheck when a slot opens. Verification is still required.
+
+[Machine Gateway](/components/group-gateway) would report what the execution host can measure and enforce. [Host Capacity](/components/host-capacity) would check the additional cost of the command across projects. [Scheduler](/components/group-scheduler) could still place lighter work there. The example counts are illustrative.
+
+A client with asynchronous tools could continue independent work while it waits. A synchronous client might have to wait for the command to return. Either way, a queue delay leaves the ticket Active. On wake, check the input revision again so a result for old code cannot approve a newer change.
+
+[Analytics](/components/group-delivery) would separate time spent waiting for a build from unused agent slots. A low provider budget, a hot laptop and a full disk each call for a different response.
+
+The [capacity study and V0 replay](https://github.com/aiur-team/aiur/blob/5af7be22a798162189e4602ec8256be9a87bae82/docs/research/2026-12-15-aiur-v1-component-review/implementation/integration/HOST-CAPACITY.md) cover those distinctions.
+
 ## Dashboard reads under load
 
 Opening the board, scrolling, reconnecting or opening details must add zero GitHub calls or refresh jobs. A separate owner reconciles missed events under a shared budget. An empty cache shows unavailable sections. Authorized older results include their age. They cannot grant a launch or merge.

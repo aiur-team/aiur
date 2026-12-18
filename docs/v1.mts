@@ -5,7 +5,7 @@ import {join, resolve} from 'node:path'
 import {allowedPaths, graph, history, read, root, sources} from './research/2026-12-15-aiur-v1-component-review/implementation/tools/graph.mts'
 import {reviewed} from './research/2026-12-15-aiur-v1-component-review/implementation/integration/acceptance.mts'
 import {byTicket, repo} from './research/2026-12-15-aiur-v1-component-review/implementation/integration/model.mts'
-import {loadExamples, ranges, validate} from './research/2026-12-15-aiur-v1-component-review/implementation/launch/examples.mts'
+import {capacityChecks, loadExamples, ranges, validate} from './research/2026-12-15-aiur-v1-component-review/implementation/launch/examples.mts'
 import {loadOptions, location, range, describeLanguage} from './research/2026-12-17-reuse-options/reuse.mts'
 import {providerNotes, providerTerms, khalaSections} from './research/2026-12-15-aiur-v1-component-review/implementation/launch/provider-owners.mts'
 
@@ -107,6 +107,7 @@ function brief(t:Ticket) {
     intro+'\n'+t.gates.join(' ')+'\nAfter · '+needs(t),
     section('Outcome')+'\n'+scope+'\n'+test,
     rehearsal(t),
+    capacityChecks[id] ? 'Capacity fixture · '+capacityChecks[id]+' See '+dir+'/integration/HOST-CAPACITY.md#ticket-checks' : '',
     providerGuide(component),
     '## Smallest path · '+component+' · '+source.level+'/5 · '+describeLanguage(lang),
     lang.why+' '+lang.deps,
@@ -130,6 +131,7 @@ function brief(t:Ticket) {
 }
 
 function describe(key:string) {
+  if(key==='capacity')return intro+'\n\n'+readFileSync(join(root,'integration','HOST-CAPACITY.md'),'utf8').trim()
   if(key==='khala')return intro+'\n\n'+readFileSync(join(root,'integration','KHALA.md'),'utf8').trim()
   if(key==='providers' || key==='aiur-claude'){
     const path=key==='providers'?'PROVIDERS.md':'AIUR-CLAUDE.md'
@@ -153,7 +155,7 @@ function describe(key:string) {
   }
   const t=index.get(key) ?? all.find(t=>String(t.tracker)===key.replace(/^#/,''))
   if(t)return brief(t)
-  throw new Error('Expected pilot, providers, aiur-claude, khala, BO-01, V1-01-A, an issue number such as 9061, or --check.')
+  throw new Error('Expected pilot, providers, aiur-claude, khala, capacity, BO-01, V1-01-A, an issue number such as 9061, or --check.')
 }
 
 function check() {
@@ -170,6 +172,13 @@ function check() {
       assert(at>last,path+' pilot order '+id)
       last=at
     }
+  }
+  const capacity=describe('capacity')
+  assert.match(capacity,/## Ticket checks/)
+  for(const [id,fixture] of Object.entries(capacityChecks)){
+    const t=index.get(id)
+    assert(t && capacity.includes(repo+'/issues/'+t.tracker+')'),id+' missing from capacity study')
+    assert(describe(id).includes(fixture) && describe(id).includes('HOST-CAPACITY.md#ticket-checks'),id+' capacity check')
   }
   const guide=describe('khala')
   const anchors=Array.from(guide.matchAll(/^##+ (.+)$/gm),m=>m[1].toLowerCase().replace(/[^a-z0-9 ]/g,'').replaceAll(' ','-'))
