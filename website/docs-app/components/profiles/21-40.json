@@ -103,8 +103,8 @@
     "value": "Keep ready work moving when the first job in line needs a machine that is offline.",
     "detail": "A graphics job needs a GPU, but the only capable machine is unavailable. The Scheduler can recommend running a local test on a different host and explain why the graphics job waits. The preview leaves both tickets untouched.",
     "why": "The same queue, occupied time and capacity readings should lead to the same placement in every client. Stable ranking and tie rules make the decision reproducible without a model call.",
-    "dashboard": "Show the proposed job and host, excluded alternatives and the reason each one waits. Keep the preview distinct from an actual start.",
-    "data": "Uses a snapshot of ready tasks, host capabilities, allocations and occupied slot time. Returns a choice and exclusions. Other owners grant claims, capacity and spend.",
+    "dashboard": "Show the proposed job, host and reason each alternative waits. When builds compete, show how many tickets could become ready, or why that estimate is unavailable. Separate a prediction from a confirmed start.",
+    "data": "Uses ready tasks, host capabilities, allocations and occupied slot time. Optional dependency evidence can distinguish otherwise equal contenders. Other owners grant claims, capacity and spend.",
     "metric": "Measure seconds from eligibility to accepted start by task class. Break out time with no capable host and include tasks still waiting.",
     "actors": ["Dispatcher", "Scheduler", "Host snapshot"],
     "messages": ["Find the next eligible job", "Check required capabilities", "GPU offline, CPU available", "Suggest the local test"]

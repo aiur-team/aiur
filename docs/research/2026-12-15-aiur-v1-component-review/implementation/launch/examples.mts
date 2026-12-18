@@ -48,21 +48,24 @@ export function loadExamples(root: string) {
 
 // Scope each capacity replay to one existing caller. Simulate other owners.
 export const capacityChecks: Record<string, string> = {
+  'V1-09-A': 'A ticket depends on A and B and also has a manual pause. Satisfying A alone, then B, still leaves the pause. The ticket cannot count as newly ready in either comparison.',
+  'V1-09-C': 'A cancelled prerequisite counts as closed without delivery. Three waiting children stay blocked. A prediction that they would become ready grants no release.',
   'V1-13-A': 'A cooperative tool limit cannot satisfy a request for enforced limits across the worker tree.',
   'V1-13-C': 'Keep the build reservation until the last helper exits. Release it once and keep the resident session accounted for.',
   'V1-20-B': 'Distinguish a tool that can wait from a session that can continue independent work and receive a wake event.',
   'V1-28-A': 'With 7 GiB available, 1 GiB protected and 4 GiB promised but still unmeasured, hold the next 4 GiB test. Allow a 256 MiB scan if its other limits pass.',
   'V1-28-B': 'A healthy child has 39 GiB free but its parent has 1 GiB. Refuse a 4 GiB test. Flag launcher descriptor exhaustion separately from process count. Missing optional PSI or unsupported Windows load cannot prove recovery.',
-  'V1-28-C': 'Race two projects for one build reservation within existing sessions. Lose the winning reply. Reconcile once without consuming another session or blocking a light review.',
+  'V1-28-C': 'Race two projects for one build reservation within existing sessions. Lose the winning reply. Reconcile once without consuming another session or blocking a light review. A high-impact request that cannot fit still waits.',
   'V1-28-D': 'Cancel a queued build and lose the launcher of a running build. Keep its grant through helper exit, wake one eligible waiter and recheck the input revision.',
   'V1-29-A': 'Preview a new order with unchanged effort weights and provider shares. Then change only the weights. Neither preview writes or changes a weekly allowance.',
-  'V1-30-A': 'A full build resource excludes a new compile while a funded review can still fit on that machine. Explain each decision separately.',
-  'V1-30-B': 'At equal urgency with weights 7 and 3, give A first queue position and 100 slot-seconds to B’s 40. B wins. Withdraw B’s demand and let A borrow. Missing service is unknown.',
+  'V1-30-A': 'A full build resource excludes a new compile while a funded review can still fit on that machine. Explain each decision separately. Supply impact only from a trusted common snapshot. Fall back to ordinary order if it is stale.',
+  'V1-30-B': 'At equal urgency with weights 7 and 3, give A first queue position and 100 slot-seconds to B’s 40. B wins. Withdraw B’s demand and let A borrow. Missing service is unknown. Proposed tie change for equally served work only. Give a required step releasing three tickets precedence over one releasing none. Protect the oldest fitting waiter after one pass.',
   'V1-30-C': 'A has more session slots but only B can build. Rank only eligible hosts. A build pinned to A waits and an independent review may use A.',
-  'V1-30-D': 'Give the fake launcher a preview where service beats queue position. Verify it receives the selected work. Withdraw the host grant before dispatch and require zero launches on that replay.',
+  'V1-30-D': 'Give the fake launcher a preview where service beats queue position. Verify it receives the selected work. Withdraw the host grant before dispatch and require zero launches on that replay. On a fresh run let a required test beat a feature for the same permit. Reverse caller arrival and verify the chosen test still gets the only grant.',
   'V1-31-A': 'Replay one wait transition from two readers. Preserve one event with its scope, limiting resource, age and reason. Keep command text private.',
   'V1-33-C': 'One resident session waiting for a test across three polls occupies one slot for one continuous wait. Separate build wait from eligible free time and leave missing coverage unknown.',
   'V1-38-A': 'Two projects report one host with session room and no build room. Advertise supported controls and age once. A stale observation cannot authorize work.',
   'V1-39-A': 'Show the reason and age for a queued test without marking its session paused or adding two views of the same host capacity.',
-  'V1-62-B': 'Hold session count fixed when comparing build width. Reject a comparison across different caches, power modes or workload mixes.'
+  'V1-40-B': 'B and C each depend on A. D depends on B and C. Count two newly ready after A, then none after B alone. Duplicate observations and a suggested order add no releases. Keep structural waves unchanged.',
+  'V1-62-B': 'Hold session count fixed when comparing build width. Reject a comparison across different caches, power modes or workload mixes. Challenge the release count with three short branches competing with one long chain and compare verified delivery times.'
 }

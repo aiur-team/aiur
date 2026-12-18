@@ -104,10 +104,14 @@ Use TypeScript for BO-28’s decision and existing Node interface. Reuse Bash fo
 
 ## Ticket checks
 
+For [dependency priority](IMPACT.md), run `node docs/v1.mts impact` from the root. The preference is a proposed change to the tie rule in #9173 and needs a consumer that can see the competing operations.
+
 These additions refine the existing examples. Use fixtures within each filed path. They authorize no new runtime, dependency, scope expansion or scheduling change.
 
 | Owner | Smallest failing example |
 | --- | --- |
+| [#9212](https://github.com/aiur-team/aiur/issues/9212), [#9092](https://github.com/aiur-team/aiur/issues/9092) and [#9094](https://github.com/aiur-team/aiur/issues/9094) | Reverse only approved hard edges for the fixture. Reproduce the [two snapshots](IMPACT.md#replay-on-the-real-plan). A second blocker, cancellation or independent hold prevents release. A change in impact alone never changes ticket state. |
+| [#9172](https://github.com/aiur-team/aiur/issues/9172), [#9173](https://github.com/aiur-team/aiur/issues/9173), [#9175](https://github.com/aiur-team/aiur/issues/9175) and [#9166](https://github.com/aiur-team/aiur/issues/9166) | Two equal contenders need one test slot. Give the heavier check three potential releases and the older feature none. Let the check pass once, then protect the feature. Reverse arrival at the grant boundary. Drop stale impact and recheck eligibility before launch. A high score cannot defeat a memory limit. |
 | [#9164](https://github.com/aiur-team/aiur/issues/9164) and [#9165](https://github.com/aiur-team/aiur/issues/9165) | Replay the 7 GiB example and repeat with PID or scratch space binding. Replay the [constrained parent and launcher](GATEWAYS.md#v1-handoff). Distinguish descriptor exhaustion from a process cap. Swap in missing Windows load and unavailable optional PSI. Keep the light step eligible when its required inputs are fresh. |
 | [#9166](https://github.com/aiur-team/aiur/issues/9166) and [#9167](https://github.com/aiur-team/aiur/issues/9167) | Two projects race for one increment on one machine. Lose the winning reply. Cancel a waiter, lose the launcher and retain a helper. Recover once, release only on verified exit, admit exactly one successor and preserve the session count. |
 | [#9109](https://github.com/aiur-team/aiur/issues/9109), [#9111](https://github.com/aiur-team/aiur/issues/9111) and [#9135](https://github.com/aiur-team/aiur/issues/9135) | Try an uncontrolled tool and a session without wake support. Refuse an unprovable bound. Show the synchronous fallback. |

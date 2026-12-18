@@ -131,9 +131,8 @@ function brief(t:Ticket) {
 }
 
 function describe(key:string) {
-  if(key==='gateways')return intro+'\n\n'+readFileSync(join(root,'integration','GATEWAYS.md'),'utf8').trim()
-  if(key==='capacity')return intro+'\n\n'+readFileSync(join(root,'integration','HOST-CAPACITY.md'),'utf8').trim()
-  if(key==='khala')return intro+'\n\n'+readFileSync(join(root,'integration','KHALA.md'),'utf8').trim()
+  const studies: Record<string,string> = {gateways:'GATEWAYS', impact:'IMPACT', capacity:'HOST-CAPACITY', khala:'KHALA'}
+  if(Object.hasOwn(studies,key))return intro+'\n\n'+readFileSync(join(root,'integration',studies[key]+'.md'),'utf8').trim()
   if(key==='providers' || key==='aiur-claude'){
     const path=key==='providers'?'PROVIDERS.md':'AIUR-CLAUDE.md'
     return intro+'\n\n'+readFileSync(join(root,'launch',path),'utf8').trim()
@@ -156,7 +155,7 @@ function describe(key:string) {
   }
   const t=index.get(key) ?? all.find(t=>String(t.tracker)===key.replace(/^#/,''))
   if(t)return brief(t)
-  throw new Error('Expected pilot, providers, aiur-claude, khala, gateways, capacity, BO-01, V1-01-A, an issue number such as 9061, or --check.')
+  throw new Error('Expected pilot, providers, aiur-claude, khala, gateways, impact, capacity, BO-01, V1-01-A, an issue number such as 9061, or --check.')
 }
 
 function check() {
@@ -177,6 +176,9 @@ function check() {
   const gateways=describe('gateways')
   assert.match(gateways,/gateway-probe\.exs/)
   assert.match(gateways,/## Original decisions/)
+  const impact=describe('impact')
+  assert.match(impact,/impact-probe\.exs/)
+  assert.match(impact,/## Apply the preference at the bottleneck/)
   const capacity=describe('capacity')
   assert.match(capacity,/## Ticket checks/)
   for(const [id,fixture] of Object.entries(capacityChecks)){

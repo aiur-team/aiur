@@ -132,6 +132,23 @@ A client with asynchronous tools could continue independent work while it waits.
 
 [Analytics](/components/group-delivery) would separate time spent waiting for a build from unused agent slots. A low provider budget, a hot laptop and a full disk each call for a different response.
 
+### Which agent slows down first?
+
+Two agents each want four threads for tests. The machine has six available. One test is required for a change that could unblock three tickets. The other tests a feature that blocks none.
+
+If both are equally urgent and the tests remain valid at either width, V1 would try this split at the next safe point.
+
+| Work | Threads requested | Threads granted |
+| --- | ---: | ---: |
+| Shared prerequisite | 4 | 4 |
+| Independent feature | 4 | 2 |
+
+If only one test fits, favor the shared prerequisite. After one such pass, give the oldest fitting waiter the next turn in its class. Keep both sessions active. An ongoing test that cannot safely change width keeps its grant until it finishes. Urgency, reserved shares and hard limits still apply.
+
+Count distinct tickets that would become ready if this prerequisite succeeded. Skip tickets still waiting for an approval or another dependency. If the evidence is stale, use the usual order. A test required for merge can earn priority, but its dependents still wait for the actual merge.
+
+[Replaying the plan](https://github.com/aiur-team/aiur/blob/3151d6b3e41c9dd62f48bbf56265bd3e3e5dedae/docs/research/2026-12-15-aiur-v1-component-review/implementation/integration/IMPACT.md) gave zero or three immediate releases for the same 34 descendants. One long chain can outweigh three short ones. Test delivery times first.
+
 ### How two projects share a machine
 
 In V0, saving a project effort weight leaves dispatch priority unchanged. With ten free slots and two busy projects, the higher priority project took all ten in an isolated test. A separate function split the same capacity seven to three when given those weights.
