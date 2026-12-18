@@ -49,8 +49,6 @@ const handbook = [
       { text: 'Overview', link: '/' },
       { text: 'Getting started', link: '/v1/quick-start' },
       { text: 'Architecture', link: '/v1/architecture' },
-      { text: 'Providers and agent access', link: '/v1/providers' },
-      { text: 'Claude App Server', link: '/v1/aiur-claude' },
       { text: 'Project guidance', link: '/v1/project-guidance' },
       { text: 'Design decisions', link: '/v1/decisions' },
       { text: 'Build order and estimates', link: '/v1/roadmap' },
@@ -66,6 +64,15 @@ const handbook = [
     ]
   }
 ]
+// Keep the overview concise. Deeper V1 guides and component pages also expose integrations.
+const integrations = {
+  text: 'Integrations',
+  items: [
+    { text: 'Providers and agent access', link: '/v1/providers' },
+    { text: 'Claude App Server', link: '/v1/aiur-claude' },
+    { text: 'Khala and Aiur', link: '/v1/khala' }
+  ]
+}
 const byCategory = {
   text: 'By category',
   items: library.directory.categories.map(category => ({
@@ -183,8 +190,8 @@ export default withMermaid(defineConfig({
     // Keep the V0 sidebar at its original URLs without duplicating its data.
     sidebar: {
       '/index.md': handbook,
-      '/v1/': handbook,
-      '/components/': [...handbook, byCategory],
+      '/v1/': [...handbook, integrations],
+      '/components/': [...handbook, byCategory, integrations],
       '/archon/': [
         {
           text: 'Introduction',

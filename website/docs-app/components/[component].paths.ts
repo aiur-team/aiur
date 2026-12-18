@@ -3,7 +3,7 @@ import { resolve } from 'node:path'
 import { anchor, skillTree } from '../../../docs/research/2026-12-15-aiur-v1-component-review/implementation/integration/skill-tree.mts'
 import { assemble, research, reviewed, revision, source, type Audit } from '../scripts/audit'
 import { ticketExamples } from '../scripts/ticket-examples'
-import { providerNotes } from '../../../docs/research/2026-12-15-aiur-v1-component-review/implementation/launch/provider-owners.mts'
+import { providerNotes, khalaSections } from '../../../docs/research/2026-12-15-aiur-v1-component-review/implementation/launch/provider-owners.mts'
 import { change, loadOptions, range, describeLanguage, routes as reuseRoutes } from '../../../docs/research/2026-12-17-reuse-options/reuse.mts'
 
 const options = new Map(loadOptions(resolve('../..')).map(r => [r.id, r]))
@@ -119,6 +119,8 @@ ${providerNotes[s.id] ? [
     (['BO-49','BO-50','BO-60'].includes(s.id) ? ' · [Claude and Khala](/v1/providers#claude-and-khala)' : '') +
     (['BO-01','BO-24'].includes(s.id) ? ' · [Google Neon via OpenRouter](/v1/providers#select-neon-explicitly)' : '')
 ].join('\n\n') : ''}
+
+${khalaSections[s.id] ? '[Khala consumer check](/v1/khala#'+khalaSections[s.id]+') · [Upgrade sequence](/v1/khala#upgrade-sequence)' : ''}
 
 ## Who decides
 

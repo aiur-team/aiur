@@ -35,6 +35,10 @@ Choose a [provider route](/v1/providers) for a particular task. A provider packa
 
 [Provider Selection](/components/group-providers) ranks allowed accounts and routes. [Shared Chat](/components/group-chat) can use Khala inside an existing session. [Message Delivery](/components/message-delivery) checks which turn consumed the message. None needs to start a second Claude server to do its job.
 
+## Channels and messages
+
+[Khala and Aiur](/v1/khala) compares the listener rules and describes a proposed Channels interface for a preselected group of agents and people. Keep audience, attention and receipt evidence separate. A read-only status card can reach the group without waking anyone.
+
 ## Implementation languages
 
 Bash, TypeScript and Rust are all options in V1. Choose for the caller. A short Unix command can ship entirely in Bash. Prefer TypeScript for shared client behavior and Rust for native guarantees or measured hot paths. Keep a working native tool or skill when it covers the whole operation.

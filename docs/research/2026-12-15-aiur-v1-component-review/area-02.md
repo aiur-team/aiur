@@ -13,6 +13,8 @@ These are draft boundaries. Evidence describes the cited revision. The checks ar
 
 ## BO-49
 
+[Khala decomposition](implementation/integration/KHALA.md) · Evaluate Channels as an independently usable part of Shared Chat. Resolve a named group or existing room. Reuse Khala's encrypted history, map authorized bus facts to quiet events and test a read-only card before embedding the whole product.
+
 [Claude and Khala](implementation/launch/PROVIDERS.md#claude-and-khala) · Distinguish the interactive plugin, print mode and Claude Cloud. Test membership, receipt by the intended turn and idle wake separately. Keep channel support in Khala.
 
 **Shared Chat** · `group-chat` · `/aiur-khala` · Wave 1 · Impact rank 5
@@ -107,7 +109,7 @@ Listener Settings is the reusable part of Message Delivery. Inspect, preview or 
 
 **Earlier evidence**  Aiur and Khala share all 16 wake cases. Aiur lets humans and the Executor set modes. Khala also supports agent adjustments and owner locks. Its remote MCP tool list omits set_mode. Aiur’s held messages live in memory for the current run. A consuming read can acknowledge them before the caller sees the result.
 
-**Example**  Let an agent switch one chat to Async. A direct mention sends a short ping, routine updates wait, and a second channel keeps its own mode.
+**Example**  Choose Async in one chat. A direct mention can nudge a supported listener. Other messages wait for a read. A second channel keeps its own mode.
 
 **Skill guidance**  Inspect the exact session and source. Preview who wakes and what stays unread. Check authority before applying a change. Report the effective mode and last confirmed receipt.
 

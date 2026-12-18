@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { execFileSync } from 'node:child_process'
 import { graph, root, read, sources, byId, history, inventory, plan, schedule } from './graph.mts'
 import {groups,loadOptions,describeLanguage} from '../../../2026-12-17-reuse-options/reuse.mts'
-import {providerNotes} from '../launch/provider-owners.mts'
+import {providerNotes,khalaSections} from '../launch/provider-owners.mts'
 const options=loadOptions(join(root,'../../../..'))
 const write=process.argv.includes('--write')
 const upstream=process.env.V1_SNAPSHOTS
@@ -140,7 +140,7 @@ ${s.choice}${id==='BO-15'?' See [when to ask, what waits and how to tune prefere
 
 **Boundary.** ${language.boundary ?? s.owner}${id==='BO-26'?'\n\n[Workspace retention](../integration/RETENTION.md) · [Settings](../integration/RETENTION.md#proposed-settings) · [Tests for #9158 and #9159](../integration/RETENTION.md#build-order-and-disproof). Use one plan for closing and missed work.':''}
 
-${providerNotes[id] ? '**Provider boundary** · '+providerNotes[id]+' [Routes and evidence](../launch/PROVIDERS.md) · [Claude App Server](../launch/AIUR-CLAUDE.md)\n\n' : ''}## Existing work
+${providerNotes[id] ? '**Provider boundary** · '+providerNotes[id]+' [Routes and evidence](../launch/PROVIDERS.md) · [Claude App Server](../launch/AIUR-CLAUDE.md)\n\n' : ''}${khalaSections[id] ? '[Khala consumer check](../integration/KHALA.md#'+khalaSections[id]+') · [Upgrade sequence](../integration/KHALA.md#upgrade-sequence)\n\n' : ''}## Existing work
 
 | Integrated implementation | Standalone readiness | Earlier recommendation | Remaining / full | Confidence |
 | --- | --- | --- | --- | --- |
@@ -255,7 +255,7 @@ save('README.md',`# Aiur V1 implementation research
 
 ## Directory
 
-[Provider routes](launch/PROVIDERS.md) · [Standalone Claude App Server](launch/AIUR-CLAUDE.md) · [Neon via OpenRouter #9354](https://github.com/aiur-team/aiur/issues/9354). The companion package and parked follow-up leave the original filing counts unchanged.
+[Khala and Aiur](integration/KHALA.md) · [Provider routes](launch/PROVIDERS.md) · [Standalone Claude App Server](launch/AIUR-CLAUDE.md) · [Neon via OpenRouter #9354](https://github.com/aiur-team/aiur/issues/9354). The companion package and parked follow-up leave the original filing counts unchanged.
 
 [Language choices and dependency comparisons](../../2026-12-17-reuse-options/REPORT.md) · [Bash experiment](../studies/shell/selection.md)
 

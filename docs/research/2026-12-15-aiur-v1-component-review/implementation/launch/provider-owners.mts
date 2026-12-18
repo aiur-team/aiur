@@ -23,9 +23,22 @@ export const providerNotes: Record<string, string> = {
 // Additional terms for directory search, never an allowlist or a statement of parity.
 export const providerTerms: Record<string, string> = {
   'BO-01': 'Codex Claude Code Claude REPL aiur-claude Meta Facebook Muse Spark Kimi Moonshot DeepSeek OpenRouter Google Antigravity ACP Gemini 4 Neon',
+  'BO-16': 'Khala channel events',
+  'BO-18': 'Khala channel triggers',
   'BO-20': 'Claude Cloud Khala MCP ACP',
   'BO-24': 'Codex Claude Muse Spark Kimi Moonshot DeepSeek OpenRouter Google Gemini 4 Neon',
-  'BO-49': 'Khala Claude Code Claude Cloud',
-  'BO-50': 'Khala Claude Code Claude Cloud',
+  'BO-49': 'Khala Claude Code Claude Cloud channels audience groups embedded chat timeline end-to-end encryption',
+  'BO-50': 'Khala Claude Code Claude Cloud listener settings steer sync async mute',
   'BO-75': 'Gemini Live'
+}
+
+// Deep links from owners to one shared study. These are consumer checks, never import edges.
+export const khalaSections: Record<string, string> = {
+  'BO-01':'provider-and-message-exceptions', 'BO-03':'one-event-three-decisions',
+  'BO-14':'where-the-pieces-belong', 'BO-15':'one-event-three-decisions', 'BO-16':'sending-message-bus-events',
+  'BO-18':'two-failures-to-catch', 'BO-20':'provider-and-message-exceptions',
+  'BO-36':'where-the-pieces-belong', 'BO-47':'a-reusable-chat-view',
+  'BO-49':'channels-as-a-subcomponent', 'BO-50':'one-listener-contract',
+  'BO-58':'a-reusable-chat-view', 'BO-60':'a-reusable-chat-view',
+  'BO-66':'one-event-three-decisions', 'BO-77':'upgrade-sequence'
 }

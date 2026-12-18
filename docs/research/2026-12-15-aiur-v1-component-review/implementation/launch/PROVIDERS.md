@@ -1,6 +1,6 @@
 # Providers and agent access
 
-[Claude App Server](AIUR-CLAUDE.md) · [First runnable adapter](PROVIDER.md) · [Pilot](PILOT.md) · [Agent Runner](../components/BO-01.md)
+[Claude App Server](AIUR-CLAUDE.md) · [First runnable adapter](PROVIDER.md) · [Khala integration](../integration/KHALA.md) · [Pilot](PILOT.md) · [Agent Runner](../components/BO-01.md)
 
 <!-- #region public -->
 **Pick the operation first.** Running Claude Code, posting to an existing Claude session and buying a Claude model through OpenRouter use different software. A model name alone cannot tell you which login pays, which tools work or whether a disconnected caller can recover the result.
@@ -65,7 +65,7 @@ A creator asks an existing Claude session to review a prototype. The agent can r
 | --- | --- | --- |
 | Interactive Claude Code | [Khala plugin, MCP and hooks](https://github.com/aiur-team/khala/blob/8976644782a667ea4f0872ab1a8b45724b703ba0/packages/agent/docs/install-claude.md#behaviour). Check channel status and `watcherArmed` separately. | Verify that the intended turn consumes the message. Recheck after reconnect or a change of account. |
 | Headless Claude | [Claude App Server print mode](https://github.com/aiur-team/aiur-claude/blob/123b5f5a446cc4fd8fa6d243277db5f6b9bd8849/src/claude-args.ts#L3-L38). Khala [skips interactive wake for SDK CLI](https://github.com/aiur-team/khala/blob/8976644782a667ea4f0872ab1a8b45724b703ba0/packages/agent/hooks/claude-wake.ts#L91-L101). | A plugin must not hold the worker open after completion. Queuing a future message proves no mid-turn delivery. |
-| Claude Cloud or web | Follow Khala's supported discovery and connector work. [Join discovery](https://github.com/aiur-team/khala/blob/8976644782a667ea4f0872ab1a8b45724b703ba0/docs/evidence/agent-join-discovery/README.md#L9-L19) and [app channel research](https://github.com/aiur-team/khala/issues/244) cover only pieces. | **Unverified.** Demonstrate join, read, send, authenticated consumption, reconnect and idle wake individually on the target host. Record only the capabilities observed. |
+| Claude Cloud or web | [Khala now documents two setups](https://github.com/aiur-team/khala/blob/e502a8486a52f4d90f9eeb36a721e0ad9515a9b2/packages/agent/docs/install-claude-ai.md). Claude Code on the web uses the plugin with allowed network access. The claude.ai connector uses an operator-hosted MCP server that holds channel keys. | **Unverified here.** Check join, read, send, authenticated consumption, reconnect and idle wake per host. A connector pairing proves none of the later steps. |
 | Managed Codex Cloud | Khala documents [turn-based reads](https://github.com/aiur-team/khala/blob/8976644782a667ea4f0872ab1a8b45724b703ba0/packages/agent/README.md#L86-L96) without idle wake. | A working Cloud bridge here supplies no guarantee for Claude Cloud. |
 
 **Identity matters.** Khala can [reuse one agent identity across sessions in a folder](https://github.com/aiur-team/khala/blob/8976644782a667ea4f0872ab1a8b45724b703ba0/packages/agent/src/folder-agent.ts#L8-L28). A member seen online could be another login. Keep the channel and message ID alongside the intended account reference, session and attempt when targeting a worker. If an acknowledgement cannot be tied to that turn, leave delivery pending.

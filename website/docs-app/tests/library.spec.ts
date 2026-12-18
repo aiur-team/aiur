@@ -122,9 +122,27 @@ test('provider guides separate execution, chat and brokered models', async ({ pa
   expect(backends).not.toContain('requires explicit')
 })
 
+test('Khala separates channel audiences, listener attention and hosted delivery', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 780 })
+  await page.goto('components/group-chat')
+  const main = page.locator('main')
+  await main.getByRole('link', { name: 'Khala consumer check' }).click()
+  await expect(page.locator('#channels-as-a-subcomponent')).toBeInViewport()
+  await expect(main).toContainText('A fixed group')
+  await expect(main).toContainText('1,024 shared scheduler cases')
+  await expect(page.locator('#hosting-and-encryption')).toHaveCount(1)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  await main.getByRole('link', { name: 'Use Khala today' }).click()
+  await expect(main).toContainText('No automatic delivery or wake')
+  await page.setViewportSize({ width: 1366, height: 900 })
+  await main.getByRole('link', { name: 'How Khala fits into Aiur V1' }).click()
+  await expect(page.locator('#VPSidebarNav').getByText('Khala and Aiur')).toBeVisible()
+  await expect(page.locator('#upgrade-sequence')).toHaveCount(1)
+})
+
 test('all new static links and fragment targets exist', () => {
   const seen = new Set<string>()
-  const paths = ['index.html', ...['components', 'v1', 'v0'].flatMap(dir =>
+  const paths = ['index.html', ...['components', 'v1', 'v0', 'khala'].flatMap(dir =>
     readdirSync(resolve(dist, dir)).filter(f => f.endsWith('.html')).map(f => dir + '/' + f))]
   const missing = new Set<string>()
   for (const path of paths) {

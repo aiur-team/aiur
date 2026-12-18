@@ -31,6 +31,8 @@ Sharing a skill or subskill does not require installing the components together.
 
 Keep the existing provider-adapters capability in BO-01 for binding a selected worker to an attempt. Let the executable own its wire protocol. Ranking, access checks, billing and delivery consume the relevant facts. A new model reachable through OpenRouter needs no additional component. A Khala connector belongs with Khala.
 
+[Khala and Aiur](implementation/integration/KHALA.md) separates facts, authorized audiences, agent wake and human notifications. Start with the existing listener fixtures and a Channels interface inside Shared Chat. Keep Khala history, accounts, device keys and deployment independent.
+
 ## Where state lives
 
 - GitHub stays the visible record of tracked work. A local run owns its own evidence. Keep the existing optional shared store under consideration for short-lived machine coordination. Ask what becomes impossible with GitHub claims and replayable records alone before introducing another database. Use Gas City and Beads as references for recoverable ownership, handoffs and dependencies.

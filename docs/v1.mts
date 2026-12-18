@@ -7,7 +7,7 @@ import {reviewed} from './research/2026-12-15-aiur-v1-component-review/implement
 import {byTicket, repo} from './research/2026-12-15-aiur-v1-component-review/implementation/integration/model.mts'
 import {loadExamples, ranges, validate} from './research/2026-12-15-aiur-v1-component-review/implementation/launch/examples.mts'
 import {loadOptions, location, range, describeLanguage} from './research/2026-12-17-reuse-options/reuse.mts'
-import {providerNotes, providerTerms} from './research/2026-12-15-aiur-v1-component-review/implementation/launch/provider-owners.mts'
+import {providerNotes, providerTerms, khalaSections} from './research/2026-12-15-aiur-v1-component-review/implementation/launch/provider-owners.mts'
 
 const dir='docs/research/2026-12-15-aiur-v1-component-review/implementation'
 const {examples}=loadExamples(root)
@@ -34,7 +34,9 @@ const route=(component:string)=>{
 
 function providerGuide(id:string) {
   const note=providerNotes[id]
-  return note ? 'Provider boundary · '+note+' See '+dir+'/launch/PROVIDERS.md' : ''
+  const section=khalaSections[id]
+  return [note && 'Provider boundary · '+note+' See '+dir+'/launch/PROVIDERS.md',
+    section && 'Khala consumer check · '+dir+'/integration/KHALA.md#'+section].filter(Boolean).join('\n')
 }
 
 function compare(component:string) {
@@ -128,6 +130,7 @@ function brief(t:Ticket) {
 }
 
 function describe(key:string) {
+  if(key==='khala')return intro+'\n\n'+readFileSync(join(root,'integration','KHALA.md'),'utf8').trim()
   if(key==='providers' || key==='aiur-claude'){
     const path=key==='providers'?'PROVIDERS.md':'AIUR-CLAUDE.md'
     return intro+'\n\n'+readFileSync(join(root,'launch',path),'utf8').trim()
@@ -150,7 +153,7 @@ function describe(key:string) {
   }
   const t=index.get(key) ?? all.find(t=>String(t.tracker)===key.replace(/^#/,''))
   if(t)return brief(t)
-  throw new Error('Expected pilot, providers, aiur-claude, BO-01, V1-01-A, an issue number such as 9061, or --check.')
+  throw new Error('Expected pilot, providers, aiur-claude, khala, BO-01, V1-01-A, an issue number such as 9061, or --check.')
 }
 
 function check() {
@@ -168,7 +171,13 @@ function check() {
       last=at
     }
   }
-  for(const id of [...Object.keys(providerTerms),...Object.keys(providerNotes)]){
+  const guide=describe('khala')
+  const anchors=Array.from(guide.matchAll(/^##+ (.+)$/gm),m=>m[1].toLowerCase().replace(/[^a-z0-9 ]/g,'').replaceAll(' ','-'))
+  for(const [id,section] of Object.entries(khalaSections)){
+    assert(anchors.includes(section) && describe(id).includes('KHALA.md#'+section),id+' Khala section')
+  }
+  for(const id of Object.keys(providerTerms))assert(providerNotes[id] || khalaSections[id],id+' search cue')
+  for(const id of Object.keys(providerNotes)){
     assert(providerNotes[id] && examples.some(row=>row.id===id),id+' provider owner')
     assert(describe(id).includes(providerNotes[id]))
   }
@@ -178,6 +187,7 @@ function check() {
   for (const t of all) {
     const text=describe(t.id)
     assert.equal(text,describe(String(t.tracker)))
+    if(khalaSections[t.component])assert(text.includes('KHALA.md#'+khalaSections[t.component]),t.id+' Khala guide')
     if(providerNotes[t.component])assert(text.includes(providerNotes[t.component]), t.id+' provider boundary')
     const lang=route(t.component).option.language
     for(const line of [lang.deps,lang.why,lang.test ?? decision])assert(text.includes(line),t.id+' language')

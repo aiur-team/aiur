@@ -12,8 +12,13 @@ This repository records operator decisions for every machine, Executor and worke
 
 **Rule for Executors and agents.** Read this file before planning or reviewing affected work. When Kevin gives direction or answers a product question, record the decision and reason here in the same session. Keep engineering details in tickets and code.
 
-Entries are newest first. Each one has a date, the decision, the reason, and the
-tickets that carry it out.
+List decisions newest first with the date, reason and tickets.
+
+## 2026-12-18
+
+### Keep Khala independent
+
+Keep Khala a separate product. Evaluate [channels, listener rules and embedded views](2026-12-15-aiur-v1-component-review/implementation/integration/KHALA.md) with #9247–9254. Allow for self-hosting alongside a possible paid managed service. No pricing or deployment decision yet.
 
 ## 2026-12-17
 
@@ -23,10 +28,7 @@ Preserve [aiur-claude](2026-12-15-aiur-v1-component-review/implementation/launch
 
 ### Allow Bash components in V1
 
-Bash joins TypeScript and Rust for V1, including standalone components.
-Choose the simplest proven path behind each Aiur package. Revisit #9260
-and #9303 using the [language study](2026-12-15-aiur-v1-component-review/studies/shell/selection.md).
-Keep both implementation options open and all work parked.
+Bash joins TypeScript and Rust for V1, including standalone components. Choose the simplest proven path behind each Aiur package. Revisit #9260 and #9303 using the [language study](2026-12-15-aiur-v1-component-review/studies/shell/selection.md). Keep both implementation options open and all work parked.
 
 ### Focus V1 on one component at a time
 
