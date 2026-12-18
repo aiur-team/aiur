@@ -1,0 +1,48 @@
+{
+  "pin": "e63156404f94ce45bbbd722527109d51371b9dcc",
+  "observations": {
+    "game-conversation": {
+      "adapterCalls": 2,
+      "distinctTurnIds": 1,
+      "storedTurns": 1,
+      "jobs": 0
+    },
+    "creator-edit": {
+      "responses": [
+        200,
+        200
+      ],
+      "fakeCreates": 2,
+      "distinctMarkers": 1
+    },
+    "voice/transcript": {
+      "newJobsForSpokenQuestion": 1
+    },
+    "voice/instruct": {
+      "statusForUnknownReceipt": "delivered",
+      "mirror": [
+        "sent"
+      ]
+    },
+    "budget/aiur-usage": {
+      "releasedAfterMissing": true,
+      "netMicroUsd": [
+        0,
+        734512
+      ],
+      "calls": 2
+    },
+    "jobs/apply": {
+      "cursors": [
+        1,
+        1,
+        3
+      ],
+      "stored": [
+        1,
+        3
+      ],
+      "after": 3
+    }
+  }
+}
