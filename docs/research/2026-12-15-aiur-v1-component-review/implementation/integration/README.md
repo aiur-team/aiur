@@ -30,6 +30,8 @@ Start with the assigned issue. Use one test in its own scope and fake the missin
 
 13. [Retire old workspaces](RETENTION.md). Compare the [V0 report and sweep](RETENTION.md#report-versus-actual-selection) before building the [V1 settings](RETENTION.md#proposed-settings) and recovery tests.
 
+14. [Keep agents working while builds queue](HOST-CAPACITY.md). Compare the two V0 controls and test whether a light operation fits on the same host. Check the real execution environment before advertising limits.
+
 ## Follow-up on decisions that can change
 
 The [follow-up](learning/AUDIT.md) adds one example each to 20 parked issues. Of these, 16 already had a supplement and 4 received their first. Across both passes **226** of 285 issues have additional acceptance criteria. No prerequisites changed.

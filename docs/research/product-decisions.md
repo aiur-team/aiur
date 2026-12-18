@@ -2,11 +2,9 @@
 
 ### Initiative effort shares
 
-- Initiatives have relative effort shares as well as queue positions. Ready work
-  shares agent slots; unused capacity flows to other ready work.
-- The scheduler assigns work to machines without per-machine percentages.
-  Shares are separate from provider quotas, pressure thresholds and fast-lane caps.
-- Ticket: #8050; placement: #8311. CPU cgroup weights follow slot shares.
+- Initiatives have relative effort shares as well as queue positions. Ready work shares agent slots. Unused capacity flows to other ready work.
+- The scheduler assigns work to machines without per-machine percentages. Shares are separate from provider quotas, pressure thresholds and fast-lane caps.
+- CPU cgroup weights follow slot shares (#8050, placement #8311).
 
 This repository records operator decisions for every machine, Executor and worker.
 
@@ -15,6 +13,8 @@ This repository records operator decisions for every machine, Executor and worke
 List decisions newest first with the date, reason and tickets.
 
 ## 2026-12-18
+
+**Keep light work moving.** A burst of builds can hide spare capacity for other work. For #9164–9167 and #9203 [target the limiting operation](2026-12-15-aiur-v1-component-review/implementation/integration/HOST-CAPACITY.md), explain the wait and recover without manual cap changes. Protect the machine and measure verified delivery before tuning.
 
 ### Keep Khala independent
 
