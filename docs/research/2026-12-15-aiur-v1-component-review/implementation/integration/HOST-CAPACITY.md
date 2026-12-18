@@ -2,7 +2,7 @@
 
 **V1 proposal · 18 December 2026.** Ten agents can need ten sessions and just two concurrent compilers. A third compile waits while a review can proceed. If those ten sessions themselves exhaust memory, another session must wait too. Ten and two illustrate a test, never a default.
 
-[Gateway requests and missing work](GATEWAYS.md) · [Reproduce V0](#reproduce-v0) · [Operating systems](#operating-systems) · [Agent response](#what-the-agent-sees) · [Ticket checks](#ticket-checks) · [Experiment](#how-to-disprove-it)
+[Which build gets priority](IMPACT.md) · [Gateway requests and missing work](GATEWAYS.md) · [Reproduce V0](#reproduce-v0) · [Operating systems](#operating-systems) · [Agent response](#what-the-agent-sees) · [Ticket checks](#ticket-checks) · [Experiment](#how-to-disprove-it)
 
 ## Which limit changed
 
@@ -55,13 +55,15 @@ Keep the [78 components](../README.md). [Machine Gateway](../components/BO-38.md
 2. **At launch**, reserve a base worker under all hard limits. A known and controlled tool path can request extra resources later. Otherwise reserve the conservative whole-run profile up front or decline that job if a required bound cannot be enforced. A model's promise to avoid large builds is insufficient. No cheap-session assumption for opaque tools.
 3. **Before a costly step**, request only the increment above the resident base through the same host owner. A second build grant is never a second agent or ticket claim. For each required dimension, compare the extra demand with the tightest fresh headroom less operator reserve and commitments still absent from that sample. Use the actual scratch volume and effective process group. Require all dimensions together. Never hold a memory grant while waiting for a CPU grant.
 4. **On contention**, prefer a narrower native command when it preserves results and fits, then wait only that step. A CPU-bound compile can use fewer jobs. Disk exhaustion needs a space check, memory pressure needs real headroom, and a depleted account belongs to [Spend Limits](../components/BO-25.md). Do not infer one cause from another. Preserve an explicit machine safety stop for actual severe pressure.
-5. **On release**, prove the relevant child tree is empty. Return only its extra grant. Retain the base until the session exits or a proven checkpoint releases it. Wake the oldest eligible waiter within existing priority and fairness rules. Recheck all limits at the effect. No manual cap reset after recovery.
+5. **On release**, prove the relevant child tree is empty. Return only its extra grant. Retain the base until the session exits or a proven checkpoint releases it. Apply the [dependency rule](IMPACT.md#apply-the-preference-at-the-bottleneck) within the eligible priority and fairness class. Wake one winner. Use oldest first on ties or incomplete impact evidence. Recheck all limits at the effect. No manual cap reset after recovery.
 
 **Example.** A fresh sample already accounts for six resident sessions. It shows 7 GiB available. Protect 1 GiB for the operator. A newly granted test still absent from that sample has claimed 4 GiB. This leaves 2 GiB. A second 4 GiB test waits, while a bounded 256 MiB scan fits if other constraints pass. When the first test becomes visible in a new sample, subtract only its remaining unobserved commitment. If coverage is uncertain, do not assume it is reflected. A session ceiling of six still prevents a seventh session.
 
 **Concurrency and recovery.** Bind the existing dispatch key to host, boot, project, attempt and step invocation, with an input digest. Reuse the same key on retry. A changed digest conflicts. Reserve and record atomically at one local authority. A nested invocation shares its parent's verified bound or must be replanned before launch. Avoid nested waiters that depend on their own release.
 
 A queued intent holds no extra resources. On cancellation remove that intent and recheck generation before starting. After an uncertain launch, reconcile the exact grant and tree. Losing the parent, a timer or a reply never proves release. A new boot fences stale local grants. Verify remote effects separately. Recheck workspace revision, claim, authorization, spending and policy on wake. Never run an obsolete verification or silently move an active session to another machine.
+
+**Competing agents.** Give a required step on the ticket that could release the most otherwise-ready work the first chance to keep its width. With six threads and two agents asking for four, try four for the blocker and two for the feature if results stay equivalent. Apply this only at a safe adjustment point. A higher score cannot cancel an active grant or bypass a hard limit. Protect the oldest fitting waiter after one impact-based pass.
 
 **Fairness.** If a large request cannot fit even on an empty authorized host, explain why or offer a compatible target. For a feasible older request that smaller jobs repeatedly pass, reserve its turn at the next release by draining only conflicting new increments. Keep unrelated work running. Bound the wait by the existing job deadline and return the pending reason for operator review if needed.
 

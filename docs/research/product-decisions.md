@@ -3,8 +3,7 @@
 ### Initiative effort shares
 
 - Initiatives have relative effort shares as well as queue positions. Ready work shares agent slots. Unused capacity flows to other ready work.
-- The scheduler assigns work to machines without per-machine percentages. Shares are separate from provider quotas, pressure thresholds and fast-lane caps.
-- CPU cgroup weights follow slot shares (#8050, placement #8311).
+- The scheduler assigns work to machines without per-machine percentages. Shares are separate from provider quotas, pressure thresholds and fast-lane caps. CPU cgroup weights follow slot shares (#8050, placement #8311).
 
 This repository records operator decisions for every machine, Executor and worker.
 
@@ -13,6 +12,8 @@ This repository records operator decisions for every machine, Executor and worke
 List decisions newest first with the date, reason and tickets.
 
 ## 2026-12-18
+
+**Protect work that unblocks other tickets.** For #9172–75 and #9166, weigh [dependency impact](2026-12-15-aiur-v1-component-review/implementation/integration/IMPACT.md) when deciding which competing operation to slow. Throttling a shared prerequisite can delay several deliveries.
 
 **Keep light work moving.** A burst of builds can hide spare capacity for other work. For #9164–9167 and #9203 [target the limiting operation](2026-12-15-aiur-v1-component-review/implementation/integration/HOST-CAPACITY.md), explain the wait and recover without manual cap changes. Protect the machine and measure verified delivery before tuning. Check the [earlier requests and V0 gaps](2026-12-15-aiur-v1-component-review/implementation/integration/GATEWAYS.md) before assuming a capability shipped.
 
