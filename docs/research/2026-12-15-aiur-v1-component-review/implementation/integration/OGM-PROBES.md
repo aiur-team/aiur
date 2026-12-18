@@ -45,3 +45,29 @@ Apply [OGM’s decoder](https://github.com/its-everdred/open-game-maker/blob/e63
 | [Aiur main at review](https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/packages/aiur-contracts/fixtures/voice-converse.v1.json) | 16/22 | The same four plus `session_info` and `usage` |
 
 Keep the working pair pinned. Before upgrading either side, test the actual provider’s emitted frames and the browser’s response. Include interruption, low signal, hang-up and a second call. A broader fixture catalog alone does not demonstrate a broken deployed call.
+
+## Baseline test selection
+
+The same checkout passed **581 existing tests in 60 files** after building SDK exports first, restoring the media fixtures, using a workspace test home and allowing local loopback for fake services. The six observations above were additional cases. None involved live spend or a running production daemon.
+
+| Working directory under OGM | Selection | Passed |
+| --- | --- | ---: |
+| `packages/aiur-client` | Entire unit suite | 91 |
+| `packages/voice-client` | Entire unit suite including fake dictation | 73 |
+| `services/builder` | Intake and events | 108 |
+| `services/api` | Selected jobs, chat, voice, reviews, budget, decisions and New Game cases | 309 |
+
+Use a temporary directory inside the writable workspace for `OGM_TEST_HOME`. The builder decision-poll test observed no request with the temporary home under `/tmp` in this environment and passed under the workspace. That difference alone establishes no production problem.
+
+```sh
+export OGM_TEST_HOME="$(mktemp -d "$PWD/ogm-home.XXXXXX")"
+V="$O/node_modules/.bin/vitest"
+(cd "$O/packages/aiur-client" && "$V" run --maxWorkers=2)
+(cd "$O/packages/voice-client" && "$V" run --maxWorkers=2)
+(cd "$O/services/builder" && "$V" run --maxWorkers=2 test/intake/ test/events/)
+(cd "$O/services/api" && "$V" run --maxWorkers=2 \
+  test/game-conversation.test.ts test/creator-edit.test.ts test/budget/aiur-usage.test.ts \
+  test/commands/owner-boundary.test.ts test/commands/review-delivery.test.ts \
+  test/review-rounds/aiur-delivery.test.ts test/review-rounds/approval.test.ts \
+  test/jobs/ test/builds/planner-lifecycle.test.ts test/new-game/ test/voice/ test/build-chat/aiur-mirror.test.ts)
+```

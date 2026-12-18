@@ -18,6 +18,8 @@ Read the [two implementation options](../../../2026-12-17-reuse-options/REPORT.m
 
 This is priority order. #9062 and #9063 each depend on #9061. Keep the direct control and assessment rules from [#9077](../tickets/V1-05-A.md) and [#9340](../tickets/V1-77-A.md) as fixtures. Defer those implementations, other platforms and registry publication. Keep the single packed reader in #9064. If [the adapter](PROVIDER.md) is missing, name the gap, leave live recovery unverified and limit further review to isolated fixtures.
 
+For the current OGM release use the [independent release plan](../integration/OGM-MVP.md). The following experiment evaluates V1 later. No pilot milestone is a prerequisite for shipping OGM.
+
 ## First product test
 
 **Open Game Maker (OGM) owns the preview and approval policy.** Aiur owns recovery, authorized decisions and evidence of consumption. The [November timeline](https://github.com/its-everdred/open-game-maker/blob/3824a44da6157b98cb6ce34c46c76523e06271d8/docs/research/2026-11-20-review-loop/timeline.md) recorded nine completed rounds at 59 minutes median and 132 worst, with eight more still waiting. Publication alone took 39 minutes at the median. Recheck [metric compatibility](https://github.com/its-everdred/open-game-maker/issues/3316) on current and older records before timing. Collect a fresh control under the same conditions.
