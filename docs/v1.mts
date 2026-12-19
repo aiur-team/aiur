@@ -5,7 +5,7 @@ import {join, resolve} from 'node:path'
 import {allowedPaths, graph, history, read, root, sources} from './research/2026-12-15-aiur-v1-component-review/implementation/tools/graph.mts'
 import {reviewed} from './research/2026-12-15-aiur-v1-component-review/implementation/integration/acceptance.mts'
 import {byTicket, repo} from './research/2026-12-15-aiur-v1-component-review/implementation/integration/model.mts'
-import {capacityChecks, loadExamples, ranges, validate} from './research/2026-12-15-aiur-v1-component-review/implementation/launch/examples.mts'
+import {capacityChecks, impactNotes, loadExamples, ranges, validate} from './research/2026-12-15-aiur-v1-component-review/implementation/launch/examples.mts'
 import {loadOptions, location, range, describeLanguage} from './research/2026-12-17-reuse-options/reuse.mts'
 import {providerNotes, providerTerms, khalaSections} from './research/2026-12-15-aiur-v1-component-review/implementation/launch/provider-owners.mts'
 
@@ -30,6 +30,10 @@ const route=(component:string)=>{
   for(const entry of [row,option,source,audit]) assert.equal(entry.id,component)
   const link=location+'/guide/'+ranges[Math.floor(i/13)]+'.md#'+component.toLowerCase()
   return {row,option,source,audit,link}
+}
+
+function impactGuide(id:string) {
+  return impactNotes[id] ? 'Ticket impact proposal · '+impactNotes[id]+' See '+dir+'/integration/IMPACT.md#one-stateless-calculation' : ''
 }
 
 function providerGuide(id:string) {
@@ -108,6 +112,7 @@ function brief(t:Ticket) {
     section('Outcome')+'\n'+scope+'\n'+test,
     rehearsal(t),
     capacityChecks[id] ? 'Capacity fixture · '+capacityChecks[id]+' See '+dir+'/integration/HOST-CAPACITY.md#ticket-checks' : '',
+    impactGuide(component),
     providerGuide(component),
     '## Smallest path · '+component+' · '+source.level+'/5 · '+describeLanguage(lang),
     lang.why+' '+lang.deps,
@@ -147,7 +152,7 @@ function describe(key:string) {
   const component=examples.find(r=>r.id===key)
   if(component){
     const {row,source,option}=route(key)
-    return [intro,option.language.boundary ?? source.owner,compare(key),
+    return [intro,option.language.boundary ?? source.owner,impactGuide(key),compare(key),
       'Research suggestion · '+option.route+' · '+row.decision,
       (row.trial?'Comparison owner · '+ref(row.trial):'Outside current tickets'),support,
       ...all.filter(t=>t.component===key).map(ticketLine),
@@ -179,6 +184,11 @@ function check() {
   const impact=describe('impact')
   assert.match(impact,/impact-probe\.exs/)
   assert.match(impact,/## Apply the preference at the bottleneck/)
+  assert.match(impact,/## One stateless calculation/)
+  for(const [id,note] of Object.entries(impactNotes)){
+    assert(describe(id).includes(note),id+' ticket impact')
+    for(const t of all.filter(t=>t.component===id))assert(describe(t.id).includes(impactGuide(id)),t.id+' ticket impact')
+  }
   const capacity=describe('capacity')
   assert.match(capacity,/## Ticket checks/)
   for(const [id,fixture] of Object.entries(capacityChecks)){

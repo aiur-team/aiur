@@ -145,9 +145,17 @@ If both are equally urgent and the tests remain valid at either width, V1 would 
 
 If only one test fits, favor the shared prerequisite. After one such pass, give the oldest fitting waiter the next turn in its class. Keep both sessions active. An ongoing test that cannot safely change width keeps its grant until it finishes. Urgency, reserved shares and hard limits still apply.
 
-Count distinct tickets that would become ready if this prerequisite succeeded. Skip tickets still waiting for an approval or another dependency. If the evidence is stale, use the usual order. A test required for merge can earn priority, but its dependents still wait for the actual merge.
+### One ticket impact calculation
 
-[Replaying the plan](https://github.com/aiur-team/aiur/blob/3151d6b3e41c9dd62f48bbf56265bd3e3e5dedae/docs/research/2026-12-15-aiur-v1-component-review/implementation/integration/IMPACT.md) gave zero or three immediate releases for the same 34 descendants. One long chain can outweigh three short ones. Test delivery times first.
+**V1 proposal.** [Build Order](/components/group-build-order#ticket-examples) would provide one pure function, `ticketImpact(snapshot)`. It counts the tickets that could start or resume if a prerequisite reached its required milestone. [Ticket Handling](/components/group-tickets) supplies current holds and dependency facts.
+
+For example, B and C both need A. If B is paused, finishing A frees only C. Lift the pause and finishing A frees both. Replaying the earlier snapshot still returns one, even on another machine.
+
+The function needs no database, clock or network access. Each result belongs to one revision. Look up the scoped ticket, generation and milestone. A known zero means nothing would become ready. If evidence is missing, stale or restricted, skip this comparison.
+
+The [Scheduler](/components/group-scheduler#ticket-examples) applies urgency and fairness separately. A test required for merge can earn priority, but dependents still wait for the merge. The board and CLI display the same authorized count even when a filter hides part of the graph.
+
+[Replaying the plan](https://github.com/aiur-team/aiur/blob/f3bad7231bf246455827966c026f77e30a41e165/docs/research/2026-12-15-aiur-v1-component-review/implementation/integration/IMPACT.md) gave zero or three immediate releases for the same 34 descendants. One long chain can outweigh three short ones. Test delivery times first.
 
 ### How two projects share a machine
 

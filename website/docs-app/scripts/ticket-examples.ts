@@ -1,5 +1,5 @@
 import {resolve} from 'node:path'
-import {capacityChecks, loadExamples} from '../../../docs/research/2026-12-15-aiur-v1-component-review/implementation/launch/examples.mts'
+import {capacityChecks, impactNotes, loadExamples} from '../../../docs/research/2026-12-15-aiur-v1-component-review/implementation/launch/examples.mts'
 import {research} from './audit'
 
 const {tickets,examples}=loadExamples(resolve('../..',research,'implementation'))
@@ -24,6 +24,7 @@ export function ticketExamples(component:string, escape:(s:string)=>string) {
     '## Ticket examples',
     '**'+where+'** · '+escape(row.decision),
     'These are proposed checks. Use the [agent handoff](/v1/roadmap#start-the-pilot) for the complete brief and check live status before acting.',
+    ...(impactNotes[component] ? ['[Ticket impact proposal](/v1/architecture#one-ticket-impact-calculation) · '+escape(impactNotes[component])] : []),
     ...cards
   ].join('\n\n')
 }

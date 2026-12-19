@@ -399,3 +399,19 @@ test('a waiting build keeps the active session visible in the V1 plan', async ({
   await expect(challenge).toContainText('verify the chosen test still gets the only grant')
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
 })
+
+test('ticket impact has one proposed owner across the board and scheduler', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  for (const component of ['build-activity-board', 'group-scheduler', 'group-build-order']) {
+    await page.goto('components/' + component + '#ticket-examples')
+    const link = page.getByRole('link', { name: 'Ticket impact proposal' })
+    await expect(link).toHaveAttribute('href', /architecture#one-ticket-impact-calculation$/)
+    if (component === 'group-build-order') {
+      await expect(page.locator('main')).toContainText('Own the proposed pure TypeScript function ticketImpact(snapshot)')
+      await link.click()
+      await expect(page.locator('main #one-ticket-impact-calculation')).toBeInViewport()
+      await expect(page.locator('main')).toContainText('Replaying the earlier snapshot still returns one')
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  }
+})

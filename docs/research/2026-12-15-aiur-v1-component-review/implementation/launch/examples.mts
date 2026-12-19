@@ -46,6 +46,16 @@ export function loadExamples(root: string) {
   return {tickets, examples}
 }
 
+// One planning note per participant. These are proposed boundaries, not package dependencies.
+export const impactNotes: Record<string, string> = {
+  'BO-09': 'Supply every independent hold and the current satisfaction of each prerequisite. Build Order needs to know whether clearing the last dependency alone would let the ticket start or resume.',
+  'BO-28': 'Enforce the chosen operation’s resource limits. Receive the selection from Scheduler without reading the graph or computing ticket scores.',
+  'BO-29': 'Keep operator order and effort shares separate from dependency impact. A new count never edits a queue or its weights.',
+  'BO-30': 'Consume the optional result of Build Order’s ticketImpact(snapshot). Compare counts only after urgency and service rules. Missing or mismatched evidence preserves ordinary order. Never recount dependencies here.',
+  'BO-40': 'Own the proposed pure TypeScript function ticketImpact(snapshot). Return one revision and counts by scoped ticket generation and release milestone, or unavailable. Extending #9212 beyond structural analysis needs a scope amendment.',
+  'BO-58': 'Display the authorized Build Order count for its revision. Filtering the board must not change the count. Hide unavailable or restricted evidence and never recount visible links.'
+}
+
 // Scope each capacity replay to one existing caller. Simulate other owners.
 export const capacityChecks: Record<string, string> = {
   'V1-09-A': 'A ticket depends on A and B and also has a manual pause. Satisfying A alone, then B, still leaves the pause. The ticket cannot count as newly ready in either comparison.',
@@ -66,6 +76,6 @@ export const capacityChecks: Record<string, string> = {
   'V1-33-C': 'One resident session waiting for a test across three polls occupies one slot for one continuous wait. Separate build wait from eligible free time and leave missing coverage unknown.',
   'V1-38-A': 'Two projects report one host with session room and no build room. Advertise supported controls and age once. A stale observation cannot authorize work.',
   'V1-39-A': 'Show the reason and age for a queued test without marking its session paused or adding two views of the same host capacity.',
-  'V1-40-B': 'B and C each depend on A. D depends on B and C. Count two newly ready after A, then none after B alone. Duplicate observations and a suggested order add no releases. Keep structural waves unchanged.',
+  'V1-40-B': 'B and C each depend on A. D depends on both. A scores two. Pause B and A scores one. Repeat the first snapshot with reversed input and recover two. Duplicate edges and suggested order add nothing. Keep structural waves unchanged.',
   'V1-62-B': 'Hold session count fixed when comparing build width. Reject a comparison across different caches, power modes or workload mixes. Challenge the release count with three short branches competing with one long chain and compare verified delivery times.'
 }

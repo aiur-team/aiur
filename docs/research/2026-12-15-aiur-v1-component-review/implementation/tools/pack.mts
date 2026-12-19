@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { execFileSync } from 'node:child_process'
 import { graph, root, read, sources, byId, history, inventory, plan, schedule } from './graph.mts'
 import {groups,loadOptions,describeLanguage} from '../../../2026-12-17-reuse-options/reuse.mts'
-import {capacityChecks} from '../launch/examples.mts'
+import {capacityChecks,impactNotes} from '../launch/examples.mts'
 import {providerNotes,khalaSections} from '../launch/provider-owners.mts'
 const options=loadOptions(join(root,'../../../..'))
 const write=process.argv.includes('--write')
@@ -175,7 +175,7 @@ Proposed operation sketch. Keep only the fields needed by the selected case. Tre
 ${s.contract}
 \`\`\`
 
-**Inputs for the complete consumer proof** · The dependency links describe evidence required for this plan. They do not require installing every peer. Earlier units use reviewed fixtures.
+${impactNotes[id]?'**[Ticket impact proposal](../integration/IMPACT.md#one-stateless-calculation)** · '+impactNotes[id]+'\n\n':''}**Inputs for the complete consumer proof** · The dependency links describe evidence required for this plan. They do not require installing every peer. Earlier units use reviewed fixtures.
 
 ${integrations}
 
