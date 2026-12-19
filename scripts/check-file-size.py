@@ -31,7 +31,9 @@ CLAUDE_SKILLS = '.claude/skills'
 SKILL_PATHS = (CLAUDE_SKILLS, *SKILL_MOUNTS)
 VENDORED_DIRS = {'vendor', 'vendored', 'third_party'}
 # Imported design and Khala contract retained byte-for-byte as vendored source.
-VENDORED_PATHS = {'src/test/fixtures/build_home/design-source', 'src/priv/listener_spec/v1'}
+# Docs diagrams are generated standalone HTML/SVG exports (aiur-diagram skill); the JSON beside each is the source.
+VENDORED_PATHS = {'src/test/fixtures/build_home/design-source', 'src/priv/listener_spec/v1',
+                  'website/docs-app/public/diagrams'}
 
 
 def line_count_exempt(path):

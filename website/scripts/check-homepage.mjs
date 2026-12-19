@@ -10,6 +10,8 @@ import { levels } from '../src/home/balance.js'
 import { groups } from '../src/home/compare.js'
 import { factories, source } from '../src/home/factories.js'
 import { tryPrompt } from '../src/home/trials.js'
+import { needs } from '../src/home/needs.js'
+import { layouts } from '../src/home/atlas.js'
 
 const read = file => readFileSync(new URL('../' + file, import.meta.url), 'utf8')
 const html = read('index.html')
@@ -56,6 +58,18 @@ for (const component of data.components) {
   }
   assert(tryPrompt(component).includes(component.name), component.name)
 }
+
+// The map draws a line for each build prerequisite that crosses two components.
+const inventory = new Map(json('inventory.json').map(c => [c.id, c.component]))
+const tickets = json('implementation/graph.json').tickets
+const owner = new Map(tickets.map(t => [t.id, inventory.get(t.component)]))
+const planned = {}
+for (const t of tickets) for (const d of t.depends_on) {
+  const from = owner.get(t.id), to = owner.get(d)
+  if (from !== to) (planned[from] ??= new Set()).add(to)
+}
+assert.deepEqual(needs, Object.fromEntries(Object.keys(planned).sort().map(id => [id, [...planned[id]].sort()])))
+for (const [, , art] of layouts) glyph(art)
 
 assert.equal(stories.length, 10)
 assert.equal(projects.length, stories.length)

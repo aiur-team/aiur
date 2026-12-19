@@ -3,6 +3,7 @@ import {factory} from './factory.js';
 import {directory} from './directory.js';
 import {compare} from './compare.js';
 import {timeline} from './timeline.js';
+import {atlas} from './atlas.js';
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
 const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
 import {balance} from './balance.js';
@@ -74,6 +75,7 @@ export function displayDirectory(data){
  const trial=balance({data,glyph,esc,copy});
  const openComponent=directory({data,esc,menu,copy,glyph,trial});
  timeline({byId,open:openComponent,glyph,esc});
+ atlas({data,glyph,esc,open:openComponent});
  settleAnchor();
 }
 function settleAnchor(){

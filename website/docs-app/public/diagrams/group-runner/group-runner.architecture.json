@@ -1,0 +1,215 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "Agent Runner and its neighbours",
+    "locale": "en",
+    "output": "group-runner.architecture.html",
+    "quality_profile": "showcase",
+    "feedback_links": false
+  },
+  "layout": {
+    "mode": "auto"
+  },
+  "components": [
+    {
+      "id": "triggers",
+      "type": "messagebus",
+      "label": "Triggers · BO-18",
+      "sublabel": "Event or timer wakes an action",
+      "icon": "bell",
+      "detail": "group-triggers. Run an action when an event matches or a timer fires. Not a listed prerequisite or dependent of BO-01; its place in this flow is an estimate."
+    },
+    {
+      "id": "executor",
+      "type": "frontend",
+      "label": "Executor · BO-78",
+      "sublabel": "Optional: decides what should happen",
+      "icon": "person",
+      "detail": "executor-fallback. Optional command center. Normal progress should survive its absence. Prerequisites: BO-03, BO-09, BO-15."
+    },
+    {
+      "id": "tickets",
+      "type": "backend",
+      "label": "Ticket Handling · BO-09",
+      "sublabel": "Re-enters the ticket, picks next action",
+      "detail": "group-tickets. Explain a ticket's next action, carry it out once and resume from recorded evidence. Prerequisites: BO-01, BO-03, BO-07."
+    },
+    {
+      "id": "claims",
+      "type": "security",
+      "label": "Work Claims · BO-03",
+      "sublabel": "One worker owns the ticket",
+      "icon": "key",
+      "detail": "work-claims. Give one worker ownership of a ticket, even when two machines start together. Agent Runner leaves ticket leases to the caller."
+    },
+    {
+      "id": "runner",
+      "type": "backend",
+      "label": "Agent Runner · BO-01",
+      "sublabel": "Makes one job happen: one attempt",
+      "icon": "bot",
+      "emphasis": true,
+      "detail": "group-runner. Members: agent-runner, provider-adapters, agent-roles. Operations: reserveAttempt (#9061), openSession (#9062), recoverAttempt (#9063), run (no owning implementation ticket; consumer example is #9064). SDK surface only: CLI 'aiur agent run' is named but has no flags or ticket, MCP is held, no dashboard action."
+    },
+    {
+      "id": "session",
+      "type": "external",
+      "label": "Provider session",
+      "sublabel": "Native session behind an adapter",
+      "icon": "ai",
+      "detail": "provider-adapters translate the same start, cancel and result contract. No live adapter is verified yet."
+    },
+    {
+      "id": "record",
+      "type": "database",
+      "label": "Attempt record",
+      "sublabel": "Events, answer, exit kept distinct",
+      "detail": "Durable run record keyed by the caller's key. Distinguishes events, final message, process exit and verification. Storage form is an estimate."
+    },
+    {
+      "id": "skills",
+      "type": "backend",
+      "label": "Skill Manager · BO-41",
+      "sublabel": "Supplies role content",
+      "icon": "doc"
+    },
+    {
+      "id": "sandbox",
+      "type": "security",
+      "label": "Agent Sandbox · BO-13",
+      "sublabel": "Enforces isolation",
+      "icon": "lock"
+    },
+    {
+      "id": "spend",
+      "type": "security",
+      "label": "Spend Limits · BO-25",
+      "sublabel": "Reserves spend"
+    },
+    {
+      "id": "evidence",
+      "type": "backend",
+      "label": "PR Evidence Check · BO-10",
+      "sublabel": "Verifies delivery, not exit status",
+      "icon": "search"
+    },
+    {
+      "id": "delivery",
+      "type": "messagebus",
+      "label": "Message Delivery · BO-50",
+      "sublabel": "Owns listening mode rules",
+      "icon": "mail",
+      "detail": "message-delivery. Depends on BO-01. Tracks consumption through provider adapters."
+    }
+  ],
+  "connections": [
+    {
+      "id": "wake",
+      "from": "triggers",
+      "to": "tickets",
+      "label": "Wake (estimate)",
+      "variant": "dashed",
+      "detail": "Estimate. The research says Triggers starts eligible work and calls the selected operation directly; it lists no BO-18 to BO-09 edge."
+    },
+    {
+      "id": "steer",
+      "from": "executor",
+      "to": "tickets",
+      "label": "Steer (optional)",
+      "variant": "dashed"
+    },
+    {
+      "id": "claim",
+      "from": "tickets",
+      "to": "claims",
+      "label": "Claim, start granted",
+      "variant": "security"
+    },
+    {
+      "id": "start",
+      "from": "tickets",
+      "to": "runner",
+      "label": "reserveAttempt, run, recover",
+      "variant": "emphasis",
+      "detail": "Caller holds the key. reserveAttempt({key, intentDigest}) then run({key, attempt, workspace, prompt, ...}); recover(key, after) after a disconnect."
+    },
+    {
+      "id": "open",
+      "from": "runner",
+      "to": "session",
+      "label": "openSession: role, tools",
+      "variant": "emphasis",
+      "detail": "Record session identity and delivered hashes before requesting the first turn. Required tool absent yields unsupported and zero turns."
+    },
+    {
+      "id": "persist",
+      "from": "runner",
+      "to": "record",
+      "label": "Events by cursor"
+    },
+    {
+      "id": "role",
+      "from": "skills",
+      "to": "runner",
+      "label": "Role content"
+    },
+    {
+      "id": "isolate",
+      "from": "runner",
+      "to": "sandbox",
+      "label": "Isolation profile",
+      "variant": "security"
+    },
+    {
+      "id": "reserve",
+      "from": "runner",
+      "to": "spend",
+      "label": "limitRef",
+      "variant": "security"
+    },
+    {
+      "id": "verify",
+      "from": "evidence",
+      "to": "record",
+      "label": "Reads output",
+      "variant": "dashed",
+      "detail": "BO-10 verifies delivery. Exit zero without the requested file yields no verified result. The read path is an estimate."
+    },
+    {
+      "id": "caps",
+      "from": "runner",
+      "to": "delivery",
+      "label": "Session capabilities",
+      "detail": "Agent Runner reports the session's supported operations; mode choices stay in Message Delivery."
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "What it owns",
+      "items": [
+        "Attempt identity, session receipts and process outcome.",
+        "Ticket leases stay with the caller (Work Claims).",
+        "Never repeat an ambiguous launch: return uncertain."
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "Tickets and surfaces",
+      "items": [
+        "#9061 reserveAttempt, #9062 openSession, #9063 recoverAttempt, #9064 consumer example.",
+        "run has no owning implementation ticket.",
+        "SDK only. CLI has no flags, MCP is held, no dashboard."
+      ]
+    },
+    {
+      "dot": "slate",
+      "title": "Estimates",
+      "items": [
+        "Triggers to Ticket Handling wake edge.",
+        "Attempt record storage and the Evidence Check read path."
+      ]
+    }
+  ]
+}

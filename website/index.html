@@ -21,6 +21,7 @@
 <link rel="stylesheet" href="/src/home/home.css">
 <link rel="stylesheet" href="/src/home/small.css">
 <link rel="stylesheet" href="/src/home/directory.css">
+<link rel="stylesheet" href="/src/home/atlas.css">
 <link rel="stylesheet" href="/src/home/line.css">
 <link rel="stylesheet" href="/src/home/explore.css">
 <link rel="stylesheet" href="/src/home/yard.css">
@@ -110,6 +111,19 @@
     </div>
     <p class="sr" role="status" id="stepStatus"></p>
    </div>
+  </div>
+ </section>
+ <section id="map" aria-labelledby="mapTitle">
+  <div class="wrap">
+   <div class="intro">
+    <h2 id="mapTitle">The whole factory on one map</h2>
+    <p>Every proposed V1 component, grouped by category. Point at one to see what it does and what the build plan finishes before it.</p>
+   </div>
+   <div class="mapBar">
+    <div id="mapLegend" role="group" aria-label="Highlight a category"></div>
+    <div id="mapChoice" class="viewChoice" role="group" aria-label="Map layout"></div>
+   </div>
+   <div id="mapBody"><div id="mapStage"></div><aside id="mapInfo" aria-live="polite" aria-label="Selected component"></aside></div>
   </div>
  </section>
  <section id="components" class="directory">

@@ -21,6 +21,32 @@ review work that touches the areas below.
 Entries are newest first. Each one has a date, the decision, the reason, and the
 tickets that carry it out.
 
+## 2026-12-19
+
+### Diagrams for the catalog and for each component
+
+- The homepage shows the full V1 catalog as one interactive map: every
+  component, coloured by category, with details on hover. The reason is that
+  the card directory is too long to read as an overview. Kevin reviews a few
+  layouts before one is chosen.
+- Component and docs diagrams (architecture and UML-style) are drawn with
+  archify (github.com/tt-a1i/archify). One component view serves both the docs
+  and Kevin's review of that component.
+- If the diagrams prove useful, they go into the architecture-doc skill and
+  later into Aiur, so that the factory produces them. That step is not started.
+- Review happens on a Tailnet preview URL. Do not deploy to Netlify for review:
+  credits are low.
+
+## 2026-12-18
+
+### Kevin approves each V1 component spec
+
+- Kevin iterates with an agent on a concise description of each V1 component,
+  one component at a time, and approves it before any implementation. The
+  reason is that he wants to stay close to the specification.
+- The approved description is expected to go into the docs, to state each
+  component's features and interfaces for other readers.
+
 ## 2026-12-16
 
 ### Lead with the V1 component guides

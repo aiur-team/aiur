@@ -278,6 +278,7 @@ The hourly dashboard visual check can discover the control URL and credentials f
 | [aiur-monitor](../../.claude/skills/aiur-monitor/SKILL.md) | Inspect a live run | Status board and alert feed. |
 | [aiur-meta](../../.claude/skills/aiur-meta/SKILL.md) | Hourly audit | Executor sweep findings, five dashboard surfaces and per-feature progress at `/?view=list&list=features`, feature-work share, bottleneck, and durable findings. |
 | [aiur-handoff](../../.claude/skills/aiur-handoff/SKILL.md) | Executor handoff | Boot document for the next Executor. |
+| [aiur-diagram](../../.claude/skills/aiur-diagram/SKILL.md) | Draw a component or docs diagram | Architecture and sequence diagrams rendered with the pinned archify tool into `public/diagrams/<component-id>/`. |
 | [release](../../.claude/skills/release/SKILL.md) | Release | Version, tag, and GitHub release. |
 
 Build-order publication runs the product `aiur` command from `PATH`. Set
