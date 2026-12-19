@@ -4,6 +4,8 @@
 
 The [78 proposals](languages.json) name 53 TypeScript, 2 Bash and 1 Rust primary implementations. Another 9 start as skills, 7 delegate to host tools and 6 retain existing code. These counts describe component ownership. They say little about code volume or effort. Only **Fleet View** would switch primary language in a direct Rust substitution. There is no language change, package adoption, new CI gate or ticket activation here.
 
+**Follow-up.** [Compare Lean, Kani and Rattle](../2026-12-15-aiur-v1-component-review/implementation/integration/VERIFICATION.md). The [offline checks](probes/FORMAL.md) exercise one Build Order theorem and the existing Rust Fleet View function.
+
 ## What the factory could gain
 
 Rattle is a Rust-like systems language. Functions can declare preconditions and postconditions in AnTT. Its [compiler][compiler] generates obligations, automates some and leaves the rest for proofs. For a supported, proved program without foreign code, the backend carries the result from the compiler's intermediate representation to an executable under its x86/Linux model. This can check a functional rule across all allowed inputs. Memory-safe Rust alone still allows a perfectly safe calculation of the wrong answer.

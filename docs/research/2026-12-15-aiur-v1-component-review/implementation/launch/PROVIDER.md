@@ -4,6 +4,14 @@
 
 [Back to the pilot](PILOT.md) · [Agent Runner contract](../components/BO-01.md#interfaces) · [Required changes for shared work](../integration/COORDINATION.md#required-revisions-to-the-earlier-sketches)
 
+## Who drives whom?
+
+One agent asks another to do work. For example, a coding agent delegates a failing test to a second model in a specified checkout, follows its output and reads the result after reconnecting. The first agent chooses the task. The provider runs the worker. [Agent Runner](../components/BO-01.md) associates that delegation with one recoverable attempt. No Executor, ticket or shared chat is necessary. [Message Delivery](../components/BO-50.md) can route later messages to an existing session.
+
+TypeScript is proposed for the Node package and its adapters. It gives callers a common representation for provider events, session IDs, cancellation and the distinction between an answer and a verified exit. It places no language requirement on either agent. A simple native handoff can skip the wrapper when it meets the caller's needs. Use a shell for a one-shot invocation. Consider a prebuilt Rust helper only for a demonstrated gap in local process control.
+
+Suppose a connection drops before the caller receives a handle. A request that never arrived and an accepted request with a lost reply can look identical. A blind retry can duplicate work. Never retrying can leave the task unstarted. No language resolves that ambiguity. Look up the original key with the provider, use a documented idempotent submission or report uncertainty. The [disconnect exercise](#smallest-discriminating-exercise) tests the actual route.
+
 ## Why this needs a decision
 
 The [runner sketch](../components/BO-01.md#interfaces) names `run`. The first three tickets own `reserveAttempt`, `openSession` and `recoverAttempt`. The fourth owns an example and its test. At the [integrated research baseline](https://github.com/aiur-team/aiur/tree/4cf2a691dd56aee978d338d999eb4eeb5a4a38ce) there is no standalone runner package at the proposed path. A consumer can compose reviewed exports, but cannot supply missing provider behavior or certify an adapter it just simulated.

@@ -15,6 +15,8 @@ All three use [one revision rule](../../studies/skills.md#rule-revision). A clea
 
 A direct factory idea starts at [improve](#aiur-improve). A follow-up on a past fix starts at [the checkpoint](#aiur-meta-improve). Both can end without a proposal. Use [Optimize](#aiur-config-optimize) only to compare a concrete change. For a supported choice, [brief](#aiur-request-brief) drafts the Request. Only an authorized responder supplies a Command.
 
+When [planning a proof](#aiur-build-order-proof) or [challenging an acceptance test](#aiur-component-test-scenarios), start with the [counterexample rule](../../studies/skills.md#rule-counterexample). If a high-impact invariant still needs stronger evidence, follow the [project verification procedure](VERIFICATION.md#one-procedure-for-any-repository). A direct test can settle ordinary changes.
+
 ## Author once
 
 - Put the selection cue first. Keep a family entry to task labels and links. Each action owns its distinct judgment, result and stop condition. Extract repeated wording once into an [owned rule](../../studies/skills.md#shared-references-and-their-owners). A new caller links to it by ID. Keep project vocabulary and examples local.
