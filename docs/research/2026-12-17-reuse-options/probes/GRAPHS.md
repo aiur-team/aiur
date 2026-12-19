@@ -75,7 +75,47 @@ For both engines, first save a completed preparation step. Then kill the worker 
 
 All eight histories retained preparation exactly once. The controlled receiver used exclusive file creation as its entire atomic operation. The opaque variant simulated a saved intent in a separate file. Neither is a proposed distributed store. The last two rows have different real outcomes and the same evidence at the caller. Recovery trades speed for safety only for this unresolved effect. The caller must never interpret a successfully returned `unknown` as verified delivery.
 
-**Choice.** In a Postgres installation, trial DBOS as the sole workflow history and recovery owner for fixed steps. For a project already using LangGraph, or one needing runtime branching with suspensions, trial its durable graph in that role. Leave the local path independent. Both still require an Aiur check at each external action. Test concurrent hosts, stale grants, retention, failed backups, schema changes and mixed versions before coordinated use. These single-host sequential trials establish none of those properties.
+**Choice.** In a Postgres installation, trial DBOS as the sole workflow history and recovery owner for fixed steps. For a project already using LangGraph, or one needing runtime branching with suspensions, trial its durable graph in that role. Leave the local path independent. Both still require an Aiur check at each external action. Test concurrent hosts, stale grants, retention, failed backups, schema changes and mixed versions before coordinated use. The separate [two-process experiment](#when-two-workers-see-the-same-work) addresses one overlap on one host.
+
+### When two workers see the same work
+
+[Two-process fixture](graph-race.mjs) · [Observed events](graph-race.txt) · [Private database setup](graph-fixture.mjs)
+
+The packages answer different questions. DBOS can arbitrate creation of one workflow ID. A LangGraph thread identifies saved state to continue. Neither result alone establishes that the requested revision was published once. Give the backend the scheduling work it can do. Leave validation of the intended effect with the component authorized to perform it.
+
+**Method.** Run two independent Node processes per engine with distinct identities against a fresh, private Postgres server. Start both workers before any action. A separate committed row is the whole simulated publication. Hold A after that commit, before it returns the outcome to its workflow. Let B act on the same workflow or thread. Database barriers force this order. Timeouts fail the experiment. No timing threshold counts as evidence of exclusion. Repeat the twelve cases on three new databases. All three transcripts matched byte for byte.
+
+#### Same DBOS workflow ID
+
+[DBOS start policy](https://github.com/dbos-inc/dbos-transact-ts/blob/3784f4994a0fc0e4b704c31df5248fd86ce33f92/src/workflow.ts#L60-L61) · [Status inputs](https://github.com/dbos-inc/dbos-transact-ts/blob/3784f4994a0fc0e4b704c31df5248fd86ce33f92/src/workflow.ts#L141-L149)
+
+Worker A requested revision 1. B called the same registered function under the same ID while the original status was `PENDING`. Both executor IDs were checked. There was no receiver key shared between workers in this trial.
+
+| Policy | What B requested | Observed by B | Writes |
+| --- | --- | --- | ---: |
+| `return-existing` | Revision 1 | Original result for revision 1 | 1 |
+| `return-existing` | Revision 2 | **Original result for revision 1** | 1 |
+| `reject` | Revision 1 | ID in use | 1 |
+| `reject` | Revision 2 | ID in use | 1 |
+
+**Use the backend's start protection.** A component can choose `reject` for new work and explicitly read the existing status on collision. In all four cases its recorded input named revision 1. Return the original handle only for matching scope, revision, effective plan and authorized intent. On mismatch report a conflict. If inputs are unavailable, retain uncertainty. Silently minting a new ID on conflict risks starting both revisions. For deliberate replacement, require the normal supersession decision. Key effects independently because the [crash trial](#durable-workflow-recovery) repeated an unfinished step of one workflow.
+
+#### Same LangGraph thread
+
+Use [PostgresSaver](https://github.com/langchain-ai/langgraphjs/blob/622fbe029085de5617c190ab4741455b6886131d/libs/checkpoint-postgres/README.md#L8-L26) and synchronous persistence. A consumed a simulated answer and reached publication. Before B acted, the latest snapshot named `publish` as the only pending node. Each row pairs two trials, one with a separate receiver identity per worker, one with a unique identity per logical publication. The receiver checks that the stored payload matches. The actual write and identity check must be inseparable.
+
+| B’s action while A waits for its reply | Workers entering publication | Writes without shared key | Writes with shared key |
+| --- | --- | ---: | ---: |
+| Resume latest checkpoint with null input | A and B | 2 | 1 |
+| Repeat the same answer | A and B | 2 | 1 |
+| Try the same session advisory lock before resuming | A only | 1 | 1 |
+| Drop A’s lock connection, then let B try the lock and resume | A and B | 2 | 1 |
+
+The guard used a dedicated connection and one test-only key, with one case active at a time. In the last pair A stayed alive. The test closed only its lock connection and observed release before B proceeded. This is consistent with [Postgres session lock lifetime](https://www.postgresql.org/docs/current/explicit-locking.html#ADVISORY-LOCKS). A busy result can save redundant work. A newly acquired lock cannot establish that its predecessor failed before writing.
+
+**Use one admission path per thread.** Prefer the existing claim or host admission rule. If the product already runs [LangSmith Agent Server](https://docs.langchain.com/langsmith/double-texting#reject), compare its reject strategy before adding a lock. That service documents enqueue as the default and distinguishes this feature from the open-source library. It was outside these local trials. Resolve an already delivered Command against its original receipt. A deliberate new instruction can supersede earlier work under the usual Request rules.
+
+**Limit.** These tests exercise concurrent processes on one machine, one database, one forced order and small input values. They do not compare engine speed, simulate two physical hosts or establish behavior across partitions, server failover, restoration or retention expiry. Next try a stale publisher after a new owner has taken over, with a changed target revision. If the destination accepts the old owner, that route lacks the necessary protection. A shared key alone covers duplicates of one intent, never authorization of a different intent.
 
 ## Local installation cost
 
@@ -127,6 +167,10 @@ node "$P/graph-time.mjs" "$G" > "$G/new-run.json"
 node "$P/graph-time.mjs" "$G" > "$G/new-repeat.json"
 env -i PATH="$PATH" HOME="$G" node "$P/provider-loop.mjs" "$G"
 node "$P/graph-recovery.mjs" "$G"
+for trial in 1 2 3; do
+  node "$P/graph-race.mjs" "$G" > "$G/race-$trial.txt"
+  diff -u "$P/graph-race.txt" "$G/race-$trial.txt"
+done
 ```
 
-The recovery fixture stops and removes its private database after the trial. The temporary package directory remains available for inspecting dependencies. Keep all of these fixtures outside the end-user installation.
+Each recovery and concurrency trial stops and removes its private database. The temporary package directory remains available for inspecting dependencies. Keep all of these fixtures outside the end-user installation.

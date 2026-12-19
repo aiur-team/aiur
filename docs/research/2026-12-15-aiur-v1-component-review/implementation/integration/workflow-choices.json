@@ -9,7 +9,7 @@
   },
   {
     "ticket":"V1-03-C",
-    "check":"Lose the reply after a committed effect. A new transport ID for the same authorized operation recovers its receipt. A changed payload under that key conflicts. Reject a target that can only check the claim before writing."
+    "check":"Lose the reply after a committed effect. A new transport ID for the same authorized operation recovers its receipt. A changed payload under that key conflicts. Drop a worker’s lock connection while it remains alive. The target must still reject the superseded owner at commit."
   },
   {
     "ticket":"V1-05-A",
@@ -33,7 +33,7 @@
   },
   {
     "ticket":"V1-19-B",
-    "check":"Repeat the same failed check on the same output with identical feedback. Stop automatic returns. Restart must preserve the spent budget and the verified sibling. Changed inputs invalidate only affected evidence. One backend owns continuation."
+    "check":"Repeat the same failed check on the same output with identical feedback. Stop automatic returns. Restart must preserve the spent budget and the verified sibling. Race two resumes while a write awaits its reply. Require one effect. Reuse the run ID with a different revision and refuse the old result. One backend owns continuation."
   },
   {
     "ticket":"V1-19-D",

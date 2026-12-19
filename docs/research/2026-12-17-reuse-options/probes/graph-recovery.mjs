@@ -1,36 +1,14 @@
 // Research fixture only. Never connects to a configured database. See GRAPHS.md.
 import assert from 'node:assert/strict'
-import {spawnSync} from 'node:child_process'
-import {appendFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync} from 'node:fs'
+import {connection, isolated} from './graph-fixture.mjs'
+import {appendFileSync, readFileSync, writeFileSync} from 'node:fs'
 import {createRequire} from 'node:module'
 import {resolve, join} from 'node:path'
 
 const root = resolve(process.argv[2])
 const from = (name) => createRequire(join(root, name, 'package.json'))
-const bin = join(root, 'db/node_modules/@embedded-postgres/linux-x64/native/bin')
-const port = 54876
-
-// Deliberately disposable target. Keep the database and simulated receiver separate.
 if (process.argv[3] !== 'worker') {
-  const temp = mkdtempSync('/tmp/aiur-replay-')
-  const data = join(temp, 'pg')
-  const pg = (name, ...args) => {
-    const r = spawnSync(join(bin,name), ['-D', data, ...args], {
-      cwd:temp, env:{HOME:temp, LANG:'C', PATH:'/usr/bin:/bin'}, encoding:'utf8', timeout:60000
-    })
-    if (r.status !== 0) throw Error(r.stderr || r.stdout || r.error)
-  }
-  pg('initdb','--locale=C','-E','UTF8','-A','trust','-U','tester')
-  pg('pg_ctl','-l',join(temp,'pg.log'),'-o',
-    "-k " + temp + " -c listen_addresses='' -c unix_socket_permissions=0700 -p " + port, '-w','start')
-  try {
-    function worker(engine, run, action, status=0) {
-      const r = spawnSync(process.execPath, [import.meta.filename, root, 'worker', engine, run, action], {
-        cwd:temp, env:{HOME:temp, LANG:'C', PATH:'/usr/bin:/bin'}, encoding:'utf8', timeout:30000
-      })
-      if (r.status !== status) throw Error([engine, run, action, r.status, r.error, r.stdout, r.stderr].join(' '))
-    }
-    const events = name => readFileSync(join(temp, name+'.log'),'utf8').trim().split('\n')
+  await isolated(root, import.meta.filename, async ({worker, events}) => {
     worker('langdb','join','ask')
     worker('langdb','join','respond')
     const log = events('join')
@@ -48,15 +26,10 @@ if (process.argv[3] !== 'worker') {
       assert.deepEqual(attempts, [...occurred,...after])
       console.log(run, attempts.join(' '))
     }
-  } finally {
-    pg('pg_ctl','-m','fast','-w','stop')
-    rmSync(temp, {recursive:true})
-  }
+  })
 } else {
   const [engine, run, action] = process.argv.slice(4)
-  const socket = process.cwd()
-  assert.match(socket, /^\/tmp\/aiur-replay-[a-zA-Z0-9]{6}$/)
-  const url = 'postgresql://tester@localhost:' + port + '/postgres?host=' + encodeURIComponent(socket)
+  const url = connection()
   const record = msg => appendFileSync(run+'.log', msg+'\n')
   const prepare = async () => { record('prepared'); return 'input-v1' }
   const opaque = run.endsWith('opaque') || run.endsWith('before')

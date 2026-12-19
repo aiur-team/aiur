@@ -6,6 +6,8 @@
 
 These are choices for **one primary component at a time** within the planned allocation. Keep both direct and package-backed paths open for operator review. Only evaluate an alternative when its owning component reaches the front. Preserve an Aiur package at that boundary. Do not require a graph library, service or model account to invoke an unrelated component.
 
+**Which dependency can take over coordination?** In [three concurrent replays](probes/GRAPHS.md#when-two-workers-see-the-same-work), DBOS handled duplicate starts but could attach a changed input to an old result. Use its start policy and check the saved input. LangGraph's open-source Postgres saver let overlapping continuations reach the same effect. Before writing a lock manager, check whether the existing host can admit one continuation. For either engine, first arrange duplicate protection where the effect commits.
+
 ## Four decisions that sound like “run the graph”
 
 | Actual question | Smallest owner | What to borrow or wrap | When to decline |

@@ -43,6 +43,17 @@ A single project can use a local graph library and a durable workflow backend. T
 
 **Where code can move.** A tested dependency that provides continuation can absorb the corresponding storage and recovery implementation behind BO-19. BO-18 owns trigger occurrence identity. BO-30 and BO-28 still own cross-work selection and host admission. A durable task queue may deliver an already authorized attempt, but must not independently select more tickets. Share a private ordering function between BO-40 and BO-19 only after the same edge semantics and two concrete callers exist. Avoid a new package solely to share a sort.
 
+### When another worker picks up the run
+
+[Three local replays](../../../2026-12-17-reuse-options/probes/GRAPHS.md#when-two-workers-see-the-same-work) with two processes per engine show why the owner matters.
+
+| Decision | What the dependency already did | Additional check at the Aiur boundary |
+| --- | --- | --- |
+| Start the same fixed workflow twice | DBOS used one execution. Under its default policy, a caller asking for revision 2 received revision 1's result. | On collision, compare recorded inputs with the authorized intent before accepting any handle or result. Test rejection and an unavailable status. |
+| Resume an interrupted branch | With the open-source LangGraph Postgres saver, overlapping continuations both reached the send. A busy Postgres session lock excluded one until the lock connection was lost. | Use existing host admission where available. One receiver key collapsed repeated effects after session loss. A stale owner attempting a different effect still needs a current grant at the write. |
+
+Apply these checks to the selected route. Keep a standalone agent free of database setup. Neither adopting a backend nor using a lock requires a second ticket state machine.
+
 ### One SDK can serve several components
 
 - **Vercel AI SDK.** [Agent Runner](../components/BO-01.md) can own the only installed adapter and the only call to the model. Pass usage observations through an optional output. [Usage Ledger](../components/BO-22.md) accepts plain evidence from that run. Import neither the SDK nor a second client into the ledger. One total and two per-step rows for the same call must reconcile to the total once. A separately billed child has its own identity.

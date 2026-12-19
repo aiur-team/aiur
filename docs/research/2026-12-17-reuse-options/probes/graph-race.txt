@@ -1,0 +1,24 @@
+dbos-return-existing-v1 B requested v1 stored v1 returned A-v1
+dbos-return-existing-v1 receiver A-v1
+dbos-return-existing-v2 B requested v2 stored v1 returned A-v1
+dbos-return-existing-v2 receiver A-v1
+dbos-reject-v1 B requested v1 stored v1 returned rejected
+dbos-reject-v1 receiver A-v1
+dbos-reject-v2 B requested v2 stored v1 returned rejected
+dbos-reject-v2 receiver A-v1
+lang-resume-plain B returned B-v1
+lang-resume-plain receiver A-v1,B-v1
+lang-resume-keyed B returned A-v1
+lang-resume-keyed receiver A-v1
+lang-answer-plain B returned B-v1
+lang-answer-plain receiver A-v1,B-v1
+lang-answer-keyed B returned A-v1
+lang-answer-keyed receiver A-v1
+lang-locked-plain B declined busy thread
+lang-locked-plain receiver A-v1
+lang-locked-keyed B declined busy thread
+lang-locked-keyed receiver A-v1
+lang-drop-plain B returned B-v1
+lang-drop-plain receiver A-v1,B-v1
+lang-drop-keyed B returned A-v1
+lang-drop-keyed receiver A-v1
