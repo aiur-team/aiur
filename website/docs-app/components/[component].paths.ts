@@ -258,7 +258,7 @@ ${escape(choice.prototype)}
 
 **Candidate terms** · ${escape(choice.tools[0].terms)}
 
-**Also considered** · ${link(choice.tools[1])} · ${escape(choice.tools[1].terms)} · ${escape(choice.tools[1].fit)}
+${choice.tools.slice(1).map(tool => '**Also considered** · ' + link(tool) + ' · ' + escape(tool.terms) + ' · ' + escape(tool.fit)).join('\n\n')}
 
 <p><strong>Factory example</strong> · ${link(choice.factory)}<br>${escape(choice.factory.lesson)}</p>
 

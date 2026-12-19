@@ -3,6 +3,7 @@ import { readFileSync, readdirSync, existsSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { assemble, readInputs, research, validate, type Inputs } from '../scripts/audit'
 import { loadChecks, loadExamples, methodLabels } from '../../../docs/research/2026-12-15-aiur-v1-component-review/implementation/launch/examples.mts'
+import { loadOptions } from '../../../docs/research/2026-12-17-reuse-options/reuse.mts'
 
 const root = resolve('../..')
 const { entries, directory } = assemble(root)
@@ -54,6 +55,7 @@ test('each public record has one static page, card, matrix row and search entry'
   const matrix = file('components/matrix.html')
   const search = file('assets/chunks/' + readdirSync(resolve(dist, 'assets/chunks'))
     .find(name => name.startsWith('@localSearchIndexroot.')))
+  const options = new Map(loadOptions(root).map(o => [o.id, o.tools]))
   expect(index.components).toHaveLength(78)
   expect(index.totals).toEqual(directory.totals)
   expect(cards.match(/class="atlas-card"/g)).toHaveLength(78)
@@ -71,6 +73,11 @@ test('each public record has one static page, card, matrix row and search entry'
       expect(html.includes('id="' + field + '"'), path + '#' + field).toBe(true)
     }
     const review = html.split('id="reuse-options"')[1]?.split('<h2')[0] ?? ''
+    const tools = options.get(r.id)!
+    expect(review.match(/<strong>Also considered<\/strong>/g)?.length, path).toBe(tools.length - 1)
+    for (const tool of tools) {
+      expect(review.includes('href="' + tool.url.replaceAll('&', '&amp;') + '"'), path + ' missing ' + tool.name).toBe(true)
+    }
     for (const expected of ['Open for review', 'Aiur package wrapper', '<code>' + ticket.component + '</code>',
       'Dependency impact', 'Direct · ', 'Reuse · ', 'Candidate terms', 'Also considered', 'Research suggestion · ']) {
       expect(review.includes(expected), path + ' missing ' + expected).toBe(true)
@@ -374,6 +381,12 @@ test('reuse comparison opens the cost of replacing a specific prototype', async 
   await expect(rows).toHaveCount(0)
   await comparisons.getByRole('button', { name: 'Reset comparison' }).click()
   await expect(rows).toHaveCount(directory.rows.length)
+  for (const [tool, owner] of [['DBOS', 'Workflow Engine'], ['LangGraph', 'Workflow Engine'],
+    ['Vercel AI SDK', 'Agent Runner'], ['OpenAI Agents SDK', 'Agent Runner']]) {
+    await input.fill(tool)
+    await expect(rows).toHaveCount(1)
+    await expect(rows.first()).toContainText(owner)
+  }
   await input.fill('graphology')
   await expect(rows).toHaveCount(1)
   await rows.getByRole('link', { name: 'Build Order' }).click()

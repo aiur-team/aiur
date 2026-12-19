@@ -26,7 +26,25 @@ The [replay](../../2026-12-15-aiur-v1-component-review/implementation/integratio
 | A self-loop and A ↔ B ↔ C | Both detected cycles. graphlib's strongly connected component C, B, A lacks the final A → C edge. | A list of mutually reachable nodes can explain membership. A claimed cycle needs a walk with every edge present. |
 | XState JSON snapshot of an actor waiting for review | Restoring did not repeat the entry action. An explicit guard rejected an older revision and a command beyond round two. | Useful if a transition table becomes hard to audit. Storage, authority and budget comparisons were fixture responsibilities. No network invocation or durable recovery was tested for XState. |
 
-**Choice.** For the present static plan, the existing walk already supplies the longest path. A direct level walk is a short independent control. If callers require maintained graph algorithms, try Graphology for levels or graphlib for strongly connected sets. Pick one. If the library forces reconstructing most of the traversal for ordered witnesses and trusted inputs, the direct implementation is smaller.
+### Cost of nine planning waves
+
+[Timing probe](graph-time.mjs) · [First run](graph-runs.json) · [Repeat](graph-repeat.json)
+
+A fresh Node process took far longer to return a plan than the same calculation in an already running process. The direct walk won **23 of 24** paired warm comparisons against graphlib and **24 of 24** against Graphology. At this size the median advantage is under two milliseconds per recalculation. That is a poor reason by itself to handwrite a suite of graph algorithms.
+
+| Projection, including ordering by ID | Fresh process, ms | Repeat, ms | Warm recalculation, ms | Repeat, ms |
+| --- | ---: | ---: | ---: | ---: |
+| Direct indegree walk | 111.15 | 110.32 | 0.63 | 0.62 |
+| graphlib + depth pass | 104.24 | 109.46 | 2.34 | 2.17 |
+| Graphology + DAG | 127.99 | 119.06 | 2.08 | 2.17 |
+
+Each column reports the **median of 12 measurements** on one Linux x64 host, Node 24.22.3, with four CPU cores of quota and 16 GiB available to the workspace. Run all six orders of the three approaches, then repeat with tickets and prerequisite lists reversed. Repeat the entire experiment once. Check every output byte against the nine recorded phases grouped and sorted by ID. Results include duplicate suppression, endpoint checks, graph construction, wave computation, sorting and serialization. The direct control checks endpoints again inside its walk.
+
+- Fresh time runs from before starting a child through reading the result and process exit. It includes loading modules and reading the file. Filesystem caches were left in place. Spans overlap substantially. In paired fresh runs graphlib took longer 13 times out of 24 and Graphology 17 times.
+- Warm time uses separate processes with the parsed input in memory. Check one result, warm up a further 12 calls, then average 60 calculations in each process. Verify all timed results outside the measurement interval. The independent unit for comparison is the process.
+- These runs exclude critical path reconstruction, cycle witnesses, holds, eligibility, incremental edits and rendering. They establish no end-to-end delivery gain. The existing [research generator](../../2026-12-15-aiur-v1-component-review/implementation/tools/graph.mts#L74-L91) already derives depth and a longest path for its fixed plan. It selects equal-length parents by input order. Supply an explicit tie rule before using that path for arbitrary input.
+
+**Choice.** For waves alone, use a short deterministic walk. For a consumer editing dependencies, compare Graphology's incremental edge checks. If reporting mutually dependent sets matters, evaluate graphlib. Choose a library when it removes more maintained traversal and explanation logic than its adapter adds. Compare an actual ordered cycle witness and a scoped hidden dependency before committing to a package. Use the existing viewer in either case.
 
 ## Provider loops
 
@@ -61,7 +79,7 @@ All eight histories retained preparation exactly once. The controlled receiver u
 
 ## Local installation cost
 
-Regular file bytes under isolated `node_modules` directories on Linux x64. Excludes symlinks, npm's hidden lock, cache, database binaries and stored histories. Includes types and documentation. This measures one installed tree. There are no latency, memory, bundled-size or paid benchmark conclusions.
+Regular file bytes under isolated `node_modules` directories on Linux x64. Excludes symlinks, npm's hidden lock, cache, database binaries and stored histories. Includes types and documentation. These counts alone say nothing about latency, working memory, bundled size or paid model performance.
 
 | Isolated dependency tree | Packages | Bytes |
 | --- | ---: | ---: |
@@ -103,6 +121,10 @@ install_fixture durable @dbos-inc/dbos-sdk@5.9.0 pg@8.23.1
 install_fixture db @embedded-postgres/linux-x64@19.0.0-beta.20
 (cd "$G/db/node_modules/@embedded-postgres/linux-x64" && node scripts/hydrate-symlinks.js)
 node "$P/graph-plan.mjs" "$G"
+node "$P/graph-time.mjs" --report "$P/graph-runs.json"
+node "$P/graph-time.mjs" --report "$P/graph-repeat.json"
+node "$P/graph-time.mjs" "$G" > "$G/new-run.json"
+node "$P/graph-time.mjs" "$G" > "$G/new-repeat.json"
 env -i PATH="$PATH" HOME="$G" node "$P/provider-loop.mjs" "$G"
 node "$P/graph-recovery.mjs" "$G"
 ```

@@ -33,7 +33,7 @@ export type Option = {
   language: Language,
   id: string, route: keyof typeof routes,
   factory: { name: string, url: string, lesson: string },
-  tools: [Candidate, Candidate],
+  tools: [Candidate, Candidate, ...Candidate[]],
   inHouse: string, prototype: string, retain: string, exit: string,
   removal?: { days: Days, plan: string },
   direct: Days, reuse: Days, confidence: 'Low' | 'Medium' | 'High', basis: string
@@ -69,8 +69,10 @@ export function check(row: Option, index: number) {
   for (const value of [row.inHouse, row.prototype, row.retain, row.exit, row.basis, row.factory.lesson]) phrase(value, 24)
   phrase(row.factory.name)
   link(row.factory.url)
-  assert.equal(row.tools.length, 2, id)
-  assert.equal(new Set(row.tools.map(t => t.url)).size, 2, id + ' alternatives')
+  assert(row.tools.length >= 2, id + ' alternatives')
+  for (const field of ['name', 'url'] as const) {
+    assert.equal(new Set(row.tools.map(t => t[field])).size, row.tools.length, id + ' duplicate ' + field)
+  }
   for (const t of row.tools) {
     phrase(t.name, 1)
     link(t.url)

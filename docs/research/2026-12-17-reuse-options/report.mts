@@ -60,7 +60,7 @@ for (const [i,r] of rows.entries()) {
     '- **Research recommendation** · '+route+' · '+r.prototype,
     '- **Factory** · '+ref(factory)+' · '+factory.lesson,
     '- **Candidate** · '+ref(tools[0])+' · '+tools[0].terms,
-    '- **Also considered** · '+ref(tools[1])+' · '+tools[1].terms+' · '+tools[1].fit,
+    ...tools.slice(1).map(t => '- **Also considered** · '+ref(t)+' · '+t.terms+' · '+t.fit),
     '- **Keep in Aiur** · '+r.retain, '- **Decision test** · '+r.exit, '',
     ...(r.removal ? ['**Later removal** · Add '+range(r.removal.days)+' days if replaced. Low confidence. '+r.removal.plan, ''] : []),
     '**Estimated days saved** · '+change(r)+' · '+r.confidence+' confidence. '+r.basis, '')
@@ -92,7 +92,8 @@ for (const r of bridges) {
 }
 if (process.argv.includes('--test')) {
   const invalid: ((r:Option)=>void)[] = [
-    r=>{r.id='BO-02'}, r=>{r.tools.pop()}, r=>{r.tools[0].url=r.tools[1].url},
+    r=>{r.id='BO-02'}, r=>{r.tools.splice(1)}, r=>{r.tools[0].url=r.tools[1].url},
+    r=>{r.tools.at(-1)!.name=r.tools[0].name}, r=>{r.tools.at(-1)!.terms=''},
     r=>{r.factory.url='file:///tmp/invalid'}, r=>{r.direct=[2,1]}, r=>{r.reuse=[0,1]},
     r=>{r.language.id='BO-02'}, r=>{r.language.primary='Bash'},
     r=>{r.language.deps=''}, r=>{r.language.bash='Operation'}, r=>{r.language.why=''},

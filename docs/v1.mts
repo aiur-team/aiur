@@ -46,13 +46,13 @@ function providerGuide(id:string) {
 
 function compare(component:string) {
   const {option,link}=route(component)
-  const [candidate,other]=option.tools
+  const [candidate,...others]=option.tools
   const lang=option.language
   return [decision,providerGuide(component),describeLanguage(lang)+' · '+lang.why, 'Dependencies · '+lang.deps,
     ...(lang.test?['Shell check · '+lang.test]:[]),
     'Direct · '+range(option.direct)+' days · '+option.inHouse,
     'Reuse · '+range(option.reuse)+' days · '+candidate.name+' · '+candidate.fit,
-    'Other candidate · '+other.name+' · '+other.fit,
+    ...others.map(other=>'Other candidate · '+other.name+' · '+other.fit),
     'First-use estimates · '+option.confidence+' confidence. '+option.basis,
     'Same contract · '+option.retain,
     'Decision test · '+option.exit,

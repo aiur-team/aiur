@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import {readFileSync, readdirSync, lstatSync} from 'node:fs'
 import {createRequire} from 'node:module'
 import {resolve, join} from 'node:path'
+import {breadth, toLayers} from './graph-time.mjs'
 
 const root = resolve(process.argv[2])
 const from = (name) => createRequire(join(root, name, 'package.json'))
@@ -16,30 +17,6 @@ const ids = tickets.map(t => t.id)
 const edges = tickets.flatMap(t => t.depends_on.map(parent => [parent, t.id]))
 const waves = Object.values(Object.groupBy(tickets, t => t.phase)).map(rows => rows.map(t => t.id).sort())
 assert.deepEqual([ids.length, edges.length], [285, 383])
-
-// Independent control. Each pass releases a whole level. Never infer eligibility from this.
-function breadth(nodes, links) {
-  const next = new Map(nodes.map(id => [id, []]))
-  const count = new Map(nodes.map(id => [id, 0]))
-  for (const [a, b] of links) {
-    assert(next.has(a) && next.has(b), 'unknown endpoint')
-    next.get(a).push(b)
-    count.set(b, count.get(b) + 1)
-  }
-  const levels = []
-  let current = nodes.filter(id => !count.get(id))
-  while (current.length) {
-    levels.push(current.sort())
-    const released = []
-    for (const id of current) for (const child of next.get(id)) {
-      count.set(child, count.get(child) - 1)
-      if (!count.get(child)) released.push(child)
-    }
-    current = released
-  }
-  assert.equal(levels.flat().length, nodes.length, 'cycle')
-  return levels
-}
 
 function project(nodes, links) {
   const a = new Graph({directed:true})
@@ -55,9 +32,7 @@ function compare(nodes, links) {
   assert.equal(dag.hasCycle(b), false)
   assert.deepEqual(alg.findCycles(a), [])
   const order = alg.topsort(a)
-  const depth = new Map()
-  for (const v of order) depth.set(v, 1 + Math.max(0, ...a.predecessors(v).map(x => depth.get(x))))
-  const byDepth = Object.values(Object.groupBy(order, v => depth.get(v)))
+  const byDepth = toLayers(a, order)
   const generated = dag.topologicalGenerations(b)
   assert.deepEqual(byDepth.map(x => x.toSorted()), waves)
   assert.deepEqual(generated.map(x => x.toSorted()), waves)
