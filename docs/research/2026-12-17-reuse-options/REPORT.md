@@ -93,7 +93,7 @@ Engineering days for the same first use. Saved days compare the lower estimates,
 | [BO-75 · Voice Conversation](guide/66-78.md#bo-75) | TypeScript · No Bash needed | Keep | @livekit/agents | 3–6 | 6–10 | -3 / -4 | Medium |
 | [BO-76 · Stream Deck](guide/66-78.md#bo-76) | Existing · No Bash needed | Keep | @elgato-stream-deck/node | 2–4 | 4–7 | -2 / -3 | Medium |
 | [BO-77 · Component Tests](guide/66-78.md#bo-77) | TypeScript · Bash operation | Adopt | publint | 1–2 | 0.5–1 | +0.5 / +1 | High |
-| [BO-78 · Executor](guide/66-78.md#bo-78) | Skill · No Bash needed | Keep | @openai/agents | 1–3 | 3–6 | -2 / -3 | Medium |
+| [BO-78 · Executor](guide/66-78.md#bo-78) | Skill · No Bash needed | Keep | OpenAI Agents SDK (@openai/agents) | 1–3 | 3–6 | -2 / -3 | Medium |
 
 ## Cost of replacing a prototype
 

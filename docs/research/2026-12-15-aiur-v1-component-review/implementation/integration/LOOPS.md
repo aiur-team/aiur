@@ -43,6 +43,13 @@ A single project can use a local graph library and a durable workflow backend. T
 
 **Where code can move.** A tested dependency that provides continuation can absorb the corresponding storage and recovery implementation behind BO-19. BO-18 owns trigger occurrence identity. BO-30 and BO-28 still own cross-work selection and host admission. A durable task queue may deliver an already authorized attempt, but must not independently select more tickets. Share a private ordering function between BO-40 and BO-19 only after the same edge semantics and two concrete callers exist. Avoid a new package solely to share a sort.
 
+### One SDK can serve several components
+
+- **Vercel AI SDK.** [Agent Runner](../components/BO-01.md) can own the only installed adapter and the only call to the model. Pass usage observations through an optional output. [Usage Ledger](../components/BO-22.md) accepts plain evidence from that run. Import neither the SDK nor a second client into the ledger. One total and two per-step rows for the same call must reconcile to the total once. A separately billed child has its own identity.
+- **OpenAI Agents SDK.** The optional [Executor](../components/BO-78.md) may request a scoped handoff in a session that already offers one. Runner observes the original session. No second provider session, independent spend allowance or claim follows from the handoff. A different ticket needs its own admission. Do not load the SDK to use the Executor skill.
+- **A different use of that SDK.** [Voice Conversation](../components/BO-75.md) can independently select its Realtime adapter for interruptions. It needs no coding session. Keep the turn ID, draft revision and confirmation separate. Stopping audio grants no Command. Test the chosen SDK version for this route separately from the tool-loop fixture.
+- **Removal test.** Drop the optional adapters from the install. A native run, replay of recorded usage, native voice and the Executor's guidance must still work. Only opening a new route specific to a missing adapter can fail. A dashboard reading a recorded result has no reason to open a provider connection.
+
 ## One bounded correction
 
 Use these checks inside the existing operation. No extra ticket state, review ceremony or standing worker. Apply the constraints to the smallest authority that can enforce them.

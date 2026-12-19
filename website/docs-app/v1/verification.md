@@ -75,7 +75,7 @@ If a worker disappears after submitting a change, check the original attempt fir
 Keep the Aiur interface small enough to use independently. A dependency can own an entire operation. Choose the existing tool when it already handles the failure you care about.
 
 - **One agent session.** Use the coding harness's tool loop. For a model API that needs tools, compare Vercel AI SDK and OpenAI Agents SDK. In a scripted test, both ran four tools within two model turns. Check permissions and spending limits at each action.
-- **A plan.** Graphology and graphlib both reproduced nine waves from 285 proposed tickets. Both needed a tie-break for stable output. An available ticket can still be paused or waiting for capacity.
+- **A plan.** Start with a direct walk for waves. Graphology and graphlib both matched all nine waves across 285 tickets after sorting ties. The [median difference](https://github.com/aiur-team/aiur/blob/3cac56d80a5bc7192ce5678d69cd634bd539e050/docs/research/2026-12-17-reuse-options/probes/GRAPHS.md#cost-of-nine-planning-waves) was under 2 ms per warm calculation. Try a library for interactive edits or cycle analysis. A plan alone cannot authorize a start.
 - **A long wait.** For a host with Postgres, try DBOS for fixed steps. For dynamic branches, try LangGraph with a persistent checkpoint. In the local study, LangGraph recovered both completed branches but repeated the code before a human wait. Reopening the same decision must recover its original [Request](/components/request).
 
 ### What a restart can repeat
@@ -126,15 +126,15 @@ Keep the original failure visible. Match each required result to the same revisi
 
 [Main Branch Health](/components/main-branch-health) · [CI Diagnosis](/components/ci-diagnosis) · [PR Evidence Check](/components/pr-evidence-check) · [Merge Queue](/components/merge-queue)
 
-[probes]: https://github.com/aiur-team/aiur/blob/98687548947f2336051b1e0e49a53df44840366b/docs/research/2026-12-17-reuse-options/probes/GRAPHS.md
+[probes]: https://github.com/aiur-team/aiur/blob/3cac56d80a5bc7192ce5678d69cd634bd539e050/docs/research/2026-12-17-reuse-options/probes/GRAPHS.md
 
-[tools]: https://github.com/aiur-team/aiur/blob/98687548947f2336051b1e0e49a53df44840366b/docs/research/2026-12-17-reuse-options/WORKFLOW-TOOLS.md
+[tools]: https://github.com/aiur-team/aiur/blob/3cac56d80a5bc7192ce5678d69cd634bd539e050/docs/research/2026-12-17-reuse-options/WORKFLOW-TOOLS.md
 
 [design]: https://github.com/aiur-team/aiur/blob/d8a332ebdc356fe96462f816a86554ba4e6b4a1a/docs/research/2026-12-15-aiur-v1-component-review/implementation/integration/LOOPS.md
 
-[studies]: https://github.com/aiur-team/aiur/blob/98687548947f2336051b1e0e49a53df44840366b/docs/research/2026-12-17-reuse-options/LOOP-SOURCES.md
+[studies]: https://github.com/aiur-team/aiur/blob/3cac56d80a5bc7192ce5678d69cd634bd539e050/docs/research/2026-12-17-reuse-options/LOOP-SOURCES.md
 
-[examples]: https://github.com/aiur-team/aiur/blob/98687548947f2336051b1e0e49a53df44840366b/docs/research/2026-12-17-reuse-options/KARPATHY.md
+[examples]: https://github.com/aiur-team/aiur/blob/3cac56d80a5bc7192ce5678d69cd634bd539e050/docs/research/2026-12-17-reuse-options/KARPATHY.md
 
 [runner]: https://github.com/aiur-team/aiur/blob/204376a2436090faf092629ca60eb8ffb1de93f0/docs/research/2026-12-17-reuse-options/probes/RUNNER.md
 

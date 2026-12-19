@@ -381,11 +381,18 @@ test('reuse comparison opens the cost of replacing a specific prototype', async 
   await expect(rows).toHaveCount(0)
   await comparisons.getByRole('button', { name: 'Reset comparison' }).click()
   await expect(rows).toHaveCount(directory.rows.length)
-  for (const [tool, owner] of [['DBOS', 'Workflow Engine'], ['LangGraph', 'Workflow Engine'],
-    ['Vercel AI SDK', 'Agent Runner'], ['OpenAI Agents SDK', 'Agent Runner']]) {
+  const agents = ['Agent Runner', 'Voice Conversation', 'Executor']
+  for (const [tool, owners] of [
+    ['DBOS', ['Workflow Engine']], ['LangGraph', ['Workflow Engine']],
+    ['Vercel AI SDK', ['Agent Runner', 'Usage Ledger']],
+    ['OpenAI Agents SDK', agents], ['@openai/agents', agents]
+  ] as const) {
     await input.fill(tool)
-    await expect(rows).toHaveCount(1)
-    await expect(rows.first()).toContainText(owner)
+    await expect(rows).toHaveCount(owners.length)
+    for (const owner of owners) {
+      const item = rows.filter({ has: page.getByRole('link', { name: owner, exact: true }) })
+      await expect(item).toContainText(tool)
+    }
   }
   await input.fill('graphology')
   await expect(rows).toHaveCount(1)
