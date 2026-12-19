@@ -11,6 +11,7 @@
 | Question | Smallest useful check | What the result covers |
 | --- | --- | --- |
 | Does an agent still get the right answer after reconnecting? | [Runner disconnect exercise](../launch/PROVIDER.md#smallest-discriminating-exercise) with an independent reader | Observed provider behavior. A theorem alone cannot establish which worker actually started. |
+| Which worker can still publish after a transfer? | [TLA+ and TLC, followed by a storage replay](../../../2026-12-17-reuse-options/probes/CLAIMS.md) | All interleavings of the declared finite model. Replay the short failing order against the chosen destination to check the assumed atomic step. |
 | Does this rule hold for any number of tickets? | [Lean 4][lean] theorem over a small executable reference model | All inputs in the mathematical statement. Compare the model with the package separately. |
 | Can any supported integer value break this Rust function? | [Kani][kani] harness calling the real function with symbolic inputs | All permitted values for that harness, subject to its assumptions, types, loop coverage and tool support. |
 | Can guarantees about the source reach machine code? | [Rattle and AnTT][rattle] research | For supported proved programs, the backend connects its intermediate representation to a modeled x86-64 Linux executable. [Current limitations][limits] rule it out for the pilot. |

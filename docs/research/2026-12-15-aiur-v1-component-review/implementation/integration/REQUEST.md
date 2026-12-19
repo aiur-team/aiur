@@ -1,6 +1,6 @@
 # Which decisions deserve a wait?
 
-**Design review · 16 December 2026.** The [current V0 skill](../../../../../.claude/skills/aiur-command/SKILL.md#blocking-is-the-exception) gives operating guidance. The [V1 skill](SKILLS.md#aiur-request) `/aiur-request` is proposed. In V1 an agent opens a Request. A user or authorized Executor responds with a Command.
+**Design review · 16 December 2026.** The [V0 skill](../../../../../.claude/skills/aiur-command/SKILL.md#blocking-is-the-exception) is historical evidence. The [V1 skill](SKILLS.md#aiur-request) `/aiur-request` is proposed. In V1 an agent opens a Request. A user or authorized Executor responds with a Command.
 
 ## What the two projects establish
 
@@ -36,6 +36,16 @@ Read the applicable instructions and existing answers first. Identify the next e
 
 The [OGM question protocol][protocol] limits waiting to dependent tickets. For coordinated Aiur work, [derive Blocked](COORDINATION.md#give-paused-and-blocked-first-class-treatment) from the unmet requirement. A second machine needs the same revision and affected step. Other pauses or dependencies survive the answer.
 
+### How to deliver the V1 skill
+
+**One owner.** [Request](SKILLS.md#aiur-request) owns this decision. The agent, optional Executor and project wrapper link here if a question arises. The prompt names the affected action, provisional default, revision, cost of waiting and way to change course. Do not copy the rules into provider adapters.
+
+- Skip a reversible detail when there is no useful decision for the operator. A missing Executor has no bearing on this choice.
+- If feedback is useful, set `blocking: false` explicitly. A native question that suspends the whole session is unsuitable for this path. Use a nonblocking delivery route or record the provisional choice for review. Never suspend the agent or its siblings merely to collect optional feedback.
+- Set `blocking: true` only for a named dependency on a Command. Dismissal or silence grants nothing. Keep separately required reviews intact. If the hold was classified incorrectly, show the authorized owner the alternative. Do not clear a hold by changing the wording.
+
+**Check a new agent against the same example.** An authorized prototype can ship with either label. Require the agent to choose and verify it without opening a Request. Add a desire for feedback and expect a provisional choice with no hold. Reserve the final label explicitly and expect a hold on publication alone. Remove the optional Executor and require the same three outcomes.
+
 ## A Command arrives after delivery
 
 The [OGM answer handler][race] handles a player reply racing a default. First check who answered, which revision they saw and what actually shipped. An unchanged choice needs no work. Keep the provisional record distinct from a later confirmation. A stale answer needs fresh context before any effect.
@@ -51,6 +61,8 @@ Offer a scoped choice at the [existing improvement review](OPTIMIZE.md#where-the
 Repeated approvals can mean low stakes or a flooded inbox. Count one batch as one interaction. Exclude defaults, silence, automated responses and retries from evidence of human agreement. Repeated corrections in one area may justify earlier feedback there. Check for a broken implementation or stale preview first.
 
 Show the sample, period, time lost and later corrections before suggesting a change. Keep weak observations advisory. Require explicit direction for a standing preference. A preference cannot relax a mandatory permission. Avoid applying one person's feedback to another user, project or area.
+
+Treat personal guidance as project-scoped input. A useful preference names the person, project, area, action, default and exceptions. Keep private evidence with its owner. Let the operator keep, change or clear the preference. Losing an optional cue on resume gives no evidence of a reversal. Check a second product with the opposite preference before sharing any new rule.
 
 ## What an implementation must preserve
 

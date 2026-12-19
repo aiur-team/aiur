@@ -45,9 +45,9 @@ compatibility. For a human policy choice, use `decision.requested` with
 
 ### Requesting an operator decision
 
-Use [aiur-command](../aiur-command/SKILL.md) to decide whether to ask and
-what, if anything, must wait. Set `blocking` explicitly in `decision.requested`.
-The example below assumes you can safely proceed with the recommendation.
+When work genuinely needs operator direction, emit `decision.requested` with
+enough structure for the Commands dashboard to present the decision without
+reconstructing context from the transcript:
 
 **Assume the operator has zero context.** They may be answering several
 Commands in a row and should not have to open the linked ticket, transcript,
@@ -158,7 +158,7 @@ exempt from this rule and retain their own option constraints.
 ```jsonc
 {
   "question": "Which outcome should the system use?",
-  "blocking": false,
+  "blocking": true,
   "context": {
     "short_summary": "One sentence naming the system and why this choice exists.",
     "long_context_markdown": "Only the observed facts and constraints that change the choice; define every file, test, PR, issue, or symbol mentioned."
@@ -189,7 +189,7 @@ exempt from this rule and retain their own option constraints.
   "urgency": "normal",
   "reversibility": "reversible",
   "kind": "operational",
-  "consequence_of_delay": "No answer: work continues with option A. Describe how to change it later."
+  "consequence_of_delay": "No answer: state exactly what waits, stalls, times out, or proceeds by default."
 }
 ```
 
@@ -217,15 +217,13 @@ internally clear Command that makes a cold operator reconstruct the ticket:
 >
 > Recommendation: `x * x`, because it is cheapest and clearest.
 
-Normally, skip the Command. Use `x * x`, verify the result is 1849 and finish
-the demo. Both options satisfy the ticket. If the project explicitly asks
-for style preferences, invite feedback without delaying delivery. Explain
-what each option changes and what happens if nobody answers.
+It never says what the functions are for, what either option changes for Aiur,
+or what silence does. The same decision, rewritten for zero context, is:
 
 ```jsonc
 {
   "question": "Should Aiur's event-flow demo square 43 with direct multiplication or the integer-power helper?",
-  "blocking": false,
+  "blocking": true,
   "context": {
     "short_summary": "Choose the code style for the final step of Aiur's three-ticket event-delivery demo; both options return 1849.",
     "long_context_markdown": "Sandbox issue #101 defines `function_c/0`, the demo's final function. It receives 43 from `function_b/0`, the preceding ticket's function, and squares it. This choice affects readability and ease of later generalization, not output or meaningful runtime performance."
@@ -256,7 +254,7 @@ what each option changes and what happens if nobody answers.
   "urgency": "normal",
   "reversibility": "reversible",
   "kind": "operational",
-  "consequence_of_delay": "No answer: the demo ships with direct multiplication. This is a provisional default. A later choice of the helper changes only this expression."
+  "consequence_of_delay": "No answer: issue #101's agent remains paused and the three-ticket event-flow demo cannot finish; no timeout chooses automatically. If the Command is dismissed, the agent uses direct multiplication."
 }
 ```
 
@@ -265,8 +263,7 @@ state their system consequence, every symbol is defined, and silence has an
 explicit outcome.
 
 If the Executor message says the decision was dismissed and instructs you to
-use your best judgement, proceed with the best supported option within your
-existing authority. Dismissal grants no additional permission.
+use your best judgement, proceed autonomously with the best supported option.
 After completing that work, emit `decision.resolved` for the dismissed request
 using the correlation supplied by Aiur when available; do not keep waiting for
 another answer.

@@ -119,13 +119,13 @@ shared [dictated-input note](dictated-input.md).
 
 ## Default policy: keep the ticket moving
 
-- **Use project guidance for judgment.** Follow a relevant example from the
-  current product's instructions or supplied brief. Keep other products' choices
-  separate. A preference cannot grant permission. Load only what this task needs.
-- **Decide, don't ask.** For a small reversible detail, use the best authorized default
-  and note it in the workpad. If input is valuable, [choose whether to wait](../aiur-command/SKILL.md#blocking-is-the-exception)
-  before asking. A preference can arrive after delivery.
-- **Keep working on a declared ticket dependency.** Declare it with
+- **Decide, don't ask.** Before raising a Command, try to settle it yourself:
+  try the options, measure them against the ticket, keep the best. When your
+  Command would carry a low-risk recommendation, act on that recommendation
+  instead and note it in the workpad. Ask only for what no default covers:
+  missing credentials, writes outside your sandbox that block the whole ticket,
+  or a contradiction in the ticket.
+- **A blocker never stops you.** Declare a real dependency with
   `aiur_declare_blocker`, then keep working: do everything that doesn't need
   the blocker, and build on its pushed branch for what does. Never add an
   `agent:blocked` label or pause your ticket to wait for another one to merge.

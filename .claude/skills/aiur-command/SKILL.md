@@ -11,8 +11,8 @@ in the files it links, so read the linked section before you act on it.
 
 ## Ask only what nobody else can decide
 
-1. **Decide first.** Check the scope and the user's instructions. Choose the fastest safe path
-   [before opening a question](#blocking-is-the-exception). A missing Executor is no reason to wait.
+1. **Decide first.** Try the options, measure them against the ticket and keep the best. If your Command would carry a
+   low-risk recommendation, act on it and note it in the workpad instead of asking.
 2. **Executor-answerable engineering and operations questions go to the Executor** (`audience: "executor"`), never to a creator inbox. Omit `audience: "executor"` when the action is `human_required`; the two cannot be combined.
 3. **Product, spend, external publication and irreversible actions** go to a human
    (`authority: human_required` with `context.authority_basis`). Classify security by the action: a
@@ -26,68 +26,11 @@ in the files it links, so read the linked section before you act on it.
 
 ## Blocking is the exception
 
-Name the next effect and what it would cost to undo. Check explicit instructions, required reviews,
-permissions and the latest applicable project preference. A tiny change can still spend money or
-publish private work. A large draft can be safe to preview.
-
-| Choice | What to do |
-| --- | --- |
-| Decide locally | For an authorized, reversible detail with little value in another opinion, pick the best option, verify it and ship. Note the choice with the work. Do not create a question or wait for an optional Executor. |
-| Ask and keep shipping | When feedback would be useful and correction is cheap, **default to `blocking: false`**. Say what will ship, why and how to change it. Proceed immediately within scope. Keep the choice visible as provisional. |
-| Wait for the affected action | Use `blocking: true` if approval is required, the user asked to see this first, or a wrong choice would cause material disruption with no safe default. Name the specific action, responsible responder and consequence of delay. Continue independent work. |
-
-If a trivial choice would stall the whole ticket, prefer an authorized default even more strongly.
-For example, use the existing button spacing. Show two optional game palettes while shipping the
-current one. If the creator reserves character art for review, prepare a preview and finish input
-tests while holding that art. Ask a delegated Executor only within its authority.
-
-Never stop the turn or emit `pause.request` for a non-blocking question. Silence is never approval.
-An optional opinion cannot authorize a separate required action. Do not unilaterally dismiss an
-existing hold. If it was misclassified, show the owner the safe alternative and keep other work moving.
-
-### Tune one preference at a time
-
-Use the current project's instructions or decision record. A useful preference names the user,
-project, area, action, default and exceptions. For example, “For Garden, pick menu spacing yourself.
-Show me character silhouettes before release.” A direct instruction applies immediately within policy.
-Prefer the most specific applicable direction. Confirm a genuine conflict before the disputed effect.
-
-Match the actual repository, product or game, user and action. A comparison
-in a ticket title cannot select another project's answers. A team can review
-one example in its own guide. Keep personal advice in the user's private
-project settings or current brief. Never put taste into a settled-answer
-file. If an optional cue vanished on resume, recover the relevant reference
-when useful. Do not infer that the user changed their mind.
-
-At an existing review, compare similar decisions for this person in this area. Repeated unchanged
-approvals can suggest fewer questions. Count a bulk approval once. Repeated corrections can justify
-showing an earlier preview. If another reversal would be expensive, wait at that boundary.
-Exclude silence, dismissals, automated replies and unrelated projects from evidence of assent.
-
-Offer a narrow, reversible adjustment with the examples, time lost and cost of corrections.
-Let the user keep, change or clear it without interrupting delivery. Record a standing preference
-only on explicit direction. Do not turn a pattern into permission, a settled answer or a permanent gate.
-Revisit it after the next correction. Count avoided waits alongside rework and time to verified delivery.
-
-### When the answer comes later
-
-Check identity, authority, revision and the actual delivery state before acting. A matching choice
-needs no new work. For a different current answer, update the active scope once. If already merged,
-check for a corrective ticket first. Reuse it or route one linked follow-up through authorized intake.
-Keep the original delivery history. A changed question needs fresh confirmation. A provisional
-default is not an answer to supersede.
-
-### V0 limits
-
-A blocking Command can stop the entire ticket worker. Finish safe independent work first when
-practical. Leave the exact remaining decision in the handoff. Other tickets can keep running.
-
-An optional flag alone does not record what shipped. V0 can record the recommended option as
-`default_applied` on a continuing turn. Keep that recommendation aligned with the work. Check the
-actual result and the existing correction before relying on automatic follow-up.
-
-### Existing V0 timers
-
+- **Default to `blocking: false`.** Record the question, keep working, and ship your recommendation as provisional.
+  Never stop the turn or emit `pause.request` for a non-blocking question. Silence is never approval: record a
+  default as a default.
+- **Block only** when no safe provisional choice exists: missing credentials, spend, an irreversible or external
+  action, a write outside your sandbox that stops the whole ticket, or a contradiction in the ticket itself.
 - A blocking Command wakes the Executor at once, again at 15 and 30 minutes, and alerts the operator from 45 minutes.
   Expired blockers stay answerable but stop gating dispatch.
 
@@ -115,8 +58,7 @@ evidence to that round's card, and raise it only for a new round of review.
 An answer arrives as a message carrying `decision_id`, `action_id` and the answered version. Apply it once, emit
 `decision.acknowledged`, and emit `decision.resolved` when the governed work is done:
 [Acknowledging a delivered Decision answer](../aiur-agent/emit-and-subscribe.md#acknowledging-a-delivered-decision-answer).
-Operator dismissal releases the dispatch gate without an answer. Use your judgement within existing
-authority. A separate mandatory review or permission still applies.
+A dismissed Command means "use your best judgement": proceed, then resolve it.
 
 ## Handle one (Executor)
 

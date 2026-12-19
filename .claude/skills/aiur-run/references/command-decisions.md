@@ -18,10 +18,6 @@ the acknowledgement deadline; answer or explicitly escalate before the answer
 deadline. Repeating ack is safe and does not undo an escalation. See the
 [escalation configuration](../../../../website/docs-app/reference/configuration-daemon.md#decisions).
 
-Before raising a question, [decide whether anything needs to wait](../../aiur-command/SKILL.md#blocking-is-the-exception).
-For optional feedback, explicitly pass `--non-blocking`. Review repeated fast approvals or corrections
-with the user [in the affected project](../../aiur-command/SKILL.md#tune-one-preference-at-a-time).
-
 Need a new decision from the human? Use `aiur command request`, with two or
 three options, recommended first, and explain each consequence:
 

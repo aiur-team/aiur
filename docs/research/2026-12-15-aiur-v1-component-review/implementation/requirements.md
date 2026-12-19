@@ -27,6 +27,23 @@ Each of the 78 components needs its own thin, independently installable Aiur pac
 3. **Replay from outside the repo.** Install just the packed component and declared dependencies. Exercise the same caller on a success and the relevant denial, interruption or replay. For example, losing the provider reply must never start a second worker. Check that swapping the implementation requires no caller changes or duplicate effects. Keep the previous version available for rollback. Use the [existing review](LEAN.md) for any performance claim.
 4. **Separate evidence from release.** An investigation can finish with a passing native example. Standalone readiness still requires the Aiur package and consumer proof. If a manifest, adapter or export is missing from the ticket's allowed files, record that gap for its owner before delivery. Keep the current ticket scoped. No blanket package scaffolding or publication.
 
+## Execution and verification in the V1 spec
+
+**Design recommendation · 19 December 2026.** Keep the agent's choice of strategy in [existing skills](integration/LOOPS.md#where-the-guidance-belongs). Keep enforceable limits, authority and receipts with the component performing each operation. A host can replace a whole internal responsibility. Give it one owner per run. No new public component, activation or infrastructure requirement follows from these choices.
+
+| When a caller needs | V1 responsibility | Acceptance example |
+| --- | --- | --- |
+| A single attempt | Agent Runner delegates a native tool loop. Use an optional SDK for an API lacking that loop. Bound actual tool calls, effects and spend separately from model turns. | Two turns returning two tools each cannot exceed a two-action allowance. Expose an exhausted limit separately from success. |
+| A repair | Workflow Engine records the failing example, revision, remaining budget and reason for another attempt. Preserve earlier successful siblings. | Repeat the same failure with unchanged evidence after a restart. Stop automatic returns. A new input cannot reset the overall budget. |
+| Independent outputs or a real wait | Build Order owns stable prerequisite waves. Scheduler checks live eligibility. One workflow host may own the complete continuation, waits and retry timers. | Reverse the input and get the same waves. An unresolved hold still prevents admission. A repeated Command does not repeat publication. |
+| A protected effect | Work Claims supplies scope and generation. The destination must reject a superseded owner and recognize a retry of the same authorized effect. | Resume generation 4 after 5 publishes. Reject both the late write and its receipt. See [model and database comparison](../../2026-12-17-reuse-options/probes/CLAIMS.md). |
+
+**Verification languages are optional development tools.** Use TLA+ checked by TLC for competing actions, Lean 4 for small pure rules and Kani for a bounded Rust function where the [operation map](integration/METHODS.md) identifies a useful question. Keep the frozen statement independent. Challenge it with a weakened implementation, then replay the counterexample through the real consumer. An ordinary install needs none of the checkers.
+
+For a project using Aiur, [select the smallest check](integration/VERIFICATION.md#one-procedure-for-any-repository) in its own toolchain. A project can keep a verifier such as Dafny without adding it to the factory. Use existing test evidence and review policy. Record scope and missing assumptions. Ask for a proof only where a concrete failure would survive cheaper checks.
+
+Treat a product preference as [guidance](integration/REQUEST.md#how-to-deliver-the-v1-skill). Only a designated policy or authority can block an effect. When choosing a dependency, name what maintenance disappears and replay both approaches at the same boundary. Keep Bash eligible for an entire bounded command. Compare startup and resident operation separately.
+
 ## Proposed defaults
 
 | Question | Recommendation and evidence | What would change it |
