@@ -8,7 +8,7 @@ import {byTicket, repo} from './research/2026-12-15-aiur-v1-component-review/imp
 import {capacityChecks, impactNotes, loadExamples, ranges, validate} from './research/2026-12-15-aiur-v1-component-review/implementation/launch/examples.mts'
 import {loadOptions, location, range, describeLanguage} from './research/2026-12-17-reuse-options/reuse.mts'
 import {providerNotes, providerTerms, khalaSections} from './research/2026-12-15-aiur-v1-component-review/implementation/launch/provider-owners.mts'
-import {checkMethods, note as verificationNote} from './research/2026-12-15-aiur-v1-component-review/implementation/integration/methods.mts'
+import {checkMethods, note as verificationNote, workflowNote, workflows} from './research/2026-12-15-aiur-v1-component-review/implementation/integration/methods.mts'
 
 const dir='docs/research/2026-12-15-aiur-v1-component-review/implementation'
 const {examples}=loadExamples(root)
@@ -124,6 +124,7 @@ function brief(t:Ticket) {
     '## Reviewed acceptance',
     section('Acceptance and verification'),
     verificationNote(id),
+    workflowNote(id),
     !review.change?'Boundary · '+plain(review.check):'',
     '## Misreading to test · fold into the existing check',
     'Given · '+input+'\nExpect · '+expected,
@@ -138,7 +139,7 @@ function brief(t:Ticket) {
 }
 
 function describe(key:string) {
-  const studies: Record<string,string> = {verification:'ASSURANCE', gateways:'GATEWAYS', impact:'IMPACT', capacity:'HOST-CAPACITY', khala:'KHALA'}
+  const studies: Record<string,string> = {loops:'LOOPS', verification:'ASSURANCE', gateways:'GATEWAYS', impact:'IMPACT', capacity:'HOST-CAPACITY', khala:'KHALA'}
   if(Object.hasOwn(studies,key))return intro+'\n\n'+readFileSync(join(root,'integration',studies[key]+'.md'),'utf8').trim()
   if(key==='providers' || key==='aiur-claude'){
     const path=key==='providers'?'PROVIDERS.md':'AIUR-CLAUDE.md'
@@ -154,7 +155,7 @@ function describe(key:string) {
   const component=examples.find(r=>r.id===key)
   if(component){
     const {row,source,option}=route(key)
-    return [intro,option.language.boundary ?? source.owner,impactGuide(key),verificationNote(key),compare(key),
+    return [intro,option.language.boundary ?? source.owner,impactGuide(key),verificationNote(key),workflowNote(key),compare(key),
       'Research suggestion · '+option.route+' · '+row.decision,
       (row.trial?'Comparison owner · '+ref(row.trial):'Outside current tickets'),support,
       ...all.filter(t=>t.component===key).map(ticketLine),
@@ -162,7 +163,7 @@ function describe(key:string) {
   }
   const t=index.get(key) ?? all.find(t=>String(t.tracker)===key.replace(/^#/,''))
   if(t)return brief(t)
-  throw new Error('Expected pilot, verification, providers, aiur-claude, khala, gateways, impact, capacity, BO-01, V1-01-A, an issue number such as 9061, or --check.')
+  throw new Error('Expected pilot, loops, verification, providers, aiur-claude, khala, gateways, impact, capacity, BO-01, V1-01-A, an issue number such as 9061, or --check.')
 }
 
 function check() {
@@ -182,6 +183,8 @@ function check() {
   }
   checkMethods()
   assert.match(describe('verification'),/METHODS.md/)
+  assert.match(describe('loops'),/probes\/GRAPHS.md/)
+  assert(describe('loops').includes('['+workflows.length+' focused examples](workflow-choices.json)'))
   const gateways=describe('gateways')
   assert.match(gateways,/gateway-probe\.exs/)
   assert.match(gateways,/## Original decisions/)
@@ -217,6 +220,8 @@ function check() {
     const text=describe(t.id)
     assert.equal(text,describe(String(t.tracker)))
     assert.equal(text.includes('Suggested check · '),!!verificationNote(t.id),t.id+' check scope')
+    assert.equal(text.includes('Workflow example · '),!!workflowNote(t.id),t.id+' workflow scope')
+    assert(text.includes(workflowNote(t.id)),t.id)
     if(khalaSections[t.component])assert(text.includes('KHALA.md#'+khalaSections[t.component]),t.id+' Khala guide')
     if(providerNotes[t.component])assert(text.includes(providerNotes[t.component]), t.id+' provider boundary')
     const lang=route(t.component).option.language
@@ -232,7 +237,7 @@ function check() {
   }
   for(const row of examples){
     const text=describe(row.id)
-    assert(text.includes(verificationNote(row.id)))
+    assert(text.includes(verificationNote(row.id)) && text.includes(workflowNote(row.id)))
     const {option}=route(row.id)
     for(const value of [decision,row.decision,option.inHouse,option.exit,option.language.deps,...option.tools.map(t=>t.name)])
       assert(text.includes(value),row.id+' missing comparison')

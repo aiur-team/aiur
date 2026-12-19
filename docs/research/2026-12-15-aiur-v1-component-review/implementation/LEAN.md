@@ -14,6 +14,8 @@ For changes to the factory, reuse the [aiur-improve](../../../../.claude/skills/
 
 For a consequential rule that examples leave uncertain, use the [optional verification procedure](integration/VERIFICATION.md#one-procedure-for-any-repository). Keep ordinary changes on the existing test path.
 
+For repeated edits, name the observation that could justify another turn and the stop condition. Add a [workflow or graph dependency](integration/LOOPS.md) only for a concrete missing behavior. Identify the code or operational work it would remove.
+
 ## Review defaults
 
 - One operation and one owner. Use values and functions until two real callers need the same behavior. Use the standard library first. Keep branch decisions typed, exhaustive and testable without a model. No plugin system, universal event bus, abstract factory or configuration surface for hypothetical callers.

@@ -79,3 +79,26 @@ export const capacityChecks: Record<string, string> = {
   'V1-40-B': 'B and C each depend on A. D depends on both. A scores two. Pause B and A scores one. Repeat the first snapshot with reversed input and recover two. Duplicate edges and suggested order add nothing. Keep structural waves unchanged.',
   'V1-62-B': 'Hold session count fixed when comparing build width. Reject a comparison across different caches, power modes or workload mixes. Challenge the release count with three short branches competing with one long chain and compare verified delivery times.'
 }
+
+// One source for the public pages, reviewed briefs and component specifications.
+export const methodLabels = {Lean:'Lean model', TLC:'TLA+ model checked by TLC', Kani:'Kani on Rust', Test:'Direct test'}
+export type Method = {ticket:string, method:keyof typeof methodLabels, rule:string, how:string, boundary:string}
+type Workflow = {ticket:string, check:string}
+
+export function validateWorkflows(rows:Workflow[], tickets:Pick<Ticket,'id'>[]){
+  const known = new Set(tickets.map(t=>t.id))
+  const seen = new Set<string>()
+  for(const {ticket,check} of rows){
+    assert(known.has(ticket) && !seen.has(ticket),ticket+' unknown or repeated workflow check')
+    assert(typeof check==='string' && check.trim() && !/[<>|\n\r\x60]|\{\{|chatgpt\.com\/c\/|chatgpt\.site/i.test(check), ticket)
+    seen.add(ticket)
+  }
+}
+
+export function loadChecks(root:string, tickets:Pick<Ticket,'id'>[]){
+  const read = (name:string) => JSON.parse(readFileSync(join(root,'integration',name+'.json'),'utf8'))
+  const methods:Method[] = read('methods')
+  const workflows:Workflow[] = read('workflow-choices')
+  validateWorkflows(workflows,tickets)
+  return {methods,workflows}
+}

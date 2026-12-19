@@ -2,11 +2,10 @@
 import assert from 'node:assert/strict'
 import {readFileSync,writeFileSync} from 'node:fs'
 import {fileURLToPath} from 'node:url'
-import {graph, inventory, read} from '../tools/graph.mts'
+import {graph, inventory, root} from '../tools/graph.mts'
+import {methodLabels as labels, loadChecks, validateWorkflows, type Method as Row} from '../launch/examples.mts'
 
-const labels={Lean:'Lean model', TLC:'TLA+ model checked by TLC', Kani:'Kani on Rust', Test:'Direct test'}
-type Row={ticket:string,method:keyof typeof labels,rule:string,how:string,boundary:string}
-export const rows:Row[]=read('integration/methods.json')
+export const {methods:rows,workflows}=loadChecks(root,graph.tickets)
 const byTicket=new Map(graph.tickets.map(t=>[t.id,t]))
 const path=new URL('METHODS.md',import.meta.url)
 
@@ -25,6 +24,11 @@ export function note(id:string){
   if(!row)return ''
   return 'Suggested check · '+row.ticket+' · '+labels[row.method]+' · '+row.rule+' '+row.how+' '+row.boundary+
     (row.method==='Test'?'':' Research only. No extra paths or required checks.')
+}
+
+export function workflowNote(id:string){
+  return workflows.filter(r=>r.ticket===id || byTicket.get(r.ticket)?.component===id)
+    .map(r=>'Workflow example · '+r.ticket+' · '+r.check).join('\n')
 }
 
 function render(){
@@ -54,7 +58,13 @@ export function checkMethods(){
   for(const change of [{ticket:rows[1].ticket},{ticket:'V1-01-Z'},{method:'Other'},{how:''}]){
     assert.throws(()=>validate([{...rows[0],...change} as Row,...rows.slice(1)]))
   }
+  for(const change of [{ticket:workflows[1].ticket},{ticket:'V1-01-Z'},{check:''},{check:'<script>'}]){
+    assert.throws(()=>validateWorkflows([{...workflows[0],...change},...workflows.slice(1)],graph.tickets))
+  }
   for(const t of graph.tickets){
+    const check=workflows.find(r=>r.ticket===t.id)
+    assert.equal(!!workflowNote(t.id),!!check,t.id)
+    if(check)assert(workflowNote(t.component).includes(check.check),t.id)
     const selected=rows.some(r=>r.ticket===t.id)
     assert.equal(!!note(t.id),selected)
     assert(note(t.component))
@@ -64,5 +74,5 @@ export function checkMethods(){
 if(process.argv[1]===fileURLToPath(import.meta.url)){
   if(process.argv.includes('--write'))writeFileSync(path,render())
   checkMethods()
-  console.log(rows.length,'recommendations. Four invalid edits rejected.')
+  console.log(rows.length,'recommendations and',workflows.length,'workflow checks. Eight invalid edits rejected.')
 }

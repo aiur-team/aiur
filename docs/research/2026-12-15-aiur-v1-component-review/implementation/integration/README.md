@@ -32,6 +32,8 @@ Start with the assigned issue. Use one test in its own scope and fake the missin
 
 14. [Keep agents working while builds queue](HOST-CAPACITY.md). Check the [original requests and V0 broker](GATEWAYS.md). [Choose which build to slow](IMPACT.md) and test whether a light operation still fits. Check the real execution environment before advertising limits.
 
+15. [Choose a check](ASSURANCE.md) against an independent requirement and use a [bounded repair](LOOPS.md) only where feedback helps. [Replay the tool dependencies](../../../2026-12-17-reuse-options/probes/GRAPHS.md) before adopting a second loop or a new recovery store.
+
 ## Follow-up on decisions that can change
 
 The [follow-up](learning/AUDIT.md) adds one example each to 20 parked issues. Of these, 16 already had a supplement and 4 received their first. Across both passes **226** of 285 issues have additional acceptance criteria. No prerequisites changed.

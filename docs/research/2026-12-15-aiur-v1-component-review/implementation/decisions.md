@@ -15,6 +15,7 @@ The graph budgets investigation and independent checks. It is **not a release ch
 | Keep or combine | Specific boundary |
 | --- | --- |
 | Profiles, roles, provider differences | BO-41 supplies the selected role content. BO-01 proves delivery to the session. BO-20 documents routing limits. No second worker supervisor for each provider. |
+| Tool loops and graphs | [One continuation owner](integration/LOOPS.md) per run. BO-01 wraps one session. BO-40 calculates prerequisites. BO-19 can delegate an entire workflow to an existing host. BO-77 checks actual evidence. Avoid a second retry queue. |
 | Tracker and scheduling | BO-07 performs tracker I/O. BO-09 chooses one action. BO-29 owns desired order, BO-30 ranks eligible work, BO-28 admits host resources. Drop callback state writers. |
 | Events and messages | BO-16 delivers facts, BO-49 owns conversations and BO-50 checks message delivery. No generic cross-host broker until a measured loss case demands it. |
 | Requests and review | BO-15 owns authorized decisions. BO-14 evaluates review evidence. BO-11 lands the reviewed revision. An optional BO-78 session can respond only inside delegated authority. |

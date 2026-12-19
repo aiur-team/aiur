@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { execFileSync } from 'node:child_process'
 import { graph, root, read, sources, byId, history, inventory, plan, schedule } from './graph.mts'
 import {groups,loadOptions,describeLanguage} from '../../../2026-12-17-reuse-options/reuse.mts'
-import {note as verificationNote} from '../integration/methods.mts'
+import {note as verificationNote, workflowNote} from '../integration/methods.mts'
 import {capacityChecks,impactNotes} from '../launch/examples.mts'
 import {providerNotes,khalaSections} from '../launch/provider-owners.mts'
 const options=loadOptions(join(root,'../../../..'))
@@ -107,6 +107,7 @@ Refresh owner and callers on pickup. Use a fixture for unavailable peers. Stop o
     assert(words<=350 && ticket.length<=3000 && !ticket.includes('undefined'),r.id)
     save('tickets/'+r.id+'.md',ticket)
     const verification=verificationNote(r.id)
+    const workflow=workflowNote(r.id)
     return `### ${r.id}
 
 **[${title}](../tickets/${r.id}.md)** · ${r.kind} · ${code(r.owner_paths[0])} → ${code(symbol)}
@@ -115,7 +116,7 @@ ${design}
 
 **Check** ${test}${capacityChecks[r.id]?'\n\n[Capacity check](../integration/HOST-CAPACITY.md#ticket-checks) · '+capacityChecks[r.id]:''}
 
-${verification?'**[Verification choice](../integration/ASSURANCE.md)** · '+verification+'\n\n':''}${r.depends_on.length?'Needs '+r.depends_on.map(k=>link(k,'../tickets/')).join(' · '):'Independent first example.'}`
+${verification?'**[Verification choice](../integration/ASSURANCE.md)** · '+verification+'\n\n':''}${workflow?'**[Loops and graphs](../integration/LOOPS.md)** · '+workflow+'\n\n':''}${r.depends_on.length?'Needs '+r.depends_on.map(k=>link(k,'../tickets/')).join(' · '):'Independent first example.'}`
   })
   const ownership=upstreams.length ? upstreams.map(dep=>`- ${link(dep.id)} · ${code(dep.contract)}`).join('\n') : 'No prerequisite component. Keep the first example local.'
   const integrations=id==='BO-77' ? 'The final report collects consumer proofs from '+upstreams.map(u=>link(u.id)).join(', ')+'. Narrow pilots take only their declared cases.' : ownership

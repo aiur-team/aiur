@@ -4,6 +4,8 @@
 
 [One decision for each of 78 components](METHODS.md) · [Cedar source audit](../../../2026-12-17-reuse-options/CEDAR.md) · [Languages and tools](../../../2026-12-17-reuse-options/VERIFIERS.md) · [Main and test history](TEST-HEALTH.md) · [Shared procedure](VERIFICATION.md#one-procedure-for-any-repository)
 
+When a check fails, [return only the affected step](LOOPS.md#one-bounded-correction). A formal counterexample is a useful next input. A proof that passes against the wrong statement needs an independent requirement review.
+
 ## What changed after trying the tools
 
 | Exercise | Finding | Decision |
