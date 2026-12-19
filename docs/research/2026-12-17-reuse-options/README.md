@@ -6,6 +6,8 @@
 
 [Verification choices by language](VERIFIERS.md) · [Cedar source audit](CEDAR.md) · [How to protect main](../2026-12-15-aiur-v1-component-review/implementation/integration/ASSURANCE.md)
 
+[Loop and graph tools](WORKFLOW-TOOLS.md) · [Recovery and SDK tests](probes/GRAPHS.md) · [Engineering reports](LOOP-SOURCES.md) · [Karpathy’s examples](KARPATHY.md)
+
 ## Review one component
 
 [Language choices and timings](../2026-12-15-aiur-v1-component-review/studies/shell/selection.md) · [Per-component source](languages.json) · [Rattle, Rust and the Fleet View replay](RATTLE.md)

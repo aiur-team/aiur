@@ -5,11 +5,11 @@
 - Initiatives have relative effort shares as well as queue positions. Ready work shares agent slots. Unused capacity flows to other ready work.
 - The scheduler assigns work to machines without per-machine percentages. Shares are separate from provider quotas, pressure thresholds and fast-lane caps. CPU cgroup weights follow slot shares (#8050, placement #8311).
 
-This repository records operator decisions for every machine, Executor and worker.
-
-**Rule for Executors and agents.** Read this file before planning or reviewing affected work. When Kevin gives direction or answers a product question, record the decision and reason here in the same session. List decisions newest first with date, reason and tickets. Keep engineering details in tickets and code.
+This repository records operator decisions for every machine, Executor and worker. **Rule for Executors and agents.** Read this file before planning or reviewing affected work. When Kevin gives direction or answers a product question, record the decision and reason here in the same session. List decisions newest first with date, reason and tickets. Keep engineering details in tickets and code.
 
 ## 2026-12-19
+
+**Consider [loop and graph dependencies](2026-12-17-reuse-options/WORKFLOW-TOOLS.md) for actual implementation.** Revisit component boundaries when a dependency can remove work while preserving Aiur’s interfaces. Keep both choices open for review on #9062, #9130–33 and #9212.
 
 **Verify selected rules in Aiur and in the software it builds.** [Target consequential decisions](2026-12-15-aiur-v1-component-review/implementation/integration/ASSURANCE.md) where weak tests or misleading passes let failures accumulate. Proof scope and integration evidence stay distinct.
 

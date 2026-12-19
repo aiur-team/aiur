@@ -1,0 +1,110 @@
+# What survives a loop, a restart or a lost reply?
+
+**Local research · 19 December 2026** · [Candidate packages and licenses](../WORKFLOW-TOOLS.md) · [Literature](../LOOP-SOURCES.md) · [Agent Runner recovery model](RUNNER.md)
+
+**The useful unit of reuse is the behavior a dependency can own.** Graphology calculated the plan's waves. Both SDKs ran a scripted tool loop. LangGraph retained two completed branches through a review interruption. DBOS automatically picked up an unfinished workflow. In both durable engines, a lost reply could repeat an external write. Keep the destination's action identity and reconciliation contract even when buying the whole execution engine.
+
+These are research fixtures. All agents, human responses and external writes in the experiments were simulated. The SDKs, V0 reducer, Node processes and local database were real. No account, hosted service or model was used. No package was added to Aiur's runtime.
+
+## V0 as the baseline
+
+The [replay](../../2026-12-15-aiur-v1-component-review/implementation/integration/workflow-probe.mts) invokes [V0's actual reducer](../../../../src/priv/workflow_engine/engine.mts) and [design ladder](../../../../src/priv/workflow_engine/ladder.mts) from [7d439b7](https://github.com/aiur-team/aiur/commit/7d439b730386fd73a7b2a322912acb2931861850).
+
+- A and B feed check C, then D. A hard cycle was rejected. Returning A for changes left B completed once, withheld D and rejected all 12 superseded C completions. Keep these properties.
+- Same A output, same reason for every return. After 12 returns A was ready for round 13. The run contained 26 attempts at that point. A retained ten previous rounds of context. Limiting history alone did nothing to limit retries in this reducer. A separate external operator could stop work.
+- The same definition revision covered staged review, final-only human review and skipping the mock. V0 stores effective choices separately. A reference to the definition alone is insufficient to reuse an approval.
+
+## Build Order and local state
+
+[Plan replay](graph-plan.mjs) · [Frozen ticket plan](../../2026-12-15-aiur-v1-component-review/implementation/graph.json) · [Generator](../../2026-12-15-aiur-v1-component-review/implementation/tools/graph.mts)
+
+| Experiment | Observed | Consequence |
+| --- | --- | --- |
+| 285 tickets, 383 hard prerequisites | An independent breadth-first walk, graphlib topological sort with a depth calculation and Graphology's `topologicalGenerations` all matched nine **sets** of 78, 129, 20, 28, 18, 8, 2, 1 and 1. Repeating one edge preserved the sets. | Libraries can own structural analysis. Stable IDs, trusted edge selection and approved scope remain with Aiur. These are parked tickets, with no grant to launch a wave. |
+| Reverse the node and edge lists | Both raw orders changed. Sorting within each wave restored agreement. | Publish a stable order. Compute [newly ready impact](../../2026-12-15-aiur-v1-component-review/implementation/integration/IMPACT.md) from live eligibility separately. |
+| Add an unknown endpoint | `Graph.setEdge` and `DirectedGraph.mergeDirectedEdge` created a node. Strict `addDirectedEdge` rejected missing nodes. | Declare and validate endpoints first, including repository and generation. Never turn an inaccessible dependency into a ready root. |
+| A self-loop and A ↔ B ↔ C | Both detected cycles. graphlib's strongly connected component C, B, A lacks the final A → C edge. | A list of mutually reachable nodes can explain membership. A claimed cycle needs a walk with every edge present. |
+| XState JSON snapshot of an actor waiting for review | Restoring did not repeat the entry action. An explicit guard rejected an older revision and a command beyond round two. | Useful if a transition table becomes hard to audit. Storage, authority and budget comparisons were fixture responsibilities. No network invocation or durable recovery was tested for XState. |
+
+**Choice.** For the present static plan, the existing walk already supplies the longest path. A direct level walk is a short independent control. If callers require maintained graph algorithms, try Graphology for levels or graphlib for strongly connected sets. Pick one. If the library forces reconstructing most of the traversal for ordered witnesses and trusted inputs, the direct implementation is smaller.
+
+## Provider loops
+
+[Two scripted models](provider-loop.mjs) each return two local tool calls in the first response. The second either says done or repeats the logical actions with fresh tool-call IDs. Limit the run to two model steps with `isStepCount(2)` in Vercel AI SDK or `maxTurns:2` in OpenAI Agents SDK. Disable tracing and fail any attempted fetch.
+
+| Case, for each SDK | Model calls | Tool executions | Accepted effects | End signal |
+| --- | ---: | ---: | ---: | --- |
+| Second response contains text | 2 | 2 | 2 | Both return text |
+| Repeated actions | 2 | 4 | 4 | Vercel returns `tool-calls`. OpenAI raises `MaxTurnsExceededError`. |
+| Repeated actions with a local key per logical target | 2 | 4 | 2 | Same ceiling signals. The receiver collapsed duplicates. |
+
+Both exposed the scripted 20 input, 4 output and 8 cached input tokens on the completed example. These numbers are fixture inputs. They convey nothing about real provider pricing or token efficiency. Call IDs identified **invocations**. A single authorized delivery to a given target needed an identity stable across both calls. A later explicitly requested delivery needs its own identity.
+
+**Choice.** Wrap one SDK for an API-only route if it replaces tool dispatch and response collection. Prefer Vercel for a common multi-provider schema, OpenAI for a caller already using its agents or handoffs. Neither SDK belongs around an existing coding harness by default. Limit actual effects at dispatch even on the last model turn. Normalize ceiling, error and cancellation separately from verified completion.
+
+## Durable workflow recovery
+
+[Crash fixture](graph-recovery.mjs) creates its own Postgres database with TCP disabled. Every worker runs in a new Node process. With LangGraph JS and `PostgresSaver`, two independent branches produced art and code. A review interrupted the graph. A second process resumed the same thread with a simulated answer. Both branch bodies ran once. **The review body started twice.** The code after `interrupt` ran once. Validate the Command against both current artifacts before resuming. Never create an unkeyed Request in the pre-interrupt body.
+
+For both engines, first save a completed preparation step. Then kill the worker with exit code 42 inside the next step. LangGraph used synchronous persistence and explicit resume with null input. DBOS used a fixed application version, `retriesAllowed:false` and startup recovery of its pending workflow. The latter option controls thrown step exceptions. A process exit leaves unfinished work.
+
+| Receiver and crash point | Sends | Effects | Replacement worker in both engines |
+| --- | ---: | ---: | --- |
+| Plain receiver, exit after acceptance | 2 | **2** | Re-entered the unfinished step. The second write was accepted. |
+| Same crash, atomic key at receiver | 2 | **1** | Receiver recognized the same logical effect and returned the previous success. |
+| No key or lookup, caller reserved before sending, exit after acceptance | 1 | **1** | Found the prior intent and reported unknown without resending. |
+| Same reservation, exit just before sending | 0 | **0** | Also reported unknown. A reservation alone cannot establish that a send occurred. |
+
+All eight histories retained preparation exactly once. The controlled receiver used exclusive file creation as its entire atomic operation. The opaque variant simulated a saved intent in a separate file. Neither is a proposed distributed store. The last two rows have different real outcomes and the same evidence at the caller. Recovery trades speed for safety only for this unresolved effect. The caller must never interpret a successfully returned `unknown` as verified delivery.
+
+**Choice.** In a Postgres installation, trial DBOS as the sole workflow history and recovery owner for fixed steps. For a project already using LangGraph, or one needing runtime branching with suspensions, trial its durable graph in that role. Leave the local path independent. Both still require an Aiur check at each external action. Test concurrent hosts, stale grants, retention, failed backups, schema changes and mixed versions before coordinated use. These single-host sequential trials establish none of those properties.
+
+## Local installation cost
+
+Regular file bytes under isolated `node_modules` directories on Linux x64. Excludes symlinks, npm's hidden lock, cache, database binaries and stored histories. Includes types and documentation. This measures one installed tree. There are no latency, memory, bundled-size or paid benchmark conclusions.
+
+| Isolated dependency tree | Packages | Bytes |
+| --- | ---: | ---: |
+| graphlib | 1 | 496,465 |
+| Graphology + DAG | 7 | 3,336,070 |
+| XState | 1 | 2,322,626 |
+| Vercel AI SDK + Zod | 32 | 25,073,338 |
+| OpenAI Agents SDK + Zod | 27 | 75,872,568 |
+| LangGraph + core | 22 | 54,535,814 |
+| LangGraph + core + Postgres saver + pg | 38 | 55,564,618 |
+| DBOS + pg | 22 | 10,866,532 |
+
+## Reproduce
+
+Node 24.22.3, npm 11.19.1, Linux x64, non-root. Run from the repository root. The first block needs no network. The second downloads separate test dependencies to a new temporary directory. Check [resolved versions](graph-versions.json) if npm resolves transitive dependencies differently. The Linux package supplies a disposable PostgreSQL 19.0 binary for the test. Only its symlink preparation script runs. Review the package before executing. Use an environment allowing private Unix sockets and child processes. No local or hosted database credentials are needed.
+
+```sh
+R=docs/research/2026-12-15-aiur-v1-component-review
+node "$R/implementation/integration/workflow-probe.mts"
+```
+
+```bash
+set -e
+P=docs/research/2026-12-17-reuse-options/probes
+G=$(mktemp -d)
+install_fixture() {
+  local name=$1
+  shift
+  npm install --prefix "$G/$name" --cache "$G/cache" --save-exact --ignore-scripts --no-audit --no-fund "$@"
+}
+install_fixture graphlib @dagrejs/graphlib@4.1.0
+install_fixture dag graphology@0.26.0 graphology-dag@0.4.1
+install_fixture machine xstate@5.33.5
+install_fixture ai-vercel ai@7.1.15 zod@4.4.3
+install_fixture agents @openai/agents@0.24.0 zod@4.4.3
+install_fixture langgraph @langchain/langgraph@1.8.1 @langchain/core@1.5.6
+install_fixture langdb @langchain/langgraph@1.8.1 @langchain/core@1.5.6 @langchain/langgraph-checkpoint-postgres@1.2.0 pg@8.23.1
+install_fixture durable @dbos-inc/dbos-sdk@5.9.0 pg@8.23.1
+install_fixture db @embedded-postgres/linux-x64@19.0.0-beta.20
+(cd "$G/db/node_modules/@embedded-postgres/linux-x64" && node scripts/hydrate-symlinks.js)
+node "$P/graph-plan.mjs" "$G"
+env -i PATH="$PATH" HOME="$G" node "$P/provider-loop.mjs" "$G"
+node "$P/graph-recovery.mjs" "$G"
+```
+
+The recovery fixture stops and removes its private database after the trial. The temporary package directory remains available for inspecting dependencies. Keep all of these fixtures outside the end-user installation.
