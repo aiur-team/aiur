@@ -75,7 +75,7 @@ If a worker disappears after submitting a change, check the original attempt fir
 Keep the Aiur interface small enough to use independently. A dependency can own an entire operation. Choose the existing tool when it already handles the failure you care about.
 
 - **One agent session.** Use the coding harness's tool loop. For a model API that needs tools, compare Vercel AI SDK and OpenAI Agents SDK. In a scripted test, both ran four tools within two model turns. Check permissions and spending limits at each action.
-- **A plan.** Start with a direct walk for waves. Graphology and graphlib both matched all nine waves across 285 tickets after sorting ties. The [median difference](https://github.com/aiur-team/aiur/blob/3cac56d80a5bc7192ce5678d69cd634bd539e050/docs/research/2026-12-17-reuse-options/probes/GRAPHS.md#cost-of-nine-planning-waves) was under 2 ms per warm calculation. Try a library for interactive edits or cycle analysis. A plan alone cannot authorize a start.
+- **A plan.** Start with a direct walk for waves. Graphology and graphlib both matched all nine waves across 285 tickets after sorting ties. The [median difference](https://github.com/aiur-team/aiur/blob/ed717819c0f190ad1869022f3a149b414c262eb3/docs/research/2026-12-17-reuse-options/probes/GRAPHS.md#cost-of-nine-planning-waves) was under 2 ms per warm calculation. Try a library for interactive edits or cycle analysis. A plan alone cannot authorize a start.
 - **A long wait.** For a host with Postgres, try DBOS for fixed steps. For dynamic branches, try LangGraph with a persistent checkpoint. In the local study, LangGraph recovered both completed branches but repeated the code before a human wait. Reopening the same decision must recover its original [Request](/components/request).
 
 ### What a restart can repeat
@@ -99,6 +99,17 @@ The outcome depended on which side recorded the action.
 </table>
 
 The last two receivers offered no way to look up a receipt. Only the experimenter could tell these cases apart. A replacement worker must resolve the original action before trying again. Keep unrelated work moving.
+
+### When two workers see the same run
+
+Suppose two machines both think a preview still needs publishing. Before trusting a saved result, check **which revision it belongs to**. Before sending again, check **whether the destination already accepted that publication**.
+
+In [three local trials](https://github.com/aiur-team/aiur/blob/ed717819c0f190ad1869022f3a149b414c262eb3/docs/research/2026-12-17-reuse-options/probes/GRAPHS.md#when-two-workers-see-the-same-work), two processes shared one database. The first worker stayed alive after the destination accepted its write.
+
+- **DBOS** started the work once. A second caller asking for revision 2 under the same ID received revision 1’s result. Reject collisions or compare the saved inputs before accepting the result.
+- **LangGraph with the open-source Postgres saver** let both processes run the pending step. A shared key at the destination reduced two writes to one. A lock helped only while its connection remained open.
+
+Use a host’s existing admission rule to avoid redundant work. [Work Claims](/components/work-claims) still needs a way to stop a superseded worker at the point of publication. These trials used one machine. A network partition remains an open test.
 
 [Tool comparison and licenses][tools] · [Design and component owners][design] · [Engineering accounts][studies] · [Karpathy's examples][examples]
 
@@ -126,15 +137,15 @@ Keep the original failure visible. Match each required result to the same revisi
 
 [Main Branch Health](/components/main-branch-health) · [CI Diagnosis](/components/ci-diagnosis) · [PR Evidence Check](/components/pr-evidence-check) · [Merge Queue](/components/merge-queue)
 
-[probes]: https://github.com/aiur-team/aiur/blob/3cac56d80a5bc7192ce5678d69cd634bd539e050/docs/research/2026-12-17-reuse-options/probes/GRAPHS.md
+[probes]: https://github.com/aiur-team/aiur/blob/ed717819c0f190ad1869022f3a149b414c262eb3/docs/research/2026-12-17-reuse-options/probes/GRAPHS.md
 
-[tools]: https://github.com/aiur-team/aiur/blob/3cac56d80a5bc7192ce5678d69cd634bd539e050/docs/research/2026-12-17-reuse-options/WORKFLOW-TOOLS.md
+[tools]: https://github.com/aiur-team/aiur/blob/ed717819c0f190ad1869022f3a149b414c262eb3/docs/research/2026-12-17-reuse-options/WORKFLOW-TOOLS.md
 
-[design]: https://github.com/aiur-team/aiur/blob/d8a332ebdc356fe96462f816a86554ba4e6b4a1a/docs/research/2026-12-15-aiur-v1-component-review/implementation/integration/LOOPS.md
+[design]: https://github.com/aiur-team/aiur/blob/ed717819c0f190ad1869022f3a149b414c262eb3/docs/research/2026-12-15-aiur-v1-component-review/implementation/integration/LOOPS.md
 
-[studies]: https://github.com/aiur-team/aiur/blob/3cac56d80a5bc7192ce5678d69cd634bd539e050/docs/research/2026-12-17-reuse-options/LOOP-SOURCES.md
+[studies]: https://github.com/aiur-team/aiur/blob/ed717819c0f190ad1869022f3a149b414c262eb3/docs/research/2026-12-17-reuse-options/LOOP-SOURCES.md
 
-[examples]: https://github.com/aiur-team/aiur/blob/3cac56d80a5bc7192ce5678d69cd634bd539e050/docs/research/2026-12-17-reuse-options/KARPATHY.md
+[examples]: https://github.com/aiur-team/aiur/blob/ed717819c0f190ad1869022f3a149b414c262eb3/docs/research/2026-12-17-reuse-options/KARPATHY.md
 
 [runner]: https://github.com/aiur-team/aiur/blob/204376a2436090faf092629ca60eb8ffb1de93f0/docs/research/2026-12-17-reuse-options/probes/RUNNER.md
 

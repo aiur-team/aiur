@@ -2,7 +2,7 @@
 
 ## Start the pilot
 
-Share the [one-page agent handoff](https://github.com/aiur-team/aiur/blob/3cac56d80a5bc7192ce5678d69cd634bd539e050/V1.md) with the issue number and the person who needs the result. It includes a prompt, the full plan and the sequence from request to verification.
+Share the [one-page agent handoff](https://github.com/aiur-team/aiur/blob/ed717819c0f190ad1869022f3a149b414c262eb3/V1.md) with the issue number and the person who needs the result. It includes a prompt, the full plan and the sequence from request to verification.
 
 From the reviewed checkout with Node 24, read the order and open a brief.
 
@@ -14,7 +14,7 @@ node docs/v1.mts 9061
 
 Start with [one reservation](/components/group-runner#ticket-examples). Keep the direct comparison inside Agent Runner. Review [both implementation options](/components/group-runner#reuse-options) before selecting one. Then take [Request](/components/request) and [Message Delivery](/components/message-delivery) in turn.
 
-[Read the pilot and creator review test](https://github.com/aiur-team/aiur/blob/3cac56d80a5bc7192ce5678d69cd634bd539e050/docs/research/2026-12-15-aiur-v1-component-review/implementation/launch/PILOT.md#first-product-test).
+[Read the pilot and creator review test](https://github.com/aiur-team/aiur/blob/ed717819c0f190ad1869022f3a149b414c262eb3/docs/research/2026-12-15-aiur-v1-component-review/implementation/launch/PILOT.md#first-product-test).
 
 Choose [one provider route](/v1/providers) per caller. The [Claude App Server](/v1/aiur-claude) is an existing standalone companion. Its proposed move into the monorepo and the [Neon follow-up](https://github.com/aiur-team/aiur/issues/9354) are outside the original 285 tickets. Neither blocks the first reservation.
 
@@ -43,7 +43,7 @@ Filter by Bash scope to find whole Unix commands, individual operations or a ret
 
 Adopt uses a tool as supplied inside the Aiur package. Wrap translates its interface. Bridge tests a replaceable dependency. Native uses the host platform. Keep preserves existing work. Build implements the missing rule.
 
-[Sources and experiments](https://github.com/aiur-team/aiur/tree/3cac56d80a5bc7192ce5678d69cd634bd539e050/docs/research/2026-12-17-reuse-options) · [Cost of replacing a prototype](https://github.com/aiur-team/aiur/blob/3cac56d80a5bc7192ce5678d69cd634bd539e050/docs/research/2026-12-17-reuse-options/REPORT.md#cost-of-replacing-a-prototype)
+[Sources and experiments](https://github.com/aiur-team/aiur/tree/ed717819c0f190ad1869022f3a149b414c262eb3/docs/research/2026-12-17-reuse-options) · [Cost of replacing a prototype](https://github.com/aiur-team/aiur/blob/ed717819c0f190ad1869022f3a149b414c262eb3/docs/research/2026-12-17-reuse-options/REPORT.md#cost-of-replacing-a-prototype)
 
 Try **Vercel AI SDK** to follow one session. Agent Runner calls the model. Usage Ledger reads the recorded usage once. Searching **OpenAI Agents SDK** also finds the optional Executor, which can request a handoff in an existing session, and Voice Conversation, which can use the separate Realtime interface.
 
