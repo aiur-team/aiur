@@ -4,6 +4,8 @@
 
 **Research suggestions · 17 December 2026.** Start with working Aiur code or a platform operation on 50 of the 78 first tasks. Two tools could be used unchanged inside their Aiur wrappers for a specific job. Thirteen warrant a narrow adapter. Eight are candidates for a temporary dependency. Five need one small Aiur rule. None of the comparisons establishes a replacement for the entire factory.
 
+[Verification choices by language](VERIFIERS.md) · [Cedar source audit](CEDAR.md) · [How to protect main](../2026-12-15-aiur-v1-component-review/implementation/integration/ASSURANCE.md)
+
 ## Review one component
 
 [Language choices and timings](../2026-12-15-aiur-v1-component-review/studies/shell/selection.md) · [Per-component source](languages.json) · [Rattle, Rust and the Fleet View replay](RATTLE.md)

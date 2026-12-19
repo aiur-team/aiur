@@ -4,6 +4,8 @@
 
 **The main finding.** An agent can change both a rule and the definition of correctness, then supply a valid proof. We reproduced this with paused tickets. Freeze the intended behavior separately from the proposed change. Keep the checker independent of the agent's success message.
 
+[Rollout and evidence](ASSURANCE.md) · [78 candidate operations](METHODS.md) · [Cedar source audit](../../../2026-12-17-reuse-options/CEDAR.md) · [Language choices](../../../2026-12-17-reuse-options/VERIFIERS.md) · [Flaky tests and main](TEST-HEALTH.md)
+
 ## Choose by the question
 
 | Question | Smallest useful check | What the result covers |

@@ -7,11 +7,11 @@
 
 This repository records operator decisions for every machine, Executor and worker.
 
-**Rule for Executors and agents.** Read this file before planning or reviewing affected work. When Kevin gives direction or answers a product question, record the decision and reason here in the same session. Keep engineering details in tickets and code.
-
-List decisions newest first with the date, reason and tickets.
+**Rule for Executors and agents.** Read this file before planning or reviewing affected work. When Kevin gives direction or answers a product question, record the decision and reason here in the same session. List decisions newest first with date, reason and tickets. Keep engineering details in tickets and code.
 
 ## 2026-12-19
+
+**Verify selected rules in Aiur and in the software it builds.** [Target consequential decisions](2026-12-15-aiur-v1-component-review/implementation/integration/ASSURANCE.md) where weak tests or misleading passes let failures accumulate. Proof scope and integration evidence stay distinct.
 
 **Compute ticket impact once.** [Build Order](2026-12-15-aiur-v1-component-review/implementation/integration/IMPACT.md#one-stateless-calculation) owns one stateless calculation so every caller gets the same count from the same facts. Keep scheduling policy separate. Proposed amendment to #9212 and #9172–73.
 

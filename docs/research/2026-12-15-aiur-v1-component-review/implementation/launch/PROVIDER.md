@@ -10,7 +10,7 @@ One agent asks another to do work. For example, a coding agent delegates a faili
 
 TypeScript is proposed for the Node package and its adapters. It gives callers a common representation for provider events, session IDs, cancellation and the distinction between an answer and a verified exit. It places no language requirement on either agent. A simple native handoff can skip the wrapper when it meets the caller's needs. Use a shell for a one-shot invocation. Consider a prebuilt Rust helper only for a demonstrated gap in local process control.
 
-Suppose a connection drops before the caller receives a handle. A request that never arrived and an accepted request with a lost reply can look identical. A blind retry can duplicate work. Never retrying can leave the task unstarted. No language resolves that ambiguity. Look up the original key with the provider, use a documented idempotent submission or report uncertainty. The [disconnect exercise](#smallest-discriminating-exercise) tests the actual route.
+Suppose a connection drops before the caller receives a handle. A request that never arrived and an accepted request with a lost reply can look identical. A blind retry can duplicate work. Never retrying can leave the task unstarted. No language resolves that ambiguity. Look up the original key with the provider, use a documented idempotent submission or report uncertainty. A [bounded model check](../../../2026-12-17-reuse-options/probes/RUNNER.md) demonstrates why an empty lookup can precede acceptance. The [disconnect exercise](#smallest-discriminating-exercise) tests the actual route.
 
 ## Why this needs a decision
 
