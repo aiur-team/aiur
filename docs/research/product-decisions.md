@@ -11,6 +11,10 @@ This repository records operator decisions for every machine, Executor and worke
 
 List decisions newest first with the date, reason and tickets.
 
+## 2026-12-19
+
+**Compute ticket impact once.** [Build Order](2026-12-15-aiur-v1-component-review/implementation/integration/IMPACT.md#one-stateless-calculation) owns one stateless calculation so every caller gets the same count from the same facts. Keep scheduling policy separate. Proposed amendment to #9212 and #9172–73.
+
 ## 2026-12-18
 
 **Protect work that unblocks other tickets.** For #9172–75 and #9166, weigh [dependency impact](2026-12-15-aiur-v1-component-review/implementation/integration/IMPACT.md) when deciding which competing operation to slow. Throttling a shared prerequisite can delay several deliveries.
@@ -33,16 +37,11 @@ Bash joins TypeScript and Rust for V1, including standalone components. Choose t
 
 ### Focus V1 on one component at a time
 
-Plan about 20% of weekly allocation for one primary Aiur component.
-Supply missing operations in their own packages. Prioritize Agent Runner #9061,
-Request #9116 and Message Delivery #9251 for the [creator review round](2026-12-15-aiur-v1-component-review/implementation/launch/PILOT.md#first-product-test).
-Keep implementation parked. This budget changes no scheduler settings.
+Plan about 20% of weekly allocation for one primary Aiur component. Supply missing operations in their own packages. Prioritize Agent Runner #9061, Request #9116 and Message Delivery #9251 for the [creator review round](2026-12-15-aiur-v1-component-review/implementation/launch/PILOT.md#first-product-test). Keep implementation parked. This budget changes no scheduler settings.
 
 ### Keep the Aiur package when reusing a dependency
 
-Each component ships through its own [Aiur package wrapper](2026-12-15-aiur-v1-component-review/implementation/requirements.md#component-packages).
-Preserve features and interfaces. Keep both options open for individual review
-across all 78 components. See #9064 for the first independent consumer.
+Each component ships through its own [Aiur package wrapper](2026-12-15-aiur-v1-component-review/implementation/requirements.md#component-packages). Preserve features and interfaces. Keep both options open for individual review across all 78 components. See #9064 for the first independent consumer.
 
 ### Give each implementation agent one starting point
 

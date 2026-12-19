@@ -23,9 +23,35 @@ For one candidate and one declared milestone, compare the same trusted snapshot 
 - Use authoritative hard prerequisites and current ticket generations. A required build on the way to a merge can inherit the ticket’s predicted impact. A speculative benchmark on the same ticket gets no boost. Give one competing operation per ticket that preference. If a merge is required, children remain blocked until the merge is confirmed, even after the build succeeds.
 - Count one ticket once across duplicate edges, agents, views and machines. Each dependent must have this as its last unmet requirement and be otherwise eligible in the approved work scope. Exclude independent holds, missing approvals, unallocated work, already satisfied triggers, closed tickets, soft links and hierarchy. Two prerequisites still outstanding give neither one a release until the other clears. Do not boost anything on the basis of an untrusted edge.
 - Missing, stale, restricted, cyclic or incomparable impact evidence disables the preference for the comparison. Preserve ordinary order and mark impact unavailable. A candidate's own unknown eligibility or required safety input still prevents its grant. Never expose restricted ticket identities or counts.
-- Use [Build Order](../components/BO-40.md) for validated edges and [Ticket Handling](../components/BO-09.md) for current eligibility. Reverse the approved `dependent → prerequisite` edges once per revision. Group otherwise ready tickets by their sole outstanding prerequisite and trigger in one pass. Refresh on delivery, reopen, hold, change of scope or loss of freshness. Do not query GitHub per candidate or copy ticket policy into a launcher.
 
-### Replay on the real plan
+## One stateless calculation
+
+**Proposed owner · 19 December 2026.** [Build Order](../components/BO-40.md) owns one pure TypeScript function, `ticketImpact(snapshot)`. It answers “how many tickets would be newly ready if this prerequisite reached this milestone?” It measures dependency impact only. A production emergency can have zero dependents and still take precedence.
+
+```text
+ticketImpact(snapshot) → { revision, counts: ReadonlyMap<Target, number> } | unavailable
+```
+
+A caller asks once for an authorized snapshot, then looks up any ticket with `counts.get(target)`. A target is a canonical key for a scoped ticket, its generation and the required milestone. Use the existing stable key representation across processes. Different repositories, reopened tickets and different milestones must not collide. Never sum counts for different milestones of the same ticket.
+
+| Input | Who supplies it |
+| --- | --- |
+| `revision` | The caller binds the authorized scope, plan, trigger policy and current ticket facts to one revision. A pause or approval changes it even when no edge changes. |
+| `targets` | Build Order provides the covered prerequisite keys from its validated plan, including those with no dependents. A partial UI projection is insufficient. |
+| `rows` | One row per scoped dependent. Build Order takes the distinct unsatisfied targets on its approved hard edges. [Ticket Handling](reviews/01-13.md#v1-09-a) supplies current satisfaction and whether the ticket could start or resume if those edges cleared. All independent conditions must be known. |
+| `complete` | The trusted caller verifies coverage, authority and freshness at the observation boundary. Reject ambiguous rows, unresolved endpoints, cycles, restricted evidence or mixed revisions before calculating. A worker cannot self-certify coverage. |
+
+Initialize every covered target to zero. For each otherwise-ready row with **exactly one distinct unmet target**, increment that target once. Identical observations collapse by scoped dependent before counting. The validated snapshot excludes contradictory observations. Count in one pass over tickets and hard edges. Lookups reuse that result. No traversal per candidate, clock, I/O, mutable global, background refresh or stored priority label. Replaying an old snapshot reproduces its old answer. The recipient checks freshness before using it.
+
+- **Zero** is a known result. Missing coverage, a missing target or a mismatched revision means **unavailable**. Skip the preference for the competing set in that case. Do not fill gaps from a different machine or a previous revision.
+- **Scheduler** receives the trusted result optionally. It owns urgency, service, tie breaks and wait protection. These inputs can change the winner without changing impact. [Host Capacity](../components/BO-28.md) owns the safety check and grant. Neither component computes the count.
+- **CLI, dashboard and agents** read the same authorized result or call the same Build Order export locally on equivalent inputs. Never derive a score from a filtered graph. A restricted reader gets no hidden count. A standalone Scheduler can still use ordinary order without Build Order installed.
+
+**Why here?** [Structural waves](reviews/40-52.md#v1-40-b) already use validated dependency direction. Keeping the calculation beside that graph avoids a second parser or a mandatory Scheduler install for a read-only tool. Keep the planner import independent of the renderer. [Scheduler’s contract](reviews/27-39.md#v1-30-a) already separates eligibility from ranking. A new shared component would add a package boundary for one operation.
+
+**Smallest regression.** B needs A and C and is paused. Deliver C. The impact of A stays zero. Remove only the pause and A scores one. Replay the earlier snapshot and A scores zero again. Change only priority, machine load or queue order and the score stays fixed. The structural waves never change.
+
+## Replay on the real plan
 
 The [fixture](impact-probe.exs) loads [285 parked tickets and 383 prerequisites](../graph.json). It runs [V0’s reach calculation](../../../../../src/lib/aiur/start_trigger/critical_path.ex#L4-L17) and independently compares structurally ready sets. For this hypothetical comparison assume equal urgency, service and permission, no independent holds, and immediate satisfaction on verified delivery. Live issues remain parked. This does not reorder the pilot.
 
@@ -42,7 +68,7 @@ The first choice reverses on the second snapshot. Both raw counts stayed fixed. 
 elixir docs/research/2026-12-15-aiur-v1-component-review/implementation/integration/impact-probe.exs
 ```
 
-Ran on Linux with Elixir 1.18.3 and OTP 27, which supplies `:json`. The repository pins differ. The two snapshot assertions and both calculations below passed. No daemon or live agents.
+Ran on Linux with Elixir 1.18.3 and OTP 27, which supplies `:json`. The repository pins differ. The research model matched an independent before-and-after ready-set calculation for all 282 and 275 remaining targets in the two snapshots. A separate Elixir process reversed the row and target order with identical results. Additional fixtures cover a pause-only change and replay, a joint prerequisite, duplicate edges, repository and generation isolation, milestone separation and incomplete coverage. Both calculations below passed. These checks exercise normalized fixtures, with no production TypeScript implementation, live tracker or cross-machine launch.
 
 ## Apply the preference at the bottleneck
 
@@ -69,8 +95,10 @@ In the fixture two equally urgent final checks share one serial resource. A take
 
 ## Handoff
 
-Use deterministic TypeScript in the existing Scheduler for the comparison, with optional trusted inputs. Keep both package options open. A skill explains why the plan has those hard edges. A launcher enforces the chosen resource limit. No separate scoring service, tunable coefficients, learned priorities or new tracker writes.
+The proposed Build Order calculation is 5/5 deterministic. [#9212](https://github.com/aiur-team/aiur/issues/9212) currently covers only `analyzeOrder` and its test. Record the separate `ticketImpact(snapshot)` export as a scope amendment before implementing it. Keep `analyzeOrder` usable with a saved plan alone. The [ticket decision](../tickets/V1-09-A.md) must supply all independent conditions. One refusal reason cannot establish that a dependent is otherwise ready.
+
+Use the existing Scheduler for comparison only. Keep both package options open. A skill explains why the plan has those hard edges. A launcher enforces the chosen resource limit. No separate scoring service, tunable coefficients, learned priorities or new tracker writes.
 
 The filed [Task definition](../tickets/V1-30-A.md) lacks this evidence. The [ranking ticket](../tickets/V1-30-B.md) describes queue order directly after weighted occupancy. The [grant ticket](../tickets/V1-28-C.md) serializes grants without comparing waiters. **This is a proposed amendment.** Use the [scoped examples](HOST-CAPACITY.md#ticket-checks) to test a supplied snapshot and fake contention before extending a public interface.
 
-For the first comparison, supply a revision, required milestone, distinct release count or unavailable reason and existing wait order through the caller’s ranking fixture. Do not trust a score submitted by the competing agent. First prove that the selected work wins a shared permit in a two-launcher replay. If the existing caller cannot convey that choice, record the missing interface before implementing it. A sorted preview alone is insufficient.
+For the first comparison, inject the shared result and existing wait order through the caller’s ranking fixture. Do not trust a score submitted by the competing agent. First prove that the selected work wins a shared permit in a two-launcher replay. If the existing caller cannot convey that choice, record the missing interface before implementing it. A sorted preview alone is insufficient.

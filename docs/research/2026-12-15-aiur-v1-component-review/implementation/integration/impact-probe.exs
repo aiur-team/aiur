@@ -21,7 +21,61 @@ edges =
 285 = map_size(requires)
 383 = length(edges)
 
-# Count the difference between two ready sets. Assume all other gates pass.
+# Research model only. Rows are validated, one per dependent. Each target
+# already names a scoped ticket generation and its agreed release milestone.
+# The plan replay below uses one repo, generation and milestone, hence integer keys.
+impact = fn
+  %{complete: true, revision: revision, targets: targets, rows: rows} ->
+    counts = Map.new(targets, &{&1, 0})
+
+    scores =
+      Enum.reduce(rows, counts, fn
+        {_id, true, unmet}, acc ->
+          case Enum.uniq(unmet) do
+            [target] -> Map.update!(acc, target, &(&1 + 1))
+            _ -> acc
+          end
+
+        {_id, false, _}, acc ->
+          acc
+      end)
+
+    {revision, scores}
+
+  _ ->
+    :unavailable
+end
+
+# Check repository, generation and milestone identity, a hold-only change and replay.
+a = {"repo-a", 1, 2, "merge"}
+b = {"repo-b", 1, 2, "merge"}
+
+paused = %{
+  complete: true,
+  revision: "r1",
+  targets: [a, b],
+  rows: [
+    {"held", false, [a]},
+    {"join", true, [a, b]},
+    {"ready", true, []},
+    {"other", true, [b, b]}
+  ]
+}
+
+resumed = %{paused | revision: "r2", rows: [{"held", true, [a]} | tl(paused.rows)]}
+first_result = {"r1", %{a => 0, b => 1}}
+both = %{paused | revision: "r0", rows: [{"held", false, [a, b]} | tl(paused.rows)]}
+true = impact.(both) == {"r0", %{a => 0, b => 1}}
+^first_result = impact.(paused)
+true = impact.(resumed) == {"r2", %{a => 1, b => 1}}
+^first_result = impact.(paused)
+:unavailable = impact.(%{paused | complete: false})
+{"r1", scores} = first_result
+:error = Map.fetch(scores, {"repo-a", 1, 1, "merge"})
+:error = Map.fetch(scores, {"repo-a", 1, 2, "pr_open"})
+
+# Independent check against a slow difference of two ready sets.
+# For this structural replay assume all other gates pass.
 ready = fn done ->
   for {child, parents} <- requires,
       child not in done,
@@ -36,6 +90,25 @@ compare = fn delivered ->
   open = Map.keys(requires) -- delivered
   reach = Ordering.downstream_open(edges, open)
   before = ready.(done)
+  rows = for id <- open, do: {id, true, MapSet.difference(requires[id], done) |> MapSet.to_list()}
+  snapshot = %{complete: true, revision: delivered, targets: open, rows: rows}
+  {^delivered, counts} = impact.(snapshot)
+
+  reversed_rows =
+    for {id, allowed, unmet} <- Enum.reverse(rows), do: {id, allowed, Enum.reverse(unmet)}
+
+  reversed = %{snapshot | targets: Enum.reverse(open), rows: reversed_rows}
+  peer = Task.async(fn -> impact.(reversed) end)
+  {^delivered, ^counts} = Task.await(peer)
+
+  for id <- open do
+    released = MapSet.difference(ready.(MapSet.put(done, id)), before)
+    true = Map.fetch!(counts, id) == MapSet.size(released)
+  end
+
+  IO.puts(
+    "Checked #{map_size(counts)} targets against ready-set differences and reversed inputs."
+  )
 
   for id <- [9076, 9061] do
     true = id in before
