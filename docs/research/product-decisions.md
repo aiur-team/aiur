@@ -2,26 +2,92 @@
 
 ### Initiative effort shares
 
-- Initiatives have relative effort shares as well as queue positions. Ready work
-  shares agent slots; unused capacity flows to other ready work.
-- The scheduler assigns work to machines without per-machine percentages.
-  Shares are separate from provider quotas, pressure thresholds and fast-lane caps.
-- Ticket: #8050; placement: #8311. CPU cgroup weights follow slot shares.
+- Initiatives have relative effort shares as well as queue positions. Ready work shares agent slots. Unused capacity flows to other ready work.
+- The scheduler assigns work to machines without per-machine percentages. Shares are separate from provider quotas, pressure thresholds and fast-lane caps. CPU cgroup weights follow slot shares (#8050, placement #8311).
 
-This is the record of product and direction decisions made by Kevin, the
-operator. It lives in the repository so every machine, Executor and worker reads
-the same decisions.
+This repository records operator decisions for every machine, Executor and worker.
 
-**Rule for Executors and agents:** when Kevin gives product direction or answers a
-product question, add an entry here in the same session. Do not record it only in
-agent memory, a ticket comment or a chat. Engineering details belong in tickets and
-code, so record only the decision and its reason. Read this file before you plan or
-review work that touches the areas below.
+**Rule for Executors and agents.** Read this file before planning or reviewing affected work. When Kevin gives direction or answers a product question, record the decision and reason here in the same session. Keep engineering details in tickets and code.
 
-Entries are newest first. Each one has a date, the decision, the reason, and the
-tickets that carry it out.
+List decisions newest first with the date, reason and tickets.
+
+## 2026-12-19
+
+**Compute ticket impact once.** [Build Order](2026-12-15-aiur-v1-component-review/implementation/integration/IMPACT.md#one-stateless-calculation) owns one stateless calculation so every caller gets the same count from the same facts. Keep scheduling policy separate. Proposed amendment to #9212 and #9172–73.
+
+## 2026-12-18
+
+**Protect work that unblocks other tickets.** For #9172–75 and #9166, weigh [dependency impact](2026-12-15-aiur-v1-component-review/implementation/integration/IMPACT.md) when deciding which competing operation to slow. Throttling a shared prerequisite can delay several deliveries.
+
+**Keep light work moving.** A burst of builds can hide spare capacity for other work. For #9164–9167 and #9203 [target the limiting operation](2026-12-15-aiur-v1-component-review/implementation/integration/HOST-CAPACITY.md), explain the wait and recover without manual cap changes. Protect the machine and measure verified delivery before tuning. Check the [earlier requests and V0 gaps](2026-12-15-aiur-v1-component-review/implementation/integration/GATEWAYS.md) before assuming a capability shipped.
+
+### Keep Khala independent
+
+Keep Khala a separate product. Evaluate [channels, listener rules and embedded views](2026-12-15-aiur-v1-component-review/implementation/integration/KHALA.md) with #9247–9254. Allow for self-hosting alongside a possible paid managed service. No pricing or deployment decision yet.
+
+## 2026-12-17
+
+### Keep reusable provider packages
+
+Preserve [aiur-claude](2026-12-15-aiur-v1-component-review/implementation/launch/AIUR-CLAUDE.md) as its own installable component in the proposed monorepo. Share [provider facts](2026-12-15-aiur-v1-component-review/implementation/launch/PROVIDERS.md) across consumers without duplicating adapters. Separate #9064 execution from Khala access. Keep Google Neon on OpenRouter under parked #9354.
+
+### Allow Bash components in V1
+
+Bash joins TypeScript and Rust for V1, including standalone components. Choose the simplest proven path behind each Aiur package. Revisit #9260 and #9303 using the [language study](2026-12-15-aiur-v1-component-review/studies/shell/selection.md). Keep both implementation options open and all work parked.
+
+### Focus V1 on one component at a time
+
+Plan about 20% of weekly allocation for one primary Aiur component. Supply missing operations in their own packages. Prioritize Agent Runner #9061, Request #9116 and Message Delivery #9251 for the [creator review round](2026-12-15-aiur-v1-component-review/implementation/launch/PILOT.md#first-product-test). Keep implementation parked. This budget changes no scheduler settings.
+
+### Keep the Aiur package when reusing a dependency
+
+Each component ships through its own [Aiur package wrapper](2026-12-15-aiur-v1-component-review/implementation/requirements.md#component-packages). Preserve features and interfaces. Keep both options open for individual review across all 78 components. See #9064 for the first independent consumer.
+
+### Give each implementation agent one starting point
+
+Use the [first supervised handoff](2026-12-15-aiur-v1-component-review/implementation/launch/PILOT.md)
+to make the build order, trial boundaries and evidence clear before activation.
+Every existing packet needs an explicit dependency decision. Try the smallest
+relevant alternative once at its owner. Keep later agents on the proven path
+until evidence changes. Use a concrete negative example to expose the likely
+misreading without expanding the scope of the [285 mapped issues](2026-12-15-aiur-v1-component-review/implementation/README.md).
+
+### Compare packages before rebuilding a component
+
+For each proposed component compare factory implementations, individual
+packages and the smallest in-house path. A temporary wrapper is an option
+when it ships an independently useful result sooner. Include integration,
+replacement costs and a test for when to keep or remove the dependency.
+See [the reuse study](2026-12-17-reuse-options/README.md). This comparison
+does not authorize a runtime rewrite or changes to the 285 parked issues.
+
+### Explore voluntary contributions from personal agents
+
+Research a one-prompt way to offer unused capacity near reset to a chosen
+project. The donor controls the reserve and maximum share. Project owners
+select eligible work and required model classes. Explore owner approval for
+automatic [spec reviews of contributor PRs](2026-12-17-volunteer-agents/REVIEW.md).
+This is a design study. It authorizes no deployment, paid use or ticket activation.
 
 ## 2026-12-16
+
+### Let each project steer its own agents
+
+Factory operators need to adjust product taste and review habits in the
+project without changing Aiur. An application embedding Aiur can supply
+its own domain context and criteria for quality. Keep preferences separate
+from permissions and enforced settings. The [design alternatives](2026-12-15-aiur-v1-component-review/implementation/integration/STEERING.md)
+are proposals for #9062, #9137, #9220 and #9342.
+
+### Ask without stopping delivery
+
+Prefer an authorized reversible default for small decisions. Omit needless
+questions. When feedback matters, ship provisionally and let a later Command
+redirect active work or open one linked correction. Hold only an action that
+needs approval or has no safe default. Learn where each project owner wants
+earlier review from corrections and bulk approvals. Confirm standing changes.
+See the [decision guide](../../.claude/skills/aiur-command/SKILL.md#blocking-is-the-exception)
+and #9116–#9119.
 
 ### Lead with the V1 component guides
 
@@ -136,10 +202,8 @@ See the [review rule](2026-12-15-aiur-v1-component-review/implementation/LEAN.md
 
 ### Evaluate shell before adding a V1 tool
 
-For [the V1 review](2026-12-15-aiur-v1-component-review/studies/shell/README.md),
-compare other factories’ Bash usage and test when a shell recipe or native tool
-can remove an implementation. The research question leaves the Rust and
-TypeScript language decision unchanged.
+Compare [factory Bash usage](2026-12-15-aiur-v1-component-review/studies/shell/README.md)
+and test whether shell or a native tool can remove work. See the 17 December decision.
 
 ### Prefer the shortest verified delivery path
 

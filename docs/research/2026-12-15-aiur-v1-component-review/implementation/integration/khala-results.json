@@ -1,0 +1,64 @@
+{
+  "aiur": {
+    "version": "1.0.0",
+    "manifestSha256": "14288114b24314ea955a668c246f3d54d0d9198fcf84a4b7a3604626ecea8ba5",
+    "files": 63
+  },
+  "khala": {
+    "version": "1.0.0",
+    "manifestSha256": "91b691a5612843c3a80d03efedcb768e1944c2e47a445085b79d29362b84e158",
+    "files": 63
+  },
+  "wake": 16,
+  "hooks": {
+    "identical": 1024,
+    "current": 1536,
+    "added": {
+      "qwen": 512
+    }
+  },
+  "fixtures": {
+    "agent-blocked.json": "agent.blocked",
+    "agent-paused.json": "agent.paused",
+    "alert-agent-attention.json": "agent.attention.ci",
+    "alert-pr-parked-ready.json": "pr.parked_ready",
+    "branch-push.json": "branch.push",
+    "ci-failed.json": "ci.failed",
+    "ci-passed.json": "ci.passed",
+    "issue-commented.json": "issue.commented",
+    "pr-merged.json": "pr.merged",
+    "pr-opened-draft.json": "pr.opened",
+    "pr-ready-for-review.json": "pr.ready_for_review",
+    "pr-review-changes-requested.json": "pr.review_comment",
+    "system-branch-push.json": "skipped",
+    "unknown-class.json": "foo.bar",
+    "wake-pr-opened.json": "pr.opened"
+  },
+  "examples": {
+    "sameKey": "ci:42:failed:a123456",
+    "visibleWithOneFilter": 1,
+    "visibleWithFreshFilter": 1,
+    "checkNameRetained": true,
+    "agentMessageRetained": true
+  },
+  "eligible": {
+    "humanGroup": [
+      "steer",
+      "sync",
+      "async"
+    ],
+    "agentGroup": [
+      "steer"
+    ],
+    "unknownGroup": [
+      "steer",
+      "sync",
+      "async"
+    ],
+    "directAndAddressedHandoff": [
+      "steer",
+      "sync",
+      "async"
+    ]
+  }
+}

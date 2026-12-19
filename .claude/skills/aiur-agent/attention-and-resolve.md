@@ -6,6 +6,10 @@ Commands with `human_required` and `irreversible` policy. The Executor cannot
 answer those Commands with `executor-answer`, even when the text asks only for
 an observed fact.
 
+First [decide whether to wait](../aiur-command/SKILL.md#blocking-is-the-exception).
+For optional feedback, avoid a native prompt that would suspend work. Use
+`decision.requested` with `blocking: false` if the native route cannot continue.
+
 When you need an **answer**, prefer the harness's native question tool (such
 as `request_user_input` or `AskUserQuestion`) when it is available in the
 current mode and supports the question. Aiur captures supported native

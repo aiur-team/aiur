@@ -6,7 +6,7 @@
 
 Start with a direct request to an agent. Keep the machinery when it gets to a verified result faster, or when it matches that speed and adds a useful guarantee. Test the same task, permissions, model, effort and success criteria. Include setup, waiting, failed attempts, recovery and verification. Recheck after native tools improve. Retire a bridge when the native route covers the job.
 
-Each component should be usable by Claude and Codex through a skill, with only the dependencies for the selected operation. A skill alone can be enough. Choose the right balance of agent judgment and deterministic code for every task. Trust agents to interpret goals. Use code where a result must hold across retries, machines or models. Revisit that balance whenever native tools improve.
+Make each component discoverable from any supported agent. Require only the dependencies for the selected operation. A skill alone can be enough. Use code where a result must hold across retries, machines or models. Revisit that balance whenever native tools improve.
 
 | Level | Balance | Decision |
 |---|---|---|
@@ -25,6 +25,14 @@ Sharing a skill or subskill does not require installing the components together.
 3. For tracked work, add [BO-02 GitHub Access](area-13.md#bo-02) to coalesce GitHub reads and expose freshness. [BO-08 Request Intake](area-03.md#bo-08) searches for prior requests and overlapping active work. [BO-03 Work Claims](area-03.md#bo-03) grants the right to act. A stale worker must lose the right to publish.
 4. [BO-09 Ticket Handling](area-03.md#bo-09) can use those facts to reconcile a ticket. [BO-10 PR Evidence Check](area-06.md#bo-10) checks the change, [BO-11 Merge Queue](area-06.md#bo-11) records the merge, and [BO-06 Main Branch Health](area-06.md#bo-06) watches the resulting main branch. Try the path against existing data before adding any new gate.
 
+## Shared provider capabilities
+
+[Provider routes](implementation/launch/PROVIDERS.md) separate the execution host, harness, transport, account and model. A provider wrapper can be an installable component and supply shared behavior. Reuse [aiur-claude](implementation/launch/AIUR-CLAUDE.md) as the first example. Move it into its own monorepo package after parity review. Keep its executable stable.
+
+Keep the existing provider-adapters capability in BO-01 for binding a selected worker to an attempt. Let the executable own its wire protocol. Ranking, access checks, billing and delivery consume the relevant facts. A new model reachable through OpenRouter needs no additional component. A Khala connector belongs with Khala.
+
+[Khala and Aiur](implementation/integration/KHALA.md) separates facts, authorized audiences, agent wake and human notifications. Start with the existing listener fixtures and a Channels interface inside Shared Chat. Keep Khala history, accounts, device keys and deployment independent.
+
 ## Where state lives
 
 - GitHub stays the visible record of tracked work. A local run owns its own evidence. Keep the existing optional shared store under consideration for short-lived machine coordination. Ask what becomes impossible with GitHub claims and replayable records alone before introducing another database. Use Gas City and Beads as references for recoverable ownership, handoffs and dependencies.
@@ -34,7 +42,7 @@ Sharing a skill or subskill does not require installing the components together.
 
 ## One operation, several interfaces
 
-Put validation, state changes and errors in the component that owns the operation. CLI, TUI, SDK, MCP, Web API and Dashboard load only the chosen contributions. The host owns composition. Components ship their own optional panels and settings. Use normal package dependencies for installation and a small declaration for discoverable operations. Test a single contribution, several together and removal of one optional dependency.
+Give every component an independently installable [Aiur package wrapper](implementation/requirements.md#component-packages). Compare direct implementation and maintained dependencies under the same product contract. Leave the choice open for each component. Put validation, state changes and errors in the component that owns the operation. CLI, TUI, SDK, MCP, Web API and Dashboard load only the chosen contributions. The host owns composition. Components ship their own optional panels and settings. Use normal package dependencies for installation and a small declaration for discoverable operations. Test a single contribution, several together and removal of one optional dependency.
 
 Use `quota.windows` and `usage.ticket` in [the plan](plan.json) as worked examples. Compare an offline result, a CLI response, an MCP tool and the dashboard on the same fixture. A native provider can replace an adapter when it preserves required authority and receipts.
 
@@ -46,7 +54,7 @@ Producers define versioned measures and stable identities. [BO-33 Analytics](are
 
 ## Guardrails for a selective rewrite
 
-After scope approval, start in a clean workspace with the approved contracts, fixtures and explicit paths. Keep the old implementation available as read-only evidence. Bring over specific tested assets when reuse wins. Use Rust and TypeScript for rewritten code with native packages and typed Node access. Keep a release unit per independently useful artifact. Run changed-package nightlies and configure major, minor and patch policy per consumer.
+After scope approval, start in a clean workspace with the approved contracts, fixtures and explicit paths. Keep the old implementation available as read-only evidence. Bring over specific tested assets when reuse wins. Choose [Bash, Rust or TypeScript](studies/shell/selection.md) per operation with independent Aiur packages and Node distribution. Keep a release unit per independently useful artifact. Run changed-package nightlies and configure major, minor and patch policy per consumer.
 
 Before parallel assignments, resolve shared ownership and freeze the small contracts needed by the first slice. Compare each proposed change against the registry, existing skills and callers. Check dependency direction, cycles, repeated logic, clean installs, code growth and direct-agent completion time. Track any exception with a reason and removal test. Treat large code reduction as a hypothesis. Measure equivalent behavior and code before claiming savings.
 

@@ -10,6 +10,8 @@ Suppose a test fails only after an agent reconnects. Ask an agent to reproduce t
 2. Look at [Work Claims](/components/work-claims) if two machines can publish the same result. A single local attempt has no reason to coordinate with a fleet.
 3. Use [PR Evidence Check](/components/pr-evidence-check) to see which checks belong to the exact change. A successful exit alone cannot show that the reported failure is fixed.
 
+If you already have a worker, check [how Khala reaches that session](/v1/providers#claude-and-khala) before launching another. For a client that needs a local Claude Code endpoint, use the existing [Claude App Server](/v1/aiur-claude) independently.
+
 ## Choose an entry point
 
 | Goal | First guide | Check before adding anything else |

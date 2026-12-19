@@ -5,7 +5,7 @@ import {execFileSync} from 'node:child_process'
 import {readFileSync} from 'node:fs'
 import {join} from 'node:path'
 import {reviewed, revision} from '../integration/acceptance.mts'
-import {graph, read, root} from './graph.mts'
+import {graph, read, root, visualGate} from './graph.mts'
 
 const receipt=read('tracker.json')
 const repo='aiur-team/aiur'
@@ -22,12 +22,17 @@ const expected=graph.tickets.map(t=>{
       'complexity:'+t.complexity,'priority:'+t.priority].sort(),
     blockers:t.depends_on.map(d=>receipt.issues[d]).sort((a,b)=>a-b)}
 })
-const digest=createHash('sha256').update(JSON.stringify(expected)).digest('hex')
+// Reconstruct the original filing for the 50 visual packets. Verify its
+// unchanged digest independently of the current rendered tickets below.
+const filed=expected.map(t=>({...t,body:t.body.replace(visualGate,
+  'Visual changes need a revision-bound design Command.')}))
+assert.equal(filed.filter((t,i)=>t.body!==expected[i].body).length,50)
+const digest=createHash('sha256').update(JSON.stringify(filed)).digest('hex')
 const total=expected.reduce((sum,t)=>sum+t.blockers.length,0)
 assert.equal(receipt.verified_edges,total)
 assert.equal(digest,receipt.sha256,'Published scope changed. Compare with the immutable filing commit.')
 const current=expected.map((t,i)=>({...t,body:reviewed(graph.tickets[i].id,t.body)}))
-const revised=current.filter((t,i)=>t.body!==expected[i].body)
+const revised=current.filter((t,i)=>t.body!==filed[i].body)
 const reviewHash=createHash('sha256').update(JSON.stringify(current)).digest('hex')
 const supplement=read('integration/publication.json')
 assert.equal(revision,supplement.review)

@@ -11,6 +11,13 @@ Use once when shaping a change to the factory. A direct user idea needs no prior
 
 Name the caller, desired result and current path. Find the existing owner, skill, setting and overlapping work. Check a real input or failure if available. Separate measured cost and affected volume from assumptions. If the current path already meets the need, give the evidence and usage in one sentence and stop here.
 
+**Check whose change it is.** A product example or preference can live in the
+project's existing instructions or the application's scoped brief. Use one
+counterexample to show when the advice stops applying. Keep private feedback
+at its owner. Test a second product with the opposite preference before adding
+a shared mechanism. For a repeatable limit or required review, use the existing
+enforcement point. A sentence in a guide cannot enforce an action.
+
 ## Place each decision on the determinism spectrum
 
 Choose the lightest level that preserves the guarantee. Separate judgment from guarantees across retries, model changes and host loss.
@@ -31,7 +38,7 @@ For example, a skill can suggest a queue change. Code counts distinct attempts. 
 - Give each rule one owner. Link only for an unresolved question with a short “when” cue. Allow direct entry, read shared guidance once and stop when answered. Pin required policy and flag conflicts.
 - Remove the peer in a fixture. If only advice disappears, share a skill, subskill or reference without an install, import or ticket prerequisite. For a hard dependency, name and test the missing guarantee.
 - Name what would reopen the decision. Replay a correction and its opposite at the owner, including unchanged callers. Recheck against native support on upgrade. Retire obsolete advice at its source.
-- Identify the work that disappears. For new Aiur code, use TypeScript for composition or Rust for a demonstrated constraint. Keep shell glue local and bounded. Justify added dependencies, storage or cross-machine coordination against the simpler path.
+- Identify the work that disappears. For V1 compare Bash, TypeScript and Rust. Bash can own a complete local command. Check fresh and resident callers, tool availability and recovery. Keep the Aiur package and both implementation options open for review. Justify added dependencies, storage or cross-machine coordination against the simpler path.
 - Start with **no new setting**. When valid choices differ, show one example value, default, scope, owner, precedence, bounds, effective revision and rollback. Distinguish proposed keys from supported ones. Policy limits bind every override.
 - Compare time to verified delivery on equivalent inputs, including setup, waiting, retries, human work, tokens and cost. Specify a useful gain and a failure or recovery test before timing. Count unfinished work. Keep the simpler path if the gain is uncertain or a guarantee weakens.
 

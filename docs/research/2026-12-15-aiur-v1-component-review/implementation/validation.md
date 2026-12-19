@@ -38,6 +38,6 @@ A deterministic list schedule starts the lowest priority number, wave and ID amo
 
 - 78 stable IDs, 113 unique capabilities, one research row and one audit per component. 95 references to 89 distinct upstream paths. Pinned line checks use the optional snapshot directory.
 - Every path is scoped and unique, one feature per ticket, no cycles, no dangling or unreachable tickets. All 285 outcomes lead to V1-77-D. Sibling operations consume the reviewed example and write disjoint files. A changed common surface forces replanning.
-- Each packet is limited to 350 words and 3,000 characters. Longest packet here is 325 words. The fixture, owner, proposed scope, adverse case and performance rule travel with the issue. The [evidence checker](tools/proof.mts) has independent negative controls.
+- Each packet is limited to 350 words and 3,000 characters. Longest packet here is 332 words. The fixture, owner, proposed scope, adverse case and performance rule travel with the issue. The [evidence checker](tools/proof.mts) has independent negative controls.
 - Review caught an attempt identity arriving after workspace preparation, missing unticketed usage settlement, paired trials reaching independent inference and a gateway envelope restricted to one operation. Revised BO-01, 05, 22, 25, 37, 38, 61, 62 and 64. BO-15 now has a scoped read and fake client ports.
 - [Overlap analysis](OVERLAP.md) qualifies reuse. [Historical findings](../audit/README.md) own availability and effort. Planned acceptance scenarios have not run against a V1 implementation.

@@ -208,6 +208,8 @@ C9 Events & Experiments · Accounting & spend · Registry [accounting](https://g
 
 ## BO-24
 
+[Route matrix](implementation/launch/PROVIDERS.md#what-v0-actually-routes) · Preserve the route and paying account when two transports can reach one model. [Google Neon](implementation/launch/PROVIDERS.md#select-neon-explicitly) uses the existing OpenRouter path. No new selection layer is required.
+
 **Provider Selection** · `group-providers` · `/aiur-usage choose` · Wave 4 · Impact rank 25
 
 Set model and account priority. Smart mode can use expiring quota to raise effort above a task’s minimum.

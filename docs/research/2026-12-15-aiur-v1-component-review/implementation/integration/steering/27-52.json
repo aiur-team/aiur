@@ -1,0 +1,236 @@
+[
+  {
+    "id": "BO-27",
+    "mode": "invariant",
+    "preference": "A preference for fast previews cannot establish that two builds can share outputs.",
+    "boundary": "The host supplies the trusted recipe, revision and toolchain. Aiur checks compatibility before exposing an immutable seed.",
+    "proof": "Change the asset compiler at the same revision. A warm editor must miss the old seed even if its guide says to reuse everything.",
+    "ticket": "V1-27-A",
+    "evidence": "src/lib/aiur/repo_base/clone.ex#L263-L284"
+  },
+  {
+    "id": "BO-28",
+    "mode": "invariant",
+    "preference": "A request for smoother playtests cannot raise a machine's concurrency ceiling.",
+    "boundary": "The editor declares worker demand. Aiur checks fresh local limits and owns the grant shared by all projects on that machine.",
+    "proof": "Race an urgent playtest and a site build for the last slot. Admit one, then retry its dispatch without consuming a second slot.",
+    "ticket": "V1-28-C",
+    "evidence": "src/test/aiur/gateway/capacity_test.exs#L27-L56"
+  },
+  {
+    "id": "BO-29",
+    "mode": "invariant",
+    "preference": "“Prefer playable previews” may motivate a proposed move. It never edits the queue or weekly shares.",
+    "boundary": "The host previews an order at a known revision. Aiur validates machine weights separately from provider allowances.",
+    "proof": "Preview moving a playtest ahead of the trailer. Check the revision, reservations and peer views stay unchanged.",
+    "ticket": "V1-29-A",
+    "evidence": "src/lib/aiur/intent/writer.ex#L10-L22"
+  },
+  {
+    "id": "BO-30",
+    "mode": "invariant",
+    "preference": "A studio's preference for high fidelity cannot imply a GPU requirement or change host priority.",
+    "boundary": "The application declares required capabilities and any explicit target. Aiur ranks eligible funded work and explains exclusions.",
+    "proof": "Leave the GPU host offline. Hold a GPU-only render and keep a CPU test eligible under either visual style.",
+    "ticket": "V1-30-A",
+    "evidence": "src/lib/aiur/gateway/placement_policy.rs#L45-L57"
+  },
+  {
+    "id": "BO-31",
+    "mode": "observe",
+    "preference": "Record a preview response as evidence of an interaction. A missing event gives no evidence of user agreement.",
+    "boundary": "The host supplies an attributed event reference. Aiur deduplicates by source and reports gaps without copying creative briefs.",
+    "proof": "Replay a response live and in batch. Count it once, separate another project's same sequence and flag missing origin.",
+    "ticket": "V1-31-A",
+    "evidence": "analytics/lib/analytics/reduce.py#L53-L72"
+  },
+  {
+    "id": "BO-32",
+    "mode": "observe",
+    "preference": "A creator liking a mockup says nothing about whether the playable build passed its checks.",
+    "boundary": "The host supplies checks for an exact artifact and attempt. Aiur separates the dated verdict, process exit and coverage.",
+    "proof": "Attach a passing check for the mockup to a different exported build. The build remains unverified even after a positive review.",
+    "ticket": "V1-32-B",
+    "evidence": "src/test/aiur/current_run_outcome_snapshot/projection_test.exs#L7-L39"
+  },
+  {
+    "id": "BO-33",
+    "mode": "observe",
+    "preference": "Repeated palette approvals may suggest fewer interruptions. Compare later corrections before proposing a change.",
+    "boundary": "The host supplies response batches, waits and corrections. Aiur reports counts, elapsed time and coverage for that scope.",
+    "proof": "Approve ten previews together. Replay, then correct two. Count one batch and two corrections without writing settings.",
+    "ticket": "V1-33-D",
+    "evidence": "src/lib/aiur/capacity/report.ex#L3-L12"
+  },
+  {
+    "id": "BO-34",
+    "mode": "advise",
+    "preference": "For a visual failure, the studio prefers a comparison of frames from the same scene and seed before speculation.",
+    "boundary": "The host links a fixture and reference frame. Aiur cites the failing attempt, explains uncertainty and proposes one check.",
+    "proof": "Present a cropped image and a separate lint failure. Suggest a full frame comparison, preserve both leads and issue no retry or waiver.",
+    "ticket": "V1-34-B",
+    "evidence": "src/test/aiur/ci/failure_digest_test.exs#L86-L103"
+  },
+  {
+    "id": "BO-35",
+    "mode": "invariant",
+    "preference": "A quieter notification preference cannot erase a failed export or certify its repair.",
+    "boundary": "The host names a resource and supplies recovery evidence. Aiur separates a cleared symptom from a verified fix per episode.",
+    "proof": "Clear one failed export, then fail again. Replay the first recovery under quiet settings. The second incident remains active.",
+    "ticket": "V1-35-B",
+    "evidence": "src/lib/aiur/alert_feed/projection.ex#L16-L35"
+  },
+  {
+    "id": "BO-36",
+    "mode": "carry",
+    "preference": "A creator may prefer an art director to triage sketches. Assignment alone gives no right to approve final art.",
+    "boundary": "The host hands off a scoped case. Aiur preserves its source revision and handler receipt. Request still owns the Command.",
+    "proof": "Route a reserved art review to a helper while the creator is offline. The Request stays open with its original answer rights.",
+    "ticket": "V1-36-B",
+    "evidence": "src/lib/aiur/decision_attention.ex#L1-L8"
+  },
+  {
+    "id": "BO-37",
+    "mode": "carry",
+    "preference": "Two games in one repository can prefer different camera styles. One project's defaults must never leak into the next callback.",
+    "boundary": "The host maps each authorized game and user to the relevant work scope. Aiur carries project and generation into child work.",
+    "proof": "Use scene 42 in both games. Give each child only its camera notes. A working directory cannot resolve an ambiguous write.",
+    "ticket": "V1-37-A",
+    "evidence": "src/lib/aiur/project.ex#L22-L38"
+  },
+  {
+    "id": "BO-38",
+    "mode": "invariant",
+    "preference": "A preference to finish on the studio machine grants no remote control.",
+    "boundary": "The host selects a gateway, instance and project. The receiver checks the operation, current boot and grant before allowing an effect.",
+    "proof": "Revoke a grant between previewing and sending a pause. The target refuses even when its project guide recommends a pause.",
+    "ticket": "V1-38-B",
+    "evidence": "src/lib/aiur_web/controllers/control_controller.ex#L94-L101"
+  },
+  {
+    "id": "BO-39",
+    "mode": "observe",
+    "preference": "Sorting the favorite workstation first cannot settle competing claims.",
+    "boundary": "The host can group by project or machine. Aiur preserves each source, observation age and conflict at the latest claim generation.",
+    "proof": "Reverse the display order of two hosts claiming the same generation. Both views report a conflict and neither selects a writer.",
+    "ticket": "V1-39-B",
+    "evidence": "src/lib/aiur/gateway/reconcile_policy.rs#L55-L65"
+  },
+  {
+    "id": "BO-40",
+    "mode": "advise",
+    "preference": "A designer prefers a mockup before prototyping. An independent input test can still start now.",
+    "boundary": "The host names required inputs. The planning skill suggests order from the brief. Aiur computes waves from actual prerequisites.",
+    "proof": "Suggest the mockup first. Both tasks stay in wave one. Require its file and only the dependent prototype moves to wave two.",
+    "ticket": "V1-40-B",
+    "evidence": "packages/aiur-build-order/src/parse.js#L232-L256"
+  },
+  {
+    "id": "BO-41",
+    "mode": "carry",
+    "preference": "Keep the studio's animation guide in its repository so an Aiur upgrade cannot replace the team's examples.",
+    "boundary": "The host chooses which Aiur files to install. Aiur tracks only managed files and reports conflicts with local edits.",
+    "proof": "Roll back an upgrade. Preserve the repository guide and the second client's files byte for byte. Stop on a conflicting local edit.",
+    "ticket": "V1-41-D",
+    "evidence": "packaging/npm/aiur-cli/libexec/install-skills.cjs#L7-L18"
+  },
+  {
+    "id": "BO-42",
+    "mode": "advise",
+    "preference": "For a request to improve jump feel, consult the game's short playtest guide. Leave unrelated publishing guidance unloaded.",
+    "boundary": "The host supplies a scoped link. The directory suggests the relevant operation and reports missing tools without installing them.",
+    "proof": "Ask for playtesting offline. Keep the local recipe usable even without tools. Never substitute another project's same-named guide.",
+    "ticket": "V1-42-B",
+    "evidence": "src/lib/aiur/agent_skills/registry.ex#L20-L34"
+  },
+  {
+    "id": "BO-43",
+    "mode": "invariant",
+    "preference": "A preference to share work early cannot approve a stable release.",
+    "boundary": "The host selects digest, revision and channel. Aiur reconciles registry receipts. The app verifies playable delivery separately.",
+    "proof": "Approve revision A and replace it with B. Publish nothing. An existing nightly tag alone cannot establish artifact parity.",
+    "ticket": "V1-43-C",
+    "evidence": "packages/nightly-release/lib.mjs#L100-L115"
+  },
+  {
+    "id": "BO-44",
+    "mode": "carry",
+    "preference": "A creator's rework note can say “less floaty”. Keep that meaning in the application and preserve the exact text through transport.",
+    "boundary": "The host maps the note to a typed rework input. Aiur binds scope, operation key and result decoding without a game-specific SDK.",
+    "proof": "Pass a quoted note by direct call and simulated HTTP. The owner gets identical text. A lost reply preserves the key.",
+    "ticket": "V1-44-C",
+    "evidence": "packages/aiur-build-activity/src/transport.mts#L28-L53"
+  },
+  {
+    "id": "BO-45",
+    "mode": "carry",
+    "preference": "An editor may call a Request a design question. The command identifier and error code stay stable across host terminology.",
+    "boundary": "The wrapper maps its vocabulary to the selected CLI operation. Aiur emits the owner's result without extra advice in JSON mode.",
+    "proof": "Submit the same stale response from a studio wrapper and a plain terminal. Both exit with status 1 and return the same stale code in JSON.",
+    "ticket": "V1-45-C",
+    "evidence": "src/lib/aiur/commands_cli.ex#L10-L23"
+  },
+  {
+    "id": "BO-46",
+    "mode": "carry",
+    "preference": "A creator may include a palette reference in a review. The surrounding brief cannot expand which work the reviewer may read.",
+    "boundary": "The host maps each user to a project, purpose and work set. Aiur exposes only selected operations and permitted fields.",
+    "proof": "Reuse a ticket number in two repositories. Access to A cannot expose B's review even if the brief links to it. Count zero B reads.",
+    "ticket": "V1-46-B",
+    "evidence": "src/test/aiur_web/controllers/build_activity_api_controller_test.exs#L45-L62"
+  },
+  {
+    "id": "BO-47",
+    "mode": "invariant",
+    "preference": "A game's moody art direction cannot change the editor theme. Explicit local tokens control the widget.",
+    "boundary": "The host supplies a root and theme tokens. Aiur keeps controls accessible and local. The host owns document preferences.",
+    "proof": "Toggle and remove a light widget beside a dark board. Preserve sibling styles, document theme and stored preferences.",
+    "ticket": "V1-47-A",
+    "evidence": "packages/aiur-style/src/js/theme.ts#L13-L22"
+  },
+  {
+    "id": "BO-48",
+    "mode": "carry",
+    "preference": "A creator wants the current preview and the reason a review is optional together. The panel can present them without changing a hold.",
+    "boundary": "The host selects panels and work scope. Aiur invalidates stale views and routes answers to the Request owner.",
+    "proof": "Switch projects mid-read. Drop the late preview, clear its guidance and disable the old action. Keep the new board usable.",
+    "ticket": "V1-48-C",
+    "evidence": "src/priv/static/build-home/build-order.js#L133-L158"
+  },
+  {
+    "id": "BO-49",
+    "mode": "carry",
+    "preference": "“Try warmer colors” in a private thread is feedback for that conversation. It creates no standing project rule or Command.",
+    "boundary": "The host selects the account and channel. Khala owns membership and history. Aiur receives only permitted context.",
+    "proof": "Replay one comment across history and live feeds. Show once, clear on revocation and record no Command or preference change.",
+    "ticket": "V1-49-C",
+    "evidence": "src/lib/aiur/listener/spec.ex#L1-L24"
+  },
+  {
+    "id": "BO-50",
+    "mode": "carry",
+    "preference": "A request to soften a sound effect can reach the worker at its next checkpoint. It cannot override an owner's muted channel.",
+    "boundary": "The host supplies origin, recipient and settings revision. Aiur checks interruption policy and reports delivery stages separately.",
+    "proof": "Submit a note twice under one key. Dispatch once. A queue receipt proves neither consumption nor task acceptance.",
+    "ticket": "V1-50-C",
+    "evidence": "src/lib/aiur/listener.ex#L28-L53"
+  },
+  {
+    "id": "BO-51",
+    "mode": "observe",
+    "preference": "A transcript can explain a past camera correction. A nearby remark cannot establish the reason or become a standing instruction.",
+    "boundary": "The host requests a bounded exchange for one attempt. Aiur preserves source links, redaction and match quality.",
+    "proof": "A nearby remark stays approximate until a linked entry arrives. An identical timestamp from another attempt cannot upgrade it.",
+    "ticket": "V1-51-B",
+    "evidence": "src/lib/aiur/conversation/anchor_resolver.ex#L154-L173"
+  },
+  {
+    "id": "BO-52",
+    "mode": "advise",
+    "preference": "For offline review, prefer a saved build order in the operator's usual pager. Offer the native file viewer if needed.",
+    "boundary": "The host supplies a saved graph and selection. The skill explains navigation. Live attachment and Commands require separate actions.",
+    "proof": "Open a graph containing A/42 and B/42 offline. Select B/42. Remove the file and repeat. No worker, dashboard or live session starts.",
+    "ticket": "V1-52-A",
+    "evidence": "src/lib/aiur/agent_list/activation.ex#L95-L115"
+  }
+]

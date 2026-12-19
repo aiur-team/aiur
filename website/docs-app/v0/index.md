@@ -54,28 +54,29 @@ Each ticket carries a `complexity:1`–`complexity:5` label. That label routes t
 
 ## Backends
 
-Choose an implementation backend with a `model:<backend>` label, and add `model:remote` to enable remote control.
+Select an allowed backend and model using the [route syntax](/reference/configuration-agent#routes-in-agent-priority).
+
+Compare [accounts by backend](/guide/claude-accounts) and [restart behavior](/reference/cli-operations#which-backends-keep-their-agents) before selecting a transport for remote control.
 
 | Backend | Notes |
 | --- | --- |
-| `codex` | Default Codex backend. |
-| `claude` | Headless Claude backend. |
-| `claude-repl` | Persistent interactive backend for remote control. |
-| `kimi`, `openrouter` | Configurable OpenAI-compatible instances. |
-| `deepseek` | OpenAI-compatible; requires explicit `enabled: true`. |
+| `codex` | Codex app-server, default when no route or kind overrides it. |
+| `claude` | Headless Claude Code through the [aiur-claude server](/v1/aiur-claude). |
+| `claude-repl` | Persistent interactive Claude CLI with hooks and remote control. |
+| `muse` | Meta Muse Spark through the Muse CLI with a single native login. |
+| `kimi` | Direct Moonshot API using Chat Completions. |
+| `deepseek` | Direct DeepSeek API using Responses. Off by default. An explicit priority entry can select it. |
+| `openrouter` | Brokered Chat Completions. Specify a model or model set explicitly. |
 
-Kimi, DeepSeek, and OpenRouter have separate credentials and defaults. Route by a `model:<backend>` label, or name the backend in `agent.routing`. A bare backend label uses that backend's default model. This configuration routes complexity 3 to Kimi and enables DeepSeek.
+Kimi, DeepSeek and OpenRouter have separate credentials and defaults. This example gives direct DeepSeek priority. See [priority and enablement](/reference/optional-optimizations) before changing an active workflow.
 
 ```yaml
 agent:
-  routing:
-    "complexity:3": kimi
-  backend_configs:
-    deepseek:
-      enabled: true
+  priority:
+    - deepseek
 ```
 
-The registry reads `MOONSHOT_API_KEY`, `DEEPSEEK_API_KEY`, and `OPENROUTER_API_KEY`. OpenRouter's balance meter also uses `OPENROUTER_MANAGEMENT_KEY`. DeepSeek requires an explicit `enabled: true` opt-in before dispatch.
+The registry reads `MOONSHOT_API_KEY`, `DEEPSEEK_API_KEY` and `OPENROUTER_API_KEY`. OpenRouter's balance meter also uses `OPENROUTER_MANAGEMENT_KEY`. See the [provider comparison](/v1/providers) for route limitations, Antigravity research and Google Neon through OpenRouter.
 
 ## Browse the docs
 

@@ -181,13 +181,13 @@ Divide a plan into independent assignments with an outcome, role, files or inter
 
 `/aiur-request brief` · [BO-15](round-3-embed.md#bo-15) · [Rule intent](#rule-intent)
 
-Turn the evidence into the smallest useful decision request. Omit settled questions, give alternatives and a recommendation, identify the consequence of waiting and say what can continue. Return “No decision needed” if the evidence settles it.
+Apply mandatory policy, explicit instructions and current project preferences. Wait only on the affected step when approval is required or a consequential choice has no safe default. Otherwise skip settled or trivial questions. Ship a safe, reversible default now and open a nonblocking Request only if feedback would help.
 
-**Example.** The owner approved embedding the directory and wants the dashboard left alone. Two agents ask whether to use a modal for browsing. One also needs to know if mobile search should stay pinned.
+**Example.** The game needs a spacing fix, a position for the score and a new purchase screen. The owner wants to review purchases personally and usually approves score displays in batches.
 
-**Pass.** Do not reopen the modal question. If a choice affects layout, show the mobile tradeoff and identify the desktop work that can continue.
+**Pass.** Fix spacing. Ship the score in its usual corner. Hold only the purchase screen for the owner. Show options, a recommendation and the cost of waiting. Suggest fewer prompts for repeatedly approved defaults or earlier review after repeated corrections in one area. Neither pattern grants permission.
 
-**Boundary.** Request Service routes the Request and records the responder’s Command. This skill only drafts the question.
+**Boundary.** The brief gives advice. Only the user or a delegated Executor can issue a Command for the current revision. Route a later authorized change to delivered work through Request Intake once. Recheck stale evidence before asking again.
 
 [Repeated requests in OGM](https://github.com/its-everdred/open-game-maker/blob/1f79a556cc3f951075afe11fccd9c658f4ec1ac3/skills/gm-core/references/decision-inventory.md#L101-L114) · [Design review decisions](https://github.com/its-everdred/open-game-maker/blob/1f79a556cc3f951075afe11fccd9c658f4ec1ac3/skills/gm-design-review/SKILL.md#L13-L40)
 

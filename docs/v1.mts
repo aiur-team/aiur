@@ -1,0 +1,255 @@
+// Read-only planning aid. No checkout changes, tracker calls, execution or admission.
+import assert from 'node:assert/strict'
+import {readFileSync, existsSync} from 'node:fs'
+import {join, resolve} from 'node:path'
+import {allowedPaths, graph, history, read, root, sources} from './research/2026-12-15-aiur-v1-component-review/implementation/tools/graph.mts'
+import {reviewed} from './research/2026-12-15-aiur-v1-component-review/implementation/integration/acceptance.mts'
+import {byTicket, repo} from './research/2026-12-15-aiur-v1-component-review/implementation/integration/model.mts'
+import {capacityChecks, impactNotes, loadExamples, ranges, validate} from './research/2026-12-15-aiur-v1-component-review/implementation/launch/examples.mts'
+import {loadOptions, location, range, describeLanguage} from './research/2026-12-17-reuse-options/reuse.mts'
+import {providerNotes, providerTerms, khalaSections} from './research/2026-12-15-aiur-v1-component-review/implementation/launch/provider-owners.mts'
+
+const dir='docs/research/2026-12-15-aiur-v1-component-review/implementation'
+const {examples}=loadExamples(root)
+const options=loadOptions(resolve(import.meta.dirname,'..'))
+const all=graph.tickets
+type Ticket = typeof all[number]
+const index = new Map(all.map(t=>[t.id,t]))
+const pilot=['V1-01-A','V1-01-C','V1-01-B','V1-01-D','V1-15-A','V1-15-B','V1-50-A','V1-50-C']
+const ref=(id:string)=>id+' #'+index.get(id)!.tracker
+const needs=(t:Ticket)=>t.depends_on.map(ref).join(', ') || 'no graph prerequisite'
+const intro='Planning only · one primary component · about 20% of the weekly allocation including prerequisites. Check live scope, authority and ownership. No activation.'
+const support='If blocked, supply only the required operation through its own authorized package, verify it, then return to the primary caller.'
+const decision='Open for operator review. Both options preserve the Aiur package and product interfaces. No dependency approved.'
+const ticketLine=(t:Ticket)=>ref(t.id)+' · '+t.title+'\n  After · '+needs(t)
+const readTicket=(t:Ticket)=>readFileSync(join(root,'tickets',t.id+'.md'),'utf8').trim()
+const plain=(s:string)=>s.replace(/\[([^\]]+)\]\([^)]+\)/g,'$1').replaceAll('`','')
+const route=(component:string)=>{
+  const i=+component.slice(-2)-1
+  const row=examples[i], option=options[i], source=sources[i], audit=history[i]
+  for(const entry of [row,option,source,audit]) assert.equal(entry.id,component)
+  const link=location+'/guide/'+ranges[Math.floor(i/13)]+'.md#'+component.toLowerCase()
+  return {row,option,source,audit,link}
+}
+
+function impactGuide(id:string) {
+  return impactNotes[id] ? 'Ticket impact proposal · '+impactNotes[id]+' See '+dir+'/integration/IMPACT.md#one-stateless-calculation' : ''
+}
+
+function providerGuide(id:string) {
+  const note=providerNotes[id]
+  const section=khalaSections[id]
+  return [note && 'Provider boundary · '+note+' See '+dir+'/launch/PROVIDERS.md',
+    section && 'Khala consumer check · '+dir+'/integration/KHALA.md#'+section].filter(Boolean).join('\n')
+}
+
+function compare(component:string) {
+  const {option,link}=route(component)
+  const [candidate,other]=option.tools
+  const lang=option.language
+  return [decision,providerGuide(component),describeLanguage(lang)+' · '+lang.why, 'Dependencies · '+lang.deps,
+    ...(lang.test?['Shell check · '+lang.test]:[]),
+    'Direct · '+range(option.direct)+' days · '+option.inHouse,
+    'Reuse · '+range(option.reuse)+' days · '+candidate.name+' · '+candidate.fit,
+    'Other candidate · '+other.name+' · '+other.fit,
+    'First-use estimates · '+option.confidence+' confidence. '+option.basis,
+    'Same contract · '+option.retain,
+    'Decision test · '+option.exit,
+    'Comparison and terms · '+link].filter(Boolean).join('\n')
+}
+
+function supplements(body:string) {
+  const links=new Set<string>()
+  for(const [,url] of body.matchAll(/\]\((https:\/\/[^)]+)\)/g)) {
+    const marker='/implementation/integration/'
+    const offset=url.indexOf(marker)
+    if(offset<0) continue
+    const path='integration/'+url.slice(offset+marker.length)
+    assert(existsSync(join(root,path.split('#')[0])),path)
+    links.add(path)
+  }
+  return [...links]
+}
+
+function rehearsal(t:Ticket) {
+  if(t.id==='V1-01-D')return 'Before live proof, name the packed entry and independent lookup. Never implement a missing adapter in the example. See '+dir+'/launch/PROVIDER.md and PILOT.md.'
+  if(t.id==='V1-01-A')return 'Reservation launches nothing. Race one simulated admission only. For the direct control and first assertion see '+dir+'/launch/PILOT.md'
+  if(['V1-05-A','V1-77-A'].includes(t.id))return 'Reference fixture only for the pilot. Defer separate implementation.'
+  if(pilot.includes(t.id))return 'Pilot · '+dir+'/launch/PILOT.md#first-product-test'
+  if(t.id==='V1-26-C')return 'Control · node '+dir+'/integration/retention-probe.mjs\nAt one day with a 4096-byte cap, V0 reports 0 but selects 1. The probe passes by reproducing that gap. Reconcile report and apply without touching a real workspace.'
+  if(['V1-59-B','V1-60-A'].includes(t.id))return 'Control · '+dir+'/launch/UI-REPLAY.md'
+  if(t.id==='V1-77-B')return 'Control · '+location+'/probes/66-78.md'
+  return ''
+}
+
+function brief(t:Ticket) {
+  const {id,component}=t
+  const {row,option,source,audit}=route(component)
+  const [input,expected]=row.cases[id]
+  const review=byTicket.get(id)!
+  const body=reviewed(id,readTicket(t))
+  const section=(name:string)=> {
+    const value=body.split('\n## '+name+'\n')[1]?.split('\n## ')[0].trim()
+    assert(value,id+' '+name)
+    return plain(value)
+  }
+  const trial=!row.trial?'Deferred. No current ticket owns the outside trial.'
+    :row.trial===id?'Comparison owner if separately approved.'
+    :'Comparison owner · '+ref(row.trial)+'. Reuse the owner’s result or simulate the boundary.'
+  const local=review.direct.map(c=>c.key)
+  const peer=review.indirect.map(c=>c.key)
+  const receipt=(label:string,ids:string[])=>ids.length ? label+' · '+ids.join(', ') : ''
+  const links=supplements(body).filter(l=>l!=='integration/'+review.path)
+  const permitted=[...allowedPaths(t)]
+  const lang=option.language
+  const scope=section('Scope').replace(' and its colocated test.','.')
+  const test=permitted[1]?'Optional test · '+permitted[1]:'No extra file. Exercise the owned artifact or use a disposable harness.'
+  const next=all.filter(u=>u.component===component && u.depends_on.includes(id))
+  const ids=next.map(t=>ref(t.id))
+  return [
+    '# '+ref(id)+' · '+t.title+'\n'+repo+'/issues/'+t.tracker,
+    intro+'\n'+t.gates.join(' ')+'\nAfter · '+needs(t),
+    section('Outcome')+'\n'+scope+'\n'+test,
+    rehearsal(t),
+    capacityChecks[id] ? 'Capacity fixture · '+capacityChecks[id]+' See '+dir+'/integration/HOST-CAPACITY.md#ticket-checks' : '',
+    impactGuide(component),
+    providerGuide(component),
+    '## Smallest path · '+component+' · '+source.level+'/5 · '+describeLanguage(lang),
+    lang.why+' '+lang.deps,
+    lang.test?'Shell check · '+lang.test+' Keep filed paths until a scope change is approved.':'',
+    section('Existing owner and reuse target')+'\n'+(lang.boundary ?? section('Contract and invariants')),
+    'Research suggestion · '+option.route+' · '+trial+'\n'+row.decision,
+    decision+' Review both paths with node docs/v1.mts '+component+'.\n'+support,
+    '## Reviewed acceptance',
+    section('Acceptance and verification'),
+    !review.change?'Boundary · '+plain(review.check):'',
+    '## Misreading to test · fold into the existing check',
+    'Given · '+input+'\nExpect · '+expected,
+    [receipt('Owner cases',local),receipt('Consumer fixtures',peer),
+      'Review · '+dir+'/integration/'+review.path].filter(Boolean).join('\n'),
+    ...links.map(l=>'Amendment · '+dir+'/'+l),
+    'Keep the change inside the listed path and allowed test. Simulate peers in incident replays. For integration, missing required counterpart or live evidence stays unverified. A research result alone cannot prove package delivery.',
+    'Report control, failure and recovery, verification commands, cost, new surface, rollback and unresolved facts. No auto-dispatch.',
+    ids.length?'Local successors · '+ids.join(', ')+' (check their other inputs first)':'',
+    'Component · '+dir+'/components/'+component+'.md\nPrior evidence · '+repo+'/blob/9fa063c5cc48dc1dc0333765b6e70c56e5f7e7fd/'+audit.evidence[0]+' (historical)\nFlow and exceptions · V1.md'
+  ].filter(Boolean).join('\n\n')
+}
+
+function describe(key:string) {
+  const studies: Record<string,string> = {gateways:'GATEWAYS', impact:'IMPACT', capacity:'HOST-CAPACITY', khala:'KHALA'}
+  if(Object.hasOwn(studies,key))return intro+'\n\n'+readFileSync(join(root,'integration',studies[key]+'.md'),'utf8').trim()
+  if(key==='providers' || key==='aiur-claude'){
+    const path=key==='providers'?'PROVIDERS.md':'AIUR-CLAUDE.md'
+    return intro+'\n\n'+readFileSync(join(root,'launch',path),'utf8').trim()
+  }
+  if(key==='pilot'){
+    return ['Suggested order · '+intro, support, decision,
+      'Keep the direct control and verifier inside Runner. Each After line shows hard prerequisites.',
+      ...pilot.map(id=>ticketLine(index.get(id)!)),
+      'Product test · five creator revisions through to visible previews. Fixture receipts alone cannot pass.',
+      'Read '+dir+'/launch/PILOT.md\nOpen one brief with node docs/v1.mts 9061'].join('\n\n')
+  }
+  const component=examples.find(r=>r.id===key)
+  if(component){
+    const {row,source,option}=route(key)
+    return [intro,option.language.boundary ?? source.owner,impactGuide(key),compare(key),
+      'Research suggestion · '+option.route+' · '+row.decision,
+      (row.trial?'Comparison owner · '+ref(row.trial):'Outside current tickets'),support,
+      ...all.filter(t=>t.component===key).map(ticketLine),
+      'Use node docs/v1.mts followed by one issue number.'].join('\n\n')
+  }
+  const t=index.get(key) ?? all.find(t=>String(t.tracker)===key.replace(/^#/,''))
+  if(t)return brief(t)
+  throw new Error('Expected pilot, providers, aiur-claude, khala, gateways, impact, capacity, BO-01, V1-01-A, an issue number such as 9061, or --check.')
+}
+
+function check() {
+  assert.deepEqual(read('graph.json'),graph,'Refresh graph before handoff')
+  assert.equal(new Set(all.map(t=>t.tracker)).size,285)
+  assert.deepEqual(pilot.map(id=>index.get(id)!.tracker),[9061,9063,9062,9064,9116,9117,9251,9253])
+  for(const [i,id] of pilot.entries())
+    for(const dep of index.get(id)!.depends_on)assert(pilot.slice(0,i).includes(dep),id+' before '+dep)
+  for(const path of ['launch/PILOT.md','../../../../V1.md']){
+    const order=readFileSync(join(root,path),'utf8')
+    let last=-1
+    for(const id of pilot){
+      const at=order.indexOf('#'+index.get(id)!.tracker)
+      assert(at>last,path+' pilot order '+id)
+      last=at
+    }
+  }
+  const gateways=describe('gateways')
+  assert.match(gateways,/gateway-probe\.exs/)
+  assert.match(gateways,/## Original decisions/)
+  const impact=describe('impact')
+  assert.match(impact,/impact-probe\.exs/)
+  assert.match(impact,/## Apply the preference at the bottleneck/)
+  assert.match(impact,/## One stateless calculation/)
+  for(const [id,note] of Object.entries(impactNotes)){
+    assert(describe(id).includes(note),id+' ticket impact')
+    for(const t of all.filter(t=>t.component===id))assert(describe(t.id).includes(impactGuide(id)),t.id+' ticket impact')
+  }
+  const capacity=describe('capacity')
+  assert.match(capacity,/## Ticket checks/)
+  for(const [id,fixture] of Object.entries(capacityChecks)){
+    const t=index.get(id)
+    assert(t && capacity.includes(repo+'/issues/'+t.tracker+')'),id+' missing from capacity study')
+    assert(describe(id).includes(fixture) && describe(id).includes('HOST-CAPACITY.md#ticket-checks'),id+' capacity check')
+  }
+  const guide=describe('khala')
+  const anchors=Array.from(guide.matchAll(/^##+ (.+)$/gm),m=>m[1].toLowerCase().replace(/[^a-z0-9 ]/g,'').replaceAll(' ','-'))
+  for(const [id,section] of Object.entries(khalaSections)){
+    assert(anchors.includes(section) && describe(id).includes('KHALA.md#'+section),id+' Khala section')
+  }
+  for(const id of Object.keys(providerTerms))assert(providerNotes[id] || khalaSections[id],id+' search cue')
+  for(const id of Object.keys(providerNotes)){
+    assert(providerNotes[id] && examples.some(row=>row.id===id),id+' provider owner')
+    assert(describe(id).includes(providerNotes[id]))
+  }
+  assert.match(describe('providers'),/openrouter:google\/gemini-4-neon/)
+  assert.match(describe('aiur-claude'),/packages\/aiur-claude/)
+  let longest=0
+  for (const t of all) {
+    const text=describe(t.id)
+    assert.equal(text,describe(String(t.tracker)))
+    if(khalaSections[t.component])assert(text.includes('KHALA.md#'+khalaSections[t.component]),t.id+' Khala guide')
+    if(providerNotes[t.component])assert(text.includes(providerNotes[t.component]), t.id+' provider boundary')
+    const lang=route(t.component).option.language
+    for(const line of [lang.deps,lang.why,lang.test ?? decision])assert(text.includes(line),t.id+' language')
+    assert(text.includes(decision) && text.includes('node docs/v1.mts '+t.component) && text.includes(support))
+    const [input,result]=examples[+t.component.slice(3)-1].cases[t.id]
+    const amended=reviewed(t.id,readTicket(t))
+    for(const value of [...allowedPaths(t),t.symbol,input,result,...t.depends_on,...t.gates,
+        ...supplements(amended),plain(byTicket.get(t.id)!.check)])
+      assert(text.includes(value),t.id+' missing '+value)
+    assert(!text.includes('undefined'),t.id)
+    longest=Math.max(longest,text.split(/\s+/).length)
+  }
+  for(const row of examples){
+    const text=describe(row.id)
+    const {option}=route(row.id)
+    for(const value of [decision,row.decision,option.inHouse,option.exit,option.language.deps,...option.tools.map(t=>t.name)])
+      assert(text.includes(value),row.id+' missing comparison')
+  }
+  assert.match(describe('9158'),/retention-probe.mjs/)
+  assert.match(describe('9137'),/RETENTION.md#build-order-and-disproof/)
+  assert.match(describe('9137'),/steering\/README.md#bo-21/)
+  assert.match(describe('9137'),/REQUEST.md/)
+  assert.throws(()=>describe('V1-01-Z'),/Expected pilot/)
+  for(const error of ['trial','missing','empty','duplicate']){
+    const copy=structuredClone(examples)
+    const sample=copy[0]
+    if(error==='trial')sample.trial='V1-02-A'
+    if(error==='missing')delete sample.cases['V1-01-B']
+    if(error==='empty')sample.cases['V1-01-A'][1]=''
+    if(error==='duplicate')sample.cases['V1-01-C']=sample.cases['V1-01-A']
+    assert.throws(()=>validate(copy,all),error)
+  }
+  console.log(all.length,'briefs,',examples.length,'components,',examples.filter(x=>!x.trial).length,
+    'deferred comparisons. Longest brief',longest,'words. Four altered records rejected.')
+}
+
+const [key='pilot',...extra]=process.argv.slice(2)
+if(extra.length)throw new Error('Choose one component or one ticket.')
+if(key==='--check')check()
+else console.log(describe(key))
