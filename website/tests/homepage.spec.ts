@@ -5,10 +5,8 @@ test.use({ reducedMotion: 'reduce' })
 test('preview directory supports grouped browsing, keyboard search and a sample prompt', async ({ page }) => {
   await page.context().grantPermissions(['clipboard-read', 'clipboard-write'])
   await page.goto('/')
-  await expect(page.locator('#results .unit')).toHaveCount(6)
-  await page.locator('#all').click()
-  await expect(page.locator('#results .directoryGroup')).toHaveCount(6)
-  await expect(page.locator('#results .unit')).toHaveCount(78)
+  await expect(page.locator('#results .mapGroup')).toHaveCount(6)
+  await expect(page.locator('#results .mapChip')).toHaveCount(78)
   await page.keyboard.press('/')
   const query = page.locator('#libraryQuery')
   await expect(query).toBeFocused()
@@ -75,22 +73,26 @@ test('every project links to the matching factory journey and keeps its handoffs
   }
 })
 
-test('determinism is a secondary category filter with shareable state', async ({ page }) => {
-  await page.goto('/?category=all#components')
-  await page.locator('[data-filter-level="3"]').click()
-  const results = page.locator('#results .unit')
-  const count = await results.count()
-  expect(count).toBeGreaterThan(0)
-  await expect(page.locator('#results .unit:not([data-level="3"])')).toHaveCount(0)
-  await expect(page).toHaveURL(/level=3/)
+test('a category narrows the list and the map, and the link keeps it', async ({ page }) => {
+  await page.goto('/#components')
+  const chips = page.locator('#results .mapChip')
+  await page.locator('#mapLegend [data-legend=ship]').click()
+  await expect(chips).toHaveCount(11)
+  await expect(page.locator('#results .mapGroup')).toHaveCount(1)
+  await expect(page.locator('#mapSvg .mapNode.near')).toHaveCount(11)
+  await expect(page.locator('#tally')).toHaveText('11 components')
+  await expect(page).toHaveURL(/category=ship/)
   await page.reload()
-  await expect(results).toHaveCount(count)
-  await results.first().locator('[data-entry]').click()
+  await expect(chips).toHaveCount(11)
+  await page.locator('#libraryQuery').fill('merge queue')
+  await expect(chips.first()).toHaveText(/Merge Queue/)
+  await chips.first().click()
   await page.locator('#about .levelDetail summary').click()
   await expect(page.locator('#about .levelDetail dl')).toBeVisible()
   await page.keyboard.press('Escape')
-  await page.locator('[data-filter-level=all]').click()
-  await expect(results).toHaveCount(78)
+  await page.locator('#libraryQuery').fill('')
+  await page.locator('#mapSvg .mapSector[data-legend=ship] text').click()
+  await expect(chips).toHaveCount(78)
 })
 
 test('phone visitors can inspect the factory and compare projects', async ({ page }) => {
@@ -121,29 +123,43 @@ test('docs, factory and theme remain available if the preview directory fails', 
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light')
 })
 
-test('the catalog map selects a component, draws its prerequisites and keeps the layout in the link', async ({ page }) => {
-  await page.goto('/?map=ring#map')
+test('the catalog map places determinism on the radius and clears its lines when the dialog closes', async ({ page }) => {
+  await page.goto('/#components')
   const map = page.locator('#mapSvg')
   await expect(map.locator('.mapNode')).toHaveCount(78)
-  await expect(map).toHaveAttribute('data-layout', 'ring')
-  await map.locator('[data-id="group-runner"]').focus()
+  // A higher determinism level is always farther from the centre.
+  const distance = (id: string) => map.locator(`[data-id="${id}"]`).evaluate((e: SVGGraphicsElement) => {
+    const m = e.transform.baseVal.consolidate()!.matrix
+    return Math.round(Math.hypot(m.e, m.f))
+  })
+  const byLevel = await page.evaluate(async () => {
+    const data = await (await fetch('/directory.json')).json()
+    return [1, 2, 3, 4, 5].map(level => data.components.filter((c: { level: number }) => c.level === level).map((c: { id: string }) => c.id))
+  })
+  const radii: number[] = []
+  for (const ids of byLevel) {
+    const all = await Promise.all(ids.map(distance))
+    expect(new Set(all).size).toBe(1)
+    radii.push(all[0])
+  }
+  expect(radii).toEqual([...radii].sort((a, b) => a - b))
+  expect(new Set(radii).size).toBe(5)
+
+  const node = map.locator('[data-id="group-runner"] circle')
   const card = page.locator('#mapInfo')
+  await node.hover()
   await expect(card.locator('h3')).toHaveText('Agent Runner')
   // Five components wait for Agent Runner in the build plan. It waits for none.
   await expect(map.locator('#mapLinks path.in')).toHaveCount(5)
   await expect(map.locator('#mapLinks path.out')).toHaveCount(0)
   await expect(map.locator('.mapNode.near')).toHaveCount(6)
+  await node.click()
+  await expect(page.locator('#finder h2')).toHaveText('Agent Runner')
+  await page.keyboard.press('Escape')
+  await page.mouse.move(2, 2)
+  await expect(map.locator('#mapLinks path.in')).toHaveCount(0)
+  await expect(card.locator('h3')).toHaveText('Point at a component')
+  await map.locator('[data-id="group-runner"]').focus()
   await page.keyboard.press('ArrowRight')
-  await expect(card.locator('h3')).not.toHaveText('Agent Runner')
-  await page.locator('[data-map=grid]').click()
-  await expect(map).toHaveAttribute('data-layout', 'grid')
-  await expect(page).toHaveURL(/map=grid/)
-  await page.locator('[data-legend=plan]').click()
-  await expect(map.locator('.mapNode.near')).toHaveCount(9)
-  const first = card.locator('[data-go]').first()
-  const name = (await first.textContent())!
-  await first.click()
-  await expect(card.locator('h3')).toHaveText(name)
-  await card.getByRole('button', { name: 'Explore ' + name }).click()
-  await expect(page.locator('#finder h2')).toHaveText(name)
+  await expect(card.locator('h3')).not.toHaveText('Point at a component')
 })

@@ -113,43 +113,21 @@
    </div>
   </div>
  </section>
- <section id="map" aria-labelledby="mapTitle">
-  <div class="wrap">
-   <div class="intro">
-    <h2 id="mapTitle">The whole factory on one map</h2>
-    <p>Every proposed V1 component, grouped by category. Point at one to see what it does and what the build plan finishes before it.</p>
-   </div>
-   <div class="mapBar">
-    <div id="mapLegend" role="group" aria-label="Highlight a category"></div>
-    <div id="mapChoice" class="viewChoice" role="group" aria-label="Map layout"></div>
-   </div>
-   <div id="mapBody"><div id="mapStage"></div><aside id="mapInfo" aria-live="polite" aria-label="Selected component"></aside></div>
-  </div>
- </section>
  <section id="components" class="directory">
   <div id="drift" aria-hidden="true"></div>
   <div class="wrap">
    <div class="intro">
     <h2>Find a component</h2>
-    <p>Browse the V1 proposal by category. See where agents make decisions and where code follows fixed rules.</p>
+    <p>Every proposed V1 component on one map. Agent judgment is at the centre. Fixed code is at the edge.</p>
     <label class="field" id="openSearch"><span data-glyph="magnifying-glass"></span>
      <input id="libraryQuery" type="search" aria-label="Search the library" placeholder="Search by tool, skill or setting…" autocapitalize="off" spellcheck="false" autocomplete="off">
      <kbd>/</kbd></label>
    </div>
    <p id="directoryStatus" class="aside" role="status" hidden></p>
    <div id="directoryBody">
-    <aside id="categories" aria-label="Component categories"></aside>
-    <div id="directoryItems">
-     <div class="directoryBar"><div><h3 id="scopeName">Featured</h3><span id="tally" role="status"></span></div>
-      <div class="viewChoice" role="group" aria-label="Display">
-       <button type="button" data-view="grid" aria-label="Grid view" title="Grid view" aria-pressed="true" data-glyph="squares-2x2"></button>
-       <button type="button" data-view="list" aria-label="List view" title="List view" aria-pressed="false" data-glyph="bars-3"></button>
-      </div>
-     </div>
-     <div id="levelFilter" role="group" aria-label="Filter by determinism"></div>
-     <div id="results" aria-label="Component results"></div>
-     <div class="browse"><button class="textButton" id="all">Browse the full directory</button></div>
-    </div>
+    <div class="mapBar"><div id="mapLegend" role="group" aria-label="Show one category"></div><span id="tally" role="status"></span></div>
+    <div id="mapBody"><div id="mapStage"></div><aside id="mapInfo" aria-live="polite" aria-label="Selected component"></aside></div>
+    <div id="results" aria-label="Components by category"></div>
    </div>
    <div id="spectrum">
    <div id="example" role="group" aria-label="Try a component">

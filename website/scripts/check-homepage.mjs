@@ -11,7 +11,6 @@ import { groups } from '../src/home/compare.js'
 import { factories, source } from '../src/home/factories.js'
 import { tryPrompt } from '../src/home/trials.js'
 import { needs } from '../src/home/needs.js'
-import { layouts } from '../src/home/atlas.js'
 
 const read = file => readFileSync(new URL('../' + file, import.meta.url), 'utf8')
 const html = read('index.html')
@@ -69,7 +68,6 @@ for (const t of tickets) for (const d of t.depends_on) {
   if (from !== to) (planned[from] ??= new Set()).add(to)
 }
 assert.deepEqual(needs, Object.fromEntries(Object.keys(planned).sort().map(id => [id, [...planned[id]].sort()])))
-for (const [, , art] of layouts) glyph(art)
 
 assert.equal(stories.length, 10)
 assert.equal(projects.length, stories.length)
