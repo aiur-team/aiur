@@ -29,7 +29,7 @@ const guides: Record<string, string> = {
   'BO-76': '/guide/stream-deck', 'BO-78': '/concepts/executor'
 }
 
-const skillSource = 'https://github.com/aiur-team/aiur/blob/f1fa5daaa8493ca2b5e5dc1344c48a6aa0e1a023/docs/research/2026-12-15-aiur-v1-component-review'
+const skillSource = 'https://github.com/aiur-team/aiur/blob/d8a332ebdc356fe96462f816a86554ba4e6b4a1a/docs/research/2026-12-15-aiur-v1-component-review'
 // Publish only the reviewed settings example and table from the workspace study.
 const retentionStudy = readFileSync(resolve('../..', research, 'implementation/integration/RETENTION.md'), 'utf8')
 const retention = retentionStudy.match(/### Proposed settings\n([\s\S]*?)\nReject malformed/)
@@ -99,7 +99,7 @@ function render(entry: Audit['entries'][number], { rows }: Audit['directory']) {
 
 <div class="summary-wrap"><b>V1 proposal</b>${escape(s.goal)}</div>
 
-<nav class="profile-links" aria-label="Page shortcuts"><a href="#standalone-v1-proposal">How it works</a><a href="#proposed-skill">Skills</a><a href="#interfaces">Interfaces</a><a href="#using-it-today">Using it today</a><a href="#reuse-options">Reuse options</a><a href="#ticket-examples">Ticket examples</a></nav>
+<nav class="profile-links" aria-label="Page shortcuts"><a href="#standalone-v1-proposal">How it works</a><a href="#proposed-skill">Skills</a><a href="#interfaces">Interfaces</a><a href="#using-it-today">Using it today</a><a href="#reuse-options">Reuse options</a><a href="#verification-plan">Verification</a><a href="#ticket-examples">Ticket examples</a></nav>
 
 <InterfaceArt id="${s.id}" />
 

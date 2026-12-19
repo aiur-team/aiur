@@ -151,7 +151,7 @@ The [original analyzer](https://github.com/aiur-team/aiur/blob/9fa063c5cc48dc1dc
 
 ## Optional comparison of workflow structure
 
-Keep this separate from the entrant trial and its worksheet. The [loop and graph study](implementation/integration/LOOPS.md) asks when orchestration earns its cost within a single tool. A change in model, runner or concurrent worker count would confound this question.
+Keep this separate from the entrant trial and its worksheet. The [loop and graph study](https://github.com/aiur-team/aiur/blob/d8a332ebdc356fe96462f816a86554ba4e6b4a1a/docs/research/2026-12-15-aiur-v1-component-review/implementation/integration/LOOPS.md) asks when orchestration earns its cost within a single tool. A change in model, runner or concurrent worker count would confound this question.
 
 - Compare one direct delegation using the native agent loop, the same delegation with one explicit evaluator return, and the same return with named dependencies and reusable intermediate results. Give all three the same inputs, total allowance, model, permissions, final grader and two-attempt maximum. Count every inner call.
 - Pair a local boundary fix with a separable rule and display change. Freeze an exact-fill and overflow example, plus the combined browser check. First use one active worker in every arm. Test parallelism separately. Rotate the order within matched tasks and repeat on fresh snapshots.

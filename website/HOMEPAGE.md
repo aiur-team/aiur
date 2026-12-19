@@ -9,6 +9,7 @@ The public page lives at `/`. Its V1 directory and ticket playback are simulatio
 - `public/directory.json` is a reviewed snapshot of the proposed V1 components. It includes only public examples. Keep each component’s ID in sync with its entry in `src/home/examples.js` and its glyph in `src/home/glyphs.js`. Preserve the proposal label until implementation and availability have been verified.
 - The research library stays in [the research directory](../docs/research/2026-12-15-aiur-v1-component-review/library/). The deploy does not need its files or serve its review UI.
 - `src/home/factories.js` pins four project revisions. When changing the date or revision, verify every linked line range in `src/home/compare.js`. Speed and cost comparisons require separate measurements.
+- `/#workflows` illustrates the proposed workflows in [the verification guide](docs-app/v1/verification.md). Keep the source proof and the JavaScript test count consistent with [the transfer experiment](../docs/research/2026-12-17-reuse-options/probes/TRANSFER.md).
 - Heroicons and Lobe Icons notices ship in `public/`. Brand mark sources and licensing are also recorded in `src/home/model-marks.js`.
 
 ## Ticket examples

@@ -5,6 +5,7 @@ import { writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { assemble, source } from '../scripts/audit'
 import { products } from './products'
+import { verificationText } from '../scripts/ticket-examples'
 import { providerNotes, providerTerms } from '../../../docs/research/2026-12-15-aiur-v1-component-review/implementation/launch/provider-owners.mts'
 
 const [aiur, archon, khala] = products
@@ -31,6 +32,7 @@ function librarySearch(file: string) {
         text: [profile.host.label, profile.host.preference, profile.host.boundary].join(' ') },
       { titles: [row.name, 'Who decides'], anchor: 'who-decides', text: row.balance + ' ' + profile.story.why },
       { titles: [row.name, 'Using it today'], anchor: 'using-it-today', text: f.works + ' ' + f.usage },
+      { titles: [row.name, 'Verification plan'], anchor: 'verification-plan', text: verificationText(row.id) },
       { titles: [row.name, 'What remains'], anchor: 'what-remains', text: f.gap + ' ' + f.test }
     ]
   }
@@ -49,6 +51,7 @@ const handbook = [
       { text: 'Overview', link: '/' },
       { text: 'Getting started', link: '/v1/quick-start' },
       { text: 'Architecture', link: '/v1/architecture' },
+      { text: 'Loops, graphs and verification', link: '/v1/verification' },
       { text: 'Project guidance', link: '/v1/project-guidance' },
       { text: 'Design decisions', link: '/v1/decisions' },
       { text: 'Build order and estimates', link: '/v1/roadmap' },

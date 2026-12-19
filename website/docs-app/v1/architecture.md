@@ -4,6 +4,8 @@
 
 Use the [quick start](/guide/quick-start) for today's product. The [implementation matrix](/components/matrix) lists the evidence behind each proposed change.
 
+Explore [loops, graphs and verification](/v1/verification) to see when one prompt is enough, which work can run in parallel and how a failed check changes the next step.
+
 Read the [volunteer agent proposal](#volunteer-agents) for public contributions or [compare reusable tools](/v1/roadmap#reuse-options) before planning a new package.
 
 ## Try a current operation

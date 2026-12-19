@@ -1,7 +1,8 @@
 import { test, expect } from '@playwright/test'
 import { readFileSync, readdirSync, existsSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { assemble, readInputs, validate, type Inputs } from '../scripts/audit'
+import { assemble, readInputs, research, validate, type Inputs } from '../scripts/audit'
+import { loadChecks, loadExamples, methodLabels } from '../../../docs/research/2026-12-15-aiur-v1-component-review/implementation/launch/examples.mts'
 
 const root = resolve('../..')
 const { entries, directory } = assemble(root)
@@ -83,6 +84,30 @@ test('each public record has one static page, card, matrix row and search entry'
       expect(html.includes('data-state="' + status + '"'), path + ' ' + status).toBe(true)
     }
   }
+})
+
+test('every verification plan and workflow example reaches its own component', () => {
+  const location = resolve(root, research, 'implementation')
+  const { tickets } = loadExamples(location)
+  const { methods, workflows } = loadChecks(location, tickets)
+  const specified = new Set<string>()
+  for (const { summary: row } of entries) {
+    const html = file('components/' + row.slug + '.html')
+    const ids = tickets.filter(t => t.component === row.id).map(t => t.id)
+    const method = methods.find(m => ids.includes(m.ticket))!
+    const plan = html.split('id="verification-plan"')[1]?.split('<h2')[0] ?? ''
+    expect(plan, row.id).toContain('Proposed for ' + method.ticket)
+    expect(plan, row.id).toContain(methodLabels[method.method])
+    expect(plan, row.id).toContain('href="/docs/v1/verification#')
+    const cases = workflows.filter(w => ids.includes(w.ticket))
+    expect(html.match(/<strong>Workflow example<\/strong>/g)?.length ?? 0, row.id).toBe(cases.length)
+    for (const item of cases) {
+      const detail = html.split('<summary>' + item.ticket)[1]?.split('</details>')[0] ?? ''
+      expect(detail, item.ticket).toContain(item.check.split(' ').slice(0, 4).join(' '))
+      specified.add(item.ticket)
+    }
+  }
+  expect(specified.size).toBe(workflows.length)
 })
 
 test('provider guides separate execution, chat and brokered models', async ({ page }) => {
@@ -241,6 +266,8 @@ test('search indexes dynamic pages, proposed routes and the pinned comparison', 
   expect(response.ok()).toBe(true)
   await response.finished()
   await expect(page.locator('#localsearch-list a[href*="/components/group-runner"]').first()).toBeVisible()
+  await page.locator('#localsearch-input').fill('V1-19-B')
+  await expect(page.locator('#localsearch-list a[href*="/components/group-workflow#verification-plan"]').first()).toBeVisible()
   await page.keyboard.press('Escape')
   await page.goto('v1/benchmark')
   await expect(page.locator('.peers td a')).toHaveCount(52)
@@ -414,4 +441,45 @@ test('ticket impact has one proposed owner across the board and scheduler', asyn
     }
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
   }
+})
+
+test('a reader can follow a bounded repair through the verification graph', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 780 })
+  await page.goto('v1/architecture')
+  const main = page.locator('main')
+  await main.getByRole('link', { name: 'loops, graphs and verification' }).click()
+  await expect(page).toHaveURL(/\/v1\/verification$/)
+  const graph = main.getByRole('group', { name: 'Example check result' })
+  const status = main.getByRole('status')
+  await expect(status).toContainText('Repair the rule')
+  const stale = graph.getByRole('button', { name: 'Stale display' })
+  await stale.press('Enter')
+  await expect(stale).toHaveAttribute('aria-pressed', 'true')
+  await expect(status).toContainText('Repair the display')
+  await graph.getByRole('button', { name: 'Both pass' }).press('Space')
+  await expect(stale).toHaveAttribute('aria-pressed', 'false')
+  await expect(status).toContainText('Check the combined build')
+  await expect(main).toContainText('4,051 inputs')
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  await main.getByRole('link', { name: 'experiments', exact: true }).click()
+  await expect(main.locator('#formal-verification')).toBeInViewport()
+})
+
+test('workflow restart advice opens from the operation that owns the repair', async ({page}) => {
+  await page.setViewportSize({width: 390, height: 844})
+  await page.goto('components/group-workflow#verification-plan')
+  const main = page.locator('main')
+  await expect(main.getByRole('heading', { name: 'Verification plan' })).toBeInViewport()
+  const resume = main.locator('details').filter({hasText: 'V1-19-B'})
+  await resume.locator('summary').press('Enter')
+  await expect(resume).toContainText('Stop automatic returns')
+  await main.getByRole('link', { name: 'Where a workflow tool helps' }).click()
+  await expect(main.locator('#choose-a-workflow-tool')).toBeInViewport()
+  const receipts = main.getByRole('table')
+  await expect(receipts).toContainText('Accepted writes')
+  await page.setViewportSize({width: 320, height: 650})
+  await expect(receipts.getByRole('row')).toHaveCount(5)
+  expect(await receipts.evaluate(t => t.scrollWidth <= t.clientWidth)).toBe(true)
+  await expect(main.getByRole('link', { name: 'Tool comparison and licenses' })).toHaveAttribute('href', /WORKFLOW-TOOLS.md$/)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
 })
