@@ -18,8 +18,9 @@
 .mapLabel{fill:var(--family);font:600 24px var(--font);text-anchor:middle;letter-spacing:.02em}
 .mapLevel{fill:var(--tone);font:600 19px var(--mono);text-anchor:middle;paint-order:stroke;stroke:var(--band);stroke-width:7px;pointer-events:none}
 .mapScale{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:4px 12px;margin-top:4px;font:500 .75rem var(--mono);color:var(--muted)}
-.mapScale b{font-weight:600;color:var(--tone)}
-.mapScale b+b::before{content:'→';color:var(--muted);margin-right:12px;font-weight:400}
+.mapScale button{min-height:32px;font-weight:600;color:var(--tone)}
+.mapScale button:is(:hover,[aria-pressed=true]){text-decoration:underline;text-underline-offset:4px}
+.mapScale button+button::before{content:'→';color:var(--muted);margin-right:12px;font-weight:400}
 .mapNode{cursor:pointer;outline:0;transition:opacity .25s}
 .mapNode circle{fill:var(--family);stroke:var(--band);stroke-width:2;transition:r .2s}
 .mapStem{fill:none;stroke:var(--family);stroke-width:2.5;stroke-linecap:round;opacity:.42}
@@ -70,7 +71,7 @@
  .mapLabel{font-size:28px}.mapLevel{font-size:24px}
  .overview .mapChip{width:36px}
  .mapScale{gap:4px 6px;font-size:.64rem}
- .mapScale b+b::before{margin-right:6px}
+ .mapScale button+button::before{margin-right:6px}
 }
 @media(max-width:560px){
  #components #results{grid-template-columns:1fr;gap:20px}

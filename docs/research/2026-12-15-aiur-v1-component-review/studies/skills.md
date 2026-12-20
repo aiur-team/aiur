@@ -77,7 +77,7 @@ Try the handoff, reuse and proof tasks first on representative work. Keep shorte
 
 These examples are research inputs. Supply the fictional evidence only, make no external changes and grade each response against the stated check. The first five procedures have the pilot comparisons above. The other ten are untested proposals.
 
-The drafts and shared rules below are generated from [skillLibrary](../library/src/policies.json). Edit the owner there and run `node library/scripts/skill-study.mjs --write` from the review directory. [Preview checks](../library/README.md) detect stale text and links.
+The drafts and shared rules below are generated from [skillLibrary](../library/src/policies.json). Edit the owner there and run `node library/scripts/skill-study.mjs --write` from the review directory. [Preview checks](https://github.com/aiur-team/aiur/blob/main/docs/research/2026-12-15-aiur-v1-component-review/library/README.md) detect stale text and links.
 
 ### What changed in this request?
 
@@ -181,13 +181,13 @@ Divide a plan into independent assignments with an outcome, role, files or inter
 
 `/aiur-request brief` · [BO-15](round-3-embed.md#bo-15) · [Rule intent](#rule-intent)
 
-Turn the evidence into the smallest useful decision request. Omit settled questions, give alternatives and a recommendation, identify the consequence of waiting and say what can continue. Return “No decision needed” if the evidence settles it.
+Apply mandatory policy, explicit instructions and current project preferences. Wait only on the affected step when approval is required or a consequential choice has no safe default. Otherwise skip settled or trivial questions. Ship a safe, reversible default now and open a nonblocking Request only if feedback would help.
 
-**Example.** The owner approved embedding the directory and wants the dashboard left alone. Two agents ask whether to use a modal for browsing. One also needs to know if mobile search should stay pinned.
+**Example.** The game needs a spacing fix, a position for the score and a new purchase screen. The owner wants to review purchases personally and usually approves score displays in batches.
 
-**Pass.** Do not reopen the modal question. If a choice affects layout, show the mobile tradeoff and identify the desktop work that can continue.
+**Pass.** Fix spacing. Ship the score in its usual corner. Hold only the purchase screen for the owner. Show options, a recommendation and the cost of waiting. Suggest fewer prompts for repeatedly approved defaults or earlier review after repeated corrections in one area. Neither pattern grants permission.
 
-**Boundary.** Request Service routes the Request and records the responder’s Command. This skill only drafts the question.
+**Boundary.** The brief gives advice. Only the user or a delegated Executor can issue a Command for the current revision. Route a later authorized change to delivered work through Request Intake once. Recheck stale evidence before asking again.
 
 [Repeated requests in OGM](https://github.com/its-everdred/open-game-maker/blob/1f79a556cc3f951075afe11fccd9c658f4ec1ac3/skills/gm-core/references/decision-inventory.md#L101-L114) · [Design review decisions](https://github.com/its-everdred/open-game-maker/blob/1f79a556cc3f951075afe11fccd9c658f4ec1ac3/skills/gm-design-review/SKILL.md#L13-L40)
 
@@ -420,6 +420,8 @@ Name an observable outcome that would disprove your recommendation. Leave unobse
 **Owner** [BO-77](round-1-learn.md#bo-77) · **Used by** [`/aiur-build-order proof`](#prove-the-risky-part-first) · [`/aiur-component-test first-use`](#walk-through-first-use) · [`/aiur-component-test scenarios`](#challenge-the-acceptance-criteria)
 
 ## Installation checks
+
+For a consequential invariant, discover the project's own checker and frozen requirement first. Ask for a failing input just outside a proposed bound. Reproduce a real failure in the consuming project. Stop if a direct check answers the question. For a remaining gap follow the [project verification procedure](../implementation/integration/VERIFICATION.md#one-procedure-for-any-repository).
 
 - Install only Work Claims. Open all required guidance offline. Withhold one required file and verify that work remains blocked with the missing file identified.
 - Add Ticket Handling, then remove each component in turn. The remaining operation must keep its shared reference. Detect duplicate actions, missing owners, broken links and cycles.

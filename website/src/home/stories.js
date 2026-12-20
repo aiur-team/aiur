@@ -41,14 +41,14 @@ const first3=[
     message:message('Tester','Designer','I added a flyby where the runway should stay dark.')
    }),
    step(5,'request','The creator picks amber','The creator responds with a Command approving the amber mockup. The prototype can start.'),
-   step(5,'artifact-bridge','Claude builds a prototype','Claude uses the approved artwork in a playable scene. The creator can turn the jet midflight.',{model:'claude'}),
+   step(5,'artifact-bridge','Claude builds a prototype','The bridge retrieves the exact approved artwork. Claude uses it in a playable scene. The creator can turn the jet midflight.',{model:'claude'}),
    step(5,'request','Approve the playable version','The designer opens a second Request. The creator flies both routes and approves this version with a Command.'),
    step(5,'group-workflow','Hand over the source','The workflow checks the prototype export against the approved version before releasing implementation.',{
     message:message('Designer','Developer','Use the amber edges and the fade from the approved flight.')
    }),
    step(5,'group-runner','Gemini adds the lights','Gemini connects the prototype’s lights to the game’s approach signal and opens a pull request.',{model:'gemini'}),
    step(6,'group-testing','Fly both routes','The test jet lines up and the lights turn on. The same jet crosses sideways and the runway stays dark.'),
-   step(6,'run-snapshots','Save the view from the cockpit','The tester records both flights and attaches the clips to the exact build under review.'),
+   step(6,'run-snapshots','Check the view from the cockpit','The tester checks both saved flight results against the exact build under review.'),
    step(7,'review-policy','Check the turn away','An independent reviewer compares the game with the approved prototype as the jet leaves the runway.'),
    step(7,'message-delivery','The last light lingers','The reviewer pauses the replay on a stray light and sends that frame to the developer.',{
     rework:true,message:message('Reviewer','Developer','One light stays on after the turn. Check the last row.')

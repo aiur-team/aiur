@@ -2,6 +2,8 @@
 
 Oversee a fleet of coding agents that coordinate via events.
 
+[V1 implementation plan and agent handoff](https://github.com/aiur-team/aiur/blob/v1/V1.md) covers proposed work on the independent `v1` branch. The installation instructions below are for the released CLI.
+
 ## Install
 
 ```bash
@@ -22,7 +24,7 @@ token, and the `agent:*` lifecycle labels. Re-running resumes from your saved
 answers. When setup finishes, label the issues you want worked `agent:todo` and
 run `aiur`.
 
-To have a coding agent operate the run as its Executor, run
+The 0.0.8 release lacks the skill installer. On builds that include it, run
 `aiur skills install` to link the bundled skills for Claude and Codex. Load
 `aiur-init` for setup. When you ask the agent to "run aiur," it should load
 `aiur-run` at the start of each operating session.

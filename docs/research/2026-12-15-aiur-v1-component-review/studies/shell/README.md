@@ -1,6 +1,8 @@
 # When should Aiur use a shell?
 
-**16 December 2026 · Recommendation.** Let a developer or a skill call the existing command directly for a single local operation. Keep proven Unix adapters. Use TypeScript where several clients need the same decision or structured response. Reach for Rust where the owner needs native control of processes, files or resources.
+**17 December update.** [Bash is a V1 implementation language](selection.md). The new review covers all 78 proposals and supersedes the original language restriction below.
+
+**16 December 2026 · Original recommendation.** Let a developer or a skill call the existing command directly for a single local operation. Keep proven Unix adapters. Use TypeScript where several clients need the same decision or structured response. Reach for Rust where the owner needs native control of processes, files or resources.
 
 The first opportunity to remove work is [BO-26 Workspace Manager](../round-1-run.md#bo-26). On the supervised path, a detached Git worktree and a revision check can replace the proposed checkout implementation. A second opportunity is [BO-65 Session Launcher](../../area-04.md#bo-65) for an operator who already has a terminal multiplexer.
 
@@ -45,7 +47,7 @@ The [Node launcher](https://github.com/aiur-team/aiur/blob/357f7724c1eb47319ac59
 
 Counting these fragments as Bash alongside the explicitly declared files would raise Aiur's share from 1.35% to 2.09%. The same inference has not been applied to other projects. Trace the actual caller before choosing a language. The existing launcher also owns [locks and liveness](https://github.com/aiur-team/aiur/blob/357f7724c1eb47319ac595c15ae6373b71350ed7/packaging/npm/aiur-cli/libexec/engine/run.sh#L69-L99) and a [control watchdog](https://github.com/aiur-team/aiur/blob/357f7724c1eb47319ac595c15ae6373b71350ed7/packaging/npm/aiur-cli/libexec/engine/control.sh#L229-L266). These responsibilities make it hard to replace and test.
 
-The [project rule](https://github.com/aiur-team/aiur/blob/357f7724c1eb47319ac595c15ae6373b71350ed7/CONTRIBUTING.md#L36-L44) keeps new features in Rust or TypeScript. This study recommends native command recipes, skill instructions and retention of useful adapters under that rule. A separately installed Bash product would require a new language decision. No such change is proposed.
+The [project rule](https://github.com/aiur-team/aiur/blob/357f7724c1eb47319ac595c15ae6373b71350ed7/CONTRIBUTING.md#L36-L44) keeps new features in Rust or TypeScript. This study recommends native command recipes, skill instructions and retention of useful adapters under that rule. The [updated V1 decision](https://github.com/aiur-team/aiur/blob/main/docs/research/product-decisions.md#allow-bash-components-in-v1) now permits standalone Bash commands.
 
 ## Component decisions
 

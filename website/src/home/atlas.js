@@ -16,7 +16,8 @@ export function atlas({data,glyph,esc,open,find,search}){
  const byId=new Map(rows.map(c=>[c.id,c])),count=id=>rows.filter(c=>c.category===id).length;
  const pairs=Object.entries(needs).flatMap(([from,list])=>list.map(to=>[from,to])).filter(p=>p.every(id=>byId.has(id)));
  const neededBy=id=>pairs.filter(p=>p[1]===id).map(p=>p[0]),builtAfter=id=>(needs[id]||[]).filter(x=>byId.has(x));
- const asked=new URLSearchParams(location.search).get('category');
+ const params=new URLSearchParams(location.search),asked=params.get('category');
+ let level=/^[1-5]$/.test(params.get('level'))?Number(params.get('level')):0;
  let family=groups.has(asked)?asked:null,pinned=null,shown=null,pool=rows;
 
  // A category takes a share of the circle equal to its share of the catalog.
@@ -45,7 +46,7 @@ export function atlas({data,glyph,esc,open,find,search}){
    return `<a class="mapNode" href="#component/${c.id}" data-id="${c.id}" data-family="${c.category}" tabindex="-1" transform="translate(${n(p.x)} ${n(p.y)})" aria-label="${esc(c.name)}. ${esc(groups.get(c.category).title)}. Determinism ${c.level} of 5.">
    <path class="mapStem" transform="rotate(${n(p.turn)})" d="M-8 0H${-n(p.stem)}"/><circle r="7"/></a>`;
   }).join('')}</g></svg>
-  <div id="mapTip" hidden></div><p class="mapScale" aria-label="Determinism scale">${levels.map(([name],i)=>`<b data-band="${i}">${i+1} ${name}</b>`).join('')}</p>`;
+  <div id="mapTip" hidden></div><p class="mapScale" role="group" aria-label="Filter by determinism">${levels.map(([name],i)=>`<button type="button" data-filter-level="${i+1}" data-band="${i}" title="${levels[i][1]}">${i+1} ${name}</button>`).join('')}</p>`;
  const tip=$('#mapTip'),svg=$('#mapSvg'),nodes=new Map([...svg.querySelectorAll('.mapNode')].map(e=>[e.dataset.id,e]));
  legend.innerHTML=`<button type="button" class="family" data-legend="" aria-pressed="false">All <b>${rows.length}</b></button>`+
   categories.map(g=>`<button type="button" class="family" data-family="${g.id}" data-legend="${g.id}" aria-pressed="false">${glyph(g.art,16)}${esc(g.title)} <b>${count(g.id)}</b></button>`).join('');
@@ -54,8 +55,9 @@ export function atlas({data,glyph,esc,open,find,search}){
  function fill(){
   pinned=shown=null;
   const q=search.value.trim();
-  list.classList.toggle('overview',!family&&!q);
-  pool=(q?find(q):rows).filter(c=>!family||c.category===family);
+  list.classList.toggle('overview',!family&&!q&&!level);
+  pool=(q?find(q):rows).filter(c=>(!family||c.category===family)&&(!level||c.level===level));
+  for(const b of stage.querySelectorAll('[data-filter-level]'))b.setAttribute('aria-pressed',String(+b.dataset.filterLevel===level));
   for(const b of legend.children)b.setAttribute('aria-pressed',String(b.dataset.legend===(family||'')));
   $('#tally').textContent=pool.length+(pool.length===1?' component':' components');
   list.innerHTML=categories.map(g=>{
@@ -98,6 +100,7 @@ export function atlas({data,glyph,esc,open,find,search}){
  function choose(id){
   family=id||null;pinned=shown=null;
   const url=new URL(location.href);
+  if(level)url.searchParams.set('level',level);else url.searchParams.delete('level');
   if(family)url.searchParams.set('category',family);else url.searchParams.delete('category');
   history.replaceState(history.state,'',url);
   fill();
@@ -131,11 +134,19 @@ export function atlas({data,glyph,esc,open,find,search}){
  };
  // Closing the component dialog clears the selection and its lines.
  $('#finder').addEventListener('close',()=>{pinned=null;show(null)});
- legend.onclick=e=>{const b=e.target.closest('[data-legend]');if(b)choose(b.dataset.legend===family?null:b.dataset.legend)};
+ $('.mapScale').onclick=e=>{
+  const b=e.target.closest('[data-filter-level]');
+  if(b){level=level===+b.dataset.filterLevel?0:+b.dataset.filterLevel;choose(family)}
+ };
+ legend.onclick=e=>{
+  const b=e.target.closest('[data-legend]');if(!b)return;
+  if(!b.dataset.legend)level=0;
+  choose(b.dataset.legend===family?null:b.dataset.legend);
+ };
  list.onclick=e=>{
   const entry=e.target.closest('[data-entry]');
   if(entry)open(entry.dataset.entry);
-  if(e.target.closest('[data-reset]')){search.value='';choose(null);search.focus()}
+  if(e.target.closest('[data-reset]')){search.value='';level=0;choose(null);search.focus()}
  };
  list.onpointerover=e=>{if(e.pointerType==='mouse')show(e.target.closest('[data-entry]')?.dataset.entry||null)};
  list.onpointerleave=()=>show(null);

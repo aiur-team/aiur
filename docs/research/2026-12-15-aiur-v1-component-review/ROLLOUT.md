@@ -2,6 +2,8 @@
 
 [Build order](README.md#build-order) · [Research first](studies/README.md) · [Trial design](FACTORIES.md)
 
+**Historical rollout options.** Use the [current pilot](implementation/launch/PILOT.md) for priority and staffing. Work on one component at a time. The parallel examples below identify independent tests only.
+
 Six milestones answer when a user could first benefit. Seven waves describe the longest dependency chain across all 78 proposals. The first pilot needs only a supervised runner. The ordering allows one team to use a verified piece while another investigates later interfaces. No worker, quota reservation or migration is scheduled.
 
 ## 1. First handoff
@@ -10,9 +12,9 @@ Recover one delegated run without chasing it in chat.
 
 **Pilot**  [BO-01](area-04.md#bo-01)
 
-Run one supervised V1 task in a clean workspace. Close the initiating session and recover the same result. Use that runner on the next V1 component immediately.
+Run one supervised V1 task in a clean workspace. Close the initiating session and recover the same result. Require independent recovery and separate authorization before using it for another task.
 
-**Parallel work**  Start the runner, the claim race and the message delivery probes separately. Capture the direct baseline and check ownership on the first change. Validate the existing Khala packages before considering a rewrite.
+**Focus**  Keep the direct comparison within Runner. Then take Request and Message Delivery in turn. Check ownership before every change. Validate the existing Khala packages before considering a rewrite.
 
 **Proof**  [BO-03](area-03.md#bo-03), [BO-50](area-02.md#bo-50)
 
@@ -116,11 +118,11 @@ Demonstrate a standalone install, a composed factory and a themed OGM consumer. 
 
 ### Scope and dispatch
 
-Review component notes, freeze the approved revision, then resolve overlapping writers and interfaces. Each handoff needs its ticket ID, pinned contract, allowed files, fixtures, acceptance command, direct baseline, stop conditions and rollback. Use fresh Rust and TypeScript workspaces. No V0 compatibility layer.
+Review component notes, freeze the approved revision, then resolve overlapping writers and interfaces. Each handoff needs its ticket ID, pinned contract, allowed files, fixtures, acceptance command, direct baseline, stop conditions and rollback. Choose [Bash, Rust or TypeScript](studies/shell/selection.md) per operation. No V0 compatibility layer.
 
-### First parallel batch
+### First assignment
 
-Start the supervised runner, competing claims, route probes and baseline capture independently. Use extra verified capacity for isolation, workspace and host probes. Give each writer a separate worktree. One integrator owns shared schemas and lockfiles. Release a dependent task as soon as its inputs pass.
+Only Agent Runner #9061 is first in the [proposed order](../../../V1.md). Leave the other components parked. Preserve separate ownership of shared schemas and lockfiles. A passing input establishes eligibility for review only.
 
 ### One agent, optional
 

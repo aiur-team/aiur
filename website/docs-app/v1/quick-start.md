@@ -10,6 +10,8 @@ Suppose a test fails only after an agent reconnects. Ask an agent to reproduce t
 2. Look at [Work Claims](/components/work-claims) if two machines can publish the same result. A single local attempt has no reason to coordinate with a fleet.
 3. Use [PR Evidence Check](/components/pr-evidence-check) to see which checks belong to the exact change. A successful exit alone cannot show that the reported failure is fixed.
 
+If you already have a worker, check [how Khala reaches that session](/v1/providers#claude-and-khala) before launching another. For a client that needs a local Claude Code endpoint, use the existing [Claude App Server](/v1/aiur-claude) independently.
+
 ## Choose an entry point
 
 | Goal | First guide | Check before adding anything else |
@@ -22,10 +24,12 @@ Suppose a test fails only after an agent reconnects. Ask an agent to reproduce t
 
 ## Try a working path
 
+For a read-only tour from the [V1 checkout](/v1/roadmap#start-the-pilot), run `node docs/v1.mts reuse BO-48`. Follow the [dashboard example](/v1/roadmap#reuse-without-rebuilding) to see what you can carry forward from V0.
+
 With Aiur already running, inspect its current status using the [V0 CLI](/reference/cli-operations).
 
 ```sh
-aiur status --json
+aiur status
 ```
 
 For a standalone example without a running factory, try the [GitHub reader from a checkout](/v1/architecture#try-a-current-operation). Each component page distinguishes released features, source-only examples and proposed behavior.

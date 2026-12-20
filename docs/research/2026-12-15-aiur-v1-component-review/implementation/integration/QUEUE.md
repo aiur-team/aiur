@@ -4,7 +4,7 @@
 
 ## What the agent tells the user
 
-At setup, or when repeated updates are delaying ready work, check the actual target. [Setup](../../../../../.claude/skills/aiur-init/SKILL.md) and [Executor guidance](../../../../../.claude/skills/aiur-run/references/review-and-merge.md#choose-the-landing-path) carry the recommendation. The existing skills cover it without a new installer or service.
+At setup, or when repeated updates are delaying ready work, check the actual target. [Setup](https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/.claude/skills/aiur-init/SKILL.md) and [Executor guidance](https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/.claude/skills/aiur-run/references/review-and-merge.md#choose-the-landing-path) carry the recommendation. The existing skills cover it without a new installer or service.
 
 | Observation | Response |
 | --- | --- |
@@ -13,7 +13,7 @@ At setup, or when repeated updates are delaying ready work, check the actual tar
 | Unavailable or unknown | Explain the limitation and preserve the existing protected path. Do not assume a plan change, organization transfer or an alternate writer. |
 | Different target branches or repositories | Run independent queues within shared capacity. Sequence dependent releases using verified commits. No cross-target atomic merge is implied. |
 
-[Eligibility][eligibility] depends on ownership and plan. Actions needs [`merge_group`][setup] and external CI needs the temporary queue refs. A PR-only workflow can leave a queue waiting indefinitely. Use the [existing enqueue client](../../../../../src/lib/aiur/pr_merge/queue.ex) for its reviewed-head and entry identity checks. Enqueue alone proves no merge.
+[Eligibility][eligibility] depends on ownership and plan. Actions needs [`merge_group`][setup] and external CI needs the temporary queue refs. A PR-only workflow can leave a queue waiting indefinitely. Use the [existing enqueue client](https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/src/lib/aiur/pr_merge/queue.ex) for its reviewed-head and entry identity checks. Enqueue alone proves no merge.
 
 ## What GitHub already combines
 
@@ -22,7 +22,7 @@ For three eligible heads A, B and C targeting the same branch, GitHub can test *
 [Build concurrency][knobs] bounds dispatched groups. Landing limits decide how many validated entries merge together and how long to wait for a minimum. Raising the minimum does **not** collapse the builds. Preserve the repository's policy on whether every prefix must pass. A combined success can hide an intermediate failure. Do not change that policy to win a comparison.
 
 - On December 16 at 17:13 UTC [Aiur's effective main rules][rules] allowed five simultaneous builds, one to five entries per landing, zero minimum wait and HEADGREEN. This mutable observation describes allowed concurrency, not how many complete builds the runners can sustain.
-- In [Aiur's October sample](../../../merge-policy/dynamic-queue.md#evidence-and-reproducible-queries) all three post-change landings matched builds started before the change. Both newer builds were incomplete at cutoff. The apparent increase in PRs per hour supplies no evidence of a faster setting.
+- In [Aiur's October sample](https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/docs/research/merge-policy/dynamic-queue.md#evidence-and-reproducible-queries) all three post-change landings matched builds started before the change. Both newer builds were incomplete at cutoff. The apparent increase in PRs per hour supplies no evidence of a faster setting.
 - [Open Game Maker](OGM-THROUGHPUT.md#2-validate-once-at-the-right-time) has a protected batch path in source. Its observed non-strict rules were incompatible with that path. Results from an ineligible repository cannot establish a win against GitHub's queue.
 - [Bors-NG][bors] accumulated waiting changes while the previous batch ran and bisected on failure. Its [maintainers recommend GitHub][retired]. Borrow the experiment, leaving direct branch updates out. A test-only combined build that still requires every native check adds work unless it avoids more expensive failures downstream.
 
@@ -30,11 +30,11 @@ For three eligible heads A, B and C targeting the same branch, GitHub can test *
 
 Use the [Analytics and Optimize handoff](OPTIMIZE.md) for recurring delays. The [October recount](OPTIMIZE.md#when-optimize-must-stay-quiet) shows why the agent must check timestamps and exposure before opening a Request.
 
-The [V0 incident log](../../../2026-12-03-aiur-retrospective/04-merge-queue-and-ci.md#L11-L45) records three distinct failures. Eleven concurrent rebases flooded runners. Manual dequeues cancelled 15 group runs. A queue head waited about four hours with no group runs. Starting more jobs in all three cases would risk repeating the first two failures.
+The [V0 incident log](https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/docs/research/2026-12-03-aiur-retrospective/04-merge-queue-and-ci.md#L11-L45) records three distinct failures. Eleven concurrent rebases flooded runners. Manual dequeues cancelled 15 group runs. A queue head waited about four hours with no group runs. Starting more jobs in all three cases would risk repeating the first two failures.
 
 ### First experiment · Explain the wait
 
-Reuse the [V0 observation fields](../../../../../src/lib/aiur/landing_watch/merge_queue_head.ex#L31-L94) and [test cases](../../../../../src/test/aiur/landing_watch/merge_queue_head_test.exs#L55-L108). Read the existing shared GitHub snapshot and check results once per refresh. Dashboard readers, agents and other machines consume the same evidence. Keep this in the queue observer. No second queue, per-view poller or extra ticket state.
+Reuse the [V0 observation fields](https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/src/lib/aiur/landing_watch/merge_queue_head.ex#L31-L94) and [test cases](https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/src/test/aiur/landing_watch/merge_queue_head_test.exs#L55-L108). Read the existing shared GitHub snapshot and check results once per refresh. Dashboard readers, agents and other machines consume the same evidence. Keep this in the queue observer. No second queue, per-view poller or extra ticket state.
 
 | Evidence on the current target | Advice or test expectation |
 | --- | --- |
@@ -54,7 +54,7 @@ Start by recording predictions without delaying submission. Compare them with ev
 
 ## Offline comparison
 
-Run `node queue-comparison.mts` here with Node 24. [The model](queue-comparison.mts) uses the spacing of 21 additions in the [saved timelines](../../../merge-policy/evidence.json) from 12:34 to 17:14 UTC on October 11. The timeline selection was incomplete. Reentries are distinct hypothetical arrivals. Assume every input is compatible, reviews are complete and no candidate fails or moves. Start empty and drain all events. No GitHub writes, CI launches or paid trials.
+Run `node queue-comparison.mts` here with Node 24. [The model](queue-comparison.mts) uses the spacing of 21 additions in the [saved timelines](https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/docs/research/merge-policy/evidence.json) from 12:34 to 17:14 UTC on October 11. The timeline selection was incomplete. Reentries are distinct hypothetical arrivals. Assume every input is compatible, reviews are complete and no candidate fails or moves. Start empty and drain all events. No GitHub writes, CI launches or paid trials.
 
 Each slot can run one **whole** build. The native baseline requests a cumulative build per arrival. The alternative tests one ordered candidate for up to four waiting heads when a slot frees. A third variant waits up to two minutes from the oldest arrival for four heads. Later groups include preceding work and wait for earlier results. These assumptions favor combination. A repository requiring separate prefix results cannot substitute one build.
 

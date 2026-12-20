@@ -106,7 +106,7 @@
     "confidence": "High",
     "works": "An npm launcher selects platform packages. The V0 Commands CLI supports JSON, readable output and separate error exits. Its implementation still imports the dashboard decision provider.",
     "usage": "On a configured source build with a running daemon, inspect V0 decisions with `aiur commands --filter open --json`. For a saved graph alone, use the renderer package directly.",
-    "gap": "The CLI cannot compose help and handlers from installed operations. Launcher branches and service dependencies remain. The stable npm release predates parts of this checkout.",
+    "gap": "The CLI cannot compose help and handlers from installed operations. Launcher branches and service dependencies remain. The stable npm release predates parts of the V0 checkout.",
     "reuse": "Keep the launcher distribution pattern and command fixtures. Bind the qualified command and typed client directly to the same operation.",
     "estimate": "Implement selection, help, stable JSON, diagnostics and alias checks for two contributions. This assumes no migration of every V0 command. Recreating the full launcher would add host and lifecycle responsibilities.",
     "risk": "An optional package may change an existing alias or script output. A backward compatibility requirement would enlarge the scope.",

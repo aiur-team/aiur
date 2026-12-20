@@ -4,6 +4,8 @@ title: Skills
 
 # Skills
 
+These are the skills in V0 on `main`. For proposed V1 actions, start at the [component directory](/components/) or the [V1 skill hierarchy](/v1/architecture#sharing-skills). The stable 0.0.8 launcher lacks the installer. In a configured V0 checkout use `scripts/aiurdev skills install` to install from source.
+
 The `aiur-run` Executor announces fallback to `~/.aiur/config` when no local config exists. It can launch a new GitHub repository without per-repository `init`: startup ensures workflow/marker and complexity labels, while models are selected by configuration. It does not seed model/effort labels.
 
 Shared credentials can live in `~/.aiur/.env` outside Git. Local settings, permission requirements, pauses and human decisions retain precedence.
@@ -29,11 +31,11 @@ Muse loads workspace skills and rules only when `agent.backend_configs.muse.trus
 
 | Skill | Loaded when | Covers |
 | --- | --- | --- |
-| [aiur-agent](../../.claude/skills/aiur-agent/SKILL.md) | Every ticket turn, via the shared per-turn prompt pointer | The `agent:*` label lifecycle, the brainstorm→plan→work→review flow, the Agent Workpad, milestone alerts, complexity routing, the dev loop, and [Message Bus](/concepts/message-bus) events, subscriptions, blockers, attentions, and consuming async message reads. For build-slot occupancy, agents use `aiur status` rather than raw files in `~/.aiur/build-gate/`. |
+| [aiur-agent](https://github.com/aiur-team/aiur/blob/main/.claude/skills/aiur-agent/SKILL.md) | Every ticket turn, via the shared per-turn prompt pointer | The `agent:*` label lifecycle, the brainstorm→plan→work→review flow, the Agent Workpad, milestone alerts, complexity routing, the dev loop, and [Message Bus](/concepts/message-bus) events, subscriptions, blockers, attentions, and consuming async message reads. For build-slot occupancy, agents use `aiur status` rather than raw files in `~/.aiur/build-gate/`. |
 | [aiur-command](https://github.com/aiur-team/aiur/blob/main/.claude/skills/aiur-command/SKILL.md) | Before raising, answering, relaying, or waiting on a Command | When to ask, blocking versus non-blocking, options with media, answers, re-raise, moot and delivery. Workers and Executors can use it. |
-| [aiur-debug](../../.claude/skills/aiur-debug/SKILL.md) | Run, daemon, agent, or workspace failure | Correlated evidence and safe recovery order. |
-| [aiur-experiment](../../.claude/skills/aiur-experiment/SKILL.md) | Experiment analysis ticket or local analyst brief | Blind pre-registration, engine statistics, complete confounder ledger, and validated CLI report submission. Analysis tickets produce no PR and finish after verified submission. |
-| [design-import](../../.claude/skills/design-import/SKILL.md) | Large frontend design import | Disk-first import without overflowing agent context. |
+| [aiur-debug](https://github.com/aiur-team/aiur/blob/main/.claude/skills/aiur-debug/SKILL.md) | Run, daemon, agent, or workspace failure | Correlated evidence and safe recovery order. |
+| [aiur-experiment](https://github.com/aiur-team/aiur/blob/main/.claude/skills/aiur-experiment/SKILL.md) | Experiment analysis ticket or local analyst brief | Blind pre-registration, engine statistics, complete confounder ledger, and validated CLI report submission. Analysis tickets produce no PR and finish after verified submission. |
+| [design-import](https://github.com/aiur-team/aiur/blob/main/.claude/skills/design-import/SKILL.md) | Large frontend design import | Disk-first import without overflowing agent context. |
 
 Executor skills are deliberately excluded from this set: an issue worker has no reason to run Aiur itself.
 
@@ -273,13 +275,12 @@ The hourly dashboard visual check can discover the control URL and credentials f
 | --- | --- | --- |
 | [aiur-about](https://aiur.team/skills/aiur-about/SKILL.md) | Understand or evaluate Aiur | Operating model, features, interfaces and skill selection. |
 | [aiur-init](https://aiur.team/skills/aiur-init/SKILL.md) | First-time setup | Installation, the setup wizard and repository readiness. |
-| [aiur-build](../../.claude/skills/aiur-build/SKILL.md) | Plan a large feature | Aiur's layer on the shared `build-order` skill: planning-pack formats, the continuous-build collection as one epic holding product features over lanes, approval freeze, GitHub promotion, and Executor handoff. |
-| [aiur-run](../../.claude/skills/aiur-run/SKILL.md) | Operate a run | Ticket-ledger review on every audit, Executor sweep findings, per-ticket deep dives through `research-spike`, per-feature progress at `/?view=list&list=features`, accepted boundary through review and merge. |
-| [aiur-monitor](../../.claude/skills/aiur-monitor/SKILL.md) | Inspect a live run | Status board and alert feed. |
-| [aiur-meta](../../.claude/skills/aiur-meta/SKILL.md) | Hourly audit | Executor sweep findings, five dashboard surfaces and per-feature progress at `/?view=list&list=features`, feature-work share, bottleneck, and durable findings. |
-| [aiur-handoff](../../.claude/skills/aiur-handoff/SKILL.md) | Executor handoff | Boot document for the next Executor. |
-| [aiur-diagram](../../.claude/skills/aiur-diagram/SKILL.md) | Draw a component or docs diagram | Architecture and sequence diagrams rendered with the pinned archify tool into `public/diagrams/<component-id>/`. |
-| [release](../../.claude/skills/release/SKILL.md) | Release | Version, tag, and GitHub release. |
+| [aiur-build](https://github.com/aiur-team/aiur/blob/main/.claude/skills/aiur-build/SKILL.md) | Plan a large feature | Aiur's layer on the shared `build-order` skill: planning-pack formats, the continuous-build collection as one epic holding product features over lanes, approval freeze, GitHub promotion, and Executor handoff. |
+| [aiur-run](https://github.com/aiur-team/aiur/blob/main/.claude/skills/aiur-run/SKILL.md) | Operate a run | Ticket-ledger review on every audit, Executor sweep findings, per-ticket deep dives through `research-spike`, per-feature progress at `/?view=list&list=features`, accepted boundary through review and merge. |
+| [aiur-monitor](https://github.com/aiur-team/aiur/blob/main/.claude/skills/aiur-monitor/SKILL.md) | Inspect a live run | Status board and alert feed. |
+| [aiur-meta](https://github.com/aiur-team/aiur/blob/main/.claude/skills/aiur-meta/SKILL.md) | Hourly audit | Executor sweep findings, five dashboard surfaces and per-feature progress at `/?view=list&list=features`, feature-work share, bottleneck, and durable findings. |
+| [aiur-handoff](https://github.com/aiur-team/aiur/blob/main/.claude/skills/aiur-handoff/SKILL.md) | Executor handoff | Boot document for the next Executor. |
+| [release](https://github.com/aiur-team/aiur/blob/main/.claude/skills/release/SKILL.md) | Release | Version, tag, and GitHub release. |
 
 Build-order publication runs the product `aiur` command from `PATH`. Set
 `AIUR_FEATURE_CLI` to an executable `aiur` or `aiurdev` path when it is not
@@ -299,16 +300,15 @@ missing an install, not a section of these pages.
 
 | Skill | Covers |
 | --- | --- |
-| [commit](../../.codex/skills/commit/SKILL.md) | Scope-aware commit creation. |
-| [push](../../.codex/skills/push/SKILL.md) | Push and PR creation or update. |
-| [pull](../../.codex/skills/pull/SKILL.md) | Merge-based integration from `origin/main`. |
-| [land](../../.claude/skills/land/SKILL.md) | Conflict, CI, review, and squash-merge handling. |
-| [debug](../../.codex/skills/debug/SKILL.md) | Log-tracing recovery. |
-| [linear](../../.codex/skills/linear/SKILL.md) | Raw Linear GraphQL operations. |
+| [commit](https://github.com/aiur-team/aiur/blob/main/.codex/skills/commit/SKILL.md) | Scope-aware commit creation. |
+| [push](https://github.com/aiur-team/aiur/blob/main/.codex/skills/push/SKILL.md) | Push and PR creation or update. |
+| [pull](https://github.com/aiur-team/aiur/blob/main/.codex/skills/pull/SKILL.md) | Merge-based integration from `origin/main`. |
+| [land](https://github.com/aiur-team/aiur/blob/main/.claude/skills/land/SKILL.md) | Conflict, CI, review, and squash-merge handling. |
+| [linear](https://github.com/aiur-team/aiur/blob/main/.codex/skills/linear/SKILL.md) | Raw Linear GraphQL operations. |
 
 ## Compound Engineering
 
-Aiur vendors the complete Compound Engineering **3.19.0** skill tree under [`.claude/skills/`](../../.claude/skills/), so every dispatched workspace receives the same pinned set.
+Aiur vendors the complete Compound Engineering **3.19.0** skill tree under [`.claude/skills/`](https://github.com/aiur-team/aiur/tree/main/.claude/skills/), so every dispatched workspace receives the same pinned set.
 
 | Skill | Purpose |
 | --- | --- |
@@ -323,9 +323,9 @@ The complexity router invokes those skills directly, and they conditionally invo
 
 | Pin record | Location |
 | --- | --- |
-| Version | [`compound-engineering.version`](../../.claude/skills/compound-engineering.version) |
-| Managed skill names | [`compound-engineering.skills`](../../.claude/skills/compound-engineering.skills) |
-| Upstream MIT license | [`compound-engineering.LICENSE`](../../.claude/skills/compound-engineering.LICENSE) |
+| Version | [`compound-engineering.version`](https://github.com/aiur-team/aiur/blob/main/.claude/skills/compound-engineering.version) |
+| Managed skill names | [`compound-engineering.skills`](https://github.com/aiur-team/aiur/blob/main/.claude/skills/compound-engineering.skills) |
+| Upstream MIT license | [`compound-engineering.LICENSE`](https://github.com/aiur-team/aiur/blob/main/.claude/skills/compound-engineering.LICENSE) |
 
 To update the vendored copy, clone the exact upstream release tag and run the guarded refresh script:
 
@@ -340,7 +340,7 @@ Choose the release ref whose `.claude-plugin/plugin.json` reports `X.Y.Z`; the r
 
 Review the upstream release notes and the resulting skill diff, then run the AgentSkills tests before committing. The script replaces only previously managed CE skill paths, refreshes the license, version, and manifest files, and recreates the Claude-to-Codex links.
 
-The complexity routing rules that pick which CE skill to run live in [complexity-routing.md](../../.claude/skills/aiur-agent/complexity-routing.md).
+The complexity routing rules that pick which CE skill to run live in [complexity-routing.md](https://github.com/aiur-team/aiur/blob/main/.claude/skills/aiur-agent/complexity-routing.md).
 
 ## Daily newsletter snapshots
 

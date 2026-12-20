@@ -84,7 +84,8 @@ export function displayDirectory(data){
 function settleAnchor(){
  // A direct link can arrive before fonts and the generated sections above it have a height.
  // Keep shared trial links from earlier previews pointed at the selected demo.
- if(location.hash==='#workflows')history.replaceState(history.state,'','#example');
+ const query=new URLSearchParams(location.search);
+ if(location.hash==='#workflows'&&(query.has('try')||query.has('workflow')))history.replaceState(history.state,'','#example');
  const destination=location.hash;
  const anchor=document.getElementById(destination.slice(1));
  if(anchor){

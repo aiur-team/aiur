@@ -1,11 +1,15 @@
 import assert from 'node:assert/strict'
 import './skills.mts'
 import './learning/review.mts'
+import './steering/review.mts'
 import {gaps} from './learning/coverage.mts'
-import {features} from './acceptance.mts'
+import {features,feedback,hasFeedback,hostExamples,retentionChecks} from './acceptance.mts'
 import {join} from 'node:path'
 import {readFileSync, writeFileSync} from 'node:fs'
-import {groups,histories,cases,rows,byTicket,affected,historical,changed,peers,count,repo,evidence,dir} from './model.mts'
+import {groups,histories,cases,rows,byTicket,affected,historical,changed,peers,count,repo,evidence,dir,checkHistoricalSources} from './model.mts'
+
+// The publication checkout also has the original V0 evidence files.
+if(!process.argv.includes('--plan'))checkHistoricalSources()
 
 const save=(path:string,lines:string[])=>{
   const text=lines.join('\n').trim()+'\n'
@@ -55,7 +59,8 @@ for(const file of histories){
 const ogm=cases.filter(c=>c.file==='ogm')
 const ogmTickets=new Set(ogm.flatMap(c=>[c.direct,...c.indirect]))
 const extra=rows.filter(r=>!r.affected && gaps.has(r.id)).length
-const supplemented=rows.filter(r=>r.affected || gaps.has(r.id) || features.has(r.id)).length
+for (const id of [...feedback.keys(),...hostExamples.keys(),...retentionChecks.keys()]) assert(byTicket.has(id),id)
+const supplemented=rows.filter(r=>r.affected || gaps.has(r.id) || features.has(r.id) || hasFeedback(r.id) || hostExamples.has(r.id) || retentionChecks.has(r.id)).length
 // Check published anchors and issue links without prescribing paragraph order.
 const examples=readFileSync(join(dir,'learning/FEATURES.md'),'utf8').split(/^### /m)
 for (const [id,[anchor]] of features){
@@ -66,8 +71,9 @@ save('README.md',[
   '# Ticket and incident review','',
   '**16 December 2026** · [Implementation index](../README.md) · [Small change rule](../LEAN.md) · [Architecture](../decisions.md)','',
   'Start with the assigned issue. Use one test in its own scope and fake the missing peers. This review changes the acceptance criteria for coordinated work. It adds no services, tickets, dispatch gates, build prerequisites or runtime code. Native behavior that passes still wins.','',
+  '[Khala and Aiur](KHALA.md) · [Recorded listener and mapper comparison](khala-results.json) · [Reproduce](KHALA.md#reproduce-the-review)','',
   '## Decisions that change the first build','',
-  '1. [Direct delegation](../decisions.md#the-smallest-useful-run) remains independent of the tracker. In parallel start '+['V1-01-A','V1-03-A','V1-07-A','V1-09-A'].map(ticket).join(', ')+' with one shared test story. Distinguish ticket incarnation, current holder generation, separately authorized child attempts, durable starts and actual liveness. A reservation alone proves no start.',
+  '1. [Direct delegation](../decisions.md#the-smallest-useful-run) remains independent of the tracker. Follow the [current pilot order](../launch/PILOT.md). Before coordinated use, check '+['V1-01-A','V1-03-A','V1-07-A','V1-09-A'].map(ticket).join(', ')+' with one shared test story. Distinguish ticket incarnation, current holder generation, separately authorized child attempts, durable starts and actual liveness. A reservation alone proves no start.',
   '2. [Coordination](COORDINATION.md) keeps Open, Active and Done. Give Paused and Blocked separate visible filters and independent, simultaneous causes. '+ticket('V1-09-B')+' reconciles explicit controls. '+ticket('V1-07-B')+' refuses unsafe tracker edits. Unknown authority prevents new affected work. Reproduce the [offline counterexamples](REPLAY.md) before attempting the first coordinated run.',
   '3. [Viewer cost](BUDGET.md) has two independent tests. Navigation causes no upstream work, even indirectly. Background work stays within a shared quota through restart and failover. '+ticket('V1-02-C')+' covers budgets, '+ticket('V1-17-B')+' covers freshness and takeover, '+ticket('V1-77-C')+' compares live-poller simulations. [Synthetic controls](METER.md) test the measurement method only.',
   '4. [Interface map](INTERFACES.md) covers all 113 capabilities. '+ticket('V1-04-A')+' declares opt-in bindings. '+ticket('V1-45-A')+' checks composition. Cross-check the [96 archived uses and ten stories](USES.md). An entry in this map is never a requirement to ship an unused wrapper.',
@@ -77,6 +83,11 @@ save('README.md',[
   '8. [Review a factory change](OPTIMIZE.md#start-with-a-factory-request) once with `aiur-improve`. For measured delays Analytics supplies a frozen digest. The checkpoint and Optimize consult the same component skill. Compare a setting or a missing capability before asking the user. Run `node optimize-study.mts` to reproduce a case where no Request is warranted.','',
   '9. [Choose one skill branch](SKILLS.md) for the current request. Follow a link only when its question remains open. Run `node skills.mts` to check the hierarchy.', '',
   '10. [Revisit a decision](learning/README.md) when its evidence changes. The [second pass](learning/AUDIT.md) identifies which future regressions need a new example. Keep checks at the owning component.', '',
+  '11. [Ask without waiting](REQUEST.md) when a safe provisional result can ship. Only the affected decision can hold work. Reuse one correction after merge and tune preferences within a single project area.','',
+  '12. [Let the project guide judgment](STEERING.md). The [component review](steering/README.md) shows which operations can use advice and which remain fixed. Compare [two embedding hosts](EMBEDDED.md) before adding shared abstractions.','',
+  '13. [Retire old workspaces](RETENTION.md). Compare the [V0 report and sweep](RETENTION.md#report-versus-actual-selection) before building the [V1 settings](RETENTION.md#proposed-settings) and recovery tests.','',
+  '14. [Keep agents working while builds queue](HOST-CAPACITY.md). Check the [original requests and V0 broker](GATEWAYS.md). [Choose which build to slow](IMPACT.md) and test whether a light operation still fits. Check the real execution environment before advertising limits.','',
+  '15. [Choose a check](ASSURANCE.md) against an independent requirement and use a [bounded repair](LOOPS.md) only where feedback helps. [Replay the tool dependencies](../../../2026-12-17-reuse-options/probes/GRAPHS.md) before adopting a second loop or a new recovery store.','',
   '## Follow-up on decisions that can change','',
   'The [follow-up](learning/AUDIT.md) adds one example each to '+gaps.size+' parked issues. Of these, '+(gaps.size-extra)+' already had a supplement and '+extra+' received their first. Across both passes **'+(affected.length+extra)+'** of '+rows.length+' issues have additional acceptance criteria. No prerequisites changed.','',
   'The [future feature examples](learning/FEATURES.md#four-acceptance-examples) cover '+features.size+' existing issues. They test legitimate alternatives alongside real violations. Across all passes **'+supplemented+'** issues have supplements. The original launch scope stays fixed.','',
@@ -101,7 +112,8 @@ save('README.md',[
   'Six parallel reviews each covered thirteen components. The historical pass covered the eleven retrospective themes, follow-up investigations, committed integration studies and selected primary issues. The OGM cases point to the [pinned follow-up](OGM.md). Earlier spans point to the [audited revision]('+repo+'/tree/'+evidence+'/docs/research) or an explicit issue or PR. An indirect link names a contract under test. It grants no permission to implement the peer, add a dependency or expand a write set.','',
   'On 16 December 2026 a guarded description update linked the affected issues to their exact review sections. The [supplement receipt](publication.json) records the normalized SHA-256 over all 285 entries after a complete GitHub readback. Titles, six labels per issue, open state, zero assignments and 383 native dependencies matched the original snapshot. No work was activated.','',
   'Keep the original [filing receipt](../tracker.json) intact. The review and history JSON files own this dated assessment. Later operator changes in GitHub take precedence. Do not replay a checklist over newer work.','',
-  'From this directory on Node 24 run `node check.mts`, `node surfaces.mts` and `node uses.mts`. Add `--write` to those commands to regenerate the Markdown from its source. Run `node meter.mts` and `node replay.mts` for the synthetic cost controls and isolated Git experiment. The latter needs Git and child processes. `node ../tools/receipt.mts --live` reads the authorized GitHub tracker to detect drift.','',
+  'Use the [current V1 handoff](issue-links.json) for the active spec links. The [branch guide](../../../../../V1.md) distinguishes the clean planning checkout from the publication checkout. Use `node check.mts --plan` for the standalone checks. The full audit on `main` also opens the archived evidence behind the citations.','',
+  'From this directory on Node 24 run `node check.mts --plan`, `node surfaces.mts` and `node uses.mts`. Append `--write` to regenerate the Markdown from its source. Only the separate publication checkout runs `node check.mts` without `--plan`. Run `node meter.mts` and `node replay.mts` for the synthetic cost controls and isolated Git experiment. The latter needs Git and child processes. `node ../tools/receipt.mts --live` reads the authorized GitHub tracker to detect drift.','',
   'Still unresolved are the cost and permissions of real conditional storage, provider lookup after an ambiguous acceptance, the atomic boundary of external effects, full egress coverage, and acceptable observation age under measured load. Fail the affected guarantee closed until independently verified.'
 ])
 console.log(rows.length,'reviews,',changed.length,'changes,',cases.length,'cases,',peers,'indirect links,',affected.length,'initially affected,',supplemented,'including follow-ups')

@@ -26,7 +26,7 @@ Three consecutive runs reproduced every row on Node 24.22.3. The command fails o
 
 ## Implications for Aiur
 
-The [dispatcher](../../../../src/lib/aiur/orchestrator/dispatcher/launch.ex#L212-L219) launches an [issue-bound runner](../../../../src/lib/aiur/agent_runner.ex#L22-L41). Its [session resume logic](../../../../src/lib/aiur/agent_runner/session_resume.ex#L12-L38) looks up a local provider handle. The [event log](../../../../src/lib/aiur/agent_event_log.ex#L1-L40) records diagnostics. Neither a resumable conversation nor an exit event establishes that the requested artifact survived and passed acceptance.
+The [dispatcher](https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/src/lib/aiur/orchestrator/dispatcher/launch.ex#L212-L219) launches an [issue-bound runner](https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/src/lib/aiur/agent_runner.ex#L22-L41). Its [session resume logic](https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/src/lib/aiur/agent_runner/session_resume.ex#L12-L38) looks up a local provider handle. The [event log](https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/src/lib/aiur/agent_event_log.ex#L1-L40) records diagnostics. Neither a resumable conversation nor an exit event establishes that the requested artifact survived and passed acceptance.
 
 The first two scenarios recover a self-reported exit marker. Only the third also observes the operating system’s exit result. The harness controls both processes and the verifier. It tests repeated reads. Duplicate launch prevention, side-effect deduplication, power loss, independent attestation and production cleanup remain open.
 

@@ -10,7 +10,7 @@ pageClass: cli-reference
 | `aiur retention report` | Shows reclaimable bytes by rule from closed GitHub workspaces, shared workspace trash, inactive session logs, stale warm bases, and the project hook. | `aiur retention report` |
 | `aiur retention apply` | When retention is enabled with `mode: apply`, moves eligible closed GitHub workspaces, logs and stale warm bases into shared workspace trash, then sweeps by age and size. | `aiur retention apply` |
 
-Scheduled runs need `retention.enabled: true`; the default mode is `dry_run`.
+[Scheduled runs and report limits](/concepts/workspaces#find-missed-workspaces) · Scheduling needs `retention.enabled: true` and defaults to `dry_run`.
 
 ## Inspect and operate a running daemon
 

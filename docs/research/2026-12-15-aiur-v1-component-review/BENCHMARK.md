@@ -58,11 +58,10 @@ Keep the [OGM trial on hold](https://github.com/aiur-team/aiur/blob/9fa063c5cc48
 
 The [original worksheet](https://github.com/aiur-team/aiur/blob/9fa063c5cc48dc1dc0333765b6e70c56e5f7e7fd/docs/research/2026-12-15-aiur-v1-component-review/trial.json) stays blank. The offline kit extends a private copy with a fixed order, starter hashes and extra measurements.
 
-Run from the repository root in an evaluator checkout. Use Node 24.22.3, TypeScript 5.9.3 and Rust 1.97.1 for this version. Both tasks use only their standard libraries. Freeze the toolchain image digest.
+Use Node 24 from the `v1` root to check or prepare the worksheet offline. The planner reads the same [comparison pins](library/src/home/factories.js) and [scoring functions](library/src/factory-trial.js) as the research viewer. No site build or V0 checkout is needed. For an authorized trial, freeze the evaluator image with Node 24.22.3, TypeScript 5.9.3 and Rust 1.97.1. Both tasks use only their standard libraries.
 
 ```sh
 R=docs/research/2026-12-15-aiur-v1-component-review
-node "$R/library/preview.mjs" --check
 node "$R/benchmark/pilot.test.mts"
 study=$(mktemp -d)
 node "$R/benchmark/pilot.mts" plan pilot-01 > "$study/ordinary.json"
@@ -148,6 +147,15 @@ The pass rate uses all scheduled tests. Cost and tokens per verified build inclu
 Withhold a task's cost or token comparison if the corresponding meter is incomplete. A missing cache split with known total input still permits total token comparison.
 
 The [original analyzer](https://github.com/aiur-team/aiur/blob/9fa063c5cc48dc1dc0333765b6e70c56e5f7e7fd/docs/research/2026-12-15-aiur-v1-component-review/library/src/factory-trial.js) remains available for partial worksheet inspection.
+
+## Optional comparison of workflow structure
+
+Keep this separate from the entrant trial and its worksheet. The [loop and graph study](https://github.com/aiur-team/aiur/blob/d8a332ebdc356fe96462f816a86554ba4e6b4a1a/docs/research/2026-12-15-aiur-v1-component-review/implementation/integration/LOOPS.md) asks when orchestration earns its cost within a single tool. A change in model, runner or concurrent worker count would confound this question.
+
+- Compare one direct delegation using the native agent loop, the same delegation with one explicit evaluator return, and the same return with named dependencies and reusable intermediate results. Give all three the same inputs, total allowance, model, permissions, final grader and two-attempt maximum. Count every inner call.
+- Pair a local boundary fix with a separable rule and display change. Freeze an exact-fill and overflow example, plus the combined browser check. First use one active worker in every arm. Test parallelism separately. Rotate the order within matched tasks and repeat on fresh snapshots.
+- In a separate interruption run, fail just the rule after the display check completes. Measure repeated valid work, stale evidence accepted, duplicate effects and time to a verified integrated result. Include setup and every failed assignment. Reject a shortcut that weakens coverage even if faster.
+- Register task commits, hashes, budgets and stopping rules before running. Retain the smallest passing structure absent a repeatable gain or a reproducible failure it cannot handle. This proposal adds no paid trial, new entrant or result.
 
 ## What would change the recommendation?
 

@@ -1,6 +1,7 @@
 // Render the dated addition to a filed issue. No tracker writes.
 import assert from 'node:assert/strict'
 import {byTicket,repo} from './model.mts'
+import {visualGate} from '../tools/graph.mts'
 import {gaps} from './learning/coverage.mts'
 const first='0d6af619227bd8b5ed8d431a585abd48656e7936'
 const batch='637080fbe2af28cf8e1e4cfc10710d01adc0b2ae'
@@ -51,7 +52,7 @@ function beforeLearning(id:string,original:string){
 }
 
 const learningReview='eda187bc7a491fbc6e4dc42ede46a21e1ee28b81'
-export const revision='0aa6be7c626ba2f6291f3dc507b854374527cc17'
+const featureReview='0aa6be7c626ba2f6291f3dc507b854374527cc17'
 export const features=new Map([
   ['V1-08-A',['intake','Propose a new local filter without a launch ID. Distinguish a related write action from a duplicate filter.']],
   ['V1-12-D',['code-health','Allow three paths and similar helpers with different semantics. Only the forbidden import introduces a violation.']],
@@ -60,13 +61,64 @@ export const features=new Map([
 ])
 const link=(sha:string)=>repo+'/blob/'+sha+'/docs/research/2026-12-15-aiur-v1-component-review/implementation/integration/learning/'
 
+const decisionReview='f1fa5daaa8493ca2b5e5dc1344c48a6aa0e1a023'
+const decisionGuide=repo+'/blob/'+decisionReview+'/docs/research/2026-12-15-aiur-v1-component-review/implementation/integration/REQUEST.md'
+export const feedback=new Map([
+  ['V1-08-D','Replay a changed Command after merge from two hosts. Reuse one linked correction and keep Done.'],
+  ['V1-09-B','Reconstruct only the required hold on another machine. An optional Request never blocks.'],
+  ['V1-15-A','Skip a trivial choice. Persist an optional default or the required effect, reason and responder.'],
+  ['V1-15-B','A provisional choice is no Command. Accept one authorized late answer for the current revision.'],
+  ['V1-15-C','Distinguish provisional from approved. Show exactly what waits or ships.'],
+  ['V1-15-D','Same answer after delivery creates nothing. Replay a changed answer through intake once.'],
+  ['V1-19-B','Continue independent steps. Refuse a required effect even if the caller marked the question optional.'],
+  ['V1-21-A','Apply a confirmed preference only for its user, project and area within policy. Demonstrate reset.'],
+  ['V1-21-C','Recover the current preference and its source after reconnect. Retain required reviews.'],
+  ['V1-33-D','Count bulk approval once. Separate saved waits from rework.'],
+  ['V1-62-A','Repeated approvals suggest fewer interruptions. Corrections suggest earlier scoped previews. Never infer authorization.'],
+  ['V1-62-C','Accept, narrow and reset one preference. Preserve other areas and mandatory review.'],
+  ['V1-78-B','Without an Executor, ship safe authorized defaults. Keep a human-only decision reserved.']
+])
+export const hasFeedback=(id:string)=>feedback.has(id)||byTicket.get(id)?.ticket.gates.includes(visualGate)
+
+const hostReview='1874b92167736753919f2ee59cd5448d792f4101'
+const map=repo+'/blob/'+hostReview+'/docs/research/2026-12-15-aiur-v1-component-review/implementation/integration/steering/README.md#'
+export const hostExamples=new Map([
+  ['V1-01-B','Distinguish a suggested guide from one actually supplied on resume. Continue without optional advice.'],
+  ['V1-05-A','Freeze the host rubric before comparing clips. Preserve abstentions and unrated work.'],
+  ['V1-15-C','Expose the revision and wait status in accessible text. A change to a data attribute alone fails.'],
+  ['V1-19-D','Resume after a visitor comment. Keep it separate from project instructions and approval.'],
+  ['V1-21-A','Change a product style note. Keep both projects’ enforced bounds unchanged.'],
+  ['V1-41-D','Upgrade and roll back without rewriting a local product guide.'],
+  ['V1-42-B','Reject cross-game guide matches.'],
+  ['V1-58-D','Partial views stay partial. Two products can reuse a ticket number without sharing selection.'],
+  ['V1-60-A','Preserve drafts on false or unknown send outcomes.'],
+  ['V1-77-C','Compare a game and a newsroom using one artifact. Allow different wording. Refuse an extra write.']
+])
+
+export const revision='8615702ef6990535376655d2cb16dca3589f6565'
+const retentionStudy=repo+'/blob/'+revision+'/docs/research/2026-12-15-aiur-v1-component-review/implementation/integration/RETENTION.md#build-order-and-disproof'
+export const retentionChecks=new Map([
+  ['V1-18-C','Race scheduled and pressure triggers. Reserve one retention pass per due host.'],
+  ['V1-21-A','Show the effective retention policy and its source. Switching to report must stop the next move or purge.'],
+  ['V1-26-C','Use the same plan for report and apply, including size pressure. Recheck closure, ownership and saved outputs before each change.'],
+  ['V1-26-D','Recover once after a lost staging reply. Restore to an unused path. Measure freed bytes separately from moves.'],
+  ['V1-28-B','Report disk pressure per volume. A stale sample cannot confirm reclaimed space. Pressure grants no cleanup permission.']
+])
+
 export function reviewed(id:string,original:string){
   let body=beforeLearning(id,original)
   const r=gaps.get(id)
   if(r)body+='\n- [ ] '+r.check+' [Replay]('+link(learningReview)+'AUDIT.md#'+r.id.toLowerCase()+')'
   const change=features.get(id)
-  if(change)body+='\n- [ ] '+change[1]+' [Example]('+link(revision)+'FEATURES.md#'+change[0]+')'
-  if(!r && !change)return body
+  if(change)body+='\n- [ ] '+change[1]+' [Example]('+link(featureReview)+'FEATURES.md#'+change[0]+')'
+  const check=feedback.get(id)
+  if(check)body+='\n- [ ] '+check+' [Decision]('+decisionGuide+')'
+  if(body.includes(visualGate))body=body.replace(visualGate,visualGate.replace('safe defaults','[safe defaults]('+decisionGuide+')'))
+  const host=hostExamples.get(id)
+  if(host)body+='\n- [ ] '+host+' [Boundary]('+map+byTicket.get(id).ticket.component.toLowerCase()+')'
+  const maintenance=retentionChecks.get(id)
+  if(maintenance)body+='\n- [ ] '+maintenance+' [Retention]('+retentionStudy+')'
+  if(!r && !change && !hasFeedback(id) && !host && !maintenance)return body
   const compact=body.replace(/\]\(https:\/\/[^)]+\)/g,']()')
   assert(compact.split(/\s+/).length<=350 && compact.length<=3000,id+' length '+compact.length)
   return body

@@ -2,8 +2,9 @@
 
 Setup lives in [`src/README.md`](src/README.md). Product decisions live in [`docs/research/product-decisions.md`](docs/research/product-decisions.md): read them before planning or reviewing, and record operator direction there in the same session.
 
-Engineering norms live in [`CONTRIBUTING.md`](CONTRIBUTING.md). New features use
-Rust or TypeScript. See the [language cutoff](CONTRIBUTING.md#language-cutoff).
+Engineering norms live in [`CONTRIBUTING.md`](CONTRIBUTING.md). V1 supports Bash,
+Rust and TypeScript. See the [language cutoff](CONTRIBUTING.md#language-cutoff).
+For V1 work use the [independent v1 branch](https://github.com/aiur-team/aiur/blob/v1/V1.md). Follow [publication steps](website/DOCUMENTATION.md) for its companion website PR on main.
 
 ## Orientation
 
@@ -59,7 +60,7 @@ the change falsifies before writing anything new.
 | Dashboard, TUI, Stream Deck, quick start | `website/docs-app/guide/` |
 | Model or behavior explanation | `website/docs-app/concepts/` |
 | Skills | `website/docs-app/skills.md` |
-| New or changed component | `components/<name>.json` (the Components page regenerates) |
+| V0 registry component | `components/<name>.json` (the Components page regenerates) |
 
 Add genuinely new pages to the sidebar in `website/docs-app/.vitepress/config.ts`, or nobody can reach them.
 

@@ -2,9 +2,13 @@
 
 [Audit rows](20-39.json) cover the [PR revision](https://github.com/aiur-team/aiur/commit/9fa063c5cc48dc1dc0333765b6e70c56e5f7e7fd) as inspected on 2026-12-16. Run commands from the repository root in Bash. The fixtures use temporary paths and require no paid providers, ticket changes or remote gateways.
 
+## Gateway follow-up
+
+The [gateway replay](../implementation/integration/GATEWAYS.md#offline-replays) corrects the original BO-30 interpretation. V0 stores a weight (BO-29) and passes weighted allocator tests. The broker still calls strict priority. The same check exposes a tighter parent limit (BO-28). Registration and shared placement have different prerequisites (BO-38). The source revision and status totals are unchanged.
+
 ## Which version exposes each operation?
 
-The [source launcher](../../../../packaging/npm/aiur-cli/libexec/aiur-engine.sh) is ahead of the published package inspected. Its [manifest](../../../../packaging/npm/aiur-cli/package.json) says 0.0.9. Use [scripts/aiurdev](../../../../scripts/aiurdev) with the matching development release to target that source. A command found here may be missing from a previously installed CLI.
+The [source launcher](https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/packaging/npm/aiur-cli/libexec/aiur-engine.sh) is ahead of the published package inspected. Its [manifest](https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/packaging/npm/aiur-cli/package.json) says 0.0.9. Use [scripts/aiurdev](https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/scripts/aiurdev) with the matching development release to target that source. A command found here may be missing from a previously installed CLI.
 
 | Read | Published aiur-cli 0.0.8 launcher | Inspected source |
 | --- | --- | --- |
@@ -43,7 +47,7 @@ test -f "$scratch/two/sibling-sentinel"
 test "$(git -C "$scratch/two" rev-parse HEAD)" = "$rev"
 ```
 
-Rust 1.97.1 compiled the same three source files the [release compiler](../../../../src/lib/aiur/native_policy_compiler.ex) embeds. Run without a daemon.
+Rust 1.97.1 compiled the same three source files the [release compiler](https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/src/lib/aiur/native_policy_compiler.ex) embeds. Run without a daemon.
 
 ```sh
 scratch=$(mktemp -d)
@@ -61,7 +65,7 @@ sed 's/102\t5/102\t6/' "$scratch/claims" > "$scratch/next"
 if "$scratch/flake" suspected a inputs job 1 failure b inputs job 2 success; then exit 1; fi
 ```
 
-- **BO-30** returned `0 2` for both ties and `none` when neither candidate qualified. Index zero changes identity on reversal. The existing [Elixir caller](../../../../src/lib/aiur/gateway/placement.ex#L73-L77) already sorts by gateway ID and daemon key. Preserve that ordering when extracting the ranker. The isolated result gives no evidence of a live discovery-order bug.
+- **BO-30** returned `0 2` for both ties and `none` when neither candidate qualified. Index zero changes identity on reversal. The existing [Elixir caller](https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/src/lib/aiur/gateway/placement.ex#L73-L77) already sorts by gateway ID and daemon key. Preserve that ordering when extracting the ranker. The isolated result gives no evidence of a live discovery-order bug.
 - **BO-39** returned a blank owner on conflicting epoch 5 claims in either order. At epoch 6 the owner became h2. The other key retained h1. The current output collapses conflict and missing ownership, so a consumer needs a reason before displaying an available ticket.
 - **BO-34** accepted an adjacent failure and success on identical inputs. Changing the head failed the predicate. The result is evidence of possible intermittence only. The separate failure-reporter script passed its mocked Actions tests.
 

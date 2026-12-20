@@ -6,12 +6,15 @@ import {levels} from './balance.js';
 const stop=new Set('a an the do how my for can to on i and with of in'.split(' '));
 const terms={mockup:'mock',fidelity:'mock',implementation:'implement',watching:'monitor',cheaper:'cost',sandboxing:'sandbox',duplicate:'existing',duplicates:'existing',billing:'cost',pricing:'cost',pulls:'pull',limits:'limit',tokens:'token',worktrees:'checkout',worktree:'checkout',permissions:'permission',cache:'cach',caching:'cach',gh:'github',rate:'budget',agents:'agent',reviews:'review',releases:'release',handoffs:'handoff',messages:'message',monitoring:'monitor',roles:'role',testing:'test'};
 const clean=s=>s.toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
+function checkTerms({method,rule,issues,workflows=[],handoffs=[]}){
+ return [method,rule,...Object.keys(issues),...Object.values(issues),workflows.length?'workflow':'',handoffs.length?'handoff':''].join(' ');
+}
 const $=s=>document.querySelector(s);
 export function directory({data,esc,menu,copy,glyph,trial}){
  const {categories,components,recipes}=data,byId=new Map(components.map(x=>[x.id,x]));
  const search=$('#libraryQuery'),modal=$('#finder'),about=$('#about');
  const groups=new Map(categories.map(c=>[c.id,c]));
- const searchText=new Map(components.map(c=>[c.id,clean([c.name,c.id,invocation(c),c.summary,settingTerms(c.settings),examples[c.id][0],c.example,c.area,...c.also,groups.get(c.category).title,c.trial.goal,c.id==='group-workflow'?recipes.map(r=>[r.name,r.goal,...r.stages.flat()].join(' ')).join(' '):''].join(' '))]));
+ const searchText=new Map(components.map(c=>[c.id,clean([c.name,c.id,invocation(c),c.summary,settingTerms(c.settings),checkTerms(c.verification),examples[c.id][0],c.example,c.area,...c.also,groups.get(c.category).title,c.trial.goal,c.id==='group-workflow'?recipes.map(r=>[r.name,r.goal,...r.stages.flat()].join(' ')).join(' '):''].join(' '))]));
  const pill=c=>`<span class="family" data-family="${c.category}">${esc(groups.get(c.category).title)}</span>`;
  const levelMark=c=>`<span class="levelMark" data-band="${c.level-1}" title="Determinism ${c.level}/5 · ${levels[c.level-1][0]}">
    <span class="levelMeter" aria-hidden="true">${levels.map((_,i)=>`<i${i<c.level?' class="filled"':''}></i>`).join('')}</span>
@@ -21,9 +24,11 @@ export function directory({data,esc,menu,copy,glyph,trial}){
  // An exact command wins. Otherwise every word must match, and the best name match comes first.
  function find(text){
   const q=clean(text),words=q.split(' ').filter(w=>w&&!stop.has(w));
+  const ticket=/^(v1 \d+ [a-z]|\d{4,})$/.test(q);
   const current=components.filter(c=>q&&[c.skill,invocation(c)].some(cmd=>clean(cmd)===q));
   const exact=current.length?current:components.filter(c=>q&&c.also.some(cmd=>cmd.startsWith('/')&&clean(cmd)===q));
-  const found=exact.length?exact:components.filter(c=>words.every(w=>searchText.get(c.id).includes(w)||(terms[w]&&searchText.get(c.id).includes(terms[w]))));
+  const found=ticket?components.filter(c=>Object.entries(c.verification.issues).some(([key,n])=>q===clean(key)||q===String(n)))
+    :exact.length?exact:components.filter(c=>words.every(w=>searchText.get(c.id).includes(w)||(terms[w]&&searchText.get(c.id).includes(terms[w]))));
   return found.sort((a,b)=>rank(a,q)-rank(b,q));
  }
  function open(id,fromLink=false){
@@ -31,12 +36,20 @@ export function directory({data,esc,menu,copy,glyph,trial}){
   if(!modal.open)opener=document.activeElement;
   opened=c;trial.select(id);
   $('#componentCategory').innerHTML=pill(c);
-  const [subtitle,...steps]=examples[id];
+  $('#componentSpec').href=c.spec;
+  const {rule,workflows,handoffs}=c.verification;
+  const exampleLabel=handoffs?'Handoff examples':workflows?'Workflow examples':'Ticket examples';
+  const [,...steps]=examples[id];
   about.dataset.family=c.category;
   const flow=steps.map(([icon,label])=>`<li><span>${glyph(icon,32)}</span><strong>${esc(label)}</strong></li>`).join('');
   about.innerHTML=`<div class="unitTitle">${glyph(c.icon,38)}<h2 id="componentName">${esc(c.name)}</h2></div>
-   <p>${esc(subtitle)}</p>
+   <p>${esc(c.summary)}</p>
    <ol class="flow" aria-label="Example">${flow}</ol>
+   <div class="proposedCheck">
+    <p><strong>Proposed check</strong> · ${esc(rule)}</p>
+    <a href="${esc(c.spec)}#verification-plan">Verification plan</a>
+    <a href="${esc(c.spec)}#ticket-examples">${exampleLabel}</a>
+   </div>
    <details class="levelDetail">
     <summary>Determinism ${levelMark(c)}<span>${levels[c.level-1][0]}</span>${glyph('chevron-down',18)}</summary>
     <dl><dt>Agent judgment</dt><dd>${esc(c.judgment)}</dd><dt>Code</dt><dd>${esc(c.operation)}</dd></dl>

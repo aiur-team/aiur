@@ -2,7 +2,13 @@ import { strict as assert } from 'node:assert'
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { execFileSync } from 'node:child_process'
-import { graph, root, read, sources, byId, history, inventory, plan, schedule } from './graph.mts'
+import { graph, root, read, sources, byId, history, inventory, plan, schedule, nativeFirst } from './graph.mts'
+import {groups,loadOptions,describeLanguage} from '../../../2026-12-17-reuse-options/reuse.mts'
+import {note as verificationNote, workflowNote, handoffNote} from '../integration/methods.mts'
+import {capacityChecks,impactNotes} from '../launch/examples.mts'
+import {providerNotes,khalaSections} from '../launch/provider-owners.mts'
+import {presentation} from './presentation.mjs'
+const options=loadOptions(join(root,'../../../..'))
 const write=process.argv.includes('--write')
 const upstream=process.env.V1_SNAPSHOTS
 const pins=read('../studies/shell/pins.json')
@@ -10,6 +16,7 @@ const anchor='https://github.com/aiur-team/aiur'
 const auditRev='9fa063c5cc48dc1dc0333765b6e70c56e5f7e7fd'
 const levels=['','Skill only','Skill-led','Shared','Code-led','Code']
 const oldOwners=read('prior-work.json')
+const settings=read('../library/src/catalog.json').audit
 const save=(file:string,text:string)=>{
   const path=join(root,file), content=text.replace(/[ \t]+$/gm,'').trimEnd()+'\n'
   assert(content.split('\n').length<=501,file)
@@ -45,13 +52,15 @@ const rows:string[]=[]
 let maxWords=0
 for(const s of sources){
   const id=s.id, a=byId(history,id), t=byId(plan.tickets,id), inv=byId(inventory,id)
+  const view=presentation(t,s,settings.find(row=>row.component===t.component).settings)
+  const {language}=byId(options,id)
   const group=order.filter(r=>r.component===id)
   const upstreams=t.depends_on.map(dep=>byId(sources,dep))
   const existing=oldOwners[id]?.join(', ')
   const context=existing ? `Check [prior work](../OVERLAP.md) (${existing}) first. Reuse any passing behavior. Limit this ticket to the V1 example.` :
     'Try the existing path first. If it passes, record proof and stop.'
   const heading=`${id} · ${t.title}`
-  rows.push(`| [${heading}](components/${id}.md) | ${s.level} · ${s.mode} | ${a.current} / ${a.ready} | ${group.map(r=>r.tracker?issue(r.tracker):link(r.id,'tickets/')).join(' ')} |`)
+  rows.push(`| [${heading}](components/${id}.md) | ${s.level} · ${describeLanguage(language)} | ${a.current} / ${a.ready} | ${group.map(r=>r.tracker?issue(r.tracker):link(r.id,'tickets/')).join(' ')} |`)
   const units=group.map((r,i)=>{
     const [title,file,symbol,design,example]=s.slices[i]
     const deps=r.depends_on.length>8?'[Full coverage list](../components/BO-77.md#v1-77-d)':r.depends_on.map(id=>link(id)).join(', ') || 'None'
@@ -99,16 +108,22 @@ Refresh owner and callers on pickup. Use a fixture for unavailable peers. Stop o
     const words=ticket.split(/\s+/).length
     maxWords=Math.max(maxWords,words)
     assert(words<=350 && ticket.length<=3000 && !ticket.includes('undefined'),r.id)
-    save('tickets/'+r.id+'.md',ticket)
+    // A regenerated specification may never silently rewrite the original filing.
+    assert.equal(readFileSync(join(root,'tickets',r.id+'.md'),'utf8').trimEnd(),ticket.trimEnd(),r.id+' filing changed. Use a reviewed amendment.')
+    const verification=verificationNote(r.id)
+    const workflow=workflowNote(r.id)
+    const handoff=handoffNote(r.id)
     return `### ${r.id}
 
-**[${title}](../tickets/${r.id}.md)** · ${r.kind} · ${code(r.owner_paths[0])} → ${code(symbol)}
+**${title}** · ${r.kind} · ${code(r.owner_paths[0])} → ${code(symbol)}
+
+${r.tracker?issue(r.tracker)+' · '+code('node docs/v1.mts '+r.tracker)+' · ':''}[Original packet](../tickets/${r.id}.md)
 
 ${design}
 
-**Check** ${test}
+**Check** ${test}${capacityChecks[r.id]?'\n\n[Capacity check](../integration/HOST-CAPACITY.md#ticket-checks) · '+capacityChecks[r.id]:''}
 
-${r.depends_on.length?'Needs '+r.depends_on.map(k=>link(k,'../tickets/')).join(' · '):'Independent first example.'}`
+${verification?'**[Verification choice](../integration/ASSURANCE.md)** · '+verification+'\n\n':''}${workflow?'**[Loops and graphs](../integration/LOOPS.md)** · '+workflow+'\n\n':''}${handoff?'**[Handoff](../integration/HANDOFFS.md)** · '+handoff+'\n\n':''}${r.depends_on.length?'Needs '+r.depends_on.map(k=>'['+k+']('+byId(order,k).component+'.md#'+k.toLowerCase()+')').join(' · '):'Independent first example.'}`
   })
   const ownership=upstreams.length ? upstreams.map(dep=>`- ${link(dep.id)} · ${code(dep.contract)}`).join('\n') : 'No prerequisite component. Keep the first example local.'
   const integrations=id==='BO-77' ? 'The final report collects consumer proofs from '+upstreams.map(u=>link(u.id)).join(', ')+'. Narrow pilots take only their declared cases.' : ownership
@@ -116,23 +131,33 @@ ${r.depends_on.length?'Needs '+r.depends_on.map(k=>link(k,'../tickets/')).join('
 
 [All components](../README.md) · [Original brief](../../${inv.proposal}) · [Earlier research](../../${inv.study}) · [Scope rule](../LEAN.md)
 
-**Proposed V1 design.** Read one linked ticket to implement a change. The rest is background. No requirement to ship a separate package.
+**Proposed V1 design.** Read one linked ticket. Ship through the [Aiur package wrapper](../requirements.md#component-packages) for ${code(t.component)}. Both [implementation options](../../../2026-12-17-reuse-options/guide/${groups[Math.floor((Number(id.slice(3))-1)/13)]}.md#${id.toLowerCase()}) await operator review.
 
 ## Outcome
 
-${t.outcome} ${t.example}
+${view.summary} ${view.example}
+
+**Proposed skill** · ${code(t.skill)} · [Skill directory](../integration/SKILLS.md)
+
+**Configuration** · ${view.settings.options.join(' · ') || 'No saved settings'}. ${view.settings.example}
 
 **Covered capabilities** · ${t.members.map(code).join(' · ')}
 
 ## Design
 
-**${s.level}/5 · ${levels[s.level]} · ${s.mode}.** ${s.language}.
+**${s.level}/5 · ${levels[s.level]} · ${describeLanguage(language)}.** ${language.why}
 
-${s.choice}
+**Dependency impact.** ${language.deps}${language.test?'\n\n**Shell check.** '+language.test+' [Measured limits and scope](../../studies/shell/selection.md).':''}
 
-**Boundary.** ${s.owner}
+**Original filing.** ${s.language}. ${language.bash==='Primary'||language.bash==='Operation'?'The Bash proposal needs reviewed scope for executable files before implementation.':''}
 
-## Existing work
+${s.choice}${id==='BO-15'?' See [when to ask, what waits and how to tune preferences](../integration/REQUEST.md).':''}
+
+**Boundary.** ${language.boundary ?? s.owner}${id==='BO-26'?'\n\n[Workspace retention](../integration/RETENTION.md) · [Settings](../integration/RETENTION.md#proposed-settings) · [Tests for #9158 and #9159](../integration/RETENTION.md#build-order-and-disproof). Use one plan for closing and missed work.':''}
+
+${providerNotes[id] ? '**Provider boundary** · '+providerNotes[id]+' [Routes and evidence](../launch/PROVIDERS.md) · [Claude App Server](../launch/AIUR-CLAUDE.md)\n\n' : ''}${khalaSections[id] ? '[Khala consumer check](../integration/KHALA.md#'+khalaSections[id]+') · [Upgrade sequence](../integration/KHALA.md#upgrade-sequence)\n\n' : ''}## Existing work
+
+**[V0 reuse guide](../launch/V0-REUSE.md${['BO-15','BO-47','BO-48','BO-58','BO-59','BO-60'].includes(id)?'#dashboard':''})** · ${code('node docs/v1.mts reuse '+id)}. Inspect a relevant example before rebuilding. The source commands and migration notes below describe the [audited V0 checkout](${anchor}/tree/${auditRev}). Keep V0 outside the V1 worktree.
 
 | Integrated implementation | Standalone readiness | Earlier recommendation | Remaining / full | Confidence |
 | --- | --- | --- | --- | --- |
@@ -140,13 +165,13 @@ ${s.choice}
 
 ${a.works}
 
-**Try today.** ${a.usage}
+**Existing example.** ${a.usage}
 
 **Gap.** ${a.gap}
 
-**Reuse.** ${a.reuse} ${context} ${oldOwners[id]?.map(issue).join(' · ')??''}
+**Reuse.** ${a.reuse} ${nativeFirst(context)} ${oldOwners[id]?.map(issue).join(' · ')??''}
 
-**Transition.** ${s.migration}
+**Earlier transition idea.** ${s.migration}
 
 **Audit limits.** ${a.verification}
 
@@ -166,7 +191,7 @@ Proposed operation sketch. Keep only the fields needed by the selected case. Tre
 ${s.contract}
 \`\`\`
 
-**Inputs for the complete consumer proof** · The dependency links describe evidence required for this plan. They do not require installing every peer. Earlier units use reviewed fixtures.
+${['BO-01','BO-07','BO-08','BO-09','BO-16','BO-17','BO-19','BO-32','BO-37','BO-39'].includes(id)?'[Evidence fields and second-machine example](../integration/COORDINATION.md#reading-the-operation-sketches) · Supply only the relevant facts. A preview never grants permission to launch.\n\n':''}${impactNotes[id]?'**[Ticket impact proposal](../integration/IMPACT.md#one-stateless-calculation)** · '+impactNotes[id]+'\n\n':''}**Inputs for the complete consumer proof** · The dependency links describe evidence required for this plan. They do not require installing every peer. Earlier units use reviewed fixtures.
 
 ${integrations}
 
@@ -241,19 +266,23 @@ A deterministic list schedule starts the lowest priority number, wave and ID amo
 `)
 save('README.md',`# Aiur V1 implementation research
 
-**Start with one ticket.** Pick the caller, prove the direct alternative, then stop at the first passing version. Scope, examples and evidence are in the packet. No runtime changes, paid trials, blanket rewrite or queue activation are authorized by this plan.
+**Start with the current component spec on [the V1 branch](https://github.com/aiur-team/aiur/tree/v1).** It defines intent. A live issue bounds the authorized work. Use the [reviewed brief](../../../../V1.md) and try a native capability first. The filed packets are historical. No runtime changes, paid trials, blanket rewrite or queue activation are authorized by this plan.
 
-[Ticket and incident review](integration/README.md) · [Build sequence](decisions.md) · [Requirements](requirements.md) · [Review rule](LEAN.md) · [Ticket states](STATE.md) · [Storage](STORAGE.md) · [Overlap](OVERLAP.md) · [Licenses](LICENSES.md) · [Validation](validation.md) · [Offline review](review.html)
+[Ticket and incident review](integration/README.md) · [Parallel work and recovery](integration/HANDOFFS.md) · [Build sequence](decisions.md) · [Requirements](requirements.md) · [Review rule](LEAN.md) · [Ticket states](STATE.md) · [Storage](STORAGE.md) · [Overlap](OVERLAP.md) · [Licenses](LICENSES.md) · [Validation](validation.md) · [Offline review](review.html)
 
 ## Directory
 
-${order.length} bounded outcomes · ${mapped} issue mappings · 78 proposals · 113 capabilities · ${references} prior-art references. **Classification describes the preferred first path.** Reuse and mixed designs may retain existing Rust. A native tool or skill can finish with documented proof alone.
+[Khala and Aiur](integration/KHALA.md) · [Provider routes](launch/PROVIDERS.md) · [Standalone Claude App Server](launch/AIUR-CLAUDE.md) · [Neon via OpenRouter #9354](https://github.com/aiur-team/aiur/issues/9354). The companion package and parked follow-up leave the original filing counts unchanged.
 
-${counts('mode')}
+[Language choices and dependency comparisons](../../2026-12-17-reuse-options/REPORT.md) · [Bash experiment](../studies/shell/selection.md)
+
+${order.length} bounded outcomes · ${mapped} issue mappings · 78 proposals · 113 capabilities · ${references} prior-art references. **Classification describes the preferred first path.** Reuse and mixed designs may retain existing Rust. A native or skill trial can end with evidence alone. Delivery requires the [Aiur package wrapper](requirements.md#component-packages) for each component.
+
+Original filing · ${counts('mode')}
 
 Determinism runs from 1 (skill only) through 2 (skill-led), 3 (shared), 4 (code-led) to 5 (code). A code-owned invariant can be enforced by a native operation. The number does not prescribe a package, complexity or amount of code.
 
-| Component and evidence | Level and approach | Existing / standalone | Tickets |
+| Component and evidence | Level and proposed implementation | Existing / standalone | Tickets |
 | --- | --- | --- | --- |
 ${rows.join('\n')}
 
@@ -261,9 +290,11 @@ ${rows.join('\n')}
 
 The [GitHub filing snapshot](tracker.json) binds the [reviewed packets](https://github.com/aiur-team/aiur/tree/8896816273ef8c9b016bc11a3ba8d80a8e1c9640/docs/research/2026-12-15-aiur-v1-component-review/implementation/tickets) to real issue numbers. Relative links were expanded to that revision. On 16 December 2026 a read-only comparison matched 285 open, unassigned, parked issues with six labels each and all 383 native prerequisites. This preserves research-only scope. There was no daemon receipt, live Aiur collection registration or queue change. See [intake limitations](decisions.md#intake-and-exceptions).
 
-Run ${code('node tools/receipt.mts')} to check the original filing and [acceptance supplement](integration/README.md) locally, or add ${code('--live')} to compare current GitHub titles, bodies, labels, assignments, state and exact blocker sets through authenticated read-only GitHub CLI queries. A later legitimate ticket edit will register as drift. Treat GitHub as current and investigate the difference. Never overwrite newer work from the snapshot.
+The [V1 handoff](integration/issue-links.json) binds each issue to the matching specification heading on ${code('v1')} and a local lookup. The original packet remains a filing record. Use [V1.md](../../../../V1.md) to start a clean checkout and keep the site aligned.
 
-[The paired checkout trial](CHECKOUT-TRIAL.md) shows how to evaluate a proposed optimization. The review has a [browser test](tools/test-view.mjs) using the existing website Playwright installation. Run ${code('node tools/test-view.mjs ../../../..')} from this directory with Chromium installed.
+Run ${code('node tools/receipt.mts')} to check the original filing, [acceptance supplement](integration/README.md) and current handoff locally. Add ${code('--live')} for a read-only comparison of GitHub titles, bodies, labels, assignments, state and blocker sets. Investigate drift. A legitimate operator edit can postdate the snapshot. Never overwrite it.
+
+[The paired checkout trial](CHECKOUT-TRIAL.md) shows how to evaluate a proposed optimization. The optional [browser test](tools/test-view.mjs) belongs in the separate publication checkout on ${code('main')}. Run ${code('node tools/test-view.mjs ../../../..')} from this directory there with website Playwright and Chromium installed.
 
 ## Reproduce the pack
 

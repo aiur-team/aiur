@@ -223,7 +223,7 @@
     "full": "L",
     "confidence": "Low",
     "works": "Watch clients appear in the planning registry. The existing phone scaffold targets iOS and Android. Push Relay transports alerts, but neither a watch screen nor a watch action is implemented.",
-    "usage": "Use the originating dashboard to inspect and answer a Request. There is no supported watch installation. Evaluate a platform notification with a phone handoff before committing to a companion app.",
+    "usage": "Use the originating V0 dashboard to inspect and answer a Command. There is no supported watch installation. Evaluate a platform notification with a phone handoff before committing to a companion app.",
     "gap": "A glance needs a privacy-safe summary and visible age. A handoff must identify the same project and revision on the phone. Direct wrist approval remains out of scope until current evidence can be shown.",
     "reuse": "Use system notification mirroring and a link to the existing review. Keep the phone or browser responsible for a fresh decision.",
     "estimate": "Scope the first increment to a short alert and one handoff test on an already paired device. Full clients would require watchOS and Wear OS views, synchronization, action recovery and device release testing.",
@@ -306,7 +306,7 @@
     "risk": "A corrected draft can race with old playback or confirmation. Offline conversation or additional speech providers would add a separate compatibility matrix.",
     "test": "Interrupt a fake reply, replace the target in a draft and confirm it once. Disconnect before the receipt arrives. Resume through the text client and require one delivery to the corrected target, no stale audio and one shared receipt.",
     "evidence": ["packages/elixir/voice_converse/lib/voice_converse.ex#L97-L113","packages/elixir/voice_converse/test/voice_converse/confirm_test.exs","packages/elixir/voice_converse/test/voice_converse/drafts_test.exs","packages/elixir/voice_converse/examples/local_host/README.md","packages/elixir/voice_converse/mix.exs","src/lib/aiur/voice_converse/host/agent_channel.ex",".github/workflows/voice-converse-standalone.yml"],
-    "verification": "GitHub lists the nightly/voice_converse/20261212 source release at 62a5f5de5. Its package tree matches this checkout. The isolation and version-string checks passed locally. The voice_converse-v0.1.0 GitHub release lookup returned 404. Mix and live speech were untested."
+    "verification": "GitHub lists the nightly/voice_converse/20261212 source release at 62a5f5de5. Its package tree matches the V0 checkout. The isolation and version-string checks passed locally. The voice_converse-v0.1.0 GitHub release lookup returned 404. Mix and live speech were untested."
   },
   {
     "id": "BO-76",

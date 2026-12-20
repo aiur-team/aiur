@@ -5,6 +5,8 @@ import { writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { assemble, source } from '../scripts/audit'
 import { products } from './products'
+import { verificationText } from '../scripts/ticket-examples'
+import { providerNotes, providerTerms } from '../../../docs/research/2026-12-15-aiur-v1-component-review/implementation/launch/provider-owners.mts'
 
 const [aiur, archon, khala] = products
 
@@ -20,12 +22,17 @@ function librarySearch(file: string) {
       { titles: [row.name], text: [row.id, row.category, row.goal, row.value, row.skill, profile.story.detail, ticket.why,
           ...capabilities.flatMap(c => [c.name, c.id, c.long]), settings.example,
           ...(ticket.operations ?? []).flatMap(op => [op.id, op.bindings.cli, op.grant])].join(' ') },
+      ...(providerNotes[row.id] ? [{ titles: [row.name, 'Provider boundary'], anchor: 'provider-boundary',
+        text: [providerTerms[row.id], providerNotes[row.id]].join(' ') }] : []),
       { titles: [row.name, 'Interfaces'], anchor: 'interfaces', text: [profile.story.dashboard,
         ...profile.ports.map(p => [p.cli, p.entry].join(' '))].join(' ') },
       { titles: [row.name, 'Configuration and data'], anchor: 'configuration-and-data',
         text: [profile.story.data, profile.story.metric, ...settings.options].join(' ') },
+      { titles: [row.name, 'Project guidance'], anchor: 'project-guidance',
+        text: [profile.host.label, profile.host.preference, profile.host.boundary].join(' ') },
       { titles: [row.name, 'Who decides'], anchor: 'who-decides', text: row.balance + ' ' + profile.story.why },
       { titles: [row.name, 'Using it today'], anchor: 'using-it-today', text: f.works + ' ' + f.usage },
+      { titles: [row.name, 'Verification plan'], anchor: 'verification-plan', text: verificationText(row.id) },
       { titles: [row.name, 'What remains'], anchor: 'what-remains', text: f.gap + ' ' + f.test }
     ]
   }
@@ -44,6 +51,8 @@ const handbook = [
       { text: 'Overview', link: '/' },
       { text: 'Getting started', link: '/v1/quick-start' },
       { text: 'Architecture', link: '/v1/architecture' },
+      { text: 'Loops, graphs and verification', link: '/v1/verification' },
+      { text: 'Project guidance', link: '/v1/project-guidance' },
       { text: 'Design decisions', link: '/v1/decisions' },
       { text: 'Build order and estimates', link: '/v1/roadmap' },
       { text: 'Factory comparison', link: '/v1/benchmark' }
@@ -58,6 +67,15 @@ const handbook = [
     ]
   }
 ]
+// Keep the overview concise. Deeper V1 guides and component pages also expose integrations.
+const integrations = {
+  text: 'Integrations',
+  items: [
+    { text: 'Providers and agent access', link: '/v1/providers' },
+    { text: 'Claude App Server', link: '/v1/aiur-claude' },
+    { text: 'Khala and Aiur', link: '/v1/khala' }
+  ]
+}
 const byCategory = {
   text: 'By category',
   items: library.directory.categories.map(category => ({
@@ -97,7 +115,7 @@ export default withMermaid(defineConfig({
       location.replace(${JSON.stringify(siteData.base + 'v0/')} + location.search + location.hash)
     }`]]
   },
-  ignoreDeadLinks: [/\.claude\//, /\.codex\//, /src\/lib\//, /src\/test\//],
+  ignoreDeadLinks: [/src\/lib\//, /src\/test\//],
   appearance: {
     initialValue: 'dark',
     storageKey: 'aiur-theme'
@@ -175,8 +193,8 @@ export default withMermaid(defineConfig({
     // Keep the V0 sidebar at its original URLs without duplicating its data.
     sidebar: {
       '/index.md': handbook,
-      '/v1/': handbook,
-      '/components/': [...handbook, byCategory],
+      '/v1/': [...handbook, integrations],
+      '/components/': [...handbook, byCategory, integrations],
       '/archon/': [
         {
           text: 'Introduction',

@@ -5,7 +5,7 @@ import {execFileSync} from 'node:child_process'
 import {readFileSync} from 'node:fs'
 import {join} from 'node:path'
 import {reviewed, revision} from '../integration/acceptance.mts'
-import {graph, read, root} from './graph.mts'
+import {graph, read, root, visualGate, nativeFirst} from './graph.mts'
 
 const receipt=read('tracker.json')
 const repo='aiur-team/aiur'
@@ -22,21 +22,53 @@ const expected=graph.tickets.map(t=>{
       'complexity:'+t.complexity,'priority:'+t.priority].sort(),
     blockers:t.depends_on.map(d=>receipt.issues[d]).sort((a,b)=>a-b)}
 })
-const digest=createHash('sha256').update(JSON.stringify(expected)).digest('hex')
+// Reconstruct the original filing for the 50 visual packets. Verify its
+// unchanged digest independently of the current rendered tickets below.
+const filed=expected.map(t=>({...t,body:t.body.replace(visualGate,
+  'Visual changes need a revision-bound design Command.')}))
+assert.equal(filed.filter((t,i)=>t.body!==expected[i].body).length,50)
+const digest=createHash('sha256').update(JSON.stringify(filed)).digest('hex')
 const total=expected.reduce((sum,t)=>sum+t.blockers.length,0)
 assert.equal(receipt.verified_edges,total)
 assert.equal(digest,receipt.sha256,'Published scope changed. Compare with the immutable filing commit.')
 const current=expected.map((t,i)=>({...t,body:reviewed(graph.tickets[i].id,t.body)}))
-const revised=current.filter((t,i)=>t.body!==expected[i].body)
+const revised=current.filter((t,i)=>t.body!==filed[i].body)
 const reviewHash=createHash('sha256').update(JSON.stringify(current)).digest('hex')
 const supplement=read('integration/publication.json')
 assert.equal(revision,supplement.review)
 assert.equal(revised.length,supplement.updated)
 assert.equal(reviewHash,supplement.sha256,'Review scope changed. Compare with the published supplement.')
 console.log('Acceptance supplement',revision,revised.length,'updated bodies, SHA-256',reviewHash)
+
+// Keep historical citations pinned. Only the active handoff follows the reviewed V1 branch.
+const branch='https://github.com/'+repo+'/blob/v1/'
+const linked=current.map((t,i)=>{
+  const {id,component}=graph.tickets[i]
+  const file='components/'+component+'.md'
+  const plan=base.replace(receipt.source_commit,'v1')+file
+  const context=t.body.split('## Context and evidence\n\n')[1]?.split('\n\n## Scope')[0]
+  assert(context && context.split(base+file+'#').length===4,id+' unexpected historical links')
+  const handoff='## Branch `v1`\n\n[Current spec]('+plan+'#'+id.toLowerCase()+') · [Evidence]('+plan+
+    '#existing-work) · [Contract]('+plan+'#interfaces) · [Guide]('+branch+'V1.md)\n\n`node docs/v1.mts '+t.number+'`'
+  const body=nativeFirst(t.body.replace('## Context and evidence\n\n'+context,handoff))
+  const compact=body.replace(/\]\(https:\/\/[^)]+\)/g,']()')
+  assert(compact.split(/\s+/).length<=350 && compact.length<=3000,id+' issue length '+compact.split(/\s+/).length)
+  const spec=readFileSync(join(root,file),'utf8')
+  const section=spec.split('### '+id+'\n')[1]?.split('\n### ')[0]
+  assert(spec.includes('## Existing work\n') && spec.includes('## Interfaces\n'),component)
+  assert(section?.includes('/issues/'+t.number+')') && section.includes('node docs/v1.mts '+t.number+'`'),id+' spec link')
+  return {...t,body}
+})
+const links=read('integration/issue-links.json')
+const linkHash=createHash('sha256').update(JSON.stringify(linked)).digest('hex')
+assert.equal(links.previous,reviewHash)
+assert.equal(links.branch,'v1')
+assert.equal(links.issues,linked.length)
+assert.equal(links.sha256,linkHash,'V1 handoff drift. Compare the reviewed scope before changing the receipt.')
+console.log('V1 handoff',linked.length,'issue links, SHA-256',linkHash)
 if(process.argv.includes('--live')){
   for(let start=0;start<expected.length;start+=30){
-    const group=current.slice(start,start+30)
+    const group=linked.slice(start,start+30)
     const fields=group.map(t=>`i${t.number}:issue(number:${t.number}){number title body state
       assignees(first:1){totalCount} labels(first:20){totalCount nodes{name}}
       blockedBy(first:50){totalCount nodes{number repository{nameWithOwner}}}}`)
@@ -53,6 +85,6 @@ if(process.argv.includes('--live')){
       for(const key of Object.keys(t)) assert(JSON.stringify(actual[key])===JSON.stringify(t[key]),'Drift on #'+t.number+' '+key)
     }
   }
-  console.log('Current GitHub issues match the filing snapshot plus the acceptance supplement.')
+  console.log('GitHub matches the V1 handoff including all historical acceptance checks and prerequisites.')
 }
 console.log('Filing snapshot',expected.length,'issues,',total,'prerequisites, SHA-256',digest)

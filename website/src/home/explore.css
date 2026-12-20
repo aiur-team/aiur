@@ -52,3 +52,36 @@
 .abstraction button{display:inline;line-height:1.5;color:var(--blue);font-weight:560;text-decoration:underline;text-decoration-style:dotted;text-underline-offset:4px}
 .abstraction button:hover{text-decoration-style:solid}
 @media(max-width:1040px){.abstraction{grid-template-columns:1fr;gap:6px;margin:24px 6px 0}.abstraction p{grid-column:1;font-size:.96rem}}
+
+/* Static V1 explainer, available even when the directory request fails. */
+#workflows{margin-top:clamp(40px,5vw,76px);padding-top:clamp(36px,5vw,68px);border-top:1px solid var(--line);scroll-margin-top:12px}
+#workflows .intro p{max-width:650px;margin-inline:auto;text-wrap:balance}
+.workflowLabel{display:block;font:500 .85rem/1.4 var(--mono);color:var(--blue2);margin-bottom:12px}
+.workflowPaths{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(22px,4vw,65px);margin:20px auto 33px}
+.workflowPaths svg{width:100%;max-width:300px;margin:0 auto 10px;fill:none;stroke:var(--blue);stroke-width:1.7;stroke-linejoin:round;stroke-linecap:round}
+.workflowPaths rect{fill:var(--paper)}
+.workflowPaths .checked{fill:var(--tint);stroke:var(--blue2)}
+.workflowPaths .return{stroke:light-dark(#a05900,#ffbd78)}
+.workflowPaths text{fill:var(--light);stroke:none;font:500 15px var(--mono);text-anchor:middle;dominant-baseline:central}
+.workflowPaths p,.workflowProof p{margin-top:8px}
+.workflowProof{display:flex;gap:36px;align-items:center;justify-content:space-between;border-top:1px solid var(--line);padding-top:25px}
+.workflowProof+.workflowProof{margin-top:25px;scroll-margin-top:12px}
+.workflowProof h3{font-size:1.15rem}
+.workflowProof p{max-width:780px}
+.workflowProof a{flex-shrink:0}
+@media(max-width:850px){
+ .workflowProof{display:block}
+ .workflowProof a{margin-top:4px;width:fit-content;max-width:100%}
+}
+@media(max-width:720px){
+ .workflowPaths{grid-template-columns:1fr;margin:18px auto 24px;gap:14px}
+ .workflowPaths>div{display:grid;grid-template-columns:1fr 1fr;align-items:center;gap:6px 20px}
+ .workflowPaths svg{grid-row:span 2;margin-bottom:0}
+ .workflowPaths h3{align-self:end;font-size:1.16rem}
+ .workflowPaths p{align-self:start;margin:0}
+}
+@media(max-width:580px){
+ .workflowPaths>div{display:block}
+ .workflowPaths svg{max-width:246px}
+ .workflowPaths p{margin-top:6px}
+}

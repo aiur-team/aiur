@@ -163,10 +163,10 @@
     "id": "BO-09",
     "value": "Give every machine the same answer about what a ticket needs next and prevent duplicate starts.",
     "detail": "A ticket is Active, paused by a user and waiting on a prerequisite. A second machine resumes it. The pause clears, the dependency remains visible as a blocker and no new worker starts.",
-    "why": "Open, Active and Done can coexist with several independent reasons to wait. Code derives the next action from current evidence so delayed updates cannot erase a blocker or repeat a launch.",
+    "why": "An Open or Active ticket can have several reasons to wait. Code derives one next action from current evidence and keeps all pauses and blockers visible. A late update cannot erase a blocker or repeat a launch.",
     "dashboard": "Show the lifecycle, delivery result and separate Paused and Blocked filters. Ticket details list each cause, its scope and the actions currently allowed.",
     "data": "Ticket Handling combines tracker facts, holds, attempts, claims and pull request results into a decision. The tracker keeps native revisions and the merge queue supplies landing proof.",
-    "metric": "Count new worker starts while any required hold or prerequisite remains unresolved. The expected count is zero across all machines.",
+    "metric": "Count starts in the affected scope while a required hold or prerequisite remains unresolved. Expect zero across machines. Track independent steps that could still finish.",
     "actors": [
       "Second machine",
       "Ticket Handling",
@@ -281,22 +281,22 @@
   },
   {
     "id": "BO-15",
-    "value": "Get one clear decision back to a waiting agent while unrelated work continues.",
-    "detail": "An agent opens a Request asking which checkout layout to ship. The user or an authorized Executor answers with a Command choosing the compact layout. If the reply is lost, retrying the same choice with the original key recovers one receipt.",
-    "why": "The agent frames the options and the responder chooses. Code checks permission and the exact question revision so a retry cannot record two Commands or accept an answer to a superseded question.",
-    "dashboard": "The standalone Request Widget shows the question, options and evidence. Only explicit confirmation submits a Command. Reading the card or editing a note leaves it open.",
-    "data": "Request owns question revisions, allowed responders, evidence references and Command receipts. The workflow decides which step can resume.",
-    "metric": "Measure time from confirmed visibility of a revision to the first accepted Command. Show pending Requests and unknown visibility separately.",
+    "value": "Ship small, reversible choices now. Let the user change direction later without losing the work already delivered.",
+    "detail": "An agent ships the approved checkout flow using the existing roomy layout. A nonblocking Request invites a preference. After delivery the user chooses compact. Intake links one correction to the shipped change. Replaying the Command finds the same correction.",
+    "why": "An agent can judge the cost of waiting and reversing a choice. Code must check the responder, evidence revision and permission. Only a required decision can hold a step. A provisional default never supplies consent.",
+    "dashboard": "Show what shipped provisionally or exactly which step is waiting. Keep optional feedback reachable. Only confirmation records a Command. Show the linked correction separately from the original delivery.",
+    "data": "Request stores the question revision, evidence, allowed responders, provisional choice or required effect, and any Command receipt. Workflow checks the dependency. Intake owns corrections.",
+    "metric": "Compare time waiting on required answers against delivery time and subsequent correction work. Count a bulk action once and separate human choices from defaults.",
     "actors": [
       "Coding agent",
       "Request",
       "User or Executor"
     ],
     "messages": [
-      "Ask which layout to ship",
-      "Show both layouts",
-      "Command to use compact layout",
-      "Return one recorded decision"
+      "Ship roomy and ask",
+      "Show optional preview",
+      "Prefer compact instead",
+      "Return one correction link"
     ]
   },
   {

@@ -92,7 +92,7 @@
     "value": "Keep cross-provider handoffs in one recoverable thread so the next agent can find the context without a manual recap.",
     "detail": "An agent shares prototype feedback in Khala with a teammate using another provider. The teammate opens the same thread inside a game editor. After a reconnect, message IDs let the client combine old and new history without showing the same update twice.",
     "why": "An agent can choose direct contact for a quick exchange or a shared thread for a lasting handoff. Khala enforces membership and message identity regardless of that choice.",
-    "dashboard": "A host can embed the Khala channel view or open the standalone client. Either can serve the thread without the full Aiur dashboard.",
+    "dashboard": "Use the standalone Khala client today. Test a read-only event card before embedding a whole channel in another host.",
     "data": "Khala owns membership, presence, channel history and transport receipts. Message Delivery tracks whether a worker consumed the message. A post cannot answer a Request.",
     "metric": "Count duplicate or missing messages after a reconnect by comparing visible IDs with the authorized channel history.",
     "actors": ["Game editor", "Shared Chat", "Khala service"],
@@ -107,7 +107,7 @@
     "data": "Keeps the listening rule and delivery evidence per recipient, account and session. Message content stays with its source and task acceptance requires separate confirmation.",
     "metric": "Measure elapsed time from a direct mention to confirmed consumption, keeping unknown outcomes visible in the total.",
     "actors": ["Sender", "Message Delivery", "Agent session"],
-    "messages": ["Send a direct mention", "Apply Async and send a ping", "Report queued", "Show queued, read unconfirmed"]
+    "messages": ["Send a direct mention", "Check Async and listener support", "Report queued", "Show queued, read unconfirmed"]
   },
   {
     "id": "BO-51",

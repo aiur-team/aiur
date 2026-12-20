@@ -1,7 +1,12 @@
+import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { anchor, skillTree } from '../../../docs/research/2026-12-15-aiur-v1-component-review/implementation/integration/skill-tree.mts'
 import { assemble, research, reviewed, revision, source, type Audit } from '../scripts/audit'
+import { ticketExamples } from '../scripts/ticket-examples'
+import { providerNotes, khalaSections } from '../../../docs/research/2026-12-15-aiur-v1-component-review/implementation/launch/provider-owners.mts'
+import { change, loadOptions, range, describeLanguage, routes as reuseRoutes } from '../../../docs/research/2026-12-17-reuse-options/reuse.mts'
 
+const options = new Map(loadOptions(resolve('../..')).map(r => [r.id, r]))
 const tick = String.fromCharCode(96)
 const code = (s: string) => tick + s + tick
 const routes: Record<string, string> = {
@@ -24,7 +29,11 @@ const guides: Record<string, string> = {
   'BO-76': '/guide/stream-deck', 'BO-78': '/concepts/executor'
 }
 
-const skillSource = 'https://github.com/aiur-team/aiur/blob/8f559419fb8753ba79b6d0b5d38099119b33e909/docs/research/2026-12-15-aiur-v1-component-review'
+const skillSource = 'https://github.com/aiur-team/aiur/blob/v1/' + research
+// Publish only the reviewed settings example and table from the workspace study.
+const retentionStudy = readFileSync(resolve('../..', research, 'implementation/integration/RETENTION.md'), 'utf8')
+const retention = retentionStudy.match(/### Proposed settings\n([\s\S]*?)\nReject malformed/)
+if (!retention || !retention[1].includes('trash_bytes') || /[<>]/.test(retention[1])) throw Error('Review the retention excerpt')
 const skills = new Map(skillTree(resolve('../..', research)).leaves.map(leaf => [leaf.id, leaf]))
 function skillSection(id: string, rows: Audit['directory']['rows']) {
   const leaf = skills.get(id)!
@@ -57,8 +66,12 @@ function render(entry: Audit['entries'][number], { rows }: Audit['directory']) {
   const evidence = f.evidence.map(ref => '- [' + code(ref) + '](' + source + ref + ')').join('\n')
   const pill = (label: string, value: string) =>
     '<span class="audit-tag" data-state="' + value + '">' + label + ' <b>' + value + '</b></span>'
-  const { story, level, language, contract, peers, ports, entries } = entry.profile
+  const { story, host, level, language, contract, peers, ports, entries } = entry.profile
   const escape = (value: string) => value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
+  const choice = options.get(s.id)!
+  const implementation = choice.language
+  const link = (item: { name: string, url: string }) =>
+    '<a href="' + escape(item.url).replaceAll('"', '&quot;') + '">' + escape(item.name) + '</a>'
   const attr = (values: string[]) => escape(JSON.stringify(values)).replaceAll("'", '&#39;')
   const line = (label: string, html: string) => '<p class="topic-line"><strong>' + label + '</strong>' + html + '</p>'
   const tokens = (values: string[]) => [...new Set(values)].map(v => '<code>' + escape(v) + '</code>').join(' ')
@@ -86,7 +99,7 @@ function render(entry: Audit['entries'][number], { rows }: Audit['directory']) {
 
 <div class="summary-wrap"><b>V1 proposal</b>${escape(s.goal)}</div>
 
-<nav class="profile-links" aria-label="Page shortcuts"><a href="#standalone-v1-proposal">How it works</a><a href="#proposed-skill">Skills</a><a href="#interfaces">Interfaces</a><a href="#using-it-today">Using it today</a></nav>
+<nav class="profile-links" aria-label="Page shortcuts"><a href="#standalone-v1-proposal">How it works</a><a href="#proposed-skill">Skills</a><a href="#interfaces">Interfaces</a><a href="#using-it-today">Using it today</a><a href="#reuse-options">Reuse options</a><a href="#verification-plan">Verification</a><a href="#ticket-examples">Ticket examples</a></nav>
 
 <InterfaceArt id="${s.id}" />
 
@@ -94,9 +107,22 @@ function render(entry: Audit['entries'][number], { rows }: Audit['directory']) {
 
 ${story.detail}
 
+${s.id==='BO-15' ? '[When to wait and how to set preferences](/v1/architecture#when-to-wait) · [Evidence and tests](' + skillSource + '/implementation/integration/REQUEST.md)' : ''}
+
 ${example}
 
+${['BO-28','BO-30','BO-38','BO-39','BO-33'].includes(s.id) ? '[When a build waits and other work can continue](/v1/architecture#when-a-build-waits)' : ''}
+
 **Try this scenario** · ${t.example}
+
+${providerNotes[s.id] ? [
+  '### Provider boundary', escape(providerNotes[s.id]),
+  '[Compare provider routes](/v1/providers) · [Claude App Server](/v1/aiur-claude)' +
+    (['BO-49','BO-50','BO-60'].includes(s.id) ? ' · [Claude and Khala](/v1/providers#claude-and-khala)' : '') +
+    (['BO-01','BO-24'].includes(s.id) ? ' · [Google Neon via OpenRouter](/v1/providers#select-neon-explicitly)' : '')
+].join('\n\n') : ''}
+
+${khalaSections[s.id] ? '[Khala consumer check](/v1/khala#'+khalaSections[s.id]+') · [Upgrade sequence](/v1/khala#upgrade-sequence)' : ''}
 
 ## Who decides
 
@@ -139,7 +165,7 @@ ${operations.length ? '### Proposed operations\n\n' + operations.map(({ id, bind
   ).join('\n\n') : ''}
 
 ::: details Proposed contract
-${language}
+Original filing · ${language}
 
 <div class="profile-contract">${escape(contract)}</div>
 :::
@@ -153,6 +179,27 @@ ${line('Proposed options', tokens(settings.options) || 'No persistent settings p
 ${settings.example} [Configuration defaults](/v1/architecture#configuration)
 
 **Data ownership** · ${story.data}
+
+${s.id === 'BO-26' ? `### Workspace retention
+
+**V1 proposal** · Workspace Manager checks ended attempts, picks up missed closures on startup and can run on a schedule or under disk pressure. A standalone caller can request one report without installing a timer.
+
+1. Report eligible moves, early purges, protected paths and reasons. Automatic cleanup requires an explicit choice for this project and host.
+2. Confirm the attempt ended, the checkout still belongs to it and the result is safe elsewhere. Preserve live, borrowed, dirty, reopened or uncertain workspaces. A clean Git status can hide ignored renders and unpublished commits.
+3. Recheck before each change. Stage recoverable work first. Allow rescue during the grace period and confirm actual free space after a purge.
+
+${retention[1].trim()}
+
+[What V0 does today](/concepts/workspaces#find-missed-workspaces) · [Process, evidence and recovery tests](https://github.com/aiur-team/aiur/blob/8615702ef6990535376655d2cb16dca3589f6565/docs/research/2026-12-15-aiur-v1-component-review/implementation/integration/RETENTION.md)
+` : ''}
+
+### Project guidance
+
+**${host.label}** · ${escape(host.preference)}
+
+${escape(host.boundary)}
+
+[How to steer one project](/v1/project-guidance) · [Test this boundary](https://github.com/aiur-team/aiur/blob/1874b92167736753919f2ee59cd5448d792f4101/docs/research/2026-12-15-aiur-v1-component-review/implementation/integration/steering/README.md#${s.id.toLowerCase()})
 
 ### Analytics
 
@@ -185,11 +232,53 @@ ${t.risk} ${a.test}
 
 **${f.availability}** · ${f.works}
 
+Source commands here refer to the [audited V0 checkout](https://github.com/aiur-team/aiur/tree/${revision}). You can read the examples without installing V0.
+
 ${f.usage}
 
 ${/\baiur (?!team)/i.test(f.usage) ? 'Check your installed help first. Some checkout commands are missing from the stable CLI 0.0.8 package.' : ''}
 
 [V0 documentation](${guides[s.id] ?? '/v0/'}) · [Review evidence](#evidence)
+
+## Reuse options
+
+In a [V1 checkout](/v1/roadmap#start-the-pilot), run ${code('node docs/v1.mts reuse ' + s.id)} to find prior code, tests and gaps. The lookup prints paths and optional Git commands. It leaves the working tree unchanged.
+
+${['BO-15','BO-23','BO-29','BO-47','BO-48','BO-58','BO-59','BO-60'].includes(s.id) ? '[Dashboard reuse map](' + skillSource + '/implementation/launch/V0-REUSE.md#dashboard) · [Compare the shipped view with the package](/v1/roadmap#reuse-without-rebuilding)' : ''}
+
+**Open for review** · Both paths keep the [Aiur package wrapper](/v1/architecture#interfaces) for ${code(t.component)} and its product interfaces.
+
+**${describeLanguage(implementation)}** · ${escape(implementation.why)}
+
+**Dependency impact** · ${escape(implementation.deps)}
+
+${implementation.test ? '**Shell check** · ' + escape(implementation.test) + ' [Language evidence](/v1/architecture#implementation-languages)' : ''}
+
+**Direct · ${range(choice.direct)} days** · ${escape(choice.inHouse)}
+
+**Reuse · ${range(choice.reuse)} days** · ${link(choice.tools[0])} · ${escape(choice.tools[0].fit)}
+
+**Research suggestion · ${choice.route}** · ${reuseRoutes[choice.route]}
+
+${escape(choice.prototype)}
+
+**Candidate terms** · ${escape(choice.tools[0].terms)}
+
+${choice.tools.slice(1).map(tool => '**Also considered** · ' + link(tool) + ' · ' + escape(tool.terms) + ' · ' + escape(tool.fit)).join('\n\n')}
+
+<p><strong>Factory example</strong> · ${link(choice.factory)}<br>${escape(choice.factory.lesson)}</p>
+
+**What Aiur owns** · ${escape(choice.retain)}
+
+**Keep or replace** · ${escape(choice.exit)}
+
+${choice.removal ? '**Later removal** · Add ' + range(choice.removal.days) + ' engineering days if replaced. Low confidence. ' + escape(choice.removal.plan) : ''}
+
+**Estimated days saved** · ${change(choice)} at the low and high estimates · ${choice.confidence} confidence. ${escape(choice.basis)}
+
+These figures compare the first listed alternative with the same small task in-house. They cover less work than the full component audit. [Compare all alternatives and read the estimate definitions](/v1/roadmap#reuse-options).
+
+${ticketExamples(s.id, escape)}
 
 ## Factory comparisons
 
@@ -199,7 +288,7 @@ ${peers.map(p => '**[' + p.project + '](' + p.url + ')** · ' + p.action + '\n\n
 
 ## What remains
 
-**${f.approach}** · ${f.gap}
+**Audit suggestion · ${f.approach}** · ${f.gap}
 
 **Reuse** · ${f.reuse}
 
@@ -227,7 +316,7 @@ ${evidence}
 
 ${entry.leads.length > 1 ? '**Also check** · ' + entry.leads.slice(1).join(' · ') : ''}
 
-[Original proposal](${source + research}/${entry.proposal}) · [Research question](${source + research}/${entry.study})
+[Current V1 specification](${skillSource}/implementation/components/${s.id}.md) · <a href="/#component/${s.slug}" target="_self">Homepage example</a> · [Original proposal](${source + research}/${entry.proposal}) · [Research question](${source + research}/${entry.study})
 `
 }
 

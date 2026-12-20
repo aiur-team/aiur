@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {join} from 'node:path'
-import {skillRoute} from '../../../../../website/src/home/trials.js'
+import {skillRoute} from '../../library/src/home/trials.js'
 
 type Branch = {id: string, task?: string, when?: [string, string][]}
 export type Leaf = Branch & {name: string, owner: string, guide: string, rule?: string}
@@ -45,7 +45,7 @@ export function skillTree(directory: string) {
       guide:study + '#deep-review-as-an-optional-action'},
     {...branches.get('meta-improve')!, owner:'BO-19', name:checkpoint.skill, guide:'OPTIMIZE.md#where-the-judgement-lives'},
     {...branches.get('improve')!, owner:'aiur-improve', name:'/aiur-improve',
-      guide:'../../../../../.claude/skills/aiur-improve/SKILL.md'}
+      guide:'OPTIMIZE.md#start-with-a-factory-request'}
   )
 
   return {leaves, items, owners, rules, links, checkpoint, catalog}

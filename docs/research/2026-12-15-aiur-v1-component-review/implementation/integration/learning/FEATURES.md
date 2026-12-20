@@ -1,6 +1,6 @@
 # How can new features stay simple without getting stuck?
 
-**16 December 2026** · [Everyday guidance](../../../../../../CONTRIBUTING.md#reuse-before-invention) · [Initial ticket audit](AUDIT.md) · [When to revisit a decision](README.md#when-to-reopen-a-decision)
+**16 December 2026** · [Everyday guidance](https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/CONTRIBUTING.md#reuse-before-invention) · [Initial ticket audit](AUDIT.md) · [When to revisit a decision](README.md#when-to-reopen-a-decision)
 
 **Decision.** Apply the same engineering principles to every future Aiur feature. Leave the design open to the engineer. Keep the original 285 packets as a dated plan. No feature needs to enter that plan to qualify for ordinary development. Carry the short guidance into the V1 branch even if the research archive is absent.
 
@@ -8,7 +8,7 @@
 
 ## What we learned from V0
 
-- [The structure review](../../../../2026-12-03-aiur-retrospective/01-growth-and-structure.md#L37-L65) found only 0.14% of normalized six-line windows repeated. An earlier analysis put 35 of 36 candidate boundaries in one cycle. These are different snapshots. Splitting files left shared state in place. A duplicate-line threshold would miss the harder problem of multiple paths making the same decision.
+- [The structure review](https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/docs/research/2026-12-03-aiur-retrospective/01-growth-and-structure.md#L37-L65) found only 0.14% of normalized six-line windows repeated. An earlier analysis put 35 of 36 candidate boundaries in one cycle. These are different snapshots. Splitting files left shared state in place. A duplicate-line threshold would miss the harder problem of multiple paths making the same decision.
 - [A second reconciler](../history/landing.md#land-03) kept acting on stale review evidence after the first repair. When a rule changes, check unchanged callers too. Keep the decision at one owner and let each interface present the result.
 - [One permission question](../history/lifecycle.md#life-09) reportedly delayed four workers for about 17 hours each. [Pauses consumed all ten slots](../history/lifecycle.md#life-08) in another incident. A suggestion must never create a wait. A necessary decision stops only its dependent action. Preserve reservations for a worker whose termination is uncertain.
 - [A local hold](../history/budget.md#api-04) fired with 4,447 requests left upstream. Show which limit actually fired, who can change it and what clears it. Repeating the same attempt cannot resolve a policy decision.

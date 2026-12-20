@@ -1,5 +1,7 @@
 # Aiur v1 component review
 
+[Start with the reviewed V1 plan](../../../V1.md) · [Pilot and process](implementation/launch/PILOT.md)
+
 **15 December 2026 · Research draft · Planning and evidence**
 
 Can a smaller set of independently useful tools deliver verified work at least as quickly as asking an agent directly? This snapshot covers 78 proposed components, their build order and the decisions each would own. The BO identifiers refer to proposals in this review. The original proposal is historical. Later ticket work remains separate from runtime implementation.
@@ -8,11 +10,15 @@ Can a smaller set of independently useful tools deliver verified work at least a
 
 ## Start here
 
+**Khala review** · [Channels, listener comparison, UI and encrypted hosting](implementation/integration/KHALA.md) · [Upgrade sequence](implementation/integration/KHALA.md#upgrade-sequence)
+
+**Provider review** · [V0 routes and V1 ownership](implementation/launch/PROVIDERS.md) · [Claude App Server](implementation/launch/AIUR-CLAUDE.md) · [Google Neon follow-up](https://github.com/aiur-team/aiur/issues/9354)
+
 **16 December continuation** · [Research coverage](TRACEABILITY.md) · [Implementation audit](audit/README.md) · [Architecture and experiments](DECISIONS.md) · [Build priorities](ROADMAP.md) · [Factory comparison and offline kit](BENCHMARK.md)
 
 [Bash, native Git and Rust](studies/shell/README.md) · [Measured startup costs](studies/shell/launch.md) · [Worktree recovery](studies/shell/worktree.md)
 
-[Codex Cloud handoff](HANDOFF.md) · [Decisions and open questions](CONTEXT.md) · [Local component library](library/README.md)
+[Codex Cloud handoff](HANDOFF.md) · [Decisions and open questions](CONTEXT.md) · [Local component library](https://github.com/aiur-team/aiur/blob/main/docs/research/2026-12-15-aiur-v1-component-review/library/README.md)
 
 | What you need | Where to look |
 | --- | --- |
@@ -21,7 +27,7 @@ Can a smaller set of independently useful tools deliver verified work at least a
 | What can be tried first and what must be verified | [Six milestones](ROLLOUT.md) and [seven dependency waves](#build-order) |
 | How four factories compare | [13 features, 52 references, and the proposed BO-05.1 trial](FACTORIES.md) |
 | Current findings and their origins | [Generated matrix](audit/REPORT.md) and [historical starter inventory](inventory.json). [Audit rubric](HANDOFF.md#implementation-and-effort-audit) |
-| What the website serves | [Marketing homepage](../../../website/HOMEPAGE.md) and [documentation build](../../../website/DOCUMENTATION.md). The detailed research library runs separately. |
+| What the website serves | [Marketing homepage](https://github.com/aiur-team/aiur/blob/main/website/HOMEPAGE.md) and [documentation build](https://github.com/aiur-team/aiur/blob/main/website/DOCUMENTATION.md). The detailed research library runs separately. |
 
 The current snapshot supersedes the [earlier branch export](https://github.com/aiur-team/aiur/tree/34ff131957118e459a7c2fbede2c185369f97cf8/docs/research/2026-12-15-aiur-v1-component-review). **BO-15 is Request**. A user or authorized Executor answers with a Command. Public capability counts exclude one internal helper. The proposed interfaces are research targets. Audit current behavior before advertising them as available.
 
