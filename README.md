@@ -4,9 +4,9 @@ The first question is whether a caller can start one supervised task and recover
 
 **Planning only.** No runtime or implementation is active. The component specifications own the design. A GitHub issue limits the authorized work. A proposal or a passing research check never starts it.
 
-**Reviewing the design?** [Choose one component](docs/research/2026-12-15-aiur-v1-component-review/implementation/REVIEW.md) or run `node docs/v1.mts review BO-01` for its proposed starting point and the tradeoff. [The A/B/C/D test](docs/research/2026-12-15-aiur-v1-component-review/benchmark/ABCD.md) is on hold. Reading the plan never starts it.
+**Reviewing the design?** [Choose one component](docs/research/2026-12-15-aiur-v1-component-review/implementation/REVIEW.md) or run `node docs/v1.mts review BO-01` for its proposed starting point and the tradeoff. [The A/B/C/D test](docs/research/2026-12-15-aiur-v1-component-review/benchmark/ABCD.md) is on hold. Prepare a proposal only on request. Even a free trial needs separate owner approval.
 
-**[Start with the agent handoff](V1.md)** · [78 current component specifications](docs/research/2026-12-15-aiur-v1-component-review/implementation/README.md) · [Build order](docs/research/2026-12-15-aiur-v1-component-review/implementation/validation.md) · [Design decisions](docs/research/2026-12-15-aiur-v1-component-review/implementation/requirements.md)
+**[Start with the agent handoff](V1.md)** · [78 current component specifications](docs/research/2026-12-15-aiur-v1-component-review/implementation/README.md) · [Build order](docs/research/2026-12-15-aiur-v1-component-review/implementation/launch/ORDER.md) · [Design decisions](docs/research/2026-12-15-aiur-v1-component-review/implementation/requirements.md)
 
 ## Get a clean checkout
 
@@ -19,7 +19,7 @@ node --test checks/*.test.mjs
 
 The research checks need Node 24. No package installation, service, provider account or V0 checkout is required.
 
-Use `node docs/v1.mts BO-01` for both Agent Runner implementation choices or `node docs/v1.mts handoffs` for the coordination example. The [first pilot](docs/research/2026-12-15-aiur-v1-component-review/implementation/launch/PILOT.md) stays within one component. Examples use original ticket IDs and the reviewed amendments. No production implementation is included.
+Use `node docs/v1.mts BO-01` for both Agent Runner implementation choices or `node docs/v1.mts handoffs` for the coordination example. The [creator pilot](docs/research/2026-12-15-aiur-v1-component-review/implementation/launch/PILOT.md) focuses on one component at a time, starting with Agent Runner, then Request and Message Delivery. Examples use original ticket IDs and the reviewed amendments. No production implementation is included.
 
 ## Reuse existing work
 

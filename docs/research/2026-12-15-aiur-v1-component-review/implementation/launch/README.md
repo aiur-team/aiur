@@ -4,6 +4,8 @@
 
 **Ready for a scoped rehearsal.** The owner, dependencies and outcomes are defined for 285 tickets across 78 proposals. Implementation requires a named caller and activation. Feasibility still depends on the operation. No release or live provider recovery has been proven by this review.
 
+[Review one component](../../../../../V1.md#review-one-component) with `node docs/v1.mts review 9061`. Match [the exact unit](../components/BO-01.md#v1-01-a) to the current issue. Check [which files own each operation](SURFACES.md), then consult [alternatives](../../../2026-12-17-reuse-options/guide/01-13.md#bo-01) and [package evidence](../../../2026-12-17-reuse-options/REGISTRY.md#bo-01) only if the choice is open.
+
 ## What changed after the handoff rehearsal
 
 | Problem | Correction |
@@ -42,6 +44,7 @@ From the `v1` root with Node 24, run `node --test checks/*.test.mjs` for the bra
 ```sh
 V=docs/research/2026-12-15-aiur-v1-component-review/implementation
 node docs/v1.mts --check
+node docs/research/2026-12-17-reuse-options/registry.mts
 node "$V/tools/pack.mts"
 node "$V/tools/receipt.mts"
 node "$V/tools/scope.mts" --test

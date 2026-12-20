@@ -6,7 +6,7 @@ Follow the caller, the proposed boundary and what would reverse the decision. Re
 
 A review grants no implementation or experiment approval. Build an approved change once. The [four-way demo](../benchmark/ABCD.md) stays on hold until separately requested and signed off. Each example in the spec is a possible local check, never a scheduled comparison.
 
-[How to judge the choices](REVIEW-NOTES.md) · [All tickets](README.md#directory) · [Alternative packages and effort](../../2026-12-17-reuse-options/REPORT.md) · [Build order](validation.md)
+[How to judge the choices](REVIEW-NOTES.md) · [All tickets](README.md#directory) · [Alternative packages and effort](../../2026-12-17-reuse-options/REPORT.md) · [Build order](launch/ORDER.md) · [Dependency waves](validation.md)
 
 ## Who supplies the behavior
 

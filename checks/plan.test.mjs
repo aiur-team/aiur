@@ -13,6 +13,7 @@ const run = (...args) => execFileSync(process.execPath, ['--permission', '--allo
 for (const [script, ...args] of [
   ['docs/v1.mts', '--check'],
   ['docs/research/2026-12-17-reuse-options/report.mts', '--test'],
+  ['docs/research/2026-12-17-reuse-options/registry.mts'],
   [plan + '/tools/pack.mts'],
   [plan + '/tools/receipt.mts'],
   [plan + '/tools/scope.mts', '--test'],
@@ -40,6 +41,20 @@ test('the pilot opens by issue or plan ID and uses the V1 package root', () => {
   assert.match(brief, /Only components\/group-runner\/src\/attempt\.ts /)
   assert.match(brief, /BO-01\.md#v1-01-a/)
   assert.match(brief, /Try a native tool first/)
+})
+
+test('a short owner review distinguishes a source unit from a consumer test', () => {
+  const review = key => run('docs/v1.mts', 'review', key)
+  const reserve = review('9061')
+  assert.equal(reserve, review('V1-01-A'))
+  for (const value of ['BO-01.md#v1-01-a', 'attempt.test.ts', 'zero launches',
+    'launch/SURFACES.md', 'guide/01-13.md#bo-01', 'REGISTRY.md#bo-01']) {
+    assert.ok(reserve.includes(value), value)
+  }
+  const host = review('#9119')
+  assert.match(host, /BO-15\.md#v1-15-d/)
+  assert.match(host, /request-host\.test\.ts → resumeReview\nNo extra file/)
+  assert.doesNotMatch(host, /Optional test/)
 })
 
 test('the ticket specification keeps pauses and blockers separate across machines', () => {

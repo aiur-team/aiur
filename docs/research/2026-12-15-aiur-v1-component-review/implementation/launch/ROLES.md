@@ -1,6 +1,6 @@
 # One role for the current step
 
-Planning guidance only. Keep the issue, exact V1 base and head, caller, allowed files, tool limits and one verifiable result together. Verify these in the actual worker before effects. Include only the selected section. A preference ranks permitted routes. Missing requirements stop the affected step. Keep independent work moving.
+Planning guidance only. One worker can change roles between steps. Give it only the current section, issue, exact V1 base and head, caller, allowed files, tool limits and one verifiable result. Verify these in the actual worker before effects. A preference ranks permitted routes. Missing requirements stop only the affected step. A role never starts a trial.
 
 ## lead
 
@@ -14,7 +14,7 @@ Answer the one question that could change the next action. Read the matching spe
 
 ## code
 
-Read the scoped ticket and `node docs/v1.mts reuse <issue>`. Check for another implementation or active owner. Reuse the smallest suitable path. Begin with one failing example for this caller. Cover recovery or invalid input too. Keep unrelated cleanups out. Return the changed paths, exact revision, check results and remaining uncertainty. Use the approved design export when touching UI.
+Read the scoped ticket and `node docs/v1.mts reuse <issue>`. Check for another implementation or active owner. Reuse the smallest suitable path. Begin with one failing example for this caller. Cover recovery or invalid input too. Preserve working UI controls. Where the project requires design approval, use the export for the approved revision. Keep unrelated cleanups out. Return the changed paths, exact revision, check results and remaining uncertainty.
 
 ## review
 
