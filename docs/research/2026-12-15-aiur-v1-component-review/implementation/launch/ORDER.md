@@ -23,8 +23,10 @@ Each ticket ID opens the current specification. The issue tracks scope and state
 - [176–203 · Serve more callers](#serve-more-callers)
 - [204–235 · Increase useful capacity](#increase-useful-capacity)
 - [236–242 · Release on demand](#release-on-demand)
-- [243–274 · Support other interfaces](#support-other-interfaces)
-- [275–285 · Assess broader claims](#assess-broader-claims)
+- [243–268 · Support other interfaces](#support-other-interfaces)
+- [269–278 · Assess broader claims](#assess-broader-claims)
+- [279–284 · Defer phone and watch](#defer-phone-and-watch)
+- [285–285 · Verify full coverage](#verify-full-coverage)
 
 ## Recover one delegation
 
@@ -434,32 +436,50 @@ Skip hardware and voice work outside an actual product need. An OGM request can 
 | 263 | [V1-69-A](../components/BO-69.md#v1-69-a) | [#9315](https://github.com/aiur-team/aiur/issues/9315) | Push Relay — Distinguish admission from provider evidence | — |
 | 264 | [V1-69-B](../components/BO-69.md#v1-69-b) | [#9316](https://github.com/aiur-team/aiur/issues/9316) | Push Relay — Read retained evidence without a second writer | #9315 |
 | 265 | [V1-69-C](../components/BO-69.md#v1-69-c) | [#9317](https://github.com/aiur-team/aiur/issues/9317) | Push Relay — Reconcile a sender after a lost reply | #9316, #9314, #9307 |
-| 266 | [V1-70-A](../components/BO-70.md#v1-70-a) | [#9318](https://github.com/aiur-team/aiur/issues/9318) | Phone App — Specify a status-only phone link | — |
-| 267 | [V1-70-B](../components/BO-70.md#v1-70-b) | [#9319](https://github.com/aiur-team/aiur/issues/9319) | Phone App — Verify restoration after suspension | #9318 |
-| 268 | [V1-70-C](../components/BO-70.md#v1-70-c) | [#9320](https://github.com/aiur-team/aiur/issues/9320) | Phone App — Assess the browser on a real phone | #9319, #9314 |
-| 269 | [V1-71-A](../components/BO-71.md#v1-71-a) | [#9321](https://github.com/aiur-team/aiur/issues/9321) | Watch App — Define the minimum safe glance | — |
-| 270 | [V1-71-B](../components/BO-71.md#v1-71-b) | [#9322](https://github.com/aiur-team/aiur/issues/9322) | Watch App — Exercise a stale handoff on paper | #9321 |
-| 271 | [V1-71-C](../components/BO-71.md#v1-71-c) | [#9323](https://github.com/aiur-team/aiur/issues/9323) | Watch App — Compare mirrored and direct review | #9322, #9320 |
-| 272 | [V1-76-A](../components/BO-76.md#v1-76-a) | [#9337](https://github.com/aiur-team/aiur/issues/9337) | Stream Deck — Resolve a key against its displayed target | — |
-| 273 | [V1-76-B](../components/BO-76.md#v1-76-b) | [#9338](https://github.com/aiur-team/aiur/issues/9338) | Stream Deck — Invalidate controls across reconnects | #9337 |
-| 274 | [V1-76-C](../components/BO-76.md#v1-76-c) | [#9339](https://github.com/aiur-team/aiur/issues/9339) | Stream Deck — Compare the emulator with a physical key | #9338, #9076 |
+| 266 | [V1-76-A](../components/BO-76.md#v1-76-a) | [#9337](https://github.com/aiur-team/aiur/issues/9337) | Stream Deck — Resolve a key against its displayed target | — |
+| 267 | [V1-76-B](../components/BO-76.md#v1-76-b) | [#9338](https://github.com/aiur-team/aiur/issues/9338) | Stream Deck — Invalidate controls across reconnects | #9337 |
+| 268 | [V1-76-C](../components/BO-76.md#v1-76-c) | [#9339](https://github.com/aiur-team/aiur/issues/9339) | Stream Deck — Compare the emulator with a physical key | #9338, #9076 |
 
 ## Assess broader claims
 
-Analyze existing evidence, challenge recommendations and check the full composition only if that claim matters.
+Analyze existing evidence and challenge recommendations before investing in specialized clients.
 
 Do not start the A/B/C/D demo here. It requires separate owner sign-off. A smaller release uses only its declared coverage.
 
 | Rank | Spec | Issue | Outcome | Needs |
 | ---: | --- | --- | --- | --- |
-| 275 | [V1-05-A](../components/BO-05.md#v1-05-a) | [#9077](https://github.com/aiur-team/aiur/issues/9077) | Experiments — Freeze a paired study | — |
-| 276 | [V1-05-B](../components/BO-05.md#v1-05-b) | [#9078](https://github.com/aiur-team/aiur/issues/9078) | Experiments — Import assignment and exposure separately | #9077 |
-| 277 | [V1-05-C](../components/BO-05.md#v1-05-c) | [#9079](https://github.com/aiur-team/aiur/issues/9079) | Experiments — Calculate honest completion counts | #9077 |
-| 278 | [V1-05-D](../components/BO-05.md#v1-05-d) | [#9080](https://github.com/aiur-team/aiur/issues/9080) | Experiments — Render a local comparison from a worksheet | #9078, #9079 |
-| 279 | [V1-61-A](../components/BO-61.md#v1-61-a) | [#9289](https://github.com/aiur-team/aiur/issues/9289) | Experiment Statistics — Expose a reproducible offline sample | — |
-| 280 | [V1-61-B](../components/BO-61.md#v1-61-b) | [#9290](https://github.com/aiur-team/aiur/issues/9290) | Experiment Statistics — Reject incompatible comparisons before inference | #9289 |
-| 281 | [V1-61-C](../components/BO-61.md#v1-61-c) | [#9291](https://github.com/aiur-team/aiur/issues/9291) | Experiment Statistics — Verify exact output through the experiment reader | #9290 |
-| 282 | [V1-62-A](../components/BO-62.md#v1-62-a) | [#9292](https://github.com/aiur-team/aiur/issues/9292) | Configuration Optimizer — Draft a bounded experiment or abstain | — |
-| 283 | [V1-62-B](../components/BO-62.md#v1-62-b) | [#9293](https://github.com/aiur-team/aiur/issues/9293) | Configuration Optimizer — Specify a reversible comparison across repositories | #9292 |
-| 284 | [V1-62-C](../components/BO-62.md#v1-62-c) | [#9294](https://github.com/aiur-team/aiur/issues/9294) | Configuration Optimizer — Walk through preview, refusal and rollback | #9293, #9080, #9291, #9139 |
+| 269 | [V1-05-A](../components/BO-05.md#v1-05-a) | [#9077](https://github.com/aiur-team/aiur/issues/9077) | Experiments — Freeze a paired study | — |
+| 270 | [V1-05-B](../components/BO-05.md#v1-05-b) | [#9078](https://github.com/aiur-team/aiur/issues/9078) | Experiments — Import assignment and exposure separately | #9077 |
+| 271 | [V1-05-C](../components/BO-05.md#v1-05-c) | [#9079](https://github.com/aiur-team/aiur/issues/9079) | Experiments — Calculate honest completion counts | #9077 |
+| 272 | [V1-05-D](../components/BO-05.md#v1-05-d) | [#9080](https://github.com/aiur-team/aiur/issues/9080) | Experiments — Render a local comparison from a worksheet | #9078, #9079 |
+| 273 | [V1-61-A](../components/BO-61.md#v1-61-a) | [#9289](https://github.com/aiur-team/aiur/issues/9289) | Experiment Statistics — Expose a reproducible offline sample | — |
+| 274 | [V1-61-B](../components/BO-61.md#v1-61-b) | [#9290](https://github.com/aiur-team/aiur/issues/9290) | Experiment Statistics — Reject incompatible comparisons before inference | #9289 |
+| 275 | [V1-61-C](../components/BO-61.md#v1-61-c) | [#9291](https://github.com/aiur-team/aiur/issues/9291) | Experiment Statistics — Verify exact output through the experiment reader | #9290 |
+| 276 | [V1-62-A](../components/BO-62.md#v1-62-a) | [#9292](https://github.com/aiur-team/aiur/issues/9292) | Configuration Optimizer — Draft a bounded experiment or abstain | — |
+| 277 | [V1-62-B](../components/BO-62.md#v1-62-b) | [#9293](https://github.com/aiur-team/aiur/issues/9293) | Configuration Optimizer — Specify a reversible comparison across repositories | #9292 |
+| 278 | [V1-62-C](../components/BO-62.md#v1-62-c) | [#9294](https://github.com/aiur-team/aiur/issues/9294) | Configuration Optimizer — Walk through preview, refusal and rollback | #9293, #9080, #9291, #9139 |
+
+## Defer phone and watch
+
+A phone or watch adds a device-specific test surface. Keep both as the last optional features in the catalog.
+
+Skip both by default. Revisit only for a named task that the responsive dashboard or native notification mirroring cannot handle. Try the existing route first.
+
+| Rank | Spec | Issue | Outcome | Needs |
+| ---: | --- | --- | --- | --- |
+| 279 | [V1-70-A](../components/BO-70.md#v1-70-a) | [#9318](https://github.com/aiur-team/aiur/issues/9318) | Phone App — Specify a status-only phone link | — |
+| 280 | [V1-70-B](../components/BO-70.md#v1-70-b) | [#9319](https://github.com/aiur-team/aiur/issues/9319) | Phone App — Verify restoration after suspension | #9318 |
+| 281 | [V1-70-C](../components/BO-70.md#v1-70-c) | [#9320](https://github.com/aiur-team/aiur/issues/9320) | Phone App — Assess the browser on a real phone | #9319, #9314 |
+| 282 | [V1-71-A](../components/BO-71.md#v1-71-a) | [#9321](https://github.com/aiur-team/aiur/issues/9321) | Watch App — Define the minimum safe glance | — |
+| 283 | [V1-71-B](../components/BO-71.md#v1-71-b) | [#9322](https://github.com/aiur-team/aiur/issues/9322) | Watch App — Exercise a stale handoff on paper | #9321 |
+| 284 | [V1-71-C](../components/BO-71.md#v1-71-c) | [#9323](https://github.com/aiur-team/aiur/issues/9323) | Watch App — Compare mirrored and direct review | #9322, #9320 |
+
+## Verify full coverage
+
+Collect all consumer results only when claiming coverage of every component.
+
+Skip this report for individual components and narrower releases. Report missing device evidence as unverified and keep testing the selected packages.
+
+| Rank | Spec | Issue | Outcome | Needs |
+| ---: | --- | --- | --- | --- |
 | 285 | [V1-77-D](../components/BO-77.md#v1-77-d) | [#9343](https://github.com/aiur-team/aiur/issues/9343) | Component Tests — Verify fleet scope and consumer rollback | [Full report](../components/BO-77.md#v1-77-d) |
