@@ -72,7 +72,7 @@
   {"id":"BO-71","task":"Review a watch notification","when":[["The user needs to inspect or answer the Request","BO-70"]]},
   {"id":"BO-72","task":"Transcribe supplied speech","when":[["The chosen speech adapter needs diagnosis","BO-74"]]},
   {"id":"BO-73","task":"Render authorized text as speech","when":[["The chosen speech adapter needs diagnosis","BO-74"]]},
-  {"id":"BO-74","task":"Check ElevenLabs adapter compatibility"},
+  {"id":"BO-74","name":"/aiur-voice adapters","task":"Check one voice provider and operation. Use /aiur-voice elevenlabs only for the ElevenLabs example."},
   {"id":"BO-75","task":"Inspect a voice turn","when":[["Input speech is unclear","BO-72"],["Playback is the problem","BO-73"]]},
   {"id":"BO-76","task":"Explain a Stream Deck binding","when":[["The active device changed","BO-68"]]},
   {"id":"BO-77","task":"Verify behavior as an independent consumer","when":[["Acceptance misses a failure case","scenarios"],["First use needs a walkthrough","first-use"]]},

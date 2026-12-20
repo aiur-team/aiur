@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import {readFileSync, existsSync} from 'node:fs'
 import {join, resolve} from 'node:path'
 import {allowedPaths, graph, history, inventory, read, root, sources, reuseGuidance} from './research/2026-12-15-aiur-v1-component-review/implementation/tools/graph.mts'
+import {displayName} from './research/2026-12-15-aiur-v1-component-review/implementation/tools/presentation.mjs'
 import {current,reviewed,githubCases} from './research/2026-12-15-aiur-v1-component-review/implementation/integration/acceptance.mts'
 import {byTicket, repo} from './research/2026-12-15-aiur-v1-component-review/implementation/integration/model.mts'
 import {capacityChecks, harnessChecks, impactNotes, intakeSections, loadExamples, ranges, validate} from './research/2026-12-15-aiur-v1-component-review/implementation/launch/examples.mts'
@@ -22,6 +23,7 @@ const unitSpec=(t:Ticket)=>dir+'/components/'+t.component+'.md#'+t.id.toLowerCas
 const registry=(id:string)=>location+'/REGISTRY.md#'+id.toLowerCase()
 const surfaces=(id:string)=>['BO-01','BO-15'].includes(id)?'Operation owners · '+dir+'/launch/SURFACES.md':''
 const ref=(id:string)=>id+' #'+index.get(id)!.tracker
+const componentName=(id:string)=>displayName(inventory.find(item=>item.id===id))
 const needs=(t:Ticket)=>t.depends_on.map(ref).join(', ') || 'no graph prerequisite'
 const intro='Planning only · branch v1 · one primary component · about 20% of the weekly allocation including prerequisites. Use the current spec. Check live scope, authority and ownership. No activation.'
 const support='If blocked, supply only the required operation through its own authorized package, verify it, then return to the primary caller.'
@@ -63,8 +65,7 @@ function review(key:string) {
   const id=componentId(key)
   const {option,source,audit,link}=route(id)
   const r=option.review
-  const name=(id:string)=>inventory.find(item=>item.id===id).name
-  const title=id+' · '+name(id)+' · Proposed · no approval or activation'
+  const title=id+' · '+componentName(id)+' · Proposed · no approval or activation'
   const choices='Alternatives · node docs/v1.mts '+id+' · '+link+'\nPackage evidence · '+registry(id)
   const t=ticketFor(key)
   if(t){
@@ -83,7 +84,7 @@ function review(key:string) {
     'Today · '+audit.current+' in V0 · '+audit.ready+' standalone for V1',
     'One example · '+r.scenario,
     modes[r.mode]+' · '+r.start,
-    shapes[r.shape]+' · '+r.division.replace(r.peer,name(r.peer)+' ('+r.peer+')'),
+    shapes[r.shape]+' · '+r.division.replace(r.peer,componentName(r.peer)+' ('+r.peer+')'),
     source.level+'/5 · '+describeLanguage(option.language)+' · '+option.language.why,
     'Revisit · '+r.change,
     'First use only · '+range(option.direct)+' days in-house · '+range(option.reuse)+' days with '+
@@ -166,6 +167,7 @@ const probes:Record<string,string[]>={
 }
 
 function rehearsal(t:Ticket) {
+  if(t.component==='BO-74')return 'Voice Adapters · '+dir+'/integration/VOICE.md · use recorded fixtures only. Keep the ElevenLabs export and simulate the optional conversation port.'
   if(t.id==='V1-01-D')return 'Before live proof, name the packed entry and independent lookup. Never implement a missing adapter in the example. See '+dir+'/launch/PROVIDER.md and PILOT.md.'
   if(t.id==='V1-01-A')return 'Reservation launches nothing. Race two callers for one simulated admission. Count zero provider launches even when one caller wins. No package build. See '+dir+'/launch/PILOT.md'
   if(['V1-05-A','V1-77-A'].includes(t.id))return 'Reference fixture only for the pilot. Defer separate implementation.'
@@ -204,11 +206,11 @@ function brief(t:Ticket) {
     githubCases[id] ? 'GitHub fixture · '+githubCases[id]+' See node docs/v1.mts github' : '',
     capacityChecks[id] ? 'Capacity fixture · '+capacityChecks[id]+' See '+dir+'/integration/HOST-CAPACITY.md#ticket-checks' : '',
     impactGuide(component),
-    '## Component guidance only · '+component+' · '+source.level+'/5 · '+describeLanguage(lang),
+    '## Component guidance only · '+component+' · '+componentName(component)+' · '+source.level+'/5 · '+describeLanguage(lang),
     surfaces(component),providerGuide(component),
     lang.why+' '+lang.deps,
     lang.test?'Shell check · '+lang.test+' Keep filed paths until a scope change is approved.':'',
-    reuseGuidance(section('Existing owner and reuse target'))+'\n'+(lang.boundary ?? section('Contract and invariants')),
+    reuseGuidance(section('Existing owner and reuse target'))+'\n'+(lang.boundary ?? source.boundary ?? section('Contract and invariants')),
     'Proposed first step · '+option.review.start,
     'Dependency option · '+option.route+' · '+trial+'\n'+row.decision,
     decision+' Review both paths with node docs/v1.mts '+component+'.\n'+support,
@@ -253,7 +255,7 @@ function describe(key:string) {
   const component=examples.find(r=>r.id===key)
   if(component){
     const {row,source,option}=route(key)
-    return [intro,option.review.start,option.review.division,option.language.boundary ?? source.owner,'V0 source and tests · node docs/v1.mts reuse '+key,impactGuide(key),verificationNote(key),workflowNote(key),handoffNote(key),compare(key),
+    return [key+' · '+componentName(key),intro,option.review.start,option.review.division,option.language.boundary ?? source.boundary ?? source.owner,'V0 source and tests · node docs/v1.mts reuse '+key,impactGuide(key),verificationNote(key),workflowNote(key),handoffNote(key),compare(key),
       'Dependency option · '+option.route+' · '+row.decision,
       (row.trial?'Comparison owner if separately approved · '+ref(row.trial):'Outside current tickets'),support,
       ...all.filter(t=>t.component===key).map(ticketLine),

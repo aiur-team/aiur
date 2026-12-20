@@ -5,8 +5,8 @@ import {execFileSync} from 'node:child_process'
 import {readFileSync} from 'node:fs'
 import {join} from 'node:path'
 import {current as clarify, reviewed, revision} from '../integration/acceptance.mts'
-import {harnessChecks} from '../launch/examples.mts'
-import {graph, read, root, visualGate, nativeFirst, filedReuse} from './graph.mts'
+import {harnessChecks, loadExamples} from '../launch/examples.mts'
+import {byId, graph, read, root, sources, visualGate, nativeFirst, filedReuse} from './graph.mts'
 
 const receipt=read('tracker.json')
 const repo='aiur-team/aiur'
@@ -95,7 +95,7 @@ assert.equal(amended.length,166,'unexpected native reuse amendments')
 assert.equal(links.beforeHarness,createHash('sha256').update(JSON.stringify(beforeHarness)).digest('hex'))
 
 // Apply one scoped negative case after verifying the archived handoff above.
-export const linked=beforeHarness.map((row,i)=>{
+export const beforeVoice=beforeHarness.map((row,i)=>{
   const check=harnessChecks[graph.tickets[i].id]
   if(!check)return row
   const marker='## Acceptance and verification\n\n'
@@ -104,11 +104,27 @@ export const linked=beforeHarness.map((row,i)=>{
   checkLength(row.number,body)
   return {...row,body}
 })
-assert.equal(linked.filter((row,i)=>row!==beforeHarness[i]).length,Object.keys(harnessChecks).length)
+assert.equal(beforeVoice.filter((row,i)=>row!==beforeHarness[i]).length,Object.keys(harnessChecks).length)
 // Reconstruct the published handoff before the role, effort and review wake examples.
-export const beforeRouting=linked.map((row,i)=>[9093,9148,9211].includes(row.number)?beforeHarness[i]:row)
-assert.equal(beforeRouting.filter((row,i)=>row!==linked[i]).length,3)
+export const beforeRouting=beforeVoice.map((row,i)=>[9093,9148,9211].includes(row.number)?beforeHarness[i]:row)
+assert.equal(beforeRouting.filter((row,i)=>row!==beforeVoice[i]).length,3)
 assert.equal(links.beforeRouting,createHash('sha256').update(JSON.stringify(beforeRouting)).digest('hex'))
+assert.equal(links.beforeVoice,createHash('sha256').update(JSON.stringify(beforeVoice)).digest('hex'))
+
+// The four Voice Adapters examples keep the filed paths, titles, symbols and dependencies.
+const voice=byId(sources,'BO-74')
+const fixtures=byId(loadExamples(root).examples,voice.id).cases
+const guide=branch+'docs/research/2026-12-15-aiur-v1-component-review/implementation/integration/VOICE.md'
+export const linked=beforeVoice.map((row,i)=>{
+  const ticket=graph.tickets[i]
+  if(ticket.component!==voice.id)return row
+  assert.equal(row.body.split(voice.owner).length,2,ticket.id+' original owner')
+  const check=fixtures[ticket.id].join(' ')
+  const body=row.body.replace(voice.owner,voice.boundary)+'\n- [ ] [Voice Adapters fixture]('+guide+'). '+check
+  checkLength(row.number,body)
+  return {...row,body}
+})
+assert.equal(linked.filter((row,i)=>row!==beforeVoice[i]).length,4)
 const linkHash=createHash('sha256').update(JSON.stringify(linked)).digest('hex')
 assert.equal(links.previous,reviewHash)
 assert.equal(links.branch,'v1')

@@ -14,7 +14,7 @@ const escapeText = (s: string | number) => String(s).replace(/[\r\n]+/g, ' ')
 const unique = (items: string[]) => [...new Set(items)].sort()
 const options = (items: string[]) => items.map(item => `<option>${escapeText(item)}</option>`).join('')
 
-export function renderView(graph: Graph) {
+export function renderView(graph: Graph, renamed: ReadonlyMap<string,string>) {
   const tickets = [...graph.tickets].sort((a, b) => a.phase - b.phase || a.id.localeCompare(b.id, 'en'))
   const byId = new Map(tickets.map(t => [t.id, t]))
   const path = new Set(graph.critical_path)
@@ -49,7 +49,7 @@ export function renderView(graph: Graph) {
     return `<li id="${escapeText(t.id)}" tabindex="-1" data-lane="${escapeText(t.lane)}" data-wave="${t.phase}" data-feature="${escapeText(feature(t))}" data-critical="${critical}">
       <div class="key"><a href="#${encodeURIComponent(t.id)}">${escapeText(t.id)}</a><span>Wave ${t.phase}</span><span class="status">Parked</span></div>
       <div class="work"><h3><a href="components/${encodeURIComponent(t.component)}.md#${encodeURIComponent(t.id.toLowerCase())}">${escapeText(t.title)}</a></h3>
-        <div class="meta"><a href="components/${encodeURIComponent(t.component)}.md">${escapeText(t.component)}</a>
+        <div class="meta"><a href="components/${encodeURIComponent(t.component)}.md">${escapeText(renamed.get(t.component) ?? t.component)}</a>
           <span>${escapeText(t.lane)}</span><span>${escapeText(feature(t))}</span><span>Complexity ${t.complexity}</span>
           ${critical ? '<strong>Critical path</strong>' : ''}${issue}</div>
         ${paths ? `<details><summary>Owned paths</summary>${paths}</details>` : ''}</div>

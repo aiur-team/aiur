@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import {readFileSync, writeFileSync} from 'node:fs'
 import {join} from 'node:path'
 import {byTicket, cases as evidenceCases} from './model.mts'
+import {displayName} from '../tools/presentation.mjs'
 
 // Pick a reviewed ticket for each independent use. The inventory owns capability
 // membership. The review supplies the peer and its full regression check.
@@ -136,7 +137,7 @@ const catalog: {items: {id: string, name: string}[], internal: string[], cases: 
 const inventory: {id: string, name: string, members: string[]}[] = JSON.parse(read('../../inventory.json'))
 const graph: {tickets: {id: string, component: string}[]} = JSON.parse(read('../graph.json'))
 const owners = new Map<string, string>()
-const components = new Map(inventory.map(row => [row.id, row.name]))
+const components = new Map(inventory.map(row => [row.id, displayName(row)]))
 assert.equal(components.size, 78)
 for (const component of inventory) {
   for (const member of component.members) {

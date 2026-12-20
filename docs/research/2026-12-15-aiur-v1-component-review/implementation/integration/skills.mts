@@ -20,6 +20,7 @@ function suggest(term: string, id: string) {
 for (const term of skillAliases(checkpoint)) suggest(term, 'meta-improve')
 const members = new Map<string,string>()
 for (const t of plan.tickets) {
+  if (leaves.find(l => l.id === t.id)?.name !== t.skill) suggest(t.skill, t.id)
   for (const id of t.members) {
     assert(!members.has(id) && items.has(id), id)
     members.set(id, t.id)
@@ -88,6 +89,8 @@ for (const [hint,ids] of hints) {
 assert.deepEqual([...hints.get('/aiur')!],['BO-42'])
 assert.equal(routes.get('/aiur-tools discover')?.id,'BO-42')
 assert.equal(routes.get('/aiur-tools audit')?.id,'audit')
+assert.equal(routes.get('/aiur-voice adapters')?.id,'BO-74')
+assert.deepEqual([...hints.get('/aiur-voice elevenlabs')!],['BO-74'])
 assert.deepEqual([...hints.get('/host-jobs')!].sort(), ['BO-18','BO-64'])
 assert.deepEqual([...hints.get('/aiur-delivery-report')!].sort(), ['BO-31','BO-33'])
 assert(!routes.has('/aiur-command') && routes.get('/aiur-request')?.owner==='BO-15')

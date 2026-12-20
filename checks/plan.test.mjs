@@ -113,6 +113,36 @@ test('shuffling a saved plan cannot change any prerequisite path', async () => {
   assert.throws(() => planPaths([{id:'Z',depends_on:['Z']}],'Z'), /cyclic/)
 })
 
+test('reviewed names preserve the filed titles, slugs and ticket links', async () => {
+  const { displayName } = await import('../' + plan + '/tools/presentation.mjs')
+  const { tickets } = JSON.parse(readFileSync(research + '/plan.json'))
+  const { tickets: filings } = JSON.parse(readFileSync(plan + '/graph.json'))
+  const changes = [
+    ['BO-06', 'Branch Health', 'Main Branch Health', 'main-branch-health'],
+    ['BO-10', 'PR Check', 'PR Evidence Check', 'pr-evidence-check'],
+    ['BO-17', 'Repo Events', 'Repository Events', 'repository-mirror'],
+    ['BO-58', 'Build UI', 'Build Activity Board', 'build-activity-board'],
+    ['BO-74', 'Voice Adapters', 'ElevenLabs Adapter', 'elevenlabs-adapter']
+  ]
+  assert.deepEqual(tickets.filter(t => displayName(t) !== t.title).map(t => t.id).sort(), changes.map(([id]) => id))
+  assert.equal(new Set(tickets.map(displayName)).size, 78)
+  const index = readFileSync(plan + '/README.md', 'utf8')
+  const html = readFileSync(plan + '/review.html', 'utf8')
+  for (const [id, name, filed, slug] of changes) {
+    const t = tickets.find(t => t.id === id)
+    assert.deepEqual([displayName(t), t.title, t.component], [name, filed, slug])
+    const label = id + ' · ' + name
+    const spec = readFileSync(plan + '/components/' + id + '.md', 'utf8')
+    assert(spec.startsWith('# ' + label + '\n') && spec.includes('Filed as ' + filed), id)
+    assert(index.includes('[' + label + '](components/' + id + '.md)'), id)
+    assert(run('docs/v1.mts', 'review', id).startsWith(label), id)
+    const unit = filings.find(r => r.component === id)
+    assert(unit.title.startsWith(filed + ' — '), id)
+    const row = html.split('<li id="' + unit.id + '"')[1].split('</li>')[0]
+    assert(row.includes(label) && row.includes(unit.title) && row.includes('/issues/' + unit.tracker), id)
+  }
+})
+
 test('review titles and prerequisites lead to the current specification', () => {
   const { tickets } = JSON.parse(readFileSync(plan + '/graph.json'))
   const html = readFileSync(plan + '/review.html', 'utf8')
