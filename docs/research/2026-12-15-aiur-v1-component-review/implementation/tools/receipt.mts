@@ -5,6 +5,7 @@ import {execFileSync} from 'node:child_process'
 import {readFileSync} from 'node:fs'
 import {join} from 'node:path'
 import {current as clarify, reviewed, revision} from '../integration/acceptance.mts'
+import {harnessChecks} from '../launch/examples.mts'
 import {graph, read, root, visualGate, nativeFirst, filedReuse} from './graph.mts'
 
 const receipt=read('tracker.json')
@@ -80,7 +81,7 @@ assert.equal(links.beforeNative,createHash('sha256').update(JSON.stringify(befor
 // Amend only the generic reuse paragraph. Preserve owner-specific references and every other field.
 const previousLine=nativeFirst(filedReuse)
 const replacement='Native evidence can settle research. Verify package delivery with an independent consumer.'
-export const linked=beforeNative.map(row=>{
+export const beforeHarness=beforeNative.map(row=>{
   if(!row.body.includes(previousLine))return row
   assert.equal(row.body.split(previousLine).length,2,'#'+row.number+' ambiguous reuse instruction')
   assert(row.body.includes('## Existing owner and reuse target\n\n'+previousLine+'\n\n## Contract and invariants'),
@@ -89,8 +90,21 @@ export const linked=beforeNative.map(row=>{
   checkLength(row.number,body)
   return {...row,body}
 })
-const amended=linked.filter((row,i)=>row.body!==beforeNative[i].body)
+const amended=beforeHarness.filter((row,i)=>row.body!==beforeNative[i].body)
 assert.equal(amended.length,166,'unexpected native reuse amendments')
+assert.equal(links.beforeHarness,createHash('sha256').update(JSON.stringify(beforeHarness)).digest('hex'))
+
+// Apply one scoped negative case after verifying the archived handoff above.
+export const linked=beforeHarness.map((row,i)=>{
+  const check=harnessChecks[graph.tickets[i].id]
+  if(!check)return row
+  const marker='## Acceptance and verification\n\n'
+  assert.equal(row.body.split(marker).length,2,'#'+row.number+' acceptance section')
+  const body=row.body.replace(marker,marker+'- [ ] '+check+'\n')
+  checkLength(row.number,body)
+  return {...row,body}
+})
+assert.equal(linked.filter((row,i)=>row!==beforeHarness[i]).length,Object.keys(harnessChecks).length)
 const linkHash=createHash('sha256').update(JSON.stringify(linked)).digest('hex')
 assert.equal(links.previous,reviewHash)
 assert.equal(links.branch,'v1')

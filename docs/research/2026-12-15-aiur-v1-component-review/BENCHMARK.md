@@ -2,6 +2,8 @@
 
 **Looking for the A/B/C/D test?** Use the [four-way demo plan](https://github.com/aiur-team/aiur/blob/v1/docs/research/2026-12-15-aiur-v1-component-review/benchmark/ABCD.md) or read `node docs/v1.mts abcd`. It is on hold until requested and explicitly approved by the owner. No comparison runs during ordinary implementation.
 
+[Paperclip and Gas City](https://github.com/aiur-team/aiur/blob/v1/docs/research/2026-12-15-aiur-v1-component-review/benchmark/PAPERCLIP.md) address different questions about delegation. This source review leaves the four-way comparison unchanged.
+
 ## Earlier five-entrant study
 
 Keep this worksheet separate. Its Rust review and TypeScript routing exercises are historical controls. Current V1 proposes a TypeScript review rule and a routing skill. The two studies use different entrants, tasks and decision rules.
@@ -64,7 +66,7 @@ Keep the [OGM trial on hold](https://github.com/aiur-team/aiur/blob/9fa063c5cc48
 
 The [original worksheet](https://github.com/aiur-team/aiur/blob/9fa063c5cc48dc1dc0333765b6e70c56e5f7e7fd/docs/research/2026-12-15-aiur-v1-component-review/trial.json) stays blank. The offline kit extends a private copy with a fixed order, starter hashes and extra measurements.
 
-Use Node 24 from the `v1` root to check or prepare the worksheet offline. The planner reads the same [comparison pins](library/src/home/factories.js) and [scoring functions](library/src/factory-trial.js) as the research viewer. No site build or V0 checkout is needed. For an authorized trial, freeze the evaluator image with Node 24.22.3, TypeScript 5.9.3 and Rust 1.97.1. Both tasks use only their standard libraries.
+Use Node 24 from the `v1` root to check or prepare the worksheet offline. The planner reads the same [comparison pins](https://github.com/aiur-team/aiur/blob/v1/docs/research/2026-12-15-aiur-v1-component-review/library/src/home/factories.js) and [scoring functions](https://github.com/aiur-team/aiur/blob/v1/docs/research/2026-12-15-aiur-v1-component-review/library/src/factory-trial.js) as the research viewer. No site build or V0 checkout is needed. For an authorized trial, freeze the evaluator image with Node 24.22.3, TypeScript 5.9.3 and Rust 1.97.1. Both tasks use only their standard libraries.
 
 ```sh
 R=docs/research/2026-12-15-aiur-v1-component-review

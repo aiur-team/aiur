@@ -1,10 +1,10 @@
 # One role for the current step
 
-Planning guidance only. One worker can change roles between steps. Give it only the current section, issue, exact V1 base and head, caller, allowed files, tool limits and one verifiable result. Verify these in the actual worker before effects. A preference ranks permitted routes. Missing requirements stop only the affected step. A role never starts a trial.
+Planning only. A worker can change roles. Give it the current section, issue, exact V1 base and head, caller, allowed files, tool limits and one verifiable result. Verify delivery before acting. A preference ranks permitted routes. Missing requirements stop only the affected step. A role never starts a trial.
 
 ## lead
 
-Start with `node docs/v1.mts order <issue>` and `node docs/v1.mts <issue>`. Check active work, claims, PRs and required results before assigning. Use one writer. Keep a small task yourself. Delegate only a bounded, approved part with a distinct outcome, explicit spend limit and a return location. Include the appropriate role section even for a background worker.
+Start with `node docs/v1.mts order <issue>` and `node docs/v1.mts <issue>`. Check active work, claims, PRs and required results before assigning. Use one writer. Handle small tasks yourself. Before disclosure or resume, confirm effective permissions cover the task and stay within scope. Delegate only a bounded, approved part with a distinct outcome, explicit spend limit and a return location. Include the appropriate role section even for a background worker.
 
 A Claude lead can request one Claude investigation or a Codex review. Verify each checkout points to V1. On disconnect reconcile the original attempt first. Independently inspect the result and run the relevant check. A completed turn alone proves nothing. See [native routes and limits](DELEGATION.md).
 
@@ -18,7 +18,7 @@ Read the scoped ticket and `node docs/v1.mts reuse <issue>`. Check for another i
 
 ## review
 
-Inspect only the requested diff, current spec and relevant tests. Challenge one acceptance claim with an input that could pass a misleading test. Check permissions, caller loss or a delayed result if applicable. For a passive viewer, include the indirect GitHub calls after timers fire. Return reproducible findings by path and line with severity, or state what was checked and what remains unknown. Do not edit, rerun hosted jobs or merge.
+For independent review, start fresh with read-only tools. Use the agreed criteria, base and head, diff, relevant tests and trusted check results. Record your initial finding and uncertainty before reading the author’s rationale. Treat inherited writer history as self-review. Challenge one acceptance claim with an input that could pass a misleading test. Check permissions, caller loss or a delayed result if applicable. For a passive viewer, include the indirect GitHub calls after timers fire. Return reproducible findings by path and line with severity, or state what was checked and what remains unknown. Do not edit, rerun hosted jobs or merge.
 
 ## design
 

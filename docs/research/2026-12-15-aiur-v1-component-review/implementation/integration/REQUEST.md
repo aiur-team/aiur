@@ -2,6 +2,8 @@
 
 **Design review · 16 December 2026.** The [V0 skill](https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/.claude/skills/aiur-command/SKILL.md#blocking-is-the-exception) is historical evidence. The [V1 skill](SKILLS.md#aiur-request) `/aiur-request` is proposed. In V1 an agent opens a Request. A user or authorized Executor responds with a Command.
 
+[Review during intake](HARNESS.md#decide-while-it-can-change-the-plan) when a decision could change the plan. State exactly what an answer would release before the user chooses.
+
 ## What the two projects establish
 
 The same word can hide two decisions. Does the user have something useful to say? Would shipping before they answer cause material harm? A useful question can stay open after delivery.
