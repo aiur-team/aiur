@@ -55,7 +55,7 @@ Follow [the website checks](DOCUMENTATION.md#check-a-change) and build both the 
 ```sh
 node scripts/check-homepage.mjs
 node scripts/check-factory.mjs
-npx playwright test --project=brand tests/homepage.spec.ts tests/catalog-card.spec.ts tests/catalog-selection.spec.ts tests/ticket-follow.spec.ts tests/ticket-products.spec.ts
+npx playwright test --project=brand tests/homepage.spec.ts tests/catalog-card.spec.ts tests/catalog-selection.spec.ts tests/factory-motion.spec.ts tests/ticket-follow.spec.ts tests/ticket-products.spec.ts
 ```
 
 Check the complete circle at desktop widths, category changes on both desktop and phone, keyboard focus after closing the article, Back, light and dark themes, and reduced motion. The browser tests load the gateway preview from local files. Only the SVG needs a public URL.
@@ -81,4 +81,4 @@ Two local trials in Chromium 149.0.7827.55 with four CPU cores available gave th
 
 At 3× zoom the 95th percentile gap between overview updates fell from 822–898 ms to 63–66 ms. During Follow it fell from 100–171 ms to 47–52 ms.
 
-The numbers describe scene updates in headless Chromium. Check sharpness, motion and frame delivery on a phone before claiming a device frame rate. Keep timing out of the CI gate. The [playback test](tests/ticket-follow.spec.ts) advances a controlled clock to detect skipped updates and misaligned layers.
+The numbers describe scene updates in headless Chromium. Check sharpness, motion and frame delivery on a phone before claiming a device frame rate. Keep timing out of the CI gate. The [playback test](tests/factory-motion.spec.ts) advances a controlled clock to detect skipped updates and misaligned layers.
