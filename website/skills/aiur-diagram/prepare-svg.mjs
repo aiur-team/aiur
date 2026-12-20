@@ -1,6 +1,14 @@
 // Publish a static Archify export. Keep the embedded font license and software notices intact.
 import { readFileSync, writeFileSync } from 'node:fs'
 
+// The embedded font license hard-wraps prose at print width. Rejoin those
+// lines within paragraphs, leaving headings, font hashes and wording intact.
+function formatComment(comment) {
+  const start = comment.indexOf('\nPREAMBLE\n')
+  if (start < 0 || !comment.includes('SIL OPEN FONT LICENSE')) return comment
+  return comment.slice(0, start) + comment.slice(start).replace(/(?<=[a-z,])\n(?=[a-z])/g, ' ')
+}
+
 export function prepareSvg(svg, spec) {
   if (!svg.includes('id="archify-software-notices"') || !svg.trimEnd().endsWith('</svg>') ||
       /<(?:script|foreignObject)\b|\son\w+\s*=/i.test(svg)) {
@@ -21,7 +29,7 @@ export function prepareSvg(svg, spec) {
     })
     // Preserve all license text while compacting CSS and XML formatting.
     .replace(/<style\b[^>]*>[\s\S]*?<\/style>/g, css =>
-      css.replace(/(\/\*[\s\S]*?\*\/)|\s*\n\s*/g, (_, comment) => comment ?? ' '))
+      css.replace(/(\/\*[\s\S]*?\*\/)|\s*\n\s*/g, (_, comment) => comment ? formatComment(comment) : ' '))
     .replace(/>\s*\n\s*</g, '><')
 }
 

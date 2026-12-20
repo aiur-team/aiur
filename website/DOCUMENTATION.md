@@ -15,6 +15,16 @@ The marketing page at `/` and the handbook at `/docs/` share the Aiur theme. Bui
 | `components.json` | Machine-readable summary and evidence built by the [site config](docs-app/.vitepress/config.ts). The earlier registry stays at `directory.json`. |
 | `v1/` | Older [design references](docs-app/v1/) remain available at their original URLs and through relevant components. Keep them off the main reading path and search results. |
 
+### Present a component
+
+Use one factory scene. A gateway represents a computer. A crane represents an agent. The model can change while work moves through the factory. Keep the original ten stories as examples. Use the guide’s icons in the scene and the directory. Group entries by category and reveal their names on search or selection.
+
+Write one sentence naming the main things a person can do with the component. Publish the spec’s `presentation.summary` in both the guide and the homepage. Distinguish optional features. Put internal safeguards in the detailed behavior and tests. For Dashboard, describe following work and talking to agents. Test GitHub call counts separately.
+
+Use the sentence to pick the inputs, actions and outputs worth drawing. For Agent Runner a prompt and workspace go in. The caller gets events, a final answer and an exit record. Keep editable [Archify sources](#handbook-diagrams) for diagrams that explain behavior or ownership. Check the rendered result before applying the same design to another component.
+
+Review the [options](../docs/research/2026-12-17-reuse-options/REPORT.md) against the linked specification before implementation. Keep each ticket focused on its assigned work. Reading a proposal grants no permission to run an experiment.
+
 ### Review order
 
 The [order selector](docs-app/components/ReviewNav.vue) lists each component once, at its first ticket in the [reviewed order](../docs/research/2026-12-15-aiur-v1-component-review/implementation/launch/order.json). The guide links to its current specification, which owns any conditional prerequisites. Reading a page never activates work.

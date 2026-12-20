@@ -9,11 +9,7 @@ This repository records operator decisions for every machine, Executor and worke
 
 ## 2026-12-20
 
-**One illustration and one directory.** The homepage has one factory scene. A gateway represents a computer available to run agents. A crane illustrates work by an agent. The choice of model can change during the life of one ticket. Keep the original ten stories as reference. The directory groups components by category, uses the same icons as the docs and reveals names on search or selection.
-
-**Review one proposed component at a time.** Use the public guide to understand its purpose, compare the [options](2026-12-17-reuse-options/REPORT.md) and resolve changes in the linked spec before implementation. Keep the issue focused on its assigned unit. Reviewing an option does not start work or authorize a trial.
-
-**Draw the behavior.** Use Archify where a diagram helps a reader understand control flow or ownership. Keep the editable source. Evaluate a reusable documentation skill after the first examples.
+**Review one component at a time.** In #9356 the [homepage and guide](../../website/DOCUMENTATION.md#present-a-component) share a feature summary, icons and one factory scene so a reader can follow a ticket into the spec. Resolve changes there before implementation. A review never authorizes a trial.
 
 **Preserve useful V0 work.** Include a source lookup in every V1 brief. [Map the shipped dashboard](2026-12-15-aiur-v1-component-review/implementation/launch/V0-REUSE.md#dashboard) to reusable packages, differences in behavior and focused checks. Use the archive for specific evidence. Keep the old test suite outside V1 and scope manual site checks to changed content.
 
