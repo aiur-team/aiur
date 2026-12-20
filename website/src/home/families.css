@@ -1,16 +1,17 @@
 [data-family]{--family:var(--accent)}
-[data-family=plan]{--family:light-dark(#733fb8,#bfabff)}
-[data-family=run]{--family:light-dark(#145bad,#8bbcff)}
-[data-family=ship]{--family:light-dark(#0c6841,#72dda5)}
-[data-family=usage]{--family:light-dark(#923b05,#ffac68)}
-[data-family=connect]{--family:light-dark(#aa2536,#ff9599)}
-[data-family=extend]{--family:light-dark(#735600,#f1d869)}
-/* Category uses hue. Determinism gains contrast toward Code in both themes. */
-[data-band="0"]{--tone:light-dark(#555e6b,#9ca7b6)}
-[data-band="1"]{--tone:light-dark(#444e5b,#b1bbc8)}
-[data-band="2"]{--tone:light-dark(#323c48,#cad2dd)}
-[data-band="3"]{--tone:light-dark(#202935,#e2e8f0)}
-[data-band="4"]{--tone:light-dark(#10161f,#f9fbff)}
+/* Clockwise from Plan. Use a deep gold for yellow text on cream. */
+[data-family=plan]{--family:light-dark(#9d1e22,#ff9191)}
+[data-family=run]{--family:light-dark(#883900,#ffb070)}
+[data-family=ship]{--family:light-dark(#664d00,#f4d560)}
+[data-family=usage]{--family:light-dark(#065c34,#66dc9f)}
+[data-family=connect]{--family:light-dark(#084e91,#83baff)}
+[data-family=extend]{--family:light-dark(#3c35a8,#aaa5ff)}
+/* Violet gains contrast from Skill only to Code in both themes. */
+[data-band="0"]{--tone:light-dark(#703c8b,#c097ed)}
+[data-band="1"]{--tone:light-dark(#6a2896,#d1a9ff)}
+[data-band="2"]{--tone:light-dark(#581688,#dabdff)}
+[data-band="3"]{--tone:light-dark(#45096d,#e7d1ff)}
+[data-band="4"]{--tone:light-dark(#32034f,#f4e7ff)}
 /* A thin, still pane. Keep the category color on the icon and labels. */
 .componentGlass{
  --pane-tint:color-mix(in srgb,var(--family) 9%,transparent);

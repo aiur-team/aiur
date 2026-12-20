@@ -75,6 +75,8 @@ export const stations=branch.map((y,l)=>starts.map((_,i)=>[0,1].map(k=>({x:stati
 const stageScale=[1,.86,.86,.86,1.06];
 const anchor=(id,stage)=>stage?Math.max(8,heights[id][stage-1]*stageScale[stage]-9):5;
 const shared=device=>device;
+// The last part of each lift opens the fingers with the load already down.
+const ungrip=.15;
 
 // The same itinerary drives claws, loads, doors and switch blades.
 function itinerary(j,l,stops,resource=shared,id=variant(j,l)){
@@ -120,8 +122,8 @@ function itinerary(j,l,stops,resource=shared,id=variant(j,l)){
  }
  if(returning)add(t+entryLength/beltSpeed,[spurEnd+r,y],'return');
  advance(exit);
- arm(release-.2+.68*l,routes[l].length-1,[eastDock,y]);
- return {id,j,l,release,steps,segments,switched:!!switched,mode:(j+l)%inputs.length};
+ const handoff=arm(release-.2+.68*l,routes[l].length-1,[eastDock,y]).end-ungrip;
+ return {id,j,l,release,handoff,steps,segments,switched:!!switched,mode:(j+l)%inputs.length};
 }
 export const orders=Array.from({length:slots},(_,j)=>bus.map((_,l)=>itinerary(j,l)));
 export const order=(j,l)=>orders[wrap(j,slots)][l];
@@ -175,10 +177,10 @@ for(const d of [...routes.flat(),...stations.flat(2),...diverters]){
 const grip=.24;
 export function carry(s,u){
  const w=s.end-s.start;
- const f=clamp((u-.34)/(w-.68)),h=ease((u-grip)/.27)*ease((w-.15-u)/.27);
+ const f=clamp((u-.34)/(w-.68)),h=ease((u-grip)/.27)*ease((w-ungrip-u)/.27);
  const move=ease(f);
  return {x:lerp(s.from[0],s.to[0],move),y:lerp(s.from[1],s.to[1],move),z:h*39,
-   closed:ease((u-.018)/.18)*ease((w-u)/.15),top:s.top};
+   closed:ease((u-.018)/.18)*ease((w-u)/ungrip),top:s.top};
 }
 export function armPose(a,t){
  // Stow each pair facing inward. Stay parallel to arriving freight until

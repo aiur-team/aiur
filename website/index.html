@@ -88,8 +88,15 @@
       <div class="mapHeading">
        <h2 id="catalogTitle">Aiur components</h2>
        <label class="field" id="openSearch"><span data-glyph="magnifying-glass"></span>
-       <input id="libraryQuery" type="search" aria-label="Search the library" placeholder="Search names, skills or tickets" autocapitalize="off" spellcheck="false" autocomplete="off">
+       <input id="libraryQuery" type="search" aria-label="Search the library" placeholder="Search" aria-description="Search names, skills or tickets" autocapitalize="off" spellcheck="false" autocomplete="off">
        <kbd>/</kbd></label>
+       <div class="levelPicker">
+        <select id="mapLevel" aria-label="Determinism"><option value="0">All levels</option></select>
+        <span aria-hidden="true">Determinism</span>
+        <span data-glyph="adjustments-horizontal"></span>
+        <button type="button" id="clearLevel" data-glyph="x-mark" aria-label="Clear determinism filter"></button>
+        <span data-glyph="chevron-down"></span>
+       </div>
       </div>
       <div id="mapLegend" role="group" aria-label="Show one category"></div>
       <span id="tally" class="sr" role="status"></span>
@@ -105,19 +112,19 @@
   </div>
   </div>
  </section>
- <section id="discover">
+ <section id="discover" aria-labelledby="discoverTitle">
   <div class="wrap intro">
-   <h2>Ask your agent</h2>
-   <p>Paste this into your coding agent where it can see your project.</p>
-   <div class="prompt"><p id="ask"></p><button class="secondary" id="copyPrompt"><span data-glyph="clipboard"></span>Copy prompt</button></div>
-   <p class="nextQuestion">For a more specific answer, mention where you lose time. Do two agents often build the same thing? Does a finished change sit waiting for review?</p>
-   <p class="aside"><a href="/docs/guide/quick-start">Get started with Aiur today</a> or explore the <a href="/directory.json">V1 proposal in JSON</a>.</p>
+   <h2 id="discoverTitle">Ask your agent</h2>
+   <div class="prompt">
+    <p id="ask"></p>
+    <textarea class="manual" aria-label="Copy this prompt" readonly hidden></textarea>
+    <button type="button" class="square" id="copyPrompt" data-glyph="clipboard" aria-label="Copy prompt" title="Copy prompt"></button>
+    <span id="copyStatus" role="status"></span>
+   </div>
+   <a class="primary" href="/docs/v1/quick-start">Get started</a>
   </div>
  </section>
 </main>
-<footer><div class="wrap"><a class="brand" href="#top"><img src="/aiur-style/assets/aiur-logo.png" width="36" height="32" alt="">Aiur</a>
- <label class="motionPreference"><input type="checkbox" id="motion">Reduce motion</label>
- <nav aria-label="Resources"><a href="/docs/skills">Skills</a><a href="/llms.txt">Agent guide</a><a href="/docs/">Docs</a><a href="https://github.com/aiur-team/aiur">GitHub</a></nav></div></footer>
 <noscript>Enable JavaScript for component search and the factory animation. The <a href="/directory.json">directory</a> is also available as JSON.</noscript>
 <script type="module" src="/src/home.ts"></script>
 </body>

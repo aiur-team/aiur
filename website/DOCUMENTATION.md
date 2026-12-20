@@ -19,9 +19,11 @@ The marketing page at `/` and the handbook at `/docs/` share the Aiur theme. Bui
 
 Use one factory scene. A gateway represents a computer. A crane represents an agent. The model can change while work moves through the factory. Keep the original ten stories as examples. Use the guide’s icons in the scene and the directory. Group entries by category and reveal their names on search or selection.
 
+The [unfiltered list](src/home/atlas.js) highlights one example per category. Pick a component whose purpose a new visitor can recognize. Keep every icon in place. Clear the suggestions during inspection so dependency highlights have one meaning. The choices have no effect on build order or release status. Reserve red through indigo for categories and violet for the five levels of determinism. The [circle and menu](HOMEPAGE.md#browse-and-select) share one filter. In light mode use the same sand background as the guide.
+
 Write one sentence naming the main things a person can do with the component. Publish the spec’s `presentation.summary` in both the guide and the homepage. Distinguish optional features. Put internal safeguards in the detailed behavior and tests. For Dashboard, describe following work and talking to agents. Test GitHub call counts separately.
 
-Use the sentence to pick the inputs, actions and outputs worth drawing. For Agent Runner a prompt and workspace go in. The caller gets events, a final answer and an exit record. Keep editable [Archify sources](#handbook-diagrams) for diagrams that explain behavior or ownership. Check the rendered result before applying the same design to another component.
+Use the sentence to pick the inputs, actions and outputs worth drawing. For Agent Runner, show a prompt going into a workspace. Show progress flowing up to the caller and split the record into output, summary and exit status. Keep role checks in the guide. Tint linked components by their own categories. Keep editable [Archify sources](#handbook-diagrams) for diagrams that explain behavior or ownership. Check the rendered result before applying the same design to another component.
 
 Review the [options](../docs/research/2026-12-17-reuse-options/REPORT.md) against the linked specification before implementation. Keep each ticket focused on its assigned work. Reading a proposal grants no permission to run an experiment.
 

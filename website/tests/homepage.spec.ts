@@ -1,9 +1,7 @@
 import { expect, test } from '@playwright/test'
 import { fileURLToPath } from 'node:url'
 
-test.beforeEach(async ({ page }) => {
-  await page.emulateMedia({ reducedMotion: 'reduce' })
-})
+test.beforeEach(({ page }) => page.emulateMedia({ reducedMotion: 'reduce' }))
 
 test('the runtime name and the directory lead to the six-category guide', async ({ page }) => {
   await page.goto('/')
@@ -58,7 +56,7 @@ test('keyboard search opens an inline proposal and Back preserves the query', as
   await expect(page).toHaveURL(/#components$/)
 })
 
-test('catalog motion keeps every icon unique and respects both ways to stop it',async ({page})=>{
+test('catalog motion keeps every icon unique and respects system motion changes',async ({page})=>{
   await page.emulateMedia({reducedMotion:'no-preference'})
   await page.goto('/')
   const backdrop=page.locator('#drift')
@@ -82,22 +80,28 @@ test('catalog motion keeps every icon unique and respects both ways to stop it',
       }
     })).toEqual({icons:78,unique:true,wide:true,tall:true,steady:true,noScroll:true})
   }
-  await page.locator('#motion').check()
-  await expect(backdrop).toHaveCSS('animation-play-state','paused')
-  await page.locator('#motion').uncheck()
-  await expect(backdrop).toHaveCSS('animation-play-state','running')
   await page.emulateMedia({reducedMotion:'reduce'})
   await expect(backdrop).toHaveCSS('animation-name','none')
+  await page.emulateMedia({reducedMotion:'no-preference'})
+  await expect(backdrop).toHaveCSS('animation-name','iconDrift')
 })
 
 test('the agent prompt remains independent of the selected component', async ({ page }) => {
   await page.context().grantPermissions(['clipboard-read', 'clipboard-write'])
   await page.goto('/#component/request')
   await expect(page.getByRole('article', { name: 'Request' })).toBeVisible()
-  const prompt = page.locator('#discover #ask')
-  await expect(prompt).toHaveText('Check out https://aiur.team and let me know how we might improve our workflow with software factory components.')
-  await page.getByRole('button', { name: 'Copy prompt' }).click()
-  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(await prompt.textContent())
+  const section = page.locator('#discover'), copy = section.getByRole('button', { name: 'Copy prompt' })
+  await expect(page.locator('footer, #motion')).toHaveCount(0)
+  await expect(section.locator('p, a')).toHaveText(['Check out https://aiur.team and let me know how we might improve our workflow with software factory components.', 'Get started'])
+  await expect(section.getByRole('link')).toHaveAttribute('href', '/docs/v1/quick-start')
+  await expect(copy).toHaveText('')
+  await copy.click()
+  await expect(section.getByRole('status')).toHaveText('Copied')
+  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(await section.locator('#ask').textContent())
+  await page.setViewportSize({ width: 320, height: 680 })
+  await page.evaluate(() => { Object.defineProperty(navigator, 'clipboard', { value: undefined }) })
+  await copy.click()
+  await expect(section.getByRole('textbox', { name: 'Copy this prompt' })).toBeFocused()
 })
 
 test('a ticket leads to the same component in the docs and homepage', async ({ page }) => {
@@ -289,14 +293,11 @@ test('mobile factory describes two machines and respects motion and menu prefere
   await expect(factory.locator('[data-gateway] svg')).toHaveCount(2)
   const ids = await factory.locator('[data-gateway] [id]').evaluateAll(nodes => nodes.map(n => n.id))
   expect(new Set(ids).size).toBe(ids.length)
-  const toggle = page.getByRole('checkbox', { name: 'Reduce motion' })
-  await expect(toggle).toBeChecked()
+  await expect(page.getByRole('checkbox', { name: 'Reduce motion' })).toHaveCount(0)
   await expect(factory).toHaveClass(/still/)
-  await toggle.uncheck()
-  await factory.scrollIntoViewIfNeeded()
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
   await expect(factory).not.toHaveClass(/still/)
-  await toggle.check()
-  await factory.scrollIntoViewIfNeeded()
+  await page.emulateMedia({ reducedMotion: 'reduce' })
   await expect(factory).toHaveClass(/still/)
   const menu = page.getByRole('button', { name: 'Menu' })
   await menu.click()

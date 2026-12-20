@@ -15,7 +15,7 @@ const labels = ['Skill only','Skill-led','Shared','Code-led','Code']
 <style scoped>
 .spectrum {display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); margin: 20px 0; gap:4px;}
 .spectrum div { display:grid; grid-template-rows:auto 1fr; justify-items:center; align-items:center; text-align:center;
-  font:500 clamp(11px,1.1vw,14px)/1.4 var(--vp-font-family-base); gap:6px; padding:12px 2px; color:var(--vp-c-text-2);
+  font:500 clamp(11px,1.1vw,14px)/1.4 var(--vp-font-family-base); gap:6px; padding:12px 2px; color:var(--tone);
   background:var(--vp-c-bg-soft); border-radius:8px; }
 .spectrum b { font:600 13px/1 var(--vp-font-family-mono); }
 .spectrum .chosen { color:var(--vp-c-bg); background-color:var(--tone); font-weight:700; }

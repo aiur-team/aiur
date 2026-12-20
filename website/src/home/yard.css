@@ -1,5 +1,7 @@
 :root{--yard-height:clamp(190px,min(39svh,29vw),422px)}
-section.hero{background:radial-gradient(ellipse 50% 80% at 69% 50%,#256bb122,transparent)}
+section.hero{background:radial-gradient(ellipse 50% 80% at 69% 50%,light-dark(var(--band),#256bb122),transparent)}
+:root[data-theme=light] .hero::before{opacity:.095}
+:root[data-theme=light] #factory{filter:drop-shadow(0 13px 19px #40301930)}
 .yardLayout{display:grid;grid-template-columns:41fr 59fr;grid-template-rows:1fr auto auto 1fr;column-gap:20px}
 .yardTitle{text-rendering:geometricPrecision;align-self:end;grid-area:2/1}
 .hero #pitch{font-size:clamp(2.68rem,min(4.45vw,6.4svh),4.1rem);line-height:1.02;letter-spacing:-.028em}

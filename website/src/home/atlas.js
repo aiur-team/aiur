@@ -7,9 +7,16 @@ const arc=(r,a,b)=>`M${polar(r,a).map(n)}A${r} ${r} 0 ${b-a>Math.PI?1:0} 1 ${pol
 const base=200,rim=444,radius=level=>230+(level-1)*45;
 // The gap at the top holds the scale. The other gaps separate the categories.
 const gap=.07,scale=1.02;
+// One way into each category for new visitors. Preserve the same order as the map.
+const starters={
+ plan:'group-build-order',run:'group-runner',ship:'release-manager',
+ usage:'group-delivery',connect:'group-chat',extend:'dashboard'
+};
 
 export function atlas({data,glyph,esc,open,find,clear,search,edges}){
  const $=s=>document.querySelector(s),stage=$('#mapStage'),legend=$('#mapLegend'),list=$('#results');
+ const picker=$('#mapLevel');
+ picker.append(...levels.map(([name],i)=>new Option(name,String(i+1))));
  const {categories}=data,groups=new Map(categories.map(g=>[g.id,g]));
  // Each category lists agent-led components first, then by name.
  const rows=categories.flatMap(g=>data.components.filter(c=>c.category===g.id).sort((a,b)=>a.level-b.level||a.name.localeCompare(b.name)));
@@ -60,8 +67,11 @@ export function atlas({data,glyph,esc,open,find,clear,search,edges}){
  // The overview shows only icons. Searching or narrowing to a category reveals names.
  function fill(keepCard=false){
   const q=search.value.trim();
-  list.classList.toggle('overview',!family&&!q&&!level);
+  const overview=!family&&!q&&!level;
+  list.classList.toggle('overview',overview);
   pool=(q?find(q):rows).filter(c=>(!family||c.category===family)&&(!level||c.level===level));
+  picker.value=String(level);
+  if(level)picker.dataset.band=level-1;else delete picker.dataset.band;
   for(const b of stage.querySelectorAll('[data-filter-level]'))b.setAttribute('aria-pressed',String(+b.dataset.filterLevel===level));
   for(const b of legend.children){
    const selected=b.dataset.legend===(family||'');
@@ -73,7 +83,10 @@ export function atlas({data,glyph,esc,open,find,clear,search,edges}){
   list.innerHTML=categories.map(g=>{
    const mine=pool.filter(c=>c.category===g.id);
    return mine.length?`<section class="mapGroup" data-family="${g.id}" aria-labelledby="group-${g.id}"><h3 id="group-${g.id}">${glyph(g.art,18)}${esc(g.title)}<span>${mine.length}</span></h3>
-    <div>${mine.map(c=>`<button type="button" class="mapChip" data-entry="${c.id}" data-band="${c.level-1}" aria-controls="finder" aria-expanded="false" aria-label="${esc(c.name)}" aria-description="Determinism is ${levels[c.level-1][0]}">${glyph(c.icon,18)}<span>${esc(c.name)}</span></button>`).join('')}</div></section>`:'';
+    <div>${mine.map(c=>{
+     const starter=overview&&starters[g.id]===c.id;
+     return `<button type="button" class="mapChip"${starter?' data-starter':''} data-entry="${c.id}" data-band="${c.level-1}" aria-controls="finder" aria-expanded="false" aria-label="${esc(c.name)}" aria-description="${starter?'Suggested starting point. ':''}Determinism is ${levels[c.level-1][0]}">${glyph(c.icon,18)}<span>${esc(c.name)}</span></button>`;
+    }).join('')}</div></section>`:'';
   }).join('')||`<div class="empty"><h3>No matching components</h3><p>Try a shorter search or a task like “review” or “token limits”.</p><button type="button" class="secondary" data-reset>Clear filters</button></div>`;
   if(!keepCard){
    clear();
@@ -84,7 +97,7 @@ export function atlas({data,glyph,esc,open,find,clear,search,edges}){
  const motion=matchMedia('(prefers-reduced-motion: reduce)');
  const paths=[...svg.querySelectorAll('#mapLinks path')];
  function flow(){
-  const move=!motion.matches&&!document.body.classList.contains('quiet');
+  const move=!motion.matches;
   // A category shows its visible components' prerequisites, including other categories.
   const origins=!shown&&family?new Set(pool.map(c=>c.id)):null;
   const gradients=[];
@@ -102,7 +115,6 @@ export function atlas({data,glyph,esc,open,find,clear,search,edges}){
   $('#mapFlow').innerHTML=gradients.join('');
  }
  motion.addEventListener('change',flow);
- $('#motion').addEventListener('change',flow);
  function mark(){
   const id=shown,near=new Set(id?[id,...Object.values(links.get(id)).flat().map(c=>c.id)]:pool.map(c=>c.id));
   svg.classList.toggle('picked',!!id||pool.length<rows.length);
@@ -128,9 +140,11 @@ export function atlas({data,glyph,esc,open,find,clear,search,edges}){
   tip.hidden=!c;
   if(tip.hidden)return;
   nodes.get(preview).setAttribute('aria-describedby','mapTip');
-  list.querySelector(`[data-entry="${preview}"]`)?.setAttribute('aria-describedby','mapTip');
+  const entry=list.querySelector(`[data-entry="${preview}"]`);
+  entry?.setAttribute('aria-describedby','mapTip');
+  const suggestion=!pinned&&entry?.hasAttribute('data-starter')?'<small class="starterHint">Suggested starting point</small>':'';
   tip.dataset.family=c.category;
-  tip.innerHTML=`<strong>${glyph(c.icon,19)}${esc(c.name)}</strong>${pinned&&preview!==pinned?'':edges.render(preview,true)}`;
+  tip.innerHTML=`<strong>${glyph(c.icon,19)}${esc(c.name)}</strong>${suggestion}${pinned&&preview!==pinned?'':edges.render(preview,true)}`;
   position();
  }
  function position(){
@@ -218,7 +232,7 @@ export function atlas({data,glyph,esc,open,find,clear,search,edges}){
   for(const move of stage.getAnimations())move.addEventListener('finish',position,{once:true});
  };
  document.addEventListener('click',e=>{
-  if(pinned&&e.target instanceof Element&&!e.target.closest('#mapStage,#finder,#results,#mapLegend,#openSearch'))clear();
+  if(pinned&&e.target instanceof Element&&!e.target.closest('#mapStage,#finder,#results,#mapLegend,#openSearch,.levelPicker'))clear();
  });
  svg.addEventListener('focusin',e=>{const node=e.target.closest('.mapNode');if(node?.matches(':focus-visible'))show(node.dataset.id)});
  svg.addEventListener('focusout',()=>show(null));
@@ -229,6 +243,8 @@ export function atlas({data,glyph,esc,open,find,clear,search,edges}){
   const i=pool.findIndex(c=>c.id===e.target.dataset.id);
   if(i>=0)nodes.get(pool[(i+step+pool.length)%pool.length].id).focus();
  };
+ picker.onchange=()=>{level=Number(picker.value);choose(family)};
+ $('#clearLevel').onclick=()=>{level=0;choose(family);picker.focus({preventScroll:true})};
  $('.mapScale').onclick=e=>{
   const b=e.target.closest('[data-filter-level]');
   if(b){level=level===+b.dataset.filterLevel?0:+b.dataset.filterLevel;choose(family)}

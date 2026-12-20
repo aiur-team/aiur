@@ -16,7 +16,6 @@
  .brand img{width:34px;height:auto}
  .primary,.secondary{font-size:.95rem;padding:0 12px;min-height:48px}
  section{padding-block:78px}
- .prompt{padding:22px}
 }
 @media(max-width:820px){
  #menu{display:flex}
@@ -24,7 +23,6 @@
  #nav{display:none}
  #nav.show{display:flex;position:absolute;top:100%;left:0;right:0;background:var(--band);box-shadow:0 24px 20px #0002;padding:8px var(--gutter) 17px;align-items:stretch;gap:0;flex-direction:column;border-bottom:1px solid var(--line)}
  #nav a{padding:13px 0;font-size:1rem;border-top:1px solid var(--rule)}
- footer .wrap{flex-direction:column;gap:13px}
 }
 @media(max-width:720px){
  :root{--gutter:clamp(16px,5.25vw,36px);--mast:62px;scrollbar-gutter:auto}
@@ -33,15 +31,14 @@
  .directory{padding:65px 0 48px}
  .directory h2{font-size:clamp(1.46rem,6vw,2.35rem)}
  h2{font-size:clamp(1.6rem,6vw,2.35rem)}
- .intro p{margin-top:12px;font-size:1.05rem}
  .wide{display:none}
  #openSearch{margin:24px auto 32px;height:53px;gap:10px;padding:0 13px}
  kbd{display:none}
- .aside,.intro .aside{font-size:.91rem}
- #discover{padding-block:60px}
- .prompt{flex-direction:column;align-items:stretch;padding:18px}
- .prompt p{font-size:.92rem}
- footer nav{flex-wrap:wrap;justify-content:center;gap:4px 18px;font-size:.92rem}
+ .aside{font-size:.91rem}
+ #discover{padding-block:48px}
+ .prompt{padding:16px 8px 16px 16px;gap:8px;align-items:flex-start}
+ .prompt p,.prompt textarea{font-size:.9rem}
+ .prompt button{margin-top:-8px}
 }
 @media(max-width:575px){
  .primary,.secondary{padding:0 12px}
@@ -50,13 +47,21 @@
  .brand{font-size:1.22rem;gap:7px}
  .brand img{width:30px}
  .controls{gap:0}
- .intro p{font-size:1rem}
 }
 @media(max-width:390px){
- .controls a{display:none}
+ .controls{flex:none;padding-left:0}
+ .branding{gap:7px}
+ .preview{padding-left:7px;line-height:1.2}
  #openSearch{font-size:.93rem}
 }
-@media(max-width:350px){.mono{font-size:.78rem}#scope{padding-inline:10px}#openSearch{gap:7px;padding:0 9px}.category{gap:11px}}
+@media(max-width:350px){
+ #mast .row{width:calc(100% - 24px);gap:6px}
+ .preview{width:min-content}
+ .mono{font-size:.78rem}
+ #scope{padding-inline:10px}
+ #openSearch{gap:7px;padding:0 9px}
+ .category{gap:11px}
+}
 
 
 @media(min-width:821px) and (max-width:1025px){#nav{gap:13px;font-size:.91rem}.preview{display:none}.controls{padding:0;border:0}#mast .row{gap:8px}}

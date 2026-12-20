@@ -33,9 +33,9 @@ function camera(host,marker){
 
 // FLIP the existing words and drawing in place. Snapshotting the whole page
 // would turn the moving factory into a still image during the transition.
-function layout(open){
- const hero=$('.hero'),idle=$('#motion').checked;
- if(idle){
+function layout(open,still){
+ const hero=$('.hero');
+ if(still){
   hero.classList.toggle('following',open);
   if(!open)hero.dispatchEvent(new Event('aiur:title'));
   return;
@@ -58,7 +58,7 @@ function layout(open){
  }
 }
 
-export function follow({yard,byId,glyph,esc}){
+export function follow({yard,byId,glyph,esc,reduced}){
  const hero=$('.hero'),start=$('#followTicket'),host=$('#factory'),marker=$('#ticketBeacon');
  const exit=$('#exitTour'),rail=$('#routeStops'),play=$('#playStory');
  const previous=$('#previousStep'),next=$('#nextStep'),label=host.getAttribute('aria-label');
@@ -158,7 +158,7 @@ export function follow({yard,byId,glyph,esc}){
   active?.removeAttribute('data-active');
   host.setAttribute('aria-label',label);
   hero.classList.remove('atStation');
-  layout(false);
+  layout(false,reduced.matches);
   yard.guide(null);
   start.focus({preventScroll:true});
  }
@@ -170,14 +170,14 @@ export function follow({yard,byId,glyph,esc}){
   nextStory=(nextStory+1)%journeys.length;
   tour.route={...journey(story.steps.map(s=>s.station),arrival.j,story.model),origin};
   stops=tour.route.run.steps;
-  finish=tour.route.run.release+3.75;
+  finish=tour.route.run.handoff;
   initial=arrival.age;
-  tour.playing=!$('#motion').checked;tour.finished=false;
+  tour.playing=!reduced.matches;tour.finished=false;
   time=tour.playing?initial:stops[0].mid;
   zoom=tour.playing?0:1;
   progress=ticketProgress({story,input:arrival.input,stations,byId,glyph,esc});
   describe(0);
-  layout(true);
+  layout(true,reduced.matches);
   yard.guide(tour);
   exit.focus({preventScroll:true});
   hero.scrollIntoView({block:'start',behavior:'instant'});

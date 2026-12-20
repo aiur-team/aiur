@@ -27,13 +27,12 @@ export function directory({data,esc,menu,glyph}){
  const rank=(c,q)=>clean(c.name)===q?0:clean(c.name).startsWith(q)?1:clean(c.name).includes(q)?2:clean(invocation(c)).includes(q)?3:c.id==='group-workflow'&&recipes.some(r=>clean(r.name).includes(q))?4:5;
  let opener=null,opened=null;
  const reduced=matchMedia('(prefers-reduced-motion: reduce)');
- const quiet=()=>reduced.matches||document.body.classList.contains('quiet');
  // Measure the two settled layouts once. Move the map and filters between those
  // positions without rewrapping the card or rebuilding the list on every frame.
  let motion=[];
  function present(detail){
   if(results.hidden===detail)return;
-  const animate=document.documentElement.classList.contains('ready')&&!quiet();
+  const animate=document.documentElement.classList.contains('ready')&&!reduced.matches;
   const body=$('#directoryBody'),map=$('#mapStage'),field=$('#openSearch');
   const controls=animate?[map,field,$('#catalogTitle'),...$('#mapLegend').children]:[];
   const before=controls.map(el=>el.getBoundingClientRect());
@@ -114,7 +113,7 @@ export function directory({data,esc,menu,glyph}){
   const target=matchMedia('(max-width:800px)').matches?panel:$('#mapBody');
   const top=target.getBoundingClientRect().top;
   if(top<$('#mast').offsetHeight||top>innerHeight-270){
-   target.scrollIntoView({block:'start',behavior:fromLink||quiet()?'instant':'smooth'});
+   target.scrollIntoView({block:'start',behavior:fromLink||reduced.matches?'instant':'smooth'});
   }
  }
  function hide(focus){
@@ -123,7 +122,7 @@ export function directory({data,esc,menu,glyph}){
   opened=null;
   if(focus){
    opener?.focus?.({preventScroll:true});
-   if(results.contains(opener))opener.scrollIntoView({block:'nearest',behavior:quiet()?'instant':'smooth'});
+   if(results.contains(opener))opener.scrollIntoView({block:'nearest',behavior:reduced.matches?'instant':'smooth'});
   }
   select(null);
  }

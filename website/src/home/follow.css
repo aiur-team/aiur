@@ -46,9 +46,9 @@
 .ticketParts .now svg{stroke-width:2.3}
 .partTrack{height:4px}
 @media(prefers-reduced-motion:no-preference){
- body:not(.quiet) .partCaption svg{transition:left .28s ease,translate .28s ease,color .2s}
- body:not(.quiet) .partLabel{transition:opacity .14s}
- body:not(.quiet) .ticketParts a:is(.now,.past,:hover,:focus-visible) .partLabel{transition-delay:.12s}
+ .partCaption svg{transition:left .28s ease,translate .28s ease,color .2s}
+ .partLabel{transition:opacity .14s}
+ .ticketParts a:is(.now,.past,:hover,:focus-visible) .partLabel{transition-delay:.12s}
 }
 #ticketBeat{gap:7px;padding-left:6px;font-size:.82rem;font-weight:560;line-height:1.18;color:var(--family)}
 .tripTransport{gap:3px}

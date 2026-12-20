@@ -34,6 +34,46 @@ test('light homepage preference is applied before module hydration', async ({ pa
   })).toBe(true)
 })
 
+test('the light homepage uses the handbook sand and shared surfaces', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('aiur-theme', 'light'))
+  await page.goto('/')
+  const styles = await page.evaluate(() => {
+    const root = document.documentElement
+    const color = (selector: string) => getComputedStyle(document.querySelector(selector)!).backgroundColor
+    const token = (name: string) => {
+      const swatch = document.createElement('span')
+      swatch.style.backgroundColor = 'var(--aiur-color-' + name + ')'
+      document.body.append(swatch)
+      const value = getComputedStyle(swatch).backgroundColor
+      swatch.remove()
+      return value
+    }
+    return {
+      sand: getComputedStyle(root).backgroundColor === token('bg'),
+      catalog: color('#components') === token('surface-3'),
+      search: color('#openSearch') === token('surface'),
+      picker: color('.levelPicker select') === token('surface')
+    }
+  })
+  expect(styles).toEqual({ sand: true, catalog: true, search: true, picker: true })
+})
+
+test('GitHub stays in the header on phones after removing the footer', async ({ page }) => {
+  await page.goto('/')
+  const github = page.getByRole('link', { name: 'GitHub repository' })
+  await page.evaluate(() => document.fonts.ready)
+  for (const width of [390, 360, 350, 320]) {
+    await page.setViewportSize({width, height: 780})
+    await expect(github).toBeInViewport({ratio: 1})
+    const positions = await page.locator('.branding,.controls,#menu').evaluateAll(items => items.map(x => {
+      const { left, right } = x.getBoundingClientRect()
+      return { left, right }
+    }))
+    expect(positions[0].right).toBeLessThan(positions[1].left)
+    expect(positions[2].right).toBeLessThanOrEqual(width)
+  }
+})
+
 test('light preference is applied before docs hydration', async ({ page }) => {
   await page.addInitScript(() => {
     localStorage.setItem('aiur-theme', 'light')

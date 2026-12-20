@@ -1,13 +1,30 @@
 #components{--map-space:clamp(12px,1.8svh,22px);padding-block:var(--map-space) 42px}
 .directory .wrap{width:min(1320px,92%)}
 .mapBar{display:grid;grid-area:search;gap:10px;min-width:0}
-.mapHeading{display:flex;align-items:center;gap:clamp(10px,1.8vw,28px)}
+.mapHeading{display:flex;align-items:center;gap:10px}
 #components .mapHeading h2{font-size:clamp(1.08rem,1.55vw,1.38rem);white-space:nowrap;letter-spacing:-.022em}
-.mapBar #openSearch{margin:0;min-width:168px;flex:1;width:auto;height:42px;gap:8px;padding:0 12px;box-shadow:none}
+.mapBar #openSearch{margin:0;min-width:0;flex:1;width:auto;height:42px;gap:8px;padding:0 12px;box-shadow:none}
 #openSearch input{font-size:.92rem}
+.levelPicker{display:grid;align-items:center;font:550 .84rem/1.25 var(--font);color:var(--muted)}
+.levelPicker>*{grid-area:1/1}
+.levelPicker select{appearance:none;cursor:pointer;width:100%;height:38px;padding:0 27px 0 34px;border-radius:99px;background:var(--bg);border:1px solid var(--line)}
+.levelPicker span{pointer-events:none}
+.levelPicker span:first-of-type{margin:0 28px 0 35px}
+.levelPicker [data-glyph=chevron-down]{justify-self:end;margin-right:9px}
+.levelPicker [data-glyph=adjustments-horizontal],.levelPicker button{display:grid;place-items:center;width:34px;height:36px;justify-self:start}
+#clearLevel{color:var(--ink);border-radius:99px;outline-offset:-3px}
+#clearLevel svg{stroke-width:2.5}
+.levelPicker svg{width:15px;height:15px}
+/* The closed picker names the filter. Its first menu option clears only that filter. */
+.levelPicker select:not([data-band]){color:transparent}
+.levelPicker select:hover{border-color:var(--blue)}
+.levelPicker option{background:var(--bg);color:var(--ink)}
+.levelPicker select[data-band]{background:color-mix(in srgb,var(--tone) 12%,var(--band));border-color:var(--tone);color:var(--ink)}
+.levelPicker select[data-band]~span:not([data-glyph=chevron-down]){visibility:hidden}
+.levelPicker select:not([data-band])~button{display:none}
 #mapLegend{display:flex;flex-wrap:wrap;gap:5px;justify-content:space-between}
 #mapLegend .family{min-height:34px;padding-inline:9px;gap:5px;border:1px solid transparent;white-space:nowrap}
-#mapLegend .family:not([data-family]){--family:var(--accent)}
+#mapLegend .family:not([data-family]){--family:var(--blue)}
 #mapLegend .family[data-family] b{display:none}
 .familyGlyph{display:grid;place-items:center;width:16px;height:16px}
 .familyGlyph svg{grid-area:1/1}
@@ -44,8 +61,9 @@
  .scaleArrow{left:39%}
  .mapScale button{padding-inline:.4cqi}
 }
-.mapScale button:is(:hover,[aria-pressed=true]){text-decoration:underline;text-underline-offset:3px}
-.mapScale button[aria-pressed=true]{color:var(--band);background:var(--tone)}
+.mapScale button:hover:not(:disabled){color:var(--ink);background:color-mix(in srgb,var(--tone) 14%,var(--band))}
+.mapScale button[aria-pressed=true]:not(:disabled){color:var(--band);background:var(--tone)}
+.mapScale button:focus-visible{z-index:1;outline-offset:1px}
 /* The focus indicator follows the point, never the SVG's rectangular bounds. */
 #mapSvg,#mapSvg .mapNode{outline:0;user-select:none;-webkit-tap-highlight-color:transparent}
 .mapNode{cursor:pointer;transition:opacity .25s}
@@ -85,17 +103,34 @@
 .mapGroup>div{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
 .mapChip{display:inline-flex;align-items:center;gap:7px;min-height:38px;padding:5px 9px;border-radius:9px;font-size:.86rem;font-weight:530;line-height:1.2;text-align:left;color:var(--light);background:color-mix(in srgb,var(--family) 8%,var(--paper));border:1px solid color-mix(in srgb,var(--family) 22%,transparent)}
 .mapChip svg{color:var(--family)}
-.mapChip:is(:hover,.on){border-color:var(--family);background:color-mix(in srgb,var(--family) 20%,var(--paper));color:var(--ink)}
+.mapGroup .mapChip:is(:hover,.on){color-scheme:light;border-color:var(--family);background:var(--family);color:white}
+.mapChip:is(:hover,.on) svg{color:inherit}
+@media(forced-colors:active){.mapGroup .mapChip:is(:hover,.on){background:Highlight;color:HighlightText}}
 .overview .mapGroup>div{display:flex;flex-wrap:wrap;gap:5px}
 .overview .mapChip{width:clamp(28px,2.3vw,33px);aspect-ratio:1;padding:0;justify-content:center;min-height:0;border-radius:8px}
 .overview .mapChip span{display:none}
+.starterHint{display:block;margin-top:4px;color:var(--muted);font-size:.76rem}
+.mapChip[data-starter]{position:relative}
+/* Leave the dependency and focus highlights alone while inspecting a component. */
+.overview:not([hidden]):not(:has(.on)) .mapChip[data-starter]::before{
+ content:"";position:absolute;pointer-events:none;inset:-1px;border-radius:inherit;
+ border:1px solid var(--family);opacity:.8;
+ box-shadow:0 0 9px color-mix(in srgb,var(--family) 46%,transparent),inset 0 0 7px color-mix(in srgb,var(--family) 25%,transparent)
+}
+@media(prefers-reduced-motion:no-preference){
+ .mapChip[data-starter]::before{animation:starterGlow 8s ease-in-out infinite}
+}
+@keyframes starterGlow{0%,100%{opacity:.65}50%{opacity:1}}
 @media(min-width:801px) and (max-width:1390px){
  #mapLegend .family{padding-inline:4px;gap:3px;font-size:.78rem}
  .familyGlyph,.familyGlyph svg{width:14px;height:14px}
  #components #results{gap:16px}
 }
+@media(max-width:620px),(min-width:801px) and (max-width:1050px){
+ .mapHeading{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:9px}
+ .mapHeading h2{grid-column:1/-1}
+}
 @media(min-width:801px) and (max-width:1050px){
- .mapHeading{display:grid;gap:9px}
  #mapLegend{justify-content:flex-start}
  #mapLegend .family{font-size:.77rem}
  #mapLegend .family[data-family]{padding-left:4px;padding-right:6px}
@@ -112,7 +147,6 @@
  .overview .mapChip{width:36px}
 }
 @media(max-width:620px){
- .mapHeading{display:grid;gap:9px}
  #components .mapHeading h2{text-align:center}
 }
 @media(max-width:560px){
@@ -122,4 +156,10 @@
  .mapGroup>div{grid-template-columns:repeat(auto-fit,minmax(min(175px,100%),1fr))}
  .overview .mapChip{width:38px}
 }
-@media(forced-colors:active){.mapNode circle,.mapStem,.mapArc{stroke:CanvasText}}
+@media(forced-colors:active){
+ .mapNode circle,.mapStem,.mapArc{stroke:CanvasText}
+ .levelPicker select{appearance:auto;padding-right:8px}
+ .levelPicker select:not([data-band]){color:CanvasText}
+ .levelPicker span:first-of-type,.levelPicker [data-glyph=chevron-down]{display:none}
+ .mapScale button[aria-pressed=true]{border:1px solid ButtonText}
+}

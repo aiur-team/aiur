@@ -121,19 +121,40 @@ test('narrow cards wrap whole commands before splitting function names',async({p
   }
 })
 
-test('determinism uses a neutral ramp apart from the six category hues',async({page})=>{
+test('categories follow the circle and five violet steps gain contrast toward Code',async({page})=>{
   await page.goto('/#components')
   const scale=page.locator('.mapScale button')
   await expect(scale).toHaveCount(5)
+  // Check hue ranges, so a palette refinement can keep the same visual meaning.
+  const rgb=(s:string)=>s.match(/\d+/g)!.slice(0,3).map(Number)
+  const hue=([r,g,b]:number[])=>{
+    const high=Math.max(r,g,b),span=high-Math.min(r,g,b)
+    const sector=high===r?(g-b)/span:high===g?2+(b-r)/span:4+(r-g)/span
+    return (sector*60+360)%360
+  }
+  const luminance=(color:number[])=>{
+    const [r,g,b]=color.map(c=>c/255).map(c=>c<=.04045?c/12.92:((c+.055)/1.055)**2.4)
+    return .2126*r+.7152*g+.0722*b
+  }
   for (const theme of ['dark','light']) {
     await page.evaluate(t=>{document.documentElement.dataset.theme=t},theme)
-    const colors=await scale.evaluateAll(items=>items.map(item=>getComputedStyle(item).color.match(/\d+/g)!.map(Number)))
-    expect(colors.every(rgb=>Math.max(...rgb)-Math.min(...rgb)<=26)).toBe(true)
-    const steps=colors.map(([r])=>r)
-    expect(new Set(steps).size).toBe(5)
-    expect(steps).toEqual([...steps].sort((a,b)=>theme==='dark'?a-b:b-a))
-    const hues=await page.locator('#results .mapGroup h3').evaluateAll(items=>items.map(item=>getComputedStyle(item).color))
-    expect(new Set(hues).size).toBe(6)
+    const band=rgb(await page.locator('#components').evaluate(el=>getComputedStyle(el).backgroundColor))
+    const contrast=(color:number[])=>{
+      const a=luminance(color)+.05,b=luminance(band)+.05
+      return Math.max(a,b)/Math.min(a,b)
+    }
+    const labels=page.locator('.mapSector .mapLabel')
+    await expect(labels).toHaveText(['Plan','Orchestrate','Ship','Measure','Message','Integrate'])
+    const categories=(await labels.evaluateAll(items=>items.map(item=>getComputedStyle(item).fill))).map(rgb)
+    const angles=categories.map(hue)
+    if(angles[0]>180)angles[0]-=360
+    const ranges=[[-12,12],[18,36],[42,60],[120,165],[195,225],[232,258]]
+    expect(angles.every((h,i)=>h>=ranges[i][0]&&h<=ranges[i][1])).toBe(true)
+    const colors=(await scale.evaluateAll(items=>items.map(item=>getComputedStyle(item).color))).map(rgb)
+    expect(colors.every(c=>hue(c)>=265&&hue(c)<=290)).toBe(true)
+    const steps=colors.map(contrast)
+    expect(steps.every((c,i)=>i===0||c>steps[i-1])).toBe(true)
+    expect(Math.min(...steps,...categories.map(contrast))).toBeGreaterThanOrEqual(4.5)
   }
 })
 
@@ -145,19 +166,39 @@ test('proposed routes stay distinct from the skill and follow the selected compo
   await expect(card.getByLabel('Interfaces')).toContainText('SDK')
   await expect(card.getByLabel('Interfaces')).not.toContainText('CLI')
   await page.locator('.mapNode[data-id=group-runner] circle').click()
-  await expect(card.locator('code').last()).toHaveText('agent.resolveRole')
-  await expect(card.locator('code').nth(1)).toHaveText('aiur agent run')
+  await expect(card.locator('.unitCommands dt')).toHaveText(['Skill','CLI'])
+  await expect(card.locator('code')).toHaveText(['/aiur-agent-run run','aiur agent run'])
   await expect(card.getByLabel('Interfaces')).toHaveCount(0)
-  const diagram=card.getByRole('img',{name:/prompt.*agent.*workspace.*events.*final answer.*exit record/i})
+  const diagram=card.getByRole('img',{name:/prompt.*workspace.*progress events.*reconnect.*cancel.*exit status/i})
   await expect(diagram).toBeVisible()
   await expect(diagram.locator('.runRoom')).toContainText('Agent')
   await expect(diagram.locator('.runRoom')).toContainText('Workspace')
-  await expect(diagram.locator('.runResults li')).toHaveText(['Events','Final answer','Exit record'])
+  await expect(diagram.locator('.runCaller')).toHaveText('Your app')
+  await expect(diagram.locator('.runEvents')).toHaveText('Progress')
+  await expect(diagram.locator('.runWire .flow')).toHaveCount(5)
+  await expect(diagram.locator('.runWire .tip')).toHaveCount(5)
+  await expect(diagram).not.toContainText(/Edit files|Run tests|Role|limits|Live|Reconnect|Cancel/)
+  const peers = card.locator('.edgeList a')
+  const backgrounds = await peers.evaluateAll(nodes => nodes.map(el => getComputedStyle(el).backgroundColor))
+  expect(new Set(backgrounds).size).toBe(3)
+  expect(backgrounds[0]).not.toBe(backgrounds[1])
+  expect(backgrounds[1]).toBe(backgrounds[2])
+  await expect(diagram.locator('.runResults li')).toHaveText(['Output','Summary','Exit status'])
   for(const width of [1440,1280,1200,860,640,390,320]){
     await page.setViewportSize({width,height:780})
-    expect(await diagram.evaluate(el=>el.scrollWidth<=el.clientWidth+1&&el.clientWidth<=innerWidth)).toBe(true)
+    expect(await diagram.evaluate(el=>{
+      const box=(s:string)=>el.querySelector(s)!.getBoundingClientRect()
+      const room=box('.runRoom')
+      return el.scrollWidth<=el.clientWidth+1 && el.clientWidth<=innerWidth &&
+        box('.runCaller').bottom<room.top && box('.runInput').right<room.left &&
+        box('.runResults').left>room.right && box('.runEvents').bottom<=room.top
+    })).toBe(true)
   }
   expect(await diagram.evaluate(el=>el.getAnimations({subtree:true}).length)).toBe(0)
+  await page.emulateMedia({reducedMotion:'no-preference'})
+  await expect.poll(() => diagram.evaluate(el => el.getAnimations({subtree:true})
+    .filter(a => a instanceof CSSAnimation && a.animationName === 'runPulse').length)).toBe(5)
+  await page.emulateMedia({reducedMotion:'reduce'})
   await page.setViewportSize({width:1280,height:720})
   await page.locator('.mapNode[data-id=group-testing] circle').click()
   await expect(card.locator('[data-direction=out] a')).toHaveCount(39)
