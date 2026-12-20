@@ -21,8 +21,8 @@ function display(signature: string) {
               :hint="callable ? names : 'Proposed flow'" :aliases="['api-reference', ...aliases]">
     <p class="reference-note">{{ guide.referenceNote }}<template v-if="optional"> A <code>?</code> marks an optional field.</template></p>
     <section v-for="call in guide.calls" :key="call.name" class="call-reference" :aria-label="call.name">
-      <details class="call-shape" :data-section="'signature-'+call.name">
-        <summary :id="'signature-'+call.name.replace(/^\//, '').replaceAll(' ', '-')">
+      <details class="call-shape" :data-section="call.anchor">
+        <summary :id="call.anchor">
           <code>{{ call.name }}<template v-if="callable">(…)</template></code>
           <span>{{ call.summary }}</span>
           <small>{{ callable ? 'Full signature' : 'Full example' }}</small>

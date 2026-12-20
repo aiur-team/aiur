@@ -105,6 +105,21 @@ test('typed signatures open in place on a phone and keep skill examples separate
   await expect(reference.locator('.call-fields')).toContainText('budgetMinutes')
 })
 
+test('search finds a field inside a folded signature and opens just that call', async ({page}) => {
+  await page.goto('components/request')
+  const index = page.waitForResponse(r => r.url().includes('@localSearchIndexroot.'))
+  await page.locator('.DocSearch-Button').click()
+  await page.locator('#localsearch-input').fill('inputHash')
+  await (await index).finished()
+  const link = page.locator('#localsearch-list a[href*="/components/group-runner#signature-run"]')
+  await expect(link).toBeVisible()
+  await link.click()
+  await expect(page.locator('#signature-run')).toBeInViewport()
+  const expanded = page.locator('.call-shape pre:visible')
+  await expect(expanded).toHaveCount(1)
+  await expect(expanded).toContainText('inputHash: string')
+})
+
 test('a function bookmark opens its complete proposed signature without expanding other calls', async ({page}) => {
   await page.goto('components/group-runner#signature-recoverAttempt')
   const reference = page.locator('[data-section="signatures"]')

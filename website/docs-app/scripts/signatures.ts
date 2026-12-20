@@ -49,7 +49,8 @@ export function signatureNotes(root: string) {
       assert.equal(parts.length, 2, label)
       checkFields(label, parts[0], inputs, false)
       checkFields(label, parts[1], outputs, true)
-      return { name, summary, signature, inputs, outputs }
+      const anchor = 'signature-' + name.replace(/^\//, '').replaceAll(' ', '-')
+      return { name, anchor, summary, signature, inputs, outputs }
     })
   }
 }
