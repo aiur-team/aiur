@@ -51,7 +51,7 @@
  color:var(--ink);font-size:.81rem;font-weight:520;line-height:1.4
 }
 .channels svg{color:var(--muted)}
-.unitCommands{align-items:start;gap:12px}
+.unitCommands{align-items:start;flex-wrap:wrap;gap:10px 12px}
 .unitCommands>div{min-width:0}
 .unitCommands dd{display:flex;gap:5px;flex-wrap:wrap}
 .unitCommands code{display:block;color:var(--light);background:color-mix(in srgb,var(--bg) 60%,transparent);

@@ -80,10 +80,11 @@ test('skill and CLI have separate captions with no redundant interface list',asy
     const columns=await commands.locator('div').evaluateAll(groups=>groups.map(group=>{
       const label=group.querySelector('dt')!.getBoundingClientRect()
       const code=group.querySelector('code')!.getBoundingClientRect()
-      return {above:label.bottom<=code.top,left:code.left,right:code.right}
+      return {above:label.bottom<=code.top,left:code.left,right:code.right,top:label.top,bottom:code.bottom}
     }))
     expect(columns.every(c=>c.above)).toBe(true)
-    expect(columns[0].right).toBeLessThan(columns[1].left)
+    if(width>=1280) expect(columns[0].right).toBeLessThan(columns[1].left)
+    else expect(columns[0].right<columns[1].left || columns[0].bottom<columns[1].top).toBe(true)
   }
   await page.locator('.mapNode[data-id=configuration-optimizer] circle').click()
   const heading=await card.getByRole('heading').boundingBox()
@@ -104,6 +105,20 @@ test('library functions have values and other interfaces are named pills',async(
   await expect(card.locator('dt svg')).toHaveCount(0)
   await expect(interfaces.locator('dd span').first()).toHaveCSS('background-color',/^(?!rgba\(0, 0, 0, 0\))/)
   await expect(card.locator('.unitCommands dt')).toHaveText(['Skill'])
+})
+
+test('narrow cards wrap whole commands before splitting function names',async({page})=>{
+  await page.goto('/#component/group-usage')
+  for(const width of [320,390,1280]){
+    await page.setViewportSize({width,height:830})
+    const fields=page.locator('.unitCommands code')
+    await expect(fields).toHaveCount(3)
+    expect(await fields.evaluateAll(items=>items.filter(el=>{
+      const range=document.createRange()
+      range.selectNodeContents(el)
+      return range.getClientRects().length>1
+    }).map(el=>el.textContent))).toEqual([])
+  }
 })
 
 test('determinism uses a neutral ramp apart from the six category hues',async({page})=>{

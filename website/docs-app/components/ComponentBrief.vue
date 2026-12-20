@@ -42,7 +42,7 @@ function select(slug: string) {
         <span aria-hidden="true" v-html="glyph('x-mark', 20)" />
       </button>
     </div>
-    <p class="profile-value">{{ runner ? 'Let one agent delegate a task to another and recover the answer after a disconnect.' : row.value }}</p>
+    <p class="profile-value">{{ row.goal }}</p>
     <div class="facts">
       <span class="scale" :data-band="row.level-1" role="img" :aria-label="'Determinism '+row.level+' of 5, '+row.balance">
         Determinism
@@ -70,7 +70,6 @@ function select(slug: string) {
       </dl>
     </template>
     <template v-else>
-      <p>{{ row.goal }}</p>
       <GuideRelations :row="row" @select="select" />
     </template>
     <slot :select="select" />

@@ -314,7 +314,8 @@ test('guides join the reviewed plan to illustrated examples', () => {
   const illustrated = new Set([15,36,39,47,48,51,52,56,58,59,60,70,71,75,76])
   for (const { summary: s, profile } of entries) {
     const html = file('components/' + s.slug + '.html')
-    expect(html.includes('class="profile-value"'), s.id).toBe(true)
+    const intro = html.match(/<p class="profile-value"[^>]*>([^<]+)<\/p>/)?.[1]
+    expect(intro,s.id).toBe(s.goal)
     expect(html.includes('href="/#component/' + s.slug + '"'), s.id).toBe(true)
     expect(html.includes('node docs/v1.mts reuse ' + s.id), s.id).toBe(true)
     expect(html.includes('audited V0 checkout'), s.id).toBe(true)

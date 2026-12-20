@@ -25,6 +25,14 @@ Choose [one provider route](/v1/providers) per caller. The [Claude App Server](/
 
 The plan does not assign work. The first supervised handoff still needs a provider that can prove what happened to the original worker after the caller disappeared.
 
+## Choose one component
+
+[Find the smallest useful job for each component](https://github.com/aiur-team/aiur/blob/v1/docs/research/2026-12-15-aiur-v1-component-review/implementation/integration/INDEPENDENT.md).
+
+In the V1 plan, 49 jobs use supplied inputs, 23 need an external service, host or device and 6 need another capability or a compatible substitute. The graph also shows dependencies for later integration tests.
+
+[Phone App](/components/phone-app) and [Watch App](/components/watch-app) are the [last optional features](https://github.com/aiur-team/aiur/blob/v1/docs/research/2026-12-15-aiur-v1-component-review/implementation/launch/ORDER.md#defer-phone-and-watch). Skip both unless a mobile review needs them. Only the report covering all components waits for both.
+
 ## Reuse without rebuilding
 
 In the V1 checkout run `node docs/v1.mts reuse BO-48`. Replace BO-48 with a component ID, plan ID or GitHub issue number. The reader shows what works, what is missing and how to open a source file at the [V0 checkpoint](https://github.com/aiur-team/aiur/tree/archive/v0-be8676b3). Fetching a file or opening a separate reference checkout is optional.

@@ -8,10 +8,12 @@
 
 | Reader | Answer this question | Agent Runner example |
 | --- | --- | --- |
-| Visitor on the homepage | What do I gain? Use one benefit and one recognizable action. | Close the client and come back to the same work. |
+| Visitor on the homepage | What can I do? Give the main actions and result in one sentence. | Give an agent a prompt and workspace, follow its events and recover its final answer and exit record. |
 | Developer in the docs | What happens, when can I use it, and how does it fail? Explain a scenario, availability, controls, integrations and recovery. Link to deeper evidence. | A V1 caller could ask another agent to reproduce a failure and return for its answer. An uncertain launch requires a lookup. V0 still dispatches from a ticket. |
 | Implementer in the spec | What must remain true? Define the operation, scope, facts, decision owner, side effects, errors, recovery, alternatives and counterexample. | [BO-01](components/BO-01.md#interfaces) binds intent before preparation. The same key cannot accept changed input. Only a confirmed start counts. A saved answer and an exit report are distinct evidence. |
 | Agent assigned one ticket | Which small part may I touch? Name the caller, missing behavior, allowed files, one result and one refusal. Link the exact spec unit. | [#9061](https://github.com/aiur-team/aiur/issues/9061) reserves one attempt. Two matching calls return it with zero launches. A different intent conflicts. Leave provider execution outside the change. |
+
+Each homepage card uses the reviewed summary in [sources](sources/). Pick actions a reader could point to in the illustration. Qualify optional integrations. Keep implementation choices and safeguards in the specification. For example, Dashboard lets people track tickets, monitor builds and answer Requests. The optional chat panel uses the Conversation Widget. The ban on GitHub reads while rendering belongs in the Dashboard checks.
 
 The specification owns intended behavior. The live ticket bounds authorized work. Reconcile conflicts in the affected step. Archived proposals and original packets explain the history. A page or a preview never proves a feature has shipped.
 

@@ -27,7 +27,9 @@ A peer must list this page's origin in its `server.dashboard_origins`, or the br
 | `error: gateway id mismatch` | The peer answered as a different gateway. Its numbers are discarded. |
 | `error: unreadable summary` / `error: server N` | The answer was malformed or a 5xx. |
 
-An unreachable peer is never shown as `0 agents` or idle, and its cached numbers are not added to the total. The header lists missing gateways separately. For example, it might show `Running 7 of 12+` with `1 gateway unknown`. Cached summaries live in this browser's `localStorage` for 7 days. The browser only fetches `https` peers automatically. Open other peers from their cards.
+An unreachable peer is never shown as `0 agents` or idle, and its cached numbers are not added to the total. The header lists missing gateways separately. For example, it might show `Running 7 of 12+` with `1 gateway unknown`.
+
+Cached summaries live in this browser's `localStorage` for 7 days. The browser only fetches `https` peers automatically. Open other peers from their cards.
 
 Each gateway card links to its own dashboard, and the local card links to [Build](/guide/dashboard-and-telemetry).
 

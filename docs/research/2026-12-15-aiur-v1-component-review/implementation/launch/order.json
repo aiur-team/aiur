@@ -191,19 +191,33 @@
       "V1-66-A", "V1-66-B", "V1-66-C",
       "V1-68-A", "V1-68-B", "V1-68-C", "V1-68-D",
       "V1-69-A", "V1-69-B", "V1-69-C",
-      "V1-70-A", "V1-70-B", "V1-70-C",
-      "V1-71-A", "V1-71-B", "V1-71-C",
       "V1-76-A", "V1-76-B", "V1-76-C"
     ]
   },
   {
     "name": "Assess broader claims",
-    "benefit": "Analyze existing evidence, challenge recommendations and check the full composition only if that claim matters.",
+    "benefit": "Analyze existing evidence and challenge recommendations before investing in specialized clients.",
     "when": "Do not start the A/B/C/D demo here. It requires separate owner sign-off. A smaller release uses only its declared coverage.",
     "tickets": [
       "V1-05-A", "V1-05-B", "V1-05-C", "V1-05-D",
       "V1-61-A", "V1-61-B", "V1-61-C",
-      "V1-62-A", "V1-62-B", "V1-62-C",
+      "V1-62-A", "V1-62-B", "V1-62-C"
+    ]
+  },
+  {
+    "name": "Defer phone and watch",
+    "benefit": "A phone or watch adds a device-specific test surface. Keep both as the last optional features in the catalog.",
+    "when": "Skip both by default. Revisit only for a named task that the responsive dashboard or native notification mirroring cannot handle. Try the existing route first.",
+    "tickets": [
+      "V1-70-A", "V1-70-B", "V1-70-C",
+      "V1-71-A", "V1-71-B", "V1-71-C"
+    ]
+  },
+  {
+    "name": "Verify full coverage",
+    "benefit": "Collect all consumer results only when claiming coverage of every component.",
+    "when": "Skip this report for individual components and narrower releases. Report missing device evidence as unverified and keep testing the selected packages.",
+    "tickets": [
       "V1-77-D"
     ]
   }

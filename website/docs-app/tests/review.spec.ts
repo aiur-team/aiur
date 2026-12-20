@@ -11,8 +11,10 @@ const pageHtml = (file: string) => readFileSync(resolve('../dist/docs', file + '
 
 test('published pages and component data avoid middle dot separators', () => {
   const dir = resolve('../dist/docs')
-  const files = readdirSync(dir, { recursive: true }).filter(file =>
-    !file.startsWith('test-results/') && (/\.(html|css)$/.test(file) || file === 'components.json'))
+  const output = readdirSync(dir, { recursive: true })
+  expect(output.filter(file => /^(test-results|playwright-report)(\/|$)/.test(file))).toEqual([])
+  const files = output.filter(file =>
+    (/\.(html|css)$/.test(file) || file === 'components.json'))
   expect(files).toContain('components/group-runner.html')
   const encoded = /&(?:middot|centerdot|#0*183|#x0*b7);|\\(?:u0*b7|xB7|0{0,4}b7)(?![\da-f])/i
   expect(files.filter(file => {
@@ -24,6 +26,7 @@ test('published pages and component data avoid middle dot separators', () => {
 test('review order covers the 78 guides in order of first implementation ticket', () => {
   const rows = [...directory.rows].sort((a,b) => a.reviewRank - b.reviewRank)
   expect(rows.map(r => r.reviewRank)).toEqual(Array.from({length:78},(_,i) => i+1))
+  expect(rows.slice(-2).map(r => r.id)).toEqual(['BO-70','BO-71'])
   expect(rows.slice(0,8).map(r => r.id)).toEqual(['BO-01','BO-40','BO-41','BO-42','BO-15','BO-50','BO-02','BO-48'])
   for (const [index,row] of rows.entries()) {
     const nav = pageHtml('components/' + row.slug).match(/<nav class="review-order"[\s\S]*?<\/nav>/)?.[0] || ''

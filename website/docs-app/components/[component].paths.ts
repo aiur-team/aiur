@@ -133,7 +133,9 @@ ${topic('use','How it works', runner ? 'One prompt, one worker, one attempt' : s
 
 <InterfaceArt id="${s.id}" />
 
-${story.detail}
+${story.value} ${story.detail}
+
+${s.id==='BO-48' ? 'Add [Conversation Widget](/components/conversation-widget) for optional agent chat. Sending a message leaves any open [Request](/components/request) unanswered. Use its separate control to send a Command.' : ''}
 
 ${s.id==='BO-15' ? 'A Request can also come [before the first prototype](/v1/quick-start#when-a-person-needs-to-decide). Show the options and recommend one. When the creator must decide, wait only on the part that needs that choice. Approving a mockup never grants permission to release.\n\n<span class="guide-links">[When to wait and how to set preferences](/v1/architecture#when-to-wait) [Evidence and tests](' + skillSource + '/implementation/integration/REQUEST.md)</span>' : ''}
 
