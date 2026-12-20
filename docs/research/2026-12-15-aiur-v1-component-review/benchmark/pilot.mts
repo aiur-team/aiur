@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { readFileSync, readdirSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
-import { analyze, worksheet } from '../library/dist/factory-trial.js'
+import { analyze, worksheet } from '../library/src/factory-trial.js'
 
 const sha = (bytes: Buffer | string) => createHash('sha256').update(bytes).digest('hex')
 const whole = (n: unknown): n is number => Number.isSafeInteger(n) && Number(n) >= 0
