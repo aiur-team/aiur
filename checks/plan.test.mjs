@@ -32,6 +32,16 @@ test('the pilot opens by issue or plan ID and uses the V1 package root', () => {
   assert.match(brief, /Try a native tool first/)
 })
 
+test('the ticket specification keeps pauses and blockers separate across machines', () => {
+  const spec = readFileSync(plan + '/components/BO-09.md', 'utf8')
+  const operation = spec.split('## Interfaces\n')[1].split('```')[1]
+  for (const field of ['scope:', 'atMs:', 'phase:', 'pauses:', 'blockers:', 'coverage:', 'eligible:']) {
+    assert.ok(operation.includes(field), 'Missing decision evidence ' + field)
+  }
+  const rules = JSON.parse(readFileSync(research + '/library/src/catalog.json')).authority
+  assert.doesNotMatch(rules.find(entry => entry.key === 'ticket').rule, /one reason|single reason/i)
+})
+
 test('local document links work without a legacy checkout', () => {
   const files = readdirSync('docs', { recursive: true }).filter(f => f.endsWith('.md')).map(f => join('docs', f))
   for (const file of ['README.md', 'AGENTS.md', 'V1.md', ...files]) {
