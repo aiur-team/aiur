@@ -10,7 +10,7 @@
 #mapStage{background:radial-gradient(closest-side,var(--band) 86%,transparent)}
 .mapBar,.mapGroup{background:radial-gradient(ellipse,var(--band) 40%,transparent)}
 @media(prefers-reduced-motion:no-preference){
- #drift{animation:iconDrift 120s linear infinite}
+ #drift{animation:iconDrift var(--duration) linear infinite}
  .quiet #drift{animation-play-state:paused}
 }
 @keyframes iconDrift{to{transform:translateX(calc(-1 * var(--tile)))}}

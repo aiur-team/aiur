@@ -4,8 +4,8 @@ import {actions,prompts,stages} from './journeys.js';
 
 const $=s=>document.querySelector(s);
 
-// Each row has a fixed caption line. A link keeps its accessible name even
-// when a different component's caption is showing.
+// Each link owns one icon, its reserved caption space and its share of the
+// station's progress. Seeking can reveal a whole row in a single frame.
 export function ticketProgress({story,input,stations,byId,glyph,esc}){
  const list=$('#routeStops'),total=$('#ticketProgress'),meter=total.firstElementChild;
  const percent=$('#ticketPercent'),legend=$('#ticketBeat');
@@ -14,7 +14,7 @@ export function ticketProgress({story,input,stations,byId,glyph,esc}){
  $('#promptText').textContent='“'+(input===2?story.image:story.prompt)+'”';
  list.innerHTML=stations.map((c,k)=>{
   const i=story.steps.findIndex(s=>s.station===k);
-  const label=glyph(c.icon,18)+esc(actions[k]);
+  const label=glyph(c.icon,36)+'<span>'+esc(actions[k])+'</span>';
   if(i<0)return `<li class="bypass"><span class="stepName">${label}</span><span>Skipped</span></li>`;
   const step=story.steps[i];
   return `<li data-family="${c.category}">
@@ -22,32 +22,31 @@ export function ticketProgress({story,input,stations,byId,glyph,esc}){
    <div class="ticketParts">${Object.entries(step.parts).map(([id,size])=>{
     const part=byId.get(id);
     return `<a href="${esc(part.spec)}" data-part="${id}" aria-label="${esc(part.name)}" style="flex-grow:${size}">
-      ${glyph(part.icon,17)}<span class="partTrack"><span></span></span>
-      <span class="partLabel" aria-hidden="true">${glyph(part.icon,14)}${esc(part.name)}</span></a>`;
+      <span class="partCaption" aria-hidden="true">${glyph(part.icon,17)}<span class="partLabel">${esc(part.name)}</span></span>
+      <span class="partTrack"><span></span></span></a>`;
    }).join('')}</div>
    <span class="sr" role="progressbar" aria-label="${esc(stages[k])}" aria-valuenow="0"></span>
   </li>`;
  }).join('');
  const rows=Array.from(list.querySelectorAll('li[data-family]'),row=>{
-  const parts=Array.from(row.querySelectorAll('a'));
-  const size=parts.reduce((n,a)=>n+Number(a.style.flexGrow),0);
-  let offset=0;
-  const segments=parts.map(link=>{
-   const start=offset,width=Number(link.style.flexGrow)/size;
-   link.style.setProperty('--center',start+width/2);
-   offset+=width;
+  // Keep cumulative weights whole so the final segment always reaches 100%.
+  let size=0;
+  const segments=Array.from(row.querySelectorAll('a'),link=>{
+   const start=size,width=Number(link.style.flexGrow);
+   size+=width;
    return {link,start,width,fill:link.querySelector('.partTrack span')};
   });
-  return {row,button:row.querySelector('button'),bar:row.querySelector('[role=progressbar]'),segments};
+  return {row,button:row.querySelector('button'),bar:row.querySelector('[role=progressbar]'),segments,size};
  });
  let shown;
  function update(i,fraction,progress,done){
-  const n=done?100:Math.min(99,Math.floor(progress*100));
+  const delivered=done?1:Math.min(progress,.99);
+  const n=Math.floor(delivered*100);
   if(percent.textContent!==n+'%'){
    total.setAttribute('aria-valuenow',n);
    percent.textContent=n+'%';
   }
-  meter.style.transform=`scaleX(${progress})`;
+  meter.style.transform=`scaleX(${delivered})`;
   const selected=done?-1:i;
   if(shown!==selected){
    shown=selected;
@@ -68,9 +67,10 @@ export function ticketProgress({story,input,stations,byId,glyph,esc}){
    item.last=part;item.active=active;
    row.classList.toggle('complete',part===1);
    bar.setAttribute('aria-valuenow',Math.round(part*100));
+   const position=part*item.size;
    segments.forEach(({link,fill,start,width},p)=>{
-    const v=clamp((part-start)/width);
-    const now=active&&part>=start&&(part<start+width||p===segments.length-1);
+    const v=clamp((position-start)/width);
+    const now=active&&position>=start&&(position<start+width||p===segments.length-1);
     link.classList.toggle('past',v>=1);
     link.classList.toggle('now',now);
     fill.style.transform=`scaleX(${v})`;

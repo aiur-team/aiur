@@ -1,7 +1,5 @@
-// The six verbs describe the work at each building. Segment widths are
-// illustrative shares of the animation. They never estimate cost or duration.
-export const stages=['Ingest','Integrate','Plan','Implement','Verify & ship','Measure'];
-export const actions=['Ingest request scope','Research and expand','Plan the work','Run agents','Verify and ship','Measure and improve'];
+// Segment widths illustrate the animation. They never estimate cost or duration.
+export {actions,stages} from './stations.js';
 export const prompts=['Text prompt','Audio prompt','Image prompt'];
 export const journeys=[
  {
@@ -28,26 +26,26 @@ export const journeys=[
   ]
  },
  {
-  name:'HUD fix',prompt:'At 360 px the ammo counter covers my minimap.',image:'The ammo counter covers the minimap on my phone.',
+  name:'Live transit',prompt:'Build a city transit app with live arrivals and delay alerts.',image:'Build a live transit app using this map, with arrival times and delay alerts.',
   steps:[
    {station:0,
-    text:'Route the phone width or screenshot to the project. Confirm which interface the player sees.',
-    parts:{'group-chat':3,'message-delivery':2}},
+    text:'A commuter describes a missed connection. Confirm which city to start with and who can subscribe to alerts.',
+    parts:{'group-chat':3,request:4,'message-delivery':3}},
    {station:1,
-    text:'Look up the existing responsive layout guide and load the phone testing instructions for the UI agent.',
-    parts:{'group-discovery':3,'group-skills':2}},
+    text:'Find the transit agency’s public feeds. Compare scheduled and real-time arrivals, check reuse terms and capture examples of cancellations.',
+    parts:{'group-discovery':2,'research-spike':6,'group-skills':2}},
    {station:2,
-    text:'Reproduce the overlap at 360 px and check for an existing fix before claiming the work.',
-    parts:{'group-intake':3,'group-tracker':4,'work-claims':2}},
+    text:'Agree on stop IDs and an arrival format. Give the map and alerts teams the same sample data so neither needs to wait for a live feed.',
+    parts:{'group-tickets':3,'group-build-order':4,'work-claims':2}},
    {station:3,
-    text:'One UI agent gets the report and the existing layout rules. It moves the counter below the map only on narrow screens.',
-    parts:{'group-runner':3,'workspace-manager':2}},
+    text:'Agents build a feed adapter, route map and alert service in separate workspaces. Once the adapter is ready, rerun the map and alerts against it.',
+    parts:{'workspace-manager':2,'group-runner':5,'group-workflow':3}},
    {station:4,
-    text:'The phone now shows both readouts. The desktop layout stays put. Attach both screenshots and merge once the required checks pass.',
-    parts:{'group-testing':4,'pr-evidence-check':3,'merge-queue':2}},
+    text:'Replay a late bus, a canceled trip and a stale feed. Check that a rider gets one alert and never sees old data labeled live. Merge the checked changes in order.',
+    parts:{'group-testing':5,'review-policy':3,'merge-queue':2}},
    {station:5,
-    text:'The team compares time spent reproducing the overlap with time spent waiting for review. A single fix cannot establish a trend.',
-    parts:{'group-delivery':3,'group-usage':2}}
+    text:'Compare the time saved by sharing feed examples with the time spent on integration fixes. Keep the samples if they reduce rework.',
+    parts:{'group-delivery':5,'group-usage':3}}
   ]
  }
 ];

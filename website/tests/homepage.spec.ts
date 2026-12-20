@@ -56,6 +56,38 @@ test('keyboard search opens an inline proposal and Back preserves the query', as
   await expect(page).toHaveURL(/#components$/)
 })
 
+test('catalog motion keeps every icon unique and respects both ways to stop it',async ({page})=>{
+  await page.emulateMedia({reducedMotion:'no-preference'})
+  await page.goto('/')
+  const backdrop=page.locator('#drift')
+  await expect(backdrop).toHaveAttribute('aria-hidden','true')
+  for(const width of [1440,320,2560]){
+    await page.setViewportSize({width,height:900})
+    await expect.poll(()=>backdrop.evaluate(svg=>{
+      const section=svg.parentElement!
+      const tile=svg.querySelector('pattern')!
+      const paths=[...tile.querySelectorAll('path')].map(p=>p.getAttribute('d'))
+      const period=tile.width.baseVal.value
+      const seconds=parseFloat(getComputedStyle(svg).animationDuration)
+      // The return path stays off screen until the first instance has left.
+      return {
+        icons:new Set(paths).size,
+        unique:paths.length===new Set(paths).size,
+        wide:period>section.clientWidth+36,
+        tall:tile.height.baseVal.value>=section.clientHeight,
+        steady:period/seconds>=8&&period/seconds<=10,
+        noScroll:document.documentElement.scrollWidth<=innerWidth
+      }
+    })).toEqual({icons:78,unique:true,wide:true,tall:true,steady:true,noScroll:true})
+  }
+  await page.locator('#motion').check()
+  await expect(backdrop).toHaveCSS('animation-play-state','paused')
+  await page.locator('#motion').uncheck()
+  await expect(backdrop).toHaveCSS('animation-play-state','running')
+  await page.emulateMedia({reducedMotion:'reduce'})
+  await expect(backdrop).toHaveCSS('animation-name','none')
+})
+
 test('the agent prompt remains independent of the selected component', async ({ page }) => {
   await page.context().grantPermissions(['clipboard-read', 'clipboard-write'])
   await page.goto('/#component/request')

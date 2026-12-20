@@ -1,5 +1,6 @@
 import {modelColors,modelMark} from './model-marks.js';
 import {foundation,railBed,railFrame} from './railway.js';
+import {buildings} from './stations.js';
 import {strokes} from './glyphs.js';
 import {models} from './app-art.js';
 import {trainDefinitions} from './rolling-stock.js';
@@ -156,7 +157,7 @@ function door(side,c){
  return plane(gates)+[1,-1].map(s=>tr(x+skew*s*36,slope*x+depth*s*36,slab(12,14,18,14,metal)+plane(R(-4,-5,8,10,night,2)+R(-2,-4,4,8,c,1),15))).join('');
 }
 // Paired stations share a crane. Each gateway shows one actual component per family.
-export const buildings=[['request','group-skills'],['group-intake','group-runner'],['group-testing','group-delivery']];
+export {buildings};
 function chamberArt(l,i,k){
  const x=stationX(i,k),y=branch[l];
  const c='var(--family,#8bbcff)',owner=buildings[i][k];

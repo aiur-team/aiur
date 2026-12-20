@@ -1,20 +1,38 @@
 import './backdrop.css';
 import {strokes} from './glyphs.js';
 
-// Let the SVG repeat a single tile of catalog icons at any section size.
-// Moving it by one tile loops seamlessly without a frame handler.
 export function backdrop(section,components){
- const columns=6,cell=96,width=columns*cell;
- const icons=components.map(({icon},i)=>{
-  const row=Math.floor(i/columns);
-  const x=i%columns*cell+(row%2?54:6),y=row*cell+30;
-  return `<path transform="translate(${x} ${y}) scale(1.5)" d="${strokes[icon]}"/>`;
- }).join('');
- section.insertAdjacentHTML('afterbegin',`<svg id="drift" aria-hidden="true" focusable="false" style="--tile:${width}px">
-  <defs><pattern id="catalog-icons" width="${width}" height="${Math.ceil(components.length/columns)*cell}"
-   patternUnits="userSpaceOnUse" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round">
-   ${icons}
+ const paths=[...new Set(components.map(({icon})=>strokes[icon]).filter(Boolean))];
+ if(!paths.length)return;
+ section.insertAdjacentHTML('afterbegin',`<svg id="drift" aria-hidden="true" focusable="false">
+  <defs><pattern id="catalog-icons" patternUnits="userSpaceOnUse" fill="none" stroke="currentColor"
+   stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round">
+   ${paths.map(d=>`<path d="${d}"/>`).join('')}
   </pattern></defs>
   <rect width="100%" height="100%" fill="url(#catalog-icons)"/>
  </svg>`);
+ const svg=section.querySelector('#drift'),pattern=svg.querySelector('pattern');
+ const cell=96,speed=9,halfIcon=18;
+ new ResizeObserver(()=>{
+  const {width,height}=section.getBoundingClientRect();
+  if(!width||!height)return;
+  // Spread unique icons over staggered rows. Leave a full cell offscreen
+  // so each icon exits completely before it returns at the opposite edge.
+  const spacing=Math.max(cell,Math.sqrt((width+cell)*height/paths.length));
+  const rows=Math.min(paths.length,Math.max(1,Math.round(height/spacing)));
+  const tile=Math.max(Math.ceil(width)+cell,Math.ceil(paths.length/rows)*cell);
+  pattern.setAttribute('width',tile);
+  pattern.setAttribute('height',Math.ceil(height));
+  svg.style.setProperty('--tile',tile+'px');
+  svg.style.setProperty('--duration',tile/speed+'s');
+  for(let row=0;row<rows;row++){
+   const start=Math.round(row*paths.length/rows),end=Math.round((row+1)*paths.length/rows);
+   const offset=row%2 ? .75 : .25;
+   const y=Math.round((row+.5)*height/rows)-halfIcon;
+   for(let i=start;i<end;i++){
+    const x=Math.round((i-start+offset)*tile/(end-start))-halfIcon;
+    pattern.children[i].setAttribute('transform',`translate(${x} ${y}) scale(1.5)`);
+   }
+  }
+ }).observe(section);
 }

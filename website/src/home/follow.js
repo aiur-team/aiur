@@ -105,7 +105,9 @@ export function follow({yard,byId,glyph,esc}){
     host.setAttribute('aria-label',label);
    }
    const value=clamp(.5+(time-current.mid)/current.hold);
-   progress.update(at,value,clamp((time-initial)/(finish-initial)),done);
+   // Count work at the six buildings. A long train approach cannot complete
+   // part of the ticket before the first component has started.
+   progress.update(at,value,(at+value)/stops.length,done);
    const approaching=ease((time+1.95)/1.7),leaving=ease((finish-time)/3);
    if(point)focus(point,ease(zoom)*approaching*leaving,inside,delta===0);
    hero.classList.toggle('atStation',!!inside);
