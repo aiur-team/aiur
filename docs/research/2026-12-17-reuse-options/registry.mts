@@ -93,15 +93,17 @@ assert.deepEqual([associations, sampled], [145, 64])
 
 const code = (s: string) => '`' + s.replaceAll('|', '\\|') + '`'
 const digits = (n: number) => n.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ',')
-const registry = (p: Candidate) => {
-  if (p.manager === 'npm') return 'https://registry.npmjs.org/' + p.name.replace('/', '%2F') + '/' + p.version
-  if (p.manager === 'PyPI') return 'https://pypi.org/pypi/' + p.name + '/' + p.version + '/json'
-  return 'https://crates.io/api/v1/crates/' + p.name + '/' + p.version
+// npm's web route keeps the slash in a scoped name. Only the metadata API encodes it.
+const npmPage = (p: Npm) => 'https://www.npmjs.com/package/' + p.name
+const cratePage = (p: Crate) => 'https://crates.io/crates/' + p.name
+const releasePage = (p: Candidate) => {
+  if (p.manager === 'npm') return npmPage(p) + '/v/' + p.version
+  if (p.manager === 'PyPI') return 'https://pypi.org/project/' + p.name + '/' + p.version + '/'
+  return cratePage(p) + '/' + p.version
 }
-const ref = (p: Candidate) => '[' + p.name + ' ' + p.version + '](' + registry(p) + ')'
-const volume = (p: Npm) => '[' + digits(p.downloads) + '](https://api.npmjs.org/downloads/point/' +
-  start + ':' + end + '/' + p.name + ')'
-const recent = (p: Crate) => '[' + digits(p.recentDownloads) + '](https://crates.io/api/v1/crates/' + p.name + ')'
+const ref = (p: Candidate) => '[' + p.name + ' ' + p.version + '](' + releasePage(p) + ')'
+const volume = (p: Npm) => '[' + digits(p.downloads) + '](' + npmPage(p) + ')'
+const recent = (p: Crate) => '[' + digits(p.recentDownloads) + '](' + cratePage(p) + ')'
 const links = (p: Candidate) => p.owners.map(id => '[' + id + '](#' + id.toLowerCase() + ')').join(' ')
 const terms = (p: Candidate) => (p.terms ? p.terms.replaceAll('|', '\\|') : '**Missing terms**') +
   (p.repository ? ' · [source](' + p.repository + ')' : ' · **missing repo**')
@@ -137,6 +139,7 @@ const lines = [
   '# Package evidence for Aiur V1', '',
   '**' + asOf + '** · ' + packages.length + ' packages across ' + sampled + ' components. [Find a component](#components) · [npm](#npm) · [PyPI](#pypi) · [Cargo](#cargo) · [Renew the evidence](#renew-the-evidence)', '',
   'Compare an adapter with the [direct approach](REPORT.md) for the same caller. A registry listing carries no approval to install, copy, ship or start a trial. No candidate was installed or run for this registry survey.', '',
+  'Package names open the reviewed releases. Download counts open the current package pages, where the totals may have changed. Source links open the upstream repositories.', '',
   '## What changes a decision', '',
   '- **Host fit** · Node ' + node + ' satisfies ' + npm.filter(p => p.compatible).length + ' declared ranges. ' + npm.filter(p => !p.requires).length + ' packages omit the range. Packages excluding this runtime include ' + listed(npm.filter(p => p.compatible === false)) + '. Keep [Stream Deck](#bo-76) on its existing sidecar. Evaluate Companion only in a supported host.',
   '- **Native code** · Check the target OS, CPU, ABI, permissions and bundled executables for DuckDB, Codex and HID drivers. Confirm the selected binary works on a clean consumer machine without Cargo. Keep Python tools isolated from the Node entry point.',
@@ -164,12 +167,16 @@ const lines = [
   '| --- | --- | --- | --- | ---: | --- |',
   ...cargo.map(p => table([ref(p), links(p), release(p), p.requires ?? 'Unspecified', recent(p), terms(p)])),
   '', '## Renew the evidence', '',
-  '1. Recheck the registry version links. To refresh candidates, read the npm ' + code('latest') + ' manifest, PyPI project JSON or crates.io ' + code('max_stable_version') + '. Match identities and versions. Record deprecations, yanks, terms and source changes in [registry.json](registry.json). Source links normalize repository shorthands, issue and release URLs to HTTPS. A truncated license becomes “Review at source”.',
-  '2. Refresh each npm download link for the same complete seven days and verify the returned name and date bounds. Use an existing node-semver installation to evaluate ' + code('semver.satisfies(node, requires)') + ' for valid declared ranges. This capture used semver ' + semver + '. Leave missing engines unknown. The offline check validates the saved fields without recalculating version compatibility.',
+  'The following API paths reproduce the metadata lookup. The [saved observations](registry.json) preserve the figures at capture.', '',
+  '- npm · ' + code('https://registry.npmjs.org/{encoded-package}/{version}') + '. Encode the slash in a scoped name as ' + code('%2F') + '. For the recorded download window use ' + code('https://api.npmjs.org/downloads/point/' + start + ':' + end + '/{package}') + '.',
+  '- PyPI · ' + code('https://pypi.org/pypi/{package}/{version}/json') + '.',
+  '- Cargo · ' + code('https://crates.io/api/v1/crates/{crate}/{version}') + '. Read the rolling count from ' + code('https://crates.io/api/v1/crates/{crate}') + '.', '',
+  '1. To refresh candidates, read the npm ' + code('latest') + ' manifest, PyPI project JSON or crates.io ' + code('max_stable_version') + '. Match identities and versions. Record deprecations, yanks, terms and source changes in the snapshot. Source links normalize repository shorthands, issue and release URLs to HTTPS. A truncated license becomes “Review at source”.',
+  '2. Query npm downloads for the same complete seven days and verify the returned name and date bounds. Use an existing node-semver installation to evaluate ' + code('semver.satisfies(node, requires)') + ' for valid declared ranges. This capture used semver ' + semver + '. Leave missing engines unknown. The offline check validates the saved fields without recalculating version compatibility.',
   '3. Update scope totals in [registry.mts](registry.mts) when selections change. From the root, run ' + code(command + ' --write') + ' to regenerate this page and ' + code(command) + ' to check it offline with Node 24.',
   '4. For an override, record the affected caller, alternative, version, reason, owner decision and revisit condition in the [component review](README.md#review-one-component). Preserve contrary evidence. A new release alone does not change the selected approach.', '',
   '## Components', '',
-  'The component name opens its reuse analysis. Package links open the exact registry records. ' + associations + ' associations include shared candidates. The ' + (owners.length - sampled) + ' unsampled components still have a review.', ''
+  'The component name opens its reuse analysis. Package links open the reviewed releases. ' + associations + ' associations include shared candidates. The ' + (owners.length - sampled) + ' unsampled components still have a review.', ''
 ]
 
 for (const {id, name} of owners) {
@@ -179,6 +186,8 @@ for (const {id, name} of owners) {
 }
 
 const output = lines.join('\n').trimEnd() + '\n'
+assert.doesNotMatch(output, /\]\(https:\/\/(?:(?:api|registry)\.npmjs\.org|api\.github\.com|pypi\.org\/pypi|crates\.io\/api)\//,
+  'Link to a package or repository page. Keep API endpoints in the reproduction notes.')
 assert(output.split('\n').length - 1 <= 500, 'Keep the report within 500 lines')
 if (process.argv.includes('--write')) writeFileSync(path('REGISTRY.md'), output)
 else assert(read('REGISTRY.md') === output, 'Refresh REGISTRY.md with ' + command + ' --write')
