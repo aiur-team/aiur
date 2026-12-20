@@ -4,6 +4,8 @@
 
 ## How little to read
 
+Use [Receive, Understand, Act, Verify and Ship](INTAKE.md) to find the shortest path from a prompt to a result. “Why is this preview waiting?” can end with an answer from current evidence. “Pause the project” needs a permitted action and a confirmed change. Discovery performs neither action. For a mixed prompt, track each requested result separately. Skip shipping unless software delivery was requested and authorized.
+
 1. **Choose by intent.** Show a short family name and the tasks it can answer. The agent selects one action using the request and available evidence. Skip discovery when the action is already clear. A simple task that needs no guide ends here.
 2. **Open just that action.** On each action below the owner link points to its design or procedure. The rule link points to one shared instruction. A direct selection and a directory selection must yield the same required content. An index, sibling list or owner name does not deliver it.
 3. **Branch only on a gap.** Each arrow has a condition. Follow it only if the named question is still unanswered. Reuse the answer if it is already known. Stop when the requested outcome is supported, even when more links remain. Independent parts of a request may start at different actions.
@@ -14,6 +16,8 @@ For example, “Why hasn't the queue landed my change?” starts at [queue](#aiu
 All three use [one revision rule](../../studies/skills.md#rule-revision). A clear CI failure stops at diagnosis. No enqueue or rerun.
 
 A direct factory idea starts at [improve](#aiur-improve). A follow-up on a past fix starts at [the checkpoint](#aiur-meta-improve). Both can end without a proposal. Use [Optimize](#aiur-config-optimize) only to compare a concrete change. For a supported choice, [brief](#aiur-request-brief) drafts the Request. Only an authorized responder supplies a Command.
+
+For “Should I wait for feedback on this palette?” follow [Request](#aiur-request) and the [host’s scoped guidance](REQUEST.md#tune-by-project-and-area). An explicit preference needs no analytics or configuration package.
 
 When [planning a proof](#aiur-build-order-proof) or [challenging an acceptance test](#aiur-component-test-scenarios), start with the [counterexample rule](../../studies/skills.md#rule-counterexample). If a high-impact invariant still needs stronger evidence, follow the [project verification procedure](VERIFICATION.md#one-procedure-for-any-repository). A direct test can settle ordinary changes.
 
@@ -224,7 +228,7 @@ Embed details for a specific ticket · [BO-59](../components/BO-59.md#design) ·
 
 ### /aiur-embed chat
 
-Embed conversation history · [BO-60](../components/BO-60.md#design) · [embedding](../../studies/skills.md#rule-embedding)<br>The session scope is unclear → [/aiur-agent-messages transcript](#aiur-agent-messages-transcript)
+Embed a message composer with optional images, dictation and Request controls · [BO-60](../components/BO-60.md#design) · [embedding](../../studies/skills.md#rule-embedding)<br>The session scope is unclear → [/aiur-agent-messages transcript](#aiur-agent-messages-transcript)<br>The selected session may lack image support → [/aiur-tools route](#aiur-tools-route)<br>Dictation needs a final editable transcript → [/aiur-voice transcribe](#aiur-voice-transcribe)<br>A separate decision requires a Command → [/aiur-request](#aiur-request)
 
 ### /aiur-events bus
 
@@ -356,7 +360,7 @@ Verify the build and provenance of a release artifact · [BO-43](../components/B
 
 ### /aiur-request
 
-Decide whether to skip a Request, ship provisionally or wait for a Command · [BO-15](../components/BO-15.md#design)<br>An agent needs to weigh the choice or draft the question → [/aiur-request brief](#aiur-request-brief)<br>A later Command changes delivered work → [/aiur-work-intake](#aiur-work-intake)<br>The active project preference is unclear → [/aiur-config explain](#aiur-config-explain)<br>The user keeps accepting defaults or correcting similar decisions in this project → [/aiur-analytics](#aiur-analytics)
+Decide whether to skip a Request, ship provisionally or wait for a Command · [BO-15](../components/BO-15.md#design)<br>An agent needs to weigh the choice or draft the question → [/aiur-request brief](#aiur-request-brief)<br>A later Command changes delivered work → [/aiur-work-intake](#aiur-work-intake)<br>A typed setting or enforced bound is unclear → [/aiur-config explain](#aiur-config-explain)<br>The review needs aggregate evidence of approvals or corrections → [/aiur-analytics](#aiur-analytics)
 
 ### /aiur-request brief
 
@@ -404,7 +408,7 @@ Preview pinned content and delivery requirements · [BO-41](../components/BO-41.
 
 ### /aiur-tools route
 
-Determine support in the selected native session · [BO-20](../components/BO-20.md#design) · [discovery](../../studies/skills.md#rule-discovery)
+Check whether the selected session supports the required input, action and destination · [BO-20](../components/BO-20.md#design) · [discovery](../../studies/skills.md#rule-discovery)
 
 ### /aiur-tools cli
 
@@ -412,7 +416,7 @@ Locate an explicitly supported CLI binding · [BO-45](../components/BO-45.md#des
 
 ### /aiur-tools discover
 
-Find one relevant guide or operation · [BO-42](../components/BO-42.md#design) · [discovery](../../studies/skills.md#rule-discovery)<br>The user explicitly wants a workflow review → [/aiur-tools audit](#aiur-tools-audit)<br>The chosen session may lack support → [/aiur-tools route](#aiur-tools-route)
+Find one relevant guide or recognize when a direct answer suffices · [BO-42](../components/BO-42.md#design) · [discovery](../../studies/skills.md#rule-discovery)<br>The user explicitly wants a workflow review → [/aiur-tools audit](#aiur-tools-audit)<br>The chosen session may lack support → [/aiur-tools route](#aiur-tools-route)<br>A proposed change may overlap existing work → [/aiur-work-intake](#aiur-work-intake)<br>A material uncertainty remains after direct lookup → [/aiur-research-spike](#aiur-research-spike)
 
 ### /aiur-tools docs
 

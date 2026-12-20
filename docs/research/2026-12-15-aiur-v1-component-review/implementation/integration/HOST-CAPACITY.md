@@ -67,6 +67,19 @@ A queued intent holds no extra resources. On cancellation remove that intent and
 
 **Fairness.** If a large request cannot fit even on an empty authorized host, explain why or offer a compatible target. For a feasible older request that smaller jobs repeatedly pass, reserve its turn at the next release by draining only conflicting new increments. Keep unrelated work running. Bound the wait by the existing job deadline and return the pending reason for operator review if needed.
 
+### Two routes to one budget
+
+For [Gateway inspection](../components/BO-38.md#v1-38-a), distinguish where to send work from which resources it consumes. A verified gateway and instance identify a route. The host supplies one opaque capacity identity per shared budget and boot. Bind each offer to its execution scope, observation revision and age. Show session slots separately from whether the requested operation fits. An authorized caller can inject the operation check from the same sample. Unknown fit withholds only that operation.
+
+| Observation | Required decision |
+| --- | --- |
+| Two instances on one host each show its last free session. | Keep both routes. Selecting either consumes the one provisional slot for both. Reject duplicate route identities. Never add the two readings. |
+| Two routes disagree on the same shared limit or its current revision. | Exclude that budget until a current observation resolves the disagreement. Distinct project restrictions can legitimately differ. Other proven budgets stay available. |
+| The host can admit one review session but cannot fit a compile. | The review can start. A portable compile can use a different eligible machine. A pinned compile waits. |
+| The host has no free sessions and can fit one more compile inside a running session. | Verify the live parent grant on the same budget, boot, project and attempt. Reserve only the increment for the exact invocation. Reject an expired or unrelated parent. Release only that increment on verified tool exit. |
+
+[Scheduler](../components/BO-30.md#v1-30-a) debits each affected budget once per selection in the preview. Recheck the selected route, budget, boot, fit and any parent grant at actual admission. A reboot or withdrawn reservation invalidates the choice. [Host Capacity](../components/BO-28.md#v1-28-c) serializes local grants. A forecast is discarded on replanning. It changes neither reservations nor recorded [service](IMPACT.md#several-slots-open-at-once).
+
 ## What the agent sees
 
 > Build waiting · both local build slots in use. Session active. You may review the diff. Verification is still required. The host will recheck on release.
@@ -115,9 +128,9 @@ These additions refine the existing examples. Use fixtures within each filed pat
 | [#9164](https://github.com/aiur-team/aiur/issues/9164) and [#9165](https://github.com/aiur-team/aiur/issues/9165) | Replay the 7 GiB example and repeat with PID or scratch space binding. Replay the [constrained parent and launcher](GATEWAYS.md#v1-handoff). Distinguish descriptor exhaustion from a process cap. Swap in missing Windows load and unavailable optional PSI. Keep the light step eligible when its required inputs are fresh. |
 | [#9166](https://github.com/aiur-team/aiur/issues/9166) and [#9167](https://github.com/aiur-team/aiur/issues/9167) | Two projects race for one increment on one machine. Lose the winning reply. Cancel a waiter, lose the launcher and retain a helper. Recover once, release only on verified exit, admit exactly one successor and preserve the session count. |
 | [#9109](https://github.com/aiur-team/aiur/issues/9109), [#9111](https://github.com/aiur-team/aiur/issues/9111) and [#9135](https://github.com/aiur-team/aiur/issues/9135) | Try an uncontrolled tool and a session without wake support. Refuse an unprovable bound. Show the synchronous fallback. |
-| [#9203](https://github.com/aiur-team/aiur/issues/9203) and [#9207](https://github.com/aiur-team/aiur/issues/9207) | Register two projects on one host. Show session room, a full build resource and sample age once. Replace the boot. Reject the stale offer. A read grants nothing. |
+| [#9203](https://github.com/aiur-team/aiur/issues/9203) and [#9207](https://github.com/aiur-team/aiur/issues/9207) | Register [two routes to one budget](#two-routes-to-one-budget). Report the same session ceiling, a full build resource and sample age once. Replace the boot. Reject the stale offer. A read grants nothing. |
 | [#9168](https://github.com/aiur-team/aiur/issues/9168), [#9173](https://github.com/aiur-team/aiur/issues/9173) and [#9175](https://github.com/aiur-team/aiur/issues/9175) | [V0 stored the weight without using it](GATEWAYS.md#offline-replays). Vary order, share and provider allowance independently. Within equal urgency let service change the winner. Check the fake launcher receives that winner. Withdraw its grant after preview and require no start. |
-| [#9172](https://github.com/aiur-team/aiur/issues/9172) and [#9174](https://github.com/aiur-team/aiur/issues/9174) | A has more session slots but no build room. B can build. Place a portable new build on B and a light review on A. Leave a pinned build pending. Preserve priority and tie breaks among eligible targets. |
+| [#9172](https://github.com/aiur-team/aiur/issues/9172) and [#9174](https://github.com/aiur-team/aiur/issues/9174) | A has more session slots but no build room. B can build. Place a portable new build on B and a light review on A. Leave a pinned build pending. Repeat with no free sessions and room for an increment on B. Require the existing parent grant. Preserve priority and tie breaks among eligible targets. |
 | [#9176](https://github.com/aiur-team/aiur/issues/9176), [#9186](https://github.com/aiur-team/aiur/issues/9186) and [#9293](https://github.com/aiur-team/aiur/issues/9293) | Repeat one wait event across two readers. Count one continuous wait across three polls as one episode, distinguish a resident waiting session from a free slot and reject a comparison confounded by changing cache state. |
 
 ## How to disprove it

@@ -56,6 +56,8 @@ A split separates responsibilities within a package. A shared implementation rem
 
 Edit the [operation and presentation](sources/), [interface declarations](integration/interfaces.json), [language choice](../../2026-12-17-reuse-options/languages.json) or [review record](../../2026-12-17-reuse-options/records/) that owns the decision. Preserve historical claims. [Clarifications](integration/clarifications.json) apply exact edits to current ticket text, briefs and specs while preserving prior receipts.
 
+Run `node tools/receipt.mts` from this directory to verify the [issue records](integration/issue-links.json) offline. The `beforeNative` digest preserves the previous 285 records. The new `sha256` covers the same set with one reuse instruction changed on 166 tickets. Native evidence can settle research. Verify package delivery with an independent consumer. A local match cannot confirm publication.
+
 ```sh
 R=docs/research/2026-12-15-aiur-v1-component-review
 node docs/research/2026-12-17-reuse-options/report.mts --write

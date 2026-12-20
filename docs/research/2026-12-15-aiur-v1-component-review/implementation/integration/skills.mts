@@ -120,6 +120,11 @@ selectedRules('BO-40','BO-08','delta')
 selectedRules('BO-19','BO-18','BO-17','BO-16')
 selectedRules('BO-19','BO-09','BO-07')
 assert.throws(()=>selectedRules('BO-01','BO-18'), /Unrelated guide/)
+// A host can supply a personal preference without a settings lookup or an analytics report.
+const request = new Map(index.get('BO-15')!.when)
+assert.equal(request.get('A typed setting or enforced bound is unclear'), 'BO-21')
+assert.equal(request.get('The review needs aggregate evidence of approvals or corrections'), 'BO-33')
+assert.deepEqual(selectedRules('BO-15','brief'), ['intent'])
 // Quota loss and stale data are different questions, even if both targets resolve.
 const dashboard = new Map(index.get('BO-48')!.when)
 assert.equal(dashboard.get('Navigation coincides with GitHub quota loss'), 'BO-02')
