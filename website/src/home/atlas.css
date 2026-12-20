@@ -1,27 +1,53 @@
 #components{--map-space:clamp(12px,1.8svh,22px);padding-block:var(--map-space) 42px}
 .directory .wrap{width:min(1320px,92%)}
-.mapBar{display:grid;grid-area:search;gap:10px;min-width:0}
-.mapHeading{display:flex;align-items:center;gap:10px}
-#components .mapHeading h2{font-size:clamp(1.08rem,1.55vw,1.38rem);white-space:nowrap;letter-spacing:-.022em}
-.mapBar #openSearch{margin:0;min-width:0;flex:1;width:auto;height:42px;gap:8px;padding:0 12px;box-shadow:none}
-#openSearch input{font-size:.92rem}
-.levelPicker{display:grid;align-items:center;font:550 .84rem/1.25 var(--font);color:var(--muted)}
-.levelPicker>*{grid-area:1/1}
-.levelPicker select{appearance:none;cursor:pointer;width:100%;height:38px;padding:0 27px 0 34px;border-radius:99px;background:var(--bg);border:1px solid var(--line)}
-.levelPicker span{pointer-events:none}
-.levelPicker span:first-of-type{margin:0 28px 0 35px}
-.levelPicker [data-glyph=chevron-down]{justify-self:end;margin-right:9px}
-.levelPicker [data-glyph=adjustments-horizontal],.levelPicker button{display:grid;place-items:center;width:34px;height:36px;justify-self:start}
-#clearLevel{color:var(--ink);border-radius:99px;outline-offset:-3px}
-#clearLevel svg{stroke-width:2.5}
-.levelPicker svg{width:15px;height:15px}
-/* The closed picker names the filter. Its first menu option clears only that filter. */
-.levelPicker select:not([data-band]){color:transparent}
-.levelPicker select:hover{border-color:var(--blue)}
-.levelPicker option{background:var(--bg);color:var(--ink)}
-.levelPicker select[data-band]{background:color-mix(in srgb,var(--tone) 12%,var(--band));border-color:var(--tone);color:var(--ink)}
-.levelPicker select[data-band]~span:not([data-glyph=chevron-down]){visibility:hidden}
-.levelPicker select:not([data-band])~button{display:none}
+.mapBar{display:grid;grid-area:filters;gap:12px;min-width:0;container-type:inline-size}
+.mapHeading{display:flex;align-items:center;justify-content:space-between;gap:8px}
+#components .mapHeading h2{font-size:clamp(1rem,5.1cqi,1.88rem);white-space:nowrap;letter-spacing:-.022em}
+@container(max-width:340px){
+ .mapHeading{flex-direction:column}
+ #components .mapHeading h2{font-size:1.25rem}
+}
+.levelPicker{position:relative;flex:none;--violet:light-dark(#581688,#dabdff)}
+#mapLevel{
+ display:grid;align-items:center;grid-template-columns:20px 1fr 16px;gap:6px;white-space:nowrap;
+ width:10.6em;height:40px;padding:0 10px;border-radius:999px;font:560 .87rem/1.2 var(--font);
+ border:1px solid var(--line);background:var(--paper);color:var(--light)
+}
+#mapLevel[data-band]{background:color-mix(in srgb,var(--tone) 11%,var(--paper));border-color:var(--tone)}
+#mapLevel [data-glyph]{display:grid;place-items:center;color:var(--violet)}
+#mapLevel svg,#clearLevel svg{width:16px;height:16px}
+#mapLevel [data-glyph=chevron-down]{transition:transform .18s ease}
+#mapLevel[aria-expanded=true] [data-glyph=chevron-down]{transform:rotate(180deg)}
+#mapLevel[data-band] [data-glyph=adjustments-horizontal]{visibility:hidden}
+#mapLevel:hover,#mapLevel[aria-expanded=true]{border-color:var(--violet);color:var(--ink)}
+#clearLevel{
+ display:grid;place-items:center;position:absolute;left:2px;top:2px;width:36px;height:36px;
+ border-radius:99px;color:var(--violet);outline-offset:-3px
+}
+#clearLevel svg{stroke-width:2.4}
+#clearLevel:hover{background:color-mix(in srgb,var(--violet) 14%,transparent)}
+#levelChoices{
+ position:fixed;inset:auto;margin:0;padding:6px;z-index:5;width:min(218px,100vw - 24px);
+ color:var(--ink);background:var(--paper);border:1px solid var(--line);border-radius:16px;
+ box-shadow:0 14px 36px #0409112b,0 2px 6px #04091114;overscroll-behavior:contain;
+ font:550 .91rem/1.25 var(--font);overflow-y:auto
+}
+#levelChoices [role=option]{
+ display:grid;grid-template-columns:28px 1fr 16px;align-items:center;gap:10px;padding:0 11px;
+ border-radius:10px;min-height:42px;cursor:pointer;user-select:none
+}
+#levelChoices [role=option]:first-child{--tone:var(--violet);margin-bottom:4px;grid-template-columns:1fr 16px}
+#levelChoices [role=option]:first-child span{display:none}
+#levelChoices .active{background:color-mix(in srgb,var(--tone) 13%,transparent)}
+#levelChoices [aria-selected=true]{color:var(--tone);font-weight:680}
+#levelChoices [aria-selected=false] svg{visibility:hidden}
+#levelChoices span{display:flex;gap:2px}
+#levelChoices i{width:4px;height:13px;border-radius:1px;background:var(--line)}
+#levelChoices .lit{background:var(--tone)}
+@media(prefers-reduced-motion:no-preference){
+ #levelChoices:popover-open{animation:showLevels .14s ease-out}
+}
+@keyframes showLevels{from{opacity:.3;translate:0 -3px}}
 #mapLegend{display:flex;flex-wrap:wrap;gap:5px;justify-content:space-between}
 #mapLegend .family{min-height:34px;padding-inline:9px;gap:5px;border:1px solid transparent;white-space:nowrap}
 #mapLegend .family:not([data-family]){--family:var(--blue)}
@@ -32,7 +58,7 @@
 .family[aria-pressed=true] .familyGlyph svg:last-child{stroke-width:2.5}
 #mapLegend .family b{font:500 .78rem var(--mono);opacity:.8}
 #mapLegend .family:is(:hover,[aria-pressed=true]){border-color:var(--family);color:var(--family)}
-#mapBody{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.05fr);grid-template-areas:"map search" "map list" "map guide";grid-template-rows:auto auto 1fr;gap:18px clamp(18px,3vw,48px);align-items:start}
+#mapBody{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.05fr);grid-template-areas:"map filters" "map list" "map guide";grid-template-rows:auto auto 1fr;gap:18px clamp(18px,3vw,48px);align-items:start}
 .guideLink{grid-area:guide;display:inline-flex;gap:8px;align-items:center;justify-self:start;align-self:start;min-height:38px;color:var(--blue);font-size:.94rem;font-weight:600}
 .guideLink:hover{text-decoration:underline;text-underline-offset:4px}
 #finder:not([hidden])+.guideLink{display:none}
@@ -41,7 +67,7 @@
 @media(min-width:801px){
  #mapBody:has(#finder:not([hidden])){
   grid-template-columns:minmax(300px,1fr) minmax(0,2fr);
-  grid-template-areas:"map search" "map list";grid-template-rows:auto 1fr
+  grid-template-areas:"map filters" "map list";grid-template-rows:auto 1fr
  }
  #mapBody:has(#finder:not([hidden])) #mapStage{align-self:center;max-width:clamp(300px,var(--available)*.86,440px)}
  #mapBody:has(#finder:not([hidden])) .mapLabel{font-size:30px}
@@ -126,10 +152,6 @@
  .familyGlyph,.familyGlyph svg{width:14px;height:14px}
  #components #results{gap:16px}
 }
-@media(max-width:620px),(min-width:801px) and (max-width:1050px){
- .mapHeading{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:9px}
- .mapHeading h2{grid-column:1/-1}
-}
 @media(min-width:801px) and (max-width:1050px){
  #mapLegend{justify-content:flex-start}
  #mapLegend .family{font-size:.77rem}
@@ -139,7 +161,7 @@
  .mapLabel{font-size:29px}
 }
 @media(max-width:800px){
- #mapBody{grid-template-columns:1fr;grid-template-areas:"search" "map" "list" "guide";grid-template-rows:auto;gap:15px}
+ #mapBody{grid-template-columns:1fr;grid-template-areas:"filters" "map" "list" "guide";grid-template-rows:auto;gap:15px}
  .guideLink{justify-self:center}
  #mapStage{max-width:clamp(310px,100svh - 51vw - 342px,430px)}
  #mapLegend{gap:6px;justify-content:center}
@@ -151,15 +173,13 @@
 }
 @media(max-width:560px){
  #components #results{grid-template-columns:1fr;gap:20px}
- #openSearch input{font-size:1rem}
  #mapLegend .family b{display:none}
  .mapGroup>div{grid-template-columns:repeat(auto-fit,minmax(min(175px,100%),1fr))}
  .overview .mapChip{width:38px}
 }
 @media(forced-colors:active){
  .mapNode circle,.mapStem,.mapArc{stroke:CanvasText}
- .levelPicker select{appearance:auto;padding-right:8px}
- .levelPicker select:not([data-band]){color:CanvasText}
- .levelPicker span:first-of-type,.levelPicker [data-glyph=chevron-down]{display:none}
+ #levelChoices .active{outline:2px solid Highlight;outline-offset:-2px}
+ #levelChoices .lit{background:ButtonText;forced-color-adjust:none}
  .mapScale button[aria-pressed=true]{border:1px solid ButtonText}
 }

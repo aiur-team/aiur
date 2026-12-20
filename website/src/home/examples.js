@@ -69,9 +69,9 @@ export const examples = {
     ['user-group','Two workers'], ['lock-closed','Claim ticket 42'], ['play-circle','One starts']
   ],
   'group-runner': [
-    'Delegate a task and reconnect to the same run.',
+    'Delegate one task in a workspace you provide.',
     ['chat-bubble-bottom-center-text','Prompt'], ['agent','Agent'], ['folder-open','Workspace'],
-    ['window','Your app'], ['signal-pulse','Progress'],
+    ['window','Your app'], ['progress-bar','Progress'],
     ['archive-box','Output'], ['document-text','Summary'], ['clipboard-document-list','Exit status']
   ],
   'agent-sandbox': [

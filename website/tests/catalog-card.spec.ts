@@ -158,6 +158,46 @@ test('categories follow the circle and five violet steps gain contrast toward Co
   }
 })
 
+test('Agent Runner separates its proposed features from workspace and ticket ownership',async({page})=>{
+  await page.goto('/#component/group-runner')
+  const card=page.locator('#finder')
+  const features=card.locator('.runnerFeatures')
+  await expect(card.locator('.previewTag')).toHaveText('V1 proposal')
+  await expect(card.locator('.unitIntro p')).toHaveText(/workspace you provide/)
+  const list=features.getByRole('list',{name:'Features'})
+  await expect(list.getByRole('listitem')).toHaveText([/Launch once.*retry/,/Enforce tool and time limits/,/Reconnect or stop the same run/])
+  await expect(features.locator('svg')).toHaveCount(0)
+  await expect(features).toContainText('Workspace Manager can prepare a checkout.')
+  await expect(features).toContainText('Ticket Handling tracks ticket status.')
+  const progress=card.locator('.runEvents path')
+  const telemetry=card.locator('.edgeList a[href="#component/group-telemetry"] path')
+  await expect(progress).toBeVisible()
+  await expect(telemetry).toBeVisible()
+  expect(await progress.getAttribute('d')).not.toBe(await telemetry.getAttribute('d'))
+  await page.evaluate(()=>document.fonts.ready)
+  for(const width of [1440,1024,390,320]){
+    await page.setViewportSize({width,height:770})
+    const bounds=await card.evaluate(el=>{
+      const box=(s:string)=>el.querySelector(s)!.getBoundingClientRect()
+      const text=box('.runnerFeatures'),diagram=box('.runDiagram')
+      return {fits:el.scrollWidth<=el.clientWidth+1&&el.clientWidth<=innerWidth,
+        beside:diagram.left>=text.right,
+        stacked:text.bottom<=diagram.top&&diagram.bottom<=box('.unitCommands').top,
+        brief:[...el.querySelectorAll('.runnerFeatures li')].every(li=>
+          li.getBoundingClientRect().height<=parseFloat(getComputedStyle(li).lineHeight)+1)}
+    })
+    expect(bounds).toMatchObject({fits:true,brief:true,...(width===1440?{beside:true}:{stacked:true})})
+  }
+  for(const [id,name] of [['workspace-manager','Workspace Manager'],['group-tickets','Ticket Handling']]){
+    await features.getByRole('link',{name}).click()
+    await expect(page).toHaveURL(new RegExp('#component/'+id+'$'))
+    await expect(card.locator('h2')).toHaveText(name)
+    await expect(features).toHaveCount(0)
+    await page.goBack()
+    await expect(card.locator('h2')).toHaveText('Agent Runner')
+  }
+})
+
 test('proposed routes stay distinct from the skill and follow the selected component',async({page})=>{
   await page.goto('/#component/request')
   const card=page.locator('#finder')

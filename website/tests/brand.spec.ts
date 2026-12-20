@@ -51,11 +51,10 @@ test('the light homepage uses the handbook sand and shared surfaces', async ({ p
     return {
       sand: getComputedStyle(root).backgroundColor === token('bg'),
       catalog: color('#components') === token('surface-3'),
-      search: color('#openSearch') === token('surface'),
-      picker: color('.levelPicker select') === token('surface')
+      picker: color('#mapLevel') === token('surface')
     }
   })
-  expect(styles).toEqual({ sand: true, catalog: true, search: true, picker: true })
+  expect(styles).toEqual({ sand: true, catalog: true, picker: true })
 })
 
 test('GitHub stays in the header on phones after removing the footer', async ({ page }) => {

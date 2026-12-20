@@ -61,11 +61,6 @@ h1 span{color:var(--blue)}
 .intro{display:flex;align-items:center;flex-direction:column;gap:28px;text-align:center}
 .directory{overflow:clip;background:var(--band);padding:77px 0 78px}
 .directory .wrap{position:relative}
-.field{display:flex;align-items:center;gap:13px;color:var(--muted)}
-#openSearch{margin:31px auto 49px;width:min(100%,528px);padding:0 17px;height:58px;border-radius:11px;background:var(--bg);text-align:left;border:1px solid var(--line);box-shadow:0 9px 34px #0001}
-#openSearch:hover{border-color:var(--blue)}
-:root[data-theme=light] #openSearch,:root[data-theme=light] .levelPicker select:not([data-band]){background:var(--paper)}
-kbd{border-radius:4px;border:1px solid var(--line);margin-left:auto;padding:3px 8px;font:500 .875rem var(--mono)}
 .textButton{min-height:44px;gap:7px;color:var(--blue);font-weight:600}
 .textButton:hover,.aside a:hover{text-decoration:underline;text-underline-offset:4px}
 .aside{margin:20px auto 0;text-align:center;font-size:.94rem}

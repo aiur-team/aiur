@@ -17,13 +17,13 @@ The marketing page at `/` and the handbook at `/docs/` share the Aiur theme. Bui
 
 ### Present a component
 
-Use one factory scene. A gateway represents a computer. A crane represents an agent. The model can change while work moves through the factory. Keep the original ten stories as examples. Use the guide’s icons in the scene and the directory. Group entries by category and reveal their names on search or selection.
+Use one factory scene. A gateway represents a computer. A crane represents an agent. The model can change while work moves through the factory. Keep the original ten stories as examples. Use the guide’s icons in the scene and the directory. Group entries by category. Filtering the homepage by category or determinism reveals the names. Keep text search in the guide.
 
 The [unfiltered list](src/home/atlas.js) highlights one example per category. Pick a component whose purpose a new visitor can recognize. Keep every icon in place. Clear the suggestions during inspection so dependency highlights have one meaning. The choices have no effect on build order or release status. Reserve red through indigo for categories and violet for the five levels of determinism. The [circle and menu](HOMEPAGE.md#browse-and-select) share one filter. In light mode use the same sand background as the guide.
 
-Write one sentence naming the main things a person can do with the component. Publish the spec’s `presentation.summary` in both the guide and the homepage. Distinguish optional features. Put internal safeguards in the detailed behavior and tests. For Dashboard, describe following work and talking to agents. Test GitHub call counts separately.
+Write one sentence naming the main things a person can do with the component. Use the spec’s `presentation.summary` in the guide and homepage directory. A [compact card](HOMEPAGE.md#browse-and-select) can split the same scope across a short sentence and a few features. Distinguish optional features. Put internal safeguards in the detailed behavior and tests. For Dashboard, describe following work and talking to agents. Test GitHub call counts separately.
 
-Use the sentence to pick the inputs, actions and outputs worth drawing. For Agent Runner, show a prompt going into a workspace. Show progress flowing up to the caller and split the record into output, summary and exit status. Keep role checks in the guide. Tint linked components by their own categories. Keep editable [Archify sources](#handbook-diagrams) for diagrams that explain behavior or ownership. Check the rendered result before applying the same design to another component.
+Use the sentence to pick the inputs, actions and outputs worth drawing. For Agent Runner, show a prompt going into a workspace. Show progress flowing up to the caller and split the record into output, summary and exit status. Label the proposal. Separate what the runner does from the caller’s choice of workspace and Ticket Handling’s updates. Keep role checks in the guide. Tint linked components by their own categories. Keep editable [Archify sources](#handbook-diagrams) for diagrams that explain behavior or ownership. Check the rendered result before applying the same design to another component.
 
 Review the [options](../docs/research/2026-12-17-reuse-options/REPORT.md) against the linked specification before implementation. Keep each ticket focused on its assigned work. Reading a proposal grants no permission to run an experiment.
 
@@ -70,7 +70,7 @@ git status --short
 
 Follow the [audit instructions](../docs/research/2026-12-15-aiur-v1-component-review/audit/README.md). The [projection](docs-app/scripts/audit.ts) joins the stable plan and catalog to the findings. Change estimates there by editing the corresponding JSON finding. The generated [report](../docs/research/2026-12-15-aiur-v1-component-review/audit/REPORT.md) must match that join. The VitePress local search splitter indexes dynamic routes explicitly. Review field selection in the splitter, the component template and the JSON export before adding data. Keep private notes and browser state out of all three.
 
-Start the homepage card and the guide with the same feature summary from [the reviewed plan](../docs/research/2026-12-15-aiur-v1-component-review/implementation/sources/). A reader can expand **How it works** for the reason to use it and a worked example.
+Check the homepage introduction, features and diagram against the guide and [the reviewed plan](../docs/research/2026-12-15-aiur-v1-component-review/implementation/sources/). A reader can expand **How it works** for the reason to use it and a worked example.
 
 [Guide records](docs-app/components/profiles/) own the expanded value statement, walkthrough, rationale, dashboard example, data, suggested measurement and sequence labels for each stable identifier. [The join](docs-app/scripts/profiles.ts) validates the records against the implementation plan, capability owners and pinned sources. Edit the plan for a change in scope, interfaces or decision authority. Keep observed measurements separate from proposed ones.
 

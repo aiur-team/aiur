@@ -121,7 +121,7 @@ export function displayDirectory(data){
  $('#copyPrompt').onclick=e=>copy(e.currentTarget,$('#ask').textContent);
  follow({yard,byId,families,glyph,esc,reduced});
  const panel=directory({data,esc,menu,glyph});
- const select=atlas({data,glyph,esc,...panel,search:$('#libraryQuery')});
+ const select=atlas({data,glyph,esc,...panel});
  panel.connect(select);
  settleAnchor();
 }

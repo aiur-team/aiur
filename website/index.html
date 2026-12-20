@@ -86,16 +86,15 @@
      <div id="mapStage"></div>
      <div class="mapBar">
       <div class="mapHeading">
-       <h2 id="catalogTitle">Aiur components</h2>
-       <label class="field" id="openSearch"><span data-glyph="magnifying-glass"></span>
-       <input id="libraryQuery" type="search" aria-label="Search the library" placeholder="Search" aria-description="Search names, skills or tickets" autocapitalize="off" spellcheck="false" autocomplete="off">
-       <kbd>/</kbd></label>
+       <h2 id="catalogTitle">Components list</h2>
        <div class="levelPicker">
-        <select id="mapLevel" aria-label="Determinism"><option value="0">All levels</option></select>
-        <span aria-hidden="true">Determinism</span>
-        <span data-glyph="adjustments-horizontal"></span>
-        <button type="button" id="clearLevel" data-glyph="x-mark" aria-label="Clear determinism filter"></button>
-        <span data-glyph="chevron-down"></span>
+        <button type="button" id="mapLevel" role="combobox" aria-label="Determinism"
+          aria-controls="levelChoices" aria-expanded="false" aria-haspopup="listbox">
+         <span data-glyph="adjustments-horizontal"></span><span class="levelText">Determinism</span>
+         <span data-glyph="chevron-down"></span>
+        </button>
+        <button type="button" id="clearLevel" data-glyph="x-mark" aria-label="Clear determinism filter" hidden></button>
+        <div id="levelChoices" role="listbox" aria-label="Determinism" popover="manual" hidden></div>
        </div>
       </div>
       <div id="mapLegend" role="group" aria-label="Show one category"></div>
@@ -125,7 +124,7 @@
   </div>
  </section>
 </main>
-<noscript>Enable JavaScript for component search and the factory animation. The <a href="/directory.json">directory</a> is also available as JSON.</noscript>
+<noscript>Enable JavaScript for the component map and the factory animation. The <a href="/directory.json">directory</a> is also available as JSON.</noscript>
 <script type="module" src="/src/home.ts"></script>
 </body>
 </html>

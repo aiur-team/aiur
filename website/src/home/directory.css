@@ -4,11 +4,6 @@
 #factory>svg{overflow:visible}
 #factory [data-crystal]{filter:drop-shadow(0 0 12px #009aff80)}
 #mast nav a{white-space:nowrap}
-.directory .field:focus-within{border-color:var(--blue);box-shadow:0 0 0 3px var(--tint)}
-.field input{background:none;border:0;outline:0;min-width:0;width:100%;font-size:1.03rem;color:var(--ink)}
-.field input::placeholder{color:var(--muted)}
-.empty{padding:28px 0}
-.empty p{margin:8px 0 20px}
 #finder{
  --space:clamp(16px,1.7vw,24px);
  grid-area:list;min-width:0;container-type:inline-size;
@@ -44,6 +39,21 @@
 .levelName i{width:4px;height:11px;border-radius:1px;background:var(--line)}
 .levelName i.lit{background:currentColor}
 .unitIntro p{margin:12px 0;color:var(--ink);font-size:1rem;line-height:1.48;max-width:59ch}
+.runnerFeatures{font-size:.88rem;line-height:1.45;margin-bottom:14px}
+.runnerFeatures h3{font:600 .82rem var(--font);letter-spacing:normal;color:var(--muted)}
+.runnerFeatures ul{margin:6px 0 8px;padding-inline-start:1.15em}
+.runnerFeatures li+li{margin-top:3px}
+.runnerFeatures li::marker{color:var(--family)}
+.runnerFeatures strong{font-weight:650}
+.runnerFeatures>div{font-size:.83rem;color:var(--muted);text-wrap:pretty}
+.runnerFeatures a{color:var(--blue);font-weight:580}
+.runnerFeatures a:hover{text-decoration:underline;text-underline-offset:3px}
+@container(max-width:325px){
+ .unitIntro:has(.runnerFeatures) .unitTags{column-gap:7px}
+ .unitIntro:has(.runnerFeatures) .unitCommands{column-gap:8px}
+ .unitIntro:has(.runnerFeatures) code{font-size:.75rem;padding-inline:6px}
+ .runnerFeatures>div{font-size:.8rem}
+}
 .channels{margin-top:12px}
 .channels dd{gap:6px}
 .channels span{
@@ -96,6 +106,9 @@
  #about{grid-template-columns:minmax(0,1fr);grid-template-rows:auto;gap:14px}
  .unitIntro{grid-row:auto}
  .unitTitle{padding-right:46px}
+ #about:has(.runnerFeatures) .unitIntro{display:contents}
+ #about:has(.runnerFeatures) :is(.unitTags,.unitIntro p,.runnerFeatures,.edgeList){margin-block:0}
+ #about:has(.runnerFeatures) :is(.unitCommands,.edgeList,.unitDocs){order:1}
  .unitExample{padding:10px 0;--badge:clamp(44px,13cqi,62px)}
 }
 @container(max-width:420px){

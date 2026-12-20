@@ -32,8 +32,6 @@
  .directory h2{font-size:clamp(1.46rem,6vw,2.35rem)}
  h2{font-size:clamp(1.6rem,6vw,2.35rem)}
  .wide{display:none}
- #openSearch{margin:24px auto 32px;height:53px;gap:10px;padding:0 13px}
- kbd{display:none}
  .aside{font-size:.91rem}
  #discover{padding-block:48px}
  .prompt{padding:16px 8px 16px 16px;gap:8px;align-items:flex-start}
@@ -52,14 +50,12 @@
  .controls{flex:none;padding-left:0}
  .branding{gap:7px}
  .preview{padding-left:7px;line-height:1.2}
- #openSearch{font-size:.93rem}
 }
 @media(max-width:350px){
  #mast .row{width:calc(100% - 24px);gap:6px}
  .preview{width:min-content}
  .mono{font-size:.78rem}
  #scope{padding-inline:10px}
- #openSearch{gap:7px;padding:0 9px}
  .category{gap:11px}
 }
 

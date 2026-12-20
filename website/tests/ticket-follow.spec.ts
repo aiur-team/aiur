@@ -395,28 +395,26 @@ test('a moving factory keeps the inbound load and animates the original title in
   await expect(page.locator('#routeStops a.past')).toHaveCount(0)
 })
 
-test('renamed components and their previous search terms open the same guides',async ({page})=>{
+test('renamed components keep their guide URLs and aliases in the published directory',async ({page})=>{
   await page.goto('/#components')
-  const query=page.getByRole('searchbox')
+  const {components}=await (await page.request.get('/directory.json')).json()
   for(const [id,name,...aliases] of [
     ['main-branch-health','Branch Health','Main Branch Health'],
     ['pr-evidence-check','PR Check','PR Evidence Check'],
     ['build-activity-board','Build UI','Build Activity Board'],
     ['repository-mirror','Repo Events','Repository Mirror','Repository Events'],
-    ['elevenlabs-adapter','Voice Adapters','ElevenLabs Adapter','/aiur-voice adapters','/aiur-voice elevenlabs']
+    ['elevenlabs-adapter','Voice Adapters','ElevenLabs Adapter','/aiur-voice elevenlabs']
   ]){
-    for(const term of [name,...aliases]){
-      await query.fill(term)
-      await expect(page.locator('#finder')).toBeHidden()
-      const match=page.locator(`#results [data-entry="${id}"]`)
-      await expect(match).toHaveAccessibleName(name)
-      await match.click()
-      await expect(page.locator('#componentName')).toHaveText(name)
-      await expect(query).toBeVisible()
-      await expect(page.locator('#results')).toBeHidden()
-      await expect(page.getByRole('link',{name:'Read docs',exact:true})).toHaveAttribute('href','/docs/components/'+id)
-      if(id==='elevenlabs-adapter')await expect(page.locator('#about code').first()).toContainText('/aiur-voice adapters')
-    }
+    const row=components.find((entry:{id:string})=>entry.id===id)
+    expect(row.also).toEqual(expect.arrayContaining(aliases))
+    const match=page.locator(`#results [data-entry="${id}"]`)
+    await expect(match).toHaveAccessibleName(name)
+    await match.click()
+    await expect(page.locator('#componentName')).toHaveText(name)
+    await expect(page.locator('#results')).toBeHidden()
+    await expect(page.getByRole('link',{name:'Read docs',exact:true})).toHaveAttribute('href','/docs/components/'+id)
+    if(id==='elevenlabs-adapter')await expect(page.locator('#about code').first()).toHaveText('/aiur-voice adapters')
+    await page.getByRole('button',{name:'Close component'}).click()
   }
 })
 
