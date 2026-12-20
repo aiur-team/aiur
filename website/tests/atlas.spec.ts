@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 
-test.use({ reducedMotion: 'reduce' })
+test.use({ contextOptions: { reducedMotion: 'reduce' } })
 
 const dot = (page: Page, id: string) => page.locator(`.mapNode[data-id="${id}"]`)
 
@@ -67,16 +67,23 @@ test('keyboard inspection exposes every direct connection without replacing the 
 })
 
 test('long relationship previews page to the final row and back without changing the pin', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
   await page.goto('/#components')
   await page.locator('html.ready').waitFor()
+  const y = await page.evaluate(() => scrollY)
   const hub = dot(page, 'shared-contracts')
   await hub.locator('circle').click()
+  // The card resizes the map. Wait for the button's final position before
+  // asking the browser to scroll a pointer target into view.
+  await page.locator('#mapStage').evaluate(async stage => {
+    await Promise.all(stage.getAnimations().map(animation => animation.finished))
+  })
   const tip = page.getByRole('tooltip')
   const down = page.getByRole('button', { name: 'Scroll down through connections' })
   const back = page.getByRole('button', { name: 'Back to top of connections' })
   await expect(down).toBeVisible()
   await expect(tip).toHaveCSS('scrollbar-width', 'none')
-  const y = await page.evaluate(() => scrollY)
+  await expect(down).toBeInViewport({ ratio: 1 })
   await down.click()
   expect(await tip.evaluate(el => el.scrollTop)).toBeGreaterThan(0)
   await expectPin(page, 'shared-contracts', 'Shared Contracts')
@@ -124,6 +131,7 @@ test.describe('small touch screens', () => {
     const circle = dot(page, 'shared-contracts').locator('circle')
     const tip = page.getByRole('tooltip')
     const more = page.getByRole('button', { name: 'Scroll down through connections' })
+    const y = await page.evaluate(() => scrollY)
     await circle.tap()
     await expectPin(page, 'shared-contracts', 'Shared Contracts')
     await expect(tip).toBeHidden()
@@ -137,6 +145,7 @@ test.describe('small touch screens', () => {
     await circle.tap()
     await expect(more).toBeVisible()
     expect(await tip.evaluate(el => el.scrollTop)).toBe(0)
+    expect(await page.evaluate(() => scrollY)).toBe(y)
     await expectPin(page, 'shared-contracts', 'Shared Contracts')
   })
 })
