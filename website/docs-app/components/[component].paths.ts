@@ -87,7 +87,7 @@ function render(entry: Audit['entries'][number], { rows }: Audit['directory']) {
     line('Entry points', tokens(ports.map(p => p.entry)))
   ].join('\n\n')
   const metrics = (t.measures ?? []).map(m => '**' + code(m.id) + '** · ' + m.unit + '. ' + m.rule)
-  const example = s.id === 'BO-01' ? '<RunnerDiagrams />' : '<SequenceChart icon="' + s.icon + '" :actors=\'' + attr(story.actors) +
+  const example = s.id === 'BO-01' ? '<RunnerDiagrams />' : '<SequenceChart component="' + s.id + '" icon="' + s.icon + '" :actors=\'' + attr(story.actors) +
     '\' :messages=\'' + attr(story.messages) + '\' />'
   const position = [...rows].sort((a,b) => a.reviewRank - b.reviewRank)
   const next = position[s.reviewRank]
@@ -111,9 +111,13 @@ function render(entry: Audit['entries'][number], { rows }: Audit['directory']) {
 
 ${story.detail}
 
-${s.id==='BO-15' ? '[When to wait and how to set preferences](/v1/architecture#when-to-wait) · [Evidence and tests](' + skillSource + '/implementation/integration/REQUEST.md)' : ''}
+${s.id==='BO-15' ? 'A Request can also come [before the first prototype](/?phase=understand). Show the options and recommend one. When the creator must decide, wait only on the part that needs that choice. Approving a mockup never grants permission to release.\n\n[When to wait and how to set preferences](/v1/architecture#when-to-wait) · [Evidence and tests](' + skillSource + '/implementation/integration/REQUEST.md)' : ''}
 
 ${example}
+
+${['BO-02','BO-48','BO-58','BO-59'].includes(s.id) ? 'Opening a saved view spends no GitHub quota in the V1 design. Show the age of the last observation. Before a consequential action, check the current revision and permissions independently.\n\n[Dashboard findings](' + skillSource + '/implementation/integration/DASHBOARD-READS.md) · [When a cached answer expires](' + skillSource + '/implementation/integration/FRESHNESS.md) · [Tools considered](' + skillSource + '/implementation/integration/GITHUB-TOOLS.md)' : ''}
+
+${['BO-08','BO-20','BO-42','BO-60'].includes(s.id) ? '[How to route a question, a message or a change](' + skillSource + '/implementation/integration/INTAKE.md)' : ''}
 
 ${['BO-28','BO-30','BO-38','BO-39','BO-33'].includes(s.id) ? '[When a build waits and other work can continue](/v1/architecture#when-a-build-waits)' : ''}
 
@@ -216,7 +220,7 @@ ${['BO-11','BO-15','BO-19','BO-33','BO-34','BO-42','BO-62'].includes(s.id)
 
 **Test inputs** · ${flow(s.dependencies)}
 
-**↓ ${s.name}** · Wave ${s.wave}
+**↓ ${s.name}** · Build order ${s.reviewRank} of ${rows.length}
 
 **Downstream tests** · ${flow(rows.filter(r => r.dependencies.includes(s.id)).map(r => r.id))}
 

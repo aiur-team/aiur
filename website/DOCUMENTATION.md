@@ -60,11 +60,12 @@ Follow the [audit instructions](../docs/research/2026-12-15-aiur-v1-component-re
 
 ## Handbook diagrams
 
-Use [InterfaceArt](docs-app/components/InterfaceArt.vue) for proposed views with example data. [SequenceChart](docs-app/components/SequenceChart.vue) fits simple exchanges between three participants. Check arrow ends against the participant lifelines. When ownership, early exits or recovery are harder to explain, use the [website diagram skill](skills/aiur-diagram/SKILL.md) and its pinned Archify renderer.
+Use [InterfaceArt](docs-app/components/InterfaceArt.vue) for proposed views with example data. The [website diagram skill](skills/aiur-diagram/SKILL.md) uses a pinned Archify renderer. Publish static files with text equivalents and full-size links. Check the generated examples offline with `node skills/aiur-diagram/examples.mjs --check` from `website/`.
 
 | Page | Editable source | What to preserve |
 | --- | --- | --- |
 | [Docs home](docs-app/components/Start.vue) | [Prompt workflow](diagrams/intake/prompt.workflow.json) | Five stages from Receive to Ship. Answers and message receipts end at Verify. Check the stage selector after a layout change. |
+| [Other 77 sequences](docs-app/components/SequenceChart.vue) | [Guide records](docs-app/components/profiles/) → [Archify exporter](skills/aiur-diagram/examples.mjs) | The caller reaches the component, the component reaches a peer, then both answers return. Keep the four steps readable on a phone and check arrow ends against the participant lifelines. |
 | [Agent Runner](docs-app/components/RunnerDiagrams.vue) | [Architecture](diagrams/group-runner/group-runner.architecture.json) and [sequence](diagrams/group-runner/group-runner.sequence.json) | Distinguish a reservation from a launch. Show role delivery, recovery of the same attempt and the limits of simulated evidence. |
 
 Keep the JSON outside the public tree. Regenerate the corresponding [static SVGs](public/diagrams/) in the same change. Leave standalone HTML and tool receipts in scratch. Check the captions, keyboard links and phone layout in light and dark themes. The handbook builds offline from these files.

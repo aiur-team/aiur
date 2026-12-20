@@ -7,14 +7,14 @@ const diagrams = [
     title: 'Agent Runner architecture',
     size: [1214, 497],
     alt: 'A Node example calls Agent Runner directly. Skill Manager can provide a role. Ticket Handling joins only for coordinated work.',
-    caption: 'The Node example (#9064) delegates a failing test without opening a ticket. Reserving the attempt (#9061) launches nothing. Before the first turn, the runner checks required tools and confirms that the simulated session received the role (#9062).'
+    caption: 'The Node example (#9064) delegates a failing test without opening a ticket. Reserving the attempt (#9061) launches nothing. Before sharing private context, check for missing tools and unexpected permissions, including an inherited writer. The simulated session must receive the role before its first turn (#9062).'
   },
   {
     type: 'sequence',
     title: 'Recovery after a disconnect',
     size: [920, 758],
     alt: 'After the caller disconnects, a second process reads the original attempt. An uncertain result never triggers a second launch.',
-    caption: 'After event 4, recoverAttempt (#9063) returns event 5 once even if it arrives twice. Check the saved answer, exit and output file separately. This example uses a simulated provider. Live recovery remains unverified.'
+    caption: 'After event 4, recoverAttempt (#9063) returns event 5 once even if it arrives twice. Check the saved answer, exit and output file separately. A status reader cannot inherit the worker’s access. This example uses a simulated provider. Live recovery remains unverified.'
   }
 ]
 const source = (type: string) => withBase('/diagrams/group-runner/group-runner.' + type + '.svg')

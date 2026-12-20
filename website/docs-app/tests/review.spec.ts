@@ -2,6 +2,7 @@ import { test, expect } from '@playwright/test'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { assemble } from '../scripts/audit'
+import { harnessChecks } from '../../../docs/research/2026-12-15-aiur-v1-component-review/implementation/launch/examples.mts'
 
 const root = resolve('../..')
 const { directory } = assemble(root)
@@ -16,6 +17,20 @@ test('review order covers the 78 guides in order of first implementation ticket'
     expect(nav.match(/<option /g),row.id).toHaveLength(78)
     for (const peer of [rows[index-1],rows[index+1]].filter(Boolean)) {
       expect(nav,row.id).toContain('href="/docs/components/'+peer.slug+'"')
+    }
+  }
+})
+
+test('trust checks stay on the tickets that can verify them', () => {
+  const checks = Object.entries(harnessChecks)
+  for (const row of directory.rows) {
+    const html = pageHtml('components/' + row.slug)
+    const matches = checks.filter(([ticket]) => ticket.startsWith('V1-' + row.id.slice(3) + '-'))
+    const links = html.match(/\/integration\/HARNESS\.md"/g) || []
+    expect(links.length,row.id).toEqual(matches.length)
+    for (const [ticket,check] of matches) {
+      const block = html.split('<summary>' + ticket + ' · ')[1]?.split('</details>')[0] || ''
+      expect(block,ticket).toContain(check)
     }
   }
 })
@@ -55,6 +70,10 @@ test('V1 is home and the complete V0 guide keeps legacy bookmarks', async ({ pag
   const map = page.locator('.guide-map')
   await expect(map.locator('.choices [data-family]')).toHaveCount(6)
   await expect(map.locator('.icons a')).toHaveCount(78)
+  await map.getByRole('button', { name: 'Understand phase', exact: true }).click()
+  await expect(map.locator('#phase-detail')).toContainText('Only the prototype waits for your Command')
+  await expect(map.locator('#phase-detail')).toContainText('Sound design continues')
+  await expect(map.locator('#phase-detail a[href="/docs/components/request"]')).toBeVisible()
   await map.getByRole('button', { name: 'Verify phase', exact: true }).click()
   await expect(map.locator('#phase-detail a').first()).toHaveAttribute('href', '/docs/components/pr-evidence-check')
   for (const { id, title } of directory.families) {

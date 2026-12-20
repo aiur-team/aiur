@@ -1,6 +1,6 @@
 import {resolve} from 'node:path'
 import {fileURLToPath} from 'node:url'
-import {capacityChecks, impactNotes, loadChecks, loadExamples, methodLabels} from '../../../docs/research/2026-12-15-aiur-v1-component-review/implementation/launch/examples.mts'
+import {capacityChecks, harnessChecks, impactNotes, loadChecks, loadExamples, methodLabels} from '../../../docs/research/2026-12-15-aiur-v1-component-review/implementation/launch/examples.mts'
 import {research} from './audit'
 
 const root=resolve(fileURLToPath(new URL('../../../',import.meta.url)),research,'implementation')
@@ -36,6 +36,8 @@ export function ticketExamples(component:string, escape:(s:string)=>string) {
       '<details class="custom-block details"><summary>'+t.id+' · '+escape(subject)+'</summary>',
       '<p><strong>Given</strong> · '+escape(given)+'</p>',
       '<p><strong>Expect</strong> · '+escape(expected)+'</p>',
+      ...(harnessChecks[t.id] ? ['<p><a href="'+repo+'/blob/v1/'+research+
+        '/implementation/integration/HARNESS.md">Trust boundary</a> · '+escape(harnessChecks[t.id])+'</p>'] : []),
       ...(capacityChecks[t.id] ? ['<p><strong>Capacity check</strong> · '+escape(capacityChecks[t.id])+'</p>'] : []),
       ...(workflow ? ['<p><strong>Workflow example</strong> · '+escape(workflow.check)+'</p>'] : []),
       ...(handoff ? ['<p><strong>Parallel work</strong> · '+escape(handoff.check)+'</p>'] : []),

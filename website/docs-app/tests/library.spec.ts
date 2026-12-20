@@ -322,8 +322,10 @@ test('guides join the reviewed plan to illustrated examples', () => {
     if (s.id === 'BO-01') {
       for (const kind of ['architecture','sequence']) expect(html).toContain('group-runner.' + kind + '.svg')
     } else {
-      expect(html.match(/class="lifeline"/g), s.id).toHaveLength(3)
-      expect(html.match(/class="payload"/g), s.id).toHaveLength(4)
+      const src = 'diagrams/examples/' + s.id + '.svg'
+      expect(html, s.id).toContain('src="/docs/' + src + '"')
+      expect(file(src), s.id).toContain('aria-labelledby="archify-diagram-title archify-diagram-description"')
+      for (const message of profile.story.messages) expect(html, s.id).toContain(message.replaceAll('&', '&amp;'))
     }
     for (const field of ['who-decides','capabilities','interfaces','configuration-and-data','analytics','factory-comparisons']) {
       expect(html.includes('id="' + field + '"'), s.id + ' ' + field).toBe(true)
@@ -352,19 +354,23 @@ test('the handoff separates archived views from proposed ticket decisions', asyn
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360)
 })
 
-test('sequence messages connect their participants at both screen sizes', async ({ page }) => {
+test('sequence images have a full-size view and accessible text steps', async ({ page }) => {
+  const { actors, messages } = entries.find(e => e.summary.id === 'BO-15')!.profile.story
   for (const width of [390, 1400]) {
     await page.setViewportSize({ width, height: 840 })
     await page.goto('components/request')
-    const check = await page.locator('.sequence').evaluate(node => {
-      const rects = (s:string) => Array.from(node.querySelectorAll(s), e => e.getBoundingClientRect())
-      const centers = rects('.lifeline').map(r => r.x + r.width/2)
-      return rects('li').map((r, i) => {
-        const lane = i===1 || i===2 ? 1 : 0
-        return Math.abs(r.left-centers[lane]) < 2 && Math.abs(r.right-centers[lane+1]) < 2
-      })
-    })
-    expect(check).toEqual([true, true, true, true])
+    const figure = page.locator('.sequence')
+    await expect(figure.getByRole('link')).toHaveAttribute('href','/docs/diagrams/examples/BO-15.svg')
+    await figure.scrollIntoViewIfNeeded()
+    await figure.locator('img').evaluate(img => (img as HTMLImageElement).decode())
+    await figure.locator('summary').focus()
+    await page.keyboard.press('Enter')
+    const path = [0,1,2,1,0]
+    for (const [i, message] of messages.entries()) {
+      const step = figure.getByRole('listitem').nth(i)
+      for (const text of [actors[path[i]], actors[path[i+1]], message]) await expect(step).toContainText(text)
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
   }
 })
 

@@ -9,7 +9,7 @@ const { rows, families } = data
 const bySlug = new Map(rows.map(row => [row.slug, row]))
 const examples: Record<string, string[]> = {
   receive: ['group-chat', 'speech-transcription', 'conversation-widget'],
-  understand: ['group-intake', 'research-spike', 'group-build-order', 'work-claims'],
+  understand: ['group-intake', 'request', 'research-spike', 'group-build-order', 'work-claims'],
   act: ['group-runner', 'message-delivery', 'request', 'configuration', 'group-gateway'],
   verify: ['pr-evidence-check', 'group-testing', 'review-policy', 'ci-diagnosis'],
   ship: ['merge-queue', 'release-automation', 'main-branch-health']

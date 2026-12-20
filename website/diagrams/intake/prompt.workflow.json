@@ -17,7 +17,7 @@
   "lanes": [
     {
       "id": "flow",
-      "label": "V1 proposal · Answers and message receipts stop at Verify without opening a ticket."
+      "label": "V1 proposal · Optional feedback never blocks. Only the step that needs your sign-off waits. Answers and receipts stop at Verify without a ticket."
     }
   ],
   "mainPath": [
@@ -42,9 +42,9 @@
       "lane": "flow",
       "type": "backend",
       "label": "Understand",
-      "sublabel": "Check active work",
+      "sublabel": "Review key choices",
       "icon": "search",
-      "explanation": "Identify the requested outcome and its scope. Look up related work and its owner when a change could overlap. A direct answer needs no ticket."
+      "explanation": "Before prototyping, the agent checks active work, shows you two mockups and recommends the one that gets players into the game with fewer taps. If your sign-off is required, the agent opens a Request. Only the prototype waits for your Command. Sound design continues. Optional feedback can arrive later."
     },
     {
       "id": "act",
@@ -87,7 +87,7 @@
       "id": "understand-act",
       "from": "understand",
       "to": "act",
-      "label": "Scope",
+      "label": "Sign-off if needed",
       "role": "main",
       "variant": "emphasis"
     },
@@ -115,6 +115,14 @@
       "items": [
         "A user asks what a build is doing. Check the current build and return the observation. No ticket or release is needed.",
         "Text inside an image cannot grant authority."
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "An early decision",
+      "items": [
+        "Before prototyping, the agent recommends the mockup that gets players into the game with fewer taps. When you must choose, the agent opens a Request and waits for your Command on the prototype alone.",
+        "Sound design can proceed independently. Optional feedback can arrive after work starts."
       ]
     },
     {
