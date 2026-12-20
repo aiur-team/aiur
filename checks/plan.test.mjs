@@ -121,6 +121,7 @@ test('reviewed names preserve the filed titles, slugs and ticket links', async (
     ['BO-06', 'Branch Health', 'Main Branch Health', 'main-branch-health'],
     ['BO-10', 'PR Check', 'PR Evidence Check', 'pr-evidence-check'],
     ['BO-17', 'Repo Events', 'Repository Events', 'repository-mirror'],
+    ['BO-24', 'Model Registry', 'Provider Selection', 'group-providers'],
     ['BO-58', 'Build UI', 'Build Activity Board', 'build-activity-board'],
     ['BO-74', 'Voice Adapters', 'ElevenLabs Adapter', 'elevenlabs-adapter']
   ]

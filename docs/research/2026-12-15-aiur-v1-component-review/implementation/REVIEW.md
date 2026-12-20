@@ -31,8 +31,8 @@ These are defaults for one useful operation after approval. An Aiur-owned rule m
 | [BO-14 · Review Policy](components/BO-14.md#design) | Own | [BO-11 · Merge Queue](components/BO-11.md#design) | Extract V0’s resolvePolicy and reviewRefusals behavior into one TypeScript evaluator so previews and landing report the same reasons. |
 | [BO-17 · Repo Events](components/BO-17.md#design) | Hybrid | [BO-02 · GitHub Access](components/BO-02.md#design) | Feed authenticated webhook and catch-up fixtures through one TypeScript normalizer using V0’s versioned comment keys. Leave existing ingress intact. |
 | [BO-18 · Triggers](components/BO-18.md#design) | Hybrid | [BO-03 · Work Claims](components/BO-03.md#design) | Give native timers the wakeup and reuse V0’s UTC occurrence calculation so scheduled and event-driven starts can identify one action. |
-| [BO-23 · Quota Monitor](components/BO-23.md#design) | Hybrid | [BO-24 · Provider Selection](components/BO-24.md#design) | Use recorded Codex App Server readings and an injected clock. Resolve the binding quota windows before considering a forecast. |
-| [BO-24 · Provider Selection](components/BO-24.md#design) | Own | [BO-20 · Capability Routing](components/BO-20.md#design) | Apply account, model and effort constraints before V0’s stable ordering in TypeScript. Leave optional effort increases off until justified. |
+| [BO-23 · Quota Monitor](components/BO-23.md#design) | Hybrid | [BO-24 · Model Registry](components/BO-24.md#design) | Use recorded Codex App Server readings and an injected clock. Resolve the binding quota windows before considering a forecast. |
+| [BO-24 · Model Registry](components/BO-24.md#design) | Own | [BO-20 · Capability Routing](components/BO-20.md#design) | Apply account, model and effort constraints before V0’s stable ordering in TypeScript. Leave optional effort increases off until justified. |
 | [BO-25 · Spend Limits](components/BO-25.md#design) | Own | [BO-22 · Usage Ledger](components/BO-22.md#design) | Use V0 capacity fixtures to test one atomic TypeScript reservation rule. Require enforceable ceilings before admitting a run under hard limits. |
 | [BO-28 · Host Capacity](components/BO-28.md#design) | Hybrid | [BO-13 · Agent Sandbox](components/BO-13.md#design) | Read effective host limits and checkout volume pressure. If native admission cannot serialize callers, reserve each heavy step in one host-local SQLite transaction. |
 | [BO-29 · Build Queue](components/BO-29.md#design) | Own | [BO-25 · Spend Limits](components/BO-25.md#design) | Keep V0 change IDs and commit each queue revision with its receipt so retries survive later allocation edits. |
@@ -114,8 +114,6 @@ These are defaults for one useful operation after approval. An Aiur-owned rule m
 | [BO-74 · Voice Adapters](components/BO-74.md#design) | Hybrid | [BO-72 · Speech Transcription](components/BO-72.md#design) | Try native speech first. For an unmet need replay ElevenLabs speech and OpenAI Realtime conversation fixtures through separate ports. |
 | [BO-76 · Stream Deck](components/BO-76.md#design) | Own | [BO-04 · Shared Contracts](components/BO-04.md#design) | Use a native shortcut for a fixed read. Reuse the Linux sidecar only when a physical key must display current state. |
 
-## Outside the original launch plan
+## Optional account workflows
 
-[BO-79 · Login Profiles](components/BO-79.md) · Set up a second Claude Code login, start a chat on either account or hand off work without closing the original.
-
-Prefer native Claude Code authentication. Adapt the MIT skill flow and retain the V0 default-profile regression. Compare a direct native alias with a thin Aiur wrapper. Use `node docs/v1.mts review BO-79` to review this parked proposal.
+[BO-24 · Model Registry](components/BO-24.md#design) includes [Login Profiles](components/BO-79.md). Use `node docs/v1.mts review BO-79` for the four parked briefs. They share one package and add no pilot dependency.

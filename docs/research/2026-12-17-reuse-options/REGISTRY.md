@@ -277,7 +277,7 @@ The component name opens its reuse analysis. Package links open the reviewed rel
 
 ### BO-24
 
-**[Provider Selection](guide/14-26.md#bo-24)** · [@openai/codex 0.179.0](https://www.npmjs.com/package/@openai/codex/v/0.179.0) · [ai 7.1.15](https://www.npmjs.com/package/ai/v/7.1.15)
+**[Model Registry](guide/14-26.md#bo-24)** · [@openai/codex 0.179.0](https://www.npmjs.com/package/@openai/codex/v/0.179.0) · [ai 7.1.15](https://www.npmjs.com/package/ai/v/7.1.15)
 
 ### BO-25
 

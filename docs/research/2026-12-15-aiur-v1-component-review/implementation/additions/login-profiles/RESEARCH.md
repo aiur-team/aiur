@@ -1,8 +1,8 @@
 # Who owns a second Claude Code login?
 
-[Component](../../components/BO-79.md) | [Contract](CONTRACT.md) | [Skills and scripts](SKILLS.md)
+[Model Registry](../../launch/MODEL-REGISTRY.md) | [Account guide](../../components/BO-79.md) | [Contract](CONTRACT.md) | [Skills and scripts](SKILLS.md)
 
-Reviewed 20 December 2026. **One optional Login Profiles package.** A person can open a project with their work login and leave a personal chat running in another terminal. Neither chat needs a factory, a quota reader, a ticket or an Executor. Keep a single native sign-in as the shortest path for everyone else.
+Reviewed 20 December 2026. **Optional Login Profiles within Model Registry.** A person can open a project with their work login and leave a personal chat running in another terminal. Neither chat needs a factory, a quota reader, a ticket or an Executor. Keep a single native sign-in as the shortest path for everyone else.
 
 ## What changes the decision
 
@@ -21,9 +21,11 @@ Reviewed 20 December 2026. **One optional Login Profiles package.** A person can
 
 The public skill repository is [MIT licensed](https://github.com/its-everdred/skills/blob/94365751c0c23dd481dabcfb1bfe4b0df3731ac2/LICENSE). Pin the exact revision in [the source map](SKILLS.md). Reuse behaviors and test cases selectively. No upstream installer, credentials or provider internals are bundled. Preserve the MIT notice with any future code copy. Aiur V0 evidence stays pinned to the [V0 checkpoint](https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/LICENSE).
 
-## Why a separate component
+## Why keep account setup in Model Registry
 
-Provider Selection can rank two allowed accounts, yet cannot tell which account a new shell will actually use. Session Launcher can find a pane, yet cannot tell if `work` was rebound since that pane started. Login Profiles can answer those questions in a terminal outside Aiur. It owns the local mapping and the handoff check. Native Claude authenticates, starts chats and controls access. See the [caller boundaries](CONTRACT.md#boundaries).
+Only the local host can verify which identity a shell will use and whether `work` was rebound since a pane started. Model Registry owns both the route and its local binding. Keep the check in an optional adapter so the selector stays portable. Native Claude owns authentication and chat. See the [caller boundaries](CONTRACT.md#boundaries).
+
+A separate package would let native scripts ship independently. Split only if local dependencies leak into route selection or another host needs an independent release cycle. A caller can use the account skills without any running factory.
 
 | Path | Cost and limit | Decision |
 | --- | --- | --- |

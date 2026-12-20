@@ -11,7 +11,7 @@
 | --- | --- | --- |
 | Give a local Claude Code instance an app-server interface | Claude App Server · `aiur-claude` | The existing executable and authenticated Claude CLI. No Runner required. |
 | Run one task and recover its result | Agent Runner · BO-01 | One approved execution route. A supplied workspace and explicit provider can bypass ranking and scheduling. |
-| Choose among accounts, providers or models | Provider Selection · BO-24 | Rank permitted routes only. Reuse the eligibility check in Capability Routing · BO-20. |
+| Choose among accounts, providers or models | [Model Registry](MODEL-REGISTRY.md) · BO-24 | Register permitted routes and choose by priority or Smart allocation. Reuse the eligibility check in Capability Routing · BO-20. |
 | Ask an existing agent in another project for input | Shared Chat · BO-49 | Khala membership on that host. Do not start a second worker to deliver a message. |
 | Find out whether that worker acted on the message | Message Delivery · BO-50 | Evidence from the intended session and turn. Keep completion and verification separate. |
 
@@ -84,4 +84,4 @@ A creator asks an existing Claude session to review a prototype. The agent can r
 
 ## Two local Claude Code sign-ins
 
-[Login Profiles](../components/BO-79.md) selects and verifies the effective account on one host. Follow [the setup or handoff skill](../additions/login-profiles/SKILLS.md). Native Claude Code owns authentication. A chat handoff cannot move a running attempt, reservation or claim. API routes, quotas and terminal reattachment retain their own owners. Another provider joins only after demonstrating equivalent isolation and recovery.
+[Model Registry’s account guide](../components/BO-79.md) explains how to select and verify the effective account on one host. Follow [the setup or handoff skill](../additions/login-profiles/SKILLS.md). Native Claude Code owns authentication. A chat handoff cannot move a running attempt, reservation or claim. API routes, quotas and terminal reattachment retain their own owners. Another provider joins only after demonstrating equivalent isolation and recovery.

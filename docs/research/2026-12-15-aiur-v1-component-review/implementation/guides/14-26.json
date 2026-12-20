@@ -223,24 +223,25 @@
   {
     "id": "BO-24",
     "features": [
-      ["Compare eligible models","See which providers can run the task and why others were ruled out."],
-      ["Keep the required effort level","Keep any required model, account and effort level in place on every retry."],
-      ["Use expiring quota","Optional Smart mode can raise effort when spare quota covers the extra cost."]
+      ["Connect models and accounts","Pair each model with an approved login and billing source. Keep separate chats on separate accounts."],
+      ["Set account priority","Choose a default order or let Smart use eligible allowance before it expires."],
+      ["Keep task limits","Honor pins and budgets on every retry. Higher effort needs separate approval and spare quota."]
     ],
     "diagram": {
-      "input": ["clipboard","Task needs"],
-      "center": "Selection",
-      "work": ["chart-pie","Quota and limits"],
-      "outputs": [["user-circle","Account"],["agent","Model"],["bolt","Effort level"]]
+      "input": ["user-group","Routes"],
+      "center": "Registry",
+      "work": ["chart-pie","Priority & quota"],
+      "outputs": [["agent","Model"],["user-circle","Login"],["bolt","Effort"]]
     },
-    "judgment": ["Choose which models suit the task","Judge when deeper review is useful"],
-    "rules": ["Honor required models and accounts","Enforce minimum effort on retries","Check surplus before raising effort"],
+    "judgment": ["Choose interchangeable models","Decide which account can pay"],
+    "rules": ["Honor model and account pins","Apply order or Smart allocation","Check limits before raising effort"],
     "config": {"section": "providers", "entries": [
-      ["model_priority",["review-model","general-model"],"Prefer the review model when both models qualify."],
-      ["boost",false,"Leave Smart effort increases off for this project."]
+      ["route_priority",["review-work","general-team"],"Try registered choices in this order. Each name identifies a model, login and billing source."],
+      ["allocation","ordered","Use ordered for fixed priority or smart to prefer eligible allowance that would expire unused."],
+      ["boost",false,"Allow higher effort only with verified surplus. Smart allocation works with this off."]
     ]},
-    "example": ["Request a high-effort review when one account supports medium effort and another supports high.","The second account qualifies. If the task requires the first account, the review waits."],
-    "recovery": ["A provider confirms a different model","Stop and check the original attempt and reservation before selecting another account or retrying."]
+    "example": ["A team review can use either account at medium effort. Work quota resets tonight. Smart is on and boost is off.","If work has spare quota, use it at medium. A team-only pin keeps the review on the team account."],
+    "recovery": ["A login now points to a different account","Stop before sending work. Verify the binding and funding again. Keep existing chats on their original accounts."]
   },
   {
     "id": "BO-25",
