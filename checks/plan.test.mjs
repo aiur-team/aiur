@@ -169,3 +169,18 @@ test('local document links work without a legacy checkout', () => {
     }
   }
 })
+
+test('All 78 feature summaries come from the reviewed component, separate from its example', () => {
+  const summaries = new Set()
+  for (const file of readdirSync(plan + '/sources')) {
+    for (const { id, presentation } of JSON.parse(readFileSync(plan + '/sources/' + file))) {
+      const summary = presentation?.summary
+      assert.ok(summary, id + ' has no reviewed summary')
+      assert.ok(summary.endsWith('.') && !/[.?!]\s+[A-Z]/.test(summary), id + ' needs a single sentence')
+      const spec = readFileSync(plan + '/components/' + id + '.md', 'utf8')
+      assert.ok(spec.includes('## Outcome\n\n' + summary + ' '), id)
+      summaries.add(summary)
+    }
+  }
+  assert.equal(summaries.size, 78)
+})
