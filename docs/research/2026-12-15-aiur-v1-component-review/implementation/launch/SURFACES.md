@@ -6,6 +6,17 @@
 
 [BO-01](../components/BO-01.md#interfaces) · Paths relative to `components/group-runner/`. B and C each need A. D needs both.
 
+A person or another agent supplies the prompt. An authorized caller supplies the workspace, provider, tools, limits and any role. No factory or ticket is needed to delegate one task.
+
+| Direction | What crosses the boundary |
+| --- | --- |
+| Caller to Runner | Start once. Reconnect by key and cursor to catch up on that same run. Request cancellation within the current grant and confirm the worker actually stopped. |
+| Runner to caller | Report ordered progress events. Incoming messages use optional [Message Delivery](../components/BO-50.md). Reconnecting never sends another prompt. |
+| Agent in workspace | Carry out the task, for example run a test and write the permitted report. Keep files where the work occurred. Access to status alone grants no file access. |
+| End of run | Record the output reference or digest, any written summary and the exit status separately. An answer can arrive before exit. An exit alone proves neither the expected change nor verification. |
+
+For a reviewer, the proposed `agent.resolveRole` check can show which instructions and tools the role requires and what is missing. It grants no powers. Only the actual session can confirm which instructions it received and which tools it can use.
+
 | Proposed surface or step | Actual assignment in the plan | Smallest check and limit |
 | --- | --- | --- |
 | Reserve before launch | [A · #9061](../components/BO-01.md#v1-01-a) · `src/attempt.ts` → `reserveAttempt` | Repeat one key and intent. Expect one reservation, zero launches. Changed intent conflicts. |
