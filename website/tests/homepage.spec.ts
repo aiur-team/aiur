@@ -330,6 +330,73 @@ test('docs, factory and theme remain available if the preview directory fails', 
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light')
 })
 
+test('map dots pin a full tooltip without moving the page or needing another mousemove', async ({ page }) => {
+  await page.goto('/#components')
+  await page.evaluate(() => document.fonts.ready)
+  const tip = page.locator('#mapTip')
+  for (const [id, name] of [['group-discovery', 'Skill Directory'], ['group-runner', 'Agent Runner']]) {
+    const dot = page.locator(`.mapNode[data-id="${id}"]`)
+    if (id === 'group-runner') await expect(dot).not.toHaveClass(/near/)
+    await dot.locator('circle').hover()
+    await expect(tip.locator('strong')).toHaveText(name)
+    const y = await page.evaluate(() => scrollY)
+    await page.mouse.down()
+    await page.mouse.up()
+    expect.soft(await page.evaluate(() => scrollY)).toBe(y)
+    expect.soft(await tip.isVisible()).toBe(true)
+    expect.soft(await tip.locator('table').count()).toBe(id === 'group-discovery' ? 2 : 1)
+    await expect(dot).toHaveAttribute('aria-current', 'true')
+    await expect(page.locator('#componentName')).toHaveText(name)
+  }
+})
+
+test('map dots outside the filtered choices can replace a pinned component', async ({ page }) => {
+  await page.goto('/?category=ship#components')
+  const query = page.getByRole('searchbox')
+  await query.fill('merge queue')
+  const chip = page.locator('[data-entry="group-runner"]')
+  await expect(chip).toHaveCount(0)
+  await page.locator('[data-id="merge-queue"] circle').click()
+  await expect(page.locator('#componentName')).toHaveText('Merge Queue')
+  await page.locator('[data-id="group-runner"] circle').click()
+  await expect(page.locator('#componentName')).toHaveText('Agent Runner')
+  await expect(chip).toBeVisible()
+  await expect(chip).toHaveAttribute('aria-expanded', 'true')
+  await expect(query).toHaveValue('')
+  await expect(page.locator('#mapLegend [data-legend=""]')).toHaveAttribute('aria-pressed', 'true')
+  await expect(page).toHaveURL(/\/#component\/group-runner$/)
+})
+
+for (const target of ['center', 'outside']) {
+  test(`map dots unpin on a blank ${target} click without outlining the graph`, async ({ page }) => {
+    await page.goto('/#components')
+    const map = page.locator('#mapSvg')
+    await map.locator('[data-id="group-discovery"] circle').click()
+    await expect(page.locator('#finder')).toBeVisible()
+    if (target === 'center') await map.click()
+    else await page.locator('#catalogTitle').click()
+    await expect(page.locator('#finder')).toBeHidden()
+    await expect(map.locator('.mapNode.on, [aria-current], #mapLinks :is(.in,.out)')).toHaveCount(0)
+    await expect(page.locator('#mapTip')).toBeHidden()
+    await expect(map).toHaveCSS('outline-width', '0px')
+    await expect(page).toHaveURL(/#components$/)
+  })
+}
+
+test('map dots keep keyboard focus after Enter so arrows continue exploring', async ({ page }) => {
+  await page.goto('/#components')
+  const node = page.locator('#mapSvg [data-id="group-runner"]')
+  await node.focus()
+  await page.keyboard.press('Enter')
+  await expect(node).toHaveAttribute('aria-current', 'true')
+  await expect(node).toBeFocused()
+  await expect(node.locator('circle')).toHaveCSS('stroke-width', '4px')
+  await page.keyboard.press('ArrowRight')
+  await expect(page.locator('.mapNode:focus')).toHaveCount(1)
+  await expect(node).not.toBeFocused()
+  await expect(node).toHaveAttribute('aria-current', 'true')
+})
+
 test('the catalog circle shows determinism and keyboard access to prerequisites', async ({ page }) => {
   await page.goto('/#components')
   const map = page.getByRole('group', { name: /Map of 78 components/ })

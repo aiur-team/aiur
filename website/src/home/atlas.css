@@ -36,7 +36,9 @@
 }
 .mapScale button:is(:hover,[aria-pressed=true]){text-decoration:underline;text-underline-offset:3px}
 .mapScale button[aria-pressed=true]{color:var(--band);background:var(--tone)}
-.mapNode{cursor:pointer;outline:0;transition:opacity .25s}
+/* The focus indicator follows the point, never the SVG's rectangular bounds. */
+#mapSvg,#mapSvg .mapNode{outline:0;user-select:none;-webkit-tap-highlight-color:transparent}
+.mapNode{cursor:pointer;transition:opacity .25s}
 .mapNode circle{fill:var(--family);stroke:var(--band);stroke-width:2;transition:r .2s}
 .mapStem{fill:none;stroke:var(--family);stroke-width:2.5;stroke-linecap:round;opacity:.42}
 .mapBase{stroke-dasharray:2 5}

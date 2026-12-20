@@ -29,13 +29,18 @@ export function directory({data,esc,menu,glyph}){
   return found.sort((a,b)=>rank(a,q)-rank(b,q));
  }
  let select;
- function open(id,fromLink=false){
+ function open(id,fromLink=false,dot=null){
   const c=byId.get(id);if(!c)return;
   if(opened===c){if(!fromLink)close();return}
   const replace=!!opened;
-  if(!panel.contains(document.activeElement))opener=document.activeElement;
+  if(dot){
+   // Inspect the graph in place. Moving focus to the article would blur the
+   // dot, dismiss the popover and move the graph away from the pointer.
+   dot.focus({preventScroll:true});
+   opener=dot;
+  }else if(!panel.contains(document.activeElement))opener=document.activeElement;
   opened=c;
-  select(id);
+  select(id,!!dot);
   const {rule,workflows,handoffs}=c.verification;
   const exampleLabel=handoffs?'Handoff examples':workflows?'Workflow examples':'Ticket examples';
   panel.dataset.family=c.category;
@@ -52,6 +57,7 @@ export function directory({data,esc,menu,glyph}){
     <a href="${esc(c.spec)}#verification-plan" title="${esc(rule)}">Verification plan</a></div>`;
   panel.hidden=false;
   if(!fromLink)history[replace?'replaceState':'pushState']({aiurDemo:true},'','#component/'+id);
+  if(dot)return;
   $('#close').focus({preventScroll:true});
   panel.scrollIntoView({block:'nearest',behavior:'instant'});
  }

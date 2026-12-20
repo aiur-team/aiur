@@ -173,9 +173,11 @@ export function atlas({data,glyph,esc,open,find,clear,search,edges}){
  }
  // A finger or pointer selects the closest mark, so a small target stays easy to reach.
  function closest(e){
+  const dot=e.target.closest('.mapNode circle');
+  if(dot)return dot.parentNode.dataset.id;
   const point=new DOMPoint(e.clientX,e.clientY).matrixTransform(svg.getScreenCTM().inverse());
   let best=null,reach=40;
-  for(const {id} of pool){const p=at.get(id),d=Math.hypot(p.x-point.x,p.y-point.y);if(d<reach){reach=d;best=id}}
+  for(const {id} of rows){const p=at.get(id),d=Math.hypot(p.x-point.x,p.y-point.y);if(d<reach){reach=d;best=id}}
   return best;
  }
  svg.onpointerenter=svg.onpointermove=e=>{if(e.pointerType==='mouse')show(closest(e))};
@@ -184,8 +186,20 @@ export function atlas({data,glyph,esc,open,find,clear,search,edges}){
   e.preventDefault();
   const id=e.detail===0?e.target.closest('.mapNode')?.dataset.id:closest(e),sector=e.target.closest('.mapSector');
   if(sector)return choose(family===sector.dataset.legend?null:sector.dataset.legend);
-  if(id)open(id);
+  if(!id){clear();show(null);return}
+  // A filter dims other marks, but does not disable them. Retain any
+  // compatible filters and make the selected component visible in the list.
+  if(!pool.includes(byId.get(id))){
+   const c=byId.get(id);
+   if(level&&c.level!==level)level=0;
+   if(search.value&&!find(search.value).includes(c))search.value='';
+   choose(c.category===family?family:null);
+  }
+  open(id,false,nodes.get(id));
  };
+ document.addEventListener('click',e=>{
+  if(pinned&&!e.target.closest('#mapStage,#finder,#results,#mapLegend,#openSearch'))clear();
+ });
  svg.addEventListener('focusin',e=>{const node=e.target.closest('.mapNode');if(node?.matches(':focus-visible'))show(node.dataset.id)});
  svg.addEventListener('focusout',()=>show(null));
  svg.onkeydown=e=>{
@@ -219,8 +233,9 @@ export function atlas({data,glyph,esc,open,find,clear,search,edges}){
   if(e.key==='ArrowDown'){e.preventDefault();list.querySelector('button')?.focus()}
  };
  fill();
- return id=>{
-  if(preview!==id)preview=null;
+ return (id,fromDot=false)=>{
+  if(fromDot)preview=id;
+  else if(preview!==id)preview=null;
   pinned=shown=id;
   mark();
  };
