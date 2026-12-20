@@ -8,12 +8,14 @@
 
 | Reader | Answer this question | Agent Runner example |
 | --- | --- | --- |
-| Visitor on the homepage | What can I do? Give the main actions and result in one sentence. | Give an agent a prompt and workspace, follow its events and recover its final answer and exit record. |
-| Developer in the docs | What happens, when can I use it, and how does it fail? Explain a scenario, availability, controls, integrations and recovery. Link to deeper evidence. | A V1 caller could ask another agent to reproduce a failure and return for its answer. An uncertain launch requires a lookup. V0 still dispatches from a ticket. |
+| Visitor on the homepage | What can I do? Show the result, three features and one diagram. | Run an agent and share its progress and results with the rest of your factory. |
+| Developer in the docs | What happens, when can I use it, and how does it fail? Explain a scenario, availability, controls, integrations and recovery. Put detailed guidance in Agent mode. | A V1 caller could ask another agent to reproduce a failure and return for its answer. An uncertain launch requires a lookup. V0 still dispatches from a ticket. |
 | Implementer in the spec | What must remain true? Define the operation, scope, facts, decision owner, side effects, errors, recovery, alternatives and counterexample. | [BO-01](components/BO-01.md#interfaces) binds intent before preparation. The same key cannot accept changed input. Only a confirmed start counts. A saved answer and an exit report are distinct evidence. |
 | Agent assigned one ticket | Which small part may I touch? Name the caller, missing behavior, allowed files, one result and one refusal. Link the exact spec unit. | [#9061](https://github.com/aiur-team/aiur/issues/9061) reserves one attempt. Two matching calls return it with zero launches. A different intent conflicts. Leave provider execution outside the change. |
 
-Each homepage card uses the reviewed summary in [sources](sources/). Pick actions a reader could point to in the illustration. Qualify optional integrations. Keep implementation choices and safeguards in the specification. For example, Dashboard lets people track tickets, monitor builds and answer Requests. The optional chat panel uses the Conversation Widget. The ban on GitHub reads while rendering belongs in the Dashboard checks.
+Each homepage card takes its sentence from [sources](sources/) and its three features and diagram from the [component guides](guides/README.md). Show input at the left, the component in the middle, work below it, any live signal above and one to three results on the right. Leave out a direction when the component has no such exchange.
+
+Keep human docs scannable when fully expanded. Show skill decisions beside code rules, concrete settings and the effect of each, precise interfaces and a recovery step. Agent mode adds operating detail, permissions and integration behavior. Keep implementation issues, proofs, research and dependency selection in this repository. Qualify optional integrations. Keep implementation choices and safeguards in the specification. For example, Dashboard lets people track tickets, monitor builds and answer Requests. The optional chat panel uses the Conversation Widget. The ban on GitHub reads while rendering belongs in the Dashboard checks.
 
 The specification owns intended behavior. The live ticket bounds authorized work. Reconcile conflicts in the affected step. Archived proposals and original packets explain the history. A page or a preview never proves a feature has shipped.
 
@@ -56,7 +58,7 @@ A split separates responsibilities within a package. A shared implementation rem
 
 ## Keep the views together
 
-Edit the [operation and presentation](sources/), [interface declarations](integration/interfaces.json), [language choice](../../2026-12-17-reuse-options/languages.json) or [review record](../../2026-12-17-reuse-options/records/) that owns the decision. Preserve historical claims. [Clarifications](integration/clarifications.json) apply exact edits to current ticket text, briefs and specs while preserving prior receipts.
+Edit the [operation and presentation](sources/), [guide](guides/README.md), [interface declarations](integration/interfaces.json), [language choice](../../2026-12-17-reuse-options/languages.json) or [review record](../../2026-12-17-reuse-options/records/) that owns the decision. Preserve historical claims. [Clarifications](integration/clarifications.json) apply exact edits to current ticket text, briefs and specs while preserving prior receipts.
 
 Run `node tools/receipt.mts` from this directory to verify the [issue records](integration/issue-links.json) offline. The `beforeNative` digest preserves the previous 285 records. The new `sha256` covers the same set with one reuse instruction changed on 166 tickets. Native evidence can settle research. Verify package delivery with an independent consumer. A local match cannot confirm publication.
 
