@@ -9,6 +9,7 @@ import { useReadingMode, useTopics } from './reading-mode'
 import { guideLink } from './guide-route'
 import GuideTopic from './GuideTopic.vue'
 import GuideConfig from './GuideConfig.vue'
+import GuideSignatures from './GuideSignatures.vue'
 import GuideInterfaces from './GuideInterfaces.vue'
 import ReviewNav from './ReviewNav.vue'
 import RunReceipt from './RunReceipt.vue'
@@ -29,6 +30,7 @@ const parties = computed(() => [
   { name: 'Agent judgment', actions: props.guide.determinism.judgment },
   { name: 'Code', actions: props.guide.determinism.code }
 ].filter(p => p.actions.length))
+const interfaceAliases = ['proposed-operations','provider-boundary']
 const kinds = computed(() => {
   const { commands, channels, library } = props.guide
   return [commands.length && 'CLI', library.length && 'Library', ...channels].filter(Boolean)
@@ -137,9 +139,13 @@ function select(slug: string) {
       </GuideTopic>
 
       <GuideTopic v-show="kinds.length > 0 || agent" section="interfaces" title="Interfaces"
-                  :hint="kinds.length ? kinds.join(', ') : 'Skill access'" :aliases="['proposed-operations','provider-boundary']">
+                  :hint="kinds.length ? kinds.join(', ') : 'Skill access'"
+                  :anchor="kinds.length ? 'interfaces' : 'binding-details'" :aliases="kinds.length ? interfaceAliases : []">
         <GuideInterfaces :guide="guide" />
       </GuideTopic>
+
+      <!-- Keep older interface bookmarks visible when only a workflow is available. -->
+      <GuideSignatures :guide="guide" :aliases="kinds.length ? [] : ['interfaces', ...interfaceAliases]" />
 
       <GuideTopic section="configuration" title="Configuration" anchor="configuration-and-data"
                   :hint="guide.config ? guide.config.section : 'Per call'"

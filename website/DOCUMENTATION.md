@@ -25,6 +25,10 @@ Write one sentence naming the main things a person can do with the component. Us
 
 Keep three compact features per component in the [V1 guides](../docs/research/2026-12-15-aiur-v1-component-review/implementation/guides/). The homepage uses the labels. The guide expands each one to a practical explanation. Both render the same [diagram](src/home/component-diagram.js). Put inputs on the left, the main action in the center, work below and up to three results on the right. Reserve the top for an actual signal to a named recipient.
 
+Choose one primary operation per component and at most one complementary action, such as recovering a run. [Field notes](docs-app/components/signatures/) explain the most useful inputs and results. Match the exact sketch name and field types in the component spec. Use `null` for a type the sketch leaves open. [The loader](docs-app/scripts/signatures.ts) checks the fields and takes the full signature, including failure variants, from the pinned V1 source. Keep skill and native workflows labeled as data examples. A sketch does not promise an SDK export.
+
+Link to `/docs/components/group-runner#signatures` for the field tables or `#signature-recoverAttempt` for a particular call. Human mode starts with the signature folded. Agent mode includes every signature. Keep the full public data available at `/docs/components.json` under `calls`.
+
 Keep development tickets, cost estimates, test plans and internal research links off component pages. Use the [usage projection](docs-app/scripts/usage.ts) to select the fields that belong in the guide, JSON and search index. Keep V1 readiness visible in both modes. Human mode shows actions, proposed keys and results. Agent mode adds operating details, permissions, recovery and ownership boundaries.
 
 Review the [options](../docs/research/2026-12-17-reuse-options/REPORT.md) against the linked specification before implementation. Keep each ticket focused on its assigned work. Reading a proposal grants no permission to run an experiment.

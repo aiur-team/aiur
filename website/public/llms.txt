@@ -10,7 +10,9 @@ Aiur coordinates coding agents and helps people verify delivery. The V1 guides d
 - [Project guidance](https://aiur.team/docs/v1/project-guidance) explains preferences, permissions and decisions. An agent opens a Request. A user or an authorized Executor answers with a Command.
 - [Verification](https://aiur.team/docs/v1/verification) shows how to check a change across several agents.
 
-V1 skill names, commands and .aiur/v1.yaml examples are proposals. Check the installed version and the user’s authorization before acting. For a workflow question, identify one delay and compare the smallest useful change with the native tools already available.
+The JSON index includes selected function signatures, inputs and returns in each component’s `calls` list. See the [Runner reference](https://aiur.team/docs/components/group-runner#signatures). Skill examples describe the data an agent needs.
+
+V1 signatures, skill names, commands and .aiur/v1.yaml examples are proposals. Check the installed version and the user’s authorization before acting. For a workflow question, identify one delay and compare the smallest useful change with the native tools already available.
 
 ## Use V0
 

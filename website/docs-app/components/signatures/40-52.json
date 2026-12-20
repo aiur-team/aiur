@@ -1,0 +1,302 @@
+[
+  {
+    "id": "BO-40",
+    "calls": [
+      {
+        "name": "analyzeOrder",
+        "summary": "Find parallel tickets, the longest dependency chain and the work still on hold.",
+        "inputs": [
+          ["revision","string","Version of the plan to use throughout the analysis"],
+          ["tickets","Ticket[]","Tickets to arrange in dependency order"],
+          ["edges","{from:string,to:string,kind:EdgeKind}[]","Links that distinguish prerequisites from conflicts"],
+          ["gates","Gate[]","Checks or decisions that can hold up a ticket"]
+        ],
+        "outputs": [
+          ["waves","string[][]","Tickets at the same dependency depth. Check conflicts and holds before starting"],
+          ["criticalPath","string[]","Ticket IDs along the longest chain of prerequisites"],
+          ["holds","Hold[]","Checks or decisions still blocking a ticket"]
+        ]
+      },
+      {
+        "name": "projectScope",
+        "summary": "Show a reviewer the permitted part of a plan while keeping outside blockers visible.",
+        "inputs": [
+          ["plan","AnnotatedOrder","Analyzed plan with ticket order and blockers"],
+          ["scope","ReadScope","Which parts of the plan this reviewer can inspect"]
+        ],
+        "outputs": [
+          ["result","OrderView","Filtered view that hides details of restricted prerequisites"]
+        ]
+      }
+    ]
+  },
+  {
+    "id": "BO-41",
+    "calls": [
+      {
+        "name": "planSkills",
+        "summary": "Preview a skill update for one client and catch conflicts with local edits.",
+        "inputs": [
+          ["client","string","Coding client that will use the skills"],
+          ["selected","string[]","Skills to include in the installation"],
+          ["prior","Receipt[]","Prior installation records for this client"],
+          ["observed","FileDigest[]","Current file hashes used to detect local edits"]
+        ],
+        "outputs": [
+          ["keep","string[]","Paths to leave in place, including helpers still in use"],
+          ["stage","FileDigest[]","New or changed files to prepare for installation"],
+          ["release","string[]","Managed paths that the selected skills no longer need"]
+        ]
+      }
+    ]
+  },
+  {
+    "id": "BO-42",
+    "calls": [
+      {
+        "name": "findGuide",
+        "summary": "Find an installed or compatible guide for a task.",
+        "inputs": [
+          ["query","string","Task or search terms to match"],
+          ["operation?","string","Exact action name to look up before searching by keyword"],
+          ["host","string","Agent client that needs to support the action"],
+          ["installed","Record<string,string>","Local versions to compare with each guide’s requirements"]
+        ],
+        "outputs": [
+          ["guide","string","Focused instructions for the matching action"],
+          ["availability","'installed'|'available'|'incompatible'","Whether the guide is installed, available to install or incompatible"],
+          ["missing","string[]","Prerequisites the client still needs"]
+        ]
+      }
+    ]
+  },
+  {
+    "id": "BO-43",
+    "calls": [
+      {
+        "name": "reconcileRelease",
+        "summary": "Verify a release against the registry and publish only files confirmed missing.",
+        "inputs": [
+          ["commit","string","Source revision selected for this release"],
+          ["channel","'nightly'|'stable'","Release channel to check and update"],
+          ["approval?","Approval","Permission for the selected release when the version rules require it"],
+          ["observed","RegistryRead[]","Registry replies to compare with the planned files"]
+        ],
+        "outputs": [
+          ["verified","Receipt[]","Proof that published files match the reviewed build"],
+          ["pending","Target[]","Release targets still waiting for publication"],
+          ["uncertain","Target[]","Targets that need another registry check before any retry"]
+        ]
+      }
+    ]
+  },
+  {
+    "id": "BO-44",
+    "calls": [
+      {
+        "name": "bindOperation",
+        "summary": "Create a typed function that checks the inputs and replies for one operation.",
+        "inputs": [
+          ["id","string","Operation to make available to the application"],
+          ["parseIn","Decoder<I>","Check the caller’s input before passing it to the component"],
+          ["parseOut","Decoder<O>","Validate the reply before returning it to the application"],
+          ["invoke","Transport","How to reach the selected local tool or authorized service"]
+        ],
+        "outputs": [
+          ["result","(input:I, context:Scope, signal?:AbortSignal) => Promise<O | OwnerError | invalidInput | invalidReply | unsupportedMajor | platformMissing | cancelledBeforeDispatch | uncertain(key)>","A callable function that preserves the original key if a reply is lost"]
+        ]
+      }
+    ]
+  },
+  {
+    "id": "BO-45",
+    "calls": [
+      {
+        "name": "runCli",
+        "summary": "Run a selected command and keep script output separate from diagnostics.",
+        "inputs": [
+          ["argv","string[]","Command name, arguments and flags supplied by the caller"],
+          ["exports","CommandExport[]","Commands available to run or list in help"],
+          ["stdout","Writable","Destination for readable output or one JSON reply"],
+          ["stderr","Writable","Separate destination for warnings and diagnostics"]
+        ],
+        "outputs": [
+          ["result","Promise<0|1|2>","Exit code 0 for success, 1 for execution failure or 2 for an invalid command"]
+        ]
+      }
+    ]
+  },
+  {
+    "id": "BO-46",
+    "calls": [
+      {
+        "name": "mountHttp",
+        "summary": "Serve selected operations and live updates through an existing web server.",
+        "inputs": [
+          ["selected","Route[]","Only the HTTP routes this server should expose"],
+          ["authorize","(request:Request, route:Route)=>Promise<Scope | unauthenticated | denied>","Check the caller’s access before a response and each live update"],
+          ["invoke","Handler","Run the operation associated with an approved route"],
+          ["subscribe?","EventSourcePort","Source of live events and replay positions for reconnecting clients"]
+        ],
+        "outputs": [
+          ["result","(request:Request)=>Promise<Response>","Request handler that stops sending updates when access ends"]
+        ]
+      }
+    ]
+  },
+  {
+    "id": "BO-47",
+    "calls": [
+      {
+        "name": "scopeControls",
+        "summary": "Give one embedded panel its own theme without changing the surrounding app.",
+        "inputs": [
+          ["root","HTMLElement","Panel that contains the controls"],
+          ["theme","'inherit'|'light'|'dark'","Follow the host’s theme or choose a local color scheme"],
+          ["tokens?","TokenMap","Allowed style overrides for this panel"]
+        ],
+        "outputs": [
+          ["setTheme(value:Theme)","void","Switch the local color scheme while the panel is open"],
+          ["dispose()","void","Restore the panel’s previous styles when removing its controls"]
+        ]
+      },
+      {
+        "name": "confirmChoice",
+        "summary": "Ask for confirmation and return keyboard focus to the panel when the dialog closes.",
+        "inputs": [
+          ["root","HTMLElement","Panel that owns the dialog"],
+          ["label","string","Accessible name describing the choice"],
+          ["trigger","HTMLElement","Control to focus again when the dialog closes"],
+          ["fallback?","HTMLElement","Alternate control in the same panel if the original disappears"]
+        ],
+        "outputs": [
+          ["result","Promise<'confirmed'|'cancelled'>","One choice for the app to handle, with Escape counted as cancellation"]
+        ]
+      }
+    ]
+  },
+  {
+    "id": "BO-48",
+    "calls": [
+      {
+        "name": "mountDashboard",
+        "summary": "Open the selected project’s dashboard with the panels and actions the host provides.",
+        "inputs": [
+          ["root","HTMLElement","Page element where the dashboard appears"],
+          ["slots","Contribution[]","Available panels and actions, such as a build board or agent chat"],
+          ["route","Route","Initial page and selection to display"]
+        ],
+        "outputs": [
+          ["navigate(route:Route)","void","Open another view within the current project"],
+          ["replaceScope(scope:Scope)","void","Switch projects or accounts and discard actions from the old view"],
+          ["dispose()","void","Close the dashboard and ignore late replies from its panels"]
+        ]
+      }
+    ]
+  },
+  {
+    "id": "BO-49",
+    "calls": [
+      {
+        "name": "openChannel",
+        "summary": "Open a Khala channel or catch up on messages after reconnecting.",
+        "inputs": [
+          ["mode","'local'|'hosted'","Use a local channel or a hosted Khala service"],
+          ["account","string","Account whose membership determines access"],
+          ["channel","string","Shared conversation to open"],
+          ["after?","string","Saved position from which to resume reading"]
+        ],
+        "outputs": [
+          ["history","Message[]","Messages available to this account, each with a stable ID"],
+          ["audience","string[]","Members who can see posts in this channel"],
+          ["cursor","string","Position to save for the next reconnect"]
+        ]
+      },
+      {
+        "name": "send",
+        "summary": "Post to one thread and withhold the message if its approved audience has changed.",
+        "inputs": [
+          ["thread","string","Conversation within the selected channel"],
+          ["key","string","Identifier for checking the original post after a lost reply"],
+          ["body","string","Message the sender has approved for posting"],
+          ["approvedAudience?","string[]","Expected recipients to check before posting"]
+        ],
+        "outputs": [
+          ["result","accepted(messageId)","Channel receipt for the post, with delivery to an agent checked separately"]
+        ]
+      }
+    ]
+  },
+  {
+    "id": "BO-50",
+    "calls": [
+      {
+        "name": "deliver",
+        "summary": "Apply the channel’s listening rules and check delivery to the intended agent session.",
+        "inputs": [
+          ["messageId","string","Original message to track across delivery attempts"],
+          ["channel","string","Channel whose listening rules apply"],
+          ["session","string","Agent session that should receive the message"],
+          ["targetAttempt","string","Specific run attempt that can confirm it used the message"]
+        ],
+        "outputs": [
+          ["wake","boolean","Whether a supported listener may wake the agent"],
+          ["receipt","'held'|'queued'|'consumed'|'unknown'","Latest delivery evidence for the intended run attempt"],
+          ["acceptedTask?","string","Task the worker separately agreed to take on"]
+        ]
+      }
+    ]
+  },
+  {
+    "id": "BO-51",
+    "calls": [
+      {
+        "name": "readExchange",
+        "summary": "Trace a run event to its original instructions and replies in a saved conversation.",
+        "inputs": [
+          ["attempt","string","Run attempt whose conversation to inspect"],
+          ["session","string","Original session to read"],
+          ["eventRef?","string","Event to match against recorded messages"],
+          ["grant","ReadScope","Current permission to read this conversation"]
+        ],
+        "outputs": [
+          ["entries","Entry[]","Visible messages in order, with restricted fields hidden"],
+          ["match","'exact'|'causal'|'nearby'|'missing'","How closely the recorded messages match the selected event"],
+          ["gaps","Range[]","Parts of the conversation that are missing or hidden"]
+        ]
+      },
+      {
+        "name": "describeSession",
+        "summary": "Check if the original session is still available before offering to reconnect.",
+        "inputs": [
+          ["account","string","Provider account used for the original run"],
+          ["session","string","Session to check without opening it"],
+          ["attempt","string","Original run attempt to verify against the session"]
+        ],
+        "outputs": [
+          ["joinRef","string","Reference for rejoining the exact session, returned only when available"]
+        ]
+      }
+    ]
+  },
+  {
+    "id": "BO-52",
+    "calls": [
+      {
+        "name": "/aiur-run tui",
+        "summary": "Inspect a saved plan or follow an existing read-only session from the terminal.",
+        "inputs": [
+          ["source","string","Approved saved view to open in the terminal"],
+          ["repository","string","Repository to use when matching the selected ticket"],
+          ["selected?","string","Ticket to keep marked when switching panes"],
+          ["intent","'inspect'|'focus'|'detach'","Read the saved view, focus a verified live pane or leave that pane"]
+        ],
+        "outputs": [
+          ["view","'saved'|'live'","Whether the terminal shows saved output or a live session"],
+          ["selected?","string","Ticket still selected in the saved view"],
+          ["workerUnchanged","boolean|null","Whether inspection left the worker unchanged, or null if unknown"]
+        ]
+      }
+    ]
+  }
+]

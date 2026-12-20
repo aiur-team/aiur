@@ -1,0 +1,277 @@
+[
+  {
+    "id": "BO-01",
+    "calls": [
+      {
+        "name": "run",
+        "summary": "Start one reserved run. If the reply is lost, check that run with recoverAttempt.",
+        "inputs": [
+          ["prompt","string","Task for the agent"],
+          ["key","string","Reuse for retries of this exact task"],
+          ["workspace","string","Checkout available to this run"],
+          ["deadlineMs","number","Time limit that still applies after reconnecting"]
+        ],
+        "outputs": [
+          ["attempt","string","Identity of the reserved run"],
+          ["cursor","number","Position to resume from"],
+          ["session?","string","Provider session when known"]
+        ]
+      },
+      {
+        "name": "recoverAttempt",
+        "summary": "Catch up on progress and check the outcome without starting another worker.",
+        "inputs": [
+          ["key","string","Original task key"],
+          ["after","number","Last event position already processed"]
+        ],
+        "outputs": [
+          ["events","Event[]","Later events in order"],
+          ["exit?","number","Exit code once the worker stops"],
+          ["outputDigest?","string","Fingerprint of the work produced"]
+        ]
+      }
+    ]
+  },
+  {
+    "id": "BO-02",
+    "calls": [
+      {
+        "name": "access",
+        "summary": "Read a saved GitHub result or request a fresh check within your budget.",
+        "inputs": [
+          ["repo","string","Repository to inspect"],
+          ["visibilityRef","string","Which results this caller may see"],
+          ["purpose","'display'|'refresh'|'decision'|'write'","Display uses saved data. Decisions need current evidence"],
+          ["maxAgeMs?","number","Stricter age limit for a refresh"]
+        ],
+        "outputs": [
+          ["source","'live'|'cached'","Where the result came from"],
+          ["validatedAtMs","number","When GitHub last confirmed this result"],
+          ["stale","boolean","Whether the result is too old for the requested use"]
+        ]
+      }
+    ]
+  },
+  {
+    "id": "BO-03",
+    "calls": [
+      {
+        "name": "claim",
+        "summary": "Reserve overlapping work together or leave every scope untouched.",
+        "inputs": [
+          ["workKey","string","Work item inside the repository"],
+          ["scopes","string[]","All areas that must be available together"],
+          ["expectedGeneration","string","Ownership version the caller last saw"],
+          ["action","'acquire'|'renew'|'release'|'transfer'","Requested change to ownership"]
+        ],
+        "outputs": [
+          ["generation","string","Ownership version required for later writes"],
+          ["expiresAtMs","number","Expiry on the authority’s clock"]
+        ]
+      }
+    ]
+  },
+  {
+    "id": "BO-04",
+    "calls": [
+      {
+        "name": "validateOperation",
+        "summary": "Check a proposed operation for incompatible inputs or duplicate names.",
+        "inputs": [
+          ["operation","string","Stable name to register"],
+          ["major","number","Contract version expected by callers"],
+          ["inputSchema","object","Accepted arguments"],
+          ["resultSchema","object","Result shape promised to callers"]
+        ],
+        "outputs": [
+          ["id","string","Validated operation identifier"],
+          ["major","number","Accepted major version"],
+          ["cliPath?","string[]","Command words when a CLI is included"]
+        ]
+      }
+    ]
+  },
+  {
+    "id": "BO-05",
+    "calls": [
+      {
+        "name": "summarize",
+        "summary": "Count verified deliveries and missing runs across a fixed comparison.",
+        "inputs": [
+          ["studyDigest","string","Identity of the agreed experiment plan"],
+          ["arms","string[]","Approaches being compared"],
+          ["cutoffMs","number","Time limit applied to each attempt"],
+          ["maxFailures","number","Failure threshold set before trials"]
+        ],
+        "outputs": [
+          ["verified","number","Assignments with verified results"],
+          ["incomplete","number","Assignments still lacking a complete result"],
+          ["unknownCost","number","Cases without enough data to report cost"]
+        ]
+      }
+    ]
+  },
+  {
+    "id": "BO-06",
+    "calls": [
+      {
+        "name": "health",
+        "summary": "Check required results against the exact branch tip and policy revision.",
+        "inputs": [
+          ["branch","string","Branch being checked"],
+          ["tip","string","Commit the evidence must cover"],
+          ["complete","boolean","Whether all required evidence sources were inspected"]
+        ],
+        "outputs": [
+          ["verdict","'pass'|'fail'|'pending'|'missing'|'unknown'","Health of that revision"],
+          ["reasons","string[]","Why the branch received this result"]
+        ]
+      }
+    ]
+  },
+  {
+    "id": "BO-07",
+    "calls": [
+      {
+        "name": "read",
+        "summary": "Look up a tracker item and see which facts the provider could supply.",
+        "inputs": [
+          ["provider","string","Tracker to query"],
+          ["project","string","Project containing the item"],
+          ["nativeId","string","Stable identifier in that tracker"],
+          ["fields","string[]","Facts to fetch"]
+        ],
+        "outputs": [
+          ["ref","string","Scoped issue reference for a guarded edit"],
+          ["prerequisites","string[]","Known dependencies within the available coverage"],
+          ["unsupported","string[]","Fields the tracker cannot supply"]
+        ]
+      }
+    ]
+  },
+  {
+    "id": "BO-08",
+    "calls": [
+      {
+        "name": "planIntake",
+        "summary": "Compare a request with work already underway before proposing a change.",
+        "inputs": [
+          ["scope","string[]","Areas the request touches"],
+          ["needs","string[]","Outcomes to match against existing work"],
+          ["complete","boolean","Whether the search covered the full scope"]
+        ],
+        "outputs": [
+          ["action","'create'|'extend'|'split'|'consolidate'","Suggested next step for review"],
+          ["preserve","string[]","Existing work to keep"],
+          ["reviewHash","string","Fingerprint to recheck before acting"]
+        ]
+      }
+    ]
+  },
+  {
+    "id": "BO-09",
+    "calls": [
+      {
+        "name": "decide",
+        "summary": "Work out what can proceed from the latest shared ticket evidence.",
+        "inputs": [
+          ["ref","string","Ticket to inspect"],
+          ["revision","string","Tracker revision in the evidence"],
+          ["evidence","TicketEvidence","Shared facts about work, holds and delivery"]
+        ],
+        "outputs": [
+          ["pauses","Cause[]","Explicit holds still in effect"],
+          ["blockers","Cause[]","Unresolved prerequisites"],
+          ["eligible","boolean|null","Whether work may start. Null means evidence is missing"]
+        ]
+      }
+    ]
+  },
+  {
+    "id": "BO-10",
+    "calls": [
+      {
+        "name": "verify",
+        "summary": "Compare required checks with evidence for the current pull request.",
+        "inputs": [
+          ["head","string","Commit under review"],
+          ["policyRev","string","Revision of the check requirements"],
+          ["checksComplete","boolean","Whether the entire check set was read"]
+        ],
+        "outputs": [
+          ["missing","string[]","Checks with no matching result"],
+          ["stale","string[]","Results that no longer apply"],
+          ["failed","string[]","Matching checks that failed"]
+        ]
+      }
+    ]
+  },
+  {
+    "id": "BO-11",
+    "calls": [
+      {
+        "name": "land",
+        "summary": "Submit a reviewed change and distinguish a queue entry from a completed merge.",
+        "inputs": [
+          ["target","string","Branch receiving the change"],
+          ["reviewedHead","string","Exact commit approved for merge"],
+          ["proofRefs","string[]","Evidence that required checks passed"],
+          ["key","string","Same submission key for a retry"]
+        ],
+        "outputs": [
+          ["entry","string","Queue entry to follow if still pending"],
+          ["head","string","Commit admitted to the queue"]
+        ]
+      }
+    ]
+  },
+  {
+    "id": "BO-12",
+    "calls": [
+      {
+        "name": "inspect",
+        "summary": "Spot new dependency violations and separate moved code from added lines.",
+        "inputs": [
+          ["base","string","Starting revision"],
+          ["head","string","Revision being evaluated"],
+          ["generated","string[]","Generated paths to count separately"]
+        ],
+        "outputs": [
+          ["violations","string[]","Boundary rules the change breaks"],
+          ["advisory","string[]","Findings for review"],
+          ["moved","number","Lines relocated within the change"]
+        ]
+      }
+    ]
+  },
+  {
+    "id": "BO-13",
+    "calls": [
+      {
+        "name": "prepare",
+        "summary": "Check which limits the host can enforce before starting a worker.",
+        "inputs": [
+          ["workspaceRef","string","Workspace for this worker"],
+          ["access","'read'|'workspace'","Requested file access"],
+          ["network","'none'|'approved'","Network policy the host must enforce"]
+        ],
+        "outputs": [
+          ["binding","string","Handle for the isolated worker environment"],
+          ["effectiveHash","string","Fingerprint of the limits the host agreed to enforce"],
+          ["expiresAtMs","number","When this binding expires"]
+        ]
+      },
+      {
+        "name": "finish",
+        "summary": "Check that the worker and its children stopped before releasing capacity.",
+        "inputs": [
+          ["binding","string","Handle returned by prepare"]
+        ],
+        "outputs": [
+          ["treeEmpty","boolean","Whether all worker processes have ended"],
+          ["released","boolean","Whether the host released the resources"]
+        ]
+      }
+    ]
+  }
+]

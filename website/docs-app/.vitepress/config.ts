@@ -29,6 +29,8 @@ function librarySearch(file: string) {
       ...(page.channels.length || page.library.length || page.commands.length
         ? [section('Interfaces', 'interfaces', [...page.commands, ...page.channels, ...page.library,
           ...page.operations.flatMap(op => [op.grant, ...Object.values(op.bindings)])])] : []),
+      section(page.referenceKind === 'call' ? 'Function reference' : 'Inputs and outputs', 'signatures',
+        page.calls.flatMap(c => [c.name, c.summary, ...c.inputs.map(i => i[0]), ...c.outputs.map(o => o[0])])),
       section('Configuration', 'configuration-and-data', [config?.section, config?.yaml, page.data, page.metric]),
       section('Recovery', 'recovery', page.recovery)
     ]

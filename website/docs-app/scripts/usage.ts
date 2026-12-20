@@ -2,6 +2,7 @@ import { strict as assert } from 'node:assert'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { assemble, research } from './audit.ts'
+import { signatureNotes } from './signatures.ts'
 import { capabilityHints } from './capability-hints.ts'
 import { configExample, readGuides } from '../../../docs/research/2026-12-15-aiur-v1-component-review/implementation/tools/guide.mjs'
 import { needs } from '../../src/home/needs.js'
@@ -27,6 +28,7 @@ type Card = {
 export function userGuides(root: string) {
   const { entries, skills, directory } = assemble(root)
   const guides: Map<string, Guide> = readGuides(resolve(root, research, 'implementation'))
+  const callsFor = signatureNotes(root)
   const cards: Card[] = JSON.parse(readFileSync(resolve(root, 'website/public/directory.json'), 'utf8')).components
   const bySlug = new Map(cards.map(c => [c.id,c]))
   const build: Record<string,string[]> = needs
@@ -60,8 +62,19 @@ export function userGuides(root: string) {
       dependencies: build[slug] ?? [],
       dependents: rows.filter(r => build[r.slug]?.includes(slug)).map(r => r.slug)
     }
+    const calls = callsFor(id, profile.contract)
+    // An intake skill can also use a validator, and native chat can have an
+    // embedded view. Neither makes the workflow a callable Aiur API.
+    const primary = profile.entries[0].kind
+    const referenceKind = id === 'BO-70' ? 'phone'
+      : primary === 'skill' || primary === 'native' ? primary : 'call'
+    const referenceNote = id === 'BO-01' ? 'Proposed adapter for agent.run. Recover by task key.'
+      : id === 'BO-25' ? 'Proposed budget controls. The CLI only previews spend. The budget owner reserves and settles funds.'
+      : referenceKind === 'call' && primary === 'binding' ? 'Proposed adapter contract.'
+      : referenceKind === 'call' ? 'Proposed signatures. See Interfaces for entry points.'
+      : 'Proposed ' + referenceKind + ' workflow. These examples show the inputs and expected results.'
     const page = {
-      slug, name, icon, category, summary: goal, ready, features, diagram, capabilities: parts,
+      slug, name, icon, category, summary: goal, ready, features, diagram, capabilities: parts, referenceKind, referenceNote, calls,
       determinism: { level, balance, judgment, code, why },
       skill, task: leaf.task, related, commands, library: card.library ?? [], channels, operations,
       interfaces: profile.ports.map(({ entry, effect, cli }) => ({ entry, effect, cli })),
