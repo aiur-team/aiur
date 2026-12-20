@@ -107,7 +107,7 @@ export const capacityChecks: Record<string, string> = {
 
 // One source for the public pages, reviewed briefs and component specifications.
 export const methodLabels = {Lean:'Lean model', TLC:'TLA+ model checked by TLC', Kani:'Kani on Rust', Test:'Direct test'}
-export type Method = {ticket:string, method:keyof typeof methodLabels, rule:string, how:string, boundary:string}
+export type Method = {ticket:string, method:keyof typeof methodLabels, when?:string, rule:string, how:string, boundary:string}
 type Workflow = {ticket:string, check:string}
 
 export function validateWorkflows(rows:Workflow[], tickets:Pick<Ticket,'id'>[]){
