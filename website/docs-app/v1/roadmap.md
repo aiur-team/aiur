@@ -33,7 +33,7 @@ For the [dashboard](/components/dashboard#reuse-options), use the [source map](h
 
 | What to preserve | Where to start | A change that would break it |
 | --- | --- | --- |
-| Build opens on Timeline | [Build Activity](/components/build-activity-board#reuse-options) | Taking the embedded default opens List and enables different Kanban columns. |
+| Build opens on Timeline | [Build UI](/components/build-activity-board#reuse-options) | Taking the embedded default opens List and enables different Kanban columns. |
 | A dialog belongs to its selected repository | [Ticket Details](/components/ticket-details#reuse-options) | A late answer for ticket 42 in another repository replaces the current selection. |
 | Viewing a page costs no GitHub calls | [GitHub Access](/components/github-access#reuse-options) | Mounting a view starts polling instead of showing the saved result and its age. |
 | Retrying a message preserves the draft | [Conversation](/components/conversation-widget#reuse-options) | An uncertain send clears a draft somebody just retyped. |

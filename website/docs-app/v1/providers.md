@@ -4,4 +4,6 @@
 
 [Khala integration, listener rules and hosting](/v1/khala)
 
+[Voice Adapters · Dictation, playback and two-way speech](/components/elevenlabs-adapter#voice-routes)
+
 <!--@include: ../../../docs/research/2026-12-15-aiur-v1-component-review/implementation/launch/PROVIDERS.md#public-->

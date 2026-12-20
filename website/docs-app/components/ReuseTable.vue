@@ -15,7 +15,7 @@ const matches = computed(() => {
   const items = data.filter(r => {
     if (route.value && route.value !== r.route) return false
     if (role.value && role.value !== r.role) return false
-    const text = [r.id, r.name, r.factory, r.primary, r.role === 'None' ? '' : r.label, ...r.tools].join(' ').toLowerCase()
+    const text = [r.id, r.name, ...r.aliases, r.factory, r.primary, r.role === 'None' ? '' : r.label, ...r.tools].join(' ').toLowerCase()
     return terms.every(t => text.includes(t))
   })
   if (order.value === 'reuse') items.sort((a, b) => a.high - b.high)

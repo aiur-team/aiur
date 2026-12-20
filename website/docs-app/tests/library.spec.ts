@@ -254,7 +254,7 @@ test('shared skill routes remain separate from integration inputs', async ({ pag
   const graph = page.locator('.flow-grid')
   const routes = page.getByRole('region', { name: 'Related skill routes' })
   await expect(graph).toContainText('Test inputs · 3')
-  await expect(graph).toContainText('PR Evidence Check')
+  await expect(graph).toContainText('PR Check')
   await expect(graph).not.toContainText('CI Diagnosis')
   await expect(routes).toContainText('/aiur-pr-review')
   await expect(routes.getByRole('button')).toHaveCount(4)

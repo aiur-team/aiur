@@ -253,7 +253,7 @@ Keep one source for each rule and load it once for the active step.
 | Instructions the project requires | The specified version of the guide. Verify delivery for that step. |
 | An operation, data or guarantee | The exact input or supported provider. Check permissions and handle absence explicitly. |
 
-For example, [Merge Queue](/components/merge-queue#proposed-skill) points to [CI Diagnosis](/components/ci-diagnosis#proposed-skill) for a missing check. If the check might cover a different commit, consult [PR Evidence Check](/components/pr-evidence-check#proposed-skill). All three share one revision rule. Diagnosis alone needs no queue installation.
+For example, [Merge Queue](/components/merge-queue#proposed-skill) points to [CI Diagnosis](/components/ci-diagnosis#proposed-skill) for a missing check. If the check might cover a different commit, consult [PR Check](/components/pr-evidence-check#proposed-skill). All three share one revision rule. Diagnosis alone needs no queue installation.
 
 A shared name with several matches gives the agent a choice. A suggestion cannot override required instructions. If two required versions conflict, report both and stop the affected step. An unrelated step can continue.
 

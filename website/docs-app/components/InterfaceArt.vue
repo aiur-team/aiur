@@ -13,7 +13,7 @@ const surfaces: Record<string, [string, string, string]> = {
   'BO-51': ['chat-bubble-oval-left-ellipsis', 'Saved transcript', 'Attempt 2'],
   'BO-52': ['command-line', 'Native pager', 'Offline'],
   'BO-56': ['book-open', 'Docs search', 'Public view'],
-  'BO-58': ['view-columns', 'Build activity', 'Shop · Web'],
+  'BO-58': ['view-columns', 'Build UI', 'Shop · Web'],
   'BO-59': ['document-text', 'Ticket #42', 'Active'],
   'BO-60': ['chat-bubble-bottom-center-text', 'Game editor', 'Draft'],
   'BO-70': ['device-phone-mobile', 'Phone review', 'Paired device'],

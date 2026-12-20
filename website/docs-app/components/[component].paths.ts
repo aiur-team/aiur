@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { anchor, skillTree } from '../../../docs/research/2026-12-15-aiur-v1-component-review/implementation/integration/skill-tree.mts'
+import { anchor } from '../../../docs/research/2026-12-15-aiur-v1-component-review/implementation/integration/skill-tree.mts'
 import { assemble, research, reviewed, revision, source, type Audit } from '../scripts/audit'
 import { ticketExamples } from '../scripts/ticket-examples'
 import { providerNotes, khalaSections } from '../../../docs/research/2026-12-15-aiur-v1-component-review/implementation/launch/provider-owners.mts'
@@ -31,12 +31,12 @@ const guides: Record<string, string> = {
 }
 
 const skillSource = 'https://github.com/aiur-team/aiur/blob/v1/' + research
+const voiceAudit = skillSource + '/implementation/integration/VOICE.md'
 // Publish only the reviewed settings example and table from the workspace study.
 const retentionStudy = readFileSync(resolve('../..', research, 'implementation/integration/RETENTION.md'), 'utf8')
 const retention = retentionStudy.match(/### Proposed settings\n([\s\S]*?)\nReject malformed/)
 if (!retention || !retention[1].includes('trash_bytes') || /[<>]/.test(retention[1])) throw Error('Review the retention excerpt')
-const skills = new Map(skillTree(resolve('../..', research)).leaves.map(leaf => [leaf.id, leaf]))
-function skillSection(id: string, rows: Audit['directory']['rows']) {
+function skillSection(id: string, rows: Audit['directory']['rows'], skills: Audit['skills']) {
   const leaf = skills.get(id)!
   const route = (target: string) => {
     const { name } = skills.get(target)!
@@ -78,7 +78,7 @@ The [CLI](/components/cli) and [Dashboard](/components/dashboard) display the sa
 }
 
 // Only these selected public fields enter the Markdown or search index.
-function render(entry: Audit['entries'][number], { directory: { rows }, entries: catalog }: Audit) {
+function render(entry: Audit['entries'][number], { directory: { rows }, entries: catalog, skills }: Audit) {
   const { ticket: t, finding: f, summary: s, group, capabilities, settings, rules } = entry
   const a = t.assessment
   const flow = (ids: string[]) => ids.map(id => {
@@ -137,6 +137,17 @@ ${s.id==='BO-15' ? 'A Request can also come [before the first prototype](/?phase
 
 ${example}
 
+${s.id === 'BO-74' ? `### Voice routes
+
+**V1 proposal** · Try the host’s native speech first. If it cannot meet the request, [Provider Selection](/components/group-providers) supplies an authorized account and model. Check consent and bind only the requested operation. The first proposed binding, ${code('bindElevenLabs')}, covers dictation, speech or a quota read. The existing ${code('elevenlabs-adapter')} path keeps links and package references stable.
+
+**Offline comparison** · Supply a recorded OpenAI Realtime conversation through the host. The listener interrupts after hearing 137 ms. Stop local playback and discard late audio. Send that offset only if the connection supports truncation. Until the remote side confirms, its cancellation status remains unknown. This example requires neither a live account nor a new public connector.
+
+[Speech Transcription](/components/speech-transcription) settles words. [Speech Synthesis](/components/speech-synthesis) owns playback. [Voice Conversation](/components/voice-conversation) handles turns and corrections. A native two-way session can skip the separate speech steps. A provider event cannot issue a [Command](/components/request).
+
+[Review the four proposed checks](${voiceAudit}#check-the-four-existing-assignments)` : ['BO-72','BO-73','BO-75'].includes(s.id)
+    ? '[Voice Adapters · Check the operation before sending audio](/components/elevenlabs-adapter#voice-routes)' : ''}
+
 ${s.id === 'BO-38' ? gatewayExample(catalog) : ['BO-39','BO-45','BO-48'].includes(s.id)
     ? '[One machine, two projects · Compare the CLI and Dashboard](/components/group-gateway#one-machine-two-projects)' : ''}
 
@@ -183,7 +194,7 @@ ${capabilities.map(c => {
       c.long + '\n\n' + port.reason
   }).join('\n\n')}
 
-${skillSection(s.id, rows)}
+${skillSection(s.id, rows, skills)}
 
 ## Interfaces
 
@@ -258,6 +269,10 @@ These links describe integration tests. [Sharing a skill](/v1/architecture#shari
 ${t.risk} ${a.test}
 
 ## Using it today
+
+${s.id === 'BO-74' ? `**Audit scope** · The implementation and readiness ratings cover the original ElevenLabs integration. V0’s [Executor voice prototype](/guide/executor-voice#voice-prototype) separately offered ElevenLabs Agents and OpenAI Realtime for two-way speech. Its selector did not expose the separate GPT-Live adapter. The provider tests used doubles. They establish neither live availability nor a price or quality winner.
+
+[V0 provider evidence and test sources](${voiceAudit}#what-v0-implemented)` : ''}
 
 **${f.availability}** · ${f.works}
 

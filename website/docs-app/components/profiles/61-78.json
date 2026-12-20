@@ -144,14 +144,14 @@
   },
   {
     "id": "BO-74",
-    "value": "Try a different ElevenLabs model without rewriting dictation, playback or usage displays in every client.",
-    "detail": "A narration preview starts under one account. Changing the default account affects the next session while the current preview keeps its original account. Revoking that access stops the session.",
-    "why": "A fixed mapping can translate provider events and enforce the chosen account throughout a session. Model judgment here could turn an unsupported operation into a call on the wrong account.",
-    "dashboard": "Speech controls can offer supported voices and models. A quota view can show the last dated reading and mark it stale after a failed refresh.",
-    "data": "Maps provider events, errors and quota observations for one account and purpose. Credentials stay with the host. Usage Ledger attributes costs and Quota Monitor interprets limits.",
-    "metric": "Count calls routed to a different account during a session. Measure the age in minutes of the last successful quota reading.",
-    "actors": ["Narration preview", "ElevenLabs adapter", "ElevenLabs"],
-    "messages": ["Select an account and voice", "Start speech for that account", "Return audio frames", "Supply audio to the player"]
+    "value": "Add speech to a client once and catch unsupported requests before sending private audio or paying for a second call.",
+    "detail": "A narration preview asks for speech playback. The host has offered an OpenAI Realtime connection for conversation only. The adapter checks the host’s capabilities locally and declines the preview without sending text or opening a socket.",
+    "why": "Code can check consent, account and operation before sending anything. A person can choose a different route for a new session. An interrupted request stays with its original provider.",
+    "dashboard": "Offer only the operations the selected account supports. If a quota reading fails, show the last observation with its date and mark it stale.",
+    "data": "The host keeps credentials and chooses the route. Voice Adapters translates events for the approved account and operation. Usage Ledger attributes costs and Quota Monitor interprets limits.",
+    "metric": "Count sends on unsupported routes and duplicate submissions after a lost reply. Measure time to silence separately from remote cancellation.",
+    "actors": ["Narration preview", "Voice Adapters", "Host capabilities"],
+    "messages": ["Request speech playback", "Check the selected account", "Conversation only", "Decline without sending text"]
   },
   {
     "id": "BO-75",

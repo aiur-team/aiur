@@ -152,7 +152,7 @@ A passing retry can hide a flaky test. In an [offline comparison][lift] of 125 s
 
 Keep the original failure visible. Match each required result to the same revision, job, attempt and test selection. Require evidence for **every** test a change would release from quarantine. An unknown, skipped or missing result still needs an explanation.
 
-[Main Branch Health](/components/main-branch-health) · [CI Diagnosis](/components/ci-diagnosis) · [PR Evidence Check](/components/pr-evidence-check) · [Merge Queue](/components/merge-queue)
+[Branch Health](/components/main-branch-health) · [CI Diagnosis](/components/ci-diagnosis) · [PR Check](/components/pr-evidence-check) · [Merge Queue](/components/merge-queue)
 
 [handoffs]: https://github.com/aiur-team/aiur/blob/v1/docs/research/2026-12-15-aiur-v1-component-review/implementation/integration/HANDOFFS.md#test-the-race
 

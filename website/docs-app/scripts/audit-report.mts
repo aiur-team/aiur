@@ -18,7 +18,8 @@ const lines = [
 ]
 for (const entry of [...entries].sort((a, b) => a.summary.id.localeCompare(b.summary.id))) {
   const { summary: r, proposal, study } = entry
-  const columns = ['[' + r.id + '](../' + study + ')', '[' + r.name + '](../' + proposal + ')',
+  // This is the dated audit of the original proposals. Current guides use the reviewed names.
+  const columns = ['[' + r.id + '](../' + study + ')', '[' + entry.ticket.title + '](../' + proposal + ')',
     r.current, r.ready, r.approach, r.effort, r.full, r.confidence, r.dependencies.join(', ') || '—']
   lines.push('| ' + columns.join(' | ') + ' |')
 }

@@ -194,7 +194,7 @@
     "dashboard": "Use the list, Kanban board or timeline in the dashboard or another application. Hosts can add a graph view and custom cards.",
     "data": "Tracks filters, selected items, zoom and scroll position for authorized snapshots. Build Order owns dependency relationships and Ticket Details supplies the evidence behind a card.",
     "metric": "Count view switches that lose a still-visible selection or move keyboard focus to the wrong ticket.",
-    "actors": ["Team lead", "Activity Board", "Build Order"],
+    "actors": ["Team lead", "Build UI", "Build Order"],
     "messages": ["Trace a stalled ticket", "Request its dependency graph", "Return visible prerequisites", "Highlight the selected ticket"]
   },
   {

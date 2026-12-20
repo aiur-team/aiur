@@ -7,9 +7,9 @@ function summarize() {
   const root = resolve('../..')
   const owners = new Map(assemble(root).directory.rows.map(o => [o.id, o]))
   return loadOptions(root).map(r => {
-    const { name, slug } = owners.get(r.id)!
+    const { name, slug, aliases } = owners.get(r.id)!
     return {
-      id: r.id, name, slug, route: r.route, meaning: routes[r.route],
+      id: r.id, name, slug, aliases, route: r.route, meaning: routes[r.route],
       tools: r.tools.map(t => t.name), factory: r.factory.name,
       role: r.language.bash, label: roles[r.language.bash], primary: r.language.primary,
       implementation: describeLanguage(r.language),

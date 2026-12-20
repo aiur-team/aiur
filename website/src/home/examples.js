@@ -237,8 +237,8 @@ export const examples = {
     ['document-text','Daily digest'], ['sound-wave','Pick voice'], ['speaker-wave','Play summary']
   ],
   'elevenlabs-adapter': [
-    'Connect ElevenLabs to shared speech controls and usage tracking.',
-    ['document-text','Narration draft'], ['sound-wave','ElevenLabs voice'], ['chart-pie','Characters used']
+    'Check which speech tasks a provider supports before sending audio.',
+    ['document-text','Dictation or live chat'], ['sound-wave','Check the provider'], ['chart-pie','Report usage']
   ],
   'stream-deck': [
     'Put project controls and status on physical keys.',

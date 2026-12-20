@@ -9,6 +9,7 @@ import { join, resolve } from 'node:path'
 import { promisify } from 'node:util'
 import { prepareSvg } from './prepare-svg.mjs'
 import { packSequence, checkGeometry } from './sequence-svg.mjs'
+import { displayName } from '../../../docs/research/2026-12-15-aiur-v1-component-review/implementation/tools/presentation.mjs'
 
 const site = resolve(import.meta.dirname, '../..')
 const output = join(site, 'public/diagrams/examples')
@@ -72,7 +73,7 @@ function example({id, actors, messages, detail}) {
   return {
     schema_version: 1, diagram_type: 'sequence',
     meta: {
-      title: ticket.title + ' · ' + id + ' · V1 proposal', locale: 'en',
+      title: displayName(ticket) + ' · ' + id + ' · V1 proposal', locale: 'en',
       output: id + '.sequence.html', quality_profile: 'showcase', feedback_links: false,
       viewBox: [width, 480], column_fit: 'spread', legend: { mode: 'hidden' }, animation: 'none'
     },

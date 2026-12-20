@@ -38,13 +38,17 @@ const count = (rows: Row[], category: string) => rows.filter(row => row.category
 const active = computed(() => query.value || keys.some(k => filters[k]))
 const matched = computed(() => {
   const words = query.value.toLowerCase().trim().split(/\s+/)
-  return rows.filter(row => {
+  const matches = rows.filter(row => {
     if (!keys.every(k => !filters[k] || (k === 'dependencies'
       ? row.dependencies.includes(filters[k]) : row[k] === filters[k]))) return false
     const text = [row.id, row.slug, row.name, row.category, row.area, row.goal, row.value, row.skill, row.approach,
-      row.availability, row.method, providerTerms[row.id], ...row.members].join(' ').toLowerCase()
+      row.availability, row.method, providerTerms[row.id], ...row.members, ...row.aliases].join(' ').toLowerCase()
     return words.every(w => text.includes(w))
   })
+  // An exact title such as "Build UI" otherwise finds "ui" inside every mention of "build".
+  const phrase = words.join(' ')
+  const exact = matches.filter(r => [r.name, r.skill, ...r.aliases].some(label => label.toLowerCase() === phrase))
+  return exact.length ? exact : matches
 })
 const groups = computed(() => categories.map(name => ({ name, entries: count(matched.value, name) }))
   .filter(group => group.entries.length))
