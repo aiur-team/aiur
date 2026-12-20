@@ -23,7 +23,7 @@ A direct factory idea starts at [improve](#aiur-improve). A follow-up on a past 
 
 For “Should I wait for feedback on this palette?” follow [Request](#aiur-request) and the [host’s scoped guidance](REQUEST.md#tune-by-project-and-area). An explicit preference needs no analytics or configuration package.
 
-When [planning a proof](#aiur-build-order-proof) or [challenging an acceptance test](#aiur-component-test-scenarios), start with the [counterexample rule](../../studies/skills.md#rule-counterexample). If a high-impact invariant still needs stronger evidence, follow the [project verification procedure](VERIFICATION.md#one-procedure-for-any-repository). A direct test can settle ordinary changes.
+When [planning a proof](#aiur-build-order-proof) or [challenging an acceptance test](#aiur-component-test-scenarios), start with the [counterexample rule](../../studies/skills.md#rule-counterexample). If a high-impact invariant still needs stronger evidence, follow the [project verification procedure](VERIFICATION.md#one-procedure-for-any-repository). For a finite model, check [which actions were actually reached](VERIFICATION.md#a-finite-typescript-check). A direct test can settle ordinary changes.
 
 The factory supplies [active work and unmet results](HANDOFFS.md#what-the-worker-sees-first) before an edit. Follow [intake](#aiur-work-intake) for a suspected collision. If a dependency later changes, [workflow](#aiur-workflow) links to the current ticket decision or the missing wake. A worker need not load the event system to prepare independent work.
 

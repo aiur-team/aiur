@@ -110,6 +110,8 @@ Formal verification checks a precise rule under stated assumptions. For the coin
 
 Keep the project’s language. Rust teams can use [Kani](https://model-checking.github.io/kani/) to check a function within explicit bounds. Other projects can supply their own verifier. Record which version, inputs and assumptions the check covers.
 
+For a finite TypeScript check, include both `3` and `4`. A checker that tries `number` values only from −3 to 3 will miss the four-coin case. Confirm that a legal transfer succeeds and that weakening the limit exposes the bug.
+
 Still play the game. Try two players at once, reconnect after a move and check the visible balances. A proof about the arithmetic leaves those questions open.
 
 ## Keep main healthy

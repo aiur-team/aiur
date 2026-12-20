@@ -35,7 +35,7 @@ Use [Shared Chat](/components/group-chat) to reach an existing agent. [Khala](/v
 
 ## Interfaces
 
-Select Agent Runner in the [factory stack](https://aiur.team/#stack) to trace a CLI run from model selection to progress reporting.
+Select Agent Runner in the <a href="/#stack" target="_self">factory stack</a> to trace a CLI run from model selection to progress reporting.
 
 | I need to… | Use |
 | --- | --- |
