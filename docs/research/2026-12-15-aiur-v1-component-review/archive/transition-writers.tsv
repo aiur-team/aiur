@@ -1,0 +1,103 @@
+From	To	Count	Allowed writers
+none	todo	9	build_queue, cli_todo, held_conversation_release, issue_creation, issue_sync, optimistic_guard, override_recovery, parking, ticket_reopen
+none	in-progress	3	issue_sync, optimistic_guard, stranded_work
+none	rework	4	executor_rework, issue_sync, optimistic_guard, ticket_reopen
+none	ci-wait	2	ci_lifecycle, issue_sync
+none	human-review	1	issue_sync
+none	merging	1	issue_sync
+none	error	1	issue_sync
+none	done	5	closed_issue_repair, ci_lifecycle, comment_wake, issue_sync, merged_ticket_reconciler
+none	cancelled	3	closed_issue_repair, issue_sync, ticket_consolidation
+none	budget-exhausted	1	closed_issue_repair
+todo	none	2	build_queue, cli_todo
+todo	todo	11	turn_loop, auto_resume, comment_wake, issue_sync, lifecycle_fence, merged_ticket_reconciler, optimistic_guard, override_recovery, parking, pause_resume, ticket_reopen
+todo	in-progress	8	agent_tool, ci_lifecycle, dispatcher, issue_sync, lifecycle_fence, optimistic_guard, retry_engine, stranded_work
+todo	rework	13	agent_tool, turn_loop, ci_lifecycle, command_wake, comment_wake, duration_cap_release, executor_rework, issue_sync, lifecycle_fence, merged_ticket_reconciler, optimistic_guard, retry_engine, ticket_reopen
+todo	ci-wait	9	agent_tool, turn_loop, ci_lifecycle, comment_wake, duration_cap_release, issue_sync, lifecycle_fence, merged_ticket_reconciler, retry_engine
+todo	human-review	9	agent_tool, turn_loop, ci_lifecycle, comment_wake, duration_cap_release, issue_sync, lifecycle_fence, merged_ticket_reconciler, retry_engine
+todo	merging	2	ci_lifecycle, issue_sync
+todo	error	7	agent_tool, turn_loop, ci_lifecycle, dispatcher, issue_sync, lifecycle_fence, retry_engine
+todo	done	6	verified_no_change, closed_issue_repair, ci_lifecycle, comment_wake, issue_sync, merged_ticket_reconciler
+todo	cancelled	4	closed_issue_repair, issue_sync, ticket_consolidation, usage_api_cancel
+todo	budget-exhausted	2	closed_issue_repair, spend_cap
+todo	needs-triage	1	dispatcher
+in-progress	todo	11	turn_loop, auto_resume, comment_wake, issue_sync, lifecycle_fence, merged_ticket_reconciler, optimistic_guard, override_recovery, parking, startup_claim_reconciler, ticket_reopen
+in-progress	in-progress	8	agent_tool, ci_lifecycle, dispatcher, issue_sync, lifecycle_fence, optimistic_guard, retry_engine, stranded_work
+in-progress	rework	14	agent_tool, turn_loop, ci_lifecycle, command_wake, comment_wake, duration_cap_release, executor_rework, issue_sync, lifecycle_fence, merged_ticket_reconciler, optimistic_guard, retry_engine, startup_claim_reconciler, ticket_reopen
+in-progress	ci-wait	10	agent_tool, turn_loop, ci_lifecycle, comment_wake, duration_cap_release, issue_sync, lifecycle_fence, merged_ticket_reconciler, retry_engine, startup_claim_reconciler
+in-progress	human-review	10	agent_tool, turn_loop, ci_lifecycle, comment_wake, duration_cap_release, issue_sync, lifecycle_fence, merged_ticket_reconciler, retry_engine, startup_claim_reconciler
+in-progress	merging	2	ci_lifecycle, issue_sync
+in-progress	error	7	agent_tool, turn_loop, ci_lifecycle, dispatcher, issue_sync, lifecycle_fence, retry_engine
+in-progress	done	6	verified_no_change, closed_issue_repair, ci_lifecycle, comment_wake, issue_sync, merged_ticket_reconciler
+in-progress	cancelled	4	closed_issue_repair, issue_sync, ticket_consolidation, usage_api_cancel
+in-progress	budget-exhausted	2	closed_issue_repair, spend_cap
+in-progress	needs-triage	1	dispatcher
+rework	todo	10	turn_loop, auto_resume, comment_wake, issue_sync, lifecycle_fence, merged_ticket_reconciler, optimistic_guard, override_recovery, parking, ticket_reopen
+rework	in-progress	8	agent_tool, ci_lifecycle, dispatcher, issue_sync, lifecycle_fence, optimistic_guard, retry_engine, stranded_work
+rework	rework	13	agent_tool, turn_loop, ci_lifecycle, command_wake, comment_wake, duration_cap_release, executor_rework, issue_sync, lifecycle_fence, merged_ticket_reconciler, optimistic_guard, retry_engine, ticket_reopen
+rework	ci-wait	11	agent_tool, turn_loop, ci_lifecycle, comment_wake, duration_cap_release, head_verdict_router, issue_sync, lifecycle_fence, merged_ticket_reconciler, retry_engine, rework_requeue
+rework	human-review	10	agent_tool, turn_loop, ci_lifecycle, comment_wake, duration_cap_release, issue_sync, lifecycle_fence, merged_ticket_reconciler, retry_engine, rework_requeue
+rework	merging	2	ci_lifecycle, issue_sync
+rework	error	7	agent_tool, turn_loop, ci_lifecycle, dispatcher, issue_sync, lifecycle_fence, retry_engine
+rework	done	6	verified_no_change, closed_issue_repair, ci_lifecycle, comment_wake, issue_sync, merged_ticket_reconciler
+rework	cancelled	4	closed_issue_repair, issue_sync, ticket_consolidation, usage_api_cancel
+rework	budget-exhausted	2	closed_issue_repair, spend_cap
+rework	needs-triage	1	dispatcher
+ci-wait	todo	9	turn_loop, comment_wake, issue_sync, lifecycle_fence, merged_ticket_reconciler, optimistic_guard, override_recovery, parking, ticket_reopen
+ci-wait	in-progress	7	agent_tool, ci_lifecycle, issue_sync, lifecycle_fence, optimistic_guard, retry_engine, stranded_work
+ci-wait	rework	14	agent_tool, turn_loop, ci_lifecycle, command_wake, comment_wake, executor_rework, head_verdict_router, issue_sync, landing_watch, lifecycle_fence, merged_ticket_reconciler, optimistic_guard, retry_engine, ticket_reopen
+ci-wait	ci-wait	8	agent_tool, turn_loop, ci_lifecycle, comment_wake, issue_sync, lifecycle_fence, merged_ticket_reconciler, retry_engine
+ci-wait	human-review	9	agent_tool, turn_loop, ci_lifecycle, comment_wake, issue_sync, landing_watch, lifecycle_fence, merged_ticket_reconciler, retry_engine
+ci-wait	merging	2	ci_lifecycle, issue_sync
+ci-wait	error	6	agent_tool, turn_loop, ci_lifecycle, issue_sync, lifecycle_fence, retry_engine
+ci-wait	done	6	verified_no_change, closed_issue_repair, ci_lifecycle, comment_wake, issue_sync, merged_ticket_reconciler
+ci-wait	cancelled	4	closed_issue_repair, issue_sync, ticket_consolidation, usage_api_cancel
+ci-wait	budget-exhausted	2	closed_issue_repair, spend_cap
+human-review	todo	10	turn_loop, comment_wake, human_review, issue_sync, lifecycle_fence, merged_ticket_reconciler, optimistic_guard, override_recovery, parking, ticket_reopen
+human-review	in-progress	8	agent_tool, ci_lifecycle, human_review, issue_sync, lifecycle_fence, optimistic_guard, retry_engine, stranded_work
+human-review	rework	15	agent_tool, turn_loop, ci_lifecycle, command_wake, comment_wake, executor_rework, head_verdict_router, human_review, issue_sync, landing_watch, lifecycle_fence, merged_ticket_reconciler, optimistic_guard, retry_engine, ticket_reopen
+human-review	ci-wait	9	agent_tool, turn_loop, ci_lifecycle, comment_wake, human_review, issue_sync, lifecycle_fence, merged_ticket_reconciler, retry_engine
+human-review	human-review	8	agent_tool, turn_loop, ci_lifecycle, comment_wake, issue_sync, lifecycle_fence, merged_ticket_reconciler, retry_engine
+human-review	merging	2	ci_lifecycle, issue_sync
+human-review	error	6	agent_tool, turn_loop, ci_lifecycle, issue_sync, lifecycle_fence, retry_engine
+human-review	done	6	verified_no_change, closed_issue_repair, ci_lifecycle, comment_wake, issue_sync, merged_ticket_reconciler
+human-review	cancelled	4	closed_issue_repair, issue_sync, ticket_consolidation, usage_api_cancel
+human-review	budget-exhausted	2	closed_issue_repair, spend_cap
+merging	todo	8	turn_loop, comment_wake, issue_sync, lifecycle_fence, merged_ticket_reconciler, optimistic_guard, parking, ticket_reopen
+merging	in-progress	5	ci_lifecycle, issue_sync, lifecycle_fence, optimistic_guard, stranded_work
+merging	rework	9	ci_lifecycle, comment_wake, executor_rework, issue_sync, landing_watch, lifecycle_fence, merged_ticket_reconciler, optimistic_guard, ticket_reopen
+merging	ci-wait	5	ci_lifecycle, comment_wake, issue_sync, lifecycle_fence, merged_ticket_reconciler
+merging	human-review	6	ci_lifecycle, comment_wake, issue_sync, landing_watch, lifecycle_fence, merged_ticket_reconciler
+merging	merging	2	ci_lifecycle, issue_sync
+merging	error	3	ci_lifecycle, issue_sync, lifecycle_fence
+merging	done	5	closed_issue_repair, ci_lifecycle, comment_wake, issue_sync, merged_ticket_reconciler
+merging	cancelled	4	closed_issue_repair, issue_sync, ticket_consolidation, usage_api_cancel
+merging	budget-exhausted	2	closed_issue_repair, spend_cap
+error	todo	12	turn_loop, auto_resume, cli_todo, comment_wake, issue_sync, lifecycle_fence, merged_ticket_reconciler, optimistic_guard, override_recovery, parking, pause_resume, ticket_reopen
+error	in-progress	7	agent_tool, ci_lifecycle, issue_sync, lifecycle_fence, optimistic_guard, retry_engine, stranded_work
+error	rework	14	agent_tool, turn_loop, ci_lifecycle, command_wake, comment_wake, executor_rework, head_verdict_router, issue_sync, landing_watch, lifecycle_fence, merged_ticket_reconciler, optimistic_guard, retry_engine, ticket_reopen
+error	ci-wait	8	agent_tool, turn_loop, ci_lifecycle, comment_wake, issue_sync, lifecycle_fence, merged_ticket_reconciler, retry_engine
+error	human-review	8	agent_tool, turn_loop, ci_lifecycle, comment_wake, issue_sync, lifecycle_fence, merged_ticket_reconciler, retry_engine
+error	merging	2	ci_lifecycle, issue_sync
+error	error	6	agent_tool, turn_loop, ci_lifecycle, issue_sync, lifecycle_fence, retry_engine
+error	done	6	verified_no_change, closed_issue_repair, ci_lifecycle, comment_wake, issue_sync, merged_ticket_reconciler
+error	cancelled	4	closed_issue_repair, issue_sync, ticket_consolidation, usage_api_cancel
+error	budget-exhausted	2	closed_issue_repair, spend_cap
+done	todo	1	ticket_reopen
+done	in-progress	1	stranded_work
+done	rework	1	ticket_reopen
+done	done	6	closed_issue_repair, ci_lifecycle, comment_wake, issue_sync, merged_ticket_reconciler, retry_engine
+done	cancelled	3	closed_issue_repair, issue_sync, ticket_consolidation
+done	budget-exhausted	2	closed_issue_repair, issue_sync
+cancelled	todo	1	ticket_reopen
+cancelled	in-progress	1	stranded_work
+cancelled	rework	1	ticket_reopen
+cancelled	done	3	closed_issue_repair, issue_sync, merged_ticket_reconciler
+cancelled	cancelled	4	closed_issue_repair, issue_sync, ticket_consolidation, usage_api_cancel
+cancelled	budget-exhausted	2	closed_issue_repair, issue_sync
+budget-exhausted	todo	2	spend_cap, ticket_reopen
+budget-exhausted	in-progress	2	spend_cap, stranded_work
+budget-exhausted	rework	2	spend_cap, ticket_reopen
+budget-exhausted	done	3	closed_issue_repair, issue_sync, merged_ticket_reconciler
+budget-exhausted	cancelled	3	closed_issue_repair, issue_sync, ticket_consolidation
+budget-exhausted	budget-exhausted	3	closed_issue_repair, issue_sync, spend_cap

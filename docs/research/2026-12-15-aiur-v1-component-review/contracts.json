@@ -1,0 +1,7 @@
+{
+  "scope": "Review index",
+  "owners": "DESIGN.md#decision-owners",
+  "shared_checks": "DESIGN.md#common-checks",
+  "component_checks": "plan.json",
+  "review": "README.md"
+}

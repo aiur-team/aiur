@@ -1,0 +1,107 @@
+# From Analytics to a decision about the factory
+
+**V1 research · 16 December 2026.** Monitor the factory as it runs. When the evidence supports one useful change, an agent opens a nonblocking Request for the user. A Command authorizes only the choice the user reviewed. The next checkpoint measures the outcome. These are proposed skills and acceptance cases. No monitoring job, trial or installation was started.
+
+[Five ticket checks](#ticket-checks) · [Merge queue study](QUEUE.md) · [Offline recount](#when-optimize-must-stay-quiet) · [Public walkthrough](https://github.com/aiur-team/aiur/blob/main/website/docs-app/v1/architecture.md#from-analytics-to-a-request)
+
+## Start with a factory request
+
+Use this decision process once per proposed factory change. The [earlier aiur-improve skill](https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/.claude/skills/aiur-improve/SKILL.md) is a historical example. A user can bring an idea directly, before any metrics exist. A retrospective can bring a recurring problem. Both use the same design questions. A routine task, status check or incident response skips this step.
+
+**The skill itself is level 1.** It uses existing evidence and returns advice. It has no settings, new runtime, installer dependency, ticket state or per-event model call. Use the existing [determinism scale](../../DESIGN.md#what-would-justify-a-component) separately for the operations under review. Record the result in the existing answer or plan. Reuse it in [discovery](reviews/40-52.md#v1-42-b) and [Optimize](reviews/53-65.md#v1-62-a). Revisit the decision when the evidence, constraints or native capabilities change.
+
+| Input | Smallest decision | Check |
+| --- | --- | --- |
+| Refresh GitHub on every dashboard open | Keep the shared collector. Explain freshness in the guide (1) and enforce shared quotas independently of the viewer (5). No new key. | [Compare one viewer with fifty](BUDGET.md). Check both upstream cost and whether the observed age meets the user's need. |
+| Raise concurrency because landings rose | Judge whether a trial is warranted (1). Compute exposure and unfinished attempts mechanically (5). Keep the current value on the [October evidence](#when-optimize-must-stay-quiet). | A later sample must include work that actually used the candidate. Count total time before and after admission. |
+| Rename a pricing page label in an application | Skip the skill. | No factory review, new setting or extra work item. |
+
+These were desk checks with an agent reading the Markdown. They test interpretation only. Track actual files and context loaded in [the discovery test](history/structure.md#size-10). Compare decisions against direct review before claiming time or token savings.
+
+**Configuration example, hypothetical.** If a reviewed host permits one to four local workers and currently defaults to four, preview three for one run on that host only. Use the existing owner's override. Show the winning source and confirmed revision. Respect a tighter policy ceiling. Let the override expire without overwriting a later edit. No additional optimizer setting is needed.
+
+The design review selects an approach. The V1 checkpoint identifies recurring losses and follows up. Optimize evaluates one candidate against measured evidence. Keep one proposal across these steps. A request to discuss a change does not need an approval question just to produce a design.
+
+## Where the judgement lives
+
+A successful run can still hide a wrong turn, an unnecessary wrapper or repeated human rescue. At an existing review, [check what could invalidate the decision](learning/README.md#when-to-reopen-a-decision). Reuse the same digest and owner.
+
+[The original handoff](https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/docs/research/2026-12-03-aiur-retrospective/execution-handoff.md#L63-L71) describes hourly reports that never established whether a problem got better. V0 already separates [observation](https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/.claude/skills/aiur-monitor/SKILL.md#feed-the-hourly-meta-analysis), [analysis](https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/src/priv/optimizer/analyze.mts#L56-L93) and [human approval](https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/src/lib/aiur/optimizer/approvals.ex#L22-L62). Preserve its [restart and follow-up cases](https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/src/test/aiur/optimizer_test.exs#L6-L103). Drop fixed percentage predictions and report-specific question keys. Another report on the same problem does not justify another interruption.
+
+1. **Measure mechanically.** In a monitored project, [Analytics](../components/BO-33.md) consumes the existing authorized observations as work changes. At the configured checkpoint, [Triggers](../components/BO-18.md) coalesce events and timer retries by project, subject and window. Use the native host, even when the original session is gone. Single-component users can supply a saved result. No listener installation, dashboard refresh or always-on Executor is required.
+2. **Select a finding.** The [improvement checkpoint](../components/BO-19.md#v1-19-c) is the read-only successor to the meta-improve review. It consumes one frozen digest, reconciles earlier decisions and selects the largest recurring delay the project can address. Rank by attributable lost delivery time and intervention cost, with overlapping waits counted once. If delays cannot be separated, report uncertainty. Skip model calls for unchanged input. Ignore the review's own events as triggers. A real operational failure still follows its normal recovery path.
+3. **Consult one owner.** Use a supplied guide or locate it by operation through [the directory](../components/BO-42.md). Standalone agents, the checkpoint and **Optimize** can [share a subskill or reference](INTERFACES.md#sharing-guidance) without installing one another. Record the version used. Treat exported records as data. A missing optional guide leaves the measurements usable. If project policy mandates particular instructions, verify delivery before that step. No fallback scan of all skills.
+4. **Compare options.** [Optimize](../components/BO-62.md) is the proposal skill, currently named `/aiur-config optimize` in the V1 plan. Compare keeping the setup, the native path, and one candidate. For a setting, preview one bounded diff against the applied revision. For a missing capability, find the candidate through `/aiur` and use [the audit procedure](../../studies/skills.md#find-work-an-agent-can-skip) to return an evaluation plan with **no settings diff**. List support, permissions, installation and maintenance costs. Prefer an existing capability that already meets the goal. Abstain on weak, stale or confounded evidence.
+5. **Ask, then verify.** Only an agent with permission to open a [Request](../components/BO-15.md) may take the preview to the user. Anyone else stops at the preview. Use the same shared record after restart. A missing reply leaves the factory running as configured. The skill has no authority to install, edit settings, open tickets, dispatch work or answer its own question.
+
+The [route names](../../studies/skills.md#L23-L39) describe proposed skills. The checkpoint `/aiur-meta-improve` can also check an earlier trial with no new recommendation. Optimize can take a frozen report directly. They share evidence without requiring each other to be installed.
+
+## One short section per relevant skill
+
+Keep advice with its owner. The [earlier inventory](https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/docs/research/2026-12-03-aiur-retrospective/06-config-skill-and-instruction-bloat.md#L39-L49) found about 4.6 MB of instructions and 127 lessons unavailable to new workers. Use this small Markdown example only where there is an actual decision. No new registry, rule language or scoring service.
+
+| Owner and observation | Check first | Smallest candidate | When to withhold it |
+| --- | --- | --- | --- |
+| [Merge Queue](../components/BO-11.md) sees a long ready-to-land interval | Split review, time before admission, scheduling, execution, failed groups and final landing. Inspect exact membership, base and required checks. | If validated heads regularly wait only for a landing minimum, ask to compare one shorter wait against the current value in replay. | Groups are still running, checks are missing, or the target already has zero wait. A landing minimum does not reduce builds. |
+| [CI Diagnosis](../components/BO-34.md) could reduce repeated manual reruns | Compare saved failures with the native check view. Confirm whether a compatible guide is already available. | Evaluate the guide on the same cases before proposing an installation. | The current tool already distinguishes infrastructure from a failing test, no time is lost in diagnosis, or the guide cannot read the available evidence. |
+| [Host Capacity](../components/BO-28.md) sees lower throughput at higher concurrency | Match host, workload, cache conditions and competing work. Identify the effective setting and owner. | Test the documented four-to-three worker example on one host within its limits. | The wait is in review, only another repository contributed the load, or the bound belongs to a different policy. |
+
+A local guide needs only the signal, competing explanation, smallest test and refusal condition. For instance, the [existing queue guidance](https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/.claude/skills/aiur-run/references/review-and-merge.md#choose-the-landing-path) already distinguishes missing group evidence from queued jobs. Reuse that distinction wherever the question starts. Add a second guide only for a concrete alternative such as the missing CI diagnosis capability.
+
+## When Optimize must stay quiet
+
+Run `node optimize-study.mts` here with Node 24. [The recount](optimize-study.mts) reads the [saved October data](https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/docs/research/merge-policy/evidence.json). It reproduces the [original Q4 calculation](https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/docs/research/merge-policy/dynamic-queue.md#evidence-and-reproducible-queries) before marking impossible intervals unknown. Keep its quantile definition for comparison. The October 11 switch was reported at 16:34 UTC. The cutoff was 17:14 UTC.
+
+| Observation | Earlier four hours | Later forty minutes |
+| --- | ---: | ---: |
+| Landings by merge time | 13 | 3 |
+| Group runs by creation time | 22 | 2 |
+| Runs unfinished at cutoff | 0 | 2 |
+| Assigned jobs with recorded starts | 334 | 24 |
+| Negative waits in those rows | 13 | 0 |
+| Median scheduling wait with negatives clamped to zero, minutes | 4.19 | 7.41 |
+| Median with invalid rows excluded, minutes | 4.57 | 7.41 |
+| p90 with invalid rows excluded, minutes | 15.93 | 16.30 |
+
+All 13 invalid intervals belong to run `38155658609`. Their creation timestamps are after cutoff and after their recorded starts. The export cannot explain why. Keep them in the coverage denominator with unknown wait. The 321 valid earlier jobs and 24 later jobs exclude unstarted work. Scheduling includes dependency wait. These data cannot show pure runner saturation.
+
+Landings rose from 3.25 to 4.50 per hour, but all three later tips match earlier builds. Neither new run had finished. **Withhold the tuning Request.** Capture actual applied revisions, first eligibility, unfinished ages, retries, verified delivery and comparable work before testing a change. A correct digest can lead to zero suggestions.
+
+For future snapshots, use [distinct units](https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/src/lib/aiur/experiments/packs/delivery_speed.ex#L71-L77) for jobs, group attempts, PRs and original requests. A request with two PRs remains one delivery. Deduplicate mirrored events by source and attempt. Keep corrections as a new digest. Freeze the caller's scope, cutoff, metric versions, coverage and missing fields. Preserve [project isolation](https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/src/lib/aiur/optimizer/inputs.ex#L34-L40). Views and skills consume the same export without fetching GitHub data.
+
+## What the user sees
+
+**Illustrative fixture, separate from the October sample.** Assume verified incident records show repeated reruns to identify failed checks. The current review lacks an equivalent diagnosis guide. A compatible read-only guide is available for evaluation.
+
+> **Compare CI Diagnosis with our current review on saved failures?**
+>
+> Reviewers reran four of twelve failed checks before identifying the cause. Three were missing runner prerequisites. We don’t yet know whether the guide would have saved time.
+>
+> I suggest one offline comparison on a separate set of twelve saved cases. Limit it to 30 minutes of reviewer time with no paid calls, installs or live jobs. Stop on any incorrect recovery advice. Keep the current workflow throughout.
+>
+> **Choices** · Authorize this comparison · Keep current setup
+
+The agent attaches the project, target, evidence digest, reviewed skill version, owner, comparison method, expiry and budget. The Request is user-only in this example. A delegated Executor can respond only on Requests that explicitly permit it. A trial Command cannot authorize installation or adoption. A short diagnostic screen cannot establish a delivery gain.
+
+For a settings trial, show the current and proposed value, exact scope, bound, cost, expiry and restore condition. The owner must recheck the grant and applied revision before acting. A GitHub setting belongs to the repository administrator. An Aiur setting goes through [Configuration](../components/BO-21.md). On expiry restore only if the trial revision is still current. Preserve a later owner edit.
+
+## One decision across machines
+
+- Match on authorized project and target, problem, applied baseline, candidate and proposed action. A new report ID, viewer, host or timer tick is insufficient reason to ask again. Reuse an open decision and its owner. Check outstanding work before proposing more.
+- Bind the reviewed options and evidence to an immutable Request revision. Material changes to the evidence, limits or cost invalidate that revision. Reject stale Commands. After a decline, suppress equivalent proposals until the user revisits them or material circumstances change. On a lost reply, read the shared receipt. Unknown authority leaves the proposal pending without retrying an effect.
+- Start follow-up at confirmed application, never at approval. Compare the predeclared sample under the same workload and permissions. Include time outside the queue, unfinished work, failures, recovery, API use, human interventions, tokens, total cost and the advice overhead itself. [Experiments](../components/BO-05.md) owns the design. [Statistics](../components/BO-61.md) checks whether it supports the claim. Do not promote a descriptive replay, an unsupported design or a before-and-after correlation to a verdict.
+- Missing follow-up leaves verification open. On harm, stop under the agreed rollback rule. On inconclusive results, let temporary scope expire. Only a reproducible [meaningful gain](../LEAN.md#when-an-optimization-earns-its-complexity) with equivalent safety and recovery justifies a separate adoption Request. Record the outcome against the original finding for the next checkpoint.
+
+## Ticket checks
+
+Use one saved example per owner. These are fixture handoffs with no new build dependencies.
+
+| Existing ticket | Proof to keep |
+| --- | --- |
+| [#9187 Analytics](reviews/27-39.md#v1-33-d) | All readers see the same authorized digest and explicit gaps. Repeated views cause zero upstream reads. |
+| [#9132 Workflow](reviews/14-26.md#v1-19-c) | Two reviewers and a timer refer to one finding. Follow-up survives a lost host. |
+| [#9221 Discovery](reviews/40-52.md#v1-42-c) | Compare a missing guide with native coverage. Return an empty shortlist if native wins. |
+| [#9292 Optimize](reviews/53-65.md#v1-62-a) | A setting preview, a component evaluation or abstention. No direct effects. |
+| [#9294 Owner review](reviews/53-65.md#v1-62-c) | Rehearse a user decision, refused and stale Commands, expiry and independent adoption. |
+
+**Smallest disproof.** Give a direct agent and an agent using the shared guide the same blinded cases, including the October trace, a missing capability and an already adequate native path. Count false proposals, duplicate questions, missed useful actions, elapsed time and reading cost. Require zero unapproved changes. If direct review produces equally sound decisions with less overhead, keep the component guidance and remove the extra review step.

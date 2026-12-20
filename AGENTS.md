@@ -1,6 +1,6 @@
 # Aiur V1
 
-Start at [README.md](README.md). Confirm your pull request targets `v1`. The root of this checkout is the V1 root. Proposed package paths start at `components/<slug>/` with no extra prefix.
+Read [V1.md](V1.md) and only the relevant brief, for example `node docs/v1.mts 9061`. Confirm your pull request targets `v1`. The root of this checkout is the V1 root. Proposed package paths start at `components/<slug>/` with no extra prefix.
 
 - Keep research read-only with respect to the runtime, paid trials and ticket activation. An implementation needs a separate instruction, a caller and a current scope.
 - Treat the reviewed component spec as the source of design intent. Check the issue, active claims, overlapping work and current PRs before editing. Resolve conflicts in the affected part. Continue independent work.

@@ -4,15 +4,26 @@ The first question is whether a caller can start one supervised task and recover
 
 **Planning only.** No runtime or implementation is active. The component specifications own the design. A GitHub issue limits the authorized work. A proposal or a passing research check never starts it.
 
+**[Start with the agent handoff](V1.md)** · [78 current component specifications](docs/research/2026-12-15-aiur-v1-component-review/implementation/README.md) · [Build order](docs/research/2026-12-15-aiur-v1-component-review/implementation/validation.md) · [Design decisions](docs/research/2026-12-15-aiur-v1-component-review/implementation/requirements.md)
+
 ## Get a clean checkout
 
 ```sh
 git clone --single-branch --branch v1 --depth 1 https://github.com/aiur-team/aiur.git aiur-v1
 cd aiur-v1
+node docs/v1.mts 9061
 node --test checks/*.test.mjs
 ```
 
 The research checks need Node 24. No package installation, service, provider account or V0 checkout is required.
+
+Use `node docs/v1.mts BO-01` for both Agent Runner implementation choices or `node docs/v1.mts handoffs` for the coordination example. The [first pilot](docs/research/2026-12-15-aiur-v1-component-review/implementation/launch/PILOT.md) stays within one component. Examples use original ticket IDs and the reviewed amendments. No production implementation is included.
+
+## Evidence and checks
+
+The offline suite checks the generated specs, briefs, skills, dependencies, frozen filing, proposed issue links and recovery examples. It runs the plan checks with filesystem reads limited to this tree. The publishing checkout separately verifies citations against the archived files and builds the [site](https://github.com/aiur-team/aiur/tree/main/website). Historical probes describe their own environments and may refer to files at older revisions. They are optional research reproductions.
+
+Only the approved research data enters the website. For a change, follow [the update sequence](V1.md#keep-the-four-views-current). Current specs take precedence over original study assignments, archived prompts and the first ticket filings. Compare historical evidence when explicitly relevant to the selected decision.
 
 ## Keep the branches separate
 
