@@ -61,14 +61,18 @@ const originalLinks=current.map((t,i)=>{
 })
 const links=read('integration/issue-links.json')
 assert.equal(links.beforeReview,createHash('sha256').update(JSON.stringify(originalLinks)).digest('hex'))
+const prior=originalLinks.map((row,i)=>({...row,body:clarify(graph.tickets[i].id,row.body,false)}))
+assert.equal(links.beforeFreshness,createHash('sha256').update(JSON.stringify(prior)).digest('hex'))
+assert.equal(prior.filter((row,i)=>row.body!==originalLinks[i].body).length,
+  Object.keys(read('integration/clarifications.json')).length,'unused clarification')
 const linked=originalLinks.map((row,i)=>{
   const body=clarify(graph.tickets[i].id,row.body)
   const compact=body.replace(/\]\(https:\/\/[^)]+\)/g,']()')
   assert(compact.split(/\s+/).length<=350 && compact.length<=3000,'#'+row.number+' brief too long')
   return {...row,body}
 })
-assert.equal(linked.filter((row,i)=>row.body!==originalLinks[i].body).length,
-  Object.keys(read('integration/clarifications.json')).length,'unused clarification')
+assert.equal(linked.filter((row,i)=>row.body!==prior[i].body).length,
+  Object.keys(read('integration/freshness-clarifications.json')).length,'unused freshness check')
 const linkHash=createHash('sha256').update(JSON.stringify(linked)).digest('hex')
 assert.equal(links.previous,reviewHash)
 assert.equal(links.branch,'v1')

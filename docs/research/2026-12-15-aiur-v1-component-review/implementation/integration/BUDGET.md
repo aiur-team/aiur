@@ -1,5 +1,7 @@
 # Keep the dashboard useful when GitHub is busy
 
+[Freshness and invalidation](FRESHNESS.md) · [V0 indirect reads](DASHBOARD-READS.md) · [Eight dependency options](GITHUB-TOOLS.md)
+
 **Decision for V1 acceptance · 16 December 2026.** Reading any view contributes zero extra upstream attempts, admissions or refresh jobs. The refresh owner has an independent, finite allowance. Prove both properties with background work running. No viewer, CLI status command, analytics widget or connected editor may open an alternative path on cache miss.
 
 ## What the evidence actually supports
@@ -25,6 +27,8 @@
 5. **Challenge the implementation.** First try an existing scoped snapshot and a single budget owner with bounded catch-up. Compare with direct native queries for a standalone action. Avoid a new fleet service until two independent instances demonstrably exceed a shared limit or fail recovery under the simpler authority. Treat every [conditional response and retry](https://docs.github.com/rest/using-the-rest-api/best-practices-for-using-the-rest-api) as an attempt even when the primary debit is zero.
 
 ## Paired acceptance protocol
+
+Fix the **absolute idle allowance** first. Even identical traces fail if both exceed the agreed attempts, jobs, admissions, per-pool cost or reserved capacity. Do not infer the ceiling from the baseline. Hold prepared work, permissions and background demand constant while changing viewer counts.
 
 Use an isolated fake upstream, virtual clock and seeded event sequence. Repeat each five-minute trace with **0, 1, 3 and 50** viewers. Keep scheduled background traffic, faults, entitlements, clients and time identical. Exercise two instances on A and one on B. Capture a transport receipt outside the cache and budget code plus internal admission and job receipts. Include CLI subprocess traffic. A positive control must reach the transport on an explicit authorized owner action. Unknown egress coverage means the result is inconclusive.
 

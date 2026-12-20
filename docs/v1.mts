@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {readFileSync, existsSync} from 'node:fs'
 import {join, resolve} from 'node:path'
 import {allowedPaths, graph, history, inventory, read, root, sources, nativeFirst} from './research/2026-12-15-aiur-v1-component-review/implementation/tools/graph.mts'
-import {current,reviewed} from './research/2026-12-15-aiur-v1-component-review/implementation/integration/acceptance.mts'
+import {current,reviewed,githubCases} from './research/2026-12-15-aiur-v1-component-review/implementation/integration/acceptance.mts'
 import {byTicket, repo} from './research/2026-12-15-aiur-v1-component-review/implementation/integration/model.mts'
 import {capacityChecks, impactNotes, loadExamples, ranges, validate} from './research/2026-12-15-aiur-v1-component-review/implementation/launch/examples.mts'
 import {loadOptions, location, range, describeLanguage, modes, shapes} from './research/2026-12-17-reuse-options/reuse.mts'
@@ -177,6 +177,7 @@ function brief(t:Ticket) {
     section('Outcome')+'\n'+scope+'\n'+test,
     'Before writing · node docs/v1.mts reuse '+t.tracker+' · inspect the closest V0 source or test. Preserve useful behavior without importing the old runtime.',
     rehearsal(t),
+    githubCases[id] ? 'GitHub fixture · '+githubCases[id]+' See node docs/v1.mts github' : '',
     capacityChecks[id] ? 'Capacity fixture · '+capacityChecks[id]+' See '+dir+'/integration/HOST-CAPACITY.md#ticket-checks' : '',
     impactGuide(component),
     providerGuide(component),
@@ -207,6 +208,7 @@ function brief(t:Ticket) {
 }
 
 function describe(key:string) {
+  if(key==='github')return readFileSync(join(root,'integration/FRESHNESS.md'),'utf8').trim()
   if(key==='abcd')return readFileSync(join(root,'../benchmark/ABCD.md'),'utf8').trim()
   const studies: Record<string,string> = {loops:'LOOPS', handoffs:'HANDOFFS', verification:'ASSURANCE', gateways:'GATEWAYS', impact:'IMPACT', capacity:'HOST-CAPACITY', khala:'KHALA'}
   if(Object.hasOwn(studies,key))return intro+'\n\n'+readFileSync(join(root,'integration',studies[key]+'.md'),'utf8').trim()
@@ -308,6 +310,8 @@ function check() {
     assert(text.includes('branch v1') && text.includes('/components/'+t.component+'.md#'+t.id.toLowerCase()),t.id+' source')
     assert(!text.includes('Try the existing path first.'),t.id+' old reuse advice')
     assert.equal(text.includes('Suggested check · '),!!verificationNote(t.id),t.id+' check scope')
+    assert.equal(text.includes('GitHub fixture · '),!!githubCases[t.id],t.id+' GitHub scope')
+    if(githubCases[t.id])assert(text.includes(githubCases[t.id]),t.id+' GitHub fixture')
     assert.equal(text.includes('Workflow example · '),!!workflowNote(t.id),t.id+' workflow scope')
     assert(text.includes(workflowNote(t.id)),t.id)
     assert.equal(text.includes('See node docs/v1.mts handoffs'),!!handoffNote(t.id),t.id)

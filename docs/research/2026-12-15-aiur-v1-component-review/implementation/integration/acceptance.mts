@@ -6,8 +6,14 @@ import {gaps} from './learning/coverage.mts'
 const first='0d6af619227bd8b5ed8d431a585abd48656e7936'
 // Reconcile the filed sentence in the three active views. Older digests still verify verbatim.
 const clarifications: Record<string,[string,string]> = read('integration/clarifications.json')
-export function current(id:string, text:string){
-  const pair=clarifications[id]
+const freshness: Record<string,[string,string]> = read('integration/freshness-clarifications.json')
+export const githubCases: Record<string,string> = read('integration/github-cases.json')
+for(const id of Object.keys(freshness))assert(githubCases[id],id+' needs a GitHub example')
+for(const [id,fixture] of Object.entries(githubCases)){
+  assert(byTicket.has(id) && fixture.length>40 && fixture.length<=240 && !fixture.includes('\n'),id)
+}
+export function current(id:string, text:string, includeFreshness=true){
+  const pair=includeFreshness ? freshness[id] ?? clarifications[id] : clarifications[id]
   if(!pair)return text
   const [filed,review]=pair
   assert(filed && review && filed!==review && text.split(filed).length===2,id+' changed since the review')
