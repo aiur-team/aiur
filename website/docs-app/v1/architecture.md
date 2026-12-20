@@ -86,7 +86,9 @@ A worker can review a diff while waiting if its tools support that. A synchronou
 
 ## Dashboard reads under load
 
-Opening, scrolling or reconnecting to a board should make **zero additional GitHub calls** in V1. [GitHub Access](/components/github-access) shares a budget across approved reads. [Repo Events](/components/repository-mirror) catches up on missed changes.
+Opening, scrolling or reconnecting to a board should make **zero additional GitHub calls** in V1.
+
+[GitHub Access](/components/github-access) shares a budget across approved reads while [Repo Events](/components/repository-mirror) catches up on missed changes.
 
 | Action | Evidence to use |
 | --- | --- |
@@ -104,7 +106,9 @@ Repeat the failure on the same healthy base. The proposed [Merge Queue](/compone
 
 ## From Analytics to a Request
 
-[Analytics](/components/group-delivery) separates time spent awaiting review, queue admission and checks. If runners are the bottleneck, [Configuration Optimizer](/components/configuration-optimizer) could suggest testing a smaller batch. An agent can open a Request showing the cost, success criteria and how to undo the change. Permission for one trial ends with that trial.
+[Analytics](/components/group-delivery) separates review, queue and check times. If runners are busy, [Configuration Optimizer](/components/configuration-optimizer) can suggest a smaller batch.
+
+An agent can open a Request with the cost, success criteria and rollback steps. Approval covers one trial.
 
 ## Configuration
 

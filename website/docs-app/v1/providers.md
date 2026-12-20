@@ -16,7 +16,7 @@ These are proposed roles for the components.
 
 ## What V0 actually routes
 
-Check the [V0 guide](/v0/) for setup. Installed software and account access determine availability.
+Check your installed software and account access against the [V0 setup guide](/v0/).
 
 | Coding route | What runs |
 | --- | --- |
