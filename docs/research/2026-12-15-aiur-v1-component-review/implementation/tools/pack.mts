@@ -58,7 +58,7 @@ let maxWords=0
 for(const s of sources){
   const id=s.id, a=byId(history,id), t=byId(plan.tickets,id), inv=byId(inventory,id)
   const view=presentation(t,s,settings.find(row=>row.component===t.component).settings)
-  const {language, review}=byId(options,id)
+  const {language, review, alternative}=byId(options,id)
   const bindings=interfaces.filter(row=>row.owner===id)
   assert.deepEqual(bindings.map(row=>row.capability).sort(),[...t.members].sort(),id+' entry points')
   const declarations=bindings.map(row=>{
@@ -205,13 +205,17 @@ ${a.evidence.map(path=>`- [${code(path)}](${anchor}/blob/${auditRev}/${path})`).
 
 ## Prior art
 
+**Additional option** · [${alternative.candidate}](${alternative.source}) · ${code(alternative.channel)}. ${alternative.advice}
+
+**Adoption risk** · ${alternative.risk} [Distribution evidence and gaps](../../../2026-12-17-reuse-options/REGISTRY.md#${id.toLowerCase()}).
+
 ${s.references.map(citation).join('\n')}
 
 [License and import rules](../LICENSES.md) · No third-party source copy proposed.
 
 ## Interfaces
 
-${declarations}
+${['BO-01','BO-15'].includes(id)?'[Assigned symbols and examples](../launch/SURFACES.md#'+(id==='BO-01'?'agent-runner':'request')+') · Check the ticket before treating a proposed interface as an assigned export.\n\n':''}${declarations}
 
 Use the [declaration rules](../integration/INTERFACES.md#discovery-and-composition) for selected bindings. A direct consumer needs no global CLI, service or registry.
 
@@ -264,7 +268,7 @@ const reviewList=['# Review one component', '',
   'Start with [Agent Runner](components/BO-01.md#design), [Request](components/BO-15.md#design) or [Message Delivery](components/BO-50.md#design). Use '+code('node docs/v1.mts review BO-01')+' for the short version. Substitute a component or issue number. No install or network is needed.', '',
   'Follow the caller, the proposed boundary and what would reverse the decision. Record the selected operation, owner, acceptable dependency or in-house choice, evidence and revisit condition in its spec. Review only the prerequisite operation actually needed. Leave the other options open.', '',
   'A review grants no implementation or experiment approval. Build an approved change once. The [four-way demo](../benchmark/ABCD.md) stays on hold until separately requested and signed off. Each example in the spec is a possible local check, never a scheduled comparison.', '',
-  '[How to judge the choices](REVIEW-NOTES.md) · [All tickets](README.md#directory) · [Alternative packages and effort](../../2026-12-17-reuse-options/REPORT.md) · [Build order](validation.md)', '',
+  '[How to judge the choices](REVIEW-NOTES.md) · [All tickets](README.md#directory) · [Alternative packages and effort](../../2026-12-17-reuse-options/REPORT.md) · [Build order](launch/ORDER.md) · [Dependency waves](validation.md)', '',
   '## Who supplies the behavior', '',
   ...Object.entries(modes).map(([key,meaning])=>'- **'+key+' · '+options.filter(o=>o.review.mode===key).length+'** · '+meaning+'.'), '',
   'These are defaults for one useful operation after approval. An Aiur-owned rule may be an existing function or a skill. Every delivered component keeps its own small package. A nearby owner marks a boundary to review and adds no prerequisite.', '']
@@ -325,7 +329,7 @@ save('README.md',`# Aiur V1 implementation research
 
 **[Review one decision](REVIEW.md)** or open the current component spec on [the V1 branch](https://github.com/aiur-team/aiur/tree/v1). It defines intent. A live issue bounds the authorized work. Use the [reviewed brief](../../../../V1.md) and try a native capability first. The filed packets are historical. The plan grants no implementation, experiment or dispatch approval.
 
-[Ticket and incident review](integration/README.md) · [Parallel work and recovery](integration/HANDOFFS.md) · [Build sequence](decisions.md) · [Requirements](requirements.md) · [Review rule](LEAN.md) · [Ticket states](STATE.md) · [Storage](STORAGE.md) · [Overlap](OVERLAP.md) · [Licenses](LICENSES.md) · [Validation](validation.md) · [Offline review](review.html)
+[Ticket and incident review](integration/README.md) · [Parallel work and recovery](integration/HANDOFFS.md) · [Build order](launch/ORDER.md) · [Sequencing rationale](decisions.md) · [Requirements](requirements.md) · [Review rule](LEAN.md) · [Ticket states](STATE.md) · [Storage](STORAGE.md) · [Overlap](OVERLAP.md) · [Licenses](LICENSES.md) · [Validation](validation.md) · [Offline review](review.html)
 
 ## Directory
 

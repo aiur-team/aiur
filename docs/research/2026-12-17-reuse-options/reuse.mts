@@ -16,6 +16,9 @@ export const routes = {
 
 type Days = [number, number]
 type Candidate = { name: string, url: string, terms: string, fit: string }
+export type Alternative = {
+  candidate: string, source: string, channel: string, advice: string, risk: string
+}
 const leads = ['Bash','TypeScript','Rust','Skill','Native','Existing'] as const
 export const roles = {
   Primary: 'Bash command',
@@ -51,6 +54,7 @@ export type Option = {
   id: string, route: keyof typeof routes,
   factory: { name: string, url: string, lesson: string },
   tools: [Candidate, Candidate, ...Candidate[]],
+  alternative: Alternative,
   inHouse: string, prototype: string, retain: string, exit: string,
   removal?: { days: Days, plan: string },
   direct: Days, reuse: Days, confidence: 'Low' | 'Medium' | 'High', basis: string
@@ -103,6 +107,17 @@ export function check(row: Option, index: number) {
     link(t.url)
     phrase(t.fit, 24)
     phrase(t.terms)
+  }
+  const a = row.alternative
+  assert(a, id + ' distribution review')
+  link(a.source)
+  for (const [field, min, max] of [
+    ['candidate', 1, 60], ['channel', 2, 80], ['advice', 24, 270], ['risk', 20, 165]
+  ] as const) {
+    const text = a[field]
+    phrase(text, min)
+    assert(text === text.trim() && text.length <= max && !/[`|\[\]{}]|https?:/i.test(text),
+      id + ' distribution review ' + field)
   }
   assert.equal(row.route === 'Bridge', !!row.removal, id + ' removal plan')
   if (row.removal) phrase(row.removal.plan, 24)

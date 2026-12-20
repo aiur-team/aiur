@@ -1,14 +1,16 @@
 # How to start small and stay small
 
-The graph budgets investigation and independent checks. It is **not a release checklist**. A successful native trial can remove several tickets. Keep the receipt and close superseded scope deliberately. Read the ticket first. Consult the component study only for unresolved interface, ownership or failure questions.
+Use the [recommended order](launch/ORDER.md) to select one useful outcome. The graph records prerequisites. A native capability can satisfy several proposed outcomes. Keep the evidence and review any redundant scope with its owner. Read the [effective brief](../../../../V1.md#give-this-to-an-agent) first.
 
 ## The smallest useful run
 
-1. Use a fresh checkout of [`v1`](../../../../V1.md). The branch has separate history, notices and checks. Use [archive/v0-be8676b3](https://github.com/aiur-team/aiur/tree/be8676b3be01919d599e82492bc8e64ec71921fc) for a named comparison. Follow one current component spec, its scoped ticket and the smallest test. No V0 toolchain, source search or compatibility layer.
-2. Follow the [pilot](launch/PILOT.md) under one weekly budget. Freeze a direct comparison and verifier in the Runner fixture. Recover the original attempt before testing role delivery and the packed consumer. Use existing examples from BO-05 and BO-77 without starting their implementations.
-3. Review [both paths](../../2026-12-17-reuse-options/REPORT.md) for the active component. Retain the Aiur package and caller contract. Supply only a [missing prerequisite](requirements.md#when-a-prerequisite-is-missing) through its own package. No dependency choice has been approved.
-4. **First self-hosting point.** After [V1-01-D](tickets/V1-01-D.md) passes independently, consider one authorized supervised fixture for Request. Keep publication under existing authority. Reconcile unknown attempts before retrying. Use direct delegation for future independent tasks if it wins.
-5. Take Request, then Message Delivery, then test the [creator round](launch/PILOT.md#first-product-test). Require [isolation](components/BO-13.md) before unattended work. Gate multi-host writes on [the transfer and lost-reply test](STORAGE.md) and [coordinated scenario](integration/COORDINATION.md#first-acceptance-run). Apply the [original effort ranges](../ROADMAP.md#estimates) only to equivalent scope.
+1. Start from [`v1`](../../../../V1.md). Inspect one relevant [V0 example](launch/V0-REUSE.md). Keep the V0 toolchain and runtime outside the checkout. Use [one role](launch/ROLES.md) with the current worker where possible.
+2. Review [both paths](../../2026-12-17-reuse-options/REPORT.md) for the active component. Build only the approved path. Retain the Aiur package and caller contract. Supply only a [missing prerequisite](requirements.md#when-a-prerequisite-is-missing) through its own authorized package.
+3. Follow the [pilot](launch/PILOT.md) within the shared weekly budget. Reserve an attempt without launching (#9061), check role delivery (#9062), recover the original attempt (#9063), then verify the packed consumer (#9064). The two middle units each need only #9061. Reuse BO-05 and BO-77 examples as fixtures.
+4. **First self-hosting point.** Only after [#9064](components/BO-01.md#v1-01-d) demonstrates independent recovery with a real provider, consider a separately authorized supervised fixture for Request. Reconcile unknown attempts before retrying. Independent tasks can still use direct delegation.
+5. Take Request, then Message Delivery. Keep the [creator exercise](launch/PILOT.md#first-product-test) and [A/B/C/D demo](../benchmark/ABCD.md) dormant. Each experiment needs a specific request and separate owner approval, even when free. Ordinary work ends with its own checks.
+
+Require [isolation](components/BO-13.md) before unattended work. Gate multi-host writes on [the transfer and lost-reply test](STORAGE.md) and [coordinated scenario](integration/COORDINATION.md#first-acceptance-run). Apply the [original effort ranges](../ROADMAP.md#estimates) only to equivalent scope.
 
 ## Keep the surface small
 

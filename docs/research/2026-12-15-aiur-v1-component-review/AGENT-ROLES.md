@@ -172,7 +172,9 @@ These studies ask different questions. None ranks a complete engineering role li
 
 ## First trial and decision rule
 
-Start with architecture, frontend and QA. Choose representative completed changes on fixed revisions. Include a known regression, a component with an existing reusable owner, an approved design with phone and desktop states and a trivial edit. Run the same inputs separately on Claude and Codex. Keep effort, permissions, budget and tests constant. Randomize run order, repeat trials and report sample counts and uncertainty.
+**Historical role study · on hold.** This proposal varies the instructions a worker receives. The [A/B/C/D demo](benchmark/ABCD.md) varies the factory. Neither runs during ordinary work. Use [one relevant role](implementation/launch/ROLES.md) with the existing worker. Prepare a study only on request and wait for separate owner approval before any trial, paid or free.
+
+If approved, start with architecture, frontend and QA. Choose representative completed changes on fixed revisions. Include a known regression, a component with an existing reusable owner, an approved design with phone and desktop states and a trivial edit. Run the same inputs separately on Claude and Codex. Keep effort, permissions, budget and tests constant. Randomize run order, repeat only within the approved scope and report sample counts and uncertainty.
 
 | Arm | What the worker receives | Question |
 |---|---|---|
