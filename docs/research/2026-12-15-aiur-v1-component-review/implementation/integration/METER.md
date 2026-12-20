@@ -10,6 +10,10 @@ node docs/research/2026-12-15-aiur-v1-component-review/implementation/integratio
 
 ## What changes between trials
 
+**20 December supplement.** Compare traces and enforce a separate absolute ceiling. In this synthetic five-minute example, cap attempts at 30, admissions at 30, jobs at 15, Core units at 15 and GraphQL points at 30. Give both traces one identical excess at a time. All five pairs stay equal and must fail acceptance.
+
+These values describe the fixture only. A real owner must supply the [pool, actor, window and protected allowance](FRESHNESS.md#bound-idle-traffic) independently of measured consumption. A missing control or unknown cost cannot establish compliance.
+
 - Use two instances on machine A and one on B. All draw on the same simulated pool. Each instance issues one Core read and schedules one GraphQL sweep per minute. Five virtual minutes yield 30 transport attempts, 30 admissions and 15 scheduled jobs. The assigned costs of 15 Core units and 30 GraphQL points are arbitrary inputs.
 - Compare 0, 1, 3 and 50 viewers. Each viewer contributes five local actions at one-minute intervals, starting with open, then poll, page, detail and reconnect. For each adverse case only the first reconnect injects a change. Even with 50 viewers the detector must catch **one** additional request.
 - Record the passive trace through delayed work, including a timer due at second 315. Keep the explicit owner probes separate. At second 316 require one admitted refresh and one successful transport observation for **each** instance and resource. Missing any control in either trial makes the comparison unverified.

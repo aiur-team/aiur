@@ -5,7 +5,7 @@ import { execFileSync } from 'node:child_process'
 import { graph, root, read, sources, byId, history, inventory, plan, schedule, nativeFirst } from './graph.mts'
 import {groups,loadOptions,describeLanguage,modes,shapes} from '../../../2026-12-17-reuse-options/reuse.mts'
 import {byTicket} from '../integration/model.mts'
-import {current} from '../integration/acceptance.mts'
+import {current,githubCases} from '../integration/acceptance.mts'
 import {note as verificationNote, workflowNote, handoffNote} from '../integration/methods.mts'
 import {capacityChecks,impactNotes} from '../launch/examples.mts'
 import {providerNotes,khalaSections} from '../launch/provider-owners.mts'
@@ -141,7 +141,7 @@ ${r.tracker?issue(r.tracker)+' · '+code('node docs/v1.mts '+r.tracker)+' · ':'
 
 ${outcome}
 
-**Check** ${code(accept)}${boundary.change?'\n\n**Boundary check** · '+boundary.check:''}${capacityChecks[r.id]?'\n\n[Capacity check](../integration/HOST-CAPACITY.md#ticket-checks) · '+capacityChecks[r.id]:''}
+**Check** ${code(accept)}${boundary.change?'\n\n**Boundary check** · '+boundary.check:''}${capacityChecks[r.id]?'\n\n[Capacity check](../integration/HOST-CAPACITY.md#ticket-checks) · '+capacityChecks[r.id]:''}${githubCases[r.id]?'\n\n[GitHub freshness](../integration/FRESHNESS.md) · '+githubCases[r.id]:''}
 
 ${verification?'**[Verification choice](../integration/ASSURANCE.md)** · '+verification+'\n\n':''}${workflow?'**[Loops and graphs](../integration/LOOPS.md)** · '+workflow+'\n\n':''}${handoff?'**[Handoff](../integration/HANDOFFS.md)** · '+handoff+'\n\n':''}${r.depends_on.length?'Needs '+r.depends_on.map(k=>'['+k+']('+byId(order,k).component+'.md#'+k.toLowerCase()+')').join(' · '):'Independent first example.'}`
   })
