@@ -54,6 +54,7 @@ test('find a parallel handoff from the game example and its ticket', async ({ pa
   await expect(page.locator('#workflowTitle')).toBeInViewport()
   const audio = page.locator('#parallel-work')
   await expect(audio).toContainText('park the wiring step')
+  await expect(audio).toContainText('another machine')
   await expect(audio.getByRole('link')).toHaveAttribute('href', '/docs/v1/verification#when-parallel-work-meets')
   for (const query of ['#9061', 'V1-01-A']) {
     await page.locator('#libraryQuery').fill(query)
@@ -117,6 +118,26 @@ test('every project links to the matching factory journey and keeps its handoffs
     await expect(page.locator('[data-station="9"]')).toHaveAttribute('aria-current', 'step')
     await expect(page.locator('#play')).toHaveAccessibleName('Replay story')
   }
+})
+
+test('the list shows the full proposed action for each skill', async ({page}) => {
+  await page.setViewportSize({width: 360, height: 800})
+  await page.goto('/?category=all#components')
+  await page.getByRole('button', {name: 'List view'}).click()
+  const capacity = page.locator('.unit').filter({has: page.locator('[data-entry="host-capacity"]')})
+  await expect(capacity.locator('.unitFoot code')).toBeVisible()
+  await expect(capacity.locator('.unitFoot code')).toHaveText('/aiur-run capacity')
+  const rows = await page.locator('#results .unit').evaluateAll(rows => rows.map(row => ({
+    id: row.querySelector('[data-entry]')?.getAttribute('data-entry'),
+    skill: row.querySelector('.unitFoot code')?.textContent
+  })))
+  const data = await (await page.request.get('/directory.json')).json()
+  expect(rows).toHaveLength(data.components.length)
+  for (const c of data.components) {
+    const expected = c.trial?.action ? c.skill.split(' ')[0] + ' ' + c.trial.action : c.skill
+    expect(rows.find(r => r.id === c.id)?.skill, c.id).toBe(expected)
+  }
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360)
 })
 
 test('determinism is a secondary category filter with shareable state', async ({ page }) => {

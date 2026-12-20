@@ -328,6 +328,8 @@ test('guides join the reviewed plan to illustrated examples', () => {
     const html = file('components/' + s.slug + '.html')
     expect(html.includes('class="profile-value"'), s.id).toBe(true)
     expect(html.includes('href="/#component/' + s.slug + '"'), s.id).toBe(true)
+    expect(html.includes('node docs/v1.mts reuse ' + s.id), s.id).toBe(true)
+    expect(html.includes('audited V0 checkout'), s.id).toBe(true)
     expect(html.includes('/blob/v1/docs/research/2026-12-15-aiur-v1-component-review/implementation/components/' + s.id + '.md'), s.id).toBe(true)
     expect(html.includes('class="interface-art"'), s.id).toBe(illustrated.has(Number(s.id.slice(3))))
     expect(html.match(/class="lifeline"/g), s.id).toHaveLength(3)
@@ -338,6 +340,23 @@ test('guides join the reviewed plan to illustrated examples', () => {
     expect(html.includes('Determinism · ' + profile.level + '/5 · ' + s.balance), s.id).toBe(true)
     for (const p of profile.peers) expect(html.includes(p.url), p.url).toBe(true)
   }
+})
+
+test('the handoff separates archived views from proposed ticket decisions', async ({page}) => {
+  await page.setViewportSize({width: 360, height: 800})
+  await page.goto('v1/roadmap#reuse-without-rebuilding')
+  const main = page.locator('main')
+  await main.getByRole('link', { name: 'dashboard', exact: true }).click()
+  await expect(page).toHaveURL(/components\/dashboard#reuse-options$/)
+  await expect(main).toContainText('node docs/v1.mts reuse BO-48')
+  await expect(main.getByRole('link', {name: 'Dashboard reuse map'})).toHaveAttribute('href', /\/blob\/v1\/.*V0-REUSE.md#dashboard$/)
+  await page.goto('components/group-tickets')
+  await expect(main).toContainText('each pause and blocker')
+  const contract = await main.locator('.profile-contract').textContent()
+  for (const field of ['pauses:Cause[]', 'blockers:Cause[]', 'eligible:boolean|null']) expect(contract).toContain(field)
+  await page.goto('components/ticket-details')
+  await expect(main.locator('.interface-art')).toContainText('required design Request')
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360)
 })
 
 test('sequence messages connect their participants at both screen sizes', async ({ page }) => {

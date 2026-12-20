@@ -48,6 +48,32 @@ Use the existing ticket ownership record as the first candidate for a small, con
 - Per-ticket conditional writes cannot exclude two tickets promising the same manifest. [The offline experiment](REPLAY.md) reproduces this failure. Reserve the whole set of overlapping writes under one repository authority or prove disjoint work before admission. Fail a contested set as a unit. Permit independent preparation with isolated outputs. A shared manifest edit needs one designated writer. Measure false conflicts before adopting finer locks.
 - During a strict pause, one child can stop while another is partitioned. [V1-37-C](reviews/27-39.md#v1-37-c) retains uncertain occupancy. Unaffected work with proven free resources continues. A receipt for the control is distinct from acknowledgment by each child.
 
+### Reading the operation sketches
+
+These names describe evidence in a particular call. They require no common service or new database. Pass only the facts for the selected case. If the caller can already supply the data, keep the decision local and pure.
+
+| Name | Minimum meaning for the example |
+| --- | --- |
+| `TicketEvidence` | Snapshot with scoped native state and incarnation, labels, holds, prerequisite results, required Requests, claim and confirmed starts. For review or closure include open PRs, checks, remaining work and generation-bound final proof. Carry the reader's source revisions. Evaluate time only at the supplied `atMs`. |
+| `Cause` | Stable identity, source revision, affected scope and release condition. For a timed hold include its authorized expiry. Order by scope and stable ID. Multiple causes can apply to one step. Withhold private details outside the reader's grant. |
+| `Coverage` | For each required source distinguish complete, partial, stale and unavailable. Empty data from a failed or incomplete read never clears a restriction. Unknown lifecycle or delivery is represented by null. A dated prior observation can be shown separately. |
+| `TicketDecision` and `StepEligibility` | BO-09 returns a phase, delivered result, separate pause and blocker lists, coverage, eligibility and at most one action. A step needs only the relevant causes, coverage and eligibility. A known prohibiting cause gives false. If a required fact is missing and no prohibition is known, use null. Neither result admits a start. Recheck current authority before any effect. |
+| `ChildObservation` | Work identity, claim generation, child and attempt IDs, host boot, last observation and stop acknowledgment. Use unknown for missing data. A mirror never counts as another child. Group by work and generation without dropping authorized siblings. |
+
+### A decision on a second machine
+
+Use one Active ticket with a strict pause on the wiring step, a manual external block, a missing hit event and a required design Request. Give both readers the same authorized snapshot. The audio fixture belongs to an independently permitted step.
+
+| New observation | Expected decision for wiring |
+| --- | --- |
+| Cold reader on machine B, no local agent | Active, one pause and three blockers. Return no action. B can still identify the separate fixture work. |
+| Release the pause and accept the same Command twice | Active, no pause, manual block and missing event still visible. No launch. |
+| Clear the manual block. The event listing loses page two | Keep the known unmet result visible and flag partial coverage. Withhold wiring. |
+| Recover a complete listing, see a draft PR | Still blocked. The agreed ready revision has not been observed. |
+| Verify the current ready revision and all other grants | Reuse the saved clip. Competing resumes can admit only the same scoped child once. Recheck the landing result before declaring delivery. |
+
+The explicit pause in this example covers only wiring. A ticket-wide pause also stops the fixture. The same test with a non-blocking Request omits that cause entirely. Run this case against local fixtures first. A passing model cannot establish live cross-machine recovery.
+
 ### Required revisions to the earlier sketches
 
 1. **BO-07 and BO-17** supply scoped, versioned evidence with independent completeness for labels, dependencies and tracker incarnation. Fetch once per eligible refresh through BO-02. Replaying an old notification cannot erase a newer fact. Treat a tracker-provided Active as a candidate until the shared launch fact is confirmed.

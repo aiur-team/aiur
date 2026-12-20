@@ -38,7 +38,7 @@ export const examples = {
   ],
   'message-delivery': [
     'Choose when to interrupt an agent and confirm delivery.',
-    ['paper-airplane','Direct mention'], ['bell-alert','Notify agent'], ['check','Delivered']
+    ['paper-airplane','Direct mention'], ['bell-alert','Queue notice'], ['inbox-stack','Receipt pending']
   ],
   'attention-inbox': [
     'Collect questions and alerts that still need a response.',
@@ -54,11 +54,11 @@ export const examples = {
   ],
   'group-intake': [
     'Find related work before opening another ticket.',
-    ['chat-bubble-bottom-center-text','Add autosave'], ['magnifying-glass','Find match'], ['ticket','Expand ticket 42']
+    ['chat-bubble-bottom-center-text','Add autosave'], ['magnifying-glass','Find match'], ['ticket','Suggest extending #42']
   ],
   'group-queue': [
     'Set work priorities and share worker slots across projects.',
-    ['queue-list','Fix in fifth'], ['arrow-up-tray','Move to front'], ['play','Fix starts next']
+    ['queue-list','Fix in fifth'], ['arrow-up-tray','Move to front'], ['check','Priority saved']
   ],
   'group-tickets': [
     'Use recorded progress to resume a ticket safely.',
@@ -190,7 +190,7 @@ export const examples = {
   ],
   'group-telemetry': [
     'Combine live and imported observations into one run history.',
-    ['calendar-days','Missing end time'], ['merge-branches','Read merge event'], ['chart-bar','Timeline complete']
+    ['calendar-days','Open timeline'], ['merge-branches','Read merge event'], ['chart-bar','Merge recorded']
   ],
   'run-snapshots': [
     'Reconstruct a run’s current status from its event history.',
@@ -202,7 +202,7 @@ export const examples = {
   ],
   'project-runtime': [
     'Run independent projects on one machine within shared limits.',
-    ['server-stack','Four slots'], ['folder-plus','Add project'], ['user-group','Two slots each']
+    ['server-stack','Two projects'], ['folder-plus','Reload one'], ['user-group','Other keeps running']
   ],
   'executor-fallback': [
     'Coordinate several agents through one optional command center.',

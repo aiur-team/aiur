@@ -92,7 +92,7 @@
     "value": "Shift machine time toward an urgent release without accidentally taking another project’s weekly provider allowance.",
     "detail": "Move Open Game Maker ahead of Aiur for machine time and leave the weekly account split unchanged. Preview the effect, then check which machines confirmed the accepted revision. An offline edit stays pending until the shared queue accepts it.",
     "why": "An agent can explain the cost of moving a project forward. Code must validate both allocations and apply an authorized edit against the exact revision reviewed, so concurrent changes cannot silently overwrite each other.",
-    "dashboard": "Present queue order, holds, machine weights and weekly shares together. Show which machines are current and which still have a pending change.",
+    "dashboard": "Show queue order, holds, each initiative’s share of machine time and its separate weekly allowance. Show which machines have applied the change.",
     "data": "Owns the requested order, holds and allocation weights in a versioned queue. Build Order owns dependencies and the Scheduler decides actual placement.",
     "metric": "Measure seconds from queue revision acceptance to confirmation by each machine. Count pending and stale peers separately.",
     "actors": ["Project lead", "Build Queue", "Shared order"],

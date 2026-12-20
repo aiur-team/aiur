@@ -9,6 +9,8 @@ This repository records operator decisions for every machine, Executor and worke
 
 ## 2026-12-20
 
+**Preserve useful V0 work.** Include a source lookup in every V1 brief. [Map the shipped dashboard](2026-12-15-aiur-v1-component-review/implementation/launch/V0-REUSE.md#dashboard) to reusable packages, differences in behavior and focused checks. Use the archive for specific evidence. Keep the old test suite outside V1 and scope manual site checks to changed content.
+
 **Start V1 on a clean branch.** The [`v1` branch](https://github.com/aiur-team/aiur/tree/v1) owns the component specs, future root `components/` paths and independent checks. V0 regressions must not stall that work. Preserve [archive/v0-be8676b3](https://github.com/aiur-team/aiur/tree/be8676b3be01919d599e82492bc8e64ec71921fc) for evidence. Keep V0 and site publication on `main`. This supersedes the folder proposal in #9353. No V1 runtime work is active.
 
 **Keep one current V1 handoff.** Link the 285 parked issues to the current approved component plans. Carry relevant changes into the [formal specs](2026-12-15-aiur-v1-component-review/implementation/README.md), public V1 docs and homepage through reviewed PRs. Keep proposals distinct from installed features.

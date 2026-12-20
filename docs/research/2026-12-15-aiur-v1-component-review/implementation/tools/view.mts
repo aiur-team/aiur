@@ -48,7 +48,7 @@ export function renderView(graph: Graph) {
     const prereqs = t.depends_on.map(jump).join('')
     return `<li id="${escapeText(t.id)}" tabindex="-1" data-lane="${escapeText(t.lane)}" data-wave="${t.phase}" data-feature="${escapeText(feature(t))}" data-critical="${critical}">
       <div class="key"><a href="#${encodeURIComponent(t.id)}">${escapeText(t.id)}</a><span>Wave ${t.phase}</span><span class="status">Parked</span></div>
-      <div class="work"><h3><a href="tickets/${encodeURIComponent(t.id)}.md">${escapeText(t.title)}</a></h3>
+      <div class="work"><h3><a href="components/${encodeURIComponent(t.component)}.md#${encodeURIComponent(t.id.toLowerCase())}">${escapeText(t.title)}</a></h3>
         <div class="meta"><a href="components/${encodeURIComponent(t.component)}.md">${escapeText(t.component)}</a>
           <span>${escapeText(t.lane)}</span><span>${escapeText(feature(t))}</span><span>Complexity ${t.complexity}</span>
           ${critical ? '<strong>Critical path</strong>' : ''}${issue}</div>

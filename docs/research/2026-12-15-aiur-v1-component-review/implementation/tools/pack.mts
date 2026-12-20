@@ -108,7 +108,8 @@ Refresh owner and callers on pickup. Use a fixture for unavailable peers. Stop o
     const words=ticket.split(/\s+/).length
     maxWords=Math.max(maxWords,words)
     assert(words<=350 && ticket.length<=3000 && !ticket.includes('undefined'),r.id)
-    save('tickets/'+r.id+'.md',ticket)
+    // A regenerated specification may never silently rewrite the original filing.
+    assert.equal(readFileSync(join(root,'tickets',r.id+'.md'),'utf8').trimEnd(),ticket.trimEnd(),r.id+' filing changed. Use a reviewed amendment.')
     const verification=verificationNote(r.id)
     const workflow=workflowNote(r.id)
     const handoff=handoffNote(r.id)
@@ -122,7 +123,7 @@ ${design}
 
 **Check** ${test}${capacityChecks[r.id]?'\n\n[Capacity check](../integration/HOST-CAPACITY.md#ticket-checks) · '+capacityChecks[r.id]:''}
 
-${verification?'**[Verification choice](../integration/ASSURANCE.md)** · '+verification+'\n\n':''}${workflow?'**[Loops and graphs](../integration/LOOPS.md)** · '+workflow+'\n\n':''}${handoff?'**[Handoff](../integration/HANDOFFS.md)** · '+handoff+'\n\n':''}${r.depends_on.length?'Needs '+r.depends_on.map(k=>link(k,'../tickets/')).join(' · '):'Independent first example.'}`
+${verification?'**[Verification choice](../integration/ASSURANCE.md)** · '+verification+'\n\n':''}${workflow?'**[Loops and graphs](../integration/LOOPS.md)** · '+workflow+'\n\n':''}${handoff?'**[Handoff](../integration/HANDOFFS.md)** · '+handoff+'\n\n':''}${r.depends_on.length?'Needs '+r.depends_on.map(k=>'['+k+']('+byId(order,k).component+'.md#'+k.toLowerCase()+')').join(' · '):'Independent first example.'}`
   })
   const ownership=upstreams.length ? upstreams.map(dep=>`- ${link(dep.id)} · ${code(dep.contract)}`).join('\n') : 'No prerequisite component. Keep the first example local.'
   const integrations=id==='BO-77' ? 'The final report collects consumer proofs from '+upstreams.map(u=>link(u.id)).join(', ')+'. Narrow pilots take only their declared cases.' : ownership
@@ -156,19 +157,21 @@ ${s.choice}${id==='BO-15'?' See [when to ask, what waits and how to tune prefere
 
 ${providerNotes[id] ? '**Provider boundary** · '+providerNotes[id]+' [Routes and evidence](../launch/PROVIDERS.md) · [Claude App Server](../launch/AIUR-CLAUDE.md)\n\n' : ''}${khalaSections[id] ? '[Khala consumer check](../integration/KHALA.md#'+khalaSections[id]+') · [Upgrade sequence](../integration/KHALA.md#upgrade-sequence)\n\n' : ''}## Existing work
 
+**[V0 reuse guide](../launch/V0-REUSE.md${['BO-15','BO-47','BO-48','BO-58','BO-59','BO-60'].includes(id)?'#dashboard':''})** · ${code('node docs/v1.mts reuse '+id)}. Inspect a relevant example before rebuilding. The source commands and migration notes below describe the [audited V0 checkout](${anchor}/tree/${auditRev}). Keep V0 outside the V1 worktree.
+
 | Integrated implementation | Standalone readiness | Earlier recommendation | Remaining / full | Confidence |
 | --- | --- | --- | --- | --- |
 | ${a.current} | ${a.ready} | ${a.approach} | ${a.effort} / ${a.full} | ${a.confidence} |
 
 ${a.works}
 
-**Try today.** ${a.usage}
+**Existing example.** ${a.usage}
 
 **Gap.** ${a.gap}
 
 **Reuse.** ${a.reuse} ${nativeFirst(context)} ${oldOwners[id]?.map(issue).join(' · ')??''}
 
-**Transition.** ${s.migration}
+**Earlier transition idea.** ${s.migration}
 
 **Audit limits.** ${a.verification}
 
@@ -188,7 +191,7 @@ Proposed operation sketch. Keep only the fields needed by the selected case. Tre
 ${s.contract}
 \`\`\`
 
-${impactNotes[id]?'**[Ticket impact proposal](../integration/IMPACT.md#one-stateless-calculation)** · '+impactNotes[id]+'\n\n':''}**Inputs for the complete consumer proof** · The dependency links describe evidence required for this plan. They do not require installing every peer. Earlier units use reviewed fixtures.
+${['BO-01','BO-07','BO-08','BO-09','BO-16','BO-17','BO-19','BO-32','BO-37','BO-39'].includes(id)?'[Evidence fields and second-machine example](../integration/COORDINATION.md#reading-the-operation-sketches) · Supply only the relevant facts. A preview never grants permission to launch.\n\n':''}${impactNotes[id]?'**[Ticket impact proposal](../integration/IMPACT.md#one-stateless-calculation)** · '+impactNotes[id]+'\n\n':''}**Inputs for the complete consumer proof** · The dependency links describe evidence required for this plan. They do not require installing every peer. Earlier units use reviewed fixtures.
 
 ${integrations}
 
@@ -291,7 +294,7 @@ The [V1 handoff](integration/issue-links.json) binds each issue to the matching 
 
 Run ${code('node tools/receipt.mts')} to check the original filing, [acceptance supplement](integration/README.md) and current handoff locally. Add ${code('--live')} for a read-only comparison of GitHub titles, bodies, labels, assignments, state and blocker sets. Investigate drift. A legitimate operator edit can postdate the snapshot. Never overwrite it.
 
-[The paired checkout trial](CHECKOUT-TRIAL.md) shows how to evaluate a proposed optimization. The review has a [browser test](tools/test-view.mjs) using the existing website Playwright installation. Run ${code('node tools/test-view.mjs ../../../..')} from this directory with Chromium installed.
+[The paired checkout trial](CHECKOUT-TRIAL.md) shows how to evaluate a proposed optimization. The optional [browser test](tools/test-view.mjs) belongs in the separate publication checkout on ${code('main')}. Run ${code('node tools/test-view.mjs ../../../..')} from this directory there with website Playwright and Chromium installed.
 
 ## Reproduce the pack
 

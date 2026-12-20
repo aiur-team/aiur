@@ -34,7 +34,8 @@ git restore --source=origin/v1 -- V1.md docs/v1.mts docs/spec/volunteer-agents.m
   "$R" ":(exclude)$R/library" docs/research/2026-12-17-reuse-options \
   docs/research/2026-12-17-volunteer-agents
 git restore --source=origin/v1 -- "$R/library/src/catalog.json" \
-  "$R/library/src/policies.json" "$R/library/src/home/trials.js"
+  "$R/library/src/policies.json" "$R/library/src/home/trials.js" \
+  "$R/library/src/home/factories.js" "$R/library/src/factory-trial.js"
 node website/scripts/check-v1-source.mjs --pin
 node website/scripts/check-homepage.mjs --write
 git status --short

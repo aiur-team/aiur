@@ -11,7 +11,7 @@ The four JSON files are one versioned set of findings. Join them by stable BO ID
 | [BO-40 to BO-59](40-59.json) | [Interfaces, distribution and dashboard](verification-40-59.md) |
 | [BO-60 to BO-78](60-78.json) | [Consumer, device and extension checks](verification-60-78.md) |
 
-Run the [validator and projection](https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/website/docs-app/scripts/audit.ts) from the repository root with Node 24.
+Use the [matrix](REPORT.md) directly on V1. Run the [validator and projection](https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/website/docs-app/scripts/audit.ts) only from the separate website checkout on `main` with Node 24.
 
 ```sh
 node --input-type=module -e 'import {assemble} from "./website/docs-app/scripts/audit.ts"; console.log(assemble(".").directory.totals)'

@@ -58,11 +58,10 @@ Keep the [OGM trial on hold](https://github.com/aiur-team/aiur/blob/9fa063c5cc48
 
 The [original worksheet](https://github.com/aiur-team/aiur/blob/9fa063c5cc48dc1dc0333765b6e70c56e5f7e7fd/docs/research/2026-12-15-aiur-v1-component-review/trial.json) stays blank. The offline kit extends a private copy with a fixed order, starter hashes and extra measurements.
 
-Run from the repository root in an evaluator checkout. Use Node 24.22.3, TypeScript 5.9.3 and Rust 1.97.1 for this version. Both tasks use only their standard libraries. Freeze the toolchain image digest.
+Use Node 24 from the `v1` root to check or prepare the worksheet offline. The planner reads the same [comparison pins](library/src/home/factories.js) and [scoring functions](library/src/factory-trial.js) as the research viewer. No site build or V0 checkout is needed. For an authorized trial, freeze the evaluator image with Node 24.22.3, TypeScript 5.9.3 and Rust 1.97.1. Both tasks use only their standard libraries.
 
 ```sh
 R=docs/research/2026-12-15-aiur-v1-component-review
-node "$R/library/preview.mjs" --check
 node "$R/benchmark/pilot.test.mts"
 study=$(mktemp -d)
 node "$R/benchmark/pilot.mts" plan pilot-01 > "$study/ordinary.json"

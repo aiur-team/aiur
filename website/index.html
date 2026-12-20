@@ -207,7 +207,7 @@
     <div class="workflowProof" id="parallel-work">
      <div><h3>Can we add impact audio before combat is ready?</h3>
       <p>Check active tickets, owners and pull requests first. Animation sets the swing timing. Combat already plans to emit a confirmed hit. Audio can use that event.</p>
-      <p>Test the clip with fixtures for hits and misses. Save it, park the wiring step and release the worker. When the combat pull request opens, recheck the event on its latest revision before resuming just the wiring.</p>
+      <p>Test the clip, park the wiring step and release the worker. Even if a notification gets lost, another machine can check the ready pull request. Verify the current event and permission before resuming just the wiring.</p>
       <p>After merge, play the combined build. Each hit should sound once. A miss should stay silent.</p>
      </div>
      <a href="/docs/v1/verification#when-parallel-work-meets" class="textButton">Follow the handoff <span aria-hidden="true">→</span></a>

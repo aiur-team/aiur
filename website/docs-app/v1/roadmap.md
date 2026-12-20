@@ -12,6 +12,7 @@ cd aiur-v1
 node docs/v1.mts pilot
 node docs/v1.mts BO-01
 node docs/v1.mts 9061
+node docs/v1.mts reuse 9061
 node docs/v1.mts handoffs
 node --test checks/*.test.mjs
 ```
@@ -23,6 +24,21 @@ Start with [one reservation](/components/group-runner#ticket-examples). Keep the
 Choose [one provider route](/v1/providers) per caller. The [Claude App Server](/v1/aiur-claude) is an existing standalone companion. Its proposed move into the monorepo and the [Neon follow-up](https://github.com/aiur-team/aiur/issues/9354) are outside the original 285 tickets. Neither blocks the first reservation.
 
 The plan does not assign work. The first supervised handoff still needs a provider that can prove what happened to the original worker after the caller disappeared.
+
+## Reuse without rebuilding
+
+In the V1 checkout run `node docs/v1.mts reuse BO-48`. Replace BO-48 with a component ID, plan ID or GitHub issue number. The reader shows what works, what is missing and how to open a source file at the [V0 checkpoint](https://github.com/aiur-team/aiur/tree/archive/v0-be8676b3). Fetching a file or opening a separate reference checkout is optional.
+
+For the [dashboard](/components/dashboard#reuse-options), use the [source map](https://github.com/aiur-team/aiur/blob/v1/docs/research/2026-12-15-aiur-v1-component-review/implementation/launch/V0-REUSE.md#dashboard) to compare the shipped interactions with the reusable packages.
+
+| What to preserve | Where to start | A change that would break it |
+| --- | --- | --- |
+| Build opens on Timeline | [Build Activity](/components/build-activity-board#reuse-options) | Taking the embedded default opens List and enables different Kanban columns. |
+| A dialog belongs to its selected repository | [Ticket Details](/components/ticket-details#reuse-options) | A late answer for ticket 42 in another repository replaces the current selection. |
+| Viewing a page costs no GitHub calls | [GitHub Access](/components/github-access#reuse-options) | Mounting a view starts polling instead of showing the saved result and its age. |
+| Retrying a message preserves the draft | [Conversation](/components/conversation-widget#reuse-options) | An uncertain send clears a draft somebody just retyped. |
+
+Test the affected behavior with the smallest relevant fixture. Inspect the archived example when useful. V1 needs no V0 test suite.
 
 ## Audit totals
 

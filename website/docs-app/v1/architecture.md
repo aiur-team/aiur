@@ -1,6 +1,6 @@
 # V1 architecture
 
-**Proposal** · Choose the smallest operation that produces a result someone can check. A developer asking an agent to reproduce a failure should be able to stop there. A tracker, dashboard, second machine and supervising [Executor](/concepts/executor) are each optional.
+**Proposal** · Choose the smallest operation that produces a result someone can check. A developer asking an agent to reproduce a failure should be able to stop there. A tracker, dashboard, second machine and supervising [Executor](/components/executor-fallback) are each optional.
 
 Use the [quick start](/guide/quick-start) for today's product. The [implementation matrix](/components/matrix) lists the evidence behind each proposed change.
 
@@ -10,14 +10,14 @@ Read the [volunteer agent proposal](#volunteer-agents) for public contributions 
 
 ## Try a current operation
 
-A checkout of Aiur contains a GitHub reader that works outside the daemon. With GitHub CLI already authenticated, run this from the checkout and substitute a public repository and issue number.
+The [V0 checkout](https://github.com/aiur-team/aiur/tree/archive/v0-be8676b3) contains a GitHub reader that works outside the daemon. With GitHub CLI already authenticated, run this from that checkout and substitute a public repository and issue number.
 
 ```sh
 make -C packages/gh-access install PREFIX="$HOME/.local"
 "$HOME/.local/bin/gh-access" api repos/aiur-team/aiur/issues/9059 --jq .title
 ```
 
-Use the [offline tests and credential instructions](/apis/gh-access) if you lack access. For a running Aiur instance, [`aiur status --json`](/reference/cli-operations) shows current state. Neither example requires V1.
+Use the [offline tests and credential instructions](/apis/gh-access) if you lack access. For a running Aiur instance, [`aiur status`](/reference/cli-operations) shows current state. Neither example requires V1.
 
 ## One run
 
@@ -113,6 +113,10 @@ Show the examples and compare delays with correction time. A pattern can inform 
 ## One ticket on two machines
 
 Open, Active and Done describe progress. **Paused** and **Blocked** describe conditions that can coexist. A ticket can be Active, paused by its owner and blocked on a required design decision. Resuming removes only that pause. It leaves the pending Request in place.
+
+[Ticket Handling](/components/group-tickets#interfaces) returns one permitted action or none, with every pause and blocker for the affected step. A second machine can read the same evidence. An incomplete page of dependencies cannot clear a known stop.
+
+See the [worked example](https://github.com/aiur-team/aiur/blob/v1/docs/research/2026-12-15-aiur-v1-component-review/implementation/integration/COORDINATION.md#a-decision-on-a-second-machine).
 
 In the proposed GitHub mapping, `aiur:paused` and `aiur:blocked` are manual stops. Native dependencies, required Requests and versioned holds retain separate causes. Only the hold’s own current version may expire. Repeating an old request to remove a label can erase a newer stop at the same name.
 
@@ -225,9 +229,9 @@ A proposed skill name does not establish that the skill is installed.
 
 | Where judgment belongs | Example |
 | --- | --- |
-| Skill only | A research spike weighs conflicting evidence. |
-| Skill-led | A coordinator uses small helpers to prepare parallel work. |
-| Shared | An agent suggests overlapping tasks. Code checks identity and authority. |
+| Skill only | MCP Builder guides an agent through exposing one existing read. |
+| Skill-led | Research Spike uses a helper to collect source lines, then weighs conflicting evidence. |
+| Shared | An agent proposes prerequisites. Build Order checks for cycles. |
 | Code-led | A tool records a response. An agent explains a rejected revision. |
 | Code | A runner enforces cancellation and records exit. |
 
@@ -239,7 +243,7 @@ The [skill ecosystem study](https://github.com/aiur-team/aiur/blob/2d59276cd2d96
 
 Components can share a skill, a subskill or a short reference. Ask what would fail if the component that supplied it were unavailable. If only advice disappears, keep the operation independent.
 
-In the [V1 skill hierarchy](https://github.com/aiur-team/aiur/blob/f1fa5daaa8493ca2b5e5dc1344c48a6aa0e1a023/docs/research/2026-12-15-aiur-v1-component-review/implementation/integration/SKILLS.md#aiur), pick one action or go straight to it by name. Follow another guide only for an open question. Stop when the request is answered.
+In the [V1 skill hierarchy](https://github.com/aiur-team/aiur/blob/v1/docs/research/2026-12-15-aiur-v1-component-review/implementation/integration/SKILLS.md#aiur), pick one action or go straight to it by name. Follow another guide only for an open question. Stop when the request is answered.
 
 Keep one source for each rule and load it once for the active step.
 

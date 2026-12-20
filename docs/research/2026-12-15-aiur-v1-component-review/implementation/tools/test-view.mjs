@@ -38,7 +38,12 @@ try {
       for (const href of links){
         if(href.startsWith('#')) assert(ids.includes(href.slice(1)),href)
         else if(href.startsWith('https://')) assert(mapped.some(t=>href==='https://github.com/aiur-team/aiur/issues/'+t.tracker),href)
-        else assert(existsSync(join(dir,href)),href)
+        else {
+          const [file,section]=href.split('#')
+          const path=join(dir,file)
+          assert(existsSync(path),href)
+          if(section)assert(readFileSync(path,'utf8').includes('\n### '+section.toUpperCase()+'\n'),href)
+        }
       }
       const rows=await page.locator('li').evaluateAll(els=>els.map(el=>({
         id:el.id,lane:el.dataset.lane,phase:Number(el.dataset.wave),label:el.dataset.feature,
@@ -55,7 +60,7 @@ try {
       for(const row of rows){
         const t=byId.get(row.id)
         assert.deepEqual(row,{id:t.id,lane:t.lane,phase:t.phase,label:product_features.find(f=>f.ticket_ids.includes(t.id)).label,
-          status:'Parked',critical:critical_path.includes(t.id),title:t.title,doc:'tickets/'+t.id+'.md',
+          status:'Parked',critical:critical_path.includes(t.id),title:t.title,doc:'components/'+t.component+'.md#'+t.id.toLowerCase(),
           component:'components/'+t.component+'.md',gates:t.gates,paths:t.owner_paths,prereqs:t.depends_on,
           issue:t.tracker===null?null:'https://github.com/aiur-team/aiur/issues/'+t.tracker})
       }
@@ -104,8 +109,8 @@ try {
   const plain=await browser.newPage({javaScriptEnabled:false})
   await plain.setContent(html)
   assert.equal(await plain.locator('li:visible').count(),count)
-  assert.equal(await plain.locator('a[href^="tickets/"]').count(),count)
-  assert.equal(await plain.locator('a[href^="components/"]').count(),count)
+  assert.equal(await plain.locator('h3 a[href^="components/"][href*="#v1-"]').count(),count)
+  assert.equal(await plain.locator('.meta a[href^="components/"]').count(),count)
   assert(!(await plain.locator('form').isVisible()))
   console.log('pass static document without JavaScript')
 } finally {

@@ -154,7 +154,7 @@ Keep the original failure visible. Match each required result to the same revisi
 
 [Main Branch Health](/components/main-branch-health) · [CI Diagnosis](/components/ci-diagnosis) · [PR Evidence Check](/components/pr-evidence-check) · [Merge Queue](/components/merge-queue)
 
-[handoffs]: https://github.com/aiur-team/aiur/blob/c52fce95fb5f6f71b8c13c90aa99d30652a1b12a/docs/research/2026-12-15-aiur-v1-component-review/implementation/integration/HANDOFFS.md#test-the-race
+[handoffs]: https://github.com/aiur-team/aiur/blob/v1/docs/research/2026-12-15-aiur-v1-component-review/implementation/integration/HANDOFFS.md#test-the-race
 
 [portable]: https://github.com/aiur-team/aiur/blob/869f7bfecb8657973780d8b6b97e264b9fc69625/docs/research/2026-12-17-reuse-options/probes/PORTABLE.md
 
@@ -164,7 +164,7 @@ Keep the original failure visible. Match each required result to the same revisi
 
 [tools]: https://github.com/aiur-team/aiur/blob/ed717819c0f190ad1869022f3a149b414c262eb3/docs/research/2026-12-17-reuse-options/WORKFLOW-TOOLS.md
 
-[design]: https://github.com/aiur-team/aiur/blob/ed717819c0f190ad1869022f3a149b414c262eb3/docs/research/2026-12-15-aiur-v1-component-review/implementation/integration/LOOPS.md
+[design]: https://github.com/aiur-team/aiur/blob/v1/docs/research/2026-12-15-aiur-v1-component-review/implementation/integration/LOOPS.md
 
 [studies]: https://github.com/aiur-team/aiur/blob/ed717819c0f190ad1869022f3a149b414c262eb3/docs/research/2026-12-17-reuse-options/LOOP-SOURCES.md
 

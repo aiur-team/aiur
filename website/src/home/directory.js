@@ -44,7 +44,7 @@ export function directory({data,esc,menu,copy,glyph,trial}){
       <span class="unitSummary">${esc(examples[c.id][0])}</span>
       ${settingView(c.settings,esc)}
     </button>
-    <div class="unitFoot"><code>${esc(c.skill.split(' ')[0])}</code><button class="copyUnit" data-copy="${c.id}" aria-label="Copy agent prompt for ${esc(c.name)}" title="Copy agent prompt">${glyph('clipboard',16)}Copy prompt</button></div>
+    <div class="unitFoot"><code>${esc(invocation(c))}</code><button class="copyUnit" data-copy="${c.id}" aria-label="Copy agent prompt for ${esc(c.name)}" title="Copy agent prompt">${glyph('clipboard',16)}Copy prompt</button></div>
    </article>`;
  }
  function groupedCards(q){
