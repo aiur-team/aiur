@@ -2,6 +2,7 @@ import { test, expect } from '@playwright/test'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { assemble } from '../scripts/audit'
+import { route } from '../../src/home/stations.js'
 import { harnessChecks } from '../../../docs/research/2026-12-15-aiur-v1-component-review/implementation/launch/examples.mts'
 
 const root = resolve('../..')
@@ -16,9 +17,36 @@ test('review order covers the 78 guides in order of first implementation ticket'
     const nav = pageHtml('components/' + row.slug).match(/<nav class="review-order"[\s\S]*?<\/nav>/)?.[0] || ''
     expect(nav.match(/<option /g),row.id).toHaveLength(78)
     for (const peer of [rows[index-1],rows[index+1]].filter(Boolean)) {
-      expect(nav,row.id).toContain('href="/docs/components/'+peer.slug+'"')
+      expect(nav,row.id).toContain('href="/docs/components/'+peer.slug+'?view=agent"')
     }
   }
+})
+
+test('filed names and the old voice skill find the reviewed guides at their existing URLs', async ({ page }) => {
+  await page.goto('components/')
+  const search = page.getByLabel('Search components')
+  const card = page.locator('.atlas-card')
+  for (const [slug, name, ...aliases] of [
+    ['main-branch-health', 'Branch Health', 'Main Branch Health'],
+    ['pr-evidence-check', 'PR Check', 'PR Evidence Check'],
+    ['repository-mirror', 'Repo Events', 'Repository Events', 'Repository Mirror'],
+    ['build-activity-board', 'Build UI', 'Build Activity Board'],
+    ['elevenlabs-adapter', 'Voice Adapters', 'ElevenLabs Adapter', '/aiur-voice adapters', '/aiur-voice elevenlabs']
+  ]) {
+    for (const term of [name, ...aliases]) {
+      await search.fill(term)
+      await expect(card, term).toHaveCount(1)
+      await expect(card.locator('h3'), term).toHaveText(name)
+      await expect(card).toHaveAttribute('href', '/docs/components/' + slug)
+    }
+    expect(pageHtml('components/' + slug)).toContain('<title>' + name + ' | Aiur Docs')
+  }
+  await card.click()
+  await page.locator('.reading-mode').getByText('Agent',{exact:true}).click()
+  await expect(page.locator('main #proposed-skill + p code').first()).toHaveText('/aiur-voice adapters')
+  await expect(page.locator('main #voice-routes')).toBeVisible()
+  await expect(page.locator('main a[href$="VOICE.md#what-v0-implemented"]')).toBeVisible()
+  await expect(page.locator('main a[href="/docs/guide/executor-voice#voice-prototype"]')).toBeVisible()
 })
 
 test('trust checks stay on the tickets that can verify them', () => {
@@ -68,7 +96,10 @@ test('review begins with delegating one task and can jump to a later guide', asy
   await page.setViewportSize({width: 390,height:844})
   await page.goto('./')
   await page.locator('#plan').click()
-  await expect(page).toHaveURL(/components\/group-runner$/)
+  await expect(page).toHaveURL(/\?component=group-runner#component-detail$/)
+  await expect(page.locator('#brief-title')).toHaveText('Agent Runner')
+  await page.getByRole('link',{name:'Full reference'}).click()
+  await expect(page).toHaveURL(/components\/group-runner\?view=agent$/)
   const nav = page.getByRole('navigation',{name:'Component review order'})
   await expect(nav.locator('select')).toHaveValue('BO-01')
   for (const img of await page.locator('.runner-diagrams img').all()) {
@@ -83,32 +114,148 @@ test('review begins with delegating one task and can jump to a later guide', asy
   expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
 })
 
+test('the guide restores a search after an inline review', async ({page}) => {
+  await page.goto('./')
+  const catalog = page.locator('#browse')
+  const search = catalog.getByRole('searchbox')
+  const list = catalog.locator('a[data-entry]')
+  await expect(list).toHaveCount(0)
+  await expect(page.locator('.group-nav a')).toHaveCount(78)
+  await page.locator('#overview').evaluate(el => el.setAttribute('data-retained','yes'))
+  await search.fill('Host Capacity')
+  await expect(list).toHaveCount(1)
+  await list.click()
+  await expect(page.locator('#brief-title')).toHaveText('Host Capacity')
+  await page.getByRole('button',{name:'Close component details'}).click()
+  await expect(search).toHaveValue('Host Capacity')
+  await expect(list).toBeFocused()
+  await expect(page.locator('#overview')).toHaveAttribute('data-retained','yes')
+})
+
+test('category cards open the mobile sidebar and the architecture links stay in the guide', async ({page})=>{
+  await page.setViewportSize({width:390,height:844})
+  await page.goto('./')
+  await page.locator('.choices [data-family=run]').click()
+  const menu = page.locator('.VPSidebar.open')
+  const runner = menu.getByRole('link',{name:'Agent Runner',exact:true})
+  await expect(runner).toBeInViewport()
+  await runner.click()
+  await expect(menu).toHaveCount(0)
+  const diagram = page.locator('.runner-diagrams.compact')
+  await expect(diagram.locator('.lane')).toHaveCount(8)
+  await expect(diagram.locator('.edge[data-edge-from][data-edge-to]')).toHaveCount(9)
+  await expect(diagram.getByText(/Open full size/)).toHaveCount(0)
+  const skills = diagram.getByRole('link',{name:'Skill Manager',exact:true})
+  await skills.focus()
+  await page.keyboard.press('Enter')
+  await expect(page.locator('#brief-title')).toHaveText('Skill Manager')
+  await expect(page).toHaveURL(/component=group-skills#component-detail$/)
+  await expect(page.locator('.choices')).toBeHidden()
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
+})
+
+test('Human is the compact default and Agent exposes a reference included in the HTML', async ({page})=>{
+  await page.goto('components/group-runner')
+  const view = page.getByRole('group',{name:'Reading mode'})
+  const human = view.getByRole('button',{name:'Human'})
+  const agent = view.getByRole('button',{name:'Agent'})
+  await expect(human).toHaveAttribute('aria-pressed','true')
+  await expect(page.locator('.brief-single .architecture')).toBeVisible()
+  await expect(page.locator('.agent-reference')).toBeHidden()
+  await page.locator('.brief-single [data-section=interfaces] summary').click()
+  await expect(page.locator('.brief-single [data-section=interfaces]')).toContainText('Proposed CLI')
+  await expect(page.locator('.brief-single [data-section=interfaces]')).not.toContainText(/MCP|HTTP/)
+  await human.press('ArrowRight')
+  await expect(agent).toHaveAttribute('aria-pressed','true')
+  await expect(page.locator('.agent-reference')).toBeVisible()
+  await expect(page).toHaveURL(/view=agent/)
+  await page.reload()
+  await expect(page.locator('#interfaces')).toBeVisible()
+  await human.click()
+  await page.goto('components/request#evidence')
+  await expect(page.locator('#evidence')).toBeInViewport()
+  await expect(agent).toHaveAttribute('aria-pressed','true')
+  await human.click()
+  await expect(page.locator('.agent-reference')).toBeHidden()
+  await expect(page).toHaveURL(/components\/request$/)
+  for (const row of directory.rows) {
+    const html = pageHtml('components/'+row.slug)
+    expect(html.includes('class="agent-reference"'),row.id).toBeTruthy()
+    expect(html.includes('id="evidence"'),row.id).toBeTruthy()
+  }
+})
+
+test('a receipt shows what changed, what is proven and whether to retry', async ({page}) => {
+  await page.goto('./?component=group-runner#component-detail')
+  const detail = page.locator('#component-detail')
+  await detail.locator('summary').filter({ hasText: 'Example receipt' }).click()
+  const receipt = detail.locator('.receipt')
+  await expect(receipt.locator('b')).toHaveText('Verified')
+  await receipt.getByRole('button',{name:'Test changed'}).click()
+  await expect(receipt.locator('b')).toHaveText('Rejected')
+  await expect(receipt).toContainText('original failure is still unverified')
+  await receipt.getByRole('button',{name:'No result'}).click()
+  await expect(receipt.locator('b')).toHaveText('Uncertain')
+  await expect(receipt).toContainText('Do not launch a second worker')
+  await expect(receipt).toBeInViewport()
+})
+
+test('runtime handoffs and build inputs stay distinct while navigating the guide',async ({page})=>{
+  await page.setViewportSize({width:1360,height:900})
+  await page.goto('./?component=group-runner#component-detail')
+  const detail = page.locator('#component-detail')
+  const nav = page.locator('.group-nav')
+  const graph = detail.locator('.guide-relations')
+  await expect(nav.locator('a[aria-current]')).toHaveText('Agent Runner')
+  await detail.locator('summary').filter({hasText:'Runtime connections'}).click()
+  await expect(graph.locator('[data-view="runtime"] a')).toHaveCount(10)
+  await graph.getByRole('button',{name:'Build dependencies'}).click()
+  await expect(graph.locator('[data-group="inputs"] a')).toHaveCount(0)
+  await expect(graph.locator('[data-group="consumers"] a')).toHaveCount(5)
+  await graph.getByRole('button',{name:'At runtime'}).click()
+  await page.locator('#overview').evaluate(el=>el.setAttribute('data-retained','yes'))
+  await graph.locator('[data-relation="BO-41"]').click()
+  await expect(page.locator('#brief-title')).toHaveText('Skill Manager')
+  await expect(nav.locator('a[aria-current]')).toHaveText('Skill Manager')
+  await page.goBack()
+  await expect(page.locator('#brief-title')).toHaveText('Agent Runner')
+  await nav.locator('[data-family="plan"] button').click()
+  await nav.getByRole('link',{name:'Host Capacity',exact:true}).click()
+  await expect(page.locator('#brief-title')).toHaveText('Host Capacity')
+  await expect(nav.locator('a[aria-current]')).toHaveText('Host Capacity')
+  await expect(page.locator('#overview')).toHaveAttribute('data-retained','yes')
+  await page.reload()
+  await expect(page.locator('#brief-title')).toHaveText('Host Capacity')
+})
+
 test('V1 is home and the complete V0 guide keeps legacy bookmarks', async ({ page }) => {
   await page.goto('./')
   await expect(page.locator('h1')).toHaveText('Component guide')
   const map = page.locator('.guide-map')
   await expect(map.locator('.choices [data-family]')).toHaveCount(6)
-  await expect(map.locator('.icons a')).toHaveCount(78)
-  await map.getByRole('button', { name: 'Understand phase', exact: true }).click()
-  await expect(map.locator('#phase-detail')).toContainText('Only the prototype waits for your Command')
-  await expect(map.locator('#phase-detail')).toContainText('Sound design continues')
-  await expect(map.locator('#phase-detail a[href="/docs/components/request"]')).toBeVisible()
-  await map.getByRole('button', { name: 'Verify phase', exact: true }).click()
-  await expect(map.locator('#phase-detail a').first()).toHaveAttribute('href', '/docs/components/pr-evidence-check')
-  for (const { id, title } of directory.families) {
+  const sidebar = page.locator('.group-nav')
+  await expect(sidebar.locator('a svg')).toHaveCount(78)
+  await expect(map.locator('.phases,.icons')).toHaveCount(0)
+  const cards = map.locator('.choices button')
+  for (const [index,step] of route.entries()) {
+    const { family:id,category } = directory.rows.find(r => r.slug === step.owner)!
     const rows = directory.rows.filter(r => r.family === id)
-    const button = map.locator('button[data-family="' + id + '"]')
+    const button = cards.nth(index)
+    await expect(button).toHaveAttribute('data-family',id)
+    await expect(button).toContainText(category)
+    await expect(button).toContainText(step.action)
     await button.click()
-    await expect(button).toHaveAccessibleName('Clear ' + title + ' filter')
-    await expect(map.locator('.icons a')).toHaveCount(rows.length)
-    const paths = await map.locator('.icons a').evaluateAll(list => list.map(a => a.getAttribute('href')))
-    expect(paths.sort()).toEqual(rows.map(r => '/docs/components/' + r.slug).sort())
-    await button.click()
+    await expect(sidebar.locator('#links-'+id)).toBeVisible()
+    await expect(sidebar.locator('button[aria-expanded=true]')).toHaveText(category)
+    const shown = sidebar.locator('a:visible')
+    await expect(shown).toHaveCount(rows.length)
+    const paths = await shown.evaluateAll(list => list.map(a => a.getAttribute('href')))
+    expect(paths.sort()).toEqual(rows.map(r => '/docs/?component=' + r.slug + '#component-detail').sort())
   }
   await map.locator('button[data-family="run"]').click()
   await page.reload()
-  await expect(map.locator('.icons.detailed')).toBeVisible()
-  await expect(map.getByRole('button', {name:'Verify phase', exact:true})).toHaveAttribute('aria-pressed','true')
+  await expect(sidebar.getByRole('link',{name:'Agent Runner',exact:true})).toBeVisible()
+  await expect(map.locator('button[data-family="run"]')).toHaveAttribute('aria-pressed','true')
   await map.locator('.all-link').click()
   await expect(page.locator('.family')).toHaveCount(1)
   await expect(page.locator('.family h2')).toContainText('Orchestrate')

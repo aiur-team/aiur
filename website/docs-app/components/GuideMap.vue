@@ -1,154 +1,135 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, ref } from 'vue'
 import { withBase } from 'vitepress'
 import { data } from './directory.data'
 import { glyph } from '../../src/home/glyphs.js'
-import diagram from '../../diagrams/intake/prompt.workflow.json'
+import { providerTerms } from '../../../docs/research/2026-12-15-aiur-v1-component-review/implementation/launch/provider-owners.mts'
+import ComponentBrief from './ComponentBrief.vue'
+import { groups } from './guide-route'
+import { useGuide } from './guide-navigation'
 
-const { rows, families } = data
-const bySlug = new Map(rows.map(row => [row.slug, row]))
-const examples: Record<string, string[]> = {
-  receive: ['group-chat', 'speech-transcription', 'conversation-widget'],
-  understand: ['group-intake', 'request', 'research-spike', 'group-build-order', 'work-claims'],
-  act: ['group-runner', 'message-delivery', 'request', 'configuration', 'group-gateway'],
-  verify: ['pr-evidence-check', 'group-testing', 'review-policy', 'ci-diagnosis'],
-  ship: ['merge-queue', 'release-automation', 'main-branch-health']
-}
-// Use the editable Archify workflow for the responsive controls and the full vector drawing.
-const steps = diagram.mainPath.map(id => ({
-  ...diagram.nodes.find(n => n.id === id)!,
-  items: examples[id].map(slug => bySlug.get(slug)!)
-}))
-const stage = ref(steps[0].id)
-const current = computed(() => steps.find(step => step.id === stage.value)!)
-const selected = ref('')
-const active = computed(() => families.find(g => g.id === selected.value))
-const groups = families.map(g => ({ ...g, items: rows.filter(r => r.family === g.id)
-  .sort((a,b) => a.level - b.level || a.name.localeCompare(b.name, 'en')) }))
-const visible = computed(() => groups.filter(g => !selected.value || g.id === selected.value))
-const path = (slug: string) => withBase('/components/' + slug)
-const pointing = ref('')
-function pick(id: string) {
-  selected.value = selected.value === id ? '' : id
-  pointing.value = ''
-}
-onMounted(() => {
-  const url = new URL(location.href)
-  const phase = url.searchParams.get('phase')
-  const family = url.searchParams.get('category')
-  if (phase && steps.some(s => s.id === phase)) stage.value = phase
-  if (family) selected.value = families.find(g => g.id === family || g.title === family)?.id || ''
-  watch([stage, selected], ([step, group]) => {
-    const link = new URL(location.href)
-    link.searchParams.set('phase', step)
-    if (group) link.searchParams.set('category', group)
-    else link.searchParams.delete('category')
-    history.replaceState(history.state, '', link)
-  })
+const { selected, query, row, link, follow, open, close, updateList } = useGuide()
+const active = computed(() => groups.find(g => g.id === selected.value))
+const input = ref<HTMLInputElement>()
+const list = ref<HTMLElement>()
+const clean = (s: string) => s.trim().toLowerCase().replace(/\s+/g, ' ')
+const searchText = new Map(data.rows.map(r => [r.id, clean([r.id, r.name, r.slug, r.category, r.area, r.skill,
+  r.goal, r.value, ...r.aliases, ...r.members, providerTerms[r.id]].join(' '))]))
+const results = computed(() => {
+  const phrase = clean(query.value)
+  if (!phrase) return []
+  const words = phrase.split(' ')
+  const matches = data.rows.filter(r => words.every(word => searchText.get(r.id)!.includes(word)))
+  const exact = matches.filter(r => [r.name, r.skill, r.id, ...r.aliases].some(term => clean(term) === phrase))
+  return exact.length ? exact : matches
 })
+
+function pick(id: string) {
+  selected.value = id
+  query.value = ''
+  updateList(id)
+}
+function search(value: string) {
+  query.value = value
+  selected.value = ''
+  updateList()
+}
+function enter() {
+  if (results.value.length === 1) open(results.value[0].slug, input.value)
+  else list.value?.querySelector('a')?.focus()
+}
 </script>
 
 <template>
-<section class="guide-map" id="browse" aria-label="Explore the proposed factory">
-  <div class="journey">
-    <div class="caption">
-      <b>From prompt to outcome</b>
-      <a :href="withBase('/diagrams/intake/prompt.workflow.svg')" target="_blank" rel="noopener">Full diagram ↗</a>
-    </div>
-    <div class="phases" role="group" aria-label="Factory phases">
-      <button v-for="step in steps" :key="step.id" type="button" :aria-pressed="step.id === stage"
-        @click="stage = step.id" aria-controls="phase-detail" :aria-label="step.label+' phase'">
-        <span aria-hidden="true" v-html="glyph(step.items[0].icon,23)" />
-        <strong>{{ step.label }}</strong>
-        <small>{{ step.sublabel }}</small>
-      </button>
-    </div>
-    <div id="phase-detail" aria-live="polite">
-      <div>{{ current.explanation }}</div>
-      <div class="picks">
-        <a v-for="r in current.items" :key="r.id" :href="path(r.slug)" :data-family="r.family">
-          <span aria-hidden="true" v-html="glyph(r.icon,17)" />{{ r.name }}
-        </a>
+<div class="guide-map" @keydown.esc="row && close()">
+  <div v-show="!row">
+    <slot :link="link" :follow="follow" />
+    <section id="browse" class="catalog" aria-labelledby="catalog-title" tabindex="-1">
+      <div class="mapHeading">
+        <h2 id="catalog-title">From prompt to outcome</h2>
+        <label class="search">
+          <span aria-hidden="true" v-html="glyph('magnifying-glass',18)" />
+          <input type="search" ref="input" :value="query" aria-label="Search components"
+            placeholder="Search names, IDs or skills" autocomplete="off" autocapitalize="off" spellcheck="false"
+            @input="search(($event.target as HTMLInputElement).value)" @keydown.enter.prevent="enter"
+            @keydown.down.prevent="list?.querySelector('a')?.focus()" />
+        </label>
       </div>
-    </div>
-  </div>
-  <div class="catalog">
-    <div class="caption">
-      <b>{{ rows.length }} components</b>
-      <span class="hint">{{ pointing || 'Choose a category to see names' }}</span>
-    </div>
-    <div role="group" aria-label="Component categories" class="choices">
-      <button type="button" :aria-pressed="!selected" @click="pick('')">All</button>
-      <button v-for="g in groups" :key="g.id" type="button" :data-family="g.id"
-        :aria-pressed="selected === g.id" :aria-label="selected === g.id ? 'Clear '+g.title+' filter' : g.title"
-        :title="g.example" @click="pick(g.id)">
-        <span aria-hidden="true" v-html="glyph(selected === g.id ? 'x-mark' : g.art,16)" />
-        {{ g.title }}
-      </button>
-    </div>
-    <nav class="icons" :class="{ detailed: active }" :aria-label="(active?.title || 'All') + ' component guides'">
-      <div v-for="g in visible" :key="g.id" :data-family="g.id" role="group" :aria-label="g.title">
-        <a v-for="r in g.items" :key="r.id" :href="path(r.slug)" :aria-label="r.name" :title="r.name"
-          @mouseenter="pointing = r.name" @mouseleave="pointing = ''" @focus="pointing = r.name" @blur="pointing = ''">
-          <span aria-hidden="true" v-html="glyph(r.icon,20)" />
-          <template v-if="active">{{ r.name }}</template>
-        </a>
+      <template v-if="query.trim()">
+        <p class="match" role="status">{{ results.length }} of {{ data.rows.length }} components
+          <button type="button" @click="search(''); input?.focus()">Clear search</button></p>
+        <nav ref="list" class="results vp-raw" aria-label="Matching component guides">
+          <a v-for="r in results" :key="r.id" :href="link(r.slug)" :data-entry="r.slug" :data-family="r.family"
+             @click="follow($event, r.slug)">
+            <span aria-hidden="true" v-html="glyph(r.icon,19)" />{{ r.name }}
+          </a>
+        </nav>
+      </template>
+      <div v-else class="choices" role="group" aria-label="Component categories">
+        <button v-for="(g,i) in groups" :key="g.id" type="button" :data-family="g.id"
+          :aria-pressed="selected === g.id" :aria-controls="'links-'+g.id" @click="pick(g.id)">
+          <span class="symbol" aria-hidden="true" v-html="glyph(g.station.icon,24)" />
+          <span class="position">0{{ i+1 }}</span>
+          <strong>{{ g.title }}</strong>
+          <span class="action">{{ g.action }}</span>
+          <span class="more">{{ g.rows.length }} components<span aria-hidden="true" v-html="glyph('chevron-right',15)" /></span>
+        </button>
       </div>
-    </nav>
-    <a v-if="active" class="all-link" :href="path('')+'?category='+active.id">Compare {{ active.title }} components →</a>
+      <a class="all-link" :href="withBase('/components/') + (active ? '?category='+active.id : '')">
+        Compare {{ active?.title || 'all' }} components →
+      </a>
+    </section>
   </div>
-</section>
+  <div id="component-detail" :tabindex="row ? -1 : undefined">
+    <ComponentBrief v-if="row" :key="row.id" :row="row" @select="open" @close="close" />
+  </div>
+</div>
 </template>
 
 <style scoped src="../../src/home/families.css"></style>
 <style scoped>
-.guide-map { container-type:inline-size; border-radius:18px; border:1px solid var(--aiur-line); overflow:hidden; }
-.journey {background:radial-gradient(var(--aiur-line) .7px,transparent 1px) 0 0/15px 15px,var(--vp-c-bg-soft);
-  border-bottom:1px solid var(--aiur-line)}
-.journey,.catalog {padding:20px}
-.caption,.choices,.picks,.icons,.icons a,.picks a,.choices button {display:flex; align-items:center}
-.caption {justify-content:space-between; gap:8px; font-size:14px; line-height:1.4}
-.caption b {font-size:16px}
-.caption a,.hint {font-size:13px; text-align:right}
-.hint {color:var(--vp-c-text-2)}
-.phases {display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:clamp(12px,3cqw,32px); margin:16px 0;}
-.phases button {position:relative; display:flex; flex-direction:column; align-items:center;
-  padding:12px 4px; background:var(--vp-c-bg); border:1px solid var(--aiur-line); border-radius:12px;
-  justify-content:start; font-size:clamp(12px,2cqw,15px); line-height:1.4; gap:5px}
-.phases button span {color:var(--vp-c-brand-1)}
-.phases button small {font-size:12px; color:var(--vp-c-text-2); text-align:center}
-.phases button:not(:last-child)::after {content:''; position:absolute; width:clamp(12px,3cqw,32px);
-  height:10px; left:100%; top:calc(50% - 5px); background:var(--vp-c-text-2);
-  clip-path:polygon(0 43%,calc(100% - 6px) 43%,calc(100% - 6px) 0,100% 50%,calc(100% - 6px) 100%,calc(100% - 6px) 57%,0 57%)}
-.phases button:is(:hover,[aria-pressed=true]) {border-color:var(--vp-c-brand-1);
-  background:color-mix(in srgb,var(--vp-c-brand-1) 9%,var(--vp-c-bg)); color:var(--vp-c-brand-1)}
-#phase-detail {font-size:15px; line-height:1.52}
-.choices,.picks,.icons {gap:6px; flex-wrap:wrap; margin-top:12px}
-.choices button,.picks a,.icons a {--tint:color-mix(in srgb,var(--family) 9%,var(--vp-c-bg));
-  color:var(--family); min-height:34px; background:var(--tint); font-size:13px; gap:5px; text-align:left;
-  line-height:1.35; border:1px solid transparent; padding:4px 9px; font-weight:550; border-radius:22px; text-decoration:none}
-.choices button:first-child {--family:var(--vp-c-text-1)}
-.choices button:is([aria-pressed=true],:hover),.icons a:hover,.picks a:hover {border-color:currentColor}
-.guide-map :is(button,a):focus-visible {outline:2px solid var(--vp-c-brand-1); outline-offset:1px}
-.icons {gap:4px; margin-top:16px}
-.icons>div {display:contents}
-.icons a {width:36px; height:36px; border-radius:8px; padding:0; justify-content:center}
-.icons span {flex-shrink:0}
-@container (min-width:975px) {
-  .icons:not(.detailed) a {width:calc((100% - 100px) / 26)}
+.guide-map{container-type:inline-size}
+.catalog,#component-detail{scroll-margin-top:calc(var(--vp-nav-height) + 54px);outline:none}
+.mapHeading,.search,.more,.results a,.match{display:flex;align-items:center;gap:8px}
+.mapHeading{justify-content:space-between;flex-wrap:wrap;gap:12px;border-top:1px solid var(--aiur-line);padding-top:20px}
+.mapHeading h2{font-size:21px;line-height:1.3;margin:0;padding:0;border:0;letter-spacing:-.02em}
+.search{min-height:42px;min-width:0;width:min(100%,290px);padding:0 12px;color:var(--vp-c-text-2);
+ background:var(--vp-c-bg-soft);border:1px solid var(--aiur-line);border-radius:10px}
+.search input{width:100%;min-width:0;font-size:15px;line-height:1.5;color:var(--vp-c-text-1);outline:none}
+.search input::placeholder{color:var(--vp-c-text-2)}
+.choices,.results{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin-top:20px}
+.choices button,.results a{color:var(--vp-c-text-1);border:1px solid color-mix(in srgb,var(--family) 24%,var(--aiur-line));
+ background:color-mix(in srgb,var(--family) 4%,var(--vp-c-bg));border-radius:14px;text-align:left;text-decoration:none}
+.choices button{position:relative;display:flex;flex-direction:column;align-items:start;gap:3px;
+ padding:clamp(13px,2.2cqw,21px);line-height:1.35}
+.symbol{display:grid;place-items:center;border-radius:11px;width:42px;height:42px;color:var(--family);
+ background:color-mix(in srgb,var(--family) 10%,transparent);margin-bottom:11px}
+.position{position:absolute;top:17px;right:17px;font:500 12px/1.5 var(--vp-font-family-mono);color:var(--family)}
+.choices strong{font-size:clamp(17px,2.5cqw,21px);letter-spacing:-.02em;font-weight:620}
+.action{font-size:14px;color:var(--vp-c-text-2);margin-bottom:13px}
+.more{font-size:13px;font-weight:550;gap:4px;color:var(--family);margin-top:auto}
+.choices button:is(:hover,[aria-pressed=true]),.results a:hover{
+ border-color:var(--family);background:color-mix(in srgb,var(--family) 10%,var(--vp-c-bg))}
+.guide-map :is(button,a):focus-visible,.search:focus-within{outline:2px solid var(--vp-c-brand-1);outline-offset:2px}
+.match{font-size:14px;color:var(--vp-c-text-2)}
+.match button{color:var(--vp-c-brand-1);text-decoration:underline}
+.results{grid-template-columns:repeat(auto-fit,minmax(min(178px,100%),1fr));gap:8px}
+.results a{padding:8px 12px;min-height:44px;line-height:1.3;font-size:14px;font-weight:550}
+.results span{color:var(--family)}
+.all-link{display:inline-block;margin-top:16px;font-size:14px}
+@container(max-width:620px){
+ .choices{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin-top:14px}
+ .mapHeading h2{font-size:19px}
+ .search{width:100%}
+ .search input{font-size:16px}
+ .symbol{width:34px;height:34px;margin-bottom:5px}
+ .position{top:12px;right:12px}
+ .action{font-size:13px;margin-bottom:8px}
+ .more{font-size:12px;gap:2px}
 }
-.detailed>div {display:grid; width:100%; grid-template-columns:repeat(auto-fit,minmax(min(190px,100%),1fr)); gap:6px}
-.detailed a {width:auto; height:auto; padding:8px 10px; gap:9px; justify-content:start; font-size:14px}
-.all-link {display:inline-block; margin-top:14px; font-size:14px}
-@container (max-width:620px) {
-  .journey,.catalog {padding:14px}
-  .phases {gap:6px; display:flex; flex-wrap:wrap}
-  .phases button {flex:1 0 27%; font-size:13px; padding:8px 4px}
-  .phases button:not(:last-child)::after,.phases button small,.hint {display:none}
-  .caption b {font-size:14px}
-  .caption a {font-size:12px}
-  .choices button,.picks a {min-height:38px}
-  .icons a {width:38px; height:38px}
-  .detailed a {width:auto; height:auto; min-height:42px}
+@container(max-width:330px){
+ .choices button{padding:10px}
+ .choices strong{font-size:16px}
+ .more span{display:none}
 }
 </style>

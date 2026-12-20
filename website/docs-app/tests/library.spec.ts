@@ -134,6 +134,7 @@ test('provider guides separate execution, chat and brokered models', async ({ pa
   await expect(page.locator('.atlas-card').filter({ hasText: 'Provider Selection' })).toHaveCount(1)
   await page.locator('.atlas-card').filter({ hasText: 'Agent Runner' }).click()
   await expect(page.locator('#provider-boundary')).toHaveCount(1)
+  await page.locator('.reading-mode').getByText('Agent',{exact:true}).click()
   await page.locator('main').getByRole('link', { name: 'Google Neon via OpenRouter' }).click()
   await expect(page.locator('#select-neon-explicitly')).toBeInViewport()
   await expect(page.locator('main')).toContainText('openrouter:google/gemini-4-neon')
@@ -163,7 +164,7 @@ test('provider guides separate execution, chat and brokered models', async ({ pa
 
 test('Khala separates channel audiences, listener attention and hosted delivery', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 780 })
-  await page.goto('components/group-chat')
+  await page.goto('components/group-chat?view=agent')
   const main = page.locator('main')
   await main.getByRole('link', { name: 'Khala consumer check' }).click()
   await expect(page.locator('#channels-as-a-subcomponent')).toBeInViewport()
@@ -343,13 +344,13 @@ test('the handoff separates archived views from proposed ticket decisions', asyn
   await expect(page).toHaveURL(/components\/dashboard#reuse-options$/)
   await expect(main).toContainText('node docs/v1.mts reuse BO-48')
   await expect(main.getByRole('link', {name: 'Dashboard reuse map'})).toHaveAttribute('href', /\/blob\/v1\/.*V0-REUSE.md#dashboard$/)
-  await page.goto('components/group-tickets')
+  await page.goto('components/group-tickets?view=agent')
   await expect(main).toContainText('each pause and blocker')
   await expect(main.getByRole('link',{name:'Read the proposed contract in the V1 specification'}))
     .toHaveAttribute('href', /\/blob\/v1\/.*\/components\/BO-09\.md#interfaces$/)
   const contract = readFileSync(resolve(root, research, 'implementation/components/BO-09.md'),'utf8')
   for (const field of ['pauses:Cause[]', 'blockers:Cause[]', 'eligible:boolean|null']) expect(contract).toContain(field)
-  await page.goto('components/ticket-details')
+  await page.goto('components/ticket-details?view=agent')
   await expect(main.locator('.interface-art')).toContainText('required design Request')
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360)
 })
@@ -358,7 +359,7 @@ test('sequence images have a full-size view and accessible text steps', async ({
   const { actors, messages } = entries.find(e => e.summary.id === 'BO-15')!.profile.story
   for (const width of [390, 1400]) {
     await page.setViewportSize({ width, height: 840 })
-    await page.goto('components/request')
+    await page.goto('components/request?view=agent')
     const figure = page.locator('.sequence')
     await expect(figure.getByRole('link')).toHaveAttribute('href','/docs/diagrams/examples/BO-15.svg')
     await figure.scrollIntoViewIfNeeded()
@@ -392,7 +393,7 @@ test('agent handoff opens the reservation example without starting work', async 
 })
 
 test('a waiting build keeps the active session visible in the V1 plan', async ({ page }) => {
-  await page.goto('components/host-capacity')
+  await page.goto('components/host-capacity?view=agent')
   const grants = page.locator('main details').filter({ hasText: 'V1-28-C' })
   await grants.locator('summary').click()
   await expect(grants).toContainText('without consuming another session')
@@ -406,7 +407,7 @@ test('a waiting build keeps the active session visible in the V1 plan', async ({
   await expect(split.locator('tbody tr').first().locator('td')).toHaveText(['Shared prerequisite', '4', '4'])
   await expect(split.locator('tbody tr').last().locator('td')).toHaveText(['Independent feature', '4', '2'])
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
-  await page.goto('components/group-scheduler')
+  await page.goto('components/group-scheduler?view=agent')
   await expect(page.locator('main')).toContainText('V0 uses strict priority for new project starts')
   const challenge = page.locator('main details').filter({ hasText: 'V1-30-D' })
   await challenge.locator('summary').click()

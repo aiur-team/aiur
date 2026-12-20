@@ -26,7 +26,9 @@ Try `node docs/v1.mts reuse BO-48` to see which parts of the [existing dashboard
 
 ## When a person needs to decide
 
-Before building a new-game screen, an agent can show two mockups and recommend the one that gets players into the game faster. If the creator needs to choose, the agent opens a [Request](/components/request). The creator answers with a **Command**. Sound design can continue while the prototype waits. A small, reversible spacing choice can ship with optional feedback.
+An agent can show two mockups for a game menu and recommend the one that gets players into the game faster. If the creator needs to choose, the agent opens a [Request](/components/request). The creator answers with a **Command**.
+
+Only the prototype waits. Sound design continues. A small, reversible spacing change can ship with optional feedback.
 
 ## Choose an entry point
 
@@ -40,6 +42,6 @@ Before building a new-game screen, an agent can show two mockups and recommend t
 
 ## Read the plan
 
-[All components](/components/) groups tools by purpose. Each guide explains when to rely on agent judgment, what code enforces and which parts work today. Start with [Agent Runner](/components/group-runner), then follow **Build order** at the top of each guide.
+Start with [Agent Runner](/?component=group-runner#component-detail). Choose **Orchestrate** in the [guide](/#browse) to see related components. Use **Human** for a short explanation or **Agent** for proposed interfaces and acceptance tests. Each guide links to the next component in build order.
 
 [Compare readiness and effort](/components/matrix) · [See how components connect](/components/graph) · [Read the full V1 plan](https://github.com/aiur-team/aiur/blob/v1/V1.md)

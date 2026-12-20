@@ -101,23 +101,27 @@ function render(entry: Audit['entries'][number], { directory: { rows }, entries:
   const operations = t.operations ?? []
   const surfaces = [
     line('Dashboard & views', escape(story.dashboard)),
-    line('CLI', tokens(commands) || 'No dedicated V1 command proposed.'),
-    line('SDK & HTTP', operations.length ? operations.map(({bindings:b}) =>
-      tokens([b.client, b.http])).join('<br>') : 'No separate SDK or HTTP binding specified.'),
-    line('MCP', tokens(operations.flatMap(o => o.bindings.mcp ? [o.bindings.mcp] : [])) +
-      ' ' + routes[t.mcp.route] + '. ' + escape(t.mcp.note)),
-    line('Entry points', tokens(ports.map(p => p.entry)))
+    commands.length ? line('CLI', tokens(commands)) : '',
+    operations.length ? line('SDK & HTTP',operations.map(({bindings:b}) =>
+      tokens([b.client,b.http])).join('<br>')) : '',
+    operations.some(o => o.bindings.mcp) ? line('MCP', tokens(operations.flatMap(o => o.bindings.mcp ? [o.bindings.mcp] : [])) +
+      ' ' + routes[t.mcp.route] + '. ' + escape(t.mcp.note)) : '',
+    line('Proposed operations', tokens(ports.map(p => p.entry)))
   ].join('\n\n')
   const metrics = (t.measures ?? []).map(m => '**' + code(m.id) + '** · ' + m.unit + '. ' + m.rule)
   const example = s.id === 'BO-01' ? '<RunnerDiagrams />' : '<SequenceChart component="' + s.id + '" icon="' + s.icon + '" :actors=\'' + attr(story.actors) +
     '\' :messages=\'' + attr(story.messages) + '\' />'
   const position = [...rows].sort((a,b) => a.reviewRank - b.reviewRank)
   const next = position[s.reviewRank]
-  return `<ReviewNav component="${s.id}" />
+  return `# ${s.name}
+
+<ComponentBrief v-if="!agent" :row="byId.get('${s.id}')" standalone />
+
+<div class="agent-reference" v-show="agent">
+
+<ReviewNav component="${s.id}" />
 
 [All components](/components/) / [${s.category}](/components/?category=${s.family}) / ${s.id} · [V1 specification](${skillSource}/implementation/components/${s.id}.md)
-
-# ${s.name}
 
 <p class="profile-value">${escape(story.value)}</p>
 
@@ -133,7 +137,7 @@ function render(entry: Audit['entries'][number], { directory: { rows }, entries:
 
 ${story.detail}
 
-${s.id==='BO-15' ? 'A Request can also come [before the first prototype](/?phase=understand). Show the options and recommend one. When the creator must decide, wait only on the part that needs that choice. Approving a mockup never grants permission to release.\n\n[When to wait and how to set preferences](/v1/architecture#when-to-wait) · [Evidence and tests](' + skillSource + '/implementation/integration/REQUEST.md)' : ''}
+${s.id==='BO-15' ? 'A Request can also come [before the first prototype](/v1/quick-start#when-a-person-needs-to-decide). Show the options and recommend one. When the creator must decide, wait only on the part that needs that choice. Approving a mockup never grants permission to release.\n\n[When to wait and how to set preferences](/v1/architecture#when-to-wait) · [Evidence and tests](' + skillSource + '/implementation/integration/REQUEST.md)' : ''}
 
 ${example}
 
@@ -362,7 +366,9 @@ ${entry.leads.length > 1 ? '**Also check** · ' + entry.leads.slice(1).join(' ·
 
 <a href="/#component/${s.slug}" target="_self">Homepage example</a> · [Original proposal](${source + research}/${entry.proposal}) · [Research question](${source + research}/${entry.study})
 
-${next ? '[Next in build order · '+next.name+' →](/components/'+next.slug+')' : '[Back to all components](/components/)'}
+${next ? '[Next in build order · '+next.name+' →](/components/'+next.slug+'?view=agent)' : '[Back to all components](/components/)'}
+
+</div>
 `
 }
 

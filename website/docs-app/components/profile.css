@@ -1,3 +1,11 @@
+.component-profile:has(.brief-single) .aside{display:none}
+.component-profile:has(.brief-single) .VPDoc .content-container{max-width:900px}
+.component-profile:has(.brief-single) .VPDoc .content {max-width:none}
+.component-profile .brief-single{margin-top:12px}
+.component-profile .agent-reference [id] { scroll-margin-top:calc(var(--vp-nav-height) + 12px); }
+@media (max-width:1279px) {
+  .component-profile .agent-reference [id] { scroll-margin-top:calc(var(--vp-nav-height) + 56px); }
+}
 .component-profile .vp-doc { --thin: 1px solid var(--aiur-line); }
 .component-profile .vp-doc h1 { margin-top:14px; font-size:clamp(28px,4vw,44px); line-height:1.17; }
 .component-profile .vp-doc h2 { margin-top:36px; padding-top:24px; }

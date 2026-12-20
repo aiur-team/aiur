@@ -20,7 +20,7 @@ function librarySearch(file: string) {
     const { summary: row, finding: f, capabilities, settings, ticket, profile } = entry
     return [
       { titles: [row.name], text: [row.id, row.category, row.area, row.goal, row.value, row.skill, profile.story.detail, ticket.why,
-          ...capabilities.flatMap(c => [c.name, c.id, c.long]), settings.example,
+          ...row.aliases, ...capabilities.flatMap(c => [c.name, c.id, c.long]), settings.example,
           ...(ticket.operations ?? []).flatMap(op => [op.id, op.bindings.cli, op.grant])].join(' ') },
       ...(providerNotes[row.id] ? [{ titles: [row.name, 'Provider boundary'], anchor: 'provider-boundary',
         text: [providerTerms[row.id], providerNotes[row.id]].join(' ') }] : []),
@@ -56,18 +56,6 @@ const handbook = [
     ]
   }
 ]
-const byCategory = {
-  text: 'By category',
-  items: library.directory.categories.map(category => ({
-    text: category,
-    collapsed: true,
-    items: library.directory.rows
-      .filter(row => row.category === category)
-      .sort((a, b) => a.name.localeCompare(b.name, 'en'))
-      .map(row => ({ text: row.name, link: '/components/' + row.slug }))
-  }))
-}
-
 export default withMermaid(defineConfig({
   title: 'Aiur Docs',
   description: 'Explore the Aiur V1 component plan and find the operating guides for Aiur V0.',
@@ -158,6 +146,8 @@ export default withMermaid(defineConfig({
     }
   },
   head: [
+    ['link', { rel: 'alternate', type: 'application/json', title: 'V1 component guide for agents', href: '/docs/components.json' }],
+    ['meta', { name: 'aiur-reading-mode', content: 'Human by default. Agent reference is in the component HTML and available with ?view=agent.' }],
     ['script', { src: '/aiur-style/init/theme-init.js', 'data-default': 'dark', 'data-vitepress': 'true' }],
     ['link', { rel: 'icon', href: '/aiur-style/assets/favicon.ico', sizes: 'any' }]
   ],
@@ -172,9 +162,9 @@ export default withMermaid(defineConfig({
     // VitePress matches source paths, including index.md for /docs/.
     // Keep the V0 sidebar at its original URLs without duplicating its data.
     sidebar: {
-      '/index.md': [...handbook, byCategory],
-      '/v1/': [...handbook, byCategory],
-      '/components/': [...handbook, byCategory],
+      '/index.md': handbook,
+      '/v1/': handbook,
+      '/components/': handbook,
       '/archon/': [
         {
           text: 'Introduction',

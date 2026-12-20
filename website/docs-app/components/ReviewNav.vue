@@ -8,7 +8,7 @@ const ordered = [...data.rows].sort((a,b) => a.reviewRank - b.reviewRank)
 const i = computed(() => ordered.findIndex(r => r.id === props.component))
 const prev = computed(() => ordered[i.value-1])
 const next = computed(() => ordered[i.value+1])
-const path = (slug: string) => withBase('/components/' + slug)
+const path = (slug: string) => withBase(slug ? '/components/' + slug + '?view=agent' : '/components/')
 const router = useRouter()
 function jump(event: Event) {
   const row = ordered.find(r => r.id === (event.target as HTMLSelectElement).value)
@@ -19,7 +19,7 @@ function jump(event: Event) {
 <template>
   <nav class="review-order" aria-label="Component review order">
     <a v-if="prev" :href="path(prev.slug)" :aria-label="'Previous · '+prev.name">← <span>{{prev.name}}</span></a>
-    <a v-else :href="path('')">← <span>All components</span></a>
+    <a v-else :href="path('')" aria-label="All components">← <span>All components</span></a>
     <label>
       <span>Build order · {{i+1}} / {{ordered.length}} <b aria-hidden="true">⌄</b></span>
       <select aria-label="Jump to a component in build order" :value="component" @change="jump">
@@ -27,7 +27,7 @@ function jump(event: Event) {
       </select>
     </label>
     <a v-if="next" :href="path(next.slug)" :aria-label="'Next · '+next.name"><span>{{next.name}}</span> →</a>
-    <a v-else :href="path('')"><span>All components</span> →</a>
+    <a v-else :href="path('')" aria-label="All components"><span>All components</span> →</a>
   </nav>
 </template>
 
