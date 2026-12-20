@@ -1,0 +1,12 @@
+Postgres 16.16 · read committed
+10/10 earlier stale writes=1 visible=4 receipts=4,5
+10/10 snapshot stale writes=1 visible=4 receipts=4,5
+10/10 locked stale writes=0 visible=5 receipts=5
+10/10 colocated stale writes=0 visible=5 receipts=5
+Worker trace matches.
+Postgres 19.0 · read committed
+10/10 earlier stale writes=1 visible=4 receipts=4,5
+10/10 snapshot stale writes=1 visible=4 receipts=4,5
+10/10 locked stale writes=0 visible=5 receipts=5
+10/10 colocated stale writes=0 visible=5 receipts=5
+Worker trace matches.
