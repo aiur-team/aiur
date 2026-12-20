@@ -49,19 +49,21 @@
    <h1 id="pitch"><span class="unitLine">AI Unit</span> <span class="runtimeLine">Runtime</span></h1>
    <p><span><strong>Open-source</strong> machinery</span> <span>for your software factory</span></p>
   </div>
-  <div class="tourChoices tourOnly">
-   <div id="examples" role="group" aria-label="Choose a ticket"></div>
-   <button type="button" id="exitTour" class="square" aria-label="Close ticket walkthrough" data-glyph="x-mark"></button>
+  <button type="button" id="exitTour" class="square tourOnly" aria-label="Close ticket walkthrough" data-glyph="x-mark"></button>
+  <div class="tourOnly" id="ticketPrompt">
+   <div class="promptMeta"><span id="promptType"></span><span id="ticketPercent" aria-hidden="true"></span></div>
+   <h2 id="promptText"></h2>
+   <div id="ticketProgress" role="progressbar" aria-label="Ticket progress" aria-valuenow="0"><span></span></div>
   </div>
-  <p class="tourOnly" id="ticketPrompt"></p>
   <div class="yardStage">
    <div id="factory" role="img" aria-label="A train delivers messages, voice notes and images. Two gateways open as computers come online. Each side has six stations. Agents ask for decisions, select skills, plan work, run tasks, check changes for delivery and measure progress."></div>
    <div id="ticketBeacon" aria-hidden="true" class="tourOnly"></div>
   </div>
   <div class="tourOnly" id="ticketStory">
-   <div id="ticketBeat" aria-live="polite" aria-atomic="true"></div>
+   <ol id="routeStops" aria-label="Ticket stages"></ol>
+   <div id="ticketBeat" aria-label="Components at this step"></div>
    <div class="tripControls">
-    <div id="routeStops" role="group" aria-label="Buildings on this route"></div>
+    <span class="sr" id="ticketUpdate" role="status"></span>
     <div class="tripTransport" role="group" aria-label="Ticket playback">
      <button type="button" class="square" id="previousStep" aria-label="Previous step" data-glyph="chevron-left"></button>
      <button type="button" class="square" id="playStory"></button>

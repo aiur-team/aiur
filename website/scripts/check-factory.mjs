@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
-import {armPose,at,branch,bus,chamber,decks,distance,freightLayer,job,journey,loop,offset,order,orders,period,pitch,
+import {arrival,armPose,at,branch,bus,chamber,decks,distance,freightLayer,job,journey,loop,offset,order,orders,period,pitch,scheduleWith,
   playback,quarter,rail,routes,slots,diverters,stations,starts,switchState,variant,beltPoint,beltSpeed,slatPitch} from '../src/home/yard-motion.js';
 import {eastDock,trackEdge,center} from '../src/home/railway.js';
+import {journeys} from '../src/home/journeys.js';
 import {heights,inputs,paint,projects} from '../src/home/projects.js';
 import {modelColors,modelMark} from '../src/home/model-marks.js';
 import {appArt,models} from '../src/home/app-art.js';
@@ -107,8 +108,8 @@ assert.equal(routes.flat().length,10);
 assert.deepEqual([...branch,...bus].map(freightLayer),[0,2,1,1]);
 // The elbow solver needs clearance from the pivot, including when the arm
 // is empty and swings back into position for a different ticket.
-for(const a of routes.flat())for(let frame=0;frame<loop*60;frame++){
-  const pose=armPose(a,frame/60),r=Math.hypot(pose.x-a.base[0],pose.y-a.base[1]);
+function checkReach(a,time){
+  const pose=armPose(a,time),r=Math.hypot(pose.x-a.base[0],pose.y-a.base[1]);
   assert(r>25,'wrist crosses the elbow singularity');
   const link=a.outbound?101:a.i===0?88:91;
   assert(Math.hypot(r,pose.z+pose.top+18)<2*link,'arm cannot reach its load');
@@ -119,6 +120,7 @@ for(const a of routes.flat())for(let frame=0;frame<loop*60;frame++){
     assert(gap>45,'claw crosses the gateway projection');
   }
 }
+for(const a of routes.flat())for(let frame=0;frame<loop*60;frame++)checkReach(a,frame/60);
 assert.equal(diverters.length,2);
 const floor=floorArt();
 assert.equal(floor.match(/data-switch=/g)?.length,2);
@@ -143,14 +145,19 @@ for(const {l,track,start,end,lip} of diverters){
   assert.deepEqual(marks,treadMarks(l,slatPitch*3));
   assert.equal(marks.seams,treadMarks(l,slatPitch).seams);
 }
-for(const device of [...routes.flat(),...stations.flat(2),...diverters]){
-  const moves=device.moves;
-  assert(moves.length,'unused device');
+const devices=[...routes.flat(),...stations.flat(2),...diverters];
+function checkGaps({moves}){
   for(const [i,s] of moves.entries()){
     const next=moves[(i+1)%moves.length].epoch+(i+1===moves.length?loop:0);
-    assert(s.epoch+s.end-s.start<next,'overlapping assignments');
-    if(s.type==='arm')assert(next-s.epoch-(s.end-s.start)>1.4,'no time to reposition');
+    const gap=next-s.epoch-(s.end-s.start);
+    assert(gap>0,'overlapping assignments');
+    if(s.type==='arm')assert(gap>1.4,'no time to reposition');
+    if(s.type==='machine')assert(gap>1.2,'no time for progress to fade');
   }
+}
+for(const device of devices){
+  assert(device.moves.length,'unused device');
+  checkGaps(device);
 }
 
 const covered=new Set();
@@ -309,86 +316,155 @@ for(const run of orders.flat()){
 }
 assert.equal(covered.size,12);
 
-// A guided ticket borrows the regular machines without adding work to the
-// live loop. Seek in both directions to exercise the two entry paths.
-const devices=[...routes.flat(),...stations.flat(2),...diverters];
-const idleMoves=devices.map(d=>d.moves.slice());
-for(const stops of [[0,1,2,3,4,5],[2,3,4]]){
-  const {run,device,clock}=journey(stops),load=position=>job(clock(position),run);
-  const full=stops[0]===0;
-  assert.equal(run.l,0);
-  assert.equal(run.switched,full);
-  assert.deepEqual(run.steps.map(s=>2*s.i+s.k),stops);
-  assert.deepEqual(run.segments.filter(s=>s.type==='arm').map(s=>s.device),full?[0,4]:[0,1,3,4]);
-  assert.equal(run.segments.some(s=>s.type==='return'),full);
-  const [lipX,lipY]=diverters[0].lip;
-  if(full){
-    const exit=run.segments.find(s=>s.type==='return');
-    const dropStart=exit.end-(bus[0]-lipY)/beltSpeed;
-    aligned(job(dropStart,run),[lipX,lipY,5],'guided ticket at roller');
-    aligned(job(exit.end,run),[lipX,bus[0],0],'guided landing');
-  }else{
-    const belt=run.segments.at(-3);
-    aligned(job(belt.start+(lipX-belt.from[0])/beltSpeed,run),[lipX,bus[0],0],'guided bypass');
-  }
-  assert(run.segments.every(s=>s.top===5),'ticket must retain its physical height');
-  assert(load(-1).rail&&load(stops.length).rail);
-  aligned(load(-1),[30,bus[0]],'guided arrival');
-  aligned(load(stops.length),[eastDock,bus[0]],'guided departure');
-  for(const [index,n] of stops.entries()){
-    const station=stations[0].flat()[n],panel=chamber(clock(index),device(station));
-    aligned(load(index),[station.x,branch[0]],'guided station '+n);
-    assert(load(index).inside&&panel.busy===1&&Math.abs(panel.progress-.5)<1e-7);
-    const [x,y]=at(station.x,branch[0]+13,34);
-    for(const arm of routes[0].slice(1,-1)){
-      const parked=armPose(device(arm),clock(index));
-      const [u,v]=at(parked.x,parked.y,parked.z+parked.top+25);
-      assert(Math.abs(x-u)>66||v<y-49,'parked hand covers a guided icon');
-    }
-  }
-  for(const [n,station] of stations.flat(2).entries()){
-    assert.equal(device(station).moves.length,+stops.includes(n),'unexpected guided station');
-  }
-  for(let frame=stops.length*180;frame>=-180;frame--){
-    const position=frame/180,t=clock(position),p=load(position);
-    assert(Number.isFinite(p.x+p.y+p.z));
-    for(const arm of routes[0].slice(1,-1)){
-      const hand=armPose(device(arm),t),r=Math.hypot(hand.x-arm.base[0],hand.y-arm.base[1]);
-      assert(r>25&&Math.hypot(r,hand.z+hand.top+18)<182,'guided arm outside reach');
-    }
-    if(p.claw!==undefined){
-      const hand=armPose(device(routes[0][p.claw]),t);
-      aligned(hand,[p.x,p.y,p.z],'guided grip at '+position);
-    }
-    if(!full)assert.equal(switchState(t,device(diverters[0])),0);
-    if(p.inside)assert(stops.some(n=>Math.abs(p.x-stations[0].flat()[n].x)<61));
+// Follow takes over a real incoming load. The deadline passes before the
+// switch starts moving. The slot wraps, but its time origin does not.
+const stopsByStory=journeys.map(s=>s.steps.map(step=>step.station));
+assert.deepEqual(stopsByStory,[[0,1,2,3,4,5],[0,2,3,4,5]]);
+const idleMoves=structuredClone(devices.map(d=>d.moves));
+const guides=orders.map((_,j)=>journey(stopsByStory[j%2],j));
+for(let slot=-1;slot<=2*slots;slot++){
+  const origin=slot*period,original=order(slot,0);
+  for(const age of [2.65-period+.001,-1,0,1,2.65-.001]){
+    const pick=arrival(origin+age);
+    assert(pick.origin===origin,'arrival chose the wrong train');
+    assert.equal(pick.j,original.j);
+    assert.equal(pick.input,original.mode);
+    assert(Math.abs(pick.age-age)<1e-7);
+    const p=job(age,original);
+    aligned(job(pick.age,guides[pick.j].run),[p.x,p.y,p.z],'switching to Follow moved the load');
   }
 }
+
+function checkJourney(run,device){
+  const {j,l,steps,segments,release}=run,stops=steps.map(s=>2*s.i+s.k);
+  const label='guided slot '+j,clock=t=>j*period+t,load=t=>job(t,run);
+  const usesSpurs=stops[0]===0;
+  assert.equal(l,0);
+  assert.equal(run.mode,order(j,0).mode);
+  assert.equal(release,period*4);
+  assert.equal(run.switched,usesSpurs);
+  assert.deepEqual(segments.filter(s=>s.type==='arm').map(s=>s.device),
+    usesSpurs?(stops.length===6?[0,4]:[0,1,1,4]):[0,1,3,4]);
+  assert.equal(segments.some(s=>s.type==='return'),usesSpurs);
+  const [lipX,lipY]=diverters[0].lip;
+  if(usesSpurs){
+    const exit=segments.find(s=>s.type==='return');
+    aligned(load(exit.end-(bus[0]-lipY)/beltSpeed),[lipX,lipY,5],label+' at roller');
+    aligned(load(exit.end),[lipX,bus[0]],label+' landing');
+  }else{
+    const belt=segments.at(-3);
+    aligned(load(belt.start+(lipX-belt.from[0])/beltSpeed),[lipX,bus[0]],label+' bypass');
+  }
+  for(const s of segments){
+    assert(s.end>s.start&&s.top===5);
+    assert(s.epoch>=0&&s.epoch<loop);
+    aligned(load(s.start),s.from,label+' pickup');
+    aligned(load(s.end),s.to,label+' handoff');
+  }
+  for(const s of steps){
+    assert(s.hold>0);
+    const station=device(stations[l][s.i][s.k]);
+    aligned(load(s.mid),[station.x,branch[l]],label+' station '+station.x);
+    const panel=chamber(clock(s.mid),station);
+    assert(panel.busy===1&&Math.abs(panel.progress-.5)<1e-7);
+  }
+  // Seek backwards through the live schedule, including the train on each end.
+  for(let frame=(release+period)*60;frame>=-period*60;frame--){
+    const t=frame/60,p=load(t),now=clock(t);
+    assert(Number.isFinite(p.x+p.y+p.z));
+    if(p.rail){
+      const inbound=t<1;
+      aligned(p,rail(distance(t-(inbound?0:2*period))+(inbound?-44:44)).slice(0,2),label+' train');
+    }
+    if(p.claw!==undefined){
+      const hand=armPose(device(routes[l][p.claw]),now);
+      aligned(hand,[p.x,p.y,p.z],label+' grip');
+      if(p.z>0)assert(hand.closed>.999&&hand.top===5);
+    }
+    const current=steps.find(s=>Math.abs(t-s.mid)<s.hold/2);
+    if(current){
+      const bar=chamber(now,device(stations[l][current.i][current.k]));
+      assert(p.inside&&Math.abs(bar.progress-(.5+(t-current.mid)/current.hold))<1e-7);
+    }
+    if(p.inside)assert(stops.some(n=>Math.abs(p.x-stations[l].flat()[n].x)<61));
+    if(Math.abs(p.x-diverters[l].x)<2)assert.equal(switchState(now,device(diverters[l])),+usesSpurs);
+  }
+}
+
+// The occupied devices must match the routes actually displayed, including
+// unchanged work and all lower-lane moves. No stale pickups or extra cranes.
+function checkOverlay(choices){
+  const device=scheduleWith(choices);
+  const runs=orders.map(([r])=>choices.get(r.j)?.run??r);
+  const wanted=new Map(devices.map(d=>[d,new Set()]));
+  for(const run of runs)for(const s of run.segments){
+    if(s.type==='arm')wanted.get(routes[0][s.device]).add(s);
+    if(s.type==='machine')wanted.get(stations[0][s.i][s.k]).add(s);
+    if(s.type==='switch')wanted.get(diverters[0]).add(s);
+  }
+  for(const d of devices){
+    const active=device(d);
+    if(d.l===1){assert.equal(active,d);continue}
+    assert.equal(active.moves.length,wanted.get(d).size);
+    for(const s of active.moves)assert(wanted.get(d).delete(s),'unexpected or duplicate operation');
+    checkGaps(active);
+    if(d.base){
+      assert.deepEqual([active.parkX,active.parkY,active.parkZ],[d.parkX,d.parkY,d.parkZ]);
+      for(let frame=0;frame<loop*60;frame++)checkReach(active,frame/60);
+    }
+  }
+  for(const {run} of choices.values())checkJourney(run,device);
+  checkSpacing(0,runs,30);
+  return device;
+}
+for(const [j,guide] of guides.entries()){
+  assert.equal(guide.run.j,j);
+  assert.deepEqual(guide.run.steps.map(s=>2*s.i+s.k),stopsByStory[j%2]);
+  const next=(j+1)%slots;
+  const takeover=checkOverlay(new Map([[j,guide]]));
+  // Clicking Follow must not move another load's crane, turn the switch
+  // early or interrupt an existing station's progress.
+  for(const age of [2.65-period+.001,0,1,2.65-.001]){
+    const t=j*period+age;
+    for(const arm of routes[0]){
+      const p=armPose(arm,t);
+      aligned(armPose(takeover(arm),t),[p.x,p.y,p.z],'crane jumped on selection');
+    }
+    for(const d of stations[0].flat())assert.deepEqual(chamber(t,takeover(d)),chamber(t,d));
+    assert.equal(switchState(t,takeover(diverters[0])),switchState(t,diverters[0]));
+  }
+  checkOverlay(new Map([[j,guide],[next,guides[next]]]));
+}
+checkOverlay(new Map(guides.entries()));
+const short=journey([2,3,4]);
+assert.deepEqual(short.run.steps.map(s=>2*s.i+s.k),[2,3,4]);
+checkOverlay(new Map([[0,short]]));
 assert.deepEqual(devices.map(d=>d.moves),idleMoves,'guided route changed the yard schedule');
 
 // Include the previous cycle's departing loads and the next train's incoming cargo.
-for(const l of [0,1]){
+function checkSpacing(l,runs,hz){
   let floor=Infinity,screen=Infinity;
-  for(let frame=0;frame<loop*120;frame++){
-    const time=frame/120,active=[];
+  for(let frame=0;frame<loop*hz;frame++){
+    const time=frame/hz,active=[];
     for(let j=-5;j<=slots;j++){
-      const age=time-period*j,run=order(j,l);
+      const age=time-period*j,run=runs[order(j,l).j];
       if(age< -period||age>=run.release+period)continue;
       const p=job(age-offset(l),run),[u,v]=at(p.x,p.y,p.z);
       for(const q of active){
         floor=Math.min(floor,Math.hypot(p.x-q.x,p.y-q.y));
         screen=Math.min(screen,Math.hypot(u-q.u,v-q.v));
       }
-      active.push({...p,u,v,age});
+      active.push({x:p.x,y:p.y,z:p.z,u,v,outbound:p.rail&&age>0&&p.stage===run.steps.length});
     }
-    if(frame%(period*120)===120){
-      const outbound=active.filter(p=>p.rail&&p.age>0&&p.stage===4);
+    if(frame%(period*hz)===hz){
+      const outbound=active.filter(p=>p.outbound);
       assert.equal(outbound.length,1,`lane ${l} departure at ${time}`);
       aligned(outbound[0],[eastDock,bus[l]],`lane ${l} departure at ${time}`);
     }
   }
   const report=`Lane ${l} minimum spacing: ${floor.toFixed(1)} on floor, ${screen.toFixed(1)} projected.`;
   assert(floor>=65&&screen>=60,report);
-  console.log(report);
+  return report;
 }
-console.log('Verified 20 four-step builds, two guided journeys, 3 inbound request types per lane, 10 finished models per lane, 5 model marks on 10 crane pivots, 12 stations, two switches, two return belts and all handoffs.');
+for(const l of [0,1])console.log(checkSpacing(l,orders.map(pair=>pair[l]),120));
+console.log('Verified 20 four-step builds, 10 single and 10 adjacent guided substitutions, full cycle and bypass, 3 inbound request types per lane, 10 finished models per lane, 5 model marks on 10 crane pivots, 12 stations, two switches, two return belts and all handoffs.');

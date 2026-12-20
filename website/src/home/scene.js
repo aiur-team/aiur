@@ -1,11 +1,10 @@
 import gateway from '../../public/images/gateway.svg?raw';
 import {animateModels} from './app-art.js';
-import {armPose,at,chamber,depth,distance,diverters,ease,freightLayer,job,journey,loop,offset,order,orders,period,projection,rail,routes,scaleOf,skew,slatPitch,slope,stations,switchState,wrap} from './yard-motion.js';
+import {armPose,at,chamber,depth,distance,diverters,ease,freightLayer,job,loop,offset,order,orders,period,projection,rail,routes,scaleOf,skew,slatPitch,slope,stations,switchState,wrap} from './yard-motion.js';
 import {trackEdge,center} from './railway.js';
 import {inputs} from './projects.js';
 import {craneArt,floorArt,plant,productArt,trainArt,treadMarks,yardDefs} from './yard-art.js';
 import {definitions} from './station.js';
-import {strokes} from './glyphs.js';
 
 const wide=[-80,-84,1630,873];
 const projectClock=(time,j)=>wrap(time-j*period+period,loop)-period;
@@ -39,10 +38,13 @@ const buildArm=(el,hands)=>{
   fingers.forEach(v=>transform(v,`translate(${round((p.top>12?5:0)*v.dataset.finger)} 0) rotate(${round(-v.dataset.finger*26*(1-p.closed))} ${14*v.dataset.finger} 0)`));
  };
 };
-function placeLoad(cur,load,shadow,under,freight){
+function placeLoad(cur,load,shadow,under,freight,guided){
  // The roof hides cargo inside a chamber. Everywhere else floor depth
  // determines which arms are in front, independently of lift height.
- const {x,y,z}=cur,layer=cur.inside?under:freight[freightLayer(y)];
+ const {x,y,z}=cur;
+ // Lift the whole pallet past the crane badge before changing depth.
+ const lifted=guided&&cur.claw===1&&z>0;
+ const layer=cur.inside?under:freight[lifted?1:freightLayer(y)];
  if(load.parentNode!==layer)layer.append(load);
  const center=at(x,y,z);
  shift(load,...center);shift(shadow,...at(x,y,-4));
@@ -51,36 +53,31 @@ function placeLoad(cur,load,shadow,under,freight){
 function buildPiece(el,freight){
  const [j,l]=numbers(el,'piece');
  const load=el.querySelector('[data-load]'),tile=load.querySelector('use'),model=load.dataset.model,shadow=el.querySelector('[data-shadow]');
- const run=order(j,l);
+ const normal=order(j,l);
  load.setAttribute('color',el.getAttribute('color'));
  let stage=-1,hidden=false,mode;
- return (time,rotation)=>{
+ return (time,rotation,guides,following)=>{
   const t=projectClock(time,j);
-  const off=t>=run.release+4.3||t< -4;
+  const off=t>=normal.release+4.3||t< -4.4;
   if(off!==hidden){el.style.display=load.style.display=off?'none':'';hidden=off}
   if(hidden)return;
+  const guide=!l&&guides.get(j);
+  const run=guide?guide.run:normal;
   const cur=job(t-offset(l),run);
   const nextMode=(run.mode+rotation)%inputs.length;
-  if(stage!==cur.stage||mode!==nextMode){
+  const nextStage=guide?0:cur.stage;
+  if(stage!==nextStage||mode!==nextMode){
    mode=nextMode;
-   stage=cur.stage;
+   stage=nextStage;
    tile.setAttribute('href',stage===0?'#yd-cargo-'+mode:'#model-'+model+'-'+stage);
    transform(tile,'scale('+scaleOf(stage)+')');
   }
-  placeLoad(cur,load,shadow,el,freight);
+  const selected=guide&&guide===following;
+  load.toggleAttribute('data-follow-ticket',!!selected);
+  const [x,y]=placeLoad(cur,load,shadow,el,freight,guide);
+  if(selected)return {x,y,z:cur.z,inside:!!cur.inside};
  };
 }
-// One physical ticket keeps its shape and icon throughout a guided route.
-const ticketArt=`<g data-follow-floor style="display:none">
- <ellipse rx="26" ry="18" fill="#020b1f" opacity=".6"/>
- <g data-follow-ticket style="display:none">
-  <circle r="53" fill="url(#fm-glow)"/>
-  <g transform="matrix(1 ${slope} ${skew} ${depth} 0 0)">
-   <rect x="-24" y="-24" width="48" height="48" rx="6" fill="#0d7aab" stroke="#03283b" stroke-width="3"/>
-   <rect x="-24" y="-29" width="48" height="48" rx="6" fill="#33e8ff" stroke="#d7ffff" stroke-width="2.8"/>
-   <path transform="translate(-21 -26) scale(1.75)" d="${strokes.ticket}" fill="none" stroke="#073049" stroke-width="2.2"/>
-  </g>
- </g></g>`;
 // Inline the same drawing twice. Each instance needs its own mask and paint IDs.
 function mountGateway(node,lane){
  const prefix=`gw${lane}-`;
@@ -116,7 +113,7 @@ export function makeScene(host){
   <clipPath id="yardBounds"><rect transform="${projection}" x="${trackEdge}" y="-150" width="${2*(center-trackEdge)}" height="1010"/></clipPath>
   <g clip-path="url(#yardBounds)">${floorArt()}
   ${trainArt()}
-  ${art.below}${loads}${ticketArt}${art.far}
+  ${art.below}${loads}${art.far}
   ${routes.map(row=>'<g data-freight></g>'+row.map(craneArt).join('')).join('')}
   <g data-freight></g><g data-hands></g>
   ${art.near}${art.holograms}
@@ -139,32 +136,21 @@ export function makeScene(host){
  const belt=host.querySelector('[data-tread]'),spurs=all('[data-spur]').map(el=>({
   l:Number(el.dataset.spur),seams:el.querySelector('[data-seams]'),arrows:el.querySelector('[data-arrows]')
  }));
- const floor=host.querySelector('[data-follow-floor]'),ticket=floor.querySelector('[data-follow-ticket]');
- const shadow=floor.querySelector('ellipse'),idle=all('[data-piece],[data-load],[data-train]:not([data-train="0"])');
- const shared=d=>d;
- let following=false;
- function render(t,rotation,uptime,story){
-  const device=story?.device??shared;
-  if(following!==!!story){
-   following=!!story;
-   for(const el of idle)el.style.visibility=following?'hidden':'';
-   floor.style.display=ticket.style.display=following?'':'none';
-  }
+ return (t,rotation,uptime,guides,device,following)=>{
   for(const render of gates)render(uptime);
-  if(!story)animate(t);
+  animate(t);
   for(const axle of axles){
-   // Let the original train round the bend and wait for the finished work.
-   if(story&&axle.j!==0)continue;
-   const clock=story?Math.min(t,period*2):t-period*axle.j;
+   const clock=t-period*axle.j;
    const [x,y,a]=rail(distance(clock)+axle.delta);
    shift(axle.el,...at(x,y));
    if(axle.angle===a)continue;
    axle.angle=a;
    for(const layer of axle.layers)transform(layer,`rotate(${round(a)})`);
   }
-  if(!story)loadsAt.forEach(render=>render(t,rotation));
+  let point;
+  for(const place of loadsAt)point=place(t,rotation,guides,following)??point;
   arms.forEach(render=>render(t,device));
-  fans.forEach((el,i)=>transform(el,'rotate('+round(t*(i%2?122:-97)%360)+')'));
+  fans.forEach((el,i)=>transform(el,'rotate('+round(uptime*(i%2?122:-97)%360)+')'));
   for(const {pair:[l,i,k],bars,work,fill} of doors){
    const s=chamber(t-offset(l),device(stations[l][i][k]));
    for(const [el,x,y] of bars)shift(el,36*x,y*(15+29*(x<0?s.input:s.output)));
@@ -183,18 +169,6 @@ export function makeScene(host){
    spur.seams.setAttribute('d',marks.seams);
    spur.arrows.setAttribute('d',marks.arrows);
   }
-  if(story){
-   const current=job(t,story.run),[x,y]=placeLoad(current,ticket,shadow,floor,freight);
-   return {x,y,z:current.z,inside:!!current.inside};
-  }
- }
- let key,story;
- const scene=(t,rotation,uptime)=>render(t,rotation,uptime);
- scene.follow=(stops,position,uptime)=>{
-  const route=stops.join(',');
-  if(route!==key){story=journey(stops);key=route}
-  return render(story.clock(position),0,uptime,story);
+  return point;
  };
- return scene;
 }
-

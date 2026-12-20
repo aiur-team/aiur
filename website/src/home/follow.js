@@ -1,13 +1,11 @@
 import {buildings} from './yard-art.js';
-import {ease,lerp,clamp} from './yard-motion.js';
-import {journeys} from './journeys.js';
+import {ease,lerp,clamp,journey,playback} from './yard-motion.js';
+import {actions,journeys,stages} from './journeys.js';
+import {ticketProgress} from './ticket-progress.js';
 
 const $=s=>document.querySelector(s);
-const dwell=6.8,transfer=1.65;
 
-// Each integer is the centre of a selected building. The incoming and
-// outgoing trains sit one step outside the range. Keep the cargo in sight
-// while the viewer reads, without tracking the height of each crane lift.
+// Track the floor position of the load without copying every crane lift.
 function camera(host,marker){
  const svg=host.firstElementChild;
  const wide=svg.getAttribute('viewBox').split(' ').map(Number);
@@ -33,114 +31,127 @@ function camera(host,marker){
  };
 }
 
-export function follow({yard,byId,families,glyph,esc}){
+// FLIP the existing words and drawing in place. Snapshotting the whole page
+// would turn the moving factory into a still image during the transition.
+function layout(open){
+ const hero=$('.hero'),idle=$('#motion').checked;
+ if(idle){hero.classList.toggle('following',open);return}
+ const targets=[...hero.querySelectorAll('#pitch span,.yardStage')];
+ const before=targets.map(e=>e.getBoundingClientRect());
+ const h=hero.getBoundingClientRect().height;
+ for(const a of hero.getAnimations({subtree:true}))if(a.id==='guide')a.cancel();
+ hero.classList.toggle('following',open);
+ const after=targets.map(e=>e.getBoundingClientRect());
+ const options={id:'guide',duration:520,easing:'cubic-bezier(.22,.75,.2,1)'};
+ hero.animate([{height:h+'px'},{height:hero.getBoundingClientRect().height+'px'}],options);
+ targets.forEach((el,i)=>{
+  const a=before[i],b=after[i],x=a.left-b.left+(a.width-b.width)/2,y=a.top-b.top+(a.height-b.height)/2;
+  el.animate([{translate:`${x}px ${y}px`,scale:a.width/b.width},{translate:'0px 0px',scale:1}],options);
+ });
+ for(const el of hero.querySelectorAll(open?'#ticketPrompt,#ticketStory,#exitTour':'.yardTitle p,.yardActions')){
+  el.animate([{opacity:0,translate:'0 6px'},{opacity:1,translate:'0 0'}],{...options,delay:145,duration:340,fill:'backwards'});
+ }
+}
+
+export function follow({yard,byId,glyph,esc}){
  const hero=$('.hero'),start=$('#followTicket'),host=$('#factory'),marker=$('#ticketBeacon');
- const choices=$('#examples'),rail=$('#routeStops'),play=$('#playStory'),beat=$('#ticketBeat');
+ const exit=$('#exitTour'),rail=$('#routeStops'),play=$('#playStory');
  const previous=$('#previousStep'),next=$('#nextStep'),label=host.getAttribute('aria-label');
  const stations=buildings.flat().map(id=>byId.get(id));
- const stationName=station=>families.get(station.category);
  const focus=camera(host,marker);
- let story,stops,index,elapsed,position,finished,active,clock=1.6;
- const entry=()=>stops[0]===0?3.2:4;
- const exit=()=>stops.at(-1)===5?3.2:4;
- const end=()=>entry()+stops.length*dwell+(stops.length-1)*transfer+exit();
- const time=i=>entry()+i*(dwell+transfer);
+ let story,stops,progress,index,active,time,zoom,origin,initial,finish;
+ // Let a reader follow the highlighted names without pausing between buildings.
+ // Approach and leave at belt speed. Slow down smoothly only inside a chamber.
  const tour={
-  playing:false,
+  playing:false,finished:false,
   pause(){tour.playing=false;controls()},
-  frame(scene,delta){
+  advance(delta){
    if(tour.playing){
-    elapsed=Math.min(end(),elapsed+delta);
-    clock+=delta;
-    // Keep text, camera and playback controls on the same timeline.
-    const part=Math.floor((elapsed-entry())/(dwell+transfer));
-    const local=elapsed-time(part);
-    const last=stops.length-1;
-    if(part<0)position=-1+clamp((elapsed-.45)/(entry()-.45));
-    else if(elapsed>=time(last)+dwell)position=last+clamp((elapsed-time(last)-dwell)/exit());
-    else position=part+clamp((local-dwell)/transfer);
-    const at=Math.max(0,Math.min(last,Math.round(position)));
-    if(at!==index)describe(at);
-    if(elapsed>=end()){finished=true;tour.pause()}
+    const s=stops.find(s=>Math.abs(time-s.mid)<s.hold/2+.32);
+    let rate=playback;
+    if(s){
+     const edge=Math.abs(time-s.mid)-s.hold/2;
+     const seconds=1+Object.keys(story.steps[stops.indexOf(s)].parts).length*1.65;
+     rate=lerp(s.hold/seconds,playback,ease(edge/.32));
+    }
+    time=Math.min(finish,time+delta*rate);
+    zoom=Math.min(1,zoom+delta/.82);
    }
-   const point=scene.follow(stops,position,clock);
-   const stopped=point.inside&&Math.abs(index-position)<.28;
-   focus(point,ease(elapsed/.7),stopped,delta===0);
-   hero.classList.toggle('atStation',stopped);
+   return origin+time;
+  },
+  frame(point,delta){
+   const next=stops.findIndex(s=>time<s.end);
+   const at=next<0?stops.length-1:next;
+   const current=stops[at],inside=point?.inside&&time>=current.start&&time<current.end;
+   const done=time>=finish;
+   if(at!==index)describe(at);
+   if(done&&!tour.finished){
+    tour.finished=true;tour.pause();
+    active?.removeAttribute('data-active');
+    $('#ticketUpdate').textContent='Ticket delivered.';
+    host.setAttribute('aria-label',label);
+   }
+   const value=clamp(.5+(time-current.mid)/current.hold);
+   progress.update(at,value,clamp((time-initial)/(finish-initial)),done);
+   const approaching=ease((time+1.95)/1.7),leaving=ease((finish-time)/3);
+   if(point)focus(point,ease(zoom)*approaching*leaving,inside,delta===0);
+   hero.classList.toggle('atStation',!!inside);
   }
  };
  function controls(){
-  previous.disabled=index===0&&!finished;
+  previous.disabled=index===0;
   next.disabled=index===stops.length-1;
-  const action=finished?'Replay ticket':tour.playing?'Pause ticket':'Play ticket';
+  const action=tour.finished?'Replay ticket':tour.playing?'Pause ticket':'Play ticket';
   play.title=action;
   play.setAttribute('aria-label',action);
-  play.innerHTML=glyph(finished?'arrow-path':tour.playing?'pause':'play',18);
+  play.innerHTML=glyph(tour.finished?'arrow-path':tour.playing?'pause':'play',18);
  }
  function describe(i){
   index=i;
-  const {station,title,text,parts}=story.steps[i];
-  const owner=stations[station],name=stationName(owner);
-  const symbol=glyph(owner.icon,18);
-  beat.dataset.family=marker.dataset.family=owner.category;
-  marker.innerHTML=`${symbol}<span>${esc(name)}</span>`;
-  beat.innerHTML=`<div class="stageName">${symbol}${esc(name)} <span>${i+1} / ${stops.length}</span></div>
-   <h2>${esc(title)}</h2><p>${esc(text)}</p>
-   <div class="ticketParts" aria-label="Components at this step">${parts.map(id=>{
-    const c=byId.get(id);
-    return `<a href="${esc(c.spec)}" data-family="${c.category}">${glyph(c.icon,16)}${esc(c.name)}</a>`;
-   }).join('')}</div>`;
-  host.setAttribute('aria-label',`${story.name}. Stop ${i+1} of ${stops.length}. ${name}. ${title}.`);
-  for(const button of rail.querySelectorAll('button')){
-   const current=+button.dataset.step;
-   if(current===i)button.setAttribute('aria-current','step');else button.removeAttribute('aria-current');
-   button.classList.toggle('visited',current<i);
-  }
+  const {station}=story.steps[i],owner=stations[station];
+  marker.dataset.family=owner.category;
+  marker.innerHTML=progress.icon+`<span>${esc(stages[station])}</span>`;
+  const status=`${story.name}. ${actions[station]}. ${Object.keys(story.steps[i].parts).map(id=>byId.get(id).name).join(', ')}.`;
+  host.setAttribute('aria-label',status);
+  $('#ticketUpdate').textContent=status;
   active?.removeAttribute('data-active');
   active=host.querySelector(`[data-chamber="0 ${Math.floor(station/2)} ${station%2}"]`);
   active.setAttribute('data-active','');
   controls();
  }
- function select(n,playing){
-  story=journeys[n];
-  for(const [i,b] of Array.from(choices.children).entries())b.setAttribute('aria-pressed',String(i===n));
-  stops=story.steps.map(s=>s.station);
-  $('#ticketPrompt').textContent='“'+story.prompt+'”';
-  rail.innerHTML=stations.map((c,k)=>{
-   const i=stops.indexOf(k),name=esc(stationName(c));
-   return i<0?`<span class="bypass" title="Skips ${name}"><span class="sr">Skips ${name}</span></span>`:
-    `<button type="button" data-family="${c.category}" data-step="${i}" aria-label="Step ${i+1}, ${name}" title="${name}">${glyph(c.icon,17)}</button>`;
-  }).join('');
-  tour.playing=playing;finished=false;
-  elapsed=playing?0:time(0);position=playing?-1:0;
-  describe(0);
-  yard.guide(tour);
- }
  function seek(i){
   if(i<0||i>=stops.length)return;
-  tour.playing=finished=false;
-  position=i;elapsed=time(i);
+  tour.finished=false;
+  time=stops[i].mid;zoom=1;
   describe(i);
   yard.guide(tour);
  }
  function close(){
-  hero.classList.remove('following','atStation');
-  active.removeAttribute('data-active');
+  active?.removeAttribute('data-active');
   host.setAttribute('aria-label',label);
+  hero.classList.remove('atStation');
+  layout(false);
   yard.guide(null);
   start.focus({preventScroll:true});
  }
- choices.innerHTML=journeys.map((s,i)=>`<button type="button" data-example="${i}">${glyph(s.icon,17)}${esc(s.name)}</button>`).join('');
  start.hidden=false;
  start.onclick=()=>{
-  hero.classList.add('following');
-  select(0,!$('#motion').checked);
-  choices.firstElementChild.focus({preventScroll:true});
+  const arrival=yard.arrival();
+  origin=arrival.origin;
+  story=journeys[arrival.j%journeys.length];
+  tour.route={...journey(story.steps.map(s=>s.station),arrival.j),origin};
+  stops=tour.route.run.steps;
+  finish=tour.route.run.release+3.75;
+  initial=arrival.age;
+  tour.playing=!$('#motion').checked;tour.finished=false;
+  time=tour.playing?initial:stops[0].mid;
+  zoom=tour.playing?0:1;
+  progress=ticketProgress({story,input:arrival.input,stations,byId,glyph,esc});
+  describe(0);
+  layout(true);
+  yard.guide(tour);
+  exit.focus({preventScroll:true});
   hero.scrollIntoView({block:'start',behavior:'instant'});
- };
- choices.onclick=e=>{
-  const option=e.target.closest('button');
-  if(option&&option.getAttribute('aria-pressed')!=='true')select(+option.dataset.example,tour.playing);
  };
  rail.onclick=e=>{
   const button=e.target.closest('button');
@@ -149,11 +160,14 @@ export function follow({yard,byId,families,glyph,esc}){
  previous.onclick=()=>seek(index-1);
  next.onclick=()=>seek(index+1);
  play.onclick=()=>{
-  if(finished)return select(journeys.indexOf(story),true);
+  if(tour.finished){
+   tour.finished=false;
+   time=initial;zoom=0;
+   describe(0);
+  }
   tour.playing=!tour.playing;controls();yard.guide(tour);
  };
- beat.onfocusin=()=>{if(tour.playing){tour.pause();yard.guide(tour)}};
- $('#exitTour').onclick=close;
+ exit.onclick=close;
  hero.addEventListener('keydown',e=>{
   if(!hero.classList.contains('following')||e.ctrlKey||e.metaKey||e.altKey)return;
   if(e.key==='Escape')close();

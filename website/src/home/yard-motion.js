@@ -121,31 +121,39 @@ function itinerary(j,l,stops,resource=shared){
 }
 export const orders=Array.from({length:slots},(_,j)=>bus.map((_,l)=>itinerary(j,l)));
 export const order=(j,l)=>orders[wrap(j,slots)][l];
-// Each walkthrough uses the same track geometry with a private timetable.
-// Seeking is stateless, so reversing or leaving a story never edits the yard.
-export function journey(stops){
+// Follow the upper wagon while it is still on the inbound train or first
+// belt. The next decision, at the switch, is always ahead of it.
+export function arrival(time){
+ const slot=Math.ceil((time-2.65)/period),origin=slot*period;
+ const run=order(slot,0);
+ return {origin,j:run.j,input:run.mode,age:time-origin};
+}
+
+// Only change the operations for that wagon. Keep every other train, load
+// and machine on its existing schedule, including when a tour closes early.
+export function journey(stops,j=0){
  if(!stops.length||stops.some((n,i)=>!Number.isInteger(n)||n<0||n>=6||n<=stops[i-1])){
   throw Error('Expected ordered stations on the six-stop line');
  }
- const devices=new Map();
- const device=d=>{
-  if(!devices.has(d))devices.set(d,{...d,moves:[]});
-  return devices.get(d);
- };
- const run=itinerary(0,0,stops,device);
- // Raise the three shared claws above the guided station icons when idle.
- for(const arm of routes[0].slice(1,-1)){
-  const [x,y]=arm.base;
-  Object.assign(device(arm),{parkX:x+(arm.i===3?54:124),parkY:y-48,parkZ:79});
+ const moves=new Map();
+ const run=itinerary(j,0,stops,d=>{
+  if(!moves.has(d))moves.set(d,{moves:[]});
+  return moves.get(d);
+ });
+ for(const s of run.segments)s.epoch=wrap(s.epoch,loop);
+ return {run,moves};
+}
+
+export function scheduleWith(guides){
+ const devices=new Map(),removed=new Set();
+ for(const j of guides.keys())for(const s of order(j,0).segments)removed.add(s);
+ for(const d of [...routes[0],...stations[0].flat(),diverters[0]]){
+  const moves=d.moves.filter(s=>!removed.has(s));
+  for(const guide of guides.values())moves.push(...(guide.moves.get(d)?.moves??[]));
+  moves.sort((a,b)=>a.epoch-b.epoch);
+  devices.set(d,{...d,moves});
  }
- // Endpoints are stationary train windows, one on either side of the yard.
- const marks=[-.6,...run.steps.map(s=>s.mid),run.release+.65];
- function clock(position){
-  const at=Math.max(0,Math.min(marks.length-1,position+1));
-  const index=Math.min(Math.floor(at),marks.length-2);
-  return lerp(marks[index],marks[index+1],at-index);
- }
- return {run,device,clock};
+ return d=>devices.get(d)??d;
 }
 // Cyclic time relative to a specific device's most recent engagement.
 function schedule(device,t){

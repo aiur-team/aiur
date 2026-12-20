@@ -4,7 +4,7 @@ import { examples } from '../src/home/examples.js'
 import { glyph } from '../src/home/glyphs.js'
 import { stations, stories, storySteps } from '../src/home/stories.js'
 import { models } from '../src/home/app-art.js'
-import { projects, paint } from '../src/home/projects.js'
+import { projects, paint, inputIcons } from '../src/home/projects.js'
 import { modelColors, modelMark } from '../src/home/model-marks.js'
 import { levels } from '../src/home/balance.js'
 import { groups } from '../src/home/compare.js'
@@ -12,7 +12,7 @@ import { factories, source } from '../src/home/factories.js'
 import { invocation, tryPrompt } from '../src/home/trials.js'
 import { presentation } from '../../docs/research/2026-12-15-aiur-v1-component-review/implementation/tools/presentation.mjs'
 import { needs } from '../src/home/needs.js'
-import { journeys } from '../src/home/journeys.js'
+import { journeys, actions, stages, prompts } from '../src/home/journeys.js'
 import { buildings } from '../src/home/yard-art.js'
 
 const read = file => readFileSync(new URL('../' + file, import.meta.url), 'utf8')
@@ -32,6 +32,8 @@ const byId = new Map(ratings.map(r => [r.id, r.level]))
 const inventory = json('inventory.json')
 const { tickets: proposals, epics } = json('plan.json')
 assert.deepEqual(data.categories.map(({ id, title }) => [id, title]), epics.map(e => [e.key, e.title]))
+// Overrides are the same leaves that the V1 skill directory resolves over the filed plan.
+const leafNames = new Map(json('implementation/integration/skill-links.json').map(t => [t.id, t.name]))
 const settings = json('library/src/catalog.json').audit
 const reviewed = new Map(inventory.map(c => [c.component, byId.get(c.id)]))
 assert.equal(ratings.length, 78)
@@ -48,14 +50,20 @@ assert.deepEqual(new Set(buildings.flat().map(owner => data.components.find(c=>c
 // The same six physical buildings are used for both illustrated requests.
 const line = buildings.flat().map(id=>data.components.find(c=>c.id===id).category)
 assert.deepEqual(line, ['connect','extend','plan','run','ship','usage'])
-assert.deepEqual(journeys.map(j=>j.steps.map(s=>s.station)), [[0,1,2,3,4,5],[2,3,4]])
+assert.equal(stages.length, line.length)
+assert.equal(actions.length, line.length)
+assert.deepEqual(journeys.map(j=>j.steps.map(s=>s.station)), [[0,1,2,3,4,5],[0,2,3,4,5]])
+assert.equal(prompts.length, inputIcons.length)
+for (const icon of inputIcons) glyph(icon)
 for (const story of journeys) {
-  glyph(story.icon)
-  assert(story.name && story.prompt.trim())
-  for (const { station, title, text, parts } of story.steps) {
-    assert(title.trim() && text.trim() && new Set(parts).size === parts.length)
-    assert(parts.every(id => ids.has(id)), title + ' uses an unknown component')
-    assert(parts.some(id => data.components.find(c=>c.id===id).category === line[station]),
+  assert(story.name && story.prompt.trim() && story.image.trim())
+  for (const { station, text, parts } of story.steps) {
+    const title = actions[station]
+    const keys = Object.keys(parts)
+    assert(title.trim() && text.trim() && keys.length > 0)
+    assert(Object.values(parts).every(n => Number.isFinite(n) && n > 0), title + ' needs positive widths')
+    assert(keys.every(id => ids.has(id)), title + ' uses an unknown component')
+    assert(keys.some(id => data.components.find(c=>c.id===id).category === line[station]),
       title + ' needs at least one component at the illustrated building')
   }
 }
@@ -94,8 +102,23 @@ for (const component of data.components) {
   const fields = presentation(ticket, review, settings.find(row => row.component === component.id).settings)
   const spec = '/docs/components/' + component.id
   const verification = plans.get(component.id)
-  assert.equal(invocation(component), ticket.skill, ticket.id + ' homepage skill')
-  if (process.argv.includes('--write')) Object.assign(component, fields, { icon: ticket.icon, spec, verification })
+  const skill = leafNames.get(ticket.id) ?? ticket.skill
+  if (process.argv.includes('--write')) {
+    Object.assign(component, fields, { icon: ticket.icon, spec, verification })
+    if (ticket.title !== fields.name) {
+      component.also = [...new Set([...component.also, ticket.title])]
+      component.trial.goal = component.trial.goal.replace(ticket.title, fields.name)
+    }
+    if (skill !== ticket.skill) {
+      component.also = [...new Set([...component.also, ticket.skill])]
+      const [family, action] = skill.split(' ')
+      component.skill = family
+      component.trial.action = action
+    }
+  }
+  assert.equal(invocation(component), skill, ticket.id + ' homepage skill')
+  if (ticket.title !== fields.name) assert(component.also.includes(ticket.title), ticket.id + ' previous name')
+  if (skill !== ticket.skill) assert(component.also.includes(ticket.skill), ticket.id + ' previous skill')
   const refresh = component.id + ' is stale. Run node scripts/check-homepage.mjs --write'
   for (const [key, value] of Object.entries(fields)) assert.deepEqual(component[key], value, key + ' for ' + refresh)
   assert.equal(component.category, ticket.epic, ticket.id + ' homepage category')
@@ -212,5 +235,5 @@ if (process.argv.includes('--write')) {
     (Array.isArray(v) ? '[\n  ' + v.map(compact).join(',\n  ') + '\n ]' : compact(v)))
   writeFileSync(new URL('../public/directory.json', import.meta.url), '{\n' + entries.join(',\n') + '\n}\n')
 }
-console.log('Checked', ids.size, 'components,', categories.size, 'categories, both review paths for',
-  stories.length, 'stories across', stations.length, 'stations and', factories.length, 'factory columns.')
+console.log('Checked', ids.size, 'components,', categories.size, 'categories,', journeys.length, 'guided routes,',
+  stories.length, 'archived stories across', stations.length, 'stations and', factories.length, 'factory columns.')

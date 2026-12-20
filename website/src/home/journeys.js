@@ -1,41 +1,50 @@
-// A route is the set of decisions worth showing. Background reads and telemetry
-// may still happen on the shorter path. Every link names an existing guide.
+// The six verbs describe the work at each building. Segment widths are
+// illustrative shares of the animation. They never estimate cost or duration.
+export const stages=['Ingest','Integrate','Plan','Implement','Verify & ship','Measure'];
+export const actions=['Ingest request scope','Research and expand','Plan the work','Run agents','Verify and ship','Measure and improve'];
+export const prompts=['Text prompt','Audio prompt','Image prompt'];
 export const journeys=[
  {
-  name:'Space combat',icon:'rocket-launch',prompt:'Make me a space combat game.',
+  name:'Space combat',prompt:'Make me a space combat game.',image:'Make me a space combat game like this.',
   steps:[
-   {station:0,title:'Choose the first fight',
+   {station:0,
     text:'“Arcade or simulation?” You answer by voice. One arcade dogfight becomes the goal. Multiplayer can wait.',
-    parts:['request','voice-conversation','speech-transcription']},
-   {station:1,title:'Try the controls first',
+    parts:{request:2,'voice-conversation':5,'speech-transcription':3}},
+   {station:1,
     text:'A short research spike compares flight controls. The team picks a turn radius to try and finds the guides for flight, combat and sound.',
-    parts:['research-spike','group-discovery','group-skills']},
-   {station:2,title:'Define a hit once',
+    parts:{'group-discovery':2,'research-spike':5,'group-skills':3}},
+   {station:2,
     text:'One ticket owns the hit event. Flight, weapons and audio can start together. Only the sound check needs to wait for a real hit.',
-    parts:['group-build-order','group-tickets','work-claims','group-queue']},
-   {station:3,title:'Put the crew to work',
+    parts:{'group-tickets':3,'group-build-order':4,'group-queue':2,'work-claims':2}},
+   {station:3,
     text:'Each agent gets its role and skills. A mockup becomes a playable prototype. When combat publishes the hit event, the audio agent wakes up.',
-    parts:['group-gateway','group-runner','group-workflow','event-journal']},
-   {station:4,title:'Catch the double hit',
+    parts:{'group-gateway':2,'group-runner':3,'group-workflow':4,'event-journal':2}},
+   {station:4,
     text:'A second model spots two sounds for one hit. The author fixes it. The merge queue waits for the playtest, required reviews and CI on the fix.',
-    parts:['group-testing','review-policy','github-access','merge-queue']},
-   {station:5,title:'Shorten the next wait',
+    parts:{'group-testing':3,'review-policy':4,'github-access':2,'merge-queue':2}},
+   {station:5,
     text:'Audio keeps waiting for combat. Aiur proposes sharing a sample hit earlier and measuring the time saved before changing the workflow.',
-    parts:['group-delivery','group-usage','configuration-optimizer','request']}
+    parts:{'group-delivery':3,'group-usage':2,'configuration-optimizer':4,request:2}}
   ]
  },
  {
-  name:'HUD fix',icon:'device-phone-mobile',prompt:'The ammo counter covers the minimap on my phone.',
+  name:'HUD fix',prompt:'At 360 px the ammo counter covers my minimap.',image:'The ammo counter covers the minimap on my phone.',
   steps:[
-   {station:2,title:'Go straight to the bug',
-    text:'The screenshot and screen width are enough. Reproduce the overlap at 360 px and check for an existing fix. No interview or research needed.',
-    parts:['group-intake','group-tracker','work-claims']},
-   {station:3,title:'Give one agent the fix',
-    text:'One UI agent gets the screenshot and the existing layout rules. It moves the counter below the map only on narrow screens.',
-    parts:['group-runner','workspace-manager']},
-   {station:4,title:'Check both screens',
+   {station:0,
+    text:'The report includes the phone width or a screenshot. Send the evidence to the project. The existing layout rules cover this fix, so skip the research step.',
+    parts:{'group-chat':3,'message-delivery':2}},
+   {station:2,
+    text:'The report is specific enough. Reproduce the overlap at 360 px and check for an existing fix. No interview or research needed.',
+    parts:{'group-intake':3,'group-tracker':4,'work-claims':2}},
+   {station:3,
+    text:'One UI agent gets the report and the existing layout rules. It moves the counter below the map only on narrow screens.',
+    parts:{'group-runner':3,'workspace-manager':2}},
+   {station:4,
     text:'The phone now shows both readouts. The desktop layout stays put. Attach both screenshots and merge once the required checks pass.',
-    parts:['group-testing','pr-evidence-check','merge-queue']}
+    parts:{'group-testing':4,'pr-evidence-check':3,'merge-queue':2}},
+   {station:5,
+    text:'The team compares time spent reproducing the overlap with time spent waiting for review. A single fix cannot establish a trend.',
+    parts:{'group-delivery':3,'group-usage':2}}
   ]
  }
 ];

@@ -1,24 +1,38 @@
-import {loop,playback} from './yard-motion.js';
+import {arrival,ease,lerp,playback,scheduleWith} from './yard-motion.js';
 import {makeScene} from './scene.js';
 
-// Keep one scene and one clock. Offscreen and paused time never accumulates.
+// Only the selected load takes a new path. Clock time is continuous across
+// opening and closing, and runs more slowly while the reader is at a stop.
 export function factory(host){
  const scene=makeScene(host),svg=host.firstElementChild;
- const original=svg.getAttribute('viewBox');
- let tour=null;
+ const original=svg.getAttribute('viewBox'),wide=original.split(' ').map(Number);
+ const guides=new Map(),shared=d=>d;
+ let tour=null,device=shared,unzoom=null;
  let visible=false,paused=true,clock=.76,uptime=0,last=0,raf=0;
+ function render(delta){
+  for(const [j,g] of guides){
+   if(clock<=g.origin+g.run.release+5)continue;
+   guides.delete(j);
+   device=guides.size?scheduleWith(guides):shared;
+  }
+  const point=scene(clock,0,paused&&!tour?1.6:uptime,guides,device,tour?.route);
+  if(tour)tour.frame(point,delta);
+  else if(unzoom){
+   const mix=ease((uptime-unzoom.at)/.52);
+   svg.setAttribute('viewBox',wide.map((n,i)=>lerp(unzoom.box[i],n,mix)).join(' '));
+   if(mix===1)unzoom=null;
+  }
+ }
  function tick(ms){
   if(!last||ms-last>=1000/40-1){
    const delta=last?Math.min(.08,(ms-last)/1000):0;
-   if(tour){
-    tour.frame(scene,delta);
-    if(!tour.playing){refresh();return}
-   }else{
-    uptime+=delta;
-    if(uptime>=1.6)clock=(clock+delta*playback)%(loop*100);
-    scene(clock,0,uptime);
-   }
+   uptime+=delta;
+   if(tour)clock=tour.advance(delta);
+   else if(uptime>=1.6)clock+=delta*playback;
+   render(delta);
+   if(tour?.finished)tour=null;
    last=ms;
+   if(!tour&&paused){refresh();return}
   }
   raf=requestAnimationFrame(tick);
  }
@@ -30,22 +44,29 @@ export function factory(host){
  }
  new IntersectionObserver(([entry])=>{visible=entry.isIntersecting;refresh()}).observe(host);
  document.addEventListener('visibilitychange',refresh);
- // The still illustration shows two available machines.
- scene(clock,0,1.6);
- new ResizeObserver(()=>tour?.frame(scene,0)).observe(host);
+ render(0);
+ new ResizeObserver(()=>{if(tour)render(0)}).observe(host);
  return {
+  arrival:()=>arrival(clock),
   pause(stop){
    paused=stop;
    if(stop&&tour)tour.pause();
+   if(stop&&unzoom){unzoom=null;svg.setAttribute('viewBox',original)}
    refresh();
   },
   guide(next){
    tour=next;
-   if(tour)tour.frame(scene,0);
-   else{
-    svg.setAttribute('viewBox',original);
-    scene(clock,0,paused?1.6:uptime);
-   }
+   if(tour){
+    const {route}=tour;
+    unzoom=null;
+    if(guides.get(route.run.j)!==route){
+     guides.set(route.run.j,route);
+     device=scheduleWith(guides);
+    }
+    clock=tour.advance(0);
+   }else if(paused)svg.setAttribute('viewBox',original);
+   else unzoom={at:uptime,box:svg.getAttribute('viewBox').split(' ').map(Number)};
+   render(0);
    refresh();
   }
  };
