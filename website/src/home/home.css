@@ -58,7 +58,8 @@ h1 span{color:var(--blue)}
 .intro p{font-size:1.125rem;margin-top:14px;line-height:1.55}
 .directory{overflow:clip;background:var(--band);padding:77px 0 78px}
 .directory .wrap{position:relative}
-#motion{position:absolute;bottom:18px;right:0;z-index:2;background:var(--tint);border-radius:50%;color:var(--muted)}
+.motionPreference{display:flex;align-items:center;gap:7px;font-size:.92rem;color:var(--muted);cursor:pointer}
+.motionPreference input{accent-color:var(--blue);width:17px;height:17px}
 .field{display:flex;align-items:center;gap:13px;color:var(--muted)}
 #openSearch{margin:31px auto 49px;width:min(100%,528px);padding:0 17px;height:58px;border-radius:11px;background:var(--bg);text-align:left;border:1px solid var(--line);box-shadow:0 9px 34px #0001}
 #openSearch:hover{border-color:var(--blue)}

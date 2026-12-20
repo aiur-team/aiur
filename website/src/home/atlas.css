@@ -51,21 +51,18 @@
 .mapNode:is(.on,.linked) .mapStem{opacity:.95;stroke-width:3}
 .mapNode.on circle{r:11px;stroke:var(--ink)}
 .mapNode:focus-visible circle{stroke:var(--focus);stroke-width:4}
-#mapLinks path:is(.out,.in){opacity:1;stroke:var(--blue2);stroke-width:3;marker-end:url(#tip-out);animation:mapDraw .6s ease-out both}
-#mapLinks path.in{stroke:var(--light);marker-end:url(#tip-in);stroke-width:2.4}
-#tip-out{fill:var(--blue2)}
-#tip-in{fill:var(--light)}
-@keyframes mapDraw{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}
-.quiet #mapLinks path:is(.out,.in){animation:none}
-@media(prefers-reduced-motion:reduce){#mapLinks path:is(.out,.in){animation:none}}
-#mapTip{position:absolute;z-index:2;pointer-events:none;width:max-content;max-width:min(305px,100%);background:var(--paper);color:var(--ink);font-size:.88rem;line-height:1.25;border:1px solid color-mix(in srgb,var(--family) 58%,var(--line));border-radius:11px;padding:10px 13px;box-shadow:0 6px 22px #0003}
+#mapLinks path:is(.out,.in){opacity:1;stroke-width:3.4}
+#mapFlow .out,.edgeTables [data-direction=out] caption{color:var(--blue2)}
+#mapFlow .in,.edgeTables [data-direction=in] caption{color:var(--light)}
+#mapTip{position:absolute;z-index:2;pointer-events:none;width:max-content;max-width:min(366px,100%);background:var(--paper);color:var(--ink);font-size:.88rem;line-height:1.25;border:1px solid color-mix(in srgb,var(--family) 58%,var(--line));border-radius:11px;padding:10px 13px;box-shadow:0 6px 22px #0003}
 #mapTip strong{display:flex;align-items:center;gap:8px;font-weight:650}
-#mapTip strong svg,.edgeList svg{color:var(--family)}
-#mapTip .edgeList{margin:9px 0 0;padding-top:8px;border-top:1px solid var(--line);font-size:.78rem;gap:8px}
-#mapTip dd{display:grid;gap:5px}
-#mapTip dd span{display:flex;align-items:center;gap:6px}
-#mapTip small{color:var(--muted);font-size:.74rem}
-#mapTip dt{min-height:16px;font-size:.75rem}
+ #mapTip svg,.edgeList svg{color:var(--family)}
+.edgeTables{display:flex;align-items:flex-start;gap:13px;margin-top:8px;padding-top:8px;border-top:1px solid var(--line);font-size:.79rem}
+.edgeTables table{border-collapse:collapse;text-align:left;color:var(--ink)}
+.edgeTables caption{text-align:left;font-weight:620;padding-bottom:3px;font-size:.74rem}
+.edgeTables td{padding:3px 0;overflow-wrap:anywhere}
+.edgeTables span{display:flex;align-items:center;gap:6px}
+.edgeTables small{color:var(--muted);font-size:.74rem}
 .mapChip.related{box-shadow:0 0 0 1px var(--family);background:color-mix(in srgb,var(--family) 15%,var(--paper))}
 #components #results{grid-area:list;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:15px 22px;align-items:start}
 #components #results:not(.overview){grid-template-columns:1fr}

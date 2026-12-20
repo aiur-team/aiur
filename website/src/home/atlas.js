@@ -1,3 +1,4 @@
+import {flowGradient} from './dependencies.js';
 import {levels} from './balance.js';
 
 // The catalog on one map. Angle shows the category. Distance from the centre shows determinism.
@@ -16,7 +17,7 @@ export function atlas({data,glyph,esc,open,find,clear,search,edges}){
  const {pairs,links}=edges;
  const params=new URLSearchParams(location.search),asked=params.get('category');
  let level=/^[1-5]$/.test(params.get('level'))?Number(params.get('level')):0;
- let family=groups.has(asked)?asked:null,pinned=null,shown=null,pool=rows;
+ let family=groups.has(asked)?asked:null,pinned=null,shown=null,preview=null,pool=rows;
 
  // A category takes a share of the circle equal to its share of the catalog.
  const at=new Map(),room=TAU-scale-gap*(categories.length-1);
@@ -38,8 +39,7 @@ export function atlas({data,glyph,esc,open,find,clear,search,edges}){
  const scaleButtons=levels.map(([name,meaning],i)=>`<button type="button" data-filter-level="${i+1}" data-band="${i}"
   style="top:${50-radius(i+1)/10}%" title="${meaning}" aria-description="${meaning}">${name}</button>`).join('');
  stage.innerHTML=`<svg id="mapSvg" viewBox="-500 -500 1000 1000" role="group" aria-label="Map of ${rows.length} components. Each one sits in its category, with agent judgment nearer the centre and code at the rim.">
-  <defs>${['out','in'].map(key=>`<marker id="tip-${key}" viewBox="0 0 12 12" refX="10" refY="6" markerUnits="userSpaceOnUse" markerWidth="17" markerHeight="17" orient="auto">
-    <polygon points="0,0 12,6 0,12 3,6"/></marker>`).join('')}</defs>
+  <defs id="mapFlow"></defs>
   <circle class="mapGuide mapBase" r="${base}"/>${rings}${art}<g id="mapLinks">${pairs.map(([a,b])=>{
    const [ax,ay]=at.get(a).anchor,[bx,by]=at.get(b).anchor;
    return `<path pathLength="1" data-from="${a}" data-to="${b}" data-family="${byId.get(a).category}" d="M${n(ax)} ${n(ay)}Q0 0 ${n(bx)} ${n(by)}"/>`;
@@ -59,7 +59,7 @@ export function atlas({data,glyph,esc,open,find,clear,search,edges}){
 
  // The overview shows only icons. Searching or narrowing to a category reveals names.
  function fill(){
-  clear();pinned=shown=null;
+  clear();pinned=shown=preview=null;
   const q=search.value.trim();
   list.classList.toggle('overview',!family&&!q&&!level);
   pool=(q?find(q):rows).filter(c=>(!family||c.category===family)&&(!level||c.level===level));
@@ -78,30 +78,46 @@ export function atlas({data,glyph,esc,open,find,clear,search,edges}){
   }).join('')||`<div class="empty"><h3>No matching components</h3><p>Try a shorter search or a task like “review” or “token limits”.</p><button type="button" class="secondary" data-reset>Clear filters</button></div>`;
   mark();
  }
+ const motion=matchMedia('(prefers-reduced-motion: reduce)');
+ const paths=[...svg.querySelectorAll('#mapLinks path')];
+ function flow(){
+  const move=!motion.matches&&!document.body.classList.contains('quiet');
+  const gradients=[];
+  for(const p of paths){
+   const from=p.dataset.from===shown,to=p.dataset.to===shown;
+   p.classList.toggle('out',from);
+   p.classList.toggle('in',to);
+   if(from||to){
+    const key='edge-'+gradients.length;
+    gradients.push(flowGradient(p,at,key,move));
+    p.style.stroke='url(#'+key+')';
+   }else p.style.removeProperty('stroke');
+  }
+  $('#mapFlow').innerHTML=gradients.join('');
+ }
+ motion.addEventListener('change',flow);
+ $('#motion').addEventListener('change',flow);
  function mark(){
   const id=shown,near=new Set(id?[id,...Object.values(links.get(id)).flat().map(c=>c.id)]:pool.map(c=>c.id));
   svg.classList.toggle('picked',!!id||pool.length<rows.length);
   for(const [key,e] of nodes){
    e.tabIndex=key===(id||pool[0]?.id)?0:-1;
    e.classList.toggle('on',key===id);
-   if(key===id&&!pinned)e.setAttribute('aria-describedby','mapTip');else e.removeAttribute('aria-describedby');
+   if(key===preview)e.setAttribute('aria-describedby','mapTip');else e.removeAttribute('aria-describedby');
    if(key===pinned)e.setAttribute('aria-current','true');else e.removeAttribute('aria-current');
    e.classList.toggle('near',near.has(key));
    e.classList.toggle('linked',!!id&&near.has(key)&&key!==id);
   }
   for(const e of svg.querySelectorAll('.mapSector'))e.classList.toggle('off',!!family&&e.dataset.legend!==family);
-  for(const p of svg.querySelectorAll('#mapLinks path')){
-   p.classList.toggle('out',p.dataset.from===id);
-   p.classList.toggle('in',p.dataset.to===id);
-  }
+  flow();
   for(const b of list.querySelectorAll('.mapChip')){
    b.classList.toggle('on',b.dataset.entry===id);
    b.classList.toggle('related',!!id&&near.has(b.dataset.entry)&&b.dataset.entry!==id);
-   if(b.dataset.entry===id&&!pinned)b.setAttribute('aria-describedby','mapTip');else b.removeAttribute('aria-describedby');
+   if(b.dataset.entry===preview)b.setAttribute('aria-describedby','mapTip');else b.removeAttribute('aria-describedby');
    b.setAttribute('aria-expanded',String(b.dataset.entry===pinned));
   }
   const c=byId.get(id);
-  tip.hidden=!c||!!pinned;
+  tip.hidden=!c||!preview;
   if(tip.hidden)return;
   tip.dataset.family=c.category;
   tip.innerHTML=`<strong>${glyph(c.icon,19)}${esc(c.name)}</strong>${edges.render(id,true)}`;
@@ -136,8 +152,9 @@ export function atlas({data,glyph,esc,open,find,clear,search,edges}){
  window.addEventListener('scroll',position,{passive:true});
  document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!tip.hidden)show(null)});
  function show(id){
-  if(pinned||shown===id)return;
-  shown=id;
+  if(preview===id)return;
+  preview=id;
+  shown=id||pinned;
   mark();
  }
  function choose(id){
@@ -155,7 +172,7 @@ export function atlas({data,glyph,esc,open,find,clear,search,edges}){
   for(const {id} of pool){const p=at.get(id),d=Math.hypot(p.x-point.x,p.y-point.y);if(d<reach){reach=d;best=id}}
   return best;
  }
- svg.onpointermove=e=>{if(e.pointerType==='mouse')show(closest(e))};
+ svg.onpointerenter=svg.onpointermove=e=>{if(e.pointerType==='mouse')show(closest(e))};
  svg.onpointerleave=()=>show(null);
  svg.onclick=e=>{
   e.preventDefault();
@@ -196,5 +213,9 @@ export function atlas({data,glyph,esc,open,find,clear,search,edges}){
   if(e.key==='ArrowDown'){e.preventDefault();list.querySelector('button')?.focus()}
  };
  fill();
- return id=>{pinned=shown=id;mark()};
+ return id=>{
+  if(preview!==id)preview=null;
+  pinned=shown=id;
+  mark();
+ };
 }

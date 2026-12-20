@@ -1,0 +1,93 @@
+/* Idle and guided playback share a single illustration. */
+.hero:not(.following) .tourOnly,.following .yardActions,.following .yardTitle p{display:none!important}
+.yardActions{display:grid;gap:0}
+.yardActions a,#followTicket{display:flex;align-items:center;justify-content:space-between;min-height:37px;padding:0;font-size:clamp(.9rem,1.1vw,1.05rem);font-weight:600;gap:7px}
+#followTicket{color:var(--light)}
+#followTicket:hover{color:var(--blue)}
+#followTicket svg{color:var(--blue)}
+.yardStage{position:relative}
+.following .yardLayout{grid-template-columns:minmax(0,41fr) minmax(0,59fr);grid-template-rows:auto auto 1fr;gap:0 clamp(12px,3vw,50px);padding-block:14px 22px}
+.following .yardTitle{grid-area:1/1;align-self:center}
+.following #pitch{display:block;font-size:clamp(1.24rem,1.9vw,1.68rem)}
+.following #pitch span{font-size:inherit!important;letter-spacing:inherit!important}
+.tourChoices,#examples,#examples button,.stageName,.ticketParts,.ticketParts a,.tripControls,.tripTransport,#routeStops{display:flex;align-items:center}
+.tourChoices{grid-area:1/2;justify-self:end;gap:12px}
+#examples{border-radius:12px;padding:3px;border:1px solid var(--line);background:var(--bg);gap:1px}
+#examples button{padding:6px 13px;gap:7px;border-radius:8px;font-size:.88rem;font-weight:580;min-height:34px;color:var(--muted)}
+#examples button:hover{color:var(--ink)}
+#examples button[aria-pressed=true]{color:var(--blue);background:var(--tint)}
+#exitTour{width:38px;height:38px}
+#ticketPrompt{grid-area:2/1;align-self:start;font-size:clamp(1.01rem,1.3vw,1.18rem);line-height:1.3;letter-spacing:-.01em;font-weight:540;max-width:39ch;color:var(--light);margin:24px 0 18px}
+#ticketStory{grid-area:3/1;display:flex;flex-direction:column;justify-content:space-between;gap:18px;align-self:stretch}
+#ticketBeat{max-width:480px}
+.stageName{gap:7px;color:var(--family);font-weight:650;font-size:.95rem}
+.stageName span{color:var(--muted);font:500 .79rem var(--mono);border-left:1px solid var(--line);padding-left:10px;margin-left:3px}
+#ticketBeat h2{font:680 clamp(1.43rem,2.12vw,2rem)/1.14 var(--font);letter-spacing:-.037em;text-wrap:balance;margin:8px 0}
+#ticketBeat p{font-size:clamp(.92rem,1.23vw,1.045rem);line-height:1.46;max-width:46ch}
+.ticketParts{margin-top:14px;flex-wrap:wrap;gap:6px}
+.ticketParts a{border-radius:8px;gap:6px;min-height:32px;color:var(--light);font-weight:530;font-size:.81rem;padding:4px 8px;border:1px solid var(--line);background:var(--rule)}
+.ticketParts a svg{color:var(--family)}
+.ticketParts a:hover{color:var(--family);border-color:var(--family)}
+.tripControls{gap:14px;justify-content:space-between;max-width:454px}
+.tripTransport{gap:3px}
+.tripTransport .square{height:36px;width:36px;color:var(--light)}
+#playStory{background:var(--tint);color:var(--blue);border-radius:50%}
+#routeStops{position:relative;flex:1;justify-content:space-between;max-width:280px;isolation:isolate}
+#routeStops::before{content:"";pointer-events:none;position:absolute;left:9%;right:9%;height:1px;background:var(--line);z-index:-1}
+#routeStops button,#routeStops .bypass{display:grid;place-items:center;width:32px;height:32px;border-radius:50%;color:var(--muted);background:var(--bg)}
+#routeStops button{border:1px solid var(--line)}
+#routeStops .bypass::after{content:"";width:7px;height:7px;border:1px dashed var(--muted);border-radius:50%}
+#routeStops button:hover,#routeStops button.visited{color:var(--family);border-color:var(--family)}
+#routeStops button[aria-current=step]{background:var(--family);color:var(--bg);border-color:var(--family);box-shadow:0 0 0 4px color-mix(in srgb,var(--family) 15%,transparent)}
+.following .yardStage{grid-area:2/2/4/3;align-self:stretch;min-height:clamp(352px,41svh,400px);margin:0 -3vw 0 0;transform:none;mask-image:linear-gradient(90deg,transparent,#000 7%,#000 91%,transparent)}
+.following #factory{height:100%;position:absolute;inset:0;filter:none;mask-image:linear-gradient(transparent,#000 8%,#000 90%,transparent)}
+.following #factory>svg{overflow:hidden}
+.atStation #factory [data-active]{filter:drop-shadow(0 0 12px var(--family))}
+#ticketBeacon{position:absolute;translate:-50% calc(-100% - 8px);display:flex;align-items:center;gap:6px;background:var(--paper);border:1px solid var(--family);border-radius:9px;font-size:.84rem;font-weight:650;line-height:1;color:var(--family);padding:6px 10px;pointer-events:none;white-space:nowrap;box-shadow:0 4px 15px #041b4350}
+#ticketBeacon::after{content:"";position:absolute;top:100%;left:50%;translate:-50%;border:7px solid transparent;border-top-color:currentColor}
+#ticketBeacon.moving{color:var(--blue2);border-color:currentColor;border-radius:50%;padding:6px}
+#ticketBeacon.moving span{display:none}
+@media(min-width:801px) and (max-height:740px){
+ .hero:not(.following) #pitch{font-size:min(5.95svh,4.4vw)}
+ .yardActions{margin-top:4px}
+ .yardActions a,#followTicket{min-height:32px}
+}
+@media(min-width:801px) and (max-width:1000px){.following .yardStage{min-height:408px}}
+@media(max-width:1000px){
+ #routeStops button,#routeStops .bypass{width:28px;height:28px}
+ .tripControls{gap:8px}
+ .tripTransport{gap:0}
+ .tripTransport .square{width:32px;height:32px}
+ .tripTransport .square>svg{width:18px}
+}
+@media(max-width:800px){
+ .yardActions{display:flex;width:auto;gap:20px}
+ .yardActions a,#followTicket{min-height:42px;white-space:nowrap;gap:6px}
+ .following .yardLayout{display:grid;grid-template-columns:1fr;grid-template-rows:auto auto auto auto 1fr;justify-items:center;padding-block:12px 18px}
+ .following .yardTitle{grid-area:1/1;margin-bottom:10px}
+ .following #pitch{font-size:1.1rem}
+ .tourChoices{grid-area:2/1;justify-self:center;gap:5px}
+ #examples button{font-size:.81rem;padding:6px 10px}
+ #ticketPrompt{grid-area:3/1;margin:12px auto 4px;font-size:1rem;text-align:center}
+ .following .yardStage{grid-area:4/1;height:clamp(172px,52vw,252px);min-height:0;max-width:580px;width:109%;margin:0}
+ #ticketStory{grid-area:5/1;max-width:460px;width:100%;margin-top:10px;min-height:300px;gap:12px}
+ .ticketParts{margin-top:10px}
+ .ticketParts a{font-size:.78rem;padding:3px 7px}
+ .tripControls{gap:12px}
+ #ticketBeat h2{margin:6px 0;font-size:1.42rem}
+ .stageName{font-size:.89rem}
+ #ticketBeacon{font-size:.76rem;padding:5px 8px}
+}
+@media(max-width:385px){
+ .yardActions{gap:12px}
+ .yardActions a,#followTicket{font-size:.83rem;gap:4px}
+ .yardActions svg{width:16px}
+ #examples button{padding:5px 7px}
+ #exitTour{width:33px}
+ .tripControls{gap:7px}
+}
+@media(max-width:340px){
+ .yardActions a svg{display:none}
+ #routeStops button,#routeStops .bypass{width:26px;height:26px}
+ .tripTransport .square{width:29px}
+}

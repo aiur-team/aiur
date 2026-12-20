@@ -23,6 +23,7 @@
 <link rel="stylesheet" href="/src/home/directory.css">
 <link rel="stylesheet" href="/src/home/atlas.css">
 <link rel="stylesheet" href="/src/home/yard.css">
+<link rel="stylesheet" href="/src/home/follow.css">
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
@@ -45,15 +46,32 @@
  <section class="hero" aria-labelledby="pitch">
   <div class="yardLayout wrap">
   <div class="yardTitle">
-   <h1 id="pitch">AI Unit <span>Runtime</span></h1>
-   <p><strong>Open-source</strong> machinery for your software factory</p>
+   <h1 id="pitch"><span class="unitLine">AI Unit</span> <span class="runtimeLine">Runtime</span></h1>
+   <p><span><strong>Open-source</strong> machinery</span> <span>for your software factory</span></p>
   </div>
+  <div class="tourChoices tourOnly">
+   <div id="examples" role="group" aria-label="Choose a ticket"></div>
+   <button type="button" id="exitTour" class="square" aria-label="Close ticket walkthrough" data-glyph="x-mark"></button>
+  </div>
+  <p class="tourOnly" id="ticketPrompt"></p>
   <div class="yardStage">
-   <div id="factory" role="img" aria-label="A train delivers messages, voice notes and images. Two gateways open as computers come online. Each side has six stations. Agents plan work, ask for decisions, select skills, run tasks, measure progress and check changes for delivery."></div>
+   <div id="factory" role="img" aria-label="A train delivers messages, voice notes and images. Two gateways open as computers come online. Each side has six stations. Agents ask for decisions, select skills, plan work, run tasks, check changes for delivery and measure progress."></div>
+   <div id="ticketBeacon" aria-hidden="true" class="tourOnly"></div>
+  </div>
+  <div class="tourOnly" id="ticketStory">
+   <div id="ticketBeat" aria-live="polite" aria-atomic="true"></div>
+   <div class="tripControls">
+    <div id="routeStops" role="group" aria-label="Buildings on this route"></div>
+    <div class="tripTransport" role="group" aria-label="Ticket playback">
+     <button type="button" class="square" id="previousStep" aria-label="Previous step" data-glyph="chevron-left"></button>
+     <button type="button" class="square" id="playStory"></button>
+     <button type="button" class="square" id="nextStep" aria-label="Next step" data-glyph="chevron-right"></button>
+    </div>
+   </div>
   </div>
   <div class="yardActions">
+   <button type="button" id="followTicket" hidden>Follow a ticket <span data-glyph="ticket"></span></button>
    <a href="#components">Explore components <span data-glyph="chevron-down"></span></a>
-   <button class="square" id="motion" aria-pressed="false" aria-label="Pause motion"></button>
   </div>
   </div>
  </section>
@@ -93,6 +111,7 @@
  </section>
 </main>
 <footer><div class="wrap"><a class="brand" href="#top"><img src="/aiur-style/assets/aiur-logo.png" width="36" height="32" alt="">Aiur</a>
+ <label class="motionPreference"><input type="checkbox" id="motion">Reduce motion</label>
  <nav aria-label="Resources"><a href="/docs/skills">Skills</a><a href="/llms.txt">Agent guide</a><a href="/docs/">Docs</a><a href="https://github.com/aiur-team/aiur">GitHub</a></nav></div></footer>
 <noscript>Enable JavaScript for component search and the factory animation. The <a href="/directory.json">directory</a> is also available as JSON.</noscript>
 <script type="module" src="/src/home.ts"></script>

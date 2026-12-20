@@ -3,7 +3,7 @@ import {railBed} from './railway.js';
 import {strokes} from './glyphs.js';
 import {models} from './app-art.js';
 import {trainDefinitions} from './rolling-stock.js';
-import {at,beltSpeed,branch,bus,decks,depth,diverters,order,skew,slope,starts,pitch,slatPitch,stationX} from './yard-motion.js';
+import {at,beltPoint,beltSpeed,branch,bus,decks,depth,diverters,order,skew,slope,slatPitch,stationX,wrap} from './yard-motion.js';
 
 import {paint,inputs,inputIcons} from './projects.js';
 const ink='#071429',blue='#4ecfff',gold='#ffb443',mint='#62f1c4',metal='#789fc5',navy='#223f62',night='#0f243d';
@@ -78,10 +78,31 @@ function spurBed(d,c){
  const cap='stroke-linecap="butt"';
  return P(d,ink,68,cap)+P(d,'#57728e',62,cap)+P(d,c,58,cap)+P(d,'#102138',54,cap);
 }
-function spurSlats(d,phase){
- const cap='stroke-linecap="butt"';
- return P(d,'#102138',48,cap)+
-  P(d,'#243e5d',48,`stroke-dasharray="${slatPitch-3} 3" ${cap} data-spur="${phase}"`);
+// Sweep the seams and chevrons along the same continuous tread, including
+// the radii. Two paths per lane avoid animating dozens of separate nodes.
+export function treadMarks(l,travel){
+ const {start,end}=diverters[l];
+ const point=(x,y)=>Math.round(x*10)/10+' '+Math.round(y*10)/10;
+ let seams='',arrows='';
+ for(let d=start+wrap(travel-1.5-start,slatPitch);d<=end;d+=slatPitch){
+  const [x,y,u,v]=beltPoint(l,d);
+  seams+='M'+point(x-24*v,y+24*u)+'L'+point(x+24*v,y-24*u);
+ }
+ const spacing=3*slatPitch;
+ for(let d=start+wrap(travel+24-start,spacing);d<=end+8;d+=spacing){
+  const [x,y,u,v]=beltPoint(l,d);
+  arrows+='M'+point(x-5*u+10*v,y-5*v-10*u)+'L'+point(x+6*u,y+6*v)+'L'+point(x-5*u-10*v,y-5*v+10*u);
+ }
+ return {seams,arrows};
+}
+function serviceBelt({l,y,track,lip:[x,edge]}){
+ const {seams,arrows}=treadMarks(l,0);
+ const clip=`<clipPath id="yd-tread-${l}"><rect x="0" y="${l?edge:0}" width="1400" height="${l?710-edge:edge}"/></clipPath>`;
+ const moving=`<g data-spur="${l}" clip-path="url(#yd-tread-${l})">`+
+  P(seams,'#102138',3,'stroke-linecap="butt" data-seams')+P(arrows,'#89bad8',4,'data-arrows')+'</g>';
+ const roller=R(x-33,edge-2,66,7,ink,2)+R(x-31,edge-2,62,4,metal,1,ink);
+ return belt(118,1357,y,lanes[l])+spurBed(track,lanes[l])+
+  P(track,'#243e5d',48,'stroke-linecap="butt"')+clip+moving+roller;
 }
 const lanes=['#68dceb','#af9bff'];
 function traces(l,c){
@@ -110,11 +131,7 @@ function platform(l){
 }
 export function floorArt(){
  const deck=R(-18,76,1506,639,'#061022',110,'#0b1827',5)+R(-13,78,1496,625,'#0c1a2e',106,'#36506c',3);
- // Lay the slats last to leave the merging track open all the way to staging.
- const belts=diverters.map(({l,y,entry,exit,entryLength})=>
-  spurBed(entry,lanes[l])+spurBed(exit,lanes[l])+belt(118,1357,y,lanes[l])+
-  belt(starts[0],starts[0]+6*pitch,branch[l],lanes[l])+
-  spurSlats(entry,-entryLength)+spurSlats(exit,6*pitch)).join('');
+ const belts=diverters.map(serviceBelt).join('');
  return place(0,0,0,plane(deck,-18)+plane(platform(0)+platform(1))+plane(railBed())+
   plane(belts,-3))+diverters.map(splitter).join('');
 }

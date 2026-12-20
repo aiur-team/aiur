@@ -1,5 +1,6 @@
 import {glyph,strokes} from './glyphs.js';
 import {factory} from './factory.js';
+import {follow} from './follow.js';
 import {directory} from './directory.js';
 import {currentId} from './trials.js';
 import {atlas} from './atlas.js';
@@ -8,14 +9,34 @@ const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll
 const reduce=matchMedia('(prefers-reduced-motion: reduce)');
 let quiet=reduce.matches;
 try{quiet=quiet||localStorage.getItem('aiur-quiet')==='yes'}catch{}
-let setPaused;
+let yard;
 function motion(){
- setPaused?.(quiet);
+ yard?.pause(quiet);
  document.body.classList.toggle('quiet',quiet);
- $('#motion').innerHTML=glyph(quiet?'play':'pause',18);
- $('#motion').setAttribute('aria-pressed',String(quiet));
- $('#motion').title=quiet?'Resume motion':'Pause motion';
- $('#motion').setAttribute('aria-label',$('#motion').title);
+ $('#motion').checked=quiet;
+}
+// Match the actual typeface, including its weight and letter spacing. Only
+// Runtime determines the width, so a resize cannot feed back into its input.
+function fitTitle(){
+ const runtime=$('.runtimeLine'),lines=$$('.unitLine,.yardTitle p span');
+ function fit(){
+  if($('.hero').classList.contains('following'))return;
+  const width=runtime.getBoundingClientRect().width;
+  if(!width)return;
+  $('.yardLayout').style.setProperty('--headline-width',width+'px');
+  for(const line of lines){
+   line.style.removeProperty('font-size');
+   line.style.removeProperty('letter-spacing');
+  }
+  const sizes=lines.map(line=>width*parseFloat(getComputedStyle(line).fontSize)/line.getBoundingClientRect().width);
+  lines.forEach((line,i)=>line.style.fontSize=sizes[i]+'px');
+  // Correct the last fraction of a pixel after the browser rounds each glyph.
+  const tracking=lines.map(line=>(parseFloat(getComputedStyle(line).letterSpacing)||0)+
+   (width-line.getBoundingClientRect().width)/line.textContent.length);
+  lines.forEach((line,i)=>line.style.letterSpacing=tracking[i]+'px');
+ }
+ new ResizeObserver(fit).observe(runtime);
+ document.fonts.ready.then(fit);
 }
 export function displayTheme(theme){
  const light=theme==='light';
@@ -45,13 +66,14 @@ export function initializeHome(){
  else if(['#workflows','#parallel-work'].includes(legacy.hash))location.replace('/docs/v1/verification'+(legacy.hash==='#parallel-work'?'#when-parallel-work-meets':''));
  else if(['#spectrum','#example'].includes(legacy.hash))history.replaceState(null,'','#components');
  $$('[data-glyph]').forEach(e=>e.innerHTML=glyph(e.dataset.glyph,22));
+ fitTitle();
  motion();
- $('#motion').onclick=()=>{quiet=!quiet;motion();try{localStorage.setItem('aiur-quiet',quiet?'yes':'no')}catch{}};
+ $('#motion').onchange=e=>{quiet=e.target.checked;motion();try{localStorage.setItem('aiur-quiet',quiet?'yes':'no')}catch{}};
  reduce.onchange=()=>{if(reduce.matches){quiet=true;motion()}};
  $('#menu').onclick=()=>menu(!$('#nav').classList.contains('show'));
  document.addEventListener('click',e=>{if(!e.composedPath().includes($('#menu'))&&$('#nav').classList.contains('show'))menu(false)});
  $('#mast').onfocusout=e=>{if(e.relatedTarget&&!$('#mast').contains(e.relatedTarget))menu(false)};
- setPaused=factory($('#factory'));setPaused(quiet);
+ yard=factory($('#factory'));yard.pause(quiet);
  legacyFactoryLink();
  window.addEventListener('hashchange',legacyFactoryLink);
 }
@@ -90,6 +112,7 @@ export function displayDirectory(data){
  }
  $('#ask').textContent=data.prompt;
  $('#copyPrompt').onclick=e=>copy(e.currentTarget,$('#ask').textContent);
+ follow({yard,byId,families,glyph,esc});
  const panel=directory({data,esc,menu,glyph});
  const select=atlas({data,glyph,esc,...panel,search:$('#libraryQuery')});
  panel.connect(select);

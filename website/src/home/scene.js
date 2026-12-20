@@ -3,7 +3,7 @@ import {animateModels} from './app-art.js';
 import {armPose,at,chamber,depth,distance,diverters,ease,freightLayer,job,journey,loop,offset,order,orders,period,projection,rail,routes,scaleOf,skew,slatPitch,slope,stations,switchState,wrap} from './yard-motion.js';
 import {trackEdge,center} from './railway.js';
 import {inputs} from './projects.js';
-import {craneArt,floorArt,plant,productArt,trainArt,yardDefs} from './yard-art.js';
+import {craneArt,floorArt,plant,productArt,trainArt,treadMarks,yardDefs} from './yard-art.js';
 import {definitions} from './station.js';
 import {strokes} from './glyphs.js';
 
@@ -136,7 +136,9 @@ export function makeScene(host){
  const animate=animateModels(host);
  const gates=all('[data-gateway]').map(mountGateway);
  const rotors=all('[data-switch]');
- const belt=host.querySelector('[data-tread]'),spurs=all('[data-spur]');
+ const belt=host.querySelector('[data-tread]'),spurs=all('[data-spur]').map(el=>({
+  l:Number(el.dataset.spur),seams:el.querySelector('[data-seams]'),arrows:el.querySelector('[data-arrows]')
+ }));
  const floor=host.querySelector('[data-follow-floor]'),ticket=floor.querySelector('[data-follow-ticket]');
  const shadow=floor.querySelector('ellipse'),idle=all('[data-piece],[data-load],[data-train]:not([data-train="0"])');
  const shared=d=>d;
@@ -176,7 +178,11 @@ export function makeScene(host){
   }
   const travel=t*Number(belt.dataset.tread);
   belt.setAttribute('patternTransform',`translate(${round(travel%(3*slatPitch))} 0)`);
-  for(const spur of spurs)spur.setAttribute('stroke-dashoffset',round((Number(spur.dataset.spur)-travel)%slatPitch));
+  for(const spur of spurs){
+   const marks=treadMarks(spur.l,travel);
+   spur.seams.setAttribute('d',marks.seams);
+   spur.arrows.setAttribute('d',marks.arrows);
+  }
   if(story){
    const current=job(t,story.run),[x,y]=placeLoad(current,ticket,shadow,floor,freight);
    return {x,y,z:current.z,inside:!!current.inside};

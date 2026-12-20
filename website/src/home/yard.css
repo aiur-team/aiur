@@ -1,10 +1,12 @@
 :root{--yard-height:clamp(190px,min(39svh,29vw),422px)}
 section.hero{background:radial-gradient(ellipse 50% 80% at 69% 50%,#256bb122,transparent)}
 .yardLayout{display:grid;grid-template-columns:41fr 59fr;grid-template-rows:1fr auto auto 1fr;column-gap:20px}
-.yardTitle{align-self:end;grid-area:2/1}
-.hero #pitch{font-size:clamp(2.1rem,min(4.15vw,6.1svh),4rem);line-height:1.05;letter-spacing:-.028em}
-.hero #pitch span{display:block}
-.yardTitle p{max-width:31ch;margin-top:12px;color:var(--light);font-size:clamp(1rem,1.36vw,1.3rem);line-height:1.36;text-wrap:balance}
+.yardTitle{text-rendering:geometricPrecision;align-self:end;grid-area:2/1}
+.hero #pitch{font-size:clamp(2.68rem,min(4.45vw,6.4svh),4.1rem);line-height:1.02;letter-spacing:-.028em}
+.yardTitle :is(h1,p){display:grid;justify-items:start}
+.hero #pitch .unitLine{font-size:1.15em;color:var(--ink)}
+.yardTitle :is(h1,p)>span{width:max-content;white-space:nowrap}
+.yardTitle p{margin-top:clamp(7px,1.4svh,14px);color:var(--light);font-size:clamp(1rem,1.45vw,1.4rem);line-height:1.28}
 .yardTitle strong{color:var(--blue);font-weight:750;white-space:nowrap}
 .yardStage{grid-area:1/2/5/3;isolation:isolate;min-width:0}
 .yardStage #factory{width:100%;height:var(--yard-height)}
@@ -13,16 +15,14 @@ section.hero{background:radial-gradient(ellipse 50% 80% at 69% 50%,#256bb122,tra
  .yardStage{margin-inline:-2vw -6vw;transform:translateX(-2vw);mask-image:linear-gradient(to right,transparent,#000 9%,#000 95%,transparent)}
 }
 #factory>svg{width:100%;height:100%;max-width:100%;overflow:visible}
-.yardActions{grid-area:3/1;align-self:start;margin-top:clamp(5px,1.8svh,16px);display:flex;gap:18px;align-items:center}
-.yardActions a{display:flex;gap:9px;align-items:center;color:var(--blue);font-weight:600;min-height:44px;font-size:.98rem}
+.yardActions{grid-area:3/1;align-self:start;margin-top:clamp(4px,1.6svh,14px);display:flex;gap:14px;align-items:center;width:var(--headline-width,max-content)}
+.yardActions a{display:flex;align-items:center;justify-content:space-between;flex:1;color:var(--blue);font-weight:600;min-height:42px;font-size:1rem}
 .yardActions a:hover{text-decoration:underline;text-underline-offset:5px}
-.yardActions #motion{position:static;height:36px;width:36px}
 @media(max-width:800px){
  .yardLayout{display:flex;flex-direction:column;align-items:center;padding:16px 0 6px;gap:6px}
  .yardTitle{align-self:center;text-align:center}
- .hero #pitch{font-size:clamp(1.21rem,6vw,2rem)}
- .hero #pitch span{display:inline}
- .yardTitle p{margin:6px auto 0;max-width:none;font-size:clamp(.88rem,2.65vw,1rem)}
+ .hero #pitch{font-size:clamp(2.28rem,min(10.5vw,5.5svh),2.95rem)}
+ .yardTitle p{margin:6px auto 0}
  .yardStage{width:110%;max-width:560px}
  .yardStage #factory{height:auto;aspect-ratio:1630/873}
  .yardActions{align-self:center;margin:0}

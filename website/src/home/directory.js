@@ -79,7 +79,7 @@ export function directory({data,esc,menu,glyph}){
  }
  $('#close').onclick=close;
  document.addEventListener('keydown',e=>{
-  if(e.key==='Escape'){
+  if(e.key==='Escape'&&!e.defaultPrevented){
    if($('#nav').classList.contains('show')){menu(false);$('#menu').focus()}
    else if(opened)close();
   }

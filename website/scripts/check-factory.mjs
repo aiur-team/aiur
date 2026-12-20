@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import {armPose,at,branch,bus,chamber,decks,distance,freightLayer,job,journey,loop,offset,order,orders,period,pitch,
-  playback,quarter,rail,routes,slots,diverters,stations,starts,switchState,variant,beltSpeed} from '../src/home/yard-motion.js';
+  playback,quarter,rail,routes,slots,diverters,stations,starts,switchState,variant,beltPoint,beltSpeed,slatPitch} from '../src/home/yard-motion.js';
 import {eastDock,trackEdge,center} from '../src/home/railway.js';
 import {heights,inputs,paint,projects} from '../src/home/projects.js';
 import {modelColors,modelMark} from '../src/home/model-marks.js';
 import {appArt,models} from '../src/home/app-art.js';
-import {craneArt,floorArt,plant,productArt,trainArt,yardDefs} from '../src/home/yard-art.js';
+import {craneArt,floorArt,plant,productArt,trainArt,treadMarks,yardDefs} from '../src/home/yard-art.js';
 
 function aligned(p,[x,y,z=0],label,tolerance=1e-7){
   const error=Math.hypot(p.x-x,p.y-y,p.z-z);
@@ -122,14 +122,27 @@ for(const a of routes.flat())for(let frame=0;frame<loop*60;frame++){
 assert.equal(diverters.length,2);
 const floor=floorArt();
 assert.equal(floor.match(/data-switch=/g)?.length,2);
-assert.equal(floor.match(/data-spur/g)?.length,4);
+assert.equal(floor.match(/data-spur/g)?.length,2);
 // Only near-row machines occlude the hands. The gaps between them stay open.
 const {far,near}=plant();
 for(const [lane,row] of [far,near].entries()){
   assert.equal(row.match(/data-chamber=/g)?.length,6);
   for(const {i,k} of stations[lane].flat())assert(row.includes(`data-chamber="${lane} ${i} ${k}"`));
 }
-for(const {entry,exit} of diverters)assert(floor.includes(entry)&&floor.includes(exit));
+for(const {l,track,start,end,lip} of diverters){
+  assert(floor.includes(track)&&track.endsWith('V'+lip[1]),'straight return outlet');
+  assert.equal(Math.abs(lip[1]-bus[l]),21,'roller must just overlap the main tread');
+  assert.deepEqual(beltPoint(l,end).slice(0,2),lip);
+  for(let d=start;d<end;d+=.5){
+    const [x,y,u,v]=beltPoint(l,d),[a,b]=beltPoint(l,d+.001);
+    assert(Math.abs(Math.hypot(u,v)-1)<1e-8);
+    assert(Math.hypot(a-x-.001*u,b-y-.001*v)<1e-7,'broken tangent in service belt');
+  }
+  const marks=treadMarks(l,0);
+  assert.notDeepEqual(marks,treadMarks(l,1));
+  assert.deepEqual(marks,treadMarks(l,slatPitch*3));
+  assert.equal(marks.seams,treadMarks(l,slatPitch).seams);
+}
 for(const device of [...routes.flat(),...stations.flat(2),...diverters]){
   const moves=device.moves;
   assert(moves.length,'unused device');
@@ -250,7 +263,7 @@ for(const run of orders.flat()){
         if(f===120)assert(p.z>38,label+' claw failed to lift');
         continue;
       }
-      assert(!p.rail&&p.claw===undefined&&p.z===0&&p.x>=x,label+' conveyor');
+      assert(!p.rail&&p.claw===undefined&&p.z>=0&&p.z<=(s.type==='return'?5:0)&&p.x>=x,label+' conveyor');
       if(f&&!station){
         const speed=Math.hypot(p.x-x,p.y-y)*240/(s.end-s.start);
         assert(Math.abs(speed-beltSpeed)<.01,label+' inconsistent belt speed');
@@ -263,6 +276,10 @@ for(const run of orders.flat()){
         assert.equal(s.from[0],starts[0]+6*pitch);
         assert.equal(s.from[1],branch[l]);
         assert.equal(s.to[1],bus[l]);
+        const [lipX,lipY]=diverters[l].lip;
+        if(Math.abs(p.y-bus[l])<=Math.abs(lipY-bus[l])){
+          assert.equal(p.x,lipX,label+' return bent across main belt');
+        }
         assert(l?p.y<=y:p.y>=y);
       }else if(station){
         assert.equal(p.y,branch[l]);
@@ -304,6 +321,16 @@ for(const stops of [[0,1,2,3,4,5],[2,3,4]]){
   assert.deepEqual(run.steps.map(s=>2*s.i+s.k),stops);
   assert.deepEqual(run.segments.filter(s=>s.type==='arm').map(s=>s.device),full?[0,4]:[0,1,3,4]);
   assert.equal(run.segments.some(s=>s.type==='return'),full);
+  const [lipX,lipY]=diverters[0].lip;
+  if(full){
+    const exit=run.segments.find(s=>s.type==='return');
+    const dropStart=exit.end-(bus[0]-lipY)/beltSpeed;
+    aligned(job(dropStart,run),[lipX,lipY,5],'guided ticket at roller');
+    aligned(job(exit.end,run),[lipX,bus[0],0],'guided landing');
+  }else{
+    const belt=run.segments.at(-3);
+    aligned(job(belt.start+(lipX-belt.from[0])/beltSpeed,run),[lipX,bus[0],0],'guided bypass');
+  }
   assert(run.segments.every(s=>s.top===5),'ticket must retain its physical height');
   assert(load(-1).rail&&load(stops.length).rail);
   aligned(load(-1),[30,bus[0]],'guided arrival');
@@ -312,6 +339,12 @@ for(const stops of [[0,1,2,3,4,5],[2,3,4]]){
     const station=stations[0].flat()[n],panel=chamber(clock(index),device(station));
     aligned(load(index),[station.x,branch[0]],'guided station '+n);
     assert(load(index).inside&&panel.busy===1&&Math.abs(panel.progress-.5)<1e-7);
+    const [x,y]=at(station.x,branch[0]+13,34);
+    for(const arm of routes[0].slice(1,-1)){
+      const parked=armPose(device(arm),clock(index));
+      const [u,v]=at(parked.x,parked.y,parked.z+parked.top+25);
+      assert(Math.abs(x-u)>66||v<y-49,'parked hand covers a guided icon');
+    }
   }
   for(const [n,station] of stations.flat(2).entries()){
     assert.equal(device(station).moves.length,+stops.includes(n),'unexpected guided station');
@@ -319,6 +352,10 @@ for(const stops of [[0,1,2,3,4,5],[2,3,4]]){
   for(let frame=stops.length*180;frame>=-180;frame--){
     const position=frame/180,t=clock(position),p=load(position);
     assert(Number.isFinite(p.x+p.y+p.z));
+    for(const arm of routes[0].slice(1,-1)){
+      const hand=armPose(device(arm),t),r=Math.hypot(hand.x-arm.base[0],hand.y-arm.base[1]);
+      assert(r>25&&Math.hypot(r,hand.z+hand.top+18)<182,'guided arm outside reach');
+    }
     if(p.claw!==undefined){
       const hand=armPose(device(routes[0][p.claw]),t);
       aligned(hand,[p.x,p.y,p.z],'guided grip at '+position);

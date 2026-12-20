@@ -51,26 +51,25 @@ function wagon(t,l,incoming,release){
 }
 const r=36,arc=Math.PI*r/2,span=Math.abs(branch[0]-bus[0]);
 const spurStart=starts[0]-r,spurEnd=boundary(6);
-const straight=span-r,entryLength=straight+arc,returnLength=straight-r+2*arc;
+const straight=span-r,entryLength=straight+arc,runLength=spurEnd-starts[0];
+// The last roller extends three units onto the 48-unit main tread.
+const drop=21;
 export const diverters=bus.map((y,l)=>{
  const sign=l?1:-1,turn=`a${r} ${r} 0 0 `;
- const bend=`${turn}${l} ${r} ${-sign*r}`;
- return {x:spurStart,y,l,moves:[],entryLength,
-  entry:`M${spurStart} ${y}v${sign*straight}${turn}${1-l} ${r} ${sign*r}`,
-  exit:`M${spurEnd} ${branch[l]}${turn}${1-l} ${r} ${-sign*r}v${-sign*(straight-r)}${bend}`};
+ const lip=[spurEnd+r,y+sign*drop];
+ const track=`M${spurStart} ${y}v${sign*straight}${turn}${1-l} ${r} ${sign*r}`+
+  `H${spurEnd}${turn}${1-l} ${r} ${-sign*r}V${lip[1]}`;
+ return {x:spurStart,y,l,moves:[],track,lip,start:-entryLength,end:runLength+entryLength-drop};
 });
-function diverter(u,l){
- const d=clamp(u)*entryLength,sign=l?1:-1;
- if(d<straight)return [spurStart,bus[l]+sign*d];
- const a=(d-straight)/r;
- return [starts[0]-r*Math.cos(a),branch[l]+sign*r*(Math.sin(a)-1)];
-}
-function rejoin(u,l){
- const d=clamp(u)*returnLength,sign=l?-1:1;
- if(d<arc)return [spurEnd+r*Math.sin(d/r),branch[l]+sign*r*(1-Math.cos(d/r))];
- if(d<returnLength-arc)return [spurEnd+r,branch[l]+sign*(r+d-arc)];
- const a=(returnLength-d)/r;
- return [spurEnd+2*r-r*Math.sin(a),bus[l]-sign*r*(1-Math.cos(a))];
+// Position and unit tangent along the service belt. Zero is the start of
+// the straight run through the buildings. Freight and treads share the path.
+export function beltPoint(l,d){
+ const sign=l?-1:1;
+ if(d>=0&&d<=runLength)return [starts[0]+d,branch[l],1,0];
+ const side=d<0?-1:1,dist=side<0?-d:d-runLength,x=side<0?starts[0]:spurEnd;
+ if(dist>=arc)return [x+side*r,branch[l]+sign*(r+dist-arc),0,side*sign];
+ const a=dist/r,c=Math.cos(a),s=Math.sin(a);
+ return [x+side*r*s,branch[l]+sign*r*(1-c),c,side*sign*s];
 }
 export const stations=branch.map((y,l)=>starts.map((_,i)=>[0,1].map(k=>({x:stationX(i,k),l,i,k,moves:[]}))));
 const stageScale=[1,.86,.86,.86,1.06];
@@ -99,7 +98,7 @@ function itinerary(j,l,stops,resource=shared){
  const ship=release-2+.68*l,exit=eastDock-106,turnTime=1.5;
  const crosses=k=>Boolean(visits[k-1])!==Boolean(visits[k]);
  const turns=visits.filter((_,k)=>k>0&&crosses(k)).length;
- const extra=((switched?entryLength-r:0)+(returning?returnLength-2*r:0))/beltSpeed;
+ const extra=(Number(switched)+Number(returning))*(entryLength-r)/beltSpeed;
  // Trains run to a timetable. Spend spare time inside working stations, never
  // waiting on a moving belt or doing a second lift at the same position.
  const hold=(ship-t-(exit-pos[0])/beltSpeed-turns*turnTime-extra)/visits.filter(Boolean).length;
@@ -115,7 +114,7 @@ function itinerary(j,l,stops,resource=shared){
   Object.assign(segment,{i,k:index,mid:(finish+segment.start)/2,hold,inspect:finish-.01});
   steps.push(segment);stage++;
  }
- if(returning)add(t+returnLength/beltSpeed,[spurEnd+2*r,y],'return');
+ if(returning)add(t+entryLength/beltSpeed,[spurEnd+r,y],'return');
  advance(exit);
  arm(release-.2+.68*l,routes[l].length-1,[eastDock,y]);
  return {id,j,l,release,steps,segments,switched:!!switched,mode:(j+l)%inputs.length};
@@ -134,6 +133,11 @@ export function journey(stops){
   return devices.get(d);
  };
  const run=itinerary(0,0,stops,device);
+ // Raise the three shared claws above the guided station icons when idle.
+ for(const arm of routes[0].slice(1,-1)){
+  const [x,y]=arm.base;
+  Object.assign(device(arm),{parkX:x+(arm.i===3?54:124),parkY:y-48,parkZ:79});
+ }
  // Endpoints are stationary train windows, one on either side of the yard.
  const marks=[-.6,...run.steps.map(s=>s.mid),run.release+.65];
  function clock(position){
@@ -171,12 +175,13 @@ export function armPose(a,t){
  const py=dock?bus[a.l]+(a.l?18:-14):a.parkY;
  const px=dock?a.base[0]+(a.l?59:94):a.parkX-skew*(py-a.base[1]);
  const run=schedule(a,t);
- if(!run)return {x:px,y:py,closed:0,z:39,top:17};
+ const parkZ=a.parkZ??39;
+ if(!run)return {x:px,y:py,closed:0,z:parkZ,top:17};
  const {previous:s,next,age,until}=run,w=s.end-s.start;
  if(age<w)return carry(s,age);
  const since=age-w,retreat=ease((since-.26)/.85),approach=ease((until-.25)/.85);
  const slide=(n,park)=>lerp(next.from[n],lerp(s.to[n],park,retreat),approach);
- return {x:slide(0,px),y:slide(1,py),closed:0,z:39*ease(since/.30)*ease(until/.30),
+ return {x:slide(0,px),y:slide(1,py),closed:0,z:lerp(39,parkZ,retreat*approach)*ease(since/.30)*ease(until/.30),
    top:lerp(next.top,lerp(s.top,17,retreat),approach)};
 }
 export function chamber(t,station){
@@ -212,8 +217,15 @@ export function job(t,run){
   f=(clamp(u/travel)+clamp((u-travel-s.hold)/travel))/2;
   if(t>=s.mid)stage++;
  }
- const [x,y]=s.type==='switch'?diverter(f,l):s.type==='return'?rejoin(f,l):
-  [lerp(s.from[0],s.to[0],f),s.from[1]];
+ if(s.type==='switch'||s.type==='return'){
+  const inbound=s.type==='switch',d=f*entryLength;
+  const [x,y]=beltPoint(l,inbound?d-entryLength:runLength+d);
+  // A subtle lift up the final rollers, then settle once onto the bus.
+  const fall=clamp((d-entryLength+drop)/drop);
+  const z=inbound?0:5*ease((d-arc)/(straight-drop))*(1-fall*fall);
+  return {x,y,z,stage};
+ }
+ const x=lerp(s.from[0],s.to[0],f),y=s.from[1];
  // Clearance equals the 36-unit gate offset plus half the pallet width.
  const inside=s.type==='machine'&&Math.abs(x-stationX(s.i,s.k))<61;
  return {x,y,z:0,stage,inside};

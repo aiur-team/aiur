@@ -12,6 +12,7 @@ import { factories, source } from '../src/home/factories.js'
 import { invocation, tryPrompt } from '../src/home/trials.js'
 import { presentation } from '../../docs/research/2026-12-15-aiur-v1-component-review/implementation/tools/presentation.mjs'
 import { needs } from '../src/home/needs.js'
+import { journeys } from '../src/home/journeys.js'
 import { buildings } from '../src/home/yard-art.js'
 
 const read = file => readFileSync(new URL('../' + file, import.meta.url), 'utf8')
@@ -44,6 +45,20 @@ assert.equal(categories.size, data.categories.length)
 assert.equal(buildings.flat().length, categories.size)
 assert.deepEqual(new Set(buildings.flat().map(owner => data.components.find(c=>c.id===owner)?.category)),categories,
   'Each gateway must represent all six directory categories')
+// The same six physical buildings are used for both illustrated requests.
+const line = buildings.flat().map(id=>data.components.find(c=>c.id===id).category)
+assert.deepEqual(line, ['connect','extend','plan','run','ship','usage'])
+assert.deepEqual(journeys.map(j=>j.steps.map(s=>s.station)), [[0,1,2,3,4,5],[2,3,4]])
+for (const story of journeys) {
+  glyph(story.icon)
+  assert(story.name && story.prompt.trim())
+  for (const { station, title, text, parts } of story.steps) {
+    assert(title.trim() && text.trim() && new Set(parts).size === parts.length)
+    assert(parts.every(id => ids.has(id)), title + ' uses an unknown component')
+    assert(parts.some(id => data.components.find(c=>c.id===id).category === line[station]),
+      title + ' needs at least one component at the illustrated building')
+  }
+}
 assert.doesNotMatch(raw + html, /chatgpt\.site|\.\.\/|\/Users\/|\/workspace\/|Open Game Maker|\bOGM\b/i)
 
 // Publish only the short verification rule and links to the deeper ticket examples.
