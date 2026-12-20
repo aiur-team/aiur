@@ -12,6 +12,7 @@
 | --- | --- | --- |
 | Does an agent still get the right answer after reconnecting? | [Runner disconnect exercise](../launch/PROVIDER.md#smallest-discriminating-exercise) with an independent reader | Observed provider behavior. A theorem alone cannot establish which worker actually started. |
 | Which worker can still publish after a transfer? | [TLA+ and TLC, followed by a storage replay](../../../2026-12-17-reuse-options/probes/CLAIMS.md) | All interleavings of the declared finite model. Replay the short failing order against the chosen destination to check the assumed atomic step. |
+| Could a delayed resume clear a newer pause? | [TypeScript replay](../../../2026-12-17-reuse-options/probes/TYPESCRIPT.md) with explicit revisions and a deliberately weak guard | The histories tested and, for a completed finite check, the stated model. Repeat against the shared writer. |
 | Does this rule hold for any number of tickets? | [Lean 4][lean] theorem over a small executable reference model | All inputs in the mathematical statement. Compare the model with the package separately. |
 | Can any supported integer value break this Rust function? | [Kani][kani] harness calling the real function with symbolic inputs | All permitted values for that harness, subject to its assumptions, types, loop coverage and tool support. |
 | Can guarantees about the source reach machine code? | [Rattle and AnTT][rattle] research | For supported proved programs, the backend connects its intermediate representation to a modeled x86-64 Linux executable. [Current limitations][limits] rule it out for the pilot. |
@@ -47,6 +48,15 @@ Use the [shared counterexample rule][rule] when an incorrect decision has materi
 4. **Connect to delivery.** [Component Tests](../components/BO-77.md) exercises the packed artifact and relevant live boundary. Compare reference and implementation on shared inputs where they differ. A failed comparison supplies a regression test. Keep model proof, bounded code verification, package comparison and live observation separately labeled.
 5. **Report.** [PR Evidence Check](../components/BO-10.md#interfaces) binds each result to the repository, tested head, scope, trusted producer, attempt and artifact digest. Keep the property ID, trusted revision, tool version, actual target, assumptions, bounds and report in that artifact. A changed head or superseded attempt requires fresh evidence. A self-reported pass cannot close the gap.
 6. **Decide.** [Review Policy](../components/BO-14.md) sets the requirement. [Merge Queue](../components/BO-11.md) consumes it. A counterexample goes to the responsible owner. A changed statement goes to review. A timeout, insufficient bound or unavailable checker gives unknown. Do not retry indefinitely, weaken assertions or silently downgrade a required check. Optional experiments never hold unrelated deliveries. Record any exception through existing project authority.
+
+### A finite TypeScript check
+
+1. Use the existing direct test first. For an unresolved protocol race, start with the seven examples in the [TypeScript study](../../../2026-12-17-reuse-options/probes/TYPESCRIPT.md). Official TLC remains the reference for our two existing TLA+ models.
+2. Freeze the actual actions, parameter domains and effective flags. Include both sides of a disputed boundary. A TypeScript `number` annotation alone does not ensure that a checker tries revisions 4 and 5.
+3. Require a witness for the permitted effect. Temporarily forbid that effect and check that the model can violate the prohibition. Then weaken the guard and require a violation of the original property. Check both traces independently.
+4. If a required action was skipped, never reached or checked with a smaller domain, mark that claim unverified. Keep a passing direct test as separate evidence. Replay the failure on the actual package and storage or provider boundary.
+
+TLA-ts remains an optional manual comparison subject to its [license and coverage limits](../../../2026-12-17-reuse-options/probes/TYPESCRIPT.md#package-and-trust-boundary). No project acquires a new required check. Use the same procedure with a repository’s own finite checker.
 
 ### Evidence across languages
 
