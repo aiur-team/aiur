@@ -20,7 +20,7 @@ The board has four sections.
 | --- | --- |
 | **History** | Closed tickets by real end time, newest at the boundary with Live; earlier days load as you scroll up. |
 | **Live** | The Now band of tickets with an active agent. |
-| **Planned** | Build-queue members in queue order, grouped into dependency waves; unfiled pack members read **Planned · not filed**. |
+| **Planned** | Build-queue members appear in queue order, grouped into dependency waves. Unfiled pack members appear as **Planned** with a **not filed** note. |
 | **Not queued** | Open tickets that are not in the build queue. |
 
 The page reads the repository timeline from local stores. It requires dashboard
@@ -291,7 +291,7 @@ heartbeat reads “no heartbeat recorded”.
 
 Socket loss lasting at least 500 ms shows “Daemon unreachable” and stops the
 live glows. While the socket is open but the fleet snapshot is unread, the
-footer reads “Daemon up · unread” with the age of the last good reading.
+footer marks the daemon as up, flags the snapshot as unread and shows the age of the last good reading.
 
 A live daemon shows as a small green dot beside the aiur logo, not as footer
 text; hover the dot for the full reading. Other states keep their footer label.
@@ -310,7 +310,7 @@ older shows “Daemon stale” with its age and the dot turned off. It reads
 
 Filters and unloaded history days have distinct empty messages. Before the first
 snapshot, the timeline shows a loading skeleton. A read that times out keeps the
-skeleton, reads “Loading build timeline · slow, retrying…”, and retries with a
+skeleton, displays a slow-loading warning and retries with a
 growing wait up to about 8 seconds. Any other failed initial read stops the
 animation.
 

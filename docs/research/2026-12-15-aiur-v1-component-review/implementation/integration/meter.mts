@@ -103,3 +103,36 @@ for (const n of [0, 1, 3, 50]) {
   check(n, 'missing control', 'unverified')
 }
 assert.equal(compare(inspect(fixture(0, 'missing control')), inspect(fixture(1))), 'unverified')
+
+// Equality cannot detect an expensive idle schedule. These are fixture limits only.
+const ceiling = { attempts: 30, admissions: 30, jobs: 15, core: 15, points: 30 }
+function accepted(a: ReturnType<typeof inspect>, b: ReturnType<typeof inspect>) {
+  if (compare(a,b) !== 'equal') return false
+  return [a,b].every(row => Object.entries(ceiling).every(([key,limit]) =>
+    row.totals[key as keyof typeof ceiling] <= limit))
+}
+assert(accepted(base,inspect(fixture(50))))
+assert(!accepted(base,inspect(fixture(1,'missing control'))))
+assert(!accepted(base,inspect(fixture(3,'shift time'))))
+for (const stage of ['scheduled','admitted','transport'] as const) {
+  const sameExcess=(viewers:number)=>{
+    const run=fixture(viewers)
+    run.window.push([295,'B/1','sync','shared','Core','extra',stage,stage==='scheduled'?310:stage==='transport'?304:1])
+    return inspect(run)
+  }
+  const a=sameExcess(0), b=sameExcess(50)
+  assert.equal(compare(a,b),'equal')
+  assert(!accepted(a,b),stage+' exceeded the idle allowance in both traces')
+}
+for (const resource of resources) {
+  const higherCost=(viewers:number)=>{
+    const run=fixture(viewers)
+    const row=run.window.find(r=>r[4]===resource&&r[6]==='admitted')!
+    row[7]=Number(row[7])+1
+    return inspect(run)
+  }
+  const a=higherCost(0), b=higherCost(50)
+  assert.equal(compare(a,b),'equal')
+  assert(!accepted(a,b),resource+' exceeded its independent budget')
+}
+console.log('Equal traces with excess jobs, admissions, attempts, Core or GraphQL costs rejected.')

@@ -1,10 +1,25 @@
 [data-family]{--family:var(--accent)}
 [data-family=plan]{--family:light-dark(#733fb8,#bfabff)}
 [data-family=run]{--family:light-dark(#145bad,#8bbcff)}
-[data-family=ship]{--family:light-dark(#116c53,#63e5bd)}
-[data-family=usage]{--family:light-dark(#934709,#ffbe76)}
-[data-family=connect]{--family:light-dark(#a82b65,#ffa4cc)}
-[data-family=extend]{--family:light-dark(#00677f,#61d8ee)}
+[data-family=ship]{--family:light-dark(#0c6841,#72dda5)}
+[data-family=usage]{--family:light-dark(#923b05,#ffac68)}
+[data-family=connect]{--family:light-dark(#aa2536,#ff9599)}
+[data-family=extend]{--family:light-dark(#735600,#f1d869)}
+/* Category uses hue. Determinism gains contrast toward Code in both themes. */
+[data-band="0"]{--tone:light-dark(#555e6b,#9ca7b6)}
+[data-band="1"]{--tone:light-dark(#444e5b,#b1bbc8)}
+[data-band="2"]{--tone:light-dark(#323c48,#cad2dd)}
+[data-band="3"]{--tone:light-dark(#202935,#e2e8f0)}
+[data-band="4"]{--tone:light-dark(#10161f,#f9fbff)}
+/* A thin, still pane. Keep the category color on the icon and labels. */
+.componentGlass{
+ --pane-tint:color-mix(in srgb,var(--family) 9%,transparent);
+ border:0;background:light-dark(#ffffff45,#ffffff0a);box-shadow:none;
+ -webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px)
+}
+@media(prefers-reduced-transparency:reduce),(forced-colors:active){
+ .componentGlass{background:Canvas;color:CanvasText;box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none}
+}
 .family{display:inline-flex;align-items:center;line-height:1.28;font:550 .81rem/1.3 var(--font,inherit);font-family:inherit;font-weight:550;font-size:.81rem;padding:4px 10px;border-radius:100px;color:var(--family);background:color-mix(in srgb,var(--family) 10%,transparent);text-align:left;max-width:100%;overflow-wrap:anywhere}
 
 .meta .family{white-space:normal;line-height:1.3;font-size:.76rem}

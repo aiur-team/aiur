@@ -1,5 +1,3 @@
-import {checked,factories,source} from './factories.js';
-
 const read='README.md#L',crew='docs/captain-without-capy.md#L',skills='docs/skills.md#L';
 const elixir='elixir/README.md#L',orchestrator='elixir/lib/symphony_elixir/orchestrator.ex#L';
 const aiur='website/docs-app/concepts/';
@@ -25,30 +23,3 @@ export const groups=[
   ['Evaluating changes',['Before/after and A/B cohorts',aiur+'experiments.md#L1-L11'],['Evaluation plans and model comparisons',skills+'94-L96'],['End-to-end integration tests',elixir+'319-L343'],['Exports operational metrics via OTLP',read+'702-L715']]
  ]]
 ];
-
-export function compare(root,esc){
- const header=(project,i)=>`<th scope="col" data-col="${i}"><b>${project.name}</b><small>${project.edition}</small></th>`;
- const cell=([label,path],i)=>`<td data-col="${i}"><a href="${source(factories[i],path)}" target="_blank" rel="noopener" aria-label="${factories[i].name} · ${esc(label)}. View source on GitHub" title="View source on GitHub">${esc(label)}</a></td>`;
- const rows=groups.map(([group,features])=>`<tbody><tr><th class="compareGroup" scope="rowgroup" colspan="5">${esc(group)}</th></tr>
-  ${features.map(([label,...cells])=>`<tr><th scope="row">${esc(label)}</th>${cells.map(cell).join('')}</tr>`).join('')}</tbody>`).join('');
- const date=new Date(checked+'T12:00Z').toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric',timeZone:'UTC'});
- root.innerHTML=`<div class="wrap">
-  <div class="intro"><h2 id="compareTitle">Compare factories</h2>
-    <p>See how four open-source projects handle the same jobs. The Aiur column covers the engineering preview as of the review date.</p></div>
-  <div class="comparePicker" role="group" aria-label="Compare Aiur with">${factories.slice(1).map((f,i)=>`<button data-peer="${i+1}" aria-pressed="${i===0}">${f.name}</button>`).join('')}</div>
-  <div class="compareMeta"><span>Open any entry to see its source.</span><time datetime="${checked}">${date}</time></div>
-  <div class="compareBox" data-peer="1"><table><caption class="sr">Documented features by software factory</caption>
-   <thead><tr><th scope="col">Feature</th>${factories.map(header).join('')}</tr></thead>${rows}
-  </table></div>
-  <div class="compareNote"><p>Each entry links to a specific revision of the project. The comparison excludes V1 proposals. We haven’t benchmarked the projects for speed, token use or reliability.</p></div>
-  </div>`;
- const box=root.querySelector('.compareBox');
- const narrow=matchMedia('(max-width: 840px)');
- const resize=()=>{for(const h of root.querySelectorAll('.compareGroup'))h.colSpan=narrow.matches?3:5};
- narrow.addEventListener('change',resize);resize();
- const picks=root.querySelectorAll('button[data-peer]');
- for(const b of picks)b.onclick=()=>{
-  box.dataset.peer=b.dataset.peer;
-  for(const p of picks)p.setAttribute('aria-pressed',String(p===b));
- };
-}

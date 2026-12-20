@@ -1,0 +1,125 @@
+/* Idle and guided playback share a single illustration. */
+.hero:not(.following) .tourOnly,.following .yardActions,.following .yardTitle p{display:none!important}
+.yardStage{position:relative}
+.following .yardLayout{grid-template-columns:minmax(0,41fr) minmax(0,59fr);grid-template-rows:auto auto 1fr;gap:0 clamp(12px,3vw,50px);padding-block:14px 18px}
+.following .yardTitle{grid-area:1/1;align-self:center;justify-self:start;text-align:left}
+.following #pitch{display:block;font-size:clamp(1.24rem,1.9vw,1.68rem)}
+.following #pitch span{display:inline-block;font-size:inherit!important;letter-spacing:inherit!important}
+#exitTour{grid-area:1/1;justify-self:end;width:38px;height:38px}
+#exitTour:focus-visible{outline-offset:0}
+#ticketPrompt{grid-area:2/1;align-self:start;margin:16px 0 8px}
+.promptMeta,#promptType,.stepName,.ticketParts,.partCaption,.tripControls,.tripTransport,#ticketBeat{display:flex;align-items:center}
+.promptMeta{justify-content:space-between;color:var(--blue);font-size:.85rem;font-weight:600}
+#promptType{gap:7px}
+#ticketPercent{font:550 .83rem var(--mono)}
+#promptText{font:620 clamp(1.02rem,1.5vw,1.26rem)/1.28 var(--font);letter-spacing:-.02em;text-wrap:balance;margin:5px 0 12px;color:var(--light)}
+#ticketProgress,.partTrack{display:block;width:100%;height:6px;border-radius:6px;overflow:hidden;background:var(--line)}
+#ticketProgress span,.partTrack span{display:block;height:100%;background:var(--family);transform-origin:left;transform:scaleX(0)}
+#ticketProgress span{background:linear-gradient(90deg,var(--blue),var(--blue2));border-radius:inherit}
+#ticketStory{grid-area:3/1;align-self:stretch;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:9px}
+#routeStops{grid-column:1/-1;padding:0;margin:0;list-style:none;display:grid;gap:3px}
+#routeStops li{--station:clamp(32px,2.7vw,40px);--inset:8px;position:relative;display:grid;grid-template-columns:minmax(0,1fr);
+ padding:4px var(--inset) 6px calc(var(--station) + var(--inset) + 11px);border-radius:9px}
+#routeStops .active{background:color-mix(in srgb,var(--family) 9%,transparent)}
+.stepName{justify-self:start;min-height:24px;font-size:clamp(.85rem,1.12vw,.98rem);font-weight:640;line-height:1.15;text-align:left;color:var(--light)}
+.stepName>svg{position:absolute;left:var(--inset);top:0;width:var(--station);height:100%;color:var(--family)}
+#routeStops .active .stepName,#routeStops .stepName:hover{color:var(--family)}
+#routeStops .bypass{--family:var(--muted);color:var(--muted);font-size:.78rem}
+.bypass .stepName{text-decoration:line-through}
+.bypass>span:last-child{display:flex;align-items:center;gap:10px}
+.bypass>span:last-child::before{content:'';flex:1;border-top:1px dashed var(--muted)}
+/* Reserve the width of the longest word before sharing the remaining space
+   by weight. Hidden names keep their place during playback and seeking. */
+.ticketParts{container-type:inline-size;gap:5px}
+.ticketParts a{--symbol:clamp(12px,4.6cqi,18px);--pad:clamp(3px,1.3cqi,6px);display:flex;flex-direction:column;gap:3px;flex-basis:min-content;
+ padding:4px var(--pad);margin:-4px -1px;min-width:24px;color:var(--muted);border-radius:6px;font-size:clamp(.625rem,3.75cqi,.8125rem);font-weight:550;line-height:1.08}
+.ticketParts a:is(:hover,:focus-visible){background:var(--rule);outline-offset:0}
+.partCaption{position:relative;align-self:center;min-height:2.16em;max-width:100%}
+.partCaption svg{position:absolute;left:50%;translate:-50% 0;width:var(--symbol);height:var(--symbol)}
+.partLabel{margin-left:calc(var(--symbol) + 4px);visibility:hidden;opacity:0;color:var(--light)}
+@container(max-width:355px){
+ .partLabel{margin-left:calc(var(--symbol) + 2px);letter-spacing:-.015em}
+}
+.ticketParts a:is(.now,.past,:hover,:focus-visible) svg{left:0;translate:0 0;color:var(--family)}
+.ticketParts a:is(.now,.past,:hover,:focus-visible) .partLabel{visibility:visible;opacity:1}
+.ticketParts a:is(.now,:hover,:focus-visible) .partLabel{color:var(--family)}
+.ticketParts .now svg{stroke-width:2.3}
+.partTrack{height:4px}
+@media(prefers-reduced-motion:no-preference){
+ body:not(.quiet) .partCaption svg{transition:left .28s ease,translate .28s ease,color .2s}
+ body:not(.quiet) .partLabel{transition:opacity .14s}
+ body:not(.quiet) .ticketParts a:is(.now,.past,:hover,:focus-visible) .partLabel{transition-delay:.12s}
+}
+#ticketBeat{gap:7px;padding-left:6px;font-size:.82rem;font-weight:560;line-height:1.18;color:var(--family)}
+.tripTransport{gap:3px}
+.tripTransport .square{height:36px;width:36px;color:var(--light)}
+#playStory{background:var(--tint);color:var(--blue);border-radius:50%}
+.following .yardStage{grid-area:2/2/4/3;align-self:stretch;min-height:clamp(352px,41svh,400px);margin:0 -3vw 0 0;transform:none;mask-image:linear-gradient(90deg,transparent,#000 7%,#000 91%,transparent)}
+.following #factory{height:100%;position:absolute;inset:0;filter:none;mask-image:linear-gradient(transparent,#000 8%,#000 90%,transparent)}
+.following #factory>svg{overflow:hidden}
+.atStation #factory [data-active]{filter:drop-shadow(0 0 12px var(--family))}
+#ticketBeacon{position:absolute;translate:-50% calc(-100% - 8px);display:flex;align-items:center;gap:6px;background:var(--paper);border:1px solid var(--family);border-radius:9px;font-size:.84rem;font-weight:650;line-height:1;color:var(--family);padding:6px 10px;pointer-events:none;white-space:nowrap;box-shadow:0 4px 15px #041b4350}
+#ticketBeacon::after{content:"";position:absolute;top:100%;left:50%;translate:-50%;border:7px solid transparent;border-top-color:currentColor}
+#ticketBeacon.moving{color:var(--blue2);border-color:currentColor;border-radius:50%;padding:6px}
+#ticketBeat b{font-weight:650}
+#ticketBeacon i{display:flex}
+#ticketBeacon i svg{overflow:visible}
+#ticketBeacon.moving span,#ticketBeacon.moving:not([data-stage="0"]) i{display:none}
+#ticketBeacon.moving:not([data-stage="0"]){padding:0;border:none}
+@media(min-width:801px) and (max-height:740px){
+ .hero:not(.following) #pitch{font-size:min(5.95svh,4.4vw)}
+ .yardActions{margin-top:9px}
+ #followTicket{min-height:40px}
+}
+@media(max-width:1160px){
+ #ticketStory{gap:5px}
+ #ticketBeat{font-size:.76rem}
+ .following #pitch{font-size:1.15rem}
+ .tripTransport{gap:0}
+ .tripTransport .square{width:32px;height:32px}
+ .tripTransport .square>svg{width:18px}
+}
+@media(max-width:1000px){
+ #ticketPrompt{margin:10px 0 6px}
+ .following .yardLayout{grid-template-columns:minmax(0,46fr) minmax(0,54fr)}
+ #routeStops{margin-inline:-6px}
+ #routeStops li{--station:30px;--inset:5px;padding-left:43px}
+ .ticketParts{gap:4px}
+}
+@media(max-width:800px){
+ .following .yardLayout{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto auto 1fr;max-width:540px;padding-block:8px 14px}
+ .following .yardTitle{grid-area:1/1}
+ .following #pitch{font-size:1.1rem}
+ #ticketPrompt{grid-area:2/1;margin:7px 0 4px}
+ #promptText{font-size:1rem;margin:4px 0 9px}
+ .following .yardStage{grid-area:3/1;height:clamp(156px,50vw,224px);min-height:0;max-width:580px;width:109%;justify-self:center;margin:0}
+ .following #factory{aspect-ratio:auto}
+ #ticketStory{grid-area:4/1;width:100%;min-height:0;margin:0}
+ #routeStops{gap:1px}
+ #routeStops li{padding-block:2px 4px}
+ .stepName{font-size:.84rem;min-height:21px}
+ #ticketBeacon{font-size:.76rem;padding:5px 8px}
+}
+@media(max-width:385px){
+ #exitTour{width:33px}
+ .stepName{font-size:.79rem}
+}
+@media(max-width:355px){
+ #routeStops{margin-inline:-11px}
+ #routeStops li{--station:28px;--inset:4px;padding-left:37px}
+ .ticketParts{gap:3px}
+}
+@media(max-width:800px) and (max-height:750px){
+ .following .yardLayout{padding-top:4px}
+ #exitTour{height:32px}
+ #ticketPrompt{margin:3px 0}
+ #promptText{margin:2px 0 6px}
+ .following .yardStage{height:clamp(122px,100svh - 537px,164px)}
+ #ticketStory{gap:2px}
+ #routeStops li{padding-block:1px 2px}
+ .stepName{min-height:19px}
+ .ticketParts a{gap:2px}
+}
+@media(max-width:340px){
+ .tripTransport .square{width:29px}
+}

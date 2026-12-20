@@ -15,7 +15,7 @@ const matches = computed(() => {
   const items = data.filter(r => {
     if (route.value && route.value !== r.route) return false
     if (role.value && role.value !== r.role) return false
-    const text = [r.id, r.name, r.factory, r.primary, r.role === 'None' ? '' : r.label, ...r.tools].join(' ').toLowerCase()
+    const text = [r.id, r.name, ...r.aliases, ...r.factory, r.primary, r.role === 'None' ? '' : r.label, ...r.tools].join(' ').toLowerCase()
     return terms.every(t => text.includes(t))
   })
   if (order.value === 'reuse') items.sort((a, b) => a.high - b.high)
@@ -59,10 +59,10 @@ const matches = computed(() => {
     <ul v-else class="choices">
       <li v-for="r of matches" :key="r.id">
         <div>
-          <span class="code">{{ r.id }} · {{ r.route }} · {{ r.implementation }}</span>
+          <span class="code"><span>{{ r.id }}</span><b>{{ r.route }}</b><span v-for="part in r.implementation" :key="part">{{ part }}</span></span>
           <a :href="withBase('/components/' + r.slug + '#reuse-options')">{{ r.name }}</a>
-          <small>{{ r.tools.join(' · ') }}</small>
-          <small>{{ r.factory.split(' · ')[0] }}</small>
+          <small>{{ r.tools.join(', ') }}</small>
+          <small>Reference implementation in {{ r.factory[0] }}</small>
         </div>
         <div>
           <dl>
@@ -96,6 +96,7 @@ button { color: var(--vp-c-brand-1); text-decoration: underline; text-underline-
 .choices li > div:first-child { flex: 1 1 225px; min-width: 0; overflow-wrap: anywhere; }
 .choices li > div:last-child { flex: 0 1 255px; }
 .code, dd { font-family: var(--vp-font-family-mono); }
+.code { display:flex; gap:2px 12px; flex-wrap:wrap; }
 a, small { display: block; line-height: 1.55; }
 a { font-size: 17px; font-weight: 600; }
 dl { display: grid; grid-template-columns: 1fr 1fr 1.3fr; gap: .4rem; }

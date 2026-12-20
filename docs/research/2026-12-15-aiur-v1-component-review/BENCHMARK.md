@@ -1,5 +1,13 @@
 # Does a factory beat direct delegation?
 
+**Looking for the A/B/C/D test?** Use the [four-way demo plan](https://github.com/aiur-team/aiur/blob/v1/docs/research/2026-12-15-aiur-v1-component-review/benchmark/ABCD.md) or read `node docs/v1.mts abcd`. It is on hold until requested and explicitly approved by the owner. No comparison runs during ordinary implementation.
+
+[Paperclip and Gas City](https://github.com/aiur-team/aiur/blob/v1/docs/research/2026-12-15-aiur-v1-component-review/benchmark/PAPERCLIP.md) address different questions about delegation. This source review leaves the four-way comparison unchanged.
+
+## Earlier five-entrant study
+
+Keep this worksheet separate. Its Rust review and TypeScript routing exercises are historical controls. Current V1 proposes a TypeScript review rule and a routing skill. The two studies use different entrants, tasks and decision rules.
+
 **Unrun pilot · BO-05.1 · 16 December 2026 UTC**
 
 Start the clock when the same request becomes available to each entrant. Stop at the first independently verified commit. Count the requests that never get there. Aiur earns a place only if it improves delivery without lowering correctness or leaving more work stranded.
@@ -10,20 +18,20 @@ The comparison below concerns documented behavior. There are **no performance re
 
 The sample covers a local controller, a tracker-driven service and a persistent multi-agent workspace.
 
-| Project and public metadata | Stars | Forks | Last push UTC | Relevance |
+| Repository | Stars | Forks | Last push UTC | Relevance |
 | --- | ---: | ---: | --- | --- |
-| [Aiur](https://api.github.com/repos/aiur-team/aiur) | 5 | 3 | Dec 16 | Subject of the study |
-| [gstack](https://api.github.com/repos/garrytan/gstack) | 144,251 | 21,415 | Dec 16 | Local crew and skills |
-| [Symphony](https://api.github.com/repos/openai/symphony) | 28,477 | 2,922 | Sep 15 | Issue-driven service |
-| [Gas Town](https://api.github.com/repos/gastownhall/gastown) | 19,121 | 1,716 | Nov 14 | Role-based coordination |
-| [Gas City](https://api.github.com/repos/gastownhall/gascity) | 1,668 | 509 | Dec 16 | Architecture reference |
-| [Beads](https://api.github.com/repos/gastownhall/beads) | 29,671 | 2,002 | Dec 16 | Work state and claims |
-| [SuperPlane](https://api.github.com/repos/superplanehq/superplane) | 10,558 | 756 | Dec 15 | Verification loops |
-| [LoopForge](https://api.github.com/repos/Tencent/LoopForge) | 6,714 | 962 | Dec 16 | Scripted workflows |
-| [Paperclip](https://api.github.com/repos/paperclipai/paperclip) | 122,236 | 20,425 | Dec 16 | Organizational budgets |
-| [Orchestrator.inc](https://api.github.com/repos/OrchestratorInc/agent-orchestrator) | 15,892 | 2,165 | Dec 16 | Local worktrees and review feedback |
+| [Aiur](https://github.com/aiur-team/aiur) | 5 | 3 | Dec 16 | Subject of the study |
+| [gstack](https://github.com/garrytan/gstack) | 144,251 | 21,415 | Dec 16 | Local crew and skills |
+| [Symphony](https://github.com/openai/symphony) | 28,477 | 2,922 | Sep 15 | Issue-driven service |
+| [Gas Town](https://github.com/gastownhall/gastown) | 19,121 | 1,716 | Nov 14 | Role-based coordination |
+| [Gas City](https://github.com/gastownhall/gascity) | 1,668 | 509 | Dec 16 | Architecture reference |
+| [Beads](https://github.com/gastownhall/beads) | 29,671 | 2,002 | Dec 16 | Work state and claims |
+| [SuperPlane](https://github.com/superplanehq/superplane) | 10,558 | 756 | Dec 15 | Verification loops |
+| [LoopForge](https://github.com/Tencent/LoopForge) | 6,714 | 962 | Dec 16 | Scripted workflows |
+| [Paperclip](https://github.com/paperclipai/paperclip) | 122,236 | 20,425 | Dec 16 | Organizational budgets |
+| [Orchestrator.inc](https://github.com/OrchestratorInc/agent-orchestrator) | 15,892 | 2,165 | Dec 16 | Local worktrees and review feedback |
 
-The GitHub REST snapshot was taken around 05:28 UTC on 16 December 2026. Every record had `archived=false`. To refresh, record `full_name`, `stargazers_count`, `forks_count`, `archived` and `pushed_at` from each endpoint with a UTC collection time. These links return live counts. Last push can be on any branch.
+The GitHub REST snapshot was taken around 05:28 UTC on 16 December 2026. Every record had `archived=false`. To refresh, record `full_name`, `stargazers_count`, `forks_count`, `archived` and `pushed_at` from the GitHub REST operation `GET /repos/{owner}/{repo}` with a UTC collection time. Project links open the repository. The table preserves the original snapshot. Last push can be on any branch.
 
 Each of the three external entrants had over 19,000 stars and 1,700 forks. Their distinct operating models make them useful comparisons. Repository attention tells us little about active installations, use of a particular subcommand, speed or quality. Paperclip alone shows why a popularity ranking would yield a different sample.
 
@@ -58,7 +66,7 @@ Keep the [OGM trial on hold](https://github.com/aiur-team/aiur/blob/9fa063c5cc48
 
 The [original worksheet](https://github.com/aiur-team/aiur/blob/9fa063c5cc48dc1dc0333765b6e70c56e5f7e7fd/docs/research/2026-12-15-aiur-v1-component-review/trial.json) stays blank. The offline kit extends a private copy with a fixed order, starter hashes and extra measurements.
 
-Use Node 24 from the `v1` root to check or prepare the worksheet offline. The planner reads the same [comparison pins](library/src/home/factories.js) and [scoring functions](library/src/factory-trial.js) as the research viewer. No site build or V0 checkout is needed. For an authorized trial, freeze the evaluator image with Node 24.22.3, TypeScript 5.9.3 and Rust 1.97.1. Both tasks use only their standard libraries.
+Use Node 24 from the `v1` root to check or prepare the worksheet offline. The planner reads the same [comparison pins](https://github.com/aiur-team/aiur/blob/v1/docs/research/2026-12-15-aiur-v1-component-review/library/src/home/factories.js) and [scoring functions](https://github.com/aiur-team/aiur/blob/v1/docs/research/2026-12-15-aiur-v1-component-review/library/src/factory-trial.js) as the research viewer. No site build or V0 checkout is needed. For an authorized trial, freeze the evaluator image with Node 24.22.3, TypeScript 5.9.3 and Rust 1.97.1. Both tasks use only their standard libraries.
 
 ```sh
 R=docs/research/2026-12-15-aiur-v1-component-review

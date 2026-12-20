@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Machine Gateway | Aiur</title>
+<link rel="stylesheet" href="/aiur-style/fonts.css">
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;--bg:#10151e;--ink:#f4f7ff;--sub:#abbad0;--paper:#192333;--line:#95b8ed36;--accent:#8fc4ff}
+:root.light{color-scheme:light;--bg:#f8f2e8;--ink:#171f33;--sub:#485870;--paper:#fffaf0;--line:#33487236;--accent:#1256ac}
+body{margin:0;color:var(--ink);background:var(--bg);font:500 1rem/1.5 'Space Grotesk',sans-serif}
+a{color:inherit;text-decoration:none}
+button{background:transparent;color:var(--sub);cursor:pointer;border:none;font:inherit;min-height:42px}
+button:focus-visible,a:focus-visible{outline:3px solid var(--accent);outline-offset:4px}
+header,header a,nav{display:flex;align-items:center}
+header{justify-content:space-between;gap:12px;padding:15px 5vw;border-bottom:1px solid var(--line)}
+header a:first-child{font:1.42rem Bungee,sans-serif;gap:10px}
+nav{gap:clamp(12px,3vw,28px);font-size:.92rem;color:var(--sub)}
+nav a:hover,button:hover{color:var(--accent)}
+main{display:grid;align-content:center;justify-items:center;min-height:calc(100svh - 75px);padding:24px 10px 44px}
+h1{font:400 clamp(1.45rem,3.1vw,2.6rem)/1.2 Bungee,sans-serif;margin:0;text-align:center}
+#state{display:flex;align-items:center;gap:8px;margin-top:10px;color:var(--sub)}
+#state:before{content:'';width:9px;height:9px;border-radius:50%;background:currentColor}
+#state[data-online]{color:light-dark(#00694c,#65e9c0)}
+#mark{width:min(68vw,46svh,410px);aspect-ratio:1;margin:clamp(22px,5svh,52px) 0}
+#mark svg{width:100%;height:100%;display:block}
+#controls{display:flex;background:var(--paper);gap:3px;padding:4px;border:1px solid var(--line);border-radius:14px}
+#controls button{min-width:clamp(76px,21vw,116px);border-radius:10px;padding:6px 10px}
+#controls button[aria-pressed=true]{box-shadow:inset 0 0 0 1px var(--line);background:color-mix(in srgb,var(--accent) 16%,var(--paper));color:var(--accent)}
+</style>
+</head>
+<body>
+<header><a href="/"><img alt="" src="/aiur-style/assets/aiur-logo.png" width="38">Aiur</a>
+<nav><button id="theme" type="button">Light mode</button><a href="/images/gateway.svg" download="aiur-gateway.svg">Download SVG</a></nav></header>
+<main>
+<h1>Machine Gateway</h1>
+<div id="state">Offline</div>
+<div id="mark"></div>
+<div role="group" aria-label="Gateway preview" id="controls">
+<button type="button" data-mode="offline">Offline</button>
+<button type="button" data-mode="online">Online</button>
+<button type="button" data-mode="loop">Loop</button>
+</div>
+</main>
+<script type="module" src="./preview.js"></script>
+</body>
+</html>

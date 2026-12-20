@@ -50,7 +50,7 @@ Each of the 78 components needs its own thin, independently installable Aiur pac
 
 For a project using Aiur, [select the smallest check](integration/VERIFICATION.md#one-procedure-for-any-repository) in its own toolchain. A project can keep a verifier such as Dafny without adding it to the factory. Use existing test evidence and review policy. Record scope and missing assumptions. Ask for a proof only where a concrete failure would survive cheaper checks.
 
-Treat a product preference as [guidance](integration/REQUEST.md#how-to-deliver-the-v1-skill). Only a designated policy or authority can block an effect. When choosing a dependency, name what maintenance disappears and replay both approaches at the same boundary. Keep Bash eligible for an entire bounded command. Compare startup and resident operation separately.
+Treat a product preference as [guidance](integration/REQUEST.md#how-to-deliver-the-v1-skill). Only a designated policy or authority can block an effect. When choosing a dependency, name what maintenance disappears. Compare existing evidence for the same caller and build only the approved path. Running both approaches as an experiment requires [separate owner sign-off](LEAN.md#before-writing-code). Keep Bash eligible for an entire bounded command. Distinguish startup from resident operation.
 
 ## Proposed defaults
 
@@ -58,10 +58,10 @@ Treat a product preference as [guidance](integration/REQUEST.md#how-to-deliver-t
 | --- | --- | --- |
 | Which ticket facts are persisted? | [Three dispositions](STATE.md). Keep holds and dependencies independent. | An adverse trace that cannot resolve the next action from the observations. |
 | How do machines share work? | [Storage and contested decisions](STORAGE.md). One authoritative writer per effect. | A failed recovery or atomic reservation test. |
-| What deserves code? | [Shell and startup study](../studies/shell/README.md) and each component's design. Try a native proof before adding custom logic inside the wrapper. | Native tool lacks a required guarantee on a supported target. |
+| What deserves code? | [Shell and startup study](../studies/shell/README.md) and each component's design. Check native evidence before adding custom logic inside the wrapper. | Native tool lacks a required guarantee on a supported target. |
 | How much should we borrow? | [Import constraints](LICENSES.md). Keep the direct and dependency options open behind the same Aiur wrapper. Copying upstream source requires separate license review. | Verified license, actual parity and lower ownership cost. |
 | What can remain intact? | [Audit](../audit/REPORT.md) and [prior ownership](OVERLAP.md). Try existing implementations with the adverse case. | A reproducible failure in the independent client. |
-| How do we earn overhead? | [Review rule](LEAN.md) and [controlled trials](../BENCHMARK.md). Compare time to verified output including stalls, retries and cost. | Remove any layer without a useful gain or required safety property. |
+| How do we earn overhead? | [Review rule](LEAN.md), [deferred A/B/C/D test](../benchmark/ABCD.md) and [earlier pilot](../BENCHMARK.md). Compare time to verified output including stalls, retries and cost. | Remove any layer without a useful gain or required safety property. Experiments require separate owner sign-off. |
 | How do agents share guidance? | [Skill hierarchy](integration/SKILLS.md). Start with the action or use the directory. Each conditional link answers one unresolved question. | Reuse one rule across roles. Reject conflicting pins without loading siblings. |
 | How does the factory suggest improvements? | [Analytics and Optimize](integration/OPTIMIZE.md). Reuse the component skill, compare one option with the current setup and bring a supported proposal to the user via Request. | Withhold weak recommendations. Retire review steps that fail to improve decisions. |
 

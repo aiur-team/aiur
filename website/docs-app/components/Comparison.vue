@@ -16,7 +16,7 @@ const peer = ref('')
     </label>
     <div tabindex="0" role="region" aria-label="Factory features">
       <table>
-        <caption>Source comparison · {{ checked }}</caption>
+        <caption>Sources checked on {{ checked }}</caption>
         <thead>
           <tr>
             <th scope="col">Feature</th>

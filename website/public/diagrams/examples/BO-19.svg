@@ -1,0 +1,469 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="46 56 698 375" data-sequence-column-fit="spread" role="img" lang="en" aria-labelledby="archify-diagram-title archify-diagram-description" data-preset="classic" data-quality-profile="showcase" width="1396" height="750" data-source-sha256="170f9a6272ce12a0819fb040f55fc4f70f0a893e3db2d92c896f0df940c4b3d1"><style>/*
+JetBrains Mono variable WOFF2 subsets from Google Fonts service revision v24.
+These fixed bytes are shared by the viewer and its SVG/raster exports.
+No local() source: an installed copy must not override the bundled font.
+Uncovered characters (including CJK) still use the system fallback stack.
+Upstream: https://github.com/JetBrains/JetBrainsMono
+
+cyrillic-ext    1664 bytes  sha256 9343de2ca5d9549f792e7962375af8efb0f320c7643bfd36c884b5a30e5c396f
+cyrillic        8892 bytes  sha256 4995a9a43ac659ec32fcd8b463755cd6a07b31a6e6b3894a6a153b661cf490e2
+greek           6800 bytes  sha256 49c3da6c9a2b279b0f1f860f5cfb1f5dc38d88a5c7be9c9b1837bbc4e3db6111
+vietnamese      5872 bytes  sha256 d44eb1936043a56038eb02dd70b243f379bef65783f94ec12f277550720411f1
+latin-ext      11596 bytes  sha256 9c38cb2d0d2d93c1ee6e21fa78db76f13ea7e15e15cc64214c7ca89b6aaa35c4
+latin          31340 bytes  sha256 2c32b9b3ee358c119e210f6f5195f9bd34894d78a785ff2e95d60e718e400af4
+
+Copyright 2020 The JetBrains Mono Project Authors (https://github.com/JetBrains/JetBrainsMono)
+
+This Font Software is licensed under the SIL Open Font License, Version 1.1.
+This license is copied below, and is also available with a FAQ at:
+https://openfontlicense.org
+
+
+-----------------------------------------------------------
+SIL OPEN FONT LICENSE Version 1.1 - 26 February 2007
+-----------------------------------------------------------
+
+PREAMBLE
+The goals of the Open Font License (OFL) are to stimulate worldwide development of collaborative font projects, to support the font creation efforts of academic and linguistic communities, and to provide a free and open framework in which fonts may be shared and improved in partnership with others.
+
+The OFL allows the licensed fonts to be used, studied, modified and redistributed freely as long as they are not sold by themselves. The fonts, including any derivative works, can be bundled, embedded, redistributed and/or sold with any software provided that any reserved names are not used by derivative works. The fonts and derivatives, however, cannot be released under any other type of license. The requirement for fonts to remain under this license does not apply to any document created using the fonts or their derivatives.
+
+DEFINITIONS
+"Font Software" refers to the set of files released by the Copyright
+Holder(s) under this license and clearly marked as such. This may include source files, build scripts and documentation.
+
+"Reserved Font Name" refers to any names specified as such after the copyright statement(s).
+
+"Original Version" refers to the collection of Font Software components as distributed by the Copyright Holder(s).
+
+"Modified Version" refers to any derivative made by adding to, deleting, or substituting -- in part or in whole -- any of the components of the
+Original Version, by changing formats or by porting the Font Software to a new environment.
+
+"Author" refers to any designer, engineer, programmer, technical writer or other person who contributed to the Font Software.
+
+PERMISSION &amp; CONDITIONS
+Permission is hereby granted, free of charge, to any person obtaining a copy of the Font Software, to use, study, copy, merge, embed, modify, redistribute, and sell modified and unmodified copies of the Font
+Software, subject to the following conditions:
+
+1) Neither the Font Software nor any of its individual components, in Original or Modified Versions, may be sold by itself.
+
+2) Original or Modified Versions of the Font Software may be bundled, redistributed and/or sold with any software, provided that each copy contains the above copyright notice and this license. These can be included either as stand-alone text files, human-readable headers or in the appropriate machine-readable metadata fields within text or binary files as long as those fields can be easily viewed by the user.
+
+3) No Modified Version of the Font Software may use the Reserved Font
+Name(s) unless explicit written permission is granted by the corresponding
+Copyright Holder. This restriction only applies to the primary font name as presented to the users.
+
+4) The name(s) of the Copyright Holder(s) or the Author(s) of the Font
+Software shall not be used to promote, endorse or advertise any
+Modified Version, except to acknowledge the contribution(s) of the
+Copyright Holder(s) and the Author(s) or with their explicit written permission.
+
+5) The Font Software, modified or unmodified, in part or in whole, must be distributed entirely under this license, and must not be distributed under any other license. The requirement for fonts to remain under this license does not apply to any document created using the Font Software.
+
+TERMINATION
+This license becomes null and void if any of the above conditions are not met.
+
+DISCLAIMER
+THE FONT SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO ANY WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT
+OF COPYRIGHT, PATENT, TRADEMARK, OR OTHER RIGHT. IN NO EVENT SHALL THE
+COPYRIGHT HOLDER BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY,
+INCLUDING ANY GENERAL, SPECIAL, INDIRECT, INCIDENTAL, OR CONSEQUENTIAL
+DAMAGES, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
+OTHER DEALINGS IN THE FONT SOFTWARE.
+*/ /* cyrillic-ext */ /* cyrillic */ /* greek */ /* vietnamese */ /* latin-ext */ /* latin */ /*
+Excalifont Regular WOFF2 from Excalidraw (SIL Open Font License 1.1).
+Shared by hand-drawn presets (sketch, pastel, playbook, notebook) in the viewer
+and standalone SVG/raster exports. No local() source for deterministic rendering.
+Upstream: https://github.com/excalidraw/excalifont
+
+regular         24956 bytes  sha256 e4423b318e11432aff2e6e865e300b7ca270f92321a3f56632268fede01c1b48
+
+Copyright 2024 Excalidraw (https://github.com/excalidraw/excalifont)
+Licensed under the SIL Open Font License, Version 1.1 (full text above).
+*/ svg { font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, "DejaVu Sans Mono", "Liberation Mono", "Noto Sans Mono CJK SC", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", monospace; } :root, [data-theme="dark"] { color-scheme: dark; --bg: #020617; --grid: #1e293b; --text: #ffffff; --text-muted: #94a3b8; --arrow: #94a3b8; --arrow-emphasis: #34d399; --arrow-security: #e28295; --arrow-dashed: #9d8df1; --mask: #0f172a; --sigil-fill-mix: 25%; --sigil-stroke-mix: 95%; --frontend-fill: rgba(8, 51, 68, 0.4); --frontend-stroke: #22d3ee; --backend-fill: rgba(6, 78, 59, 0.4); --backend-stroke: #34d399; --database-fill: rgba(76, 29, 149, 0.4); --cloud-fill: rgba(120, 53, 15, 0.3); --security-fill: rgba(136, 19, 55, 0.4); --messagebus-fill: rgba(251, 146, 60, 0.3); --external-fill: rgba(30, 41, 59, 0.5); --external-stroke: #94a3b8; --frontend-card-fill: var(--frontend-fill); --backend-card-fill: var(--backend-fill); --external-card-fill: var(--external-fill); } svg { font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, "DejaVu Sans Mono", "Liberation Mono", "Noto Sans Mono CJK SC", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", monospace; width: 100%; min-width: min(900px, 100%); display: block; transform-origin: 0px 0px; transition: transform 0.18s; } .c-grid { stroke: var(--grid); fill: none; } .c-mask { fill: var(--mask); stroke: none; } .c-frontend { fill: var(--frontend-fill); stroke: var(--frontend-stroke); } .c-backend { fill: var(--backend-fill); stroke: var(--backend-stroke); } .c-external { fill: var(--external-fill); stroke: var(--external-stroke); } .t-primary { fill: var(--text); } .t-muted { fill: var(--text-muted); } .t-edge-emphasis { fill: var(--arrow-emphasis); } svg[data-preset="classic"] .c-grid { stroke: transparent; } svg[data-preset="classic"] [data-node-card] &gt; rect:is(.c-mask, [data-animate="node"]) { rx: 10px; } svg[data-preset="classic"] [data-node-card] &gt; rect[data-animate="node"] { stroke-width: 1.1px; } svg[data-preset="classic"] [data-node-card] &gt; rect.c-frontend[data-animate="node"] { fill: var(--frontend-card-fill); stroke: var(--frontend-stroke); } svg[data-preset="classic"] [data-node-card] &gt; rect.c-backend[data-animate="node"] { fill: var(--backend-card-fill); stroke: var(--backend-stroke); } svg[data-preset="classic"] [data-node-card] &gt; rect.c-external[data-animate="node"] { fill: var(--external-card-fill); stroke: var(--external-stroke); } svg .semantic-sigil { fill: none; stroke: currentcolor; stroke-width: 1.35; stroke-linecap: round; stroke-linejoin: round; opacity: 0.76; pointer-events: none; } svg .semantic-sigil &gt; * { vector-effect: non-scaling-stroke; } svg .s-frontend { color: var(--frontend-stroke); } svg .s-backend { color: var(--backend-stroke); } svg .s-external { color: var(--external-stroke); } svg [data-node-card] .semantic-sigil { stroke-width: 1.5; opacity: 1; } svg [data-node-card] .semantic-sigil &gt; * { vector-effect: none; } svg .semantic-sigil .sigil-badge { stroke: none; } svg [data-node-card] .s-frontend { color: color-mix(in srgb, var(--frontend-stroke) var(--sigil-stroke-mix), var(--text)); } svg .s-frontend .sigil-badge { fill: color-mix(in srgb, var(--frontend-stroke) var(--sigil-fill-mix), var(--mask)); } svg [data-node-card] .s-backend { color: color-mix(in srgb, var(--backend-stroke) var(--sigil-stroke-mix), var(--text)); } svg .s-backend .sigil-badge { fill: color-mix(in srgb, var(--backend-stroke) var(--sigil-fill-mix), var(--mask)); } svg [data-node-card] .s-external { color: color-mix(in srgb, var(--external-stroke) var(--sigil-stroke-mix), var(--text)); } svg .s-external .sigil-badge { fill: color-mix(in srgb, var(--external-stroke) var(--sigil-fill-mix), var(--mask)); } .a-default { stroke: var(--arrow); fill: none; } .a-emphasis { stroke: var(--arrow-emphasis); fill: none; } .m-default { fill: var(--arrow); } .m-emphasis { fill: var(--arrow-emphasis); } .m-security { fill: var(--arrow-security); } .m-dashed { fill: var(--arrow-dashed); } svg [data-emphasis] &gt; :is(rect, circle, ellipse, polygon, path)[class^="c-"]:not(.c-mask), svg path[data-emphasis][data-edge-from], svg [data-emphasis][data-edge-from] &gt; path { stroke-width: 2.4; } svg [data-emphasis] &gt; text[data-node-label] { font-weight: 800; } svg [data-node-id] { cursor: pointer; transition: opacity 0.18s, fill-opacity 0.18s, stroke-opacity 0.18s, filter 0.18s; } svg [data-edge-from], svg [data-graph-role="automatic-crossover-underlay"] { transition: opacity 0.18s, filter 0.18s; } svg [data-node-id] &gt; .c-mask { fill-opacity: 1; } svg[data-animation="trace"] { } :root, svg { --bg: #020617; --grid: #1e293b; --text: #ffffff; --text-muted: #94a3b8; --arrow: #94a3b8; --arrow-emphasis: #34d399; --arrow-security: #e28295; --arrow-dashed: #9d8df1; --mask: #0f172a; --sigil-fill-mix: 25%; --sigil-stroke-mix: 95%; --frontend-fill: rgba(8, 51, 68, 0.4); --frontend-stroke: #22d3ee; --backend-fill: rgba(6, 78, 59, 0.4); --backend-stroke: #34d399; --database-fill: rgba(76, 29, 149, 0.4); --cloud-fill: rgba(120, 53, 15, 0.3); --security-fill: rgba(136, 19, 55, 0.4); --messagebus-fill: rgba(251, 146, 60, 0.3); --external-fill: rgba(30, 41, 59, 0.5); --external-stroke: #94a3b8; --frontend-card-fill: rgba(8, 51, 68, 0.4); --backend-card-fill: rgba(6, 78, 59, 0.4); --external-card-fill: rgba(30, 41, 59, 0.5); } @media (prefers-color-scheme: light) { :root, svg { --bg: #f4f5f7; --grid: #e9edf2; --text: #111827; --text-muted: #5b6474; --arrow: #64748b; --arrow-emphasis: #059669; --arrow-security: #b43b57; --arrow-dashed: #6d4fc2; --mask: #ffffff; --sigil-fill-mix: 11%; --sigil-stroke-mix: 88%; --frontend-fill: rgba(34, 211, 238, 0.15); --frontend-stroke: #0891b2; --backend-fill: rgba(52, 211, 153, 0.18); --backend-stroke: #059669; --database-fill: rgba(167, 139, 250, 0.2); --cloud-fill: rgba(251, 191, 36, 0.18); --security-fill: rgba(251, 113, 133, 0.15); --messagebus-fill: rgba(251, 146, 60, 0.15); --external-fill: rgba(148, 163, 184, 0.18); --external-stroke: #64748b; --frontend-card-fill: color-mix(in srgb, #0891b2 6%, #ffffff); --backend-card-fill: color-mix(in srgb, #059669 6%, #ffffff); --external-card-fill: color-mix(in srgb, #64748b 6%, #ffffff); } } rect.c-bg-rect { fill: var(--bg); } svg [data-node-id] text[data-node-label] { font-size: 13px; } svg [data-node-id] text.t-muted { font-size: 10px; } @media (prefers-color-scheme: light) { svg .t-edge-emphasis { fill: #047857; } }</style><rect x="0" y="0" width="768" height="480" class="c-bg-rect"/><metadata id="archify-software-notices">NOTICE
+Archify
+Copyright (c) 2026 tt-a1i (Archify)
+Copyright (c) 2025 Cocoon AI
+
+Archify is distributed under the Apache License, Version 2.0 (LICENSE),
+except where a file, package manifest, or third-party notice specifies otherwise.
+The separately versioned DeepSeek Harness adapter remains MIT; its bundled
+Skill retains the license of the immutable source selected in release.json.
+
+Code and contributions received under the MIT License through pre-transition
+commit 82c7e0f089a02a4d514714adf37dc2061682da5f remain available under their
+original terms. Previously published releases keep their existing licenses. The complete historical MIT
+copyright and permission notice is preserved in LICENSE-MIT. This transition
+does not revoke existing MIT grants or assert a new patent grant on behalf
+of historical contributors.
+
+Archify originated from Cocoon-AI/architecture-diagram-generator:
+https://github.com/Cocoon-AI/architecture-diagram-generator
+
+Third-party components retain their own licenses; see THIRD_PARTY_NOTICES.md
+and the license files beside those components. Names and logos do not imply
+official endorsement, and the software license grants no general trademark
+permission.
+
+These software licenses cover Archify's embedded runtime and templates, not
+ownership of a user's authored content, business data, or source repository.
+
+LICENSE
+
+                                 Apache License
+                           Version 2.0, January 2004
+                        http://www.apache.org/licenses/
+
+   TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION
+
+   1. Definitions.
+
+      "License" shall mean the terms and conditions for use, reproduction,
+      and distribution as defined by Sections 1 through 9 of this document.
+
+      "Licensor" shall mean the copyright owner or entity authorized by
+      the copyright owner that is granting the License.
+
+      "Legal Entity" shall mean the union of the acting entity and all
+      other entities that control, are controlled by, or are under common
+      control with that entity. For the purposes of this definition,
+      "control" means (i) the power, direct or indirect, to cause the
+      direction or management of such entity, whether by contract or
+      otherwise, or (ii) ownership of fifty percent (50%) or more of the
+      outstanding shares, or (iii) beneficial ownership of such entity.
+
+      "You" (or "Your") shall mean an individual or Legal Entity
+      exercising permissions granted by this License.
+
+      "Source" form shall mean the preferred form for making modifications,
+      including but not limited to software source code, documentation
+      source, and configuration files.
+
+      "Object" form shall mean any form resulting from mechanical
+      transformation or translation of a Source form, including but
+      not limited to compiled object code, generated documentation,
+      and conversions to other media types.
+
+      "Work" shall mean the work of authorship, whether in Source or
+      Object form, made available under the License, as indicated by a
+      copyright notice that is included in or attached to the work
+      (an example is provided in the Appendix below).
+
+      "Derivative Works" shall mean any work, whether in Source or Object
+      form, that is based on (or derived from) the Work and for which the
+      editorial revisions, annotations, elaborations, or other modifications
+      represent, as a whole, an original work of authorship. For the purposes
+      of this License, Derivative Works shall not include works that remain
+      separable from, or merely link (or bind by name) to the interfaces of,
+      the Work and Derivative Works thereof.
+
+      "Contribution" shall mean any work of authorship, including
+      the original version of the Work and any modifications or additions
+      to that Work or Derivative Works thereof, that is intentionally
+      submitted to Licensor for inclusion in the Work by the copyright owner
+      or by an individual or Legal Entity authorized to submit on behalf of
+      the copyright owner. For the purposes of this definition, "submitted"
+      means any form of electronic, verbal, or written communication sent
+      to the Licensor or its representatives, including but not limited to
+      communication on electronic mailing lists, source code control systems,
+      and issue tracking systems that are managed by, or on behalf of, the
+      Licensor for the purpose of discussing and improving the Work, but
+      excluding communication that is conspicuously marked or otherwise
+      designated in writing by the copyright owner as "Not a Contribution."
+
+      "Contributor" shall mean Licensor and any individual or Legal Entity
+      on behalf of whom a Contribution has been received by Licensor and
+      subsequently incorporated within the Work.
+
+   2. Grant of Copyright License. Subject to the terms and conditions of
+      this License, each Contributor hereby grants to You a perpetual,
+      worldwide, non-exclusive, no-charge, royalty-free, irrevocable
+      copyright license to reproduce, prepare Derivative Works of,
+      publicly display, publicly perform, sublicense, and distribute the
+      Work and such Derivative Works in Source or Object form.
+
+   3. Grant of Patent License. Subject to the terms and conditions of
+      this License, each Contributor hereby grants to You a perpetual,
+      worldwide, non-exclusive, no-charge, royalty-free, irrevocable
+      (except as stated in this section) patent license to make, have made,
+      use, offer to sell, sell, import, and otherwise transfer the Work,
+      where such license applies only to those patent claims licensable
+      by such Contributor that are necessarily infringed by their
+      Contribution(s) alone or by combination of their Contribution(s)
+      with the Work to which such Contribution(s) was submitted. If You
+      institute patent litigation against any entity (including a
+      cross-claim or counterclaim in a lawsuit) alleging that the Work
+      or a Contribution incorporated within the Work constitutes direct
+      or contributory patent infringement, then any patent licenses
+      granted to You under this License for that Work shall terminate
+      as of the date such litigation is filed.
+
+   4. Redistribution. You may reproduce and distribute copies of the
+      Work or Derivative Works thereof in any medium, with or without
+      modifications, and in Source or Object form, provided that You
+      meet the following conditions:
+
+      (a) You must give any other recipients of the Work or
+          Derivative Works a copy of this License; and
+
+      (b) You must cause any modified files to carry prominent notices
+          stating that You changed the files; and
+
+      (c) You must retain, in the Source form of any Derivative Works
+          that You distribute, all copyright, patent, trademark, and
+          attribution notices from the Source form of the Work,
+          excluding those notices that do not pertain to any part of
+          the Derivative Works; and
+
+      (d) If the Work includes a "NOTICE" text file as part of its
+          distribution, then any Derivative Works that You distribute must
+          include a readable copy of the attribution notices contained
+          within such NOTICE file, excluding those notices that do not
+          pertain to any part of the Derivative Works, in at least one
+          of the following places: within a NOTICE text file distributed
+          as part of the Derivative Works; within the Source form or
+          documentation, if provided along with the Derivative Works; or,
+          within a display generated by the Derivative Works, if and
+          wherever such third-party notices normally appear. The contents
+          of the NOTICE file are for informational purposes only and
+          do not modify the License. You may add Your own attribution
+          notices within Derivative Works that You distribute, alongside
+          or as an addendum to the NOTICE text from the Work, provided
+          that such additional attribution notices cannot be construed
+          as modifying the License.
+
+      You may add Your own copyright statement to Your modifications and
+      may provide additional or different license terms and conditions
+      for use, reproduction, or distribution of Your modifications, or
+      for any such Derivative Works as a whole, provided Your use,
+      reproduction, and distribution of the Work otherwise complies with
+      the conditions stated in this License.
+
+   5. Submission of Contributions. Unless You explicitly state otherwise,
+      any Contribution intentionally submitted for inclusion in the Work
+      by You to the Licensor shall be under the terms and conditions of
+      this License, without any additional terms or conditions.
+      Notwithstanding the above, nothing herein shall supersede or modify
+      the terms of any separate license agreement you may have executed
+      with Licensor regarding such Contributions.
+
+   6. Trademarks. This License does not grant permission to use the trade
+      names, trademarks, service marks, or product names of the Licensor,
+      except as required for reasonable and customary use in describing the
+      origin of the Work and reproducing the content of the NOTICE file.
+
+   7. Disclaimer of Warranty. Unless required by applicable law or
+      agreed to in writing, Licensor provides the Work (and each
+      Contributor provides its Contributions) on an "AS IS" BASIS,
+      WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or
+      implied, including, without limitation, any warranties or conditions
+      of TITLE, NON-INFRINGEMENT, MERCHANTABILITY, or FITNESS FOR A
+      PARTICULAR PURPOSE. You are solely responsible for determining the
+      appropriateness of using or redistributing the Work and assume any
+      risks associated with Your exercise of permissions under this License.
+
+   8. Limitation of Liability. In no event and under no legal theory,
+      whether in tort (including negligence), contract, or otherwise,
+      unless required by applicable law (such as deliberate and grossly
+      negligent acts) or agreed to in writing, shall any Contributor be
+      liable to You for damages, including any direct, indirect, special,
+      incidental, or consequential damages of any character arising as a
+      result of this License or out of the use or inability to use the
+      Work (including but not limited to damages for loss of goodwill,
+      work stoppage, computer failure or malfunction, or any and all
+      other commercial damages or losses), even if such Contributor
+      has been advised of the possibility of such damages.
+
+   9. Accepting Warranty or Additional Liability. While redistributing
+      the Work or Derivative Works thereof, You may choose to offer,
+      and charge a fee for, acceptance of support, warranty, indemnity,
+      or other liability obligations and/or rights consistent with this
+      License. However, in accepting such obligations, You may act only
+      on Your own behalf and on Your sole responsibility, not on behalf
+      of any other Contributor, and only if You agree to indemnify,
+      defend, and hold each Contributor harmless for any liability
+      incurred by, or claims asserted against, such Contributor by reason
+      of your accepting any such warranty or additional liability.
+
+   END OF TERMS AND CONDITIONS
+
+   APPENDIX: How to apply the Apache License to your work.
+
+      To apply the Apache License to your work, attach the following
+      boilerplate notice, with the fields enclosed by brackets "[]"
+      replaced with your own identifying information. (Don't include
+      the brackets!)  The text should be enclosed in the appropriate
+      comment syntax for the file format. We also recommend that a
+      file or class name and description of purpose be included on the
+      same "printed page" as the copyright notice for easier
+      identification within third-party archives.
+
+   Copyright [yyyy] [name of copyright owner]
+
+   Licensed under the Apache License, Version 2.0 (the "License");
+   you may not use this file except in compliance with the License.
+   You may obtain a copy of the License at
+
+       http://www.apache.org/licenses/LICENSE-2.0
+
+   Unless required by applicable law or agreed to in writing, software
+   distributed under the License is distributed on an "AS IS" BASIS,
+   WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+   See the License for the specific language governing permissions and
+   limitations under the License.
+
+LICENSE-MIT
+MIT License
+
+Copyright (c) 2026 tt-a1i (Archify)
+Copyright (c) 2025 Cocoon AI
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+THIRD_PARTY_NOTICES.md
+# Third-party notices
+
+Archify includes optional vector data for third-party brand marks. These marks
+are provided only to identify technologies and services in user-authored
+diagrams. Their inclusion does not imply sponsorship, endorsement, partnership,
+or affiliation with Archify.
+
+Archify's license and historical MIT grants are described in LICENSE, NOTICE,
+and LICENSE-MIT. The software license does not
+replace the copyright licenses, trademark policies, or brand guidelines that
+apply to third-party marks. Users are responsible for confirming that their
+particular use is permitted.
+
+## Simple Icons
+
+Most of the built-in vector paths and their metadata were generated from
+[Simple Icons 16.28.0](https://github.com/simple-icons/simple-icons/tree/16.28.0).
+Simple Icons makes its collection work available under
+[CC0 1.0 Universal](https://github.com/simple-icons/simple-icons/blob/16.28.0/LICENSE.md).
+
+As Simple Icons explains in its
+[disclaimer](https://github.com/simple-icons/simple-icons/blob/16.28.0/DISCLAIMER.md),
+CC0 for the collection does not mean that every underlying icon is CC0. License
+and brand-guideline metadata may be incomplete or change over time. The absence
+of an individual license entry is not a grant of permission.
+
+Archify embeds the selected icons as vector-path data and may render them in a
+user-selected color. The following individual licenses were recorded in the
+pinned Simple Icons 16.28.0 metadata:
+
+| Mark | Recorded source | Recorded license | Archify treatment |
+|---|---|---|---|
+| Angular | [Angular press kit](https://angular.dev/press-kit) | [`CC-BY-4.0`](https://creativecommons.org/licenses/by/4.0/) | Embedded as vector-path data; color may be changed by the authored diagram. |
+| Apache Airflow | [Apache logos](https://apache.org/logos) | [`Apache-2.0`](https://www.apache.org/licenses/LICENSE-2.0) | Embedded as vector-path data; Apache trademarks remain subject to the [ASF trademark policy](https://www.apache.org/foundation/marks/). |
+| Apache Kafka | [Apache logos](https://apache.org/logos) | [`Apache-2.0`](https://www.apache.org/licenses/LICENSE-2.0) | Embedded as vector-path data; Apache trademarks remain subject to the [ASF trademark policy](https://www.apache.org/foundation/marks/). |
+| .NET | [.NET brand repository](https://github.com/dotnet/brand/blob/c7d0f51b8ec59531332d05fb27a5b758a7a3d689/logo/dotnet-logo.svg) | [`CC0-1.0`](https://creativecommons.org/publicdomain/zero/1.0/) | Embedded as vector-path data; color may be changed by the authored diagram. |
+| JavaScript | [JS community logo](https://github.com/voodootikigod/logo.js/blob/1544bdeed6d618a6cfe4f0650d04ab8d9cfa76d9/js.svg) | [`MIT`](https://github.com/voodootikigod/logo.js/blob/1544bdeed6d618a6cfe4f0650d04ab8d9cfa76d9/LICENSE) | Embedded as vector-path data; color may be changed by the authored diagram. |
+| Jenkins | [Jenkins artwork source](https://get.jenkins.io/art/) | [`CC-BY-SA-3.0`](https://creativecommons.org/licenses/by-sa/3.0/) | Embedded as vector-path data; color may be changed by the authored diagram. Jenkins retains its trademark rights. |
+| Rust | [Rust project](https://www.rust-lang.org) | [`CC-BY-SA-4.0`](https://creativecommons.org/licenses/by-sa/4.0/) | Embedded as vector-path data; color may be changed by the authored diagram. See the [Rust media guide](https://www.rust-lang.org/policies/media-guide). |
+| Vue.js | [Vue logo source](https://github.com/vuejs/art/blob/a1c78b74569b70a25300925b4eacfefcc143b8f6/logo.svg) | [`CC-BY-NC-SA-4.0`](https://creativecommons.org/licenses/by-nc-sa/4.0/) | Embedded as vector-path data; color may be changed by the authored diagram. The non-commercial and share-alike conditions remain applicable; see the [Vue artwork terms](https://github.com/vuejs/art/blob/a1c78b74569b70a25300925b4eacfefcc143b8f6/README.md). |
+
+The source, guideline, and known license fields for every packaged mark are
+preserved in `renderers/shared/generated-brand-marks.mjs`.
+
+## OpenAI mark
+
+The OpenAI vector path is recorded from the
+[OpenAI brand guidelines](https://openai.com/brand/), not from Simple Icons.
+Use remains subject to those current guidelines and any applicable trademark
+rights. Its inclusion does not state or imply endorsement by OpenAI.
+
+## JetBrains Mono
+
+Delivered Archify viewer artifacts embed the JetBrains Mono variable font
+subsets served by Google Fonts. For characters covered by these subsets, font
+selection does not depend on a network request or a locally installed copy.
+Uncovered characters (including CJK) still use the system fallback stack;
+browser and operating-system rasterization can differ.
+JetBrains Mono is maintained at
+[github.com/JetBrains/JetBrainsMono](https://github.com/JetBrains/JetBrainsMono)
+and is distributed under the SIL Open Font License 1.1. The complete license
+text is preserved in `assets/JetBrainsMono-OFL.txt` in the packaged Skill and
+in the font CSS carried by standalone HTML and SVG exports.
+
+## Excalifont
+
+Delivered Archify viewer artifacts also embed the Excalifont Regular WOFF2 font
+for the hand-drawn visual presets (`sketch`, `pastel`, `playbook`, and
+`notebook`). For characters covered by Excalifont, rendering does not depend on
+a network request or locally installed font; uncovered characters (including
+CJK) fall back to the local handwriting/system font stack. Excalifont is
+maintained at [github.com/excalidraw/excalifont](https://github.com/excalidraw/excalifont)
+by Excalidraw and distributed under the SIL Open Font License 1.1, whose
+complete text is preserved in `assets/JetBrainsMono-OFL.txt` and in the
+embedded font CSS carried by standalone HTML and SVG exports.
+
+## Pele
+
+The explainer renders Mermaid chart fences with an unmodified subset of
+[Pele 1.3.0](https://github.com/obsidianmd/pele), copyright (c) 2026 kepano,
+distributed under the MIT License. The subset and its license text are in
+`explainer/vendor/pele/` in the packaged Skill. Charts are rendered to static
+SVG when a page is built; delivered pages contain no Pele code.
+
+## No additional rights granted
+
+Brand names, logos, and trademarks remain the property of their respective
+owners. This notice records provenance and known terms; it does not grant rights
+that Archify does not hold, and it does not state that every packaged mark has
+been cleared for every commercial, promotional, or redistributive use.
+
+## Story HTML parser
+
+The Node story scanner and builder include parse5 7.3.0 (MIT) and entities
+6.0.1 (BSD-2-Clause), bundled into `story/vendor/html-parser.mjs`. The parser is
+not embedded in generated HTML. Pinned sources, rebuild instructions and the
+complete licenses are in `story/vendor/`.
+
+## Code Analysis external diagnostics
+
+The Code Analysis module includes the unmodified
+[OASIS SARIF 2.1.0 schema](https://github.com/oasis-tcs/sarif-spec/blob/1742a253eb654bf8a4ed7c60eaef7412b2c23553/sarif-2.1/schema/sarif-schema-2.1.0.json)
+from revision `1742a253`. Its repository content is governed by the
+[OASIS license terms and policies](https://github.com/oasis-tcs/sarif-spec/blob/1742a253eb654bf8a4ed7c60eaef7412b2c23553/LICENSE.md),
+including RF on RAND Terms Mode. The original terms are preserved in
+`modules/code-analysis/import/vendor/OASIS-LICENSE.md` in the packaged Skill.
+
+The line-context fingerprint algorithm is adapted from
+[github/codeql-action](https://github.com/github/codeql-action/blob/592d162ba3b2f5a3411d2cbf01df9f82c492f269/src/fingerprints.ts),
+revision `592d162b`, copyright (c) 2020 GitHub, under the MIT License.
+The complete license is preserved in
+`modules/code-analysis/import/vendor/CODEQL-LICENSE.txt` in the packaged Skill.
+
+## Code Analysis Atlas 3D
+
+The Atlas 3D view includes the unmodified minified build of
+[three.js](https://github.com/mrdoob/three.js) r128 (`three@0.128.0` on npm,
+`build/three.min.js`), copyright 2010-2021 three.js authors, under the MIT
+License. It is embedded in the analysis page and runs only when Atlas 3D is
+opened. The complete license is preserved in
+`modules/code-analysis/overlay/vendor/THREE-LICENSE.txt` in the packaged Skill.</metadata><title id="archify-diagram-title">V1 proposal for Workflow Engine (BO-19)</title><desc id="archify-diagram-description">A sequence diagram generated by Archify. Build coordinator to Workflow Engine — Resume the app build. Workflow Engine to Saved workflow — Check pinned step results. Saved workflow to Workflow Engine — Prototype already verified. Workflow Engine to Build coordinator — Continue implementation</desc><!-- Definitions --><defs><marker id="arrowhead" markerUnits="userSpaceOnUse" viewBox="0 0 10 7" markerWidth="13" markerHeight="9.1" refX="9" refY="3.5" orient="auto"><polygon points="9 3.5, 4.06 0.17, 3.55 0.06, 3.11 0.35, 3.01 0.86, 3.3 1.29, 6.57 3.5, 3.3 5.71, 3.01 6.14, 3.11 6.65, 3.55 6.94, 4.06 6.83" class="m-default"/></marker><marker id="arrowhead-emphasis" markerUnits="userSpaceOnUse" viewBox="0 0 10 7" markerWidth="13" markerHeight="9.1" refX="9" refY="3.5" orient="auto"><polygon points="9 3.5, 4.06 0.17, 3.55 0.06, 3.11 0.35, 3.01 0.86, 3.3 1.29, 6.57 3.5, 3.3 5.71, 3.01 6.14, 3.11 6.65, 3.55 6.94, 4.06 6.83" class="m-emphasis"/></marker><marker id="arrowhead-security" markerUnits="userSpaceOnUse" viewBox="0 0 10 7" markerWidth="13" markerHeight="9.1" refX="9" refY="3.5" orient="auto"><polygon points="9 3.5, 4.06 0.17, 3.55 0.06, 3.11 0.35, 3.01 0.86, 3.3 1.29, 6.57 3.5, 3.3 5.71, 3.01 6.14, 3.11 6.65, 3.55 6.94, 4.06 6.83" class="m-security"/></marker><marker id="arrowhead-dashed" markerUnits="userSpaceOnUse" viewBox="0 0 10 7" markerWidth="13" markerHeight="9.1" refX="9" refY="3.5" orient="auto"><polygon points="9 3.5, 4.06 0.17, 3.55 0.06, 3.11 0.35, 3.01 0.86, 3.3 1.29, 6.57 3.5, 3.3 5.71, 3.01 6.14, 3.11 6.65, 3.55 6.94, 4.06 6.83" class="m-dashed"/></marker><marker id="edge-port-default" data-connector-port="" markerUnits="userSpaceOnUse" viewBox="0 0 6 6" markerWidth="6" markerHeight="6" refX="0" refY="3" orient="auto"><circle cx="3" cy="3" r="2.4" class="m-default"/></marker><marker id="edge-port-emphasis" data-connector-port="" markerUnits="userSpaceOnUse" viewBox="0 0 6 6" markerWidth="6" markerHeight="6" refX="0" refY="3" orient="auto"><circle cx="3" cy="3" r="2.4" class="m-emphasis"/></marker><marker id="edge-port-security" data-connector-port="" markerUnits="userSpaceOnUse" viewBox="0 0 6 6" markerWidth="6" markerHeight="6" refX="0" refY="3" orient="auto"><circle cx="3" cy="3" r="2.4" class="m-security"/></marker><marker id="edge-port-dashed" data-connector-port="" markerUnits="userSpaceOnUse" viewBox="0 0 6 6" markerWidth="6" markerHeight="6" refX="0" refY="3" orient="auto"><circle cx="3" cy="3" r="2.4" class="m-dashed"/></marker><pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse"><path d="M 40 0 L 0 0 0 40" class="c-grid" stroke-width="0.5"/></pattern></defs><!-- Background Grid --><rect width="768" height="480" fill="url(#grid)"/><!-- Time Segments --><!-- Lifelines --><path d="M 157 142 L 157 415" class="a-default" stroke-width="0.8" stroke-dasharray="3,7"/><path d="M 395 142 L 395 415" class="a-default" stroke-width="0.8" stroke-dasharray="3,7"/><path d="M 633 142 L 633 415" class="a-default" stroke-width="0.8" stroke-dasharray="3,7"/><!-- Activations --><!-- Messages --><g data-edge-from="caller" data-edge-to="component" data-edge-label="Resume the app build" data-edge-key="0" data-edge-id="step-1"><g><rect x="204" y="152" width="144" height="14" rx="3" class="c-mask"/><text x="276" y="162" class="t-edge-emphasis" font-size="11" text-anchor="middle">Resume the app build</text></g><path d="M 164 172 L 388 172" class="a-emphasis" data-animate="edge" stroke-width="1.8" stroke-linecap="round" marker-start="url(#edge-port-emphasis)" marker-end="url(#arrowhead-emphasis)"/></g><g data-edge-from="component" data-edge-to="peer" data-edge-label="Check pinned step results" data-edge-key="1" data-edge-id="step-2"><g><rect x="425.5" y="218" width="177" height="14" rx="3" class="c-mask"/><text x="514" y="228" class="t-edge-emphasis" font-size="11" text-anchor="middle">Check pinned step results</text></g><path d="M 402 238 L 626 238" class="a-emphasis" data-animate="edge" stroke-width="1.8" stroke-linecap="round" marker-start="url(#edge-port-emphasis)" marker-end="url(#arrowhead-emphasis)"/></g><g data-edge-from="peer" data-edge-to="component" data-edge-label="Prototype already verified" data-edge-key="2" data-edge-id="step-3"><g><rect x="422.2" y="284" width="183.6" height="14" rx="3" class="c-mask"/><text x="514" y="294" class="t-muted" font-size="11" text-anchor="middle">Prototype already verified</text></g><path d="M 626 304 L 402 304" class="a-default" data-animate="edge" stroke-width="1.4" stroke-linecap="round" stroke-dasharray="4,4" marker-end="url(#arrowhead)"/></g><g data-edge-from="component" data-edge-to="caller" data-edge-label="Continue implementation" data-edge-key="3" data-edge-id="step-4"><g><rect x="194.10000000000002" y="350" width="163.79999999999998" height="14" rx="3" class="c-mask"/><text x="276" y="360" class="t-muted" font-size="11" text-anchor="middle">Continue implementation</text></g><path d="M 388 370 L 164 370" class="a-default" data-animate="edge" stroke-width="1.4" stroke-linecap="round" stroke-dasharray="4,4" marker-end="url(#arrowhead)"/></g><!-- Segment Labels --><!-- Participants --><g id="node-caller" data-node-id="caller" data-node-label="Build coordinator" data-node-kind="frontend" data-node-sublabel="Caller" data-node-context="Sequence participant" data-node-card=""><title>Build coordinator
+Caller
+Sequence participant</title><rect x="62" y="72" width="190" height="60" rx="8" class="c-mask"/><rect x="62" y="72" width="190" height="60" rx="8" class="c-frontend" data-animate="node" stroke-width="1.5"/><g aria-hidden="true" data-semantic-sigil="terminal" class="semantic-sigil s-frontend" transform="translate(69 79) scale(0.5)"><rect class="sigil-badge" x="-4" y="-4" width="24" height="24" rx="6.5"/><rect x="1.5" y="2.5" width="13" height="11" rx="2"/><path d="m4.4 5.8 2.3 2.3-2.3 2.3m4.4 0h2.8"/></g><text data-node-label="" x="157" y="101" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">Build coordinator</text><text x="157" y="115" class="t-muted" font-size="7" text-anchor="middle">Caller</text></g><g id="node-component" data-node-id="component" data-node-label="Workflow Engine" data-node-kind="backend" data-node-sublabel="V1 proposal (BO-19)" data-node-context="Sequence participant" data-emphasis="" data-node-card=""><title>Workflow Engine
+V1 proposal (BO-19)
+Sequence participant</title><rect x="300" y="72" width="190" height="60" rx="8" class="c-mask"/><rect x="300" y="72" width="190" height="60" rx="8" class="c-backend" data-animate="node" stroke-width="1.5"/><g aria-hidden="true" data-semantic-sigil="queue" class="semantic-sigil s-backend" transform="translate(307 79) scale(0.5)"><rect class="sigil-badge" x="-4" y="-4" width="24" height="24" rx="6.5"/><rect x="1.5" y="4" width="3" height="8" rx="1"/><rect x="7" y="4" width="3" height="8" rx="1"/><path d="m12.6 5.5 2 2.5-2 2.5"/></g><text data-node-label="" x="395" y="101" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">Workflow Engine</text><text x="395" y="115" class="t-muted" font-size="7" text-anchor="middle">V1 proposal (BO-19)</text></g><g id="node-peer" data-node-id="peer" data-node-label="Saved workflow" data-node-kind="external" data-node-sublabel="Peer" data-node-context="Sequence participant" data-node-card=""><title>Saved workflow
+Peer
+Sequence participant</title><rect x="538" y="72" width="190" height="60" rx="8" class="c-mask"/><rect x="538" y="72" width="190" height="60" rx="8" class="c-external" data-animate="node" stroke-width="1.5"/><g aria-hidden="true" data-semantic-sigil="external" class="semantic-sigil s-external" transform="translate(545 79) scale(0.5)"><rect class="sigil-badge" x="-4" y="-4" width="24" height="24" rx="6.5"/><rect x="2.5" y="5" width="8.5" height="8" rx="1.5"/><path d="M8 2.5h5.5V8M13.5 2.5 7.5 8.5"/></g><text data-node-label="" x="633" y="101" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">Saved workflow</text><text x="633" y="115" class="t-muted" font-size="7" text-anchor="middle">Peer</text></g><!-- Legend --></svg>

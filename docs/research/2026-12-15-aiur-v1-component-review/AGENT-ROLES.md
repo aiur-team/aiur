@@ -6,6 +6,10 @@
 
 [Provider routes and proof](implementation/launch/PROVIDERS.md) · Claude and Codex examples illustrate individual paths. For any harness, verify the required role on the receiving session. A successful Khala join, login or model lookup alone carries no role evidence.
 
+[Immediate V1 instructions](implementation/launch/ROLES.md) · [Claude and Codex handoffs](implementation/launch/DELEGATION.md) · [Current OGM comparison](implementation/launch/DELEGATION.md#how-a-worker-gets-the-right-brief)
+
+The nine profiles below explore the design. Use one short role for current work. The earlier 16-role OGM example is historical. The December 20 comparison finds 18 roles and 45 distinct required skill names, reinforcing the need to resolve by step and revision.
+
 ## One assignment from planning through verification
 
 Suppose a team requests a searchable activity feed. Build Order breaks it into useful deliverables. A design step proposes the screen. Once the data contract is agreed, UI and API work can proceed in parallel against a shared fixture. QA exercises the combined result. The same worker can do several steps.
@@ -168,7 +172,9 @@ These studies ask different questions. None ranks a complete engineering role li
 
 ## First trial and decision rule
 
-Start with architecture, frontend and QA. Choose representative completed changes on fixed revisions. Include a known regression, a component with an existing reusable owner, an approved design with phone and desktop states and a trivial edit. Run the same inputs separately on Claude and Codex. Keep effort, permissions, budget and tests constant. Randomize run order, repeat trials and report sample counts and uncertainty.
+**Historical role study · on hold.** This proposal varies the instructions a worker receives. The [A/B/C/D demo](benchmark/ABCD.md) varies the factory. Neither runs during ordinary work. Use [one relevant role](implementation/launch/ROLES.md) with the existing worker. Prepare a study only on request and wait for separate owner approval before any trial, paid or free.
+
+If approved, start with architecture, frontend and QA. Choose representative completed changes on fixed revisions. Include a known regression, a component with an existing reusable owner, an approved design with phone and desktop states and a trivial edit. Run the same inputs separately on Claude and Codex. Keep effort, permissions, budget and tests constant. Randomize run order, repeat only within the approved scope and report sample counts and uncertainty.
 
 | Arm | What the worker receives | Question |
 |---|---|---|

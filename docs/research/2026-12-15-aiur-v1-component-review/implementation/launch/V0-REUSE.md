@@ -28,6 +28,8 @@ The original audit used [9fa063c](https://github.com/aiur-team/aiur/tree/9fa063c
 
 ## Dashboard
 
+Before adapting the view, review the [hidden requests](../integration/DASHBOARD-READS.md) and [freshness contract](../integration/FRESHNESS.md). Keep the existing controls. Inject a local scoped reader only, including for ticket history, conversation settings and images.
+
 **Preserve the shipped Build experience.** Reuse the working visuals and interactions first. Move the smallest necessary view behind a supplied, scoped snapshot. Replace any link to the V0 daemon with a host callback only when the caller needs it. Keep the surrounding shell usable if one view fails. Avoid rebuilding a second design system.
 
 Start with the [desktop](https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/docs/design/build-kanban/build-home.png) and [phone](https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/docs/design/build-kanban/build-home-phone.png) references and the [shipped layout](https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/src/lib/aiur_web/live/build_live.ex#L309-L342). Design captures show intent. Prefer the shipped interaction and its focused tests when the pictures differ. No V0 server is needed to read them.

@@ -4,13 +4,16 @@ import { examples } from '../src/home/examples.js'
 import { glyph } from '../src/home/glyphs.js'
 import { stations, stories, storySteps } from '../src/home/stories.js'
 import { models } from '../src/home/app-art.js'
-import { projects, paint } from '../src/home/projects.js'
+import { projects, paint, inputIcons } from '../src/home/projects.js'
 import { modelColors, modelMark } from '../src/home/model-marks.js'
 import { levels } from '../src/home/balance.js'
 import { groups } from '../src/home/compare.js'
 import { factories, source } from '../src/home/factories.js'
 import { invocation, tryPrompt } from '../src/home/trials.js'
 import { presentation } from '../../docs/research/2026-12-15-aiur-v1-component-review/implementation/tools/presentation.mjs'
+import { needs } from '../src/home/needs.js'
+import { journeys, actions, stages, prompts, forInput } from '../src/home/journeys.js'
+import { buildings } from '../src/home/yard-art.js'
 
 const read = file => readFileSync(new URL('../' + file, import.meta.url), 'utf8')
 const html = read('index.html')
@@ -27,8 +30,14 @@ const ratings = readdirSync(new URL(sources, research)).filter(f => f.endsWith('
   .flatMap(f => json(sources + f))
 const byId = new Map(ratings.map(r => [r.id, r.level]))
 const inventory = json('inventory.json')
-const proposals = json('plan.json').tickets
+const { tickets: proposals, epics } = json('plan.json')
+assert.deepEqual(data.categories.map(({ id, title }) => [id, title]), epics.map(e => [e.key, e.title]))
+// Overrides are the same leaves that the V1 skill directory resolves over the filed plan.
+const leafNames = new Map(json('implementation/integration/skill-links.json').map(t => [t.id, t.name]))
 const settings = json('library/src/catalog.json').audit
+const surfaces = json('implementation/integration/interfaces.json')
+assert.equal(surfaces.length, 113)
+assert.equal(new Set(surfaces.map(row => row.capability)).size, surfaces.length)
 const reviewed = new Map(inventory.map(c => [c.component, byId.get(c.id)]))
 assert.equal(ratings.length, 78)
 assert.equal(byId.size, ratings.length)
@@ -38,6 +47,47 @@ assert.deepEqual(data.levels, levels.map(([label]) => label))
 assert.equal(data.preview, true)
 assert.equal(ids.size, data.components.length)
 assert.equal(categories.size, data.categories.length)
+assert.equal(buildings.flat().length, categories.size)
+assert.deepEqual(new Set(buildings.flat().map(owner => data.components.find(c=>c.id===owner)?.category)),categories,
+  'Each gateway must represent all six directory categories')
+// The same six physical buildings are used for all illustrated requests.
+const line = buildings.flat().map(id=>data.components.find(c=>c.id===id).category)
+assert.deepEqual(line, ['connect','extend','plan','run','ship','usage'])
+assert.equal(stages.length, line.length)
+assert.equal(actions.length, line.length)
+assert.equal(journeys.length, 10)
+for (const key of ['model', 'name', 'prompt', 'image']) {
+  assert.equal(new Set(journeys.map(j => j[key])).size, journeys.length, 'Repeated journey ' + key)
+}
+assert.equal(prompts.length, inputIcons.length)
+for (const icon of inputIcons) glyph(icon)
+// Both clients stay discoverable while the factory examples use earlier components.
+const deferredClients = ['phone-app', 'watch-app']
+for (const id of deferredClients) {
+  assert(ids.has(id), id + ' missing from the directory')
+  assert(!buildings.flat().includes(id), id + ' in the background factory')
+}
+for (const example of journeys) for (const input of inputIcons.keys()) {
+  const story = forInput(example, input)
+  assert.deepEqual(story.steps.map(s=>s.station), line.map((_,i)=>i))
+  assert(story.name && story.prompt.trim() && story.image.trim())
+  const used = story.steps.flatMap(s => Object.keys(s.parts))
+  assert(!used.some(id => deferredClients.includes(id)), story.name + ' uses a deferred client for ' + prompts[input])
+  assert.doesNotMatch([story.prompt, story.image, ...story.steps.map(s => s.text)].join('\n'), /\b(?:phone|watch)[ -]apps?\b/i)
+  assert.equal(used.includes('speech-transcription'), input === 1, story.name + ' mismatched transcription')
+  if (input !== 1) assert(!used.some(id => /^(voice-|speech-|elevenlabs-)/.test(id)))
+  if (input === 2) assert(used.includes('artifact-bridge'))
+  assert.equal(used.length, new Set(used).size, story.name + ' repeats a component')
+  for (const { station, text, parts } of story.steps) {
+    const title = actions[station]
+    const keys = Object.keys(parts)
+    assert(title.trim() && text.trim() && keys.length > 0)
+    assert(Object.values(parts).every(n => Number.isFinite(n) && n > 0), title + ' needs positive widths')
+    assert(keys.every(id => ids.has(id)), title + ' uses an unknown component')
+    assert(keys.every(id => data.components.find(c=>c.id===id).category === line[station]),
+      title + ' must use components from its building')
+  }
+}
 assert.doesNotMatch(raw + html, /chatgpt\.site|\.\.\/|\/Users\/|\/workspace\/|Open Game Maker|\bOGM\b/i)
 
 // Publish only the short verification rule and links to the deeper ticket examples.
@@ -67,16 +117,82 @@ for (const [key, source] of [['workflows', 'workflow-choices'], ['handoffs', 'ha
     ;(plan[key] ??= []).push(ticket)
   }
 }
+
+// Host and view names follow the reviewed capability routes. A possible
+// dashboard presentation or a future MCP candidate is not a binding.
+const channels = {
+  'aiur-sdk': ['SDK'], 'web-api-host': ['HTTP'], dashboard: ['Dashboard'],
+  'mcp-server': ['MCP', 'HTTP', 'stdio'], 'documentation-site': ['Web'],
+  'experiment-viewer': ['Web'], 'build-order-renderer': ['Embed'], 'request-widget': ['Widget'],
+  'ui-kit': ['Embed'], 'build-activity-board': ['Dashboard', 'Embed'],
+  'ticket-details': ['Widget'], 'conversation-widget': ['Dashboard', 'Widget'],
+  'khala-backend': ['Khala'], 'khala-frontend': ['Embed'],
+  'repository-mirror': ['Webhook'], 'incident-alerts': ['Inbox'],
+  'phone-app': ['Dashboard', 'Phone'], 'watch-app': ['Watch'], 'stream-deck': ['Stream Deck'],
+  'voice-conversation': ['Voice'], tui: ['Terminal'], 'session-launcher': ['Terminal'],
+  'experiment-statistics': ['Script']
+}
+for (const id of Object.keys(channels)) assert(surfaces.some(row => row.capability === id), id)
+
+function proposedAccess(ticket) {
+  const rows = surfaces.filter(row => row.owner === ticket.id)
+  assert.deepEqual(rows.map(row => row.capability).sort(), [...ticket.members].sort(), ticket.id + ' interfaces')
+  const ports = rows.flatMap(row => [row, ...(row.more ?? [])])
+  // Use the first declared command. The CLI host lists help as its entry
+  // because individual components own their own subcommands.
+  const cli = ports.find(p => p.cli)?.cli ?? rows.find(p => p.capability === 'cli')?.entry ?? null
+  const names = new Set()
+  if (cli) {
+    assert.match(cli, /^aiur (?:--help|[a-z][a-z0-9-]*(?: [a-z][a-z0-9-]*)*(?: <id>)?(?: --json)?)$/)
+    names.add('CLI')
+  }
+  for (const { id, bindings } of ticket.operations ?? []) {
+    assert(ports.some(p => p.entry === id && p.cli === bindings.cli), id + ' has no matching command')
+    for (const [key, name] of Object.entries({
+      dashboard: 'Dashboard', client: 'SDK', http: 'HTTP', mcp: 'MCP', tui: 'Terminal'
+    })) if (bindings[key]) names.add(name)
+  }
+  for (const { capability, kind } of rows) {
+    if (kind === 'export') names.add('Library')
+    if (kind === 'skill') names.add('Skill')
+    for (const name of channels[capability] ?? []) names.add(name)
+  }
+  const library = rows.filter(row => row.kind === 'export').map(row => row.entry)
+  return { interfaces: [...names], cli, ...(library.length ? { library } : {}) }
+}
+
 for (const component of data.components) {
   const ticket = proposals.find(t => t.component === component.id)
   const review = ratings.find(r => r.id === ticket.id)
-  const fields = presentation(ticket, review, settings.find(row => row.component === component.id).settings)
+  const fields = {
+    ...presentation(ticket, review, settings.find(row => row.component === component.id).settings),
+    ...proposedAccess(ticket)
+  }
   const spec = '/docs/components/' + component.id
   const verification = plans.get(component.id)
-  assert.equal(invocation(component), ticket.skill, ticket.id + ' homepage skill')
-  if (process.argv.includes('--write')) Object.assign(component, fields, { spec, verification })
+  const skill = leafNames.get(ticket.id) ?? ticket.skill
+  if (process.argv.includes('--write')) {
+    Object.assign(component, fields, { icon: ticket.icon, spec, verification })
+    if (ticket.title !== fields.name) {
+      component.also = [...new Set([...component.also, ticket.title])]
+      component.trial.goal = component.trial.goal.replace(ticket.title, fields.name)
+    }
+    if (skill !== ticket.skill) {
+      component.also = [...new Set([...component.also, ticket.skill])]
+      const [family, action] = skill.split(' ')
+      component.skill = family
+      component.trial.action = action
+    }
+  }
+  assert.equal(invocation(component), skill, ticket.id + ' homepage skill')
+  if (ticket.title !== fields.name) assert(component.also.includes(ticket.title), ticket.id + ' previous name')
+  if (skill !== ticket.skill) assert(component.also.includes(ticket.skill), ticket.id + ' previous skill')
+  assert.deepEqual(component.library, fields.library, ticket.id + ' library exports')
   const refresh = component.id + ' is stale. Run node scripts/check-homepage.mjs --write'
   for (const [key, value] of Object.entries(fields)) assert.deepEqual(component[key], value, key + ' for ' + refresh)
+  assert.equal(component.category, ticket.epic, ticket.id + ' homepage category')
+  assert.equal(component.area, ticket.category, ticket.id + ' historical area')
+  assert.equal(component.icon, ticket.icon, refresh)
   assert.equal(component.spec, spec, refresh)
   assert.deepEqual(component.verification, verification, refresh)
 }
@@ -94,7 +210,8 @@ for (const component of data.components) {
   assert.equal(component.level, reviewed.get(component.id), component.id + ' determinism')
   glyph(component.icon)
   const [summary, ...steps] = examples[component.id]
-  assert(summary && steps.length)
+  assert(summary)
+  assert.equal(steps.length, component.id === 'group-runner' ? 6 : 3, component.id + ' illustration')
   for (const [name,label] of steps) {
     glyph(name)
     assert(label)
@@ -102,13 +219,21 @@ for (const component of data.components) {
   assert(tryPrompt(component).includes(component.name), component.name)
 }
 
+// The map draws a line for each build prerequisite that crosses two components.
+const planned = {}
+for (const t of tickets) for (const d of t.depends_on) {
+  const from = owners.get(t.id), to = owners.get(d)
+  if (from !== to) (planned[from] ??= new Set()).add(to)
+}
+assert.deepEqual(needs, Object.fromEntries(Object.keys(planned).sort().map(id => [id, [...planned[id]].sort()])))
+
 assert.equal(stories.length, 10)
 assert.equal(projects.length, stories.length)
 assert.equal(new Set(stories.map(s => s.title)).size, stories.length)
 assert.deepEqual(stations.map(s => s.title), [
   'Intake', 'Scope', 'Tickets', 'Build order', 'Assign', 'Build', 'Test', 'Review', 'Merge', 'Deliver'
 ])
-for (const s of stations) glyph(s.icon)
+for (const s of stations) assert(ids.has(s.component), s.title)
 const art = models()
 const roles = new Set(['Architect', 'Designer', 'Developer', 'Planner', 'Reviewer', 'Tester',
   'Store owner', 'Release lead', 'Engine developer', 'Board developer', 'Web developer', 'API developer'])
@@ -180,5 +305,5 @@ if (process.argv.includes('--write')) {
     (Array.isArray(v) ? '[\n  ' + v.map(compact).join(',\n  ') + '\n ]' : compact(v)))
   writeFileSync(new URL('../public/directory.json', import.meta.url), '{\n' + entries.join(',\n') + '\n}\n')
 }
-console.log('Checked', ids.size, 'components,', categories.size, 'categories, both review paths for',
-  stories.length, 'stories across', stations.length, 'stations and', factories.length, 'factory columns.')
+console.log('Checked', ids.size, 'components,', categories.size, 'categories,', journeys.length, 'guided routes,',
+  stories.length, 'archived stories across', stations.length, 'stations and', factories.length, 'factory columns.')

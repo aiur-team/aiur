@@ -1,9 +1,24 @@
 // Render the dated addition to a filed issue. No tracker writes.
 import assert from 'node:assert/strict'
 import {byTicket,repo} from './model.mts'
-import {visualGate} from '../tools/graph.mts'
+import {visualGate, read} from '../tools/graph.mts'
 import {gaps} from './learning/coverage.mts'
 const first='0d6af619227bd8b5ed8d431a585abd48656e7936'
+// Reconcile the filed sentence in the three active views. Older digests still verify verbatim.
+const clarifications: Record<string,[string,string]> = read('integration/clarifications.json')
+const freshness: Record<string,[string,string]> = read('integration/freshness-clarifications.json')
+export const githubCases: Record<string,string> = read('integration/github-cases.json')
+for(const id of Object.keys(freshness))assert(githubCases[id],id+' needs a GitHub example')
+for(const [id,fixture] of Object.entries(githubCases)){
+  assert(byTicket.has(id) && fixture.length>40 && fixture.length<=240 && !fixture.includes('\n'),id)
+}
+export function current(id:string, text:string, includeFreshness=true){
+  const pair=includeFreshness ? freshness[id] ?? clarifications[id] : clarifications[id]
+  if(!pair)return text
+  const [filed,review]=pair
+  assert(filed && review && filed!==review && text.split(filed).length===2,id+' changed since the review')
+  return text.replace(filed,()=>review)
+}
 const batch='637080fbe2af28cf8e1e4cfc10710d01adc0b2ae'
 const queueReview='331aa653b30c5ddbd6d601dabc0ebba734ce2745'
 const throughputReview='ba4455b285a5479983b82e66cce4d859f8be1c87'

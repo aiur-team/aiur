@@ -24,7 +24,7 @@ aiur-claude
 
 The default transport carries newline-delimited JSON-RPC 2.0 over stdio. It expects a protocol client. The [optional WebSocket server](https://github.com/aiur-team/aiur-claude/blob/123b5f5a446cc4fd8fa6d243277db5f6b9bd8849/README.md#quick-start) adds a network boundary. Keep local work on stdio. A WebSocket connection cannot turn a local CLI into a hosted Claude Cloud worker.
 
-**Before relying on a feature**, record the installed binary version, its supported operations and the CLI version. The inspected source manifest says 1.3.1. The npm latest tag observed during review pointed to [1.3.0](https://registry.npmjs.org/aiur-claude/1.3.0). Check the actual installed build. Never infer its capabilities from the source tree.
+**Before relying on a feature**, record the installed binary version, its supported operations and the CLI version. The inspected source manifest says 1.3.1. The npm latest tag observed during review pointed to [1.3.0](https://www.npmjs.com/package/aiur-claude/v/1.3.0). Check the actual installed build. Never infer its capabilities from the source tree.
 
 ## What the component owns
 

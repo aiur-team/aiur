@@ -83,7 +83,7 @@ A peer is `unreachable` only when the connection fails or it misses its three se
 
 If this daemon's own snapshot build fails, the local gateway shows `error` and peers receive no snapshot until a build succeeds. A repository whose open-issue data is unavailable is reported `stale`, because its idle tickets may be missing.
 
-In text output, each repository lists a `Source` line per gateway with that gateway's freshness and data age. A ticket row whose source gateway is not `online`, or whose repository data is not `current`, ends with `STALE (<state>)`, for example `· Seen on nuc · STALE (unreachable)`.
+In text output, each repository lists a `Source` line per gateway with that gateway's freshness and data age. A ticket row whose source gateway is not `online`, or whose repository data is not `current`, ends with `STALE (<state>)`, for example `Seen on nuc` followed by `STALE (unreachable)`.
 
 The authenticated `GET /api/v1/gateway/reconciled` endpoint serves the same view. Use `?gateway=<name-or-id>` to select a gateway. Peer-bound read credentials can fetch only this gateway's `GET /api/v1/gateway/snapshot`, subject to the receiving gateway's read grant.
 

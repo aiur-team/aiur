@@ -19,7 +19,7 @@ test('component pages link every reuse candidate and distinguish the priced alte
       expect(review.includes('href="' + tool.url.replaceAll('&', '&amp;') + '"'), path + ' missing ' + tool.name).toBe(true)
     }
     for (const expected of ['Open for review', 'Aiur package wrapper', '<code>' + ticket.component + '</code>',
-      'Dependency impact', 'Direct · ', 'Reuse · ', 'Candidate terms', 'Also considered', 'Research suggestion · ']) {
+      'Dependency impact', 'Direct build estimate of ', 'Reuse estimate of ', 'Candidate terms', 'Also considered', 'Research suggestion']) {
       expect(review.includes(expected), path + ' missing ' + expected).toBe(true)
     }
   }
@@ -82,11 +82,11 @@ test('reuse comparison opens the cost of replacing a specific prototype', async 
   await expect(rows).toHaveCount(1)
   await rows.getByRole('link', { name: 'Build Order' }).click()
   await expect(page).toHaveURL(/#reuse-options$/)
-  await expect(page.locator('h2#reuse-options')).toBeVisible()
+  await expect(page.locator('summary#reuse-options')).toBeVisible()
   const main = page.locator('main')
   await expect(main.getByText('Open for review', { exact: true })).toBeVisible()
-  await expect(main.getByText(/^Direct · [0-9.]+–[0-9.]+ days$/)).toBeVisible()
-  await expect(main.getByText(/^Reuse · [0-9.]+–[0-9.]+ days$/)).toBeVisible()
+  await expect(main.getByText(/^Direct build estimate of [0-9.]+–[0-9.]+ days$/)).toBeVisible()
+  await expect(main.getByText(/^Reuse estimate of [0-9.]+–[0-9.]+ days$/)).toBeVisible()
   await expect(main.getByRole('link', { name: 'Aiur package wrapper' })).toHaveAttribute('href', /architecture#interfaces$/)
   await expect(main.getByText('Later removal', { exact: true })).toBeVisible()
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360)

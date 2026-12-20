@@ -23,6 +23,11 @@ html.dark {
   --vp-code-block-bg: #111317;
 }
 
+/* Only the V1 guide can grow when switching from Human to Agent. */
+html:has(.VPNav .reading-mode) {
+  scrollbar-gutter: stable;
+}
+
 html {
   background: var(--aiur-color-bg);
   transition: background-color 0.35s ease;
@@ -211,6 +216,13 @@ body {
 .vp-doc a {
   text-underline-offset: 3px;
   text-decoration-thickness: 1px;
+}
+
+.vp-doc .guide-links {
+  display:flex;
+  flex-wrap:wrap;
+  align-items:baseline;
+  gap:.35rem 1.15rem;
 }
 
 .vp-doc :not(pre) > code {

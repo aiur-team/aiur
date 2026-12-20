@@ -1,0 +1,194 @@
+{
+  "schema_version": 1,
+  "diagram_type": "sequence",
+  "meta": {
+    "title": "How Agent Runner recovers after a disconnect in V1",
+    "locale": "en",
+    "output": "group-runner.sequence.html",
+    "quality_profile": "showcase",
+    "feedback_links": false
+  },
+  "participants": [
+    {
+      "id": "reader",
+      "type": "frontend",
+      "label": "New reader",
+      "sublabel": "Second process",
+      "icon": "search",
+      "explanation": "A clean authorized process knows the original key and last cursor. It never launches a replacement worker."
+    },
+    {
+      "id": "caller",
+      "type": "frontend",
+      "label": "Node example (#9064)",
+      "sublabel": "reproduceFailure",
+      "icon": "terminal",
+      "explanation": "The proposed reproduceFailure example uses a packed adapter and verifies a failing test in a separate workspace."
+    },
+    {
+      "id": "runner",
+      "type": "backend",
+      "label": "Agent Runner (BO-01)",
+      "sublabel": "V1 proposal",
+      "icon": "bot",
+      "explanation": "A reservation, delivery receipt and confirmed worker start are distinct events.",
+      "emphasis": true
+    },
+    {
+      "id": "session",
+      "type": "external",
+      "label": "Provider session",
+      "sublabel": "Fixture in #9062",
+      "icon": "ai",
+      "explanation": "This shows the required behavior. Live recovery still needs an independent check of the selected provider."
+    }
+  ],
+  "segments": [
+    {
+      "from": 166,
+      "to": 250,
+      "label": "Reserve (#9061)"
+    },
+    {
+      "from": 262,
+      "to": 510,
+      "label": "Bind role (#9062)"
+    },
+    {
+      "from": 522,
+      "to": 660,
+      "label": "Recover (#9063)"
+    }
+  ],
+  "messages": [
+    {
+      "id": "reserve",
+      "from": "caller",
+      "to": "runner",
+      "y": 190,
+      "label": "reserveAttempt(K, intent)",
+      "variant": "emphasis"
+    },
+    {
+      "id": "reserved",
+      "from": "runner",
+      "to": "caller",
+      "y": 222,
+      "label": "Attempt T has not started",
+      "variant": "return"
+    },
+    {
+      "id": "delegate",
+      "from": "caller",
+      "to": "runner",
+      "y": 288,
+      "label": "agent.run on a prepared task",
+      "variant": "emphasis"
+    },
+    {
+      "id": "open",
+      "from": "runner",
+      "to": "session",
+      "y": 322,
+      "label": "openSession(role, tools)",
+      "variant": "emphasis",
+      "note": "Missing tool → zero turns."
+    },
+    {
+      "id": "receipt",
+      "from": "session",
+      "to": "runner",
+      "y": 386,
+      "label": "Role hashes acknowledged",
+      "variant": "return"
+    },
+    {
+      "id": "turn",
+      "from": "runner",
+      "to": "session",
+      "y": 418,
+      "label": "First turn for T",
+      "variant": "emphasis"
+    },
+    {
+      "id": "started",
+      "from": "session",
+      "to": "runner",
+      "y": 452,
+      "label": "Start confirmed",
+      "variant": "return",
+      "note": "Caller disconnects before reply."
+    },
+    {
+      "id": "recover",
+      "from": "reader",
+      "to": "runner",
+      "y": 548,
+      "label": "recoverAttempt(K, 4)",
+      "variant": "emphasis",
+      "note": "If uncertain, never relaunch."
+    },
+    {
+      "id": "result",
+      "from": "runner",
+      "to": "reader",
+      "y": 610,
+      "label": "Event 5 once, answer and exit separately",
+      "variant": "return",
+      "note": "Exit zero with missing file → fail."
+    }
+  ],
+  "activations": [
+    {
+      "participant": "runner",
+      "from": 190,
+      "to": 222
+    },
+    {
+      "participant": "runner",
+      "from": 288,
+      "to": 452
+    },
+    {
+      "participant": "session",
+      "from": 322,
+      "to": 386
+    },
+    {
+      "participant": "session",
+      "from": 418,
+      "to": 452
+    },
+    {
+      "participant": "runner",
+      "from": 548,
+      "to": 610
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "Consumer example",
+      "items": [
+        "#9064 asks another agent to reproduce a failure. It exercises the three earlier units.",
+        "The first process disconnects before saving the reply."
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "Recover once",
+      "items": [
+        "The second process reads the original attempt. Events 4, 5, 5 after cursor 4 yield just 5.",
+        "An unavailable owner means uncertain. Keep the original deadline."
+      ]
+    },
+    {
+      "dot": "slate",
+      "title": "Delivery evidence",
+      "items": [
+        "Verify the observed failure and matching output file against the original attempt.",
+        "An SDK is optional. A simulation cannot prove live recovery."
+      ]
+    }
+  ]
+}

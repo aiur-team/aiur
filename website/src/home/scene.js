@@ -1,10 +1,12 @@
+import gateway from '../../public/images/gateway.svg?raw';
 import {animateModels} from './app-art.js';
-import {armPose,at,chamber,distance,job,lerp,loop,offset,order,orders,period,rail,routes,scaleOf,spurs,stations,switchState,wrap} from './yard-motion.js';
-import {inputs} from './projects.js';
-import {craneArt,floorArt,plant,productArt,trainArt,yardDefs} from './yard-art.js';
+import {armPose,at,chamber,depth,distance,diverters,ease,freightLayer,job,loop,offset,order,orders,period,projection,rail,routes,scaleOf,skew,slatPitch,slope,stations,switchState,wrap} from './yard-motion.js';
+import {trackEdge,center} from './railway.js';
+import {inputs,paint} from './projects.js';
+import {craneArt,floorArt,plant,productArt,trainArt,treadMarks,yardDefs} from './yard-art.js';
 import {definitions} from './station.js';
 
-export const wide=[-105,-98,1680,910];
+const wide=[-80,-84,1630,873];
 const projectClock=(time,j)=>wrap(time-j*period+period,loop)-period;
 const numbers=(el,key)=>{
  const values=el.dataset[key].split(' ').map(Number);
@@ -22,12 +24,12 @@ const buildArm=(el,hands)=>{
  const shoulder=at(...a.base,30),upper=get('upper'),lower=get('lower'),elbow=get('elbow'),grip=get('grip'),wrist=get('wrist');
  const fingers=Array.from(el.querySelectorAll('[data-finger]')),light=get('grip-light');
  hands.append(grip,wrist);
- return time=>{
-  const t=time-offset(l),p=armPose(a,t);
+ return (time,device)=>{
+  const t=time-offset(l),p=armPose(device(a),t);
   const z=p.z+p.top+48;
   const end=at(p.x,p.y,z),dx=p.x-a.base[0],dy=p.y-a.base[1],dz=z-30;
   // Solve an equal-length two link arm in the vertical plane of its target.
-  const r=Math.max(.001,Math.hypot(dx,dy)),length=Math.hypot(r,dz),link=i===7?117:i===0?88:93;
+  const r=Math.max(.001,Math.hypot(dx,dy)),length=Math.hypot(r,dz),link=a.outbound?101:i===0?88:91;
   const h=Math.sqrt(Math.max(0,link**2-length**2/4)),f=.5-h*dz/(r*length);
   const mid=at(a.base[0]+f*dx,a.base[1]+f*dy,30+dz/2+h*r/length);
   bar(upper,shoulder,mid);bar(lower,mid,end);shift(elbow,...mid);shift(wrist,...end);
@@ -36,30 +38,74 @@ const buildArm=(el,hands)=>{
   fingers.forEach(v=>transform(v,`translate(${round((p.top>12?5:0)*v.dataset.finger)} 0) rotate(${round(-v.dataset.finger*26*(1-p.closed))} ${14*v.dataset.finger} 0)`));
  };
 };
+function placeLoad(cur,load,shadow,under,freight,guided){
+ // The roof hides cargo inside a chamber. Everywhere else floor depth
+ // determines which arms are in front, independently of lift height.
+ const {x,y,z}=cur;
+ // Lift the whole pallet past the crane badge before changing depth.
+ const lifted=guided&&cur.claw===1&&z>0;
+ const layer=cur.inside?under:freight[lifted?1:freightLayer(y)];
+ if(load.parentNode!==layer)layer.append(load);
+ const center=at(x,y,z);
+ shift(load,...center);shift(shadow,...at(x,y,-4));
+ return center;
+}
 function buildPiece(el,freight){
  const [j,l]=numbers(el,'piece');
- const load=el.querySelector('[data-load]'),tile=load.querySelector('use'),model=load.dataset.model,shadow=el.querySelector('[data-shadow]');
- const run=order(j,l);
+ const load=el.querySelector('[data-load]'),tile=load.querySelector('use'),shadow=el.querySelector('[data-shadow]');
+ const normal=order(j,l);
  load.setAttribute('color',el.getAttribute('color'));
- let stage=-1,hidden=false,mode;
- return (time,rotation)=>{
+ let stage=-1,hidden=false,mode,model;
+ return (time,rotation,guides,following)=>{
   const t=projectClock(time,j);
-  const off=t>=run.release+4.3||t< -4;
+  const off=t>=normal.release+4.3||t< -4.4;
   if(off!==hidden){el.style.display=load.style.display=off?'none':'';hidden=off}
   if(hidden)return;
-  const cur=job(t-offset(l),run),{x,y,z}=cur;
+  const guide=!l&&guides.get(j);
+  const run=guide?guide.run:normal;
+  // Remove wrap-around rounding at an exact user-selected midpoint.
+  const cur=job(t-offset(l)+(guide?1e-9:0),run);
   const nextMode=(run.mode+rotation)%inputs.length;
-  if(stage!==cur.stage||mode!==nextMode){
+  if(stage!==cur.stage||mode!==nextMode||model!==run.id){
    mode=nextMode;
    stage=cur.stage;
+   model=run.id;
+   load.dataset.model=model;
+   load.setAttribute('color',paint[stage?model:normal.id]);
    tile.setAttribute('href',stage===0?'#yd-cargo-'+mode:'#model-'+model+'-'+stage);
    transform(tile,'scale('+scaleOf(stage)+')');
   }
-  // The pallet passes under the roof only while crossing a machine.
-  // Keep its shadow on the ground and the claws above it at every depth.
-  const layer=cur.inside?el:freight;
-  if(load.parentNode!==layer)layer.append(load);
-  shift(load,...at(x,y,z));shift(shadow,...at(x,y,-4));
+  const selected=guide&&guide===following;
+  load.toggleAttribute('data-follow-ticket',!!selected);
+  const [x,y]=placeLoad(cur,load,shadow,el,freight,guide);
+  if(selected)return {x,y,z:cur.z,stage,inside:!!cur.inside};
+ };
+}
+// Inline the same drawing twice. Each instance needs its own mask and paint IDs.
+function mountGateway(node,lane){
+ const prefix=`gw${lane}-`;
+ node.innerHTML=gateway.replaceAll('gw-',prefix);
+ const arms=node.querySelectorAll('.'+prefix+'hinge'),core=node.querySelector('.'+prefix+'core');
+ const projection=node.closest('[data-projection]'),scan=projection.parentNode.querySelector('[data-scan]');
+ // Lift the brightness for the translucent projection. The gradient stops
+ // remain fixed as the arms open and the scan moves across the mark.
+ for(const gradient of node.querySelectorAll('linearGradient')){
+  const colors=['#b9ffff','#64f6ff','#21d2ff','#2ecbff','#55a7ff'];
+  gradient.querySelectorAll('stop').forEach((stop,i)=>stop.setAttribute('stop-color',colors[i]));
+ }
+ for(const el of [...arms,core])el.style.animation='none';
+ let last;
+ return t=>{
+  const age=t-lane*.45,open=ease(age/1.15);
+  if(last!==open){
+   for(const arm of arms)arm.style.transform=`rotate(${-43*open}deg)`;
+   last=open;
+  }
+  const bob=age<1.15?0:32*(Math.cos((age-1.15)*Math.PI/1.8)-1);
+  core.style.transform=`translateY(${round(bob)}px)`;
+  const phase=Math.max(0,age-1.15);
+  shift(projection,0,25*(Math.cos(phase*1.9)-1));
+  shift(scan,0,1254-wrap(phase*660,1714));
  };
 }
 export function makeScene(host){
@@ -67,62 +113,65 @@ export function makeScene(host){
  const loads=orders.flat().map(({j,l})=>productArt(j,l)).join('');
  host.innerHTML=`<svg viewBox="${wide.join(' ')}" xmlns="http://www.w3.org/2000/svg" fill="none" stroke-linecap="round" stroke-linejoin="round" focusable="false" aria-hidden="true">
   ${definitions}${yardDefs()}
-  <clipPath id="yardBounds"><rect x="-105" y="-98" width="1680" height="910"/></clipPath>
+  <clipPath id="yardBounds"><rect transform="${projection}" x="${trackEdge}" y="-150" width="${2*(center-trackEdge)}" height="1010"/></clipPath>
   <g clip-path="url(#yardBounds)">${floorArt()}
-  <g transform="matrix(1 .16 -.26 .83 92.3 -57.25)">${trainArt()}</g>
-  ${art.below}${loads}${art.above}
-  ${routes.flat().map(craneArt).join('')}
+  ${trainArt()}
+  ${art.below}${loads}${art.far}
+  ${routes.map(row=>'<g data-freight></g>'+row.map(craneArt).join('')).join('')}
   <g data-freight></g><g data-hands></g>
-  <g data-focus visibility="hidden"><ellipse rx="51" ry="45" fill="none" stroke="#081426" stroke-width="5" opacity=".65"/><ellipse rx="51" ry="45" fill="none" stroke="#7cf7ff" stroke-width="2.6" stroke-dasharray="14 6"/></g>
+  ${art.near}${art.holograms}
  </g></svg>`;
  const all=s=>Array.from(host.querySelectorAll(s));
- const hands=host.querySelector('[data-hands]'),freight=host.querySelector('[data-freight]');
+ const hands=host.querySelector('[data-hands]'),freight=all('[data-freight]');
  const loadsAt=all('[data-piece]').map(el=>buildPiece(el,freight)),arms=all('[data-crane]').map(el=>buildArm(el,hands));
- const axles=all('[data-axle]').map(el=>[el,+el.parentElement.dataset.train,+el.dataset.axle]);
+ const axles=all('[data-axle]').map(el=>({
+  el,j:+el.parentElement.dataset.train,delta:+el.dataset.axle,
+  layers:el.querySelectorAll('[data-stock]'),angle:null
+ }));
  const fans=all('[data-fan]');
  const doors=all('[data-chamber]').map(el=>({
   pair:numbers(el,'chamber'),bars:Array.from(el.querySelectorAll('[data-door]')).map(o=>[o,...numbers(o,'door')]),
   work:el.querySelector('[data-work]'),fill:el.querySelector('[data-fill]')
  }));
  const animate=animateModels(host);
- const runners=all('[data-direction]');
- const switches=all('[data-splitter]').map(el=>{
-  const spur=spurs[+el.dataset.splitter],rotor=el.querySelector('[data-switch]');
-  const exits=Array.from(el.querySelectorAll('[data-outlet]'),port=>({
-   bearing:+port.dataset.outlet,light:port.querySelector('[data-signal]'),stop:port.querySelector('[data-stop]')
-  }));
-  let last=-1;
-  return t=>{
-   const turn=switchState(t-offset(spur.lane),spur);
-   if(turn===last)return;
-   last=turn;
-   transform(rotor,'rotate('+round(lerp(exits[0].bearing,exits[1].bearing,turn))+')');
-   exits.forEach(({light,stop},i)=>{
-    const open=i?turn:1-turn;
-    light.setAttribute('opacity',round(open));
-    transform(stop,`scale(1 ${round(1-open)})`);
-   });
-  };
- });
- const spurBelts=all('[data-spur]').map(el=>[el,+el.dataset.spur]);
- const belts=all('[data-tread]').map(el=>[el,...numbers(el,'tread')]);
- return (t,rotation)=>{
+ const gates=all('[data-gateway]').map(mountGateway);
+ const rotors=all('[data-switch]');
+ const belt=host.querySelector('[data-tread]'),spurs=all('[data-spur]').map(el=>({
+  l:Number(el.dataset.spur),seams:el.querySelector('[data-seams]'),arrows:el.querySelector('[data-arrows]')
+ }));
+ return (t,rotation,uptime,guides,device,following)=>{
+  for(const render of gates)render(uptime);
   animate(t);
-  for(const [el,j,delta] of axles){
-   const [x,y,a]=rail(distance(t-period*j)+delta);
-   transform(el,`translate(${round(x)} ${round(y)}) rotate(${round(a)})`);
+  for(const axle of axles){
+   const clock=t-period*axle.j;
+   const [x,y,a]=rail(distance(clock)+axle.delta);
+   shift(axle.el,...at(x,y));
+   if(axle.angle===a)continue;
+   axle.angle=a;
+   for(const layer of axle.layers)transform(layer,`rotate(${round(a)})`);
   }
-  loadsAt.forEach(render=>render(t,rotation));arms.forEach(render=>render(t));
-  fans.forEach((el,i)=>transform(el,'rotate('+round(t*(i%2?122:-97)%360)+')'));
+  let point;
+  for(const place of loadsAt)point=place(t,rotation,guides,following)??point;
+  arms.forEach(render=>render(t,device));
+  fans.forEach((el,i)=>transform(el,'rotate('+round(uptime*(i%2?122:-97)%360)+')'));
   for(const {pair:[l,i,k],bars,work,fill} of doors){
-   const s=chamber(t-offset(l),stations[l][i][k]);
+   const s=chamber(t-offset(l),device(stations[l][i][k]));
    for(const [el,x,y] of bars)shift(el,36*x,y*(15+29*(x<0?s.input:s.output)));
-   work.setAttribute('opacity',round(s.busy));fill.setAttribute('width',round(42*s.progress));
+   work.setAttribute('opacity',round(s.busy));
+   fill.setAttribute('opacity',round(s.fillOpacity));
+   fill.setAttribute('width',round(42*s.progress));
   }
-  switches.forEach(render=>render(t));
-  for(const [el,speed] of spurBelts)el.setAttribute('stroke-dashoffset',-round(t*speed%15));
-  for(const el of runners)el.setAttribute('stroke-dashoffset',-round(t*115%44));
-  for(const [el,l,k] of belts)el.setAttribute('stroke-dashoffset',-round((t*(k?96:115))%15));
+  for(const rotor of rotors){
+   const l=Number(rotor.dataset.switch),turn=switchState(t-offset(l),device(diverters[l]));
+   transform(rotor,'rotate('+round((l?90:-90)*turn)+')');
+  }
+  const travel=t*Number(belt.dataset.tread);
+  belt.setAttribute('patternTransform',`translate(${round(travel%(3*slatPitch))} 0)`);
+  for(const spur of spurs){
+   const marks=treadMarks(spur.l,travel);
+   spur.seams.setAttribute('d',marks.seams);
+   spur.arrows.setAttribute('d',marks.arrows);
+  }
+  return point;
  };
 }
-

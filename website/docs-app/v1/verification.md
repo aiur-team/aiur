@@ -1,6 +1,6 @@
 # Loops, graphs and verification
 
-**V1 proposal** · Start with one prompt and one way to check the result. Add a loop if a failed check can guide a repair. Add a graph when several pieces of work have different prerequisites. The examples below illustrate the design. The [experiments](#formal-verification) ran offline.
+In the V1 proposal, start with one prompt and one way to check the result. Add a loop if a failed check can guide a repair. Add a graph when several pieces of work have different prerequisites. The examples below illustrate the design. The [experiments](#formal-verification) ran offline.
 
 ## Choose the smallest workflow
 
@@ -46,7 +46,7 @@ const replays = [
   <div class="choices" role="group" aria-label="Example check result">
     <button v-for="item in outcomes" :key="item.label" type="button" :aria-pressed="selected.label === item.label" @click="selected = item">{{ item.label }}</button>
   </div>
-  <div class="sample-input">Move 3 coins · Expect 1 and 10</div>
+  <div class="sample-input">Move 3 coins and expect 1 and 10</div>
   <svg viewBox="0 0 100 16" preserveAspectRatio="none" aria-hidden="true"><path d="M50 0V8M25 16V8H75V16" /></svg>
   <div class="checks">
     <div :class="{fix: selected.label === 'Rule fails'}"><strong>Transfer rule</strong>{{ selected.rule }}</div>
@@ -124,7 +124,7 @@ In [three local trials](https://github.com/aiur-team/aiur/blob/ed717819c0f190ad1
 
 Use a host’s existing admission rule to avoid redundant work. [Work Claims](/components/work-claims) still needs a way to stop a superseded worker at the point of publication. These trials used one machine. A network partition remains an open test.
 
-[Tool comparison and licenses][tools] · [Design and component owners][design] · [Engineering accounts][studies] · [Karpathy's examples][examples]
+<span class="guide-links">[Tool comparison and licenses][tools] [Design and component owners][design] [Engineering accounts][studies] [Karpathy's examples][examples]</span>
 
 ## Formal verification
 
@@ -152,7 +152,7 @@ A passing retry can hide a flaky test. In an [offline comparison][lift] of 125 s
 
 Keep the original failure visible. Match each required result to the same revision, job, attempt and test selection. Require evidence for **every** test a change would release from quarantine. An unknown, skipped or missing result still needs an explanation.
 
-[Main Branch Health](/components/main-branch-health) · [CI Diagnosis](/components/ci-diagnosis) · [PR Evidence Check](/components/pr-evidence-check) · [Merge Queue](/components/merge-queue)
+<span class="guide-links">[Branch Health](/components/main-branch-health) [CI Diagnosis](/components/ci-diagnosis) [PR Check](/components/pr-evidence-check) [Merge Queue](/components/merge-queue)</span>
 
 [handoffs]: https://github.com/aiur-team/aiur/blob/v1/docs/research/2026-12-15-aiur-v1-component-review/implementation/integration/HANDOFFS.md#test-the-race
 

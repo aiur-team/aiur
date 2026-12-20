@@ -1,0 +1,224 @@
+[
+  {
+    "name": "Recover one delegation",
+    "benefit": "Give every later ticket a role-bound handoff. Reserve without launch, bind the actual worker, exercise loss, then verify one result from a second process.",
+    "when": "Use native supervised work while recovery is unproved. Before #9064 identify the packed entry and original-attempt lookup. Report a missing adapter separately.",
+    "pilot": true,
+    "tickets": [
+      "V1-01-A", "V1-01-B", "V1-01-C", "V1-01-D"
+    ]
+  },
+  {
+    "name": "Reuse the plan and role",
+    "benefit": "Make later edits and skill selection repeatable. Check this saved order, pin one required skill and find the single guide that answers the request.",
+    "when": "Use the checked plan and role cards from day one. Defer the five package slices while the files suffice. Pull forward only the operation whose absence caused rework.",
+    "tickets": [
+      "V1-40-A", "V1-40-B",
+      "V1-41-A",
+      "V1-42-A", "V1-42-B"
+    ]
+  },
+  {
+    "name": "Close the creator loop",
+    "benefit": "Reuse one authorized answer and distinguish queuing from actual worker receipt. This protects both UI iteration and the next blocked agent.",
+    "when": "Start from existing consumer bindings and cheap fixtures. An unavailable host keeps end-to-end delivery unverified. Never wait for a nonessential preference.",
+    "pilot": true,
+    "tickets": [
+      "V1-15-A", "V1-15-B",
+      "V1-50-A", "V1-50-C"
+    ]
+  },
+  {
+    "name": "Bound GitHub reads",
+    "benefit": "Qualify one funded GitHub reader and preserve the old dashboard navigation against a saved snapshot. Viewer counts must never change the upstream trace.",
+    "when": "Use an offline fixture until a caller needs live GitHub. Carry the zero-read check into every view. Never make a viewer wait on an unbounded refresh.",
+    "tickets": [
+      "V1-02-A", "V1-02-B", "V1-02-C", "V1-02-D",
+      "V1-48-A"
+    ]
+  },
+  {
+    "name": "Prevent duplicate work",
+    "benefit": "Find a conflicting intent, resume the current attempt, verify the checkout, and protect the effect if two workers could race.",
+    "when": "Use live tracker reads and one writer until claims and fencing are proven. Bring the checkout or isolation slice forward before granting any additional writer.",
+    "tickets": [
+      "V1-08-A",
+      "V1-09-A", "V1-09-B",
+      "V1-26-A", "V1-26-B", "V1-26-C", "V1-26-D",
+      "V1-13-A", "V1-13-B", "V1-13-C", "V1-13-D",
+      "V1-03-A", "V1-03-B", "V1-03-C", "V1-03-D"
+    ]
+  },
+  {
+    "name": "Prove each package",
+    "benefit": "Reuse artifact identity and consumer checks across packages. Give later integrations a small declaration, compatibility checks and an outside consumer.",
+    "when": "Start with a direct local test in the first ticket. Extract the repeated check only after two real consumers. Keep the all-components report last.",
+    "tickets": [
+      "V1-77-A", "V1-77-B", "V1-77-C",
+      "V1-04-A", "V1-04-B", "V1-04-C", "V1-04-D",
+      "V1-12-A", "V1-12-B", "V1-12-C", "V1-12-D"
+    ]
+  },
+  {
+    "name": "Protect the base",
+    "benefit": "Bound GitHub reads, pin failures to the right attempt and head, then enforce review and admission at the actual queue.",
+    "when": "Use existing required checks now. Move a failing-base diagnosis ahead of new features when that failure already holds up delivery.",
+    "tickets": [
+      "V1-06-A", "V1-06-B", "V1-06-C",
+      "V1-10-A", "V1-10-B", "V1-10-C", "V1-10-D",
+      "V1-34-A", "V1-34-B", "V1-34-C",
+      "V1-14-A", "V1-14-B", "V1-14-C",
+      "V1-11-A", "V1-11-B", "V1-11-C", "V1-11-D"
+    ]
+  },
+  {
+    "name": "Coordinate one repository",
+    "benefit": "Read real tracker identity, finish intake and ticket recovery and restore one interrupted conversation without a second owner.",
+    "when": "Keep the second tracker fixture local until needed. Never treat simulated reconciliation as cross-machine safety.",
+    "tickets": [
+      "V1-07-A", "V1-07-B", "V1-07-C", "V1-07-D",
+      "V1-08-B", "V1-08-C", "V1-08-D",
+      "V1-09-C", "V1-09-D",
+      "V1-20-A", "V1-20-B", "V1-20-C",
+      "V1-49-A", "V1-49-B", "V1-49-C", "V1-49-D",
+      "V1-50-B", "V1-50-D",
+      "V1-15-C", "V1-15-D"
+    ]
+  },
+  {
+    "name": "Reuse guidance safely",
+    "benefit": "Carry forward only the proven skills, learn from a specific failure and resolve selected settings without installing a whole library.",
+    "when": "Prefer client-native loading. Defer installation or setup where a checked link or one project instruction already works.",
+    "tickets": [
+      "V1-55-A", "V1-55-B", "V1-55-C",
+      "V1-40-C", "V1-40-D",
+      "V1-41-B", "V1-41-C", "V1-41-D",
+      "V1-42-C", "V1-42-D",
+      "V1-21-A", "V1-21-B", "V1-21-C",
+      "V1-54-A", "V1-54-B", "V1-54-C"
+    ]
+  },
+  {
+    "name": "See actual work",
+    "benefit": "Make attempt, usage and delay visible. Separate spend, provider quota and routing before allowing wider delegation.",
+    "when": "Record a small local evidence trail immediately. Require trustworthy scoped measurements before expanding the spend or making comparisons.",
+    "tickets": [
+      "V1-31-A", "V1-31-B", "V1-31-C", "V1-31-D",
+      "V1-32-A", "V1-32-B", "V1-32-C", "V1-32-D",
+      "V1-51-A", "V1-51-B", "V1-51-C", "V1-51-D",
+      "V1-33-A", "V1-33-B", "V1-33-C", "V1-33-D",
+      "V1-22-A", "V1-22-B", "V1-22-C", "V1-22-D",
+      "V1-25-A", "V1-25-B", "V1-25-C", "V1-25-D",
+      "V1-23-A", "V1-23-B", "V1-23-C", "V1-23-D",
+      "V1-24-A", "V1-24-B", "V1-24-C", "V1-24-D"
+    ]
+  },
+  {
+    "name": "Connect dependent work",
+    "benefit": "Deliver facts to the right waiter, replay delayed steps and surface unresolved problems. Optional coordination follows direct delegation.",
+    "when": "Use a short checklist until a real handoff can outlive its caller. Skip unattended execution unless separately requested.",
+    "tickets": [
+      "V1-16-A", "V1-16-B", "V1-16-C", "V1-16-D",
+      "V1-17-A", "V1-17-B", "V1-17-C",
+      "V1-18-A", "V1-18-B", "V1-18-C",
+      "V1-19-A", "V1-19-B", "V1-19-C", "V1-19-D",
+      "V1-35-A", "V1-35-B", "V1-35-C", "V1-35-D",
+      "V1-36-A", "V1-36-B", "V1-36-C", "V1-36-D",
+      "V1-78-A", "V1-78-B", "V1-78-C"
+    ]
+  },
+  {
+    "name": "Preserve the dashboard",
+    "benefit": "Keep useful V0 interaction patterns. Make one new view usable without a second source of ticket state or a per-view GitHub read.",
+    "when": "Work from the old view and saved examples first. Move one affected view earlier if it is the cheapest way to inspect a caller outcome.",
+    "tickets": [
+      "V1-47-A", "V1-47-B", "V1-47-C", "V1-47-D",
+      "V1-48-B", "V1-48-C", "V1-48-D",
+      "V1-58-A", "V1-58-B", "V1-58-C", "V1-58-D",
+      "V1-59-A", "V1-59-B", "V1-59-C",
+      "V1-60-A", "V1-60-B", "V1-60-C",
+      "V1-56-A", "V1-56-B", "V1-56-C", "V1-56-D"
+    ]
+  },
+  {
+    "name": "Serve more callers",
+    "benefit": "Use one declaration across the smallest CLI, SDK, HTTP and MCP surfaces. Add other clients only for demonstrated uses.",
+    "when": "Import one operation directly until there is a second real consumer. Avoid regenerating separate registries.",
+    "tickets": [
+      "V1-45-A", "V1-45-B", "V1-45-C", "V1-45-D",
+      "V1-44-A", "V1-44-B", "V1-44-C", "V1-44-D",
+      "V1-46-A", "V1-46-B", "V1-46-C", "V1-46-D",
+      "V1-53-A", "V1-53-B", "V1-53-C", "V1-53-D",
+      "V1-67-A", "V1-67-B", "V1-67-C",
+      "V1-52-A", "V1-52-B", "V1-52-C",
+      "V1-63-A", "V1-63-B", "V1-63-C",
+      "V1-65-A", "V1-65-B", "V1-65-C"
+    ]
+  },
+  {
+    "name": "Increase useful capacity",
+    "benefit": "Prioritize verification under pressure. Share prepared inputs safely, offer a remote host and recover without duplicate effects.",
+    "when": "Stay on one supervised machine until a measured bottleneck or a named remote user justifies more. Demand real host evidence before a distributed claim.",
+    "tickets": [
+      "V1-28-A", "V1-28-B", "V1-28-C", "V1-28-D",
+      "V1-29-A", "V1-29-B", "V1-29-C", "V1-29-D",
+      "V1-30-A", "V1-30-B", "V1-30-C", "V1-30-D",
+      "V1-27-A", "V1-27-B", "V1-27-C", "V1-27-D",
+      "V1-37-A", "V1-37-B", "V1-37-C", "V1-37-D",
+      "V1-38-A", "V1-38-B", "V1-38-C", "V1-38-D",
+      "V1-39-A", "V1-39-B", "V1-39-C", "V1-39-D",
+      "V1-64-A", "V1-64-B", "V1-64-C", "V1-64-D"
+    ]
+  },
+  {
+    "name": "Release on demand",
+    "benefit": "Bind publication to the approved artifact and target and reconcile a lost receipt.",
+    "when": "Rehearse locally. A real release needs separate permission. Move just the packaging operation forward for an actual consumer.",
+    "tickets": [
+      "V1-43-A", "V1-43-B", "V1-43-C", "V1-43-D",
+      "V1-57-A", "V1-57-B", "V1-57-C"
+    ]
+  },
+  {
+    "name": "Support other interfaces",
+    "benefit": "Meet a caller on a paired device or in a voice conversation with reversible controls and scoped notifications.",
+    "when": "Skip hardware and voice work outside an actual product need. An OGM request can select its voice subset independently.",
+    "tickets": [
+      "V1-72-A", "V1-72-B", "V1-72-C",
+      "V1-73-A", "V1-73-B", "V1-73-C",
+      "V1-75-A", "V1-75-B", "V1-75-C",
+      "V1-74-A", "V1-74-B", "V1-74-C", "V1-74-D",
+      "V1-66-A", "V1-66-B", "V1-66-C",
+      "V1-68-A", "V1-68-B", "V1-68-C", "V1-68-D",
+      "V1-69-A", "V1-69-B", "V1-69-C",
+      "V1-76-A", "V1-76-B", "V1-76-C"
+    ]
+  },
+  {
+    "name": "Assess broader claims",
+    "benefit": "Analyze existing evidence and challenge recommendations before investing in specialized clients.",
+    "when": "Do not start the A/B/C/D demo here. It requires separate owner sign-off. A smaller release uses only its declared coverage.",
+    "tickets": [
+      "V1-05-A", "V1-05-B", "V1-05-C", "V1-05-D",
+      "V1-61-A", "V1-61-B", "V1-61-C",
+      "V1-62-A", "V1-62-B", "V1-62-C"
+    ]
+  },
+  {
+    "name": "Defer phone and watch",
+    "benefit": "A phone or watch adds a device-specific test surface. Keep both as the last optional features in the catalog.",
+    "when": "Skip both by default. Revisit only for a named task that the responsive dashboard or native notification mirroring cannot handle. Try the existing route first.",
+    "tickets": [
+      "V1-70-A", "V1-70-B", "V1-70-C",
+      "V1-71-A", "V1-71-B", "V1-71-C"
+    ]
+  },
+  {
+    "name": "Verify full coverage",
+    "benefit": "Collect all consumer results only when claiming coverage of every component.",
+    "when": "Skip this report for individual components and narrower releases. Report missing device evidence as unverified and keep testing the selected packages.",
+    "tickets": [
+      "V1-77-D"
+    ]
+  }
+]

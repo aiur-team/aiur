@@ -70,7 +70,8 @@ export const examples = {
   ],
   'group-runner': [
     'Run another agent and save its answer and exit status.',
-    ['bug-ant','Failing test'], ['bolt','Delegate to agent'], ['document-check','Saved diagnosis']
+    ['chat-bubble-bottom-center-text','Prompt'], ['agent','Agent'], ['folder-open','Workspace'],
+    ['signal-pulse','Events'], ['document-text','Final answer'], ['clipboard-document-check','Exit record']
   ],
   'agent-sandbox': [
     'Limit what a worker can access and consume.',
@@ -237,8 +238,8 @@ export const examples = {
     ['document-text','Daily digest'], ['sound-wave','Pick voice'], ['speaker-wave','Play summary']
   ],
   'elevenlabs-adapter': [
-    'Connect ElevenLabs to shared speech controls and usage tracking.',
-    ['document-text','Narration draft'], ['sound-wave','ElevenLabs voice'], ['chart-pie','Characters used']
+    'Check which speech tasks a provider supports before sending audio.',
+    ['document-text','Dictation or live chat'], ['sound-wave','Check the provider'], ['chart-pie','Report usage']
   ],
   'stream-deck': [
     'Put project controls and status on physical keys.',

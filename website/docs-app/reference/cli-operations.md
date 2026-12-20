@@ -10,7 +10,7 @@ pageClass: cli-reference
 | `aiur retention report` | Shows reclaimable bytes by rule from closed GitHub workspaces, shared workspace trash, inactive session logs, stale warm bases, and the project hook. | `aiur retention report` |
 | `aiur retention apply` | When retention is enabled with `mode: apply`, moves eligible closed GitHub workspaces, logs and stale warm bases into shared workspace trash, then sweeps by age and size. | `aiur retention apply` |
 
-[Scheduled runs and report limits](/concepts/workspaces#find-missed-workspaces) · Scheduling needs `retention.enabled: true` and defaults to `dry_run`.
+[Scheduled runs](/concepts/workspaces#find-missed-workspaces) require `retention.enabled: true` and default to `dry_run`.
 
 ## Inspect and operate a running daemon
 
@@ -127,7 +127,7 @@ With [resource-based concurrency](/reference/configuration-agent#resource-based-
 
 `aiur status` prints [Executor status](./cli#executor-status) and a `TOOLCHAIN observed_at=… age_ms=…` section with one row per worker CLI: version, install kind, path, and `current`, `WARNING behind <latest>; update: …`, `BELOW MINIMUM <min>, <backend> dispatch held` or `latest unknown`. The first check starts at `TOOLCHAIN unavailable (not checked yet)`.
 
-Waiting rows in `aiur agents`, `aiur status` and `aiur watch` append the reason, owner and elapsed age, for example `· backing_off · RetryEngine · 45s`. `aiur agents` summarizes ordinary idle tickets in one count; use `aiur agents --all` to print every idle row.
+Waiting rows in `aiur agents`, `aiur status` and `aiur watch` append the reason, owner and elapsed age, for example `backing_off`, `RetryEngine` and `45s`. `aiur agents` summarizes ordinary idle tickets in one count. Use `aiur agents --all` to print every idle row.
 
 The bracketed suffix in `aiur agents` and `aiur status` also gives the capacity policy's reason, and `aiur units` adds it to each Unit line:
 

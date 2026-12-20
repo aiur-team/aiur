@@ -111,3 +111,67 @@ const changing = [{...good, readyHead:false}, {...good, holdsClear:false}, good,
 assert.equal(changing.findIndex(s => permits(s, 'wire')), 2)
 assert.equal(changing.slice(0,1).findIndex(s => permits(s, 'wire')), -1)
 console.log('a draft and a hold still allow the third observation to be considered')
+
+// Both edges passed preview on an empty plan. Each ticket revision alone is still valid.
+// This witness covers a two-edge cycle only. The planner still has to find longer paths.
+for (const [first, second] of [['sound', 'combat'], ['combat', 'sound']]) {
+  const cycle = (plan, from, to) => plan[to] === from
+  assert(!cycle({}, first, second) && !cycle({}, second, first))
+  const plan = {[first]:second}
+  const both = {...plan, [second]:first}
+  assert.equal(both[both[first]], first) // independent writes close the cycle
+  assert(cycle(plan, second, first))
+  assert(!cycle(plan, 'music', first))
+}
+
+// Lose the original disk. Only the independently restored, authorized bytes can be wired.
+const copy = {allowed:true, revision:7, digest:'clip'}
+for (const restored of [null, {...copy, allowed:false}, {...copy, revision:8}, {...copy, digest:'other'}, copy]) {
+  const artifact = !!restored?.allowed && restored.revision === 7 && restored.digest === 'clip'
+  assert.equal(permits({...good, artifact}, 'wire'), restored === copy)
+  assert(permits({...good, artifact}, 'inspect'))
+}
+
+// Two steps on one ticket. null is a known independent hold, [] is runnable.
+const steps = [null, [], ['H'], ['T'], ['H','H'], ['H','T'], ['T','H']]
+for (const a of steps) for (const b of steps) {
+  const eligible = [a,b].filter(s => s !== null)
+  const unmet = eligible.map(s => new Set(s))
+  const credit = new Set()
+  if (unmet.every(s => s.size > 0)) {
+    for (const s of unmet) if (s.size === 1) credit.add([...s][0])
+  }
+  for (const target of ['H','T']) {
+    const wasReady = eligible.some(s => s.length === 0)
+    const nowReady = eligible.some(s => s.every(t => t === target))
+    assert.equal(credit.has(target), nowReady && !wasReady)
+  }
+}
+
+// Frozen equal-weight service with ten one-slot jobs, one budget per host.
+// Alias routes share the last slot. Planning twice leaves actual service and grants untouched.
+const measured = [99, 100]
+const offers = [{budget:'A', free:1}, {budget:'A', free:1}, {budget:'B', free:9}]
+for (const rows of [offers, offers.toReversed()]) {
+  const remaining = new Map(rows.map(r => [r.budget, r.free]))
+  const selected = [0, 0]
+  for (const {budget} of rows) while (remaining.get(budget) > 0) {
+    const next = measured.map((ms, i) => ms + 10 * selected[i])
+    selected[next[0] < next[1] ? 0 : 1]++
+    remaining.set(budget, remaining.get(budget) - 1)
+  }
+  assert.deepEqual(selected, [5,5])
+  assert.deepEqual(measured, [99,100])
+}
+
+// A resident step needs its own fit and the exact live parent, even with no free sessions.
+const parent = {boot:3, grant:'A', live:true}
+const increment = {boot:3, parent:'A', fits:true, freeSessions:0}
+const fits = (p, step) => p.live && p.boot === step.boot && p.grant === step.parent && step.fits === true
+assert(fits(parent, increment))
+assert(!fits({...parent, live:false}, increment))
+assert(!fits({...parent, boot:4}, increment))
+assert(!fits({...parent, grant:'B'}, increment))
+assert(!fits(parent, {...increment, fits:null, freeSessions:1}))
+assert(!fits(parent, {...increment, fits:false, freeSessions:1}))
+console.log('checked opposing edges, clip recovery, two-step impact and shared capacity in both host orders')

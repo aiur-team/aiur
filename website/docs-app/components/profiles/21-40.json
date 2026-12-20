@@ -189,7 +189,7 @@
   {
     "id": "BO-38",
     "value": "Reach the intended machine from another device without accidentally repeating a remote action after a disconnect.",
-    "detail": "A laptop asks a remote host to pause one project and loses the reply. Machine Gateway checks the original target for a receipt. If a different machine has taken its address, the outcome stays unknown and the pause is never resent there.",
+    "detail": "From your laptop, you ask the studio workstation to pause new work on Open Game Maker. The connection drops. Did the pause take effect? The gateway verifies which machine received the request and checks its receipt before reporting success.",
     "why": "A remembered address cannot establish identity or permission. The receiving gateway must verify the caller, machine instance and operation each time, then use the original receipt to resolve a retry.",
     "dashboard": "Show the selected machine, observation time, reachable projects and permitted operations. Distinguish a machine known to be offline before sending from an action with an unknown outcome.",
     "data": "Keeps gateway and instance identity, grants and delivery receipts. Project Runtime performs project controls and Host Actions owns the registered machine operations.",

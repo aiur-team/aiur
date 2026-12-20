@@ -2,12 +2,14 @@
 import assert from 'node:assert/strict'
 import {readFileSync, existsSync} from 'node:fs'
 import {join, resolve} from 'node:path'
-import {allowedPaths, graph, history, read, root, sources, nativeFirst} from './research/2026-12-15-aiur-v1-component-review/implementation/tools/graph.mts'
-import {reviewed} from './research/2026-12-15-aiur-v1-component-review/implementation/integration/acceptance.mts'
+import {allowedPaths, graph, history, inventory, read, root, sources, reuseGuidance} from './research/2026-12-15-aiur-v1-component-review/implementation/tools/graph.mts'
+import {displayName} from './research/2026-12-15-aiur-v1-component-review/implementation/tools/presentation.mjs'
+import {current,reviewed,githubCases} from './research/2026-12-15-aiur-v1-component-review/implementation/integration/acceptance.mts'
 import {byTicket, repo} from './research/2026-12-15-aiur-v1-component-review/implementation/integration/model.mts'
-import {capacityChecks, impactNotes, loadExamples, ranges, validate} from './research/2026-12-15-aiur-v1-component-review/implementation/launch/examples.mts'
-import {loadOptions, location, range, describeLanguage} from './research/2026-12-17-reuse-options/reuse.mts'
+import {capacityChecks, harnessChecks, impactNotes, intakeSections, loadExamples, ranges, validate} from './research/2026-12-15-aiur-v1-component-review/implementation/launch/examples.mts'
+import {loadOptions, location, range, describeLanguage, modes, shapes} from './research/2026-12-17-reuse-options/reuse.mts'
 import {providerNotes, providerTerms, khalaSections} from './research/2026-12-15-aiur-v1-component-review/implementation/launch/provider-owners.mts'
+import {pilot, placeOf, readOrder} from './research/2026-12-15-aiur-v1-component-review/implementation/launch/order.mts'
 import {checkMethods, note as verificationNote, workflowNote, workflows, handoffNote, handoffs} from './research/2026-12-15-aiur-v1-component-review/implementation/integration/methods.mts'
 
 const dir='docs/research/2026-12-15-aiur-v1-component-review/implementation'
@@ -16,12 +18,16 @@ const options=loadOptions(resolve(import.meta.dirname,'..'))
 const all=graph.tickets
 type Ticket = typeof all[number]
 const index = new Map(all.map(t=>[t.id,t]))
-const pilot=['V1-01-A','V1-01-C','V1-01-B','V1-01-D','V1-15-A','V1-15-B','V1-50-A','V1-50-C']
+const ticketFor=(key:string)=>index.get(key) ?? all.find(t=>String(t.tracker)===key.replace(/^#/,''))
+const unitSpec=(t:Ticket)=>dir+'/components/'+t.component+'.md#'+t.id.toLowerCase()
+const registry=(id:string)=>location+'/REGISTRY.md#'+id.toLowerCase()
+const surfaces=(id:string)=>['BO-01','BO-15'].includes(id)?'Operation owners · '+dir+'/launch/SURFACES.md':''
 const ref=(id:string)=>id+' #'+index.get(id)!.tracker
+const componentName=(id:string)=>displayName(inventory.find(item=>item.id===id))
 const needs=(t:Ticket)=>t.depends_on.map(ref).join(', ') || 'no graph prerequisite'
 const intro='Planning only · branch v1 · one primary component · about 20% of the weekly allocation including prerequisites. Use the current spec. Check live scope, authority and ownership. No activation.'
 const support='If blocked, supply only the required operation through its own authorized package, verify it, then return to the primary caller.'
-const decision='Open for operator review. Both options preserve the Aiur package and product interfaces. No dependency approved.'
+const decision='Open for operator review. Both options preserve the Aiur package and product interfaces. No dependency approved. Use existing evidence for the direct comparison. Build only the approved path. Experiments require separate owner sign-off.'
 const checkpoint='be8676b3be01919d599e82492bc8e64ec71921fc'
 const archive='refs/tags/archive/v0-be8676b3'
 const reuseGuide=dir+'/launch/V0-REUSE.md'
@@ -36,11 +42,60 @@ const route=(component:string)=>{
   return {row,option,source,audit,link}
 }
 
+function componentId(key:string) {
+  const id=ticketFor(key)?.component ?? key
+  assert(examples.some(row=>row.id===id),'Expected BO-48, a V1 ticket ID or an issue number')
+  return id
+}
+
+// The short review and working brief must use the same amendments and allowed files.
+function packet(t:Ticket) {
+  const body=current(t.id,reviewed(t.id,readTicket(t)))
+  const section=(name:string)=> {
+    const value=body.split('\n## '+name+'\n')[1]?.split('\n## ')[0].trim()
+    assert(value,t.id+' '+name)
+    return plain(value)
+  }
+  const [,testPath]=allowedPaths(t)
+  const test=testPath?'Optional test · '+testPath:'No extra file. Exercise the owned artifact or use a disposable harness.'
+  return {body,section,test}
+}
+
+function review(key:string) {
+  const id=componentId(key)
+  const {option,source,audit,link}=route(id)
+  const r=option.review
+  const title=id+' · '+componentName(id)+' · Proposed · no approval or activation'
+  const choices='Alternatives · node docs/v1.mts '+id+' · '+link+'\nPackage evidence · '+registry(id)
+  const t=ticketFor(key)
+  if(t){
+    const {section,test}=packet(t)
+    const example=section('Acceptance and verification').split('\n')[0].replace(/^- \[ \] (Reproduce )?/,'')
+    return [title,ref(t.id)+' · '+t.title,
+      'Spec · '+unitSpec(t)+'\nPlanned scope · '+t.owner_paths[0]+' → '+t.symbol+'\n'+test,
+      section('Outcome')+'\nFirst check · '+example,
+      'Brief · node docs/v1.mts '+t.tracker+' · compare with '+repo+'/issues/'+t.tracker,
+      surfaces(id),choices,
+      'Confirm changes to the agreed scope, design or dependency with the owner. See V1.md#review-one-component.'
+    ].filter(Boolean).join('\n\n')
+  }
+  return [
+    title,
+    'Today · '+audit.current+' in V0 · '+audit.ready+' standalone for V1',
+    'One example · '+r.scenario,
+    modes[r.mode]+' · '+r.start,
+    shapes[r.shape]+' · '+r.division.replace(r.peer,componentName(r.peer)+' ('+r.peer+')'),
+    source.level+'/5 · '+describeLanguage(option.language)+' · '+option.language.why,
+    'Revisit · '+r.change,
+    'First use only · '+range(option.direct)+' days in-house · '+range(option.reuse)+' days with '+
+      option.tools[0].name+' · '+option.confidence+' confidence. Both are estimates.',
+    'Current spec · '+dir+'/components/'+id+'.md#design\n'+choices
+  ].join('\n\n')
+}
+
 // Print evidence only. The reader never fetches, installs, copies or executes V0.
 function reuse(key:string) {
-  const t=index.get(key) ?? all.find(t=>String(t.tracker)===key.replace(/^#/,''))
-  const id=t?.component ?? key
-  assert(examples.some(row=>row.id===id),'Expected BO-48, a V1 ticket ID or an issue number')
+  const id=componentId(key)
   const {audit}=route(id)
   const paths=[...new Set<string>(audit.evidence.map((p:string)=>p.split('#')[0]))]
   for(const path of paths)assert(/^[\w./-]+$/.test(path) && !path.includes('..') && !path.startsWith('/'),path)
@@ -82,7 +137,7 @@ function compare(component:string) {
     'First-use estimates · '+option.confidence+' confidence. '+option.basis,
     'Same contract · '+option.retain,
     'Decision test · '+option.exit,
-    'Comparison and terms · '+link].filter(Boolean).join('\n')
+    'Comparison and terms · '+link,'Package evidence · '+registry(component),surfaces(component)].filter(Boolean).join('\n')
 }
 
 function supplements(body:string) {
@@ -112,8 +167,9 @@ const probes:Record<string,string[]>={
 }
 
 function rehearsal(t:Ticket) {
+  if(t.component==='BO-74')return 'Voice Adapters · '+dir+'/integration/VOICE.md · use recorded fixtures only. Keep the ElevenLabs export and simulate the optional conversation port.'
   if(t.id==='V1-01-D')return 'Before live proof, name the packed entry and independent lookup. Never implement a missing adapter in the example. See '+dir+'/launch/PROVIDER.md and PILOT.md.'
-  if(t.id==='V1-01-A')return 'Reservation launches nothing. Race one simulated admission only. For the direct control and first assertion see '+dir+'/launch/PILOT.md'
+  if(t.id==='V1-01-A')return 'Reservation launches nothing. Race two callers for one simulated admission. Count zero provider launches even when one caller wins. No package build. See '+dir+'/launch/PILOT.md'
   if(['V1-05-A','V1-77-A'].includes(t.id))return 'Reference fixture only for the pilot. Defer separate implementation.'
   if(pilot.includes(t.id))return 'Pilot · '+dir+'/launch/PILOT.md#first-product-test'
   if(t.id==='V1-26-C')return 'Recorded control · '+dir+'/integration/RETENTION.md#report-versus-actual-selection\nAt one day with a 4096-byte cap, V0 reports 0 but selects 1. Reconcile report and apply with an in-memory fixture. No V0 checkout or real workspace needed.'
@@ -127,12 +183,7 @@ function brief(t:Ticket) {
   const {row,option,source,audit}=route(component)
   const [input,expected]=row.cases[id]
   const review=byTicket.get(id)!
-  const body=reviewed(id,readTicket(t))
-  const section=(name:string)=> {
-    const value=body.split('\n## '+name+'\n')[1]?.split('\n## ')[0].trim()
-    assert(value,id+' '+name)
-    return plain(value)
-  }
+  const {body,section,test}=packet(t)
   const trial=!row.trial?'Deferred. No current ticket owns the outside trial.'
     :row.trial===id?'Comparison owner if separately approved.'
     :'Comparison owner · '+ref(row.trial)+'. Reuse the owner’s result or simulate the boundary.'
@@ -140,26 +191,28 @@ function brief(t:Ticket) {
   const peer=review.indirect.map(c=>c.key)
   const receipt=(label:string,ids:string[])=>ids.length ? label+' · '+ids.join(', ') : ''
   const links=supplements(body).filter(l=>l!=='integration/'+review.path)
-  const permitted=[...allowedPaths(t)]
   const lang=option.language
   const scope=section('Scope').replace(' and its colocated test.','.')
-  const test=permitted[1]?'Optional test · '+permitted[1]:'No extra file. Exercise the owned artifact or use a disposable harness.'
   const next=all.filter(u=>u.component===component && u.depends_on.includes(id))
   const ids=next.map(t=>ref(t.id))
   return [
-    '# '+ref(id)+' · '+t.title+'\n'+repo+'/issues/'+t.tracker,
-    intro+'\n'+t.gates.join(' ')+'\nAfter · '+needs(t),
+    '# '+ref(id)+' · '+t.title+'\n'+repo+'/issues/'+t.tracker+'\nSpec · '+unitSpec(t),
+    intro+'\nSuggested '+placeOf(t.id).summary+' · node docs/v1.mts order '+t.tracker+
+      '\n'+t.gates.join(' ')+'\nAfter · '+needs(t),
     section('Outcome')+'\n'+scope+'\n'+test,
     'Before writing · node docs/v1.mts reuse '+t.tracker+' · inspect the closest V0 source or test. Preserve useful behavior without importing the old runtime.',
     rehearsal(t),
+    harnessChecks[id] ? 'Trust boundary · '+harnessChecks[id]+' See node docs/v1.mts harness' : '',
+    githubCases[id] ? 'GitHub fixture · '+githubCases[id]+' See node docs/v1.mts github' : '',
     capacityChecks[id] ? 'Capacity fixture · '+capacityChecks[id]+' See '+dir+'/integration/HOST-CAPACITY.md#ticket-checks' : '',
     impactGuide(component),
-    providerGuide(component),
-    '## Smallest path · '+component+' · '+source.level+'/5 · '+describeLanguage(lang),
+    '## Component guidance only · '+component+' · '+componentName(component)+' · '+source.level+'/5 · '+describeLanguage(lang),
+    surfaces(component),providerGuide(component),
     lang.why+' '+lang.deps,
     lang.test?'Shell check · '+lang.test+' Keep filed paths until a scope change is approved.':'',
-    nativeFirst(section('Existing owner and reuse target'))+'\n'+(lang.boundary ?? section('Contract and invariants')),
-    'Research suggestion · '+option.route+' · '+trial+'\n'+row.decision,
+    reuseGuidance(section('Existing owner and reuse target'))+'\n'+(lang.boundary ?? source.boundary ?? section('Contract and invariants')),
+    'Proposed first step · '+option.review.start,
+    'Dependency option · '+option.route+' · '+trial+'\n'+row.decision,
     decision+' Review both paths with node docs/v1.mts '+component+'.\n'+support,
     '## Reviewed acceptance',
     section('Acceptance and verification'),
@@ -170,51 +223,56 @@ function brief(t:Ticket) {
     !review.change?'Boundary · '+plain(review.check):'',
     '## Misreading to test · fold into the existing check',
     'Given · '+input+'\nExpect · '+expected,
+    intakeSections[id] ? 'Prompt guide · '+dir+'/integration/INTAKE.md#'+intakeSections[id].toLowerCase()+' · node docs/v1.mts intake' : '',
     [receipt('Owner cases',local),receipt('Consumer fixtures',peer),
       'Review · '+dir+'/integration/'+review.path].filter(Boolean).join('\n'),
     ...links.map(l=>'Amendment · '+dir+'/'+l),
     'Keep the change inside the listed path and allowed test. Simulate peers in incident replays. For integration, missing required counterpart or live evidence stays unverified. A research result alone cannot prove package delivery.',
     'Report control, failure and recovery, verification commands, cost, new surface, rollback and unresolved facts. No auto-dispatch.',
     ids.length?'Local successors · '+ids.join(', ')+' (check their other inputs first)':'',
-    'Component · '+dir+'/components/'+component+'.md#'+id.toLowerCase()+'\nPrior evidence · '+repo+'/blob/9fa063c5cc48dc1dc0333765b6e70c56e5f7e7fd/'+audit.evidence[0]+' (historical)\nFlow and exceptions · V1.md'
+    'Prior evidence · '+repo+'/blob/9fa063c5cc48dc1dc0333765b6e70c56e5f7e7fd/'+audit.evidence[0]+' (historical)\nOwner decisions · V1.md#review-one-component'
   ].filter(Boolean).join('\n\n')
 }
 
 function describe(key:string) {
-  const studies: Record<string,string> = {loops:'LOOPS', handoffs:'HANDOFFS', verification:'ASSURANCE', gateways:'GATEWAYS', impact:'IMPACT', capacity:'HOST-CAPACITY', khala:'KHALA'}
+  if(key==='github')return readFileSync(join(root,'integration/FRESHNESS.md'),'utf8').trim()
+  if(key==='abcd')return readFileSync(join(root,'../benchmark/ABCD.md'),'utf8').trim()
+  const studies: Record<string,string> = {harness:'HARNESS', intake:'INTAKE', loops:'LOOPS', handoffs:'HANDOFFS', verification:'ASSURANCE', gateways:'GATEWAYS', impact:'IMPACT', capacity:'HOST-CAPACITY', khala:'KHALA'}
   if(Object.hasOwn(studies,key))return intro+'\n\n'+readFileSync(join(root,'integration',studies[key]+'.md'),'utf8').trim()
   if(key==='providers' || key==='aiur-claude'){
     const path=key==='providers'?'PROVIDERS.md':'AIUR-CLAUDE.md'
     return intro+'\n\n'+readFileSync(join(root,'launch',path),'utf8').trim()
   }
   if(key==='pilot'){
-    return ['Suggested order · '+intro, support, decision,
+    return ['Creator pilot · '+intro, support, decision,
+      'First · node docs/v1.mts role lead · check the selected role and target before delegation.',
+      'Full order · node docs/v1.mts order · the pilot skips reusable planner and skill packages while the checked files suffice.',
       'Keep the direct control and verifier inside Runner. Each After line shows hard prerequisites.',
       ...pilot.map(id=>ticketLine(index.get(id)!)),
-      'Product test · five creator revisions through to visible previews. Fixture receipts alone cannot pass.',
+      'Deferred product test · five visible creator revisions. Requires separate owner approval.',
       'Read '+dir+'/launch/PILOT.md\nOpen one brief with node docs/v1.mts 9061'].join('\n\n')
   }
   const component=examples.find(r=>r.id===key)
   if(component){
     const {row,source,option}=route(key)
-    return [intro,option.language.boundary ?? source.owner,'V0 source and tests · node docs/v1.mts reuse '+key,impactGuide(key),verificationNote(key),workflowNote(key),handoffNote(key),compare(key),
-      'Research suggestion · '+option.route+' · '+row.decision,
-      (row.trial?'Comparison owner · '+ref(row.trial):'Outside current tickets'),support,
+    return [key+' · '+componentName(key),intro,option.review.start,option.review.division,option.language.boundary ?? source.boundary ?? source.owner,'V0 source and tests · node docs/v1.mts reuse '+key,impactGuide(key),verificationNote(key),workflowNote(key),handoffNote(key),compare(key),
+      'Dependency option · '+option.route+' · '+row.decision,
+      (row.trial?'Comparison owner if separately approved · '+ref(row.trial):'Outside current tickets'),support,
       ...all.filter(t=>t.component===key).map(ticketLine),
-      'Use node docs/v1.mts followed by one issue number.'].join('\n\n')
+      'Use node docs/v1.mts followed by one issue number.'].filter(Boolean).join('\n\n')
   }
-  const t=index.get(key) ?? all.find(t=>String(t.tracker)===key.replace(/^#/,''))
+  const t=ticketFor(key)
   if(t)return brief(t)
-  throw new Error('Expected pilot, loops, handoffs, verification, providers, aiur-claude, khala, gateways, impact, capacity, BO-01, V1-01-A, an issue number such as 9061, or --check.')
+  throw new Error('Expected pilot, harness, intake, abcd, loops, handoffs, verification, providers, aiur-claude, khala, gateways, impact, capacity, github, BO-01, V1-01-A, an issue number such as 9061, or --check.')
 }
 
 function check() {
   assert.deepEqual(read('graph.json'),graph,'Refresh graph before handoff')
   assert.equal(new Set(all.map(t=>t.tracker)).size,285)
-  assert.deepEqual(pilot.map(id=>index.get(id)!.tracker),[9061,9063,9062,9064,9116,9117,9251,9253])
+  assert.deepEqual(pilot.map(id=>index.get(id)!.tracker),[9061,9062,9063,9064,9116,9117,9251,9253])
   for(const [i,id] of pilot.entries())
     for(const dep of index.get(id)!.depends_on)assert(pilot.slice(0,i).includes(dep),id+' before '+dep)
-  for(const path of ['launch/PILOT.md','../../../../V1.md']){
+  for(const path of ['launch/PILOT.md','../../../../V1.md','../ROADMAP.md']){
     const order=readFileSync(join(root,path),'utf8')
     let last=-1
     for(const id of pilot){
@@ -233,7 +291,23 @@ function check() {
       assert(describe(id).includes(location+'/probes/'+p),id)
     }
   }
+  for (const [id,check] of Object.entries(harnessChecks)) {
+    const ticket=index.get(id)
+    assert(ticket && check.length<=230 && describe('harness').includes('/issues/'+ticket.tracker+')'),id+' trust boundary')
+    assert(describe(id).includes(check),id+' scoped trust check')
+  }
   assert.match(describe('verification'),/METHODS.md/)
+  const intake=describe('intake')
+  for(const phase of ['Receive','Understand','Act','Verify','Ship'])assert(intake.includes('\n## '+phase+'\n'),phase)
+  for(const [id,phase] of Object.entries(intakeSections)){
+    const t=index.get(id)
+    assert(t && intake.includes('## '+phase+'\n'),id+' prompt example')
+    const link='integration/INTAKE.md#'+phase.toLowerCase()
+    const spec=readFileSync(join(root,'components',t.component+'.md'),'utf8')
+    const unit=spec.split('### '+id+'\n')[1]?.split('\n### ')[0]
+    assert(unit?.includes(link) && describe(id).includes(link),id+' prompt guide')
+    for(const text of route(t.component).row.cases[id])assert(unit.includes(text),id+' prompt example')
+  }
   assert.match(describe('loops'),/probes\/GRAPHS.md/)
   assert(describe('loops').includes('['+workflows.length+' focused examples](workflow-choices.json)'))
   const handoff=describe('handoffs')
@@ -270,26 +344,35 @@ function check() {
   }
   assert.match(describe('providers'),/openrouter:google\/gemini-4-neon/)
   assert.match(describe('aiur-claude'),/packages\/aiur-claude/)
-  let longest=0
+  let longest=0, longestReview=0
   for (const t of all) {
     const text=describe(t.id)
+    const short=review(t.id)
+    assert(short.includes(unitSpec(t)) && short.includes(t.symbol) && [...allowedPaths(t)].every(path=>short.includes(path)),t.id+' review scope')
+    const firstCheck=short.split('\nFirst check · ')[1]?.split('\n')[0]
+    assert(firstCheck && text.includes(firstCheck),t.id+' matching review and brief')
+    longestReview=Math.max(longestReview,short.split(/\s+/).length)
     assert.equal(text,describe(String(t.tracker)))
     assert(text.includes('node docs/v1.mts reuse '+t.tracker),t.id+' reuse lookup')
     assert.equal(reuse(t.id),reuse(String(t.tracker)))
     assert(text.includes('branch v1') && text.includes('/components/'+t.component+'.md#'+t.id.toLowerCase()),t.id+' source')
-    assert(!text.includes('Try the existing path first.'),t.id+' old reuse advice')
+    assert.doesNotMatch(text,/Try the existing path first|If it passes, record proof and stop/,t.id+' old reuse advice')
     assert.equal(text.includes('Suggested check · '),!!verificationNote(t.id),t.id+' check scope')
+    assert.equal(text.includes('See node docs/v1.mts harness'),!!harnessChecks[t.id],t.id+' trust scope')
+    assert.equal(text.includes('GitHub fixture · '),!!githubCases[t.id],t.id+' GitHub scope')
+    if(githubCases[t.id])assert(text.includes(githubCases[t.id]),t.id+' GitHub fixture')
     assert.equal(text.includes('Workflow example · '),!!workflowNote(t.id),t.id+' workflow scope')
     assert(text.includes(workflowNote(t.id)),t.id)
     assert.equal(text.includes('See node docs/v1.mts handoffs'),!!handoffNote(t.id),t.id)
     assert(text.includes(handoffNote(t.id)),t.id)
     if(khalaSections[t.component])assert(text.includes('KHALA.md#'+khalaSections[t.component]),t.id+' Khala guide')
     if(providerNotes[t.component])assert(text.includes(providerNotes[t.component]), t.id+' provider boundary')
-    const lang=route(t.component).option.language
+    const {language:lang,review:direction}=route(t.component).option
+    assert(text.includes(direction.start),t.id+' starting point')
     for(const line of [lang.deps,lang.why,lang.test ?? decision])assert(text.includes(line),t.id+' language')
     assert(text.includes(decision) && text.includes('node docs/v1.mts '+t.component) && text.includes(support))
     const [input,result]=examples[+t.component.slice(3)-1].cases[t.id]
-    const amended=reviewed(t.id,readTicket(t))
+    const amended=current(t.id,reviewed(t.id,readTicket(t)))
     for(const value of [...allowedPaths(t),t.symbol,input,result,...t.depends_on,...t.gates,
         ...supplements(amended),plain(byTicket.get(t.id)!.check)])
       assert(text.includes(value),t.id+' missing '+value)
@@ -298,6 +381,9 @@ function check() {
   }
   for(const row of examples){
     const text=describe(row.id)
+    const summary=review(row.id)
+    assert(summary.includes(registry(row.id)) && text.includes(registry(row.id)),row.id+' package evidence')
+    assert(summary.includes(route(row.id).option.review.change) && summary.split(/\s+/).length<=220,row.id+' summary')
     assert(text.includes(verificationNote(row.id)) && text.includes(workflowNote(row.id)) && text.includes(handoffNote(row.id)))
     const {option}=route(row.id)
     for(const value of [decision,row.decision,option.inHouse,option.exit,option.language.deps,...option.tools.map(t=>t.name)])
@@ -322,11 +408,26 @@ function check() {
     assert.throws(()=>validate(copy,all),error)
   }
   console.log(all.length,'briefs,',examples.length,'components,',examples.filter(x=>!x.trial).length,
-    'deferred comparisons. Longest brief',longest,'words. Four altered records rejected.')
+    'deferred comparisons. Longest ticket review',longestReview,'words. Longest brief',longest,'words. Four altered records rejected.')
+}
+
+function role(key?:string) {
+  const text=readFileSync(join(root,'launch/ROLES.md'),'utf8').trim()
+  const [intro,...items]=text.split(/^## /m)
+  const names=items.map(t=>t.split('\n')[0])
+  const list=names.join(', ')
+  assert.deepEqual(names,['lead','research','code','review','design','image','audio'])
+  if(!key)return intro.trim()+'\n\nChoose one · node docs/v1.mts role <name> · '+list
+  const card=items[names.indexOf(key)]
+  assert(card,'Choose one of '+list)
+  return intro.trim()+'\n\n## '+card.trim()
 }
 
 const [key='pilot',...extra]=process.argv.slice(2)
-if(extra.length>Number(key==='reuse'))throw new Error('Choose one component or one ticket.')
+if(extra.length>Number(['reuse','review','order','role'].includes(key)))throw new Error('Choose one component or one ticket.')
 if(key==='--check')check()
+else if(key==='order')console.log(readOrder(extra[0]))
+else if(key==='role')console.log(role(extra[0]))
+else if(key==='review')console.log(extra.length?review(extra[0]):readFileSync(join(root,'REVIEW.md'),'utf8').trim())
 else if(key==='reuse')console.log(extra.length?reuse(extra[0]):readFileSync(join(root,'launch/V0-REUSE.md'),'utf8').trim())
 else console.log(describe(key))

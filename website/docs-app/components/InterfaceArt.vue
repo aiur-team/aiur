@@ -13,13 +13,13 @@ const surfaces: Record<string, [string, string, string]> = {
   'BO-51': ['chat-bubble-oval-left-ellipsis', 'Saved transcript', 'Attempt 2'],
   'BO-52': ['command-line', 'Native pager', 'Offline'],
   'BO-56': ['book-open', 'Docs search', 'Public view'],
-  'BO-58': ['view-columns', 'Build activity', 'Shop · Web'],
+  'BO-58': ['view-columns', 'Build UI', 'Shop website'],
   'BO-59': ['document-text', 'Ticket #42', 'Active'],
   'BO-60': ['chat-bubble-bottom-center-text', 'Game editor', 'Draft'],
   'BO-70': ['device-phone-mobile', 'Phone review', 'Paired device'],
   'BO-71': ['watch-face', 'Mirrored alert', 'Locked'],
   'BO-75': ['microphone', 'Voice conversation', 'Turn 4'],
-  'BO-76': ['squares-deck', 'Stream Deck', 'Shop · Web']
+  'BO-76': ['squares-deck', 'Stream Deck', 'Shop website']
 }
 
 const samples = {
@@ -40,7 +40,7 @@ const wave = [5, 9, 6, 23, 38, 12, 23, 16, 34, 20, 10, 8, 6, 12, 26, 35, 14, 28,
 </script>
 
 <template>
-  <div v-if="surfaces[id]" class="profile-caption">Proposed interface · Example data</div>
+  <div v-if="surfaces[id]" class="profile-caption">Proposed interface with example data</div>
   <div v-if="surfaces[id]" class="interface-art" role="group" :aria-label="'Example of ' + surfaces[id][1]">
     <div class="art-frame">
       <div class="art-title">
@@ -51,14 +51,14 @@ const wave = [5, 9, 6, 23, 38, 12, 23, 16, 34, 20, 10, 8, 6, 12, 26, 35, 14, 28,
 
       <div v-if="id === 'BO-15'" class="pair">
         <div class="bubble">
-          <small>Agent · Optional Request</small>
+          <small>Optional Request from the agent</small>
           <b>Roomy shipped. Prefer compact?</b>
           <div class="layouts" aria-hidden="true">
             <span></span><span></span>
           </div>
         </div>
         <div class="bubble chosen">
-          <small>User · Later Command</small>
+          <small>Later Command from the user</small>
           <b>Use the compact layout.</b>
           <span class="stamp"><span v-html="glyph('check-badge', 16)"></span>One linked correction</span>
         </div>
@@ -69,13 +69,13 @@ const wave = [5, 9, 6, 23, 38, 12, 23, 16, 34, 20, 10, 8, 6, 12, 26, 35, 14, 28,
           <span><b>Checkout test failed</b>One alert via the bus and Khala</span><small>Unassigned</small>
         </div>
         <div class="event"><span class="symbol" v-html="glyph('question-mark-circle', 19)"></span>
-          <span><b>Choose a checkout layout</b>Request · Revision 3</span><small>With you</small>
+          <span><b>Choose a checkout layout</b>Request revision 3</span><small>With you</small>
         </div>
       </div>
 
       <div v-else-if="id === 'BO-39'">
         <div class="event" v-for="[host, report, age] of [
-          ['Build host A', 'Claim unknown', '1 h old'], ['Build host B', 'Claimed #42 · Generation 7', '6 s old']
+          ['Build host A', 'Claim unknown', '1 h old'], ['Build host B', 'Claimed #42 at generation 7', '6 s old']
         ]" :key="host">
           <span class="machine" :class="{ stale: age === '1 h old' }" v-html="glyph('server', 22)"></span>
           <span><b>{{ host }}</b>{{ report }}</span><small>{{ age }}</small>
@@ -97,7 +97,7 @@ const wave = [5, 9, 6, 23, 38, 12, 23, 16, 34, 20, 10, 8, 6, 12, 26, 35, 14, 28,
           </div>
         </div>
         <div class="bubble chosen">
-          <small>Required Request · #42</small><b>Which checkout layout should I ship?</b>
+          <small>Required Request #42</small><b>Which checkout layout should I ship?</b>
           <span>Awaiting your Command</span>
         </div>
       </div>
@@ -113,14 +113,14 @@ const wave = [5, 9, 6, 23, 38, 12, 23, 16, 34, 20, 10, 8, 6, 12, 26, 35, 14, 28,
         <div>└─ #41 Cart total</div>
         <div class="selected">　 └─ #42 Checkout</div>
         <div>　　 └─ #43 Receipt email</div>
-        <small>Saved tree · 3 of 3 · End</small>
+        <small>End of saved tree (3 of 3)</small>
       </div>
 
       <div v-else-if="id === 'BO-56'" class="event">
         <span class="symbol" v-html="glyph('magnifying-glass', 18)"></span>
         <div><small>Results for “Khala”</small><b class="feature">Shared Chat</b>
           Embed a conversation in a project dashboard.
-          <div class="symbol">V1 proposal · BO-49</div>
+          <div class="symbol">V1 proposal (BO-49)</div>
         </div>
       </div>
 
@@ -134,15 +134,15 @@ const wave = [5, 9, 6, 23, 38, 12, 23, 16, 34, 20, 10, 8, 6, 12, 26, 35, 14, 28,
 
       <div v-else-if="id === 'BO-59'" class="detail">
         <b class="feature">Checkout</b>
-        <small>Claim owner · Build host B</small>
+        <small>Claimed by Build host B</small>
         <div class="event"><span class="alert" v-html="glyph('pause-circle', 20)"></span>
           <span><b>Layout blocked</b>Waiting on the required design Request</span>
         </div>
-        <div class="bubble"><small>Latest review · 2 min ago</small>Check the total after applying a discount.</div>
+        <div class="bubble"><small>Reviewed 2 min ago</small>Check the total after applying a discount.</div>
       </div>
 
       <div v-else-if="id === 'BO-60'" class="bubble chosen">
-        <small>Bug report · Unsent</small>
+        <small>Unsent bug report</small>
         <b>The menu covers the score after I resize the window.</b>
         <div class="attachment">
           <span class="thumbnail" aria-hidden="true"></span><span>menu.png<small>1 screenshot</small></span>
@@ -150,9 +150,9 @@ const wave = [5, 9, 6, 23, 38, 12, 23, 16, 34, 20, 10, 8, 6, 12, 26, 35, 14, 28,
       </div>
 
       <div v-else-if="id === 'BO-70'" class="phone">
-        <small>Shop · Request 12</small><b>Ship the checkout fix?</b>
+        <small>Shop Request 12</small><b>Ship the checkout fix?</b>
         <div class="bubble chosen"><small>Your Command</small>Increase the text size first.</div>
-        <span class="stamp"><span v-html="glyph('check', 16)"></span>Receipt · Revision 3</span>
+        <span class="stamp"><span v-html="glyph('check', 16)"></span>Receipt for revision 3</span>
       </div>
 
       <div v-else-if="id === 'BO-71'" class="wearable">
@@ -168,7 +168,7 @@ const wave = [5, 9, 6, 23, 38, 12, 23, 16, 34, 20, 10, 8, 6, 12, 26, 35, 14, 28,
         <div class="wave" aria-hidden="true">
           <i v-for="(height, i) in wave" :key="i" :style="{ height: height + 'px' }"></i>
         </div>
-        <small>Playback interrupted · Draft 2</small>
+        <small>Playback interrupted on draft 2</small>
         <b>Which ticket is blocking the release?</b>
         <span>Review before sending</span>
       </div>

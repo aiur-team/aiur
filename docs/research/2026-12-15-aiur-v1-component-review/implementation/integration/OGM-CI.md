@@ -20,7 +20,7 @@ The [aggregate check][aggregate] requires successful static gates and build. Bro
 
 ## Independent check of one hosted attempt
 
-[PR #3064][p64], [run 49481221522, attempt 1][attempt]. The public [attempt job list][jobs] returned 16 jobs, 15 successful and one skipped. Sum of successful job execution was 7,356 seconds (122.6 job-minutes). The [first][one], [second][two] and [third][three] CLI shards took 753, 507 and 378 seconds respectively. Only two met the issue’s 720-second ceiling.
+[PR #3064][p64], [run 49481221522, attempt 1][attempt]. The public [attempt job list][jobs] (`GET /repos/its-everdred/open-game-maker/actions/runs/49481221522/attempts/1/jobs`) returned 16 jobs, 15 successful and one skipped. Sum of successful job execution was 7,356 seconds (122.6 job-minutes). The [first][one], [second][two] and [third][three] CLI shards took 753, 507 and 378 seconds respectively. Only two met the issue’s 720-second ceiling.
 
 | Last-finishing dependency chain | Created to started (seconds) | Started to completed (seconds) |
 | --- | ---: | ---: |
@@ -79,7 +79,7 @@ Recompute each column from the indicated timestamp differences. The adjacent job
 [p54]: https://github.com/its-everdred/open-game-maker/pull/3054
 [p58]: https://github.com/its-everdred/open-game-maker/pull/3058
 [attempt]: https://github.com/its-everdred/open-game-maker/actions/runs/49481221522/attempts/1
-[jobs]: https://api.github.com/repos/its-everdred/open-game-maker/actions/runs/49481221522/attempts/1/jobs
+[jobs]: https://github.com/its-everdred/open-game-maker/actions/runs/49481221522/attempts/1
 [one]: https://github.com/its-everdred/open-game-maker/actions/runs/49481221522/job/152338610825
 [two]: https://github.com/its-everdred/open-game-maker/actions/runs/49481221522/job/152338610696
 [three]: https://github.com/its-everdred/open-game-maker/actions/runs/49481221522/job/152338610736

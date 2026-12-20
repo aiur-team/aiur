@@ -26,8 +26,12 @@ const paths = new Set<string>()
 const capabilities = new Set<string>()
 export const visual = [15,36,47,48,49,51,52,56,58,59,60,70,71,76]
 export const visualGate = 'Ship safe defaults. Require a revision-bound design Command only for reserved or unsafe choices.'
-// Preserve the filing verbatim. Only the active handoff uses the revised guidance.
+// Keep the filing and the first linked issue receipt reproducible.
+export const filedReuse='Try the existing path first. If it passes, record proof and stop.'
 export const nativeFirst=(text:string)=>text.replace('Try the existing path first.', 'Try a native tool first.')
+// The current brief and spec distinguish the research result from package delivery.
+export const reuseGuidance=(text:string)=>text.replace(filedReuse,
+  'Check native evidence first. A native example can settle an investigation if it proves the requested behavior and failure case. For delivery, verify the approved Aiur package from a clean consumer.')
 const gate = 'Parked for research. Requires V1 activation and a named caller.'
 const tickets = sources.flatMap((s,n)=>{
   assert.equal(s.id,'BO-'+String(n+1).padStart(2,'0'))
@@ -74,23 +78,36 @@ assert.equal(history.length,78)
 assert.equal(new Set(tickets.map(t=>t.title)).size,tickets.length)
 const index = new Map(tickets.map(t=>[t.id,t]))
 assert.equal(index.size,tickets.length)
-const capstone=ids(byId(sources,'BO-77')).at(-1)
-const visiting = new Set<string>()
-const routes = new Map<string,string[]>()
-function walk(id:string):string[]{
-  const t=index.get(id)
-  assert(t && !visiting.has(id),'missing or cyclic '+id)
-  if(routes.has(id))return routes.get(id)!
-  visiting.add(id)
-  const parents=t.depends_on.map(walk).sort((a,b)=>b.length-a.length)
-  const route=[...(parents[0]??[]),id]
-  visiting.delete(id)
-  routes.set(id,route)
-  t.phase=route.length
-  return route
+const capstone=ids(byId(sources,'BO-77')).at(-1)!
+// One reproducible explanation of this plan. A tied path never implies a scheduling preference.
+export function planPaths(rows:{id:string, depends_on:string[]}[], end:string){
+  const edges=new Map(rows.map(t=>[t.id,t.depends_on]))
+  assert.equal(edges.size,rows.length,'duplicate ticket')
+  const visiting = new Set<string>()
+  const routes = new Map<string,string[]>()
+  function walk(id:string):string[]{
+    const parents=edges.get(id)
+    assert(parents && !visiting.has(id),'missing or cyclic '+id)
+    if(routes.has(id))return routes.get(id)!
+    visiting.add(id)
+    // The smallest immediate predecessor ID wins equal depths, independent of input order.
+    let best:string[]=[]
+    for(const predecessor of parents.toSorted()){
+      const path=walk(predecessor)
+      if(path.length>best.length)best=path
+    }
+    const route=[...best,id]
+    visiting.delete(id)
+    routes.set(id,route)
+    return route
+  }
+  walk(end)
+  assert.equal(routes.size,edges.size,'orphan outside full coverage report')
+  return routes
 }
-const critical_path=walk(capstone)
-assert.equal(routes.size,index.size,'orphan outside full coverage report')
+const routes=planPaths(tickets,capstone)
+const critical_path=routes.get(capstone)!
+for(const t of tickets)t.phase=routes.get(t.id)!.length
 for(const t of tickets){
   assert(new Set(t.depends_on).size===t.depends_on.length && t.depends_on.length<=50)
   assert(tickets.filter(u=>u.depends_on.includes(t.id)).length<=50)

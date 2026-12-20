@@ -6,13 +6,15 @@
 
 ## What to assign
 
+Use the [role](ROLES.md) and [checked order](ORDER.md) before implementation. The pilot is a subset of the [full priority plan](PRIORITIES.md). Skip the three planning and skill packages while the instructions suffice. For a Claude lead, [verify the chosen background route](DELEGATION.md) before relying on it.
+
 **Nothing is active.** After authorization, plan one primary component at a time against roughly 20% of the weekly allocation for all Aiur work. At each handoff, include usage to date, outstanding commitments and enough headroom to verify or stop safely. Count retries, reviews and prerequisite work once. If the next bounded step will not fit or remaining usage is unclear, preserve the attempt and evidence and pause for reconciliation or the next window. This is a planning limit. It creates no automatic quota enforcement or launch at reset.
 
 Read the [two implementation options](../../../2026-12-17-reuse-options/REPORT.md) with the operator for the selected component. Keep the Aiur package stable either way. When a prerequisite blocks the caller, [supply only the missing operation](../requirements.md#when-a-prerequisite-is-missing) through its own package and return here. Keep independent work parked.
 
 | Focus | Preferred order | Smallest useful result |
 | --- | --- | --- |
-| Agent Runner | [#9061](https://github.com/aiur-team/aiur/issues/9061) → [#9063](https://github.com/aiur-team/aiur/issues/9063) → [#9062](https://github.com/aiur-team/aiur/issues/9062) → [#9064](https://github.com/aiur-team/aiur/issues/9064) | Reserve with zero launches. Recover the original attempt before expanding. Bind the role and test one packed adapter from a clean consumer. |
+| Agent Runner | [#9061](https://github.com/aiur-team/aiur/issues/9061) → [#9062](https://github.com/aiur-team/aiur/issues/9062) → [#9063](https://github.com/aiur-team/aiur/issues/9063) → [#9064](https://github.com/aiur-team/aiur/issues/9064) | Reserve with zero launches. Bind the role, recover the original attempt and test one packed adapter from a clean consumer. |
 | Request | [#9116](https://github.com/aiur-team/aiur/issues/9116) → [#9117](https://github.com/aiur-team/aiur/issues/9117) | An agent opens one Request without a ticket. The creator or authorized Executor returns one revision-bound Command. A lost response and repeated submission recover one receipt. |
 | Message Delivery | [#9251](https://github.com/aiur-team/aiur/issues/9251) → [#9253](https://github.com/aiur-team/aiur/issues/9253) | Choose the listener policy, then reconcile each recipient in a fake store. Test a wrong login, missing reply and duplicate receipt. Preserve an explicit hold. |
 
@@ -43,11 +45,13 @@ Use a temporary checkout at revision R with a failing example named `trim`. The 
 | Reserve | Within the same authority, scoped key K and intent A yield opaque attempt T. Replay after a lost reply returns T. K with changed intent is a conflict. Another project has its own key space. No prompt or credential is a key. |
 | Prepare | Bind T once to the final input digest X, R, role and tool scope, account reference, limits and deadline. Same binding can be re-read. A new deadline under K conflicts even with identical bytes. Do not silently extend a reservation. |
 | Admit | With coordinated inputs supplied by a fake owner, race two clients for the same authorized child. A changed generation, unknown hold or missing reservation prevents admission. At most one simulated call wins. Count one start only after independent confirmation. This exercises #9061’s decision with fixtures. It adds no provider, claim service or spending engine. |
-| Bind role | Session S1 needs H1, H2 and a read tool. H1 twice and optional H3 leave zero turns. H2 unlocks one. A new session cannot reuse S1’s receipt. Without the tool return unsupported. |
+| Bind role | S1 needs H1, H2 and read access only. H1 twice and optional H3 leave zero turns. H2 permits one turn within the agreed scope. Missing read or inherited write access fails the tool check. Confirm restrictions before disclosure and again when resuming. A new session cannot reuse S1’s receipt. |
 | Lose caller | Remove the client after acceptance and before saving its local handle. Recover K from an independent source. With cursor 4 and events 4,5,5 return event 5 once. A later read after 5 emits none. Preserve answer and terminal evidence independently. |
 | Reconcile | If the source is unavailable, return uncertain with zero retry launches. When it recovers, resolve T and the original deadline. Cancel or account for a live process under the original bound. Never infer exit from a saved answer. |
 | Verify | Require T, R, the observation, terminal status and matching artifact digest. Re-read twice. Replace the file, remove it, replay it under a different attempt or omit terminal evidence. None verifies delivery. Preserve diagnostic output. |
 | Assess | Key evidence by artifact digest, operation, environment and required proof kind. Do not upgrade a fixture, another version or a skip into a live pass. Save setup, waiting, retries, manual work, tokens and cost separately. Unknown values stay unknown. |
+
+[Challenge the handoff](../integration/HARNESS.md#one-ordinary-reproduction). A status reader on a second machine must not inherit the first machine’s permissions. A worker that changes the failing test cannot pass by returning the right file.
 
 These are semantic examples, not a new cross-component wire protocol. Keep an opaque identifier stable under replay. The reservation signature takes the key and intent. Its test can inject a prepared binding and admission decision without exporting new public methods. B and C each import only the accepted A shape and use fixtures for the other side. D owns composition and the independent reader example. Keep scope changes with the original owner.
 
@@ -55,13 +59,15 @@ These are semantic examples, not a new cross-component wire protocol. Keep an op
 
 Start a topic branch from [`v1`](../../../../../V1.md). Its root is the package root for the 285 proposed paths. For example, #9061 owns `components/group-runner/src/attempt.ts`. No extra `v1/` prefix. Do not bring the V0 checkout, runtime, workflows or tests into this branch. The [V0 source checkpoint](https://github.com/aiur-team/aiur/tree/be8676b3be01919d599e82492bc8e64ec71921fc) remains available for cited evidence.
 
-1. Try a native capability first. Use a named V0 reference only to understand a failure or assess a specific reuse candidate. A passing comparison can conclude with evidence alone. Do not create an empty package to satisfy a filename.
+1. Check an existing native example or V0 reference first. Evidence of the requested behavior and failure case can close an investigation. Build only the approved path. For #9061 use a fake admission decision with zero provider launches and no package build. Verify the [Aiur package](../requirements.md#component-packages) from a clean consumer at #9064.
 2. For a justified TypeScript change use Node 24, erasable syntax, explicit relative extensions and a colocated test. For #9061 the future command is `node --test components/group-runner/src/attempt.test.ts`. It cannot run until the test exists. Show that the assertion catches a wrong decision, not just a missing module. No root setup, package manager choice or barrel export is required.
 3. If a source ticket has no test path, put the check in the owned test itself, use the existing host or exercise a disposable consumer. Never write an unowned manifest, lock or shared file. A necessary shared edit is a scope change to coordinate separately.
 4. For D, [identify the launch and recovery owner](PROVIDER.md) first. Then pack emitted JavaScript in a disposable staging directory. Code that supplies behavior must come from the reviewed implementation or a named existing adapter. A temporary manifest may point at an emitted entry. It cannot implement missing behavior. If no usable entry exists, report D as unverified and return the precise gap to its owner. Do not invent a package in the example.
 5. Install that exact tarball in an unrelated empty consumer. Record the tarball digest and exported path. A repository import or source-only test cannot prove distribution. Multi-manager checks and the suggested publint comparison belong to [#9341](https://github.com/aiur-team/aiur/issues/9341). The full fleet report is outside this pilot.
 
 ### Packaging experiment
+
+This separate proposal and the creator exercise both require explicit owner sign-off before any run. An approved implementation still gets its own ordinary package and recovery checks. Keep the [four-way comparison](../../benchmark/ABCD.md) on hold.
 
 Optional reproduction in the separate [publication checkout](https://github.com/aiur-team/aiur/tree/b3200befeb4a3c602ab83b6c0fa8295334922ffe) with website development dependencies already installed. Use the recorded finding below for V1.
 

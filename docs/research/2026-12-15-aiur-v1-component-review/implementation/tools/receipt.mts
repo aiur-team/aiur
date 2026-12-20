@@ -4,8 +4,9 @@ import {createHash} from 'node:crypto'
 import {execFileSync} from 'node:child_process'
 import {readFileSync} from 'node:fs'
 import {join} from 'node:path'
-import {reviewed, revision} from '../integration/acceptance.mts'
-import {graph, read, root, visualGate, nativeFirst} from './graph.mts'
+import {current as clarify, reviewed, revision} from '../integration/acceptance.mts'
+import {harnessChecks, loadExamples} from '../launch/examples.mts'
+import {byId, graph, read, root, sources, visualGate, nativeFirst, filedReuse} from './graph.mts'
 
 const receipt=read('tracker.json')
 const repo='aiur-team/aiur'
@@ -42,7 +43,11 @@ console.log('Acceptance supplement',revision,revised.length,'updated bodies, SHA
 
 // Keep historical citations pinned. Only the active handoff follows the reviewed V1 branch.
 const branch='https://github.com/'+repo+'/blob/v1/'
-const linked=current.map((t,i)=>{
+function checkLength(number:number, body:string){
+  const compact=body.replace(/\]\(https:\/\/[^)]+\)/g,']()')
+  assert(compact.split(/\s+/).length<=350 && compact.length<=3000,'#'+number+' brief too long')
+}
+const originalLinks=current.map((t,i)=>{
   const {id,component}=graph.tickets[i]
   const file='components/'+component+'.md'
   const plan=base.replace(receipt.source_commit,'v1')+file
@@ -51,8 +56,7 @@ const linked=current.map((t,i)=>{
   const handoff='## Branch `v1`\n\n[Current spec]('+plan+'#'+id.toLowerCase()+') · [Evidence]('+plan+
     '#existing-work) · [Contract]('+plan+'#interfaces) · [Guide]('+branch+'V1.md)\n\n`node docs/v1.mts '+t.number+'`'
   const body=nativeFirst(t.body.replace('## Context and evidence\n\n'+context,handoff))
-  const compact=body.replace(/\]\(https:\/\/[^)]+\)/g,']()')
-  assert(compact.split(/\s+/).length<=350 && compact.length<=3000,id+' issue length '+compact.split(/\s+/).length)
+  checkLength(t.number,body)
   const spec=readFileSync(join(root,file),'utf8')
   const section=spec.split('### '+id+'\n')[1]?.split('\n### ')[0]
   assert(spec.includes('## Existing work\n') && spec.includes('## Interfaces\n'),component)
@@ -60,6 +64,67 @@ const linked=current.map((t,i)=>{
   return {...t,body}
 })
 const links=read('integration/issue-links.json')
+assert.equal(links.beforeReview,createHash('sha256').update(JSON.stringify(originalLinks)).digest('hex'))
+const prior=originalLinks.map((row,i)=>({...row,body:clarify(graph.tickets[i].id,row.body,false)}))
+assert.equal(links.beforeFreshness,createHash('sha256').update(JSON.stringify(prior)).digest('hex'))
+assert.equal(prior.filter((row,i)=>row.body!==originalLinks[i].body).length,
+  Object.keys(read('integration/clarifications.json')).length,'unused clarification')
+export const beforeNative=originalLinks.map((row,i)=>{
+  const body=clarify(graph.tickets[i].id,row.body)
+  checkLength(row.number,body)
+  return {...row,body}
+})
+assert.equal(beforeNative.filter((row,i)=>row.body!==prior[i].body).length,
+  Object.keys(read('integration/freshness-clarifications.json')).length,'unused freshness check')
+assert.equal(links.beforeNative,createHash('sha256').update(JSON.stringify(beforeNative)).digest('hex'))
+
+// Amend only the generic reuse paragraph. Preserve owner-specific references and every other field.
+const previousLine=nativeFirst(filedReuse)
+const replacement='Native evidence can settle research. Verify package delivery with an independent consumer.'
+export const beforeHarness=beforeNative.map(row=>{
+  if(!row.body.includes(previousLine))return row
+  assert.equal(row.body.split(previousLine).length,2,'#'+row.number+' ambiguous reuse instruction')
+  assert(row.body.includes('## Existing owner and reuse target\n\n'+previousLine+'\n\n## Contract and invariants'),
+    '#'+row.number+' unexpected reuse section')
+  const body=row.body.replace(previousLine,replacement)
+  checkLength(row.number,body)
+  return {...row,body}
+})
+const amended=beforeHarness.filter((row,i)=>row.body!==beforeNative[i].body)
+assert.equal(amended.length,166,'unexpected native reuse amendments')
+assert.equal(links.beforeHarness,createHash('sha256').update(JSON.stringify(beforeHarness)).digest('hex'))
+
+// Apply one scoped negative case after verifying the archived handoff above.
+export const beforeVoice=beforeHarness.map((row,i)=>{
+  const check=harnessChecks[graph.tickets[i].id]
+  if(!check)return row
+  const marker='## Acceptance and verification\n\n'
+  assert.equal(row.body.split(marker).length,2,'#'+row.number+' acceptance section')
+  const body=row.body.replace(marker,marker+'- [ ] '+check+'\n')
+  checkLength(row.number,body)
+  return {...row,body}
+})
+assert.equal(beforeVoice.filter((row,i)=>row!==beforeHarness[i]).length,Object.keys(harnessChecks).length)
+// Reconstruct the published handoff before the role, effort and review wake examples.
+export const beforeRouting=beforeVoice.map((row,i)=>[9093,9148,9211].includes(row.number)?beforeHarness[i]:row)
+assert.equal(beforeRouting.filter((row,i)=>row!==beforeVoice[i]).length,3)
+assert.equal(links.beforeRouting,createHash('sha256').update(JSON.stringify(beforeRouting)).digest('hex'))
+assert.equal(links.beforeVoice,createHash('sha256').update(JSON.stringify(beforeVoice)).digest('hex'))
+
+// The four Voice Adapters examples keep the filed paths, titles, symbols and dependencies.
+const voice=byId(sources,'BO-74')
+const fixtures=byId(loadExamples(root).examples,voice.id).cases
+const guide=branch+'docs/research/2026-12-15-aiur-v1-component-review/implementation/integration/VOICE.md'
+export const linked=beforeVoice.map((row,i)=>{
+  const ticket=graph.tickets[i]
+  if(ticket.component!==voice.id)return row
+  assert.equal(row.body.split(voice.owner).length,2,ticket.id+' original owner')
+  const check=fixtures[ticket.id].join(' ')
+  const body=row.body.replace(voice.owner,voice.boundary)+'\n- [ ] [Voice Adapters fixture]('+guide+'). '+check
+  checkLength(row.number,body)
+  return {...row,body}
+})
+assert.equal(linked.filter((row,i)=>row!==beforeVoice[i]).length,4)
 const linkHash=createHash('sha256').update(JSON.stringify(linked)).digest('hex')
 assert.equal(links.previous,reviewHash)
 assert.equal(links.branch,'v1')

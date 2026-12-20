@@ -2,12 +2,16 @@ import { strict as assert } from 'node:assert'
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { execFileSync } from 'node:child_process'
-import { graph, root, read, sources, byId, history, inventory, plan, schedule, nativeFirst } from './graph.mts'
-import {groups,loadOptions,describeLanguage} from '../../../2026-12-17-reuse-options/reuse.mts'
+import { graph, root, read, sources, byId, history, inventory, plan, schedule, filedReuse, reuseGuidance } from './graph.mts'
+import {groups,loadOptions,describeLanguage,modes,shapes} from '../../../2026-12-17-reuse-options/reuse.mts'
+import {byTicket} from '../integration/model.mts'
+import {current,githubCases} from '../integration/acceptance.mts'
+import {skillTree} from '../integration/skill-tree.mts'
 import {note as verificationNote, workflowNote, handoffNote} from '../integration/methods.mts'
-import {capacityChecks,impactNotes} from '../launch/examples.mts'
+import {capacityChecks,harnessChecks,impactNotes,intakeSections,loadExamples} from '../launch/examples.mts'
 import {providerNotes,khalaSections} from '../launch/provider-owners.mts'
-import {presentation} from './presentation.mjs'
+import {renderOrder,placeOf} from '../launch/order.mts'
+import {displayName, presentation} from './presentation.mjs'
 const options=loadOptions(join(root,'../../../..'))
 const write=process.argv.includes('--write')
 const upstream=process.env.V1_SNAPSHOTS
@@ -17,6 +21,8 @@ const auditRev='9fa063c5cc48dc1dc0333765b6e70c56e5f7e7fd'
 const levels=['','Skill only','Skill-led','Shared','Code-led','Code']
 const oldOwners=read('prior-work.json')
 const settings=read('../library/src/catalog.json').audit
+const interfaces=read('integration/interfaces.json')
+const skills=new Map(skillTree(join(root,'..')).leaves.map(l=>[l.id,l.name]))
 const save=(file:string,text:string)=>{
   const path=join(root,file), content=text.replace(/[ \t]+$/gm,'').trimEnd()+'\n'
   assert(content.split('\n').length<=501,file)
@@ -29,6 +35,8 @@ const link=(id:string,dir='')=>`[${id}](${dir}${id}.md)`
 const issue=(num:number)=>`[#${num}](${anchor}/issues/${num})`
 const component=(id:string)=>link(id,'components/')
 const order=graph.tickets
+const {examples}=loadExamples(root,order)
+save('launch/ORDER.md',renderOrder())
 const counts=(key:string)=>Object.entries(Object.groupBy(sources,s=>s[key]))
   .map(([k,v])=>`${k} × ${v!.length}`).join(' · ')
 const refs=new Set<string>()
@@ -49,18 +57,27 @@ function citation([name,path,action,lesson]:string[]){
 }
 if(write)for(const dir of ['components','tickets'])mkdirSync(join(root,dir),{recursive:true})
 const rows:string[]=[]
+const renamed=new Map<string,string>()
 let maxWords=0
 for(const s of sources){
   const id=s.id, a=byId(history,id), t=byId(plan.tickets,id), inv=byId(inventory,id)
   const view=presentation(t,s,settings.find(row=>row.component===t.component).settings)
-  const {language}=byId(options,id)
+  const {language, review, alternative}=byId(options,id)
+  const bindings=interfaces.filter(row=>row.owner===id)
+  assert.deepEqual(bindings.map(row=>row.capability).sort(),[...t.members].sort(),id+' entry points')
+  const declarations=bindings.map(row=>{
+    const entries=[row,...(row.more??[])].map(port=>code(port.entry)+' · '+port.effect+
+      (port.cli?' · '+code(port.cli):''))
+    return '- **'+code(row.capability)+'** · '+entries.join(' / ')+'. '+row.reason
+  }).join('\n')
   const group=order.filter(r=>r.component===id)
   const upstreams=t.depends_on.map(dep=>byId(sources,dep))
   const existing=oldOwners[id]?.join(', ')
-  const context=existing ? `Check [prior work](../OVERLAP.md) (${existing}) first. Reuse any passing behavior. Limit this ticket to the V1 example.` :
-    'Try the existing path first. If it passes, record proof and stop.'
-  const heading=`${id} · ${t.title}`
-  rows.push(`| [${heading}](components/${id}.md) | ${s.level} · ${describeLanguage(language)} | ${a.current} / ${a.ready} | ${group.map(r=>r.tracker?issue(r.tracker):link(r.id,'tickets/')).join(' ')} |`)
+  const context=existing ? `Check [prior work](../OVERLAP.md) (${existing}) first. Reuse any passing behavior. Limit this ticket to the V1 example.` : filedReuse
+  const heading=`${id} · ${view.name}`
+  const original=view.name===t.title?'':'Filed as '+t.title
+  if(original)renamed.set(id,heading)
+  rows.push(`| [${heading}](components/${id}.md)${original?' · '+original:''} | ${s.level} · ${describeLanguage(language)} | ${a.current} / ${a.ready} | ${group.map(r=>r.tracker?issue(r.tracker):link(r.id,'tickets/')).join(' ')} |`)
   const units=group.map((r,i)=>{
     const [title,file,symbol,design,example]=s.slices[i]
     const deps=r.depends_on.length>8?'[Full coverage list](../components/BO-77.md#v1-77-d)':r.depends_on.map(id=>link(id)).join(', ') || 'None'
@@ -78,7 +95,7 @@ ${design}
 
 ## Context and evidence
 
-[${heading}](../components/${id}.md#${r.id.toLowerCase()}) · [Research and existing code](../components/${id}.md#existing-work) · [Contract](../components/${id}.md#interfaces)
+[${id} · ${t.title}](../components/${id}.md#${r.id.toLowerCase()}) · [Research and existing code](../components/${id}.md#existing-work) · [Contract](../components/${id}.md#interfaces)
 
 ## Scope
 
@@ -110,26 +127,38 @@ Refresh owner and callers on pickup. Use a fixture for unavailable peers. Stop o
     assert(words<=350 && ticket.length<=3000 && !ticket.includes('undefined'),r.id)
     // A regenerated specification may never silently rewrite the original filing.
     assert.equal(readFileSync(join(root,'tickets',r.id+'.md'),'utf8').trimEnd(),ticket.trimEnd(),r.id+' filing changed. Use a reviewed amendment.')
+    const [outcome,accept]=current(r.id,design+'\n'+example)
+      .replace('Two hosts claiming one task → one worker.', 'Two hosts contesting one scope → one grant.')
+      .split('\n')
+    const boundary=byTicket.get(r.id)!
+    const peer='[Review with '+boundary.peer+'](../integration/'+boundary.path+')'
     const verification=verificationNote(r.id)
     const workflow=workflowNote(r.id)
     const handoff=handoffNote(r.id)
+    const harness=harnessChecks[r.id] ? '\n\n[Trust boundary](../integration/HARNESS.md) · '+harnessChecks[r.id] : ''
+    const phase=intakeSections[r.id]
+    const voice=id==='BO-74' ? '\n\n[Voice Adapters fixture](../integration/VOICE.md) · '+byId(examples,id).cases[r.id].join(' ') : ''
+    const prompt=phase ? '\n\n[Prompt example · '+phase+'](../integration/INTAKE.md#'+phase.toLowerCase()+') · '+byId(examples,id).cases[r.id].join(' ') : ''
+    const position=placeOf(r.id)
     return `### ${r.id}
 
 **${title}** · ${r.kind} · ${code(r.owner_paths[0])} → ${code(symbol)}
 
-${r.tracker?issue(r.tracker)+' · '+code('node docs/v1.mts '+r.tracker)+' · ':''}[Original packet](../tickets/${r.id}.md)
+${r.tracker?issue(r.tracker)+' · '+code('node docs/v1.mts '+r.tracker)+' · ':''}[Decision](#design) · [Interface](#interfaces) · ${peer} · [Original filing](../tickets/${r.id}.md)
 
-${design}
+[Suggested ${position.summary}](../launch/ORDER.md#${position.anchor}) · [Select the active role](../launch/ROLES.md)
 
-**Check** ${test}${capacityChecks[r.id]?'\n\n[Capacity check](../integration/HOST-CAPACITY.md#ticket-checks) · '+capacityChecks[r.id]:''}
+${outcome}${prompt}${harness}${voice}
+
+**Check** ${code(accept)}${boundary.change?'\n\n**Boundary check** · '+boundary.check:''}${capacityChecks[r.id]?'\n\n[Capacity check](../integration/HOST-CAPACITY.md#ticket-checks) · '+capacityChecks[r.id]:''}${githubCases[r.id]?'\n\n[GitHub freshness](../integration/FRESHNESS.md) · '+githubCases[r.id]:''}
 
 ${verification?'**[Verification choice](../integration/ASSURANCE.md)** · '+verification+'\n\n':''}${workflow?'**[Loops and graphs](../integration/LOOPS.md)** · '+workflow+'\n\n':''}${handoff?'**[Handoff](../integration/HANDOFFS.md)** · '+handoff+'\n\n':''}${r.depends_on.length?'Needs '+r.depends_on.map(k=>'['+k+']('+byId(order,k).component+'.md#'+k.toLowerCase()+')').join(' · '):'Independent first example.'}`
   })
-  const ownership=upstreams.length ? upstreams.map(dep=>`- ${link(dep.id)} · ${code(dep.contract)}`).join('\n') : 'No prerequisite component. Keep the first example local.'
+  const ownership=upstreams.length ? upstreams.map(dep=>'- ['+dep.id+' · '+displayName(byId(plan.tickets,dep.id))+']('+dep.id+'.md#interfaces)').join('\n') : 'No prerequisite component. Keep the first example local.'
   const integrations=id==='BO-77' ? 'The final report collects consumer proofs from '+upstreams.map(u=>link(u.id)).join(', ')+'. Narrow pilots take only their declared cases.' : ownership
   save('components/'+id+'.md',`# ${heading}
 
-[All components](../README.md) · [Original brief](../../${inv.proposal}) · [Earlier research](../../${inv.study}) · [Scope rule](../LEAN.md)
+${original?original+' · ':''}[All components](../README.md) · [Original brief](../../${inv.proposal}) · [Earlier research](../../${inv.study}) · [Scope rule](../LEAN.md)
 
 **Proposed V1 design.** Read one linked ticket. Ship through the [Aiur package wrapper](../requirements.md#component-packages) for ${code(t.component)}. Both [implementation options](../../../2026-12-17-reuse-options/guide/${groups[Math.floor((Number(id.slice(3))-1)/13)]}.md#${id.toLowerCase()}) await operator review.
 
@@ -137,23 +166,29 @@ ${verification?'**[Verification choice](../integration/ASSURANCE.md)** · '+veri
 
 ${view.summary} ${view.example}
 
-**Proposed skill** · ${code(t.skill)} · [Skill directory](../integration/SKILLS.md)
+**Proposed skill** · ${code(skills.get(id)!)} · [Skill directory](../integration/SKILLS.md)
 
 **Configuration** · ${view.settings.options.join(' · ') || 'No saved settings'}. ${view.settings.example}
 
-**Covered capabilities** · ${t.members.map(code).join(' · ')}
+[Decision](#design) · [Interfaces](#interfaces) · [Implementation units](#implementation-units) · [Test scenarios](#test-scenarios) · [Owner review](../REVIEW.md)
 
 ## Design
+
+**${modes[review.mode]}** · ${review.start}
+
+**${shapes[review.shape]}** · ${review.division.replace(review.peer,link(review.peer))}
+
+**When to reconsider** · ${review.change}
 
 **${s.level}/5 · ${levels[s.level]} · ${describeLanguage(language)}.** ${language.why}
 
 **Dependency impact.** ${language.deps}${language.test?'\n\n**Shell check.** '+language.test+' [Measured limits and scope](../../studies/shell/selection.md).':''}
 
-**Original filing.** ${s.language}. ${language.bash==='Primary'||language.bash==='Operation'?'The Bash proposal needs reviewed scope for executable files before implementation.':''}
+**Invariant** · ${view.operation}${language.bash==='Primary'||language.bash==='Operation'?' The Bash proposal needs reviewed scope for executable files before implementation.':''}
 
 ${s.choice}${id==='BO-15'?' See [when to ask, what waits and how to tune preferences](../integration/REQUEST.md).':''}
 
-**Boundary.** ${language.boundary ?? s.owner}${id==='BO-26'?'\n\n[Workspace retention](../integration/RETENTION.md) · [Settings](../integration/RETENTION.md#proposed-settings) · [Tests for #9158 and #9159](../integration/RETENTION.md#build-order-and-disproof). Use one plan for closing and missed work.':''}
+**Boundary.** ${language.boundary ?? s.boundary ?? s.owner}${id==='BO-26'?'\n\n[Workspace retention](../integration/RETENTION.md) · [Settings](../integration/RETENTION.md#proposed-settings) · [Tests for #9158 and #9159](../integration/RETENTION.md#build-order-and-disproof). Use one plan for closing and missed work.':''}
 
 ${providerNotes[id] ? '**Provider boundary** · '+providerNotes[id]+' [Routes and evidence](../launch/PROVIDERS.md) · [Claude App Server](../launch/AIUR-CLAUDE.md)\n\n' : ''}${khalaSections[id] ? '[Khala consumer check](../integration/KHALA.md#'+khalaSections[id]+') · [Upgrade sequence](../integration/KHALA.md#upgrade-sequence)\n\n' : ''}## Existing work
 
@@ -163,13 +198,13 @@ ${providerNotes[id] ? '**Provider boundary** · '+providerNotes[id]+' [Routes an
 | --- | --- | --- | --- | --- |
 | ${a.current} | ${a.ready} | ${a.approach} | ${a.effort} / ${a.full} | ${a.confidence} |
 
-${a.works}
+${a.works}${id==='BO-74'?'\n\n[Voice provider audit](../integration/VOICE.md) · This rating covers the original ElevenLabs path. V0 also had separate two-way voice adapters. The proposed OpenAI Realtime comparison uses recorded fixtures only.':''}
 
 **Existing example.** ${a.usage}
 
 **Gap.** ${a.gap}
 
-**Reuse.** ${a.reuse} ${nativeFirst(context)} ${oldOwners[id]?.map(issue).join(' · ')??''}
+**Reuse.** ${a.reuse} ${reuseGuidance(context)} ${oldOwners[id]?.map(issue).join(' · ')??''}
 
 **Earlier transition idea.** ${s.migration}
 
@@ -179,16 +214,24 @@ ${a.evidence.map(path=>`- [${code(path)}](${anchor}/blob/${auditRev}/${path})`).
 
 ## Prior art
 
+**Additional option** · [${alternative.candidate}](${alternative.source}) · ${code(alternative.channel)}. ${alternative.advice}
+
+**Adoption risk** · ${alternative.risk} [Distribution evidence and gaps](../../../2026-12-17-reuse-options/REGISTRY.md#${id.toLowerCase()}).
+
 ${s.references.map(citation).join('\n')}
 
 [License and import rules](../LICENSES.md) · No third-party source copy proposed.
 
 ## Interfaces
 
+${['BO-01','BO-15'].includes(id)?'[Assigned symbols and examples](../launch/SURFACES.md#'+(id==='BO-01'?'agent-runner':'request')+') · Check the ticket before treating a proposed interface as an assigned export.\n\n':''}${declarations}
+
+Use the [declaration rules](../integration/INTERFACES.md#discovery-and-composition) for selected bindings. A direct consumer needs no global CLI, service or registry.
+
 Proposed operation sketch. Keep only the fields needed by the selected case. Treat authority checks as mandatory for effects.
 
 \`\`\`text
-${s.contract}
+${s.contract.replaceAll('. ','.\n')}
 \`\`\`
 
 ${['BO-01','BO-07','BO-08','BO-09','BO-16','BO-17','BO-19','BO-32','BO-37','BO-39'].includes(id)?'[Evidence fields and second-machine example](../integration/COORDINATION.md#reading-the-operation-sketches) · Supply only the relevant facts. A preview never grants permission to launch.\n\n':''}${impactNotes[id]?'**[Ticket impact proposal](../integration/IMPACT.md#one-stateless-calculation)** · '+impactNotes[id]+'\n\n':''}**Inputs for the complete consumer proof** · The dependency links describe evidence required for this plan. They do not require installing every peer. Earlier units use reviewed fixtures.
@@ -197,9 +240,15 @@ ${integrations}
 
 ## Implementation units
 
+Read the assigned unit and its current brief. Keep changes within the ticket's approved scope. A component design, example or prerequisite never commissions another implementation.${['BO-05','BO-33','BO-61','BO-62','BO-77'].includes(id)?' The [A/B/C/D test](../../benchmark/ABCD.md) is a separate, unapproved study. Ordinary verification never starts it.':''}
+
 ${units.join('\n\n')}
 
 ## Test scenarios
+
+**Small example** · ${review.scenario}
+
+**What to measure** · ${review.measure}
 
 ${a.test}
 
@@ -224,9 +273,30 @@ ${s.probe}
 **Estimate sensitivity.** ${a.estimate} [Estimation method](../../ROADMAP.md#estimates). The original estimate covers the audited scope. A narrower proof can end earlier.`)
 }
 import {renderView} from './view.mts'
+const reviewList=['# Review one component', '',
+  'Start with [Agent Runner](components/BO-01.md#design), [Request](components/BO-15.md#design) or [Message Delivery](components/BO-50.md#design). Use '+code('node docs/v1.mts review BO-01')+' for the short version. Substitute a component or issue number. No install or network is needed.', '',
+  'Follow the caller, the proposed boundary and what would reverse the decision. Record the selected operation, owner, acceptable dependency or in-house choice, evidence and revisit condition in its spec. Review only the prerequisite operation actually needed. Leave the other options open.', '',
+  'A review grants no implementation or experiment approval. Build an approved change once. The [four-way demo](../benchmark/ABCD.md) stays on hold until separately requested and signed off. Each example in the spec is a possible local check, never a scheduled comparison.', '',
+  '[How to judge the choices](REVIEW-NOTES.md) · [All tickets](README.md#directory) · [Alternative packages and effort](../../2026-12-17-reuse-options/REPORT.md) · [Build order](launch/ORDER.md) · [Dependency waves](validation.md)', '',
+  '## Who supplies the behavior', '',
+  ...Object.entries(modes).map(([key,meaning])=>'- **'+key+' · '+options.filter(o=>o.review.mode===key).length+'** · '+meaning+'.'), '',
+  'These are defaults for one useful operation after approval. An Aiur-owned rule may be an existing function or a skill. Every delivered component keeps its own small package. A nearby owner marks a boundary to review and adds no prerequisite.', '']
+for(const [shape,title] of Object.entries(shapes)){
+  const selected=options.filter(o=>o.review.shape===shape)
+  reviewList.push('## '+title+' · '+selected.length,'',
+    '| Component and design | First approach | Overlap | Proposed starting point |',
+    '| --- | --- | --- | --- |')
+  for(const {id,review} of selected){
+    const other=review.peer
+    const label=(key:string)=>'['+key+' · '+displayName(byId(inventory,key))+'](components/'+key+'.md#design)'
+    reviewList.push('| '+label(id)+' | '+review.mode+' | '+label(other)+' | '+review.start+' |')
+  }
+  reviewList.push('')
+}
+save('REVIEW.md',reviewList.join('\n'))
 const {tickets,...meta}=graph
 save('graph.json',JSON.stringify(meta).slice(0,-1)+',\n"tickets":[\n'+recordRows(order)+'\n]}\n')
-save('review.html',renderView(graph))
+save('review.html',renderView(graph,renamed))
 const waves=Array.from({length:graph.critical_path.length},(_,i)=>order.filter(r=>r.phase===i+1))
 const mapped=order.filter(t=>t.tracker).length
 const edges=order.flatMap(t=>t.depends_on).length
@@ -266,9 +336,9 @@ A deterministic list schedule starts the lowest priority number, wave and ID amo
 `)
 save('README.md',`# Aiur V1 implementation research
 
-**Start with the current component spec on [the V1 branch](https://github.com/aiur-team/aiur/tree/v1).** It defines intent. A live issue bounds the authorized work. Use the [reviewed brief](../../../../V1.md) and try a native capability first. The filed packets are historical. No runtime changes, paid trials, blanket rewrite or queue activation are authorized by this plan.
+**[Review one decision](REVIEW.md)** or open the current component spec on [the V1 branch](https://github.com/aiur-team/aiur/tree/v1). It defines intent. A live issue bounds the authorized work. Use the [reviewed brief](../../../../V1.md) and try a native capability first. The filed packets are historical. The plan grants no implementation, experiment or dispatch approval.
 
-[Ticket and incident review](integration/README.md) · [Parallel work and recovery](integration/HANDOFFS.md) · [Build sequence](decisions.md) · [Requirements](requirements.md) · [Review rule](LEAN.md) · [Ticket states](STATE.md) · [Storage](STORAGE.md) · [Overlap](OVERLAP.md) · [Licenses](LICENSES.md) · [Validation](validation.md) · [Offline review](review.html)
+[From a prompt to a result](integration/INTAKE.md) · [Trust and review](integration/HARNESS.md) · [Ticket and incident review](integration/README.md) · [Parallel work and recovery](integration/HANDOFFS.md) · [Build order](launch/ORDER.md) · [Sequencing rationale](decisions.md) · [Requirements](requirements.md) · [Review rule](LEAN.md) · [Ticket states](STATE.md) · [Storage](STORAGE.md) · [Overlap](OVERLAP.md) · [Licenses](LICENSES.md) · [Validation](validation.md) · [Offline review](review.html)
 
 ## Directory
 

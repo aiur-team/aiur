@@ -1,0 +1,42 @@
+{
+  "V1-02-A": [
+    "A display GET for issue 1 is eligible. A field argument implying POST or a merge verdict forces a live call.",
+    "A display GET for issue 1 is local only. A field implying POST cannot use this path. A merge verdict needs its own authorized live read."
+  ],
+  "V1-02-B": [
+    "Two identical display reads cost one call. An old response released after edit cannot populate the next read. A second account sees its own answer.",
+    "A passive miss costs zero. Two identical concurrent refreshes share one call. Old fills cannot survive edits. Distinguish 29 from 30 seconds and enforce five if requested. Isolate grants."
+  ],
+  "V1-02-C": [
+    "At second 10 with reset 20 and retry delay 15, defer through 25. Unknown points remain absent.",
+    "At second 10 with reset 20 and retry delay 15, defer through 25. Unknown points remain absent. A higher remaining header cannot erase reservations. Enforce an absolute idle ceiling."
+  ],
+  "V1-02-D": [
+    "Two simultaneous identical summaries and two subsequent decision reads require three upstream calls. Missing gh yields unavailable.",
+    "Two passive summaries cost zero. Two identical simultaneous funded refreshes cost one fetch. Two independent live verdicts bring the total to three. A missing transport cannot produce a verdict."
+  ],
+  "V1-17-B": [
+    "Page two times out while webhook 33 arrives. A resumed sweep still emits older comment 32 once. Budget refusal defers reading.",
+    "Page two times out after a page-one 304 as webhook 33 arrives. Keep the old cursor. A resumed sweep emits older comment 32 once. Budget refusal defers reading."
+  ],
+  "V1-48-B": [
+    "An incompatible Request Widget reports unavailable locally. The saved graph still responds to keyboard selection. Removing the failed slot leaves one graph instance.",
+    "An incompatible Request Widget fails locally. Keyboard selection survives. Removing it leaves one graph. Opening slots never queues GitHub work."
+  ],
+  "V1-48-D": [
+    "At 390px and desktop, keyboard drill-down and reset preserve shared tickets once. Disconnect after a user answers a Request. Recover one Command receipt and keep the graph usable.",
+    "At 390px and desktop, keyboard drill-down and reset preserve shared tickets once. Reconnect after a Request answer. Recover one Command receipt and usable graph. Zero extra GitHub attempts across 50 viewers."
+  ],
+  "V1-59-B": [
+    "A and B share #4. Resolve A last after B loads → only B remains. Appending B history at revision 5 leaves current revision 8.",
+    "A and B share #4. Resolve A last after B loads → only B remains. B history at revision 5 leaves current revision 8. Mount, subscribe and reconnect past expiry with cold related PRs and zero GitHub calls."
+  ],
+  "V1-59-C": [
+    "Open Active #4, read the last review and press Escape → focus returns to #4. Permission loss clears the title and disables host actions before retry.",
+    "Open Active #4, read the last review and press Escape → focus returns to #4. Permission loss clears title and disables actions. Two clients scroll to a missing 256 KiB image. Both show placeholders without fetching."
+  ],
+  "V1-77-C": [
+    "An incompatible view leaves its neighbor intact. Same rejected input produces matching error and zero effects. An extra write fails parity even if the displayed result matches.",
+    "A broken view leaves its neighbor intact. Match rejection with zero effects. An extra write fails parity. Compare passive GitHub work across clients. Equal over-budget idle traces also fail."
+  ]
+}

@@ -2,6 +2,8 @@
 
 **Design review · 16 December 2026.** The [V0 skill](https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/.claude/skills/aiur-command/SKILL.md#blocking-is-the-exception) is historical evidence. The [V1 skill](SKILLS.md#aiur-request) `/aiur-request` is proposed. In V1 an agent opens a Request. A user or authorized Executor responds with a Command.
 
+[Review during intake](HARNESS.md#decide-while-it-can-change-the-plan) when a decision could change the plan. State exactly what an answer would release before the user chooses.
+
 ## What the two projects establish
 
 The same word can hide two decisions. Does the user have something useful to say? Would shipping before they answer cause material harm? A useful question can stay open after delivery.
@@ -62,7 +64,7 @@ Repeated approvals can mean low stakes or a flooded inbox. Count one batch as on
 
 Show the sample, period, time lost and later corrections before suggesting a change. Keep weak observations advisory. Require explicit direction for a standing preference. A preference cannot relax a mandatory permission. Avoid applying one person's feedback to another user, project or area.
 
-Treat personal guidance as project-scoped input. A useful preference names the person, project, area, action, default and exceptions. Keep private evidence with its owner. Let the operator keep, change or clear the preference. Losing an optional cue on resume gives no evidence of a reversal. Check a second product with the opposite preference before sharing any new rule.
+Have the host [select the applicable guidance](STEERING.md#resolve-once-as-late-as-needed) before sending an excerpt to the worker. The host keeps private evidence and handles edits and resets. A missing optional cue on resume gives no evidence of a reversal. Check a second product with the opposite preference before sharing any new rule.
 
 ## What an implementation must preserve
 
@@ -74,10 +76,11 @@ A single answer never becomes a project rule by accident. For coordinated work, 
 
 | Existing owner | Smallest proof |
 | --- | --- |
-| [Request](../components/BO-15.md) | A ticket-free default can be read by a second client. It has no human signature. A required choice names the affected effect and authorized responder. |
+| [Request](../components/BO-15.md) | From a second client, read an unsigned provisional choice and an unanswered required Request. Show what waits and who may answer within the reader's scope. Record the actual signer only on a Command. |
 | [Workflow](../components/BO-19.md) and [Ticket Handling](../components/BO-09.md) | Only a current required dependency blocks the step. A second host reconstructs the same result without the original worker. |
 | [Intake](../components/BO-08.md) | A different authorized Command produces one scope change. A lost reply or duplicate creates no additional work. |
-| [Configuration](../components/BO-21.md) | Explain whose instruction applies, to which area, its revision and how to undo it. A narrow instruction cannot override a mandatory rule. |
+| [Product host](STEERING.md#where-a-preference-belongs) | Explain whose instruction applies, to which area, its revision and how to undo it. Keep private references with their owner. |
+| [Configuration](../components/BO-21.md) | Explain the source and limits of a typed setting. Changing a style note leaves the effective limits unchanged. |
 | [Analytics](../components/BO-33.md) and [Optimize](../components/BO-62.md) | At a normal review compare waiting time saved with verified delivery and corrections. Offer an optional trial or abstain. Preserve every other scope. |
 
 ## Smallest ways to disprove the recommendation
@@ -86,6 +89,7 @@ A single answer never becomes a project rule by accident. For coordinated work, 
 2. Race a layout correction with merge. Lose the ticket creation receipt and retry from another host. Fail on two tickets, lost feedback or a reopened original. Expect zero new tickets if the change already shipped before merge. Repeat with worker loss immediately after delivery and a free-text confirmation of the shipped choice.
 3. Replay a bulk approval followed by artwork corrections and a different project's menu edit. Fail on an automatic rule change, an inferred grant or an unrelated hold. Reset the preference and replay.
 4. Compare matched reversible edits with and without a wait. Include failures, time to verified delivery, interruptions and correction time through a fixed follow-up window. Reject a speed claim if rework erases the gain. No timing result is claimed here.
+5. With Analytics absent, give two creators in one repository opposite palette preferences. Reset one through the host and reconnect. The other keeps their own preference. Neither sees the other's note or bypasses required artwork review.
 
 [editor]: https://github.com/its-everdred/open-game-maker/blob/4e5943636f045535f7cace62b1531ce7c9c98b94/skills/gm-editor/SKILL.md#L56-L66
 [review]: https://github.com/its-everdred/open-game-maker/blob/4e5943636f045535f7cace62b1531ce7c9c98b94/skills/gm-design-review/SKILL.md#L32-L38

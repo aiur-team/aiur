@@ -9,16 +9,16 @@ import { providerTerms } from '../../../docs/research/2026-12-15-aiur-v1-compone
 
 const props = defineProps<{ view: 'cards' | 'matrix' | 'graph' }>()
 const views = { cards: 'All components', matrix: 'Implementation matrix', graph: 'Dependency graph' }
-const { rows, totals, categories } = data
+const { rows, totals, categories, areas } = data
 const tabs = { cards: '/components/', matrix: '/components/matrix', graph: '/components/graph' }
 const fields = {
-  category: categories, method: [...new Set(rows.map(r => r.method))],
+  category: categories, area: areas, method: [...new Set(rows.map(r => r.method))],
   dependencies: [...new Set(rows.flatMap(r => r.dependencies))].sort(),
   current: Object.keys(totals.current), ready: Object.keys(totals.ready),
   effort: Object.keys(totals.effort), confidence: Object.keys(totals.confidence),
   approach: Object.keys(totals.approach), balance: [...new Set(rows.map(r => r.balance))]
 }
-const labels = { category: 'Category', method: 'Research method', dependencies: 'Test input', current: 'Today', ready: 'V1 readiness', effort: 'Effort',
+const labels = { category: 'Category', area: 'Focus area', method: 'Research method', dependencies: 'Test input', current: 'Today', ready: 'V1 readiness', effort: 'Effort',
   confidence: 'Confidence', approach: 'Approach', balance: 'Judgment' }
 const columns = { name: 'Component', current: 'Today', ready: 'V1', effort: 'Effort', full: 'Full',
   confidence: 'Confidence', approach: 'Approach', dependencies: 'Test inputs' }
@@ -32,18 +32,23 @@ const sort = ref<Column>('name')
 const reverse = ref(false)
 const keys = Object.keys(fields) as Field[]
 const rowUrl = (row: Row) => withBase('/components/' + row.slug)
+const first = rows.find(r => r.reviewRank === 1)!
 const byID = new Map(rows.map(row => [row.id, row]))
 const count = (rows: Row[], category: string) => rows.filter(row => row.category === category)
 const active = computed(() => query.value || keys.some(k => filters[k]))
 const matched = computed(() => {
   const words = query.value.toLowerCase().trim().split(/\s+/)
-  return rows.filter(row => {
+  const matches = rows.filter(row => {
     if (!keys.every(k => !filters[k] || (k === 'dependencies'
       ? row.dependencies.includes(filters[k]) : row[k] === filters[k]))) return false
-    const text = [row.id, row.slug, row.name, row.category, row.goal, row.value, row.skill, row.approach,
-      row.availability, row.method, providerTerms[row.id], ...row.members].join(' ').toLowerCase()
+    const text = [row.id, row.slug, row.name, row.category, row.area, row.goal, row.value, row.skill, row.approach,
+      row.availability, row.method, providerTerms[row.id], ...row.members, ...row.aliases].join(' ').toLowerCase()
     return words.every(w => text.includes(w))
   })
+  // An exact title such as "Build UI" otherwise finds "ui" inside every mention of "build".
+  const phrase = words.join(' ')
+  const exact = matches.filter(r => [r.name, r.skill, ...r.aliases].some(label => label.toLowerCase() === phrase))
+  return exact.length ? exact : matches
 })
 const groups = computed(() => categories.map(name => ({ name, entries: count(matched.value, name) }))
   .filter(group => group.entries.length))
@@ -79,6 +84,11 @@ onMounted(() => {
   const p = new URLSearchParams(location.search)
   query.value = p.get('q') || ''
   for (const k of keys) if (fields[k].includes(p.get(k) || '')) filters[k] = p.get(k)!
+  // The original category deep links identified the narrower research areas.
+  const old = p.get('category') || ''
+  if (areas.includes(old)) filters.area = old
+  const family = rows.find(r => r.family === old)
+  if (family) filters.category = family.category
   showFilters.value = filterCount.value > 0
   const key = p.get('sort') as Column
   if (Object.hasOwn(columns, key)) sort.value = key
@@ -93,10 +103,7 @@ onMounted(() => {
     <div class="kicker"><a :href="withBase('/')">Aiur docs</a> / V1 design review</div>
     <h1>{{ views[view] }}</h1>
     <p>{{ rows.length }} proposals in {{ categories.length }} categories. Compare current behavior with standalone V1 readiness.</p>
-    <a :href="withBase('/v1/roadmap#reuse-options')">Compare reuse options</a> ·
-    <a :href="withBase('/v1/providers')">Provider routes</a> ·
-    <a :href="withBase('/v1/aiur-claude')">Claude App Server (companion)</a> ·
-    <a :href="withBase('/reference/components')">V0 component registry ↗</a>
+    <a :href="rowUrl(first)">Review in build order →</a>
   </div>
   <nav aria-label="Component views" class="view-tabs">
     <a v-for="(title, key) of views" :key="key" :aria-label="title" :aria-current="view === key ? 'page' : undefined"
@@ -122,7 +129,7 @@ onMounted(() => {
         <input v-model="query" type="search" placeholder="Search components, IDs, skills…" aria-label="Search components" />
       </label>
         <button type="button" :aria-expanded="showFilters" aria-controls="library-filters" @click="showFilters = !showFilters">
-          Filters{{ filterCount ? ' · ' + filterCount : '' }} {{ showFilters ? '−' : '+' }}
+          Filters{{ filterCount ? ' (' + filterCount + ')' : '' }} {{ showFilters ? '−' : '+' }}
         </button>
       </div>
       <div v-show="showFilters" class="atlas-filter" id="library-filters">
@@ -131,7 +138,7 @@ onMounted(() => {
         <select v-model="filters[key]" :aria-label="labels[key]">
           <option value="">All</option>
           <option v-for="value of options" :key="value" :value="value">
-            {{ key === 'dependencies' ? value + ' · ' + byID.get(value)?.name : value }}
+            {{ key === 'dependencies' ? byID.get(value)?.name + ' (' + value + ')' : value }}
           </option>
         </select>
       </label>
@@ -145,8 +152,10 @@ onMounted(() => {
     <p v-if="!matched.length">No matches. Try a capability such as “provider-adapters” or clear the filters.</p>
     <template v-else-if="view === 'cards'">
       <section v-for="group in groups" :key="group.name" class="family">
-        <h2 :id="'category-' + (categories.indexOf(group.name) + 1)">
-          <a :href="'#category-' + (categories.indexOf(group.name) + 1)">{{ group.name }}</a>
+        <span v-for="area in areas.filter(a => group.entries.some(r => r.area === a))"
+          :key="area" :id="'category-' + (areas.indexOf(area) + 1)" aria-hidden="true" />
+        <h2 :id="'family-' + group.entries[0].family">
+          <a :href="'#family-' + group.entries[0].family">{{ group.name }}</a>
           <small>{{ group.entries.length }}</small>
         </h2>
         <div class="card-grid">

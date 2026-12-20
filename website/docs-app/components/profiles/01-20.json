@@ -109,7 +109,7 @@
     "metric": "Measure seconds from each new branch tip to its first complete verdict. Show unresolved tips alongside the measured times.",
     "actors": [
       "Merge reviewer",
-      "Main Branch Health",
+      "Branch Health",
       "Check provider"
     ],
     "messages": [
@@ -176,7 +176,7 @@
       "Release one named pause",
       "Check the current revision",
       "Prerequisite still open",
-      "Show Active and Blocked"
+      "Active, waiting on a dependency"
     ]
   },
   {
@@ -189,7 +189,7 @@
     "metric": "Measure the share of pull requests with all required evidence current on the first verification attempt.",
     "actors": [
       "Reviewer",
-      "PR Evidence Check",
+      "PR Check",
       "Artifact store"
     ],
     "messages": [
@@ -293,7 +293,7 @@
       "User or Executor"
     ],
     "messages": [
-      "Ship roomy and ask",
+      "Ask after shipping roomy UI",
       "Show optional preview",
       "Prefer compact instead",
       "Return one correction link"
@@ -325,11 +325,11 @@
     "detail": "A review comment arrives by webhook and appears again in a catch-up read. Publish one observation for that revision. If the reviewer edits the comment, the new revision gets its own observation.",
     "why": "A delivery ID can identify a repeated webhook but cannot identify the same comment in a poll. Code compares the underlying object and revision across both sources, even after restart.",
     "dashboard": "Views consume the shared repository observations and can show their age. Opening another view adds no independent GitHub polling loop.",
-    "data": "Repository Events records each object’s identity, revision and the last fully checked range. GitHub Access manages the API budget and the tracker interprets ticket fields.",
+    "data": "Repo Events records each object’s identity, revision and the last fully checked range. GitHub Access manages the API budget and the tracker interprets ticket fields.",
     "metric": "Count emitted observations per distinct comment revision across webhooks and catch-up reads, including edits during a restart.",
     "actors": [
       "Catch-up reader",
-      "Repository Events",
+      "Repo Events",
       "Observation log"
     ],
     "messages": [

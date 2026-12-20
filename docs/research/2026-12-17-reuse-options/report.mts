@@ -1,24 +1,28 @@
-// Run from the repository root on Node 24. No network or installation required.
+// Node 24. No network or installation required.
 import { readFileSync, mkdirSync, writeFileSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
 import { resolve } from 'node:path'
 import assert from 'node:assert/strict'
+import { displayName } from '../2026-12-15-aiur-v1-component-review/implementation/tools/presentation.mjs'
 import { loadOptions, describeLanguage, roles, groups, change, range, location, check, type Option } from './reuse.mts'
 
-const rows = loadOptions('.')
-const research = 'docs/research/2026-12-15-aiur-v1-component-review'
+const root = resolve(import.meta.dirname, '../../..')
+const rows = loadOptions(root)
+const comparisons = rows.reduce((n, r) => n + r.tools.length, 0)
+assert.equal(comparisons, 161, 'Review changes in tool coverage')
+const research = resolve(root, 'docs/research/2026-12-15-aiur-v1-component-review')
 const inventory: {id:string, name:string}[] = JSON.parse(readFileSync(research + '/inventory.json', 'utf8'))
 const guide = (i: number) => groups[Math.floor(i / 13)]
-const owners = new Map(inventory.map(r => [r.id, r]))
+const owners = new Map(inventory.map(r => [r.id, displayName(r)]))
 assert.equal(inventory.length, rows.length)
 for (const r of inventory) assert(r.name?.trim(), r.id)
 assert.deepEqual([...owners.keys()].sort(), rows.map(r => r.id))
 const pins = JSON.parse(readFileSync(research + '/studies/shell/pins.json', 'utf8'))
 const emit = (path: string, lines: string[]) => {
-  const file = location + '/' + path
+  const file = resolve(root, location, path)
   const text = lines.join('\n').trimEnd() + '\n'
   if (process.argv.includes('--write')) {
-    mkdirSync(location + '/guide', {recursive: true})
+    mkdirSync(resolve(root, location, 'guide'), {recursive: true})
     writeFileSync(file, text)
   } else assert.equal(readFileSync(file, 'utf8') === text, true, 'Refresh ' + file)
 }
@@ -29,11 +33,39 @@ const count = (key: 'route'|'confidence') => {
 }
 const cell = (s:string) => s.replaceAll('|','\\|')
 const ref = (item: {name:string, url:string}) => '[' + item.name.replaceAll(']', '\\]') + '](<' + item.url + '>)'
-const help = 'Engineering days for the same first use. Saved days compare the lower estimates, then the upper estimates. Negative means added work. The ranges are assumptions, not measured savings. [How to read them](README.md#estimates).'
+const help = 'Engineering days for the same first use. Saved days compare the lower estimates, then the upper estimates. Negative means added work. These are planning estimates. [How to read them](README.md#estimates).'
+type Release = {
+  manager: string, name: string, version: string, owners: string[],
+  bytes?: number, compatible?: boolean | null, scripts?: string[]
+}
+const registry: {node: string, packages: Release[]} =
+  JSON.parse(readFileSync(resolve(import.meta.dirname, 'registry.json'), 'utf8'))
+const footprint = 'Package bytes exclude dependencies. Measure the resolved install, native binaries and startup on the target host before adopting a tool.'
+function distribution({id, alternative: a}: Option) {
+  const lines = [
+    '**Distribution review** · ' + ref({name: a.candidate, url: a.source}) + ' · `' + a.channel + '`', '',
+    a.advice, '',
+    '- **Before adoption** · ' + a.risk
+  ]
+  const [manager, name] = a.channel.split(' · ')
+  if (manager === 'npm' || manager === 'PyPI' || manager === 'Cargo') {
+    const p = registry.packages.find(p => p.manager === manager && p.name === name && p.owners.includes(id))
+    assert(p, id + ' distribution missing from registry evidence for ' + a.channel)
+    if (manager === 'npm') {
+      assert(typeof p.bytes === 'number' && p.scripts, id + ' npm metadata')
+      lines.push('- **Footprint** · Version ' + p.version + ' unpacks to ' + p.bytes.toLocaleString('en-US') +
+        ' bytes before dependencies.' + (p.scripts.length ? ' Check scripts for ' + p.scripts.join(', ') + '.' : '') +
+        (p.compatible === false ? ' The declared range excludes Node ' + registry.node + '.' : ''))
+    }
+  }
+  lines.push('- [Package evidence for ' + id + '](../REGISTRY.md#' + id.toLowerCase() + ')', '')
+  return lines
+}
 const bridges = rows.filter(r => r.removal)
 const index = [
   '# Implementation options for all 78 components', '',
-  '**All choices open for operator review.** Select a component to compare the direct implementation with a tool, library or platform behind the same Aiur package. [Review process](README.md#review-one-component)', '',
+  '**All choices open for operator review.** Start with the [proposed first use](../2026-12-15-aiur-v1-component-review/implementation/REVIEW.md). This table prices a specific reuse alternative behind each Aiur package. [Review process](README.md#review-one-component)', '',
+  '**Coverage** · ' + comparisons + ' tool comparisons. Each guide also reviews one distribution or platform option per component. Some options revisit the same tool. [Package evidence](REGISTRY.md) · ' + footprint, '',
   '**Bash scope** · ' + Object.entries(roles).map(([key,label]) =>
     label + ' ' + rows.filter(r => r.language.bash===key).length).join(' · '), '',
   '[Language review and measured limits](../2026-12-15-aiur-v1-component-review/studies/shell/selection.md) · The estimates compare the original tasks. A new command, changed host or expanded packaging needs its own assessment.', '',
@@ -43,29 +75,31 @@ const index = [
   '| --- | --- | --- | --- | ---: | ---: | ---: | --- |'
 ]
 const pages = new Map(groups.map(key => [key, [
-  '# Reuse options · ' + key, '', '[All 78](../REPORT.md) · '+help.replace('(README.md','(../README.md'), ''
+  '# Reuse options · ' + key, '', '[All 78](../REPORT.md) · '+help.replace('(README.md','(../README.md'), '',
+  '[Package evidence](../REGISTRY.md) · ' + footprint, ''
 ]]))
 let checked = 0
 for (const [i,r] of rows.entries()) {
   const {id, route, tools, factory, language} = r
-  const owner = owners.get(id)!
-  const title = id + ' · ' + owner.name
+  const name = owners.get(id)!
+  const title = id + ' · ' + name
   const detail = 'guide/' + guide(i) + '.md#' + id.toLowerCase()
   index.push('| ['+cell(title)+']('+detail+') | '+describeLanguage(language)+' | '+route+' | '+cell(tools[0].name)+' | '+range(r.direct)+' | '+range(r.reuse)+' | '+change(r)+' | '+r.confidence+' |')
   const info = pages.get(guide(i))!
-  info.push('## '+id, '', '**[' + owner.name + '](../../2026-12-15-aiur-v1-component-review/implementation/components/' + id + '.md)** · Open for operator review', '',
+  info.push('## '+id, '', '**[' + name + '](../../2026-12-15-aiur-v1-component-review/implementation/components/' + id + '.md)** · Open for operator review', '',
     '- **'+describeLanguage(language)+'** · '+language.why,
     '- **Dependency impact** · '+language.deps,
     ...(language.test ? ['- **Shell check** · '+language.test] : []),
     '- **Direct · '+range(r.direct)+' days** · '+r.inHouse,
     '- **Reuse · '+range(r.reuse)+' days** · '+tools[0].name+' · '+tools[0].fit,
-    '- **Research recommendation** · '+route+' · '+r.prototype,
+    '- **Alternative under review** · '+route+' · '+r.prototype,
     '- **Factory** · '+ref(factory)+' · '+factory.lesson,
     '- **Candidate** · '+ref(tools[0])+' · '+tools[0].terms,
     ...tools.slice(1).map(t => '- **Also considered** · '+ref(t)+' · '+t.terms+' · '+t.fit),
     '- **Keep in Aiur** · '+r.retain, '- **Decision test** · '+r.exit, '',
     ...(r.removal ? ['**Later removal** · Add '+range(r.removal.days)+' days if replaced. Low confidence. '+r.removal.plan, ''] : []),
-    '**Estimated days saved** · '+change(r)+' · '+r.confidence+' confidence. '+r.basis, '')
+    '**Estimated days saved** · '+change(r)+' · '+r.confidence+' confidence. '+r.basis, '',
+    ...distribution(r))
   const parsed = new URL(factory.url)
   const m = decodeURIComponent(parsed.pathname).match(/^\/([^/]+\/[^/]+)\/blob\/([a-f0-9]{40})\/(.+)$/)
   assert(m && parsed.hostname === 'github.com', id + ' pin')
@@ -90,10 +124,16 @@ for (const r of bridges) {
   const removal = r.removal!.days
   const both = range([r.reuse[0] + removal[0], r.reuse[1] + removal[1]])
   const link = 'guide/'+guide(rows.indexOf(r))+'.md#'+r.id.toLowerCase()
-  index.push('| ['+r.id+' · '+cell(owners.get(r.id)!.name)+']('+link+') | '+range(r.reuse)+' | '+range(removal)+' | '+both+' | '+range(r.direct)+' |')
+  index.push('| ['+r.id+' · '+cell(owners.get(r.id)!)+']('+link+') | '+range(r.reuse)+' | '+range(removal)+' | '+both+' | '+range(r.direct)+' |')
 }
 if (process.argv.includes('--test')) {
+  const registryText = readFileSync(resolve(import.meta.dirname, 'REGISTRY.md'), 'utf8')
+  for (const r of rows) assert(registryText.includes('### ' + r.id + '\n'), r.id + ' registry heading')
   const invalid: ((r:Option)=>void)[] = [
+    r=>{r.alternative.candidate=''}, r=>{r.alternative.source='file:///tmp/invalid'},
+    r=>{r.alternative.channel='npm · unsafe`link'}, r=>{r.alternative.risk=''}, r=>{r.alternative.advice=''},
+    r=>{r.review.peer=r.id}, r=>{r.review.peer='BO-79'}, r=>{r.review.change=''},
+    r=>{r.review.shape='Expand' as Option['review']['shape']}, r=>{r.review.scenario='Run <script>'},
     r=>{r.id='BO-02'}, r=>{r.tools.splice(1)}, r=>{r.tools[0].url=r.tools[1].url},
     r=>{r.tools.at(-1)!.name=r.tools[0].name}, r=>{r.tools.at(-1)!.terms=''},
     r=>{r.factory.url='file:///tmp/invalid'}, r=>{r.direct=[2,1]}, r=>{r.reuse=[0,1]},
@@ -108,8 +148,11 @@ if (process.argv.includes('--test')) {
     corrupt(sample)
     assert.throws(()=>check(sample,0))
   }
-  console.log('Rejected', invalid.length, 'damaged records.')
+  const wrongOwner = structuredClone(rows[0])
+  wrongOwner.alternative.channel = 'npm · ssh2'
+  assert.throws(() => distribution(wrongOwner), /distribution missing/)
+  console.log('Rejected', invalid.length, 'damaged records and one mismatched package owner.')
 }
 emit('REPORT.md',index)
 for(const [key, lines] of pages) emit('guide/'+key+'.md',lines)
-console.log(rows.length, 'components.', checked, 'factory source spans checked.', count('route'), count('confidence'))
+console.log(rows.length, 'components.', comparisons, 'tool comparisons.', checked, 'factory source spans checked.', count('route'), count('confidence'))

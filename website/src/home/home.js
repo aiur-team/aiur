@@ -1,22 +1,47 @@
-import {glyph} from './glyphs.js';
+import {glyph,strokes} from './glyphs.js';
 import {factory} from './factory.js';
+import {follow} from './follow.js';
 import {directory} from './directory.js';
-import {compare} from './compare.js';
-import {timeline} from './timeline.js';
+import {currentId} from './trials.js';
+import {atlas} from './atlas.js';
+import {backdrop} from './backdrop.js';
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
 const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
-import {balance} from './balance.js';
 const reduce=matchMedia('(prefers-reduced-motion: reduce)');
 let quiet=reduce.matches;
 try{quiet=quiet||localStorage.getItem('aiur-quiet')==='yes'}catch{}
-let setPaused;
+let yard;
 function motion(){
- setPaused?.(quiet);
+ yard?.pause(quiet);
  document.body.classList.toggle('quiet',quiet);
- $('#motion').innerHTML=glyph(quiet?'play':'pause',18);
- $('#motion').setAttribute('aria-pressed',String(quiet));
- $('#motion').title=quiet?'Resume motion':'Pause motion';
- $('#motion').setAttribute('aria-label',$('#motion').title);
+ $('#motion').checked=quiet;
+}
+// Match the actual typeface, including its weight and letter spacing. Only
+// Runtime determines the width, so a resize cannot feed back into its input.
+function fitTitle(){
+ const runtime=$('.runtimeLine'),lines=$$('.unitLine,.yardTitle p span');
+ function fit(){
+  if($('.hero').classList.contains('following'))return;
+  // Animated title spans are visually scaled during the transition. Their
+  // untransformed layout widths stay accurate on the very first frame back.
+  const widthOf=el=>parseFloat(getComputedStyle(el).width);
+  const width=widthOf(runtime);
+  if(!Number.isFinite(width)||width<=0)return;
+  $('.yardLayout').style.setProperty('--headline-width',width+'px');
+  for(const line of lines){
+   line.style.removeProperty('font-size');
+   line.style.removeProperty('letter-spacing');
+  }
+  const sizes=lines.map(line=>width*parseFloat(getComputedStyle(line).fontSize)/widthOf(line));
+  lines.forEach((line,i)=>line.style.fontSize=sizes[i]+'px');
+  // Correct the last fraction of a pixel after the browser rounds each glyph.
+  const tracking=lines.map(line=>(parseFloat(getComputedStyle(line).letterSpacing)||0)+
+   (width-widthOf(line))/line.textContent.length);
+  lines.forEach((line,i)=>line.style.letterSpacing=tracking[i]+'px');
+ }
+ new ResizeObserver(fit).observe(runtime);
+ $('.hero').addEventListener('aiur:title',fit);
+ document.fonts.ready.then(fit);
 }
 export function displayTheme(theme){
  const light=theme==='light';
@@ -28,22 +53,34 @@ function menu(open){
  $('#menu').innerHTML=glyph(open?'x-mark':'bars-3',22);
  $('#nav').classList.toggle('show',open);
 }
-function showTour(){
- if(location.hash==='#ready-build')history.replaceState(null,'','#factory-tour');
- if(!$('#yardView').open&&location.hash==='#factory-tour')$('#follow').click();
+// Keep old bookmarks pointed at the single factory.
+function legacyFactoryLink(){
+ if(!['#ready-build','#factory-tour','#lifecycle','#demo'].includes(location.hash))return;
+ history.replaceState(history.state,'','#top');
+ window.scrollTo({top:0,behavior:'instant'});
 }
 export function initializeHome(){
- compare($('#compare'),esc);
+ // Keep links from earlier versions useful after moving the long guides into Docs.
+ const legacy=new URL(location.href);
+ const target=legacy.searchParams.has('workflow')?'group-workflow':currentId(legacy.searchParams.get('try'));
+ if(target&&['','#example','#spectrum','#workflows'].includes(legacy.hash)){
+  legacy.searchParams.delete('try');legacy.searchParams.delete('workflow');
+  legacy.hash='component/'+target;
+  history.replaceState(null,'',legacy);
+ }else if(legacy.hash==='#compare')location.replace('/docs/v1/benchmark#compare-documented-behavior');
+ else if(['#workflows','#parallel-work'].includes(legacy.hash))location.replace('/docs/v1/verification'+(legacy.hash==='#parallel-work'?'#when-parallel-work-meets':''));
+ else if(['#spectrum','#example'].includes(legacy.hash))history.replaceState(null,'','#components');
  $$('[data-glyph]').forEach(e=>e.innerHTML=glyph(e.dataset.glyph,22));
+ fitTitle();
  motion();
- $('#motion').onclick=()=>{quiet=!quiet;motion();try{localStorage.setItem('aiur-quiet',quiet?'yes':'no')}catch{}};
+ $('#motion').onchange=e=>{quiet=e.target.checked;motion();try{localStorage.setItem('aiur-quiet',quiet?'yes':'no')}catch{}};
  reduce.onchange=()=>{if(reduce.matches){quiet=true;motion()}};
  $('#menu').onclick=()=>menu(!$('#nav').classList.contains('show'));
  document.addEventListener('click',e=>{if(!e.composedPath().includes($('#menu'))&&$('#nav').classList.contains('show'))menu(false)});
  $('#mast').onfocusout=e=>{if(e.relatedTarget&&!$('#mast').contains(e.relatedTarget))menu(false)};
- setPaused=factory($('#factory'));setPaused(quiet);
- showTour();
- window.addEventListener('hashchange',showTour);
+ yard=factory($('#factory'));yard.pause(quiet);
+ legacyFactoryLink();
+ window.addEventListener('hashchange',legacyFactoryLink);
 }
 async function copy(button,value){
  const original=button.dataset.label||button.innerHTML;
@@ -63,24 +100,32 @@ async function copy(button,value){
 }
 export function displayDirectory(data){
  const {components}=data;
+ backdrop($('#catalogBackdrop'),components);
  const byId=new Map(components.map(c=>[c.id,c]));
- const bands=8;
- $('#drift').innerHTML=Array.from({length:bands},(_,n)=>{
-  const row=components.filter((c,i)=>i%3===n%3).map(c=>'<span>'+glyph(c.icon,45)+'</span>').join('');
-  return '<div class="belt"><div>'+row+'</div><div>'+row+'</div></div>';
- }).join('');
+ // The animation can load without the catalog. Its component badges use the same paths as the list.
+ const marks=$('#factory defs');
+ const families=new Map(data.categories.map(g=>[g.id,g.title]));
+ for(const ref of $$('#factory [href^="#yd-icon-"]')){
+  const id=ref.getAttribute('href').slice(1);
+  const c=byId.get(id.slice('yd-icon-'.length));
+  const building=ref.closest('[data-chamber]');
+  building.dataset.family=c.category;
+  const title=document.createElementNS('http://www.w3.org/2000/svg','title');
+  title.textContent=c.name+' ('+families.get(c.category)+')';
+  building.prepend(title);
+  if(document.getElementById(id))continue;
+  marks.insertAdjacentHTML('beforeend',`<symbol id="${id}" viewBox="0 0 24 24"><path d="${strokes[c.icon]}" fill="none" stroke-width="2"/></symbol>`);
+ }
  $('#ask').textContent=data.prompt;
  $('#copyPrompt').onclick=e=>copy(e.currentTarget,$('#ask').textContent);
- const trial=balance({data,glyph,esc,copy});
- const openComponent=directory({data,esc,menu,copy,glyph,trial});
- timeline({byId,open:openComponent,glyph,esc});
+ follow({yard,byId,families,glyph,esc});
+ const panel=directory({data,esc,menu,glyph});
+ const select=atlas({data,glyph,esc,...panel,search:$('#libraryQuery')});
+ panel.connect(select);
  settleAnchor();
 }
 function settleAnchor(){
  // A direct link can arrive before fonts and the generated sections above it have a height.
- // Keep shared trial links from earlier previews pointed at the selected demo.
- const query=new URLSearchParams(location.search);
- if(location.hash==='#workflows'&&(query.has('try')||query.has('workflow')))history.replaceState(history.state,'','#example');
  const destination=location.hash;
  const anchor=document.getElementById(destination.slice(1));
  if(anchor){

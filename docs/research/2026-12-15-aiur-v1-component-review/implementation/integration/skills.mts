@@ -20,6 +20,7 @@ function suggest(term: string, id: string) {
 for (const term of skillAliases(checkpoint)) suggest(term, 'meta-improve')
 const members = new Map<string,string>()
 for (const t of plan.tickets) {
+  if (leaves.find(l => l.id === t.id)?.name !== t.skill) suggest(t.skill, t.id)
   for (const id of t.members) {
     assert(!members.has(id) && items.has(id), id)
     members.set(id, t.id)
@@ -88,6 +89,8 @@ for (const [hint,ids] of hints) {
 assert.deepEqual([...hints.get('/aiur')!],['BO-42'])
 assert.equal(routes.get('/aiur-tools discover')?.id,'BO-42')
 assert.equal(routes.get('/aiur-tools audit')?.id,'audit')
+assert.equal(routes.get('/aiur-voice adapters')?.id,'BO-74')
+assert.deepEqual([...hints.get('/aiur-voice elevenlabs')!],['BO-74'])
 assert.deepEqual([...hints.get('/host-jobs')!].sort(), ['BO-18','BO-64'])
 assert.deepEqual([...hints.get('/aiur-delivery-report')!].sort(), ['BO-31','BO-33'])
 assert(!routes.has('/aiur-command') && routes.get('/aiur-request')?.owner==='BO-15')
@@ -120,6 +123,11 @@ selectedRules('BO-40','BO-08','delta')
 selectedRules('BO-19','BO-18','BO-17','BO-16')
 selectedRules('BO-19','BO-09','BO-07')
 assert.throws(()=>selectedRules('BO-01','BO-18'), /Unrelated guide/)
+// A host can supply a personal preference without a settings lookup or an analytics report.
+const request = new Map(index.get('BO-15')!.when)
+assert.equal(request.get('A typed setting or enforced bound is unclear'), 'BO-21')
+assert.equal(request.get('The review needs aggregate evidence of approvals or corrections'), 'BO-33')
+assert.deepEqual(selectedRules('BO-15','brief'), ['intent'])
 // Quota loss and stale data are different questions, even if both targets resolve.
 const dashboard = new Map(index.get('BO-48')!.when)
 assert.equal(dashboard.get('Navigation coincides with GitHub quota loss'), 'BO-02')

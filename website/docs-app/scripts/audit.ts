@@ -1,5 +1,6 @@
 import { profiles } from './profiles.ts'
-import { presentation } from '../../../docs/research/2026-12-15-aiur-v1-component-review/implementation/tools/presentation.mjs'
+import { displayName, presentation } from '../../../docs/research/2026-12-15-aiur-v1-component-review/implementation/tools/presentation.mjs'
+import { skillTree } from '../../../docs/research/2026-12-15-aiur-v1-component-review/implementation/integration/skill-tree.mts'
 import { readFileSync } from 'node:fs'
 import { methods, questions } from '../../../docs/research/2026-12-15-aiur-v1-component-review/library/src/study-map.js'
 import { resolve } from 'node:path'
@@ -43,6 +44,7 @@ interface Ticket {
   component: string
   members: string[]
   category: string
+  epic: string
   icon: string
   outcome: string
   example: string
@@ -69,6 +71,7 @@ interface Catalog {
 }
 interface Identity { id: string, name: string, component: string, members: string[], proposal: string, study: string }
 export interface Inputs {
+  epics: { key: string, title: string }[]
   catalog: Catalog
   tickets: Ticket[]
   inventory: Identity[]
@@ -82,7 +85,7 @@ export function readInputs(root: string): Inputs {
   const reviewed: { id: string, level: number, choice: string, failure: string, probe: string }[] =
     ['01-13', '14-26', '27-39', '40-52', '53-65', '66-78']
     .flatMap(file => read('implementation/sources/' + file))
-  const tickets: Ticket[] = read('plan').tickets
+  const { tickets, epics }: Pick<Inputs, 'tickets' | 'epics'> = read('plan')
   const catalog: Catalog = read('library/src/catalog')
   unique(reviewed.map(r => r.id), tickets.length, 'reviewed rating')
   for (const t of tickets) {
@@ -96,12 +99,17 @@ export function readInputs(root: string): Inputs {
     t.assessment.agent = card.judgment
     t.assessment.code = card.operation
     owner.settings = card.settings
-    // Both surfaces narrowed to native tools. Keep the original, broader proposals in the archive.
-    if (t.component === 'tui' || t.component === 'watch-app') {
+    // These capabilities changed scope after the original inventory was filed.
+    if (['tui', 'watch-app', 'elevenlabs-adapter'].includes(t.component)) {
       t.why = rating.choice
       t.assessment.test = rating.failure
       t.assessment.retirement = rating.probe
       const capability = catalog.items.find(c => c.id === t.component)!
+      if (t.component === 'elevenlabs-adapter') {
+        capability.long = 'Use native speech when it meets the request. Otherwise bind one authorized operation on one account. Dictation, narration, two-way conversation and quota reads each require their own capability.'
+        capability.example = card.example
+        continue
+      }
       capability.long = t.component === 'tui'
         ? 'Open a saved result in a terminal pager. Use a separate pane for a live session if one is available.'
         : 'Mirror an existing phone notification. Show the observation time when available and keep locked previews generic.'
@@ -112,7 +120,7 @@ export function readInputs(root: string): Inputs {
     }
   }
   return {
-    catalog, tickets, inventory: read('inventory'),
+    catalog, tickets, epics, inventory: read('inventory'),
     levels: read('library/src/policies').method.levels,
     findings: ['01-19', '20-39', '40-59', '60-78'].flatMap(file => read('audit/' + file))
   }
@@ -123,13 +131,16 @@ function unique(keys: string[], size: number, what: string) {
   assert.equal(new Set(keys).size, size, 'duplicate ' + what)
 }
 
-export function validate(root: string, { tickets, catalog, findings, inventory }: Inputs) {
+export function validate(root: string, { tickets, epics, catalog, findings, inventory }: Inputs) {
   for (const rows of [tickets, findings, inventory]) unique(rows.map(r => r.id), 78, 'BO ID')
   unique(tickets.map(t => t.component), 78, 'component')
   unique(tickets.flatMap(t => t.members), 113, 'public capability')
   unique(catalog.items.map(i => i.id), 114, 'catalog capability')
   unique(catalog.audit.map(a => a.component), 78, 'settings owner')
-  unique(catalog.cats.map(c => c[0]), 14, 'category')
+  unique(catalog.cats.map(c => c[0]), 14, 'historical area')
+  unique(epics.map(e => e.key), 6, 'category')
+  unique(epics.map(e => e.title), 6, 'category title')
+  assert.deepEqual(new Set(tickets.map(t => t.epic)), new Set(epics.map(e => e.key)))
   assert.deepEqual(catalog.internal, ['system-utilities'])
   assert.deepEqual(tickets.flatMap(t => t.members).sort(),
     catalog.items.map(i => i.id).filter(id => !catalog.internal.includes(id)).sort(), 'orphan capability')
@@ -191,25 +202,48 @@ export function validate(root: string, { tickets, catalog, findings, inventory }
 export function assemble(root: string) {
   const inputs = readInputs(root)
   validate(root, inputs)
-  const { catalog, tickets, inventory, findings, levels } = inputs
+  const { catalog, tickets, epics, inventory, findings, levels } = inputs
+  // Review each component on its first appearance. Later slices keep their prerequisites.
+  const load = (name: string) => JSON.parse(readFileSync(resolve(root, research, 'implementation', name + '.json'), 'utf8'))
+  const graph: { id: string, component: string }[] = load('graph').tickets
+  const blocks: { tickets: string[] }[] = load('launch/order')
+  const order = blocks.flatMap(b => b.tickets)
+  unique(order, graph.length, 'review ticket')
+  const owners = new Map(graph.map(t => [t.id, t.component]))
+  const review = [...new Set(order.map(id => owners.get(id)))]
+  assert.deepEqual(new Set(review), new Set(tickets.map(t => t.id)), 'unknown review component')
   const profileFor = profiles(root, research)
+  const skills = new Map(skillTree(resolve(root, research)).leaves.map(leaf => [leaf.id, leaf]))
+  // Resolve references in public prose without renaming filed tickets, URLs or contract symbols.
+  const renamed = tickets.filter(t => displayName(t) !== t.title)
+  const currentText = (text: string) => renamed.reduce((s, t) => s.replaceAll(t.title, displayName(t)), text)
   const entries = tickets.map(t => {
     const profile = profileFor(t.id, t.members)
     const f = findings.find(f => f.id === t.id)!
     const record = inventory.find(i => i.id === t.id)!
+    const name = displayName(t)
+    const skill = skills.get(t.id)!.name
+    const aliases = new Set<string>()
+    if (name !== t.title) aliases.add(t.title)
+    if (skill !== t.skill) aliases.add(t.skill)
     const group = catalog.groups.find(g => g.id === t.component)
+    if (group) group.boundary = currentText(group.boundary)
+    t.mcp.note = currentText(t.mcp.note)
     const settings = catalog.audit.find(a => a.component === t.component)!.settings
     const capabilities = t.members.map(id => {
-      const { name, long, guide, example } = catalog.items.find(i => i.id === id)!
-      return { id, name, long, guide, example }
+      const { name: filed, long, guide, example } = catalog.items.find(i => i.id === id)!
+      const label = id === t.component && name !== t.title ? name : filed
+      if (label !== filed) aliases.add(filed)
+      return { id, name: label, long: currentText(long), guide, example }
     })
     const rules = catalog.authority.filter(a => a.id === t.component || t.members.includes(a.id))
     const [codes, , question] = questions[Number(t.id.slice(3)) as keyof typeof questions]
     const leads = [...codes].map(key => methods[key as keyof typeof methods][0])
     const summary = {
       method: leads[0], value: profile.story.value, level: profile.level,
-      id: t.id, name: t.title, slug: t.component, category: t.category, icon: t.icon, goal: t.outcome,
-      members: t.members, skill: t.skill, phase: t.milestone, wave: t.wave, dependencies: t.depends_on,
+      id: t.id, name, slug: t.component, aliases: [...aliases], family: t.epic, area: t.category, reviewRank: review.indexOf(t.id) + 1,
+      category: epics.find(e => e.key === t.epic)!.title, icon: t.icon, goal: t.outcome,
+      members: t.members, skill, phase: t.milestone, wave: t.wave, dependencies: t.depends_on,
       current: f.current, ready: f.ready, effort: f.effort, full: f.full, confidence: f.confidence,
       approach: f.approach, availability: f.availability, balance: levels[t.assessment.level - 1][0]
     }
@@ -223,8 +257,12 @@ export function assemble(root: string) {
     current: count('current', states), ready: count('ready', states), effort: count('effort', sizes),
     full: count('full', sizes), confidence: count('confidence', confidence), approach: count('approach', strategies)
   }
-  const categories = catalog.cats.map(([name]) => name)
-  return { entries, directory: { revision, reviewed, categories, totals, rows } }
+  const areas = catalog.cats.map(([name]) => name)
+  const categories = epics.map(e => e.title)
+  const families: { id: string, title: string, art: string, example: string }[] =
+    JSON.parse(readFileSync(resolve(root, 'website/public/directory.json'), 'utf8')).categories
+  assert.deepEqual(families.map(g => [g.id, g.title]), epics.map(e => [e.key, e.title]))
+  return { entries, skills, directory: { revision, reviewed, categories, families, areas, totals, rows } }
 }
 export type Audit = ReturnType<typeof assemble>
 export type Row = Audit['entries'][number]['summary']

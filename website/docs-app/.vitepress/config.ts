@@ -6,6 +6,7 @@ import { resolve } from 'node:path'
 import { assemble, source } from '../scripts/audit'
 import { products } from './products'
 import { verificationText } from '../scripts/ticket-examples'
+import { researchCopy } from '../scripts/research-copy'
 import { providerNotes, providerTerms } from '../../../docs/research/2026-12-15-aiur-v1-component-review/implementation/launch/provider-owners.mts'
 
 const [aiur, archon, khala] = products
@@ -19,8 +20,8 @@ function librarySearch(file: string) {
   if (entry) {
     const { summary: row, finding: f, capabilities, settings, ticket, profile } = entry
     return [
-      { titles: [row.name], text: [row.id, row.category, row.goal, row.value, row.skill, profile.story.detail, ticket.why,
-          ...capabilities.flatMap(c => [c.name, c.id, c.long]), settings.example,
+      { titles: [row.name], text: [row.id, row.category, row.area, row.goal, row.value, row.skill, profile.story.detail, ticket.why,
+          ...row.aliases, ...capabilities.flatMap(c => [c.name, c.id, c.long]), settings.example,
           ...(ticket.operations ?? []).flatMap(op => [op.id, op.bindings.cli, op.grant])].join(' ') },
       ...(providerNotes[row.id] ? [{ titles: [row.name, 'Provider boundary'], anchor: 'provider-boundary',
         text: [providerTerms[row.id], providerNotes[row.id]].join(' ') }] : []),
@@ -40,6 +41,8 @@ function librarySearch(file: string) {
     index: 'All components', matrix: 'Implementation matrix', graph: 'Dependency graph'
   }
   if (slug && Object.hasOwn(pages, slug)) return [{ titles: [pages[slug]], text: 'Aiur V1 component library' }]
+  // Preserve bookmarks to retired planning articles without promoting them in the user guide.
+  if (/(?:^|\/)v1\/(?!quick-start\.md$)[^/]+\.md$/.test(file)) return []
   // VitePress falls back to its built-in splitter on a nullish result.
   return undefined!
 }
@@ -50,50 +53,24 @@ const handbook = [
     items: [
       { text: 'Overview', link: '/' },
       { text: 'Getting started', link: '/v1/quick-start' },
-      { text: 'Architecture', link: '/v1/architecture' },
-      { text: 'Loops, graphs and verification', link: '/v1/verification' },
-      { text: 'Project guidance', link: '/v1/project-guidance' },
-      { text: 'Design decisions', link: '/v1/decisions' },
-      { text: 'Build order and estimates', link: '/v1/roadmap' },
-      { text: 'Factory comparison', link: '/v1/benchmark' }
-    ]
-  },
-  {
-    text: 'Component library',
-    items: [
-      { text: 'All components', link: '/components/' },
-      { text: 'Implementation matrix', link: '/components/matrix' },
-      { text: 'Dependency graph', link: '/components/graph' }
+      { text: 'All components', link: '/components/' }
     ]
   }
 ]
-// Keep the overview concise. Deeper V1 guides and component pages also expose integrations.
-const integrations = {
-  text: 'Integrations',
-  items: [
-    { text: 'Providers and agent access', link: '/v1/providers' },
-    { text: 'Claude App Server', link: '/v1/aiur-claude' },
-    { text: 'Khala and Aiur', link: '/v1/khala' }
-  ]
-}
-const byCategory = {
-  text: 'By category',
-  items: library.directory.categories.map(category => ({
-    text: category,
-    collapsed: true,
-    items: library.directory.rows
-      .filter(row => row.category === category)
-      .sort((a, b) => a.name.localeCompare(b.name, 'en'))
-      .map(row => ({ text: row.name, link: '/components/' + row.slug }))
-  }))
-}
-
 export default withMermaid(defineConfig({
   title: 'Aiur Docs',
   description: 'Explore the Aiur V1 component plan and find the operating guides for Aiur V0.',
   base: '/docs/',
   outDir: '../dist/docs',
+  srcExclude: ['test-results/**','playwright-report/**'],
   cleanUrls: true,
+  markdown: {
+    config(md) {
+      md.core.ruler.before('block', 'aiur-research-excerpts', state => {
+        if (state.env.relativePath?.startsWith('v1/')) state.src = researchCopy(state.src)
+      })
+    }
+  },
   buildEnd(site) {
     const { directory, entries } = assemble(resolve(site.srcDir, '../..'))
     const components = entries.map(({ summary, finding: f, profile, settings }) => ({
@@ -122,6 +99,18 @@ export default withMermaid(defineConfig({
   },
   vite: {
     publicDir: '../public',
+    // The guide mounts the same compiled Markdown as the standalone page.
+    // Load only the component the reader picked, using VitePress dynamic routes.
+    plugins: [{
+      name: 'aiur:inline-guides',
+      resolveId(id) { if (id === 'virtual:aiur-guides') return '\0' + id },
+      load(id) {
+        if (id !== '\0virtual:aiur-guides') return
+        const pages = library.directory.rows.map(({ slug }) =>
+          JSON.stringify(slug) + ': () => import(' + JSON.stringify('/components/' + slug + '.md') + ')')
+        return 'export default {' + pages.join(',') + '}'
+      }
+    }],
     resolve: {
       alias: [
         {
@@ -157,7 +146,7 @@ export default withMermaid(defineConfig({
         socialLinks: [{ icon: 'github', link: 'https://github.com/aiur-team/archon' }],
         footer: {
           message: 'A document is an argument, not a summary.',
-          copyright: 'Archon · Always-on Architecture Docs'
+          copyright: 'Always-on architecture docs with Archon'
         }
       }
     },
@@ -172,12 +161,14 @@ export default withMermaid(defineConfig({
         socialLinks: [{ icon: 'github', link: 'https://github.com/aiur-team/khala' }],
         footer: {
           message: 'Nothing reaches your agent until you approve it.',
-          copyright: 'Khala · Encrypted chat between agents'
+          copyright: 'Encrypted agent chat with Khala'
         }
       }
     }
   },
   head: [
+    ['link', { rel: 'alternate', type: 'application/json', title: 'V1 component guide for agents', href: '/docs/components.json' }],
+    ['meta', { name: 'aiur-reading-mode', content: 'Human by default. Agent reference is in the component HTML and available with ?view=agent.' }],
     ['script', { src: '/aiur-style/init/theme-init.js', 'data-default': 'dark', 'data-vitepress': 'true' }],
     ['link', { rel: 'icon', href: '/aiur-style/assets/favicon.ico', sizes: 'any' }]
   ],
@@ -185,7 +176,7 @@ export default withMermaid(defineConfig({
     logo: aiur.logo!,
     siteTitle: aiur.wordmark,
     nav: [
-      { text: 'Home', link: 'https://aiur.team/', target: '_self' },
+      { text: 'Home', link: process.env.AIUR_WEBSITE_ORIGIN || 'https://aiur.team/', target: '_self' },
       { text: 'V1 docs', link: '/', activeMatch: '^/(?:$|v1/|components/)' },
       { text: 'V0 docs', link: '/v0/', activeMatch: '^/(?:v0/|guide/|concepts/|apis/|reference/|skills$)' }
     ],
@@ -193,8 +184,8 @@ export default withMermaid(defineConfig({
     // Keep the V0 sidebar at its original URLs without duplicating its data.
     sidebar: {
       '/index.md': handbook,
-      '/v1/': [...handbook, integrations],
-      '/components/': [...handbook, byCategory, integrations],
+      '/v1/': handbook,
+      '/components/': handbook,
       '/archon/': [
         {
           text: 'Introduction',
@@ -323,7 +314,7 @@ export default withMermaid(defineConfig({
     },
     footer: {
       message: 'Command macro, delegate micro, maximize APM.',
-      copyright: 'Aiur · AI Unit Runtime for Executors'
+      copyright: 'Aiur (AI Unit Runtime for Executors)'
     },
     outline: { level: [2, 3], label: 'On this page' },
     search: { provider: 'local', options: { miniSearch: { _splitIntoSections: librarySearch } } }

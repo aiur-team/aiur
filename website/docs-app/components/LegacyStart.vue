@@ -14,7 +14,7 @@ const guides = [
     <a class="cover-image" :href="withBase('/guide/dashboard-and-telemetry')" aria-label="Explore the dashboard">
       <img :src="withBase('/images/dashboard/build-dark.png')" alt="" />
     </a>
-    <div class="kicker">Aiur V0 · Operator guide</div>
+    <div class="kicker">Aiur V0 operator guide</div>
     <h1 id="overview">Run Aiur V0</h1>
     <p>Use this guide for the tracker, CLI and dashboard in Aiur V0. For the new component plan, see <a :href="withBase('/')">Aiur V1</a>.</p>
     <div class="book-actions">

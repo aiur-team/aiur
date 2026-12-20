@@ -1,0 +1,23 @@
+{
+  "V1-05-A": ["Include synthetic cold and warm assignments.", "Keep synthetic cold and warm assignments. The A/B/C/D demo requires separate owner sign-off on one frozen card. See `node docs/v1.mts abcd`."],
+  "V1-05-B": ["Record actual build digests separately from assignments.", "Import existing evidence only. Record actual build digests separately from assignments. Never launch or replace a missing run."],
+  "V1-05-C": ["Apply the frozen cutoff and failure budget to supplied rows.", "Join observations to issued IDs before applying frozen limits. Keep missing results. Exclude unissued plans."],
+  "V1-05-D": ["Keep paired and multi-arm comparisons descriptive.", "Keep paired and multi-arm comparisons descriptive. Use only synthetic data. The separate A/B/C/D plan has no execution permission."],
+  "V1-21-C": ["Match acknowledgements by project, worker, run and revision.", "Match acknowledgements by project, worker, boot, run and effective revision including defaults."],
+  "V1-22-B": ["Deduplicate by provider, account, event and version.", "Deduplicate by provider, account, source stream, event and version. A mirrored stream keeps its original identity."],
+  "V1-25-B": ["Within one transaction validate all window and share revisions, unit type and enforceable bound.", "Resolve every applicable window and share from policy in the reservation transaction. Reject omissions, stale revisions, wrong units and unenforceable bounds."],
+  "V1-28-D": ["Verified exit releases it.", "Only a verified empty process tree for this grant and host boot releases it. Parent exit alone cannot."],
+  "V1-32-A": ["Positions 1 and 3 show start and wait with 2 missing.", "Source sequences 1 and 3 show start and wait with sequence 2 missing. Other attempts may occupy intervening store positions."],
+  "V1-34-A": ["Start from a saved job list or gh run view with explicit repository, run ID and attempt. Compare returned head and attempt.", "Use a trusted saved job list or a budgeted read. Verify returned repository, run ID, head and attempt. Selecting --attempt alone cannot verify it."],
+  "V1-35-A": ["Deduplicate by project, origin and event ID.", "Deduplicate by project, origin, topic and event ID."],
+  "V1-37-A": ["Carry project and generation into storage keys and child callbacks.", "Bind storage keys and child callbacks to project, instance and generation."],
+  "V1-45-B": ["Validate flags and exclusive file or stdin selection against the declaration.", "Validate flag counts and exclusive file or stdin selection from tokens before reading input. Repeated single-value flags exit 2."],
+  "V1-48-A": ["Update the existing Claude Design desktop and phone boards before visible changes. Link board, revision and export in a visual Request.", "Inspect the shipped V0 dashboard with `node docs/v1.mts reuse BO-48`. Preserve its desktop and phone interactions. For reserved design decisions link the exact board, revision and export in a Request."],
+  "V1-52-A": ["Show less order.txt, search for the qualified ticket, mark the position and quit.", "Open the input before paging with less. Find the qualified ticket, mark its position and quit."],
+  "V1-62-A": ["Abstain on descriptive-only paired or multi-arm evidence.", "Abstain on descriptive-only paired or multi-arm evidence. No experiment without separate owner sign-off."],
+  "V1-62-B": ["Provide an independent two-group worksheet with distinct units with fixed versions and cache conditions.", "Draft an independent two-group worksheet with distinct units, fixed versions and cache conditions. No trial starts from this ticket."],
+  "V1-62-C": ["Give a configuration maintainer a synthetic preview and temporary trial transcript.", "Use only a synthetic preview and trial transcript. Real experiments require separate owner approval."],
+  "V1-69-B": ["At age 86399 seconds, retry → retryable.", "At 86399 seconds a stored retry means provider unknown with a retryable hint. Never infer safe resubmission."],
+  "V1-70-A": ["Identify the gateway and project before resolving an optional Request.", "Identify the gateway, project and unique instance before resolving an optional Request. Never switch instances on recovery."],
+  "V1-78-C": ["One worker starts.", "One worker starts per authorized child key."]
+}

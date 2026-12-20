@@ -107,7 +107,7 @@ error/retrying, waiting for CI, usage limited, parked/paused, queued backlog,
 and capacity.
 
 Counts use the same filed tickets as the Ticket view. Unrecognized
-states remain on Active with a visible unknown sub-count, such as `12 · 1?`.
+states remain on Active with a separate count, such as `1?` for one unknown among 12.
 Press a category to list its tickets; hold dial D to return.
 
 The strip shows daemon state and heartbeat age, capacity (including staleness),

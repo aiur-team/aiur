@@ -1,8 +1,22 @@
 // Share the current proposal without changing the recovered research or publishing its notes.
 import assert from 'node:assert/strict'
 
+// The plan and inventory retain the names used to file issues. Only current views use these labels.
+const reviewedNames = new Map([
+  ['BO-06', 'Branch Health'],
+  ['BO-10', 'PR Check'],
+  ['BO-17', 'Repo Events'],
+  ['BO-58', 'Build UI'],
+  ['BO-74', 'Voice Adapters']
+])
+
+export function displayName(ticket) {
+  return reviewedNames.get(ticket.id) ?? ticket.title ?? ticket.name
+}
+
 export function presentation(ticket, review, settings) {
-  const { id, component, title, category, icon, outcome, example, assessment } = ticket
+  const { id, component, category, icon, outcome, example, assessment } = ticket
+  const title = displayName(ticket)
   assert.equal(review.id, id)
   const fields = { summary: outcome, example, judgment: assessment.agent, operation: assessment.code, settings }
   for (const [key, value] of Object.entries(review.presentation ?? {})) {

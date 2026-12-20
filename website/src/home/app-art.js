@@ -49,16 +49,18 @@ const tower=[
  cubes([[1,1,2],[2,1,2],[2,0,2],[2,1,3]],'lime'),
  group('data-motion="drop"',cubes([[1,0,3],[1,1,3],[1,0,4],[2,0,3]],'gold'))
 ];
-function node(x,y,tone){
- return move(x,y,cuboid(-8,-8,0,16,16,16,tone)+'<path d="M0 -19l6 3-6 3-6-3z" fill="#112747"/>'+pin(0,-16,white,1.6)+line('M-10 -11l6 3m0 4l-6-3',ice,1.8));
-}
-const wire=d=>line(d,ink,9)+line(d,'#5085d7',5)+line(d,ice,1.3);
+// A ledger built one linked block at a time, with a confirmed final block.
+// Large faces and a continuous chain stay legible on a moving flatcar.
+const ledger=(x,y,tone)=>move(x,y,cuboid(-9,-9,0,18,18,17,tone)+
+ line('M-10 -14L-4 -11M-10 -9L-4 -6',ice,1.9));
+const link=d=>line(d,ink,8)+line(d,ice,4);
 const chain=[
- node(-22,0,'violet'),wire('M-13 -14L-3 -22')+node(0,-14,'ice'),
- wire('M10 -25L20 -33')+node(22,-28,'violet'),
- wire('M11 -42L19 -34')+node(0,-43,'gold'),
- line('M-28 6l25 7 31-18',violet,2.3),
- group('data-motion="pulse"',line('M-14 -14L-4 -21M11 -25L20 -33M20 -34L10 -43',white,3.8,'stroke-dasharray="4 9"'))];
+ ledger(-15,0,'violet'),
+ link('M-3 -10H3')+ledger(15,0,'violet'),
+ link('M-16 -24V-34M16 -24V-34')+ledger(-15,-34,'ice'),
+ link('M-3 -44H3')+ledger(15,-34,'gold')+
+ move(15,-52,group('data-motion="pulse"',pin(0,0,ink,12)+pin(0,0,lime,10)+line('M-5 0l4 4 6-8',ink,3)))
+];
 const island=[
  cuboid(-17,-17,-6,34,34,8,'water','currentColor'),
  cuboid(-16,-15,2,25,24,8,'rock')+cuboid(-16,-15,10,25,24,3,'grass'),
@@ -68,12 +70,40 @@ const island=[
  poly([[-3,-23],[5,-23],[3,-46],[-1,-46]],white)+line('M-1 -30h4',rose,2),
  move(1,-46,group('data-motion="mill"',repeat(4,i=>group('transform="rotate('+90*i+')"',poly([[-1,0],[-4,-15],[2,-19],[2,-4]],ice)+line('M-2 -14l3 -2',rose,2)))+pin(0,0,gold,3)))
 ];
+// The guided transit example rides its own short section of track. Project
+// the doors and windshield onto the two vertical faces of the same car.
+const side=body=>group(`transform="matrix(.86 .43 0 1 ${pt(0,11,0).join(' ')})"`,body);
+const cab=body=>group(`transform="matrix(.86 -.43 0 1 ${pt(19,0,0).join(' ')})"`,body);
+const pane=(x,y,w,h,c)=>`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="1.3" fill="${c}" stroke="${ink}" stroke-width="1.3"/>`;
+const tram=[
+ cuboid(-25,-13,-4,50,26,3,'slate','currentColor')+
+  repeat(6,i=>cuboid(i*9-24,-12,-1,3,24,1.5,'steel'))+
+  [-8,6].map(y=>cuboid(-25,y,.5,50,2,2,'ice')+
+   line('M'+pt(-24,y+1,2.5)+'L'+pt(24,y+1,2.5),ice,1.35)).join(''),
+ cuboid(-18,-10,5,36,20,4,'slate')+
+  side([-12,12].map(x=>pin(x,-7,ink,5)+pin(x,-7,colors.steel[0],3.5)+pin(x,-7,ink,1.6)).join(''))+
+  cuboid(-19,-11,9,38,22,5,'coral'),
+ cuboid(-19,-11,14,38,22,15,'coral')+
+  side(line('M-18-14H18',white,2.5)+
+   [-17,6].map(x=>pane(x,-27,11,10,'#136bb4')+poly([[x+1,-25],[x+9,-25],[x+2,-19],[x+1,-19]],aqua,aqua)).join('')+
+   pane(-4,-27,8,17,ink)+pane(-3.5,-26,7,9,ice)+line('M0-26v15',ink,1.2))+
+  cab(pane(-10,-28,20,14,ink)+pane(-9,-24,18,9,'#166bb0')+
+   poly([[-7,-22],[5,-22],[-4,-17],[-7,-17]],aqua,aqua)+line('M-4-26h8',gold,1.8)+
+   [-6,6].map(x=>pin(x,-11.5,ink,2.4)+pin(x,-11.5,gold,1.7)).join(''))+
+  cuboid(-19,-11,29,38,22,3,'ice'),
+ cuboid(-9,-5,32,18,10,3,'slate')+
+  line('M1-35l10-6-10-7M-5-48H8',ink,4.5)+line('M1-35l10-6-10-7M-5-48H8',gold,2.3)+
+  line('M-28-5V-54H-18',ink,5)+line('M-28-5V-54H-18',ice,2.5)+
+  move(-18,-54,pin(0,0,ink,12)+pin(0,0,gold,10.5)+pin(0,0,ink,8.5)+pin(0,0,white,7.4)+
+   line('M0 0l4 2',ink,2.4)+group('data-motion="clock"',line('M0 0V-5',ink,1.8))+pin(0,0,'#ec394c',1.35))
+];
 const builds=[
  [flight[0],flight[1]+flight[2],flight[3],flight[4]+flight[5]],
  [tower[0]+tower[1],tower[2],tower[3]+tower[4],tower[5]],
- [chain[0],chain[1],chain[2],chain[3]+chain[4]+chain[5]],
+ chain,
  [island[0],island[1]+island[2],island[3],island[4]+island[5]],
- ...miniatures({ink,ice,white,aqua,rose,lime,gold,violet,poly,line,group,move,repeat,pin,pt,colors,cuboid})
+ ...miniatures({ink,ice,white,aqua,rose,lime,gold,violet,poly,line,group,move,repeat,pin,pt,colors,cuboid}),
+ tram
 ];
 export const appArt=(id,count=4)=>builds[id].slice(0,count).join('');
 export function models(){
@@ -85,8 +115,9 @@ export function animateModels(root){
   for(const [el,kind] of entries){
    if(kind.startsWith('mini-'))animateMiniature(el,kind,t);
    if(kind==='mill')el.setAttribute('transform','rotate('+((t*92)%360)+')');
+   if(kind==='clock')el.setAttribute('transform','rotate('+((t*30)%360)+')');
    if(kind==='drop')el.setAttribute('transform','translate(0 '+(-8*Math.pow(Math.cos(t*1.65),4))+')');
-   if(kind==='pulse')el.setAttribute('stroke-dashoffset',-(t*14)%13);
+   if(kind==='pulse')el.setAttribute('transform','translate(0 '+(-2+2*Math.cos(t*2))+')');
    if(kind==='ship'||kind==='jet')el.setAttribute('transform','translate('+Math.sin(t*2.2)*3+' '+Math.sin(t*2.5)*3+')');
    if(kind==='jet')el.setAttribute('opacity',.55+.45*Math.sin(t*5.3));
   }
