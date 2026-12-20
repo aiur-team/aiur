@@ -20,6 +20,8 @@ Imagine a Claude lead reviewing [#9061](https://github.com/aiur-team/aiur/issues
 
 Replace B, H, the limit and scope with concrete values before handoff. Do not paste raw transcripts, private instructions, credentials or unrestricted tool configuration. If the helper cannot receive the necessary scope safely, use the lead.
 
+[Check the boundary](../integration/HARNESS.md#when-review-should-be-independent). A read-only brief does not remove inherited tools. Keep private context out until the session can enforce the selected scope.
+
 ## Native routes
 
 | Need | Current route | Limit |
