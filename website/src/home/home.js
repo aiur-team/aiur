@@ -3,6 +3,7 @@ import {factory} from './factory.js';
 import {follow} from './follow.js';
 import {directory} from './directory.js';
 import {currentId} from './trials.js';
+import {factoryStack} from './factory-stack.js';
 import {atlas} from './atlas.js';
 import {backdrop} from './backdrop.js';
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
@@ -123,6 +124,8 @@ export function displayDirectory(data){
  const panel=directory({data,esc,menu,glyph});
  const select=atlas({data,glyph,esc,...panel});
  panel.connect(select);
+ factoryStack({byId,glyph,esc});
+ $('#nav [href="#stack"]').hidden=false;
  settleAnchor();
 }
 function settleAnchor(){

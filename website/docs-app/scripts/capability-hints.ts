@@ -41,7 +41,7 @@ export const capabilityHints: Record<string, string> = {
   'quota-monitor': 'Check remaining quota and resets',
   'capacity-forecast': 'Estimate when quota runs out',
 
-  'provider-selection': 'Rank eligible accounts',
+  'provider-selection': 'Register and rank approved model and account pairs',
   'provider-health': 'Check provider availability',
 
   'build-queue': 'Preview queue changes',

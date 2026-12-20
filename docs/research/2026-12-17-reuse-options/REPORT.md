@@ -41,7 +41,7 @@ Engineering days for the same first use. Saved days compare the lower estimates,
 | [BO-21 · Configuration](guide/14-26.md#bo-21) | TypeScript · No Bash needed | Wrap | Ajv 8 | 4–7 | 3–5 | +1 / +2 | Medium |
 | [BO-22 · Usage Ledger](guide/14-26.md#bo-22) | TypeScript · No Bash needed | Bridge | Vercel AI SDK | 3–5 | 2–4 | +1 / +1 | Medium |
 | [BO-23 · Quota Monitor](guide/14-26.md#bo-23) | TypeScript · No Bash needed | Native | Codex App Server | 3–5 | 2–4 | +1 / +1 | Medium |
-| [BO-24 · Provider Selection](guide/14-26.md#bo-24) | TypeScript · No Bash needed | Keep | Vercel AI Gateway | 2–4 | 4–7 | -2 / -3 | Medium |
+| [BO-24 · Model Registry](guide/14-26.md#bo-24) | TypeScript · No Bash needed | Keep | Vercel AI Gateway | 2–4 | 4–7 | -2 / -3 | Medium |
 | [BO-25 · Spend Limits](guide/14-26.md#bo-25) | TypeScript · No Bash needed | Build | LiteLLM Gateway | 5–9 | 6–12 | -1 / -3 | Low |
 | [BO-26 · Workspace Manager](guide/14-26.md#bo-26) | TypeScript · Bash operation | Native | Git worktree | 3–6 | 2–4 | +1 / +2 | Medium |
 | [BO-27 · Workspace Prewarming](guide/27-39.md#bo-27) | TypeScript · Bash operation | Native | pnpm fetch | 3–5 | 1–3 | +2 / +2 | Medium |

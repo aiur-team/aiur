@@ -14,6 +14,8 @@
 
 The successful checks exhausted these finite state spaces with a single worker and no depth cutoff. No fairness or eventual progress is claimed. The last check challenges a terminal-state assertion, not a general liveness theorem. The keyed case assumes atomic acceptance by construction. It tells us **what to test at the real provider**.
 
+[Checker comparison](TYPESCRIPT.md#separate-the-checker-from-the-translation) reproduces these five outcomes on a second engine and distinguishes them from checking TypeScript source.
+
 ## Replay with TLC
 
 Use OpenJDK 21 and the [official 1.8.0 release](https://github.com/tlaplus/tlaplus/releases/tag/v1.8.0) `tla2tools.jar`. Set `TLA_JAR` to the local path. The three deliberate failures must be invariant violations, never setup errors.

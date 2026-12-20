@@ -22,6 +22,8 @@ A test that observes a wall clock, a database or a browser still needs that boun
 
 TypeScript [explicitly trades soundness for productivity][ts]. Use types to make missing cases visible and test real runtime inputs. For **BO-40 Build Order**, compare the packed TypeScript function against the [Lean reference](probes/TicketImpact.lean) through shared fixtures. Generate scoped keys, duplicate edges, holds and disconnected projects. Test invalid snapshots separately, outside the model's assumptions. Save the smallest differing input and both answers. [fast-check][fc] offers shrinking and replay if the existing runner lacks them. [Gillian-JS][gjs] targets ES5. It would need a separate argument that the translation preserved the relevant modern TypeScript behavior.
 
+[TLA-ts with a delayed resume](probes/TYPESCRIPT.md) found the bug with two explicit revisions. Its default numeric inputs missed both. Keep direct TypeScript replay for this case. Use official TLC for disputed interleavings. Reconsider the Node checker only when coverage, licensing and maintenance justify it.
+
 For **BO-52 TUI** and **BO-65 Session Launcher**, check exit status, exact workspace, quoting, empty selections and concurrent opens using the real supported host tools. [ShellCheck][sh] finds script mistakes. [Bats][bats] can run shell examples if the project already uses it. Neither establishes an invariant about an external tool. Keep arithmetic, claims and recovery at their typed owners.
 
 ### Rust

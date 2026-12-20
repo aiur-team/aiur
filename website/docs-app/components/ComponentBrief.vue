@@ -26,7 +26,6 @@ const router = useRouter()
 const bySlug = new Map(data.rows.map(r => [r.slug,r]))
 const row = computed(() => bySlug.get(props.guide.slug)!)
 const runner = computed(() => props.guide.slug === 'group-runner')
-const actions = computed(() => props.guide.interfaces.filter(op => props.guide.skillActions?.includes(op.entry)))
 const diagram = computed(() => componentDiagram(props.guide))
 const parties = computed(() => [
   { name: 'Agent judgment', actions: props.guide.determinism.judgment },
@@ -125,10 +124,16 @@ function select(slug: string) {
       <GuideTopic section="skills" title="Skills" :hint="guide.skill" anchor="proposed-skill">
         <dl class="guide-fields">
           <div><dt><code>{{ guide.skill }}</code></dt><dd>{{ guide.task }}</dd></div>
-          <div v-for="action in actions" :key="action.entry">
-            <dt><code>{{ action.entry }}</code></dt><dd>{{ action.effect }}</dd>
-          </div>
         </dl>
+        <template v-if="guide.workflow">
+          <h3 id="account-workflows" tabindex="-1">Optional account skills</h3>
+          <dl class="guide-fields account-skills">
+            <div v-for="action in guide.workflow.actions" :key="action.entry">
+              <dt><code>{{ action.entry }}</code></dt><dd>{{ action.effect }}</dd>
+            </div>
+          </dl>
+          <p class="workflow-note">{{ guide.workflow.detail }}</p>
+        </template>
         <template v-for="group in optionalGroups(guide.optionalSkills)" :key="group.slug">
           <h3>Optional skills<template v-if="group.slug !== guide.slug"> from
             <a :href="path(group.slug)" @click.left.exact.prevent="select(group.slug)">{{ bySlug.get(group.slug)?.name }}</a>
@@ -162,8 +167,10 @@ function select(slug: string) {
       <!-- Keep older interface bookmarks visible when only a workflow is available. -->
       <GuideSignatures :guide="guide" :aliases="kinds.length ? [] : ['interfaces', ...interfaceAliases]" />
 
+      <GuideSignatures v-if="guide.workflow" :guide="guide.workflow" account />
+
       <GuideTopic section="configuration" title="Configuration" anchor="configuration-and-data"
-                  :hint="guide.config?.section ?? (guide.localSettings ? 'This machine' : 'Per call')"
+                  :hint="guide.config?.section ?? 'Per call'"
                   :aliases="['project-guidance','analytics','workspace-retention']">
         <GuideConfig :guide="guide" />
       </GuideTopic>
@@ -193,6 +200,10 @@ function select(slug: string) {
 
       <GuideTopic section="recovery" title="Recovery" :hint="guide.recovery[0]" :aliases="['failure-and-recovery','example-receipt']">
         <p>{{ guide.recovery[1] }}</p>
+        <template v-if="guide.workflow">
+          <h3>{{ guide.workflow.recovery[0] }}</h3>
+          <p>{{ guide.workflow.recovery[1] }}</p>
+        </template>
         <RunReceipt v-if="runner" v-show="agent" />
       </GuideTopic>
     </div>

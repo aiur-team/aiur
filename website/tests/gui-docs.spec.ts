@@ -87,6 +87,11 @@ test('published entry points stay synchronized and portable', async () => {
   expect(netlify).toMatch(
     /\[\[redirects\]\]\s+from = "\/docs\/guide\/executor-control-center"\s+to = "\/docs\/guide\/gui"\s+status = 301/
   )
+  for (const alias of ['login-profiles', 'model-registry']) for (const suffix of ['', '.html']) {
+    const from = `from = "/docs/components/${alias}${suffix}"`
+    const rule = netlify.split('[[redirects]]').find(block => block.includes(from))
+    expect(rule, from).toMatch(/to = "\/docs\/components\/group-providers"\s+status = 301\s+force = true/)
+  }
 })
 
 test('parity guides are linked and contain their operational contracts', async () => {

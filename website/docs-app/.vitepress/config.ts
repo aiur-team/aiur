@@ -4,6 +4,7 @@ import { fileURLToPath, URL } from 'node:url'
 import { writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { userGuides } from '../scripts/usage'
+import { currentId } from '../../src/home/trials.js'
 import { products } from './products'
 import { researchCopy } from '../scripts/research-copy'
 import { providerTerms } from '../../../docs/research/2026-12-15-aiur-v1-component-review/implementation/launch/provider-owners.mts'
@@ -30,10 +31,13 @@ function librarySearch(file: string) {
       ...(page.channels.length || page.library.length || page.commands.length
         ? [section('Interfaces', 'interfaces', [...page.commands, ...page.channels, ...page.library,
           ...page.operations.flatMap(op => [op.grant, ...Object.values(op.bindings)])])] : []),
-      ...page.calls.map(c => section(page.referenceKind === 'call' ? c.name + '(…)' : 'Inputs and outputs', c.anchor,
-        [c.summary, c.signature, ...c.inputs.map(i => i[2]), ...c.outputs.map(o => o[2])])),
+      ...(page.workflow ? [section('Optional account skills', 'account-workflows', [page.workflow.detail,
+        ...page.workflow.actions.flatMap(a => [a.entry, a.effect])])] : []),
+      ...[page, ...(page.workflow ? [page.workflow] : [])].flatMap(reference =>
+        reference.calls.map(c => section(reference.referenceKind === 'call' ? c.name + '(…)' : 'Inputs and outputs',
+          c.anchor, [c.summary, c.signature, ...c.inputs.map(i => i[2]), ...c.outputs.map(o => o[2])]))),
       section('Configuration', 'configuration-and-data', [config?.section, config?.yaml, page.localSettings, page.data, page.metric]),
-      section('Recovery', 'recovery', page.recovery)
+      section('Recovery', 'recovery', [...page.recovery, ...(page.workflow?.recovery ?? [])])
     ]
   }
   const pages: Record<string, string> = {
@@ -77,6 +81,16 @@ export default withMermaid(defineConfig({
     const { components } = library
     const scope = 'Aiur V1 proposals. Confirm availability and permissions before acting.'
     writeFileSync(resolve(site.outDir, 'components.json'), JSON.stringify({ scope, components }))
+    // Static previews lack the hosting provider’s redirects. Preserve bookmarks,
+    // including the reader's view and the original signature fragment.
+    for (const alias of ['login-profiles', 'model-registry']) {
+      const guide = components.find(c => c.slug === currentId(alias))
+      if (!guide || guide.slug === alias) throw new Error('Missing component redirect for ' + alias)
+      writeFileSync(resolve(site.outDir, 'components', alias + '.html'),
+        `<!doctype html><html lang="en"><meta charset="utf-8"><title>${guide.name}</title>` +
+        `<link rel="canonical" href="${guide.path}"><script>location.replace("${guide.path}"+location.search+location.hash)</script>` +
+        `<a href="${guide.path}">${guide.name}</a></html>`)
+    }
   },
   transformPageData(page) {
     const guide = library.components.find(c => page.relativePath === 'components/' + c.slug + '.md')

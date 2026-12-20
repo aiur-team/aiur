@@ -17,6 +17,7 @@ export function skillRoute(x){
 
 // Resolve older links and local review keys without duplicating public components.
 const renamed=new Map([
+ ['login-profiles','group-providers'],['model-registry','group-providers'],
  ['group-commands','request'],['command-requests','request-service'],
  ['command-widget','request-widget'],['ogm-commands','ogm-request']
 ]);

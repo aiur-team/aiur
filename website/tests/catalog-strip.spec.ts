@@ -1,0 +1,147 @@
+import { expect, test, type Page } from '@playwright/test'
+
+test.use({ contextOptions: { reducedMotion: 'reduce' } })
+
+async function settled(page: Page, id: string) {
+  const current = page.locator('#componentStrip button[aria-pressed=true]')
+  await expect(current).toHaveCount(1)
+  await expect(current).toHaveAttribute('data-strip-id', id)
+  await expect(page.locator('.mapNode[aria-current=true]')).toHaveAttribute('data-id', id)
+  await expect(page.locator('#about .unitDocs')).toHaveAttribute('href', '/docs/components/' + id)
+  await expect(page.locator('.outgoing')).toHaveCount(0)
+  await expect(page.locator('#componentName')).toHaveCount(1)
+  await expect(current).toBeInViewport({ ratio: 0.99 })
+  await expect.poll(() => current.evaluate(button => {
+    const icon = button.getBoundingClientRect()
+    const bar = document.getElementById('componentStrip')!.getBoundingClientRect()
+    const marker = document.querySelector('.stripTrack > span')!.getBoundingClientRect()
+    return Math.abs(marker.left - icon.left) <= 1 && Math.abs(marker.right - icon.right) <= 1 &&
+      icon.left >= Math.max(0, bar.left) - 1 && icon.right <= Math.min(innerWidth, bar.right) + 1 &&
+      document.documentElement.scrollWidth <= innerWidth && document.body.scrollWidth <= innerWidth
+  })).toBe(true)
+}
+
+async function openStrip(page: Page, first: string) {
+  const strip = page.locator('#componentStrip')
+  const entries = page.locator('#results .mapChip')
+  const icons = strip.locator('button[data-strip-id]')
+  await expect(entries.first()).toBeVisible()
+  await expect(strip).toBeHidden()
+  const ids = await entries.evaluateAll(nodes => nodes.map(el => el.getAttribute('data-entry')!))
+  await entries.nth(ids.indexOf(first)).click()
+  await expect(strip).toBeVisible()
+  await expect(icons).toHaveCount(ids.length)
+  expect(await icons.evaluateAll(nodes => nodes.map(el => el.getAttribute('data-strip-id')))).toEqual(ids)
+  expect(await strip.evaluate(el => {
+    const box = el.getBoundingClientRect()
+    return box.top >= document.querySelector('.mapBar')!.getBoundingClientRect().bottom - 1 &&
+      box.bottom <= document.querySelector('#finder')!.getBoundingClientRect().top + 1
+  })).toBe(true)
+
+  const current = strip.locator('button[aria-pressed=true]')
+  async function selected(id: string) {
+    await settled(page, id)
+    await expect(page.locator('.stepCount')).toHaveText((ids.indexOf(id) + 1) + ' / ' + ids.length)
+  }
+  await selected(first)
+  return { strip, ids, current, selected }
+}
+
+test('component strip follows grouped directory order from MCP Builder to Artifact Bridge', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto('/#components')
+  const { strip, current, selected } = await openStrip(page, 'mcp-builder')
+  await expect(current).toHaveAccessibleName('MCP Builder')
+  await page.getByRole('button', { name: 'Next component' }).click()
+  await selected('artifact-bridge')
+  await expect(page.locator('#componentName')).toHaveText('Artifact Bridge')
+  await strip.getByRole('button', { name: 'MCP Builder', exact: true }).click()
+  await selected('mcp-builder')
+  await page.keyboard.press('ArrowRight')
+  await selected('artifact-bridge')
+  await expect(current).toBeFocused()
+  await page.keyboard.press('ArrowLeft')
+  await selected('mcp-builder')
+  await page.keyboard.press('Escape')
+  await expect(strip).toBeHidden()
+  await expect(page.locator('#results [data-entry="mcp-builder"]')).toBeFocused()
+})
+
+test('component strip wraps within a category and keeps the selected icon in view at 320px', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 780 })
+  await page.goto('/?category=extend#components')
+  const { strip, ids, selected } = await openStrip(page, 'mcp-builder')
+  expect(ids[0]).toBe('mcp-builder')
+  expect(await strip.evaluate(el => el.scrollWidth > el.clientWidth)).toBe(true)
+  const next = page.getByRole('button', { name: 'Next component' })
+  await page.getByRole('button', { name: 'Previous component' }).click()
+  await selected(ids.at(-1)!)
+  await next.click()
+  await selected(ids[0])
+  await next.click()
+  await selected('artifact-bridge')
+  await expect(page).toHaveURL('/?category=extend#component/artifact-bridge')
+  await page.getByRole('button', { name: 'Close component' }).click()
+  await expect(strip).toBeHidden()
+  await expect(page.locator('#results [data-entry="artifact-bridge"]')).toBeFocused()
+  await expect(page).toHaveURL('/?category=extend#components')
+})
+
+// Observe in the browser so a slow test worker can't miss a short slide.
+// A centered marker can stay still on screen while traversing the strip.
+async function watchDependency(page: Page) {
+  return page.evaluateHandle(() => {
+    const deck = document.getElementById('cardDeck')!
+    const state = { card: false, marker: false, duplicate: false }
+    let start: number | undefined
+    function sample() {
+      state.duplicate ||= document.querySelectorAll('#componentName').length > 1
+      state.card ||= !!deck.querySelector('.outgoing')?.getAnimations().length
+      const button = deck.querySelector('[data-strip-id="capability-routing"][aria-pressed=true]')
+      const marker = deck.querySelector('.stripTrack > span')
+      if (!button || !marker) return
+      const offset = marker.getBoundingClientRect().left - marker.parentElement!.getBoundingClientRect().left
+      start ??= offset
+      state.marker ||= Math.abs(offset - start) > 1
+    }
+    const observer = new MutationObserver(sample)
+    observer.observe(deck, { childList: true, subtree: true, attributes: true })
+    let frame = requestAnimationFrame(function tick() {
+      sample()
+      frame = requestAnimationFrame(tick)
+    })
+    return () => {
+      sample()
+      observer.disconnect()
+      cancelAnimationFrame(frame)
+      return state
+    }
+  })
+}
+
+for (const [width, filter, slide] of [
+  [1440, '', true], [320, '?category=extend', true], [320, '?category=extend', false]
+] as const) {
+  test(`component strip follows a distant dependency and Back at ${width}px with ${slide ? 'normal' : 'reduced'} motion`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 850 })
+    await page.emulateMedia({ reducedMotion: slide ? 'no-preference' : 'reduce' })
+    const initial = '/' + filter + '#component/artifact-bridge'
+    await page.goto(initial)
+    await settled(page, 'artifact-bridge')
+    const buttons = page.locator('#componentStrip [data-strip-id]')
+    const original = await buttons.evaluateAll(nodes => nodes.map(el => el.getAttribute('data-strip-id')))
+    if (filter) expect(original).not.toContain('capability-routing')
+
+    const motion = await watchDependency(page)
+    await page.locator('#about [data-direction="out"] a[href="#component/capability-routing"]').click()
+    await expect(page).toHaveURL('/#component/capability-routing')
+    await settled(page, 'capability-routing')
+    expect(await motion.evaluate(finish => finish())).toEqual({ card: slide, marker: slide, duplicate: false })
+    await motion.dispose()
+
+    await page.goBack()
+    await expect(page).toHaveURL(initial)
+    await settled(page, 'artifact-bridge')
+    expect(await buttons.evaluateAll(nodes => nodes.map(el => el.getAttribute('data-strip-id')))).toEqual(original)
+  })
+}

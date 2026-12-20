@@ -1,3 +1,4 @@
+import {componentStrip} from './component-strip.js';
 import {cardNavigation} from './card-navigation.js';
 import {componentDiagram} from './component-diagram.js';
 import {invocation,currentHash,optionalGroups} from './trials.js';
@@ -25,7 +26,7 @@ function features(items,esc){
 
 export function directory({data,esc,menu,glyph}){
  const {categories,components}=data,byId=new Map(components.map(x=>[x.id,x]));
- const panel=$('#finder'),about=$('#about'),results=$('#results');
+ const deck=$('#cardDeck'),panel=$('#finder'),about=$('#about'),results=$('#results');
  const edges=dependencies({byId,esc,glyph});
  const groups=new Map(categories.map(c=>[c.id,c]));
  let opener=null,opened=null;
@@ -43,7 +44,7 @@ export function directory({data,esc,menu,glyph}){
   for(const item of motion)item.cancel();
   motion=[];
   results.hidden=detail;
-  panel.hidden=!detail;
+  deck.hidden=panel.hidden=!detail;
   if(!animate)return;
   const move=(el,frames)=>motion.push(el.animate(frames,{duration:340,easing:'cubic-bezier(.22,.7,.24,1)'}));
   const after=controls.map(el=>el.getBoundingClientRect());
@@ -56,25 +57,33 @@ export function directory({data,esc,menu,glyph}){
   });
   if(height!==nextHeight)move(body,[{height:height+'px'},{height:nextHeight+'px'}]);
   const offset=matchMedia('(min-width:801px)').matches?before[2].left-after[2].left:0;
-  for(const el of detail?[panel]:[results,$('.guideLink')]){
+  for(const el of detail?[deck]:[results,$('.guideLink')]){
    move(el,[{opacity:0,transform:`translateX(${offset}px)`},{opacity:1,transform:'none'}]);
   }
  }
  let select;
- const navigation=cardNavigation(panel,reduced,(id,step)=>open(id,false,null,step));
+ const visit=(id,step)=>open(id,false,null,step);
+ const navigation=cardNavigation(panel,reduced,visit);
+ const showStrip=componentStrip($('#componentStrip'),{glyph,esc,reduced,visit});
  function open(id,fromLink=false,dot=null,step=0){
   const c=byId.get(id);if(!c)return;
   if(opened===c){if(!fromLink)close();return}
   const replace=!!opened;
+  // Follow a relationship as one step, regardless of its distance in the list.
+  if(replace&&fromLink)step=1;
   if(dot){
    // Inspect the graph in place. Moving focus to the article would blur the
    // dot, dismiss the popover and move the graph away from the pointer.
    dot.focus({preventScroll:true});
    opener=dot;
-  }else if(!opened)opener=fromLink?results.querySelector(`[data-entry="${id}"]`)||$('#mapLegend [aria-pressed=true]'):document.activeElement;
+  }else if(!opened)opener=document.activeElement;
   opened=c;
   const play=navigation.begin(step);
-  navigation.select(c,select(id,!!dot));
+  const pool=select(id,!!dot);
+  // Following a relationship keeps the original opener unless filtering rebuilt it.
+  const keepOpener=replace&&fromLink&&opener?.isConnected;
+  if((fromLink||step)&&!keepOpener)opener=results.querySelector(`[data-entry="${id}"]`)||$('#mapLegend [aria-pressed=true]');
+  navigation.select(c,pool);
   panel.dataset.family=c.category;
   panel.dataset.band=c.level-1;
   const [balance,meaning]=levels[c.level-1];
@@ -94,27 +103,34 @@ export function directory({data,esc,menu,glyph}){
      <span class="previewTag">V1 proposal</span></div>
     <p>${esc(c.summary)}</p>
     ${features(c.features,esc)}
-    <dl class="unitCommands">${command('Skill',invocation(c))}
-     ${c.skillActions?.length?command('Skill actions',...c.skillActions):''}${optional}${c.cli?command('CLI',c.cli):''}
-     ${c.library?.length?command('Library',...c.library):''}</dl>
-    ${channels?`<dl class="channels" role="group" aria-label="Interfaces"><dt>Interfaces</dt><dd>${channels}</dd></dl>`:''}
-    ${edges.render(id)}
    </div>
    ${componentDiagram(c)}
-   <a class="unitDocs" href="${esc(c.spec)}">Read docs${glyph('chevron-right',15)}</a>`;
+   <div class="unitAccess">
+    <dl class="unitCommands">${command('Skill',invocation(c))}
+     ${c.cli?command('CLI',c.cli):''}${c.library?.length?command('Library',...c.library):''}</dl>
+    ${channels?`<dl class="channels" role="group" aria-label="Interfaces"><dt>Interfaces</dt><dd>${channels}</dd></dl>`:''}
+    ${c.skillActions?.length?`<details class="accountSkills"><summary>Account skills</summary>
+      <dl class="unitCommands">${command('Optional account skills',...c.skillActions)}${optional}</dl>
+     </details>`:''}
+   </div>
+   <div class="unitBottom">
+    ${edges.render(id)}
+    <a class="unitDocs" href="${esc(c.spec)}">${glyph('document-text',18)}Read more</a>
+   </div>`;
   present(true);
+  showStrip(c,pool,replace);
   play?.();
   if(!fromLink)history[replace?'replaceState':'pushState']({aiurDemo:true},'','#component/'+id);
   if(dot)return;
   if(step){
-   opener=results.querySelector(`[data-entry="${id}"]`)||opener;
+   if(fromLink)panel.focus({preventScroll:true});
    return;
   }
   const focusTarget=fromLink?panel:$('#close');
   focusTarget.focus({preventScroll:true});
-  const target=matchMedia('(max-width:800px)').matches?panel:$('#mapBody');
+  const target=matchMedia('(max-width:800px)').matches?deck:$('#mapBody');
   const top=target.getBoundingClientRect().top;
-  if(top<$('#mast').offsetHeight||top>innerHeight-270){
+  if(fromLink||top<$('#mast').offsetHeight||panel.getBoundingClientRect().bottom>innerHeight){
    target.scrollIntoView({block:'start',behavior:fromLink||reduced.matches?'instant':'smooth'});
   }
  }
@@ -153,6 +169,8 @@ export function directory({data,esc,menu,glyph}){
  });
  function connect(setSelection){
   select=setSelection;
+  // A change to both query and fragment can arrive as popstate alone.
+  window.addEventListener('popstate',restore);
   window.addEventListener('hashchange',restore);
   restore();
  }

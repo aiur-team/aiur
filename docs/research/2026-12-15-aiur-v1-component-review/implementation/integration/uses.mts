@@ -153,7 +153,7 @@ const tickets = new Map(graph.tickets.map(row => [row.id, row.component]))
 assert.deepEqual([...byTicket.keys()].sort(), [...tickets.keys()].sort())
 
 // Archived labels are lookup keys only. Use current names throughout the proposed design.
-const aliases = new Map([['Command Requests', 'Request Service'], ['Command Widget', 'Request Widget'], ['Terminal UI', 'TUI']])
+const aliases = new Map([['Command Requests', 'Request Service'], ['Command Widget', 'Request Widget'], ['Terminal UI', 'TUI'], ['Provider Selection', 'Route Selection']])
 const ids = new Map(catalog.items.map(item => [item.name, item.id]))
 assert.equal(ids.size, catalog.items.length)
 const historical: {group: string, name: string, line: number}[] = []
@@ -241,7 +241,7 @@ out.push('',
   '',
   'The 96 rows correspond to **95 distinct public capabilities** and one [internal helper](../../REGISTRY.md#internal-support). BO-31 supplies the record-import check for that helper and gains no new public operation. Related uses often share one component.',
   '',
-  'The earlier question and widget names now appear as Request Service and Request Widget. An agent opens a Request. A user or authorized Executor responds with a Command. Terminal UI appears as TUI. The source links preserve the original wording.',
+  'The earlier question and widget names now appear as Request Service and Request Widget. An agent opens a Request. A user or authorized Executor responds with a Command. Terminal UI appears as TUI. The old provider choice maps to Route Selection within Model Registry. The source links preserve the original wording.',
 )
 let previous = ''
 for (const {group, name, line} of historical) {

@@ -241,11 +241,23 @@
     "id": "BO-24",
     "calls": [
       {
-        "name": "chooseProvider",
-        "summary": "Preview which account and model meet the task’s minimum effort and budget constraints.",
+        "name": "registerRoute",
+        "summary": "Add an approved model and account to the caller’s list without signing in or spending.",
         "inputs": [
-          ["candidates","Route[]","Provider, model and account combinations to compare"],
-          ["pin?","{account:string, model:string, provider?:string, transport?:string}","Account and model the task must keep even on retry"],
+          ["routes","Route[]","Approved destinations the caller already knows"],
+          ["route","Route","New destination with a stable ID, account reference and billing reference"]
+        ],
+        "outputs": [
+          ["routes","Route[]","Updated list, or the same list for an identical registration"],
+          ["changed","boolean","True for a new entry. Reusing an ID for a different route fails."]
+        ]
+      },
+      {
+        "name": "chooseProvider",
+        "summary": "Preview the eligible account, model and effort while honoring pins and spending limits.",
+        "inputs": [
+          ["routePriority?","string[]","Your preferred route IDs in order, used to break ties in Smart mode"],
+          ["allocation?","\"ordered\"|\"smart\"","Follow your order or favor verified allowance that expires sooner"],
           ["minimum","Effort","Lowest effort the task permits"],
           ["boost","boolean","Allow higher effort when verified spare quota is about to expire"]
         ],

@@ -1,9 +1,10 @@
 {
   "id": "BO-79",
   "component": "login-profiles",
+  "owner": "BO-24",
   "title": "Login Profiles",
-  "epic": "run",
-  "category": "Agents & workspaces",
+  "epic": "usage",
+  "category": "Usage & capacity",
   "icon": "user-group",
   "skill": "/aiur-login",
   "members": [
@@ -12,7 +13,7 @@
   "task": "Choose a local Claude Code login for one chat",
   "when": [
     [
-      "Choose a provider or funded route",
+      "Compare eligible models and accounts",
       "BO-24"
     ],
     [
@@ -29,6 +30,9 @@
     ]
   ],
   "aliases": [
+    "Login Profiles",
+    "login-profiles",
+    "multiple accounts",
     "Claude Code accounts",
     "dual login",
     "claude2",
@@ -84,7 +88,7 @@
         "user-circle",
         "Account"
       ],
-      "center": "Login Profiles",
+      "center": "Model Registry",
       "work": [
         "shield-check",
         "Verify sign-in"
@@ -113,7 +117,7 @@
   "interfaces": [
     {
       "capability": "login-profiles",
-      "owner": "BO-79",
+      "owner": "BO-24",
       "packet": "V1-79-A",
       "kind": "skill",
       "entry": "/setup-switch-login",
@@ -133,16 +137,16 @@
       ]
     }
   ],
-  "ownership": "Login Profiles verifies the selected sign-in on this machine. Claude Code owns credentials and session access.",
+  "ownership": "Model Registry verifies the local account before a chat starts. Claude Code keeps credentials and controls session access. A profile choice never changes route priority, grants a budget or overrides a pin.",
   "guidance": {
     "label": "Local choice",
-    "preference": "Reuse the current account unless you choose another. Remote Control is opt-in.",
+    "preference": "Keep the verified current login for a direct chat unless you choose another. Smart allocation never switches a chat. Remote Control is opt-in.",
     "boundary": "A project cannot select your personal login, grant folder trust or change your account limits."
   },
   "story": {
     "id": "BO-79",
     "value": "Work across two Claude Code accounts without signing out of a busy session.",
-    "detail": "Use one Claude.ai login per profile. Keep the original open and idle during a handoff. If Claude cannot carry the conversation across, approve a short summary for a new chat or return to the original.",
+    "detail": "Sign in through Claude Code with a separate local profile for each Claude.ai account. Keep the original chat open and idle during a handoff. If Claude cannot continue the conversation, approve a short summary for a new chat or return to the original.",
     "why": "You decide which account can receive the work. A repeatable check keeps a stale alias or a different sign-in from silently taking over.",
     "dashboard": "No dashboard is required. Confirm the destination in the new chat.",
     "data": "Profile names and their directory bindings stay on this machine. Claude Code keeps its own login, session history and permissions.",
@@ -159,10 +163,10 @@
     "approach": "Wrap",
     "confidence": "Medium",
     "works": "V0 registers named profiles and starts workers with a separate configuration directory. The external skills cover guided setup and interactive chats.",
-    "usage": "Check the archived account guide for V0. The proposed standalone skills are unavailable in Aiur today.",
+    "usage": "Check the archived account guide for V0. The optional Model Registry skills are design drafts.",
     "gap": "Prove the effective account and recover a handoff without shared history, identity edits or duplicate work.",
     "reuse": "Prefer native Claude Code sign-in with an isolated configuration directory. Adapt the skill prompts and shell fixtures selectively.",
-    "estimate": "4–8 engineering days for a single host and two Claude logins. Revisit if native status cannot distinguish the effective account.",
+    "estimate": "The estimates cover two Claude.ai logins on one host, the account skills and their failure tests. They exclude route ranking, new artifact operations and support for other providers. Revisit if native status cannot distinguish the effective account.",
     "risk": "The same profile label can point to a different identity after a login change. Environment settings can override the directory.",
     "test": "Open two isolated chats, change a binding and reject the stale handoff while the original remains usable.",
     "evidence": [
@@ -183,12 +187,12 @@
   "tickets": [
     {
       "id": "V1-79-A",
-      "component": "BO-79",
+      "component": "BO-24",
       "tracker": null,
       "title": "Set up and verify a second Claude Code login",
       "owner_paths": [
-        "components/login-profiles/src/profiles.ts",
-        "components/login-profiles/test/profiles.test.ts"
+        "components/group-providers/profiles/profiles.ts",
+        "components/group-providers/profiles/profiles.test.ts"
       ],
       "symbol": "selectProfile",
       "depends_on": [],
@@ -197,12 +201,12 @@
     },
     {
       "id": "V1-79-B",
-      "component": "BO-79",
+      "component": "BO-24",
       "tracker": null,
       "title": "Open an isolated chat on the selected login",
       "owner_paths": [
-        "components/login-profiles/src/claude.ts",
-        "components/login-profiles/test/claude.test.ts"
+        "components/group-providers/profiles/claude.ts",
+        "components/group-providers/profiles/claude.test.ts"
       ],
       "symbol": "openChat",
       "depends_on": [
@@ -213,12 +217,12 @@
     },
     {
       "id": "V1-79-C",
-      "component": "BO-79",
+      "component": "BO-24",
       "tracker": null,
       "title": "Hand off one chat without losing the original",
       "owner_paths": [
-        "components/login-profiles/src/handoff.ts",
-        "components/login-profiles/test/handoff.test.ts"
+        "components/group-providers/profiles/handoff.ts",
+        "components/group-providers/profiles/handoff.test.ts"
       ],
       "symbol": "switchLogin",
       "depends_on": [
@@ -229,25 +233,24 @@
     },
     {
       "id": "V1-79-D",
-      "component": "BO-79",
+      "component": "BO-24",
       "tracker": null,
-      "title": "Package the Claude login skills and prove independent use",
+      "title": "Verify optional account skills in the Model Registry package",
       "owner_paths": [
-        "components/login-profiles/package.json",
-        "components/login-profiles/skills/aiur-login/SKILL.md",
-        "components/login-profiles/skills/setup-switch-login/SKILL.md",
-        "components/login-profiles/skills/new/SKILL.md",
-        "components/login-profiles/skills/switch-login/SKILL.md",
-        "components/login-profiles/skills/artifact-bridge/SKILL.md",
-        "components/login-profiles/skills/artifact-sync/SKILL.md",
-        "components/login-profiles/scripts/claude-login.sh",
-        "components/login-profiles/examples/isolated.mts"
+        "components/group-providers/skills/aiur-login/SKILL.md",
+        "components/group-providers/skills/setup-switch-login/SKILL.md",
+        "components/group-providers/skills/new/SKILL.md",
+        "components/group-providers/skills/switch-login/SKILL.md",
+        "components/group-providers/skills/artifact-bridge/SKILL.md",
+        "components/group-providers/skills/artifact-sync/SKILL.md",
+        "components/group-providers/scripts/claude-login.sh",
+        "components/group-providers/examples/isolated.mts"
       ],
       "symbol": "isolatedLogin",
       "depends_on": [
         "V1-79-C"
       ],
-      "acceptance": "Package the selected skills and optional shell shortcuts behind the Aiur wrapper. In a clean Node consumer with a temporary home and fake Claude, exercise setup, new and switch without a factory installation or tmux. Offer /artifact-bridge and /artifact-sync as optional routes to Artifact Bridge. A missing bridge leaves all three login actions usable.",
+      "acceptance": "Use the Model Registry package in a clean Node consumer with a temporary home and fake Claude. Exercise setup, new and switch without a factory installation or tmux. Route /artifact-bridge and /artifact-sync to Artifact Bridge. A missing bridge leaves all three login actions usable. Model selection works with the account skills absent.",
       "failure": "Preserve existing skills. Refuse an ambiguous account, changed target or unavailable bridge before writing. Uninstall only managed shortcuts. No credentials, transcripts, identifying account details, login links or raw status appear in receipts or the packed files."
     }
   ],
@@ -257,9 +260,9 @@
     "rule": "Replay an interrupted handoff. Keep the old chat open and never start a second copy."
   },
   "language": "TypeScript with optional Bash and Zsh launch shortcuts",
-  "package": "components/login-profiles/",
-  "reuse": "Prefer native Claude Code authentication. Adapt the MIT skill flow and retain the V0 default-profile regression. Compare a direct native alias with a thin Aiur wrapper.",
-  "trigger": "Consider this work when a caller needs two authorized Claude Code logins on one machine. A single native login needs no package.",
+  "package": "components/group-providers/",
+  "reuse": "Prefer native Claude Code authentication. Adapt the MIT skill flow and retain the V0 default-profile regression. Compare a direct native alias with the optional Model Registry workflow.",
+  "trigger": "Consider these workflows when a caller needs two authorized Claude Code logins on one machine. A single native login needs no account skills.",
   "optionalSkills": [
     {
       "name": "/artifact-bridge",

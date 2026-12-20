@@ -6,6 +6,7 @@ const reviewedNames = new Map([
   ['BO-06', 'Branch Health'],
   ['BO-10', 'PR Check'],
   ['BO-17', 'Repo Events'],
+  ['BO-24', 'Model Registry'],
   ['BO-58', 'Build UI'],
   ['BO-74', 'Voice Adapters']
 ])

@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 
-test.use({ reducedMotion: 'reduce' })
+test.use({ contextOptions: { reducedMotion: 'reduce' } })
 
 const dot = (page: Page, id: string) => page.locator(`.mapNode[data-id="${id}"]`)
 
@@ -66,6 +66,50 @@ test('keyboard inspection exposes every direct connection without replacing the 
   await expectPin(page, 'group-testing', 'Component Tests')
 })
 
+test('long relationship previews page to the final row and back without changing the pin', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  await page.goto('/#components')
+  await page.locator('html.ready').waitFor()
+  const y = await page.evaluate(() => scrollY)
+  const hub = dot(page, 'shared-contracts')
+  await hub.locator('circle').click()
+  // The card resizes the map. Wait for the button's final position before
+  // asking the browser to scroll a pointer target into view.
+  await page.locator('#mapStage').evaluate(async stage => {
+    await Promise.all(stage.getAnimations().map(animation => animation.finished))
+  })
+  const tip = page.getByRole('tooltip')
+  const down = page.getByRole('button', { name: 'Scroll down through connections' })
+  const back = page.getByRole('button', { name: 'Back to top of connections' })
+  await expect(down).toBeVisible()
+  await expect(tip).toHaveCSS('scrollbar-width', 'none')
+  await expect(down).toBeInViewport({ ratio: 1 })
+  await down.click()
+  expect(await tip.evaluate(el => el.scrollTop)).toBeGreaterThan(0)
+  await expectPin(page, 'shared-contracts', 'Shared Contracts')
+  await page.keyboard.press('PageUp')
+  await expect.poll(() => tip.evaluate(el => el.scrollTop)).toBe(0)
+  await page.keyboard.press('Tab')
+  await expect(down).toBeFocused()
+  await page.keyboard.press('Space')
+  expect(await tip.evaluate(el => el.scrollTop)).toBeGreaterThan(0)
+  for (let i = 0; i < 20 && await down.isVisible(); i++) await down.click()
+  await expect(back).toBeVisible()
+  expect(await tip.evaluate(el => {
+    const last = el.querySelector('tr:last-child')!.getBoundingClientRect()
+    return Math.abs(el.scrollHeight - el.clientHeight - el.scrollTop) <= 1 &&
+      last.bottom <= el.getBoundingClientRect().bottom
+  })).toBe(true)
+  await back.click()
+  await expect.poll(() => tip.evaluate(el => el.scrollTop)).toBe(0)
+  await expect(down).toBeVisible()
+  expect(await page.evaluate(() => scrollY)).toBe(y)
+  await expect(page).toHaveURL(/#component\/shared-contracts$/)
+  await page.mouse.move(1, 1)
+  await expect(tip).toBeHidden()
+  await expect(down).toBeHidden()
+})
+
 test.describe('small touch screens', () => {
   test.use({ viewport: { width: 360, height: 780 }, hasTouch: true, isMobile: true })
 
@@ -79,5 +123,29 @@ test.describe('small touch screens', () => {
     expect(await label.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
     await page.locator('#close').tap()
     await expect(label).toBeHidden()
+  })
+
+  test('tapping a pinned icon opens its scrollable connections and tapping again resets them', async ({ page }) => {
+    await page.goto('/#components')
+    await page.locator('html.ready').waitFor()
+    const circle = dot(page, 'shared-contracts').locator('circle')
+    const tip = page.getByRole('tooltip')
+    const more = page.getByRole('button', { name: 'Scroll down through connections' })
+    const y = await page.evaluate(() => scrollY)
+    await circle.tap()
+    await expectPin(page, 'shared-contracts', 'Shared Contracts')
+    await expect(tip).toBeHidden()
+    await circle.tap()
+    await expect(more).toBeInViewport({ ratio: 1 })
+    await more.tap()
+    await expect.poll(() => tip.evaluate(el => el.scrollTop)).toBeGreaterThan(0)
+    await expectPin(page, 'shared-contracts', 'Shared Contracts')
+    await circle.tap()
+    await expect(tip).toBeHidden()
+    await circle.tap()
+    await expect(more).toBeVisible()
+    expect(await tip.evaluate(el => el.scrollTop)).toBe(0)
+    expect(await page.evaluate(() => scrollY)).toBe(y)
+    await expectPin(page, 'shared-contracts', 'Shared Contracts')
   })
 })

@@ -79,7 +79,7 @@
 #mapBody{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.05fr);grid-template-areas:"map filters" "map list" "map guide";grid-template-rows:auto auto 1fr;gap:18px clamp(18px,3vw,48px);align-items:start}
 .guideLink{grid-area:guide;display:inline-flex;gap:8px;align-items:center;justify-self:start;align-self:start;min-height:38px;color:var(--blue);font-size:.94rem;font-weight:600}
 .guideLink:hover{text-decoration:underline;text-underline-offset:4px}
-#finder:not([hidden])+.guideLink{display:none}
+#cardDeck:not([hidden])+.guideLink{display:none}
 #mapStage{--available:calc(100svh - var(--mast) - var(--yard-height) - var(--map-space) - 6px);
  grid-area:map;position:relative;width:100%;max-width:clamp(320px,var(--available),630px);margin-inline:auto;transform-origin:top left}
 @media(min-width:801px){
@@ -139,8 +139,25 @@
 #mapLinks path:is(.out,.in){opacity:1;stroke-width:3.4}
 #mapFlow .out,.edgeTables [data-direction=out] caption{color:var(--blue2)}
 #mapFlow .in,.edgeTables [data-direction=in] caption{color:var(--light)}
-#mapTip{position:absolute;z-index:2;pointer-events:none;overflow-y:auto;width:max-content;max-width:min(366px,100%);background:var(--paper);color:var(--ink);font-size:.88rem;line-height:1.25;border:1px solid color-mix(in srgb,var(--family) 58%,var(--line));border-radius:11px;padding:10px 13px;box-shadow:0 6px 22px #0003}
-#mapTip[data-scroll]{pointer-events:auto;overscroll-behavior:contain;scrollbar-width:thin}
+.mapTipFrame{position:absolute;z-index:2;pointer-events:none;overflow-anchor:none;width:max-content;max-width:min(366px,100%)}
+#mapTip{overflow-y:auto;scrollbar-width:none;background:var(--paper);color:var(--ink);font-size:.88rem;line-height:1.25;border:1px solid color-mix(in srgb,var(--family) 58%,var(--line));border-radius:11px;padding:10px 13px;box-shadow:0 6px 22px #0003}
+#mapTip[data-layout=narrow]{max-width:200px}
+#mapTip[data-layout=stack]{max-width:118px;padding-inline:8px;overflow-wrap:anywhere}
+#mapTip[data-layout=stack] .edgeTables{flex-direction:column}
+#mapTip[data-layout=stack] strong{font-size:.8rem;gap:4px}
+#mapTip[data-layout=stack] :is(strong,.edgeTables span) svg{width:15px}
+#mapTip::-webkit-scrollbar{display:none}
+#mapTip[data-scroll]{pointer-events:auto;overscroll-behavior:contain}
+.mapTipFade{
+ position:absolute;inset:auto 1px 1px;display:flex;justify-content:center;height:min(44px,40%);
+ border-radius:0 0 10px 10px;background:linear-gradient(transparent,var(--paper) 55%)
+}
+.mapTipFade.atEnd{inset:1px 1px auto;rotate:180deg}
+.mapTipFade button{pointer-events:auto;display:grid;place-items:center;width:44px;-webkit-tap-highlight-color:transparent}
+.mapTipFade svg{pointer-events:none;width:30px;height:24px;padding:2px 5px;border-radius:16px;stroke-width:2.3;color:var(--blue);background:var(--paper);border:1px solid var(--line);box-shadow:0 2px 6px #0002}
+.mapTipFade button:is(:hover,:active) svg{border-color:currentColor;background:color-mix(in srgb,var(--blue) 12%,var(--paper))}
+.mapTipFade button:focus-visible{outline:0}
+.mapTipFade button:focus-visible svg{outline:2px solid var(--focus);outline-offset:2px}
 #mapTip strong{display:flex;align-items:center;gap:8px;font-weight:650}
 #mapTip svg,.edgeList svg{color:var(--family)}
 .edgeTables{display:flex;align-items:flex-start;gap:13px;margin-top:8px;padding-top:8px;border-top:1px solid var(--line);font-size:.79rem}

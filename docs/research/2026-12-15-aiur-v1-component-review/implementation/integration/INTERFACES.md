@@ -6,11 +6,11 @@
 
 These are proposed bindings, including command spellings and typed IDs. They do not establish installation, release or authorization. For usable V0 paths and their constraints see [CLI](../components/BO-45.md#existing-work), [Usage Ledger](../components/BO-22.md#existing-work) and [Quota Monitor](../components/BO-23.md#existing-work). In particular a CLI example in the recovered library can be absent in a released package.
 
-**114 current capabilities.** [Login Profiles](../components/BO-79.md#interfaces) adds one skill capability with three local actions. The two optional [artifact skills](../additions/login-profiles/SKILLS.md#artifact-routes) point to an existing owner. They add no command, network service or project setting. The original 113 declarations below remain reproducible.
+**114 current capabilities.** [Model Registry](../components/BO-24.md) includes one extra [skill capability](../components/BO-79.md#interfaces) with three local account actions. The two optional [artifact skills](../additions/login-profiles/SKILLS.md#artifact-routes) point to an existing owner. They add no command, network service or project setting. The original 113 declarations below remain reproducible.
 
 ## Sharing guidance
 
-Use the [skill hierarchy](SKILLS.md) to select one branch. The directory alias `/aiur-tools discover` opens lookup. Follow `/aiur-tools audit` only for a requested workflow review.
+Use the [skill hierarchy](SKILLS.md) to select one branch. Open `/aiur` or its alias `/aiur-tools discover` for read-only lookup. Follow `/aiur-tools audit` only for a requested workflow review.
 
 **Removal test.** Take away the other component, its process and its package. Keep the selected guide or a supplied input. Name the first result that becomes impossible. Reusing the same advice, example or skill prefix creates no component dependency. Record a prerequisite only when the selected test really consumes another result. This applies even when the skill has several subskills.
 
@@ -208,7 +208,7 @@ The owner links to the design and the packet to the nearest implementation examp
 | `cost-attribution` [BO-22](../components/BO-22.md) | export · `priceUsage` · preview | `/aiur-usage ticket` | pilot | [V1-22-C](../tickets/V1-22-C.md) Reuse the ticket result with a rate revision. Keep estimates independent of reported charges. |
 | `quota-monitor` [BO-23](../components/BO-23.md) | operation · `quota.windows` · read · `aiur accounts --json` | `/aiur-usage quota` | pilot | [V1-23-A](../tickets/V1-23-A.md) Inspect dated windows by authorized alias. Preserve unknown readings and reset times. |
 | `capacity-forecast` [BO-23](../components/BO-23.md) | export · `projectExhaustion` · preview | `/aiur-usage quota` | pilot | [V1-23-C](../tickets/V1-23-C.md) Forecast from supplied readings and load assumptions. A projection grants no spending authority. |
-| `provider-selection` [BO-24](../components/BO-24.md) | operation · `provider.choose` · preview · `aiur provider choose` | `/aiur-usage choose` | later | [V1-24-A](../tickets/V1-24-A.md) Rank eligible accounts without reserving spend or overriding a pin. |
+| `provider-selection` [BO-24](../components/BO-24.md) | operation · `provider.choose` · preview · `aiur provider choose` | `/aiur-usage choose` | later | [V1-24-A](../tickets/V1-24-A.md) Rank registered models and accounts. Smart can prefer expiring allowance. Effort changes require separate permission. |
 | `provider-health` [BO-24](../components/BO-24.md) | export · `classifyRoute` · preview | `/aiur-usage choose` | later | [V1-24-B](../tickets/V1-24-B.md) Share dated health exclusions with the selector. No hidden probe or second routing service. |
 | `spend-limits` [BO-25](../components/BO-25.md) | operation · `spend.quote` · preview · `aiur spend quote` | `/aiur-usage budget` | later | [V1-25-A](../tickets/V1-25-A.md) Quote against overlapping ceilings. Only the owner's atomic reservation can commit funds. |
 | `workspace-manager` [BO-26](../components/BO-26.md) | operation · `workspace.prepare` · change · `aiur workspace prepare` / `workspace.report` · preview · `aiur workspace retention report` / `workspace.cleanup` · change · `aiur workspace retention apply` | `/aiur-agent-run workspace` | bound | [V1-26-A](../tickets/V1-26-A.md) [V1-26-C](../tickets/V1-26-C.md) Report moves, purges and holds with one shared plan. Recheck ownership before each effect. |

@@ -27,4 +27,4 @@ for (const entry of [...entries].sort((a, b) => a.summary.id.localeCompare(b.sum
 const report = lines.join('\n') + '\n'
 if (process.argv.includes('--write')) writeFileSync(file, report)
 else if (readFileSync(file, 'utf8') !== report) throw new Error('Stale audit report. Refresh with --write.')
-console.log('Checked ' + d.rows.length + ' proposals and ' + d.rows.flatMap(r => r.members).length + ' capabilities.')
+console.log('Checked ' + d.rows.length + ' proposals and ' + d.rows.flatMap(r => r.members).length + ' historical capability mappings.')

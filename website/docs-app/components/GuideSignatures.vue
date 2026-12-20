@@ -3,7 +3,8 @@ import { computed } from 'vue'
 import type { PublicGuide } from '../scripts/usage'
 import GuideTopic from './GuideTopic.vue'
 
-const props = defineProps<{ guide: PublicGuide, aliases: string[] }>()
+type Reference = Pick<PublicGuide, 'referenceKind' | 'referenceNote' | 'calls'>
+const props = defineProps<{ guide: Reference, aliases?: string[], account?: boolean }>()
 const callable = computed(() => props.guide.referenceKind === 'call')
 const optional = computed(() => props.guide.calls.some(c => c.signature.includes('?')))
 const names = computed(() => props.guide.calls.map(c => c.name).join(', '))
@@ -17,8 +18,9 @@ function display(signature: string) {
 </script>
 
 <template>
-  <GuideTopic section="signatures" :title="callable ? 'Function reference' : 'Inputs and outputs'"
-              :hint="callable ? names : 'Proposed flow'" :aliases="['api-reference', ...aliases]">
+  <GuideTopic :section="account ? 'account-examples' : 'signatures'"
+              :title="account ? 'Account skill examples' : callable ? 'Function reference' : 'Inputs and outputs'"
+              :hint="callable ? names : 'Proposed flow'" :aliases="account ? [] : ['api-reference', ...(aliases ?? [])]">
     <p class="reference-note">{{ guide.referenceNote }}<template v-if="optional"> A <code>?</code> marks an optional field.</template></p>
     <section v-for="call in guide.calls" :key="call.name" class="call-reference" :aria-label="call.name">
       <details class="call-shape" :data-section="call.anchor">

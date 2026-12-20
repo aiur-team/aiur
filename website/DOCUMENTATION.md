@@ -37,11 +37,9 @@ Review the [options](../docs/research/2026-12-17-reuse-options/REPORT.md) agains
 
 The [order selector](docs-app/components/ReviewNav.vue) lists each component once, at its first ticket in the [reviewed order](../docs/research/2026-12-15-aiur-v1-component-review/implementation/launch/order.json). The specification owns any conditional prerequisites. Reading a page never activates work.
 
-Keep the original 78 proposals, 113 capabilities and 285 filed tickets together in the dated audit. The
-[current catalog](docs-app/scripts/usage.ts) appends later [proposals](../docs/research/2026-12-15-aiur-v1-component-review/implementation/additions/)
-in component order. Each proposal supplies its own guide, skill actions, evidence and planned tickets in
-`component.json`. The [homepage](scripts/check-homepage.mjs) reads the same records. Add matching field notes
-in [signatures](docs-app/components/signatures/) and keep machine-local bindings out of project YAML.
+Keep the original 78 proposals, 113 capabilities and 285 filed tickets together in the dated audit. The [current catalog](docs-app/scripts/usage.ts) still has 78 components. [Model Registry](../docs/research/2026-12-15-aiur-v1-component-review/implementation/launch/MODEL-REGISTRY.md) owns the optional account capability, bringing the total to 114.
+
+Read the [account actions](../docs/research/2026-12-15-aiur-v1-component-review/implementation/additions/login-profiles/component.json) into its existing guide and [homepage card](scripts/check-homepage.mjs). Keep local bindings out of project YAML. Preserve old account links and add matching [signature notes](docs-app/components/signatures/) for public operations.
 
 The overview and the homepage use [one list of six stations](src/home/stations.js). Selecting a card expands a category in the [icon sidebar](docs-app/components/GuideSidebar.vue). The [guide](docs-app/components/GuideMap.vue) switches between that overview and a [component card](docs-app/components/ComponentBrief.vue) without reloading the page. Search and the Back button preserve context. Older phase links open a related guide. Historical focus areas still work in the directory.
 

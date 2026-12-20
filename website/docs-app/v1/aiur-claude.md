@@ -17,7 +17,7 @@ Set the client’s server command to `aiur-claude`. The client starts the proces
 
 Use the server for a local headless task. For an interactive terminal, see [Claude routes](/v1/providers#what-v0-actually-routes). To reach an agent that already has the project open, use its [Khala channel](/v1/khala) if authorized.
 
-The proposed [Login Profiles](/components/login-profiles) workflow would let you choose a Claude Code sign-in for one chat. Claude Code would still handle authentication.
+The proposed [Model Registry account skills](/components/group-providers#account-workflows) would let you choose a Claude Code sign-in for one chat. Claude Code would still handle authentication.
 
 ## What a successful call proves
 

@@ -130,7 +130,7 @@ test('a function bookmark opens its complete proposed signature without expandin
   await expect(page.locator('.profile-topic[open]')).toHaveCount(1)
 })
 
-test('Login Profiles keeps the selected chat local across guide, matrix and graph', async ({ page }) => {
+test('Model Registry separates optional local accounts from project routing and transfer', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 780 })
   await page.goto('./')
   const actions = ['/aiur-login', '/setup-switch-login', '/new', '/switch-login']
@@ -138,29 +138,33 @@ test('Login Profiles keeps the selected chat local across guide, matrix and grap
   const result = page.locator('#browse a[data-entry]')
   for (const term of [...actions, 'Claude Code accounts']) {
     await page.locator('#browse').getByRole('searchbox').fill(term)
-    await expect(result, term).toHaveText(['Login Profiles'])
+    await expect(result, term).toHaveText(['Model Registry'])
   }
   for (const term of optional) {
     await page.locator('#browse').getByRole('searchbox').fill(term)
-    await expect(result, term).toHaveText(['Artifact Bridge', 'Login Profiles'])
+    await expect(result, term).toHaveCount(2)
+    expect((await result.allTextContents()).map(s => s.trim()).sort()).toEqual(['Artifact Bridge', 'Model Registry'])
   }
-  await result.filter({ hasText: 'Login Profiles' }).click()
-  const guide = page.getByRole('article', { name: 'Login Profiles' })
+  await result.filter({ hasText: 'Model Registry' }).click()
+  const guide = page.getByRole('article', { name: 'Model Registry' })
   await guide.locator('summary#proposed-skill').click()
-  await expect(guide.locator('[data-section="skills"] > .topic-body > dl:first-child dt code')).toHaveText(actions)
+  await expect(guide.locator('#account-workflows')).toHaveText('Optional account skills')
+  await expect(guide.locator('.account-skills dt code')).toHaveText(actions)
   await expect(guide.getByRole('heading', { name: 'Optional skills from Artifact Bridge' })).toBeVisible()
   await expect(guide.locator('.optional-skills code')).toHaveText(optional)
   await guide.locator('summary#configuration-and-data').click()
   await expect(guide.locator('[data-section="configuration"]')).toContainText('Only the local owner')
-  await expect(guide.locator('.yaml-panel,.route-list code')).toHaveCount(0)
-  await guide.locator('summary#signatures').click()
-  await expect(guide.locator('.reference-note')).toContainText('Proposed skill workflow')
+  const settings = guide.locator('.yaml-panel pre')
+  for (const key of ['route_priority', 'allocation', 'boost']) await expect(settings).toContainText(key)
+  await expect(settings).not.toContainText(/password|transcript|login|credential/i)
+  await guide.locator('summary#account-examples').click()
   await expect(guide.locator('.call-shape pre:visible')).toHaveCount(0)
   await guide.locator('#signature-switchLogin').click()
   await expect(guide.locator('.call-shape pre:visible')).toContainText('sourceOpen: boolean')
   await page.getByRole('group', { name: 'Reading mode' }).getByRole('button', { name: 'Agent' }).click()
-  await expect(guide.locator('.call-shape pre:visible')).toHaveCount(2)
-  await expect(guide.locator('[data-section="recovery"]')).toContainText('Never move the transcript')
+  await expect(guide.locator('[data-section="signatures"] .call-shape summary code')).toHaveText(['registerRoute(…)', 'chooseProvider(…)'])
+  await expect(guide.locator('[data-section="account-examples"] .call-shape summary code')).toHaveText(['selectProfile', 'switchLogin'])
+  await expect(guide.locator('.call-shape pre:visible')).toHaveCount(4)
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
   await guide.getByRole('link', { name: 'Artifact Bridge', exact: true }).click()
   const bridge = page.getByRole('article', { name: 'Artifact Bridge' })
@@ -168,9 +172,26 @@ test('Login Profiles keeps the selected chat local across guide, matrix and grap
   await bridge.getByRole('link', { name: '/aiur-login', exact: true }).click()
   await expect(guide).toBeVisible()
   await page.goto('components/matrix?q=dual+login')
-  await expect(page.locator('.matrix tbody tr')).toHaveCount(1)
-  await expect(page.locator('.matrix tbody tr')).toContainText('Not built')
-  await page.goto('components/graph?focus=login-profiles')
-  await expect(page.locator('.focus-node a')).toHaveText('Login Profiles ↗')
-  await expect(page.locator('.flow-grid button')).toHaveCount(0)
+  const match = page.locator('.matrix tbody tr')
+  await expect(match).toHaveCount(1)
+  await expect(match).toContainText('Model Registry')
+  await expect(match).toContainText('Not built')
+})
+
+test('account bookmarks preserve the selected guide, reading mode, signature and graph', async ({ page }) => {
+  for (const alias of ['login-profiles', 'model-registry.html']) {
+    const suffix = '?view=agent#signature-switchLogin'
+    await page.goto('components/' + alias + suffix, { waitUntil: 'commit' })
+    await page.waitForURL(/\/components\/group-providers\?view=agent#signature-switchLogin$/)
+    await expect(page.locator('[data-section="signature-switchLogin"] pre')).toBeVisible()
+  }
+  await page.goto('?component=login-profiles#component-detail')
+  await expect(page).toHaveURL(/\?component=group-providers#component-detail$/)
+  await expect(page.locator('#brief-title')).toHaveText('Model Registry')
+  for (const alias of ['login-profiles', 'BO-79']) {
+    await page.goto('components/graph?focus=' + alias)
+    await expect(page).toHaveURL(/graph\?focus=group-providers$/)
+    await expect(page.locator('.focus-node a')).toHaveText('Model Registry ↗')
+    await expect(page.locator('.flow-grid > div:first-child button')).toHaveText(['Quota Monitor', 'Spend Limits'])
+  }
 })

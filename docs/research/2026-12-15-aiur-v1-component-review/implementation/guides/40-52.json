@@ -46,23 +46,23 @@
   {
     "id": "BO-42",
     "features": [
-      ["Start with one guide","Ask /aiur how to do a task and follow related guides only as needed."],
-      ["Check compatibility","See which skills are installed and which need a different client or version."],
-      ["Weigh a new skill","Check how much repeated work a new skill could save in your current workflow."]
+      ["Find one guide","Look up a task in the offline /aiur index. Go directly to a known skill."],
+      ["Check requirements","Compare supported clients and installed versions. Flag missing or ambiguous matches."],
+      ["Load only what you need","Open one guide and follow a related link only if it answers a remaining question."]
     ],
     "diagram": {
-      "input": ["question-mark-circle","Task"],
-      "center": "Skill search",
-      "work": ["square-3-stack-3d","Skill catalog"],
-      "outputs": [["book-open","Matching guides"],["check-badge","Installed skills"],["puzzle-piece","Requirements"]]
+      "input": ["clipboard","Task"],
+      "center": "Skill index",
+      "work": ["magnifying-glass","Match by name"],
+      "outputs": [["book-open","Guide"],["check-badge","Requirements"]]
     },
-    "judgment": ["Match a guide to the task","Compare skills with existing tools"],
-    "rules": ["Check client and version support","Flag ambiguous skill names"],
+    "judgment": ["Match the task to a guide","Skip lookup for a known action"],
+    "rules": ["Check names and client versions","Report ambiguous matches"],
     "config": {"section": "discovery", "entries": [
       ["sources",["installed","catalog"],"Search installed skills before the shared catalog."],
       ["search_scope","project","Check compatibility with this project."]
     ]},
-    "example": ["Ask /aiur whether a skill could shorten workspace setup.","If the existing cache already skips that work, the review can recommend keeping the current setup."],
+    "example": ["Ask why CI failed.","Open /aiur-pr-review ci. Leave queue and merge guidance closed unless needed."],
     "recovery": ["Two skills share a short name","Compare the full names and supported clients before opening the intended guide."]
   },
   {

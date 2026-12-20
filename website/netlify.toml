@@ -29,6 +29,32 @@
   to = "/docs/guide/gui"
   status = 301
 
+# These aliases also have HTML fallbacks for previews without Netlify.
+# Prefer a permanent redirect here and leave the reading mode and fragment intact.
+[[redirects]]
+  from = "/docs/components/login-profiles"
+  to = "/docs/components/group-providers"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "/docs/components/login-profiles.html"
+  to = "/docs/components/group-providers"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "/docs/components/model-registry"
+  to = "/docs/components/group-providers"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "/docs/components/model-registry.html"
+  to = "/docs/components/group-providers"
+  status = 301
+  force = true
+
 # Preserve externally linked brand asset URLs after consolidating the files.
 [[redirects]]
   from = "/favicon.ico"

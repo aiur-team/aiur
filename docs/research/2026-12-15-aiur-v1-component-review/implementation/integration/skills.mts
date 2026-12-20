@@ -56,7 +56,7 @@ function validate(list: Leaf[]) {
   assert.equal(byId.size,list.length,'Duplicate action ID')
   assert.equal(new Set(list.map(l=>anchor(l.name))).size,list.length,'Duplicate skill route')
   for (const l of list) {
-    assert(l.task && l.owner && /^\/aiur-[a-z-]+( [a-z-]+)?$/.test(l.name), l.name)
+    assert(l.task && l.owner && (l.id === 'BO-42' ? l.name === '/aiur' : /^\/aiur-[a-z-]+( [a-z-]+)?$/.test(l.name)), l.name)
     if (l.rule) assert(Object.hasOwn(rules,l.rule),'Unowned rule ' + l.rule)
     visit(l.id)
   }
@@ -68,7 +68,7 @@ for (const {id} of links) assert(index.has(id), 'Orphan branch ' + id)
 const routes = new Map(leaves.map(l=>[l.name,l]))
 for (const {capability, kind, owner, entry} of read('integration/interfaces.json')) {
   assert.equal(members.get(capability),owner)
-  if (kind === 'skill') assert.equal(entry === '/aiur' ? 'BO-42' : routes.get(entry)?.owner,owner,entry)
+  if (kind === 'skill') assert.equal(routes.get(entry)?.owner,owner,entry)
 }
 for (const [id, rule] of Object.entries(rules)) {
   assert(owners.has(rule.owner) && rule.text && leaves.some(l=>l.rule===id),id)
@@ -87,7 +87,8 @@ for (const [hint,ids] of hints) {
   if (exact) assert.deepEqual([...ids],[exact.owner], 'Alias shadows ' + hint)
 }
 assert.deepEqual([...hints.get('/aiur')!],['BO-42'])
-assert.equal(routes.get('/aiur-tools discover')?.id,'BO-42')
+assert.equal(routes.get('/aiur')?.id,'BO-42')
+assert.deepEqual([...hints.get('/aiur-tools discover')!],['BO-42'])
 assert.equal(routes.get('/aiur-tools audit')?.id,'audit')
 assert.equal(routes.get('/aiur-voice adapters')?.id,'BO-74')
 assert.deepEqual([...hints.get('/aiur-voice elevenlabs')!],['BO-74'])

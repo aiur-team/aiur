@@ -48,11 +48,11 @@ onUnmounted(() => clearTimeout(reset))
       </div>
     </dl>
   </template>
-  <p v-else-if="guide.localSettings"><strong>Only on this machine.</strong> {{ guide.localSettings }}</p>
   <p v-else><strong>No saved settings.</strong> {{ direct[guide.slug] }}</p>
+  <p v-if="guide.localSettings" class="workflow-note"><strong>Only on this machine.</strong> {{ guide.localSettings }}</p>
   <div v-show="agent" class="agent-notes">
     <p v-if="config">These values illustrate one project. Check the installed version for supported settings and defaults.</p>
-    <h3>{{ guide.localSettings ? 'Local preferences' : 'Project preferences' }}</h3>
+    <h3>Project preferences</h3>
     <p>{{ guide.guidance.preference }}</p>
     <p>{{ guide.guidance.boundary }}</p>
     <h3>Saved data</h3>

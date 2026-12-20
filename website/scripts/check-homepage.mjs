@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
 import { readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import { readAdditions } from './additions.mjs'
+import { checkStack } from './check-stack.mjs'
+import { readAccountWorkflow } from './additions.mjs'
 import { readGuides } from '../../docs/research/2026-12-15-aiur-v1-component-review/implementation/tools/guide.mjs'
 import { glyph } from '../src/home/glyphs.js'
 import { stations, stories, storySteps } from '../src/home/stories.js'
@@ -34,24 +35,18 @@ const { tickets: proposals, epics } = json('plan.json')
 assert.deepEqual(data.categories.map(({ id, title }) => [id, title]), epics.map(e => [e.key, e.title]))
 // Overrides are the same leaves that the V1 skill directory resolves over the filed plan.
 const leafNames = new Map(json('implementation/integration/skill-links.json').map(t => [t.id, t.name]))
-const settings = json('library/src/catalog.json').audit
+const { audit: settings, groups: catalogGroups } = json('library/src/catalog.json')
 const surfaces = json('implementation/integration/interfaces.json')
-assert.equal(surfaces.length, 113)
+assert.equal(surfaces.length, 113, 'Original capability mappings')
 assert.equal(ratings.length, 78)
 const implementation = fileURLToPath(new URL('implementation/', research))
 const guides = readGuides(implementation)
-const additions = readAdditions(implementation, id => inventory.find(t => t.id === id)?.component)
-for (const proposal of additions) {
-  const { id, component, guide, interfaces } = proposal
-  assert(!guides.has(id) && !inventory.some(c => c.component === component), id + ' already filed')
-  inventory.push({ id, component })
-  proposals.push(proposal)
-  ratings.push(proposal)
-  guides.set(id, guide)
-  surfaces.push(...interfaces)
-  if (process.argv.includes('--write') && !data.components.some(c => c.id === component)) {
-    data.components.push({ id: component })
-  }
+const account = readAccountWorkflow(implementation, id => inventory.find(t => t.id === id)?.component)
+// One additional skill capability, without another public card or dependency.
+surfaces.push(account.surface)
+proposals.find(t => t.id === account.owner).members.push(account.component)
+if (process.argv.includes('--write')) {
+  data.components = data.components.filter(c => c.id !== account.component)
 }
 const ids = new Set(data.components.map(c => c.id))
 const byId = new Map(ratings.map(r => [r.id, r.level]))
@@ -109,9 +104,8 @@ assert.doesNotMatch(raw + html, /chatgpt\.site|\.\.\/|\/Users\/|\/workspace\/|Op
 
 // Check the private-to-the-project planning join at build time. Visitors only need the product guide.
 const slugs = new Map(inventory.map(c => [c.id, c.component]))
-const filed = json('implementation/graph.json').tickets
-assert(filed.every(t => t.tracker !== null), 'A filed ticket lost its issue number')
-const tickets = filed.concat(additions.flatMap(p => p.tickets))
+const tickets = json('implementation/graph.json').tickets
+assert(tickets.every(t => t.tracker !== null), 'A filed ticket lost its issue number')
 // A proposed role preview happens inside session setup. Never advertise a new
 // standalone command just because the plan names that operation.
 const role = surfaces.find(row => row.capability === 'agent-roles')
@@ -123,11 +117,9 @@ assert.deepEqual([launch.kind, launch.effect, sample.component, sample.kind], ['
 assert(launch.cli && sample.owner_paths[0].includes('/examples/') && sample.tracker && sample.symbol)
 const owners = new Map(tickets.map(t => [t.id, slugs.get(t.component)]))
 assert.equal(owners.size, tickets.length)
-// A later proposal can have reviewed briefs before the tracker issues exist.
-const issued = tickets.filter(t => t.tracker !== null)
-assert.equal(new Set(issued.map(t => t.tracker)).size, issued.length)
+assert.equal(new Set(tickets.map(t => t.tracker)).size, tickets.length)
 const plans = new Map()
-const methods = json('implementation/integration/methods.json').concat(additions.map(p => p.method))
+const methods = json('implementation/integration/methods.json')
 for (const { ticket, method, rule } of methods) {
   const slug = owners.get(ticket)
   assert(ids.has(slug) && !plans.has(slug), ticket + ' has an unknown or repeated owner')
@@ -136,7 +128,7 @@ for (const { ticket, method, rule } of methods) {
   plans.set(slug, { ticket, method, rule, issues: {} })
 }
 assert.deepEqual(new Set(plans.keys()), ids)
-for (const { id, tracker } of issued) {
+for (const { id, tracker } of tickets) {
   assert(Number.isSafeInteger(tracker) && tracker > 0, id)
   plans.get(owners.get(id)).issues[id] = tracker
 }
@@ -199,14 +191,22 @@ for (const component of data.components) {
   const { features, diagram } = guides.get(ticket.id)
   const fields = {
     features: features.map(([title]) => title), diagram,
-    ...(ticket.card ? {
-      ...ticket.card, category: ticket.epic, skill: ticket.skill, also: ticket.aliases,
-      trial: { goal: 'Explain the proposed ' + ticket.title + ' workflow. ' + ticket.example }
-    } : presentation(ticket, review, settings.find(row => row.component === component.id).settings)),
+    ...presentation(ticket, review, settings.find(row => row.component === component.id).settings),
     ...proposedAccess(ticket)
+  }
+  if (ticket.id === account.owner) {
+    fields.skillActions = account.skillActions
+    fields.optionalSkills = account.optionalSkills
+    fields.also = [...new Set([...component.also, ticket.title, ...account.aliases])]
   }
   const spec = '/docs/components/' + component.id
   const skill = leafNames.get(ticket.id) ?? ticket.skill
+  const group = catalogGroups.find(g => g.id === component.id)
+  if (group) {
+    const [family, action = ''] = skill.split(' ')
+    fields.skill = family
+    fields.trial = { ...group.trial, action, goal: group.trial.goal.replace(ticket.title, fields.name) }
+  }
   if (process.argv.includes('--write')) {
     if (!fields.library) delete component.library
     delete component.verification
@@ -216,10 +216,10 @@ for (const component of data.components) {
       component.trial.goal = component.trial.goal.replace(ticket.title, fields.name)
     }
     if (skill !== ticket.skill) {
-      component.also = [...new Set([...component.also, ticket.skill])]
+      component.also = [...new Set([...component.also, ticket.skill])].filter(s => s !== skill)
       const [family, action] = skill.split(' ')
       component.skill = family
-      component.trial.action = action
+      component.trial.action = action ?? ''
     }
   }
   assert.equal(invocation(component), skill, ticket.id + ' homepage skill')
@@ -252,6 +252,8 @@ for (const component of data.components) {
   assert.doesNotMatch(JSON.stringify(component), /\b(?:V1-\d+-[A-Z]|BO-\d+)\b|#9\d{3}\b|\/issues\/\d+/)
   assert(tryPrompt(component).includes(component.name), component.name)
 }
+
+checkStack(ids)
 
 // The map draws a line for each build prerequisite that crosses two components.
 const planned = {}
@@ -339,5 +341,5 @@ if (process.argv.includes('--write')) {
     (Array.isArray(v) ? '[\n  ' + v.map(compact).join(',\n  ') + '\n ]' : compact(v)))
   writeFileSync(new URL('../public/directory.json', import.meta.url), '{\n' + entries.join(',\n') + '\n}\n')
 }
-console.log('Checked', ids.size, 'components,', categories.size, 'categories,', journeys.length, 'guided routes,',
+console.log('Checked', ids.size, 'components,', surfaces.length, 'current capabilities,', categories.size, 'categories,', journeys.length, 'guided routes,',
   stories.length, 'archived stories across', stations.length, 'stations and', factories.length, 'factory columns.')

@@ -148,7 +148,7 @@
     "detail": "Ask a story editor to narrate a page through an account the host supports only for conversation. The adapter reports playback as unavailable before opening a connection or sending the text.",
     "why": "A provider can grant dictation and playback separately. Code checks the model, account and operation before sending anything and keeps each session on its approved route.",
     "dashboard": "The calling app can show supported voice actions separately. If a quota check fails, show the last reading with its date and mark it stale.",
-    "data": "The host keeps credentials, and Provider Selection chooses a route. Voice Adapters translates session events. Quota Monitor interprets limits, and Usage Ledger attributes costs.",
+    "data": "The host keeps credentials, and Model Registry chooses a route. Voice Adapters translates session events. Quota Monitor interprets limits, and Usage Ledger attributes costs.",
     "metric": "Count network calls for unsupported operations and duplicate submissions after lost replies. Check for audio delivered to a different account after a switch.",
     "actors": ["Narration preview", "Voice Adapters", "Host capabilities"],
     "messages": ["Request speech playback", "Check the selected account", "Conversation only", "Decline without sending text"]

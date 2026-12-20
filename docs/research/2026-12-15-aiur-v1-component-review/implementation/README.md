@@ -6,7 +6,7 @@
 
 ## Directory
 
-**79 current specifications.** [BO-79 · Login Profiles](components/BO-79.md) is a separate proposal for Claude Code. Its [4 planned units](components/BO-79.md#implementation-units) sit outside the original launch plan. Start with `node docs/v1.mts BO-79`.
+**78 components, 114 current capabilities.** [BO-24 · Model Registry](components/BO-24.md#design) includes [Login Profiles](components/BO-79.md). Its [4 account briefs](components/BO-79.md#implementation-units) sit outside the filed tickets. The older BO-79 link opens that section of the plan. Use `node docs/v1.mts model-registry` to start.
 
 [Khala and Aiur](integration/KHALA.md) · [Provider routes](launch/PROVIDERS.md) · [Standalone Claude App Server](launch/AIUR-CLAUDE.md) · [Neon via OpenRouter #9354](https://github.com/aiur-team/aiur/issues/9354). The companion package and parked follow-up leave the original filing counts unchanged.
 
@@ -45,7 +45,7 @@ Determinism runs from 1 (skill only) through 2 (skill-led), 3 (shared), 4 (code-
 | [BO-21 · Configuration](components/BO-21.md) | 5 · TypeScript · No Bash needed | Partial / Partial | [#9137](https://github.com/aiur-team/aiur/issues/9137) [#9138](https://github.com/aiur-team/aiur/issues/9138) [#9139](https://github.com/aiur-team/aiur/issues/9139) |
 | [BO-22 · Usage Ledger](components/BO-22.md) | 5 · TypeScript · No Bash needed | Built / Not built | [#9140](https://github.com/aiur-team/aiur/issues/9140) [#9141](https://github.com/aiur-team/aiur/issues/9141) [#9142](https://github.com/aiur-team/aiur/issues/9142) [#9143](https://github.com/aiur-team/aiur/issues/9143) |
 | [BO-23 · Quota Monitor](components/BO-23.md) | 5 · TypeScript · No Bash needed | Partial / Not built | [#9144](https://github.com/aiur-team/aiur/issues/9144) [#9145](https://github.com/aiur-team/aiur/issues/9145) [#9146](https://github.com/aiur-team/aiur/issues/9146) [#9147](https://github.com/aiur-team/aiur/issues/9147) |
-| [BO-24 · Provider Selection](components/BO-24.md) | 4 · TypeScript · No Bash needed | Partial / Not built | [#9148](https://github.com/aiur-team/aiur/issues/9148) [#9149](https://github.com/aiur-team/aiur/issues/9149) [#9150](https://github.com/aiur-team/aiur/issues/9150) [#9151](https://github.com/aiur-team/aiur/issues/9151) |
+| [BO-24 · Model Registry](components/BO-24.md) · Filed as Provider Selection | 4 · TypeScript · No Bash needed | Partial / Not built | [#9148](https://github.com/aiur-team/aiur/issues/9148) [#9149](https://github.com/aiur-team/aiur/issues/9149) [#9150](https://github.com/aiur-team/aiur/issues/9150) [#9151](https://github.com/aiur-team/aiur/issues/9151) |
 | [BO-25 · Spend Limits](components/BO-25.md) | 5 · TypeScript · No Bash needed | Partial / Not built | [#9152](https://github.com/aiur-team/aiur/issues/9152) [#9153](https://github.com/aiur-team/aiur/issues/9153) [#9154](https://github.com/aiur-team/aiur/issues/9154) [#9155](https://github.com/aiur-team/aiur/issues/9155) |
 | [BO-26 · Workspace Manager](components/BO-26.md) | 4 · TypeScript · Bash operation | Partial / Not built | [#9156](https://github.com/aiur-team/aiur/issues/9156) [#9157](https://github.com/aiur-team/aiur/issues/9157) [#9158](https://github.com/aiur-team/aiur/issues/9158) [#9159](https://github.com/aiur-team/aiur/issues/9159) |
 | [BO-27 · Workspace Prewarming](components/BO-27.md) | 5 · TypeScript · Bash operation | Built / Not built | [#9160](https://github.com/aiur-team/aiur/issues/9160) [#9161](https://github.com/aiur-team/aiur/issues/9161) [#9162](https://github.com/aiur-team/aiur/issues/9162) [#9163](https://github.com/aiur-team/aiur/issues/9163) |
@@ -113,6 +113,6 @@ Run `node tools/receipt.mts` to check the original filing, [acceptance supplemen
 
 ## Reproduce the pack
 
-The [Login Profiles record](additions/login-profiles/component.json) supplies its specification and briefs separately from the original graph.
+The [account workflow record](additions/login-profiles/component.json) extends BO-24. Keep its parked briefs and BO-79 links outside the dated graph.
 
 Run with Node 24 in this directory. No installation needed. Use `node tools/proof.mts --test` for the optimization review controls and `node tools/pack.mts` to check the generated files. Set `V1_SNAPSHOTS` to a directory of Git repositories named by the final segment of each [upstream pin](../studies/shell/pins.json) for offline path and line verification. Run `node tools/pack.mts --write` to refresh views from the [sources](sources/), [audit](../audit/), [baseline](../plan.json) and optional tracker receipt. Preserve filed packets by revision. The [typed graph](graph.json) is derived. Open review.html in a local checkout to use search and the critical path.
