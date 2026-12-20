@@ -42,6 +42,21 @@ test('the ticket specification keeps pauses and blockers separate across machine
   assert.doesNotMatch(rules.find(entry => entry.key === 'ticket').rule, /one reason|single reason/i)
 })
 
+test('review titles and prerequisites lead to the current specification', () => {
+  const { tickets } = JSON.parse(readFileSync(plan + '/graph.json'))
+  const html = readFileSync(plan + '/review.html', 'utf8')
+  const targets = new Map(tickets.map(t => [t.id, t.component + '.md#' + t.id.toLowerCase()]))
+  for (const ticket of tickets) {
+    const spec = readFileSync(plan + '/components/' + ticket.component + '.md', 'utf8')
+    const section = spec.split('\n### ' + ticket.id + '\n')[1]?.split('\n### ')[0]
+    assert.ok(section, ticket.id)
+    assert.ok(html.includes('<h3><a href="components/' + targets.get(ticket.id) + '">'), ticket.id)
+    for (const id of ticket.depends_on) {
+      assert.ok(section.includes('[' + id + '](' + targets.get(id) + ')'), ticket.id + ' needs ' + id)
+    }
+  }
+})
+
 test('local document links work without a legacy checkout', () => {
   const files = readdirSync('docs', { recursive: true }).filter(f => f.endsWith('.md')).map(f => join('docs', f))
   for (const file of ['README.md', 'AGENTS.md', 'V1.md', ...files]) {
