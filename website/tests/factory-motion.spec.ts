@@ -48,20 +48,25 @@ test('the factory moves on each display frame and keeps the rails aligned throug
     const [floor,train]=await host.evaluate(factory=>['[data-platform]','[data-axle]'].map(selector=>
       factory.querySelector(selector)!.closest('svg')!.getAttribute('viewBox')))
     expect(floor).toBe(train)
-    return train
+    // Compare geometry. A redraw alone can serialize 295.00 as 295.
+    return train!.split(' ').map(Number)
   }
   const wide=await camera()
   await page.locator('#followTicket').click()
   await page.locator('#routeStops button').nth(2).click()
   const stop=await camera()
-  expect(stop).not.toBe(wide)
+  expect(stop).not.toEqual(wide)
   await page.keyboard.press('Escape')
+  // The real layout can scroll the factory offscreen on a short display.
+  // Start the controlled return while the camera is actually running.
+  await host.scrollIntoViewIfNeeded()
+  await expect(host).not.toHaveClass(/still/)
   await advance(160)
   const returning=await camera()
-  expect(returning).not.toBe(stop)
-  expect(returning).not.toBe(wide)
+  expect(returning).not.toEqual(stop)
+  expect(returning).not.toEqual(wide)
   await advance(560)
-  expect(await camera()).toBe(wide)
+  expect(await camera()).toEqual(wide)
 })
 
 test('short landscape keeps the factory beside the first and last ticket stages', async ({page})=>{
