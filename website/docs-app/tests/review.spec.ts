@@ -45,6 +45,25 @@ test('reader links open the repository, formatted file or package page', () => {
   expect(pageHtml('v1/benchmark')).toContain('href="https://github.com/paperclipai/paperclip"')
 })
 
+test('CLI, Dashboard and Fleet View point to the same read-only gateway example', () => {
+  const anchor = 'one-machine-two-projects'
+  for (const slug of ['cli', 'dashboard', 'fleet-view']) {
+    expect(pageHtml('components/' + slug)).toContain('href="/docs/components/group-gateway#' + anchor + '"')
+  }
+  const html = pageHtml('components/group-gateway')
+  const example = html.split('id="' + anchor + '"')[1]?.split('<h2')[0] || ''
+  expect(example).toContain('proposed commands are read-only')
+  for (const command of ['aiur gateway inspect', 'gateway.inspect', 'aiur fleet show', 'fleet.show']) {
+    expect(example).toContain('<code>' + command + '</code>')
+  }
+  for (const owner of ['project-runtime', 'host-capacity', 'fleet-view', 'cli', 'dashboard']) {
+    expect(example).toContain('href="/docs/components/' + owner + '"')
+  }
+  expect(example).toContain('Offline before sending')
+  expect(example).toContain('Lost reply after sending')
+  expect(html).toContain('href="/docs/reference/cli-gateways"')
+})
+
 test('review begins with delegating one task and can jump to a later guide', async ({page}) => {
   await page.setViewportSize({width: 390,height:844})
   await page.goto('./')

@@ -4,9 +4,9 @@ Planning only. A worker can change roles. Give it the current section, issue, ex
 
 ## lead
 
-Start with `node docs/v1.mts order <issue>` and `node docs/v1.mts <issue>`. Check active work, claims, PRs and required results before assigning. Use one writer. Handle small tasks yourself. Before disclosure or resume, confirm effective permissions cover the task and stay within scope. Delegate only a bounded, approved part with a distinct outcome, explicit spend limit and a return location. Include the appropriate role section even for a background worker.
+Read `node docs/v1.mts order <issue>` and `node docs/v1.mts <issue>`. Check active work, claims, PRs and expected results. Suggest a role, skill and effort for the step when useful. Explain why. Preserve explicit assignments, required guides, pins and effort floors.
 
-A Claude lead can request one Claude investigation or a Codex review. Verify each checkout points to V1. On disconnect reconcile the original attempt first. Independently inspect the result and run the relevant check. A completed turn alone proves nothing. See [native routes and limits](DELEGATION.md).
+Handle small tasks yourself. Use one writer. Verify each V1 checkout and effective permissions before disclosure or resume. Give each approved helper its role section, bounded outcome, spend limit and return location, even in the background. A Claude lead can request one Claude investigation or Codex review. After disconnect reconcile the original attempt first. Independently inspect the result and run the relevant check. See [native routes and limits](DELEGATION.md).
 
 ## research
 

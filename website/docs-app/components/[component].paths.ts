@@ -18,7 +18,8 @@ const guides: Record<string, string> = {
   'BO-09': '/concepts/ticket-lifecycle', 'BO-10': '/reference/pr-checks', 'BO-11': '/reference/merge-policy',
   'BO-14': '/reference/merge-policy', 'BO-15': '/guide/embedded-commands', 'BO-16': '/concepts/message-bus',
   'BO-17': '/apis/github-webhooks', 'BO-19': '/concepts/workflows', 'BO-21': '/reference/configuration',
-  'BO-26': '/concepts/workspaces', 'BO-34': '/apis/ci-failure-evidence', 'BO-40': '/concepts/build-orders',
+  'BO-26': '/concepts/workspaces', 'BO-34': '/apis/ci-failure-evidence', 'BO-38': '/reference/cli-gateways',
+  'BO-40': '/concepts/build-orders',
   'BO-41': '/skills', 'BO-42': '/skills', 'BO-45': '/reference/cli', 'BO-48': '/guide/dashboard-and-telemetry',
   'BO-49': '/khala/quick-start', 'BO-51': '/concepts/conversations', 'BO-52': '/guide/tui',
   'BO-54': '/guide/quick-start', 'BO-56': '/v0/', 'BO-58': '/apis/build-activity', 'BO-59': '/apis/ticket-detail',
@@ -55,8 +56,29 @@ function skillSection(id: string, rows: Audit['directory']['rows']) {
   ].filter(Boolean).join('\n\n')
 }
 
+function gatewayExample(entries: Audit['entries']) {
+  const read = (owner: string, capability: string) => {
+    const port = entries.find(e => e.summary.id === owner)?.profile.entries.find(p => p.capability === capability)
+    if (!port?.cli || port.effect !== 'read') throw Error('Review the gateway example for ' + capability)
+    return code(port.cli) + ' (' + code(port.entry) + ')'
+  }
+  return `### One machine, two projects
+
+**V1 example** · **Studio** is the registered gateway for your workstation. Two copies of Aiur run there. One **instance** serves Open Game Maker and the other serves your website. Each project has its own queue. The instances share a machine budget. If both report one free session, [Host Capacity](/components/host-capacity) can grant that last slot only once.
+
+The [CLI](/components/cli) and [Dashboard](/components/dashboard) display the same authorized facts. Both proposed commands are read-only.
+
+- **Machine details** · ${read('BO-38', 'machine-gateway')} identifies Studio, the selected instance, the current boot and the operations you can use on this project.
+- **[Fleet View](/components/fleet-view)** · ${read('BO-39', 'fleet-view')} shows Open Game Maker across machines. If Studio’s last report is stale, the terminal and panel show its age. An offline worker may still be busy.
+
+**Pause new game work** · Studio rechecks your explicit pause grant for that project and instance. It rejects a changed boot or project revision. [Project Runtime](/components/project-runtime) pauses new work there. Running builds and the website queue continue.
+
+- **Offline before sending** · Nothing is queued for reconnect.
+- **Lost reply after sending** · Look up the original operation key on Studio. Without a receipt, show **unknown**. Never retry on a machine that takes its address.`
+}
+
 // Only these selected public fields enter the Markdown or search index.
-function render(entry: Audit['entries'][number], { rows }: Audit['directory']) {
+function render(entry: Audit['entries'][number], { directory: { rows }, entries: catalog }: Audit) {
   const { ticket: t, finding: f, summary: s, group, capabilities, settings, rules } = entry
   const a = t.assessment
   const flow = (ids: string[]) => ids.map(id => {
@@ -114,6 +136,9 @@ ${story.detail}
 ${s.id==='BO-15' ? 'A Request can also come [before the first prototype](/?phase=understand). Show the options and recommend one. When the creator must decide, wait only on the part that needs that choice. Approving a mockup never grants permission to release.\n\n[When to wait and how to set preferences](/v1/architecture#when-to-wait) · [Evidence and tests](' + skillSource + '/implementation/integration/REQUEST.md)' : ''}
 
 ${example}
+
+${s.id === 'BO-38' ? gatewayExample(catalog) : ['BO-39','BO-45','BO-48'].includes(s.id)
+    ? '[One machine, two projects · Compare the CLI and Dashboard](/components/group-gateway#one-machine-two-projects)' : ''}
 
 ${['BO-02','BO-48','BO-58','BO-59'].includes(s.id) ? 'Opening a saved view spends no GitHub quota in the V1 design. Show the age of the last observation. Before a consequential action, check the current revision and permissions independently.\n\n[Dashboard findings](' + skillSource + '/implementation/integration/DASHBOARD-READS.md) · [When a cached answer expires](' + skillSource + '/implementation/integration/FRESHNESS.md) · [Tools considered](' + skillSource + '/implementation/integration/GITHUB-TOOLS.md)' : ''}
 
@@ -328,10 +353,10 @@ ${next ? '[Next in build order · '+next.name+' →](/components/'+next.slug+')'
 
 export default {
   paths() {
-    const { entries, directory } = assemble(resolve('../..'))
-    return entries.map(entry => ({
+    const audit = assemble(resolve('../..'))
+    return audit.entries.map(entry => ({
       params: { component: entry.summary.slug },
-      content: render(entry, directory)
+      content: render(entry, audit)
     }))
   }
 }
