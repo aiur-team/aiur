@@ -31,7 +31,8 @@ test('Every filing has one advisory position and all hard edges point backwards'
 test('Reject a hidden requirement, missing or repeated ticket, unknown scope or ambiguous heading',()=>{
   for(const [edit,expected] of [
     [a=>a[0].tickets.reverse(),/before/],
-    [a=>a.at(-1).tickets.pop(),/incomplete/],
+    [a=>a.pop(),/incomplete/],
+    [a=>a.at(-1).tickets=[],/empty stage/],
     [a=>a[0].tickets.push('V1-01-A'),/repeated/],
     [a=>a[0].tickets.push('V1-01-E'),/unknown/],
     [a=>{a[0].name=a[1].name},/ambiguous/]
@@ -73,4 +74,14 @@ test('Read only the selected role and fail closed on an unknown one',()=>{
   }
   assert.throws(()=>cmd('auto'),/Choose one/)
   assert.throws(()=>cmd('lead','--run'),/Choose one/)
+})
+
+test('Phone and Watch are the last optional features before the all-component report', () => {
+  const deferred = ranked.filter(({t}) => ['BO-70','BO-71'].includes(t.component))
+  assert.deepEqual(deferred.map(({t}) => t.tracker), [9318,9319,9320,9321,9322,9323])
+  assert.deepEqual(deferred.map(({t}) => t.id), ranked.slice(-7, -1).map(({t}) => t.id))
+  const devices = new Set(deferred.map(({t}) => t.id))
+  const next = tickets.filter(t => !devices.has(t.id) && t.depends_on.some(id => devices.has(id)))
+  assert.deepEqual(next.map(t => t.id), [graph.capstone])
+  assert.match(readOrder('9318'), /Skip both/)
 })

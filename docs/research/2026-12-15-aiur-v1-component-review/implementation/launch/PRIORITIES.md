@@ -50,6 +50,12 @@ Keep [ticketImpact](../integration/IMPACT.md#one-stateless-calculation) as the s
 - Avoid the [100-node limit](https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/src/lib/aiur/build_order/graph_analysis.ex#L5-L41) in a planner. Applied here it keeps 115 of 383 edges and drops the final proof. In this graph the dependent points to its prerequisites. Reverse that direction for a blocker-to-consumer view only.
 - Reuse [the existing graph](../tools/graph.mts), [review viewer](../review.html) and [skill tree](../integration/SKILLS.md). The [old scanner](https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/src/lib/aiur/agent_skills/registry.ex#L10-L76) limited depth, directory count and summary length. Direct instructions and a selected topic work without scanning the checkout.
 
+## Device clients come last
+
+[Phone App](../components/BO-70.md) and [Watch App](../components/BO-71.md) are the lowest-priority optional features. Their six tickets occupy [positions 279–284](ORDER.md#defer-phone-and-watch). Stream Deck and the three measurement and improvement components move ahead of them. No other feature waits for a phone or watch. A project can finish without either.
+
+First try the responsive Dashboard in the phone browser and the operating system’s notification mirroring on the watch. Revisit a dedicated client only when a real task fails there. Only [the report covering every component](../components/BO-77.md#v1-77-d) follows those tickets. A skipped device check stays unverified. Earlier package checks and smaller releases still proceed.
+
 ## Change the order
 
 1. State the caller, observed delay or failure, exact result needed and why the current direct route falls short. Check active assignments, edits and hard edges first. Select the smallest useful subset including unmet prerequisites.
