@@ -51,6 +51,9 @@ test('only the matching briefs carry the new trust checks and review stays indep
   assert.doesNotMatch(run('docs/v1.mts', '9061'), /Trust boundary ·/)
   assert.match(run('docs/v1.mts', '9062'), /inherited remote writer/)
   assert.match(run('docs/v1.mts', '9117'), /never grants permission to release/)
+  assert.match(run('docs/v1.mts', '9211'), /role as advice alongside the explicit assignment/)
+  assert.match(run('docs/v1.mts', '9148'), /Keep medium\. Change the minimum to high and require a hold/)
+  assert.match(run('docs/v1.mts', '9093'), /Propose one repair for the eligible writer\. Ignore stale notices/)
   assert.match(run('docs/v1.mts', 'role', 'review'), /inherited writer history as self-review/)
 })
 

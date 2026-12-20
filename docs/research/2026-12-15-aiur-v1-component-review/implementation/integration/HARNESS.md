@@ -27,6 +27,12 @@ Keep the following variants in the existing direct and failure cases. A local ex
 
 A permitted operation can narrow the scope it uses. Asking for an additional capability is a new decision for that effect. Never widen the old grant on resume. A worktree protects day-to-day edits, but Git [shares refs and usually repository configuration](https://github.com/git/git/blob/2b8f67cf026274450a444a363100d33b45040298/Documentation/git-worktree.adoc#L301-L338). Prefer existing provider or OS restrictions. Anthropic’s [sandbox runtime](https://github.com/anthropic-experimental/sandbox-runtime/blob/49abe53d05cc28c6de5cf9d556aa397598608ffd/README.md#L113-L128) separates read, write and network permissions. Its default read scope demonstrates why checking write limits alone is insufficient. Remote connectors require their own grant checks. No package selection follows from this review.
 
+## Suggest the right help for one step
+
+In a space battle, an impact sounds twice. The lead suggests an audio role, the project's mixing guide and high effort because diagnosis may require both playback and event inspection. [Build Order #9211](https://github.com/aiur-team/aiur/issues/9211) preserves the suggested role separately from the explicit assignment and inherited guidance. If combat already emits two hits, send that finding to its owner. The audio worker can still test a single cue.
+
+Use the [current role and relevant guides](../launch/DELEGATION.md#decisions-to-carry-into-v1). Missing optional advice leaves the step runnable. A required guide must reach the worker. [Provider Selection #9148](https://github.com/aiur-team/aiur/issues/9148) receives the project minimum. If medium meets that minimum, a funded medium route can proceed even when high was suggested. If high is required and the pinned model cannot provide it, hold just that step. A suggestion alone never authorizes a boost.
+
 ## Decide while it can change the plan
 
 For a new-game screen the choice might be **start with a blank world or choose a template first**. Before directing anyone to build either screen, show both mockups. Explain that templates save novice setup time while a blank world gets returning creators to the editor faster. Recommend the template picker with a visible blank-world shortcut. State what can continue, who can decide and what the choice releases.
@@ -46,6 +52,12 @@ Use the smallest credible observer. A deterministic check outside the worker’s
 3. At [#9114](https://github.com/aiur-team/aiur/issues/9114), drop the final page containing an unresolved finding. Build the review input from a complete, authorized source or return `incompleteEvidence`. Never use an author-selected empty list. Restore the page and check the actual finding. At [#9115](https://github.com/aiur-team/aiur/issues/9115), a model’s finding can inform judgment, but cannot satisfy a required human approval. Retain the current self-review path where permitted. Re-evaluate only affected evidence after material changes.
 
 The [delegation study](../launch/DELEGATION.md#native-routes) explains inherited context, parent permissions and native read-only options. A fresh perspective costs time and can miss local constraints, so preserve relevant project policy and allow a second look at the author’s explanation.
+
+### Wake the writer for actionable feedback
+
+At [#9093](https://github.com/aiur-team/aiur/issues/9093), a writer parks after opening a PR. A reviewer requests a fix for the duplicate hit. A webhook reaches one host and a catch-up read reaches another. Recheck the current PR, head, unresolved finding and authority. Both observations refer to the same [saved wait](HANDOFFS.md#finish-what-can-run-park-and-resume). Offer one repair to the eligible writer. Retain a manual pause. If the prior attempt is uncertain, reconcile it before any replacement.
+
+Replay an advisory comment, approval or superseded review alone. None starts a repair. On a new head recheck unresolved findings. A base-only update cannot clear one. Stop a repeated repair with no new evidence.
 
 ## A valid receipt can prove the wrong thing
 
