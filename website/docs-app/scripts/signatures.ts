@@ -3,8 +3,8 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 
 // Notes explain a few fields. The callable shape and failure variants always
-// come from the V1 operation sketch. A missing type stays unspecified.
-type Field = [name: string, type: string | null, help: string]
+// come from the V1 operation sketch. Check every displayed field against it.
+type Field = [name: string, type: string, help: string]
 type Call = { name: string, summary: string, inputs: Field[], outputs: Field[] }
 type Reference = { id: string, calls: Call[] }
 
@@ -16,17 +16,14 @@ function checkFields(label: string, part: string, fields: Field[], output: boole
     const field = label + ' ' + key
     assert(/^\w+(?:\?|\([\w:]*\))?$/.test(key), field)
     assert(help && help.length <= 80 && !/[<>;\n·]/.test(help), field)
+    assert(typeof type === 'string' && type.trim(), field + ' missing type')
     if (output && key === 'result') {
-      assert(type && source.includes(type.replace(/\s/g, '')), field)
+      assert(source.includes(type.replace(/\s/g, '')), field)
       continue
     }
     const name = key.replace(/[()?]/g, '\\$&')
-    if (type === null) {
-      assert(new RegExp('\\b' + name + '\\s*[,})(]').test(part), field + ' missing or now typed')
-    } else {
-      const literal = type.replace(/\s/g, '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-      assert(type && new RegExp('\\b' + name + ':' + literal + '(?=[,})])').test(source), field + ' type changed')
-    }
+    const literal = type.replace(/\s/g, '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+    assert(new RegExp('\\b' + name + ':' + literal + '(?=[,})])').test(source), field + ' type changed')
   }
 }
 

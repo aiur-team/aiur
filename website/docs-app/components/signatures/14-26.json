@@ -31,8 +31,8 @@
           ["requiredEffect?","{step:string, reason:string}","Step that must wait and why, required for a blocking Request"]
         ],
         "outputs": [
-          ["request_id",null,"Request to reference when answering"],
-          ["revision",null,"Version to send back with the answer"],
+          ["request_id","string","Request to reference when answering"],
+          ["revision","number","Version to send back with the answer"],
           ["receipt","string","Confirmation that the Request was recorded"]
         ]
       },
@@ -311,9 +311,9 @@
         "name": "cleanup",
         "summary": "Recheck ownership and saved outputs before removing a managed checkout.",
         "inputs": [
-          ["ownershipRef",null,"Ownership record from checkout preparation"],
-          ["attempt",null,"Attempt that created this checkout"],
-          ["outputReceipt",null,"Evidence that required outputs are safe outside the checkout"]
+          ["ownershipRef","string","Ownership record from checkout preparation"],
+          ["attempt","string","Attempt that created this checkout"],
+          ["outputReceipt","OutputReceipt","Evidence that required outputs are safe outside the checkout"]
         ],
         "outputs": [
           ["result","staged | purged | preserved{reason} | unknown","Whether the checkout moved to trash, was purged, was kept or needs checking"]

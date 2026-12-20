@@ -35,8 +35,8 @@ function display(signature: string) {
           <dl>
             <div v-for="[key, type, help] in call[group]" :key="key">
               <dt>
-                <code v-if="key !== 'result'">{{ key }}<template v-if="type">:</template></code>
-                <span v-if="type">{{ fieldType(type) }}</span>
+                <code v-if="key !== 'result'">{{ key }}:</code>
+                <span>{{ fieldType(type) }}</span>
               </dt>
               <dd>{{ help }}</dd>
             </div>
