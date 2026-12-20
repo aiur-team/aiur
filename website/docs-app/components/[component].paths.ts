@@ -114,29 +114,24 @@ function render(entry: Audit['entries'][number], { directory: { rows }, entries:
   const metrics = (t.measures ?? []).map(m => '**' + code(m.id) + '** (' + m.unit + ')<br>' + m.rule)
   const example = s.id === 'BO-01' ? '<RunnerDiagrams />' : '<SequenceChart component="' + s.id + '" icon="' + s.icon + '" :actors=\'' + attr(story.actors) +
     '\' :messages=\'' + attr(story.messages) + '\' />'
-  const position = [...rows].sort((a,b) => a.reviewRank - b.reviewRank)
-  const next = position[s.reviewRank]
-  return `# ${s.name}
+  const runner = s.id === 'BO-01'
+  const nested = new Set(['judgment','availability','reuse','evidence'])
+  const topic = (key:string, title:string, hint:string, id?:string) =>
+    '<details class="'+(nested.has(key) ? 'profile-part' : 'profile-topic')+'" data-section="'+key+'">\n<summary'+(id ? ' id="'+id+'"' : '')+'>'+
+      title+'<small>'+escape(hint)+'</small></summary>'
+  return `<div v-if="!props.embedded">
 
-<ComponentBrief v-if="!agent" :row="byId.get('${s.id}')" standalone />
+# ${s.name}
 
-<div class="agent-reference" v-show="agent">
+</div>
 
-<ReviewNav component="${s.id}" />
+<ComponentBrief v-slot="{ select }" :row="byId.get('${s.id}')" :standalone="!props.embedded" @select="emit('select',$event)" @close="emit('close')">
 
-[All components](/components/) / [${s.category}](/components/?category=${s.family}) / [V1 specification](${skillSource}/implementation/components/${s.id}.md) (${s.id})
+<div class="agent-reference">
 
-<p class="profile-value">${escape(story.value)}</p>
-
-<div class="audit-strip">${pill('Today', f.current)}${pill('V1', f.ready)}${pill('Effort', f.effort)}${pill('Confidence', f.confidence)}</div>
-
-<div class="summary-wrap"><b>V1 proposal</b>${escape(s.goal)}</div>
-
-<nav class="profile-links" aria-label="Page shortcuts"><a href="#standalone-v1-proposal">How it works</a><a href="#proposed-skill">Skills</a><a href="#interfaces">Interfaces</a><a href="#using-it-today">Using it today</a><a href="#reuse-options">Reuse options</a><a href="#verification-plan">Verification</a><a href="#ticket-examples">Ticket examples</a></nav>
+${topic('use','How it works', runner ? 'One prompt, one worker, one attempt' : s.category,'standalone-v1-proposal')}
 
 <InterfaceArt id="${s.id}" />
-
-## Standalone V1 proposal
 
 ${story.detail}
 
@@ -164,7 +159,7 @@ ${['BO-08','BO-20','BO-42','BO-60'].includes(s.id) ? '[How to route a question, 
 
 ${['BO-28','BO-30','BO-38','BO-39','BO-33'].includes(s.id) ? '[When a build waits and other work can continue](/v1/architecture#when-a-build-waits)' : ''}
 
-**Try this scenario**<br>${t.example}
+${runner ? '' : '**Try this scenario**<br>'+t.example}
 
 ${providerNotes[s.id] ? [
   '### Provider boundary', escape(providerNotes[s.id]),
@@ -175,7 +170,7 @@ ${providerNotes[s.id] ? [
 
 ${khalaSections[s.id] ? '<span class="guide-links">[Khala consumer check](/v1/khala#'+khalaSections[s.id]+') [Upgrade sequence](/v1/khala#upgrade-sequence)</span>' : ''}
 
-## Who decides
+${topic('judgment','Who decides',s.balance,'who-decides')}
 
 **Determinism ${level}/5 (${s.balance})**
 
@@ -191,7 +186,11 @@ ${rules.map(r => '**' + r.question + '** ' + r.rule).join('\n\n')}
 
 [Permissions and ownership](/v1/architecture#ownership)
 
-## Capabilities
+</details>
+
+</details>
+
+${topic('capabilities','Capabilities',runner ? 'Run, adapt, assign roles' : capabilities.map(c=>c.name).slice(0,2).join(', '),'capabilities')}
 
 ${group?.boundary || ''}
 
@@ -201,13 +200,19 @@ ${capabilities.map(c => {
       c.long + '\n\n' + port.reason
   }).join('\n\n')}
 
+</details>
+
+${topic('skills','Skills',s.skill)}
+
 ${skillSection(s.id, rows, skills)}
 
-## Interfaces
+</details>
 
-These are proposed entry points. Check [current availability](#using-it-today) before trying a command.
+${topic('interfaces','Interfaces',runner ? 'CLI and Node' : commands[0] || ports[0]?.entry || 'Proposed entry points','interfaces')}
 
-${surfaces}
+${runner ? 'Agent Runner owns `agent.run`. The [CLI](/components/cli#interfaces) reads its declaration for help and loads the handler only when invoked. [Shared Contracts](/components/shared-contracts#interfaces) checks the declaration. A Node caller can skip the CLI.' : 'These are proposed entry points. Check [current availability](#using-it-today) before trying a command.'}
+
+${runner ? '<RunnerDetails />' : surfaces}
 
 ${operations.length ? '### Proposed operations\n\n' + operations.map(({ id, bindings: b, grant }) =>
     '**' + code(id) + '** requires ' + code(grant) + '\n\n- CLI ' + code(b.cli) +
@@ -219,7 +224,9 @@ ${operations.length ? '### Proposed operations\n\n' + operations.map(({ id, bind
 
 [How interfaces work](/v1/architecture#interfaces)
 
-## Configuration and data
+</details>
+
+${topic('configuration','Configuration and data',runner ? 'Limits, access and run history' : 'Settings and analytics','configuration-and-data')}
 
 ${line('Proposed options', tokens(settings.options) || 'No persistent settings proposed.')}
 
@@ -257,7 +264,11 @@ ${metrics.length ? 'The plan defines these metrics.\n\n' + metrics.join('\n\n') 
 ${['BO-11','BO-15','BO-19','BO-33','BO-34','BO-42','BO-62'].includes(s.id)
     ? '[Follow an example from Analytics to a Request](/v1/architecture#from-analytics-to-a-request)' : ''}
 
-## Integration graph
+</details>
+
+${topic('connections',runner ? 'Runtime connections' : 'Integration and recovery',runner ? 'Callers, optional setup and services' : 'Dependencies and failure cases','integration-graph')}
+
+${runner ? '<GuideRelations :row="byId.get(\'BO-01\')" @select="select" />' : ''}
 
 <div class="audit-flow">
 
@@ -275,6 +286,22 @@ These links describe integration tests. [Sharing a skill](/v1/architecture#shari
 
 ${t.risk} ${a.test}
 
+</details>
+
+${runner ? topic('receipt','Example receipt','Check the answer and exit independently')+'\n\n<RunReceipt />\n\n</details>' : ''}
+
+${topic('verification','Verification and tickets',runner ? 'Four checks for a supervised run' : 'Acceptance checks and examples')}
+
+${ticketExamples(s.id, escape)}
+
+</details>
+
+${topic('research','Implementation and research',f.effort+' effort, '+f.confidence.toLowerCase()+' confidence')}
+
+${topic('availability','Implementation status',f.current+' in V0')}
+
+<div class="audit-strip">${pill('Today', f.current)}${pill('V1', f.ready)}${pill('Effort', f.effort)}${pill('Confidence', f.confidence)}</div>
+
 ## Using it today
 
 ${s.id === 'BO-74' ? `**Audit scope**<br>The implementation and readiness ratings cover the original ElevenLabs integration. V0’s [Executor voice prototype](/guide/executor-voice#voice-prototype) separately offered ElevenLabs Agents and OpenAI Realtime for two-way speech. Its selector did not expose the separate GPT-Live adapter. The provider tests used doubles. They establish neither live availability nor a price or quality winner.
@@ -291,7 +318,9 @@ ${/\baiur (?!team)/i.test(f.usage) ? 'Check your installed help first. Some chec
 
 <span class="guide-links">[V0 documentation](${guides[s.id] ?? '/v0/'}) [Review evidence](#evidence)</span>
 
-## Reuse options
+</details>
+
+${topic('reuse','Implementation options','Libraries and alternatives','reuse-options')}
 
 In a [V1 checkout](/v1/roadmap#start-the-pilot), run ${code('node docs/v1.mts reuse ' + s.id)} to find prior code, tests and gaps. The lookup prints paths and optional Git commands. It leaves the working tree unchanged.
 
@@ -329,7 +358,9 @@ ${choice.removal ? '**Later removal**<br>Add ' + range(choice.removal.days) + ' 
 
 These figures compare the first listed alternative with the same small task in-house. They cover less work than the full component audit. [Compare all alternatives and read the estimate definitions](/v1/roadmap#reuse-options).
 
-${ticketExamples(s.id, escape)}
+</details>
+
+${topic('evidence','Research and estimates','Evidence, comparisons and risks')}
 
 ## Factory comparisons
 
@@ -367,11 +398,15 @@ ${evidence}
 
 ${entry.leads.length > 1 ? '**Also check**\n\n- ' + entry.leads.slice(1).join('\n- ') : ''}
 
-<span class="guide-links"><a href="/#component/${s.slug}" target="_self">Homepage example</a> [Original proposal](${source + research}/${entry.proposal}) [Research question](${source + research}/${entry.study})</span>
+<span class="guide-links">[Original proposal](${source + research}/${entry.proposal}) [Research question](${source + research}/${entry.study})</span>
 
-${next ? '[Next in build order is '+next.name+' →](/components/'+next.slug+'?view=agent)' : '[Back to all components](/components/)'}
+</details>
+
+</details>
 
 </div>
+
+</ComponentBrief>
 `
 }
 

@@ -24,6 +24,8 @@ html.dark {
 }
 
 html {
+  /* Switching reading modes can make a previously short page scroll. */
+  scrollbar-gutter: stable;
   background: var(--aiur-color-bg);
   transition: background-color 0.35s ease;
 }

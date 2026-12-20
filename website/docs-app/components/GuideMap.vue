@@ -1,14 +1,15 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, defineAsyncComponent, ref } from 'vue'
 import { withBase } from 'vitepress'
 import { data } from './directory.data'
 import { glyph } from '../../src/home/glyphs.js'
 import { providerTerms } from '../../../docs/research/2026-12-15-aiur-v1-component-review/implementation/launch/provider-owners.mts'
-import ComponentBrief from './ComponentBrief.vue'
+import load from 'virtual:aiur-guides'
 import { groups } from './guide-route'
 import { useGuide } from './guide-navigation'
 
 const { selected, query, row, link, follow, open, close, updateList } = useGuide()
+const profile = computed(() => row.value && defineAsyncComponent(load[row.value.slug]))
 const active = computed(() => groups.find(g => g.id === selected.value))
 const input = ref<HTMLInputElement>()
 const list = ref<HTMLElement>()
@@ -81,7 +82,7 @@ function enter() {
     </section>
   </div>
   <div id="component-detail" :tabindex="row ? -1 : undefined">
-    <ComponentBrief v-if="row" :key="row.id" :row="row" @select="open" @close="close" />
+    <component :is="profile" v-if="row" :key="row.id" embedded @select="open" @close="close" />
   </div>
 </div>
 </template>

@@ -3,25 +3,11 @@ import { resolve } from 'node:path'
 import { defineLoader } from 'vitepress'
 import { assemble, research } from '../scripts/audit'
 
-// Keep the short reference tied to the same proposal, skill routes and filed example as the full guide.
-const descriptions: Record<string, string> = {
-  'agent-runner': 'Starts one task and recovers its result.',
-  'provider-adapters': 'Translate provider events and errors.',
-  'agent-roles': 'Check tools and deliver required instructions.'
-}
-
+// Keep the example tied to the operation and the real consumer ticket.
 function load() {
   const root = resolve('../..')
-  const { entries, skills } = assemble(root)
+  const { entries } = assemble(root)
   const runner = entries.find(e => e.summary.id === 'BO-01')!
-  const capabilities = runner.capabilities.map(({ id, name }) => {
-    if (!descriptions[id]) throw Error('Review the short description for ' + id)
-    return { name, description: descriptions[id] }
-  })
-  const guides = skills.get(runner.summary.id)!.when!.map(([cue, id]) => {
-    const target = entries.find(e => e.summary.id === id)!.summary
-    return { cue: cue[0].toLowerCase() + cue.slice(1), slug: target.slug, skill: target.skill }
-  })
   const port = runner.profile.entries.find(p => p.entry === 'agent.run')
   if (!port?.cli || !('packet' in port)) throw Error('Review the proposed Agent Runner command')
   const graph = JSON.parse(readFileSync(resolve(root, research, 'implementation/graph.json'), 'utf8'))
@@ -30,7 +16,7 @@ function load() {
       !example.owner_paths[0].includes('/examples/') || !example.tracker || !example.symbol) {
     throw Error('Review the Agent Runner command and its assigned example')
   }
-  return { capabilities, guides, cli: port.cli, symbol: example.symbol, issue: example.tracker }
+  return { cli: port.cli, symbol: example.symbol, issue: example.tracker }
 }
 
 declare const data: ReturnType<typeof load>

@@ -57,7 +57,7 @@ const source = (type: string) => withBase('/diagrams/group-runner/group-runner.'
 
 <template>
   <div class="runner-diagrams" :class="{compact}">
-    <figure class="architecture vp-raw">
+    <figure v-if="compact" class="architecture vp-raw">
       <figcaption class="bar"><strong>{{ diagrams[0].title }}</strong><small>Optional</small></figcaption>
       <div class="network">
         <div v-for="n in lanes" :key="n.id" class="lane" :class="{input:n.input}" :data-node-id="n.id">

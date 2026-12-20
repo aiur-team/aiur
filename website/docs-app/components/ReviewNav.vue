@@ -1,24 +1,31 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { useRouter, withBase } from 'vitepress'
+import { withBase } from 'vitepress'
 import { data } from './directory.data'
+import { useReadingMode } from './reading-mode'
+import { guideLink } from './guide-route'
 
-const props = defineProps<{ component: string }>()
+const props = defineProps<{ component: string, embedded?: boolean }>()
+const emit = defineEmits<{ select: [slug: string] }>()
+const { agent } = useReadingMode()
 const ordered = [...data.rows].sort((a,b) => a.reviewRank - b.reviewRank)
 const i = computed(() => ordered.findIndex(r => r.id === props.component))
 const prev = computed(() => ordered[i.value-1])
 const next = computed(() => ordered[i.value+1])
-const path = (slug: string) => withBase(slug ? '/components/' + slug + '?view=agent' : '/components/')
-const router = useRouter()
+const path = (slug: string) => {
+  if (!slug) return withBase('/components/')
+  return props.embedded ? guideLink(slug, agent.value)
+    : withBase('/components/' + slug + (agent.value ? '?view=agent' : ''))
+}
 function jump(event: Event) {
   const row = ordered.find(r => r.id === (event.target as HTMLSelectElement).value)
-  if (row) router.go(path(row.slug))
+  if (row) emit('select', row.slug)
 }
 </script>
 
 <template>
   <nav class="review-order" aria-label="Component review order">
-    <a v-if="prev" :href="path(prev.slug)" :aria-label="'Previous component, '+prev.name">← <span>{{prev.name}}</span></a>
+    <a v-if="prev" :href="path(prev.slug)" @click.left.exact.prevent="emit('select',prev.slug)" :aria-label="'Previous component, '+prev.name">← <span>{{prev.name}}</span></a>
     <a v-else :href="path('')" aria-label="All components">← <span>All components</span></a>
     <label>
       <span>Build order {{i+1}} of {{ordered.length}} <b aria-hidden="true">⌄</b></span>
@@ -26,7 +33,7 @@ function jump(event: Event) {
         <option v-for="r of ordered" :key="r.id" :value="r.id">{{ r.reviewRank }}. {{r.name}}</option>
       </select>
     </label>
-    <a v-if="next" :href="path(next.slug)" :aria-label="'Next component, '+next.name"><span>{{next.name}}</span> →</a>
+    <a v-if="next" :href="path(next.slug)" @click.left.exact.prevent="emit('select',next.slug)" :aria-label="'Next component, '+next.name"><span>{{next.name}}</span> →</a>
     <a v-else :href="path('')" aria-label="All components"><span>All components</span> →</a>
   </nav>
 </template>

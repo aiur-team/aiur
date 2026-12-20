@@ -36,18 +36,9 @@ export function provideReadingMode(page: Ref<{ relativePath: string }>) {
         preferred = false
       }
     }
-    // Existing bookmarks into the reference open it for this page only.
     const view = new URLSearchParams(location.search).get('view')
-    const target = referenceTarget()
-    agent.value = !!target || view === 'agent' || (view !== 'human' && preferred)
-    if (target) {
-      // VitePress schedules its own scroll while the server-rendered reference is still hidden.
-      nextTick(() => requestAnimationFrame(() => {
-        if (!agent.value || !target.isConnected || target !== referenceTarget()) return
-        target.focus({ preventScroll: true })
-        target.scrollIntoView({ block: 'start' })
-      }))
-    }
+    agent.value = view === 'agent' || (view !== 'human' && preferred)
+    revealTopic()
   }
 
   function setAgent(enabled: boolean) {
@@ -62,10 +53,7 @@ export function provideReadingMode(page: Ref<{ relativePath: string }>) {
     if (enabled) url.searchParams.set('view', 'agent')
     else {
       url.searchParams.delete('view')
-      if (referenceTarget()) {
-        url.hash = ''
-        window.scrollTo(0, 0)
-      }
+      if (referenceTarget() && !referenceTarget()?.closest('details[open]')) url.hash = ''
     }
     history.replaceState(history.state, '', url)
   }
@@ -82,6 +70,39 @@ export function provideReadingMode(page: Ref<{ relativePath: string }>) {
     window.removeEventListener('hashchange', restore)
   })
   return isV1
+}
+
+// A bookmark opens just its topic. It never changes the reader's preference.
+function revealTopic() {
+  const target = referenceTarget()
+  if (!target) return
+  nextTick(() => requestAnimationFrame(() => {
+    if (!target.isConnected || target !== referenceTarget()) return
+    for (const section of target.closest('article')?.querySelectorAll('details') ?? []) {
+      if (section.contains(target)) section.open = true
+    }
+    target.focus({ preventScroll: true })
+    target.scrollIntoView({ block: 'start' })
+  }))
+}
+
+// Use native disclosures. Save only what the reader chose, per mounted card.
+export function useTopics(card: Ref<HTMLElement | undefined>, agent: Ref<boolean>) {
+  const manual = new Set<HTMLDetailsElement>()
+  function expand(all: boolean) {
+    const sections = card.value?.querySelectorAll<HTMLDetailsElement>('details[data-section],details.custom-block')
+    if (!sections) return
+    if (all) manual.clear()
+    for (const section of sections) {
+      if (all && section.open) manual.add(section)
+      section.open = all || manual.has(section)
+    }
+  }
+  onMounted(() => {
+    if (agent.value) expand(true)
+    revealTopic()
+  })
+  watch(agent, expand)
 }
 
 export function useReadingMode(): ReadingMode {

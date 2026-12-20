@@ -62,6 +62,7 @@ export default withMermaid(defineConfig({
   description: 'Explore the Aiur V1 component plan and find the operating guides for Aiur V0.',
   base: '/docs/',
   outDir: '../dist/docs',
+  srcExclude: ['test-results/**','playwright-report/**'],
   cleanUrls: true,
   markdown: {
     config(md) {
@@ -98,6 +99,18 @@ export default withMermaid(defineConfig({
   },
   vite: {
     publicDir: '../public',
+    // The guide mounts the same compiled Markdown as the standalone page.
+    // Load only the component the reader picked, using VitePress dynamic routes.
+    plugins: [{
+      name: 'aiur:inline-guides',
+      resolveId(id) { if (id === 'virtual:aiur-guides') return '\0' + id },
+      load(id) {
+        if (id !== '\0virtual:aiur-guides') return
+        const pages = library.directory.rows.map(({ slug }) =>
+          JSON.stringify(slug) + ': () => import(' + JSON.stringify('/components/' + slug + '.md') + ')')
+        return 'export default {' + pages.join(',') + '}'
+      }
+    }],
     resolve: {
       alias: [
         {
