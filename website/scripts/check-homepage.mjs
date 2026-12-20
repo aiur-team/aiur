@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { examples } from '../src/home/examples.js'
 import { glyph } from '../src/home/glyphs.js'
-import { stations, stories, storySteps } from '../src/home/stories.js'
+import { flowOf, hasReview, slug, stations, stories, storySteps } from '../src/home/stories.js'
 import { models } from '../src/home/app-art.js'
 import { projects, paint } from '../src/home/projects.js'
 import { modelColors, modelMark } from '../src/home/model-marks.js'
@@ -57,23 +57,31 @@ for (const component of data.components) {
   assert(tryPrompt(component).includes(component.name), component.name)
 }
 
-assert.equal(stories.length, 10)
-assert.equal(projects.length, stories.length)
+// Five flows share the ten illustrated loads in the yard, two loads per flow.
+assert.equal(stories.length, 5)
+assert.equal(projects.length % stories.length, 0)
+assert.deepEqual(projects.map(p => flowOf(p.id)), [0, 1, 2, 3, 4, 0, 1, 2, 3, 4])
 assert.equal(new Set(stories.map(s => s.title)).size, stories.length)
+assert.deepEqual(stories.map(slug), [
+  'direct-request', 'executor-delegates', 'listener-no-executor', 'crash-recovery', 'two-gateways'
+])
 assert.deepEqual(stations.map(s => s.title), [
   'Intake', 'Scope', 'Tickets', 'Build order', 'Assign', 'Build', 'Test', 'Review', 'Merge', 'Deliver'
 ])
 for (const s of stations) glyph(s.icon)
 const art = models()
-const roles = new Set(['Architect', 'Designer', 'Developer', 'Planner', 'Reviewer', 'Tester',
-  'Store owner', 'Release lead', 'Engine developer', 'Board developer', 'Web developer', 'API developer'])
-assert.doesNotMatch(JSON.stringify(stories), /\b(?:Pip|Nova|Ari|Sage)\b/)
+const roles = new Set(['Developer', 'Reviewer', 'Executor', 'Person', 'Laptop', 'Second machine',
+  'Web developer', 'API developer'])
+// A flow explains the factory from a plain prompt. It names no invented product or character.
+assert.doesNotMatch(JSON.stringify(stories), /\b(?:Pip|Nova|Ari|Sage|Skyport|Open Game Maker|OGM)\b/)
+const uses = (story, id) => story.steps.some(s => s.component === id)
 for (const [index, story] of stories.entries()) {
   const { title, steps } = story
   assert(title && story.ask && story.short && paint[index], title)
-  assert.equal(projects[index].id, index)
+  assert(story.ask.split(' ').length <= 10, title + ' starts from a short prompt')
   for (let layer = 1; layer <= 4; layer++) assert(art.includes(`id="model-${index}-${layer}"`), title)
-  for (const { component, title: label, detail, model, message } of steps) {
+  for (const { station, component, title: label, detail, model, message } of steps) {
+    assert(stations[station], title)
     assert(ids.has(component), title + ' links to ' + component)
     assert(label && detail, title)
     if (model) assert(modelColors[model] && modelMark(model).includes('<path'), model)
@@ -83,38 +91,62 @@ for (const [index, story] of stories.entries()) {
     }
   }
 
-  // Switching the review path jumps to the same index in both versions.
-  const branch = steps.findIndex(s => s.rework)
   const direct = storySteps(story, false)
   const revise = storySteps(story, true)
   assert.deepEqual(revise, steps, title)
-  assert.deepEqual(revise.slice(branch, branch + 4).map(s => s.station), [7, 5, 6, 7], title)
-  assert.equal(revise[branch].message?.from, 'Reviewer', title)
-  assert.equal(direct[branch].station, 7, title)
-  assert.deepEqual(direct, [...steps.slice(0, branch), ...steps.slice(branch + 4)], title)
-  assert(direct.some(s => s.message), title)
+  const branch = steps.findIndex(s => s.rework)
+  assert.equal(hasReview(story), branch >= 0, title)
+  if (hasReview(story)) {
+    // Switching the review path jumps to the same index in both versions.
+    assert.deepEqual(revise.slice(branch, branch + 4).map(s => s.station), [7, 5, 6, 7], title)
+    assert.equal(revise[branch].message?.from, 'Reviewer', title)
+    assert.equal(direct[branch].station, 7, title)
+    assert.deepEqual(direct, [...steps.slice(0, branch), ...steps.slice(branch + 4)], title)
+  } else assert.deepEqual(direct, steps, title)
   for (const path of [direct, revise]) {
+    // Stations only move forward, apart from the one loop back from review. A flow may skip some.
     const route = path.map(s => s.station).filter((n, i, all) => n !== all[i - 1])
-    assert.deepEqual(route, [0, 1, 2, 3, 4, 5, 6, 7, ...(path === revise ? [5, 6, 7] : []), 8, 9], title)
+    const loop = path === revise && hasReview(story) ? route.lastIndexOf(5) : 0
+    const legs = loop ? [route.slice(0, loop), route.slice(loop)] : [route]
+    for (const leg of legs) assert.deepEqual(leg, [...leg].sort((a, b) => a - b), title + ' ' + route)
+    assert.equal(route[0], 0, title)
+    assert.equal(route.at(-1), 9, title)
+    assert(path.some(s => s.station === 5 && s.component === 'group-runner'), title)
     assert(path.some(s => s.station === 8 && s.component === 'merge-queue'), title)
   }
 }
 
 const approved = stories.map(s => storySteps(s, false))
+const [direct, delegated, listener, crash, fleet] = stories
+// The direct flow needs no ticket, plan, placement or coordinator.
+assert.deepEqual([...new Set(direct.steps.map(s => s.station))], [0, 5, 6, 7, 8, 9])
+assert(!hasReview(direct))
+for (const id of ['group-tracker', 'group-tickets', 'executor-fallback', 'group-scheduler', 'work-claims']) {
+  assert(!uses(direct, id), 'direct flow should not use ' + id)
+}
+// Only the Executor flow has a coordinator. It delegates three parallel jobs and runs none.
+assert.deepEqual(stories.filter(s => uses(s, 'executor-fallback')), [delegated])
+assert.equal(delegated.steps[0].component, 'executor-fallback')
+assert.equal(delegated.steps.at(-1).component, 'executor-fallback')
+assert.deepEqual(new Set(delegated.steps.map(s => s.station)).size, stations.length)
 assert.deepEqual(approved.filter(path => path.some(s => s.model)).map(path =>
-  path.filter(s => s.model).map(s => s.model)), [['codex', 'claude', 'gemini']])
-
-// Two tickets trade evidence. Chat acceptance alone cannot release either one.
-const linked = approved.find(path => path.some(s => s.detail.includes('#41')))
-assert.deepEqual(linked.filter(s => s.station === 2).map(s => s.detail.match(/#\d+/)?.[0]), ['#41', '#42'])
-const exchanges = linked.filter(s => s.station >= 5 && s.station <= 6 && s.component === 'group-chat')
-assert.deepEqual(exchanges.map(s => [s.message.from, s.message.to]), [
-  ['Engine developer', 'Board developer'], ['Board developer', 'Engine developer']
-])
-const [out, back] = exchanges.map(s => linked.indexOf(s))
-assert(linked.slice(out + 1, back).some(s => s.component === 'message-delivery' && s.detail.includes('#42')))
-assert(linked[back + 1].component === 'message-delivery')
-assert(linked.slice(back + 2).some(s => s.component === 'group-workflow' && s.detail.includes('#41')))
+  path.filter(s => s.model).map(s => [s.model, s.component])),
+  [[['codex', 'group-runner'], ['claude', 'group-runner'], ['gemini', 'group-runner']]])
+// The listener flow starts from an event and reaches the worker through a claim.
+const order = (story, ...components) => components.map(id => story.steps.findIndex(s => s.component === id))
+const rising = list => list.every((n, i) => n >= 0 && (i === 0 || n > list[i - 1]))
+assert(rising(order(listener, 'repository-mirror', 'event-journal', 'group-triggers', 'group-tickets',
+  'work-claims', 'group-runner')), 'listener order')
+// Recovery reuses the attempt. The second machine takes a claim only after it finds the run.
+const runs = crash.steps.filter(s => s.component === 'group-runner' && !s.rework)
+assert(runs.length >= 3 && /launches nothing/.test(runs[2].detail), 'recovery must not relaunch')
+assert(rising([crash.steps.findIndex(s => s.component === 'group-telemetry'), crash.steps.indexOf(runs[2]),
+  crash.steps.findLastIndex(s => s.component === 'work-claims')]), 'crash order')
+// Two gateways share one claim store, one queue and one merge target.
+assert(rising(order(fleet, 'group-gateway', 'host-capacity', 'group-scheduler', 'work-claims', 'project-runtime')),
+  'fleet order')
+assert(uses(fleet, 'fleet-view') && uses(fleet, 'capability-routing'))
+assert.deepEqual(fleet.steps.find(s => s.message && !s.rework).message.from, 'API developer')
 for (const [,rows] of groups) {
   for (const [feature, ...columns] of rows) {
     assert.equal(columns.length, factories.length, feature)
@@ -124,5 +156,5 @@ for (const [,rows] of groups) {
     })
   }
 }
-console.log('Checked', ids.size, 'components,', categories.size, 'categories, both review paths for',
-  stories.length, 'stories across', stations.length, 'stations and', factories.length, 'factory columns.')
+console.log('Checked', ids.size, 'components,', categories.size, 'categories,',
+  stories.length, 'flows across', stations.length, 'stations and', factories.length, 'factory columns.')

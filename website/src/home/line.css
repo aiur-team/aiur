@@ -40,6 +40,7 @@
 .stationList button:hover>svg,.stationList [aria-current=step]>svg,.stationList .completed svg{opacity:1;filter:none}
 .stationList [aria-current=step]>svg{filter:drop-shadow(0 0 11px #3ac6ff6b)}
 .stationList [data-steam]{display:none}
+.stationList .skipped{opacity:.32}
 .lineBelt{height:33px;position:relative;margin:9px 0 13px;
  background:repeating-linear-gradient(90deg,#142a44 0 3px,#4b7395 3px 5px,#345371 5px 17px,#284561 17px 19px);
  box-shadow:0 0 0 3px #091422,0 0 0 5px #456383,0 7px 0 2px #19293d,0 10px 7px #09182a;

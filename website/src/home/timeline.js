@@ -1,11 +1,10 @@
 import {definitions,station} from './station.js';
 import {modelMark,modelColors} from './model-marks.js';
-import {projects,paint} from './projects.js';
-import {stations,stories,storySteps} from './stories.js';
+import {paint} from './projects.js';
+import {flowOf,hasReview,slug,stations,stories,storySteps} from './stories.js';
 
 const $=q=>document.querySelector(q);
 const two=n=>String(n).padStart(2,'0');
-const slug=i=>projects[i].title.toLowerCase().replaceAll(' ','-');
 const product=(i,layer=4)=>`<svg viewBox="-42 -71 84 91" fill="none" stroke-linejoin="round" stroke-linecap="round" color="${paint[i]}" aria-hidden="true"><use href="#model-${i}-${layer}"/></svg>`;
 const logo=key=>`<svg viewBox="-13 -13 26 26" aria-hidden="true" style="color:${modelColors[key]}">${modelMark(key)}</svg>`;
 
@@ -26,7 +25,7 @@ export function timeline({byId,open,glyph,esc}){
  const pick=$('#storyPick'),range=$('#storyTime'),rail=$('#assembly'),log=$('#storySteps');
  const yard=$('#yardModel'),frame=$('#frame'),play=$('#play');
  const key=new URLSearchParams(location.search);
- let index=Math.max(0,stories.findIndex((_,i)=>slug(i)===key.get('story')));
+ let index=Math.max(0,stories.findIndex(s=>slug(s)===key.get('story')));
  let revise=key.get('review')!=='pass',cursor=0,steps=[],timer;
  const rest=()=>document.body.classList.contains('quiet')?'instant':'smooth';
  const last=()=>cursor===steps.length-1;
@@ -37,7 +36,7 @@ export function timeline({byId,open,glyph,esc}){
 
  function save(){
   const url=new URL(location.href);
-  url.searchParams.set('story',slug(index));
+  url.searchParams.set('story',slug(stories[index]));
   url.searchParams.set('step',cursor+1);
   if(revise)url.searchParams.delete('review');else url.searchParams.set('review','pass');
   url.hash='lifecycle';
@@ -67,8 +66,9 @@ export function timeline({byId,open,glyph,esc}){
  function place(step,instant){
   machines.forEach((m,i)=>{
    m.setAttribute('aria-current',i===step.station?'step':'false');
-   m.classList.toggle('completed',i<step.station);
-   $('#lineLights').children[i].className=i<=step.station?'lit':'';
+   const used=!m.classList.contains('skipped');
+   m.classList.toggle('completed',used&&i<step.station);
+   $('#lineLights').children[i].className=used&&i<=step.station?'lit':'';
   });
   const machine=machines[step.station];
   const cargo=$('#parcel');
@@ -78,7 +78,7 @@ export function timeline({byId,open,glyph,esc}){
   while(steps[end+1]?.station===step.station)end++;
   const part=(cursor-start+1)/(end-start+2);
   cargo.style.left=(step.station+.12+.76*part)*10+'%';
-  cargo.innerHTML=step.model?logo(step.model):step.station<2?glyph('ticket',22):product(index,Math.min(4,1+Math.floor((step.station-2)/2)));
+  cargo.innerHTML=step.model?logo(step.model):step.station<2?glyph('chat-bubble-left-right',22):product(index,Math.min(4,1+Math.floor((step.station-2)/2)));
   rail.scrollTo({left:machine.offsetLeft+machine.clientWidth/2-rail.clientWidth/2,behavior:instant?'instant':rest()});
  }
  function move(n,run=false,init=false){
@@ -105,6 +105,13 @@ export function timeline({byId,open,glyph,esc}){
   $('#storyAsk').textContent=story.ask;
   $('#productArt').innerHTML=product(index);
   steps=storySteps(story,revise);
+  // A short flow passes some stations without stopping. Dim them and take them out of the tab order.
+  machines.forEach((m,i)=>{
+   const skipped=!steps.some(s=>s.station===i);
+   m.classList.toggle('skipped',skipped);m.disabled=skipped;
+  });
+  // A flow with no review step has one path, so the outcome switch has nothing to choose.
+  $('#reviewPath').hidden=!hasReview(story);
   for(const b of document.querySelectorAll('[data-scenario]'))b.setAttribute('aria-pressed',String((b.dataset.scenario==='revise')===revise));
   range.max=String(steps.length);
   log.innerHTML=steps.map((s,i)=>`<button data-jump="${i}"><span>${two(i+1)}</span>${esc(s.title)}${s.model?logo(s.model):s.message?glyph('chat-bubble-left-right',17):s.rework?glyph('arrow-path',17):''}</button>`).join('');
@@ -123,7 +130,8 @@ export function timeline({byId,open,glyph,esc}){
  range.oninput=()=>move(+range.value-1);
  rail.onclick=e=>{
   const b=e.target.closest('[data-station]');
-  if(b)move(steps.findIndex(s=>s.station===+b.dataset.station));
+  const n=b?steps.findIndex(s=>s.station===+b.dataset.station):-1;
+  if(n>=0)move(n);
  };
  $('#demo').onclick=e=>{
   const b=e.target.closest('button');
@@ -144,7 +152,7 @@ export function timeline({byId,open,glyph,esc}){
  $('#yardStory').hidden=false;
  $('#yardStory').onclick=()=>{
   $('#yardView').close();
-  if(index!==+yard.value)load(+yard.value);
+  if(index!==flowOf(+yard.value))load(flowOf(+yard.value));
   save();$('#lifecycle').scrollIntoView();
   pick.focus({preventScroll:true});
  };
