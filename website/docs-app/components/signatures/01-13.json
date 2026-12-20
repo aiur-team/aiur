@@ -195,12 +195,12 @@
         "summary": "Compare required checks with evidence for the current pull request.",
         "inputs": [
           ["head","string","Commit under review"],
-          ["policyRev","string","Revision of the check requirements"],
+          ["policyRev","string","Revision of the requirements, including any approved checkRef"],
           ["checksComplete","boolean","Whether the entire check set was read"]
         ],
         "outputs": [
           ["missing","string[]","Checks with no matching result"],
-          ["stale","string[]","Results that no longer apply"],
+          ["stale","string[]","Superseded results, such as a pass on an older commit"],
           ["failed","string[]","Matching checks that failed"]
         ]
       }

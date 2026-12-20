@@ -262,7 +262,7 @@
           ["boost","boolean","Allow higher effort when verified spare quota is about to expire"]
         ],
         "outputs": [
-          ["account","string","Selected account to check against the reservation"],
+          ["account","string","Account to reserve against the exact routeId and billingRef"],
           ["model","string","Eligible model proposed for the task"],
           ["effective","Effort","Effort proposed after checking the minimum and available surplus"]
         ]

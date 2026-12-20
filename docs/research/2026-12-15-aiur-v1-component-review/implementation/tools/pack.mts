@@ -139,7 +139,8 @@ Refresh owner and callers on pickup. Use a fixture for unavailable peers. Stop o
       .split('\n')
     const boundary=byTicket.get(r.id)!
     const peer='[Review with '+boundary.peer+'](../integration/'+boundary.path+')'
-    const verification=verificationNote(r.id)
+    const verification=verificationNote(r.id).replace('/aiur-component-test formal',
+      '[/aiur-component-test formal](../integration/VERIFICATION.md#one-procedure-for-any-repository)')
     const workflow=workflowNote(r.id)
     const handoff=handoffNote(r.id)
     const harness=harnessChecks[r.id] ? '\n\n[Trust boundary](../integration/HARNESS.md) · '+harnessChecks[r.id] : ''
@@ -242,7 +243,7 @@ Proposed operation sketch. Keep only the fields needed by the selected case. Tre
 ${s.contract.replaceAll('. ','.\n')}
 \`\`\`
 
-${['BO-01','BO-07','BO-08','BO-09','BO-16','BO-17','BO-19','BO-32','BO-37','BO-39'].includes(id)?'[Evidence fields and second-machine example](../integration/COORDINATION.md#reading-the-operation-sketches) · Supply only the relevant facts. A preview never grants permission to launch.\n\n':''}${impactNotes[id]?'**[Ticket impact proposal](../integration/IMPACT.md#one-stateless-calculation)** · '+impactNotes[id]+'\n\n':''}**Inputs for the complete consumer proof** · The dependency links describe evidence required for this plan. They do not require installing every peer. Earlier units use reviewed fixtures.
+${['BO-10','BO-77'].includes(id)?'[Match an approved check](../integration/VERIFICATION.md#match-the-approved-check) · [Project example](../integration/VERIFICATION.md#a-downstream-example)\n\n':''}${['BO-01','BO-07','BO-08','BO-09','BO-16','BO-17','BO-19','BO-32','BO-37','BO-39'].includes(id)?'[Evidence fields and second-machine example](../integration/COORDINATION.md#reading-the-operation-sketches) · Supply only the relevant facts. A preview never grants permission to launch.\n\n':''}${impactNotes[id]?'**[Ticket impact proposal](../integration/IMPACT.md#one-stateless-calculation)** · '+impactNotes[id]+'\n\n':''}**Inputs for the complete consumer proof** · The dependency links describe evidence required for this plan. They do not require installing every peer. Earlier units use reviewed fixtures.
 
 ${integrations}
 

@@ -150,6 +150,7 @@ function select(slug: string) {
             <div v-for="item in guide.related" :key="item.name">
               <dt>
                 <a v-if="item.slug" :href="path(item.slug)" @click.left.exact.prevent="select(item.slug!)"><code>{{ item.name }}</code></a>
+                <a v-else-if="item.topic" :href="withBase(item.topic)"><code>{{ item.name }}</code></a>
                 <code v-else>{{ item.name }}</code>
               </dt>
               <dd>{{ item.cue }}<p v-show="agent">{{ item.task }}</p></dd>

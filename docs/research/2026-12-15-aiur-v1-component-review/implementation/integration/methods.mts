@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import {readFileSync,writeFileSync} from 'node:fs'
 import {fileURLToPath} from 'node:url'
-import {graph, inventory, root} from '../tools/graph.mts'
+import {graph, inventory, read, root} from '../tools/graph.mts'
 import {displayName} from '../tools/presentation.mjs'
 import {methodLabels as labels, loadChecks, validateWorkflows, type Method as Row} from '../launch/examples.mts'
 
@@ -10,21 +10,25 @@ export const {methods:rows,workflows,handoffs}=loadChecks(root,graph.tickets)
 const byTicket=new Map(graph.tickets.map(t=>[t.id,t]))
 const path=new URL('METHODS.md',import.meta.url)
 
-function validate(input:Row[]){
+export function validateMethods(input:Row[]){
   assert.equal(input.length,inventory.length)
   input.forEach((r,i)=>{
     const t=byTicket.get(r.ticket)
     assert(t && t.component==='BO-'+String(i+1).padStart(2,'0'),r.ticket+' wrong component or order')
     assert(Object.hasOwn(labels,r.method),r.ticket)
-    for(const v of [r.rule,r.how,r.boundary])assert(v?.trim() && !/[|\n]/.test(v),r.ticket)
+    assert.equal(r.when!==undefined,r.method!=='Test',r.ticket+' conditional method')
+    const parts=[r.rule,r.how,r.boundary]
+    if(r.when!==undefined)parts.push(r.when)
+    for(const v of parts)assert(typeof v==='string' && v.trim() && !/[<>|\r\n]/.test(v),r.ticket)
   })
 }
 
 export function note(id:string){
   const row=rows.find(r=>r.ticket===id || byTicket.get(r.ticket)?.component===id)
   if(!row)return ''
-  return 'Suggested check · '+row.ticket+' · '+labels[row.method]+' · '+row.rule+' '+row.how+' '+row.boundary+
-    (row.method==='Test'?'':' Research only. No extra paths or required checks.')
+  const optional=row.when?'Optional if '+row.when[0].toLowerCase()+row.when.slice(1)+'. ':''
+  return 'Suggested check · '+row.ticket+' · '+labels[row.method]+' · '+optional+row.rule+' '+row.how+' '+row.boundary+
+    (row.when?' See /aiur-component-test formal. No additional scope or required checks.':'')
 }
 
 function examples(data:typeof workflows,label:string,id:string){
@@ -36,10 +40,25 @@ export const workflowNote=(id:string)=>examples(workflows,'Workflow example',id)
 export const handoffNote=(id:string)=>examples(handoffs,'Parallel work',id)
 
 function render(){
-  validate(rows)
+  validateMethods(rows)
   const lines=['# One verification decision per Aiur component','',
     'Generated from [methods.json](methods.json) and the [ticket graph](../graph.json) with `node methods.mts --write` in this directory.',
-    'See [how to choose](ASSURANCE.md) and the [verification procedure](VERIFICATION.md). Each entry targets one decision. Existing tests and live checks still apply. These recommendations grant no new scope.','']
+    'Start with the direct caller test in every row. Each condition identifies when to consider the [optional formal skill](VERIFICATION.md#one-procedure-for-any-repository). See the [decision guide](ASSURANCE.md) for evidence and limits. A recommendation grants no new scope.','',
+    '**'+rows.filter(r=>r.when).length+' conditional candidates** · '+rows.filter(r=>!r.when).length+' direct checks only. A row describes one operation, never a verified component.','']
+  const languages:{id:string,primary:string}[]=read('../../2026-12-17-reuse-options/languages.json')
+  const byOwner=new Map(languages.map(l=>[l.id,l.primary]))
+  const byLanguage=Map.groupBy(rows,r=>byOwner.get(byTicket.get(r.ticket)!.component))
+  assert(!byLanguage.has(undefined),'Missing language decision')
+  lines.push('## By implementation choice','',
+    'The [implementation recommendation](../../../2026-12-17-reuse-options/languages.json) describes the package. A verifier can check a rule separately. For instance, Lean can check a reference calculation without becoming a TypeScript runtime dependency.','',
+    '| Primary choice | Owners | Direct only | TLC | Lean | Kani |',
+    '| --- | ---: | ---: | ---: | ---: | ---: |')
+  for(const [language,group] of [...byLanguage].sort((a,b)=>b[1].length-a[1].length)){
+    const counts=['Test','TLC','Lean','Kani'].map(m=>group.filter(r=>r.method===m).length)
+    assert.equal(counts.reduce((a,b)=>a+b,0),group.length)
+    lines.push('| '+[language,group.length,...counts].join(' | ')+' |')
+  }
+  lines.push('')
   for(const [method,title] of Object.entries(labels)){
     const chosen=rows.filter(r=>r.method===method)
     lines.push('## '+title+' · '+chosen.length,'',
@@ -50,7 +69,7 @@ function render(){
       const id=t.component
       const name=displayName(inventory.find((x:{id:string})=>x.id===id))
       const links='['+id+' · '+name+'](../components/'+id+'.md#'+r.ticket.toLowerCase()+') · [#'+t.tracker+'](https://github.com/aiur-team/aiur/issues/'+t.tracker+') · '+r.ticket+' · `'+t.symbol+'`'
-      lines.push('| '+[links,r.rule,r.how,r.boundary].join(' | ')+' |')
+      lines.push('| '+[links,r.when?'**'+r.when+'.** '+r.rule:r.rule,r.how,r.boundary].join(' | ')+' |')
     }
     lines.push('')
   }
@@ -60,7 +79,7 @@ function render(){
 export function checkMethods(){
   assert.equal(readFileSync(path,'utf8'),render(),'Refresh METHODS.md from methods.json')
   for(const change of [{ticket:rows[1].ticket},{ticket:'V1-01-Z'},{method:'Other'},{how:''}]){
-    assert.throws(()=>validate([{...rows[0],...change} as Row,...rows.slice(1)]))
+    assert.throws(()=>validateMethods([{...rows[0],...change} as Row,...rows.slice(1)]))
   }
   for(const change of [{ticket:workflows[1].ticket},{ticket:'V1-01-Z'},{check:''},{check:'<script>'}]){
     assert.throws(()=>validateWorkflows([{...workflows[0],...change},...workflows.slice(1)],graph.tickets))

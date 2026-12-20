@@ -215,15 +215,16 @@
     "calls": [
       {
         "name": "assess",
-        "summary": "Check which required tests have enough evidence for the exact package you plan to ship.",
+        "summary": "Match a package to its required checks. Reject an empty list or conflicting observation IDs.",
         "inputs": [
           ["digest","string","Identifies the exact package that each test must have used"],
-          ["required","CaseId[]","Cases to verify, including the environment and kind of proof each needs"]
+          ["required","CaseId[]","Operation, environment and evidence kind. Formal cases need an approved checkRef"],
+          ["observations","Observation[]","Trusted reports with a producer, attempt, result and the package digest"]
         ],
         "outputs": [
-          ["passed","CaseId[]","Cases with matching evidence of success"],
-          ["failed","CaseId[]","Cases with a recorded failure and no verified fix"],
-          ["unverified","CaseId[]","Cases missing required proof, such as a skipped live check"]
+          ["passed","CaseId[]","Cases with an exact, current success"],
+          ["failed","CaseId[]","Cases where a current check found a problem"],
+          ["unverified","CaseId[]","Includes skipped live tests, weaker bounds and attempts with unclear order"]
         ]
       }
     ]

@@ -267,7 +267,7 @@ function brief(t:Ticket) {
 function describe(key:string) {
   if(key==='github')return readFileSync(join(root,'integration/FRESHNESS.md'),'utf8').trim()
   if(key==='abcd')return readFileSync(join(root,'../benchmark/ABCD.md'),'utf8').trim()
-  const studies: Record<string,string> = {harness:'HARNESS', intake:'INTAKE', loops:'LOOPS', handoffs:'HANDOFFS', verification:'ASSURANCE', gateways:'GATEWAYS', impact:'IMPACT', capacity:'HOST-CAPACITY', khala:'KHALA'}
+  const studies: Record<string,string> = {harness:'HARNESS', intake:'INTAKE', loops:'LOOPS', handoffs:'HANDOFFS', verification:'ASSURANCE', formal:'VERIFICATION', gateways:'GATEWAYS', impact:'IMPACT', capacity:'HOST-CAPACITY', khala:'KHALA'}
   if(Object.hasOwn(studies,key))return intro+'\n\n'+readFileSync(join(root,'integration',studies[key]+'.md'),'utf8').trim()
   if(key==='providers' || key==='aiur-claude'){
     const path=key==='providers'?'PROVIDERS.md':'AIUR-CLAUDE.md'
@@ -294,7 +294,7 @@ function describe(key:string) {
   }
   const t=ticketFor(key)
   if(t)return brief(t)
-  throw new Error('Expected pilot, harness, intake, abcd, loops, handoffs, verification, providers, model-registry, login-profiles, aiur-claude, khala, gateways, impact, capacity, github, BO-01, V1-01-A, an issue number such as 9061, or --check.')
+  throw new Error('Expected pilot, harness, intake, abcd, loops, handoffs, verification, formal, providers, model-registry, login-profiles, aiur-claude, khala, gateways, impact, capacity, github, BO-01, V1-01-A, an issue number such as 9061, or --check.')
 }
 
 function check() {
@@ -344,6 +344,7 @@ function check() {
     assert(describe(id).includes(check),id+' scoped trust check')
   }
   assert.match(describe('verification'),/METHODS.md/)
+  assert.match(describe('formal'),/One procedure for any repository/)
   const intake=describe('intake')
   for(const phase of ['Receive','Understand','Act','Verify','Ship'])assert(intake.includes('\n## '+phase+'\n'),phase)
   for(const [id,phase] of Object.entries(intakeSections)){
@@ -407,6 +408,7 @@ function check() {
     assert(text.includes('branch v1') && text.includes('/components/'+t.component+'.md#'+t.id.toLowerCase()),t.id+' source')
     assert.doesNotMatch(text,/Try the existing path first|If it passes, record proof and stop/,t.id+' old reuse advice')
     assert.equal(text.includes('Suggested check · '),!!verificationNote(t.id),t.id+' check scope')
+    assert(text.includes(verificationNote(t.id)),t.id+' current verification decision')
     assert.equal(text.includes('See node docs/v1.mts harness'),!!harnessChecks[t.id],t.id+' trust scope')
     assert.equal(text.includes('GitHub fixture · '),!!githubCases[t.id],t.id+' GitHub scope')
     if(githubCases[t.id])assert(text.includes(githubCases[t.id]),t.id+' GitHub fixture')

@@ -3,7 +3,7 @@
     "id": "BO-14",
     "features": [
       ["Set a review threshold","Choose which risks require an independent human reviewer."],
-      ["Explain what blocks a merge","See the rule, open change request or missing check that holds up the merge."],
+      ["Explain what blocks a merge","Separate advisory findings from required checks, approvals and open change requests."],
       ["Preview a rule change","Compare thresholds before changing the project’s review policy."]
     ],
     "diagram": {
@@ -116,7 +116,7 @@
     "features": [
       ["Map out a workflow","Connect steps by what they need and spot circular dependencies before launch."],
       ["Wait only where needed","Keep independent steps running while a reviewer checks a specific version."],
-      ["Reuse verified outputs","Recover the saved plan and skip completed steps when a run resumes."]
+      ["Reuse verified outputs","Resume from matching results. Recheck any step whose inputs or required evidence changed."]
     ],
     "diagram": {
       "input": ["map","Saved plan"],
@@ -137,7 +137,7 @@
     "id": "BO-20",
     "features": [
       ["Check the current session","See whether the agent can send a message, wake a peer or read an attachment."],
-      ["Prefer built-in tools","Use a native action when it supports the whole task for this recipient."],
+      ["Prefer built-in tools","Use an approved local tool or project check when it covers the requested task."],
       ["Find an approved alternative","Consider a bridge for missing features. A permission refusal ends the search."]
     ],
     "diagram": {

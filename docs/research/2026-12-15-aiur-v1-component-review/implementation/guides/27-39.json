@@ -271,7 +271,7 @@
     "features": [
       ["Group runs by project","See each attempt once and keep parallel agents on the same ticket distinct."],
       ["Spot missing updates","See how old each report is and which machines have stopped checking in."],
-      ["Flag competing claims","Show both reports when they name different owners for the latest claim."]
+      ["Flag competing claims","Flag conflicts when current reports disagree about ownership or release."]
     ],
     "diagram": {
       "input": ["server-stack","Host reports"],

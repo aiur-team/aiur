@@ -63,7 +63,7 @@ For one Active ticket, compare delivering hit H alone with delivering transcript
 | Wiring needs H. Captions need T and are paused. | 1 | 0 |
 | Wiring needs H. Another step is ready now. | 0 | 0 |
 
-The [existing proof](../../../2026-12-17-reuse-options/probes/TicketImpact.lean) covers distinct rows whose prerequisites must all be satisfied. It does not establish grouping across steps. The [offline fixture](wait-orders.mjs) compares these cases with the change in readiness before and after one delivery. Keep ordinary order when a caller only has a merged list and cannot distinguish the first two cases.
+The [grouped Lean proof](../../../2026-12-17-reuse-options/probes/GROUPED.md) establishes the change in readiness for any number of alternative steps on each distinct ticket. Its input already groups the steps. The caller must establish that grouping and coverage. The [offline fixture](wait-orders.mjs) compares these cases with the change in readiness before and after one delivery. Keep ordinary order when a caller only has a merged list and cannot distinguish the first two cases.
 
 ## Replay on the real plan
 
