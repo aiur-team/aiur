@@ -50,6 +50,14 @@ The worker can report a missing input and stop its own unsafe action without an 
 
 If a tracker only supports whole-ticket edges, retain a narrower step condition in the shared workflow and expose it with the ticket. A new plan revision explicitly supersedes the affected steps. Preserve checks with unchanged inputs. If a shared change lacks authority, keep the local step waiting and route the proposal through the normal project decision path. A missing feature does not grant permission to build it. No permanent semantic lock or new ticket state.
 
+### When two machines add dependencies
+
+Combat proposes waiting for sound. Sound proposes waiting for combat. Both checked the same earlier graph. Each edits a different ticket, so checking just the two ticket versions can accept both proposals. Now neither would wake.
+
+For coordinated edits, the existing plan owner checks the revision covering the affected hard paths **at commit**. Use a conditional update or serialize those edits through one existing writer. Recheck the combined plan on conflict, including paths across projects. The second proposal now exposes the cycle and stays unapplied. [Build Order](../components/BO-40.md#v1-40-b) supplies the actual path without writing. Release the independent music work as usual.
+
+When an outside tracker writer bypasses the plan owner, reconcile the combined edges before parking or resuming. If both edges already exist, show the cycle and ask the owner which dependency to change. Keep dependent actions blocked. A restricted or incomplete path gives an unresolved cause without private details. Never remove a native dependency to break the cycle automatically. If the caller cannot guard a coordinated change, leave it as a proposal.
+
 ## Finish what can run, park and resume
 
 1. **Select the next runnable step.** [Ticket Handling #9092](../components/BO-09.md#v1-09-a) distinguishes Open before first launch and Active after it. Show Blocked with exact affected steps even while work continues. An independent Paused hold stays in force until its own release. A blocked operation never spends a retry.
@@ -61,6 +69,12 @@ If a tracker only supports whole-ticket edges, retain a narrower step condition 
 7. **Recheck the result.** A non-draft PR for the right work can permit inspection. For provisional integration require the agreed artifact or interface at the exact head. For delivery honor the project's target, review and landing requirements. A force-push or replacement invalidates dependent checks, even if the number is unchanged. A cancellation, wrong project or stale generation cannot release the consumer. Preserve unaffected work. A producer that already merged while disconnected can satisfy the stronger requirement directly.
 
 Use [the existing shared authority](COORDINATION.md#minimal-shared-evidence). In an embedded product its workflow host can own the entire continuation. The factory needs one durable record of what remains and one authorized admission. Avoid duplicating a host timer, queue or database. A safe recovery must work without the Executor, a chat product or the original laptop.
+
+### Can a second machine recover the clip?
+
+The saved wait can survive even when the only copy of the clip was on a lost disk. Before offering automatic handoff, [Workflow Engine](../components/BO-19.md#v1-19-b) needs an approved reference to the exact revision and digest of the finished output, or verified reproducible inputs. Reuse the host's existing artifact store or repository. Save only the permitted reference and evidence. Never upload private edits just to enable handoff.
+
+On B, check current access, restore the output and verify its digest before admitting wiring. A local-only path, deleted object, revoked access or mismatched bytes requires manual recovery for that step. Preserve completed work and [protect the original workspace](../components/BO-26.md#v1-26-c) while recovery is unresolved. Do not restart the producer. A confirmed stop still releases its compute. A matching artifact permits normal reevaluation, subject to holds, current inputs and the previous attempt.
 
 ## Test the race
 
@@ -76,6 +90,8 @@ Run `node docs/research/2026-12-15-aiur-v1-component-review/implementation/integ
 The simpler sweep route also recovered everything. Fourteen cases still needed that sweep, versus seven with the listener and restart check. Prefer the host's existing recovery path. Add notifications when they measurably reduce wait. These are counts of constructed orders, **not** production probabilities or latency measurements. A partition without eventual fresh reads cannot guarantee progress. The model assumes durable saves and eventual access. It cannot prove a provider resumed.
 
 Two contenders observing one wait produced double admission in four of six orders when only their earlier reads mattered. A modeled atomic check admitted one in all six. Changing any of 13 required inputs after both previews prevented wiring. Replay that assumption against the [actual conditional writer](../../../2026-12-17-reuse-options/probes/CLAIMS.md) before trusting it.
+
+The same fixture checks both orders of the opposing edits, then drops the originating disk. Of the saved references, only an accessible copy with the accepted revision and digest permits wiring. These are local checks of the decision rule. A real tracker still needs a tested conditional write or a single writer.
 
 ## Acceptance before adoption
 

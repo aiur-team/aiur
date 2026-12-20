@@ -13,7 +13,7 @@
   {"id":"BO-12","task":"Find boundary violations or duplicate implementation","when":[["Two owners offer similar behavior","reuse"]]},
   {"id":"BO-13","task":"Check the worker isolation boundary","when":[["The workspace may be shared","BO-26"]]},
   {"id":"BO-14","task":"Explain review policy and human escalation","when":[["The proof may belong to a different revision","BO-10"],["A disputed boundary warrants independent review","deep"]]},
-  {"id":"BO-15","task":"Decide whether to skip a Request, ship provisionally or wait for a Command","when":[["An agent needs to weigh the choice or draft the question","brief"],["A later Command changes delivered work","BO-08"],["The active project preference is unclear","BO-21"],["The user keeps accepting defaults or correcting similar decisions in this project","BO-33"]]},
+  {"id":"BO-15","task":"Decide whether to skip a Request, ship provisionally or wait for a Command","when":[["An agent needs to weigh the choice or draft the question","brief"],["A later Command changes delivered work","BO-08"],["A typed setting or enforced bound is unclear","BO-21"],["The review needs aggregate evidence of approvals or corrections","BO-33"]]},
   {"id":"BO-16","task":"Read or replay a recorded event by identity"},
   {"id":"BO-17","task":"Explain mirror freshness or a missed update","when":[["A replay may duplicate a delivery","BO-16"]]},
   {"id":"BO-18","task":"Inspect a proposed response to an event or timer","when":[["An event may already have been handled","BO-16"],["A missed repository event needs fresh evidence","BO-17"]]},

@@ -15,6 +15,8 @@ All three use [one revision rule](../../studies/skills.md#rule-revision). A clea
 
 A direct factory idea starts at [improve](#aiur-improve). A follow-up on a past fix starts at [the checkpoint](#aiur-meta-improve). Both can end without a proposal. Use [Optimize](#aiur-config-optimize) only to compare a concrete change. For a supported choice, [brief](#aiur-request-brief) drafts the Request. Only an authorized responder supplies a Command.
 
+For “Should I wait for feedback on this palette?” follow [Request](#aiur-request) and the [host’s scoped guidance](REQUEST.md#tune-by-project-and-area). An explicit preference needs no analytics or configuration package.
+
 When [planning a proof](#aiur-build-order-proof) or [challenging an acceptance test](#aiur-component-test-scenarios), start with the [counterexample rule](../../studies/skills.md#rule-counterexample). If a high-impact invariant still needs stronger evidence, follow the [project verification procedure](VERIFICATION.md#one-procedure-for-any-repository). A direct test can settle ordinary changes.
 
 The factory supplies [active work and unmet results](HANDOFFS.md#what-the-worker-sees-first) before an edit. Follow [intake](#aiur-work-intake) for a suspected collision. If a dependency later changes, [workflow](#aiur-workflow) links to the current ticket decision or the missing wake. A worker need not load the event system to prepare independent work.
@@ -356,7 +358,7 @@ Verify the build and provenance of a release artifact · [BO-43](../components/B
 
 ### /aiur-request
 
-Decide whether to skip a Request, ship provisionally or wait for a Command · [BO-15](../components/BO-15.md#design)<br>An agent needs to weigh the choice or draft the question → [/aiur-request brief](#aiur-request-brief)<br>A later Command changes delivered work → [/aiur-work-intake](#aiur-work-intake)<br>The active project preference is unclear → [/aiur-config explain](#aiur-config-explain)<br>The user keeps accepting defaults or correcting similar decisions in this project → [/aiur-analytics](#aiur-analytics)
+Decide whether to skip a Request, ship provisionally or wait for a Command · [BO-15](../components/BO-15.md#design)<br>An agent needs to weigh the choice or draft the question → [/aiur-request brief](#aiur-request-brief)<br>A later Command changes delivered work → [/aiur-work-intake](#aiur-work-intake)<br>A typed setting or enforced bound is unclear → [/aiur-config explain](#aiur-config-explain)<br>The review needs aggregate evidence of approvals or corrections → [/aiur-analytics](#aiur-analytics)
 
 ### /aiur-request brief
 
