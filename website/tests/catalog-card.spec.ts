@@ -216,7 +216,10 @@ test('skill and CLI have separate captions with no redundant interface list',asy
   await page.locator('.mapNode[data-id=configuration-optimizer] circle').click()
   const heading=await card.getByRole('heading',{level:2}).boundingBox()
   const close=await card.getByRole('button',{name:'Close component'}).boundingBox()
-  expect(heading!.x+heading!.width).toBeLessThan(close!.x)
+  // At phone widths both controls share a row above the full-width title.
+  const pager=await card.getByRole('group',{name:'Browse components'}).boundingBox()
+  expect(pager!.x+pager!.width).toBeLessThan(close!.x)
+  expect(Math.max(pager!.y+pager!.height,close!.y+close!.height)).toBeLessThan(heading!.y)
 })
 
 test('library functions have values and other interfaces are named pills',async({page})=>{
