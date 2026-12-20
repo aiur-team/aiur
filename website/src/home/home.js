@@ -2,8 +2,6 @@ import {glyph,strokes} from './glyphs.js';
 import {factory} from './factory.js';
 import {directory} from './directory.js';
 import {compare} from './compare.js';
-import {timeline} from './timeline.js';
-import {stations} from './stories.js';
 import {atlas} from './atlas.js';
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
 const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
@@ -30,9 +28,11 @@ function menu(open){
  $('#menu').innerHTML=glyph(open?'x-mark':'bars-3',22);
  $('#nav').classList.toggle('show',open);
 }
-function showTour(){
- if(location.hash==='#ready-build')history.replaceState(null,'','#factory-tour');
- if(!$('#yardView').open&&location.hash==='#factory-tour')$('#follow').click();
+// Keep old bookmarks pointed at the single factory.
+function legacyFactoryLink(){
+ if(!['#ready-build','#factory-tour','#lifecycle','#demo'].includes(location.hash))return;
+ history.replaceState(history.state,'','#top');
+ window.scrollTo({top:0,behavior:'instant'});
 }
 export function initializeHome(){
  compare($('#compare'),esc);
@@ -44,8 +44,8 @@ export function initializeHome(){
  document.addEventListener('click',e=>{if(!e.composedPath().includes($('#menu'))&&$('#nav').classList.contains('show'))menu(false)});
  $('#mast').onfocusout=e=>{if(e.relatedTarget&&!$('#mast').contains(e.relatedTarget))menu(false)};
  setPaused=factory($('#factory'));setPaused(quiet);
- showTour();
- window.addEventListener('hashchange',showTour);
+ legacyFactoryLink();
+ window.addEventListener('hashchange',legacyFactoryLink);
 }
 async function copy(button,value){
  const original=button.dataset.label||button.innerHTML;
@@ -68,22 +68,16 @@ export function displayDirectory(data){
  const byId=new Map(components.map(c=>[c.id,c]));
  // The animation can load without the catalog. Its component badges use the same paths as the list.
  const marks=$('#factory defs');
- const ids=new Set(stations.map(s=>s.component));
+ const ids=new Set();
  for(const ref of $$('#factory [href^="#yd-icon-"]'))ids.add(ref.getAttribute('href').slice('#yd-icon-'.length));
  for(const owner of ids){
   const c=byId.get(owner),id='yd-icon-'+owner;
   marks.insertAdjacentHTML('beforeend',`<symbol id="${id}" viewBox="0 0 24 24"><path d="${strokes[c.icon]}" fill="none" stroke-width="2"/></symbol>`);
  }
- const bands=8;
- $('#drift').innerHTML=Array.from({length:bands},(_,n)=>{
-  const row=components.filter((c,i)=>i%3===n%3).map(c=>'<span>'+glyph(c.icon,45)+'</span>').join('');
-  return '<div class="belt"><div>'+row+'</div><div>'+row+'</div></div>';
- }).join('');
  $('#ask').textContent=data.prompt;
  $('#copyPrompt').onclick=e=>copy(e.currentTarget,$('#ask').textContent);
  const trial=balance({data,glyph,esc,copy});
  const {open,find}=directory({data,esc,menu,copy,glyph,trial});
- timeline({byId,open,glyph,esc});
  atlas({data,glyph,esc,open,find,search:$('#libraryQuery')});
  settleAnchor();
 }

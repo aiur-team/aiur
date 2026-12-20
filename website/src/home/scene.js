@@ -73,7 +73,6 @@ export function makeScene(host){
   ${art.below}${loads}${art.above}
   ${routes.flat().map(craneArt).join('')}
   <g data-freight></g><g data-hands></g>
-  <g data-focus visibility="hidden"><ellipse rx="51" ry="45" fill="none" stroke="#081426" stroke-width="5" opacity=".65"/><ellipse rx="51" ry="45" fill="none" stroke="#7cf7ff" stroke-width="2.6" stroke-dasharray="14 6"/></g>
  </g></svg>`;
  const all=s=>Array.from(host.querySelectorAll(s));
  const hands=host.querySelector('[data-hands]'),freight=host.querySelector('[data-freight]');

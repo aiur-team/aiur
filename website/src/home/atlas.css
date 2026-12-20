@@ -1,16 +1,16 @@
-#components{padding-block:clamp(32px,4vw,60px)}
-#components .intro p{font-size:1rem;margin-top:8px}
+#components{padding-block:clamp(12px,1.6vw,24px) 42px}
 #components #directoryBody{display:block}
-.mapBar{display:flex;align-items:center;gap:clamp(10px,1.4vw,20px);margin:24px 0}
+.mapBar{display:grid;grid-area:search;gap:10px}
 .mapBar #openSearch{margin:0;min-width:168px;flex:1;width:auto;height:42px;gap:8px;padding:0 12px;box-shadow:none}
 #openSearch input{font-size:.92rem}
-#mapLegend{display:flex;flex-wrap:wrap;gap:6px;justify-content:center}
-#mapLegend .family{min-height:38px;gap:6px;border:1px solid transparent;white-space:nowrap}
+#mapLegend{display:flex;flex-wrap:wrap;gap:5px;justify-content:space-between}
+#mapLegend .family{min-height:34px;padding-inline:9px;gap:5px;border:1px solid transparent;white-space:nowrap}
 #mapLegend .family:not([data-family]){--family:var(--accent)}
+#mapLegend .family[data-family] b{display:none}
 #mapLegend .family b{font:500 .78rem var(--mono);opacity:.8}
 #mapLegend .family:is(:hover,[aria-pressed=true]){border-color:var(--family);color:var(--family)}
-#mapBody{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.05fr);gap:clamp(18px,3vw,48px);align-items:center}
-#mapStage{position:relative;width:100%;max-width:clamp(390px,64dvh,630px);margin-inline:auto}
+#mapBody{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.05fr);grid-template-areas:"map search" "map list";grid-template-rows:auto 1fr;gap:18px clamp(18px,3vw,48px);align-items:start}
+#mapStage{grid-area:map;position:relative;width:100%;max-width:clamp(390px,64dvh,630px);margin-inline:auto}
 #mapSvg{width:100%;height:auto;aspect-ratio:1;overflow:visible;touch-action:pan-y}
 .mapLevel tspan{display:none}
 .mapGuide{fill:none;stroke:var(--line);stroke-width:1}
@@ -41,7 +41,7 @@
 #mapTip{position:absolute;pointer-events:none;display:flex;align-items:center;gap:9px;left:clamp(100px,var(--x),100% - 100px);transform:translate(-50%,calc(-100% - 12px));width:max-content;max-width:200px;background:var(--paper);color:var(--ink);font-size:.88rem;font-weight:600;line-height:1.25;border:1px solid var(--family);border-radius:9px;padding:8px 12px;box-shadow:0 5px 16px #0002}
 #mapTip svg,#mapTip small{color:var(--family)}
 #mapTip small{display:block;font:500 .72rem var(--mono);margin-top:3px}
-#components #results{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px 24px;align-items:start}
+#components #results{grid-area:list;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px 24px;align-items:start}
 #components #results:not(.overview){grid-template-columns:1fr}
 .mapGroup{padding:0;border:0}
 .mapGroup h3{display:flex;align-items:center;gap:8px;font-size:1rem;color:var(--family);padding-bottom:8px;margin-bottom:10px;border-bottom:1px solid color-mix(in srgb,var(--family) 38%,transparent)}
@@ -54,27 +54,22 @@
 .overview .mapGroup>div{display:flex;flex-wrap:wrap;gap:5px}
 .overview .mapChip{width:clamp(30px,2.45vw,36px);aspect-ratio:1;padding:0;justify-content:center;min-height:0;border-radius:8px}
 .overview .mapChip :is(span,i){display:none}
-@media(max-width:1210px){
- #mapLegend .family{padding-inline:8px;gap:4px}
- #openSearch kbd{display:none}
+@media(min-width:801px) and (max-width:1350px){
+ #mapLegend .family svg{display:none}
+ #mapLegend .family{padding-inline:clamp(5px,.65vw,9px)}
  #components #results{gap:16px}
 }
-@media(max-width:1080px){
- #mapLegend .family b{display:none}
- .mapBar #openSearch{padding-inline:9px}
-}
-@media(max-width:935px){
- .mapBar{flex-wrap:wrap;justify-content:center;gap:12px}
- .mapBar #openSearch{flex:0 1 400px}
- #mapLegend .family b{display:inline}
+@media(min-width:801px) and (max-width:1050px){
+ #mapLegend{justify-content:flex-start}
+ #mapLegend .family{font-size:.77rem}
 }
 @media(max-width:800px){
- #mapBody{grid-template-columns:1fr;gap:24px}
+ #mapBody{grid-template-columns:1fr;grid-template-areas:"search" "map" "list";grid-template-rows:auto;gap:15px}
  #mapStage{max-width:430px}
- #mapLegend{gap:6px}
+ #mapLegend{gap:6px;justify-content:center}
  .mapLabel{font-size:28px}.mapLevel{font-size:24px}
  .overview .mapChip{width:36px}
- .mapScale{gap:4px 6px;font-size:.67rem}
+ .mapScale{gap:4px 6px;font-size:.64rem}
  .mapScale b+b::before{margin-right:6px}
 }
 @media(max-width:560px){

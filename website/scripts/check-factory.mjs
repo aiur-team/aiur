@@ -25,19 +25,24 @@ assert(playback>=2);
 assert.equal(slots,10);
 assert.equal(loop,slots*period);
 assert.equal(new Set(paint).size,slots);
-// Story marks can move with a ticket. No crane has a fixed provider.
+// Providers decorate the crane bases. Routing and physical timing stay provider-independent.
 const marks=['claude','codex','gemini','deepseek','kimi'].map(key=>{
   const path=modelMark(key).match(/<path d="([^"]+)"/)?.[1];
   assert(path&&modelColors[key],`missing story artwork for ${key}`);
   return path;
 });
 assert.equal(new Set(marks).size,marks.length,'each story model needs a distinct glyph');
+const shown=new Set();
 for(const arm of routes.flat()){
   const art=craneArt(arm);
-  assert(!('model' in arm)&&!art.includes('data-provider')&&!marks.some(path=>art.includes(path)));
+  const key=art.match(/data-provider="([^"]+)"/)?.[1];
+  assert(modelColors[key]&&art.includes(modelMark(key,34)), 'missing model on pivot cap');
+  shown.add(key);
+  assert(!('model' in arm)&&marks.filter(path=>art.includes(path)).length===1);
   assert(art.includes('data-grip-light'));
 }
 
+assert.equal(shown.size,marks.length);
 const built=models(),defs=yardDefs();
 assert.deepEqual(inputs,['Text message','Voice note','Image attachment']);
 assert.equal(orders.length,slots);
@@ -216,4 +221,4 @@ for(const l of [0,1]){
   assert(floor>=65&&screen>=60,report);
   console.log(report);
 }
-console.log('Verified 20 four-step builds, 3 inbound request types per lane, 10 finished models per lane, 5 story marks, unbranded cranes, 12 stations, both switches and all handoffs.');
+console.log('Verified 20 four-step builds, 3 inbound request types per lane, 10 finished models per lane, 5 model marks on independent crane pivots, 12 stations, both switches and all handoffs.');

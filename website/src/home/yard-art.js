@@ -1,3 +1,4 @@
+import {modelColors,modelMark} from './model-marks.js';
 import {railBed} from './railway.js';
 import {strokes} from './glyphs.js';
 import {models} from './app-art.js';
@@ -210,12 +211,19 @@ function strut(upper){
  return P('M0 0H100',ink,w+5)+P('M0 0H100',c,w)+P(`M8 ${-w*.27}H92`,edge,3)+P('M19 4H81',ink,3,'stroke-dasharray="10 6"')+
    P(`M0 5Q40 ${w+11} 98 5`,ink,4)+P(`M0 5Q40 ${w+11} 98 5`,'#6087b0',1.5);
 }
+// Example providers are visual labels. A ticket can change provider at any handoff.
+const providers=['codex','claude','gemini','deepseek','kimi'];
 export function craneArt(a){
- const base=place(...a.base,0,plane(C(0,0,33,ink)+C(0,0,29,'#7193ae',navy,3)+C(0,0,22,night),-5)+
-  R(-20,-23,40,24,'url(#fm-steel)',3,ink,2)+plane(C(0,0,24,'#d7edff',ink,3)+C(0,0,19,navy,ink,1.5),23));
- const bearing=place(...a.base,30,C(0,0,17,ink)+C(0,0,14,'url(#fm-steel)',metal,1.5)+
-  fill('M-10 0L-5 -9H5L10 0L5 9H-5Z','#aac6dd')+C(0,0,6,night,ink)+
-  `<g data-grip-light>${light(0,0,mint)}</g>`);
+ const key=providers[(a.i+3*a.l)%providers.length],color=modelColors[key];
+ // A projected, stacked steel foot supports a round, front-facing pivot cap.
+ const foot=(r,c,z)=>plane(C(0,0,r,c,ink,2),z);
+ const base=place(...a.base,0,foot(35,ink,-5)+foot(34,'#4c7396',-1)+foot(31,night,3)+
+  foot(29,'url(#fm-steel)',10)+foot(28,'#93b1c7',14));
+ const bearing=place(...a.base,30,C(0,3,32,ink)+C(0,0,31,'url(#fm-steel)',ink,3)+
+  C(0,0,27,navy,'#9ab9d2',1.5)+C(0,0,23,ink,color,1.9)+
+  rep(4,i=>G('rotate('+(45+90*i)+')',C(0,-28,1.9,'#d6edff',ink,1)))+
+  `<g data-provider="${key}" color="${color}">${modelMark(key,34)}</g>`+
+  `<g data-grip-light>${light(0,27,mint)}</g>`);
  const claw=R(-6,-25,12,24,'url(#fm-steel)',2,ink,1.8)+R(-19,-7,38,14,'#ffbd55',4,ink,2)+stripe(-15,-4,30)+
   [-1,1].map(k=>`<g data-finger="${k}">${G('scale('+k+' 1)',P('M13 -1L26 9V24L21 27',ink,9)+P('M13 -1L26 9V24L21 27','#bbdaee',4.5)+C(14,0,3.8,navy,ink))}</g>`).join('');
  return `<g data-crane="${a.l} ${a.i}">${base}<g data-upper>${strut(true)}</g><g data-lower>${strut(false)}</g>

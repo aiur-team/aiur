@@ -1,18 +1,19 @@
 # Aiur homepage
 
-The public page lives at `/`. Its V1 directory and ticket playback are simulations. Current installation instructions and supported skills stay at [Quick start](https://aiur.team/docs/guide/quick-start) and [Skills](https://aiur.team/docs/skills). The agent guide remains `public/llms.txt`.
+The public page lives at `/`. Its V1 directory and factory animation illustrate proposed behavior. Current installation instructions and supported skills stay at [Quick start](https://aiur.team/docs/guide/quick-start) and [Skills](https://aiur.team/docs/skills). The agent guide remains `public/llms.txt`.
 
 ## Maintaining the page
 
 - `index.html` and `src/home.ts` load the shared Aiur theme, fonts and assets. The entry point loads the directory separately so a failed response leaves the docs, factory tour and comparison available.
-- `src/home/` contains the interactive examples and original SVG assembly line. The ten [stories](src/home/stories.js) follow the order of [the illustrated products](src/home/projects.js). The four overview stops and ten ticket stations read the same steps. Roles describe a handoff. A model mark travels only with its example output. The archived research library retains its earlier simulation in `fleet.js`. It makes no requests to live workers or GitHub.
+- The hero renders one SVG factory. The five model marks on round crane bases illustrate changing providers. Their placement has no effect on scheduling. Message, microphone and attached image symbols travel on the incoming train. The motion control pauses the only clock.
+- Keep the ten [source stories](src/home/stories.js) for reference. Their order follows the [products](src/home/projects.js). They are checked offline and stay out of the homepage bundle.
 - `public/directory.json` is a reviewed snapshot of the proposed V1 components. It includes only public examples. Keep each component’s ID in sync with its entry in `src/home/examples.js` and its glyph in `src/home/glyphs.js`. Preserve the proposal label until implementation and availability have been verified.
-- `src/home/atlas.js` draws the catalog map and the list under it from the same snapshot. The angle is the category. The distance from the centre is the determinism level. Its lines are the build prerequisites in `src/home/needs.js`, which `scripts/check-homepage.mjs` compares with the ticket graph in the research. Regenerate that file when the graph changes. `src/home/directory.js` keeps the search rule and the component dialog.
+- `src/home/atlas.js` draws the catalog map and its searchable list from the same snapshot. The angle is the category. The distance from the centre is the determinism level. Its lines are the build prerequisites in `src/home/needs.js`, which `scripts/check-homepage.mjs` compares with the ticket graph in the research. Regenerate that file when the graph changes. `src/home/directory.js` keeps the search rule and the component dialog.
 - The research library stays in [the research directory](../docs/research/2026-12-15-aiur-v1-component-review/library/). The deploy does not need its files or serve its review UI.
 - `src/home/factories.js` pins four project revisions. When changing the date or revision, verify every linked line range in `src/home/compare.js`. Speed and cost comparisons require separate measurements.
 - Heroicons and Lobe Icons notices ship in `public/`. Brand mark sources and licensing are also recorded in `src/home/model-marks.js`.
 
-## Ticket examples
+## Ticket examples for future illustrations
 
 Keep proposed functionality visibly separate from shipped commands. Each project has a request, scope, tickets, a build order, implementation and verification. A review can approve the change or send it through a correction, retest and new review. Keep both paths coherent and link each step to the component responsible.
 
@@ -20,7 +21,7 @@ Keep proposed functionality visibly separate from shipped commands. Each project
 - [Web products](src/home/stories-middle.js) illustrate deduplicating marketing work, parallel e-commerce decisions, data export review and staged delivery across two repositories.
 - [Browser and service stories](src/home/stories-last.js) show offline audio, merge-batch bisection and recovery of a missed dashboard event. The stories illustrate proposed behavior. They provide no benchmark evidence.
 
-Open `/?story=skyport&step=11#lifecycle` or `/?story=lighthouse#lifecycle` to inspect a story. The map accepts a category, for example `?category=ship#components`. Levels 1 through 5 follow the reviewed component research. Align changes in `public/directory.json` with the source reviews before pushing.
+Older story and tour bookmarks return to the factory. The map accepts a category, for example `?category=ship#components`. Levels 1 through 5 follow the reviewed component research. Align changes in `public/directory.json` with the source reviews before pushing.
 
 ## Verification
 

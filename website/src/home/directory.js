@@ -76,7 +76,7 @@ export function directory({data,esc,menu,copy,glyph,trial}){
  };
  document.addEventListener('keydown',e=>{
   if(e.key==='Escape'&&$('#nav').classList.contains('show')){menu(false);$('#menu').focus()}
-  if(e.key==='/'&&!modal.open&&!$('#yardView').open&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&e.target instanceof Element&&!e.target.matches('textarea,input,select')){
+  if(e.key==='/'&&!modal.open&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&e.target instanceof Element&&!e.target.matches('textarea,input,select')){
    e.preventDefault();search.focus({preventScroll:true});search.select();$('#components').scrollIntoView();
   }
  });

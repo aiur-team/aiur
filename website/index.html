@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#11161f">
-<meta name="description" content="Coordinate coding agents from ticket to merge with Aiur. Explore the V1 proposal, follow a simulated ticket and compare four open-source software factories.">
+<meta name="description" content="Coordinate coding agents from ticket to merge with Aiur. Explore the V1 proposal, find a component and compare four open-source software factories.">
 <title>Aiur · Open Source Machinery for Your Software Factory</title>
 <link rel="canonical" href="https://aiur.team/">
 <link rel="icon" href="/aiur-style/assets/favicon.ico" sizes="any">
@@ -22,7 +22,6 @@
 <link rel="stylesheet" href="/src/home/small.css">
 <link rel="stylesheet" href="/src/home/directory.css">
 <link rel="stylesheet" href="/src/home/atlas.css">
-<link rel="stylesheet" href="/src/home/line.css">
 <link rel="stylesheet" href="/src/home/explore.css">
 <link rel="stylesheet" href="/src/home/yard.css">
 <link rel="stylesheet" href="/src/home/settings.css">
@@ -35,7 +34,7 @@
  <div class="branding"><a class="brand" href="#top" aria-label="Aiur home"><img width="42" height="37" src="/aiur-style/assets/aiur-logo.png" alt="">Aiur</a>
  <span class="preview">V1 preview</span></div>
  <nav id="nav" aria-label="On this page">
-  <a href="#lifecycle">Ticket stories</a><a href="#components">Components</a><a href="#spectrum">Try a component</a>
+  <a href="#components">Components</a><a href="#spectrum">Try a component</a>
   <a href="#compare">Compare</a><a href="/docs/">Docs</a>
  </nav>
  <div class="controls">
@@ -48,89 +47,29 @@
 <main id="main">
  <div id="top"></div>
  <section class="hero" aria-labelledby="pitch">
-  <div class="wrap">
-   <div class="copy">
-    <h1 id="pitch">Open Source<br>Machinery for<br><span>Your Software<br>Factory</span></h1>
-    <p>Turn a request into a build order. Run coding agents in parallel, pass work between models and verify each change before merge.</p>
-    <div class="actions"><a class="primary" href="#components">Explore components</a>
-    <a href="#lifecycle" class="secondary" id="watch"><span data-glyph="play-circle"></span>Follow a ticket</a></div>
-   </div>
-   <div class="yardStage">
-    <div id="factory" role="img" aria-label="The inbound train carries requests marked with a message bubble, microphone or sound wave. Each request visits four machines before a crane loads the finished project onto the outbound train."></div>
-    <div class="yardActions">
-     <button id="follow" type="button"><span data-glyph="arrows-pointing-out"></span>Explore the factory</button>
-     <button class="square" id="motion" aria-pressed="false" aria-label="Pause motion"></button>
-    </div>
-   </div>
-   <dialog id="yardView" aria-labelledby="yardName">
-    <div class="viewHead"><h2 id="yardName">From request to release</h2><div class="routeSwitch" role="group" aria-label="Request type"></div><button class="square" id="yardClose" data-glyph="x-mark" aria-label="Close factory"></button></div>
-    <div id="viewport"><select id="yardModel" aria-label="Project to follow"></select></div>
-    <div class="yardPanel">
-     <div id="yardParts" role="group" aria-label="Inspect assembly steps"></div>
-     <div class="yardStatus"><div><h3 id="yardStep"></h3><p id="yardCaption"></p></div><div class="yardTools"><button id="yardStory" hidden>Ticket steps</button><button id="zoomYard" aria-pressed="true">Overview</button></div></div>
-     <div class="yardSeek"><button id="yardPlay" class="square" aria-label="Pause"></button><input type="range" min="-1.8" max="32" value="-1.8" step="0.01" id="yardTime" aria-label="Request progress">
-      <button id="yardReset" class="square" aria-label="Replay from arrival" data-glyph="arrow-path"></button></div>
-    </div>
-   </dialog>
+  <h1 id="pitch">Open Source Machinery <span>for Your Software Factory</span></h1>
+  <div class="yardStage">
+   <div id="factory" role="img" aria-label="A train delivers prompts as messages, voice notes and images. Cranes move each project through planning, building and verification before another train takes it away."></div>
+  </div>
+  <div class="yardActions">
+   <a href="#components">Explore components <span data-glyph="chevron-down"></span></a>
+   <button class="square" id="motion" aria-pressed="false" aria-label="Pause motion"></button>
   </div>
  </section>
- <section id="lifecycle" aria-labelledby="storyHeading">
+ <section id="components" class="directory" aria-labelledby="catalogTitle">
   <div class="wrap">
-   <div class="storyIntro">
-    <div><h2 id="storyHeading">Follow a ticket</h2>
-     <p>Choose a sample project and follow the work from the first message to verified delivery.</p>
-    </div>
-    <div class="storyChoice">
-     <button class="square" id="storyBack" aria-label="Previous story" data-glyph="chevron-left"></button>
-     <label class="storyPicker"><span id="productArt"></span><span><small id="storyCount"></small><strong id="storyName"></strong></span>
-      <span data-glyph="chevron-down"></span><select id="storyPick" aria-label="Choose a ticket story"></select>
-     </label>
-     <button class="square" id="storyForward" aria-label="Next story" data-glyph="chevron-right"></button>
-    </div>
-   </div>
-   <div id="demo">
-    <div class="storyBrief"><div><span data-glyph="chat-bubble-left-right"></span><q id="storyAsk"></q></div>
-     <button id="storyTour" class="textButton">View in factory <span data-glyph="arrows-pointing-out"></span></button>
-    </div>
-    <div id="assembly" role="group" aria-label="Ticket stations"></div>
-    <div id="storyControls">
-     <div class="transport" role="group" aria-label="Ticket playback">
-      <button class="square" id="prev" aria-label="Previous step" data-glyph="chevron-left"></button>
-      <button id="play"></button>
-      <button class="square" id="next" aria-label="Next step" data-glyph="chevron-right"></button>
-      <button class="square" id="reset" aria-label="Restart story" data-glyph="arrow-path"></button>
-     </div>
-     <div class="seekStory"><input type="range" id="storyTime" min="1" value="1" aria-label="Ticket progress"><output for="storyTime" id="storyProgress"></output></div>
-     <div class="segments" role="group" aria-label="Review outcome">
-      <button data-scenario="pass" aria-pressed="false">Approved</button><button data-scenario="revise" aria-pressed="true">Changes requested</button>
-     </div>
-    </div>
-    <div class="storyBody">
-     <article id="frame"></article>
-     <div id="storySteps" role="group" aria-label="All ticket steps"></div>
-    </div>
-    <p class="sr" role="status" id="stepStatus"></p>
-   </div>
-  </div>
- </section>
- <section id="components" class="directory">
-  <div id="drift" aria-hidden="true"></div>
-  <div class="wrap">
-   <div class="intro">
-    <h2>Find a component</h2>
-    <p>Explore the V1 plan, from agent judgment at the centre to fixed code at the edge.</p>
-   </div>
+   <h2 class="sr" id="catalogTitle">Find a component</h2>
    <p id="directoryStatus" class="aside" role="status" hidden></p>
    <div id="directoryBody">
-    <div class="mapBar">
-     <label class="field" id="openSearch"><span data-glyph="magnifying-glass"></span>
-      <input id="libraryQuery" type="search" aria-label="Search the library" placeholder="Search components" autocapitalize="off" spellcheck="false" autocomplete="off">
-      <kbd>/</kbd></label>
-     <div id="mapLegend" role="group" aria-label="Show one category"></div>
-     <span id="tally" class="sr" role="status"></span>
-    </div>
     <div id="mapBody">
      <div id="mapStage"></div>
+     <div class="mapBar">
+      <label class="field" id="openSearch"><span data-glyph="magnifying-glass"></span>
+       <input id="libraryQuery" type="search" aria-label="Search the library" placeholder="Search components" autocapitalize="off" spellcheck="false" autocomplete="off">
+       <kbd>/</kbd></label>
+      <div id="mapLegend" role="group" aria-label="Show one category"></div>
+      <span id="tally" class="sr" role="status"></span>
+     </div>
      <div id="results" aria-label="Components by category"></div>
     </div>
    </div>
@@ -173,7 +112,7 @@
  <article id="about"></article>
 </dialog>
 
-<noscript>Enable JavaScript for component search and the ticket walkthrough. The <a href="/directory.json">directory</a> is also available as JSON.</noscript>
+<noscript>Enable JavaScript for component search and the factory animation. The <a href="/directory.json">directory</a> is also available as JSON.</noscript>
 <script type="module" src="/src/home.ts"></script>
 </body>
 </html>
