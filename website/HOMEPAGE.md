@@ -70,4 +70,15 @@ REPEATS=2 ZOOMS=1,2,3,4 node scripts/measure-factory.mjs /path/to/previous/dist
 
 Each pass opens a fresh mobile page at 466 × 678 CSS pixels and 3× pixel density. The script waits for the belt to move, pinches around the factory, checks the actual zoom and counts changes in belt position for five seconds. Compare updates per second and the 95th percentile gap between updates for the overview and Follow a ticket separately. The second pass reverses build order.
 
+Two local trials in Chromium 149.0.7827.55 with four CPU cores available gave these ranges in **belt updates per second**. The two builds used the same component directory. The earlier build at `77ed4fed` applied the shadow to the moving scene. Build `1a57fb64` separated the platform and removed the 40 Hz timing limit.
+
+| Zoom | Overview before | Overview after | Follow before | Follow after |
+| --- | ---: | ---: | ---: | ---: |
+| 1× | 4.7–9 | 28.4–32.5 | 22–28.5 | 42–43.9 |
+| 2× | 3.6 | 24.5–32.7 | 18.4–19 | 36–39.5 |
+| 3× | 1.7–1.8 | 23.9–24.9 | 9.9–15.6 | 29–34.2 |
+| 4× | 1.1–1.3 | 17.5–22.3 | 10.1–13 | 20.3 |
+
+At 3× zoom the 95th percentile gap between overview updates fell from 822–898 ms to 63–66 ms. During Follow it fell from 100–171 ms to 47–52 ms.
+
 The numbers describe scene updates in headless Chromium. Check sharpness, motion and frame delivery on a phone before claiming a device frame rate. Keep timing out of the CI gate. The [playback test](tests/ticket-follow.spec.ts) advances a controlled clock to detect skipped updates and misaligned layers.
