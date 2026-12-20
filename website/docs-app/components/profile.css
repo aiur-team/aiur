@@ -96,7 +96,7 @@
 }
 .user-guide .guide-fields dd,.user-guide .guide-fields dt{margin:0}
 .user-guide .guide-fields dd p{color:var(--quiet)}
-.user-guide .guide-fields a{display:inline-block;max-width:100%;text-decoration:underline;text-underline-offset:3px;color:var(--vp-c-brand-1)}
+.user-guide .guide-fields a{display:inline-block;max-width:100%;text-decoration:underline;text-underline-offset:3px;color:var(--family)}
 .user-guide .agent-reference :is(code,.route-chip){
  max-width:100%;display:inline-block;overflow-wrap:anywhere;background:var(--shade);
  padding:4px 8px;border-radius:7px;font:520 .81rem/1.5 var(--vp-font-family-mono);
@@ -109,7 +109,7 @@
  padding:7px 12px 7px 16px;border-bottom:var(--hairline);font-size:.82rem;color:var(--quiet)
 }
 .user-guide .yaml-head button{background:var(--shade);border-radius:7px;padding:5px 11px;font-weight:580;color:var(--vp-c-text-1)}
-.user-guide .yaml-head button:hover{color:var(--vp-c-brand-1)}
+.user-guide .yaml-head button:hover{color:var(--family)}
 .user-guide .yaml-panel pre{margin:0;padding:14px 16px}
 .user-guide .agent-reference .yaml-panel code{display:inline;background:none;border:none;padding:0;white-space:pre-wrap;tab-size:2;line-height:1.7}
 .user-guide .yaml-panel pre b{color:var(--family);font-weight:600}

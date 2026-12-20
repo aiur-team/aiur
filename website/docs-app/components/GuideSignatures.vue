@@ -82,7 +82,7 @@ function display(signature: string) {
 }
 @container(max-width:370px){
  .user-guide .call-shape>summary{grid-template-columns:1fr auto;padding:11px}
- .user-guide .call-shape small{grid-area:3/1/4/-1;color:var(--vp-c-brand-1)}
+ .user-guide .call-shape small{grid-area:3/1/4/-1}
  .user-guide .call-shape pre,.user-guide .call-fields{padding:11px}
 }
 </style>
