@@ -1,6 +1,6 @@
 # External sources and reuse decisions
 
-**Plan for zero external code or content imports.** Try the available native operation first. Where a gap survives, implement the Aiur contract independently in Rust or TypeScript, or write an original skill. Start from the required behavior and a new counterexample. Leave upstream code, tests, fixtures, prompts, templates and assets in their repositories. A translation or close paraphrase can still carry obligations.
+**These citations are research references.** The [component review](requirements.md#component-packages) leaves both direct implementation and third-party dependency use open. Assess license, version, notices and distribution for the chosen dependency separately from permission to copy source. Start from the required behavior and a new counterexample. Leave upstream code, tests, fixtures, prompts, templates and assets in their repositories. A translation or close paraphrase can still carry obligations.
 
 The [source records](sources/) contain **95 citations to 89 distinct files across nine external projects** for 78 components. The 45 `Adapt` entries identify design ideas for independent implementation. The 37 `Reference` entries supply observations or proof strategies. The 13 `Reject` entries document a tradeoff. No entry specifies `Use` as an upstream package dependency.
 

@@ -73,7 +73,7 @@ C5 Run Supervisor · Run supervisor · Registry [agent-runner](https://github.co
 
 ### Provider Adapters · `provider-adapters`
 
-Translate the same session and listener operations into each provider’s native calls.
+Translate the requested session or listener operation into the provider’s native call. Check the [provider comparison](implementation/launch/PROVIDERS.md) for the specific route. Keep [aiur-claude](implementation/launch/AIUR-CLAUDE.md) independently usable by any app-server client. BO-01 binds its session to one attempt. Khala can reach an existing agent without BO-01.
 
 Expose listener support as an optional part of each provider adapter. Report actual session capabilities. Translate a delivery request into a native hook, turn, wake or pull operation and return normalized evidence. Keep provider-specific hooks, versions, event parsing and error handling inside the adapter. Message Delivery owns listening policy and selects the effective mode. A listener for an existing session can work without launching a worker.
 

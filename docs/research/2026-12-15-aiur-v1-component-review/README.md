@@ -1,5 +1,7 @@
 # Aiur v1 component review
 
+[Start with the reviewed V1 plan](../../../V1.md) · [Pilot and process](implementation/launch/PILOT.md)
+
 **15 December 2026 · Research draft · Planning and evidence**
 
 Can a smaller set of independently useful tools deliver verified work at least as quickly as asking an agent directly? This snapshot covers 78 proposed components, their build order and the decisions each would own. The BO identifiers refer to proposals in this review. The original proposal is historical. Later ticket work remains separate from runtime implementation.
@@ -7,6 +9,10 @@ Can a smaller set of independently useful tools deliver verified work at least a
 **Current handoff** · [Implementation research and linked tickets](implementation/README.md) · [Small change rule](implementation/LEAN.md) · [Three ticket states](implementation/STATE.md) · [Shared state across machines](implementation/STORAGE.md)
 
 ## Start here
+
+**Khala review** · [Channels, listener comparison, UI and encrypted hosting](implementation/integration/KHALA.md) · [Upgrade sequence](implementation/integration/KHALA.md#upgrade-sequence)
+
+**Provider review** · [V0 routes and V1 ownership](implementation/launch/PROVIDERS.md) · [Claude App Server](implementation/launch/AIUR-CLAUDE.md) · [Google Neon follow-up](https://github.com/aiur-team/aiur/issues/9354)
 
 **16 December continuation** · [Research coverage](TRACEABILITY.md) · [Implementation audit](audit/README.md) · [Architecture and experiments](DECISIONS.md) · [Build priorities](ROADMAP.md) · [Factory comparison and offline kit](BENCHMARK.md)
 

@@ -15,6 +15,10 @@ All three use [one revision rule](../../studies/skills.md#rule-revision). A clea
 
 A direct factory idea starts at [improve](#aiur-improve). A follow-up on a past fix starts at [the checkpoint](#aiur-meta-improve). Both can end without a proposal. Use [Optimize](#aiur-config-optimize) only to compare a concrete change. For a supported choice, [brief](#aiur-request-brief) drafts the Request. Only an authorized responder supplies a Command.
 
+When [planning a proof](#aiur-build-order-proof) or [challenging an acceptance test](#aiur-component-test-scenarios), start with the [counterexample rule](../../studies/skills.md#rule-counterexample). If a high-impact invariant still needs stronger evidence, follow the [project verification procedure](VERIFICATION.md#one-procedure-for-any-repository). A direct test can settle ordinary changes.
+
+For a [bounded repair or dependent steps](LOOPS.md#where-the-guidance-belongs), start with the failing example. Follow [split](#aiur-build-order-split) only for independent outputs. A wait that crosses a restart can lead to [workflow](#aiur-workflow). Recover a missing attempt before considering a retry. If the result is already known and independently verified, stop.
+
 ## Author once
 
 - Put the selection cue first. Keep a family entry to task labels and links. Each action owns its distinct judgment, result and stop condition. Extract repeated wording once into an [owned rule](../../studies/skills.md#shared-references-and-their-owners). A new caller links to it by ID. Keep project vocabulary and examples local.
@@ -80,7 +84,7 @@ Edit [conditional links](skill-links.json), [planned names](../../plan.json) or 
 | `/aiur-pr-review` | [policy](#aiur-pr-review-policy) · [main](#aiur-pr-review-main) · [evidence](#aiur-pr-review-evidence) · [queue](#aiur-pr-review-queue) · [ci](#aiur-pr-review-ci) · [fidelity](#aiur-pr-review-fidelity) · [deep](#aiur-pr-review-deep) |
 | `/aiur-project-runtime` | [Identify the selected project and running instance](#aiur-project-runtime) |
 | `/aiur-release` | [Verify the build and provenance of a release artifact](#aiur-release) |
-| `/aiur-request` | [Inspect a Request or its authorized Command](#aiur-request) · [brief](#aiur-request-brief) |
+| `/aiur-request` | [Decide whether to skip a Request, ship provisionally or wait for a Command](#aiur-request) · [brief](#aiur-request-brief) |
 | `/aiur-research-spike` | [Investigate a scoped uncertainty](#aiur-research-spike) · [decisions](#aiur-research-spike-decisions) · [reconcile](#aiur-research-spike-reconcile) |
 | `/aiur-run` | [capacity](#aiur-run-capacity) · [tui](#aiur-run-tui) · [session](#aiur-run-session) |
 | `/aiur-sdk` | [Use a typed client for a selected operation](#aiur-sdk) |
@@ -138,11 +142,11 @@ Order work by required results and editing conflicts · [BO-40](../components/BO
 
 ### /aiur-build-order proof
 
-Prove the risky part first · [BO-40](../../studies/skills.md#prove-the-risky-part-first) · [counterexample](../../studies/skills.md#rule-counterexample)
+Prove the risky part first · [BO-40](../../studies/skills.md#prove-the-risky-part-first) · [counterexample](../../studies/skills.md#rule-counterexample)<br>The proposed check might accept the wrong behavior → [/aiur-component-test scenarios](#aiur-component-test-scenarios)
 
 ### /aiur-build-order split
 
-Prepare parallel work · [BO-40](../../studies/skills.md#prepare-parallel-work) · [reuse](../../studies/skills.md#rule-reuse)<br>A role needs specific guidance → [/aiur-skill-sync](#aiur-skill-sync)
+Prepare parallel work · [BO-40](../../studies/skills.md#prepare-parallel-work) · [reuse](../../studies/skills.md#rule-reuse)<br>A branch must survive a wait or restart → [/aiur-workflow](#aiur-workflow)<br>A role needs specific guidance → [/aiur-skill-sync](#aiur-skill-sync)
 
 ### /aiur-build-queue
 
@@ -350,7 +354,7 @@ Verify the build and provenance of a release artifact · [BO-43](../components/B
 
 ### /aiur-request
 
-Inspect a Request or its authorized Command · [BO-15](../components/BO-15.md#design)<br>An agent needs help drafting the question → [/aiur-request brief](#aiur-request-brief)
+Decide whether to skip a Request, ship provisionally or wait for a Command · [BO-15](../components/BO-15.md#design)<br>An agent needs to weigh the choice or draft the question → [/aiur-request brief](#aiur-request-brief)<br>A later Command changes delivered work → [/aiur-work-intake](#aiur-work-intake)<br>The active project preference is unclear → [/aiur-config explain](#aiur-config-explain)<br>The user keeps accepting defaults or correcting similar decisions in this project → [/aiur-analytics](#aiur-analytics)
 
 ### /aiur-request brief
 
@@ -474,7 +478,7 @@ Explain ticket state, simultaneous holds and eligibility · [BO-09](../component
 
 ### /aiur-workflow
 
-Explain the next workflow step or recover a wait · [BO-19](../components/BO-19.md#design)<br>A past intervention needs a follow-up check → [/aiur-meta-improve](#aiur-meta-improve)<br>A lesson needs a durable home → [/aiur-workflow distill](#aiur-workflow-distill)
+Explain the next workflow step or recover a wait · [BO-19](../components/BO-19.md#design)<br>The previous session outcome is missing → [/aiur-agent-run run](#aiur-agent-run-run)<br>A completion claim needs independent evidence → [/aiur-component-test verify](#aiur-component-test-verify)<br>A past intervention needs a follow-up check → [/aiur-meta-improve](#aiur-meta-improve)<br>A lesson needs a durable home → [/aiur-workflow distill](#aiur-workflow-distill)
 
 ### /aiur-workflow distill
 

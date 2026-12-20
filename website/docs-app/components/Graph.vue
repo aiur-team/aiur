@@ -55,7 +55,7 @@ onMounted(() => {
       </button>
     </section>
     <h2>Original integration waves</h2>
-    <p>Independent branches can run in parallel. The last wave tests the combined system. Start consumer tests with the first operation.</p>
+    <p>Waves describe integration tests. Focus on one primary component and supply only missing operations through their own packages.</p>
     <section v-for="wave in waves" :key="wave">
       <h3>Wave {{ wave }}</h3>
       <button v-for="r in rows.filter(r => r.wave === wave)" :key="r.id" :aria-pressed="focus === r.id"

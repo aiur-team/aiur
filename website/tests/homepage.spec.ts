@@ -116,6 +116,8 @@ test('docs, factory and theme remain available if the preview directory fails', 
   await page.goto('/')
   await expect(page.locator('#directoryStatus')).toContainText('unavailable')
   await expect(page.locator('#nav a[href="/docs/"]')).toBeVisible()
+  const workflow = page.getByRole('region', { name: 'One prompt, a loop or a graph?' })
+  await expect(workflow.getByRole('link', { name: 'Explore formal verification' })).toHaveAttribute('href', '/docs/v1/verification')
   await expect(page.locator('#factory svg').first()).toBeVisible()
   await page.locator('#themeToggle').click()
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light')

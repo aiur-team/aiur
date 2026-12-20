@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import {readFileSync, existsSync} from 'node:fs'
-import {join} from 'node:path'
+import {extname, join} from 'node:path'
 
 export const root = join(import.meta.dirname,'..')
 export const read = (file:string) => JSON.parse(readFileSync(join(root,file),'utf8'))
@@ -25,6 +25,7 @@ const ids = (s:any) => s.slices.map((_,i)=>'V1-'+s.id.slice(3)+'-'+'ABCD'[i])
 const paths = new Set<string>()
 const capabilities = new Set<string>()
 export const visual = [15,36,47,48,49,51,52,56,58,59,60,70,71,76]
+export const visualGate = 'Ship safe defaults. Require a revision-bound design Command only for reserved or unsafe choices.'
 const gate = 'Parked for research. Requires V1 activation and a named caller.'
 const tickets = sources.flatMap((s,n)=>{
   assert.equal(s.id,'BO-'+String(n+1).padStart(2,'0'))
@@ -55,7 +56,7 @@ const tickets = sources.flatMap((s,n)=>{
     const needs = !i ? [] : last && i>1 ? local.slice(1,i) : [local[0]]
     if(last) for(const dep of t.depends_on) needs.push(ids(byId(sources,dep)).at(-1))
     const gates=[gate]
-    if(visual.includes(n+1)) gates.push('Visual changes need a revision-bound design Command.')
+    if(visual.includes(n+1)) gates.push(visualGate)
     if([68,69,70,71,76,77].includes(n+1) && last) gates.push('Live proof needs authorized equipment and targets.')
     if(s.id==='BO-77' && last) gates.push('Full coverage only. A reduced release declares its own required cases.')
     const feature=slug(plan.features.find(f=>f.key===t.feature).title)
@@ -118,4 +119,13 @@ export function schedule(limit:number){
     assert(Number.isFinite(now))
   }
   return Math.max(...slots)
+}
+
+export function allowedPaths(t: {owner_paths:string[]}) {
+  const [owner]=t.owner_paths
+  const suffix=extname(owner)
+  const allowed=new Set([owner])
+  if (/^\.(?:[mc]?ts|tsx|rs|js|mjs)$/.test(suffix) && !/\.(test|spec)\./.test(owner))
+    allowed.add(owner.slice(0,-suffix.length)+'.test'+suffix)
+  return allowed
 }

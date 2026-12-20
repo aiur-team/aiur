@@ -4,9 +4,11 @@
 
 Start with the assigned issue. Use one test in its own scope and fake the missing peers. This review changes the acceptance criteria for coordinated work. It adds no services, tickets, dispatch gates, build prerequisites or runtime code. Native behavior that passes still wins.
 
+[Khala and Aiur](KHALA.md) · [Recorded listener and mapper comparison](khala-results.json) · [Reproduce](KHALA.md#reproduce-the-review)
+
 ## Decisions that change the first build
 
-1. [Direct delegation](../decisions.md#the-smallest-useful-run) remains independent of the tracker. In parallel start [V1-01-A](reviews/01-13.md#v1-01-a), [V1-03-A](reviews/01-13.md#v1-03-a), [V1-07-A](reviews/01-13.md#v1-07-a), [V1-09-A](reviews/01-13.md#v1-09-a) with one shared test story. Distinguish ticket incarnation, current holder generation, separately authorized child attempts, durable starts and actual liveness. A reservation alone proves no start.
+1. [Direct delegation](../decisions.md#the-smallest-useful-run) remains independent of the tracker. Follow the [current pilot order](../launch/PILOT.md). Before coordinated use, check [V1-01-A](reviews/01-13.md#v1-01-a), [V1-03-A](reviews/01-13.md#v1-03-a), [V1-07-A](reviews/01-13.md#v1-07-a), [V1-09-A](reviews/01-13.md#v1-09-a) with one shared test story. Distinguish ticket incarnation, current holder generation, separately authorized child attempts, durable starts and actual liveness. A reservation alone proves no start.
 2. [Coordination](COORDINATION.md) keeps Open, Active and Done. Give Paused and Blocked separate visible filters and independent, simultaneous causes. [V1-09-B](reviews/01-13.md#v1-09-b) reconciles explicit controls. [V1-07-B](reviews/01-13.md#v1-07-b) refuses unsafe tracker edits. Unknown authority prevents new affected work. Reproduce the [offline counterexamples](REPLAY.md) before attempting the first coordinated run.
 3. [Viewer cost](BUDGET.md) has two independent tests. Navigation causes no upstream work, even indirectly. Background work stays within a shared quota through restart and failover. [V1-02-C](reviews/01-13.md#v1-02-c) covers budgets, [V1-17-B](reviews/14-26.md#v1-17-b) covers freshness and takeover, [V1-77-C](reviews/66-78.md#v1-77-c) compares live-poller simulations. [Synthetic controls](METER.md) test the measurement method only.
 4. [Interface map](INTERFACES.md) covers all 113 capabilities. [V1-04-A](reviews/01-13.md#v1-04-a) declares opt-in bindings. [V1-45-A](reviews/40-52.md#v1-45-a) checks composition. Cross-check the [96 archived uses and ten stories](USES.md). An entry in this map is never a requirement to ship an unused wrapper.
@@ -22,11 +24,21 @@ Start with the assigned issue. Use one test in its own scope and fake the missin
 
 10. [Revisit a decision](learning/README.md) when its evidence changes. The [second pass](learning/AUDIT.md) identifies which future regressions need a new example. Keep checks at the owning component.
 
+11. [Ask without waiting](REQUEST.md) when a safe provisional result can ship. Only the affected decision can hold work. Reuse one correction after merge and tune preferences within a single project area.
+
+12. [Let the project guide judgment](STEERING.md). The [component review](steering/README.md) shows which operations can use advice and which remain fixed. Compare [two embedding hosts](EMBEDDED.md) before adding shared abstractions.
+
+13. [Retire old workspaces](RETENTION.md). Compare the [V0 report and sweep](RETENTION.md#report-versus-actual-selection) before building the [V1 settings](RETENTION.md#proposed-settings) and recovery tests.
+
+14. [Keep agents working while builds queue](HOST-CAPACITY.md). Check the [original requests and V0 broker](GATEWAYS.md). [Choose which build to slow](IMPACT.md) and test whether a light operation still fits. Check the real execution environment before advertising limits.
+
+15. [Choose a check](ASSURANCE.md) against an independent requirement and use a [bounded repair](LOOPS.md) only where feedback helps. [Replay the tool dependencies](../../../2026-12-17-reuse-options/probes/GRAPHS.md) before adopting a second loop or a new recovery store.
+
 ## Follow-up on decisions that can change
 
 The [follow-up](learning/AUDIT.md) adds one example each to 20 parked issues. Of these, 16 already had a supplement and 4 received their first. Across both passes **226** of 285 issues have additional acceptance criteria. No prerequisites changed.
 
-The [future feature examples](learning/FEATURES.md#four-acceptance-examples) cover 4 existing issues. They test legitimate alternatives alongside real violations. Across all passes **227** issues have supplements. The original launch scope stays fixed.
+The [future feature examples](learning/FEATURES.md#four-acceptance-examples) cover 4 existing issues. They test legitimate alternatives alongside real violations. Across all passes **240** issues have supplements. The original launch scope stays fixed.
 
 ## Original peer review
 

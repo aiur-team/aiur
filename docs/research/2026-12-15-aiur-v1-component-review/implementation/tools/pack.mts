@@ -3,6 +3,11 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 
 import { join } from 'node:path'
 import { execFileSync } from 'node:child_process'
 import { graph, root, read, sources, byId, history, inventory, plan, schedule } from './graph.mts'
+import {groups,loadOptions,describeLanguage} from '../../../2026-12-17-reuse-options/reuse.mts'
+import {note as verificationNote, workflowNote} from '../integration/methods.mts'
+import {capacityChecks,impactNotes} from '../launch/examples.mts'
+import {providerNotes,khalaSections} from '../launch/provider-owners.mts'
+const options=loadOptions(join(root,'../../../..'))
 const write=process.argv.includes('--write')
 const upstream=process.env.V1_SNAPSHOTS
 const pins=read('../studies/shell/pins.json')
@@ -45,13 +50,14 @@ const rows:string[]=[]
 let maxWords=0
 for(const s of sources){
   const id=s.id, a=byId(history,id), t=byId(plan.tickets,id), inv=byId(inventory,id)
+  const {language}=byId(options,id)
   const group=order.filter(r=>r.component===id)
   const upstreams=t.depends_on.map(dep=>byId(sources,dep))
   const existing=oldOwners[id]?.join(', ')
   const context=existing ? `Check [prior work](../OVERLAP.md) (${existing}) first. Reuse any passing behavior. Limit this ticket to the V1 example.` :
     'Try the existing path first. If it passes, record proof and stop.'
   const heading=`${id} · ${t.title}`
-  rows.push(`| [${heading}](components/${id}.md) | ${s.level} · ${s.mode} | ${a.current} / ${a.ready} | ${group.map(r=>r.tracker?issue(r.tracker):link(r.id,'tickets/')).join(' ')} |`)
+  rows.push(`| [${heading}](components/${id}.md) | ${s.level} · ${describeLanguage(language)} | ${a.current} / ${a.ready} | ${group.map(r=>r.tracker?issue(r.tracker):link(r.id,'tickets/')).join(' ')} |`)
   const units=group.map((r,i)=>{
     const [title,file,symbol,design,example]=s.slices[i]
     const deps=r.depends_on.length>8?'[Full coverage list](../components/BO-77.md#v1-77-d)':r.depends_on.map(id=>link(id)).join(', ') || 'None'
@@ -100,15 +106,17 @@ Refresh owner and callers on pickup. Use a fixture for unavailable peers. Stop o
     maxWords=Math.max(maxWords,words)
     assert(words<=350 && ticket.length<=3000 && !ticket.includes('undefined'),r.id)
     save('tickets/'+r.id+'.md',ticket)
+    const verification=verificationNote(r.id)
+    const workflow=workflowNote(r.id)
     return `### ${r.id}
 
 **[${title}](../tickets/${r.id}.md)** · ${r.kind} · ${code(r.owner_paths[0])} → ${code(symbol)}
 
 ${design}
 
-**Check** ${test}
+**Check** ${test}${capacityChecks[r.id]?'\n\n[Capacity check](../integration/HOST-CAPACITY.md#ticket-checks) · '+capacityChecks[r.id]:''}
 
-${r.depends_on.length?'Needs '+r.depends_on.map(k=>link(k,'../tickets/')).join(' · '):'Independent first example.'}`
+${verification?'**[Verification choice](../integration/ASSURANCE.md)** · '+verification+'\n\n':''}${workflow?'**[Loops and graphs](../integration/LOOPS.md)** · '+workflow+'\n\n':''}${r.depends_on.length?'Needs '+r.depends_on.map(k=>link(k,'../tickets/')).join(' · '):'Independent first example.'}`
   })
   const ownership=upstreams.length ? upstreams.map(dep=>`- ${link(dep.id)} · ${code(dep.contract)}`).join('\n') : 'No prerequisite component. Keep the first example local.'
   const integrations=id==='BO-77' ? 'The final report collects consumer proofs from '+upstreams.map(u=>link(u.id)).join(', ')+'. Narrow pilots take only their declared cases.' : ownership
@@ -116,7 +124,7 @@ ${r.depends_on.length?'Needs '+r.depends_on.map(k=>link(k,'../tickets/')).join('
 
 [All components](../README.md) · [Original brief](../../${inv.proposal}) · [Earlier research](../../${inv.study}) · [Scope rule](../LEAN.md)
 
-**Proposed V1 design.** Read one linked ticket to implement a change. The rest is background. No requirement to ship a separate package.
+**Proposed V1 design.** Read one linked ticket. Ship through the [Aiur package wrapper](../requirements.md#component-packages) for ${code(t.component)}. Both [implementation options](../../../2026-12-17-reuse-options/guide/${groups[Math.floor((Number(id.slice(3))-1)/13)]}.md#${id.toLowerCase()}) await operator review.
 
 ## Outcome
 
@@ -126,13 +134,17 @@ ${t.outcome} ${t.example}
 
 ## Design
 
-**${s.level}/5 · ${levels[s.level]} · ${s.mode}.** ${s.language}.
+**${s.level}/5 · ${levels[s.level]} · ${describeLanguage(language)}.** ${language.why}
 
-${s.choice}
+**Dependency impact.** ${language.deps}${language.test?'\n\n**Shell check.** '+language.test+' [Measured limits and scope](../../studies/shell/selection.md).':''}
 
-**Boundary.** ${s.owner}
+**Original filing.** ${s.language}. ${language.bash==='Primary'||language.bash==='Operation'?'The Bash proposal needs reviewed scope for executable files before implementation.':''}
 
-## Existing work
+${s.choice}${id==='BO-15'?' See [when to ask, what waits and how to tune preferences](../integration/REQUEST.md).':''}
+
+**Boundary.** ${language.boundary ?? s.owner}${id==='BO-26'?'\n\n[Workspace retention](../integration/RETENTION.md) · [Settings](../integration/RETENTION.md#proposed-settings) · [Tests for #9158 and #9159](../integration/RETENTION.md#build-order-and-disproof). Use one plan for closing and missed work.':''}
+
+${providerNotes[id] ? '**Provider boundary** · '+providerNotes[id]+' [Routes and evidence](../launch/PROVIDERS.md) · [Claude App Server](../launch/AIUR-CLAUDE.md)\n\n' : ''}${khalaSections[id] ? '[Khala consumer check](../integration/KHALA.md#'+khalaSections[id]+') · [Upgrade sequence](../integration/KHALA.md#upgrade-sequence)\n\n' : ''}## Existing work
 
 | Integrated implementation | Standalone readiness | Earlier recommendation | Remaining / full | Confidence |
 | --- | --- | --- | --- | --- |
@@ -166,7 +178,7 @@ Proposed operation sketch. Keep only the fields needed by the selected case. Tre
 ${s.contract}
 \`\`\`
 
-**Inputs for the complete consumer proof** · The dependency links describe evidence required for this plan. They do not require installing every peer. Earlier units use reviewed fixtures.
+${impactNotes[id]?'**[Ticket impact proposal](../integration/IMPACT.md#one-stateless-calculation)** · '+impactNotes[id]+'\n\n':''}**Inputs for the complete consumer proof** · The dependency links describe evidence required for this plan. They do not require installing every peer. Earlier units use reviewed fixtures.
 
 ${integrations}
 
@@ -247,13 +259,17 @@ save('README.md',`# Aiur V1 implementation research
 
 ## Directory
 
-${order.length} bounded outcomes · ${mapped} issue mappings · 78 proposals · 113 capabilities · ${references} prior-art references. **Classification describes the preferred first path.** Reuse and mixed designs may retain existing Rust. A native tool or skill can finish with documented proof alone.
+[Khala and Aiur](integration/KHALA.md) · [Provider routes](launch/PROVIDERS.md) · [Standalone Claude App Server](launch/AIUR-CLAUDE.md) · [Neon via OpenRouter #9354](https://github.com/aiur-team/aiur/issues/9354). The companion package and parked follow-up leave the original filing counts unchanged.
 
-${counts('mode')}
+[Language choices and dependency comparisons](../../2026-12-17-reuse-options/REPORT.md) · [Bash experiment](../studies/shell/selection.md)
+
+${order.length} bounded outcomes · ${mapped} issue mappings · 78 proposals · 113 capabilities · ${references} prior-art references. **Classification describes the preferred first path.** Reuse and mixed designs may retain existing Rust. A native or skill trial can end with evidence alone. Delivery requires the [Aiur package wrapper](requirements.md#component-packages) for each component.
+
+Original filing · ${counts('mode')}
 
 Determinism runs from 1 (skill only) through 2 (skill-led), 3 (shared), 4 (code-led) to 5 (code). A code-owned invariant can be enforced by a native operation. The number does not prescribe a package, complexity or amount of code.
 
-| Component and evidence | Level and approach | Existing / standalone | Tickets |
+| Component and evidence | Level and proposed implementation | Existing / standalone | Tickets |
 | --- | --- | --- | --- |
 ${rows.join('\n')}
 

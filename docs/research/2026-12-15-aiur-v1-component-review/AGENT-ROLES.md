@@ -4,6 +4,8 @@
 
 **Research proposal · 15 December 2026**. Ship a small role resolver with Agent Runner, plus an optional set of editable engineering profiles. Users can inspect a profile with a direct task and no ticket. Projects supply their own roles, skills and tool bindings. The nine profiles below are examples for review. No third-party skill has been bundled or approved.
 
+[Provider routes and proof](implementation/launch/PROVIDERS.md) · Claude and Codex examples illustrate individual paths. For any harness, verify the required role on the receiving session. A successful Khala join, login or model lookup alone carries no role evidence.
+
 ## One assignment from planning through verification
 
 Suppose a team requests a searchable activity feed. Build Order breaks it into useful deliverables. A design step proposes the screen. Once the data contract is agreed, UI and API work can proceed in parallel against a shared fixture. QA exercises the combined result. The same worker can do several steps.

@@ -146,7 +146,7 @@ Arrows run from input to consumer. All 125 cross-component prerequisites in the 
 
 ## Capability decisions
 
-Of 113 capabilities, 33 have a proposed CLI entry, covering 39 operations including secondary actions. The others use a narrower route. Only the four examples above have recovered operation bindings. All entries remain proposals.
+Of 113 capabilities, 33 have a proposed CLI entry, covering 41 operations including secondary actions. The others use a narrower route. Only the four examples above have recovered operation bindings. All entries remain proposals.
 
 The owner links to the design and the packet to the nearest implementation example. The listed skills provide discovery only. The MCP column records the original owner classification. Even within a pilot owner only the named read above qualifies.
 
@@ -209,7 +209,7 @@ The owner links to the design and the packet to the nearest implementation examp
 | `provider-selection` [BO-24](../components/BO-24.md) | operation · `provider.choose` · preview · `aiur provider choose` | `/aiur-usage choose` | later | [V1-24-A](../tickets/V1-24-A.md) Rank eligible accounts without reserving spend or overriding a pin. |
 | `provider-health` [BO-24](../components/BO-24.md) | export · `classifyRoute` · preview | `/aiur-usage choose` | later | [V1-24-B](../tickets/V1-24-B.md) Share dated health exclusions with the selector. No hidden probe or second routing service. |
 | `spend-limits` [BO-25](../components/BO-25.md) | operation · `spend.quote` · preview · `aiur spend quote` | `/aiur-usage budget` | later | [V1-25-A](../tickets/V1-25-A.md) Quote against overlapping ceilings. Only the owner's atomic reservation can commit funds. |
-| `workspace-manager` [BO-26](../components/BO-26.md) | operation · `workspace.prepare` · change · `aiur workspace prepare` | `/aiur-agent-run workspace` | bound | [V1-26-A](../tickets/V1-26-A.md) Prepare an exact revision and distinguish borrowed from managed paths. Cleanup requires its own ownership proof. |
+| `workspace-manager` [BO-26](../components/BO-26.md) | operation · `workspace.prepare` · change · `aiur workspace prepare` / `workspace.report` · preview · `aiur workspace retention report` / `workspace.cleanup` · change · `aiur workspace retention apply` | `/aiur-agent-run workspace` | bound | [V1-26-A](../tickets/V1-26-A.md) [V1-26-C](../tickets/V1-26-C.md) Report moves, purges and holds with one shared plan. Recheck ownership before each effect. |
 | `workspace-prewarming` [BO-27](../components/BO-27.md) | export · `prepareSeed` · execute | `/aiur-agent-run prewarm` | owner | [V1-27-A](../tickets/V1-27-A.md) Use only from an authorized preparation recipe. Fall back to a cold start on invalid inputs. |
 | `host-capacity` [BO-28](../components/BO-28.md) | export · `admit` · change | `/aiur-run capacity` | later | [V1-28-A](../tickets/V1-28-A.md) Only the host can grant and release capacity from a fresh same-boot sample. Scheduling previews cannot reserve slots. |
 | `build-queue` [BO-29](../components/BO-29.md) | operation · `queue.preview` · preview · `aiur queue preview` | `/aiur-build-queue` | later | [V1-29-A](../tickets/V1-29-A.md) Preview order, allocation and holds against a known revision with no commit. |

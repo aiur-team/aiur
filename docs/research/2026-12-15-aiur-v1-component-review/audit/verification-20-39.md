@@ -2,6 +2,10 @@
 
 [Audit rows](20-39.json) cover the [PR revision](https://github.com/aiur-team/aiur/commit/9fa063c5cc48dc1dc0333765b6e70c56e5f7e7fd) as inspected on 2026-12-16. Run commands from the repository root in Bash. The fixtures use temporary paths and require no paid providers, ticket changes or remote gateways.
 
+## Gateway follow-up
+
+The [gateway replay](../implementation/integration/GATEWAYS.md#offline-replays) corrects the original BO-30 interpretation. V0 stores a weight (BO-29) and passes weighted allocator tests. The broker still calls strict priority. The same check exposes a tighter parent limit (BO-28). Registration and shared placement have different prerequisites (BO-38). The source revision and status totals are unchanged.
+
 ## Which version exposes each operation?
 
 The [source launcher](../../../../packaging/npm/aiur-cli/libexec/aiur-engine.sh) is ahead of the published package inspected. Its [manifest](../../../../packaging/npm/aiur-cli/package.json) says 0.0.9. Use [scripts/aiurdev](../../../../scripts/aiurdev) with the matching development release to target that source. A command found here may be missing from a previously installed CLI.
