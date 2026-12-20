@@ -1,11 +1,10 @@
 import {glyph,strokes} from './glyphs.js';
 import {factory} from './factory.js';
 import {directory} from './directory.js';
-import {compare} from './compare.js';
+import {currentId} from './trials.js';
 import {atlas} from './atlas.js';
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
 const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
-import {balance} from './balance.js';
 const reduce=matchMedia('(prefers-reduced-motion: reduce)');
 let quiet=reduce.matches;
 try{quiet=quiet||localStorage.getItem('aiur-quiet')==='yes'}catch{}
@@ -35,7 +34,16 @@ function legacyFactoryLink(){
  window.scrollTo({top:0,behavior:'instant'});
 }
 export function initializeHome(){
- compare($('#compare'),esc);
+ // Keep links from earlier versions useful after moving the long guides into Docs.
+ const legacy=new URL(location.href);
+ const target=legacy.searchParams.has('workflow')?'group-workflow':currentId(legacy.searchParams.get('try'));
+ if(target&&['','#example','#spectrum','#workflows'].includes(legacy.hash)){
+  legacy.searchParams.delete('try');legacy.searchParams.delete('workflow');
+  legacy.hash='component/'+target;
+  history.replaceState(null,'',legacy);
+ }else if(legacy.hash==='#compare')location.replace('/docs/v1/benchmark#compare-documented-behavior');
+ else if(['#workflows','#parallel-work'].includes(legacy.hash))location.replace('/docs/v1/verification'+(legacy.hash==='#parallel-work'?'#when-parallel-work-meets':''));
+ else if(['#spectrum','#example'].includes(legacy.hash))history.replaceState(null,'','#components');
  $$('[data-glyph]').forEach(e=>e.innerHTML=glyph(e.dataset.glyph,22));
  motion();
  $('#motion').onclick=()=>{quiet=!quiet;motion();try{localStorage.setItem('aiur-quiet',quiet?'yes':'no')}catch{}};
@@ -76,16 +84,13 @@ export function displayDirectory(data){
  }
  $('#ask').textContent=data.prompt;
  $('#copyPrompt').onclick=e=>copy(e.currentTarget,$('#ask').textContent);
- const trial=balance({data,glyph,esc,copy});
- const {open,find}=directory({data,esc,menu,copy,glyph,trial});
- atlas({data,glyph,esc,open,find,search:$('#libraryQuery')});
+ const panel=directory({data,esc,menu,glyph});
+ const select=atlas({data,glyph,esc,...panel,search:$('#libraryQuery')});
+ panel.connect(select);
  settleAnchor();
 }
 function settleAnchor(){
  // A direct link can arrive before fonts and the generated sections above it have a height.
- // Keep shared trial links from earlier previews pointed at the selected demo.
- const query=new URLSearchParams(location.search);
- if(location.hash==='#workflows'&&(query.has('try')||query.has('workflow')))history.replaceState(history.state,'','#example');
  const destination=location.hash;
  const anchor=document.getElementById(destination.slice(1));
  if(anchor){

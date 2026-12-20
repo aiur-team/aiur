@@ -1,27 +1,38 @@
 import assert from 'node:assert/strict';
-import {armPose,at,branch,bus,chamber,distance,job,loop,offset,order,orders,period,pitch,
-  playback,quarter,rail,routes,slots,spurs,stations,starts,switchState,variant} from '../src/home/yard-motion.js';
-import {eastDock} from '../src/home/railway.js';
+import {armPose,at,branch,bus,chamber,decks,distance,job,loop,offset,order,orders,period,pitch,
+  playback,quarter,rail,routes,slots,diverters,stations,starts,switchState,variant,beltSpeed} from '../src/home/yard-motion.js';
+import {eastDock,trackEdge,center} from '../src/home/railway.js';
 import {heights,inputs,paint,projects} from '../src/home/projects.js';
 import {modelColors,modelMark} from '../src/home/model-marks.js';
 import {appArt,models} from '../src/home/app-art.js';
-import {craneArt,productArt,yardDefs} from '../src/home/yard-art.js';
+import {craneArt,floorArt,productArt,trainArt,yardDefs} from '../src/home/yard-art.js';
 
 function aligned(p,[x,y,z=0],label,tolerance=1e-7){
   const error=Math.hypot(p.x-x,p.y-y,p.z-z);
   assert(error<tolerance,`${label} missed by ${error}`);
 }
 
+// The top bends are mirrored quarter turns. The tails travel east along the floor.
+for (let s=-quarter+1;s<=180;s+=1) {
+  const [x,y,a]=rail(s), [u,v,b]=rail(2*quarter-s);
+  assert(Math.hypot(x+u-2*center,y-v,a+b)<1e-7);
+  if(s< -310)assert(Math.abs(a)<1e-8 && x<0 && u>eastDock);
+  if(s>= -140)assert.deepEqual([x,a,u,b],[30,90,eastDock,-90]);
+  const [nx,ny]=rail(s+.01);
+  assert(Math.abs(Math.hypot(nx-x,ny-y)-.01)<1e-7);
+  assert(Math.abs(Math.atan2(ny-y,nx-x)*180/Math.PI-a)<.01);
+}
+
 // Every car must clear the crop before any axle reappears at the other end.
 for(const reset of [-quarter,3*quarter]){
   for(let delta=-143;delta<=44;delta+=.5) for(const axle of [143,44,-44]){
-    const [x,y]=rail(reset+delta+axle),[u,v]=at(x,y);
-    assert(u< -128-80 || u>eastDock+158+80 || v< -128-80 || v>852+80,
+    const [x]=rail(reset+delta+axle);
+    assert(x<trackEdge-80 || x>2*center-trackEdge+80,
       `Train visible at reset ${reset}, axle ${axle}, offset ${delta}`);
   }
 }
 
-assert(playback>=2);
+assert(playback>1 && playback<2);
 assert.equal(slots,10);
 assert.equal(loop,slots*period);
 assert.equal(new Set(paint).size,slots);
@@ -43,6 +54,20 @@ for(const arm of routes.flat()){
 }
 
 assert.equal(shown.size,marks.length);
+assert(craneArt(routes[1][0]).includes('data-provider="claude"'));
+for(const [l,deck] of decks.entries()){
+  const inset=([x,y],rx,ry)=>Math.min(x-deck.x-rx,deck.x+deck.width-x-rx,
+    y-deck.y-ry,deck.y+deck.height-y-ry);
+  for(const {base} of routes[l])assert(inset(base,34,34)>=7,'crane foot exceeds its platform');
+  assert(inset(deck.projector,38,32)>=16,'gateway must be inset from the platform edge');
+  const [x,y]=deck.projector;
+  for(let s=-quarter;s<3*quarter;s+=2){
+    const [u,v]=rail(s);
+    assert(Math.hypot(Math.max(Math.abs(x-u)-38,0),Math.max(Math.abs(y-v)-32,0))>75,
+      'allow at least 40 units between the gate projector and track edge');
+  }
+}
+assert.equal(trainArt().match(/data-axle=/g)?.length,12,'three axles per train');
 const built=models(),defs=yardDefs();
 assert.deepEqual(inputs,['Text message','Voice note','Image attachment']);
 assert.equal(orders.length,slots);
@@ -71,12 +96,25 @@ for(const {id,parts,pairs} of projects){
 }
 
 // The timetable wraps at ten pairs of requests, independently of the four trains.
-for(const device of [...routes.flat(),...stations.flat(2),...spurs]){
+assert.equal(routes.flat().length,10);
+// The elbow solver needs clearance from the pivot, including when the arm
+// is empty and swings back into position for a different ticket.
+for(const a of routes.flat())for(let frame=0;frame<loop*60;frame++){
+  const pose=armPose(a,frame/60),r=Math.hypot(pose.x-a.base[0],pose.y-a.base[1]);
+  assert(r>25,'wrist crosses the elbow singularity');
+}
+assert.equal(diverters.length,2);
+const floor=floorArt();
+assert.equal(floor.match(/data-switch=/g)?.length,2);
+assert.equal(floor.match(/data-spur/g)?.length,4);
+for(const {entry,exit} of diverters)assert(floor.includes(entry)&&floor.includes(exit));
+for(const device of [...routes.flat(),...stations.flat(2),...diverters]){
   const moves=device.moves;
   assert(moves.length,'unused device');
   for(const [i,s] of moves.entries()){
     const next=moves[(i+1)%moves.length].epoch+(i+1===moves.length?loop:0);
     assert(s.epoch+s.end-s.start<next,'overlapping assignments');
+    if(s.type==='arm')assert(next-s.epoch-(s.end-s.start)>1.4,'no time to reposition');
   }
 }
 
@@ -99,6 +137,20 @@ for(const run of orders.flat()){
   assert.deepEqual(steps,segments.filter(s=>s.type==='machine'));
   assert.equal(steps.length,4);
 
+  // A crane cannot pick up cargo again just because a pair of stations ended.
+  // Changes of belt must exactly match transitions into and out of selected runs.
+  const bits=projects[id].pairs.flatMap(mask=>[!!(mask&1),!!(mask&2)]);
+  const transfers=segments.slice(1,-1).filter(s=>s.type==='arm'||s.type==='switch');
+  const changes=bits.flatMap((value,k)=>value!==!!bits[k-1]?[starts[0]+pitch*k]:[]);
+  assert.deepEqual(transfers.map(s=>s.to[0]),changes,label+' unnecessary transfer');
+  assert.equal(segments.filter(s=>s.type==='switch').length,+bits[0]);
+  assert.equal(segments.filter(s=>s.type==='return').length,+bits.at(-1));
+  assert.equal(transfers[0].type,bits[0]?'switch':'arm');
+  if(!bits[0])assert.equal(transfers[0].to[0],starts[0]+pitch);
+  assert.deepEqual(segments.at(-2).to,[1334,bus[l]]);
+  for(const s of transfers)assert.notEqual(s.from[1],s.to[1]);
+  for(const s of steps)assert(s.hold>0);
+  for(const s of segments.filter(s=>s.type==='belt'))assert(s.to[0]>s.from[0]);
   // Inbound wagons carry requests. Only outbound wagons carry completed models.
   for(const incoming of [true,false]){
     const axle=(l?44:-44)*(incoming?1:-1);
@@ -116,7 +168,7 @@ for(const run of orders.flat()){
     assert(s.end>s.start&&s.id===id&&s.stage===stage);
     const arm=s.type==='arm'?routes[l][s.device]:null;
     const station=s.type==='machine'?stations[l][s.i][s.k]:null;
-    const spur=s.type==='switch'?spurs[0]:s.type==='connector'?spurs[1]:null;
+    const spur=s.type==='switch'?diverters[l]:null;
     if(arm)assert(arm.moves.includes(s));
     if(spur){
       assert(spur.moves.includes(s));
@@ -133,7 +185,21 @@ for(const run of orders.flat()){
       aligned(load(s.mid),[station.x,branch[l]],label+' build');
       assert.deepEqual([load(s.mid-.001).stage,load(s.mid+.001).stage],[stage,stage+1]);
       const mid=chamber(clock(s.mid),station);
-      assert(mid.busy===1&&Math.abs(mid.progress-.5)<1e-6);
+      assert(mid.busy===1&&mid.fillOpacity===1&&Math.abs(mid.progress-.5)<1e-6);
+      const bar=t=>chamber(clock(t),station);
+      assert.equal(bar(s.start+.1).progress,0,label+' inherited another job’s progress');
+      assert.equal(bar(s.end-.01).progress,1,label+' missing completed bar');
+      let opacity=1;
+      for(let frame=1;frame<60;frame++){
+        const state=bar(s.end+frame/50);
+        assert.equal(state.progress,1,label+' bar drained during fade');
+        assert(state.fillOpacity>0&&state.fillOpacity<opacity&&opacity-state.fillOpacity<.03);
+        opacity=state.fillOpacity;
+      }
+      for(const t of [s.end+1.21,s.start-.36]){
+        assert.equal(bar(t).fillOpacity,0,label+' bar still visible between jobs');
+        assert.equal(bar(t).progress,0,label+' idle bar still full');
+      }
       for(const t of [s.start-.36,s.mid,s.end+.36]){
         const doors=chamber(clock(t),station);
         assert(doors.input===0&&doors.output===0,label+' doors failed to close');
@@ -158,16 +224,19 @@ for(const run of orders.flat()){
         continue;
       }
       assert(!p.rail&&p.claw===undefined&&p.z===0&&p.x>=x,label+' conveyor');
+      if(f&&!station){
+        const speed=Math.hypot(p.x-x,p.y-y)*240/(s.end-s.start);
+        assert(Math.abs(speed-beltSpeed)<.01,label+' inconsistent belt speed');
+      }
       if(spur){
         assert.equal(switchState(clock(t),spur),1);
-        if(s.type==='switch'){
-          assert(l===1&&p.y>=y);
-          assert.equal(armPose(routes[l][1],clock(t)).closed,0);
-        }else{
-          assert(l===0&&p.y<=branch[0]);
-          assert.equal(armPose(routes[l][2],clock(t)).closed,0);
-          assert.equal(armPose(routes[l][3],clock(t)).closed,0);
-        }
+        assert(l?p.y>=y:p.y<=y);
+        assert.equal(p.x<=starts[0],true);
+      }else if(s.type==='return'){
+        assert.equal(s.from[0],starts[0]+6*pitch);
+        assert.equal(s.from[1],branch[l]);
+        assert.equal(s.to[1],bus[l]);
+        assert(l?p.y<=y:p.y>=y);
       }else if(station){
         assert.equal(p.y,branch[l]);
         const doors=chamber(clock(t),station);
@@ -179,8 +248,8 @@ for(const run of orders.flat()){
         }
       }else{
         assert(s.type==='belt'&&p.y===bus[l]);
-        if(l===1&&!run.switched&&Math.abs(p.x-spurs[0].fn(0)[0])<7)
-          assert.equal(switchState(clock(t),spurs[0]),0,label+' unintended diversion');
+        if(!run.switched&&Math.abs(p.x-diverters[l].x)<7)
+          assert.equal(switchState(clock(t),diverters[l]),0,label+' unintended diversion');
       }
       x=p.x;y=p.y;
     }
@@ -221,4 +290,4 @@ for(const l of [0,1]){
   assert(floor>=65&&screen>=60,report);
   console.log(report);
 }
-console.log('Verified 20 four-step builds, 3 inbound request types per lane, 10 finished models per lane, 5 model marks on independent crane pivots, 12 stations, both switches and all handoffs.');
+console.log('Verified 20 four-step builds, 3 inbound request types per lane, 10 finished models per lane, 5 model marks on 10 crane pivots, 12 stations, two switches, two return belts and all handoffs.');

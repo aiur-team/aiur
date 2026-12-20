@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#11161f">
-<meta name="description" content="Coordinate coding agents from ticket to merge with Aiur. Explore the V1 proposal, find a component and compare four open-source software factories.">
-<title>Aiur · Open Source Machinery for Your Software Factory</title>
+<meta name="description" content="Aiur stands for AI Unit Runtime. Explore the open-source components that coordinate coding agents from a prompt to a verified change.">
+<title>Aiur · AI Unit Runtime</title>
 <link rel="canonical" href="https://aiur.team/">
 <link rel="icon" href="/aiur-style/assets/favicon.ico" sizes="any">
 <link rel="icon" type="image/png" sizes="32x32" href="/aiur-style/assets/favicon-32x32.png">
@@ -22,10 +22,7 @@
 <link rel="stylesheet" href="/src/home/small.css">
 <link rel="stylesheet" href="/src/home/directory.css">
 <link rel="stylesheet" href="/src/home/atlas.css">
-<link rel="stylesheet" href="/src/home/explore.css">
 <link rel="stylesheet" href="/src/home/yard.css">
-<link rel="stylesheet" href="/src/home/settings.css">
-<link rel="stylesheet" href="/src/home/compare.css">
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
@@ -34,8 +31,7 @@
  <div class="branding"><a class="brand" href="#top" aria-label="Aiur home"><img width="42" height="37" src="/aiur-style/assets/aiur-logo.png" alt="">Aiur</a>
  <span class="preview">V1 preview</span></div>
  <nav id="nav" aria-label="On this page">
-  <a href="#components">Components</a><a href="#spectrum">Try a component</a>
-  <a href="#compare">Compare</a><a href="/docs/">Docs</a>
+  <a href="#components">Components</a><a href="#discover">Ask your agent</a><a href="/docs/">Docs</a>
  </nav>
  <div class="controls">
  <a class="square" aria-label="GitHub repository" href="https://github.com/aiur-team/aiur" data-glyph="github-mark"></a>
@@ -47,111 +43,46 @@
 <main id="main">
  <div id="top"></div>
  <section class="hero" aria-labelledby="pitch">
-  <h1 id="pitch">Open Source Machinery <span>for Your Software Factory</span></h1>
+  <div class="yardLayout wrap">
+  <div class="yardTitle">
+   <h1 id="pitch">AI Unit <span>Runtime</span></h1>
+   <p>Open-source machinery for your software factory</p>
+  </div>
   <div class="yardStage">
-   <div id="factory" role="img" aria-label="A train delivers prompts as messages, voice notes and images. Cranes move each project through planning, building and verification before another train takes it away."></div>
+   <div id="factory" role="img" aria-label="A train delivers messages, voice notes and images. Two gateways open as computers come online. Each computer runs its own agents along one side of the assembly line to plan, build and verify changes."></div>
   </div>
   <div class="yardActions">
    <a href="#components">Explore components <span data-glyph="chevron-down"></span></a>
    <button class="square" id="motion" aria-pressed="false" aria-label="Pause motion"></button>
   </div>
+  </div>
  </section>
  <section id="components" class="directory" aria-labelledby="catalogTitle">
   <div class="wrap">
-   <h2 class="sr" id="catalogTitle">Find a component</h2>
    <p id="directoryStatus" class="aside" role="status" hidden></p>
    <div id="directoryBody">
     <div id="mapBody">
      <div id="mapStage"></div>
      <div class="mapBar">
-      <label class="field" id="openSearch"><span data-glyph="magnifying-glass"></span>
-       <input id="libraryQuery" type="search" aria-label="Search the library" placeholder="Search components, skills or tickets" autocapitalize="off" spellcheck="false" autocomplete="off">
+      <div class="mapHeading">
+       <h2 id="catalogTitle">Aiur components</h2>
+       <label class="field" id="openSearch"><span data-glyph="magnifying-glass"></span>
+       <input id="libraryQuery" type="search" aria-label="Search the library" placeholder="Search names, skills or tickets" autocapitalize="off" spellcheck="false" autocomplete="off">
        <kbd>/</kbd></label>
+      </div>
       <div id="mapLegend" role="group" aria-label="Show one category"></div>
       <span id="tally" class="sr" role="status"></span>
      </div>
      <div id="results" aria-label="Components by category"></div>
+     <a class="guideLink" href="/docs/"><span data-glyph="book-open"></span>Explore the component guide <span aria-hidden="true">→</span></a>
     </div>
    </div>
-   <div id="spectrum">
-   <div id="example" role="group" aria-label="Try a component">
-    <div class="inspectHeading">
-     <span id="tryIcon" aria-hidden="true"></span>
-     <div class="tryIdentity">
-      <div class="tryName">
-       <h3 id="tryName"></h3><span data-glyph="chevron-down"></span>
-       <select id="tryPick" aria-label="Choose a component"></select>
-      </div>
-      <p id="tryLevel"></p>
-     </div>
-     <div id="whichFlow" hidden>
-      <select id="tryRecipe" aria-label="Choose a workflow"></select><span data-glyph="chevron-down"></span>
-     </div>
-    </div>
-    <p id="workText" aria-live="polite" aria-atomic="true"></p>
-    <div id="workAction"></div>
-   </div>
-   </div>
-   <div class="abstraction"><h3>Choose your level of abstraction</h3><p>Use <button data-level="work-claims">Work Claims</button> to reserve a ticket, or let the <button data-level="group-workflow">Workflow Engine</button> coordinate the handoff from planning through review. Both use the same claim check.</p></div>
-   <div id="workflows" role="region" aria-labelledby="workflowTitle">
-    <div class="intro">
-     <span class="workflowLabel">V1 proposal · Game inventory</span>
-     <h2 id="workflowTitle">One prompt, a loop or a graph?</h2>
-     <p>The chest holds 4 coins. The pouch holds 7 of 10. Moving 3 should fit exactly, but the game refuses. What do you ask your agent to do?</p>
-    </div>
-    <div class="workflowPaths">
-     <div>
-      <svg aria-hidden="true" viewBox="0 0 300 120">
-       <path d="M112 60H186m-7-6 7 6-7 6"/>
-       <rect x="30" y="42" width="82" height="36" rx="9"/><text x="71" y="60">Ask</text>
-       <rect class="checked" x="188" y="42" width="82" height="36" rx="9"/><text x="229" y="60">Answer</text>
-      </svg>
-      <h3>One prompt</h3>
-      <p>Need a bug report? Ask the agent to reproduce the failed move and show the two balances.</p>
-     </div>
-     <div>
-      <svg aria-hidden="true" viewBox="0 0 300 120">
-       <path d="M78 45h35m-7-6 7 6-7 6m79-6h35m-7-6 7 6-7 6"/>
-       <path class="return" d="M150 63v16q0 14-14 14H57q-14 0-14-14V65m-6 7 6-7 6 7"/>
-       <rect x="8" y="27" width="70" height="36" rx="9"/><text x="43" y="45">Edit</text>
-       <rect x="115" y="27" width="70" height="36" rx="9"/><text x="150" y="45">Test</text>
-       <rect class="checked" x="222" y="27" width="70" height="36" rx="9"/><text x="257" y="45">Pass</text>
-      </svg>
-      <h3>Verification loop</h3>
-      <p>Fix the rule and replay both cases. Moving 3 must work and moving 4 must fail. Stop on success or after two attempts.</p>
-     </div>
-     <div>
-      <svg aria-hidden="true" viewBox="0 0 300 120">
-       <path d="M65 60h12q12 0 12-12t12-12h11m-7-6 7 6-7 6M77 60q12 0 12 12t12 12h11m-7-6 7 6-7 6"/>
-       <path class="return" d="M168 20v-6q0-10-10-10h-16q-10 0-10 10v4m-6-7 6 7 6-7M168 100v6q0 10-10 10h-16q-10 0-10-10v-4m-6 7 6-7 6 7"/>
-       <path d="M186 36h13q12 0 12 12t12 12h10m-7-6 7 6-7 6M186 84h13q12 0 12-12t12-12"/>
-       <rect x="3" y="42" width="62" height="36" rx="9"/><text x="34" y="60">Case</text>
-       <rect x="114" y="20" width="72" height="32" rx="9"/><text x="150" y="36">Rule</text>
-       <rect x="114" y="68" width="72" height="32" rx="9"/><text x="150" y="84">UI</text>
-       <rect class="checked" x="235" y="42" width="62" height="36" rx="9"/><text x="266" y="60">Play</text>
-      </svg>
-      <h3>Dependency graph</h3>
-      <p>Check the transfer rule and the pouch display in parallel. Fix each independently, then play through the move on the combined build.</p>
-     </div>
-    </div>
-    <div class="workflowProof">
-     <div><h3>Can a transfer create coins?</h3>
-      <p>In a research example, we used Dafny to prove that the transfer preserves the total for every valid input. We also tested the generated JavaScript on 4,051 cases.</p>
-     </div>
-     <a href="/docs/v1/verification" class="textButton">Explore formal verification <span aria-hidden="true">→</span></a>
-    </div>
-    <div class="workflowProof" id="parallel-work">
-     <div><h3>Can we add impact audio before combat is ready?</h3>
-      <p>Check active tickets, owners and pull requests first. Animation sets the swing timing. Combat already plans to emit a confirmed hit. Audio can use that event.</p>
-      <p>Test the clip, park the wiring step and release the worker. Even if a notification gets lost, another machine can check the ready pull request. Verify the current event and permission before resuming just the wiring.</p>
-      <p>After merge, play the combined build. Each hit should sound once. A miss should stay silent.</p>
-     </div>
-     <a href="/docs/v1/verification#when-parallel-work-meets" class="textButton">Follow the handoff <span aria-hidden="true">→</span></a>
-    </div>
-   </div>
+   <article id="finder" hidden aria-labelledby="componentName">
+    <button class="square" type="button" id="close" data-glyph="x-mark" aria-label="Close component"></button>
+    <div id="about"></div>
+   </article>
   </div>
  </section>
- <section id="compare" aria-labelledby="compareTitle"></section>
  <section id="discover">
   <div class="wrap intro">
    <h2>Ask your agent</h2>
@@ -163,14 +94,6 @@
 </main>
 <footer><div class="wrap"><a class="brand" href="#top"><img src="/aiur-style/assets/aiur-logo.png" width="36" height="32" alt="">Aiur</a>
  <nav aria-label="Resources"><a href="/docs/skills">Skills</a><a href="/llms.txt">Agent guide</a><a href="/docs/">Docs</a><a href="https://github.com/aiur-team/aiur">GitHub</a></nav></div></footer>
-<dialog id="finder" aria-labelledby="componentName">
- <div class="finderHead"><span id="componentCategory"></span>
-  <a id="componentSpec"><span data-glyph="book-open"></span>Component guide</a>
-  <button class="square" type="button" id="close" data-glyph="x-mark" aria-label="Close component"></button>
- </div>
- <article id="about"></article>
-</dialog>
-
 <noscript>Enable JavaScript for component search and the factory animation. The <a href="/directory.json">directory</a> is also available as JSON.</noscript>
 <script type="module" src="/src/home.ts"></script>
 </body>

@@ -28,7 +28,8 @@ const ratings = readdirSync(new URL(sources, research)).filter(f => f.endsWith('
   .flatMap(f => json(sources + f))
 const byId = new Map(ratings.map(r => [r.id, r.level]))
 const inventory = json('inventory.json')
-const proposals = json('plan.json').tickets
+const { tickets: proposals, epics } = json('plan.json')
+assert.deepEqual(data.categories.map(({ id, title }) => [id, title]), epics.map(e => [e.key, e.title]))
 const settings = json('library/src/catalog.json').audit
 const reviewed = new Map(inventory.map(c => [c.component, byId.get(c.id)]))
 assert.equal(ratings.length, 78)
@@ -78,6 +79,8 @@ for (const component of data.components) {
   if (process.argv.includes('--write')) Object.assign(component, fields, { icon: ticket.icon, spec, verification })
   const refresh = component.id + ' is stale. Run node scripts/check-homepage.mjs --write'
   for (const [key, value] of Object.entries(fields)) assert.deepEqual(component[key], value, key + ' for ' + refresh)
+  assert.equal(component.category, ticket.epic, ticket.id + ' homepage category')
+  assert.equal(component.area, ticket.category, ticket.id + ' historical area')
   assert.equal(component.icon, ticket.icon, refresh)
   assert.equal(component.spec, spec, refresh)
   assert.deepEqual(component.verification, verification, refresh)

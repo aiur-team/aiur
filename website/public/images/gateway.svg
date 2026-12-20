@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1254 1254" width="1254" height="1254" role="img" aria-labelledby="gw-title gw-desc">
+  <title id="gw-title">Aiur Machine Gateway</title>
+  <desc id="gw-desc">The gateway opens when a computer comes online. Its diamond floats while connected and rests when the gateway closes.</desc>
+  <style>
+    @keyframes gateway-rotate {
+      0%, 10%, 90%, 100% { transform: rotate(0deg) }
+      20%, 80% { transform: rotate(-43deg) }
+    }
+    @keyframes gateway-float {
+      0%, 20%, 50%, 80%, 100% { transform: translateY(0) }
+      35%, 65% { transform: translateY(-64px) }
+    }
+    .gw-hinge { transform-origin: 575px 728px; animation: gateway-rotate 12s cubic-bezier(.44,0,.18,1) infinite }
+    .gw-core { animation: gateway-float 12s ease-in-out infinite }
+    @media (prefers-reduced-motion: reduce) {
+      .gw-hinge, .gw-core { animation: none }
+    }
+  </style>
+  <defs>
+    <linearGradient id="gw-shell" gradientUnits="userSpaceOnUse" x1="85" y1="533" x2="1195" y2="853">
+      <stop stop-color="#00e3e6"/>
+      <stop offset=".245" stop-color="#00bdfa"/>
+      <stop offset=".48" stop-color="#098aff"/>
+      <stop offset=".74" stop-color="#1a5bf9"/>
+      <stop offset="1" stop-color="#302dfb"/>
+    </linearGradient>
+    <linearGradient id="gw-blue" gradientUnits="userSpaceOnUse" x1="449" y1="471" x2="809" y2="776">
+      <stop stop-color="#00bdfc"/>
+      <stop offset=".42" stop-color="#078eff"/>
+      <stop offset=".75" stop-color="#1d5afb"/>
+      <stop offset="1" stop-color="#2c35fd"/>
+    </linearGradient>
+    <!-- The second arm is a fixed reflection. Only the two pivots rotate. -->
+    <path id="gw-arm" d="M164 1090C85 955 42 856 54 707C72 485 229 255 460 49C481 29 514 29 534 50C554 71 554 104 532 125C366 287 265 456 265 637C265 795 337 938 428 1042L475 1142L219 1170Z"/>
+    <mask id="gw-shell-cut" maskUnits="userSpaceOnUse" x="0" y="0" width="1254" height="1220" fill="white">
+      <g class="gw-hinge"><use href="#gw-arm"/></g>
+      <g transform="translate(1254 0) scale(-1 1)">
+        <g class="gw-hinge"><use href="#gw-arm"/></g>
+      </g>
+      <path id="gw-base" d="M23 1219Q-6 1219 4 1188C46 1084 335 1030 627 1030C919 1030 1208 1084 1250 1188Q1260 1219 1231 1219Z"/>
+    </mask>
+  </defs>
+  <rect width="1254" height="1219" fill="url(#gw-shell)" mask="url(#gw-shell-cut)"/>
+  <path class="gw-core" fill="url(#gw-blue)" d="M585 284Q627 232 669 284L840 565Q857 593 840 621L667 912Q627 963 587 912L414 621Q397 593 414 565Z"/>
+</svg>

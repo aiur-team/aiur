@@ -21,7 +21,7 @@ export function itineraryCaptions(run,mode){
   const add=step=>story.push([s.start+offset(run.l),step.title,step.detail]);
   if(s.type==='machine')add(parts[s.stage]);
   if(s.device===0)add(steps[0]);
-  if(s.device===7)add(steps.at(-1));
+  if(s===run.segments.at(-1))add(steps.at(-1));
  }
  story.push([run.release+1,'Delivered',steps.at(-1).detail]);
  return story;

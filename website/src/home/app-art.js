@@ -49,16 +49,18 @@ const tower=[
  cubes([[1,1,2],[2,1,2],[2,0,2],[2,1,3]],'lime'),
  group('data-motion="drop"',cubes([[1,0,3],[1,1,3],[1,0,4],[2,0,3]],'gold'))
 ];
-function node(x,y,tone){
- return move(x,y,cuboid(-8,-8,0,16,16,16,tone)+'<path d="M0 -19l6 3-6 3-6-3z" fill="#112747"/>'+pin(0,-16,white,1.6)+line('M-10 -11l6 3m0 4l-6-3',ice,1.8));
-}
-const wire=d=>line(d,ink,9)+line(d,'#5085d7',5)+line(d,ice,1.3);
+// A ledger built one linked block at a time, with a confirmed final block.
+// Large faces and a continuous chain stay legible on a moving flatcar.
+const ledger=(x,y,tone)=>move(x,y,cuboid(-9,-9,0,18,18,17,tone)+
+ line('M-10 -14L-4 -11M-10 -9L-4 -6',ice,1.9));
+const link=d=>line(d,ink,8)+line(d,ice,4);
 const chain=[
- node(-22,0,'violet'),wire('M-13 -14L-3 -22')+node(0,-14,'ice'),
- wire('M10 -25L20 -33')+node(22,-28,'violet'),
- wire('M11 -42L19 -34')+node(0,-43,'gold'),
- line('M-28 6l25 7 31-18',violet,2.3),
- group('data-motion="pulse"',line('M-14 -14L-4 -21M11 -25L20 -33M20 -34L10 -43',white,3.8,'stroke-dasharray="4 9"'))];
+ ledger(-15,0,'violet'),
+ link('M-3 -10H3')+ledger(15,0,'violet'),
+ link('M-16 -24V-34M16 -24V-34')+ledger(-15,-34,'ice'),
+ link('M-3 -44H3')+ledger(15,-34,'gold')+
+ move(15,-52,group('data-motion="pulse"',pin(0,0,ink,12)+pin(0,0,lime,10)+line('M-5 0l4 4 6-8',ink,3)))
+];
 const island=[
  cuboid(-17,-17,-6,34,34,8,'water','currentColor'),
  cuboid(-16,-15,2,25,24,8,'rock')+cuboid(-16,-15,10,25,24,3,'grass'),
@@ -71,7 +73,7 @@ const island=[
 const builds=[
  [flight[0],flight[1]+flight[2],flight[3],flight[4]+flight[5]],
  [tower[0]+tower[1],tower[2],tower[3]+tower[4],tower[5]],
- [chain[0],chain[1],chain[2],chain[3]+chain[4]+chain[5]],
+ chain,
  [island[0],island[1]+island[2],island[3],island[4]+island[5]],
  ...miniatures({ink,ice,white,aqua,rose,lime,gold,violet,poly,line,group,move,repeat,pin,pt,colors,cuboid})
 ];
@@ -86,7 +88,7 @@ export function animateModels(root){
    if(kind.startsWith('mini-'))animateMiniature(el,kind,t);
    if(kind==='mill')el.setAttribute('transform','rotate('+((t*92)%360)+')');
    if(kind==='drop')el.setAttribute('transform','translate(0 '+(-8*Math.pow(Math.cos(t*1.65),4))+')');
-   if(kind==='pulse')el.setAttribute('stroke-dashoffset',-(t*14)%13);
+   if(kind==='pulse')el.setAttribute('transform','translate(0 '+(-2+2*Math.cos(t*2))+')');
    if(kind==='ship'||kind==='jet')el.setAttribute('transform','translate('+Math.sin(t*2.2)*3+' '+Math.sin(t*2.5)*3+')');
    if(kind==='jet')el.setAttribute('opacity',.55+.45*Math.sin(t*5.3));
   }

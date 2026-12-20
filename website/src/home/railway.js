@@ -1,22 +1,19 @@
 // Distances are measured along the track, southbound from the west dock.
 // Four train slots share one open line. Both ends run well beyond the crop.
+export const trackEdge=-388;
 export const center=735, eastDock=2*center-30;
 const radius=106, straight=315-radius, across=center-30-radius, arc=radius*Math.PI/2;
 export const quarter=straight+arc+across;
-const west={lead:120,r:158,bend:67.5*Math.PI/180};
-const east={lead:255,r:146,bend:46*Math.PI/180};
-const degrees=180/Math.PI;
+const degrees=180/Math.PI,lead=142;
 
 function position(s){
   // Mirror the lower bends about the midpoint of the long straight.
   const left=s<quarter, d=left?s:2*quarter-s;
   const dock=left?30:eastDock, sign=left?1:-1;
-  if(d<0){
-    const {lead,r,bend}=left?west:east;
-    if(-d<=lead) return [dock,355+d,sign*90];
-    const u=-d-lead, a=Math.min(bend,u/r), tail=Math.max(0,u-r*bend);
-    return [dock-sign*(r*(1-Math.cos(a))+tail*Math.sin(a)),
-      355-lead-r*Math.sin(a)-tail*Math.cos(a),sign*(90-a*degrees)];
+  // Enter from the left and leave to the right along the long axis of the floor.
+  if(d< -lead){
+    const u=-d-lead,a=Math.min(u/radius,Math.PI/2),tail=Math.max(0,u-arc);
+    return [dock-sign*(radius*(1-Math.cos(a))+tail),355-lead-radius*Math.sin(a),sign*(90-a*degrees)];
   }
   if(d<straight) return [dock,355+d,sign*90];
   if(d>=straight+arc) return [center+s-quarter,670,0];
@@ -30,18 +27,20 @@ export function rail(s){
 }
 
 // Each running rail follows the same tangent points as the axles. A lateral
-// offset increases the lower bend radii and decreases the two upper ones.
+// offset increases the lower radii and decreases the upper ones.
 const round=n=>+n.toFixed(2);
 function track(o){
   const point=s=>{
     const [x,y,a]=position(s), angle=a/degrees;
     return round(x-o*Math.sin(angle))+' '+round(y+o*Math.cos(angle));
   };
-  const curve=(r,sweep,s)=>`A${r} ${r} 0 0 ${sweep} ${point(s)}`;
-  return 'M'+point(-quarter)+'L'+point(-west.lead-west.r*west.bend)+
-    curve(west.r-o,1,-west.lead)+'V564'+curve(radius+o,0,quarter-across)+
-    'H'+(eastDock-radius)+curve(radius+o,0,2*quarter-straight)+'V'+(355-east.lead)+
-    curve(east.r-o,1,2*quarter+east.lead+east.r*east.bend)+'L'+point(3*quarter);
+  const curve=(upper,s)=>{
+    const r=upper?radius-o:radius+o;
+    return `A${r} ${r} 0 0 ${upper?1:0} ${point(s)}`;
+  };
+  return 'M'+point(-quarter)+'L'+point(-lead-arc)+curve(true,-lead)+
+    'V564'+curve(false,quarter-across)+'H'+(eastDock-radius)+curve(false,2*quarter-straight)+
+    'V'+(355-lead)+curve(true,2*quarter+lead+arc)+'L'+point(3*quarter);
 }
 function stamp(s,markup){
   const [x,y,a]=position(s);
@@ -72,6 +71,6 @@ export function railBed(){
       ).join(''));
     }
   }
-  return bed+signal(-239,cyan)+signal(quarter-285,cyan)+
-    signal(quarter+285,mint)+signal(2*quarter+232,mint);
+  return bed+signal(-376,cyan)+signal(quarter-285,cyan)+
+    signal(quarter+285,mint)+signal(2*quarter+376,mint);
 }

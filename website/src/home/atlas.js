@@ -6,9 +6,9 @@ const TAU=Math.PI*2,polar=(r,a)=>[r*Math.cos(a),r*Math.sin(a)],n=v=>Math.round(v
 const arc=(r,a,b)=>`M${polar(r,a).map(n)}A${r} ${r} 0 ${b-a>Math.PI?1:0} 1 ${polar(r,b).map(n)}`;
 const base=200,rim=444,radius=level=>230+(level-1)*45;
 // The gap at the top holds the scale. The other gaps separate the categories.
-const gap=.07,scale=.5;
+const gap=.07,scale=.85;
 
-export function atlas({data,glyph,esc,open,find,search}){
+export function atlas({data,glyph,esc,open,find,clear,search}){
  const $=s=>document.querySelector(s),stage=$('#mapStage'),legend=$('#mapLegend'),list=$('#results');
  const {categories}=data,groups=new Map(categories.map(g=>[g.id,g]));
  // Each category lists agent-led components first, then by name.
@@ -35,35 +35,44 @@ export function atlas({data,glyph,esc,open,find,search}){
    <text class="mapLabel"><textPath href="#mapArc-${g.id}" startOffset="50%">${esc(g.title)}</textPath></text></g>`;
   from=to+gap;
  }
- const rings=levels.map(([name],i)=>`<circle class="mapGuide" r="${radius(i+1)}"/><text class="mapLevel" data-band="${i}" y="${-radius(i+1)+5}">${i+1}<tspan> ${name}</tspan></text>`).join('');
- stage.innerHTML=`<svg id="mapSvg" viewBox="-500 -500 1000 1000" role="group" aria-label="Map of ${rows.length} components. Each one sits in its category, at a distance from the centre that shows its determinism level.">
+ // Widen the opening so every ring can carry its own filter without hiding a node.
+ const rings=levels.map((_,i)=>`<circle class="mapGuide" r="${radius(i+1)}"/>`).join('');
+ const scaleButtons=levels.map(([name,meaning],i)=>`<button type="button" data-filter-level="${i+1}" data-band="${i}"
+  style="top:${50-radius(i+1)/10}%" title="${meaning}" aria-description="${meaning}">${name}</button>`).join('');
+ stage.innerHTML=`<svg id="mapSvg" viewBox="-500 -500 1000 1000" role="group" aria-label="Map of ${rows.length} components. Each one sits in its category, with agent judgment nearer the centre and code at the rim.">
   <circle class="mapGuide mapBase" r="${base}"/>${rings}${art}<g id="mapLinks">${pairs.map(([a,b])=>{
    const [ax,ay]=at.get(a).anchor,[bx,by]=at.get(b).anchor;
    return `<path pathLength="1" data-from="${a}" data-to="${b}" data-family="${byId.get(a).category}" d="M${n(ax)} ${n(ay)}Q0 0 ${n(bx)} ${n(by)}"/>`;
   }).join('')}</g>
   <g id="mapNodes">${rows.map(c=>{
    const p=at.get(c.id);
-   return `<a class="mapNode" href="#component/${c.id}" data-id="${c.id}" data-family="${c.category}" tabindex="-1" transform="translate(${n(p.x)} ${n(p.y)})" aria-label="${esc(c.name)}. ${esc(groups.get(c.category).title)}. Determinism ${c.level} of 5.">
+   return `<a class="mapNode" href="#component/${c.id}" data-id="${c.id}" data-family="${c.category}" tabindex="-1" transform="translate(${n(p.x)} ${n(p.y)})" aria-label="${esc(c.name)}. ${esc(groups.get(c.category).title)}. Determinism · ${levels[c.level-1][0]}.">
    <path class="mapStem" transform="rotate(${n(p.turn)})" d="M-8 0H${-n(p.stem)}"/><circle r="7"/></a>`;
   }).join('')}</g></svg>
-  <div id="mapTip" hidden></div><p class="mapScale" role="group" aria-label="Filter by determinism">${levels.map(([name],i)=>`<button type="button" data-filter-level="${i+1}" data-band="${i}" title="${levels[i][1]}">${i+1} ${name}</button>`).join('')}</p>`;
+  <div class="mapScale" role="group" aria-label="Filter by determinism"><span>Determinism</span>${scaleButtons}</div>
+  <div id="mapTip" hidden></div>`;
  const tip=$('#mapTip'),svg=$('#mapSvg'),nodes=new Map([...svg.querySelectorAll('.mapNode')].map(e=>[e.dataset.id,e]));
  legend.innerHTML=`<button type="button" class="family" data-legend="" aria-pressed="false">All <b>${rows.length}</b></button>`+
-  categories.map(g=>`<button type="button" class="family" data-family="${g.id}" data-legend="${g.id}" aria-pressed="false">${glyph(g.art,16)}${esc(g.title)} <b>${count(g.id)}</b></button>`).join('');
+  categories.map(g=>`<button type="button" class="family" data-family="${g.id}" data-legend="${g.id}" aria-pressed="false"><span class="familyGlyph">${glyph(g.art,16)}${glyph('x-mark',16)}</span>${esc(g.title)} <b>${count(g.id)}</b></button>`).join('');
 
  // The overview shows only icons. Searching or narrowing to a category reveals names.
  function fill(){
-  pinned=shown=null;
+  clear();pinned=shown=null;
   const q=search.value.trim();
   list.classList.toggle('overview',!family&&!q&&!level);
   pool=(q?find(q):rows).filter(c=>(!family||c.category===family)&&(!level||c.level===level));
   for(const b of stage.querySelectorAll('[data-filter-level]'))b.setAttribute('aria-pressed',String(+b.dataset.filterLevel===level));
-  for(const b of legend.children)b.setAttribute('aria-pressed',String(b.dataset.legend===(family||'')));
+  for(const b of legend.children){
+   const selected=b.dataset.legend===(family||'');
+   b.setAttribute('aria-pressed',String(selected));
+   if(selected&&family)b.setAttribute('aria-label','Clear '+groups.get(family).title+' filter');
+   else b.removeAttribute('aria-label');
+  }
   $('#tally').textContent=pool.length+(pool.length===1?' component':' components');
   list.innerHTML=categories.map(g=>{
    const mine=pool.filter(c=>c.category===g.id);
    return mine.length?`<section class="mapGroup" data-family="${g.id}" aria-labelledby="group-${g.id}"><h3 id="group-${g.id}">${glyph(g.art,18)}${esc(g.title)}<span>${mine.length}</span></h3>
-    <div>${mine.map(c=>`<button type="button" class="mapChip" data-entry="${c.id}" data-band="${c.level-1}" aria-haspopup="dialog" aria-label="${esc(c.name)}" aria-description="Determinism ${c.level}/5 · ${levels[c.level-1][0]}">${glyph(c.icon,18)}<span>${esc(c.name)}</span><i title="${levels[c.level-1][0]}">${c.level}</i></button>`).join('')}</div></section>`:'';
+    <div>${mine.map(c=>`<button type="button" class="mapChip" data-entry="${c.id}" data-band="${c.level-1}" aria-controls="finder" aria-expanded="false" aria-label="${esc(c.name)}" aria-description="Determinism · ${levels[c.level-1][0]}">${glyph(c.icon,18)}<span>${esc(c.name)}</span></button>`).join('')}</div></section>`:'';
   }).join('')||`<div class="empty"><h3>No matching components</h3><p>Try a shorter search or a task like “review” or “token limits”.</p><button type="button" class="secondary" data-reset>Clear filters</button></div>`;
   mark();
  }
@@ -73,6 +82,7 @@ export function atlas({data,glyph,esc,open,find,search}){
   for(const [key,e] of nodes){
    e.tabIndex=key===(id||pool[0]?.id)?0:-1;
    e.classList.toggle('on',key===id);
+   if(key===pinned)e.setAttribute('aria-current','true');else e.removeAttribute('aria-current');
    e.classList.toggle('near',id?near.has(key):lit.has(key));
   }
   for(const e of svg.querySelectorAll('.mapSector'))e.classList.toggle('off',!!family&&e.dataset.legend!==family);
@@ -80,21 +90,22 @@ export function atlas({data,glyph,esc,open,find,search}){
    p.classList.toggle('out',p.dataset.from===id);
    p.classList.toggle('in',p.dataset.to===id);
   }
-  for(const b of list.querySelectorAll('.mapChip'))b.classList.toggle('on',b.dataset.entry===id);
+  for(const b of list.querySelectorAll('.mapChip')){
+   b.classList.toggle('on',b.dataset.entry===id);
+   b.setAttribute('aria-expanded',String(b.dataset.entry===pinned));
+  }
   const c=byId.get(id);
-  tip.hidden=!c;
-  if(!c)return;
+  tip.hidden=!c||!!pinned;
+  if(tip.hidden)return;
   const p=at.get(id);
   tip.dataset.family=c.category;
   tip.style.setProperty('--x',50+p.x/10+'%');
   tip.style.top=50+p.y/10+'%';
-  tip.innerHTML=`${glyph(c.icon,19)}<span>${esc(c.name)}<small>${levels[c.level-1][0]} · ${c.level}/5</small></span>`;
+  tip.innerHTML=`${glyph(c.icon,19)}<span>${esc(c.name)}<small>${levels[c.level-1][0]}</small></span>`;
  }
- function show(id,pin){
-  if(pin)pinned=id;
-  const next=id||pinned;
-  if(next===shown)return;
-  shown=next;
+ function show(id){
+  if(pinned||shown===id)return;
+  shown=id;
   mark();
  }
  function choose(id){
@@ -118,13 +129,10 @@ export function atlas({data,glyph,esc,open,find,search}){
   e.preventDefault();
   const id=e.detail===0?e.target.closest('.mapNode')?.dataset.id:closest(e),sector=e.target.closest('.mapSector');
   if(sector)return choose(family===sector.dataset.legend?null:sector.dataset.legend);
-  // A mouse previews on hover, so its click opens the component. A touch selects first.
-  if(id&&(e.pointerType==='mouse'||e.detail===0||id===pinned))open(id);
-  else show(id,true);
+  if(id)open(id);
  };
- // There is no onfocusin property, so this handler needs a listener. A dialog that
- // returns focus to a mark after a click must not select it again.
- svg.addEventListener('focusin',e=>{const node=e.target.closest('.mapNode');if(node?.matches(':focus-visible'))show(node.dataset.id,true)});
+ svg.addEventListener('focusin',e=>{const node=e.target.closest('.mapNode');if(node?.matches(':focus-visible'))show(node.dataset.id)});
+ svg.addEventListener('focusout',()=>show(null));
  svg.onkeydown=e=>{
   const step={ArrowRight:1,ArrowDown:1,ArrowLeft:-1,ArrowUp:-1}[e.key];
   if(!step)return;
@@ -132,8 +140,6 @@ export function atlas({data,glyph,esc,open,find,search}){
   const i=pool.findIndex(c=>c.id===e.target.dataset.id);
   if(i>=0)nodes.get(pool[(i+step+pool.length)%pool.length].id).focus();
  };
- // Closing the component dialog clears the selection and its lines.
- $('#finder').addEventListener('close',()=>{pinned=null;show(null)});
  $('.mapScale').onclick=e=>{
   const b=e.target.closest('[data-filter-level]');
   if(b){level=level===+b.dataset.filterLevel?0:+b.dataset.filterLevel;choose(family)}
@@ -158,4 +164,5 @@ export function atlas({data,glyph,esc,open,find,search}){
   if(e.key==='ArrowDown'){e.preventDefault();list.querySelector('button')?.focus()}
  };
  fill();
+ return id=>{pinned=shown=id;mark()};
 }
