@@ -46,7 +46,7 @@ const bindings = computed(() => props.guide.operations.map(operation => ({
     <dl class="guide-fields">
       <div v-for="op of guide.interfaces" :key="op.entry">
         <dt><code>{{ op.entry }}</code></dt>
-        <dd>{{ effects[op.effect] }}<template v-if="op.cli"> with <code>{{ op.cli }}</code></template></dd>
+        <dd>{{ effects[op.effect] ?? op.effect }}<template v-if="op.cli"> with <code>{{ op.cli }}</code></template></dd>
       </div>
     </dl>
     <p v-if="guide.slug === 'group-runner'">The role check runs during session setup. It grants no permissions. The session must confirm delivery before work begins.</p>

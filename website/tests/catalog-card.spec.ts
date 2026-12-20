@@ -71,13 +71,13 @@ test('the selected component replaces the list with a glass card and its own flo
   }
 })
 
-test('all 78 cards keep their own features, diagram roles and labels at phone and desktop widths',async({page})=>{
+test('all 79 cards keep their own features, diagram roles and labels at phone and desktop widths',async({page})=>{
   const {components}:typeof import('../public/directory.json')=await (await page.request.get('/directory.json')).json()
-  expect(components).toHaveLength(78)
+  expect(components).toHaveLength(79)
   for(const width of [320,1440]){
     await page.setViewportSize({width,height:850})
     await page.goto('/#components')
-    await expect(page.locator('#results [data-entry]')).toHaveCount(78)
+    await expect(page.locator('#results [data-entry]')).toHaveCount(79)
     const errors=await page.evaluate(async rows=>{
       await document.fonts.ready
       const errors:string[]=[]
@@ -118,6 +118,30 @@ test('all 78 cards keep their own features, diagram roles and labels at phone an
     },components)
     expect(errors,`Card checks at ${width}px`).toEqual([])
   }
+})
+
+test('Login Profiles opens from the Orchestrate map with proposed skill actions only', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/?category=run&level=4#components')
+  const tile = page.locator('#results [data-entry="login-profiles"]')
+  await expect(tile).toHaveAccessibleName('Login Profiles')
+  await tile.click()
+  await expect(page.locator('.mapNode[data-id="login-profiles"]')).toHaveAttribute('aria-current', 'true')
+  const card = page.getByRole('article', { name: 'Login Profiles' })
+  await expect(card.locator('.previewTag')).toHaveText('V1 proposal')
+  await expect(card.locator('.unitCommands dt')).toHaveText(['Skill', 'Skill actions', 'Optional skills from Artifact Bridge'])
+  await expect(card.locator('.unitCommands code')).toHaveText([
+    '/aiur-login', '/setup-switch-login', '/new', '/switch-login', '/artifact-bridge', '/artifact-sync'
+  ])
+  await expect(card.getByRole('img', { name: /Verify sign-in.*New chat.*Original kept/ })).toBeVisible()
+  await expect(card.locator('.noEdges')).toBeVisible()
+  await card.getByRole('link', { name: 'Artifact Bridge' }).click()
+  await expect(page.locator('#componentName')).toHaveText('Artifact Bridge')
+  await page.goBack()
+  await expect(card).toBeVisible()
+  await card.getByRole('link', { name: 'Read docs' }).click()
+  await expect(page).toHaveURL(/\/docs\/components\/login-profiles$/)
+  await expect(page.locator('#brief-title')).toHaveText('Login Profiles')
 })
 
 test('skill and CLI have separate captions with no redundant interface list',async({page})=>{

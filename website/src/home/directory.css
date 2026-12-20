@@ -69,6 +69,7 @@
 .edgeList dd{flex-wrap:wrap;font-size:.84rem}
 .unitCommands dt,.channels dt,.edgeList dt,.moreEdges summary{font-size:.82rem;font-weight:600;color:var(--muted)}
 .unitCommands dt,.channels dt,.edgeList dt{margin-bottom:5px}
+.unitCommands dt a{color:var(--blue);text-decoration:underline;text-underline-offset:3px}
 .moreEdges{font-size:.88rem}
 .moreEdges summary{cursor:pointer}
 .moreEdges[open] summary{margin-bottom:10px}

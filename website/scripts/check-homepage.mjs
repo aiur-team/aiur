@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
+import { readAdditions } from './additions.mjs'
 import { readGuides } from '../../docs/research/2026-12-15-aiur-v1-component-review/implementation/tools/guide.mjs'
 import { glyph } from '../src/home/glyphs.js'
 import { stations, stories, storySteps } from '../src/home/stories.js'
@@ -20,7 +21,6 @@ const read = file => readFileSync(new URL('../' + file, import.meta.url), 'utf8'
 const html = read('index.html')
 const raw = read('public/directory.json')
 const data = JSON.parse(raw)
-const ids = new Set(data.components.map(c => c.id))
 const categories = new Set(data.categories.map(category => category.id))
 
 // Validate the public projection against the same source used by the component pages.
@@ -29,7 +29,6 @@ const json = path => JSON.parse(readFileSync(new URL(path, research), 'utf8'))
 const sources = 'implementation/sources/'
 const ratings = readdirSync(new URL(sources, research)).filter(f => f.endsWith('.json'))
   .flatMap(f => json(sources + f))
-const byId = new Map(ratings.map(r => [r.id, r.level]))
 const inventory = json('inventory.json')
 const { tickets: proposals, epics } = json('plan.json')
 assert.deepEqual(data.categories.map(({ id, title }) => [id, title]), epics.map(e => [e.key, e.title]))
@@ -38,12 +37,28 @@ const leafNames = new Map(json('implementation/integration/skill-links.json').ma
 const settings = json('library/src/catalog.json').audit
 const surfaces = json('implementation/integration/interfaces.json')
 assert.equal(surfaces.length, 113)
+assert.equal(ratings.length, 78)
+const implementation = fileURLToPath(new URL('implementation/', research))
+const guides = readGuides(implementation)
+const additions = readAdditions(implementation, id => inventory.find(t => t.id === id)?.component)
+for (const proposal of additions) {
+  const { id, component, guide, interfaces } = proposal
+  assert(!guides.has(id) && !inventory.some(c => c.component === component), id + ' already filed')
+  inventory.push({ id, component })
+  proposals.push(proposal)
+  ratings.push(proposal)
+  guides.set(id, guide)
+  surfaces.push(...interfaces)
+  if (process.argv.includes('--write') && !data.components.some(c => c.id === component)) {
+    data.components.push({ id: component })
+  }
+}
+const ids = new Set(data.components.map(c => c.id))
+const byId = new Map(ratings.map(r => [r.id, r.level]))
 assert.equal(new Set(surfaces.map(row => row.capability)).size, surfaces.length)
 const reviewed = new Map(inventory.map(c => [c.component, byId.get(c.id)]))
-assert.equal(ratings.length, 78)
 assert.equal(byId.size, ratings.length)
 assert.deepEqual(ids, new Set(reviewed.keys()))
-const guides = readGuides(fileURLToPath(new URL('implementation/', research)))
 assert.deepEqual(new Set(guides.keys()), new Set(byId.keys()))
 assert.deepEqual(data.levels, levels.map(([label]) => label))
 assert.equal(data.preview, true)
@@ -94,7 +109,9 @@ assert.doesNotMatch(raw + html, /chatgpt\.site|\.\.\/|\/Users\/|\/workspace\/|Op
 
 // Check the private-to-the-project planning join at build time. Visitors only need the product guide.
 const slugs = new Map(inventory.map(c => [c.id, c.component]))
-const tickets = json('implementation/graph.json').tickets
+const filed = json('implementation/graph.json').tickets
+assert(filed.every(t => t.tracker !== null), 'A filed ticket lost its issue number')
+const tickets = filed.concat(additions.flatMap(p => p.tickets))
 // A proposed role preview happens inside session setup. Never advertise a new
 // standalone command just because the plan names that operation.
 const role = surfaces.find(row => row.capability === 'agent-roles')
@@ -106,9 +123,12 @@ assert.deepEqual([launch.kind, launch.effect, sample.component, sample.kind], ['
 assert(launch.cli && sample.owner_paths[0].includes('/examples/') && sample.tracker && sample.symbol)
 const owners = new Map(tickets.map(t => [t.id, slugs.get(t.component)]))
 assert.equal(owners.size, tickets.length)
-assert.equal(new Set(tickets.map(t => t.tracker)).size, tickets.length)
+// A later proposal can have reviewed briefs before the tracker issues exist.
+const issued = tickets.filter(t => t.tracker !== null)
+assert.equal(new Set(issued.map(t => t.tracker)).size, issued.length)
 const plans = new Map()
-for (const { ticket, method, rule } of json('implementation/integration/methods.json')) {
+const methods = json('implementation/integration/methods.json').concat(additions.map(p => p.method))
+for (const { ticket, method, rule } of methods) {
   const slug = owners.get(ticket)
   assert(ids.has(slug) && !plans.has(slug), ticket + ' has an unknown or repeated owner')
   assert(['Test', 'Kani', 'Lean', 'TLC'].includes(method) && rule.trim(), ticket)
@@ -116,7 +136,7 @@ for (const { ticket, method, rule } of json('implementation/integration/methods.
   plans.set(slug, { ticket, method, rule, issues: {} })
 }
 assert.deepEqual(new Set(plans.keys()), ids)
-for (const { id, tracker } of tickets) {
+for (const { id, tracker } of issued) {
   assert(Number.isSafeInteger(tracker) && tracker > 0, id)
   plans.get(owners.get(id)).issues[id] = tracker
 }
@@ -179,7 +199,10 @@ for (const component of data.components) {
   const { features, diagram } = guides.get(ticket.id)
   const fields = {
     features: features.map(([title]) => title), diagram,
-    ...presentation(ticket, review, settings.find(row => row.component === component.id).settings),
+    ...(ticket.card ? {
+      ...ticket.card, category: ticket.epic, skill: ticket.skill, also: ticket.aliases,
+      trial: { goal: 'Explain the proposed ' + ticket.title + ' workflow. ' + ticket.example }
+    } : presentation(ticket, review, settings.find(row => row.component === component.id).settings)),
     ...proposedAccess(ticket)
   }
   const spec = '/docs/components/' + component.id

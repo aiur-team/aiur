@@ -1,0 +1,36 @@
+[
+  {
+    "id": "BO-79",
+    "calls": [
+      {
+        "name": "selectProfile",
+        "summary": "Check which local sign-in a name refers to before opening a chat.",
+        "inputs": [
+          ["provider","string","Claude Code for the first proposed workflow"],
+          ["target","string","Current, default, second, other or a local name such as work"],
+          ["currentRef?","string","The current chat’s profile when choosing a relative target"]
+        ],
+        "outputs": [
+          ["profileRef","string","Opaque local reference to the selected profile"],
+          ["generation","number","Recheck this version before launch in case the name was reassigned"],
+          ["status","ProfileStatus","Whether the effective sign-in matches the chosen account"]
+        ]
+      },
+      {
+        "name": "switchLogin",
+        "summary": "Confirm the destination chat can answer before offering to close the original.",
+        "inputs": [
+          ["key","string","Reuse this key after a lost reply to avoid starting a second chat"],
+          ["source","string","Original chat to keep open and idle during the handoff"],
+          ["target","ProfileRef","Verified destination profile on this machine"],
+          ["handoffRef?","string","Reference to a summary the user approved for a fresh chat"]
+        ],
+        "outputs": [
+          ["state","HandoffState","Progress of the proposed handoff, including any uncertainty"],
+          ["sessionRef?","string","Destination session when confirmed"],
+          ["sourceOpen","boolean","Whether the original chat remains available"]
+        ]
+      }
+    ]
+  }
+]

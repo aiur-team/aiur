@@ -41,7 +41,7 @@ test('determinism picker shares the circle filter, category and URL', async ({ p
   await expect(picker).toHaveText('Skill only')
   await scale.first().click()
   await expect(picker).toHaveText('Determinism')
-  await expect(page.locator('.mapChip')).toHaveCount(78)
+  await expect(page.locator('.mapChip')).toHaveCount(79)
 })
 
 test('determinism keyboard navigation previews, cancels and commits one level', async ({ page }) => {

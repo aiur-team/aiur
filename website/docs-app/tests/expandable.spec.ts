@@ -129,3 +129,48 @@ test('a function bookmark opens its complete proposed signature without expandin
   await expect(reference.locator('pre:visible')).toContainText('outputDigest?: string')
   await expect(page.locator('.profile-topic[open]')).toHaveCount(1)
 })
+
+test('Login Profiles keeps the selected chat local across guide, matrix and graph', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 780 })
+  await page.goto('./')
+  const actions = ['/aiur-login', '/setup-switch-login', '/new', '/switch-login']
+  const optional = ['/artifact-bridge', '/artifact-sync']
+  const result = page.locator('#browse a[data-entry]')
+  for (const term of [...actions, 'Claude Code accounts']) {
+    await page.locator('#browse').getByRole('searchbox').fill(term)
+    await expect(result, term).toHaveText(['Login Profiles'])
+  }
+  for (const term of optional) {
+    await page.locator('#browse').getByRole('searchbox').fill(term)
+    await expect(result, term).toHaveText(['Artifact Bridge', 'Login Profiles'])
+  }
+  await result.filter({ hasText: 'Login Profiles' }).click()
+  const guide = page.getByRole('article', { name: 'Login Profiles' })
+  await guide.locator('summary#proposed-skill').click()
+  await expect(guide.locator('[data-section="skills"] > .topic-body > dl:first-child dt code')).toHaveText(actions)
+  await expect(guide.getByRole('heading', { name: 'Optional skills from Artifact Bridge' })).toBeVisible()
+  await expect(guide.locator('.optional-skills code')).toHaveText(optional)
+  await guide.locator('summary#configuration-and-data').click()
+  await expect(guide.locator('[data-section="configuration"]')).toContainText('Only the local owner')
+  await expect(guide.locator('.yaml-panel,.route-list code')).toHaveCount(0)
+  await guide.locator('summary#signatures').click()
+  await expect(guide.locator('.reference-note')).toContainText('Proposed skill workflow')
+  await expect(guide.locator('.call-shape pre:visible')).toHaveCount(0)
+  await guide.locator('#signature-switchLogin').click()
+  await expect(guide.locator('.call-shape pre:visible')).toContainText('sourceOpen: boolean')
+  await page.getByRole('group', { name: 'Reading mode' }).getByRole('button', { name: 'Agent' }).click()
+  await expect(guide.locator('.call-shape pre:visible')).toHaveCount(2)
+  await expect(guide.locator('[data-section="recovery"]')).toContainText('Never move the transcript')
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  await guide.getByRole('link', { name: 'Artifact Bridge', exact: true }).click()
+  const bridge = page.getByRole('article', { name: 'Artifact Bridge' })
+  await expect(bridge.locator('.optional-skills code')).toHaveText(optional)
+  await bridge.getByRole('link', { name: '/aiur-login', exact: true }).click()
+  await expect(guide).toBeVisible()
+  await page.goto('components/matrix?q=dual+login')
+  await expect(page.locator('.matrix tbody tr')).toHaveCount(1)
+  await expect(page.locator('.matrix tbody tr')).toContainText('Not built')
+  await page.goto('components/graph?focus=login-profiles')
+  await expect(page.locator('.focus-node a')).toHaveText('Login Profiles ↗')
+  await expect(page.locator('.flow-grid button')).toHaveCount(0)
+})

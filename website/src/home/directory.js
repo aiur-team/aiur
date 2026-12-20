@@ -1,5 +1,5 @@
 import {componentDiagram} from './component-diagram.js';
-import {invocation,currentHash} from './trials.js';
+import {invocation,currentHash,optionalGroups} from './trials.js';
 import {dependencies} from './dependencies.js';
 import {levels} from './balance.js';
 
@@ -77,8 +77,12 @@ export function directory({data,esc,menu,glyph}){
   const [balance,meaning]=levels[c.level-1];
   const channels=(c.interfaces??[]).filter(name=>!['Skill','CLI','Library'].includes(name)).map(name=>
    `<span>${glyph(symbols[name],15)}${esc(name)}</span>`).join('');
-  const command=(label,...items)=>`<div><dt>${label}</dt><dd>${items.map(value=>
-   `<code aria-label="${label} ${esc(value)}">${esc(value)}</code>`).join('')}</dd></div>`;
+  const codes=(label,items)=>items.map(value=>
+   `<code aria-label="${label} ${esc(value)}">${esc(value)}</code>`).join('');
+  const command=(label,...items)=>`<div><dt>${label}</dt><dd>${codes(label,items)}</dd></div>`;
+  const optional=optionalGroups(c.optionalSkills).map(({slug,items})=>
+   `<div><dt>Optional skills from <a href="#component/${esc(slug)}">${esc(byId.get(slug).name)}</a></dt>
+    <dd>${codes('Optional skill',items.map(item=>item.name))}</dd></div>`).join('');
   about.innerHTML=`<div class="unitIntro">
     <div class="unitTitle"><span class="unitIcon">${glyph(c.icon,26)}</span><h2 id="componentName">${esc(c.name)}</h2></div>
     <div class="unitTags"><span class="family">${esc(groups.get(c.category).title)}</span>
@@ -87,7 +91,8 @@ export function directory({data,esc,menu,glyph}){
      <span class="previewTag">V1 proposal</span></div>
     <p>${esc(c.summary)}</p>
     ${features(c.features,esc)}
-    <dl class="unitCommands">${command('Skill',invocation(c))}${c.cli?command('CLI',c.cli):''}
+    <dl class="unitCommands">${command('Skill',invocation(c))}
+     ${c.skillActions?.length?command('Skill actions',...c.skillActions):''}${optional}${c.cli?command('CLI',c.cli):''}
      ${c.library?.length?command('Library',...c.library):''}</dl>
     ${channels?`<dl class="channels" role="group" aria-label="Interfaces"><dt>Interfaces</dt><dd>${channels}</dd></dl>`:''}
     ${edges.render(id)}

@@ -113,3 +113,9 @@ These are defaults for one useful operation after approval. An Aiur-owned rule m
 | [BO-71 · Watch App](components/BO-71.md#design) | Delegate | [BO-70 · Phone App](components/BO-70.md#design) | Try native notification mirroring with a generic dated alert so a watch application can wait for demonstrated demand. |
 | [BO-74 · Voice Adapters](components/BO-74.md#design) | Hybrid | [BO-72 · Speech Transcription](components/BO-72.md#design) | Try native speech first. For an unmet need replay ElevenLabs speech and OpenAI Realtime conversation fixtures through separate ports. |
 | [BO-76 · Stream Deck](components/BO-76.md#design) | Own | [BO-04 · Shared Contracts](components/BO-04.md#design) | Use a native shortcut for a fixed read. Reuse the Linux sidecar only when a physical key must display current state. |
+
+## Outside the original launch plan
+
+[BO-79 · Login Profiles](components/BO-79.md) · Set up a second Claude Code login, start a chat on either account or hand off work without closing the original.
+
+Prefer native Claude Code authentication. Adapt the MIT skill flow and retain the V0 default-profile regression. Compare a direct native alias with a thin Aiur wrapper. Use `node docs/v1.mts review BO-79` to review this parked proposal.

@@ -1,12 +1,13 @@
 import { test, expect } from '@playwright/test'
 import { readFileSync, readdirSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { assemble, research } from '../scripts/audit'
+import { readInputs, research } from '../scripts/audit'
+import { catalog } from '../scripts/usage'
 import { route } from '../../src/home/stations.js'
 import { harnessChecks } from '../../../docs/research/2026-12-15-aiur-v1-component-review/implementation/launch/examples.mts'
 
 const root = resolve('../..')
-const { directory } = assemble(root)
+const { directory } = catalog(root)
 const pageHtml = (file: string) => readFileSync(resolve('../dist/docs', file + '.html'), 'utf8')
 
 test('published pages and component data avoid middle dot separators', () => {
@@ -23,10 +24,10 @@ test('published pages and component data avoid middle dot separators', () => {
   })).toEqual([])
 })
 
-test('each guide offers all 78 components in the same reading order', () => {
+test('each guide offers all 79 components in the same reading order', () => {
   const rows = [...directory.rows].sort((a,b) => a.reviewRank - b.reviewRank)
-  expect(rows.map(r => r.reviewRank)).toEqual(Array.from({length:78},(_,i) => i+1))
-  expect(rows.slice(-2).map(r => r.id)).toEqual(['BO-70','BO-71'])
+  expect(rows.map(r => r.reviewRank)).toEqual(Array.from({length:79},(_,i) => i+1))
+  expect(rows.slice(-3).map(r => r.id)).toEqual(['BO-70','BO-71','BO-79'])
   expect(rows.slice(0,8).map(r => r.id)).toEqual(['BO-01','BO-40','BO-41','BO-42','BO-15','BO-50','BO-02','BO-48'])
   for (const [index,row] of rows.entries()) {
     const nav = pageHtml('components/' + row.slug).match(/<nav class="review-order"[\s\S]*?<\/nav>/)?.[0] || ''
@@ -69,7 +70,7 @@ test('former component names and the old voice skill still find the correct guid
 test('the implementation files retain each trust check under its original ticket', () => {
   const implementation = resolve(root, research, 'implementation')
   const found: Record<string,string> = {}
-  for (const row of directory.rows) {
+  for (const row of readInputs(root).tickets) {
     const source = readFileSync(resolve(implementation, 'components', row.id + '.md'), 'utf8')
     for (const ticket of source.split(/^### /m).slice(1)) {
       const id = ticket.split('\n',1)[0]
@@ -138,7 +139,7 @@ test('the guide restores a search after an inline review', async ({page}) => {
   const search = catalog.getByRole('searchbox')
   const list = catalog.locator('a[data-entry]')
   await expect(list).toHaveCount(0)
-  await expect(page.locator('.group-nav a')).toHaveCount(78)
+  await expect(page.locator('.group-nav a')).toHaveCount(79)
   await page.locator('#overview').evaluate(el => el.setAttribute('data-retained','yes'))
   await search.fill('Host Capacity')
   await expect(list).toHaveCount(1)
@@ -260,7 +261,7 @@ test('V1 is home and the complete V0 guide keeps legacy bookmarks', async ({ pag
   const map = page.locator('.guide-map')
   await expect(map.locator('.choices [data-family]')).toHaveCount(6)
   const sidebar = page.locator('.group-nav')
-  await expect(sidebar.locator('a svg')).toHaveCount(78)
+  await expect(sidebar.locator('a svg')).toHaveCount(79)
   await expect(map.locator('.phases,.icons')).toHaveCount(0)
   const cards = map.locator('.choices button')
   for (const [index,step] of route.entries()) {

@@ -96,7 +96,7 @@
 }
 .user-guide .guide-fields dd,.user-guide .guide-fields dt{margin:0}
 .user-guide .guide-fields dd p{color:var(--quiet)}
-.user-guide .guide-fields a{display:inline-block;max-width:100%;text-decoration:underline;text-underline-offset:3px;color:var(--family)}
+.user-guide :is(.guide-fields,.topic-body h3) a{display:inline-block;max-width:100%;text-decoration:underline;text-underline-offset:3px;color:var(--family)}
 .user-guide .agent-reference :is(code,.route-chip){
  max-width:100%;display:inline-block;overflow-wrap:anywhere;background:var(--shade);
  padding:4px 8px;border-radius:7px;font:520 .81rem/1.5 var(--vp-font-family-mono);

@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { assemble } from '../scripts/audit'
-import type { PublicGuide } from '../scripts/usage'
+import { catalog, type PublicGuide } from '../scripts/usage'
 import { groups, loadOptions, location, range } from '../../../docs/research/2026-12-17-reuse-options/reuse.mts'
 
 const root = resolve('../..')
@@ -57,7 +57,7 @@ test('shared tools and shell boundaries remain traceable to the components consi
 test('public guides and their machine-readable versions leave estimates and implementation notes in the repository', () => {
   const dist = resolve('../dist/docs')
   const { components }: { components: PublicGuide[] } = JSON.parse(readFileSync(resolve(dist, 'components.json'), 'utf8'))
-  expect(components.map(guide => guide.slug).sort()).toEqual(directory.rows.map(row => row.slug).sort())
+  expect(components.map(guide => guide.slug).sort()).toEqual(catalog(root).directory.rows.map(row => row.slug).sort())
   const planning = /\b(?:BO|V1)-\d{2}\b|\/docs\/research\/|github\.com\/aiur-team\/aiur\/(?:issues|pull)\/|Implementation units|Dependency impact|(?:Direct build|Reuse) estimate of|Candidate terms|Research suggestion|Also considered|Later removal/
   for (const guide of components) {
     const html = readFileSync(resolve(dist, 'components', guide.slug + '.html'), 'utf8')

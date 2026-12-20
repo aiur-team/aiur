@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 
 // Notes explain a few fields. The callable shape and failure variants always
@@ -27,11 +27,12 @@ function checkFields(label: string, part: string, fields: Field[], output: boole
   }
 }
 
-export function signatureNotes(root: string) {
-  const notes: Reference[] = ['01-13', '14-26', '27-39', '40-52', '53-65', '66-78'].flatMap(file =>
-    JSON.parse(readFileSync(resolve(root, 'website/docs-app/components/signatures', file + '.json'), 'utf8')))
+export function signatureNotes(root: string, ids: Iterable<string>) {
+  const dir = resolve(root, 'website/docs-app/components/signatures')
+  const notes: Reference[] = readdirSync(dir).filter(file => file.endsWith('.json')).flatMap(file =>
+    JSON.parse(readFileSync(resolve(dir, file), 'utf8')))
   const index = new Map(notes.map(r => [r.id, r.calls]))
-  assert.equal(notes.length, 78)
+  assert.deepEqual(new Set(index.keys()), new Set(ids), 'Signature notes must match the component guides')
   assert.equal(index.size, notes.length, 'Repeated signature guide')
 
   return (id: string, contract: string) => {
