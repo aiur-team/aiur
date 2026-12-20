@@ -18,13 +18,25 @@ A test that observes a wall clock, a database or a browser still needs that boun
 
 ## Aiur's first choices
 
-### TypeScript, JavaScript and Bash
+### TypeScript and JavaScript
 
-TypeScript [explicitly trades soundness for productivity][ts]. Use types to make missing cases visible and test real runtime inputs. For **BO-40 Build Order**, compare the packed TypeScript function against the [Lean reference](probes/TicketImpact.lean) through shared fixtures. Generate scoped keys, duplicate edges, holds and disconnected projects. Test invalid snapshots separately, outside the model's assumptions. Save the smallest differing input and both answers. [fast-check][fc] offers shrinking and replay if the existing runner lacks them. [Gillian-JS][gjs] targets ES5. It would need a separate argument that the translation preserved the relevant modern TypeScript behavior.
+TypeScript [explicitly trades soundness for productivity][ts]. Use types to make missing cases visible and test real runtime inputs. For **BO-40 Build Order**, compare the packed TypeScript function against the [grouped Lean reference](probes/GROUPED.md) through shared fixtures. Generate scoped keys, duplicate edges, holds and disconnected projects. Test invalid snapshots separately, outside the model's assumptions. Save the smallest differing input and both answers. [fast-check][fc] offers shrinking and replay if the existing runner lacks them. [Gillian-JS][gjs] targets ES5. It would need a separate argument that the translation preserved the relevant modern TypeScript behavior.
 
 [TLA-ts with a delayed resume](probes/TYPESCRIPT.md) found the bug with two explicit revisions. Its default numeric inputs missed both. Keep direct TypeScript replay for this case. Use official TLC for disputed interleavings. Reconsider the Node checker only when coverage, licensing and maintenance justify it.
 
+### Bash and native commands
+
+**Use host tests for the [14 proposed Bash roles](../2026-12-15-aiur-v1-component-review/studies/shell/selection.md#recommendation).** None of the reviewed tools provides Kani-style coverage for a Bash script together with the external programs it invokes. Shell research covers narrower questions.
+
+| Tool reviewed | What it checks | Limit for Aiur |
+| --- | --- | --- |
+| [Smoosh](https://github.com/mgree/smoosh/blob/cc67dbe6a4953e51431997eac025b5e3f46c3d2d/README.md#L3-L6) | Executable POSIX shell semantics in Lem and OCaml with libdash | Cannot infer the effects of a particular tmux server or GNU Bash extension. |
+| [CoLiS](https://github.com/colis-anr/colis-language/blob/62e8d77b9e83d6ce691013662cbeea2a9cb0e349/README.md#return-codes) | Symbolic paths through converted scripts with supported utility models | Treat conversion failure, unsupported utilities, incomplete exploration (exit 10) and exhaustion as unverified. Test actual tools separately. |
+| [Valence Shell](https://github.com/hyperpolymath/valence-shell/blob/04631004c718bee61b58c255da54519da5d33a48/README.adoc#L21-L30) | Selected abstract filesystem properties in a separate shell | The authors explicitly limit the connection to the Rust implementation. This cannot certify an Aiur Bash command. |
+
 For **BO-52 TUI** and **BO-65 Session Launcher**, check exit status, exact workspace, quoting, empty selections and concurrent opens using the real supported host tools. [ShellCheck][sh] finds script mistakes. [Bats][bats] can run shell examples if the project already uses it. Neither establishes an invariant about an external tool. Keep arithmetic, claims and recovery at their typed owners.
+
+Two [real tool failures](../2026-12-15-aiur-v1-component-review/studies/shell/selection.md#results) explain the distinction. A redirected pager returned success for a missing input and a tmux selector matched a prefix. Open the input first and inspect the exact session and pane identity before attaching. Mark a missing host capability unsupported. A modeled race can still justify TLC at the owning protocol. Replay its trace against the actual command.
 
 ### Rust
 
