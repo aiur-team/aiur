@@ -9,6 +9,10 @@ This repository records operator decisions for every machine, Executor and worke
 
 ## 2026-12-20
 
+**Keep the selected component identifiable.** Show its name and icon on the [circle](../../website/HOMEPAGE.md#browse-and-select) until selection changes. Hovering a connected component reveals its own icon and relationships without switching cards. Keep the provider logo between the crane’s base link and moving forearm.
+
+**Give multiple Claude Code logins a separate owner.** [Login Profiles](2026-12-15-aiur-v1-component-review/implementation/components/BO-79.md) covers local setup, opening chats and supervised handoff. Its [five skill routes](2026-12-15-aiur-v1-component-review/implementation/additions/login-profiles/SKILLS.md) include `/artifact-bridge` and `/artifact-sync`. Artifact Bridge retains transfer authority. Keep the provider boundary open for later adapters. The four local briefs add no prerequisite to the launch plan.
+
 **Review one component at a time.** The [homepage and guide](../../website/DOCUMENTATION.md#present-a-component) share feature summaries and icons. Follow a ticket in one factory scene (#9356). Highlight one starting point per category. Filter the [Components list](../../website/HOMEPAGE.md#browse-and-select) by category or determinism and keep text search in the guide. Distinguish proposed Runner features from workspace and ticket ownership (#9374). Use a progress bar so run events are distinct from telemetry. Resolve changes in the spec before implementation. A review never authorizes a trial.
 
 **Preserve useful V0 work.** Include a source lookup in every V1 brief. [Map the shipped dashboard](2026-12-15-aiur-v1-component-review/implementation/launch/V0-REUSE.md#dashboard) to reusable packages, differences in behavior and focused checks. Use the archive for specific evidence. Keep the old test suite outside V1 and scope manual site checks to changed content.

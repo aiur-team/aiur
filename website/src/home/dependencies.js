@@ -18,16 +18,13 @@ export function dependencies({byId,esc,glyph}){
   const sections=['out','in'].map(key=>{
    const items=directions[key];
    if(!items.length)return '';
-   // Keep both directions visible even at a hub such as Shared Contracts.
-   const limit=compact?5:Infinity;
-   const hidden=items.length-limit;
-   const shown=items.slice(0,limit).map(c=>{
+   const shown=items.map(c=>{
     const label=glyph(c.icon,16)+esc(c.name);
     return compact?`<tr><td><span data-family="${c.category}">${label}</span></td></tr>`
      :`<a href="#component/${c.id}" data-family="${c.category}">${label}</a>`;
    }).join('');
    const name=key==='out'?'Dependencies':'Dependents';
-   if(compact)return `<table data-direction="${key}"><caption>${name}</caption><tbody>${shown}${hidden>0?`<tr><td><small>+${hidden} more</small></td></tr>`:''}</tbody></table>`;
+   if(compact)return `<table data-direction="${key}"><caption>${name}</caption><tbody>${shown}</tbody></table>`;
    return `<div data-direction="${key}"><dt>${name}</dt><dd>${shown}</dd></div>`;
   }).join('');
   if(!sections)return compact?'':'<p class="noEdges">No direct build dependencies.</p>';

@@ -106,12 +106,23 @@
 .mapNode.linked circle{r:9px}
 .mapNode:is(.on,.linked) .mapStem{opacity:.95;stroke-width:3}
 .mapNode.on circle{r:11px;stroke:var(--ink)}
-.mapNode[aria-current=true] circle{r:13px;stroke-width:3}
+.mapNode[aria-current=true] circle{r:33px;stroke:var(--band);stroke-width:4}
+.mapMark{display:none;pointer-events:none}
+.mapMark svg{stroke-width:2}
+.mapNode[aria-current=true] .mapMark{display:block;color:var(--band)}
+.mapNode.linked[aria-describedby] .mapMark{display:block;color:var(--family)}
+.mapNode.linked[aria-describedby] circle{r:28px;fill:var(--paper);stroke:var(--family);stroke-width:4}
+#mapName{
+ position:absolute;pointer-events:none;width:max-content;max-width:45%;text-align:center;
+ padding:4px 8px;background:var(--paper);color:var(--ink);border:1px solid color-mix(in srgb,var(--family) 65%,transparent);
+ border-radius:9px;font:650 .8rem/1.2 var(--font);text-wrap:balance;overflow-wrap:anywhere;box-shadow:0 2px 8px #0002
+}
 .mapNode:focus-visible circle{stroke:var(--focus);stroke-width:4}
 #mapLinks path:is(.out,.in){opacity:1;stroke-width:3.4}
 #mapFlow .out,.edgeTables [data-direction=out] caption{color:var(--blue2)}
 #mapFlow .in,.edgeTables [data-direction=in] caption{color:var(--light)}
-#mapTip{position:absolute;z-index:2;pointer-events:none;width:max-content;max-width:min(366px,100%);background:var(--paper);color:var(--ink);font-size:.88rem;line-height:1.25;border:1px solid color-mix(in srgb,var(--family) 58%,var(--line));border-radius:11px;padding:10px 13px;box-shadow:0 6px 22px #0003}
+#mapTip{position:absolute;z-index:2;pointer-events:none;overflow-y:auto;width:max-content;max-width:min(366px,100%);background:var(--paper);color:var(--ink);font-size:.88rem;line-height:1.25;border:1px solid color-mix(in srgb,var(--family) 58%,var(--line));border-radius:11px;padding:10px 13px;box-shadow:0 6px 22px #0003}
+#mapTip[data-scroll]{pointer-events:auto;overscroll-behavior:contain;scrollbar-width:thin}
 #mapTip strong{display:flex;align-items:center;gap:8px;font-weight:650}
 #mapTip svg,.edgeList svg{color:var(--family)}
 .edgeTables{display:flex;align-items:flex-start;gap:13px;margin-top:8px;padding-top:8px;border-top:1px solid var(--line);font-size:.79rem}
