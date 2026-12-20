@@ -4,7 +4,7 @@ import {readFileSync, existsSync} from 'node:fs'
 import {join, resolve} from 'node:path'
 import {allowedPaths, graph, history, inventory, read, root, sources, reuseGuidance} from './research/2026-12-15-aiur-v1-component-review/implementation/tools/graph.mts'
 import {displayName} from './research/2026-12-15-aiur-v1-component-review/implementation/tools/presentation.mjs'
-import {loginProfiles, loginProfilesSpec, readLoginProfiles} from './research/2026-12-15-aiur-v1-component-review/implementation/tools/additions.mjs'
+import {accountSkills, loginProfiles, loginProfilesSpec, readLoginProfiles} from './research/2026-12-15-aiur-v1-component-review/implementation/tools/additions.mjs'
 import {current,reviewed,githubCases} from './research/2026-12-15-aiur-v1-component-review/implementation/integration/acceptance.mts'
 import {byTicket, repo} from './research/2026-12-15-aiur-v1-component-review/implementation/integration/model.mts'
 import {capacityChecks, harnessChecks, impactNotes, intakeSections, loadExamples, ranges, validate} from './research/2026-12-15-aiur-v1-component-review/implementation/launch/examples.mts'
@@ -20,11 +20,32 @@ const all=graph.tickets
 type Ticket = typeof all[number]
 const index = new Map(all.map(t=>[t.id,t]))
 const ticketFor=(key:string)=>index.get(key) ?? all.find(t=>String(t.tracker)===key.replace(/^#/,''))
-const unitSpec=(t:Ticket)=>dir+'/components/'+t.component+'.md#'+t.id.toLowerCase()
+const unitSpec=(t:Ticket, page=t.component)=>dir+'/components/'+page+'.md#'+t.id.toLowerCase()
 const registry=(id:string)=>location+'/REGISTRY.md#'+id.toLowerCase()
 const surfaces=(id:string)=>['BO-01','BO-15'].includes(id)?'Operation owners · '+dir+'/launch/SURFACES.md':''
 const ref=(id:string)=>id+' #'+index.get(id)!.tracker
 const componentName=(id:string)=>displayName(inventory.find(item=>item.id===id))
+const modelRegistry=loginProfiles.owner
+const registryLabel=modelRegistry+' · '+componentName(modelRegistry)
+const modelGuide=dir+'/launch/MODEL-REGISTRY.md'
+const registryOwner=inventory.find(t=>t.id===modelRegistry)
+const registryAliases=['model-registry',registryOwner.component,...registryOwner.members]
+function canonical(key:string) {
+  const slug=key.toLowerCase().replaceAll(' ','-')
+  if(slug===loginProfiles.component)return slug
+  return registryAliases.includes(slug)?modelRegistry:key
+}
+const registryContext=(id:string)=>id===modelRegistry
+  ? 'Filed as '+registryOwner.name+' · '+modelGuide+'\nBO-79 covers optional account workflows outside the original issues.'
+  : ''
+const registryActions=[
+  'Register approved routes with registerRoute. Keep provider, model, transport, account and billing references together.',
+  'Planned preview · provider.choose (aiur provider choose). classifyRoute supplies health exclusions to chooseProvider.',
+  'Ordered allocation follows route_priority. Smart prefers spare allowance expiring sooner among eligible, interchangeable routes with fresh evidence of projected surplus. Without it, use the configured order only for independently admitted routes. Hold when eligibility is unknown.',
+  'Effort boosts are separate and off by default. Honor a manual chat choice or pin, or wait. Ranking never moves a conversation between logins.',
+  'Account skills · node docs/v1.mts login-profiles · '+accountSkills.join(' · '),
+  'Artifact Bridge (BO-63) owns artifact access and transfer.'
+].join('\n')
 const needs=(t:Ticket)=>t.depends_on.map(ref).join(', ') || 'no graph prerequisite'
 const intro='Planning only · branch v1 · one primary component · about 20% of the weekly allocation including prerequisites. Use the current spec. Check live scope, authority and ownership. No activation.'
 const support='If blocked, supply only the required operation through its own authorized package, verify it, then return to the primary caller.'
@@ -76,7 +97,7 @@ function review(key:string) {
       'Spec · '+unitSpec(t)+'\nPlanned scope · '+t.owner_paths[0]+' → '+t.symbol+'\n'+test,
       section('Outcome')+'\nFirst check · '+example,
       'Brief · node docs/v1.mts '+t.tracker+' · compare with '+repo+'/issues/'+t.tracker,
-      surfaces(id),choices,
+      surfaces(id),registryContext(id),choices,
       'Confirm changes to the agreed scope, design or dependency with the owner. See V1.md#review-one-component.'
     ].filter(Boolean).join('\n\n')
   }
@@ -88,10 +109,11 @@ function review(key:string) {
     shapes[r.shape]+' · '+r.division.replace(r.peer,componentName(r.peer)+' ('+r.peer+')'),
     source.level+'/5 · '+describeLanguage(option.language)+' · '+option.language.why,
     'Revisit · '+r.change,
-    'First use only · '+range(option.direct)+' days in-house · '+range(option.reuse)+' days with '+
+    (id===modelRegistry?'Route ranking only':'First use only')+' · '+range(option.direct)+' days in-house · '+range(option.reuse)+' days with '+
       option.tools[0].name+' · '+option.confidence+' confidence. Both are estimates.',
+    registryContext(id),
     'Current spec · '+dir+'/components/'+id+'.md#design\n'+choices
-  ].join('\n\n')
+  ].filter(Boolean).join('\n\n')
 }
 
 // Print evidence only. The reader never fetches, installs, copies or executes V0.
@@ -101,7 +123,8 @@ function reuse(key:string) {
   const paths=[...new Set<string>(audit.evidence.map((p:string)=>p.split('#')[0]))]
   for(const path of paths)assert(/^[\w./-]+$/.test(path) && !path.includes('..') && !path.startsWith('/'),path)
   return [
-    id+' · V0 reference · '+audit.current+' · V1 standalone · '+audit.ready,
+    (id===modelRegistry?registryLabel:id)+' · V0 reference · '+audit.current+' · V1 standalone · '+audit.ready,
+    registryContext(id),
     'Keep or compare · '+audit.reuse,
     'Missing · '+audit.gap,
     'Check the smallest relevant example. Skip unrelated files. Keep source notices and test the retained behavior in V1.',
@@ -112,7 +135,13 @@ function reuse(key:string) {
     'Other source, tests and evidence at this checkpoint · substitute the path after the colon\n'+paths.slice(1).join('\n'),
     'Reuse guide and dashboard map · '+reuseGuide,
     'Original audit revision and line links · '+dir+'/components/'+id+'.md#existing-work'
-  ].join('\n\n')
+  ].filter(Boolean).join('\n\n')
+}
+
+function order(key?:string) {
+  const result=readOrder(key)
+  const note=key && registryContext(ticketFor(key)?.component ?? key)
+  return note?registryLabel+'\n'+note+'\n\n'+result:result
 }
 
 function impactGuide(id:string) {
@@ -135,7 +164,7 @@ function compare(component:string) {
     'Direct · '+range(option.direct)+' days · '+option.inHouse,
     'Reuse · '+range(option.reuse)+' days · '+candidate.name+' · '+candidate.fit,
     ...others.map(other=>'Other candidate · '+other.name+' · '+other.fit),
-    'First-use estimates · '+option.confidence+' confidence. '+option.basis,
+    (component===modelRegistry?'Route ranking only':'First-use estimates')+' · '+option.confidence+' confidence. '+option.basis,
     'Same contract · '+option.retain,
     'Decision test · '+option.exit,
     'Comparison and terms · '+link,'Package evidence · '+registry(component),surfaces(component)].filter(Boolean).join('\n')
@@ -208,7 +237,7 @@ function brief(t:Ticket) {
     capacityChecks[id] ? 'Capacity fixture · '+capacityChecks[id]+' See '+dir+'/integration/HOST-CAPACITY.md#ticket-checks' : '',
     impactGuide(component),
     '## Component guidance only · '+component+' · '+componentName(component)+' · '+source.level+'/5 · '+describeLanguage(lang),
-    surfaces(component),providerGuide(component),
+    surfaces(component),registryContext(component),providerGuide(component),
     lang.why+' '+lang.deps,
     lang.test?'Shell check · '+lang.test+' Keep filed paths until a scope change is approved.':'',
     reuseGuidance(section('Existing owner and reuse target'))+'\n'+(lang.boundary ?? source.boundary ?? section('Contract and invariants')),
@@ -256,7 +285,8 @@ function describe(key:string) {
   const component=examples.find(r=>r.id===key)
   if(component){
     const {row,source,option}=route(key)
-    return [key+' · '+componentName(key),intro,option.review.start,option.review.division,option.language.boundary ?? source.boundary ?? source.owner,'V0 source and tests · node docs/v1.mts reuse '+key,impactGuide(key),verificationNote(key),workflowNote(key),handoffNote(key),compare(key),
+    return [key+' · '+componentName(key),intro,registryContext(key),key===modelRegistry?registryActions:'',
+      option.review.start,option.review.division,option.language.boundary ?? source.boundary ?? source.owner,'V0 source and tests · node docs/v1.mts reuse '+key,impactGuide(key),verificationNote(key),workflowNote(key),handoffNote(key),compare(key),
       'Dependency option · '+option.route+' · '+row.decision,
       (row.trial?'Comparison owner if separately approved · '+ref(row.trial):'Outside current tickets'),support,
       ...all.filter(t=>t.component===key).map(ticketLine),
@@ -264,17 +294,25 @@ function describe(key:string) {
   }
   const t=ticketFor(key)
   if(t)return brief(t)
-  throw new Error('Expected pilot, harness, intake, abcd, loops, handoffs, verification, providers, aiur-claude, khala, gateways, impact, capacity, github, BO-01, V1-01-A, an issue number such as 9061, or --check.')
+  throw new Error('Expected pilot, harness, intake, abcd, loops, handoffs, verification, providers, model-registry, login-profiles, aiur-claude, khala, gateways, impact, capacity, github, BO-01, V1-01-A, an issue number such as 9061, or --check.')
 }
 
 function check() {
   assert.deepEqual(read('graph.json'),graph,'Refresh graph before handoff')
   assert.equal(new Set(all.map(t=>t.tracker)).size,285)
   assert.equal(readFileSync(join(root,'components',loginProfiles.id+'.md'),'utf8'),loginProfilesSpec(),
-    'Refresh the Login Profiles spec with tools/pack.mts --write')
+    'Refresh the account workflow annex with tools/pack.mts --write')
+  assert.equal(componentName(modelRegistry),'Model Registry')
+  assert(existsSync(join(root,'launch/MODEL-REGISTRY.md')),modelGuide)
+  const registryBrief=describe(modelRegistry)
+  const actions=read('integration/interfaces.json').filter(p=>p.owner===modelRegistry)
+    .flatMap(p=>p.cli?[p.entry,p.cli]:[p.entry])
+  for(const term of ['registerRoute','chooseProvider','route_priority','Smart',loginProfiles.component,modelGuide,...actions,...accountSkills])
+    assert(registryBrief.includes(term),'Model Registry lookup missing '+term)
+  assert.equal(readLoginProfiles(loginProfiles.id),readLoginProfiles(loginProfiles.component))
   for(const t of loginProfiles.tickets) {
     const text=readLoginProfiles(t.id)!
-    for(const detail of [unitSpec(t),...t.owner_paths,t.symbol,t.acceptance,t.failure,...t.depends_on])
+    for(const detail of [unitSpec(t,loginProfiles.id),...t.owner_paths,t.symbol,t.acceptance,t.failure,...t.depends_on])
       assert(text.includes(detail),t.id+' missing '+detail)
     if(t.tracker!==null)assert.equal(text,readLoginProfiles('#'+t.tracker))
   }
@@ -357,6 +395,8 @@ function check() {
   for (const t of all) {
     const text=describe(t.id)
     const short=review(t.id)
+    if(t.component===modelRegistry)for(const view of [text,short,reuse(t.id),order(t.id)])
+      assert(view.includes(modelGuide),t.id+' missing Model Registry guide')
     assert(short.includes(unitSpec(t)) && short.includes(t.symbol) && [...allowedPaths(t)].every(path=>short.includes(path)),t.id+' review scope')
     const firstCheck=short.split('\nFirst check · ')[1]?.split('\n')[0]
     assert(firstCheck && text.includes(firstCheck),t.id+' matching review and brief')
@@ -418,7 +458,7 @@ function check() {
   }
   console.log(all.length,'briefs,',examples.length,'components,',examples.filter(x=>!x.trial).length,
     'deferred comparisons. Longest ticket review',longestReview,'words. Longest brief',longest,'words. Four altered records rejected.')
-  console.log(loginProfiles.id,loginProfiles.title,'·',loginProfiles.tickets.length,'proposed units outside the original plan.')
+  console.log(modelRegistry,componentName(modelRegistry),'·',loginProfiles.tickets.length,'optional account drafts under',loginProfiles.id)
 }
 
 function role(key?:string) {
@@ -433,13 +473,15 @@ function role(key?:string) {
   return intro.trim()+'\n\n## '+card.trim()
 }
 
-const [key='pilot',...extra]=process.argv.slice(2)
-const lookup=['reuse','review','order'].includes(key)
-if(extra.length>Number(lookup || key==='role'))throw new Error('Choose one component or one ticket.')
+const [command='pilot',...extra]=process.argv.slice(2)
+const lookup=['reuse','review','order'].includes(command)
+if(extra.length>Number(lookup || command==='role'))throw new Error('Choose one component or one ticket.')
+const key=canonical(command)
+if(lookup && extra.length)extra[0]=canonical(extra[0])
 const addition=lookup?readLoginProfiles(extra[0],key):readLoginProfiles(key)
 if(addition)console.log(addition)
 else if(key==='--check')check()
-else if(key==='order')console.log(readOrder(extra[0]))
+else if(key==='order')console.log(order(extra[0]))
 else if(key==='role')console.log(role(extra[0]))
 else if(key==='review')console.log(extra.length?review(extra[0]):readFileSync(join(root,'REVIEW.md'),'utf8').trim())
 else if(key==='reuse')console.log(extra.length?reuse(extra[0]):readFileSync(join(root,'launch/V0-REUSE.md'),'utf8').trim())

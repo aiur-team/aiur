@@ -6,7 +6,7 @@ The first question is whether a caller can start one supervised task and recover
 
 **Reviewing the design?** [Choose one component](docs/research/2026-12-15-aiur-v1-component-review/implementation/REVIEW.md) or run `node docs/v1.mts review BO-01` for its proposed starting point and the tradeoff. [The A/B/C/D test](docs/research/2026-12-15-aiur-v1-component-review/benchmark/ABCD.md) is on hold. Prepare a proposal only on request. Even a free trial needs separate owner approval.
 
-**[Start with the agent handoff](V1.md)** · [79 current component specifications](docs/research/2026-12-15-aiur-v1-component-review/implementation/README.md) · [Build order](docs/research/2026-12-15-aiur-v1-component-review/implementation/launch/ORDER.md) · [Design decisions](docs/research/2026-12-15-aiur-v1-component-review/implementation/requirements.md)
+**[Start with the agent handoff](V1.md)** · [78 current component specifications](docs/research/2026-12-15-aiur-v1-component-review/implementation/README.md) · [Build order](docs/research/2026-12-15-aiur-v1-component-review/implementation/launch/ORDER.md) · [Design decisions](docs/research/2026-12-15-aiur-v1-component-review/implementation/requirements.md)
 
 ## Get a clean checkout
 

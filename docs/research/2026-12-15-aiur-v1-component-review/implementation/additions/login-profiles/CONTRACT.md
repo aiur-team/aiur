@@ -1,6 +1,6 @@
-# Login Profiles contract
+# Model Registry account contract
 
-[BO-79](../../components/BO-79.md) | [Skill routes](SKILLS.md) | [Evidence](RESEARCH.md)
+[Model Registry](../../launch/MODEL-REGISTRY.md) | [Account guide BO-79](../../components/BO-79.md) | [Skill routes](SKILLS.md) | [Evidence](RESEARCH.md)
 
 **Proposed, local and optional.** A profile is a name for one provider login on one machine. A session is a chat running under that login. A switch starts a separate destination. It never changes the sign-in underneath a running process.
 
@@ -85,12 +85,12 @@ Choose native or delegated access separately on each side. For the first copy ac
 
 | Owner | Its decision |
 | --- | --- |
-| Login Profiles | Resolve a local binding and its generation, isolate a child and coordinate a supervised chat handoff. |
+| Model Registry local adapter | Resolve a local binding and its generation, isolate a child and coordinate a supervised chat handoff. |
 | Native provider | Authenticate, store credentials, check trust, grant conversation access and start a supported session. |
 | [Session Launcher](../../components/BO-65.md) | Optional terminal creation, named windows and reattachment. A missing terminal adapter does not change account choice. |
 | [Artifact Bridge](../../components/BO-63.md) | Verify authority for the artifact, transfer only approved content and reconcile the resulting revision. Login Profiles supplies local account selections. |
 | [Agent Runner](../../components/BO-01.md) | Run identity, permissions, execution, cancellation, recovery and exit evidence. A profile handoff cannot migrate a live attempt. |
-| [Provider Selection](../../components/BO-24.md), [Quota Monitor](../../components/BO-23.md), [Usage Ledger](../../components/BO-22.md) and [Spend Limits](../../components/BO-25.md) | Choose eligible routes, report remaining capacity, attribute actual use and authorize spend. Recheck a funded identity on acceptance. A mismatched account cannot spend another account’s reservation. |
+| [Model Registry selector](../../components/BO-24.md), [Quota Monitor](../../components/BO-23.md), [Usage Ledger](../../components/BO-22.md) and [Spend Limits](../../components/BO-25.md) | Choose eligible routes, report remaining capacity, attribute actual use and authorize spend. Recheck a funded identity on acceptance. A mismatched account cannot spend another account’s reservation. |
 | [Work Claims](../../components/BO-03.md) | Sole authority for coordinated work. A chat copy, profile change or handoff summary grants no claim. |
 | [Skill Manager](../../components/BO-41.md) and [Skill Directory](../../components/BO-42.md) | Install explicitly selected skills and route requests without taking over sign-in. |
 
