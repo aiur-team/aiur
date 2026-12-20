@@ -25,6 +25,15 @@ for (const [script, ...args] of [
   test([script, ...args].join(' '), () => run(script, ...args))
 }
 
+test('embedded benchmark links open from both GitHub and the public guide', () => {
+  const text = readFileSync(research + '/BENCHMARK.md', 'utf8')
+  const repo = 'https://github.com/aiur-team/aiur/blob/v1/'
+  for (const [,url] of text.matchAll(/\]\(([^\s)]+)\)/g)) {
+    assert.match(url, /^(?:https:\/\/|#)/, 'Relative to the wrong directory when embedded · ' + url)
+    if (url.startsWith(repo)) assert.ok(existsSync(url.slice(repo.length).split('#')[0]), url)
+  }
+})
+
 test('the A/B/C/D lookup can only print the dormant plan', () => {
   const doc = readFileSync(research + '/benchmark/ABCD.md', 'utf8')
   assert.equal(run('docs/v1.mts', 'abcd').trim(), doc.trim())
