@@ -6,13 +6,15 @@
 
 ## What to assign
 
+Use the [role](ROLES.md) and [checked order](ORDER.md) before implementation. The pilot is a subset of the [full priority plan](PRIORITIES.md). Skip the three planning and skill packages while the instructions suffice. For a Claude lead, [verify the chosen background route](DELEGATION.md) before relying on it.
+
 **Nothing is active.** After authorization, plan one primary component at a time against roughly 20% of the weekly allocation for all Aiur work. At each handoff, include usage to date, outstanding commitments and enough headroom to verify or stop safely. Count retries, reviews and prerequisite work once. If the next bounded step will not fit or remaining usage is unclear, preserve the attempt and evidence and pause for reconciliation or the next window. This is a planning limit. It creates no automatic quota enforcement or launch at reset.
 
 Read the [two implementation options](../../../2026-12-17-reuse-options/REPORT.md) with the operator for the selected component. Keep the Aiur package stable either way. When a prerequisite blocks the caller, [supply only the missing operation](../requirements.md#when-a-prerequisite-is-missing) through its own package and return here. Keep independent work parked.
 
 | Focus | Preferred order | Smallest useful result |
 | --- | --- | --- |
-| Agent Runner | [#9061](https://github.com/aiur-team/aiur/issues/9061) → [#9063](https://github.com/aiur-team/aiur/issues/9063) → [#9062](https://github.com/aiur-team/aiur/issues/9062) → [#9064](https://github.com/aiur-team/aiur/issues/9064) | Reserve with zero launches. Recover the original attempt before expanding. Bind the role and test one packed adapter from a clean consumer. |
+| Agent Runner | [#9061](https://github.com/aiur-team/aiur/issues/9061) → [#9062](https://github.com/aiur-team/aiur/issues/9062) → [#9063](https://github.com/aiur-team/aiur/issues/9063) → [#9064](https://github.com/aiur-team/aiur/issues/9064) | Reserve with zero launches. Bind the role, recover the original attempt and test one packed adapter from a clean consumer. |
 | Request | [#9116](https://github.com/aiur-team/aiur/issues/9116) → [#9117](https://github.com/aiur-team/aiur/issues/9117) | An agent opens one Request without a ticket. The creator or authorized Executor returns one revision-bound Command. A lost response and repeated submission recover one receipt. |
 | Message Delivery | [#9251](https://github.com/aiur-team/aiur/issues/9251) → [#9253](https://github.com/aiur-team/aiur/issues/9253) | Choose the listener policy, then reconcile each recipient in a fake store. Test a wrong login, missing reply and duplicate receipt. Preserve an explicit hold. |
 

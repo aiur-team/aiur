@@ -6,6 +6,10 @@
 
 [Provider routes and proof](implementation/launch/PROVIDERS.md) · Claude and Codex examples illustrate individual paths. For any harness, verify the required role on the receiving session. A successful Khala join, login or model lookup alone carries no role evidence.
 
+[Immediate V1 instructions](implementation/launch/ROLES.md) · [Claude and Codex handoffs](implementation/launch/DELEGATION.md) · [Current OGM comparison](implementation/launch/DELEGATION.md#how-a-worker-gets-the-right-brief)
+
+The nine profiles below explore the design. Use one short role for current work. The earlier 16-role OGM example is historical. The December 20 comparison finds 18 roles and 45 distinct required skill names, reinforcing the need to resolve by step and revision.
+
 ## One assignment from planning through verification
 
 Suppose a team requests a searchable activity feed. Build Order breaks it into useful deliverables. A design step proposes the screen. Once the data contract is agreed, UI and API work can proceed in parallel against a shared fixture. QA exercises the combined result. The same worker can do several steps.
