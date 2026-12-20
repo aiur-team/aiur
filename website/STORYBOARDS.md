@@ -1,8 +1,27 @@
-# Five ways a request can move through Aiur
+# Follow a ticket
 
-**For design review.** These are illustrations of proposed V1 behavior. The [homepage](HOMEPAGE.md) still runs one continuous illustration. The five stories have no playback controls, timer, tickets or live effects. Review one before choosing how to show it.
+The [homepage](HOMEPAGE.md) illustrates V1 proposals. Opening **Follow a ticket** advances through these [ten journeys](src/home/journeys.js) in order, independently of which train has just arrived. Each one visits all [six stations](src/home/stations.js). The ordinary background traffic takes shorter routes. No example starts an agent, creates a ticket, runs an experiment or spends money.
 
-The [five phases](../docs/research/2026-12-15-aiur-v1-component-review/implementation/integration/INTAKE.md) describe a user's journey. The six building colors identify **who can help**. A step can touch several categories. An answer might skip most of the machinery. Two platforms represent machines, each able to handle different steps of the same job. A crane represents an agent handling a step. The work keeps its identity across handoffs.
+| Example | What appears on the pallet | What the work has to prove |
+| --- | --- | --- |
+| Space combat | A jet over a city | A hit plays exactly one sound after the flight, combat and audio work converges. |
+| Live transit | A tram under an arrival clock | A stale feed cannot claim a live arrival or send duplicate alerts. |
+| Perps DEX chain | Linked blocks with a confirmation mark | A simulated price outage blocks stale orders without changing paper balances. |
+| Block tower | A stack of falling blocks | One drop increments the combo once, even if it clears two rows. |
+| Wind Island | A wind turbine | The new landing page reuses the existing form and a double tap requests one callback. |
+| Rover kits | A solar rover | The cart and receipt agree on the optional panel and discount after a refresh. |
+| Lunar observatory | A telescope | Both sides of midnight survive an export in different browser time zones. |
+| Reef dives | A submarine | A held seat leaves inventory and the old API never implies a precise count. |
+| Pocket synth | A keyboard | The final note survives an offline recording and export. |
+| Lighthouse alerts | A lighthouse | A restart during an outage does not page the operator again. A new outage still does. |
+
+A text message can open a discussion or resume earlier context. Only audio prompts need speech tools. An image travels with the message and becomes an input to research through Artifact Bridge. Each component name appears once per story, under its own category. These are selected examples of the work. A real implementation can revisit a component.
+
+The [homepage check](scripts/check-homepage.mjs) validates all 30 story and input combinations. The [browser checks](tests/ticket-products.spec.ts) verify the original input, the four model stages and reverse movement. A label’s width illustrates its place in the sequence. It is not a performance estimate.
+
+## Earlier shorter routes for design review
+
+The following proposals explore [different ways to handle a prompt](../docs/research/2026-12-15-aiur-v1-component-review/implementation/integration/INTAKE.md), including work that ends in an answer. They remain available for comparison outside the guided tour.
 
 ## 1. Why is my dashboard stale?
 
@@ -11,7 +30,7 @@ The [five phases](../docs/research/2026-12-15-aiur-v1-component-review/implement
 - **See** the image arrive, a local observation return and an answer appear. The work leaves the line early.
 - **Human decision** is unnecessary for a read. Text inside the screenshot cannot authorize a restart.
 - **Proof** is a timestamped observation with its scope. No fabricated current state, new ticket or agent launch.
-- [Dashboard findings](../docs/research/2026-12-15-aiur-v1-component-review/implementation/integration/DASHBOARD-READS.md) · [Freshness](../docs/research/2026-12-15-aiur-v1-component-review/implementation/integration/FRESHNESS.md)
+- [Dashboard findings](../docs/research/2026-12-15-aiur-v1-component-review/implementation/integration/DASHBOARD-READS.md) and [Freshness](../docs/research/2026-12-15-aiur-v1-component-review/implementation/integration/FRESHNESS.md)
 
 ## 2. Fix the signup button on narrow phones
 
@@ -40,7 +59,7 @@ The [five phases](../docs/research/2026-12-15-aiur-v1-component-review/implement
 - **See** a Request arrive with the two options. Only the prototype waits. Sound work continues. A revision returns to the prototype once, preserving unrelated work. The same task can pass between models.
 - **Human decision** binds the chosen mockup and revision. Viewing the preview, leaving a note or approving the design cannot release the product.
 - **Proof** is an interactive preview that starts a playable project through the chosen path and preserves existing saves. Provider names illustrate roles. Check effective capabilities, permission and budget before delegation.
-- [Early review](../docs/research/2026-12-15-aiur-v1-component-review/implementation/integration/HARNESS.md#decide-while-it-can-change-the-plan) · [Provider routes](../docs/research/2026-12-15-aiur-v1-component-review/implementation/launch/PROVIDERS.md)
+- [Early review](../docs/research/2026-12-15-aiur-v1-component-review/implementation/integration/HARNESS.md#decide-while-it-can-change-the-plan) and [Provider routes](../docs/research/2026-12-15-aiur-v1-component-review/implementation/launch/PROVIDERS.md)
 
 ## 5. Change the margin rule on a perps exchange testnet
 
@@ -49,4 +68,4 @@ The [five phases](../docs/research/2026-12-15-aiur-v1-component-review/implement
 - **See** two independently verified outputs meet at an integration check. Compare each candidate with the known-good counterpart. If a merge group contains several changes, use bounded subdivision to isolate contributing revisions. A failure that needs both changes stays attributed to the interaction. Repair the affected branch and verify the new pair.
 - **Human decision** fixes product policy up front. Keep the existing release gate. A testnet exercise has no authority over production or real funds.
 - **Proof** names the exact pair of revisions and the results immediately below, at and above the boundary. Cross-repository publication needs an explicit compatibility and rollback order. A single repository's green queue cannot make two landings atomic.
-- [Failure isolation](../docs/research/2026-12-15-aiur-v1-component-review/implementation/integration/BISECT.md) · [Queue options](../docs/research/2026-12-15-aiur-v1-component-review/implementation/integration/QUEUE.md)
+- [Failure isolation](../docs/research/2026-12-15-aiur-v1-component-review/implementation/integration/BISECT.md) and [Queue options](../docs/research/2026-12-15-aiur-v1-component-review/implementation/integration/QUEUE.md)

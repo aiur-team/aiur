@@ -70,7 +70,8 @@ export const examples = {
   ],
   'group-runner': [
     'Run another agent and save its answer and exit status.',
-    ['bug-ant','Failing test'], ['bolt','Delegate to agent'], ['document-check','Saved diagnosis']
+    ['chat-bubble-bottom-center-text','Prompt'], ['agent','Agent'], ['folder-open','Workspace'],
+    ['signal-pulse','Events'], ['document-text','Final answer'], ['clipboard-document-check','Exit record']
   ],
   'agent-sandbox': [
     'Limit what a worker can access and consume.',

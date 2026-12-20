@@ -52,6 +52,7 @@
 .mapNode.linked circle{r:9px}
 .mapNode:is(.on,.linked) .mapStem{opacity:.95;stroke-width:3}
 .mapNode.on circle{r:11px;stroke:var(--ink)}
+.mapNode[aria-current=true] circle{r:13px;stroke-width:3}
 .mapNode:focus-visible circle{stroke:var(--focus);stroke-width:4}
 #mapLinks path:is(.out,.in){opacity:1;stroke-width:3.4}
 #mapFlow .out,.edgeTables [data-direction=out] caption{color:var(--blue2)}
@@ -65,7 +66,7 @@
 .edgeTables td{padding:3px 0;overflow-wrap:anywhere}
 .edgeTables span{display:flex;align-items:center;gap:6px}
 .edgeTables small{color:var(--muted);font-size:.74rem}
-.mapChip.related{box-shadow:0 0 0 1px var(--family);background:color-mix(in srgb,var(--family) 15%,var(--paper))}
+.mapChip.related{border-color:color-mix(in srgb,var(--family) 68%,transparent);background:color-mix(in srgb,var(--family) 14%,var(--paper))}
 #components #results{grid-area:list;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:15px 22px;align-items:start}
 #components #results:not(.overview){grid-template-columns:1fr}
 .mapGroup{padding:0;border:0}
@@ -75,6 +76,9 @@
 .mapChip{display:inline-flex;align-items:center;gap:7px;min-height:38px;padding:5px 9px;border-radius:9px;font-size:.86rem;font-weight:530;line-height:1.2;text-align:left;color:var(--light);background:color-mix(in srgb,var(--family) 8%,var(--paper));border:1px solid color-mix(in srgb,var(--family) 22%,transparent)}
 .mapChip svg{color:var(--family)}
 .mapChip:is(:hover,.on){border-color:var(--family);background:color-mix(in srgb,var(--family) 20%,var(--paper));color:var(--ink)}
+/* Both themes use the deeper family shade under the white glyph. */
+#results .mapChip[aria-expanded=true]{color-scheme:light;background:var(--family);border-color:var(--family);color:#fff}
+#results .mapChip[aria-expanded=true] svg{color:inherit;stroke-width:2}
 .overview .mapGroup>div{display:flex;flex-wrap:wrap;gap:5px}
 .overview .mapChip{width:clamp(28px,2.3vw,33px);aspect-ratio:1;padding:0;justify-content:center;min-height:0;border-radius:8px}
 .overview .mapChip span{display:none}
@@ -110,4 +114,7 @@
  .mapGroup>div{grid-template-columns:repeat(auto-fit,minmax(min(175px,100%),1fr))}
  .overview .mapChip{width:38px}
 }
-@media(forced-colors:active){.mapNode circle,.mapStem,.mapArc{stroke:CanvasText}}
+@media(forced-colors:active){
+ .mapNode circle,.mapStem,.mapArc{stroke:CanvasText}
+ #results .mapChip[aria-expanded=true]{background:Highlight;color:HighlightText;border-color:Highlight}
+}

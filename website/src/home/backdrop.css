@@ -3,6 +3,7 @@
  content:"";opacity:.12;
  background:radial-gradient(circle,var(--blue) .55px,transparent 1.25px) center/22px 22px;
 }
+#catalogBackdrop{position:relative;isolation:isolate}
 #drift{
  width:calc(100% + var(--tile));height:100%;color:var(--blue);opacity:.055;
 }

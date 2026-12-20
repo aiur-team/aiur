@@ -269,7 +269,7 @@ export interface OpencodeScript {
 }
 
 export const OPENCODE_SCRIPT: OpencodeScript = {
-  chip: "Build · issue-321",
+  chip: "Build issue-321",
   inputLabel: "issue-321 its-everdred/shopwave",
   history: [
     { kind: "prose", text: "Adding product analytics to the checkout funnel." },

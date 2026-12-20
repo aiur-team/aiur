@@ -53,7 +53,7 @@ export function ticketProgress({story,input,stations,byId,glyph,esc}){
    legend.dataset.family=done?'ship':rows[i].row.dataset.family;
    const station=story.steps[i].station;
    legend.innerHTML=done?glyph('check',18)+'Delivered':
-    glyph(stations[station].icon,17)+`Step ${i+1} of ${rows.length} · ${esc(stages[station])}`;
+    glyph(stations[station].icon,17)+`<span>Step ${i+1} of ${rows.length}</span> <b>${esc(stages[station])}</b>`;
   }
   rows.forEach((item,k)=>{
    const {row,button,bar,segments}=item;

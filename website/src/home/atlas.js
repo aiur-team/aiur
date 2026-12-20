@@ -46,7 +46,7 @@ export function atlas({data,glyph,esc,open,find,clear,search,edges}){
   }).join('')}</g>
   <g id="mapNodes">${rows.map(c=>{
    const p=at.get(c.id);
-   return `<a class="mapNode" href="#component/${c.id}" data-id="${c.id}" data-family="${c.category}" tabindex="-1" transform="translate(${n(p.x)} ${n(p.y)})" aria-label="${esc(c.name)}. ${esc(groups.get(c.category).title)}. Determinism · ${levels[c.level-1][0]}.">
+   return `<a class="mapNode" href="#component/${c.id}" data-id="${c.id}" data-family="${c.category}" tabindex="-1" transform="translate(${n(p.x)} ${n(p.y)})" aria-label="${esc(c.name)}. ${esc(groups.get(c.category).title)}. Determinism is ${levels[c.level-1][0]}.">
    <path class="mapStem" transform="rotate(${n(p.turn)})" d="M-8 0H${-n(p.stem)}"/><circle r="7"/></a>`;
   }).join('')}</g></svg>
   <div class="mapScale" role="group" aria-label="Filter by determinism"><span>Determinism</span>
@@ -74,7 +74,7 @@ export function atlas({data,glyph,esc,open,find,clear,search,edges}){
   list.innerHTML=categories.map(g=>{
    const mine=pool.filter(c=>c.category===g.id);
    return mine.length?`<section class="mapGroup" data-family="${g.id}" aria-labelledby="group-${g.id}"><h3 id="group-${g.id}">${glyph(g.art,18)}${esc(g.title)}<span>${mine.length}</span></h3>
-    <div>${mine.map(c=>`<button type="button" class="mapChip" data-entry="${c.id}" data-band="${c.level-1}" aria-controls="finder" aria-expanded="false" aria-label="${esc(c.name)}" aria-description="Determinism · ${levels[c.level-1][0]}">${glyph(c.icon,18)}<span>${esc(c.name)}</span></button>`).join('')}</div></section>`:'';
+    <div>${mine.map(c=>`<button type="button" class="mapChip" data-entry="${c.id}" data-band="${c.level-1}" aria-controls="finder" aria-expanded="false" aria-label="${esc(c.name)}" aria-description="Determinism is ${levels[c.level-1][0]}">${glyph(c.icon,18)}<span>${esc(c.name)}</span></button>`).join('')}</div></section>`:'';
   }).join('')||`<div class="empty"><h3>No matching components</h3><p>Try a shorter search or a task like “review” or “token limits”.</p><button type="button" class="secondary" data-reset>Clear filters</button></div>`;
   mark();
  }

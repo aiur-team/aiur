@@ -35,6 +35,9 @@ assert.deepEqual(data.categories.map(({ id, title }) => [id, title]), epics.map(
 // Overrides are the same leaves that the V1 skill directory resolves over the filed plan.
 const leafNames = new Map(json('implementation/integration/skill-links.json').map(t => [t.id, t.name]))
 const settings = json('library/src/catalog.json').audit
+const surfaces = json('implementation/integration/interfaces.json')
+assert.equal(surfaces.length, 113)
+assert.equal(new Set(surfaces.map(row => row.capability)).size, surfaces.length)
 const reviewed = new Map(inventory.map(c => [c.component, byId.get(c.id)]))
 assert.equal(ratings.length, 78)
 assert.equal(byId.size, ratings.length)
@@ -106,10 +109,56 @@ for (const [key, source] of [['workflows', 'workflow-choices'], ['handoffs', 'ha
     ;(plan[key] ??= []).push(ticket)
   }
 }
+
+// Host and view names follow the reviewed capability routes. A possible
+// dashboard presentation or a future MCP candidate is not a binding.
+const channels = {
+  'aiur-sdk': ['SDK'], 'web-api-host': ['HTTP'], dashboard: ['Dashboard'],
+  'mcp-server': ['MCP', 'HTTP', 'stdio'], 'documentation-site': ['Web'],
+  'experiment-viewer': ['Web'], 'build-order-renderer': ['Embed'], 'request-widget': ['Widget'],
+  'ui-kit': ['Embed'], 'build-activity-board': ['Dashboard', 'Embed'],
+  'ticket-details': ['Widget'], 'conversation-widget': ['Dashboard', 'Widget'],
+  'khala-backend': ['Khala'], 'khala-frontend': ['Embed'],
+  'repository-mirror': ['Webhook'], 'incident-alerts': ['Inbox'],
+  'phone-app': ['Dashboard', 'Phone'], 'watch-app': ['Watch'], 'stream-deck': ['Stream Deck'],
+  'voice-conversation': ['Voice'], tui: ['Terminal'], 'session-launcher': ['Terminal'],
+  'experiment-statistics': ['Script']
+}
+for (const id of Object.keys(channels)) assert(surfaces.some(row => row.capability === id), id)
+
+function proposedAccess(ticket) {
+  const rows = surfaces.filter(row => row.owner === ticket.id)
+  assert.deepEqual(rows.map(row => row.capability).sort(), [...ticket.members].sort(), ticket.id + ' interfaces')
+  const ports = rows.flatMap(row => [row, ...(row.more ?? [])])
+  // Use the first declared command. The CLI host lists help as its entry
+  // because individual components own their own subcommands.
+  const cli = ports.find(p => p.cli)?.cli ?? rows.find(p => p.capability === 'cli')?.entry ?? null
+  const names = new Set()
+  if (cli) {
+    assert.match(cli, /^aiur (?:--help|[a-z][a-z0-9-]*(?: [a-z][a-z0-9-]*)*(?: <id>)?(?: --json)?)$/)
+    names.add('CLI')
+  }
+  for (const { id, bindings } of ticket.operations ?? []) {
+    assert(ports.some(p => p.entry === id && p.cli === bindings.cli), id + ' has no matching command')
+    for (const [key, name] of Object.entries({
+      dashboard: 'Dashboard', client: 'SDK', http: 'HTTP', mcp: 'MCP', tui: 'Terminal'
+    })) if (bindings[key]) names.add(name)
+  }
+  for (const { capability, kind } of rows) {
+    if (kind === 'export') names.add('Library')
+    if (kind === 'skill') names.add('Skill')
+    for (const name of channels[capability] ?? []) names.add(name)
+  }
+  return { interfaces: [...names], cli }
+}
+
 for (const component of data.components) {
   const ticket = proposals.find(t => t.component === component.id)
   const review = ratings.find(r => r.id === ticket.id)
-  const fields = presentation(ticket, review, settings.find(row => row.component === component.id).settings)
+  const fields = {
+    ...presentation(ticket, review, settings.find(row => row.component === component.id).settings),
+    ...proposedAccess(ticket)
+  }
   const spec = '/docs/components/' + component.id
   const verification = plans.get(component.id)
   const skill = leafNames.get(ticket.id) ?? ticket.skill
@@ -151,7 +200,8 @@ for (const component of data.components) {
   assert.equal(component.level, reviewed.get(component.id), component.id + ' determinism')
   glyph(component.icon)
   const [summary, ...steps] = examples[component.id]
-  assert(summary && steps.length)
+  assert(summary)
+  assert.equal(steps.length, component.id === 'group-runner' ? 6 : 3, component.id + ' illustration')
   for (const [name,label] of steps) {
     glyph(name)
     assert(label)

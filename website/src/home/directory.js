@@ -1,4 +1,5 @@
 import {examples} from './examples.js';
+import {runDiagram} from './run-diagram.js';
 import {invocation,currentHash} from './trials.js';
 import {dependencies} from './dependencies.js';
 import {levels} from './balance.js';
@@ -10,6 +11,13 @@ function checkTerms({method,rule,issues,workflows=[],handoffs=[]}){
  return [method,rule,...Object.keys(issues),...Object.values(issues),workflows.length?'workflow':'',handoffs.length?'handoff':''].join(' ');
 }
 const $=s=>document.querySelector(s);
+const symbols={
+ CLI:'command-line',Terminal:'window',Skill:'book-open',Dashboard:'rectangle-group',
+ SDK:'code-bracket',MCP:'puzzle-piece',HTTP:'globe-alt',stdio:'arrows-right-left',
+ Khala:'chat-bubble-left-right',Embed:'code-bracket-square',Widget:'squares-2x2',
+ Library:'archive-box',Webhook:'signal-pulse',Web:'globe-alt',Script:'document-text',
+ Inbox:'inbox-stack',Voice:'microphone','Stream Deck':'squares-deck',Phone:'device-phone-mobile',Watch:'watch-face'
+};
 export function directory({data,esc,menu,glyph}){
  const {categories,components,recipes}=data,byId=new Map(components.map(x=>[x.id,x]));
  const search=$('#libraryQuery'),panel=$('#finder'),about=$('#about');
@@ -45,20 +53,34 @@ export function directory({data,esc,menu,glyph}){
   const exampleLabel=handoffs?'Handoff examples':workflows?'Workflow examples':'Ticket examples';
   panel.dataset.family=c.category;
   panel.dataset.band=c.level-1;
-  about.innerHTML=`<div class="unitTitle">${glyph(c.icon,28)}<h2 id="componentName">${esc(c.name)}</h2>
-   <span>${esc(groups.get(c.category).title)}</span><span class="levelName">${levels[c.level-1][0]}</span></div>
-   <div class="unitText">
-    <div><p>${esc(c.summary)}</p><code>Proposed skill · ${esc(invocation(c))}</code></div>
-    <div><p>${esc(c.example)}</p></div>
+  const [brief,...steps]=examples[id];
+  const [balance,meaning]=levels[c.level-1];
+  const channels=(c.interfaces??[]).map(name=>
+   `<span>${glyph(symbols[name],15)}${esc(name)}</span>`).join('');
+  const command=(label,icon,value)=>`<code aria-label="${label} ${esc(value)}" title="${label}">${glyph(icon,16)}<span>${esc(value)}</span></code>`;
+  const illustration=id==='group-runner'?runDiagram(steps,glyph,esc):
+   `<ol class="unitExample" aria-label="Example">${steps.map(([icon,name])=>`<li><span>${glyph(icon,27)}</span>${esc(name)}</li>`).join('')}</ol>`;
+  about.innerHTML=`<div class="unitIntro">
+    <div class="unitTitle"><span class="unitIcon">${glyph(c.icon,26)}</span><h2 id="componentName">${esc(c.name)}</h2></div>
+    <div class="unitTags"><span class="family">${esc(groups.get(c.category).title)}</span>
+     <span class="levelName" title="${esc(meaning)}" aria-label="Determinism is ${esc(balance)}">
+      <span aria-hidden="true">${levels.map((_,i)=>`<i class="${i<c.level?'lit':''}"></i>`).join('')}</span>${esc(balance)}</span>
+     <span class="previewTag">V1 preview</span></div>
+    <p>${esc(c.summary||brief)}</p>
+    ${channels?`<div class="channels" role="group" aria-label="Interfaces">${channels}</div>`:''}
+    <div class="unitCommands">${command('Skill','sparkles',invocation(c))}${c.cli?command('CLI','command-line',c.cli):''}</div>
    </div>
+   ${illustration}
    ${edges.render(id)}
-   <div class="unitLinks"><a href="${esc(c.spec)}">Component guide <span aria-hidden="true">→</span></a>
-    <a href="${esc(c.spec)}#ticket-examples">${exampleLabel}</a>
-    <a href="${esc(c.spec)}#verification-plan" title="${esc(rule)}">Verification plan</a></div>`;
+   <div class="unitLinks">
+    <a href="${esc(c.spec)}">${glyph('book-open',17)}Component guide${glyph('chevron-right',15)}</a>
+    <a href="${esc(c.spec)}#ticket-examples">${glyph('ticket',17)}${exampleLabel}</a>
+    <a href="${esc(c.spec)}#verification-plan" title="${esc(rule)}">${glyph('check-badge',17)}Verification plan</a></div>`;
   panel.hidden=false;
   if(!fromLink)history[replace?'replaceState':'pushState']({aiurDemo:true},'','#component/'+id);
   if(dot)return;
-  $('#close').focus({preventScroll:true});
+  const focusTarget=fromLink?panel:$('#close');
+  focusTarget.focus({preventScroll:true});
   panel.scrollIntoView({block:'nearest',behavior:'instant'});
  }
  function hide(focus){

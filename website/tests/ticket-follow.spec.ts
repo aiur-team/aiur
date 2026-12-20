@@ -215,7 +215,7 @@ test('reduced motion follows both incoming wagons through all six stations and r
       const state=await progress(page)
       expect(state).toMatchObject({
         index:station,chamber:`0 ${Math.floor(station/2)} ${station%2}`,working:'1',
-        beacon:name,footer:`Step ${station+1} of 6 · ${name}`,step:'step',stage:50
+        beacon:name,footer:`Step ${station+1} of 6 ${name}`,step:'step',stage:50
       })
       expect(state.overall).toBe(Math.floor(100*(station+.5)/labels.length))
       expect(state.overall).toBeGreaterThan(last)
@@ -251,12 +251,12 @@ test('manual playback fits a phone and preserves the reduced motion setting',asy
   await expect(page.locator('#promptText')).toContainText('city transit app')
   await page.getByRole('button',{name:'Next step'}).click()
   await expect(page.locator('#ticketBeacon')).toHaveText('Integrate')
-  await expect(page.locator('#ticketBeat')).toHaveText('Step 2 of 6 · Integrate')
+  await expect(page.locator('#ticketBeat')).toHaveText('Step 2 of 6 Integrate')
   await page.getByRole('button',{name:'Next step'}).click()
   await expect(page.locator('#ticketBeacon')).toHaveText('Plan')
   await page.getByRole('button',{name:'Next step'}).click()
   await expect(page.locator('#ticketBeacon')).toHaveText('Implement')
-  await expect(page.locator('#ticketBeat')).toHaveText('Step 4 of 6 · Implement')
+  await expect(page.locator('#ticketBeat')).toHaveText('Step 4 of 6 Implement')
   await expectTicketRows(page)
   await expect(page.locator('#ticketBeat')).toBeInViewport()
   await expect(page.locator('.tripControls')).toBeInViewport()
@@ -391,7 +391,7 @@ test('renamed components and their previous search terms open the same guides',a
       await match.click()
       await expect(page.locator('#componentName')).toHaveText(name)
       await expect(page.getByRole('link',{name:'Component guide',exact:true})).toHaveAttribute('href','/docs/components/'+id)
-      if(id==='elevenlabs-adapter')await expect(page.locator('#about code')).toContainText('/aiur-voice adapters')
+      if(id==='elevenlabs-adapter')await expect(page.locator('#about code').first()).toContainText('/aiur-voice adapters')
     }
   }
 })

@@ -100,7 +100,7 @@ async function copy(button,value){
 }
 export function displayDirectory(data){
  const {components}=data;
- backdrop($('#components'),components);
+ backdrop($('#catalogBackdrop'),components);
  const byId=new Map(components.map(c=>[c.id,c]));
  // The animation can load without the catalog. Its component badges use the same paths as the list.
  const marks=$('#factory defs');
@@ -111,7 +111,7 @@ export function displayDirectory(data){
   const building=ref.closest('[data-chamber]');
   building.dataset.family=c.category;
   const title=document.createElementNS('http://www.w3.org/2000/svg','title');
-  title.textContent=families.get(c.category)+' · '+c.name;
+  title.textContent=c.name+' ('+families.get(c.category)+')';
   building.prepend(title);
   if(document.getElementById(id))continue;
   marks.insertAdjacentHTML('beforeend',`<symbol id="${id}" viewBox="0 0 24 24"><path d="${strokes[c.icon]}" fill="none" stroke-width="2"/></symbol>`);

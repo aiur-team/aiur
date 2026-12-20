@@ -1,4 +1,5 @@
 @import url('./families.css');
+@import url('./run-diagram.css');
 #factory{filter:drop-shadow(0 19px 36px #07132545)}
 #factory>svg{overflow:visible}
 #factory [data-crystal]{filter:drop-shadow(0 0 12px #009aff80)}
@@ -13,29 +14,77 @@
 [data-band="4"]{--tone:light-dark(#00745b,#6be3c5)}
 .empty{padding:28px 0}
 .empty p{margin:8px 0 20px}
-#finder{position:relative;border-top:1px solid var(--line);padding:22px 0 0;margin-top:22px;scroll-margin-block:16px}
-#close{position:absolute;right:0;top:14px}
-.unitTitle,.unitLinks,.unitLinks a{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
-.unitTitle{color:var(--family);padding-right:50px;font-weight:600;font-size:.92rem}
-.unitTitle h2{font:670 1.45rem/1.16 var(--font);color:var(--ink);letter-spacing:-.02em}
-.unitTitle .levelName{color:var(--tone);padding-left:12px;border-left:1px solid var(--line)}
-.unitText{display:grid;grid-template-columns:1fr 1.05fr;gap:clamp(18px,3vw,48px);margin:12px 0}
-.unitText>div:first-child p{color:var(--ink)}
-.unitText code{display:block;font:500 .84rem/1.5 var(--mono);color:var(--muted);margin-top:6px;overflow-wrap:anywhere}
-.edgeNote{font-size:.85rem;margin-top:12px}
-.edgeList{display:grid;gap:5px;margin:6px 0 12px;font-size:.88rem}
-.edgeList>div{display:grid;grid-template-columns:7.5em minmax(0,1fr);gap:8px}
-.edgeList dt{display:flex;align-items:center;align-self:start;gap:6px;font-weight:600;white-space:nowrap;min-height:32px;color:var(--blue2)}
-.edgeList [data-direction=in] dt{color:var(--light)}
-.edgeList dd{display:flex;flex-wrap:wrap;gap:6px}
-.edgeList a{display:inline-flex;align-items:center;gap:7px;min-height:32px;padding:4px 9px;border-radius:7px;border:1px solid var(--line);background:var(--paper)}
-.edgeList a:hover{border-color:var(--family);color:var(--family)}
-.noEdges{font-size:.88rem;margin-block:10px}
-.unitLinks{column-gap:24px;row-gap:0;font-size:.94rem}
-.unitLinks a{min-height:36px;color:var(--blue);gap:6px;font-weight:560}
+#finder{
+ --space:clamp(16px,2.3vw,30px);
+ position:relative;margin-top:24px;padding:var(--space);border-radius:22px;scroll-margin-block:16px
+}
+#finder:focus{outline:none}
+#close{position:absolute;right:10px;top:10px;z-index:1;border-radius:50%}
+#about{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:center;gap:18px var(--space)}
+.unitTitle,.unitIcon,.unitTags,.levelName,.levelName span,.channels,.channels span,
+.unitCommands,.unitCommands code,.unitLinks,.unitLinks a{display:flex;align-items:center;gap:7px}
+.unitTags,.unitCommands,.unitLinks,.channels{flex-wrap:wrap}
+.unitTitle{gap:12px}
+.unitTitle h2{font:670 clamp(1.3rem,2.2vw,1.7rem)/1.16 var(--font);color:var(--ink);letter-spacing:-.03em;overflow-wrap:anywhere}
+.unitIcon{flex:none;justify-content:center;background:var(--pane-tint);width:44px;height:44px;border-radius:14px;color:var(--family)}
+.unitTags{margin-top:12px;font-size:.8rem;color:var(--muted);font-weight:550;gap:8px 13px}
+.unitTags .family{padding:4px 10px}
+.levelName{color:var(--tone)}
+.levelName span{gap:2px}
+.levelName i{width:4px;height:11px;border-radius:1px;background:var(--line)}
+.levelName i.lit{background:currentColor}
+.unitIntro p{margin:12px 0;color:var(--ink);font-size:1rem;line-height:1.48;max-width:59ch}
+.channels{gap:6px 15px;margin:0 0 11px;color:var(--muted);font-size:.82rem;font-weight:550}
+.channels span{gap:5px}
+.unitCommands code{color:var(--light);background:color-mix(in srgb,var(--bg) 60%,transparent);
+ border:1px solid var(--line);font:520 .83rem/1.45 var(--mono);padding:5px 9px;border-radius:7px;max-width:100%;overflow-wrap:anywhere}
+.unitCommands svg{color:var(--blue)}
+.unitExample{
+ --badge:clamp(54px,5.2vw,76px);
+ display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin:0;padding:36px 2% 24px;list-style:none
+}
+.unitExample li{position:relative;text-align:center;text-wrap:balance;color:var(--light);font:570 clamp(.82rem,1.1vw,.97rem)/1.32 var(--font);padding-inline:3px;overflow-wrap:anywhere}
+.unitExample span{
+ display:grid;place-items:center;width:var(--badge);height:var(--badge);color:var(--family);
+ background:color-mix(in srgb,var(--paper) 45%,transparent);
+ border:1px solid color-mix(in srgb,var(--family) 30%,transparent);
+ border-radius:29%;margin:0 auto 13px
+}
+.unitExample li:nth-child(2) span{background:var(--pane-tint);border-color:color-mix(in srgb,var(--family) 58%,transparent)}
+.unitExample li:not(:last-child)::before,.unitExample li:not(:last-child)::after{content:"";position:absolute;top:calc(var(--badge)/2);height:1px}
+.unitExample li:not(:last-child)::before{
+ left:calc(50% + var(--badge)/2 + 7px);width:calc(100% - var(--badge) - 14px);
+ background:color-mix(in srgb,var(--family) 62%,transparent)
+}
+.unitExample li:not(:last-child)::after{
+ left:calc(150% - var(--badge)/2 - 15px);width:7px;height:7px;
+ border:solid var(--family);border-width:1.5px 1.5px 0 0;rotate:45deg;translate:0 -50%
+}
+.unitLinks,.edgeList,.moreEdges,.noEdges{grid-column:1/-1}
+.edgeList{display:flex;flex-wrap:wrap;gap:8px 24px;font-size:.84rem}
+.edgeList>div,.edgeList dd,.edgeList a{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.edgeList dt,.moreEdges summary{font-weight:600;color:var(--muted)}
+.moreEdges{font-size:.88rem}
+.moreEdges summary{cursor:pointer}
+.moreEdges[open] summary{margin-bottom:10px}
+.edgeList a{gap:6px;min-height:32px;padding:4px 8px;border-radius:8px;background:var(--rule)}
+.edgeList a:hover{box-shadow:inset 0 0 0 1px var(--family);color:var(--family)}
+.noEdges{font-size:.88rem}
+.unitLinks{gap:4px 22px;border-top:1px solid var(--line);padding-top:12px;margin-bottom:-5px;font-size:.92rem}
+.unitLinks a{min-height:34px;color:var(--blue);font-weight:580}
 .unitLinks a:hover{text-decoration:underline;text-underline-offset:4px}
-@media(max-width:800px){
- .unitText{grid-template-columns:1fr;gap:12px}
- .unitTitle{gap:7px 10px}
+@media(max-width:850px){
+ #about{grid-template-columns:minmax(0,1fr);gap:14px}
+ .unitTitle{padding-right:32px}
+ .unitExample{padding:10px 0;--badge:clamp(44px,13vw,62px)}
+ .edgeList{display:grid}
  .unitLinks{column-gap:16px}
+}
+@media(max-width:480px){
+ .unitIcon{width:36px;height:36px;border-radius:11px}
+ .unitIcon svg,.unitExample svg{width:22px}
+ .unitIntro p{font-size:.95rem}
+ .unitExample li{font-size:.75rem}
+ .unitLinks{font-size:.84rem}
+ .edgeList dt{min-width:95px}
 }

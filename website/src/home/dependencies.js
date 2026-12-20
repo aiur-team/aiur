@@ -32,7 +32,9 @@ export function dependencies({byId,esc,glyph}){
   }).join('');
   if(!sections)return compact?'':'<p class="noEdges">No direct build dependencies.</p>';
   if(compact)return `<div class="edgeTables">${sections}</div>`;
-  return `<p class="edgeNote">Lines flow toward the components required for a build or verification step.</p><dl class="edgeList" aria-label="Build dependencies">${sections}</dl>`;
+  const count=directions.out.length+directions.in.length;
+  const graph=`<dl class="edgeList" aria-label="Build dependencies">${sections}</dl>`;
+  return count<=6?graph:`<details class="moreEdges"><summary>Build connections (${count})</summary>${graph}</details>`;
  }
  return {pairs,links,render};
 }

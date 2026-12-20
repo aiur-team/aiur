@@ -5,6 +5,15 @@
 [data-family=usage]{--family:light-dark(#934709,#ffbe76)}
 [data-family=connect]{--family:light-dark(#a82b65,#ffa4cc)}
 [data-family=extend]{--family:light-dark(#00677f,#61d8ee)}
+/* A thin, still pane. Keep the category color on the icon and labels. */
+.componentGlass{
+ --pane-tint:color-mix(in srgb,var(--family) 9%,transparent);
+ border:0;background:light-dark(#ffffff45,#ffffff0a);box-shadow:none;
+ -webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px)
+}
+@media(prefers-reduced-transparency:reduce),(forced-colors:active){
+ .componentGlass{background:Canvas;color:CanvasText;box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none}
+}
 .family{display:inline-flex;align-items:center;line-height:1.28;font:550 .81rem/1.3 var(--font,inherit);font-family:inherit;font-weight:550;font-size:.81rem;padding:4px 10px;border-radius:100px;color:var(--family);background:color-mix(in srgb,var(--family) 10%,transparent);text-align:left;max-width:100%;overflow-wrap:anywhere}
 
 .meta .family{white-space:normal;line-height:1.3;font-size:.76rem}
