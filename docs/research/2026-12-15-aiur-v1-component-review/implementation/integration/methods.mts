@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import {readFileSync,writeFileSync} from 'node:fs'
 import {fileURLToPath} from 'node:url'
 import {graph, inventory, root} from '../tools/graph.mts'
+import {displayName} from '../tools/presentation.mjs'
 import {methodLabels as labels, loadChecks, validateWorkflows, type Method as Row} from '../launch/examples.mts'
 
 export const {methods:rows,workflows,handoffs}=loadChecks(root,graph.tickets)
@@ -47,7 +48,7 @@ function render(){
     for(const r of chosen){
       const t=byTicket.get(r.ticket)!
       const id=t.component
-      const name=inventory.find((x:{id:string})=>x.id===id).name
+      const name=displayName(inventory.find((x:{id:string})=>x.id===id))
       const links='['+id+' · '+name+'](../components/'+id+'.md#'+r.ticket.toLowerCase()+') · [#'+t.tracker+'](https://github.com/aiur-team/aiur/issues/'+t.tracker+') · '+r.ticket+' · `'+t.symbol+'`'
       lines.push('| '+[links,r.rule,r.how,r.boundary].join(' | ')+' |')
     }

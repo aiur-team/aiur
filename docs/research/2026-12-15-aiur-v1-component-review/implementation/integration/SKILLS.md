@@ -99,7 +99,7 @@ Edit [conditional links](skill-links.json), [planned names](../../plan.json) or 
 | `/aiur-tools` | [route](#aiur-tools-route) · [cli](#aiur-tools-cli) · [discover](#aiur-tools-discover) · [docs](#aiur-tools-docs) · [audit](#aiur-tools-audit) |
 | `/aiur-tracker` | [issue](#aiur-tracker-issue) · [events](#aiur-tracker-events) |
 | `/aiur-usage` | [quota](#aiur-usage-quota) · [ticket](#aiur-usage-ticket) · [budget](#aiur-usage-budget) · [choose](#aiur-usage-choose) |
-| `/aiur-voice` | [transcribe](#aiur-voice-transcribe) · [speak](#aiur-voice-speak) · [elevenlabs](#aiur-voice-elevenlabs) · [talk](#aiur-voice-talk) |
+| `/aiur-voice` | [transcribe](#aiur-voice-transcribe) · [speak](#aiur-voice-speak) · [adapters](#aiur-voice-adapters) · [talk](#aiur-voice-talk) |
 | `/aiur-work-intake` | [Compare a new request with open and delivered work](#aiur-work-intake) · [delta](#aiur-work-intake-delta) |
 | `/aiur-work-start` | [claim](#aiur-work-start-claim) · [ticket](#aiur-work-start-ticket) |
 | `/aiur-workflow` | [Explain the next workflow step or recover a wait](#aiur-workflow) · [distill](#aiur-workflow-distill) |
@@ -452,15 +452,15 @@ Compare eligible providers · [BO-24](../components/BO-24.md#design) · [windows
 
 ### /aiur-voice transcribe
 
-Transcribe supplied speech · [BO-72](../components/BO-72.md#design) · [audio](../../studies/skills.md#rule-audio)<br>The chosen speech adapter needs diagnosis → [/aiur-voice elevenlabs](#aiur-voice-elevenlabs)
+Transcribe supplied speech · [BO-72](../components/BO-72.md#design) · [audio](../../studies/skills.md#rule-audio)<br>The chosen speech adapter needs diagnosis → [/aiur-voice adapters](#aiur-voice-adapters)
 
 ### /aiur-voice speak
 
-Render authorized text as speech · [BO-73](../components/BO-73.md#design) · [audio](../../studies/skills.md#rule-audio)<br>The chosen speech adapter needs diagnosis → [/aiur-voice elevenlabs](#aiur-voice-elevenlabs)
+Render authorized text as speech · [BO-73](../components/BO-73.md#design) · [audio](../../studies/skills.md#rule-audio)<br>The chosen speech adapter needs diagnosis → [/aiur-voice adapters](#aiur-voice-adapters)
 
-### /aiur-voice elevenlabs
+### /aiur-voice adapters
 
-Check ElevenLabs adapter compatibility · [BO-74](../components/BO-74.md#design) · [audio](../../studies/skills.md#rule-audio)
+Check one voice provider and operation. Use /aiur-voice elevenlabs only for the ElevenLabs example. · [BO-74](../components/BO-74.md#design) · [audio](../../studies/skills.md#rule-audio)
 
 ### /aiur-voice talk
 

@@ -6,11 +6,12 @@ import { graph, root, read, sources, byId, history, inventory, plan, schedule, f
 import {groups,loadOptions,describeLanguage,modes,shapes} from '../../../2026-12-17-reuse-options/reuse.mts'
 import {byTicket} from '../integration/model.mts'
 import {current,githubCases} from '../integration/acceptance.mts'
+import {skillTree} from '../integration/skill-tree.mts'
 import {note as verificationNote, workflowNote, handoffNote} from '../integration/methods.mts'
 import {capacityChecks,harnessChecks,impactNotes,intakeSections,loadExamples} from '../launch/examples.mts'
 import {providerNotes,khalaSections} from '../launch/provider-owners.mts'
 import {renderOrder,placeOf} from '../launch/order.mts'
-import {presentation} from './presentation.mjs'
+import {displayName, presentation} from './presentation.mjs'
 const options=loadOptions(join(root,'../../../..'))
 const write=process.argv.includes('--write')
 const upstream=process.env.V1_SNAPSHOTS
@@ -21,6 +22,7 @@ const levels=['','Skill only','Skill-led','Shared','Code-led','Code']
 const oldOwners=read('prior-work.json')
 const settings=read('../library/src/catalog.json').audit
 const interfaces=read('integration/interfaces.json')
+const skills=new Map(skillTree(join(root,'..')).leaves.map(l=>[l.id,l.name]))
 const save=(file:string,text:string)=>{
   const path=join(root,file), content=text.replace(/[ \t]+$/gm,'').trimEnd()+'\n'
   assert(content.split('\n').length<=501,file)
@@ -55,6 +57,7 @@ function citation([name,path,action,lesson]:string[]){
 }
 if(write)for(const dir of ['components','tickets'])mkdirSync(join(root,dir),{recursive:true})
 const rows:string[]=[]
+const renamed=new Map<string,string>()
 let maxWords=0
 for(const s of sources){
   const id=s.id, a=byId(history,id), t=byId(plan.tickets,id), inv=byId(inventory,id)
@@ -71,8 +74,10 @@ for(const s of sources){
   const upstreams=t.depends_on.map(dep=>byId(sources,dep))
   const existing=oldOwners[id]?.join(', ')
   const context=existing ? `Check [prior work](../OVERLAP.md) (${existing}) first. Reuse any passing behavior. Limit this ticket to the V1 example.` : filedReuse
-  const heading=`${id} · ${t.title}`
-  rows.push(`| [${heading}](components/${id}.md) | ${s.level} · ${describeLanguage(language)} | ${a.current} / ${a.ready} | ${group.map(r=>r.tracker?issue(r.tracker):link(r.id,'tickets/')).join(' ')} |`)
+  const heading=`${id} · ${view.name}`
+  const original=view.name===t.title?'':'Filed as '+t.title
+  if(original)renamed.set(id,heading)
+  rows.push(`| [${heading}](components/${id}.md)${original?' · '+original:''} | ${s.level} · ${describeLanguage(language)} | ${a.current} / ${a.ready} | ${group.map(r=>r.tracker?issue(r.tracker):link(r.id,'tickets/')).join(' ')} |`)
   const units=group.map((r,i)=>{
     const [title,file,symbol,design,example]=s.slices[i]
     const deps=r.depends_on.length>8?'[Full coverage list](../components/BO-77.md#v1-77-d)':r.depends_on.map(id=>link(id)).join(', ') || 'None'
@@ -90,7 +95,7 @@ ${design}
 
 ## Context and evidence
 
-[${heading}](../components/${id}.md#${r.id.toLowerCase()}) · [Research and existing code](../components/${id}.md#existing-work) · [Contract](../components/${id}.md#interfaces)
+[${id} · ${t.title}](../components/${id}.md#${r.id.toLowerCase()}) · [Research and existing code](../components/${id}.md#existing-work) · [Contract](../components/${id}.md#interfaces)
 
 ## Scope
 
@@ -132,6 +137,7 @@ Refresh owner and callers on pickup. Use a fixture for unavailable peers. Stop o
     const handoff=handoffNote(r.id)
     const harness=harnessChecks[r.id] ? '\n\n[Trust boundary](../integration/HARNESS.md) · '+harnessChecks[r.id] : ''
     const phase=intakeSections[r.id]
+    const voice=id==='BO-74' ? '\n\n[Voice Adapters fixture](../integration/VOICE.md) · '+byId(examples,id).cases[r.id].join(' ') : ''
     const prompt=phase ? '\n\n[Prompt example · '+phase+'](../integration/INTAKE.md#'+phase.toLowerCase()+') · '+byId(examples,id).cases[r.id].join(' ') : ''
     const position=placeOf(r.id)
     return `### ${r.id}
@@ -142,17 +148,17 @@ ${r.tracker?issue(r.tracker)+' · '+code('node docs/v1.mts '+r.tracker)+' · ':'
 
 [Suggested ${position.summary}](../launch/ORDER.md#${position.anchor}) · [Select the active role](../launch/ROLES.md)
 
-${outcome}${prompt}${harness}
+${outcome}${prompt}${harness}${voice}
 
 **Check** ${code(accept)}${boundary.change?'\n\n**Boundary check** · '+boundary.check:''}${capacityChecks[r.id]?'\n\n[Capacity check](../integration/HOST-CAPACITY.md#ticket-checks) · '+capacityChecks[r.id]:''}${githubCases[r.id]?'\n\n[GitHub freshness](../integration/FRESHNESS.md) · '+githubCases[r.id]:''}
 
 ${verification?'**[Verification choice](../integration/ASSURANCE.md)** · '+verification+'\n\n':''}${workflow?'**[Loops and graphs](../integration/LOOPS.md)** · '+workflow+'\n\n':''}${handoff?'**[Handoff](../integration/HANDOFFS.md)** · '+handoff+'\n\n':''}${r.depends_on.length?'Needs '+r.depends_on.map(k=>'['+k+']('+byId(order,k).component+'.md#'+k.toLowerCase()+')').join(' · '):'Independent first example.'}`
   })
-  const ownership=upstreams.length ? upstreams.map(dep=>'- ['+dep.id+' · '+byId(plan.tickets,dep.id).title+']('+dep.id+'.md#interfaces)').join('\n') : 'No prerequisite component. Keep the first example local.'
+  const ownership=upstreams.length ? upstreams.map(dep=>'- ['+dep.id+' · '+displayName(byId(plan.tickets,dep.id))+']('+dep.id+'.md#interfaces)').join('\n') : 'No prerequisite component. Keep the first example local.'
   const integrations=id==='BO-77' ? 'The final report collects consumer proofs from '+upstreams.map(u=>link(u.id)).join(', ')+'. Narrow pilots take only their declared cases.' : ownership
   save('components/'+id+'.md',`# ${heading}
 
-[All components](../README.md) · [Original brief](../../${inv.proposal}) · [Earlier research](../../${inv.study}) · [Scope rule](../LEAN.md)
+${original?original+' · ':''}[All components](../README.md) · [Original brief](../../${inv.proposal}) · [Earlier research](../../${inv.study}) · [Scope rule](../LEAN.md)
 
 **Proposed V1 design.** Read one linked ticket. Ship through the [Aiur package wrapper](../requirements.md#component-packages) for ${code(t.component)}. Both [implementation options](../../../2026-12-17-reuse-options/guide/${groups[Math.floor((Number(id.slice(3))-1)/13)]}.md#${id.toLowerCase()}) await operator review.
 
@@ -160,7 +166,7 @@ ${verification?'**[Verification choice](../integration/ASSURANCE.md)** · '+veri
 
 ${view.summary} ${view.example}
 
-**Proposed skill** · ${code(t.skill)} · [Skill directory](../integration/SKILLS.md)
+**Proposed skill** · ${code(skills.get(id)!)} · [Skill directory](../integration/SKILLS.md)
 
 **Configuration** · ${view.settings.options.join(' · ') || 'No saved settings'}. ${view.settings.example}
 
@@ -182,7 +188,7 @@ ${view.summary} ${view.example}
 
 ${s.choice}${id==='BO-15'?' See [when to ask, what waits and how to tune preferences](../integration/REQUEST.md).':''}
 
-**Boundary.** ${language.boundary ?? s.owner}${id==='BO-26'?'\n\n[Workspace retention](../integration/RETENTION.md) · [Settings](../integration/RETENTION.md#proposed-settings) · [Tests for #9158 and #9159](../integration/RETENTION.md#build-order-and-disproof). Use one plan for closing and missed work.':''}
+**Boundary.** ${language.boundary ?? s.boundary ?? s.owner}${id==='BO-26'?'\n\n[Workspace retention](../integration/RETENTION.md) · [Settings](../integration/RETENTION.md#proposed-settings) · [Tests for #9158 and #9159](../integration/RETENTION.md#build-order-and-disproof). Use one plan for closing and missed work.':''}
 
 ${providerNotes[id] ? '**Provider boundary** · '+providerNotes[id]+' [Routes and evidence](../launch/PROVIDERS.md) · [Claude App Server](../launch/AIUR-CLAUDE.md)\n\n' : ''}${khalaSections[id] ? '[Khala consumer check](../integration/KHALA.md#'+khalaSections[id]+') · [Upgrade sequence](../integration/KHALA.md#upgrade-sequence)\n\n' : ''}## Existing work
 
@@ -192,7 +198,7 @@ ${providerNotes[id] ? '**Provider boundary** · '+providerNotes[id]+' [Routes an
 | --- | --- | --- | --- | --- |
 | ${a.current} | ${a.ready} | ${a.approach} | ${a.effort} / ${a.full} | ${a.confidence} |
 
-${a.works}
+${a.works}${id==='BO-74'?'\n\n[Voice provider audit](../integration/VOICE.md) · This rating covers the original ElevenLabs path. V0 also had separate two-way voice adapters. The proposed OpenAI Realtime comparison uses recorded fixtures only.':''}
 
 **Existing example.** ${a.usage}
 
@@ -282,7 +288,7 @@ for(const [shape,title] of Object.entries(shapes)){
     '| --- | --- | --- | --- |')
   for(const {id,review} of selected){
     const other=review.peer
-    const label=(key:string)=>'['+key+' · '+byId(inventory,key).name+'](components/'+key+'.md#design)'
+    const label=(key:string)=>'['+key+' · '+displayName(byId(inventory,key))+'](components/'+key+'.md#design)'
     reviewList.push('| '+label(id)+' | '+review.mode+' | '+label(other)+' | '+review.start+' |')
   }
   reviewList.push('')
@@ -290,7 +296,7 @@ for(const [shape,title] of Object.entries(shapes)){
 save('REVIEW.md',reviewList.join('\n'))
 const {tickets,...meta}=graph
 save('graph.json',JSON.stringify(meta).slice(0,-1)+',\n"tickets":[\n'+recordRows(order)+'\n]}\n')
-save('review.html',renderView(graph))
+save('review.html',renderView(graph,renamed))
 const waves=Array.from({length:graph.critical_path.length},(_,i)=>order.filter(r=>r.phase===i+1))
 const mapped=order.filter(t=>t.tracker).length
 const edges=order.flatMap(t=>t.depends_on).length

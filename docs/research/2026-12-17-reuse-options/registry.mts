@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { displayName } from '../2026-12-15-aiur-v1-component-review/implementation/tools/presentation.mjs'
 
 type Package = {
   name: string, version: string, owners: string[], repository: string | null,
@@ -179,9 +180,10 @@ const lines = [
   'The component name opens its reuse analysis. Package links open the reviewed releases. ' + associations + ' associations include shared candidates. The ' + (owners.length - sampled) + ' unsampled components still have a review.', ''
 ]
 
-for (const {id, name} of owners) {
+for (const owner of owners) {
+  const {id} = owner
   const list = ids.get(id)!
-  const review = '**[' + name + '](' + guides(id) + '#' + id.toLowerCase() + ')**'
+  const review = '**[' + displayName(owner) + '](' + guides(id) + '#' + id.toLowerCase() + ')**'
   lines.push('### ' + id, '', review + ' · ' + (list.map(summary).join(' · ') || 'No registry sample.'), '')
 }
 

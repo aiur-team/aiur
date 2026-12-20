@@ -3,6 +3,7 @@ import { readFileSync, mkdirSync, writeFileSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
 import { resolve } from 'node:path'
 import assert from 'node:assert/strict'
+import { displayName } from '../2026-12-15-aiur-v1-component-review/implementation/tools/presentation.mjs'
 import { loadOptions, describeLanguage, roles, groups, change, range, location, check, type Option } from './reuse.mts'
 
 const root = resolve(import.meta.dirname, '../../..')
@@ -12,7 +13,7 @@ assert.equal(comparisons, 161, 'Review changes in tool coverage')
 const research = resolve(root, 'docs/research/2026-12-15-aiur-v1-component-review')
 const inventory: {id:string, name:string}[] = JSON.parse(readFileSync(research + '/inventory.json', 'utf8'))
 const guide = (i: number) => groups[Math.floor(i / 13)]
-const owners = new Map(inventory.map(r => [r.id, r]))
+const owners = new Map(inventory.map(r => [r.id, displayName(r)]))
 assert.equal(inventory.length, rows.length)
 for (const r of inventory) assert(r.name?.trim(), r.id)
 assert.deepEqual([...owners.keys()].sort(), rows.map(r => r.id))
@@ -80,12 +81,12 @@ const pages = new Map(groups.map(key => [key, [
 let checked = 0
 for (const [i,r] of rows.entries()) {
   const {id, route, tools, factory, language} = r
-  const owner = owners.get(id)!
-  const title = id + ' · ' + owner.name
+  const name = owners.get(id)!
+  const title = id + ' · ' + name
   const detail = 'guide/' + guide(i) + '.md#' + id.toLowerCase()
   index.push('| ['+cell(title)+']('+detail+') | '+describeLanguage(language)+' | '+route+' | '+cell(tools[0].name)+' | '+range(r.direct)+' | '+range(r.reuse)+' | '+change(r)+' | '+r.confidence+' |')
   const info = pages.get(guide(i))!
-  info.push('## '+id, '', '**[' + owner.name + '](../../2026-12-15-aiur-v1-component-review/implementation/components/' + id + '.md)** · Open for operator review', '',
+  info.push('## '+id, '', '**[' + name + '](../../2026-12-15-aiur-v1-component-review/implementation/components/' + id + '.md)** · Open for operator review', '',
     '- **'+describeLanguage(language)+'** · '+language.why,
     '- **Dependency impact** · '+language.deps,
     ...(language.test ? ['- **Shell check** · '+language.test] : []),
@@ -123,7 +124,7 @@ for (const r of bridges) {
   const removal = r.removal!.days
   const both = range([r.reuse[0] + removal[0], r.reuse[1] + removal[1]])
   const link = 'guide/'+guide(rows.indexOf(r))+'.md#'+r.id.toLowerCase()
-  index.push('| ['+r.id+' · '+cell(owners.get(r.id)!.name)+']('+link+') | '+range(r.reuse)+' | '+range(removal)+' | '+both+' | '+range(r.direct)+' |')
+  index.push('| ['+r.id+' · '+cell(owners.get(r.id)!)+']('+link+') | '+range(r.reuse)+' | '+range(removal)+' | '+both+' | '+range(r.direct)+' |')
 }
 if (process.argv.includes('--test')) {
   const registryText = readFileSync(resolve(import.meta.dirname, 'REGISTRY.md'), 'utf8')

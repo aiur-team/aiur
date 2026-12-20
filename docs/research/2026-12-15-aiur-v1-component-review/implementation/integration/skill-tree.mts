@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs'
 import {join} from 'node:path'
 import {skillRoute} from '../../library/src/home/trials.js'
 
-type Branch = {id: string, task?: string, when?: [string, string][]}
+type Branch = {id: string, name?: string, task?: string, when?: [string, string][]}
 export type Leaf = Branch & {name: string, owner: string, guide: string, rule?: string}
 export const study = '../../studies/skills.md'
 export const anchor = (s: string) => s.toLowerCase().replace(/[/?]/g, '').replaceAll(' ', '-')
@@ -27,7 +27,9 @@ export function skillTree(directory: string) {
     const {command, reference} = skillRoute(items.get(t.component))
     assert.equal(command, t.skill)
     assert(branches.get(t.id)?.task, t.id)
-    leaves.push({...branches.get(t.id)!, owner: t.id, name: command, rule: reference,
+    const name = branches.get(t.id)?.name ?? command
+    assert.equal(name.split(' ')[0], command.split(' ')[0], t.id + ' skill family')
+    leaves.push({...branches.get(t.id)!, owner: t.id, name, rule: reference,
       guide: '../components/' + t.id + '.md#design'})
   }
   assert.equal(new Set(leaves.map(l=>l.name.split(' ')[0])).size, 37)

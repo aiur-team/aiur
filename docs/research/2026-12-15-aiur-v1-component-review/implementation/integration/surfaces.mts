@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
+import { skillTree } from './skill-tree.mts'
 
 const file = (name: string) => resolve(import.meta.dirname, name)
 const read = (name: string) => readFileSync(file(name), 'utf8')
@@ -20,6 +21,7 @@ const tickets = json<{tickets: Ticket[]}>('../graph.json').tickets
 const publicItems = catalog.items.filter(item => !catalog.internal.includes(item.id))
 const library = new Map([...publicItems, ...catalog.groups].map(item => [item.id, item]))
 const owners = new Map(plan.map(owner => [owner.id, owner]))
+const actions = new Map(skillTree(file('../..')).leaves.map(l => [l.id, l.name]))
 const packets = new Map(tickets.map(ticket => [ticket.id, ticket]))
 // Cross-component prerequisites come exclusively from integration checks.
 // Reusing a guide, description or subcommand prefix cannot create a blocker.
@@ -172,7 +174,7 @@ for (const row of rows) {
   const entries = [row, ...(row.more ?? [])]
   const links = [...new Set(entries.map(item => evidence(item.packet)))].join(' ')
   output.push('| ' + code(row.capability) + ' [' + row.owner + '](../components/' + row.owner + '.md) | ' +
-    row.kind + ' · ' + entries.map(operation).join(' / ') + ' | ' + code(row.kind === 'skill' ? row.entry : owner.skill) +
+    row.kind + ' · ' + entries.map(operation).join(' / ') + ' | ' + code(row.kind === 'skill' ? row.entry : actions.get(owner.id)!) +
     ' | ' + owner.mcp.route + ' | ' + links + ' ' + row.reason + ' |')
 }
 const rendered = output.join('\n') + '\n'

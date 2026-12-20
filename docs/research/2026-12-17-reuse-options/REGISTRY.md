@@ -205,7 +205,7 @@ The component name opens its reuse analysis. Package links open the reviewed rel
 
 ### BO-06
 
-**[Main Branch Health](guide/01-13.md#bo-06)** · [@octokit/rest 22.0.1](https://www.npmjs.com/package/@octokit/rest/v/22.0.1)
+**[Branch Health](guide/01-13.md#bo-06)** · [@octokit/rest 22.0.1](https://www.npmjs.com/package/@octokit/rest/v/22.0.1)
 
 ### BO-07
 
@@ -221,7 +221,7 @@ The component name opens its reuse analysis. Package links open the reviewed rel
 
 ### BO-10
 
-**[PR Evidence Check](guide/01-13.md#bo-10)** · No registry sample.
+**[PR Check](guide/01-13.md#bo-10)** · No registry sample.
 
 ### BO-11
 
@@ -249,7 +249,7 @@ The component name opens its reuse analysis. Package links open the reviewed rel
 
 ### BO-17
 
-**[Repository Events](guide/14-26.md#bo-17)** · [@octokit/webhooks 14.4.0](https://www.npmjs.com/package/@octokit/webhooks/v/14.4.0) · [@octokit/webhooks-methods 6.0.0](https://www.npmjs.com/package/@octokit/webhooks-methods/v/6.0.0)
+**[Repo Events](guide/14-26.md#bo-17)** · [@octokit/webhooks 14.4.0](https://www.npmjs.com/package/@octokit/webhooks/v/14.4.0) · [@octokit/webhooks-methods 6.0.0](https://www.npmjs.com/package/@octokit/webhooks-methods/v/6.0.0)
 
 ### BO-18
 
@@ -413,7 +413,7 @@ The component name opens its reuse analysis. Package links open the reviewed rel
 
 ### BO-58
 
-**[Build Activity Board](guide/53-65.md#bo-58)** · [@tanstack/virtual-core 3.22.2](https://www.npmjs.com/package/@tanstack/virtual-core/v/3.22.2) · [@xyflow/react 13.1.0](https://www.npmjs.com/package/@xyflow/react/v/13.1.0) · [cytoscape 3.35.1](https://www.npmjs.com/package/cytoscape/v/3.35.1)
+**[Build UI](guide/53-65.md#bo-58)** · [@tanstack/virtual-core 3.22.2](https://www.npmjs.com/package/@tanstack/virtual-core/v/3.22.2) · [@xyflow/react 13.1.0](https://www.npmjs.com/package/@xyflow/react/v/13.1.0) · [cytoscape 3.35.1](https://www.npmjs.com/package/cytoscape/v/3.35.1)
 
 ### BO-59
 
@@ -477,7 +477,7 @@ The component name opens its reuse analysis. Package links open the reviewed rel
 
 ### BO-74
 
-**[ElevenLabs Adapter](guide/66-78.md#bo-74)** · [@ai-sdk/elevenlabs 3.0.101](https://www.npmjs.com/package/@ai-sdk/elevenlabs/v/3.0.101) · [@elevenlabs/elevenlabs-js 2.85.0](https://www.npmjs.com/package/@elevenlabs/elevenlabs-js/v/2.85.0)
+**[Voice Adapters](guide/66-78.md#bo-74)** · [@ai-sdk/elevenlabs 3.0.101](https://www.npmjs.com/package/@ai-sdk/elevenlabs/v/3.0.101) · [@elevenlabs/elevenlabs-js 2.85.0](https://www.npmjs.com/package/@elevenlabs/elevenlabs-js/v/2.85.0)
 
 ### BO-75
 
