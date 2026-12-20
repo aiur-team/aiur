@@ -5,7 +5,7 @@ import {join, resolve} from 'node:path'
 import {allowedPaths, graph, history, inventory, read, root, sources, reuseGuidance} from './research/2026-12-15-aiur-v1-component-review/implementation/tools/graph.mts'
 import {current,reviewed,githubCases} from './research/2026-12-15-aiur-v1-component-review/implementation/integration/acceptance.mts'
 import {byTicket, repo} from './research/2026-12-15-aiur-v1-component-review/implementation/integration/model.mts'
-import {capacityChecks, impactNotes, intakeSections, loadExamples, ranges, validate} from './research/2026-12-15-aiur-v1-component-review/implementation/launch/examples.mts'
+import {capacityChecks, harnessChecks, impactNotes, intakeSections, loadExamples, ranges, validate} from './research/2026-12-15-aiur-v1-component-review/implementation/launch/examples.mts'
 import {loadOptions, location, range, describeLanguage, modes, shapes} from './research/2026-12-17-reuse-options/reuse.mts'
 import {providerNotes, providerTerms, khalaSections} from './research/2026-12-15-aiur-v1-component-review/implementation/launch/provider-owners.mts'
 import {pilot, placeOf, readOrder} from './research/2026-12-15-aiur-v1-component-review/implementation/launch/order.mts'
@@ -200,6 +200,7 @@ function brief(t:Ticket) {
     section('Outcome')+'\n'+scope+'\n'+test,
     'Before writing · node docs/v1.mts reuse '+t.tracker+' · inspect the closest V0 source or test. Preserve useful behavior without importing the old runtime.',
     rehearsal(t),
+    harnessChecks[id] ? 'Trust boundary · '+harnessChecks[id]+' See node docs/v1.mts harness' : '',
     githubCases[id] ? 'GitHub fixture · '+githubCases[id]+' See node docs/v1.mts github' : '',
     capacityChecks[id] ? 'Capacity fixture · '+capacityChecks[id]+' See '+dir+'/integration/HOST-CAPACITY.md#ticket-checks' : '',
     impactGuide(component),
@@ -234,7 +235,7 @@ function brief(t:Ticket) {
 function describe(key:string) {
   if(key==='github')return readFileSync(join(root,'integration/FRESHNESS.md'),'utf8').trim()
   if(key==='abcd')return readFileSync(join(root,'../benchmark/ABCD.md'),'utf8').trim()
-  const studies: Record<string,string> = {intake:'INTAKE', loops:'LOOPS', handoffs:'HANDOFFS', verification:'ASSURANCE', gateways:'GATEWAYS', impact:'IMPACT', capacity:'HOST-CAPACITY', khala:'KHALA'}
+  const studies: Record<string,string> = {harness:'HARNESS', intake:'INTAKE', loops:'LOOPS', handoffs:'HANDOFFS', verification:'ASSURANCE', gateways:'GATEWAYS', impact:'IMPACT', capacity:'HOST-CAPACITY', khala:'KHALA'}
   if(Object.hasOwn(studies,key))return intro+'\n\n'+readFileSync(join(root,'integration',studies[key]+'.md'),'utf8').trim()
   if(key==='providers' || key==='aiur-claude'){
     const path=key==='providers'?'PROVIDERS.md':'AIUR-CLAUDE.md'
@@ -260,7 +261,7 @@ function describe(key:string) {
   }
   const t=ticketFor(key)
   if(t)return brief(t)
-  throw new Error('Expected pilot, intake, abcd, loops, handoffs, verification, providers, aiur-claude, khala, gateways, impact, capacity, github, BO-01, V1-01-A, an issue number such as 9061, or --check.')
+  throw new Error('Expected pilot, harness, intake, abcd, loops, handoffs, verification, providers, aiur-claude, khala, gateways, impact, capacity, github, BO-01, V1-01-A, an issue number such as 9061, or --check.')
 }
 
 function check() {
@@ -287,6 +288,11 @@ function check() {
       if(anchor)assert([...body.matchAll(/^##+ (.+)$/gm)].some(m=>m[1].toLowerCase().replaceAll(' ','-')===anchor),p)
       assert(describe(id).includes(location+'/probes/'+p),id)
     }
+  }
+  for (const [id,check] of Object.entries(harnessChecks)) {
+    const ticket=index.get(id)
+    assert(ticket && check.length<=230 && describe('harness').includes('/issues/'+ticket.tracker+')'),id+' trust boundary')
+    assert(describe(id).includes(check),id+' scoped trust check')
   }
   assert.match(describe('verification'),/METHODS.md/)
   const intake=describe('intake')
@@ -350,6 +356,7 @@ function check() {
     assert(text.includes('branch v1') && text.includes('/components/'+t.component+'.md#'+t.id.toLowerCase()),t.id+' source')
     assert.doesNotMatch(text,/Try the existing path first|If it passes, record proof and stop/,t.id+' old reuse advice')
     assert.equal(text.includes('Suggested check · '),!!verificationNote(t.id),t.id+' check scope')
+    assert.equal(text.includes('See node docs/v1.mts harness'),!!harnessChecks[t.id],t.id+' trust scope')
     assert.equal(text.includes('GitHub fixture · '),!!githubCases[t.id],t.id+' GitHub scope')
     if(githubCases[t.id])assert(text.includes(githubCases[t.id]),t.id+' GitHub fixture')
     assert.equal(text.includes('Workflow example · '),!!workflowNote(t.id),t.id+' workflow scope')

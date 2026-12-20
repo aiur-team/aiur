@@ -35,6 +35,16 @@ test('the A/B/C/D lookup can only print the dormant plan', () => {
   assert.throws(() => run('docs/v1.mts', 'abcd', '--run'), /Choose one component/)
 })
 
+test('only the matching briefs carry the new trust checks and review stays independent', () => {
+  const lookup = run('docs/v1.mts', 'harness')
+  assert.match(lookup, /Decide while it can change the plan/)
+  assert.throws(() => run('docs/v1.mts', 'harness', '--run'), /Choose one component/)
+  assert.doesNotMatch(run('docs/v1.mts', '9061'), /Trust boundary ·/)
+  assert.match(run('docs/v1.mts', '9062'), /inherited remote writer/)
+  assert.match(run('docs/v1.mts', '9117'), /never grants permission to release/)
+  assert.match(run('docs/v1.mts', 'role', 'review'), /inherited writer history as self-review/)
+})
+
 test('the pilot opens by issue or plan ID and uses the V1 package root', () => {
   const brief = run('docs/v1.mts', '9061')
   assert.equal(brief, run('docs/v1.mts', 'V1-01-A'))

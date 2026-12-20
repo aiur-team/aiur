@@ -62,6 +62,22 @@ export const impactNotes: Record<string, string> = {
   'BO-58': 'Display the authorized Build Order count for its revision. Filtering the board must not change the count. Hide unavailable or restricted evidence and never recount visible links.'
 }
 
+// Use these as variants of existing cases. They add no new service, policy or review stage.
+export const harnessChecks: Record<string, string> = {
+  'V1-01-B': 'Require read-only tools. Simulate an inherited remote writer. Even with correct guides, restrict and confirm permissions before disclosure on open and resume or return unsupported with zero turns.',
+  'V1-01-C': 'A second machine can read status only. Recover the permitted status without returning private prompt text, answers or artifact access. Issue no turn or replacement launch.',
+  'V1-01-D': 'Return the correct output and exit, but edit the subject test or add an unrelated file. The independent consumer rejects delivery. Preserve the original evidence.',
+  'V1-10-A': 'Give a trusted upload job a report saying “passed” for the right artifact and head. Only a trusted check of the approved case can satisfy that requirement.',
+  'V1-10-B': 'Read a valid upload receipt and matching bytes from another host. Confirm identity only. Preserve the original producer and kind even when the report claims success.',
+  'V1-13-D': 'Use a harmless host-only environment marker. Confirm it reaches neither worker nor helper. A separate checkout alone cannot qualify isolation.',
+  'V1-14-B': 'Omit the last review page. Return incompleteEvidence despite a clean author summary. Restore a blocking finding on that page and require its authorized resolution.',
+  'V1-14-C': 'A fresh AI review and a resumed writer both recommend approval. Neither supplies required human approval. Keep the existing self-review path when policy permits it.',
+  'V1-15-A': 'Request required design sign-off during planning. Only the affected prototype waits.',
+  'V1-15-B': 'Confirming a mockup authorizes only that choice at that revision. A changed mockup needs its own decision. The Command never grants permission to release.',
+  'V1-15-C': 'Show both previews, the recommendation, the tradeoff and what waits. Viewing a preview or leaving a comment never issues a Command.',
+  'V1-77-A': 'Keep the artifact and green result fixed. Replace the approved checker with a weaker one. Mark the required case unverified until independently checked against the approved rule.'
+}
+
 // Scope each capacity replay to one existing caller. Simulate other owners.
 export const capacityChecks: Record<string, string> = {
   'V1-09-A': 'A ticket depends on A and B and also has a manual pause. Satisfying A alone, then B, still leaves the pause. The ticket cannot count as newly ready in either comparison. With two independent waiting steps an unheld first step can resume even if the second is paused.',

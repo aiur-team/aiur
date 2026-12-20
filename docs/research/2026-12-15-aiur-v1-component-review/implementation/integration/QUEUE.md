@@ -21,7 +21,7 @@ For three eligible heads A, B and C targeting the same branch, GitHub can test *
 
 [Build concurrency][knobs] bounds dispatched groups. Landing limits decide how many validated entries merge together and how long to wait for a minimum. Raising the minimum does **not** collapse the builds. Preserve the repository's policy on whether every prefix must pass. A combined success can hide an intermediate failure. Do not change that policy to win a comparison.
 
-- On December 16 at 17:13 UTC [Aiur's effective main rules][rules] allowed five simultaneous builds, one to five entries per landing, zero minimum wait and HEADGREEN. This mutable observation describes allowed concurrency, not how many complete builds the runners can sustain.
+- On December 16 at 17:13 UTC [Aiur’s branch rules][rules] (`GET /repos/aiur-team/aiur/rules/branches/main`) allowed five simultaneous builds, one to five entries per landing, zero minimum wait and HEADGREEN. This mutable observation describes allowed concurrency, not how many complete builds the runners can sustain.
 - In [Aiur's October sample](https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/docs/research/merge-policy/dynamic-queue.md#evidence-and-reproducible-queries) all three post-change landings matched builds started before the change. Both newer builds were incomplete at cutoff. The apparent increase in PRs per hour supplies no evidence of a faster setting.
 - [Open Game Maker](OGM-THROUGHPUT.md#2-validate-once-at-the-right-time) has a protected batch path in source. Its observed non-strict rules were incompatible with that path. Results from an ineligible repository cannot establish a win against GitHub's queue.
 - [Bors-NG][bors] accumulated waiting changes while the previous batch ran and bisected on failure. Its [maintainers recommend GitHub][retired]. Borrow the experiment, leaving direct branch updates out. A test-only combined build that still requires every native check adds work unless it avoids more expensive failures downstream.
@@ -92,6 +92,6 @@ Use [#9103](https://github.com/aiur-team/aiur/issues/9103) for the observer fixt
 [setup]: https://github.com/github/docs/blob/b24dfe78beb9e3bb7e0b22e2199d8128078e7819/content/repositories/configuring-branches-and-merges-in-your-repository/configuring-pull-request-merges/managing-a-merge-queue.md#L23-L50
 [knobs]: https://github.com/github/docs/blob/b24dfe78beb9e3bb7e0b22e2199d8128078e7819/content/repositories/configuring-branches-and-merges-in-your-repository/configuring-pull-request-merges/managing-a-merge-queue.md#L51-L78
 [native]: https://github.com/github/docs/blob/b24dfe78beb9e3bb7e0b22e2199d8128078e7819/content/repositories/configuring-branches-and-merges-in-your-repository/configuring-pull-request-merges/managing-a-merge-queue.md#L79-L124
-[rules]: https://api.github.com/repos/aiur-team/aiur/rules/branches/main
+[rules]: https://github.com/aiur-team/aiur/rules?ref=refs%2Fheads%2Fmain
 [bors]: https://github.com/bors-ng/bors-ng/blob/ca725797e53a88e954998de0bbb14a8a5acb13ab/README.md#L98-L137
 [retired]: https://github.com/bors-ng/bors-ng/blob/ca725797e53a88e954998de0bbb14a8a5acb13ab/README.md#L1-L2

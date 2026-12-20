@@ -2,6 +2,8 @@
 
 **Looking for the A/B/C/D test?** Use the [four-way demo plan](https://github.com/aiur-team/aiur/blob/v1/docs/research/2026-12-15-aiur-v1-component-review/benchmark/ABCD.md) or read `node docs/v1.mts abcd`. It is on hold until requested and explicitly approved by the owner. No comparison runs during ordinary implementation.
 
+[Paperclip and Gas City](benchmark/PAPERCLIP.md) address different questions about delegation. This source review leaves the four-way comparison unchanged.
+
 ## Earlier five-entrant study
 
 Keep this worksheet separate. Its Rust review and TypeScript routing exercises are historical controls. Current V1 proposes a TypeScript review rule and a routing skill. The two studies use different entrants, tasks and decision rules.

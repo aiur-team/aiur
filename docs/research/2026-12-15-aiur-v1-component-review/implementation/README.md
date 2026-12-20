@@ -2,7 +2,7 @@
 
 **[Review one decision](REVIEW.md)** or open the current component spec on [the V1 branch](https://github.com/aiur-team/aiur/tree/v1). It defines intent. A live issue bounds the authorized work. Use the [reviewed brief](../../../../V1.md) and try a native capability first. The filed packets are historical. The plan grants no implementation, experiment or dispatch approval.
 
-[From a prompt to a result](integration/INTAKE.md) · [Ticket and incident review](integration/README.md) · [Parallel work and recovery](integration/HANDOFFS.md) · [Build order](launch/ORDER.md) · [Sequencing rationale](decisions.md) · [Requirements](requirements.md) · [Review rule](LEAN.md) · [Ticket states](STATE.md) · [Storage](STORAGE.md) · [Overlap](OVERLAP.md) · [Licenses](LICENSES.md) · [Validation](validation.md) · [Offline review](review.html)
+[From a prompt to a result](integration/INTAKE.md) · [Trust and review](integration/HARNESS.md) · [Ticket and incident review](integration/README.md) · [Parallel work and recovery](integration/HANDOFFS.md) · [Build order](launch/ORDER.md) · [Sequencing rationale](decisions.md) · [Requirements](requirements.md) · [Review rule](LEAN.md) · [Ticket states](STATE.md) · [Storage](STORAGE.md) · [Overlap](OVERLAP.md) · [Licenses](LICENSES.md) · [Validation](validation.md) · [Offline review](review.html)
 
 ## Directory
 

@@ -57,7 +57,7 @@ The [study][landing] reports 211 refused attempts across 21 PRs. [The polling co
 
 Resolve the expected check producer, workflow, tested tree, base, head and latest applicable attempt. Permute the rows. A pending replacement, missing page or ambiguous order stays unresolved. After an explicit refusal, retain the reason and suppress a repeat write until new evidence restores eligibility. After an uncertain response reconcile the original operation first. Renewing a timer or changing machines grants no authority.
 
-[PR #3088][batch] already replaced the direct branch update in the study's own source revision. [Batch selection][batchCall] rejects unselected embedded changes. [The merge adapter][batchRule] requires strict freshness, merges a protected PR by head, then verifies parents, tree and members. A read of [main's effective rules][rules] on December 16 at 17:01 UTC still showed a required PR and non-strict `required`, with no merge queue. This observation can change. It explains why the source alone cannot establish a usable path. Aiur's [current rule summary][ruleRead] also omits strictness.
+[PR #3088][batch] already replaced the direct branch update in the study's own source revision. [Batch selection][batchCall] rejects unselected embedded changes. [The merge adapter][batchRule] requires strict freshness, merges a protected PR by head, then verifies parents, tree and members. A read of [main’s effective rules][rules] (`GET /repos/its-everdred/open-game-maker/rules/branches/main`) on December 16 at 17:01 UTC still showed a required PR and non-strict `required`, with no merge queue. This observation can change. It explains why the source alone cannot establish a usable path. Aiur's [current rule summary][ruleRead] also omits strictness.
 
 Use a native protected queue when supported. Otherwise require a demonstrated server-side current-base guarantee at the write before enabling unattended landing. A head match or last-second read alone leaves a race. Without that guarantee stay read-only and explain the limitation. No bypass, second writer, assumed organization migration or automatic rules change. The [39 post-batch refusals affecting 34 PRs][drain] belong to Core's drain. Never transfer a combined green to a different intermediate tree.
 
@@ -107,7 +107,7 @@ Using Node 24 in this directory, run `node ogm-throughput.mts /path/to/2026-12-1
 [batch]: https://github.com/its-everdred/open-game-maker/pull/3088
 [batchCall]: https://github.com/its-everdred/open-game-maker/blob/af304ab1ae2e2838ac58529ce2ac1e32d438cf06/ops/executor/core-batch.ts#L269-L284
 [batchRule]: https://github.com/its-everdred/open-game-maker/blob/af304ab1ae2e2838ac58529ce2ac1e32d438cf06/ops/executor/core-batch-github.ts#L114-L160
-[rules]: https://api.github.com/repos/its-everdred/open-game-maker/rules/branches/main
+[rules]: https://github.com/its-everdred/open-game-maker/rules?ref=refs%2Fheads%2Fmain
 [ruleRead]: https://github.com/aiur-team/aiur/blob/3061bea2a70e43f7fd0993188b2b34c8ef95f4ae/src/lib/aiur/pr_merge/rules.ex#L51-L59
 [drain]: https://github.com/its-everdred/open-game-maker/blob/af304ab1ae2e2838ac58529ce2ac1e32d438cf06/docs/research/2026-12-16-merge-throughput/data/drain_sendback_reasons.csv
 [fixer]: https://github.com/aiur-team/aiur/blob/3061bea2a70e43f7fd0993188b2b34c8ef95f4ae/src/lib/aiur/main_watch/fixer.ex#L63-L74
