@@ -38,7 +38,12 @@ try {
       for (const href of links){
         if(href.startsWith('#')) assert(ids.includes(href.slice(1)),href)
         else if(href.startsWith('https://')) assert(mapped.some(t=>href==='https://github.com/aiur-team/aiur/issues/'+t.tracker),href)
-        else assert(existsSync(join(dir,href)),href)
+        else {
+          const [file,section]=href.split('#')
+          const path=join(dir,file)
+          assert(existsSync(path),href)
+          if(section)assert(readFileSync(path,'utf8').includes('\n### '+section.toUpperCase()+'\n'),href)
+        }
       }
       const rows=await page.locator('li').evaluateAll(els=>els.map(el=>({
         id:el.id,lane:el.dataset.lane,phase:Number(el.dataset.wave),label:el.dataset.feature,
