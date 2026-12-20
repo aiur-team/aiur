@@ -21,13 +21,13 @@ A peer must list this page's origin in its `server.dashboard_origins`, or the br
 | Card says | Meaning |
 |---|---|
 | `online` | The peer answered and the answer matched its pinned `gateway_id`. |
-| `unreachable · last seen 5m ago` | No answer within 3 s, or the browser blocked it. The card shows the last summary this browser saw, with its age. |
-| `unknown · never seen on this device` | No answer and nothing cached. |
+| `unreachable` with last contact time | No answer within 3 s, or the browser blocked it. The card shows the last summary this browser saw, with its age. |
+| `unknown` on this device | No answer and nothing cached. |
 | `error: signed out` | The peer answered 401 or 403. A `Sign in` link opens that peer's sign-in. |
 | `error: gateway id mismatch` | The peer answered as a different gateway. Its numbers are discarded. |
 | `error: unreadable summary` / `error: server N` | The answer was malformed or a 5xx. |
 
-An unreachable peer is never shown as `0 agents` or idle, and its cached numbers are not added to the total. The header reads `Running 7 of 12+ · 1 gateway unknown` when any gateway is missing from the sum. Cached summaries live in this browser's `localStorage` for 7 days. A peer whose URL is not `https` is not fetched; open it from its card.
+An unreachable peer is never shown as `0 agents` or idle, and its cached numbers are not added to the total. The header lists missing gateways separately. For example, it might show `Running 7 of 12+` with `1 gateway unknown`. Cached summaries live in this browser's `localStorage` for 7 days. The browser only fetches `https` peers automatically. Open other peers from their cards.
 
 Each gateway card links to its own dashboard, and the local card links to [Build](/guide/dashboard-and-telemetry).
 

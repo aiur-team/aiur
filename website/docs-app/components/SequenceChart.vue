@@ -10,7 +10,7 @@ const path = [0, 1, 2, 1, 0]
 <template>
   <figure class="sequence" :aria-label="actors[1] + ' example'">
     <a :href="source" target="_blank" rel="noopener"
-       :aria-label="'Open full size · ' + actors[1] + ' sequence (new tab)'">
+       :aria-label="'Open the full-size ' + actors[1] + ' sequence (new tab)'">
       <span class="bar">
         <strong><span aria-hidden="true" v-html="glyph(icon,20)" />{{ actors[1] }}</strong>
         <span>Open full size <span aria-hidden="true">↗&#xfe0e;</span></span>

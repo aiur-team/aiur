@@ -49,7 +49,7 @@ import Totals from '../components/Totals.vue'
 
 <Totals />
 
-[Filter the matrix](/components/matrix) · [Explore dependencies](/components/graph) · [Compare the factories](/v1/benchmark)
+<span class="guide-links">[Filter the matrix](/components/matrix) [Explore dependencies](/components/graph) [Compare the factories](/v1/benchmark)</span>
 
 ## Reuse options
 
@@ -63,10 +63,10 @@ Filter by Bash scope to find whole Unix commands, individual operations or a ret
 
 Adopt uses a tool as supplied inside the Aiur package. Wrap translates its interface. Bridge tests a replaceable dependency. Native uses the host platform. Keep preserves existing work. Build implements the missing rule.
 
-[Sources and experiments](https://github.com/aiur-team/aiur/tree/ed717819c0f190ad1869022f3a149b414c262eb3/docs/research/2026-12-17-reuse-options) · [Cost of replacing a prototype](https://github.com/aiur-team/aiur/blob/ed717819c0f190ad1869022f3a149b414c262eb3/docs/research/2026-12-17-reuse-options/REPORT.md#cost-of-replacing-a-prototype)
+[Sources and experiments](https://github.com/aiur-team/aiur/tree/ed717819c0f190ad1869022f3a149b414c262eb3/docs/research/2026-12-17-reuse-options) and [Cost of replacing a prototype](https://github.com/aiur-team/aiur/blob/ed717819c0f190ad1869022f3a149b414c262eb3/docs/research/2026-12-17-reuse-options/REPORT.md#cost-of-replacing-a-prototype)
 
 Try **Vercel AI SDK** to follow one session. Agent Runner calls the model. Usage Ledger reads the recorded usage once. Searching **OpenAI Agents SDK** also finds the optional Executor, which can request a handoff in an existing session, and Voice Conversation, which can use the separate Realtime interface.
 
 <ReuseTable />
 
-[Compare the proposed volunteer runner](/v1/architecture#volunteer-agents) · [Full implementation matrix](/components/matrix)
+[Compare the proposed volunteer runner](/v1/architecture#volunteer-agents) and [Full implementation matrix](/components/matrix)

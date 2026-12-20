@@ -44,4 +44,4 @@ Only the prototype waits. Sound design continues. A small, reversible spacing ch
 
 Start with [Agent Runner](/?component=group-runner#component-detail). Choose **Orchestrate** in the [guide](/#browse) to see related components. Use **Human** for a short explanation or **Agent** for proposed interfaces and acceptance tests. Each guide links to the next component in build order.
 
-[Compare readiness and effort](/components/matrix) · [See how components connect](/components/graph) · [Read the full V1 plan](https://github.com/aiur-team/aiur/blob/v1/V1.md)
+<span class="guide-links">[Compare readiness and effort](/components/matrix) [See how components connect](/components/graph) [Read the full V1 plan](https://github.com/aiur-team/aiur/blob/v1/V1.md)</span>

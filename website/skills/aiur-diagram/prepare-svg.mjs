@@ -13,8 +13,12 @@ export function prepareSvg(svg, spec) {
     svg = svg.replace('</desc>', () => ' ' + summary + '</desc>')
   }
   return svg
-    .replace(/<g\b[^>]*\bdata-node-id="[^"]+"[^>]*>/g, node =>
-      node.replace(/ (?:tabindex="0"|role="button"|aria-label="Focus [^"]*"|aria-pressed="false")/g, ''))
+    .replace(/(<g\b[^>]*\bdata-node-id="[^"]+"[^>]*>)\s*<title>[^<]*<\/title>/g, (_, node) => {
+      const group = node.replace(/ (?:tabindex="0"|role="button"|aria-label="Focus [^"]*"|aria-pressed="false")/g, '')
+      // Keep each row of the card on its own line in the native SVG tooltip.
+      const rows = [...group.matchAll(/data-node-(?:label|sublabel|tag|context)="([^"]+)"/g)]
+      return group + '<title>' + rows.map(match => match[1]).join('\n') + '</title>'
+    })
     // Preserve all license text while compacting CSS and XML formatting.
     .replace(/<style\b[^>]*>[\s\S]*?<\/style>/g, css =>
       css.replace(/(\/\*[\s\S]*?\*\/)|\s*\n\s*/g, (_, comment) => comment ?? ' '))

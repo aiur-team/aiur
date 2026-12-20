@@ -2,7 +2,7 @@
   "schema_version": 1,
   "diagram_type": "architecture",
   "meta": {
-    "title": "Agent Runner · V1 proposal",
+    "title": "Agent Runner in the V1 proposal",
     "locale": "en",
     "output": "group-runner.architecture.html",
     "quality_profile": "showcase",
@@ -28,7 +28,8 @@
     {
       "id": "client",
       "type": "frontend",
-      "label": "Node example · #9064",
+      "label": "Node example",
+      "tag": "#9064",
       "sublabel": "reproduceFailure",
       "icon": "terminal",
       "explanation": "An isolated consumer installs the packed adapter, delegates a failing test and recovers from a second process. The example supplies no launch code."
@@ -36,7 +37,8 @@
     {
       "id": "tickets",
       "type": "backend",
-      "label": "Ticket Handling · BO-09",
+      "label": "Ticket Handling",
+      "tag": "BO-09",
       "sublabel": "Coordinated work only",
       "icon": "briefcase",
       "explanation": "A ticket start needs a fresh claim and admission check. A direct run requires no ticket or Executor."
@@ -44,7 +46,8 @@
     {
       "id": "skills",
       "type": "backend",
-      "label": "Skill Manager · BO-41",
+      "label": "Skill Manager",
+      "tag": "BO-41",
       "sublabel": "Optional role source",
       "icon": "doc",
       "explanation": "Supplies pinned instructions when selected. An installation receipt cannot prove delivery to the worker."
@@ -52,8 +55,9 @@
     {
       "id": "runner",
       "type": "backend",
-      "label": "Agent Runner · BO-01",
-      "sublabel": "V1 proposal · one attempt",
+      "label": "Agent Runner",
+      "tag": "BO-01",
+      "sublabel": "One attempt in the V1 proposal",
       "icon": "bot",
       "explanation": "The proposed operation is agent.run. Bind the chosen route, account, model, minimum effort, limits and role to this attempt. A live adapter remains unverified.",
       "emphasis": true
@@ -61,15 +65,17 @@
     {
       "id": "reserve",
       "type": "backend",
-      "label": "Reserve · #9061",
-      "sublabel": "reserveAttempt · zero launches",
+      "label": "Reserve",
+      "tag": "#9061",
+      "sublabel": "reserveAttempt starts no work",
       "icon": "key",
       "explanation": "The same scoped key and intent return the same attempt. Changed intent or a changed prepared binding conflicts."
     },
     {
       "id": "bind",
       "type": "backend",
-      "label": "Bind role · #9062",
+      "label": "Bind role",
+      "tag": "#9062",
       "sublabel": "openSession",
       "icon": "tool",
       "explanation": "Check required tools and record the delivered hashes for this session before the first turn. The first check uses a fake session."
@@ -77,7 +83,8 @@
     {
       "id": "recover",
       "type": "backend",
-      "label": "Recover · #9063",
+      "label": "Recover",
+      "tag": "#9063",
       "sublabel": "recoverAttempt",
       "icon": "sync",
       "explanation": "Read events after the caller’s cursor. Preserve the answer and exit independently. Return uncertain without another launch if the original owner is unavailable."
@@ -86,7 +93,7 @@
       "id": "session",
       "type": "external",
       "label": "Provider session",
-      "sublabel": "Fake in #9062 · SDK optional",
+      "sublabel": "Fixture #9062 (SDK optional)",
       "icon": "ai",
       "explanation": "Use a single verified native route for live work. A provider SDK is optional. A separate adapter export named run is only a proposal."
     }

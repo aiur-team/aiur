@@ -73,8 +73,8 @@ records belong to an `import` session after a `pre_journal` gap: earlier history
 may still be missing. IssueLog bodies at its 1,000-character cut are marked
 truncated. Existing journals are not imported again.
 
-On `/voice`, the worker conversation drawer offers **Steer · interrupts**,
-**Sync · next turn**, **Async · pings only**, or **Mute · silent**. A different effective mode is
+On `/voice`, the worker conversation drawer offers **Steer** for interruptions,
+**Sync** for the next turn, **Async** for pings only, or **Mute** for silence. A different effective mode is
 shown with its reason. Unread counts include the oldest message's age; the
 observation age shows how recently the mode was read.
 
@@ -434,7 +434,7 @@ Several logins of one provider are listed [each on its own bar](/concepts/build-
 
 On desktop, while the navigation is expanded, an experimental compact copy of the same APIS and MODELS lines sits at the bottom of the left navigation; hover a row for its reset and details.
 
-Build cards keep agent pause causes distinct: provider usage limits read `Paused · usage limit` with a reset time when the runtime reports one, CI handoffs read `Waiting for CI`, and `Parked` identifies other non-reserving pauses.
+Build cards show why an agent paused. A `Paused` card can show a usage limit and a reset time when the runtime reports one. CI handoffs show `Waiting for CI`. Other pauses that release the reservation show `Parked`.
 
 Unknown readings stay marked as unobserved; expired windows and stale readings are identified explicitly. Reset labels refresh every 30 seconds while the tab is visible. Locked sessions show an authentication message without financial values.
 

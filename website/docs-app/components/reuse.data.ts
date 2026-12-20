@@ -1,6 +1,7 @@
 import { defineLoader } from 'vitepress'
 import { resolve } from 'node:path'
 import { assemble } from '../scripts/audit'
+import { researchSeparator } from '../scripts/research-copy'
 import { change, loadOptions, range, routes, roles, describeLanguage } from '../../../docs/research/2026-12-17-reuse-options/reuse.mts'
 
 function summarize() {
@@ -10,9 +11,9 @@ function summarize() {
     const { name, slug, aliases } = owners.get(r.id)!
     return {
       id: r.id, name, slug, aliases, route: r.route, meaning: routes[r.route],
-      tools: r.tools.map(t => t.name), factory: r.factory.name,
+      tools: r.tools.map(t => t.name), factory: r.factory.name.split(researchSeparator),
       role: r.language.bash, label: roles[r.language.bash], primary: r.language.primary,
-      implementation: describeLanguage(r.language),
+      implementation: describeLanguage(r.language).split(researchSeparator),
       direct: range(r.direct), reuse: range(r.reuse), delta: change(r),
       high: r.reuse[1], confidence: r.confidence
     }

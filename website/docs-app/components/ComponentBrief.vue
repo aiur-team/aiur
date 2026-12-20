@@ -35,7 +35,7 @@ function select(slug: string) {
 
 <template>
   <article :id="standalone ? 'component-detail' : undefined" :tabindex="standalone ? -1 : undefined" :aria-label="row.name" :data-family="row.family"
-           :class="standalone ? 'brief-single' : 'brief-inline'">
+           class="componentGlass" :class="standalone ? 'brief-single' : 'brief-inline'">
     <div class="brief-head" v-if="!standalone">
       <span class="symbol" aria-hidden="true" v-html="glyph(row.icon,25)" />
       <h1 id="brief-title">{{ row.name }}</h1>
@@ -108,6 +108,7 @@ function select(slug: string) {
 <style scoped src="../../src/home/families.css"></style>
 <style scoped>
 article{container-type:inline-size;scroll-margin-top:calc(var(--vp-nav-height) + 58px)}
+.componentGlass{border-radius:18px;padding:clamp(14px,2vw,22px)}
 .brief-inline{margin:0 0 20px}
 article:focus{outline:none}
 .brief-head,.facts,.resources,.symbol,.close,nav,.scale,.meter,.pair,.build-links dd,.build-links a{display:flex;align-items:center;gap:10px;flex-wrap:wrap}

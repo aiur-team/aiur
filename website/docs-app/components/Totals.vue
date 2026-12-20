@@ -10,8 +10,12 @@ const labels = { current: 'Today', ready: 'V1 readiness', effort: 'Remaining', f
     <tbody>
       <tr v-for="(counts, key) in data.totals" :key="key">
         <th scope="row">{{ labels[key] }}</th>
-        <td>{{ Object.entries(counts).map(([label, n]) => label + ' ' + n).join(' · ') }}</td>
+        <td><span v-for="(n, label) in counts" :key="label">{{ label }} <b>{{ n }}</b></span></td>
       </tr>
     </tbody>
   </table>
 </template>
+
+<style scoped>
+td span { display:inline-block; margin-inline-end:1em; }
+</style>

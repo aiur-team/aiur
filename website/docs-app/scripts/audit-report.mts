@@ -1,11 +1,12 @@
 // Run with Node 24 from the repository root. No website dependencies needed.
 import { readFileSync, writeFileSync } from 'node:fs'
 import { assemble, research } from './audit.ts'
+import { researchSeparator } from './research-copy.ts'
 
 const { directory: d, entries } = assemble('.')
 const file = research + '/audit/REPORT.md'
 const summary = Object.entries(d.totals).map(([key, counts]) =>
-  '| ' + key + ' | ' + Object.entries(counts).map(([value, n]) => value + ' ' + n).join(' · ') + ' |')
+  '| ' + key + ' | ' + Object.entries(counts).map(([value, n]) => value + ' ' + n).join(researchSeparator) + ' |')
 const lines = [
   '# Component implementation matrix', '',
   'Generated from the [audit records](README.md) at ' + d.reviewed + '. [Definitions and shared effort](../ROADMAP.md#estimates).',

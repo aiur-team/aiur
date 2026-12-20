@@ -5,7 +5,7 @@ import { data } from './runner-details.data'
 
 defineProps<{ row: Row, expanded?: boolean }>()
 const { capabilities, guides, cli, symbol, issue } = data
-const overview = capabilities.map(c => c.name).join(' · ')
+const overview = capabilities.map(c => c.name).join(', ')
 </script>
 
 <template>
@@ -29,7 +29,7 @@ const overview = capabilities.map(c => c.name).join(' · ')
     </ul>
   </details>
   <details class="runner-detail" data-section="interfaces" :open="expanded">
-    <summary>Interfaces<small aria-hidden="true">Proposed CLI · Node example</small></summary>
+    <summary>Interfaces<small aria-hidden="true">Proposed CLI and Node example</small></summary>
     <dl class="interfaces">
       <dt>Proposed CLI</dt>
       <dd><code>{{ cli }}</code></dd>

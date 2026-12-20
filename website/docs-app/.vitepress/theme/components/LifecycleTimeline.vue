@@ -87,7 +87,7 @@ const progressRows = new Map([[5, 0], [10, 1], [90, 1]])
         <template v-for="group in desktopGroups" :key="group.key">
           <span class="connector" :class="actorClass(group.actor)" :style="{ left: `calc(96px + ${group.at * 100}% - ${group.at * 96}px)`, top: `${group.y < 100 ? group.y + 18 : 223}px`, height: `${group.y < 100 ? 110 - group.y : group.y - 223}px` }" aria-hidden="true"></span>
           <span v-if="markerOffsets[group.key]" class="connector-offset" :class="actorClass(group.actor)" :style="connectorStyle(group)" aria-hidden="true"></span>
-          <span class="desktop-marker" :class="actorClass(group.actor)" :style="markerStyle(group)" :title="group.items.map(item => `${item.actor} · ${item.kind}: ${item.label}${item.topic ? ` (${item.topic})` : ''}`).join('\n')" aria-hidden="true">
+          <span class="desktop-marker" :class="actorClass(group.actor)" :style="markerStyle(group)" :title="group.items.map(item => `${item.actor} (${item.kind}) ${item.label}${item.topic ? ` (${item.topic})` : ''}`).join('\n')" aria-hidden="true">
             <span v-for="(item, index) in group.items" :key="index" class="marker-symbol" :class="[`kind-${item.kind}`]">
               <svg v-if="item.kind === 'emit' || item.kind === 'consume'" viewBox="0 0 20 14"><path d="M1 1h18v12H1zM1 2l9 6 9-6" /></svg>
               <svg v-else-if="item.kind === 'note'" viewBox="0 0 16 19"><path d="M2 1h8l4 4v13H2zM10 1v4h4" /></svg>
@@ -120,7 +120,7 @@ const progressRows = new Map([[5, 0], [10, 1], [90, 1]])
               <svg v-else-if="item.kind === 'note'" viewBox="0 0 16 19"><path d="M2 1h8l4 4v13H2zM10 1v4h4M4 9h8M4 12h8M4 15h5" /></svg>
               <span v-else>$</span>
             </span>
-            <span class="event-copy"><small>{{ item.actor }} · {{ item.kind }}</small><span>{{ item.label }}</span><code v-if="item.topic">{{ item.topic }}</code></span>
+            <span class="event-copy"><small>{{ item.actor }} <span>{{ item.kind }}</span></small><span>{{ item.label }}</span><code v-if="item.topic">{{ item.topic }}</code></span>
           </article>
         </div>
       </li>
@@ -144,6 +144,7 @@ const progressRows = new Map([[5, 0], [10, 1], [90, 1]])
 .event-card:focus-visible { outline: 3px solid var(--aiur-color-focus); outline-offset: 2px; }
 .event-copy { display: grid; min-width: 0; gap: 2px; overflow-wrap: anywhere; }
 .event-copy small { color: var(--actor-color); font-size: 12px; font-weight: 700; }
+.event-copy small span { margin-left:.5em; font-weight:500; }
 .event-copy code { color: var(--vp-c-text-2); font-size: 12px; white-space: normal; overflow-wrap: anywhere; word-break: break-word; }
 .kind-icon { display: inline-grid; place-items: center; width: 20px; height: 20px; color: var(--actor-color); }
 .kind-icon svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.5; }

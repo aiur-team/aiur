@@ -129,7 +129,7 @@ onMounted(() => {
         <input v-model="query" type="search" placeholder="Search components, IDs, skills…" aria-label="Search components" />
       </label>
         <button type="button" :aria-expanded="showFilters" aria-controls="library-filters" @click="showFilters = !showFilters">
-          Filters{{ filterCount ? ' · ' + filterCount : '' }} {{ showFilters ? '−' : '+' }}
+          Filters{{ filterCount ? ' (' + filterCount + ')' : '' }} {{ showFilters ? '−' : '+' }}
         </button>
       </div>
       <div v-show="showFilters" class="atlas-filter" id="library-filters">
@@ -138,7 +138,7 @@ onMounted(() => {
         <select v-model="filters[key]" :aria-label="labels[key]">
           <option value="">All</option>
           <option v-for="value of options" :key="value" :value="value">
-            {{ key === 'dependencies' ? value + ' · ' + byID.get(value)?.name : value }}
+            {{ key === 'dependencies' ? byID.get(value)?.name + ' (' + value + ')' : value }}
           </option>
         </select>
       </label>

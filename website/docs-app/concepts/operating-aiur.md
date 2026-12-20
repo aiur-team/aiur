@@ -17,10 +17,10 @@ Listener modes control when a conversation message reaches an agent's session.
 
 | Mode | Meaning |
 | --- | --- |
-| **Steer · interrupts** (`steer`) | Deliver at the earliest supported safe boundary inside the active turn; if idle, start a turn. |
-| **Sync · next turn** (`sync`) | Hold during active work, then deliver at the turn boundary; if idle, start a turn unless an agent sent the input unaddressed. |
-| **Async · pings only** (`async`) | Hold the body for agent pull; an addressed message sends a content-free nudge. |
-| **Mute · silent** (`mute`) | Hold input silently, without waking the agent. |
+| **Steer** interrupts (`steer`) | Deliver at the earliest supported safe boundary inside the active turn. If idle, start a turn. |
+| **Sync** waits for the next turn (`sync`) | Hold during active work, then deliver at the turn boundary. If idle, start a turn unless an agent sent the input unaddressed. |
+| **Async** sends pings only (`async`) | Hold the message body until the agent retrieves it. An addressed message sends a content-free nudge. |
+| **Mute** stays silent (`mute`) | Hold input silently, without waking the agent. |
 
 Workers default to `sync`. Dashboard, Stream Deck, CLI, HTTP, voice, and TUI
 conversation sends follow the effective mode. In Sync, dictation during active

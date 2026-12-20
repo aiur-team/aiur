@@ -59,14 +59,14 @@ function enter() {
         <p class="match" role="status">{{ results.length }} of {{ data.rows.length }} components
           <button type="button" @click="search(''); input?.focus()">Clear search</button></p>
         <nav ref="list" class="results vp-raw" aria-label="Matching component guides">
-          <a v-for="r in results" :key="r.id" :href="link(r.slug)" :data-entry="r.slug" :data-family="r.family"
+          <a class="componentGlass" v-for="r in results" :key="r.id" :href="link(r.slug)" :data-entry="r.slug" :data-family="r.family"
              @click="follow($event, r.slug)">
             <span aria-hidden="true" v-html="glyph(r.icon,19)" />{{ r.name }}
           </a>
         </nav>
       </template>
       <div v-else class="choices" role="group" aria-label="Component categories">
-        <button v-for="(g,i) in groups" :key="g.id" type="button" :data-family="g.id"
+        <button class="componentGlass" v-for="(g,i) in groups" :key="g.id" type="button" :data-family="g.id"
           :aria-pressed="selected === g.id" :aria-controls="'links-'+g.id" @click="pick(g.id)">
           <span class="symbol" aria-hidden="true" v-html="glyph(g.station.icon,24)" />
           <span class="position">0{{ i+1 }}</span>
@@ -98,8 +98,7 @@ function enter() {
 .search input{width:100%;min-width:0;font-size:15px;line-height:1.5;color:var(--vp-c-text-1);outline:none}
 .search input::placeholder{color:var(--vp-c-text-2)}
 .choices,.results{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin-top:20px}
-.choices button,.results a{color:var(--vp-c-text-1);border:1px solid color-mix(in srgb,var(--family) 24%,var(--aiur-line));
- background:color-mix(in srgb,var(--family) 4%,var(--vp-c-bg));border-radius:14px;text-align:left;text-decoration:none}
+.choices button,.results a{color:var(--vp-c-text-1);border-radius:16px;text-align:left;text-decoration:none}
 .choices button{position:relative;display:flex;flex-direction:column;align-items:start;gap:3px;
  padding:clamp(13px,2.2cqw,21px);line-height:1.35}
 .symbol{display:grid;place-items:center;border-radius:11px;width:42px;height:42px;color:var(--family);
@@ -109,7 +108,7 @@ function enter() {
 .action{font-size:14px;color:var(--vp-c-text-2);margin-bottom:13px}
 .more{font-size:13px;font-weight:550;gap:4px;color:var(--family);margin-top:auto}
 .choices button:is(:hover,[aria-pressed=true]),.results a:hover{
- border-color:var(--family);background:color-mix(in srgb,var(--family) 10%,var(--vp-c-bg))}
+ border-color:var(--family);--pane-tint:color-mix(in srgb,var(--family) 19%,transparent)}
 .guide-map :is(button,a):focus-visible,.search:focus-within{outline:2px solid var(--vp-c-brand-1);outline-offset:2px}
 .match{font-size:14px;color:var(--vp-c-text-2)}
 .match button{color:var(--vp-c-brand-1);text-decoration:underline}

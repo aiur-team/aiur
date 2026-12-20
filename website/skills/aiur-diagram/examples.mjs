@@ -73,13 +73,13 @@ function example({id, actors, messages, detail}) {
   return {
     schema_version: 1, diagram_type: 'sequence',
     meta: {
-      title: displayName(ticket) + ' · ' + id + ' · V1 proposal', locale: 'en',
+      title: 'V1 proposal for ' + displayName(ticket) + ' (' + id + ')', locale: 'en',
       output: id + '.sequence.html', quality_profile: 'showcase', feedback_links: false,
       viewBox: [width, 480], column_fit: 'spread', legend: { mode: 'hidden' }, animation: 'none'
     },
     participants: actors.map((label, i) => ({
       id: path[i], type: ['frontend', 'backend', 'external'][i], label,
-      sublabel: ['Caller', id + ' · V1 proposal', 'Peer'][i],
+      sublabel: ['Caller', 'V1 proposal (' + id + ')', 'Peer'][i],
       icon: [caller, icon, peer][i], ...(i === 1 && { emphasis: true })
     })),
     messages: messages.map((label, i) => ({

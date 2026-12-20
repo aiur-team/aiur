@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { anchor } from '../../../docs/research/2026-12-15-aiur-v1-component-review/implementation/integration/skill-tree.mts'
 import { assemble, research, reviewed, revision, source, type Audit } from '../scripts/audit'
+import { researchSeparator } from '../scripts/research-copy'
 import { ticketExamples } from '../scripts/ticket-examples'
 import { providerNotes, khalaSections } from '../../../docs/research/2026-12-15-aiur-v1-component-review/implementation/launch/provider-owners.mts'
 import { change, loadOptions, range, describeLanguage, routes as reuseRoutes } from '../../../docs/research/2026-12-17-reuse-options/reuse.mts'
@@ -45,14 +46,14 @@ function skillSection(id: string, rows: Audit['directory']['rows'], skills: Audi
       : skillSource + '/implementation/integration/SKILLS.md#' + anchor(name)
     return '[' + code(name) + '](' + href + ')'
   }
-  const shared = leaf.rule ? ' · [Shared rule ' + code(leaf.rule) +
+  const shared = leaf.rule ? '<br>[Shared rule ' + code(leaf.rule) +
     '](' + skillSource + '/studies/skills.md#rule-' + leaf.rule + ')' : ''
   const choices = leaf.when?.map(([cue, target]) => '- ' + cue + ' → ' + route(target))
   return [
     '### Proposed skill',
-    (id === 'BO-42' ? code('/aiur') + ' or ' : '') + code(leaf.name) + ' · ' + leaf.task + shared,
+    (id === 'BO-42' ? code('/aiur') + ' or ' : '') + code(leaf.name) + '<br>' + leaf.task + shared,
     choices?.length ? 'Consult another guide only if the question remains open.' + '\n\n' + choices.join('\n') : '',
-    '[How to choose a guide](/v1/architecture#sharing-skills) · [Installed skills](/skills)'
+    '<span class="guide-links">[How to choose a guide](/v1/architecture#sharing-skills) [Installed skills](/skills)</span>'
   ].filter(Boolean).join('\n\n')
 }
 
@@ -64,27 +65,27 @@ function gatewayExample(entries: Audit['entries']) {
   }
   return `### One machine, two projects
 
-**V1 example** · **Studio** is the registered gateway for your workstation. Two copies of Aiur run there. One **instance** serves Open Game Maker and the other serves your website. Each project has its own queue. The instances share a machine budget. If both report one free session, [Host Capacity](/components/host-capacity) can grant that last slot only once.
+In this V1 example, **Studio** is the registered gateway for your workstation. Two copies of Aiur run there. One **instance** serves Open Game Maker and the other serves your website. Each project has its own queue. The instances share a machine budget. If both report one free session, [Host Capacity](/components/host-capacity) can grant that last slot only once.
 
 The [CLI](/components/cli) and [Dashboard](/components/dashboard) display the same authorized facts. Both proposed commands are read-only.
 
-- **Machine details** · ${read('BO-38', 'machine-gateway')} identifies Studio, the selected instance, the current boot and the operations you can use on this project.
-- **[Fleet View](/components/fleet-view)** · ${read('BO-39', 'fleet-view')} shows Open Game Maker across machines. If Studio’s last report is stale, the terminal and panel show its age. An offline worker may still be busy.
+- **Machine details**<br>${read('BO-38', 'machine-gateway')} identifies Studio, the selected instance, the current boot and the operations you can use on this project.
+- **[Fleet View](/components/fleet-view)**<br>${read('BO-39', 'fleet-view')} shows Open Game Maker across machines. If Studio’s last report is stale, the terminal and panel show its age. An offline worker may still be busy.
 
-**Pause new game work** · Studio rechecks your explicit pause grant for that project and instance. It rejects a changed boot or project revision. [Project Runtime](/components/project-runtime) pauses new work there. Running builds and the website queue continue.
+**Pause new game work**<br>Studio rechecks your explicit pause grant for that project and instance. It rejects a changed boot or project revision. [Project Runtime](/components/project-runtime) pauses new work there. Running builds and the website queue continue.
 
-- **Offline before sending** · Nothing is queued for reconnect.
-- **Lost reply after sending** · Look up the original operation key on Studio. Without a receipt, show **unknown**. Never retry on a machine that takes its address.`
+- **Offline before sending**<br>Nothing is queued for reconnect.
+- **Lost reply after sending**<br>Look up the original operation key on Studio. Without a receipt, show **unknown**. Never retry on a machine that takes its address.`
 }
 
 // Only these selected public fields enter the Markdown or search index.
 function render(entry: Audit['entries'][number], { directory: { rows }, entries: catalog, skills }: Audit) {
   const { ticket: t, finding: f, summary: s, group, capabilities, settings, rules } = entry
   const a = t.assessment
-  const flow = (ids: string[]) => ids.map(id => {
+  const flow = (ids: string[]) => ids.length ? '<span class="guide-links">' + ids.map(id => {
     const row = rows.find(r => r.id === id)!
     return '[' + row.name + '](/components/' + row.slug + ')'
-  }).join(' · ') || 'No direct links'
+  }).join(' ') + '</span>' : 'No direct links'
   const evidence = f.evidence.map(ref => '- [' + code(ref) + '](' + source + ref + ')').join('\n')
   const pill = (label: string, value: string) =>
     '<span class="audit-tag" data-state="' + value + '">' + label + ' <b>' + value + '</b></span>'
@@ -92,6 +93,8 @@ function render(entry: Audit['entries'][number], { directory: { rows }, entries:
   const escape = (value: string) => value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
   const choice = options.get(s.id)!
   const implementation = choice.language
+  const [language, shell] = describeLanguage(implementation).split(researchSeparator)
+  const [factory, reference] = choice.factory.name.split(researchSeparator)
   const link = (item: { name: string, url: string }) =>
     '<a href="' + escape(item.url).replaceAll('"', '&quot;') + '">' + escape(item.name) + '</a>'
   const attr = (values: string[]) => escape(JSON.stringify(values)).replaceAll("'", '&#39;')
@@ -108,7 +111,7 @@ function render(entry: Audit['entries'][number], { directory: { rows }, entries:
       ' ' + routes[t.mcp.route] + '. ' + escape(t.mcp.note)) : '',
     line('Proposed operations', tokens(ports.map(p => p.entry)))
   ].join('\n\n')
-  const metrics = (t.measures ?? []).map(m => '**' + code(m.id) + '** · ' + m.unit + '. ' + m.rule)
+  const metrics = (t.measures ?? []).map(m => '**' + code(m.id) + '** (' + m.unit + ')<br>' + m.rule)
   const example = s.id === 'BO-01' ? '<RunnerDiagrams />' : '<SequenceChart component="' + s.id + '" icon="' + s.icon + '" :actors=\'' + attr(story.actors) +
     '\' :messages=\'' + attr(story.messages) + '\' />'
   const position = [...rows].sort((a,b) => a.reviewRank - b.reviewRank)
@@ -121,7 +124,7 @@ function render(entry: Audit['entries'][number], { directory: { rows }, entries:
 
 <ReviewNav component="${s.id}" />
 
-[All components](/components/) / [${s.category}](/components/?category=${s.family}) / ${s.id} · [V1 specification](${skillSource}/implementation/components/${s.id}.md)
+[All components](/components/) / [${s.category}](/components/?category=${s.family}) / [V1 specification](${skillSource}/implementation/components/${s.id}.md) (${s.id})
 
 <p class="profile-value">${escape(story.value)}</p>
 
@@ -137,52 +140,52 @@ function render(entry: Audit['entries'][number], { directory: { rows }, entries:
 
 ${story.detail}
 
-${s.id==='BO-15' ? 'A Request can also come [before the first prototype](/v1/quick-start#when-a-person-needs-to-decide). Show the options and recommend one. When the creator must decide, wait only on the part that needs that choice. Approving a mockup never grants permission to release.\n\n[When to wait and how to set preferences](/v1/architecture#when-to-wait) · [Evidence and tests](' + skillSource + '/implementation/integration/REQUEST.md)' : ''}
+${s.id==='BO-15' ? 'A Request can also come [before the first prototype](/v1/quick-start#when-a-person-needs-to-decide). Show the options and recommend one. When the creator must decide, wait only on the part that needs that choice. Approving a mockup never grants permission to release.\n\n<span class="guide-links">[When to wait and how to set preferences](/v1/architecture#when-to-wait) [Evidence and tests](' + skillSource + '/implementation/integration/REQUEST.md)</span>' : ''}
 
 ${example}
 
 ${s.id === 'BO-74' ? `### Voice routes
 
-**V1 proposal** · Try the host’s native speech first. If it cannot meet the request, [Provider Selection](/components/group-providers) supplies an authorized account and model. Check consent and bind only the requested operation. The first proposed binding, ${code('bindElevenLabs')}, covers dictation, speech or a quota read. The existing ${code('elevenlabs-adapter')} path keeps links and package references stable.
+In the V1 proposal, try the host’s native speech first. If it cannot meet the request, [Provider Selection](/components/group-providers) supplies an authorized account and model. Check consent and bind only the requested operation. The first proposed binding, ${code('bindElevenLabs')}, covers dictation, speech or a quota read. The existing ${code('elevenlabs-adapter')} path keeps links and package references stable.
 
-**Offline comparison** · Supply a recorded OpenAI Realtime conversation through the host. The listener interrupts after hearing 137 ms. Stop local playback and discard late audio. Send that offset only if the connection supports truncation. Until the remote side confirms, its cancellation status remains unknown. This example requires neither a live account nor a new public connector.
+**Offline comparison**<br>Supply a recorded OpenAI Realtime conversation through the host. The listener interrupts after hearing 137 ms. Stop local playback and discard late audio. Send that offset only if the connection supports truncation. Until the remote side confirms, its cancellation status remains unknown. This example requires neither a live account nor a new public connector.
 
 [Speech Transcription](/components/speech-transcription) settles words. [Speech Synthesis](/components/speech-synthesis) owns playback. [Voice Conversation](/components/voice-conversation) handles turns and corrections. A native two-way session can skip the separate speech steps. A provider event cannot issue a [Command](/components/request).
 
 [Review the four proposed checks](${voiceAudit}#check-the-four-existing-assignments)` : ['BO-72','BO-73','BO-75'].includes(s.id)
-    ? '[Voice Adapters · Check the operation before sending audio](/components/elevenlabs-adapter#voice-routes)' : ''}
+    ? '[Check the operation in Voice Adapters before sending audio](/components/elevenlabs-adapter#voice-routes)' : ''}
 
 ${s.id === 'BO-38' ? gatewayExample(catalog) : ['BO-39','BO-45','BO-48'].includes(s.id)
-    ? '[One machine, two projects · Compare the CLI and Dashboard](/components/group-gateway#one-machine-two-projects)' : ''}
+    ? '[Compare the CLI and Dashboard for two projects on one machine](/components/group-gateway#one-machine-two-projects)' : ''}
 
-${['BO-02','BO-48','BO-58','BO-59'].includes(s.id) ? 'Opening a saved view spends no GitHub quota in the V1 design. Show the age of the last observation. Before a consequential action, check the current revision and permissions independently.\n\n[Dashboard findings](' + skillSource + '/implementation/integration/DASHBOARD-READS.md) · [When a cached answer expires](' + skillSource + '/implementation/integration/FRESHNESS.md) · [Tools considered](' + skillSource + '/implementation/integration/GITHUB-TOOLS.md)' : ''}
+${['BO-02','BO-48','BO-58','BO-59'].includes(s.id) ? 'Opening a saved view spends no GitHub quota in the V1 design. Show the age of the last observation. Before a consequential action, check the current revision and permissions independently.\n\n<span class="guide-links">[Dashboard findings](' + skillSource + '/implementation/integration/DASHBOARD-READS.md) [When a cached answer expires](' + skillSource + '/implementation/integration/FRESHNESS.md) [Tools considered](' + skillSource + '/implementation/integration/GITHUB-TOOLS.md)</span>' : ''}
 
 ${['BO-08','BO-20','BO-42','BO-60'].includes(s.id) ? '[How to route a question, a message or a change](' + skillSource + '/implementation/integration/INTAKE.md)' : ''}
 
 ${['BO-28','BO-30','BO-38','BO-39','BO-33'].includes(s.id) ? '[When a build waits and other work can continue](/v1/architecture#when-a-build-waits)' : ''}
 
-**Try this scenario** · ${t.example}
+**Try this scenario**<br>${t.example}
 
 ${providerNotes[s.id] ? [
   '### Provider boundary', escape(providerNotes[s.id]),
-  '[Compare provider routes](/v1/providers) · [Claude App Server](/v1/aiur-claude)' +
-    (['BO-49','BO-50','BO-60'].includes(s.id) ? ' · [Claude and Khala](/v1/providers#claude-and-khala)' : '') +
-    (['BO-01','BO-24'].includes(s.id) ? ' · [Google Neon via OpenRouter](/v1/providers#select-neon-explicitly)' : '')
+  '<span class="guide-links">[Compare provider routes](/v1/providers) [Claude App Server](/v1/aiur-claude)' +
+    (['BO-49','BO-50','BO-60'].includes(s.id) ? ' [Claude and Khala](/v1/providers#claude-and-khala)' : '') +
+    (['BO-01','BO-24'].includes(s.id) ? ' [Google Neon via OpenRouter](/v1/providers#select-neon-explicitly)' : '') + '</span>'
 ].join('\n\n') : ''}
 
-${khalaSections[s.id] ? '[Khala consumer check](/v1/khala#'+khalaSections[s.id]+') · [Upgrade sequence](/v1/khala#upgrade-sequence)' : ''}
+${khalaSections[s.id] ? '<span class="guide-links">[Khala consumer check](/v1/khala#'+khalaSections[s.id]+') [Upgrade sequence](/v1/khala#upgrade-sequence)</span>' : ''}
 
 ## Who decides
 
-**Determinism · ${level}/5 · ${s.balance}**
+**Determinism ${level}/5 (${s.balance})**
 
 <Spectrum :level="${level}" />
 
 ${story.why}
 
-**Agent judgment** · ${a.agent}
+**Agent judgment**<br>${a.agent}
 
-**Code and native tools** · ${a.code}
+**Code and native tools**<br>${a.code}
 
 ${rules.map(r => '**' + r.question + '** ' + r.rule).join('\n\n')}
 
@@ -194,7 +197,7 @@ ${group?.boundary || ''}
 
 ${capabilities.map(c => {
     const port = entries.find(p => p.capability === c.id)!
-    return '**' + c.name + '** · ' + code(c.id) + '\n\n' +
+    return '**' + c.name + '** ' + code(c.id) + '\n\n' +
       c.long + '\n\n' + port.reason
   }).join('\n\n')}
 
@@ -207,8 +210,8 @@ These are proposed entry points. Check [current availability](#using-it-today) b
 ${surfaces}
 
 ${operations.length ? '### Proposed operations\n\n' + operations.map(({ id, bindings: b, grant }) =>
-    '**' + code(id) + '** · Requires ' + code(grant) + '\n\n- CLI ' + code(b.cli) +
-    '\n- Dashboard · ' + b.dashboard + '\n- Terminal · ' + b.tui +
+    '**' + code(id) + '** requires ' + code(grant) + '\n\n- CLI ' + code(b.cli) +
+    '\n- **Dashboard** ' + b.dashboard + '\n- **Terminal** ' + b.tui +
     '\n- HTTP ' + code(b.http) + '\n- SDK ' + code(b.client) + (b.mcp ? '\n- MCP ' + code(b.mcp) : '')
   ).join('\n\n') : ''}
 
@@ -222,11 +225,11 @@ ${line('Proposed options', tokens(settings.options) || 'No persistent settings p
 
 ${settings.example} [Configuration defaults](/v1/architecture#configuration)
 
-**Data ownership** · ${story.data}
+**Data ownership**<br>${story.data}
 
 ${s.id === 'BO-26' ? `### Workspace retention
 
-**V1 proposal** · Workspace Manager checks ended attempts, picks up missed closures on startup and can run on a schedule or under disk pressure. A standalone caller can request one report without installing a timer.
+In the V1 proposal, Workspace Manager checks ended attempts, picks up missed closures on startup and can run on a schedule or under disk pressure. A standalone caller can request one report without installing a timer.
 
 1. Report eligible moves, early purges, protected paths and reasons. Automatic cleanup requires an explicit choice for this project and host.
 2. Confirm the attempt ended, the checkout still belongs to it and the result is safe elsewhere. Preserve live, borrowed, dirty, reopened or uncertain workspaces. A clean Git status can hide ignored renders and unpublished commits.
@@ -234,39 +237,39 @@ ${s.id === 'BO-26' ? `### Workspace retention
 
 ${retention[1].trim()}
 
-[What V0 does today](/concepts/workspaces#find-missed-workspaces) · [Process, evidence and recovery tests](https://github.com/aiur-team/aiur/blob/8615702ef6990535376655d2cb16dca3589f6565/docs/research/2026-12-15-aiur-v1-component-review/implementation/integration/RETENTION.md)
+<span class="guide-links">[What V0 does today](/concepts/workspaces#find-missed-workspaces) [Process, evidence and recovery tests](https://github.com/aiur-team/aiur/blob/8615702ef6990535376655d2cb16dca3589f6565/docs/research/2026-12-15-aiur-v1-component-review/implementation/integration/RETENTION.md)</span>
 ` : ''}
 
 ### Project guidance
 
-**${host.label}** · ${escape(host.preference)}
+**${host.label}**<br>${escape(host.preference)}
 
 ${escape(host.boundary)}
 
-[How to steer one project](/v1/project-guidance) · [Test this boundary](https://github.com/aiur-team/aiur/blob/1874b92167736753919f2ee59cd5448d792f4101/docs/research/2026-12-15-aiur-v1-component-review/implementation/integration/steering/README.md#${s.id.toLowerCase()})
+<span class="guide-links">[How to steer one project](/v1/project-guidance) [Test this boundary](https://github.com/aiur-team/aiur/blob/1874b92167736753919f2ee59cd5448d792f4101/docs/research/2026-12-15-aiur-v1-component-review/implementation/integration/steering/README.md#${s.id.toLowerCase()})</span>
 
 ### Analytics
 
-**Suggested measure** · ${story.metric}
+**Suggested measure**<br>${story.metric}
 
 ${metrics.length ? 'The plan defines these metrics.\n\n' + metrics.join('\n\n') : 'No named tracking event is specified in this plan.'}
 
 ${['BO-11','BO-15','BO-19','BO-33','BO-34','BO-42','BO-62'].includes(s.id)
-    ? '[Worked example · From Analytics to a Request](/v1/architecture#from-analytics-to-a-request)' : ''}
+    ? '[Follow an example from Analytics to a Request](/v1/architecture#from-analytics-to-a-request)' : ''}
 
 ## Integration graph
 
 <div class="audit-flow">
 
-**Test inputs** · ${flow(s.dependencies)}
+**Test inputs** ${flow(s.dependencies)}
 
-**↓ ${s.name}** · Build order ${s.reviewRank} of ${rows.length}
+**↓ ${s.name}** is ${s.reviewRank} of ${rows.length} in build order.
 
-**Downstream tests** · ${flow(rows.filter(r => r.dependencies.includes(s.id)).map(r => r.id))}
+**Downstream tests** ${flow(rows.filter(r => r.dependencies.includes(s.id)).map(r => r.id))}
 
 </div>
 
-These links describe integration tests. [Sharing a skill](/v1/architecture#sharing-skills) alone adds no dependency. A standalone consumer supplies only the inputs its operation needs. [Explore dependencies](/components/graph?focus=${s.id}) · [Build order](/v1/roadmap)
+These links describe integration tests. [Sharing a skill](/v1/architecture#sharing-skills) alone adds no dependency. A standalone consumer supplies only the inputs its operation needs. [Explore dependencies](/components/graph?focus=${s.id}) or [see the build order](/v1/roadmap).
 
 ### Failure and recovery
 
@@ -274,11 +277,11 @@ ${t.risk} ${a.test}
 
 ## Using it today
 
-${s.id === 'BO-74' ? `**Audit scope** · The implementation and readiness ratings cover the original ElevenLabs integration. V0’s [Executor voice prototype](/guide/executor-voice#voice-prototype) separately offered ElevenLabs Agents and OpenAI Realtime for two-way speech. Its selector did not expose the separate GPT-Live adapter. The provider tests used doubles. They establish neither live availability nor a price or quality winner.
+${s.id === 'BO-74' ? `**Audit scope**<br>The implementation and readiness ratings cover the original ElevenLabs integration. V0’s [Executor voice prototype](/guide/executor-voice#voice-prototype) separately offered ElevenLabs Agents and OpenAI Realtime for two-way speech. Its selector did not expose the separate GPT-Live adapter. The provider tests used doubles. They establish neither live availability nor a price or quality winner.
 
 [V0 provider evidence and test sources](${voiceAudit}#what-v0-implemented)` : ''}
 
-**${f.availability}** · ${f.works}
+**${f.availability}**<br>${f.works}
 
 Source commands here refer to the [audited V0 checkout](https://github.com/aiur-team/aiur/tree/${revision}). You can read the examples without installing V0.
 
@@ -286,43 +289,43 @@ ${f.usage}
 
 ${/\baiur (?!team)/i.test(f.usage) ? 'Check your installed help first. Some checkout commands are missing from the stable CLI 0.0.8 package.' : ''}
 
-[V0 documentation](${guides[s.id] ?? '/v0/'}) · [Review evidence](#evidence)
+<span class="guide-links">[V0 documentation](${guides[s.id] ?? '/v0/'}) [Review evidence](#evidence)</span>
 
 ## Reuse options
 
 In a [V1 checkout](/v1/roadmap#start-the-pilot), run ${code('node docs/v1.mts reuse ' + s.id)} to find prior code, tests and gaps. The lookup prints paths and optional Git commands. It leaves the working tree unchanged.
 
-${['BO-15','BO-23','BO-29','BO-47','BO-48','BO-58','BO-59','BO-60'].includes(s.id) ? '[Dashboard reuse map](' + skillSource + '/implementation/launch/V0-REUSE.md#dashboard) · [Compare the shipped view with the package](/v1/roadmap#reuse-without-rebuilding)' : ''}
+${['BO-15','BO-23','BO-29','BO-47','BO-48','BO-58','BO-59','BO-60'].includes(s.id) ? '<span class="guide-links">[Dashboard reuse map](' + skillSource + '/implementation/launch/V0-REUSE.md#dashboard) [Compare the shipped view with the package](/v1/roadmap#reuse-without-rebuilding)</span>' : ''}
 
-**Open for review** · Both paths keep the [Aiur package wrapper](/v1/architecture#interfaces) for ${code(t.component)} and its product interfaces.
+**Open for review**<br>Both paths keep the [Aiur package wrapper](/v1/architecture#interfaces) for ${code(t.component)} and its product interfaces.
 
-**${describeLanguage(implementation)}** · ${escape(implementation.why)}
+**${language}${shell ? ' (' + shell + ')' : ''}**<br>${escape(implementation.why)}
 
-**Dependency impact** · ${escape(implementation.deps)}
+**Dependency impact**<br>${escape(implementation.deps)}
 
-${implementation.test ? '**Shell check** · ' + escape(implementation.test) + ' [Language evidence](/v1/architecture#implementation-languages)' : ''}
+${implementation.test ? '**Shell check**<br>' + escape(implementation.test) + ' [Language evidence](/v1/architecture#implementation-languages)' : ''}
 
-**Direct · ${range(choice.direct)} days** · ${escape(choice.inHouse)}
+**Direct build estimate of ${range(choice.direct)} days**<br>${escape(choice.inHouse)}
 
-**Reuse · ${range(choice.reuse)} days** · ${link(choice.tools[0])} · ${escape(choice.tools[0].fit)}
+**Reuse estimate of ${range(choice.reuse)} days**<br>${link(choice.tools[0])}<br>${escape(choice.tools[0].fit)}
 
-**Research suggestion · ${choice.route}** · ${reuseRoutes[choice.route]}
+**Research suggestion (${choice.route})**<br>${reuseRoutes[choice.route]}.
 
 ${escape(choice.prototype)}
 
-**Candidate terms** · ${escape(choice.tools[0].terms)}
+**Candidate terms**<br>${escape(choice.tools[0].terms)}
 
-${choice.tools.slice(1).map(tool => '**Also considered** · ' + link(tool) + ' · ' + escape(tool.terms) + ' · ' + escape(tool.fit)).join('\n\n')}
+${choice.tools.slice(1).map(tool => '**Also considered** ' + link(tool) + ' (' + escape(tool.terms) + ')<br>' + escape(tool.fit)).join('\n\n')}
 
-<p><strong>Factory example</strong> · ${link(choice.factory)}<br>${escape(choice.factory.lesson)}</p>
+<p><strong>Example from ${escape(factory)}</strong><br>${link({ name: reference, url: choice.factory.url })}<br>${escape(choice.factory.lesson)}</p>
 
-**What Aiur owns** · ${escape(choice.retain)}
+**What Aiur owns**<br>${escape(choice.retain)}
 
-**Keep or replace** · ${escape(choice.exit)}
+**Keep or replace**<br>${escape(choice.exit)}
 
-${choice.removal ? '**Later removal** · Add ' + range(choice.removal.days) + ' engineering days if replaced. Low confidence. ' + escape(choice.removal.plan) : ''}
+${choice.removal ? '**Later removal**<br>Add ' + range(choice.removal.days) + ' engineering days if replaced. Low confidence. ' + escape(choice.removal.plan) : ''}
 
-**Estimated days saved** · ${change(choice)} at the low and high estimates · ${choice.confidence} confidence. ${escape(choice.basis)}
+**Estimated days saved**<br>${change(choice)} at the low and high estimates (${choice.confidence.toLowerCase()} confidence). ${escape(choice.basis)}
 
 These figures compare the first listed alternative with the same small task in-house. They cover less work than the full component audit. [Compare all alternatives and read the estimate definitions](/v1/roadmap#reuse-options).
 
@@ -330,25 +333,25 @@ ${ticketExamples(s.id, escape)}
 
 ## Factory comparisons
 
-${peers.map(p => '**[' + p.project + '](' + p.url + ')** · ' + p.action + '\n\n' + p.lesson).join('\n\n')}
+${peers.map(p => '**[' + p.project + '](' + p.url + ')** (' + p.action + ')' + '\n\n' + p.lesson).join('\n\n')}
 
 [Compare factories and trial methods](/v1/benchmark)
 
 ## What remains
 
-**Audit suggestion · ${f.approach}** · ${f.gap}
+**Audit suggestion (${f.approach})**<br>${f.gap}
 
-**Reuse** · ${f.reuse}
+**Reuse**<br>${f.reuse}
 
-**Alternative** · ${a.retirement}
+**Alternative**<br>${a.retirement}
 
-**Remaining ${f.effort}${f.days ? ' (' + f.days.join('–') + ' engineering days)' : ''} · Full rewrite ${f.full}** · ${f.estimate}
+**Remaining ${f.effort}${f.days ? ' (' + f.days.join('–') + ' engineering days)' : ''}**<br>**Full rewrite ${f.full}**<br>${f.estimate}
 
-**Risk and assumptions** · ${f.risk}
+**Risk and assumptions**<br>${f.risk}
 
-**Acceptance test** · ${f.test}
+**Acceptance test**<br>${f.test}
 
-[Estimate definitions](/v1/roadmap#estimates) · [Implementation matrix](/components/matrix)
+<span class="guide-links">[Estimate definitions](/v1/roadmap#estimates) [Implementation matrix](/components/matrix)</span>
 
 ## Evidence
 
@@ -360,13 +363,13 @@ ${evidence}
 
 ### Research priorities
 
-**Lead method** · ${entry.leads[0]}. ${entry.question}
+**Lead method**<br>${entry.leads[0]}. ${entry.question}
 
-${entry.leads.length > 1 ? '**Also check** · ' + entry.leads.slice(1).join(' · ') : ''}
+${entry.leads.length > 1 ? '**Also check**\n\n- ' + entry.leads.slice(1).join('\n- ') : ''}
 
-<a href="/#component/${s.slug}" target="_self">Homepage example</a> · [Original proposal](${source + research}/${entry.proposal}) · [Research question](${source + research}/${entry.study})
+<span class="guide-links"><a href="/#component/${s.slug}" target="_self">Homepage example</a> [Original proposal](${source + research}/${entry.proposal}) [Research question](${source + research}/${entry.study})</span>
 
-${next ? '[Next in build order · '+next.name+' →](/components/'+next.slug+'?view=agent)' : '[Back to all components](/components/)'}
+${next ? '[Next in build order is '+next.name+' →](/components/'+next.slug+'?view=agent)' : '[Back to all components](/components/)'}
 
 </div>
 `

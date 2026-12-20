@@ -213,6 +213,13 @@ body {
   text-decoration-thickness: 1px;
 }
 
+.vp-doc .guide-links {
+  display:flex;
+  flex-wrap:wrap;
+  align-items:baseline;
+  gap:.35rem 1.15rem;
+}
+
 .vp-doc :not(pre) > code {
   border: 1px solid var(--aiur-color-line);
   border-radius: 5px;

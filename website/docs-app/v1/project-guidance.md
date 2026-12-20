@@ -6,11 +6,11 @@
 
 Today, put one example in the brief your agent receives. If you use it often, move it to the project instructions your agent already reads. Keep a link to the example there. A good example also tells the agent when to make an exception.
 
-> **Garden · HUD**
+> **Garden HUD**
 >
 > Keep play quiet. Prefer one status line at the edge of the screen. During the tutorial, bring a newly unlocked item to the center. Include a before and after frame when you change the layout. Keep shipping reversible edits.
 
-> **Sprint · HUD**
+> **Sprint HUD**
 >
 > Put the current split time in the middle at each checkpoint. During the final lap, leave the track clear. Send a short clip if the transition changes.
 
@@ -82,7 +82,7 @@ A [two-host experiment][probe] found that the renderer exposed the wait distinct
 
 For current interfaces see [embedded Commands](/guide/embedded-commands), [conversation components](/guide/conversation-components) and [build activity](/apis/build-activity).
 
-[Prior art and reproducible tests][sources] · [Embedding study][hosts] · [All 78 decisions][map]
+<span class="guide-links">[Prior art and reproducible tests][sources] [Embedding study][hosts] [All 78 decisions][map]</span>
 
 [probe]: https://github.com/aiur-team/aiur/blob/1874b92167736753919f2ee59cd5448d792f4101/docs/research/2026-12-15-aiur-v1-component-review/implementation/integration/steering/HOST-PROBE.md
 

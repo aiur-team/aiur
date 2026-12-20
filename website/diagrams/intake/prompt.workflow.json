@@ -2,7 +2,7 @@
   "schema_version": 2,
   "diagram_type": "workflow",
   "meta": {
-    "title": "Where a prompt can end · V1 design",
+    "title": "Where a prompt can end in V1",
     "locale": "en",
     "quality_profile": "showcase",
     "output": "prompt.workflow.html",
@@ -17,7 +17,7 @@
   "lanes": [
     {
       "id": "flow",
-      "label": "V1 proposal · Optional feedback never blocks. Only the step that needs your sign-off waits. Answers and receipts stop at Verify without a ticket."
+      "label": "In the V1 proposal, optional feedback never blocks. Only the step that needs your sign-off waits. Answers and receipts stop at Verify without a ticket."
     }
   ],
   "mainPath": [

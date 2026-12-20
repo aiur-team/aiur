@@ -366,8 +366,8 @@ reduce the unread count.
 
 It waits for the turn boundary when the agent is busy.
 
-Mute retains messages for explicit reads and never wakes for them. The labels
-follow Khala `7d0a3d44` (listener v1): **Async · pings only**, **Mute · silent**.
+Mute retains messages for explicit reads and never wakes for them. Khala `7d0a3d44` (listener v1)
+labels **Async** as pings only and **Mute** as silent.
 
 Leaving Async or Mute for Sync or Steer queues one count-only backlog notice
 when unread bodies remain and the read tool is available. The bodies stay

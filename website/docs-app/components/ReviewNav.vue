@@ -18,15 +18,15 @@ function jump(event: Event) {
 
 <template>
   <nav class="review-order" aria-label="Component review order">
-    <a v-if="prev" :href="path(prev.slug)" :aria-label="'Previous · '+prev.name">← <span>{{prev.name}}</span></a>
+    <a v-if="prev" :href="path(prev.slug)" :aria-label="'Previous component, '+prev.name">← <span>{{prev.name}}</span></a>
     <a v-else :href="path('')" aria-label="All components">← <span>All components</span></a>
     <label>
-      <span>Build order · {{i+1}} / {{ordered.length}} <b aria-hidden="true">⌄</b></span>
+      <span>Build order {{i+1}} of {{ordered.length}} <b aria-hidden="true">⌄</b></span>
       <select aria-label="Jump to a component in build order" :value="component" @change="jump">
-        <option v-for="r of ordered" :key="r.id" :value="r.id">{{ r.reviewRank }} · {{r.name}}</option>
+        <option v-for="r of ordered" :key="r.id" :value="r.id">{{ r.reviewRank }}. {{r.name}}</option>
       </select>
     </label>
-    <a v-if="next" :href="path(next.slug)" :aria-label="'Next · '+next.name"><span>{{next.name}}</span> →</a>
+    <a v-if="next" :href="path(next.slug)" :aria-label="'Next component, '+next.name"><span>{{next.name}}</span> →</a>
     <a v-else :href="path('')" aria-label="All components"><span>All components</span> →</a>
   </nav>
 </template>

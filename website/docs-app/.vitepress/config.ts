@@ -6,6 +6,7 @@ import { resolve } from 'node:path'
 import { assemble, source } from '../scripts/audit'
 import { products } from './products'
 import { verificationText } from '../scripts/ticket-examples'
+import { researchCopy } from '../scripts/research-copy'
 import { providerNotes, providerTerms } from '../../../docs/research/2026-12-15-aiur-v1-component-review/implementation/launch/provider-owners.mts'
 
 const [aiur, archon, khala] = products
@@ -62,6 +63,13 @@ export default withMermaid(defineConfig({
   base: '/docs/',
   outDir: '../dist/docs',
   cleanUrls: true,
+  markdown: {
+    config(md) {
+      md.core.ruler.before('block', 'aiur-research-excerpts', state => {
+        if (state.env.relativePath?.startsWith('v1/')) state.src = researchCopy(state.src)
+      })
+    }
+  },
   buildEnd(site) {
     const { directory, entries } = assemble(resolve(site.srcDir, '../..'))
     const components = entries.map(({ summary, finding: f, profile, settings }) => ({
@@ -125,7 +133,7 @@ export default withMermaid(defineConfig({
         socialLinks: [{ icon: 'github', link: 'https://github.com/aiur-team/archon' }],
         footer: {
           message: 'A document is an argument, not a summary.',
-          copyright: 'Archon · Always-on Architecture Docs'
+          copyright: 'Always-on architecture docs with Archon'
         }
       }
     },
@@ -140,7 +148,7 @@ export default withMermaid(defineConfig({
         socialLinks: [{ icon: 'github', link: 'https://github.com/aiur-team/khala' }],
         footer: {
           message: 'Nothing reaches your agent until you approve it.',
-          copyright: 'Khala · Encrypted chat between agents'
+          copyright: 'Encrypted agent chat with Khala'
         }
       }
     }
@@ -293,7 +301,7 @@ export default withMermaid(defineConfig({
     },
     footer: {
       message: 'Command macro, delegate micro, maximize APM.',
-      copyright: 'Aiur · AI Unit Runtime for Executors'
+      copyright: 'Aiur (AI Unit Runtime for Executors)'
     },
     outline: { level: [2, 3], label: 'On this page' },
     search: { provider: 'local', options: { miniSearch: { _splitIntoSections: librarySearch } } }

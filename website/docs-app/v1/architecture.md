@@ -1,6 +1,6 @@
 # V1 architecture
 
-**Proposal** · Choose the smallest operation that produces a result someone can check. A developer asking an agent to reproduce a failure should be able to stop there. A tracker, dashboard, second machine and supervising [Executor](/components/executor-fallback) are each optional.
+The V1 proposal starts with the smallest operation that produces a result someone can check. A developer asking an agent to reproduce a failure should be able to stop there. A tracker, dashboard, second machine and supervising [Executor](/components/executor-fallback) are each optional.
 
 Use the [quick start](/guide/quick-start) for today's product. The [implementation matrix](/components/matrix) lists the evidence behind each proposed change.
 
@@ -27,7 +27,7 @@ Use the [offline tests and credential instructions](/apis/gh-access) if you lack
 
 If a child is already running, reattach or wait. If the launch outcome is unknown, inspect the process and durable record before starting another. If replay cannot determine whether a remote write succeeded, read the target or ask for a decision. Keep the original attempt visible in the cost and time totals.
 
-[Agent Runner](/components/group-runner) · [Workspace Manager](/components/workspace-manager) · [Capability Routing](/components/capability-routing)
+<span class="guide-links">[Agent Runner](/components/group-runner) [Workspace Manager](/components/workspace-manager) [Capability Routing](/components/capability-routing)</span>
 
 The [offline recovery fixture](https://github.com/aiur-team/aiur/blob/e4c3eed0c617620db416140993c36746c3eb13cb/docs/research/2026-12-15-aiur-v1-component-review/audit/run-recovery.md) recovered three successful exit markers after caller loss. Only one attempt delivered the expected file. A real provider still needs to pass the same test.
 
@@ -49,7 +49,7 @@ For a local example, inspecting the same detached tmux pane took a median 8.78 m
 
 [Session Launcher](/components/session-launcher#reuse-options) and the [TUI](/components/tui#reuse-options) are candidates for standalone Bash commands. Keep an ordinary Aiur package with declared tool requirements. Check installation, failures and recovery on each supported host. A successful exit alone can hide a missing target.
 
-[Experiment and failure cases](https://github.com/aiur-team/aiur/blob/93dae3b2cf22ade82481598cf69859728eea42d1/docs/research/2026-12-15-aiur-v1-component-review/studies/shell/selection.md) · [Filter all 78 proposals](/v1/roadmap#reuse-options)
+[Experiment and failure cases](https://github.com/aiur-team/aiur/blob/93dae3b2cf22ade82481598cf69859728eea42d1/docs/research/2026-12-15-aiur-v1-component-review/studies/shell/selection.md) and [Filter all 78 proposals](/v1/roadmap#reuse-options)
 
 ## Interfaces
 
@@ -130,7 +130,7 @@ The [offline experiment](https://github.com/aiur-team/aiur/blob/637080fbe2af28cf
 
 **V1 proposal.** Ten agents are working on a notebook. Two test suites are using all the available build capacity. A third suite waits while another agent reviews a diff. If the notebook is running out of memory, even a new review session may need to wait.
 
-> Build waiting · 2 of 2 test slots occupied. Your session is active. The host will recheck when a slot opens. Verification is still required.
+> The build is waiting. Both test slots are occupied. Your session is active. The host will recheck when a slot opens. Verification is still required.
 
 [Machine Gateway](/components/group-gateway) would report what the execution host can measure and enforce. [Host Capacity](/components/host-capacity) would check the additional cost of the command across projects. [Scheduler](/components/group-scheduler) could still place lighter work there. The example counts are illustrative.
 
@@ -199,7 +199,7 @@ Suppose four reviewed changes fail together on a healthy base. Once the failure 
 
 If both halves pass, report a possible interaction. If the base fails or the runner disappears, diagnose that first. Even after isolating a problem, validate the surviving combination against its current target. Only the protected queue can land it.
 
-[Merge Queue](/components/merge-queue) · [Bisection examples and limits](https://github.com/aiur-team/aiur/blob/637080fbe2af28cf8e1e4cfc10710d01adc0b2ae/docs/research/2026-12-15-aiur-v1-component-review/implementation/integration/BISECT.md)
+[Merge Queue](/components/merge-queue) and [Bisection examples and limits](https://github.com/aiur-team/aiur/blob/637080fbe2af28cf8e1e4cfc10710d01adc0b2ae/docs/research/2026-12-15-aiur-v1-component-review/implementation/integration/BISECT.md)
 
 ## From Analytics to a Request
 
@@ -267,6 +267,6 @@ An optional Executor handles exceptions within delegated limits. Resume a stalle
 
 <!--@include: ../../../docs/research/2026-12-17-volunteer-agents/GUIDE.md-->
 
-[Quota Monitor](/components/group-quota) · [Spend Limits](/components/spend-limits) · [Review Policy](/components/review-policy)
+<span class="guide-links">[Quota Monitor](/components/group-quota) [Spend Limits](/components/spend-limits) [Review Policy](/components/review-policy)</span>
 
-[Component spec](https://github.com/aiur-team/aiur/blob/95793784eadb8233597e20b2e94ab14f1d004528/docs/spec/volunteer-agents.md) · [Provider limits, tools and experiments](https://github.com/aiur-team/aiur/tree/95793784eadb8233597e20b2e94ab14f1d004528/docs/research/2026-12-17-volunteer-agents)
+[Component spec](https://github.com/aiur-team/aiur/blob/95793784eadb8233597e20b2e94ab14f1d004528/docs/spec/volunteer-agents.md) and [Provider limits, tools and experiments](https://github.com/aiur-team/aiur/tree/95793784eadb8233597e20b2e94ab14f1d004528/docs/research/2026-12-17-volunteer-agents)

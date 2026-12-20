@@ -34,7 +34,7 @@ The board shows one prefixed row per ticket with runtime, backend, pinned model,
 | ⚫ | agent waiting (queued, idle, or label only) |
 
 The read-only `LISTENER` column shows effective
-mode (`Steer · interrupts`, `Sync · next turn`, `Async · pings only`, or `Mute · silent`) and unread held-message count. A different
+mode (`Steer` for interruptions, `Sync` for the next turn, `Async` for pings only, or `Mute` for silence) and unread held-message count. A different
 requested mode appears as `(req steer)`, for example `sync (req steer) / 2 unread`.
 
 `unavailable` means the effective mode is unknown; `? unread` means the count is

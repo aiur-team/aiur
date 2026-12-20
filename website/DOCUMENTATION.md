@@ -19,7 +19,9 @@ The marketing page at `/` and the handbook at `/docs/` share the Aiur theme. Bui
 
 The [order selector](docs-app/components/ReviewNav.vue) lists each component once, at its first ticket in the [reviewed order](../docs/research/2026-12-15-aiur-v1-component-review/implementation/launch/order.json). The guide links to its current specification, which owns any conditional prerequisites. Reading a page never activates work.
 
-The same six categories on the homepage and in the guide come from the plan. A component also keeps its historical focus area for old directory queries and fragment links. Selecting a phase explains a possible route. Selecting a category reveals names. Each icon links to a detailed guide.
+The overview and the homepage use [one list of six stations](src/home/stations.js). Selecting a card expands a category in the [icon sidebar](docs-app/components/GuideSidebar.vue). The [guide](docs-app/components/GuideMap.vue) switches between that overview and a [component card](docs-app/components/ComponentBrief.vue) without reloading the page. Search and the Back button preserve context. Older phase links open a related guide. Historical focus areas still work in the directory.
+
+Share a review position with `/docs/?component=group-runner#component-detail`. Individual pages such as `/docs/components/group-runner` also work without a visit to the overview. Human is the default. [Reading mode](docs-app/components/reading-mode.ts) remembers explicit choices for the tab. Add `?view=agent` for the full reference. Links to reference sections open those sections directly. Keep the complete reference in the original HTML and provide the machine-readable index at `/docs/components.json`.
 
 ### Route compatibility
 
@@ -60,13 +62,13 @@ Follow the [audit instructions](../docs/research/2026-12-15-aiur-v1-component-re
 
 ## Handbook diagrams
 
-Use [InterfaceArt](docs-app/components/InterfaceArt.vue) for proposed views with example data. The [website diagram skill](skills/aiur-diagram/SKILL.md) uses a pinned Archify renderer. Publish static files with text equivalents and full-size links. Check the generated examples offline with `node skills/aiur-diagram/examples.mjs --check` from `website/`.
+Use [InterfaceArt](docs-app/components/InterfaceArt.vue) for proposed views with example data. The [website diagram skill](skills/aiur-diagram/SKILL.md) uses a pinned Archify renderer. Keep diagrams legible inline. Give links and connections accessible names and retain static exports for offline reading. Check the generated examples offline with `node skills/aiur-diagram/examples.mjs --check` from `website/`.
 
 | Page | Editable source | What to preserve |
 | --- | --- | --- |
-| [Docs home](docs-app/components/Start.vue) | [Prompt workflow](diagrams/intake/prompt.workflow.json) | Five stages from Receive to Ship. Answers and message receipts end at Verify. Check the stage selector after a layout change. |
+| [Overview](docs-app/components/Start.vue) | [Six stations](src/home/stations.js) | Use the matching category icon on the homepage, in the guide and in the sidebar. The [earlier five-phase drawing](diagrams/intake/prompt.workflow.json) remains a design reference. |
 | [Other 77 sequences](docs-app/components/SequenceChart.vue) | [Guide records](docs-app/components/profiles/) → [Archify exporter](skills/aiur-diagram/examples.mjs) | The caller reaches the component, the component reaches a peer, then both answers return. Keep the four steps readable on a phone and check arrow ends against the participant lifelines. |
-| [Agent Runner](docs-app/components/RunnerDiagrams.vue) | [Architecture](diagrams/group-runner/group-runner.architecture.json) and [sequence](diagrams/group-runner/group-runner.sequence.json) | Distinguish a reservation from a launch. Show role delivery, recovery of the same attempt and the limits of simulated evidence. |
+| [Agent Runner](docs-app/components/RunnerDiagrams.vue) | [Architecture](diagrams/group-runner/group-runner.architecture.json) and [sequence](diagrams/group-runner/group-runner.sequence.json) | Render all eight nodes and nine directed handoffs as a responsive diagram with live links to components and issues. Use the static sequence for recovery in Agent mode. Distinguish a reservation from a launch. |
 
 Keep the JSON outside the public tree. Regenerate the corresponding [static SVGs](public/diagrams/) in the same change. Leave standalone HTML and tool receipts in scratch. Check the captions, keyboard links and phone layout in light and dark themes. The handbook builds offline from these files.
 

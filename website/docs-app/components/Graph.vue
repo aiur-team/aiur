@@ -25,22 +25,22 @@ onMounted(() => {
       Install only what your operation needs. <a :href="withBase('/v1/roadmap')">See the shorter pilot →</a></p>
     <label>Focus
       <select v-model="focus">
-        <option v-for="r in [...rows].sort((a,b) => a.id.localeCompare(b.id))" :key="r.id" :value="r.id">{{ r.id }} · {{ r.name }}</option>
+        <option v-for="r in [...rows].sort((a,b) => a.id.localeCompare(b.id))" :key="r.id" :value="r.id">{{ r.name }} ({{ r.id }})</option>
       </select>
     </label>
     <div class="flow-grid" aria-live="polite">
-      <div><h3>Test inputs · {{ parents.length }}</h3>
+      <div><h3>Test inputs ({{ parents.length }})</h3>
         <p v-if="!parents.length">Start independently</p>
         <button v-for="r in parents" :key="r.id" @click="focus = r.id">{{ r.name }}</button>
       </div>
       <span aria-hidden="true">→</span>
       <div class="focus-node">
-        <small>{{ item.id }} · Wave {{ item.wave }}</small>
+        <small>{{ item.id }} in wave {{ item.wave }}</small>
         <a :href="withBase('/components/' + item.slug)">{{ item.name }} ↗</a>
         <p>{{ item.goal }}</p>
       </div>
       <span aria-hidden="true">→</span>
-      <div><h3>Downstream tests · {{ children.length }}</h3>
+      <div><h3>Downstream tests ({{ children.length }})</h3>
         <p v-if="!children.length">End of this path</p>
         <button v-for="r in children" :key="r.id" @click="focus = r.id">{{ r.name }}</button>
       </div>
@@ -51,7 +51,7 @@ onMounted(() => {
         <a :href="withBase('/v1/architecture#sharing-skills')">guidance</a>
         without installing them together.</p>
       <button v-for="r in related" :key="r.id" @click="focus = r.id">
-        {{ r.name }} · <code>{{ r.skill.slice(skill.length + 1) }}</code>
+        {{ r.name }} <code>{{ r.skill.slice(skill.length + 1) }}</code>
       </button>
     </section>
     <h2>Original integration waves</h2>

@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test'
-import { readFileSync } from 'node:fs'
+import { readFileSync, readdirSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { assemble } from '../scripts/audit'
 import { route } from '../../src/home/stations.js'
@@ -8,6 +8,18 @@ import { harnessChecks } from '../../../docs/research/2026-12-15-aiur-v1-compone
 const root = resolve('../..')
 const { directory } = assemble(root)
 const pageHtml = (file: string) => readFileSync(resolve('../dist/docs', file + '.html'), 'utf8')
+
+test('published pages and component data avoid middle dot separators', () => {
+  const dir = resolve('../dist/docs')
+  const files = readdirSync(dir, { recursive: true }).filter(file =>
+    !file.startsWith('test-results/') && (/\.(html|css)$/.test(file) || file === 'components.json'))
+  expect(files).toContain('components/group-runner.html')
+  const encoded = /&(?:middot|centerdot|#0*183|#x0*b7);|\\(?:u0*b7|xB7|0{0,4}b7)(?![\da-f])/i
+  expect(files.filter(file => {
+    const source = readFileSync(resolve(dir,file), 'utf8')
+    return source.includes(String.fromCodePoint(183)) || encoded.test(source)
+  })).toEqual([])
+})
 
 test('review order covers the 78 guides in order of first implementation ticket', () => {
   const rows = [...directory.rows].sort((a,b) => a.reviewRank - b.reviewRank)
@@ -57,7 +69,7 @@ test('trust checks stay on the tickets that can verify them', () => {
     const links = html.match(/\/integration\/HARNESS\.md"/g) || []
     expect(links.length,row.id).toEqual(matches.length)
     for (const [ticket,check] of matches) {
-      const block = html.split('<summary>' + ticket + ' · ')[1]?.split('</details>')[0] || ''
+      const block = html.split('<summary>' + ticket + ' ')[1]?.split('</details>')[0] || ''
       expect(block,ticket).toContain(check)
     }
   }
@@ -106,7 +118,7 @@ test('review begins with delegating one task and can jump to a later guide', asy
     await img.scrollIntoViewIfNeeded()
     await img.evaluate(async el => { await (el as HTMLImageElement).decode() })
   }
-  await nav.getByRole('link',{name:'Next · Build Order'}).click()
+  await nav.getByRole('link',{name:'Next component, Build Order'}).click()
   await expect(page.locator('h1')).toHaveText('Build Order')
   await nav.locator('select').selectOption('BO-48')
   await expect(page.locator('h1')).toHaveText('Dashboard')

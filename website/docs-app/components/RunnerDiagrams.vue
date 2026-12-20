@@ -16,16 +16,15 @@ const emit = defineEmits<{select: [slug: string]}>()
 const nodes = new Map(architecture.components.map(node => [node.id,node]))
 const lanes = ['skills','client','tickets','runner','reserve','bind','session','recover'].map(id => {
   const node = nodes.get(id)!
-  const [label,ref] = node.label.split(' · ')
-  const owner = data.rows.find(row => row.id === ref)
-  const issue = ref?.match(/^#(\d+)$/)?.[1]
+  const owner = data.rows.find(row => row.id === node.tag)
+  const issue = node.tag?.match(/^#(\d+)$/)?.[1]
   const issueLink = issue ? 'https://github.com/aiur-team/aiur/issues/' + issue : undefined
   const input = ['client','tickets','skills'].includes(id)
   const peer = id === 'session' ? 'bind' : 'runner'
   const edges = architecture.connections.filter(e => id !== peer &&
     ((e.from === id && e.to === peer) || (e.to === id && e.from === peer)))
     .map(e => ({...e, reverse: input ? e.to === id : e.from === id}))
-  return { ...node, owner, issueLink, input, edges, label, ref }
+  return { ...node, owner, issueLink, input, edges }
 })
 function link(n: typeof lanes[number]) {
   if (n.emphasis) return
@@ -41,7 +40,7 @@ const diagrams = [
   {
     type: 'architecture',
     title: 'Agent Runner architecture',
-    size: [1214, 497],
+    size: [1046, 540],
     alt: 'A Node example calls Agent Runner directly. Skill Manager can provide a role. Ticket Handling joins only for coordinated work.',
     caption: 'The Node example (#9064) delegates a failing test without opening a ticket. Reserving the attempt (#9061) launches nothing. Before sharing private context, check for missing tools and unexpected permissions, including an inherited writer. The simulated session must receive the role before its first turn (#9062).'
   },
@@ -63,7 +62,7 @@ const source = (type: string) => withBase('/diagrams/group-runner/group-runner.'
       <div class="network">
         <div v-for="n in lanes" :key="n.id" class="lane" :class="{input:n.input}" :data-node-id="n.id">
           <component :is="link(n) ? 'a' : 'div'" class="node" :href="link(n)" :data-family="n.owner?.family"
-            :aria-label="link(n) ? n.label : undefined" :aria-description="link(n) ? n.ref + '. ' + n.explanation : undefined"
+            :aria-label="link(n) ? n.label : undefined" :aria-description="link(n) ? n.tag + '. ' + n.explanation : undefined"
             :aria-current="n.emphasis ? 'true' : undefined" @click.left.exact="select($event,n.owner?.slug)">
             <span class="head">
               <span v-if="n.owner" aria-hidden="true" v-html="glyph(n.owner.icon,20)"/>
@@ -71,7 +70,7 @@ const source = (type: string) => withBase('/diagrams/group-runner/group-runner.'
                 fill="none" stroke="currentColor" stroke-width="1.35" stroke-linejoin="round" stroke-linecap="round"
                 v-html="icons[n.icon]" />
               <b>{{ n.label }}</b>
-              <small v-if="n.ref">{{ n.ref }}</small>
+              <small v-if="n.tag">{{ n.tag }}</small>
             </span>
             <span class="sub">{{ n.sublabel }}</span>
           </component>
