@@ -114,6 +114,12 @@ function selectedRules(...path: string[]) {
 assert.deepEqual(selectedRules('BO-34'), ['revision'])
 assert.deepEqual(selectedRules('BO-11','BO-34','BO-10'), ['revision'])
 assert.deepEqual(selectedRules('BO-08','delta','decisions'), ['intent'])
+// Work discovery and wake diagnosis are conditional. Neither route imports the other.
+selectedRules('BO-01','BO-08','BO-03')
+selectedRules('BO-40','BO-08','delta')
+selectedRules('BO-19','BO-18','BO-17','BO-16')
+selectedRules('BO-19','BO-09','BO-07')
+assert.throws(()=>selectedRules('BO-01','BO-18'), /Unrelated guide/)
 // Quota loss and stale data are different questions, even if both targets resolve.
 const dashboard = new Map(index.get('BO-48')!.when)
 assert.equal(dashboard.get('Navigation coincides with GitHub quota loss'), 'BO-02')

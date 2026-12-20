@@ -17,6 +17,8 @@ A direct factory idea starts at [improve](#aiur-improve). A follow-up on a past 
 
 When [planning a proof](#aiur-build-order-proof) or [challenging an acceptance test](#aiur-component-test-scenarios), start with the [counterexample rule](../../studies/skills.md#rule-counterexample). If a high-impact invariant still needs stronger evidence, follow the [project verification procedure](VERIFICATION.md#one-procedure-for-any-repository). A direct test can settle ordinary changes.
 
+The factory supplies [active work and unmet results](HANDOFFS.md#what-the-worker-sees-first) before an edit. Follow [intake](#aiur-work-intake) for a suspected collision. If a dependency later changes, [workflow](#aiur-workflow) links to the current ticket decision or the missing wake. A worker need not load the event system to prepare independent work.
+
 For a [bounded repair or dependent steps](LOOPS.md#where-the-guidance-belongs), start with the failing example. Follow [split](#aiur-build-order-split) only for independent outputs. A wait that crosses a restart can lead to [workflow](#aiur-workflow). Recover a missing attempt before considering a retry. If the result is already known and independently verified, stop.
 
 ## Author once
@@ -110,7 +112,7 @@ Read permitted history for one session · [BO-51](../components/BO-51.md#design)
 
 ### /aiur-agent-run run
 
-Run or recover one attempt · [BO-01](../components/BO-01.md#design) · [workspace](../../studies/skills.md#rule-workspace)<br>The checkout must be isolated → [/aiur-agent-run workspace](#aiur-agent-run-workspace)<br>The active role requires pinned instructions → [/aiur-skill-sync](#aiur-skill-sync)
+Run or recover one attempt · [BO-01](../components/BO-01.md#design) · [workspace](../../studies/skills.md#rule-workspace)<br>The checkout must be isolated → [/aiur-agent-run workspace](#aiur-agent-run-workspace)<br>The active role requires pinned instructions → [/aiur-skill-sync](#aiur-skill-sync)<br>A newly requested result may have an owner → [/aiur-work-intake](#aiur-work-intake)
 
 ### /aiur-agent-run sandbox
 
@@ -138,7 +140,7 @@ Compare a cross-account artifact handoff with the native path · [BO-63](../comp
 
 ### /aiur-build-order
 
-Order work by required results and editing conflicts · [BO-40](../components/BO-40.md#design)<br>One uncertain result controls the design → [/aiur-build-order proof](#aiur-build-order-proof)<br>Independent slices may run together → [/aiur-build-order split](#aiur-build-order-split)
+Order work by required results and editing conflicts · [BO-40](../components/BO-40.md#design)<br>One uncertain result controls the design → [/aiur-build-order proof](#aiur-build-order-proof)<br>Independent slices may run together → [/aiur-build-order split](#aiur-build-order-split)<br>Independent tickets now need the same result → [/aiur-work-intake](#aiur-work-intake)
 
 ### /aiur-build-order proof
 
@@ -230,7 +232,7 @@ Read or replay a recorded event by identity · [BO-16](../components/BO-16.md#de
 
 ### /aiur-events trigger
 
-Inspect a proposed response to an event or timer · [BO-18](../components/BO-18.md#design) · [event-id](../../studies/skills.md#rule-event-id)<br>An event may already have been handled → [/aiur-events bus](#aiur-events-bus)
+Inspect a proposed response to an event or timer · [BO-18](../components/BO-18.md#design) · [event-id](../../studies/skills.md#rule-event-id)<br>An event may already have been handled → [/aiur-events bus](#aiur-events-bus)<br>A missed repository event needs fresh evidence → [/aiur-tracker events](#aiur-tracker-events)
 
 ### /aiur-executor
 
@@ -462,7 +464,7 @@ Inspect a voice turn · [BO-75](../components/BO-75.md#design) · [audio](../../
 
 ### /aiur-work-intake
 
-Compare a new request with open and delivered work · [BO-08](../components/BO-08.md#design)<br>A follow-up may only change existing scope → [/aiur-work-intake delta](#aiur-work-intake-delta)<br>The tracker search is incomplete → [/aiur-tracker issue](#aiur-tracker-issue)
+Compare a new request with open and delivered work · [BO-08](../components/BO-08.md#design)<br>A follow-up may only change existing scope → [/aiur-work-intake delta](#aiur-work-intake-delta)<br>The tracker search is incomplete → [/aiur-tracker issue](#aiur-tracker-issue)<br>Another machine may hold the proposed work → [/aiur-work-start claim](#aiur-work-start-claim)
 
 ### /aiur-work-intake delta
 
@@ -478,7 +480,7 @@ Explain ticket state, simultaneous holds and eligibility · [BO-09](../component
 
 ### /aiur-workflow
 
-Explain the next workflow step or recover a wait · [BO-19](../components/BO-19.md#design)<br>The previous session outcome is missing → [/aiur-agent-run run](#aiur-agent-run-run)<br>A completion claim needs independent evidence → [/aiur-component-test verify](#aiur-component-test-verify)<br>A past intervention needs a follow-up check → [/aiur-meta-improve](#aiur-meta-improve)<br>A lesson needs a durable home → [/aiur-workflow distill](#aiur-workflow-distill)
+Explain the next workflow step or recover a wait · [BO-19](../components/BO-19.md#design)<br>The previous session outcome is missing → [/aiur-agent-run run](#aiur-agent-run-run)<br>A prerequisite changed while the worker waited → [/aiur-work-start ticket](#aiur-work-start-ticket)<br>A wake may have been lost or repeated → [/aiur-events trigger](#aiur-events-trigger)<br>A completion claim needs independent evidence → [/aiur-component-test verify](#aiur-component-test-verify)<br>A past intervention needs a follow-up check → [/aiur-meta-improve](#aiur-meta-improve)<br>A lesson needs a durable home → [/aiur-workflow distill](#aiur-workflow-distill)
 
 ### /aiur-workflow distill
 

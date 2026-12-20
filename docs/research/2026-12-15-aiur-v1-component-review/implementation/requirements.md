@@ -18,6 +18,12 @@ Keep one primary outcome. If removing a dependency breaks an acceptance case, na
 
 For example, if Message Delivery needs a turn identity after reconnect, use Agent Runner's public recovery result. If the required identity is absent, the correction belongs in Runner. Verify replay of the same attempt, then resume the delivery check. Avoid a second attempt store inside Message Delivery. A shared guide or a diagram edge alone does not justify dependency work. Honor existing hard prerequisites. A narrower proof cannot close a broader ticket.
 
+### Parallel work that converges
+
+In coordinated mode, [put related work in front of the worker](integration/HANDOFFS.md#what-the-worker-sees-first) before edits and refresh affected facts after a change. Find existing producers across authorized projects, even under a different task name, before creating work. Reuse the smallest verified result. Bind a confirmed dependency only to the affected step. Preserve unrelated work.
+
+A worker that finishes independent steps can stop. [Require automatic recovery](integration/HANDOFFS.md#finish-what-can-run-park-and-resume) for an unattended route even if a PR opens while the wait is being saved. A PR may permit inspection before integration or landing. Prove the correct step actually resumes once on another host. A subscription or wake receipt alone is insufficient.
+
 ## Component packages
 
 Each of the 78 components needs its own thin, independently installable Aiur package wrapper for delivery. Use the existing component slug as the planning key. Use the existing package name where available. These planning keys make no registry claims. Reuse a conforming Aiur package in place. Keep independently selectable parts such as Request Service and Request Widget separate. Avoid an umbrella install, empty packages and a second set of product rules.

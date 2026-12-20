@@ -100,5 +100,7 @@ export function loadChecks(root:string, tickets:Pick<Ticket,'id'>[]){
   const methods:Method[] = read('methods')
   const workflows:Workflow[] = read('workflow-choices')
   validateWorkflows(workflows,tickets)
-  return {methods,workflows}
+  const handoffs:Workflow[] = read('handoffs')
+  validateWorkflows(handoffs,tickets)
+  return {methods,workflows,handoffs}
 }

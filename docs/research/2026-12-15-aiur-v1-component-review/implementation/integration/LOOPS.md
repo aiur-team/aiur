@@ -19,6 +19,10 @@ This is a choice of structure, with overlapping history. ReAct, iterative refine
 
 Do not confuse a skill link, a knowledge reference, a ticket edge and a workflow transition. Only a declared prerequisite constrains structural order. A current permission, claim, budget, host grant or user hold can still prevent work. A skill never creates one of those grants.
 
+## When independent branches start to overlap
+
+At intake and before the first edit, show related planned results, active owners and delivered code. Repeat at a material scope change. [The integration example](HANDOFFS.md) shows how to discover a missing result after work starts, finish a separate check, save the waiting step and recover on another machine. A listener can accelerate that decision. A lost event must not strand it.
+
 ## What V0 taught us
 
 [Replay the reducer](workflow-probe.mts) with `node docs/research/2026-12-15-aiur-v1-component-review/implementation/integration/workflow-probe.mts`.
