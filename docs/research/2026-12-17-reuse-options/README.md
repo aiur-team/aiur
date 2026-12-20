@@ -10,6 +10,8 @@
 
 ## Review one component
 
+Use the [owner review](../2026-12-15-aiur-v1-component-review/implementation/REVIEW.md) to see the proposed first step and the condition that changes it. The costed alternatives below are narrower comparisons. No candidate, review or ticket starts a trial. A study requires separate owner sign-off.
+
 [Language choices and timings](../2026-12-15-aiur-v1-component-review/studies/shell/selection.md) · [Per-component source](languages.json) · [Rattle, Rust and the Fleet View replay](RATTLE.md)
 
 Bash is eligible for complete V1 components. The primary choice describes what Aiur would own. **Native** delegates to a host tool. **Existing** retains a proven implementation. **Skill** starts with guidance. A Bash operation is limited to the named action. A Bash command can implement the entire standalone Unix entry. Both preserve the Aiur package. These are proposals pending review.

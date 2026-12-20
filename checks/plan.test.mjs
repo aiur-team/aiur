@@ -52,6 +52,15 @@ test('the ticket specification keeps pauses and blockers separate across machine
   assert.doesNotMatch(rules.find(entry => entry.key === 'ticket').rule, /one reason|single reason/i)
 })
 
+test('shuffling a saved plan cannot change any prerequisite path', async () => {
+  const { graph, planPaths } = await import('../' + plan + '/tools/graph.mts')
+  const reversed = graph.tickets.toReversed().map(t => ({...t, depends_on:t.depends_on.toReversed()}))
+  assert.deepEqual(planPaths(reversed, graph.capstone), planPaths(graph.tickets, graph.capstone))
+  const tie = [{id:'Z',depends_on:['B','A']}, {id:'B',depends_on:[]}, {id:'A',depends_on:[]}]
+  assert.deepEqual(planPaths(tie,'Z').get('Z'), ['A','Z'])
+  assert.throws(() => planPaths([{id:'Z',depends_on:['Z']}],'Z'), /cyclic/)
+})
+
 test('review titles and prerequisites lead to the current specification', () => {
   const { tickets } = JSON.parse(readFileSync(plan + '/graph.json'))
   const html = readFileSync(plan + '/review.html', 'utf8')

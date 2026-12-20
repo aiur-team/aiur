@@ -4,6 +4,8 @@ The first question is whether a caller can start one supervised task and recover
 
 **Planning only.** No runtime or implementation is active. The component specifications own the design. A GitHub issue limits the authorized work. A proposal or a passing research check never starts it.
 
+**Reviewing the design?** [Choose one component](docs/research/2026-12-15-aiur-v1-component-review/implementation/REVIEW.md) or run `node docs/v1.mts review BO-01` for its proposed starting point and the tradeoff. [The A/B/C/D test](docs/research/2026-12-15-aiur-v1-component-review/benchmark/ABCD.md) is on hold. Reading the plan never starts it.
+
 **[Start with the agent handoff](V1.md)** · [78 current component specifications](docs/research/2026-12-15-aiur-v1-component-review/implementation/README.md) · [Build order](docs/research/2026-12-15-aiur-v1-component-review/implementation/validation.md) · [Design decisions](docs/research/2026-12-15-aiur-v1-component-review/implementation/requirements.md)
 
 ## Get a clean checkout

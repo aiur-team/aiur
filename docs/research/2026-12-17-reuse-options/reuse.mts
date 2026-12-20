@@ -27,10 +27,27 @@ type Language = {
   id: string, primary: typeof leads[number], bash: keyof typeof roles,
   why: string, deps: string, test?: string, boundary?: string
 }
+// Recommendations for the first caller. No adoption, trial or package dependency follows from a label.
+export const modes = {
+  Own: 'Keep the behavior in Aiur',
+  Hybrid: 'Use a tool behind an Aiur decision',
+  Delegate: 'Use the existing tool or platform'
+}
+export const shapes = {
+  Separate: 'Keep a separate owner',
+  Share: 'Share one implementation',
+  Split: 'Separate responsibilities inside the package',
+  Defer: 'Defer the extra machinery'
+}
+export type Review = {
+  mode: keyof typeof modes, shape: keyof typeof shapes, peer: string,
+  start: string, division: string, change: string, scenario: string, measure: string
+}
 export const describeLanguage = (l: Language) =>
   l.bash === 'Primary' ? roles.Primary : l.primary + ' · ' + roles[l.bash]
 export type Option = {
   language: Language,
+  review: Review,
   id: string, route: keyof typeof routes,
   factory: { name: string, url: string, lesson: string },
   tools: [Candidate, Candidate, ...Candidate[]],
@@ -58,6 +75,14 @@ export function check(row: Option, index: number) {
     assert(u.protocol === 'https:' && !u.username && !u.password && !/[\s"\\]/.test(v), id + ' source')
   }
   const l = row.language
+  const r = row.review
+  assert(r && Object.hasOwn(modes,r.mode) && Object.hasOwn(shapes,r.shape),id+' proposed default')
+  assert(/^BO-(?:0[1-9]|[1-6]\d|7[0-8])$/.test(r.peer) && r.peer!==id,id+' adjacent owner')
+  for (const v of [r.start,r.division,r.change,r.scenario,r.measure]) {
+    phrase(v,20)
+    assert(v.length<=270 && !/[`|\[\]{}]|https?:/i.test(v),id+' concise review')
+  }
+  assert(r.division.includes(r.peer),id+' explain adjacent owner')
   assert.equal(l.id,id,'Language entry out of order')
   assert(leads.includes(l.primary) && Object.hasOwn(roles,l.bash),id+' implementation choice')
   assert.equal(l.primary === 'Bash',l.bash === 'Primary',id+' command owner')
@@ -90,7 +115,7 @@ export function check(row: Option, index: number) {
 export function loadOptions(root: string): Option[] {
   const languages: Language[] = JSON.parse(readFileSync(resolve(root,location,'languages.json'),'utf8'))
   assert.equal(languages.length,78,'One language decision per component')
-  return groups.flatMap((group, i) => {
+  const options = groups.flatMap((group, i) => {
     const rows: Omit<Option,'language'>[] = JSON.parse(readFileSync(resolve(root, location, 'records', group + '.json'), 'utf8'))
     assert.equal(rows.length, 13, group)
     return rows.map((row,j)=>{
@@ -100,4 +125,7 @@ export function loadOptions(root: string): Option[] {
       return option
     })
   })
+  for (const field of ['start','division','change','scenario','measure'] as const)
+    assert.equal(new Set(options.map(r=>r.review[field])).size,options.length,'Repeated review '+field)
+  return options
 }
