@@ -1,10 +1,14 @@
 # Build order and estimates
 
-**Planning update · 17 December 2026.** Focus on one primary component at a time. The first product milestone is a creator requesting changes and seeing a new preview without chasing a worker. No tickets are activated.
+**Planning update · 20 December 2026.** Focus on one primary component at a time. The first product milestone is a creator requesting changes and seeing a new preview without chasing a worker. No tickets are activated.
 
 ## What changes first
 
-1. **Agent Runner** · #9061 → #9063 → #9062 → #9064. Freeze the direct alternative in the same fixture. Lose the client, recover the original attempt and verify the output through one packed Node consumer. Keep the benchmark framework and broad distribution for later.
+Start with a scoped role and the saved order. The [285-ticket sequence](https://github.com/aiur-team/aiur/blob/v1/docs/research/2026-12-15-aiur-v1-component-review/implementation/launch/ORDER.md) ranks work by usefulness to the next change. The shortest creator pilot below uses the checked files directly.
+
+If those files fall short, follow Runner with the minimum necessary work on plan validation (#9211–#9212), skill pins (#9215) or discovery (#9219–#9220). Skip what you can. Verify funded GitHub reads and pin the existing dashboard behavior before adding views.
+
+1. **Agent Runner** · #9061 → #9062 → #9063 → #9064. Bind the role before a turn. Lose the client, recover the original attempt and verify the output through one packed Node consumer. Keep the benchmark framework and broad distribution for later.
 2. **Request** · #9116 → #9117. Accept one authorized Command for the current revision. A retry returns the original receipt.
 3. **Message Delivery** · #9251 → #9253. Check listener policy and distinguish queue receipt from worker consumption. Prove the full round separately with the product.
 

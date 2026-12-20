@@ -8,6 +8,7 @@ import {byTicket, repo} from './research/2026-12-15-aiur-v1-component-review/imp
 import {capacityChecks, impactNotes, loadExamples, ranges, validate} from './research/2026-12-15-aiur-v1-component-review/implementation/launch/examples.mts'
 import {loadOptions, location, range, describeLanguage, modes, shapes} from './research/2026-12-17-reuse-options/reuse.mts'
 import {providerNotes, providerTerms, khalaSections} from './research/2026-12-15-aiur-v1-component-review/implementation/launch/provider-owners.mts'
+import {pilot, placeOf, readOrder} from './research/2026-12-15-aiur-v1-component-review/implementation/launch/order.mts'
 import {checkMethods, note as verificationNote, workflowNote, workflows, handoffNote, handoffs} from './research/2026-12-15-aiur-v1-component-review/implementation/integration/methods.mts'
 
 const dir='docs/research/2026-12-15-aiur-v1-component-review/implementation'
@@ -16,7 +17,6 @@ const options=loadOptions(resolve(import.meta.dirname,'..'))
 const all=graph.tickets
 type Ticket = typeof all[number]
 const index = new Map(all.map(t=>[t.id,t]))
-const pilot=['V1-01-A','V1-01-C','V1-01-B','V1-01-D','V1-15-A','V1-15-B','V1-50-A','V1-50-C']
 const ref=(id:string)=>id+' #'+index.get(id)!.tracker
 const needs=(t:Ticket)=>t.depends_on.map(ref).join(', ') || 'no graph prerequisite'
 const intro='Planning only · branch v1 · one primary component · about 20% of the weekly allocation including prerequisites. Use the current spec. Check live scope, authority and ownership. No activation.'
@@ -172,7 +172,8 @@ function brief(t:Ticket) {
   const ids=next.map(t=>ref(t.id))
   return [
     '# '+ref(id)+' · '+t.title+'\n'+repo+'/issues/'+t.tracker,
-    intro+'\n'+t.gates.join(' ')+'\nAfter · '+needs(t),
+    intro+'\nSuggested '+placeOf(t.id).summary+' · node docs/v1.mts order '+t.tracker+
+      '\n'+t.gates.join(' ')+'\nAfter · '+needs(t),
     section('Outcome')+'\n'+scope+'\n'+test,
     'Before writing · node docs/v1.mts reuse '+t.tracker+' · inspect the closest V0 source or test. Preserve useful behavior without importing the old runtime.',
     rehearsal(t),
@@ -214,7 +215,9 @@ function describe(key:string) {
     return intro+'\n\n'+readFileSync(join(root,'launch',path),'utf8').trim()
   }
   if(key==='pilot'){
-    return ['Suggested order · '+intro, support, decision,
+    return ['Creator pilot · '+intro, support, decision,
+      'First · node docs/v1.mts role lead · check the selected role and target before delegation.',
+      'Full order · node docs/v1.mts order · the pilot skips reusable planner and skill packages while the checked files suffice.',
       'Keep the direct control and verifier inside Runner. Each After line shows hard prerequisites.',
       ...pilot.map(id=>ticketLine(index.get(id)!)),
       'Product test · five creator revisions through to visible previews. Fixture receipts alone cannot pass.',
@@ -237,10 +240,10 @@ function describe(key:string) {
 function check() {
   assert.deepEqual(read('graph.json'),graph,'Refresh graph before handoff')
   assert.equal(new Set(all.map(t=>t.tracker)).size,285)
-  assert.deepEqual(pilot.map(id=>index.get(id)!.tracker),[9061,9063,9062,9064,9116,9117,9251,9253])
+  assert.deepEqual(pilot.map(id=>index.get(id)!.tracker),[9061,9062,9063,9064,9116,9117,9251,9253])
   for(const [i,id] of pilot.entries())
     for(const dep of index.get(id)!.depends_on)assert(pilot.slice(0,i).includes(dep),id+' before '+dep)
-  for(const path of ['launch/PILOT.md','../../../../V1.md']){
+  for(const path of ['launch/PILOT.md','../../../../V1.md','../ROADMAP.md']){
     const order=readFileSync(join(root,path),'utf8')
     let last=-1
     for(const id of pilot){
@@ -354,9 +357,23 @@ function check() {
     'deferred comparisons. Longest brief',longest,'words. Four altered records rejected.')
 }
 
+function role(key?:string) {
+  const text=readFileSync(join(root,'launch/ROLES.md'),'utf8').trim()
+  const [intro,...items]=text.split(/^## /m)
+  const names=items.map(t=>t.split('\n')[0])
+  const list=names.join(', ')
+  assert.deepEqual(names,['lead','research','code','review','design','image','audio'])
+  if(!key)return intro.trim()+'\n\nChoose one · node docs/v1.mts role <name> · '+list
+  const card=items[names.indexOf(key)]
+  assert(card,'Choose one of '+list)
+  return intro.trim()+'\n\n## '+card.trim()
+}
+
 const [key='pilot',...extra]=process.argv.slice(2)
-if(extra.length>Number(key==='reuse'||key==='review'))throw new Error('Choose one component or one ticket.')
+if(extra.length>Number(['reuse','review','order','role'].includes(key)))throw new Error('Choose one component or one ticket.')
 if(key==='--check')check()
+else if(key==='order')console.log(readOrder(extra[0]))
+else if(key==='role')console.log(role(extra[0]))
 else if(key==='review')console.log(extra.length?review(extra[0]):readFileSync(join(root,'REVIEW.md'),'utf8').trim())
 else if(key==='reuse')console.log(extra.length?reuse(extra[0]):readFileSync(join(root,'launch/V0-REUSE.md'),'utf8').trim())
 else console.log(describe(key))

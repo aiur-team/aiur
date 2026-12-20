@@ -1,0 +1,69 @@
+# Build what improves the next change
+
+**20 December 2026 · advice for the V1 owner.** [All 285 tickets in order](ORDER.md) · [First consumer](PILOT.md) · [One role](ROLES.md) · [Claude and Codex](DELEGATION.md) · [Component decisions](../REVIEW.md)
+
+**Decided.** Keep V1 isolated. Focus about one fifth of the weekly allocation on Aiur. Count support work, failed attempts, verification and delegation against that allowance. No launch follows a rank, new week, green check, review or completed component.
+
+**Proposed.** Prefer the smallest change that improves the next several deliveries. First preserve correctness under a lost caller or wrong role. Then remove repeated coordination and review work. Delay infrastructure that needs other packages to demonstrate any benefit. Reconsider once a real caller waits.
+
+**Open.** Which authorized local provider can recover the original task after losing its handle? Do the static guides suffice? Can a second project consume a package without its host? Keep each answer unknown until demonstrated.
+
+## Before the first ticket
+
+Use the [saved order](ORDER.md) and role briefs immediately. They are repository instructions. No installer, runtime, blanket skill preload, custom background service or paid comparison is required. The current lead can choose a Claude worker or Codex reviewer if authorized. Follow the [handoff example](DELEGATION.md#one-ticket-and-one-writer).
+
+| Moment | Read just enough | Stop when |
+| --- | --- | --- |
+| Assigning work | `node docs/v1.mts role lead`, `node docs/v1.mts order 9061` and [intake](../integration/SKILLS.md#aiur-work-intake) if ownership is unclear | The writer, live scope, required inputs, budget and one failing example are known. |
+| An option is genuinely unclear | [One research decision](../integration/SKILLS.md#aiur-research-spike) plus the current component review | One decisive fact, alternative and reason to switch are recorded. |
+| Before coding | `node docs/v1.mts 9061` and `node docs/v1.mts reuse 9061` | The agent knows the smallest useful path and the current owner's files. |
+| Verifying a change | [One adversarial example](../integration/SKILLS.md#aiur-component-test-scenarios), [evidence](../integration/SKILLS.md#aiur-pr-review-evidence) for the approved revision | The direct test and affected recovery check pass, or the gap and owner are explicit. |
+
+The skill links describe the planned actions. No installed slash command is assumed. Select the one you need. Use the [handoff rule](../integration/HANDOFFS.md#what-the-worker-sees-first) if work converges. Continue independent pieces, record the actual missing result and subscribe to its owner before waiting.
+
+## Why this order
+
+1. **Runner first.** Reserve the key (#9061), bind the receiving role (#9062), recover the original attempt (#9063), then verify one packed handoff (#9064). Binding moves ahead of recovery because a worker missing required context must never take its first turn. Both middle tickets use fixtures. Both remain required for the consumer.
+2. **Pull forward five small units if the files stop sufficing.** #9211 and #9212 validate the saved order and structural waves. #9215 resolves one skill's pinned content. #9219 and #9220 index and route one action. Use this very plan and the same handoff example as fixtures. Do not require installation, automatic discovery or a live scheduler.
+3. **Keep a direct path to the creator.** If those files already work, skip those five units. After #9064, use #9116 as the first supervised fixture. #9117, #9251 and #9253 complete the local review exercise. This eight-ticket subset does not prove a live preview. The full three consumer proofs have 23 distinct prerequisites and outcomes including themselves.
+4. **Protect GitHub and the base early.** #9065–#9068 isolate funded upstream work. #9243 pins the dashboard route and existing UI before later integration. Keep the [zero-viewer-cost invariant](../integration/BUDGET.md) from the first snapshot. Use existing tracker and merge safeguards now.
+5. **Expand only when the next need is visible.** A collision promotes intake or claims. A failed required check promotes diagnosis. A second consumer can justify packaging common evidence. Work down the [remaining blocks](ORDER.md) one result at a time. The last row is full coverage only.
+
+The five units span three owners. If only skill lookup is painful, pick that pair directly. If a missing role file is the problem, #9215 alone may suffice. No need to implement unrelated contracts, skills or the rest of any owner. The complete integration proofs for all three tools require 16 tickets including Shared Contracts.
+
+## Why a topological sort is insufficient
+
+For one hypothetical writer, remove a ticket only once all recorded prerequisites precede it. Count a switch when adjacent tickets have different component owners. All rows have equal weight for this comparison. Positions measure ordering alone. They predict neither hours, model cost nor success.
+
+| Traversal | Owner switches | Runner proof #9064 | Plan analysis #9212 | One skill #9220 |
+| --- | ---: | ---: | ---: | ---: |
+| Filed priority, then graph depth, then ID | 233 | 27 | 148 | 224 |
+| Current advice if all proposed work were wanted | 86 | 4 | 6 | 9 |
+
+Reproduce with `node --test checks/order.test.mjs` on V1. Counting descendants misses the benefit of a role guide and can promote shared abstractions whose consumers are still waiting on other work. In the empty graph 51 first tickets each unlock two local successors. That measure alone cannot choose among them.
+
+Keep [ticketImpact](../integration/IMPACT.md#one-stateless-calculation) as the single proposed live calculation for contention. It needs fresh, complete, authorized facts. The advisory sequence never estimates live eligibility from a saved dependency count. A blocked high-priority ticket can yield to eligible work. An optional guide is never a hard dependency.
+
+## What to borrow
+
+- From the [V0 planning contract](https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/.claude/skills/aiur-build/references/planning-contract.md#L31-L56) retain hard prerequisites, conflicts, suggestions and gates as separate facts. Retain a [cycle witness](https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/.claude/skills/aiur-build/scripts/validation_graph.py#L81-L109) and [endpoint tests](https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/src/test/aiur/build_order/graph_analysis_test.exs#L6-L64).
+- Avoid the [100-node limit](https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/src/lib/aiur/build_order/graph_analysis.ex#L5-L41) in a planner. Applied here it keeps 115 of 383 edges and drops the final proof. In this graph the dependent points to its prerequisites. Reverse that direction for a blocker-to-consumer view only.
+- Reuse [the existing graph](../tools/graph.mts), [review viewer](../review.html) and [skill tree](../integration/SKILLS.md). The [old scanner](https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/src/lib/aiur/agent_skills/registry.ex#L10-L76) limited depth, directory count and summary length. Direct instructions and a selected topic work without scanning the checkout.
+
+## Change the order
+
+1. State the caller, observed delay or failure, exact result needed and why the current direct route falls short. Check active assignments, edits and hard edges first. Select the smallest useful subset including unmet prerequisites.
+2. Move the ID within [order.json](order.json) and state the reason in that block. Keep a real prerequisite in the [reviewed source](../sources/). If that changes, reconcile its ticket, graph and receipt separately. Never edit a historical filing or change tracker labels to force a priority.
+3. Regenerate with `node docs/research/2026-12-15-aiur-v1-component-review/implementation/tools/pack.mts --write`. Run `node docs/v1.mts --check` and `node --test checks/*.test.mjs`. Compare the resulting positions, reasons and lost or gained handoffs. Update the published counts and the affected guide when the recommendation changes.
+4. Check one ticket and the adjacent consumer on the new revision. Record what moved and why. Leave active work with its current owner. [Publish the reviewed change](../../../../../V1.md#keep-the-four-views-current) without starting it.
+
+## Outside the baseline
+
+| Request | Where to reconsider | Why it stays separate |
+| --- | --- | --- |
+| [Missing native adapter](PROVIDER.md#conditional-scope-correction) | Between #9063 and #9064, only after both middle units | A missing entry cannot be invented in the example. Review one scope change if existing providers cannot supply it. |
+| [Review reference and verdict #9349](https://github.com/aiur-team/aiur/issues/9349) | When exposing a gated workflow or its view | A host request. Preserve unavailable states. No V0 retrofit. |
+| [Private answer #9351](https://github.com/aiur-team/aiur/issues/9351) | After a supervised run, only for a named chat consumer | Require a private channel and an enforced budget. Avoid creating a ticket for an answer. |
+| [OpenRouter Neon #9354](https://github.com/aiur-team/aiur/issues/9354) | When an approved caller selects that model | A route through OpenRouter. No new harness prerequisite. |
+
+The baseline remains 78 components and 285 parked tickets. A new requirement needs an agreed owner, authorized scope and a replacement receipt before it joins the saved graph.

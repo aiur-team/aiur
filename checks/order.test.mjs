@@ -1,0 +1,76 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { execFileSync } from 'node:child_process'
+import { readFileSync } from 'node:fs'
+import { graph, root } from '../docs/research/2026-12-15-aiur-v1-component-review/implementation/tools/graph.mts'
+import { blocks, pilot, place, ranked, readOrder, renderOrder } from '../docs/research/2026-12-15-aiur-v1-component-review/implementation/launch/order.mts'
+
+const {tickets}=graph
+const switches=list=>list.filter((t,i)=>i && t.component!==list[i-1].component).length
+const stats=list=>[switches(list),...[9064,9212,9220].map(n=>list.findIndex(t=>t.tracker===n)+1)]
+
+test('Every filing has one advisory position and all hard edges point backwards',()=>{
+  const positions=new Map(ranked.map(({t,rank})=>[t.id,rank]))
+  assert.equal(positions.size,285)
+  let edges=0
+  for(const t of tickets) {
+    for(const d of t.depends_on) {
+      assert(positions.get(d)<positions.get(t.id),t.id+' needs '+d)
+      edges++
+    }
+    assert.equal(readOrder(t.id),readOrder('#'+t.tracker))
+    assert(readOrder(t.component).includes(t.title))
+  }
+  assert.equal(edges,383)
+  assert.equal(renderOrder(),readFileSync(root+'/launch/ORDER.md','utf8'))
+  assert.deepEqual(pilot,ranked.filter(r=>r.block.pilot).map(r=>r.t.id))
+  assert.equal(ranked.at(-1).t.id,graph.capstone)
+  assert.throws(()=>readOrder('--run'))
+})
+
+test('Reject a hidden requirement, missing or repeated ticket, unknown scope or ambiguous heading',()=>{
+  for(const [edit,expected] of [
+    [a=>a[0].tickets.reverse(),/before/],
+    [a=>a.at(-1).tickets.pop(),/incomplete/],
+    [a=>a[0].tickets.push('V1-01-A'),/repeated/],
+    [a=>a[0].tickets.push('V1-01-E'),/unknown/],
+    [a=>{a[0].name=a[1].name},/ambiguous/]
+  ]) {
+    const edited=structuredClone(blocks)
+    edit(edited)
+    assert.throws(()=>place(edited),expected)
+  }
+  assert.throws(()=>place([]),/incomplete/)
+})
+
+test('Reproduce structural counts in PRIORITIES.md with a single hypothetical writer',()=>{
+  const priority=[...tickets].sort((a,b)=>a.priority-b.priority||a.phase-b.phase||a.id.localeCompare(b.id))
+  const heads=new Set(tickets.slice(0,100).map(t=>t.id))
+  assert.equal(tickets.slice(0,100).flatMap(t=>t.depends_on.filter(id=>heads.has(id))).length,115)
+  assert(!heads.has(graph.capstone))
+  const previous=[]
+  const seen=new Set()
+  while(previous.length<tickets.length){
+    const t=priority.find(t=>!seen.has(t.id)&&t.depends_on.every(d=>seen.has(d)))
+    previous.push(t)
+    seen.add(t.id)
+  }
+  const rows=[stats(previous),stats(ranked.map(r=>r.t))]
+  assert.deepEqual(rows,[[233,27,148,224],[86,4,6,9]])
+  const notes=readFileSync(root+'/launch/PRIORITIES.md','utf8')
+  for(const values of rows)assert(notes.includes('| '+values.join(' | ')+' |'))
+})
+
+test('Read only the selected role and fail closed on an unknown one',()=>{
+  const cmd=(...args)=>execFileSync(process.execPath,['docs/v1.mts','role',...args],{encoding:'utf8',stdio:'pipe'})
+  const roles=['lead','research','code','review','design','image','audio']
+  for(const role of roles){
+    const text=cmd(role)
+    assert.deepEqual(text.match(/^## .+$/gm),['## '+role])
+    assert(text.split(/\s+/).length<=180,role)
+    if(role==='design')assert.match(text,/Claude Design/)
+    if(role==='image')assert.match(text,/Codex image/)
+  }
+  assert.throws(()=>cmd('auto'),/Choose one/)
+  assert.throws(()=>cmd('lead','--run'),/Choose one/)
+})

@@ -9,6 +9,7 @@ import {current} from '../integration/acceptance.mts'
 import {note as verificationNote, workflowNote, handoffNote} from '../integration/methods.mts'
 import {capacityChecks,impactNotes} from '../launch/examples.mts'
 import {providerNotes,khalaSections} from '../launch/provider-owners.mts'
+import {renderOrder,placeOf} from '../launch/order.mts'
 import {presentation} from './presentation.mjs'
 const options=loadOptions(join(root,'../../../..'))
 const write=process.argv.includes('--write')
@@ -32,6 +33,7 @@ const link=(id:string,dir='')=>`[${id}](${dir}${id}.md)`
 const issue=(num:number)=>`[#${num}](${anchor}/issues/${num})`
 const component=(id:string)=>link(id,'components/')
 const order=graph.tickets
+save('launch/ORDER.md',renderOrder())
 const counts=(key:string)=>Object.entries(Object.groupBy(sources,s=>s[key]))
   .map(([k,v])=>`${k} × ${v!.length}`).join(' · ')
 const refs=new Set<string>()
@@ -128,11 +130,14 @@ Refresh owner and callers on pickup. Use a fixture for unavailable peers. Stop o
     const verification=verificationNote(r.id)
     const workflow=workflowNote(r.id)
     const handoff=handoffNote(r.id)
+    const position=placeOf(r.id)
     return `### ${r.id}
 
 **${title}** · ${r.kind} · ${code(r.owner_paths[0])} → ${code(symbol)}
 
 ${r.tracker?issue(r.tracker)+' · '+code('node docs/v1.mts '+r.tracker)+' · ':''}[Decision](#design) · [Interface](#interfaces) · ${peer} · [Original filing](../tickets/${r.id}.md)
+
+[Suggested ${position.summary}](../launch/ORDER.md#${position.anchor}) · [Select the active role](../launch/ROLES.md)
 
 ${outcome}
 
