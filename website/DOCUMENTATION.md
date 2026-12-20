@@ -37,6 +37,12 @@ Review the [options](../docs/research/2026-12-17-reuse-options/REPORT.md) agains
 
 The [order selector](docs-app/components/ReviewNav.vue) lists each component once, at its first ticket in the [reviewed order](../docs/research/2026-12-15-aiur-v1-component-review/implementation/launch/order.json). The specification owns any conditional prerequisites. Reading a page never activates work.
 
+Keep the original 78 proposals, 113 capabilities and 285 filed tickets together in the dated audit. The
+[current catalog](docs-app/scripts/usage.ts) appends later [proposals](../docs/research/2026-12-15-aiur-v1-component-review/implementation/additions/)
+in component order. Each proposal supplies its own guide, skill actions, evidence and planned tickets in
+`component.json`. The [homepage](scripts/check-homepage.mjs) reads the same records. Add matching field notes
+in [signatures](docs-app/components/signatures/) and keep machine-local bindings out of project YAML.
+
 The overview and the homepage use [one list of six stations](src/home/stations.js). Selecting a card expands a category in the [icon sidebar](docs-app/components/GuideSidebar.vue). The [guide](docs-app/components/GuideMap.vue) switches between that overview and a [component card](docs-app/components/ComponentBrief.vue) without reloading the page. Search and the Back button preserve context. Older phase links open a related guide. Historical focus areas still work in the directory.
 
 Share a review position with `/docs/?component=group-runner#component-detail`. Individual pages such as `/docs/components/group-runner` also work without a visit to the overview. Human is the default. [Reading mode](docs-app/components/reading-mode.ts) remembers explicit choices for the tab. Open a section to read only that topic. Agent mode or `?view=agent` opens every section with extra details for agents. Switch back to Human to restore the topics you had open. A bookmark such as `/docs/components/group-runner#interfaces` opens just the relevant topic without changing the reading preference. The overview loads the selected Markdown page on demand through the [guide loader](docs-app/.vitepress/config.ts), so inline and direct views share one source. Keep the complete reference in the original HTML and provide the machine-readable index at `/docs/components.json`.

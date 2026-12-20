@@ -1,5 +1,6 @@
+import {cardNavigation} from './card-navigation.js';
 import {componentDiagram} from './component-diagram.js';
-import {invocation,currentHash} from './trials.js';
+import {invocation,currentHash,optionalGroups} from './trials.js';
 import {dependencies} from './dependencies.js';
 import {levels} from './balance.js';
 
@@ -36,7 +37,7 @@ export function directory({data,esc,menu,glyph}){
   if(results.hidden===detail)return;
   const animate=document.documentElement.classList.contains('ready')&&!reduced.matches;
   const body=$('#directoryBody'),map=$('#mapStage');
-  const controls=animate?[map,$('.levelPicker'),$('#catalogTitle'),...$('#mapLegend').children]:[];
+  const controls=animate?[map,$('.mapTools'),$('#catalogTitle'),...$('#mapLegend').children]:[];
   const before=controls.map(el=>el.getBoundingClientRect());
   const height=body.offsetHeight;
   for(const item of motion)item.cancel();
@@ -60,7 +61,8 @@ export function directory({data,esc,menu,glyph}){
   }
  }
  let select;
- function open(id,fromLink=false,dot=null){
+ const navigation=cardNavigation(panel,reduced,(id,step)=>open(id,false,null,step));
+ function open(id,fromLink=false,dot=null,step=0){
   const c=byId.get(id);if(!c)return;
   if(opened===c){if(!fromLink)close();return}
   const replace=!!opened;
@@ -71,14 +73,19 @@ export function directory({data,esc,menu,glyph}){
    opener=dot;
   }else if(!opened)opener=fromLink?results.querySelector(`[data-entry="${id}"]`)||$('#mapLegend [aria-pressed=true]'):document.activeElement;
   opened=c;
-  select(id,!!dot);
+  const play=navigation.begin(step);
+  navigation.select(c,select(id,!!dot));
   panel.dataset.family=c.category;
   panel.dataset.band=c.level-1;
   const [balance,meaning]=levels[c.level-1];
   const channels=(c.interfaces??[]).filter(name=>!['Skill','CLI','Library'].includes(name)).map(name=>
    `<span>${glyph(symbols[name],15)}${esc(name)}</span>`).join('');
-  const command=(label,...items)=>`<div><dt>${label}</dt><dd>${items.map(value=>
-   `<code aria-label="${label} ${esc(value)}">${esc(value)}</code>`).join('')}</dd></div>`;
+  const codes=(label,items)=>items.map(value=>
+   `<code aria-label="${label} ${esc(value)}">${esc(value)}</code>`).join('');
+  const command=(label,...items)=>`<div><dt>${label}</dt><dd>${codes(label,items)}</dd></div>`;
+  const optional=optionalGroups(c.optionalSkills).map(({slug,items})=>
+   `<div><dt>Optional skills from <a href="#component/${esc(slug)}">${esc(byId.get(slug).name)}</a></dt>
+    <dd>${codes('Optional skill',items.map(item=>item.name))}</dd></div>`).join('');
   about.innerHTML=`<div class="unitIntro">
     <div class="unitTitle"><span class="unitIcon">${glyph(c.icon,26)}</span><h2 id="componentName">${esc(c.name)}</h2></div>
     <div class="unitTags"><span class="family">${esc(groups.get(c.category).title)}</span>
@@ -87,7 +94,8 @@ export function directory({data,esc,menu,glyph}){
      <span class="previewTag">V1 proposal</span></div>
     <p>${esc(c.summary)}</p>
     ${features(c.features,esc)}
-    <dl class="unitCommands">${command('Skill',invocation(c))}${c.cli?command('CLI',c.cli):''}
+    <dl class="unitCommands">${command('Skill',invocation(c))}
+     ${c.skillActions?.length?command('Skill actions',...c.skillActions):''}${optional}${c.cli?command('CLI',c.cli):''}
      ${c.library?.length?command('Library',...c.library):''}</dl>
     ${channels?`<dl class="channels" role="group" aria-label="Interfaces"><dt>Interfaces</dt><dd>${channels}</dd></dl>`:''}
     ${edges.render(id)}
@@ -95,8 +103,13 @@ export function directory({data,esc,menu,glyph}){
    ${componentDiagram(c)}
    <a class="unitDocs" href="${esc(c.spec)}">Read docs${glyph('chevron-right',15)}</a>`;
   present(true);
+  play?.();
   if(!fromLink)history[replace?'replaceState':'pushState']({aiurDemo:true},'','#component/'+id);
   if(dot)return;
+  if(step){
+   opener=results.querySelector(`[data-entry="${id}"]`)||opener;
+   return;
+  }
   const focusTarget=fromLink?panel:$('#close');
   focusTarget.focus({preventScroll:true});
   const target=matchMedia('(max-width:800px)').matches?panel:$('#mapBody');
@@ -107,6 +120,7 @@ export function directory({data,esc,menu,glyph}){
  }
  function hide(focus){
   if(!opened)return;
+  navigation.stop();
   present(false);
   opened=null;
   if(focus){

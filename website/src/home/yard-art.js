@@ -143,12 +143,14 @@ function platform(l){
   traces(l,c)+
   [102,1366].map(x=>bolt(x,y+22)+bolt(x,y+h-22)).join('')+'</g>';
 }
-export function floorArt(){
+export function baseArt(){
  const deck=foundation();
- const belts=diverters.map(serviceBelt).join('');
  return place(0,0,0,plane(fill(deck,'#061022','#0b1827',5),-9)+plane(fill(deck,'#0c1a2e','#36506c',3))+
-  plane(platform(0)+platform(1))+plane(railBed())+
-  plane(belts,-3))+diverters.map(splitter).join('');
+  plane(platform(0)+platform(1))+plane(railBed()));
+}
+export function floorArt(){
+ const belts=diverters.map(serviceBelt).join('');
+ return place(0,0,0,plane(belts,-3))+diverters.map(splitter).join('');
 }
 
 function door(side,c){
@@ -246,6 +248,8 @@ export function craneArt(a){
   `<g data-grip-light>${light(0,27,mint)}</g>`);
  const claw=R(-6,-25,12,24,'url(#fm-steel)',2,ink,1.8)+R(-19,-7,38,14,'#ffbd55',4,ink,2)+stripe(-15,-4,30)+
   [-1,1].map(k=>`<g data-finger="${k}">${G('scale('+k+' 1)',P('M13 -1L26 9V24L21 27',ink,9)+P('M13 -1L26 9V24L21 27','#bbdaee',4.5)+C(14,0,3.8,navy,ink))}</g>`).join('');
- return `<g data-crane="${a.l} ${a.i}">${base}<g data-upper>${strut(true)}</g><g data-lower>${strut(false)}</g>
- <g data-elbow>${hinge(15,gold)}</g>${bearing}<g data-grip>${claw}</g><g data-wrist>${hinge(12,metal)}</g></g>`;
+ // The pivot cap covers the shoulder link. The forearm swings in front of it.
+ return `<g data-crane="${a.l} ${a.i}">${base}<g data-upper>${strut(true)}</g>${bearing}
+ <g data-lower>${strut(false)}</g><g data-elbow>${hinge(15,gold)}</g>
+ <g data-grip>${claw}</g><g data-wrist>${hinge(12,metal)}</g></g>`;
 }

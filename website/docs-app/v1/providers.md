@@ -9,10 +9,25 @@ These are proposed roles for the components.
 | What you need | Where to look |
 | --- | --- |
 | Run a task in a workspace and reconnect | [Agent Runner](/components/group-runner#recovery) |
+| Use a second Claude Code sign-in or continue work in another chat | [Login Profiles](/components/login-profiles#proposed-skill) |
 | Compare eligible accounts, costs and effort | [Provider Selection](/components/group-providers) |
 | Check whether this session can handle a task | [Capability Routing](/components/capability-routing) |
 | Contact someone already working | [Shared Chat](/components/group-chat) |
 | Check whether an agent received a message in the intended turn | [Message Delivery](/components/message-delivery) |
+
+### Choose a login for one chat
+
+The [Login Profiles proposal](/components/login-profiles) starts with Claude.ai subscriptions in Claude Code.
+You could use `/setup-switch-login` to name a second sign-in on this computer, then `/new` to open a chat
+with that account. Other chats would keep their original sign-ins.
+
+For a handoff, `/switch-login` would keep the first chat open until you confirm the new one answers.
+If Claude cannot resume the conversation, you could [approve a short summary](/components/login-profiles#recovery)
+for a fresh chat. The destination still needs permission to use the folder.
+
+For an approved artifact, [Artifact Bridge](/components/artifact-bridge#proposed-skill) would offer
+`/artifact-bridge` to use it on one account or `/artifact-sync` to copy it between verified logins.
+Both are optional. You can switch chats without transferring an artifact.
 
 ## What V0 actually routes
 

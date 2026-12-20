@@ -25,6 +25,8 @@ Expect `aiur-team/aiur`. This read can use GitHub quota. For an existing Aiur in
 
 [Provider Selection](/components/group-providers) compares permitted accounts and effort levels. [Capability Routing](/components/capability-routing) checks whether the chosen session can do the job. A provider can offer the model you want yet lack access to your workspace. [Compare provider routes](/v1/providers).
 
+For an interactive Claude Code chat, [Login Profiles](/components/login-profiles) would check the sign-in you chose on this machine. A switch requires a separate destination chat. You decide when to close the original.
+
 ### Channels and messages
 
 Use [Shared Chat](/components/group-chat) to reach an existing agent. [Khala](/v1/khala) can carry the conversation. [Message Delivery](/components/message-delivery) distinguishes a queued message from one the intended agent actually used.

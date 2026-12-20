@@ -2,6 +2,45 @@ import { expect, test } from '@playwright/test'
 
 test.use({ contextOptions: { reducedMotion: 'reduce' } })
 
+test('List and Icons only preserve filters and the chosen view between cards', async ({ page }) => {
+  await page.goto('/#components')
+  const view = page.getByRole('group', {name: 'Component view'})
+  const list = view.getByRole('button', {name: 'List', exact: true})
+  const icons = view.getByRole('button', {name: 'Icons only'})
+  const names = page.locator('#results .mapChip span:visible')
+  await expect(icons).toHaveAttribute('aria-pressed', 'true')
+  await expect(names).toHaveCount(0)
+  await list.press('Space')
+  await expect(list).toBeFocused()
+  await expect(names).toHaveCount(79)
+  await page.locator('#mapLegend [data-legend=ship]').click()
+  await expect(names).toHaveCount(11)
+  await icons.click()
+  await expect(names).toHaveCount(0)
+  await expect(page.locator('#results .mapChip')).toHaveCount(11)
+  await page.getByRole('button', { name: 'Merge Queue', exact: true }).click()
+  await page.locator('#close').click()
+  await expect(icons).toHaveAttribute('aria-pressed','true')
+  await expect(page).toHaveURL(/category=ship#components$/)
+  await page.reload()
+  await expect(icons).toHaveAttribute('aria-pressed','true')
+  await expect(names).toHaveCount(0)
+  for (const width of [320, 390, 820, 1024, 1280, 1440]) {
+    await page.setViewportSize({width,height:820})
+    await list.click()
+    await expect(names).toHaveCount(11)
+    const fits = await view.evaluate(group => {
+      const title = document.getElementById('catalogTitle')!.getBoundingClientRect()
+      const picker = document.getElementById('mapLevel')!.getBoundingClientRect()
+      const {left, right, top} = group.getBoundingClientRect()
+      return (left >= title.right || top >= title.bottom) && right <= picker.left &&
+        picker.right <= innerWidth && document.documentElement.scrollWidth <= innerWidth
+    })
+    expect(fits, 'Component controls at ' + width).toBe(true)
+    await icons.click()
+  }
+})
+
 test('determinism picker shares the circle filter, category and URL', async ({ page }) => {
   await page.goto('/?category=ship&level=5#components')
   const picker = page.getByRole('combobox', { name: 'Determinism' })
@@ -41,7 +80,7 @@ test('determinism picker shares the circle filter, category and URL', async ({ p
   await expect(picker).toHaveText('Skill only')
   await scale.first().click()
   await expect(picker).toHaveText('Determinism')
-  await expect(page.locator('.mapChip')).toHaveCount(78)
+  await expect(page.locator('.mapChip')).toHaveCount(79)
 })
 
 test('determinism keyboard navigation previews, cancels and commits one level', async ({ page }) => {

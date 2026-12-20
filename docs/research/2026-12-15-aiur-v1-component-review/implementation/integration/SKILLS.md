@@ -2,6 +2,10 @@
 
 **V1 design and offline review.** Start at [the directory](#aiur) or go straight to an [action](#actions). This file is an index for authors. Do not add it to a worker prompt. The [factory design guide](OPTIMIZE.md#start-with-a-factory-request) works from one caller example. The V1 routes are proposals.
 
+## Login Profiles
+
+The additional [`/aiur-login` family](../additions/login-profiles/SKILLS.md) routes to one of five skills. Use `/setup-switch-login` to add a profile, `/new` for a fresh chat or `/switch-login` to hand off a conversation. For one artifact use `/artifact-bridge`. For a copy between accounts use `/artifact-sync`. Both optional actions resolve to [Artifact Bridge](../components/BO-63.md#interfaces). No transfer occurs when choosing a login. The original generated index below retains its filing scope.
+
 ## How little to read
 
 Use [Receive, Understand, Act, Verify and Ship](INTAKE.md) to find the shortest path from a prompt to a result. “Why is this preview waiting?” can end with an answer from current evidence. “Pause the project” needs a permitted action and a confirmed change. Discovery performs neither action. For a mixed prompt, track each requested result separately. Skip shipping unless software delivery was requested and authorized.

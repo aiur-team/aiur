@@ -25,13 +25,14 @@ function librarySearch(file: string) {
       { titles: [name], text: [page.category, page.summary, page.skill, page.detail, providerTerms[row.id],
         ...row.aliases, ...row.members, ...page.features.flat(), ...page.capabilities.map(c => c.name)].join(' ') },
       section('Determinism', 'determinism', [determinism.balance, ...determinism.judgment, ...determinism.code]),
-      section('Skills', 'proposed-skill', [page.skill, page.task, ...page.related.map(s => s.name)]),
+      section('Skills', 'proposed-skill', [page.skill, page.task, ...(page.skillActions ?? []),
+        ...(page.optionalSkills ?? []).flatMap(s => [s.name, s.task]), ...page.related.map(s => s.name)]),
       ...(page.channels.length || page.library.length || page.commands.length
         ? [section('Interfaces', 'interfaces', [...page.commands, ...page.channels, ...page.library,
           ...page.operations.flatMap(op => [op.grant, ...Object.values(op.bindings)])])] : []),
       ...page.calls.map(c => section(page.referenceKind === 'call' ? c.name + '(…)' : 'Inputs and outputs', c.anchor,
         [c.summary, c.signature, ...c.inputs.map(i => i[2]), ...c.outputs.map(o => o[2])])),
-      section('Configuration', 'configuration-and-data', [config?.section, config?.yaml, page.data, page.metric]),
+      section('Configuration', 'configuration-and-data', [config?.section, config?.yaml, page.localSettings, page.data, page.metric]),
       section('Recovery', 'recovery', page.recovery)
     ]
   }

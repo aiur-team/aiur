@@ -1,7 +1,5 @@
 @import url('./families.css');
 @import url('./component-diagram.css');
-#factory{filter:drop-shadow(0 19px 36px #07132545)}
-#factory>svg{overflow:visible}
 #factory [data-crystal]{filter:drop-shadow(0 0 12px #009aff80)}
 #mast nav a{white-space:nowrap}
 #finder{
@@ -21,7 +19,15 @@
 }
 #finder:focus{outline:none}
 #close{position:absolute;right:10px;top:10px;z-index:1;border-radius:50%}
-#about{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:1fr auto;align-items:center;gap:14px var(--space)}
+.cardSteps{position:absolute;z-index:1;right:60px;top:13px;display:flex;align-items:center;gap:2px;height:38px;border:1px solid var(--line);border-radius:99px;background:color-mix(in srgb,var(--paper) 65%,transparent)}
+.cardSteps .square{width:36px;height:36px;border-radius:50%;color:var(--light)}
+.cardSteps .square:hover{color:var(--blue)}
+.cardSteps svg{width:17px;height:17px;stroke-width:2}
+.stepCount{font:540 .75rem var(--mono);color:var(--light);min-width:6ch;text-align:center;white-space:nowrap}
+.cardWindow{position:relative;min-width:0}
+.cardWindow:has(.outgoing){overflow:clip;overflow-clip-margin:6px}
+.outgoing{position:absolute;inset:0 0 auto;pointer-events:none}
+.unitBody{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:1fr auto;align-items:center;gap:14px var(--space)}
 .unitIntro{grid-row:1/3}
 .unitTitle,.unitIcon,.unitTags,.levelName,.levelName span,.channels dd,.channels span,
 .unitCommands,.unitDocs{display:flex;align-items:center;gap:7px}
@@ -69,6 +75,7 @@
 .edgeList dd{flex-wrap:wrap;font-size:.84rem}
 .unitCommands dt,.channels dt,.edgeList dt,.moreEdges summary{font-size:.82rem;font-weight:600;color:var(--muted)}
 .unitCommands dt,.channels dt,.edgeList dt{margin-bottom:5px}
+.unitCommands dt a{color:var(--blue);text-decoration:underline;text-underline-offset:3px}
 .moreEdges{font-size:.88rem}
 .moreEdges summary{cursor:pointer}
 .moreEdges[open] summary{margin-bottom:10px}
@@ -81,9 +88,11 @@
 }
 .unitDocs:hover{background:var(--ink)}
 @container(max-width:600px){
- #about{grid-template-columns:minmax(0,1fr);grid-template-rows:auto;gap:14px}
+ .unitBody{grid-template-columns:minmax(0,1fr);grid-template-rows:auto;gap:14px}
  .unitIntro{display:contents}
  .unitTitle{padding-right:46px}
+ .cardSteps{position:relative;top:auto;right:auto;width:max-content;margin:-3px 0 14px}
+ #finder:has(.cardSteps:not([hidden])) .unitTitle{padding-right:0}
  .unitTags,.unitIntro p,.unitFeatures,.edgeList,.channels,.moreEdges,.noEdges{margin-block:0}
  .unitCommands,.edgeList,.channels,.moreEdges,.noEdges,.unitDocs{order:1}
 }

@@ -3,6 +3,7 @@ import { computed, ref } from 'vue'
 import { withBase, useRouter } from 'vitepress'
 import { componentDiagram } from '../../src/home/component-diagram.js'
 import { glyph } from '../../src/home/glyphs.js'
+import { optionalGroups } from '../../src/home/trials.js'
 import type { PublicGuide } from '../scripts/usage'
 import { data } from './directory.data'
 import { useReadingMode, useTopics } from './reading-mode'
@@ -25,6 +26,7 @@ const router = useRouter()
 const bySlug = new Map(data.rows.map(r => [r.slug,r]))
 const row = computed(() => bySlug.get(props.guide.slug)!)
 const runner = computed(() => props.guide.slug === 'group-runner')
+const actions = computed(() => props.guide.interfaces.filter(op => props.guide.skillActions?.includes(op.entry)))
 const diagram = computed(() => componentDiagram(props.guide))
 const parties = computed(() => [
   { name: 'Agent judgment', actions: props.guide.determinism.judgment },
@@ -123,7 +125,20 @@ function select(slug: string) {
       <GuideTopic section="skills" title="Skills" :hint="guide.skill" anchor="proposed-skill">
         <dl class="guide-fields">
           <div><dt><code>{{ guide.skill }}</code></dt><dd>{{ guide.task }}</dd></div>
+          <div v-for="action in actions" :key="action.entry">
+            <dt><code>{{ action.entry }}</code></dt><dd>{{ action.effect }}</dd>
+          </div>
         </dl>
+        <template v-for="group in optionalGroups(guide.optionalSkills)" :key="group.slug">
+          <h3>Optional skills<template v-if="group.slug !== guide.slug"> from
+            <a :href="path(group.slug)" @click.left.exact.prevent="select(group.slug)">{{ bySlug.get(group.slug)?.name }}</a>
+          </template></h3>
+          <dl class="guide-fields optional-skills">
+            <div v-for="item in group.items" :key="item.name">
+              <dt><code>{{ item.name }}</code></dt><dd>{{ item.task }}</dd>
+            </div>
+          </dl>
+        </template>
         <template v-if="guide.related.length">
           <h3>Use when needed</h3>
           <dl class="guide-fields related">
@@ -148,17 +163,18 @@ function select(slug: string) {
       <GuideSignatures :guide="guide" :aliases="kinds.length ? [] : ['interfaces', ...interfaceAliases]" />
 
       <GuideTopic section="configuration" title="Configuration" anchor="configuration-and-data"
-                  :hint="guide.config ? guide.config.section : 'Per call'"
+                  :hint="guide.config?.section ?? (guide.localSettings ? 'This machine' : 'Per call')"
                   :aliases="['project-guidance','analytics','workspace-retention']">
         <GuideConfig :guide="guide" />
       </GuideTopic>
 
-      <GuideTopic v-if="links.length || runner" section="connections" title="Connections"
-                  :hint="runner ? 'Agent Runner architecture' : links.map(g=>countLabel(g.name,g.rows.length)).join(', ')"
+      <GuideTopic section="connections" title="Connections"
+                  :hint="runner ? 'Agent Runner architecture' : links.map(g=>countLabel(g.name,g.rows.length)).join(', ') || 'Standalone'"
                   :aliases="['integration-and-recovery','runtime-connections']">
         <RunnerDiagrams v-if="runner" compact @select="select" />
-        <p class="links-note">Dependencies point to inputs. Dependents use this component. Optional integrations can run separately.</p>
+        <p v-if="links.length" class="links-note">Dependencies point to inputs. Dependents use this component. Optional integrations can run separately.</p>
         <dl class="build-links">
+          <div v-if="!links.length"><dt>Standalone</dt><dd>No direct build dependencies.</dd></div>
           <div v-for="group in links" :key="group.name">
             <dt>{{ group.name }}</dt>
             <dd>

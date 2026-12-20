@@ -5,10 +5,17 @@ import {makeScene} from './scene.js';
 // opening and closing, and runs more slowly while the reader is at a stop.
 export function factory(host){
  const scene=makeScene(host),svg=host.firstElementChild;
+ const base=host.querySelector('.yardBase svg');
  const original=svg.getAttribute('viewBox'),wide=original.split(' ').map(Number);
  const guides=new Map(),shared=d=>d;
  let tour=null,device=shared,unzoom=null;
  let visible=false,paused=true,clock=.76,uptime=0,last=0,raf=0;
+ // One camera keeps the stationary deck under the moving parts in both modes.
+ function setView(box){
+  if(svg.getAttribute('viewBox')===box)return;
+  svg.setAttribute('viewBox',box);
+  base.setAttribute('viewBox',box);
+ }
  function render(delta){
   for(const [j,g] of guides){
    if(clock<=g.origin+g.run.release+5)continue;
@@ -19,21 +26,19 @@ export function factory(host){
   if(tour)tour.frame(point,delta);
   else if(unzoom){
    const mix=ease((uptime-unzoom.at)/.52);
-   svg.setAttribute('viewBox',wide.map((n,i)=>lerp(unzoom.box[i],n,mix)).join(' '));
+   setView(wide.map((n,i)=>lerp(unzoom.box[i],n,mix)).join(' '));
    if(mix===1)unzoom=null;
   }
  }
  function tick(ms){
-  if(!last||ms-last>=1000/40-1){
-   const delta=last?Math.min(.08,(ms-last)/1000):0;
-   uptime+=delta;
-   if(tour)clock=tour.advance(delta);
-   else if(uptime>=1.6)clock+=delta*playback;
-   render(delta);
-   if(tour?.finished)tour=null;
-   last=ms;
-   if(!tour&&paused){refresh();return}
-  }
+  const delta=last?Math.min(.08,(ms-last)/1000):0;
+  uptime+=delta;
+  if(tour)clock=tour.advance(delta);
+  else if(uptime>=1.6)clock+=delta*playback;
+  render(delta);
+  if(tour?.finished)tour=null;
+  last=ms;
+  if(!tour&&paused){refresh();return}
   raf=requestAnimationFrame(tick);
  }
  function refresh(){
@@ -47,11 +52,12 @@ export function factory(host){
  render(0);
  new ResizeObserver(()=>{if(tour)render(0)}).observe(host);
  return {
+  setView,
   arrival:()=>arrival(clock),
   pause(stop){
    paused=stop;
    if(stop&&tour)tour.pause();
-   if(stop&&unzoom){unzoom=null;svg.setAttribute('viewBox',original)}
+   if(stop&&unzoom){unzoom=null;setView(original)}
    refresh();
   },
   guide(next){
@@ -64,7 +70,7 @@ export function factory(host){
      device=scheduleWith(guides);
     }
     clock=tour.advance(0);
-   }else if(paused)svg.setAttribute('viewBox',original);
+   }else if(paused)setView(original);
    else unzoom={at:uptime,box:svg.getAttribute('viewBox').split(' ').map(Number)};
    render(0);
    refresh();

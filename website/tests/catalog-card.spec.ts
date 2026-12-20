@@ -2,6 +2,56 @@ import { expect, test } from '@playwright/test'
 
 test.use({ contextOptions: { reducedMotion: 'reduce' } })
 
+test('card controls wrap through filtered results, update the map and restore focus', async ({ page }) => {
+  await page.goto('/?category=ship#components')
+  const cards = page.locator('#results .mapChip')
+  const ids = await cards.evaluateAll(nodes => nodes.map(el => el.getAttribute('data-entry')))
+  const previous = page.getByRole('button', {name:'Previous component'})
+  const next = page.getByRole('button', {name:'Next component'})
+  await cards.first().click()
+  await previous.click()
+  await expect(page.locator('.stepCount')).toHaveText(ids.length + ' / ' + ids.length)
+  await expect(page.locator('.mapNode[aria-current=true]')).toHaveAttribute('data-id', ids.at(-1)!)
+  await expect(page.locator('#finder .unitDocs')).toHaveAttribute('href', '/docs/components/' + ids.at(-1))
+  await expect(page.locator('.outgoing')).toHaveCount(0)
+  await next.click()
+  await expect(next).toBeFocused()
+  await next.press('ArrowRight')
+  await expect(page.locator('.mapNode[aria-current=true]')).toHaveAttribute('data-id', ids[1]!)
+  await expect(page).toHaveURL('/?category=ship#component/' + ids[1])
+  await page.keyboard.press('Escape')
+  await expect(cards.nth(1)).toBeFocused()
+  await expect(page).toHaveURL('/?category=ship#components')
+})
+
+test('quick reversals finish on one card and leave the pager still', async ({page}) => {
+  await page.emulateMedia({reducedMotion:'no-preference'})
+  await page.setViewportSize({width:390,height:844})
+  await page.goto('/#component/group-runner')
+  await page.evaluate(() => document.fonts.ready)
+  await expect(page.locator('#componentName')).toHaveText('Agent Runner')
+  const result = await page.locator('#finder').evaluate(panel => {
+    const next = panel.querySelector<HTMLButtonElement>('[data-step="1"]')!
+    const prev = panel.querySelector<HTMLButtonElement>('[data-step="-1"]')!
+    const start = next.getBoundingClientRect()
+    const slide = () => panel.querySelector('#about')!.getAnimations()
+      .map(animation => (animation.effect as KeyframeEffect).getKeyframes()[0].transform)
+    next.click()
+    const forward = slide()
+    prev.click()
+    const back = slide()
+    const end = next.getBoundingClientRect()
+    return {forward, back, movement:Math.hypot(start.x-end.x,start.y-end.y), copies:panel.querySelectorAll('#componentName').length}
+  })
+  expect(result.movement).toBeLessThan(1)
+  expect(result.copies).toBe(1)
+  expect(result.forward[0]).toMatch(/translateX\(\d/)
+  expect(result.back[0]).toMatch(/translateX\(-/)
+  await expect(page.locator('.outgoing')).toHaveCount(0)
+  await expect(page.locator('#componentName')).toHaveText('Agent Runner')
+  await expect(page.locator('#mapName')).toHaveText('Agent Runner')
+})
+
 test('the selected component replaces the list with a glass card and its own flow diagram', async ({ page })=>{
   await page.goto('/#component/notification-rules')
   const card = page.getByRole('article',{name:'Notification Rules'})
@@ -71,13 +121,13 @@ test('the selected component replaces the list with a glass card and its own flo
   }
 })
 
-test('all 78 cards keep their own features, diagram roles and labels at phone and desktop widths',async({page})=>{
+test('all 79 cards keep their own features, diagram roles and labels at phone and desktop widths',async({page})=>{
   const {components}:typeof import('../public/directory.json')=await (await page.request.get('/directory.json')).json()
-  expect(components).toHaveLength(78)
+  expect(components).toHaveLength(79)
   for(const width of [320,1440]){
     await page.setViewportSize({width,height:850})
     await page.goto('/#components')
-    await expect(page.locator('#results [data-entry]')).toHaveCount(78)
+    await expect(page.locator('#results [data-entry]')).toHaveCount(79)
     const errors=await page.evaluate(async rows=>{
       await document.fonts.ready
       const errors:string[]=[]
@@ -120,6 +170,30 @@ test('all 78 cards keep their own features, diagram roles and labels at phone an
   }
 })
 
+test('Login Profiles opens from the Orchestrate map with proposed skill actions only', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/?category=run&level=4#components')
+  const tile = page.locator('#results [data-entry="login-profiles"]')
+  await expect(tile).toHaveAccessibleName('Login Profiles')
+  await tile.click()
+  await expect(page.locator('.mapNode[data-id="login-profiles"]')).toHaveAttribute('aria-current', 'true')
+  const card = page.getByRole('article', { name: 'Login Profiles' })
+  await expect(card.locator('.previewTag')).toHaveText('V1 proposal')
+  await expect(card.locator('.unitCommands dt')).toHaveText(['Skill', 'Skill actions', 'Optional skills from Artifact Bridge'])
+  await expect(card.locator('.unitCommands code')).toHaveText([
+    '/aiur-login', '/setup-switch-login', '/new', '/switch-login', '/artifact-bridge', '/artifact-sync'
+  ])
+  await expect(card.getByRole('img', { name: /Verify sign-in.*New chat.*Original kept/ })).toBeVisible()
+  await expect(card.locator('.noEdges')).toBeVisible()
+  await card.getByRole('link', { name: 'Artifact Bridge' }).click()
+  await expect(page.locator('#componentName')).toHaveText('Artifact Bridge')
+  await page.goBack()
+  await expect(card).toBeVisible()
+  await card.getByRole('link', { name: 'Read docs' }).click()
+  await expect(page).toHaveURL(/\/docs\/components\/login-profiles$/)
+  await expect(page.locator('#brief-title')).toHaveText('Login Profiles')
+})
+
 test('skill and CLI have separate captions with no redundant interface list',async({page})=>{
   await page.goto('/#component/run-snapshots')
   const card=page.locator('#finder')
@@ -142,7 +216,10 @@ test('skill and CLI have separate captions with no redundant interface list',asy
   await page.locator('.mapNode[data-id=configuration-optimizer] circle').click()
   const heading=await card.getByRole('heading',{level:2}).boundingBox()
   const close=await card.getByRole('button',{name:'Close component'}).boundingBox()
-  expect(heading!.x+heading!.width).toBeLessThan(close!.x)
+  // At phone widths both controls share a row above the full-width title.
+  const pager=await card.getByRole('group',{name:'Browse components'}).boundingBox()
+  expect(pager!.x+pager!.width).toBeLessThan(close!.x)
+  expect(Math.max(pager!.y+pager!.height,close!.y+close!.height)).toBeLessThan(heading!.y)
 })
 
 test('library functions have values and other interfaces are named pills',async({page})=>{

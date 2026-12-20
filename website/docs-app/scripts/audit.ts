@@ -198,6 +198,20 @@ export function validate(root: string, { tickets, epics, catalog, findings, inve
   }
 }
 
+// The dated audit and the current directory count different populations.
+type Rating = Pick<Finding, 'current' | 'ready' | 'effort' | 'full' | 'confidence' | 'approach'>
+export function totalsFor(rows: Rating[]) {
+  const count = (key: keyof Rating, values: string[]) => {
+    const counts = Object.fromEntries(values.map(v => [v, rows.filter(r => r[key] === v).length]))
+    assert.equal(Object.values(counts).reduce((sum, n) => sum + n, 0), rows.length, 'Unknown ' + key)
+    return counts
+  }
+  return {
+    current: count('current', states), ready: count('ready', states), effort: count('effort', sizes),
+    full: count('full', sizes), confidence: count('confidence', confidence), approach: count('approach', strategies)
+  }
+}
+
 // Keep the public projection explicit. The review app also holds draft notes and private-source pointers.
 export function assemble(root: string) {
   const inputs = readInputs(root)
@@ -251,12 +265,7 @@ export function assemble(root: string) {
       study: record.study, proposal: record.proposal }
   })
   const rows = entries.map(e => e.summary)
-  const count = (key: keyof (typeof rows)[number], values: string[]) =>
-    Object.fromEntries(values.map(v => [v, rows.filter(r => r[key] === v).length]))
-  const totals = {
-    current: count('current', states), ready: count('ready', states), effort: count('effort', sizes),
-    full: count('full', sizes), confidence: count('confidence', confidence), approach: count('approach', strategies)
-  }
+  const totals = totalsFor(rows)
   const areas = catalog.cats.map(([name]) => name)
   const categories = epics.map(e => e.title)
   const families: { id: string, title: string, art: string, example: string }[] =

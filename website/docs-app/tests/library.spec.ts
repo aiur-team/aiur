@@ -65,7 +65,7 @@ test('each public record has one static page, card, matrix row and search entry'
     .find(name => name.startsWith('@localSearchIndexroot.')))
   expect(index.scope).toContain('V1 proposals')
   expect(index.components).toEqual(JSON.parse(JSON.stringify(components)))
-  for (const list of [components, cards, rows]) expect(list).toHaveLength(78)
+  for (const list of [components, cards, rows]) expect(list).toHaveLength(79)
   for (const group of ['current', 'ready', 'effort'] as const) {
     for (const [label, n] of Object.entries(directory.totals[group])) expect(matrix).toContain(label + ' <b>' + n + '</b>')
   }
@@ -96,11 +96,11 @@ test('public guides omit development tickets, research links and private context
   }
 })
 
-test('every verification plan and workflow example stays with its component in the repository', () => {
+test('each filed verification plan and workflow example stays with its component in the repository', () => {
   const { tickets } = loadExamples(implementation)
   const { methods, workflows, handoffs } = loadChecks(implementation, tickets)
   const sections = new Map<string,string>()
-  for (const row of directory.rows) {
+  for (const row of readInputs(root).tickets) {
     const source = readFileSync(resolve(implementation, 'components', row.id + '.md'), 'utf8')
     const owned = tickets.filter(t => t.component === row.id)
     expect(owned.some(t => methods.some(m => m.ticket === t.id)), row.id).toBe(true)
@@ -333,6 +333,7 @@ test('guides explain every feature, role, interface, permission and recovery in 
       g.capabilities.length > 1 ? [c.name, c.action, c.detail] : [c.detail])])
     const skills = topic('skills')
     check(skills, [g.skill, g.task, ...g.related.flatMap(r => [r.cue, r.name, r.task])])
+    for (const item of g.optionalSkills ?? []) check(skills, [item.name, item.task])
     for (const r of g.related) {
       const target = r.slug ? '<a href="/docs/components/' + r.slug + '">' : ''
       expect(skills, g.slug).toContain('<dt>' + target + '<code>' + r.name + '</code>')
@@ -350,7 +351,8 @@ test('guides explain every feature, role, interface, permission and recovery in 
     if (g.config) {
       check(config, [g.config.file, ...g.config.entries.map(([, , help]) => help)])
       expect(plain(config.split('<pre aria-label="Example configuration">')[1].split('</pre>')[0]), g.slug).toBe(g.config.yaml)
-    } else expect(config).toContain('No saved settings.')
+    } else if (g.localSettings) check(config, ['Only on this machine.', g.localSettings])
+    else expect(config).toContain('No saved settings.')
     const links = topic('connections').split('class="build-links"')[1]
     const slugs = [...links.matchAll(/href="\/docs\/components\/([^"]+)"/g)].map(m => m[1])
     expect(slugs.sort(), g.slug).toEqual([...g.dependencies, ...g.dependents].sort())

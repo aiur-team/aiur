@@ -3,7 +3,7 @@ import {animateModels} from './app-art.js';
 import {armPose,at,chamber,depth,distance,diverters,ease,freightLayer,job,loop,offset,order,orders,period,projection,rail,routes,scaleOf,skew,slatPitch,slope,stations,switchState,wrap} from './yard-motion.js';
 import {trackEdge,center} from './railway.js';
 import {inputs,paint} from './projects.js';
-import {craneArt,floorArt,plant,productArt,trainArt,treadMarks,yardDefs} from './yard-art.js';
+import {baseArt,craneArt,floorArt,plant,productArt,trainArt,treadMarks,yardDefs} from './yard-art.js';
 import {definitions} from './station.js';
 
 const wide=[-80,-84,1630,873];
@@ -14,7 +14,11 @@ const numbers=(el,key)=>{
  return values;
 };
 const round=v=>Math.round(v*100)/100;
-const transform=(el,m)=>el.setAttribute('transform',m);
+// Parked arms and closed doors can hold the same pose for many frames.
+const write=(el,key,value)=>{
+ if(el.getAttribute(key)!==String(value))el.setAttribute(key,value);
+};
+const transform=(el,m)=>write(el,'transform',m);
 const shift=(el,x,y)=>transform(el,`translate(${round(x)} ${round(y)})`);
 /** @type {(node: SVGElement, from: number[], to: number[]) => void} */
 const bar=(node,[x,y],[u,v])=>transform(node,`translate(${round(x)} ${round(y)}) rotate(${round(Math.atan2(v-y,u-x)*180/Math.PI)}) scale(${round(Math.hypot(v-y,u-x)/100)} 1)`);
@@ -34,7 +38,7 @@ const buildArm=(el,hands)=>{
   const mid=at(a.base[0]+f*dx,a.base[1]+f*dy,30+dz/2+h*r/length);
   bar(upper,shoulder,mid);bar(lower,mid,end);shift(elbow,...mid);shift(wrist,...end);
   shift(grip,end[0],end[1]+23);
-  light.setAttribute('opacity',round(.18+.82*p.closed));
+  write(light,'opacity',round(.18+.82*p.closed));
   fingers.forEach(v=>transform(v,`translate(${round((p.top>12?5:0)*v.dataset.finger)} 0) rotate(${round(-v.dataset.finger*26*(1-p.closed))} ${14*v.dataset.finger} 0)`));
  };
 };
@@ -111,7 +115,9 @@ function mountGateway(node,lane){
 export function makeScene(host){
  const art=plant();
  const loads=orders.flat().map(({j,l})=>productArt(j,l)).join('');
- host.innerHTML=`<svg viewBox="${wide.join(' ')}" xmlns="http://www.w3.org/2000/svg" fill="none" stroke-linecap="round" stroke-linejoin="round" focusable="false" aria-hidden="true">
+ // Keep the stationary deck and its shadow out of the machinery's repaint.
+ const opening=`<svg viewBox="${wide.join(' ')}" xmlns="http://www.w3.org/2000/svg" fill="none" stroke-linecap="round" stroke-linejoin="round" focusable="false" aria-hidden="true">`;
+ host.innerHTML=`${opening}
   ${definitions}${yardDefs()}
   <clipPath id="yardBounds"><rect transform="${projection}" x="${trackEdge}" y="-150" width="${2*(center-trackEdge)}" height="1010"/></clipPath>
   <g clip-path="url(#yardBounds)">${floorArt()}
@@ -120,7 +126,8 @@ export function makeScene(host){
   ${routes.map(row=>'<g data-freight></g>'+row.map(craneArt).join('')).join('')}
   <g data-freight></g><g data-hands></g>
   ${art.near}${art.holograms}
- </g></svg>`;
+ </g></svg>
+ <div class="yardBase">${opening}<g clip-path="url(#yardBounds)">${baseArt()}</g></svg></div>`;
  const all=s=>Array.from(host.querySelectorAll(s));
  const hands=host.querySelector('[data-hands]'),freight=all('[data-freight]');
  const loadsAt=all('[data-piece]').map(el=>buildPiece(el,freight)),arms=all('[data-crane]').map(el=>buildArm(el,hands));
@@ -157,9 +164,9 @@ export function makeScene(host){
   for(const {pair:[l,i,k],bars,work,fill} of doors){
    const s=chamber(t-offset(l),device(stations[l][i][k]));
    for(const [el,x,y] of bars)shift(el,36*x,y*(15+29*(x<0?s.input:s.output)));
-   work.setAttribute('opacity',round(s.busy));
-   fill.setAttribute('opacity',round(s.fillOpacity));
-   fill.setAttribute('width',round(42*s.progress));
+   write(work,'opacity',round(s.busy));
+   write(fill,'opacity',round(s.fillOpacity));
+   write(fill,'width',round(42*s.progress));
   }
   for(const rotor of rotors){
    const l=Number(rotor.dataset.switch),turn=switchState(t-offset(l),device(diverters[l]));
