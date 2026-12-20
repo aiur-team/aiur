@@ -21,7 +21,7 @@ These are findings about [the reviewed source](https://github.com/aiur-team/aiur
 For one candidate and one declared milestone, compare the same trusted snapshot before and after satisfying **only that milestone**. Count distinct tickets that would newly become ready to start or resume. Record the count as a prediction. Actual delivery, claim and start require their usual proofs.
 
 - Use authoritative hard prerequisites and current ticket generations. A required build on the way to a merge can inherit the ticket’s predicted impact. A speculative benchmark on the same ticket gets no boost. Give one competing operation per ticket that preference. If a merge is required, children remain blocked until the merge is confirmed, even after the build succeeds.
-- Count one ticket once across duplicate edges, agents, views and machines. Each dependent must have this as its last unmet requirement and be otherwise eligible in the approved work scope. Exclude independent holds, missing approvals, unallocated work, already satisfied triggers, closed tickets, soft links and hierarchy. Two prerequisites still outstanding give neither one a release until the other clears. Do not boost anything on the basis of an untrusted edge.
+- Count a ticket once per target when it goes from no eligible next step to at least one. A step must have this as its last unmet prerequisite. Respect all independent holds, missing approvals, allocations and ticket-wide blockers. Exclude completed work, soft links, hierarchy and untrusted edges. Two unmet prerequisites on the **same** step give neither one credit.
 - Missing, stale, restricted, cyclic or incomparable impact evidence disables the preference for the comparison. Preserve ordinary order and mark impact unavailable. A candidate's own unknown eligibility or required safety input still prevents its grant. Never expose restricted ticket identities or counts.
 
 ## One stateless calculation
@@ -38,10 +38,10 @@ A caller asks once for an authorized snapshot, then looks up any ticket with `co
 | --- | --- |
 | `revision` | The caller binds the authorized scope, plan, trigger policy and current ticket facts to one revision. A pause or approval changes it even when no edge changes. |
 | `targets` | Build Order provides the covered prerequisite keys from its validated plan, including those with no dependents. A partial UI projection is insufficient. |
-| `rows` | One row per scoped dependent. Build Order takes the distinct unsatisfied targets on its approved hard edges. [Ticket Handling](reviews/01-13.md#v1-09-a) supplies current satisfaction and whether the ticket could start or resume if those edges cleared. All independent conditions must be known. |
+| `rows` | Group the current actionable steps by scoped dependent and generation. Each step carries its own distinct unmet targets, including applicable ticket-wide prerequisites. [Ticket Handling](reviews/01-13.md#v1-09-a) supplies satisfaction and whether that step could start or resume if those edges cleared. Represent a simple ticket as one step. |
 | `complete` | The trusted caller verifies coverage, authority and freshness at the observation boundary. Reject ambiguous rows, unresolved endpoints, cycles, restricted evidence or mixed revisions before calculating. A worker cannot self-certify coverage. |
 
-Initialize every covered target to zero. For each otherwise-ready row with **exactly one distinct unmet target**, increment that target once. Identical observations collapse by scoped dependent before counting. The validated snapshot excludes contradictory observations. Count in one pass over tickets and hard edges. Lookups reuse that result. No traversal per candidate, clock, I/O, mutable global, background refresh or stored priority label. Replaying an old snapshot reproduces its old answer. The recipient checks freshness before using it.
+Initialize every covered target to zero. For each ticket, examine its steps once. Ignore independently held steps. If any step is already runnable, skip this ticket. Otherwise collect each step's sole distinct unmet target, if it has one. Increment each collected target **once for this ticket**, even when two steps need the same result. Deduplicate repeated observations by scoped step before counting. Missing step coverage, flattened alternatives or contradictory observations make the comparison unavailable. This takes one pass over tickets, steps and hard edges. No traversal per candidate, clock, I/O or stored priority label. Replaying a snapshot reproduces its answer. The recipient checks freshness before use.
 
 - **Zero** is a known result. Missing coverage, a missing target or a mismatched revision means **unavailable**. Skip the preference for the competing set in that case. Do not fill gaps from a different machine or a previous revision.
 - **Scheduler** receives the trusted result optionally. It owns urgency, service, tie breaks and wait protection. These inputs can change the winner without changing impact. [Host Capacity](../components/BO-28.md) owns the safety check and grant. Neither component computes the count.
@@ -50,6 +50,20 @@ Initialize every covered target to zero. For each otherwise-ready row with **exa
 **Why here?** [Structural waves](reviews/40-52.md#v1-40-b) already use validated dependency direction. Keeping the calculation beside that graph avoids a second parser or a mandatory Scheduler install for a read-only tool. Keep the planner import independent of the renderer. [Scheduler’s contract](reviews/27-39.md#v1-30-a) already separates eligibility from ranking. A new shared component would add a package boundary for one operation.
 
 **Smallest regression.** B needs A and C and is paused. Deliver C. The impact of A stays zero. Remove only the pause and A scores one. Replay the earlier snapshot and A scores zero again. Change only priority, machine load or queue order and the score stays fixed. The structural waves never change.
+
+### When a ticket has several steps
+
+For one Active ticket, compare delivering hit H alone with delivering transcript T alone. Each column starts from the original snapshot.
+
+| Remaining steps | Credit for H | Credit for T |
+| --- | ---: | ---: |
+| Wiring needs H. Captions need T. | 1 | 1 |
+| One integration check needs both H and T. | 0 | 0 |
+| Wiring and playback each need H. | 1 | 0 |
+| Wiring needs H. Captions need T and are paused. | 1 | 0 |
+| Wiring needs H. Another step is ready now. | 0 | 0 |
+
+The [existing proof](../../../2026-12-17-reuse-options/probes/TicketImpact.lean) covers distinct rows whose prerequisites must all be satisfied. It does not establish grouping across steps. The [offline fixture](wait-orders.mjs) compares these cases with the change in readiness before and after one delivery. Keep ordinary order when a caller only has a merged list and cannot distinguish the first two cases.
 
 ## Replay on the real plan
 
@@ -70,9 +84,19 @@ elixir docs/research/2026-12-15-aiur-v1-component-review/implementation/integrat
 
 Ran on Linux with Elixir 1.18.3 and OTP 27, which supplies `:json`. The repository pins differ. The research model matched an independent before-and-after ready-set calculation for all 282 and 275 remaining targets in the two snapshots. A separate Elixir process reversed the row and target order with identical results. Additional fixtures cover a pause-only change and replay, a joint prerequisite, duplicate edges, repository and generation isolation, milestone separation and incomplete coverage. Both calculations below passed. These checks exercise normalized fixtures, with no production TypeScript implementation, live tracker or cross-machine launch.
 
+## Several slots open at once
+
+The [V1-30-B example](reviews/27-39.md#v1-30-b) expects two equally weighted initiatives to split ten slots evenly when prior service is 99 and 100. Reusing those totals for all ten selections gives every start to the first initiative. An occupancy tie break never applies because 99 stays below 100.
+
+For **new sessions in one preview**, compare `(measured slot-ms + provisionally selected slots × common duration in ms) / weight` by exact integer cross-products. Use the same complete service window for every initiative. Supply one positive integer duration for the whole batch. Keep urgency, eligibility, remaining capacity and funding checks for every selection. Only ties after service and weighted occupancy reach the optional impact comparison.
+
+Use ten milliseconds for each one-slot job in this synthetic case. Choosing A makes the next comparison 109 against 100. Choosing B makes it 109 against 110. Ten choices give five each in either host order. Work inside an existing session never adds another session charge. Without an agreed duration, preview just one start and refresh service before another. Missing required service stays unknown.
+
+Discard the temporary totals on withdrawal or replanning. A second preview creates no service or reservation. Debit shared [host room](HOST-CAPACITY.md#two-routes-to-one-budget) once per selection. At dispatch reconcile the actual grant and count elapsed occupancy once by dispatch identity across mirrors. The [fixture](wait-orders.mjs) checks the arithmetic only. Compare different durations and actual delivery before enabling any forecast.
+
 ## Apply the preference at the bottleneck
 
-1. **Keep authority intact.** Exclude infeasible, unfunded, paused or unauthorized operations. Honor explicit urgency, mandatory order, reservations and machine assignments. For **new sessions**, preserve the [weighted service comparison and provisional occupancy](reviews/27-39.md#v1-30-b) before comparing impact. Never recalculate initiative weights from graph size. An operation within an existing session consumes no second session share.
+1. **Keep authority intact.** Exclude infeasible, unfunded, paused or unauthorized operations. Honor explicit urgency, mandatory order, reservations and machine assignments. For **new sessions**, apply [weighted service including provisional selections](#several-slots-open-at-once) before comparing impact. Never recalculate initiative weights from graph size. An operation within an existing session consumes no second session share.
 2. **Rank only competing operations.** Within the same eligible class compare newly ready counts descending, then ordinary queue order and stable work key. For waiting steps use oldest wait then stable key on ties. With no scarce resource or only one eligible candidate, skip scoring. An independent tool on another resource need not wait for a higher score.
 3. **Bound overtaking.** Start the experiment with one pass. If a younger operation beats the oldest fitting waiter on impact, protect that waiter at the next matching opportunity in its class. Use its existing wait identity across retries and charge a pass only on a committed grant. If that history is unavailable, fall back to oldest first. Follow [the existing large-job rule](HOST-CAPACITY.md#the-smallest-change) when a feasible older operation repeatedly cannot fit. No guarantee can force a start under a continuing hard stop.
 4. **When both agents are already busy**, at the next safe boundary narrow or defer the lower-impact competing command first. Leave the higher-impact command at its useful width if safe. For example, two parallel test steps each request four threads next round. With six available and equivalent two-thread execution, try four for the blocker and two for the feature. When only one fits, the feature waits. Apply a native live change only if supported and confirmed. An indivisible running command keeps its grant until release. Never speculate that throttling CPU frees memory. Keep emergency protection independent.

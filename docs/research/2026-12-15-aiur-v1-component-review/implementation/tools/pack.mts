@@ -2,7 +2,7 @@ import { strict as assert } from 'node:assert'
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { execFileSync } from 'node:child_process'
-import { graph, root, read, sources, byId, history, inventory, plan, schedule, nativeFirst } from './graph.mts'
+import { graph, root, read, sources, byId, history, inventory, plan, schedule, filedReuse, reuseGuidance } from './graph.mts'
 import {groups,loadOptions,describeLanguage,modes,shapes} from '../../../2026-12-17-reuse-options/reuse.mts'
 import {byTicket} from '../integration/model.mts'
 import {current,githubCases} from '../integration/acceptance.mts'
@@ -69,8 +69,7 @@ for(const s of sources){
   const group=order.filter(r=>r.component===id)
   const upstreams=t.depends_on.map(dep=>byId(sources,dep))
   const existing=oldOwners[id]?.join(', ')
-  const context=existing ? `Check [prior work](../OVERLAP.md) (${existing}) first. Reuse any passing behavior. Limit this ticket to the V1 example.` :
-    'Try the existing path first. If it passes, record proof and stop.'
+  const context=existing ? `Check [prior work](../OVERLAP.md) (${existing}) first. Reuse any passing behavior. Limit this ticket to the V1 example.` : filedReuse
   const heading=`${id} · ${t.title}`
   rows.push(`| [${heading}](components/${id}.md) | ${s.level} · ${describeLanguage(language)} | ${a.current} / ${a.ready} | ${group.map(r=>r.tracker?issue(r.tracker):link(r.id,'tickets/')).join(' ')} |`)
   const units=group.map((r,i)=>{
@@ -195,7 +194,7 @@ ${a.works}
 
 **Gap.** ${a.gap}
 
-**Reuse.** ${a.reuse} ${nativeFirst(context)} ${oldOwners[id]?.map(issue).join(' · ')??''}
+**Reuse.** ${a.reuse} ${reuseGuidance(context)} ${oldOwners[id]?.map(issue).join(' · ')??''}
 
 **Earlier transition idea.** ${s.migration}
 

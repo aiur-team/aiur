@@ -40,7 +40,22 @@ test('the pilot opens by issue or plan ID and uses the V1 package root', () => {
   assert.equal(brief, run('docs/v1.mts', 'V1-01-A'))
   assert.match(brief, /Only components\/group-runner\/src\/attempt\.ts /)
   assert.match(brief, /BO-01\.md#v1-01-a/)
-  assert.match(brief, /Try a native tool first/)
+  assert.match(brief, /one simulated admission\. Count zero provider launches even when one caller wins\. No package build/)
+})
+
+test('a native result can settle research without replacing the approved package or starting a second build', () => {
+  const delivery = run('docs/v1.mts', '9064')
+  const priorOwner = run('docs/v1.mts', '9116')
+  for (const brief of [delivery, priorOwner]) {
+    assert.match(brief, /Use existing evidence for the direct comparison\. Build only the approved path\./)
+    assert.match(brief, /Experiments require separate owner sign-off/)
+  }
+  assert.match(priorOwner, /Check prior work/)
+  for (const text of [delivery, readFileSync(plan + '/components/BO-01.md', 'utf8')]) {
+    assert.doesNotMatch(text, /record proof and stop/)
+    assert.match(text, /native example can settle an investigation if it proves the requested behavior and failure case/)
+    assert.match(text, /verify the approved Aiur package from a clean consumer/)
+  }
 })
 
 test('a short owner review distinguishes a source unit from a consumer test', () => {

@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import {readFileSync, existsSync} from 'node:fs'
 import {join, resolve} from 'node:path'
-import {allowedPaths, graph, history, inventory, read, root, sources, nativeFirst} from './research/2026-12-15-aiur-v1-component-review/implementation/tools/graph.mts'
+import {allowedPaths, graph, history, inventory, read, root, sources, reuseGuidance} from './research/2026-12-15-aiur-v1-component-review/implementation/tools/graph.mts'
 import {current,reviewed,githubCases} from './research/2026-12-15-aiur-v1-component-review/implementation/integration/acceptance.mts'
 import {byTicket, repo} from './research/2026-12-15-aiur-v1-component-review/implementation/integration/model.mts'
 import {capacityChecks, impactNotes, loadExamples, ranges, validate} from './research/2026-12-15-aiur-v1-component-review/implementation/launch/examples.mts'
@@ -25,7 +25,7 @@ const ref=(id:string)=>id+' #'+index.get(id)!.tracker
 const needs=(t:Ticket)=>t.depends_on.map(ref).join(', ') || 'no graph prerequisite'
 const intro='Planning only · branch v1 · one primary component · about 20% of the weekly allocation including prerequisites. Use the current spec. Check live scope, authority and ownership. No activation.'
 const support='If blocked, supply only the required operation through its own authorized package, verify it, then return to the primary caller.'
-const decision='Open for operator review. Both options preserve the Aiur package and product interfaces. No dependency approved.'
+const decision='Open for operator review. Both options preserve the Aiur package and product interfaces. No dependency approved. Use existing evidence for the direct comparison. Build only the approved path. Experiments require separate owner sign-off.'
 const checkpoint='be8676b3be01919d599e82492bc8e64ec71921fc'
 const archive='refs/tags/archive/v0-be8676b3'
 const reuseGuide=dir+'/launch/V0-REUSE.md'
@@ -167,7 +167,7 @@ const probes:Record<string,string[]>={
 
 function rehearsal(t:Ticket) {
   if(t.id==='V1-01-D')return 'Before live proof, name the packed entry and independent lookup. Never implement a missing adapter in the example. See '+dir+'/launch/PROVIDER.md and PILOT.md.'
-  if(t.id==='V1-01-A')return 'Reservation launches nothing. Race one simulated admission only. For the direct control and first assertion see '+dir+'/launch/PILOT.md'
+  if(t.id==='V1-01-A')return 'Reservation launches nothing. Race two callers for one simulated admission. Count zero provider launches even when one caller wins. No package build. See '+dir+'/launch/PILOT.md'
   if(['V1-05-A','V1-77-A'].includes(t.id))return 'Reference fixture only for the pilot. Defer separate implementation.'
   if(pilot.includes(t.id))return 'Pilot · '+dir+'/launch/PILOT.md#first-product-test'
   if(t.id==='V1-26-C')return 'Recorded control · '+dir+'/integration/RETENTION.md#report-versus-actual-selection\nAt one day with a 4096-byte cap, V0 reports 0 but selects 1. Reconcile report and apply with an in-memory fixture. No V0 checkout or real workspace needed.'
@@ -207,7 +207,7 @@ function brief(t:Ticket) {
     surfaces(component),providerGuide(component),
     lang.why+' '+lang.deps,
     lang.test?'Shell check · '+lang.test+' Keep filed paths until a scope change is approved.':'',
-    nativeFirst(section('Existing owner and reuse target'))+'\n'+(lang.boundary ?? section('Contract and invariants')),
+    reuseGuidance(section('Existing owner and reuse target'))+'\n'+(lang.boundary ?? section('Contract and invariants')),
     'Proposed first step · '+option.review.start,
     'Dependency option · '+option.route+' · '+trial+'\n'+row.decision,
     decision+' Review both paths with node docs/v1.mts '+component+'.\n'+support,
@@ -336,7 +336,7 @@ function check() {
     assert(text.includes('node docs/v1.mts reuse '+t.tracker),t.id+' reuse lookup')
     assert.equal(reuse(t.id),reuse(String(t.tracker)))
     assert(text.includes('branch v1') && text.includes('/components/'+t.component+'.md#'+t.id.toLowerCase()),t.id+' source')
-    assert(!text.includes('Try the existing path first.'),t.id+' old reuse advice')
+    assert.doesNotMatch(text,/Try the existing path first|If it passes, record proof and stop/,t.id+' old reuse advice')
     assert.equal(text.includes('Suggested check · '),!!verificationNote(t.id),t.id+' check scope')
     assert.equal(text.includes('GitHub fixture · '),!!githubCases[t.id],t.id+' GitHub scope')
     if(githubCases[t.id])assert(text.includes(githubCases[t.id]),t.id+' GitHub fixture')

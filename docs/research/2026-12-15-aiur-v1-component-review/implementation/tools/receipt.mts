@@ -5,7 +5,7 @@ import {execFileSync} from 'node:child_process'
 import {readFileSync} from 'node:fs'
 import {join} from 'node:path'
 import {current as clarify, reviewed, revision} from '../integration/acceptance.mts'
-import {graph, read, root, visualGate, nativeFirst} from './graph.mts'
+import {graph, read, root, visualGate, nativeFirst, filedReuse} from './graph.mts'
 
 const receipt=read('tracker.json')
 const repo='aiur-team/aiur'
@@ -42,6 +42,10 @@ console.log('Acceptance supplement',revision,revised.length,'updated bodies, SHA
 
 // Keep historical citations pinned. Only the active handoff follows the reviewed V1 branch.
 const branch='https://github.com/'+repo+'/blob/v1/'
+function checkLength(number:number, body:string){
+  const compact=body.replace(/\]\(https:\/\/[^)]+\)/g,']()')
+  assert(compact.split(/\s+/).length<=350 && compact.length<=3000,'#'+number+' brief too long')
+}
 const originalLinks=current.map((t,i)=>{
   const {id,component}=graph.tickets[i]
   const file='components/'+component+'.md'
@@ -51,8 +55,7 @@ const originalLinks=current.map((t,i)=>{
   const handoff='## Branch `v1`\n\n[Current spec]('+plan+'#'+id.toLowerCase()+') · [Evidence]('+plan+
     '#existing-work) · [Contract]('+plan+'#interfaces) · [Guide]('+branch+'V1.md)\n\n`node docs/v1.mts '+t.number+'`'
   const body=nativeFirst(t.body.replace('## Context and evidence\n\n'+context,handoff))
-  const compact=body.replace(/\]\(https:\/\/[^)]+\)/g,']()')
-  assert(compact.split(/\s+/).length<=350 && compact.length<=3000,id+' issue length '+compact.split(/\s+/).length)
+  checkLength(t.number,body)
   const spec=readFileSync(join(root,file),'utf8')
   const section=spec.split('### '+id+'\n')[1]?.split('\n### ')[0]
   assert(spec.includes('## Existing work\n') && spec.includes('## Interfaces\n'),component)
@@ -65,14 +68,29 @@ const prior=originalLinks.map((row,i)=>({...row,body:clarify(graph.tickets[i].id
 assert.equal(links.beforeFreshness,createHash('sha256').update(JSON.stringify(prior)).digest('hex'))
 assert.equal(prior.filter((row,i)=>row.body!==originalLinks[i].body).length,
   Object.keys(read('integration/clarifications.json')).length,'unused clarification')
-const linked=originalLinks.map((row,i)=>{
+export const beforeNative=originalLinks.map((row,i)=>{
   const body=clarify(graph.tickets[i].id,row.body)
-  const compact=body.replace(/\]\(https:\/\/[^)]+\)/g,']()')
-  assert(compact.split(/\s+/).length<=350 && compact.length<=3000,'#'+row.number+' brief too long')
+  checkLength(row.number,body)
   return {...row,body}
 })
-assert.equal(linked.filter((row,i)=>row.body!==prior[i].body).length,
+assert.equal(beforeNative.filter((row,i)=>row.body!==prior[i].body).length,
   Object.keys(read('integration/freshness-clarifications.json')).length,'unused freshness check')
+assert.equal(links.beforeNative,createHash('sha256').update(JSON.stringify(beforeNative)).digest('hex'))
+
+// Amend only the generic reuse paragraph. Preserve owner-specific references and every other field.
+const previousLine=nativeFirst(filedReuse)
+const replacement='Native evidence can settle research. Verify package delivery with an independent consumer.'
+export const linked=beforeNative.map(row=>{
+  if(!row.body.includes(previousLine))return row
+  assert.equal(row.body.split(previousLine).length,2,'#'+row.number+' ambiguous reuse instruction')
+  assert(row.body.includes('## Existing owner and reuse target\n\n'+previousLine+'\n\n## Contract and invariants'),
+    '#'+row.number+' unexpected reuse section')
+  const body=row.body.replace(previousLine,replacement)
+  checkLength(row.number,body)
+  return {...row,body}
+})
+const amended=linked.filter((row,i)=>row.body!==beforeNative[i].body)
+assert.equal(amended.length,166,'unexpected native reuse amendments')
 const linkHash=createHash('sha256').update(JSON.stringify(linked)).digest('hex')
 assert.equal(links.previous,reviewHash)
 assert.equal(links.branch,'v1')
