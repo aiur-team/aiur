@@ -29,9 +29,9 @@ export function levelPicker(root,glyph,commit){
   const below=innerHeight-rect.bottom-2*gap,above=rect.top-top-2*gap;
   const up=below<menu.scrollHeight+2&&above>below;
   menu.style.maxHeight=Math.max(44,up?above:below)+'px';
-  const stacked=getComputedStyle(root.parentElement).flexDirection==='column';
+  const stacked=getComputedStyle(root.closest('.mapHeading')).flexDirection==='column';
   const left=stacked?rect.left+(rect.width-menu.offsetWidth)/2:rect.right-menu.offsetWidth;
-  menu.style.left=Math.max(gap,left)+'px';
+  menu.style.left=Math.max(gap,Math.min(left,innerWidth-menu.offsetWidth-gap))+'px';
   menu.style.top=(up?rect.top-gap-menu.offsetHeight:rect.bottom+gap)+'px';
  }
  function show(index){

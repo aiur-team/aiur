@@ -1,3 +1,4 @@
+import {cardNavigation} from './card-navigation.js';
 import {componentDiagram} from './component-diagram.js';
 import {invocation,currentHash,optionalGroups} from './trials.js';
 import {dependencies} from './dependencies.js';
@@ -36,7 +37,7 @@ export function directory({data,esc,menu,glyph}){
   if(results.hidden===detail)return;
   const animate=document.documentElement.classList.contains('ready')&&!reduced.matches;
   const body=$('#directoryBody'),map=$('#mapStage');
-  const controls=animate?[map,$('.levelPicker'),$('#catalogTitle'),...$('#mapLegend').children]:[];
+  const controls=animate?[map,$('.mapTools'),$('#catalogTitle'),...$('#mapLegend').children]:[];
   const before=controls.map(el=>el.getBoundingClientRect());
   const height=body.offsetHeight;
   for(const item of motion)item.cancel();
@@ -60,7 +61,8 @@ export function directory({data,esc,menu,glyph}){
   }
  }
  let select;
- function open(id,fromLink=false,dot=null){
+ const navigation=cardNavigation(panel,reduced,(id,step)=>open(id,false,null,step));
+ function open(id,fromLink=false,dot=null,step=0){
   const c=byId.get(id);if(!c)return;
   if(opened===c){if(!fromLink)close();return}
   const replace=!!opened;
@@ -71,7 +73,8 @@ export function directory({data,esc,menu,glyph}){
    opener=dot;
   }else if(!opened)opener=fromLink?results.querySelector(`[data-entry="${id}"]`)||$('#mapLegend [aria-pressed=true]'):document.activeElement;
   opened=c;
-  select(id,!!dot);
+  const play=navigation.begin(step);
+  navigation.select(c,select(id,!!dot));
   panel.dataset.family=c.category;
   panel.dataset.band=c.level-1;
   const [balance,meaning]=levels[c.level-1];
@@ -100,8 +103,13 @@ export function directory({data,esc,menu,glyph}){
    ${componentDiagram(c)}
    <a class="unitDocs" href="${esc(c.spec)}">Read docs${glyph('chevron-right',15)}</a>`;
   present(true);
+  play?.();
   if(!fromLink)history[replace?'replaceState':'pushState']({aiurDemo:true},'','#component/'+id);
   if(dot)return;
+  if(step){
+   opener=results.querySelector(`[data-entry="${id}"]`)||opener;
+   return;
+  }
   const focusTarget=fromLink?panel:$('#close');
   focusTarget.focus({preventScroll:true});
   const target=matchMedia('(max-width:800px)').matches?panel:$('#mapBody');
@@ -112,6 +120,7 @@ export function directory({data,esc,menu,glyph}){
  }
  function hide(focus){
   if(!opened)return;
+  navigation.stop();
   present(false);
   opened=null;
   if(focus){

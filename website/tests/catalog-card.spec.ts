@@ -2,6 +2,56 @@ import { expect, test } from '@playwright/test'
 
 test.use({ contextOptions: { reducedMotion: 'reduce' } })
 
+test('card controls wrap through filtered results, update the map and restore focus', async ({ page }) => {
+  await page.goto('/?category=ship#components')
+  const cards = page.locator('#results .mapChip')
+  const ids = await cards.evaluateAll(nodes => nodes.map(el => el.getAttribute('data-entry')))
+  const previous = page.getByRole('button', {name:'Previous component'})
+  const next = page.getByRole('button', {name:'Next component'})
+  await cards.first().click()
+  await previous.click()
+  await expect(page.locator('.stepCount')).toHaveText(ids.length + ' / ' + ids.length)
+  await expect(page.locator('.mapNode[aria-current=true]')).toHaveAttribute('data-id', ids.at(-1)!)
+  await expect(page.locator('#finder .unitDocs')).toHaveAttribute('href', '/docs/components/' + ids.at(-1))
+  await expect(page.locator('.outgoing')).toHaveCount(0)
+  await next.click()
+  await expect(next).toBeFocused()
+  await next.press('ArrowRight')
+  await expect(page.locator('.mapNode[aria-current=true]')).toHaveAttribute('data-id', ids[1]!)
+  await expect(page).toHaveURL('/?category=ship#component/' + ids[1])
+  await page.keyboard.press('Escape')
+  await expect(cards.nth(1)).toBeFocused()
+  await expect(page).toHaveURL('/?category=ship#components')
+})
+
+test('quick reversals finish on one card and leave the pager still', async ({page}) => {
+  await page.emulateMedia({reducedMotion:'no-preference'})
+  await page.setViewportSize({width:390,height:844})
+  await page.goto('/#component/group-runner')
+  await page.evaluate(() => document.fonts.ready)
+  await expect(page.locator('#componentName')).toHaveText('Agent Runner')
+  const result = await page.locator('#finder').evaluate(panel => {
+    const next = panel.querySelector<HTMLButtonElement>('[data-step="1"]')!
+    const prev = panel.querySelector<HTMLButtonElement>('[data-step="-1"]')!
+    const start = next.getBoundingClientRect()
+    const slide = () => panel.querySelector('#about')!.getAnimations()
+      .map(animation => (animation.effect as KeyframeEffect).getKeyframes()[0].transform)
+    next.click()
+    const forward = slide()
+    prev.click()
+    const back = slide()
+    const end = next.getBoundingClientRect()
+    return {forward, back, movement:Math.hypot(start.x-end.x,start.y-end.y), copies:panel.querySelectorAll('#componentName').length}
+  })
+  expect(result.movement).toBeLessThan(1)
+  expect(result.copies).toBe(1)
+  expect(result.forward[0]).toMatch(/translateX\(\d/)
+  expect(result.back[0]).toMatch(/translateX\(-/)
+  await expect(page.locator('.outgoing')).toHaveCount(0)
+  await expect(page.locator('#componentName')).toHaveText('Agent Runner')
+  await expect(page.locator('#mapName')).toHaveText('Agent Runner')
+})
+
 test('the selected component replaces the list with a glass card and its own flow diagram', async ({ page })=>{
   await page.goto('/#component/notification-rules')
   const card = page.getByRole('article',{name:'Notification Rules'})

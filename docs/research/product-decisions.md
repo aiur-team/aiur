@@ -9,6 +9,8 @@ This repository records operator decisions for every machine, Executor and worke
 
 ## 2026-12-20
 
+**Browse names or icons.** Let visitors choose a named list or icons on the homepage. Move forward and back through the current results on the component card. Keep the map in sync and respect reduced motion.
+
 **Keep the selected component identifiable.** Show its name and icon on the [circle](../../website/HOMEPAGE.md#browse-and-select) until selection changes. Hovering a connected component reveals its own icon and relationships without switching cards. Keep the provider logo between the crane’s base link and moving forearm.
 
 **Give multiple Claude Code logins a separate owner.** [Login Profiles](2026-12-15-aiur-v1-component-review/implementation/components/BO-79.md) covers local setup, opening chats and supervised handoff. Its [five skill routes](2026-12-15-aiur-v1-component-review/implementation/additions/login-profiles/SKILLS.md) include `/artifact-bridge` and `/artifact-sync`. Artifact Bridge retains transfer authority. Keep the provider boundary open for later adapters. The four local briefs add no prerequisite to the launch plan.

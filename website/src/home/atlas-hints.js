@@ -9,8 +9,7 @@ function place(el,{x,y}){
  el.style.top=Math.round(y)+'px';
 }
 
-function labelPosition(label,p,size,controls,sectors,points){
- const w=label.offsetWidth,h=label.offsetHeight,icon=around(p,size*.033);
+function labelChoices(p,size,w,h){
  const choices=[];
  for(const gap of [size*.033+5,size*.08,size*.13,size*.18]){
   for(const part of [-.15,0,.2,.4,.5,.6,.8,1,1.15]){
@@ -18,8 +17,15 @@ function labelPosition(label,p,size,controls,sectors,points){
     [p.x-w-gap,p.y-h*part],[p.x+gap,p.y-h*part]);
   }
  }
+ return choices;
+}
+
+// Favor the closest side that keeps the icon, filters, neighboring
+// connections and curved category names legible, in that order.
+function labelPosition(label,p,size,controls,sectors,points){
+ const w=label.offsetWidth,h=label.offsetHeight,icon=around(p,size*.033);
  let score=Infinity,best;
- for(const [x,y] of choices){
+ for(const [x,y] of labelChoices(p,size,w,h)){
   const area={x:clamp(x,0,size-w),y:clamp(y,-8,size-h+8),w,h};
   const distance=3*separation(p,area)+Math.hypot(area.x+w/2-p.x,area.y+h/2-p.y);
   const covers=points.filter(point=>overlap(area,around(point,size*.03))).length;
@@ -47,7 +53,7 @@ function intervals(left,width,bounds,avoid){
  return spaces;
 }
 
-function tipPosition(tip,p,size,bounds,avoid,points){
+function tipArea(tip,p,size,bounds,avoid,points){
  const w=tip.offsetWidth,gap=size*.033+6,full=Math.min(292,tip.scrollHeight+2);
  const positions=[p.x-w/2,p.x-w-gap,p.x+gap,bounds.left,bounds.right-w];
  avoid.sort((a,b)=>a.y-b.y);
@@ -65,9 +71,23 @@ function tipPosition(tip,p,size,bounds,avoid,points){
    }
   }
  }
- tip.style.maxHeight=Math.floor(best.h)+'px';
+ return best;
+}
+
+function tipPosition(tip,p,size,bounds,avoid,points){
+ tip.style.removeProperty('max-width');
+ let area=tipArea(tip,p,size,bounds,avoid,points);
+ // On a narrow phone a two-column preview may fit only on one side of
+ // the selection. Prefer wrapping a row to showing just its heading.
+ if(area.h<92&&tip.scrollHeight>area.h&&tip.offsetWidth>200){
+  tip.style.maxWidth='200px';
+  const compact=tipArea(tip,p,size,bounds,avoid,points);
+  if(compact.h>area.h)area=compact;
+  else tip.style.removeProperty('max-width');
+ }
+ tip.style.maxHeight=Math.floor(area.h)+'px';
  tip.toggleAttribute('data-scroll',tip.scrollHeight>tip.clientHeight+1);
- place(tip,best);
+ place(tip,area);
 }
 
 export function mapHints({stage,tip,nodes,byId,at,list,edges,glyph,esc,show}){
@@ -95,7 +115,10 @@ export function mapHints({stage,tip,nodes,byId,at,list,edges,glyph,esc,show}){
   const section=$('#components').getBoundingClientRect();
   const upper=Math.max($('#mast').getBoundingClientRect().bottom,section.top),lower=Math.min(innerHeight,section.bottom);
   const bounds={left:12-box.left,right:right-box.left-12,top:upper-box.top+6,bottom:lower-box.top-8};
-  if(!desktop&&!$('#finder').hidden)avoid.push(rect($('#close')));
+  if(!desktop&&!$('#finder').hidden){
+   avoid.push(rect($('#close')));
+   if(!$('.cardSteps').hidden)avoid.push(rect($('.cardSteps')));
+  }
   if(preview!==pinned)avoid.push(around(target,size*.03));
   if(!desktop)avoid.push(rect($('.mapBar')));
   tipPosition(tip,target,size,bounds,[...avoid,...controls],neighbors);
@@ -123,13 +146,10 @@ export function mapHints({stage,tip,nodes,byId,at,list,edges,glyph,esc,show}){
  }
  // Leave time to cross the gap between the hovered dot and a long table.
  function inspect(id){
-  if(!id&&tip.hasAttribute('data-scroll')){
-   clearTimeout(timer);
-   timer=setTimeout(()=>show(null),220);
-  }else{
-   clearTimeout(timer);
-   show(id);
-  }
+  clearTimeout(timer);
+  if(!tip.hidden&&tip.hasAttribute('data-scroll')&&preview!==id){
+   timer=setTimeout(()=>show(id),id?100:220);
+  }else show(id);
  }
  tip.onpointerenter=()=>clearTimeout(timer);
  tip.onpointerleave=()=>show(null);

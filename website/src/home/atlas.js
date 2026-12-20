@@ -28,10 +28,26 @@ export function atlas({data,glyph,esc,open,clear,edges}){
   categories.map(g=>`<button type="button" class="family" data-family="${g.id}" data-legend="${g.id}" aria-pressed="false"><span class="familyGlyph">${glyph(g.art,16)}${glyph('x-mark',16)}</span>${esc(g.title)} <b>${count(g.id)}</b></button>`).join('');
 
  const syncLevel=levelPicker($('.levelPicker'),glyph,next=>{level=next;choose(family)});
- // The overview shows only icons. Either filter reveals names.
+ // Start compact, then show names when filtering until the visitor chooses a view.
+ const views=$('#catalogView'),preference='aiur-component-view';
+ let view;
+ try{view=sessionStorage.getItem(preference)}catch{}
+ function syncView(){
+  const icons=view==='icons'||(view!=='list'&&!family&&!level);
+  list.classList.toggle('overview',icons);
+  for(const button of views.children)button.setAttribute('aria-pressed',String(button.dataset.view===(icons?'icons':'list')));
+ }
+ views.onclick=e=>{
+  const button=e.target.closest('button[data-view]');
+  if(!button)return;
+  view=button.dataset.view;
+  try{sessionStorage.setItem(preference,view)}catch{}
+  syncView();
+  clear();
+ };
  function fill(keepCard=false){
   const overview=!family&&!level;
-  list.classList.toggle('overview',overview);
+  syncView();
   pool=rows.filter(c=>(!family||c.category===family)&&(!level||c.level===level));
   syncLevel(level);
   for(const b of stage.querySelectorAll('[data-filter-level]'))b.setAttribute('aria-pressed',String(+b.dataset.filterLevel===level));
@@ -194,5 +210,6 @@ export function atlas({data,glyph,esc,open,clear,edges}){
   else if(preview!==id)preview=null;
   pinned=shown=id;
   mark();
+  return pool;
  };
 }
