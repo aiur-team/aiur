@@ -13,16 +13,20 @@ export function backdrop(section,components){
  </svg>`);
  const svg=section.querySelector('#drift'),pattern=svg.querySelector('pattern');
  const cell=96,speed=9,halfIcon=18;
+ let layoutWidth=0;
  new ResizeObserver(()=>{
   const {width,height}=section.getBoundingClientRect();
   if(!width||!height)return;
+  pattern.setAttribute('height',Math.ceil(height));
+  // Revealing a card changes the height. Keep icons on their original tracks.
+  if(width===layoutWidth)return;
+  layoutWidth=width;
   // Spread unique icons over staggered rows. Leave a full cell offscreen
   // so each icon exits completely before it returns at the opposite edge.
   const spacing=Math.max(cell,Math.sqrt((width+cell)*height/paths.length));
   const rows=Math.min(paths.length,Math.max(1,Math.round(height/spacing)));
   const tile=Math.max(Math.ceil(width)+cell,Math.ceil(paths.length/rows)*cell);
   pattern.setAttribute('width',tile);
-  pattern.setAttribute('height',Math.ceil(height));
   svg.style.setProperty('--tile',tile+'px');
   svg.style.setProperty('--duration',tile/speed+'s');
   for(let row=0;row<rows;row++){

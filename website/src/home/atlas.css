@@ -18,7 +18,17 @@
 #mapBody{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.05fr);grid-template-areas:"map search" "map list" "map guide";grid-template-rows:auto auto 1fr;gap:18px clamp(18px,3vw,48px);align-items:start}
 .guideLink{grid-area:guide;display:inline-flex;gap:8px;align-items:center;justify-self:start;align-self:start;min-height:38px;color:var(--blue);font-size:.94rem;font-weight:600}
 .guideLink:hover{text-decoration:underline;text-underline-offset:4px}
-#mapStage{grid-area:map;position:relative;width:100%;max-width:clamp(320px,100svh - var(--mast) - var(--yard-height) - var(--map-space) - 6px,630px);margin-inline:auto}
+#finder:not([hidden])+.guideLink{display:none}
+#mapStage{--available:calc(100svh - var(--mast) - var(--yard-height) - var(--map-space) - 6px);
+ grid-area:map;position:relative;width:100%;max-width:clamp(320px,var(--available),630px);margin-inline:auto;transform-origin:top left}
+@media(min-width:801px){
+ #mapBody:has(#finder:not([hidden])){
+  grid-template-columns:minmax(300px,1fr) minmax(0,2fr);
+  grid-template-areas:"map search" "map list";grid-template-rows:auto 1fr
+ }
+ #mapBody:has(#finder:not([hidden])) #mapStage{align-self:center;max-width:clamp(300px,var(--available)*.86,440px)}
+ #mapBody:has(#finder:not([hidden])) .mapLabel{font-size:30px}
+}
 #mapSvg{width:100%;height:auto;aspect-ratio:1;overflow:visible;touch-action:pan-y}
 .mapGuide{fill:none;stroke:var(--line);stroke-width:1}
 .mapArc{fill:none;stroke:var(--family);stroke-width:5;stroke-linecap:round}
@@ -46,7 +56,7 @@
 .mapSector.off{opacity:.3}
 .mapSector:hover .mapArc{stroke-width:8}
 #mapLinks path{fill:none;stroke:var(--family);stroke-width:1.2;opacity:.13;stroke-dasharray:1;stroke-dashoffset:0;pointer-events:none;transition:opacity .25s}
-.picked #mapLinks path{opacity:0}
+.picked #mapLinks path:not(.origin,.out,.in){opacity:0}
 .picked .mapNode{opacity:.22}
 .picked .mapNode.near{opacity:1}
 .mapNode.linked circle{r:9px}
@@ -76,9 +86,6 @@
 .mapChip{display:inline-flex;align-items:center;gap:7px;min-height:38px;padding:5px 9px;border-radius:9px;font-size:.86rem;font-weight:530;line-height:1.2;text-align:left;color:var(--light);background:color-mix(in srgb,var(--family) 8%,var(--paper));border:1px solid color-mix(in srgb,var(--family) 22%,transparent)}
 .mapChip svg{color:var(--family)}
 .mapChip:is(:hover,.on){border-color:var(--family);background:color-mix(in srgb,var(--family) 20%,var(--paper));color:var(--ink)}
-/* Both themes use the deeper family shade under the white glyph. */
-#results .mapChip[aria-expanded=true]{color-scheme:light;background:var(--family);border-color:var(--family);color:#fff}
-#results .mapChip[aria-expanded=true] svg{color:inherit;stroke-width:2}
 .overview .mapGroup>div{display:flex;flex-wrap:wrap;gap:5px}
 .overview .mapChip{width:clamp(28px,2.3vw,33px);aspect-ratio:1;padding:0;justify-content:center;min-height:0;border-radius:8px}
 .overview .mapChip span{display:none}
@@ -88,6 +95,7 @@
  #components #results{gap:16px}
 }
 @media(min-width:801px) and (max-width:1050px){
+ .mapHeading{display:grid;gap:9px}
  #mapLegend{justify-content:flex-start}
  #mapLegend .family{font-size:.77rem}
  #mapLegend .family[data-family]{padding-left:4px;padding-right:6px}
@@ -114,7 +122,4 @@
  .mapGroup>div{grid-template-columns:repeat(auto-fit,minmax(min(175px,100%),1fr))}
  .overview .mapChip{width:38px}
 }
-@media(forced-colors:active){
- .mapNode circle,.mapStem,.mapArc{stroke:CanvasText}
- #results .mapChip[aria-expanded=true]{background:Highlight;color:HighlightText;border-color:Highlight}
-}
+@media(forced-colors:active){.mapNode circle,.mapStem,.mapArc{stroke:CanvasText}}

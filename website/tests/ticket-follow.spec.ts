@@ -386,11 +386,14 @@ test('renamed components and their previous search terms open the same guides',a
   ]){
     for(const term of [name,...aliases]){
       await query.fill(term)
+      await expect(page.locator('#finder')).toBeHidden()
       const match=page.locator(`#results [data-entry="${id}"]`)
       await expect(match).toHaveAccessibleName(name)
       await match.click()
       await expect(page.locator('#componentName')).toHaveText(name)
-      await expect(page.getByRole('link',{name:'Component guide',exact:true})).toHaveAttribute('href','/docs/components/'+id)
+      await expect(query).toBeVisible()
+      await expect(page.locator('#results')).toBeHidden()
+      await expect(page.getByRole('link',{name:'Read docs',exact:true})).toHaveAttribute('href','/docs/components/'+id)
       if(id==='elevenlabs-adapter')await expect(page.locator('#about code').first()).toContainText('/aiur-voice adapters')
     }
   }
@@ -408,6 +411,8 @@ test('pinning the build graph keeps its selection and shows only other names on 
   await expect(page.locator('#mapFlow linearGradient')).toHaveCount(2)
   await expect(page.locator('#mapFlow animateTransform, #mapSvg marker')).toHaveCount(0)
   await dot('group-discovery').click()
+  await expect(page.locator('#results')).toBeHidden()
+  await expect(page.locator('#mapLegend')).toBeVisible()
   await expect(page.locator('#about [data-direction=out] a')).toHaveText('Shared Contracts')
   await expect(page.locator('#about [data-direction=in] a')).toHaveText('Documentation Site')
   await dot('group-runner').hover()
@@ -430,6 +435,10 @@ test('pinning the build graph keeps its selection and shows only other names on 
   await page.locator('#about a[href="#component/shared-contracts"]').click()
   await expect(page.locator('#componentName')).toHaveText('Shared Contracts')
   await expect(page).toHaveURL(/#component\/shared-contracts$/)
+  await expect(page.locator('#results')).toBeHidden()
+  await page.keyboard.press('Escape')
+  await expect(page.locator('#results')).toBeVisible()
+  await expect(page.locator('#mapSvg [data-id="group-discovery"]')).toBeFocused()
 })
 
 test('flow travels toward each prerequisite and the map stays readable without motion', async ({page})=>{

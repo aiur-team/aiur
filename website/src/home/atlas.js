@@ -58,8 +58,7 @@ export function atlas({data,glyph,esc,open,find,clear,search,edges}){
   categories.map(g=>`<button type="button" class="family" data-family="${g.id}" data-legend="${g.id}" aria-pressed="false"><span class="familyGlyph">${glyph(g.art,16)}${glyph('x-mark',16)}</span>${esc(g.title)} <b>${count(g.id)}</b></button>`).join('');
 
  // The overview shows only icons. Searching or narrowing to a category reveals names.
- function fill(){
-  clear();pinned=shown=preview=null;
+ function fill(keepCard=false){
   const q=search.value.trim();
   list.classList.toggle('overview',!family&&!q&&!level);
   pool=(q?find(q):rows).filter(c=>(!family||c.category===family)&&(!level||c.level===level));
@@ -76,15 +75,22 @@ export function atlas({data,glyph,esc,open,find,clear,search,edges}){
    return mine.length?`<section class="mapGroup" data-family="${g.id}" aria-labelledby="group-${g.id}"><h3 id="group-${g.id}">${glyph(g.art,18)}${esc(g.title)}<span>${mine.length}</span></h3>
     <div>${mine.map(c=>`<button type="button" class="mapChip" data-entry="${c.id}" data-band="${c.level-1}" aria-controls="finder" aria-expanded="false" aria-label="${esc(c.name)}" aria-description="Determinism is ${levels[c.level-1][0]}">${glyph(c.icon,18)}<span>${esc(c.name)}</span></button>`).join('')}</div></section>`:'';
   }).join('')||`<div class="empty"><h3>No matching components</h3><p>Try a shorter search or a task like “review” or “token limits”.</p><button type="button" class="secondary" data-reset>Clear filters</button></div>`;
+  if(!keepCard){
+   clear();
+   pinned=shown=preview=null;
+  }
   mark();
  }
  const motion=matchMedia('(prefers-reduced-motion: reduce)');
  const paths=[...svg.querySelectorAll('#mapLinks path')];
  function flow(){
   const move=!motion.matches&&!document.body.classList.contains('quiet');
+  // A category shows its visible components' prerequisites, including other categories.
+  const origins=!shown&&family?new Set(pool.map(c=>c.id)):null;
   const gradients=[];
   for(const p of paths){
    const from=p.dataset.from===shown,to=p.dataset.to===shown;
+   p.classList.toggle('origin',origins?.has(p.dataset.from)??false);
    p.classList.toggle('out',from);
    p.classList.toggle('in',to);
    if(from||to){
@@ -133,7 +139,9 @@ export function atlas({data,glyph,esc,open,find,clear,search,edges}){
   const x=box.width*(.5+p.x/1000),y=box.height*(.5+p.y/1000);
   // Try each corner beside the dot. Keep the connected dots and the centre
   // of the map clear where the screen allows, even near a viewport edge.
-  const gap=12,start=gap-box.left,end=document.documentElement.clientWidth-box.left-w-gap;
+  const right=pinned&&list.hidden&&matchMedia('(min-width:801px)').matches
+   ?$('#finder').getBoundingClientRect().left:document.documentElement.clientWidth;
+  const gap=12,start=gap-box.left,end=right-box.left-w-gap;
   const above=Math.max($('#mast').getBoundingClientRect().bottom,$('#components').getBoundingClientRect().top)-box.top+6;
   const below=innerHeight-box.top-h-8;
   const points=[p,at.get(shown),...Object.values(links.get(shown)).flat().map(c=>at.get(c.id))].flatMap(({x,y,anchor})=>[[x,y],anchor]);
@@ -163,13 +171,13 @@ export function atlas({data,glyph,esc,open,find,clear,search,edges}){
   shown=id;
   mark();
  }
- function choose(id){
-  family=id||null;preview=pinned=shown=null;
+ function choose(id,keepCard=false){
+  family=id||null;
   const url=new URL(location.href);
   if(level)url.searchParams.set('level',level);else url.searchParams.delete('level');
   if(family)url.searchParams.set('category',family);else url.searchParams.delete('category');
   history.replaceState(history.state,'',url);
-  fill();
+  fill(keepCard);
  }
  // A finger or pointer selects the closest mark, so a small target stays easy to reach.
  function closest(e){
@@ -180,8 +188,15 @@ export function atlas({data,glyph,esc,open,find,clear,search,edges}){
   for(const {id} of rows){const p=at.get(id),d=Math.hypot(p.x-point.x,p.y-point.y);if(d<reach){reach=d;best=id}}
   return best;
  }
- svg.onpointerenter=svg.onpointermove=e=>{if(e.pointerType==='mouse')show(closest(e))};
- svg.onpointerleave=()=>show(null);
+ // A shrinking map can cross a stationary pointer. Keep the clicked mark's
+ // tooltip until the pointer actually moves to inspect something else.
+ let still=false;
+ function moved(e){
+  still=false;
+  if(!svg.contains(e.target))show(null);
+ }
+ svg.onpointerenter=svg.onpointermove=e=>{if(!still&&e.pointerType==='mouse')show(closest(e))};
+ svg.onpointerleave=()=>{if(!still)show(null)};
  svg.onclick=e=>{
   e.preventDefault();
   const id=e.detail===0?e.target.closest('.mapNode')?.dataset.id:closest(e),sector=e.target.closest('.mapSector');
@@ -193,9 +208,14 @@ export function atlas({data,glyph,esc,open,find,clear,search,edges}){
    const c=byId.get(id);
    if(level&&c.level!==level)level=0;
    if(search.value&&!find(search.value).includes(c))search.value='';
-   choose(c.category===family?family:null);
+   choose(c.category===family?family:null,true);
   }
   open(id,false,nodes.get(id));
+  if(e.pointerType==='mouse'&&pinned){
+   still=true;
+   document.addEventListener('pointermove',moved,{capture:true,once:true});
+  }
+  for(const move of stage.getAnimations())move.addEventListener('finish',position,{once:true});
  };
  document.addEventListener('click',e=>{
   if(pinned&&e.target instanceof Element&&!e.target.closest('#mapStage,#finder,#results,#mapLegend,#openSearch'))clear();
@@ -225,12 +245,12 @@ export function atlas({data,glyph,esc,open,find,clear,search,edges}){
  };
  list.onpointerover=e=>{if(e.pointerType==='mouse')show(e.target.closest('[data-entry]')?.dataset.entry||null)};
  list.onpointerleave=()=>show(null);
- search.oninput=fill;
+ search.oninput=()=>fill();
  list.addEventListener('focusin',e=>{if(e.target.matches('.mapChip:focus-visible'))show(e.target.dataset.entry)});
  list.addEventListener('focusout',()=>show(null));
  search.onkeydown=e=>{
   if(e.key==='Enter'&&search.value.trim()&&pool.length){e.preventDefault();open(pool[0].id)}
-  if(e.key==='ArrowDown'){e.preventDefault();list.querySelector('button')?.focus()}
+  if(e.key==='ArrowDown'){e.preventDefault();clear();list.querySelector('button')?.focus()}
  };
  fill();
  return (id,fromDot=false)=>{

@@ -62,6 +62,8 @@ test('each guided load builds the matching 3D product and rewinds to its own inp
   })
   for (const [i, { prompt, type, model, frames, parts, intake }] of tours.entries()) {
     expect(new Set(parts).size).toBe(parts.length)
+    expect(parts, prompt).not.toContain('phone-app')
+    expect(parts, prompt).not.toContain('watch-app')
     expect(intake.includes('speech-transcription'), prompt).toBe(type === 'Audio prompt')
     if (type !== 'Audio prompt') expect(intake).not.toContain('voice-conversation')
     const [id, theme] = products[i]

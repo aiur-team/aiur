@@ -5,7 +5,6 @@ export const prompts=['Text prompt','Audio prompt','Image prompt'];
 // travels with its message and reaches the research step as an artifact.
 const conversation={'speech-transcription':3,'voice-conversation':4,request:3};
 const recording={'speech-transcription':5,'message-delivery':3};
-const mobile={'phone-app':3,'group-chat':5,request:2};
 const discussion={'group-chat':2,request:5,'message-delivery':3};
 const approval={'attention-inbox':3,request:5};
 const history={conversations:3,request:4};
@@ -27,7 +26,7 @@ export const journeys=[
   steps:[
    {station:0,
     text:'“Arcade or simulation?” You choose arcade. One arcade dogfight becomes the goal. Multiplayer can wait.',
-    parts:discussion,audio:conversation,attachment:mobile},
+    parts:discussion,audio:conversation,attachment:discussion},
    {station:1,
     text:'A short research spike compares flight controls. The team picks a turn radius to try and finds the guides for flight, combat and sound.',
     parts:{'group-discovery':2,'research-spike':5,'group-skills':3}},
@@ -118,8 +117,8 @@ export const journeys=[
   model:3,name:'Wind Island',prompt:'Launch a wind farm website with maps and callback booking.',image:'Build a wind farm site with this map and callback booking.',
   steps:[
    {station:0,
-    text:'You approve morning and afternoon calls from your phone. Copy and artwork can proceed while sales confirms the time zone.',
-    parts:{request:4,'phone-app':3,'message-delivery':2},audio:conversation,attachment:approval},
+    text:'A callback question appears in the inbox. You approve morning and afternoon times while sales confirms the time zone.',
+    parts:{'attention-inbox':3,request:4,'message-delivery':2},audio:conversation,attachment:approval},
    {station:1,
     text:'An open sales ticket already has a callback form. Its preview shows which fields and delivery tests are ready.',
     parts:{'group-tracker':4,'ticket-details':3,'artifact-bridge':2}},
@@ -127,10 +126,10 @@ export const journeys=[
     text:'Keep one form owner. Split the page design and call-time picker into two tickets that share the existing inbox.',
     parts:{'group-intake':4,'work-claims':2,'group-build-order':4}},
    {station:3,
-    text:'One agent crops the turbine photo for phones. Another adds the time picker. A preview machine renders both changes together.',
+    text:'One agent crops the turbine photo for the banner. Another adds the time picker. A preview machine renders both changes together.',
     parts:{'workspace-manager':3,'group-runner':4,'host-actions':3}},
    {station:4,
-    text:'Tap twice on a phone. One test request must reach sales with the chosen time. Publish the approved page and check it again.',
+    text:'Click Book twice. Sales must receive one callback request with the chosen time. Publish the approved page and check it again.',
     parts:{'group-testing':4,'pr-evidence-check':2,'release-manager':4}},
    {station:5,
     text:'Compare launch time and token spend with the last campaign. Check how much rework went into adapting the shared form.',
@@ -138,25 +137,25 @@ export const journeys=[
   ]
  },
  {
-  model:4,name:'Rover kits',prompt:'Build a mobile rover kit store with optional solar power.',image:'Turn this rover kit mockup into a cart with optional solar power.',
+  model:4,name:'Rover kits',prompt:'Build a rover kit store with optional solar power.',image:'Turn this rover kit mockup into a cart with optional solar power.',
   steps:[
    {station:0,
     text:'A saved conversation says solar is optional. You choose to show the updated total beside the Add button.',
-    parts:history,audio:recording,attachment:mobile},
+    parts:history,audio:recording,attachment:discussion},
    {station:1,
     text:'Find the store’s pricing guide and try a sample quote. The existing cart already calculates the discount.',
     parts:{'group-discovery':3,'research-spike':5}},
    {station:2,
-    text:'The phone lab has one free slot. Reserve it for the combined checkout test while the cart and receipt agents work.',
+    text:'The browser test machine has one free slot. Reserve it for the combined checkout test while the cart and receipt agents work.',
     parts:{'group-build-order':4,'host-capacity':3,'group-scheduler':3}},
    {station:3,
-    text:'Agents connect both views to the same quote. A gateway sends the finished build to the phone lab for a checkout replay.',
+    text:'Agents connect both views to the same quote. A gateway sends the finished build to the reserved machine for a checkout replay.',
     parts:{'group-runner':4,'group-gateway':3,'host-actions':3}},
    {station:4,
     text:'Add, remove and add the panel again. Refresh the page. The cart and receipt must agree on one panel and one discount.',
     parts:{'group-testing':5,'pr-evidence-check':3,'merge-queue':2}},
    {station:5,
-    text:'Compare phone and emulator runs. Which failures only show up on the device, and how long did the team wait for it?',
+    text:'Compare cart tests with a full checkout in the browser. Which failures did only the browser catch, and how long was the wait?',
     parts:{'group-experiments':4,'group-delivery':5}}
   ]
  },
@@ -207,19 +206,19 @@ export const journeys=[
   ]
  },
  {
-  model:7,name:'Pocket synth',prompt:'Make a phone synth that plays offline and saves WAV files.',image:'Build this pocket synth for offline play and WAV export.',
+  model:7,name:'Pocket synth',prompt:'Make a browser synth that plays offline and saves WAV files.',image:'Build this pocket synth for offline play and WAV export.',
   steps:[
    {station:0,
-    text:'A musician asks for three notes on a train. You confirm the test. Open the app once, switch to airplane mode and play.',
-    parts:{'phone-app':3,request:5},audio:conversation,attachment:mobile},
+    text:'A musician wants to record a tune on a train. You agree on a test. Open the synth once, disconnect and play three notes.',
+    parts:{'group-chat':3,request:5},audio:conversation,attachment:discussion},
    {station:1,
-    text:'Check the phone browser’s audio tools. A tiny prototype tests whether a tap can start sound without a network.',
+    text:'Check the browser’s audio tools. A tiny prototype tests whether pressing a key can start sound without a network.',
     parts:{'group-discovery':3,'research-spike':5}},
    {station:2,
     text:'Give the keyboard and recorder one sample tune. They can work in parallel until it is time to compare the files.',
     parts:{'group-build-order':4,'group-workflow':3}},
    {station:3,
-    text:'One agent maps taps to notes. Another writes the WAV file. Both use the browser’s audio engine for playback.',
+    text:'One agent maps keys to notes. Another writes the WAV file. Both use the browser’s audio engine for playback.',
     parts:{'capability-routing':3,'group-runner':5,'workspace-manager':2}},
    {station:4,
     text:'The first export clips the last note. After the fix, close the synth and play the saved file offline in another player.',

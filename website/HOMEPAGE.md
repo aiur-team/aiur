@@ -14,13 +14,17 @@ Aiur stands for **AI Unit Runtime**. The [homepage](index.html) at `/` shows one
 
 ## Browse and select
 
-[The map and list](src/home/atlas.js) use the same directory. The six sectors correspond to Plan, Orchestrate, Ship, Measure, Message and Integrate. Distance from the centre shows [five levels of determinism](src/home/balance.js), from agent judgment to code. Lines show [build prerequisites](src/home/needs.js). The overview uses named icon buttons. Search or filter to reveal the labels.
+[The map and list](src/home/atlas.js) use the same directory. The six sectors correspond to Plan, Orchestrate, Ship, Measure, Message and Integrate. Distance from the centre shows [five levels of determinism](src/home/balance.js), from agent judgment to code. The five neutral labels gain contrast toward Code. Only categories use distinct hues. Lines show [build prerequisites](src/home/needs.js). Filtering a category keeps its outgoing lines faint until you inspect one component. The overview uses named icon buttons. Search or filter to reveal the labels.
 
 - Press `/` to search by name, skill, issue number or V1 ticket ID. Enter opens the first match. Down moves focus to the results. On the map, arrow keys move between matching components.
 - Choose a category or a ring label. The active category shows an X. Selecting it again clears that category without moving the controls. The All button clears the category and level. An empty search offers a reset that also clears the query.
-- The link under the list opens the V1 guide. Choose **Review in build order** there to start with Agent Runner.
-- Select a component to open [its card](src/home/directory.js). The [moving background](src/home/backdrop.js) ends above the card. The two panes show a summary with proposed interfaces and a short [illustration](src/home/examples.js). Match the picture to the summary. The [Agent Runner diagram](src/home/run-diagram.js) sends a prompt into the selected workspace and separates events, the answer and the exit record. Motion is optional. Keep skill invocations and CLI examples distinct. Only show interfaces and commands declared in the reviewed plan. The [glass style](src/home/families.css) is shared with Docs.
-- Selecting a point pins it without scrolling the graph. The selected list icon uses a solid category fill. Connected components retain a light tint. Hover another point to see its name. Click any point, including a dimmed one, to replace the selection. Preserve compatible filters. Lines run from a component toward its build dependencies. Hover tables and the card use [the same edges](src/home/dependencies.js). Escape, the card’s X or a blank click dismisses the selection.
+- The link under the list opens the V1 guide. Choose **Review in build order** there to start with Agent Runner. Opening a card hides this general link.
+- Choose an icon or a map point to replace the results with [the component card](src/home/directory.js). On desktop the map shrinks to roughly a third of the row. The card occupies the other two thirds below the search field and filters. On a phone the controls come first, followed by the map and card. The selected icon has a white glyph on its category color. A one-pixel rim fades along the sides of the glass card.
+- Pinning a point keeps the page at its current scroll position. Hover a different point to see its name, or click it to switch components. A dimmed point still works. Switching clears only filters that exclude the new selection. Lines run toward build prerequisites. The hover tables and card use [the same edges](src/home/dependencies.js).
+- Close with the card’s X or Escape to return to the same query, filters and icons. Focus returns to the control that opened the card. Clicking the blank center of the map or outside the directory also dismisses the selection. Editing the query or changing a filter brings back matching results. Animate opening and closing smoothly and respect reduced motion. Keep [background icons](src/home/backdrop.js) softly blurred behind the [glass card](src/home/families.css).
+- Show proposed Skill, CLI and Library entry points as separate labels above the commands or exported function names. Under Interfaces, pills identify other ways to reach the component, such as Dashboard or Embed. Omit absent fields.
+- Pair the summary and proposed interfaces with a short [illustration](src/home/examples.js). The [Agent Runner diagram](src/home/run-diagram.js) sends a prompt into the selected workspace and separates events, the answer and the exit record. Keep skill invocations and CLI examples distinct. Only show interfaces and commands declared in the reviewed plan.
+- Each card has one **Read docs** link at the bottom right under the diagram. It opens the selected component’s guide. Expand **Verification and tickets** there for the verification plan and ticket examples. Links inside **Follow a ticket** still lead directly to the relevant component guides.
 - The workflow prompt in **Ask your agent** stays independent of the selected component.
 
 | Bookmark | Destination |
@@ -47,7 +51,7 @@ Follow [the website checks](DOCUMENTATION.md#check-a-change) and build both the 
 ```sh
 node scripts/check-homepage.mjs
 node scripts/check-factory.mjs
-npx playwright test --project=brand tests/homepage.spec.ts tests/catalog-card.spec.ts tests/ticket-follow.spec.ts tests/ticket-products.spec.ts
+npx playwright test --project=brand tests/homepage.spec.ts tests/catalog-card.spec.ts tests/catalog-selection.spec.ts tests/ticket-follow.spec.ts tests/ticket-products.spec.ts
 ```
 
 Check the complete circle at desktop widths, category changes on both desktop and phone, keyboard focus after closing the article, Back, light and dark themes, and reduced motion. The browser tests load the gateway preview from local files. Only the SVG needs a public URL.

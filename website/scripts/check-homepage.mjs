@@ -61,11 +61,19 @@ for (const key of ['model', 'name', 'prompt', 'image']) {
 }
 assert.equal(prompts.length, inputIcons.length)
 for (const icon of inputIcons) glyph(icon)
+// Both clients stay discoverable while the factory examples use earlier components.
+const deferredClients = ['phone-app', 'watch-app']
+for (const id of deferredClients) {
+  assert(ids.has(id), id + ' missing from the directory')
+  assert(!buildings.flat().includes(id), id + ' in the background factory')
+}
 for (const example of journeys) for (const input of inputIcons.keys()) {
   const story = forInput(example, input)
   assert.deepEqual(story.steps.map(s=>s.station), line.map((_,i)=>i))
   assert(story.name && story.prompt.trim() && story.image.trim())
   const used = story.steps.flatMap(s => Object.keys(s.parts))
+  assert(!used.some(id => deferredClients.includes(id)), story.name + ' uses a deferred client for ' + prompts[input])
+  assert.doesNotMatch([story.prompt, story.image, ...story.steps.map(s => s.text)].join('\n'), /\b(?:phone|watch)[ -]apps?\b/i)
   assert.equal(used.includes('speech-transcription'), input === 1, story.name + ' mismatched transcription')
   if (input !== 1) assert(!used.some(id => /^(voice-|speech-|elevenlabs-)/.test(id)))
   if (input === 2) assert(used.includes('artifact-bridge'))
@@ -149,7 +157,8 @@ function proposedAccess(ticket) {
     if (kind === 'skill') names.add('Skill')
     for (const name of channels[capability] ?? []) names.add(name)
   }
-  return { interfaces: [...names], cli }
+  const library = rows.filter(row => row.kind === 'export').map(row => row.entry)
+  return { interfaces: [...names], cli, ...(library.length ? { library } : {}) }
 }
 
 for (const component of data.components) {
@@ -178,6 +187,7 @@ for (const component of data.components) {
   assert.equal(invocation(component), skill, ticket.id + ' homepage skill')
   if (ticket.title !== fields.name) assert(component.also.includes(ticket.title), ticket.id + ' previous name')
   if (skill !== ticket.skill) assert(component.also.includes(ticket.skill), ticket.id + ' previous skill')
+  assert.deepEqual(component.library, fields.library, ticket.id + ' library exports')
   const refresh = component.id + ' is stale. Run node scripts/check-homepage.mjs --write'
   for (const [key, value] of Object.entries(fields)) assert.deepEqual(component[key], value, key + ' for ' + refresh)
   assert.equal(component.category, ticket.epic, ticket.id + ' homepage category')

@@ -8,14 +8,16 @@ The [homepage](HOMEPAGE.md) illustrates V1 proposals. Opening **Follow a ticket*
 | Live transit | A tram under an arrival clock | A stale feed cannot claim a live arrival or send duplicate alerts. |
 | Perps DEX chain | Linked blocks with a confirmation mark | A simulated price outage blocks stale orders without changing paper balances. |
 | Block tower | A stack of falling blocks | One drop increments the combo once, even if it clears two rows. |
-| Wind Island | A wind turbine | The new landing page reuses the existing form and a double tap requests one callback. |
+| Wind Island | A wind turbine | The new landing page reuses the existing form and a double click requests one callback. |
 | Rover kits | A solar rover | The cart and receipt agree on the optional panel and discount after a refresh. |
 | Lunar observatory | A telescope | Both sides of midnight survive an export in different browser time zones. |
 | Reef dives | A submarine | A held seat leaves inventory and the old API never implies a precise count. |
-| Pocket synth | A keyboard | The final note survives an offline recording and export. |
+| Pocket synth | A keyboard | The final note survives an offline recording and WAV export in the browser. |
 | Lighthouse alerts | A lighthouse | A restart during an outage does not page the operator again. A new outage still does. |
 
 A text message can open a discussion or resume earlier context. Only audio prompts need speech tools. An image travels with the message and becomes an input to research through Artifact Bridge. Each component name appears once per story, under its own category. These are selected examples of the work. A real implementation can revisit a component.
+
+Phone App and Watch App remain in the component directory for later review. The guided journeys and background factory use other components. A reviewer can find the callback question in Attention Inbox and answer the Request. The rover store runs its checkout test in a browser.
 
 The [homepage check](scripts/check-homepage.mjs) validates all 30 story and input combinations. The [browser checks](tests/ticket-products.spec.ts) verify the original input, the four model stages and reverse movement. A label’s width illustrates its place in the sequence. It is not a performance estimate.
 
