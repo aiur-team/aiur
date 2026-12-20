@@ -143,12 +143,14 @@ function platform(l){
   traces(l,c)+
   [102,1366].map(x=>bolt(x,y+22)+bolt(x,y+h-22)).join('')+'</g>';
 }
-export function floorArt(){
+export function baseArt(){
  const deck=foundation();
- const belts=diverters.map(serviceBelt).join('');
  return place(0,0,0,plane(fill(deck,'#061022','#0b1827',5),-9)+plane(fill(deck,'#0c1a2e','#36506c',3))+
-  plane(platform(0)+platform(1))+plane(railBed())+
-  plane(belts,-3))+diverters.map(splitter).join('');
+  plane(platform(0)+platform(1))+plane(railBed()));
+}
+export function floorArt(){
+ const belts=diverters.map(serviceBelt).join('');
+ return place(0,0,0,plane(belts,-3))+diverters.map(splitter).join('');
 }
 
 function door(side,c){

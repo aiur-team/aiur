@@ -1,7 +1,5 @@
 @import url('./families.css');
 @import url('./component-diagram.css');
-#factory{filter:drop-shadow(0 19px 36px #07132545)}
-#factory>svg{overflow:visible}
 #factory [data-crystal]{filter:drop-shadow(0 0 12px #009aff80)}
 #mast nav a{white-space:nowrap}
 #finder{

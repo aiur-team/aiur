@@ -9,7 +9,7 @@ Aiur stands for **AI Unit Runtime**. The [homepage](index.html) at `/` shows one
 - The [six buildings](src/home/stations.js) on each gateway share their order with the guide. Request, Skill Manager, Request Intake, Agent Runner, Component Tests and Analytics supply the category icons for Message, Integrate, Plan, Orchestrate, Ship and Measure. The captions describe the work at each stop. Real tasks can skip unnecessary stops.
 - **Follow a ticket** takes the next inbound load. Each new click selects one of [ten examples](src/home/journeys.js). Replay keeps that example. Keep the original input icon through Ingest. The [model](src/home/app-art.js) grows during the next four stops. Measure observes the finished product. The crane uses the height of the actual model. The [storyboard notes](STORYBOARDS.md) explain how the illustrations differ from execution.
 - [The stage meters](src/home/ticket-progress.js) count work, including time spent on each component. Travel to Ingest earns no progress. Each stage contributes one sixth. The overall counter stops at 99% until the crane sets the product on the train. Show Delivered and 100% together at that moment. Between buildings the belt keeps moving. Inside a building the [tour](src/home/follow.js) slows down to let readers follow the names. Pause, seek with the arrows or close with Escape. Reduced motion starts at the first stop.
-- [Factory playback](src/home/factory.js) uses one clock. Pause it when the scene is offscreen, the tab is hidden or the visitor requests less motion. Keep the still view understandable, the two embedded [gateway drawings](public/images/gateway.svg) independently addressable and the text description on the parent image. [The local gateway preview](review/gateway/index.html) exercises the same asset with Offline, Online and Loop controls.
+- [Factory playback](src/home/factory.js) uses one clock and one camera for two SVG layers. The platform and its shadow sit behind the moving parts. Keep the shadow off the moving layer so a pinch zoom does not blur the whole scene on every frame. Pause it when the scene is offscreen, the tab is hidden or the visitor requests less motion. Keep the still view understandable, the two embedded [gateway drawings](public/images/gateway.svg) independently addressable and the text description on the parent image. [The local gateway preview](review/gateway/index.html) exercises the same asset with Offline, Online and Loop controls.
 - [Projects](src/home/projects.js) define the products, routes and input symbols. [Movement](src/home/yard-motion.js) drives the train, stations, switches and loads. Check physical handoffs with [the factory checks](scripts/check-factory.mjs). Keep component badges consistent with the directory icons. Heroicons and Lobe Icons notices ship in `public/`. Brand sources are in [model marks](src/home/model-marks.js).
 
 ## Browse and select
@@ -59,3 +59,15 @@ npx playwright test --project=brand tests/homepage.spec.ts tests/catalog-card.sp
 ```
 
 Check the complete circle at desktop widths, category changes on both desktop and phone, keyboard focus after closing the article, Back, light and dark themes, and reduced motion. The browser tests load the gateway preview from local files. Only the SVG needs a public URL.
+
+### Measure mobile zoom
+
+Save a previous build of `website/dist` outside the repository, then rebuild the homepage. From `website/` run the [local comparison](scripts/measure-factory.mjs) on an otherwise idle machine with the Playwright Chromium browser installed.
+
+```sh
+REPEATS=2 ZOOMS=1,2,3,4 node scripts/measure-factory.mjs /path/to/previous/dist
+```
+
+Each pass opens a fresh mobile page at 466 × 678 CSS pixels and 3× pixel density. The script waits for the belt to move, pinches around the factory, checks the actual zoom and counts changes in belt position for five seconds. Compare updates per second and the 95th percentile gap between updates for the overview and Follow a ticket separately. The second pass reverses build order.
+
+The numbers describe scene updates in headless Chromium. Check sharpness, motion and frame delivery on a phone before claiming a device frame rate. Keep timing out of the CI gate. The [playback test](tests/ticket-follow.spec.ts) advances a controlled clock to detect skipped updates and misaligned layers.

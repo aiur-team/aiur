@@ -6,7 +6,7 @@ import {ticketProgress} from './ticket-progress.js';
 const $=s=>document.querySelector(s);
 
 // Track the floor position of the load without copying every crane lift.
-function camera(host,marker){
+function camera(host,marker,setView){
  const svg=host.firstElementChild;
  const wide=svg.getAttribute('viewBox').split(' ').map(Number);
  let width,height;
@@ -20,7 +20,7 @@ function camera(host,marker){
   const cx=Math.min(1450-w*.27,Math.max(25+w*.29,x));
   const cy=y+z-4;
   const box=[cx-w/2,cy-h/2,w,h].map((v,i)=>lerp(wide[i],v,zoom));
-  svg.setAttribute('viewBox',box.map(n=>n.toFixed(2)).join(' '));
+  setView(box.map(n=>n.toFixed(2)).join(' '));
   const scale=Math.min(width/box[2],height/box[3]);
   const left=width/2+(x-box[0]-box[2]/2)*scale;
   const top=height/2+(y-box[1]-box[3]/2-(stopped?94:point.stage?80:53))*scale;
@@ -63,7 +63,7 @@ export function follow({yard,byId,glyph,esc,reduced}){
  const exit=$('#exitTour'),rail=$('#routeStops'),play=$('#playStory');
  const previous=$('#previousStep'),next=$('#nextStep'),label=host.getAttribute('aria-label');
  const stations=buildings.flat().map(id=>byId.get(id));
- const focus=camera(host,marker);
+ const focus=camera(host,marker,yard.setView);
  let story,stops,progress,index,active,time,zoom,origin,initial,finish;
  // The train supplies the original input. Each new Follow picks a different
  // assignment, even if the visitor reopens it before the next train arrives.
