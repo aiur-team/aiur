@@ -81,7 +81,7 @@ volunteer:
   result: inbox
 ```
 
-Default disabled. The example adds a **proposed** nomination label to Aiur's [existing model labels](../../website/docs-app/concepts/ticket-lifecycle.md#model-labels). Use immutable numeric identities on GitHub. A public suggestion can be curated into an issue created by an authorized account. A dedicated intake app requires separate validation. Existing V0 contributor intake alone cannot authorize it.
+Default disabled. The example adds a **proposed** nomination label to Aiur's [existing model labels](https://github.com/aiur-team/aiur/blob/main/website/docs-app/concepts/ticket-lifecycle.md#model-labels). Use immutable numeric identities on GitHub. A public suggestion can be curated into an issue created by an authorized account. A dedicated intake app requires separate validation. Existing V0 contributor intake alone cannot authorize it.
 
 All identity lists default empty. Verify current issuer authority, label provenance, protected base, owner-approved spec, paths, task kind, model, validator and expiry before publishing a digest. Bound result size and concurrent assignments before opening the feed. Changes to bound fields invalidate the offer. Standard holds, blocks and review rules continue to apply.
 

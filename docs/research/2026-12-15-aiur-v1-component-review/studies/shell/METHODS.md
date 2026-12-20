@@ -1,6 +1,6 @@
 # Counting shell in factory repositories
 
-The [recorded measurements](counts.json) use 11 immutable [Git revisions](pins.json). Aiur, gstack, Symphony and Gas Town match the [feature table](../../../../../website/src/home/factories.js). Gas City and Beads use the [architecture review](../../DECISIONS.md). The broader comparisons follow the [factory study](../../BENCHMARK.md) and [skill review](../skill-ecosystem.md). These snapshots are a purposeful sample, with no adoption or performance ranking.
+The [recorded measurements](counts.json) use 11 immutable [Git revisions](pins.json). Aiur, gstack, Symphony and Gas Town match the [feature table](https://github.com/aiur-team/aiur/blob/main/website/src/home/factories.js). Gas City and Beads use the [architecture review](../../DECISIONS.md). The broader comparisons follow the [factory study](../../BENCHMARK.md) and [skill review](../skill-ecosystem.md). These snapshots are a purposeful sample, with no adoption or performance ranking.
 
 ## Reproduce
 

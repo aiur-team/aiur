@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {readFileSync, writeFileSync} from 'node:fs'
 import {join} from 'node:path'
 import {plan, read} from '../tools/graph.mts'
-import {skillAliases} from '../../../../../website/src/home/trials.js'
+import {skillAliases} from '../../library/src/home/trials.js'
 
 import {skillTree, anchor, study, type Leaf} from './skill-tree.mts'
 

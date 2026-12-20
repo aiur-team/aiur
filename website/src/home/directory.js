@@ -144,11 +144,11 @@ export function directory({data,esc,menu,copy,glyph,trial}){
   $('#componentSpec').href=c.spec;
   const {rule,workflows,handoffs}=c.verification;
   const exampleLabel=handoffs?'Handoff examples':workflows?'Workflow examples':'Ticket examples';
-  const [subtitle,...steps]=examples[id];
+  const [,...steps]=examples[id];
   about.dataset.family=c.category;
   const flow=steps.map(([icon,label])=>`<li><span>${glyph(icon,32)}</span><strong>${esc(label)}</strong></li>`).join('');
   about.innerHTML=`<div class="unitTitle">${glyph(c.icon,38)}<h2 id="componentName">${esc(c.name)}</h2></div>
-   <p>${esc(subtitle)}</p>
+   <p>${esc(c.summary)}</p>
    <ol class="flow" aria-label="Example">${flow}</ol>
    <div class="proposedCheck">
     <p><strong>Proposed check</strong> · ${esc(rule)}</p>

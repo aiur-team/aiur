@@ -6,7 +6,10 @@ import {gaps} from './learning/coverage.mts'
 import {features,feedback,hasFeedback,hostExamples,retentionChecks} from './acceptance.mts'
 import {join} from 'node:path'
 import {readFileSync, writeFileSync} from 'node:fs'
-import {groups,histories,cases,rows,byTicket,affected,historical,changed,peers,count,repo,evidence,dir} from './model.mts'
+import {groups,histories,cases,rows,byTicket,affected,historical,changed,peers,count,repo,evidence,dir,checkHistoricalSources} from './model.mts'
+
+// The publication checkout also has the original V0 evidence files.
+if(!process.argv.includes('--plan'))checkHistoricalSources()
 
 const save=(path:string,lines:string[])=>{
   const text=lines.join('\n').trim()+'\n'
@@ -109,6 +112,7 @@ save('README.md',[
   'Six parallel reviews each covered thirteen components. The historical pass covered the eleven retrospective themes, follow-up investigations, committed integration studies and selected primary issues. The OGM cases point to the [pinned follow-up](OGM.md). Earlier spans point to the [audited revision]('+repo+'/tree/'+evidence+'/docs/research) or an explicit issue or PR. An indirect link names a contract under test. It grants no permission to implement the peer, add a dependency or expand a write set.','',
   'On 16 December 2026 a guarded description update linked the affected issues to their exact review sections. The [supplement receipt](publication.json) records the normalized SHA-256 over all 285 entries after a complete GitHub readback. Titles, six labels per issue, open state, zero assignments and 383 native dependencies matched the original snapshot. No work was activated.','',
   'Keep the original [filing receipt](../tracker.json) intact. The review and history JSON files own this dated assessment. Later operator changes in GitHub take precedence. Do not replay a checklist over newer work.','',
+  'Use the [current V1 handoff](issue-links.json) for the active spec links. The [branch guide](../../../../../V1.md) distinguishes the clean planning checkout from the publication checkout. Use `node check.mts --plan` for the standalone checks. The full audit on `main` also opens the archived evidence behind the citations.','',
   'From this directory on Node 24 run `node check.mts`, `node surfaces.mts` and `node uses.mts`. Add `--write` to those commands to regenerate the Markdown from its source. Run `node meter.mts` and `node replay.mts` for the synthetic cost controls and isolated Git experiment. The latter needs Git and child processes. `node ../tools/receipt.mts --live` reads the authorized GitHub tracker to detect drift.','',
   'Still unresolved are the cost and permissions of real conditional storage, provider lookup after an ambiguous acceptance, the atomic boundary of external effects, full egress coverage, and acceptable observation age under measured load. Fail the affected guarantee closed until independently verified.'
 ])

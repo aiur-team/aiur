@@ -9,7 +9,8 @@ import { modelColors, modelMark } from '../src/home/model-marks.js'
 import { levels } from '../src/home/balance.js'
 import { groups } from '../src/home/compare.js'
 import { factories, source } from '../src/home/factories.js'
-import { tryPrompt } from '../src/home/trials.js'
+import { invocation, tryPrompt } from '../src/home/trials.js'
+import { presentation } from '../../docs/research/2026-12-15-aiur-v1-component-review/implementation/tools/presentation.mjs'
 
 const read = file => readFileSync(new URL('../' + file, import.meta.url), 'utf8')
 const html = read('index.html')
@@ -18,7 +19,7 @@ const data = JSON.parse(raw)
 const ids = new Set(data.components.map(c => c.id))
 const categories = new Set(data.categories.map(category => category.id))
 
-// The marketing snapshot is independently deployable. Only this check reads the research.
+// Validate the public projection against the same source used by the component pages.
 const research = new URL('../../docs/research/2026-12-15-aiur-v1-component-review/', import.meta.url)
 const json = path => JSON.parse(readFileSync(new URL(path, research), 'utf8'))
 const sources = 'implementation/sources/'
@@ -26,6 +27,8 @@ const ratings = readdirSync(new URL(sources, research)).filter(f => f.endsWith('
   .flatMap(f => json(sources + f))
 const byId = new Map(ratings.map(r => [r.id, r.level]))
 const inventory = json('inventory.json')
+const proposals = json('plan.json').tickets
+const settings = json('library/src/catalog.json').audit
 const reviewed = new Map(inventory.map(c => [c.component, byId.get(c.id)]))
 assert.equal(ratings.length, 78)
 assert.equal(byId.size, ratings.length)
@@ -38,7 +41,7 @@ assert.equal(categories.size, data.categories.length)
 assert.doesNotMatch(raw + html, /chatgpt\.site|\.\.\/|\/Users\/|\/workspace\/|Open Game Maker|\bOGM\b/i)
 
 // Publish only the short verification rule and links to the deeper ticket examples.
-// Keep the marketing build independent of the research tree and of the docs build.
+// Render the directory without fetching a repository or a separate docs build.
 const slugs = new Map(inventory.map(c => [c.id, c.component]))
 const tickets = json('implementation/graph.json').tickets
 const owners = new Map(tickets.map(t => [t.id, slugs.get(t.component)]))
@@ -65,10 +68,15 @@ for (const [key, source] of [['workflows', 'workflow-choices'], ['handoffs', 'ha
   }
 }
 for (const component of data.components) {
+  const ticket = proposals.find(t => t.component === component.id)
+  const review = ratings.find(r => r.id === ticket.id)
+  const fields = presentation(ticket, review, settings.find(row => row.component === component.id).settings)
   const spec = '/docs/components/' + component.id
   const verification = plans.get(component.id)
-  if (process.argv.includes('--write')) Object.assign(component, { spec, verification })
+  assert.equal(invocation(component), ticket.skill, ticket.id + ' homepage skill')
+  if (process.argv.includes('--write')) Object.assign(component, fields, { spec, verification })
   const refresh = component.id + ' is stale. Run node scripts/check-homepage.mjs --write'
+  for (const [key, value] of Object.entries(fields)) assert.deepEqual(component[key], value, key + ' for ' + refresh)
   assert.equal(component.spec, spec, refresh)
   assert.deepEqual(component.verification, verification, refresh)
 }

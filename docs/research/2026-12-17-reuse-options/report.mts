@@ -3,13 +3,15 @@ import { readFileSync, mkdirSync, writeFileSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
 import { resolve } from 'node:path'
 import assert from 'node:assert/strict'
-import { assemble, research } from '../../../website/docs-app/scripts/audit.ts'
 import { loadOptions, describeLanguage, roles, groups, change, range, location, check, type Option } from './reuse.mts'
 
 const rows = loadOptions('.')
-const { directory } = assemble('.')
+const research = 'docs/research/2026-12-15-aiur-v1-component-review'
+const inventory: {id:string, name:string}[] = JSON.parse(readFileSync(research + '/inventory.json', 'utf8'))
 const guide = (i: number) => groups[Math.floor(i / 13)]
-const owners = new Map(directory.rows.map(r => [r.id, r]))
+const owners = new Map(inventory.map(r => [r.id, r]))
+assert.equal(inventory.length, rows.length)
+for (const r of inventory) assert(r.name?.trim(), r.id)
 assert.deepEqual([...owners.keys()].sort(), rows.map(r => r.id))
 const pins = JSON.parse(readFileSync(research + '/studies/shell/pins.json', 'utf8'))
 const emit = (path: string, lines: string[]) => {

@@ -39,7 +39,7 @@ export function ticketExamples(component:string, escape:(s:string)=>string) {
       ...(capacityChecks[t.id] ? ['<p><strong>Capacity check</strong> · '+escape(capacityChecks[t.id])+'</p>'] : []),
       ...(workflow ? ['<p><strong>Workflow example</strong> · '+escape(workflow.check)+'</p>'] : []),
       ...(handoff ? ['<p><strong>Parallel work</strong> · '+escape(handoff.check)+'</p>'] : []),
-      '<p><a href="'+repo+'/blob/main/'+research+'/implementation/components/'+component+'.md#'+
+      '<p><a href="'+repo+'/blob/v1/'+research+'/implementation/components/'+component+'.md#'+
         t.id.toLowerCase()+'">Current spec</a> · <a href="'+repo+'/issues/'+t.tracker+'">Issue #'+t.tracker+
         '</a> · <code>node docs/v1.mts '+t.tracker+'</code></p></details>'
     ].join('\n')

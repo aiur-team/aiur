@@ -19,6 +19,7 @@ assert.deepEqual(files('reviews'),groups)
 export const histories=files('history')
 export const cases=histories.flatMap(file=>read('integration/history/'+file+'.json').map(c=>({...c,file})))
 assert.equal(set(cases.map(c=>c.key)).size,cases.length)
+const spans:{source:string,path:string,start:number,end:number}[]=[]
 for(const c of cases){
   assert.match(c.key,/^[A-Z]+-[0-9]{2}$/)
   const ids=[c.direct,...c.indirect]
@@ -30,11 +31,20 @@ for(const c of cases){
   }else{
     const m=c.source.match(/^([\w./-]+\.(?:md|json))#L(\d+)(?:-L(\d+))?$/)
     assert(m && !m[1].includes('..') && !m[1].startsWith('/'),c.key)
-    const lines=readFileSync(join(root,'../..',m[1]),'utf8').trimEnd().split('\n')
     const start=+m[2],end=+(m[3]??m[2])
-    assert(start>0 && start<=end && end<=lines.length && lines.slice(start-1,end).join('').trim(),c.source)
+    assert(start>0 && start<=end && Number.isSafeInteger(end),c.source)
+    spans.push({source:c.source,path:m[1],start,end})
   }
 }
+
+// Only the full research audit needs the archived files behind these citations.
+export function checkHistoricalSources(){
+  for(const {source,path,start,end} of spans){
+    const lines=readFileSync(join(root,'../..',path),'utf8').trimEnd().split('\n')
+    assert(end<=lines.length && lines.slice(start-1,end).join('').trim(),source)
+  }
+}
+
 export const rows=groups.flatMap(group=>read('integration/reviews/'+group+'.json').map(r=>{
   const ticket=tickets.get(r.id)
   assert(ticket && owners.has(r.peer) && r.peer!==ticket.component,r.id)

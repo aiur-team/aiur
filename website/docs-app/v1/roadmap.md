@@ -2,20 +2,23 @@
 
 ## Start the pilot
 
-Share the [one-page agent handoff](https://github.com/aiur-team/aiur/blob/main/V1.md) with the issue number and the person who needs the result. It includes a prompt, the full plan and the sequence from request to verification.
+Share the [one-page agent handoff](https://github.com/aiur-team/aiur/blob/v1/V1.md) with the issue number and the person who needs the result. It includes a prompt, the full plan and the sequence from request to verification.
 
-From the reviewed checkout with Node 24, read the order and open a brief.
+Use Node 24 and the independent `v1` branch. The checks run without installing V0, starting services or contacting a provider. Use the [V0 archive](https://github.com/aiur-team/aiur/tree/archive/v0-be8676b3) to look up a specific earlier behavior.
 
 ```sh
+git clone --branch v1 --single-branch --depth 1 https://github.com/aiur-team/aiur.git aiur-v1
+cd aiur-v1
 node docs/v1.mts pilot
 node docs/v1.mts BO-01
 node docs/v1.mts 9061
 node docs/v1.mts handoffs
+node --test checks/*.test.mjs
 ```
 
 Start with [one reservation](/components/group-runner#ticket-examples). Keep the direct comparison inside Agent Runner. Review [both implementation options](/components/group-runner#reuse-options) before selecting one. Then take [Request](/components/request) and [Message Delivery](/components/message-delivery) in turn.
 
-[Read the pilot and creator review test](https://github.com/aiur-team/aiur/blob/ed717819c0f190ad1869022f3a149b414c262eb3/docs/research/2026-12-15-aiur-v1-component-review/implementation/launch/PILOT.md#first-product-test).
+[Read the pilot and creator review test](https://github.com/aiur-team/aiur/blob/v1/docs/research/2026-12-15-aiur-v1-component-review/implementation/launch/PILOT.md#first-product-test).
 
 Choose [one provider route](/v1/providers) per caller. The [Claude App Server](/v1/aiur-claude) is an existing standalone companion. Its proposed move into the monorepo and the [Neon follow-up](https://github.com/aiur-team/aiur/issues/9354) are outside the original 285 tickets. Neither blocks the first reservation.
 

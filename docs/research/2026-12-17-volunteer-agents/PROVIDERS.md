@@ -1,6 +1,6 @@
 # Which providers can support a donor listener?
 
-**17 December 2026 · Feasibility review.** I checked the linked public specifications, help articles and terms against [Aiur's existing headroom checks](../../../src/lib/aiur/accounts/usage_floor.ex#L12-L30). No account was connected and no inference was purchased. These are design recommendations. Availability varies by plan, region, organization and client release.
+**17 December 2026 · Feasibility review.** I checked the linked public specifications, help articles and terms against [Aiur's existing headroom checks](https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/src/lib/aiur/accounts/usage_floor.ex#L12-L30). No account was connected and no inference was purchased. These are design recommendations. Availability varies by plan, region, organization and client release.
 
 **Give the project a contribution. Keep the account with the donor.** The listener chooses from authorized work. The project receives a patch or other result. It cannot direct arbitrary prompts at the account, acquire an entitlement, borrow a login or choose a billing route. Scheduling and quota features alone do not authorize this use.
 
@@ -47,7 +47,7 @@ An active turn can finish beyond a limit. [Eligible subsequent requests can auto
 
 ### What Astra means
 
-[Aiur already recognizes](../../../website/docs-app/concepts/ticket-lifecycle.md#model-labels) `model:astra` and `model:codex-astra`. The former is a family name. The latter selects a backend as well. [Current Codex examples](https://developers.openai.com/codex/models) include `gpt-6.3-astra`. The [older Aiur test catalogue](../../../src/test/aiur/coding_agent/model_label_test.exs#L18-L62) is fixture data.
+[Aiur already recognizes](https://github.com/aiur-team/aiur/blob/main/website/docs-app/concepts/ticket-lifecycle.md#model-labels) `model:astra` and `model:codex-astra`. The former is a family name. The latter selects a backend as well. [Current Codex examples](https://developers.openai.com/codex/models) include `gpt-6.3-astra`. The [older Aiur test catalogue](https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/src/test/aiur/coding_agent/model_label_test.exs#L18-L62) is fixture data.
 
 - Intersect the signed task's requirements with the donor's permitted releases and a complete, fresh `model/list` for the selected account and provider. Resolve a single exact ID and effort before claiming. A new release is not automatically approved. An ambiguous family, missing capability or stale inventory means skip.
 - Record the requested release and observed execution evidence separately. Codex can emit `model/rerouted` with origin, destination and reason. Check every turn and child. If substitutions are forbidden, refuse conflicting results and stop follow-up work. Count any usage already incurred.
@@ -103,7 +103,7 @@ Keep this evidence private on the donor's device. Share only the minimal result 
 
 ### Existing Aiur pitfalls
 
-The [Codex normalization](../../../src/lib/aiur/codex_prober.ex#L211-L226) takes only `rateLimits.primary` and `secondary`. The [ordinary dispatch floor](../../../src/lib/aiur/accounts/usage_floor.ex#L81-L93) intentionally ignores missing, stale or already limited readings. Other gates handle exhaustion. The [floor gate](../../../src/lib/aiur/coding_agent/usage_floor_gate.ex#L15-L28) does not stop an active run. Preserve those semantics for regular work. A positive volunteer decision needs additional evidence.
+The [Codex normalization](https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/src/lib/aiur/codex_prober.ex#L211-L226) takes only `rateLimits.primary` and `secondary`. The [ordinary dispatch floor](https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/src/lib/aiur/accounts/usage_floor.ex#L81-L93) intentionally ignores missing, stale or already limited readings. Other gates handle exhaustion. The [floor gate](https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/src/lib/aiur/coding_agent/usage_floor_gate.ex#L15-L28) does not stop an active run. Preserve those semantics for regular work. A positive volunteer decision needs additional evidence.
 
 ### Smallest falsification test
 

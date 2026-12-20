@@ -63,7 +63,7 @@ The [MathDB pilot][mathdb] separately allocates 50% to solution, 30% to formaliz
 
 The [label resolver][labels] normally checks the labeler's maintainer association. Its alternative trusted pipeline broadens that trust.
 
-Aiur's [existing intake](../../allowed-contributors.md) already separates who may suggest work from who may authorize it. Require [trusted publication](TRUST.md#maintainer-intake) of the exact work revision, including model requirements. Treat issue text and label names as untrusted inputs.
+Aiur's [existing intake](https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/docs/allowed-contributors.md) already separates who may suggest work from who may authorize it. Require [trusted publication](TRUST.md#maintainer-intake) of the exact work revision, including model requirements. Treat issue text and label names as untrusted inputs.
 
 Past merges can deter spam and also exclude first-time volunteers. Duplicate checks cannot establish one human per account. Start with one bounded low-risk task and an owner-side limit on outstanding verification cost across all accounts. Never ask a donor to send a provider credential or a GitHub access token to the project or a scoring service.
 

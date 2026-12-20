@@ -6,7 +6,7 @@
 
 ## Old workspaces
 
-[Workspace Manager owns cleanup](implementation/integration/RETENTION.md). Start with [V0 reporting](../../../website/docs-app/concepts/workspaces.md#find-missed-workspaces). Reproduce the age and size discrepancy before implementing the [V1 plan](implementation/integration/RETENTION.md#proposed-v1-process). The proposed settings do not configure the existing daemon.
+[Workspace Manager owns cleanup](implementation/integration/RETENTION.md). Start with [V0 reporting](https://github.com/aiur-team/aiur/blob/main/website/docs-app/concepts/workspaces.md#find-missed-workspaces). Reproduce the age and size discrepancy before implementing the [V1 plan](implementation/integration/RETENTION.md#proposed-v1-process). The proposed settings do not configure the existing daemon.
 
 ## Project guidance and embedded use
 
@@ -21,7 +21,7 @@ Start with [which choices need to wait](implementation/integration/REQUEST.md) a
 The original assignment below records the scope. Start from the [reviewed implementation](https://github.com/aiur-team/aiur/commit/9fa063c5cc48dc1dc0333765b6e70c56e5f7e7fd) for historical claims and use the findings in this branch for the continuation. The [coverage map](TRACEABILITY.md) lists the decisions and remaining proof for each request.
 
 - [Generated matrix](audit/REPORT.md) and [audit records](audit/README.md) cover every proposal. The original inventory is historical. Separate the existence of code, a released entry point and independent readiness.
-- [Public docs sources and QA](../../../website/DOCUMENTATION.md) cover the replacement site. The [local library](library/README.md) retains the underlying experiments and planning controls.
+- [Public docs sources and QA](https://github.com/aiur-team/aiur/blob/main/website/DOCUMENTATION.md) cover the replacement site. The [local library](https://github.com/aiur-team/aiur/blob/main/docs/research/2026-12-15-aiur-v1-component-review/library/README.md) retains the underlying experiments and planning controls.
 - [Decisions](DECISIONS.md) and [delivery sequence](ROADMAP.md) set out what could eliminate a component. The [skill study](studies/skill-ecosystem.md) identifies a small handoff test before introducing a manager.
 - [Bash and native tools](studies/shell/README.md) compares 11 repositories. Try the direct Git path for BO-26 before building a wrapper. Test a clean borrowed checkout before permitting unattended cleanup.
 
@@ -37,11 +37,13 @@ No production runtime changed. Recheck the base, dependency checks and release v
 
 ## Original assignment brief
 
+**Historical instructions.** The library viewer and site belong to `main`. Work from [the V1 branch](https://github.com/aiur-team/aiur/tree/v1) for current component specifications and proposals. The active [handoff](../../../V1.md) takes precedence over the original assignment below.
+
 ## Assignment
 
 Take over the Aiur Rewrite research and **implement the replacement for the old documentation site** using the detailed Aiur Component Library. Deliver the new public docs under `/docs/`, a source-backed inventory of what works today, and a defensible estimate of the remaining rewrite work for every proposed component. Keep the marketing homepage at `/` and the full interactive research library separate in this repository. Keep shipping useful tools while investigating V1. The target is less time from a request to verified delivery, fewer stranded tickets and less operator intervention than direct delegation.
 
-Work from the current default branch and record its SHA. Check existing work, especially the [earlier component review](https://github.com/aiur-team/aiur/pull/9057) and [simplification handoff](../2026-12-15-core-simplification-handoff/README.md), before creating overlapping files or tasks. Respect the repository and website operating notes. Treat older machine-review prompts as historical evidence. This assignment explicitly asks for research updates and docs implementation. It does not authorize production runtime rewrites, paid trials, live dispatch, changes to OGM or automatic publication of the new docs.
+Work from the current default branch and record its SHA. Check existing work, especially the [earlier component review](https://github.com/aiur-team/aiur/pull/9057) and [simplification handoff](https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/docs/research/2026-12-15-core-simplification-handoff/README.md), before creating overlapping files or tasks. Respect the repository and website operating notes. Treat older machine-review prompts as historical evidence. This assignment explicitly asks for research updates and docs implementation. It does not authorize production runtime rewrites, paid trials, live dispatch, changes to OGM or automatic publication of the new docs.
 
 ## Reconstruct the work
 
@@ -54,7 +56,7 @@ Work from the current default branch and record its SHA. Check existing work, es
    node "$R/library/preview.mjs"
    ```
 
-   Open the printed local URL. Compare the component detail, configuration, audit, interface, role, skill, research, dependency, example and measurement views. Use [the library source](library/src/) and its generated `library/dist/{components.json,graph.json,components/}` records. The smaller [homepage directory](../../../website/public/directory.json) omits essential evidence and options. Keep generated review files out of the public build.
+   Open the printed local URL. Compare the component detail, configuration, audit, interface, role, skill, research, dependency, example and measurement views. Use [the library source](https://github.com/aiur-team/aiur/tree/main/docs/research/2026-12-15-aiur-v1-component-review/library/src) and its generated `library/dist/{components.json,graph.json,components/}` records. The smaller [homepage directory](https://github.com/aiur-team/aiur/blob/main/website/public/directory.json) omits essential evidence and options. Keep generated review files out of the public build.
 3. Read [plan.json](plan.json) and [inventory.json](inventory.json). Match by stable BO ID and component ID across any priority changes. The 78 proposals cover 113 public capabilities plus a separate internal helper in the source catalog. Trace every public member. Keep 14 OGM proposals, 67 historical registry IDs and three nested tasks separate from the component count.
 
 ## Implementation and effort audit
@@ -76,12 +78,12 @@ For example, BO-01's historical launch path required an issue and lease. Check i
 
 ## Replace the docs site
 
-- Work in [website/docs-app](../../../website/docs-app/) using its existing publishing path. Inventory current routes, fragments, reference generators, onboarding, search and navigation before replacing the information architecture. Build real, searchable docs pages with stable URLs for all 78 components, organized by the library categories with an all-components index. Provide a clear path from user task to the smallest useful operation and its example.
+- Work in [website/docs-app](https://github.com/aiur-team/aiur/tree/main/website/docs-app) using its existing publishing path. Inventory current routes, fragments, reference generators, onboarding, search and navigation before replacing the information architecture. Build real, searchable docs pages with stable URLs for all 78 components, organized by the library categories with an all-components index. Provide a clear path from user task to the smallest useful operation and its example.
 - Give each page a concise purpose, status and effort, supported usage, configuration and defaults, inputs, outputs, examples, errors, permissions, recovery, native alternative, skill guidance, interfaces, dependencies, tests and sources where applicable. Separate verified operations from proposal-only examples. Mark simulations clearly. Avoid invented install commands. Put long research, uncertainty and detailed tradeoffs under linked design notes.
 - Carry forward the judgment spectrum, workflow examples, the Request → Command distinction, roles, capability map, dependency graph, measurement guidance and comparison sources. Keep proposed benchmarks visibly unrun unless genuine results exist. Preserve guides for currently shipped CLI, configuration, lifecycle, API, dashboard and skills. Maintain old paths or add durable redirects with fragment handling. Preserve public agent discovery, machine-readable references and links from the homepage.
 - Share public data, tokens and icons. Keep the local review UI, operator notes, private evidence and draft decision controls outside the deploy. A visitor must be able to read the public pages with no account, no client-side review state and no private Site access. Do not embed the hosted prototype as an iframe.
 - Establish a generated coverage check. Fail on missing or duplicated BO IDs, orphan capabilities, stale links, invalid status or effort values, unsupported “Built” claims or an estimate missing its rationale. Verify that individual cards and the summary have identical counts. Record a deliberate failing case, then restore it.
-- Run the existing website and docs checks in [the workflow](../../../.github/workflows/website.yml) plus the local library checks. Build both outputs. Test a direct deep link, search, filters, redirects, keyboard navigation, phone widths, light and dark themes and reduced motion. Verify the marketing root, onboarding, API links, existing supported commands and static fallback after a refresh. Include before/after views and a route map for review.
+- Run the existing website and docs checks in [the workflow](https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/.github/workflows/website.yml) plus the local library checks. Build both outputs. Test a direct deep link, search, filters, redirects, keyboard navigation, phone widths, light and dark themes and reduced motion. Verify the marketing root, onboarding, API links, existing supported commands and static fallback after a refresh. Include before/after views and a route map for review.
 
 ## Continue the research
 

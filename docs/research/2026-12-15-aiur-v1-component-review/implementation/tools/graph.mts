@@ -26,6 +26,8 @@ const paths = new Set<string>()
 const capabilities = new Set<string>()
 export const visual = [15,36,47,48,49,51,52,56,58,59,60,70,71,76]
 export const visualGate = 'Ship safe defaults. Require a revision-bound design Command only for reserved or unsafe choices.'
+// Preserve the filing verbatim. Only the active handoff uses the revised guidance.
+export const nativeFirst=(text:string)=>text.replace('Try the existing path first.', 'Try a native tool first.')
 const gate = 'Parked for research. Requires V1 activation and a named caller.'
 const tickets = sources.flatMap((s,n)=>{
   assert.equal(s.id,'BO-'+String(n+1).padStart(2,'0'))

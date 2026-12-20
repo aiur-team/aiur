@@ -6,7 +6,7 @@
 
 | Mechanism | Trigger and coverage | Limit |
 | --- | --- | --- |
-| [Terminal cleanup][terminal] | On closure or a startup scan of terminal tickets, try to save local work and move the checkout to trash. A replacement lease protects a new run. | A [timed-out terminal save](../../../../../src/lib/aiur/workspace/wip_preservation.ex#L33-L40) can leave only a manifest. Missed closure events and failed moves can leave directories behind. |
+| [Terminal cleanup][terminal] | On closure or a startup scan of terminal tickets, try to save local work and move the checkout to trash. A replacement lease protects a new run. | A [timed-out terminal save](https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/src/lib/aiur/workspace/wip_preservation.ex#L33-L40) can leave only a manifest. Missed closure events and failed moves can leave directories behind. |
 | [Scheduled retention][runner] | Optional catch-up. The daemon checks every five minutes. Default disabled, dry run, daily interval, pressure trigger off. Under continuous pressure, retries are at most hourly. | [Closed checkout selection][closed] handles ordinary daemon-local numeric GitHub ticket directories. Do not assume it covers SSH checkouts, other trackers or arbitrary clones. |
 | [Trash sweeper][sweeper] | Separate startup, debounced and hourly checks, including configured SSH hosts. Age and allocated bytes apply per repository and host. | [V0 size pressure][storage] can prune large recorded output directories and then the oldest entries before the advertised age. |
 | [Saved edits][wip] | The work-in-progress save has separate size, age and skip rules. The default save budget is 2 GiB across saves, with 14-day retention. | A saved patch does not prove that ignored renders or all untracked files survived. |
@@ -17,7 +17,7 @@ The source history separates [bounded trash](https://github.com/aiur-team/aiur/p
 
 ### Existing operator path
 
-Start with [the two retention commands](../../../../../website/docs-app/reference/cli-operations.md#retention) on a running V0 project. Review any configured hook first. Even the report can invoke the project's report hook.
+Start with [the two retention commands](https://github.com/aiur-team/aiur/blob/main/website/docs-app/reference/cli-operations.md#retention) on a running V0 project. Review any configured hook first. Even the report can invoke the project's report hook.
 
 ```sh
 aiur retention report
@@ -35,23 +35,23 @@ retention:
   prewarm_days: 0
 ```
 
-The [V0 settings](../../../../../website/docs-app/reference/configuration-daemon.md#retention) use hours and percent **used**. Zero disables each corresponding trigger. The [workspace settings](../../../../../website/docs-app/reference/configuration-daemon.md#workspace) separately default to `workspace.retention_days: 7` and `workspace.retention_bytes: 107374182400` (100 GiB).
+The [V0 settings](https://github.com/aiur-team/aiur/blob/main/website/docs-app/reference/configuration-daemon.md#retention) use hours and percent **used**. Zero disables each corresponding trigger. The [workspace settings](https://github.com/aiur-team/aiur/blob/main/website/docs-app/reference/configuration-daemon.md#workspace) separately default to `workspace.retention_days: 7` and `workspace.retention_bytes: 107374182400` (100 GiB).
 
 The first scheduled pass is due at the first five-minute check, including after restart. Pressure uses the fullest watched volume. The [runner][runner] logs aggregate reclaimable bytes. To see individual candidates, run the report manually.
 
 Review ignored outputs, open PRs and recoverability first. The [V0 execution path][apply] needs both enabled and mode `apply` to mutate on `aiur retention apply`. That mode also arms the schedule. It can sweep shared trash immediately. An apply hook runs after the sweep, too late to protect outputs. Restore dry run to stop future scheduled moves.
 
-If there are no candidates, inspect the actual host, tracker availability, numeric directory name, 24-hour activity window, owner, process and open PR. A skipped pass can look empty. Copy recoverable output from [closed workspace trash](../../../../../website/docs-app/concepts/workspaces.md#closed-workspace-trash) before its budget expires.
+If there are no candidates, inspect the actual host, tracker availability, numeric directory name, 24-hour activity window, owner, process and open PR. A skipped pass can look empty. Copy recoverable output from [closed workspace trash](https://github.com/aiur-team/aiur/blob/main/website/docs-app/concepts/workspaces.md#closed-workspace-trash) before its budget expires.
 
-A [local sweep](../../../../../src/lib/aiur/workspace/trash.ex#L80-L98) can also [stage Executor media](../../../../../src/priv/workspace_retention/storage.cts#L342-L389) by age or size, even with log and warm-base cleanup disabled. That selection is absent from the trash report. V1 workspace policy governs managed checkouts only. Other data needs its own owner's authority.
+A [local sweep](https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/src/lib/aiur/workspace/trash.ex#L80-L98) can also [stage Executor media](https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/src/priv/workspace_retention/storage.cts#L342-L389) by age or size, even with log and warm-base cleanup disabled. That selection is absent from the trash report. V1 workspace policy governs managed checkouts only. Other data needs its own owner's authority.
 
 ### Why a preview matters
 
-[Local teardown](../../../../../src/lib/aiur/workspace/remove.ex#L267-L285) enters the work-in-progress preservation path. [Catch-up](../../../../../src/lib/aiur/retention/closed_tickets.ex#L105-L124) enters [trash directly](../../../../../src/lib/aiur/workspace/trash.ex#L37-L60) under a lock, bypassing the normal removal hook.
+[Local teardown](https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/src/lib/aiur/workspace/remove.ex#L267-L285) enters the work-in-progress preservation path. [Catch-up](https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/src/lib/aiur/retention/closed_tickets.ex#L105-L124) enters [trash directly](https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/src/lib/aiur/workspace/trash.ex#L37-L60) under a lock, bypassing the normal removal hook.
 
-The [candidate check](../../../../../src/priv/workspace_retention/storage.cts#L187-L206) checks identity, age and location. I found no equivalent save or unpushed-commit check on that path. Verify unpublished work before opting in. V1 must apply the same protections to every path, including the final purge.
+The [candidate check](https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/src/priv/workspace_retention/storage.cts#L187-L206) checks identity, age and location. I found no equivalent save or unpushed-commit check on that path. Verify unpublished work before opting in. V1 must apply the same protections to every path, including the final purge.
 
-[Disk monitoring](../../../../../src/lib/aiur/config/schema/monitoring.ex#L16-L27) is independent. It warns at 90% and can hold new dispatch at 97% used or below 10 GiB free. A warning does not enable retention.
+[Disk monitoring](https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/src/lib/aiur/config/schema/monitoring.ex#L16-L27) is independent. It warns at 90% and can hold new dispatch at 97% used or below 10 GiB free. A warning does not enable retention.
 
 ### Report versus actual selection
 
@@ -133,10 +133,10 @@ Reject the design on any protected selection, duplicate mutation, false recovery
 
 [Git worktree prune](https://git-scm.com/docs/git-worktree) clears stale administrative records. It cannot retire a live directory by age. A custom cleanup daemon would duplicate the owning host and timer. A host-native disposable workspace can replace this operation if it proves equivalent restoration and isolation.
 
-[terminal]: ../../../../../src/lib/aiur/orchestrator/workspace_cleanup.ex#L161-L207
-[runner]: ../../../../../src/lib/aiur/retention/runner.ex#L8-L105
-[closed]: ../../../../../src/lib/aiur/retention/closed_tickets.ex#L12-L124
-[sweeper]: ../../../../../src/lib/aiur/workspace/trash/sweeper.ex#L9-L45
-[storage]: ../../../../../src/priv/workspace_retention/storage.cts#L387-L425
-[wip]: ../../../../../src/lib/aiur/config/schema/workspace.ex#L44-L62
-[apply]: ../../../../../src/lib/aiur/retention.ex#L19-L36
+[terminal]: https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/src/lib/aiur/orchestrator/workspace_cleanup.ex#L161-L207
+[runner]: https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/src/lib/aiur/retention/runner.ex#L8-L105
+[closed]: https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/src/lib/aiur/retention/closed_tickets.ex#L12-L124
+[sweeper]: https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/src/lib/aiur/workspace/trash/sweeper.ex#L9-L45
+[storage]: https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/src/priv/workspace_retention/storage.cts#L387-L425
+[wip]: https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/src/lib/aiur/config/schema/workspace.ex#L44-L62
+[apply]: https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/src/lib/aiur/retention.ex#L19-L36

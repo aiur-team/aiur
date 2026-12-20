@@ -134,30 +134,30 @@ A plain repository note may already be sufficient. Compare it against one select
 
 Reject either approach on a wrong-project answer or skipped required review. If direct instructions recover equally well with equal or lower interruption, prompt cost and time to verified delivery, drop the extra selection step. A host with private feedback or frequent concurrent edits can use its existing record instead.
 
-[instructions]: ../../../../../AGENTS.md#operating-notes
-[decisions]: ../../../product-decisions.md
-[prompt]: ../../../../../src/lib/aiur/prompt_builder.ex#L36-L70
-[prompt-file]: ../../../../../AGENTS.md#layout
-[inherited]: ../../../../../src/lib/aiur/workflow.ex#L247-L267
+[instructions]: https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/AGENTS.md#operating-notes
+[decisions]: https://github.com/aiur-team/aiur/blob/main/docs/research/product-decisions.md
+[prompt]: https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/src/lib/aiur/prompt_builder.ex#L36-L70
+[prompt-file]: https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/AGENTS.md#layout
+[inherited]: https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/src/lib/aiur/workflow.ex#L247-L267
 
-[inherited-tests]: ../../../../../src/test/aiur/workflow_global_skills_test.exs#L38-L77
-[provenance]: ../../../../../src/lib/aiur/config/provenance.ex#L126-L158
-[registry]: ../../../../../src/lib/aiur/agent_skills/registry.ex#L20-L31
-[recommended]: ../../../../../src/lib/aiur/agent_skills/preload.ex#L327-L353
+[inherited-tests]: https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/src/test/aiur/workflow_global_skills_test.exs#L38-L77
+[provenance]: https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/src/lib/aiur/config/provenance.ex#L126-L158
+[registry]: https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/src/lib/aiur/agent_skills/registry.ex#L20-L31
+[recommended]: https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/src/lib/aiur/agent_skills/preload.ex#L327-L353
 
-[gate]: ../../../../../src/lib/aiur/agent_runner/skill_gate.ex#L23-L80
-[settled]: ../../../../../src/lib/aiur/commands/settled_answers.ex#L19-L73
-[settled-tests]: ../../../../../src/test/aiur/commands/settled_answers_test.exs#L28-L70
-[memory]: ../../../../../src/lib/aiur/memory/tracker.ex#L1-L9
+[gate]: https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/src/lib/aiur/agent_runner/skill_gate.ex#L23-L80
+[settled]: https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/src/lib/aiur/commands/settled_answers.ex#L19-L73
+[settled-tests]: https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/src/test/aiur/commands/settled_answers_test.exs#L28-L70
+[memory]: https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/src/lib/aiur/memory/tracker.ex#L1-L9
 
-[agent-settings]: ../../../../../website/docs-app/reference/configuration-agent.md#agent
+[agent-settings]: https://github.com/aiur-team/aiur/blob/main/website/docs-app/reference/configuration-agent.md#agent
 [snapshot]: https://github.com/aiur-team/aiur/tree/be8676b3be01919d599e82492bc8e64ec71921fc
-[scope]: ../../../../../src/lib/aiur/commands/settled_answers/files.ex#L15-L61
+[scope]: https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/src/lib/aiur/commands/settled_answers/files.ex#L15-L61
 
-[resume]: ../../../../../src/lib/aiur/agent_runner/turn_prompt.ex#L16-L39
-[pointers]: ../../../../../src/lib/aiur/agent_skills/preload/prompt.ex#L33-L56
-[delivered]: ../../../../../src/lib/aiur/agent_skills/delivered.ex#L22-L41
-[records]: ../../../../../src/lib/aiur/agent_skills/preload.ex#L172-L190
+[resume]: https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/src/lib/aiur/agent_runner/turn_prompt.ex#L16-L39
+[pointers]: https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/src/lib/aiur/agent_skills/preload/prompt.ex#L33-L56
+[delivered]: https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/src/lib/aiur/agent_skills/delivered.ex#L22-L41
+[records]: https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/src/lib/aiur/agent_skills/preload.ex#L172-L190
 
 [tune]: https://github.com/garrytan/gstack/blob/6bcda130f10340fa84911fddfbcbe4474f95b8df/plan-tune/SKILL.md.tmpl#L35-L46
 [gstack]: https://github.com/garrytan/gstack/blob/6bcda130f10340fa84911fddfbcbe4474f95b8df/bin/gstack-question-preference#L115-L180

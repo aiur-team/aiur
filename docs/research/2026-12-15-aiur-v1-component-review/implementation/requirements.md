@@ -1,13 +1,13 @@
 # V1 requirements and evidence
 
-**Scope at 17 December 2026.** [Decision record](../../product-decisions.md#focus-v1-on-one-component-at-a-time) · [Planning directory](README.md) · [Validation](validation.md)
+**Scope at 17 December 2026.** [Decision record](https://github.com/aiur-team/aiur/blob/main/docs/research/product-decisions.md#focus-v1-on-one-component-at-a-time) · [Planning directory](README.md) · [Validation](validation.md)
 
 ## Decided
 
 - Preserve all 78 research identities and 113 capabilities as the evaluation set. Audit real code, callers, tests, release evidence and independent usability. Challenge each boundary before creating a deployable. No V0 compatibility obligation. Preserve the dashboard experience.
 - Choose [Bash, TypeScript or Rust](../studies/shell/selection.md) for new V1 code. Bash can implement the complete component. Preserve the wrapper and test its actual installed entry on each supported host. Supply native artifacts to Node users without Cargo. Compare with direct delegation and native tools. An agent can use a component without the factory or an Executor.
 - An agent opens a Request. A user or authorized Executor responds with a Command. Keep the original names solely for historical evidence.
-- Use a future V1 branch for implementation. This work creates linked, parked tickets. Leave runtime, backlog, live queue and production alone. No paid trials.
+- Work from [the independent V1 branch](https://github.com/aiur-team/aiur/tree/v1). Start at the [current specification](README.md) and keep the [four views](../../../../V1.md#keep-the-four-views-current) aligned. Use a fresh checkout, Node 24 and V1 checks only. The V0 archive supplies evidence. Keep implementation parked. No production changes or paid trials.
 - Carry simplicity and regression learning into [future features](integration/learning/FEATURES.md). Preserve engineering judgment and keep unrelated work moving when a decision is blocked.
 - Reduce lifecycle states, repeated work and shared edits. Stop at the lightest working path. Require a measured improvement to justify optimization.
 - Plan for one primary component within about 20% of the weekly allocation. Follow the [pilot order](launch/PILOT.md). Structural waves show prerequisites. They convey no assignment or permission to spend.
@@ -71,6 +71,6 @@ Which single provider can prove durable recovery? Which targets enforce conditio
 
 ## Method and limitations
 
-The [research-spike](https://github.com/its-everdred/skills/blob/d79730a0b7015c0bcd617c5889cb782e1d161e13/research-spike/SKILL.md) and [build-order](https://github.com/its-everdred/skills/blob/d79730a0b7015c0bcd617c5889cb782e1d161e13/build-order/SKILL.md) methods informed the evidence and graph. Use the [repository planning contract](../../../../.claude/skills/aiur-build/references/planning-contract.md) for handoff. Compound Engineering supplied the brainstorm, plan and review structure. [Superpowers](https://github.com/obra/superpowers/blob/522986dabe61efd8bee711a6ffe30df679cf6195/skills/dispatching-parallel-agents/SKILL.md) informed independent source ownership.
+The [research-spike](https://github.com/its-everdred/skills/blob/d79730a0b7015c0bcd617c5889cb782e1d161e13/research-spike/SKILL.md) and [build-order](https://github.com/its-everdred/skills/blob/d79730a0b7015c0bcd617c5889cb782e1d161e13/build-order/SKILL.md) methods informed the evidence and graph. Use the [repository planning contract](https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/.claude/skills/aiur-build/references/planning-contract.md) for handoff. Compound Engineering supplied the brainstorm, plan and review structure. [Superpowers](https://github.com/obra/superpowers/blob/522986dabe61efd8bee711a6ffe30df679cf6195/skills/dispatching-parallel-agents/SKILL.md) informed independent source ownership.
 
 Six parallel research assignments handled 13 components each. Each ticket has a specific example and an anchored unit within a shared component study. This batches the per-ticket investigations so neighboring operations use the same terminology and evidence. The secondary Anthropic deep-research skill was unavailable. Direct inspection of [pinned repositories](../studies/shell/pins.json), the [historical audit](../audit/README.md), local experiments and separate cross-contract review supplied the evidence. Links prove location. The proposed interfaces and acceptance checks remain hypotheses.

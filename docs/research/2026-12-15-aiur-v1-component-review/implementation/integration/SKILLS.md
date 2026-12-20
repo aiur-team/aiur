@@ -1,6 +1,6 @@
 # Choose one skill for the question at hand
 
-**V1 design and offline review.** Start at [the directory](#aiur) or go straight to an [action](#actions). This file is an index for authors. Do not add it to a worker prompt. The [factory design guide](../../../../../.claude/skills/aiur-improve/SKILL.md) exists in this checkout. The V1 routes are proposals.
+**V1 design and offline review.** Start at [the directory](#aiur) or go straight to an [action](#actions). This file is an index for authors. Do not add it to a worker prompt. The [factory design guide](OPTIMIZE.md#start-with-a-factory-request) works from one caller example. The V1 routes are proposals.
 
 ## How little to read
 
@@ -24,7 +24,7 @@ For a [bounded repair or dependent steps](LOOPS.md#where-the-guidance-belongs), 
 ## Author once
 
 - Put the selection cue first. Keep a family entry to task labels and links. Each action owns its distinct judgment, result and stop condition. Extract repeated wording once into an [owned rule](../../studies/skills.md#shared-references-and-their-owners). A new caller links to it by ID. Keep project vocabulary and examples local.
-- Use ordinary siblings and section links. The [current scanner](../../../../../src/lib/aiur/agent_skills/registry.ex) shortens descriptions to 140 characters and stops below a discovered skill. A directory nested under another skill might be invisible. No new loader is needed for this proposal.
+- Use ordinary siblings and section links. The [V0 scanner](https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/src/lib/aiur/agent_skills/registry.ex) shortens descriptions to 140 characters and stops below a discovered skill. A directory nested under another skill might be invisible. No new loader is needed for this proposal.
 - Distinguish navigation, optional advice and explicitly required content. Publish only pinned required files for offline use. Keep an optional reference skippable. When a policy requires that same file, the requirement wins. Retain both consumers when deduplicating. Removal of one must preserve the other.
 - Resolve the same reference once per active step and session by trusted identity and content digest. Never let install order, a later prompt or alias spelling decide between incompatible required pins. Stop the affected step and identify the conflict. Skip conflicting optional advice. Keep unrelated steps available.
 - If two guides disagree in meaning, defer to the governing project policy and the owner of the operation within its grants. If still unresolved, surface the two instructions and ask for the narrow decision before that effect. Fix the owning source. Never silently merge conflicting directions.
@@ -264,7 +264,7 @@ Explain a GitHub read budget or stale result · [BO-02](../components/BO-02.md#d
 
 ### /aiur-improve
 
-Design a change to the factory itself · [aiur-improve](../../../../../.claude/skills/aiur-improve/SKILL.md)<br>A simpler existing implementation may suffice → [/aiur-simplify reuse](#aiur-simplify-reuse)<br>Measured evidence supports a reversible trial → [/aiur-config optimize](#aiur-config-optimize)
+Design a change to the factory itself · [aiur-improve](OPTIMIZE.md#start-with-a-factory-request)<br>A simpler existing implementation may suffice → [/aiur-simplify reuse](#aiur-simplify-reuse)<br>Measured evidence supports a reversible trial → [/aiur-config optimize](#aiur-config-optimize)
 
 ### /aiur-init
 

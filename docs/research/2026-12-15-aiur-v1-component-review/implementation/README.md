@@ -1,6 +1,6 @@
 # Aiur V1 implementation research
 
-**Start with one ticket.** Pick the caller, prove the direct alternative, then stop at the first passing version. Scope, examples and evidence are in the packet. No runtime changes, paid trials, blanket rewrite or queue activation are authorized by this plan.
+**Start with the current component spec on [the V1 branch](https://github.com/aiur-team/aiur/tree/v1).** It defines intent. A live issue bounds the authorized work. Use the [reviewed brief](../../../../V1.md) and try a native capability first. The filed packets are historical. No runtime changes, paid trials, blanket rewrite or queue activation are authorized by this plan.
 
 [Ticket and incident review](integration/README.md) · [Parallel work and recovery](integration/HANDOFFS.md) · [Build sequence](decisions.md) · [Requirements](requirements.md) · [Review rule](LEAN.md) · [Ticket states](STATE.md) · [Storage](STORAGE.md) · [Overlap](OVERLAP.md) · [Licenses](LICENSES.md) · [Validation](validation.md) · [Offline review](review.html)
 
@@ -101,7 +101,9 @@ Determinism runs from 1 (skill only) through 2 (skill-led), 3 (shared), 4 (code-
 
 The [GitHub filing snapshot](tracker.json) binds the [reviewed packets](https://github.com/aiur-team/aiur/tree/8896816273ef8c9b016bc11a3ba8d80a8e1c9640/docs/research/2026-12-15-aiur-v1-component-review/implementation/tickets) to real issue numbers. Relative links were expanded to that revision. On 16 December 2026 a read-only comparison matched 285 open, unassigned, parked issues with six labels each and all 383 native prerequisites. This preserves research-only scope. There was no daemon receipt, live Aiur collection registration or queue change. See [intake limitations](decisions.md#intake-and-exceptions).
 
-Run `node tools/receipt.mts` to check the original filing and [acceptance supplement](integration/README.md) locally, or add `--live` to compare current GitHub titles, bodies, labels, assignments, state and exact blocker sets through authenticated read-only GitHub CLI queries. A later legitimate ticket edit will register as drift. Treat GitHub as current and investigate the difference. Never overwrite newer work from the snapshot.
+The [V1 handoff](integration/issue-links.json) binds each issue to the matching specification heading on `v1` and a local lookup. The original packet remains a filing record. Use [V1.md](../../../../V1.md) to start a clean checkout and keep the site aligned.
+
+Run `node tools/receipt.mts` to check the original filing, [acceptance supplement](integration/README.md) and current handoff locally. Add `--live` for a read-only comparison of GitHub titles, bodies, labels, assignments, state and blocker sets. Investigate drift. A legitimate operator edit can postdate the snapshot. Never overwrite it.
 
 [The paired checkout trial](CHECKOUT-TRIAL.md) shows how to evaluate a proposed optimization. The review has a [browser test](tools/test-view.mjs) using the existing website Playwright installation. Run `node tools/test-view.mjs ../../../..` from this directory with Chromium installed.
 

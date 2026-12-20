@@ -2,11 +2,12 @@ import { strict as assert } from 'node:assert'
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { execFileSync } from 'node:child_process'
-import { graph, root, read, sources, byId, history, inventory, plan, schedule } from './graph.mts'
+import { graph, root, read, sources, byId, history, inventory, plan, schedule, nativeFirst } from './graph.mts'
 import {groups,loadOptions,describeLanguage} from '../../../2026-12-17-reuse-options/reuse.mts'
 import {note as verificationNote, workflowNote, handoffNote} from '../integration/methods.mts'
 import {capacityChecks,impactNotes} from '../launch/examples.mts'
 import {providerNotes,khalaSections} from '../launch/provider-owners.mts'
+import {presentation} from './presentation.mjs'
 const options=loadOptions(join(root,'../../../..'))
 const write=process.argv.includes('--write')
 const upstream=process.env.V1_SNAPSHOTS
@@ -15,6 +16,7 @@ const anchor='https://github.com/aiur-team/aiur'
 const auditRev='9fa063c5cc48dc1dc0333765b6e70c56e5f7e7fd'
 const levels=['','Skill only','Skill-led','Shared','Code-led','Code']
 const oldOwners=read('prior-work.json')
+const settings=read('../library/src/catalog.json').audit
 const save=(file:string,text:string)=>{
   const path=join(root,file), content=text.replace(/[ \t]+$/gm,'').trimEnd()+'\n'
   assert(content.split('\n').length<=501,file)
@@ -50,6 +52,7 @@ const rows:string[]=[]
 let maxWords=0
 for(const s of sources){
   const id=s.id, a=byId(history,id), t=byId(plan.tickets,id), inv=byId(inventory,id)
+  const view=presentation(t,s,settings.find(row=>row.component===t.component).settings)
   const {language}=byId(options,id)
   const group=order.filter(r=>r.component===id)
   const upstreams=t.depends_on.map(dep=>byId(sources,dep))
@@ -111,7 +114,9 @@ Refresh owner and callers on pickup. Use a fixture for unavailable peers. Stop o
     const handoff=handoffNote(r.id)
     return `### ${r.id}
 
-**[${title}](../tickets/${r.id}.md)** · ${r.kind} · ${code(r.owner_paths[0])} → ${code(symbol)}
+**${title}** · ${r.kind} · ${code(r.owner_paths[0])} → ${code(symbol)}
+
+${r.tracker?issue(r.tracker)+' · '+code('node docs/v1.mts '+r.tracker)+' · ':''}[Original packet](../tickets/${r.id}.md)
 
 ${design}
 
@@ -129,7 +134,11 @@ ${verification?'**[Verification choice](../integration/ASSURANCE.md)** · '+veri
 
 ## Outcome
 
-${t.outcome} ${t.example}
+${view.summary} ${view.example}
+
+**Proposed skill** · ${code(t.skill)} · [Skill directory](../integration/SKILLS.md)
+
+**Configuration** · ${view.settings.options.join(' · ') || 'No saved settings'}. ${view.settings.example}
 
 **Covered capabilities** · ${t.members.map(code).join(' · ')}
 
@@ -157,7 +166,7 @@ ${a.works}
 
 **Gap.** ${a.gap}
 
-**Reuse.** ${a.reuse} ${context} ${oldOwners[id]?.map(issue).join(' · ')??''}
+**Reuse.** ${a.reuse} ${nativeFirst(context)} ${oldOwners[id]?.map(issue).join(' · ')??''}
 
 **Transition.** ${s.migration}
 
@@ -254,7 +263,7 @@ A deterministic list schedule starts the lowest priority number, wave and ID amo
 `)
 save('README.md',`# Aiur V1 implementation research
 
-**Start with one ticket.** Pick the caller, prove the direct alternative, then stop at the first passing version. Scope, examples and evidence are in the packet. No runtime changes, paid trials, blanket rewrite or queue activation are authorized by this plan.
+**Start with the current component spec on [the V1 branch](https://github.com/aiur-team/aiur/tree/v1).** It defines intent. A live issue bounds the authorized work. Use the [reviewed brief](../../../../V1.md) and try a native capability first. The filed packets are historical. No runtime changes, paid trials, blanket rewrite or queue activation are authorized by this plan.
 
 [Ticket and incident review](integration/README.md) · [Parallel work and recovery](integration/HANDOFFS.md) · [Build sequence](decisions.md) · [Requirements](requirements.md) · [Review rule](LEAN.md) · [Ticket states](STATE.md) · [Storage](STORAGE.md) · [Overlap](OVERLAP.md) · [Licenses](LICENSES.md) · [Validation](validation.md) · [Offline review](review.html)
 
@@ -278,7 +287,9 @@ ${rows.join('\n')}
 
 The [GitHub filing snapshot](tracker.json) binds the [reviewed packets](https://github.com/aiur-team/aiur/tree/8896816273ef8c9b016bc11a3ba8d80a8e1c9640/docs/research/2026-12-15-aiur-v1-component-review/implementation/tickets) to real issue numbers. Relative links were expanded to that revision. On 16 December 2026 a read-only comparison matched 285 open, unassigned, parked issues with six labels each and all 383 native prerequisites. This preserves research-only scope. There was no daemon receipt, live Aiur collection registration or queue change. See [intake limitations](decisions.md#intake-and-exceptions).
 
-Run ${code('node tools/receipt.mts')} to check the original filing and [acceptance supplement](integration/README.md) locally, or add ${code('--live')} to compare current GitHub titles, bodies, labels, assignments, state and exact blocker sets through authenticated read-only GitHub CLI queries. A later legitimate ticket edit will register as drift. Treat GitHub as current and investigate the difference. Never overwrite newer work from the snapshot.
+The [V1 handoff](integration/issue-links.json) binds each issue to the matching specification heading on ${code('v1')} and a local lookup. The original packet remains a filing record. Use [V1.md](../../../../V1.md) to start a clean checkout and keep the site aligned.
+
+Run ${code('node tools/receipt.mts')} to check the original filing, [acceptance supplement](integration/README.md) and current handoff locally. Add ${code('--live')} for a read-only comparison of GitHub titles, bodies, labels, assignments, state and blocker sets. Investigate drift. A legitimate operator edit can postdate the snapshot. Never overwrite it.
 
 [The paired checkout trial](CHECKOUT-TRIAL.md) shows how to evaluate a proposed optimization. The review has a [browser test](tools/test-view.mjs) using the existing website Playwright installation. Run ${code('node tools/test-view.mjs ../../../..')} from this directory with Chromium installed.
 

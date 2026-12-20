@@ -29,6 +29,23 @@ test('preview directory supports grouped browsing, keyboard search and a sample 
   await expect(query).toHaveValue('/aiur-request')
 })
 
+test('a ticket leads to the same component in the docs and homepage', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/#components')
+  const query = page.locator('#libraryQuery')
+  await query.fill('#9061')
+  await query.press('Enter')
+  const modal = page.locator('#finder')
+  await expect(modal.locator('h2')).toHaveText('Agent Runner')
+  await modal.getByRole('link', { name: 'V1 spec' }).click()
+  await expect(page).toHaveURL(/\/docs\/components\/group-runner$/)
+  const main = page.locator('main')
+  await expect(main.getByRole('link', { name: 'Current V1 specification' })).toHaveAttribute('href', /\/blob\/v1\/.*\/BO-01\.md$/)
+  await main.getByRole('link', { name: 'Homepage example' }).click()
+  await expect(page).toHaveURL(/\/#component\/group-runner$/)
+  await expect(modal.locator('h2')).toHaveText('Agent Runner')
+})
+
 test('find a parallel handoff from the game example and its ticket', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto('/#workflows')

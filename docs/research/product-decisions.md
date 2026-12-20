@@ -9,6 +9,8 @@ This repository records operator decisions for every machine, Executor and worke
 
 ## 2026-12-20
 
+**Start V1 on a clean branch.** The [`v1` branch](https://github.com/aiur-team/aiur/tree/v1) owns the component specs, future root `components/` paths and independent checks. V0 regressions must not stall that work. Preserve [archive/v0-be8676b3](https://github.com/aiur-team/aiur/tree/be8676b3be01919d599e82492bc8e64ec71921fc) for evidence. Keep V0 and site publication on `main`. This supersedes the folder proposal in #9353. No V1 runtime work is active.
+
 **Keep one current V1 handoff.** Link the 285 parked issues to the current approved component plans. Carry relevant changes into the [formal specs](2026-12-15-aiur-v1-component-review/implementation/README.md), public V1 docs and homepage through reviewed PRs. Keep proposals distinct from installed features.
 
 **Show active work before starting.** For #9088, #9131 and #9212, surface the [overlap](2026-12-15-aiur-v1-component-review/implementation/integration/OVERLAP-EVIDENCE.md) and the exact unmet result. Finish independent work, [release compute and resume](2026-12-15-aiur-v1-component-review/implementation/integration/WAIT-EVIDENCE.md) on fresh evidence. An agent need not remember a search or stay awake to receive the event.

@@ -29,7 +29,7 @@ const guides: Record<string, string> = {
   'BO-76': '/guide/stream-deck', 'BO-78': '/concepts/executor'
 }
 
-const skillSource = 'https://github.com/aiur-team/aiur/blob/main/' + research
+const skillSource = 'https://github.com/aiur-team/aiur/blob/v1/' + research
 // Publish only the reviewed settings example and table from the workspace study.
 const retentionStudy = readFileSync(resolve('../..', research, 'implementation/integration/RETENTION.md'), 'utf8')
 const retention = retentionStudy.match(/### Proposed settings\n([\s\S]*?)\nReject malformed/)
@@ -310,7 +310,7 @@ ${evidence}
 
 ${entry.leads.length > 1 ? '**Also check** · ' + entry.leads.slice(1).join(' · ') : ''}
 
-[Current V1 specification](${skillSource}/implementation/components/${s.id}.md) · [Original proposal](${source + research}/${entry.proposal}) · [Research question](${source + research}/${entry.study})
+[Current V1 specification](${skillSource}/implementation/components/${s.id}.md) · <a href="/#component/${s.slug}" target="_self">Homepage example</a> · [Original proposal](${source + research}/${entry.proposal}) · [Research question](${source + research}/${entry.study})
 `
 }
 

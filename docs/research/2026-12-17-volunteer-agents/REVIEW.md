@@ -97,7 +97,7 @@ Then compare manual review, the repository's native reviewer and a criterion-bou
 [format]: https://github.com/reviewdog/reviewdog/blob/f0828a3145f4314d88a069b9cbd1579a0d2544b4/proto/rdf/reviewdog.proto
 [doglicense]: https://github.com/reviewdog/reviewdog/blob/f0828a3145f4314d88a069b9cbd1579a0d2544b4/LICENSE
 [files]: https://docs.github.com/en/rest/pulls/pulls#list-pull-requests-files
-[v0]: ../../../src/lib/aiur/agent_runner/agent_review_handoff.ex#L1-L11
-[refs]: ../../../src/lib/aiur/review_policy.ex#L35-L40
+[v0]: https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/src/lib/aiur/agent_runner/agent_review_handoff.ex#L1-L11
+[refs]: https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/src/lib/aiur/review_policy.ex#L35-L40
 [bo10]: ../2026-12-15-aiur-v1-component-review/implementation/components/BO-10.md
 [bo14]: ../2026-12-15-aiur-v1-component-review/implementation/components/BO-14.md

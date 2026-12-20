@@ -94,7 +94,7 @@ test('every verification plan and workflow example reaches its own component', (
     expect(plan, row.id).toContain('Proposed for ' + method.ticket)
     expect(plan, row.id).toContain(methodLabels[method.method])
     expect(plan, row.id).toContain('href="/docs/v1/verification#')
-    const spec = 'https://github.com/aiur-team/aiur/blob/main/' + research + '/implementation/components/' + row.id + '.md'
+    const spec = 'https://github.com/aiur-team/aiur/blob/v1/' + research + '/implementation/components/' + row.id + '.md'
     expect(html, row.id).toContain('href="' + spec + '"')
     const source = readFileSync(resolve(location, 'components', row.id + '.md'), 'utf8')
     for (const t of tickets.filter(t => t.component === row.id)) {
@@ -327,6 +327,8 @@ test('guides join the reviewed plan to illustrated examples', () => {
   for (const { summary: s, profile } of entries) {
     const html = file('components/' + s.slug + '.html')
     expect(html.includes('class="profile-value"'), s.id).toBe(true)
+    expect(html.includes('href="/#component/' + s.slug + '"'), s.id).toBe(true)
+    expect(html.includes('/blob/v1/docs/research/2026-12-15-aiur-v1-component-review/implementation/components/' + s.id + '.md'), s.id).toBe(true)
     expect(html.includes('class="interface-art"'), s.id).toBe(illustrated.has(Number(s.id.slice(3))))
     expect(html.match(/class="lifeline"/g), s.id).toHaveLength(3)
     expect(html.match(/class="payload"/g), s.id).toHaveLength(4)
@@ -358,7 +360,9 @@ test('agent handoff opens the reservation example without starting work', async 
   await page.setViewportSize({width: 360, height: 780})
   await page.goto('v1/roadmap#start-the-pilot')
   const main = page.locator('main')
-  await expect(main.getByRole('link', {name: 'one-page agent handoff'})).toHaveAttribute('href', /\/V1\.md$/)
+  await expect(main.getByRole('link', {name: 'one-page agent handoff'})).toHaveAttribute('href', /\/blob\/v1\/V1\.md$/)
+  await expect(main).toContainText('git clone --branch v1 --single-branch')
+  await expect(main).toContainText('node --test checks/*.test.mjs')
   await main.getByRole('link', {name: 'one reservation'}).click()
   await expect(page).toHaveURL(/components\/group-runner#ticket-examples$/)
   const example = main.locator('details').filter({hasText: 'V1-01-A'})

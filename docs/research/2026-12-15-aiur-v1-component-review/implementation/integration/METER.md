@@ -33,7 +33,7 @@ The output contains 30 changed and three unverified trials plus the four matches
 
 ## Limits and next proof
 
-The [V0 page-open test](../../../../../src/test/aiur_web/live/zero_fetch_page_open_test.exs#L1-L19) isolates route reads and checks a working transport. [Conditional requests](https://github.com/aiur-team/aiur/blob/661faa30fdba78d8bb96a9dc9ceb3ee39ed0d276/website/docs-app/apis/github-polling.md?plain=1#L307) still reach GitHub even when they incur no primary REST debit. This fixture separates those observations and leaves the simulated background schedule active.
+The [V0 page-open test](https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/src/test/aiur_web/live/zero_fetch_page_open_test.exs#L1-L19) isolates route reads and checks a working transport. [Conditional requests](https://github.com/aiur-team/aiur/blob/661faa30fdba78d8bb96a9dc9ceb3ee39ed0d276/website/docs-app/apis/github-polling.md?plain=1#L307) still reach GitHub even when they incur no primary REST debit. This fixture separates those observations and leaves the simulated background schedule active.
 
 The generator supplies both streams. It cannot find an omitted real transport, a failure shared by both traces, or a substitution identical in every observed field. Exact timestamps are meaningful only under a deterministic clock. Admission units establish no actual spend. The counts above measure detector behavior only. Product performance and savings remain unmeasured.
 

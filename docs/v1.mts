@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import {readFileSync, existsSync} from 'node:fs'
 import {join, resolve} from 'node:path'
-import {allowedPaths, graph, history, read, root, sources} from './research/2026-12-15-aiur-v1-component-review/implementation/tools/graph.mts'
+import {allowedPaths, graph, history, read, root, sources, nativeFirst} from './research/2026-12-15-aiur-v1-component-review/implementation/tools/graph.mts'
 import {reviewed} from './research/2026-12-15-aiur-v1-component-review/implementation/integration/acceptance.mts'
 import {byTicket, repo} from './research/2026-12-15-aiur-v1-component-review/implementation/integration/model.mts'
 import {capacityChecks, impactNotes, loadExamples, ranges, validate} from './research/2026-12-15-aiur-v1-component-review/implementation/launch/examples.mts'
@@ -19,7 +19,7 @@ const index = new Map(all.map(t=>[t.id,t]))
 const pilot=['V1-01-A','V1-01-C','V1-01-B','V1-01-D','V1-15-A','V1-15-B','V1-50-A','V1-50-C']
 const ref=(id:string)=>id+' #'+index.get(id)!.tracker
 const needs=(t:Ticket)=>t.depends_on.map(ref).join(', ') || 'no graph prerequisite'
-const intro='Planning only · one primary component · about 20% of the weekly allocation including prerequisites. Check live scope, authority and ownership. No activation.'
+const intro='Planning only · branch v1 · one primary component · about 20% of the weekly allocation including prerequisites. Use the current spec. V0 is historical evidence. Check live scope, authority and ownership. No activation.'
 const support='If blocked, supply only the required operation through its own authorized package, verify it, then return to the primary caller.'
 const decision='Open for operator review. Both options preserve the Aiur package and product interfaces. No dependency approved.'
 const ticketLine=(t:Ticket)=>ref(t.id)+' · '+t.title+'\n  After · '+needs(t)
@@ -131,7 +131,7 @@ function brief(t:Ticket) {
     '## Smallest path · '+component+' · '+source.level+'/5 · '+describeLanguage(lang),
     lang.why+' '+lang.deps,
     lang.test?'Shell check · '+lang.test+' Keep filed paths until a scope change is approved.':'',
-    section('Existing owner and reuse target')+'\n'+(lang.boundary ?? section('Contract and invariants')),
+    nativeFirst(section('Existing owner and reuse target'))+'\n'+(lang.boundary ?? section('Contract and invariants')),
     'Research suggestion · '+option.route+' · '+trial+'\n'+row.decision,
     decision+' Review both paths with node docs/v1.mts '+component+'.\n'+support,
     '## Reviewed acceptance',
@@ -149,7 +149,7 @@ function brief(t:Ticket) {
     'Keep the change inside the listed path and allowed test. Simulate peers in incident replays. For integration, missing required counterpart or live evidence stays unverified. A research result alone cannot prove package delivery.',
     'Report control, failure and recovery, verification commands, cost, new surface, rollback and unresolved facts. No auto-dispatch.',
     ids.length?'Local successors · '+ids.join(', ')+' (check their other inputs first)':'',
-    'Component · '+dir+'/components/'+component+'.md\nPrior evidence · '+repo+'/blob/9fa063c5cc48dc1dc0333765b6e70c56e5f7e7fd/'+audit.evidence[0]+' (historical)\nFlow and exceptions · V1.md'
+    'Component · '+dir+'/components/'+component+'.md#'+id.toLowerCase()+'\nPrior evidence · '+repo+'/blob/9fa063c5cc48dc1dc0333765b6e70c56e5f7e7fd/'+audit.evidence[0]+' (historical)\nFlow and exceptions · V1.md'
   ].filter(Boolean).join('\n\n')
 }
 
@@ -247,6 +247,8 @@ function check() {
   for (const t of all) {
     const text=describe(t.id)
     assert.equal(text,describe(String(t.tracker)))
+    assert(text.includes('branch v1') && text.includes('/components/'+t.component+'.md#'+t.id.toLowerCase()),t.id+' source')
+    assert(!text.includes('Try the existing path first.'),t.id+' old reuse advice')
     assert.equal(text.includes('Suggested check · '),!!verificationNote(t.id),t.id+' check scope')
     assert.equal(text.includes('Workflow example · '),!!workflowNote(t.id),t.id+' workflow scope')
     assert(text.includes(workflowNote(t.id)),t.id)

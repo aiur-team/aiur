@@ -81,7 +81,7 @@ Promote only selected obligations with repeatable coverage, acceptable cost and 
 [accepted]: ../../../2026-12-17-reuse-options/probes/impact-accepted.json
 [drift]: ../../../2026-12-17-reuse-options/probes/impact-weakened.json
 [prior]: ../../../2026-12-17-reuse-options/RATTLE.md#fleet-view-was-the-deciding-case
-[rust]: ../../../../../src/lib/aiur/gateway/reconcile_policy.rs#L55-L66
+[rust]: https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/src/lib/aiur/gateway/reconcile_policy.rs#L55-L66
 [rule]: ../../studies/skills.md#rule-counterexample
 [lean]: https://github.com/leanprover/reference-manual/blob/092ba3bdf2ebae459cff7df7be6fce1a8b5e5078/Manual/ValidatingProofs.lean#L30-L46
 [comparator]: https://github.com/leanprover/lean4/blob/v4.37.1/src/lake/Lake/CLI/Help.lean#L417-L449

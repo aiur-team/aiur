@@ -1,6 +1,6 @@
 # Can one passing test release a failing sibling?
 
-**Offline differential replay · 19 December 2026.** Yes on the V0 expiry path. The [ticket file](../../../../src/test/quarantine.d/8464.txt) has two named tests. After three qualifying nights for either one, [V0](../../../../src/lib/aiur/landing_watch/quarantine_lifter.ex#L101-L117) can propose a lift by ticket number. The usual [file operation](../../../../src/lib/aiur/landing_watch/quarantine_lifter.ex#L295-L318) proposes removing both entries. We stopped at the callback. No issue, branch, exclusion or running test was changed.
+**Offline differential replay · 19 December 2026.** Yes on the V0 expiry path. The [ticket file](https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/src/test/quarantine.d/8464.txt) has two named tests. After three qualifying nights for either one, [V0](https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/src/lib/aiur/landing_watch/quarantine_lifter.ex#L101-L117) can propose a lift by ticket number. The usual [file operation](https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/src/lib/aiur/landing_watch/quarantine_lifter.ex#L295-L318) proposes removing both entries. We stopped at the callback. No issue, branch, exclusion or running test was changed.
 
 **Proposed requirement.** Evidence for every affected test must cover the same selection and the required distinct nights. One missing or failed member blocks an automatic whole-file removal. A deliberate, independently reviewed operator action is separate. This requirement is stronger than the observed implementation.
 
@@ -10,7 +10,7 @@ Following [Cedar's separation of model and implementation](../CEDAR.md), [Lean](
 
 [The Elixir probe](lift.exs) loads the actual parser, expiry decision and both checked-in entries at [the reviewed revision](https://github.com/aiur-team/aiur/tree/7d439b730386fd73a7b2a322912acb2931861850). It supplies synthetic nightly summaries and marks escalation already claimed to keep the probe offline. The lift callback records the requested ticket and stops. This excludes the journal, GitHub, other lift paths, approvals and effects.
 
-Each night maps one digit independently in each implementation. The [V0 reader](../../../../src/lib/aiur/landing_watch/quarantine_nightly_results.ex#L56-L86) can return a success fallback with named failures.
+Each night maps one digit independently in each implementation. The [V0 reader](https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/src/lib/aiur/landing_watch/quarantine_nightly_results.ex#L56-L86) can return a success fallback with named failures.
 
 | Digit | First test | Second test |
 | --- | --- | --- |

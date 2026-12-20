@@ -32,7 +32,7 @@ function sharedAssets() {
   for (const file of ['contract', 'graph', 'html', 'parse', 'styles']) {
     copy('packages/aiur-build-order/src/' + file + '.js', 'aiur-build-order/' + file + '.js');
   }
-  for (const file of ['glyphs.js', 'settings.js', 'settings.css', 'trials.js',
+  for (const file of ['glyphs.js', 'settings.js', 'settings.css',
     'factories.js', 'compare.js', 'examples.js', 'fleet.js']) {
     copy('website/src/home/' + file, 'home/' + file);
   }

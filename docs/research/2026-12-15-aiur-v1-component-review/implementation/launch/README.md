@@ -20,7 +20,7 @@ The six deferred comparisons concern timing tools in BO-05, ingress verification
 
 ## Why wave numbers cannot authorize work
 
-The [V0 example](../../../../../packages/aiur-build-order/fixtures/build-order.v1.json) has a hard edge from BO-005 to BO-004. Moving BO-005 to a wave before BO-004 still produced two accepted viewer parses at the [review baseline](https://github.com/aiur-team/aiur/tree/4cf2a691dd56aee978d338d999eb4eeb5a4a38ce). These are the viewer fixture’s IDs. The parser tests renderability. Do not use a saved wave as an eligibility decision. Read the exact hard edges, changes since the snapshot, current holds and authority.
+The [V0 example](https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/packages/aiur-build-order/fixtures/build-order.v1.json) has a hard edge from BO-005 to BO-004. Moving BO-005 to a wave before BO-004 still produced two accepted viewer parses at the [review baseline](https://github.com/aiur-team/aiur/tree/4cf2a691dd56aee978d338d999eb4eeb5a4a38ce). These are the viewer fixture’s IDs. The parser tests renderability. Do not use a saved wave as an eligibility decision. Read the exact hard edges, changes since the snapshot, current holds and authority.
 
 ```sh
 node --input-type=module <<'JS'

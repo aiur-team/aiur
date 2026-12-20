@@ -77,7 +77,7 @@ Try the handoff, reuse and proof tasks first on representative work. Keep shorte
 
 These examples are research inputs. Supply the fictional evidence only, make no external changes and grade each response against the stated check. The first five procedures have the pilot comparisons above. The other ten are untested proposals.
 
-The drafts and shared rules below are generated from [skillLibrary](../library/src/policies.json). Edit the owner there and run `node library/scripts/skill-study.mjs --write` from the review directory. [Preview checks](../library/README.md) detect stale text and links.
+The drafts and shared rules below are generated from [skillLibrary](../library/src/policies.json). Edit the owner there and run `node library/scripts/skill-study.mjs --write` from the review directory. [Preview checks](https://github.com/aiur-team/aiur/blob/main/docs/research/2026-12-15-aiur-v1-component-review/library/README.md) detect stale text and links.
 
 ### What changed in this request?
 

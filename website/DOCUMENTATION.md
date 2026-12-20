@@ -19,6 +19,32 @@ The marketing page at `/` and the handbook at `/docs/` share the Aiur theme. Bui
 
 The landing heading retains `/docs/#overview`. Six bookmarks into sections of the former home page redirect to the same fragments at `/docs/v0/` on page load. The [site config](docs-app/.vitepress/config.ts) handles those fragments because browsers omit them from HTTP requests. Keep the V1 and V0 navigation links on both versions. The previous `concepts/what-is-aiur` redirect now points to the V0 overview.
 
+## Publish a V1 change
+
+The [V1 specifications](https://github.com/aiur-team/aiur/blob/v1/V1.md) own the design. A website PR carries a snapshot so the site can build offline at a reviewed revision. The branches have separate histories. Never merge them into each other.
+
+1. Land the spec and its acceptance examples on `v1`. Reconcile each affected live issue with its reviewed brief, including dependencies and decisions made after filing. Preserve assignments, scope and any operator edits. For a full read-only comparison, use `node docs/research/2026-12-15-aiur-v1-component-review/implementation/tools/receipt.mts --live` in an authenticated checkout. Investigate differences before editing a ticket.
+2. In a **clean publishing branch based on main**, fetch the reviewed sources. Confirm the commit is the intended merged result. Stop if the revision or any file differs unexpectedly.
+
+```sh
+git fetch origin refs/heads/v1:refs/remotes/origin/v1
+git log -1 --oneline origin/v1
+R=docs/research/2026-12-15-aiur-v1-component-review
+git restore --source=origin/v1 -- V1.md docs/v1.mts docs/spec/volunteer-agents.md \
+  "$R" ":(exclude)$R/library" docs/research/2026-12-17-reuse-options \
+  docs/research/2026-12-17-volunteer-agents
+git restore --source=origin/v1 -- "$R/library/src/catalog.json" \
+  "$R/library/src/policies.json" "$R/library/src/home/trials.js"
+node website/scripts/check-v1-source.mjs --pin
+node website/scripts/check-homepage.mjs --write
+git status --short
+```
+
+3. Review the generated directory, guide text, examples, illustrations and skill links for any changed responsibility. Keep old URLs working for renamed or consolidated proposals. Review the public page and the homepage example together. The research UI stays separate.
+4. [Check the site](#check-a-change). Link the spec PR, example issues and published revision in the companion PR targeting `main`. A merge verifies the repository snapshot. Check production separately if a deployment is requested.
+
+[`v1-source.json`](v1-source.json) records the revision, file count and digest. The pin command compares every shared file with the fetched Git tree, including new files. `npm run assert` checks the local snapshot without access to GitHub or V1 tools. A new shared directory requires updating the file selection and workflow paths together. V1 runtime packages and checks stay on `v1`.
+
 ## Updating the evidence
 
 Follow the [audit instructions](../docs/research/2026-12-15-aiur-v1-component-review/audit/README.md). The [projection](docs-app/scripts/audit.ts) joins the stable plan and catalog to the findings. Change estimates there by editing the corresponding JSON finding. The generated [report](../docs/research/2026-12-15-aiur-v1-component-review/audit/REPORT.md) must match that join. The VitePress local search splitter indexes dynamic routes explicitly. Review field selection in the splitter, the component template and the JSON export before adding data. Keep private notes and browser state out of all three.

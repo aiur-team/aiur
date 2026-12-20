@@ -8,7 +8,7 @@ These are research fixtures. All agents, human responses and external writes in 
 
 ## V0 as the baseline
 
-The [replay](../../2026-12-15-aiur-v1-component-review/implementation/integration/workflow-probe.mts) invokes [V0's actual reducer](../../../../src/priv/workflow_engine/engine.mts) and [design ladder](../../../../src/priv/workflow_engine/ladder.mts) from [7d439b7](https://github.com/aiur-team/aiur/commit/7d439b730386fd73a7b2a322912acb2931861850).
+The [replay](../../2026-12-15-aiur-v1-component-review/implementation/integration/workflow-probe.mts) invokes [V0's actual reducer](https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/src/priv/workflow_engine/engine.mts) and [design ladder](https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/src/priv/workflow_engine/ladder.mts) from [7d439b7](https://github.com/aiur-team/aiur/commit/7d439b730386fd73a7b2a322912acb2931861850).
 
 - A and B feed check C, then D. A hard cycle was rejected. Returning A for changes left B completed once, withheld D and rejected all 12 superseded C completions. Keep these properties.
 - Same A output, same reason for every return. After 12 returns A was ready for round 13. The run contained 26 attempts at that point. A retained ten previous rounds of context. Limiting history alone did nothing to limit retries in this reducer. A separate external operator could stop work.

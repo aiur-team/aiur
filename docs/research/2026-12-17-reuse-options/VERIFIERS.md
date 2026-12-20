@@ -1,6 +1,6 @@
 # Which verifier belongs in this change?
 
-**Decision guide · 19 December 2026.** Keep [Aiur's implementation choices](../../../CONTRIBUTING.md#language-cutoff). Prove the smallest rule whose failure matters. Keep proofs and models in development tooling. Make the deployed artifact, its integration and its observed behavior separate subjects of verification. For projects using Aiur, choose the tool that matches their existing language and risks.
+**Decision guide · 19 December 2026.** Keep [Aiur's implementation choices](https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/CONTRIBUTING.md#language-cutoff). Prove the smallest rule whose failure matters. Keep proofs and models in development tooling. Make the deployed artifact, its integration and its observed behavior separate subjects of verification. For projects using Aiur, choose the tool that matches their existing language and risks.
 
 **Evidence level.** We ran [Lean and Kani](probes/FORMAL.md), a [Lean and Elixir comparison](probes/LIFT.md), [TLC](probes/RUNNER.md), a [Dafny to JavaScript exercise](probes/TRANSFER.md), [C with CBMC](probes/PORTABLE.md) and a [matched rule in Rust and Lean](probes/IMPACT-CHECKS.md). See the [agent tool review](PROOF-TOOLS.md) before choosing a new language. The remaining choices below are a screen of upstream sources. Their suitability, speed, maintenance and platform support need confirmation on the target project. Links pin the material examined. A pin records research provenance and grants no dependency approval.
 

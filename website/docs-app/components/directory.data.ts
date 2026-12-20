@@ -6,6 +6,7 @@ declare const data: Audit['directory']
 export { data }
 
 export default defineLoader({
-  watch: ['audit/*.json', 'library/src/*.json', 'plan.json', 'inventory.json'].map(p => '../../../' + research + '/' + p),
+  watch: ['audit/*.json', 'library/src/*.json', 'plan.json', 'inventory.json',
+    'implementation/sources/*.json'].map(p => '../../../' + research + '/' + p),
   load: () => assemble(resolve('../..')).directory
 })
