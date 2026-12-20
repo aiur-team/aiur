@@ -63,6 +63,32 @@ test('a formal report cannot mask an untested save or failing package', async ({
   }
 })
 
+test('the report selected during loading survives startup', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  let release!: () => void
+  const held = new Promise<void>(resolve => { release = resolve })
+  await page.route('**/assets/app.*.js', async route => {
+    await held
+    await route.continue()
+  })
+  const choice = page.getByRole('radio', { name: 'Broken build' })
+  try {
+    await page.goto('v1/verification#formal-verification', { waitUntil: 'commit' })
+    await choice.check()
+    await expect(choice).toBeChecked()
+  } finally {
+    release()
+  }
+  // The separate graph reacts only once the page has started.
+  const example = page.getByRole('button', { name: 'Stale display' })
+  await expect.poll(async () => {
+    await example.click()
+    return example.getAttribute('aria-pressed')
+  }).toBe('true')
+  await expect(choice).toBeChecked()
+  await expect(page.locator('.finding:visible dd')).toHaveText(['Passed', 'Failed', 'Unverified'])
+})
+
 test.describe('static verification guide', () => {
   test.use({ javaScriptEnabled: false })
   test('readers can compare reports before scripts load', async ({ page }) => {

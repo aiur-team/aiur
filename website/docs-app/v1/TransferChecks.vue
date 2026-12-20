@@ -33,7 +33,9 @@ const reports = [
   <fieldset class="report-example" aria-label="Sample release report">
     <template v-for="(report, i) in reports" :key="report.label">
       <label>
-        <input type="radio" name="transfer-report" :checked="i === 0" :aria-describedby="'finding-' + i">
+        <!-- A dynamic checked binding would overwrite a reader’s early selection on hydration. -->
+        <input v-if="i === 0" type="radio" name="transfer-report" checked aria-describedby="finding-0">
+        <input v-else type="radio" name="transfer-report" :aria-describedby="'finding-' + i">
         {{ report.label }}
       </label>
       <div class="finding" :id="'finding-' + i">
