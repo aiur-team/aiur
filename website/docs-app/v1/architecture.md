@@ -147,6 +147,8 @@ If both are equally urgent and the tests remain valid at either width, V1 would 
 
 If only one test fits, favor the shared prerequisite. After one such pass, give the oldest fitting waiter the next turn in its class. Keep both sessions active. An ongoing test that cannot safely change width keeps its grant until it finishes. Urgency, reserved shares and hard limits still apply.
 
+If tickets start independently and later need the same result, [check active work and save only the affected step](/v1/verification#when-parallel-work-meets). Opening a producer PR can allow inspection. Delivery still needs the evidence the project requires.
+
 ### One ticket impact calculation
 
 **V1 proposal.** [Build Order](/components/group-build-order#ticket-examples) would provide one pure function, `ticketImpact(snapshot)`. It counts the tickets that could start or resume if a prerequisite reached its required milestone. [Ticket Handling](/components/group-tickets) supplies current holds and dependency facts.

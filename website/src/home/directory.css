@@ -96,6 +96,13 @@
 .trialLinks{margin-top:18px;color:var(--blue);gap:16px;flex-wrap:wrap;font-size:.93rem}
 .trialLinks code{margin-right:auto}
 .trialLinks a:hover{text-decoration:underline}
+#componentSpec,.proposedCheck a{display:inline-flex;align-items:center;gap:7px;min-height:38px;color:var(--blue);font-size:.92rem;font-weight:550}
+#componentSpec{margin-left:auto;padding-inline:5px}
+.proposedCheck{border-bottom:1px solid var(--line);padding-bottom:10px;margin-bottom:15px}
+.proposedCheck p{font-size:1rem}
+.proposedCheck strong{color:var(--light);font-weight:600}
+.proposedCheck a+a{margin-left:18px}
+#componentSpec:hover,.proposedCheck a:hover{text-decoration:underline}
 .manual{flex-basis:100%;background:var(--bg);color:var(--ink);border:1px solid var(--line);font:1rem var(--font);border-radius:8px;padding:10px}
 @media(max-width:1220px){
  #results{grid-template-columns:repeat(2,minmax(0,1fr))}

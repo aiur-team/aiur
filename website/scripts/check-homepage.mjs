@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { readdirSync, readFileSync, statSync } from 'node:fs'
+import { readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { examples } from '../src/home/examples.js'
 import { glyph } from '../src/home/glyphs.js'
 import { stations, stories, storySteps } from '../src/home/stories.js'
@@ -25,7 +25,8 @@ const sources = 'implementation/sources/'
 const ratings = readdirSync(new URL(sources, research)).filter(f => f.endsWith('.json'))
   .flatMap(f => json(sources + f))
 const byId = new Map(ratings.map(r => [r.id, r.level]))
-const reviewed = new Map(json('inventory.json').map(c => [c.component, byId.get(c.id)]))
+const inventory = json('inventory.json')
+const reviewed = new Map(inventory.map(c => [c.component, byId.get(c.id)]))
 assert.equal(ratings.length, 78)
 assert.equal(byId.size, ratings.length)
 assert.deepEqual(ids, new Set(reviewed.keys()))
@@ -35,6 +36,42 @@ assert.equal(data.preview, true)
 assert.equal(ids.size, data.components.length)
 assert.equal(categories.size, data.categories.length)
 assert.doesNotMatch(raw + html, /chatgpt\.site|\.\.\/|\/Users\/|\/workspace\/|Open Game Maker|\bOGM\b/i)
+
+// Publish only the short verification rule and links to the deeper ticket examples.
+// Keep the marketing build independent of the research tree and of the docs build.
+const slugs = new Map(inventory.map(c => [c.id, c.component]))
+const tickets = json('implementation/graph.json').tickets
+const owners = new Map(tickets.map(t => [t.id, slugs.get(t.component)]))
+assert.equal(owners.size, tickets.length)
+assert.equal(new Set(tickets.map(t => t.tracker)).size, tickets.length)
+const plans = new Map()
+for (const { ticket, method, rule } of json('implementation/integration/methods.json')) {
+  const slug = owners.get(ticket)
+  assert(ids.has(slug) && !plans.has(slug), ticket + ' has an unknown or repeated owner')
+  assert(['Test', 'Kani', 'Lean', 'TLC'].includes(method) && rule.trim(), ticket)
+  assert.doesNotMatch(rule, /https?:|[<>\r\n]|Open Game Maker|\bOGM\b/i)
+  plans.set(slug, { ticket, method, rule, issues: {} })
+}
+assert.deepEqual(new Set(plans.keys()), ids)
+for (const { id, tracker } of tickets) {
+  assert(Number.isSafeInteger(tracker) && tracker > 0, id)
+  plans.get(owners.get(id)).issues[id] = tracker
+}
+for (const [key, source] of [['workflows', 'workflow-choices'], ['handoffs', 'handoffs']]) {
+  for (const { ticket } of json('implementation/integration/' + source + '.json')) {
+    const plan = plans.get(owners.get(ticket))
+    assert(plan && !plan[key]?.includes(ticket), ticket + ' unknown or repeated ' + key)
+    ;(plan[key] ??= []).push(ticket)
+  }
+}
+for (const component of data.components) {
+  const spec = '/docs/components/' + component.id
+  const verification = plans.get(component.id)
+  if (process.argv.includes('--write')) Object.assign(component, { spec, verification })
+  const refresh = component.id + ' is stale. Run node scripts/check-homepage.mjs --write'
+  assert.equal(component.spec, spec, refresh)
+  assert.deepEqual(component.verification, verification, refresh)
+}
 for (const [,name] of html.matchAll(/data-glyph="([^"]+)"/g)) glyph(name)
 for (const [,id] of html.matchAll(/href="#([^"]+)"/g)) assert(html.includes('id="' + id + '"'))
 for (const [,id] of html.matchAll(/data-level="([^"]+)"/g)) assert(ids.has(id), id)
@@ -123,6 +160,17 @@ for (const [,rows] of groups) {
       assert.match(source(factories[i],path), /^https:\/\/github\.com\/[^/]+\/[^/]+\/blob\/[a-f0-9]{40}\/.+#L\d+(-L\d+)?$/)
     })
   }
+}
+if (process.argv.includes('--write')) {
+  // Preserve the existing one-row-per-component format for reviewable updates.
+  const compact = v => {
+    if (Array.isArray(v)) return '[' + v.map(compact).join(', ') + ']'
+    if (v && typeof v === 'object') return '{' + Object.entries(v).map(([k,x]) => JSON.stringify(k) + ': ' + compact(x)).join(', ') + '}'
+    return JSON.stringify(v)
+  }
+  const entries = Object.entries(data).map(([k,v]) => ' ' + JSON.stringify(k) + ': ' +
+    (Array.isArray(v) ? '[\n  ' + v.map(compact).join(',\n  ') + '\n ]' : compact(v)))
+  writeFileSync(new URL('../public/directory.json', import.meta.url), '{\n' + entries.join(',\n') + '\n}\n')
 }
 console.log('Checked', ids.size, 'components,', categories.size, 'categories, both review paths for',
   stories.length, 'stories across', stations.length, 'stations and', factories.length, 'factory columns.')

@@ -119,7 +119,7 @@
     <h2>Find a component</h2>
     <p>Browse the V1 proposal by category. See where agents make decisions and where code follows fixed rules.</p>
     <label class="field" id="openSearch"><span data-glyph="magnifying-glass"></span>
-     <input id="libraryQuery" type="search" aria-label="Search the library" placeholder="Search by tool, skill or setting…" autocapitalize="off" spellcheck="false" autocomplete="off">
+     <input id="libraryQuery" type="search" aria-label="Search the library" placeholder="Search components, skills or tickets…" autocapitalize="off" spellcheck="false" autocomplete="off">
      <kbd>/</kbd></label>
    </div>
    <p id="directoryStatus" class="aside" role="status" hidden></p>
@@ -204,6 +204,14 @@
      </div>
      <a href="/docs/v1/verification" class="textButton">Explore formal verification <span aria-hidden="true">→</span></a>
     </div>
+    <div class="workflowProof" id="parallel-work">
+     <div><h3>Can we add impact audio before combat is ready?</h3>
+      <p>Check active tickets, owners and pull requests first. Animation sets the swing timing. Combat already plans to emit a confirmed hit. Audio can use that event.</p>
+      <p>Test the clip with fixtures for hits and misses. Save it, park the wiring step and release the worker. When the combat pull request opens, recheck the event on its latest revision before resuming just the wiring.</p>
+      <p>After merge, play the combined build. Each hit should sound once. A miss should stay silent.</p>
+     </div>
+     <a href="/docs/v1/verification#when-parallel-work-meets" class="textButton">Follow the handoff <span aria-hidden="true">→</span></a>
+    </div>
    </div>
   </div>
  </section>
@@ -220,7 +228,10 @@
 <footer><div class="wrap"><a class="brand" href="#top"><img src="/aiur-style/assets/aiur-logo.png" width="36" height="32" alt="">Aiur</a>
  <nav aria-label="Resources"><a href="/docs/skills">Skills</a><a href="/llms.txt">Agent guide</a><a href="/docs/">Docs</a><a href="https://github.com/aiur-team/aiur">GitHub</a></nav></div></footer>
 <dialog id="finder" aria-labelledby="componentName">
- <div class="finderHead"><span id="componentCategory"></span><button class="square" type="button" id="close" data-glyph="x-mark" aria-label="Close component"></button></div>
+ <div class="finderHead"><span id="componentCategory"></span>
+  <a id="componentSpec"><span data-glyph="book-open"></span>V1 spec</a>
+  <button class="square" type="button" id="close" data-glyph="x-mark" aria-label="Close component"></button>
+ </div>
  <article id="about"></article>
 </dialog>
 

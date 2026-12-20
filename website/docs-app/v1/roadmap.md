@@ -2,7 +2,7 @@
 
 ## Start the pilot
 
-Share the [one-page agent handoff](https://github.com/aiur-team/aiur/blob/ed717819c0f190ad1869022f3a149b414c262eb3/V1.md) with the issue number and the person who needs the result. It includes a prompt, the full plan and the sequence from request to verification.
+Share the [one-page agent handoff](https://github.com/aiur-team/aiur/blob/main/V1.md) with the issue number and the person who needs the result. It includes a prompt, the full plan and the sequence from request to verification.
 
 From the reviewed checkout with Node 24, read the order and open a brief.
 
@@ -10,6 +10,7 @@ From the reviewed checkout with Node 24, read the order and open a brief.
 node docs/v1.mts pilot
 node docs/v1.mts BO-01
 node docs/v1.mts 9061
+node docs/v1.mts handoffs
 ```
 
 Start with [one reservation](/components/group-runner#ticket-examples). Keep the direct comparison inside Agent Runner. Review [both implementation options](/components/group-runner#reuse-options) before selecting one. Then take [Request](/components/request) and [Message Delivery](/components/message-delivery) in turn.

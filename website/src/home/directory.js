@@ -7,12 +7,15 @@ const featured=['group-build-order','workspace-prewarming','group-quota','reques
 const stop=new Set('a an the do how my for can to on i and with of in'.split(' '));
 const terms={mockup:'mock',fidelity:'mock',implementation:'implement',watching:'monitor',cheaper:'cost',sandboxing:'sandbox',duplicate:'existing',duplicates:'existing',billing:'cost',pricing:'cost',pulls:'pull',limits:'limit',tokens:'token',worktrees:'checkout',worktree:'checkout',permissions:'permission',cache:'cach',caching:'cach',gh:'github',rate:'budget',agents:'agent',reviews:'review',releases:'release',handoffs:'handoff',messages:'message',monitoring:'monitor',roles:'role',testing:'test'};
 const clean=s=>s.toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
+function checkTerms({method,rule,issues,workflows=[],handoffs=[]}){
+ return [method,rule,...Object.keys(issues),...Object.values(issues),workflows.length?'workflow':'',handoffs.length?'handoff':''].join(' ');
+}
 const $=s=>document.querySelector(s);
 export function directory({data,esc,menu,copy,glyph,trial}){
  const {categories,components,recipes}=data,byId=new Map(components.map(x=>[x.id,x]));
  const search=$('#libraryQuery'),nav=$('#categories'),list=$('#results'),tally=$('#tally'),action=$('#all'),modal=$('#finder'),about=$('#about');
  const groups=new Map(categories.map(c=>[c.id,c]));
- const searchText=new Map(components.map(c=>[c.id,clean([c.name,c.id,invocation(c),c.summary,settingTerms(c.settings),examples[c.id][0],c.example,c.area,...c.also,groups.get(c.category).title,c.trial.goal,c.id==='group-workflow'?recipes.map(r=>[r.name,r.goal,...r.stages.flat()].join(' ')).join(' '):''].join(' '))]));
+ const searchText=new Map(components.map(c=>[c.id,clean([c.name,c.id,invocation(c),c.summary,settingTerms(c.settings),checkTerms(c.verification),examples[c.id][0],c.example,c.area,...c.also,groups.get(c.category).title,c.trial.goal,c.id==='group-workflow'?recipes.map(r=>[r.name,r.goal,...r.stages.flat()].join(' ')).join(' '):''].join(' '))]));
  const pill=c=>`<span class="family" data-family="${c.category}">${esc(groups.get(c.category).title)}</span>`;
  const menuItems=[{id:'featured',art:'sparkles',title:'Featured'},{id:'all',art:'squares-2x2',title:'All components'},...categories];
  const params=new URLSearchParams(location.search),filter=$('#levelFilter');
@@ -56,9 +59,11 @@ export function directory({data,esc,menu,copy,glyph,trial}){
  }
  function render(){
   const q=clean(search.value),words=q.split(' ').filter(w=>w&&!stop.has(w));
+  const ticket=/^(v1 \d+ [a-z]|\d{4,})$/.test(q);
   const current=components.filter(c=>q&&[c.skill,invocation(c)].some(cmd=>clean(cmd)===q));
   const exact=current.length?current:components.filter(c=>q&&c.also.some(cmd=>cmd.startsWith('/')&&clean(cmd)===q));
-  const found=exact.length?exact:components.filter(c=>words.every(w=>searchText.get(c.id).includes(w)||(terms[w]&&searchText.get(c.id).includes(terms[w]))));
+  const found=ticket?components.filter(c=>Object.entries(c.verification.issues).some(([key,n])=>q===clean(key)||q===String(n)))
+    :exact.length?exact:components.filter(c=>words.every(w=>searchText.get(c.id).includes(w)||(terms[w]&&searchText.get(c.id).includes(terms[w]))));
   const pool=level==='all'?found:found.filter(c=>c.level===Number(level));
   const filtered=(id,rows=pool)=>id==='featured'?featured.map(k=>byId.get(k)).filter(x=>rows.includes(x)):id==='all'?rows:rows.filter(c=>c.category===id);
   for(const b of filter.querySelectorAll('button'))b.setAttribute('aria-pressed',String(b.dataset.filterLevel===level));
@@ -136,12 +141,20 @@ export function directory({data,esc,menu,copy,glyph,trial}){
   if(!modal.open)opener=document.activeElement;
   opened=c;trial.select(id);
   $('#componentCategory').innerHTML=pill(c);
+  $('#componentSpec').href=c.spec;
+  const {rule,workflows,handoffs}=c.verification;
+  const exampleLabel=handoffs?'Handoff examples':workflows?'Workflow examples':'Ticket examples';
   const [subtitle,...steps]=examples[id];
   about.dataset.family=c.category;
   const flow=steps.map(([icon,label])=>`<li><span>${glyph(icon,32)}</span><strong>${esc(label)}</strong></li>`).join('');
   about.innerHTML=`<div class="unitTitle">${glyph(c.icon,38)}<h2 id="componentName">${esc(c.name)}</h2></div>
    <p>${esc(subtitle)}</p>
    <ol class="flow" aria-label="Example">${flow}</ol>
+   <div class="proposedCheck">
+    <p><strong>Proposed check</strong> · ${esc(rule)}</p>
+    <a href="${esc(c.spec)}#verification-plan">Verification plan</a>
+    <a href="${esc(c.spec)}#ticket-examples">${exampleLabel}</a>
+   </div>
    <details class="levelDetail">
     <summary>Determinism ${levelMark(c)}<span>${levels[c.level-1][0]}</span>${glyph('chevron-down',18)}</summary>
     <dl><dt>Agent judgment</dt><dd>${esc(c.judgment)}</dd><dt>Code</dt><dd>${esc(c.operation)}</dd></dl>
