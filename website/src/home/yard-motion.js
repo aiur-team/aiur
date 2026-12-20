@@ -75,15 +75,16 @@ function rejoin(u,l){
 export const stations=branch.map((y,l)=>starts.map((_,i)=>[0,1].map(k=>({x:stationX(i,k),l,i,k,moves:[]}))));
 const stageScale=[1,.86,.86,.86,1.06];
 const anchor=(id,stage)=>stage?Math.max(8,heights[id][stage-1]*stageScale[stage]-9):5;
+const shared=device=>device;
 
 // The same itinerary drives claws, loads, doors and switch blades.
-function itinerary(j,l){
- const id=variant(j,l),product=projects[id],y=bus[l],b=branch[l];
+function itinerary(j,l,stops,resource=shared){
+ const id=stops?null:variant(j,l),y=bus[l],b=branch[l];
  const segments=[],steps=[];
  let t=0,pos=[30,y],stage=0;
  function add(end,to,type,device){
-  const s={start:t,end,from:pos,to,type,stage,id,device:device?.i,epoch:j*period+t,top:anchor(id,stage)};
-  if(device)device.moves.push(s);
+  const s={start:t,end,from:pos,to,type,stage,id,device:device?.i,epoch:j*period+t,top:stops?5:anchor(id,stage)};
+  if(device)resource(device).moves.push(s);
   segments.push(s);t=end;pos=to;return s;
  }
  const arm=(end,i,to)=>add(end,to,'arm',routes[l][i]);
@@ -92,7 +93,8 @@ function itinerary(j,l){
  arm(1.85,0,[146,y]);
  // Each bit selects one of the six stations. Stay on the same belt through
  // consecutive operations, and change lanes only when the next bit changes.
- const visits=product.pairs.flatMap(mask=>[Boolean(mask&1),Boolean(mask&2)]);
+ const visits=stops?stations[l].flat().map((_,k)=>stops.includes(k)):
+  projects[id].pairs.flatMap(mask=>[Boolean(mask&1),Boolean(mask&2)]);
  const switched=visits[0],returning=visits.at(-1);
  const ship=release-2+.68*l,exit=eastDock-106,turnTime=1.5;
  const crosses=k=>Boolean(visits[k-1])!==Boolean(visits[k]);
@@ -120,6 +122,27 @@ function itinerary(j,l){
 }
 export const orders=Array.from({length:slots},(_,j)=>bus.map((_,l)=>itinerary(j,l)));
 export const order=(j,l)=>orders[wrap(j,slots)][l];
+// Each walkthrough uses the same track geometry with a private timetable.
+// Seeking is stateless, so reversing or leaving a story never edits the yard.
+export function journey(stops){
+ if(!stops.length||stops.some((n,i)=>!Number.isInteger(n)||n<0||n>=6||n<=stops[i-1])){
+  throw Error('Expected ordered stations on the six-stop line');
+ }
+ const devices=new Map();
+ const device=d=>{
+  if(!devices.has(d))devices.set(d,{...d,moves:[]});
+  return devices.get(d);
+ };
+ const run=itinerary(0,0,stops,device);
+ // Endpoints are stationary train windows, one on either side of the yard.
+ const marks=[-.6,...run.steps.map(s=>s.mid),run.release+.65];
+ function clock(position){
+  const at=Math.max(0,Math.min(marks.length-1,position+1));
+  const index=Math.min(Math.floor(at),marks.length-2);
+  return lerp(marks[index],marks[index+1],at-index);
+ }
+ return {run,device,clock};
+}
 // Cyclic time relative to a specific device's most recent engagement.
 function schedule(device,t){
  const moves=device.moves;
@@ -142,14 +165,16 @@ export function carry(s,u){
    closed:ease((u-.018)/.18)*ease((w-u)/.15),top:s.top};
 }
 export function armPose(a,t){
- const {previous:s,next,age,until}=schedule(a,t),w=s.end-s.start;
- if(age<w)return carry(s,age);
- const since=age-w,retreat=ease((since-.26)/.85),approach=ease((until-.25)/.85);
  // Stow each pair facing inward. Stay parallel to arriving freight until
  // the open fingers are directly over the flatcar, then lower the wrist.
  const dock=a.i===0||a.outbound;
  const py=dock?bus[a.l]+(a.l?18:-14):a.parkY;
  const px=dock?a.base[0]+(a.l?59:94):a.parkX-skew*(py-a.base[1]);
+ const run=schedule(a,t);
+ if(!run)return {x:px,y:py,closed:0,z:39,top:17};
+ const {previous:s,next,age,until}=run,w=s.end-s.start;
+ if(age<w)return carry(s,age);
+ const since=age-w,retreat=ease((since-.26)/.85),approach=ease((until-.25)/.85);
  const slide=(n,park)=>lerp(next.from[n],lerp(s.to[n],park,retreat),approach);
  return {x:slide(0,px),y:slide(1,py),closed:0,z:39*ease(since/.30)*ease(until/.30),
    top:lerp(next.top,lerp(s.top,17,retreat),approach)};
@@ -168,6 +193,7 @@ export function chamber(t,station){
   fillOpacity,progress:fillOpacity?clamp((age-travel)/s.hold):0};
 }
 export function switchState(t,d){
+ if(!d.moves.length)return 0;
  const {previous:s,age,until}=schedule(d,t);
  return Math.max(ease((.55-until)/.38),ease((s.end-s.start+.54-age)/.38));
 }

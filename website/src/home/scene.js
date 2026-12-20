@@ -1,10 +1,11 @@
 import gateway from '../../public/images/gateway.svg?raw';
 import {animateModels} from './app-art.js';
-import {armPose,at,chamber,distance,diverters,ease,freightLayer,job,loop,offset,order,orders,period,projection,rail,routes,scaleOf,slatPitch,stations,switchState,wrap} from './yard-motion.js';
+import {armPose,at,chamber,depth,distance,diverters,ease,freightLayer,job,journey,loop,offset,order,orders,period,projection,rail,routes,scaleOf,skew,slatPitch,slope,stations,switchState,wrap} from './yard-motion.js';
 import {trackEdge,center} from './railway.js';
 import {inputs} from './projects.js';
 import {craneArt,floorArt,plant,productArt,trainArt,yardDefs} from './yard-art.js';
 import {definitions} from './station.js';
+import {strokes} from './glyphs.js';
 
 const wide=[-80,-84,1630,873];
 const projectClock=(time,j)=>wrap(time-j*period+period,loop)-period;
@@ -24,8 +25,8 @@ const buildArm=(el,hands)=>{
  const shoulder=at(...a.base,30),upper=get('upper'),lower=get('lower'),elbow=get('elbow'),grip=get('grip'),wrist=get('wrist');
  const fingers=Array.from(el.querySelectorAll('[data-finger]')),light=get('grip-light');
  hands.append(grip,wrist);
- return time=>{
-  const t=time-offset(l),p=armPose(a,t);
+ return (time,device)=>{
+  const t=time-offset(l),p=armPose(device(a),t);
   const z=p.z+p.top+48;
   const end=at(p.x,p.y,z),dx=p.x-a.base[0],dy=p.y-a.base[1],dz=z-30;
   // Solve an equal-length two link arm in the vertical plane of its target.
@@ -38,6 +39,15 @@ const buildArm=(el,hands)=>{
   fingers.forEach(v=>transform(v,`translate(${round((p.top>12?5:0)*v.dataset.finger)} 0) rotate(${round(-v.dataset.finger*26*(1-p.closed))} ${14*v.dataset.finger} 0)`));
  };
 };
+function placeLoad(cur,load,shadow,under,freight){
+ // The roof hides cargo inside a chamber. Everywhere else floor depth
+ // determines which arms are in front, independently of lift height.
+ const {x,y,z}=cur,layer=cur.inside?under:freight[freightLayer(y)];
+ if(load.parentNode!==layer)layer.append(load);
+ const center=at(x,y,z);
+ shift(load,...center);shift(shadow,...at(x,y,-4));
+ return center;
+}
 function buildPiece(el,freight){
  const [j,l]=numbers(el,'piece');
  const load=el.querySelector('[data-load]'),tile=load.querySelector('use'),model=load.dataset.model,shadow=el.querySelector('[data-shadow]');
@@ -49,7 +59,7 @@ function buildPiece(el,freight){
   const off=t>=run.release+4.3||t< -4;
   if(off!==hidden){el.style.display=load.style.display=off?'none':'';hidden=off}
   if(hidden)return;
-  const cur=job(t-offset(l),run),{x,y,z}=cur;
+  const cur=job(t-offset(l),run);
   const nextMode=(run.mode+rotation)%inputs.length;
   if(stage!==cur.stage||mode!==nextMode){
    mode=nextMode;
@@ -57,13 +67,20 @@ function buildPiece(el,freight){
    tile.setAttribute('href',stage===0?'#yd-cargo-'+mode:'#model-'+model+'-'+stage);
    transform(tile,'scale('+scaleOf(stage)+')');
   }
-  // The pallet passes under the roof only while crossing a machine.
-  // Keep its shadow on the ground and the claws above it at every depth.
-  const layer=cur.inside?el:freight[freightLayer(y)];
-  if(load.parentNode!==layer)layer.append(load);
-  shift(load,...at(x,y,z));shift(shadow,...at(x,y,-4));
+  placeLoad(cur,load,shadow,el,freight);
  };
 }
+// One physical ticket keeps its shape and icon throughout a guided route.
+const ticketArt=`<g data-follow-floor style="display:none">
+ <ellipse rx="26" ry="18" fill="#020b1f" opacity=".6"/>
+ <g data-follow-ticket style="display:none">
+  <circle r="53" fill="url(#fm-glow)"/>
+  <g transform="matrix(1 ${slope} ${skew} ${depth} 0 0)">
+   <rect x="-24" y="-24" width="48" height="48" rx="6" fill="#0d7aab" stroke="#03283b" stroke-width="3"/>
+   <rect x="-24" y="-29" width="48" height="48" rx="6" fill="#33e8ff" stroke="#d7ffff" stroke-width="2.8"/>
+   <path transform="translate(-21 -26) scale(1.75)" d="${strokes.ticket}" fill="none" stroke="#073049" stroke-width="2.2"/>
+  </g>
+ </g></g>`;
 // Inline the same drawing twice. Each instance needs its own mask and paint IDs.
 function mountGateway(node,lane){
  const prefix=`gw${lane}-`;
@@ -99,10 +116,10 @@ export function makeScene(host){
   <clipPath id="yardBounds"><rect transform="${projection}" x="${trackEdge}" y="-150" width="${2*(center-trackEdge)}" height="1010"/></clipPath>
   <g clip-path="url(#yardBounds)">${floorArt()}
   ${trainArt()}
-  ${art.below}${loads}${art.above}
+  ${art.below}${loads}${ticketArt}${art.far}
   ${routes.map(row=>'<g data-freight></g>'+row.map(craneArt).join('')).join('')}
   <g data-freight></g><g data-hands></g>
-  ${art.holograms}
+  ${art.near}${art.holograms}
  </g></svg>`;
  const all=s=>Array.from(host.querySelectorAll(s));
  const hands=host.querySelector('[data-hands]'),freight=all('[data-freight]');
@@ -120,32 +137,58 @@ export function makeScene(host){
  const gates=all('[data-gateway]').map(mountGateway);
  const rotors=all('[data-switch]');
  const belt=host.querySelector('[data-tread]'),spurs=all('[data-spur]');
- return (t,rotation,uptime)=>{
+ const floor=host.querySelector('[data-follow-floor]'),ticket=floor.querySelector('[data-follow-ticket]');
+ const shadow=floor.querySelector('ellipse'),idle=all('[data-piece],[data-load],[data-train]:not([data-train="0"])');
+ const shared=d=>d;
+ let following=false;
+ function render(t,rotation,uptime,story){
+  const device=story?.device??shared;
+  if(following!==!!story){
+   following=!!story;
+   for(const el of idle)el.style.visibility=following?'hidden':'';
+   floor.style.display=ticket.style.display=following?'':'none';
+  }
   for(const render of gates)render(uptime);
-  animate(t);
+  if(!story)animate(t);
   for(const axle of axles){
-   const [x,y,a]=rail(distance(t-period*axle.j)+axle.delta);
+   // Let the original train round the bend and wait for the finished work.
+   if(story&&axle.j!==0)continue;
+   const clock=story?Math.min(t,period*2):t-period*axle.j;
+   const [x,y,a]=rail(distance(clock)+axle.delta);
    shift(axle.el,...at(x,y));
    if(axle.angle===a)continue;
    axle.angle=a;
    for(const layer of axle.layers)transform(layer,`rotate(${round(a)})`);
   }
-  loadsAt.forEach(render=>render(t,rotation));arms.forEach(render=>render(t));
+  if(!story)loadsAt.forEach(render=>render(t,rotation));
+  arms.forEach(render=>render(t,device));
   fans.forEach((el,i)=>transform(el,'rotate('+round(t*(i%2?122:-97)%360)+')'));
   for(const {pair:[l,i,k],bars,work,fill} of doors){
-   const s=chamber(t-offset(l),stations[l][i][k]);
+   const s=chamber(t-offset(l),device(stations[l][i][k]));
    for(const [el,x,y] of bars)shift(el,36*x,y*(15+29*(x<0?s.input:s.output)));
    work.setAttribute('opacity',round(s.busy));
    fill.setAttribute('opacity',round(s.fillOpacity));
    fill.setAttribute('width',round(42*s.progress));
   }
   for(const rotor of rotors){
-   const l=Number(rotor.dataset.switch),turn=switchState(t-offset(l),diverters[l]);
+   const l=Number(rotor.dataset.switch),turn=switchState(t-offset(l),device(diverters[l]));
    transform(rotor,'rotate('+round((l?90:-90)*turn)+')');
   }
   const travel=t*Number(belt.dataset.tread);
   belt.setAttribute('patternTransform',`translate(${round(travel%(3*slatPitch))} 0)`);
   for(const spur of spurs)spur.setAttribute('stroke-dashoffset',round((Number(spur.dataset.spur)-travel)%slatPitch));
+  if(story){
+   const current=job(t,story.run),[x,y]=placeLoad(current,ticket,shadow,floor,freight);
+   return {x,y,z:current.z,inside:!!current.inside};
+  }
+ }
+ let key,story;
+ const scene=(t,rotation,uptime)=>render(t,rotation,uptime);
+ scene.follow=(stops,position,uptime)=>{
+  const route=stops.join(',');
+  if(route!==key){story=journey(stops);key=route}
+  return render(story.clock(position),0,uptime,story);
  };
+ return scene;
 }
 

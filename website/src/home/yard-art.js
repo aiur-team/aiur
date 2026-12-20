@@ -125,7 +125,7 @@ function door(side,c){
  return plane(gates)+[1,-1].map(s=>tr(x+skew*s*36,slope*x+depth*s*36,slab(12,14,18,14,metal)+plane(R(-4,-5,8,10,night,2)+R(-2,-4,4,8,c,1),15))).join('');
 }
 // Paired stations share a crane. Each gateway shows one actual component per family.
-export const buildings=[['group-intake','request'],['group-skills','group-runner'],['group-delivery','group-testing']];
+export const buildings=[['request','group-skills'],['group-intake','group-runner'],['group-testing','group-delivery']];
 function chamberArt(l,i,k){
  const x=stationX(i,k),y=branch[l];
  const c='var(--family,#8bbcff)',owner=buildings[i][k];
@@ -169,7 +169,8 @@ export function plant(){
  const pads=bus.map((y,l)=>place(1334,y,0,plane(R(-39,-38,78,76,'#0c1a2b',8,metal,2)+
   R(-34,-32,68,64,'#1e3a57',5,lanes[l],2),2))).join('');
  const gates=decks.map((_,l)=>gateway(l));
- return {below:gates.map(g=>g.base).join('')+pads,above:rep(2,l=>rep(3,i=>rep(2,k=>chamberArt(l,i,k)))),
+ const row=l=>rep(3,i=>rep(2,k=>chamberArt(l,i,k)));
+ return {below:gates.map(g=>g.base).join('')+pads,far:row(0),near:row(1),
   holograms:gates.map(g=>g.hologram).join('')};
 }
 function vehicle(delta,car){

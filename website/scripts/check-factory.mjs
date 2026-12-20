@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
-import {armPose,at,branch,bus,chamber,decks,distance,freightLayer,job,loop,offset,order,orders,period,pitch,
+import {armPose,at,branch,bus,chamber,decks,distance,freightLayer,job,journey,loop,offset,order,orders,period,pitch,
   playback,quarter,rail,routes,slots,diverters,stations,starts,switchState,variant,beltSpeed} from '../src/home/yard-motion.js';
 import {eastDock,trackEdge,center} from '../src/home/railway.js';
 import {heights,inputs,paint,projects} from '../src/home/projects.js';
 import {modelColors,modelMark} from '../src/home/model-marks.js';
 import {appArt,models} from '../src/home/app-art.js';
-import {craneArt,floorArt,productArt,trainArt,yardDefs} from '../src/home/yard-art.js';
+import {craneArt,floorArt,plant,productArt,trainArt,yardDefs} from '../src/home/yard-art.js';
 
 function aligned(p,[x,y,z=0],label,tolerance=1e-7){
   const error=Math.hypot(p.x-x,p.y-y,p.z-z);
@@ -123,6 +123,12 @@ assert.equal(diverters.length,2);
 const floor=floorArt();
 assert.equal(floor.match(/data-switch=/g)?.length,2);
 assert.equal(floor.match(/data-spur/g)?.length,4);
+// Only near-row machines occlude the hands. The gaps between them stay open.
+const {far,near}=plant();
+for(const [lane,row] of [far,near].entries()){
+  assert.equal(row.match(/data-chamber=/g)?.length,6);
+  for(const {i,k} of stations[lane].flat())assert(row.includes(`data-chamber="${lane} ${i} ${k}"`));
+}
 for(const {entry,exit} of diverters)assert(floor.includes(entry)&&floor.includes(exit));
 for(const device of [...routes.flat(),...stations.flat(2),...diverters]){
   const moves=device.moves;
@@ -286,6 +292,43 @@ for(const run of orders.flat()){
 }
 assert.equal(covered.size,12);
 
+// A guided ticket borrows the regular machines without adding work to the
+// live loop. Seek in both directions to exercise the two entry paths.
+const devices=[...routes.flat(),...stations.flat(2),...diverters];
+const idleMoves=devices.map(d=>d.moves.slice());
+for(const stops of [[0,1,2,3,4,5],[2,3,4]]){
+  const {run,device,clock}=journey(stops),load=position=>job(clock(position),run);
+  const full=stops[0]===0;
+  assert.equal(run.l,0);
+  assert.equal(run.switched,full);
+  assert.deepEqual(run.steps.map(s=>2*s.i+s.k),stops);
+  assert.deepEqual(run.segments.filter(s=>s.type==='arm').map(s=>s.device),full?[0,4]:[0,1,3,4]);
+  assert.equal(run.segments.some(s=>s.type==='return'),full);
+  assert(run.segments.every(s=>s.top===5),'ticket must retain its physical height');
+  assert(load(-1).rail&&load(stops.length).rail);
+  aligned(load(-1),[30,bus[0]],'guided arrival');
+  aligned(load(stops.length),[eastDock,bus[0]],'guided departure');
+  for(const [index,n] of stops.entries()){
+    const station=stations[0].flat()[n],panel=chamber(clock(index),device(station));
+    aligned(load(index),[station.x,branch[0]],'guided station '+n);
+    assert(load(index).inside&&panel.busy===1&&Math.abs(panel.progress-.5)<1e-7);
+  }
+  for(const [n,station] of stations.flat(2).entries()){
+    assert.equal(device(station).moves.length,+stops.includes(n),'unexpected guided station');
+  }
+  for(let frame=stops.length*180;frame>=-180;frame--){
+    const position=frame/180,t=clock(position),p=load(position);
+    assert(Number.isFinite(p.x+p.y+p.z));
+    if(p.claw!==undefined){
+      const hand=armPose(device(routes[0][p.claw]),t);
+      aligned(hand,[p.x,p.y,p.z],'guided grip at '+position);
+    }
+    if(!full)assert.equal(switchState(t,device(diverters[0])),0);
+    if(p.inside)assert(stops.some(n=>Math.abs(p.x-stations[0].flat()[n].x)<61));
+  }
+}
+assert.deepEqual(devices.map(d=>d.moves),idleMoves,'guided route changed the yard schedule');
+
 // Include the previous cycle's departing loads and the next train's incoming cargo.
 for(const l of [0,1]){
   let floor=Infinity,screen=Infinity;
@@ -311,4 +354,4 @@ for(const l of [0,1]){
   assert(floor>=65&&screen>=60,report);
   console.log(report);
 }
-console.log('Verified 20 four-step builds, 3 inbound request types per lane, 10 finished models per lane, 5 model marks on 10 crane pivots, 12 stations, two switches, two return belts and all handoffs.');
+console.log('Verified 20 four-step builds, two guided journeys, 3 inbound request types per lane, 10 finished models per lane, 5 model marks on 10 crane pivots, 12 stations, two switches, two return belts and all handoffs.');
