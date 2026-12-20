@@ -1,0 +1,287 @@
+[
+  {
+    "id": "BO-01",
+    "features": [
+      ["Launch once, even on retry","Use the same task key to find the original run after a lost reply."],
+      ["Enforce tool and time limits","Check the role before launch and keep the deadline on reconnect."],
+      ["Reconnect or stop the same run","Catch up from the last event or confirm the worker has stopped."]
+    ],
+    "diagram": {
+      "input": ["chat-bubble-bottom-center-text","Prompt"],
+      "center": "Agent",
+      "work": ["folder-open","Workspace"],
+      "signal": ["progress-bar","Progress"],
+      "recipient": ["window","Your app"],
+      "outputs": [["archive-box","Output"],["document-text","Summary"],["clipboard-document-list","Exit status"]]
+    },
+    "judgment": [],
+    "rules": ["Check required tools and instructions","Keep one run per task key","Record the answer and exit separately"],
+    "config": {"section": "runner", "entries": [
+      ["model","review-model","Use the project’s review-model alias when it meets the session requirements."],
+      ["effort","medium","Require at least medium reasoning effort."],
+      ["timeout_seconds",600,"Limit the run to ten minutes, including time spent disconnected."]
+    ]},
+    "example": ["Ask an agent to reproduce a failed test and save a report.","Reconnect to the same run to read the report and see how the process ended."],
+    "recovery": ["The launch reply never arrived","Look up the original run by key and keep any replacement on hold while its status is uncertain."]
+  },
+  {
+    "id": "BO-02",
+    "features": [
+      ["Browse without using quota","Show the age of saved details and mark any missing sections unavailable."],
+      ["Share one refresh across agents","Agents with matching permissions can share one refresh of the same issue."],
+      ["Recheck before acting","Every merge decision needs its own live check within the API budget."]
+    ],
+    "diagram": {
+      "input": ["magnifying-glass","Issue lookup"],
+      "center": "GitHub Access",
+      "work": ["wallet","Shared budget"],
+      "outputs": [["document-text","Issue details"],["calendar-days","Last checked"],["chart-bar","Budget status"]]
+    },
+    "judgment": [],
+    "rules": ["Keep browsing local","Match permissions before sharing","Discard old answers after edits"],
+    "config": {"section": "github_access", "entries": [
+      ["max_age_seconds.issue",30,"Reuse issue details for context only while younger than 30 seconds."],
+      ["max_age_seconds.repository_config",300,"Reuse descriptive repository settings for under five minutes."],
+      ["display_limit_seconds",900,"Hide dated details at 15 minutes. An edit or loss of access ends reuse sooner."],
+      ["api_budget.idle_attempts_per_hour",0,"Disable idle refreshes. Opening a view never spends an API call."]
+    ]},
+    "example": ["Open an empty issue view, then have two agents with the same access refresh the issue at once.","The empty view costs zero calls and both refreshes share one GitHub request."],
+    "recovery": ["The API budget runs out","Show permitted saved details with their age and defer decisions until a fresh check is possible."]
+  },
+  {
+    "id": "BO-03",
+    "features": [
+      ["Prevent competing claims","Give one worker the claim when two machines ask for the same ticket."],
+      ["Renew or transfer ownership","Extend a live claim or name the worker who will take over."],
+      ["Protect published results","Check ownership when saving a result so a former owner cannot overwrite it."]
+    ],
+    "diagram": {
+      "input": ["user-group","Workers"],
+      "center": "Work Claims",
+      "work": ["ticket","Shared ticket"],
+      "outputs": [["user-circle","One owner"],["calendar-days","Expiry time"],["document-check","Claim version"]]
+    },
+    "judgment": [],
+    "rules": ["Grant one owner per work item","Check expiry on the shared clock","Reject writes from former owners"],
+    "config": {"section": "work_claims", "entries": [
+      ["lease_seconds",300,"Grant a claim for five minutes at a time."],
+      ["renewal_interval_seconds",60,"Ask to renew a live claim every minute."]
+    ]},
+    "example": ["Two laptops try to claim different tickets that both need exclusive access to the same file.","One worker gets the claim and the other can keep working on unrelated files."],
+    "recovery": ["A claim expires during a build","Keep the local output. Recheck ownership and get a valid claim before publishing."]
+  },
+  {
+    "id": "BO-04",
+    "features": [
+      ["Catch duplicate operations","Flag repeated command paths or two declarations of the same ID and version."],
+      ["Validate examples","Check that each example shows one valid result or one declared error."],
+      ["Compare clients across languages","Keep large identifiers intact when Rust and TypeScript exchange values."]
+    ],
+    "diagram": {
+      "input": ["code-bracket","Operation"],
+      "center": "Check contract",
+      "work": ["clipboard-document-list","Examples"],
+      "outputs": [["check-badge","Valid version"],["document-duplicate","Name clashes"],["exclamation-triangle","Invalid fields"]]
+    },
+    "judgment": [],
+    "rules": ["Reject duplicate command paths","Check version compatibility","Match examples to declared fields"],
+    "config": null,
+    "example": ["Try a revision number too large for JavaScript to read precisely as an integer.","Both languages preserve every digit when the revision travels as text."],
+    "recovery": ["One client cannot read a new version","Disable that operation for the affected client and compare its examples with a supported version."]
+  },
+  {
+    "id": "BO-05",
+    "features": [
+      ["Plan a fair comparison","Choose a baseline and set common tests and a cutoff before comparing runs."],
+      ["Check what each trial used","Flag runs that used a different build from the one assigned."],
+      ["Report every assigned trial","Show verified completions, timeouts and missing reports side by side."]
+    ],
+    "diagram": {
+      "input": ["clipboard-document-list","Study plan"],
+      "center": "Compare",
+      "work": ["archive-box","Trial records"],
+      "outputs": [["check-badge","Verified runs"],["pause-circle","Timeouts"],["question-mark-circle","Missing results"]]
+    },
+    "judgment": ["Choose a fair baseline","Define what counts as an improvement","Interpret differences between trials"],
+    "rules": ["Keep the comparison criteria fixed","Count every assigned trial","Apply the agreed stop rule"],
+    "config": {"section": "experiments", "entries": [
+      ["variants",["fresh","prewarmed"],"Compare fresh and prewarmed checkouts."],
+      ["max_failures",0,"Mark the study stopped at the first failure."]
+    ]},
+    "example": ["Compare existing results for fresh and prewarmed checkouts on the same revision.","The report counts one verified completion out of three when one run times out and another goes missing."],
+    "recovery": ["The acceptance tests changed mid-study","Keep the original report and record the revised tests in a separate plan."]
+  },
+  {
+    "id": "BO-06",
+    "features": [
+      ["Identify the current commit","Keep earlier results in history and check each new commit separately."],
+      ["Track test reruns","A pending rerun takes precedence over an earlier pass from the same source."],
+      ["Flag missing checks","Show when a required test is missing or the list of checks is incomplete."]
+    ],
+    "diagram": {
+      "input": ["code-bracket","Latest commit"],
+      "center": "Branch Health",
+      "work": ["clipboard-document-list","Required checks"],
+      "outputs": [["signal-pulse","Branch status"],["x-mark","Failed checks"],["question-mark-circle","Missing checks"]]
+    },
+    "judgment": ["Decide which failure to investigate"],
+    "rules": ["Match the exact branch commit","Use the latest confirmed attempt","Flag incomplete evidence"],
+    "config": {"section": "main_branch_health", "entries": [
+      ["branch","main","Check the latest commit on main."],
+      ["checks",["build","tests"],"Require both checks from their approved sources."]
+    ]},
+    "example": ["Check main just after a new commit replaces one that passed every test.","The new commit stays pending while its required tests run."],
+    "recovery": ["The branch changed during the check","Read the new commit and collect its required results before reporting a pass."]
+  },
+  {
+    "id": "BO-07",
+    "features": [
+      ["Follow renamed issues","Keep tracking the same Linear issue when a team changes its name."],
+      ["Map project fields","Show labels and dependencies from either tracker and flag unknown states."],
+      ["Check edits before sending","Verify the issue and its revision before applying a supported change."]
+    ],
+    "diagram": {
+      "input": ["ticket","Issue"],
+      "center": "Tracker",
+      "work": ["adjustments-horizontal","Project fields"],
+      "outputs": [["document-text","Issue details"],["link","Dependencies"],["wrench","Supported edits"]]
+    },
+    "judgment": [],
+    "rules": ["Follow the permanent issue ID","Flag unreadable dependencies","Reject edits to an old revision"],
+    "config": {"section": "tracker", "entries": [
+      ["project","storefront","Read issues from the storefront project in the selected tracker."],
+      ["field_mapping.title","title","Read the issue title from the tracker’s title field."]
+    ]},
+    "example": ["Follow a Linear issue after a team rename changes its visible key.","Its permanent ID still points to the same issue, even if someone reuses the old key."],
+    "recovery": ["An edit times out after submission","Read the original issue again and confirm whether the change took effect before retrying."]
+  },
+  {
+    "id": "BO-08",
+    "features": [
+      ["Search across projects","Compare the request with existing tickets, open branches and active owners."],
+      ["Find the missing requirement","Suggest extending a ticket when it covers the goal and lacks a key test."],
+      ["Plan how to combine tickets","Preserve blockers, dependent tickets and decisions in the proposed merge."]
+    ],
+    "diagram": {
+      "input": ["chat-bubble-bottom-center-text","New request"],
+      "center": "Find matches",
+      "work": ["ticket","Existing tickets"],
+      "outputs": [["link","Related work"],["user-group","Active owners"],["clipboard-document-list","Suggested action"]]
+    },
+    "judgment": ["Compare goals across tickets","Decide what still needs doing","Suggest extending or splitting work"],
+    "rules": ["Check ticket revisions and ownership","Flag missing links or cycles"],
+    "config": {"section": "intake", "entries": [
+      ["search_scope",["storefront/web","storefront/api"],"Look for related work in these two authorized repositories."]
+    ]},
+    "example": ["Ask for autosave after a crash while a worker is already fixing recovery.","The proposal adds a missing restore test to that ticket and identifies its current owner."],
+    "recovery": ["The matching ticket changed during review","Refresh the ticket and compare the remaining work before submitting an edit."]
+  },
+  {
+    "id": "BO-09",
+    "features": [
+      ["Explain the next step","See whether a ticket is Open, Active or Done and what can happen next."],
+      ["Track pauses and blockers","Clear a pause while keeping any unmet dependencies visible."],
+      ["Pick up unfinished work","Find an existing run or pull request before asking another worker to start."]
+    ],
+    "diagram": {
+      "input": ["clipboard-document-list","Ticket history"],
+      "center": "Ticket",
+      "work": ["link","Dependencies"],
+      "outputs": [["signal-pulse","Current status"],["pause-circle","Reasons to wait"],["arrow-top-right-on-square","Next step"]]
+    },
+    "judgment": [],
+    "rules": ["Check every active hold","Check earlier actions before retrying","Separate closure from delivery"],
+    "config": {"section": "tickets", "entries": [
+      ["retry_limit",0,"Disable automatic retries after a failed attempt."]
+    ]},
+    "example": ["Resume a paused ticket from a second machine while a required dependency is still open.","After both machines refresh, the pause is gone and the remaining blocker still prevents a new start."],
+    "recovery": ["The worker stopped after opening a pull request","Find the existing pull request and check its review status before starting any new work."]
+  },
+  {
+    "id": "BO-10",
+    "features": [
+      ["Match evidence to the change","Check which commit, pull request and files each report covers."],
+      ["Check the latest test attempt","A rerun from the same source can put a passing test back in progress."],
+      ["Verify attached reports","Check that the stored file matches the one the trusted job recorded."]
+    ],
+    "diagram": {
+      "input": ["merge-branches","Pull request"],
+      "center": "PR Check",
+      "work": ["code-bracket","Latest commit"],
+      "outputs": [["check-badge","Passed checks"],["exclamation-triangle","Old screenshots"],["question-mark-circle","Missing reports"]]
+    },
+    "judgment": ["Judge whether the evidence fits","Explain what a reviewer still needs"],
+    "rules": ["Match each result to its commit","Check the source and latest attempt","Verify the saved file"],
+    "config": {"section": "pr_evidence_check", "entries": [
+      ["checks",["tests"],"Look for passing tests from the required source."],
+      ["artifacts",["screenshot"],"Require a screenshot of the current revision."]
+    ]},
+    "example": ["Push a layout fix after attaching a screenshot, then rerun the tests.","The report shows current test results and asks for a new screenshot."],
+    "recovery": ["The attached report cannot be retrieved","Mark the evidence as unknown and check the original file when storage is available."]
+  },
+  {
+    "id": "BO-11",
+    "features": [
+      ["Queue the reviewed commit","Check branch rules and approvals again before joining the protected queue."],
+      ["Narrow down failing batches","Plan tests on smaller groups after repeated failures on a healthy branch."],
+      ["Confirm each merge","Trace the final commit on the target branch, even after a squash merge."]
+    ],
+    "diagram": {
+      "input": ["document-check","Approved PR"],
+      "center": "Merge Queue",
+      "work": ["code-bracket","Target branch"],
+      "outputs": [["queue-list","Queue entry"],["beaker","Test plan"],["check-badge","Merge confirmed"]]
+    },
+    "judgment": [],
+    "rules": ["Recheck the reviewed commit","Limit probes to approved tests","Confirm the commit on the target"],
+    "config": {"section": "merge_queue", "entries": [
+      ["merge_method","squash","Request a squash merge where branch rules allow it."],
+      ["batch_size",2,"Consider up to two compatible changes together for testing."]
+    ]},
+    "example": ["Queue a reviewed fix and let the repository squash it into main.","The queue links the pull request to its new commit and confirms that main contains it."],
+    "recovery": ["The queue never confirmed the submission","Look for the original entry and check the target branch before trying to enqueue again."]
+  },
+  {
+    "id": "BO-12",
+    "features": [
+      ["Check package boundaries","Trace a private import back to its source even when it uses an alias."],
+      ["Spot competing implementations","Show both locations when two packages claim the same operation."],
+      ["Measure new code","Count new lines separately from moved or generated code."]
+    ],
+    "diagram": {
+      "input": ["code-bracket","Code changes"],
+      "center": "Code Health",
+      "work": ["map","Package rules"],
+      "outputs": [["link","Import issues"],["document-duplicate","Possible copies"],["chart-bar","Code growth"]]
+    },
+    "judgment": ["Judge whether similar code overlaps","Explain a justified exception"],
+    "rules": ["Trace imports to their owners","Report conflicting declarations","Separate moves from additions"],
+    "config": {"section": "code_health", "entries": [
+      ["growth_limits.added_lines",100,"Flag changes adding over 100 handwritten lines for review."]
+    ]},
+    "example": ["Move a helper into another folder and import a private file through an alias.","The report identifies the private import and counts the unchanged helper as moved."],
+    "recovery": ["The comparison commit is missing","Restore the base commit and compare again before reporting how much code changed."]
+  },
+  {
+    "id": "BO-13",
+    "features": [
+      ["Restrict files and connections","Choose read-only files and block network access for a local review."],
+      ["Limit resource use","Apply CPU and memory limits across the worker and every process it starts."],
+      ["Confirm cleanup","Check that all helpers stopped before the host can reuse the slot."]
+    ],
+    "diagram": {
+      "input": ["agent","Agent"],
+      "center": "Sandbox",
+      "work": ["cpu-chip","CPU and memory"],
+      "outputs": [["lock-closed","File access"],["globe-alt","Network access"],["document-check","Cleanup status"]]
+    },
+    "judgment": [],
+    "rules": ["Check the host can enforce limits","Cover every child process","Verify that every helper stopped"],
+    "config": {"section": "agent_sandbox", "entries": [
+      ["access","read","Give the worker read-only access to the workspace."],
+      ["network","none","Block network access for the worker and its helpers."]
+    ]},
+    "example": ["Start a build with a shared memory cap for the worker and its helper.","The helper stays under the same cap, even if it outlives the main process."],
+    "recovery": ["The host cannot enforce the required limits","Leave the worker stopped and choose a host that can enforce every requested restriction."]
+  }
+]

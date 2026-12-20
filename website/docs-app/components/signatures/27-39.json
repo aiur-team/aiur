@@ -1,0 +1,285 @@
+[
+  {
+    "id": "BO-27",
+    "calls": [
+      {
+        "name": "prepareSeed",
+        "summary": "Reuse verified setup files or build a fresh copy for matching workspaces.",
+        "inputs": [
+          ["project","string","Project allowed to share these setup files"],
+          ["revision","string","Exact source version to prepare"],
+          ["lockDigests","{name:string,digest:string}[]","Lockfile names and hashes that must match before reuse"],
+          ["recipeDigest","string","Hash of the approved setup instructions"]
+        ],
+        "outputs": [
+          ["key","string","Identifies the setup for this combination of inputs"],
+          ["manifestDigest","string","Hash of the file list and checksums used to verify a copy"],
+          ["source","'built'|'hit'","Whether this call built the files or found a matching copy"]
+        ]
+      }
+    ]
+  },
+  {
+    "id": "BO-28",
+    "calls": [
+      {
+        "name": "admit",
+        "summary": "Reserve capacity for a worker or just the step that needs more resources.",
+        "inputs": [
+          ["dispatch","string","Identifier to reuse when a reservation reply goes missing"],
+          ["step?","{parentGrant:string, invocation:string}","Tie extra resources to one step in an existing session"],
+          ["need","{cpuMillis:number, memoryBytes:number, diskBytes:number, pids:number}","CPU, memory, disk space and process slots the work requires"],
+          ["sampleId","string","Fresh capacity reading from this machine’s current boot"]
+        ],
+        "outputs": [
+          ["grant","string","Reservation for a worker or step until its own processes stop"],
+          ["remainingSlots","number","Free session slots after the reservation"]
+        ]
+      }
+    ]
+  },
+  {
+    "id": "BO-29",
+    "calls": [
+      {
+        "name": "editQueue",
+        "summary": "Preview a change to order, holds or project shares before a separate commit.",
+        "inputs": [
+          ["expected","string","Queue revision you reviewed before making the change"],
+          ["preview","boolean","Set to true to see the effect without saving"],
+          ["order","string[]","Proposed order of work in this queue"],
+          ["holds","string[]","Items to keep on hold"]
+        ],
+        "outputs": [
+          ["revision","string","Queue revision associated with the result"],
+          ["changed","string[]","Items affected by the edit"],
+          ["peers","Record<string,'applied'|'pending'|'stale'>","Which machines applied the revision and which still need confirmation"]
+        ]
+      }
+    ]
+  },
+  {
+    "id": "BO-30",
+    "calls": [
+      {
+        "name": "place",
+        "summary": "Preview which task fits which machine before reserving resources or starting work.",
+        "inputs": [
+          ["tasks","Task[]","Candidate tasks with their urgency, requirements and eligibility"],
+          ["hosts","(Host & {budget:string, boot:string, sampleId:string})[]","Machines to compare, including the capacity reading behind each offer"],
+          ["weights","Record<string,number>","Relative shares of machine time for equally urgent work"],
+          ["slotMs","Record<string,string>","Measured slot time per project, in milliseconds"]
+        ],
+        "outputs": [
+          ["work","string","Task selected for the proposed placement"],
+          ["host","string","Machine that fits the selected task"],
+          ["excluded","Reason[]","Why other task and machine pairs were ruled out"]
+        ]
+      }
+    ]
+  },
+  {
+    "id": "BO-31",
+    "calls": [
+      {
+        "name": "observe",
+        "summary": "Record one event and spot gaps when live updates overlap with an imported log.",
+        "inputs": [
+          ["scope","{project:string,run:string,attempt:string}","Run attempt this event belongs to"],
+          ["source","string","Original producer, even when the event arrives through a copy"],
+          ["epoch","string","Identifies the sequence when a producer restarts its numbering"],
+          ["seq","number","Event number within that sequence"]
+        ],
+        "outputs": [
+          ["status","'inserted'|'duplicate'|'superseded'","How this event relates to the saved version"],
+          ["position","number","Saved position to use when replaying the history"],
+          ["gaps","Range[]","Ranges of event numbers still missing from the source"]
+        ]
+      }
+    ]
+  },
+  {
+    "id": "BO-32",
+    "calls": [
+      {
+        "name": "snapshot",
+        "summary": "Reconstruct one attempt at a saved point and check whether its output was verified.",
+        "inputs": [
+          ["attempt","string","Which attempt to inspect within this run"],
+          ["through","number","Last saved position to include, excluding later corrections"],
+          ["maxAgeMs","number","How old the evidence can be before it counts as stale"],
+          ["terminal","Receipt|null","End-of-run evidence if the worker has reported a result"]
+        ],
+        "outputs": [
+          ["exit","number|null","Process exit code when known"],
+          ["verified","boolean|null","Whether checks passed for this exact output, or null without matching evidence"],
+          ["coverage","'complete'|'partial'|'unavailable'","How much of the attempt history the snapshot can account for"]
+        ]
+      }
+    ]
+  },
+  {
+    "id": "BO-33",
+    "calls": [
+      {
+        "name": "measure",
+        "summary": "Compare delivery times for a fixed period while keeping unfinished work visible.",
+        "inputs": [
+          ["fromMs","number","Start of the reporting period in milliseconds"],
+          ["untilMs","number","Cutoff for measuring how long unfinished work has been open"],
+          ["definitions","{id:string,version:number}[]","Metrics and exact versions of their calculation rules"],
+          ["facts","Fact[]","Records for the work and time period under review"]
+        ],
+        "outputs": [
+          ["unfinished","Age[]","How long each unfinished request had been open at the cutoff"],
+          ["gaps","string[]","Missing observations that limit the conclusions you can draw"],
+          ["cohortDigest","string","Fingerprint of the group of work included in the report"]
+        ]
+      }
+    ]
+  },
+  {
+    "id": "BO-34",
+    "calls": [
+      {
+        "name": "diagnoseCI",
+        "summary": "Trace a failed check to the exact run attempt and choose one way to confirm the cause.",
+        "inputs": [
+          ["repo","string","Repository where the check ran"],
+          ["head","string","Commit the failed check should cover"],
+          ["runId","string","CI run to investigate"],
+          ["attempt","number","Which attempt to inspect when the same run has been retried"]
+        ],
+        "outputs": [
+          ["evidenceRefs","string[]","Links or references to the evidence behind the diagnosis"],
+          ["missing","string[]","Job details or logs still needed to judge the failure"],
+          ["nextCheck","string","Smallest check that could distinguish the likely causes"]
+        ]
+      }
+    ]
+  },
+  {
+    "id": "BO-35",
+    "calls": [
+      {
+        "name": "recordSignal",
+        "summary": "Group repeat failures into one incident and track recovery separately from a verified fix.",
+        "inputs": [
+          ["resource","string","Service or resource affected by the failure"],
+          ["code","string","Failure code used to group reports for this resource"],
+          ["episode","string|null","Which outage a recovery or fix report belongs to"],
+          ["kind","'failure'|'recovered'|'fix-verified'","What the incoming evidence establishes"]
+        ],
+        "outputs": [
+          ["affectedRuns","number","Distinct runs affected, even if one run reported many failures"],
+          ["active","boolean","Whether the outage is still open"],
+          ["verifiedFix","boolean","Whether evidence confirms a fix beyond the return of service"]
+        ]
+      }
+    ]
+  },
+  {
+    "id": "BO-36",
+    "calls": [
+      {
+        "name": "inbox",
+        "summary": "Preview unresolved cases or unread messages without taking a case or marking anything read.",
+        "inputs": [
+          ["projects","string[]","Projects to include in the preview"],
+          ["sources","string[]","Where to look for decisions, incidents or messages"],
+          ["view","'cases'|'unread'","Choose open cases or unread messages"],
+          ["limit","number","Maximum number of entries to show"]
+        ],
+        "outputs": [
+          ["gaps","string[]","Sources that were unavailable or required marking items as read"]
+        ]
+      },
+      {
+        "name": "takeCase",
+        "summary": "Assign one responder to a case while leaving any Request open for an authorized Command.",
+        "inputs": [
+          ["origin","string","Original case to take, even if several messages refer to it"],
+          ["revision","string","Version you reviewed before taking the case"],
+          ["key","string","Reuse this key when retrying the same assignment"]
+        ],
+        "outputs": [
+          ["handler","string","Responder who took responsibility for the case"],
+          ["receipt","string","Confirmation returned again for the same assignment"]
+        ]
+      }
+    ]
+  },
+  {
+    "id": "BO-37",
+    "calls": [
+      {
+        "name": "projectAction",
+        "summary": "Inspect a project or request an authorized pause, resume or settings reload.",
+        "inputs": [
+          ["project","string","Project required for any change, even when only one is open"],
+          ["action","'pause'|'resume'|'reload'","Changes only. Use inspect for a read-only check"],
+          ["expectedGeneration","string","Version of the project state you saw before making the change"],
+          ["key","string","Reuse this key on the same target if the reply goes missing"]
+        ],
+        "outputs": [
+          ["generation","string","Current project state version to check before the next change"],
+          ["paused","boolean","Whether new launches are on hold for this project"],
+          ["applied","string","Settings revision actually in use"]
+        ]
+      }
+    ]
+  },
+  {
+    "id": "BO-38",
+    "calls": [
+      {
+        "name": "inspectGateway",
+        "summary": "Check what a remote machine allows and whether a specific job fits its current limits.",
+        "inputs": [
+          ["gateway","string","Registered machine to verify before using its report"],
+          ["instance","string","Which Aiur instance to inspect on that machine"],
+          ["project","string","Project whose permissions and capacity apply"],
+          ["need?","OperationNeed","Requirements for the proposed step, needed for a definite fit answer"]
+        ],
+        "outputs": [
+          ["operations","{id:string, major:number, effect:string}[]","Permitted operations, their versions and the effects they can have"],
+          ["freeSlots","number|null","Reported free sessions, or null if the count is unknown"],
+          ["fit","'yes'|'no'|'unknown'","Whether the step fits this reading, without reserving capacity"]
+        ]
+      },
+      {
+        "name": "send",
+        "summary": "Send an authorized action to the intended machine and keep its receipt for recovery.",
+        "inputs": [
+          ["boot","string","Boot identifier used to reject the action after a restart"],
+          ["op","K","Selected operation the receiving machine must still authorize"],
+          ["payload","Input<K>","Arguments required by the selected operation"],
+          ["key","string","Identifier for this action when checking a missing reply"]
+        ],
+        "outputs": [
+          ["receipt","string","Confirmation to check on the original machine"],
+          ["reply","Reply<K>","Result from the selected operation"]
+        ]
+      }
+    ]
+  },
+  {
+    "id": "BO-39",
+    "calls": [
+      {
+        "name": "fleet",
+        "summary": "Compare project activity and conflicting ownership reports across machines.",
+        "inputs": [
+          ["projects","string[]","Projects to include in the shared view"],
+          ["asOfMs","number","Time to use when calculating the age of each report"],
+          ["staleMs","number","Age in milliseconds beyond which a report counts as stale"],
+          ["peers","PeerSnapshot[]","Machine reports with progress and ownership observations"]
+        ],
+        "outputs": [
+          ["missing","string[]","Sources with missing reports that leave activity unknown"],
+          ["partial","boolean","Whether any part of the requested view lacks reliable coverage"]
+        ]
+      }
+    ]
+  }
+]

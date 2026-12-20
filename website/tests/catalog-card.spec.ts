@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test'
 
 test.use({ contextOptions: { reducedMotion: 'reduce' } })
 
-test('the selected component replaces the list with a glass card and its own illustrated example', async ({ page })=>{
+test('the selected component replaces the list with a glass card and its own flow diagram', async ({ page })=>{
   await page.goto('/#component/notification-rules')
   const card = page.getByRole('article',{name:'Notification Rules'})
   await expect(card).toBeInViewport()
@@ -26,9 +26,12 @@ test('the selected component replaces the list with a glass card and its own ill
   expect(effect.border).toBe('0px')
   expect(effect.rim).toBe(true)
   expect(parseFloat(effect.fill.split(',')[3])).toBeLessThan(.35)
-  await expect(card.getByRole('list',{name:'Example'}).getByRole('listitem')).toHaveText([
-    'Build passed','Quiet hours','Phone stays quiet'
+  await expect(card.getByRole('list',{name:'Features'}).getByRole('listitem')).toHaveText([
+    'Check each device','Preview quiet hours','Match alerts to closures'
   ])
+  const diagram=card.getByRole('img',{name:/Request.*Alert rules.*Quiet hours.*Allow alert.*Skip alert.*Withdraw alert/})
+  await expect(diagram).toBeVisible()
+  await expect(diagram.locator('.flowSignal,.flowRecipient,.flowWire.up')).toHaveCount(0)
   await expect(card.locator('code')).toHaveText(['/aiur-devices notify','previewNotice'])
   await expect(card.locator('.unitCommands dt')).toHaveText(['Skill','Library'])
   await expect(card).not.toContainText('Proposed skill')
@@ -43,8 +46,9 @@ test('the selected component replaces the list with a glass card and its own ill
     await page.setViewportSize({width,height:850})
     const positions=await card.evaluate(el=>{
       const box=el.getBoundingClientRect()
-      const left=el.querySelector('.unitIntro')!.getBoundingClientRect()
-      const right=el.querySelector('ol')!.getBoundingClientRect()
+      const left=el.querySelector('.unitFeatures')!.getBoundingClientRect()
+      const right=el.querySelector('.componentGraphic')!.getBoundingClientRect()
+      const commands=el.querySelector('.unitCommands')!.getBoundingClientRect()
       const link=el.querySelector('.unitDocs')!.getBoundingClientRect()
       const map=document.querySelector('#mapStage')!.getBoundingClientRect()
       const bar=document.querySelector('.mapBar')!.getBoundingClientRect()
@@ -53,17 +57,66 @@ test('the selected component replaces the list with a glass card and its own ill
       const labelsAbove=Array.from(el.querySelectorAll('.edgeList>div')).every(group=>
         group.querySelector('dt')!.getBoundingClientRect().bottom<=group.querySelector('a')!.getBoundingClientRect().top)
       return {fits:el.scrollWidth<=el.clientWidth+1&&box.width<=innerWidth,
-        docs:link.top>=right.bottom&&Math.abs(link.right-right.right)<1&&box.bottom-link.bottom<28,
-        inIntro:incoming.right<=left.right+1&&outgoing.top>=el.querySelector('code')!.getBoundingClientRect().bottom,
+        docs:link.top>=right.bottom&&Math.abs(link.right-el.querySelector('#about')!.getBoundingClientRect().right)<1&&box.bottom-link.bottom<28,
+        inIntro:incoming.right<=left.right+1&&outgoing.top>=commands.bottom,
         edges:labelsAbove&&outgoing.right<incoming.left&&Math.abs(outgoing.width-incoming.width)<1,
         filters:bar.bottom<=box.top&&Math.abs(bar.left-box.left)<1,
         sideBySide:map.right<box.left&&Math.abs((map.top+map.bottom)-(row.top+row.bottom))<2,
         share:box.width/row.width,
-        layout:right.left>=left.right?'beside':right.top>=left.bottom?'below':'overlapping'}
+        layout:right.left>=left.right?'beside':right.top>=left.bottom&&right.bottom<=commands.top?'below':'overlapping'}
     })
     expect(positions).toMatchObject({fits:true,docs:true,inIntro:true,edges:true,filters:true,sideBySide:width>800,layout:width>=1280?'beside':'below'})
     if(width>=1024)expect(positions.share).toBeCloseTo(2/3,1)
     if(width<800)expect(positions.share).toBeCloseTo(1)
+  }
+})
+
+test('all 78 cards keep their own features, diagram roles and labels at phone and desktop widths',async({page})=>{
+  const {components}:typeof import('../public/directory.json')=await (await page.request.get('/directory.json')).json()
+  expect(components).toHaveLength(78)
+  for(const width of [320,1440]){
+    await page.setViewportSize({width,height:850})
+    await page.goto('/#components')
+    await expect(page.locator('#results [data-entry]')).toHaveCount(78)
+    const errors=await page.evaluate(async rows=>{
+      await document.fonts.ready
+      const errors:string[]=[]
+      const card=document.querySelector('#finder')!
+      for(const {id,name,summary,features,diagram:d} of rows){
+        document.querySelector<HTMLElement>(`#results [data-entry="${id}"]`)!.click()
+        const graphic=card.querySelector('.componentGraphic[role=img]')
+        if(!graphic||card.querySelector('h2')?.textContent!==name){errors.push(id+' missing card or diagram');continue}
+        const items=[...card.querySelectorAll('.unitFeatures ul[aria-labelledby="cardFeatures"] li')]
+        if(card.querySelector('.unitIntro p')?.textContent!==summary||items.length!==3||
+          items.some((li,i)=>li.textContent!==features[i]))errors.push(id+' summary or features')
+        const bounds=graphic.getBoundingClientRect()
+        const alt=graphic.getAttribute('aria-label')||''
+        const check=(selector:string,labels:string[])=>{
+          const nodes=[...graphic.querySelectorAll(selector)]
+          if(nodes.length!==labels.length)errors.push(id+' count '+selector)
+          nodes.forEach((node,i)=>{
+            const label=node.querySelector('span')
+            if(!label||label.textContent!==labels[i]||!node.querySelector('svg path[d]')||
+              !alt.includes(labels[i])){errors.push(id+' label '+selector);return}
+            const r=label.getBoundingClientRect()
+            if(!r.width||!r.height||r.left<bounds.left-1||r.right>bounds.right+1||
+              r.top<bounds.top-1||r.bottom>bounds.bottom+1||label.scrollWidth>label.clientWidth+1)
+              errors.push(id+' clipped '+labels[i])
+          })
+        }
+        check('.flowInput',[d.input[1]])
+        check('.flowUnit',[d.center])
+        check('.flowWork',d.work?[d.work[1]]:[])
+        check('.flowSignal',d.signal?[d.signal[1]]:[])
+        check('.flowRecipient',d.recipient?[d.recipient[1]]:[])
+        check('.flowOutputs li',d.outputs.map(pair=>pair[1]))
+        if(!!d.signal!==!!d.recipient||!!graphic.querySelector('.flowWire.up')!==!!d.signal||
+          graphic.querySelectorAll('.flowWire.finish .tip').length!==d.outputs.length)errors.push(id+' arrows')
+        if(card.scrollWidth>card.clientWidth+1||card.clientWidth>innerWidth)errors.push(id+' overflow')
+      }
+      return errors
+    },components)
+    expect(errors,`Card checks at ${width}px`).toEqual([])
   }
 })
 
@@ -87,7 +140,7 @@ test('skill and CLI have separate captions with no redundant interface list',asy
     else expect(columns[0].right<columns[1].left || columns[0].bottom<columns[1].top).toBe(true)
   }
   await page.locator('.mapNode[data-id=configuration-optimizer] circle').click()
-  const heading=await card.getByRole('heading').boundingBox()
+  const heading=await card.getByRole('heading',{level:2}).boundingBox()
   const close=await card.getByRole('button',{name:'Close component'}).boundingBox()
   expect(heading!.x+heading!.width).toBeLessThan(close!.x)
 })
@@ -121,19 +174,82 @@ test('narrow cards wrap whole commands before splitting function names',async({p
   }
 })
 
-test('determinism uses a neutral ramp apart from the six category hues',async({page})=>{
+test('categories follow the circle and five violet steps gain contrast toward Code',async({page})=>{
   await page.goto('/#components')
   const scale=page.locator('.mapScale button')
   await expect(scale).toHaveCount(5)
+  // Check hue ranges, so a palette refinement can keep the same visual meaning.
+  const rgb=(s:string)=>s.match(/\d+/g)!.slice(0,3).map(Number)
+  const hue=([r,g,b]:number[])=>{
+    const high=Math.max(r,g,b),span=high-Math.min(r,g,b)
+    const sector=high===r?(g-b)/span:high===g?2+(b-r)/span:4+(r-g)/span
+    return (sector*60+360)%360
+  }
+  const luminance=(color:number[])=>{
+    const [r,g,b]=color.map(c=>c/255).map(c=>c<=.04045?c/12.92:((c+.055)/1.055)**2.4)
+    return .2126*r+.7152*g+.0722*b
+  }
   for (const theme of ['dark','light']) {
     await page.evaluate(t=>{document.documentElement.dataset.theme=t},theme)
-    const colors=await scale.evaluateAll(items=>items.map(item=>getComputedStyle(item).color.match(/\d+/g)!.map(Number)))
-    expect(colors.every(rgb=>Math.max(...rgb)-Math.min(...rgb)<=26)).toBe(true)
-    const steps=colors.map(([r])=>r)
-    expect(new Set(steps).size).toBe(5)
-    expect(steps).toEqual([...steps].sort((a,b)=>theme==='dark'?a-b:b-a))
-    const hues=await page.locator('#results .mapGroup h3').evaluateAll(items=>items.map(item=>getComputedStyle(item).color))
-    expect(new Set(hues).size).toBe(6)
+    const band=rgb(await page.locator('#components').evaluate(el=>getComputedStyle(el).backgroundColor))
+    const contrast=(color:number[])=>{
+      const a=luminance(color)+.05,b=luminance(band)+.05
+      return Math.max(a,b)/Math.min(a,b)
+    }
+    const labels=page.locator('.mapSector .mapLabel')
+    await expect(labels).toHaveText(['Plan','Orchestrate','Ship','Measure','Message','Integrate'])
+    const categories=(await labels.evaluateAll(items=>items.map(item=>getComputedStyle(item).fill))).map(rgb)
+    const angles=categories.map(hue)
+    if(angles[0]>180)angles[0]-=360
+    const ranges=[[-12,12],[18,36],[42,60],[120,165],[195,225],[232,258]]
+    expect(angles.every((h,i)=>h>=ranges[i][0]&&h<=ranges[i][1])).toBe(true)
+    const colors=(await scale.evaluateAll(items=>items.map(item=>getComputedStyle(item).color))).map(rgb)
+    expect(colors.every(c=>hue(c)>=265&&hue(c)<=290)).toBe(true)
+    const steps=colors.map(contrast)
+    expect(steps.every((c,i)=>i===0||c>steps[i-1])).toBe(true)
+    expect(Math.min(...steps,...categories.map(contrast))).toBeGreaterThanOrEqual(4.5)
+  }
+})
+
+test('Agent Runner separates run features and live progress from its dependents',async({page})=>{
+  await page.goto('/#component/group-runner')
+  const card=page.locator('#finder')
+  const features=card.locator('.unitFeatures')
+  await expect(card.locator('.previewTag')).toHaveText('V1 proposal')
+  await expect(card.locator('.unitIntro p')).toContainText('share its progress and results')
+  const list=features.getByRole('list',{name:'Features'})
+  await expect(list.getByRole('listitem')).toHaveText([/Launch once.*retry/,/Enforce tool and time limits/,/Reconnect or stop the same run/])
+  await expect(features.locator('svg,a')).toHaveCount(0)
+  await expect(features).not.toContainText(/Workspace Manager|Ticket Handling|Run Telemetry/)
+  const progress=card.locator('.flowSignal path')
+  const telemetry=card.locator('.edgeList a[href="#component/group-telemetry"] path')
+  await expect(progress).toBeVisible()
+  await expect(telemetry).toBeVisible()
+  expect(await progress.getAttribute('d')).not.toBe(await telemetry.getAttribute('d'))
+  await page.evaluate(()=>document.fonts.ready)
+  for(const width of [1440,1024,390,320]){
+    await page.setViewportSize({width,height:770})
+    const bounds=await card.evaluate(el=>{
+      const box=(s:string)=>el.querySelector(s)!.getBoundingClientRect()
+      const text=box('.unitFeatures'),diagram=box('.componentGraphic')
+      return {fits:el.scrollWidth<=el.clientWidth+1&&el.clientWidth<=innerWidth,
+        beside:diagram.left>=text.right,
+        stacked:text.bottom<=diagram.top&&diagram.bottom<=box('.unitCommands').top,
+        brief:[...el.querySelectorAll('.unitFeatures li')].every(li=>
+          li.getBoundingClientRect().height<=parseFloat(getComputedStyle(li).lineHeight)+1)}
+    })
+    expect(bounds).toMatchObject({fits:true,brief:true,...(width===1440?{beside:true}:{stacked:true})})
+  }
+  const dependents=card.locator('[data-direction=in]')
+  await expect(dependents.locator('dt')).toHaveText('Dependents')
+  for(const [id,name] of [['group-telemetry','Run Telemetry'],['group-tickets','Ticket Handling']]){
+    await dependents.getByRole('link',{name}).click()
+    await expect(page).toHaveURL(new RegExp('#component/'+id+'$'))
+    await expect(card.locator('h2')).toHaveText(name)
+    await expect(list.getByRole('listitem')).toHaveCount(3)
+    await expect(features).not.toContainText('Launch once')
+    await page.goBack()
+    await expect(card.locator('h2')).toHaveText('Agent Runner')
   }
 })
 
@@ -145,19 +261,40 @@ test('proposed routes stay distinct from the skill and follow the selected compo
   await expect(card.getByLabel('Interfaces')).toContainText('SDK')
   await expect(card.getByLabel('Interfaces')).not.toContainText('CLI')
   await page.locator('.mapNode[data-id=group-runner] circle').click()
-  await expect(card.locator('code').last()).toHaveText('agent.resolveRole')
-  await expect(card.locator('code').nth(1)).toHaveText('aiur agent run')
+  await expect(card.locator('.unitCommands dt')).toHaveText(['Skill','CLI'])
+  await expect(card.locator('code')).toHaveText(['/aiur-agent-run run','aiur agent run'])
   await expect(card.getByLabel('Interfaces')).toHaveCount(0)
-  const diagram=card.getByRole('img',{name:/prompt.*agent.*workspace.*events.*final answer.*exit record/i})
+  const diagram=card.getByRole('img',{name:/prompt.*agent.*workspace.*progress to your app.*exit status/i})
   await expect(diagram).toBeVisible()
-  await expect(diagram.locator('.runRoom')).toContainText('Agent')
-  await expect(diagram.locator('.runRoom')).toContainText('Workspace')
-  await expect(diagram.locator('.runResults li')).toHaveText(['Events','Final answer','Exit record'])
+  await expect(diagram.locator('.flowUnit')).toHaveText('Agent')
+  await expect(diagram.locator('.flowWork')).toHaveText('Workspace')
+  await expect(diagram.locator('.flowRecipient')).toHaveText('Your app')
+  await expect(diagram.locator('.flowSignal')).toHaveText('Progress')
+  await expect(diagram.locator('.flowWire .flow')).toHaveCount(5)
+  await expect(diagram.locator('.flowWire .tip')).toHaveCount(5)
+  await expect(diagram).not.toContainText(/Edit files|Run tests|Role|limits|Live|Reconnect|Cancel/)
+  const peers = card.locator('.edgeList a')
+  const backgrounds = await peers.evaluateAll(nodes => nodes.map(el => getComputedStyle(el).backgroundColor))
+  expect(new Set(backgrounds).size).toBe(3)
+  expect(backgrounds[0]).not.toBe(backgrounds[1])
+  expect(backgrounds[1]).toBe(backgrounds[2])
+  await expect(diagram.locator('.flowOutputs li')).toHaveText(['Output','Summary','Exit status'])
   for(const width of [1440,1280,1200,860,640,390,320]){
     await page.setViewportSize({width,height:780})
-    expect(await diagram.evaluate(el=>el.scrollWidth<=el.clientWidth+1&&el.clientWidth<=innerWidth)).toBe(true)
+    expect(await diagram.evaluate(el=>{
+      const box=(s:string)=>el.querySelector(s)!.getBoundingClientRect()
+      const room=box('.flowUnit')
+      return el.scrollWidth<=el.clientWidth+1 && el.clientWidth<=innerWidth &&
+        box('.flowRecipient').bottom<room.top && box('.flowInput').right<room.left &&
+        box('.flowOutputs').left>room.right && box('.flowSignal').bottom<=room.top &&
+        box('.flowWork').top>room.bottom
+    })).toBe(true)
   }
   expect(await diagram.evaluate(el=>el.getAnimations({subtree:true}).length)).toBe(0)
+  await page.emulateMedia({reducedMotion:'no-preference'})
+  await expect.poll(() => diagram.evaluate(el => el.getAnimations({subtree:true})
+    .filter(a => a instanceof CSSAnimation && a.animationName === 'flowPulse').length)).toBe(5)
+  await page.emulateMedia({reducedMotion:'reduce'})
   await page.setViewportSize({width:1280,height:720})
   await page.locator('.mapNode[data-id=group-testing] circle').click()
   await expect(card.locator('[data-direction=out] a')).toHaveCount(39)

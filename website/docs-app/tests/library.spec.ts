@@ -1,11 +1,13 @@
 import { test, expect } from '@playwright/test'
 import { readFileSync, readdirSync, existsSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { assemble, readInputs, research, validate, type Inputs } from '../scripts/audit'
-import { loadChecks, loadExamples, methodLabels } from '../../../docs/research/2026-12-15-aiur-v1-component-review/implementation/launch/examples.mts'
+import { readInputs, research, validate, type Inputs } from '../scripts/audit'
+import { userGuides } from '../scripts/usage'
+import { loadChecks, loadExamples } from '../../../docs/research/2026-12-15-aiur-v1-component-review/implementation/launch/examples.mts'
 
 const root = resolve('../..')
-const { entries, directory } = assemble(root)
+const { components, directory } = userGuides(root)
+const implementation = resolve(root, research, 'implementation')
 const dist = resolve('../dist/docs')
 const file = (path: string) => readFileSync(resolve(dist, path), 'utf8')
 
@@ -33,13 +35,11 @@ test('rejects corrupt evidence, mappings, dependencies and estimates', () => {
   }
 })
 
+const plain = (s: string) => s.replace(/<[^>]*>/g, '').replaceAll('&quot;', '"').replaceAll('&#39;', "'")
+  .replaceAll('&lt;', '<').replaceAll('&gt;', '>').replaceAll('&amp;', '&')
+
 test('workspace retention keeps the V0 example separate from the V1 proposal', async ({ page }) => {
-  await page.goto('components/workspace-manager#workspace-retention')
-  await expect(page.locator('main #workspace-retention')).toBeVisible()
-  const proposal = page.locator('main pre').filter({ hasText: 'trash_bytes' })
-  await expect(proposal).toContainText('mode: report')
-  await expect(proposal).toContainText('idle_hours: 24')
-  await page.getByRole('link', { name: 'What V0 does today' }).click()
+  await page.goto('concepts/workspaces#find-missed-workspaces')
   await expect(page.locator('main #find-missed-workspaces')).toBeVisible()
   const current = page.locator('main pre').filter({ hasText: 'low_disk_percent' })
   await expect(current).toContainText('mode: dry_run')
@@ -47,80 +47,72 @@ test('workspace retention keeps the V0 example separate from the V1 proposal', a
   await expect(page.locator('main')).toContainText('younger entries')
   await page.getByRole('link', { name: 'V1 retention proposal' }).click()
   await expect(page).toHaveURL(/components\/workspace-manager#workspace-retention$/)
+  const proposal = page.locator('main pre[aria-label="Example configuration"]')
+  await expect(proposal).toBeVisible()
+  await expect(proposal).toContainText('mode: report')
+  await expect(proposal).toContainText('idle_hours: 24')
+  await expect(proposal).toContainText('trash_bytes')
+  await expect(proposal).not.toContainText('low_disk_percent')
 })
 
 test('each public record has one static page, card, matrix row and search entry', () => {
   expect(file('index.html')).toContain('id="overview"')
   const index = JSON.parse(file('components.json'))
-  const cards = file('components/index.html')
+  const cards = file('components/index.html').match(/<a class="atlas-card"[^>]*>[\s\S]*?<\/a>/g) ?? []
   const matrix = file('components/matrix.html')
+  const rows = matrix.match(/<tr><th scope="row">[\s\S]*?<\/tr>/g) ?? []
   const search = file('assets/chunks/' + readdirSync(resolve(dist, 'assets/chunks'))
     .find(name => name.startsWith('@localSearchIndexroot.')))
-  expect(index.components).toHaveLength(78)
-  expect(index.totals).toEqual(directory.totals)
-  expect(cards.match(/class="atlas-card"/g)).toHaveLength(78)
-  expect(matrix.match(/scope="row"/g)).toHaveLength(78)
-  for (const { summary: r, finding, capabilities, ticket } of entries) {
-    const path = '/docs/components/' + r.slug
-    const html = file('components/' + r.slug + '.html')
-    expect(index.components.find((c: {id: string}) => c.id === r.id)).toMatchObject({ ...r, path })
-    for (const page of [cards, matrix]) expect(page.includes('href="' + path + '"')).toBe(true)
-    expect(search.includes('"' + path + '"'), path).toBe(true)
-    expect(html.includes('<title>' + r.name.replaceAll('&', '&amp;') + ' | Aiur Docs')).toBe(true)
-    expect(html).not.toMatch(/chatgpt\.com\/c\/|chatgpt\.site|<iframe|My review|aiur-library-1/)
-    for (const field of ['using-it-today', 'standalone-v1-proposal', 'proposed-skill', 'integration-graph',
-      'project-guidance', 'failure-and-recovery', 'what-remains', 'evidence', 'research-priorities']) {
-      expect(html.includes('id="' + field + '"'), path + '#' + field).toBe(true)
-    }
-    for (const op of ticket.operations ?? []) {
-      for (const value of [op.id, op.grant, op.bindings.http, op.bindings.client]) expect(html).toContain(value)
-    }
-    for (const c of capabilities) expect(html.includes('<code>' + c.id + '</code>'), c.id).toBe(true)
-    for (const evidence of finding.evidence) expect(html.includes('/' + evidence + '"'), evidence).toBe(true)
-    for (const status of [r.current, r.ready, r.effort, r.confidence]) {
-      expect(html.includes('data-state="' + status + '"'), path + ' ' + status).toBe(true)
-    }
+  expect(index.scope).toContain('V1 proposals')
+  expect(index.components).toEqual(JSON.parse(JSON.stringify(components)))
+  for (const list of [components, cards, rows]) expect(list).toHaveLength(78)
+  for (const group of ['current', 'ready', 'effort'] as const) {
+    for (const [label, n] of Object.entries(directory.totals[group])) expect(matrix).toContain(label + ' <b>' + n + '</b>')
+  }
+  for (const g of components) {
+    const r = directory.rows.find(row => row.slug === g.slug)!
+    const href = 'href="' + g.path + '"'
+    const card = cards.find(c => c.includes(href))!
+    const row = rows.find(c => c.startsWith('<tr><th scope="row"><a ' + href))!
+    for (const value of [r.name, r.goal, 'V0 ' + r.current, 'V1 ' + r.ready, 'Effort ' + r.effort])
+      expect(plain(card), r.slug).toContain(value)
+    expect([...row.matchAll(/data-state="([^"]+)"/g)].map(m => m[1]), r.slug)
+      .toEqual([r.current, r.ready, r.effort, r.full, r.confidence, r.approach])
+    const anchors = ['', '#determinism', '#proposed-skill', '#configuration-and-data', '#recovery']
+    if (g.commands.length || g.channels.length || g.library.length) anchors.push('#interfaces')
+    for (const hash of anchors) expect(search.includes('"' + g.path + hash + '"'), g.slug + hash).toBe(true)
+    expect(plain(file('components/' + r.slug + '.html').split('</title>')[0])).toContain(r.name + ' | Aiur Docs')
   }
 })
 
-test('every verification plan and workflow example reaches its own component', () => {
-  const location = resolve(root, research, 'implementation')
-  const { tickets } = loadExamples(location)
-  const { methods, workflows, handoffs } = loadChecks(location, tickets)
-  const specified = new Set<string>()
-  for (const { summary: row } of entries) {
-    const html = file('components/' + row.slug + '.html')
-    const ids = tickets.filter(t => t.component === row.id).map(t => t.id)
-    const method = methods.find(m => ids.includes(m.ticket))!
-    const plan = html.split('id="verification-plan"')[1]?.split('<h2')[0] ?? ''
-    expect(plan, row.id).toContain('Proposed for ' + method.ticket)
-    expect(plan, row.id).toContain(methodLabels[method.method])
-    expect(plan, row.id).toContain('href="/docs/v1/verification#')
-    const spec = 'https://github.com/aiur-team/aiur/blob/v1/' + research + '/implementation/components/' + row.id + '.md'
-    expect(html, row.id).toContain('href="' + spec + '"')
-    const source = readFileSync(resolve(location, 'components', row.id + '.md'), 'utf8')
-    for (const t of tickets.filter(t => t.component === row.id)) {
-      const detail = html.split('<summary>' + t.id)[1]?.split('</details>')[0] ?? ''
-      expect(detail, t.id).toContain('href="' + spec + '#' + t.id.toLowerCase() + '"')
-      expect(detail, t.id).toContain('/issues/' + t.tracker + '"')
-      expect(source, t.id).toContain('### ' + t.id + '\n')
-      const example = handoffs.find(h => h.ticket === t.id)
-      expect(detail.includes('<strong>Parallel work</strong>'), t.id).toBe(!!example)
-      if (example) {
-        expect(detail, t.id).toContain(example.check.split(' ').slice(0, 4).join(' '))
-        expect(source.split('### ' + t.id + '\n')[1].split('### ')[0], t.id).toContain(example.check)
-        expect(plan, t.id).toContain('href="/docs/v1/verification#when-parallel-work-meets"')
-      }
-    }
-    const cases = workflows.filter(w => ids.includes(w.ticket))
-    expect(html.match(/<strong>Workflow example<\/strong>/g)?.length ?? 0, row.id).toBe(cases.length)
-    for (const item of cases) {
-      const detail = html.split('<summary>' + item.ticket)[1]?.split('</details>')[0] ?? ''
-      expect(detail, item.ticket).toContain(item.check.split(' ').slice(0, 4).join(' '))
-      specified.add(item.ticket)
+test('public guides omit development tickets, research links and private context', () => {
+  const paths = ['index.html', 'components.json', ...['components', 'v1'].flatMap(dir =>
+    readdirSync(resolve(dist, dir)).filter(f => f.endsWith('.html')).map(f => dir + '/' + f))]
+  for (const path of paths) {
+    const html = file(path)
+    const bad = html.match(/chatgpt\.com\/c\/|chatgpt\.site|khala\.aiur\.team\/join\/|<iframe|My review|aiur-library-1|href="[^"]*\/docs\/research\/|node docs\/v1\.mts|github\.com\/aiur-team\/aiur\/(?:issues|pull)\/\d+|\b(?:BO|V1)-\d+\b/)
+    expect(bad?.[0], path).toBeUndefined()
+    expect(plain(html).match(/#\d{3,}\b/)?.[0], path).toBeUndefined()
+  }
+})
+
+test('every verification plan and workflow example stays with its component in the repository', () => {
+  const { tickets } = loadExamples(implementation)
+  const { methods, workflows, handoffs } = loadChecks(implementation, tickets)
+  const sections = new Map<string,string>()
+  for (const row of directory.rows) {
+    const source = readFileSync(resolve(implementation, 'components', row.id + '.md'), 'utf8')
+    const owned = tickets.filter(t => t.component === row.id)
+    expect(owned.some(t => methods.some(m => m.ticket === t.id)), row.id).toBe(true)
+    for (const t of owned) {
+      const section = source.split('### ' + t.id + '\n')[1]?.split('### ')[0] ?? ''
+      expect(section, t.id).toContain('https://github.com/aiur-team/aiur/issues/' + t.tracker + ')')
+      sections.set(t.id, section)
     }
   }
-  expect(specified.size).toBe(workflows.length)
+  expect(sections.size).toBe(tickets.length)
+  for (const m of methods) expect(sections.get(m.ticket), m.ticket).toContain(m.rule)
+  for (const e of [...workflows, ...handoffs]) expect(sections.get(e.ticket), e.ticket).toContain(e.check)
 })
 
 test('provider guides separate execution, chat and brokered models', async ({ page }) => {
@@ -132,19 +124,17 @@ test('provider guides separate execution, chat and brokered models', async ({ pa
     await expect(page.locator('.atlas-card').filter({ hasText: 'Agent Runner' })).toHaveCount(1)
   }
   await expect(page.locator('.atlas-card').filter({ hasText: 'Provider Selection' })).toHaveCount(1)
-  await page.locator('.atlas-card').filter({ hasText: 'Agent Runner' }).click()
-  await expect(page.locator('#provider-boundary')).toHaveCount(1)
-  await page.locator('.reading-mode').getByText('Agent',{exact:true}).click()
-  await page.locator('main').getByRole('link', { name: 'Google Neon via OpenRouter' }).click()
-  await expect(page.locator('#select-neon-explicitly')).toBeInViewport()
+  await page.goto('v1/architecture#provider-ownership')
+  await page.locator('main').getByRole('link', { name: 'Compare provider routes' }).click()
+  await expect(page.locator('#select-neon-explicitly')).toHaveCount(1)
   await expect(page.locator('main')).toContainText('openrouter:google/gemini-4-neon')
-  await expect(page.locator('main')).toContainText('Claude Cloud or web')
-  await expect(page.locator('main')).toContainText('seven coding backends across six families')
+  await expect(page.locator('main')).toContainText('Claude and Khala')
+  await expect(page.locator('main')).toContainText('Gemini voice')
   const fits = () => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)
   expect(await fits()).toBe(true)
   await page.locator('main').getByRole('link', { name: 'Claude App Server', exact: true }).click()
-  await expect(page.locator('main')).toContainText('packages/aiur-claude')
-  await expect(page.locator('main')).toContainText('thread map')
+  await expect(page.locator('main')).toContainText('aiur-claude --version')
+  await expect(page.locator('main')).toContainText('After server loss')
   expect(await fits()).toBe(true)
   await page.setViewportSize({ width: 1366, height: 900 })
   await page.goto('components/?q=Claude%20Cloud')
@@ -152,8 +142,7 @@ test('provider guides separate execution, chat and brokered models', async ({ pa
     await expect(page.locator('.atlas-card').filter({ hasText: title })).toHaveCount(1)
   }
   await page.locator('.atlas-card').filter({ hasText: 'Message Delivery' }).click()
-  await page.locator('main').getByRole('link', { name: 'Claude App Server', exact: true }).click()
-  await expect(page.locator('h1')).toHaveText('Claude App Server')
+  await expect(page.locator('#brief-title')).toHaveText('Message Delivery')
   expect(await fits()).toBe(true)
   const backends = file('v0/index.html').split('id="backends"')[1]?.split('<h2')[0] ?? ''
   for (const route of ['codex', 'claude', 'claude-repl', 'muse', 'kimi', 'deepseek', 'openrouter']) {
@@ -166,13 +155,15 @@ test('Khala separates channel audiences, listener attention and hosted delivery'
   await page.setViewportSize({ width: 360, height: 780 })
   await page.goto('components/group-chat?view=agent')
   const main = page.locator('main')
-  await main.getByRole('link', { name: 'Khala consumer check' }).click()
+  await expect(main.locator('[data-section="recovery"]')).toContainText('Review the current audience')
+  await page.goto('v1/khala#channels-as-a-subcomponent')
   await expect(page.locator('#channels-as-a-subcomponent')).toBeInViewport()
-  await expect(main).toContainText('A fixed group')
-  await expect(main).toContainText('1,024 shared scheduler cases')
+  await expect(main.locator('#one-listener-contract')).toHaveCount(1)
+  await expect(main).toContainText('Hosted private rooms use end-to-end encryption')
+  await expect(main).toContainText('Saying “approved” in chat leaves that decision open')
   await expect(page.locator('#hosting-and-encryption')).toHaveCount(1)
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
-  await main.getByRole('link', { name: 'Use Khala today' }).click()
+  await main.getByRole('link', { name: 'Khala works today' }).click()
   await expect(main).toContainText('No automatic delivery or wake')
   await page.setViewportSize({ width: 1366, height: 900 })
   await main.getByRole('link', { name: 'How Khala fits into Aiur V1' }).click()
@@ -209,11 +200,11 @@ test('all new static links and fragment targets exist', () => {
 test('directory remembers filters, matrix sorts and graph follows links', async ({ page }) => {
   await page.goto('components/')
   await expect(page.locator('.family')).toHaveCount(6)
-  await page.getByRole('button', { name: /Filters/ }).click()
-  await page.getByLabel('Research method').selectOption({ label: 'Compare Gas City & Beads' })
+  await page.goto('components/?method=Compare+Gas+City+%26+Beads')
+  await expect(page.getByLabel('Research method')).toHaveCount(0)
   await expect(page.locator('.atlas-card')).toHaveCount(6)
   await page.getByRole('button', { name: 'Clear filters' }).click()
-  await page.getByLabel('Test input', { exact: true }).selectOption('BO-15')
+  await page.getByLabel('Uses input from', { exact: true }).selectOption('request')
   await expect(page.locator('.atlas-card')).toHaveCount(3)
   await page.getByRole('button', { name: 'Clear filters' }).click()
   await page.getByLabel('Search components').fill('provider-adapters')
@@ -223,54 +214,51 @@ test('directory remembers filters, matrix sorts and graph follows links', async 
   await page.reload()
   await expect(page.locator('.matrix tbody tr')).toHaveCount(1)
   await page.getByRole('button', { name: 'Clear filters' }).click()
-  await page.getByRole('button', { name: /Test inputs/ }).click()
-  await page.getByRole('button', { name: /Test inputs/ }).click()
+  await page.getByRole('button', { name: /Inputs from/ }).click()
+  await page.getByRole('button', { name: /Inputs from/ }).click()
   await expect(page.locator('.matrix tbody tr').first()).toContainText('Component Tests')
   await page.goto('components/graph?focus=BO-15')
   await expect(page.locator('.focus-node')).toContainText('Request')
   await page.getByRole('button', { name: 'Shared Contracts', exact: true }).first().click()
-  await expect(page).toHaveURL(/focus=BO-04/)
+  await expect(page).toHaveURL(/focus=shared-contracts/)
   await page.locator('.focus-node a').click()
   await expect(page.locator('h1')).toContainText('Shared Contracts')
 })
 
 test('follow a relevant skill without loading an unrelated sibling', async ({ page }) => {
-  await page.goto('components/merge-queue#proposed-skill')
-  const link = (name: string) => page.getByRole('link', {name, exact: true}).first()
-  await expect(link('/aiur-pr-review ci')).toBeVisible()
-  const rule = await link('Shared rule revision').getAttribute('href')
-  expect(rule).toMatch(/skills.md#rule-revision$/)
+  await page.goto('components/merge-queue?view=agent#proposed-skill')
+  const related = page.locator('main .related')
+  const link = (name: string) => related.getByRole('link', { name, exact: true })
   await link('/aiur-pr-review ci').click()
-  await expect(page).toHaveURL(/ci-diagnosis#proposed-skill$/)
-  await expect(link('Shared rule revision')).toHaveAttribute('href', rule!)
+  await expect(page).toHaveURL(/ci-diagnosis\?view=agent$/)
   await expect(link('/aiur-pr-review queue')).toHaveCount(0)
   await link('/aiur-pr-review evidence').click()
-  await expect(page).toHaveURL(/pr-evidence-check#proposed-skill$/)
-  await expect(link('Shared rule revision')).toHaveAttribute('href', rule!)
-  await expect(link('/aiur-pr-review fidelity')).toHaveAttribute('href', /SKILLS.md#aiur-pr-review-fidelity$/)
+  await expect(page).toHaveURL(/pr-evidence-check\?view=agent$/)
+  await expect(related.getByText('/aiur-pr-review fidelity', { exact: true })).toBeVisible()
+  await expect(link('/aiur-pr-review fidelity')).toHaveCount(0)
 })
 
 test('shared skill routes remain separate from integration inputs', async ({ page }) => {
   await page.goto('components/graph?focus=BO-11')
   const graph = page.locator('.flow-grid')
   const routes = page.getByRole('region', { name: 'Related skill routes' })
-  await expect(graph).toContainText('Test inputs (3)')
+  await expect(graph).toContainText('Inputs from (3)')
   await expect(graph).toContainText('PR Check')
   await expect(graph).not.toContainText('CI Diagnosis')
   await expect(routes).toContainText('/aiur-pr-review')
   await expect(routes.getByRole('button')).toHaveCount(4)
   await routes.getByRole('button', { name: /CI Diagnosis/ }).click()
-  await expect(page).toHaveURL(/focus=BO-34/)
+  await expect(page).toHaveURL(/focus=ci-diagnosis/)
   await expect(graph).toContainText('GitHub Access')
   await expect(graph).not.toContainText('Merge Queue')
   await expect(routes).toContainText('Merge Queue')
-  await page.getByRole('combobox', { name: 'Focus' }).selectOption('BO-15')
+  await page.getByRole('combobox', { name: 'Focus' }).selectOption('request')
   await expect(routes).toHaveCount(0)
 })
 
 test('search indexes dynamic pages, proposed routes and the pinned comparison', async ({ page }) => {
-  await page.goto('components/request#evidence')
-  await expect(page.locator('#evidence')).toBeInViewport()
+  await page.goto('components/request#proposed-skill')
+  await expect(page.locator('#proposed-skill')).toBeInViewport()
   await page.reload()
   await expect(page.locator('main')).toContainText('/aiur-request')
   // VitePress lazily fetches the index on the first search. Include its
@@ -282,10 +270,11 @@ test('search indexes dynamic pages, proposed routes and the pinned comparison', 
   expect(response.ok()).toBe(true)
   await response.finished()
   await expect(page.locator('#localsearch-list a[href*="/components/group-runner"]').first()).toBeVisible()
-  await page.locator('#localsearch-input').fill('V1-19-B')
-  await expect(page.locator('#localsearch-list a[href*="/components/group-workflow#verification-plan"]').first()).toBeVisible()
+  await page.locator('#localsearch-input').fill('aiur workflow plan')
+  await expect(page.locator('#localsearch-list a[href*="/components/group-workflow#interfaces"]').first()).toBeVisible()
   await page.keyboard.press('Escape')
   await page.goto('v1/benchmark')
+  await expect(page.locator('main')).toContainText('No performance trial has run')
   await expect(page.locator('.peers td a')).toHaveCount(52)
   await page.locator('.peers select').selectOption('symphony')
   await expect(page.locator('.peers td a')).toHaveCount(26)
@@ -310,132 +299,145 @@ test('phone layout, reduced motion and keyboard access', async ({ browser }) => 
   await page.close()
 })
 
-test('guides join the reviewed plan to illustrated examples', () => {
-  const illustrated = new Set([15,36,39,47,48,51,52,56,58,59,60,70,71,75,76])
-  for (const { summary: s, profile } of entries) {
-    const html = file('components/' + s.slug + '.html')
-    const intro = html.match(/<p class="profile-value"[^>]*>([^<]+)<\/p>/)?.[1]
-    expect(intro,s.id).toBe(s.goal)
-    expect(html.includes('href="/#component/' + s.slug + '"'), s.id).toBe(true)
-    expect(html.includes('node docs/v1.mts reuse ' + s.id), s.id).toBe(true)
-    expect(html.includes('audited V0 checkout'), s.id).toBe(true)
-    expect(html.includes('/blob/v1/docs/research/2026-12-15-aiur-v1-component-review/implementation/components/' + s.id + '.md'), s.id).toBe(true)
-    expect(html.includes('class="interface-art"'), s.id).toBe(illustrated.has(Number(s.id.slice(3))))
-    if (s.id === 'BO-01') {
-      const graph = JSON.parse(readFileSync('../diagrams/group-runner/group-runner.architecture.json', 'utf8'))
-      for (const { id } of graph.components) expect(html).toContain('data-node-id="' + id + '"')
-      for (const { from, to } of graph.connections)
-        expect(html).toContain(`data-edge-from="${from}" data-edge-to="${to}"`)
-      expect(html).toContain('group-runner.sequence.svg')
-      expect(file('diagrams/group-runner/group-runner.architecture.svg')).toContain('archify-diagram-title')
-    } else {
-      const src = 'diagrams/examples/' + s.id + '.svg'
-      expect(html, s.id).toContain('src="/docs/' + src + '"')
-      expect(file(src), s.id).toContain('aria-labelledby="archify-diagram-title archify-diagram-description"')
-      for (const message of profile.story.messages) expect(html, s.id).toContain(message.replaceAll('&', '&amp;'))
+test('guides explain every feature, role, interface, permission and recovery in the public index', () => {
+  for (const g of components) {
+    const html = file('components/' + g.slug + '.html').split('<article id="component-detail"')[1].split('</article>')[0]
+    const topic = (key: string) => html.split('data-section="' + key + '"')[1]?.split('</details>')[0] ?? ''
+    const check = (body: string, values: string[]) => {
+      const text = plain(body)
+      expect(values.filter(v => !v || !text.includes(v)), g.slug).toEqual([])
     }
-    for (const field of ['who-decides','capabilities','interfaces','configuration-and-data','analytics','factory-comparisons']) {
-      expect(html.includes('id="' + field + '"'), s.id + ' ' + field).toBe(true)
+    for (const anchor of ['features','determinism','capabilities','proposed-skill','interfaces',
+      'configuration-and-data','connections','recovery','failure-and-recovery','who-decides']) {
+      expect(html.includes('id="' + anchor + '"'), g.slug + '#' + anchor).toBe(true)
     }
-    expect(html.includes('Determinism ' + profile.level + '/5 (' + s.balance + ')'), s.id).toBe(true)
-    for (const p of profile.peers) expect(html.includes(p.url), p.url).toBe(true)
+    const d = g.determinism
+    expect(html).toContain('aria-label="Determinism ' + d.level + ' of 5, ' + d.balance + '"')
+    check(html, [g.summary, g.category, 'V1' + g.ready, 'V1 proposal'])
+    expect(g.features).toHaveLength(3)
+    for (const [i, feature] of g.features.entries()) check(topic('feature-' + i), feature)
+    const { input, center, work, signal, recipient, outputs } = g.diagram
+    const diagram = html.split('class="guide-art"')[1].split('class="agent-preface"')[0]
+    const description = diagram.match(/role="img" aria-label="([^"]+)"/)?.[1] ?? ''
+    const labels = [center, ...[input, work, signal, recipient, ...outputs].flatMap(x => x ? [x[1]] : [])]
+    check(diagram, labels)
+    check(description, labels)
+    const split = topic('determinism')
+    for (const [role, actions] of Object.entries({ 'Agent judgment': d.judgment, Code: d.code })) {
+      const list = split.split('<h3>' + role + '</h3>')[1]?.split('</ul>')[0]
+      expect(list !== undefined, g.slug + ' ' + role).toBe(actions.length > 0)
+      if (list) expect([...list.matchAll(/<li>(.*?)<\/li>/g)].map(m => plain(m[1])), g.slug).toEqual(actions)
+    }
+    check(split, [d.why])
+    check(topic('capabilities'), [...g.example, g.detail, ...g.capabilities.flatMap(c =>
+      g.capabilities.length > 1 ? [c.name, c.action, c.detail] : [c.detail])])
+    const skills = topic('skills')
+    check(skills, [g.skill, g.task, ...g.related.flatMap(r => [r.cue, r.name, r.task])])
+    for (const r of g.related) {
+      const target = r.slug ? '<a href="/docs/components/' + r.slug + '">' : ''
+      expect(skills, g.slug).toContain('<dt>' + target + '<code>' + r.name + '</code>')
+    }
+    const interfaces = topic('interfaces')
+    check(interfaces, [...g.commands, ...g.channels, ...g.library, ...g.interfaces.map(p => p.entry), g.dashboard, ...g.ownership])
+    for (const { name, grant, bindings } of g.operations) {
+      const binding = interfaces.split('<h3><code>' + name + '</code></h3>')[1]?.split('</dl>')[0] ?? ''
+      const { cli, ...routes } = bindings
+      expect(g.commands).toContain(cli)
+      check(binding, [grant, ...Object.values(routes)])
+    }
+    const config = topic('configuration')
+    check(config, [g.guidance.preference, g.guidance.boundary, g.data, g.metric])
+    if (g.config) {
+      check(config, [g.config.file, ...g.config.entries.map(([, , help]) => help)])
+      expect(plain(config.split('<pre aria-label="Example configuration">')[1].split('</pre>')[0]), g.slug).toBe(g.config.yaml)
+    } else expect(config).toContain('No saved settings.')
+    const links = topic('connections').split('class="build-links"')[1]
+    const slugs = [...links.matchAll(/href="\/docs\/components\/([^"]+)"/g)].map(m => m[1])
+    expect(slugs.sort(), g.slug).toEqual([...g.dependencies, ...g.dependents].sort())
+    check(topic('recovery'), g.recovery)
   }
+  const runner = file('components/group-runner.html')
+  const graph = JSON.parse(readFileSync('../diagrams/group-runner/group-runner.architecture.json', 'utf8'))
+  for (const { id } of graph.components) expect(runner).toContain('data-node-id="' + id + '"')
+  for (const { from, to } of graph.connections)
+    expect(runner).toContain('data-edge-from="' + from + '" data-edge-to="' + to + '"')
 })
 
-test('the handoff separates archived views from proposed ticket decisions', async ({page}) => {
-  await page.setViewportSize({width: 360, height: 800})
+test('the handoff separates archived views from proposed ticket decisions', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 })
   await page.goto('v1/roadmap#reuse-without-rebuilding')
   const main = page.locator('main')
-  await main.getByRole('link', { name: 'dashboard', exact: true }).click()
-  await expect(page).toHaveURL(/components\/dashboard#reuse-options$/)
-  await expect(main).toContainText('node docs/v1.mts reuse BO-48')
-  await expect(main.getByRole('link', {name: 'Dashboard reuse map'})).toHaveAttribute('href', /\/blob\/v1\/.*V0-REUSE.md#dashboard$/)
+  await main.getByRole('link', { name: 'Dashboard', exact: true }).click()
+  await expect(page).toHaveURL(/components\/dashboard$/)
+  await expect(main.locator('#brief-title')).toHaveText('Dashboard')
   await page.goto('components/group-tickets?view=agent')
-  await expect(main).toContainText('each pause and blocker')
-  await expect(main.getByRole('link',{name:'Read the proposed contract in the V1 specification'}))
-    .toHaveAttribute('href', /\/blob\/v1\/.*\/components\/BO-09\.md#interfaces$/)
-  const contract = readFileSync(resolve(root, research, 'implementation/components/BO-09.md'),'utf8')
+  await expect(main).toContainText('remaining blocker still prevents a new start')
+  const contract = readFileSync(resolve(implementation, 'components/BO-09.md'), 'utf8')
   for (const field of ['pauses:Cause[]', 'blockers:Cause[]', 'eligible:boolean|null']) expect(contract).toContain(field)
   await page.goto('components/ticket-details?view=agent')
-  await expect(main.locator('.interface-art')).toContainText('required design Request')
+  await expect(main.locator('[data-section="recovery"]')).toContainText('original ticket link')
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360)
 })
 
-test('sequence images have a full-size view and accessible text steps', async ({ page }) => {
-  const { actors, messages } = entries.find(e => e.summary.id === 'BO-15')!.profile.story
+test('Request shows who answers, what waits and how to recover a lost reply', async ({ page }) => {
   for (const width of [390, 1400]) {
     await page.setViewportSize({ width, height: 840 })
-    await page.goto('components/request?view=agent')
-    const figure = page.locator('.sequence')
-    await expect(figure.getByRole('link')).toHaveAttribute('href','/docs/diagrams/examples/BO-15.svg')
-    await figure.scrollIntoViewIfNeeded()
-    await figure.locator('img').evaluate(img => (img as HTMLImageElement).decode())
-    await figure.locator('summary').focus()
-    await page.keyboard.press('Enter')
-    const path = [0,1,2,1,0]
-    for (const [i, message] of messages.entries()) {
-      const step = figure.getByRole('listitem').nth(i)
-      for (const text of [actors[path[i]], actors[path[i+1]], message]) await expect(step).toContainText(text)
-    }
+    await page.goto('components/request')
+    const main = page.locator('main')
+    await expect(main.locator('.profile-value')).toContainText('you or an authorized Executor')
+    await expect(main.locator('.guide-art').getByRole('img')).toHaveAccessibleName(/Agent asks.*You or Executor.*Command/)
+    const step = main.locator('details[data-section="feature-1"]')
+    await expect(step.locator('p')).toBeHidden()
+    await step.locator('summary').press('Enter')
+    await expect(step.locator('p')).toContainText('Only a step that depends on an answer has to pause')
+    await main.locator('summary#recovery').press('Space')
+    await expect(main.getByText(/Check your original submission receipt/)).toBeVisible()
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
   }
 })
 
-test('agent handoff opens the reservation example without starting work', async ({page}) => {
-  await page.setViewportSize({width: 360, height: 780})
+test('a role preview explains its limits without starting work', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 780 })
   await page.goto('v1/roadmap#start-the-pilot')
   const main = page.locator('main')
-  await expect(main.getByRole('link', {name: 'one-page agent handoff'})).toHaveAttribute('href', /\/blob\/v1\/V1\.md$/)
-  await expect(main).toContainText('git clone --branch v1 --single-branch')
-  await expect(main).toContainText('node --test checks/*.test.mjs')
-  await main.getByRole('link', {name: 'one reservation'}).click()
-  await expect(page).toHaveURL(/components\/group-runner#ticket-examples$/)
-  const example = main.locator('details.custom-block').filter({hasText: 'V1-01-A'})
-  await example.locator('summary').press('Enter')
-  await expect(example.getByText(/Keep deadline 500/)).toBeVisible()
-  await expect(example.getByRole('link', {name: 'Issue #9061'})).toHaveAttribute('href', /\/issues\/9061$/)
-  await expect(example.locator('code')).toHaveText('node docs/v1.mts 9061')
+  await main.getByRole('link', { name: 'Agent Runner', exact: true }).click()
+  await expect(page).toHaveURL(/components\/group-runner$/)
+  await page.locator('.reading-mode').getByText('Agent', { exact: true }).click()
+  await expect(main.locator('[data-section="interfaces"]').getByText(/It grants no permissions/)).toBeVisible()
+  await expect(main.locator('[data-section="recovery"]')).toContainText('Look up the original run by key')
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360)
 })
 
 test('a waiting build keeps the active session visible in the V1 plan', async ({ page }) => {
-  await page.goto('components/host-capacity?view=agent')
-  const grants = page.locator('main details.custom-block').filter({ hasText: 'V1-28-C' })
-  await expect(grants).toHaveAttribute('open','')
-  await expect(grants).toContainText('without consuming another session')
-  await page.setViewportSize({width: 390, height: 844})
-  await page.getByRole('link', { name: 'When a build waits and other work can continue' }).click()
-  await expect(page.locator('main #when-a-build-waits')).toBeInViewport()
-  await expect(page.locator('main blockquote').filter({ hasText: 'The build is waiting' })).toContainText('Your session is active')
-  await expect(page.locator('main')).toContainText('synchronous client might have to wait')
-  await expect(page.locator('main')).toContainText('saving a project effort weight leaves dispatch priority unchanged')
-  const split = page.locator('main table').filter({ hasText: 'Threads granted' })
-  await expect(split.locator('tbody tr').first().locator('td')).toHaveText(['Shared prerequisite', '4', '4'])
-  await expect(split.locator('tbody tr').last().locator('td')).toHaveText(['Independent feature', '4', '2'])
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('v1/architecture#when-a-build-waits')
+  const main = page.locator('main')
+  await expect(main.locator('#when-a-build-waits')).toBeInViewport()
+  await expect(main.locator('blockquote').filter({ hasText: 'The build is waiting' })).toContainText('Your session is active')
+  await expect(main).toContainText('synchronous client might have to wait')
+  await main.getByRole('link', { name: 'Host Capacity', exact: true }).click()
+  await main.locator('summary#capabilities').click()
+  await expect(main.getByText(/With 2 GiB left, the test waits while a 256 MiB scan can fit/)).toBeVisible()
   await page.goto('components/group-scheduler?view=agent')
-  await expect(page.locator('main')).toContainText('V0 uses strict priority for new project starts')
-  const challenge = page.locator('main details.custom-block').filter({ hasText: 'V1-30-D' })
-  await expect(challenge).toHaveAttribute('open','')
-  await expect(challenge).toContainText('Withdraw the host grant before dispatch')
-  await expect(challenge).toContainText('verify the chosen test still gets the only grant')
+  await expect(main.getByText(/Neither job starts during the preview/)).toBeVisible()
+  await expect(main.locator('.build-links a[href*="/host-capacity"]')).toHaveText('Host Capacity')
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
 })
 
 test('ticket impact has one proposed owner across the board and scheduler', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
-  for (const component of ['build-activity-board', 'group-scheduler', 'group-build-order']) {
-    await page.goto('components/' + component + '#ticket-examples')
-    const link = page.getByRole('link', { name: 'Ticket impact proposal' })
-    await expect(link).toHaveAttribute('href', /architecture#one-ticket-impact-calculation$/)
-    if (component === 'group-build-order') {
-      await expect(page.locator('main')).toContainText('Own the proposed pure TypeScript function ticketImpact(snapshot)')
-      await link.click()
-      await expect(page.locator('main #one-ticket-impact-calculation')).toBeInViewport()
-      await expect(page.locator('main')).toContainText('Replaying the earlier snapshot still returns one')
-    }
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
-  }
+  const impact = readFileSync(resolve(implementation, 'integration/IMPACT.md'), 'utf8')
+  expect(impact).toContain('ticketImpact(snapshot)')
+  await page.goto('v1/architecture#one-ticket-impact-calculation')
+  const main = page.locator('main')
+  await expect(main).toContainText('the fix frees just one')
+  await main.getByRole('link', { name: 'Build Order', exact: true }).click()
+  await expect(page).toHaveURL(/components\/group-build-order$/)
+  await page.goto('components/build-activity-board?view=agent')
+  await expect(main.locator('.build-links a[href*="/group-build-order"]')).toHaveText('Build Order')
+  await page.goto('components/group-scheduler?view=agent')
+  await expect(main.locator('.build-links a[href*="/group-queue"]')).toBeVisible()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
 })
 
 test('a reader can follow a bounded repair through the verification graph', async ({ page }) => {
@@ -454,35 +456,32 @@ test('a reader can follow a bounded repair through the verification graph', asyn
   await graph.getByRole('button', { name: 'Both pass' }).press('Space')
   await expect(stale).toHaveAttribute('aria-pressed', 'false')
   await expect(status).toContainText('Check the combined build')
-  await expect(main).toContainText('4,051 inputs')
+  await expect(main).toContainText('a game that refuses every transfer')
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
-  await main.getByRole('link', { name: 'experiments', exact: true }).click()
+  await main.getByRole('link', { name: 'formal verification', exact: true }).click()
   await expect(main.locator('#formal-verification')).toBeInViewport()
 })
 
-test('workflow restart advice opens from the operation that owns the repair', async ({page}) => {
-  await page.setViewportSize({width: 390, height: 844})
-  await page.goto('components/group-workflow#verification-plan')
+test('workflow recovery distinguishes a confirmed failure from an unknown outcome', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('components/group-workflow#recovery')
   const main = page.locator('main')
-  await expect(main.getByRole('heading', { name: 'Verification plan' })).toBeInViewport()
-  const resume = main.locator('details.custom-block').filter({hasText: 'V1-19-B'})
-  await resume.locator('summary').press('Enter')
-  await expect(resume).toContainText('Stop automatic returns')
-  await main.getByRole('link', { name: 'Where a workflow tool helps' }).click()
+  await expect(main.getByText(/Wait for a confirmed failure before spending a retry/)).toBeVisible()
+  await page.goto('v1/verification#choose-a-workflow-tool')
   await expect(main.locator('#choose-a-workflow-tool')).toBeInViewport()
-  const receipts = main.getByRole('table')
+  const receipts = main.getByRole('table', { name: 'Outcomes after a worker restart' })
   await expect(receipts).toContainText('Accepted writes')
-  await page.setViewportSize({width: 320, height: 650})
+  await page.setViewportSize({ width: 320, height: 650 })
   await expect(receipts.getByRole('row')).toHaveCount(5)
+  await expect(receipts.getByRole('row').filter({ hasText: 'Unknown' })).toHaveCount(2)
   expect(await receipts.evaluate(t => t.scrollWidth <= t.clientWidth)).toBe(true)
-  await expect(main.getByRole('link', { name: 'Tool comparison and licenses' })).toHaveAttribute('href', /WORKFLOW-TOOLS.md$/)
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
 })
 
 test('an impact sound can wait on combat without repeating the clip', async ({page}) => {
   await page.setViewportSize({width: 360, height: 780})
-  await page.goto('components/group-intake#verification-plan')
-  await page.locator('main').getByRole('link', {name:'When parallel work meets'}).click()
+  await page.goto('v1/roadmap')
+  await page.locator('main').getByRole('link', {name:'walk through parallel work'}).click()
   await expect(page.locator('#when-parallel-work-meets')).toBeInViewport()
   const view = page.getByRole('region', {name:'Example of parallel work'})
   await expect(view).toContainText('Use the existing hit detector')

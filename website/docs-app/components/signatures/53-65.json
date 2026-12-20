@@ -1,0 +1,264 @@
+[
+  {
+    "id": "BO-53",
+    "calls": [
+      {
+        "name": "serveReads",
+        "summary": "Let an agent check costs and quotas through approved read-only tools.",
+        "inputs": [
+          ["tools","ReadExport[]","Cost and quota checks available on this connection"],
+          ["context","() => AuthorizedScope","Look up the caller’s current permissions each time a tool runs"],
+          ["transport","Stdio | AuthenticatedHttp","Connect locally or over authenticated HTTP"]
+        ],
+        "outputs": [
+          ["list","() => ToolDescription[]","Show the tools this caller can discover"],
+          ["call","(tool: {name: string, arguments: unknown}) => ReadResult","Recheck access and return the reading with its observation time"]
+        ]
+      }
+    ]
+  },
+  {
+    "id": "BO-54",
+    "calls": [
+      {
+        "name": "previewSetup",
+        "summary": "Review the files and installation steps needed for the components you chose.",
+        "inputs": [
+          ["root","string","Project directory to inspect"],
+          ["selected","string[]","Components to add to this project"],
+          ["origins","SettingSource[]","Where the current settings came from"],
+          ["installed","PackageState[]","Packages already present, including any installed before an interruption"]
+        ],
+        "outputs": [
+          ["edits","SetupEdit[]","Proposed file edits and the starting hash for each file"],
+          ["nativeSteps","NativeStep[]","Steps for the project’s package manager"],
+          ["planDigest","string","Fingerprint of the exact plan to approve"]
+        ]
+      },
+      {
+        "name": "applySetup",
+        "summary": "Apply the approved setup while protecting edits made since the preview.",
+        "inputs": [
+          ["plan","SetupPlan","The reviewed preview with its original project and steps"],
+          ["approvedDigest","string","Fingerprint approved for this plan"]
+        ],
+        "outputs": [
+          ["result","applied | stale | partial(completedSteps)","Whether setup finished, needs a new preview or completed only some steps"]
+        ]
+      }
+    ]
+  },
+  {
+    "id": "BO-55",
+    "calls": [
+      {
+        "name": "researchSpike",
+        "summary": "Investigate one decision within a time limit and share the evidence with other readers.",
+        "inputs": [
+          ["question","string","The question that could change your decision"],
+          ["scope","string[]","Sources or areas to investigate"],
+          ["revision","string","Version of the work the answer should apply to"],
+          ["budgetMinutes","number","How long to investigate before reporting what remains unknown"]
+        ],
+        "outputs": [
+          ["notePath","string","Where to find the answer, evidence and later corrections"],
+          ["finding","string","Conclusion supported by the available evidence"],
+          ["disproof","string","A check that could overturn the conclusion"]
+        ]
+      }
+    ]
+  },
+  {
+    "id": "BO-56",
+    "calls": [
+      {
+        "name": "publicCatalog",
+        "summary": "Prepare searchable guides that distinguish released operations from proposals.",
+        "inputs": [
+          ["declarations","PublicExport[]","Public operations to document"],
+          ["evidence","ReleaseProof[]","Proof for the exact package, version, file hash and operation"],
+          ["aliases","{from: string, to: string}[]","Old links and the guide sections they should open"]
+        ],
+        "outputs": [
+          ["pages","PublicPage[]","Component guides for readers"],
+          ["agentIndex","{scope: string, components: PublicGuide[]}","Operations an agent can discover in the same catalog"],
+          ["redirects","{from: string, to: string}[]","Routes that keep older bookmarks working"]
+        ]
+      }
+    ]
+  },
+  {
+    "id": "BO-57",
+    "calls": [
+      {
+        "name": "verifyTarget",
+        "summary": "Check that the intended build serves the approved audience and passes a live task.",
+        "inputs": [
+          ["host","string","Machine serving the release"],
+          ["expectedDigest","string","Fingerprint of the build you expect to be live"],
+          ["approvedExposure","string[]","Who may receive the release"],
+          ["observed","ControllerReceipt[]","Evidence from the deployment controller about what is running"]
+        ],
+        "outputs": [
+          ["result","verified | held(reason) | rollback_verified | unresolved(observedDigest, reason)","Whether the release or rollback passed, is on hold or needs more evidence"]
+        ]
+      }
+    ]
+  },
+  {
+    "id": "BO-58",
+    "calls": [
+      {
+        "name": "mountBuildActivity",
+        "summary": "Show tickets and other jobs together and keep the same selection across views.",
+        "inputs": [
+          ["snapshots","ActivitySnapshot[]","Current activity the viewer may see"],
+          ["jobs","UnticketedJob[]","Visible jobs that have no ticket"],
+          ["selected?","ActivityIdentity","The exact item to keep selected when switching views"],
+          ["graph?","GraphView","Dependencies to explore separately from the timeline"]
+        ],
+        "outputs": [
+          ["setScope","(scope: ActivityScope) => void","Filter work by feature, lane or a hold such as Paused or Blocked"],
+          ["setView","(view: ActivityView) => void","Switch between board, list, timeline and available graph views"],
+          ["restore","(state: ViewState) => void","Return to a saved view while respecting current access"]
+        ]
+      }
+    ]
+  },
+  {
+    "id": "BO-59",
+    "calls": [
+      {
+        "name": "mountTicketDetail",
+        "summary": "Open a ticket to check who owns it, what holds it up and how earlier reviews went.",
+        "inputs": [
+          ["root","HTMLElement","Where the ticket panel appears"],
+          ["read","(key: TicketIdentity, signal: AbortSignal, cursor?: string) => Promise<Detail>","Load the selected ticket or an earlier page of its history"]
+        ],
+        "outputs": [
+          ["open","(key: TicketIdentity, returnFocus: HTMLElement) => void","Choose the ticket and where keyboard focus should return on close"],
+          ["loadEarlier","() => Promise<boolean>","True when older history was added to the selected ticket"],
+          ["close","() => void","Dismiss the panel while leaving ticket holds in place"]
+        ]
+      }
+    ]
+  },
+  {
+    "id": "BO-60",
+    "calls": [
+      {
+        "name": "bindComposer",
+        "summary": "Keep drafts, attachments and voice input with the conversation they belong to.",
+        "inputs": [
+          ["scope","{account: string, project: string, thread: string}","Which conversation owns this draft and its attachments"],
+          ["upload?","Upload","Allow files such as screenshots to accompany a message"],
+          ["dictation?","Dictation","Let the writer correct spoken text before sending"],
+          ["requestSlot?","HTMLElement","Where to show a separate Request for confirming a Command"]
+        ],
+        "outputs": [
+          ["send","() => Promise<SendOutcome>","Report missing input, acceptance, refusal or an unknown outcome"],
+          ["cancelDictation","() => Promise<boolean>","True when local dictation ended. Check provider errors separately"]
+        ]
+      }
+    ]
+  },
+  {
+    "id": "BO-61",
+    "calls": [
+      {
+        "name": "analyzeFrozen",
+        "summary": "Compare two independent groups of runs and see how uncertain the difference is.",
+        "inputs": [
+          ["dir","string","Folder containing the saved experiment plan and snapshot"],
+          ["check","boolean","Recalculate and compare the saved result without rewriting it"],
+          ["design","\"independent-two-group\"","Each run belongs to one independent group"],
+          ["family","string[]","Metrics chosen in advance for the same comparison"]
+        ],
+        "outputs": [
+          ["counts","CountsByGroup","Sample size for each group and metric"],
+          ["estimates","EstimatesByEffect","Estimated differences by effect. An unavailable value differs from zero"],
+          ["intervals","IntervalsByEffect","Bounds for each effect, including unbounded intervals"]
+        ]
+      }
+    ]
+  },
+  {
+    "id": "BO-62",
+    "calls": [
+      {
+        "name": "proposeChange",
+        "summary": "Preview a reversible settings trial and decide when to stop it.",
+        "inputs": [
+          ["study","StudyVerdict","What the previous runs support"],
+          ["appliedDigest","string","Fingerprint of the settings in effect when the baseline was measured"],
+          ["allowed","Bounds","Limits on the settings you may try"],
+          ["baseline","Measurement","Performance under the current settings"]
+        ],
+        "outputs": [
+          ["oneKey","string","The single setting to test if the study supports a change"],
+          ["stopRule","string","When to end the trial, such as a cost or delay limit"],
+          ["rollback","string","How the settings owner can restore the prior value safely"]
+        ]
+      }
+    ]
+  },
+  {
+    "id": "BO-63",
+    "calls": [
+      {
+        "name": "relayArtifact",
+        "summary": "Ask an authorized helper to read or update one file while protecting newer edits.",
+        "inputs": [
+          ["artifactId","string","The specific file the helper may access"],
+          ["version","string","Revision to read or require before updating"],
+          ["operation","\"read\" | \"conditionalUpdate\"","Read the file or write only if the reviewed version still matches"],
+          ["payloadDigest?","string","Fingerprint of the proposed contents, required for an update"]
+        ],
+        "outputs": [
+          ["version","string","Revision read or written by this operation"],
+          ["receipt?","DestinationReceipt","Evidence tying the update to this operation and its contents"],
+          ["currentVersion?","string","Latest known revision, which may include later edits"]
+        ]
+      }
+    ]
+  },
+  {
+    "id": "BO-64",
+    "calls": [
+      {
+        "name": "dispatchAction",
+        "summary": "Run an approved job on a specific machine and recover its result after a disconnect.",
+        "inputs": [
+          ["host","{gateway: string, instance: string, boot: string}","Target machine and its current boot so a restart blocks a repeat launch"],
+          ["action","string","Approved job to run on that machine"],
+          ["buildDigest","string","Fingerprint of the build the job must use"],
+          ["key","string","Reuse this key with the same inputs to find the original job"]
+        ],
+        "outputs": [
+          ["jobId","string","Identifier for checking the job after a disconnect"],
+          ["exitCode","number","Exit status of a completed job. Pending jobs have no exit code"],
+          ["artifacts","{ref: string, digest: string}[]","Locations and fingerprints for checking the returned files"]
+        ]
+      }
+    ]
+  },
+  {
+    "id": "BO-65",
+    "calls": [
+      {
+        "name": "openShell",
+        "summary": "Start a project terminal or reconnect to the original pane with its commands still running.",
+        "inputs": [
+          ["canonicalRoot","string","Full project path to match before opening a terminal"],
+          ["profile","string","Shell profile for this project"],
+          ["presentation","\"attach\" | \"background\"","Join the terminal now or leave it running in the background"],
+          ["expected?","{serverInstance: string, sessionId: string, paneId: string}","Original server, session and pane required to reconnect safely"]
+        ],
+        "outputs": [
+          ["created","boolean","Whether this call started a new session"],
+          ["attachHint","string","Display guidance for joining the verified session"]
+        ]
+      }
+    ]
+  }
+]

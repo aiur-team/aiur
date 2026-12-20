@@ -73,13 +73,13 @@ function example({id, actors, messages, detail}) {
   return {
     schema_version: 1, diagram_type: 'sequence',
     meta: {
-      title: 'V1 proposal for ' + displayName(ticket) + ' (' + id + ')', locale: 'en',
+      title: 'V1 proposal for ' + displayName(ticket), locale: 'en',
       output: id + '.sequence.html', quality_profile: 'showcase', feedback_links: false,
       viewBox: [width, 480], column_fit: 'spread', legend: { mode: 'hidden' }, animation: 'none'
     },
     participants: actors.map((label, i) => ({
       id: path[i], type: ['frontend', 'backend', 'external'][i], label,
-      sublabel: ['Caller', 'V1 proposal (' + id + ')', 'Peer'][i],
+      sublabel: ['Caller', 'V1 proposal', 'Peer'][i],
       icon: [caller, icon, peer][i], ...(i === 1 && { emphasis: true })
     })),
     messages: messages.map((label, i) => ({
@@ -119,8 +119,10 @@ async function render(story, page, bin, scratch) {
 }
 
 if (command === '--check') {
+  const internalLabel = /<(?:title|desc|text)\b[^>]*>[^<]*(?:\b(?:BO-\d{2}|V1-\d{2}-[A-Z])\b|#\d{4,}\b)/
   for (const story of selected) {
     const svg = readFileSync(join(output, story.id + '.svg'), 'utf8')
+    assert(!internalLabel.test(svg), story.id + ' shows an internal identifier')
     assert(svg.includes('data-source-sha256="' + digest(input(story)) + '"'), 'Regenerate ' + story.id)
     assert(prepareSvg(svg) === svg, 'Check the static export for ' + story.id)
     for (const label of [...story.actors, ...story.messages]) {

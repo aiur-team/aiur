@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test'
 import { readFileSync, readdirSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { assemble } from '../scripts/audit'
+import { assemble, research } from '../scripts/audit'
 import { route } from '../../src/home/stations.js'
 import { harnessChecks } from '../../../docs/research/2026-12-15-aiur-v1-component-review/implementation/launch/examples.mts'
 
@@ -23,21 +23,22 @@ test('published pages and component data avoid middle dot separators', () => {
   })).toEqual([])
 })
 
-test('review order covers the 78 guides in order of first implementation ticket', () => {
+test('each guide offers all 78 components in the same reading order', () => {
   const rows = [...directory.rows].sort((a,b) => a.reviewRank - b.reviewRank)
   expect(rows.map(r => r.reviewRank)).toEqual(Array.from({length:78},(_,i) => i+1))
   expect(rows.slice(-2).map(r => r.id)).toEqual(['BO-70','BO-71'])
   expect(rows.slice(0,8).map(r => r.id)).toEqual(['BO-01','BO-40','BO-41','BO-42','BO-15','BO-50','BO-02','BO-48'])
   for (const [index,row] of rows.entries()) {
     const nav = pageHtml('components/' + row.slug).match(/<nav class="review-order"[\s\S]*?<\/nav>/)?.[0] || ''
-    expect(nav.match(/<option /g),row.id).toHaveLength(78)
+    const slugs = Array.from(nav.matchAll(/<option value="([^"]+)"/g), m => m[1])
+    expect(slugs,row.id).toEqual(rows.map(peer => peer.slug))
     for (const peer of [rows[index-1],rows[index+1]].filter(Boolean)) {
       expect(nav,row.id).toContain('href="/docs/components/'+peer.slug+'"')
     }
   }
 })
 
-test('filed names and the old voice skill find the reviewed guides at their existing URLs', async ({ page }) => {
+test('former component names and the old voice skill still find the correct guide', async ({ page }) => {
   await page.goto('components/')
   const search = page.getByLabel('Search components')
   const card = page.locator('.atlas-card')
@@ -57,25 +58,29 @@ test('filed names and the old voice skill find the reviewed guides at their exis
     expect(pageHtml('components/' + slug)).toContain('<title>' + name + ' | Aiur Docs')
   }
   await card.click()
-  await page.locator('.reading-mode').getByText('Agent',{exact:true}).click()
-  await expect(page.locator('main #proposed-skill + p code').first()).toHaveText('/aiur-voice adapters')
-  await expect(page.locator('main #voice-routes')).toBeVisible()
-  await expect(page.locator('main a[href$="VOICE.md#what-v0-implemented"]')).toBeVisible()
-  await expect(page.locator('main a[href="/docs/guide/executor-voice#voice-prototype"]')).toBeVisible()
+  await page.locator('summary#proposed-skill').click()
+  await expect(page.locator('[data-section="skills"] dt code').first()).toHaveText('/aiur-voice adapters')
+  await page.goto('components/elevenlabs-adapter#voice-routes')
+  const example = page.locator('[data-section="capabilities"][open] .guide-example')
+  await expect(example).toBeVisible()
+  await expect(example.locator('dd').last()).toContainText('before sending any text')
 })
 
-test('trust checks stay on the tickets that can verify them', () => {
-  const checks = Object.entries(harnessChecks)
+test('the implementation files retain each trust check under its original ticket', () => {
+  const implementation = resolve(root, research, 'implementation')
+  const found: Record<string,string> = {}
   for (const row of directory.rows) {
-    const html = pageHtml('components/' + row.slug)
-    const matches = checks.filter(([ticket]) => ticket.startsWith('V1-' + row.id.slice(3) + '-'))
-    const links = html.match(/\/integration\/HARNESS\.md"/g) || []
-    expect(links.length,row.id).toEqual(matches.length)
-    for (const [ticket,check] of matches) {
-      const block = html.split('<summary>' + ticket + ' ')[1]?.split('</details>')[0] || ''
-      expect(block,ticket).toContain(check)
+    const source = readFileSync(resolve(implementation, 'components', row.id + '.md'), 'utf8')
+    for (const ticket of source.split(/^### /m).slice(1)) {
+      const id = ticket.split('\n',1)[0]
+      const check = ticket.match(/\[Trust boundary\]\(\.\.\/integration\/HARNESS\.md\)\s+\S+\s+(.+)/)
+      if (!check) continue
+      expect(id).toMatch(new RegExp('^V1-' + row.id.slice(3) + '-'))
+      expect(found[id]).toBeUndefined()
+      found[id] = check[1]
     }
   }
+  expect(found).toEqual(harnessChecks)
 })
 
 test('reader links open the repository, formatted file or package page', () => {
@@ -88,23 +93,22 @@ test('reader links open the repository, formatted file or package page', () => {
   expect(pageHtml('v1/benchmark')).toContain('href="https://github.com/paperclipai/paperclip"')
 })
 
-test('CLI, Dashboard and Fleet View point to the same read-only gateway example', () => {
-  const anchor = 'one-machine-two-projects'
-  for (const slug of ['cli', 'dashboard', 'fleet-view']) {
-    expect(pageHtml('components/' + slug)).toContain('href="/docs/components/group-gateway#' + anchor + '"')
-  }
-  const html = pageHtml('components/group-gateway')
-  const example = html.split('id="' + anchor + '"')[1]?.split('<h2')[0] || ''
-  expect(example).toContain('proposed commands are read-only')
-  for (const command of ['aiur gateway inspect', 'gateway.inspect', 'aiur fleet show', 'fleet.show']) {
-    expect(example).toContain('<code>' + command + '</code>')
-  }
-  for (const owner of ['project-runtime', 'host-capacity', 'fleet-view', 'cli', 'dashboard']) {
-    expect(example).toContain('href="/docs/components/' + owner + '"')
-  }
-  expect(example).toContain('Offline before sending')
-  expect(example).toContain('Lost reply after sending')
-  expect(html).toContain('href="/docs/reference/cli-gateways"')
+test('the old machine example leads to inspection and a read-only fleet view', async ({page}) => {
+  await page.goto('components/group-gateway#one-machine-two-projects')
+  const example = page.locator('.guide-example')
+  await expect(example).toBeVisible()
+  await expect(example.locator('dd').last()).toContainText('too little memory')
+  await page.getByRole('group',{name:'Reading mode'}).getByRole('button',{name:'Agent'}).click()
+  const routes = page.locator('[data-section="interfaces"]')
+  await expect(routes.locator('.route-list code')).toHaveText('aiur gateway inspect')
+  const inspect = routes.locator('.agent-notes .guide-fields > div').filter({hasText:'gateway.inspect'})
+  await expect(inspect.locator('dd')).toHaveText('Read with aiur gateway inspect')
+  await expect(page.locator('[data-section="recovery"]')).toContainText('receipt at the original machine')
+  await page.locator('.build-links').getByRole('link',{name:'Fleet View'}).click()
+  await expect(page).toHaveURL(/components\/fleet-view\?view=agent$/)
+  await expect(routes.locator('.route-list code')).toHaveText('aiur fleet show')
+  await expect(routes.locator('.agent-notes dd')).toHaveText('Read with aiur fleet show')
+  await expect(example.locator('dd').last()).toContainText('last checked in')
 })
 
 test('review begins with delegating one task and can jump to a later guide', async ({page}) => {
@@ -115,17 +119,16 @@ test('review begins with delegating one task and can jump to a later guide', asy
   await expect(page.locator('#brief-title')).toHaveText('Agent Runner')
   await page.locator('.reading-mode').getByText('Agent',{exact:true}).click()
   await expect(page).toHaveURL(/component=group-runner&view=agent#component-detail$/)
-  const nav = page.getByRole('navigation',{name:'Component review order'})
-  await expect(nav.locator('select')).toHaveValue('BO-01')
-  for (const img of await page.locator('.runner-diagrams img').all()) {
-    await img.scrollIntoViewIfNeeded()
-    await img.evaluate(async el => { await (el as HTMLImageElement).decode() })
-  }
+  const nav = page.getByRole('navigation',{name:'Component guides'})
+  const jump = nav.getByRole('combobox',{name:'Jump to a component'})
+  await expect(jump).toHaveValue('group-runner')
+  await expect(page.locator('.runner-diagrams .network')).toBeVisible()
   await nav.getByRole('link',{name:'Next component, Build Order'}).click()
   await expect(page.locator('#brief-title')).toHaveText('Build Order')
-  await nav.locator('select').selectOption('BO-48')
+  await jump.selectOption('dashboard')
   await expect(page.locator('#brief-title')).toHaveText('Dashboard')
-  await expect(nav.locator('select')).toHaveValue('BO-48')
+  await expect(jump).toHaveValue('dashboard')
+  await expect(page).toHaveURL(/component=dashboard&view=agent#component-detail$/)
   expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
 })
 
@@ -157,6 +160,10 @@ test('category cards open the mobile sidebar and the architecture links stay in 
   await runner.click()
   await expect(menu).toHaveCount(0)
   const diagram = page.locator('.runner-diagrams.compact')
+  await expect(diagram).toBeHidden()
+  await page.locator('summary#connections').click()
+  await expect(diagram).toBeVisible()
+  await expect(diagram.locator('[data-node-id="client"]')).toContainText('Person, agent or app')
   await expect(diagram.locator('.lane')).toHaveCount(8)
   await expect(diagram.locator('.edge[data-edge-from][data-edge-to]')).toHaveCount(9)
   await expect(diagram.getByText(/Open full size/)).toHaveCount(0)
@@ -175,35 +182,40 @@ test('Human is the compact default and Agent exposes a reference included in the
   const human = view.getByRole('button',{name:'Human'})
   const agent = view.getByRole('button',{name:'Agent'})
   await expect(human).toHaveAttribute('aria-pressed','true')
-  await expect(page.locator('.brief-single .architecture')).toBeVisible()
+  await expect(page.locator('.brief-single .guide-art')).toBeVisible()
+  await expect(page.locator('.brief-single .architecture')).toBeHidden()
   await expect(page.locator('.brief-single details.profile-topic[open]')).toHaveCount(0)
-  await page.locator('.brief-single [data-section=interfaces] summary').click()
-  await expect(page.locator('.brief-single [data-section=interfaces]')).toContainText('Proposed CLI')
-  await expect(page.locator('.brief-single [data-section=interfaces]')).not.toContainText(/MCP|HTTP/)
+  const interfaces = page.locator('.brief-single [data-section=interfaces]')
+  await interfaces.locator('summary').click()
+  await expect(interfaces.locator('.route-list dt')).toHaveText('CLI')
+  await expect(interfaces.locator('.route-list code')).toHaveText('aiur agent run')
+  await expect(interfaces.locator('.agent-notes')).toBeHidden()
   await human.press('ArrowRight')
   await expect(agent).toHaveAttribute('aria-pressed','true')
-  await expect(page.locator('.agent-reference #evidence')).toBeVisible()
+  await expect(interfaces.locator('.agent-notes')).toBeVisible()
+  await expect(interfaces.locator('.agent-notes')).toContainText('It grants no permissions')
+  await expect(page.locator('.agent-reference .agent-preface')).toContainText('V1 proposal')
   await expect(page).toHaveURL(/view=agent/)
   await page.reload()
-  await expect(page.locator('#interfaces')).toBeVisible()
+  await expect(interfaces.locator('.agent-notes')).toBeVisible()
   await human.click()
-  await page.goto('components/request#evidence')
-  await expect(page.locator('#evidence')).toBeInViewport()
+  await page.goto('components/request#recovery')
+  await expect(page.locator('summary#recovery')).toBeInViewport()
+  await expect(page.locator('[data-section=recovery] .topic-body')).toBeVisible()
   await expect(human).toHaveAttribute('aria-pressed','true')
   await expect(page.locator('details.profile-topic[open]')).toHaveCount(1)
-  await expect(page).toHaveURL(/components\/request#evidence$/)
+  await expect(page).toHaveURL(/components\/request#recovery$/)
   for (const row of directory.rows) {
     const html = pageHtml('components/'+row.slug)
     expect(html.includes('class="agent-reference"'),row.id).toBeTruthy()
-    expect(html.includes('id="evidence"'),row.id).toBeTruthy()
+    expect(html.includes('id="recovery"'),row.id).toBeTruthy()
   }
 })
 
 test('a receipt shows what changed, what is proven and whether to retry', async ({page}) => {
-  await page.goto('./?component=group-runner#component-detail')
-  const detail = page.locator('#component-detail')
-  await detail.locator('summary').filter({ hasText: 'Example receipt' }).click()
-  const receipt = detail.locator('.receipt')
+  await page.goto('./?component=group-runner&view=agent#component-detail')
+  const receipt = page.getByRole('region',{name:'Example run receipt'})
+  await expect(receipt).toBeVisible()
   await expect(receipt.locator('b')).toHaveText('Verified')
   await receipt.getByRole('button',{name:'Test changed'}).click()
   await expect(receipt.locator('b')).toHaveText('Rejected')
@@ -219,16 +231,16 @@ test('runtime handoffs and build inputs stay distinct while navigating the guide
   await page.goto('./?component=group-runner#component-detail')
   const detail = page.locator('#component-detail')
   const nav = page.locator('.group-nav')
-  const graph = detail.locator('.guide-relations')
+  const graph = detail.locator('.runner-diagrams')
   await expect(nav.locator('a[aria-current]')).toHaveText('Agent Runner')
-  await detail.locator('summary').filter({hasText:'Runtime connections'}).click()
-  await expect(graph.locator('[data-view="runtime"] a')).toHaveCount(10)
-  await graph.getByRole('button',{name:'Build dependencies'}).click()
-  await expect(graph.locator('[data-group="inputs"] a')).toHaveCount(0)
-  await expect(graph.locator('[data-group="consumers"] a')).toHaveCount(5)
-  await graph.getByRole('button',{name:'At runtime'}).click()
+  await detail.locator('summary#connections').click()
+  await expect(graph.getByRole('link')).toHaveCount(2)
+  const links = detail.locator('.build-links')
+  await expect(links.locator('dt')).toHaveText('Dependents')
+  await expect(links.getByRole('link')).toHaveCount(5)
+  await expect(links.getByRole('link',{name:'Skill Manager'})).toHaveCount(0)
   await page.locator('#overview').evaluate(el=>el.setAttribute('data-retained','yes'))
-  await graph.locator('[data-relation="BO-41"]').click()
+  await graph.getByRole('link',{name:'Skill Manager'}).click()
   await expect(page.locator('#brief-title')).toHaveText('Skill Manager')
   await expect(nav.locator('a[aria-current]')).toHaveText('Skill Manager')
   await page.goBack()

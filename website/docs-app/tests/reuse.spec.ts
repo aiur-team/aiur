@@ -2,92 +2,87 @@ import { test, expect } from '@playwright/test'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { assemble } from '../scripts/audit'
-import { loadOptions } from '../../../docs/research/2026-12-17-reuse-options/reuse.mts'
+import type { PublicGuide } from '../scripts/usage'
+import { groups, loadOptions, location, range } from '../../../docs/research/2026-12-17-reuse-options/reuse.mts'
 
 const root = resolve('../..')
-const { entries, directory } = assemble(root)
+const { directory } = assemble(root)
+const names = new Map(directory.rows.map(row => [row.id, row.name]))
+const options = loadOptions(root)
 
-test('component pages link every reuse candidate and distinguish the priced alternative', () => {
-  const options = new Map(loadOptions(root).map(o => [o.id, o.tools]))
-  for (const { summary: r, ticket } of entries) {
-    const path = 'components/' + r.slug + '.html'
-    const html = readFileSync(resolve('../dist/docs', path), 'utf8')
-    const review = html.split('id="reuse-options"')[1]?.split('<h2')[0] ?? ''
-    const tools = options.get(r.id)!
-    expect(review.match(/<strong>Also considered<\/strong>/g)?.length, path).toBe(tools.length - 1)
-    for (const tool of tools) {
-      expect(review.includes('href="' + tool.url.replaceAll('&', '&amp;') + '"'), path + ' missing ' + tool.name).toBe(true)
+test('the repository keeps both estimates, candidate sources and the cost to replace a prototype', () => {
+  const guides = groups.map(group => readFileSync(resolve(root, location, 'guide', group + '.md'), 'utf8')).join('\n')
+  const headings = Array.from(guides.matchAll(/^## (BO-\d+)$/gm), m => m[1])
+  expect(headings).toEqual([...names.keys()].sort())
+  expect(options.map(row => row.id)).toEqual(headings)
+  for (const row of options) {
+    const block = guides.split('## ' + row.id + '\n')[1].split('\n## ')[0]
+    expect(block, row.id).toContain('/implementation/components/' + row.id + '.md)')
+    expect(block, row.id).toContain(row.alternative.source)
+    const lines = block.split('\n')
+    for (const tool of row.tools) {
+      const candidate = lines.find(line => line.includes('[' + tool.name + '](<' + tool.url + '>)'))
+      expect(candidate, row.id + ' missing ' + tool.name).toContain(tool.terms)
     }
-    for (const expected of ['Open for review', 'Aiur package wrapper', '<code>' + ticket.component + '</code>',
-      'Dependency impact', 'Direct build estimate of ', 'Reuse estimate of ', 'Candidate terms', 'Also considered', 'Research suggestion']) {
-      expect(review.includes(expected), path + ' missing ' + expected).toBe(true)
+    for (const [name, days] of [['Direct', row.direct], ['Reuse', row.reuse]] as const) {
+      expect(lines.find(line => line.startsWith('- **' + name + ' ')), row.id).toContain(range(days) + ' days')
+    }
+    if (row.route === 'Bridge') {
+      const removal = lines.find(line => line.startsWith('**Later removal**'))
+      expect(removal, row.id).toContain(range(row.removal!.days) + ' days')
+      expect(removal, row.id).toContain(row.removal!.plan)
     }
   }
 })
 
-test('search finds every component using a shared SDK by product and package name', async ({ page }) => {
-  await page.setViewportSize({ width: 360, height: 780 })
-  await page.goto('v1/roadmap#reuse-options')
-  const comparisons = page.getByRole('region', { name: 'Compare reuse options' })
-  const rows = comparisons.getByRole('listitem')
-  const input = comparisons.getByRole('searchbox')
+test('shared tools and shell boundaries remain traceable to the components considering them', () => {
   const agents = ['Agent Runner', 'Voice Conversation', 'Executor']
   for (const [tool, owners] of [
+    ['graphology', ['Build Order']],
     ['DBOS', ['Workflow Engine']], ['LangGraph', ['Workflow Engine']],
     ['Vercel AI SDK', ['Agent Runner', 'Usage Ledger']],
     ['OpenAI Agents SDK', agents], ['@openai/agents', agents]
   ] as const) {
-    await input.fill(tool)
-    await expect(rows).toHaveCount(owners.length)
-    for (const owner of owners) {
-      const item = rows.filter({ has: page.getByRole('link', { name: owner, exact: true }) })
-      await expect(item).toContainText(tool)
-    }
+    const matches = options.filter(row => row.tools.some(t => t.name.includes(tool)))
+    expect(matches.map(row => names.get(row.id)), tool).toEqual(owners)
   }
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360)
+  const shell = (role: string) => options.filter(row => row.language.bash === role).map(row => names.get(row.id))
+  expect(shell('Primary')).toEqual(['TUI', 'Session Launcher'])
+  expect(shell('Existing')).toEqual(['Experiment Statistics'])
+  expect(shell('Operation')).toHaveLength(10)
+  expect(shell('None')).toHaveLength(65)
+  expect(options.filter(row => row.route === 'Bridge')).toHaveLength(8)
 })
 
-test('reuse comparison opens the cost of replacing a specific prototype', async ({ page }) => {
+test('public guides and their machine-readable versions leave estimates and implementation notes in the repository', () => {
+  const dist = resolve('../dist/docs')
+  const { components }: { components: PublicGuide[] } = JSON.parse(readFileSync(resolve(dist, 'components.json'), 'utf8'))
+  expect(components.map(guide => guide.slug).sort()).toEqual(directory.rows.map(row => row.slug).sort())
+  const planning = /\b(?:BO|V1)-\d{2}\b|\/docs\/research\/|github\.com\/aiur-team\/aiur\/(?:issues|pull)\/|Implementation units|Dependency impact|(?:Direct build|Reuse) estimate of|Candidate terms|Research suggestion|Also considered|Later removal/
+  for (const guide of components) {
+    const html = readFileSync(resolve(dist, 'components', guide.slug + '.html'), 'utf8')
+    const article = html.match(/<article\b[^>]*\buser-guide\b[\s\S]*?<\/article>/)?.[0] ?? ''
+    expect(article, guide.name).toContain('class="guide-example"')
+    expect(article, guide.name).not.toMatch(planning)
+    expect(JSON.stringify(guide), guide.name).not.toMatch(planning)
+    const keys = ['ticket', 'tickets', 'effort', 'approach', 'confidence', 'reuse', 'tools', 'research']
+    expect(keys.filter(key => Object.hasOwn(guide, key)), guide.name).toEqual([])
+  }
+})
+
+test('a saved reuse bookmark leads a phone reader to a Dashboard example and its recovery steps', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 780 })
   await page.goto('v1/roadmap#reuse-options')
-  const comparisons = page.getByRole('region', { name: 'Compare reuse options' })
-  const rows = comparisons.getByRole('listitem')
-  await expect(rows).toHaveCount(directory.rows.length)
-  const role = comparisons.getByLabel('Bash scope')
-  await role.selectOption('Primary')
-  await expect(rows).toHaveCount(2)
-  await expect(rows.first()).toContainText('TUI')
-  await expect(rows.last()).toContainText('Session Launcher')
-  await role.selectOption('Operation')
-  await expect(rows).toHaveCount(10)
-  await role.selectOption('Existing')
-  await expect(rows).toHaveCount(1)
-  await expect(rows.first()).toContainText('Experiment Statistics')
-  await role.selectOption('None')
-  await expect(rows).toHaveCount(65)
-  await comparisons.getByRole('button', { name: 'Reset comparison' }).click()
-  await comparisons.getByRole('searchbox').fill('bash')
-  await expect(rows).toHaveCount(13)
-  await comparisons.getByRole('searchbox').clear()
-  await comparisons.getByLabel('First approach').selectOption('Bridge')
-  await expect(rows).toHaveCount(8)
-  await comparisons.getByLabel('Order by').selectOption('reuse')
-  await expect(rows.last()).toContainText('Host Actions')
-  const input = comparisons.getByRole('searchbox')
-  await input.fill('no-such-dependency')
-  await expect(rows).toHaveCount(0)
-  await comparisons.getByRole('button', { name: 'Reset comparison' }).click()
-  await expect(rows).toHaveCount(directory.rows.length)
-  await input.fill('graphology')
-  await expect(rows).toHaveCount(1)
-  await rows.getByRole('link', { name: 'Build Order' }).click()
-  await expect(page).toHaveURL(/#reuse-options$/)
-  await expect(page.locator('summary#reuse-options')).toBeVisible()
-  const main = page.locator('main')
-  await expect(main.getByText('Open for review', { exact: true })).toBeVisible()
-  await expect(main.getByText(/^Direct build estimate of [0-9.]+–[0-9.]+ days$/)).toBeVisible()
-  await expect(main.getByText(/^Reuse estimate of [0-9.]+–[0-9.]+ days$/)).toBeVisible()
-  await expect(main.getByRole('link', { name: 'Aiur package wrapper' })).toHaveAttribute('href', /architecture#interfaces$/)
-  await expect(main.getByText('Later removal', { exact: true })).toBeVisible()
+  await expect(page.locator('main #reuse-options')).toHaveCount(1)
+  await page.locator('main').getByRole('link', { name: 'Dashboard', exact: true }).click()
+  const guide = page.getByRole('article', { name: 'Dashboard' })
+  await expect(guide.locator('#brief-title')).toHaveText('Dashboard')
+  await guide.locator('summary#capabilities').click()
+  const example = guide.locator('.guide-example')
+  await expect(example).toBeVisible()
+  await expect(example.locator('dd').first()).toContainText('review a Request')
+  await expect(example.locator('dd').last()).toContainText('confirm a Command')
+  await guide.locator('summary#recovery').click()
+  await expect(guide.locator('[data-section="recovery"] .topic-body')).toContainText('check its revision')
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360)
 })

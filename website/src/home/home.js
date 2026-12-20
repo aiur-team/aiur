@@ -7,15 +7,8 @@ import {atlas} from './atlas.js';
 import {backdrop} from './backdrop.js';
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
 const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
-const reduce=matchMedia('(prefers-reduced-motion: reduce)');
-let quiet=reduce.matches;
-try{quiet=quiet||localStorage.getItem('aiur-quiet')==='yes'}catch{}
+const reduced=matchMedia('(prefers-reduced-motion: reduce)');
 let yard;
-function motion(){
- yard?.pause(quiet);
- document.body.classList.toggle('quiet',quiet);
- $('#motion').checked=quiet;
-}
 // Match the actual typeface, including its weight and letter spacing. Only
 // Runtime determines the width, so a resize cannot feed back into its input.
 function fitTitle(){
@@ -46,7 +39,7 @@ function fitTitle(){
 export function displayTheme(theme){
  const light=theme==='light';
  $('#themeToggle').innerHTML=glyph(light?'moon':'sun',22);
- $('meta[name="theme-color"]').content=light?'#f7f1e5':'#11161f';
+ $('meta[name="theme-color"]').content=getComputedStyle(document.documentElement).backgroundColor;
 }
 function menu(open){
  $('#menu').setAttribute('aria-expanded',String(open));
@@ -72,31 +65,39 @@ export function initializeHome(){
  else if(['#spectrum','#example'].includes(legacy.hash))history.replaceState(null,'','#components');
  $$('[data-glyph]').forEach(e=>e.innerHTML=glyph(e.dataset.glyph,22));
  fitTitle();
- motion();
- $('#motion').onchange=e=>{quiet=e.target.checked;motion();try{localStorage.setItem('aiur-quiet',quiet?'yes':'no')}catch{}};
- reduce.onchange=()=>{if(reduce.matches){quiet=true;motion()}};
  $('#menu').onclick=()=>menu(!$('#nav').classList.contains('show'));
  document.addEventListener('click',e=>{if(!e.composedPath().includes($('#menu'))&&$('#nav').classList.contains('show'))menu(false)});
  $('#mast').onfocusout=e=>{if(e.relatedTarget&&!$('#mast').contains(e.relatedTarget))menu(false)};
- yard=factory($('#factory'));yard.pause(quiet);
+ yard=factory($('#factory'));
+ yard.pause(reduced.matches);
+ reduced.addEventListener('change',()=>yard.pause(reduced.matches));
  legacyFactoryLink();
  window.addEventListener('hashchange',legacyFactoryLink);
 }
+let copyAttempt=0;
 async function copy(button,value){
- const original=button.dataset.label||button.innerHTML;
- button.dataset.label=original;
- const key=String(Number(button.dataset.key||0)+1);button.dataset.key=key;
+ const attempt=++copyAttempt;
+ const box=$('.prompt textarea'),status=$('#copyStatus');
  try{
   await navigator.clipboard.writeText(value);
-  if(button.dataset.key!==key)return;
-  button.innerHTML=glyph('check',19)+'Copied';
-  setTimeout(()=>{if(button.dataset.key===key)button.innerHTML=original},2100);
  }catch{
-  button.innerHTML=original;
-  let box=button.nextElementSibling;
-  if(!box?.classList.contains('manual')){box=document.createElement('textarea');box.className='manual';box.readOnly=true;button.after(box)}
-  box.setAttribute('aria-label','Copy this prompt');box.value=value;box.focus();box.select();
+  if(attempt!==copyAttempt)return;
+  button.innerHTML=glyph('clipboard',22);
+  status.textContent='Copy manually';
+  $('#ask').hidden=true;
+  box.hidden=false;box.value=value;box.focus();box.select();
+  return;
  }
+ if(attempt!==copyAttempt)return;
+ box.hidden=true;
+ $('#ask').hidden=false;
+ button.innerHTML=glyph('check',22);
+ status.textContent='Copied';
+ setTimeout(()=>{
+  if(attempt!==copyAttempt)return;
+  button.innerHTML=glyph('clipboard',22);
+  status.textContent='';
+ },2100);
 }
 export function displayDirectory(data){
  const {components}=data;
@@ -118,9 +119,9 @@ export function displayDirectory(data){
  }
  $('#ask').textContent=data.prompt;
  $('#copyPrompt').onclick=e=>copy(e.currentTarget,$('#ask').textContent);
- follow({yard,byId,families,glyph,esc});
+ follow({yard,byId,families,glyph,esc,reduced});
  const panel=directory({data,esc,menu,glyph});
- const select=atlas({data,glyph,esc,...panel,search:$('#libraryQuery')});
+ const select=atlas({data,glyph,esc,...panel});
  panel.connect(select);
  settleAnchor();
 }

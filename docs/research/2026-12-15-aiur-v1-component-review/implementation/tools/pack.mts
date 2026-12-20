@@ -12,6 +12,8 @@ import {capacityChecks,harnessChecks,impactNotes,intakeSections,loadExamples} fr
 import {providerNotes,khalaSections} from '../launch/provider-owners.mts'
 import {renderOrder,placeOf} from '../launch/order.mts'
 import {displayName, presentation} from './presentation.mjs'
+import {guideMarkdown,readGuides} from './guide.mjs'
+const guides=readGuides(root)
 const options=loadOptions(join(root,'../../../..'))
 const write=process.argv.includes('--write')
 const upstream=process.env.V1_SNAPSHOTS
@@ -168,7 +170,7 @@ ${view.summary} ${view.example}
 
 **Proposed skill** · ${code(skills.get(id)!)} · [Skill directory](../integration/SKILLS.md)
 
-**Configuration** · ${view.settings.options.join(' · ') || 'No saved settings'}. ${view.settings.example}
+${guideMarkdown(guides.get(id))}
 
 [Decision](#design) · [Interfaces](#interfaces) · [Implementation units](#implementation-units) · [Test scenarios](#test-scenarios) · [Owner review](../REVIEW.md)
 

@@ -51,7 +51,7 @@ function enter() {
         <label class="search">
           <span aria-hidden="true" v-html="glyph('magnifying-glass',18)" />
           <input type="search" ref="input" :value="query" aria-label="Search components"
-            placeholder="Search names, IDs or skills" autocomplete="off" autocapitalize="off" spellcheck="false"
+            placeholder="Search components or skills" autocomplete="off" autocapitalize="off" spellcheck="false"
             @input="search(($event.target as HTMLInputElement).value)" @keydown.enter.prevent="enter"
             @keydown.down.prevent="list?.querySelector('a')?.focus()" />
         </label>

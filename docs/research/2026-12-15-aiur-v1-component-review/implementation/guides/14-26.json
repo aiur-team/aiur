@@ -1,0 +1,293 @@
+[
+  {
+    "id": "BO-14",
+    "features": [
+      ["Set a review threshold","Choose which risks require an independent human reviewer."],
+      ["Explain what blocks a merge","See the rule, open change request or missing check that holds up the merge."],
+      ["Preview a rule change","Compare thresholds before changing the project’s review policy."]
+    ],
+    "diagram": {
+      "input": ["code-bracket","Pull request"],
+      "center": "Review rules",
+      "work": ["document-magnifying-glass","Findings"],
+      "outputs": [["user-circle","Who reviews"],["clipboard-document-list","Missing checks"],["chat-bubble-bottom-center-text","Reasons"]]
+    },
+    "judgment": ["Assess the risk of a finding","Cite the lines that support it"],
+    "rules": ["Apply the severity threshold","Check reviewer independence","Match approvals to the current commit"],
+    "config": {"section": "review_policy", "entries": [
+      ["threshold",2,"Require human review for findings at severity 2 or 3."],
+      ["humans",["billing-lead"],"List eligible reviewers with existing project access."]
+    ]},
+    "example": ["Check a pull request with a wording suggestion and a high-risk change to billing.","The agent can fix the wording while billing still needs an independent reviewer."],
+    "recovery": ["An approval covers an older commit","Check the latest changes and get fresh approval from an authorized reviewer."]
+  },
+  {
+    "id": "BO-15",
+    "features": [
+      ["Show the choice and its impact","An agent can share options and a recommendation even without a ticket."],
+      ["Keep other work moving","Optional feedback can wait. Only a step that depends on an answer has to pause."],
+      ["Record the Command once","Each revision accepts one authorized answer. A retry returns its receipt."]
+    ],
+    "diagram": {
+      "input": ["agent","Agent asks"],
+      "center": "Request",
+      "work": ["rectangle-group","Options"],
+      "signal": ["chat-bubble-bottom-center-text","Question"],
+      "recipient": ["user-circle","You or Executor"],
+      "outputs": [["paper-airplane","Command"],["document-check","Receipt"]]
+    },
+    "judgment": ["Decide whether to ask","Identify the step that must wait","Recommend a reversible choice"],
+    "rules": ["Check who can answer","Match the current question and preview","Accept one Command per revision"],
+    "config": {"section": "request", "entries": [
+      ["reviewers",["project-lead"],"Route questions to the project lead for review."],
+      ["reminder_after_hours",24,"Remind the reviewer after a day if the question is still open."]
+    ]},
+    "example": ["An agent ships a roomy layout and opens an optional Request with two previews.","Your Command to use the compact layout leads to one follow-up ticket linked to the original change."],
+    "recovery": ["You lose the reply after sending a Command","Check your original submission receipt for that revision before trying again. Another reviewer may have answered."]
+  },
+  {
+    "id": "BO-16",
+    "features": [
+      ["Subscribe by topic","Let a dashboard and terminal follow one update from the same worker."],
+      ["Choose what to keep","Stream live updates and save events that listeners need after a disconnect."],
+      ["Replay missed events","Resume a saved topic from the last event each listener processed."]
+    ],
+    "diagram": {
+      "input": ["signal-pulse","Build update"],
+      "center": "Message Bus",
+      "work": ["archive-box","Saved events"],
+      "outputs": [["window","Dashboard"],["command-line","Terminal"]]
+    },
+    "judgment": [],
+    "rules": ["Match listeners by project and topic","Keep saved events in source order","Flag missing history on reconnect"],
+    "config": {"section": "event_journal", "entries": [
+      ["topics",["build.ready","build.progress"],"Listen for build readiness and progress."],
+      ["retained_topics",["build.ready"],"Save readiness events for replay and stream progress live."]
+    ]},
+    "example": ["Disconnect the terminal after event four while the dashboard receives two more saved build updates.","The terminal resumes with events five and six when it reconnects."],
+    "recovery": ["The missed updates have expired","Refresh the current state from the source and resume from a new position."]
+  },
+  {
+    "id": "BO-17",
+    "features": [
+      ["Choose changes to follow","Watch issues, pull requests, checks, reviews or individual comments."],
+      ["Recognize edits","Count a comment once across sources and report each new version separately."],
+      ["Resume after a gap","Continue from the last complete set of changes after a connection drops."]
+    ],
+    "diagram": {
+      "input": ["github-mark","Repo changes"],
+      "center": "Repo Events",
+      "work": ["arrow-path","Catch-up reads"],
+      "outputs": [["chat-bubble-left-right","New comments"],["document-text","Edits"],["check-badge","Check updates"]]
+    },
+    "judgment": [],
+    "rules": ["Match each change to its revision","Ignore late copies of older edits","Save progress after complete reads"],
+    "config": {"section": "repository_mirror", "entries": [
+      ["event_types",["pullRequest","comment","review"],"Watch pull requests and the discussions around them."]
+    ]},
+    "example": ["Receive a comment by webhook, find it again during a catch-up read, then see the reviewer edit it.","The stream shows the original comment once and the edit once."],
+    "recovery": ["A catch-up read stops midway","Resume from the last complete checkpoint when the API budget allows and keep the gap visible until then."]
+  },
+  {
+    "id": "BO-18",
+    "features": [
+      ["Preview a trigger","See which rule would run a task and when, before enabling it."],
+      ["Combine matching signals","A timer and a disk alert can point to one cleanup on the same machine."],
+      ["Avoid duplicate starts","Block a second start while the first job’s outcome is unknown."]
+    ],
+    "diagram": {
+      "input": ["bell-alert","Disk alert"],
+      "center": "Trigger",
+      "work": ["calendar-days","Nightly timer"],
+      "outputs": [["play-circle","One cleanup"]]
+    },
+    "judgment": [],
+    "rules": ["Check the rule and time window","Group signals for the same task","Prevent conflicting starts"],
+    "config": {"section": "triggers", "entries": [
+      ["rule.name","disk-cleanup","Name the rule for this maintenance job."],
+      ["rule.period","daily","Check the daily schedule in UTC."],
+      ["rule.topic","disk.warning","Match a disk warning for the same cleanup."]
+    ]},
+    "example": ["A disk warning arrives just as nightly cleanup becomes due.","Both signals point to one cleanup, and other machines can still run their own jobs."],
+    "recovery": ["The machine restarts after accepting cleanup","Read the original job’s status before starting another cleanup on that machine."]
+  },
+  {
+    "id": "BO-19",
+    "features": [
+      ["Map out a workflow","Connect steps by what they need and spot circular dependencies before launch."],
+      ["Wait only where needed","Keep independent steps running while a reviewer checks a specific version."],
+      ["Reuse verified outputs","Recover the saved plan and skip completed steps when a run resumes."]
+    ],
+    "diagram": {
+      "input": ["map","Saved plan"],
+      "center": "Workflow",
+      "work": ["user-circle","Review"],
+      "outputs": [["play-circle","Ready steps"],["pause-circle","Waiting steps"],["check-badge","Verified steps"]]
+    },
+    "judgment": ["Decide which steps can overlap","Choose where reviews matter"],
+    "rules": ["Check dependencies before starting","Match reviews to the right version","Preserve retry limits on restart"],
+    "config": {"section": "workflow", "entries": [
+      ["steps",["mockup","prototype","build"],"Name the stages of a design workflow."],
+      ["review_gates",["prototype"],"Require approval of the prototype before the build."]
+    ]},
+    "example": ["Approve a prototype, then restart the workflow during implementation.","The saved prototype stays approved and the agent can continue the unfinished build."],
+    "recovery": ["A step stopped reporting after launch","Check the original attempt. Wait for a confirmed failure before spending a retry."]
+  },
+  {
+    "id": "BO-20",
+    "features": [
+      ["Check the current session","See whether the agent can send a message, wake a peer or read an attachment."],
+      ["Prefer built-in tools","Use a native action when it supports the whole task for this recipient."],
+      ["Find an approved alternative","Consider a bridge for missing features. A permission refusal ends the search."]
+    ],
+    "diagram": {
+      "input": ["chat-bubble-left-right","Agent task"],
+      "center": "Route check",
+      "work": ["shield-check","Permissions"],
+      "outputs": [["bolt","Built-in tool"],["link","Approved bridge"],["lock-closed","No access"]]
+    },
+    "judgment": ["Identify the intended recipient","Decide if the message must wake them","Compare the available routes"],
+    "rules": ["Check permissions at the destination","Keep the same ID across attempts"],
+    "config": {"section": "capability_routing", "entries": [
+      ["route_order",["native","authorizedBridge"],"Check built-in support first and consider approved bridges only for missing features."]
+    ]},
+    "example": ["Ask an agent to alert a sleeping teammate on another provider.","If native chat can only send text, the agent checks whether an approved shared channel can also wake the recipient."],
+    "recovery": ["A send has no confirmation","Check the original message receipt. Leave the send on hold until you know what happened."]
+  },
+  {
+    "id": "BO-21",
+    "features": [
+      ["Combine project settings","See how component defaults, shared profiles and project choices fit together."],
+      ["Override one run","Try a setting within project limits and leave the project file unchanged."],
+      ["Track changes across workers","See which workers confirmed a new setting and which still have an older version."]
+    ],
+    "diagram": {
+      "input": ["cog-6-tooth","Settings"],
+      "center": "Configuration",
+      "work": ["folder-open","Project rules"],
+      "outputs": [["document-check","Final values"],["link","Sources"],["computer-desktop","Worker status"]]
+    },
+    "judgment": [],
+    "rules": ["Apply settings in a fixed order","Reject changes above hard limits","Verify each worker’s confirmation"],
+    "config": {"section": "configuration", "entries": [
+      ["profile.workspace.retention.idle_hours",24,"Consider inactive workspaces after one day in the shared profile."],
+      ["project_values.workspace.retention.idle_hours",48,"Give this project two days before considering cleanup."]
+    ]},
+    "example": ["Ask why a project’s workspaces stay off the cleanup list after one day.","The project setting of 48 hours overrides the shared profile’s 24 hours."],
+    "recovery": ["A worker still shows an old setting","Check its last confirmation and wait for the current worker to acknowledge the active version."]
+  },
+  {
+    "id": "BO-22",
+    "features": [
+      ["Break down a ticket’s cost","See how much went to the first attempt and how much went to repeated reviews."],
+      ["Account for cached tokens","Price cached input at its own rate without counting the same tokens twice."],
+      ["Compare estimates with charges","See provider charges alongside estimates from your selected rate table."]
+    ],
+    "diagram": {
+      "input": ["agent","Agent runs"],
+      "center": "Usage Ledger",
+      "work": ["clipboard-document-list","Model prices"],
+      "outputs": [["chart-bar","Token counts"],["wallet","Charges"],["scale","Estimates"]]
+    },
+    "judgment": [],
+    "rules": ["Count each usage report once","Apply corrections to the right run","Flag incomplete readings"],
+    "config": {"section": "usage", "entries": [
+      ["rate_revision","team-rates-v2","Use one version of the rate table for cost estimates."],
+      ["attribution",["project","run","attempt"],"Break down usage by project, run and attempt."]
+    ]},
+    "example": ["Ask how much a ticket cost after the original patch and three review attempts.","See each attempt’s token use and share of the estimated total alongside any reported charges."],
+    "recovery": ["A provider report is missing","Treat the total as incomplete and recover the missing report before comparing costs."]
+  },
+  {
+    "id": "BO-23",
+    "features": [
+      ["Compare account limits","Look at short and weekly limits together to find the tighter allowance."],
+      ["Check how recent readings are","See when each account last reported usage and which readings have expired."],
+      ["Estimate time left","Forecast when quota may run out from expected usage and active agent count."]
+    ],
+    "diagram": {
+      "input": ["user-group","Accounts"],
+      "center": "Quota check",
+      "work": ["signal-pulse","Current usage"],
+      "outputs": [["chart-bar","Quota left"],["calendar-days","Reset times"],["presentation-chart-line","Time left"]]
+    },
+    "judgment": [],
+    "rules": ["Count shared accounts once","Flag missing or conflicting readings","Forecast only from known inputs"],
+    "config": {"section": "quota", "entries": [
+      ["accounts",["team","review"],"Track the selected account aliases."],
+      ["refresh_minutes",15,"Request updated readings every 15 minutes within provider limits."]
+    ]},
+    "example": ["Check whether another review fits before the account resets.","The weekly allowance has room, but the five-hour limit may run out before the review finishes."],
+    "recovery": ["A reset passes without a fresh reading","Refresh the account meter before counting on more quota. The old reading stays marked as stale."]
+  },
+  {
+    "id": "BO-24",
+    "features": [
+      ["Compare eligible models","See which providers can run the task and why others were ruled out."],
+      ["Keep the required effort level","Keep any required model, account and effort level in place on every retry."],
+      ["Use expiring quota","Optional Smart mode can raise effort when spare quota covers the extra cost."]
+    ],
+    "diagram": {
+      "input": ["clipboard","Task needs"],
+      "center": "Selection",
+      "work": ["chart-pie","Quota and limits"],
+      "outputs": [["user-circle","Account"],["agent","Model"],["bolt","Effort level"]]
+    },
+    "judgment": ["Choose which models suit the task","Judge when deeper review is useful"],
+    "rules": ["Honor required models and accounts","Enforce minimum effort on retries","Check surplus before raising effort"],
+    "config": {"section": "providers", "entries": [
+      ["model_priority",["review-model","general-model"],"Prefer the review model when both models qualify."],
+      ["boost",false,"Leave Smart effort increases off for this project."]
+    ]},
+    "example": ["Request a high-effort review when one account supports medium effort and another supports high.","The second account qualifies. If the task requires the first account, the review waits."],
+    "recovery": ["A provider confirms a different model","Stop and check the original attempt and reservation before selecting another account or retrying."]
+  },
+  {
+    "id": "BO-25",
+    "features": [
+      ["Preview the budget","Check how much the run could reserve and which budget would stop it."],
+      ["Share one spending limit","Two machines competing for the last credit can reserve it only once."],
+      ["Return unused funds","Settle the reservation against measured usage after the run stops."]
+    ],
+    "diagram": {
+      "input": ["banknotes","Run budget"],
+      "center": "Spend check",
+      "work": ["scale","Shared limits"],
+      "outputs": [["lock-closed","Reserved"],["document-check","Charged"],["arrow-path","Returned"]]
+    },
+    "judgment": [],
+    "rules": ["Check every applicable spending limit","Reserve the amount once","Release only verified unused funds"],
+    "config": {"section": "spend_limits", "entries": [
+      ["weekly_cap_credits",100,"Cap weekly spend. Each run needs its own reservation and authorization."]
+    ]},
+    "example": ["Reserve five credits for a job that uses three before it stops.","The job costs three credits, leaving the other two available for future runs."],
+    "recovery": ["The launch result is missing","Keep the reservation in place and check the original attempt before releasing funds or starting again."]
+  },
+  {
+    "id": "BO-26",
+    "features": [
+      ["Start at the right commit","Check the repository and revision before an agent begins editing."],
+      ["Keep parallel edits separate","Give each worker a private copy, even when both start from the same commit."],
+      ["Preview cleanup safely","See what can move to trash and why active or borrowed folders stay put."]
+    ],
+    "diagram": {
+      "input": ["code-bracket","Git commit"],
+      "center": "Workspace",
+      "work": ["shield-check","Owner check"],
+      "outputs": [["folder-plus","Private copy"],["document-check","Verified commit"],["clipboard-document-list","Cleanup report"]]
+    },
+    "judgment": ["Choose a managed or borrowed checkout","Decide how long to keep old copies"],
+    "rules": ["Check the exact commit","Keep worker folders separate","Protect unfinished or unsaved work"],
+    "config": {"section": "workspace", "entries": [
+      ["checkout_path","../aiur-workspaces","Use this separate folder for managed copies. Leave borrowed checkouts untouched."],
+      ["retention.mode","report","List candidates without moving or deleting files."],
+      ["retention.idle_hours",24,"Wait a full day after work ends or the last activity, whichever comes later."],
+      ["retention.interval_hours",24,"Check daily when scheduled maintenance is available."],
+      ["retention.pressure_percent",90,"Request a report when the volume reaches 90% used."],
+      ["retention.trash_days",7,"Flag eligible trash at seven days, even when the budget has room."],
+      ["retention.trash_bytes",107374182400,"Allow 100 GiB per host and repository with at least 24 hours to recover files."]
+    ]},
+    "example": ["Start two agents at the same commit and leave an unpublished game render in one checkout.","The cleanup report protects the render even when Git ignores it and the checkout looks clean."],
+    "recovery": ["A checkout’s owner is unclear","Leave the folder in place. Check its registration, active workers and saved outputs before considering cleanup."]
+  }
+]

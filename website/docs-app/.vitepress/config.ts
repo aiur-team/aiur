@@ -3,38 +3,36 @@ import { withMermaid } from 'vitepress-plugin-mermaid'
 import { fileURLToPath, URL } from 'node:url'
 import { writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { assemble, source } from '../scripts/audit'
+import { userGuides } from '../scripts/usage'
 import { products } from './products'
-import { verificationText } from '../scripts/ticket-examples'
 import { researchCopy } from '../scripts/research-copy'
-import { providerNotes, providerTerms } from '../../../docs/research/2026-12-15-aiur-v1-component-review/implementation/launch/provider-owners.mts'
+import { providerTerms } from '../../../docs/research/2026-12-15-aiur-v1-component-review/implementation/launch/provider-owners.mts'
 
 const [aiur, archon, khala] = products
 
 // VitePress 1.6 reads from disk for local search. Dynamic routes have no
 // physical .md file, so hand it the same public copy used by the pages.
-const library = assemble(fileURLToPath(new URL('../../../', import.meta.url)))
+const library = userGuides(fileURLToPath(new URL('../../../', import.meta.url)))
 function librarySearch(file: string) {
   const slug = file.replaceAll('\\', '/').match(/\/components\/([^/]+)\.md$/)?.[1]
-  const entry = library.entries.find(e => e.summary.slug === slug)
-  if (entry) {
-    const { summary: row, finding: f, capabilities, settings, ticket, profile } = entry
+  const page = library.components.find(p => p.slug === slug)
+  if (page) {
+    const row = library.directory.rows.find(r => r.slug === slug)!
+    const { name, determinism, config } = page
+    const section = (title: string, anchor: string, text: (string|undefined)[]) =>
+      ({ titles: [name, title], anchor, text: text.filter(Boolean).join(' ') })
     return [
-      { titles: [row.name], text: [row.id, row.category, row.area, row.goal, row.value, row.skill, profile.story.detail, ticket.why,
-          ...row.aliases, ...capabilities.flatMap(c => [c.name, c.id, c.long]), settings.example,
-          ...(ticket.operations ?? []).flatMap(op => [op.id, op.bindings.cli, op.grant])].join(' ') },
-      ...(providerNotes[row.id] ? [{ titles: [row.name, 'Provider boundary'], anchor: 'provider-boundary',
-        text: [providerTerms[row.id], providerNotes[row.id]].join(' ') }] : []),
-      { titles: [row.name, 'Interfaces'], anchor: 'interfaces', text: [profile.story.dashboard,
-        ...profile.ports.map(p => [p.cli, p.entry].join(' '))].join(' ') },
-      { titles: [row.name, 'Configuration and data'], anchor: 'configuration-and-data',
-        text: [profile.story.data, profile.story.metric, ...settings.options].join(' ') },
-      { titles: [row.name, 'Project guidance'], anchor: 'project-guidance',
-        text: [profile.host.label, profile.host.preference, profile.host.boundary].join(' ') },
-      { titles: [row.name, 'Who decides'], anchor: 'who-decides', text: row.balance + ' ' + profile.story.why },
-      { titles: [row.name, 'Using it today'], anchor: 'using-it-today', text: f.works + ' ' + f.usage },
-      { titles: [row.name, 'Verification plan'], anchor: 'verification-plan', text: verificationText(row.id) },
-      { titles: [row.name, 'What remains'], anchor: 'what-remains', text: f.gap + ' ' + f.test }
+      { titles: [name], text: [page.category, page.summary, page.skill, page.detail, providerTerms[row.id],
+        ...row.aliases, ...row.members, ...page.features.flat(), ...page.capabilities.map(c => c.name)].join(' ') },
+      section('Determinism', 'determinism', [determinism.balance, ...determinism.judgment, ...determinism.code]),
+      section('Skills', 'proposed-skill', [page.skill, page.task, ...page.related.map(s => s.name)]),
+      ...(page.channels.length || page.library.length || page.commands.length
+        ? [section('Interfaces', 'interfaces', [...page.commands, ...page.channels, ...page.library,
+          ...page.operations.flatMap(op => [op.grant, ...Object.values(op.bindings)])])] : []),
+      ...page.calls.map(c => section(page.referenceKind === 'call' ? c.name + '(…)' : 'Inputs and outputs', c.anchor,
+        [c.summary, c.signature, ...c.inputs.map(i => i[2]), ...c.outputs.map(o => o[2])])),
+      section('Configuration', 'configuration-and-data', [config?.section, config?.yaml, page.data, page.metric]),
+      section('Recovery', 'recovery', page.recovery)
     ]
   }
   const pages: Record<string, string> = {
@@ -59,7 +57,7 @@ const handbook = [
 ]
 export default withMermaid(defineConfig({
   title: 'Aiur Docs',
-  description: 'Explore the Aiur V1 component plan and find the operating guides for Aiur V0.',
+  description: 'Explore the proposed Aiur V1 components and find the operating guides for Aiur V0.',
   base: '/docs/',
   outDir: '../dist/docs',
   srcExclude: ['test-results/**','playwright-report/**'],
@@ -72,17 +70,16 @@ export default withMermaid(defineConfig({
     }
   },
   buildEnd(site) {
-    const { directory, entries } = assemble(resolve(site.srcDir, '../..'))
-    const components = entries.map(({ summary, finding: f, profile, settings }) => ({
-      detail: profile.story.detail, rationale: profile.story.why, dashboard: profile.story.dashboard,
-      data: profile.story.data, proposedMetric: profile.story.metric, settings,
-      interfaces: profile.ports.map(({ entry, effect, cli }) => ({ entry, effect, cli })),
-      ...summary, path: '/docs/components/' + summary.slug,
-      usage: f.usage, gap: f.gap, test: f.test, evidence: f.evidence.map(ref => source + ref)
-    }))
-    const { revision, reviewed, totals } = directory
-    const scope = 'V1 proposals. Skills are design routes. Check usage and evidence before acting.'
-    writeFileSync(resolve(site.outDir, 'components.json'), JSON.stringify({ revision, reviewed, scope, totals, components }))
+    const { components } = library
+    const scope = 'Aiur V1 proposals. Confirm availability and permissions before acting.'
+    writeFileSync(resolve(site.outDir, 'components.json'), JSON.stringify({ scope, components }))
+  },
+  transformPageData(page) {
+    const guide = library.components.find(c => page.relativePath === 'components/' + c.slug + '.md')
+    if (guide) {
+      page.title = guide.name
+      page.description = guide.summary
+    }
   },
   transformHead({ page, siteData }) {
     // Fragments stay in the browser. Keep bookmarks into the former docs index.

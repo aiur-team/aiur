@@ -9,7 +9,7 @@ This repository records operator decisions for every machine, Executor and worke
 
 ## 2026-12-20
 
-**Review one component at a time.** In #9356 the [homepage and guide](../../website/DOCUMENTATION.md#present-a-component) share a feature summary, icons and one factory scene so a reader can follow a ticket into the spec. Resolve changes there before implementation. A review never authorizes a trial.
+**Review one component at a time.** The [homepage and guide](../../website/DOCUMENTATION.md#present-a-component) share feature summaries and icons. Follow a ticket in one factory scene (#9356). Highlight one starting point per category. Filter the [Components list](../../website/HOMEPAGE.md#browse-and-select) by category or determinism and keep text search in the guide. Distinguish proposed Runner features from workspace and ticket ownership (#9374). Use a progress bar so run events are distinct from telemetry. Resolve changes in the spec before implementation. A review never authorizes a trial.
 
 **Preserve useful V0 work.** Include a source lookup in every V1 brief. [Map the shipped dashboard](2026-12-15-aiur-v1-component-review/implementation/launch/V0-REUSE.md#dashboard) to reusable packages, differences in behavior and focused checks. Use the archive for specific evidence. Keep the old test suite outside V1 and scope manual site checks to changed content.
 

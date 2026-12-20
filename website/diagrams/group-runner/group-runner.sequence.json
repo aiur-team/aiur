@@ -12,23 +12,23 @@
     {
       "id": "reader",
       "type": "frontend",
-      "label": "New reader",
-      "sublabel": "Second process",
+      "label": "Second client",
+      "sublabel": "Reads the result",
       "icon": "search",
-      "explanation": "A clean authorized process knows the original key and last cursor. It never launches a replacement worker."
+      "explanation": "An authorized client uses the original key and the last event it saw. It never launches a replacement worker."
     },
     {
       "id": "caller",
       "type": "frontend",
-      "label": "Node example (#9064)",
-      "sublabel": "reproduceFailure",
+      "label": "First client",
+      "sublabel": "Starts the run",
       "icon": "terminal",
-      "explanation": "The proposed reproduceFailure example uses a packed adapter and verifies a failing test in a separate workspace."
+      "explanation": "The client asks an agent to reproduce a failing test in a separate workspace."
     },
     {
       "id": "runner",
       "type": "backend",
-      "label": "Agent Runner (BO-01)",
+      "label": "Agent Runner",
       "sublabel": "V1 proposal",
       "icon": "bot",
       "explanation": "A reservation, delivery receipt and confirmed worker start are distinct events.",
@@ -38,7 +38,7 @@
       "id": "session",
       "type": "external",
       "label": "Provider session",
-      "sublabel": "Fixture in #9062",
+      "sublabel": "Simulated",
       "icon": "ai",
       "explanation": "This shows the required behavior. Live recovery still needs an independent check of the selected provider."
     }
@@ -47,17 +47,17 @@
     {
       "from": 166,
       "to": 250,
-      "label": "Reserve (#9061)"
+      "label": "Reserve"
     },
     {
       "from": 262,
       "to": 510,
-      "label": "Bind role (#9062)"
+      "label": "Set up the role"
     },
     {
       "from": 522,
       "to": 660,
-      "label": "Recover (#9063)"
+      "label": "Reconnect"
     }
   ],
   "messages": [
@@ -66,7 +66,7 @@
       "from": "caller",
       "to": "runner",
       "y": 190,
-      "label": "reserveAttempt(K, intent)",
+      "label": "Reserve a key for the task",
       "variant": "emphasis"
     },
     {
@@ -74,7 +74,7 @@
       "from": "runner",
       "to": "caller",
       "y": 222,
-      "label": "Attempt T has not started",
+      "label": "Reserved, no work started",
       "variant": "return"
     },
     {
@@ -82,7 +82,7 @@
       "from": "caller",
       "to": "runner",
       "y": 288,
-      "label": "agent.run on a prepared task",
+      "label": "Reproduce the test failure",
       "variant": "emphasis"
     },
     {
@@ -90,16 +90,16 @@
       "from": "runner",
       "to": "session",
       "y": 322,
-      "label": "openSession(role, tools)",
+      "label": "Send the role and tools",
       "variant": "emphasis",
-      "note": "Missing tool → zero turns."
+      "note": "Stop if a tool is missing."
     },
     {
       "id": "receipt",
       "from": "session",
       "to": "runner",
       "y": 386,
-      "label": "Role hashes acknowledged",
+      "label": "Role and tools confirmed",
       "variant": "return"
     },
     {
@@ -107,7 +107,7 @@
       "from": "runner",
       "to": "session",
       "y": 418,
-      "label": "First turn for T",
+      "label": "Start the first turn",
       "variant": "emphasis"
     },
     {
@@ -124,9 +124,9 @@
       "from": "reader",
       "to": "runner",
       "y": 548,
-      "label": "recoverAttempt(K, 4)",
+      "label": "Read past event 4 with the same key",
       "variant": "emphasis",
-      "note": "If uncertain, never relaunch."
+      "note": "If unsure, do not restart."
     },
     {
       "id": "result",
@@ -135,7 +135,7 @@
       "y": 610,
       "label": "Event 5 once, answer and exit separately",
       "variant": "return",
-      "note": "Exit zero with missing file → fail."
+      "note": "A missing report fails the check."
     }
   ],
   "activations": [
@@ -168,26 +168,26 @@
   "cards": [
     {
       "dot": "cyan",
-      "title": "Consumer example",
+      "title": "Reproduce a failure",
       "items": [
-        "#9064 asks another agent to reproduce a failure. It exercises the three earlier units.",
-        "The first process disconnects before saving the reply."
+        "The first client asks an agent to reproduce a test failure in a separate workspace.",
+        "The client disconnects before saving the reply."
       ]
     },
     {
       "dot": "amber",
       "title": "Recover once",
       "items": [
-        "The second process reads the original attempt. Events 4, 5, 5 after cursor 4 yield just 5.",
-        "An unavailable owner means uncertain. Keep the original deadline."
+        "A second client has seen event 4. If the provider repeats events 4 and 5, the client receives event 5 once.",
+        "If the original run cannot be found, report an unknown outcome and keep the original deadline."
       ]
     },
     {
       "dot": "slate",
       "title": "Delivery evidence",
       "items": [
-        "Verify the observed failure and matching output file against the original attempt.",
-        "An SDK is optional. A simulation cannot prove live recovery."
+        "Check that the original test failed as expected and the same run produced its report.",
+        "This example uses a simulated provider. Recovery with a live provider still needs a separate check."
       ]
     }
   ]

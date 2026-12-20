@@ -268,15 +268,15 @@ test('manual playback fits a phone and preserves the reduced motion setting',asy
   await page.getByRole('button',{name:'Pause ticket'}).click()
   await expect(page.locator('#factory')).toHaveClass(/still/)
   await page.getByRole('button',{name:'Close ticket walkthrough'}).click()
-  await expect(page.locator('#motion')).toBeChecked()
+  await expect(open).toBeFocused()
   await expect(page.locator('#factory')).toHaveClass(/still/)
   expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(360)
 })
 
 // Step the real frame callbacks in a batch so slow painters cannot advance
 // the factory between a click and its assertions. Web Animations stay native.
+type FrameClock=typeof window & {advanceFrames(ms:number):void}
 async function controlFrames(page:Page){
-  type FrameClock=typeof window & {advanceFrames(ms:number):void}
   await page.addInitScript(()=>{
     const pending=new Map<number,FrameRequestCallback>()
     let id=0,time=0
@@ -362,7 +362,28 @@ test('a moving factory keeps the inbound load and animates the original title in
   await expect(page.locator('#ticketPercent')).toHaveText('99%')
   await expect(page.locator('#ticketProgress')).toHaveAttribute('aria-valuenow','99')
   expect(await painted()).toBeCloseTo(.99,4)
-  await advance(7600)
+  // Observe the first frame the pallet actually sits on a flatcar. The
+  // progress display must change on that frame, while the train is stopped.
+  const handoff=await host.evaluate(factory=>{
+    const clock=window as FrameClock
+    const load=factory.querySelector('[data-follow-ticket]')!
+    const cars=[...factory.querySelectorAll('[data-axle="44"]')]
+    const position=(el:Element)=>el.getAttribute('transform')
+    const percent=document.querySelector('#ticketPercent')!
+    const beat=document.querySelector('#ticketBeat')!
+    for(let i=0;i<60;i++){
+      const car=cars.find(c=>position(c)===position(load))
+      if(car){
+        const landed=position(car),result={percent:percent.textContent,beat:beat.textContent}
+        clock.advanceFrames(1600)
+        return {...result,departed:position(car)!==landed&&position(car)===position(load)}
+      }
+      if(percent.textContent!=='99%'||beat.textContent==='Delivered')return 'delivered in midair'
+      clock.advanceFrames(40)
+    }
+    return 'missed the train'
+  })
+  expect(handoff).toEqual({percent:'100%',beat:'Delivered',departed:true})
   await expect(page.locator('#ticketPercent')).toHaveText('100%')
   await expect(page.getByRole('progressbar',{name:'Ticket progress'})).toHaveAttribute('aria-valuenow','100')
   await expect(page.locator('#ticketBeat')).toHaveText('Delivered')
@@ -374,28 +395,26 @@ test('a moving factory keeps the inbound load and animates the original title in
   await expect(page.locator('#routeStops a.past')).toHaveCount(0)
 })
 
-test('renamed components and their previous search terms open the same guides',async ({page})=>{
+test('renamed components keep their guide URLs and aliases in the published directory',async ({page})=>{
   await page.goto('/#components')
-  const query=page.getByRole('searchbox')
+  const {components}=await (await page.request.get('/directory.json')).json()
   for(const [id,name,...aliases] of [
     ['main-branch-health','Branch Health','Main Branch Health'],
     ['pr-evidence-check','PR Check','PR Evidence Check'],
     ['build-activity-board','Build UI','Build Activity Board'],
     ['repository-mirror','Repo Events','Repository Mirror','Repository Events'],
-    ['elevenlabs-adapter','Voice Adapters','ElevenLabs Adapter','/aiur-voice adapters','/aiur-voice elevenlabs']
+    ['elevenlabs-adapter','Voice Adapters','ElevenLabs Adapter','/aiur-voice elevenlabs']
   ]){
-    for(const term of [name,...aliases]){
-      await query.fill(term)
-      await expect(page.locator('#finder')).toBeHidden()
-      const match=page.locator(`#results [data-entry="${id}"]`)
-      await expect(match).toHaveAccessibleName(name)
-      await match.click()
-      await expect(page.locator('#componentName')).toHaveText(name)
-      await expect(query).toBeVisible()
-      await expect(page.locator('#results')).toBeHidden()
-      await expect(page.getByRole('link',{name:'Read docs',exact:true})).toHaveAttribute('href','/docs/components/'+id)
-      if(id==='elevenlabs-adapter')await expect(page.locator('#about code').first()).toContainText('/aiur-voice adapters')
-    }
+    const row=components.find((entry:{id:string})=>entry.id===id)
+    expect(row.also).toEqual(expect.arrayContaining(aliases))
+    const match=page.locator(`#results [data-entry="${id}"]`)
+    await expect(match).toHaveAccessibleName(name)
+    await match.click()
+    await expect(page.locator('#componentName')).toHaveText(name)
+    await expect(page.locator('#results')).toBeHidden()
+    await expect(page.getByRole('link',{name:'Read docs',exact:true})).toHaveAttribute('href','/docs/components/'+id)
+    if(id==='elevenlabs-adapter')await expect(page.locator('#about code').first()).toHaveText('/aiur-voice adapters')
+    await page.getByRole('button',{name:'Close component'}).click()
   }
 })
 

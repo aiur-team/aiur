@@ -1,20 +1,20 @@
 # Loops, graphs and verification
 
-In the V1 proposal, start with one prompt and one way to check the result. Add a loop if a failed check can guide a repair. Add a graph when several pieces of work have different prerequisites. The examples below illustrate the design. The [experiments](#formal-verification) ran offline.
+Start with one request and a way to check the result. These interactive examples illustrate the V1 design. They use sample outcomes and make no provider calls.
 
 ## Choose the smallest workflow
 
-- **Prompt.** “Reproduce the bug where a player cannot fill the pouch.” If one agent can show the failing case and the observed result, stop there.
-- **Loop.** “Fix the exact-fit bug and show that overfilling still fails.” The agent changes the code, checks both outcomes and uses a specific failure to guide the next edit.
-- **Graph.** “Ship the transfer rule and its preview.” Once the team agrees on the expected behavior, one agent can check the arithmetic while another tests the display with a fixture. The final check needs both.
+- **One prompt** can reproduce a bug. Ask the agent to show what happens when a player fills a pouch exactly.
+- **A loop** lets the agent use a failed check to guide a repair. Fix the transfer and retry the same case.
+- **A graph** shows which steps depend on each other. Test the transfer rule and the display in parallel, then check both in the game.
 
-Use the project's test runner and existing CI jobs first. A coding agent may already run a [tool loop](https://www.anthropic.com/research/building-effective-agents). If the project already handles dependencies, cancellation and recovery, keep that workflow. Aiur's proposed [Workflow Engine](/components/group-workflow) would help across tools or machines.
+For a rule that must hold across many possible inputs, consider [formal verification](#formal-verification).
 
 ## Workflow graph
 
-Imagine a game with **4 coins in a chest** and **7 in a pouch** that holds 10. Moving 3 should leave 1 and 10. Moving 4 from the original chest should fail without changing either balance. Keep those examples fixed while the agents work.
+A chest holds **4 coins**. A pouch holds **7 out of 10**. Moving 3 should leave 1 in the chest and 10 in the pouch. Moving 4 from the original chest should fail and leave both balances unchanged.
 
-Choose a check result to see which work can continue. This illustration uses sample outcomes and makes no provider calls.
+Choose a result to see which step needs attention.
 
 <script setup>
 import { ref } from 'vue'
@@ -22,15 +22,15 @@ import ParallelExample from './ParallelExample.vue'
 const outcomes = [
   {
     label: 'Rule fails', rule: 'Rejects 3', display: 'Shows 10', action: 'Repair the rule',
-    next: 'The pouch can hold exactly 10. Check the capacity comparison, then replay both inputs. The display fixture can stand if its inputs stay unchanged.'
+    next: 'The pouch can hold exactly 10. Check how the rule compares the total with capacity, then try both transfers again.'
   },
   {
     label: 'Stale display', rule: 'Accepts 3', display: 'Shows 7', action: 'Repair the display',
-    next: 'The rule accepts the transfer. Check which revision the preview reads and replay the stale update. Keep the rule result only while its inputs still match.'
+    next: 'The rule accepts the transfer. Check whether the display reads the balance before or after the move.'
   },
   {
     label: 'Both pass', rule: 'Accepts 3', display: 'Shows 10', action: 'Check the combined build',
-    next: 'Run the real transfer through the interface. Verify 1 and 10 after reload. Reset the fixture and try 4 coins. Both original balances must survive the refusal.'
+    next: 'Move 3 coins in the game and reload. Expect 1 and 10. Start over and try 4 coins. The balances should stay at 4 and 7.'
   }
 ]
 const selected = ref(outcomes[0])
@@ -50,7 +50,7 @@ const replays = [
   <svg viewBox="0 0 100 16" preserveAspectRatio="none" aria-hidden="true"><path d="M50 0V8M25 16V8H75V16" /></svg>
   <div class="checks">
     <div :class="{fix: selected.label === 'Rule fails'}"><strong>Transfer rule</strong>{{ selected.rule }}</div>
-    <div :class="{fix: selected.label === 'Stale display'}"><strong>Display fixture</strong>{{ selected.display }}</div>
+    <div :class="{fix: selected.label === 'Stale display'}"><strong>Display check</strong>{{ selected.display }}</div>
   </div>
   <svg viewBox="0 0 100 16" preserveAspectRatio="none" aria-hidden="true"><path d="M25 0V8H75V0M50 8V16" /></svg>
   <div class="outcome" role="status" aria-atomic="true">
@@ -58,44 +58,31 @@ const replays = [
   </div>
 </div>
 
-Each **node** owns a result and a check. Each **edge** names a result another step needs. If the transfer arithmetic fails, repair it inside that step. Making the rule wait for the finished game would create a cycle, since the game already needs the rule. If the interface changes, review the display fixture and any results that used it.
-
-[Build Order](/components/group-build-order) would track prerequisites. [Agent Runner](/components/group-runner) would record each attempt. [Component Tests](/components/group-testing) would keep a fixture pass distinct from a check of the installed artifact. One agent can perform all three tasks.
+A passing display check uses sample balances. It still needs a real transfer in the combined game. Changing the transfer format means checking the display again.
 
 ## When parallel work meets
 
-**V1 proposal.** A player wants to hear a sound when a sword hits. Animation supplies timing. Combat already determines whether the swing connects. The audio worker needs that decision, even though the two tickets share no files. Choose a point in the example to see what can run.
+A creator asks for a sound when a sword hits. Animation supplies timing and combat decides whether the swing connects. The audio agent can prepare the sound while waiting for combat’s decision. Select a stage to see what happens next.
 
 <ParallelExample />
 
-1. **Before editing**, [Request Intake](/components/group-intake) looks for related planned work, active owners and existing results across authorized projects. The factory puts the matches, their revisions and gaps in the worker's first brief. Similar names in another game do not justify combining tickets.
-2. **When a dependency appears**, [Build Order](/components/group-build-order) records the specific result needed. Keep separate outcomes. The worker finishes independent checks first. The [Workflow Engine](/components/group-workflow) saves the wait and rechecks after registration.
-3. **When evidence changes**, check the actual revision, outstanding holds, ownership and capacity. A message can prompt that check. A shared record lets a second machine find the wait even if no message arrived. Only the newly eligible step resumes.
-
-In [70 simulated schedules][handoffs], relying on a live notification alone left 44 waits stranded. An immediate reread reduced that to eight. A later complete check of the source recovered the rest. The model assumes the PR stays ready and the source becomes available. Real provider recovery remains unverified.
+1. **Find the owner.** [Request Intake](/components/group-intake) looks for related tickets and active agents before anyone writes another hit detector.
+2. **Save the wait.** [Build Order](/components/group-build-order) links the sound to the exact hit event. Save the finished clip and its checks. Only the wiring waits.
+3. **Resume once.** An update prompts [Workflow Engine](/components/group-workflow) to check the current change, permissions and remaining blockers. After a missed update, another machine can check the same saved wait.
 
 ## Bound the repair loop
 
-1. **Set the limit before starting.** For example, allow one initial attempt and one repair within ten minutes. These are example limits for this task. A project's actual time, spending and permission limits take precedence.
-2. **Keep the failure.** Save the exact input, revision, observed outcome and expected answer. Replay the smallest case. If success and failure alternate on identical inputs, investigate the clock, test order, resources and shared state.
-3. **Change one cause.** Repair the failing step and recheck anything that consumed a changed result. If the same failure returns, the budget runs out or the requirement needs changing, stop and report what remains unresolved.
-4. **Recheck before delivery.** Verify the combined revision and its required checks. A previous green commit cannot certify a new tip. Keep unrelated work moving unless it depends on the failed result.
+Agree on the limit before starting. For example, allow one repair within ten minutes. Save the input, expected result, observed failure and code version. Change one cause, rerun the failing case and check affected steps together.
 
-If a worker disappears after submitting a change, check the original attempt first. In the [Agent Runner model][runner], a second reader could find no worker while the original submission was still in transit. A retry started two workers. Without a safe way to recover or deduplicate that submission, report uncertainty.
+Stop when the same failure returns or the limit is reached. If the result alternates on unchanged inputs, investigate test order, timing and shared resources.
 
 ## Choose a workflow tool
 
-Keep the Aiur interface small enough to use independently. A dependency can own an entire operation. Choose the existing tool when it already handles the failure you care about.
-
-- **One agent session.** Use the coding harness's tool loop. For a model API that needs tools, compare Vercel AI SDK and OpenAI Agents SDK. In a scripted test, both ran four tools within two model turns. Check permissions and spending limits at each action.
-- **A plan.** Start with a direct walk for waves. Graphology and graphlib both matched all nine waves across 285 tickets after sorting ties. The [median difference](https://github.com/aiur-team/aiur/blob/ed717819c0f190ad1869022f3a149b414c262eb3/docs/research/2026-12-17-reuse-options/probes/GRAPHS.md#cost-of-nine-planning-waves) was under 2 ms per warm calculation. Try a library for interactive edits or cycle analysis. A plan alone cannot authorize a start.
-- **A long wait.** For a host with Postgres, try DBOS for fixed steps. For dynamic branches, try LangGraph with a persistent checkpoint. In the local study, LangGraph recovered both completed branches but repeated the code before a human wait. Reopening the same decision must recover its original [Request](/components/request).
+Use your coding agent’s built-in loop for one short task. Add a saved workflow when you need to resume after a long review or a change of machine. Keep prior results only while their inputs match.
 
 ### What a restart can repeat
 
-In the [recovery experiment][probes] a simulated receiver accepted a write. The worker stopped before saving the reply. A new process resumed the workflow. Both DBOS and LangGraph repeated the unfinished step.
-
-The outcome depended on which side recorded the action.
+A worker sends a change and loses its connection. What happens if another worker tries to finish? These examples show why the destination’s record matters.
 
 <table class="replays" aria-label="Outcomes after a worker restart">
   <thead>
@@ -111,74 +98,25 @@ The outcome depended on which side recorded the action.
   </tbody>
 </table>
 
-The last two receivers offered no way to look up a receipt. Only the experimenter could tell these cases apart. A replacement worker must resolve the original action before trying again. Keep unrelated work moving.
+In the last two cases, the worker saved its plan but has no confirmation. Only the destination knows whether the write happened. Look up the original receipt before sending anything again.
 
 ### When two workers see the same run
 
-Suppose two machines both think a preview still needs publishing. Before trusting a saved result, check **which revision it belongs to**. Before sending again, check **whether the destination already accepted that publication**.
-
-In [three local trials](https://github.com/aiur-team/aiur/blob/ed717819c0f190ad1869022f3a149b414c262eb3/docs/research/2026-12-17-reuse-options/probes/GRAPHS.md#when-two-workers-see-the-same-work), two processes shared one database. The first worker stayed alive after the destination accepted its write.
-
-- **DBOS** started the work once. A second caller asking for revision 2 under the same ID received revision 1’s result. Reject collisions or compare the saved inputs before accepting the result.
-- **LangGraph with the open-source Postgres saver** let both processes run the pending step. A shared key at the destination reduced two writes to one. A lock helped only while its connection remained open.
-
-Use a host’s existing admission rule to avoid redundant work. [Work Claims](/components/work-claims) still needs a way to stop a superseded worker at the point of publication. These trials used one machine. A network partition remains an open test.
-
-<span class="guide-links">[Tool comparison and licenses][tools] [Design and component owners][design] [Engineering accounts][studies] [Karpathy's examples][examples]</span>
+A second machine can recover the original [attempt](/components/group-runner#recovery). Check the revision, the current [work claim](/components/work-claims) and whether the destination already accepted that version. If the answer is unknown, pause publication and keep independent checks moving.
 
 ## Formal verification
 
-Formal verification checks a precise statement under explicit assumptions. It can answer questions that would take too many individual examples to test. The statement itself still needs review.
+Formal verification checks a precise rule under stated assumptions. For the coin transfer, require every valid move to succeed, the total to stay constant and both balances to survive an invalid move. A rule that checks only the total would also pass a game that refuses every transfer.
 
-**No extra language is required.** Start with the project's own checks. A Rust project can run [Kani][kani] as a development tool. Other projects can keep their own verifier. The factory checks which revision, property, inputs and assumptions the report covers.
+Keep the project’s language. Rust teams can use [Kani](https://model-checking.github.io/kani/) to check a function within explicit bounds. Other projects can supply their own verifier. Record which version, inputs and assumptions the check covers.
 
-**For software built with Aiur.** In a small [Dafny experiment][transfer], the verifier checked that a transfer preserves the total, respects capacity, accepts every valid move and leaves both balances unchanged on refusal. A Node consumer compared the generated JavaScript with an independent calculation on **4,051 inputs**. All agreed.
-
-That proof covers the source method for valid starting balances. The JavaScript comparisons cover those specific inputs. A real game still needs to check storage, duplicate requests, simultaneous players and the visible result after reconnecting.
-
-A [C version of the game rule][portable] passed 4,050 examples even after we introduced an overflow. CBMC exposed the failure at a full stack. Restricting the checker to the small inputs hid the bug again. The project can now keep that failing example in its ordinary tests.
-
-**For Aiur itself.** [Build Order's ticket impact model][lean] counts how many tickets would become ready if one prerequisite cleared. Dropping eligibility from both the calculation and the reference allowed paused tickets to count. Lean still accepted that proof. Comparing against a separately frozen statement caught the change.
-
-Keep the approved requirement outside the implementation agent's edit scope. Choose the check that answers the open question.
-
-- For a rule that must hold for [lists of any length][impact], consider a small Lean reference. Compare it with the actual package on the same inputs, as [Cedar](https://github.com/cedar-policy/cedar-spec) does with Rust.
-- For a Rust function, [Kani][kani] can explore every legal value of selected inputs within a declared model. A loop bound that is too small leaves the result unknown.
-- For competing events, use a finite model such as [TLA+ with TLC][runner]. Replay the failing order against the real provider or store. For rendering or user experience, use a browser or a person.
+Still play the game. Try two players at once, reconnect after a move and check the visible balances. A proof about the arithmetic leaves those questions open.
 
 ## Keep main healthy
 
-A passing retry can hide a flaky test. In an [offline comparison][lift] of 125 synthetic three-night histories, V0 proposed lifting a whole ticket's test quarantine in 14 cases where a sibling test had failed. The experiment stopped before any write. Production frequency is unknown.
+A passing retry can hide a flaky test. Keep the first failure, match checks to the current commit and verify each affected test before removing a quarantine. Flag missing results separately.
 
-Keep the original failure visible. Match each required result to the same revision, job, attempt and test selection. Require evidence for **every** test a change would release from quarantine. An unknown, skipped or missing result still needs an explanation.
-
-<span class="guide-links">[Branch Health](/components/main-branch-health) [CI Diagnosis](/components/ci-diagnosis) [PR Check](/components/pr-evidence-check) [Merge Queue](/components/merge-queue)</span>
-
-[handoffs]: https://github.com/aiur-team/aiur/blob/v1/docs/research/2026-12-15-aiur-v1-component-review/implementation/integration/HANDOFFS.md#test-the-race
-
-[portable]: https://github.com/aiur-team/aiur/blob/869f7bfecb8657973780d8b6b97e264b9fc69625/docs/research/2026-12-17-reuse-options/probes/PORTABLE.md
-
-[impact]: https://github.com/aiur-team/aiur/blob/869f7bfecb8657973780d8b6b97e264b9fc69625/docs/research/2026-12-17-reuse-options/probes/IMPACT-CHECKS.md
-
-[probes]: https://github.com/aiur-team/aiur/blob/ed717819c0f190ad1869022f3a149b414c262eb3/docs/research/2026-12-17-reuse-options/probes/GRAPHS.md
-
-[tools]: https://github.com/aiur-team/aiur/blob/ed717819c0f190ad1869022f3a149b414c262eb3/docs/research/2026-12-17-reuse-options/WORKFLOW-TOOLS.md
-
-[design]: https://github.com/aiur-team/aiur/blob/v1/docs/research/2026-12-15-aiur-v1-component-review/implementation/integration/LOOPS.md
-
-[studies]: https://github.com/aiur-team/aiur/blob/ed717819c0f190ad1869022f3a149b414c262eb3/docs/research/2026-12-17-reuse-options/LOOP-SOURCES.md
-
-[examples]: https://github.com/aiur-team/aiur/blob/ed717819c0f190ad1869022f3a149b414c262eb3/docs/research/2026-12-17-reuse-options/KARPATHY.md
-
-[runner]: https://github.com/aiur-team/aiur/blob/204376a2436090faf092629ca60eb8ffb1de93f0/docs/research/2026-12-17-reuse-options/probes/RUNNER.md
-
-[transfer]: https://github.com/aiur-team/aiur/blob/204376a2436090faf092629ca60eb8ffb1de93f0/docs/research/2026-12-17-reuse-options/probes/TRANSFER.md
-
-[lean]: https://github.com/aiur-team/aiur/blob/7d439b730386fd73a7b2a322912acb2931861850/docs/research/2026-12-17-reuse-options/probes/FORMAL.md#can-a-passing-proof-drift
-
-[kani]: https://github.com/aiur-team/aiur/blob/7d439b730386fd73a7b2a322912acb2931861850/docs/research/2026-12-17-reuse-options/probes/FORMAL.md#kani-and-the-actual-rust-function
-
-[lift]: https://github.com/aiur-team/aiur/blob/204376a2436090faf092629ca60eb8ffb1de93f0/docs/research/2026-12-17-reuse-options/probes/LIFT.md
+[Branch Health](/components/main-branch-health) tracks repeated failures. [CI Diagnosis](/components/ci-diagnosis) helps find a cause. [PR Check](/components/pr-evidence-check) checks the current change before it reaches the [Merge Queue](/components/merge-queue).
 
 <style scoped>
 .transfer-example {

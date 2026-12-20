@@ -1,0 +1,324 @@
+[
+  {
+    "id": "BO-14",
+    "calls": [
+      {
+        "name": "evaluateReview",
+        "summary": "Find out which checks or reviews still block a pull request at its current commit.",
+        "inputs": [
+          ["head","string","Commit whose checks and approvals must match"],
+          ["threshold","1|2|3","Lowest finding severity that requires an independent human reviewer"],
+          ["approvals","{by:string, head:string}[]","Who approved each commit"],
+          ["checks","CheckEvidence","Results for the checks required on this change"]
+        ],
+        "outputs": [
+          ["reasons","string[]","Rules, open findings or missing checks that block the change"],
+          ["requiresHuman","boolean","Whether the policy calls for a human reviewer"]
+        ]
+      }
+    ]
+  },
+  {
+    "id": "BO-15",
+    "calls": [
+      {
+        "name": "request.open",
+        "summary": "Ask for a decision and identify the one step that must wait, if any.",
+        "inputs": [
+          ["question","string","Decision the agent is asking about"],
+          ["options","string[]","Choices the responder can select"],
+          ["blocking","boolean","Whether a step must wait for an authorized Command"],
+          ["requiredEffect?","{step:string, reason:string}","Step that must wait and why, required for a blocking Request"]
+        ],
+        "outputs": [
+          ["request_id","string","Request to reference when answering"],
+          ["revision","number","Version to send back with the answer"],
+          ["receipt","string","Confirmation that the Request was recorded"]
+        ]
+      },
+      {
+        "name": "request.respond",
+        "summary": "Record one authorized Command for the exact Request revision the responder reviewed.",
+        "inputs": [
+          ["request_id","string","Request being answered"],
+          ["revision","number","Version of the question and preview the responder saw"],
+          ["choice","string","Option the responder confirmed"],
+          ["key","string","Reuse this key when retrying the identical answer"]
+        ],
+        "outputs": [
+          ["command_id","string","Command recorded for this revision"],
+          ["responder","string","User or delegated Executor who answered"],
+          ["receipt","string","Proof of this submission, returned again on a matching retry"]
+        ]
+      }
+    ]
+  },
+  {
+    "id": "BO-16",
+    "calls": [
+      {
+        "name": "publish",
+        "summary": "Send an update to listeners and choose whether they can replay it later.",
+        "inputs": [
+          ["origin","string","Source that issued the update"],
+          ["topic","string","Exact topic listeners follow in this project"],
+          ["eventId","string","Stable event ID within this source and topic"],
+          ["retain","boolean","Save the update for replay after a disconnect"]
+        ],
+        "outputs": [
+          ["sequence","number|null","Saved position, or null for a live update without replay"],
+          ["duplicate","boolean|null","Whether replay already includes this event, or null for live delivery only"]
+        ]
+      },
+      {
+        "name": "read",
+        "summary": "Catch up on saved updates after the last event a listener processed.",
+        "inputs": [
+          ["origin","string","Source of the saved updates"],
+          ["topic","string","Topic to resume within this project"],
+          ["after","{streamGeneration:string, sequence:number}|null","Last event processed, or null when starting without a saved position"],
+          ["limit","number","Maximum number of events to return"]
+        ],
+        "outputs": [
+          ["events","Fact[]","Saved updates in source order"],
+          ["streamGeneration","string","Version of the stream these positions belong to"],
+          ["through","number","Last position covered by this page"]
+        ]
+      }
+    ]
+  },
+  {
+    "id": "BO-17",
+    "calls": [
+      {
+        "name": "observe",
+        "summary": "Recognize the same repository change across a webhook and a later catch-up read.",
+        "inputs": [
+          ["repoId","string","Repository that owns the change"],
+          ["objectId","string","Identity of the comment, issue, review, check or pull request"],
+          ["version","string","Revision that distinguishes an edit from a repeated delivery"],
+          ["source","'hook'|'sweep'","Whether the change arrived by webhook or a catch-up read"]
+        ],
+        "outputs": [
+          ["eventId","string","Identity shared by observations of the same change"],
+          ["action","'emit'|'duplicate'|'older'|'refresh'","Whether to publish the change, ignore a repeat or older edit, or read again"]
+        ]
+      }
+    ]
+  },
+  {
+    "id": "BO-18",
+    "calls": [
+      {
+        "name": "planAction",
+        "summary": "Preview whether a timer and an alert point to the same job before starting it.",
+        "inputs": [
+          ["target","string","Machine or service that would carry out the action"],
+          ["subject","string","Resource the job would act on"],
+          ["windowUtcMs","number","Scheduled time window in UTC milliseconds"],
+          ["signalId","string","Identity of this timer or alert from its source"]
+        ],
+        "outputs": [
+          ["operationKey","string","Shared key for signals that select the same job in the same window"],
+          ["occurrenceId","string","Identity of the individual signal that matched"],
+          ["exclusiveScope?","string","Work that cannot overlap even when the next window begins"]
+        ]
+      }
+    ]
+  },
+  {
+    "id": "BO-19",
+    "calls": [
+      {
+        "name": "advance",
+        "summary": "Find the next eligible workflow steps while preserving completed work and pending reviews.",
+        "inputs": [
+          ["run","string","Workflow run to continue"],
+          ["revision","string","Workflow definition selected when the run began"],
+          ["expectedVersion","number","Run version the caller last saw, to guard against a concurrent update"]
+        ],
+        "outputs": [
+          ["version","number","Run version to use on the next update"],
+          ["ready","string[]","Steps whose prerequisites and required reviews are satisfied"],
+          ["waiting","{step:string, needs:string[]}[]","Steps still waiting and the prerequisites each one lacks"]
+        ]
+      }
+    ]
+  },
+  {
+    "id": "BO-20",
+    "calls": [
+      {
+        "name": "chooseRoute",
+        "summary": "Check whether a session can reach a recipient directly or through an approved bridge.",
+        "inputs": [
+          ["target","string","Recipient or destination that the route must reach"],
+          ["needs","('send'|'wake'|'launch'|'result'|'cancel'|'read'|'conditionalUpdate')[]","Actions the route needs to support together, such as sending and waking"],
+          ["requiredInput?","('text'|'image'|'audio')[]","Every kind of input the destination must accept"],
+          ["prior","'none'|'unsupported'|'refused'|'accepted'|'unknown'","Earlier outcome used to stop on refusal or check a missing reply"]
+        ],
+        "outputs": [
+          ["result","native | authorizedBridge | checkReceipt | refused | unavailable{missing:string[]}","Candidate route, receipt check, refusal or missing capability"]
+        ]
+      }
+    ]
+  },
+  {
+    "id": "BO-21",
+    "calls": [
+      {
+        "name": "resolveSettings",
+        "summary": "Trace a setting to its source and check which value applies to the current run.",
+        "inputs": [
+          ["project","string","Project whose settings apply"],
+          ["owners","Schema[]","Components that supply the available options and their defaults"],
+          ["activeRun","string","Run allowed to use its own unexpired overrides"],
+          ["limits","Bound[]","Hard limits that even a run override must respect"]
+        ],
+        "outputs": [
+          ["effective","Options","Final values after applying defaults, profiles and valid overrides"],
+          ["source","Origin[]","Where each selected value came from"],
+          ["revision","string","Settings version to compare with each worker’s confirmation"]
+        ]
+      }
+    ]
+  },
+  {
+    "id": "BO-22",
+    "calls": [
+      {
+        "name": "usage.ticket",
+        "summary": "Compare token use, reported charges and estimated costs for one ticket.",
+        "inputs": [
+          ["owner","string","Account or organization that owns the repository"],
+          ["repository","string","Repository containing the ticket"],
+          ["identifier","string","Ticket to look up within that repository"],
+          ["rateRevision?","string","Rate table version to use for estimates"]
+        ],
+        "outputs": [
+          ["totals","{tokens:Counts, provider_reported:Money, api_equivalent:Estimate}","Token counts, provider charges and a separate estimate at the selected rates"],
+          ["coverage","Coverage","How much of the ticket’s usage the records account for"],
+          ["freshness","string","How current the usage records are"]
+        ]
+      },
+      {
+        "name": "usage.attempt",
+        "summary": "Check whether a single attempt has complete measured usage before settling its cost.",
+        "inputs": [
+          ["run","string","Run containing the attempt"],
+          ["attempt","string","Specific execution whose usage must be measured"],
+          ["account","string","Provider account used for this attempt"],
+          ["unit","string","Unit that must match the spending reservation"]
+        ],
+        "outputs": [
+          ["usageRef","string","Reference for settlement when the readings are complete"],
+          ["actual","string","Measured amount in the requested unit, absent for incomplete records"]
+        ]
+      }
+    ]
+  },
+  {
+    "id": "BO-23",
+    "calls": [
+      {
+        "name": "quota.windows",
+        "summary": "Find the tighter account limit using recent weekly and five-hour usage readings.",
+        "inputs": [
+          ["provider","string","Provider that reports the usage limits"],
+          ["alias","string","Authorized name for the account to inspect"],
+          ["snapshot","MeterSnapshot","Dated usage readings for each applicable window"],
+          ["maxAgeMs","number","Maximum age of a fresh reading in milliseconds"]
+        ],
+        "outputs": [
+          ["weekly_percent","number|null","Weekly allowance used as a percentage, or null if unknown"],
+          ["five_hour_percent","number|null","Five-hour allowance used as a percentage, or null if unknown"],
+          ["remaining_percent","number|null","Percentage left under the tightest limit, or null if readings are incomplete"]
+        ]
+      }
+    ]
+  },
+  {
+    "id": "BO-24",
+    "calls": [
+      {
+        "name": "chooseProvider",
+        "summary": "Preview which account and model meet the task’s minimum effort and budget constraints.",
+        "inputs": [
+          ["candidates","Route[]","Provider, model and account combinations to compare"],
+          ["pin?","{account:string, model:string, provider?:string, transport?:string}","Account and model the task must keep even on retry"],
+          ["minimum","Effort","Lowest effort the task permits"],
+          ["boost","boolean","Allow higher effort when verified spare quota is about to expire"]
+        ],
+        "outputs": [
+          ["account","string","Selected account to check against the reservation"],
+          ["model","string","Eligible model proposed for the task"],
+          ["effective","Effort","Effort proposed after checking the minimum and available surplus"]
+        ]
+      }
+    ]
+  },
+  {
+    "id": "BO-25",
+    "calls": [
+      {
+        "name": "reserve",
+        "summary": "Hold funds once for an attempt after checking every applicable spending limit.",
+        "inputs": [
+          ["key","string","Reuse this key to recover the reservation after a lost reply"],
+          ["attempt","string","Execution that will use the funds"],
+          ["unit","string","Unit shared by the requested amount and the final charge"],
+          ["ceiling","string","Maximum amount to hold, written as a whole number in that unit"]
+        ],
+        "outputs": [
+          ["limitRef","string","Reservation to settle when the attempt stops"],
+          ["held","string","Amount set aside against applicable limits"]
+        ]
+      },
+      {
+        "name": "settle",
+        "summary": "Charge measured usage and release unused funds after the attempt has stopped.",
+        "inputs": [
+          ["limitRef","string","Original reservation for the attempt"],
+          ["usageRef","string","Record of complete measured usage for the same attempt"],
+          ["stopReceipt","string","Confirmation that the attempt has stopped"]
+        ],
+        "outputs": [
+          ["charged","string","Amount charged in the reservation’s unit"],
+          ["released","string","Unused amount returned to the budget"]
+        ]
+      }
+    ]
+  },
+  {
+    "id": "BO-26",
+    "calls": [
+      {
+        "name": "prepare",
+        "summary": "Verify an existing checkout or prepare a private one at the requested commit.",
+        "inputs": [
+          ["repo","string","Repository the checkout must belong to"],
+          ["path","string","Folder requested for this worker"],
+          ["revision","string","Exact commit the worker needs"],
+          ["mode","'borrowed'|'managed'","Use an existing folder or create a checkout that Aiur can manage"]
+        ],
+        "outputs": [
+          ["path","string","Verified checkout folder"],
+          ["head","string","Commit found in the checkout"],
+          ["ownershipRef?","string","Ownership record for a managed checkout, absent for a borrowed one"]
+        ]
+      },
+      {
+        "name": "cleanup",
+        "summary": "Recheck ownership and saved outputs before removing a managed checkout.",
+        "inputs": [
+          ["ownershipRef","string","Ownership record from checkout preparation"],
+          ["attempt","string","Attempt that created this checkout"],
+          ["outputReceipt","OutputReceipt","Evidence that required outputs are safe outside the checkout"]
+        ],
+        "outputs": [
+          ["result","staged | purged | preserved{reason} | unknown","Whether the checkout moved to trash, was purged, was kept or needs checking"]
+        ]
+      }
+    ]
+  }
+]

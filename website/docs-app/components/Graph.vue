@@ -2,64 +2,71 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { withBase } from 'vitepress'
 import { data } from './directory.data'
+import { useReadingMode } from './reading-mode'
 
 const { rows } = data
-const focus = ref('BO-01')
-const item = computed(() => rows.find(r => r.id === focus.value)!)
-const parents = computed(() => rows.filter(r => item.value.dependencies.includes(r.id)))
-const children = computed(() => rows.filter(r => r.dependencies.includes(focus.value)))
+const { agent } = useReadingMode()
+const names = [...rows].sort((a, b) => a.name.localeCompare(b.name, 'en'))
+const focus = ref(rows.find(r => r.reviewRank === 1)!.slug)
+const item = computed(() => rows.find(r => r.slug === focus.value)!)
+const parents = computed(() => names.filter(r => item.value.dependencies.includes(r.id)))
+const children = computed(() => names.filter(r => r.dependencies.includes(item.value.id)))
 const skill = computed(() => item.value.skill.split(' ')[0])
-const related = computed(() => rows.filter(r => r.id !== focus.value && r.skill.split(' ')[0] === skill.value))
+const related = computed(() => names.filter(r => r.slug !== focus.value && r.skill.split(' ')[0] === skill.value))
 const waves = [...new Set(rows.map(row => row.wave))].sort((a, b) => a - b)
 onMounted(() => {
-  const id = new URLSearchParams(location.search).get('focus')
-  if (id && rows.some(r => r.id === id)) focus.value = id
-  watch(focus, value => history.replaceState(history.state, '', location.pathname + '?focus=' + value))
+  const initial = new URLSearchParams(location.search).get('focus')
+  const match = rows.find(r => r.slug === initial || r.id === initial)
+  if (match) focus.value = match.slug
+  watch(focus, value => {
+    const url = new URL(location.href)
+    url.searchParams.set('focus', value)
+    history.replaceState(history.state, '', url)
+  })
 })
 </script>
 
 <template>
   <div class="graph-panel">
-    <h2>Follow an integration</h2>
-    <p>The {{ rows.flatMap(r => r.dependencies).length }} arrows show which results feed each integration test.
-      Install only what your operation needs. <a :href="withBase('/v1/roadmap')">See the shorter pilot →</a></p>
+    <h2>Explore connections</h2>
+    <p>Choose a component to see which other tools it works with. The arrows show how their results
+      fit together in a combined check. A single task may need fewer tools.</p>
     <label>Focus
       <select v-model="focus">
-        <option v-for="r in [...rows].sort((a,b) => a.id.localeCompare(b.id))" :key="r.id" :value="r.id">{{ r.name }} ({{ r.id }})</option>
+        <option v-for="r in names" :key="r.id" :value="r.slug">{{ r.name }}</option>
       </select>
     </label>
     <div class="flow-grid" aria-live="polite">
-      <div><h3>Test inputs ({{ parents.length }})</h3>
-        <p v-if="!parents.length">Start independently</p>
-        <button v-for="r in parents" :key="r.id" @click="focus = r.id">{{ r.name }}</button>
+      <div><h3>Inputs from ({{ parents.length }})</h3>
+        <p v-if="!parents.length">No other Aiur input listed</p>
+        <button v-for="r in parents" :key="r.id" @click="focus = r.slug">{{ r.name }}</button>
       </div>
       <span aria-hidden="true">→</span>
       <div class="focus-node">
-        <small>{{ item.id }} in wave {{ item.wave }}</small>
-        <a :href="withBase('/components/' + item.slug)">{{ item.name }} ↗</a>
+        <small>{{ item.category }}</small>
+        <a :href="withBase('/components/' + item.slug) + (agent ? '?view=agent' : '')">{{ item.name }} ↗</a>
         <p>{{ item.goal }}</p>
       </div>
       <span aria-hidden="true">→</span>
-      <div><h3>Downstream tests ({{ children.length }})</h3>
+      <div><h3>Used by ({{ children.length }})</h3>
         <p v-if="!children.length">End of this path</p>
-        <button v-for="r in children" :key="r.id" @click="focus = r.id">{{ r.name }}</button>
+        <button v-for="r in children" :key="r.id" @click="focus = r.slug">{{ r.name }}</button>
       </div>
     </div>
     <section v-if="related.length" aria-label="Related skill routes">
-      <h3>Other routes under <code>{{ skill }}</code></h3>
-      <p>These components share a skill name. You can use their
-        <a :href="withBase('/v1/architecture#sharing-skills')">guidance</a>
-        without installing them together.</p>
-      <button v-for="r in related" :key="r.id" @click="focus = r.id">
-        {{ r.name }} <code>{{ r.skill.slice(skill.length + 1) }}</code>
+      <h3>More tools using <code>{{ skill }}</code></h3>
+      <p>These components share <a :href="withBase('/v1/architecture#sharing-skills')">skill guidance</a>.
+        You can use each one separately.</p>
+      <button v-for="r in related" :key="r.id" @click="focus = r.slug">
+        {{ r.name }} <code v-if="r.skill !== skill">{{ r.skill.slice(skill.length + 1) }}</code>
       </button>
     </section>
-    <h2>Original integration waves</h2>
-    <p>Waves describe integration tests. Focus on one primary component and supply only missing operations through their own packages.</p>
+    <h2>Browse by layer</h2>
+    <p>Start anywhere. The first layer has no incoming arrows. Each later layer draws on results from earlier ones.</p>
     <section v-for="wave in waves" :key="wave">
-      <h3>Wave {{ wave }}</h3>
-      <button v-for="r in rows.filter(r => r.wave === wave)" :key="r.id" :aria-pressed="focus === r.id"
-        @click="focus = r.id">{{ r.name }}</button>
+      <h3>Layer {{ wave }}</h3>
+      <button v-for="r in names.filter(r => r.wave === wave)" :key="r.id" :aria-pressed="focus === r.slug"
+        @click="focus = r.slug">{{ r.name }}</button>
     </section>
   </div>
 </template>

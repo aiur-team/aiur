@@ -1,5 +1,6 @@
 import {flowGradient} from './dependencies.js';
 import {levels} from './balance.js';
+import {levelPicker} from './level-picker.js';
 
 // The catalog on one map. Angle shows the category. Distance from the centre shows determinism.
 const TAU=Math.PI*2,polar=(r,a)=>[r*Math.cos(a),r*Math.sin(a)],n=v=>Math.round(v*10)/10;
@@ -7,8 +8,13 @@ const arc=(r,a,b)=>`M${polar(r,a).map(n)}A${r} ${r} 0 ${b-a>Math.PI?1:0} 1 ${pol
 const base=200,rim=444,radius=level=>230+(level-1)*45;
 // The gap at the top holds the scale. The other gaps separate the categories.
 const gap=.07,scale=1.02;
+// One way into each category for new visitors. Preserve the same order as the map.
+const starters={
+ plan:'group-build-order',run:'group-runner',ship:'release-manager',
+ usage:'group-delivery',connect:'group-chat',extend:'dashboard'
+};
 
-export function atlas({data,glyph,esc,open,find,clear,search,edges}){
+export function atlas({data,glyph,esc,open,clear,edges}){
  const $=s=>document.querySelector(s),stage=$('#mapStage'),legend=$('#mapLegend'),list=$('#results');
  const {categories}=data,groups=new Map(categories.map(g=>[g.id,g]));
  // Each category lists agent-led components first, then by name.
@@ -57,11 +63,13 @@ export function atlas({data,glyph,esc,open,find,clear,search,edges}){
  legend.innerHTML=`<button type="button" class="family" data-legend="" aria-pressed="false">All <b>${rows.length}</b></button>`+
   categories.map(g=>`<button type="button" class="family" data-family="${g.id}" data-legend="${g.id}" aria-pressed="false"><span class="familyGlyph">${glyph(g.art,16)}${glyph('x-mark',16)}</span>${esc(g.title)} <b>${count(g.id)}</b></button>`).join('');
 
- // The overview shows only icons. Searching or narrowing to a category reveals names.
+ const syncLevel=levelPicker($('.levelPicker'),glyph,next=>{level=next;choose(family)});
+ // The overview shows only icons. Either filter reveals names.
  function fill(keepCard=false){
-  const q=search.value.trim();
-  list.classList.toggle('overview',!family&&!q&&!level);
-  pool=(q?find(q):rows).filter(c=>(!family||c.category===family)&&(!level||c.level===level));
+  const overview=!family&&!level;
+  list.classList.toggle('overview',overview);
+  pool=rows.filter(c=>(!family||c.category===family)&&(!level||c.level===level));
+  syncLevel(level);
   for(const b of stage.querySelectorAll('[data-filter-level]'))b.setAttribute('aria-pressed',String(+b.dataset.filterLevel===level));
   for(const b of legend.children){
    const selected=b.dataset.legend===(family||'');
@@ -73,8 +81,11 @@ export function atlas({data,glyph,esc,open,find,clear,search,edges}){
   list.innerHTML=categories.map(g=>{
    const mine=pool.filter(c=>c.category===g.id);
    return mine.length?`<section class="mapGroup" data-family="${g.id}" aria-labelledby="group-${g.id}"><h3 id="group-${g.id}">${glyph(g.art,18)}${esc(g.title)}<span>${mine.length}</span></h3>
-    <div>${mine.map(c=>`<button type="button" class="mapChip" data-entry="${c.id}" data-band="${c.level-1}" aria-controls="finder" aria-expanded="false" aria-label="${esc(c.name)}" aria-description="Determinism is ${levels[c.level-1][0]}">${glyph(c.icon,18)}<span>${esc(c.name)}</span></button>`).join('')}</div></section>`:'';
-  }).join('')||`<div class="empty"><h3>No matching components</h3><p>Try a shorter search or a task like “review” or “token limits”.</p><button type="button" class="secondary" data-reset>Clear filters</button></div>`;
+    <div>${mine.map(c=>{
+     const starter=overview&&starters[g.id]===c.id;
+     return `<button type="button" class="mapChip"${starter?' data-starter':''} data-entry="${c.id}" data-band="${c.level-1}" aria-controls="finder" aria-expanded="false" aria-label="${esc(c.name)}" aria-description="${starter?'Suggested starting point. ':''}Determinism is ${levels[c.level-1][0]}">${glyph(c.icon,18)}<span>${esc(c.name)}</span></button>`;
+    }).join('')}</div></section>`:'';
+  }).join('')||`<div class="empty"><h3>No matching components</h3><button type="button" class="secondary" data-reset>Clear filters</button></div>`;
   if(!keepCard){
    clear();
    pinned=shown=preview=null;
@@ -84,7 +95,7 @@ export function atlas({data,glyph,esc,open,find,clear,search,edges}){
  const motion=matchMedia('(prefers-reduced-motion: reduce)');
  const paths=[...svg.querySelectorAll('#mapLinks path')];
  function flow(){
-  const move=!motion.matches&&!document.body.classList.contains('quiet');
+  const move=!motion.matches;
   // A category shows its visible components' prerequisites, including other categories.
   const origins=!shown&&family?new Set(pool.map(c=>c.id)):null;
   const gradients=[];
@@ -102,7 +113,6 @@ export function atlas({data,glyph,esc,open,find,clear,search,edges}){
   $('#mapFlow').innerHTML=gradients.join('');
  }
  motion.addEventListener('change',flow);
- $('#motion').addEventListener('change',flow);
  function mark(){
   const id=shown,near=new Set(id?[id,...Object.values(links.get(id)).flat().map(c=>c.id)]:pool.map(c=>c.id));
   svg.classList.toggle('picked',!!id||pool.length<rows.length);
@@ -128,9 +138,11 @@ export function atlas({data,glyph,esc,open,find,clear,search,edges}){
   tip.hidden=!c;
   if(tip.hidden)return;
   nodes.get(preview).setAttribute('aria-describedby','mapTip');
-  list.querySelector(`[data-entry="${preview}"]`)?.setAttribute('aria-describedby','mapTip');
+  const entry=list.querySelector(`[data-entry="${preview}"]`);
+  entry?.setAttribute('aria-describedby','mapTip');
+  const suggestion=!pinned&&entry?.hasAttribute('data-starter')?'<small class="starterHint">Suggested starting point</small>':'';
   tip.dataset.family=c.category;
-  tip.innerHTML=`<strong>${glyph(c.icon,19)}${esc(c.name)}</strong>${pinned&&preview!==pinned?'':edges.render(preview,true)}`;
+  tip.innerHTML=`<strong>${glyph(c.icon,19)}${esc(c.name)}</strong>${suggestion}${pinned&&preview!==pinned?'':edges.render(preview,true)}`;
   position();
  }
  function position(){
@@ -207,7 +219,6 @@ export function atlas({data,glyph,esc,open,find,clear,search,edges}){
   if(!pool.includes(byId.get(id))){
    const c=byId.get(id);
    if(level&&c.level!==level)level=0;
-   if(search.value&&!find(search.value).includes(c))search.value='';
    choose(c.category===family?family:null,true);
   }
   open(id,false,nodes.get(id));
@@ -218,7 +229,7 @@ export function atlas({data,glyph,esc,open,find,clear,search,edges}){
   for(const move of stage.getAnimations())move.addEventListener('finish',position,{once:true});
  };
  document.addEventListener('click',e=>{
-  if(pinned&&e.target instanceof Element&&!e.target.closest('#mapStage,#finder,#results,#mapLegend,#openSearch'))clear();
+  if(pinned&&e.target instanceof Element&&!e.target.closest('#mapStage,#finder,#results,#mapLegend,.levelPicker'))clear();
  });
  svg.addEventListener('focusin',e=>{const node=e.target.closest('.mapNode');if(node?.matches(':focus-visible'))show(node.dataset.id)});
  svg.addEventListener('focusout',()=>show(null));
@@ -241,17 +252,12 @@ export function atlas({data,glyph,esc,open,find,clear,search,edges}){
  list.onclick=e=>{
   const entry=e.target.closest('[data-entry]');
   if(entry)open(entry.dataset.entry);
-  if(e.target.closest('[data-reset]')){search.value='';level=0;choose(null);search.focus()}
+  if(e.target.closest('[data-reset]')){level=0;choose(null);legend.firstElementChild.focus()}
  };
  list.onpointerover=e=>{if(e.pointerType==='mouse')show(e.target.closest('[data-entry]')?.dataset.entry||null)};
  list.onpointerleave=()=>show(null);
- search.oninput=()=>fill();
  list.addEventListener('focusin',e=>{if(e.target.matches('.mapChip:focus-visible'))show(e.target.dataset.entry)});
  list.addEventListener('focusout',()=>show(null));
- search.onkeydown=e=>{
-  if(e.key==='Enter'&&search.value.trim()&&pool.length){e.preventDefault();open(pool[0].id)}
-  if(e.key==='ArrowDown'){e.preventDefault();clear();list.querySelector('button')?.focus()}
- };
  fill();
  return (id,fromDot=false)=>{
   if(fromDot)preview=id;

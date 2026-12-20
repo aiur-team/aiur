@@ -1,0 +1,251 @@
+[
+  {
+    "id": "BO-66",
+    "calls": [
+      {
+        "name": "previewNotice",
+        "summary": "Preview whether to alert one device, stay quiet or withdraw an earlier alert.",
+        "inputs": [
+          ["device","string","Device whose subscription and quiet hours apply"],
+          ["event","'needed'|'closed'","Whether the Request needs a decision or has closed"],
+          ["allowed","boolean","Whether the recipient still has access to this project"],
+          ["quiet","boolean|null","Whether quiet hours apply, or null if the schedule is unknown"]
+        ],
+        "outputs": [
+          ["key","string","Identifies this decision for the device and Request revision"],
+          ["reason","string","Why the device would receive or skip the alert"],
+          ["originalKey","string","Identifies the earlier alert to withdraw when the Request closes"]
+        ]
+      }
+    ]
+  },
+  {
+    "id": "BO-67",
+    "calls": [
+      {
+        "name": "planBinding",
+        "summary": "Plan an MCP tool that uses an existing operation and keeps its permission checks.",
+        "inputs": [
+          ["owner","string","App or component responsible for the operation"],
+          ["operation","string","Exact operation name, such as editor.listScenes"],
+          ["effect","'read'|'write'","Whether the operation reads data or can change it"],
+          ["selected","string[]","Operations explicitly chosen for the tool list"]
+        ],
+        "outputs": [
+          ["tool","string","Proposed tool name for the selected operation"],
+          ["ownerCheck","string","Permission check the app must repeat when the tool runs"],
+          ["cases","string[]","Examples to compare direct calls with calls through MCP"]
+        ]
+      }
+    ]
+  },
+  {
+    "id": "BO-68",
+    "calls": [
+      {
+        "name": "enroll",
+        "summary": "Pair a device with its approved gateway or recover the same pairing after a lost reply.",
+        "inputs": [
+          ["gateway","string","Machine selected during approval"],
+          ["device","string","Device that must match the authenticated connection"],
+          ["approvalRef","string","One-time approval for this gateway and device"],
+          ["operationId","string","Reuse this key to recover the original pairing after a disconnect"]
+        ],
+        "outputs": [
+          ["binding","string","Identifies the link between this device and gateway"],
+          ["generation","number","Distinguishes this pairing from a later one for the same device"]
+        ]
+      }
+    ]
+  },
+  {
+    "id": "BO-69",
+    "calls": [
+      {
+        "name": "inspectPush",
+        "summary": "Check the relay and push service receipts for a missing alert without resending it.",
+        "inputs": [
+          ["handle","string","Registered destination for the original alert"],
+          ["key","string","Submission key used when the alert was sent"],
+          ["caller","SenderScope","Sender whose access to this destination must still be valid"]
+        ],
+        "outputs": [
+          ["admission","'accepted'|'unknown'","Whether a receipt confirms the relay accepted the alert"],
+          ["provider","'accepted'|'gone'|'failed'|'unknown'","Last confirmed push service response, or unknown if evidence is missing"],
+          ["observedAt","number","When the receipt status was checked"]
+        ]
+      }
+    ]
+  },
+  {
+    "id": "BO-70",
+    "calls": [
+      {
+        "name": "openReview",
+        "summary": "Open the original project to check status or verify a Command receipt.",
+        "inputs": [
+          ["project","string","Original project on the selected gateway and instance"],
+          ["request?","string","Identifies the Request to review in this project"],
+          ["rev?","number","Request revision to check before allowing a response"],
+          ["operationId?","string","Key for looking up the signed-in user’s original Command"]
+        ],
+        "outputs": [
+          ["view","'status'|'review'|'receipt'","Which screen to show for this project and user"],
+          ["asOf","number","When the displayed information was last observed"],
+          ["receipt?","string","Receipt for the matching Command if one was recorded"]
+        ]
+      }
+    ]
+  },
+  {
+    "id": "BO-71",
+    "calls": [
+      {
+        "name": "glance",
+        "summary": "Check what a watch can safely show and whether the review can open on the phone.",
+        "inputs": [
+          ["noticeRef","string","Reference to the original phone notification"],
+          ["asOf","number|null","Original observation time, or null if the phone supplied none"],
+          ["privateDisplay","boolean","Whether the watch can protect private details"],
+          ["canHandoff","boolean","Whether the watch can open the original review on the phone"]
+        ],
+        "outputs": [
+          ["label","'update'|'unavailable'","Generic message the watch can show without project details"],
+          ["age","'dated'|'unknown'","Whether the alert has a timestamp the watch can display"],
+          ["action","'open_phone'|'none'","Whether to offer a link back to the phone"]
+        ]
+      }
+    ]
+  },
+  {
+    "id": "BO-72",
+    "calls": [
+      {
+        "name": "applySegment",
+        "summary": "Update a live transcript and add each confirmed phrase once, even after a reconnect.",
+        "inputs": [
+          ["state","Transcript","Recording, confirmed phrases, current preview and next expected update"],
+          ["event","{session:string, segment:string, seq:number, kind:'preview'|'commit', text:string}","Ordered preview or confirmation for one phrase in this recording"]
+        ],
+        "outputs": [
+          ["state","Transcript","Updated transcript with provisional words kept separate"],
+          ["appended?","string","Words to add only on the first confirmation of this phrase"]
+        ]
+      }
+    ]
+  },
+  {
+    "id": "BO-73",
+    "calls": [
+      {
+        "name": "speak",
+        "summary": "Play or save one spoken passage with limits on audio size and waiting time.",
+        "inputs": [
+          ["text","string","Exact words to narrate"],
+          ["maxBytes","number","Total audio size allowed across all chunks"],
+          ["timeoutMs","number","Time limit in milliseconds, including the wait for the first sound"],
+          ["sink","AudioSink","Player or file destination chosen by the caller"]
+        ],
+        "outputs": [
+          ["outcome","'complete'|'cancelled'|'limit'|'failed'|'unsupported'","How the narration ended"],
+          ["upstream","'ended'|'cancelled'|'unknown'","Whether the speech provider confirmed it finished or stopped"],
+          ["local","'silent'|'unknown'|'file-only'","Whether playback is silent, unconfirmed or directed only to a file"]
+        ]
+      }
+    ]
+  },
+  {
+    "id": "BO-74",
+    "calls": [
+      {
+        "name": "bindElevenLabs",
+        "summary": "Connect one approved ElevenLabs account to a specific speech or quota task.",
+        "inputs": [
+          ["accountRef","string","Account to keep for the lifetime of this session"],
+          ["model","string","Model to check for support before sending text or audio"],
+          ["purpose","'transcribe'|'speak'|'quota'","Single capability to request under this account’s permissions"]
+        ],
+        "outputs": [
+          ["session","string","Identifies the session that keeps the selected account"],
+          ["port","Recognizer|SpeechSource|QuotaReader","Access to the requested recognizer, speech source or quota reader"]
+        ]
+      }
+    ]
+  },
+  {
+    "id": "BO-75",
+    "calls": [
+      {
+        "name": "advanceTurn",
+        "summary": "Handle an interruption, edit or confirmation against the current spoken draft.",
+        "inputs": [
+          ["state","Turn","Current draft, version and intended destination"],
+          ["actor","VerifiedActor","Person whose identity the client checks when confirming the draft"]
+        ],
+        "outputs": [
+          ["state","Turn","Updated turn after applying the user’s action"],
+          ["effect","'stop'|'preview'|'submit'|'none'","Next action, with submission limited to the confirmed draft and target"],
+          ["operationId?","string","Stable key for checking the original submission after a lost reply"]
+        ]
+      }
+    ]
+  },
+  {
+    "id": "BO-76",
+    "calls": [
+      {
+        "name": "resolvePress",
+        "summary": "Check that a Stream Deck key still points to the project and action shown when pressed.",
+        "inputs": [
+          ["key","number","Physical key the user pressed"],
+          ["frame","string","Identifies the screen shown when the key went down"],
+          ["displayed","Binding","Project and operation attached to the displayed key"],
+          ["current","Target","Active destination to compare with the original key assignment"]
+        ],
+        "outputs": [
+          ["intent","string","Action to pass to the responsible component after a match"],
+          ["expectedRevision","string","Version the responsible component must check before acting"],
+          ["reviewRequired","string","Link to the review when the action needs confirmation"]
+        ]
+      }
+    ]
+  },
+  {
+    "id": "BO-77",
+    "calls": [
+      {
+        "name": "assess",
+        "summary": "Check which required tests have enough evidence for the exact package you plan to ship.",
+        "inputs": [
+          ["digest","string","Identifies the exact package that each test must have used"],
+          ["required","CaseId[]","Cases to verify, including the environment and kind of proof each needs"]
+        ],
+        "outputs": [
+          ["passed","CaseId[]","Cases with matching evidence of success"],
+          ["failed","CaseId[]","Cases with a recorded failure and no verified fix"],
+          ["unverified","CaseId[]","Cases missing required proof, such as a skipped live check"]
+        ]
+      }
+    ]
+  },
+  {
+    "id": "BO-78",
+    "calls": [
+      {
+        "name": "coordinate",
+        "summary": "Choose the next permitted step across projects without starting a worker.",
+        "inputs": [
+          ["goal","string","Goal shared across projects, even after the session closes"],
+          ["projects","string[]","Projects the session may consider"],
+          ["limits","Limits","Budget and stopping conditions for this session"],
+          ["operations","string[]","Available actions whose owners still check permission"]
+        ],
+        "outputs": [
+          ["next","'delegate'|'inspect'|'pause'|'resume'|'refer'|'stop'","Suggested step for the coordinator or person reviewing the work"],
+          ["target","string","Project or task the suggestion concerns"],
+          ["reason","string","Why this step fits the current evidence and limits"]
+        ]
+      }
+    ]
+  }
+]

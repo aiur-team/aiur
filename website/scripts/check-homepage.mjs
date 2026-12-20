@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
-import { examples } from '../src/home/examples.js'
+import { fileURLToPath } from 'node:url'
+import { readGuides } from '../../docs/research/2026-12-15-aiur-v1-component-review/implementation/tools/guide.mjs'
 import { glyph } from '../src/home/glyphs.js'
 import { stations, stories, storySteps } from '../src/home/stories.js'
 import { models } from '../src/home/app-art.js'
@@ -42,7 +43,8 @@ const reviewed = new Map(inventory.map(c => [c.component, byId.get(c.id)]))
 assert.equal(ratings.length, 78)
 assert.equal(byId.size, ratings.length)
 assert.deepEqual(ids, new Set(reviewed.keys()))
-assert.deepEqual(ids, new Set(Object.keys(examples)))
+const guides = readGuides(fileURLToPath(new URL('implementation/', research)))
+assert.deepEqual(new Set(guides.keys()), new Set(byId.keys()))
 assert.deepEqual(data.levels, levels.map(([label]) => label))
 assert.equal(data.preview, true)
 assert.equal(ids.size, data.components.length)
@@ -90,10 +92,18 @@ for (const example of journeys) for (const input of inputIcons.keys()) {
 }
 assert.doesNotMatch(raw + html, /chatgpt\.site|\.\.\/|\/Users\/|\/workspace\/|Open Game Maker|\bOGM\b/i)
 
-// Publish only the short verification rule and links to the deeper ticket examples.
-// Render the directory without fetching a repository or a separate docs build.
+// Check the private-to-the-project planning join at build time. Visitors only need the product guide.
 const slugs = new Map(inventory.map(c => [c.id, c.component]))
 const tickets = json('implementation/graph.json').tickets
+// A proposed role preview happens inside session setup. Never advertise a new
+// standalone command just because the plan names that operation.
+const role = surfaces.find(row => row.capability === 'agent-roles')
+const launch = surfaces.find(row => row.capability === 'agent-runner')
+const session = tickets.find(t => t.id === role.packet)
+const sample = tickets.find(t => t.id === launch.packet)
+assert.deepEqual([role.kind, role.effect, session.component, session.symbol], ['export','preview',role.owner,'openSession'])
+assert.deepEqual([launch.kind, launch.effect, sample.component, sample.kind], ['operation','execute',launch.owner,'consumer'])
+assert(launch.cli && sample.owner_paths[0].includes('/examples/') && sample.tracker && sample.symbol)
 const owners = new Map(tickets.map(t => [t.id, slugs.get(t.component)]))
 assert.equal(owners.size, tickets.length)
 assert.equal(new Set(tickets.map(t => t.tracker)).size, tickets.length)
@@ -152,27 +162,32 @@ function proposedAccess(ticket) {
       dashboard: 'Dashboard', client: 'SDK', http: 'HTTP', mcp: 'MCP', tui: 'Terminal'
     })) if (bindings[key]) names.add(name)
   }
+  // Agent Runner checks a role during session setup. Its proposed preview
+  // has no assigned standalone export. Describe that distinction in the guide.
+  const library = rows.filter(r => r.kind === 'export' && r.capability !== 'agent-roles').map(r => r.entry)
+  if (library.length) names.add('Library')
   for (const { capability, kind } of rows) {
-    if (kind === 'export') names.add('Library')
     if (kind === 'skill') names.add('Skill')
     for (const name of channels[capability] ?? []) names.add(name)
   }
-  const library = rows.filter(row => row.kind === 'export').map(row => row.entry)
   return { interfaces: [...names], cli, ...(library.length ? { library } : {}) }
 }
 
 for (const component of data.components) {
   const ticket = proposals.find(t => t.component === component.id)
   const review = ratings.find(r => r.id === ticket.id)
+  const { features, diagram } = guides.get(ticket.id)
   const fields = {
+    features: features.map(([title]) => title), diagram,
     ...presentation(ticket, review, settings.find(row => row.component === component.id).settings),
     ...proposedAccess(ticket)
   }
   const spec = '/docs/components/' + component.id
-  const verification = plans.get(component.id)
   const skill = leafNames.get(ticket.id) ?? ticket.skill
   if (process.argv.includes('--write')) {
-    Object.assign(component, fields, { icon: ticket.icon, spec, verification })
+    if (!fields.library) delete component.library
+    delete component.verification
+    Object.assign(component, fields, { icon: ticket.icon, spec })
     if (ticket.title !== fields.name) {
       component.also = [...new Set([...component.also, ticket.title])]
       component.trial.goal = component.trial.goal.replace(ticket.title, fields.name)
@@ -194,7 +209,7 @@ for (const component of data.components) {
   assert.equal(component.area, ticket.category, ticket.id + ' historical area')
   assert.equal(component.icon, ticket.icon, refresh)
   assert.equal(component.spec, spec, refresh)
-  assert.deepEqual(component.verification, verification, refresh)
+  assert(!Object.hasOwn(component, 'verification'), 'Keep the implementation plan in the repository')
 }
 for (const [,name] of html.matchAll(/data-glyph="([^"]+)"/g)) glyph(name)
 for (const [,id] of html.matchAll(/href="#([^"]+)"/g)) assert(html.includes('id="' + id + '"'))
@@ -209,13 +224,9 @@ for (const component of data.components) {
   assert(Number.isInteger(component.level) && levels[component.level - 1])
   assert.equal(component.level, reviewed.get(component.id), component.id + ' determinism')
   glyph(component.icon)
-  const [summary, ...steps] = examples[component.id]
-  assert(summary)
-  assert.equal(steps.length, component.id === 'group-runner' ? 6 : 3, component.id + ' illustration')
-  for (const [name,label] of steps) {
-    glyph(name)
-    assert(label)
-  }
+  const { input, work, signal, recipient, outputs } = component.diagram
+  for (const [name] of [input, work, signal, recipient, ...outputs].filter(Boolean)) glyph(name)
+  assert.doesNotMatch(JSON.stringify(component), /\b(?:V1-\d+-[A-Z]|BO-\d+)\b|#9\d{3}\b|\/issues\/\d+/)
   assert(tryPrompt(component).includes(component.name), component.name)
 }
 

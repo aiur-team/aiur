@@ -1,0 +1,291 @@
+[
+  {
+    "id": "BO-27",
+    "features": [
+      ["Match the exact build","Check the revision, lockfiles, setup recipe and tools before reusing files."],
+      ["Reuse verified setup files","Workers on the same machine can reuse a finished, verified copy."],
+      ["Keep edits private","A change in one checkout leaves the original files and other copies intact."]
+    ],
+    "diagram": {
+      "input": ["folder-open","Checkout"],
+      "center": "Prewarm",
+      "work": ["cog-6-tooth","Setup recipe"],
+      "outputs": [["archive-box","Saved setup"],["document-duplicate","Private copy"]]
+    },
+    "judgment": [],
+    "rules": ["Match all build inputs","Hide unfinished files","Verify each private copy"],
+    "config": {"section": "workspace_prewarming", "entries": [
+      ["refresh_policy","on_input_change","Prepare a fresh copy when any build input changes."],
+      ["build_recipe","install_dependencies","Use the project’s approved dependency setup."]
+    ]},
+    "example": ["Start two test workers on the same commit and change a dependency in one checkout.","The second worker keeps its original dependency even though both workers started from one setup."],
+    "recovery": ["The compiler changed since the last build","Skip the saved files and run normal setup with the new compiler."]
+  },
+  {
+    "id": "BO-28",
+    "features": [
+      ["Find the tightest limit","Check the machine and container for CPU, memory, disk and process limits."],
+      ["Share slots across projects","When two projects ask for the last slot, only one can reserve it."],
+      ["Delay just the heavy step","A build can wait for memory while a lighter review goes ahead."]
+    ],
+    "diagram": {
+      "input": ["wrench","Build step"],
+      "center": "Capacity",
+      "work": ["cpu-chip","Machine limits"],
+      "outputs": [["check-badge","Reservation"],["pause-circle","Wait reason"],["calendar-days","Retry time"]]
+    },
+    "judgment": [],
+    "rules": ["Require fresh resource readings","Count each reservation once","Release only after all helpers exit"],
+    "config": {"section": "host_capacity", "entries": [
+      ["worker_slots",6,"Allow up to six worker sessions across projects on this machine."],
+      ["memory_headroom_gib",1,"Keep 1 GiB of memory free for other applications."]
+    ]},
+    "example": ["Request a second 4 GiB test with 7 GiB free, 1 GiB set aside and 4 GiB promised to the first test.","With 2 GiB left, the test waits while a 256 MiB scan can fit."],
+    "recovery": ["A worker exits while a helper keeps running","Keep the reservation until the last helper exits. Check fresh readings before admitting another worker."]
+  },
+  {
+    "id": "BO-29",
+    "features": [
+      ["Preview a move or pause","See which projects move back in line before you approve the change."],
+      ["Set machine and quota shares","Give a project more machine time while keeping its weekly provider share."],
+      ["Track changes across machines","See which machines applied the new order and which still need to check in."]
+    ],
+    "diagram": {
+      "input": ["rectangle-stack","Projects"],
+      "center": "Build queue",
+      "work": ["pause-circle","Project holds"],
+      "outputs": [["clipboard-document-list","Queue order"],["chart-pie","Time shares"],["wallet","Weekly shares"]]
+    },
+    "judgment": ["Suggest which project to move first","Explain who would wait longer"],
+    "rules": ["Check shares per provider pool","Reject edits to an outdated queue","Apply each authorized edit once"],
+    "config": {"section": "queue", "entries": [
+      ["weights.game",7,"Give the game seven parts of shared machine time."],
+      ["weights.site",3,"Give the website three parts when both projects have ready tasks."],
+      ["weekly_bps.team.game",4000,"Allocate 40% of the team’s weekly provider allowance to the game."],
+      ["weekly_bps.team.site",6000,"Allocate the other 60% to the website."]
+    ]},
+    "example": ["Move a playtest ahead of a website update and preview the new queue.","The playtest moves ahead without changing either project’s share of machine time or weekly usage."],
+    "recovery": ["Someone edited the queue while you were offline","Compare your pending change with the latest order and shares. Preview the revised change before applying it."]
+  },
+  {
+    "id": "BO-30",
+    "features": [
+      ["Check what each task needs","A machine may have room for a review while its build slots are full."],
+      ["Balance competing projects","For equally urgent jobs, weigh time already used against each project’s share."],
+      ["Preview the next placement","See which job fits which machine before reserving a slot or starting a run."]
+    ],
+    "diagram": {
+      "input": ["ticket","Ready tasks"],
+      "center": "Scheduler",
+      "work": ["server-stack","Machine limits"],
+      "outputs": [["clipboard-document-check","Next task"],["server","Target machine"],["pause-circle","Wait reasons"]]
+    },
+    "judgment": [],
+    "rules": ["Exclude jobs that cannot run","Compare usage against assigned shares","Break ties in a fixed order"],
+    "config": {"section": "scheduler", "entries": [
+      ["placement.studio.priority",1,"Favor the studio machine when eligible. Lower numbers come first."],
+      ["tie_breaks",["free_slots_desc","gateway_id","instance_id"],"For equal priorities, compare free slots, then gateway and instance IDs."]
+    ]},
+    "example": ["Plan a scene render and a unit test while the only graphics machine is offline.","The plan pairs the test with a local machine and explains why the render must wait."],
+    "recovery": ["The chosen machine loses its last slot","Discard the preview and compare the ready tasks again using current capacity."]
+  },
+  {
+    "id": "BO-31",
+    "features": [
+      ["Capture events as agents run","If storage falls behind, record the gap and let the worker continue."],
+      ["Resume interrupted imports","Pick up after the last saved page, even if the log ends midway through a line."],
+      ["Trace corrections to their source","A repeated event counts once. Corrections keep the original record available."]
+    ],
+    "diagram": {
+      "input": ["signal","Run events"],
+      "center": "Telemetry",
+      "work": ["document-text","Saved logs"],
+      "outputs": [["rectangle-stack","Event history"],["exclamation-triangle","Missing events"],["arrow-path","Resume point"]]
+    },
+    "judgment": [],
+    "rules": ["Match each event to its source","Save the log position with each page","Mark missing events explicitly"],
+    "config": {"section": "telemetry", "entries": [
+      ["sources",["runner","host"],"Collect run events and resource readings from the machine."],
+      ["sampling_seconds",30,"Sample resource use every 30 seconds."]
+    ]},
+    "example": ["After the live feed skips event two, import a saved log containing events two and three.","The gap closes and event three appears once, even if you import the same log again."],
+    "recovery": ["The recording stops before the worker exits","Mark the history as incomplete and import the missing events. Check the worker’s exit in its own run record."]
+  },
+  {
+    "id": "BO-32",
+    "features": [
+      ["Revisit a past step","Rebuild one attempt as it looked before a later update or correction."],
+      ["Explain a wait","Show the last known step, the reason it waited and the age of the evidence."],
+      ["Check the exact output","Show exit status separately from checks on the files this attempt produced."]
+    ],
+    "diagram": {
+      "input": ["rectangle-stack","Run history"],
+      "center": "Snapshot",
+      "work": ["calendar-days","Event cutoff"],
+      "outputs": [["pause-circle","Wait reason"],["command-line","Exit status"],["document-check","Check outcome"]]
+    },
+    "judgment": [],
+    "rules": ["Replay only the selected attempt","Flag stale or partial history","Match checks to the exact output"],
+    "config": null,
+    "example": ["Check a build that exited successfully when the only passing test covered an earlier version.","The snapshot shows a successful exit and leaves verification unknown for this build."],
+    "recovery": ["A saved snapshot is newer than the point you chose","Replay the original events up to that point. If records are missing, show the last supported step and the gap."]
+  },
+  {
+    "id": "BO-33",
+    "features": [
+      ["Track time to delivery","Report the closing merge, verified delivery and age of unfinished tickets."],
+      ["Locate stalled work","Combine overlapping waits so the same hour counts once per ticket."],
+      ["Spot unused capacity","Count free slots only when records show eligible jobs waiting to start."]
+    ],
+    "diagram": {
+      "input": ["ticket","Tickets"],
+      "center": "Analytics",
+      "work": ["rectangle-stack","Run history"],
+      "outputs": [["presentation-chart-line","Delivery times"],["pause-circle","Stalled tickets"],["server","Idle slots"]]
+    },
+    "judgment": ["Pick a delay to investigate","Suggest a cause worth testing"],
+    "rules": ["Keep the same tickets and time window","Count overlapping waits once","Report gaps and unfinished tickets"],
+    "config": {"section": "delivery", "entries": [
+      ["metrics",["delivery-speed/creation_to_final_merge","delivery-speed/hung_tickets"],"Track time to merge and open tickets quiet for at least 48 hours."],
+      ["time_range_days",7,"Use the same seven-day window for each project."]
+    ]},
+    "example": ["Review two tickets from last week, one with two merged changes and one still open.","The report counts only the merge that closed the first ticket and shows the age of the open one."],
+    "recovery": ["Machine readings disappear for part of a shift","Mark that interval as unknown. Compare idle time only where both queue and machine records are available."]
+  },
+  {
+    "id": "BO-34",
+    "features": [
+      ["Identify the failing step","Trace a red summary to the job and logs for the exact commit and attempt."],
+      ["Separate unrelated failures","A lost test runner and a lint error can both contribute to the same red check."],
+      ["Suggest one confirming check","Link the evidence and explain what would distinguish the likely causes."]
+    ],
+    "diagram": {
+      "input": ["x-mark","Failed check"],
+      "center": "Diagnosis",
+      "work": ["document-magnifying-glass","Job logs"],
+      "outputs": [["link","Job links"],["question-mark-circle","Likely causes"],["beaker","Next check"]]
+    },
+    "judgment": ["Trace symptoms to the first failure","Weigh competing explanations","Suggest a check to tell them apart"],
+    "rules": ["Check the commit and run attempt","Keep diagnosis read-only"],
+    "config": {"section": "ci_diagnosis", "entries": [
+      ["log_sources",["job_annotations","job_logs"],"Start with job annotations and read only the relevant log excerpts."],
+      ["lookback_runs",3,"Compare up to three previous runs of the same check."]
+    ]},
+    "example": ["Investigate a failed test job that lost its runner before any tests started.","The report cites the interrupted setup step and suggests checking runner availability before editing tests."],
+    "recovery": ["A newer attempt passes during the review","Confirm the latest commit and attempt. Keep the earlier failure as history and withdraw the old recommendation."]
+  },
+  {
+    "id": "BO-35",
+    "features": [
+      ["Group related failures","Match project, resource and cause so each outage gets one opening alert."],
+      ["Count affected runs","Repeated reports from the same run leave the total unchanged."],
+      ["Confirm recovery","See when service returned and whether anyone verified the fix."]
+    ],
+    "diagram": {
+      "input": ["signal-pulse","Failures"],
+      "center": "Incident",
+      "work": ["arrow-path","Repeat reports"],
+      "signal": ["bell","Alert"],
+      "recipient": ["inbox-stack","Attention Inbox"],
+      "outputs": [["rectangle-stack","Run count"],["heart","Recovery"],["shield-check","Fix status"]]
+    },
+    "judgment": ["Suggest links between new symptoms"],
+    "rules": ["Count each affected run once","Match recovery to the right outage","Suppress duplicate notices"],
+    "config": {"section": "incident_alerts", "entries": [
+      ["thresholds.failures",1,"Open an incident on the first confirmed failure."],
+      ["grouping",["project","resource","code"],"Group reports by project, affected resource and failure code."]
+    ]},
+    "example": ["Review 200 failed calls from four runs during one provider outage.","One incident shows four affected runs and clears when a matching recovery report arrives."],
+    "recovery": ["A late recovery report arrives during a new outage","Match the report to its original incident. Keep the current outage open until fresh evidence confirms recovery."]
+  },
+  {
+    "id": "BO-36",
+    "features": [
+      ["Gather open cases","See outstanding decisions and incidents even when the Executor is offline."],
+      ["Claim a case","One responder takes the case. Only an authorized Command answers a Request."],
+      ["Preview unread items","See one entry for a forwarded message without marking the original as read."]
+    ],
+    "diagram": {
+      "input": ["question-mark-circle","Open cases"],
+      "center": "Inbox",
+      "work": ["lock-closed","Access check"],
+      "signal": ["envelope","Assignment"],
+      "recipient": ["user-circle","Responder"],
+      "outputs": [["clipboard-document-list","Case list"],["chat-bubble-left-right","Unread items"]]
+    },
+    "judgment": ["Decide which case needs attention","Recommend a responder"],
+    "rules": ["Check access before showing a case","Assign only one current responder","Preserve unread status during preview"],
+    "config": {"section": "attention_inbox", "entries": [
+      ["default_filter","cases","Start with unresolved Requests and incidents."],
+      ["sort_order","oldest_first","Show the oldest open cases first."]
+    ]},
+    "example": ["Try to take the same design Request as another reviewer while the creator is offline.","Only one reviewer gets the case and the Request stays open for an authorized answer."],
+    "recovery": ["One channel requires marking messages as read","Leave that channel out of the preview and show the gap. Open it at the source when you are ready to read it."]
+  },
+  {
+    "id": "BO-37",
+    "features": [
+      ["Keep project histories separate","Two repositories can use the same ticket number and keep distinct runs."],
+      ["Pause and resume new launches","Hold new launches for one project while other projects continue."],
+      ["Reload settings safely","Validate the new settings first and show which revision actually took effect."]
+    ],
+    "diagram": {
+      "input": ["folder-open","Repository"],
+      "center": "Runtime",
+      "work": ["server","Local machine"],
+      "outputs": [["pause-circle","Pause status"],["cog-6-tooth","Active settings"],["agent","Workers"]]
+    },
+    "judgment": [],
+    "rules": ["Identify one project and instance","Reject outdated control requests","Recheck pauses before launch"],
+    "config": {"section": "project_runtime", "entries": [
+      ["repositories",["studio/game","studio/site"],"Serve the game and website repositories on this machine."],
+      ["isolation","per_instance","Keep settings and run history separate for each project instance."]
+    ]},
+    "example": ["Pause new game builds and reload the game settings while the website tests are running.","The game stays paused after reload and the website tests continue with their original settings."],
+    "recovery": ["Two instances match a project pause","Choose the exact machine, project and instance. Check its current status before submitting the pause."]
+  },
+  {
+    "id": "BO-38",
+    "features": [
+      ["Identify a remote machine","Check the machine and instance even if another host takes the same address."],
+      ["Check access and capacity","See which actions are allowed and whether a job fits the reported limits."],
+      ["Recover a lost reply","Look up the original action on the same machine to avoid doing it twice."]
+    ],
+    "diagram": {
+      "input": ["computer-desktop","Your device"],
+      "center": "Gateway",
+      "work": ["shield-check","Access check"],
+      "outputs": [["server-stack","Machine status"],["clipboard-document-list","Allowed actions"],["document-check","Action receipt"]]
+    },
+    "judgment": [],
+    "rules": ["Verify the target on every call","Check current project permissions","Recover replies from the same machine"],
+    "config": {"section": "gateway", "entries": [
+      ["projects",["studio/game"],"Limit this gateway to the game project."],
+      ["permissions",["project.inspect"],"Restrict existing access to reading project status."]
+    ]},
+    "example": ["From a laptop, check whether a studio workstation can compile the game.","The workstation reports one free agent slot and too little memory to compile the game."],
+    "recovery": ["A reply goes missing after an authorized remote pause","Check the receipt at the original machine. If it cannot confirm the action, leave the outcome unknown."]
+  },
+  {
+    "id": "BO-39",
+    "features": [
+      ["Group runs by project","See each attempt once and keep parallel agents on the same ticket distinct."],
+      ["Spot missing updates","See how old each report is and which machines have stopped checking in."],
+      ["Flag competing claims","Show both reports when they name different owners for the latest claim."]
+    ],
+    "diagram": {
+      "input": ["server-stack","Host reports"],
+      "center": "Fleet view",
+      "work": ["ticket","Ticket claims"],
+      "outputs": [["agent","Agent status"],["queue-list","Queues"],["exclamation-triangle","Claim conflicts"]]
+    },
+    "judgment": [],
+    "rules": ["Keep projects and attempts distinct","Show the age of each claim","Leave ownership changes to Work Claims"],
+    "config": {"section": "fleet_view", "entries": [
+      ["projects",["studio/game"],"Show only the game project among those you can access."],
+      ["hosts",["laptop","studio"],"Compare reports from these two machines."]
+    ]},
+    "example": ["Check the game project from the studio while a laptop working on it is offline.","The view shows the workstation’s progress and how long ago the laptop last checked in."],
+    "recovery": ["Two machines report different owners for one ticket","Check the current owner in Work Claims before starting or transferring work. A missing report cannot release a claim."]
+  }
+]

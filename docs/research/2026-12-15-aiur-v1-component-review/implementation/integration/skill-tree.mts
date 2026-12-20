@@ -11,11 +11,12 @@ export const anchor = (s: string) => s.toLowerCase().replace(/[/?]/g, '').replac
 
 export function skillTree(directory: string) {
   const read = (name: string) => JSON.parse(readFileSync(join(directory, name), 'utf8'))
-  const plan = read('plan.json')
+  const plan: {tickets: {id: string, component: string, skill: string}[]} = read('plan.json')
   const catalog = read('library/src/catalog.json')
-  const {skillLibrary: library, recipes} = read('library/src/policies.json')
-  const rules: Record<string, {owner: string, text: string}> = library.shared
-  const actions = library.study.actions
+  const policies = read('library/src/policies.json')
+  const recipes: {skill?: string, searchAliases?: string[]}[] = policies.recipes
+  const rules: Record<string, {owner: string, text: string}> = policies.skillLibrary.shared
+  const actions: {owner: string, action: string, rule: string, title: string}[] = policies.skillLibrary.study.actions
   const links: Branch[] = read('implementation/integration/skill-links.json')
   const branches = new Map(links.map(b => [b.id, b]))
   const items = new Map([...catalog.items, ...catalog.groups].map(item => [item.id, item]))
@@ -40,8 +41,10 @@ export function skillTree(directory: string) {
     leaves.push({...branches.get(action.action), id: action.action, owner, name: entry + ' ' + action.action,
       rule: action.rule, task: action.title, guide: study + '#' + anchor(action.title)})
   }
-  const checkpoint = recipes.find(r => r.skill === '/aiur-meta-improve')
-  assert.equal(recipes.filter(r => r.skill).length, 1)
+  const checkpoints = recipes.filter(r => r.skill)
+  assert.equal(checkpoints.length, 1)
+  const [checkpoint] = checkpoints
+  assert.equal(checkpoint.skill, '/aiur-meta-improve')
   leaves.push(
     {...branches.get('deep')!, owner:'BO-14', name:'/aiur-pr-review deep', rule:'revision',
       guide:study + '#deep-review-as-an-optional-action'},

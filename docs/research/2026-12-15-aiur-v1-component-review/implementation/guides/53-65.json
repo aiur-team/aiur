@@ -1,0 +1,288 @@
+[
+  {
+    "id": "BO-53",
+    "features": [
+      ["Offer read-only tools","Choose which cost and quota checks an agent can discover."],
+      ["Connect local or remote agents","Use a local connection or authenticated HTTP from a cloud agent."],
+      ["Show when usage was measured","Include the observation time and mark missing balances as unknown."]
+    ],
+    "diagram": {
+      "input": ["agent","Agent"],
+      "center": "MCP Server",
+      "work": ["shield-check","Access check"],
+      "outputs": [["banknotes","Ticket costs"],["chart-pie","Quota left"],["calendar-days","Last measured"]]
+    },
+    "judgment": [],
+    "rules": ["Check access on every call","Use the connected project and account","Keep job controls private"],
+    "config": {"section": "mcp_server", "entries": [
+      ["exposed_tools",["aiur_ticket_usage","aiur_quota_windows"],"List the two approved read-only tools."],
+      ["call_scope","current_project","Limit calls to the project authorized by the host."]
+    ]},
+    "example": ["Ask your cloud agent how much a ticket cost and how much quota remains.","It can report costs and the latest known balance without permission to start a job."],
+    "recovery": ["A previously listed tool now denies access","Check the current project permissions and refresh the tool list before asking for another read."]
+  },
+  {
+    "id": "BO-54",
+    "features": [
+      ["Select individual components","Begin with a single skill or select components for a specific task."],
+      ["Preview project changes","See which files will change, what will install and which settings apply."],
+      ["Resume an interrupted setup","A fresh preview skips any installation steps that already succeeded."]
+    ],
+    "diagram": {
+      "input": ["squares-2x2","Components"],
+      "center": "Setup",
+      "work": ["folder-open","Project files"],
+      "signal": ["document-magnifying-glass","Change preview"],
+      "recipient": ["user-circle","Reviewer"],
+      "outputs": [["document-check","Approved edits"],["clipboard-document-list","Checks to run"]]
+    },
+    "judgment": ["Decide which tools the project needs","Approve the proposed changes"],
+    "rules": ["Check the target project","Stop if reviewed files change","Skip completed steps"],
+    "config": {"section": "project_setup", "entries": [
+      ["components",["workspace-prewarming"],"Preview only the steps needed to prepare workspaces ahead of time."]
+    ]},
+    "example": ["Ask to prepare workspaces ahead of time for a new project.","The preview shows the required files and leaves your existing ticket tracker alone."],
+    "recovery": ["A teammate edited a file after your preview","Refresh the preview and approve the remaining changes only after checking the teammate’s edits."]
+  },
+  {
+    "id": "BO-55",
+    "features": [
+      ["Narrow the question","Set a time limit and name the decision the answer could change."],
+      ["Test competing explanations","Compare sources and look for a test that could change the recommendation."],
+      ["Link later corrections","Someone following an old link can find the correction and its sources."]
+    ],
+    "diagram": {
+      "input": ["question-mark-circle","Question"],
+      "center": "Research",
+      "work": ["magnifying-glass","Source review"],
+      "outputs": [["document-text","Finding"],["link","Citations"],["clipboard-document-list","Open questions"]]
+    },
+    "judgment": ["Choose which sources to trust","Weigh alternative explanations","Identify what could change the answer"],
+    "rules": ["Look up the exact source revision","Check links to corrections"],
+    "config": {"section": "research_spike", "entries": [
+      ["sources",["src","tests"],"Start with the project code and its tests."],
+      ["output_path","docs/research/project-copy.md","Keep the finding and later corrections in one note."]
+    ]},
+    "example": ["Ask whether the editor copies the latest project or the version you selected.","The note traces the copy action to its source and names any test still needed."],
+    "recovery": ["A screenshot is the only evidence of a copy feature","Mark the behavior unverified and request a copy test on an approved sample project."]
+  },
+  {
+    "id": "BO-56",
+    "features": [
+      ["Search component guides","People and agents can find the same operations through a shared catalog."],
+      ["Check release support","Each runnable example needs proof for that exact operation and version."],
+      ["Follow older links","Bookmarks for renamed commands lead to the relevant section of the guide."]
+    ],
+    "diagram": {
+      "input": ["archive-box","Release proof"],
+      "center": "Docs site",
+      "work": ["document-check","Example checks"],
+      "outputs": [["book-open","Guides"],["magnifying-glass","Search index"],["arrow-path","Redirects"]]
+    },
+    "judgment": ["Explain when a component is useful","Select examples for real tasks"],
+    "rules": ["Match examples to exact releases","Flag unsupported claims","Reject conflicting redirects"],
+    "config": {"section": "documentation_site", "entries": [
+      ["sections",["components","guides"],"Include component pages and usage guides in the catalog."],
+      ["versions",["v1"],"Include V1 pages with proposed features labeled separately."]
+    ]},
+    "example": ["Follow an old bookmark to the usage guide for your version.","The link takes you to the cost lookup example, with any proposed tools clearly labeled."],
+    "recovery": ["An example has no matching release record","Keep it labeled as proposed until the operation is verified against that exact package version."]
+  },
+  {
+    "id": "BO-57",
+    "features": [
+      ["Check the live version","Match the running build and the traffic it serves to the approved rollout."],
+      ["Test a real task","Confirm the new build can handle a real request on the chosen machine."],
+      ["Verify a rollback","After a restore, check the prior version and repeat the same task."]
+    ],
+    "diagram": {
+      "input": ["rocket-launch","Trial rollout"],
+      "center": "Release check",
+      "work": ["server","Live machine"],
+      "outputs": [["cube","Running build"],["heart","Health check"],["shield-check","Rollout status"]]
+    },
+    "judgment": ["Decide who can try the build","Choose a meaningful service check"],
+    "rules": ["Check which machines serve traffic","Hold rollout on missing evidence","Verify restored service separately"],
+    "config": {"section": "release_manager", "entries": [
+      ["channel","nightly","Check a build from the nightly release channel."],
+      ["rollback","approval_required","Check for approval before a restore through the deployment tool."]
+    ]},
+    "example": ["Try a nightly build on one machine and open a saved project there.","If the project fails to load, the wider rollout stays on hold even if the service started."],
+    "recovery": ["The deployment reply never arrived","Find the original rollout in the deployment history and verify the running build before taking any further action."]
+  },
+  {
+    "id": "BO-58",
+    "features": [
+      ["Find work on hold","Filter tickets by feature, lane or a condition such as Paused or Blocked."],
+      ["Switch views in place","Keep the same ticket selected and restore your place when you return."],
+      ["Trace dependencies","Open an optional graph to follow blockers across features."]
+    ],
+    "diagram": {
+      "input": ["ticket","Tickets"],
+      "center": "Build views",
+      "work": ["adjustments-horizontal","Filters"],
+      "outputs": [["rectangle-stack","Board or list"],["calendar-days","Timeline"],["share","Graph"]]
+    },
+    "judgment": [],
+    "rules": ["Match each ticket to its repository","Flag blockers outside the current view","Drop updates after access expires"],
+    "config": {"section": "build_activity_board", "entries": [
+      ["view","board","Open the board when the panel loads."],
+      ["filters.blocked",true,"Start with tickets that have an unresolved blocker."]
+    ]},
+    "example": ["Select an animation ticket on the timeline and switch to a board filtered to your feature.","The ticket stays selected, with a warning that it depends on work outside your feature."],
+    "recovery": ["A blocker is outside the current view","Broaden the filter to see permitted details or open the ticket to check why it is waiting."]
+  },
+  {
+    "id": "BO-59",
+    "features": [
+      ["Inspect every hold","A ticket can be both paused and blocked while its status stays Active."],
+      ["Check current ownership","See who claimed the ticket and when the claim was last checked."],
+      ["Read earlier reviews","Compare past attempts with the latest checks without losing your place."]
+    ],
+    "diagram": {
+      "input": ["ticket","Ticket"],
+      "center": "Details",
+      "work": ["arrow-path","Review history"],
+      "outputs": [["user-circle","Owner"],["pause-circle","Holds"],["clipboard-document-check","Checks"]]
+    },
+    "judgment": [],
+    "rules": ["Match replies to the selected ticket","Hide actions when access expires","Return focus to the original ticket"],
+    "config": {"section": "ticket_details", "entries": [
+      ["sections",["blockers","owner","checks","history"],"Show reasons for waiting before earlier activity."],
+      ["layout","compact","Fit the panel beside a board or timeline."]
+    ]},
+    "example": ["Open a ticket that was reopened after a failed test.","The panel keeps the previous owner in history and shows whether anyone has claimed the reopened ticket."],
+    "recovery": ["A review image is missing","Read the available review text and use the original ticket link to inspect the attachment if permitted."]
+  },
+  {
+    "id": "BO-60",
+    "features": [
+      ["Keep a draft per thread","Confirmation of an earlier message leaves newer edits intact."],
+      ["Dictate and attach files","Correct the transcript or remove a screenshot before sending."],
+      ["Separate chat from approvals","Sending “approved” leaves the Request open until you confirm a Command."]
+    ],
+    "diagram": {
+      "input": ["microphone","Text or voice"],
+      "center": "Chat draft",
+      "work": ["attached-image","Files"],
+      "signal": ["paper-airplane","Send message"],
+      "recipient": ["window","Your app"],
+      "outputs": [["check-badge","Send receipt"],["document-text","Unsent draft"]]
+    },
+    "judgment": [],
+    "rules": ["Clear only the acknowledged draft","Ignore canceled voice input","Drop files removed during upload"],
+    "config": {"section": "conversation_widget", "entries": [
+      ["attachments.types",["image/png","image/jpeg"],"Accept PNG and JPEG screenshots where uploads are available."],
+      ["layout","inline","Place the composer in the current conversation."]
+    ]},
+    "example": ["Dictate a bug report in a game editor, fix the level name and attach a screenshot.","The message contains the corrected text and the image you kept."],
+    "recovery": ["The connection dropped after you pressed Send","Keep the draft and check whether the app received that message before trying again."]
+  },
+  {
+    "id": "BO-61",
+    "features": [
+      ["Measure the difference","Compare independent groups using the metric chosen before the test."],
+      ["Count unfinished runs","Keep the time each build spent running up to the cutoff."],
+      ["Check the uncertainty","See whether the estimated range spans both a speedup and a slowdown."]
+    ],
+    "diagram": {
+      "input": ["beaker","Two samples"],
+      "center": "Comparison",
+      "work": ["clipboard-document-check","Sample checks"],
+      "outputs": [["queue-list","Run counts"],["chart-bar","Difference"],["scale","Range"]]
+    },
+    "judgment": [],
+    "rules": ["Check every assigned run is present","Reject unsupported study designs","Recalculate saved estimates"],
+    "config": null,
+    "example": ["Compare build times for two teams when some builds are still running at the cutoff.","The report includes those unfinished builds and shows the likely range of differences."],
+    "recovery": ["A timed-out run is missing from the report","Restore its recorded elapsed time and unfinished status before repeating the comparison."]
+  },
+  {
+    "id": "BO-62",
+    "features": [
+      ["Investigate recurring slowdowns","Compare similar workloads and check for other causes such as cold caches."],
+      ["Preview one change","See the current value and expected benefit before approving a trial."],
+      ["Plan when to stop","Set a limit on cost or delay and identify the old value to restore."]
+    ],
+    "diagram": {
+      "input": ["chart-bar","Past runs"],
+      "center": "Optimizer",
+      "work": ["adjustments-horizontal","Current settings"],
+      "outputs": [["document-text","Proposal"],["beaker","Trial plan"],["arrow-path","Rollback plan"]]
+    },
+    "judgment": ["Weigh likely causes of lost time","Decide whether a trial is worthwhile","Choose when to end the trial"],
+    "rules": ["Check the approved range","Reject outdated settings"],
+    "config": {"section": "configuration_optimizer", "entries": [
+      ["tunable_keys",["host_capacity.worker_slots"],"Limit the proposal to the number of workers on one machine."],
+      ["trial_window_runs",1,"Preview a temporary change for one run, subject to approval."]
+    ]},
+    "example": ["Find out why a six-worker machine slows down during builds.","Compare similar runs and propose testing five workers with a return to six."],
+    "recovery": ["Someone changed the setting after the proposal","Keep the newer value and compare fresh runs before asking for approval again."]
+  },
+  {
+    "id": "BO-63",
+    "features": [
+      ["Try a direct export","Use an authorized helper only when the agent lacks the required tool."],
+      ["Verify the source file","Check the account, revision and contents against the approved source."],
+      ["Protect newer edits","Only update files on services that can reject an outdated version."]
+    ],
+    "diagram": {
+      "input": ["document-text","File request"],
+      "center": "File handoff",
+      "work": ["lock-closed","Access check"],
+      "outputs": [["archive-box","Verified file"],["arrow-top-right-on-square","Source link"],["document-check","Version"]]
+    },
+    "judgment": ["Choose a direct export or a helper","Identify the missing capability"],
+    "rules": ["Stop on an access refusal","Match the account and revision","Verify the file contents"],
+    "config": {"section": "artifact_bridge", "entries": [
+      ["target","designs/title-screen","Restrict the handoff to the title screen design."],
+      ["allowed_actions",["read"],"Allow only a read under the existing permission."]
+    ]},
+    "example": ["Ask your agent for revision seven of a title screen mockup.","A helper can return the exact file and source link if the agent lacks an export tool."],
+    "recovery": ["An update has no confirmation","Check the original operation in the service history and leave the file untouched if the outcome is unclear."]
+  },
+  {
+    "id": "BO-64",
+    "features": [
+      ["Target the right machine","Check the host, permission and exact build before starting a job."],
+      ["Avoid duplicate jobs","Repeated requests with the same key and inputs share the original job."],
+      ["Verify returned files","Confirm that each file belongs to the requested build and matches its receipt."]
+    ],
+    "diagram": {
+      "input": ["clipboard-document-list","Named job"],
+      "center": "Host action",
+      "work": ["computer-desktop","Remote machine"],
+      "outputs": [["ticket","Job ID"],["document-check","Exit status"],["archive-box","Verified files"]]
+    },
+    "judgment": [],
+    "rules": ["Enforce time and resource limits","Reject changed inputs on retry","Check access again on recovery"],
+    "config": {"section": "host_actions", "entries": [
+      ["allowed_actions",["preview.capture"],"Require a host already authorized for preview.capture. Read-only access is insufficient."],
+      ["timeout_seconds",60,"Give the capture up to one minute to finish."]
+    ]},
+    "example": ["Ask your test machine to capture a 640 × 480 preview of a particular build.","Reconnect after a dropped reply to retrieve the original screenshot and job ID."],
+    "recovery": ["The machine restarted during capture","Look up the original job on that machine and leave the outcome unknown if the record is missing."]
+  },
+  {
+    "id": "BO-65",
+    "features": [
+      ["Start in the right folder","Match the project path, user and shell profile on this machine."],
+      ["Avoid duplicate sessions","Two requests to open the same project at once can share one terminal."],
+      ["Reconnect after a break","Detach and return to your running commands in the original pane."]
+    ],
+    "diagram": {
+      "input": ["folder-open","Project"],
+      "center": "Launcher",
+      "work": ["magnifying-glass","Session check"],
+      "outputs": [["command-line","Project shell"],["link","Rejoin steps"]]
+    },
+    "judgment": ["Choose a project and shell profile","Decide when to attach"],
+    "rules": ["Match the original workspace","Check the live session and pane","Reject a same-name replacement"],
+    "config": {"section": "session_launcher", "entries": [
+      ["presentation","background","Open the shell in the background so you can attach later."],
+      ["workspace",".","Use the current project directory as the workspace."]
+    ]},
+    "example": ["Start a local test in a project terminal and detach while it runs.","Rejoin the same session on that machine to read the output where you left it."],
+    "recovery": ["The original terminal pane has disappeared","Check the local session list and choose a new shell explicitly before restarting any commands."]
+  }
+]
