@@ -121,6 +121,12 @@ assert.deepEqual(selectedRules('BO-08','delta','decisions'), ['intent'])
 // Work discovery and wake diagnosis are conditional. Neither route imports the other.
 selectedRules('BO-01','BO-08','BO-03')
 selectedRules('BO-40','BO-08','delta')
+assert.deepEqual(selectedRules('proof','scenarios','formal'),['counterexample'])
+assert.deepEqual(selectedRules('proof','formal'),['counterexample'])
+assert.equal(routes.get('/aiur-component-test formal')?.owner,'BO-77')
+selectedRules('BO-77','formal')
+selectedRules('BO-10','formal')
+assert.throws(()=>selectedRules('BO-52','formal'), /Unrelated guide/)
 selectedRules('BO-19','BO-18','BO-17','BO-16')
 selectedRules('BO-19','BO-09','BO-07')
 assert.throws(()=>selectedRules('BO-01','BO-18'), /Unrelated guide/)
@@ -167,5 +173,5 @@ assert(body.split('\n').length<=500)
 if (process.argv.includes('--write')) writeFileSync(local('SKILLS.md'),body)
 else assert.equal(text('SKILLS.md')===body,true,'Run node skills.mts --write')
 console.log(members.size,'capabilities,',owners.size,'components,',leaves.length,'routes,',
-  Object.keys(rules).length,'shared rules,',links.flatMap(l=>l.when??[]).length,'conditional links,',
+  Object.keys(rules).length,'shared rules,',leaves.flatMap(l=>l.when??[]).length,'conditional links,',
   hints.size,'lookup terms checked.')

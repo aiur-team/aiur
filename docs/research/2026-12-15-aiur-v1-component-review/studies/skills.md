@@ -419,9 +419,9 @@ Name an observable outcome that would disprove your recommendation. Leave unobse
 
 **Owner** [BO-77](round-1-learn.md#bo-77) · **Used by** [`/aiur-build-order proof`](#prove-the-risky-part-first) · [`/aiur-component-test first-use`](#walk-through-first-use) · [`/aiur-component-test scenarios`](#challenge-the-acceptance-criteria)
 
-## Installation checks
+**Optional follow-up.** If a consequential rule remains unresolved, use [`/aiur-component-test formal`](../implementation/integration/VERIFICATION.md#one-procedure-for-any-repository). Start with the project's checker, an approved requirement and an input just outside any proposed bound. Preserve a real regression in the consuming project.
 
-For a consequential invariant, discover the project's own checker and frozen requirement first. Ask for a failing input just outside a proposed bound. Reproduce a real failure in the consuming project. Stop if a direct check answers the question. For a remaining gap follow the [project verification procedure](../implementation/integration/VERIFICATION.md#one-procedure-for-any-repository).
+## Installation checks
 
 - Install only Work Claims. Open all required guidance offline. Withhold one required file and verify that work remains blocked with the missing file identified.
 - Add Ticket Handling, then remove each component in turn. The remaining operation must keep its shared reference. Detect duplicate actions, missing owners, broken links and cycles.

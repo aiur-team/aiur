@@ -254,7 +254,7 @@
     "features": [
       ["Test the packaged release","Install the same package in clean projects with different package managers."],
       ["Compare client behavior","Check outputs, errors and unexpected writes for the same task."],
-      ["Expose gaps in coverage","Mark missing live checks as unverified even if a simulation passes."]
+      ["Check a project rule","Match a formal verification report to its rule. Keep missing live tests marked unverified."]
     ],
     "diagram": {
       "input": ["cube","Package"],
@@ -262,13 +262,13 @@
       "work": ["computer-desktop","Clean installs"],
       "outputs": [["check","Passed"],["x-mark","Failed"],["question-mark-circle","Unverified"]]
     },
-    "judgment": ["Choose real consumer scenarios","Pick cases that must be rejected"],
-    "rules": ["Match evidence to the exact package","Compare behavior across clients","Flag missing live checks"],
+    "judgment": ["Pick real consumer scenarios","Choose a rule worth proving"],
+    "rules": ["Match the package and check scope","Compare behavior across clients","Flag missing live checks"],
     "config": {"section": "testing", "entries": [
       ["consumers",["npm","pnpm"],"Install the package in clean npm and pnpm projects."],
-      ["test_suites",["consumer-tests","behavior-comparison"],"Check installation and compare client behavior."]
+      ["test_suites",["consumer-tests","behavior-comparison"],"Select existing checks by name. The project’s trusted CI defines each job and its requirements."]
     ]},
-    "example": ["Try a release candidate in a fresh app and repeat a denied edit through the CLI and SDK.","The report flags a client that writes the file even though both clients report the same error."],
+    "example": ["Check that moving coins preserves the total, then reload the game after a transfer.","A proof covers the transfer rule. The save still needs a live check on that build."],
     "recovery": ["A required machine check is unverified","Run that case on the intended machine with the same package and attach the observed outcome."]
   },
   {

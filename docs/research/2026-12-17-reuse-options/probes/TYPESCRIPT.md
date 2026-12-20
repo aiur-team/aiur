@@ -43,7 +43,7 @@ The last case challenges reachability. The interrupted searches report counts at
 
 ## How to use this finding
 
-The [language plan][languages] and [method choices][methods] have 53 TypeScript owners. Of these, 41 start and ordinarily stop with direct checks. Five have a possible Lean reference for a general mathematical rule. The other seven have finite protocol questions.
+This study considered the seven TypeScript protocol candidates selected at the time. The [current map][methods] now includes additional conditions. The [language plan][languages] still uses TypeScript for all seven examples below. Only the cases in the replay above were run.
 
 | Candidate | One useful adverse order | One effect that must remain reachable |
 | --- | --- | --- |

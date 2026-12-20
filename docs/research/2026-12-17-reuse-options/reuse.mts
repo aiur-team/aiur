@@ -24,6 +24,7 @@ export const roles = {
   Primary: 'Bash command',
   Operation: 'Bash operation',
   Existing: 'Existing Bash entry',
+  Shortcut: 'Optional shell shortcut',
   None: 'No Bash needed'
 }
 type Language = {

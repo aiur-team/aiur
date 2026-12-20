@@ -14,7 +14,7 @@ Use the [owner review](../2026-12-15-aiur-v1-component-review/implementation/REV
 
 [Language choices and timings](../2026-12-15-aiur-v1-component-review/studies/shell/selection.md) · [Per-component source](languages.json) · [Rattle, Rust and the Fleet View replay](RATTLE.md)
 
-Bash is eligible for complete V1 components. The primary choice describes what Aiur would own. **Native** delegates to a host tool. **Existing** retains a proven implementation. **Skill** starts with guidance. A Bash operation is limited to the named action. A Bash command can implement the entire standalone Unix entry. Both preserve the Aiur package. These are proposals pending review.
+Bash is eligible for complete V1 components. The primary choice describes what Aiur would own. **Native** delegates to a host tool. **Existing** retains a proven implementation. **Skill** starts with guidance. A Bash operation is limited to the named action. A Bash command can implement the entire standalone Unix entry. Both preserve the Aiur package. Model Registry also has an optional Bash or Zsh shortcut for local Claude Code profiles. It has no role in authorizing or funding a run. These are proposals pending review.
 
 All 78 choices remain open. Pick one component in the [comparison](REPORT.md) or run `node docs/v1.mts BO-01` from the repository root, substituting its ID. Review the Aiur-owned implementation, the reuse candidate, the work Aiur retains, the evidence that would rule out either path and the two estimates. Both ship through the [same Aiur package](../2026-12-15-aiur-v1-component-review/implementation/requirements.md#component-packages).
 

@@ -43,7 +43,7 @@ An updating statement can recheck its changed target while still seeing an older
 3. Run the inverse order. Accept the earlier legitimate action, transfer, then recover the earlier receipt without reapplying it. Verify duplicate delivery and changed input independently. A transfer must preserve that history.
 4. With separate rows, agree on one lock order and test cancellation and contention. Never hold a database transaction while an agent thinks or waits for a person. For a remote provider, a local transaction cannot condition its external write. Require an equivalent destination guarantee or one publisher that serializes transfer and publication and reconciles uncertain writes.
 
-**Limits.** No production adapter was implemented. This bounded model omits lease time, process death, partitions and duplicate delivery. The SQL test combines transfer and the new publication in one transaction. A target that separates them needs both interleavings tested. See the [lost-reply tests](GRAPHS.md#durable-workflow-recovery) for the separate question of replay.
+**Limits.** No production adapter was implemented. This transfer model omits lease time, process death, partitions and duplicate delivery. The [separate expiry check](LEASE.md) holds the generation fixed and varies time and access to the authority. The SQL test combines transfer and the new publication in one transaction. A target that separates them needs both interleavings tested. See the [lost-reply tests](GRAPHS.md#durable-workflow-recovery) for the separate question of replay.
 
 ## Reproduce offline
 

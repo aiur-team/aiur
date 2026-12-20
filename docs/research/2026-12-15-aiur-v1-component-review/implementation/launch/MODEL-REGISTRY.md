@@ -73,7 +73,7 @@ Keep the original four issue numbers and file boundaries. The registration sketc
 
 | Filed unit | Case for the implementation agent |
 | --- | --- |
-| [#9148 · choose](../components/BO-24.md#v1-24-a) | Replay the same registration, reject an ID rebound to different billing, then compare ordered and Smart with boost off. A pin to A/M holds when only A/N and B/M exist. |
+| [#9148 · choose](../components/BO-24.md#v1-24-a) | Replay the same registration, reject an ID rebound to different billing, then compare ordered and Smart with boost off. A pin to A/M holds when only A/N and B/M exist. Give A/M two billing routes and pin one ID. Hold if only the other is funded. Repeat without the optional shortcut. |
 | [#9149 · health](../components/BO-24.md#v1-24-b) | Alias a limited account and verify a second name grants no extra allowance. Change login identity without changing auth mode and reject the stale selection. |
 | [#9150 · effort](../components/BO-24.md#v1-24-c) | Try Smart and ordered with boost on and off. A stale five-hour forecast blocks uplift even with spare weekly quota. Preserve a different project's reserved share. |
 | [#9151 · dispatch](../components/BO-24.md#v1-24-d) | Race two hosts for the last grant. Revoke the losing route. A late acknowledgement permits neither duplicate execution nor a silent switch to paid credits. |
