@@ -191,7 +191,7 @@ Proposed operation sketch. Keep only the fields needed by the selected case. Tre
 ${s.contract}
 \`\`\`
 
-${impactNotes[id]?'**[Ticket impact proposal](../integration/IMPACT.md#one-stateless-calculation)** · '+impactNotes[id]+'\n\n':''}**Inputs for the complete consumer proof** · The dependency links describe evidence required for this plan. They do not require installing every peer. Earlier units use reviewed fixtures.
+${['BO-01','BO-07','BO-08','BO-09','BO-16','BO-17','BO-19','BO-32','BO-37','BO-39'].includes(id)?'[Evidence fields and second-machine example](../integration/COORDINATION.md#reading-the-operation-sketches) · Supply only the relevant facts. A preview never grants permission to launch.\n\n':''}${impactNotes[id]?'**[Ticket impact proposal](../integration/IMPACT.md#one-stateless-calculation)** · '+impactNotes[id]+'\n\n':''}**Inputs for the complete consumer proof** · The dependency links describe evidence required for this plan. They do not require installing every peer. Earlier units use reviewed fixtures.
 
 ${integrations}
 
