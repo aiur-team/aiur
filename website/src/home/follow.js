@@ -35,12 +35,17 @@ function camera(host,marker){
 // would turn the moving factory into a still image during the transition.
 function layout(open){
  const hero=$('.hero'),idle=$('#motion').checked;
- if(idle){hero.classList.toggle('following',open);return}
+ if(idle){
+  hero.classList.toggle('following',open);
+  if(!open)hero.dispatchEvent(new Event('aiur:title'));
+  return;
+ }
  const targets=[...hero.querySelectorAll('#pitch span,.yardStage')];
  const before=targets.map(e=>e.getBoundingClientRect());
  const h=hero.getBoundingClientRect().height;
  for(const a of hero.getAnimations({subtree:true}))if(a.id==='guide')a.cancel();
  hero.classList.toggle('following',open);
+ if(!open)hero.dispatchEvent(new Event('aiur:title'));
  const after=targets.map(e=>e.getBoundingClientRect());
  const options={id:'guide',duration:520,easing:'cubic-bezier(.22,.75,.2,1)'};
  hero.animate([{height:h+'px'},{height:hero.getBoundingClientRect().height+'px'}],options);
@@ -62,6 +67,15 @@ export function follow({yard,byId,glyph,esc}){
  let story,stops,progress,index,active,time,zoom,origin,initial,finish;
  // Let a reader follow the highlighted names without pausing between buildings.
  // Approach and leave at belt speed. Slow down smoothly only inside a chamber.
+ function readingRate(s){
+  const weights=Object.values(story.steps[stops.indexOf(s)].parts);
+  const total=weights.reduce((a,b)=>a+b,0);
+  let position=(.5+(time-s.mid)/s.hold)*total;
+  const size=weights.find(w=>(position-=w)<0)??weights.at(-1);
+  // Preserve segment widths, with time to read even the smallest label.
+  const share=size/total;
+  return s.hold*share/(1.7+1.6*share);
+ }
  const tour={
   playing:false,finished:false,
   pause(){tour.playing=false;controls()},
@@ -71,8 +85,7 @@ export function follow({yard,byId,glyph,esc}){
     let rate=playback;
     if(s){
      const edge=Math.abs(time-s.mid)-s.hold/2;
-     const seconds=1+Object.keys(story.steps[stops.indexOf(s)].parts).length*1.65;
-     rate=lerp(s.hold/seconds,playback,ease(edge/.32));
+     rate=lerp(readingRate(s),playback,ease(edge/.32));
     }
     time=Math.min(finish,time+delta*rate);
     zoom=Math.min(1,zoom+delta/.82);

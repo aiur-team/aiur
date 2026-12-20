@@ -52,10 +52,11 @@ const line = buildings.flat().map(id=>data.components.find(c=>c.id===id).categor
 assert.deepEqual(line, ['connect','extend','plan','run','ship','usage'])
 assert.equal(stages.length, line.length)
 assert.equal(actions.length, line.length)
-assert.deepEqual(journeys.map(j=>j.steps.map(s=>s.station)), [[0,1,2,3,4,5],[0,2,3,4,5]])
+assert.equal(journeys.length, 2)
 assert.equal(prompts.length, inputIcons.length)
 for (const icon of inputIcons) glyph(icon)
 for (const story of journeys) {
+  assert.deepEqual(story.steps.map(s=>s.station), line.map((_,i)=>i))
   assert(story.name && story.prompt.trim() && story.image.trim())
   for (const { station, text, parts } of story.steps) {
     const title = actions[station]

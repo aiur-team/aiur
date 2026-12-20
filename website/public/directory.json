@@ -1,6 +1,6 @@
 {
  "preview": true,
- "prompt": "Read https://aiur.team/llms.txt and suggest which available Aiur tools fit our workflow. Flag anything that is still a V1 proposal.",
+ "prompt": "Check out https://aiur.team and let me know how we might improve our workflow with software factory components.",
  "recipes": [
   {"id": "design", "name": "Design to code", "goal": "Carry one approved design through three stages without losing the details.", "stages": [["Mock", "Choose an image or an editable artboard. Save the approved version, real assets and the details to preserve."], ["Prototype", "Use an editable design tool. Export the source, match the mock at each size and record intentional changes."], ["Implement", "Reuse the approved source. Compare the app with both earlier versions in the same state. Test the real interactions."]], "trial": "Build an Aiur Workflow Engine demo where I can compare a mock, prototype and working app and send any stage back for changes."},
   {"id": "checks", "name": "Investigate CI", "goal": "Find the first meaningful failure before spending time on a rerun.", "stages": [["Locate", "Match the failing check to the pull request, commit and run attempt."], ["Diagnose", "Read the first relevant error and suggest the smallest way to test its likely cause."], ["Verify", "After an authorized fix, check the new commit. Keep inconclusive results open."]], "trial": "Build an Aiur Workflow Engine demo where I can trace a failed check to its cause, fix the sample input and replay just that step."},

@@ -4,20 +4,50 @@ test.beforeEach(async ({page}) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
 })
 
-test('the idle headline, subtitle and links align after resizing', async ({page}) => {
+async function expectIdleTitle(page:Page) {
+  await expect.poll(() => page.evaluate(() => {
+    const spans = [...document.querySelectorAll<HTMLElement>('.yardTitle span')]
+    if (innerWidth>800) spans.push(document.querySelector('#followTicket')!)
+    const sizes = spans.map(s=>s.getBoundingClientRect().width)
+    return Math.max(...sizes)-Math.min(...sizes)
+  })).toBeLessThan(1)
+}
+
+async function expectExploreLink(page:Page) {
+  const link=page.locator('.hero a.exploreComponents')
+  await expect(link).toBeVisible()
+  await expect(link).toHaveAccessibleName('Explore components')
+  await expect(link).toHaveAttribute('href','#components')
+  const {offset,inset,separate}=await link.evaluate(node=>{
+    const hero=node.closest('.hero')!.getBoundingClientRect()
+    const button=document.querySelector('#followTicket')!.getBoundingClientRect()
+    const box=node.getBoundingClientRect()
+    return {
+      offset:Math.abs(box.x+box.width/2-hero.x-hero.width/2),
+      inset:hero.bottom-box.bottom,
+      separate:box.top>=button.bottom||box.left>=button.right
+    }
+  })
+  expect(offset).toBeLessThan(1)
+  expect(inset).toBeGreaterThanOrEqual(0)
+  expect(inset).toBeLessThan(8)
+  expect(separate).toBe(true)
+}
+
+test('the headline and primary button align with Explore components centered separately', async ({page}) => {
   await page.goto('/')
-  await expect(page.locator('#followTicket')).toBeVisible()
+  const actions=page.locator('.yardActions')
+  const primary=actions.getByRole('button',{name:'Follow a ticket'})
+  await expect(primary).toBeVisible()
+  await expect(primary).toHaveClass(/\bprimary\b/)
+  await expect(actions.getByRole('link')).toHaveCount(0)
   await page.evaluate(() => document.fonts.ready)
   await expect(page.locator('#ticketStory')).toBeHidden()
   await expect(page.locator('.hero #motion')).toHaveCount(0)
   for (const width of [320,390,810,1024,1280,1440,1920]) {
     await page.setViewportSize({width,height:width===1280?720:900})
-    await expect.poll(() => page.evaluate(() => {
-      const spans = [...document.querySelectorAll<HTMLElement>('.yardTitle span')]
-      if (innerWidth>800) spans.push(document.querySelector('.yardActions')!)
-      const sizes = spans.map(s=>s.getBoundingClientRect().width)
-      return Math.max(...sizes)-Math.min(...sizes)
-    })).toBeLessThan(1)
+    await expectIdleTitle(page)
+    await expectExploreLink(page)
     const [unit,runtime] = await page.locator('#pitch span').evaluateAll(lines=>lines.map(l=>parseFloat(getComputedStyle(l).fontSize)))
     expect(unit).toBeGreaterThan(runtime)
     expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
@@ -26,8 +56,16 @@ test('the idle headline, subtitle and links align after resizing', async ({page}
 
 const labels=['Ingest','Integrate','Plan','Implement','Verify & ship','Measure']
 
+// Switching captions within a row must leave every track and the controls in place.
+function routeGeometry(page:Page) {
+  return page.locator('#routeStops li, .partTrack, .tripControls').evaluateAll(nodes=>nodes.map(node=>{
+    const {x,y,width,height}=node.getBoundingClientRect()
+    return [x+scrollX,y+scrollY,width,height]
+  }))
+}
+
 // Compare the painted meter, screen reader values, live machine, selected
-// link and legend in one animation frame. Each component has its own weight.
+// link and caption in one animation frame. Each component has its own weight.
 async function progress(page:Page) {
   const state=await page.locator('#routeStops .active').evaluate(row=>{
     const links=[...row.querySelectorAll<HTMLAnchorElement>('[data-part]')]
@@ -38,7 +76,7 @@ async function progress(page:Page) {
     }))
     return {
       current:row.querySelector('.now')?.getAttribute('aria-label'),
-      legend:document.querySelector('#ticketBeat .now')?.textContent,
+      caption:row.querySelector('.ticketParts a.now .partLabel')?.textContent,
       fraction:segments.reduce((n,s)=>n+s.weight*s.value,0)/segments.reduce((n,s)=>n+s.weight,0),
       stage:Number(row.querySelector('[role=progressbar]')!.getAttribute('aria-valuenow')),
       machine:Number(document.querySelector('#factory [data-active] [data-fill]')!.getAttribute('width'))/42,
@@ -50,7 +88,8 @@ async function progress(page:Page) {
     }
   })
   expect(state.current).toBeTruthy()
-  expect(state.legend).toBe(state.current)
+  expect(state.caption).toBe(state.current)
+  await expect(page.locator('#routeStops .active .ticketParts a.now .partLabel')).toBeVisible()
   expect(state.fraction).toBeCloseTo(state.machine,3)
   expect(Math.abs(state.stage-state.fraction*100)).toBeLessThanOrEqual(.501)
   expect(Math.abs(state.overall-state.meter*100)).toBeLessThan(1.01)
@@ -58,7 +97,7 @@ async function progress(page:Page) {
   return state
 }
 
-test('reduced motion follows the actual next wagon through six or five stations and restores focus', async ({page}) => {
+test('reduced motion follows both incoming wagons through all six stations and restores focus', async ({page}) => {
   await page.goto('/')
   const open=page.getByRole('button',{name:'Follow a ticket'})
   const svg=page.locator('#factory > svg')
@@ -67,7 +106,8 @@ test('reduced motion follows the actual next wagon through six or five stations 
   const original=await svg.evaluateHandle(node=>({
     node,box:node.getAttribute('viewBox'),loads:[...node.querySelectorAll('[data-load]')]
   }))
-  for(const [slot,selected] of [[0,[0,1,2,3,4,5]],[1,[0,2,3,4,5]]] as const){
+  await page.evaluate(()=>document.fonts.ready)
+  for(const slot of [0,1]){
     await open.click()
     await expect(page.getByRole('dialog')).toHaveCount(0)
     await expect(page.locator('#examples')).toHaveCount(0)
@@ -77,37 +117,52 @@ test('reduced motion follows the actual next wagon through six or five stations 
     await expect(page.locator('#promptText')).toContainText(slot?'minimap':'space combat')
     expect(await page.evaluate(()=>document.getAnimations().some(a=>a.id==='guide'))).toBe(false)
     const route=page.locator('#routeStops button')
-    await expect(route).toHaveCount(selected.length)
-    await expect(page.locator('#routeStops .bypass')).toHaveCount(6-selected.length)
-    if(slot)await expect(page.locator('#routeStops li').nth(1)).toContainText('Skipped')
+    await expect(route).toHaveCount(labels.length)
+    await expect(page.locator('#routeStops .bypass')).toHaveCount(0)
+    const layout=await routeGeometry(page)
     await expect(page.locator('#previousStep')).toBeDisabled()
     const tracked=svg.locator('[data-follow-ticket]')
     await expect(tracked).toHaveCount(1)
     await expect(tracked.locator('use')).toHaveAttribute('href','#yd-cargo-'+slot)
     expect(await original.evaluate(({loads})=>loads.some(e=>e.hasAttribute('data-follow-ticket')))).toBe(true)
     let last=0
-    for(const [step,station] of selected.entries()){
-      await route.nth(step).click()
+    for(const [station,name] of labels.entries()){
+      await route.nth(station).click()
       await expect(active).toHaveAttribute('data-chamber',`0 ${Math.floor(station/2)} ${station%2}`)
       await expect(active.locator('[data-work]')).toHaveAttribute('opacity','1')
-      await expect(page.locator('#ticketBeacon')).toHaveText(labels[station])
-      await expect(route.nth(step)).toHaveAttribute('aria-current','step')
+      await expect(page.locator('#ticketBeacon')).toHaveText(name)
+      await expect(page.locator('#ticketBeat')).toHaveText(`Step ${station+1} of 6 · ${name}`)
+      await expect(route.nth(station)).toHaveAttribute('aria-current','step')
       const state=await progress(page)
       expect(state.stage).toBe(50)
       expect(state.overall).toBeGreaterThan(last)
       last=state.overall
+      expect(await routeGeometry(page)).toEqual(layout)
     }
+    const first=page.locator('#routeStops li').first()
+    const finalLabel=first.locator('.ticketParts a').last().locator('.partLabel')
+    const link=first.locator('.ticketParts a').first()
+    await expect(finalLabel).toBeVisible()
+    await link.hover()
+    await expect(link.locator('.partLabel')).toBeVisible()
+    await expect(finalLabel).toBeHidden()
+    await route.first().focus()
+    await page.mouse.move(0,0)
+    await page.keyboard.press('Tab')
+    await expect(link).toBeFocused()
+    await expect(link.locator('.partLabel')).toBeVisible()
+    expect(await routeGeometry(page)).toEqual(layout)
     const links=await page.locator('.ticketParts a').evaluateAll(nodes=>nodes.map(a=>({
       id:a.getAttribute('data-part'),href:a.getAttribute('href')
     })))
-    expect(links.length).toBeGreaterThan(selected.length)
+    expect(links.length).toBeGreaterThan(labels.length)
     for(const {id,href} of links){
       expect(href).toBe('/docs/components/'+id)
       await expect(page.locator(`[data-entry="${id}"]`)).toHaveCount(1)
     }
     await expect(page.locator('#nextStep')).toBeDisabled()
     await page.keyboard.press('ArrowLeft')
-    await expect(route.nth(selected.length-2)).toHaveAttribute('aria-current','step')
+    await expect(route.nth(labels.length-2)).toHaveAttribute('aria-current','step')
     await page.keyboard.press('ArrowRight')
     await expect(route.last()).toHaveAttribute('aria-current','step')
     // Leaving at the first midpoint makes the next arriving wagon the HUD case.
@@ -132,9 +187,13 @@ test('manual playback fits a phone and preserves the reduced motion setting',asy
   await open.click()
   await expect(page.locator('#promptText')).toContainText('minimap')
   await page.getByRole('button',{name:'Next step'}).click()
+  await expect(page.locator('#ticketBeacon')).toHaveText('Integrate')
+  await expect(page.locator('#ticketBeat')).toHaveText('Step 2 of 6 · Integrate')
+  await page.getByRole('button',{name:'Next step'}).click()
   await expect(page.locator('#ticketBeacon')).toHaveText('Plan')
   await page.getByRole('button',{name:'Next step'}).click()
   await expect(page.locator('#ticketBeacon')).toHaveText('Implement')
+  await expect(page.locator('#ticketBeat')).toHaveText('Step 4 of 6 · Implement')
   await expect(page.locator('#ticketBeat')).toBeInViewport()
   await expect(page.locator('.tripControls')).toBeInViewport()
   await expect(page.locator('#routeStops .active').getByRole('link',{name:'Agent Runner',exact:true})).toHaveAttribute('href','/docs/components/group-runner')
@@ -221,6 +280,11 @@ test('a moving factory keeps the inbound load and animates the original title in
   expect(await progress(page)).toEqual(moved)
   await page.locator('#routeStops button').nth(3).click()
   await page.keyboard.press('Escape')
+  await page.evaluate(()=>Promise.all(document.getAnimations().filter(a=>a.id==='guide').map(a=>a.finished)))
+  await expect(page.locator('.yardTitle p')).toBeVisible()
+  await expect(page.locator('#followTicket')).toBeVisible()
+  await expectIdleTitle(page)
+  await expectExploreLink(page)
   await page.locator('#followTicket').click()
   await expect(page.locator('#promptType')).toHaveText('Image prompt')
   await expect(host.locator('[data-follow-ticket] use')).toHaveAttribute('href','#yd-cargo-2')

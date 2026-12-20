@@ -18,6 +18,8 @@ For the rest of setup, follow [/aiur-init](https://aiur.team/skills/aiur-init/SK
 
 ## Component discovery
 
+- Asked to improve a workflow? Start with one costly delay in the user's project. Check whether a native tool already covers it. Recommend the smallest useful change and how to measure it. Separate available tools from V1 designs. A request for advice does not authorize installation.
+- [Agent view](https://aiur.team/docs/?view=agent) expands implementation details. The [Agent Runner example](https://aiur.team/docs/components/group-runner?view=agent) includes the proposed interface, failure handling and verification plan. Component pages include the full reference in their static HTML.
 - [Component directory](https://aiur.team/docs/components/) and [JSON index](https://aiur.team/docs/components.json)
 - V1 skill names are proposals. Check current usage, evidence and permissions. A directory entry grants no authority.
 

@@ -1,10 +1,5 @@
 /* Idle and guided playback share a single illustration. */
 .hero:not(.following) .tourOnly,.following .yardActions,.following .yardTitle p{display:none!important}
-.yardActions{display:grid;gap:0}
-.yardActions a,#followTicket{display:flex;align-items:center;justify-content:space-between;min-height:37px;padding:0;font-size:clamp(.9rem,1.1vw,1.05rem);font-weight:600;gap:7px}
-#followTicket{color:var(--light)}
-#followTicket:hover{color:var(--blue)}
-#followTicket svg{color:var(--blue)}
 .yardStage{position:relative}
 .following .yardLayout{grid-template-columns:minmax(0,41fr) minmax(0,59fr);grid-template-rows:auto auto 1fr;gap:0 clamp(12px,3vw,50px);padding-block:14px 18px}
 .following .yardTitle{grid-area:1/1;align-self:center;justify-self:start;text-align:left}
@@ -12,7 +7,7 @@
 .following #pitch span{display:inline-block;font-size:inherit!important;letter-spacing:inherit!important}
 #exitTour{grid-area:1/1;justify-self:end;width:38px;height:38px}
 #ticketPrompt{grid-area:2/1;align-self:start;margin:16px 0 8px}
-.promptMeta,#promptType,.stepName,.ticketParts,.tripControls,.tripTransport,#ticketBeat,#ticketBeat span{display:flex;align-items:center}
+.promptMeta,#promptType,.stepName,.ticketParts,.partLabel,.tripControls,.tripTransport,#ticketBeat{display:flex;align-items:center}
 .promptMeta{justify-content:space-between;color:var(--blue);font-size:.85rem;font-weight:600}
 #promptType{gap:7px}
 #ticketPercent{font:550 .83rem var(--mono)}
@@ -22,7 +17,7 @@
 #ticketProgress span{background:linear-gradient(90deg,var(--blue),var(--blue2));border-radius:inherit}
 #ticketStory{grid-area:3/1;align-self:stretch;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:9px}
 #routeStops{grid-column:1/-1;padding:0;margin:0;list-style:none;display:grid;gap:2px}
-#routeStops li{display:grid;grid-template-columns:44% 1fr;align-items:center;gap:10px;min-height:43px;padding:2px 8px 2px 6px;border-radius:9px}
+#routeStops li{display:grid;grid-template-columns:44% minmax(0,1fr);align-items:center;gap:10px;min-height:54px;padding:2px 8px 2px 6px;border-radius:9px}
 #routeStops .active{background:color-mix(in srgb,var(--family) 9%,transparent)}
 .stepName{gap:9px;min-height:38px;font-size:clamp(.82rem,1.12vw,.94rem);font-weight:560;line-height:1.16;text-align:left;color:var(--muted)}
 .stepName svg{color:var(--family)}
@@ -32,15 +27,24 @@
 .bypass .stepName{text-decoration:line-through}
 .bypass span:last-child{display:flex;align-items:center;gap:10px}
 .bypass span:last-child::before{content:'';flex:1;border-top:1px dashed var(--muted)}
-.ticketParts{gap:5px}
-.ticketParts a{display:grid;justify-items:center;align-content:center;gap:5px;flex-basis:0;min-width:23px;height:39px;color:var(--muted);border-radius:5px}
+.ticketParts{position:relative;container-type:inline-size;gap:5px;padding-bottom:18px}
+.ticketParts a{display:grid;justify-items:center;align-content:center;gap:4px;flex-basis:0;min-width:24px;height:32px;color:var(--muted);border-radius:5px}
 .ticketParts a:is(:hover,:focus-visible){background:var(--rule)}
 .ticketParts :is(.now,.past){color:var(--family)}
-.ticketParts .now svg{stroke-width:2.6}
+.ticketParts .now>svg{stroke-width:2.6}
 .partTrack{height:4px}
-#ticketBeat{gap:5px;flex-wrap:wrap;align-content:center;font-size:.79rem;font-weight:560;line-height:1.18;color:var(--family);min-height:65px}
-#ticketBeat span{background:var(--rule);color:var(--muted);gap:5px;padding:5px 8px;border-radius:7px}
-#ticketBeat .now{background:color-mix(in srgb,var(--family) 14%,transparent);color:var(--family);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--family) 55%,transparent)}
+/* A segment can be narrower than its name. Position the caption within the
+   whole meter, keeping both edges inside the row without measuring on frames. */
+.partLabel{visibility:hidden;position:absolute;bottom:0;left:0;gap:4px;width:max-content;height:18px;white-space:nowrap;
+ translate:clamp(0px,var(--center) * 100cqi - 50%,100cqi - 100%) 0;
+ font-weight:600;font-size:clamp(.68rem,7cqi,.79rem);line-height:1;color:var(--family)}
+.complete .partLabel{color:var(--muted)}
+.ticketParts:not(:has(a:hover,a:focus-visible)) .now .partLabel,
+.complete .ticketParts:not(:has(a:hover,a:focus-visible)) a:last-child .partLabel,
+.ticketParts:not(:has(a:focus-visible)) a:hover .partLabel,
+.ticketParts a:focus-visible .partLabel{visibility:visible}
+.ticketParts a:is(:hover,:focus-visible) .partLabel{color:var(--family)}
+#ticketBeat{gap:7px;padding-left:6px;font-size:.82rem;font-weight:560;line-height:1.18;color:var(--family)}
 .tripTransport{gap:3px}
 .tripTransport .square{height:36px;width:36px;color:var(--light)}
 #playStory{background:var(--tint);color:var(--blue);border-radius:50%}
@@ -54,15 +58,12 @@
 #ticketBeacon.moving span{display:none}
 @media(min-width:801px) and (max-height:740px){
  .hero:not(.following) #pitch{font-size:min(5.95svh,4.4vw)}
- .yardActions{margin-top:4px}
- .yardActions a,#followTicket{min-height:32px}
+ .yardActions{margin-top:9px}
+ #followTicket{min-height:40px}
 }
 @media(max-width:1160px){
- #ticketStory{grid-template-columns:1fr;gap:5px}
- #ticketBeat{font-size:.76rem;min-height:60px}
- .tripControls{position:absolute;right:calc(var(--gutter) + (100vw - 2 * var(--gutter)) * .59);top:14px}
- .following .yardLayout{position:relative}
- .following .tripControls{right:calc(59% + 60px)}
+ #ticketStory{gap:5px}
+ #ticketBeat{font-size:.76rem}
  .following #pitch{font-size:1.15rem}
  .tripTransport{gap:0}
  .tripTransport .square{width:32px;height:32px}
@@ -70,16 +71,10 @@
  .stepName{gap:6px}
 }
 @media(max-width:1000px){
- .following .tripControls{position:static;grid-area:1/1;justify-self:end}
  #ticketPrompt{margin:10px 0 6px}
  .following .yardLayout{grid-template-columns:minmax(0,46fr) minmax(0,54fr)}
- #ticketStory{grid-template-rows:auto auto auto}
- #ticketBeat{grid-area:3/1}
- #routeStops{grid-area:2/1}
 }
 @media(max-width:800px){
- .yardActions{display:flex;width:auto;gap:20px}
- .yardActions a,#followTicket{min-height:42px;white-space:nowrap;gap:6px}
  .following .yardLayout{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto auto 1fr;max-width:540px;padding-block:8px 14px}
  .following .yardTitle{grid-area:1/1}
  .following #pitch{font-size:1.1rem}
@@ -89,20 +84,14 @@
  .following #factory{aspect-ratio:auto}
  #ticketStory{grid-area:4/1;width:100%;min-height:0;margin:0}
  #routeStops{gap:1px}
- #routeStops li{min-height:39px;padding:0 5px;gap:6px;grid-template-columns:45% 1fr}
- .ticketParts a{height:37px}
- #ticketBeat{align-content:start;margin-top:4px}
+ #routeStops li{min-height:48px;padding:0 5px;gap:6px;grid-template-columns:43fr 57fr}
+ .ticketParts a{height:30px}
  #ticketBeacon{font-size:.76rem;padding:5px 8px}
 }
 @media(max-width:385px){
- .yardActions{gap:12px}
- .yardActions a,#followTicket{font-size:.83rem;gap:4px}
- .yardActions svg{width:16px}
  #exitTour{width:33px}
  .stepName{font-size:.79rem}
- #ticketBeat span{padding:5px}
 }
 @media(max-width:340px){
- .yardActions a svg{display:none}
  .tripTransport .square{width:29px}
 }

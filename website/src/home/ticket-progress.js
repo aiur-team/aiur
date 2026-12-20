@@ -4,8 +4,8 @@ import {actions,prompts,stages} from './journeys.js';
 
 const $=s=>document.querySelector(s);
 
-// Keep every stage in the same place. Only expand the labels for the active
-// row. A component's icon and name link to its guide even during playback.
+// Each row has a fixed caption line. A link keeps its accessible name even
+// when a different component's caption is showing.
 export function ticketProgress({story,input,stations,byId,glyph,esc}){
  const list=$('#routeStops'),total=$('#ticketProgress'),meter=total.firstElementChild;
  const percent=$('#ticketPercent'),legend=$('#ticketBeat');
@@ -18,11 +18,12 @@ export function ticketProgress({story,input,stations,byId,glyph,esc}){
   if(i<0)return `<li class="bypass"><span class="stepName">${label}</span><span>Skipped</span></li>`;
   const step=story.steps[i];
   return `<li data-family="${c.category}">
-   <button type="button" class="stepName" data-step="${i}" aria-label="Go to ${esc(stages[k])}. ${esc(actions[k])}" title="${esc(step.text)}">${label}</button>
+   <button type="button" class="stepName" data-step="${i}" aria-label="Go to ${esc(stages[k])}. ${esc(actions[k])}">${label}</button>
    <div class="ticketParts">${Object.entries(step.parts).map(([id,size])=>{
     const part=byId.get(id);
-    return `<a href="${esc(part.spec)}" data-part="${id}" aria-label="${esc(part.name)}" title="${esc(part.name)}" style="flex-grow:${size}">
-      ${glyph(part.icon,17)}<span class="partTrack"><span></span></span></a>`;
+    return `<a href="${esc(part.spec)}" data-part="${id}" aria-label="${esc(part.name)}" style="flex-grow:${size}">
+      ${glyph(part.icon,17)}<span class="partTrack"><span></span></span>
+      <span class="partLabel" aria-hidden="true">${glyph(part.icon,14)}${esc(part.name)}</span></a>`;
    }).join('')}</div>
    <span class="sr" role="progressbar" aria-label="${esc(stages[k])}" aria-valuenow="0"></span>
   </li>`;
@@ -33,6 +34,7 @@ export function ticketProgress({story,input,stations,byId,glyph,esc}){
   let offset=0;
   const segments=parts.map(link=>{
    const start=offset,width=Number(link.style.flexGrow)/size;
+   link.style.setProperty('--center',start+width/2);
    offset+=width;
    return {link,start,width,fill:link.querySelector('.partTrack span')};
   });
@@ -50,10 +52,9 @@ export function ticketProgress({story,input,stations,byId,glyph,esc}){
   if(shown!==selected){
    shown=selected;
    legend.dataset.family=done?'ship':rows[i].row.dataset.family;
-   legend.innerHTML=done?glyph('check',18)+'Delivered':rows[i].segments.map(({link})=>{
-    const c=byId.get(link.dataset.part);
-    return `<span>${glyph(c.icon,15)}${esc(c.name)}</span>`;
-   }).join('');
+   const station=story.steps[i].station;
+   legend.innerHTML=done?glyph('check',18)+'Delivered':
+    glyph(stations[station].icon,17)+`Step ${i+1} of ${rows.length} · ${esc(stages[station])}`;
   }
   rows.forEach((item,k)=>{
    const {row,button,bar,segments}=item;
@@ -72,7 +73,6 @@ export function ticketProgress({story,input,stations,byId,glyph,esc}){
     const now=active&&part>=start&&(part<start+width||p===segments.length-1);
     link.classList.toggle('past',v>=1);
     link.classList.toggle('now',now);
-    if(active)legend.children[p].classList.toggle('now',now);
     fill.style.transform=`scaleX(${v})`;
    });
   });

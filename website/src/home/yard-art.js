@@ -1,5 +1,5 @@
 import {modelColors,modelMark} from './model-marks.js';
-import {railBed} from './railway.js';
+import {foundation,railBed,railFrame} from './railway.js';
 import {strokes} from './glyphs.js';
 import {models} from './app-art.js';
 import {trainDefinitions} from './rolling-stock.js';
@@ -117,22 +117,36 @@ function traces(l,c){
 function platform(l){
  const {x,y,height:h,width:w}=decks[l],c=lanes[l];
  const top=l?'url(#yd-south)':'url(#yd-north)';
+ // The front corners share the rail's turn centers. Keep the back corners
+ // tight so the two crane rows retain their full footing.
+ const corner=l?railFrame.bendX-x:24;
+ const base=l?railFrame.bendY+corner-y-h:20;
+ function plate(inset,drop,color,stroke,width){
+  const left=x+inset,right=x+w-inset,back=y+drop+inset,front=y+drop+h-inset;
+  const a=24-inset,b=corner-inset;
+  const arc=(r,u,v)=>`A${r} ${r} 0 0 1 ${u} ${v}`;
+  const d=`M${left+a} ${back}H${right-a}`+arc(a,right,back+a)+
+   `V${front-b}`+arc(b,right-b,front)+`H${left+b}`+arc(b,left,front-b)+
+   `V${back+a}`+arc(a,left+a,back)+'Z';
+  return fill(d,color,stroke,width);
+ }
  // A single recessed I/O panel marks the front edge of each computer.
  const socket=R(-12,-4,24,8,'#050e1c',2,'#84a7c7',1)+R(-9,-2,18,2,'#728cb5');
  const panel=R(0,0,170,14,'#12293e',3,'#7490a9',1.4)+bolt(8,7)+bolt(162,7)+
   tr(29,7,socket)+tr(59,7,socket)+R(79,4,47,6,ink,2)+light(136,7,c)+light(149,7,mint);
  return `<g data-platform="${l}">`+
-  R(x,y+20,w,h,ink,24,ink,4)+R(x,y+17,w,h,'#355374',24,ink,2)+
-  R(x+6,y+14,w-12,h,'#456687',22,'#537b9b',2)+
-  tr(119,y+h+2,panel)+
-  R(x,y,w,h,top,24,c,3)+R(x+7,y+7,w-14,h-14,'none',18,'#95bce349',2)+
+  plate(0,base,ink,ink,4)+plate(0,base-3,'#355374',ink,2)+
+  plate(6,base,'#456687','#537b9b',2)+
+  tr(Math.max(119,x+corner),y+h+2,panel)+
+  plate(0,0,top,c,3)+plate(7,0,'none','#95bce349',2)+
   traces(l,c)+
   [102,1366].map(x=>bolt(x,y+22)+bolt(x,y+h-22)).join('')+'</g>';
 }
 export function floorArt(){
- const deck=R(-18,76,1506,639,'#061022',110,'#0b1827',5)+R(-13,78,1496,625,'#0c1a2e',106,'#36506c',3);
+ const deck=foundation();
  const belts=diverters.map(serviceBelt).join('');
- return place(0,0,0,plane(deck,-18)+plane(platform(0)+platform(1))+plane(railBed())+
+ return place(0,0,0,plane(fill(deck,'#061022','#0b1827',5),-9)+plane(fill(deck,'#0c1a2e','#36506c',3))+
+  plane(platform(0)+platform(1))+plane(railBed())+
   plane(belts,-3))+diverters.map(splitter).join('');
 }
 

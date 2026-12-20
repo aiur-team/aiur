@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {arrival,armPose,at,branch,bus,chamber,decks,distance,freightLayer,job,journey,loop,offset,order,orders,period,pitch,scheduleWith,
   playback,quarter,rail,routes,slots,diverters,stations,starts,switchState,variant,beltPoint,beltSpeed,slatPitch} from '../src/home/yard-motion.js';
-import {eastDock,trackEdge,center} from '../src/home/railway.js';
+import {eastDock,trackEdge,center,railFrame} from '../src/home/railway.js';
 import {journeys} from '../src/home/journeys.js';
 import {heights,inputs,paint,projects} from '../src/home/projects.js';
 import {modelColors,modelMark} from '../src/home/model-marks.js';
@@ -13,11 +13,21 @@ function aligned(p,[x,y,z=0],label,tolerance=1e-7){
   assert(error<tolerance,`${label} missed by ${error}`);
 }
 
+// Both approaches sit flush with the upper deck. Side and front rails
+// keep the same clearance around the lower deck's corner centers.
+assert.equal(railFrame.top,decks[0].y);
+const frontRadius=rail(quarter)[1]-railFrame.bendY;
+assert.equal(railFrame.bendX-rail(0)[0],frontRadius);
+assert.equal(rail(2*quarter)[0]-(2*center-railFrame.bendX),frontRadius);
 // The top bends are mirrored quarter turns. The tails travel east along the floor.
 for (let s=-quarter+1;s<=180;s+=1) {
   const [x,y,a]=rail(s), [u,v,b]=rail(2*quarter-s);
   assert(Math.hypot(x+u-2*center,y-v,a+b)<1e-7);
-  if(s< -310)assert(Math.abs(a)<1e-8 && x<0 && u>eastDock);
+  if(s< -310){
+    assert(Math.abs(a)<1e-8 && x<0 && u>eastDock);
+    assert.equal(y-railFrame.margin,decks[0].y,'inbound rail support exceeds the upper deck');
+    assert.equal(v-railFrame.margin,decks[0].y,'outbound rail support exceeds the upper deck');
+  }
   if(s>= -140)assert.deepEqual([x,a,u,b],[30,90,eastDock,-90]);
   const [nx,ny]=rail(s+.01);
   assert(Math.abs(Math.hypot(nx-x,ny-y)-.01)<1e-7);
@@ -319,7 +329,7 @@ assert.equal(covered.size,12);
 // Follow takes over a real incoming load. The deadline passes before the
 // switch starts moving. The slot wraps, but its time origin does not.
 const stopsByStory=journeys.map(s=>s.steps.map(step=>step.station));
-assert.deepEqual(stopsByStory,[[0,1,2,3,4,5],[0,2,3,4,5]]);
+assert.deepEqual(stopsByStory,[[0,1,2,3,4,5],[0,1,2,3,4,5]]);
 const idleMoves=structuredClone(devices.map(d=>d.moves));
 const guides=orders.map((_,j)=>journey(stopsByStory[j%2],j));
 for(let slot=-1;slot<=2*slots;slot++){
@@ -436,9 +446,13 @@ for(const [j,guide] of guides.entries()){
   checkOverlay(new Map([[j,guide],[next,guides[next]]]));
 }
 checkOverlay(new Map(guides.entries()));
-const short=journey([2,3,4]);
-assert.deepEqual(short.run.steps.map(s=>2*s.i+s.k),[2,3,4]);
-checkOverlay(new Map([[0,short]]));
+// Keep the machinery's early and late bypasses covered independently of
+// the public examples. Both guided stories visit every station.
+for(const [j,stops] of [[1,[0,2,3,4,5]],[0,[2,3,4]]]){
+  const short=journey(stops,j);
+  assert.deepEqual(short.run.steps.map(s=>2*s.i+s.k),stops);
+  checkOverlay(new Map([[j,short]]));
+}
 assert.deepEqual(devices.map(d=>d.moves),idleMoves,'guided route changed the yard schedule');
 
 // Include the previous cycle's departing loads and the next train's incoming cargo.

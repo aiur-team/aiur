@@ -1,0 +1,17 @@
+.hero::before,#drift{position:absolute;inset:0;z-index:-1;pointer-events:none}
+.hero::before{
+ content:"";opacity:.12;
+ background:radial-gradient(circle,var(--blue) .55px,transparent 1.25px) center/22px 22px;
+}
+#drift{
+ width:calc(100% + var(--tile));height:100%;color:var(--blue);opacity:.055;
+}
+/* Keep the fine dependency lines and translucent filter buttons readable. */
+#mapStage{background:radial-gradient(closest-side,var(--band) 86%,transparent)}
+.mapBar,.mapGroup{background:radial-gradient(ellipse,var(--band) 40%,transparent)}
+@media(prefers-reduced-motion:no-preference){
+ #drift{animation:iconDrift 120s linear infinite}
+ .quiet #drift{animation-play-state:paused}
+}
+@keyframes iconDrift{to{transform:translateX(calc(-1 * var(--tile)))}}
+@media(forced-colors:active){.hero::before,#drift{display:none}}

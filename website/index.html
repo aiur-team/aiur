@@ -61,7 +61,7 @@
   </div>
   <div class="tourOnly" id="ticketStory">
    <ol id="routeStops" aria-label="Ticket stages"></ol>
-   <div id="ticketBeat" aria-label="Components at this step"></div>
+   <div id="ticketBeat"></div>
    <div class="tripControls">
     <span class="sr" id="ticketUpdate" role="status"></span>
     <div class="tripTransport" role="group" aria-label="Ticket playback">
@@ -72,10 +72,10 @@
    </div>
   </div>
   <div class="yardActions">
-   <button type="button" id="followTicket" hidden>Follow a ticket <span data-glyph="ticket"></span></button>
-   <a href="#components">Explore components <span data-glyph="chevron-down"></span></a>
+   <button type="button" id="followTicket" class="primary" hidden><span data-glyph="ticket"></span> Follow a ticket</button>
   </div>
   </div>
+  <a class="exploreComponents" href="#components">Explore components <span data-glyph="chevron-down"></span></a>
  </section>
  <section id="components" class="directory" aria-labelledby="catalogTitle">
   <div class="wrap">
@@ -106,8 +106,9 @@
  <section id="discover">
   <div class="wrap intro">
    <h2>Ask your agent</h2>
-   <p>Give it your workflow and see which tools would save you time.</p>
+   <p>Paste this into your coding agent where it can see your project.</p>
    <div class="prompt"><p id="ask"></p><button class="secondary" id="copyPrompt"><span data-glyph="clipboard"></span>Copy prompt</button></div>
+   <p class="nextQuestion">For a more specific answer, mention where you lose time. Do two agents often build the same thing? Does a finished change sit waiting for review?</p>
    <p class="aside"><a href="/docs/guide/quick-start">Get started with Aiur today</a> or explore the <a href="/directory.json">V1 proposal in JSON</a>.</p>
   </div>
  </section>

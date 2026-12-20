@@ -4,6 +4,7 @@ import {follow} from './follow.js';
 import {directory} from './directory.js';
 import {currentId} from './trials.js';
 import {atlas} from './atlas.js';
+import {backdrop} from './backdrop.js';
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
 const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
 const reduce=matchMedia('(prefers-reduced-motion: reduce)');
@@ -21,21 +22,25 @@ function fitTitle(){
  const runtime=$('.runtimeLine'),lines=$$('.unitLine,.yardTitle p span');
  function fit(){
   if($('.hero').classList.contains('following'))return;
-  const width=runtime.getBoundingClientRect().width;
-  if(!width)return;
+  // Animated title spans are visually scaled during the transition. Their
+  // untransformed layout widths stay accurate on the very first frame back.
+  const widthOf=el=>parseFloat(getComputedStyle(el).width);
+  const width=widthOf(runtime);
+  if(!Number.isFinite(width)||width<=0)return;
   $('.yardLayout').style.setProperty('--headline-width',width+'px');
   for(const line of lines){
    line.style.removeProperty('font-size');
    line.style.removeProperty('letter-spacing');
   }
-  const sizes=lines.map(line=>width*parseFloat(getComputedStyle(line).fontSize)/line.getBoundingClientRect().width);
+  const sizes=lines.map(line=>width*parseFloat(getComputedStyle(line).fontSize)/widthOf(line));
   lines.forEach((line,i)=>line.style.fontSize=sizes[i]+'px');
   // Correct the last fraction of a pixel after the browser rounds each glyph.
   const tracking=lines.map(line=>(parseFloat(getComputedStyle(line).letterSpacing)||0)+
-   (width-line.getBoundingClientRect().width)/line.textContent.length);
+   (width-widthOf(line))/line.textContent.length);
   lines.forEach((line,i)=>line.style.letterSpacing=tracking[i]+'px');
  }
  new ResizeObserver(fit).observe(runtime);
+ $('.hero').addEventListener('aiur:title',fit);
  document.fonts.ready.then(fit);
 }
 export function displayTheme(theme){
@@ -95,6 +100,7 @@ async function copy(button,value){
 }
 export function displayDirectory(data){
  const {components}=data;
+ backdrop($('#components'),components);
  const byId=new Map(components.map(c=>[c.id,c]));
  // The animation can load without the catalog. Its component badges use the same paths as the list.
  const marks=$('#factory defs');
