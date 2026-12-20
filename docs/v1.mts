@@ -181,6 +181,7 @@ function brief(t:Ticket) {
 }
 
 function describe(key:string) {
+  if(key==='abcd')return readFileSync(join(root,'../benchmark/ABCD.md'),'utf8').trim()
   const studies: Record<string,string> = {loops:'LOOPS', handoffs:'HANDOFFS', verification:'ASSURANCE', gateways:'GATEWAYS', impact:'IMPACT', capacity:'HOST-CAPACITY', khala:'KHALA'}
   if(Object.hasOwn(studies,key))return intro+'\n\n'+readFileSync(join(root,'integration',studies[key]+'.md'),'utf8').trim()
   if(key==='providers' || key==='aiur-claude'){
@@ -205,7 +206,7 @@ function describe(key:string) {
   }
   const t=index.get(key) ?? all.find(t=>String(t.tracker)===key.replace(/^#/,''))
   if(t)return brief(t)
-  throw new Error('Expected pilot, loops, handoffs, verification, providers, aiur-claude, khala, gateways, impact, capacity, BO-01, V1-01-A, an issue number such as 9061, or --check.')
+  throw new Error('Expected pilot, abcd, loops, handoffs, verification, providers, aiur-claude, khala, gateways, impact, capacity, BO-01, V1-01-A, an issue number such as 9061, or --check.')
 }
 
 function check() {
