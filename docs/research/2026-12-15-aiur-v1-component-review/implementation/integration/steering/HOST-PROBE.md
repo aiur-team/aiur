@@ -4,6 +4,8 @@
 
 ## Reproduce
 
+These are archived V0 packages. Use the separate [publication checkout](https://github.com/aiur-team/aiur/tree/b3200befeb4a3c602ab83b6c0fa8295334922ffe) only when revisiting this experiment. For a V1 change start from the recorded cases below.
+
 From the repository root, use Node 24. The [probe](host-probe.mjs) imports each local package's default public entry point. No install, provider, live account, service or network is needed.
 
 ```sh

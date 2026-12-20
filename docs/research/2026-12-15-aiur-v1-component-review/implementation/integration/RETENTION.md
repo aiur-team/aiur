@@ -55,7 +55,7 @@ The [candidate check](https://github.com/aiur-team/aiur/blob/be8676b3be01919d599
 
 ### Report versus actual selection
 
-Run `node retention-probe.mjs` in this directory. The [fixture](retention-probe.mjs) runs the existing [storage code][storage] with a fixed clock, an in-memory filesystem and a recording replacement for removal. It uses one 8 KiB entry and a seven-day age. No daemon, actual workspace or disk cleanup is involved.
+Use the table below as the V1 fixture. To repeat the historical comparison only, run `node retention-probe.mjs` from [this directory in the separate publication checkout](https://github.com/aiur-team/aiur/tree/b3200befeb4a3c602ab83b6c0fa8295334922ffe/docs/research/2026-12-15-aiur-v1-component-review/implementation/integration). The [fixture](retention-probe.mjs) reads V0 [storage code][storage] with a fixed clock, in-memory filesystem and recording substitute for removal. It uses one 8 KiB entry and a seven-day age. No daemon, actual workspace or disk cleanup is involved.
 
 | Entry age | Byte cap | Entries in report | Entries selected by sweep |
 | --- | ---: | ---: | ---: |

@@ -19,6 +19,10 @@ The research checks need Node 24. No package installation, service, provider acc
 
 Use `node docs/v1.mts BO-01` for both Agent Runner implementation choices or `node docs/v1.mts handoffs` for the coordination example. The [first pilot](docs/research/2026-12-15-aiur-v1-component-review/implementation/launch/PILOT.md) stays within one component. Examples use original ticket IDs and the reviewed amendments. No production implementation is included.
 
+## Reuse existing work
+
+Run `node docs/v1.mts reuse BO-48` for the dashboard or supply any of the 285 issue numbers. The [reuse guide](docs/research/2026-12-15-aiur-v1-component-review/implementation/launch/V0-REUSE.md) links working views, controls, known failure cases and the exact source checkpoint. Start with the existing UI and keep what works. Test only the affected behavior in V1.
+
 ## Evidence and checks
 
 The offline suite checks the generated specs, briefs, skills, dependencies, frozen filing, proposed issue links and recovery examples. It runs the plan checks with filesystem reads limited to this tree. The publishing checkout separately verifies citations against the archived files and builds the [site](https://github.com/aiur-team/aiur/tree/main/website). Historical probes describe their own environments and may refer to files at older revisions. They are optional research reproductions.

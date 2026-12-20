@@ -20,6 +20,8 @@ The six deferred comparisons concern timing tools in BO-05, ingress verification
 
 ## Why wave numbers cannot authorize work
 
+Optional V0 reproduction only. The parser and fixtures below belong to the separate [publication checkout](https://github.com/aiur-team/aiur/tree/b3200befeb4a3c602ab83b6c0fa8295334922ffe). The result is recorded here so V1 can use it directly.
+
 The [V0 example](https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/packages/aiur-build-order/fixtures/build-order.v1.json) has a hard edge from BO-005 to BO-004. Moving BO-005 to a wave before BO-004 still produced two accepted viewer parses at the [review baseline](https://github.com/aiur-team/aiur/tree/4cf2a691dd56aee978d338d999eb4eeb5a4a38ce). These are the viewer fixture’s IDs. The parser tests renderability. Do not use a saved wave as an eligibility decision. Read the exact hard edges, changes since the snapshot, current holds and authority.
 
 ```sh
@@ -35,7 +37,7 @@ JS
 
 ## Repeat the checks
 
-From the root on Node 24, these commands read the reviewed plan without contacting a tracker.
+From the `v1` root with Node 24, run `node --test checks/*.test.mjs` for the branch checks. For a narrower review, select the relevant command below. These read the reviewed plan without contacting a tracker.
 
 ```sh
 V=docs/research/2026-12-15-aiur-v1-component-review/implementation
@@ -43,8 +45,10 @@ node docs/v1.mts --check
 node "$V/tools/pack.mts"
 node "$V/tools/receipt.mts"
 node "$V/tools/scope.mts" --test
-node "$V/integration/retention-probe.mjs"
+node "$V/integration/check.mts" --plan
 ```
+
+Use [the V0 lookup](V0-REUSE.md) for prior art and the [recorded cleanup comparison](../integration/RETENTION.md#report-versus-actual-selection) for #9158. Optional historical experiments have separate checkout instructions.
 
 Add `--live` to the receipt command only for a read-only comparison with GitHub. It uses authenticated GitHub CLI requests in ten batches. After activation, changed facts are expected. Do not reset issues to pass a historical check.
 

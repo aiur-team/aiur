@@ -105,7 +105,7 @@ The [V1 handoff](integration/issue-links.json) binds each issue to the matching 
 
 Run `node tools/receipt.mts` to check the original filing, [acceptance supplement](integration/README.md) and current handoff locally. Add `--live` for a read-only comparison of GitHub titles, bodies, labels, assignments, state and blocker sets. Investigate drift. A legitimate operator edit can postdate the snapshot. Never overwrite it.
 
-[The paired checkout trial](CHECKOUT-TRIAL.md) shows how to evaluate a proposed optimization. The review has a [browser test](tools/test-view.mjs) using the existing website Playwright installation. Run `node tools/test-view.mjs ../../../..` from this directory with Chromium installed.
+[The paired checkout trial](CHECKOUT-TRIAL.md) shows how to evaluate a proposed optimization. The optional [browser test](tools/test-view.mjs) belongs in the separate publication checkout on `main`. Run `node tools/test-view.mjs ../../../..` from this directory there with website Playwright and Chromium installed.
 
 ## Reproduce the pack
 

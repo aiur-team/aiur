@@ -186,7 +186,7 @@ One primary component at a time. Use Khala as an independent consumer when that 
 
 [Offline probe](khala-probe.mts) · [Recorded results](khala-results.json) · [Pinned Khala source](https://github.com/aiur-team/khala/tree/e502a8486a52f4d90f9eeb36a721e0ad9515a9b2)
 
-From the Aiur root use Node 24, the installed website development tools (esbuild 0.25.12 here) and a trusted, clean checkout of the linked revision. The probe runs the actual Khala mapping, receipt-filter and listener functions offline. No provider, channel, live delivery or hosted deployment is exercised.
+Optional historical reproduction from the [publication checkout](https://github.com/aiur-team/aiur/tree/b3200befeb4a3c602ab83b6c0fa8295334922ffe) with Node 24, installed website development tools (esbuild 0.25.12 here) and a trusted, clean checkout of the linked Khala revision. The probe runs the actual Khala mapping, receipt-filter and listener functions offline. No provider, channel, live delivery or hosted deployment is exercised.
 
 ```sh
 I=docs/research/2026-12-15-aiur-v1-component-review/implementation
