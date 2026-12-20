@@ -54,6 +54,8 @@ Respect no-store and authorization restrictions. Bound storage separately from f
 
 ## Invalidate without flushing the world
 
+The [finite cache model](../../../2026-12-17-reuse-options/probes/CACHE.md) exposed two independent failures. A restart forgot a pending edit. In a separate run an earlier response replaced the settled answer. Keep both traces as tests at the durable writer.
+
 | Signal | Invalidate or withhold | Keep |
 | --- | --- | --- |
 | Issue, comment, label, dependency or hold changed | Its affected fields, relevant membership pages, counts and derived blocker decisions | Unrelated repository, independent object and known unaffected sections |

@@ -24,9 +24,9 @@ Lean is both a programming language and a proof assistant. In Anthropic's design
 
 ### Build Order with Lean
 
-For [one authorized snapshot](IMPACT.md#one-stateless-calculation), each row represents one distinct dependent. It has an eligibility flag and a list of unmet milestones. Define the reference answer by removing every occurrence of the selected milestone and checking readiness again. The candidate gives one credit only to an eligible ticket with a nonempty list containing just that milestone, even if repeated.
+For [one authorized snapshot](IMPACT.md#one-stateless-calculation), remove every occurrence of a selected milestone, then count newly runnable tickets. The [original theorem][model] covers one step per ticket. The [grouped theorem](../../../2026-12-17-reuse-options/probes/GROUPED.md) extends it to any finite number of alternative steps. Two newly runnable steps on one ticket earn one credit. An already-ready sibling makes the credit zero.
 
-[Lean proved][model] for any finite list of these rows and any target that **ready after = ready before + total credits**. This includes duplicates within a row, other blockers, holds and already-ready work. The caller still has to supply one row per dependent, correct key identities and complete, current permissions. An incomplete snapshot remains unavailable.
+Both prove **ready after = ready before + total credits**. The caller still has to supply distinct tickets, correct milestone identities, complete coverage and current permissions. Reject an incomplete snapshot before counting.
 
 Two incorrect changes, counting duplicate edges and dropping eligibility from the candidate, left proof obligations unsolved. Dropping eligibility from **both** the candidate and reference made the theorem provable again. [Lake's comparator][comparator] rejected that solution against the frozen challenge. [Six kernel checks passed on the original][accepted]. [The altered version failed statement comparison][drift]. The same researcher prepared both sides of this exercise. A project's independent reviewer still has to validate the original meaning.
 
