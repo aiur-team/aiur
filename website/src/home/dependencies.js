@@ -26,13 +26,13 @@ export function dependencies({byId,esc,glyph}){
     return compact?`<tr><td><span data-family="${c.category}">${label}</span></td></tr>`
      :`<a href="#component/${c.id}" data-family="${c.category}">${label}</a>`;
    }).join('');
-   const name=key==='out'?'Prerequisites':'Dependents';
+   const name=key==='out'?'Dependencies':'Dependents';
    if(compact)return `<table data-direction="${key}"><caption>${name}</caption><tbody>${shown}${hidden>0?`<tr><td><small>+${hidden} more</small></td></tr>`:''}</tbody></table>`;
    return `<div data-direction="${key}"><dt>${name}</dt><dd>${shown}</dd></div>`;
   }).join('');
   if(!sections)return compact?'':'<p class="noEdges">No direct build dependencies.</p>';
   if(compact)return `<div class="edgeTables">${sections}</div>`;
-  return `<dl class="edgeList" aria-label="Build dependencies">${sections}</dl>`;
+  return `<p class="edgeNote">Lines flow toward the components required for a build or verification step.</p><dl class="edgeList" aria-label="Build dependencies">${sections}</dl>`;
  }
  return {pairs,links,render};
 }

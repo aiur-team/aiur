@@ -38,7 +38,7 @@ export function atlas({data,glyph,esc,open,find,clear,search,edges}){
  const rings=levels.map((_,i)=>`<circle class="mapGuide" r="${radius(i+1)}"/>`).join('');
  const scaleButtons=levels.map(([name,meaning],i)=>`<button type="button" data-filter-level="${i+1}" data-band="${i}"
   style="top:${50-radius(i+1)/10}%" title="${meaning}" aria-description="${meaning}">${name}</button>`).join('');
- stage.innerHTML=`<svg id="mapSvg" viewBox="-500 -500 1000 1000" role="group" aria-label="Map of ${rows.length} components. Each one sits in its category, with agent judgment nearer the centre and code at the rim.">
+ stage.innerHTML=`<svg id="mapSvg" viewBox="-500 -500 1000 1000" role="group" aria-label="Map of ${rows.length} components. Each one sits in its category, with agent judgment nearer the centre and code at the rim. Lines flow toward build dependencies.">
   <defs id="mapFlow"></defs>
   <circle class="mapGuide mapBase" r="${base}"/>${rings}${art}<g id="mapLinks">${pairs.map(([a,b])=>{
    const [ax,ay]=at.get(a).anchor,[bx,by]=at.get(b).anchor;
@@ -103,7 +103,6 @@ export function atlas({data,glyph,esc,open,find,clear,search,edges}){
   for(const [key,e] of nodes){
    e.tabIndex=key===(id||pool[0]?.id)?0:-1;
    e.classList.toggle('on',key===id);
-   if(key===preview)e.setAttribute('aria-describedby','mapTip');else e.removeAttribute('aria-describedby');
    if(key===pinned)e.setAttribute('aria-current','true');else e.removeAttribute('aria-current');
    e.classList.toggle('near',near.has(key));
    e.classList.toggle('linked',!!id&&near.has(key)&&key!==id);
@@ -113,26 +112,31 @@ export function atlas({data,glyph,esc,open,find,clear,search,edges}){
   for(const b of list.querySelectorAll('.mapChip')){
    b.classList.toggle('on',b.dataset.entry===id);
    b.classList.toggle('related',!!id&&near.has(b.dataset.entry)&&b.dataset.entry!==id);
-   if(b.dataset.entry===preview)b.setAttribute('aria-describedby','mapTip');else b.removeAttribute('aria-describedby');
    b.setAttribute('aria-expanded',String(b.dataset.entry===pinned));
   }
-  const c=byId.get(id);
-  tip.hidden=!c||!preview;
+  hint();
+ }
+ function hint(){
+  const c=byId.get(preview);
+  for(const el of document.querySelectorAll('[aria-describedby="mapTip"]'))el.removeAttribute('aria-describedby');
+  tip.hidden=!c;
   if(tip.hidden)return;
+  nodes.get(preview).setAttribute('aria-describedby','mapTip');
+  list.querySelector(`[data-entry="${preview}"]`)?.setAttribute('aria-describedby','mapTip');
   tip.dataset.family=c.category;
-  tip.innerHTML=`<strong>${glyph(c.icon,19)}${esc(c.name)}</strong>${edges.render(id,true)}`;
+  tip.innerHTML=`<strong>${glyph(c.icon,19)}${esc(c.name)}</strong>${pinned&&preview!==pinned?'':edges.render(preview,true)}`;
   position();
  }
  function position(){
   if(tip.hidden)return;
-  const p=at.get(shown),box=stage.getBoundingClientRect(),w=tip.offsetWidth,h=tip.offsetHeight;
+  const p=at.get(preview),box=stage.getBoundingClientRect(),w=tip.offsetWidth,h=tip.offsetHeight;
   const x=box.width*(.5+p.x/1000),y=box.height*(.5+p.y/1000);
   // Try each corner beside the dot. Keep the connected dots and the centre
   // of the map clear where the screen allows, even near a viewport edge.
   const gap=12,start=gap-box.left,end=document.documentElement.clientWidth-box.left-w-gap;
   const above=Math.max($('#mast').getBoundingClientRect().bottom,$('#components').getBoundingClientRect().top)-box.top+6;
   const below=innerHeight-box.top-h-8;
-  const points=[p,...Object.values(links.get(shown)).flat().map(c=>at.get(c.id))].flatMap(({x,y,anchor})=>[[x,y],anchor]);
+  const points=[p,at.get(shown),...Object.values(links.get(shown)).flat().map(c=>at.get(c.id))].flatMap(({x,y,anchor})=>[[x,y],anchor]);
   const inside=(a,b,v)=>Math.max(a,Math.min(b,v));
   const u=box.width/1000,mid=box.width/2;
   const options=[[-w-gap,-h-gap],[-w-gap,gap],[gap,-h-gap],[gap,gap],[-w-gap,-h/2],[gap,-h/2],[-w/2,-h-gap],[-w/2,gap]];
@@ -154,7 +158,9 @@ export function atlas({data,glyph,esc,open,find,clear,search,edges}){
  function show(id){
   if(preview===id)return;
   preview=id;
-  shown=id||pinned;
+  // Inspection never re-routes a pinned graph or restarts its moving gradients.
+  if(pinned)return hint();
+  shown=id;
   mark();
  }
  function choose(id){

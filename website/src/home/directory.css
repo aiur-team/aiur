@@ -22,7 +22,8 @@
 .unitText{display:grid;grid-template-columns:1fr 1.05fr;gap:clamp(18px,3vw,48px);margin:12px 0}
 .unitText>div:first-child p{color:var(--ink)}
 .unitText code{display:block;font:500 .84rem/1.5 var(--mono);color:var(--muted);margin-top:6px;overflow-wrap:anywhere}
-.edgeList{display:grid;gap:5px;margin:12px 0;font-size:.88rem}
+.edgeNote{font-size:.85rem;margin-top:12px}
+.edgeList{display:grid;gap:5px;margin:6px 0 12px;font-size:.88rem}
 .edgeList>div{display:grid;grid-template-columns:7.5em minmax(0,1fr);gap:8px}
 .edgeList dt{display:flex;align-items:center;align-self:start;gap:6px;font-weight:600;white-space:nowrap;min-height:32px;color:var(--blue2)}
 .edgeList [data-direction=in] dt{color:var(--light)}

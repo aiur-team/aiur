@@ -56,7 +56,7 @@
 #mapFlow .in,.edgeTables [data-direction=in] caption{color:var(--light)}
 #mapTip{position:absolute;z-index:2;pointer-events:none;width:max-content;max-width:min(366px,100%);background:var(--paper);color:var(--ink);font-size:.88rem;line-height:1.25;border:1px solid color-mix(in srgb,var(--family) 58%,var(--line));border-radius:11px;padding:10px 13px;box-shadow:0 6px 22px #0003}
 #mapTip strong{display:flex;align-items:center;gap:8px;font-weight:650}
- #mapTip svg,.edgeList svg{color:var(--family)}
+#mapTip svg,.edgeList svg{color:var(--family)}
 .edgeTables{display:flex;align-items:flex-start;gap:13px;margin-top:8px;padding-top:8px;border-top:1px solid var(--line);font-size:.79rem}
 .edgeTables table{border-collapse:collapse;text-align:left;color:var(--ink)}
 .edgeTables caption{text-align:left;font-weight:620;padding-bottom:3px;font-size:.74rem}
