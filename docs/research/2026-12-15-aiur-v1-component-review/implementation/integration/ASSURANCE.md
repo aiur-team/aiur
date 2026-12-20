@@ -6,6 +6,10 @@
 
 When a check fails, [return only the affected step](LOOPS.md#one-bounded-correction). A formal counterexample is a useful next input. A proof that passes against the wrong statement needs an independent requirement review.
 
+## Which tools to install
+
+**None for the pilot.** Keep Bash, TypeScript and Rust. For a risky Rust function with a tractable domain, Kani is the first formal option in a separate development job. Reuse a reference model when the risk survives the direct checks. Treat the 13 candidates as questions to investigate. A ticket does not commit its owner to a proof language. [Agent tools and published benchmarks](../../../2026-12-17-reuse-options/PROOF-TOOLS.md) show useful proof assistance and no matched evidence of faster Aiur delivery.
+
 ## What changed after trying the tools
 
 | Exercise | Finding | Decision |
@@ -14,6 +18,8 @@ When a check fails, [return only the affected step](LOOPS.md#one-bounded-correct
 | [Agent Runner with TLC](../../../2026-12-17-reuse-options/probes/RUNNER.md) | Even an exact lookup can find no worker before the original request arrives. A resend can start two. | Require atomic deduplication at the effect for that retry or report uncertainty. Reproduce the race on the actual route. |
 | [Work Claims from TLC to Postgres](../../../2026-12-17-reuse-options/probes/CLAIMS.md) | The counterexample overwrote a newer result. An ordinary subquery against a separate grant row still allowed all 20 stale writes on Postgres 16 and 19. | Recheck the generation on the row being changed or lock the grant through the same local transaction. Repeat on the selected destination. |
 | [Lean and Kani](../../../2026-12-17-reuse-options/probes/FORMAL.md) | A weakened scoring rule and its rewritten specification passed together. The trusted comparison rejected them. A false Rust assertion and too small a loop bound shared the same exit status. | Separate editing the solution from approving the rule. Report failed, stale and unknown evidence distinctly. |
+| [One impact rule](../../../2026-12-17-reuse-options/probes/IMPACT-CHECKS.md) | Direct tests and Kani both missed a fourth blocker outside a length-three domain. Both found the error at four. Lean's model quantified over all lengths. | Check just past a proposed limit. Keep the independent theorem only if that broader guarantee is needed. |
+| [C with CBMC](../../../2026-12-17-reuse-options/probes/PORTABLE.md) | Both versions passed 4,050 examples. A symbolic check exposed an overflow that disappeared after restricting its inputs. | Preserve the approved scope and add a native regression at the full stack. |
 | [Dafny to Node](../../../2026-12-17-reuse-options/probes/TRANSFER.md) | A proved transfer rule passed 4,051 independent JavaScript comparisons. The initial run lacked a required runtime package. | Offer verified-source generation selectively. Include packaging and host tests before claiming delivery. |
 
 The [Cedar study](../../../2026-12-17-reuse-options/CEDAR.md) supplies the pattern. Keep the reference independent. Generate original inputs for both implementations. Count skipped cases. Preserve a minimal failing example. A model theorem, a finite check, observed agreement and an end-to-end result answer different questions.
@@ -24,11 +30,11 @@ Start with [the pilot](../launch/PILOT.md). One primary component at a time. The
 
 1. **Preserve one attempt.** Apply the short lost-reply trace at Agent Runner #9063, then the actual consumer at #9064. Use the same pattern for Request #9117 and Message Delivery #9253 as the pilot reaches them. Race two authorized decision makers, then test delivery to a muted recipient. A provider acknowledgement never substitutes for the required effect.
 2. **Protect main.** Bring the exact-artifact rule to the first Component Tests consumer #9340. When coordinating work, use Main Branch Health #9081 and PR Evidence #9098 to agree on one current-attempt rule. First replay a stale green, a green followed by a pending rerun, partial pages and two producers sharing a name. Reserve effort for one repair of shared failures. A queue rerun is no evidence that a flaky test is fixed.
-3. **Prove high-consequence rules as they arrive.** Review Policy #9113 can prove that editable associations cannot relax requirements. Spend Limits #9153 can prove conservation for a serialized reservation. Build Order #9212 can use the existing impact theorem after the scope amendment. Use Lean reference models and compare the production package, unless a direct check of the chosen implementation gives stronger evidence at lower cost.
+3. **Test high-consequence rules as they arrive.** Review Policy #9113 can prove that editable associations cannot relax requirements. Spend Limits #9153 can prove conservation for a serialized reservation. Build Order #9212 can use the existing impact theorem after the scope amendment. Start with the actual package. Retain a separate theorem only when direct checks leave an important general claim open.
 4. **Model the races.** Before distributed effects, apply the two-party pattern to Work Claims #9071, Ticket Handling #9093, Workflow Engine #9131 and Host Capacity #9166. Enumerate message loss, stale revisions, expiry and replay. Change one guard to force the bad execution. Replay the smallest trace against the real protected writer. Keep each model with its contract.
 5. **Reuse Rust verification.** Extend the existing Kani harness at Fleet View #9208 if that implementation stays Rust. The two-owner V0 check does not cover explicit releases or unknown claims. If TypeScript is selected, preserve the same fixtures and compare against the independent rule instead.
 
-These are 13 selected operations across 78 proposals. Five are candidates for a Lean model, seven for a finite TLA+ check and one for direct bounded Rust verification. Start the other 65 with targeted tests, including real environment and human checks. Main Branch Health consumes the same rerun examples as PR Evidence. It needs no additional proof engine or package dependency.
+These are 13 selected operations across 78 proposals. Five are candidates for a Lean model, seven for a finite TLA+ check and one for direct bounded Rust verification. All 78 start with direct tests, including real environment and human checks. For the other 65 there is no additional formal proposal. Main Branch Health consumes the same rerun examples as PR Evidence. It needs no additional proof engine or package dependency.
 
 ## Stop false greens and growing test debt
 

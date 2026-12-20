@@ -127,12 +127,12 @@ Keep the smallest passing path. Reopen the contract only when an actual second c
 
 [fallback]: https://github.com/its-everdred/open-game-maker/blob/5cbc73687bbacbd30c404f57112269df20d18871/apps/web/src/features/aiur/embed.tsx#L95-L134
 
-[current]: ../../../../../packages/aiur-conversation/package.json#L1-L4
+[current]: https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/packages/aiur-conversation/package.json#L1-L4
 
-[decision]: ../../../product-decisions.md#aiur-supplies-the-shared-activity-views
+[decision]: https://github.com/aiur-team/aiur/blob/main/docs/research/product-decisions.md#aiur-supplies-the-shared-activity-views
 
 [peer]: https://github.com/openai/openai-agents-js/blob/e3ac5dc0fa62ee86625570843b2aba4e585e02f9/docs/src/content/docs/guides/context.mdx#L9-L37
 
-[host]: ../../../../../src/test/aiur/commands/host_api_test.exs#L138-L181
+[host]: https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/src/test/aiur/commands/host_api_test.exs#L138-L181
 
-[controller]: ../../../../../packages/aiur-ticket-detail/src/controller.mjs#L18-L49
+[controller]: https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/packages/aiur-ticket-detail/src/controller.mjs#L18-L49

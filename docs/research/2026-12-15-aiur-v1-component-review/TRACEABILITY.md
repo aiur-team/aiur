@@ -10,7 +10,7 @@
 
 ## Research before implementation
 
-The [research map](studies/README.md#how-to-test-a-proposal) assigns every BO identifier one lead method, several optional checks and one of ten shared studies. [Source assignments](library/src/study-map.js) and the [library checks](library/scripts/study.mjs) distinguish a shared research question from a runtime dependency. A new owner should start with the four first-round investigations before dividing implementation.
+The [research map](studies/README.md#how-to-test-a-proposal) assigns every BO identifier one lead method, several optional checks and one of ten shared studies. [Source assignments](https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/docs/research/2026-12-15-aiur-v1-component-review/library/src/study-map.js) and the [library checks](https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/docs/research/2026-12-15-aiur-v1-component-review/library/scripts/study.mjs) distinguish a shared research question from a runtime dependency. A new owner should start with the four first-round investigations before dividing implementation.
 
 | Lead method | Primary / any role | Concrete use |
 | --- | --- | --- |
@@ -31,11 +31,11 @@ The current [audit](audit/README.md) tests those leads against the checkout. A r
 
 ## Naming and authority
 
-[BO-15](area-02.md#bo-15) owns `request`, `request-service`, `request-widget` and `/aiur-request`. An agent opens a Request. A user or authorized Executor responds with a Command for that revision. The proposed operations are `request.open` and `request.respond` in the [agent guide](library/src/llms.txt). The [catalog check](library/scripts/catalog.mjs) exercises old aliases. V0 CLI, package and historical registry names still identify actual sources. Request Intake handles work discovery separately.
+[BO-15](area-02.md#bo-15) owns `request`, `request-service`, `request-widget` and `/aiur-request`. An agent opens a Request. A user or authorized Executor responds with a Command for that revision. The proposed operations are `request.open` and `request.respond` in the [agent guide](https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/docs/research/2026-12-15-aiur-v1-component-review/library/src/llms.txt). The [catalog check](https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/docs/research/2026-12-15-aiur-v1-component-review/library/scripts/catalog.mjs) exercises old aliases. V0 CLI, package and historical registry names still identify actual sources. Request Intake handles work discovery separately.
 
 ## Factory comparison and dogfooding
 
-[Comparison data](../../../website/src/home/compare.js) supplies 13 feature rows across Aiur, gstack, Symphony and Gas Town. The [pinned projects](../../../website/src/home/factories.js) have 52 linked cells. Gas City and Beads are design references. The [current popularity review](BENCHMARK.md#selection-and-popularity) describes selection bias. The table compares documented behavior and establishes no winner.
+[Comparison data](https://github.com/aiur-team/aiur/blob/main/website/src/home/compare.js) supplies 13 feature rows across Aiur, gstack, Symphony and Gas Town. The [pinned projects](https://github.com/aiur-team/aiur/blob/main/website/src/home/factories.js) have 52 linked cells. Gas City and Beads are design references. The [current popularity review](BENCHMARK.md#selection-and-popularity) describes selection bias. The table compares documented behavior and establishes no winner.
 
 The [trial](BENCHMARK.md) includes two small builds from identical specifications, the three peers, direct delegation and Aiur. Each assignment starts from a clean kit. Thirty assignments cover three repetitions. The [original worksheet](trial.json) stays blank. [BO-14](benchmark/BO-14/SPEC.md) and [BO-20](benchmark/BO-20/SPEC.md) have public and held-out checks. Count all arms, cache usage, failures, interventions and total costs. The offline checks exercise the harness. Running the factories and measuring any advantage require a qualifying build and explicit spend approval.
 

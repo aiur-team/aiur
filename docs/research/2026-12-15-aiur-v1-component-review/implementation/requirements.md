@@ -1,13 +1,13 @@
 # V1 requirements and evidence
 
-**Scope at 17 December 2026.** [Decision record](../../product-decisions.md#focus-v1-on-one-component-at-a-time) · [Planning directory](README.md) · [Validation](validation.md)
+**Scope at 17 December 2026.** [Decision record](https://github.com/aiur-team/aiur/blob/main/docs/research/product-decisions.md#focus-v1-on-one-component-at-a-time) · [Planning directory](README.md) · [Validation](validation.md)
 
 ## Decided
 
 - Preserve all 78 research identities and 113 capabilities as the evaluation set. Audit real code, callers, tests, release evidence and independent usability. Challenge each boundary before creating a deployable. No V0 compatibility obligation. Preserve the dashboard experience.
 - Choose [Bash, TypeScript or Rust](../studies/shell/selection.md) for new V1 code. Bash can implement the complete component. Preserve the wrapper and test its actual installed entry on each supported host. Supply native artifacts to Node users without Cargo. Compare with direct delegation and native tools. An agent can use a component without the factory or an Executor.
 - An agent opens a Request. A user or authorized Executor responds with a Command. Keep the original names solely for historical evidence.
-- Use a future V1 branch for implementation. This work creates linked, parked tickets. Leave runtime, backlog, live queue and production alone. No paid trials.
+- Work from [the independent V1 branch](https://github.com/aiur-team/aiur/tree/v1). Start at the [current specification](README.md) and keep the [four views](../../../../V1.md#keep-the-four-views-current) aligned. Use a fresh checkout, Node 24 and V1 checks only. The V0 archive supplies evidence. Keep implementation parked. No production changes or paid trials.
 - Carry simplicity and regression learning into [future features](integration/learning/FEATURES.md). Preserve engineering judgment and keep unrelated work moving when a decision is blocked.
 - Reduce lifecycle states, repeated work and shared edits. Stop at the lightest working path. Require a measured improvement to justify optimization.
 - Plan for one primary component within about 20% of the weekly allocation. Follow the [pilot order](launch/PILOT.md). Structural waves show prerequisites. They convey no assignment or permission to spend.
@@ -17,6 +17,12 @@
 Keep one primary outcome. If removing a dependency breaks an acceptance case, name the exact missing operation, its owner and the smallest example that fails. Use a fixture for isolated tests. Before a real handoff, check existing exports and work in progress. If the operation is still missing, pause the primary change, use the dependency’s own authorized scope and package, then return to the caller. Charge both to the same budget. Keep the dependency independently usable. Test its public entry alone and from the primary package. Leave unrelated operations and the rest of its roadmap parked.
 
 For example, if Message Delivery needs a turn identity after reconnect, use Agent Runner's public recovery result. If the required identity is absent, the correction belongs in Runner. Verify replay of the same attempt, then resume the delivery check. Avoid a second attempt store inside Message Delivery. A shared guide or a diagram edge alone does not justify dependency work. Honor existing hard prerequisites. A narrower proof cannot close a broader ticket.
+
+### Parallel work that converges
+
+In coordinated mode, [put related work in front of the worker](integration/HANDOFFS.md#what-the-worker-sees-first) before edits and refresh affected facts after a change. Find existing producers across authorized projects, even under a different task name, before creating work. Reuse the smallest verified result. Bind a confirmed dependency only to the affected step. Preserve unrelated work.
+
+A worker that finishes independent steps can stop. [Require automatic recovery](integration/HANDOFFS.md#finish-what-can-run-park-and-resume) for an unattended route even if a PR opens while the wait is being saved. A PR may permit inspection before integration or landing. Prove the correct step actually resumes once on another host. A subscription or wake receipt alone is insufficient.
 
 ## Component packages
 
@@ -38,7 +44,9 @@ Each of the 78 components needs its own thin, independently installable Aiur pac
 | Independent outputs or a real wait | Build Order owns stable prerequisite waves. Scheduler checks live eligibility. One workflow host may own the complete continuation, waits and retry timers. | Reverse the input and get the same waves. An unresolved hold still prevents admission. A repeated Command does not repeat publication. |
 | A protected effect | Work Claims supplies scope and generation. The destination must reject a superseded owner and recognize a retry of the same authorized effect. | Resume generation 4 after 5 publishes. Reject both the late write and its receipt. See [model and database comparison](../../2026-12-17-reuse-options/probes/CLAIMS.md). |
 
-**Verification languages are optional development tools.** Use TLA+ checked by TLC for competing actions, Lean 4 for small pure rules and Kani for a bounded Rust function where the [operation map](integration/METHODS.md) identifies a useful question. Keep the frozen statement independent. Challenge it with a weakened implementation, then replay the counterexample through the real consumer. An ordinary install needs none of the checkers.
+**No new required language or proof dependency.** Start every component with a direct example and a negative control. In an existing Rust component try Kani first when a consequential decision still has an untested input domain. Keep the seven protocol and five mathematical [candidates](integration/METHODS.md) as escalation options. Reuse a small TLA+ model with TLC for unresolved event orderings or a Lean reference for an arbitrary-size claim only when the extra guarantee is worth maintaining. Never port product code just to get a verifier. See [the comparison on one rule](../../2026-12-17-reuse-options/probes/IMPACT-CHECKS.md).
+
+**Acceptance across languages.** Freeze the requirement, input domain and checker independently. Exercise a bad revision. On identical code deliberately narrow the domain and rerun. Even a passing report must leave the original requirement unverified. Restore the approved scope and reproduce a genuine failure in the consumer's test runner. A normal install needs none of the checkers.
 
 For a project using Aiur, [select the smallest check](integration/VERIFICATION.md#one-procedure-for-any-repository) in its own toolchain. A project can keep a verifier such as Dafny without adding it to the factory. Use existing test evidence and review policy. Record scope and missing assumptions. Ask for a proof only where a concrete failure would survive cheaper checks.
 
@@ -63,6 +71,6 @@ Which single provider can prove durable recovery? Which targets enforce conditio
 
 ## Method and limitations
 
-The [research-spike](https://github.com/its-everdred/skills/blob/d79730a0b7015c0bcd617c5889cb782e1d161e13/research-spike/SKILL.md) and [build-order](https://github.com/its-everdred/skills/blob/d79730a0b7015c0bcd617c5889cb782e1d161e13/build-order/SKILL.md) methods informed the evidence and graph. Use the [repository planning contract](../../../../.claude/skills/aiur-build/references/planning-contract.md) for handoff. Compound Engineering supplied the brainstorm, plan and review structure. [Superpowers](https://github.com/obra/superpowers/blob/522986dabe61efd8bee711a6ffe30df679cf6195/skills/dispatching-parallel-agents/SKILL.md) informed independent source ownership.
+The [research-spike](https://github.com/its-everdred/skills/blob/d79730a0b7015c0bcd617c5889cb782e1d161e13/research-spike/SKILL.md) and [build-order](https://github.com/its-everdred/skills/blob/d79730a0b7015c0bcd617c5889cb782e1d161e13/build-order/SKILL.md) methods informed the evidence and graph. Use the [repository planning contract](https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/.claude/skills/aiur-build/references/planning-contract.md) for handoff. Compound Engineering supplied the brainstorm, plan and review structure. [Superpowers](https://github.com/obra/superpowers/blob/522986dabe61efd8bee711a6ffe30df679cf6195/skills/dispatching-parallel-agents/SKILL.md) informed independent source ownership.
 
 Six parallel research assignments handled 13 components each. Each ticket has a specific example and an anchored unit within a shared component study. This batches the per-ticket investigations so neighboring operations use the same terminology and evidence. The secondary Anthropic deep-research skill was unavailable. Direct inspection of [pinned repositories](../studies/shell/pins.json), the [historical audit](../audit/README.md), local experiments and separate cross-contract review supplied the evidence. Links prove location. The proposed interfaces and acceptance checks remain hypotheses.

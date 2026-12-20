@@ -65,6 +65,7 @@
 .workflowPaths text{fill:var(--light);stroke:none;font:500 15px var(--mono);text-anchor:middle;dominant-baseline:central}
 .workflowPaths p,.workflowProof p{margin-top:8px}
 .workflowProof{display:flex;gap:36px;align-items:center;justify-content:space-between;border-top:1px solid var(--line);padding-top:25px}
+.workflowProof+.workflowProof{margin-top:25px;scroll-margin-top:12px}
 .workflowProof h3{font-size:1.15rem}
 .workflowProof p{max-width:780px}
 .workflowProof a{flex-shrink:0}

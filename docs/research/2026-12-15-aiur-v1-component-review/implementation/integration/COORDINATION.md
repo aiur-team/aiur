@@ -14,7 +14,7 @@ Keep three lifecycle values. Display **Open, Active, Done, Paused and Blocked** 
 | Owner and progress | Shared work claim, generation and per-child launch records | Distinguish the authority to write, most recent confirmed start, liveness and delivery. An Active ticket may have zero live workers. |
 | Unknown | Missing, inaccessible, partial, stale or conflicting required evidence | Retain dated facts for display when still authorized. Mark affected eligibility unknown and withhold the effect. A known blocker remains visible during an incomplete read. |
 
-The two label spellings are proposed V1 conventions. No live labels or V0 workflows are migrated here. A raw manual label is a persistent independent stop until explicitly removed by a permitted actor. A timed operator hold remains a separate, versioned record, with the [existing 24-hour default](../../../product-decisions.md#operator-hold-expiry), renewal and reminder. Do not mirror a timed hold into an indistinguishable persistent label. UI pause must say which scope and duration is being set. Expiring the timed hold never removes a raw label. Only an authorized explicit resume can remove a manual stop. A user who can edit labels outside Aiur can also change the raw signal. Repositories needing stronger authorization must require a protected hold in addition.
+The two label spellings are proposed V1 conventions. No live labels or V0 workflows are migrated here. A raw manual label is a persistent independent stop until explicitly removed by a permitted actor. A timed operator hold remains a separate, versioned record, with the [existing 24-hour default](https://github.com/aiur-team/aiur/blob/main/docs/research/product-decisions.md#operator-hold-expiry), renewal and reminder. Do not mirror a timed hold into an indistinguishable persistent label. UI pause must say which scope and duration is being set. Expiring the timed hold never removes a raw label. Only an authorized explicit resume can remove a manual stop. A user who can edit labels outside Aiur can also change the raw signal. Repositories needing stronger authorization must require a protected hold in addition.
 
 ### Why this split
 
@@ -22,6 +22,10 @@ The two label spellings are proposed V1 conventions. No live labels or V0 workfl
 - A label is cheap to observe in an existing issue listing. V0 [already recognized a prefix-based pause](https://github.com/aiur-team/aiur/blob/661faa30fdba78d8bb96a9dc9ceb3ee39ed0d276/src/lib/aiur/orchestrator/operator_holds.ex#L13-L34). [Gas City](https://github.com/gastownhall/gascity/blob/7b8fe12c52201372714904511380f9d423a01ca2/internal/beads/beads.go#L246-L257) also preserves raw reasons behind three states. Keep native blocking edges instead of copying each derived change into labels.
 - GitHub [adds labels](https://docs.github.com/rest/issues/labels#add-labels-to-an-issue), [replaces a set](https://docs.github.com/rest/issues/labels#set-labels-for-an-issue) and [removes a name](https://docs.github.com/rest/issues/labels#remove-a-label-from-an-issue). The [published schema](https://github.com/github/rest-api-description/blob/76c08e16301ac89683775fa478bd3ce75b15fb96/descriptions/api.github.com/api.github.com.json) gives removal a name, with no expected hold version. Never replace unrelated labels or blindly retry a delayed removal after a re-add. A label alone cannot prove a launch, provide a lease or make a GitHub edit atomic with a process start.
 - GitHub's [blocked-by list](https://docs.github.com/rest/issues/issue-dependencies#list-dependencies-an-issue-is-blocked-by) is paginated. Check all required pages and typed outcomes. A vanished edge or missing access cannot be interpreted as an empty graph. Use the small authoritative record for intentional releases where a tracker cannot express them reliably.
+
+### A ticket can have a blocked step and work to do
+
+Show the unmet result and the next authorized action together. [The handoff procedure](HANDOFFS.md#finish-what-can-run-park-and-resume) saves an unfinished step and reconciles its actual release condition. It does not create a manual pause, clear a separate hold or authorize work behind a whole-ticket blocker. Reconstruct the wait from the shared authority when another host takes over.
 
 ## Minimal shared evidence
 
@@ -43,6 +47,32 @@ Use the existing ticket ownership record as the first candidate for a small, con
 - [V1-09-B](reviews/01-13.md#v1-09-b) reconciles explicit control intents outside pure projection. [V1-07-B](reviews/01-13.md#v1-07-b) handles supported tracker edits only. For strict manual controls use the protected record. Name-only GitHub removal cannot protect against a stop removed and re-added in between. Where conditional release is unavailable, surface the current native control for deliberate operator resolution. Never report success until reconciled. Include protected blocks as independent causes, even while the raw label is absent.
 - Per-ticket conditional writes cannot exclude two tickets promising the same manifest. [The offline experiment](REPLAY.md) reproduces this failure. Reserve the whole set of overlapping writes under one repository authority or prove disjoint work before admission. Fail a contested set as a unit. Permit independent preparation with isolated outputs. A shared manifest edit needs one designated writer. Measure false conflicts before adopting finer locks.
 - During a strict pause, one child can stop while another is partitioned. [V1-37-C](reviews/27-39.md#v1-37-c) retains uncertain occupancy. Unaffected work with proven free resources continues. A receipt for the control is distinct from acknowledgment by each child.
+
+### Reading the operation sketches
+
+These names describe evidence in a particular call. They require no common service or new database. Pass only the facts for the selected case. If the caller can already supply the data, keep the decision local and pure.
+
+| Name | Minimum meaning for the example |
+| --- | --- |
+| `TicketEvidence` | Snapshot with scoped native state and incarnation, labels, holds, prerequisite results, required Requests, claim and confirmed starts. For review or closure include open PRs, checks, remaining work and generation-bound final proof. Carry the reader's source revisions. Evaluate time only at the supplied `atMs`. |
+| `Cause` | Stable identity, source revision, affected scope and release condition. For a timed hold include its authorized expiry. Order by scope and stable ID. Multiple causes can apply to one step. Withhold private details outside the reader's grant. |
+| `Coverage` | For each required source distinguish complete, partial, stale and unavailable. Empty data from a failed or incomplete read never clears a restriction. Unknown lifecycle or delivery is represented by null. A dated prior observation can be shown separately. |
+| `TicketDecision` and `StepEligibility` | BO-09 returns a phase, delivered result, separate pause and blocker lists, coverage, eligibility and at most one action. A step needs only the relevant causes, coverage and eligibility. A known prohibiting cause gives false. If a required fact is missing and no prohibition is known, use null. Neither result admits a start. Recheck current authority before any effect. |
+| `ChildObservation` | Work identity, claim generation, child and attempt IDs, host boot, last observation and stop acknowledgment. Use unknown for missing data. A mirror never counts as another child. Group by work and generation without dropping authorized siblings. |
+
+### A decision on a second machine
+
+Use one Active ticket with a strict pause on the wiring step, a manual external block, a missing hit event and a required design Request. Give both readers the same authorized snapshot. The audio fixture belongs to an independently permitted step.
+
+| New observation | Expected decision for wiring |
+| --- | --- |
+| Cold reader on machine B, no local agent | Active, one pause and three blockers. Return no action. B can still identify the separate fixture work. |
+| Release the pause and accept the same Command twice | Active, no pause, manual block and missing event still visible. No launch. |
+| Clear the manual block. The event listing loses page two | Keep the known unmet result visible and flag partial coverage. Withhold wiring. |
+| Recover a complete listing, see a draft PR | Still blocked. The agreed ready revision has not been observed. |
+| Verify the current ready revision and all other grants | Reuse the saved clip. Competing resumes can admit only the same scoped child once. Recheck the landing result before declaring delivery. |
+
+The explicit pause in this example covers only wiring. A ticket-wide pause also stops the fixture. The same test with a non-blocking Request omits that cause entirely. Run this case against local fixtures first. A passing model cannot establish live cross-machine recovery.
 
 ### Required revisions to the earlier sketches
 

@@ -2,11 +2,11 @@
 
 **For the planned V1 tickets.** Read the issue and its one example first. Stop when the example and safety checks pass. A proposal, dependency diagram or estimate does not authorize more scope. If an existing command passes, save the evidence and skip custom logic. [Delivery still requires an Aiur package wrapper](requirements.md#component-packages). Reuse one that already passes.
 
-**New feature outside the launch plan?** Follow the [normal contribution guidance](../../../../CONTRIBUTING.md#reuse-before-invention). The packet paths, evidence template and scope checker below belong to the launch plan. [Examples](integration/learning/FEATURES.md) show when a design concern deserves action.
+**New feature outside the launch plan?** Follow the [normal contribution guidance](https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/CONTRIBUTING.md#reuse-before-invention). The packet paths, evidence template and scope checker below belong to the launch plan. [Examples](integration/learning/FEATURES.md) show when a design concern deserves action.
 
 ## Before writing code
 
-For changes to the factory, reuse the [aiur-improve](../../../../.claude/skills/aiur-improve/SKILL.md) decision from intake. [Worked decisions](integration/OPTIMIZE.md#start-with-a-factory-request) show when a guide is enough and which guarantees need code. Skip a repeat review on each ticket. When evidence changes, [replay the affected example](integration/learning/README.md#when-to-reopen-a-decision) and keep an opposite case that must still work.
+For changes to the factory, reuse the [aiur-improve](integration/OPTIMIZE.md#start-with-a-factory-request) decision from intake. [Worked decisions](integration/OPTIMIZE.md#start-with-a-factory-request) show when a guide is enough and which guarantees need code. Skip a repeat review on each ticket. When evidence changes, [replay the affected example](integration/learning/README.md#when-to-reopen-a-decision) and keep an opposite case that must still work.
 
 1. Name the one caller, input, expected result and failure case. Try the native command or an existing function in a clean workspace. Save that reproduction. For a new capability without a baseline, implement the simplest correct reference first.
 2. Reserve only the issue's exact paths and a colocated test. No concurrent edits to a manifest, lockfile, barrel, schema, registry or public command. When a shared edit is essential, stop, use its one owner and re-level the graph. Prefer deletion or an adapter over a second writer.
@@ -43,7 +43,7 @@ If the advantage is smaller than the planned threshold, noise dominates, a new f
 
 ## Pull request evidence
 
-Paste the following short record into the existing review. The owner checks scope and the reviewer checks the reproduction. Reject missing evidence. For documentation or a removal that cannot affect execution, give the reason timing is inapplicable and verify the example. The planning checks run offline. A future V1 branch must wire its own required checks before unattended work.
+Paste the following short record into the existing review. The owner checks scope and the reviewer checks the reproduction. Reject missing evidence. For documentation or a removal that cannot affect execution, give the reason timing is inapplicable and verify the example. The planning checks run offline. Run the independent V1 checks in a clean checkout. Add a package check with the first implementation before allowing unattended work.
 
 ```text
 Caller / issue / allowed paths / direct alternative:

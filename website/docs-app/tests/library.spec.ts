@@ -84,7 +84,7 @@ test('each public record has one static page, card, matrix row and search entry'
 test('every verification plan and workflow example reaches its own component', () => {
   const location = resolve(root, research, 'implementation')
   const { tickets } = loadExamples(location)
-  const { methods, workflows } = loadChecks(location, tickets)
+  const { methods, workflows, handoffs } = loadChecks(location, tickets)
   const specified = new Set<string>()
   for (const { summary: row } of entries) {
     const html = file('components/' + row.slug + '.html')
@@ -94,6 +94,22 @@ test('every verification plan and workflow example reaches its own component', (
     expect(plan, row.id).toContain('Proposed for ' + method.ticket)
     expect(plan, row.id).toContain(methodLabels[method.method])
     expect(plan, row.id).toContain('href="/docs/v1/verification#')
+    const spec = 'https://github.com/aiur-team/aiur/blob/v1/' + research + '/implementation/components/' + row.id + '.md'
+    expect(html, row.id).toContain('href="' + spec + '"')
+    const source = readFileSync(resolve(location, 'components', row.id + '.md'), 'utf8')
+    for (const t of tickets.filter(t => t.component === row.id)) {
+      const detail = html.split('<summary>' + t.id)[1]?.split('</details>')[0] ?? ''
+      expect(detail, t.id).toContain('href="' + spec + '#' + t.id.toLowerCase() + '"')
+      expect(detail, t.id).toContain('/issues/' + t.tracker + '"')
+      expect(source, t.id).toContain('### ' + t.id + '\n')
+      const example = handoffs.find(h => h.ticket === t.id)
+      expect(detail.includes('<strong>Parallel work</strong>'), t.id).toBe(!!example)
+      if (example) {
+        expect(detail, t.id).toContain(example.check.split(' ').slice(0, 4).join(' '))
+        expect(source.split('### ' + t.id + '\n')[1].split('### ')[0], t.id).toContain(example.check)
+        expect(plan, t.id).toContain('href="/docs/v1/verification#when-parallel-work-meets"')
+      }
+    }
     const cases = workflows.filter(w => ids.includes(w.ticket))
     expect(html.match(/<strong>Workflow example<\/strong>/g)?.length ?? 0, row.id).toBe(cases.length)
     for (const item of cases) {
@@ -311,6 +327,10 @@ test('guides join the reviewed plan to illustrated examples', () => {
   for (const { summary: s, profile } of entries) {
     const html = file('components/' + s.slug + '.html')
     expect(html.includes('class="profile-value"'), s.id).toBe(true)
+    expect(html.includes('href="/#component/' + s.slug + '"'), s.id).toBe(true)
+    expect(html.includes('node docs/v1.mts reuse ' + s.id), s.id).toBe(true)
+    expect(html.includes('audited V0 checkout'), s.id).toBe(true)
+    expect(html.includes('/blob/v1/docs/research/2026-12-15-aiur-v1-component-review/implementation/components/' + s.id + '.md'), s.id).toBe(true)
     expect(html.includes('class="interface-art"'), s.id).toBe(illustrated.has(Number(s.id.slice(3))))
     expect(html.match(/class="lifeline"/g), s.id).toHaveLength(3)
     expect(html.match(/class="payload"/g), s.id).toHaveLength(4)
@@ -320,6 +340,23 @@ test('guides join the reviewed plan to illustrated examples', () => {
     expect(html.includes('Determinism · ' + profile.level + '/5 · ' + s.balance), s.id).toBe(true)
     for (const p of profile.peers) expect(html.includes(p.url), p.url).toBe(true)
   }
+})
+
+test('the handoff separates archived views from proposed ticket decisions', async ({page}) => {
+  await page.setViewportSize({width: 360, height: 800})
+  await page.goto('v1/roadmap#reuse-without-rebuilding')
+  const main = page.locator('main')
+  await main.getByRole('link', { name: 'dashboard', exact: true }).click()
+  await expect(page).toHaveURL(/components\/dashboard#reuse-options$/)
+  await expect(main).toContainText('node docs/v1.mts reuse BO-48')
+  await expect(main.getByRole('link', {name: 'Dashboard reuse map'})).toHaveAttribute('href', /\/blob\/v1\/.*V0-REUSE.md#dashboard$/)
+  await page.goto('components/group-tickets')
+  await expect(main).toContainText('each pause and blocker')
+  const contract = await main.locator('.profile-contract').textContent()
+  for (const field of ['pauses:Cause[]', 'blockers:Cause[]', 'eligible:boolean|null']) expect(contract).toContain(field)
+  await page.goto('components/ticket-details')
+  await expect(main.locator('.interface-art')).toContainText('required design Request')
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360)
 })
 
 test('sequence messages connect their participants at both screen sizes', async ({ page }) => {
@@ -342,7 +379,9 @@ test('agent handoff opens the reservation example without starting work', async 
   await page.setViewportSize({width: 360, height: 780})
   await page.goto('v1/roadmap#start-the-pilot')
   const main = page.locator('main')
-  await expect(main.getByRole('link', {name: 'one-page agent handoff'})).toHaveAttribute('href', /\/V1\.md$/)
+  await expect(main.getByRole('link', {name: 'one-page agent handoff'})).toHaveAttribute('href', /\/blob\/v1\/V1\.md$/)
+  await expect(main).toContainText('git clone --branch v1 --single-branch')
+  await expect(main).toContainText('node --test checks/*.test.mjs')
   await main.getByRole('link', {name: 'one reservation'}).click()
   await expect(page).toHaveURL(/components\/group-runner#ticket-examples$/)
   const example = main.locator('details').filter({hasText: 'V1-01-A'})
@@ -432,4 +471,20 @@ test('workflow restart advice opens from the operation that owns the repair', as
   expect(await receipts.evaluate(t => t.scrollWidth <= t.clientWidth)).toBe(true)
   await expect(main.getByRole('link', { name: 'Tool comparison and licenses' })).toHaveAttribute('href', /WORKFLOW-TOOLS.md$/)
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+})
+
+test('an impact sound can wait on combat without repeating the clip', async ({page}) => {
+  await page.setViewportSize({width: 360, height: 780})
+  await page.goto('components/group-intake#verification-plan')
+  await page.locator('main').getByRole('link', {name:'When parallel work meets'}).click()
+  await expect(page.locator('#when-parallel-work-meets')).toBeInViewport()
+  const view = page.getByRole('region', {name:'Example of parallel work'})
+  await expect(view).toContainText('Use the existing hit detector')
+  for (const [stage, result] of [['Waiting','Wiring is blocked'],['PR ready','resume wiring once'],['Landed','silence on a miss']]) {
+    const button = view.getByRole('button', {name:stage, exact:true})
+    await button.press('Enter')
+    await expect(button).toHaveAttribute('aria-pressed','true')
+    await expect(view).toContainText(result)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  }
 })

@@ -31,7 +31,7 @@ mkdir "$scratch/home" "$scratch/consumer"
 | BO-61 | Two offline CLI cases and 112 statistics tests passed, including tampering and censoring | No multi-arm factory comparison |
 | BO-65 | Eleven launcher tests passed, including duplicate startup and stale sessions | Simulated tmux and daemon responses |
 | BO-72, BO-75 | Both package isolation checks passed and the candidate tag matched the manifest version | Static references and version syntax only |
-| BO-77 | Four gateway proof cases passed, including a deliberately overlapping dispatch | Recorded inputs only. [Live fleet evidence](../../MPG-701-evidence.md) remains incomplete |
+| BO-77 | Four gateway proof cases passed, including a deliberately overlapping dispatch | Recorded inputs only. [Live fleet evidence](https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/docs/research/MPG-701-evidence.md) remains incomplete |
 
 The analytics test modules import one another. Running discovery without the analytics root on the Python path produced three import errors. An incomplete launcher copy without project files and an isolated home failed eight tests. The commands above include both fixes.
 
@@ -57,7 +57,7 @@ BO-62 runs a private Node analysis worker. These synthetic failures exercise its
 )
 ```
 
-Two failures yielded an empty array. Three yielded a failures recommendation with a sample of three and a target of 75% against a 100% failure rate. The [rule](../../../../src/priv/optimizer/analyze.mts#L56-L71) computes the target from a fixed fraction. No intervention or improvement was measured.
+Two failures yielded an empty array. Three yielded a failures recommendation with a sample of three and a target of 75% against a 100% failure rate. The [rule](https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/src/priv/optimizer/analyze.mts#L56-L71) computes the target from a fixed fraction. No intervention or improvement was measured.
 
 ## Distribution checks
 

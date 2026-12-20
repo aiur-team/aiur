@@ -29,7 +29,7 @@ const samples = {
 
 const lanes = [
   ['Open', '#43', 'Receipt email', 'Waiting on #42', 'circle-stack'],
-  ['Active', '#42', 'Checkout', 'Design Request', 'question-mark-circle'],
+  ['Active', '#42', 'Checkout', 'Required design Request', 'question-mark-circle'],
   ['Done', '#41', 'Cart total', 'Verified', 'check-badge']
 ]
 const keys = [
@@ -97,7 +97,7 @@ const wave = [5, 9, 6, 23, 38, 12, 23, 16, 34, 20, 10, 8, 6, 12, 26, 35, 14, 28,
           </div>
         </div>
         <div class="bubble chosen">
-          <small>Request · #42</small><b>Which checkout layout should I ship?</b>
+          <small>Required Request · #42</small><b>Which checkout layout should I ship?</b>
           <span>Awaiting your Command</span>
         </div>
       </div>
@@ -136,7 +136,7 @@ const wave = [5, 9, 6, 23, 38, 12, 23, 16, 34, 20, 10, 8, 6, 12, 26, 35, 14, 28,
         <b class="feature">Checkout</b>
         <small>Claim owner · Build host B</small>
         <div class="event"><span class="alert" v-html="glyph('pause-circle', 20)"></span>
-          <span><b>Blocked</b>Waiting on #41 · Cart total</span>
+          <span><b>Layout blocked</b>Waiting on the required design Request</span>
         </div>
         <div class="bubble"><small>Latest review · 2 min ago</small>Check the total after applying a discount.</div>
       </div>

@@ -78,6 +78,8 @@ On 16 December 2026 a guarded description update linked the affected issues to t
 
 Keep the original [filing receipt](../tracker.json) intact. The review and history JSON files own this dated assessment. Later operator changes in GitHub take precedence. Do not replay a checklist over newer work.
 
-From this directory on Node 24 run `node check.mts`, `node surfaces.mts` and `node uses.mts`. Add `--write` to those commands to regenerate the Markdown from its source. Run `node meter.mts` and `node replay.mts` for the synthetic cost controls and isolated Git experiment. The latter needs Git and child processes. `node ../tools/receipt.mts --live` reads the authorized GitHub tracker to detect drift.
+Use the [current V1 handoff](issue-links.json) for the active spec links. The [branch guide](../../../../../V1.md) distinguishes the clean planning checkout from the publication checkout. Use `node check.mts --plan` for the standalone checks. The full audit on `main` also opens the archived evidence behind the citations.
+
+From this directory on Node 24 run `node check.mts --plan`, `node surfaces.mts` and `node uses.mts`. Append `--write` to regenerate the Markdown from its source. Only the separate publication checkout runs `node check.mts` without `--plan`. Run `node meter.mts` and `node replay.mts` for the synthetic cost controls and isolated Git experiment. The latter needs Git and child processes. `node ../tools/receipt.mts --live` reads the authorized GitHub tracker to detect drift.
 
 Still unresolved are the cost and permissions of real conditional storage, provider lookup after an ambiguous acceptance, the atomic boundary of external effects, full egress coverage, and acceptable observation age under measured load. Fail the affected guarantee closed until independently verified.

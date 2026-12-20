@@ -115,7 +115,7 @@ export default withMermaid(defineConfig({
       location.replace(${JSON.stringify(siteData.base + 'v0/')} + location.search + location.hash)
     }`]]
   },
-  ignoreDeadLinks: [/\.claude\//, /\.codex\//, /src\/lib\//, /src\/test\//],
+  ignoreDeadLinks: [/src\/lib\//, /src\/test\//],
   appearance: {
     initialValue: 'dark',
     storageKey: 'aiur-theme'

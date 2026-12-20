@@ -26,8 +26,11 @@ for (const r of rows) {
   const match=r.evidence.match(/^([\w./-]+)#L(\d+)(?:-L(\d+))?$/)
   assert(match && !match[1].startsWith('/') && !match[1].includes('..'),r.evidence)
   const [,path,first,last=first]=match
-  const text=readFileSync(join(root,path),'utf8').trimEnd().split('\n')
-  assert(+first>0 && +last>=+first && +last<=text.length && text.slice(+first-1,+last).join('').trim(),r.evidence)
+  assert(+first>0 && +last>=+first && Number.isSafeInteger(+last),r.evidence)
+  if (!process.argv.includes('--plan')) {
+    const text=readFileSync(join(root,path),'utf8').trimEnd().split('\n')
+    assert(+last<=text.length && text.slice(+first-1,+last).join('').trim(),r.evidence)
+  }
   lines.push('### '+r.id,'',
     '**['+item.title+'](../../components/'+r.id+'.md) · '+modes[r.mode]+'**. '+r.preference+' '+r.boundary,'',
     '**[Test '+r.ticket+']('+repo+'/issues/'+t.tracker+')**. '+r.proof+' [V0 evidence]('+repo+'/blob/'+base+'/'+r.evidence+')','')

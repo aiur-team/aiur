@@ -1,4 +1,5 @@
 import { profiles } from './profiles.ts'
+import { presentation } from '../../../docs/research/2026-12-15-aiur-v1-component-review/implementation/tools/presentation.mjs'
 import { readFileSync } from 'node:fs'
 import { methods, questions } from '../../../docs/research/2026-12-15-aiur-v1-component-review/library/src/study-map.js'
 import { resolve } from 'node:path'
@@ -83,24 +84,23 @@ export function readInputs(root: string): Inputs {
     .flatMap(file => read('implementation/sources/' + file))
   const tickets: Ticket[] = read('plan').tickets
   const catalog: Catalog = read('library/src/catalog')
-  const preview = JSON.parse(readFileSync(resolve(root, 'website/public/directory.json'), 'utf8'))
   unique(reviewed.map(r => r.id), tickets.length, 'reviewed rating')
   for (const t of tickets) {
     const rating = reviewed.find(r => r.id === t.id)
     assert(rating && Number.isInteger(rating.level) && rating.level >= 1 && rating.level <= 5, t.id + ' rating')
-    const card = preview.components.find((c: { id: string }) => c.id === t.component)
-    assert.equal(card?.level, rating.level, t.id + ' homepage rating')
-    t.assessment.level = rating.level
+    const owner = catalog.audit.find(a => a.component === t.component)!
+    const card = presentation(t, rating, owner.settings)
+    t.outcome = card.summary
+    t.example = card.example
+    t.assessment.level = card.level
+    t.assessment.agent = card.judgment
+    t.assessment.code = card.operation
+    owner.settings = card.settings
     // Both surfaces narrowed to native tools. Keep the original, broader proposals in the archive.
     if (t.component === 'tui' || t.component === 'watch-app') {
-      t.outcome = card.summary
-      t.example = card.example
       t.why = rating.choice
-      t.assessment.agent = card.judgment
-      t.assessment.code = card.operation
       t.assessment.test = rating.failure
       t.assessment.retirement = rating.probe
-      catalog.audit.find(a => a.component === t.component)!.settings = card.settings
       const capability = catalog.items.find(c => c.id === t.component)!
       capability.long = t.component === 'tui'
         ? 'Open a saved result in a terminal pager. Use a separate pane for a live session if one is available.'

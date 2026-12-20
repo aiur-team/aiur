@@ -163,10 +163,10 @@
     "id": "BO-09",
     "value": "Give every machine the same answer about what a ticket needs next and prevent duplicate starts.",
     "detail": "A ticket is Active, paused by a user and waiting on a prerequisite. A second machine resumes it. The pause clears, the dependency remains visible as a blocker and no new worker starts.",
-    "why": "Open, Active and Done can coexist with several independent reasons to wait. Code derives the next action from current evidence so delayed updates cannot erase a blocker or repeat a launch.",
+    "why": "An Open or Active ticket can have several reasons to wait. Code derives one next action from current evidence and keeps all pauses and blockers visible. A late update cannot erase a blocker or repeat a launch.",
     "dashboard": "Show the lifecycle, delivery result and separate Paused and Blocked filters. Ticket details list each cause, its scope and the actions currently allowed.",
     "data": "Ticket Handling combines tracker facts, holds, attempts, claims and pull request results into a decision. The tracker keeps native revisions and the merge queue supplies landing proof.",
-    "metric": "Count new worker starts while any required hold or prerequisite remains unresolved. The expected count is zero across all machines.",
+    "metric": "Count starts in the affected scope while a required hold or prerequisite remains unresolved. Expect zero across machines. Track independent steps that could still finish.",
     "actors": [
       "Second machine",
       "Ticket Handling",

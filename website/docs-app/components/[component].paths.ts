@@ -29,7 +29,7 @@ const guides: Record<string, string> = {
   'BO-76': '/guide/stream-deck', 'BO-78': '/concepts/executor'
 }
 
-const skillSource = 'https://github.com/aiur-team/aiur/blob/d8a332ebdc356fe96462f816a86554ba4e6b4a1a/docs/research/2026-12-15-aiur-v1-component-review'
+const skillSource = 'https://github.com/aiur-team/aiur/blob/v1/' + research
 // Publish only the reviewed settings example and table from the workspace study.
 const retentionStudy = readFileSync(resolve('../..', research, 'implementation/integration/RETENTION.md'), 'utf8')
 const retention = retentionStudy.match(/### Proposed settings\n([\s\S]*?)\nReject malformed/)
@@ -232,6 +232,8 @@ ${t.risk} ${a.test}
 
 **${f.availability}** · ${f.works}
 
+Source commands here refer to the [audited V0 checkout](https://github.com/aiur-team/aiur/tree/${revision}). You can read the examples without installing V0.
+
 ${f.usage}
 
 ${/\baiur (?!team)/i.test(f.usage) ? 'Check your installed help first. Some checkout commands are missing from the stable CLI 0.0.8 package.' : ''}
@@ -239,6 +241,10 @@ ${/\baiur (?!team)/i.test(f.usage) ? 'Check your installed help first. Some chec
 [V0 documentation](${guides[s.id] ?? '/v0/'}) · [Review evidence](#evidence)
 
 ## Reuse options
+
+In a [V1 checkout](/v1/roadmap#start-the-pilot), run ${code('node docs/v1.mts reuse ' + s.id)} to find prior code, tests and gaps. The lookup prints paths and optional Git commands. It leaves the working tree unchanged.
+
+${['BO-15','BO-23','BO-29','BO-47','BO-48','BO-58','BO-59','BO-60'].includes(s.id) ? '[Dashboard reuse map](' + skillSource + '/implementation/launch/V0-REUSE.md#dashboard) · [Compare the shipped view with the package](/v1/roadmap#reuse-without-rebuilding)' : ''}
 
 **Open for review** · Both paths keep the [Aiur package wrapper](/v1/architecture#interfaces) for ${code(t.component)} and its product interfaces.
 
@@ -310,7 +316,7 @@ ${evidence}
 
 ${entry.leads.length > 1 ? '**Also check** · ' + entry.leads.slice(1).join(' · ') : ''}
 
-[Original proposal](${source + research}/${entry.proposal}) · [Research question](${source + research}/${entry.study})
+[Current V1 specification](${skillSource}/implementation/components/${s.id}.md) · <a href="/#component/${s.slug}" target="_self">Homepage example</a> · [Original proposal](${source + research}/${entry.proposal}) · [Research question](${source + research}/${entry.study})
 `
 }
 

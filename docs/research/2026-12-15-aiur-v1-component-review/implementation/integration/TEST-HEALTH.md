@@ -75,20 +75,20 @@ end'
 ```
 
 [base]: https://github.com/aiur-team/aiur/tree/7d439b730386fd73a7b2a322912acb2931861850
-[entries]: ../../../../../src/test/quarantine.d
-[selector]: ../../../../../scripts/run-quarantined-tests.py#L105-L125
-[wildcard]: ../../../../../src/test/quarantine.d/6144.txt
-[two]: ../../../../../src/test/quarantine.d/8464.txt
-[exclude]: ../../../../../src/test/test_helper.exs#L63-L87
-[nightly]: ../../../../../.github/workflows/ci.yml#L311-L320
-[expiry]: ../../../../../src/lib/aiur/landing_watch/quarantine_lifter.ex#L51-L79
-[closed]: ../../../../../src/lib/aiur/landing_watch/quarantine_lifter.ex#L187-L202
-[reader]: ../../../../../src/lib/aiur/landing_watch/quarantine_nightly_results.ex#L56-L85
-[decision]: ../../../../../src/lib/aiur/landing_watch/quarantine_lifter.ex#L101-L117
-[file]: ../../../../../src/lib/aiur/landing_watch/quarantine_lifter.ex#L295-L319
-[renderer]: ../../../../../src/lib/aiur_web/capability_error.ex#L5-L16
-[test]: ../../../../../src/test/aiur_web/capability_error_test.exs#L5-L17
-[writers]: ../../../../../src/test/aiur/github/resource_store/merge_test.exs#L30-L87
+[entries]: https://github.com/aiur-team/aiur/tree/be8676b3be01919d599e82492bc8e64ec71921fc/src/test/quarantine.d
+[selector]: https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/scripts/run-quarantined-tests.py#L105-L125
+[wildcard]: https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/src/test/quarantine.d/6144.txt
+[two]: https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/src/test/quarantine.d/8464.txt
+[exclude]: https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/src/test/test_helper.exs#L63-L87
+[nightly]: https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/.github/workflows/ci.yml#L311-L320
+[expiry]: https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/src/lib/aiur/landing_watch/quarantine_lifter.ex#L51-L79
+[closed]: https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/src/lib/aiur/landing_watch/quarantine_lifter.ex#L187-L202
+[reader]: https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/src/lib/aiur/landing_watch/quarantine_nightly_results.ex#L56-L85
+[decision]: https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/src/lib/aiur/landing_watch/quarantine_lifter.ex#L101-L117
+[file]: https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/src/lib/aiur/landing_watch/quarantine_lifter.ex#L295-L319
+[renderer]: https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/src/lib/aiur_web/capability_error.ex#L5-L16
+[test]: https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/src/test/aiur_web/capability_error_test.exs#L5-L17
+[writers]: https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/src/test/aiur/github/resource_store/merge_test.exs#L30-L87
 [again]: https://github.com/aiur-team/aiur/issues/7241
 [first]: https://github.com/aiur-team/aiur/pull/7139
 [groups]: https://github.com/aiur-team/aiur/issues/4798
@@ -96,9 +96,9 @@ end'
 [cli]: https://github.com/its-everdred/open-game-maker/actions/runs/49060649864/job/150951906207
 [focus]: https://github.com/its-everdred/open-game-maker/pull/3059
 [ogmq]: https://github.com/its-everdred/open-game-maker/pull/3085
-[discipline]: ../../../../../AGENTS.md#tests-must-fail-without-the-production-change-they-guard
-[digest]: ../../../../../src/lib/aiur/ci/failure_digest.ex#L80-L102
-[flake]: ../../../../../src/native/flake_policy.rs#L7-L32
+[discipline]: https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/AGENTS.md#tests-must-fail-without-the-production-change-they-guard
+[digest]: https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/src/lib/aiur/ci/failure_digest.ex#L80-L102
+[flake]: https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/src/native/flake_policy.rs#L7-L32
 [i5564]: https://github.com/aiur-team/aiur/issues/5564
 [i6070]: https://github.com/aiur-team/aiur/issues/6070
 [i6144]: https://github.com/aiur-team/aiur/issues/6144

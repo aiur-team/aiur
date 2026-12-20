@@ -77,7 +77,7 @@ Try the handoff, reuse and proof tasks first on representative work. Keep shorte
 
 These examples are research inputs. Supply the fictional evidence only, make no external changes and grade each response against the stated check. The first five procedures have the pilot comparisons above. The other ten are untested proposals.
 
-The drafts and shared rules below are generated from [skillLibrary](../library/src/policies.json). Edit the owner there and run `node library/scripts/skill-study.mjs --write` from the review directory. [Preview checks](../library/README.md) detect stale text and links.
+The drafts and shared rules below are generated from [skillLibrary](../library/src/policies.json). Edit the owner there and run `node library/scripts/skill-study.mjs --write` from the review directory. [Preview checks](https://github.com/aiur-team/aiur/blob/main/docs/research/2026-12-15-aiur-v1-component-review/library/README.md) detect stale text and links.
 
 ### What changed in this request?
 
@@ -420,6 +420,8 @@ Name an observable outcome that would disprove your recommendation. Leave unobse
 **Owner** [BO-77](round-1-learn.md#bo-77) · **Used by** [`/aiur-build-order proof`](#prove-the-risky-part-first) · [`/aiur-component-test first-use`](#walk-through-first-use) · [`/aiur-component-test scenarios`](#challenge-the-acceptance-criteria)
 
 ## Installation checks
+
+For a consequential invariant, discover the project's own checker and frozen requirement first. Ask for a failing input just outside a proposed bound. Reproduce a real failure in the consuming project. Stop if a direct check answers the question. For a remaining gap follow the [project verification procedure](../implementation/integration/VERIFICATION.md#one-procedure-for-any-repository).
 
 - Install only Work Claims. Open all required guidance offline. Withhold one required file and verify that work remains blocked with the missing file identified.
 - Add Ticket Handling, then remove each component in turn. The remaining operation must keep its shared reference. Detect duplicate actions, missing owners, broken links and cycles.

@@ -1,7 +1,7 @@
 # Website Operating Notes
 
-The marketing site (Vite + TypeScript). Deploys to **aiur.team via Netlify
-from `main`** — website work pushes directly to `main`, no feature branch.
+The marketing site uses Vite and TypeScript. Send marketing and docs changes
+through a PR targeting `main`. Production deployment is a separate step.
 
 ## `docs-app/` is where the product docs live
 
@@ -12,11 +12,10 @@ Deck, quick start), `concepts/`. The rule that puts docs in the same PR as the
 change — and the list of changes exempt from it — is
 [`../AGENTS.md#docs-ship-with-the-change`](../AGENTS.md#docs-ship-with-the-change).
 
-**`docs-app/` is the exception to the push-to-`main` note above.** The
-direct-to-`main` practice covers the marketing site only. A `docs-app/` edit
-that documents a code change belongs in that change's own PR, on that change's
-branch — splitting it out is the failure mode this rule exists to stop. A
-docs-only correction with no code behind it may still go straight to `main`.
+For changes on `main`, carry the relevant docs in the same PR. V1 has its
+own history and checks. Land the spec on `v1`, then follow the
+[publication steps](DOCUMENTATION.md#publish-a-v1-change) on a branch from
+`main`. Keep the live ticket, spec, docs and homepage consistent.
 
 Prefer editing an existing page over adding one; a wrong page is worse than a
 missing one. A genuinely new page also needs a sidebar entry in
@@ -34,11 +33,9 @@ Run before every push:
   purpose: `npx tsx scripts/gen-golden.ts`.
 - `npm run build` — full Vite build.
 
-There is no CI gate for the marketing site, so these guards are the only safety
-net. `docs-app/` has one narrow gate: the required `lint` job runs
-`scripts/check-config-docs.py`, which fails when a config key has no entry in
-`docs-app/reference/configuration.md`. Everything else in `docs-app/` is
-unguarded and rests on review.
+The [website workflow](../.github/workflows/website.yml) also checks public
+references, V1 evidence, accessibility, responsive behavior and visual baselines.
+See [the local checks](DOCUMENTATION.md#check-a-change) before submitting.
 
 ## Manual browser testing
 

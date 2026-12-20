@@ -4,6 +4,8 @@
 
 ## Reproduce
 
+These are archived V0 packages. Use the separate [publication checkout](https://github.com/aiur-team/aiur/tree/b3200befeb4a3c602ab83b6c0fa8295334922ffe) only when revisiting this experiment. For a V1 change start from the recorded cases below.
+
 From the repository root, use Node 24. The [probe](host-probe.mjs) imports each local package's default public entry point. No install, provider, live account, service or network is needed.
 
 ```sh
@@ -27,13 +29,13 @@ Both synthetic apps use ticket 42, decision `choice-7` at revision 2 and thread 
 | Chat text | “approved” via simulated dictation | “approved” via typing |
 | Explicit later answer | Right | Analysis |
 
-Two messages generated **zero answer callbacks**. Calling [answer](../../../../../../packages/aiur-conversation/src/thread-controller.mjs#L109-L119) explicitly invoked one callback per host with its own choice. In both cards, switching the recommendation moved the selected option. Removing answer permission from the projection removed the form.
+Two messages generated **zero answer callbacks**. Calling [answer](https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/packages/aiur-conversation/src/thread-controller.mjs#L109-L119) explicitly invoked one callback per host with its own choice. In both cards, switching the recommendation moved the selected option. Removing answer permission from the projection removed the form.
 
-**The cards use the same text for optional and required choices.** Flipping `blocking` inserted one HTML attribute. Removing `data-blocking="true"` restored byte-identical markup. Both say “Awaiting your answer”. A host can add explanatory text today. See the [V0 renderer](../../../../../../packages/aiur-commands/src/render.mjs#L408-L425).
+**The cards use the same text for optional and required choices.** Flipping `blocking` inserted one HTML attribute. Removing `data-blocking="true"` restored byte-identical markup. Both say “Awaiting your answer”. A host can add explanatory text today. See the [V0 renderer](https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/packages/aiur-commands/src/render.mjs#L408-L425).
 
 ## When a preference message may be lost
 
-The [composer](../../../../../../packages/aiur-conversation/src/composer-controller.mjs#L146-L172) accepts a fulfilled callback as success. The [thread](../../../../../../packages/aiur-conversation/src/thread-controller.mjs#L65-L89) reports failures in its result and state.
+The [composer](https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/packages/aiur-conversation/src/composer-controller.mjs#L146-L172) accepts a fulfilled callback as success. The [thread](https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/packages/aiur-conversation/src/thread-controller.mjs#L65-L89) reports failures in its result and state.
 
 Returning the thread promise directly to the composer conflates those conventions.
 

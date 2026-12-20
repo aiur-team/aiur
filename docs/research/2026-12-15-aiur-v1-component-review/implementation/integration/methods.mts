@@ -5,7 +5,7 @@ import {fileURLToPath} from 'node:url'
 import {graph, inventory, root} from '../tools/graph.mts'
 import {methodLabels as labels, loadChecks, validateWorkflows, type Method as Row} from '../launch/examples.mts'
 
-export const {methods:rows,workflows}=loadChecks(root,graph.tickets)
+export const {methods:rows,workflows,handoffs}=loadChecks(root,graph.tickets)
 const byTicket=new Map(graph.tickets.map(t=>[t.id,t]))
 const path=new URL('METHODS.md',import.meta.url)
 
@@ -26,10 +26,13 @@ export function note(id:string){
     (row.method==='Test'?'':' Research only. No extra paths or required checks.')
 }
 
-export function workflowNote(id:string){
-  return workflows.filter(r=>r.ticket===id || byTicket.get(r.ticket)?.component===id)
-    .map(r=>'Workflow example · '+r.ticket+' · '+r.check).join('\n')
+function examples(data:typeof workflows,label:string,id:string){
+  return data.filter(r=>r.ticket===id || byTicket.get(r.ticket)?.component===id)
+    .map(r=>label+' · '+r.ticket+' · '+r.check).join('\n')
 }
+
+export const workflowNote=(id:string)=>examples(workflows,'Workflow example',id)
+export const handoffNote=(id:string)=>examples(handoffs,'Parallel work',id)
 
 function render(){
   validate(rows)
@@ -65,6 +68,9 @@ export function checkMethods(){
     const check=workflows.find(r=>r.ticket===t.id)
     assert.equal(!!workflowNote(t.id),!!check,t.id)
     if(check)assert(workflowNote(t.component).includes(check.check),t.id)
+    const handoff=handoffs.find(r=>r.ticket===t.id)
+    assert.equal(!!handoffNote(t.id),!!handoff,t.id)
+    if(handoff)assert(handoffNote(t.component).includes(handoff.check),t.id)
     const selected=rows.some(r=>r.ticket===t.id)
     assert.equal(!!note(t.id),selected)
     assert(note(t.component))
@@ -74,5 +80,5 @@ export function checkMethods(){
 if(process.argv[1]===fileURLToPath(import.meta.url)){
   if(process.argv.includes('--write'))writeFileSync(path,render())
   checkMethods()
-  console.log(rows.length,'recommendations and',workflows.length,'workflow checks. Eight invalid edits rejected.')
+  console.log(rows.length,'recommendations and',workflows.length,'workflow checks and',handoffs.length,'handoffs. Eight invalid edits rejected.')
 }

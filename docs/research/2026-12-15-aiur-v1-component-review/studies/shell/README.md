@@ -47,7 +47,7 @@ The [Node launcher](https://github.com/aiur-team/aiur/blob/357f7724c1eb47319ac59
 
 Counting these fragments as Bash alongside the explicitly declared files would raise Aiur's share from 1.35% to 2.09%. The same inference has not been applied to other projects. Trace the actual caller before choosing a language. The existing launcher also owns [locks and liveness](https://github.com/aiur-team/aiur/blob/357f7724c1eb47319ac595c15ae6373b71350ed7/packaging/npm/aiur-cli/libexec/engine/run.sh#L69-L99) and a [control watchdog](https://github.com/aiur-team/aiur/blob/357f7724c1eb47319ac595c15ae6373b71350ed7/packaging/npm/aiur-cli/libexec/engine/control.sh#L229-L266). These responsibilities make it hard to replace and test.
 
-The [project rule](https://github.com/aiur-team/aiur/blob/357f7724c1eb47319ac595c15ae6373b71350ed7/CONTRIBUTING.md#L36-L44) keeps new features in Rust or TypeScript. This study recommends native command recipes, skill instructions and retention of useful adapters under that rule. The [updated V1 decision](../../../product-decisions.md#allow-bash-components-in-v1) now permits standalone Bash commands.
+The [project rule](https://github.com/aiur-team/aiur/blob/357f7724c1eb47319ac595c15ae6373b71350ed7/CONTRIBUTING.md#L36-L44) keeps new features in Rust or TypeScript. This study recommends native command recipes, skill instructions and retention of useful adapters under that rule. The [updated V1 decision](https://github.com/aiur-team/aiur/blob/main/docs/research/product-decisions.md#allow-bash-components-in-v1) now permits standalone Bash commands.
 
 ## Component decisions
 

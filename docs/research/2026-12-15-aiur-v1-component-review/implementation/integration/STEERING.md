@@ -40,7 +40,7 @@ judge a new layout. Keep shipping reversible layout choices.
 
 A screenshot can carry more information than a paragraph. Reference a reviewed example the reader can already access. A useful counterexample (“not during onboarding”) keeps last week's preference from becoming a universal rule.
 
-For a single job, put the relevant excerpt directly in the brief. With a recurring procedure, link one local skill. In V0 an installed skill can be [recommended by lane](../../../../../website/docs-app/skills.md#recommended-skills). Verify that the selected provider and working directory actually receive the reference. A directory entry proves discovery only.
+For a single job, put the relevant excerpt directly in the brief. With a recurring procedure, link one local skill. In V0 an installed skill can be [recommended by lane](https://github.com/aiur-team/aiur/blob/main/website/docs-app/skills.md#recommended-skills). Verify that the selected provider and working directory actually receive the reference. A directory entry proves discovery only.
 
 The same host can pass scoped words to an agent with no checkout. This is ordinary project guidance today. The cross-host explanations, inferred suggestions and receipts below are V1 proposals.
 

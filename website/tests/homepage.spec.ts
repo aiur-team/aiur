@@ -18,12 +18,57 @@ test('preview directory supports grouped browsing, keyboard search and a sample 
   await expect(modal).toBeVisible()
   await expect(modal.locator('h2')).toHaveText('Request')
   await expect(modal.locator('code')).toContainText('Proposed skill')
+  await expect(modal.getByRole('link', { name: 'V1 spec' })).toHaveAttribute('href', '/docs/components/request')
+  await expect(modal.locator('.proposedCheck')).toContainText('one authorized Command')
+  await expect(modal.getByRole('link', { name: 'Verification plan' })).toHaveAttribute('href', '/docs/components/request#verification-plan')
   await modal.getByRole('button', { name: 'Copy prompt' }).click()
   const expected = await modal.locator('#previewPrompt').textContent()
   await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(expected)
   await page.goBack()
   await expect(modal).not.toBeVisible()
   await expect(query).toHaveValue('/aiur-request')
+})
+
+test('a ticket leads to the same component in the docs and homepage', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/#components')
+  const query = page.locator('#libraryQuery')
+  await query.fill('#9061')
+  await query.press('Enter')
+  const modal = page.locator('#finder')
+  await expect(modal.locator('h2')).toHaveText('Agent Runner')
+  await modal.getByRole('link', { name: 'V1 spec' }).click()
+  await expect(page).toHaveURL(/\/docs\/components\/group-runner$/)
+  const main = page.locator('main')
+  await expect(main.getByRole('link', { name: 'Current V1 specification' })).toHaveAttribute('href', /\/blob\/v1\/.*\/BO-01\.md$/)
+  await main.getByRole('link', { name: 'Homepage example' }).click()
+  await expect(page).toHaveURL(/\/#component\/group-runner$/)
+  await expect(modal.locator('h2')).toHaveText('Agent Runner')
+})
+
+test('find a parallel handoff from the game example and its ticket', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/#workflows')
+  await expect(page.locator('html')).toHaveClass(/ready/)
+  await expect(page).toHaveURL(/#workflows$/)
+  await expect(page.locator('#workflowTitle')).toBeInViewport()
+  const audio = page.locator('#parallel-work')
+  await expect(audio).toContainText('park the wiring step')
+  await expect(audio).toContainText('another machine')
+  await expect(audio.getByRole('link')).toHaveAttribute('href', '/docs/v1/verification#when-parallel-work-meets')
+  for (const query of ['#9061', 'V1-01-A']) {
+    await page.locator('#libraryQuery').fill(query)
+    await expect(page.locator('#results .unit')).toHaveCount(1)
+    await expect(page.locator('#results [data-entry="group-runner"]')).toBeVisible()
+  }
+  await page.locator('#libraryQuery').fill('V1-19-D')
+  await expect(page.locator('#results .unit')).toHaveCount(1)
+  await page.locator('#results [data-entry="group-workflow"]').click()
+  const link = page.getByRole('link', { name: 'Handoff examples' })
+  await expect(link).toHaveAttribute('href', '/docs/components/group-workflow#ticket-examples')
+  await expect(link).toBeVisible()
+  await page.goto('/?try=group-workflow#workflows')
+  await expect(page).toHaveURL(/#example$/)
 })
 
 test('the same ticket carries the mockup, prototype and implementation through either review path', async ({ page }) => {
@@ -73,6 +118,26 @@ test('every project links to the matching factory journey and keeps its handoffs
     await expect(page.locator('[data-station="9"]')).toHaveAttribute('aria-current', 'step')
     await expect(page.locator('#play')).toHaveAccessibleName('Replay story')
   }
+})
+
+test('the list shows the full proposed action for each skill', async ({page}) => {
+  await page.setViewportSize({width: 360, height: 800})
+  await page.goto('/?category=all#components')
+  await page.getByRole('button', {name: 'List view'}).click()
+  const capacity = page.locator('.unit').filter({has: page.locator('[data-entry="host-capacity"]')})
+  await expect(capacity.locator('.unitFoot code')).toBeVisible()
+  await expect(capacity.locator('.unitFoot code')).toHaveText('/aiur-run capacity')
+  const rows = await page.locator('#results .unit').evaluateAll(rows => rows.map(row => ({
+    id: row.querySelector('[data-entry]')?.getAttribute('data-entry'),
+    skill: row.querySelector('.unitFoot code')?.textContent
+  })))
+  const data = await (await page.request.get('/directory.json')).json()
+  expect(rows).toHaveLength(data.components.length)
+  for (const c of data.components) {
+    const expected = c.trial?.action ? c.skill.split(' ')[0] + ' ' + c.trial.action : c.skill
+    expect(rows.find(r => r.id === c.id)?.skill, c.id).toBe(expected)
+  }
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360)
 })
 
 test('determinism is a secondary category filter with shareable state', async ({ page }) => {

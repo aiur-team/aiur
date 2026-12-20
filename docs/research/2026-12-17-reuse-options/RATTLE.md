@@ -82,8 +82,8 @@ No Aiur Rattle binary was built or timed. No production speedup, token saving or
 [pilot]: ../2026-12-15-aiur-v1-component-review/implementation/launch/PILOT.md
 [fleet]: ../2026-12-15-aiur-v1-component-review/implementation/components/BO-39.md
 [fleet-cases]: ../2026-12-15-aiur-v1-component-review/implementation/components/BO-39.md#implementation-units
-[rust]: ../../../src/lib/aiur/gateway/reconcile_policy.rs#L14-L74
-[elixir]: ../../../src/lib/aiur/gateway/reconciled_view.ex#L130-L171
+[rust]: https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/src/lib/aiur/gateway/reconcile_policy.rs#L14-L74
+[elixir]: https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/src/lib/aiur/gateway/reconciled_view.ex#L130-L171
 [contracts]: ../2026-12-15-aiur-v1-component-review/implementation/components/BO-04.md
 [host]: ../2026-12-15-aiur-v1-component-review/implementation/integration/HOST-CAPACITY.md
 [impact]: ../2026-12-15-aiur-v1-component-review/implementation/integration/IMPACT.md#one-stateless-calculation

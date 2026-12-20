@@ -1,6 +1,6 @@
 # Which decisions deserve a wait?
 
-**Design review · 16 December 2026.** The [V0 skill](../../../../../.claude/skills/aiur-command/SKILL.md#blocking-is-the-exception) is historical evidence. The [V1 skill](SKILLS.md#aiur-request) `/aiur-request` is proposed. In V1 an agent opens a Request. A user or authorized Executor responds with a Command.
+**Design review · 16 December 2026.** The [V0 skill](https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/.claude/skills/aiur-command/SKILL.md#blocking-is-the-exception) is historical evidence. The [V1 skill](SKILLS.md#aiur-request) `/aiur-request` is proposed. In V1 an agent opens a Request. A user or authorized Executor responds with a Command.
 
 ## What the two projects establish
 
@@ -16,13 +16,13 @@ The same word can hide two decisions. Does the user have something useful to say
 
 ### Where V0 falls short
 
-A [blocking Command can stop a ticket worker](../../../../../website/docs-app/concepts/ticket-lifecycle-steps.md). The [operator can dismiss it](../../../../../src/test/aiur/decision_store/withdrawals_test.exs#L103-L120) without selecting an option. V1 needs to track the affected step and check permission separately.
+A [blocking Command can stop a ticket worker](https://github.com/aiur-team/aiur/blob/main/website/docs-app/concepts/ticket-lifecycle-steps.md). The [operator can dismiss it](https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/src/test/aiur/decision_store/withdrawals_test.exs#L103-L120) without selecting an option. V1 needs to track the affected step and check permission separately.
 
-The [V0 runner](../../../../../src/lib/aiur/agent_runner/turn_completion.ex#L64-L150) can [record a recommendation](../../../../../src/lib/aiur/decision_store/calls.ex#L65-L76) on a continuing turn. A final turn can end first. The optional flag alone proves neither a recorded choice nor delivery.
+The [V0 runner](https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/src/lib/aiur/agent_runner/turn_completion.ex#L64-L150) can [record a recommendation](https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/src/lib/aiur/decision_store/calls.ex#L65-L76) on a continuing turn. A final turn can end first. The optional flag alone proves neither a recorded choice nor delivery.
 
-[Late routing](../../../../../src/lib/aiur/decision_store/info.ex#L232-L265) checks for that record, a different option or custom text, and a merged PR number and SHA. A custom reply can restate what shipped.
+[Late routing](https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/src/lib/aiur/decision_store/info.ex#L232-L265) checks for that record, a different option or custom text, and a merged PR number and SHA. A custom reply can restate what shipped.
 
-[First-answer tests](../../../../../src/test/aiur/decision_store/answer_dispatch_test.exs#L128-L194) inject tracker callbacks. The [real lookup](../../../../../src/lib/aiur/commands/corrective_ticket_body.ex#L9-L29) uses the answer action ID. Finding no linked issue does not prove that the default shipped.
+[First-answer tests](https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/src/test/aiur/decision_store/answer_dispatch_test.exs#L128-L194) inject tracker callbacks. The [real lookup](https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/src/lib/aiur/commands/corrective_ticket_body.ex#L9-L29) uses the answer action ID. Finding no linked issue does not prove that the default shipped.
 
 ## The smallest decision
 
@@ -91,13 +91,13 @@ A single answer never becomes a project rule by accident. For coordinated work, 
 [review]: https://github.com/its-everdred/open-game-maker/blob/4e5943636f045535f7cace62b1531ce7c9c98b94/skills/gm-design-review/SKILL.md#L32-L38
 [flags]: https://github.com/its-everdred/open-game-maker/blob/4e5943636f045535f7cace62b1531ce7c9c98b94/packages/gm-cli/test/decide.test.ts#L122-L136
 [expiry]: https://github.com/its-everdred/open-game-maker/issues/669
-[retention]: ../../../../../src/test/aiur/decision_expiry_test.exs#L242-L255
-[cli]: ../../../../../website/docs-app/reference/cli-decisions.md#L124-L131
-[pause]: ../../../../../src/test/aiur/orchestrator/nonblocking_question_test.exs#L22-L65
+[retention]: https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/src/test/aiur/decision_expiry_test.exs#L242-L255
+[cli]: https://github.com/aiur-team/aiur/blob/main/website/docs-app/reference/cli-decisions.md#L124-L131
+[pause]: https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/src/test/aiur/orchestrator/nonblocking_question_test.exs#L22-L65
 [new-game]: https://github.com/its-everdred/open-game-maker/blob/4e5943636f045535f7cace62b1531ce7c9c98b94/docs/reference/game-commands.md#L145-L160
 [routing]: https://github.com/its-everdred/open-game-maker/blob/4e5943636f045535f7cace62b1531ce7c9c98b94/skills/gm-new-game/references/answer-routing.md#L7-L23
 [history]: https://github.com/its-everdred/open-game-maker/blob/4e5943636f045535f7cace62b1531ce7c9c98b94/services/api/test/design-decisions/store.test.ts#L92-L126
 [protocol]: https://github.com/its-everdred/open-game-maker/blob/4e5943636f045535f7cace62b1531ce7c9c98b94/skills/gm-new-game/references/question-protocol.md#L38-L45
 [race]: https://github.com/its-everdred/open-game-maker/blob/4e5943636f045535f7cace62b1531ce7c9c98b94/services/api/src/job-commands/answer.ts#L329-L347
-[correction]: ../../../../../src/test/aiur/commands/corrective_ticket_test.exs#L98-L114
+[correction]: https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/src/test/aiur/commands/corrective_ticket_test.exs#L98-L114
 [prefs]: https://github.com/its-everdred/open-game-maker/blob/4e5943636f045535f7cace62b1531ce7c9c98b94/preferences/README.md#L1-L7

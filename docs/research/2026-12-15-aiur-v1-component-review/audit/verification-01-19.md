@@ -41,9 +41,9 @@ In a disposable copy, replacing the planner’s event ID with a constant failed 
 
 **BO-15 · 16 December 2026.** The [offline probe](request-widget.mts) runs against the V0 renderer. From the repository root, run `node docs/research/2026-12-15-aiur-v1-component-review/audit/request-widget.mts`. Use Node 24. No provider or host is needed.
 
-For each pending [shared fixture](../../../../packages/aiur-commands/test/fixtures/command-states.json) the probe sets an answerable state. It renders twice with the same ID, choices, prompt and action. Only the version changes. The three pairs cover option selection, free response and media. All three produced byte-identical HTML. Changing the prompt, removing the action and changing the ID produced the expected differences in all nine controls.
+For each pending [shared fixture](https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/packages/aiur-commands/test/fixtures/command-states.json) the probe sets an answerable state. It renders twice with the same ID, choices, prompt and action. Only the version changes. The three pairs cover option selection, free response and media. All three produced byte-identical HTML. Changing the prompt, removing the action and changing the ID produced the expected differences in all nine controls.
 
-The [form](../../../../packages/aiur-commands/src/render.mjs#L352-L365) identifies the decision. The [example](../../../../packages/aiur-commands/examples/host.mjs#L105-L126) serves a list and has no answer handler. The [host API](../../../../src/lib/aiur/commands/host_api.ex#L333-L362) requires a positive expected version and a nonempty retry key. The form alone cannot recover the version the user saw. This is a host responsibility under the existing contract. The result says nothing about how a running dashboard retains its data.
+The [form](https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/packages/aiur-commands/src/render.mjs#L352-L365) identifies the decision. The [example](https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/packages/aiur-commands/examples/host.mjs#L105-L126) serves a list and has no answer handler. The [host API](https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/src/lib/aiur/commands/host_api.ex#L333-L362) requires a positive expected version and a nonempty retry key. The form alone cannot recover the version the user saw. This is a host responsibility under the existing contract. The result says nothing about how a running dashboard retains its data.
 
 For the proposed Request Widget, keep the revision with each displayed snapshot. Bind the Command and its retry key to that snapshot when the user commits. Reusing the newest version on submit would bind a choice to a question the user might never have seen. Reuse the display code if a real host can pass the following test.
 
@@ -61,7 +61,7 @@ cp -R packages/aiur-contracts "$scratch/"
 (cd "$scratch/aiur-contracts" && npm ci --ignore-scripts --no-audit --no-fund && npm test && npm run pack:check)
 ```
 
-Public registry checks on December 16 returned 404 for `@aiur/contracts` and `@aiur/commands`. That leaves public installation unconfirmed. The inspected `aiur-cli@0.0.8` tarball exposed only the `aiur` executable and contained no `gh-access`. The [source manifest](../../../../packaging/npm/aiur-cli/package.json) at 0.0.9 adds that executable. Recheck when a new release appears.
+Public registry checks on December 16 returned 404 for `@aiur/contracts` and `@aiur/commands`. That leaves public installation unconfirmed. The inspected `aiur-cli@0.0.8` tarball exposed only the `aiur` executable and contained no `gh-access`. The [source manifest](https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/packaging/npm/aiur-cli/package.json) at 0.0.9 adds that executable. Recheck when a new release appears.
 
 ```sh
 npm view @aiur/contracts version
