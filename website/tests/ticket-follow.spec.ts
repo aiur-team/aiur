@@ -149,12 +149,21 @@ test('ticket rows keep completed names beside their icons while reading later co
   await page.evaluate(()=>document.fonts.ready)
   const first=page.locator('#routeStops li').first()
   const shown=first.locator('.partLabel:visible')
-  const names=['Request','Voice Conversation','Speech Transcription']
+  const names=['Shared Chat','Request','Message Delivery']
   await expect(shown).toHaveText(names.slice(0,2))
   const layout=await routeGeometry(page)
   const upcoming=first.getByRole('link',{name:names[2]})
   await upcoming.hover()
   await expect(shown).toHaveText(names)
+  const spacing=await upcoming.evaluate(link=>{
+    const box=link.getBoundingClientRect()
+    const icon=link.querySelector('svg')!.getBoundingClientRect()
+    const label=link.querySelector('.partLabel')!.getBoundingClientRect()
+    const track=link.querySelector('.partTrack')!.getBoundingClientRect()
+    return Math.min(icon.left-box.left,box.right-label.right,label.top-box.top,box.bottom-track.bottom)
+  })
+  expect(spacing).toBeGreaterThanOrEqual(3)
+  expect(await routeGeometry(page)).toEqual(layout)
   await page.mouse.move(0,0)
   await expect(shown).toHaveText(names.slice(0,2))
   await first.locator('button').focus()
@@ -219,7 +228,7 @@ test('reduced motion follows both incoming wagons through all six stations and r
     await expect(route.nth(labels.length-2)).toHaveAttribute('aria-current','step')
     await page.keyboard.press('ArrowRight')
     await expect(route.last()).toHaveAttribute('aria-current','step')
-    // Leaving at the first midpoint makes the next arriving wagon the transit case.
+    // Leave at the first midpoint to capture the next wagon’s audio input.
     await route.first().click()
     await page.keyboard.press('Escape')
     await expect(open).toBeFocused()

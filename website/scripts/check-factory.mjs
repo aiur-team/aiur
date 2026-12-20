@@ -46,7 +46,7 @@ for(const reset of [-quarter,3*quarter]){
 assert(playback>1 && playback<2);
 assert.equal(slots,10);
 assert.equal(loop,slots*period);
-assert.equal(new Set(paint).size,slots);
+assert.equal(new Set(paint).size,heights.length);
 // Providers decorate the crane bases. Routing and physical timing stay provider-independent.
 const marks=['claude','codex','gemini','deepseek','kimi'].map(key=>{
   const path=modelMark(key).match(/<path d="([^"]+)"/)?.[1];
@@ -100,10 +100,13 @@ for(const pair of orders){
 }
 assert.equal(new Set(projects.map(p=>appArt(p.id))).size,slots);
 assert.equal(new Set(projects.map(p=>p.pairs.join(''))).size,slots);
-for(const {id,parts,pairs} of projects){
+for(const {parts,pairs} of projects){
   assert.equal(parts.length,4);
   assert.equal(pairs.length,starts.length);
   assert(pairs.every(mask=>[1,2,3].includes(mask)));
+}
+// Include tour-only products, such as the tram, in the four-stage asset checks.
+for(const id of new Set([...projects.map(p=>p.id),...journeys.map(s=>s.model)])){
   for(let n=1;n<=4;n++){
     const art=appArt(id,n),prev=appArt(id,n-1);
     assert(art.startsWith(prev)&&art.length>prev.length&&!/NaN|undefined/.test(art));
@@ -329,9 +332,9 @@ assert.equal(covered.size,12);
 // Follow takes over a real incoming load. The deadline passes before the
 // switch starts moving. The slot wraps, but its time origin does not.
 const stopsByStory=journeys.map(s=>s.steps.map(step=>step.station));
-assert.deepEqual(stopsByStory,[[0,1,2,3,4,5],[0,1,2,3,4,5]]);
+for(const stops of stopsByStory)assert.deepEqual(stops,[0,1,2,3,4,5]);
 const idleMoves=structuredClone(devices.map(d=>d.moves));
-const guides=orders.map((_,j)=>journey(stopsByStory[j%2],j));
+const guides=journeys.map((story,j)=>journey(stopsByStory[j],j,story.model));
 for(let slot=-1;slot<=2*slots;slot++){
   const origin=slot*period,original=order(slot,0);
   for(const age of [2.65-period+.001,-1,0,1,2.65-.001]){
@@ -366,7 +369,8 @@ function checkJourney(run,device){
     aligned(load(belt.start+(lipX-belt.from[0])/beltSpeed),[lipX,bus[0]],label+' bypass');
   }
   for(const s of segments){
-    assert(s.end>s.start&&s.top===5);
+    assert(s.end>s.start&&Number.isFinite(s.top));
+    assert.equal(s.stage===0,s.top===5);
     assert(s.epoch>=0&&s.epoch<loop);
     aligned(load(s.start),s.from,label+' pickup');
     aligned(load(s.end),s.to,label+' handoff');
@@ -389,7 +393,7 @@ function checkJourney(run,device){
     if(p.claw!==undefined){
       const hand=armPose(device(routes[l][p.claw]),now);
       aligned(hand,[p.x,p.y,p.z],label+' grip');
-      if(p.z>0)assert(hand.closed>.999&&hand.top===5);
+      if(p.z>0)assert(hand.closed>.999&&hand.top===p.top);
     }
     const current=steps.find(s=>Math.abs(t-s.mid)<s.hold/2);
     if(current){
@@ -429,7 +433,10 @@ function checkOverlay(choices){
 }
 for(const [j,guide] of guides.entries()){
   assert.equal(guide.run.j,j);
-  assert.deepEqual(guide.run.steps.map(s=>2*s.i+s.k),stopsByStory[j%2]);
+  assert.equal(guide.run.id,journeys[j].model);
+  assert.deepEqual(guide.run.steps.map(s=>2*s.i+s.k),stopsByStory[j]);
+  assert.deepEqual(guide.run.steps.map(s=>job(s.mid,guide.run).stage),[0,1,2,3,4,4]);
+  assert.equal(job(guide.run.release,guide.run).stage,4);
   const next=(j+1)%slots;
   const takeover=checkOverlay(new Map([[j,guide]]));
   // Clicking Follow must not move another load's crane, turn the switch
@@ -447,7 +454,7 @@ for(const [j,guide] of guides.entries()){
 }
 checkOverlay(new Map(guides.entries()));
 // Keep the machinery's early and late bypasses covered independently of
-// the public examples. Both guided stories visit every station.
+// the public examples. All guided stories visit every station.
 for(const [j,stops] of [[1,[0,2,3,4,5]],[0,[2,3,4]]]){
   const short=journey(stops,j);
   assert.deepEqual(short.run.steps.map(s=>2*s.i+s.k),stops);
@@ -468,7 +475,7 @@ function checkSpacing(l,runs,hz){
         floor=Math.min(floor,Math.hypot(p.x-q.x,p.y-q.y));
         screen=Math.min(screen,Math.hypot(u-q.u,v-q.v));
       }
-      active.push({x:p.x,y:p.y,z:p.z,u,v,outbound:p.rail&&age>0&&p.stage===run.steps.length});
+      active.push({x:p.x,y:p.y,z:p.z,u,v,outbound:p.rail&&age>0&&p.stage===run.segments.at(-1).stage});
     }
     if(frame%(period*hz)===hz){
       const outbound=active.filter(p=>p.outbound);

@@ -2,7 +2,7 @@ import gateway from '../../public/images/gateway.svg?raw';
 import {animateModels} from './app-art.js';
 import {armPose,at,chamber,depth,distance,diverters,ease,freightLayer,job,loop,offset,order,orders,period,projection,rail,routes,scaleOf,skew,slatPitch,slope,stations,switchState,wrap} from './yard-motion.js';
 import {trackEdge,center} from './railway.js';
-import {inputs} from './projects.js';
+import {inputs,paint} from './projects.js';
 import {craneArt,floorArt,plant,productArt,trainArt,treadMarks,yardDefs} from './yard-art.js';
 import {definitions} from './station.js';
 
@@ -52,10 +52,10 @@ function placeLoad(cur,load,shadow,under,freight,guided){
 }
 function buildPiece(el,freight){
  const [j,l]=numbers(el,'piece');
- const load=el.querySelector('[data-load]'),tile=load.querySelector('use'),model=load.dataset.model,shadow=el.querySelector('[data-shadow]');
+ const load=el.querySelector('[data-load]'),tile=load.querySelector('use'),shadow=el.querySelector('[data-shadow]');
  const normal=order(j,l);
  load.setAttribute('color',el.getAttribute('color'));
- let stage=-1,hidden=false,mode;
+ let stage=-1,hidden=false,mode,model;
  return (time,rotation,guides,following)=>{
   const t=projectClock(time,j);
   const off=t>=normal.release+4.3||t< -4.4;
@@ -63,19 +63,22 @@ function buildPiece(el,freight){
   if(hidden)return;
   const guide=!l&&guides.get(j);
   const run=guide?guide.run:normal;
-  const cur=job(t-offset(l),run);
+  // Remove wrap-around rounding at an exact user-selected midpoint.
+  const cur=job(t-offset(l)+(guide?1e-9:0),run);
   const nextMode=(run.mode+rotation)%inputs.length;
-  const nextStage=guide?0:cur.stage;
-  if(stage!==nextStage||mode!==nextMode){
+  if(stage!==cur.stage||mode!==nextMode||model!==run.id){
    mode=nextMode;
-   stage=nextStage;
+   stage=cur.stage;
+   model=run.id;
+   load.dataset.model=model;
+   load.setAttribute('color',paint[stage?model:normal.id]);
    tile.setAttribute('href',stage===0?'#yd-cargo-'+mode:'#model-'+model+'-'+stage);
    transform(tile,'scale('+scaleOf(stage)+')');
   }
   const selected=guide&&guide===following;
   load.toggleAttribute('data-follow-ticket',!!selected);
   const [x,y]=placeLoad(cur,load,shadow,el,freight,guide);
-  if(selected)return {x,y,z:cur.z,inside:!!cur.inside};
+  if(selected)return {x,y,z:cur.z,stage,inside:!!cur.inside};
  };
 }
 // Inline the same drawing twice. Each instance needs its own mask and paint IDs.

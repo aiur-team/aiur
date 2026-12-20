@@ -77,12 +77,12 @@ const anchor=(id,stage)=>stage?Math.max(8,heights[id][stage-1]*stageScale[stage]
 const shared=device=>device;
 
 // The same itinerary drives claws, loads, doors and switch blades.
-function itinerary(j,l,stops,resource=shared){
- const id=stops?null:variant(j,l),y=bus[l],b=branch[l];
+function itinerary(j,l,stops,resource=shared,id=variant(j,l)){
+ const y=bus[l],b=branch[l];
  const segments=[],steps=[];
  let t=0,pos=[30,y],stage=0;
  function add(end,to,type,device){
-  const s={start:t,end,from:pos,to,type,stage,id,device:device?.i,epoch:j*period+t,top:stops?5:anchor(id,stage)};
+  const s={start:t,end,from:pos,to,type,stage,id,device:device?.i,epoch:j*period+t,top:anchor(id,stage)};
   if(device)resource(device).moves.push(s);
   segments.push(s);t=end;pos=to;return s;
  }
@@ -112,7 +112,11 @@ function itinerary(j,l,stops,resource=shared){
   const i=Math.floor(k/2),index=k%2,finish=t+pitch/beltSpeed+hold;
   const segment=add(finish,[target,b],'machine',stations[l][i][index]);
   Object.assign(segment,{i,k:index,mid:(finish+segment.start)/2,hold,inspect:finish-.01});
-  steps.push(segment);stage++;
+  // A tour has six stops but the product has four layers. Intake keeps
+  // the source icon. Verify completes the model and Measure observes it.
+  stage=stops?Math.min(4,k):stage+1;
+  segment.nextStage=stage;
+  steps.push(segment);
  }
  if(returning)add(t+entryLength/beltSpeed,[spurEnd+r,y],'return');
  advance(exit);
@@ -131,7 +135,7 @@ export function arrival(time){
 
 // Only change the operations for that wagon. Keep every other train, load
 // and machine on its existing schedule, including when a tour closes early.
-export function journey(stops,j=0){
+export function journey(stops,j=0,model=variant(j,0)){
  if(!stops.length||stops.some((n,i)=>!Number.isInteger(n)||n<0||n>=6||n<=stops[i-1])){
   throw Error('Expected ordered stations on the six-stop line');
  }
@@ -139,7 +143,7 @@ export function journey(stops,j=0){
  const run=itinerary(j,0,stops,d=>{
   if(!moves.has(d))moves.set(d,{moves:[]});
   return moves.get(d);
- });
+ },model);
  for(const s of run.segments)s.epoch=wrap(s.epoch,loop);
  return {run,moves};
 }
@@ -215,7 +219,7 @@ export function job(t,run){
  const incoming=t<grip;
  if(incoming||t>=segments.at(-1).end){
   const [x,y]=wagon(t+offset(l),l,incoming,run.release);
-  return {x,y,z:0,stage:incoming?0:run.steps.length,rail:true};
+  return {x,y,z:0,stage:incoming?0:segments.at(-1).stage,rail:true};
  }
  const s=segments.find(s=>t<s.end),u=t-s.start,w=s.end-s.start;
  if(s.type==='arm')return {...carry(s,u),stage:s.stage,claw:s.device};
@@ -223,7 +227,7 @@ export function job(t,run){
  if(s.type==='machine'){
   const travel=(w-s.hold)/2;
   f=(clamp(u/travel)+clamp((u-travel-s.hold)/travel))/2;
-  if(t>=s.mid)stage++;
+  if(t>=s.mid)stage=s.nextStage;
  }
  if(s.type==='switch'||s.type==='return'){
   const inbound=s.type==='switch',d=f*entryLength;

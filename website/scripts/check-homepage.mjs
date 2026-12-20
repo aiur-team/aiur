@@ -12,7 +12,7 @@ import { factories, source } from '../src/home/factories.js'
 import { invocation, tryPrompt } from '../src/home/trials.js'
 import { presentation } from '../../docs/research/2026-12-15-aiur-v1-component-review/implementation/tools/presentation.mjs'
 import { needs } from '../src/home/needs.js'
-import { journeys, actions, stages, prompts } from '../src/home/journeys.js'
+import { journeys, actions, stages, prompts, forInput } from '../src/home/journeys.js'
 import { buildings } from '../src/home/yard-art.js'
 
 const read = file => readFileSync(new URL('../' + file, import.meta.url), 'utf8')
@@ -47,25 +47,34 @@ assert.equal(categories.size, data.categories.length)
 assert.equal(buildings.flat().length, categories.size)
 assert.deepEqual(new Set(buildings.flat().map(owner => data.components.find(c=>c.id===owner)?.category)),categories,
   'Each gateway must represent all six directory categories')
-// The same six physical buildings are used for both illustrated requests.
+// The same six physical buildings are used for all illustrated requests.
 const line = buildings.flat().map(id=>data.components.find(c=>c.id===id).category)
 assert.deepEqual(line, ['connect','extend','plan','run','ship','usage'])
 assert.equal(stages.length, line.length)
 assert.equal(actions.length, line.length)
-assert.equal(journeys.length, 2)
+assert.equal(journeys.length, 10)
+for (const key of ['model', 'name', 'prompt', 'image']) {
+  assert.equal(new Set(journeys.map(j => j[key])).size, journeys.length, 'Repeated journey ' + key)
+}
 assert.equal(prompts.length, inputIcons.length)
 for (const icon of inputIcons) glyph(icon)
-for (const story of journeys) {
+for (const example of journeys) for (const input of inputIcons.keys()) {
+  const story = forInput(example, input)
   assert.deepEqual(story.steps.map(s=>s.station), line.map((_,i)=>i))
   assert(story.name && story.prompt.trim() && story.image.trim())
+  const used = story.steps.flatMap(s => Object.keys(s.parts))
+  assert.equal(used.includes('speech-transcription'), input === 1, story.name + ' mismatched transcription')
+  if (input !== 1) assert(!used.some(id => /^(voice-|speech-|elevenlabs-)/.test(id)))
+  if (input === 2) assert(used.includes('artifact-bridge'))
+  assert.equal(used.length, new Set(used).size, story.name + ' repeats a component')
   for (const { station, text, parts } of story.steps) {
     const title = actions[station]
     const keys = Object.keys(parts)
     assert(title.trim() && text.trim() && keys.length > 0)
     assert(Object.values(parts).every(n => Number.isFinite(n) && n > 0), title + ' needs positive widths')
     assert(keys.every(id => ids.has(id)), title + ' uses an unknown component')
-    assert(keys.some(id => data.components.find(c=>c.id===id).category === line[station]),
-      title + ' needs at least one component at the illustrated building')
+    assert(keys.every(id => data.components.find(c=>c.id===id).category === line[station]),
+      title + ' must use components from its building')
   }
 }
 assert.doesNotMatch(raw + html, /chatgpt\.site|\.\.\/|\/Users\/|\/workspace\/|Open Game Maker|\bOGM\b/i)

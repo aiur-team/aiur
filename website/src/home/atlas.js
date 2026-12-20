@@ -164,7 +164,7 @@ export function atlas({data,glyph,esc,open,find,clear,search,edges}){
   mark();
  }
  function choose(id){
-  family=id||null;pinned=shown=null;
+  family=id||null;preview=pinned=shown=null;
   const url=new URL(location.href);
   if(level)url.searchParams.set('level',level);else url.searchParams.delete('level');
   if(family)url.searchParams.set('category',family);else url.searchParams.delete('category');
@@ -198,7 +198,7 @@ export function atlas({data,glyph,esc,open,find,clear,search,edges}){
   open(id,false,nodes.get(id));
  };
  document.addEventListener('click',e=>{
-  if(pinned&&!e.target.closest('#mapStage,#finder,#results,#mapLegend,#openSearch'))clear();
+  if(pinned&&e.target instanceof Element&&!e.target.closest('#mapStage,#finder,#results,#mapLegend,#openSearch'))clear();
  });
  svg.addEventListener('focusin',e=>{const node=e.target.closest('.mapNode');if(node?.matches(':focus-visible'))show(node.dataset.id)});
  svg.addEventListener('focusout',()=>show(null));

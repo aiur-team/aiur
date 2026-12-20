@@ -1,6 +1,6 @@
 import {buildings} from './yard-art.js';
 import {ease,lerp,clamp,journey,playback} from './yard-motion.js';
-import {actions,journeys,stages} from './journeys.js';
+import {actions,forInput,journeys,stages} from './journeys.js';
 import {ticketProgress} from './ticket-progress.js';
 
 const $=s=>document.querySelector(s);
@@ -23,9 +23,9 @@ function camera(host,marker){
   svg.setAttribute('viewBox',box.map(n=>n.toFixed(2)).join(' '));
   const scale=Math.min(width/box[2],height/box[3]);
   const left=width/2+(x-box[0]-box[2]/2)*scale;
-  const top=height/2+(y-box[1]-box[3]/2-(stopped?94:53))*scale;
+  const top=height/2+(y-box[1]-box[3]/2-(stopped?94:point.stage?80:53))*scale;
   marker.style.left=left+'px';
-  marker.style.top=Math.max(40,top)+'px';
+  marker.style.top=Math.max(point.stage&&stopped?61:40,top)+'px';
   marker.style.opacity=String(zoom);
   marker.classList.toggle('moving',!stopped);
  };
@@ -65,6 +65,9 @@ export function follow({yard,byId,glyph,esc}){
  const stations=buildings.flat().map(id=>byId.get(id));
  const focus=camera(host,marker);
  let story,stops,progress,index,active,time,zoom,origin,initial,finish;
+ // The train supplies the original input. Each new Follow picks a different
+ // assignment, even if the visitor reopens it before the next train arrives.
+ let nextStory=0;
  // Let a reader follow the highlighted names without pausing between buildings.
  // Approach and leave at belt speed. Slow down smoothly only inside a chamber.
  function readingRate(s){
@@ -109,7 +112,16 @@ export function follow({yard,byId,glyph,esc}){
    // part of the ticket before the first component has started.
    progress.update(at,value,(at+value)/stops.length,done);
    const approaching=ease((time+1.95)/1.7),leaving=ease((finish-time)/3);
-   if(point)focus(point,ease(zoom)*approaching*leaving,inside,delta===0);
+   if(point){
+    // The chamber roof covers the pallet while the machines work. Show
+    // the same SVG build above the roof, then reveal it on the actual belt.
+    if(marker.dataset.stage!==String(point.stage)){
+     marker.dataset.stage=point.stage;
+     marker.firstElementChild.innerHTML=point.stage?
+      `<svg viewBox="-41 -73 82 90" width="36" height="40"><use href="#model-${story.model}-${point.stage}"/></svg>`:progress.icon;
+    }
+    focus(point,ease(zoom)*approaching*leaving,inside,delta===0);
+   }
    hero.classList.toggle('atStation',!!inside);
   }
  };
@@ -125,7 +137,8 @@ export function follow({yard,byId,glyph,esc}){
   index=i;
   const {station}=story.steps[i],owner=stations[station];
   marker.dataset.family=owner.category;
-  marker.innerHTML=progress.icon+`<span>${esc(stages[station])}</span>`;
+  delete marker.dataset.stage;
+  marker.innerHTML=`<i></i><span>${esc(stages[station])}</span>`;
   const status=`${story.name}. ${actions[station]}. ${Object.keys(story.steps[i].parts).map(id=>byId.get(id).name).join(', ')}.`;
   host.setAttribute('aria-label',status);
   $('#ticketUpdate').textContent=status;
@@ -153,8 +166,9 @@ export function follow({yard,byId,glyph,esc}){
  start.onclick=()=>{
   const arrival=yard.arrival();
   origin=arrival.origin;
-  story=journeys[arrival.j%journeys.length];
-  tour.route={...journey(story.steps.map(s=>s.station),arrival.j),origin};
+  story=forInput(journeys[nextStory],arrival.input);
+  nextStory=(nextStory+1)%journeys.length;
+  tour.route={...journey(story.steps.map(s=>s.station),arrival.j,story.model),origin};
   stops=tour.route.run.steps;
   finish=tour.route.run.release+3.75;
   initial=arrival.age;

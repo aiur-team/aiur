@@ -30,8 +30,8 @@
 /* Reserve the width of the longest word before sharing the remaining space
    by weight. Hidden names keep their place during playback and seeking. */
 .ticketParts{container-type:inline-size;gap:5px}
-.ticketParts a{--symbol:clamp(12px,4.6cqi,18px);display:flex;flex-direction:column;gap:3px;flex-basis:min-content;
- min-width:24px;color:var(--muted);border-radius:4px;font-size:clamp(.625rem,3.75cqi,.8125rem);font-weight:550;line-height:1.08}
+.ticketParts a{--symbol:clamp(12px,4.6cqi,18px);--pad:clamp(3px,1.3cqi,6px);display:flex;flex-direction:column;gap:3px;flex-basis:min-content;
+ padding:4px var(--pad);margin:-4px -1px;min-width:24px;color:var(--muted);border-radius:6px;font-size:clamp(.625rem,3.75cqi,.8125rem);font-weight:550;line-height:1.08}
 .ticketParts a:is(:hover,:focus-visible){background:var(--rule);outline-offset:0}
 .partCaption{position:relative;align-self:center;min-height:2.16em;max-width:100%}
 .partCaption svg{position:absolute;left:50%;translate:-50% 0;width:var(--symbol);height:var(--symbol)}
@@ -60,7 +60,9 @@
 #ticketBeacon{position:absolute;translate:-50% calc(-100% - 8px);display:flex;align-items:center;gap:6px;background:var(--paper);border:1px solid var(--family);border-radius:9px;font-size:.84rem;font-weight:650;line-height:1;color:var(--family);padding:6px 10px;pointer-events:none;white-space:nowrap;box-shadow:0 4px 15px #041b4350}
 #ticketBeacon::after{content:"";position:absolute;top:100%;left:50%;translate:-50%;border:7px solid transparent;border-top-color:currentColor}
 #ticketBeacon.moving{color:var(--blue2);border-color:currentColor;border-radius:50%;padding:6px}
-#ticketBeacon.moving span{display:none}
+#ticketBeacon i{display:flex}
+#ticketBeacon.moving span,#ticketBeacon.moving:not([data-stage="0"]) i{display:none}
+#ticketBeacon.moving:not([data-stage="0"]){padding:0;border:none}
 @media(min-width:801px) and (max-height:740px){
  .hero:not(.following) #pitch{font-size:min(5.95svh,4.4vw)}
  .yardActions{margin-top:9px}
