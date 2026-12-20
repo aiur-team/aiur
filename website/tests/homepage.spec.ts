@@ -140,6 +140,13 @@ test('old workflow examples resolve to the same guide as the map', async ({ page
   await expect(page.getByRole('article', { name: 'Request' })).toBeVisible()
 })
 
+test('the comparison table stays readable before the selector can handle a choice', async ({ page }) => {
+  await page.route('**/assets/app.*.js', route => route.abort())
+  await page.goto('/docs/v1/benchmark')
+  await expect(page.getByRole('region', { name: 'Factory features' }).locator('tbody td a')).toHaveCount(52)
+  await expect(page.getByRole('combobox', { name: 'Compare Aiur with' })).toBeDisabled()
+})
+
 test('workflow and comparison bookmarks now lead to the full guides on a phone', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto('/#workflows', { waitUntil: 'commit' })

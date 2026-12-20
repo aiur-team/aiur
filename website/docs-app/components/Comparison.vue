@@ -1,15 +1,18 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { onMounted, ref } from 'vue'
 import { checked, factories, source } from '../../src/home/factories.js'
 import { groups } from '../../src/home/compare.js'
 
 const peer = ref('')
+// Keep the full table readable until changing the selection can update it.
+const ready = ref(false)
+onMounted(() => { ready.value = true })
 </script>
 
 <template>
   <div class="peers">
     <label>Compare Aiur with
-      <select v-model="peer">
+      <select v-model="peer" :disabled="!ready">
         <option value="">All three</option>
         <option v-for="f in factories.slice(1)" :key="f.id" :value="f.id">{{ f.name }}</option>
       </select>
@@ -46,6 +49,7 @@ const peer = ref('')
   appearance: auto; padding: 6px; margin-left: 8px;
   border: 1px solid var(--aiur-line); border-radius: 6px; color: inherit;
 }
+.peers select:disabled { opacity: .6; }
 .peers div { overflow-x: auto; }
 .peers table { font-size: 14px; display: table; }
 .peers caption { text-align: left; padding: 8px 0; }
