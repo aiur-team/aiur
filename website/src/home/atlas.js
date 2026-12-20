@@ -3,6 +3,7 @@ import {levels} from './balance.js';
 import {levelPicker} from './level-picker.js';
 import {arrange,mapDrawing} from './atlas-layout.js';
 import {mapHints} from './atlas-hints.js';
+import {currentHash} from './trials.js';
 
 // One way into each category for new visitors. Preserve the same order as the map.
 const starters={
@@ -154,18 +155,20 @@ export function atlas({data,glyph,esc,open,clear,edges}){
  }
  svg.onpointerenter=svg.onpointermove=e=>{if(!still&&e.pointerType==='mouse')inspect(closest(e))};
  svg.onpointerleave=()=>{if(!still)inspect(null)};
+ // A bookmark may predate a category change. Keep compatible filters just
+ // as when selecting a dimmed dot, so the card belongs to the active list.
+ function reveal(id){
+  const c=byId.get(id);
+  if(!c||pool.includes(c))return;
+  if(level&&c.level!==level)level=0;
+  choose(c.category===family?family:null,true);
+ }
  svg.onclick=e=>{
   e.preventDefault();
   const id=e.detail===0?e.target.closest('.mapNode')?.dataset.id:closest(e),sector=e.target.closest('.mapSector');
   if(sector)return choose(family===sector.dataset.legend?null:sector.dataset.legend);
   if(!id){clear();show(null);return}
-  // A filter dims other marks, but does not disable them. Retain any
-  // compatible filters and make the selected component visible in the list.
-  if(!pool.includes(byId.get(id))){
-   const c=byId.get(id);
-   if(level&&c.level!==level)level=0;
-   choose(c.category===family?family:null,true);
-  }
+  reveal(id);
   open(id,false,nodes.get(id));
   if(e.pointerType==='touch')show(null);
   if(e.pointerType==='mouse'&&pinned){
@@ -205,6 +208,7 @@ export function atlas({data,glyph,esc,open,clear,edges}){
  list.addEventListener('focusin',e=>{if(e.target.matches('.mapChip:focus-visible'))show(e.target.dataset.entry)});
  list.addEventListener('focusout',()=>show(null));
  fill();
+ reveal(currentHash(location.hash).split('#component/')[1]);
  return (id,fromDot=false)=>{
   if(fromDot)preview=id;
   else if(preview!==id)preview=null;

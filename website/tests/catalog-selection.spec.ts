@@ -12,7 +12,7 @@ test('List and Icons only preserve filters and the chosen view between cards', a
   await expect(names).toHaveCount(0)
   await list.press('Space')
   await expect(list).toBeFocused()
-  await expect(names).toHaveCount(79)
+  await expect(names).toHaveCount(78)
   await page.locator('#mapLegend [data-legend=ship]').click()
   await expect(names).toHaveCount(11)
   await icons.click()
@@ -80,7 +80,7 @@ test('determinism picker shares the circle filter, category and URL', async ({ p
   await expect(picker).toHaveText('Skill only')
   await scale.first().click()
   await expect(picker).toHaveText('Determinism')
-  await expect(page.locator('.mapChip')).toHaveCount(79)
+  await expect(page.locator('.mapChip')).toHaveCount(78)
 })
 
 test('determinism keyboard navigation previews, cancels and commits one level', async ({ page }) => {

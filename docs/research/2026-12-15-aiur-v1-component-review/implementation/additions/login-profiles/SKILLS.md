@@ -1,6 +1,6 @@
 # Claude Code login skills and scripts
 
-[Login Profiles](../../components/BO-79.md) | [Account checks](CONTRACT.md) | [Research](RESEARCH.md)
+[Model Registry](../../components/BO-24.md) | [Login Profiles](../../components/BO-79.md) | [Account checks](CONTRACT.md) | [Research](RESEARCH.md)
 
 **Proposed V1 bundle.** Start at [`/aiur-login`](skills/aiur-login/SKILL.md) or jump to one action. These files are drafts for review. Opening one installs nothing. No private settings, sign-in data or upstream launchers ship here.
 

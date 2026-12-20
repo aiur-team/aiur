@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
 import { withBase } from 'vitepress'
+import { currentId } from '../../src/home/trials.js'
 import { data } from './directory.data'
 import { useReadingMode } from './reading-mode'
 
@@ -16,8 +17,16 @@ const related = computed(() => names.filter(r => r.slug !== focus.value && r.ski
 const waves = [...new Set(rows.map(row => row.wave))].sort((a, b) => a - b)
 onMounted(() => {
   const initial = new URLSearchParams(location.search).get('focus')
-  const match = rows.find(r => r.slug === initial || r.id === initial)
-  if (match) focus.value = match.slug
+  const canonical = currentId(initial === 'BO-79' ? 'login-profiles' : initial)
+  const match = rows.find(r => r.slug === canonical || r.id === canonical)
+  if (match) {
+    focus.value = match.slug
+    if (canonical !== initial) {
+      const url = new URL(location.href)
+      url.searchParams.set('focus', match.slug)
+      history.replaceState(history.state, '', url)
+    }
+  }
   watch(focus, value => {
     const url = new URL(location.href)
     url.searchParams.set('focus', value)

@@ -1,6 +1,6 @@
 # Aiur homepage
 
-Aiur stands for **AI Unit Runtime**. The [homepage](index.html) at `/` shows one factory scene, a directory of 79 proposed V1 components and a prompt to copy into an agent. [Docs](docs-app/) explain each proposal. Current installation instructions and supported skills stay in [Quick start](https://aiur.team/docs/guide/quick-start) and [Skills](https://aiur.team/docs/skills). The prompt names the public site. [The agent guide](public/llms.txt) explains how to assess an existing workflow.
+Aiur stands for **AI Unit Runtime**. The [homepage](index.html) at `/` shows one factory scene, a directory of 78 proposed V1 components and a prompt to copy into an agent. [Docs](docs-app/) explain each proposal. Current installation instructions and supported skills stay in [Quick start](https://aiur.team/docs/guide/quick-start) and [Skills](https://aiur.team/docs/skills). The prompt names the public site. [The agent guide](public/llms.txt) explains how to assess an existing workflow.
 
 ## First screen
 
@@ -26,7 +26,7 @@ Aiur stands for **AI Unit Runtime**. The [homepage](index.html) at `/` shows one
 - Close with the card’s X or Escape to return to the same filters and icons. Focus returns to the control that opened the card. Clicking the blank center of the map or outside the directory also dismisses the selection. Changing a filter brings back matching results. Animate opening and closing smoothly and respect reduced motion. Keep [background icons](src/home/backdrop.js) softly blurred behind the [glass card](src/home/families.css).
 - Lead with one sentence that names the main actions and result. Use the same reviewed V1 summary and three **Features** in the card and guide. Label every card as a proposal. Explain handoffs, permissions and caller responsibilities in the guide.
 - Show proposed Skill, CLI and Library entry points as separate labels above the commands or exported function names. Under Interfaces, pills identify other ways to reach the component, such as Dashboard or Embed. Omit absent fields.
-- Group optional skills under a link to their owner. On the Login Profiles card, `/artifact-bridge` and `/artifact-sync` belong to Artifact Bridge. The proposed chat actions work independently of artifact transfer.
+- The Model Registry card brings model and account choice, token priority and Smart allocation together. Group the optional Claude Code login skills under `/aiur-login`. Link `/artifact-bridge` and `/artifact-sync` to Artifact Bridge. Starting a chat needs neither transfer skill.
 - Pair the summary and proposed interfaces with three concise features and the [shared diagram](src/home/component-diagram.js). Inputs enter on the left, activity sits below the component and results leave on the right. Show events above only when they have a recipient. For Agent Runner, a prompt enters from the left. A progress bar marks events flowing up to the calling app. Reserve the pulse icon for Run Telemetry. Three arrows on the right distinguish output, summary and exit status. Explain the limits and recovery controls in the guide. Keep skill invocations and CLI examples distinct. Only show interfaces and commands declared in the reviewed plan.
 - Each card has one **Read docs** link at the bottom right under the diagram. It opens the selected component’s guide. Each feature expands separately. The guide gives an example, configuration and recovery steps. Links inside **Follow a ticket** still lead directly to the relevant component guides.
 - The workflow prompt in **Ask your agent** stays independent of the selected component. End with one copy icon and **Get started**. Keep site navigation in the header. Respect the operating system’s reduced-motion setting.
@@ -35,6 +35,7 @@ Aiur stands for **AI Unit Runtime**. The [homepage](index.html) at `/` shows one
 | --- | --- |
 | `/?category=ship&level=5#components` | Code-level components in Ship |
 | `/#component/request` or `/#component/group-commands` | Request article |
+| `/#component/group-providers`, `/#component/login-profiles` or `/#component/model-registry` | Model Registry article |
 | `/?try=group-workflow#example` | Workflow Engine article |
 | `/#factory-tour` or `/#lifecycle` | Top of the factory |
 | `/#workflows` or `/#parallel-work` | [Workflow guide](docs-app/v1/verification.md) or its section on converging work |

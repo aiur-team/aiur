@@ -377,6 +377,7 @@ test('renamed components keep their guide URLs and aliases in the published dire
   await page.goto('/#components')
   const {components}=await (await page.request.get('/directory.json')).json()
   for(const [id,name,...aliases] of [
+    ['group-providers','Model Registry','Provider Selection','Login Profiles'],
     ['main-branch-health','Branch Health','Main Branch Health'],
     ['pr-evidence-check','PR Check','PR Evidence Check'],
     ['build-activity-board','Build UI','Build Activity Board'],

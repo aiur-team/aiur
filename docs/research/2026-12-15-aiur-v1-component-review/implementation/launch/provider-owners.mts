@@ -7,7 +7,7 @@ export const providerNotes: Record<string, string> = {
   'BO-21': 'Reuse the selected route and account reference. Keep provider settings with their package and secrets on the execution host. A provider choice cannot grant tools, remote access or fallback billing.',
   'BO-22': 'Keep the requested route, resolved model, billed provider and attempt distinct. Deduplicate repeated receipts. Missing usage stays unknown. Direct DeepSeek and DeepSeek via OpenRouter charge different accounts.',
   'BO-23': 'Read only supported account meters. One Muse login cannot represent several accounts. Keep a broker balance separate from any upstream quota and report unavailable or stale readings explicitly.',
-  'BO-24': 'Rank eligible routes, including the account, transport and requested effort. Use OpenRouter for an explicit Google Neon request through that broker. Never silently switch direct Kimi or DeepSeek billing. Explain exclusions and recheck the selected route before launch.',
+  'BO-24': 'Register approved model, account, transport and billing combinations. Rank eligible routes with one policy. A new chat can use another login. A running attempt keeps its binding. Use OpenRouter for an explicit Google Neon request through that broker. Never silently switch direct Kimi or DeepSeek billing. Explain exclusions and recheck the selected route before launch.',
   'BO-25': 'Authorize and reserve spend for the effective route and account. An ambiguous launch keeps its reservation pending reconciliation. Recheck the budget before any separately authorized fallback.',
   'BO-41': 'Supply pinned instructions for the selected client. Verify installed files by digest after a native install. BO-01 checks delivery to the active session before the first turn and again on resume.',
   'BO-48': 'Show the effective route, account alias and verified capabilities. Distinguish a live worker, a resumable conversation and a connected chat. Render saved evidence without waking the provider or polling on every view.',
@@ -26,7 +26,7 @@ export const providerTerms: Record<string, string> = {
   'BO-16': 'Khala channel events',
   'BO-18': 'Khala channel triggers',
   'BO-20': 'Claude Cloud Khala MCP ACP',
-  'BO-24': 'Codex Claude Muse Spark Kimi Moonshot DeepSeek OpenRouter Google Gemini 4 Neon',
+  'BO-24': 'Model Registry Provider Selection Login Profiles multi-account route priority Smart Codex Claude Muse Spark Kimi Moonshot DeepSeek OpenRouter Google Gemini 4 Neon',
   'BO-49': 'Khala Claude Code Claude Cloud channels audience groups embedded chat timeline end-to-end encryption',
   'BO-50': 'Khala Claude Code Claude Cloud listener settings steer sync async mute',
   'BO-75': 'Gemini Live'

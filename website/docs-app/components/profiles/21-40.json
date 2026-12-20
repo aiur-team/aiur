@@ -27,21 +27,21 @@
     "detail": "Estimate whether another review fits before a reset. An account with most of its weekly allowance left may still exhaust its five-hour window midway through the review. Check both readings against the expected workload.",
     "why": "Window boundaries and reading ages are facts. Fixed calculations make the forecast repeatable and prevent a guessed refill from turning into available capacity.",
     "dashboard": "Read the reset time and age of each account window. If two equally current readings conflict, treat the remaining allowance as unknown.",
-    "data": "Quota Monitor keeps dated observations by account and window. Usage Ledger supplies history for forecasts, Provider Selection chooses a route and Spend Limits reserves funds.",
+    "data": "Quota Monitor keeps dated observations by account and window. Usage Ledger supplies history for forecasts, Model Registry chooses a route and Spend Limits reserves funds.",
     "metric": "Compare the projected and observed time of exhaustion in minutes for each window. Keep windows with no observed exhaustion separate.",
     "actors": ["Reviewer", "Quota Monitor", "Provider readings"],
     "messages": ["Check room for a review", "Read both quota windows", "Return usage and reset times", "Show the tighter window"]
   },
   {
     "id": "BO-24",
-    "value": "Use spare quota for a deeper review when it can help, while protecting the minimum effort promised to every task.",
-    "detail": "Set a minimum of medium for a review. With Smart mode enabled, the selector can propose high effort if verified surplus will expire soon. If another job takes that surplus first, retry at medium or wait.",
-    "why": "People decide which models are allowed and when an upgrade is worth trying. A fixed ranking rule then honors those choices, account pins and effort floors on every retry without a fresh model decision.",
+    "value": "Register the model and account pairs you trust, then choose which to use first.",
+    "detail": "A review needs medium effort. Your work account comes first. Smart allocation can favor eligible quota that expires sooner. Only a separate boost can propose high effort. If another job claims the surplus, retry at medium or wait.",
+    "why": "You approve the routes and their priority. Each retry checks permissions, health, account and model pins, minimum effort and spending limits again.",
     "dashboard": "Compare the proposed account, model and effort with the required minimum. Inspect why a route was excluded or why an upgrade was skipped.",
-    "data": "Provider Selection ranks eligible routes using permissions, health, current quota and protected allowances. Spend Limits reserves the amount. The caller checks that the provider honored the selected account, model and effort.",
+    "data": "The caller keeps route IDs and account references. Quota Monitor supplies dated readings. Spend Limits reserves funds. The caller checks the provider accepted the requested account, model and effort.",
     "metric": "Compare verified deliveries per assigned task at baseline and raised effort for the same model revision. Include failures, waits and extra cost.",
-    "actors": ["Run planner", "Provider Selection", "Quota Monitor"],
-    "messages": ["Request at least medium", "Check expiring allowance", "Report available surplus", "Propose high with a reason"]
+    "actors": ["Run planner", "Model Registry", "Quota Monitor"],
+    "messages": ["Compare approved routes", "Check expiring allowance", "Report fresh readings", "Preview the best fit"]
   },
   {
     "id": "BO-25",

@@ -12,14 +12,14 @@
   },
   {
     "id": "BO-42",
-    "value": "Find a suitable tool before spending time building or installing another one.",
-    "detail": "Ask /aiur why workspace setup takes so long. Check what the project already caches before opening the prewarming guide. If the cache already covers the slow step, keep the current setup.",
-    "why": "An agent can recognize when a delay comes from a different step. The directory checks the exact action name, installed version and client support before returning a match.",
-    "dashboard": "Open /aiur in the coding client to see a matching guide, its prerequisites and an example. A catalog entry can appear even when the skill is missing locally.",
+    "value": "Find the guide for one task and check what the current client supports.",
+    "detail": "Ask /aiur how to draw a build order from a saved file. Look up the renderer in the local index. If it is installed, show the offline example. Otherwise list the requirements and leave the installation alone.",
+    "why": "A direct answer may be enough. When you need a guide, the directory checks the exact operation, installed version and client support before returning a match.",
+    "dashboard": "The client can show a matching guide, its prerequisites and an example. The older /aiur-tools discover route leads to the same lookup.",
     "data": "The directory combines component declarations with the versions reported by Skill Manager. A match grants no permission to install or run anything.",
-    "metric": "Measure time to the first correct recommendation, including cases where the right answer is to keep the existing tool.",
+    "metric": "Measure time to the first correct guide and count unnecessary lookups or installs.",
     "actors": ["Coding agent", "Skill Directory", "Action index"],
-    "messages": ["Find setup guidance", "Look up prewarming", "Return guide and requirements", "Show the matching guide"]
+    "messages": ["Draw a saved build order", "Look up the renderer", "Return guide and requirements", "Show the offline example"]
   },
   {
     "id": "BO-43",

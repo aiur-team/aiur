@@ -103,3 +103,7 @@
  .edgeList{gap:8px}
  .edgeList a{padding-inline:5px}
 }
+@container(max-width:290px){
+ .edgeList a{gap:4px;padding-inline:4px;font-size:.8rem;letter-spacing:-.01em}
+ .edgeList svg{width:14px}
+}

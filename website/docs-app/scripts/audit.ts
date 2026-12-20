@@ -134,7 +134,7 @@ function unique(keys: string[], size: number, what: string) {
 export function validate(root: string, { tickets, epics, catalog, findings, inventory }: Inputs) {
   for (const rows of [tickets, findings, inventory]) unique(rows.map(r => r.id), 78, 'BO ID')
   unique(tickets.map(t => t.component), 78, 'component')
-  unique(tickets.flatMap(t => t.members), 113, 'public capability')
+  unique(tickets.flatMap(t => t.members), 113, 'historical capability')
   unique(catalog.items.map(i => i.id), 114, 'catalog capability')
   unique(catalog.audit.map(a => a.component), 78, 'settings owner')
   unique(catalog.cats.map(c => c[0]), 14, 'historical area')
@@ -198,9 +198,8 @@ export function validate(root: string, { tickets, epics, catalog, findings, inve
   }
 }
 
-// The dated audit and the current directory count different populations.
 type Rating = Pick<Finding, 'current' | 'ready' | 'effort' | 'full' | 'confidence' | 'approach'>
-export function totalsFor(rows: Rating[]) {
+function totalsFor(rows: Rating[]) {
   const count = (key: keyof Rating, values: string[]) => {
     const counts = Object.fromEntries(values.map(v => [v, rows.filter(r => r[key] === v).length]))
     assert.equal(Object.values(counts).reduce((sum, n) => sum + n, 0), rows.length, 'Unknown ' + key)

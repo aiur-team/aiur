@@ -95,7 +95,7 @@ export function directory({data,esc,menu,glyph}){
     <p>${esc(c.summary)}</p>
     ${features(c.features,esc)}
     <dl class="unitCommands">${command('Skill',invocation(c))}
-     ${c.skillActions?.length?command('Skill actions',...c.skillActions):''}${optional}${c.cli?command('CLI',c.cli):''}
+     ${c.skillActions?.length?command('Optional account skills',...c.skillActions):''}${optional}${c.cli?command('CLI',c.cli):''}
      ${c.library?.length?command('Library',...c.library):''}</dl>
     ${channels?`<dl class="channels" role="group" aria-label="Interfaces"><dt>Interfaces</dt><dd>${channels}</dd></dl>`:''}
     ${edges.render(id)}

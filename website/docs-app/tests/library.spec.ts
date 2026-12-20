@@ -65,7 +65,7 @@ test('each public record has one static page, card, matrix row and search entry'
     .find(name => name.startsWith('@localSearchIndexroot.')))
   expect(index.scope).toContain('V1 proposals')
   expect(index.components).toEqual(JSON.parse(JSON.stringify(components)))
-  for (const list of [components, cards, rows]) expect(list).toHaveLength(79)
+  for (const list of [components, cards, rows]) expect(list).toHaveLength(78)
   for (const group of ['current', 'ready', 'effort'] as const) {
     for (const [label, n] of Object.entries(directory.totals[group])) expect(matrix).toContain(label + ' <b>' + n + '</b>')
   }
@@ -123,7 +123,7 @@ test('provider guides separate execution, chat and brokered models', async ({ pa
     await filter.fill(name)
     await expect(page.locator('.atlas-card').filter({ hasText: 'Agent Runner' })).toHaveCount(1)
   }
-  await expect(page.locator('.atlas-card').filter({ hasText: 'Provider Selection' })).toHaveCount(1)
+  await expect(page.locator('.atlas-card').filter({ hasText: 'Model Registry' })).toHaveCount(1)
   await page.goto('v1/architecture#provider-ownership')
   await page.locator('main').getByRole('link', { name: 'Compare provider routes' }).click()
   await expect(page.locator('#select-neon-explicitly')).toHaveCount(1)
@@ -351,8 +351,8 @@ test('guides explain every feature, role, interface, permission and recovery in 
     if (g.config) {
       check(config, [g.config.file, ...g.config.entries.map(([, , help]) => help)])
       expect(plain(config.split('<pre aria-label="Example configuration">')[1].split('</pre>')[0]), g.slug).toBe(g.config.yaml)
-    } else if (g.localSettings) check(config, ['Only on this machine.', g.localSettings])
-    else expect(config).toContain('No saved settings.')
+    } else if (!g.localSettings) expect(config).toContain('No saved settings.')
+    if (g.localSettings) check(config, ['Only on this machine.', g.localSettings])
     const links = topic('connections').split('class="build-links"')[1]
     const slugs = [...links.matchAll(/href="\/docs\/components\/([^"]+)"/g)].map(m => m[1])
     expect(slugs.sort(), g.slug).toEqual([...g.dependencies, ...g.dependents].sort())

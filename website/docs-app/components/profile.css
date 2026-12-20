@@ -72,7 +72,9 @@
 .user-guide .topic-body{padding:2px 0 18px}
 .user-guide .agent-notes,.user-guide .agent-preface,.user-guide .links-note{color:var(--quiet);max-width:70ch}
 .user-guide .agent-preface{font-size:.88rem;margin-bottom:17px}
-.user-guide .agent-notes:not(:first-child){margin-top:14px}
+.user-guide .agent-notes:not(:first-child),.user-guide .agent-reference .workflow-note,
+.user-guide .topic-body p+h3{margin-top:14px}
+.user-guide .workflow-note{max-width:70ch;color:var(--quiet)}
 .user-guide .topic-body :is(.agent-notes p,p.agent-notes,dd p){margin-top:5px}
 .user-guide .topic-body .agent-notes p+p{margin-top:10px}
 .user-guide .topic-body .agent-notes h3:not(:first-child),

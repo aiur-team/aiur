@@ -1,5 +1,6 @@
 import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
 import { useRouter } from 'vitepress'
+import { currentId } from '../../src/home/trials.js'
 import { guideLink } from './guide-route'
 import { useReadingMode } from './reading-mode'
 import { data } from './directory.data'
@@ -37,10 +38,14 @@ export function useGuide() {
       url.searchParams.delete('phase')
       url.searchParams.set('component',legacy[phase])
       url.hash = 'component-detail'
+    }
+    const requested = url.searchParams.get('component') || ''
+    slug.value = currentId(requested)
+    if (slug.value !== requested && row.value) url.searchParams.set('component', slug.value)
+    if (url.href !== location.href) {
       history.replaceState(history.state,'',url)
       window.dispatchEvent(new Event('aiur:guide-selection'))
     }
-    slug.value = url.searchParams.get('component') || ''
     const saved = row.value && history.state?.guide
     const filter = new URLSearchParams(saved?.filter ?? url.search)
     const family = filter.get('category')

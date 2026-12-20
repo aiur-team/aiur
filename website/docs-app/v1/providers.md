@@ -9,20 +9,33 @@ These are proposed roles for the components.
 | What you need | Where to look |
 | --- | --- |
 | Run a task in a workspace and reconnect | [Agent Runner](/components/group-runner#recovery) |
-| Use a second Claude Code sign-in or continue work in another chat | [Login Profiles](/components/login-profiles#proposed-skill) |
-| Compare eligible accounts, costs and effort | [Provider Selection](/components/group-providers) |
+| Register models and accounts, set priorities or compare eligible routes | [Model Registry](/components/group-providers) |
+| Open a second Claude Code chat or hand off a conversation | [Optional account skills](/components/group-providers#account-workflows) |
 | Check whether this session can handle a task | [Capability Routing](/components/capability-routing) |
 | Contact someone already working | [Shared Chat](/components/group-chat) |
 | Check whether an agent received a message in the intended turn | [Message Delivery](/components/message-delivery) |
 
+### Choose a model and account
+
+[Register a route](/components/group-providers#signature-registerRoute) for each approved provider, connection, model and account. Give each route a name such as `review-work`.
+Keep credentials with the provider.
+
+[Set your preferred order](/components/group-providers#configuration-and-data)
+and ask `/aiur-usage choose` to preview which route qualifies.
+
+**Smart allocation** can favor an eligible account whose allowance expires sooner when readings are fresh.
+Raising effort needs a separate boost setting and enough spare quota after reservations.
+Retries honor pins, minimum effort and spending limits.
+[Spend Limits](/components/spend-limits) reserves funds before the task starts.
+
 ### Choose a login for one chat
 
-The [Login Profiles proposal](/components/login-profiles) starts with Claude.ai subscriptions in Claude Code.
-You could use `/setup-switch-login` to name a second sign-in on this computer, then `/new` to open a chat
-with that account. Other chats would keep their original sign-ins.
+The optional [account skills](/components/group-providers#account-workflows) start with Claude.ai subscriptions in Claude Code.
+Ask `/aiur-login` to choose a local profile. Use `/setup-switch-login` to name a second sign-in on this computer,
+then `/new` to open a chat with that account. Other chats keep their original sign-ins.
 
 For a handoff, `/switch-login` would keep the first chat open until you confirm the new one answers.
-If Claude cannot resume the conversation, you could [approve a short summary](/components/login-profiles#recovery)
+If Claude cannot resume the conversation, you could [approve a short summary](/components/group-providers#recovery)
 for a fresh chat. The destination still needs permission to use the folder.
 
 For an approved artifact, [Artifact Bridge](/components/artifact-bridge#proposed-skill) would offer

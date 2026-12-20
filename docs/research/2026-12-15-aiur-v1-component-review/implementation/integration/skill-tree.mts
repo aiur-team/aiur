@@ -29,11 +29,13 @@ export function skillTree(directory: string) {
     assert.equal(command, t.skill)
     assert(branches.get(t.id)?.task, t.id)
     const name = branches.get(t.id)?.name ?? command
-    assert.equal(name.split(' ')[0], command.split(' ')[0], t.id + ' skill family')
+    // The directory is the root shortcut. Keep its qualified name as a lookup alias.
+    if (t.id === 'BO-42') assert.equal(name, '/aiur')
+    else assert.equal(name.split(' ')[0], command.split(' ')[0], t.id + ' skill family')
     leaves.push({...branches.get(t.id)!, owner: t.id, name, rule: reference,
       guide: '../components/' + t.id + '.md#design'})
   }
-  assert.equal(new Set(leaves.map(l=>l.name.split(' ')[0])).size, 37)
+  assert.equal(new Set(leaves.filter(l=>l.name!=='/aiur').map(l=>l.name.split(' ')[0])).size, 37)
   assert.equal(actions.length, 15)
   for (const action of actions) {
     const owner = owners.get(action.owner)!

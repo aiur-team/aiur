@@ -144,6 +144,7 @@ Refresh owner and callers on pickup. Use a fixture for unavailable peers. Stop o
     const handoff=handoffNote(r.id)
     const harness=harnessChecks[r.id] ? '\n\n[Trust boundary](../integration/HARNESS.md) · '+harnessChecks[r.id] : ''
     const phase=intakeSections[r.id]
+    const registry=id==='BO-24' ? '\n\n[Registry check](../launch/MODEL-REGISTRY.md#implementation-scope) · '+byId(examples,id).cases[r.id].join(' ') : ''
     const voice=id==='BO-74' ? '\n\n[Voice Adapters fixture](../integration/VOICE.md) · '+byId(examples,id).cases[r.id].join(' ') : ''
     const prompt=phase ? '\n\n[Prompt example · '+phase+'](../integration/INTAKE.md#'+phase.toLowerCase()+') · '+byId(examples,id).cases[r.id].join(' ') : ''
     const position=placeOf(r.id)
@@ -155,7 +156,7 @@ ${r.tracker?issue(r.tracker)+' · '+code('node docs/v1.mts '+r.tracker)+' · ':'
 
 [Suggested ${position.summary}](../launch/ORDER.md#${position.anchor}) · [Select the active role](../launch/ROLES.md)
 
-${outcome}${prompt}${harness}${voice}
+${outcome}${prompt}${harness}${voice}${registry}
 
 **Check** ${code(accept)}${boundary.change?'\n\n**Boundary check** · '+boundary.check:''}${capacityChecks[r.id]?'\n\n[Capacity check](../integration/HOST-CAPACITY.md#ticket-checks) · '+capacityChecks[r.id]:''}${githubCases[r.id]?'\n\n[GitHub freshness](../integration/FRESHNESS.md) · '+githubCases[r.id]:''}
 
@@ -193,7 +194,7 @@ ${guideMarkdown(guides.get(id))}
 
 **Invariant** · ${view.operation}${language.bash==='Primary'||language.bash==='Operation'?' The Bash proposal needs reviewed scope for executable files before implementation.':''}
 
-${s.choice}${id==='BO-15'?' See [when to ask, what waits and how to tune preferences](../integration/REQUEST.md).':''}
+${s.choice}${id==='BO-24'?'\n\n[Registration, priority and Smart allocation](../launch/MODEL-REGISTRY.md) · [Account setup and handoff](BO-79.md) · [Five account skills](../additions/login-profiles/SKILLS.md)':''}${id==='BO-15'?' See [when to ask, what waits and how to tune preferences](../integration/REQUEST.md).':''}
 
 **Boundary.** ${language.boundary ?? s.boundary ?? s.owner}${id==='BO-26'?'\n\n[Workspace retention](../integration/RETENTION.md) · [Settings](../integration/RETENTION.md#proposed-settings) · [Tests for #9158 and #9159](../integration/RETENTION.md#build-order-and-disproof). Use one plan for closing and missed work.':''}
 
@@ -231,9 +232,9 @@ ${s.references.map(citation).join('\n')}
 
 ## Interfaces
 
-${['BO-01','BO-15'].includes(id)?'[Assigned symbols and examples](../launch/SURFACES.md#'+(id==='BO-01'?'agent-runner':'request')+') · Check the ticket before treating a proposed interface as an assigned export.\n\n':''}${declarations}${id==='BO-63'?'\n\n**Optional login skills** · [Login Profiles](BO-79.md#interfaces) can select an account for '+code('/artifact-bridge')+' or two for '+code('/artifact-sync')+'. This component owns each approved read or write. [Copy as new and lost replies](../additions/login-profiles/CONTRACT.md#artifact-actions) require separate provider support. No profile package is required for direct use.':''}
+${['BO-01','BO-15'].includes(id)?'[Assigned symbols and examples](../launch/SURFACES.md#'+(id==='BO-01'?'agent-runner':'request')+') · Check the ticket before treating a proposed interface as an assigned export.\n\n':''}${declarations}${id==='BO-24'?'\n- **'+code('login-profiles')+'** · '+code('/aiur-login')+' · [optional local actions](BO-79.md#interfaces). Verify the effective account for a new chat. A handoff never moves an active run.':''}${id==='BO-63'?'\n\n**Optional login skills** · [Model Registry](BO-24.md#interfaces) [account skills](BO-79.md#interfaces) can select an account for '+code('/artifact-bridge')+' or two for '+code('/artifact-sync')+'. This component owns each approved read or write. [Copy as new and lost replies](../additions/login-profiles/CONTRACT.md#artifact-actions) require separate provider support. A caller can supply an authorized account directly.':''}
 
-Use the [declaration rules](../integration/INTERFACES.md#discovery-and-composition) for selected bindings. A direct consumer needs no global CLI, service or registry.
+Use the [declaration rules](../integration/INTERFACES.md#discovery-and-composition) for selected bindings. ${id==='BO-24'?'Supply approved routes directly. No global CLI, hosted registry or running factory is required.':'A direct consumer needs no global CLI, service or registry.'}
 
 Proposed operation sketch. Keep only the fields needed by the selected case. Treat authority checks as mandatory for effects.
 
@@ -277,11 +278,12 @@ ${s.failure}
 
 ${s.probe}
 
-**Estimate sensitivity.** ${a.estimate} [Estimation method](../../ROADMAP.md#estimates). The original estimate covers the audited scope. A narrower proof can end earlier.`)
+**Estimate sensitivity.** ${a.estimate}${id==='BO-24'?' See the [combined registry estimate](../launch/MODEL-REGISTRY.md#effort) before budgeting registration or account workflows.':''} [Estimation method](../../ROADMAP.md#estimates). The original estimate covers the audited scope. A narrower proof can end earlier.`)
 }
 import {renderView} from './view.mts'
 // Keep additions discoverable without changing the dated graph, order or filing receipt.
-const added='['+loginProfiles.id+' · '+loginProfiles.title+'](components/'+loginProfiles.id+'.md)'
+const accountGuide='['+loginProfiles.title+'](components/'+loginProfiles.id+'.md)'
+const registry='[BO-24 · Model Registry](components/BO-24.md#design)'
 save('components/'+loginProfiles.id+'.md',loginProfilesSpec())
 const reviewList=['# Review one component', '',
   'Start with [Agent Runner](components/BO-01.md#design), [Request](components/BO-15.md#design) or [Message Delivery](components/BO-50.md#design). Use '+code('node docs/v1.mts review BO-01')+' for the short version. Substitute a component or issue number. No install or network is needed.', '',
@@ -303,8 +305,8 @@ for(const [shape,title] of Object.entries(shapes)){
   }
   reviewList.push('')
 }
-reviewList.push('## Outside the original launch plan','',added+' · '+loginProfiles.outcome,'',
-  loginProfiles.reuse+' Use '+code('node docs/v1.mts review '+loginProfiles.id)+' to review this parked proposal.')
+reviewList.push('## Optional account workflows','',registry+' includes '+accountGuide+'. '+
+  'Use '+code('node docs/v1.mts review '+loginProfiles.id)+' for the four parked briefs. They share one package and add no pilot dependency.')
 save('REVIEW.md',reviewList.join('\n'))
 const {tickets,...meta}=graph
 save('graph.json',JSON.stringify(meta).slice(0,-1)+',\n"tickets":[\n'+recordRows(order)+'\n]}\n')
@@ -354,7 +356,7 @@ save('README.md',`# Aiur V1 implementation research
 
 ## Directory
 
-**${sources.length+1} current specifications.** ${added} is a separate proposal for Claude Code. Its [${loginProfiles.tickets.length} planned units](components/${loginProfiles.id}.md#implementation-units) sit outside the original launch plan. Start with ${code('node docs/v1.mts '+loginProfiles.id)}.
+**${sources.length} components, 114 current capabilities.** ${registry} includes ${accountGuide}. Its [${loginProfiles.tickets.length} account briefs](components/${loginProfiles.id}.md#implementation-units) sit outside the filed tickets. The older BO-79 link opens that section of the plan. Use ${code('node docs/v1.mts model-registry')} to start.
 
 [Khala and Aiur](integration/KHALA.md) · [Provider routes](launch/PROVIDERS.md) · [Standalone Claude App Server](launch/AIUR-CLAUDE.md) · [Neon via OpenRouter #9354](https://github.com/aiur-team/aiur/issues/9354). The companion package and parked follow-up leave the original filing counts unchanged.
 
@@ -384,11 +386,11 @@ Run ${code('node tools/receipt.mts')} to check the original filing, [acceptance 
 
 ## Reproduce the pack
 
-The [Login Profiles record](additions/login-profiles/component.json) supplies its specification and briefs separately from the original graph.
+The [account workflow record](additions/login-profiles/component.json) extends BO-24. Keep its parked briefs and BO-79 links outside the dated graph.
 
 Run with Node 24 in this directory. No installation needed. Use `+code('node tools/proof.mts --test')+` for the optimization review controls and `+code('node tools/pack.mts')+` to check the generated files. Set `+code('V1_SNAPSHOTS')+` to a directory of Git repositories named by the final segment of each [upstream pin](../studies/shell/pins.json) for offline path and line verification. Run `+code('node tools/pack.mts --write')+` to refresh views from the [sources](sources/), [audit](../audit/), [baseline](../plan.json) and optional tracker receipt. Preserve filed packets by revision. The [typed graph](graph.json) is derived. Open review.html in a local checkout to use search and the critical path.
 `)
 for(const [path,entries] of [['tickets',order],['components',[...sources,loginProfiles]]] as const)
   assert.deepEqual(readdirSync(join(root,path)).filter(file=>file.endsWith('.md')).sort(),
     entries.map(row=>row.id+'.md').sort(),path+' directory mismatch')
-console.log({components:sources.length,additions:[loginProfiles.id],packets:order.length,edges,waves:waves.map(w=>w.length),maxWords,references,mapped})
+console.log({components:sources.length,annexes:[loginProfiles.id],packets:order.length,edges,waves:waves.map(w=>w.length),maxWords,references,mapped})

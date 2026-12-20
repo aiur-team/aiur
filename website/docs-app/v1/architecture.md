@@ -23,9 +23,11 @@ Expect `aiur-team/aiur`. This read can use GitHub quota. For an existing Aiur in
 
 ### Pick a provider {#provider-ownership}
 
-[Provider Selection](/components/group-providers) compares permitted accounts and effort levels. [Capability Routing](/components/capability-routing) checks whether the chosen session can do the job. A provider can offer the model you want yet lack access to your workspace. [Compare provider routes](/v1/providers).
+[Model Registry](/components/group-providers) keeps your approved models and accounts in priority order. Smart allocation can favor expiring allowance within your limits.
 
-For an interactive Claude Code chat, [Login Profiles](/components/login-profiles) would check the sign-in you chose on this machine. A switch requires a separate destination chat. You decide when to close the original.
+[Capability Routing](/components/capability-routing) checks whether the chosen session can do the job. A provider can offer the model you want yet lack access to your workspace. [Compare provider routes](/v1/providers).
+
+For an interactive Claude Code chat, the registry’s [optional account skills](/components/group-providers#account-workflows) would check the sign-in you chose on this machine. A switch requires a separate destination chat. You decide when to close the original.
 
 ### Channels and messages
 

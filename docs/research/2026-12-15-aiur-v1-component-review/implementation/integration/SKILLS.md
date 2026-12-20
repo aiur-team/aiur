@@ -2,9 +2,9 @@
 
 **V1 design and offline review.** Start at [the directory](#aiur) or go straight to an [action](#actions). This file is an index for authors. Do not add it to a worker prompt. The [factory design guide](OPTIMIZE.md#start-with-a-factory-request) works from one caller example. The V1 routes are proposals.
 
-## Login Profiles
+## Account skills in Model Registry
 
-The additional [`/aiur-login` family](../additions/login-profiles/SKILLS.md) routes to one of five skills. Use `/setup-switch-login` to add a profile, `/new` for a fresh chat or `/switch-login` to hand off a conversation. For one artifact use `/artifact-bridge`. For a copy between accounts use `/artifact-sync`. Both optional actions resolve to [Artifact Bridge](../components/BO-63.md#interfaces). No transfer occurs when choosing a login. The original generated index below retains its filing scope.
+[Model Registry](../components/BO-24.md) owns the optional [`/aiur-login` family](../additions/login-profiles/SKILLS.md) routes to one of five skills. Use `/setup-switch-login` to add a profile, `/new` for a fresh chat or `/switch-login` to hand off a conversation. For one artifact use `/artifact-bridge`. For a copy between accounts use `/artifact-sync`. Both optional actions resolve to [Artifact Bridge](../components/BO-63.md#interfaces). No transfer occurs when choosing a login. The original generated index below retains its filing scope.
 
 ## How little to read
 
@@ -58,9 +58,11 @@ Keep a corrected decision and its opposite with the owning guide. After a change
 - Replay an obvious failure, a wrong-head check and an unrelated edit with direct delegation, a single guide and selective links. Count correct stops, missed rules, extra reads, bytes, tokens and time to a verified answer. Reject a branch that changes no decision or increases cost without improving correctness. [Historical controls](history/structure.md#size-10).
 - Run `node skills.mts` here with Node 24. The check compares the plan and catalog, validates ownership and links, injects invalid routes and checks the generated directory. It cannot detect every semantic contradiction or prove runtime behavior. Review a conflicting example when changing guidance.
 
-## /aiur
+## /aiur-tools discover
 
-The 37 families in the component plan cover 78 component actions. The directory also lists 15 procedure drafts, deep review, the independent checkpoint and the factory design skill. The two extra skill names add no components. Every action has a direct link.
+This older spelling opens [`/aiur`](#aiur). Look up one operation from the generated Markdown. A known guide bypasses the index. Skill Manager installs approved files. A separate request for `/aiur-tools audit` compares possible improvements.
+
+The root guide and 37 families in the component plan cover 78 component actions. The directory also lists 15 procedure drafts, deep review, the independent checkpoint and the factory design skill. The two extra skill names add no components. Every action has a direct link.
 
 Edit [conditional links](skill-links.json), [planned names](../../plan.json) or [rule and procedure sources](../../library/src/policies.json) at their owner. Regenerate with `node skills.mts --write`.
 
@@ -68,6 +70,7 @@ Edit [conditional links](skill-links.json), [planned names](../../plan.json) or 
 
 | Family | Choose one action |
 | --- | --- |
+| `/aiur` | [Find one guide for the task or answer directly](#aiur) |
 | `/aiur-agent-messages` | [delivery](#aiur-agent-messages-delivery) · [transcript](#aiur-agent-messages-transcript) |
 | `/aiur-agent-run` | [run](#aiur-agent-run-run) · [sandbox](#aiur-agent-run-sandbox) · [workspace](#aiur-agent-run-workspace) · [prewarm](#aiur-agent-run-prewarm) |
 | `/aiur-analytics` | [Compare delivery, retries and intervention over a window](#aiur-analytics) · [digest](#aiur-analytics-digest) |
@@ -100,7 +103,7 @@ Edit [conditional links](skill-links.json), [planned names](../../plan.json) or 
 | `/aiur-sdk` | [Use a typed client for a selected operation](#aiur-sdk) |
 | `/aiur-simplify` | [Find boundary violations or duplicate implementation](#aiur-simplify) · [reuse](#aiur-simplify-reuse) |
 | `/aiur-skill-sync` | [Preview pinned content and delivery requirements](#aiur-skill-sync) |
-| `/aiur-tools` | [route](#aiur-tools-route) · [cli](#aiur-tools-cli) · [discover](#aiur-tools-discover) · [docs](#aiur-tools-docs) · [audit](#aiur-tools-audit) |
+| `/aiur-tools` | [route](#aiur-tools-route) · [cli](#aiur-tools-cli) · [docs](#aiur-tools-docs) · [audit](#aiur-tools-audit) |
 | `/aiur-tracker` | [issue](#aiur-tracker-issue) · [events](#aiur-tracker-events) |
 | `/aiur-usage` | [quota](#aiur-usage-quota) · [ticket](#aiur-usage-ticket) · [budget](#aiur-usage-budget) · [choose](#aiur-usage-choose) |
 | `/aiur-voice` | [transcribe](#aiur-voice-transcribe) · [speak](#aiur-voice-speak) · [adapters](#aiur-voice-adapters) · [talk](#aiur-voice-talk) |
@@ -109,6 +112,10 @@ Edit [conditional links](skill-links.json), [planned names](../../plan.json) or 
 | `/aiur-workflow` | [Explain the next workflow step or recover a wait](#aiur-workflow) · [distill](#aiur-workflow-distill) |
 
 ## Actions
+
+### /aiur
+
+Find one guide for the task or answer directly · [BO-42](../components/BO-42.md#design) · [discovery](../../studies/skills.md#rule-discovery)<br>The user explicitly wants a workflow review → [/aiur-tools audit](#aiur-tools-audit)<br>The chosen session may lack support → [/aiur-tools route](#aiur-tools-route)<br>A proposed change may overlap existing work → [/aiur-work-intake](#aiur-work-intake)<br>A material uncertainty remains after direct lookup → [/aiur-research-spike](#aiur-research-spike)
 
 ### /aiur-agent-messages delivery
 
@@ -418,10 +425,6 @@ Check whether the selected session supports the required input, action and desti
 
 Locate an explicitly supported CLI binding · [BO-45](../components/BO-45.md#design) · [discovery](../../studies/skills.md#rule-discovery)<br>A shortcut might name multiple operations → [/aiur-component-test contract](#aiur-component-test-contract)
 
-### /aiur-tools discover
-
-Find one relevant guide or recognize when a direct answer suffices · [BO-42](../components/BO-42.md#design) · [discovery](../../studies/skills.md#rule-discovery)<br>The user explicitly wants a workflow review → [/aiur-tools audit](#aiur-tools-audit)<br>The chosen session may lack support → [/aiur-tools route](#aiur-tools-route)<br>A proposed change may overlap existing work → [/aiur-work-intake](#aiur-work-intake)<br>A material uncertainty remains after direct lookup → [/aiur-research-spike](#aiur-research-spike)
-
 ### /aiur-tools docs
 
 Document an installable operation · [BO-56](../components/BO-56.md#design) · [discovery](../../studies/skills.md#rule-discovery)<br>The advertised release needs verification → [/aiur-release](#aiur-release)
@@ -452,7 +455,7 @@ Explain spend admission and outstanding reservations · [BO-25](../components/BO
 
 ### /aiur-usage choose
 
-Compare eligible providers · [BO-24](../components/BO-24.md#design) · [windows](../../studies/skills.md#rule-windows)<br>Remaining capacity is unclear → [/aiur-usage quota](#aiur-usage-quota)<br>A project spending cap may apply → [/aiur-usage budget](#aiur-usage-budget)
+Choose an approved model and account in priority order or use expiring allowance · [BO-24](../components/BO-24.md#design) · [windows](../../studies/skills.md#rule-windows)<br>Remaining capacity is unclear → [/aiur-usage quota](#aiur-usage-quota)<br>A project spending cap may apply → [/aiur-usage budget](#aiur-usage-budget)
 
 ### /aiur-voice transcribe
 

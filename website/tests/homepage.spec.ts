@@ -22,9 +22,9 @@ test('the runtime name and the directory lead to the six-category guide', async 
 
 test('keyboard selection opens an inline proposal and Back preserves the category', async ({ page }) => {
   await page.goto('/#components')
-  await expect(page.locator('#results .mapChip')).toHaveCount(79)
+  await expect(page.locator('#results .mapChip')).toHaveCount(78)
   await expect(page.locator('#results .mapGroup h3')).toHaveText([
-    /Plan\s*9/, /Orchestrate\s*16/, /Ship\s*11/, /Measure\s*8/, /Message\s*15/, /Integrate\s*20/
+    /Plan\s*9/, /Orchestrate\s*15/, /Ship\s*11/, /Measure\s*8/, /Message\s*15/, /Integrate\s*20/
   ])
   const category = page.locator('#mapLegend [data-legend=connect]')
   const chip = page.locator('#results [data-entry="request"]')
@@ -78,7 +78,7 @@ test('catalog motion keeps every icon unique and respects system motion changes'
         steady:period/seconds>=8&&period/seconds<=10,
         noScroll:document.documentElement.scrollWidth<=innerWidth
       }
-    })).toEqual({icons:79,unique:true,wide:true,tall:true,steady:true,noScroll:true})
+    })).toEqual({icons:78,unique:true,wide:true,tall:true,steady:true,noScroll:true})
   }
   await page.emulateMedia({reducedMotion:'reduce'})
   await expect(backdrop).toHaveCSS('animation-name','none')
@@ -213,7 +213,7 @@ test('one factory leads straight into the compact directory', async ({ page }) =
   await page.locator('.mapScale [data-filter-level="3"]').click()
   await expect(page.locator('#results .mapChip')).toHaveCount(0)
   await page.getByRole('button', { name: 'Clear filters' }).click()
-  await expect(page.locator('.mapChip')).toHaveCount(79)
+  await expect(page.locator('.mapChip')).toHaveCount(78)
   await expect(page.locator('#mapLegend [data-legend=""]')).toBeFocused()
   await expect(page).toHaveURL(/\/#components$/)
 })
@@ -245,7 +245,7 @@ test('category cross clears a filter without moving the map or the controls', as
     await expect(page.locator('#tally')).toHaveText('8 components')
     expect(await layout()).toEqual(initial)
     await measure.click()
-    await expect(page.locator('#tally')).toHaveText('79 components')
+    await expect(page.locator('#tally')).toHaveText('78 components')
     expect(await layout()).toEqual(initial)
   }
 })
@@ -274,7 +274,7 @@ test('a category narrows the list and the map, and the link keeps it', async ({ 
   await expect(queue).toBeFocused()
   await expect(page.locator('#finder')).toBeHidden()
   await page.locator('#mapSvg .mapSector[data-legend=ship] text').click()
-  await expect(chips).toHaveCount(79)
+  await expect(chips).toHaveCount(78)
   await expect(page).toHaveURL(/\/#components$/)
 })
 
@@ -373,7 +373,7 @@ test('map dots outside the filtered choices can replace a pinned component', asy
   await page.keyboard.press('Escape')
   await expect(chip).toBeVisible()
   await expect(chip).toHaveAttribute('aria-expanded', 'false')
-  await expect(page.locator('#results .mapChip')).toHaveCount(79)
+  await expect(page.locator('#results .mapChip')).toHaveCount(78)
 })
 
 for (const target of ['center', 'outside']) {
@@ -408,8 +408,8 @@ test('map dots keep keyboard focus after Enter so arrows continue exploring', as
 
 test('the catalog circle shows determinism and keyboard access to prerequisites', async ({ page }) => {
   await page.goto('/#components')
-  const map = page.getByRole('group', { name: /Map of 79 components/ })
-  await expect(map.locator('.mapNode')).toHaveCount(79)
+  const map = page.getByRole('group', { name: /Map of 78 components/ })
+  await expect(map.locator('.mapNode')).toHaveCount(78)
   await expect(map.locator('.mapSector')).toHaveCount(6)
   await expect(map.locator('.mapNode[tabindex="0"]')).toHaveCount(1)
   // Compare all five rings to the list without fetching a second copy of the directory.
@@ -480,7 +480,7 @@ test('filter by determinism and inspect the full proposed skill on a phone', asy
   await page.reload()
   await expect(matches).toHaveCount(count)
   await shared.click()
-  await expect(matches).toHaveCount(79)
+  await expect(matches).toHaveCount(78)
   await page.locator('[data-entry="host-capacity"]').click()
   await expect(page.locator('#about code').first()).toContainText('/aiur-run capacity')
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360)

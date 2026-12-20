@@ -121,13 +121,13 @@ test('the selected component replaces the list with a glass card and its own flo
   }
 })
 
-test('all 79 cards keep their own features, diagram roles and labels at phone and desktop widths',async({page})=>{
+test('all 78 cards keep their own features, diagram roles and labels at phone and desktop widths',async({page})=>{
   const {components}:typeof import('../public/directory.json')=await (await page.request.get('/directory.json')).json()
-  expect(components).toHaveLength(79)
+  expect(components).toHaveLength(78)
   for(const width of [320,1440]){
     await page.setViewportSize({width,height:850})
     await page.goto('/#components')
-    await expect(page.locator('#results [data-entry]')).toHaveCount(79)
+    await expect(page.locator('#results [data-entry]')).toHaveCount(78)
     const errors=await page.evaluate(async rows=>{
       await document.fonts.ready
       const errors:string[]=[]
@@ -170,28 +170,43 @@ test('all 79 cards keep their own features, diagram roles and labels at phone an
   }
 })
 
-test('Login Profiles opens from the Orchestrate map with proposed skill actions only', async ({ page }) => {
+test('Model Registry includes optional account skills and points to their transfer owner', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
-  await page.goto('/?category=run&level=4#components')
-  const tile = page.locator('#results [data-entry="login-profiles"]')
-  await expect(tile).toHaveAccessibleName('Login Profiles')
+  await page.goto('/?category=usage&level=4#components')
+  const tile = page.locator('#results [data-entry="group-providers"]')
+  await expect(tile).toHaveAccessibleName('Model Registry')
   await tile.click()
-  await expect(page.locator('.mapNode[data-id="login-profiles"]')).toHaveAttribute('aria-current', 'true')
-  const card = page.getByRole('article', { name: 'Login Profiles' })
+  await expect(page.locator('.mapNode[data-id="group-providers"]')).toHaveAttribute('aria-current', 'true')
+  const card = page.getByRole('article', { name: 'Model Registry' })
   await expect(card.locator('.previewTag')).toHaveText('V1 proposal')
-  await expect(card.locator('.unitCommands dt')).toHaveText(['Skill', 'Skill actions', 'Optional skills from Artifact Bridge'])
-  await expect(card.locator('.unitCommands code')).toHaveText([
-    '/aiur-login', '/setup-switch-login', '/new', '/switch-login', '/artifact-bridge', '/artifact-sync'
-  ])
-  await expect(card.getByRole('img', { name: /Verify sign-in.*New chat.*Original kept/ })).toBeVisible()
-  await expect(card.locator('.noEdges')).toBeVisible()
+  const commands = card.locator('.unitCommands')
+  await expect(commands.locator('dt')).toHaveText(['Skill', 'Optional account skills', 'Optional skills from Artifact Bridge', 'CLI', 'Library'])
+  await expect(commands.locator('code').first()).toHaveText('/aiur-usage choose')
+  await expect(commands.locator('[aria-label^="Optional account skills "]')).toHaveText(['/aiur-login', '/setup-switch-login', '/new', '/switch-login'])
+  await expect(commands.locator('[aria-label^="Optional skill "]')).toHaveText(['/artifact-bridge', '/artifact-sync'])
+  await expect(commands.getByText('aiur provider choose')).toBeVisible()
+  await expect(card.locator('[data-direction="out"] a')).toHaveText(['Quota Monitor', 'Spend Limits'])
   await card.getByRole('link', { name: 'Artifact Bridge' }).click()
   await expect(page.locator('#componentName')).toHaveText('Artifact Bridge')
   await page.goBack()
   await expect(card).toBeVisible()
   await card.getByRole('link', { name: 'Read docs' }).click()
-  await expect(page).toHaveURL(/\/docs\/components\/login-profiles$/)
-  await expect(page.locator('#brief-title')).toHaveText('Login Profiles')
+  await expect(page).toHaveURL(/\/docs\/components\/group-providers$/)
+  await expect(page.locator('#brief-title')).toHaveText('Model Registry')
+})
+
+test('account bookmarks restore a selected card and its compatible filters', async ({ page }) => {
+  await page.goto('/?category=run&level=4#component/login-profiles')
+  await expect(page).toHaveURL('/?level=4#component/group-providers')
+  await expect(page.locator('#componentName')).toHaveText('Model Registry')
+  await expect(page.locator('.stepCount')).toHaveText(/^[1-9]\d* \/ \d+$/)
+  await page.keyboard.press('Escape')
+  await expect(page.locator('#results [data-entry="group-providers"]')).toBeFocused()
+  for (const url of ['/#component/model-registry', '/?try=login-profiles#example']) {
+    await page.goto(url)
+    await expect(page).toHaveURL('/#component/group-providers')
+    await expect(page.locator('#componentName')).toHaveText('Model Registry')
+  }
 })
 
 test('skill and CLI have separate captions with no redundant interface list',async({page})=>{
