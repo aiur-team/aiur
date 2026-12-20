@@ -5,6 +5,19 @@ Start with the direct caller test in every row. Each condition identifies when t
 
 **20 conditional candidates** · 58 direct checks only. A row describes one operation, never a verified component.
 
+## By implementation choice
+
+The [implementation recommendation](../../../2026-12-17-reuse-options/languages.json) describes the package. A verifier can check a rule separately. For instance, Lean can check a reference calculation without becoming a TypeScript runtime dependency.
+
+| Primary choice | Owners | Direct only | TLC | Lean | Kani |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| TypeScript | 53 | 36 | 11 | 6 | 0 |
+| Skill | 9 | 9 | 0 | 0 | 0 |
+| Native | 7 | 6 | 1 | 0 | 0 |
+| Existing | 6 | 5 | 1 | 0 | 0 |
+| Bash | 2 | 2 | 0 | 0 | 0 |
+| Rust | 1 | 0 | 0 | 0 | 1 |
+
 ## Lean model · 6
 
 | Component and candidate unit | Rule to protect | How to challenge it | Remaining check |

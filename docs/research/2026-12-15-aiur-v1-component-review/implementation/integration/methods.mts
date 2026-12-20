@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import {readFileSync,writeFileSync} from 'node:fs'
 import {fileURLToPath} from 'node:url'
-import {graph, inventory, root} from '../tools/graph.mts'
+import {graph, inventory, read, root} from '../tools/graph.mts'
 import {displayName} from '../tools/presentation.mjs'
 import {methodLabels as labels, loadChecks, validateWorkflows, type Method as Row} from '../launch/examples.mts'
 
@@ -45,6 +45,20 @@ function render(){
     'Generated from [methods.json](methods.json) and the [ticket graph](../graph.json) with `node methods.mts --write` in this directory.',
     'Start with the direct caller test in every row. Each condition identifies when to consider the [optional formal skill](VERIFICATION.md#one-procedure-for-any-repository). See the [decision guide](ASSURANCE.md) for evidence and limits. A recommendation grants no new scope.','',
     '**'+rows.filter(r=>r.when).length+' conditional candidates** · '+rows.filter(r=>!r.when).length+' direct checks only. A row describes one operation, never a verified component.','']
+  const languages:{id:string,primary:string}[]=read('../../2026-12-17-reuse-options/languages.json')
+  const byOwner=new Map(languages.map(l=>[l.id,l.primary]))
+  const byLanguage=Map.groupBy(rows,r=>byOwner.get(byTicket.get(r.ticket)!.component))
+  assert(!byLanguage.has(undefined),'Missing language decision')
+  lines.push('## By implementation choice','',
+    'The [implementation recommendation](../../../2026-12-17-reuse-options/languages.json) describes the package. A verifier can check a rule separately. For instance, Lean can check a reference calculation without becoming a TypeScript runtime dependency.','',
+    '| Primary choice | Owners | Direct only | TLC | Lean | Kani |',
+    '| --- | ---: | ---: | ---: | ---: | ---: |')
+  for(const [language,group] of [...byLanguage].sort((a,b)=>b[1].length-a[1].length)){
+    const counts=['Test','TLC','Lean','Kani'].map(m=>group.filter(r=>r.method===m).length)
+    assert.equal(counts.reduce((a,b)=>a+b,0),group.length)
+    lines.push('| '+[language,group.length,...counts].join(' | ')+' |')
+  }
+  lines.push('')
   for(const [method,title] of Object.entries(labels)){
     const chosen=rows.filter(r=>r.method===method)
     lines.push('## '+title+' · '+chosen.length,'',
