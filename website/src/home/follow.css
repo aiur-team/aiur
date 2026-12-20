@@ -124,3 +124,16 @@
 @media(max-width:340px){
  .tripTransport .square{width:29px}
 }
+
+/* Keep the active station in view as the stage list scrolls on a short screen. */
+@media(min-width:640px) and (max-height:580px){
+ section.hero.following{overflow:clip}
+ .following .yardLayout{grid-template-columns:minmax(292px,46fr) minmax(0,54fr);grid-template-rows:auto auto 1fr;max-width:none;gap:0 16px}
+ #ticketStory{grid-area:3/1}
+ .following .yardStage{
+  grid-area:1/2/4/3;position:sticky;align-self:start;
+  --camera:55svh;top:calc((100svh - var(--camera) + var(--mast))/2);
+  min-height:0;height:var(--camera);width:100%;margin:0
+ }
+ #ticketBeacon:not(.moving){padding-block:5px}
+}

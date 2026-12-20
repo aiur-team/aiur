@@ -63,3 +63,26 @@ test('the factory moves on each display frame and keeps the rails aligned throug
   await advance(560)
   expect(await camera()).toBe(wide)
 })
+
+test('short landscape keeps the factory beside the first and last ticket stages', async ({page})=>{
+  await page.emulateMedia({reducedMotion:'reduce'})
+  for(const [width,height] of [[844,390],[667,375]]){
+    await page.setViewportSize({width,height})
+    await page.goto('/')
+    await page.locator('#followTicket').click()
+    const steps=page.locator('#routeStops button')
+    for(const step of [steps.first(),steps.last()]){
+      await step.click()
+      await expect(step).toHaveAttribute('aria-current','step')
+      const mast=await page.locator('#mast').boundingBox()
+      const stage=await page.locator('#factory').boundingBox()
+      const list=await page.locator('#routeStops').boundingBox()
+      expect(stage!.x).toBeGreaterThan(list!.x+list!.width)
+      expect(stage!.y).toBeGreaterThanOrEqual(mast!.y+mast!.height)
+      expect(stage!.y+stage!.height).toBeLessThanOrEqual(height)
+      const label=page.locator('#ticketBeacon')
+      await expect(label).toBeInViewport({ratio:1})
+      expect((await label.boundingBox())!.y).toBeGreaterThanOrEqual(stage!.y)
+    }
+  }
+})
