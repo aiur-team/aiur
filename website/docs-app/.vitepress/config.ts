@@ -62,6 +62,9 @@ export default withMermaid(defineConfig({
   outDir: '../dist/docs',
   srcExclude: ['test-results/**','playwright-report/**'],
   cleanUrls: true,
+  // VitePress 1.6 adds search results in read-completion order. The search
+  // index changes page hashes, which must match on the post-deploy rebuild.
+  buildConcurrency: 1,
   markdown: {
     config(md) {
       md.core.ruler.before('block', 'aiur-research-excerpts', state => {
