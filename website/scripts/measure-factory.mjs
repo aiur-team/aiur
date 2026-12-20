@@ -8,9 +8,27 @@ import { preview } from 'vite'
 const root = fileURLToPath(new URL('../', import.meta.url))
 const device = { viewport: { width: 466, height: 678 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true }
 const scales = (process.env.ZOOMS || '1,2,3,4').split(',').map(Number)
+const sweep = process.env.PINCH === '1'
+const gestures = [2, 3.5, 5, 2.5, 1.5, 1]
 const trials = Number(process.env.REPEATS || 1)
 if (scales.some(z => !(z >= 1 && z <= 5)) || !Number.isInteger(trials) || trials < 1) {
   throw Error('Use zoom factors from 1 to 5 and a positive whole number of repeats')
+}
+
+// Move the pinch centre with the visual viewport as the gesture changes scale.
+async function pinch(page, session, zoom, speed, settle) {
+  const { x, y, scale } = await page.locator('#factory').evaluate(node => {
+    const r = node.getBoundingClientRect()
+    const v = visualViewport
+    return { x: r.x + r.width / 2 - v.offsetLeft, y: r.y + r.height / 2 - v.offsetTop, scale: v.scale }
+  })
+  await session.send('Input.synthesizePinchGesture', {
+    x, y, scaleFactor: zoom / scale, relativeSpeed: speed, gestureSourceType: 'mouse'
+  })
+  await page.waitForTimeout(settle)
+  const actual = await page.evaluate(() => visualViewport.scale)
+  if (Math.abs(actual - zoom) > .04) throw Error(`Requested ${zoom}×, measured ${actual}×`)
+  return actual
 }
 
 async function sample(browser, site, zoom, follow) {
@@ -24,20 +42,12 @@ async function sample(browser, site, zoom, follow) {
     await page.waitForFunction(value => document.querySelector('#factory [data-tread]').getAttribute('patternTransform') !== value, start)
     if (follow) await page.locator('#followTicket').click()
     await page.waitForTimeout(1000)
-    if (zoom > 1) {
-      const rect = await page.locator('#factory').boundingBox()
-      const session = await page.context().newCDPSession(page)
-      await session.send('Input.synthesizePinchGesture', {
-        x: rect.x + rect.width / 2, y: rect.y + rect.height / 2,
-        scaleFactor: zoom, relativeSpeed: 3200, gestureSourceType: 'mouse'
-      })
-      await page.waitForTimeout(750)
-    }
-    const scale = await page.evaluate(() => visualViewport.scale)
-    if (Math.abs(scale - zoom) > .04) throw Error(`Requested ${zoom}×, measured ${scale}×`)
-    // A callback without belt movement is not an update. Count changed positions
-    // after the opening and pinch, without forcing layout or writing to the scene.
-    const { elapsed, times } = await belt.evaluate(node => new Promise(resolve => {
+    const session = await page.context().newCDPSession(page)
+    const initial = await page.evaluate(() => visualViewport.scale)
+    if (Math.abs(initial - 1) > .04) throw Error('Unexpected initial scale')
+    const scale = zoom === 'pinch' || zoom === 1 ? initial : await pinch(page, session, zoom, 3200, 750)
+    // Count new belt positions, including any gaps between gestures.
+    const capture = await belt.evaluateHandle(node => {
       const start = performance.now(), times = []
       const position = () => node.getAttribute('patternTransform')
       let last = position()
@@ -47,14 +57,19 @@ async function sample(browser, site, zoom, follow) {
         last = next
       })
       observer.observe(node, { attributes: true, attributeFilter: ['patternTransform'] })
-      setTimeout(() => {
+      return () => {
         observer.disconnect()
-        resolve({ elapsed: performance.now() - start, times })
-      }, 5000)
-    }))
+        return { elapsed: performance.now() - start, times }
+      }
+    })
+    const reached = []
+    if (zoom === 'pinch') {
+      for (const target of gestures) reached.push(await pinch(page, session, target, 640, 420))
+    } else await page.waitForTimeout(5000)
+    const { elapsed, times } = await capture.evaluate(finish => finish())
     const gaps = times.slice(1).map((t, i) => t - times[i]).sort((a, b) => a - b)
     const p95 = gaps[Math.ceil(gaps.length * .95) - 1]
-    return { scale, updates: times.length, ms: Math.round(elapsed),
+    return { scale: reached.length ? reached : scale, updates: times.length, ms: Math.round(elapsed),
       updatesPerSecond: +(1000 * times.length / elapsed).toFixed(1), p95GapMs: gaps.length ? Math.round(p95) : null }
   } finally {
     await page.close()
@@ -73,8 +88,8 @@ try {
     sites.push({ name, server, url: server.resolvedUrls.local[0] })
   }
   for (let trial = 1; trial <= trials; trial++) {
-    for (const follow of [false, true]) {
-      for (const zoom of scales) {
+    for (const follow of sweep ? [false] : [false, true]) {
+      for (const zoom of sweep ? ['pinch'] : scales) {
         for (const site of sites) {
           const result = await sample(browser, site, zoom, follow)
           console.log(JSON.stringify({ chromium: browser.version(), trial, site: site.name,

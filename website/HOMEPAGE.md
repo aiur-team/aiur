@@ -82,3 +82,13 @@ Two local trials in Chromium 149.0.7827.55 with four CPU cores available gave th
 At 3× zoom the 95th percentile gap between overview updates fell from 822–898 ms to 63–66 ms. During Follow it fell from 100–171 ms to 47–52 ms.
 
 The numbers describe scene updates in headless Chromium. Check sharpness, motion and frame delivery on a phone before claiming a device frame rate. Keep timing out of the CI gate. The [playback test](tests/factory-motion.spec.ts) advances a controlled clock to detect skipped updates and misaligned layers.
+
+For the gesture itself, compare the overview while zooming in and out.
+
+```sh
+PINCH=1 REPEATS=2 node scripts/measure-factory.mjs /path/to/previous/dist
+```
+
+The script checks `visualViewport.scale` at 2×, 3.5×, 5×, 2.5×, 1.5× and 1×. The sample includes 420 ms after each gesture. Across two passes with the same browser and device settings, the 95th percentile gap fell from 1,019–1,493 ms on `77ed4fed` to 295–299 ms on `33c281cf`. Belt updates rose from 1.9–2.6 to 13.7–14.6 per second.
+
+Keep the static SVG shadow. A CSS box shadow slowed both comparisons at 1× and gave mixed results at 3×. On short landscape screens, also check that the camera stays beside the active step as the ticket advances from the first station to the last.
