@@ -1,0 +1,298 @@
+[
+  {
+    "id": "BO-66",
+    "features": [
+      ["Check each device","See how a subscription and current project access affect one alert."],
+      ["Preview quiet hours","Check whether an allowed exception applies during a muted period."],
+      ["Match alerts to closures","When a Request closes, flag its original alert for removal."]
+    ],
+    "diagram": {
+      "input": ["inbox-stack","Request"],
+      "center": "Alert rules",
+      "work": ["moon","Quiet hours"],
+      "outputs": [["bell","Allow alert"],["pause-circle","Skip alert"],["x-mark","Withdraw alert"]]
+    },
+    "judgment": [],
+    "rules": ["Check access and subscriptions","Apply quiet hours and exceptions","Match the original device pairing"],
+    "config": {"section": "notification_rules", "entries": [
+      ["device_subscriptions.phone",["request"],"Include Request alerts in the phone preview."],
+      ["quiet_hours.start_hour",22,"Mute routine alerts from 10 p.m. local time."],
+      ["quiet_hours.end_hour",7,"Resume routine alerts at 7 a.m. local time."]
+    ]},
+    "example": ["Preview a midnight Request for release approval on your phone and tablet.","The preview explains why the muted phone stays quiet and the subscribed tablet can alert you."],
+    "recovery": ["The device schedule is missing","Keep the alert on hold until the device can confirm its quiet hours."]
+  },
+  {
+    "id": "BO-67",
+    "features": [
+      ["Choose a project lookup","Start with one read your app already supports, such as listing scenes."],
+      ["Reuse the app’s rules","Use the same inputs and permission checks in the MCP tool."],
+      ["Compare both paths","Check that direct and tool calls return the same records and errors."]
+    ],
+    "diagram": {
+      "input": ["magnifying-glass","App lookup"],
+      "center": "MCP guide",
+      "work": ["shield-check","Access rules"],
+      "outputs": [["puzzle-piece","Tool recipe"],["clipboard-document-check","Checks"]]
+    },
+    "judgment": ["Choose one useful lookup","Map inputs to the existing handler","Pick success and refusal cases"],
+    "rules": [],
+    "config": {"section": "mcp_builder", "entries": [
+      ["sdk","typescript","Follow the TypeScript SDK examples for this app."],
+      ["operations",["editor.listScenes"],"Limit the guide to the editor’s scene list."]
+    ]},
+    "example": ["Give a level designer’s agent a way to list scenes in the game editor.","A project member sees the same scene list both ways, and a guest gets the same refusal."],
+    "recovery": ["A familiar tool name now points to a write","Leave it disabled until you review the changed operation and decide whether to expose it."]
+  },
+  {
+    "id": "BO-68",
+    "features": [
+      ["Confirm both devices","Bind a one-time approval to the selected machine and device."],
+      ["Recover an interrupted pairing","Repeat the same attempt to retrieve the existing link."],
+      ["Revoke linked devices","Removing a phone also disconnects watches paired through it."]
+    ],
+    "diagram": {
+      "input": ["device-phone-mobile","New device"],
+      "center": "Pairing",
+      "work": ["computer-desktop","Host machine"],
+      "outputs": [["link","Device link"],["exclamation-triangle","Expired invite"]]
+    },
+    "judgment": [],
+    "rules": ["Match the device and machine","Consume each approval once","Revoke dependent pairings"],
+    "config": {"section": "device_pairing", "entries": [
+      ["expiry_seconds",600,"Give the device ten minutes to use its invitation."],
+      ["device_scope",["status"],"Limit the device to requesting status where it already has access."]
+    ]},
+    "example": ["Pair a phone to your studio machine, then revoke the phone after losing it.","The phone and its linked watch lose their connections while a separately paired tablet stays linked."],
+    "recovery": ["The pairing screen lost its connection","Reopen the same pairing attempt to check for an existing link before requesting another invitation."]
+  },
+  {
+    "id": "BO-69",
+    "features": [
+      ["Check relay acceptance","Look up the original alert for the registered device."],
+      ["Trace the provider response","See whether the push service accepted the alert or rejected the target."],
+      ["Spot missing receipts","After one day, both stages show as unknown even if a receipt once existed."]
+    ],
+    "diagram": {
+      "input": ["paper-airplane","Push alert"],
+      "center": "Push relay",
+      "work": ["document-magnifying-glass","Receipt lookup"],
+      "outputs": [["server","Relay status"],["signal","Service status"]]
+    },
+    "judgment": [],
+    "rules": ["Restrict lookups to the sender","Expire receipts after one day","Keep missing outcomes unknown"],
+    "config": {"section": "push_relay", "entries": [
+      ["targets",["review_phone"],"Use the registered review phone as the alert target."],
+      ["expiry_seconds",300,"Discard unsent alerts after five minutes. Keep receipts for one day."]
+    ]},
+    "example": ["Check a build alert after your release app loses its connection to the relay.","You can see that the relay accepted it even if the push service never returned a receipt."],
+    "recovery": ["The phone shows no alert after provider acceptance","Check the device’s notification settings and the original receipt before considering another alert."]
+  },
+  {
+    "id": "BO-70",
+    "features": [
+      ["Check project status","See when each project was last updated, even while offline."],
+      ["Review a pending Request","Read the evidence and check the latest options before answering."],
+      ["Verify your Command","Reopen the review to see which response was recorded and who sent it."]
+    ],
+    "diagram": {
+      "input": ["envelope","Request"],
+      "center": "Phone review",
+      "work": ["document-text","Evidence"],
+      "outputs": [["chat-bubble-bottom-center-text","Command"],["document-check","Receipt"]]
+    },
+    "judgment": ["Assess the evidence","Choose a response"],
+    "rules": ["Recheck project and Request version","Disable changes while offline","Match the receipt to its sender"],
+    "config": {"section": "phone_app", "entries": [
+      ["start_view","status","Open the project status view first."],
+      ["projects",["storefront","checkout"],"Show these two projects when you have access."]
+    ]},
+    "example": ["Open a checkout release Request on your phone and choose to wait for the payment tests.","If a teammate answered first, the review shows their decision and who made it."],
+    "recovery": ["The connection dropped as you answered","Reopen the same review and check for your Command receipt before trying to respond again."]
+  },
+  {
+    "id": "BO-71",
+    "features": [
+      ["Keep alerts private","Show a generic update on a locked watch and hide the project details."],
+      ["Check the alert’s age","See the update’s original timestamp when it is available."],
+      ["Continue on your phone","Open the original review or dismiss the alert and leave the Request open."]
+    ],
+    "diagram": {
+      "input": ["bell","Phone alert"],
+      "center": "Watch",
+      "work": ["lock-closed","Privacy check"],
+      "outputs": [["calendar-days","Dated update"],["device-phone-mobile","Phone review"]]
+    },
+    "judgment": ["Pick safe details for a glance","Decide when to open the review"],
+    "rules": ["Hide private content when locked","Check the phone link before use"],
+    "config": {"section": "watch_app", "entries": [
+      ["visible_details",["age"],"Show how old an update is without exposing its contents."],
+      ["paired_phone","review_phone","Use the phone already paired with this watch."]
+    ]},
+    "example": ["Glance at a release alert during a meeting, then dismiss it on your watch.","The Request stays open so you can review the latest details on your phone afterward."],
+    "recovery": ["Your watch cannot reach its paired phone","Open the project on your phone when it reconnects and check the current Request before responding."]
+  },
+  {
+    "id": "BO-72",
+    "features": [
+      ["Preview speech live","Watch the draft change as the recognizer revises a phrase."],
+      ["Keep deliberate repeats","Save each spoken phrase once, even when a connection replays it."],
+      ["Flag unfinished phrases","Mark uncertain words for review when you stop recording."]
+    ],
+    "diagram": {
+      "input": ["microphone","Speech"],
+      "center": "Dictation",
+      "work": ["sound-wave","Phrases"],
+      "signal": ["chat-bubble-oval-left-ellipsis","Live words"],
+      "recipient": ["window","Text editor"],
+      "outputs": [["document-text","Draft"],["exclamation-triangle","Gaps"]]
+    },
+    "judgment": [],
+    "rules": ["Match phrases to their recording","Ignore replayed phrases","Flag gaps before appending text"],
+    "config": {"section": "speech_transcription", "entries": [
+      ["language","en","Recognize English speech."],
+      ["finalization_timeout_ms",2000,"Wait up to two seconds for the last phrase to settle."]
+    ]},
+    "example": ["Dictate “Go, go!” in a dialogue editor and reconnect after the phrase appears.","When the recognizer replays the phrase, the draft still contains exactly two words."],
+    "recovery": ["The last phrase is still unconfirmed","Keep the confirmed text and review or retype the unfinished part before sending."]
+  },
+  {
+    "id": "BO-73",
+    "features": [
+      ["Choose voice and speed","Hear an update at your preferred pace."],
+      ["Stop a spoken update","Discard late audio and check that the player has gone quiet."],
+      ["Save complete narration","Replace a WAV file only after the full recording is ready."]
+    ],
+    "diagram": {
+      "input": ["document-text","Script"],
+      "center": "Narrator",
+      "work": ["adjustments-horizontal","Voice and pace"],
+      "signal": ["sound-wave","Audio"],
+      "recipient": ["computer-desktop","Audio player"],
+      "outputs": [["pause-circle","Playback status"],["archive-box","WAV file"]]
+    },
+    "judgment": [],
+    "rules": ["Limit audio size and duration","Check that playback stopped","Keep old files on failed saves"],
+    "config": {"section": "speech_synthesis", "entries": [
+      ["voice","narrator","Use the app’s narrator voice."],
+      ["speed_multiplier",1.2,"Read twenty percent faster than normal."]
+    ]},
+    "example": ["Save a revised tutorial voiceover, then cancel midway to change the script.","The editor can still play the previous recording while you revise the text."],
+    "recovery": ["The player has not confirmed that it stopped","Wait for the audio buffer to empty or reset the player before starting the next clip."]
+  },
+  {
+    "id": "BO-74",
+    "features": [
+      ["Check voice support","Reject unsupported speech tasks before sending text or audio."],
+      ["Keep sessions separate","Switch providers for new sessions while each open session keeps its account."],
+      ["Read available quotas","Show when an allowance was last checked and which units it uses."]
+    ],
+    "diagram": {
+      "input": ["server","Voice service"],
+      "center": "Adapter",
+      "work": ["shield-check","Access check"],
+      "outputs": [["microphone","Dictation"],["speaker-wave","Spoken audio"],["chart-pie","Quota reading"]]
+    },
+    "judgment": [],
+    "rules": ["Check support before sending audio","Keep one account per session","Discard late audio from old sessions"],
+    "config": {"section": "voice_adapters", "entries": [
+      ["provider","studio","Select the app’s configured voice provider for new sessions."],
+      ["model","narration","Use the provider model configured for narration."],
+      ["voice_id","guide","Select the guide voice for spoken text."]
+    ]},
+    "example": ["Ask a story editor to narrate a page using a service that only supports dictation.","The editor reports that narration is unavailable before sending any text to the service."],
+    "recovery": ["The voice service lost contact midway through a line","Check the original session before trying again and apply provider changes only to new sessions."]
+  },
+  {
+    "id": "BO-75",
+    "features": [
+      ["Ask spoken follow-ups","Have the agent clarify which project you mean when names overlap."],
+      ["Interrupt a reply","Stop the current audio when you need to correct a detail."],
+      ["Confirm the exact change","Review the words and destination again after any edit."]
+    ],
+    "diagram": {
+      "input": ["sound-wave","Speech"],
+      "center": "Voice chat",
+      "work": ["document-text","Draft"],
+      "signal": ["chat-bubble-left-right","Spoken reply"],
+      "recipient": ["speaker-wave","Audio player"],
+      "outputs": [["document-check","Confirmed draft"],["x-mark","Discarded draft"]]
+    },
+    "judgment": ["Interpret the spoken request","Ask about unclear details","Review the proposed change"],
+    "rules": ["Stop interrupted playback","Require confirmation after edits","Match the words and destination"],
+    "config": {"section": "voice_conversation", "entries": [
+      ["turn_taking","manual","Signal when you have finished speaking."],
+      ["interrupt_on_speech",true,"Stop the reply when you start talking again."]
+    ]},
+    "example": ["Interrupt a spoken review to change the target from the shop app to its test project.","The corrected draft names the test project and waits for a fresh confirmation."],
+    "recovery": ["You lost the connection after confirming","Find the original receipt and keep the change pending if its outcome is unclear."]
+  },
+  {
+    "id": "BO-76",
+    "features": [
+      ["Show status on keys","See how many tasks are waiting in a project’s queue."],
+      ["Match presses to projects","Ignore a press if the key’s project or action changed under your finger."],
+      ["Track each action","See when an action is pending, confirmed or unavailable."]
+    ],
+    "diagram": {
+      "input": ["squares-2x2","Key press"],
+      "center": "Stream Deck",
+      "work": ["rectangle-group","Shown project"],
+      "outputs": [["bolt","Action"],["question-mark-circle","Review needed"],["pause-circle","Disabled key"]]
+    },
+    "judgment": ["Choose useful shortcuts"],
+    "rules": ["Check the displayed project","Reject stale key presses","Separate pending from confirmed"],
+    "config": {"section": "stream_deck", "entries": [
+      ["key_bindings.key_2.target","storefront","Point the second key at the storefront project."],
+      ["key_bindings.key_2.operation","queue.preview","Show the queue without changing its order."]
+    ]},
+    "example": ["Press the queue key for the shop app while the deck reconnects to the studio project.","The old press does nothing, and the refreshed key shows which queue you can open."],
+    "recovery": ["A key still shows a pending change","Check the project for confirmation before pressing again."]
+  },
+  {
+    "id": "BO-77",
+    "features": [
+      ["Test the packaged release","Install the same package in clean projects with different package managers."],
+      ["Compare client behavior","Check outputs, errors and unexpected writes for the same task."],
+      ["Expose gaps in coverage","Mark missing live checks as unverified even if a simulation passes."]
+    ],
+    "diagram": {
+      "input": ["cube","Package"],
+      "center": "Test suite",
+      "work": ["computer-desktop","Clean installs"],
+      "outputs": [["check","Passed"],["x-mark","Failed"],["question-mark-circle","Unverified"]]
+    },
+    "judgment": ["Choose real consumer scenarios","Pick cases that must be rejected"],
+    "rules": ["Match evidence to the exact package","Compare behavior across clients","Flag missing live checks"],
+    "config": {"section": "testing", "entries": [
+      ["consumers",["npm","pnpm"],"Install the package in clean npm and pnpm projects."],
+      ["test_suites",["consumer-tests","behavior-comparison"],"Check installation and compare client behavior."]
+    ]},
+    "example": ["Try a release candidate in a fresh app and repeat a denied edit through the CLI and SDK.","The report flags a client that writes the file even though both clients report the same error."],
+    "recovery": ["A required machine check is unverified","Run that case on the intended machine with the same package and attach the observed outcome."]
+  },
+  {
+    "id": "BO-78",
+    "features": [
+      ["Plan across projects","Split a release into independent tasks and identify what must wait."],
+      ["Delegate within limits","Delegate routine tasks and leave human-only Requests for your review."],
+      ["Resume after a break","Reopen the session and check existing runs before assigning new work."]
+    ],
+    "diagram": {
+      "input": ["map","Goal"],
+      "center": "Coordinator",
+      "work": ["queue-list","Priorities"],
+      "signal": ["paper-airplane","Assignments"],
+      "recipient": ["agent","Agents"],
+      "outputs": [["clipboard-document-list","Next steps"],["question-mark-circle","Open decisions"]]
+    },
+    "judgment": ["Set priorities across projects","Decide when to delegate","Identify decisions to refer back"],
+    "rules": ["Check who owns each task","Enforce delegated permissions","Recover existing runs from receipts"],
+    "config": {"section": "executor_fallback", "entries": [
+      ["delegation.projects",["storefront","checkout"],"Limit planning to these projects within existing permissions."],
+      ["escalation","owner","Bring unresolved decisions to the project owner."]
+    ]},
+    "example": ["Ask one agent to coordinate a checkout release across the web app and payment service.","Close the session during testing and reopen it to see which checks finished without starting them again."],
+    "recovery": ["An agent launch has no confirmed outcome","Check the original assignment for a running worker and leave it unresolved until you can verify its status."]
+  }
+]

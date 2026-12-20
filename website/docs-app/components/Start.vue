@@ -11,19 +11,18 @@ const first = data.rows.find(r => r.reviewRank === 1)!
 <template>
   <GuideMap v-slot="{ link, follow }">
     <header class="intro">
-      <div class="label"><i></i> Aiur V1 &nbsp; / &nbsp; Design preview</div>
+      <div class="label"><i></i> Aiur V1 &nbsp; / &nbsp; Preview</div>
       <h1 id="overview">Component guide</h1>
       <div class="actions">
         <VPButton theme="brand" text="Get started" href="/v1/quick-start" />
         <VPButton theme="alt" text="All components" href="/components/" />
-        <a id="plan" class="vp-raw" :href="link(first.slug)" @click="follow($event, first.slug)">Review in build order →</a>
+        <a id="plan" class="vp-raw" :href="link(first.slug)" @click="follow($event, first.slug)">Start with {{ first.name }} →</a>
         <a class="legacy" :href="withBase('/v0/')">V0 docs →</a>
       </div>
       <nav v-if="agent" aria-label="Agent resources" class="resources">
         <a :href="withBase('/components.json')">Component index (JSON)</a>
         <a :href="withBase('/components/matrix')">Implementation matrix</a>
         <a :href="withBase('/components/graph')">Dependency graph</a>
-        <a href="https://github.com/aiur-team/aiur/tree/v1">V1 source</a>
       </nav>
     </header>
   </GuideMap>

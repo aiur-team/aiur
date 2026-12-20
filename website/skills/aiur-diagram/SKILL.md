@@ -13,8 +13,8 @@ diagram generator runs during a site build.
 ## Decide what the reader needs to see
 
 - **Architecture** shows who owns an operation. Label each handoff and
-  distinguish optional participants. Use the BO identifier in the visible
-  label. [Agent Runner](../../diagrams/group-runner/group-runner.architecture.json)
+  distinguish optional participants. Label components by their public names. Keep tracking
+  identifiers out of the visible diagram and its accessible text. [Agent Runner](../../diagrams/group-runner/group-runner.architecture.json)
   can work without a ticket.
 - **Sequence** follows a concrete example through one failure and recovery.
   [Caller loss](../../diagrams/group-runner/group-runner.sequence.json)

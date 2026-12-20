@@ -2,7 +2,7 @@
   "schema_version": 1,
   "diagram_type": "architecture",
   "meta": {
-    "title": "Agent Runner in the V1 proposal",
+    "title": "Direct and coordinated runs",
     "locale": "en",
     "output": "group-runner.architecture.html",
     "quality_profile": "showcase",
@@ -10,13 +10,13 @@
     "legend": {
       "entries": {
         "frontend": {
-          "label": "Consumer"
+          "label": "Caller"
         },
         "backend": {
           "label": "Aiur"
         },
         "external": {
-          "label": "Provider fixture"
+          "label": "Agent provider"
         }
       }
     }
@@ -28,124 +28,117 @@
     {
       "id": "client",
       "type": "frontend",
-      "label": "Node example",
-      "tag": "#9064",
-      "sublabel": "reproduceFailure",
-      "icon": "terminal",
-      "explanation": "An isolated consumer installs the packed adapter, delegates a failing test and recovers from a second process. The example supplies no launch code."
+      "label": "Caller",
+      "sublabel": "Person, agent or app",
+      "icon": "person",
+      "explanation": "Send a task directly to Agent Runner. You can start without a ticket or an Executor."
     },
     {
-      "id": "tickets",
+      "id": "group-tickets",
       "type": "backend",
       "label": "Ticket Handling",
-      "tag": "BO-09",
-      "sublabel": "Coordinated work only",
+      "sublabel": "Coordinates shared work",
       "icon": "briefcase",
-      "explanation": "A ticket start needs a fresh claim and admission check. A direct run requires no ticket or Executor."
+      "explanation": "For a ticket, check who owns the work and whether anything blocks it before starting the agent."
     },
     {
-      "id": "skills",
+      "id": "group-skills",
       "type": "backend",
       "label": "Skill Manager",
-      "tag": "BO-41",
-      "sublabel": "Optional role source",
+      "sublabel": "Supplies a chosen role",
       "icon": "doc",
-      "explanation": "Supplies pinned instructions when selected. An installation receipt cannot prove delivery to the worker."
+      "explanation": "Use a saved set of instructions when the agent needs a particular role."
     },
     {
-      "id": "runner",
+      "id": "group-runner",
       "type": "backend",
       "label": "Agent Runner",
-      "tag": "BO-01",
-      "sublabel": "One attempt in the V1 proposal",
+      "sublabel": "Tracks one run and its limits",
       "icon": "bot",
-      "explanation": "The proposed operation is agent.run. Bind the chosen route, account, model, minimum effort, limits and role to this attempt. A live adapter remains unverified.",
+      "explanation": "Keep the task, agent, tool permissions and deadline together for the whole run.",
       "emphasis": true
     },
     {
       "id": "reserve",
       "type": "backend",
-      "label": "Reserve",
-      "tag": "#9061",
-      "sublabel": "reserveAttempt starts no work",
+      "label": "Run ID",
+      "sublabel": "Prevent duplicate starts",
       "icon": "key",
-      "explanation": "The same scoped key and intent return the same attempt. Changed intent or a changed prepared binding conflicts."
+      "explanation": "Reserve an ID before launching the agent. Retrying the same task with its original key finds the existing run."
     },
     {
       "id": "bind",
       "type": "backend",
-      "label": "Bind role",
-      "tag": "#9062",
-      "sublabel": "openSession",
+      "label": "Session setup",
+      "sublabel": "Check tools and access",
       "icon": "tool",
-      "explanation": "Check required tools and record the delivered hashes for this session before the first turn. The first check uses a fake session."
+      "explanation": "Check the tools and permissions the agent will have, then confirm it received its instructions before it starts."
     },
     {
       "id": "recover",
       "type": "backend",
-      "label": "Recover",
-      "tag": "#9063",
-      "sublabel": "recoverAttempt",
+      "label": "Reconnect",
+      "sublabel": "Catch up on missed steps",
       "icon": "sync",
-      "explanation": "Read events after the caller’s cursor. Preserve the answer and exit independently. Return uncertain without another launch if the original owner is unavailable."
+      "explanation": "Read updates after the last one you saw. If the original run is missing, report its outcome as unknown and stop."
     },
     {
       "id": "session",
       "type": "external",
-      "label": "Provider session",
-      "sublabel": "Fixture #9062 (SDK optional)",
+      "label": "Agent session",
+      "sublabel": "Runs the task",
       "icon": "ai",
-      "explanation": "Use a single verified native route for live work. A provider SDK is optional. A separate adapter export named run is only a proposal."
+      "explanation": "The selected provider runs the agent with the agreed tools and instructions."
     }
   ],
   "connections": [
     {
       "id": "direct",
       "from": "client",
-      "to": "runner",
-      "label": "agent.run",
+      "to": "group-runner",
+      "label": "Task",
       "variant": "emphasis"
     },
     {
       "id": "answer",
-      "from": "runner",
+      "from": "group-runner",
       "to": "client",
-      "label": "Output and exit",
+      "label": "Output",
       "variant": "default"
     },
     {
       "id": "scoped",
-      "from": "tickets",
-      "to": "runner",
-      "label": "Admitted child",
+      "from": "group-tickets",
+      "to": "group-runner",
+      "label": "Ready ticket",
       "variant": "dashed"
     },
     {
       "id": "role",
-      "from": "skills",
-      "to": "runner",
-      "label": "Pinned instructions",
+      "from": "group-skills",
+      "to": "group-runner",
+      "label": "Role guide",
       "variant": "dashed"
     },
     {
       "id": "intent",
-      "from": "runner",
+      "from": "group-runner",
       "to": "reserve",
-      "label": "Key and intent",
+      "label": "Task key",
       "variant": "emphasis"
     },
     {
       "id": "tools",
-      "from": "runner",
+      "from": "group-runner",
       "to": "bind",
-      "label": "Role and tools",
+      "label": "Role and limits",
       "variant": "emphasis"
     },
     {
       "id": "lookup",
-      "from": "runner",
+      "from": "group-runner",
       "to": "recover",
-      "label": "Key and cursor",
+      "label": "Last update",
       "variant": "emphasis"
     },
     {
@@ -159,33 +152,30 @@
       "id": "receipt",
       "from": "session",
       "to": "bind",
-      "label": "Role hashes",
+      "label": "Confirmed role",
       "variant": "default"
     }
   ],
   "cards": [
     {
       "dot": "cyan",
-      "title": "First four tickets",
+      "title": "Direct use",
       "items": [
-        "#9061 reserves without launching. #9062 and #9063 can each use that reservation.",
-        "#9064 exercises both through a packed consumer."
+        "A person, agent or app can start a run without a ticket. Skill Manager can supply a role."
       ]
     },
     {
       "dot": "amber",
-      "title": "Provider choice",
+      "title": "Shared work",
       "items": [
-        "Use the native route when it can recover the original attempt. An SDK is optional.",
-        "No ticket here implements the hypothetical run adapter."
+        "For a ticket, check ownership and blockers before starting."
       ]
     },
     {
       "dot": "slate",
-      "title": "Direct use",
+      "title": "Reconnect",
       "items": [
-        "The first example needs no ticket, Executor or installed skill package.",
-        "The agent.resolveRole preview cannot authorize a turn."
+        "Use the same run ID to read missed updates after a disconnect. A missing reply leaves the outcome unknown."
       ]
     }
   ]

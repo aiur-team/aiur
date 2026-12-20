@@ -126,8 +126,8 @@ test('determinism controls fit beside the catalog title and keep keyboard focus 
   await expect(title).toHaveAttribute('id', 'catalogTitle')
   await expect(key).toBeVisible()
   await page.evaluate(() => document.fonts.ready)
-  for (const width of [320, 390, 820, 1080, 1440]) {
-    await page.setViewportSize({ width, height: 840 })
+  for (const [width,height] of [[320,710],[390,844],[667,375],[844,390],[820,840],[1080,840],[1440,840]]) {
+    await page.setViewportSize({ width, height })
     await page.locator('#components').evaluate(el => el.scrollIntoView({ block: 'start' }))
     const heading = (await title.boundingBox())!
     const filter = (await page.locator('.levelPicker').boundingBox())!
@@ -137,6 +137,7 @@ test('determinism controls fit beside the catalog title and keep keyboard focus 
     await picker.click()
     const menu = page.getByRole('listbox')
     await expect(menu).toBeInViewport({ ratio: 1 })
+    expect(await menu.evaluate(el => el.scrollHeight <= el.clientHeight), `all levels at ${width}×${height}`).toBe(true)
     const options = (await menu.boundingBox())!
     const edge = heading.y + heading.height <= filter.y ? 0.5 : 1
     expect(options.x + edge * options.width).toBeCloseTo(filter.x + edge * filter.width, 0)

@@ -1,5 +1,26 @@
 # Claude App Server
 
-<span class="guide-links">[Compare provider routes](/v1/providers) [Agent Runner](/components/group-runner#provider-boundary) [Claude and Khala](/v1/providers#claude-and-khala) [V0 accounts](/guide/claude-accounts)</span>
+[`aiur-claude`](https://github.com/aiur-team/aiur-claude) lets an app-server client start a local Claude Code session and receive its events. The package works independently of Aiur. [V0](/v0/) uses it for headless Claude Code.
 
-<!--@include: ../../../docs/research/2026-12-15-aiur-v1-component-review/implementation/launch/AIUR-CLAUDE.md#public-->
+## Use it today
+
+You need [a supported Node.js version](https://github.com/aiur-team/aiur-claude/blob/123b5f5a446cc4fd8fa6d243277db5f6b9bd8849/package.json), a signed-in Claude Code CLI and a compatible client.
+
+```sh
+npm install -g aiur-claude
+aiur-claude --version
+```
+
+Set the client’s server command to `aiur-claude`. The client starts the process and exchanges JSON messages over standard input and output. A terminal waiting for protocol input is normal. See the [package quick start](https://github.com/aiur-team/aiur-claude#quick-start) for connection options.
+
+## Choose the right session {#what-the-component-owns}
+
+Use the server for a local headless task. For an interactive terminal, see [Claude routes](/v1/providers#what-v0-actually-routes). To reach an agent that already has the project open, use its [Khala channel](/v1/khala) if authorized.
+
+## What a successful call proves
+
+- **Resume** can find a thread while the server still has it. After server loss, check the worker and saved output before launching a replacement.
+- **Queued** means text is waiting. Check whether the intended turn actually used it.
+- **Finished** means the turn ended. Check the promised file or test result independently.
+
+<span id="move-once-keep-the-package"></span>In the V1 proposal, [Agent Runner](/components/group-runner) would track each attempt and its recovery. The standalone server supplies access to Claude Code.

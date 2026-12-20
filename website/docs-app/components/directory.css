@@ -60,7 +60,9 @@
 }
 .atlas :is(input, select, .matrix-wrap):focus-visible { outline: 2px solid var(--aiur-color-focus); outline-offset: 2px; }
 .results { display: flex; flex-wrap: wrap; gap: 8px 18px; margin: 14px 0 24px; }
-.results a { margin-left: auto; }
+.atlas-help { margin: -12px 0 24px; font-size: 14px; color: var(--quiet); max-width: 72ch; }
+.atlas-help summary { cursor: pointer; color: var(--vp-c-brand-1); width: fit-content; }
+.atlas-help p { margin-top: 8px; }
 .atlas h2 { font-size: 21px; font-weight: 600; line-height: 1.4; }
 .family h2 { display: flex; gap: 12px; align-items: center; margin: 38px 0 16px; scroll-margin-top: 120px; }
 .atlas .family h2 a { color: inherit; }
@@ -72,7 +74,7 @@
   padding: 20px; display: flex; flex-direction: column; gap: 12px;
 }
 .atlas-card:hover, .atlas-card:focus-visible { border-color: var(--vp-c-brand-1); background: var(--vp-c-brand-soft); }
-.card-mark { display: flex; align-items: center; justify-content: space-between; color: var(--quiet); }
+.card-mark { display: flex; align-items: center; justify-content: space-between; gap: 10px; color: var(--quiet); }
 .atlas h3 { font-size: 18px; font-weight: 600; }
 .atlas-card p { margin-bottom: auto; color: var(--quiet); }
 .audit-tag {
@@ -87,9 +89,9 @@
 .matrix thead th { top: 0; z-index: 2; white-space: nowrap; }
 .matrix th:first-child { left: 0; min-width: 142px; }
 .matrix thead th:first-child { z-index: 3; }
-.matrix small { display: block; }
-.matrix td:last-child { min-width: 110px; }
-.matrix td a { white-space: nowrap; font: 13px var(--vp-font-family-mono); }
+.matrix td:last-child { min-width: 182px; }
+.matrix td a { display: block; line-height: 1.35; }
+.matrix td a + a { margin-top: 6px; }
 .matrix tr:hover td { background: var(--panel); }
 .graph-panel { padding-top: 28px; }
 .graph-panel p { margin: 12px 0; color: var(--quiet); max-width: 72ch; }

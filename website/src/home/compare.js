@@ -9,7 +9,7 @@ export const groups=[
   ['Coding agents',['Multiple registered backends','src/lib/aiur/coding_agent/registry.ex#L1-L16'],['Two local worker CLIs',crew+'1-L12'],['Codex app server',elixir+'14-L22'],['Multiple runtimes, selectable per task',read+'494-L508']],
   ['Parallel work',['Dependency-aware batches',read+'36-L47'],['Rejects overlapping file assignments',crew+'95-L99'],['Configurable agent limit',elixir+'128-L141'],['Optional worker concurrency cap',read+'663-L677']],
   ['Working copies',['Workspace per issue','src/lib/aiur/workspace.ex#L1-L22'],['Git worktree per worker',crew+'38-L51'],['Workspace per issue',elixir+'14-L22'],['Persistent Git worktrees',read+'64-L72']],
-  ['Across machines',['Two-gateway trial still unverified','docs/research/MPG-701-evidence.md#L1-L8'],['Local crew runs on one host',crew+'149-L153'],['SSH workers with host capacity checks',orchestrator+'1281-L1318'],['Federated work exchange via DoltHub',read+'688-L700']]
+  ['Across machines',['Gateway discovery and per-machine access controls','website/docs-app/reference/cli-gateways.md#L4-L16'],['Local crew runs on one host',crew+'149-L153'],['SSH workers with host capacity checks',orchestrator+'1281-L1318'],['Federated work exchange via DoltHub',read+'688-L700']]
  ]],
  ['Supervision & delivery',[
   ['Progress view',['Build timeline and analytics','website/docs-app/guide/gui.md#L25-L37'],['CLI worker status and spend',crew+'134-L141'],['Web dashboard and JSON API',elixir+'296-L311'],['Terminal feed and web dashboard',read+'565-L612']],

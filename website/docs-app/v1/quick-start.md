@@ -1,47 +1,39 @@
 # Getting started with V1
 
-Aiur is a collection of tools for delegating work to agents. **V1 is a design you can explore today.** The components and commands marked *proposed* are still being designed. To run the earlier product, use the [V0 quick start](/guide/quick-start).
+Aiur helps you give agents work and check what they deliver. **V1 is a proposed set of tools.** To install or run Aiur today, open the [V0 guide](/v0/).
 
 ## Start with one result
 
-Imagine asking a second agent to reproduce a failing test. Halfway through, your laptop disconnects. How can you find out what happened without starting the job twice?
+Give your coding agent a small task with a clear finish line. Try this in a project with a known failing test.
 
-1. **Delegate once.** [Agent Runner](/components/group-runner) gives the attempt an identity. Reserving that identity alone starts nothing.
-2. **Reconnect.** Use the same identity to retrieve the missing events. If the provider can’t confirm the original attempt, show the uncertainty. Starting a replacement could duplicate the work.
-3. **Check the result.** The test is *supposed* to fail. Look for the observed failure and the promised file from that attempt. The agent saying “done” proves neither.
+> Reproduce the failing checkout test on this commit. Save the command, the failure and the commit ID in a report. Leave the code unchanged.
 
-A single worker can do this without a ticket, dashboard or Executor. If your coding agent already handles recovery, start there.
+In the V1 design, [Agent Runner](/components/group-runner) would let you reconnect to the same attempt if you lost the session. Compare the report with the failure you expected. A missing report still needs investigation.
 
-## Try a working path
+One agent can do this without a tracker, dashboard or supervising [Executor](/components/executor-fallback).
 
-With Git and Node 24, read the first task and its acceptance example. These commands download the V1 plans and print a brief. They launch no agents.
+## Try a working example {#try-a-working-path}
 
-```sh
-git clone --branch v1 --single-branch --depth 1 https://github.com/aiur-team/aiur.git aiur-v1
-cd aiur-v1
-node docs/v1.mts review 9061
-```
-
-Try `node docs/v1.mts reuse BO-48` to see which parts of the [existing dashboard](/guide/dashboard-and-telemetry) can be reused. For a working tool you can run separately, see the [GitHub reader](/v1/architecture#try-a-current-operation).
+[Open the game example](/v1/verification#workflow-graph) and choose **Stale display**. Which part needs a fix? Select **Both pass** to see what still needs testing. The example runs in your browser without a provider account.
 
 ## When a person needs to decide
 
-An agent can show two mockups for a game menu and recommend the one that gets players into the game faster. If the creator needs to choose, the agent opens a [Request](/components/request). The creator answers with a **Command**.
+An agent opens a [Request](/components/request) with the options and a recommendation. You or an authorized Executor answer with a **Command**.
 
-Only the prototype waits. Sound design continues. A small, reversible spacing change can ship with optional feedback.
+For example, a creator wants to approve a game menu before prototyping. Only that step waits. Sound design continues. For a reversible spacing change, the agent can ship within its permissions and ask for feedback later.
 
 ## Choose an entry point
 
-| What do you need? | Start here |
+| I want to… | Start with |
 | --- | --- |
-| Hand a task to an agent and recover the result | [Agent Runner](/components/group-runner) |
-| Find related work before opening a ticket | [Request Intake](/components/group-intake) |
-| Ask for a decision without holding up unrelated work | [Request](/components/request) |
-| Let the dashboard open without spending GitHub quota | [GitHub Access](/components/github-access) |
-| Decide which change to build first | [Build Order](/components/group-build-order) |
+| Find work that already covers my idea | [Request Intake](/components/group-intake) |
+| Decide what can run in parallel | [Build Order](/components/group-build-order) |
+| Check another machine’s queue | [Machine Gateway](/components/group-gateway) |
+| Open a board without using GitHub quota | [Dashboard reads](/v1/architecture#dashboard-reads-under-load) |
+| Set preferences for one project | [Project guidance](/v1/project-guidance) |
 
-## Read the plan
+## Find a component {#read-the-plan}
 
-Start with [Agent Runner](/?component=group-runner#component-detail). Choose **Orchestrate** in the [guide](/#browse) to see related components. Use **Human** for a short explanation or **Agent** for proposed interfaces and acceptance tests. Each guide links to the next component in build order.
+[Search the directory](/#browse) by task, component or skill. **Human** gives a short overview. **Agent** adds proposed interfaces, [configuration examples](/v1/architecture#configuration) and recovery instructions.
 
-<span class="guide-links">[Compare readiness and effort](/components/matrix) [See how components connect](/components/graph) [Read the full V1 plan](https://github.com/aiur-team/aiur/blob/v1/V1.md)</span>
+[Choose the tools you need](/v1/decisions) or [follow a game preview from request to review](/v1/roadmap).

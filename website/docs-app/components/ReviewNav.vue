@@ -18,19 +18,18 @@ const path = (slug: string) => {
     : withBase('/components/' + slug + (agent.value ? '?view=agent' : ''))
 }
 function jump(event: Event) {
-  const row = ordered.find(r => r.id === (event.target as HTMLSelectElement).value)
-  if (row) emit('select', row.slug)
+  emit('select', (event.target as HTMLSelectElement).value)
 }
 </script>
 
 <template>
-  <nav class="review-order" aria-label="Component review order">
+  <nav class="review-order" aria-label="Component guides">
     <a v-if="prev" :href="path(prev.slug)" @click.left.exact.prevent="emit('select',prev.slug)" :aria-label="'Previous component, '+prev.name">← <span>{{prev.name}}</span></a>
     <a v-else :href="path('')" aria-label="All components">← <span>All components</span></a>
     <label>
-      <span>Build order {{i+1}} of {{ordered.length}} <b aria-hidden="true">⌄</b></span>
-      <select aria-label="Jump to a component in build order" :value="component" @change="jump">
-        <option v-for="r of ordered" :key="r.id" :value="r.id">{{ r.reviewRank }}. {{r.name}}</option>
+      <span>Guide {{i+1}} of {{ordered.length}} <b aria-hidden="true">⌄</b></span>
+      <select aria-label="Jump to a component" :value="ordered[i]?.slug" @change="jump">
+        <option v-for="r of ordered" :key="r.id" :value="r.slug">{{ r.reviewRank }}. {{r.name}}</option>
       </select>
     </label>
     <a v-if="next" :href="path(next.slug)" @click.left.exact.prevent="emit('select',next.slug)" :aria-label="'Next component, '+next.name"><span>{{next.name}}</span> →</a>

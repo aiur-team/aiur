@@ -1,0 +1,291 @@
+[
+  {
+    "id": "BO-40",
+    "features": [
+      ["Map prerequisites","Break a feature into tickets and link the ones that depend on each other."],
+      ["Find parallel tasks","See which tasks can start together and which chain of dependencies is longest."],
+      ["Trace a blocker","Follow a dependency outside the selected feature and return to the same ticket."]
+    ],
+    "diagram": {
+      "input": ["map","Plan"],
+      "center": "Build Order",
+      "work": ["link","Ticket links"],
+      "outputs": [["queue-list","Parallel tasks"],["exclamation-triangle","Blockers"],["watch-face","Critical path"]]
+    },
+    "judgment": ["Break a goal into tickets","Identify true prerequisites"],
+    "rules": ["Reject invalid links and cycles","Group tasks by dependency","Keep outside blockers visible"],
+    "config": {"section": "build_order", "entries": [
+      ["default_scope","feature","Open on one feature."],
+      ["graph_depth",1,"Include its immediate prerequisites."]
+    ]},
+    "example": ["Plan the settings screen while another team builds the preferences API.","The layout can start now, while saving changes depends on the API ticket."],
+    "recovery": ["Two tickets depend on each other","Follow the cycle, correct the mistaken link in the plan and recalculate the full order."]
+  },
+  {
+    "id": "BO-41",
+    "features": [
+      ["Preview file changes","See which guides, scripts and shared helpers each client needs before installing."],
+      ["Update selected skills","Install approved updates and flag files someone edited locally."],
+      ["Roll back safely","Restore managed files and keep helpers that other skills still use."]
+    ],
+    "diagram": {
+      "input": ["book-open","Skill"],
+      "center": "Skill Manager",
+      "work": ["document-magnifying-glass","File preview"],
+      "outputs": [["folder-open","Guides"],["code-bracket","Scripts"],["exclamation-triangle","Edit warnings"]]
+    },
+    "judgment": ["Resolve conflicts with local edits"],
+    "rules": ["Check script paths and contents","Preserve files edited locally","Keep helpers still in use"],
+    "config": {"section": "skills", "entries": [
+      ["install_scope","project","Keep selected skills in this project."],
+      ["updates","manual","Check for newer versions on request."]
+    ]},
+    "example": ["Install a research guide and a review guide that use the same helper.","Removing the research guide leaves the review guide and its helper in place."],
+    "recovery": ["An update stops after replacing one file","Compare the installed files with the preview and restore only files unchanged since the update."]
+  },
+  {
+    "id": "BO-42",
+    "features": [
+      ["Start with one guide","Ask /aiur how to do a task and follow related guides only as needed."],
+      ["Check compatibility","See which skills are installed and which need a different client or version."],
+      ["Weigh a new skill","Check how much repeated work a new skill could save in your current workflow."]
+    ],
+    "diagram": {
+      "input": ["question-mark-circle","Task"],
+      "center": "Skill search",
+      "work": ["square-3-stack-3d","Skill catalog"],
+      "outputs": [["book-open","Matching guides"],["check-badge","Installed skills"],["puzzle-piece","Requirements"]]
+    },
+    "judgment": ["Match a guide to the task","Compare skills with existing tools"],
+    "rules": ["Check client and version support","Flag ambiguous skill names"],
+    "config": {"section": "discovery", "entries": [
+      ["sources",["installed","catalog"],"Search installed skills before the shared catalog."],
+      ["search_scope","project","Check compatibility with this project."]
+    ]},
+    "example": ["Ask /aiur whether a skill could shorten workspace setup.","If the existing cache already skips that work, the review can recommend keeping the current setup."],
+    "recovery": ["Two skills share a short name","Compare the full names and supported clients before opening the intended guide."]
+  },
+  {
+    "id": "BO-43",
+    "features": [
+      ["Find affected packages","Include a package in the release when a tool bundled inside it changes."],
+      ["Apply release rules","Check which major, minor or patch releases need approval before publishing."],
+      ["Verify every upload","Compare the published files with the planned release and retry only missing uploads."]
+    ],
+    "diagram": {
+      "input": ["document-duplicate","Changes"],
+      "center": "Release",
+      "work": ["shield-check","Version checks"],
+      "outputs": [["arrow-up-tray","New versions"],["book-open","Updated skills"],["document-check","Receipts"]]
+    },
+    "judgment": ["Assess the impact of a change"],
+    "rules": ["Check versions and approvals","Verify published file contents","Retry only missing uploads"],
+    "config": {"section": "release_automation", "entries": [
+      ["nightlies",false,"Leave nightly publishing off."],
+      ["version_rules.require_approval",["major","minor","patch"],"Review each version change before publishing."]
+    ]},
+    "example": ["Release an updated tool that ships inside a Node package.","The plan includes the rebuilt Node package even if its own source files are unchanged."],
+    "recovery": ["The registry never confirms an upload","Check that version in the registry and compare the files before deciding whether to retry."]
+  },
+  {
+    "id": "BO-44",
+    "features": [
+      ["Import a single operation","Use just the function your app needs, such as looking up a ticket’s usage."],
+      ["Call local or remote tools","Call a function in your app, use a packaged tool or reach an authorized service."],
+      ["Handle replies in code","Tell an unknown balance from zero and handle access errors separately."]
+    ],
+    "diagram": {
+      "input": ["puzzle-piece","TypeScript app"],
+      "center": "Aiur SDK",
+      "work": ["cube","One component"],
+      "outputs": [["document-check","Typed reply"],["exclamation-triangle","Typed error"]]
+    },
+    "judgment": [],
+    "rules": ["Check inputs and supported versions","Call only the selected operation","Preserve error details"],
+    "config": null,
+    "example": ["Request rework on a ticket from a game editor and include the player’s feedback.","The editor receives a typed receipt it can display alongside the ticket."],
+    "recovery": ["A connection drops after submitting a change","Look up the original operation using the same key before making another request."]
+  },
+  {
+    "id": "BO-45",
+    "features": [
+      ["Explore installed commands","Run aiur --help to see the commands available in the current project."],
+      ["Run one component","Pass a saved file or pipe text into commands that support those inputs."],
+      ["Automate a shell task","Use --json for one reply, read warnings separately and check the exit code."]
+    ],
+    "diagram": {
+      "input": ["code-bracket-square","Shell command"],
+      "center": "CLI",
+      "work": ["cube","One component"],
+      "outputs": [["document-text","Readable text"],["code-bracket","JSON"],["check-badge","Exit code"]]
+    },
+    "judgment": [],
+    "rules": ["Reject unknown or conflicting flags","Load only the requested command","Keep warnings out of JSON"],
+    "config": {"section": "cli", "entries": [
+      ["output_format","json","Print a structured reply for scripts."],
+      ["verbosity","normal","Show standard diagnostics."]
+    ]},
+    "example": ["Pipe a saved plan into aiur order show --stdin --json on an offline laptop.","Your script can read the blocked tickets directly from the JSON reply."],
+    "recovery": ["Two commands share the same shortcut","Choose a full command name from the matches and run it again."]
+  },
+  {
+    "id": "BO-46",
+    "features": [
+      ["Expose selected operations","Add individual routes to your existing server, such as a ticket usage lookup."],
+      ["Limit project access","Check the viewer’s permissions for each call and return only allowed fields."],
+      ["Resume live updates","Catch up after a disconnect while the last event remains in the feed’s history."]
+    ],
+    "diagram": {
+      "input": ["code-bracket-square","HTTP request"],
+      "center": "Web API Host",
+      "work": ["shield-check","Access check"],
+      "signal": ["signal-pulse","Live updates"],
+      "recipient": ["computer-desktop","Browser"],
+      "outputs": [["document-text","HTTP response"],["lock-closed","Access denied"]]
+    },
+    "judgment": [],
+    "rules": ["Serve only enabled routes","Check access before each update","Stop the feed when access ends"],
+    "config": {"section": "web_api_host", "entries": [
+      ["routes",["usage.ticket"],"Expose only the ticket usage lookup."],
+      ["access_rules",["usage:read"],"Require permission to read usage in this project."]
+    ]},
+    "example": ["Open a project page that streams build activity, then revoke the viewer’s access.","The feed stops before the next update reaches that viewer."],
+    "recovery": ["The last event is too old to replay","Fetch a fresh view of the authorized project and resume updates from there."]
+  },
+  {
+    "id": "BO-47",
+    "features": [
+      ["Reuse buttons and cards","Share the same controls across an editor, a dashboard and embedded views."],
+      ["Match each panel’s theme","Use light and dark controls side by side without changing the surrounding app."],
+      ["Support keyboard navigation","Show focus clearly, respect reduced motion and let Escape cancel a dialog."]
+    ],
+    "diagram": {
+      "input": ["window","App panel"],
+      "center": "UI Kit",
+      "work": ["moon","Local theme"],
+      "outputs": [["rectangle-stack","Cards"],["play-circle","Buttons"],["question-mark-circle","Dialogs"]]
+    },
+    "judgment": [],
+    "rules": ["Limit styles to the selected panel","Return one answer per dialog","Restore focus after closing"],
+    "config": {"section": "ui_kit", "entries": [
+      ["theme","inherit","Match the surrounding app’s colors."],
+      ["density","compact","Use less space between controls."]
+    ]},
+    "example": ["Open a confirmation dialog in a light editor inside a dark dashboard.","The dialog stays light, and pressing Escape returns focus to the button that opened it."],
+    "recovery": ["The original button disappears during confirmation","Cancel the dialog and return focus to the designated control in the same panel."]
+  },
+  {
+    "id": "BO-48",
+    "features": [
+      ["Track tickets and builds","Trace blockers from the board and see when build progress was last checked."],
+      ["Chat with agents","Ask a question in an optional conversation panel beside the ticket."],
+      ["Review and answer Requests","Compare design revisions and confirm your Command for the current version."]
+    ],
+    "diagram": {
+      "input": ["folder-open","Project"],
+      "center": "Dashboard",
+      "work": ["ticket","Ticket board"],
+      "outputs": [["progress-bar","Build progress"],["chat-bubble-left-right","Agent chat"],["clipboard-document-check","Requests"]]
+    },
+    "judgment": [],
+    "rules": ["Avoid background GitHub requests","Isolate panel failures","Clear old actions on project changes"],
+    "config": {"section": "dashboard", "entries": [
+      ["start_view","build","Open on Build for the selected project."],
+      ["panels",["build_order","requests"],"Show dependencies and Requests side by side."]
+    ]},
+    "example": ["Open a ticket’s build order and review a Request for a new layout.","You can trace what the decision blocks, ask the agent a question and confirm a Command in the Request."],
+    "recovery": ["The Request panel fails to load","Keep tracing blockers on the board, then reopen the Request and check its revision before answering."]
+  },
+  {
+    "id": "BO-49",
+    "features": [
+      ["Manage membership","Check who can join and see which teammates and agents are online."],
+      ["Embed a shared thread","Follow one Khala conversation in a game editor and a project page."],
+      ["Catch up after reconnecting","Recover missed messages and show each post once, even after a name change."]
+    ],
+    "diagram": {
+      "input": ["user-group","Team"],
+      "center": "Shared Chat",
+      "work": ["chat-bubble-oval-left-ellipsis","Khala channel"],
+      "signal": ["signal","Online status"],
+      "recipient": ["user-circle","Members"],
+      "outputs": [["chat-bubble-bottom-center-text","Shared thread"],["archive-box","Chat history"]]
+    },
+    "judgment": ["Pick a direct or shared conversation","Identify the intended audience"],
+    "rules": ["Verify membership before a post","Match messages across reconnects"],
+    "config": {"section": "chat", "entries": [
+      ["channels",["design"],"Select the design channel for an approved member."],
+      ["history_limit",50,"Load up to 50 messages on reconnect."]
+    ]},
+    "example": ["Post a prototype for feedback in a Khala channel with two agents from different providers.","A designer in the game editor can read both replies in the same thread."],
+    "recovery": ["Channel membership changed before a send","Review the current audience and confirm the intended recipients before sending."]
+  },
+  {
+    "id": "BO-50",
+    "features": [
+      ["Set attention by channel","Choose Steer, Sync, Async or Mute for each agent within the owner’s limits."],
+      ["Limit interruptions","In Async, a direct mention can alert an idle agent while ordinary messages wait."],
+      ["Check delivery receipts","See if a message is on hold, queued or confirmed as used in an agent’s turn."]
+    ],
+    "diagram": {
+      "input": ["envelope","Message"],
+      "center": "Delivery",
+      "work": ["adjustments-horizontal","Channel mode"],
+      "signal": ["bell-alert","Wake alert"],
+      "recipient": ["agent","Idle agent"],
+      "outputs": [["inbox-stack","Queue status"],["document-check","Receipt"]]
+    },
+    "judgment": [],
+    "rules": ["Respect owner locks and holds","Verify the receiving session","Block retries on uncertain delivery"],
+    "config": {"section": "message_delivery", "entries": [
+      ["routes",["native"],"Use the provider’s own delivery route."],
+      ["retry_limit",0,"Leave automatic retries off."]
+    ]},
+    "example": ["Set a busy design channel to Async and leave a release channel on Mute.","A design mention can alert a supported agent, while release mentions stay quiet."],
+    "recovery": ["The provider loses a delivery receipt","Check the original route and session for confirmation before attempting another delivery."]
+  },
+  {
+    "id": "BO-51",
+    "features": [
+      ["Find the original exchange","Jump from a run event to the linked messages and see when a match is approximate."],
+      ["Read saved conversations","Page through the session in order and see gaps where content is missing or hidden."],
+      ["Check whether you can rejoin","See if the original account and session are still available before connecting."]
+    ],
+    "diagram": {
+      "input": ["bolt","Run event"],
+      "center": "Transcript",
+      "work": ["magnifying-glass","Message lookup"],
+      "outputs": [["document-text","Instructions"],["chat-bubble-left-right","Replies"],["link","Rejoin status"]]
+    },
+    "judgment": ["Explain a choice from cited messages"],
+    "rules": ["Hide restricted content","Label approximate matches","Check the original account and session"],
+    "config": {"section": "conversations", "entries": [
+      ["history_limit",30,"Show up to 30 entries per page."],
+      ["redact_fields",["tool_arguments"],"Hide the values passed to tools."]
+    ]},
+    "example": ["Open the event where an agent skipped a database migration.","Read the linked instructions and reply to check whether the team asked to defer the change."],
+    "recovery": ["The event’s exact message is missing","Read the nearby exchange as context and check the marked gap before drawing a conclusion."]
+  },
+  {
+    "id": "BO-52",
+    "features": [
+      ["Browse a queue offline","Use keyboard search to locate a ticket and read what blocks it."],
+      ["Watch an existing session","View the live pane in read-only mode without waking a paused agent."],
+      ["Return to the marked ticket","Detach from the live pane and pick up at the same line in the saved plan."]
+    ],
+    "diagram": {
+      "input": ["document-text","Saved plan"],
+      "center": "Terminal",
+      "work": ["magnifying-glass","Ticket search"],
+      "outputs": [["ticket","Marked ticket"],["view-columns","Live pane"]]
+    },
+    "judgment": ["Choose the ticket to investigate","Decide when live inspection helps"],
+    "rules": ["Check access to the saved view","Verify the exact read-only pane"],
+    "config": {"section": "tui", "entries": [
+      ["saved_view","build_order","Open the saved build plan."],
+      ["pager","less","Use less for keyboard search and marks."]
+    ]},
+    "example": ["Search a saved plan for a blocked ticket and mark its line before inspecting the agent’s pane.","After you detach, the ticket stays selected and the agent keeps running."],
+    "recovery": ["A different session now uses the same pane label","Stay in the saved view until you can verify the original host, account, project and session."]
+  }
+]

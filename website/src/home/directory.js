@@ -1,5 +1,4 @@
-import {examples} from './examples.js';
-import {runDiagram} from './run-diagram.js';
+import {componentDiagram} from './component-diagram.js';
 import {invocation,currentHash} from './trials.js';
 import {dependencies} from './dependencies.js';
 import {levels} from './balance.js';
@@ -12,19 +11,15 @@ const symbols={
  Webhook:'signal-pulse',Web:'globe-alt',Script:'document-text',
  Inbox:'inbox-stack',Voice:'microphone','Stream Deck':'squares-deck',Phone:'device-phone-mobile',Watch:'watch-face'
 };
-// Explain the boundary of one planned run. These optional peers are not build prerequisites.
-function runnerFeatures(byId,esc){
- const peer=id=>`<a href="#component/${id}">${esc(byId.get(id).name)}</a>`;
- return `<div class="runnerFeatures">
-   <h3 id="runFeatures">Features</h3>
-   <ul aria-labelledby="runFeatures">
-    <li><strong>Launch once</strong>, even on retry.</li>
-    <li><strong>Enforce</strong> tool and time limits.</li>
-    <li><strong>Reconnect</strong> or stop the same run.</li>
-   </ul>
-   <div>${peer('workspace-manager')} can prepare a checkout.</div>
-   <div>${peer('group-tickets')} tracks ticket status.</div>
-  </div>`;
+function features(items,esc){
+ const rows=items.map(item=>{
+  const start=item.startsWith('Launch once,')?'Launch once':item.split(' ')[0];
+  return `<li><strong>${esc(start)}</strong>${esc(item.slice(start.length))}</li>`;
+ });
+ return `<div class="unitFeatures">
+  <h3 id="cardFeatures">Features</h3>
+  <ul aria-labelledby="cardFeatures">${rows.join('')}</ul>
+ </div>`;
 }
 
 export function directory({data,esc,menu,glyph}){
@@ -79,29 +74,25 @@ export function directory({data,esc,menu,glyph}){
   select(id,!!dot);
   panel.dataset.family=c.category;
   panel.dataset.band=c.level-1;
-  const [brief,...steps]=examples[id];
   const [balance,meaning]=levels[c.level-1];
   const channels=(c.interfaces??[]).filter(name=>!['Skill','CLI','Library'].includes(name)).map(name=>
    `<span>${glyph(symbols[name],15)}${esc(name)}</span>`).join('');
   const command=(label,...items)=>`<div><dt>${label}</dt><dd>${items.map(value=>
    `<code aria-label="${label} ${esc(value)}">${esc(value)}</code>`).join('')}</dd></div>`;
-  const runner=id==='group-runner';
-  const illustration=runner?runDiagram(steps,glyph,esc):
-   `<ol class="unitExample" aria-label="Example">${steps.map(([icon,name])=>`<li><span>${glyph(icon,27)}</span>${esc(name)}</li>`).join('')}</ol>`;
   about.innerHTML=`<div class="unitIntro">
     <div class="unitTitle"><span class="unitIcon">${glyph(c.icon,26)}</span><h2 id="componentName">${esc(c.name)}</h2></div>
     <div class="unitTags"><span class="family">${esc(groups.get(c.category).title)}</span>
      <span class="levelName" title="${esc(meaning)}" aria-label="Determinism is ${esc(balance)}">
       <span aria-hidden="true">${levels.map((_,i)=>`<i class="${i<c.level?'lit':''}"></i>`).join('')}</span>${esc(balance)}</span>
-     <span class="previewTag">${runner?'V1 proposal':'V1 preview'}</span></div>
-    <p>${esc(runner?brief:c.summary||brief)}</p>
-    ${runner?runnerFeatures(byId,esc):''}
+     <span class="previewTag">V1 proposal</span></div>
+    <p>${esc(c.summary)}</p>
+    ${features(c.features,esc)}
     <dl class="unitCommands">${command('Skill',invocation(c))}${c.cli?command('CLI',c.cli):''}
      ${c.library?.length?command('Library',...c.library):''}</dl>
     ${channels?`<dl class="channels" role="group" aria-label="Interfaces"><dt>Interfaces</dt><dd>${channels}</dd></dl>`:''}
     ${edges.render(id)}
    </div>
-   ${illustration}
+   ${componentDiagram(c)}
    <a class="unitDocs" href="${esc(c.spec)}">Read docs${glyph('chevron-right',15)}</a>`;
   present(true);
   if(!fromLink)history[replace?'replaceState':'pushState']({aiurDemo:true},'','#component/'+id);

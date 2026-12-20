@@ -34,7 +34,7 @@
 }
 #levelChoices [role=option]{
  display:grid;grid-template-columns:28px 1fr 16px;align-items:center;gap:10px;padding:0 11px;
- border-radius:10px;min-height:42px;cursor:pointer;user-select:none
+ border-radius:10px;min-height:clamp(36px,9.25svh,42px);cursor:pointer;user-select:none
 }
 #levelChoices [role=option]:first-child{--tone:var(--violet);margin-bottom:4px;grid-template-columns:1fr 16px}
 #levelChoices [role=option]:first-child span{display:none}

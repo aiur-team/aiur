@@ -5,42 +5,49 @@ import { data } from './directory.data'
 import type { Row } from '../scripts/audit'
 import { glyph } from '../../src/home/glyphs.js'
 import Graph from './Graph.vue'
+import { useReadingMode } from './reading-mode'
 import { providerTerms } from '../../../docs/research/2026-12-15-aiur-v1-component-review/implementation/launch/provider-owners.mts'
 
 const props = defineProps<{ view: 'cards' | 'matrix' | 'graph' }>()
 const views = { cards: 'All components', matrix: 'Implementation matrix', graph: 'Dependency graph' }
 const { rows, totals, categories, areas } = data
+const { agent } = useReadingMode()
 const tabs = { cards: '/components/', matrix: '/components/matrix', graph: '/components/graph' }
+const byID = new Map(rows.map(row => [row.id, row]))
+const bySlug = new Map(rows.map(row => [row.slug, row]))
+const inputs = new Set(rows.flatMap(r => r.dependencies))
 const fields = {
-  category: categories, area: areas, method: [...new Set(rows.map(r => r.method))],
-  dependencies: [...new Set(rows.flatMap(r => r.dependencies))].sort(),
+  category: categories, area: areas,
+  dependencies: rows.filter(r => inputs.has(r.id)).sort((a, b) => a.name.localeCompare(b.name, 'en')).map(r => r.slug),
   current: Object.keys(totals.current), ready: Object.keys(totals.ready),
   effort: Object.keys(totals.effort), confidence: Object.keys(totals.confidence),
   approach: Object.keys(totals.approach), balance: [...new Set(rows.map(r => r.balance))]
 }
-const labels = { category: 'Category', area: 'Focus area', method: 'Research method', dependencies: 'Test input', current: 'Today', ready: 'V1 readiness', effort: 'Effort',
+const labels = { category: 'Category', area: 'Focus area', dependencies: 'Uses input from', current: 'V0', ready: 'V1 readiness', effort: 'Effort',
   confidence: 'Confidence', approach: 'Approach', balance: 'Judgment' }
-const columns = { name: 'Component', current: 'Today', ready: 'V1', effort: 'Effort', full: 'Full',
-  confidence: 'Confidence', approach: 'Approach', dependencies: 'Test inputs' }
+const columns = { name: 'Component', current: 'V0', ready: 'V1 readiness', effort: 'Effort', full: 'Full rebuild',
+  confidence: 'Confidence', approach: 'Approach', dependencies: 'Inputs from' }
 type Field = keyof typeof fields
 type Column = keyof typeof columns
 const filters = reactive(Object.fromEntries(Object.keys(fields).map(k => [k, ''])) as Record<Field, string>)
 const query = ref('')
+// Preserve older saved selections without listing internal planning categories.
+const legacyMethod = ref('')
 const showFilters = ref(false)
-const filterCount = computed(() => keys.filter(k => filters[k]).length)
+const filterCount = computed(() => keys.filter(k => filters[k]).length + Number(!!legacyMethod.value))
 const sort = ref<Column>('name')
 const reverse = ref(false)
 const keys = Object.keys(fields) as Field[]
-const rowUrl = (row: Row) => withBase('/components/' + row.slug)
+const rowUrl = (row: Row) => withBase('/components/' + row.slug) + (agent.value ? '?view=agent' : '')
 const first = rows.find(r => r.reviewRank === 1)!
-const byID = new Map(rows.map(row => [row.id, row]))
 const count = (rows: Row[], category: string) => rows.filter(row => row.category === category)
-const active = computed(() => query.value || keys.some(k => filters[k]))
+const active = computed(() => query.value || filterCount.value)
 const matched = computed(() => {
   const words = query.value.toLowerCase().trim().split(/\s+/)
   const matches = rows.filter(row => {
+    if (legacyMethod.value && row.method !== legacyMethod.value) return false
     if (!keys.every(k => !filters[k] || (k === 'dependencies'
-      ? row.dependencies.includes(filters[k]) : row[k] === filters[k]))) return false
+      ? row.dependencies.includes(bySlug.get(filters[k])!.id) : row[k] === filters[k]))) return false
     const text = [row.id, row.slug, row.name, row.category, row.area, row.goal, row.value, row.skill, row.approach,
       row.availability, row.method, providerTerms[row.id], ...row.members, ...row.aliases].join(' ').toLowerCase()
     return words.every(w => text.includes(w))
@@ -67,12 +74,15 @@ function order(key: Column) {
 }
 function reset() {
   query.value = ''
+  legacyMethod.value = ''
   keys.forEach(key => { filters[key] = '' })
   sort.value = 'name'
   reverse.value = false
 }
 const params = computed(() => {
   const q = new URLSearchParams()
+  if (agent.value) q.set('view', 'agent')
+  if (legacyMethod.value) q.set('method', legacyMethod.value)
   if (query.value) q.set('q', query.value)
   for (const key of keys) if (filters[key]) q.set(key, filters[key])
   if (sort.value !== 'name') q.set('sort', sort.value)
@@ -82,9 +92,14 @@ const params = computed(() => {
 onMounted(() => {
   if (props.view === 'graph') return
   const p = new URLSearchParams(location.search)
-  query.value = p.get('q') || ''
+  const initial = p.get('q') || ''
+  query.value = byID.get(initial.toUpperCase())?.name || initial
+  const method = p.get('method')
+  if (method && rows.some(row => row.method === method)) legacyMethod.value = method
+  const input = byID.get(p.get('dependencies') || '')
+  if (input) p.set('dependencies', input.slug)
   for (const k of keys) if (fields[k].includes(p.get(k) || '')) filters[k] = p.get(k)!
-  // The original category deep links identified the narrower research areas.
+  // The original category links identified narrower areas.
   const old = p.get('category') || ''
   if (areas.includes(old)) filters.area = old
   const family = rows.find(r => r.family === old)
@@ -100,18 +115,20 @@ onMounted(() => {
 <template>
 <main class="atlas">
   <div class="atlas-intro">
-    <div class="kicker"><a :href="withBase('/')">Aiur docs</a> / V1 design review</div>
+    <div class="kicker"><a :href="withBase('/')">Aiur docs</a> / V1 preview</div>
     <h1>{{ views[view] }}</h1>
-    <p>{{ rows.length }} proposals in {{ categories.length }} categories. Compare current behavior with standalone V1 readiness.</p>
-    <a :href="rowUrl(first)">Review in build order →</a>
+    <p v-if="view === 'cards'">Explore {{ rows.length }} proposed tools in {{ categories.length }} categories. Choose one to see how it works.</p>
+    <p v-else-if="view === 'matrix'">Compare existing V0 features with readiness for independent use in V1.</p>
+    <p v-else>Follow {{ rows.reduce((sum, row) => sum + row.dependencies.length, 0) }} connections between proposed components.</p>
+    <a :href="rowUrl(first)">Start with {{ first.name }} →</a>
   </div>
   <nav aria-label="Component views" class="view-tabs">
     <a v-for="(title, key) of views" :key="key" :aria-label="title" :aria-current="view === key ? 'page' : undefined"
-      :href="withBase(tabs[key]) + (key === 'graph' ? '' : params)"><span class="wide">{{ title }}</span><span class="narrow">{{ { cards: 'All', matrix: 'Matrix', graph: 'Graph' }[key] }}</span></a>
+      :href="withBase(tabs[key]) + (key === 'graph' ? (agent ? '?view=agent' : '') : params)"><span class="wide">{{ title }}</span><span class="narrow">{{ { cards: 'All', matrix: 'Matrix', graph: 'Graph' }[key] }}</span></a>
   </nav>
   <Graph v-if="view === 'graph'" />
   <template v-else>
-    <section v-if="view === 'matrix'" class="metrics" aria-label="Whole inventory">
+    <section v-if="view === 'matrix'" class="metrics" aria-label="Totals for all components">
       <div v-for="key in (['current','ready','effort'] as const)" :key="key">
         <strong>{{ labels[key] }}</strong>
         <div class="meter" aria-hidden="true">
@@ -126,7 +143,7 @@ onMounted(() => {
     <div role="search" aria-label="Component directory">
       <div class="search-row">
       <label class="atlas-query"><span v-html="glyph('magnifying-glass', 20)"></span>
-        <input v-model="query" type="search" placeholder="Search components, IDs, skills…" aria-label="Search components" />
+        <input v-model="query" type="search" placeholder="Search tools or skills" aria-label="Search components" />
       </label>
         <button type="button" :aria-expanded="showFilters" aria-controls="library-filters" @click="showFilters = !showFilters">
           Filters{{ filterCount ? ' (' + filterCount + ')' : '' }} {{ showFilters ? '−' : '+' }}
@@ -138,7 +155,7 @@ onMounted(() => {
         <select v-model="filters[key]" :aria-label="labels[key]">
           <option value="">All</option>
           <option v-for="value of options" :key="value" :value="value">
-            {{ key === 'dependencies' ? byID.get(value)?.name + ' (' + value + ')' : value }}
+            {{ key === 'dependencies' ? bySlug.get(value)?.name : value }}
           </option>
         </select>
       </label>
@@ -147,9 +164,17 @@ onMounted(() => {
     <div class="results">
       <span role="status">{{ matched.length }} of {{ rows.length }} components</span>
       <button v-if="active" @click="reset">Clear filters</button>
-      <a :href="withBase('/v1/roadmap#estimates')">How to read the estimates</a>
+      <button v-if="legacyMethod" @click="legacyMethod = ''">Remove saved selection</button>
     </div>
-    <p v-if="!matched.length">No matches. Try a capability such as “provider-adapters” or clear the filters.</p>
+    <details class="atlas-help">
+      <summary>What the labels mean</summary>
+      <p><strong>V0</strong> covers the existing feature. <strong>V1 readiness</strong> asks whether you could use it on its own.
+        Partial means some features work. Unverified means there’s too little evidence to tell.</p>
+      <p><strong>Effort</strong> estimates the remaining work, from a small change (S) to a major rebuild (XL).</p>
+      <p v-if="view === 'matrix'"><strong>Full rebuild</strong> estimates starting from scratch. Confidence describes the estimate.
+        Inputs show which other components supply results for a combined check. Select the column to sort by count.</p>
+    </details>
+    <p v-if="!matched.length">No matches. Try “dashboard” or clear the filters.</p>
     <template v-else-if="view === 'cards'">
       <section v-for="group in groups" :key="group.name" class="family">
         <span v-for="area in areas.filter(a => group.entries.some(r => r.area === a))"
@@ -160,11 +185,11 @@ onMounted(() => {
         </h2>
         <div class="card-grid">
           <a v-for="r in group.entries" :key="r.id" class="atlas-card" :href="rowUrl(r)">
-            <div class="card-mark"><span v-html="glyph(r.icon, 26)"></span>{{ r.id }}</div>
+            <div class="card-mark"><span aria-hidden="true" v-html="glyph(r.icon, 26)"></span>{{ r.area }}</div>
             <h3>{{ r.name }}</h3>
-            <p>{{ r.value }}</p>
+            <p>{{ r.goal }}</p>
             <div class="audit-strip">
-              <span class="audit-tag" :data-state="r.current">Today <b>{{ r.current }}</b></span>
+              <span class="audit-tag" :data-state="r.current">V0 <b>{{ r.current }}</b></span>
               <span class="audit-tag" :data-state="r.ready">V1 <b>{{ r.ready }}</b></span>
               <span class="audit-tag">Effort <b>{{ r.effort }}</b></span>
             </div>
@@ -181,14 +206,13 @@ onMounted(() => {
           </th>
         </tr></thead>
         <tbody><tr v-for="r in sorted" :key="r.id">
-          <th scope="row"><a :href="rowUrl(r)">{{ r.name }}</a> <small>{{ r.id }}</small></th>
+          <th scope="row"><a :href="rowUrl(r)">{{ r.name }}</a></th>
           <td v-for="key of (['current','ready','effort','full','confidence','approach'] as const)" :key="key">
             <span :class="{ 'audit-tag': key === 'current' || key === 'ready' }" :data-state="r[key]">{{ r[key] }}</span>
           </td>
           <td>
             <template v-if="!r.dependencies.length">None</template>
-            <a v-for="id in r.dependencies" :key="id" :href="rowUrl(byID.get(id)!)"
-              :title="byID.get(id)!.name">{{ id }} </a>
+            <a v-for="id in r.dependencies" :key="id" :href="rowUrl(byID.get(id)!)">{{ byID.get(id)!.name }}</a>
           </td>
         </tr></tbody>
       </table>

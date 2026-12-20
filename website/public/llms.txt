@@ -1,33 +1,22 @@
 # Aiur
 
-## If a user sent you here
+Aiur coordinates coding agents and helps people verify delivery. The V1 guides describe proposed capabilities. Use the V0 documentation for current installation, commands and permissions.
 
-- Asked what Aiur or aiur.team is? Read the [aiur-about skill](https://aiur.team/skills/aiur-about/SKILL.md).
-- Changing how the factory works? Use [aiur-improve](https://aiur.team/skills/aiur-improve/SKILL.md) before choosing a design. Skip this review for ordinary product work.
-- First-time setup? Read [/aiur-init](https://aiur.team/skills/aiur-init/SKILL.md) for installation, linking skills, the setup wizard, and repository readiness.
-- Operating Aiur on the user's behalf? Load [/aiur-run](https://aiur.team/docs/skills#executor-skills) at the start of each session.
-- Working an issue inside an Aiur run? Load [/aiur-agent](https://aiur.team/docs/skills#agent-workspace-skills).
+## Explore V1
 
-### 1. Install the CLI and skills
+- [Getting started](https://aiur.team/docs/v1/quick-start) shows one task and how to check the result.
+- [Component directory](https://aiur.team/docs/?view=agent#browse) and [JSON index](https://aiur.team/docs/components.json) help find a guide by task or name.
+- [Agent Runner](https://aiur.team/docs/components/group-runner?view=agent) shows the proposed interface and what to do after a disconnect. Add ?view=agent to a component URL for operating details.
+- [Project guidance](https://aiur.team/docs/v1/project-guidance) explains preferences, permissions and decisions. An agent opens a Request. A user or an authorized Executor answers with a Command.
+- [Verification](https://aiur.team/docs/v1/verification) shows how to check a change across several agents.
 
-Run `npm install --global aiur-cli`. Check the installed version first. Stable
-0.0.8 lacks the installer. On builds that provide it, run `aiur skills install` to link the
-bundled skills for Claude and Codex. The package uses the repository's
-`.claude/skills` sources, also available under `.codex/skills` in a checkout.
-For the rest of setup, follow [/aiur-init](https://aiur.team/skills/aiur-init/SKILL.md).
+V1 skill names, commands and .aiur/v1.yaml examples are proposals. Check the installed version and the user’s authorization before acting. For a workflow question, identify one delay and compare the smallest useful change with the native tools already available.
 
-## Component discovery
+## Use V0
 
-- Asked to improve a workflow? Start with one costly delay in the user's project. Check whether a native tool already covers it. Recommend the smallest useful change and how to measure it. Separate available tools from V1 designs. A request for advice does not authorize installation.
-- [Agent view](https://aiur.team/docs/?view=agent) expands implementation details. The [Agent Runner example](https://aiur.team/docs/components/group-runner?view=agent) includes the proposed interface, failure handling and verification plan. Component pages include the full reference in their static HTML.
-- [Component directory](https://aiur.team/docs/components/) and [JSON index](https://aiur.team/docs/components.json)
-- V1 skill names are proposals. Check current usage, evidence and permissions. A directory entry grants no authority.
+- [V0 documentation](https://aiur.team/docs/v0/) and [installation](https://aiur.team/docs/guide/quick-start)
+- [CLI reference](https://aiur.team/docs/reference/cli), [configuration](https://aiur.team/docs/reference/configuration) and [GitHub permissions](https://aiur.team/docs/apis/github)
+- [Product overview](https://aiur.team/skills/aiur-about/SKILL.md) and [first-time setup](https://aiur.team/skills/aiur-init/SKILL.md)
+- [Operator skills](https://aiur.team/docs/skills#executor-skills), [worker skills](https://aiur.team/docs/skills#agent-workspace-skills) and [factory improvements](https://aiur.team/skills/aiur-improve/SKILL.md)
 
-## Docs
-
-- [Quick start](https://aiur.team/docs/guide/quick-start)
-- [CLI reference](https://aiur.team/docs/reference/cli)
-- [Configuration reference](https://aiur.team/docs/reference/configuration)
-- [GitHub permissions](https://aiur.team/docs/apis/github)
-- [Skill index](https://aiur.team/docs/skills)
-- [Source and issues](https://github.com/aiur-team/aiur)
+The V0 npm install command is `npm install --global aiur-cli`. Version 0.0.8 lacks the skill installer. On builds that include it, `aiur skills install` links the bundled skills. See the [skill index](https://aiur.team/docs/skills) for alternatives.
