@@ -1,6 +1,6 @@
 # Aiur v1 component review
 
-[Start with the reviewed V1 plan](../../../V1.md) · [Pilot and process](implementation/launch/PILOT.md)
+[Start with the reviewed V1 plan](../../../V1.md) · [Current ticket order](implementation/launch/ORDER.md) · [Pilot and process](implementation/launch/PILOT.md)
 
 **15 December 2026 · Research draft · Planning and evidence**
 
@@ -24,8 +24,8 @@ Can a smaller set of independently useful tools deliver verified work at least a
 | --- | --- |
 | Earlier work beyond the interactive catalog | [Architecture, incident evidence, workbook and OGM study](archive/README.md) |
 | Research assignments and external evidence | [Ten studies and 78 briefs](studies/README.md) |
-| What can be tried first and what must be verified | [Six milestones](ROLLOUT.md) and [seven dependency waves](#build-order) |
-| How four factories compare | [13 features, 52 references, and the proposed BO-05.1 trial](FACTORIES.md) |
+| How the original design grouped dependencies | [Six milestones](ROLLOUT.md) and [seven component waves](#build-order) |
+| How four factories compare | [Historical feature table and BO-05.1](FACTORIES.md) · [Separate A/B/C/D demo, on hold](benchmark/ABCD.md) |
 | Current findings and their origins | [Generated matrix](audit/REPORT.md) and [historical starter inventory](inventory.json). [Audit rubric](HANDOFF.md#implementation-and-effort-audit) |
 | What the website serves | [Marketing homepage](https://github.com/aiur-team/aiur/blob/main/website/HOMEPAGE.md) and [documentation build](https://github.com/aiur-team/aiur/blob/main/website/DOCUMENTATION.md). The detailed research library runs separately. |
 
@@ -55,7 +55,7 @@ Use existing evidence only. Leave daemons, runs, repositories, issues and labels
 ## Read in this order
 
 1. [Design principles and 43 decision rules](DESIGN.md)
-2. [Build order](#build-order) and the relevant [component pages](#component-pages)
+2. [Current ticket order](implementation/launch/ORDER.md) and [reviewed specifications](implementation/README.md). For the original proposal see the [component pages](#component-pages).
 3. [Registry crosswalk](REGISTRY.md) for 67 historical registry IDs and 114 capabilities, including one internal helper
 4. [Fleet milestones and OGM proposals](INTEGRATIONS.md) for 47 existing tracker links and 14 consumer proposals awaiting separate approval
 5. [Agent Roles](AGENT-ROLES.md) for mandatory skill delivery and tool evidence
@@ -89,6 +89,8 @@ Use existing evidence only. Leave daemons, runs, repositories, issues and labels
 | [Quality & contracts](area-14.md) | 3 | [BO-04](area-14.md#bo-04), [BO-12](area-14.md#bo-12), [BO-77](area-14.md#bo-77) |
 
 ## Build order
+
+**Historical component order.** For V1 follow the [current ticket priorities](implementation/launch/ORDER.md) and focus on one component at a time. Neither the seven component waves below nor the [nine ticket waves](implementation/validation.md) authorize assignments or trials.
 
 The table is sorted by expected impact. IDs remain stable when priority changes. A wave indicates the earliest integration round allowed by the 125 prerequisite links. These links describe verification order. Individual packages can prototype against fixtures without pulling every prerequisite into the runtime.
 

@@ -10,6 +10,8 @@
 
 ## Review one component
 
+Use the [owner review](../2026-12-15-aiur-v1-component-review/implementation/REVIEW.md) to see the proposed first step and the condition that changes it. The costed alternatives below are narrower comparisons. No candidate, review or ticket starts a trial. A study requires separate owner sign-off.
+
 [Language choices and timings](../2026-12-15-aiur-v1-component-review/studies/shell/selection.md) · [Per-component source](languages.json) · [Rattle, Rust and the Fleet View replay](RATTLE.md)
 
 Bash is eligible for complete V1 components. The primary choice describes what Aiur would own. **Native** delegates to a host tool. **Existing** retains a proven implementation. **Skill** starts with guidance. A Bash operation is limited to the named action. A Bash command can implement the entire standalone Unix entry. Both preserve the Aiur package. These are proposals pending review.
@@ -58,7 +60,7 @@ One engineer-day means one focused day by an engineer familiar with this reposit
 
 ## Evidence and limitations
 
-The six datasets contain one source range per component across nine factories and related projects, plus 160 tool comparisons. Each entry prices its first reuse candidate against the direct path. Agent Runner and Workflow Engine also cover separate host contexts in the [SDK and recovery experiments](probes/GRAPHS.md). Some are complementary parts of one solution. We considered platform operations, services and native APIs alongside packages. Review [adoption signals for 49 repositories](probes/ADOPTION.md), package downloads and maintenance before pinning a version. Favor a maintained release that fits the host. Popularity cannot establish correctness. Check the distributed license, required notices, service limits and version support before importing code. Keep Node install paths usable without Cargo. An external service or cluster is optional and only priced for an existing installation.
+The six datasets contain one source range per component across nine factories and related projects, plus 161 tool comparisons. Each of the 78 guides also tests its recommendation against another option. The [distribution audit](REGISTRY.md) lists the sampled releases and gaps by owner. Treat these as discovery evidence. Verify the exact artifact, license and host before adoption. Each entry prices its first reuse candidate against the direct path. Agent Runner and Workflow Engine also cover separate host contexts in the [SDK and recovery experiments](probes/GRAPHS.md). Some are complementary parts of one solution. We considered platform operations, services and native APIs alongside packages. Review [adoption signals for 49 repositories](probes/ADOPTION.md), package downloads and maintenance before pinning a version. Favor a maintained release that fits the host. Popularity cannot establish correctness. Check the distributed license, required notices, service limits and version support before importing code. Keep Node install paths usable without Cargo. An external service or cluster is optional and only priced for an existing installation.
 
 | Components | What the local checks contribute |
 | --- | --- |

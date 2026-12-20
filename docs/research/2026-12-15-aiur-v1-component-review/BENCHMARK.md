@@ -1,5 +1,11 @@
 # Does a factory beat direct delegation?
 
+**Looking for the A/B/C/D test?** Use the [four-way demo plan](https://github.com/aiur-team/aiur/blob/v1/docs/research/2026-12-15-aiur-v1-component-review/benchmark/ABCD.md) or read `node docs/v1.mts abcd`. It is on hold until requested and explicitly approved by the owner. No comparison runs during ordinary implementation.
+
+## Earlier five-entrant study
+
+Keep this worksheet separate. Its Rust review and TypeScript routing exercises are historical controls. Current V1 proposes a TypeScript review rule and a routing skill. The two studies use different entrants, tasks and decision rules.
+
 **Unrun pilot · BO-05.1 · 16 December 2026 UTC**
 
 Start the clock when the same request becomes available to each entrant. Stop at the first independently verified commit. Count the requests that never get there. Aiur earns a place only if it improves delivery without lowering correctness or leaving more work stranded.

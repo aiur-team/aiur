@@ -6,6 +6,8 @@
 
 ## Who drives whom?
 
+[Use a Claude lead with a scoped Claude or Codex helper](DELEGATION.md). Pin the V1 base in each checkout. Distinguish a review returned by a local job from a verified V1 recovery.
+
 One agent asks another to do work. For example, a coding agent delegates a failing test to a second model in a specified checkout, follows its output and reads the result after reconnecting. The first agent chooses the task. The provider runs the worker. [Agent Runner](../components/BO-01.md) associates that delegation with one recoverable attempt. No Executor, ticket or shared chat is necessary. [Message Delivery](../components/BO-50.md) can route later messages to an existing session.
 
 TypeScript is proposed for the Node package and its adapters. It gives callers a common representation for provider events, session IDs, cancellation and the distinction between an answer and a verified exit. It places no language requirement on either agent. A simple native handoff can skip the wrapper when it meets the caller's needs. Use a shell for a one-shot invocation. Consider a prebuilt Rust helper only for a demonstrated gap in local process control.

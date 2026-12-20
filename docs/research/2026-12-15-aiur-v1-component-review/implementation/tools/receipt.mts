@@ -4,7 +4,7 @@ import {createHash} from 'node:crypto'
 import {execFileSync} from 'node:child_process'
 import {readFileSync} from 'node:fs'
 import {join} from 'node:path'
-import {reviewed, revision} from '../integration/acceptance.mts'
+import {current as clarify, reviewed, revision} from '../integration/acceptance.mts'
 import {graph, read, root, visualGate, nativeFirst} from './graph.mts'
 
 const receipt=read('tracker.json')
@@ -42,7 +42,7 @@ console.log('Acceptance supplement',revision,revised.length,'updated bodies, SHA
 
 // Keep historical citations pinned. Only the active handoff follows the reviewed V1 branch.
 const branch='https://github.com/'+repo+'/blob/v1/'
-const linked=current.map((t,i)=>{
+const originalLinks=current.map((t,i)=>{
   const {id,component}=graph.tickets[i]
   const file='components/'+component+'.md'
   const plan=base.replace(receipt.source_commit,'v1')+file
@@ -60,6 +60,19 @@ const linked=current.map((t,i)=>{
   return {...t,body}
 })
 const links=read('integration/issue-links.json')
+assert.equal(links.beforeReview,createHash('sha256').update(JSON.stringify(originalLinks)).digest('hex'))
+const prior=originalLinks.map((row,i)=>({...row,body:clarify(graph.tickets[i].id,row.body,false)}))
+assert.equal(links.beforeFreshness,createHash('sha256').update(JSON.stringify(prior)).digest('hex'))
+assert.equal(prior.filter((row,i)=>row.body!==originalLinks[i].body).length,
+  Object.keys(read('integration/clarifications.json')).length,'unused clarification')
+const linked=originalLinks.map((row,i)=>{
+  const body=clarify(graph.tickets[i].id,row.body)
+  const compact=body.replace(/\]\(https:\/\/[^)]+\)/g,']()')
+  assert(compact.split(/\s+/).length<=350 && compact.length<=3000,'#'+row.number+' brief too long')
+  return {...row,body}
+})
+assert.equal(linked.filter((row,i)=>row.body!==prior[i].body).length,
+  Object.keys(read('integration/freshness-clarifications.json')).length,'unused freshness check')
 const linkHash=createHash('sha256').update(JSON.stringify(linked)).digest('hex')
 assert.equal(links.previous,reviewHash)
 assert.equal(links.branch,'v1')

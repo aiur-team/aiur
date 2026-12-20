@@ -71,7 +71,7 @@ export function renderView(graph: Graph) {
 aiur <span>V1 / Planning</span></div><span>Plan ${escapeText(graph.plan_version)}</span></header>
 <main>
 <div class="headline"><h1>Build order</h1><span class="status">Parked</span></div>
-<p>Implementation is on hold. Waves show dependency depth. Independent tickets can start together once their prerequisites and gates are met.</p>
+<p>Implementation is on hold. Waves show dependency depth. Follow the <a href="launch/ORDER.md">priority order</a> for one approved component at a time.</p>
 <div class="overview">
   <section aria-labelledby="waves"><h2 id="waves">Tickets by wave</h2>
     <p>${tickets.length} tickets · ${lanes.length} lanes · ${waves.size} waves</p>
