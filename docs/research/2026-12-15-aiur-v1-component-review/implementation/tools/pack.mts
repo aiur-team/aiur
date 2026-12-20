@@ -7,7 +7,7 @@ import {groups,loadOptions,describeLanguage,modes,shapes} from '../../../2026-12
 import {byTicket} from '../integration/model.mts'
 import {current,githubCases} from '../integration/acceptance.mts'
 import {note as verificationNote, workflowNote, handoffNote} from '../integration/methods.mts'
-import {capacityChecks,impactNotes} from '../launch/examples.mts'
+import {capacityChecks,impactNotes,intakeSections,loadExamples} from '../launch/examples.mts'
 import {providerNotes,khalaSections} from '../launch/provider-owners.mts'
 import {renderOrder,placeOf} from '../launch/order.mts'
 import {presentation} from './presentation.mjs'
@@ -33,6 +33,7 @@ const link=(id:string,dir='')=>`[${id}](${dir}${id}.md)`
 const issue=(num:number)=>`[#${num}](${anchor}/issues/${num})`
 const component=(id:string)=>link(id,'components/')
 const order=graph.tickets
+const {examples}=loadExamples(root,order)
 save('launch/ORDER.md',renderOrder())
 const counts=(key:string)=>Object.entries(Object.groupBy(sources,s=>s[key]))
   .map(([k,v])=>`${k} × ${v!.length}`).join(' · ')
@@ -129,6 +130,8 @@ Refresh owner and callers on pickup. Use a fixture for unavailable peers. Stop o
     const verification=verificationNote(r.id)
     const workflow=workflowNote(r.id)
     const handoff=handoffNote(r.id)
+    const phase=intakeSections[r.id]
+    const prompt=phase ? '\n\n[Prompt example · '+phase+'](../integration/INTAKE.md#'+phase.toLowerCase()+') · '+byId(examples,id).cases[r.id].join(' ') : ''
     const position=placeOf(r.id)
     return `### ${r.id}
 
@@ -138,7 +141,7 @@ ${r.tracker?issue(r.tracker)+' · '+code('node docs/v1.mts '+r.tracker)+' · ':'
 
 [Suggested ${position.summary}](../launch/ORDER.md#${position.anchor}) · [Select the active role](../launch/ROLES.md)
 
-${outcome}
+${outcome}${prompt}
 
 **Check** ${code(accept)}${boundary.change?'\n\n**Boundary check** · '+boundary.check:''}${capacityChecks[r.id]?'\n\n[Capacity check](../integration/HOST-CAPACITY.md#ticket-checks) · '+capacityChecks[r.id]:''}${githubCases[r.id]?'\n\n[GitHub freshness](../integration/FRESHNESS.md) · '+githubCases[r.id]:''}
 
@@ -328,7 +331,7 @@ save('README.md',`# Aiur V1 implementation research
 
 **[Review one decision](REVIEW.md)** or open the current component spec on [the V1 branch](https://github.com/aiur-team/aiur/tree/v1). It defines intent. A live issue bounds the authorized work. Use the [reviewed brief](../../../../V1.md) and try a native capability first. The filed packets are historical. The plan grants no implementation, experiment or dispatch approval.
 
-[Ticket and incident review](integration/README.md) · [Parallel work and recovery](integration/HANDOFFS.md) · [Build order](launch/ORDER.md) · [Sequencing rationale](decisions.md) · [Requirements](requirements.md) · [Review rule](LEAN.md) · [Ticket states](STATE.md) · [Storage](STORAGE.md) · [Overlap](OVERLAP.md) · [Licenses](LICENSES.md) · [Validation](validation.md) · [Offline review](review.html)
+[From a prompt to a result](integration/INTAKE.md) · [Ticket and incident review](integration/README.md) · [Parallel work and recovery](integration/HANDOFFS.md) · [Build order](launch/ORDER.md) · [Sequencing rationale](decisions.md) · [Requirements](requirements.md) · [Review rule](LEAN.md) · [Ticket states](STATE.md) · [Storage](STORAGE.md) · [Overlap](OVERLAP.md) · [Licenses](LICENSES.md) · [Validation](validation.md) · [Offline review](review.html)
 
 ## Directory
 

@@ -5,7 +5,7 @@ import {join, resolve} from 'node:path'
 import {allowedPaths, graph, history, inventory, read, root, sources, reuseGuidance} from './research/2026-12-15-aiur-v1-component-review/implementation/tools/graph.mts'
 import {current,reviewed,githubCases} from './research/2026-12-15-aiur-v1-component-review/implementation/integration/acceptance.mts'
 import {byTicket, repo} from './research/2026-12-15-aiur-v1-component-review/implementation/integration/model.mts'
-import {capacityChecks, impactNotes, loadExamples, ranges, validate} from './research/2026-12-15-aiur-v1-component-review/implementation/launch/examples.mts'
+import {capacityChecks, impactNotes, intakeSections, loadExamples, ranges, validate} from './research/2026-12-15-aiur-v1-component-review/implementation/launch/examples.mts'
 import {loadOptions, location, range, describeLanguage, modes, shapes} from './research/2026-12-17-reuse-options/reuse.mts'
 import {providerNotes, providerTerms, khalaSections} from './research/2026-12-15-aiur-v1-component-review/implementation/launch/provider-owners.mts'
 import {pilot, placeOf, readOrder} from './research/2026-12-15-aiur-v1-component-review/implementation/launch/order.mts'
@@ -220,6 +220,7 @@ function brief(t:Ticket) {
     !review.change?'Boundary · '+plain(review.check):'',
     '## Misreading to test · fold into the existing check',
     'Given · '+input+'\nExpect · '+expected,
+    intakeSections[id] ? 'Prompt guide · '+dir+'/integration/INTAKE.md#'+intakeSections[id].toLowerCase()+' · node docs/v1.mts intake' : '',
     [receipt('Owner cases',local),receipt('Consumer fixtures',peer),
       'Review · '+dir+'/integration/'+review.path].filter(Boolean).join('\n'),
     ...links.map(l=>'Amendment · '+dir+'/'+l),
@@ -233,7 +234,7 @@ function brief(t:Ticket) {
 function describe(key:string) {
   if(key==='github')return readFileSync(join(root,'integration/FRESHNESS.md'),'utf8').trim()
   if(key==='abcd')return readFileSync(join(root,'../benchmark/ABCD.md'),'utf8').trim()
-  const studies: Record<string,string> = {loops:'LOOPS', handoffs:'HANDOFFS', verification:'ASSURANCE', gateways:'GATEWAYS', impact:'IMPACT', capacity:'HOST-CAPACITY', khala:'KHALA'}
+  const studies: Record<string,string> = {intake:'INTAKE', loops:'LOOPS', handoffs:'HANDOFFS', verification:'ASSURANCE', gateways:'GATEWAYS', impact:'IMPACT', capacity:'HOST-CAPACITY', khala:'KHALA'}
   if(Object.hasOwn(studies,key))return intro+'\n\n'+readFileSync(join(root,'integration',studies[key]+'.md'),'utf8').trim()
   if(key==='providers' || key==='aiur-claude'){
     const path=key==='providers'?'PROVIDERS.md':'AIUR-CLAUDE.md'
@@ -259,7 +260,7 @@ function describe(key:string) {
   }
   const t=ticketFor(key)
   if(t)return brief(t)
-  throw new Error('Expected pilot, abcd, loops, handoffs, verification, providers, aiur-claude, khala, gateways, impact, capacity, BO-01, V1-01-A, an issue number such as 9061, or --check.')
+  throw new Error('Expected pilot, intake, abcd, loops, handoffs, verification, providers, aiur-claude, khala, gateways, impact, capacity, github, BO-01, V1-01-A, an issue number such as 9061, or --check.')
 }
 
 function check() {
@@ -288,6 +289,17 @@ function check() {
     }
   }
   assert.match(describe('verification'),/METHODS.md/)
+  const intake=describe('intake')
+  for(const phase of ['Receive','Understand','Act','Verify','Ship'])assert(intake.includes('\n## '+phase+'\n'),phase)
+  for(const [id,phase] of Object.entries(intakeSections)){
+    const t=index.get(id)
+    assert(t && intake.includes('## '+phase+'\n'),id+' prompt example')
+    const link='integration/INTAKE.md#'+phase.toLowerCase()
+    const spec=readFileSync(join(root,'components',t.component+'.md'),'utf8')
+    const unit=spec.split('### '+id+'\n')[1]?.split('\n### ')[0]
+    assert(unit?.includes(link) && describe(id).includes(link),id+' prompt guide')
+    for(const text of route(t.component).row.cases[id])assert(unit.includes(text),id+' prompt example')
+  }
   assert.match(describe('loops'),/probes\/GRAPHS.md/)
   assert(describe('loops').includes('['+workflows.length+' focused examples](workflow-choices.json)'))
   const handoff=describe('handoffs')
