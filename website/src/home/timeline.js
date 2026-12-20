@@ -1,21 +1,16 @@
-import {definitions,station} from './station.js';
 import {modelMark,modelColors} from './model-marks.js';
-import {projects,paint} from './projects.js';
+import {projects} from './projects.js';
 import {stations,stories,storySteps} from './stories.js';
 
 const $=q=>document.querySelector(q);
 const two=n=>String(n).padStart(2,'0');
 const slug=i=>projects[i].title.toLowerCase().replaceAll(' ','-');
-const product=(i,layer=4)=>`<svg viewBox="-42 -71 84 91" fill="none" stroke-linejoin="round" stroke-linecap="round" color="${paint[i]}" aria-hidden="true"><use href="#model-${i}-${layer}"/></svg>`;
 const logo=key=>`<svg viewBox="-13 -13 26 26" aria-hidden="true" style="color:${modelColors[key]}">${modelMark(key)}</svg>`;
 
-function workshop(){
- const types=['sort','test','sort','test','sort','core','test','sort','test','sort'];
- return `<div class="lineWorld"><svg width="0" height="0" aria-hidden="true">${definitions}</svg>
-  <div class="stationList">${stations.map(({title},i)=>`<button data-station="${i}" aria-label="Go to ${title}">
-    <span>${title}</span>
-    <svg viewBox="-120 -184 240 266" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">
-    <g transform="scale(${types[i]==='core'?.91:1.14})">${station(0,0,paint[i],types[i],i)}</g></svg>
+function workshop(mark){
+ return `<div class="lineWorld">
+  <div class="stationList">${stations.map(({title,component},i)=>`<button data-station="${i}" aria-label="Go to ${title}">
+    <span>${title}</span><span class="stationMark">${mark(component)}</span>
    </button>`).join('')}</div>
   <div class="lineBelt" aria-hidden="true"><div id="parcel"></div></div>
   <div id="lineLights" aria-hidden="true">${stations.map(()=>'<i></i>').join('')}</div>
@@ -31,7 +26,8 @@ export function timeline({byId,open,glyph,esc}){
  const rest=()=>document.body.classList.contains('quiet')?'instant':'smooth';
  const last=()=>cursor===steps.length-1;
 
- rail.innerHTML=workshop();
+ const mark=id=>glyph(byId.get(id).icon,26);
+ rail.innerHTML=workshop(mark);
  const machines=[...rail.querySelectorAll('[data-station]')];
  pick.innerHTML=stories.map((s,i)=>`<option value="${i}">${two(i+1)} · ${esc(s.title)} — ${esc(s.short)}</option>`).join('');
 
@@ -55,7 +51,7 @@ export function timeline({byId,open,glyph,esc}){
   const c=byId.get(step.component),m=step.message;
   const handoffs=steps.map((s,i)=>s.model?`<button data-jump="${i}" aria-current="${cursor===i?'step':'false'}">
     ${logo(s.model)}<span>${s.model[0].toUpperCase()+s.model.slice(1)}</span></button>`:'').join('');
-  frame.innerHTML=`<div class="storyMeta">${glyph(stations[step.station].icon,18)}${stations[step.station].title} <span>·</span> Step ${cursor+1} of ${steps.length}${step.rework?' · Revision':''}</div>
+  frame.innerHTML=`<div class="storyMeta">${glyph(c.icon,18)}${stations[step.station].title} <span>·</span> Step ${cursor+1} of ${steps.length}${step.rework?' · Revision':''}</div>
    <h3>${esc(step.title)}</h3><p>${esc(step.detail)}</p>
    ${m?`<div class="handoff"><strong>${esc(m.from)} ${glyph('chevron-right',16)} ${esc(m.to)}</strong><q>${esc(m.text)}</q></div>`:''}
    <div class="stepLinks">
@@ -66,6 +62,12 @@ export function timeline({byId,open,glyph,esc}){
  }
  function place(step,instant){
   machines.forEach((m,i)=>{
+   const id=i===step.station?step.component:stations[i].component;
+   if(m.dataset.owner!==id){
+    m.dataset.owner=id;
+    m.title=byId.get(id).name;
+    m.querySelector('.stationMark').innerHTML=mark(id);
+   }
    m.setAttribute('aria-current',i===step.station?'step':'false');
    m.classList.toggle('completed',i<step.station);
    $('#lineLights').children[i].className=i<=step.station?'lit':'';
@@ -78,7 +80,7 @@ export function timeline({byId,open,glyph,esc}){
   while(steps[end+1]?.station===step.station)end++;
   const part=(cursor-start+1)/(end-start+2);
   cargo.style.left=(step.station+.12+.76*part)*10+'%';
-  cargo.innerHTML=step.model?logo(step.model):step.station<2?glyph('ticket',22):product(index,Math.min(4,1+Math.floor((step.station-2)/2)));
+  cargo.innerHTML=glyph('ticket',24);
   rail.scrollTo({left:machine.offsetLeft+machine.clientWidth/2-rail.clientWidth/2,behavior:instant?'instant':rest()});
  }
  function move(n,run=false,init=false){
@@ -103,11 +105,11 @@ export function timeline({byId,open,glyph,esc}){
   $('#storyCount').textContent=`${two(index+1)} / ${stories.length} · ${story.short}`;
   $('#storyName').textContent=story.title;
   $('#storyAsk').textContent=story.ask;
-  $('#productArt').innerHTML=product(index);
+  $('#productArt').innerHTML=mark('group-tickets');
   steps=storySteps(story,revise);
   for(const b of document.querySelectorAll('[data-scenario]'))b.setAttribute('aria-pressed',String((b.dataset.scenario==='revise')===revise));
   range.max=String(steps.length);
-  log.innerHTML=steps.map((s,i)=>`<button data-jump="${i}"><span>${two(i+1)}</span>${esc(s.title)}${s.model?logo(s.model):s.message?glyph('chat-bubble-left-right',17):s.rework?glyph('arrow-path',17):''}</button>`).join('');
+  log.innerHTML=steps.map((s,i)=>`<button data-jump="${i}"><span>${two(i+1)}</span>${esc(s.title)}${glyph(byId.get(s.component).icon,18)}</button>`).join('');
   // A new project owns a new list. Stop the previous project's smooth
   // scroll before a visitor selects a step in the replacement list.
   if(n===0)log.scrollTo({top:0,behavior:'instant'});

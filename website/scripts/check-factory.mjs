@@ -39,7 +39,7 @@ for(const arm of routes.flat()){
 }
 
 const built=models(),defs=yardDefs();
-assert.deepEqual(inputs,['Text message','Voice note','Live conversation']);
+assert.deepEqual(inputs,['Text message','Voice note','Image attachment']);
 assert.equal(orders.length,slots);
 assert.equal(bus.length,2);
 for(const l of bus.keys()){

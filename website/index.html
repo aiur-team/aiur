@@ -118,16 +118,21 @@
   <div class="wrap">
    <div class="intro">
     <h2>Find a component</h2>
-    <p>Every proposed V1 component on one map. Agent judgment is at the centre. Fixed code is at the edge.</p>
-    <label class="field" id="openSearch"><span data-glyph="magnifying-glass"></span>
-     <input id="libraryQuery" type="search" aria-label="Search the library" placeholder="Search by tool, skill or setting…" autocapitalize="off" spellcheck="false" autocomplete="off">
-     <kbd>/</kbd></label>
+    <p>Explore the V1 plan, from agent judgment at the centre to fixed code at the edge.</p>
    </div>
    <p id="directoryStatus" class="aside" role="status" hidden></p>
    <div id="directoryBody">
-    <div class="mapBar"><div id="mapLegend" role="group" aria-label="Show one category"></div><span id="tally" role="status"></span></div>
-    <div id="mapBody"><div id="mapStage"></div><aside id="mapInfo" aria-live="polite" aria-label="Selected component"></aside></div>
-    <div id="results" aria-label="Components by category"></div>
+    <div class="mapBar">
+     <label class="field" id="openSearch"><span data-glyph="magnifying-glass"></span>
+      <input id="libraryQuery" type="search" aria-label="Search the library" placeholder="Search components" autocapitalize="off" spellcheck="false" autocomplete="off">
+      <kbd>/</kbd></label>
+     <div id="mapLegend" role="group" aria-label="Show one category"></div>
+     <span id="tally" class="sr" role="status"></span>
+    </div>
+    <div id="mapBody">
+     <div id="mapStage"></div>
+     <div id="results" aria-label="Components by category"></div>
+    </div>
    </div>
    <div id="spectrum">
    <div id="example" role="group" aria-label="Try a component">

@@ -102,13 +102,13 @@ section.hero{background:radial-gradient(ellipse 43% 70% at 73% 50%,#1b5e9a24,tra
 #yardModel{appearance:none;padding-right:38px;background:var(--band) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3 6l5 5 5-5' fill='none' stroke='%2384a0c5' stroke-linecap='round' stroke-linejoin='round' stroke-width='1.8'/%3E%3C/svg%3E") right 12px center/16px no-repeat}
 #yardParts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:0 0 14px}
 #yardParts button{display:flex;gap:11px;padding:4px 12px;align-items:center;justify-content:center;background:var(--bg);border:1px solid var(--line);border-radius:10px;line-height:1.16;font-size:.95rem;font-weight:550;color:var(--muted)}
-#yardParts button svg{width:46px;height:48px;flex:none}
+#yardParts button svg{width:24px;height:24px;margin-block:10px;flex:none}
 #yardParts button.completed{color:var(--ink)}
 #yardParts button[aria-current=step],#yardParts button:hover{color:var(--blue);border-color:var(--blue);background:var(--tint)}
 @media(max-width:850px){
  #yardParts{gap:5px;margin-bottom:10px}
  #yardParts button{flex-direction:column;justify-content:start;font-size:.86rem;gap:3px;padding:3px 1px 6px;text-wrap:balance;overflow-wrap:anywhere}
- #yardParts button svg{width:37px;height:39px}
+ #yardParts button svg{width:21px;height:21px;margin-block:5px}
 }
 @media(max-width:720px){.yardPanel{padding:10px 12px max(8px,env(safe-area-inset-bottom))}.yardSeek{margin-top:0}}
 @media(max-height:550px){

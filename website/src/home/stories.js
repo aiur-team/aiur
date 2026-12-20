@@ -3,16 +3,16 @@ import {last} from './stories-last.js';
 
 // Illustrative V1 journeys. Keep station indices stable across all ten products.
 export const stations=[
- {title:'Intake',icon:'chat-bubble-left-right'},
- {title:'Scope',icon:'document-magnifying-glass'},
- {title:'Tickets',icon:'ticket'},
- {title:'Build order',icon:'share'},
- {title:'Assign',icon:'user-group'},
- {title:'Build',icon:'code-bracket'},
- {title:'Test',icon:'beaker'},
- {title:'Review',icon:'clipboard-document-check'},
- {title:'Merge',icon:'merge-branches'},
- {title:'Deliver',icon:'rocket-launch'}
+ {title:'Intake',component:'group-intake'},
+ {title:'Scope',component:'research-spike'},
+ {title:'Tickets',component:'group-tickets'},
+ {title:'Build order',component:'group-build-order'},
+ {title:'Assign',component:'group-scheduler'},
+ {title:'Build',component:'group-runner'},
+ {title:'Test',component:'group-testing'},
+ {title:'Review',component:'review-policy'},
+ {title:'Merge',component:'merge-queue'},
+ {title:'Deliver',component:'release-manager'}
 ];
 
 const step=(station,component,title,detail,extras={})=>({station,component,title,detail,...extras});

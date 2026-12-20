@@ -12,7 +12,8 @@ export const projects=[
  ['Lighthouse','113','Reef','Tower','Lantern room','Beacon'],
  ['Greenhouse','321','Garden bed','Seedlings','Canopy','Flowers']
 ].map(([title,route,...parts],id)=>({id,title,pairs:Array.from(route,Number),parts}));
-export const inputs=['Text message','Voice note','Live conversation'];
+export const inputs=['Text message','Voice note','Image attachment'];
+export const inputIcons=['chat-bubble-oval-left-ellipsis','microphone','attached-image'];
 export const paint=['#55eaff','#ffbe58','#d9a2ff','#6affbb','#ff9c6a','#b4baff','#f8e87e','#ff90ce','#9ee3ff','#b1fa6b'];
 // Physical heights at the four grips, measured above the pallet.
 export const heights=[

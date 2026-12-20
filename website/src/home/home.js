@@ -1,8 +1,9 @@
-import {glyph} from './glyphs.js';
+import {glyph,strokes} from './glyphs.js';
 import {factory} from './factory.js';
 import {directory} from './directory.js';
 import {compare} from './compare.js';
 import {timeline} from './timeline.js';
+import {stations} from './stories.js';
 import {atlas} from './atlas.js';
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
 const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
@@ -65,6 +66,14 @@ async function copy(button,value){
 export function displayDirectory(data){
  const {components}=data;
  const byId=new Map(components.map(c=>[c.id,c]));
+ // The animation can load without the catalog. Its component badges use the same paths as the list.
+ const marks=$('#factory defs');
+ const ids=new Set(stations.map(s=>s.component));
+ for(const ref of $$('#factory [href^="#yd-icon-"]'))ids.add(ref.getAttribute('href').slice('#yd-icon-'.length));
+ for(const owner of ids){
+  const c=byId.get(owner),id='yd-icon-'+owner;
+  marks.insertAdjacentHTML('beforeend',`<symbol id="${id}" viewBox="0 0 24 24"><path d="${strokes[c.icon]}" fill="none" stroke-width="2"/></symbol>`);
+ }
  const bands=8;
  $('#drift').innerHTML=Array.from({length:bands},(_,n)=>{
   const row=components.filter((c,i)=>i%3===n%3).map(c=>'<span>'+glyph(c.icon,45)+'</span>').join('');

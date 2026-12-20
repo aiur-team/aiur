@@ -26,11 +26,6 @@ export function directory({data,esc,menu,copy,glyph,trial}){
   const found=exact.length?exact:components.filter(c=>words.every(w=>searchText.get(c.id).includes(w)||(terms[w]&&searchText.get(c.id).includes(terms[w]))));
   return found.sort((a,b)=>rank(a,q)-rank(b,q));
  }
- search.onkeydown=e=>{
-  const first=find(search.value)[0];
-  if(e.key==='Enter'&&search.value.trim()&&first){e.preventDefault();open(first.id)}
-  if(e.key==='ArrowDown'){e.preventDefault();$('#results button')?.focus()}
- };
  function open(id,fromLink=false){
   const c=byId.get(id);if(!c)return;
   if(!modal.open)opener=document.activeElement;

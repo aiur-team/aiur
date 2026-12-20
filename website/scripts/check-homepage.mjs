@@ -75,7 +75,9 @@ assert.equal(new Set(stories.map(s => s.title)).size, stories.length)
 assert.deepEqual(stations.map(s => s.title), [
   'Intake', 'Scope', 'Tickets', 'Build order', 'Assign', 'Build', 'Test', 'Review', 'Merge', 'Deliver'
 ])
-for (const s of stations) glyph(s.icon)
+const plannedIcons = new Map(json('plan.json').tickets.map(t => [t.component, t.icon]))
+for (const c of data.components) assert.equal(c.icon, plannedIcons.get(c.id), c.id + ' component icon')
+for (const s of stations) assert(ids.has(s.component), s.title)
 const art = models()
 const roles = new Set(['Architect', 'Designer', 'Developer', 'Planner', 'Reviewer', 'Tester',
   'Store owner', 'Release lead', 'Engine developer', 'Board developer', 'Web developer', 'API developer'])

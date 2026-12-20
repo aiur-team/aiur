@@ -4,7 +4,7 @@ import {models} from './app-art.js';
 import {trainDefinitions} from './rolling-stock.js';
 import {at,branch,bus,order,starts,pitch,spurs,stationX} from './yard-motion.js';
 
-import {paint,inputs} from './projects.js';
+import {paint,inputs,inputIcons} from './projects.js';
 const ink='#071429',blue='#4ecfff',gold='#ffb443',mint='#62f1c4',metal='#789fc5',navy='#223f62',night='#0f243d';
 const rep=(n,fn)=>Array.from({length:n},(_,i)=>fn(i)).join('');
 const R=(x,y,w,h,c,r=0,s='none',k=1)=>`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${r}" fill="${c}" stroke="${s}" stroke-width="${k}"/>`;
@@ -37,12 +37,8 @@ function fan(r){
   C(0,0,7,'#1f476b',ink,2)+C(0,0,3,blue));
 }
 function requestSymbols(){
- const chat=fill('M-11 -12H11Q16 -12 16 -7V5Q16 10 11 10H0L-8 16V10H-11Q-16 10-16 5V-7Q-16-12-11-12Z','currentColor',ink,1)+
-  rep(3,j=>C(j*8-8,-1,2.4,night));
- const mic=R(-6,-18,12,23,'currentColor',6)+P('M-12 -5a12 12 0 0 0 24 0M0 7v9m-6 0h12','currentColor',3.6);
- const wave=[10,21,34,24,12].map((h,i)=>R(i*7-16.4,-h/2,4.8,h,'currentColor',2.4)).join('');
  const tile=slab(50,50,5,4,night)+plane(R(-24,-24,48,48,ink,7,'currentColor',2.3),5);
- return rep(inputs.length,i=>`<g id="yd-input-${i}">${[chat,mic,wave][i]}</g><g id="yd-cargo-${i}">${tile}${plane(use('input-'+i),6)}</g>`);
+ return rep(inputs.length,i=>`<g id="yd-input-${i}">${symbol(inputIcons[i],40,'currentColor',2)}</g><g id="yd-cargo-${i}">${tile}${plane(use('input-'+i),6)}</g>`);
 }
 export function yardDefs(){
  return `<defs>
@@ -117,10 +113,10 @@ function door(side,c){
 function chamberArt(l,i,k){
  const x=stationX(i,k),y=branch[l];
  const c=[[gold,blue],['#bca4ff','#60f8db'],['#ff9292',mint]][i][k];
- const glyph=[['document-magnifying-glass','clipboard-document-list'],['code-bracket','cpu-chip'],['beaker','check-badge']][i][k];
+ const owner=[['group-intake','group-build-order'],['group-runner','workspace-manager'],['group-testing','review-policy']][i][k];
  const top=plane(R(-28,-44,56,88,night,4,metal,2)+R(-25,-41,50,82,'#203e60',4,ink,2)+
   (k?tr(-12,-24,fan(11))+tr(12,-24,fan(11)):tr(0,-24,fan(15)))+
-  tr(0,13,R(-21,-20,42,40,ink,4,c,1.7)+symbol(glyph,30,c,2.4))+
+  tr(0,13,R(-21,-20,42,40,ink,4,c,1.7)+`<use href="#yd-icon-${owner}" x="-15" y="-15" width="30" height="30" stroke="${c}"/>`)+
   rep(3,j=>light(-15+j*15,37,j===k?c:'#477197')),34);
  return place(x,y,0,`<g data-chamber="${l} ${i} ${k}">${door(-1,c)+door(1,c)+
   slab(64,98,12,9,navy)+slab(60,96,17,24,night)+slab(64,98,4,26,c,c)+slab(62,96,8,33,'url(#yd-roof)','#4e6e94')+top+

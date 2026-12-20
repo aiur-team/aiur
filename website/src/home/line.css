@@ -1,4 +1,4 @@
-/* The same product the visitor follows in the yard rides the ticket line. */
+/* One ticket travels between components. The active station follows the current step. */
 #lifecycle{padding:42px 0 72px;background:linear-gradient(var(--bg),var(--band))}
 .storyIntro,.storyChoice,.storyPicker,.storyBrief,.storyBrief>div,#storyControls,.seekStory,.storyMeta,.stepLinks,.componentLink,.handoff strong,.modelHops,.modelHops button{
  display:flex;align-items:center;gap:10px
@@ -14,7 +14,7 @@
 .storyPicker strong{font-size:1.02rem;line-height:1.45}
 .storyPicker>span:last-of-type{margin-left:auto}
 #storyPick{max-width:100%;min-width:0;position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
-#productArt{display:block;width:48px;height:48px;flex-shrink:0}
+#productArt{display:block;width:30px;height:30px;flex-shrink:0;color:var(--blue)}
 #productArt svg{width:100%;height:100%}
 #demo{max-width:none;margin:26px auto 0;overflow:clip;background:var(--paper);border-color:var(--edge)}
 .storyBrief{padding:15px 26px;justify-content:space-between;gap:22px}
@@ -33,13 +33,11 @@
 .lineWorld{position:relative;min-width:900px;padding:18px 0 20px}
 .stationList,#lineLights{display:grid;grid-template-columns:repeat(10,1fr)}
 .stationList button{display:flex;position:relative;flex-direction:column;align-items:center;gap:0;min-width:0;color:#b1c2db;font-size:.9rem;font-weight:600}
-.stationList button>svg{width:clamp(76px,7.1vw,106px);filter:saturate(.65);opacity:.78}
+.stationMark{display:grid;place-items:center;margin:11px 0 7px;width:46px;height:46px;background:#142944;border:1px solid #345472;border-radius:12px}
+.stationList button:hover .stationMark,.stationList [aria-current=step] .stationMark{border-color:currentColor;background:#123552;box-shadow:0 0 18px #42dbff38}
 .stationList button:hover:not(:disabled),.stationList [aria-current=step],.stationList .completed{color:#99edff}
 .stationList [aria-current=step]:before{content:'';position:absolute;inset:-6px 1px -35px;border-radius:11px 11px 0 0;
  background:linear-gradient(#42dbff15,#67d9ff36);border:1px solid #7beaff66;border-bottom:0;z-index:-1}
-.stationList button:hover>svg,.stationList [aria-current=step]>svg,.stationList .completed svg{opacity:1;filter:none}
-.stationList [aria-current=step]>svg{filter:drop-shadow(0 0 11px #3ac6ff6b)}
-.stationList [data-steam]{display:none}
 .lineBelt{height:33px;position:relative;margin:9px 0 13px;
  background:repeating-linear-gradient(90deg,#142a44 0 3px,#4b7395 3px 5px,#345371 5px 17px,#284561 17px 19px);
  box-shadow:0 0 0 3px #091422,0 0 0 5px #456383,0 7px 0 2px #19293d,0 10px 7px #09182a;
@@ -109,7 +107,6 @@
  #storySteps{height:170px;border-top:1px solid var(--line);border-left:0}
  .lineWorld{padding:12px 0}
  .lineBelt{margin:1px 0 11px;height:27px}
- .stationList button>svg{width:68px}
  .stationList button{font-size:.84rem}
  #parcel{width:40px;height:31px}
  #parcel svg:not([width]){height:24px}

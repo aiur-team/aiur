@@ -146,9 +146,9 @@ test('the catalog map places determinism on the radius and clears its lines when
   expect(new Set(radii).size).toBe(5)
 
   const node = map.locator('[data-id="group-runner"] circle')
-  const card = page.locator('#mapInfo')
+  const card = page.locator('#mapTip')
   await node.hover()
-  await expect(card.locator('h3')).toHaveText('Agent Runner')
+  await expect(card).toContainText('Agent Runner')
   // Five components wait for Agent Runner in the build plan. It waits for none.
   await expect(map.locator('#mapLinks path.in')).toHaveCount(5)
   await expect(map.locator('#mapLinks path.out')).toHaveCount(0)
@@ -158,8 +158,8 @@ test('the catalog map places determinism on the radius and clears its lines when
   await page.keyboard.press('Escape')
   await page.mouse.move(2, 2)
   await expect(map.locator('#mapLinks path.in')).toHaveCount(0)
-  await expect(card.locator('h3')).toHaveText('Point at a component')
+  await expect(card).toBeHidden()
   await map.locator('[data-id="group-runner"]').focus()
   await page.keyboard.press('ArrowRight')
-  await expect(card.locator('h3')).not.toHaveText('Point at a component')
+  await expect(card).toBeVisible()
 })
