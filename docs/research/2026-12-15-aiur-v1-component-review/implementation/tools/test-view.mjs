@@ -55,7 +55,7 @@ try {
       for(const row of rows){
         const t=byId.get(row.id)
         assert.deepEqual(row,{id:t.id,lane:t.lane,phase:t.phase,label:product_features.find(f=>f.ticket_ids.includes(t.id)).label,
-          status:'Parked',critical:critical_path.includes(t.id),title:t.title,doc:'tickets/'+t.id+'.md',
+          status:'Parked',critical:critical_path.includes(t.id),title:t.title,doc:'components/'+t.component+'.md#'+t.id.toLowerCase(),
           component:'components/'+t.component+'.md',gates:t.gates,paths:t.owner_paths,prereqs:t.depends_on,
           issue:t.tracker===null?null:'https://github.com/aiur-team/aiur/issues/'+t.tracker})
       }
@@ -104,8 +104,8 @@ try {
   const plain=await browser.newPage({javaScriptEnabled:false})
   await plain.setContent(html)
   assert.equal(await plain.locator('li:visible').count(),count)
-  assert.equal(await plain.locator('a[href^="tickets/"]').count(),count)
-  assert.equal(await plain.locator('a[href^="components/"]').count(),count)
+  assert.equal(await plain.locator('h3 a[href^="components/"][href*="#v1-"]').count(),count)
+  assert.equal(await plain.locator('.meta a[href^="components/"]').count(),count)
   assert(!(await plain.locator('form').isVisible()))
   console.log('pass static document without JavaScript')
 } finally {

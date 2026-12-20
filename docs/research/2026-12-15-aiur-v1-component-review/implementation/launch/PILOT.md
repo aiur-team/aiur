@@ -63,7 +63,7 @@ Start a topic branch from [`v1`](../../../../../V1.md). Its root is the package 
 
 ### Packaging experiment
 
-From the repository root with website development dependencies already installed, run
+Optional reproduction in the separate [publication checkout](https://github.com/aiur-team/aiur/tree/b3200befeb4a3c602ab83b6c0fa8295334922ffe) with website development dependencies already installed. Use the recorded finding below for V1.
 
 ```sh
 node docs/research/2026-12-15-aiur-v1-component-review/implementation/launch/pack-probe.mjs
