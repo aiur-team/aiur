@@ -63,6 +63,8 @@ Start a topic branch from [`v1`](../../../../../V1.md). Its root is the package 
 
 ### Packaging experiment
 
+This separate proposal and the creator exercise both require explicit owner sign-off before any run. An approved implementation still gets its own ordinary package and recovery checks. Keep the [four-way comparison](../../benchmark/ABCD.md) on hold.
+
 Optional reproduction in the separate [publication checkout](https://github.com/aiur-team/aiur/tree/b3200befeb4a3c602ab83b6c0fa8295334922ffe) with website development dependencies already installed. Use the recorded finding below for V1.
 
 ```sh

@@ -8,7 +8,7 @@ const research = 'docs/research/2026-12-15-aiur-v1-component-review'
 const plan = research + '/implementation'
 const integration = plan + '/integration'
 const run = (...args) => execFileSync(process.execPath, ['--permission', '--allow-fs-read=.', ...args],
-  { encoding: 'utf8', timeout: 45_000 })
+  { encoding: 'utf8', timeout: 45_000, stdio: 'pipe' })
 
 for (const [script, ...args] of [
   ['docs/v1.mts', '--check'],
@@ -23,6 +23,16 @@ for (const [script, ...args] of [
 ]) {
   test([script, ...args].join(' '), () => run(script, ...args))
 }
+
+test('the A/B/C/D lookup can only print the dormant plan', () => {
+  const doc = readFileSync(research + '/benchmark/ABCD.md', 'utf8')
+  assert.equal(run('docs/v1.mts', 'abcd').trim(), doc.trim())
+  for (const line of ['no runs approved', 'Require owner sign-off', 'A · Direct agent',
+    'B · Aiur V1', 'C · gstack', 'D · Gas City', 'One assignment per arm']) {
+    assert.ok(doc.includes(line), line)
+  }
+  assert.throws(() => run('docs/v1.mts', 'abcd', '--run'), /Choose one component/)
+})
 
 test('the pilot opens by issue or plan ID and uses the V1 package root', () => {
   const brief = run('docs/v1.mts', '9061')
@@ -40,6 +50,15 @@ test('the ticket specification keeps pauses and blockers separate across machine
   }
   const rules = JSON.parse(readFileSync(research + '/library/src/catalog.json')).authority
   assert.doesNotMatch(rules.find(entry => entry.key === 'ticket').rule, /one reason|single reason/i)
+})
+
+test('shuffling a saved plan cannot change any prerequisite path', async () => {
+  const { graph, planPaths } = await import('../' + plan + '/tools/graph.mts')
+  const reversed = graph.tickets.toReversed().map(t => ({...t, depends_on:t.depends_on.toReversed()}))
+  assert.deepEqual(planPaths(reversed, graph.capstone), planPaths(graph.tickets, graph.capstone))
+  const tie = [{id:'Z',depends_on:['B','A']}, {id:'B',depends_on:[]}, {id:'A',depends_on:[]}]
+  assert.deepEqual(planPaths(tie,'Z').get('Z'), ['A','Z'])
+  assert.throws(() => planPaths([{id:'Z',depends_on:['Z']}],'Z'), /cyclic/)
 })
 
 test('review titles and prerequisites lead to the current specification', () => {

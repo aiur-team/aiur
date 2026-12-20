@@ -33,7 +33,7 @@ const help = 'Engineering days for the same first use. Saved days compare the lo
 const bridges = rows.filter(r => r.removal)
 const index = [
   '# Implementation options for all 78 components', '',
-  '**All choices open for operator review.** Select a component to compare the direct implementation with a tool, library or platform behind the same Aiur package. [Review process](README.md#review-one-component)', '',
+  '**All choices open for operator review.** Start with the [proposed first use](../2026-12-15-aiur-v1-component-review/implementation/REVIEW.md). This table prices a specific reuse alternative behind each Aiur package. [Review process](README.md#review-one-component)', '',
   '**Bash scope** · ' + Object.entries(roles).map(([key,label]) =>
     label + ' ' + rows.filter(r => r.language.bash===key).length).join(' · '), '',
   '[Language review and measured limits](../2026-12-15-aiur-v1-component-review/studies/shell/selection.md) · The estimates compare the original tasks. A new command, changed host or expanded packaging needs its own assessment.', '',
@@ -59,7 +59,7 @@ for (const [i,r] of rows.entries()) {
     ...(language.test ? ['- **Shell check** · '+language.test] : []),
     '- **Direct · '+range(r.direct)+' days** · '+r.inHouse,
     '- **Reuse · '+range(r.reuse)+' days** · '+tools[0].name+' · '+tools[0].fit,
-    '- **Research recommendation** · '+route+' · '+r.prototype,
+    '- **Alternative under review** · '+route+' · '+r.prototype,
     '- **Factory** · '+ref(factory)+' · '+factory.lesson,
     '- **Candidate** · '+ref(tools[0])+' · '+tools[0].terms,
     ...tools.slice(1).map(t => '- **Also considered** · '+ref(t)+' · '+t.terms+' · '+t.fit),
@@ -94,6 +94,8 @@ for (const r of bridges) {
 }
 if (process.argv.includes('--test')) {
   const invalid: ((r:Option)=>void)[] = [
+    r=>{r.review.peer=r.id}, r=>{r.review.peer='BO-79'}, r=>{r.review.change=''},
+    r=>{r.review.shape='Expand' as Option['review']['shape']}, r=>{r.review.scenario='Run <script>'},
     r=>{r.id='BO-02'}, r=>{r.tools.splice(1)}, r=>{r.tools[0].url=r.tools[1].url},
     r=>{r.tools.at(-1)!.name=r.tools[0].name}, r=>{r.tools.at(-1)!.terms=''},
     r=>{r.factory.url='file:///tmp/invalid'}, r=>{r.direct=[2,1]}, r=>{r.reuse=[0,1]},

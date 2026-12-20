@@ -1,6 +1,6 @@
 # Implementation options for all 78 components
 
-**All choices open for operator review.** Select a component to compare the direct implementation with a tool, library or platform behind the same Aiur package. [Review process](README.md#review-one-component)
+**All choices open for operator review.** Start with the [proposed first use](../2026-12-15-aiur-v1-component-review/implementation/REVIEW.md). This table prices a specific reuse alternative behind each Aiur package. [Review process](README.md#review-one-component)
 
 **Bash scope** · Bash command 2 · Bash operation 10 · Existing Bash entry 1 · No Bash needed 65
 

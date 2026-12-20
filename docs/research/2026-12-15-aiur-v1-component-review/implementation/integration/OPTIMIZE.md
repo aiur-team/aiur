@@ -1,6 +1,6 @@
 # From Analytics to a decision about the factory
 
-**V1 research · 16 December 2026.** Monitor the factory as it runs. When the evidence supports one useful change, an agent opens a nonblocking Request for the user. A Command authorizes only the choice the user reviewed. The next checkpoint measures the outcome. These are proposed skills and acceptance cases. No monitoring job, trial or installation was started.
+**V1 research · updated 20 December 2026.** Monitor the factory as it runs. When the evidence supports one useful change, an agent opens a nonblocking Request for the user. A Command authorizes only the choice the user reviewed. The next checkpoint measures the outcome. These are proposed skills and acceptance cases. No monitoring job, trial or installation was started.
 
 [Five ticket checks](#ticket-checks) · [Merge queue study](QUEUE.md) · [Offline recount](#when-optimize-must-stay-quiet) · [Public walkthrough](https://github.com/aiur-team/aiur/blob/main/website/docs-app/v1/architecture.md#from-analytics-to-a-request)
 
@@ -34,7 +34,9 @@ A successful run can still hide a wrong turn, an unnecessary wrapper or repeated
 4. **Compare options.** [Optimize](../components/BO-62.md) is the proposal skill, currently named `/aiur-config optimize` in the V1 plan. Compare keeping the setup, the native path, and one candidate. For a setting, preview one bounded diff against the applied revision. For a missing capability, find the candidate through `/aiur` and use [the audit procedure](../../studies/skills.md#find-work-an-agent-can-skip) to return an evaluation plan with **no settings diff**. List support, permissions, installation and maintenance costs. Prefer an existing capability that already meets the goal. Abstain on weak, stale or confounded evidence.
 5. **Ask, then verify.** Only an agent with permission to open a [Request](../components/BO-15.md) may take the preview to the user. Anyone else stops at the preview. Use the same shared record after restart. A missing reply leaves the factory running as configured. The skill has no authority to install, edit settings, open tickets, dispatch work or answer its own question.
 
-The [route names](../../studies/skills.md#L23-L39) describe proposed skills. The checkpoint `/aiur-meta-improve` can also check an earlier trial with no new recommendation. Optimize can take a frozen report directly. They share evidence without requiring each other to be installed.
+The [original route names](../../studies/skills.md#L23-L39) are historical. BO-19 owns the read-only checkpoint. BO-62 can take a frozen report directly. They can share advice without requiring each other to be installed. No separate meta-improvement service is needed.
+
+**Experiment boundary.** An ordinary finding can remain nonblocking advice. Never start a study on that basis. The owner must separately approve the exact experiment and budget. The [A/B/C/D demo](../../benchmark/ABCD.md) has no automatic trigger. Its descriptive results cannot authorize a settings change.
 
 ## One short section per relevant skill
 

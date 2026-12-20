@@ -6,6 +6,10 @@
 
 ## Before writing code
 
+**One implementation per approved change.** Ordinary verification uses the caller's check and its failure case. A direct control can be an existing function or recorded example. Never commission another agent or start an experiment as part of that check.
+
+For “the A/B/C/D test” read the [deferred plan](../benchmark/ABCD.md). It needs a working feature, a specific owner request and separate owner approval of a single budgeted comparison. No automatic trial, milestone, extra gate or weekly obligation. This also applies to free trials and warm-ups.
+
 For changes to the factory, reuse the [aiur-improve](integration/OPTIMIZE.md#start-with-a-factory-request) decision from intake. [Worked decisions](integration/OPTIMIZE.md#start-with-a-factory-request) show when a guide is enough and which guarantees need code. Skip a repeat review on each ticket. When evidence changes, [replay the affected example](integration/learning/README.md#when-to-reopen-a-decision) and keep an opposite case that must still work.
 
 1. Name the one caller, input, expected result and failure case. Try the native command or an existing function in a clean workspace. Save that reproduction. For a new capability without a baseline, implement the simplest correct reference first.
