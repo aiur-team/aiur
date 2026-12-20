@@ -16,20 +16,20 @@ The comparison below concerns documented behavior. There are **no performance re
 
 The sample covers a local controller, a tracker-driven service and a persistent multi-agent workspace.
 
-| Project and public metadata | Stars | Forks | Last push UTC | Relevance |
+| Repository | Stars | Forks | Last push UTC | Relevance |
 | --- | ---: | ---: | --- | --- |
-| [Aiur](https://api.github.com/repos/aiur-team/aiur) | 5 | 3 | Dec 16 | Subject of the study |
-| [gstack](https://api.github.com/repos/garrytan/gstack) | 144,251 | 21,415 | Dec 16 | Local crew and skills |
-| [Symphony](https://api.github.com/repos/openai/symphony) | 28,477 | 2,922 | Sep 15 | Issue-driven service |
-| [Gas Town](https://api.github.com/repos/gastownhall/gastown) | 19,121 | 1,716 | Nov 14 | Role-based coordination |
-| [Gas City](https://api.github.com/repos/gastownhall/gascity) | 1,668 | 509 | Dec 16 | Architecture reference |
-| [Beads](https://api.github.com/repos/gastownhall/beads) | 29,671 | 2,002 | Dec 16 | Work state and claims |
-| [SuperPlane](https://api.github.com/repos/superplanehq/superplane) | 10,558 | 756 | Dec 15 | Verification loops |
-| [LoopForge](https://api.github.com/repos/Tencent/LoopForge) | 6,714 | 962 | Dec 16 | Scripted workflows |
-| [Paperclip](https://api.github.com/repos/paperclipai/paperclip) | 122,236 | 20,425 | Dec 16 | Organizational budgets |
-| [Orchestrator.inc](https://api.github.com/repos/OrchestratorInc/agent-orchestrator) | 15,892 | 2,165 | Dec 16 | Local worktrees and review feedback |
+| [Aiur](https://github.com/aiur-team/aiur) | 5 | 3 | Dec 16 | Subject of the study |
+| [gstack](https://github.com/garrytan/gstack) | 144,251 | 21,415 | Dec 16 | Local crew and skills |
+| [Symphony](https://github.com/openai/symphony) | 28,477 | 2,922 | Sep 15 | Issue-driven service |
+| [Gas Town](https://github.com/gastownhall/gastown) | 19,121 | 1,716 | Nov 14 | Role-based coordination |
+| [Gas City](https://github.com/gastownhall/gascity) | 1,668 | 509 | Dec 16 | Architecture reference |
+| [Beads](https://github.com/gastownhall/beads) | 29,671 | 2,002 | Dec 16 | Work state and claims |
+| [SuperPlane](https://github.com/superplanehq/superplane) | 10,558 | 756 | Dec 15 | Verification loops |
+| [LoopForge](https://github.com/Tencent/LoopForge) | 6,714 | 962 | Dec 16 | Scripted workflows |
+| [Paperclip](https://github.com/paperclipai/paperclip) | 122,236 | 20,425 | Dec 16 | Organizational budgets |
+| [Orchestrator.inc](https://github.com/OrchestratorInc/agent-orchestrator) | 15,892 | 2,165 | Dec 16 | Local worktrees and review feedback |
 
-The GitHub REST snapshot was taken around 05:28 UTC on 16 December 2026. Every record had `archived=false`. To refresh, record `full_name`, `stargazers_count`, `forks_count`, `archived` and `pushed_at` from each endpoint with a UTC collection time. These links return live counts. Last push can be on any branch.
+The GitHub REST snapshot was taken around 05:28 UTC on 16 December 2026. Every record had `archived=false`. To refresh, record `full_name`, `stargazers_count`, `forks_count`, `archived` and `pushed_at` from the GitHub REST operation `GET /repos/{owner}/{repo}` with a UTC collection time. Project links open the repository. The table preserves the original snapshot. Last push can be on any branch.
 
 Each of the three external entrants had over 19,000 stars and 1,700 forks. Their distinct operating models make them useful comparisons. Repository attention tells us little about active installations, use of a particular subcommand, speed or quality. Paperclip alone shows why a popularity ranking would yield a different sample.
 
