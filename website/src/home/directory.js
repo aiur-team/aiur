@@ -80,8 +80,9 @@ export function directory({data,esc,menu,glyph}){
   opened=c;
   const play=navigation.begin(step);
   const pool=select(id,!!dot);
-  // Resolving a cross-category link may rebuild the pool and its return targets.
-  if(fromLink||step)opener=results.querySelector(`[data-entry="${id}"]`)||$('#mapLegend [aria-pressed=true]');
+  // Following a relationship keeps the original opener unless filtering rebuilt it.
+  const keepOpener=replace&&fromLink&&opener?.isConnected;
+  if((fromLink||step)&&!keepOpener)opener=results.querySelector(`[data-entry="${id}"]`)||$('#mapLegend [aria-pressed=true]');
   navigation.select(c,pool);
   panel.dataset.family=c.category;
   panel.dataset.band=c.level-1;
