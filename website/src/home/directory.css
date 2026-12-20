@@ -87,7 +87,7 @@
 .moreEdges{font-size:.88rem}
 .moreEdges summary{cursor:pointer}
 .moreEdges[open] summary{margin-bottom:10px}
-.edgeList a{min-height:32px;padding:4px 8px;border-radius:8px;background:var(--rule);overflow-wrap:anywhere}
+.edgeList a{min-height:32px;padding:4px 8px;border-radius:8px;background:color-mix(in srgb,var(--family) 12%,transparent);overflow-wrap:anywhere}
 .edgeList a:hover{box-shadow:inset 0 0 0 1px var(--family);color:var(--family)}
 .noEdges{font-size:.88rem}
 .unitDocs{justify-self:end;align-self:end;min-height:36px;color:var(--blue);font-size:.92rem;font-weight:580}

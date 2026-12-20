@@ -1,39 +1,49 @@
 .runDiagram{
- display:grid;align-items:center;grid-template-columns:max-content 1fr max-content 1.3fr max-content;
- max-width:32rem;width:100%;justify-self:center;gap:0 7px;padding:14px 4px;
- font:550 clamp(.82rem,1.85cqi,.95rem)/1.3 var(--font);color:var(--light)
+ display:grid;align-items:center;justify-items:center;max-width:29rem;width:100%;justify-self:center;
+ grid-template-columns:minmax(50px,.8fr) minmax(20px,.5fr) 110px minmax(30px,.75fr) minmax(102px,1.15fr);
+ grid-template-rows:auto 64px auto;
+ font:550 clamp(.82rem,1.84cqi,.94rem)/1.3 var(--font);color:var(--light);
+ padding-block:16px 4px;
 }
 .runDiagram svg{color:var(--family);flex:none}
-.runInput,.runRoom,.runRoom>div:first-child{display:grid;place-items:center;gap:6px}
-.runRoom{
- border-radius:17px;background:var(--pane-tint);padding:15px 12px 10px;
- border:1px solid color-mix(in srgb,var(--family) 28%,transparent);gap:12px;aspect-ratio:1
+.runRoom,.runCaller{background:var(--pane-tint);border:1px solid color-mix(in srgb,var(--family) 30%,transparent)}
+.runCaller,.runRoom>div,.runResults li,.runEvents{display:flex;align-items:center;gap:6px;white-space:nowrap}
+.runCaller{grid-area:1/3;border-radius:20px;padding:7px 13px;width:max-content}
+.runEvents{grid-area:2/3;justify-self:start;margin-left:calc(50% + 10px);font-size:.91em}
+.runInput,.runRoom{display:grid;justify-items:center;gap:6px}
+.runInput{grid-area:3/1}
+.runRoom{grid-area:3/3;width:100%;border-radius:16px;padding:12px 6px;color:var(--ink);font-weight:650}
+.runRoom>div{color:var(--family);font-size:.9em;gap:5px;font-weight:550;margin-top:4px}
+.runResults{grid-area:3/5;justify-self:start;display:grid;grid-template-rows:repeat(3,1fr);margin:0;padding:0;list-style:none}
+.runResults li{font-size:.93em;min-height:3.2em}
+.runWire{width:calc(100% - 14px);height:100%;position:relative;color:var(--family)}
+.runWire.task{grid-area:3/2}
+.runWire.finish{grid-area:3/4}
+.runWire.up{grid-area:2/3;height:calc(100% - 12px);width:14px}
+.runWire svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.runWire path{fill:none;stroke:currentColor;stroke-opacity:.48;stroke-width:1.4;vector-effect:non-scaling-stroke}
+.runWire .tip{
+ width:6px;height:6px;border:solid currentColor;border-width:1.5px 1.5px 0 0;
+ position:absolute;top:50%;right:0;transform:translateY(-50%) rotate(45deg)
 }
-.runRoom>div:last-child,.runResults li{display:flex;align-items:center;gap:8px}
-.runRoom>div:last-child{gap:5px;color:var(--family);font-size:.88em}
-.runResults{margin:0;padding:0;list-style:none;display:grid;grid-template-rows:repeat(3,1fr)}
-.runResults li{min-height:3.1em}
-.runDiagram>svg{width:100%;height:100%;min-width:0;overflow:visible}
-.runDiagram path[pathLength]{
- fill:none;stroke:currentColor;stroke-opacity:.38;stroke-width:1.4;vector-effect:non-scaling-stroke
-}
-.runDiagram .flow{display:none}
+.finish .tip:first-of-type{top:calc(100% / 6)}
+.finish .tip:last-of-type{top:calc(500% / 6)}
+.up .tip{top:0;left:50%;transform:translateX(-50%) rotate(-45deg)}
+.runWire .flow{display:none}
 @media(prefers-reduced-motion:no-preference){
- body:not(.quiet) .runDiagram .flow{
+ .runWire .flow{
   display:block;stroke-opacity:1;stroke-width:2.5;stroke-linecap:round;
-  stroke-dasharray:8 112;stroke-dashoffset:10;animation:runPulse 3.8s linear infinite
+  stroke-dasharray:10 112;animation:runPulse 4s linear infinite backwards
  }
- body:not(.quiet) .runDiagram>svg:last-of-type .flow{animation-delay:1.45s}
+ .runWire.up .flow{animation-delay:1s}
+ .runWire.finish .flow{animation-delay:2.05s}
 }
-@keyframes runPulse{0%{stroke-dashoffset:10}40%,100%{stroke-dashoffset:-110}}
-@container(max-width:350px){
- .runDiagram{font-size:.77rem;column-gap:4px;padding:7px 0}
- .runRoom{padding:11px 6px 8px;gap:9px;border-radius:13px}
- .runRoom>div:last-child svg{display:none}
+@keyframes runPulse{0%{stroke-dashoffset:12}30%,100%{stroke-dashoffset:-108}}
+@container(max-width:380px){
+ .runDiagram{font-size:.79rem;padding-block:6px;grid-template-columns:minmax(46px,.85fr) minmax(16px,.5fr) 88px minmax(25px,.8fr) minmax(86px,1.12fr)}
+ .runWire:not(.up){width:calc(100% - 9px)}
  .runResults li{gap:4px}
- .runResults svg{width:17px}
-}
-@container(max-width:295px){
- .runResults li{max-width:74px}
- .runDiagram{column-gap:3px}
+ .runResults li svg{width:15px}
+ .runRoom>div{gap:3px}
+ .runRoom>div svg{width:13px}
 }

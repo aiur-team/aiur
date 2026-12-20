@@ -1,7 +1,8 @@
 <script setup lang="ts">
+import { withBase } from 'vitepress'
 import { data } from './runner-details.data'
 
-const { cli, symbol, issue } = data
+const { cli, symbol, issue, rolePreview } = data
 </script>
 
 <template>
@@ -12,7 +13,16 @@ const { cli, symbol, issue } = data
       <dt><a :href="'https://github.com/aiur-team/aiur/issues/' + issue">Node example</a></dt>
       <dd><code>{{ symbol }}</code></dd>
       <dd>Recover a simulated run by key from a second process.</dd>
+      <dt>Role preview</dt>
+      <dd><code>{{ rolePreview }}</code></dd>
+      <dd>Check the tools and instructions a role needs before launch. This grants no access. The plan assigns no standalone export.</dd>
     </dl>
+    <p>Reconnect with the same run ID to read missed events. Cancel asks the provider to stop the worker.
+      The runner checks that it stopped. The output points to the work, the summary explains it and the exit
+      status records how the process ended.</p>
+    <p>Agent Runner never edits a ticket. For coordinated work,
+      <a :href="withBase('/components/group-tickets')">Ticket Handling</a> decides the next action.
+      A run can exit successfully while the ticket stays open for review.</p>
 </template>
 
 <style scoped>

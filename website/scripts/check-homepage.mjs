@@ -152,12 +152,14 @@ function proposedAccess(ticket) {
       dashboard: 'Dashboard', client: 'SDK', http: 'HTTP', mcp: 'MCP', tui: 'Terminal'
     })) if (bindings[key]) names.add(name)
   }
+  // Agent Runner checks a role during session setup. Its proposed preview
+  // has no assigned standalone export. Describe that distinction in the guide.
+  const library = rows.filter(r => r.kind === 'export' && r.capability !== 'agent-roles').map(r => r.entry)
+  if (library.length) names.add('Library')
   for (const { capability, kind } of rows) {
-    if (kind === 'export') names.add('Library')
     if (kind === 'skill') names.add('Skill')
     for (const name of channels[capability] ?? []) names.add(name)
   }
-  const library = rows.filter(row => row.kind === 'export').map(row => row.entry)
   return { interfaces: [...names], cli, ...(library.length ? { library } : {}) }
 }
 
@@ -172,6 +174,7 @@ for (const component of data.components) {
   const verification = plans.get(component.id)
   const skill = leafNames.get(ticket.id) ?? ticket.skill
   if (process.argv.includes('--write')) {
+    if (!fields.library) delete component.library
     Object.assign(component, fields, { icon: ticket.icon, spec, verification })
     if (ticket.title !== fields.name) {
       component.also = [...new Set([...component.also, ticket.title])]
@@ -211,7 +214,7 @@ for (const component of data.components) {
   glyph(component.icon)
   const [summary, ...steps] = examples[component.id]
   assert(summary)
-  assert.equal(steps.length, component.id === 'group-runner' ? 6 : 3, component.id + ' illustration')
+  assert.equal(steps.length, component.id === 'group-runner' ? 8 : 3, component.id + ' illustration')
   for (const [name,label] of steps) {
     glyph(name)
     assert(label)

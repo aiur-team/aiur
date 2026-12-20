@@ -69,9 +69,10 @@ export const examples = {
     ['user-group','Two workers'], ['lock-closed','Claim ticket 42'], ['play-circle','One starts']
   ],
   'group-runner': [
-    'Run another agent and save its answer and exit status.',
+    'Delegate a task and reconnect to the same run.',
     ['chat-bubble-bottom-center-text','Prompt'], ['agent','Agent'], ['folder-open','Workspace'],
-    ['signal-pulse','Events'], ['document-text','Final answer'], ['clipboard-document-check','Exit record']
+    ['window','Your app'], ['signal-pulse','Progress'],
+    ['archive-box','Output'], ['document-text','Summary'], ['clipboard-document-list','Exit status']
   ],
   'agent-sandbox': [
     'Limit what a worker can access and consume.',

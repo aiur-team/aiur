@@ -1,9 +1,9 @@
 [
   {
     "id": "BO-01",
-    "value": "Recover a worker’s answer after a disconnect without paying for a second attempt.",
-    "detail": "Ask another model to reproduce a failing test in a clean checkout. If the caller disconnects, it can use the same attempt key to read the missing events and saved answer. A successful exit still leaves delivery unverified if the worker never produced the promised file.",
-    "why": "A model can choose the prompt and role. Code must bind them to one session and recover the same attempt on every reconnect, even when the caller forgets what happened.",
+    "value": "Pick up the same run after a disconnect without paying for a second attempt.",
+    "detail": "Ask Codex to reproduce a failing test and save a report. Close the client, then reconnect from another session. You can see which test ran and how the process ended. Check the report itself before accepting the work.",
+    "why": "The caller chooses a role and limits. For example, a reviewer may only read files and has ten minutes to finish. Before starting, the runner checks that the session received its instructions and can enforce those limits. Reconnecting preserves the original deadline.",
     "dashboard": "No dedicated screen. A run view can show the attempt, last event and process exit separately from verification of the result.",
     "data": "The runner records the attempt key, session acknowledgments, event position, exit and output reference. Other components own work claims, spending limits and delivery checks.",
     "metric": "Count distinct attempt IDs per request. Reading the same attempt after reconnect adds zero.",
