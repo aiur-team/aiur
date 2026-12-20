@@ -35,7 +35,7 @@ Use [Shared Chat](/components/group-chat) to reach an existing agent. [Khala](/v
 
 ## Interfaces
 
-Choose the smallest interface the selected component offers.
+Explore the [factory stack](https://aiur.team/#stack) to see which components can work together. Select Agent Runner to trace a CLI run through model selection, the workspace and progress reporting. Each example shows one possible setup.
 
 | I need to… | Use |
 | --- | --- |

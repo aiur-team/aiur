@@ -1,6 +1,6 @@
 # Aiur homepage
 
-Aiur stands for **AI Unit Runtime**. The [homepage](index.html) at `/` shows one factory scene, a directory of 78 proposed V1 components and a prompt to copy into an agent. [Docs](docs-app/) explain each proposal. Current installation instructions and supported skills stay in [Quick start](https://aiur.team/docs/guide/quick-start) and [Skills](https://aiur.team/docs/skills). The prompt names the public site. [The agent guide](public/llms.txt) explains how to assess an existing workflow.
+Aiur stands for **AI Unit Runtime**. The [homepage](index.html) at `/` shows one factory scene, a directory of 78 proposed V1 components, a stack diagram and a prompt to copy into an agent. [Docs](docs-app/) explain each proposal. Current installation instructions and supported skills stay in [Quick start](https://aiur.team/docs/guide/quick-start) and [Skills](https://aiur.team/docs/skills). The prompt names the public site. [The agent guide](public/llms.txt) explains how to assess an existing workflow.
 
 ## First screen
 
@@ -26,7 +26,7 @@ Aiur stands for **AI Unit Runtime**. The [homepage](index.html) at `/` shows one
 - The [icon strip](src/home/component-strip.js) sits above the open card. It shares the exact result order, including category boundaries. In Integrate, MCP Builder precedes Artifact Bridge. Arrow keys, Home, End, taps and the pager select the same cards. Keep one keyboard stop on the strip and restore the active result on close.
 - Follow a dependency as one slide. The strip uses 400 ms to move both the highlight and the scroll position, including long jumps. Swiping takes over immediately. On Back, apply the former filters before locating the return target. Respect reduced motion.
 - For a long relationship preview, scroll inside the table by wheel, swipe or the arrow at its edge. On touch, tap the pinned icon again to inspect its relationships. At the end, the arrow returns to the top.
-- Close with the card’s X or Escape to return to the same filters and icons. Focus returns to the control that opened the card. Clicking the blank center of the map or outside the directory also dismisses the selection. Changing a filter brings back matching results. Animate opening and closing smoothly and respect reduced motion. Keep [background icons](src/home/backdrop.js) softly blurred behind the [glass card](src/home/families.css).
+- Close with the card’s X or Escape to return to the same filters and icons. Focus returns to the control that opened the card. Clicking the blank center of the map or outside the directory dismisses the selection. Exploring the stack leaves the card in place. Changing a filter brings back matching results. Animate opening and closing smoothly and respect reduced motion. Keep [background icons](src/home/backdrop.js) softly blurred behind the [glass card](src/home/families.css).
 - Lead with one sentence that names the main actions and result. Use the same reviewed V1 summary and three **Features** in the card and guide. Label every card as a proposal. Explain handoffs, permissions and caller responsibilities in the guide.
 - Show proposed Skill, CLI and Library entry points as separate labels above the commands or exported function names. Under Interfaces, pills identify other ways to reach the component, such as Dashboard or Embed. Omit absent fields.
 - The Model Registry card brings model and account choice, token priority and Smart allocation together. Group the optional Claude Code login skills under `/aiur-login`. Link `/artifact-bridge` and `/artifact-sync` to Artifact Bridge. Starting a chat needs neither transfer skill.
@@ -41,9 +41,19 @@ Aiur stands for **AI Unit Runtime**. The [homepage](index.html) at `/` shows one
 | `/#component/request` or `/#component/group-commands` | Request article |
 | `/#component/group-providers`, `/#component/login-profiles` or `/#component/model-registry` | Model Registry article |
 | `/?try=group-workflow#example` | Workflow Engine article |
+| `/#stack` | Factory stack overview |
 | `/#factory-tour` or `/#lifecycle` | Top of the factory |
 | `/#workflows` or `/#parallel-work` | [Workflow guide](docs-app/v1/verification.md) or its section on converging work |
 | `/#compare` | [Documented factory comparison](docs-app/v1/benchmark.md#compare-documented-behavior) |
+
+## Factory stack
+
+[The stack](src/home/factory-stack.js) shows where components participate in work. Interfaces span the top. Read from Understand to Ship across the center, or downward on a phone. Coordination and shared services support several steps. A project can use one step alone.
+
+- Hover or focus to trace one [example](src/home/stack-map.js). Select to keep it highlighted and open its guide. Select again, press Escape or use **Clear connection** to release it.
+- Use Tab to move between groups. Arrow keys, Home and End move within one group. **All 78** includes every component once. Switching back to **Overview** clears a selection that is no longer visible.
+- The colors come from the directory. The lines show collaboration in one possible workflow. The circle is the place to check build prerequisites.
+- When adding a component, choose one primary role and list its example partners. [The checker](scripts/check-stack.mjs) verifies completeness and requires a visible partner for every preview in the overview.
 
 ## Update the sources
 
@@ -60,7 +70,7 @@ Follow [the website checks](DOCUMENTATION.md#check-a-change) and build both the 
 ```sh
 node scripts/check-homepage.mjs
 node scripts/check-factory.mjs
-npx playwright test --project=brand tests/homepage.spec.ts tests/catalog-card.spec.ts tests/catalog-selection.spec.ts tests/factory-motion.spec.ts tests/ticket-follow.spec.ts tests/ticket-products.spec.ts
+npx playwright test --project=brand tests/homepage.spec.ts tests/catalog-card.spec.ts tests/catalog-selection.spec.ts tests/atlas.spec.ts tests/catalog-strip.spec.ts tests/factory-stack.spec.ts tests/factory-motion.spec.ts tests/ticket-follow.spec.ts tests/ticket-products.spec.ts
 ```
 
 Check the complete circle at desktop widths, category changes on both desktop and phone, keyboard focus after closing the article, Back, light and dark themes, and reduced motion. The browser tests load the gateway preview from local files. Only the SVG needs a public URL.

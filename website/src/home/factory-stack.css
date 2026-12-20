@@ -1,0 +1,111 @@
+/* A shared band spans the work it supports. Only one example lights up at a time. */
+#stack{padding-block:clamp(32px,4.4vw,64px);background:var(--bg)}
+.stackWrap{width:min(1240px,92%);container-type:inline-size}
+.stackHead,.stackReadout,#stackActions,.stackMode,.stackDocs{display:flex;align-items:center}
+.stackHead,.stackReadout{justify-content:space-between;gap:14px}
+.stackHead h2{font-size:clamp(1.6rem,3vw,2.25rem);letter-spacing:-.018em}
+.stackMode{background:var(--paper);border:1px solid var(--line);padding:3px;border-radius:999px}
+.stackMode button{white-space:nowrap;font-weight:570;font-size:.87rem;min-height:34px;padding:0 14px;border-radius:999px;color:var(--muted)}
+.stackMode [aria-pressed=true]{color:var(--blue);background:color-mix(in srgb,var(--blue) 16%,var(--paper))}
+.stackReadout{position:sticky;top:var(--mast);z-index:1;background:var(--bg);min-height:4.8rem;margin-bottom:4px;color:var(--muted);font-size:.96rem;line-height:1.4}
+.stackReadout:has(#stackActions:not([hidden])){box-shadow:0 1px var(--line)}
+#stackExample{text-wrap:pretty}
+#stackExample strong{color:var(--family);margin-right:8px;font-weight:650}
+#stackActions{gap:12px;flex:none}
+.stackDocs{gap:7px;color:var(--blue);min-height:44px;font-size:.92rem;font-weight:600}
+.stackDocs svg{width:17px}
+.stackDocs:hover{text-decoration:underline}
+#stackMap{
+ --track:clamp(16px,2.1cqi,31px);--gap:clamp(9px,1cqi,14px);
+ --surface:color-mix(in srgb,var(--band) 74%,var(--bg));
+ --wire:color-mix(in srgb,var(--muted) 33%,var(--bg));
+}
+#stackMap h3{font-size:.95rem;font-weight:630;letter-spacing:-.01em;color:var(--light);line-height:1.25}
+.stackBand,.stackLane{
+ min-width:0;border:1px solid var(--line);border-radius:16px;background:var(--surface);
+ padding:var(--gap);transition:border-color .2s
+}
+.stackBand{display:grid;grid-template-columns:minmax(100px,12%) minmax(0,1fr);align-items:center}
+.stackBand h3{padding-inline:6px 14px}
+.stackRail:last-of-type{height:14px}
+.stackItems{display:grid;gap:5px}
+.stackBand .stackItems{grid-template-columns:repeat(6,minmax(0,1fr));align-items:stretch}
+.stackWork{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:var(--track)}
+.stackLane{position:relative;padding-top:calc(var(--gap) + 5px)}
+.stackLane h3{margin:0 6px var(--gap);padding:0 0 11px;border-bottom:1px solid var(--line)}
+.stackLane+.stackLane::before,.stackLane+.stackLane::after{
+ content:"";position:absolute;top:50%;color:var(--wire);pointer-events:none
+}
+.stackLane+.stackLane::before{right:100%;width:var(--track);border-top:1px solid}
+.stackLane+.stackLane::after{
+ width:6px;height:6px;right:calc(100% + var(--track)/2 - 1px);
+ border-right:1.5px solid;border-top:1.5px solid;transform:translateY(-42%) rotate(45deg);color:var(--muted)
+}
+.stackRail{overflow:visible;width:100%;height:26px;fill:none;stroke:var(--wire)}
+.stackRail path{vector-effect:non-scaling-stroke}
+.stackRail .lit{stroke:var(--family);stroke-width:1.5}
+#stackMap button{
+ display:flex;align-items:center;text-align:left;gap:8px;min-width:0;min-height:42px;
+ border-radius:9px;padding:6px 8px;color:var(--light);font-weight:525;font-size:.86rem;line-height:1.25;
+ text-wrap:balance;overflow-wrap:anywhere;scroll-margin-top:10rem;
+}
+#stackMap button svg{color:var(--family);stroke-width:1.75}
+#stackMap.tracing button:not(.source,.peer){color:var(--muted)}
+#stackMap.tracing button:not(.source,.peer) svg{color:color-mix(in srgb,var(--family) 60%,var(--muted))}
+#stackMap button:is(.peer,.source){
+ background:color-mix(in srgb,var(--family) 10%,var(--surface));
+ box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--family) 36%,transparent)
+}
+#stackMap button.source{
+ color:var(--ink);box-shadow:inset 0 0 0 1.5px var(--family);
+ background:color-mix(in srgb,var(--family) 21%,var(--surface))
+}
+#stackMap [role=toolbar]:has(.source,.peer:not([hidden])){border-color:color-mix(in srgb,var(--blue) 40%,var(--line))}
+@media(prefers-reduced-motion:no-preference){
+ .stackRail path.lit:not([d=""]){animation:traceRail .42s ease-out}
+ @keyframes traceRail{from{stroke-dasharray:0 1}to{stroke-dasharray:1 0}}
+}
+@media(forced-colors:active){
+ #stackMap .peer{outline:1px dotted LinkText}
+ #stackMap .source,.stackMode [aria-pressed=true]{outline:2px solid Highlight}
+}
+@container(max-width:1060px){
+ .stackBand .stackItems{grid-template-columns:repeat(3,minmax(0,1fr))}
+ .stackBand{grid-template-columns:minmax(115px,15%) minmax(0,1fr)}
+ #stackMap button{font-size:.82rem;gap:6px;padding-inline:5px}
+ .stackLane{padding-inline:6px}
+}
+@container(max-width:765px){
+ .stackReadout{min-height:5.5rem;font-size:.9rem}
+ .stackWork{grid-template-columns:minmax(0,1fr);gap:10px}
+ .stackBand,.stackLane{display:block;padding:10px}
+ #stackMap h3{padding:0;margin:2px 5px 7px;border:none;font-size:.89rem}
+ .stackLane .stackItems{grid-template-columns:repeat(3,minmax(0,1fr))}
+ #stackMap button{min-height:44px;padding-inline:6px;scroll-margin-top:8rem}
+ .stackLane+.stackLane::before{left:50%;top:-11px;width:0;height:10px;border-left:1px solid}
+ .stackLane+.stackLane::after{left:50%;top:-7px;width:5px;height:5px;transform:translate(-45%,-50%) rotate(135deg)}
+ .stackRail{width:1px;height:18px;background:var(--wire);margin-inline:auto;overflow:hidden}
+ .stackRail path{display:none}
+ .stackRail:has(.lit:not([d=""])){background:var(--family)}
+}
+@container(max-width:540px){
+ .stackHead h2{font-size:clamp(1.16rem,5.4cqi,1.5rem)}
+ .stackMode button{font-size:.8rem;padding:0 9px}
+ .stackReadout{font-size:.85rem;min-height:6rem;line-height:1.37}
+ #stackActions{flex-direction:column-reverse;gap:0}
+ .stackDocs{font-size:.8rem}
+ .stackDocs svg{display:none}
+ .stackBand,.stackLane{padding:7px}
+ .stackItems{gap:4px}
+ #stackMap button{flex-direction:column;justify-content:center;text-align:center;gap:5px;font-size:.79rem;min-height:68px;padding:6px 2px;scroll-margin-top:9rem}
+ .stackRail:last-of-type{height:10px}
+}
+@container(max-width:355px){
+ .stackHead{flex-wrap:wrap;gap:8px}
+ .stackReadout{min-height:6.5rem;gap:4px}
+ #stackMap button{font-size:.75rem}
+}
+@container(max-width:316px){
+ .expanded .stackBand .stackItems{grid-template-columns:repeat(2,minmax(0,1fr))}
+ #stackMap.expanded .stackBand button{font-size:.8rem}
+}

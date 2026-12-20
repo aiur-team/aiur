@@ -329,6 +329,8 @@ test('docs, factory and theme remain available if the preview directory fails', 
   await page.route('**/directory.json', route => route.fulfill({ status: 503, body: 'Unavailable' }))
   await page.goto('/')
   await expect(page.locator('#directoryStatus')).toContainText('unavailable')
+  await expect(page.locator('#stack')).toBeHidden()
+  await expect(page.locator('#nav a[href="#stack"]')).toBeHidden()
   await expect(page.locator('#nav a[href="/docs/"]')).toBeVisible()
   await expect(page.locator('#directoryBody')).toBeHidden()
   await expect(page.locator('#copyPrompt')).toBeHidden()

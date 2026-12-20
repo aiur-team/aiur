@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
+import { checkStack } from './check-stack.mjs'
 import { readAccountWorkflow } from './additions.mjs'
 import { readGuides } from '../../docs/research/2026-12-15-aiur-v1-component-review/implementation/tools/guide.mjs'
 import { glyph } from '../src/home/glyphs.js'
@@ -251,6 +252,8 @@ for (const component of data.components) {
   assert.doesNotMatch(JSON.stringify(component), /\b(?:V1-\d+-[A-Z]|BO-\d+)\b|#9\d{3}\b|\/issues\/\d+/)
   assert(tryPrompt(component).includes(component.name), component.name)
 }
+
+checkStack(ids)
 
 // The map draws a line for each build prerequisite that crosses two components.
 const planned = {}

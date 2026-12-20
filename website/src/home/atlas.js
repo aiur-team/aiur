@@ -186,7 +186,7 @@ export function atlas({data,glyph,esc,open,clear,edges}){
   for(const move of stage.getAnimations())move.addEventListener('finish',position,{once:true});
  };
  document.addEventListener('click',e=>{
-  if(pinned&&e.target instanceof Element&&!e.target.closest('#mapStage,#cardDeck,#results,#mapLegend,.levelPicker'))clear();
+  if(pinned&&e.target instanceof Element&&!e.target.closest('#mapStage,#cardDeck,#results,#mapLegend,.levelPicker,#stack'))clear();
  });
  svg.addEventListener('focusin',e=>{const node=e.target.closest('.mapNode');if(node?.matches(':focus-visible'))show(node.dataset.id)});
  svg.addEventListener('focusout',e=>{if(!e.relatedTarget?.closest('.mapTipFrame'))show(null)});

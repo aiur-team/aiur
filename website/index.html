@@ -22,6 +22,7 @@
 <link rel="stylesheet" href="/src/home/small.css">
 <link rel="stylesheet" href="/src/home/directory.css">
 <link rel="stylesheet" href="/src/home/atlas.css">
+<link rel="stylesheet" href="/src/home/factory-stack.css">
 <link rel="stylesheet" href="/src/home/yard.css">
 <link rel="stylesheet" href="/src/home/follow.css">
 </head>
@@ -32,7 +33,7 @@
  <div class="branding"><a class="brand" href="#top" aria-label="Aiur home"><img width="42" height="37" src="/aiur-style/assets/aiur-logo.png" alt="">Aiur</a>
  <span class="preview">V1 preview</span></div>
  <nav id="nav" aria-label="On this page">
-  <a href="#components">Components</a><a href="#discover">Ask your agent</a><a href="/docs/">Docs</a>
+  <a href="#components">Components</a><a href="#stack" hidden>Stack</a><a href="#discover">Ask your agent</a><a href="/docs/">Docs</a>
  </nav>
  <div class="controls">
  <a class="square" aria-label="GitHub repository" href="https://github.com/aiur-team/aiur" data-glyph="github-mark"></a>
@@ -126,6 +127,25 @@
     </div>
    </div>
   </div>
+  </div>
+ </section>
+ <section id="stack" aria-labelledby="stackTitle" hidden>
+  <div class="wrap stackWrap">
+   <div class="stackHead">
+    <h2 id="stackTitle">Factory stack</h2>
+    <div class="stackMode" role="group" aria-label="Stack detail">
+     <button type="button" aria-controls="stackMap" aria-pressed="true" data-density="overview">Overview</button>
+     <button type="button" aria-controls="stackMap" aria-pressed="false" data-density="all"></button>
+    </div>
+   </div>
+   <div class="stackReadout">
+    <div role="status" aria-atomic="true" id="stackExample"></div>
+    <div id="stackActions" hidden>
+     <a class="stackDocs"><span data-glyph="document-text"></span>Read more</a>
+     <button type="button" class="square" data-glyph="x-mark" aria-label="Clear connection"></button>
+    </div>
+   </div>
+   <div id="stackMap" role="group" aria-label="V1 interfaces, work and shared services"></div>
   </div>
  </section>
  <section id="discover" aria-labelledby="discoverTitle">
