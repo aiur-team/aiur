@@ -5,6 +5,7 @@ section.hero{background:radial-gradient(ellipse 50% 80% at 69% 50%,#256bb122,tra
 .hero #pitch{font-size:clamp(2.1rem,min(4.15vw,6.1svh),4rem);line-height:1.05;letter-spacing:-.028em}
 .hero #pitch span{display:block}
 .yardTitle p{max-width:31ch;margin-top:12px;color:var(--light);font-size:clamp(1rem,1.36vw,1.3rem);line-height:1.36;text-wrap:balance}
+.yardTitle strong{color:var(--blue);font-weight:750;white-space:nowrap}
 .yardStage{grid-area:1/2/5/3;isolation:isolate;min-width:0}
 .yardStage #factory{width:100%;height:var(--yard-height)}
 @media(min-width:801px) and (max-height:780px){:root{--mast:67px}}

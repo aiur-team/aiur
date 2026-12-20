@@ -24,9 +24,13 @@
 .mapArc{fill:none;stroke:var(--family);stroke-width:5;stroke-linecap:round}
 .mapLabel{fill:var(--family);font:600 24px var(--font);text-anchor:middle;letter-spacing:.02em}
 .mapScale{position:absolute;inset:0;pointer-events:none;text-align:center;container-type:inline-size}
-.mapScale span,.mapScale button{position:absolute;left:50%;translate:-50% -50%;white-space:nowrap}
-.mapScale span{top:3%;color:var(--muted);font:600 clamp(.65rem,2.6cqi,.84rem) var(--font)}
+.mapScale span,.mapScale button{position:absolute;left:52%;translate:-50% -50%;white-space:nowrap}
+.mapScale span{left:41.5%;top:18%;writing-mode:vertical-rl;rotate:180deg;background:var(--band);padding:1.1cqi .35cqi;color:var(--muted);font:600 clamp(.625rem,2.45cqi,.82rem)/1.1 var(--font);letter-spacing:.04em}
 .mapScale button{pointer-events:auto;color:var(--tone);font:600 clamp(.64rem,2.55cqi,.86rem) var(--font);background:var(--band);padding:0 1.3cqi;border-radius:6px;height:4.5cqi;line-height:1}
+@container(max-width:390px){
+ .mapScale span{left:39.5%;font-size:10px;letter-spacing:.02em}
+ .mapScale button{left:52.5%;padding-inline:.8cqi}
+}
 .mapScale button:is(:hover,[aria-pressed=true]){text-decoration:underline;text-underline-offset:3px}
 .mapScale button[aria-pressed=true]{color:var(--band);background:var(--tone)}
 .mapNode{cursor:pointer;outline:0;transition:opacity .25s}

@@ -1,6 +1,6 @@
 import gateway from '../../public/images/gateway.svg?raw';
 import {animateModels} from './app-art.js';
-import {armPose,at,chamber,distance,diverters,ease,job,loop,offset,order,orders,period,projection,rail,routes,scaleOf,slatPitch,stations,switchState,wrap} from './yard-motion.js';
+import {armPose,at,chamber,distance,diverters,ease,freightLayer,job,loop,offset,order,orders,period,projection,rail,routes,scaleOf,slatPitch,stations,switchState,wrap} from './yard-motion.js';
 import {trackEdge,center} from './railway.js';
 import {inputs} from './projects.js';
 import {craneArt,floorArt,plant,productArt,trainArt,yardDefs} from './yard-art.js';
@@ -59,7 +59,7 @@ function buildPiece(el,freight){
   }
   // The pallet passes under the roof only while crossing a machine.
   // Keep its shadow on the ground and the claws above it at every depth.
-  const layer=cur.inside?el:freight;
+  const layer=cur.inside?el:freight[freightLayer(y)];
   if(load.parentNode!==layer)layer.append(load);
   shift(load,...at(x,y,z));shift(shadow,...at(x,y,-4));
  };
@@ -100,11 +100,12 @@ export function makeScene(host){
   <g clip-path="url(#yardBounds)">${floorArt()}
   ${trainArt()}
   ${art.below}${loads}${art.above}
-  ${routes.flat().map(craneArt).join('')}
+  ${routes.map(row=>'<g data-freight></g>'+row.map(craneArt).join('')).join('')}
   <g data-freight></g><g data-hands></g>
+  ${art.holograms}
  </g></svg>`;
  const all=s=>Array.from(host.querySelectorAll(s));
- const hands=host.querySelector('[data-hands]'),freight=host.querySelector('[data-freight]');
+ const hands=host.querySelector('[data-hands]'),freight=all('[data-freight]');
  const loadsAt=all('[data-piece]').map(el=>buildPiece(el,freight)),arms=all('[data-crane]').map(el=>buildArm(el,hands));
  const axles=all('[data-axle]').map(el=>({
   el,j:+el.parentElement.dataset.train,delta:+el.dataset.axle,

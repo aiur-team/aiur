@@ -6,7 +6,7 @@ const TAU=Math.PI*2,polar=(r,a)=>[r*Math.cos(a),r*Math.sin(a)],n=v=>Math.round(v
 const arc=(r,a,b)=>`M${polar(r,a).map(n)}A${r} ${r} 0 ${b-a>Math.PI?1:0} 1 ${polar(r,b).map(n)}`;
 const base=200,rim=444,radius=level=>230+(level-1)*45;
 // The gap at the top holds the scale. The other gaps separate the categories.
-const gap=.07,scale=.85;
+const gap=.07,scale=1.02;
 
 export function atlas({data,glyph,esc,open,find,clear,search}){
  const $=s=>document.querySelector(s),stage=$('#mapStage'),legend=$('#mapLegend'),list=$('#results');

@@ -9,7 +9,7 @@
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "assert": "tsx scripts/assert-sim.ts",
-    "postassert": "node scripts/check-v1-source.mjs && node scripts/check-homepage.mjs",
+    "postassert": "node scripts/check-v1-source.mjs && node scripts/check-homepage.mjs && node skills/aiur-diagram/examples.mjs --check",
     "shot": "tsx scripts/shot.ts",
     "shot:dashboard": "node scripts/capture-dashboard.mjs",
     "test:brand": "playwright test --project=brand",

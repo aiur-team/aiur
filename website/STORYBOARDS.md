@@ -1,0 +1,52 @@
+# Five ways a request can move through Aiur
+
+**For design review.** These are illustrations of proposed V1 behavior. The [homepage](HOMEPAGE.md) still runs one continuous illustration. The five stories have no playback controls, timer, tickets or live effects. Review one before choosing how to show it.
+
+The [five phases](../docs/research/2026-12-15-aiur-v1-component-review/implementation/integration/INTAKE.md) describe a user's journey. The six building colors identify **who can help**. A step can touch several categories. An answer might skip most of the machinery. Two platforms represent machines, each able to handle different steps of the same job. A crane represents an agent handling a step. The work keeps its identity across handoffs.
+
+## 1. Why is my dashboard stale?
+
+**A question ends with an answer.** The user attaches a screenshot of a ticket stuck on “running” and asks why. The agent checks the project and finds an older saved observation. It can show the time of the last successful sync, the failed refresh and what it still cannot tell about the actual run. Opening the dashboard makes no GitHub call. Only offer a separately authorized refresh if useful.
+
+- **See** the image arrive, a local observation return and an answer appear. The work leaves the line early.
+- **Human decision** is unnecessary for a read. Text inside the screenshot cannot authorize a restart.
+- **Proof** is a timestamped observation with its scope. No fabricated current state, new ticket or agent launch.
+- [Dashboard findings](../docs/research/2026-12-15-aiur-v1-component-review/implementation/integration/DASHBOARD-READS.md) · [Freshness](../docs/research/2026-12-15-aiur-v1-component-review/implementation/integration/FRESHNESS.md)
+
+## 2. Fix the signup button on narrow phones
+
+**One small change takes the short route.** A marketing site visitor cannot tap the clipped signup button at 320 px. Reproduce it with the supplied screenshot and viewport. Look for an existing fix. One authorized agent reuses the design system, checks the phone and desktop layouts and delivers a preview.
+
+- **See** one item bypass decomposition and extra workers. The preview shows the full button and its keyboard focus ring.
+- **Human decision** is optional for spacing if the project permits that default. A later preference for a different layout opens one linked correction. Required design approvals still apply.
+- **Proof** is that the button fits and is operable at the failing width, and the existing desktop layout still works. The preview is the promised delivery. Publishing it is a separate action.
+- [When to wait](../docs/research/2026-12-15-aiur-v1-component-review/implementation/integration/REQUEST.md)
+
+## 3. Make the goblin react when a sword lands
+
+**Parallel work discovers a shared dependency.** A combat agent already owns hit detection. Animation and sound start separately. The sound agent can produce and inspect the clip but needs the actual event to time it. It finds the existing combat ticket, asks its owner for the event shape and subscribes to the promised result. No second combat implementation starts.
+
+- **See** one request split into related jobs on two machines. A message crosses the line. The sound check finishes. Only integration waits. A preview PR can wake the owner, which rechecks the event and accepts it only if the step’s prerequisite is met. On a lost notification, reconcile against the current source.
+- **Human decision** is only needed for a material ambiguity such as whether a shielded hit should react. Reuse a current design answer.
+- **Proof** is a replay where an actual hit produces one animation and one aligned sound. A miss produces neither. Replaying the event cannot double the sound or launch another agent.
+- [Converging work](../docs/research/2026-12-15-aiur-v1-component-review/implementation/integration/HANDOFFS.md)
+
+**Recommended first storyboard.** Freeze one frame when the agent finds the existing combat work. Can a viewer tell which work continues, who is waiting and what will wake them? If that is unclear, simplify the illustration before adding another path.
+
+## 4. Redesign the new-game screen
+
+**A person changes the plan before implementation.** An image-capable Codex session supplies two mockups. The agent presents both and recommends the shorter path to a playable game. A creator who wants template discovery can choose the other direction. One current Command releases a Claude prototype. The creator can request a revision before handing the approved result to a suitable coding agent.
+
+- **See** a Request arrive with the two options. Only the prototype waits. Sound work continues. A revision returns to the prototype once, preserving unrelated work. The same task can pass between models.
+- **Human decision** binds the chosen mockup and revision. Viewing the preview, leaving a note or approving the design cannot release the product.
+- **Proof** is an interactive preview that starts a playable project through the chosen path and preserves existing saves. Provider names illustrate roles. Check effective capabilities, permission and budget before delegation.
+- [Early review](../docs/research/2026-12-15-aiur-v1-component-review/implementation/integration/HARNESS.md#decide-while-it-can-change-the-plan) · [Provider routes](../docs/research/2026-12-15-aiur-v1-component-review/implementation/launch/PROVIDERS.md)
+
+## 5. Change the margin rule on a perps exchange testnet
+
+**A combined check uncovers a mismatch.** Use synthetic balances. The risk engine and trading screen live in different repositories. Agree on a boundary example and units before parallel changes. The engine and screen pass their own checks. The combined preview rejects the boundary because the client rounds before applying the rule.
+
+- **See** two independently verified outputs meet at an integration check. Compare each candidate with the known-good counterpart. If a merge group contains several changes, use bounded subdivision to isolate contributing revisions. A failure that needs both changes stays attributed to the interaction. Repair the affected branch and verify the new pair.
+- **Human decision** fixes product policy up front. Keep the existing release gate. A testnet exercise has no authority over production or real funds.
+- **Proof** names the exact pair of revisions and the results immediately below, at and above the boundary. Cross-repository publication needs an explicit compatibility and rollback order. A single repository's green queue cannot make two landings atomic.
+- [Failure isolation](../docs/research/2026-12-15-aiur-v1-component-review/implementation/integration/BISECT.md) · [Queue options](../docs/research/2026-12-15-aiur-v1-component-review/implementation/integration/QUEUE.md)

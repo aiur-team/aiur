@@ -20,7 +20,6 @@ const face=(s,y,z)=>G(`matrix(1 ${slope} 0 1 ${skew*y} ${depth*y-z})`,s);
 const use=(id,attrs='')=>`<use href="#yd-${id}" ${attrs}/>`;
 const light=(x,y,c)=>C(x,y,4.3,ink)+C(x,y,2.8,c)+C(x-.6,y-.9,1.35,'#f9ffff');
 const bolt=(x,y)=>C(x,y,2.3,ink)+C(x,y-.6,1.55,'#9bbadd');
-const vent=(x,y,w,n)=>R(x-2,y-2,w+4,n*5+3,ink,3,'#4d7093',1.4)+rep(n,i=>R(x,y+i*5,w,2.5,'#476d93',1));
 const glow=(x,y,r,warm=false)=>C(x,y,r,warm?'url(#fm-amber)':'url(#fm-glow)');
 const stripe=(x,y,w)=>R(x,y,w,7,'url(#fm-warn)',1,ink);
 function slab(w,d,h,z,top,front=navy,edge=ink){
@@ -85,29 +84,32 @@ function spurSlats(d,phase){
   P(d,'#243e5d',48,`stroke-dasharray="${slatPitch-3} 3" ${cap} data-spur="${phase}"`);
 }
 const lanes=['#68dceb','#af9bff'];
+function traces(l,c){
+ // Follow the long clear strip between the belt and the machine cases.
+ const path='M206 0V34L233 61H375L391 77H468M326 51H381L397 67H424'+
+  'M541 87H646L663 70H826L842 86H936M787 58H833L850 75H883'+
+  'M1002 85H1107L1131 61H1281L1312 30V-4M1144 49H1275L1298 26V12';
+ const pads=[[326,51],[424,67],[787,58],[883,75],[1144,49],[1298,12]];
+ return G(`translate(0 ${branch[l]}) scale(1 ${l?-1:1})`,
+  P(path,c,2.2)+pads.map(([x,y])=>C(x,y,4,c)).join(''),'opacity=".23"');
+}
 function platform(l){
  const {x,y,height:h,width:w}=decks[l],c=lanes[l];
  const top=l?'url(#yd-south)':'url(#yd-north)';
- // Each machine has one continuous chassis. Recessed I/O panels, status
- // lights and vents follow its front edge, clear of the railway.
+ // A single recessed I/O panel marks the front edge of each computer.
  const socket=R(-12,-4,24,8,'#050e1c',2,'#84a7c7',1)+R(-9,-2,18,2,'#728cb5');
  const panel=R(0,0,170,14,'#12293e',3,'#7490a9',1.4)+bolt(8,7)+bolt(162,7)+
   tr(29,7,socket)+tr(59,7,socket)+R(79,4,47,6,ink,2)+light(136,7,c)+light(149,7,mint);
- const grille=R(-30,0,60,14,ink,3,'#7594ae',1)+rep(7,k=>R(k*8-26,2,4,10,'#477096',1));
  return `<g data-platform="${l}">`+
   R(x,y+20,w,h,ink,24,ink,4)+R(x,y+17,w,h,'#355374',24,ink,2)+
   R(x+6,y+14,w-12,h,'#456687',22,'#537b9b',2)+
-  [119,1190].map(u=>tr(u,y+h+2,panel)).join('')+
-  rep(5,k=>tr(starts[0]+(k+1)*pitch,y+h+2,grille))+
+  tr(119,y+h+2,panel)+
   R(x,y,w,h,top,24,c,3)+R(x+7,y+7,w-14,h-14,'none',18,'#95bce349',2)+
-  (l?[367,628,885,1170]:[390,680,976,1328]).map(u=>tr(u,l?465:42,
-    R(-49,-21,98,42,'#07142955',6,'#83a9c059',1.8)+vent(-36,-8,36,3)+light(17,0,c)+light(32,0,mint))).join('')+
-  [465,765,1065].map(x=>tr(x,l?598:81,
-    P('M-54 0h36l8 -8h20l8 8h36','#9abbde55',2)+bolt(-59,0)+bolt(59,0))).join('')+
+  traces(l,c)+
   [102,1366].map(x=>bolt(x,y+22)+bolt(x,y+h-22)).join('')+'</g>';
 }
 export function floorArt(){
- const deck=R(-18,-5,1506,720,'#061022',124,'#0b1827',5)+R(-13,-3,1496,706,'#0c1a2e',120,'#36506c',3);
+ const deck=R(-18,76,1506,639,'#061022',110,'#0b1827',5)+R(-13,78,1496,625,'#0c1a2e',106,'#36506c',3);
  // Lay the slats last to leave the merging track open all the way to staging.
  const belts=diverters.map(({l,y,entry,exit,entryLength})=>
   spurBed(entry,lanes[l])+spurBed(exit,lanes[l])+belt(118,1357,y,lanes[l])+
@@ -122,13 +124,14 @@ function door(side,c){
  const gates=[-1,1].map(s=>G('translate('+x+' '+s*15+')',R(-4,-15,8,30,'#7e9bb5',1,ink,1)+rep(4,i=>R(-3,-13+i*7,6,3,'#254564',1))+R(-4,-s*13-1.5,8,3,c),`data-door="${side} ${s}"`)).join('');
  return plane(gates)+[1,-1].map(s=>tr(x+skew*s*36,slope*x+depth*s*36,slab(12,14,18,14,metal)+plane(R(-4,-5,8,10,night,2)+R(-2,-4,4,8,c,1),15))).join('');
 }
+// Paired stations share a crane. Each gateway shows one actual component per family.
+export const buildings=[['group-intake','request'],['group-skills','group-runner'],['group-delivery','group-testing']];
 function chamberArt(l,i,k){
  const x=stationX(i,k),y=branch[l];
- const c=[[gold,blue],['#bca4ff','#60f8db'],['#ff9292',mint]][i][k];
- const owner=[['group-intake','group-build-order'],['group-runner','workspace-manager'],['group-testing','review-policy']][i][k];
+ const c='var(--family,#8bbcff)',owner=buildings[i][k];
  const top=plane(R(-28,-44,56,88,night,4,metal,2)+R(-25,-41,50,82,'#203e60',4,ink,2)+
   (k?tr(-12,-24,fan(11))+tr(12,-24,fan(11)):tr(0,-24,fan(15)))+
-  tr(0,13,R(-21,-20,42,40,ink,4,c,1.7)+`<use href="#yd-icon-${owner}" x="-15" y="-15" width="30" height="30" stroke="${c}"/>`)+
+  tr(0,13,R(-21,-20,42,40,'var(--paper,#071429)',4,c,1.7)+`<use href="#yd-icon-${owner}" x="-15" y="-15" width="30" height="30" stroke="${c}"/>`)+
   rep(3,j=>light(-15+j*15,37,j===k?c:'#477197')),34);
  return place(x,y,0,`<g data-chamber="${l} ${i} ${k}">${door(-1,c)+door(1,c)+
   slab(64,98,12,9,navy)+slab(60,96,17,24,night)+slab(64,98,4,26,c,c)+slab(62,96,8,33,'url(#yd-roof)','#4e6e94')+top+
@@ -140,10 +143,10 @@ function splitter({x,y,l}){
   `<g data-switch="${l}">${P('M-17 0H17M3 -14L17 0L3 14','#ebfaff',7)}</g>`,2));
 }
 function gateway(l){
- const size=l?82:95,c=lanes[l];
+ const size=82,c=lanes[l];
  // A low, inset projector keeps the southern edge clear of the railway.
  const projector=slab(76,64,18,12,'#365881')+slab(72,60,5,16,c,c)+slab(68,58,8,24,'url(#yd-roof)')+
-  face(vent(-30,3,25,2)+light(11,7,c)+light(25,7,mint),32,12)+
+  face(R(-30,4,25,6,ink,2)+light(11,7,c)+light(25,7,mint),32,12)+
   plane(C(0,0,28,ink,metal,2)+C(0,0,23,night,blue,3)+C(0,0,18,'#1468b6',c,2),26);
  const beam=glow(0,-76,97)+fill('M-20 -27L-62 -137H62L20 -27Z','url(#fm-glass)','none')+
   P('M-18 -26L-54 -113M18 -26L54 -113M-7 -26L-16 -100M7 -26L16 -100','#8cfbff75',1.6)+
@@ -159,12 +162,15 @@ function gateway(l){
    ${use('mark-'+l,'x="62" y="-48" opacity=".25"')}
    <g mask="url(#yd-lines-${l})"><g id="yd-mark-${l}" data-gateway="${l}"></g></g>
   </g></g>`;
- return place(...decks[l].projector,0,projector+beam+mark);
+ const here=s=>place(...decks[l].projector,0,s);
+ return {base:here(projector),hologram:here(beam+mark)};
 }
 export function plant(){
  const pads=bus.map((y,l)=>place(1334,y,0,plane(R(-39,-38,78,76,'#0c1a2b',8,metal,2)+
   R(-34,-32,68,64,'#1e3a57',5,lanes[l],2),2))).join('');
- return {below:gateway(0)+gateway(1)+pads,above:rep(2,l=>rep(3,i=>rep(2,k=>chamberArt(l,i,k))))};
+ const gates=decks.map((_,l)=>gateway(l));
+ return {below:gates.map(g=>g.base).join('')+pads,above:rep(2,l=>rep(3,i=>rep(2,k=>chamberArt(l,i,k)))),
+  holograms:gates.map(g=>g.hologram).join('')};
 }
 function vehicle(delta,car){
  const key=car?'car':'engine',sill=key+'-sill';

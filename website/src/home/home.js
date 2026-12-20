@@ -76,10 +76,16 @@ export function displayDirectory(data){
  const byId=new Map(components.map(c=>[c.id,c]));
  // The animation can load without the catalog. Its component badges use the same paths as the list.
  const marks=$('#factory defs');
- const ids=new Set();
- for(const ref of $$('#factory [href^="#yd-icon-"]'))ids.add(ref.getAttribute('href').slice('#yd-icon-'.length));
- for(const owner of ids){
-  const c=byId.get(owner),id='yd-icon-'+owner;
+ const families=new Map(data.categories.map(g=>[g.id,g.title]));
+ for(const ref of $$('#factory [href^="#yd-icon-"]')){
+  const id=ref.getAttribute('href').slice(1);
+  const c=byId.get(id.slice('yd-icon-'.length));
+  const building=ref.closest('[data-chamber]');
+  building.dataset.family=c.category;
+  const title=document.createElementNS('http://www.w3.org/2000/svg','title');
+  title.textContent=families.get(c.category)+' · '+c.name;
+  building.prepend(title);
+  if(document.getElementById(id))continue;
   marks.insertAdjacentHTML('beforeend',`<symbol id="${id}" viewBox="0 0 24 24"><path d="${strokes[c.icon]}" fill="none" stroke-width="2"/></symbol>`);
  }
  $('#ask').textContent=data.prompt;

@@ -14,9 +14,10 @@ export const skew=-.26,slope=.16,depth=.83;
 export const at=(x,y,z=0)=>[x+skew*(y-355),355+slope*(x-735)+depth*(y-355)-z];
 export const projection=`matrix(1 ${slope} ${skew} ${depth} ${at(0,0).join(' ')})`;
 export const bus=[311,399],branch=[151,559],pitch=150;
+const chassis={x:72,width:1326,height:174};
 export const decks=[
- {x:72,y:1,width:1326,height:268,projector:[201,146]},
- {x:72,y:436,width:1326,height:174,projector:[206,560]}
+ {...chassis,y:95,projector:[206,151]},
+ {...chassis,y:436,projector:[206,560]}
 ];
 const boundary=k=>316+k*pitch;
 export const starts=[0,2,4].map(boundary);
@@ -28,15 +29,16 @@ export const variant=(j,l)=>timetable[wrap(j+3*l,slots)];
 export const stationX=(i,k)=>starts[i]+pitch*(k+.5);
 export const routes=bus.map((y,l)=>{
  const sign=l?1:-1,mid=y+sign*83;
- // Share the outer pivots between neighboring gaps. The first entry and
- // final return are entirely on belts.
- // Offset the middle crane from the crossing. A wrist moving directly
- // over its pivot would force the elbow to flip to the opposite side.
- const pivots=[boundary(1.5),boundary(3)-45,boundary(4.5)].map(x=>[x,mid]);
+ // Keep the three shared cranes centered and equally spaced. Leave the
+ // pivots clear of the wrist paths to avoid flipping either elbow.
+ const pivots=[-1,0,1].map(i=>[decks[l].x+decks[l].width/2+i*240,mid]);
  const bases=[[113,mid],...pivots,[eastDock-105,mid]];
  return bases.map((base,i)=>({base,parkX:base[0]+(i===2?97:80),
   parkY:base[1]+15,i,l,outbound:i===bases.length-1,moves:[]}));
 });
+// Larger floor Y is nearer the viewer, independent of a product's height.
+// Each rank paints after the rows of cranes that are behind the product.
+export const freightLayer=y=>Number(y>routes[0][0].base[1])+Number(y>routes[1][0].base[1]);
 // The train stops before its payload can be detached.
 export function distance(t){
  const i=Math.floor(t/period),u=clamp((t-i*period-1.28)/(period-2.13)),a=.22;

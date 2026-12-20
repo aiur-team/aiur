@@ -107,7 +107,7 @@ for (const theme of themes) {
     }
     expect(contrastRatio(contrast.brandButton.foreground, contrast.brandButton.background)).toBeGreaterThanOrEqual(4.5)
 
-    await page.locator('.intro .legacy a').click()
+    await page.locator('.intro a.legacy').click()
     await page.locator('.v0-handbook .VPButton.brand').click()
     await expect(page).toHaveURL(/\/docs\/guide\/quick-start/)
     const codeLanguageLabel = page.locator('.lang').first()

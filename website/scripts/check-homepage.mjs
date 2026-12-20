@@ -12,6 +12,7 @@ import { factories, source } from '../src/home/factories.js'
 import { invocation, tryPrompt } from '../src/home/trials.js'
 import { presentation } from '../../docs/research/2026-12-15-aiur-v1-component-review/implementation/tools/presentation.mjs'
 import { needs } from '../src/home/needs.js'
+import { buildings } from '../src/home/yard-art.js'
 
 const read = file => readFileSync(new URL('../' + file, import.meta.url), 'utf8')
 const html = read('index.html')
@@ -40,6 +41,9 @@ assert.deepEqual(data.levels, levels.map(([label]) => label))
 assert.equal(data.preview, true)
 assert.equal(ids.size, data.components.length)
 assert.equal(categories.size, data.categories.length)
+assert.equal(buildings.flat().length, categories.size)
+assert.deepEqual(new Set(buildings.flat().map(owner => data.components.find(c=>c.id===owner)?.category)),categories,
+  'Each gateway must represent all six directory categories')
 assert.doesNotMatch(raw + html, /chatgpt\.site|\.\.\/|\/Users\/|\/workspace\/|Open Game Maker|\bOGM\b/i)
 
 // Publish only the short verification rule and links to the deeper ticket examples.

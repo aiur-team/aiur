@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {armPose,at,branch,bus,chamber,decks,distance,job,loop,offset,order,orders,period,pitch,
+import {armPose,at,branch,bus,chamber,decks,distance,freightLayer,job,loop,offset,order,orders,period,pitch,
   playback,quarter,rail,routes,slots,diverters,stations,starts,switchState,variant,beltSpeed} from '../src/home/yard-motion.js';
 import {eastDock,trackEdge,center} from '../src/home/railway.js';
 import {heights,inputs,paint,projects} from '../src/home/projects.js';
@@ -55,7 +55,12 @@ for(const arm of routes.flat()){
 
 assert.equal(shown.size,marks.length);
 assert(craneArt(routes[1][0]).includes('data-provider="claude"'));
+assert.equal(decks[0].height,decks[1].height);
+assert.equal(decks[0].width,decks[1].width);
 for(const [l,deck] of decks.entries()){
+  const [a,b,c]=routes[l].slice(1,-1).map(crane=>crane.base[0]);
+  assert.equal(b-a,c-b,'share the deck evenly between the three cranes');
+  assert.equal(b,deck.x+deck.width/2,'center the shared cranes');
   const inset=([x,y],rx,ry)=>Math.min(x-deck.x-rx,deck.x+deck.width-x-rx,
     y-deck.y-ry,deck.y+deck.height-y-ry);
   for(const {base} of routes[l])assert(inset(base,34,34)>=7,'crane foot exceeds its platform');
@@ -97,11 +102,22 @@ for(const {id,parts,pairs} of projects){
 
 // The timetable wraps at ten pairs of requests, independently of the four trains.
 assert.equal(routes.flat().length,10);
+// The two bus lanes run behind the near crane row, including the Gemini
+// unloader. A product on the near branch can legitimately cover that row.
+assert.deepEqual([...branch,...bus].map(freightLayer),[0,2,1,1]);
 // The elbow solver needs clearance from the pivot, including when the arm
 // is empty and swings back into position for a different ticket.
 for(const a of routes.flat())for(let frame=0;frame<loop*60;frame++){
   const pose=armPose(a,frame/60),r=Math.hypot(pose.x-a.base[0],pose.y-a.base[1]);
   assert(r>25,'wrist crosses the elbow singularity');
+  const link=a.outbound?101:a.i===0?88:91;
+  assert(Math.hypot(r,pose.z+pose.top+18)<2*link,'arm cannot reach its load');
+  const [x,y]=at(pose.x,pose.y,pose.z+pose.top+24);
+  for(const deck of decks){
+    const [u,v]=at(...deck.projector,73);
+    const gap=Math.hypot(Math.max(0,Math.abs(x-u)-41),Math.max(0,Math.abs(y-v)-41));
+    assert(gap>45,'claw crosses the gateway projection');
+  }
 }
 assert.equal(diverters.length,2);
 const floor=floorArt();
@@ -211,6 +227,11 @@ for(const run of orders.flat()){
     for(let f=0;f<240;f++){
       const t=s.start+(s.end-s.start)*f/240,p=load(t);
       assert.equal(p.stage,station&&t>=s.mid?stage+1:stage,label+' unexpected transformation');
+      const depth=freightLayer(p.y);
+      for(const crane of routes.flat()){
+        assert.equal(depth>crane.l,p.y>crane.base[1],label+' incorrect depth at crane '+crane.i);
+      }
+      if(arm?.outbound)assert.equal(depth,1,label+' outbound cargo must stay between the arms');
       if(arm){
         const pose=armPose(arm,clock(t));
         aligned(pose,[p.x,p.y,p.z],`${label} claw ${s.device} at ${t}`);

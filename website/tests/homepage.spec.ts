@@ -8,6 +8,7 @@ test.beforeEach(async ({ page }) => {
 test('the runtime name and the directory lead to the six-category guide', async ({ page }) => {
   await page.goto('/')
   await expect(page.locator('h1')).toHaveText('AI Unit Runtime')
+  await expect(page.locator('.yardTitle strong')).toHaveText('Open-source')
   await expect(page.locator('.yardTitle p')).toHaveText('Open-source machinery for your software factory')
   const guide = page.locator('#components .guideLink')
   await expect(guide).toHaveAttribute('href', '/docs/')
@@ -80,7 +81,7 @@ test('a ticket leads to the same component in the docs and homepage', async ({ p
   await article.getByRole('link', { name: 'Component guide' }).click()
   await expect(page).toHaveURL(/\/docs\/components\/group-runner$/)
   const main = page.locator('main')
-  await expect(main.getByRole('link', { name: 'Current V1 specification' })).toHaveAttribute('href', /\/blob\/v1\/.*\/BO-01\.md$/)
+  await expect(main.getByRole('link', { name: 'V1 specification', exact: true })).toHaveAttribute('href', /\/blob\/v1\/.*\/BO-01\.md$/)
   await main.getByRole('link', { name: 'Homepage example' }).click()
   await expect(page).toHaveURL(/\/#component\/group-runner$/)
   await expect(article).toBeInViewport()
@@ -135,13 +136,27 @@ test('one factory leads straight into the compact directory', async ({ page }) =
   await expect(page.locator('#factory > svg')).toHaveCount(1)
   await expect(page.locator('#lifecycle, #yardView, #assembly')).toHaveCount(0)
   await expect(page.locator('.hero + #components')).toHaveCount(1)
-  const marks = await page.locator('#factory [href^="#yd-icon-"]').evaluateAll(anchors => anchors.map(node => {
-    const name = node.getAttribute('href')!.slice('#yd-icon-'.length)
-    const path = document.getElementById('yd-icon-' + name)?.querySelector('path')
-    return !!path && path.getAttribute('d') === document.querySelector(`[data-entry="${name}"] path`)?.getAttribute('d')
-  }))
-  expect(marks.length).toBeGreaterThan(0)
-  expect(marks.every(Boolean)).toBeTruthy()
+  const buildings = page.locator('#factory [data-chamber]')
+  await expect(buildings).toHaveCount(12)
+  for (const theme of ['dark','light']) {
+    await page.evaluate(t => { document.documentElement.dataset.theme = t }, theme)
+    const marks = await buildings.evaluateAll(nodes => nodes.map(node => {
+      const badge = node.querySelector('use[href^="#yd-icon-"]')!
+      const id = badge.getAttribute('href')!.slice(1)
+      const icon = document.getElementById(id)!.querySelector('path')!
+      const chip = document.querySelector(`[data-entry="${id.slice('yd-icon-'.length)}"]`)!
+      return {
+        family: node.getAttribute('data-family'),
+        matches: node.getAttribute('data-family') === chip.closest('[data-family]')!.getAttribute('data-family')
+          && icon.getAttribute('d') === chip.querySelector('path')!.getAttribute('d')
+          && getComputedStyle(badge).stroke === getComputedStyle(chip.querySelector('svg')!).color
+      }
+    }))
+    expect(marks.every(m => m.matches)).toBeTruthy()
+    for (const family of ['plan','run','ship','usage','connect','extend']) {
+      expect(marks.filter(m => m.family===family)).toHaveLength(2)
+    }
+  }
   await page.locator('.hero a[href="#components"]').click()
   await expect(page).toHaveURL(/#components$/)
   const chip = page.locator('[data-entry="group-runner"]')
@@ -327,6 +342,20 @@ test('the catalog circle shows determinism and keyboard access to prerequisites'
   await expect(runner).toBeFocused()
   await page.keyboard.press('Enter')
   await expect(page.getByRole('article', { name: 'Agent Runner' })).toBeVisible()
+})
+
+test('determinism names the vertical scale without covering any of its keys', async ({ page }) => {
+  await page.goto('/#components')
+  const scale = page.getByRole('group', { name: 'Filter by determinism' })
+  await expect(scale.getByRole('button')).toHaveCount(5)
+  await page.evaluate(() => document.fonts.ready)
+  for (const width of [320, 390, 1024, 1440]) {
+    await page.setViewportSize({ width, height: 880 })
+    const title = await scale.getByText('Determinism', {exact: true}).boundingBox()
+    const keys = await scale.getByRole('button').evaluateAll(buttons => buttons.map(b => b.getBoundingClientRect().left))
+    expect(title!.height).toBeGreaterThan(3 * title!.width)
+    expect(title!.x + title!.width).toBeLessThan(Math.min(...keys))
+  }
 })
 
 test('filter by determinism and inspect the full proposed skill on a phone', async ({ page }) => {
