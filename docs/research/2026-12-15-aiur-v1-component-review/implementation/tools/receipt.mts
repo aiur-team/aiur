@@ -105,6 +105,10 @@ export const linked=beforeHarness.map((row,i)=>{
   return {...row,body}
 })
 assert.equal(linked.filter((row,i)=>row!==beforeHarness[i]).length,Object.keys(harnessChecks).length)
+// Reconstruct the published handoff before the role, effort and review wake examples.
+export const beforeRouting=linked.map((row,i)=>[9093,9148,9211].includes(row.number)?beforeHarness[i]:row)
+assert.equal(beforeRouting.filter((row,i)=>row!==linked[i]).length,3)
+assert.equal(links.beforeRouting,createHash('sha256').update(JSON.stringify(beforeRouting)).digest('hex'))
 const linkHash=createHash('sha256').update(JSON.stringify(linked)).digest('hex')
 assert.equal(links.previous,reviewHash)
 assert.equal(links.branch,'v1')
