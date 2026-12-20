@@ -24,12 +24,15 @@
 .mapArc{fill:none;stroke:var(--family);stroke-width:5;stroke-linecap:round}
 .mapLabel{fill:var(--family);font:600 24px var(--font);text-anchor:middle;letter-spacing:.02em}
 .mapScale{position:absolute;inset:0;pointer-events:none;text-align:center;container-type:inline-size}
-.mapScale span,.mapScale button{position:absolute;left:52%;translate:-50% -50%;white-space:nowrap}
-.mapScale span{left:41.5%;top:18%;writing-mode:vertical-rl;rotate:180deg;background:var(--band);padding:1.1cqi .35cqi;color:var(--muted);font:600 clamp(.625rem,2.45cqi,.82rem)/1.1 var(--font);letter-spacing:.04em}
-.mapScale button{pointer-events:auto;color:var(--tone);font:600 clamp(.64rem,2.55cqi,.86rem) var(--font);background:var(--band);padding:0 1.3cqi;border-radius:6px;height:4.5cqi;line-height:1}
+.mapScale span,.mapScale button,.scaleArrow{position:absolute;translate:-50% -50%;white-space:nowrap}
+.mapScale span,.scaleArrow{top:18%;color:var(--muted)}
+.mapScale span{left:36.8%;writing-mode:vertical-rl;rotate:180deg;background:var(--band);padding:.65cqi .25cqi;font:560 clamp(.625rem,2.45cqi,.82rem)/1.1 var(--font);letter-spacing:.035em}
+.scaleArrow{left:40.1%;width:2.1%;height:18%;background:var(--band)}
+.mapScale button{pointer-events:auto;left:50%;color:var(--tone);font:600 clamp(.64rem,2.55cqi,.86rem) var(--font);background:var(--band);padding:0 .9cqi;border-radius:6px;height:4.5cqi;line-height:1}
 @container(max-width:390px){
- .mapScale span{left:39.5%;font-size:10px;letter-spacing:.02em}
- .mapScale button{left:52.5%;padding-inline:.8cqi}
+ .mapScale span{left:35%;top:16.4%;font-size:10px;letter-spacing:.015em}
+ .scaleArrow{left:39%}
+ .mapScale button{padding-inline:.4cqi}
 }
 .mapScale button:is(:hover,[aria-pressed=true]){text-decoration:underline;text-underline-offset:3px}
 .mapScale button[aria-pressed=true]{color:var(--band);background:var(--tone)}
@@ -44,16 +47,26 @@
 .picked #mapLinks path{opacity:0}
 .picked .mapNode{opacity:.22}
 .picked .mapNode.near{opacity:1}
+.mapNode.linked circle{r:9px}
+.mapNode:is(.on,.linked) .mapStem{opacity:.95;stroke-width:3}
 .mapNode.on circle{r:11px;stroke:var(--ink)}
 .mapNode:focus-visible circle{stroke:var(--focus);stroke-width:4}
-#mapLinks path:is(.out,.in){opacity:.95;stroke-width:2.2;animation:mapDraw .55s ease-out both}
-#mapLinks path.in{stroke:var(--muted);stroke-width:1.6;opacity:.75}
+#mapLinks path:is(.out,.in){opacity:1;stroke:var(--blue2);stroke-width:3;marker-end:url(#tip-out);animation:mapDraw .6s ease-out both}
+#mapLinks path.in{stroke:var(--light);marker-end:url(#tip-in);stroke-width:2.4}
+#tip-out{fill:var(--blue2)}
+#tip-in{fill:var(--light)}
 @keyframes mapDraw{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}
-.quiet #mapLinks path{animation:none}
-
-#mapTip{position:absolute;pointer-events:none;display:flex;align-items:center;gap:9px;left:clamp(100px,var(--x),100% - 100px);transform:translate(-50%,calc(-100% - 12px));width:max-content;max-width:200px;background:var(--paper);color:var(--ink);font-size:.88rem;font-weight:600;line-height:1.25;border:1px solid var(--family);border-radius:9px;padding:8px 12px;box-shadow:0 5px 16px #0002}
-#mapTip svg,#mapTip small{color:var(--family)}
-#mapTip small{display:block;font:500 .72rem var(--mono);margin-top:3px}
+.quiet #mapLinks path:is(.out,.in){animation:none}
+@media(prefers-reduced-motion:reduce){#mapLinks path:is(.out,.in){animation:none}}
+#mapTip{position:absolute;z-index:2;pointer-events:none;width:max-content;max-width:min(305px,100%);background:var(--paper);color:var(--ink);font-size:.88rem;line-height:1.25;border:1px solid color-mix(in srgb,var(--family) 58%,var(--line));border-radius:11px;padding:10px 13px;box-shadow:0 6px 22px #0003}
+#mapTip strong{display:flex;align-items:center;gap:8px;font-weight:650}
+#mapTip strong svg,.edgeList svg{color:var(--family)}
+#mapTip .edgeList{margin:9px 0 0;padding-top:8px;border-top:1px solid var(--line);font-size:.78rem;gap:8px}
+#mapTip dd{display:grid;gap:5px}
+#mapTip dd span{display:flex;align-items:center;gap:6px}
+#mapTip small{color:var(--muted);font-size:.74rem}
+#mapTip dt{min-height:16px;font-size:.75rem}
+.mapChip.related{box-shadow:0 0 0 1px var(--family);background:color-mix(in srgb,var(--family) 15%,var(--paper))}
 #components #results{grid-area:list;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:15px 22px;align-items:start}
 #components #results:not(.overview){grid-template-columns:1fr}
 .mapGroup{padding:0;border:0}

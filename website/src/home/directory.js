@@ -1,5 +1,6 @@
 import {examples} from './examples.js';
 import {invocation,currentHash} from './trials.js';
+import {dependencies} from './dependencies.js';
 import {levels} from './balance.js';
 
 const stop=new Set('a an the do how my for can to on i and with of in'.split(' '));
@@ -12,6 +13,7 @@ const $=s=>document.querySelector(s);
 export function directory({data,esc,menu,glyph}){
  const {categories,components,recipes}=data,byId=new Map(components.map(x=>[x.id,x]));
  const search=$('#libraryQuery'),panel=$('#finder'),about=$('#about');
+ const edges=dependencies({byId,esc,glyph});
  const groups=new Map(categories.map(c=>[c.id,c]));
  const searchText=new Map(components.map(c=>[c.id,clean([c.name,c.id,invocation(c),c.summary,c.settings?.options.join(' '),c.settings?.example,checkTerms(c.verification),examples[c.id][0],c.example,c.area,...c.also,groups.get(c.category).title,c.trial.goal,c.id==='group-workflow'?recipes.map(r=>[r.name,r.goal,...r.stages.flat()].join(' ')).join(' '):''].join(' '))]));
  const rank=(c,q)=>clean(c.name)===q?0:clean(c.name).startsWith(q)?1:clean(c.name).includes(q)?2:clean(invocation(c)).includes(q)?3:c.id==='group-workflow'&&recipes.some(r=>clean(r.name).includes(q))?4:5;
@@ -31,7 +33,7 @@ export function directory({data,esc,menu,glyph}){
   const c=byId.get(id);if(!c)return;
   if(opened===c){if(!fromLink)close();return}
   const replace=!!opened;
-  opener=document.activeElement;
+  if(!panel.contains(document.activeElement))opener=document.activeElement;
   opened=c;
   select(id);
   const {rule,workflows,handoffs}=c.verification;
@@ -44,6 +46,7 @@ export function directory({data,esc,menu,glyph}){
     <div><p>${esc(c.summary)}</p><code>Proposed skill · ${esc(invocation(c))}</code></div>
     <div><p>${esc(c.example)}</p></div>
    </div>
+   ${edges.render(id)}
    <div class="unitLinks"><a href="${esc(c.spec)}">Component guide <span aria-hidden="true">→</span></a>
     <a href="${esc(c.spec)}#ticket-examples">${exampleLabel}</a>
     <a href="${esc(c.spec)}#verification-plan" title="${esc(rule)}">Verification plan</a></div>`;
@@ -89,5 +92,5 @@ export function directory({data,esc,menu,glyph}){
   window.addEventListener('hashchange',restore);
   restore();
  }
- return {open,find,clear,connect};
+ return {open,find,clear,connect,edges};
 }

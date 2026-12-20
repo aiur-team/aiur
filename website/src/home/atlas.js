@@ -1,4 +1,3 @@
-import {needs} from './needs.js';
 import {levels} from './balance.js';
 
 // The catalog on one map. Angle shows the category. Distance from the centre shows determinism.
@@ -8,14 +7,13 @@ const base=200,rim=444,radius=level=>230+(level-1)*45;
 // The gap at the top holds the scale. The other gaps separate the categories.
 const gap=.07,scale=1.02;
 
-export function atlas({data,glyph,esc,open,find,clear,search}){
+export function atlas({data,glyph,esc,open,find,clear,search,edges}){
  const $=s=>document.querySelector(s),stage=$('#mapStage'),legend=$('#mapLegend'),list=$('#results');
  const {categories}=data,groups=new Map(categories.map(g=>[g.id,g]));
  // Each category lists agent-led components first, then by name.
  const rows=categories.flatMap(g=>data.components.filter(c=>c.category===g.id).sort((a,b)=>a.level-b.level||a.name.localeCompare(b.name)));
  const byId=new Map(rows.map(c=>[c.id,c])),count=id=>rows.filter(c=>c.category===id).length;
- const pairs=Object.entries(needs).flatMap(([from,list])=>list.map(to=>[from,to])).filter(p=>p.every(id=>byId.has(id)));
- const neededBy=id=>pairs.filter(p=>p[1]===id).map(p=>p[0]),builtAfter=id=>(needs[id]||[]).filter(x=>byId.has(x));
+ const {pairs,links}=edges;
  const params=new URLSearchParams(location.search),asked=params.get('category');
  let level=/^[1-5]$/.test(params.get('level'))?Number(params.get('level')):0;
  let family=groups.has(asked)?asked:null,pinned=null,shown=null,pool=rows;
@@ -40,6 +38,8 @@ export function atlas({data,glyph,esc,open,find,clear,search}){
  const scaleButtons=levels.map(([name,meaning],i)=>`<button type="button" data-filter-level="${i+1}" data-band="${i}"
   style="top:${50-radius(i+1)/10}%" title="${meaning}" aria-description="${meaning}">${name}</button>`).join('');
  stage.innerHTML=`<svg id="mapSvg" viewBox="-500 -500 1000 1000" role="group" aria-label="Map of ${rows.length} components. Each one sits in its category, with agent judgment nearer the centre and code at the rim.">
+  <defs>${['out','in'].map(key=>`<marker id="tip-${key}" viewBox="0 0 12 12" refX="10" refY="6" markerUnits="userSpaceOnUse" markerWidth="17" markerHeight="17" orient="auto">
+    <polygon points="0,0 12,6 0,12 3,6"/></marker>`).join('')}</defs>
   <circle class="mapGuide mapBase" r="${base}"/>${rings}${art}<g id="mapLinks">${pairs.map(([a,b])=>{
    const [ax,ay]=at.get(a).anchor,[bx,by]=at.get(b).anchor;
    return `<path pathLength="1" data-from="${a}" data-to="${b}" data-family="${byId.get(a).category}" d="M${n(ax)} ${n(ay)}Q0 0 ${n(bx)} ${n(by)}"/>`;
@@ -49,8 +49,10 @@ export function atlas({data,glyph,esc,open,find,clear,search}){
    return `<a class="mapNode" href="#component/${c.id}" data-id="${c.id}" data-family="${c.category}" tabindex="-1" transform="translate(${n(p.x)} ${n(p.y)})" aria-label="${esc(c.name)}. ${esc(groups.get(c.category).title)}. Determinism · ${levels[c.level-1][0]}.">
    <path class="mapStem" transform="rotate(${n(p.turn)})" d="M-8 0H${-n(p.stem)}"/><circle r="7"/></a>`;
   }).join('')}</g></svg>
-  <div class="mapScale" role="group" aria-label="Filter by determinism"><span>Determinism</span>${scaleButtons}</div>
-  <div id="mapTip" hidden></div>`;
+  <div class="mapScale" role="group" aria-label="Filter by determinism"><span>Determinism</span>
+   <svg class="scaleArrow" viewBox="0 0 16 180" aria-hidden="true" preserveAspectRatio="none"><path d="M8 0 16 17 12.4 16 8.7 180H7.3L3.6 16 0 17Z" fill="currentColor"/></svg>
+   ${scaleButtons}</div>
+  <div id="mapTip" role="tooltip" hidden></div>`;
  const tip=$('#mapTip'),svg=$('#mapSvg'),nodes=new Map([...svg.querySelectorAll('.mapNode')].map(e=>[e.dataset.id,e]));
  legend.innerHTML=`<button type="button" class="family" data-legend="" aria-pressed="false">All <b>${rows.length}</b></button>`+
   categories.map(g=>`<button type="button" class="family" data-family="${g.id}" data-legend="${g.id}" aria-pressed="false"><span class="familyGlyph">${glyph(g.art,16)}${glyph('x-mark',16)}</span>${esc(g.title)} <b>${count(g.id)}</b></button>`).join('');
@@ -77,13 +79,15 @@ export function atlas({data,glyph,esc,open,find,clear,search}){
   mark();
  }
  function mark(){
-  const id=shown,after=id?builtAfter(id):[],before=id?neededBy(id):[],near=new Set([id,...after,...before]),lit=new Set(pool.map(c=>c.id));
+  const id=shown,near=new Set(id?[id,...Object.values(links.get(id)).flat().map(c=>c.id)]:pool.map(c=>c.id));
   svg.classList.toggle('picked',!!id||pool.length<rows.length);
   for(const [key,e] of nodes){
    e.tabIndex=key===(id||pool[0]?.id)?0:-1;
    e.classList.toggle('on',key===id);
+   if(key===id&&!pinned)e.setAttribute('aria-describedby','mapTip');else e.removeAttribute('aria-describedby');
    if(key===pinned)e.setAttribute('aria-current','true');else e.removeAttribute('aria-current');
-   e.classList.toggle('near',id?near.has(key):lit.has(key));
+   e.classList.toggle('near',near.has(key));
+   e.classList.toggle('linked',!!id&&near.has(key)&&key!==id);
   }
   for(const e of svg.querySelectorAll('.mapSector'))e.classList.toggle('off',!!family&&e.dataset.legend!==family);
   for(const p of svg.querySelectorAll('#mapLinks path')){
@@ -92,17 +96,45 @@ export function atlas({data,glyph,esc,open,find,clear,search}){
   }
   for(const b of list.querySelectorAll('.mapChip')){
    b.classList.toggle('on',b.dataset.entry===id);
+   b.classList.toggle('related',!!id&&near.has(b.dataset.entry)&&b.dataset.entry!==id);
+   if(b.dataset.entry===id&&!pinned)b.setAttribute('aria-describedby','mapTip');else b.removeAttribute('aria-describedby');
    b.setAttribute('aria-expanded',String(b.dataset.entry===pinned));
   }
   const c=byId.get(id);
   tip.hidden=!c||!!pinned;
   if(tip.hidden)return;
-  const p=at.get(id);
   tip.dataset.family=c.category;
-  tip.style.setProperty('--x',50+p.x/10+'%');
-  tip.style.top=50+p.y/10+'%';
-  tip.innerHTML=`${glyph(c.icon,19)}<span>${esc(c.name)}<small>${levels[c.level-1][0]}</small></span>`;
+  tip.innerHTML=`<strong>${glyph(c.icon,19)}${esc(c.name)}</strong>${edges.render(id,true)}`;
+  position();
  }
+ function position(){
+  if(tip.hidden)return;
+  const p=at.get(shown),box=stage.getBoundingClientRect(),w=tip.offsetWidth,h=tip.offsetHeight;
+  const x=box.width*(.5+p.x/1000),y=box.height*(.5+p.y/1000);
+  // Try each corner beside the dot. Keep the connected dots and the centre
+  // of the map clear where the screen allows, even near a viewport edge.
+  const gap=12,start=gap-box.left,end=document.documentElement.clientWidth-box.left-w-gap;
+  const above=Math.max($('#mast').getBoundingClientRect().bottom,$('#components').getBoundingClientRect().top)-box.top+6;
+  const below=innerHeight-box.top-h-8;
+  const points=[p,...Object.values(links.get(shown)).flat().map(c=>at.get(c.id))].flatMap(({x,y,anchor})=>[[x,y],anchor]);
+  const inside=(a,b,v)=>Math.max(a,Math.min(b,v));
+  const u=box.width/1000,mid=box.width/2;
+  const options=[[-w-gap,-h-gap],[-w-gap,gap],[gap,-h-gap],[gap,gap],[-w-gap,-h/2],[gap,-h/2],[-w/2,-h-gap],[-w/2,gap]];
+  let best=Infinity;
+  for(const [dx,dy] of options){
+   const a=inside(start,end,x+dx),b=inside(above,below,y+dy);
+   const covers=([px,py])=>mid+u*px>a-7&&mid+u*px<a+w+7&&mid+u*py>b-7&&mid+u*py<b+h+7;
+   const penalty=(covers(points[0])?100:0)+points.filter(covers).length+(covers([0,0])?2:0);
+   const score=1000*penalty+Math.hypot(x-a-w/2,y-b-h/2)-.65*Math.hypot(mid-a-w/2,mid-b-h/2);
+   if(score>=best)continue;
+   best=score;
+   tip.style.left=Math.round(a)+'px';
+   tip.style.top=Math.round(b)+'px';
+  }
+ }
+ new ResizeObserver(position).observe(stage);
+ window.addEventListener('scroll',position,{passive:true});
+ document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!tip.hidden)show(null)});
  function show(id){
   if(pinned||shown===id)return;
   shown=id;

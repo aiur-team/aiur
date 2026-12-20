@@ -293,6 +293,7 @@ test('docs, factory and theme remain available if the preview directory fails', 
   await expect(page.locator('#directoryStatus')).toContainText('unavailable')
   await expect(page.locator('#nav a[href="/docs/"]')).toBeVisible()
   await expect(page.locator('#directoryBody')).toBeHidden()
+  await expect(page.locator('#copyPrompt')).toBeHidden()
   await expect(page.locator('#factory svg').first()).toBeVisible()
   await page.locator('#themeToggle').click()
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light')

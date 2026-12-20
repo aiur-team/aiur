@@ -22,6 +22,15 @@
 .unitText{display:grid;grid-template-columns:1fr 1.05fr;gap:clamp(18px,3vw,48px);margin:12px 0}
 .unitText>div:first-child p{color:var(--ink)}
 .unitText code{display:block;font:500 .84rem/1.5 var(--mono);color:var(--muted);margin-top:6px;overflow-wrap:anywhere}
+.edgeList{display:grid;gap:5px;margin:12px 0;font-size:.88rem}
+.edgeList>div{display:grid;grid-template-columns:6.4em minmax(0,1fr);gap:8px}
+.edgeList dt{display:flex;align-items:center;align-self:start;gap:6px;font-weight:600;white-space:nowrap;min-height:32px;color:var(--blue2)}
+.edgeList dt span{font:600 1.2em/1 var(--font)}
+.edgeList [data-direction=in] dt{color:var(--light)}
+.edgeList dd{display:flex;flex-wrap:wrap;gap:6px}
+.edgeList a{display:inline-flex;align-items:center;gap:7px;min-height:32px;padding:4px 9px;border-radius:7px;border:1px solid var(--line);background:var(--paper)}
+.edgeList a:hover{border-color:var(--family);color:var(--family)}
+.noEdges{font-size:.88rem;margin-block:10px}
 .unitLinks{column-gap:24px;row-gap:0;font-size:.94rem}
 .unitLinks a{min-height:36px;color:var(--blue);gap:6px;font-weight:560}
 .unitLinks a:hover{text-decoration:underline;text-underline-offset:4px}

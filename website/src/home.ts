@@ -13,6 +13,7 @@ function directoryUnavailable() {
   const status = document.getElementById('directoryStatus')!
   status.textContent = 'The component directory is unavailable. Reload to try again or open Docs for the current quick start.'
   status.hidden = false
+  document.querySelector<HTMLElement>('#discover .prompt')!.hidden = true
   document.querySelector<HTMLElement>('#directoryBody')!.hidden = true
   document.documentElement.classList.add('ready')
 }
