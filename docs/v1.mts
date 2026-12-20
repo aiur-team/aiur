@@ -4,6 +4,7 @@ import {readFileSync, existsSync} from 'node:fs'
 import {join, resolve} from 'node:path'
 import {allowedPaths, graph, history, inventory, read, root, sources, reuseGuidance} from './research/2026-12-15-aiur-v1-component-review/implementation/tools/graph.mts'
 import {displayName} from './research/2026-12-15-aiur-v1-component-review/implementation/tools/presentation.mjs'
+import {loginProfiles, loginProfilesSpec, readLoginProfiles} from './research/2026-12-15-aiur-v1-component-review/implementation/tools/additions.mjs'
 import {current,reviewed,githubCases} from './research/2026-12-15-aiur-v1-component-review/implementation/integration/acceptance.mts'
 import {byTicket, repo} from './research/2026-12-15-aiur-v1-component-review/implementation/integration/model.mts'
 import {capacityChecks, harnessChecks, impactNotes, intakeSections, loadExamples, ranges, validate} from './research/2026-12-15-aiur-v1-component-review/implementation/launch/examples.mts'
@@ -269,6 +270,14 @@ function describe(key:string) {
 function check() {
   assert.deepEqual(read('graph.json'),graph,'Refresh graph before handoff')
   assert.equal(new Set(all.map(t=>t.tracker)).size,285)
+  assert.equal(readFileSync(join(root,'components',loginProfiles.id+'.md'),'utf8'),loginProfilesSpec(),
+    'Refresh the Login Profiles spec with tools/pack.mts --write')
+  for(const t of loginProfiles.tickets) {
+    const text=readLoginProfiles(t.id)!
+    for(const detail of [unitSpec(t),...t.owner_paths,t.symbol,t.acceptance,t.failure,...t.depends_on])
+      assert(text.includes(detail),t.id+' missing '+detail)
+    if(t.tracker!==null)assert.equal(text,readLoginProfiles('#'+t.tracker))
+  }
   assert.deepEqual(pilot.map(id=>index.get(id)!.tracker),[9061,9062,9063,9064,9116,9117,9251,9253])
   for(const [i,id] of pilot.entries())
     for(const dep of index.get(id)!.depends_on)assert(pilot.slice(0,i).includes(dep),id+' before '+dep)
@@ -409,6 +418,7 @@ function check() {
   }
   console.log(all.length,'briefs,',examples.length,'components,',examples.filter(x=>!x.trial).length,
     'deferred comparisons. Longest ticket review',longestReview,'words. Longest brief',longest,'words. Four altered records rejected.')
+  console.log(loginProfiles.id,loginProfiles.title,'·',loginProfiles.tickets.length,'proposed units outside the original plan.')
 }
 
 function role(key?:string) {
@@ -424,8 +434,11 @@ function role(key?:string) {
 }
 
 const [key='pilot',...extra]=process.argv.slice(2)
-if(extra.length>Number(['reuse','review','order','role'].includes(key)))throw new Error('Choose one component or one ticket.')
-if(key==='--check')check()
+const lookup=['reuse','review','order'].includes(key)
+if(extra.length>Number(lookup || key==='role'))throw new Error('Choose one component or one ticket.')
+const addition=lookup?readLoginProfiles(extra[0],key):readLoginProfiles(key)
+if(addition)console.log(addition)
+else if(key==='--check')check()
 else if(key==='order')console.log(readOrder(extra[0]))
 else if(key==='role')console.log(role(extra[0]))
 else if(key==='review')console.log(extra.length?review(extra[0]):readFileSync(join(root,'REVIEW.md'),'utf8').trim())

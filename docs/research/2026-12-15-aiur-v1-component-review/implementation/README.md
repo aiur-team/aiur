@@ -6,7 +6,11 @@
 
 ## Directory
 
+**79 current specifications.** [BO-79 · Login Profiles](components/BO-79.md) is a separate proposal for Claude Code. Its [4 planned units](components/BO-79.md#implementation-units) sit outside the original launch plan. Start with `node docs/v1.mts BO-79`.
+
 [Khala and Aiur](integration/KHALA.md) · [Provider routes](launch/PROVIDERS.md) · [Standalone Claude App Server](launch/AIUR-CLAUDE.md) · [Neon via OpenRouter #9354](https://github.com/aiur-team/aiur/issues/9354). The companion package and parked follow-up leave the original filing counts unchanged.
+
+### Original launch plan
 
 [Language choices and dependency comparisons](../../2026-12-17-reuse-options/REPORT.md) · [Bash experiment](../studies/shell/selection.md)
 
@@ -108,5 +112,7 @@ Run `node tools/receipt.mts` to check the original filing, [acceptance supplemen
 [The paired checkout trial](CHECKOUT-TRIAL.md) shows how to evaluate a proposed optimization. The optional [browser test](tools/test-view.mjs) belongs in the separate publication checkout on `main`. Run `node tools/test-view.mjs ../../../..` from this directory there with website Playwright and Chromium installed.
 
 ## Reproduce the pack
+
+The [Login Profiles record](additions/login-profiles/component.json) supplies its specification and briefs separately from the original graph.
 
 Run with Node 24 in this directory. No installation needed. Use `node tools/proof.mts --test` for the optimization review controls and `node tools/pack.mts` to check the generated files. Set `V1_SNAPSHOTS` to a directory of Git repositories named by the final segment of each [upstream pin](../studies/shell/pins.json) for offline path and line verification. Run `node tools/pack.mts --write` to refresh views from the [sources](sources/), [audit](../audit/), [baseline](../plan.json) and optional tracker receipt. Preserve filed packets by revision. The [typed graph](graph.json) is derived. Open review.html in a local checkout to use search and the critical path.
