@@ -72,6 +72,19 @@ function supplements(body:string) {
   return [...links]
 }
 
+// Link only the experiment that changes this ticket's acceptance decision.
+const probes:Record<string,string[]>={
+  'V1-01-B':['GRAPHS.md#provider-loops'],
+  'V1-01-C':['RUNNER.md'],
+  'V1-03-C':['CLAIMS.md'],
+  'V1-10-C':['LIFT.md'],
+  'V1-19-B':['GRAPHS.md#when-two-workers-see-the-same-work'],
+  'V1-19-D':['GRAPHS.md#durable-workflow-recovery'],
+  'V1-39-B':['FORMAL.md#kani-and-the-actual-rust-function'],
+  'V1-40-B':['IMPACT-CHECKS.md','GRAPHS.md#cost-of-nine-planning-waves'],
+  'V1-77-A':['PORTABLE.md','TRANSFER.md']
+}
+
 function rehearsal(t:Ticket) {
   if(t.id==='V1-01-D')return 'Before live proof, name the packed entry and independent lookup. Never implement a missing adapter in the example. See '+dir+'/launch/PROVIDER.md and PILOT.md.'
   if(t.id==='V1-01-A')return 'Reservation launches nothing. Race one simulated admission only. For the direct control and first assertion see '+dir+'/launch/PILOT.md'
@@ -125,6 +138,7 @@ function brief(t:Ticket) {
     section('Acceptance and verification'),
     verificationNote(id),
     workflowNote(id),
+    ...(probes[id]??[]).map(path=>'Prior experiment · '+location+'/probes/'+path),
     !review.change?'Boundary · '+plain(review.check):'',
     '## Misreading to test · fold into the existing check',
     'Given · '+input+'\nExpect · '+expected,
@@ -182,6 +196,15 @@ function check() {
     }
   }
   checkMethods()
+  for(const [id,paths] of Object.entries(probes)){
+    assert(index.has(id),id)
+    for(const p of paths){
+      const [file,anchor]=p.split('#')
+      const body=readFileSync(resolve(import.meta.dirname,'..',location,'probes',file),'utf8')
+      if(anchor)assert([...body.matchAll(/^##+ (.+)$/gm)].some(m=>m[1].toLowerCase().replaceAll(' ','-')===anchor),p)
+      assert(describe(id).includes(location+'/probes/'+p),id)
+    }
+  }
   assert.match(describe('verification'),/METHODS.md/)
   assert.match(describe('loops'),/probes\/GRAPHS.md/)
   assert(describe('loops').includes('['+workflows.length+' focused examples](workflow-choices.json)'))

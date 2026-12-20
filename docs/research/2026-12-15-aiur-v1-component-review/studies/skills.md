@@ -421,6 +421,8 @@ Name an observable outcome that would disprove your recommendation. Leave unobse
 
 ## Installation checks
 
+For a consequential invariant, discover the project's own checker and frozen requirement first. Ask for a failing input just outside a proposed bound. Reproduce a real failure in the consuming project. Stop if a direct check answers the question. For a remaining gap follow the [project verification procedure](../implementation/integration/VERIFICATION.md#one-procedure-for-any-repository).
+
 - Install only Work Claims. Open all required guidance offline. Withhold one required file and verify that work remains blocked with the missing file identified.
 - Add Ticket Handling, then remove each component in turn. The remaining operation must keep its shared reference. Detect duplicate actions, missing owners, broken links and cycles.
 - Load the same action in two supported clients. Capture the supplied instructions and compare the result with direct use. Race two sample workers. The authorized claim path must produce one winner.

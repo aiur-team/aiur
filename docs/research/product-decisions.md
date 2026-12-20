@@ -7,6 +7,14 @@
 
 This repository records operator decisions for every machine, Executor and worker. **Rule for Executors and agents.** Read this file before planning or reviewing affected work. When Kevin gives direction or answers a product question, record the decision and reason here in the same session. List decisions newest first with date, reason and tickets. Keep engineering details in tickets and code.
 
+## 2026-12-20
+
+**Keep one current V1 handoff.** Link the 285 parked issues to the current approved component plans. Carry relevant changes into the [formal specs](2026-12-15-aiur-v1-component-review/implementation/README.md), public V1 docs and homepage through reviewed PRs. Keep proposals distinct from installed features.
+
+**Show active work before starting.** For #9088, #9131 and #9212, surface the [overlap](2026-12-15-aiur-v1-component-review/implementation/integration/OVERLAP-EVIDENCE.md) and the exact unmet result. Finish independent work, [release compute and resume](2026-12-15-aiur-v1-component-review/implementation/integration/WAIT-EVIDENCE.md) on fresh evidence. An agent need not remember a search or stay awake to receive the event.
+
+**Keep formal verification independent of the language a project uses.** For #9212, #9208 and #9340, avoid expanding the required toolchain. [Compare an existing check with a stronger claim](2026-12-15-aiur-v1-component-review/implementation/integration/VERIFICATION.md#evidence-across-languages) before adopting a proof tool. Agent support alone does not establish that a new language saves work.
+
 ## 2026-12-19
 
 **Consider [loop and graph dependencies](2026-12-17-reuse-options/WORKFLOW-TOOLS.md) for actual implementation.** Revisit component boundaries when a dependency can remove work while preserving Aiur’s interfaces. Keep both choices open for review on #9062, #9130–33 and #9212.
@@ -45,29 +53,15 @@ Each component ships through its own [Aiur package wrapper](2026-12-15-aiur-v1-c
 
 ### Give each implementation agent one starting point
 
-Use the [first supervised handoff](2026-12-15-aiur-v1-component-review/implementation/launch/PILOT.md)
-to make the build order, trial boundaries and evidence clear before activation.
-Every existing packet needs an explicit dependency decision. Try the smallest
-relevant alternative once at its owner. Keep later agents on the proven path
-until evidence changes. Use a concrete negative example to expose the likely
-misreading without expanding the scope of the [285 mapped issues](2026-12-15-aiur-v1-component-review/implementation/README.md).
+Use the [first supervised handoff](2026-12-15-aiur-v1-component-review/implementation/launch/PILOT.md) to make the build order, trial boundaries and evidence clear before activation. Every existing packet needs an explicit dependency decision. Try the smallest relevant alternative once at its owner. Keep later agents on the proven path until evidence changes. Use a concrete negative example to expose the likely misreading without expanding the scope of the [285 mapped issues](2026-12-15-aiur-v1-component-review/implementation/README.md).
 
 ### Compare packages before rebuilding a component
 
-For each proposed component compare factory implementations, individual
-packages and the smallest in-house path. A temporary wrapper is an option
-when it ships an independently useful result sooner. Include integration,
-replacement costs and a test for when to keep or remove the dependency.
-See [the reuse study](2026-12-17-reuse-options/README.md). This comparison
-does not authorize a runtime rewrite or changes to the 285 parked issues.
+For each proposed component compare factory implementations, individual packages and the smallest in-house path. A temporary wrapper is an option when it ships an independently useful result sooner. Include integration, replacement costs and a test for when to keep or remove the dependency. See [the reuse study](2026-12-17-reuse-options/README.md). This comparison does not authorize a runtime rewrite or changes to the 285 parked issues.
 
 ### Explore voluntary contributions from personal agents
 
-Research a one-prompt way to offer unused capacity near reset to a chosen
-project. The donor controls the reserve and maximum share. Project owners
-select eligible work and required model classes. Explore owner approval for
-automatic [spec reviews of contributor PRs](2026-12-17-volunteer-agents/REVIEW.md).
-This is a design study. It authorizes no deployment, paid use or ticket activation.
+Research a one-prompt way to offer unused capacity near reset to a chosen project. The donor controls the reserve and maximum share. Project owners select eligible work and required model classes. Explore owner approval for automatic [spec reviews of contributor PRs](2026-12-17-volunteer-agents/REVIEW.md). This is a design study. It authorizes no deployment, paid use or ticket activation.
 
 ## 2026-12-16
 

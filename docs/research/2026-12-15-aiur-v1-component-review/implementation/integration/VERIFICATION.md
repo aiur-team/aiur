@@ -48,6 +48,23 @@ Use the [shared counterexample rule][rule] when an incorrect decision has materi
 5. **Report.** [PR Evidence Check](../components/BO-10.md#interfaces) binds each result to the repository, tested head, scope, trusted producer, attempt and artifact digest. Keep the property ID, trusted revision, tool version, actual target, assumptions, bounds and report in that artifact. A changed head or superseded attempt requires fresh evidence. A self-reported pass cannot close the gap.
 6. **Decide.** [Review Policy](../components/BO-14.md) sets the requirement. [Merge Queue](../components/BO-11.md) consumes it. A counterexample goes to the responsible owner. A changed statement goes to review. A timeout, insufficient bound or unavailable checker gives unknown. Do not retry indefinitely, weaken assertions or silently downgrade a required check. Optional experiments never hold unrelated deliveries. Record any exception through existing project authority.
 
+### Evidence across languages
+
+**Keep the rule with the project.** Teach the agent to find an existing check in the repository's instructions, package tests and trusted CI. Project skills can explain domain assumptions and point to one reviewed example. Load the relevant tool instructions only for that job. A missing tool stays visible. Never install a solver or rewrite the feature by inference.
+
+| Decision in an existing component | Minimum information |
+| --- | --- |
+| [Build Order](SKILLS.md#aiur-build-order-proof) | Name the behavior, a counterexample, the inputs it covers, the smallest adequate check and the cost limit. Ask what happens one step outside a proposed bound. |
+| [Native capability detection](../components/BO-20.md) and [Agent Runner](../components/BO-01.md) | Use the authorized project's existing isolated command or CI job. Check tool version and target support. Preserve the run identity. Unavailable support cannot be represented as success. |
+| [Component Tests](SKILLS.md#aiur-component-test-verify) | Use the native report. Record the claim, trusted harness and settings, checked revision, dependencies, artifact, attempt, checker, result and limits. Keep a proof, a finite check, a sampled test and a package observation separate. |
+| [PR Evidence](../components/BO-10.md) and [Review Policy](../components/BO-14.md) | Match the approved claim and current candidate against a trusted producer. Different domain, exclusions, flags, harness or solver version require fresh evaluation. An optional unknown stays visible. A required one remains unsatisfied. |
+
+These are review facts in the existing evidence, with a link to the original report. Start with one project-native job. No global proof format, new report database, universal parser or agent-supplied green flag. If a hosted system signs off only on a job, record that observed job outcome. Claim a particular property only when the trusted job binds it.
+
+**One requirement, two projects.** Compare [Dafny and its Node consumer](../../../2026-12-17-reuse-options/probes/TRANSFER.md) with [C and CBMC](../../../2026-12-17-reuse-options/probes/PORTABLE.md). Each project checks a quantity transfer using its own representation and runtime. In C, both versions passed 4,050 small examples. The full-domain check exposed a narrowed sum that let a full stack accept one more item. A restricted harness hid it. Preserve the failing native test. Never transfer a green result between those programs.
+
+**When the feature belongs to Aiur.** Start in the selected implementation language. [Kani and direct tests](../../../2026-12-17-reuse-options/probes/IMPACT-CHECKS.md) both exposed the fourth blocker only when we included it. Use Kani on actual Rust first when symbolic coverage matters. Lean can quantify over arbitrary lists in an independent model. TLC can explore the order of events. Reuse either study selectively. [Agent support](../../../2026-12-17-reuse-options/PROOF-TOOLS.md) alone does not justify maintaining a parallel implementation.
+
 ### A downstream example
 
 A game editor wants a retry of the same purchase to award one item. Its project owns that rule. A small model can check the transition on repeated receipt IDs. The built game must still handle two concurrent requests, a crash between award and acknowledgement and replay from another machine. Verify the write at the authoritative store. For a menu color change in that same game, use visual review. Neither task needs a game-specific rule in Aiur.
