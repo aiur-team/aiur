@@ -23,9 +23,12 @@ html.dark {
   --vp-code-block-bg: #111317;
 }
 
-html {
-  /* Switching reading modes can make a previously short page scroll. */
+/* Only the V1 guide can grow when switching from Human to Agent. */
+html:has(.VPNav .reading-mode) {
   scrollbar-gutter: stable;
+}
+
+html {
   background: var(--aiur-color-bg);
   transition: background-color 0.35s ease;
 }

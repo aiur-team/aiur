@@ -3,6 +3,14 @@ import { expect, test } from '@playwright/test'
 // Headless Chromium otherwise hides the classic scrollbar that shifts the header.
 test.use({ launchOptions: { ignoreDefaultArgs: ['--hide-scrollbars'] } })
 
+test('pages without the reading switch keep the full width of the legacy navigation', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await page.goto('guide/quick-start')
+  await expect(page.locator('.VPNav')).toBeVisible()
+  await expect(page.locator('.reading-mode')).toHaveCount(0)
+  await expect(page.locator('html')).toHaveCSS('scrollbar-gutter', 'auto')
+})
+
 test('the guide navigation stays in place when Agent mode adds a scrollbar', async ({ page }) => {
   const width = 1536
   await page.setViewportSize({ width, height: 600 })
