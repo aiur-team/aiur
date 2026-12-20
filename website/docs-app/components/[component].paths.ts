@@ -66,7 +66,7 @@ function render(entry: Audit['entries'][number], { rows }: Audit['directory']) {
   const evidence = f.evidence.map(ref => '- [' + code(ref) + '](' + source + ref + ')').join('\n')
   const pill = (label: string, value: string) =>
     '<span class="audit-tag" data-state="' + value + '">' + label + ' <b>' + value + '</b></span>'
-  const { story, host, level, language, contract, peers, ports, entries } = entry.profile
+  const { story, host, level, peers, ports, entries } = entry.profile
   const escape = (value: string) => value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
   const choice = options.get(s.id)!
   const implementation = choice.language
@@ -87,9 +87,13 @@ function render(entry: Audit['entries'][number], { rows }: Audit['directory']) {
     line('Entry points', tokens(ports.map(p => p.entry)))
   ].join('\n\n')
   const metrics = (t.measures ?? []).map(m => '**' + code(m.id) + '** · ' + m.unit + '. ' + m.rule)
-  const example = '<SequenceChart icon="' + s.icon + '" :actors=\'' + attr(story.actors) +
+  const example = s.id === 'BO-01' ? '<RunnerDiagrams />' : '<SequenceChart icon="' + s.icon + '" :actors=\'' + attr(story.actors) +
     '\' :messages=\'' + attr(story.messages) + '\' />'
-  return `[All components](/components/) / ${s.category} / ${s.id}
+  const position = [...rows].sort((a,b) => a.reviewRank - b.reviewRank)
+  const next = position[s.reviewRank]
+  return `<ReviewNav component="${s.id}" />
+
+[All components](/components/) / [${s.category}](/components/?category=${s.family}) / ${s.id} · [V1 specification](${skillSource}/implementation/components/${s.id}.md)
 
 # ${s.name}
 
@@ -164,11 +168,7 @@ ${operations.length ? '### Proposed operations\n\n' + operations.map(({ id, bind
     '\n- HTTP ' + code(b.http) + '\n- SDK ' + code(b.client) + (b.mcp ? '\n- MCP ' + code(b.mcp) : '')
   ).join('\n\n') : ''}
 
-::: details Proposed contract
-Original filing · ${language}
-
-<div class="profile-contract">${escape(contract)}</div>
-:::
+[Read the proposed contract in the V1 specification](${skillSource}/implementation/components/${s.id}.md#interfaces)
 
 [How interfaces work](/v1/architecture#interfaces)
 
@@ -316,7 +316,9 @@ ${evidence}
 
 ${entry.leads.length > 1 ? '**Also check** · ' + entry.leads.slice(1).join(' · ') : ''}
 
-[Current V1 specification](${skillSource}/implementation/components/${s.id}.md) · <a href="/#component/${s.slug}" target="_self">Homepage example</a> · [Original proposal](${source + research}/${entry.proposal}) · [Research question](${source + research}/${entry.study})
+<a href="/#component/${s.slug}" target="_self">Homepage example</a> · [Original proposal](${source + research}/${entry.proposal}) · [Research question](${source + research}/${entry.study})
+
+${next ? '[Next in build order · '+next.name+' →](/components/'+next.slug+')' : '[Back to all components](/components/)'}
 `
 }
 

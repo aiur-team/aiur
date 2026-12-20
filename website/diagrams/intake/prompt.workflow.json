@@ -1,0 +1,129 @@
+{
+  "schema_version": 2,
+  "diagram_type": "workflow",
+  "meta": {
+    "title": "Where a prompt can end · V1 design",
+    "locale": "en",
+    "quality_profile": "showcase",
+    "output": "prompt.workflow.html",
+    "feedback_links": false,
+    "legend": {
+      "mode": "hidden"
+    }
+  },
+  "layout": {
+    "mode": "auto"
+  },
+  "lanes": [
+    {
+      "id": "flow",
+      "label": "V1 proposal · Answers and message receipts stop at Verify without opening a ticket."
+    }
+  ],
+  "mainPath": [
+    "receive",
+    "understand",
+    "act",
+    "verify",
+    "ship"
+  ],
+  "nodes": [
+    {
+      "id": "receive",
+      "lane": "flow",
+      "type": "frontend",
+      "label": "Receive",
+      "sublabel": "Text, voice, image",
+      "icon": "mail",
+      "explanation": "Use the submitted message or transcript. An image can add context only when the host can pass it to a session with access. Report anything the agent cannot inspect."
+    },
+    {
+      "id": "understand",
+      "lane": "flow",
+      "type": "backend",
+      "label": "Understand",
+      "sublabel": "Check active work",
+      "icon": "search",
+      "explanation": "Identify the requested outcome and its scope. Look up related work and its owner when a change could overlap. A direct answer needs no ticket."
+    },
+    {
+      "id": "act",
+      "lane": "flow",
+      "type": "backend",
+      "label": "Act",
+      "sublabel": "Reply, send, ask, edit",
+      "icon": "tool",
+      "explanation": "Reply, send a message or make a permitted change. Open a Request if a decision is missing. Only an authorized responder can issue a Command."
+    },
+    {
+      "id": "verify",
+      "lane": "flow",
+      "type": "backend",
+      "label": "Verify",
+      "sublabel": "Proof or blocker",
+      "icon": "success",
+      "explanation": "Match the result to its proof. Cite the source, check the requested receipt or test the change on its exact revision. If blocked, name the missing fact or permission. Answer each independent part you can verify and stop there."
+    },
+    {
+      "id": "ship",
+      "lane": "flow",
+      "type": "external",
+      "label": "Ship",
+      "sublabel": "Confirm landing",
+      "icon": "flag",
+      "explanation": "Only an authorized change with matching verification and review can land. Confirm the intended target. Publishing and deploying each need separate proof."
+    }
+  ],
+  "edges": [
+    {
+      "id": "receive-understand",
+      "from": "receive",
+      "to": "understand",
+      "label": "Goal",
+      "role": "main",
+      "variant": "emphasis"
+    },
+    {
+      "id": "understand-act",
+      "from": "understand",
+      "to": "act",
+      "label": "Scope",
+      "role": "main",
+      "variant": "emphasis"
+    },
+    {
+      "id": "act-verify",
+      "from": "act",
+      "to": "verify",
+      "label": "Result",
+      "role": "main",
+      "variant": "emphasis"
+    },
+    {
+      "id": "verify-ship",
+      "from": "verify",
+      "to": "ship",
+      "label": "Approved code",
+      "role": "main",
+      "variant": "emphasis"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "A direct answer",
+      "items": [
+        "A user asks what a build is doing. Check the current build and return the observation. No ticket or release is needed.",
+        "Text inside an image cannot grant authority."
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "An authorized change",
+      "items": [
+        "Verify the requested behavior and a failure case on the reviewed revision. Confirm that revision landed on the intended target.",
+        "If the evidence is missing, report what remains unverified."
+      ]
+    }
+  ]
+}

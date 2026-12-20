@@ -43,6 +43,7 @@ interface Ticket {
   component: string
   members: string[]
   category: string
+  epic: string
   icon: string
   outcome: string
   example: string
@@ -69,6 +70,7 @@ interface Catalog {
 }
 interface Identity { id: string, name: string, component: string, members: string[], proposal: string, study: string }
 export interface Inputs {
+  epics: { key: string, title: string }[]
   catalog: Catalog
   tickets: Ticket[]
   inventory: Identity[]
@@ -82,7 +84,7 @@ export function readInputs(root: string): Inputs {
   const reviewed: { id: string, level: number, choice: string, failure: string, probe: string }[] =
     ['01-13', '14-26', '27-39', '40-52', '53-65', '66-78']
     .flatMap(file => read('implementation/sources/' + file))
-  const tickets: Ticket[] = read('plan').tickets
+  const { tickets, epics }: Pick<Inputs, 'tickets' | 'epics'> = read('plan')
   const catalog: Catalog = read('library/src/catalog')
   unique(reviewed.map(r => r.id), tickets.length, 'reviewed rating')
   for (const t of tickets) {
@@ -112,7 +114,7 @@ export function readInputs(root: string): Inputs {
     }
   }
   return {
-    catalog, tickets, inventory: read('inventory'),
+    catalog, tickets, epics, inventory: read('inventory'),
     levels: read('library/src/policies').method.levels,
     findings: ['01-19', '20-39', '40-59', '60-78'].flatMap(file => read('audit/' + file))
   }
@@ -123,13 +125,16 @@ function unique(keys: string[], size: number, what: string) {
   assert.equal(new Set(keys).size, size, 'duplicate ' + what)
 }
 
-export function validate(root: string, { tickets, catalog, findings, inventory }: Inputs) {
+export function validate(root: string, { tickets, epics, catalog, findings, inventory }: Inputs) {
   for (const rows of [tickets, findings, inventory]) unique(rows.map(r => r.id), 78, 'BO ID')
   unique(tickets.map(t => t.component), 78, 'component')
   unique(tickets.flatMap(t => t.members), 113, 'public capability')
   unique(catalog.items.map(i => i.id), 114, 'catalog capability')
   unique(catalog.audit.map(a => a.component), 78, 'settings owner')
-  unique(catalog.cats.map(c => c[0]), 14, 'category')
+  unique(catalog.cats.map(c => c[0]), 14, 'historical area')
+  unique(epics.map(e => e.key), 6, 'category')
+  unique(epics.map(e => e.title), 6, 'category title')
+  assert.deepEqual(new Set(tickets.map(t => t.epic)), new Set(epics.map(e => e.key)))
   assert.deepEqual(catalog.internal, ['system-utilities'])
   assert.deepEqual(tickets.flatMap(t => t.members).sort(),
     catalog.items.map(i => i.id).filter(id => !catalog.internal.includes(id)).sort(), 'orphan capability')
@@ -191,7 +196,16 @@ export function validate(root: string, { tickets, catalog, findings, inventory }
 export function assemble(root: string) {
   const inputs = readInputs(root)
   validate(root, inputs)
-  const { catalog, tickets, inventory, findings, levels } = inputs
+  const { catalog, tickets, epics, inventory, findings, levels } = inputs
+  // Review each component on its first appearance. Later slices keep their prerequisites.
+  const load = (name: string) => JSON.parse(readFileSync(resolve(root, research, 'implementation', name + '.json'), 'utf8'))
+  const graph: { id: string, component: string }[] = load('graph').tickets
+  const blocks: { tickets: string[] }[] = load('launch/order')
+  const order = blocks.flatMap(b => b.tickets)
+  unique(order, graph.length, 'review ticket')
+  const owners = new Map(graph.map(t => [t.id, t.component]))
+  const review = [...new Set(order.map(id => owners.get(id)))]
+  assert.deepEqual(new Set(review), new Set(tickets.map(t => t.id)), 'unknown review component')
   const profileFor = profiles(root, research)
   const entries = tickets.map(t => {
     const profile = profileFor(t.id, t.members)
@@ -208,7 +222,8 @@ export function assemble(root: string) {
     const leads = [...codes].map(key => methods[key as keyof typeof methods][0])
     const summary = {
       method: leads[0], value: profile.story.value, level: profile.level,
-      id: t.id, name: t.title, slug: t.component, category: t.category, icon: t.icon, goal: t.outcome,
+      id: t.id, name: t.title, slug: t.component, family: t.epic, area: t.category, reviewRank: review.indexOf(t.id) + 1,
+      category: epics.find(e => e.key === t.epic)!.title, icon: t.icon, goal: t.outcome,
       members: t.members, skill: t.skill, phase: t.milestone, wave: t.wave, dependencies: t.depends_on,
       current: f.current, ready: f.ready, effort: f.effort, full: f.full, confidence: f.confidence,
       approach: f.approach, availability: f.availability, balance: levels[t.assessment.level - 1][0]
@@ -223,8 +238,12 @@ export function assemble(root: string) {
     current: count('current', states), ready: count('ready', states), effort: count('effort', sizes),
     full: count('full', sizes), confidence: count('confidence', confidence), approach: count('approach', strategies)
   }
-  const categories = catalog.cats.map(([name]) => name)
-  return { entries, directory: { revision, reviewed, categories, totals, rows } }
+  const areas = catalog.cats.map(([name]) => name)
+  const categories = epics.map(e => e.title)
+  const families: { id: string, title: string, art: string, example: string }[] =
+    JSON.parse(readFileSync(resolve(root, 'website/public/directory.json'), 'utf8')).categories
+  assert.deepEqual(families.map(g => [g.id, g.title]), epics.map(e => [e.key, e.title]))
+  return { entries, directory: { revision, reviewed, categories, families, areas, totals, rows } }
 }
 export type Audit = ReturnType<typeof assemble>
 export type Row = Audit['entries'][number]['summary']

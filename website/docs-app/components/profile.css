@@ -9,5 +9,4 @@
 .component-profile .topic-line strong:first-child { display:block; color:var(--vp-c-text-2); font-size:13px; margin-bottom:2px; }
 .component-profile .vp-doc .topic-line code { display:inline-block; max-width:100%; white-space:normal; overflow-wrap:anywhere; margin:3px 4px 3px 0; line-height:1.5; }
 .component-profile .profile-caption { font:550 12px/1.4 var(--vp-font-family-mono); letter-spacing:.06em; color:var(--vp-c-text-2); text-transform:uppercase; margin:20px 0 10px; }
-.component-profile .profile-contract { white-space:pre-wrap; overflow-wrap:anywhere; font:13px/1.65 var(--vp-font-family-mono); }
 @media(max-width:480px){ .component-profile .vp-doc .audit-strip{display:grid; grid-template-columns:repeat(2,minmax(0,1fr));} .component-profile .vp-doc .audit-tag{white-space:normal;} }

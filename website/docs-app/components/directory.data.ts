@@ -7,6 +7,6 @@ export { data }
 
 export default defineLoader({
   watch: ['audit/*.json', 'library/src/*.json', 'plan.json', 'inventory.json',
-    'implementation/sources/*.json'].map(p => '../../../' + research + '/' + p),
+    'implementation/sources/*.json', 'implementation/launch/order.json', 'implementation/graph.json'].map(p => '../../../' + research + '/' + p),
   load: () => assemble(resolve('../..')).directory
 })

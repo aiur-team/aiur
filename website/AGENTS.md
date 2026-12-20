@@ -23,6 +23,11 @@ missing one. A genuinely new page also needs a sidebar entry in
 
 Shared UI belongs in `packages/aiur-style`; consume its tokens, fonts, assets and scripts instead of copying them into the website or docs.
 
+For a handbook workflow, architecture or sequence diagram, use the
+[website diagram skill](skills/aiur-diagram/SKILL.md). Keep editable JSON
+under `diagrams/`, publish only the static SVG under `public/diagrams/`
+and explain the behavior in page text. See the [current examples](DOCUMENTATION.md#handbook-diagrams).
+
 ## Guards
 
 Run before every push:

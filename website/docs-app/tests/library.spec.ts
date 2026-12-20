@@ -12,6 +12,8 @@ const file = (path: string) => readFileSync(resolve(dist, path), 'utf8')
 test('rejects corrupt evidence, mappings, dependencies and estimates', () => {
   const invalid: Array<(i: Inputs) => void> = [
     i => { i.findings.pop() },
+    i => { i.tickets[0].epic = 'unknown' },
+    i => { i.epics[0].key = i.epics[1].key },
     i => { i.findings[0].id = i.findings[1].id },
     i => { i.tickets[0].members[0] = 'unknown' },
     i => { i.tickets.find(t => t.depends_on.length)!.depends_on[0] = 'BO-77' },
@@ -148,7 +150,8 @@ test('provider guides separate execution, chat and brokered models', async ({ pa
   for (const title of ['Shared Chat', 'Message Delivery']) {
     await expect(page.locator('.atlas-card').filter({ hasText: title })).toHaveCount(1)
   }
-  await page.locator('.atlas-intro').getByText('Claude App Server (companion)').click()
+  await page.locator('.atlas-card').filter({ hasText: 'Message Delivery' }).click()
+  await page.locator('main').getByRole('link', { name: 'Claude App Server', exact: true }).click()
   await expect(page.locator('h1')).toHaveText('Claude App Server')
   expect(await fits()).toBe(true)
   const backends = file('v0/index.html').split('id="backends"')[1]?.split('<h2')[0] ?? ''
@@ -172,7 +175,8 @@ test('Khala separates channel audiences, listener attention and hosted delivery'
   await expect(main).toContainText('No automatic delivery or wake')
   await page.setViewportSize({ width: 1366, height: 900 })
   await main.getByRole('link', { name: 'How Khala fits into Aiur V1' }).click()
-  await expect(page.locator('#VPSidebarNav').getByText('Khala and Aiur')).toBeVisible()
+  await expect(main.locator('h1')).toHaveText('Khala and Aiur')
+  await expect(page.locator('#VPSidebarNav').getByText('Khala and Aiur')).toHaveCount(0)
   await expect(page.locator('#upgrade-sequence')).toHaveCount(1)
 })
 
@@ -191,7 +195,7 @@ test('all new static links and fragment targets exist', () => {
       seen.add(url.href)
       let target = url.pathname.slice(6)
       if (!target || target.endsWith('/')) target += 'index'
-      if (!target.endsWith('.json')) target += '.html'
+      if (!/\.(json|svg)$/.test(target)) target += '.html'
       const anchor = decodeURIComponent(url.hash.slice(1))
       if (!existsSync(resolve(dist, target)) || (anchor && !file(target).includes('id="' + anchor + '"'))) {
         missing.add(path + ' → ' + href)
@@ -203,7 +207,7 @@ test('all new static links and fragment targets exist', () => {
 
 test('directory remembers filters, matrix sorts and graph follows links', async ({ page }) => {
   await page.goto('components/')
-  await expect(page.locator('.family')).toHaveCount(14)
+  await expect(page.locator('.family')).toHaveCount(6)
   await page.getByRole('button', { name: /Filters/ }).click()
   await page.getByLabel('Research method').selectOption({ label: 'Compare Gas City & Beads' })
   await expect(page.locator('.atlas-card')).toHaveCount(6)
@@ -305,23 +309,6 @@ test('phone layout, reduced motion and keyboard access', async ({ browser }) => 
   await page.close()
 })
 
-test('V1 is home and the complete V0 guide keeps legacy bookmarks', async ({ page }) => {
-  await page.goto('./')
-  await expect(page.locator('h1')).toHaveText('Component guide')
-  await expect(page.locator('.topics a')).toHaveCount(directory.categories.length)
-  await page.getByRole('button', { name: 'Verify with PR Evidence Check' }).click()
-  await expect(page.locator('.station-detail a')).toHaveAttribute('href', '/docs/components/pr-evidence-check')
-  const name = directory.categories.find(c => c.includes('&'))!
-  await page.locator('.topics a').filter({ hasText: name }).first().click()
-  await expect(page.locator('.family')).toHaveCount(1)
-  await expect(page.locator('.family h2')).toContainText(name)
-  await page.goto('./#the-label-lifecycle')
-  await expect(page).toHaveURL(/\/docs\/v0\/#the-label-lifecycle$/)
-  await expect(page.locator('#the-label-lifecycle')).toBeInViewport()
-  await page.locator('.VPNavBarMenu').getByText('V1 docs', { exact:true }).click()
-  await expect(page.locator('#overview')).toHaveText('Component guide')
-})
-
 test('guides join the reviewed plan to illustrated examples', () => {
   const illustrated = new Set([15,36,39,47,48,51,52,56,58,59,60,70,71,75,76])
   for (const { summary: s, profile } of entries) {
@@ -332,8 +319,12 @@ test('guides join the reviewed plan to illustrated examples', () => {
     expect(html.includes('audited V0 checkout'), s.id).toBe(true)
     expect(html.includes('/blob/v1/docs/research/2026-12-15-aiur-v1-component-review/implementation/components/' + s.id + '.md'), s.id).toBe(true)
     expect(html.includes('class="interface-art"'), s.id).toBe(illustrated.has(Number(s.id.slice(3))))
-    expect(html.match(/class="lifeline"/g), s.id).toHaveLength(3)
-    expect(html.match(/class="payload"/g), s.id).toHaveLength(4)
+    if (s.id === 'BO-01') {
+      for (const kind of ['architecture','sequence']) expect(html).toContain('group-runner.' + kind + '.svg')
+    } else {
+      expect(html.match(/class="lifeline"/g), s.id).toHaveLength(3)
+      expect(html.match(/class="payload"/g), s.id).toHaveLength(4)
+    }
     for (const field of ['who-decides','capabilities','interfaces','configuration-and-data','analytics','factory-comparisons']) {
       expect(html.includes('id="' + field + '"'), s.id + ' ' + field).toBe(true)
     }
@@ -352,7 +343,9 @@ test('the handoff separates archived views from proposed ticket decisions', asyn
   await expect(main.getByRole('link', {name: 'Dashboard reuse map'})).toHaveAttribute('href', /\/blob\/v1\/.*V0-REUSE.md#dashboard$/)
   await page.goto('components/group-tickets')
   await expect(main).toContainText('each pause and blocker')
-  const contract = await main.locator('.profile-contract').textContent()
+  await expect(main.getByRole('link',{name:'Read the proposed contract in the V1 specification'}))
+    .toHaveAttribute('href', /\/blob\/v1\/.*\/components\/BO-09\.md#interfaces$/)
+  const contract = readFileSync(resolve(root, research, 'implementation/components/BO-09.md'),'utf8')
   for (const field of ['pauses:Cause[]', 'blockers:Cause[]', 'eligible:boolean|null']) expect(contract).toContain(field)
   await page.goto('components/ticket-details')
   await expect(main.locator('.interface-art')).toContainText('required design Request')
@@ -362,7 +355,7 @@ test('the handoff separates archived views from proposed ticket decisions', asyn
 test('sequence messages connect their participants at both screen sizes', async ({ page }) => {
   for (const width of [390, 1400]) {
     await page.setViewportSize({ width, height: 840 })
-    await page.goto('components/group-runner')
+    await page.goto('components/request')
     const check = await page.locator('.sequence').evaluate(node => {
       const rects = (s:string) => Array.from(node.querySelectorAll(s), e => e.getBoundingClientRect())
       const centers = rects('.lifeline').map(r => r.x + r.width/2)

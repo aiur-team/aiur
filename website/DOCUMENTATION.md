@@ -6,14 +6,20 @@ The marketing page at `/` and the handbook at `/docs/` share the Aiur theme. Bui
 
 | Path under /docs/ | Owner |
 | --- | --- |
-| `/`, `v1/quick-start` | [V1 landing page](docs-app/components/Start.vue), delivery map, category links and first steps. |
+| `/`, `v1/quick-start` | [Overview](docs-app/components/Start.vue), [interactive route](docs-app/components/GuideMap.vue), six categories and first steps. |
 | `v0/` | [V0 landing page](docs-app/v0/index.md). Legacy guides and API references keep their original paths. |
 | `guide/`, `reference/`, `concepts/`, `apis/` | Shipped behavior. Keep the current command and installation caveats here. |
 | `reference/components` | Existing product registry and release details. Preserve the route and its fragments. |
 | `components/`, `components/matrix`, `components/graph?focus=BO-15` | V1 proposals. [Directory](docs-app/components/Directory.vue) and [graph](docs-app/components/Graph.vue) consume the same projection. Keep query parameters shareable. |
 | `components/request` and peers | [Dynamic paths](docs-app/components/%5Bcomponent%5D.paths.ts) generate static Markdown for every BO ID. Label proposed bindings explicitly. |
 | `components.json` | Machine-readable summary and evidence built by the [site config](docs-app/.vitepress/config.ts). The earlier registry stays at `directory.json`. |
-| `v1/` | [Architecture and decision guides](docs-app/v1/). The roadmap and decisions include their research sources directly. |
+| `v1/` | Older [design references](docs-app/v1/) remain available at their original URLs and through relevant components. Keep them off the main reading path and search results. |
+
+### Review order
+
+The [order selector](docs-app/components/ReviewNav.vue) lists each component once, at its first ticket in the [reviewed order](../docs/research/2026-12-15-aiur-v1-component-review/implementation/launch/order.json). The guide links to its current specification, which owns any conditional prerequisites. Reading a page never activates work.
+
+The same six categories on the homepage and in the guide come from the plan. A component also keeps its historical focus area for old directory queries and fragment links. Selecting a phase explains a possible route. Selecting a category reveals names. Each icon links to a detailed guide.
 
 ### Route compatibility
 
@@ -52,7 +58,16 @@ Follow the [audit instructions](../docs/research/2026-12-15-aiur-v1-component-re
 
 [Guide records](docs-app/components/profiles/) own the value statement, walkthrough, rationale, dashboard example, data, suggested measurement and sequence labels for each stable identifier. [The join](docs-app/scripts/profiles.ts) validates the records against the implementation plan, capability owners and pinned sources. Edit the plan for a change in scope, interfaces or decision authority. Keep observed measurements separate from proposed ones.
 
-Use [InterfaceArt](docs-app/components/InterfaceArt.vue) for proposed views with example data. Other guides render [SequenceChart](docs-app/components/SequenceChart.vue) with three participants and four messages. Check both light and dark themes at phone and desktop widths. Confirm arrow ends align with participant lifelines and that text remains readable without a horizontal scroll.
+## Handbook diagrams
+
+Use [InterfaceArt](docs-app/components/InterfaceArt.vue) for proposed views with example data. [SequenceChart](docs-app/components/SequenceChart.vue) fits simple exchanges between three participants. Check arrow ends against the participant lifelines. When ownership, early exits or recovery are harder to explain, use the [website diagram skill](skills/aiur-diagram/SKILL.md) and its pinned Archify renderer.
+
+| Page | Editable source | What to preserve |
+| --- | --- | --- |
+| [Docs home](docs-app/components/Start.vue) | [Prompt workflow](diagrams/intake/prompt.workflow.json) | Five stages from Receive to Ship. Answers and message receipts end at Verify. Check the stage selector after a layout change. |
+| [Agent Runner](docs-app/components/RunnerDiagrams.vue) | [Architecture](diagrams/group-runner/group-runner.architecture.json) and [sequence](diagrams/group-runner/group-runner.sequence.json) | Distinguish a reservation from a launch. Show role delivery, recovery of the same attempt and the limits of simulated evidence. |
+
+Keep the JSON outside the public tree. Regenerate the corresponding [static SVGs](public/diagrams/) in the same change. Leave standalone HTML and tool receipts in scratch. Check the captions, keyboard links and phone layout in light and dark themes. The handbook builds offline from these files.
 
 ## Check a change
 
