@@ -3,7 +3,6 @@ import {levels} from './balance.js';
 import {levelPicker} from './level-picker.js';
 import {arrange,mapDrawing} from './atlas-layout.js';
 import {mapHints} from './atlas-hints.js';
-import {currentHash} from './trials.js';
 
 // One way into each category for new visitors. Preserve the same order as the map.
 const starters={
@@ -18,9 +17,16 @@ export function atlas({data,glyph,esc,open,clear,edges}){
  const rows=categories.flatMap(g=>data.components.filter(c=>c.category===g.id).sort((a,b)=>a.level-b.level||a.name.localeCompare(b.name)));
  const byId=new Map(rows.map(c=>[c.id,c])),count=id=>rows.filter(c=>c.category===id).length;
  const {pairs,links}=edges;
- const params=new URLSearchParams(location.search),asked=params.get('category');
- let level=/^[1-5]$/.test(params.get('level'))?Number(params.get('level')):0;
- let family=groups.has(asked)?asked:null,pinned=null,shown=null,preview=null,pool=rows;
+ let level=0,family=null,pinned=null,shown=null,preview=null,pool=rows;
+ function readFilters(){
+  const params=new URLSearchParams(location.search),asked=params.get('category');
+  const next=groups.has(asked)?asked:null;
+  const band=/^[1-5]$/.test(params.get('level'))?Number(params.get('level')):0;
+  if(next===family&&band===level&&list.childElementCount)return;
+  family=next;
+  level=band;
+  fill(true);
+ }
 
  const at=new Map();
  stage.innerHTML=mapDrawing({levels,rows,groups,pairs,byId,esc,glyph});
@@ -154,7 +160,7 @@ export function atlas({data,glyph,esc,open,clear,edges}){
   if(!stage.contains(e.target))show(null);
  }
  svg.onpointerenter=svg.onpointermove=e=>{if(!still&&e.pointerType==='mouse')inspect(closest(e))};
- svg.onpointerleave=()=>{if(!still)inspect(null)};
+ svg.onpointerleave=e=>{if(!still&&e.pointerType==='mouse')inspect(null)};
  // A bookmark may predate a category change. Keep compatible filters just
  // as when selecting a dimmed dot, so the card belongs to the active list.
  function reveal(id){
@@ -168,6 +174,8 @@ export function atlas({data,glyph,esc,open,clear,edges}){
   const id=e.detail===0?e.target.closest('.mapNode')?.dataset.id:closest(e),sector=e.target.closest('.mapSector');
   if(sector)return choose(family===sector.dataset.legend?null:sector.dataset.legend);
   if(!id){clear();show(null);return}
+  // A second tap on a pinned dot offers the same inspection as hover.
+  if(e.pointerType==='touch'&&id===pinned){show(preview===id?null:id);return}
   reveal(id);
   open(id,false,nodes.get(id));
   if(e.pointerType==='touch')show(null);
@@ -178,10 +186,10 @@ export function atlas({data,glyph,esc,open,clear,edges}){
   for(const move of stage.getAnimations())move.addEventListener('finish',position,{once:true});
  };
  document.addEventListener('click',e=>{
-  if(pinned&&e.target instanceof Element&&!e.target.closest('#mapStage,#finder,#results,#mapLegend,.levelPicker'))clear();
+  if(pinned&&e.target instanceof Element&&!e.target.closest('#mapStage,#cardDeck,#results,#mapLegend,.levelPicker'))clear();
  });
  svg.addEventListener('focusin',e=>{const node=e.target.closest('.mapNode');if(node?.matches(':focus-visible'))show(node.dataset.id)});
- svg.addEventListener('focusout',()=>show(null));
+ svg.addEventListener('focusout',e=>{if(!e.relatedTarget?.closest('.mapTipFrame'))show(null)});
  svg.onkeydown=e=>{
   const step={ArrowRight:1,ArrowDown:1,ArrowLeft:-1,ArrowUp:-1}[e.key];
   if(!step)return;
@@ -207,9 +215,11 @@ export function atlas({data,glyph,esc,open,clear,edges}){
  list.onpointerleave=()=>inspect(null);
  list.addEventListener('focusin',e=>{if(e.target.matches('.mapChip:focus-visible'))show(e.target.dataset.entry)});
  list.addEventListener('focusout',()=>show(null));
- fill();
- reveal(currentHash(location.hash).split('#component/')[1]);
+ // Back can restore both filters and a card. Rebuild its pool before the card opens.
+ readFilters();
+ window.addEventListener('popstate',readFilters);
  return (id,fromDot=false)=>{
+  reveal(id);
   if(fromDot)preview=id;
   else if(preview!==id)preview=null;
   pinned=shown=id;

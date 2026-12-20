@@ -46,9 +46,9 @@ export function cardNavigation(panel,reduced,visit){
   return ()=>{
    const slide=(el,frames,duration)=>el.animate(frames,{duration,easing:'cubic-bezier(.22,.72,.2,1)',fill:'both'});
    const offset=n=>`translateX(${direction*n}%)`;
-   const exit=slide(old,[{opacity:1,transform:offset(0)},{opacity:0,transform:offset(-30)}],220);
-   const enter=slide(content,[{opacity:0,transform:offset(30)},{opacity:1,transform:offset(0)}],340);
-   effects=[exit,enter,slide(frame,[{height:height+'px'},{height:content.offsetHeight+'px'}],340)];
+   const exit=slide(old,[{opacity:1,transform:offset(0)},{opacity:0,transform:offset(-30)}],270);
+   const enter=slide(content,[{opacity:0,transform:offset(30)},{opacity:1,transform:offset(0)}],400);
+   effects=[exit,enter,slide(frame,[{height:height+'px'},{height:content.offsetHeight+'px'}],400)];
    frame.style.removeProperty('height');
    enter.onfinish=()=>{if(outgoing===old)stop()};
   };

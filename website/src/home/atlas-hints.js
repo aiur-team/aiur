@@ -75,24 +75,53 @@ function tipArea(tip,p,size,bounds,avoid,points){
 }
 
 function tipPosition(tip,p,size,bounds,avoid,points){
- tip.style.removeProperty('max-width');
- let area=tipArea(tip,p,size,bounds,avoid,points);
- // On a narrow phone a two-column preview may fit only on one side of
- // the selection. Prefer wrapping a row to showing just its heading.
- if(area.h<92&&tip.scrollHeight>area.h&&tip.offsetWidth>200){
-  tip.style.maxWidth='200px';
-  const compact=tipArea(tip,p,size,bounds,avoid,points);
-  if(compact.h>area.h)area=compact;
-  else tip.style.removeProperty('max-width');
+ // Prefer two columns, then stack the tables if the controls and the
+ // pinned name leave too little space to read a row above the arrow.
+ let area;
+ for(const layout of ['full','narrow','stack']){
+  tip.dataset.layout=layout;
+  const next=tipArea(tip,p,size,bounds,avoid,points);
+  if(!area||next.h>area.h)area={...next,layout};
+  if(next.h>=Math.min(92,tip.scrollHeight+2))break;
  }
+ tip.dataset.layout=area.layout;
  tip.style.maxHeight=Math.floor(area.h)+'px';
  tip.toggleAttribute('data-scroll',tip.scrollHeight>tip.clientHeight+1);
- place(tip,area);
+ return area;
 }
 
 export function mapHints({stage,tip,nodes,byId,at,list,edges,glyph,esc,show}){
  const $=s=>document.querySelector(s),label=$('#mapName');
+ // Keep the control outside the tooltip's accessible description. Its place
+ // after the SVG also lets a keyboard user tab directly from the active dot.
+ const frame=document.createElement('div');
+ frame.className='mapTipFrame';
+ frame.innerHTML=`<div class="mapTipFade" hidden><button type="button" aria-controls="mapTip">${glyph('chevron-down',18)}</button></div>`;
+ const fade=frame.firstElementChild,button=fade.firstElementChild;
+ $('#mapSvg').after(frame);
+ frame.prepend(tip);
+ tip.tabIndex=-1;
  let pinned,preview,timer;
+ function updateControl(){
+  fade.hidden=tip.hidden||!tip.hasAttribute('data-scroll');
+  if(fade.hidden)return;
+  const end=tip.scrollHeight-tip.clientHeight-tip.scrollTop<=1;
+  fade.classList.toggle('atEnd',end);
+  button.setAttribute('aria-label',end?'Back to top of connections':'Scroll down through connections');
+ }
+ function page(direction){
+  // Leave overlap between pages so the fade cannot hide a skipped row.
+  tip.scrollTop=direction?tip.scrollTop+direction*Math.max(20,tip.clientHeight-2*fade.offsetHeight):0;
+  updateControl();
+ }
+ tip.onscroll=updateControl;
+ button.onmousedown=e=>e.preventDefault();
+ button.onclick=()=>page(fade.classList.contains('atEnd')?0:1);
+ button.onwheel=e=>{
+  if(e.ctrlKey||!e.deltaY)return;
+  e.preventDefault();
+  tip.scrollTop+=e.deltaY;
+ };
  function position(){
   if(label.hidden&&tip.hidden)return;
   const box=stage.getBoundingClientRect(),size=stage.clientWidth;
@@ -116,12 +145,13 @@ export function mapHints({stage,tip,nodes,byId,at,list,edges,glyph,esc,show}){
   const upper=Math.max($('#mast').getBoundingClientRect().bottom,section.top),lower=Math.min(innerHeight,section.bottom);
   const bounds={left:12-box.left,right:right-box.left-12,top:upper-box.top+6,bottom:lower-box.top-8};
   if(!desktop&&!$('#finder').hidden){
-   avoid.push(rect($('#close')));
+   avoid.push(rect($('#close')),rect($('#componentStrip')));
    if(!$('.cardSteps').hidden)avoid.push(rect($('.cardSteps')));
   }
   if(preview!==pinned)avoid.push(around(target,size*.03));
   if(!desktop)avoid.push(rect($('.mapBar')));
-  tipPosition(tip,target,size,bounds,[...avoid,...controls],neighbors);
+  place(frame,tipPosition(tip,target,size,bounds,[...avoid,...controls],neighbors));
+  updateControl();
  }
  function hint(id,hover){
   clearTimeout(timer);
@@ -133,7 +163,7 @@ export function mapHints({stage,tip,nodes,byId,at,list,edges,glyph,esc,show}){
   }
   for(const el of document.querySelectorAll('[aria-describedby="mapTip"]'))el.removeAttribute('aria-describedby');
   tip.hidden=!hover;
-  if(!hover)return position();
+  if(!hover){fade.hidden=true;return position()}
   const c=byId.get(hover),node=nodes.get(hover),entry=list.querySelector(`[data-entry="${hover}"]`);
   node.setAttribute('aria-describedby','mapTip');
   entry?.setAttribute('aria-describedby','mapTip');
@@ -151,12 +181,15 @@ export function mapHints({stage,tip,nodes,byId,at,list,edges,glyph,esc,show}){
    timer=setTimeout(()=>show(id),id?100:220);
   }else show(id);
  }
- tip.onpointerenter=()=>clearTimeout(timer);
- tip.onpointerleave=()=>show(null);
+ frame.onpointerenter=()=>clearTimeout(timer);
+ frame.onpointerleave=e=>{if(e.pointerType==='mouse')show(null)};
+ frame.onfocusout=e=>{
+  if(!frame.contains(e.relatedTarget)&&e.relatedTarget?.getAttribute('aria-describedby')!=='mapTip')show(null);
+ };
  stage.addEventListener('keydown',e=>{
   if(tip.hidden||!tip.hasAttribute('data-scroll')||!['PageUp','PageDown'].includes(e.key))return;
   e.preventDefault();
-  tip.scrollTop+=tip.clientHeight*(e.key==='PageDown'?1:-1);
+  page(e.key==='PageDown'?1:-1);
  });
  const resize=new ResizeObserver(position);
  resize.observe(stage);
