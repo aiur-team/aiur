@@ -254,7 +254,7 @@ test('shared skill routes remain separate from integration inputs', async ({ pag
   await page.goto('components/graph?focus=BO-11')
   const graph = page.locator('.flow-grid')
   const routes = page.getByRole('region', { name: 'Related skill routes' })
-  await expect(graph).toContainText('Test inputs · 3')
+  await expect(graph).toContainText('Test inputs (3)')
   await expect(graph).toContainText('PR Check')
   await expect(graph).not.toContainText('CI Diagnosis')
   await expect(routes).toContainText('/aiur-pr-review')
@@ -321,7 +321,12 @@ test('guides join the reviewed plan to illustrated examples', () => {
     expect(html.includes('/blob/v1/docs/research/2026-12-15-aiur-v1-component-review/implementation/components/' + s.id + '.md'), s.id).toBe(true)
     expect(html.includes('class="interface-art"'), s.id).toBe(illustrated.has(Number(s.id.slice(3))))
     if (s.id === 'BO-01') {
-      for (const kind of ['architecture','sequence']) expect(html).toContain('group-runner.' + kind + '.svg')
+      const graph = JSON.parse(readFileSync('../diagrams/group-runner/group-runner.architecture.json', 'utf8'))
+      for (const { id } of graph.components) expect(html).toContain('data-node-id="' + id + '"')
+      for (const { from, to } of graph.connections)
+        expect(html).toContain(`data-edge-from="${from}" data-edge-to="${to}"`)
+      expect(html).toContain('group-runner.sequence.svg')
+      expect(file('diagrams/group-runner/group-runner.architecture.svg')).toContain('archify-diagram-title')
     } else {
       const src = 'diagrams/examples/' + s.id + '.svg'
       expect(html, s.id).toContain('src="/docs/' + src + '"')
@@ -331,7 +336,7 @@ test('guides join the reviewed plan to illustrated examples', () => {
     for (const field of ['who-decides','capabilities','interfaces','configuration-and-data','analytics','factory-comparisons']) {
       expect(html.includes('id="' + field + '"'), s.id + ' ' + field).toBe(true)
     }
-    expect(html.includes('Determinism · ' + profile.level + '/5 · ' + s.balance), s.id).toBe(true)
+    expect(html.includes('Determinism ' + profile.level + '/5 (' + s.balance + ')'), s.id).toBe(true)
     for (const p of profile.peers) expect(html.includes(p.url), p.url).toBe(true)
   }
 })
@@ -400,7 +405,7 @@ test('a waiting build keeps the active session visible in the V1 plan', async ({
   await page.setViewportSize({width: 390, height: 844})
   await page.getByRole('link', { name: 'When a build waits and other work can continue' }).click()
   await expect(page.locator('main #when-a-build-waits')).toBeInViewport()
-  await expect(page.locator('main blockquote').filter({ hasText: 'Build waiting' })).toContainText('Your session is active')
+  await expect(page.locator('main blockquote').filter({ hasText: 'The build is waiting' })).toContainText('Your session is active')
   await expect(page.locator('main')).toContainText('synchronous client might have to wait')
   await expect(page.locator('main')).toContainText('saving a project effort weight leaves dispatch priority unchanged')
   const split = page.locator('main table').filter({ hasText: 'Threads granted' })
