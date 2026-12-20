@@ -34,9 +34,9 @@ export function validate(rows: Example[], tickets: Ticket[]) {
   assert.equal(inputs.size,285)
 }
 
-export function loadExamples(root: string) {
+export function loadExamples(root: string, sourceTickets?: Ticket[]) {
   const read = (file:string) => JSON.parse(readFileSync(join(root,file),'utf8'))
-  const tickets: Ticket[] = read('graph.json').tickets
+  const tickets: Ticket[] = sourceTickets ?? read('graph.json').tickets
   const examples: Example[] = ranges.flatMap(range => {
     const part = read('launch/cases/'+range+'.json')
     assert.equal(part.length,13,range)
@@ -44,6 +44,12 @@ export function loadExamples(root: string) {
   })
   validate(examples,tickets)
   return {tickets, examples}
+}
+
+// Reuse the existing brief examples at the relevant sections of the prompt guide.
+export const intakeSections: Record<string, string> = {
+  'V1-20-A': 'Receive', 'V1-20-B': 'Receive', 'V1-42-B': 'Understand',
+  'V1-42-D': 'Verify', 'V1-60-C': 'Receive'
 }
 
 // One planning note per participant. These are proposed boundaries, not package dependencies.
