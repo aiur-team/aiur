@@ -2,9 +2,11 @@
 
 **V1 research decision · 16 December 2026.** A component opts into each interface. A CLI entry earns its place when a person or script can accomplish a distinct task with a bounded input and meaningful result. A library function, skill, view or adapter can stand alone without a new command. Start with one offline graph reader. Then add Request and compare a real decision across callers. Keep the remaining candidates subject to demand and the [scope rule](../LEAN.md).
 
-[Library examples](#four-library-examples) · [All 113 capabilities](#capability-decisions) · [Shared skill routes](#shared-skill-routes) · [Ticket controls](#ticket-controls) · [Disproof tests](#disproof-tests)
+[Library examples](#four-library-examples) · [113 original capabilities](#capability-decisions) · [Shared skill routes](#shared-skill-routes) · [Ticket controls](#ticket-controls) · [Disproof tests](#disproof-tests)
 
 These are proposed bindings, including command spellings and typed IDs. They do not establish installation, release or authorization. For usable V0 paths and their constraints see [CLI](../components/BO-45.md#existing-work), [Usage Ledger](../components/BO-22.md#existing-work) and [Quota Monitor](../components/BO-23.md#existing-work). In particular a CLI example in the recovered library can be absent in a released package.
+
+**114 current capabilities.** [Login Profiles](../components/BO-79.md#interfaces) adds one skill capability with three local actions. The two optional [artifact skills](../additions/login-profiles/SKILLS.md#artifact-routes) point to an existing owner. They add no command, network service or project setting. The original 113 declarations below remain reproducible.
 
 ## Sharing guidance
 

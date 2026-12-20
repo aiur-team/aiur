@@ -9,6 +9,8 @@
 | [Companion](#companion) | 6 | 6 | 0 |
 | Total | 78 | 58 | 20 |
 
+**With the later proposal, 73 of 79 jobs can use one Aiur package.** [Login Profiles](../components/BO-79.md#v1-79-b) needs a local Claude Code installation and two authorized logins for its example. It can open a chat without a ticket, runner, multiplexer or factory. A separate request to copy an artifact uses [Artifact Bridge](../components/BO-63.md#interfaces) or an equivalent authorized operation. The table covers the original filing.
+
 ## What the counts mean
 
 For each job, remove the other Aiur packages and keep the listed input. Can the caller still obtain that result? Count a useful explanation or preview, even when a later change needs more authority. A fake service or an empty screen proves no useful result. Each row links to the [reviewed specification](../README.md) and the ticket defining the example.

@@ -81,3 +81,7 @@ A creator asks an existing Claude session to review a prototype. The agent can r
 
 **Scope** · One primary component and one selected execution route at a time. The first reservation launches nothing. The Codex SDK remains one candidate for the initial comparison. None of the other routes, Khala, model catalogs or a monorepo transfer becomes a mandatory prerequisite.
 <!-- #endregion public -->
+
+## Two local Claude Code sign-ins
+
+[Login Profiles](../components/BO-79.md) selects and verifies the effective account on one host. Follow [the setup or handoff skill](../additions/login-profiles/SKILLS.md). Native Claude Code owns authentication. A chat handoff cannot move a running attempt, reservation or claim. API routes, quotas and terminal reattachment retain their own owners. Another provider joins only after demonstrating equivalent isolation and recovery.

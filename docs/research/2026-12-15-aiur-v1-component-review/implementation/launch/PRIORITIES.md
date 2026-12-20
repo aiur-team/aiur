@@ -67,6 +67,7 @@ First try the responsive Dashboard in the phone browser and the operating system
 
 | Request | Where to reconsider | Why it stays separate |
 | --- | --- | --- |
+| [Login Profiles](../components/BO-79.md) | When a caller needs two local Claude Code accounts | Start with verified setup and launch. Switch only after both work. [Four local drafts](../components/BO-79.md#implementation-units) stay outside the pilot. Artifact Bridge owns optional transfers. |
 | [Missing native adapter](PROVIDER.md#conditional-scope-correction) | Between #9063 and #9064, only after both middle units | A missing entry cannot be invented in the example. Review one scope change if existing providers cannot supply it. |
 | [Review reference and verdict #9349](https://github.com/aiur-team/aiur/issues/9349) | When exposing a gated workflow or its view | A host request. Preserve unavailable states. No V0 retrofit. |
 | [Private answer #9351](https://github.com/aiur-team/aiur/issues/9351) | After a supervised run, only for a named chat consumer | Require a private channel and an enforced budget. Avoid creating a ticket for an answer. |
