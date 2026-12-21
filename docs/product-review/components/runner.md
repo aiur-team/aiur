@@ -6,6 +6,8 @@ Product preferences for the researcher to assess across Aiur — lean functional
 
 ## Takeaways
 
+- Reviewer wants continuous improvement of the product and how the factory works. Assess missed intent even in apparently successful runs. A dedicated reviewer is one option.
+
 - Users should be free to give mixed feedback. Keep unrelated work with the right owner, retain the useful context and avoid duplicate tickets and notifications.
 
 - Known steps should receive mandatory role instructions automatically. Detecting an unplanned change of domain is separate. At c2f6c95 milestone pushes and remaining-time guidance are now present in the code role and Runner cloud fixture respectively.
@@ -270,3 +272,13 @@ Product preferences for the researcher to assess across Aiur — lean functional
 **Design coverage.** At V1 c2f6c95 Request BO-15 #9117 records an authorized decision for the exact revision. Intake BO-08 #9088–#9091 compares intended outcomes, proposing an extension or new work. BO-07 applies authorized tracker edits. BO-50 #9253–#9254 distinguishes a queued message from confirmed consumption. Runner BO-01 #9062 provides scoped context. See Request, Chat, Intake, Tickets, Listeners and Runner guides. These pieces do not demonstrate end-to-end routing of mixed feedback.
 
 **Proposed example.** While reviewing a menu fix, the user also spots a broken save indicator. Keep the menu decision scoped to its Request. Find the active save ticket, attach relevant context within permissions and notify its current worker once via the available channel. If offline, preserve the update for pickup without implying it was read. Repeating that observation in chat should produce no duplicate. If no match exists and coverage is sufficient, propose or file one ticket under existing authority. No new approval flow or automatic filing policy inferred.
+
+## 2026-12-21 · Detecting missed intent in successful runs
+
+**Problem.** The lead agent spends its attention on assignment, capacity and blocked workers. A fleet can look healthy while agents miss review feedback, apply the wrong guidance or deliver something that diverges from the project vision. The reviewer wants a continuing way to improve both the product being built and the factory process. They floated a background reviewer, potentially delegated by Executor, without selecting an architecture.
+
+**V1 coverage.** At c2f6c95 [OPTIMIZE.md](https://github.com/aiur-team/aiur/blob/v1/docs/research/2026-12-15-aiur-v1-component-review/implementation/integration/OPTIMIZE.md) describes Analytics BO-33 #9187, Triggers BO-18 and an independent read-only Workflow checkpoint BO-19 #9132. It ranks recurring delays and intervention costs. The plan includes proposing a change through Request and checking the next window. BO-51 #9255 restricts session access. This does not establish regular semantic review against approved product intent.
+
+**Recommendation to evaluate.** Reuse the checkpoint to give a separate, time-limited reviewer a small sample of completed runs, including apparently successful ones. Compare versioned project goals, ticket criteria and Aiur rules with delivered artifacts, receipts and only authorized relevant conversation excerpts. Distinguish missing evidence from a confirmed miss. Report the expected behavior, observed outcome and evidence. Route a missed product need through Intake and recurring process gaps through the existing improvement workflow. Recheck whether the issue recurs after an approved change. Avoid loading an always-on Executor or sending raw discussions into public records.
+
+**Acceptance example.** A menu fix ships quickly but an unrelated save issue raised during review disappears. Detect the omitted follow-up, check for an existing owner, and evaluate whether later mixed reviews preserve both outcomes without duplicate work. Compare missed cases, false alarms, cost and interruptions. See Workflows, Analytics, History, Optimize, Intake and Executor guides. No background activity, new component or transcript access approved.

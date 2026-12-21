@@ -8,6 +8,8 @@ The reviewer is sharing product goals and experience. These comments imply no cr
 
 ## Current position
 
+Latest discussion — self-improvement for both product outcomes and factory behavior. Assess whether the existing BO-19 #9132 checkpoint can also detect missed intent in successful runs. See [Runner log](components/runner.md), implementation/integration/OPTIMIZE.md, BO-33 #9187 and BO-51 #9255. Separate reviewer proposed, no monitoring or new service authorized. Runner stays open.
+
 Latest reviewer goal — accept mixed feedback in chat or Request reviews. Keep the original worker focused. Route unrelated observations to an existing owner when possible, otherwise surface new work. Assess the full path across BO-15 #9117, BO-08 #9088–#9091, BO-07 #9085 and BO-50 #9253–#9254. See Runner notes for the screenshot example. No mandatory prompts or sign-off.
 
 Latest discussion at Runner #9062 — known roles should load required guidance before work. BO-40 #9211 and AGENT-ROLES.md describe role mappings. Unexpected scope changes remain open. Assess reusing step selection alongside Intake #9088. At V1 c2f6c95 the code role now advises milestone pushes and the BO-01 cloud fixture shows time remaining on entry and resume. These update earlier findings.
