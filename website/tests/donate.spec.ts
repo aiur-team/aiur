@@ -41,3 +41,21 @@ test('Donate footer opens a local-only prompt with a working copy fallback and a
   await expect(toggle).toHaveAttribute('aria-pressed', before === 'true' ? 'false' : 'true')
   expect(otherSites).toEqual([])
 })
+
+test.use({ contextOptions: { reducedMotion: 'reduce' } })
+
+test('Donate opens directly and keeps the standalone helper separate from planned integrations', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 780 })
+  await page.goto('/?category=usage&level=4#component/donate')
+  const card = page.getByRole('article', { name: 'Donate' })
+  await expect(card.locator('.unitCommands dt')).toHaveText(['CLI'])
+  await expect(card.locator('code')).toHaveText(['node components/donate/donate.mjs list'])
+  await expect(card.locator('.edgeList dt')).toHaveText(['Planned connections'])
+  await expect(card.locator('.edgeList a')).toHaveText(['Budget', 'Runner', 'Usage'])
+  await expect(card.getByRole('link', { name: 'Help build Aiur' })).toHaveAttribute('href', '/donate/')
+  await expect(card.getByRole('link', { name: 'Read more' })).toHaveAttribute('href', '/docs/?group=donate#component-detail')
+  await expect(page.locator('.stepCount')).toHaveText('2 / 3')
+  await page.getByRole('button', { name: 'Next component' }).click()
+  await expect(page.locator('#componentName')).toHaveText('Experiments')
+  await expect(page.locator('#about [href="/donate/"]')).toHaveCount(0)
+})
