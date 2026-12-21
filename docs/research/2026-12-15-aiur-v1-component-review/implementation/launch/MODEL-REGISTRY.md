@@ -1,5 +1,7 @@
 # Model Registry
 
+**[Subscription access](CLOUD.md#subscription-only).** Include Claude Code and Codex users who have no API keys. A plan grant and proof of remaining included allowance are separate. Route priority cannot change the requested principal, placement or billing source. Prefer an authorized native handoff over an unavailable automation.
+
 [BO-24 specification](../components/BO-24.md) | [Provider routes](PROVIDERS.md) | [Account skills](../additions/login-profiles/SKILLS.md) | [Implementation scope](#implementation-scope)
 
 **Proposed V1 design, 20 December 2026.** One place to connect a model, choose which account pays and explain a decision before starting work. Keep the existing `group-providers` package. The [Login Profiles brief](../components/BO-79.md) describes optional actions inside it. No extra service, project database or login package.

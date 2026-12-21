@@ -268,6 +268,7 @@ function brief(t:Ticket) {
 }
 
 function describe(key:string) {
+  if(key==='cloud')return readFileSync(join(root,'launch/CLOUD.md'),'utf8').trim()
   if(key==='github')return readFileSync(join(root,'integration/FRESHNESS.md'),'utf8').trim()
   if(key==='abcd')return readFileSync(join(root,'../benchmark/ABCD.md'),'utf8').trim()
   const studies: Record<string,string> = {harness:'HARNESS', intake:'INTAKE', loops:'LOOPS', handoffs:'HANDOFFS', verification:'ASSURANCE', formal:'VERIFICATION', gateways:'GATEWAYS', impact:'IMPACT', capacity:'HOST-CAPACITY', khala:'KHALA'}
@@ -297,7 +298,7 @@ function describe(key:string) {
   }
   const t=ticketFor(key)
   if(t)return brief(t)
-  throw new Error('Expected pilot, groups, harness, intake, abcd, loops, handoffs, verification, formal, providers, model-registry, login-profiles, aiur-claude, khala, gateways, impact, capacity, github, BO-01, V1-01-A, an issue number such as 9061, or --check.')
+  throw new Error('Expected pilot, groups, harness, intake, abcd, loops, handoffs, verification, formal, cloud, providers, model-registry, login-profiles, aiur-claude, khala, gateways, impact, capacity, github, BO-01, V1-01-A, an issue number such as 9061, or --check.')
 }
 
 function check() {

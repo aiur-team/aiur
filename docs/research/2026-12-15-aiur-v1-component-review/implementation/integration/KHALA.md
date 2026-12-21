@@ -96,6 +96,9 @@ Use the existing structured event input when an unqualified mapper key would col
 
 ## One listener contract
 
+[Check the actual host pair in both directions](../launch/CLOUD.md#who-can-message-whom). Prefer an eligible direct route for a private conversation. Use Khala for an approved channel or missing transport within the same authority. Subscription-only use needs neither a developer key nor a Khala host. [Event replay](../launch/CLOUD.md#event-delivery) must survive an unreachable chat service.
+
+
 Start with [Khala's listener reference](https://github.com/aiur-team/khala/blob/e502a8486a52f4d90f9eeb36a721e0ad9515a9b2/packages/listener/src/modes.ts#L1-L28) and Aiur's [existing conformance cases](https://github.com/aiur-team/aiur/blob/83c57df892107d8b22378671377f2c8f98a80121/src/test/aiur/listener/conformance_test.exs#L10-L77). Keep the reference and its language-neutral fixtures in Khala for now. Aiur owns the decision about a particular worker and its delivery evidence.
 
 | Mode | Ordinary conversation | Idle wake eligibility on a capable host |

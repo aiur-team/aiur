@@ -1,8 +1,10 @@
 # Providers and agent access
 
-[Claude App Server](AIUR-CLAUDE.md) · [First runnable adapter](PROVIDER.md) · [Khala integration](../integration/KHALA.md) · [Pilot](PILOT.md) · [Agent Runner](../components/BO-01.md)
+[Cloud and session matrix](CLOUD.md) · [Claude App Server](AIUR-CLAUDE.md) · [First runnable adapter](PROVIDER.md) · [Khala integration](../integration/KHALA.md) · [Pilot](PILOT.md) · [Agent Runner](../components/BO-01.md)
 
 <!-- #region public -->
+**A subscription-only path is required.** Keep provider sign-in in the official client. Use a local or cloud session only when the requested operation and payer are supported. Offer a manual handoff for a missing operation. Never silently switch to a developer API.
+
 **Pick the operation first.** Running Claude Code, posting to an existing Claude session and buying a Claude model through OpenRouter use different software. A model name alone cannot tell you which login pays, which tools work or whether a disconnected caller can recover the result.
 
 ## From V0 to V1
