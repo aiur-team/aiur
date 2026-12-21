@@ -30,7 +30,7 @@ The reviewer is sharing experience and product goals. Check the existing design 
 
 ## Budget and usage
 
-- [Budget](README.md#budget) · [Spend grants](components/runner.md#review-34). BO-25 #9152–#9155 owns the reservation. BO-01 #9061 checks it before launch. A subscription may permit extra charges. Strict included-only unattended runs require evidence overages are disabled or otherwise impossible. No spending preferences selected.
+- [Budget](README.md#budget) · [Spend grants](components/runner.md#review-34). BO-25 #9152–#9155 owns the reservation. BO-01 #9061 checks it before launch. A subscription may permit extra charges. Strict included-only unattended runs require evidence overages are disabled or otherwise impossible. [Worker awareness](components/runner.md#review-35). ROLES.md instructs leads to share limits. BO-01 #9062 does not explicitly guarantee a live remaining spend display. No spending preferences selected.
 
 ## Architecture and verification
 

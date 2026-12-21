@@ -374,3 +374,9 @@ Product preferences for the researcher to assess across Aiur — lean functional
 **Answer.** Spend Limits BO-25 #9152–#9155 checks applicable ceilings and reserves units for a specific attempt, account and provider. Runner binds the reservation reference before launch. Two gateways cannot reserve the same final credit. When stop and measured usage are confirmed, settle once and release the unused amount. A reservation is not a charge.
 
 **Example.** Under launch/CLOUD.md#subscription-only, a plan may permit extra paid credits. When only included usage is allowed and overage protection is unclear, hold unattended dispatch and explain why. No silent switch to another payer. Proposed behavior only. No budget decision or sign-off.
+
+<a name="review-35"></a>
+
+## 2026-12-21 · Does the worker know its budget?
+
+**Follow-up.** The reviewer asked whether a worker can use the grant to plan its effort. In V1 c2f6c95 implementation/launch/ROLES.md instructs the lead to give each helper a spend limit and the code role to check remaining allowance. DELEGATION.md includes review in the cost bound. BO-01 #9061 binds the grant. BO-01 #9062 checks mandatory instructions without explicitly specifying a separate spend receipt or live balance. Unlike the time rule in CLOUD.md, no universal budget refresh guarantee was identified. The spend ceiling and configured minimum reasoning effort are separate. No policy change.
