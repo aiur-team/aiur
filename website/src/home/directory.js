@@ -60,6 +60,9 @@ export function directory({data,esc,menu,glyph}){
   opened=c;
   current=tool;
   const play=navigation.begin(step);
+  // Selecting a dimmed component can drop an incompatible filter. Change
+  // the card's history entry so Back still has the original directory.
+  if(!fromLink)history[replace?'replaceState':'pushState']({aiurDemo:true},'','#component/'+tool.id);
   const pool=select(id,!!dot);
   // Following a relationship keeps the original opener unless filtering rebuilt it.
   const keepOpener=replace&&fromLink&&opener?.isConnected;
@@ -102,17 +105,17 @@ export function directory({data,esc,menu,glyph}){
   present(true);
   showStrip(c,pool,play?.());
   if(inside)return;
-  if(!fromLink)history[replace?'replaceState':'pushState']({aiurDemo:true},'','#component/'+tool.id);
-  if(dot){
-   // A tap keeps the selected dot available for a second tap. Reveal the
-   // card heading below the compact stack when both fit on a phone.
-   if(touch){
+  if(touch&&(dot||step)){
+   // Reveal the new title on short screens. Keep a tapped dot in view
+   // for a second tap, even when the title cannot fit alongside it.
+   let delta=$('#componentName').getBoundingClientRect().bottom+12-innerHeight;
+   if(dot){
     const limit=Math.min(dot.getBoundingClientRect().top,$('#mapName').getBoundingClientRect().top);
-    const delta=Math.min(limit-$('#mast').offsetHeight-8,$('#componentName').getBoundingClientRect().bottom+12-innerHeight);
-    if(delta>0)window.scrollBy({top:delta,behavior:reduced.matches?'instant':'smooth'});
+    delta=Math.min(delta,limit-$('#mast').offsetHeight-8);
    }
-   return;
+   if(delta>0)window.scrollBy({top:delta,behavior:reduced.matches?'instant':'smooth'});
   }
+  if(dot)return;
   if(step){
    if(fromLink)panel.focus({preventScroll:true});
    return;

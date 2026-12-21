@@ -171,7 +171,6 @@ export function atlas({data,glyph,esc,trace,open,clear,edges}){
   if(!id){clear();show(null);return}
   // A second tap on a pinned dot offers the same inspection as hover.
   if(e.pointerType==='touch'&&id===pinned){show(preview===id?null:id);return}
-  reveal(id);
   open(id,false,nodes.get(id),0,e.pointerType==='touch');
   if(e.pointerType==='touch')show(null);
   if(e.pointerType==='mouse'&&pinned){
@@ -203,7 +202,7 @@ export function atlas({data,glyph,esc,trace,open,clear,edges}){
  };
  list.onclick=e=>{
   const entry=e.target.closest('[data-entry]');
-  if(entry)open(entry.dataset.entry);
+  if(entry)open(entry.dataset.entry,false,null,0,e.pointerType==='touch');
   if(e.target.closest('[data-reset]')){level=0;choose(null);legend.firstElementChild.focus()}
  };
  // A closing card can uncover another tile under a stationary cursor.

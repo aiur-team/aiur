@@ -93,6 +93,42 @@ test('the stack bookmark opens Components and keyboard selection returns focus o
   expect(tabStops).toEqual(Array(10).fill(1))
 })
 
+for (const source of ['circle', 'stack']) {
+  test('Back restores both filters after opening a dimmed component from the ' + source, async ({ page }) => {
+    await page.goto('/?category=ship&level=5#components')
+    const ship = page.locator('#mapLegend [data-legend="ship"]')
+    await expect(ship).toHaveAttribute('aria-pressed', 'true')
+    const runner = source === 'circle'
+      ? page.locator('#mapSvg .mapNode[data-id="group-runner"] circle')
+      : tile(page, 'group-runner')
+    await runner.click()
+    await expect(page).toHaveURL(/\?level=5#component\/group-runner$/)
+    await expect(page.locator('#componentName')).toHaveText('Runner')
+    await page.goBack()
+    await expect(page).toHaveURL(/\?category=ship&level=5#components$/)
+    await expect(ship).toHaveAttribute('aria-pressed', 'true')
+    await expect(page.locator('#finder')).toBeHidden()
+    await page.goForward()
+    await expect(page.locator('#componentName')).toHaveText('Runner')
+    await expect(ship).toHaveAttribute('aria-pressed', 'false')
+  })
+}
+
+test.describe('in landscape', () => {
+  test.use({ viewport: { width: 720, height: 330 }, hasTouch: true, isMobile: true })
+  test('switching compact tiles by touch reveals the new card heading', async ({ page }) => {
+    await page.goto('/#components')
+    await page.evaluate(() => document.fonts.ready)
+    await tile(page, 'group-runner').tap()
+    await expect(page.locator('#componentName')).toHaveText('Runner')
+    const dashboard = tile(page, 'dashboard')
+    await dashboard.evaluate(el => el.scrollIntoView({ block: 'end' }))
+    await dashboard.tap()
+    await expect(page.locator('#componentName')).toHaveText('Dashboard')
+    await expect(page.locator('#componentName')).toBeInViewport({ ratio: 1 })
+  })
+})
+
 test('large text keeps filters, labels and header controls in the viewport', async ({ page }) => {
   await page.goto('/#components')
   await expect(labels(page)).toHaveCount(44)
