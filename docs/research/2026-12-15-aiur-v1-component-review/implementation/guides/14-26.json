@@ -48,9 +48,9 @@
   {
     "id": "BO-16",
     "features": [
-      ["Subscribe by topic","Let a dashboard and terminal follow one update from the same worker."],
+      ["Subscribe by topic","Follow progress from a local or cloud worker. An authorized adapter can publish on its behalf."],
       ["Choose what to keep","Stream live updates and save events that listeners need after a disconnect."],
-      ["Replay missed events","Resume a saved topic from the last event each listener processed."]
+      ["Replay missed events","Resume on another machine at the saved position. Refresh from the source if history has expired."]
     ],
     "diagram": {
       "input": ["signal-pulse","Build update"],
@@ -72,7 +72,7 @@
     "features": [
       ["Choose changes to follow","Watch issues, pull requests, checks, reviews or individual comments."],
       ["Recognize edits","Count a comment once across sources and report each new version separately."],
-      ["Resume after a gap","Continue from the last complete set of changes after a connection drops."]
+      ["Resume after a gap","Resume at the last complete update. Check the current PR revision before waking blocked work."]
     ],
     "diagram": {
       "input": ["github-mark","Repo changes"],
@@ -92,7 +92,7 @@
     "id": "BO-18",
     "features": [
       ["Preview a trigger","See which rule would run a task and when, before enabling it."],
-      ["Combine matching signals","A timer and a disk alert can point to one cleanup on the same machine."],
+      ["Combine matching signals","A timer and a PR update can both signal the same blocked step. Recheck it once."],
       ["Avoid duplicate starts","Block a second start while the first job’s outcome is unknown."]
     ],
     "diagram": {
@@ -136,9 +136,9 @@
   {
     "id": "BO-20",
     "features": [
-      ["Check the current session","See whether the agent can send a message, wake a peer or read an attachment."],
-      ["Prefer built-in tools","Use an approved local tool or project check when it covers the requested task."],
-      ["Find an approved alternative","Consider a bridge for missing features. A permission refusal ends the search."]
+      ["Check the current session","Check send, reply, wake and reconnect separately. A cloud session may receive but lack a way to reply."],
+      ["Prefer built-in tools","Try a native message, then an authorized Runner connection to the same agent if direct chat is missing."],
+      ["Find an approved alternative","Use an approved bridge for missing features. Stop on refusal. Check uncertain sends before any retry."]
     ],
     "diagram": {
       "input": ["chat-bubble-left-right","Agent task"],
@@ -223,7 +223,7 @@
   {
     "id": "BO-24",
     "features": [
-      ["Connect models and accounts","Pair each model with an approved login and billing source. Keep separate chats on separate accounts."],
+      ["Connect models and accounts","Use an eligible Claude or Codex sign-in without an API key. Keep API billing a separate choice."],
       ["Set account priority","Choose a default order or let Smart use eligible allowance before it expires."],
       ["Keep task limits","Honor pins and budgets on every retry. Higher effort needs separate approval and spare quota."]
     ],
@@ -246,7 +246,7 @@
   {
     "id": "BO-25",
     "features": [
-      ["Preview the budget","Check how much the run could reserve and which budget would stop it."],
+      ["Preview the budget","Check included usage and extra credits separately. Hold a strict spending limit if the cost is unknown."],
       ["Share one spending limit","Two machines competing for the last credit can reserve it only once."],
       ["Return unused funds","Settle the reservation against measured usage after the run stops."]
     ],

@@ -1,8 +1,7 @@
 @import url('./families.css');
-@import url('./groups.css');
 @import url('./component-diagram.css');
-@import url('./component-strip.css');
 @import url('./provider-tags.css');
+#cardDeck{margin-top:12px;min-width:0;scroll-margin-block:12px}
 #factory [data-crystal]{filter:drop-shadow(0 0 12px #009aff80)}
 #mast nav a{white-space:nowrap}
 #finder{

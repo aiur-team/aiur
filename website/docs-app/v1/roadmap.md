@@ -27,6 +27,8 @@ V1 is a proposal. The first milestone is a creator asking for a change and seein
 
 The proposed [Dashboard](/components/dashboard) keeps the release timeline, ticket details and conversation controls together. When you switch projects, a late response stays with its original ticket. A missing update leaves the last authorized view visibly dated.
 
+The [CLI](/components/cli) and [Session Launcher](/components/session-launcher) can work independently. The [TUI](/components/tui) comes last. Its saved queue would work offline without tmux, with a read-only view of a live agent when available.
+
 ## Measure the benefit {#estimates}
 
 <span id="planning-ranges"></span><span id="audit-totals"></span><span id="why-90-percent-needs-a-denominator"></span>Compare the time from your request to a verified result with direct delegation. Count failed runs, repeat work, cost and the times you had to intervene. Keep the simpler workflow if extra coordination adds delay.

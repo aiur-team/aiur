@@ -124,12 +124,10 @@ export function displayDirectory(data){
  follow({yard,byId,families,glyph,esc,reduced});
  // Keep the full tool catalog for ticket stories and bookmarks.
  const catalog=groupDirectory(data);
- $('.groupCount').textContent=components.length+' tools in '+catalog.components.length+' groups';
+ const trace=factoryStack({byId:new Map(catalog.components.map(c=>[c.id,c])),glyph,esc});
  const panel=directory({data:catalog,esc,menu,glyph});
- const select=atlas({data:catalog,glyph,esc,...panel});
+ const select=atlas({data:catalog,glyph,esc,trace,...panel});
  panel.connect(select);
- factoryStack({byId:new Map(catalog.components.map(c=>[c.id,c])),glyph,esc});
- $('#nav [href="#stack"]').hidden=false;
  settleAnchor();
 }
 function settleAnchor(){

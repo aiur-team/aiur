@@ -7,6 +7,7 @@ import { data } from './directory.data'
 import { guideLink, type Group } from './guide-route'
 import { useReadingMode, useTopics } from './reading-mode'
 import GuideTopic from './GuideTopic.vue'
+import GuideTickets from './GuideTickets.vue'
 import './profile.css'
 
 const props = defineProps<{ group: Group }>()
@@ -54,6 +55,7 @@ const balance = computed(() => {
         <div class="guide-art" v-html="diagram" />
       </div>
       <p v-show="agent" class="agent-preface">These are proposed interfaces. Check the installed tool and its permissions before use.</p>
+      <GuideTickets :slugs="group.members" />
       <div class="tool-heading">
         <h2>Tool guides</h2><span>Determinism <b>{{ balance }}</b></span>
       </div>

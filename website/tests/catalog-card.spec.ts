@@ -5,11 +5,14 @@ test.use({ contextOptions: { reducedMotion: 'reduce' } })
 
 test('card controls wrap through filtered results, update the map and restore focus', async ({ page }) => {
   await page.goto('/?category=ship#components')
-  const cards = page.locator('#results .mapChip')
-  const ids = await cards.evaluateAll(nodes => nodes.map(el => el.getAttribute('data-entry')))
+  const cards = page.locator('#results .mapChip:not([data-muted])')
+  await expect(cards).toHaveCount(6)
+  const ids = await cards.evaluateAll(nodes => nodes.map(el => el.getAttribute('data-entry')!))
+  expect(ids).toHaveLength(6)
+  const chip = (id: string) => cards.and(page.locator(`[data-entry="${id}"]`))
   const previous = page.getByRole('button', {name:'Previous component'})
   const next = page.getByRole('button', {name:'Next component'})
-  await cards.first().click()
+  await chip(ids[0]).click()
   await previous.click()
   await expect(page.locator('.stepCount')).toHaveText(ids.length + ' / ' + ids.length)
   await expect(page.locator('.mapNode[aria-current=true]')).toHaveAttribute('data-id', ids.at(-1)!)
@@ -18,10 +21,10 @@ test('card controls wrap through filtered results, update the map and restore fo
   await next.click()
   await expect(next).toBeFocused()
   await next.press('ArrowRight')
-  await expect(page.locator('.mapNode[aria-current=true]')).toHaveAttribute('data-id', ids[1]!)
+  await expect(page.locator('.mapNode[aria-current=true]')).toHaveAttribute('data-id', ids[1])
   await expect(page).toHaveURL('/?category=ship#component/' + ids[1])
   await page.keyboard.press('Escape')
-  await expect(cards.nth(1)).toBeFocused()
+  await expect(chip(ids[1])).toBeFocused()
   await expect(page).toHaveURL('/?category=ship#components')
 })
 
@@ -53,7 +56,7 @@ test('quick reversals finish on one card and leave the pager still', async ({pag
   await expect(page.locator('#mapName')).toHaveText('Runner')
 })
 
-test('the selected component replaces the list with a glass card and its own flow diagram', async ({ page })=>{
+test('the selected component opens a glass card and flow diagram below the compact stack', async ({ page })=>{
   await page.goto('/#component/event-journal')
   const card = page.getByRole('article',{name:'Events'})
   await expect(card).toBeInViewport()
@@ -88,8 +91,8 @@ test('the selected component replaces the list with a glass card and its own flo
   await expect(card).not.toContainText('Proposed skill')
   await expect(card.locator('[data-direction="out"] a')).toHaveText('Contracts')
   await expect(card.locator('[data-direction="in"] a')).toHaveText(['Alerts','GitHub'])
-  await expect(page.locator('#results')).toBeHidden()
-  await expect(page.locator('.guideLink')).toBeHidden()
+  await expect(page.locator('#mapBody.hasCard #results #stackMap')).toBeVisible()
+  await expect(page.locator('.mapHeading .guideLink')).toBeVisible()
   const docs = card.getByRole('link',{name:'Read more'})
   await expect(docs).toHaveAttribute('href','/docs/components/event-journal')
   await expect(card.locator('a:not([href^="#"])')).toHaveCount(1)
@@ -102,7 +105,7 @@ test('the selected component replaces the list with a glass card and its own flo
       const commands=el.querySelector('.unitCommands')!.getBoundingClientRect()
       const link=el.querySelector('.unitDocs')!.getBoundingClientRect()
       const map=document.querySelector('#mapStage')!.getBoundingClientRect()
-      const bar=document.querySelector('.mapBar')!.getBoundingClientRect()
+      const stack=document.querySelector('#stackMap')!.getBoundingClientRect()
       const row=document.querySelector('#mapBody')!.getBoundingClientRect()
       const [outgoing,incoming]=Array.from(el.querySelectorAll('.edgeList>div'),node=>node.getBoundingClientRect())
       const labelsAbove=Array.from(el.querySelectorAll('.edgeList>div')).every(group=>
@@ -112,13 +115,13 @@ test('the selected component replaces the list with a glass card and its own flo
         footer:outgoing.top>=commands.bottom&&incoming.top>=commands.bottom&&
           Math.abs(outgoing.left-commands.left)<1&&(link.left>incoming.right||link.top>=incoming.bottom),
         edges:labelsAbove&&outgoing.right<incoming.left&&Math.abs(outgoing.top-incoming.top)<1,
-        filters:bar.bottom<=box.top&&Math.abs(bar.left-box.left)<1,
-        sideBySide:map.right<box.left&&Math.abs((map.top+map.bottom)-(row.top+row.bottom))<2,
+        above:stack.bottom<=box.top&&stack.left>=box.left-1&&stack.right<=box.right+1,
+        sideBySide:map.right<box.left&&map.bottom>stack.top&&map.top<box.bottom,
         share:box.width/row.width,
         layout:right.left>=left.right?'beside':right.top>=left.bottom&&right.bottom<=commands.top?'below':'overlapping'}
     })
-    expect(positions).toMatchObject({fits:true,docs:true,footer:true,edges:true,filters:true,sideBySide:width>800,layout:width>=1280?'beside':'below'})
-    if(width>=1024)expect(positions.share).toBeCloseTo(2/3,1)
+    expect(positions).toMatchObject({fits:true,docs:true,footer:true,edges:true,above:true,sideBySide:width>800,layout:width>=1280?'beside':'below'})
+    if(width>=1024)expect(positions.share).toBeGreaterThan(.5)
     if(width<800)expect(positions.share).toBeCloseTo(1)
   }
 })
@@ -210,7 +213,8 @@ test('all 76 tool links lead to 44 compact cards with the right diagrams, provid
             })
           }
           if(body.textContent!==initial||card.querySelector('.unitDocs')?.getAttribute('href')!==link.href||
-             document.querySelector('[data-strip-id][aria-pressed=true]')?.getAttribute('data-strip-id')!==id)
+             document.querySelector('#stackMap [aria-expanded=true]')?.getAttribute('data-entry')!==id||
+             document.querySelector('.mapNode[aria-current=true]')?.getAttribute('data-id')!==id)
             errors.push(link.id+' changed group or lost guide')
         }
       }
@@ -241,12 +245,13 @@ test('Model Registry includes optional account skills and points to their transf
   await expect(card.locator('[data-direction="out"] a')).toHaveText(['Budget', 'Usage'])
   await card.getByRole('link', { name: 'Artifact Bridge' }).click()
   await expect(page.locator('#componentName')).toHaveText('Artifacts')
-  await expect(page.locator('#componentStrip [aria-pressed=true]')).toHaveAttribute('data-strip-id','artifact-bridge')
+  await expect(page.locator('#stackMap [aria-expanded=true]')).toHaveAttribute('data-entry','artifact-bridge')
   await page.goBack()
   await expect(card).toBeVisible()
   await expect(page.locator('#mapLegend [aria-pressed=true]')).toHaveAttribute('data-legend','usage')
-  await expect(page.locator('#componentStrip [aria-pressed=true]')).toHaveAttribute('data-strip-id','group-providers')
-  await expect(page.locator('#componentStrip button')).toHaveCount(await page.locator('#results [data-entry]').count())
+  await expect(page.locator('#stackMap [aria-expanded=true]')).toHaveAttribute('data-entry','group-providers')
+  await expect(page.locator('#results [data-entry]:not([data-muted])')).toHaveCount(1)
+  await expect(page.locator('.cardSteps')).toBeHidden()
   await card.getByRole('link', { name: 'Read more' }).click()
   await expect(page).toHaveURL(/\/docs\/components\/group-providers$/)
   await expect(page.locator('#brief-title')).toHaveText('Model Registry')
@@ -370,7 +375,7 @@ test('Agent Runner separates run features and live progress from its dependents'
   const card=page.locator('#finder')
   const features=card.locator('.unitFeatures')
   await expect(card.locator('.previewTag')).toHaveText('V1 proposal')
-  await expect(card.locator('.unitIntro p')).toContainText(/an agent.*progress/)
+  await expect(card.locator('.unitIntro p')).toContainText(/local or cloud agent.*progress/)
   const list=features.getByRole('list',{name:'Features'})
   await expect(list.getByRole('listitem')).toHaveText([/Check which tools are available/,/Set tool and time limits/,/Reconnect without starting over/])
   await expect(features.locator('svg,a')).toHaveCount(0)

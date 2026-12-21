@@ -10,7 +10,7 @@ Give your coding agent a small task with a clear finish line. Try this in a proj
 
 In the V1 design, [Agent Runner](/components/group-runner) would let you reconnect to the same attempt if you lost the session. Compare the report with the failure you expected. A missing report still needs investigation.
 
-One agent can do this without a tracker, dashboard or supervising [Executor](/components/executor-fallback).
+One agent can do this without a tracker, dashboard or supervising [Executor](/components/executor-fallback). You could use an eligible [Claude or ChatGPT subscription](/v1/providers#subscriptions) without a developer API key.
 
 ## Try a working example {#try-a-working-path}
 

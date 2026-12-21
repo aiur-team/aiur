@@ -32,7 +32,7 @@ The default transport carries newline-delimited JSON-RPC 2.0 over stdio. It expe
 | --- | --- |
 | Command and package | Keep the existing executable, standard streams, error behavior and independent installation. The [entry point](https://github.com/aiur-team/aiur-claude/blob/123b5f5a446cc4fd8fa6d243277db5f6b9bd8849/src/index.ts#L192-L219) starts a process. Use the binary rather than importing it as a client SDK. |
 | Protocol | Adapt initialize, thread and turn operations, tools, errors and cancellation. The consumer negotiates only the subset it can use. Preserve provider error provenance. |
-| Configuration | Keep transport and server options with the executable. The caller selects the permitted account and workspace. Use the local Claude login. No new project setting or shared secret store. |
+| Configuration | Keep transport and server options with the executable. The caller selects the permitted account and workspace. Check [effective billing](CLOUD.md#subscription-only) in the child before launch. In print mode an ambient key can win, and even a keyless Console login may bill the API. Hold a subscription-only run if the plan is uncertain. Keep credentials inside Claude Code. |
 | Skills and MCP | Link from the Runner skill for headless Claude. Use the existing tool bridge within the granted scope. Khala owns its plugin and channel tools. No second install guide per consumer. |
 | Dashboard and analytics | The consumer can show the effective transport, version and exit reason from saved evidence. Measure setup, time to first event, cancellation, missing exits and duplicate launches. Keep prompts and credentials out of measurements. |
 

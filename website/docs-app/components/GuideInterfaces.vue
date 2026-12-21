@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import { withBase } from 'vitepress'
 import { useReadingMode } from './reading-mode'
 import type { PublicGuide } from '../scripts/usage'
 
@@ -37,6 +38,14 @@ const bindings = computed(() => props.guide.operations.map(operation => ({
       <dd>{{ provider.use }}</dd>
     </div>
   </dl>
+  <p v-if="['group-runner','group-providers'].includes(guide.slug)">
+    <a :href="withBase('/v1/providers#subscriptions')">Claude and ChatGPT subscriptions</a>
+    can cover eligible runs without an API key. Check billing and cloud access separately.
+  </p>
+  <p v-if="['capability-routing','group-chat','message-delivery'].includes(guide.slug)">
+    <a :href="withBase('/v1/providers#reach-an-agent')">Compare message routes</a>
+    for sending, receiving and waking an agent.
+  </p>
   <div v-for="op in bindings" :key="op.name" class="binding">
     <h3><code>{{ op.name }}</code></h3>
     <dl class="guide-fields">
@@ -56,6 +65,7 @@ const bindings = computed(() => props.guide.operations.map(operation => ({
       </div>
     </dl>
     <p v-if="guide.slug === 'group-runner'">The role check runs during session setup. It grants no permissions. The session must confirm delivery before work begins.</p>
+    <p v-if="guide.slug === 'group-runner'">Bind the task to one account and location. Check permission before sending any files. If the chosen client lacks a required feature, offer a manual handoff before launch. A refusal stops the action.</p>
     <p>{{ guide.dashboard }}</p>
     <p v-for="rule of guide.ownership" :key="rule">{{ rule }}</p>
   </div>

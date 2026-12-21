@@ -27,12 +27,13 @@ export function levelPicker(root,glyph,commit){
   const top=document.getElementById('mast').getBoundingClientRect().bottom;
   if(rect.bottom<=top||rect.top>=innerHeight){close();return}
   const below=innerHeight-rect.bottom-2*gap,above=rect.top-top-2*gap;
-  const up=below<menu.scrollHeight+2&&above>below;
-  menu.style.maxHeight=Math.max(44,up?above:below)+'px';
-  const stacked=getComputedStyle(root.closest('.mapHeading')).flexDirection==='column';
-  const left=stacked?rect.left+(rect.width-menu.offsetWidth)/2:rect.right-menu.offsetWidth;
+  // Allow the list to overlap its trigger on short landscape screens.
+  menu.style.maxHeight=Math.max(44,innerHeight-top-2*gap)+'px';
+  const height=menu.offsetHeight;
+  const target=below<height&&above>below?rect.top-gap-height:rect.bottom+gap;
+  const left=rect.left+(rect.width-menu.offsetWidth)/2;
   menu.style.left=Math.max(gap,Math.min(left,innerWidth-menu.offsetWidth-gap))+'px';
-  menu.style.top=(up?rect.top-gap-menu.offsetHeight:rect.bottom+gap)+'px';
+  menu.style.top=Math.max(top+gap,Math.min(target,innerHeight-height-gap))+'px';
  }
  function show(index){
   trigger.focus({preventScroll:true});

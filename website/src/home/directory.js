@@ -1,4 +1,4 @@
-import {componentStrip} from './component-strip.js';
+import {stackTransition} from './stack-transition.js';
 import {cardNavigation} from './card-navigation.js';
 import {providerTags} from './provider-tags.js';
 import {componentDiagram} from './component-diagram.js';
@@ -32,41 +32,11 @@ export function directory({data,esc,menu,glyph}){
  const groups=new Map(categories.map(c=>[c.id,c]));
  let opener=null,opened=null,current=null;
  const reduced=matchMedia('(prefers-reduced-motion: reduce)');
- // Measure the two settled layouts once. Move the map and filters between those
- // positions without rewrapping the card or rebuilding the list on every frame.
- let motion=[];
- function present(detail){
-  if(results.hidden===detail)return;
-  const animate=document.documentElement.classList.contains('ready')&&!reduced.matches;
-  const body=$('#directoryBody'),map=$('#mapStage');
-  const controls=animate?[map,$('.mapTools'),$('#catalogTitle'),...$('#mapLegend').children]:[];
-  const before=controls.map(el=>el.getBoundingClientRect());
-  const height=body.offsetHeight;
-  for(const item of motion)item.cancel();
-  motion=[];
-  results.hidden=detail;
-  deck.hidden=panel.hidden=!detail;
-  if(!animate)return;
-  const move=(el,frames)=>motion.push(el.animate(frames,{duration:340,easing:'cubic-bezier(.22,.7,.24,1)'}));
-  const after=controls.map(el=>el.getBoundingClientRect());
-  const nextHeight=body.offsetHeight;
-  controls.forEach((el,i)=>{
-   const x=before[i].left-after[i].left,y=before[i].top-after[i].top;
-   const scale=el===map?before[i].width/after[i].width:1;
-   if(!x&&!y&&scale===1)return;
-   move(el,[{transform:`translate(${x}px,${y}px) scale(${scale})`},{transform:'none'}]);
-  });
-  if(height!==nextHeight)move(body,[{height:height+'px'},{height:nextHeight+'px'}]);
-  const offset=matchMedia('(min-width:801px)').matches?before[2].left-after[2].left:0;
-  for(const el of detail?[deck]:[results,$('.guideLink')]){
-   move(el,[{opacity:0,transform:`translateX(${offset}px)`},{opacity:1,transform:'none'}]);
-  }
- }
+ const present=stackTransition({deck,panel,reduced});
  let select;
  const visit=(id,step)=>open(id,false,null,step);
  const navigation=cardNavigation(panel,reduced,visit);
- const showStrip=componentStrip($('#componentStrip'),{glyph,esc,reduced,visit});
- function open(id,fromLink=false,dot=null,step=0){
+ function open(id,fromLink=false,dot=null,step=0,touch=false){
   const c=byId.get(data.owner.get(id));
   if(!c)return;
   // Bookmarks for a specific tool point on to its original reference.
@@ -78,7 +48,7 @@ export function directory({data,esc,menu,glyph}){
   id=c.id;
   const replace=!!opened;
   // Follow a relationship as one step, regardless of its distance in the list.
-  if(replace&&fromLink&&!inside)step=1;
+  if(replace&&!inside&&!step&&!dot)step=1;
   if(dot){
    // Inspect the graph in place. Moving focus to the article would blur the
    // dot, dismiss the popover and move the graph away from the pointer.
@@ -88,6 +58,9 @@ export function directory({data,esc,menu,glyph}){
   opened=c;
   current=tool;
   const play=navigation.begin(step);
+  // Selecting a dimmed component can drop an incompatible filter. Change
+  // the card's history entry so Back still has the original directory.
+  if(!fromLink)history[replace?'replaceState':'pushState']({aiurDemo:true},'','#component/'+tool.id);
   const pool=select(id,!!dot);
   // Following a relationship keeps the original opener unless filtering rebuilt it.
   const keepOpener=replace&&fromLink&&opener?.isConnected;
@@ -128,9 +101,18 @@ export function directory({data,esc,menu,glyph}){
     <a class="unitDocs" href="${esc(guide.spec)}" aria-label="Read more about ${esc(guide.name)}">${glyph('document-text',18)}Read more</a>
    </div>`;
   present(true);
-  showStrip(c,pool,play?.());
+  play?.();
   if(inside)return;
-  if(!fromLink)history[replace?'replaceState':'pushState']({aiurDemo:true},'','#component/'+tool.id);
+  if(touch&&(dot||step)){
+   // Reveal the new title on short screens. Keep a tapped dot in view
+   // for a second tap, even when the title cannot fit alongside it.
+   let delta=$('#componentName').getBoundingClientRect().bottom+12-innerHeight;
+   if(dot){
+    const limit=Math.min(dot.getBoundingClientRect().top,$('#mapName').getBoundingClientRect().top);
+    delta=Math.min(delta,limit-$('#mast').offsetHeight-8);
+   }
+   if(delta>0)window.scrollBy({top:delta,behavior:reduced.matches?'instant':'smooth'});
+  }
   if(dot)return;
   if(step){
    if(fromLink)panel.focus({preventScroll:true});
@@ -165,12 +147,14 @@ export function directory({data,esc,menu,glyph}){
   history.replaceState(null,'','#components');
  }
  function restore(){
-  let hash=currentHash(location.hash);
+  const stackLink=location.hash==='#stack';
+  let hash=stackLink?'#components':currentHash(location.hash);
   const id=hash.split('#component/')[1];
   const all=data.tools;
   if(id!==undefined&&!all.has(id))hash='#components';
   if(hash!==location.hash)history.replaceState(history.state,'',hash);
   if(all.has(id))open(id,true);else hide(false);
+  if(stackLink)$('#components').scrollIntoView({block:'start',behavior:'instant'});
  }
  $('#close').onclick=close;
  document.addEventListener('keydown',e=>{

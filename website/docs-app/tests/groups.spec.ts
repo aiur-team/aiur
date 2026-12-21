@@ -1,9 +1,58 @@
 import { expect, test } from '@playwright/test'
 import { readFileSync } from 'node:fs'
 import { groupDirectory } from '../../src/home/groups.js'
+import { resolve } from 'node:path'
+import { research } from '../scripts/audit'
+import { catalog } from '../scripts/usage'
 
 const original = JSON.parse(readFileSync('../public/directory.json', 'utf8'))
 const listings = groupDirectory(original).components
+
+test('each tool publishes only its current spec and filed tickets in build order', async () => {
+  const root = resolve('../..')
+  const path = research + '/implementation'
+  const load = (name: string) => JSON.parse(readFileSync(resolve(root, path, name + '.json'), 'utf8'))
+  const graph: { id: string, tracker: number, component: string }[] = load('graph').tickets
+  const order = load('launch/order').flatMap((block: { tickets: string[] }) => block.tickets)
+  const base = 'https://github.com/aiur-team/aiur'
+  const seen: number[] = []
+  const { rows } = catalog(root).directory
+  for (const row of rows) {
+    const html = readFileSync(resolve('../dist/docs/components', row.slug + '.html'), 'utf8')
+    const links = html.match(/<details [^>]*data-section="tickets-and-specs"[^>]*>[\s\S]*?<\/details>/g) ?? []
+    expect(links, row.name).toHaveLength(1)
+    const issues = graph.filter(t => t.component === row.id)
+      .sort((a,b) => order.indexOf(a.id) - order.indexOf(b.id)).map(t => t.tracker)
+    expect([...links[0].matchAll(/href="([^"]+)"/g)].map(m => m[1]), row.name).toEqual([
+      base + '/blob/v1/' + path + '/components/' + row.id + '.md',
+      ...issues.map(n => base + '/issues/' + n)
+    ])
+    expect([...links[0].matchAll(/>#(\d+)</g)].map(m => Number(m[1])), row.name).toEqual(issues)
+    seen.push(...issues)
+  }
+  expect(seen).toHaveLength(279)
+  expect(new Set(seen).size).toBe(279)
+})
+
+test('Runner groups seven readable tickets under the two specs on a phone', async ({ page }) => {
+  await page.setViewportSize({width: 320, height: 680})
+  await page.goto('?group=runner#component-detail')
+  const panel = page.locator('details[data-section=tickets-and-specs]')
+  await expect(panel.locator('summary')).toContainText('7 tickets on GitHub')
+  await expect(panel.getByRole('link')).toHaveCount(0)
+  await panel.locator('summary').press('Enter')
+  const runner = panel.getByRole('region', {name:'Agent Runner'})
+  const routing = panel.getByRole('region', {name:'Capability Routing'})
+  await expect(runner.getByRole('link')).toHaveCount(5)
+  await expect(routing.getByRole('link')).toHaveCount(4)
+  await expect(runner.getByRole('link',{ name:'Agent Runner specification' })).toHaveAttribute('href', /\/blob\/v1\/.+\/BO-01\.md$/)
+  await expect(routing.getByRole('link',{ name:/#9136.*dropped receipt/ })).toHaveAttribute('href', /\/issues\/9136$/)
+  expect(await panel.locator('a').evaluateAll(links => links.every(a =>
+    a.target === '_blank' && a.getBoundingClientRect().right <= innerWidth))).toBe(true)
+  await page.goto('components/group-runner#tickets-and-specs')
+  await expect(panel.getByRole('link')).toHaveCount(5)
+  await expect(panel.getByRole('link',{name:/#9061.*attempt/})).toBeVisible()
+})
 
 test('the grouped index matches each homepage promise, diagram and tool exactly once', async ({request}) => {
   const { groups, components } = await (await request.get('components.json')).json()
@@ -28,6 +77,7 @@ test('Voice has one diagram and a separate, linkable reference for each operatio
   const search = page.locator('#browse').getByRole('searchbox')
   await search.fill('Voice')
   await expect(page.locator('#browse [data-entry]')).toHaveCount(4)
+  await expect(page.locator('#browse [role=status]')).toContainText('4 matching tools')
   await search.press('Enter')
   await expect(page).toHaveURL(/\?group=voice#component-detail$/)
   const voice = page.getByRole('article', {name: 'Voice', exact: true})
@@ -57,13 +107,15 @@ test('group links preserve Agent mode while each original tool keeps its own gui
   await expect(gateway).toHaveAttribute('href', '/docs/?group=gateway&view=agent#component-detail')
   await gateway.click()
   const card = page.getByRole('article', { name: 'Gateway', exact: true })
-  await expect(card.locator('details[open]')).toHaveCount(4)
+  await expect(card.locator('details[data-section^=tool-][open]')).toHaveCount(4)
+  await expect(card.locator('[data-section=tickets-and-specs]')).toHaveAttribute('open','')
   await card.getByRole('link', {name:'Host Capacity guide'}).click()
   await expect(page).toHaveURL(/component=host-capacity&view=agent#component-detail$/)
   await expect(page.locator('#brief-title')).toHaveText('Host Capacity')
   await expect(page.locator('details[data-section=configuration]')).toHaveAttribute('open','')
   await page.goBack()
-  await expect(card.locator('details[open]')).toHaveCount(4)
+  await expect(card.locator('details[data-section^=tool-][open]')).toHaveCount(4)
+  await expect(card.locator('[data-section=tickets-and-specs]')).toHaveAttribute('open','')
   await page.reload()
   await expect(card).toBeVisible()
 })

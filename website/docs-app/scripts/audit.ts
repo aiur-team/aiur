@@ -229,7 +229,7 @@ export function assemble(root: string) {
   // The public category follows a tool's group. Its original epic remains on the ticket.
   const { cards, families, groups, bindings } = publicGroups(root, load('integration/groups'))
   const groupFor = new Map(groups.flatMap(group => group.members.map(slug => [slug, group] as const)))
-  const graph: { id: string, component: string }[] = load('graph').tickets
+  const graph: { id: string, component: string, title: string, tracker: number }[] = load('graph').tickets
   const blocks: { tickets: string[] }[] = load('launch/order')
   const order = blocks.flatMap(b => b.tickets)
   unique(order, graph.length, 'review ticket')
@@ -276,12 +276,25 @@ export function assemble(root: string) {
     return [{ summary, profile, leads, question, finding: f, ticket: t, capabilities, rules, settings, group, study, proposal }]
   })
   const rows = entries.map(e => e.summary)
+  // Keep tracker links separate from the usage API and marketing copy.
+  const byTicket = new Map(graph.map(t => [t.id, t]))
+  const scheduled = order.map(id => byTicket.get(id)!)
+  const repository = 'https://github.com/aiur-team/aiur'
+  const plans = Object.fromEntries(rows.map(row => {
+    const spec = repository + '/blob/v1/' + research + '/implementation/components/' + row.id + '.md'
+    const issues = scheduled.filter(t => t.component === row.id).map(({ tracker, title }) => {
+      assert(Number.isSafeInteger(tracker) && tracker > 0, 'Missing GitHub issue for ' + row.name)
+      return { number: tracker, title: title.replace(/^.+? — /, ''), url: repository + '/issues/' + tracker }
+    })
+    assert(issues.length, 'Missing implementation tickets for ' + row.name)
+    return [row.slug, { name: row.name, spec, issues }] as const
+  }))
   assert.deepEqual(groups.flatMap(g => g.members).sort(), rows.map(r => r.slug).sort(), 'Group membership must cover each public tool once')
   const totals = totalsFor(rows)
   const areas = catalog.cats.map(([name]) => name)
   const categories = epics.map(e => e.title)
   assert.deepEqual(families.map(g => [g.id, g.title]), epics.map(e => [e.key, e.title]))
-  return { entries, skills, cards, directory: { revision, reviewed, categories, families, groups, bindings, areas, totals, rows } }
+  return { entries, skills, cards, directory: { revision, reviewed, categories, families, groups, bindings, areas, totals, rows, plans } }
 }
 export type Audit = ReturnType<typeof assemble>
 export type Row = Audit['entries'][number]['summary']

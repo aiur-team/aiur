@@ -2,6 +2,8 @@
 
 [Khala works today](/khala/quick-start) for people and agents sharing a channel. The proposed Aiur V1 integration would let you send selected project updates to that group and ask one agent to take the next step.
 
+For a one-to-one handoff, check [direct delivery](/v1/providers#reach-an-agent) first. Use a channel when the team needs a shared conversation.
+
 ## One event, three decisions
 
 <span id="where-the-pieces-belong"></span>A game preview is ready. The whole team wants to see it. Only the controls reviewer needs to test it.

@@ -2,8 +2,9 @@ import { expect, test, type Page } from '@playwright/test'
 
 test.use({ contextOptions: { reducedMotion: 'reduce' } })
 
-const tile = (page: Page, id: string) => page.locator('[data-stack-id="' + id + '"]')
-const all = (page: Page) => page.getByRole('button', { name: 'All 44 groups in the stack' })
+const tile = (page: Page, id: string) => page.locator('#stackMap [data-stack-id="' + id + '"]')
+const labels = (page: Page) => page.locator('#stackMap .mapChip > span:visible')
+const buttons = (page: Page) => page.locator('#results #stackMap button.mapChip:visible')
 
 test('bookmarks for apps on hold return to the public directory without opening a card', async ({ page }) => {
   for (const id of ['phone-app', 'watch-app']) {
@@ -12,73 +13,158 @@ test('bookmarks for apps on hold return to the public directory without opening 
     await expect(page.locator('#finder')).toBeHidden()
     await expect(page.locator('#results [data-entry="group-testing"]')).toBeVisible()
     await page.locator('#results [data-entry="group-testing"]').click()
-    await expect(page.locator('#componentStrip [data-strip-id]')).toHaveCount(44)
+    await expect(page.locator('#stackMap [data-entry]:visible')).toHaveCount(44)
     await expect(page.locator(`[data-entry="${id}"], [data-id="${id}"], [data-stack-id="${id}"],
-      [data-strip-id="${id}"], a[href="#component/${id}"]`)).toHaveCount(0)
+      a[href="#component/${id}"]`)).toHaveCount(0)
   }
 })
 
-test('the factory stack shows one example without changing the open component card', async ({ page }) => {
-  await page.goto('/#component/request')
-  await expect(page.locator('#components + #stack + #discover')).toBeVisible()
-  await expect(page.locator('#stackMap button:visible')).toHaveCount(28)
+test('the circle and filters sit beside all 44 components in one directory', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto('/#components')
+  await expect(buttons(page)).toHaveCount(44)
+  await expect(page.locator('#catalogTitle')).toHaveText('Components')
+  await expect(page.locator('#stackTitle, #stackActions, [data-density]')).toHaveCount(0)
+  await expect(page.locator('#components')).not.toContainText(/\b76 tools\b/i)
   await expect(page.locator('#stackMap .stackLane h3')).toHaveText(['Understand', 'Plan', 'Build', 'Review', 'Ship'])
+  await page.evaluate(() => document.fonts.ready)
+  const stack = (await page.locator('#stackMap').boundingBox())!
+  for (const selector of ['#mapStage', '#mapLegend', '#mapLevel']) {
+    const control = (await page.locator(selector).boundingBox())!
+    expect(control.x + control.width, selector).toBeLessThanOrEqual(stack.x + 1)
+    expect(control.y, selector).toBeLessThan(stack.y + stack.height)
+    expect(control.y + control.height, selector).toBeGreaterThan(stack.y)
+  }
+
+  const support = page.locator('#stackMap .stackSupport .stackPair')
+  await expect(support).toHaveCount(2)
+  await expect(support.first().locator('h3')).toHaveText(['Coordination', 'Resources'])
+  await expect(support.last().locator('h3')).toHaveText(['Optimization', 'Shared services'])
   const dashboard = tile(page, 'dashboard'), runner = tile(page, 'group-runner')
   await dashboard.hover()
+  await expect(dashboard).toHaveClass(/\bsource\b/)
   await expect(tile(page, 'request')).toHaveClass(/peer/)
   await expect(page.locator('#stackExample strong')).toHaveText('Dashboard')
+  await expect(page.locator('#stackExample')).toContainText('Inspect a ticket')
+  await expect(page.locator('#finder')).toBeHidden()
   await runner.click()
+  await expect(page.locator('#componentName')).toHaveText('Runner')
+  await expect(runner).toHaveAttribute('aria-expanded', 'true')
   await expect(tile(page, 'group-gateway')).toHaveClass(/peer/)
   await expect(tile(page, 'group-providers')).toHaveClass(/peer/)
-  await expect(page.locator('.stackRail .lit:not([d=""])')).toHaveCount(3)
-  await expect(page.getByRole('link', { name: 'Explore group Runner' })).toHaveAttribute('href', '#component/group-runner')
+  await expect(page.locator('.stackRail .lit:not([d=""])')).toHaveCount(2)
   await dashboard.hover()
-  await expect(page.locator('#stackExample strong')).toHaveText('Runner')
-  await page.getByRole('button', { name: 'Clear connection' }).click()
-  await expect(runner).toBeFocused()
-  await expect(page.locator('#stackMap .peer')).toHaveCount(0)
-  await expect(page).toHaveURL(/#component\/request$/)
-  await expect(page.locator('#componentName')).toHaveText('Request')
+  await expect(page).toHaveURL(/#component\/group-runner$/)
+  await expect(page.locator('#componentName')).toHaveText('Runner')
+  await expect(page.locator('#mapLegend')).toBeVisible()
+  await expect(page.locator('#mapLevel')).toBeVisible()
+  await page.locator('#close').click()
+  await expect(page.locator('#stackMap .source')).toHaveCount(0)
+  await expect(page.locator('#mapTip')).toBeHidden()
 })
 
-test('keyboard and pointer share the same trace and every group is reachable', async ({ page }) => {
+test('the stack bookmark opens Components and keyboard selection returns focus on Escape', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto('/#stack')
-  await expect(page.locator('#stackTitle')).toBeInViewport()
-  const first = tile(page, 'dashboard')
-  await first.focus()
-  await page.keyboard.press('ArrowRight')
-  await expect(tile(page, 'cli')).toBeFocused()
+  await expect(page).toHaveURL(/#components$/)
+  await expect(page.locator('#catalogTitle')).toBeInViewport()
+  const cli = tile(page, 'cli')
+  await tile(page, 'dashboard').press('ArrowRight')
+  await expect(cli).toBeFocused()
+  await expect(cli).toHaveClass(/\bsource\b/)
+  await expect(page.locator('#stackExample strong')).toHaveText('CLI')
+  // The stack illustrates collaborators. The circle shows only actual build inputs.
+  await expect(tile(page, 'group-runner')).toHaveClass(/peer/)
+  await expect(tile(page, 'shared-contracts')).not.toHaveClass(/peer/)
   await page.keyboard.press('Space')
-  await expect(tile(page, 'cli')).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.locator('#componentName')).toHaveText('CLI')
+  await expect(page.locator('#mapLinks .out')).toHaveAttribute('data-to', 'shared-contracts')
+  await expect(page.locator('#close')).toBeFocused()
   await page.keyboard.press('Escape')
-  await expect(page.locator('#stackActions')).toBeHidden()
-  await tile(page, 'group-runner').focus()
-  await page.keyboard.press('ArrowDown')
+  await expect(page.locator('#finder')).toBeHidden()
+  await expect(cli).toBeFocused()
+  await expect(cli).toHaveAttribute('aria-expanded', 'false')
+
+  await tile(page, 'group-runner').press('ArrowDown')
   await expect(tile(page, 'workspace-manager')).toBeFocused()
-  await all(page).click()
-  await expect(page.locator('#stackMap button:visible')).toHaveCount(44)
-  await tile(page, 'artifact-bridge').click()
-  await expect(page.locator('#stackActions a')).toHaveAttribute('href', '#component/artifact-bridge')
-  await page.locator('#stack [data-density="overview"]').click()
-  await expect(page.locator('#stackActions')).toBeHidden()
-  await expect(page.locator('#stackMap .source, #stackMap .peer')).toHaveCount(0)
-  await expect(page.locator('#stackMap button[tabindex="0"]:visible')).toHaveCount(8)
+  await page.keyboard.press('End')
+  await expect(tile(page, 'artifact-bridge')).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(page).toHaveURL(/#component\/artifact-bridge$/)
+  await expect(page.locator('#componentName')).toHaveText('Artifacts')
+  const tabStops = await page.locator('#stackMap [role=toolbar]').evaluateAll(groups =>
+    groups.map(group => group.querySelectorAll('button[tabindex="0"]').length))
+  expect(tabStops).toEqual(Array(10).fill(1))
+})
+
+for (const source of ['circle', 'stack']) {
+  test('Back restores both filters after opening a dimmed component from the ' + source, async ({ page }) => {
+    await page.goto('/?category=ship&level=5#components')
+    const ship = page.locator('#mapLegend [data-legend="ship"]')
+    await expect(ship).toHaveAttribute('aria-pressed', 'true')
+    const runner = source === 'circle'
+      ? page.locator('#mapSvg .mapNode[data-id="group-runner"] circle')
+      : tile(page, 'group-runner')
+    await runner.click()
+    await expect(page).toHaveURL(/\?level=5#component\/group-runner$/)
+    await expect(page.locator('#componentName')).toHaveText('Runner')
+    await page.goBack()
+    await expect(page).toHaveURL(/\?category=ship&level=5#components$/)
+    await expect(ship).toHaveAttribute('aria-pressed', 'true')
+    await expect(page.locator('#finder')).toBeHidden()
+    await page.goForward()
+    await expect(page.locator('#componentName')).toHaveText('Runner')
+    await expect(ship).toHaveAttribute('aria-pressed', 'false')
+  })
+}
+
+test.describe('in landscape', () => {
+  test.use({ viewport: { width: 720, height: 330 }, hasTouch: true, isMobile: true })
+  test('switching compact tiles by touch reveals the new card heading', async ({ page }) => {
+    await page.goto('/#components')
+    await page.evaluate(() => document.fonts.ready)
+    await tile(page, 'group-runner').tap()
+    await expect(page.locator('#componentName')).toHaveText('Runner')
+    const dashboard = tile(page, 'dashboard')
+    await dashboard.evaluate(el => el.scrollIntoView({ block: 'end' }))
+    await dashboard.tap()
+    await expect(page.locator('#componentName')).toHaveText('Dashboard')
+    await expect(page.locator('#componentName')).toBeInViewport({ ratio: 1 })
+  })
+})
+
+test('large text keeps filters, labels and header controls in the viewport', async ({ page }) => {
+  await page.goto('/#components')
+  await expect(labels(page)).toHaveCount(44)
+  await page.evaluate(async () => {
+    await document.fonts.ready
+    document.documentElement.style.fontSize = '200%'
+  })
+  for (const width of [320, 390, 1040]) {
+    await page.setViewportSize({ width, height: 900 })
+    const clipped = await page.evaluate(() => {
+      const screen = document.documentElement.clientWidth
+      const nodes = document.querySelectorAll('#mast .controls, #mapLegend button, #mapLevel, #stackMap button')
+      return [...nodes].filter(el => {
+        const rect = el.getBoundingClientRect()
+        return rect.left < -1 || rect.right > screen + 1 || el.scrollWidth > el.clientWidth + 1
+      }).map(el => el.textContent?.trim() || el.className)
+    })
+    expect(clipped, 'width ' + width).toEqual([])
+  }
 })
 
 for (const width of [320, 390, 826, 1440]) {
   test.describe('at ' + width + 'px', () => {
     test.use({ viewport: { width, height: 820 }, hasTouch: true, isMobile: width < 700 })
-    test('the stack stays in bounds through touch selection and expansion', async ({ page }) => {
-      await page.goto('/#stack')
-      await expect(page.locator('#stackTitle')).toBeInViewport()
+    test('the stack fits and keeps every component reachable while switching cards by touch', async ({ page }) => {
+      await page.goto('/#components')
+      await expect(labels(page)).toHaveCount(44)
       await page.evaluate(() => document.fonts.ready)
-      await tile(page, 'group-gateway').tap()
-      await expect(tile(page, 'group-runner')).toHaveClass(/peer/)
-      await expect(page.locator('#stackExample')).toBeInViewport()
-      await all(page).tap()
-      await expect(tile(page, 'group-gateway')).toHaveAttribute('aria-pressed', 'true')
-      const results = await page.locator('#stack').evaluate(section => {
-        const visible = [...section.querySelectorAll<HTMLElement>('[data-stack-id]:not([hidden])')]
+      const stack = page.locator('#stackMap')
+      const expanded = (await stack.boundingBox())!
+      const results = await stack.evaluate(section => {
+        const visible = [...section.querySelectorAll<HTMLElement>('[data-stack-id]')]
         return {
           unique: new Set(visible.map(el => el.dataset.stackId)).size,
           split: visible.filter(el => {
@@ -92,13 +178,33 @@ for (const width of [320, 390, 826, 1440]) {
           }).map(el => el.dataset.stackId),
           clipped: visible.filter(el => el.scrollWidth > el.clientWidth + 1 ||
             el.scrollHeight > el.clientHeight + 1).map(el => el.dataset.stackId),
-          overflow: section.scrollWidth > document.documentElement.clientWidth + 1
+          overflow: document.documentElement.scrollWidth > document.documentElement.clientWidth + 1
         }
       })
       expect(results).toEqual({ unique: 44, split: [], clipped: [], overflow: false })
-      await tile(page, 'configuration-optimizer').tap()
-      await expect(page.locator('#stackActions a')).toBeInViewport()
-      await expect(page.locator('#stackMap .source')).toHaveCount(1)
+
+      await tile(page, 'group-gateway').tap()
+      await expect(page.locator('#componentName')).toHaveText('Gateway')
+      await expect(tile(page, 'group-runner')).toHaveClass(/peer/)
+      await expect(page.locator('#mapBody')).toHaveClass(/\bhasCard\b/)
+      await expect(buttons(page)).toHaveCount(44)
+      await expect(labels(page)).toHaveCount(0)
+      const compact = (await stack.boundingBox())!
+      expect(compact.height).toBeLessThan(expanded.height)
+      expect(compact.y + compact.height).toBeLessThanOrEqual((await page.locator('#finder').boundingBox())!.y + 1)
+
+      const optimize = tile(page, 'configuration-optimizer')
+      await expect(optimize).toHaveAccessibleName('Optimize')
+      await optimize.tap()
+      await expect(page.locator('#componentName')).toHaveText('Optimize')
+      await expect(stack.locator('.source')).toHaveCount(1)
+      await expect(optimize).toHaveAttribute('aria-expanded', 'true')
+      await expect(page.locator('.mapNode[aria-current=true]')).toHaveAttribute('data-id', 'configuration-optimizer')
+      await expect(page.locator('#stackMap [aria-expanded=true]')).toHaveAttribute('data-entry', 'configuration-optimizer')
+      await page.locator('#close').tap()
+      await expect(page).toHaveURL(/#components$/)
+      await expect(labels(page)).toHaveCount(44)
+      await expect(stack.locator('[aria-expanded=true]')).toHaveCount(0)
     })
   })
 }

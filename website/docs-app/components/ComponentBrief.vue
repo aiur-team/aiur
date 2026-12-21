@@ -10,6 +10,7 @@ import { data } from './directory.data'
 import { useReadingMode, useTopics } from './reading-mode'
 import { guideLink } from './guide-route'
 import GuideTopic from './GuideTopic.vue'
+import GuideTickets from './GuideTickets.vue'
 import GuideConfig from './GuideConfig.vue'
 import GuideSignatures from './GuideSignatures.vue'
 import GuideInterfaces from './GuideInterfaces.vue'
@@ -92,6 +93,7 @@ function select(slug: string) {
         <div class="guide-art" v-html="diagram" />
       </div>
       <p v-show="agent" class="agent-preface">V1 proposal. Confirm the installed interfaces and permissions before using these examples.</p>
+      <GuideTickets :slugs="[row.slug]" />
 
       <GuideTopic section="determinism" title="Determinism" :hint="row.balance"
                   :aliases="['who-decides']">

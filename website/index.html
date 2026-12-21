@@ -33,7 +33,7 @@
  <div class="branding"><a class="brand" href="#top" aria-label="Aiur home"><img width="42" height="37" src="/aiur-style/assets/aiur-logo.png" alt="">Aiur</a>
  <span class="preview">V1 preview</span></div>
  <nav id="nav" aria-label="On this page">
-  <a href="#components">Components</a><a href="#stack" hidden>Stack</a><a href="#discover">Ask your agent</a><a href="/docs/">Docs</a>
+  <a href="#components">Components</a><a href="#discover">Ask your agent</a><a href="/docs/">Docs</a>
  </nav>
  <div class="controls">
  <a class="square" aria-label="GitHub repository" href="https://github.com/aiur-team/aiur" data-glyph="github-mark"></a>
@@ -78,22 +78,19 @@
   </div>
   <a class="exploreComponents" href="#components">Explore components <span data-glyph="chevron-down"></span></a>
  </section>
- <section id="components" class="directory groupedDirectory" aria-labelledby="catalogTitle">
+ <section id="components" class="directory" aria-labelledby="catalogTitle">
   <div id="catalogBackdrop">
   <div class="wrap">
    <p id="directoryStatus" class="aside" role="status" hidden></p>
    <div id="directoryBody">
     <div id="mapBody">
-     <div id="mapStage"></div>
-     <div class="mapBar">
+     <div class="mapOverview">
       <div class="mapHeading">
        <h2 id="catalogTitle">Components</h2>
-       <span class="groupCount"></span>
-       <div class="mapTools">
-        <div id="catalogView" role="group" aria-label="Component view">
-         <button type="button" data-view="list" aria-pressed="true" aria-label="List" aria-controls="results" title="List with names"><span data-glyph="bars-3"></span><span>List</span></button>
-         <button type="button" data-view="icons" aria-pressed="false" aria-label="Icons only" aria-controls="results" title="Icons only"><span data-glyph="squares-2x2"></span><span>Icons only</span></button>
-        </div>
+       <a class="guideLink" href="/docs/" aria-label="Explore the component guide"><span data-glyph="book-open"></span>Component guide</a>
+      </div>
+      <div class="mapFilters">
+        <div id="mapLegend" role="group" aria-label="Show one category"></div>
         <div class="levelPicker">
          <button type="button" id="mapLevel" role="combobox" aria-label="Determinism"
            aria-controls="levelChoices" aria-expanded="false" aria-haspopup="listbox">
@@ -103,50 +100,32 @@
          <button type="button" id="clearLevel" data-glyph="x-mark" aria-label="Clear determinism filter" hidden></button>
          <div id="levelChoices" role="listbox" aria-label="Determinism" popover="manual" hidden></div>
         </div>
+       <span id="tally" class="sr" role="status"></span>
+      </div>
+      <div id="mapStage"></div>
+     </div>
+     <div class="mapContent">
+      <div id="results" role="group" aria-label="Components by function">
+       <div id="stackMap" role="group" aria-label="Interfaces, work and shared services"></div>
+       <div role="status" aria-atomic="true" id="stackExample"></div>
+       <div class="empty" hidden>No matching components. <button type="button" data-reset>Clear filters</button></div>
+      </div>
+      <div id="cardDeck" hidden>
+      <article id="finder" class="componentGlass" tabindex="-1" hidden aria-labelledby="componentName">
+       <button class="square" type="button" id="close" data-glyph="x-mark" aria-label="Close component"></button>
+       <div class="cardSteps" role="group" aria-label="Browse components">
+        <button type="button" class="square" data-step="-1" aria-label="Previous component" data-glyph="chevron-left"></button>
+        <span class="stepCount" aria-hidden="true"></span>
+        <button type="button" class="square" data-step="1" aria-label="Next component" data-glyph="chevron-right"></button>
+        <span class="sr" role="status" aria-atomic="true"></span>
        </div>
+       <div class="cardWindow"><div id="about" class="unitBody"></div></div>
+      </article>
       </div>
-      <div id="mapLegend" role="group" aria-label="Show one category"></div>
-      <span id="tally" class="sr" role="status"></span>
      </div>
-     <div id="results" aria-label="Groups by category"></div>
-     <div id="cardDeck" hidden>
-      <div id="componentStrip" role="toolbar" aria-label="Select a component" aria-controls="finder">
-       <div class="stripTrack"></div>
-      </div>
-     <article id="finder" class="componentGlass" tabindex="-1" hidden aria-labelledby="componentName">
-      <button class="square" type="button" id="close" data-glyph="x-mark" aria-label="Close component"></button>
-      <div class="cardSteps" role="group" aria-label="Browse components">
-       <button type="button" class="square" data-step="-1" aria-label="Previous component" data-glyph="chevron-left"></button>
-       <span class="stepCount" aria-hidden="true"></span>
-       <button type="button" class="square" data-step="1" aria-label="Next component" data-glyph="chevron-right"></button>
-       <span class="sr" role="status" aria-atomic="true"></span>
-      </div>
-      <div class="cardWindow"><div id="about" class="unitBody"></div></div>
-     </article>
-     </div>
-     <a class="guideLink" href="/docs/"><span data-glyph="book-open"></span>Explore the component guide <span aria-hidden="true">→</span></a>
     </div>
    </div>
   </div>
-  </div>
- </section>
- <section id="stack" aria-labelledby="stackTitle" hidden>
-  <div class="wrap stackWrap">
-   <div class="stackHead">
-    <h2 id="stackTitle">Factory stack</h2>
-    <div class="stackMode" role="group" aria-label="Stack detail">
-     <button type="button" aria-controls="stackMap" aria-pressed="true" data-density="overview">Overview</button>
-     <button type="button" aria-controls="stackMap" aria-pressed="false" data-density="all"></button>
-    </div>
-   </div>
-   <div class="stackReadout">
-    <div role="status" aria-atomic="true" id="stackExample"></div>
-    <div id="stackActions" hidden>
-     <a class="stackDocs"><span data-glyph="squares-2x2"></span>Explore group</a>
-     <button type="button" class="square" data-glyph="x-mark" aria-label="Clear connection"></button>
-    </div>
-   </div>
-   <div id="stackMap" role="group" aria-label="Group interfaces, work and shared services"></div>
   </div>
  </section>
  <section id="discover" aria-labelledby="discoverTitle">

@@ -127,7 +127,7 @@ onMounted(() => {
   <div class="atlas-intro">
     <div class="kicker"><a :href="withBase('/')">Aiur docs</a> / V1 preview</div>
     <h1>{{ views[view] }}</h1>
-    <p v-if="view === 'cards'">Browse {{ groups.length }} groups or search {{ rows.length }} proposed tools.</p>
+    <p v-if="view === 'cards'">Browse {{ groups.length }} proposed components or search for a tool.</p>
     <p v-else-if="view === 'matrix'">Compare V0 features with each tool’s readiness for independent use in V1.</p>
     <p v-else>Follow {{ rows.reduce((sum, row) => sum + row.dependencies.length, 0) }} connections between proposed tools.</p>
     <a :href="rowUrl(first)">Start with {{ first.name }} →</a>
@@ -173,7 +173,8 @@ onMounted(() => {
     </div>
     <div class="results">
       <span role="status" v-if="browseGroups">{{ visible.length }} of {{ groups.length }} groups</span>
-      <span role="status" v-else>{{ matched.length }} of {{ rows.length }} tools</span>
+      <span role="status" v-else-if="matched.length === rows.length">All tools</span>
+      <span role="status" v-else>{{ matched.length }} matching {{ matched.length === 1 ? 'tool' : 'tools' }}</span>
       <button v-if="active" @click="reset">Clear filters</button>
       <button v-if="legacyMethod" @click="legacyMethod = ''">Remove saved selection</button>
     </div>

@@ -111,15 +111,17 @@ test('each public tool has one group, static page, matrix row and search entry',
   }
 })
 
-test('public guides omit development tickets, research links and private context', () => {
+test('guides keep planning links within Tickets & specs and omit private context', () => {
   const paths = ['index.html', 'components.json', ...['components', 'v1'].flatMap(dir =>
     readdirSync(resolve(dist, dir)).filter(f => f.endsWith('.html')).map(f => dir + '/' + f))]
   for (const path of paths) {
     const html = file(path)
     expect(html.match(/\b(?:phone|watch)[ -]app\b/i)?.[0], path).toBeUndefined()
-    const bad = html.match(/chatgpt\.com\/c\/|chatgpt\.site|khala\.aiur\.team\/join\/|<iframe|My review|aiur-library-1|href="[^"]*\/docs\/research\/|node docs\/v1\.mts|github\.com\/aiur-team\/aiur\/(?:issues|pull)\/\d+|\b(?:BO|V1)-\d+\b/)
+    const outside = html.replace(/<details [^>]*data-section="tickets-and-specs"[^>]*>[\s\S]*?<\/details>/g, '')
+    expect(html, path).not.toMatch(/chatgpt\.com\/c\/|chatgpt\.site|khala\.aiur\.team\/join\/|<iframe|My review|aiur-library-1|node docs\/v1\.mts/)
+    const bad = outside.match(/href="[^"]*\/docs\/research\/|github\.com\/aiur-team\/aiur\/(?:issues|pull)\/\d+|\b(?:BO|V1)-\d+\b/)
     expect(bad?.[0], path).toBeUndefined()
-    expect(plain(html).match(/#\d{3,}\b/)?.[0], path).toBeUndefined()
+    expect(plain(outside).match(/#\d{3,}\b/)?.[0], path).toBeUndefined()
   }
 })
 
@@ -191,6 +193,7 @@ test('all new static links and fragment targets exist', () => {
 test('directory remembers filters, matrix sorts and graph follows links', async ({ page }) => {
   await page.goto('components/')
   await expect(page.locator('.catalog-family')).toHaveCount(6)
+  await expect(page.locator('.atlas-intro')).toContainText('Browse 44 proposed components')
   await page.goto('components/?method=Compare+Gas+City+%26+Beads')
   await expect(page.getByLabel('Research method')).toHaveCount(0)
   await expect(page.locator('.atlas-card')).toHaveCount(6)
@@ -200,11 +203,13 @@ test('directory remembers filters, matrix sorts and graph follows links', async 
   await page.getByRole('button', { name: 'Clear filters' }).click()
   await page.getByLabel('Search components').fill('provider-adapters')
   await expect(page.locator('.atlas-card')).toHaveCount(1)
+  await expect(page.locator('.results [role=status]')).toHaveText('1 matching tool')
   await page.getByRole('navigation', { name: 'Component views' }).getByText('Implementation matrix').click()
   await expect(page.locator('.matrix tbody tr')).toHaveCount(1)
   await page.reload()
   await expect(page.locator('.matrix tbody tr')).toHaveCount(1)
   await page.getByRole('button', { name: 'Clear filters' }).click()
+  await expect(page.locator('.results [role=status]')).toHaveText('All tools')
   await page.getByRole('button', { name: /Inputs from/ }).click()
   await page.getByRole('button', { name: /Inputs from/ }).click()
   await expect(page.locator('.matrix tbody tr').first()).toContainText('Component Tests')

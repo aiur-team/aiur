@@ -27,7 +27,7 @@ function jump(event: Event) {
     <a v-if="prev" :href="path(prev.slug)" @click.left.exact.prevent="emit('select',prev.slug)" :aria-label="'Previous component, '+prev.name">← <span>{{prev.name}}</span></a>
     <a v-else :href="path('')" aria-label="All components">← <span>All components</span></a>
     <label>
-      <span>Guide {{i+1}} of {{ordered.length}} <b aria-hidden="true">⌄</b></span>
+      <span>Guide {{i+1}} <b aria-hidden="true">⌄</b></span>
       <select aria-label="Jump to a component" :value="ordered[i]?.slug" @change="jump">
         <option v-for="r of ordered" :key="r.id" :value="r.slug">{{ r.reviewRank }}. {{r.name}}</option>
       </select>

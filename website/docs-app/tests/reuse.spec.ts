@@ -59,13 +59,24 @@ test('shared tools and shell boundaries remain traceable to the components consi
 test('public guides and their machine-readable versions leave estimates and implementation notes in the repository', () => {
   const dist = resolve('../dist/docs')
   const { components }: { components: PublicGuide[] } = JSON.parse(readFileSync(resolve(dist, 'components.json'), 'utf8'))
-  expect(components.map(guide => guide.slug).sort()).toEqual(catalog(root).directory.rows.map(row => row.slug).sort())
+  const { rows, plans } = catalog(root).directory
+  expect(components.map(guide => guide.slug).sort()).toEqual(rows.map(row => row.slug).sort())
   const planning = /\b(?:BO|V1)-\d{2}\b|\/docs\/research\/|github\.com\/aiur-team\/aiur\/(?:issues|pull)\/|Implementation units|Dependency impact|(?:Direct build|Reuse) estimate of|Candidate terms|Research suggestion|Also considered|Later removal/
   for (const guide of components) {
     const html = readFileSync(resolve(dist, 'components', guide.slug + '.html'), 'utf8')
     const article = html.match(/<article\b[^>]*\buser-guide\b[\s\S]*?<\/article>/)?.[0] ?? ''
     expect(article, guide.name).toContain('class="guide-example"')
-    expect(article, guide.name).not.toMatch(planning)
+    expect(article, guide.name).toContain('data-section="tickets-and-specs"')
+    // Allow only the owner's exact destinations. Implementation notes and
+    // estimates still belong in the repository, even inside the disclosure.
+    const plan = plans[guide.slug]
+    let prose = article
+    for (const url of [plan.spec, ...plan.issues.map(issue => issue.url)]) {
+      const href = 'href="' + url + '"'
+      expect(prose, guide.name).toContain(href)
+      prose = prose.replace(href, '')
+    }
+    expect(prose, guide.name).not.toMatch(planning)
     expect(JSON.stringify(guide), guide.name).not.toMatch(planning)
     const keys = ['ticket', 'tickets', 'effort', 'approach', 'confidence', 'reuse', 'tools', 'research']
     expect(keys.filter(key => Object.hasOwn(guide, key)), guide.name).toEqual([])

@@ -51,7 +51,6 @@ export function cardNavigation(panel,reduced,visit){
    effects=[exit,enter,slide(frame,[{height:height+'px'},{height:content.offsetHeight+'px'}])];
    frame.style.removeProperty('height');
    enter.onfinish=()=>{if(outgoing===old)stop()};
-   return enter;
   };
  }
  // Enabling motion can deliver a late event after a new slide has begun.
