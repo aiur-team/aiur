@@ -3,10 +3,12 @@ import { readFileSync, readdirSync, existsSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { readInputs, research, validate, type Inputs } from '../scripts/audit'
 import { userGuides } from '../scripts/usage'
+import { walkthroughs } from '../scripts/walkthroughs'
 import { loadChecks, loadExamples } from '../../../docs/research/2026-12-15-aiur-v1-component-review/implementation/launch/examples.mts'
 
 const root = resolve('../..')
 const { components, directory } = userGuides(root)
+const paths = walkthroughs(root, directory)
 const implementation = resolve(root, research, 'implementation')
 const dist = resolve('../dist/docs')
 const file = (path: string) => readFileSync(resolve(dist, path), 'utf8')
@@ -275,12 +277,14 @@ test('guides explain every feature, role, interface, permission and recovery in 
     check(html, [g.summary, g.category, 'V1' + g.ready, 'V1 proposal'])
     expect(g.features).toHaveLength(3)
     for (const [i, feature] of g.features.entries()) check(topic('feature-' + i), feature)
-    const { input, center, work, signal, recipient, outputs } = g.diagram
-    const diagram = html.split('class="guide-art"')[1].split('class="agent-preface"')[0]
-    const description = diagram.match(/role="img" aria-label="([^"]+)"/)?.[1] ?? ''
-    const labels = [center, ...[input, work, signal, recipient, ...outputs].flatMap(x => x ? [x[1]] : [])]
-    check(diagram, labels)
-    check(description, labels)
+    const group = directory.groups.find(item => item.members.includes(g.slug))!
+    const example = paths[group.slug]
+    const flow = html.split('data-example="' + group.slug + '"')[1].split('</section>')[0]
+    const steps = example.steps.filter(step => group.members.length === 1 || step.tool === g.slug)
+    check(flow, [example.task, example.record, ...steps.flatMap(s => [s.title, s.action, ...(s.aside ?? [])])])
+    expect(flow.match(/data-step="/g)?.length, g.name).toBe(steps.length)
+    for (const call of g.calls) expect(flow, g.name).toContain('href="#' + call.anchor + '"')
+    expect(flow, g.name).toContain('href="#recovery"')
     const split = topic('determinism')
     for (const [role, actions] of Object.entries({ 'Agent judgment': d.judgment, Code: d.code })) {
       const list = split.split('<h3>' + role + '</h3>')[1]?.split('</ul>')[0]
@@ -347,9 +351,11 @@ test('Request shows who answers, what waits and how to recover a lost reply', as
     await page.goto('components/request')
     const main = page.locator('main')
     await expect(main.locator('.profile-value')).toHaveText('An agent opens a Request, and you answer with a Command.')
-    const diagram = main.locator('.guide-art').getByRole('img')
-    await expect(diagram).toHaveAccessibleName(/Agent asks.*You.*Command/)
-    await expect(diagram).not.toHaveAccessibleName(/Executor/)
+    const diagram = main.locator('[data-example="request"]')
+    await expect(diagram).toContainText('An agent opens a Request')
+    await expect(diagram).toContainText('confirm a Command')
+    await expect(diagram).not.toContainText(/executor/i)
+    await expect(diagram.locator('.step-choice')).toContainText('The preview changed')
     const step = main.locator('details[data-section="feature-1"]')
     await expect(step.locator('p')).toBeHidden()
     await step.locator('summary').press('Enter')

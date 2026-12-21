@@ -24,9 +24,13 @@ The [unfiltered stack](src/home/atlas.js) highlights one example per category. P
 
 Order the sidebar and filters from Plan through Integrate. Keep the overview in ticket order. The homepage uses one rounded mean per group while individual tools retain their own ratings. Keep a low-count level intact when the work supports it.
 
-Write one sentence naming the main things a person can do with the component. Use the spec’s `presentation.summary` for the individual guide. For a group with multiple tools, use the shared group summary, features and diagram on the homepage and in the guide. A [compact card](HOMEPAGE.md#browse-and-select) can split the same scope across a short sentence and a few features. Distinguish optional features. Put internal safeguards in the detailed behavior and tests. For Dashboard, describe following work and talking to agents. Test GitHub call counts separately.
+Write one sentence naming the main things a person can do with the component. Use the spec’s `presentation.summary` for the individual guide. For a group with multiple tools, share the summary and features between the homepage and guide. A [compact card](HOMEPAGE.md#browse-and-select) can split the same scope across a short sentence and a few features. Distinguish optional features. Put internal safeguards in the detailed behavior and tests. For Dashboard, describe following work and talking to agents. Test GitHub call counts separately.
 
-Keep three compact features per component in the [V1 guides](../docs/research/2026-12-15-aiur-v1-component-review/implementation/guides/). The homepage uses the labels. The guide expands each one to a practical explanation. Both render the same [diagram](src/home/component-diagram.js). Put inputs on the left, the main action in the center, work below and up to three results on the right. Reserve the top for an actual signal to a named recipient.
+Keep three compact features per component in the [V1 guides](../docs/research/2026-12-15-aiur-v1-component-review/implementation/guides/). The homepage uses the labels. The guide expands each one to a practical explanation. Use the [compact diagram](src/home/component-diagram.js) on the homepage. Put inputs on the left, the main action in the center, work below and up to three results on the right. Reserve the top for an actual signal to a named recipient.
+
+Give each group one [worked example](diagrams/walkthroughs/). The [walkthrough](docs-app/components/Walkthrough.vue) shows who takes each step, what can change the outcome and who keeps the result. On a tool page, show its own steps and link to the full example, function or data reference and recovery.
+
+Keep the source in its category file. Name each participant with a reviewed tool ID, `Caller` or `Host`. Use `aside` for an alternative and `route` for an independent entry without an incoming arrow. A `back` step number must lead to an earlier action by the original owner. The [build check](docs-app/scripts/walkthroughs.ts) resolves public names and rejects missing owners.
 
 Choose one primary operation per component and at most one complementary action, such as recovering a run. [Field notes](docs-app/components/signatures/) explain the most useful inputs and results. Match the exact sketch name and field types in the component spec. If a type is unclear, clarify the sketch on `v1` before adding that field here. Keep provider-specific formats with the provider and explain the purpose of the value. [The loader](docs-app/scripts/signatures.ts) checks the fields and takes the full signature, including failure variants, from the pinned V1 source. Keep skill and native workflows labeled as data examples. A sketch does not promise an SDK export.
 
@@ -88,6 +92,8 @@ Follow the [audit instructions](../docs/research/2026-12-15-aiur-v1-component-re
 Check the homepage introduction, features and diagram against the guide and [the reviewed plan](../docs/research/2026-12-15-aiur-v1-component-review/implementation/sources/). A reader can expand **Capabilities** or **Example** to see an input and a result.
 
 [Guide records](docs-app/components/profiles/) own the expanded value statement, walkthrough, rationale, dashboard example, data, suggested measurement and sequence labels for each stable identifier. [The join](docs-app/scripts/profiles.ts) validates the records against the implementation plan, capability owners and pinned sources. Edit the plan for a change in scope, interfaces or decision authority. Keep observed measurements separate from proposed ones.
+
+Check the [walkthroughs](docs-app/tests/walkthroughs.spec.ts) after editing. Trace both ends of every connector with fonts loaded at phone and desktop widths. Check the keyboard route from a lost reply back to the original Runner attempt, then open the tool reference and return to the same group.
 
 ## Handbook diagrams
 

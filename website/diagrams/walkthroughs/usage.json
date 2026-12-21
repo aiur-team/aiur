@@ -1,0 +1,201 @@
+[
+  {
+    "name": "Models",
+    "task": "Use expiring work allowance for a review without moving an open chat",
+    "steps": [
+      {
+        "by": "BO-24",
+        "title": "Find eligible accounts",
+        "action": "Compare approved work and team accounts at medium effort. Eligible subscriptions need no API key.",
+        "aside": [
+          "Only one account is allowed",
+          "Keep that choice even on a retry. Wait if it cannot meet the review requirements."
+        ]
+      },
+      {
+        "by": "BO-24",
+        "title": "Compare remaining allowance",
+        "action": "With Smart on, prefer unused work allowance that would expire tonight. Keep the review at medium effort.",
+        "aside": [
+          "The forecast is out of date",
+          "Use the saved order only among accounts known to cover the review. Otherwise wait for new readings."
+        ]
+      },
+      {
+        "by": "BO-24",
+        "title": "Verify the selected login",
+        "action": "Check that the selected login still belongs to the intended account before handing off the choice.",
+        "aside": [
+          "The account changed",
+          "Stop and verify the login and funding again. Existing chats keep their original accounts."
+        ]
+      }
+    ],
+    "record": "Models recommends an account. The native client keeps credentials. Reserving budget and starting work remain separate."
+  },
+  {
+    "name": "Usage",
+    "task": "See what repeated reviews cost and whether another fits today",
+    "steps": [
+      {
+        "by": "BO-22",
+        "title": "Separate the review attempts",
+        "action": "Read saved token counts for the patch and three review attempts, even while offline.",
+        "aside": [
+          "One report is missing",
+          "Show the known amounts and label the total incomplete until that report arrives."
+        ]
+      },
+      {
+        "by": "BO-22",
+        "title": "Compare costs",
+        "action": "Price cached input once at its own rate. Show the estimate alongside any actual provider charge."
+      },
+      {
+        "by": "BO-23",
+        "title": "Check the next reset",
+        "action": "A separate account check compares weekly and five-hour limits. The shorter window may run out first.",
+        "aside": [
+          "The reset just passed",
+          "Wait for a new account reading before counting on a refill."
+        ]
+      }
+    ],
+    "record": "The ledger keeps usage by attempt. The provider reports account limits. Checking available quota reserves nothing."
+  },
+  {
+    "name": "Budget",
+    "task": "Keep two machines from spending the same five credits",
+    "steps": [
+      {
+        "by": "BO-25",
+        "title": "Preview the cost",
+        "action": "Check the job against the account and project limits. A preview leaves all five credits available.",
+        "aside": [
+          "The cost is unknown",
+          "Keep the job on hold under a strict limit until there is a reliable upper bound."
+        ]
+      },
+      {
+        "by": "BO-25",
+        "title": "Reserve the five credits",
+        "action": "If two machines request the last five credits at once, only one reservation can succeed."
+      },
+      {
+        "by": "BO-25",
+        "title": "Settle the actual charge",
+        "action": "Once the job has stopped and usage confirms a charge of three, return the other two credits to the pool.",
+        "aside": [
+          "The launch reply is missing",
+          "Keep all five reserved and check the original attempt before releasing funds or trying again."
+        ]
+      }
+    ],
+    "record": "Budget keeps one shared reservation. A reset leaves an unresolved hold in place. Charges stay in their original period."
+  },
+  {
+    "name": "Analytics",
+    "task": "Find out where last week’s tickets lost time",
+    "steps": [
+      {
+        "by": "BO-33",
+        "title": "Choose the week and project",
+        "action": "Keep the same set of tickets and cutoff. Show how long unfinished work has been open."
+      },
+      {
+        "by": "BO-33",
+        "title": "Separate merge from delivery",
+        "action": "One ticket took two pull requests. Use the merge that closed it and show when delivery was verified."
+      },
+      {
+        "by": "BO-33",
+        "title": "Measure the waits",
+        "action": "Count an hour spent waiting for tests and review at the same time as one hour for that ticket."
+      },
+      {
+        "by": "BO-33",
+        "title": "Look for unused capacity",
+        "action": "Count free slots only while eligible work was waiting on a machine that could take it.",
+        "aside": [
+          "Machine readings are missing",
+          "Mark the gap unknown and compare only periods with both queue and machine records."
+        ]
+      }
+    ],
+    "record": "Analytics reads saved records. Corrections appear in a new report while the original figures remain available."
+  },
+  {
+    "name": "Experiments",
+    "task": "Check whether prepared workspaces helped builds finish sooner",
+    "steps": [
+      {
+        "by": "BO-05",
+        "title": "Read the original plan",
+        "action": "Use the saved revision, acceptance tests and time limit for fresh and prepared workspaces.",
+        "aside": [
+          "The tests changed",
+          "Keep the original comparison intact. Start a separate plan for the revised tests."
+        ]
+      },
+      {
+        "by": "BO-05",
+        "title": "Count every assigned run",
+        "action": "One pass, one timeout and one missing report mean one verified completion out of three.",
+        "aside": [
+          "Setup started from scratch",
+          "If a prepared workspace was assigned, keep that assignment and flag what the build actually used."
+        ]
+      },
+      {
+        "by": "BO-61",
+        "title": "Estimate the difference",
+        "action": "For two independent groups, include time spent on unfinished builds up to the cutoff.",
+        "aside": [
+          "A run has no elapsed time",
+          "Recover missing times before estimating a speedup. Keep the completion counts visible."
+        ]
+      },
+      {
+        "by": "BO-61",
+        "title": "Read the range",
+        "action": "If the range includes both faster and slower builds, the results cannot yet justify a winner."
+      }
+    ],
+    "record": "The study keeps assignments and outcomes. Statistics can analyze saved samples independently. New trials need owner approval."
+  },
+  {
+    "name": "Optimize",
+    "task": "Find out why successful reviews keep loading the full skill library",
+    "steps": [
+      {
+        "by": "Caller",
+        "title": "Select comparable reviews",
+        "action": "Supply approved records for similar completed tasks, including what guidance each agent read."
+      },
+      {
+        "by": "BO-62",
+        "title": "Look for repeated work",
+        "action": "Compare a single relevant guide with repeated library reads. Include retries and the cost of checking.",
+        "aside": [
+          "The tasks differ too much",
+          "Look for closer matches before suggesting a change. Keep required guidance in place."
+        ]
+      },
+      {
+        "by": "BO-62",
+        "title": "Propose a smaller test",
+        "action": "Suggest opening one guide first, with the rest available on demand. Compare token use and review quality."
+      },
+      {
+        "by": "BO-62",
+        "title": "Set a stopping rule",
+        "action": "Recommend returning to the previous approach if reviewers miss required checks or spend more overall.",
+        "aside": [
+          "The current rules changed",
+          "Discard the outdated proposal and compare fresh examples under the new rules."
+        ]
+      }
+    ],
+    "record": "Optimize gives advice. The project owner decides whether to test a change. The review leaves all guides and settings intact."
+  }
+]

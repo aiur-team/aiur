@@ -1,0 +1,403 @@
+[
+  {
+    "name": "CLI",
+    "task": "List blocked tickets from a saved plan on an offline laptop",
+    "steps": [
+      {
+        "by": "BO-45",
+        "title": "Find the command",
+        "action": "Use aiur --help to inspect installed commands without loading their code.",
+        "aside": [
+          "Two commands share a name",
+          "Choose the full name from the matches. Neither command runs while you choose."
+        ]
+      },
+      {
+        "by": "BO-45",
+        "title": "Pass in the plan",
+        "action": "Pipe the saved plan into aiur order show --stdin --json. Only the selected reader loads.",
+        "aside": [
+          "File and pipe supplied",
+          "Reject the conflicting inputs before reading either one."
+        ]
+      },
+      {
+        "by": "BO-45",
+        "title": "Read one reply",
+        "action": "Your script checks the exit code and reads the blocked tickets from JSON. Warnings stay separate."
+      }
+    ],
+    "record": "The saved plan supplies the ticket data. The CLI checks the inputs and formats the reader’s reply."
+  },
+  {
+    "name": "Terminal",
+    "task": "Trace a blocked ticket or rejoin a local test from the terminal",
+    "steps": [
+      {
+        "by": "BO-52",
+        "title": "Mark the blocked ticket",
+        "action": "Search the saved plan by repository and ticket. Offline browsing needs no running agent."
+      },
+      {
+        "by": "BO-52",
+        "title": "Inspect a live pane",
+        "action": "If useful, open a verified read-only view of the agent. Detach to return to your marked line.",
+        "aside": [
+          "Agent paused or ambiguous",
+          "Stay in the saved plan. Leave the agent asleep."
+        ]
+      },
+      {
+        "by": "BO-65",
+        "title": "Open a project shell",
+        "action": "For your own test, choose the local project folder, user and shell profile. Reuse a matching terminal.",
+        "route": "Independent option"
+      },
+      {
+        "by": "BO-65",
+        "title": "Rejoin the test",
+        "action": "Check the original terminal session and pane before returning to the running commands.",
+        "aside": [
+          "Same name, different pane",
+          "Choose a new shell explicitly. A familiar name alone cannot identify the original test."
+        ]
+      }
+    ],
+    "record": "The viewer keeps your selection. The terminal owns the shell. A live pane alone cannot prove an agent is still running."
+  },
+  {
+    "name": "SDK",
+    "task": "Send a player’s request for rework from a game editor",
+    "steps": [
+      {
+        "by": "Caller",
+        "title": "Choose one operation",
+        "action": "Connect the editor to the rework operation with the ticket revision, player feedback and a unique request key."
+      },
+      {
+        "by": "BO-44",
+        "title": "Check the submission",
+        "action": "Validate the inputs and supported version. Pass the player’s wording and key unchanged to the ticket service.",
+        "aside": [
+          "Ticket changed",
+          "Report the outdated revision so the editor can fetch the latest ticket before resubmitting."
+        ]
+      },
+      {
+        "by": "BO-44",
+        "title": "Return the receipt",
+        "action": "Check the reply and pass the receipt back to the editor for display alongside the ticket.",
+        "aside": [
+          "Connection lost",
+          "Return the original key so the editor can look up the outcome before trying again."
+        ]
+      }
+    ],
+    "record": "The ticket service keeps the rework receipt. Reusing the key with different feedback is a conflict."
+  },
+  {
+    "name": "MCP",
+    "task": "Give an agent a read-only lookup for costs or game scenes",
+    "steps": [
+      {
+        "by": "BO-53",
+        "title": "Offer a cost lookup",
+        "action": "Select the ticket cost and quota reads for a local or cloud agent. Keep job controls private."
+      },
+      {
+        "by": "BO-53",
+        "title": "Check the live permission",
+        "action": "Use the connected project and account for each call. Show when the balance was measured.",
+        "aside": [
+          "Permission revoked",
+          "Deny the call even if the tool appeared in an earlier list."
+        ]
+      },
+      {
+        "by": "BO-67",
+        "title": "Design a scene lookup",
+        "action": "For an independent game editor, the guide shows how to offer its scene list through its own tool server.",
+        "aside": [
+          "The tool now changes scenes",
+          "Leave it disabled while the author reviews the change."
+        ],
+        "route": "Independent option"
+      },
+      {
+        "by": "Host",
+        "title": "Compare both routes",
+        "action": "Confirm members see the same scenes through the tool and the editor. A guest must get the same refusal."
+      }
+    ],
+    "record": "The guide gives design advice. Each server checks the requested call and the original application enforces access."
+  },
+  {
+    "name": "API",
+    "task": "Keep a project page current through a dropped connection",
+    "steps": [
+      {
+        "by": "BO-46",
+        "title": "Choose the build feed",
+        "action": "Expose build activity on the existing server. Leave unrelated routes unavailable."
+      },
+      {
+        "by": "BO-46",
+        "title": "Open the project page",
+        "action": "Send only the build details the viewer may see. Start updates after the last event shown."
+      },
+      {
+        "by": "BO-46",
+        "title": "Catch up on reconnect",
+        "action": "Resume after the last event received for this project so the page avoids duplicate rows.",
+        "aside": [
+          "History expired",
+          "Fetch a fresh authorized view and restart updates from that point."
+        ]
+      },
+      {
+        "by": "BO-46",
+        "title": "Recheck each update",
+        "action": "Verify the viewer still has access before sending even an update already waiting to go out.",
+        "aside": [
+          "Access revoked",
+          "Close the feed and discard any unsent updates."
+        ]
+      }
+    ],
+    "record": "The event source keeps the ordered history. The web server controls which routes and updates reach the viewer."
+  },
+  {
+    "name": "Dashboard",
+    "task": "Find out why animation work is waiting and review the proposed layout",
+    "steps": [
+      {
+        "by": "BO-48",
+        "title": "Open the project",
+        "action": "Show saved build activity and its age. Opening a panel makes no background GitHub calls."
+      },
+      {
+        "by": "BO-58",
+        "title": "Follow the animation ticket",
+        "action": "Select the ticket on the timeline, then switch to the board. The same ticket stays selected.",
+        "aside": [
+          "Blocker outside the filter",
+          "Broaden the view to see related work you can access."
+        ]
+      },
+      {
+        "by": "BO-59",
+        "title": "Read the holds",
+        "action": "Inspect the current owner and earlier reviews. An active ticket can be both paused and blocked."
+      },
+      {
+        "by": "BO-48",
+        "title": "Answer the layout Request",
+        "action": "Ask the agent in chat if needed. Confirm a Command separately against the current layout revision.",
+        "aside": [
+          "Request panel unavailable",
+          "Keep using the board. Reopen the Request and check the revision before answering."
+        ]
+      }
+    ],
+    "record": "The board and ticket panel can stand alone. Ticket records supply the status. The Request service records your Command."
+  },
+  {
+    "name": "UI",
+    "task": "Add a light confirmation dialog inside a dark dashboard",
+    "steps": [
+      {
+        "by": "BO-47",
+        "title": "Style just the editor",
+        "action": "Apply the light palette to the embedded editor. Its controls and dialogs share that theme."
+      },
+      {
+        "by": "BO-47",
+        "title": "Ask for one choice",
+        "action": "Open the dialog from a keyboard or pointer. Two quick clicks still return one confirmation.",
+        "aside": [
+          "Escape pressed",
+          "Return a cancellation and leave the proposed change untouched."
+        ]
+      },
+      {
+        "by": "BO-47",
+        "title": "Restore keyboard focus",
+        "action": "After the dialog closes, return focus to the button that opened it.",
+        "aside": [
+          "Button removed while open",
+          "Cancel the dialog and return focus to the designated control in the same editor."
+        ]
+      }
+    ],
+    "record": "The controls report a choice. The host application decides whether the change is allowed and saves it."
+  },
+  {
+    "name": "Skills",
+    "task": "Find the guide for a failed build check and update only what you use",
+    "steps": [
+      {
+        "by": "BO-42",
+        "title": "Find the relevant guide",
+        "action": "Search the offline index for a failed check. Open /aiur-pr-review ci and skip unrelated merge instructions.",
+        "aside": [
+          "Two guides share a name",
+          "Compare their full names and supported clients before choosing."
+        ]
+      },
+      {
+        "by": "BO-42",
+        "title": "Check what is installed",
+        "action": "Compare the guide’s requirements with your client. If the right version is present, start reading."
+      },
+      {
+        "by": "BO-41",
+        "title": "Preview an optional update",
+        "action": "List the selected guide, scripts and shared helpers. Apply only the file changes you approve.",
+        "aside": [
+          "A local file changed",
+          "Preserve the edit and refresh the preview before deciding how to proceed."
+        ]
+      },
+      {
+        "by": "BO-41",
+        "title": "Keep shared helpers",
+        "action": "Removing a research guide leaves any helper still used by the review guide in place.",
+        "aside": [
+          "Update interrupted",
+          "Restore only managed files that still match the interrupted update."
+        ]
+      }
+    ],
+    "record": "Looking up a guide leaves files alone. Skills records which files it installs for each client."
+  },
+  {
+    "name": "Docs",
+    "task": "Find the ticket cost example for your version from an old bookmark",
+    "steps": [
+      {
+        "by": "BO-56",
+        "title": "Follow the old link",
+        "action": "A renamed usage page points to the current cost lookup section.",
+        "aside": [
+          "Two destinations match",
+          "Flag the conflicting link before publication so readers never land on an arbitrary guide."
+        ]
+      },
+      {
+        "by": "BO-56",
+        "title": "Check release support",
+        "action": "Look for release evidence matching the cost lookup, package version and exact package contents.",
+        "aside": [
+          "No matching release",
+          "Keep the lookup labeled as proposed. Leave it out of runnable examples."
+        ]
+      },
+      {
+        "by": "BO-56",
+        "title": "Compare the examples",
+        "action": "The page, search results and agent index agree on which examples your version supports."
+      }
+    ],
+    "record": "Published package records establish release support. The static guides and agent index share a read-only catalog."
+  },
+  {
+    "name": "Artifacts",
+    "task": "Get the seventh revision of a title screen mockup",
+    "steps": [
+      {
+        "by": "BO-63",
+        "title": "Select the approved file",
+        "action": "Match the source account, mockup and requested revision. Try the service’s own export first.",
+        "aside": [
+          "Access denied",
+          "Stop at the refusal. A helper cannot override it."
+        ]
+      },
+      {
+        "by": "BO-63",
+        "title": "Use a helper only if needed",
+        "action": "If the agent lacks an export tool, check permission for a helper to read this version for this destination."
+      },
+      {
+        "by": "BO-63",
+        "title": "Verify the export",
+        "action": "Check the returned revision and file contents before handing over the mockup and its source link.",
+        "aside": [
+          "A newer revision arrives",
+          "Reject it even if both versions look identical."
+        ]
+      }
+    ],
+    "record": "The design service keeps the revision history. This export reads one approved file and leaves the original unchanged."
+  },
+  {
+    "name": "Setup",
+    "task": "Prepare workspaces for a new project and check the cleanup settings",
+    "steps": [
+      {
+        "by": "BO-21",
+        "title": "Trace the current setting",
+        "action": "Inspect settings without installing anything. The project’s 48 hours override the shared profile’s 24."
+      },
+      {
+        "by": "BO-54",
+        "title": "Preview workspace setup",
+        "action": "Choose the repository and workspace tools. Review file edits and installation steps separately."
+      },
+      {
+        "by": "BO-54",
+        "title": "Apply the approved plan",
+        "action": "Run only the approved steps for this project. Leave its ticket tracker alone.",
+        "aside": [
+          "A teammate edits a file",
+          "Preserve the edit. Refresh the preview and approve only the remaining changes."
+        ]
+      },
+      {
+        "by": "BO-21",
+        "title": "Check which workers changed",
+        "action": "For running workers, compare each confirmation with the current settings version.",
+        "aside": [
+          "Old confirmation arrives",
+          "Keep the newer confirmation. A saved setting alone cannot prove a worker applied it."
+        ]
+      }
+    ],
+    "record": "Project files supply the settings. Setup records completed steps. Each worker confirms the version it applied."
+  },
+  {
+    "name": "GitHub",
+    "task": "Catch up on review comments and check whether a change can merge",
+    "steps": [
+      {
+        "by": "BO-02",
+        "title": "Browse saved review details",
+        "action": "See permitted details and their age. Missing sections stay unavailable without spending GitHub quota."
+      },
+      {
+        "by": "BO-02",
+        "title": "Refresh on demand",
+        "action": "Simultaneous refreshes can share a call for the same review, access, budget and freshness needs."
+      },
+      {
+        "by": "BO-17",
+        "title": "Follow comment edits",
+        "action": "With tracking enabled, count the same comment seen by two sources once. Show its edit separately.",
+        "aside": [
+          "Catch-up stops midway",
+          "Keep the gap visible and resume from the last complete read when quota allows."
+        ]
+      },
+      {
+        "by": "BO-02",
+        "title": "Check the live revision",
+        "action": "Each merge decision needs its own authorized live GitHub check against the current change.",
+        "aside": [
+          "Quota exhausted",
+          "Defer the decision. Keep showing the age of any saved details the viewer can read."
+        ]
+      }
+    ],
+    "record": "GitHub holds current review status. The event reader remembers where it stopped. Saved views cannot authorize a merge."
+  }
+]
