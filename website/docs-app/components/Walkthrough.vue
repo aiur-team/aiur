@@ -42,7 +42,7 @@ function jump(id: string) {
             <span v-if="!focused" class="step-number" aria-hidden="true">{{ step.number }}</span>
             <h3>{{ step.title }}</h3>
             <a v-if="step.tool && !guide" :href="guideLink(step.tool,agent)"
-               :aria-label="'Open '+step.owner+' guide'" @click.left.exact.prevent="emit('select',step.tool)">
+               :aria-label="step.owner+', step '+step.number" @click.left.exact.prevent="emit('select',step.tool)">
               {{ step.owner }}
             </a>
             <span v-else-if="!step.tool" class="step-party">{{ step.owner }}</span>
