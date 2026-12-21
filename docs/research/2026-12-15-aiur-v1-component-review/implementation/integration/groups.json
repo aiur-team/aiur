@@ -1,0 +1,400 @@
+[
+  {
+    "name": "Intake",
+    "category": "plan",
+    "members": ["group-intake"],
+    "summary": "",
+    "choice": "keep",
+    "boundary": "Find existing work before creating a ticket. A decision on an open Request follows a different path."
+  },
+  {
+    "name": "Research",
+    "category": "plan",
+    "members": ["research-spike"],
+    "summary": "",
+    "choice": "keep",
+    "boundary": "Answer a question with a research brief before committing to a ticket or a project."
+  },
+  {
+    "name": "Tickets",
+    "category": "plan",
+    "members": ["group-tickets","work-claims","group-tracker"],
+    "summary": "Keep one owner and one status for each issue across machines.",
+    "choice": "preset",
+    "features": ["Link issues by stable ID","Claim or hand off work","Track pauses and blockers"],
+    "diagram": {"input":["clipboard-document-list","Issue"],"center":"Ticket","work":["lock-closed","Work claim"],"outputs":[["user-circle","Owner"],["pause-circle","Holds"],["arrow-top-right-on-square","Next step"]]},
+    "boundary": "Offer tracking, lifecycle and claims together. A read-only issue lookup must work without a claim or write access."
+  },
+  {
+    "name": "Priorities",
+    "category": "plan",
+    "members": ["group-build-order","group-queue"],
+    "summary": "Decide what can start and how much capacity each project gets.",
+    "choice": "list",
+    "features": ["Trace blockers across tickets","Find work that can run in parallel","Preview queue and budget changes"],
+    "diagram": {"input":["ticket","Tickets"],"center":"Build order","work":["share","Dependencies"],"outputs":[["queue-list","Ready queue"],["link","Blockers"],["chart-pie","Project shares"]]},
+    "boundary": "Build Order finds ready work offline. Build Queue owns project shares. Scheduler chooses the host."
+  },
+  {
+    "name": "Workflows",
+    "category": "plan",
+    "members": ["group-workflow","group-triggers"],
+    "summary": "Run a sequence of tasks on demand or when an event arrives.",
+    "choice": "list",
+    "features": ["Combine duplicate triggers","Run independent steps in parallel","Resume from verified results"],
+    "diagram": {"input":["signal","Trigger"],"center":"Workflow","work":["share","Step order"],"outputs":[["play","Active steps"],["pause-circle","Waits"],["archive-box","Results"]]},
+    "boundary": "Start a workflow by hand or route an event to a single task without the workflow engine."
+  },
+  {
+    "name": "Scheduler",
+    "category": "plan",
+    "members": ["group-scheduler"],
+    "summary": "",
+    "choice": "keep",
+    "boundary": "Place ready work on a host with enough capacity. Leave dependency order and budget shares to Priorities."
+  },
+  {
+    "name": "Runner",
+    "category": "run",
+    "members": ["group-runner","capability-routing"],
+    "summary": "Run an agent with your tools and follow its progress.",
+    "choice": "list",
+    "features": ["Check which tools are available","Set tool and time limits","Reconnect without starting over"],
+    "diagram": {"input":["chat-bubble-bottom-center-text","Prompt"],"center":"Agent","work":["folder-open","Workspace"],"signal":["progress-bar","Progress"],"recipient":["window","Your app"],"outputs":[["archive-box","Output"],["document-text","Summary"],["clipboard-document-list","Exit status"]]},
+    "boundary": "A native session can launch directly. Tool discovery also works before launching an agent."
+  },
+  {
+    "name": "Sandbox",
+    "category": "run",
+    "members": ["agent-sandbox"],
+    "summary": "",
+    "choice": "keep",
+    "boundary": "Isolate execution independently of the provider, checkout or method of delegation."
+  },
+  {
+    "name": "Workspaces",
+    "category": "run",
+    "members": ["workspace-manager","workspace-prewarming"],
+    "summary": "Give each agent a clean checkout without repeating setup.",
+    "choice": "share",
+    "features": ["Start from a pinned commit","Reuse verified setup files","Preview cleanup before removal"],
+    "diagram": {"input":["code-bracket","Commit"],"center":"Checkout","work":["fire","Optional warmup"],"outputs":[["folder-open","Private files"],["document-check","Setup status"]]},
+    "boundary": "Use one checkout owner with an optional prewarm hook. A failed warmup must leave a usable checkout."
+  },
+  {
+    "name": "Gateway",
+    "category": "run",
+    "members": ["group-gateway","host-capacity","project-runtime","host-actions"],
+    "summary": "Check a machine’s capacity and run approved jobs on it.",
+    "choice": "preset",
+    "features": ["Check access, CPU and memory","Pause launches per project","Run a job once and verify its files"],
+    "diagram": {"input":["clipboard-document-list","Job"],"center":"Machine","work":["server-stack","Capacity check"],"signal":["signal","Availability"],"recipient":["computer-desktop","Fleet"],"outputs":[["ticket","Job ID"],["document-check","Status"],["archive-box","Files"]]},
+    "boundary": "Start with host identity and capacity. Add project supervision or remote actions only with their own grants."
+  },
+  {
+    "name": "Fleet",
+    "category": "run",
+    "members": ["fleet-view"],
+    "summary": "",
+    "choice": "keep",
+    "boundary": "Read reports from many machines without the authority to run jobs on them."
+  },
+  {
+    "name": "History",
+    "category": "run",
+    "members": ["group-telemetry","run-snapshots","conversations"],
+    "summary": "Reconstruct a run from its events, snapshots and saved exchanges.",
+    "choice": "share",
+    "features": ["Resume an interrupted import","Replay a step and inspect its output","Find the conversation behind a wait"],
+    "diagram": {"input":["signal-pulse","Events"],"center":"Timeline","work":["camera","Snapshot"],"outputs":[["document-text","Run state"],["chat-bubble-left-right","Transcript"],["archive-box","Output"]]},
+    "boundary": "Test separate capture and replay exports against the same event format. Keep private transcript access separate."
+  },
+  {
+    "name": "Events",
+    "category": "run",
+    "members": ["event-journal"],
+    "summary": "",
+    "choice": "keep",
+    "boundary": "Publish once to interested readers. A subscription alone never grants authority to wake an agent."
+  },
+  {
+    "name": "Executor",
+    "category": "run",
+    "members": ["executor-fallback"],
+    "summary": "",
+    "choice": "keep",
+    "boundary": "Choosing and supervising work stays optional. A single run needs no planner."
+  },
+  {
+    "name": "Review",
+    "category": "ship",
+    "members": ["pr-evidence-check","review-policy","main-branch-health"],
+    "summary": "See what still blocks a pull request from merging.",
+    "choice": "share",
+    "features": ["Match checks to the latest commit","Check the target branch and reruns","Explain which approvals are due"],
+    "diagram": {"input":["merge-branches","Pull request"],"center":"Review","work":["scale","Project policy"],"outputs":[["clipboard-document-check","Evidence"],["heart","Branch health"],["user-group","Approvals"]]},
+    "boundary": "PR Check owns latestChecks. Branch Health consumes the same rule. Keep reviewer permissions and approval policy separate."
+  },
+  {
+    "name": "CI",
+    "category": "ship",
+    "members": ["ci-diagnosis"],
+    "summary": "",
+    "choice": "keep",
+    "boundary": "Explain one failed job from a log. Diagnosis needs neither merge authority nor a running review service."
+  },
+  {
+    "name": "Tests",
+    "category": "ship",
+    "members": ["group-testing","group-code-health"],
+    "summary": "Catch broken integrations and overlapping code before release.",
+    "choice": "list",
+    "features": ["Try a fresh install","Compare results across clients","Flag duplicate code and imports"],
+    "diagram": {"input":["cube","Package"],"center":"Tests","work":["code-bracket-square","Code checks"],"outputs":[["check-badge","Results"],["document-duplicate","Duplicates"],["link","Bad imports"]]},
+    "boundary": "Portable consumer tests and static code checks can run independently on arbitrary projects."
+  },
+  {
+    "name": "Merge",
+    "category": "ship",
+    "members": ["merge-queue"],
+    "summary": "",
+    "choice": "keep",
+    "boundary": "Queue admission, bisection and merge confirmation have their own authority and recovery requirements."
+  },
+  {
+    "name": "Release",
+    "category": "ship",
+    "members": ["release-manager","release-automation"],
+    "summary": "Publish changed packages and verify the rollout on a real machine.",
+    "choice": "list",
+    "features": ["Identify affected packages","Check each uploaded version","Test a rollback on one host"],
+    "diagram": {"input":["code-bracket","Changes"],"center":"Release","work":["archive-box","Package rules"],"outputs":[["cube","Versions"],["document-check","Live check"],["arrow-path","Rollback"]]},
+    "boundary": "Publishing a package and rolling a version out across machines have different credentials and rollback steps."
+  },
+  {
+    "name": "Contracts",
+    "category": "ship",
+    "members": ["shared-contracts"],
+    "summary": "",
+    "choice": "keep",
+    "boundary": "Validate operation declarations without installing a runtime client. Many tools use a declaration directly."
+  },
+  {
+    "name": "Models",
+    "category": "usage",
+    "members": ["group-providers"],
+    "summary": "",
+    "choice": "keep",
+    "boundary": "Keep account selection with model eligibility. Balance reads and shared spend authorization have different owners."
+  },
+  {
+    "name": "Usage",
+    "category": "usage",
+    "members": ["group-usage","group-quota"],
+    "summary": "See what each ticket costs and when an account may run out.",
+    "choice": "list",
+    "features": ["Separate cached and new tokens","Compare estimates with charges","Check quota age and reset time"],
+    "diagram": {"input":["signal-pulse","Usage"],"center":"Ledger","work":["chart-pie","Account quota"],"outputs":[["banknotes","Ticket cost"],["wallet","Balance"],["calendar-days","Time left"]]},
+    "boundary": "Local cost records outlive provider quota windows. Record usage offline without account credentials."
+  },
+  {
+    "name": "Budget",
+    "category": "usage",
+    "members": ["spend-limits"],
+    "summary": "",
+    "choice": "keep",
+    "boundary": "Atomically reserve shared capacity. A quota reading by itself cannot prevent simultaneous overspend."
+  },
+  {
+    "name": "Analytics",
+    "category": "usage",
+    "members": ["group-delivery"],
+    "summary": "",
+    "choice": "keep",
+    "boundary": "Locate waiting and retry costs from exported records without configuration write access."
+  },
+  {
+    "name": "Experiments",
+    "category": "usage",
+    "members": ["group-experiments","experiment-statistics"],
+    "summary": "Compare approaches on the same task and show how certain the result is.",
+    "choice": "list",
+    "features": ["Fix the inputs and success criteria","Count failures and unfinished runs","Report the difference and uncertainty"],
+    "diagram": {"input":["clipboard-document-list","Task"],"center":"Trials","work":["scale","Same conditions"],"outputs":[["chart-bar","Difference"],["exclamation-triangle","Failures"],["presentation-chart-line","Uncertainty"]]},
+    "boundary": "Collect comparable runs separately from analyzing existing samples. Neither path authorizes a trial."
+  },
+  {
+    "name": "Optimize",
+    "category": "usage",
+    "members": ["configuration-optimizer"],
+    "summary": "",
+    "choice": "keep",
+    "boundary": "Suggest one reversible change without acquiring the authority to make it."
+  },
+  {
+    "name": "Chat",
+    "category": "connect",
+    "members": ["group-chat","conversation-widget"],
+    "summary": "Give people and agents a shared conversation inside your app.",
+    "choice": "preset",
+    "features": ["Manage who can join a thread","Dictate a message or attach files","Recover drafts after reconnecting"],
+    "diagram": {"input":["user-group","Members"],"center":"Chat","work":["rectangle-group","Embedded chat"],"outputs":[["chat-bubble-bottom-center-text","Messages"],["attached-image","Files"],["document-text","Drafts"]]},
+    "boundary": "Offer a shared thread with an optional widget. An embedded client can provide its own transport or UI."
+  },
+  {
+    "name": "Request",
+    "category": "connect",
+    "members": ["request","attention-inbox"],
+    "summary": "Collect decisions in one inbox and answer each Request with a Command.",
+    "choice": "preset",
+    "features": ["See the choice and its impact","Claim a case from the inbox","Keep unrelated work moving"],
+    "diagram": {"input":["question-mark-circle","Request"],"center":"Inbox","work":["user-circle","Decision owner"],"signal":["bell","New case"],"recipient":["rectangle-group","Dashboard"],"outputs":[["document-check","Command"],["play","Next action"]]},
+    "boundary": "A headless Request accepts a Command without an inbox. The inbox can collect decisions and incidents."
+  },
+  {
+    "name": "Voice",
+    "category": "connect",
+    "members": ["voice-conversation","speech-transcription","speech-synthesis","elevenlabs-adapter"],
+    "summary": "Speak with an agent, dictate text or play a reply aloud.",
+    "choice": "preset",
+    "features": ["Transcribe speech as you talk","Interrupt a two-way conversation","Choose a voice and save narration"],
+    "diagram": {"input":["microphone","Speech or text"],"center":"Voice","work":["adjustments-horizontal","Provider and voice"],"outputs":[["document-text","Transcript"],["chat-bubble-left-right","Spoken reply"],["archive-box","Audio file"]]},
+    "boundary": "Choose dictation, narration or conversation. Install only the selected provider route and request the microphone only for input."
+  },
+  {
+    "name": "Listeners",
+    "category": "connect",
+    "members": ["message-delivery"],
+    "summary": "",
+    "choice": "keep",
+    "boundary": "Delivery filters and wakeups belong to agent sessions. They are independent of human alert preferences."
+  },
+  {
+    "name": "Alerts",
+    "category": "connect",
+    "members": ["incident-alerts","notification-rules","push-relay"],
+    "summary": "Group related failures and notify only eligible recipients.",
+    "choice": "list",
+    "features": ["Count affected runs","Skip resolved or answered cases","Check delivery and recovery"],
+    "diagram": {"input":["exclamation-triangle","Incidents"],"center":"Alerts","work":["shield-check","Eligibility"],"signal":["bell","Push"],"recipient":["device-phone-mobile","Device"],"outputs":[["inbox-stack","Open cases"],["document-check","Receipts"]]},
+    "boundary": "Keep eligibility in the sender. The push relay handles opaque messages. Incident detection also works offline."
+  },
+  {
+    "name": "Devices",
+    "category": "connect",
+    "members": ["device-pairing","stream-deck"],
+    "summary": "Pair a trusted device and control project actions from a Stream Deck.",
+    "choice": "list",
+    "features": ["Confirm pairing on both ends","Match key presses to projects","Revoke device access"],
+    "diagram": {"input":["qr-code","Pairing code"],"center":"Device","work":["lock-closed","Access grant"],"outputs":[["squares-deck","Key layout"],["play-circle","Action status"]]},
+    "boundary": "Enroll a device and add physical shortcuts independently. Pairing alone grants no push or job permissions."
+  },
+  {
+    "name": "CLI",
+    "category": "extend",
+    "members": ["cli"],
+    "summary": "",
+    "choice": "keep",
+    "boundary": "Discover installed commands from declarations. A command need not load every advertised feature."
+  },
+  {
+    "name": "Terminal",
+    "category": "extend",
+    "members": ["tui","session-launcher"],
+    "summary": "Launch or rejoin a project session without leaving your terminal.",
+    "choice": "list",
+    "features": ["Browse the queue offline","Open the right project folder","Return to a running agent"],
+    "diagram": {"input":["folder-open","Project"],"center":"Terminal","work":["command-line","Shell session"],"outputs":[["queue-list","Work queue"],["agent","Agent session"],["ticket","Ticket"]]},
+    "boundary": "An interactive console can browse saved work. Launching a shell is optional and has separate permissions."
+  },
+  {
+    "name": "SDK",
+    "category": "extend",
+    "members": ["aiur-sdk"],
+    "summary": "",
+    "choice": "keep",
+    "boundary": "A caller can consume a typed operation with a compatible reader. Avoid shipping one client for the whole factory."
+  },
+  {
+    "name": "MCP",
+    "category": "extend",
+    "members": ["mcp-server","mcp-builder"],
+    "summary": "Expose a project lookup to agents through a local or remote MCP server.",
+    "choice": "list",
+    "features": ["Choose a read-only operation","Keep the app’s access rules","Compare tool and app results"],
+    "diagram": {"input":["agent","Agent"],"center":"MCP tool","work":["shield-check","App permissions"],"outputs":[["document-text","Result"],["calendar-days","Data age"],["lock-closed","Access denied"]]},
+    "boundary": "A recipe to expose another app’s tool does not require the Aiur server. The server has its own grants."
+  },
+  {
+    "name": "API",
+    "category": "extend",
+    "members": ["web-api-host"],
+    "summary": "",
+    "choice": "keep",
+    "boundary": "Expose authorized web routes and streams without requiring Dashboard or a particular deployment."
+  },
+  {
+    "name": "Dashboard",
+    "category": "extend",
+    "members": ["dashboard","build-activity-board","ticket-details"],
+    "summary": "Follow builds, chat with agents and answer Requests in one place.",
+    "choice": "preset",
+    "features": ["Trace blockers on the build board","Inspect ticket owners and reviews","Embed a board or ticket view"],
+    "diagram": {"input":["ticket","Tickets"],"center":"Dashboard","work":["link","Dependencies"],"signal":["chat-bubble-left-right","Chat"],"recipient":["agent","Agents"],"outputs":[["view-columns","Build board"],["document-text","Ticket details"],["question-mark-circle","Requests"]]},
+    "boundary": "Offer the board and ticket inspector together, with independent views for embedded clients and saved plans."
+  },
+  {
+    "name": "UI",
+    "category": "extend",
+    "members": ["ui-kit"],
+    "summary": "",
+    "choice": "keep",
+    "boundary": "Reuse interface primitives without data access, agent sessions or an application shell."
+  },
+  {
+    "name": "Skills",
+    "category": "extend",
+    "members": ["group-discovery","group-skills"],
+    "summary": "Find the right guide for a task and update only the skills you select.",
+    "choice": "list",
+    "features": ["Check what a skill needs","Preview file changes","Restore your previous version"],
+    "diagram": {"input":["chat-bubble-bottom-center-text","Task"],"center":"Directory","work":["magnifying-glass","Requirements"],"outputs":[["book-open","Guide"],["document-text","File changes"],["arrow-path","Rollback"]]},
+    "boundary": "Browse a guide without write access. Skill Manager owns installation, updates and rollback."
+  },
+  {
+    "name": "Docs",
+    "category": "extend",
+    "members": ["documentation-site"],
+    "summary": "",
+    "choice": "keep",
+    "boundary": "Publish static guides independently of the toolkit used by an implementation agent."
+  },
+  {
+    "name": "Artifacts",
+    "category": "extend",
+    "members": ["artifact-bridge"],
+    "summary": "",
+    "choice": "keep",
+    "boundary": "Versioned file handoff needs explicit grants even when chat or a model account is already connected."
+  },
+  {
+    "name": "Setup",
+    "category": "extend",
+    "members": ["configuration","project-setup"],
+    "summary": "Choose tools for a project and see which settings apply to each run.",
+    "choice": "list",
+    "features": ["Preview the files that will change","Resume an interrupted setup","Trace settings and overrides"],
+    "diagram": {"input":["folder-open","Project"],"center":"Setup","work":["adjustments-horizontal","Overrides"],"outputs":[["squares-2x2","Tool selection"],["document-text","Settings"],["document-check","Change plan"]]},
+    "boundary": "Inspect settings without installing tools. Project Setup previews the selected operations and their permissions."
+  },
+  {
+    "name": "GitHub",
+    "category": "extend",
+    "members": ["github-access","repository-mirror"],
+    "summary": "Share recent GitHub data across agents and catch up on repository changes.",
+    "choice": "list",
+    "features": ["Reuse one refresh across callers","Recover missed events","Recheck current state before writing"],
+    "diagram": {"input":["github-mark","GitHub"],"center":"Cache","work":["arrow-path","Shared refresh"],"signal":["signal","Events"],"recipient":["agent","Agents"],"outputs":[["ticket","Issues"],["merge-branches","Pull requests"],["check-badge","Checks"]]},
+    "boundary": "A shared read cache should work for scripts without a webhook service. Event ingestion can reuse it when installed."
+  }
+]
