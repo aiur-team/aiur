@@ -1,5 +1,6 @@
 // Share the current proposal without changing the recovered research or publishing its notes.
 import assert from 'node:assert/strict'
+import { plannedProviders } from './providers.mjs'
 
 // The plan and inventory retain the names used to file issues. Only current views use these labels.
 const reviewedNames = new Map([
@@ -38,5 +39,6 @@ export function presentation(ticket, review, settings) {
     assert.doesNotMatch(value, /[<>\r\n]|https?:|chatgpt\.|\/Users\/|\/workspace\/|Open Game Maker|\bOGM\b/i, id)
   }
   assert.match(component, /^[a-z][a-z0-9-]+$/)
-  return { name: title, area: category, icon, level: review.level, ...fields, settings: { options, example: configuration } }
+  const providers = plannedProviders(id)
+  return { name: title, area: category, icon, level: review.level, ...fields, ...(providers && {providers}), settings: { options, example: configuration } }
 }

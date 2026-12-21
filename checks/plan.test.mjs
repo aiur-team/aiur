@@ -145,6 +145,27 @@ test('reviewed names preserve the filed titles, slugs and ticket links', async (
   }
 })
 
+test('planned provider labels describe only the requested operation', async () => {
+  const { plannedProviders } = await import('../' + plan + '/tools/providers.mjs')
+  const { tickets } = JSON.parse(readFileSync(research + '/plan.json'))
+  for (const {id} of tickets) {
+    const providers = plannedProviders(id) ?? []
+    const spec = readFileSync(plan + '/components/' + id + '.md', 'utf8')
+    assert.equal(spec.includes('**Planned providers**'), providers.length > 0, id)
+    assert.equal(new Set(providers.map(p => p.mark)).size, providers.length, id)
+    for (const {mark, name, use} of providers) {
+      assert.match(mark, /^[a-z]+$/)
+      assert(name && use && spec.includes('**' + name + '** — ' + use), id)
+    }
+  }
+  const names = id => plannedProviders(id)?.map(p => p.name)
+  assert.deepEqual(names('BO-01'), names('BO-24'))
+  assert(names('BO-01').includes('OpenRouter'))
+  for (const id of ['BO-72', 'BO-73']) assert.deepEqual(names(id), ['ElevenLabs'])
+  assert.deepEqual(names('BO-75'), ['ElevenLabs', 'OpenAI'])
+  assert.equal(names('BO-60'), undefined, 'Chat does not own a voice provider')
+})
+
 test('review titles and prerequisites lead to the current specification', () => {
   const { tickets } = JSON.parse(readFileSync(plan + '/graph.json'))
   const html = readFileSync(plan + '/review.html', 'utf8')

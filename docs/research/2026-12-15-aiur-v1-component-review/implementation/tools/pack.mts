@@ -174,7 +174,7 @@ ${hold?'**'+hold+'** Research only. Proposed':'**Proposed V1 design.** Read one 
 
 ## Outcome
 
-${view.summary} ${view.example}
+${view.summary} ${view.example}${view.providers?'\n\n**Planned providers**\n\n'+view.providers.map(p=>'- **'+p.name+'** — '+p.use).join('\n'):''}
 
 **Proposed skill** · ${code(skills.get(id)!)} · [Skill directory](../integration/SKILLS.md)
 
