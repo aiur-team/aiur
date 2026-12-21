@@ -8,7 +8,7 @@ The reviewer is sharing product goals and experience. These comments imply no cr
 
 ## Current position
 
-Resume [Runner](components/runner.md) at BO-01 V1-01-A (#9061). Reviewed direct local reservations versus shared coordinated records at V1 c2f6c95. The shared storage backend remains a candidate. Next follow the reviewer through reservation and launch. No new decision.
+Resume [Runner](components/runner.md) at BO-01 V1-01-A (#9061). Reviewed direct local reservations versus shared coordinated records at V1 c2f6c95. The shared storage backend remains a candidate. Latest concern — direct work can become invisible or duplicated. See [Runner](components/runner.md) for Intake #9088, Fleet #9207–#9208, Runner #9062 and Tickets #9069/#9093. Open question is when to bring an ad hoc task into shared tracking. No ticket-per-change rule.
 
 ## Interim checkpoint for the researcher
 

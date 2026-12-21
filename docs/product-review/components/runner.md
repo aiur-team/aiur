@@ -6,6 +6,8 @@ Product preferences for the researcher to assess across Aiur — lean functional
 
 ## Takeaways
 
+- Direct work can become invisible if interrupted. Consider when to attach it to an existing ticket or propose one. No blanket requirement.
+
 - Reviewer direction — design every component for formal verification and support other projects. Running formal checks may remain optional. V1 identifies optional formal candidates for 20 of 78 owners. A model check does not certify the shipped code.
 
 - Reviewer asks for a clear reason for each language boundary. Multiple languages are acceptable when responsibilities justify them.
@@ -216,3 +218,11 @@ Product preferences for the researcher to assess across Aiur — lean functional
 **Question.** Does an attempt require a GitHub ticket and where does a second gateway look? At V1 c2f6c95, BO-01 #9061 reserves an intent before provider choice or workspace setup. For coordinated work the reservation is linked to the work, ownership generation and child. implementation/integration/COORDINATION.md proposes extending the GitHub-backed ownership record with a small shared journal readable after host loss. The issue body and comments are not designated as that store. Backend selection and real cross-host validation remain open.
 
 **Follow-up.** Direct use means an app or agent can ask Runner to reproduce a failure without ticket admission. The local reservation still supports retries. Reserving the same key and intent twice yields one attempt and zero launches until run is called. Reconnecting can read that attempt without sending another prompt. It confers no authority to publish for a shared ticket. No sign-off or architecture change requested.
+
+## 2026-12-21 · Keeping ad hoc work visible
+
+**Experience.** The reviewer has seen unticketed work duplicated, forgotten or left unfinished after priorities change. They want continuity without a ticket or state update for every edit.
+
+**Existing design.** V1 c2f6c95 implementation/integration/HANDOFFS.md links Intake (BO-08 #9088) to Fleet observations (BO-39 #9207–#9208) and shared claims. The coordinated caller checks related outcomes before filing and at pickup. Runner (BO-01 #9062) presents that context before editing. Tickets (BO-07, BO-03 #9069 and BO-09 #9093) provides shared tracking, ownership and recovery. Fleet can show participating workers before a PR exists. Standalone Runner accepts a supplied brief and has no required tracker lookup. Missing coverage cannot prove nobody else is working.
+
+**Recommendation only.** When an investigation becomes a promised fix or needs another session, reuse an existing ticket or propose one through Intake. Example — a worker finds a bug, gets interrupted and another agent can find the diagnosis and next step without repeating the investigation. Check Runner, Intake, Fleet and Tickets guides for this transition. No universal ticket requirement or sign-off.
