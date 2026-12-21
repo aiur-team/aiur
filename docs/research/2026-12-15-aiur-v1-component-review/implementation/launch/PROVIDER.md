@@ -44,6 +44,22 @@ The reviewed [Codex TypeScript SDK](https://github.com/openai/codex/blob/fc20a54
 
 This establishes a typed event path to compare. It leaves an unanswered question if A disappears after acceptance but before it receives the ID. The reviewed methods do not demonstrate a lookup from the caller's pre-reserved key K to the one accepted launch and its exit. Starting another turn on the thread changes the experiment. Neither a recent session nor a matching prompt proves identity. This is a limit of the inspected path. Other provider interfaces may meet it.
 
+### A saved thread can still lose a turn
+
+V0 [Codex](https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/src/lib/aiur/codex/handshake.ex#L205-L227) and [Claude](https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/src/lib/aiur/claude/coding_agent.ex#L225-L254) send the work before receiving its turn ID. A thread identifies the conversation. It can contain several turns. Finding the conversation alone leaves the status of the last submission unresolved.
+
+The [Codex fallback](https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/src/lib/aiur/codex/handshake.ex#L59-L82) can open a clean thread after a [resume timeout](https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/src/test/aiur/codex/handshake_test.exs#L11-L16). That is useful for a new conversation. A fresh thread has no evidence about work accepted in the original one. This is a risk in reusing the fallback, with no claim that V0 actually duplicated this job.
+
+Extend the existing [recovery check](../components/BO-01.md#v1-01-c) and [independent caller](../components/BO-01.md#v1-01-d). Use a fake provider with retries off and no guaranteed deduplication.
+
+| Cut | What the test exposes | Required observation |
+| --- | --- | --- |
+| Save the session, submit once, lose the accepted turn ID | Resume times out. The fallback opens a different empty thread. | Preserve the original key, session reference, deadline and reservation. Zero additional work submissions on either thread. |
+| Reconnect with permission to read status | The original provider reveals the delayed turn for this key. | Count one confirmed start. A status-only reader receives no output bytes. If correlation is unavailable, stay uncertain. |
+| Read the result from a clean authorized caller | The provider exposes the original turn, exit and report. | Check the subject revision, report digest and exit independently. A successful exit on another turn cannot satisfy this attempt. |
+
+The [bounded replay](../../../2026-12-17-reuse-options/probes/RUNNER.md) checks retry rules for a single logical submission. It does not model provider thread identity. Record this separate fixture before crediting a live route with recovery.
+
 ## Smallest discriminating exercise
 
 1. Before submission, give the independent observer K, intent, T, target, scope and deadline, without secrets. Implement the control with an existing native route if possible. Keep any adapter-specific identifiers inside that adapter.

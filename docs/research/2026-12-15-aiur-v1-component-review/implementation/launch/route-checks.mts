@@ -13,8 +13,8 @@ const guides = {
 export const routeChecks: Record<string, [section: string, check: string, guide?: keyof typeof guides]> = {
   'V1-01-A': ['recovery', 'A repeated subscription task reserves once. Changing its bound intent to a hosted API conflicts. Zero launches.'],
   'V1-01-B': ['cloud-launch', 'Withhold content without required role, checkout or upload evidence. Recheck changed specialties. Show remaining time on entry and resume, spend cap and unknown balance. Estimates never extend grants.'],
-  'V1-01-C': ['recovery', 'Lose the hosted handle. An empty lookup precedes a delayed start. Recover the original attempt or report uncertainty. No second turn. A cancel request alone proves no stop.'],
-  'V1-01-D': ['recovery', 'Verify the original remote report by digest. Reject a summary without bytes.'],
+  'V1-01-C': ['recovery', 'Lose the hosted handle. An empty lookup precedes a delayed start. Repeat with a saved session and lost turn ID. A fresh thread cannot rule out acceptance. Recover the original attempt or report uncertainty. No second turn. A cancel request alone proves no stop.'],
+  'V1-01-D': ['recovery', 'Verify original turn and exit. Rehash report bytes. Deny status-only readers file access.'],
   'V1-07-D': ['shared-handoff', 'Recover the original target on a second host after losing the edit reply. An unsupported create leaves a proposal. Incomplete search authorizes no retry.', 'intake'],
   'V1-08-A': ['shared-handoff', 'Keep a finished diagnosis direct. When the work outlives the session, find a matching ticket and current owner before proposing a new one.', 'intake'],
   'V1-08-D': ['shared-handoff', 'Recover the first update elsewhere by key. No duplicate ticket or owner notice.', 'intake'],
