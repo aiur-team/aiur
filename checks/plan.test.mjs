@@ -123,6 +123,7 @@ test('reviewed names preserve the filed titles, slugs and ticket links', async (
     ['BO-17', 'Repo Events', 'Repository Events', 'repository-mirror'],
     ['BO-24', 'Model Registry', 'Provider Selection', 'group-providers'],
     ['BO-58', 'Build UI', 'Build Activity Board', 'build-activity-board'],
+    ['BO-60', 'Chat', 'Conversation Widget', 'conversation-widget'],
     ['BO-74', 'Voice Adapters', 'ElevenLabs Adapter', 'elevenlabs-adapter']
   ]
   assert.deepEqual(tickets.filter(t => displayName(t) !== t.title).map(t => t.id).sort(), changes.map(([id]) => id))
@@ -142,6 +143,48 @@ test('reviewed names preserve the filed titles, slugs and ticket links', async (
     const row = html.split('<li id="' + unit.id + '"')[1].split('</li>')[0]
     assert(row.includes(label) && row.includes(unit.title) && row.includes('/issues/' + unit.tracker), id)
   }
+})
+
+test('planned provider labels describe only the requested operation', async () => {
+  const { plannedProviders } = await import('../' + plan + '/tools/providers.mjs')
+  const { tickets } = JSON.parse(readFileSync(research + '/plan.json'))
+  for (const {id} of tickets) {
+    const providers = plannedProviders(id) ?? []
+    const spec = readFileSync(plan + '/components/' + id + '.md', 'utf8')
+    assert.equal(spec.includes('**Planned providers**'), providers.length > 0, id)
+    assert.equal(new Set(providers.map(p => p.mark)).size, providers.length, id)
+    for (const {mark, name, use} of providers) {
+      assert.match(mark, /^[a-z]+$/)
+      assert(name && use && spec.includes('**' + name + '** — ' + use), id)
+    }
+  }
+  const names = id => plannedProviders(id)?.map(p => p.name)
+  assert.deepEqual(names('BO-01'), names('BO-24'))
+  assert(names('BO-01').includes('OpenRouter'))
+  for (const id of ['BO-72', 'BO-73']) assert.deepEqual(names(id), ['ElevenLabs'])
+  assert.deepEqual(names('BO-75'), ['ElevenLabs', 'OpenAI'])
+  assert.equal(names('BO-60'), undefined, 'Chat does not own a voice provider')
+})
+
+test('device handoff preserves scope and leaves alert presentation to the OS', async () => {
+  const {beforeDevices, linked} = await import('../' + plan + '/tools/receipt.mts')
+  const edited = linked.filter((row,i) => row.body !== beforeDevices[i].body)
+  assert.deepEqual(edited.map(t => t.number).sort(), [9305,9306,9307,9318,9319,9320,9321,9322,9323])
+  for (const row of edited) {
+    const old = beforeDevices.find(t => t.number === row.number)
+    assert.deepEqual({...row,body:old.body},old)
+    const scope = body => body.match(/\]\(https?:[^)]+|components\/[^`\s]+/g)
+    assert.deepEqual(scope(row.body),scope(old.body))
+    if (row.number >= 9318) {
+      assert.match(row.body,/Deferred indefinitely until the user explicitly requests this app/)
+    } else {
+      assert.match(row.body,/Leave quiet hours and sound to the device/)
+      assert.doesNotMatch(row.body,/skip quiet|skip unknown|override.*quiet hours|one muted device/)
+    }
+  }
+  const spec = readFileSync(plan + '/components/BO-66.md','utf8')
+  assert.doesNotMatch(spec, /quiet_hours|quiet:boolean|bypass:boolean/)
+  assert(spec.includes("current:'open'|'closed'|'superseded'|'unknown'"))
 })
 
 test('review titles and prerequisites lead to the current specification', () => {

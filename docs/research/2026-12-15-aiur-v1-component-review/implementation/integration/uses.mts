@@ -56,7 +56,7 @@ const archive: Selection[] = [
   ['Conversations', '51-C', 'Read a saved exchange after its live session ends. Keep the saved page and refuse to join another account’s similarly named session.'],
   ['Message Delivery', '50-D', 'Lose the reply after sending a message. Recover its receipt at the original destination or remain uncertain without a second wake. Delivery alone cannot prove task acceptance.'],
   ['Attention Inbox', '36-D', 'Remove the first host and its cache. Rebuild open Requests and incidents from authorized pages with one row per case. Mark gaps and avoid reads on repaint.'],
-  ['Notification Rules', '66-A', 'Preview quiet-hours bypass before and after permission removal. The second preview must skip the phone. Neither preview sends an alert.'],
+  ['Notification Rules', '66-A', 'Preview a subscribed device before and after permission removal. The second preview must skip the phone. Neither preview sends an alert.'],
 
   ['Delivery Analytics', '33-A', 'Measure a cohort with verified delivery, cancellation and closure without proof. Count one verified result and preserve both other dispositions.'],
   ['Experiment Manager', '05-A', 'Replay a frozen paired assignment with the same seed. Change one acceptance test and reject earlier rows against the new specification.'],

@@ -405,9 +405,9 @@ Use one example in the linked ticket when its boundary changes. Each source show
 
 ### BO-66
 
-**[Notification Rules](../../components/BO-66.md) · Keep behavior fixed**. Often approving artwork does not opt a user into alerts or override quiet hours. The host supplies explicit device subscriptions and timing rules. Aiur previews interruption eligibility independently of whether work waits.
+**[Notification Rules](../../components/BO-66.md) · Keep behavior fixed**. Approval history cannot opt a person into alerts. The sender checks the subscription and current Request. The device controls interruptions independently of whether work waits.
 
-**[Test V1-66-C](https://github.com/aiur-team/aiur/issues/9307)**. Mute one phone and leave the desktop subscribed. Only the desktop receives the alert. Agent scheduling stays unchanged. [V0 evidence](https://github.com/aiur-team/aiur/blob/be7cbcfdd44cc6e2a078aaeb37035d4e89e77546/packages/aiur-push-relay/lib/aiur_push_relay/router.ex#L44-L54)
+**[Test V1-66-C](https://github.com/aiur-team/aiur/issues/9307)**. Unsubscribe a phone and leave a desktop subscribed. Only the desktop qualifies. Agent scheduling stays unchanged. [V0 evidence](https://github.com/aiur-team/aiur/blob/be7cbcfdd44cc6e2a078aaeb37035d4e89e77546/packages/aiur-push-relay/lib/aiur_push_relay/router.ex#L44-L54)
 
 ### BO-67
 

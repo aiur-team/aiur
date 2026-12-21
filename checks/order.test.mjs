@@ -76,12 +76,29 @@ test('Read only the selected role and fail closed on an unknown one',()=>{
   assert.throws(()=>cmd('lead','--run'),/Choose one/)
 })
 
-test('Phone and Watch are the last optional features before the all-component report', () => {
+test('Phone and Watch keep their filed positions but stay deferred until individually requested', () => {
   const deferred = ranked.filter(({t}) => ['BO-70','BO-71'].includes(t.component))
   assert.deepEqual(deferred.map(({t}) => t.tracker), [9318,9319,9320,9321,9322,9323])
   assert.deepEqual(deferred.map(({t}) => t.id), ranked.slice(-7, -1).map(({t}) => t.id))
   const devices = new Set(deferred.map(({t}) => t.id))
   const next = tickets.filter(t => !devices.has(t.id) && t.depends_on.some(id => devices.has(id)))
   assert.deepEqual(next.map(t => t.id), [graph.capstone])
-  assert.match(readOrder('9318'), /Skip both/)
+  assert.doesNotMatch(readOrder(), /phone|watch/i)
+  assert.match(readOrder('all'), /Deferred indefinitely/i)
+  const lookup = (...args) => execFileSync(process.execPath, ['docs/v1.mts', ...args], {encoding:'utf8'})
+  const hold = /Deferred indefinitely until the user explicitly requests this app/
+  for (const {t} of deferred) {
+    assert.match(readOrder(t.id), /explicitly requests/i)
+    assert(!pilot.includes(t.id))
+  }
+  for (const [id,issue] of [['BO-70','9318'], ['BO-71','9321']]) {
+    const spec = readFileSync(root+'/components/'+id+'.md','utf8')
+    assert.match(spec.split('## Outcome')[0], hold)
+    assert.doesNotMatch(spec, /\[Suggested \d+\/285|Select the active role/)
+    for (const args of [[id], [issue], ['review', issue], ['review', id]]) {
+      const text = lookup(...args)
+      assert.match(text.slice(0,600), hold)
+      assert.doesNotMatch(text, /Suggested \d+\/285/)
+    }
+  }
 })

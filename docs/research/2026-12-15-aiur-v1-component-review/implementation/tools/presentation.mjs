@@ -1,5 +1,6 @@
 // Share the current proposal without changing the recovered research or publishing its notes.
 import assert from 'node:assert/strict'
+import { plannedProviders } from './providers.mjs'
 
 // The plan and inventory retain the names used to file issues. Only current views use these labels.
 const reviewedNames = new Map([
@@ -8,8 +9,14 @@ const reviewedNames = new Map([
   ['BO-17', 'Repo Events'],
   ['BO-24', 'Model Registry'],
   ['BO-58', 'Build UI'],
+  ['BO-60', 'Chat'],
   ['BO-74', 'Voice Adapters']
 ])
+
+// Keep the device proposals in the research plan until the owner explicitly requests each client.
+export function isDeferred(id) {
+  return id === 'BO-70' || id === 'BO-71'
+}
 
 export function displayName(ticket) {
   return reviewedNames.get(ticket.id) ?? ticket.title ?? ticket.name
@@ -32,5 +39,6 @@ export function presentation(ticket, review, settings) {
     assert.doesNotMatch(value, /[<>\r\n]|https?:|chatgpt\.|\/Users\/|\/workspace\/|Open Game Maker|\bOGM\b/i, id)
   }
   assert.match(component, /^[a-z][a-z0-9-]+$/)
-  return { name: title, area: category, icon, level: review.level, ...fields, settings: { options, example: configuration } }
+  const providers = plannedProviders(id)
+  return { name: title, area: category, icon, level: review.level, ...fields, ...(providers && {providers}), settings: { options, example: configuration } }
 }

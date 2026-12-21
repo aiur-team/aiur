@@ -33,7 +33,7 @@
       "center": "Request",
       "work": ["rectangle-group","Options"],
       "signal": ["chat-bubble-bottom-center-text","Question"],
-      "recipient": ["user-circle","You or Executor"],
+      "recipient": ["user-circle","You"],
       "outputs": [["paper-airplane","Command"],["document-check","Receipt"]]
     },
     "judgment": ["Decide whether to ask","Identify the step that must wait","Recommend a reversible choice"],

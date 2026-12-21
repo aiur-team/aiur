@@ -77,7 +77,7 @@ Engineering days for the same first use. Saved days compare the lower estimates,
 | [BO-57 · Release Manager](guide/53-65.md#bo-57) | Native · Bash operation | Native | kubectl rollout | 5–9 | 2–5 | +3 / +4 | Medium |
 | [BO-58 · Build UI](guide/53-65.md#bo-58) | TypeScript · No Bash needed | Keep | Cytoscape.js | 3–6 | 5–9 | -2 / -3 | Medium |
 | [BO-59 · Ticket Details](guide/53-65.md#bo-59) | TypeScript · No Bash needed | Keep | @zag-js/dialog | 1–3 | 2–5 | -1 / -2 | High |
-| [BO-60 · Conversation Widget](guide/53-65.md#bo-60) | TypeScript · No Bash needed | Keep | @assistant-ui/react | 1.5–3 | 3–6 | -1.5 / -3 | Medium |
+| [BO-60 · Chat](guide/53-65.md#bo-60) | TypeScript · No Bash needed | Keep | @assistant-ui/react | 1.5–3 | 3–6 | -1.5 / -3 | Medium |
 | [BO-61 · Experiment Statistics](guide/53-65.md#bo-61) | Existing · Existing Bash entry | Keep | SciPy | 2–4 | 4–7 | -2 / -3 | Medium |
 | [BO-62 · Configuration Optimizer](guide/53-65.md#bo-62) | Skill · No Bash needed | Keep | Optuna | 1–2.5 | 3–6 | -2 / -3.5 | Medium |
 | [BO-63 · Artifact Bridge](guide/53-65.md#bo-63) | Skill · Bash operation | Native | GitHub Repository Contents API | 2–4 | 1–2 | +1 / +2 | Medium |
