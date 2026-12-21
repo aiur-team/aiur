@@ -6,6 +6,8 @@ Product preferences for the researcher to assess across Aiur — lean functional
 
 ## Takeaways
 
+- Users should be free to give mixed feedback. Keep unrelated work with the right owner, retain the useful context and avoid duplicate tickets and notifications.
+
 - Known steps should receive mandatory role instructions automatically. Detecting an unplanned change of domain is separate. At c2f6c95 milestone pushes and remaining-time guidance are now present in the code role and Runner cloud fixture respectively.
 
 - Direct work can become invisible if interrupted. Consider when to attach it to an existing ticket or propose one. No blanket requirement.
@@ -260,3 +262,11 @@ Product preferences for the researcher to assess across Aiur — lean functional
 **Overlap.** BO-08 #9088 compares outcomes and owners. Role resolution answers which guidance applies even if the same ticket continues. Suggested case — when a UI task expands to audio, resolve the new step’s required guide before editing audio. Use Intake if a separate deliverable or overlap emerges. No automatic detector for arbitrary conversation changes established. Consider existing step changes first to avoid extra gates. Relevant cards and guides are Priorities, Runner, Skills and Intake.
 
 **Revision update.** At c2f6c95 implementation/launch/ROLES.md now explicitly directs authorized milestone pushes and flags unpublished work. The BO-01 cloud fixture calls for remaining time at entry and resume. These qualify the earlier findings at e5686e9. No sign-off.
+
+## 2026-12-21 · Unrelated feedback during screenshot review
+
+**Experience and desired outcome.** A screenshot for one UI change can expose an unrelated issue elsewhere. The user wants to respond naturally in conversation or in the Request response without sorting feedback by ticket. Keep the original agent focused on its assigned outcome. Earlier role discussion applies when the same job needs another skill. A separate outcome may belong to a different worker entirely.
+
+**Design coverage.** At V1 c2f6c95 Request BO-15 #9117 records an authorized decision for the exact revision. Intake BO-08 #9088–#9091 compares intended outcomes, proposing an extension or new work. BO-07 applies authorized tracker edits. BO-50 #9253–#9254 distinguishes a queued message from confirmed consumption. Runner BO-01 #9062 provides scoped context. See Request, Chat, Intake, Tickets, Listeners and Runner guides. These pieces do not demonstrate end-to-end routing of mixed feedback.
+
+**Proposed example.** While reviewing a menu fix, the user also spots a broken save indicator. Keep the menu decision scoped to its Request. Find the active save ticket, attach relevant context within permissions and notify its current worker once via the available channel. If offline, preserve the update for pickup without implying it was read. Repeating that observation in chat should produce no duplicate. If no match exists and coverage is sufficient, propose or file one ticket under existing authority. No new approval flow or automatic filing policy inferred.
