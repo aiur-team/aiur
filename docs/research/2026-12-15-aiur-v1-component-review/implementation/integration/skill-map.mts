@@ -81,7 +81,7 @@ export function skillMap(rows:Skill[], byId:Map<string,Skill>) {
         label(cx,y+5,peer.number,chip,'#9bcfff'))
     }).join('')
   }
-  const directory=rows.find(r=>r.area==='root')!
+  const [directory, donate]=rows.filter(r=>r.area==='root')
   art.push('<g id="entry-'+directory.number+'">',strip(left,202,width-2*left,63,'#19293e',10),
     marker(directory.status,left+27,234),
     link(root+'SKILL-STATUS.md#aiur','Choose a guide or answer directly',
@@ -89,9 +89,14 @@ export function skillMap(rows:Skill[], byId:Map<string,Skill>) {
     label(302,241,directory.task,'font-size="20"',muted),
     link(base+'studies/skills.md#rule-discovery','Shared discovery rule',label(836,240,'discovery','','#8fd9e3')),
     label(1030,240,'If needed','',muted),targets(directory,1147,234),
-    '<g transform="translate(592 0)">'+sources(directory.citations,root+'SKILL-STATUS.md#aiur',234)+'</g>',
-    label(1515,241,'Select a command for the outline, references and remaining work.','font-size="20"',muted),
-    link(root+'SKILL-STATUS.md','Read the source audit',label(2648,241,'View all references  →','font-size="20" text-anchor="end" font-weight="600"','#9bcfff')),'</g>')
+    '<g transform="translate(592 0)">'+sources(directory.citations,root+'SKILL-STATUS.md#aiur',234)+'</g></g>',
+    '<g id="entry-'+donate.number+'">',line('M1465 216V252'),marker(donate.status,1492,234),
+    link(root+'SKILL-STATUS.md#'+anchor(donate.name),donate.task,
+      label(1512,241,donate.number+'  '+donate.name,'font-family="'+mono+'" font-size="20" font-weight="700"')),
+    label(1732,241,donate.task,'font-size="18"',muted),
+    label(2175,240,'If needed','',muted),targets(donate,2280,234),
+    link(new URL(donate.guide,root).href,'Read the donor guide',
+      label(2648,241,'Donor guide  →','font-size="20" text-anchor="end" font-weight="600"','#9bcfff')),'</g>')
   const columns = [['plan','usage'],['run','connect'],['ship','extend']] as const
   const header=100, gap=24
   for (const [col,pair] of columns.entries()){

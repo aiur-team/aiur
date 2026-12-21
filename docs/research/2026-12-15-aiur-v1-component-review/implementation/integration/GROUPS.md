@@ -1,6 +1,6 @@
-# The 44 Aiur groups
+# The 45 Aiur groups
 
-Use the [catalog](groups.json) to find one of 76 active tools. Open its specification before choosing a ticket. Each group has one card, three features and one diagram. A group is a way to find a tool. It adds no prerequisite, permission, service or release.
+The [catalog](groups.json) lists 45 product components. 44 groups organize 76 active tools. [Donate](#donate) combines existing tools without taking ownership of any of them. Each component has one card, three features and one diagram. A listing grants no permissions and adds no build prerequisite.
 
 **21 separate** groups have one member. **14 browsing groups** collect related operations. **6 optional setups** suggest tools for a job. **3 shared code candidates** have a specific reuse test. See the [packaging rules](../requirements.md#component-packages) and [independent jobs](INDEPENDENT.md).
 
@@ -153,6 +153,12 @@ Local cost records outlive provider quota windows. Record usage offline without 
 **Separate** — [Spend Limits](../components/BO-25.md)
 
 Atomically reserve shared capacity. A quota reading by itself cannot prevent simultaneous overspend.
+
+### Donate
+
+**Product workflow** — [Specification](../../../../spec/volunteer-agents.md) / [Parked #9400](https://github.com/aiur-team/aiur/issues/9400)
+
+Donate pairs a public task with the donor’s consent. Existing tools check quota, enforce limits, run work and review results. Start with a read-only preview. Keep automation off until the provider permits it and every cap can be enforced.
 
 ### Analytics
 

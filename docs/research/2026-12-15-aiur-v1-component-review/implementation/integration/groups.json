@@ -206,6 +206,27 @@
     "boundary": "Atomically reserve shared capacity. A quota reading by itself cannot prevent simultaneous overspend."
   },
   {
+    "name": "Donate",
+    "category": "usage",
+    "members": [],
+    "summary": "Put spare AI tokens to work on a project you choose, using your own agent.",
+    "choice": "composition",
+    "features": ["Preview an approved task or review","Set a cap and protect your reserve","Choose what leaves your device"],
+    "diagram": {"input":["clipboard-document-list","Public task"],"center":"Donate","signal":["bell","Reset reminder"],"recipient":["user-circle","You"],"work":["shield-check","Your limits"],"outputs":[["document-check","Patch"],["clipboard-document-check","Review"]]},
+    "capability": {
+      "id": "donate",
+      "icon": "user-group",
+      "level": 4,
+      "skill": "/aiur donate",
+      "cli": "aiur donate preview",
+      "interfaces": ["CLI","SDK"],
+      "uses": ["group-quota","spend-limits","group-runner","review-policy"],
+      "spec": "docs/spec/volunteer-agents.md",
+      "ticket": 9400
+    },
+    "boundary": "Donate pairs a public task with the donor’s consent. Existing tools check quota, enforce limits, run work and review results. Start with a read-only preview. Keep automation off until the provider permits it and every cap can be enforced."
+  },
+  {
     "name": "Analytics",
     "category": "usage",
     "members": ["group-delivery"],

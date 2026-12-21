@@ -1,4 +1,6 @@
-## Volunteer agents
+## Donate
+
+[Component spec](../../spec/volunteer-agents.md) | [What the project can ask for](REVIEW.md) | [Provider limits](PROVIDERS.md)
 
 **Proposed V1 experience.** Help a project with capacity you expect to leave unused. Your agent works on your device and submits only the approved result. Aiur has no working donation command today.
 

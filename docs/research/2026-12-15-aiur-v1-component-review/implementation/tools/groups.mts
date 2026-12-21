@@ -5,11 +5,12 @@ import { displayName } from './presentation.mjs'
 
 type Card = {
   name:string, category:string, members:string[], summary:string,
-  choice:'keep'|'list'|'preset'|'share', boundary:string
+  choice:'keep'|'list'|'preset'|'share'|'composition', boundary:string
+  capability?:{ id:string, spec:string, ticket:number, uses:string[], level:number }
 }
 export const catalog:Card[]=read('integration/groups.json')
 const labels={
-  keep:'Separate', list:'Browse together', preset:'Optional setup', share:'Shared code candidate'
+  keep:'Separate', list:'Browse together', preset:'Optional setup', share:'Shared code candidate', composition:'Product workflow'
 }
 const bySlug=new Map<string, {id:string,title:string}>(
   plan.tickets.map(t=>[t.component,t])
@@ -38,8 +39,9 @@ export function groupLookup(key?:string) {
   if(!g)throw new Error('Unknown group. List names with node docs/v1.mts groups.')
   return [
     g.name+' — '+labels[g.choice], g.summary, g.boundary,
+    ...(g.capability ? [g.capability.spec, '#'+g.capability.ticket+' — parked outside the launch order'] : []),
     ...members(g).map(t=>displayName(t)+' — node docs/v1.mts '+t.id),
-    'Read one brief. A group grants no installation or implementation approval.'
+    g.capability ? 'Open the donor guide before sharing any work.' : 'Read one brief. A group grants no installation or implementation approval.'
   ].filter(Boolean).join('\n')
 }
 
@@ -47,14 +49,17 @@ export function groupGuide(){
   const count=(choice:Card['choice'])=>catalog.filter(g=>g.choice===choice).length
   const sections=plan.epics.map(e=>{
     const entries=catalog.filter(g=>g.category===e.key).map(g=>{
-      const links=members(g).map(t=>'['+displayName(t)+'](../components/'+t.id+'.md)').join(' / ')
+      const c=g.capability
+      const links=c
+        ? '[Specification](../../../../'+c.spec.slice('docs/'.length)+') / [Parked #'+c.ticket+'](https://github.com/aiur-team/aiur/issues/'+c.ticket+')'
+        : members(g).map(t=>'['+displayName(t)+'](../components/'+t.id+'.md)').join(' / ')
       return '### '+g.name+'\n\n**'+labels[g.choice]+'** — '+links+'\n\n'+g.boundary
     })
     return '## '+e.title+'\n\n'+entries.join('\n\n')
   })
   return [
     '# The '+catalog.length+' Aiur groups',
-    'Use the [catalog](groups.json) to find one of '+owner.size+' active tools. Open its specification before choosing a ticket. Each group has one card, three features and one diagram. A group is a way to find a tool. It adds no prerequisite, permission, service or release.',
+    'The [catalog](groups.json) lists '+catalog.length+' product components. '+(catalog.length-count('composition'))+' groups organize '+owner.size+' active tools. [Donate](#donate) combines existing tools without taking ownership of any of them. Each component has one card, three features and one diagram. A listing grants no permissions and adds no build prerequisite.',
     '**'+count('keep')+' separate** groups have one member. **'+count('list')+' browsing groups** collect related operations. **'+count('preset')+' optional setups** suggest tools for a job. **'+count('share')+' shared code candidates** have a specific reuse test. See the [packaging rules](../requirements.md#component-packages) and [independent jobs](INDEPENDENT.md).',
     'Use `node docs/v1.mts groups voice` for a short handoff. Keep the original ID, scope, underlying guide links and provider restrictions. The two deferred device apps stay outside the active list.',
     plan.epics.map(e=>'['+e.title+'](#'+e.title.toLowerCase()+')').join(' / '),

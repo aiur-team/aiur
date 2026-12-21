@@ -13,7 +13,7 @@
 
 ## Current catalog
 
-[44 groups](GROUPS.md) cover 76 active tools. Excluding the two held apps leaves 49 direct jobs, 22 that use external inputs and five needing a companion capability. The 71 one-tool jobs include previews and saved examples. The [packaging decision](../requirements.md#component-packages) also needs evidence from a real consumer.
+[45 product components](GROUPS.md) include 44 groups covering 76 active tools. [Donate](GROUPS.md#donate) combines their capabilities. Count each underlying tool once. Excluding the two held apps leaves 49 direct jobs, 22 that use external inputs and five needing a companion capability. The 71 one-tool jobs include previews and saved examples. The [packaging decision](../requirements.md#component-packages) also needs evidence from a real consumer.
 
 ## What the counts mean
 

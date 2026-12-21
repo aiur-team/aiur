@@ -23,6 +23,27 @@ test('the hierarchy counts each guide once and distinguishes draft files from pr
   assert(!byId.has('/aiur-command'))
 })
 
+test('Donate branches from the directory to one planned guide and keeps existing tool ownership', () => {
+  const { capability } = JSON.parse(text('groups.json')).find(g => g.name === 'Donate')
+  const guide = byId.get(capability.id)
+  assert.ok(guide, 'Missing Donate guide')
+  assert.equal(guide.name, capability.skill)
+  assert.equal(guide.owner, 'donate')
+  assert.equal(guide.status, 'Guide')
+  assert.equal(guide.family, '/aiur')
+  assert.equal(guide.area, 'root')
+  assert.equal(guide.guide, '../../../2026-12-17-volunteer-agents/GUIDE.md')
+  assert.match(text(guide.guide), /^## Donate$/m)
+  assert(byId.get('BO-42').when.some(([,id]) => id === guide.id))
+  const owners = JSON.parse(text('../../plan.json')).tickets
+  const branches = guide.when.map(([,id]) => byId.get(id).owner)
+  for (const slug of capability.uses) {
+    assert(branches.includes(owners.find(t => t.component === slug).id), slug)
+  }
+  assert(text('SKILLS.md').includes('](' + guide.guide + ')'))
+  assert(text('SKILL-MAP.svg').includes('id="entry-' + guide.number + '"'))
+})
+
 test('every rule points back to its exact consumers and every map target resolves', () => {
   const study = text('../../studies/skills.md')
   const map = text('SKILL-MAP.svg')

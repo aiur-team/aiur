@@ -12,7 +12,7 @@ const run = (...args) => execFileSync(process.execPath, ['--permission', '--allo
   { encoding:'utf8', timeout:45_000, stdio:'pipe' }).trim()
 
 test('each active tool has exactly one public group and a link back from its specification', () => {
-  assert.equal(catalog.length, 44)
+  assert.equal(catalog.length, 45)
   assert.equal(new Set(catalog.map(g => g.name.toLowerCase())).size, catalog.length)
   assert.deepEqual(new Set(catalog.map(g => g.category)), new Set(plan.epics.map(e => e.key)))
   assert.deepEqual(catalog.flatMap(g => g.members).sort(), active.map(t => t.component).sort())
@@ -28,6 +28,26 @@ test('each active tool has exactly one public group and a link back from its spe
       assert.ok(read('components/' + t.id + '.md').includes('(../integration/GROUPS.md#' + group.name.toLowerCase() + ')'))
     }
   }
+})
+
+test('Donate is discoverable without taking over a tool or authorizing work', () => {
+  const products = catalog.filter(g => g.choice === 'composition')
+  assert.deepEqual(products.map(g => g.name), ['Donate'])
+  const [donate] = products
+  assert.deepEqual(donate.members, [])
+  assert.equal(donate.category, 'usage')
+  const { id, level, ticket, uses } = donate.capability
+  assert.deepEqual([id, level, ticket], ['donate', 4, 9400])
+  assert.equal(new Set(uses).size, uses.length)
+  for (const slug of uses) assert.ok(active.some(t => t.component === slug), slug)
+  assert.ok(uses.includes('group-quota') && uses.includes('spend-limits') && uses.includes('group-runner'))
+  assert.equal(catalog.flatMap(g => g.members).includes(id), false)
+  const page = groupGuide().split('### Donate')[1].split('###')[0]
+  assert.ok(page.includes('../../../../spec/volunteer-agents.md'))
+  assert.ok(page.includes('/issues/' + ticket))
+  assert.match(groupLookup('donate'), /docs\/spec\/volunteer-agents\.md/)
+  assert.match(groupLookup('Donate'), /#9400.+parked/)
+  assert.ok(read('../../../spec/volunteer-agents.md').includes('GROUPS.md#donate'))
 })
 
 test('related tools have one compact feature list and one combined diagram without changing install scope', () => {

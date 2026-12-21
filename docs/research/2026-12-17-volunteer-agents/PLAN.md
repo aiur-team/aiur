@@ -2,7 +2,7 @@
 
 [Specification](../../spec/volunteer-agents.md) · [Alternatives and estimates](OPTIONS.md) · [Provider evidence](PROVIDERS.md)
 
-**Research only** · The cuts below are candidate implementation assignments. No new issue, running worker or funding authorization follows from this plan. Stop after a useful reminder if a provider cannot enforce the requested policy.
+**Donate** is a first-class product workflow. [Parked issue #9400](https://github.com/aiur-team/aiur/issues/9400) covers only an offline preview. Use A and the read-only parts of B, C and F with fixtures. It creates no enrollment, timer, reservation or claim. The remaining cuts require independent authorization. Stop after a useful reminder if a provider cannot enforce the requested policy.
 
 ## What would settle the decision?
 
