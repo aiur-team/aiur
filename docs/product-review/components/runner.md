@@ -6,6 +6,8 @@ Product preferences for the researcher to assess across Aiur — lean functional
 
 ## Takeaways
 
+- Standalone capability discovery should send no prompt and launch no worker. Already covered in the proposed BO-20 design.
+
 - Minor naming feedback on `/aiur-agent-run run`. No rename selected.
 
 - Frequent pushes are a reviewer preference. No corresponding V1 cadence rule found. Consider lightweight guidance before enforcement.
@@ -130,3 +132,11 @@ Product preferences for the researcher to assess across Aiur — lean functional
 **Feedback.** Reading BO-01 just below the planned providers, the reviewer found the repeated “run” awkward. Minor naming concern only.
 
 **Explanation.** In implementation/integration/SKILLS.md the family /aiur-agent-run covers run, sandbox, workspace and prewarm (implementation/components/BO-01.md, BO-13.md, BO-26.md and BO-27.md). The group-runner entry in main website/public/directory.json lists the skill and trial action separately. The V1 guide does not document an implicit run action. Consider /aiur-agent run for clarity while retaining explicit action selection. This is a suggestion only. Check the Runner card and /docs/components/group-runner if revised. No ticket change or sign-off.
+
+## 2026-12-21 · Check access before running anything
+
+**Question.** BO-01’s tool and time limits made discovery look coupled to execution. Can an existing agent determine whether it may call Claude Code without starting a second worker?
+
+**Answer.** Yes by design. BO-20 #9134–#9135 (/aiur-tools route, proposed references/session-probes.md) uses native session listings and current grants to assess a particular operation. The provider adapter translates provider-specific capabilities and calls. BO-01 #9061–#9062 binds the actual attempt and enforces its limits. Discovery grants no authority. A listed provider alone cannot establish usable access.
+
+**Acceptance example.** Ask whether the current session can launch Claude Code in a given workspace. Inspect without sending a prompt or starting an agent. Report missing evidence if access cannot be established. No live test. See Runner card, /docs/components/capability-routing and /docs/components/group-runner. Existing design appears aligned. No change or sign-off.
