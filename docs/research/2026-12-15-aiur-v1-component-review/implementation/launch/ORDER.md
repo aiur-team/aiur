@@ -20,11 +20,12 @@ Each ticket ID opens the current specification. The issue tracks scope and state
 - [98–129 · See actual work](#see-actual-work)
 - [130–154 · Connect dependent work](#connect-dependent-work)
 - [155–175 · Preserve the dashboard](#preserve-the-dashboard)
-- [176–203 · Serve more callers](#serve-more-callers)
-- [204–235 · Increase useful capacity](#increase-useful-capacity)
-- [236–242 · Release on demand](#release-on-demand)
-- [243–268 · Support other interfaces](#support-other-interfaces)
-- [269–278 · Assess broader claims](#assess-broader-claims)
+- [176–200 · Serve more callers](#serve-more-callers)
+- [201–232 · Increase useful capacity](#increase-useful-capacity)
+- [233–239 · Release on demand](#release-on-demand)
+- [240–265 · Support other interfaces](#support-other-interfaces)
+- [266–275 · Assess broader claims](#assess-broader-claims)
+- [276–278 · Inspect saved work in the TUI](#inspect-saved-work-in-the-tui)
 - [285–285 · Verify full coverage](#verify-full-coverage)
 
 For reference · [Phone App and Watch App are deferred indefinitely](#defer-phone-and-watch).
@@ -339,15 +340,12 @@ Import one operation directly until there is a second real consumer. Avoid regen
 | 192 | [V1-67-A](../components/BO-67.md#v1-67-a) | [#9308](https://github.com/aiur-team/aiur/issues/9308) | MCP Builder — Select one useful host operation | — |
 | 193 | [V1-67-B](../components/BO-67.md#v1-67-b) | [#9309](https://github.com/aiur-team/aiur/issues/9309) | MCP Builder — Translate the host contract through its SDK | #9308 |
 | 194 | [V1-67-C](../components/BO-67.md#v1-67-c) | [#9310](https://github.com/aiur-team/aiur/issues/9310) | MCP Builder — Compare two independent consumers | #9309 |
-| 195 | [V1-52-A](../components/BO-52.md#v1-52-a) | [#9259](https://github.com/aiur-team/aiur/issues/9259) | TUI — Read a saved result by keyboard | — |
-| 196 | [V1-52-B](../components/BO-52.md#v1-52-b) | [#9260](https://github.com/aiur-team/aiur/issues/9260) | TUI — Refocus and detach an existing pane | #9259 |
-| 197 | [V1-52-C](../components/BO-52.md#v1-52-c) | [#9261](https://github.com/aiur-team/aiur/issues/9261) | TUI — Rehearse an interrupted terminal decision | #9260, #9076 |
-| 198 | [V1-63-A](../components/BO-63.md#v1-63-a) | [#9295](https://github.com/aiur-team/aiur/issues/9295) | Artifact Bridge — Select one authorized artifact operation | — |
-| 199 | [V1-63-B](../components/BO-63.md#v1-63-b) | [#9296](https://github.com/aiur-team/aiur/issues/9296) | Artifact Bridge — Verify a versioned handoff offline | #9295 |
-| 200 | [V1-63-C](../components/BO-63.md#v1-63-c) | [#9297](https://github.com/aiur-team/aiur/issues/9297) | Artifact Bridge — Recover an uncertain conditional update | #9296, #9136 |
-| 201 | [V1-65-A](../components/BO-65.md#v1-65-a) | [#9302](https://github.com/aiur-team/aiur/issues/9302) | Session Launcher — Describe a verifiable local shell identity | — |
-| 202 | [V1-65-B](../components/BO-65.md#v1-65-b) | [#9303](https://github.com/aiur-team/aiur/issues/9303) | Session Launcher — Document duplicate-safe tmux attachment | #9302 |
-| 203 | [V1-65-C](../components/BO-65.md#v1-65-c) | [#9304](https://github.com/aiur-team/aiur/issues/9304) | Session Launcher — Rehearse reconnect without a daemon | #9303 |
+| 195 | [V1-63-A](../components/BO-63.md#v1-63-a) | [#9295](https://github.com/aiur-team/aiur/issues/9295) | Artifact Bridge — Select one authorized artifact operation | — |
+| 196 | [V1-63-B](../components/BO-63.md#v1-63-b) | [#9296](https://github.com/aiur-team/aiur/issues/9296) | Artifact Bridge — Verify a versioned handoff offline | #9295 |
+| 197 | [V1-63-C](../components/BO-63.md#v1-63-c) | [#9297](https://github.com/aiur-team/aiur/issues/9297) | Artifact Bridge — Recover an uncertain conditional update | #9296, #9136 |
+| 198 | [V1-65-A](../components/BO-65.md#v1-65-a) | [#9302](https://github.com/aiur-team/aiur/issues/9302) | Session Launcher — Describe a verifiable local shell identity | — |
+| 199 | [V1-65-B](../components/BO-65.md#v1-65-b) | [#9303](https://github.com/aiur-team/aiur/issues/9303) | Session Launcher — Document duplicate-safe tmux attachment | #9302 |
+| 200 | [V1-65-C](../components/BO-65.md#v1-65-c) | [#9304](https://github.com/aiur-team/aiur/issues/9304) | Session Launcher — Rehearse reconnect without a daemon | #9303 |
 
 ## Increase useful capacity
 
@@ -357,38 +355,38 @@ Stay on one supervised machine until a measured bottleneck or a named remote use
 
 | Rank | Spec | Issue | Outcome | Needs |
 | ---: | --- | --- | --- | --- |
-| 204 | [V1-28-A](../components/BO-28.md#v1-28-a) | [#9164](https://github.com/aiur-team/aiur/issues/9164) | Host Capacity — Calculate limiting headroom | — |
-| 205 | [V1-28-B](../components/BO-28.md#v1-28-b) | [#9165](https://github.com/aiur-team/aiur/issues/9165) | Host Capacity — Read constrained host samples | #9164 |
-| 206 | [V1-28-C](../components/BO-28.md#v1-28-c) | [#9166](https://github.com/aiur-team/aiur/issues/9166) | Host Capacity — Serialize reservations and release | #9164 |
-| 207 | [V1-28-D](../components/BO-28.md#v1-28-d) | [#9167](https://github.com/aiur-team/aiur/issues/9167) | Host Capacity — Recover admission after launcher loss | #9165, #9166 |
-| 208 | [V1-29-A](../components/BO-29.md#v1-29-a) | [#9168](https://github.com/aiur-team/aiur/issues/9168) | Build Queue — Preview allocation changes | — |
-| 209 | [V1-29-B](../components/BO-29.md#v1-29-b) | [#9169](https://github.com/aiur-team/aiur/issues/9169) | Build Queue — Commit a reviewed revision once | #9168 |
-| 210 | [V1-29-C](../components/BO-29.md#v1-29-c) | [#9170](https://github.com/aiur-team/aiur/issues/9170) | Build Queue — Expose unapplied peer changes | #9168 |
-| 211 | [V1-29-D](../components/BO-29.md#v1-29-d) | [#9171](https://github.com/aiur-team/aiur/issues/9171) | Build Queue — Reconcile the allocation editor | #9169, #9170, #9076 |
-| 212 | [V1-30-A](../components/BO-30.md#v1-30-a) | [#9172](https://github.com/aiur-team/aiur/issues/9172) | Scheduler — Explain eligible work and host pairs | — |
-| 213 | [V1-30-B](../components/BO-30.md#v1-30-b) | [#9173](https://github.com/aiur-team/aiur/issues/9173) | Scheduler — Rank initiatives by service received | #9172 |
-| 214 | [V1-30-C](../components/BO-30.md#v1-30-c) | [#9174](https://github.com/aiur-team/aiur/issues/9174) | Scheduler — Stabilize placement across peers | #9172 |
-| 215 | [V1-30-D](../components/BO-30.md#v1-30-d) | [#9175](https://github.com/aiur-team/aiur/issues/9175) | Scheduler — Challenge dispatch after preview | #9173, #9174, #9167, #9171, #9072 |
-| 216 | [V1-27-A](../components/BO-27.md#v1-27-a) | [#9160](https://github.com/aiur-team/aiur/issues/9160) | Workspace Prewarming — Fingerprint compatible setup inputs | — |
-| 217 | [V1-27-B](../components/BO-27.md#v1-27-b) | [#9161](https://github.com/aiur-team/aiur/issues/9161) | Workspace Prewarming — Publish one completed generation | #9160 |
-| 218 | [V1-27-C](../components/BO-27.md#v1-27-c) | [#9162](https://github.com/aiur-team/aiur/issues/9162) | Workspace Prewarming — Restore a private generation | #9160 |
-| 219 | [V1-27-D](../components/BO-27.md#v1-27-d) | [#9163](https://github.com/aiur-team/aiur/issues/9163) | Workspace Prewarming — Compare checkout costs in parallel | #9161, #9162, #9159 |
-| 220 | [V1-37-A](../components/BO-37.md#v1-37-a) | [#9199](https://github.com/aiur-team/aiur/issues/9199) | Project Runtime — Bind commands to an explicit project | — |
-| 221 | [V1-37-B](../components/BO-37.md#v1-37-b) | [#9200](https://github.com/aiur-team/aiur/issues/9200) | Project Runtime — Apply project controls atomically | #9199 |
-| 222 | [V1-37-C](../components/BO-37.md#v1-37-c) | [#9201](https://github.com/aiur-team/aiur/issues/9201) | Project Runtime — Pass scope through worker admission | #9199 |
-| 223 | [V1-37-D](../components/BO-37.md#v1-37-d) | [#9202](https://github.com/aiur-team/aiur/issues/9202) | Project Runtime — Restart one project under shared load | #9200, #9201, #9064, #9112, #9159, #9167 |
-| 224 | [V1-38-A](../components/BO-38.md#v1-38-a) | [#9203](https://github.com/aiur-team/aiur/issues/9203) | Machine Gateway — Inspect a registered destination | — |
-| 225 | [V1-38-B](../components/BO-38.md#v1-38-b) | [#9204](https://github.com/aiur-team/aiur/issues/9204) | Machine Gateway — Authorize a scoped receiver call | #9203 |
-| 226 | [V1-38-C](../components/BO-38.md#v1-38-c) | [#9205](https://github.com/aiur-team/aiur/issues/9205) | Machine Gateway — Recover remote receipts | #9203 |
-| 227 | [V1-38-D](../components/BO-38.md#v1-38-d) | [#9206](https://github.com/aiur-team/aiur/issues/9206) | Machine Gateway — Exercise replacement during remote pause | #9204, #9205, #9202 |
-| 228 | [V1-39-A](../components/BO-39.md#v1-39-a) | [#9207](https://github.com/aiur-team/aiur/issues/9207) | Fleet View — Reconcile scoped fleet observations | — |
-| 229 | [V1-39-B](../components/BO-39.md#v1-39-b) | [#9208](https://github.com/aiur-team/aiur/issues/9208) | Fleet View — Distinguish claim conflicts and releases | #9207 |
-| 230 | [V1-39-C](../components/BO-39.md#v1-39-c) | [#9209](https://github.com/aiur-team/aiur/issues/9209) | Fleet View — Expose a dated Node read | #9207 |
-| 231 | [V1-39-D](../components/BO-39.md#v1-39-d) | [#9210](https://github.com/aiur-team/aiur/issues/9210) | Fleet View — Verify one view in two consumers | #9208, #9209, #9206, #9183 |
-| 232 | [V1-64-A](../components/BO-64.md#v1-64-a) | [#9298](https://github.com/aiur-team/aiur/issues/9298) | Host Actions — Resolve a bounded preview action | — |
-| 233 | [V1-64-B](../components/BO-64.md#v1-64-b) | [#9299](https://github.com/aiur-team/aiur/issues/9299) | Host Actions — Reconcile one durable job identity | #9298 |
-| 234 | [V1-64-C](../components/BO-64.md#v1-64-c) | [#9300](https://github.com/aiur-team/aiur/issues/9300) | Host Actions — Verify artifacts before returning a receipt | #9298 |
-| 235 | [V1-64-D](../components/BO-64.md#v1-64-d) | [#9301](https://github.com/aiur-team/aiur/issues/9301) | Host Actions — Recover a lost editor preview response | #9299, #9300, #9206 |
+| 201 | [V1-28-A](../components/BO-28.md#v1-28-a) | [#9164](https://github.com/aiur-team/aiur/issues/9164) | Host Capacity — Calculate limiting headroom | — |
+| 202 | [V1-28-B](../components/BO-28.md#v1-28-b) | [#9165](https://github.com/aiur-team/aiur/issues/9165) | Host Capacity — Read constrained host samples | #9164 |
+| 203 | [V1-28-C](../components/BO-28.md#v1-28-c) | [#9166](https://github.com/aiur-team/aiur/issues/9166) | Host Capacity — Serialize reservations and release | #9164 |
+| 204 | [V1-28-D](../components/BO-28.md#v1-28-d) | [#9167](https://github.com/aiur-team/aiur/issues/9167) | Host Capacity — Recover admission after launcher loss | #9165, #9166 |
+| 205 | [V1-29-A](../components/BO-29.md#v1-29-a) | [#9168](https://github.com/aiur-team/aiur/issues/9168) | Build Queue — Preview allocation changes | — |
+| 206 | [V1-29-B](../components/BO-29.md#v1-29-b) | [#9169](https://github.com/aiur-team/aiur/issues/9169) | Build Queue — Commit a reviewed revision once | #9168 |
+| 207 | [V1-29-C](../components/BO-29.md#v1-29-c) | [#9170](https://github.com/aiur-team/aiur/issues/9170) | Build Queue — Expose unapplied peer changes | #9168 |
+| 208 | [V1-29-D](../components/BO-29.md#v1-29-d) | [#9171](https://github.com/aiur-team/aiur/issues/9171) | Build Queue — Reconcile the allocation editor | #9169, #9170, #9076 |
+| 209 | [V1-30-A](../components/BO-30.md#v1-30-a) | [#9172](https://github.com/aiur-team/aiur/issues/9172) | Scheduler — Explain eligible work and host pairs | — |
+| 210 | [V1-30-B](../components/BO-30.md#v1-30-b) | [#9173](https://github.com/aiur-team/aiur/issues/9173) | Scheduler — Rank initiatives by service received | #9172 |
+| 211 | [V1-30-C](../components/BO-30.md#v1-30-c) | [#9174](https://github.com/aiur-team/aiur/issues/9174) | Scheduler — Stabilize placement across peers | #9172 |
+| 212 | [V1-30-D](../components/BO-30.md#v1-30-d) | [#9175](https://github.com/aiur-team/aiur/issues/9175) | Scheduler — Challenge dispatch after preview | #9173, #9174, #9167, #9171, #9072 |
+| 213 | [V1-27-A](../components/BO-27.md#v1-27-a) | [#9160](https://github.com/aiur-team/aiur/issues/9160) | Workspace Prewarming — Fingerprint compatible setup inputs | — |
+| 214 | [V1-27-B](../components/BO-27.md#v1-27-b) | [#9161](https://github.com/aiur-team/aiur/issues/9161) | Workspace Prewarming — Publish one completed generation | #9160 |
+| 215 | [V1-27-C](../components/BO-27.md#v1-27-c) | [#9162](https://github.com/aiur-team/aiur/issues/9162) | Workspace Prewarming — Restore a private generation | #9160 |
+| 216 | [V1-27-D](../components/BO-27.md#v1-27-d) | [#9163](https://github.com/aiur-team/aiur/issues/9163) | Workspace Prewarming — Compare checkout costs in parallel | #9161, #9162, #9159 |
+| 217 | [V1-37-A](../components/BO-37.md#v1-37-a) | [#9199](https://github.com/aiur-team/aiur/issues/9199) | Project Runtime — Bind commands to an explicit project | — |
+| 218 | [V1-37-B](../components/BO-37.md#v1-37-b) | [#9200](https://github.com/aiur-team/aiur/issues/9200) | Project Runtime — Apply project controls atomically | #9199 |
+| 219 | [V1-37-C](../components/BO-37.md#v1-37-c) | [#9201](https://github.com/aiur-team/aiur/issues/9201) | Project Runtime — Pass scope through worker admission | #9199 |
+| 220 | [V1-37-D](../components/BO-37.md#v1-37-d) | [#9202](https://github.com/aiur-team/aiur/issues/9202) | Project Runtime — Restart one project under shared load | #9200, #9201, #9064, #9112, #9159, #9167 |
+| 221 | [V1-38-A](../components/BO-38.md#v1-38-a) | [#9203](https://github.com/aiur-team/aiur/issues/9203) | Machine Gateway — Inspect a registered destination | — |
+| 222 | [V1-38-B](../components/BO-38.md#v1-38-b) | [#9204](https://github.com/aiur-team/aiur/issues/9204) | Machine Gateway — Authorize a scoped receiver call | #9203 |
+| 223 | [V1-38-C](../components/BO-38.md#v1-38-c) | [#9205](https://github.com/aiur-team/aiur/issues/9205) | Machine Gateway — Recover remote receipts | #9203 |
+| 224 | [V1-38-D](../components/BO-38.md#v1-38-d) | [#9206](https://github.com/aiur-team/aiur/issues/9206) | Machine Gateway — Exercise replacement during remote pause | #9204, #9205, #9202 |
+| 225 | [V1-39-A](../components/BO-39.md#v1-39-a) | [#9207](https://github.com/aiur-team/aiur/issues/9207) | Fleet View — Reconcile scoped fleet observations | — |
+| 226 | [V1-39-B](../components/BO-39.md#v1-39-b) | [#9208](https://github.com/aiur-team/aiur/issues/9208) | Fleet View — Distinguish claim conflicts and releases | #9207 |
+| 227 | [V1-39-C](../components/BO-39.md#v1-39-c) | [#9209](https://github.com/aiur-team/aiur/issues/9209) | Fleet View — Expose a dated Node read | #9207 |
+| 228 | [V1-39-D](../components/BO-39.md#v1-39-d) | [#9210](https://github.com/aiur-team/aiur/issues/9210) | Fleet View — Verify one view in two consumers | #9208, #9209, #9206, #9183 |
+| 229 | [V1-64-A](../components/BO-64.md#v1-64-a) | [#9298](https://github.com/aiur-team/aiur/issues/9298) | Host Actions — Resolve a bounded preview action | — |
+| 230 | [V1-64-B](../components/BO-64.md#v1-64-b) | [#9299](https://github.com/aiur-team/aiur/issues/9299) | Host Actions — Reconcile one durable job identity | #9298 |
+| 231 | [V1-64-C](../components/BO-64.md#v1-64-c) | [#9300](https://github.com/aiur-team/aiur/issues/9300) | Host Actions — Verify artifacts before returning a receipt | #9298 |
+| 232 | [V1-64-D](../components/BO-64.md#v1-64-d) | [#9301](https://github.com/aiur-team/aiur/issues/9301) | Host Actions — Recover a lost editor preview response | #9299, #9300, #9206 |
 
 ## Release on demand
 
@@ -398,13 +396,13 @@ Rehearse locally. A real release needs separate permission. Move just the packag
 
 | Rank | Spec | Issue | Outcome | Needs |
 | ---: | --- | --- | --- | --- |
-| 236 | [V1-43-A](../components/BO-43.md#v1-43-a) | [#9223](https://github.com/aiur-team/aiur/issues/9223) | Release Automation — Freeze the artifact set for one revision | — |
-| 237 | [V1-43-B](../components/BO-43.md#v1-43-b) | [#9224](https://github.com/aiur-team/aiur/issues/9224) | Release Automation — Classify observations for each registry | #9223 |
-| 238 | [V1-43-C](../components/BO-43.md#v1-43-c) | [#9225](https://github.com/aiur-team/aiur/issues/9225) | Release Automation — Resume only proven missing uploads | #9223 |
-| 239 | [V1-43-D](../components/BO-43.md#v1-43-d) | [#9226](https://github.com/aiur-team/aiur/issues/9226) | Release Automation — Verify a partially released Node wrapper | #9224, #9225, #9076 |
-| 240 | [V1-57-A](../components/BO-57.md#v1-57-a) | [#9276](https://github.com/aiur-team/aiur/issues/9276) | Release Manager — Specify target-bound release evidence | — |
-| 241 | [V1-57-B](../components/BO-57.md#v1-57-b) | [#9277](https://github.com/aiur-team/aiur/issues/9277) | Release Manager — Rehearse recovery from an interrupted canary | #9276 |
-| 242 | [V1-57-C](../components/BO-57.md#v1-57-c) | [#9278](https://github.com/aiur-team/aiur/issues/9278) | Release Manager — Validate a rollback before reporting recovery | #9277, #9206, #9226 |
+| 233 | [V1-43-A](../components/BO-43.md#v1-43-a) | [#9223](https://github.com/aiur-team/aiur/issues/9223) | Release Automation — Freeze the artifact set for one revision | — |
+| 234 | [V1-43-B](../components/BO-43.md#v1-43-b) | [#9224](https://github.com/aiur-team/aiur/issues/9224) | Release Automation — Classify observations for each registry | #9223 |
+| 235 | [V1-43-C](../components/BO-43.md#v1-43-c) | [#9225](https://github.com/aiur-team/aiur/issues/9225) | Release Automation — Resume only proven missing uploads | #9223 |
+| 236 | [V1-43-D](../components/BO-43.md#v1-43-d) | [#9226](https://github.com/aiur-team/aiur/issues/9226) | Release Automation — Verify a partially released Node wrapper | #9224, #9225, #9076 |
+| 237 | [V1-57-A](../components/BO-57.md#v1-57-a) | [#9276](https://github.com/aiur-team/aiur/issues/9276) | Release Manager — Specify target-bound release evidence | — |
+| 238 | [V1-57-B](../components/BO-57.md#v1-57-b) | [#9277](https://github.com/aiur-team/aiur/issues/9277) | Release Manager — Rehearse recovery from an interrupted canary | #9276 |
+| 239 | [V1-57-C](../components/BO-57.md#v1-57-c) | [#9278](https://github.com/aiur-team/aiur/issues/9278) | Release Manager — Validate a rollback before reporting recovery | #9277, #9206, #9226 |
 
 ## Support other interfaces
 
@@ -414,32 +412,32 @@ Skip hardware and voice work outside an actual product need. An OGM request can 
 
 | Rank | Spec | Issue | Outcome | Needs |
 | ---: | --- | --- | --- | --- |
-| 243 | [V1-72-A](../components/BO-72.md#v1-72-a) | [#9324](https://github.com/aiur-team/aiur/issues/9324) | Speech Transcription — Apply one ordered transcript event | — |
-| 244 | [V1-72-B](../components/BO-72.md#v1-72-b) | [#9325](https://github.com/aiur-team/aiur/issues/9325) | Speech Transcription — Bound finalization and reconnects | #9324 |
-| 245 | [V1-72-C](../components/BO-72.md#v1-72-c) | [#9326](https://github.com/aiur-team/aiur/issues/9326) | Speech Transcription — Verify dictation in an editable composer | #9325 |
-| 246 | [V1-73-A](../components/BO-73.md#v1-73-a) | [#9327](https://github.com/aiur-team/aiur/issues/9327) | Speech Synthesis — Play a bounded utterance | — |
-| 247 | [V1-73-B](../components/BO-73.md#v1-73-b) | [#9328](https://github.com/aiur-team/aiur/issues/9328) | Speech Synthesis — Publish complete narration files | #9327 |
-| 248 | [V1-73-C](../components/BO-73.md#v1-73-c) | [#9329](https://github.com/aiur-team/aiur/issues/9329) | Speech Synthesis — Interrupt a digest without leaking old audio | #9328 |
-| 249 | [V1-75-A](../components/BO-75.md#v1-75-a) | [#9334](https://github.com/aiur-team/aiur/issues/9334) | Voice Conversation — Version the editable turn | — |
-| 250 | [V1-75-B](../components/BO-75.md#v1-75-b) | [#9335](https://github.com/aiur-team/aiur/issues/9335) | Voice Conversation — Recover the typed decision receipt | #9334 |
-| 251 | [V1-75-C](../components/BO-75.md#v1-75-c) | [#9336](https://github.com/aiur-team/aiur/issues/9336) | Voice Conversation — Verify a spoken correction in a conversation host | #9335, #9326, #9329 |
-| 252 | [V1-74-A](../components/BO-74.md#v1-74-a) | [#9330](https://github.com/aiur-team/aiur/issues/9330) | ElevenLabs Adapter — Bind one optional speech capability | — |
-| 253 | [V1-74-B](../components/BO-74.md#v1-74-b) | [#9331](https://github.com/aiur-team/aiur/issues/9331) | ElevenLabs Adapter — Normalize recognition and playback events | #9330 |
-| 254 | [V1-74-C](../components/BO-74.md#v1-74-c) | [#9332](https://github.com/aiur-team/aiur/issues/9332) | ElevenLabs Adapter — Expose a dated account observation | #9330 |
-| 255 | [V1-74-D](../components/BO-74.md#v1-74-d) | [#9333](https://github.com/aiur-team/aiur/issues/9333) | ElevenLabs Adapter — Replace a provider during preview | #9331, #9332, #9326, #9329 |
-| 256 | [V1-66-A](../components/BO-66.md#v1-66-a) | [#9305](https://github.com/aiur-team/aiur/issues/9305) | Notification Rules — Explain one device decision | — |
-| 257 | [V1-66-B](../components/BO-66.md#v1-66-b) | [#9306](https://github.com/aiur-team/aiur/issues/9306) | Notification Rules — Reconcile the alert with its closure | #9305 |
-| 258 | [V1-66-C](../components/BO-66.md#v1-66-c) | [#9307](https://github.com/aiur-team/aiur/issues/9307) | Notification Rules — Exercise an isolated notification preview | #9306, #9123 |
-| 259 | [V1-68-A](../components/BO-68.md#v1-68-a) | [#9311](https://github.com/aiur-team/aiur/issues/9311) | Device Pairing — Bind an approval to the confirmed peer | — |
-| 260 | [V1-68-B](../components/BO-68.md#v1-68-b) | [#9312](https://github.com/aiur-team/aiur/issues/9312) | Device Pairing — Persist enrollment as one change | #9311 |
-| 261 | [V1-68-C](../components/BO-68.md#v1-68-c) | [#9313](https://github.com/aiur-team/aiur/issues/9313) | Device Pairing — Invalidate dependent connections | #9311 |
-| 262 | [V1-68-D](../components/BO-68.md#v1-68-d) | [#9314](https://github.com/aiur-team/aiur/issues/9314) | Device Pairing — Reconnect through a scoped gateway | #9312, #9313, #9206 |
-| 263 | [V1-69-A](../components/BO-69.md#v1-69-a) | [#9315](https://github.com/aiur-team/aiur/issues/9315) | Push Relay — Distinguish admission from provider evidence | — |
-| 264 | [V1-69-B](../components/BO-69.md#v1-69-b) | [#9316](https://github.com/aiur-team/aiur/issues/9316) | Push Relay — Read retained evidence without a second writer | #9315 |
-| 265 | [V1-69-C](../components/BO-69.md#v1-69-c) | [#9317](https://github.com/aiur-team/aiur/issues/9317) | Push Relay — Reconcile a sender after a lost reply | #9316, #9314, #9307 |
-| 266 | [V1-76-A](../components/BO-76.md#v1-76-a) | [#9337](https://github.com/aiur-team/aiur/issues/9337) | Stream Deck — Resolve a key against its displayed target | — |
-| 267 | [V1-76-B](../components/BO-76.md#v1-76-b) | [#9338](https://github.com/aiur-team/aiur/issues/9338) | Stream Deck — Invalidate controls across reconnects | #9337 |
-| 268 | [V1-76-C](../components/BO-76.md#v1-76-c) | [#9339](https://github.com/aiur-team/aiur/issues/9339) | Stream Deck — Compare the emulator with a physical key | #9338, #9076 |
+| 240 | [V1-72-A](../components/BO-72.md#v1-72-a) | [#9324](https://github.com/aiur-team/aiur/issues/9324) | Speech Transcription — Apply one ordered transcript event | — |
+| 241 | [V1-72-B](../components/BO-72.md#v1-72-b) | [#9325](https://github.com/aiur-team/aiur/issues/9325) | Speech Transcription — Bound finalization and reconnects | #9324 |
+| 242 | [V1-72-C](../components/BO-72.md#v1-72-c) | [#9326](https://github.com/aiur-team/aiur/issues/9326) | Speech Transcription — Verify dictation in an editable composer | #9325 |
+| 243 | [V1-73-A](../components/BO-73.md#v1-73-a) | [#9327](https://github.com/aiur-team/aiur/issues/9327) | Speech Synthesis — Play a bounded utterance | — |
+| 244 | [V1-73-B](../components/BO-73.md#v1-73-b) | [#9328](https://github.com/aiur-team/aiur/issues/9328) | Speech Synthesis — Publish complete narration files | #9327 |
+| 245 | [V1-73-C](../components/BO-73.md#v1-73-c) | [#9329](https://github.com/aiur-team/aiur/issues/9329) | Speech Synthesis — Interrupt a digest without leaking old audio | #9328 |
+| 246 | [V1-75-A](../components/BO-75.md#v1-75-a) | [#9334](https://github.com/aiur-team/aiur/issues/9334) | Voice Conversation — Version the editable turn | — |
+| 247 | [V1-75-B](../components/BO-75.md#v1-75-b) | [#9335](https://github.com/aiur-team/aiur/issues/9335) | Voice Conversation — Recover the typed decision receipt | #9334 |
+| 248 | [V1-75-C](../components/BO-75.md#v1-75-c) | [#9336](https://github.com/aiur-team/aiur/issues/9336) | Voice Conversation — Verify a spoken correction in a conversation host | #9335, #9326, #9329 |
+| 249 | [V1-74-A](../components/BO-74.md#v1-74-a) | [#9330](https://github.com/aiur-team/aiur/issues/9330) | ElevenLabs Adapter — Bind one optional speech capability | — |
+| 250 | [V1-74-B](../components/BO-74.md#v1-74-b) | [#9331](https://github.com/aiur-team/aiur/issues/9331) | ElevenLabs Adapter — Normalize recognition and playback events | #9330 |
+| 251 | [V1-74-C](../components/BO-74.md#v1-74-c) | [#9332](https://github.com/aiur-team/aiur/issues/9332) | ElevenLabs Adapter — Expose a dated account observation | #9330 |
+| 252 | [V1-74-D](../components/BO-74.md#v1-74-d) | [#9333](https://github.com/aiur-team/aiur/issues/9333) | ElevenLabs Adapter — Replace a provider during preview | #9331, #9332, #9326, #9329 |
+| 253 | [V1-66-A](../components/BO-66.md#v1-66-a) | [#9305](https://github.com/aiur-team/aiur/issues/9305) | Notification Rules — Explain one device decision | — |
+| 254 | [V1-66-B](../components/BO-66.md#v1-66-b) | [#9306](https://github.com/aiur-team/aiur/issues/9306) | Notification Rules — Reconcile the alert with its closure | #9305 |
+| 255 | [V1-66-C](../components/BO-66.md#v1-66-c) | [#9307](https://github.com/aiur-team/aiur/issues/9307) | Notification Rules — Exercise an isolated notification preview | #9306, #9123 |
+| 256 | [V1-68-A](../components/BO-68.md#v1-68-a) | [#9311](https://github.com/aiur-team/aiur/issues/9311) | Device Pairing — Bind an approval to the confirmed peer | — |
+| 257 | [V1-68-B](../components/BO-68.md#v1-68-b) | [#9312](https://github.com/aiur-team/aiur/issues/9312) | Device Pairing — Persist enrollment as one change | #9311 |
+| 258 | [V1-68-C](../components/BO-68.md#v1-68-c) | [#9313](https://github.com/aiur-team/aiur/issues/9313) | Device Pairing — Invalidate dependent connections | #9311 |
+| 259 | [V1-68-D](../components/BO-68.md#v1-68-d) | [#9314](https://github.com/aiur-team/aiur/issues/9314) | Device Pairing — Reconnect through a scoped gateway | #9312, #9313, #9206 |
+| 260 | [V1-69-A](../components/BO-69.md#v1-69-a) | [#9315](https://github.com/aiur-team/aiur/issues/9315) | Push Relay — Distinguish admission from provider evidence | — |
+| 261 | [V1-69-B](../components/BO-69.md#v1-69-b) | [#9316](https://github.com/aiur-team/aiur/issues/9316) | Push Relay — Read retained evidence without a second writer | #9315 |
+| 262 | [V1-69-C](../components/BO-69.md#v1-69-c) | [#9317](https://github.com/aiur-team/aiur/issues/9317) | Push Relay — Reconcile a sender after a lost reply | #9316, #9314, #9307 |
+| 263 | [V1-76-A](../components/BO-76.md#v1-76-a) | [#9337](https://github.com/aiur-team/aiur/issues/9337) | Stream Deck — Resolve a key against its displayed target | — |
+| 264 | [V1-76-B](../components/BO-76.md#v1-76-b) | [#9338](https://github.com/aiur-team/aiur/issues/9338) | Stream Deck — Invalidate controls across reconnects | #9337 |
+| 265 | [V1-76-C](../components/BO-76.md#v1-76-c) | [#9339](https://github.com/aiur-team/aiur/issues/9339) | Stream Deck — Compare the emulator with a physical key | #9338, #9076 |
 
 ## Assess broader claims
 
@@ -449,16 +447,28 @@ Do not start the A/B/C/D demo here. It requires separate owner sign-off. A small
 
 | Rank | Spec | Issue | Outcome | Needs |
 | ---: | --- | --- | --- | --- |
-| 269 | [V1-05-A](../components/BO-05.md#v1-05-a) | [#9077](https://github.com/aiur-team/aiur/issues/9077) | Experiments — Freeze a paired study | — |
-| 270 | [V1-05-B](../components/BO-05.md#v1-05-b) | [#9078](https://github.com/aiur-team/aiur/issues/9078) | Experiments — Import assignment and exposure separately | #9077 |
-| 271 | [V1-05-C](../components/BO-05.md#v1-05-c) | [#9079](https://github.com/aiur-team/aiur/issues/9079) | Experiments — Calculate honest completion counts | #9077 |
-| 272 | [V1-05-D](../components/BO-05.md#v1-05-d) | [#9080](https://github.com/aiur-team/aiur/issues/9080) | Experiments — Render a local comparison from a worksheet | #9078, #9079 |
-| 273 | [V1-61-A](../components/BO-61.md#v1-61-a) | [#9289](https://github.com/aiur-team/aiur/issues/9289) | Experiment Statistics — Expose a reproducible offline sample | — |
-| 274 | [V1-61-B](../components/BO-61.md#v1-61-b) | [#9290](https://github.com/aiur-team/aiur/issues/9290) | Experiment Statistics — Reject incompatible comparisons before inference | #9289 |
-| 275 | [V1-61-C](../components/BO-61.md#v1-61-c) | [#9291](https://github.com/aiur-team/aiur/issues/9291) | Experiment Statistics — Verify exact output through the experiment reader | #9290 |
-| 276 | [V1-62-A](../components/BO-62.md#v1-62-a) | [#9292](https://github.com/aiur-team/aiur/issues/9292) | Configuration Optimizer — Draft a bounded experiment or abstain | — |
-| 277 | [V1-62-B](../components/BO-62.md#v1-62-b) | [#9293](https://github.com/aiur-team/aiur/issues/9293) | Configuration Optimizer — Specify a reversible comparison across repositories | #9292 |
-| 278 | [V1-62-C](../components/BO-62.md#v1-62-c) | [#9294](https://github.com/aiur-team/aiur/issues/9294) | Configuration Optimizer — Walk through preview, refusal and rollback | #9293, #9080, #9291, #9139 |
+| 266 | [V1-05-A](../components/BO-05.md#v1-05-a) | [#9077](https://github.com/aiur-team/aiur/issues/9077) | Experiments — Freeze a paired study | — |
+| 267 | [V1-05-B](../components/BO-05.md#v1-05-b) | [#9078](https://github.com/aiur-team/aiur/issues/9078) | Experiments — Import assignment and exposure separately | #9077 |
+| 268 | [V1-05-C](../components/BO-05.md#v1-05-c) | [#9079](https://github.com/aiur-team/aiur/issues/9079) | Experiments — Calculate honest completion counts | #9077 |
+| 269 | [V1-05-D](../components/BO-05.md#v1-05-d) | [#9080](https://github.com/aiur-team/aiur/issues/9080) | Experiments — Render a local comparison from a worksheet | #9078, #9079 |
+| 270 | [V1-61-A](../components/BO-61.md#v1-61-a) | [#9289](https://github.com/aiur-team/aiur/issues/9289) | Experiment Statistics — Expose a reproducible offline sample | — |
+| 271 | [V1-61-B](../components/BO-61.md#v1-61-b) | [#9290](https://github.com/aiur-team/aiur/issues/9290) | Experiment Statistics — Reject incompatible comparisons before inference | #9289 |
+| 272 | [V1-61-C](../components/BO-61.md#v1-61-c) | [#9291](https://github.com/aiur-team/aiur/issues/9291) | Experiment Statistics — Verify exact output through the experiment reader | #9290 |
+| 273 | [V1-62-A](../components/BO-62.md#v1-62-a) | [#9292](https://github.com/aiur-team/aiur/issues/9292) | Configuration Optimizer — Draft a bounded experiment or abstain | — |
+| 274 | [V1-62-B](../components/BO-62.md#v1-62-b) | [#9293](https://github.com/aiur-team/aiur/issues/9293) | Configuration Optimizer — Specify a reversible comparison across repositories | #9292 |
+| 275 | [V1-62-C](../components/BO-62.md#v1-62-c) | [#9294](https://github.com/aiur-team/aiur/issues/9294) | Configuration Optimizer — Walk through preview, refusal and rollback | #9293, #9080, #9291, #9139 |
+
+## Inspect saved work in the TUI
+
+Find a ticket offline and optionally inspect a verified, read-only session without waking the agent.
+
+Last eligible component. Use normal assignment rules without a separate TUI request. Keep the saved view usable with no provider or tmux.
+
+| Rank | Spec | Issue | Outcome | Needs |
+| ---: | --- | --- | --- | --- |
+| 276 | [V1-52-A](../components/BO-52.md#v1-52-a) | [#9259](https://github.com/aiur-team/aiur/issues/9259) | TUI — Read a saved result by keyboard | — |
+| 277 | [V1-52-B](../components/BO-52.md#v1-52-b) | [#9260](https://github.com/aiur-team/aiur/issues/9260) | TUI — Refocus and detach an existing pane | #9259 |
+| 278 | [V1-52-C](../components/BO-52.md#v1-52-c) | [#9261](https://github.com/aiur-team/aiur/issues/9261) | TUI — Rehearse an interrupted terminal decision | #9260, #9076 |
 
 ## Defer phone and watch
 

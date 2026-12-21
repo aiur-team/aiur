@@ -199,7 +199,7 @@
   {
     "id": "BO-49",
     "features": [
-      ["Manage membership","Check who can join and see which teammates and agents are online."],
+      ["Manage membership","Verify the audience before bridging machines or providers. A shared login cannot identify a worker."],
       ["Embed a shared thread","Follow one Khala conversation in a game editor and a project page."],
       ["Catch up after reconnecting","Recover missed messages and show each post once, even after a name change."]
     ],
@@ -225,7 +225,7 @@
     "features": [
       ["Set attention by channel","Choose Steer, Sync, Async or Mute for each agent within the owner’s limits."],
       ["Limit interruptions","In Async, a direct mention can alert an idle agent while ordinary messages wait."],
-      ["Check delivery receipts","See if a message is on hold, queued or confirmed as used in an agent’s turn."]
+      ["Check delivery receipts","Check which turn received a message. A cloud queue receipt alone cannot show the agent acted on it."]
     ],
     "diagram": {
       "input": ["envelope","Message"],
@@ -269,8 +269,8 @@
   {
     "id": "BO-52",
     "features": [
-      ["Browse a queue offline","Use keyboard search to locate a ticket and read what blocks it."],
-      ["Watch an existing session","View the live pane in read-only mode without waking a paused agent."],
+      ["Browse a queue offline","Find a ticket and its blockers in a saved plan, even without tmux or an agent installed."],
+      ["Watch an existing session","Open a verified read-only pane when the provider supports it. Leave paused agents asleep."],
       ["Return to the marked ticket","Detach from the live pane and pick up at the same line in the saved plan."]
     ],
     "diagram": {
@@ -286,6 +286,6 @@
       ["pager","less","Use less for keyboard search and marks."]
     ]},
     "example": ["Search a saved plan for a blocked ticket and mark its line before inspecting the agent’s pane.","After you detach, the ticket stays selected and the agent keeps running."],
-    "recovery": ["A different session now uses the same pane label","Stay in the saved view until you can verify the original host, account, project and session."]
+    "recovery": ["The pane changed owners or only accepts writable connections","Keep the marked line. Open a live view only for the verified host, account, project and session with read-only access."]
   }
 ]

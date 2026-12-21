@@ -167,11 +167,12 @@ test('planned provider labels describe only the requested operation', async () =
 })
 
 test('device handoff preserves scope and leaves alert presentation to the OS', async () => {
-  const {beforeDevices, linked} = await import('../' + plan + '/tools/receipt.mts')
-  const edited = linked.filter((row,i) => row.body !== beforeDevices[i].body)
+  const {beforeDevices, beforeCloud, linked} = await import('../' + plan + '/tools/receipt.mts')
+  const edited = beforeCloud.filter((row,i) => row.body !== beforeDevices[i].body)
   assert.deepEqual(edited.map(t => t.number).sort(), [9305,9306,9307,9318,9319,9320,9321,9322,9323])
   for (const row of edited) {
     const old = beforeDevices.find(t => t.number === row.number)
+    assert.deepEqual(linked.find(t => t.number === row.number),row)
     assert.deepEqual({...row,body:old.body},old)
     const scope = body => body.match(/\]\(https?:[^)]+|components\/[^`\s]+/g)
     assert.deepEqual(scope(row.body),scope(old.body))

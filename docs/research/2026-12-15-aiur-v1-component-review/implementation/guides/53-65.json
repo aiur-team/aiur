@@ -24,7 +24,7 @@
   {
     "id": "BO-54",
     "features": [
-      ["Select individual components","Begin with a single skill or select components for a specific task."],
+      ["Select individual components","Start with one skill and an eligible Claude or Codex sign-in. A developer API key is optional."],
       ["Preview project changes","See which files will change, what will install and which settings apply."],
       ["Resume an interrupted setup","A fresh preview skips any installation steps that already succeeded."]
     ],

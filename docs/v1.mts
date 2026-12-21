@@ -9,6 +9,7 @@ import {current,reviewed,githubCases} from './research/2026-12-15-aiur-v1-compon
 import {byTicket, repo} from './research/2026-12-15-aiur-v1-component-review/implementation/integration/model.mts'
 import {capacityChecks, harnessChecks, impactNotes, intakeSections, loadExamples, ranges, validate} from './research/2026-12-15-aiur-v1-component-review/implementation/launch/examples.mts'
 import {loadOptions, location, range, describeLanguage, modes, shapes} from './research/2026-12-17-reuse-options/reuse.mts'
+import {routeChecks} from './research/2026-12-15-aiur-v1-component-review/implementation/launch/route-checks.mts'
 import {providerNotes, providerTerms, khalaSections} from './research/2026-12-15-aiur-v1-component-review/implementation/launch/provider-owners.mts'
 import {deferredNotice, pilot, placeOf, readOrder} from './research/2026-12-15-aiur-v1-component-review/implementation/launch/order.mts'
 import {checkMethods, note as verificationNote, workflowNote, workflows, handoffNote, handoffs} from './research/2026-12-15-aiur-v1-component-review/implementation/integration/methods.mts'
@@ -236,6 +237,7 @@ function brief(t:Ticket) {
     'Before writing · node docs/v1.mts reuse '+t.tracker+' · inspect the closest V0 source or test. Preserve useful behavior without importing the old runtime.',
     rehearsal(t),
     harnessChecks[id] ? 'Trust boundary · '+harnessChecks[id]+' See node docs/v1.mts harness' : '',
+    routeChecks[id] ? 'Cloud fixture · '+routeChecks[id][1]+' See '+dir+'/launch/CLOUD.md#'+routeChecks[id][0] : '',
     githubCases[id] ? 'GitHub fixture · '+githubCases[id]+' See node docs/v1.mts github' : '',
     capacityChecks[id] ? 'Capacity fixture · '+capacityChecks[id]+' See '+dir+'/integration/HOST-CAPACITY.md#ticket-checks' : '',
     impactGuide(component),
@@ -414,6 +416,8 @@ function check() {
     assert.equal(text.includes('Suggested check · '),!!verificationNote(t.id),t.id+' check scope')
     assert(text.includes(verificationNote(t.id)),t.id+' current verification decision')
     assert.equal(text.includes('See node docs/v1.mts harness'),!!harnessChecks[t.id],t.id+' trust scope')
+    assert.equal(text.includes('Cloud fixture · '),!!routeChecks[t.id],t.id+' cloud scope')
+    if(routeChecks[t.id])assert(text.includes(routeChecks[t.id][1]),t.id+' cloud fixture')
     assert.equal(text.includes('GitHub fixture · '),!!githubCases[t.id],t.id+' GitHub scope')
     if(githubCases[t.id])assert(text.includes(githubCases[t.id]),t.id+' GitHub fixture')
     assert.equal(text.includes('Workflow example · '),!!workflowNote(t.id),t.id+' workflow scope')

@@ -1,6 +1,6 @@
 # Build what improves the next change
 
-**20 December 2026 · advice for the V1 owner.** [All 285 tickets in order](ORDER.md) · [First consumer](PILOT.md) · [One role](ROLES.md) · [Claude and Codex](DELEGATION.md) · [Component decisions](../REVIEW.md)
+**21 December 2026 · advice for the V1 owner.** [All 285 tickets in order](ORDER.md) · [First consumer](PILOT.md) · [One role](ROLES.md) · [Claude and Codex](DELEGATION.md) · [Component decisions](../REVIEW.md)
 
 **Decided.** Keep V1 isolated. Focus about one fifth of the weekly allocation on Aiur. Count support work, failed attempts, verification and delegation against that allowance. No launch follows a rank, new week, green check, review or completed component.
 
@@ -49,6 +49,16 @@ Keep [ticketImpact](../integration/IMPACT.md#one-stateless-calculation) as the s
 - From the [V0 planning contract](https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/.claude/skills/aiur-build/references/planning-contract.md#L31-L56) retain hard prerequisites, conflicts, suggestions and gates as separate facts. Retain a [cycle witness](https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/.claude/skills/aiur-build/scripts/validation_graph.py#L81-L109) and [endpoint tests](https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/src/test/aiur/build_order/graph_analysis_test.exs#L6-L64).
 - Avoid the [100-node limit](https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/src/lib/aiur/build_order/graph_analysis.ex#L5-L41) in a planner. Applied here it keeps 115 of 383 edges and drops the final proof. In this graph the dependent points to its prerequisites. Reverse that direction for a blocker-to-consumer view only.
 - Reuse [the existing graph](../tools/graph.mts), [review viewer](../review.html) and [skill tree](../integration/SKILLS.md). The [old scanner](https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/src/lib/aiur/agent_skills/registry.ex#L10-L76) limited depth, directory count and summary length. Direct instructions and a selected topic work without scanning the checkout.
+
+## TUI comes last
+
+Keep [TUI](../components/BO-52.md) visible in Terminal. Move #9259–#9261 from positions 195–197 to [276–278](ORDER.md#inspect-saved-work-in-the-tui), after the other eligible components. Once implementation is authorized, agents can take this work under the usual assignment rules without a separate request for TUI. [CLI](../components/BO-45.md) and [Session Launcher](../components/BO-65.md) remain independently usable. Only the full coverage report depends on these TUI results.
+
+The operator reported brittle provider assumptions. V0 [PaneManager](https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/src/lib/aiur/pane_manager.ex#L151-L203) requires the launcher's tmux session and subscribes to an OpenCode attach pool. [Activation](https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/src/lib/aiur/agent_list/activation.ex#L101-L115) can open a conversation if focus is missing. These source checks establish coupling. Live V0 reliability remains unverified.
+
+1. Open a saved plan with no provider or tmux installed. Find the exact repository and ticket, then mark the row.
+2. Simulate a harness with read-only focus and another with only writable input. Recheck identity and access before focus. On an unsupported route, keep the mark and report `unsupportedAttach`. On detach with no fresh worker status, report unknown. Never type into another terminal, start a replacement or wake a worker for inspection.
+3. Close the optional pane during a lost Command reply. Recover the same receipt from Request and return to the marked row. Runner and messaging work without any TUI process.
 
 ## Phone App and Watch App are deferred indefinitely
 

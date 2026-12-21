@@ -150,7 +150,6 @@
       "V1-46-A", "V1-46-B", "V1-46-C", "V1-46-D",
       "V1-53-A", "V1-53-B", "V1-53-C", "V1-53-D",
       "V1-67-A", "V1-67-B", "V1-67-C",
-      "V1-52-A", "V1-52-B", "V1-52-C",
       "V1-63-A", "V1-63-B", "V1-63-C",
       "V1-65-A", "V1-65-B", "V1-65-C"
     ]
@@ -202,6 +201,14 @@
       "V1-05-A", "V1-05-B", "V1-05-C", "V1-05-D",
       "V1-61-A", "V1-61-B", "V1-61-C",
       "V1-62-A", "V1-62-B", "V1-62-C"
+    ]
+  },
+  {
+    "name": "Inspect saved work in the TUI",
+    "benefit": "Find a ticket offline and optionally inspect a verified, read-only session without waking the agent.",
+    "when": "Last eligible component. Use normal assignment rules without a separate TUI request. Keep the saved view usable with no provider or tmux.",
+    "tickets": [
+      "V1-52-A", "V1-52-B", "V1-52-C"
     ]
   },
   {

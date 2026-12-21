@@ -71,6 +71,8 @@ These are candidates to verify, never instructions to launch during research. Ev
 | OpenRouter, Kimi chat, DeepSeek or MSP worker ↔ another agent | Owning Runner loop | Accept typed input at a supported checkpoint and emit correlated output. V0's [HTTP callback](https://github.com/aiur-team/aiur/blob/b4872f6d2d0e684f9ab0938e29675510dc0898a2/src/lib/aiur/open_ai_compat/checkpoint.ex#L63-L77) precedes the next request. It proves local admission only. A completion cannot listen without a host. |
 | Different providers, accounts or gateways, or a group | Approved direct owner or [Shared Chat](../integration/KHALA.md#channels-as-a-subcomponent) | Khala can carry shared history and cross-host messages. Verify audience, egress, connector, read, send and wake independently. One member may represent several sessions. Without a usable route wait or offer a handoff. |
 
+[Claude cross-session limits](https://code.claude.com/docs/en/cross-session-messaging#limitations) illustrate why the host name alone is insufficient. A host and its container or Windows and WSL can have separate inboxes. An offline remote may already have a queued message. Bound automatic replies by turns and spend. Leave durable event replay to the bus.
+
 ### One message, one route
 
 Bind origin, principal, project, recipient, account, host, session, attempt and expected turn or audience revision. Check listener policy, data scope, side effects and required receipt. Use the existing records. Never choose solely from a model name.

@@ -38,6 +38,8 @@ A route is one allowed combination of provider, transport, model, account and bi
 
 These are illustrative references. Resolve a host-local alias to a verified provider identity and binding generation before use. Keep login material and local paths with the native client. Two hosts can call different identities `work`. Two names for the same identity share a meter.
 
+**Evaluate each candidate on a verified host.** The caller supplies the placement. Runner binds it to the [attempt](CLOUD.md#recovery). A matching route ID on a second gateway cannot satisfy a host pin. A hosted client and its remote execution environment need separate checks.
+
 1. The owner selects an exact provider route and billing source. Check the catalog and the local provider. Never run a sign-in, start a process or inspect credential contents during a preview.
 2. [`registerRoute`](../components/BO-24.md#interfaces) returns a new list and a change flag. A repeat is a no-op. Reject an incomplete route or a reused ID with a different binding. Preserve the old list on failure. The caller owns persistence and any explicitly approved replacement.
 3. Keep one ordered list of route IDs. [Project settings](../components/BO-24.md#configuration) may narrow the permitted routes. They cannot create or import local credentials. Reject duplicates and unresolved IDs. An absent list preserves caller order. An explicit empty list allows none.

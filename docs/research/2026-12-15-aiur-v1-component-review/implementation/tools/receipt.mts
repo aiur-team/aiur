@@ -5,6 +5,7 @@ import {execFileSync} from 'node:child_process'
 import {readFileSync} from 'node:fs'
 import {join} from 'node:path'
 import {throughFreshness as clarify, senderReview, reviewed, revision} from '../integration/acceptance.mts'
+import {routeChecks} from '../launch/route-checks.mts'
 import {deferredNotice} from '../launch/order.mts'
 import {harnessChecks, loadExamples} from '../launch/examples.mts'
 import {byId, graph, read, root, sources, visualGate, nativeFirst, filedReuse} from './graph.mts'
@@ -129,7 +130,7 @@ assert.equal(beforeDevices.filter((row,i)=>row!==beforeVoice[i]).length,4)
 assert.equal(links.beforeDevices,createHash('sha256').update(JSON.stringify(beforeDevices)).digest('hex'))
 
 // Preserve issue IDs, links, original scope paths and all dependencies.
-export const linked=beforeDevices.map((row,i)=>{
+export const beforeCloud=beforeDevices.map((row,i)=>{
   const {id,component}=graph.tickets[i]
   const hold=deferredNotice(component)
   const body=hold ? row.body.replace('> Parked for research.', '> **'+hold+'** Parked for research.')
@@ -138,7 +139,23 @@ export const linked=beforeDevices.map((row,i)=>{
   checkLength(row.number,body)
   return {...row,body}
 })
-assert.equal(linked.filter((row,i)=>row!==beforeDevices[i]).length,9)
+assert.equal(beforeCloud.filter((row,i)=>row!==beforeDevices[i]).length,9)
+assert.equal(links.beforeCloud,createHash('sha256').update(JSON.stringify(beforeCloud)).digest('hex'))
+
+// Link the same fixture used by the offline reader and the formal spec.
+// No changes to assignments, priority labels, implementation paths or blockers.
+const launch=branch+'docs/research/2026-12-15-aiur-v1-component-review/implementation/launch/'
+export const linked=beforeCloud.map((row,i)=>{
+  const {id,component}=graph.tickets[i]
+  const fixture=routeChecks[id]
+  if(!fixture && component!=='BO-52')return row
+  const body=fixture
+    ? row.body+'\n- [ ] [Cloud fixture]('+launch+'CLOUD.md#'+fixture[0]+') '+fixture[1]
+    : row.body+'\n\n[TUI comes last]('+launch+'PRIORITIES.md#tui-comes-last) among eligible components. Ordinary V1 activation rules apply.'
+  checkLength(row.number,body)
+  return {...row,body}
+})
+assert.equal(linked.filter((row,i)=>row!==beforeCloud[i]).length,Object.keys(routeChecks).length+3)
 const linkHash=createHash('sha256').update(JSON.stringify(linked)).digest('hex')
 assert.equal(links.previous,reviewHash)
 assert.equal(links.branch,'v1')
