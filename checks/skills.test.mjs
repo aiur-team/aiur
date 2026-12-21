@@ -68,3 +68,8 @@ test('plugin hosts qualify each export once while action arguments and standalon
   assert.equal(pluginName('/aiur-artifact-bridge'), 'aiur:artifacts')
   assert.deepEqual(skillIndex(here).rows, rows)
 })
+
+test('the website can group the same skills on its Node 20 build host', t => {
+  t.mock.method(Map, 'groupBy', () => assert.fail('Map.groupBy is unavailable on the website build host'))
+  assert.deepEqual(skillIndex(here).rows, rows)
+})

@@ -59,7 +59,7 @@
     "members": ["group-runner","capability-routing"],
     "summary": "Delegate work to a local or cloud agent and follow its progress.",
     "choice": "list",
-    "features": ["Check what this session can do","Set tool and time limits","Reconnect to the same run"],
+    "features": ["Check access without launching","Set tool, time and spend limits","Reconnect to the same run"],
     "diagram": {"input":["chat-bubble-bottom-center-text","Prompt"],"center":"Agent","work":["folder-open","Workspace"],"signal":["progress-bar","Progress"],"recipient":["window","Your app"],"outputs":[["archive-box","Output"],["document-text","Summary"],["clipboard-document-list","Exit status"]]},
     "boundary": "Inspect a session without starting work. Runner tracks the attempt. Tickets tracks delivery. Eligible subscriptions need no API key."
   },

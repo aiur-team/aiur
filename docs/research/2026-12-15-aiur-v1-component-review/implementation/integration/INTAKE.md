@@ -31,6 +31,35 @@ For example, show both new-game mockups and recommend the one with a larger play
 
 In a separate case, one worker already owns combat hit detection. A new sound request can reuse that signal. Tell the audio worker what is available, test the sound independently and wait only for the missing integration. [Request Intake #9088](../components/BO-08.md#v1-08-a) compares work when a ticket change is under consideration. A matching ticket can also answer the question without any edit.
 
+## Mixed feedback
+
+A designer chooses layout B in a menu review and adds “the save indicator stays on after reload.” Show two results. A single submission can carry both, but each has its own authority and retry identity.
+
+| Part | First effect | Retry or rejection |
+| --- | --- | --- |
+| Explicit choice | [Request](../components/BO-15.md#v1-15-b) checks the actor, target and revision. Record one Command for the layout. | Return its receipt after a lost reply. A superseded layout needs a fresh decision. |
+| Observation | [Chat](../components/BO-60.md#v1-60-c) saves the submitted message version with its attachment permissions. Send the permitted symptom to Intake for comparison. | Preserve the note if the choice expires. Retrying failed note delivery cannot replay or undo a choice. |
+| Existing fix | After an authorized update, show the existing ticket and notify its **current** owner once if the new evidence changes their work. | Recheck the owner before sending. A muted, offline or changed owner leaves the update discoverable on the ticket. Never transfer private context with ownership. |
+
+If a host can send only the Command, keep the extra text as a visible unsent draft. If it can send only chat, show the decision as unanswered. Words in the note, screenshot or transcript never count as a Command. A saved note proves submission. Require [consumption evidence](../components/BO-50.md#v1-50-c) before claiming an agent read it.
+
+Do the comparison at a real decision point. Leave the menu work running. A distinct symptom can merit a proposal, a link or a short answer. It does not automatically justify a ticket, a worker or a human interruption.
+
+## Shared handoff
+
+A quick local diagnosis can end with a direct answer. Consult the [intake guide](../components/BO-08.md#v1-08-a) if it uncovers a separate outcome, needs another owner or will outlive the session. Skip routine prompts. Compare the requested result and available work before proposing a change.
+
+1. **Match.** Look for a current ticket, branch or PR in the authorized project. Distinguish a duplicate observation from a new test for the same outcome. Text similarity alone cannot decide either case. Missing cross-machine coverage means unknown.
+2. **Save only when authorized.** Reuse the supported host or tracker. Store an opaque source reference and submitted version, intended outcome, short diagnosis, next step and target identity including incarnation. Share only permitted evidence. No transcript or local path is required. A new issue needs a supported create operation and permission. An edit grant cannot supply either.
+3. **Find it from another machine.** Bind a stable operation key to the project, source version, outcome and intended effect before the write. The receiving host must be able to recover the accepted target and receipt from that key without the first machine, even before it knows a new issue number. Check current access again. Replay with changed content under the same key conflicts.
+4. **Recover before repeating.** Disconnect A after acceptance and before the reply. B reads the original receipt, verifies the target and resumes the unfinished step. Check delivery separately. A missing receipt during an outage or an incomplete search cannot prove the first write failed. Keep the result unresolved until a definitive lookup or a safe same-key retry is possible.
+
+Use a tracker-native operation when it meets that test. Otherwise an existing authorized host can record the mapping. A mapping written **after** an ambiguous create leaves a gap. Require target-side deduplication or authoritative reconciliation for unattended retries. A GitHub issue search, a label or a locally saved key alone cannot give that guarantee. Without support, keep a recoverable proposal and identify who can finish it.
+
+This record describes work to revisit. It cannot start another agent or transfer a [claim](COORDINATION.md). Preserve the local attempt and the last [published revision](../launch/CLOUD.md#published-work). If the next step needs a different specialty, [resolve that step](../launch/DELEGATION.md#changing-roles) before action.
+
+**Why this matters.** V0 saw [duplicate work across machines](https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/docs/research/2026-12-03-aiur-retrospective/09-multi-machine.md#L10-L25) and [queued feedback that failed to reach a worker](https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/docs/build-order/executor-handoff/2026-07-17-recovery-checkpoint.md#L153-L160). Test both effects independently. Count missed notes, duplicate updates and extra interruptions before adding enforcement.
+
 ## Act
 
 **Which owner can perform the requested action?** Prefer the existing tool when it preserves scope and can show the result. The [skill directory](SKILLS.md#aiur) offers guidance. The operation owner checks current authority at the point of effect.

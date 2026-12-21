@@ -2,7 +2,7 @@
   {
     "id": "BO-40",
     "features": [
-      ["Map prerequisites","Break a feature into tickets and link the ones that depend on each other."],
+      ["Map prerequisites","Link tasks by the inputs they need. Keep assigned roles when a step changes."],
       ["Find parallel tasks","See which tasks can start together and which chain of dependencies is longest."],
       ["Trace a blocker","Follow a dependency outside the selected feature and return to the same ticket."]
     ],
@@ -48,7 +48,7 @@
     "features": [
       ["Find one guide","Look up a task in the offline /aiur index. Go directly to a known skill."],
       ["Check requirements","Compare supported clients and installed versions. Flag missing or ambiguous matches."],
-      ["Load only what you need","Open one guide and follow a related link only if it answers a remaining question."]
+      ["Load only what you need","Load shared rules once. Recheck required guides when the task, session or revision changes."]
     ],
     "diagram": {
       "input": ["clipboard","Task"],
