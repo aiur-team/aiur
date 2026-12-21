@@ -52,7 +52,7 @@ Place ready work on a host with enough capacity. Leave dependency order and budg
 
 **Browse together** — [Agent Runner](../components/BO-01.md) / [Capability Routing](../components/BO-20.md)
 
-A native session can launch directly. Tool discovery also works before launching an agent.
+Check what the session can do first. A supported subscription can work without an API key.
 
 ### Sandbox
 

@@ -76,6 +76,15 @@ test('Read only the selected role and fail closed on an unknown one',()=>{
   assert.throws(()=>cmd('lead','--run'),/Choose one/)
 })
 
+test('TUI stays available last and no other component needs it to run', () => {
+  const tui = ranked.filter(({t}) => t.component === 'BO-52')
+  assert.deepEqual(tui.map(({rank,t}) => [rank,t.tracker]), [[276,9259],[277,9260],[278,9261]])
+  assert(readOrder().includes('276–278 · ' + tui[0].block.name))
+  const steps = new Set(tui.map(({t}) => t.id))
+  const consumers = tickets.filter(t => !steps.has(t.id) && t.depends_on.some(id => steps.has(id)))
+  assert.deepEqual(consumers.map(t => t.id), [graph.capstone])
+})
+
 test('Phone and Watch keep their filed positions but stay deferred until individually requested', () => {
   const deferred = ranked.filter(({t}) => ['BO-70','BO-71'].includes(t.component))
   assert.deepEqual(deferred.map(({t}) => t.tracker), [9318,9319,9320,9321,9322,9323])

@@ -57,11 +57,11 @@
     "name": "Runner",
     "category": "run",
     "members": ["group-runner","capability-routing"],
-    "summary": "Run an agent with your tools and follow its progress.",
+    "summary": "Delegate work to a local or cloud agent and follow its progress.",
     "choice": "list",
     "features": ["Check which tools are available","Set tool and time limits","Reconnect without starting over"],
     "diagram": {"input":["chat-bubble-bottom-center-text","Prompt"],"center":"Agent","work":["folder-open","Workspace"],"signal":["progress-bar","Progress"],"recipient":["window","Your app"],"outputs":[["archive-box","Output"],["document-text","Summary"],["clipboard-document-list","Exit status"]]},
-    "boundary": "A native session can launch directly. Tool discovery also works before launching an agent."
+    "boundary": "Check what the session can do first. A supported subscription can work without an API key."
   },
   {
     "name": "Sandbox",
