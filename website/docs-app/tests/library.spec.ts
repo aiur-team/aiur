@@ -111,15 +111,17 @@ test('each public tool has one group, static page, matrix row and search entry',
   }
 })
 
-test('public guides omit development tickets, research links and private context', () => {
+test('guides keep planning links within Tickets & specs and omit private context', () => {
   const paths = ['index.html', 'components.json', ...['components', 'v1'].flatMap(dir =>
     readdirSync(resolve(dist, dir)).filter(f => f.endsWith('.html')).map(f => dir + '/' + f))]
   for (const path of paths) {
     const html = file(path)
     expect(html.match(/\b(?:phone|watch)[ -]app\b/i)?.[0], path).toBeUndefined()
-    const bad = html.match(/chatgpt\.com\/c\/|chatgpt\.site|khala\.aiur\.team\/join\/|<iframe|My review|aiur-library-1|href="[^"]*\/docs\/research\/|node docs\/v1\.mts|github\.com\/aiur-team\/aiur\/(?:issues|pull)\/\d+|\b(?:BO|V1)-\d+\b/)
+    const outside = html.replace(/<details [^>]*data-section="tickets-and-specs"[^>]*>[\s\S]*?<\/details>/g, '')
+    expect(html, path).not.toMatch(/chatgpt\.com\/c\/|chatgpt\.site|khala\.aiur\.team\/join\/|<iframe|My review|aiur-library-1|node docs\/v1\.mts/)
+    const bad = outside.match(/href="[^"]*\/docs\/research\/|github\.com\/aiur-team\/aiur\/(?:issues|pull)\/\d+|\b(?:BO|V1)-\d+\b/)
     expect(bad?.[0], path).toBeUndefined()
-    expect(plain(html).match(/#\d{3,}\b/)?.[0], path).toBeUndefined()
+    expect(plain(outside).match(/#\d{3,}\b/)?.[0], path).toBeUndefined()
   }
 })
 
