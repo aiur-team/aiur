@@ -140,3 +140,9 @@ Product preferences for the researcher to assess across Aiur — lean functional
 **Answer.** Yes by design. BO-20 #9134–#9135 (/aiur-tools route, proposed references/session-probes.md) uses native session listings and current grants to assess a particular operation. The provider adapter translates provider-specific capabilities and calls. BO-01 #9061–#9062 binds the actual attempt and enforces its limits. Discovery grants no authority. A listed provider alone cannot establish usable access.
 
 **Acceptance example.** Ask whether the current session can launch Claude Code in a given workspace. Inspect without sending a prompt or starting an agent. Report missing evidence if access cannot be established. No live test. See Runner card, /docs/components/capability-routing and /docs/components/group-runner. Existing design appears aligned. No change or sign-off.
+
+## 2026-12-21 · Run deadline
+
+**Question.** What does the time limit cover? It bounds one attempt, including disconnected time. A reconnect after eight minutes of a ten-minute run leaves two minutes. A cancellation request alone cannot prove the worker stopped.
+
+**Follow-up.** Who sets it? BO-01 and implementation/guides/01-13.json show runner.timeout_seconds as a project setting. The caller passes deadlineMs to run and Runner binds it at launch (#9061). The example of 600 seconds is illustrative. No particular administrator role or unrestricted override is established here. See #9063 for recovery and the Runner guide. No policy decision.
