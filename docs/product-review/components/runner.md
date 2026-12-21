@@ -2,7 +2,7 @@
 
 In discussion · No sign-off.
 
-Product preferences for the researcher to assess across Aiur — lean functional where practical, especially in Rust and TypeScript. Minimize redundant state. Preserve what the responsible layer needs for fast recovery. Avoid duplicating ticket and worker lifecycles. Prefer GitHub for shared progress across gateways. No takeover policy agreed. A change of login must not create another claim. Cross-machine recovery of local edits remains unresolved.
+Product preferences for the researcher to assess across Aiur — lean functional where practical, especially in Rust and TypeScript. Minimize redundant state. Preserve what the responsible layer needs for fast recovery. Avoid duplicating ticket and worker lifecycles. Prefer GitHub for shared progress across gateways. Unknown start blocks replacement even after expiry under BO-09 V1-09-D. No new takeover policy agreed. A change of login must not create another claim. Cross-machine recovery of local edits remains unresolved.
 
 ## Takeaways
 
@@ -96,3 +96,11 @@ Product preferences for the researcher to assess across Aiur — lean functional
 **Account boundary.** The shared work key survives a login change. Recheck account, permissions and payer. The parked BO-79 annex under BO-24 (Models card and guide, implementation/additions/login-profiles/RESEARCH.md and CONTRACT.md, launch/CLOUD.md) proposes a separate verified chat with approved context if native continuation fails. Keep the source open pending explicit closure. This does not synchronize files or guarantee cross-account session continuity.
 
 **Proposed acceptance.** Switch profiles locally with one authorized writer and verify the checkout and edits survive. On another machine recover a shared checkpoint, report missing local progress and preserve the old checkout when it returns (BO-26 #9158). Do not claim recovery of inaccessible unpushed files. Open — how much progress can be lost before handoff is unacceptable? No implementation choice or sign-off.
+
+## 2026-12-21 · Disconnected gateway still publishing
+
+**Question only.** Gateway A delegates three tickets to B. A loses contact with B while GitHub continues to show progress. Does A have to remember to avoid sending the same work to C? The reviewer explicitly asked for the current design, without advocating any change.
+
+**Answer.** V1 specifies programmatic checks for coordinated launches. Each ticket is reconciled separately using shared ownership, attempt confirmation and matching work such as a PR. B's silence cannot authorize C. Recent pushes can help establish existing work but are neither automatic lease renewals nor proof of present worker health. BO-03 #9070 requires the current holder to renew. Correcting the earlier timeout shorthand, a successor may obtain a claim without permission to repeat an unresolved launch. BO-09 V1-09-D #9095 explicitly blocks replacement even after lease expiry if start is unknown. A confirmed start stays Active in that test. BO-09 #9093 reconciles existing effects and BO-01 #9061/#9063 covers reservation and lookup.
+
+**Evidence limits.** At V1 e5686e9, implementation/integration/COORDINATION.md and HANDOFFS.md describe shared reads. REPLAY.md reports synthetic offline trials with confirmed starts and unknown liveness, plus a withheld retry with a missing receipt. No live three-gateway GitHub test established. No rule found that arbitrary pushes extend ownership. Runner and Tickets scope unchanged. No preference or sign-off inferred.
