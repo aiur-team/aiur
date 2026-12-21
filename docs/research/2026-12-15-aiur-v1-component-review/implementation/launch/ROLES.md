@@ -1,6 +1,6 @@
 # One role for the current step
 
-Planning only. A worker can change roles. Give it the current section, issue, exact V1 base and head, caller, allowed files, tool limits and one verifiable result. Verify delivery before acting. A preference ranks permitted routes. Missing requirements stop only the affected step. A role never starts a trial.
+Planning only. A worker can [change roles](DELEGATION.md#changing-roles). Give it the current section, issue, exact V1 base and head, caller, allowed files, tool limits and one verifiable result. Verify delivery before acting. A preference ranks permitted routes. Missing requirements stop only the affected step. A role never starts a trial.
 
 ## lead
 

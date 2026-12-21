@@ -75,3 +75,22 @@ test('optional lookup and instruction coverage appear only in the owning brief',
   for (const id of [9215, 9222]) assert.match(brief(id), /Skill selection .*integration\/SKILLS.md#/)
   assert.doesNotMatch(brief(9061), /CODE-NAVIGATION.md|Skill selection /)
 })
+
+test('mixed feedback and role changes reach the responsible briefs independently', () => {
+  for (const number of [9118, 9288]) assert.match(brief(number), /INTAKE\.md#mixed-feedback/)
+  for (const number of [9087, 9088, 9091]) assert.match(brief(number), /INTAKE\.md#shared-handoff/)
+  assert.match(brief(9211), /DELEGATION\.md#changing-roles/)
+  const runner = brief(9062)
+  assert.match(runner, /Recheck changed specialties/)
+  assert.match(runner, /spend cap and unknown balance/)
+  assert.doesNotMatch(brief(9061), /INTAKE\.md#|OPTIMIZE\.md#check-successful-outcomes/)
+  assert.match(brief(9132), /OPTIMIZE\.md#check-successful-outcomes/)
+  assert.match(brief(9222), /total tokens per verified outcome/)
+})
+
+test('guide checks reach public data, deep links and layout owners', () => {
+  assert.match(brief(9272), /GUIDE-PATHS\.md#three-levels/)
+  assert.match(brief(9273), /GUIDE-PATHS\.md#runner-example/)
+  for (const number of [9242, 9275]) assert.match(brief(number), /GUIDE-PATHS\.md#browser-checks/)
+  assert.doesNotMatch(brief(9239), /GUIDE-PATHS\.md/)
+})

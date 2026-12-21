@@ -69,7 +69,7 @@
   {
     "id": "BO-56",
     "features": [
-      ["Search component guides","People and agents can find the same operations through a shared catalog."],
+      ["Search component guides","Follow an example from a component to the exact operation, including where to resume."],
       ["Check release support","Each runnable example needs proof for that exact operation and version."],
       ["Follow older links","Bookmarks for renamed commands lead to the relevant section of the guide."]
     ],
@@ -159,7 +159,7 @@
     "features": [
       ["Keep a draft per thread","Confirmation of an earlier message leaves newer edits intact."],
       ["Dictate and attach files","Correct the transcript or remove a screenshot before sending."],
-      ["Separate chat from approvals","Sending “approved” leaves the Request open until you confirm a Command."]
+      ["Separate chat from approvals","Sending “approved” leaves the Request open. A stale choice preserves your separate note."]
     ],
     "diagram": {
       "input": ["microphone","Text or voice"],
@@ -202,7 +202,7 @@
     "features": [
       ["Investigate recurring slowdowns","Compare similar workloads and check for other causes such as cold caches."],
       ["Preview one change","See the current value and expected benefit before approving a trial."],
-      ["Plan when to stop","Set a limit on cost or delay and identify the old value to restore."]
+      ["Plan when to stop","Compare cost per verified result and missed work. Restore the old setting if quality drops."]
     ],
     "diagram": {
       "input": ["chart-bar","Past runs"],
