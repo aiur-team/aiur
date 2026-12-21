@@ -1,7 +1,9 @@
+@import url('../../src/home/families.css');
+
 .atlas {
   max-width: 1450px;
   margin: auto;
-  padding: clamp(24px, 4vw, 64px) clamp(20px, 3.5vw, 56px) 80px;
+  padding: clamp(20px, 3vw, 40px) clamp(20px, 3.5vw, 56px) 80px;
   --panel: color-mix(in srgb, var(--vp-c-text-1) 3%, var(--vp-c-bg));
   --quiet: var(--vp-c-text-2);
   font-size: 15px;
@@ -13,12 +15,12 @@
   font-size: 12px;
 }
 .atlas-intro {
-  padding-bottom: 26px;
+  padding-bottom: 14px;
   background: repeating-linear-gradient(62deg, transparent 0 17px, var(--aiur-line) 17px 18px) right / 25% 100% no-repeat;
 }
 .atlas-intro h1 {
   font: 400 clamp(27px, 3.4vw, 50px)/1.14 Bungee, sans-serif;
-  margin: 16px 0;
+  margin: 10px 0;
 }
 .atlas-intro p { max-width: min(590px, 70%); color: var(--quiet); margin-bottom: 10px; font-size: 17px; }
 .atlas .view-tabs {
@@ -43,7 +45,7 @@
   padding: 16px; background: var(--panel); border: 1px solid var(--aiur-line); border-radius: 12px;
 }
 .atlas-filter label { display: grid; color: var(--quiet); gap: 4px; min-width: 0; }
-.search-row { display: flex; gap: 12px; margin: 24px 0 12px; }
+.search-row { display: flex; gap: 12px; margin: 18px 0 10px; }
 .search-row .atlas-query { flex: 1; position: relative; }
 .search-row button {
   border: 1px solid var(--aiur-line); border-radius: 7px; padding: 0 14px;
@@ -59,24 +61,28 @@
   appearance: auto;
 }
 .atlas :is(input, select, .matrix-wrap):focus-visible { outline: 2px solid var(--aiur-color-focus); outline-offset: 2px; }
-.results { display: flex; flex-wrap: wrap; gap: 8px 18px; margin: 14px 0 24px; }
-.atlas-help { margin: -12px 0 24px; font-size: 14px; color: var(--quiet); max-width: 72ch; }
+.atlas .results { display: flex; flex-wrap: wrap; gap: 8px 18px; margin: 10px 0 14px; }
+.atlas-help { margin: -4px 0 14px; font-size: 14px; color: var(--quiet); max-width: 72ch; }
 .atlas-help summary { cursor: pointer; color: var(--vp-c-brand-1); width: fit-content; }
 .atlas-help p { margin-top: 8px; }
 .atlas h2 { font-size: 21px; font-weight: 600; line-height: 1.4; }
-.family h2 { display: flex; gap: 12px; align-items: center; margin: 38px 0 16px; scroll-margin-top: 120px; }
-.atlas .family h2 a { color: inherit; }
-.family h2::after { content: ""; background: var(--aiur-line); height: 1px; flex: 1; }
+.catalog-family h2 { display: flex; gap: 12px; align-items: center; margin: 22px 0 10px; scroll-margin-top: 120px; }
+.atlas .catalog-family h2 a { color: inherit; }
+.catalog-family h2::after { content: ""; background: var(--aiur-line); height: 1px; flex: 1; }
 .atlas small { color: var(--quiet); }
-.card-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(286px, 100%), 1fr)); gap: 16px; }
+.card-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(268px, 100%), 1fr)); gap: 10px; }
 .atlas-card, .focus-node {
   background: var(--panel); border: 1px solid var(--aiur-line); border-radius: 12px;
-  padding: 20px; display: flex; flex-direction: column; gap: 12px;
+  padding: 14px; display: flex; flex-direction: column; gap: 7px;
 }
-.atlas-card:hover, .atlas-card:focus-visible { border-color: var(--vp-c-brand-1); background: var(--vp-c-brand-soft); }
+.atlas-card:hover, .atlas-card:focus-visible { border-color: var(--family); background: color-mix(in srgb, var(--family) 7%, var(--panel)); }
+.group-name { display: flex; align-items: center; gap: 8px; line-height: 1.3; }
+.group-name span, .atlas .catalog-family h2 > a, .atlas .card-mark span { color: var(--family); }
+.group-name small { margin-left: auto; white-space: nowrap; }
+.atlas-card:focus-visible { outline: 2px solid var(--family); outline-offset: 2px; }
 .card-mark { display: flex; align-items: center; justify-content: space-between; gap: 10px; color: var(--quiet); }
 .atlas h3 { font-size: 18px; font-weight: 600; }
-.atlas-card p { margin-bottom: auto; color: var(--quiet); }
+.atlas-card p { margin-bottom: auto; color: var(--quiet); font-size: 14px; line-height: 1.42; text-wrap: pretty; }
 .audit-tag {
   display: inline-flex; gap: 4px; padding: 2px 7px; line-height: 20px; white-space: nowrap;
   background: color-mix(in srgb, var(--ink, var(--vp-c-text-1)) 9%, transparent); border-radius: 5px;
@@ -119,7 +125,7 @@
   .view-tabs .wide { display: none; }
   .atlas-intro { padding-bottom: 12px; }
   .atlas-intro p { font-size: 15px; margin: 8px 0; }
-  .atlas .family h2 { margin-top: 16px; }
+  .atlas .catalog-family h2 { margin-top: 16px; }
   .atlas-filter label:first-child { grid-column: 1/-1; }
 
   .metrics { grid-template-columns: 1fr; gap: 10px; }

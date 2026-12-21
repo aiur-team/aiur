@@ -1,4 +1,5 @@
 import { profiles } from './profiles.ts'
+import { publicGroups } from './groups.ts'
 import { displayName, isDeferred, presentation } from '../../../docs/research/2026-12-15-aiur-v1-component-review/implementation/tools/presentation.mjs'
 import { skillTree } from '../../../docs/research/2026-12-15-aiur-v1-component-review/implementation/integration/skill-tree.mts'
 import { readFileSync } from 'node:fs'
@@ -225,6 +226,9 @@ export function assemble(root: string) {
   const { catalog, tickets, epics, levels } = inputs
   // Review each component on its first appearance. Later slices keep their prerequisites.
   const load = (name: string) => JSON.parse(readFileSync(resolve(root, research, 'implementation', name + '.json'), 'utf8'))
+  // The public category follows a tool's group. Its original epic remains on the ticket.
+  const { cards, families, groups, bindings } = publicGroups(root, load('integration/groups'))
+  const groupFor = new Map(groups.flatMap(group => group.members.map(slug => [slug, group] as const)))
   const graph: { id: string, component: string }[] = load('graph').tickets
   const blocks: { tickets: string[] }[] = load('launch/order')
   const order = blocks.flatMap(b => b.tickets)
@@ -259,10 +263,12 @@ export function assemble(root: string) {
     const rules = catalog.authority.filter(a => a.id === t.component || t.members.includes(a.id))
     const [codes, , question] = questions[Number(t.id.slice(3)) as keyof typeof questions]
     const leads = [...codes].map(key => methods[key as keyof typeof methods][0])
+    const listed = groupFor.get(t.component)
+    assert(listed, 'Missing group for ' + t.component)
     const summary = {
       method: leads[0], value: profile.story.value, level: profile.level,
-      id: t.id, name, slug: t.component, aliases: [...aliases], family: t.epic, area: t.category, reviewRank: review.indexOf(t.id) + 1,
-      category: epics.find(e => e.key === t.epic)!.title, icon: t.icon, goal: t.outcome,
+      id: t.id, name, slug: t.component, aliases: [...aliases], family: listed.family, area: t.category, reviewRank: review.indexOf(t.id) + 1,
+      category: listed.category, icon: t.icon, goal: t.outcome,
       members: t.members, skill, phase: t.milestone, wave: t.wave, dependencies: t.depends_on.filter(id => !isDeferred(id)),
       current: f.current, ready: f.ready, effort: f.effort, full: f.full, confidence: f.confidence,
       approach: f.approach, availability: f.availability, balance: levels[t.assessment.level - 1][0]
@@ -270,13 +276,12 @@ export function assemble(root: string) {
     return [{ summary, profile, leads, question, finding: f, ticket: t, capabilities, rules, settings, group, study, proposal }]
   })
   const rows = entries.map(e => e.summary)
+  assert.deepEqual(groups.flatMap(g => g.members).sort(), rows.map(r => r.slug).sort(), 'Group membership must cover each public tool once')
   const totals = totalsFor(rows)
   const areas = catalog.cats.map(([name]) => name)
   const categories = epics.map(e => e.title)
-  const families: { id: string, title: string, art: string, example: string }[] =
-    JSON.parse(readFileSync(resolve(root, 'website/public/directory.json'), 'utf8')).categories
   assert.deepEqual(families.map(g => [g.id, g.title]), epics.map(e => [e.key, e.title]))
-  return { entries, skills, directory: { revision, reviewed, categories, families, areas, totals, rows } }
+  return { entries, skills, cards, directory: { revision, reviewed, categories, families, groups, bindings, areas, totals, rows } }
 }
 export type Audit = ReturnType<typeof assemble>
 export type Row = Audit['entries'][number]['summary']

@@ -26,7 +26,7 @@ A worker that finishes independent steps can stop. [Require automatic recovery](
 
 ## Component packages
 
-Each component needs its own thin, independently installable Aiur package wrapper. [Model Registry](components/BO-24.md) includes the optional [account skills](components/BO-79.md) behind a local adapter. It can choose a route without loading a provider CLI or login helper.
+Keep a thin, independently selectable Aiur wrapper for each tool. A wrapper can be a guide with its assets, an export of a shared library or a dedicated package. [Model Registry](components/BO-24.md) includes the optional [account skills](components/BO-79.md) behind a local adapter. It can choose a route without loading a provider CLI or login helper.
 
 Use the existing component slug as the planning key. Use the existing package name where available. These planning keys make no registry claims. Reuse a conforming Aiur package in place. Keep independently selectable parts such as Request Service and Request Widget separate. Avoid an umbrella install, empty packages and a second set of product rules.
 
@@ -34,6 +34,26 @@ Use the existing component slug as the planning key. Use the existing package na
 2. **Keep both options open for operator review.** Show the [direct and reuse plans](../../2026-12-17-reuse-options/REPORT.md) for this component, including any prerequisite package. The owner can choose the Aiur implementation, a specific dependency or a bounded comparison, or defer. A recommendation, earlier trial or selection for another component grants no approval. Record the decision against this component and scope before committing to a path. Reuse it across its tickets. Build only the selected path. At the designated comparison ticket, check the exact version, license, maintenance, transitive installs, startup, supported targets, ongoing cost and exit path. Popularity helps shortlist candidates. Test the actual capability. Keep vendor types, flags and IDs behind the wrapper. Never weaken the contract to fit a library.
 3. **Replay from outside the repo.** Install just the packed component and declared dependencies. Exercise the same caller on a success and the relevant denial, interruption or replay. For example, losing the provider reply must never start a second worker. Check that swapping the implementation requires no caller changes or duplicate effects. Keep the previous version available for rollback. Use the [existing review](LEAN.md) for any performance claim.
 4. **Separate evidence from release.** An investigation can finish with a passing native example. Standalone readiness still requires the Aiur package and consumer proof. If a manifest, adapter or export is missing from the ticket's allowed files, record that gap for its owner before delivery. Keep the current ticket scoped. No blanket package scaffolding or publication.
+
+### Catalog and distribution
+
+Use [44 public groups](integration/GROUPS.md) for discovery across the homepage, documentation and handoff. Keep each member’s stable slug, specification, ticket scope, permissions and recovery behavior. Group membership creates no build edge. The archive retains all 78 designs. The two deferred device apps stay off public surfaces.
+
+- **Present the job once.** Use one outcome, three short features and one diagram that covers the members together. Keep tool details in expandable references. Existing bookmarks still identify the right reference. Label providers by operation. A voice chat provider need not support narration.
+- **Select the smallest useful operation.** The [independence review](integration/INDEPENDENT.md) includes previews and saved inputs. A first job using one Aiur tool demonstrates a useful boundary. It does not justify publishing a package by itself.
+- **Reuse a distribution when it fits.** A guide can ship alone through skill delivery. A shared library can expose independent entry points when each works without loading the others. Use a dedicated package for a distinct consumer, runtime, permissions, dependency budget or release cycle. Require a clean external consumer before claiming standalone readiness.
+- **Keep setup explicit.** [Project Setup](components/BO-54.md) may suggest a selection for Tickets, Gateway, Chat, Request, Voice or Dashboard. Show the actual tools, added dependencies, requested grants and files first. Accept a subset. Selecting narration cannot open a microphone. A read-only ticket lookup cannot acquire a claim.
+
+### Where to share code
+
+| Area | First decision | Test before combining distribution |
+| --- | --- | --- |
+| [History](integration/GROUPS.md#history) | Try separate capture and snapshot exports over one event format. Keep transcripts private. | Replay gaps, duplicates and a cutoff in a clean browser client. Reject the combined package if replay imports a collector, needs a daemon or reads a transcript. |
+| [Review](integration/GROUPS.md#review) | [PR Check](components/BO-10.md#v1-10-c) owns `latestChecks`. [Branch Health](components/BO-06.md#v1-06-a) can start with fixture results until the export exists. | Run both readers on one commit with a stale success, failed rerun and missing page. Require identical evidence. Preserve separate review decisions and branch policy. |
+| [Workspaces](integration/GROUPS.md#workspaces) | Give [Workspace Manager](components/BO-26.md) one optional [warmup](components/BO-27.md) hook. | A cold checkout works without warmup. Simulate a failed warmup. The checkout stays usable, and two warmed copies cannot modify each other. |
+| [Alerts](integration/GROUPS.md#alerts) | Keep eligibility in the [sender](components/BO-66.md). Let the operating system handle interruptions. | Replay a resolved Request and a revoked device. Neither receives a new alert. Extract a library only if another authorized sender needs the same rule. |
+
+For any approved comparison, hold the caller and input constant. Record installed bytes, loaded dependencies, cold start, time to the first useful result and recovery. Keep the simpler option unless measurements support sharing and permissions stay unchanged. These are design criteria. No experiment, scope expansion or release is authorized.
 
 ## Execution and verification in the V1 spec
 

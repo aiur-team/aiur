@@ -60,7 +60,7 @@
  color:var(--ink);box-shadow:inset 0 0 0 1.5px var(--family);
  background:color-mix(in srgb,var(--family) 21%,var(--surface))
 }
-#stackMap [role=toolbar]:has(.source,.peer:not([hidden])){border-color:color-mix(in srgb,var(--blue) 40%,var(--line))}
+#stackMap [role=toolbar]:has(.source,.peer:not([hidden])){border-color:color-mix(in srgb,var(--family) 45%,var(--line))}
 @media(prefers-reduced-motion:no-preference){
  .stackRail path.lit:not([d=""]){animation:traceRail .42s ease-out}
  @keyframes traceRail{from{stroke-dasharray:0 1}to{stroke-dasharray:1 0}}
@@ -80,7 +80,7 @@
  .stackWork{grid-template-columns:minmax(0,1fr);gap:10px}
  .stackBand,.stackLane{display:block;padding:10px}
  #stackMap h3{padding:0;margin:2px 5px 7px;border:none;font-size:.89rem}
- .stackLane .stackItems{grid-template-columns:repeat(3,minmax(0,1fr))}
+ .stackLane .stackItems{grid-template-columns:repeat(2,minmax(0,1fr))}
  #stackMap button{min-height:44px;padding-inline:6px;scroll-margin-top:8rem}
  .stackLane+.stackLane::before{left:50%;top:-11px;width:0;height:10px;border-left:1px solid}
  .stackLane+.stackLane::after{left:50%;top:-7px;width:5px;height:5px;transform:translate(-45%,-50%) rotate(135deg)}
@@ -105,23 +105,13 @@
  .stackReadout{min-height:6.5rem;gap:4px}
  #stackMap button{font-size:.75rem}
 }
-@container(max-width:316px){
- .expanded .stackBand .stackItems{grid-template-columns:repeat(2,minmax(0,1fr))}
- #stackMap.expanded .stackBand button{font-size:.8rem}
-}
 
-/* Two groups per stage in Overview. The full stack adds a second pair. */
-.groupedStack #stackMap [role=toolbar]:has(.source,.peer:not([hidden])){
- border-color:color-mix(in srgb,var(--family) 45%,var(--line))
-}
-.groupedStack .expanded .stackBand .stackItems{grid-template-columns:repeat(4,minmax(0,1fr))}
+/* Show four groups in each row of the expanded bands on tablets. */
+.expanded .stackBand .stackItems{grid-template-columns:repeat(4,minmax(0,1fr))}
 @container(min-width:1170px){
- .groupedStack .expanded .stackBand .stackItems{grid-template-columns:repeat(8,minmax(0,1fr))}
- .groupedStack #stackMap.expanded .stackBand button{gap:6px;padding-inline:5px}
-}
-@container(max-width:765px){
- .groupedStack .stackLane .stackItems{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .expanded .stackBand .stackItems{grid-template-columns:repeat(8,minmax(0,1fr))}
+ #stackMap.expanded .stackBand button{gap:6px;padding-inline:5px}
 }
 @container(max-width:450px){
- .groupedStack .expanded .stackBand .stackItems{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .expanded .stackBand .stackItems{grid-template-columns:repeat(2,minmax(0,1fr))}
 }

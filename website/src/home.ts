@@ -22,7 +22,7 @@ async function loadDirectory() {
   const response = await fetch('/directory.json')
   if (!response.ok) throw new Error('Directory unavailable')
   const data = await response.json()
-  if (!data.preview || !Array.isArray(data.components) || !data.components.length) {
+  if (!data.preview || ![data.components, data.groups].every(entries => Array.isArray(entries) && entries.length)) {
     throw new Error('Expected a V1 proposal')
   }
   return data

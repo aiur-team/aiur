@@ -34,6 +34,8 @@ For example, a creator wants to approve a game menu before prototyping. Only tha
 
 ## Find a component {#read-the-plan}
 
-[Search the directory](/#browse) by task, component or skill. **Human** gives a short overview. **Agent** adds proposed interfaces, [configuration examples](/v1/architecture#configuration) and recovery instructions.
+[Browse groups](/components/) by task or [search](/#browse) for a tool or skill. In [Voice](/?group=voice#component-detail), choose [Speech Synthesis](/components/speech-synthesis) for narration. The planned tool takes text alone, with no need for a recording or live conversation.
+
+**Human** gives a short overview. **Agent** adds proposed interfaces, [configuration examples](/v1/architecture#configuration) and recovery instructions.
 
 [Choose the tools you need](/v1/decisions) or [follow a game preview from request to review](/v1/roadmap).

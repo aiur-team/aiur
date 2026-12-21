@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
+import { groupDirectory } from '../src/home/groups.js'
 import { checkStack } from './check-stack.mjs'
 import { readAccountWorkflow } from './additions.mjs'
 import { readGuides } from '../../docs/research/2026-12-15-aiur-v1-component-review/implementation/tools/guide.mjs'
@@ -257,7 +258,20 @@ for (const component of data.components) {
   assert(tryPrompt(component).includes(component.name), component.name)
 }
 
-checkStack(ids)
+// Publish the card fields only. Package boundaries stay in the planning files.
+const groupCards = json('implementation/integration/groups.json').map(({ name, category, members, summary, features, diagram }) =>
+  ({ name, category, members, summary, ...(features && { features, diagram }) }))
+if (process.argv.includes('--write')) data.groups = groupCards
+assert.deepEqual(data.groups, groupCards, 'Group cards are stale. Run node scripts/check-homepage.mjs --write')
+const cards = groupDirectory(data).components
+assert.deepEqual(cards.flatMap(g => g.members.map(t => t.id)).sort(), [...ids].sort())
+for (const card of cards) {
+  assert(categories.has(card.category))
+  const { input, work, signal, recipient, outputs } = card.diagram
+  for (const [name] of [input, work, signal, recipient, ...outputs].filter(Boolean)) glyph(name)
+  assert.equal(card.features.length, 3, card.name)
+}
+checkStack(new Set(cards.map(c => c.id)))
 
 // The map draws a line for each build prerequisite that crosses two components.
 const planned = {}
@@ -345,5 +359,5 @@ if (process.argv.includes('--write')) {
     (Array.isArray(v) ? '[\n  ' + v.map(compact).join(',\n  ') + '\n ]' : compact(v)))
   writeFileSync(new URL('../public/directory.json', import.meta.url), '{\n' + entries.join(',\n') + '\n}\n')
 }
-console.log('Checked', ids.size, 'components,', surfaces.filter(s => !isDeferred(s.owner)).length, 'public capabilities,', categories.size, 'categories,', journeys.length, 'guided routes,',
+console.log('Checked', groupCards.length, 'groups,', ids.size, 'components,', surfaces.filter(s => !isDeferred(s.owner)).length, 'public capabilities,', categories.size, 'categories,', journeys.length, 'guided routes,',
   stories.length, 'archived stories across', stations.length, 'stations and', factories.length, 'factory columns.')

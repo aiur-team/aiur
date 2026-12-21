@@ -6,7 +6,7 @@
 #factory [data-crystal]{filter:drop-shadow(0 0 12px #009aff80)}
 #mast nav a{white-space:nowrap}
 #finder{
- --space:clamp(16px,1.7vw,24px);
+ --space:clamp(14px,1.3vw,20px);
  min-width:0;container-type:inline-size;
  position:relative;padding:var(--space);border-radius:20px;scroll-margin-block:16px
 }
@@ -31,34 +31,35 @@
 .cardWindow:has(.outgoing){overflow:clip;overflow-clip-margin:6px}
 .outgoing{position:absolute;inset:0 0 auto;pointer-events:none}
 .unitBody{
- display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);grid-template-rows:auto auto auto;
- /* Keep controls and the next section still during ordinary card changes.
-    Open disclosures or a larger text setting can always grow beyond this. */
- min-height:32rem;align-content:space-between;align-items:start;gap:14px var(--space)
+ display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);
+ align-items:start;gap:12px var(--space)
 }
-.unitBody .componentGraphic{margin-top:30px}
-.unitBody .flowDiagram{padding-block:3px}
-.unitBody .flowWire.up{height:2em;margin-block:4px}
+.unitBody .componentGraphic{margin-top:calc(60px - var(--space))}
+.unitBody .flowDiagram{padding-block:0;grid-template-rows:auto auto minmax(5rem,auto) auto}
+.unitBody .flowOutputs li{min-height:2.65em}
+.unitBody .flowUnit{padding-block:10px}
+.unitBody .flowRecipient{padding:5px 11px}
+.unitBody .flowWire.up{height:1.6em;margin-block:3px}
 .unitTitle,.unitIcon,.unitTags,.levelName,.levelName span,.channels dd,.channels span,
 .unitCommands,.unitDocs{display:flex;align-items:center;gap:7px}
 .unitTags,.channels dd{flex-wrap:wrap}
 .unitTitle{gap:12px}
 .unitTitle h2{font:670 clamp(1.3rem,3.5cqi,1.6rem)/1.16 var(--font);color:var(--ink);letter-spacing:-.03em;overflow-wrap:anywhere}
 /* Both themes use the deeper family shade under the white glyph. */
-.unitIcon{flex:none;justify-content:center;color-scheme:light;background:var(--family);width:44px;height:44px;border-radius:13px;color:#fff}
+.unitIcon{flex:none;justify-content:center;color-scheme:light;background:var(--family);width:40px;height:40px;border-radius:12px;color:#fff}
 .unitIcon svg{stroke-width:2}
 @media(forced-colors:active){.unitIcon{background:Highlight;color:HighlightText}}
-.unitTags{margin-top:12px;font-size:.8rem;color:var(--muted);font-weight:550;gap:8px 13px}
+.unitTags{margin-top:8px;font-size:.8rem;color:var(--muted);font-weight:550;gap:8px 13px}
 .unitTags .family{padding:4px 10px}
 .levelName{color:var(--tone)}
 .levelName span{gap:2px}
 .levelName i{width:4px;height:11px;border-radius:1px;background:var(--line)}
 .levelName i.lit{background:currentColor}
-.unitIntro p{margin:12px 0;color:var(--ink);font-size:1rem;line-height:1.48;max-width:59ch}
+.unitIntro p{margin:9px 0;color:var(--ink);font-size:.98rem;line-height:1.42;max-width:52ch;text-wrap:pretty}
 .unitFeatures{font-size:.88rem;line-height:1.45}
 .unitFeatures h3{font:600 .82rem var(--font);letter-spacing:normal;color:var(--muted)}
-.unitFeatures ul{margin:6px 0 0;padding-inline-start:1.15em}
-.unitFeatures li+li{margin-top:3px}
+.unitFeatures ul{margin:4px 0 0;padding-inline-start:1.15em}
+.unitFeatures li+li{margin-top:2px}
 .unitFeatures li::marker{color:var(--family)}
 .unitFeatures strong{font-weight:650}
 .unitAccess,.unitBottom{grid-column:1/-1;display:flex;align-items:start;gap:8px var(--space);min-width:0}
@@ -109,24 +110,27 @@
  .channels span{font-size:.79rem;padding:3px 7px;gap:4px}
 }
 @container(max-width:600px){
- .unitBody{min-height:47rem;grid-template-columns:minmax(0,1fr);grid-template-rows:repeat(4,auto);gap:10px}
+ .unitBody{grid-template-columns:minmax(0,1fr);gap:12px}
  .unitAccess{column-gap:12px}
+ .channels:has(span:only-child){flex:1 1 min(6rem,100%)}
+ .unitAccess:has(.channels span:only-child) .providerList{flex-basis:min(11rem,100%)}
  .unitCommands dt,.channels dt,.edgeList dt{margin-bottom:3px}
  .unitCommands code{padding-block:4px}
  .edgeList a{padding-inline:5px;min-height:30px}
  .unitBody .componentGraphic{margin-top:0;max-width:22rem}
  .unitBottom{flex-wrap:wrap}
  .unitBottom>.edgeList,.unitBottom>.moreEdges{flex-basis:100%}
- .unitTitle{padding-right:46px}
- .cardSteps{position:relative;top:auto;right:auto;width:max-content;margin:-3px 0 14px}
- #finder:has(.cardSteps:not([hidden])) .unitTitle{padding-right:0}
+ .unitTitle{padding-right:42px;gap:9px;min-height:38px}
+ #finder:has(.cardSteps:not([hidden])) .unitTitle{padding-right:175px}
+ .cardSteps{right:51px;top:14px}
+ #close{top:11px;right:6px}
  .unitTags,.unitIntro p{margin-block:9px}
 }
-@container(max-width:510px){
- .unitBody{min-height:48rem}
+@container(max-width:380px){
+ .stepCount{display:none}
+ #finder:has(.cardSteps:not([hidden])) .unitTitle{padding-right:126px}
 }
 @container(max-width:436px){
- .unitBody{min-height:49.75rem}
  .unitAccess .providerList{flex-basis:min(9rem,100%)}
  .unitAccess .providerList dt{margin-bottom:3px}
  .unitAccess .providerList dd{gap:4px}
@@ -143,7 +147,10 @@
  .edgeList svg{width:14px}
 }
 @container(max-width:308px){
- .unitBody{min-height:53rem}
+ .unitTitle{gap:6px}
+ .unitTitle h2{font-size:1.12rem}
+ .unitIcon{width:30px;height:30px;border-radius:9px}
+ .unitIcon svg{width:19px}
  .unitCommands code{font-size:.74rem;padding-inline:5px}
  .unitTags{column-gap:6px}
  .unitIntro p{line-height:1.4}

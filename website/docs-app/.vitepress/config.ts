@@ -20,10 +20,11 @@ function librarySearch(file: string) {
   if (page) {
     const row = library.directory.rows.find(r => r.slug === slug)!
     const { name, determinism, config } = page
+    const group = library.directory.groups.find(g => g.members.includes(page.slug))!
     const section = (title: string, anchor: string, text: (string|undefined)[]) =>
       ({ titles: [name, title], anchor, text: text.filter(Boolean).join(' ') })
     return [
-      { titles: [name], text: [page.category, page.summary, page.skill, page.detail, providerTerms[row.id],
+      { titles: [name], text: [group.name, page.category, page.summary, page.skill, page.detail, providerTerms[row.id],
         ...row.aliases, ...row.members, ...page.features.flat(), ...page.capabilities.map(c => c.name)].join(' ') },
       section('Determinism', 'determinism', [determinism.balance, ...determinism.judgment, ...determinism.code]),
       section('Skills', 'proposed-skill', [page.skill, page.task, ...(page.skillActions ?? []),
@@ -78,9 +79,9 @@ export default withMermaid(defineConfig({
     }
   },
   buildEnd(site) {
-    const { components } = library
+    const { components, directory: { groups } } = library
     const scope = 'Aiur V1 proposals. Confirm availability and permissions before acting.'
-    writeFileSync(resolve(site.outDir, 'components.json'), JSON.stringify({ scope, components }))
+    writeFileSync(resolve(site.outDir, 'components.json'), JSON.stringify({ scope, groups, components }))
     // Static previews lack the hosting provider’s redirects. Preserve bookmarks,
     // including the reader's view and the original signature fragment.
     for (const alias of ['login-profiles', 'model-registry']) {

@@ -3,7 +3,7 @@ import { expect, test, type Page } from '@playwright/test'
 test.use({ contextOptions: { reducedMotion: 'reduce' } })
 
 const tile = (page: Page, id: string) => page.locator('[data-stack-id="' + id + '"]')
-const all = (page: Page) => page.getByRole('button', { name: 'All 76 components in the stack' })
+const all = (page: Page) => page.getByRole('button', { name: 'All 44 groups in the stack' })
 
 test('bookmarks for apps on hold return to the public directory without opening a card', async ({ page }) => {
   for (const id of ['phone-app', 'watch-app']) {
@@ -12,7 +12,7 @@ test('bookmarks for apps on hold return to the public directory without opening 
     await expect(page.locator('#finder')).toBeHidden()
     await expect(page.locator('#results [data-entry="group-testing"]')).toBeVisible()
     await page.locator('#results [data-entry="group-testing"]').click()
-    await expect(page.locator('#componentStrip [data-strip-id]')).toHaveCount(76)
+    await expect(page.locator('#componentStrip [data-strip-id]')).toHaveCount(44)
     await expect(page.locator(`[data-entry="${id}"], [data-id="${id}"], [data-stack-id="${id}"],
       [data-strip-id="${id}"], a[href="#component/${id}"]`)).toHaveCount(0)
   }
@@ -21,19 +21,19 @@ test('bookmarks for apps on hold return to the public directory without opening 
 test('the factory stack shows one example without changing the open component card', async ({ page }) => {
   await page.goto('/#component/request')
   await expect(page.locator('#components + #stack + #discover')).toBeVisible()
-  await expect(page.locator('#stackMap button:visible')).toHaveCount(33)
+  await expect(page.locator('#stackMap button:visible')).toHaveCount(28)
   await expect(page.locator('#stackMap .stackLane h3')).toHaveText(['Understand', 'Plan', 'Build', 'Review', 'Ship'])
   const dashboard = tile(page, 'dashboard'), runner = tile(page, 'group-runner')
   await dashboard.hover()
   await expect(tile(page, 'request')).toHaveClass(/peer/)
   await expect(page.locator('#stackExample strong')).toHaveText('Dashboard')
   await runner.click()
-  await expect(tile(page, 'cli')).toHaveClass(/peer/)
+  await expect(tile(page, 'group-gateway')).toHaveClass(/peer/)
   await expect(tile(page, 'group-providers')).toHaveClass(/peer/)
   await expect(page.locator('.stackRail .lit:not([d=""])')).toHaveCount(3)
-  await expect(page.getByRole('link', { name: 'Read about Agent Runner' })).toHaveAttribute('href', '/docs/components/group-runner')
+  await expect(page.getByRole('link', { name: 'Explore group Runner' })).toHaveAttribute('href', '#component/group-runner')
   await dashboard.hover()
-  await expect(page.locator('#stackExample strong')).toHaveText('Agent Runner')
+  await expect(page.locator('#stackExample strong')).toHaveText('Runner')
   await page.getByRole('button', { name: 'Clear connection' }).click()
   await expect(runner).toBeFocused()
   await expect(page.locator('#stackMap .peer')).toHaveCount(0)
@@ -41,7 +41,7 @@ test('the factory stack shows one example without changing the open component ca
   await expect(page.locator('#componentName')).toHaveText('Request')
 })
 
-test('keyboard and pointer share the same trace and every component is reachable', async ({ page }) => {
+test('keyboard and pointer share the same trace and every group is reachable', async ({ page }) => {
   await page.goto('/#stack')
   await expect(page.locator('#stackTitle')).toBeInViewport()
   const first = tile(page, 'dashboard')
@@ -54,11 +54,11 @@ test('keyboard and pointer share the same trace and every component is reachable
   await expect(page.locator('#stackActions')).toBeHidden()
   await tile(page, 'group-runner').focus()
   await page.keyboard.press('ArrowDown')
-  await expect(tile(page, 'group-workflow')).toBeFocused()
+  await expect(tile(page, 'workspace-manager')).toBeFocused()
   await all(page).click()
-  await expect(page.locator('#stackMap button:visible')).toHaveCount(76)
+  await expect(page.locator('#stackMap button:visible')).toHaveCount(44)
   await tile(page, 'artifact-bridge').click()
-  await expect(page.locator('#stackActions a')).toHaveAttribute('href', '/docs/components/artifact-bridge')
+  await expect(page.locator('#stackActions a')).toHaveAttribute('href', '#component/artifact-bridge')
   await page.locator('#stack [data-density="overview"]').click()
   await expect(page.locator('#stackActions')).toBeHidden()
   await expect(page.locator('#stackMap .source, #stackMap .peer')).toHaveCount(0)
@@ -95,7 +95,7 @@ for (const width of [320, 390, 826, 1440]) {
           overflow: section.scrollWidth > document.documentElement.clientWidth + 1
         }
       })
-      expect(results).toEqual({ unique: 76, split: [], clipped: [], overflow: false })
+      expect(results).toEqual({ unique: 44, split: [], clipped: [], overflow: false })
       await tile(page, 'configuration-optimizer').tap()
       await expect(page.locator('#stackActions a')).toBeInViewport()
       await expect(page.locator('#stackMap .source')).toHaveCount(1)

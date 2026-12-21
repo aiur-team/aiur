@@ -14,6 +14,7 @@ import {deferredNotice,renderOrder,placeOf} from '../launch/order.mts'
 import {displayName, presentation} from './presentation.mjs'
 import {guideMarkdown,readGuides} from './guide.mjs'
 import {loginProfiles,loginProfilesSpec} from './additions.mjs'
+import {catalog,groupGuide,groupLink} from './groups.mts'
 const guides=readGuides(root)
 const options=loadOptions(join(root,'../../../..'))
 const write=process.argv.includes('--write')
@@ -41,6 +42,7 @@ const component=(id:string)=>link(id,'components/')
 const order=graph.tickets
 const {examples}=loadExamples(root,order)
 save('launch/ORDER.md',renderOrder())
+save('integration/GROUPS.md',groupGuide())
 const counts=(key:string)=>Object.entries(Object.groupBy(sources,s=>s[key]))
   .map(([k,v])=>`${k} × ${v!.length}`).join(' · ')
 const refs=new Set<string>()
@@ -168,7 +170,7 @@ ${verification?'**[Verification choice](../integration/ASSURANCE.md)** · '+veri
   const integrations=id==='BO-77' ? 'The final report collects consumer proofs from '+upstreams.map(u=>link(u.id)).join(', ')+'. Narrow pilots take only their declared cases.' : ownership
   save('components/'+id+'.md',`# ${heading}
 
-${original?original+' · ':''}[All components](../README.md) · [Original brief](../../${inv.proposal}) · [Earlier research](../../${inv.study}) · [Scope rule](../LEAN.md)
+${groupLink(id)}${original?original+' · ':''}[All components](../README.md) · [Original brief](../../${inv.proposal}) · [Earlier research](../../${inv.study}) · [Scope rule](../LEAN.md)
 
 ${hold?'**'+hold+'** Research only. Proposed':'**Proposed V1 design.** Read one linked ticket. Ship through the'} [Aiur package wrapper](../requirements.md#component-packages) for ${code(t.component)}. Both [implementation options](../../../2026-12-17-reuse-options/guide/${groups[Math.floor((Number(id.slice(3))-1)/13)]}.md#${id.toLowerCase()}) await operator review.
 
@@ -358,7 +360,9 @@ save('README.md',`# Aiur V1 implementation research
 
 ## Directory
 
-**${sources.length} components, 114 current capabilities.** ${registry} includes ${accountGuide}. Its [${loginProfiles.tickets.length} account briefs](components/${loginProfiles.id}.md#implementation-units) sit outside the filed tickets. The older BO-79 link opens that section of the plan. Use ${code('node docs/v1.mts model-registry')} to start.
+[Browse ${catalog.length} groups](integration/GROUPS.md) to find a tool. Open its specification for the scope of one job. Each group has a common overview. Keep its tools independently selectable.
+
+**${sources.length} research components, 114 current capabilities.** ${registry} includes ${accountGuide}. Its [${loginProfiles.tickets.length} account briefs](components/${loginProfiles.id}.md#implementation-units) sit outside the filed tickets. The older BO-79 link opens that section of the plan. Use ${code('node docs/v1.mts model-registry')} to start.
 
 [Khala and Aiur](integration/KHALA.md) · [Provider routes](launch/PROVIDERS.md) · [Standalone Claude App Server](launch/AIUR-CLAUDE.md) · [Neon via OpenRouter #9354](https://github.com/aiur-team/aiur/issues/9354). The companion package and parked follow-up leave the original filing counts unchanged.
 

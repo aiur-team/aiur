@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict'
-import { interfaces, work, foundations, examples } from '../src/home/stack-map.js'
+import { interfaces, work, foundations, examples } from '../src/home/stack-groups.js'
 
 export function checkStack(ids) {
   const groups = [interfaces, ...work, ...foundations]
   const overview = new Set(groups.flatMap(g => g.first))
   const locations = groups.flatMap(g => [...g.first, ...g.more])
-  assert.deepEqual(locations.sort(), [...ids].sort(), 'Place each component in the stack exactly once')
-  assert.deepEqual(examples.map(([id]) => id).sort(), [...ids].sort(), 'One trace per component')
+  assert.deepEqual(locations.sort(), [...ids].sort(), 'Place each group in the stack exactly once')
+  assert.deepEqual(examples.map(([id]) => id).sort(), [...ids].sort(), 'One trace per group')
   assert.equal(new Set(groups.map(g => g.title)).size, groups.length, 'Distinct stack labels')
   for (const group of groups) assert(group.first.length, group.title + ' needs a visible entry point')
   for (const [id, { peers, caption }] of examples) {

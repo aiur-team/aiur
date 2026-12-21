@@ -188,7 +188,7 @@
 .starterHint{display:block;margin-top:4px;color:var(--muted);font-size:.76rem}
 .mapChip[data-starter]{position:relative}
 /* Leave the dependency and focus highlights alone while inspecting a component. */
-.overview:not([hidden]):not(:has(.on)) .mapChip[data-starter]::before{
+#results:not([hidden]):not(:has(.on)) .mapChip[data-starter]::before{
  content:"";position:absolute;pointer-events:none;inset:-1px;border-radius:inherit;
  border:1px solid var(--family);opacity:.8;
  box-shadow:0 0 9px color-mix(in srgb,var(--family) 46%,transparent),inset 0 0 7px color-mix(in srgb,var(--family) 25%,transparent)

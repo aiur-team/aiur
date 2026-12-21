@@ -63,7 +63,6 @@ function select(event: MouseEvent, slug?: string) {
   </div>
 </template>
 
-<style scoped src="../../src/home/families.css"></style>
 <style scoped>
 .runner-diagrams { container-type:inline-size; }
 .runner-diagrams figure {

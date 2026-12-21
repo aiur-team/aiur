@@ -6,11 +6,12 @@ import type { Row } from '../scripts/audit'
 import { glyph } from '../../src/home/glyphs.js'
 import Graph from './Graph.vue'
 import { useReadingMode } from './reading-mode'
+import { groupFor, guideLink } from './guide-route'
 import { providerTerms } from '../../../docs/research/2026-12-15-aiur-v1-component-review/implementation/launch/provider-owners.mts'
 
 const props = defineProps<{ view: 'cards' | 'matrix' | 'graph' }>()
 const views = { cards: 'All components', matrix: 'Implementation matrix', graph: 'Dependency graph' }
-const { rows, totals, categories, areas } = data
+const { rows, totals, categories, areas, groups } = data
 const { agent } = useReadingMode()
 const tabs = { cards: '/components/', matrix: '/components/matrix', graph: '/components/graph' }
 const byID = new Map(rows.map(row => [row.id, row]))
@@ -42,22 +43,31 @@ const rowUrl = (row: Row) => withBase('/components/' + row.slug) + (agent.value 
 const first = rows.find(r => r.reviewRank === 1)!
 const count = (rows: Row[], category: string) => rows.filter(row => row.category === category)
 const active = computed(() => query.value || filterCount.value)
+// Readiness, confidence and estimates describe one tool. Never substitute
+// the lead tool's status for a whole group when narrowing the directory.
+const browseGroups = computed(() => props.view === 'cards' && !query.value.trim() &&
+  !legacyMethod.value && keys.every(k => k === 'category' || !filters[k]))
+const visible = computed(() => groups.filter(g => !filters.category || filters.category === g.category))
 const matched = computed(() => {
   const words = query.value.toLowerCase().trim().split(/\s+/)
   const matches = rows.filter(row => {
     if (legacyMethod.value && row.method !== legacyMethod.value) return false
     if (!keys.every(k => !filters[k] || (k === 'dependencies'
       ? row.dependencies.includes(bySlug.get(filters[k])!.id) : row[k] === filters[k]))) return false
-    const text = [row.id, row.slug, row.name, row.category, row.area, row.goal, row.value, row.skill, row.approach,
+    const text = [groupFor.get(row.slug)?.name, row.id, row.slug, row.name, row.category, row.area, row.goal, row.value, row.skill, row.approach,
       row.availability, row.method, providerTerms[row.id], ...row.members, ...row.aliases].join(' ').toLowerCase()
     return words.every(w => text.includes(w))
   })
   // An exact title such as "Build UI" otherwise finds "ui" inside every mention of "build".
   const phrase = words.join(' ')
   const exact = matches.filter(r => [r.name, r.skill, ...r.aliases].some(label => label.toLowerCase() === phrase))
-  return exact.length ? exact : matches
+  if (exact.length) return exact
+  const group = groups.find(g => g.slug === phrase)
+  return group ? matches.filter(r => group.members.includes(r.slug)) : matches
 })
-const groups = computed(() => categories.map(name => ({ name, entries: count(matched.value, name) }))
+const sections = computed(() => categories.map(name => ({
+  name, entries: count(matched.value, name), groups: visible.value.filter(g => g.category === name)
+}))
   .filter(group => group.entries.length))
 function compare(a: Row, b: Row) {
   const key = sort.value
@@ -117,9 +127,9 @@ onMounted(() => {
   <div class="atlas-intro">
     <div class="kicker"><a :href="withBase('/')">Aiur docs</a> / V1 preview</div>
     <h1>{{ views[view] }}</h1>
-    <p v-if="view === 'cards'">Explore {{ rows.length }} proposed tools in {{ categories.length }} categories. Choose one to see how it works.</p>
-    <p v-else-if="view === 'matrix'">Compare existing V0 features with readiness for independent use in V1.</p>
-    <p v-else>Follow {{ rows.reduce((sum, row) => sum + row.dependencies.length, 0) }} connections between proposed components.</p>
+    <p v-if="view === 'cards'">Browse {{ groups.length }} groups or search {{ rows.length }} proposed tools.</p>
+    <p v-else-if="view === 'matrix'">Compare V0 features with each tool’s readiness for independent use in V1.</p>
+    <p v-else>Follow {{ rows.reduce((sum, row) => sum + row.dependencies.length, 0) }} connections between proposed tools.</p>
     <a :href="rowUrl(first)">Start with {{ first.name }} →</a>
   </div>
   <nav aria-label="Component views" class="view-tabs">
@@ -143,7 +153,7 @@ onMounted(() => {
     <div role="search" aria-label="Component directory">
       <div class="search-row">
       <label class="atlas-query"><span v-html="glyph('magnifying-glass', 20)"></span>
-        <input v-model="query" type="search" placeholder="Search tools or skills" aria-label="Search components" />
+        <input v-model="query" type="search" placeholder="Search groups, tools or skills" aria-label="Search components" />
       </label>
         <button type="button" :aria-expanded="showFilters" aria-controls="library-filters" @click="showFilters = !showFilters">
           Filters{{ filterCount ? ' (' + filterCount + ')' : '' }} {{ showFilters ? '−' : '+' }}
@@ -162,11 +172,12 @@ onMounted(() => {
       </div>
     </div>
     <div class="results">
-      <span role="status">{{ matched.length }} of {{ rows.length }} components</span>
+      <span role="status" v-if="browseGroups">{{ visible.length }} of {{ groups.length }} groups</span>
+      <span role="status" v-else>{{ matched.length }} of {{ rows.length }} tools</span>
       <button v-if="active" @click="reset">Clear filters</button>
       <button v-if="legacyMethod" @click="legacyMethod = ''">Remove saved selection</button>
     </div>
-    <details class="atlas-help">
+    <details v-if="!browseGroups" class="atlas-help">
       <summary>What the labels mean</summary>
       <p><strong>V0</strong> covers the existing feature. <strong>V1 readiness</strong> asks whether you could use it on its own.
         Partial means some features work. Unverified means there’s too little evidence to tell.</p>
@@ -176,16 +187,26 @@ onMounted(() => {
     </details>
     <p v-if="!matched.length">No matches. Try “dashboard” or clear the filters.</p>
     <template v-else-if="view === 'cards'">
-      <section v-for="group in groups" :key="group.name" class="family">
+      <section v-for="group in sections" :key="group.name" class="catalog-family" :data-family="group.entries[0].family">
         <span v-for="area in areas.filter(a => group.entries.some(r => r.area === a))"
           :key="area" :id="'category-' + (areas.indexOf(area) + 1)" aria-hidden="true" />
         <h2 :id="'family-' + group.entries[0].family">
           <a :href="'#family-' + group.entries[0].family">{{ group.name }}</a>
-          <small>{{ group.entries.length }}</small>
+          <small>{{ browseGroups ? group.groups.length : group.entries.length }}</small>
         </h2>
-        <div class="card-grid">
+        <div v-if="browseGroups" class="card-grid">
+          <a v-for="item in group.groups" :key="item.slug" class="atlas-card" :href="guideLink(item.slug,agent,'group')"
+             :aria-labelledby="'group-'+item.slug" :aria-describedby="'description-'+item.slug">
+            <h3 class="group-name" :id="'group-'+item.slug">
+              <span aria-hidden="true" v-html="glyph(item.icon,20)" />{{ item.name }}
+              <small>{{ item.members.length }} {{ item.members.length === 1 ? 'tool' : 'tools' }}</small>
+            </h3>
+            <p :id="'description-'+item.slug">{{ item.summary }}</p>
+          </a>
+        </div>
+        <div v-else class="card-grid">
           <a v-for="r in group.entries" :key="r.id" class="atlas-card" :href="rowUrl(r)">
-            <div class="card-mark"><span aria-hidden="true" v-html="glyph(r.icon, 26)"></span>{{ r.area }}</div>
+            <div class="card-mark"><span aria-hidden="true" v-html="glyph(r.icon, 19)"></span>{{ groupFor.get(r.slug)?.name }}</div>
             <h3>{{ r.name }}</h3>
             <p>{{ r.goal }}</p>
             <div class="audit-strip">

@@ -1,8 +1,6 @@
-import {needs as buildInputs} from './needs.js';
-
 // The same directed build graph drives the arcs, the preview and the pinned article.
 // The gradient flows from the component that needs something to its prerequisite.
-export function dependencies({byId,esc,glyph,needs=buildInputs,via}){
+export function dependencies({byId,esc,glyph,needs,via}){
  const pairs=Object.entries(needs).flatMap(([from,list])=>list.map(to=>[from,to]))
    .filter(([from,to])=>byId.has(from)&&byId.has(to));
  const links=new Map([...byId.keys()].map(id=>[id,{out:[],in:[]}]));
@@ -19,7 +17,7 @@ export function dependencies({byId,esc,glyph,needs=buildInputs,via}){
    const items=directions[key];
    if(!items.length)return '';
    const shown=items.map(c=>{
-    const matches=via?.get(key==='out'?id+'/'+c.id:c.id+'/'+id);
+    const matches=via.get(key==='out'?id+'/'+c.id:c.id+'/'+id);
     const target=matches?.[0][key==='out'?1:0]??c;
     const why=matches?.map(([a,b])=>a.name+' uses '+b.name).join('. ');
     const hint=why?` title="${esc(why)}" aria-description="${esc(why)}"`:'';
@@ -27,14 +25,14 @@ export function dependencies({byId,esc,glyph,needs=buildInputs,via}){
     return compact?`<tr><td><span data-family="${c.category}">${label}</span></td></tr>`
      :`<a href="#component/${target.id}" data-family="${c.category}"${hint}>${label}</a>`;
    }).join('');
-   const name=!via?(key==='out'?'Dependencies':'Dependents'):(key==='out'?'Build inputs':'Used to build');
+   const name=key==='out'?'Build inputs':'Used to build';
    if(compact)return `<table data-direction="${key}"><caption>${name}</caption><tbody>${shown}</tbody></table>`;
    return `<div data-direction="${key}"><dt>${name}</dt><dd>${shown}</dd></div>`;
   }).join('');
   if(!sections){
    if(compact)return '';
    const note=id==='group-testing'?'Project-wide checks are omitted from the map.':'No outside build inputs.';
-   return `<p class="noEdges">${via?note:'No direct build dependencies.'}</p>`;
+   return `<p class="noEdges">${note}</p>`;
   }
   if(compact)return `<div class="edgeTables">${sections}</div>`;
   const count=directions.out.length+directions.in.length;
