@@ -279,7 +279,9 @@ test('guides explain every feature, role, interface, permission and recovery in 
     for (const [i, feature] of g.features.entries()) check(topic('feature-' + i), feature)
     const group = directory.groups.find(item => item.members.includes(g.slug))!
     const example = paths[group.slug]
-    const flow = html.split('data-example="' + group.slug + '"')[1].split('</section>')[0]
+    const marker = 'data-example="' + group.slug + '"'
+    expect(html, 'Worked example for ' + g.name).toContain(marker)
+    const flow = html.split(marker)[1].split('</section>')[0]
     const steps = example.steps.filter(step => group.members.length === 1 || step.tool === g.slug)
     check(flow, [example.task, example.record, ...steps.flatMap(s => [s.title, s.action, ...(s.aside ?? [])])])
     expect(flow.match(/data-step="/g)?.length, g.name).toBe(steps.length)
