@@ -6,6 +6,8 @@ Product preferences for the researcher to assess across Aiur — lean functional
 
 ## Takeaways
 
+- Minor naming feedback on `/aiur-agent-run run`. No rename selected.
+
 - Frequent pushes are a reviewer preference. No corresponding V1 cadence rule found. Consider lightweight guidance before enforcement.
 
 - Agent Runner owns one bounded attempt and its history. Capability Routing is separate guidance for checking a session and selecting an authorized path. A direct supported session needs no bridge.
@@ -122,3 +124,9 @@ Product preferences for the researcher to assess across Aiur — lean functional
 **Finding.** Searched V1 e5686e9 including AGENTS.md, V1.md, implementation/integration/SKILLS.md and HANDOFFS.md, plus open issues for frequent pushes and commit or push cadence. No explicit recurring instruction, timer or enforcement found. HANDOFFS.md treats a new push as a reason to reassess. BO-26 #9158 protects uncertain local work from cleanup. Neither makes local commits recoverable elsewhere.
 
 **Recommendation awaiting feedback.** Consider one instruction in the existing worker briefing delivered under BO-01 #9062. When authorized, commit and push coherent progress to the working branch at useful milestones and before a planned pause or handoff. Confirm the remote revision or report what remains local. Avoid a timer or separate service unless experience shows a need. No interval, enforcement or new skill approved. Runner and Workspaces guides remain unchanged.
+
+## 2026-12-21 · Repeated verb in the proposed skill
+
+**Feedback.** Reading BO-01 just below the planned providers, the reviewer found the repeated “run” awkward. Minor naming concern only.
+
+**Explanation.** In implementation/integration/SKILLS.md the family /aiur-agent-run covers run, sandbox, workspace and prewarm (implementation/components/BO-01.md, BO-13.md, BO-26.md and BO-27.md). The group-runner entry in main website/public/directory.json lists the skill and trial action separately. The V1 guide does not document an implicit run action. Consider /aiur-agent run for clarity while retaining explicit action selection. This is a suggestion only. Check the Runner card and /docs/components/group-runner if revised. No ticket change or sign-off.
