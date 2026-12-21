@@ -1,6 +1,6 @@
 # Show how a component works
 
-**Proposal for the public guides.** A visitor should be able to follow one task without learning package names first. Keep the 44 public groups and their current destinations. A walkthrough explains how to use the product. The [component guides](../guides/) and the [published operations](../components/BO-56.md#v1-56-a) remain authoritative.
+**Proposal for the public guides.** A visitor should be able to follow one task without learning package names first. Keep all 45 product destinations. [Donate](GROUPS.md#donate) links to the existing owners it uses. It has a separate preview ticket and a guide of its own. A walkthrough explains how to use the product. The [component guides](../guides/) and the [published operations](../components/BO-56.md#v1-56-a) remain authoritative.
 
 ## Three levels
 

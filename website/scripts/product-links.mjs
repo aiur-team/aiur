@@ -26,6 +26,9 @@ const examples = [
   ["documentation-site", "release-automation", "The guide checks the published version and operation before showing a runnable example.", "components/BO-56.md#interfaces"],
   ["documentation-site", "ui-kit", "The guide uses shared controls to keep embedded examples consistent with the app.", "components/BO-56.md#design"],
   ["documentation-site", "group-discovery", "Docs shows the skill that matches each published operation.", "components/BO-56.md#design"],
+  ["donate", "group-quota", "Planned for Donate. Usage could show when your allowance was checked and when it resets.", "../../../spec/volunteer-agents.md#decision"],
+  ["donate", "spend-limits", "Planned for Donate. Budget could reserve a share of your allowance across projects.", "../../../spec/volunteer-agents.md#decision"],
+  ["donate", "group-runner", "Planned for Donate. Runner could reconnect to the same task after an interruption.", "../../../spec/volunteer-agents.md#decision"],
   ["elevenlabs-adapter", "group-providers", "The voice adapter uses the selected account and provider for one approved speech operation.", "components/BO-74.md#design"],
   ["executor-fallback", "group-tickets", "Executor compares the next permitted ticket actions across projects.", "components/BO-78.md#design"],
   ["executor-fallback", "request", "Executor submits decisions only for requests the owner has delegated.", "components/BO-78.md#design"],
@@ -79,7 +82,8 @@ const examples = [
 ]
 
 export function productLinks(implementation, groups) {
-  const owner = new Map(groups.flatMap(group => group.members.map(id => [id, group.name])))
+  const owner = new Map(groups.flatMap(({ members, capability, name }) =>
+    (capability ? [capability.id] : members).map(id => [id, name])))
   const pairs = new Set()
   const connected = new Set()
   const links = examples.map(([from, to, reason, source]) => {

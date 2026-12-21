@@ -24,6 +24,7 @@
 .stackItems{display:grid;grid-template-columns:minmax(0,1fr);gap:2px}
 .stackBand .stackItems{grid-template-columns:repeat(4,minmax(0,1fr))}
 .stackSupport{display:grid;gap:7px}
+.stackSupport .stackItems:has(>:nth-child(5)){grid-template-columns:repeat(5,minmax(0,1fr))}
 .stackWork{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:var(--track)}
 .stackLane{position:relative;padding:var(--pad) calc(var(--pad)*.6)}
 .stackLane h3{margin:2px var(--pad) 5px;padding-bottom:8px;border-bottom:1px solid var(--line)}
@@ -102,6 +103,9 @@
  }
  #mapBody:not(.hasCard) .stackRail{height:12px}
 }
+@container(20rem <= width < 31.25rem){
+ #mapBody:not(.hasCard) .stackSupport .stackItems:has(>:nth-child(5)){grid-template-columns:repeat(3,minmax(0,1fr))}
+}
 @container(24rem <= width < 31.25rem){
  #mapBody:not(.hasCard) #stackMap [role=toolbar]{
   display:grid;grid-template-columns:5rem minmax(0,1fr);column-gap:3px;align-items:center;padding:3px
@@ -163,6 +167,9 @@
  .hasCard .stackWork{grid-template-columns:repeat(5,minmax(max-content,1fr))}
  .hasCard #stackMap .stackLane .stackItems{grid-template-columns:repeat(2,minmax(0,1fr))}
  .hasCard #stackMap [role=toolbar]{padding:2px}
+}
+@container(20rem <= width < 35rem){
+ .hasCard #stackMap .stackSupport .stackItems:has(>:nth-child(5)){grid-template-columns:repeat(3,minmax(0,1fr))}
 }
 @container(width < 470px) or (width < 29.375rem){
  .hasCard #stackMap .stackBand h3{display:none}

@@ -107,7 +107,7 @@ async function progress(page:Page) {
   return state
 }
 
-const components = Object.fromEntries(groups.map(({name,members:[id]}) =>
+const components = Object.fromEntries(groups.filter(g => g.members.length).map(({name,members:[id]}) =>
   [id, {name, path:tools[id].path, guide:readMore(id)}]))
 
 // Check the actual ink and track layout while the longest names are visible.

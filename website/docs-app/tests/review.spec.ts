@@ -228,7 +228,7 @@ test('the guide restores a search after an inline review', async ({page}) => {
   const search = catalog.getByRole('searchbox')
   const list = catalog.locator('a[data-entry]')
   await expect(list).toHaveCount(0)
-  await expect(page.locator('.group-nav a')).toHaveCount(44)
+  await expect(page.locator('.group-nav a')).toHaveCount(45)
   await page.locator('#overview').evaluate(el => el.setAttribute('data-retained','yes'))
   await search.fill('Host Capacity')
   await expect(list).toHaveCount(1)
@@ -376,7 +376,7 @@ test('V1 is home and the complete V0 guide keeps legacy bookmarks', async ({ pag
   const map = page.locator('.guide-map')
   await expect(map.locator('.choices [data-family]')).toHaveCount(6)
   const sidebar = page.locator('.group-nav')
-  await expect(sidebar.locator('a svg')).toHaveCount(44)
+  await expect(sidebar.locator('a svg')).toHaveCount(45)
   await expect(map.locator('.phases,.icons')).toHaveCount(0)
   const cards = map.locator('.choices button')
   for (const [index,step] of route.entries()) {

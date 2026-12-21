@@ -1,6 +1,6 @@
 # Aiur homepage
 
-Aiur stands for **AI Unit Runtime**. The [homepage](index.html) at `/` shows one factory scene, one directory with all 44 proposed components and a prompt to copy into an agent. [Docs](docs-app/) explain each proposal. Current installation instructions and supported skills stay in [Quick start](https://aiur.team/docs/guide/quick-start) and [Skills](https://aiur.team/docs/skills). The prompt names the public site. [The agent guide](public/llms.txt) explains how to assess an existing workflow.
+Aiur stands for **AI Unit Runtime**. The [homepage](index.html) at `/` shows one factory scene, one directory with all 45 components and a prompt to copy into an agent. [Docs](docs-app/) explain each proposal.Current installation instructions and supported skills stay in [Quick start](https://aiur.team/docs/guide/quick-start) and [Skills](https://aiur.team/docs/skills). The prompt names the public site. [The agent guide](public/llms.txt) explains how to assess an existing workflow.
 
 ## First screen
 
@@ -112,3 +112,7 @@ PINCH=1 REPEATS=2 node scripts/measure-factory.mjs /path/to/previous/dist
 The script checks `visualViewport.scale` at 2×, 3.5×, 5×, 2.5×, 1.5× and 1×. The sample includes 420 ms after each gesture. Across two passes with the same browser and device settings, the 95th percentile gap fell from 1,019–1,493 ms on `77ed4fed` to 295–299 ms on `33c281cf`. Belt updates rose from 1.9–2.6 to 13.7–14.6 per second.
 
 Keep the static SVG shadow. A CSS box shadow slowed both comparisons at 1× and gave mixed results at 3×. On short landscape screens, also check that the camera stays beside the active step as the ticket advances from the first station to the last.
+
+## Donate
+
+The footer and the Donate card point to [the prompt](public/donate/index.html). [Agent instructions](public/donate/agent.md) lead to the reviewed V1 helper. The page makes no service calls. The donor controls the local session and any submission. The helper reads the saved build order and current assignment. Its planned links to Usage, Budget and Runner add no runtime requirement.

@@ -12,7 +12,7 @@ export const work=[
 ];
 export const foundations=[
  band('Coordination','message-delivery event-journal group-telemetry executor-fallback'),
- band('Resources','group-gateway fleet-view device-pairing group-providers'),
+ band('Resources','group-gateway fleet-view device-pairing group-providers donate'),
  band('Optimization','group-usage spend-limits group-experiments configuration-optimizer'),
  band('Shared services','configuration group-discovery documentation-site shared-contracts')
 ];
@@ -80,6 +80,8 @@ export const examples=[
   'Report machine capacity so a run can start on a host with room for it.'],
  ['group-providers','group-runner group-usage spend-limits',
   'Choose a model and account with enough allowance for the planned run.'],
+ ['donate','group-usage spend-limits group-runner',
+  'Check spare usage in your provider app. Choose one task and review the patch before sharing it.'],
  ['message-delivery','group-chat group-runner',
   'Wake the intended agent when a matching message arrives in a shared channel.'],
  ['event-journal','group-runner group-telemetry group-workflow',

@@ -1,8 +1,8 @@
-# What Volunteer Agents would add to Aiur
+# How Donate uses existing Aiur components
 
 **17 December 2026** · [Source audited](https://github.com/aiur-team/aiur/tree/be8676b3be01919d599e82492bc8e64ec71921fc) · [V1 baseline](../2026-12-15-aiur-v1-component-review/implementation/README.md) · [Independent review](REVIEW.md)
 
-**Decision proposed.** Give the donor one entry point. Keep one small local operation that can answer “Can I help this project now, under my limits?” and a separate project adapter that publishes bounded work and accepts results. Try that combination on two projects before adding a permanent component to the 78.
+**Product decision, 21 December.** [Donate](../../spec/volunteer-agents.md) has its own card in Measure and a single donor entry point. Keep one small local operation that can answer “Can I help this project now, under my limits?” and a separate project adapter that publishes bounded work and accepts results. Try that combination on two projects before adding a separate package. Keep the historical audit intact.
 
 The new work is consent across independent owners. The project can narrow the set of eligible tasks and models. It cannot select the donor's account, lift a local reserve or grant itself shell access. The donor can decline any offer. They cannot claim permission to change the project by reporting a successful run.
 

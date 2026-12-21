@@ -2,6 +2,10 @@
 
 Aiur coordinates coding agents and helps people verify delivery. The V1 guides describe proposed capabilities. Use the V0 documentation for current installation, commands and permissions.
 
+## Donate to Aiur
+
+[Donate](https://aiur.team/donate/) is a standalone helper. Read the [agent guide](https://aiur.team/donate/agent.md) before setup. A donor approves one supervised contribution and decides whether to share the patch. No automatic jobs or guaranteed usage reserve.
+
 ## Explore V1
 
 - [Getting started](https://aiur.team/docs/v1/quick-start) shows one task and how to check the result.
@@ -10,7 +14,7 @@ Aiur coordinates coding agents and helps people verify delivery. The V1 guides d
 - [Project guidance](https://aiur.team/docs/v1/project-guidance) explains preferences, permissions and decisions. An agent opens a Request. A user or an authorized Executor answers with a Command.
 - [Verification](https://aiur.team/docs/v1/verification) shows how to check a change across several agents.
 
-The directory lists 44 proposed components, including [Voice](https://aiur.team/docs/?group=voice&view=agent#component-detail). In the JSON index, use each group’s `members` to find the relevant tool. Check its own permissions and dependencies.
+The directory lists 45 components, including [Voice](https://aiur.team/docs/?group=voice&view=agent#component-detail). In the JSON index, use each group’s `members` to find the relevant tool. Check its own permissions and dependencies.
 
 The JSON index includes selected function signatures, inputs and returns in each component’s `calls` list. See the [Runner reference](https://aiur.team/docs/components/group-runner#signatures). Skill examples describe the data an agent needs.
 

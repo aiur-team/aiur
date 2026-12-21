@@ -23,6 +23,13 @@ function librarySearch(file: string) {
       ...entries.map(s => ({ titles: ['All skills', s.name], anchor: s.id, text: [s.task, s.command, s.action].join(' ') }))]
   }
   const slug = file.replaceAll('\\', '/').match(/\/components\/([^/]+)\.md$/)?.[1]
+  if (slug === 'index') return [
+    { titles: ['All components'], text: 'Aiur V1 component library' },
+    ...library.directory.groups.filter(g => g.capability).map(g => ({
+      titles: ['All components', g.name], anchor: 'group-' + g.slug,
+      text: [g.summary, ...g.features, 'Volunteer Agents', 'unused tokens'].join(' ')
+    }))
+  ]
   const page = library.components.find(p => p.slug === slug)
   if (page) {
     const row = library.directory.rows.find(r => r.slug === slug)!
@@ -50,7 +57,7 @@ function librarySearch(file: string) {
     ]
   }
   const pages: Record<string, string> = {
-    index: 'All components', matrix: 'Implementation matrix', graph: 'Dependency graph'
+    matrix: 'Implementation matrix', graph: 'Dependency graph'
   }
   if (slug && Object.hasOwn(pages, slug)) return [{ titles: [pages[slug]], text: 'Aiur V1 component library' }]
   // Preserve bookmarks to retired planning articles without promoting them in the user guide.
@@ -89,7 +96,7 @@ export default withMermaid(defineConfig({
   },
   buildEnd(site) {
     const { components, directory: { groups } } = library
-    const scope = 'Aiur V1 proposals. Confirm availability and permissions before acting.'
+    const scope = 'Aiur V1 proposals and the local Donate helper. Confirm availability and permissions before acting.'
     writeFileSync(resolve(site.outDir, 'components.json'), JSON.stringify({ scope, groups, components }))
     // Static previews lack the hosting provider’s redirects. Preserve bookmarks,
     // including the reader's view and the original signature fragment.

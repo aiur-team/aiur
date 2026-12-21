@@ -41,11 +41,10 @@ export function directory({data,esc,menu,glyph}){
   if(!c)return;
   // Bookmarks for a specific tool point on to its original reference.
   // They always render the same group features, providers and diagram.
-  const tool=fromLink?data.tools.get(id):c.members[0];
-  const guide=tool.id===c.id?c:tool;
+  const guide=fromLink&&id!==c.id?data.tools.get(id):c;
   const inside=opened===c;
   if(inside&&!fromLink){close();return}
-  if(inside&&current===tool){
+  if(inside&&current===guide){
    // Back can change just the filters while keeping the same bookmarked tool.
    navigation.select(c,select(c.id));
    return;
@@ -61,11 +60,11 @@ export function directory({data,esc,menu,glyph}){
    opener=dot;
   }else if(!opened)opener=document.activeElement;
   opened=c;
-  current=tool;
+  current=guide;
   const play=navigation.begin(step);
   // Selecting a dimmed component can drop an incompatible filter. Change
   // the card's history entry so Back still has the original directory.
-  if(!fromLink)history[replace?'replaceState':'pushState']({aiurDemo:true},'','#component/'+tool.id);
+  if(!fromLink)history[replace?'replaceState':'pushState']({aiurDemo:true},'','#component/'+guide.id);
   const pool=select(id,!!dot);
   // Following a relationship keeps the original opener unless filtering rebuilt it.
   const keepOpener=replace&&fromLink&&opener?.isConnected;
@@ -79,6 +78,7 @@ export function directory({data,esc,menu,glyph}){
   const codes=(label,items)=>items.map(value=>
    `<code aria-label="${label} ${esc(value)}">${esc(value)}</code>`).join('');
   const command=(label,...items)=>`<div><dt>${label}</dt><dd>${codes(label,items)}</dd></div>`;
+  const docs=`<a class="unitDocs" href="${esc(guide.spec)}" aria-label="Read more about ${esc(guide.name)}">${glyph('document-text',18)}Read more</a>`;
   about.innerHTML=`<div class="unitIntro">
     <div class="unitHeading">
      <div class="unitTitle"><span class="unitIcon">${glyph(c.icon,26)}</span><h2 id="componentName">${esc(c.name)}</h2></div>
@@ -92,14 +92,14 @@ export function directory({data,esc,menu,glyph}){
    </div>
    ${componentDiagram(c)}
    <div class="unitAccess">
-    <dl class="unitCommands">${command('Skill',invocation(c))}
+    <dl class="unitCommands">${c.skill?command('Skill',invocation(c)):''}
      ${c.cli?command('CLI',c.cli):''}${c.library?.length?command('Library',...c.library):''}</dl>
     ${channels?`<dl class="channels" aria-label="Interfaces"><dt>Interfaces</dt><dd>${channels}</dd></dl>`:''}
     ${providerTags(c.providers)}
    </div>
    <div class="unitBottom">
     ${edges.render(id)}
-    <a class="unitDocs" href="${esc(guide.spec)}" aria-label="Read more about ${esc(guide.name)}">${glyph('document-text',18)}Read more</a>
+    ${id==='donate'?`<div class="donateActions">${docs}<a class="donateStart" href="/donate/">Help build Aiur</a></div>`:docs}
    </div>`;
   present(true);
   play?.();
@@ -151,7 +151,7 @@ export function directory({data,esc,menu,glyph}){
   const stackLink=location.hash==='#stack';
   let hash=stackLink?'#components':currentHash(location.hash);
   const id=hash.split('#component/')[1];
-  const all=data.tools;
+  const all=data.owner;
   if(id!==undefined&&!all.has(id))hash='#components';
   if(hash!==location.hash)history.replaceState(history.state,'',hash);
   if(all.has(id))open(id,true);else hide(false);

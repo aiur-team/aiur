@@ -1,6 +1,6 @@
 # Reuse options for Aiur V1
 
-[Compare all 78 components](REPORT.md) · [Cost of replacing a prototype](REPORT.md#cost-of-replacing-a-prototype) · [Existing implementation audit](../2026-12-15-aiur-v1-component-review/audit/REPORT.md) · [Separate Volunteer Agents study](../2026-12-17-volunteer-agents/OPTIONS.md)
+[Compare all 78 components](REPORT.md) · [Cost of replacing a prototype](REPORT.md#cost-of-replacing-a-prototype) · [Existing implementation audit](../2026-12-15-aiur-v1-component-review/audit/REPORT.md) · [Donate implementation options](../2026-12-17-volunteer-agents/OPTIONS.md)
 
 **Research suggestions · 17 December 2026.** Start with working Aiur code or a platform operation on 50 of the 78 first tasks. Two tools could be used unchanged inside their Aiur wrappers for a specific job. Thirteen warrant a narrow adapter. Eight are candidates for a temporary dependency. Five need one small Aiur rule. None of the comparisons establishes a replacement for the entire factory.
 

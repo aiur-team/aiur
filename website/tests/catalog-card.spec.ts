@@ -128,25 +128,26 @@ test('the selected component opens a glass card and flow diagram below the compa
   }
 })
 
-test('all 76 tool links lead to 44 compact cards with the right diagrams, providers and guides',async({page})=>{
+test('Donate and all 76 tool links lead to 45 compact cards with the right diagrams, providers and guides',async({page})=>{
   const {components,categories}:typeof import('../public/directory.json')=await (await page.request.get('/directory.json')).json()
   expect(components).toHaveLength(76)
   const tools = new Map(components.map(c => [c.id,c]))
-  const cards = groups.map(({members,name,summary,features,diagram})=>{
-    const lead=tools.get(members[0])!
-    const {category,label}=ratings.find(r=>r.id===lead.id)!
+  const cards = groups.map(({members,name,summary,features,diagram,capability})=>{
+    const ids=capability?[capability.id]:members
+    const lead=tools.get(ids[0])
+    const {category,label}=ratings.find(r=>r.id===ids[0])!
     const providers=members.flatMap(id=>tools.get(id)!.providers??[])
     return {
       family:categories.find(c=>c.id===category)!.title,label,
-      name,summary:summary||lead.summary,features:features??lead.features,diagram:diagram??lead.diagram,
-      links:members.map(id=>({id,href:readMore(id)})),providers
+      name,summary:summary||lead!.summary,features:features??lead!.features,diagram:diagram??lead!.diagram,
+      links:ids.map(id=>({id,href:readMore(id)})),providers
     }
   })
-  expect(cards.flatMap(c=>c.links.map(l=>l.id)).sort()).toEqual([...tools.keys()].sort())
+  expect(cards.flatMap(c=>c.links.map(l=>l.id)).sort()).toEqual([...tools.keys(),'donate'].sort())
   for(const width of [320,1440]){
     await page.setViewportSize({width,height:850})
     await page.goto('/#components')
-    await expect(page.locator('#results [data-entry]')).toHaveCount(44)
+    await expect(page.locator('#results [data-entry]')).toHaveCount(45)
     const errors=await page.evaluate(async rows=>{
       await document.fonts.ready
       const errors:string[]=[]
@@ -167,7 +168,8 @@ test('all 76 tool links lead to 44 compact cards with the right diagrams, provid
         if(body.querySelector('.family')?.textContent!==family||body.querySelector('.levelName')?.textContent?.trim()!==label)
           errors.push(id+' wrong category or determinism')
         // Compare both directions to the circle. Any member can link to its group.
-        for(const [direction,title] of [['out','Dependencies'],['in','Dependents']]){
+        const outgoing=id==='donate'?'Planned connections':'Dependencies'
+        for(const [direction,title] of [['out',outgoing],['in','Dependents']]){
           const expected=paths.filter(p=>(direction==='out'?p.from:p.to)===id)
             .map(p=>direction==='out'?p.to:p.from).sort()
           const section=body.querySelector(`[data-direction="${direction}"]`)
@@ -275,9 +277,9 @@ test('Models keeps advanced account and transfer commands in the guide', async (
   await expect(card.locator('code')).toHaveText(['/aiur-usage choose', 'aiur provider choose', 'classifyRoute'])
   await expect(page.locator('#mapLegend [aria-pressed=true]')).toHaveAttribute('data-legend','usage')
   await expect(page.locator('#stackMap [aria-expanded=true]')).toHaveAttribute('data-entry','group-providers')
-  await expect(page.locator('#results [data-entry]:not([data-muted])')).toHaveCount(2)
-  await expect(page.locator('.stepCount')).toHaveText('1 / 2')
-  await expect(page.getByRole('button', {name:'Next component'})).toHaveAttribute('title', 'Next — Experiments')
+  await expect(page.locator('#results [data-entry]:not([data-muted])')).toHaveCount(3)
+  await expect(page.locator('.stepCount')).toHaveText('1 / 3')
+  await expect(page.getByRole('button', {name:'Next component'})).toHaveAttribute('title', 'Next — Donate')
   await card.getByRole('link', { name: 'Read more' }).click()
   await expect(page).toHaveURL(/\/docs\/components\/group-providers$/)
   await expect(page.locator('#brief-title')).toHaveText('Model Registry')
@@ -285,6 +287,22 @@ test('Models keeps advanced account and transfer commands in the guide', async (
   await guide.locator('summary#proposed-skill').click()
   await expect(guide.locator('.account-skills dt code')).toHaveText(['/aiur-login', '/setup-switch-login', '/new', '/switch-login'])
   await expect(guide.locator('.optional-skills code')).toHaveText(['/artifact-bridge', '/artifact-sync'])
+})
+
+test('Donate opens directly and keeps the standalone helper separate from planned integrations', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 780 })
+  await page.goto('/?category=usage&level=4#component/donate')
+  const card = page.getByRole('article', { name: 'Donate' })
+  await expect(card.locator('.unitCommands dt')).toHaveText(['CLI'])
+  await expect(card.locator('code')).toHaveText(['node components/donate/donate.mjs list'])
+  await expect(card.locator('.edgeList dt')).toHaveText(['Planned connections'])
+  await expect(card.locator('.edgeList a')).toHaveText(['Budget', 'Runner', 'Usage'])
+  await expect(card.getByRole('link', { name: 'Help build Aiur' })).toHaveAttribute('href', '/donate/')
+  await expect(card.getByRole('link', { name: 'Read more' })).toHaveAttribute('href', '/docs/?group=donate#component-detail')
+  await expect(page.locator('.stepCount')).toHaveText('2 / 3')
+  await page.getByRole('button', { name: 'Next component' }).click()
+  await expect(page.locator('#componentName')).toHaveText('Experiments')
+  await expect(page.locator('#about [href="/donate/"]')).toHaveCount(0)
 })
 
 test('account bookmarks restore a selected card and its compatible filters', async ({ page }) => {

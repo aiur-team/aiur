@@ -83,7 +83,8 @@ test('Runner and Tests separate optional checks from direct tests for each tool 
 
 test('the grouped index matches each homepage promise, diagram and tool exactly once', async ({request}) => {
   const { groups, components } = await (await request.get('components.json')).json()
-  expect(groups).toHaveLength(44)
+  expect(groups).toHaveLength(45)
+  expect(groups.filter(g => !g.members.length).map(g => g.slug)).toEqual(['donate'])
   expect(groups.flatMap(g => g.members).sort()).toEqual(components.map(c => c.slug).sort())
   for (const g of groups) {
     const card = listings.find(c => c.name === g.name)
@@ -94,8 +95,40 @@ test('the grouped index matches each homepage promise, diagram and tool exactly 
       family: card.category, icon: card.icon, summary: card.summary,
       features: card.features, diagram: card.diagram
     })
-    if (g.members.length > 1) expect(g.path).toBe(card.spec)
+    if (g.members.length !== 1) expect(g.path).toBe(card.spec)
   }
+})
+
+test('Donate is searchable without a tool row and links one supervised contribution to its spec', async ({ page }) => {
+  await page.setViewportSize({width:320, height:720})
+  await page.goto('components/?category=usage&balance=Code-led&q=donate')
+  await expect(page.locator('.results [role=status]')).toHaveText('1 of 45 groups')
+  const card = page.locator('.atlas-card')
+  await expect(card).toHaveAttribute('href', '/docs/?group=donate#component-detail')
+  await card.click()
+  const guide = page.getByRole('article', {name:'Donate', exact:true})
+  await expect(guide.locator('.facts')).toContainText('Local helper')
+  await expect(guide).not.toContainText('0 tools')
+  await expect(guide.locator('.walkthrough [data-step]')).toHaveCount(4)
+  await expect(guide.getByRole('link', {name:/Donate prompt/})).toHaveAttribute('href', '/donate/')
+  await guide.locator('[data-section=interfaces] summary').click()
+  await expect(guide.getByText('node components/donate/donate.mjs list', {exact:true})).toBeVisible()
+  const repo = 'https://github.com/aiur-team/aiur'
+  await expect(guide.getByRole('link', {name:'Helper and setup'})).toHaveAttribute('href', repo + '/tree/v1/components/donate')
+  await guide.locator('[data-section=tickets-and-specs] summary').click()
+  await expect(guide.getByRole('link', {name:'Donate specification'}))
+    .toHaveAttribute('href', repo + '/blob/v1/docs/spec/volunteer-agents.md#first-release')
+  for (const id of [9400,9061]) await expect(guide.locator('a[href="'+repo+'/issues/'+id+'"]')).toBeVisible()
+  await page.goto('./?group=donate&view=agent#component-detail')
+  await expect(guide.locator('details[open]')).toHaveCount(5)
+  await expect(guide).toContainText('cannot cap usage')
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
+  await page.goto('./')
+  const search = page.locator('#browse').getByRole('searchbox')
+  await search.fill('Volunteer Agents')
+  await expect(page.locator('#browse [role=status]')).toContainText('1 matching component')
+  await search.press('Enter')
+  await expect(guide).toBeVisible()
 })
 
 test('the docs directory filters groups by their rounded rating and individual tools by their own', async ({page}) => {
@@ -130,7 +163,7 @@ test('the docs directory filters groups by their rounded rating and individual t
 test('Runner averages to Code-led while its tool guides retain Code and Skill-led', async ({ page }) => {
   await page.goto('components/?category=run&balance=Code-led')
   const cards = page.locator('.atlas-card')
-  await expect(page.locator('.results [role=status]')).toHaveText('1 of 44 groups')
+  await expect(page.locator('.results [role=status]')).toHaveText('1 of 45 groups')
   await expect(cards).toHaveAttribute('href', '/docs/?group=runner#component-detail')
   await cards.click()
   const runner = page.getByRole('article', {name: 'Runner', exact: true})
@@ -202,7 +235,7 @@ for (const width of [320, 1366]) {
     await page.goto('components/')
     await expect(page.locator('.kicker a')).toHaveCSS('text-decoration-line', 'underline')
     const cards = page.locator('.atlas-card')
-    await expect(cards).toHaveCount(44)
+    await expect(cards).toHaveCount(45)
     await page.evaluate(() => document.fonts.ready)
     const bounds = await cards.evaluateAll(items => items.map(el => ({
       height: el.getBoundingClientRect().height, overflow: el.scrollWidth - el.clientWidth

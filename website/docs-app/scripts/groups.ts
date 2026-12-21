@@ -14,8 +14,14 @@ type Card = {
   features: string[], diagram: Diagram
 }
 type Family = { id: string, title: string, art: string, example: string }
+export const donateInstructions = 'https://github.com/aiur-team/aiur/blob/v1/components/donate/SKILL.md'
+type Capability = {
+  id: 'donate', icon: string, level: number, skill: string, cli: string,
+  interfaces: string[], uses: string[], spec: string, ticket: number
+}
 type Listing = {
   name: string, category: string, members: string[], summary: string, features?: string[], diagram?: Diagram
+  capability?: Capability
 }
 
 // Keep the usage surface small. Implementation choices and cost estimates
@@ -24,16 +30,31 @@ export function publicGroups(root: string, listings: Listing[]) {
   const { components: cards, categories: families }: { components: Card[], categories: Family[] } =
     JSON.parse(readFileSync(resolve(root, 'website/public/directory.json'), 'utf8'))
   const bySlug = new Map(cards.map(c => [c.id, c]))
-  const groups = listings.map(({ name, category, members, summary, features, diagram }) => {
+  const groups = listings.map(({ name, category, members, summary, features, diagram, capability }) => {
     const lead = bySlug.get(members[0])
-    assert(lead, 'Missing lead tool for ' + name)
     const slug = name.toLowerCase()
     const family = families.find(f => f.id === category)
     assert(family, 'Unknown category for ' + name)
-    if (members.length > 1) assert(summary && features?.length && diagram, 'Incomplete group card for ' + name)
+    // A standalone helper can work alongside other tools without owning their audit rows.
+    if (capability) {
+      assert(!members.length && capability.id === slug && slug === 'donate', 'Invalid standalone group ' + name)
+      assert(capability.uses.every(id => bySlug.has(id)), 'Unknown related tool for ' + name)
+      assert(Number.isInteger(capability.level) && capability.level >= 1 && capability.level <= 5)
+    } else assert(lead, 'Missing lead tool for ' + name)
+    if (members.length === 1 && lead) {
+      summary ||= lead.summary
+      features ??= lead.features
+      diagram ??= lead.diagram
+    }
+    const icon = capability?.icon ?? lead?.icon
+    assert(icon && summary && features?.length && diagram, 'Incomplete group card for ' + name)
     return {
-      name, slug, family: category, category: family.title, members, icon: lead.icon,
-      summary: summary || lead.summary, features: features ?? lead.features, diagram: diagram ?? lead.diagram,
+      name, slug, family: category, category: family.title, members, icon, summary, features, diagram,
+      ...(capability && { capability: {
+        id: capability.id, icon, level: capability.level, cli: capability.cli,
+        interfaces: capability.interfaces, path: '/donate/', instructions: donateInstructions,
+        limit: 'One supervised task. The donor checks spare usage. No automatic spending limit.'
+      } }),
       path: '/docs/?group=' + slug + '#component-detail'
     }
   })

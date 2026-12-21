@@ -1,0 +1,140 @@
+:root {
+  --bg: #11161f;
+  --ink: #edeef0;
+  --muted: #afbcd0;
+  --panel: #1b2332;
+  --line: #ffffff21;
+  --accent: #93bcff;
+  --on-accent: #112037;
+  --focus: #c4e8ff;
+  color-scheme: dark;
+  font: 400 100%/1.5 "Space Grotesk", system-ui, sans-serif;
+  background: var(--bg);
+  color: var(--ink);
+}
+
+:root[data-theme="light"] {
+  --bg: #e7d6b2;
+  --ink: #2a2520;
+  --muted: #5f5645;
+  --panel: #f4ecd9;
+  --line: #2a251a29;
+  --accent: #1a4aa8;
+  --on-accent: #fff;
+  --focus: #1f57c4;
+  color-scheme: light;
+}
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body, h1, p { margin: 0; }
+body {
+  min-height: 100svh;
+  background: radial-gradient(ellipse at 50% 32%, color-mix(in srgb, var(--accent) 8%, transparent), transparent 65%);
+  padding-inline: max(1rem, env(safe-area-inset-left)) max(1rem, env(safe-area-inset-right));
+  overflow-wrap: anywhere;
+}
+header, .brand, .actions, button { display: flex; align-items: center; }
+header, .actions { justify-content: space-between; gap: 1rem; }
+header {
+  max-width: 77.5rem;
+  min-height: 76px;
+  padding-top: env(safe-area-inset-top);
+  margin-inline: auto;
+}
+.brand {
+  gap: .6rem;
+  font: 400 1.65rem/1 "Bungee", system-ui, sans-serif;
+  letter-spacing: .035em;
+  color: inherit;
+  text-decoration: none;
+}
+svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+button {
+  justify-content: center;
+  gap: .55rem;
+  min-height: 44px;
+  border: 1px solid transparent;
+  border-radius: .6rem;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  cursor: pointer;
+}
+:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
+#themeToggle { width: 44px; }
+#themeToggle:hover { background: var(--line); }
+:root[data-theme="light"] .sun, :root:not([data-theme="light"]) .moon { display: none; }
+
+main {
+  max-width: 46rem;
+  margin-inline: auto;
+  padding-block: clamp(1.5rem, 10svh, 8rem) max(2rem, env(safe-area-inset-bottom));
+  text-align: center;
+}
+h1 {
+  font: 400 clamp(2rem, 6vw, 3.8rem)/1.12 "Bungee", system-ui, sans-serif;
+  letter-spacing: -.025em;
+  text-wrap: balance;
+}
+h1 span { color: var(--accent); }
+.intro, .models { margin-inline: auto; text-wrap: balance; }
+.intro {
+  margin-top: .9rem;
+  max-width: 46ch;
+  font-size: clamp(1.05rem, 2.2vw, 1.3rem);
+}
+.prompt {
+  margin-top: clamp(1.25rem, 4.5svh, 2.5rem);
+  padding: clamp(.9rem, 3vw, 1.5rem);
+  border: 1px solid var(--line);
+  border-radius: 1.25rem;
+  background: color-mix(in srgb, var(--panel) 78%, transparent);
+  text-align: left;
+}
+.actions { flex-wrap: wrap; gap: .75rem; }
+label { font-size: 1.12rem; font-weight: 650; }
+#copyPrompt {
+  min-height: 48px;
+  padding: .65rem 1.15rem;
+  font-weight: 650;
+  color: var(--on-accent);
+  background: var(--accent);
+}
+#copyPrompt:enabled:hover { background: var(--ink); }
+#copyPrompt:disabled { opacity: .55; cursor: default; }
+textarea {
+  display: block;
+  field-sizing: content;
+  min-height: 4lh;
+  width: 100%;
+  margin-block: 1rem .8rem;
+  padding: 1rem;
+  border-radius: .75rem;
+  border: 1px solid var(--line);
+  resize: vertical;
+  background: color-mix(in srgb, var(--bg) 78%, var(--panel));
+  color: var(--ink);
+  font: 400 .93rem/1.6 "JetBrains Mono", ui-monospace, monospace;
+  overflow-wrap: anywhere;
+}
+#hint, #copyStatus, .models { font-size: .94rem; color: var(--muted); }
+#copyStatus { color: var(--accent); font-weight: 600; }
+.prompt:has(#copyStatus:not(:empty)) #hint { display: none; }
+.models { margin-top: 1.25rem; }
+.models strong { font-weight: 600; color: var(--ink); }
+
+.safety { margin: .6rem auto 0; max-width: 61ch; color: var(--muted); font-size: .91rem; text-wrap: pretty; }
+nav { display: flex; justify-content: center; gap: 1.6rem; margin-top: .85rem; }
+nav a { display: grid; align-items: center; min-height: 44px; color: var(--accent); font-weight: 600; text-underline-offset: .25em; }
+nav a:hover { color: var(--ink); }
+
+@media (max-width: 36rem) {
+  header { min-height: 62px; }
+  .brand { font-size: 1.3rem; }
+  .brand img { width: 34px; height: auto; }
+  main { padding-top: 1.5rem; }
+  label { font-size: 1rem; }
+  #copyPrompt { font-size: .94rem; padding-inline: .75rem; }
+  textarea { padding: .75rem; font-size: 1rem; line-height: 1.45; }
+}

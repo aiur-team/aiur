@@ -94,6 +94,37 @@
     "record": "Budget keeps one shared reservation. A reset leaves an unresolved hold in place. Charges stay in their original period."
   },
   {
+    "name": "Donate",
+    "task": "Help Aiur prevent duplicate agent launches",
+    "steps": [
+      {
+        "by": "Caller",
+        "title": "Volunteer for one issue",
+        "action": "Review the task and wait for the maintainer to assign it to you."
+      },
+      {
+        "by": "Host",
+        "title": "Check the assignment",
+        "action": "Confirm the issue is open for volunteers, the model is eligible and the files are in scope.",
+        "aside": [
+          "Someone else has it",
+          "Leave the task with them. No second agent starts."
+        ]
+      },
+      {
+        "by": "Caller",
+        "title": "Approve a short session",
+        "action": "Confirm spare usage in your provider app. Supervise the change and test a retry without launching a worker."
+      },
+      {
+        "by": "Caller",
+        "title": "Review the patch",
+        "action": "Keep it local or approve a draft pull request from your fork to Aiur’s v1 branch."
+      }
+    ],
+    "record": "A maintainer reviews the draft. No further task starts automatically."
+  },
+  {
     "name": "Analytics",
     "task": "Find out where last week’s tickets lost time",
     "steps": [

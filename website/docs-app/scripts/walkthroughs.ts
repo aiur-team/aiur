@@ -38,7 +38,8 @@ export function walkthroughs(root: string, directory: Audit['directory']) {
             name + ' needs an earlier recovery target')
           assert.equal(entry.steps[step.back - 1].by, by, 'Recovery must reach the original owner')
         }
-        const owner = tool?.name ?? (by === 'Host' ? 'Host app' : 'Caller')
+        const owner = group.capability ? (by === 'Host' ? name : 'You')
+          : tool?.name ?? (by === 'Host' ? 'Host app' : 'Caller')
         return { ...step, owner, tool: tool?.slug, number: i + 1 }
       })
       assert.deepEqual(new Set(steps.flatMap(s => s.tool ?? [])), new Set(members), name + ' tool coverage')

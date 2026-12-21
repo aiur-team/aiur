@@ -145,7 +145,7 @@ assert.equal(links.beforeCloud,createHash('sha256').update(JSON.stringify(before
 // Link the same fixture used by the offline reader and the formal spec.
 // No changes to assignments, priority labels, implementation paths or blockers.
 const planRoot=branch+'docs/research/2026-12-15-aiur-v1-component-review/implementation/'
-export const linked=beforeCloud.map((row,i)=>{
+export const beforeDonate=beforeCloud.map((row,i)=>{
   const {id,component}=graph.tickets[i]
   const fixture=routeFixture(id)
   if(!fixture && component!=='BO-52')return row
@@ -155,7 +155,19 @@ export const linked=beforeCloud.map((row,i)=>{
   checkLength(row.number,body)
   return {...row,body}
 })
-assert.equal(linked.filter((row,i)=>row!==beforeCloud[i]).length,Object.keys(routeChecks).length+3)
+assert.equal(beforeDonate.filter((row,i)=>row!==beforeCloud[i]).length,Object.keys(routeChecks).length+3)
+assert.equal(links.beforeDonate,createHash('sha256').update(JSON.stringify(beforeDonate)).digest('hex'))
+
+// The owner opened one scoped contribution. Keep the parked filing reproducible.
+export const linked=beforeDonate.map(row=>{
+  if(row.number!==9061)return row
+  const body=row.body.replace("> Parked for research. Requires V1 activation and a named caller.",
+    "> [Donate](https://github.com/aiur-team/aiur/tree/v1/components/donate) only. Comment to volunteer. One assigned donor for the local Node retry caller. Require reviewed PR to `v1`. No launches.")
+  assert.notEqual(body,row.body)
+  checkLength(row.number,body)
+  const labels=row.labels.filter(l=>!['human:todo','needs-triage'].includes(l)).concat('donate:open').sort()
+  return {...row,body,labels}
+})
 const linkHash=createHash('sha256').update(JSON.stringify(linked)).digest('hex')
 assert.equal(links.previous,reviewHash)
 assert.equal(links.branch,'v1')
@@ -178,7 +190,13 @@ if(process.argv.includes('--live')){
         state:item.state,assignees:item.assignees.totalCount,labels:item.labels.nodes.map(l=>l.name).sort(),
         blockers:item.blockedBy.nodes.map(n=>{assert.equal(n.repository.nameWithOwner,repo);return n.number}).sort((a,b)=>a-b)}
       // Avoid printing potentially private changes when reporting a mismatch.
-      for(const key of Object.keys(t)) assert(JSON.stringify(actual[key])===JSON.stringify(t[key]),'Drift on #'+t.number+' '+key)
+      for(const key of Object.keys(t)){
+        if(t.number===9061 && key==='assignees'){
+          assert([0,1].includes(actual.assignees),'Only one donor may be assigned to #9061')
+          continue
+        }
+        assert(JSON.stringify(actual[key])===JSON.stringify(t[key]),'Drift on #'+t.number+' '+key)
+      }
     }
   }
   console.log('GitHub matches the V1 handoff including all historical acceptance checks and prerequisites.')

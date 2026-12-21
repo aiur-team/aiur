@@ -84,7 +84,7 @@ test('each public tool has one group, static page, matrix row and search entry',
   expect(index.scope).toContain('V1 proposals')
   expect(index.components).toEqual(JSON.parse(JSON.stringify(components)))
   for (const list of [components, rows]) expect(list).toHaveLength(76)
-  expect(cards).toHaveLength(44)
+  expect(cards).toHaveLength(45)
   expect(index.groups).toEqual(directory.groups)
   expect(directory.groups.flatMap(g => g.members).sort()).toEqual(components.map(t => t.slug).sort())
   for (const group of directory.groups) {
@@ -156,7 +156,7 @@ test('Khala separates channel audiences, listener attention and hosted delivery'
 test('directory remembers filters, matrix sorts and graph follows links', async ({ page }) => {
   await page.goto('components/')
   await expect(page.locator('.catalog-family')).toHaveCount(6)
-  await expect(page.locator('.atlas-intro')).toContainText('Browse 44 proposed components')
+  await expect(page.locator('.atlas-intro')).toContainText('Browse 45 components or search 76 tools.')
   await page.goto('components/?method=Compare+Gas+City+%26+Beads')
   await expect(page.getByLabel('Research method')).toHaveCount(0)
   await expect(page.locator('.atlas-card')).toHaveCount(6)

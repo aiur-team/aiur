@@ -5,7 +5,7 @@ import { data } from './directory.data'
 import { glyph } from '../../src/home/glyphs.js'
 import { providerTerms } from '../../../docs/research/2026-12-15-aiur-v1-component-review/implementation/launch/provider-owners.mts'
 import load from 'virtual:aiur-guides'
-import { families, groupFor, guideLink } from './guide-route'
+import { families, findGroup, groupFor, guideLink } from './guide-route'
 import { useReadingMode } from './reading-mode'
 import GroupBrief from './GroupBrief.vue'
 import { useGuide } from './guide-navigation'
@@ -17,7 +17,7 @@ const active = computed(() => families.find(g => g.id === selected.value))
 const input = ref<HTMLInputElement>()
 const list = ref<HTMLElement>()
 const clean = (s: string) => s.trim().toLowerCase().replace(/\s+/g, ' ')
-const searchGroup = computed(() => data.groups.find(g => g.slug === clean(query.value)))
+const searchGroup = computed(() => findGroup(query.value))
 const searchText = new Map(data.rows.map(r => [r.id, clean([groupFor.get(r.slug)?.name, r.id, r.name, r.slug, r.category, r.area, r.skill,
   r.goal, r.value, ...r.aliases, ...r.members, providerTerms[r.id]].join(' '))]))
 const results = computed(() => {
@@ -68,7 +68,8 @@ function enter() {
       </div>
       <template v-if="query.trim()">
         <p class="match" role="status">
-          <template v-if="results.length === data.rows.length">All tools</template>
+          <template v-if="searchGroup?.capability">1 matching component</template>
+          <template v-else-if="results.length === data.rows.length">All tools</template>
           <template v-else>{{ results.length }} matching {{ results.length === 1 ? 'tool' : 'tools' }}</template>
           <button type="button" @click="search(''); input?.focus()">Clear search</button></p>
         <nav ref="list" class="results vp-raw" aria-label="Matching component guides">

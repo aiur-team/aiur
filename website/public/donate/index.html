@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#11161f">
+  <meta name="description" content="Help build Aiur with spare AI usage before your plan resets. Copy a prompt to check eligibility with your coding agent.">
+  <title>Donate to Aiur</title>
+  <link rel="canonical" href="https://aiur.team/donate/">
+  <link rel="alternate" type="text/markdown" href="/donate/agent.md" title="Donation instructions for coding agents">
+  <link rel="icon" href="/aiur-style/assets/favicon.ico" sizes="any">
+  <link rel="apple-touch-icon" href="/aiur-style/assets/apple-touch-icon.png">
+  <script src="/aiur-style/init/theme-init.js" data-default="dark"></script>
+  <link rel="stylesheet" href="/aiur-style/fonts.css">
+  <link rel="stylesheet" href="/donate/donate.css">
+  <script defer src="/donate/donate.js"></script>
+</head>
+<body>
+  <header>
+    <a class="brand" href="/" aria-label="Aiur home">
+      <img src="/aiur-style/assets/aiur-logo.png" alt="" width="42" height="37">Aiur
+    </a>
+    <button type="button" id="themeToggle" aria-label="Dark mode" hidden>
+      <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true">
+        <g class="sun">
+          <circle cx="12" cy="12" r="4"/>
+          <path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/>
+        </g>
+        <path class="moon" d="M21 14a9 9 0 0 1-11-11 9.2 9.2 0 1 0 11 11Z"/>
+      </svg>
+    </button>
+  </header>
+  <main>
+    <h1>Donate to <span>Aiur</span></h1>
+    <p class="intro">Instead of buying me a coffee, put your spare AI tokens to work on Aiur before they expire.</p>
+    <div class="prompt">
+      <div class="actions">
+        <label for="prompt">Your prompt</label>
+        <button type="button" id="copyPrompt" hidden>
+          <svg width="19" height="19" viewBox="0 0 24 24" aria-hidden="true">
+            <rect x="8" y="8" width="13" height="13" rx="3"/>
+            <path d="M15 4V3a1 1 0 0 0-1-1H5a3 3 0 0 0-3 3v9a1 1 0 0 0 1 1h1"/>
+          </svg>
+          Copy prompt
+        </button>
+      </div>
+      <textarea id="prompt" rows="6" aria-describedby="hint" spellcheck="false" autocapitalize="off">Use Aiur Donate to help build Aiur with my spare, expiring subscription usage. Read https://aiur.team/donate/agent.md. Check my model and the next approved task. Ask before setup, work or sharing. Never use paid credits.</textarea>
+      <p id="hint">Paste into a local Codex or Claude Code session. You approve the task and any public PR.</p>
+      <p id="copyStatus" role="status" aria-atomic="true"></p>
+    </div>
+    <p class="models">Use the latest <strong>Codex Astra</strong>, <strong>Claude Fable</strong> or <strong>Claude Opus</strong>.</p>
+    <p class="safety">Only help if your remaining allowance is spare and paid credits are unavailable. Your provider controls billing, including this first prompt.</p>
+    <nav aria-label="Donate resources">
+      <a href="https://github.com/aiur-team/aiur/tree/v1/components/donate">How it works</a>
+      <a href="https://github.com/aiur-team/aiur/issues/9061">First task</a>
+    </nav>
+  </main>
+</body>
+</html>
