@@ -1,12 +1,27 @@
 # Donate
 
-**V1 proposal, 21 December 2026** | [Measure](../research/2026-12-15-aiur-v1-component-review/implementation/integration/GROUPS.md#donate) | [Donor guide](../research/2026-12-17-volunteer-agents/GUIDE.md) | [Research](../research/2026-12-17-volunteer-agents/README.md) | [Parked preview #9400](https://github.com/aiur-team/aiur/issues/9400)
+**21 December 2026** | [Measure](../research/2026-12-15-aiur-v1-component-review/implementation/integration/GROUPS.md#donate) | [Donor guide](../research/2026-12-17-volunteer-agents/GUIDE.md) | [Research](../research/2026-12-17-volunteer-agents/README.md) | [Helper #9400](https://github.com/aiur-team/aiur/issues/9400)
 
-Use spare AI capacity to help a project you choose. Your agent works locally. You control the reserve, the maximum contribution and what the project receives. Your credentials and subscription stay with you.
+Help build Aiur with unused subscription time. Run one task locally and decide whether to share the result.
+
+## First release
+
+[Start with the prompt](https://github.com/aiur-team/aiur/tree/v1/components/donate) or [review the instructions](https://github.com/aiur-team/aiur/blob/v1/components/donate/SKILL.md). A clean V1 checkout, Node 24, Git and GitHub CLI are sufficient for the helper. No factory install, package dependencies or account delegation.
+
+| Who | Required decision |
+| --- | --- |
+| Maintainer | Select issues, callers and eligible families in [project.json](https://github.com/aiur-team/aiur/blob/v1/components/donate/project.json). The launch graph supplies order, allowed files and prerequisites. Mark the issue `donate:open` and assign one volunteer. Remove the label to pause. |
+| Donor | Approve setup and a local session check. Check the provider screen for included usage, no spendable credits or paid overflow, and only spare capacity left. Confirm the earliest reset and approve one supervised task. |
+| Helper | Compare fresh local model evidence against the current vendor catalog. Accept exact Codex Astra, Claude Fable or Claude Opus releases. Stop on uncertainty, changed session, issue, upstream, open blocker or overlapping PR. Check again before edits and publication. |
+| Reviewer | Inspect the offered diff and run the named tests independently. A donor approves publication from their own fork to a draft PR against `v1`. A separate maintainer decides whether to merge. |
+
+Only [#9061](https://github.com/aiur-team/aiur/issues/9061) is released. The local Node caller needs `reserveAttempt` and its test with zero worker launches. The volunteer can stop at any time. Permission expires after 15 minutes or ten minutes before reset, whichever comes first. Start only in the final 48 hours. No next task follows automatically.
+
+The helper checks at explicit checkpoints. It cannot meter, interrupt or attest an independent agent, guarantee a balance, or withhold a manual push. The first prompt itself uses the donor’s subscription. If an enforceable reserve or independent provider proof is required, stop at preview. No automated host, recurring work, billing changes or account sharing. [Provider evidence](https://github.com/aiur-team/aiur/blob/v1/components/donate/PROVIDERS.md).
 
 ## Decision
 
-**Donate is a top-level product component in Measure.** Find it next to Usage and Budget under `donate`. Keep the original Volunteer Agents research key `volunteer-agents`, URLs and offer format. The first deliverable is a read-only preview. The design covers both public tasks and separately authorized PR reviews. No live run, recurring grant or account change is approved.
+**Donate is a top-level product component in Measure.** Keep the original Volunteer Agents research key `volunteer-agents`, URLs and offer format. The standalone Node helper needs none of the planned services below. The following design describes later integration, subject to separate approval and enforceable provider limits.
 
 | Donate owns | Other components own |
 | --- | --- |
@@ -149,4 +164,4 @@ A return contains offer digest, attempt ID, claim generation, result type, resul
 5. Check output locally before disclosure. If manual confirmation outlives the lease, reacquire authority for that exact artifact or leave it local. Recheck at the inbox. The owner validates independently against the trusted spec, never using a volunteer's claim of passing tests. Use normal PR protections for publication.
 6. Record measured debits independently of acceptance, recover by key on restart, release the claim and retire only owned disposable storage. Unverified results are excluded from delivered work. No new ticket lifecycle states.
 
-[Issue #9400](https://github.com/aiur-team/aiur/issues/9400) covers only the offline preview. The [delivery plan and acceptance probes](../research/2026-12-17-volunteer-agents/PLAN.md) identify what must be true before any later exposure.
+[Issue #9400](https://github.com/aiur-team/aiur/issues/9400) covers the supervised first release. The [delivery plan and acceptance probes](../research/2026-12-17-volunteer-agents/PLAN.md) identify what must be true before automating any part of the donor’s session.

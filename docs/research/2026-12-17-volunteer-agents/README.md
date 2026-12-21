@@ -1,6 +1,6 @@
 # Donate
 
-**21 December decision.** [Donate](../../spec/volunteer-agents.md) is the top-level product name for the Volunteer Agents research. Browse it in [Measure](../2026-12-15-aiur-v1-component-review/implementation/integration/GROUPS.md#donate). The [first issue](https://github.com/aiur-team/aiur/issues/9400) is parked outside the launch order.
+**21 December decision.** [Donate](../../spec/volunteer-agents.md) is the top-level product name for the Volunteer Agents research. Browse it in [Measure](../2026-12-15-aiur-v1-component-review/implementation/integration/GROUPS.md#donate). The [first issue](https://github.com/aiur-team/aiur/issues/9400) covers the [standalone supervised helper](../../spec/volunteer-agents.md#first-release) outside the launch order. The following is the earlier research for automated offers.
 
 **Research decision · 17 December 2026** · [Component spec](../../spec/volunteer-agents.md) · [What the donor sees](GUIDE.md) · [Implementation cuts](PLAN.md)
 

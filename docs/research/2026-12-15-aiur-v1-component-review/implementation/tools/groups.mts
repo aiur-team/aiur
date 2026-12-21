@@ -39,7 +39,7 @@ export function groupLookup(key?:string) {
   if(!g)throw new Error('Unknown group. List names with node docs/v1.mts groups.')
   return [
     g.name+' — '+labels[g.choice], g.summary, g.boundary,
-    ...(g.capability ? [g.capability.spec, '#'+g.capability.ticket+' — parked outside the launch order'] : []),
+    ...(g.capability ? [g.capability.spec, '#'+g.capability.ticket+' — standalone helper outside the launch order'] : []),
     ...members(g).map(t=>displayName(t)+' — node docs/v1.mts '+t.id),
     g.capability ? 'Open the donor guide before sharing any work.' : 'Read one brief. A group grants no installation or implementation approval.'
   ].filter(Boolean).join('\n')
@@ -51,7 +51,7 @@ export function groupGuide(){
     const entries=catalog.filter(g=>g.category===e.key).map(g=>{
       const c=g.capability
       const links=c
-        ? '[Specification](../../../../'+c.spec.slice('docs/'.length)+') / [Parked #'+c.ticket+'](https://github.com/aiur-team/aiur/issues/'+c.ticket+')'
+        ? '[Specification](../../../../'+c.spec.slice('docs/'.length)+') / [Helper #'+c.ticket+'](https://github.com/aiur-team/aiur/issues/'+c.ticket+')'
         : members(g).map(t=>'['+displayName(t)+'](../components/'+t.id+'.md)').join(' / ')
       return '### '+g.name+'\n\n**'+labels[g.choice]+'** — '+links+'\n\n'+g.boundary
     })
@@ -59,7 +59,7 @@ export function groupGuide(){
   })
   return [
     '# The '+catalog.length+' Aiur groups',
-    'The [catalog](groups.json) lists '+catalog.length+' product components. '+(catalog.length-count('composition'))+' groups organize '+owner.size+' active tools. [Donate](#donate) combines existing tools without taking ownership of any of them. Each component has one card, three features and one diagram. A listing grants no permissions and adds no build prerequisite.',
+    'The [catalog](groups.json) lists '+catalog.length+' product components. '+(catalog.length-count('composition'))+' groups organize '+owner.size+' active tools. [Donate](#donate) has a standalone local helper and keeps the existing tool owners. Each component has one card, three features and one diagram. A listing grants no permissions and adds no build prerequisite.',
     '**'+count('keep')+' separate** groups have one member. **'+count('list')+' browsing groups** collect related operations. **'+count('preset')+' optional setups** suggest tools for a job. **'+count('share')+' shared code candidates** have a specific reuse test. See the [packaging rules](../requirements.md#component-packages) and [independent jobs](INDEPENDENT.md).',
     'Use `node docs/v1.mts groups voice` for a short handoff. Keep the original ID, scope, underlying guide links and provider restrictions. The two deferred device apps stay outside the active list.',
     plan.epics.map(e=>'['+e.title+'](#'+e.title.toLowerCase()+')').join(' / '),

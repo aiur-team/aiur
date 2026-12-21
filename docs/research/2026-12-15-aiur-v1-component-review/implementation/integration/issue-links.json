@@ -7,7 +7,8 @@
   "beforeVoice": "13be920ed9fd6028e5f7866f107c6eabd02c2b2f4ac0f1a1834d7de04a3624ff",
   "beforeDevices": "4e457236bea777a0977ae536f8d674b71ceafc2e2ee2217837666d1bdfbd1721",
   "beforeCloud": "dd61ed8dd9fedf45776ba7bd9bbbef3912d511887c51a56bd6a6a06acff15d38",
-  "sha256": "fecfada2f646adafb7786fe59d92aa3dc64cdd33fedbe2a5aaba564eddafe71f",
+  "sha256": "5518611657c4ff7f7067f40355cff2f76361703c8138c340ad35e87ce5c7b904",
+  "beforeDonate": "fecfada2f646adafb7786fe59d92aa3dc64cdd33fedbe2a5aaba564eddafe71f",
   "beforeReview": "d1f7dd3b3daec021c94da33974b6744b85e9e4e6ef428abb5510a094049c0b57",
   "beforeFreshness": "1e921426294db75aae3545892e2024842842e35f7c95e47417cc5a770eaef829",
   "beforeNative": "b72d019b329b0ae7399bacca3407bee9c647b8284922032b8d79bba81075bfe3"

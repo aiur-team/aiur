@@ -46,7 +46,7 @@ test('Donate is discoverable without taking over a tool or authorizing work', ()
   assert.ok(page.includes('../../../../spec/volunteer-agents.md'))
   assert.ok(page.includes('/issues/' + ticket))
   assert.match(groupLookup('donate'), /docs\/spec\/volunteer-agents\.md/)
-  assert.match(groupLookup('Donate'), /#9400.+parked/)
+  assert.match(groupLookup('Donate'), /#9400.+standalone helper/)
   assert.ok(read('../../../spec/volunteer-agents.md').includes('GROUPS.md#donate'))
 })
 

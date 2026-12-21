@@ -23,7 +23,7 @@ test('the offline cloud lookup distinguishes provider evidence from Aiur coverag
 
 test('only the relevant briefs carry a linked route fixture without authorizing a run', async () => {
   const { routeChecks, routeFixture } = await import('../' + plan + 'launch/route-checks.mts')
-  const { linked, beforeCloud } = await import('../' + plan + 'tools/receipt.mts')
+  const { beforeDonate: linked, beforeCloud } = await import('../' + plan + 'tools/receipt.mts')
   const tickets = JSON.parse(read('graph.json')).tickets
   const byId = new Map(tickets.map(t => [t.id, t]))
   const affected = new Set(Object.keys(routeChecks).map(id => byId.get(id).tracker))

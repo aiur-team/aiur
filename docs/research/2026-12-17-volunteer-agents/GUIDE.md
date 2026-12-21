@@ -2,7 +2,13 @@
 
 [Component spec](../../spec/volunteer-agents.md) | [What the project can ask for](REVIEW.md) | [Provider limits](PROVIDERS.md)
 
-**Proposed V1 experience.** Help a project with capacity you expect to leave unused. Your agent works on your device and submits only the approved result. Aiur has no working donation command today.
+**Help build Aiur today.** [Copy the prompt](https://github.com/aiur-team/aiur/tree/v1/components/donate) in a local Codex or Claude Code session. Volunteer for one issue. Wait for the maintainer to assign you. Check your allowance and approve the task before editing. Review the diff before sharing it from your own fork.
+
+The [release](../../spec/volunteer-agents.md#first-release) checks the selected model, scope, assignment and time window. Your provider controls billing. Skip the work if you have spendable credits or need a guaranteed reserve.
+
+### Future multi-project offers
+
+These examples require separate provider controls and approval. There is no recurring worker in the first release.
 
 > I’d like to donate unused tokens to https://example.org/orbit using https://example.org/volunteer-agents. Keep 30% for me and donate at most 10% during the last two days before reset.
 
