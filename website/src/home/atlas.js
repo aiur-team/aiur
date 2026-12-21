@@ -36,11 +36,11 @@ export function atlas({data,glyph,esc,open,clear,edges}){
 
  const syncLevel=levelPicker($('.levelPicker'),glyph,next=>{level=next;choose(family)});
  // Start compact, then show names when filtering until the visitor chooses a view.
- const views=$('#catalogView'),preference='aiur-component-view';
+ const views=$('#catalogView'),preference=data.owner?'aiur-group-view':'aiur-component-view';
  let view;
  try{view=sessionStorage.getItem(preference)}catch{}
  function syncView(){
-  const icons=view==='icons'||(view!=='list'&&!family&&!level);
+  const icons=view==='icons'||(!data.owner&&view!=='list'&&!family&&!level);
   list.classList.toggle('overview',icons);
   for(const button of views.children)button.setAttribute('aria-pressed',String(button.dataset.view===(icons?'icons':'list')));
  }
@@ -54,6 +54,18 @@ export function atlas({data,glyph,esc,open,clear,edges}){
  };
  function fill(keepCard=false){
   const overview=!family&&!level;
+  // A tool can have a different level from its group's first example.
+  // Under a level filter, show the matching tool on the corresponding ring.
+  if(data.owner){
+   for(const c of rows){
+    const tool=c.members.find(m=>m.level===level)??c.members[0];
+    c.level=tool.level;
+    const node=nodes.get(c.id);
+    node.setAttribute('href','#component/'+tool.id);
+    node.setAttribute('aria-label',c.name+'. '+groups.get(c.category).title+'. Determinism is '+levels[c.level-1][0]+'.');
+   }
+   arranged=undefined;
+  }
   syncView();
   pool=rows.filter(c=>(!family||c.category===family)&&(!level||c.level===level));
   syncLevel(level);
@@ -64,13 +76,13 @@ export function atlas({data,glyph,esc,open,clear,edges}){
    if(selected&&family)b.setAttribute('aria-label','Clear '+groups.get(family).title+' filter');
    else b.removeAttribute('aria-label');
   }
-  $('#tally').textContent=pool.length+(pool.length===1?' component':' components');
+  $('#tally').textContent=pool.length+(data.owner?' group':' component')+(pool.length===1?'':'s');
   list.innerHTML=categories.map(g=>{
    const mine=pool.filter(c=>c.category===g.id);
    return mine.length?`<section class="mapGroup" data-family="${g.id}" aria-labelledby="group-${g.id}"><h3 id="group-${g.id}">${glyph(g.art,18)}${esc(g.title)}<span>${mine.length}</span></h3>
     <div>${mine.map(c=>{
      const starter=overview&&starters[g.id]===c.id;
-     return `<button type="button" class="mapChip"${starter?' data-starter':''} data-entry="${c.id}" data-band="${c.level-1}" aria-controls="finder" aria-expanded="false" aria-label="${esc(c.name)}" aria-description="${starter?'Suggested starting point. ':''}Determinism is ${levels[c.level-1][0]}">${glyph(c.icon,18)}<span>${esc(c.name)}</span></button>`;
+     return `<button type="button" class="mapChip"${starter?' data-starter':''} data-entry="${c.id}"${c.members?` title="${esc(c.members.map(m=>m.name).join(', '))}"`:''} data-band="${c.level-1}" aria-controls="finder" aria-expanded="false" aria-label="${esc(c.name)}" aria-description="${starter?'Suggested starting point. ':''}Determinism is ${levels[c.level-1][0]}">${glyph(c.icon,18)}<span>${esc(c.name)}</span>${c.members?.length>1?`<small aria-hidden="true">${c.members.length}</small>`:''}</button>`;
     }).join('')}</div></section>`:'';
   }).join('')||`<div class="empty"><h3>No matching components</h3><button type="button" class="secondary" data-reset>Clear filters</button></div>`;
   if(!keepCard){

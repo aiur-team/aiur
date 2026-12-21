@@ -1,6 +1,7 @@
 import {glyph,strokes} from './glyphs.js';
 import {factory} from './factory.js';
 import {follow} from './follow.js';
+import {groupDirectory} from './groups.js';
 import {directory} from './directory.js';
 import {currentId} from './trials.js';
 import {factoryStack} from './factory-stack.js';
@@ -121,10 +122,20 @@ export function displayDirectory(data){
  $('#ask').textContent=data.prompt;
  $('#copyPrompt').onclick=e=>copy(e.currentTarget,$('#ask').textContent);
  follow({yard,byId,families,glyph,esc,reduced});
+ // Review a regrouping without changing the ticket demo, guides or component IDs.
+ const grouped=new URLSearchParams(location.search).get('view')==='groups';
+ if(grouped){
+  data=groupDirectory(data);
+  $('#components').classList.add('groupedDirectory');
+  $('#catalogTitle').textContent='Components';
+  $('#catalogTitle').insertAdjacentHTML('afterend',
+   `<span class="groupCount"><a href="./#components" aria-label="Compare the ungrouped list of ${components.length} tools">${components.length} tools</a> in ${data.components.length} groups</span>`);
+  $('#results').setAttribute('aria-label','Groups by category');
+ }
  const panel=directory({data,esc,menu,glyph});
  const select=atlas({data,glyph,esc,...panel});
  panel.connect(select);
- factoryStack({byId,glyph,esc});
+ factoryStack({byId:grouped?new Map(data.components.map(c=>[c.id,c])):byId,glyph,esc,grouped});
  $('#nav [href="#stack"]').hidden=false;
  settleAnchor();
 }

@@ -9,6 +9,7 @@ This repository records operator decisions for every machine, Executor and worke
 
 ## 2026-12-21
 
+- **Review a smaller catalog first.** Try grouping related tools by what people want to do. Limit the [proposal](../../website/review/GROUPS.md) to the homepage list and factory stack until approved. Preserve every component ID and review packaging separately.
 - **Show only active proposals.** Keep Phone App and Watch App on hold until each is requested. Rename the embedded Conversation Widget to Chat. Show the planned providers for each operation. Leave device alert preferences to the operating system. See [the V1 change](https://github.com/aiur-team/aiur/pull/9388).
 - **Move the component card and its tab together.** Use the same animation clock to keep the [selected icon](../../website/HOMEPAGE.md#browse-and-select) aligned with the incoming card, including a jump across categories.
 

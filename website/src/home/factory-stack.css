@@ -109,3 +109,19 @@
  .expanded .stackBand .stackItems{grid-template-columns:repeat(2,minmax(0,1fr))}
  #stackMap.expanded .stackBand button{font-size:.8rem}
 }
+
+/* Two groups per stage in Overview. The full stack adds a second pair. */
+.groupedStack #stackMap [role=toolbar]:has(.source,.peer:not([hidden])){
+ border-color:color-mix(in srgb,var(--family) 45%,var(--line))
+}
+.groupedStack .expanded .stackBand .stackItems{grid-template-columns:repeat(4,minmax(0,1fr))}
+@container(min-width:1170px){
+ .groupedStack .expanded .stackBand .stackItems{grid-template-columns:repeat(8,minmax(0,1fr))}
+ .groupedStack #stackMap.expanded .stackBand button{gap:6px;padding-inline:5px}
+}
+@container(max-width:765px){
+ .groupedStack .stackLane .stackItems{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@container(max-width:450px){
+ .groupedStack .expanded .stackBand .stackItems{grid-template-columns:repeat(2,minmax(0,1fr))}
+}

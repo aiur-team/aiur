@@ -25,12 +25,18 @@ function features(items,esc){
  </div>`;
 }
 
+function toolPicker(group,c,esc){
+ return `<nav class="toolPicker" aria-label="Tools in ${esc(group.name)}">
+   ${group.members.map(tool=>`<a href="#component/${tool.id}"${tool===c?' aria-current="true"':''}>${esc(tool.name)}</a>`).join('')}
+  </nav><p class="toolNote" role="status">${esc(c.summary)}</p>`;
+}
+
 export function directory({data,esc,menu,glyph}){
  const {categories,components}=data,byId=new Map(components.map(x=>[x.id,x]));
  const deck=$('#cardDeck'),panel=$('#finder'),about=$('#about'),results=$('#results');
- const edges=dependencies({byId,esc,glyph});
+ const edges=dependencies({byId,esc,glyph,needs:data.graph,via:data.via});
  const groups=new Map(categories.map(c=>[c.id,c]));
- let opener=null,opened=null;
+ let opener=null,opened=null,current=null;
  const reduced=matchMedia('(prefers-reduced-motion: reduce)');
  // Measure the two settled layouts once. Move the map and filters between those
  // positions without rewrapping the card or rebuilding the list on every frame.
@@ -67,25 +73,31 @@ export function directory({data,esc,menu,glyph}){
  const navigation=cardNavigation(panel,reduced,visit);
  const showStrip=componentStrip($('#componentStrip'),{glyph,esc,reduced,visit});
  function open(id,fromLink=false,dot=null,step=0){
-  const c=byId.get(id);if(!c)return;
-  if(opened===c){if(!fromLink)close();return}
+  const group=byId.get(data.owner?.get(id)??id);
+  if(!group)return;
+  const c=fromLink?data.tools?.get(id)??group:group.members?.find(m=>m.level===group.level)??group;
+  const inside=opened===group;
+  if(inside&&(!fromLink||current===c)){if(!fromLink)close();return}
+  const multiple=group.members?.length>1;
+  id=group.id;
   const replace=!!opened;
   // Follow a relationship as one step, regardless of its distance in the list.
-  if(replace&&fromLink)step=1;
+  if(replace&&fromLink&&!inside)step=1;
   if(dot){
    // Inspect the graph in place. Moving focus to the article would blur the
    // dot, dismiss the popover and move the graph away from the pointer.
    dot.focus({preventScroll:true});
    opener=dot;
   }else if(!opened)opener=document.activeElement;
-  opened=c;
+  opened=group;
+  current=c;
   const play=navigation.begin(step);
   const pool=select(id,!!dot);
   // Following a relationship keeps the original opener unless filtering rebuilt it.
   const keepOpener=replace&&fromLink&&opener?.isConnected;
   if((fromLink||step)&&!keepOpener)opener=results.querySelector(`[data-entry="${id}"]`)||$('#mapLegend [aria-pressed=true]');
-  navigation.select(c,pool);
-  panel.dataset.family=c.category;
+  navigation.select(group,pool);
+  panel.dataset.family=group.category;
   panel.dataset.band=c.level-1;
   const [balance,meaning]=levels[c.level-1];
   const channels=(c.interfaces??[]).filter(name=>!['Skill','CLI','Library'].includes(name)).map(name=>
@@ -94,16 +106,16 @@ export function directory({data,esc,menu,glyph}){
    `<code aria-label="${label} ${esc(value)}">${esc(value)}</code>`).join('');
   const command=(label,...items)=>`<div><dt>${label}</dt><dd>${codes(label,items)}</dd></div>`;
   const optional=optionalGroups(c.optionalSkills).map(({slug,items})=>
-   `<div><dt>Optional skills from <a href="#component/${esc(slug)}">${esc(byId.get(slug).name)}</a></dt>
+   `<div><dt>Optional skills from <a href="#component/${esc(slug)}">${esc((data.tools??byId).get(slug).name)}</a></dt>
     <dd>${codes('Optional skill',items.map(item=>item.name))}</dd></div>`).join('');
   about.innerHTML=`<div class="unitIntro">
-    <div class="unitTitle"><span class="unitIcon">${glyph(c.icon,26)}</span><h2 id="componentName">${esc(c.name)}</h2></div>
-    <div class="unitTags"><span class="family">${esc(groups.get(c.category).title)}</span>
+    <div class="unitTitle"><span class="unitIcon">${glyph(group.icon,26)}</span><h2 id="componentName">${esc(group.name)}</h2></div>
+    <div class="unitTags"><span class="family">${esc(groups.get(group.category).title)}</span>
      <span class="levelName" title="${esc(meaning)}" aria-label="Determinism is ${esc(balance)}">
       <span aria-hidden="true">${levels.map((_,i)=>`<i class="${i<c.level?'lit':''}"></i>`).join('')}</span>${esc(balance)}</span>
      <span class="previewTag">V1 proposal</span></div>
-    <p>${esc(c.summary)}</p>
-    ${features(c.features,esc)}
+    <p>${esc(group.summary)}</p>
+    ${multiple?toolPicker(group,c,esc):features(c.features,esc)}
    </div>
    ${componentDiagram(c)}
    <div class="unitAccess">
@@ -117,11 +129,15 @@ export function directory({data,esc,menu,glyph}){
    </div>
    <div class="unitBottom">
     ${edges.render(id)}
-    <a class="unitDocs" href="${esc(c.spec)}">${glyph('document-text',18)}Read more</a>
+    <a class="unitDocs" href="${esc(c.spec)}"${multiple?` aria-label="Read more about ${esc(c.name)}"`:''}>${glyph('document-text',18)}Read more</a>
    </div>`;
   present(true);
-  showStrip(c,pool,play?.());
-  if(!fromLink)history[replace?'replaceState':'pushState']({aiurDemo:true},'','#component/'+id);
+  showStrip(group,pool,play?.());
+  if(inside){
+   about.querySelector('.toolPicker [aria-current]')?.focus({preventScroll:true});
+   return;
+  }
+  if(!fromLink)history[replace?'replaceState':'pushState']({aiurDemo:true},'','#component/'+c.id);
   if(dot)return;
   if(step){
    if(fromLink)panel.focus({preventScroll:true});
@@ -158,9 +174,10 @@ export function directory({data,esc,menu,glyph}){
  function restore(){
   let hash=currentHash(location.hash);
   const id=hash.split('#component/')[1];
-  if(id!==undefined&&!byId.has(id))hash='#components';
+  const all=data.tools??byId;
+  if(id!==undefined&&!all.has(id))hash='#components';
   if(hash!==location.hash)history.replaceState(history.state,'',hash);
-  if(byId.has(id))open(id,true);else hide(false);
+  if(all.has(id))open(id,true);else hide(false);
  }
  $('#close').onclick=close;
  document.addEventListener('keydown',e=>{
