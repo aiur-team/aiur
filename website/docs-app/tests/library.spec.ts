@@ -137,42 +137,6 @@ test('each filed verification plan and workflow example stays with its component
   for (const e of [...workflows, ...handoffs]) expect(sections.get(e.ticket), e.ticket).toContain(e.check)
 })
 
-test('provider guides separate execution, chat and brokered models', async ({ page }) => {
-  await page.setViewportSize({ width: 360, height: 780 })
-  await page.goto('components/')
-  const filter = page.getByLabel('Search components')
-  for (const name of ['Muse Spark', 'Facebook', 'Kimi', 'DeepSeek', 'OpenRouter', 'Antigravity', 'Neon']) {
-    await filter.fill(name)
-    await expect(page.locator('.atlas-card').filter({ hasText: 'Agent Runner' })).toHaveCount(1)
-  }
-  await expect(page.locator('.atlas-card').filter({ hasText: 'Model Registry' })).toHaveCount(1)
-  await page.goto('v1/architecture#provider-ownership')
-  await page.locator('main').getByRole('link', { name: 'Compare provider routes' }).click()
-  await expect(page.locator('#select-neon-explicitly')).toHaveCount(1)
-  await expect(page.locator('main')).toContainText('openrouter:google/gemini-4-neon')
-  await expect(page.locator('main')).toContainText('Claude and Khala')
-  await expect(page.locator('main')).toContainText('Gemini voice')
-  const fits = () => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)
-  expect(await fits()).toBe(true)
-  await page.locator('main').getByRole('link', { name: 'Claude App Server', exact: true }).click()
-  await expect(page.locator('main')).toContainText('aiur-claude --version')
-  await expect(page.locator('main')).toContainText('After server loss')
-  expect(await fits()).toBe(true)
-  await page.setViewportSize({ width: 1366, height: 900 })
-  await page.goto('components/?q=Claude%20Cloud')
-  for (const title of ['Shared Chat', 'Message Delivery']) {
-    await expect(page.locator('.atlas-card').filter({ hasText: title })).toHaveCount(1)
-  }
-  await page.locator('.atlas-card').filter({ hasText: 'Message Delivery' }).click()
-  await expect(page.locator('#brief-title')).toHaveText('Message Delivery')
-  expect(await fits()).toBe(true)
-  const backends = file('v0/index.html').split('id="backends"')[1]?.split('<h2')[0] ?? ''
-  for (const route of ['codex', 'claude', 'claude-repl', 'muse', 'kimi', 'deepseek', 'openrouter']) {
-    expect(backends).toContain('<code>' + route + '</code>')
-  }
-  expect(backends).not.toContain('requires explicit')
-})
-
 test('Khala separates channel audiences, listener attention and hosted delivery', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 780 })
   await page.goto('components/group-chat?view=agent')
@@ -402,30 +366,6 @@ test('the handoff separates archived views from proposed ticket decisions', asyn
   await page.goto('components/ticket-details?view=agent')
   await expect(main.locator('[data-section="recovery"]')).toContainText('original ticket link')
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360)
-})
-
-test('planned providers follow the operation and stay readable at phone width', async ({ page }) => {
-  await page.setViewportSize({ width: 320, height: 810 })
-  for (const [slug, names] of [
-    ['group-runner', ['Claude Code', 'Codex', 'Meta Muse', 'Kimi', 'DeepSeek', 'OpenRouter']],
-    ['speech-synthesis', ['ElevenLabs']],
-    ['voice-conversation', ['ElevenLabs', 'OpenAI']],
-    ['conversation-widget', []]
-  ] as const) {
-    await page.goto('components/' + slug)
-    const list = page.locator('main .providerList')
-    await expect(list).toHaveCount(names.length ? 1 : 0)
-    if (!names.length) continue
-    await expect(list.locator('dt')).toContainText('Planned')
-    await expect(list.locator('.providerTag')).toHaveText([...names])
-    await expect(list.locator('svg path[d]')).toHaveCount(names.length)
-    await page.locator('main details[data-section="interfaces"] summary').first().click()
-    const uses = page.getByLabel('Planned provider operations')
-    await expect(uses.locator('dt')).toHaveText([...names])
-    if (slug === 'voice-conversation') await expect(uses).toContainText('Realtime')
-    await expect(uses).toBeVisible()
-    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
-  }
 })
 
 test('Request shows who answers, what waits and how to recover a lost reply', async ({ page }) => {

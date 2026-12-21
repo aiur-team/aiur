@@ -480,26 +480,19 @@ Full intent: [multi-gateway/intent.md](multi-gateway/intent.md).
 
 ### Worker sandbox egress
 
-- The default worker jail allows model traffic only to the exact HTTPS origins
-  configured for the dispatched provider, validated before the worker starts.
-  Unknown origins are denied.
+- The default worker jail allows model traffic only to the exact HTTPS origins configured for the dispatched provider, validated before the worker starts. Unknown origins are denied.
 - Ticket: #8047 (DEC-007 in its plan).
 
 ### Dashboard design
 
-- The Alerts and Report pages are removed from the dashboard design: they
-  duplicated Commands.
-- Build page: views, filters and sort sit in one toolbar row. Workflows and
-  Gateways are views or filters inside Build, collapsed by default.
-- All visible UI changes start from the Claude Design canvas and the shared
-  component library (#8325, #8326).
+- The Alerts and Report pages are removed from the dashboard design: they duplicated Commands.
+- Build page: views, filters and sort sit in one toolbar row. Workflows and Gateways are views or filters inside Build, collapsed by default.
+- All visible UI changes start from the Claude Design canvas and the shared component library (#8325, #8326).
 
 ### Stale Commands
 
-- Placeholder Commands with no real question are retired (mooted with a reason),
-  not left open.
+- Placeholder Commands with no real question are retired (mooted with a reason), not left open.
 
 ### Docs example #2975
 
-- Update the obsolete Build Order docs example to the current Build interface; do
-  not retire it.
+- Update the obsolete Build Order docs example to the current Build interface; do not retire it.
