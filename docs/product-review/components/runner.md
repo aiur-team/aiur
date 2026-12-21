@@ -7,6 +7,7 @@ In discussion · No decisions or sign-off.
 - Agent Runner owns one bounded attempt and its history. Capability Routing is separate guidance for checking a session and selecting an authorized path. A direct supported session needs no bridge.
 - Proposed success case — disconnect while an agent reproduces a failing test. Reconnect with the original key, see missed progress, retrieve the report and check it independently. Count one launch.
 - Recovery case — if the launch reply disappears, look up the attempt before retrying. If still uncertain, show that uncertainty. Preserve the payer and deadline. A clean exit alone cannot prove delivery.
+- Reviewer found “Check which tools are available” ambiguous. Suggested wording for review — “Check what this agent session can do.” No approval. Next explore retry identity.
 - Executor guidance cannot authorize launches. Open — what delegation needs approval?
 - The prompt can come from an app or agent. Executor is optional. Open — should follow-ups target the same session by default? No disagreement recorded.
 
@@ -37,3 +38,15 @@ In discussion · No decisions or sign-off.
 **Evidence and alternative.** [Executor sources](../README.md#executor), implementation/components/BO-78.md, implementation/guides/66-78.json and studies/round-2-work.md at the revision above. Main directory card executor-fallback mentions a small recovery helper. Open #9344–#9346 specify a skill, reconnect guidance and an example. Reuse owner records without adding a persistent supervisor. Runner #9061–#9063 cover the attempt side.
 
 **Proposed check.** Two independent tickets can proceed. If the lead closes and returns after losing one launch reply, inspect the original records before acting. No duplicate worker. This is a design example only. No user decision yet on autonomous delegation.
+
+## 2026-12-21 · From the card to the code
+
+**Prompt and feedback.** The reviewer found it hard to tell what Runner owns. The first feature sounded like the Skills directory. Before testing failure cases, they asked about Aiur’s programming style, then which responsibilities belong to skills and which to code.
+
+**Design answer.** V1.md and DESIGN.md at the review root above favor independently installable packages. Each operation’s owner handles validation, state changes and errors. No project-wide OO or functional rule was found. Named operations leave internal structure open. Prefer small functions here unless a class solves a specific lifetime problem. This is advice only.
+
+**Skill boundary.** Per implementation/integration/SKILLS.md, /aiur (BO-42, Skills card /#component/group-discovery) finds a guide. /aiur-tools route checks whether this session can do the requested operation for this destination, including whether a reply is possible. BO-20 #9134–#9136 describe guidance and examples, with permission checks enforced by the destination. /aiur-agent-run run guides one launch or recovery. The caller chooses the task and role. The provider runs the agent loop.
+
+**Code boundary.** In the proposed components/group-runner/src/ package, attempt.ts → reserveAttempt (#9061) binds one intent to a key with zero launches. session.ts → openSession (#9062) binds the session, instructions and tool limits before the first turn. recovery.ts → recoverAttempt (#9063) reads missed events and separates answer, output and exit. The run operation ties these together. examples/delegate.mts (#9064) demonstrates use from another process. These are plans, with no class hierarchy specified.
+
+**Candidate check and open point.** A guide can be installed while a particular session cannot reply. Show the missing capability before relying on a reply. Suggested copy above targets the main Runner group feature and corresponding docs. No change requested to Skills. How should a caller identify a deliberate second run of the same prompt?
