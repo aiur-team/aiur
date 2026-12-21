@@ -1,10 +1,10 @@
 # V1 product review handoff
 
-**Resume with [Runner](README.md#runner).** No component conversation has been recorded yet. No sign-offs. Follow the [recording instructions](RECORD.md) and [source index](README.md). Check the latest remote revision before writing.
+**Resume with [Runner](README.md#runner).** See the [opening discussion](components/runner.md). No sign-offs. Follow the [recording instructions](RECORD.md) and [source index](README.md). Check the latest remote revision before writing.
 
 ## Current focus
 
-Runner groups [Agent Runner](https://github.com/aiur-team/aiur/blob/v1/docs/research/2026-12-15-aiur-v1-component-review/implementation/components/BO-01.md) and [Capability Routing](https://github.com/aiur-team/aiur/blob/v1/docs/research/2026-12-15-aiur-v1-component-review/implementation/components/BO-20.md). Start with the user's question or a dropped connection during a delegated task. Can the caller recover the original result without a second launch or a change of payer?
+Runner groups [Agent Runner](https://github.com/aiur-team/aiur/blob/v1/docs/research/2026-12-15-aiur-v1-component-review/implementation/components/BO-01.md) and [Capability Routing](https://github.com/aiur-team/aiur/blob/v1/docs/research/2026-12-15-aiur-v1-component-review/implementation/components/BO-20.md). We introduced recovery after a disconnect. Keep one attempt and payer, and check delivery separately from exit. This is the V1 proposal. Next ask what went wrong the last time a delegated task lost contact. Compare the experience with direct delegation before proposing changes. See [affected files and tickets](components/runner.md) for BO-01, BO-20, their guides and the Runner card. Preview access returned 401. No live verification.
 
 ## Existing context
 
