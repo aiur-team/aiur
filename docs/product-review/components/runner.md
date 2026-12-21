@@ -2,7 +2,7 @@
 
 In discussion · No sign-off.
 
-Reviewer direction across Aiur — lean functional where practical, especially in Rust and TypeScript. Minimize redundant state. Preserve what the responsible layer needs for fast recovery. Avoid duplicating ticket and worker lifecycles.
+Reviewer direction across Aiur — lean functional where practical, especially in Rust and TypeScript. Minimize redundant state. Preserve what the responsible layer needs for fast recovery. Avoid duplicating ticket and worker lifecycles. Prefer GitHub for shared progress across gateways. No takeover policy agreed.
 
 ## Takeaways
 
@@ -72,3 +72,11 @@ Reviewer direction across Aiur — lean functional where practical, especially i
 **Proposed example.** Disconnect after a PR opens. Locate it and continue review without another launch. If no shared result is visible, inspect the original attempt and receipt, flag uncertainty promptly and keep unrelated work moving. On authorized transfer, reject stale publication from the returning worker and preserve its unique changes. Measure detection time, time to safe progress and duplicate work separately. Unresolved tradeoff — automatic takeover after claim expiry can repeat local effort. Waiting can delay recovery.
 
 **Related targets.** Runner BO-01 #9061/#9063 and Ticket Handling BO-09 #9093. Under implementation/components/ see BO-07.md #9085, BO-03.md #9069/#9071, BO-26.md #9158 and BO-38.md #9203/#9205. Cross-reference [Tickets](README.md#tickets), [Workspaces](README.md#workspaces) and [Gateway](README.md#gateway) cards and guides. These are proposed checks. No sign-off.
+
+## 2026-12-21 · Multi-gateway work without a central coordinator
+
+**Reason for the preference.** The reviewer wants multiple machines to cooperate by reading shared ticket state and work progress from GitHub. Requiring a central agent or a second synchronized ticket database would undermine that benefit. This did not answer the earlier timeout question.
+
+**Answer and evidence.** For GitHub-backed projects, derive the next action from issue history and linked work. BO-07 #9085 covers independent GitHub reads and BO-09 #9092–#9093 covers the decision. A shared read leaves a race between two callers. BO-03 #9069 requires a single atomic winner before coordinated launch (BO-01 #9061). BO-03 #9071 separately protects publication where supported. A label alone cannot guarantee either. GitHub support for all protected operations remains unverified. No requirement to remove other tracker adapters.
+
+**Acceptance proposal.** Start a fresh gateway with no first-machine cache. It should identify an existing PR and pending review. Race both machines for an unclaimed ticket and observe only one authorized start. Open question for the Runner and Tickets guides — what evidence of progress should reach GitHub before a PR exists?
