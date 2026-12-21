@@ -4,7 +4,7 @@
 
 ## Current focus
 
-Runner groups [Agent Runner](https://github.com/aiur-team/aiur/blob/v1/docs/research/2026-12-15-aiur-v1-component-review/implementation/components/BO-01.md) and [Capability Routing](https://github.com/aiur-team/aiur/blob/v1/docs/research/2026-12-15-aiur-v1-component-review/implementation/components/BO-20.md). The reviewer wants to understand the diagram before discussing failures. A chat app or lead agent can call Runner. Executor (BO-78) is the optional planner and supervisor. Next clarify whether a second chat message continues the same worker session. See [affected files and tickets](components/runner.md) for BO-01, BO-20, their guides and the Runner card. Preview access returned 401. No live verification.
+Runner groups [Agent Runner](https://github.com/aiur-team/aiur/blob/v1/docs/research/2026-12-15-aiur-v1-component-review/implementation/components/BO-01.md) and [Capability Routing](https://github.com/aiur-team/aiur/blob/v1/docs/research/2026-12-15-aiur-v1-component-review/implementation/components/BO-20.md). The reviewer wants to understand the diagram before discussing failures. A chat app or lead agent can call Runner. Executor (BO-78) is the optional planner and supervisor. The Executor diagram calls the agent Coordinator. Its skill proposes an action. Existing tools enforce claims and permissions before Runner launches. Next clarify what the lead may delegate without asking. Runner remains current. See the Runner log for Executor #9344–#9346. See [affected files and tickets](components/runner.md) for BO-01, BO-20, their guides and the Runner card. Preview access returned 401. No live verification.
 
 ## Existing context
 
