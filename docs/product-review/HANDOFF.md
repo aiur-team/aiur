@@ -1,45 +1,42 @@
-# V1 product review handoff
+# Aiur V1 product review handoff
 
-**Resume with [Runner](README.md#runner).** See the [full discussion](components/runner.md). No sign-offs. Follow the [recording instructions](RECORD.md) and [source index](README.md). Check the latest remote revision before writing.
+**Resume [Runner](README.md#runner) · In discussion · No sign-offs.** The reviewer is reading BO-01 implementation units #9061–#9062. Follow their next question. Keep replies brief. The [chronological conversation](components/runner.md) preserves the reasoning behind the findings below.
 
-## Guidance for the researcher across all components
+## How to use this handoff
 
-The reviewer is sharing product goals and experience. These comments imply no criticism of the existing research, specifications or components. Check how well the current design meets the goals. Where it already fits, explain why and keep it. Where evidence shows a gap, describe the user impact and propose a proportionate change. The researcher has discretion over implementation details. Treat examples and preferences as context unless the reviewer explicitly makes a decision. No redesign, implementation authorization or sign-off follows from this guidance.
+File findings under the product area responsible for the outcome, wherever the conversation began. Link to the original discussion and [component sources](README.md). Preserve one chronological record per component following [RECORD.md](RECORD.md). Update affected areas when a later decision or spec revision changes the answer.
 
-## Current position
+The reviewer is sharing experience and product goals. Check the existing design first. Keep what fits and explain any gap. Implementation choices belong to the researcher. Examples and preferences do not authorize implementation, trials, activation or sign-off. Review against [latest V1](https://github.com/aiur-team/aiur/blob/v1/V1.md). Latest comparison here used c2f6c95. The preview returned 401, so the review used main’s directory and V1 guides.
 
-Latest discussion — self-improvement for both product outcomes and factory behavior. Assess whether the existing BO-19 #9132 checkpoint can also detect missed intent in successful runs. See [Runner log](components/runner.md), implementation/integration/OPTIMIZE.md, BO-33 #9187 and BO-51 #9255. Reviewer suggests low-cost signals and sampling before deeper investigation. Include seemingly successful runs to catch blind spots. Separate reviewer proposed,  no monitoring or new service authorized. Runner stays open.
+## Planning and ticket ownership
 
-Latest reviewer goal — accept mixed feedback in chat or Request reviews. Keep the original worker focused. Route unrelated observations to an existing owner when possible, otherwise surface new work. Assess the full path across BO-15 #9117, BO-08 #9088–#9091, BO-07 #9085 and BO-50 #9253–#9254. See Runner notes for the screenshot example. No mandatory prompts or sign-off.
+- [Intake](README.md#intake) and [Tickets](README.md#tickets) · [When a quick fix grows](components/runner.md#review-25). The reviewer wants unfinished work to remain discoverable without an issue for every edit. Consider BO-08 #9088–#9091 when work outlives a session. Reuse an existing issue where possible. A mandatory prompt risks slowing agents. No automatic conversion policy chosen.
+- [Fleet](README.md#fleet) and [Executor](README.md#executor) · [Visibility](components/runner.md#review-24) and [delegation](components/runner.md#review-03). BO-39 #9207–#9208 reports observed activity. Missing coverage cannot establish absence. BO-78 #9344–#9346 is optional. The lead decides what to delegate. BO-03 #9069 controls ownership.
 
-Latest discussion at Runner #9062 — known roles should load required guidance before work. BO-40 #9211 and AGENT-ROLES.md describe role mappings. Unexpected scope changes remain open. Assess reusing step selection alongside Intake #9088. At V1 c2f6c95 the code role now advises milestone pushes and the BO-01 cloud fixture shows time remaining on entry and resume. These update earlier findings.
+## Review feedback and communication
 
-Resume [Runner](components/runner.md) at BO-01 V1-01-A (#9061). Reviewed direct local reservations versus shared coordinated records at V1 c2f6c95. The shared storage backend remains a candidate. Latest concern — direct work can become invisible or duplicated. See [Runner](components/runner.md) for Intake #9088, Fleet #9207–#9208, Runner #9062 and Tickets #9069/#9093. Latest proposal for review — use Intake on scope growth and require a confirmed shared link before cross-gateway delegation. Preserve the local attempt as evidence. No automatic conversion or final storage choice found. See Runner log for BO-01, BO-08, BO-03, BO-07 and BO-09. No ticket-per-change rule. Clarified that BO-08 #9089 guards proposed tracker edits. No automatic detection of scope growth found. Reviewer cautions that enforcement can slow agents and increase complexity. Prefer guidance first. No mandatory handoff prompt approved.
+- [Request](README.md#request), [Chat](README.md#chat) and [Listeners](README.md#listeners) · [Screenshot example](components/runner.md#review-29). Keep the original review decision scoped to BO-15 #9117. Route unrelated feedback through Intake to the right ticket and notify its owner once. Check BO-07 #9085 and BO-50 #9253–#9254 for safe updates and evidence of receipt. The end-to-end behavior remains unverified.
 
-## Interim checkpoint for the researcher
+## Roles and skill delivery
 
-**Runner remains open.** Earlier discussion covered [BO-01, verification choice](https://github.com/aiur-team/aiur/blob/v1/docs/research/2026-12-15-aiur-v1-component-review/implementation/components/BO-01.md#L201). The reviewer is reading the spec and will steer the next question. Keep replies brief. [Chronological notes and examples](components/runner.md) cover the review through this checkpoint against V1 e5686e9.
+- [Priorities](README.md#priorities), [Skills](README.md#skills) and [Runner](README.md#runner) · [Role pickup](components/runner.md#review-28). BO-40 #9211 preserves role assignments. BO-41 provides content and BO-01 #9062 checks required delivery before work. Assess how a new specialty is recognized mid-session even when the ticket stays the same. See AGENT-ROLES.md and implementation/launch/ROLES.md.
+- [Discovery](components/runner.md#review-14). BO-20 #9134–#9135 can inspect available operations without launching an agent. Clarify this distinction on the Runner card. The repeated verb in /aiur-agent-run run is a [minor naming concern](components/runner.md#review-13).
 
-**First research question.** The reviewer favors making every component formally verifiable by design while keeping execution of formal checks optional. They also want the factory to help other repositories produce verifiable code. Assess where the design already supports this and where it leaves a gap. Distinguish a checked model from evidence that its implementation follows that model.
+## Execution and recovery
 
-- Start with [METHODS.md](https://github.com/aiur-team/aiur/blob/v1/docs/research/2026-12-15-aiur-v1-component-review/implementation/integration/METHODS.md), ASSURANCE.md and VERIFICATION.md in the same directory. The 20 conditional candidates and 58 direct checks describe verification choices. Those counts alone cannot establish which components are verifiable by design.
-- Trace BO-01 #9063 through the Runner TLC study and the proposed cross-project skill. Explain what an implementer can verify about duplicate launches, what the provider must guarantee and what remains untested. Check discoverability in Runner and Tests docs.
-- Review operational recovery separately. Can an agent see its budget and flag an underestimated task without rushed delivery or repeated starts? Can a second gateway safely resume from shared work after loss of contact? See BO-01 #9061–#9064, BO-03 #9069–#9071, BO-09 #9093/#9095 and BO-26 #9158.
-- Keep language boundaries justified by concrete responsibilities. BO-13 handles whole-worker cleanup. No demonstrated need for a second Runner backend language. BO-20 #9134–#9135 already supports discovery without launch. Minor wording feedback is in the log.
+- [Runner](README.md#runner) and [Gateway](README.md#gateway) · [Reservation](components/runner.md#review-23) and [lost contact](components/runner.md#review-10). BO-01 #9061–#9063 keeps direct attempts local. Coordinated attempts need a shared record. GitHub-backed ownership is a candidate. BO-38 #9205 and BO-09 #9093/#9095 reconcile before replacement. Expiry alone cannot resolve an unknown start. Review prolonged uncertainty under integration/COORDINATION.md.
+- [Workspaces](README.md#workspaces) and [Models](README.md#models) · [Recovery decision](components/runner.md#review-11). Prefer frequent branch pushes and accept limited rework after safe takeover. Skip workspace synchronization. The current code role includes milestone pushes. Preserve unpublished files under BO-26 #9158. [Account switching](components/runner.md#review-09) does not change the work key or transfer private sessions. BO-79 remains optional under BO-24.
+- [Healthy overruns](components/runner.md#review-17). Avoid rushed delivery and restart loops. The newer BO-01 cloud fixture shows remaining time at entry and resume. What happens when the estimate was too low still warrants review.
 
-## Existing context
+## Architecture and verification
 
-- Review against the latest [V1 plan](https://github.com/aiur-team/aiur/blob/v1/V1.md). This review started from [the subscription, messaging and terminal changes](https://github.com/aiur-team/aiur/pull/9392).
-- Start with one component. Explain what it does by itself before adding integrations. Minimize time to verified delivery, retries and intervention. Check the direct agent alternative.
-- The [cloud study](https://github.com/aiur-team/aiur/blob/v1/docs/research/2026-12-15-aiur-v1-component-review/implementation/launch/CLOUD.md) distinguishes a provider capability from verified Aiur support. No API key requirement for eligible Claude or Codex subscription users. A missing reply is not permission to launch again.
-- The terminal interface remains eligible at the end of the order. Phone and Watch remain on explicit hold.
+- [Design preferences](components/runner.md#review-05). Favor functional design where practical, keep facts with their owners and derive progress. Prefer GitHub for shared ticket history. [Language boundaries](components/runner.md#review-20) need a clear purpose. BO-13 owns process-tree cleanup. No second Runner backend language required by current evidence.
+- [Tests](README.md#tests) · [Reviewer direction](components/runner.md#review-22). Design every component for formal verification while keeping proof execution optional. Support other repositories too. Compare V1.md, integration/METHODS.md, ASSURANCE.md and VERIFICATION.md with [Runner recovery research](components/runner.md#review-21). The 20 conditional choices and 58 direct checks describe methods, not proof coverage. Explain how a checked model relates to actual implementation.
 
-## Decisions and open work
+## Product and factory improvement
 
-Favor frequent pushes to the working branch. Accept limited rework of unpublished changes and avoid syncing unfinished workspaces. Use the latest verified branch push as the recovery point once takeover is authorized. No push interval or timeout chosen. No Runner sign-off.
+- [Workflows](README.md#workflows), [Analytics](README.md#analytics), [History](README.md#history) and [Optimize](README.md#optimize) · [Problem](components/runner.md#review-30) and [proposed approach](components/runner.md#review-31). The reviewer supports inexpensive signals, sampling apparently successful runs and investigating credible deviations from product goals or factory rules. Consider extending BO-19 #9132 using BO-33 #9187 and authorized evidence under BO-51 #9255. Compare missed feedback, false alarms, token cost and recurrence after an approved improvement. See integration/OPTIMIZE.md. No monitoring authorized.
 
-Reviewer direction across Aiur — favor functional design where practical, minimize redundant state and keep authoritative records at the appropriate layer and derive progress from facts. No formal style mandate or sign-off. The primary agent reconciles changes to the product.
+## Session continuity
 
-## Return to the primary agent
-
-Share the pushed revision, link to this file at that revision, component records, decisions, exact targets to reconcile and unresolved questions. Never infer sign-off from moving to another component.
+Keep the terminal interface last and Phone and Watch on hold. Use the [cloud study](https://github.com/aiur-team/aiur/blob/v1/docs/research/2026-12-15-aiur-v1-component-review/implementation/launch/CLOUD.md) for subscription eligibility and evidence limits. On pause share the verified remote revision and permalinks. Moving on never implies approval.

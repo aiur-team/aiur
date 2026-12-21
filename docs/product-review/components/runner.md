@@ -35,6 +35,8 @@ Product preferences for the researcher to assess across Aiur — lean functional
 - Executor guidance cannot authorize launches. Open — what delegation needs approval?
 - The prompt can come from an app or agent. Executor is optional. Open — should follow-ups target the same session by default? No disagreement recorded.
 
+<a name="review-01"></a>
+
 ## 2026-12-21 · Opening review
 
 **Prompt.** What does the Runner card promise, and when would it improve on simply asking an agent directly?
@@ -45,6 +47,8 @@ Product preferences for the researcher to assess across Aiur — lean functional
 
 **Sources and possible change targets.** See [Runner index](../README.md#runner) for exact spec, study and issue links. At [V1 e5686e9](https://github.com/aiur-team/aiur/tree/e5686e9b2338ff719ac57e93a58d077e51192de7), under `docs/research/2026-12-15-aiur-v1-component-review/` see `studies/round-1-run.md` and within `implementation/` see `launch/CLOUD.md`, `components/BO-01.md` (#9061–#9064), `components/BO-20.md` (#9134–#9136), `guides/01-13.json` and `guides/14-26.json`. Card source on main is `website/public/directory.json` → Runner. Routes are `/#component/group-runner`, `/docs/?group=runner#component-detail`, `/docs/components/group-runner` and `/docs/components/capability-routing`. No changes requested to those sources.
 
+<a name="review-02"></a>
+
 ## 2026-12-21 · Reading the prompt arrow
 
 **Question.** Before discussing pain points, the reviewer wanted to test two readings of the diagram. Can a custom chat app start an agent, and can a lead agent delegate several tickets through Runner?
@@ -52,6 +56,8 @@ Product preferences for the researcher to assess across Aiur — lean functional
 **Answer.** Both are callers. A direct run needs no ticket. For coordinated work, each authorized child has a separate attempt with permission checked again at launch. BO-01 (#9061, #9062, #9064) covers binding and delegation. The arrow represents a task request. A chat message may instead be a follow-up if the session permits it (BO-20 #9134–#9135 and CLOUD.md). Proposed check — one agent handling three independent tickets can track three attempts and reconnect to just one.
 
 **Clarification.** The reviewer asked whether “coordinator” named another component. That was shorthand for the lead agent. The reviewer’s original term matches [Executor](../README.md#executor), a separate optional tool for planning, delegation and supervision (implementation/components/BO-78.md and integration/GROUPS.md under the review root above). An existing lead can call Runner directly. No new component or decision. Open question for the diagram — what should a second message do?
+
+<a name="review-03"></a>
 
 ## 2026-12-21 · Executor handoff
 
@@ -62,6 +68,8 @@ Product preferences for the researcher to assess across Aiur — lean functional
 **Evidence and alternative.** [Executor sources](../README.md#executor), implementation/components/BO-78.md, implementation/guides/66-78.json and studies/round-2-work.md at the revision above. Main directory card executor-fallback mentions a small recovery helper. Open #9344–#9346 specify a skill, reconnect guidance and an example. Reuse owner records without adding a persistent supervisor. Runner #9061–#9063 cover the attempt side.
 
 **Proposed check.** Two independent tickets can proceed. If the lead closes and returns after losing one launch reply, inspect the original records before acting. No duplicate worker. This is a design example only. No user decision yet on autonomous delegation.
+
+<a name="review-04"></a>
 
 ## 2026-12-21 · From the card to the code
 
@@ -75,6 +83,8 @@ Product preferences for the researcher to assess across Aiur — lean functional
 
 **Candidate check and open point.** A guide can be installed while a particular session cannot reply. Show the missing capability before relying on a reply. Suggested copy above targets the main Runner group feature and corresponding docs. No change requested to Skills. How should a caller identify a deliberate second run of the same prompt?
 
+<a name="review-05"></a>
+
 ## 2026-12-21 · Ticket progress and fleet stalls
 
 **Trigger.** Before exploring attempt reservation, the reviewer asked how Runner relates to ticket progress. In their V0 experience, coupled worker and ticket states accumulated exceptions until the fleet repeatedly stopped. This is reported experience. The exact failure mechanism remains open.
@@ -84,6 +94,8 @@ Product preferences for the researcher to assess across Aiur — lean functional
 **V1 proposal.** Under implementation/components/, BO-03.md (#9069) gives scoped ownership. BO-01.md (#9061–#9063) retains attempt identity and outcomes. BO-09.md (#9092–#9095) derives Open, Active or Done and the next action from current evidence, showing holds and blockers separately. A standalone run needs no ticket. See [Tickets](README.md#tickets) and Runner guides and cards. Consider reflecting this preference in DESIGN.md and V1.md during primary review.
 
 **Recommendation and proposed acceptance.** Keep decide.ts deterministic given the same evidence, revision and time. Isolate writes in operations such as closeIfCurrent. If a worker opens a PR then vanishes, rediscover that PR and request review once. Keep the ticket Active pending review. If launch status remains unknown, hold duplicate work for that scope while independent tickets proceed. Avoid a mirrored worker state on every ticket. Which V0 condition caused unrelated work to stop?
+
+<a name="review-06"></a>
 
 ## 2026-12-21 · Where progress lives
 
@@ -95,6 +107,8 @@ Product preferences for the researcher to assess across Aiur — lean functional
 
 **Related targets.** Runner BO-01 #9061/#9063 and Ticket Handling BO-09 #9093. Under implementation/components/ see BO-07.md #9085, BO-03.md #9069/#9071, BO-26.md #9158 and BO-38.md #9203/#9205. Cross-reference [Tickets](README.md#tickets), [Workspaces](README.md#workspaces) and [Gateway](README.md#gateway) cards and guides. These are proposed checks. No sign-off.
 
+<a name="review-07"></a>
+
 ## 2026-12-21 · Multi-gateway work without a central coordinator
 
 **Reason for the preference.** The reviewer wants multiple machines to cooperate by reading shared ticket state and work progress from GitHub. Requiring a central agent or a second synchronized ticket database would undermine that benefit. This did not answer the earlier timeout question.
@@ -103,11 +117,15 @@ Product preferences for the researcher to assess across Aiur — lean functional
 
 **Acceptance proposal.** Start a fresh gateway with no first-machine cache. It should identify an existing PR and pending review. Race both machines for an unclaimed ticket and observe only one authorized start. Open question for the Runner and Tickets guides — what evidence of progress should reach GitHub before a PR exists?
 
+<a name="review-08"></a>
+
 ## 2026-12-21 · How to interpret this review
 
 **Clarification.** Discussion of GitHub, functional design and recovery raised a risk that examples could be read as instructions to redesign V1. The reviewer is offering a product perspective and delegates technical choices to the researcher.
 
 **Response.** Added guidance to the shared handoff for every component. Assess the existing proposal first. Preserve a design that meets the goal. For Runner, consider whether a second gateway can resume safely without duplicating work. The researcher can choose how to demonstrate this and which records are necessary. Earlier references to BO-01, BO-03, BO-07, BO-09, BO-26 and BO-38 identify places to check, without implying defects or required edits. No additional acceptance requirement, implementation approval or sign-off.
+
+<a name="review-09"></a>
 
 ## 2026-12-21 · Attempt identity across gateways and provider profiles
 
@@ -119,6 +137,8 @@ Product preferences for the researcher to assess across Aiur — lean functional
 
 **Proposed acceptance.** Switch profiles locally with one authorized writer and verify the checkout and edits survive. On another machine recover a shared checkpoint, report missing local progress and preserve the old checkout when it returns (BO-26 #9158). Do not claim recovery of inaccessible unpushed files. Open — how much progress can be lost before handoff is unacceptable? No implementation choice or sign-off.
 
+<a name="review-10"></a>
+
 ## 2026-12-21 · Disconnected gateway still publishing
 
 **Question only.** Gateway A delegates three tickets to B. A loses contact with B while GitHub continues to show progress. Does A have to remember to avoid sending the same work to C? The reviewer explicitly asked for the current design, without advocating any change.
@@ -126,6 +146,8 @@ Product preferences for the researcher to assess across Aiur — lean functional
 **Answer.** V1 specifies programmatic checks for coordinated launches. Each ticket is reconciled separately using shared ownership, attempt confirmation and matching work such as a PR. B's silence cannot authorize C. Recent pushes can help establish existing work but are neither automatic lease renewals nor proof of present worker health. BO-03 #9070 requires the current holder to renew. Correcting the earlier timeout shorthand, a successor may obtain a claim without permission to repeat an unresolved launch. BO-09 V1-09-D #9095 explicitly blocks replacement even after lease expiry if start is unknown. A confirmed start stays Active in that test. BO-09 #9093 reconciles existing effects and BO-01 #9061/#9063 covers reservation and lookup.
 
 **Evidence limits.** At V1 e5686e9, implementation/integration/COORDINATION.md and HANDOFFS.md describe shared reads. REPLAY.md reports synthetic offline trials with confirmed starts and unknown liveness, plus a withheld retry with a missing receipt. No live three-gateway GitHub test established. No rule found that arbitrary pushes extend ownership. Runner and Tickets scope unchanged. No preference or sign-off inferred.
+
+<a name="review-11"></a>
 
 ## 2026-12-21 · Recovery point for a replacement worker
 
@@ -135,6 +157,8 @@ Product preferences for the researcher to assess across Aiur — lean functional
 
 **Open for researcher.** Check existing coverage before changing anything. No fixed push cadence, loss budget or timeout selected. Elapsed time alone does not resolve an unknown start under BO-09 #9095. Assess how prolonged uncertainty is resolved safely. See implementation/components/BO-01.md #9061/#9063, BO-03.md #9070/#9071, BO-09.md #9093/#9095 and BO-26.md #9158, corresponding Runner, Tickets and Workspaces cards and guides. No component sign-off.
 
+<a name="review-12"></a>
+
 ## 2026-12-21 · Does V1 already encourage frequent pushes?
 
 **Question.** Given the decision to accept some lost edits, the reviewer asked whether skills, instructions or code already promote frequent commits and remote pushes. They suggested enforcement might be excessive.
@@ -143,11 +167,15 @@ Product preferences for the researcher to assess across Aiur — lean functional
 
 **Recommendation awaiting feedback.** Consider one instruction in the existing worker briefing delivered under BO-01 #9062. When authorized, commit and push coherent progress to the working branch at useful milestones and before a planned pause or handoff. Confirm the remote revision or report what remains local. Avoid a timer or separate service unless experience shows a need. No interval, enforcement or new skill approved. Runner and Workspaces guides remain unchanged.
 
+<a name="review-13"></a>
+
 ## 2026-12-21 · Repeated verb in the proposed skill
 
 **Feedback.** Reading BO-01 just below the planned providers, the reviewer found the repeated “run” awkward. Minor naming concern only.
 
 **Explanation.** In implementation/integration/SKILLS.md the family /aiur-agent-run covers run, sandbox, workspace and prewarm (implementation/components/BO-01.md, BO-13.md, BO-26.md and BO-27.md). The group-runner entry in main website/public/directory.json lists the skill and trial action separately. The V1 guide does not document an implicit run action. Consider /aiur-agent run for clarity while retaining explicit action selection. This is a suggestion only. Check the Runner card and /docs/components/group-runner if revised. No ticket change or sign-off.
+
+<a name="review-14"></a>
 
 ## 2026-12-21 · Check access before running anything
 
@@ -157,11 +185,15 @@ Product preferences for the researcher to assess across Aiur — lean functional
 
 **Acceptance example.** Ask whether the current session can launch Claude Code in a given workspace. Inspect without sending a prompt or starting an agent. Report missing evidence if access cannot be established. No live test. See Runner card, /docs/components/capability-routing and /docs/components/group-runner. Existing design appears aligned. No change or sign-off.
 
+<a name="review-15"></a>
+
 ## 2026-12-21 · Run deadline
 
 **Question.** What does the time limit cover? It bounds one attempt, including disconnected time. A reconnect after eight minutes of a ten-minute run leaves two minutes. A cancellation request alone cannot prove the worker stopped.
 
 **Follow-up.** Who sets it? BO-01 and implementation/guides/01-13.json show runner.timeout_seconds as a project setting. The caller passes deadlineMs to run and Runner binds it at launch (#9061). The example of 600 seconds is illustrative. No particular administrator role or unrestricted override is established here. See #9063 for recovery and the Runner guide. No policy decision.
+
+<a name="review-16"></a>
 
 ## 2026-12-21 · Can the worker pace itself?
 
@@ -171,6 +203,8 @@ Product preferences for the researcher to assess across Aiur — lean functional
 
 **Suggestion only.** Include time available in the initial briefing and refresh it on resume. Example for the Runner guide — a worker returning eight minutes into a ten-minute attempt sees two minutes remaining and can prioritize saving progress. No requirement approved.
 
+<a name="review-17"></a>
+
 ## 2026-12-21 · When the work exceeds the estimate
 
 **Trigger and feedback.** The reviewer endorsed giving workers time context. A lead might choose a model, effort and short deadline before discovering hidden complexity. Pressure to meet the estimate could encourage incomplete work. In the reviewer’s V0 experience repeated timeouts and lost progress stretched ticket completion and stalled the fleet. They value automatic recovery as a fallback and want to avoid complex timeout management.
@@ -178,6 +212,8 @@ Product preferences for the researcher to assess across Aiur — lean functional
 **Evidence.** BO-01 #9061 binds a deadline at launch. Reconnection under #9063 preserves it. No explicit way to extend a healthy run was found. BO-01 #9062 could carry time context. Under integration/COORDINATION.md a stale observation alone cannot authorize another launch. Expiry of a run budget does not establish loss of contact or ticket failure.
 
 **Research question.** Can the existing Runner design handle a healthy overrun without reducing quality or repeating work? Compare a worker that discovers a larger change while making verified progress with a worker that goes silent. Keep original acceptance criteria. Surface the mismatch and retain published progress. For silence, reconcile the original attempt before any retry (BO-09 #9093/#9095). Check elapsed time to verified delivery and repeated effort. Consider a warning before a hard stop if needed. No extension, new timer, or automatic retry policy chosen. See BO-01, BO-78 and the Runner guide at /docs/components/group-runner. No sign-off.
+
+<a name="review-18"></a>
 
 ## 2026-12-21 · Why TypeScript for a code-led Runner?
 
@@ -187,6 +223,8 @@ Product preferences for the researcher to assess across Aiur — lean functional
 
 **Evidence and decision test.** BO-01 #9061–#9064, implementation/sources/01-13.json, studies/shell/selection.md and docs/research/2026-12-17-reuse-options/guide/01-13.md#bo-01 clarify the shorter design label. The proposal allows a prebuilt Rust supervisor if a provider path cannot reliably manage processes. Disconnect during cancellation and verify whether a child remains alive. A gap warrants comparing options. No new build requirement or sign-off.
 
+<a name="review-19"></a>
+
 ## 2026-12-21 · Cost of a second implementation language
 
 **Concern.** BO-01’s fallback wording suggested the team might build Runner twice if the TypeScript approach encounters problems.
@@ -195,6 +233,8 @@ Product preferences for the researcher to assess across Aiur — lean functional
 
 **Recommendation.** Before committing to both languages, test disconnection and cancellation early against #9063 and #9064. Compare direct CLI supervision from Node if an SDK hides child exit. Only consider another binary for a reproduced gap that warrants the maintenance cost. No redesign or decision requested.
 
+<a name="review-20"></a>
+
 ## 2026-12-21 · What would justify a second backend language?
 
 **Clarification.** The concern is architectural fit. The reviewer sees a natural split between UI and backend work. Two languages within one backend deserve an equally clear explanation. This refines the prior maintenance concern and leaves language selection to the researcher.
@@ -202,6 +242,8 @@ Product preferences for the researcher to assess across Aiur — lean functional
 **Answer and evidence.** No demonstrated requirement for two backend languages appears in BO-01. A provider CLI can exit while a child process keeps writing. Runner #9063 needs reliable cancellation evidence, while BO-13 Agent Sandbox owns whole-process-tree enforcement and cleanup (see [Sandbox](README.md#sandbox)). That failure could justify a separate supervising process. It does not establish that Node cannot perform the job.
 
 **Recommendation.** Start with one backend language. Before adding Rust, identify the failed guarantee, reproduce it, compare native and Node options with the proposed helper and establish whether the fix belongs to Sandbox or Runner. No second backend approved or prohibited. No change to specs or sign-off.
+
+<a name="review-21"></a>
 
 ## 2026-12-21 · Where formal verification went
 
@@ -213,17 +255,23 @@ Product preferences for the researcher to assess across Aiur — lean functional
 
 **Open.** Distinguish designing a checkable rule for each component from requiring a proof on every build. Researcher to check alignment with earlier intent. No universal mandate or language change inferred.
 
+<a name="review-22"></a>
+
 ## 2026-12-21 · Interim research checkpoint
 
 **Follow-up.** Asked whether every component should be designed for formal verification even when running the checks stays optional. The reviewer endorsed that direction and requested an interim handoff so research can proceed during the Runner discussion.
 
 **Result.** The earlier open intent question is resolved. How to meet that goal remains open to the researcher. The 78 method selections do not by themselves measure design readiness. Compare the promised rule, its model and the implementation evidence using Runner recovery as a concrete case. Preserve earlier work where it fits. No toolchain mandated, no implementation authorized and no Runner sign-off.
 
+<a name="review-23"></a>
+
 ## 2026-12-21 · V1-01-A reservation and direct use
 
 **Question.** Does an attempt require a GitHub ticket and where does a second gateway look? At V1 c2f6c95, BO-01 #9061 reserves an intent before provider choice or workspace setup. For coordinated work the reservation is linked to the work, ownership generation and child. implementation/integration/COORDINATION.md proposes extending the GitHub-backed ownership record with a small shared journal readable after host loss. The issue body and comments are not designated as that store. Backend selection and real cross-host validation remain open.
 
 **Follow-up.** Direct use means an app or agent can ask Runner to reproduce a failure without ticket admission. The local reservation still supports retries. Reserving the same key and intent twice yields one attempt and zero launches until run is called. Reconnecting can read that attempt without sending another prompt. It confers no authority to publish for a shared ticket. No sign-off or architecture change requested.
+
+<a name="review-24"></a>
 
 ## 2026-12-21 · Keeping ad hoc work visible
 
@@ -232,6 +280,8 @@ Product preferences for the researcher to assess across Aiur — lean functional
 **Existing design.** V1 c2f6c95 implementation/integration/HANDOFFS.md links Intake (BO-08 #9088) to Fleet observations (BO-39 #9207–#9208) and shared claims. The coordinated caller checks related outcomes before filing and at pickup. Runner (BO-01 #9062) presents that context before editing. Tickets (BO-07, BO-03 #9069 and BO-09 #9093) provides shared tracking, ownership and recovery. Fleet can show participating workers before a PR exists. Standalone Runner accepts a supplied brief and has no required tracker lookup. Missing coverage cannot prove nobody else is working.
 
 **Recommendation only.** When an investigation becomes a promised fix or needs another session, reuse an existing ticket or propose one through Intake. Example — a worker finds a bug, gets interrupted and another agent can find the diagnosis and next step without repeating the investigation. Check Runner, Intake, Fleet and Tickets guides for this transition. No universal ticket requirement or sign-off.
+
+<a name="review-25"></a>
 
 ## 2026-12-21 · A quick fix grows through feedback
 
@@ -243,17 +293,23 @@ Product preferences for the researcher to assess across Aiur — lean functional
 
 **Recovery test.** Lose the reply after linking. A second gateway should rediscover the link and current owner before any repeat. If confirmation is unavailable, show the handoff as pending. A local-only attempt will not be visible before the shared write. No policy approved. Affected guides are Runner, Intake and Tickets.
 
+<a name="review-26"></a>
+
 ## 2026-12-21 · Who remembers to invoke Intake?
 
 **Follow-up.** The reviewer asked whether creating a ticket when work expands still depends on agent memory. Yes for recognizing scope growth in a standalone conversation. BO-08 #9088 describes skill judgment. The proposed validateProposal in #9089 checks freshness once an edit is proposed. It does not monitor direct conversations.
 
 **Alternative.** Keep judgment about scope in guidance. At an explicit handoff, the caller could prompt for an existing ticket or offer Intake when the link is missing. Check before delegating, without filing on every follow-up. This would catch a missed transition at handoff only. No new requirement or sign-off.
 
+<a name="review-27"></a>
+
 ## 2026-12-21 · Cost of enforcement
 
 **Feedback.** In response to the suggested ticket prompt, the reviewer cautioned that every extra check can slow agents and add complexity.
 
 **Implication.** Treat the prompt as an unapproved alternative. Start by assessing existing guidance. Weigh missed handoffs and duplicated work against interruptions and time to delivery before adding any check to BO-01 or BO-08. Existing ownership protections remain separate. No mandatory ticket gate requested.
+
+<a name="review-28"></a>
 
 ## 2026-12-21 · Role-based pickup and changing scope
 
@@ -265,6 +321,8 @@ Product preferences for the researcher to assess across Aiur — lean functional
 
 **Revision update.** At c2f6c95 implementation/launch/ROLES.md now explicitly directs authorized milestone pushes and flags unpublished work. The BO-01 cloud fixture calls for remaining time at entry and resume. These qualify the earlier findings at e5686e9. No sign-off.
 
+<a name="review-29"></a>
+
 ## 2026-12-21 · Unrelated feedback during screenshot review
 
 **Experience and desired outcome.** A screenshot for one UI change can expose an unrelated issue elsewhere. The user wants to respond naturally in conversation or in the Request response without sorting feedback by ticket. Keep the original agent focused on its assigned outcome. Earlier role discussion applies when the same job needs another skill. A separate outcome may belong to a different worker entirely.
@@ -272,6 +330,8 @@ Product preferences for the researcher to assess across Aiur — lean functional
 **Design coverage.** At V1 c2f6c95 Request BO-15 #9117 records an authorized decision for the exact revision. Intake BO-08 #9088–#9091 compares intended outcomes, proposing an extension or new work. BO-07 applies authorized tracker edits. BO-50 #9253–#9254 distinguishes a queued message from confirmed consumption. Runner BO-01 #9062 provides scoped context. See Request, Chat, Intake, Tickets, Listeners and Runner guides. These pieces do not demonstrate end-to-end routing of mixed feedback.
 
 **Proposed example.** While reviewing a menu fix, the user also spots a broken save indicator. Keep the menu decision scoped to its Request. Find the active save ticket, attach relevant context within permissions and notify its current worker once via the available channel. If offline, preserve the update for pickup without implying it was read. Repeating that observation in chat should produce no duplicate. If no match exists and coverage is sufficient, propose or file one ticket under existing authority. No new approval flow or automatic filing policy inferred.
+
+<a name="review-30"></a>
 
 ## 2026-12-21 · Detecting missed intent in successful runs
 
@@ -283,8 +343,16 @@ Product preferences for the researcher to assess across Aiur — lean functional
 
 **Acceptance example.** A menu fix ships quickly but an unrelated save issue raised during review disappears. Detect the omitted follow-up, check for an existing owner, and evaluate whether later mixed reviews preserve both outcomes without duplicate work. Compare missed cases, false alarms, cost and interruptions. See Workflows, Analytics, History, Optimize, Intake and Executor guides. No background activity, new component or transcript access approved.
 
+<a name="review-31"></a>
+
 ## 2026-12-21 · When to spend tokens investigating
 
 **Refinement.** The reviewer suggested sampling to contain cost and looking for signals of possible deviations before commissioning deeper research. No sampling rate or spend limit selected.
 
 **Suggested test.** At the existing BO-19 #9132 checkpoint, use inexpensive records first. For example, a handoff marked sent with no matching receipt can warrant a closer look. Sample a small share of otherwise successful runs as well, because an entirely dropped request may produce no event. Only investigate a plausible mismatch using the relevant approved evidence. Check alternative explanations such as delayed delivery, changed scope or limited visibility before escalating. Track confirmed misses per review, false alarms and token cost. See BO-33 #9187, BO-50 #9253 and BO-51 #9255. No automatic escalation approved.
+
+<a name="review-32"></a>
+
+## 2026-12-21 · Cross-component handoff
+
+**Feedback.** The reviewer supported the three-part improvement proposal and requested that findings be organized around the relevant product areas even when a discussion starts elsewhere. The handoff now groups findings by responsibility and links back to this chronology. Continue this structure through future reviews. No component sign-off.
