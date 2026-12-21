@@ -4,7 +4,7 @@
 
 ## Current focus
 
-Runner groups [Agent Runner](https://github.com/aiur-team/aiur/blob/v1/docs/research/2026-12-15-aiur-v1-component-review/implementation/components/BO-01.md) and [Capability Routing](https://github.com/aiur-team/aiur/blob/v1/docs/research/2026-12-15-aiur-v1-component-review/implementation/components/BO-20.md). We introduced recovery after a disconnect. Keep one attempt and payer, and check delivery separately from exit. This is the V1 proposal. Next ask what went wrong the last time a delegated task lost contact. Compare the experience with direct delegation before proposing changes. See [affected files and tickets](components/runner.md) for BO-01, BO-20, their guides and the Runner card. Preview access returned 401. No live verification.
+Runner groups [Agent Runner](https://github.com/aiur-team/aiur/blob/v1/docs/research/2026-12-15-aiur-v1-component-review/implementation/components/BO-01.md) and [Capability Routing](https://github.com/aiur-team/aiur/blob/v1/docs/research/2026-12-15-aiur-v1-component-review/implementation/components/BO-20.md). The reviewer wants to understand the diagram before discussing failures. A chat app or lead agent can call Runner. Executor (BO-78) is the optional planner and supervisor. Next clarify whether a second chat message continues the same worker session. See [affected files and tickets](components/runner.md) for BO-01, BO-20, their guides and the Runner card. Preview access returned 401. No live verification.
 
 ## Existing context
 
