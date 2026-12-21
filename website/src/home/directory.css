@@ -1,6 +1,7 @@
 @import url('./families.css');
 @import url('./component-diagram.css');
 @import url('./component-strip.css');
+@import url('./provider-tags.css');
 #factory [data-crystal]{filter:drop-shadow(0 0 12px #009aff80)}
 #mast nav a{white-space:nowrap}
 #finder{
@@ -32,7 +33,7 @@
  display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);grid-template-rows:auto auto auto;
  /* Keep controls and the next section still during ordinary card changes.
     Open disclosures or a larger text setting can always grow beyond this. */
- min-height:29.25rem;align-content:space-between;align-items:start;gap:14px var(--space)
+ min-height:32rem;align-content:space-between;align-items:start;gap:14px var(--space)
 }
 .unitBody .componentGraphic{margin-top:30px}
 .unitBody .flowDiagram{padding-block:3px}
@@ -62,6 +63,8 @@
 .unitAccess,.unitBottom{grid-column:1/-1;display:flex;align-items:start;gap:8px var(--space);min-width:0}
 .unitAccess{flex-wrap:wrap}
 .unitAccess>.unitCommands{flex:0 1 auto}
+.unitAccess .providerList{flex:1 1 min(14rem,100%)}
+.unitAccess .providerTag{padding:3px 6px;gap:4px;font-size:.76rem}
 .channels{flex:1 0 min(12rem,100%)}
 .accountSkills{align-self:end;min-width:0;color:var(--blue);font-weight:560;font-size:.84rem;padding-block:6px}
 .accountSkills[open]{flex-basis:100%}
@@ -99,13 +102,13 @@
 }
 .unitDocs:hover{background:var(--ink)}
 @container(max-width:735px){
- .unitBody{min-height:30rem;row-gap:12px}
+ .unitBody{row-gap:12px}
  .unitAccess,.unitBottom,.edgeList{column-gap:14px}
  .unitCommands code{font-size:.78rem;padding-inline:6px}
  .channels span{font-size:.79rem;padding:3px 7px;gap:4px}
 }
 @container(max-width:600px){
- .unitBody{min-height:43.5rem;grid-template-columns:minmax(0,1fr);grid-template-rows:repeat(4,auto);gap:10px}
+ .unitBody{min-height:47rem;grid-template-columns:minmax(0,1fr);grid-template-rows:repeat(4,auto);gap:10px}
  .unitAccess{column-gap:12px}
  .unitCommands dt,.channels dt,.edgeList dt{margin-bottom:3px}
  .unitCommands code{padding-block:4px}
@@ -119,10 +122,15 @@
  .unitTags,.unitIntro p{margin-block:9px}
 }
 @container(max-width:510px){
- .unitBody{min-height:46rem}
+ .unitBody{min-height:48rem}
 }
 @container(max-width:436px){
  .unitBody{min-height:49.75rem}
+ .unitAccess .providerList{flex-basis:min(9rem,100%)}
+ .unitAccess .providerList dt{margin-bottom:3px}
+ .unitAccess .providerList dd{gap:4px}
+ .unitAccess .providerTag{padding:2px 5px}
+ .unitAccess .accountSkills{padding-block:2px}
  .unitIcon{width:36px;height:36px;border-radius:11px}
  .unitIcon svg{width:22px}
  .unitIntro p{font-size:.95rem}
@@ -134,6 +142,7 @@
  .edgeList svg{width:14px}
 }
 @container(max-width:308px){
+ .unitBody{min-height:53rem}
  .unitCommands code{font-size:.74rem;padding-inline:5px}
  .unitTags{column-gap:6px}
  .unitIntro p{line-height:1.4}

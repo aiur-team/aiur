@@ -12,50 +12,52 @@ export function componentStrip(root,{glyph,esc,reduced,visit}){
   cancelAnimationFrame(frame);
   frame=null;
  }
- function place(x,scroll){
+ function place(x,scroll,color=''){
   tab.style.transform='translateX('+x+'px)';
+  tab.style.color=color;
   root.scrollLeft=scroll;
  }
- function align(animate=false){
+ function align(slide,color){
   stop();
   const button=buttons[current];
   if(!button||!root.clientWidth)return;
   const x=button.offsetLeft,width=root.clientWidth;
   const left=Math.max(0,Math.min(root.scrollWidth-width,x+(button.offsetWidth-width)/2));
-  if(!animate||reduced.matches){
+  if(!slide||reduced.matches){
    place(x,left);
    ends();
    return;
   }
-  // Interpolate both in the same coordinate system. Even on a long jump the
-  // marker stays in view as the rail speeds up under it and then settles.
+  // Use the incoming card's eased progress for both the marker and the rail.
+  // A new navigation starts at their current positions, even mid-slide.
   const from=tab.getBoundingClientRect().left-track.getBoundingClientRect().left;
   const scroll=root.scrollLeft;
-  let start;
-  function tick(now){
-   start??=now;
-   const t=Math.min(1,(now-start)/400),ease=t*t*(3-2*t);
-   place(from+(x-from)*ease,scroll+(left-scroll)*ease);
+  function tick(){
+   const t=slide.effect.getComputedTiming().progress??1;
+   const tint=t<1?`color-mix(in srgb,${color},var(--family) ${100*t}%)`:'';
+   place(from+(x-from)*t,scroll+(left-scroll)*t,tint);
    frame=t<1?requestAnimationFrame(tick):null;
   }
-  frame=requestAnimationFrame(tick);
+  tick();
  }
  function settle(){align()}
  new ResizeObserver(settle).observe(root);
  reduced.addEventListener('change',settle);
- // Yield immediately to a swipe or trackpad without leaving the marker mid-trip.
- for(const name of ['wheel','pointerdown'])root.addEventListener(name,()=>{
+ // A native swipe cancels the pointer. A tap can start the next slide
+ // without first snapping the marker to the previous destination.
+ for(const name of ['wheel','pointercancel'])root.addEventListener(name,()=>{
   if(!frame)return;
   stop();
   place(buttons[current].offsetLeft,root.scrollLeft);
  },{passive:true});
- function show(component,rows,animate){
+ function show(component,rows,slide){
   const index=rows.indexOf(component);
   const previous=buttons[current];
+  const color=slide&&tab&&getComputedStyle(tab).color;
   if(items!==rows){
    // A dependency may lift an active filter. Anchor the enlarged strip to
    // the old component's screen position before starting the transition.
-   const offset=previous&&previous.getBoundingClientRect().left-root.getBoundingClientRect().left;
+   const offset=previous&&tab.getBoundingClientRect().left-root.getBoundingClientRect().left;
    const origin=items[current];
    items=rows;
    track.innerHTML='<span aria-hidden="true"></span>'+rows.map((c,i)=>
@@ -66,7 +68,7 @@ export function componentStrip(root,{glyph,esc,reduced,visit}){
    buttons=[...track.querySelectorAll('button')];
    const anchor=buttons[items.indexOf(origin)];
    if(anchor)place(anchor.offsetLeft,anchor.offsetLeft-offset);
-   else animate=false;
+   else slide=null;
   }
   if(previous){previous.tabIndex=-1;previous.setAttribute('aria-pressed','false')}
   current=index;
@@ -74,7 +76,7 @@ export function componentStrip(root,{glyph,esc,reduced,visit}){
   next.tabIndex=0;
   next.setAttribute('aria-pressed','true');
   tab.dataset.family=component.category;
-  align(animate);
+  align(slide,color);
  }
  function go(index,step){
   if(index!==current)visit(items[index].id,step);

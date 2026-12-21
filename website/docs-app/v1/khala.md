@@ -37,6 +37,6 @@
 
 ## Use chat in your project {#upgrade-sequence}
 
-<span id="a-reusable-chat-view"></span>Start with an existing channel. A proposed [Conversation Widget](/components/conversation-widget) could let people write a message or attach a preview from your app.
+<span id="a-reusable-chat-view"></span>Start with an existing channel. The proposed [Chat](/components/conversation-widget) composer lets people draft messages and attach previews in your app.
 
 For a binding decision, an agent opens a [Request](/components/request). You or an authorized Executor answer with a **Command**. Saying “approved” in chat leaves that decision open.

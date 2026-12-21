@@ -10,7 +10,7 @@ import {byTicket, repo} from './research/2026-12-15-aiur-v1-component-review/imp
 import {capacityChecks, harnessChecks, impactNotes, intakeSections, loadExamples, ranges, validate} from './research/2026-12-15-aiur-v1-component-review/implementation/launch/examples.mts'
 import {loadOptions, location, range, describeLanguage, modes, shapes} from './research/2026-12-17-reuse-options/reuse.mts'
 import {providerNotes, providerTerms, khalaSections} from './research/2026-12-15-aiur-v1-component-review/implementation/launch/provider-owners.mts'
-import {pilot, placeOf, readOrder} from './research/2026-12-15-aiur-v1-component-review/implementation/launch/order.mts'
+import {deferredNotice, pilot, placeOf, readOrder} from './research/2026-12-15-aiur-v1-component-review/implementation/launch/order.mts'
 import {checkMethods, note as verificationNote, workflowNote, workflows, handoffNote, handoffs} from './research/2026-12-15-aiur-v1-component-review/implementation/integration/methods.mts'
 
 const dir='docs/research/2026-12-15-aiur-v1-component-review/implementation'
@@ -87,7 +87,7 @@ function review(key:string) {
   const id=componentId(key)
   const {option,source,audit,link}=route(id)
   const r=option.review
-  const title=id+' · '+componentName(id)+' · Proposed · no approval or activation'
+  const title=id+' · '+componentName(id)+' · '+(deferredNotice(id)||'Proposed · no approval or activation')
   const choices='Alternatives · node docs/v1.mts '+id+' · '+link+'\nPackage evidence · '+registry(id)
   const t=ticketFor(key)
   if(t){
@@ -124,7 +124,7 @@ function reuse(key:string) {
   for(const path of paths)assert(/^[\w./-]+$/.test(path) && !path.includes('..') && !path.startsWith('/'),path)
   return [
     (id===modelRegistry?registryLabel:id)+' · V0 reference · '+audit.current+' · V1 standalone · '+audit.ready,
-    registryContext(id),
+    deferredNotice(id),registryContext(id),
     'Keep or compare · '+audit.reuse,
     'Missing · '+audit.gap,
     'Check the smallest relevant example. Skip unrelated files. Keep source notices and test the retained behavior in V1.',
@@ -227,7 +227,7 @@ function brief(t:Ticket) {
   const ids=next.map(t=>ref(t.id))
   return [
     '# '+ref(id)+' · '+t.title+'\n'+repo+'/issues/'+t.tracker+'\nSpec · '+unitSpec(t),
-    intro+'\nSuggested '+placeOf(t.id).summary+' · node docs/v1.mts order '+t.tracker+
+    intro+'\n'+placeOf(t.id).summary+' · node docs/v1.mts order '+t.tracker+
       '\n'+t.gates.join(' ')+'\nAfter · '+needs(t),
     section('Outcome')+'\n'+scope+'\n'+test,
     'Before writing · node docs/v1.mts reuse '+t.tracker+' · inspect the closest V0 source or test. Preserve useful behavior without importing the old runtime.',
@@ -285,7 +285,7 @@ function describe(key:string) {
   const component=examples.find(r=>r.id===key)
   if(component){
     const {row,source,option}=route(key)
-    return [key+' · '+componentName(key),intro,registryContext(key),key===modelRegistry?registryActions:'',
+    return [key+' · '+componentName(key),deferredNotice(key),intro,registryContext(key),key===modelRegistry?registryActions:'',
       option.review.start,option.review.division,option.language.boundary ?? source.boundary ?? source.owner,'V0 source and tests · node docs/v1.mts reuse '+key,impactGuide(key),verificationNote(key),workflowNote(key),handoffNote(key),compare(key),
       'Dependency option · '+option.route+' · '+row.decision,
       (row.trial?'Comparison owner if separately approved · '+ref(row.trial):'Outside current tickets'),support,

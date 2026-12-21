@@ -1,5 +1,5 @@
 import { profiles } from './profiles.ts'
-import { displayName, presentation } from '../../../docs/research/2026-12-15-aiur-v1-component-review/implementation/tools/presentation.mjs'
+import { displayName, isDeferred, presentation } from '../../../docs/research/2026-12-15-aiur-v1-component-review/implementation/tools/presentation.mjs'
 import { skillTree } from '../../../docs/research/2026-12-15-aiur-v1-component-review/implementation/integration/skill-tree.mts'
 import { readFileSync } from 'node:fs'
 import { methods, questions } from '../../../docs/research/2026-12-15-aiur-v1-component-review/library/src/study-map.js'
@@ -100,7 +100,7 @@ export function readInputs(root: string): Inputs {
     t.assessment.code = card.operation
     owner.settings = card.settings
     // These capabilities changed scope after the original inventory was filed.
-    if (['tui', 'watch-app', 'elevenlabs-adapter'].includes(t.component)) {
+    if (['tui', 'elevenlabs-adapter'].includes(t.component)) {
       t.why = rating.choice
       t.assessment.test = rating.failure
       t.assessment.retirement = rating.probe
@@ -110,12 +110,8 @@ export function readInputs(root: string): Inputs {
         capability.example = card.example
         continue
       }
-      capability.long = t.component === 'tui'
-        ? 'Open a saved result in a terminal pager. Use a separate pane for a live session if one is available.'
-        : 'Mirror an existing phone notification. Show the observation time when available and keep locked previews generic.'
-      capability.guide = t.component === 'tui'
-        ? 'Check the project and session before attaching. Keep the worker running when you detach.'
-        : 'Open the latest revision on the paired phone before answering a Request.'
+      capability.long = 'Open a saved result in a terminal pager. Use a separate pane for a live session if one is available.'
+      capability.guide = 'Check the project and session before attaching. Keep the worker running when you detach.'
       capability.example = card.example
     }
   }
@@ -211,11 +207,22 @@ function totalsFor(rows: Rating[]) {
   }
 }
 
-// Keep the public projection explicit. The review app also holds draft notes and private-source pointers.
-export function assemble(root: string) {
+// The dated report covers every filed proposal, including deferred clients.
+export function historicalAudit(root: string) {
   const inputs = readInputs(root)
   validate(root, inputs)
-  const { catalog, tickets, epics, inventory, findings, levels } = inputs
+  const entries = inputs.tickets.map(ticket => {
+    const { study, proposal } = inputs.inventory.find(i => i.id === ticket.id)!
+    const finding = inputs.findings.find(f => f.id === ticket.id)!
+    return { ticket, finding, study, proposal }
+  })
+  return { inputs, entries, totals: totalsFor(inputs.findings) }
+}
+
+// Keep the public projection explicit. The review app also holds draft notes and private-source pointers.
+export function assemble(root: string) {
+  const { inputs, entries: records } = historicalAudit(root)
+  const { catalog, tickets, epics, levels } = inputs
   // Review each component on its first appearance. Later slices keep their prerequisites.
   const load = (name: string) => JSON.parse(readFileSync(resolve(root, research, 'implementation', name + '.json'), 'utf8'))
   const graph: { id: string, component: string }[] = load('graph').tickets
@@ -223,17 +230,17 @@ export function assemble(root: string) {
   const order = blocks.flatMap(b => b.tickets)
   unique(order, graph.length, 'review ticket')
   const owners = new Map(graph.map(t => [t.id, t.component]))
-  const review = [...new Set(order.map(id => owners.get(id)))]
-  assert.deepEqual(new Set(review), new Set(tickets.map(t => t.id)), 'unknown review component')
+  const ordered = new Set(order.map(id => owners.get(id)!))
+  assert.deepEqual(ordered, new Set(tickets.map(t => t.id)), 'unknown review component')
+  const review = [...ordered].filter(id => !isDeferred(id))
   const profileFor = profiles(root, research)
   const skills = new Map(skillTree(resolve(root, research)).leaves.map(leaf => [leaf.id, leaf]))
   // Resolve references in public prose without renaming filed tickets, URLs or contract symbols.
   const renamed = tickets.filter(t => displayName(t) !== t.title)
   const currentText = (text: string) => renamed.reduce((s, t) => s.replaceAll(t.title, displayName(t)), text)
-  const entries = tickets.map(t => {
+  const entries = records.flatMap(({ ticket: t, finding: f, study, proposal }) => {
     const profile = profileFor(t.id, t.members)
-    const f = findings.find(f => f.id === t.id)!
-    const record = inventory.find(i => i.id === t.id)!
+    if (!profile) return []
     const name = displayName(t)
     const skill = skills.get(t.id)!.name
     const aliases = new Set<string>()
@@ -256,12 +263,11 @@ export function assemble(root: string) {
       method: leads[0], value: profile.story.value, level: profile.level,
       id: t.id, name, slug: t.component, aliases: [...aliases], family: t.epic, area: t.category, reviewRank: review.indexOf(t.id) + 1,
       category: epics.find(e => e.key === t.epic)!.title, icon: t.icon, goal: t.outcome,
-      members: t.members, skill, phase: t.milestone, wave: t.wave, dependencies: t.depends_on,
+      members: t.members, skill, phase: t.milestone, wave: t.wave, dependencies: t.depends_on.filter(id => !isDeferred(id)),
       current: f.current, ready: f.ready, effort: f.effort, full: f.full, confidence: f.confidence,
       approach: f.approach, availability: f.availability, balance: levels[t.assessment.level - 1][0]
     }
-    return { summary, profile, leads, question, finding: f, ticket: t, capabilities, rules, settings, group,
-      study: record.study, proposal: record.proposal }
+    return [{ summary, profile, leads, question, finding: f, ticket: t, capabilities, rules, settings, group, study, proposal }]
   })
   const rows = entries.map(e => e.summary)
   const totals = totalsFor(rows)

@@ -9,7 +9,7 @@ import { join, resolve } from 'node:path'
 import { promisify } from 'node:util'
 import { prepareSvg } from './prepare-svg.mjs'
 import { packSequence, checkGeometry } from './sequence-svg.mjs'
-import { displayName } from '../../../docs/research/2026-12-15-aiur-v1-component-review/implementation/tools/presentation.mjs'
+import { displayName, isDeferred } from '../../../docs/research/2026-12-15-aiur-v1-component-review/implementation/tools/presentation.mjs'
 
 const site = resolve(import.meta.dirname, '../..')
 const output = join(site, 'public/diagrams/examples')
@@ -17,13 +17,13 @@ const read = file => JSON.parse(readFileSync(file, 'utf8'))
 const plan = read(join(site, '../docs/research/2026-12-15-aiur-v1-component-review/plan.json'))
 const stories = ['01-20', '21-40', '41-60', '61-78'].flatMap(file =>
   read(join(site, 'docs-app/components/profiles', file + '.json')))
-assert.deepEqual(stories.map(s => s.id), plan.tickets.map(t => t.id).sort(), 'Check the guide order')
+assert.deepEqual(stories.map(s => s.id), plan.tickets.map(t => t.id).filter(id => !isDeferred(id)).sort(), 'Check the guide order')
 // BO-01 has a four-party recovery example in website/diagrams.
 const profiles = stories.filter(s => s.id !== 'BO-01')
 const [command, ...ids] = process.argv.slice(2)
 const selected = ids.length ? ids.map(id => {
   const story = profiles.find(s => s.id === id)
-  assert(story, 'Expected BO-02 through BO-78')
+  assert(story, 'Expected a published component with an example')
   return story
 }) : profiles
 assert.equal(new Set(selected).size, selected.length, 'Duplicate example')

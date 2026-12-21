@@ -1,5 +1,6 @@
 import {componentStrip} from './component-strip.js';
 import {cardNavigation} from './card-navigation.js';
+import {providerTags} from './provider-tags.js';
 import {componentDiagram} from './component-diagram.js';
 import {invocation,currentHash,optionalGroups} from './trials.js';
 import {dependencies} from './dependencies.js';
@@ -11,7 +12,7 @@ const symbols={
  SDK:'code-bracket',MCP:'puzzle-piece',HTTP:'globe-alt',stdio:'arrows-right-left',
  Khala:'chat-bubble-left-right',Embed:'code-bracket-square',Widget:'squares-2x2',
  Webhook:'signal-pulse',Web:'globe-alt',Script:'document-text',
- Inbox:'inbox-stack',Voice:'microphone','Stream Deck':'squares-deck',Phone:'device-phone-mobile',Watch:'watch-face'
+ Inbox:'inbox-stack',Voice:'microphone','Stream Deck':'squares-deck'
 };
 function features(items,esc){
  const rows=items.map(item=>{
@@ -109,6 +110,7 @@ export function directory({data,esc,menu,glyph}){
     <dl class="unitCommands">${command('Skill',invocation(c))}
      ${c.cli?command('CLI',c.cli):''}${c.library?.length?command('Library',...c.library):''}</dl>
     ${channels?`<dl class="channels" role="group" aria-label="Interfaces"><dt>Interfaces</dt><dd>${channels}</dd></dl>`:''}
+    ${providerTags(c.providers)}
     ${c.skillActions?.length?`<details class="accountSkills"><summary>Account skills</summary>
       <dl class="unitCommands">${command('Optional account skills',...c.skillActions)}${optional}</dl>
      </details>`:''}
@@ -118,8 +120,7 @@ export function directory({data,esc,menu,glyph}){
     <a class="unitDocs" href="${esc(c.spec)}">${glyph('document-text',18)}Read more</a>
    </div>`;
   present(true);
-  showStrip(c,pool,replace);
-  play?.();
+  showStrip(c,pool,play?.());
   if(!fromLink)history[replace?'replaceState':'pushState']({aiurDemo:true},'','#component/'+id);
   if(dot)return;
   if(step){
@@ -155,9 +156,10 @@ export function directory({data,esc,menu,glyph}){
   history.replaceState(null,'','#components');
  }
  function restore(){
-  const hash=currentHash(location.hash);
-  if(hash!==location.hash)history.replaceState(history.state,'',hash);
+  let hash=currentHash(location.hash);
   const id=hash.split('#component/')[1];
+  if(id!==undefined&&!byId.has(id))hash='#components';
+  if(hash!==location.hash)history.replaceState(history.state,'',hash);
   if(byId.has(id))open(id,true);else hide(false);
  }
  $('#close').onclick=close;

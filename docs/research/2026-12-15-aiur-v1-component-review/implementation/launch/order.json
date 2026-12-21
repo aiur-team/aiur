@@ -206,8 +206,8 @@
   },
   {
     "name": "Defer phone and watch",
-    "benefit": "A phone or watch adds a device-specific test surface. Keep both as the last optional features in the catalog.",
-    "when": "Skip both by default. Revisit only for a named task that the responsive dashboard or native notification mirroring cannot handle. Try the existing route first.",
+    "benefit": "Phone App and Watch App are deferred indefinitely. These six positions preserve the original plan for reference.",
+    "when": "Skip each app until the user explicitly requests it. A request for one leaves the other deferred.",
     "tickets": [
       "V1-70-A", "V1-70-B", "V1-70-C",
       "V1-71-A", "V1-71-B", "V1-71-C"
@@ -216,7 +216,7 @@
   {
     "name": "Verify full coverage",
     "benefit": "Collect all consumer results only when claiming coverage of every component.",
-    "when": "Skip this report for individual components and narrower releases. Report missing device evidence as unverified and keep testing the selected packages.",
+    "when": "Skip this report for individual components and narrower releases. Leave missing device evidence unverified. A coverage report cannot start work on either deferred app.",
     "tickets": [
       "V1-77-D"
     ]

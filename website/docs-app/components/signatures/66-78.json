@@ -4,12 +4,12 @@
     "calls": [
       {
         "name": "previewNotice",
-        "summary": "Preview whether to alert one device, stay quiet or withdraw an earlier alert.",
+        "summary": "Check whether to send, skip or withdraw a Request alert for one paired device.",
         "inputs": [
-          ["device","string","Device whose subscription and quiet hours apply"],
-          ["event","'needed'|'closed'","Whether the Request needs a decision or has closed"],
-          ["allowed","boolean","Whether the recipient still has access to this project"],
-          ["quiet","boolean|null","Whether quiet hours apply, or null if the schedule is unknown"]
+          ["device","string","Paired device for this project and recipient"],
+          ["allowed","boolean","Whether the recipient still has project access"],
+          ["subscribed","boolean","Whether the person requested alerts on this device"],
+          ["current","'open'|'closed'|'superseded'|'unknown'","Latest status of this Request revision. Refresh if unknown"]
         ],
         "outputs": [
           ["key","string","Identifies this decision for the device and Request revision"],
@@ -73,46 +73,6 @@
           ["admission","'accepted'|'unknown'","Whether a receipt confirms the relay accepted the alert"],
           ["provider","'accepted'|'gone'|'failed'|'unknown'","Last confirmed push service response, or unknown if evidence is missing"],
           ["observedAt","number","When the receipt status was checked"]
-        ]
-      }
-    ]
-  },
-  {
-    "id": "BO-70",
-    "calls": [
-      {
-        "name": "openReview",
-        "summary": "Open the original project to check status or verify a Command receipt.",
-        "inputs": [
-          ["project","string","Original project on the selected gateway and instance"],
-          ["request?","string","Identifies the Request to review in this project"],
-          ["rev?","number","Request revision to check before allowing a response"],
-          ["operationId?","string","Key for looking up the signed-in user’s original Command"]
-        ],
-        "outputs": [
-          ["view","'status'|'review'|'receipt'","Which screen to show for this project and user"],
-          ["asOf","number","When the displayed information was last observed"],
-          ["receipt?","string","Receipt for the matching Command if one was recorded"]
-        ]
-      }
-    ]
-  },
-  {
-    "id": "BO-71",
-    "calls": [
-      {
-        "name": "glance",
-        "summary": "Check what a watch can safely show and whether the review can open on the phone.",
-        "inputs": [
-          ["noticeRef","string","Reference to the original phone notification"],
-          ["asOf","number|null","Original observation time, or null if the phone supplied none"],
-          ["privateDisplay","boolean","Whether the watch can protect private details"],
-          ["canHandoff","boolean","Whether the watch can open the original review on the phone"]
-        ],
-        "outputs": [
-          ["label","'update'|'unavailable'","Generic message the watch can show without project details"],
-          ["age","'dated'|'unknown'","Whether the alert has a timestamp the watch can display"],
-          ["action","'open_phone'|'none'","Whether to offer a link back to the phone"]
         ]
       }
     ]

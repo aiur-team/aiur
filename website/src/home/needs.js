@@ -1,5 +1,5 @@
-// Build prerequisites between components, derived from the ticket graph in the V1 research.
-// scripts/check-homepage.mjs fails when this file and implementation/graph.json disagree.
+// Build prerequisites between public components, derived from the V1 ticket graph.
+// scripts/check-homepage.mjs checks the public subset of implementation/graph.json.
 export const needs={
  "aiur-sdk":["shared-contracts"],
  "artifact-bridge":["capability-routing"],
@@ -28,7 +28,7 @@ export const needs={
  "group-scheduler":["group-queue", "host-capacity", "work-claims"],
  "group-skills":["shared-contracts"],
  "group-telemetry":["group-runner"],
- "group-testing":["aiur-sdk", "artifact-bridge", "attention-inbox", "build-activity-board", "ci-diagnosis", "cli", "configuration-optimizer", "conversation-widget", "conversations", "dashboard", "documentation-site", "elevenlabs-adapter", "executor-fallback", "fleet-view", "group-code-health", "group-delivery", "group-intake", "group-providers", "group-scheduler", "group-triggers", "group-workflow", "host-actions", "mcp-builder", "mcp-server", "merge-queue", "message-delivery", "project-setup", "push-relay", "release-manager", "repository-mirror", "research-spike", "session-launcher", "stream-deck", "ticket-details", "tui", "voice-conversation", "watch-app", "web-api-host", "workspace-prewarming"],
+ "group-testing":["aiur-sdk", "artifact-bridge", "attention-inbox", "build-activity-board", "ci-diagnosis", "cli", "configuration-optimizer", "conversation-widget", "conversations", "dashboard", "documentation-site", "elevenlabs-adapter", "executor-fallback", "fleet-view", "group-code-health", "group-delivery", "group-intake", "group-providers", "group-scheduler", "group-triggers", "group-workflow", "host-actions", "mcp-builder", "mcp-server", "merge-queue", "message-delivery", "project-setup", "push-relay", "release-manager", "repository-mirror", "research-spike", "session-launcher", "stream-deck", "ticket-details", "tui", "voice-conversation", "web-api-host", "workspace-prewarming"],
  "group-tickets":["group-runner", "group-tracker", "work-claims"],
  "group-tracker":["github-access"],
  "group-usage":["shared-contracts"],
@@ -40,7 +40,6 @@ export const needs={
  "merge-queue":["main-branch-health", "pr-evidence-check", "review-policy"],
  "message-delivery":["capability-routing", "group-chat", "group-runner"],
  "notification-rules":["event-journal"],
- "phone-app":["device-pairing"],
  "pr-evidence-check":["github-access"],
  "project-runtime":["agent-sandbox", "group-runner", "host-capacity", "workspace-manager"],
  "project-setup":["configuration", "group-skills"],
@@ -56,7 +55,6 @@ export const needs={
  "tui":["shared-contracts"],
  "ui-kit":["shared-contracts"],
  "voice-conversation":["speech-synthesis", "speech-transcription"],
- "watch-app":["phone-app"],
  "web-api-host":["shared-contracts"],
  "workspace-prewarming":["workspace-manager"]
 };

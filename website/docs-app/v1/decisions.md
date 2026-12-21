@@ -30,7 +30,7 @@ The V1 design lets you choose a tool for one job. These questions can help you d
 
 ## Can I use Aiur inside my app? {#reuse-the-dashboard-and-validate-adoption}
 
-<span id="open-game-maker"></span><span id="terminal-access-documentation-and-artifact-handoff"></span><span id="small-screens-speech-and-hardware"></span>In a game editor, show the latest playable preview with the [review question](/components/request). Keep the creator in the editor. Add [voice](/components/voice-conversation) or a [phone view](/components/phone-app) only when that helps the reviewer. See [how the app supplies context](/v1/project-guidance#embed-aiur-in-another-product).
+<span id="open-game-maker"></span><span id="terminal-access-documentation-and-artifact-handoff"></span><span id="small-screens-speech-and-hardware"></span>In a game editor, show the latest playable preview with the [review question](/components/request). Let the creator discuss it in [Chat](/components/conversation-widget) and confirm a Command without leaving the editor. Offer [voice](/components/voice-conversation) if speaking is easier. See [how the app supplies context](/v1/project-guidance#embed-aiur-in-another-product).
 
 ## Is the extra coordination worthwhile? {#guardrails-against-growth}
 

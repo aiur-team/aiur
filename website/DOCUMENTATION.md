@@ -37,7 +37,7 @@ Review the [options](../docs/research/2026-12-17-reuse-options/REPORT.md) agains
 
 The [order selector](docs-app/components/ReviewNav.vue) lists each component once, at its first ticket in the [reviewed order](../docs/research/2026-12-15-aiur-v1-component-review/implementation/launch/order.json). The specification owns any conditional prerequisites. Reading a page never activates work.
 
-Keep the original 78 proposals, 113 capabilities and 285 filed tickets together in the dated audit. The [current catalog](docs-app/scripts/usage.ts) still has 78 components. [Model Registry](../docs/research/2026-12-15-aiur-v1-component-review/implementation/launch/MODEL-REGISTRY.md) owns the optional account capability, bringing the total to 114.
+Keep the original 78 proposals, 113 capabilities and 285 filed tickets together in the dated audit. The [public catalog](docs-app/scripts/usage.ts) shows 76 components. The [publication rule](../docs/research/2026-12-15-aiur-v1-component-review/implementation/tools/presentation.mjs) keeps BO-70 and BO-71 out of navigation, diagrams and public builds until the owner requests each client. [Model Registry](../docs/research/2026-12-15-aiur-v1-component-review/implementation/launch/MODEL-REGISTRY.md) owns the optional account capability, bringing the total to 114.
 
 Read the [account actions](../docs/research/2026-12-15-aiur-v1-component-review/implementation/additions/login-profiles/component.json) into its existing guide and [homepage card](scripts/check-homepage.mjs). Keep local bindings out of project YAML. Preserve old account links and add matching [signature notes](docs-app/components/signatures/) for public operations.
 

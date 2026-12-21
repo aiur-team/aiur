@@ -87,6 +87,56 @@ test('component strip wraps within a category and keeps the selected icon in vie
   await expect(page).toHaveURL('/?category=extend#components')
 })
 
+test('card and strip share the same progress through a reversal and a distant dependency', async ({ page }) => {
+  await page.goto('/#component/artifact-bridge')
+  await settled(page, 'artifact-bridge')
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  const samples = await page.locator('#cardDeck').evaluate(async deck => {
+    const get = (selector: string) => deck.querySelector<HTMLElement>(selector)!
+    const strip = get('#componentStrip'), track = get('.stripTrack')
+    const marker = () => get('.stripTrack > span').getBoundingClientRect().left - track.getBoundingClientRect().left
+    const results = []
+    for (const [selector, times] of [
+      ['[data-step="1"]', [0, 100]],
+      ['[data-strip-id="artifact-bridge"]', [0, 180, 400]],
+      ['#about a[href="#component/capability-routing"]', [0, 100, 250, 400]]
+    ] as const) {
+      const x = marker(), left = strip.scrollLeft
+      // Links go through hashchange. Catch the new card before its first paint.
+      await new Promise<void>(resolve => {
+        const observer = new MutationObserver(() => { observer.disconnect(); resolve() })
+        observer.observe(get('#about'), { childList: true })
+        const control = get(selector)
+        control.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))
+        control.click()
+      })
+      const target = get('[data-strip-id][aria-pressed=true]')
+      const center = target.offsetLeft + (target.offsetWidth - strip.clientWidth) / 2
+      const end = Math.max(0, Math.min(strip.scrollWidth - strip.clientWidth, center))
+      const parts = ['#about', '.outgoing', '.cardWindow'].map(get)
+      const animations = parts.map(el => el.getAnimations()[0])
+      // Seek the real effects so these checks do not depend on the worker's frame rate.
+      for (const animation of animations) animation.pause()
+      for (const ms of times) {
+        for (const animation of animations) animation.currentTime = ms
+        await new Promise(requestAnimationFrame)
+        const progress = Number(getComputedStyle(parts[0]).opacity)
+        results.push({
+          markerError: Math.abs(marker() - (x + (target.offsetLeft - x) * progress)),
+          scrollError: Math.abs(strip.scrollLeft - (left + (end - left) * progress)),
+          fade: progress + Number(getComputedStyle(parts[1]).opacity)
+        })
+      }
+    }
+    return results
+  })
+  for (const sample of samples) {
+    expect(sample.markerError).toBeLessThan(1)
+    expect(sample.scrollError).toBeLessThan(1)
+    expect(sample.fade).toBeCloseTo(1, 3)
+  }
+})
+
 // Observe in the browser so a slow test worker can't miss a short slide.
 // A centered marker can stay still on screen while traversing the strip.
 async function watchDependency(page: Page) {

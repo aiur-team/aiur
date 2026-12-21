@@ -123,12 +123,12 @@
   {
     "id": "BO-32",
     "value": "Give every client the same answer about a run so a reconnect cannot turn an old success into a new one.",
-    "detail": "Reconnect a phone after a build pauses and compare its wait reason with the terminal at the same event position. Once the build exits, check whether the passing test covers this attempt’s output or an earlier version.",
+    "detail": "Reconnect the dashboard after a build pauses and compare its wait reason with the terminal at the same event position. Once the build exits, check whether the passing test covers this attempt’s output or an earlier version.",
     "why": "Each client needs the same answer from the same events. Code replays records for one attempt and checks the output identity before accepting evidence from a test.",
     "dashboard": "Read the last known phase, reason for waiting and age of the evidence. A successful exit can appear alongside unknown verification when the matching check is missing.",
     "data": "Run Snapshots returns a read-only summary of one attempt at a chosen event position. Run Telemetry supplies history, Agent Runner supplies exit receipts and Ticket Handling owns ticket state.",
     "metric": "Compare the phase and verification shown by two clients at identical event positions and times. Count disagreements per matched pair.",
-    "actors": ["Phone app", "Run Snapshots", "Attempt history"],
+    "actors": ["Dashboard", "Run Snapshots", "Attempt history"],
     "messages": ["Resume the run view", "Read through saved position", "Return pause and evidence", "Show wait reason and age"]
   },
   {

@@ -6,6 +6,7 @@ import { readAccountWorkflow } from '../../scripts/additions.mjs'
 import { signatureNotes } from './signatures.ts'
 import { capabilityHints } from './capability-hints.ts'
 import { configExample, readGuides } from '../../../docs/research/2026-12-15-aiur-v1-component-review/implementation/tools/guide.mjs'
+import { isDeferred } from '../../../docs/research/2026-12-15-aiur-v1-component-review/implementation/tools/presentation.mjs'
 import { needs } from '../../src/home/needs.js'
 import { invocation } from '../../src/home/trials.js'
 
@@ -20,6 +21,7 @@ type Guide = {
 }
 type Card = {
   id: string, name: string, icon: string, summary: string, interfaces: string[],
+  providers?: { mark: string, name: string, use: string }[],
   library?: string[], cli?: string, skill: string, skillActions?: string[], trial?: { action?: string },
   optionalSkills?: { name: string, slug: string, task: string }[],
   features: string[], diagram: Diagram
@@ -31,7 +33,9 @@ export function catalog(root: string) {
   const base = assemble(root)
   const implementation = resolve(root, research, 'implementation')
   const guides: Map<string, Guide> = readGuides(implementation)
+  for (const id of guides.keys()) if (isDeferred(id)) guides.delete(id)
   const { rows } = base.directory
+  assert.deepEqual(new Set(guides.keys()), new Set(rows.map(r => r.id)), 'Public guide inventory')
   const accounts = readAccountWorkflow(implementation, (id: string) => rows.find(r => r.id === id)?.slug)
   const entry = base.entries.find(e => e.summary.id === accounts.owner)!
   const registry = entry.summary
@@ -56,6 +60,7 @@ export function userGuides(root: string) {
   const build: Record<string,string[]> = needs
   const rows = directory.rows
   assert.equal(cards.length, guides.size)
+  assert.deepEqual(new Set(bySlug.keys()), new Set(rows.map(r => r.slug)), 'Homepage component inventory')
   const components = entries.map(({ summary: row, profile, ticket, capabilities, rules }) => {
     const { id, name, slug, icon, category, goal, ready, level, balance, skill } = row
     const guide = guides.get(id)!
@@ -89,7 +94,7 @@ export function userGuides(root: string) {
     if (workflow) for (const [cue, target] of accounts.when) {
       if (target !== id && !cues.some(([, other]) => other === target)) cues.push([cue, target])
     }
-    const related = cues.map(([cue, target]) => {
+    const related = cues.filter(([, target]) => !isDeferred(target)).map(([cue, target]) => {
       const next = skills.get(target)!
       const owner = rows.find(r => r.id === target)
       const resource = target === 'formal' ? { topic: '/v1/verification#formal-verification' } : {}
@@ -110,8 +115,7 @@ export function userGuides(root: string) {
     // An intake skill can also use a validator, and native chat can have an
     // embedded view. Neither makes the workflow a callable Aiur API.
     const primary = profile.entries[0].kind
-    const referenceKind = id === 'BO-70' ? 'phone'
-      : primary === 'skill' || primary === 'native' ? primary : 'call'
+    const referenceKind = primary === 'skill' || primary === 'native' ? primary : 'call'
     const referenceNote = id === 'BO-01' ? 'Proposed adapter for agent.run. Recover by task key.'
       : workflow ? 'Proposed signatures. Each Route has six string fields. Use id, provider, transport, model, accountRef and billingRef. Keep credentials with the provider.'
       : id === 'BO-77' ? 'Proposed signature. A checkRef identifies the approved rule, inputs, checker and limits. A report covers only the case it checked.'
@@ -121,6 +125,7 @@ export function userGuides(root: string) {
       : 'Proposed ' + referenceKind + ' workflow. These examples show the inputs and expected results.'
     const page = {
       slug, name, icon, category, summary: goal, ready, features, diagram, capabilities: parts, referenceKind, referenceNote, calls,
+      ...(card.providers && { providers: card.providers }),
       determinism: { level, balance, judgment, code, why },
       skill, skillActions: card.skillActions, optionalSkills, task: leaf.task, related, workflow,
       commands, library: card.library ?? [], channels, operations,
@@ -132,6 +137,7 @@ export function userGuides(root: string) {
       example, detail, recovery, dashboard, data, metric, guidance: profile.host,
       ownership: [...rules.map(r => r.rule), ...(workflow ? [accounts.ownership as string] : [])], ...connections, path: '/docs/components/' + slug
     }
+    for (const target of connections.dependencies) assert(bySlug.has(target), slug + ' references unpublished input ' + target)
     assert.doesNotMatch(JSON.stringify(page), /\b(?:BO|V1)-\d+\b|#\d{3,}|github\.com\/.+\/(?:issues|pull)\/|·/, slug)
     return page
   })

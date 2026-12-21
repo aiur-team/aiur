@@ -17,6 +17,7 @@ test('rejects corrupt evidence, mappings, dependencies and estimates', () => {
     i => { i.tickets[0].epic = 'unknown' },
     i => { i.epics[0].key = i.epics[1].key },
     i => { i.findings[0].id = i.findings[1].id },
+    i => { i.findings.find(f => f.id === 'BO-70')!.evidence = [] },
     i => { i.tickets[0].members[0] = 'unknown' },
     i => { i.tickets.find(t => t.depends_on.length)!.depends_on[0] = 'BO-77' },
     i => { i.findings[0].current = 'Nearly' },
@@ -37,6 +38,21 @@ test('rejects corrupt evidence, mappings, dependencies and estimates', () => {
 
 const plain = (s: string) => s.replace(/<[^>]*>/g, '').replaceAll('&quot;', '"').replaceAll('&#39;', "'")
   .replaceAll('&lt;', '<').replaceAll('&gt;', '>').replaceAll('&amp;', '&')
+
+test('the graph publishes only connections between visible guides and keeps the filed evidence intact', () => {
+  const { tickets } = readInputs(root)
+  const deferred = ['BO-70', 'BO-71']
+  expect(tickets).toHaveLength(78)
+  expect(tickets.flatMap(t => t.depends_on)).toHaveLength(125)
+  const visible = tickets.filter(t => !deferred.includes(t.id))
+  const { rows } = directory
+  expect(rows.map(r => r.id)).toEqual(visible.map(t => t.id))
+  expect(rows.flatMap(r => r.dependencies)).toHaveLength(122)
+  for (const row of rows) {
+    const inputs = visible.find(t => t.id === row.id)!.depends_on
+    expect(row.dependencies, row.name).toEqual(inputs.filter(id => !deferred.includes(id)))
+  }
+})
 
 test('workspace retention keeps the V0 example separate from the V1 proposal', async ({ page }) => {
   await page.goto('concepts/workspaces#find-missed-workspaces')
@@ -65,7 +81,12 @@ test('each public record has one static page, card, matrix row and search entry'
     .find(name => name.startsWith('@localSearchIndexroot.')))
   expect(index.scope).toContain('V1 proposals')
   expect(index.components).toEqual(JSON.parse(JSON.stringify(components)))
-  for (const list of [components, cards, rows]) expect(list).toHaveLength(78)
+  for (const list of [components, cards, rows]) expect(list).toHaveLength(76)
+  expect(components.flatMap(c => c.capabilities)).toHaveLength(112)
+  for (const slug of ['phone-app', 'watch-app']) {
+    expect(existsSync(resolve(dist, 'components', slug + '.html'))).toBe(false)
+    expect(search.includes('/docs/components/' + slug)).toBe(false)
+  }
   for (const group of ['current', 'ready', 'effort'] as const) {
     for (const [label, n] of Object.entries(directory.totals[group])) expect(matrix).toContain(label + ' <b>' + n + '</b>')
   }
@@ -90,6 +111,7 @@ test('public guides omit development tickets, research links and private context
     readdirSync(resolve(dist, dir)).filter(f => f.endsWith('.html')).map(f => dir + '/' + f))]
   for (const path of paths) {
     const html = file(path)
+    expect(html.match(/\b(?:phone|watch)[ -]app\b/i)?.[0], path).toBeUndefined()
     const bad = html.match(/chatgpt\.com\/c\/|chatgpt\.site|khala\.aiur\.team\/join\/|<iframe|My review|aiur-library-1|href="[^"]*\/docs\/research\/|node docs\/v1\.mts|github\.com\/aiur-team\/aiur\/(?:issues|pull)\/\d+|\b(?:BO|V1)-\d+\b/)
     expect(bad?.[0], path).toBeUndefined()
     expect(plain(html).match(/#\d{3,}\b/)?.[0], path).toBeUndefined()
@@ -382,13 +404,39 @@ test('the handoff separates archived views from proposed ticket decisions', asyn
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360)
 })
 
+test('planned providers follow the operation and stay readable at phone width', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 810 })
+  for (const [slug, names] of [
+    ['group-runner', ['Claude Code', 'Codex', 'Meta Muse', 'Kimi', 'DeepSeek', 'OpenRouter']],
+    ['speech-synthesis', ['ElevenLabs']],
+    ['voice-conversation', ['ElevenLabs', 'OpenAI']],
+    ['conversation-widget', []]
+  ] as const) {
+    await page.goto('components/' + slug)
+    const list = page.locator('main .providerList')
+    await expect(list).toHaveCount(names.length ? 1 : 0)
+    if (!names.length) continue
+    await expect(list.locator('dt')).toContainText('Planned')
+    await expect(list.locator('.providerTag')).toHaveText([...names])
+    await expect(list.locator('svg path[d]')).toHaveCount(names.length)
+    await page.locator('main details[data-section="interfaces"] summary').first().click()
+    const uses = page.getByLabel('Planned provider operations')
+    await expect(uses.locator('dt')).toHaveText([...names])
+    if (slug === 'voice-conversation') await expect(uses).toContainText('Realtime')
+    await expect(uses).toBeVisible()
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
+  }
+})
+
 test('Request shows who answers, what waits and how to recover a lost reply', async ({ page }) => {
   for (const width of [390, 1400]) {
     await page.setViewportSize({ width, height: 840 })
     await page.goto('components/request')
     const main = page.locator('main')
-    await expect(main.locator('.profile-value')).toContainText('you or an authorized Executor')
-    await expect(main.locator('.guide-art').getByRole('img')).toHaveAccessibleName(/Agent asks.*You or Executor.*Command/)
+    await expect(main.locator('.profile-value')).toHaveText('An agent opens a Request, and you answer with a Command.')
+    const diagram = main.locator('.guide-art').getByRole('img')
+    await expect(diagram).toHaveAccessibleName(/Agent asks.*You.*Command/)
+    await expect(diagram).not.toHaveAccessibleName(/Executor/)
     const step = main.locator('details[data-section="feature-1"]')
     await expect(step.locator('p')).toBeHidden()
     await step.locator('summary').press('Enter')

@@ -100,10 +100,10 @@ test.describe('static verification guide', () => {
   })
 })
 
-test('each guide offers all 78 components in the same reading order', () => {
+test('each guide offers the same 76 public components in review order', () => {
   const rows = [...directory.rows].sort((a,b) => a.reviewRank - b.reviewRank)
-  expect(rows.map(r => r.reviewRank)).toEqual(Array.from({length:78},(_,i) => i+1))
-  expect(rows.slice(-2).map(r => r.id)).toEqual(['BO-70','BO-71'])
+  expect(rows.map(r => r.reviewRank)).toEqual(Array.from({length:76},(_,i) => i+1))
+  expect(rows.slice(-2).map(r => r.id)).toEqual(['BO-61','BO-62'])
   expect(rows.slice(0,8).map(r => r.id)).toEqual(['BO-01','BO-40','BO-41','BO-42','BO-15','BO-50','BO-02','BO-48'])
   for (const [index,row] of rows.entries()) {
     const nav = pageHtml('components/' + row.slug).match(/<nav class="review-order"[\s\S]*?<\/nav>/)?.[0] || ''
@@ -125,6 +125,8 @@ test('former component names and the old voice skill still find the correct guid
     ['pr-evidence-check', 'PR Check', 'PR Evidence Check'],
     ['repository-mirror', 'Repo Events', 'Repository Events', 'Repository Mirror'],
     ['build-activity-board', 'Build UI', 'Build Activity Board'],
+    ['conversation-widget', 'Chat', 'Conversation Widget'],
+    ['group-chat', 'Shared Chat'],
     ['elevenlabs-adapter', 'Voice Adapters', 'ElevenLabs Adapter', '/aiur-voice adapters', '/aiur-voice elevenlabs']
   ]) {
     for (const term of [name, ...aliases]) {
@@ -216,7 +218,7 @@ test('the guide restores a search after an inline review', async ({page}) => {
   const search = catalog.getByRole('searchbox')
   const list = catalog.locator('a[data-entry]')
   await expect(list).toHaveCount(0)
-  await expect(page.locator('.group-nav a')).toHaveCount(78)
+  await expect(page.locator('.group-nav a')).toHaveCount(76)
   await page.locator('#overview').evaluate(el => el.setAttribute('data-retained','yes'))
   await search.fill('Host Capacity')
   await expect(list).toHaveCount(1)
@@ -338,7 +340,7 @@ test('V1 is home and the complete V0 guide keeps legacy bookmarks', async ({ pag
   const map = page.locator('.guide-map')
   await expect(map.locator('.choices [data-family]')).toHaveCount(6)
   const sidebar = page.locator('.group-nav')
-  await expect(sidebar.locator('a svg')).toHaveCount(78)
+  await expect(sidebar.locator('a svg')).toHaveCount(76)
   await expect(map.locator('.phases,.icons')).toHaveCount(0)
   const cards = map.locator('.choices button')
   for (const [index,step] of route.entries()) {
