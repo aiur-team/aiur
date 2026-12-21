@@ -164,3 +164,11 @@ Product preferences for the researcher to assess across Aiur — lean functional
 **Evidence.** BO-01 #9061 binds a deadline at launch. Reconnection under #9063 preserves it. No explicit way to extend a healthy run was found. BO-01 #9062 could carry time context. Under integration/COORDINATION.md a stale observation alone cannot authorize another launch. Expiry of a run budget does not establish loss of contact or ticket failure.
 
 **Research question.** Can the existing Runner design handle a healthy overrun without reducing quality or repeating work? Compare a worker that discovers a larger change while making verified progress with a worker that goes silent. Keep original acceptance criteria. Surface the mismatch and retain published progress. For silence, reconcile the original attempt before any retry (BO-09 #9093/#9095). Check elapsed time to verified delivery and repeated effort. Consider a warning before a hard stop if needed. No extension, new timer, or automatic retry policy chosen. See BO-01, BO-78 and the Runner guide at /docs/components/group-runner. No sign-off.
+
+## 2026-12-21 · Why TypeScript for a code-led Runner?
+
+**Question.** The reviewer expected CLI integration might require Bash and wondered whether Rust would be faster. This was a request for rationale, without a language preference for this component.
+
+**Answer.** The 5/5 rating applies to enforcing attempt identity, limits, ordered events, cancellation and recovery. Agent judgment still shapes the task. Node can launch a CLI directly with arguments and read its streams, or use the selected SDK or HTTP adapter. Bash is unnecessary for that path. TypeScript fits the standalone Node consumer and typed provider events. Much elapsed time may be spent waiting on the worker. No comparative end-to-end Runner performance result established here.
+
+**Evidence and decision test.** BO-01 #9061–#9064, implementation/sources/01-13.json, studies/shell/selection.md and docs/research/2026-12-17-reuse-options/guide/01-13.md#bo-01 clarify the shorter design label. The proposal allows a prebuilt Rust supervisor if a provider path cannot reliably manage processes. Disconnect during cancellation and verify whether a child remains alive. A gap warrants comparing options. No new build requirement or sign-off.
