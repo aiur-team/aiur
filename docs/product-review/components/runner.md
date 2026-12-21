@@ -1,6 +1,8 @@
 # Runner
 
-In discussion · No decisions or sign-off.
+In discussion · No sign-off.
+
+Reviewer direction across Aiur — lean functional where practical, especially in Rust and TypeScript. Minimize stored state. Avoid duplicating ticket and worker lifecycles.
 
 ## Takeaways
 
@@ -50,3 +52,13 @@ In discussion · No decisions or sign-off.
 **Code boundary.** In the proposed components/group-runner/src/ package, attempt.ts → reserveAttempt (#9061) binds one intent to a key with zero launches. session.ts → openSession (#9062) binds the session, instructions and tool limits before the first turn. recovery.ts → recoverAttempt (#9063) reads missed events and separates answer, output and exit. The run operation ties these together. examples/delegate.mts (#9064) demonstrates use from another process. These are plans, with no class hierarchy specified.
 
 **Candidate check and open point.** A guide can be installed while a particular session cannot reply. Show the missing capability before relying on a reply. Suggested copy above targets the main Runner group feature and corresponding docs. No change requested to Skills. How should a caller identify a deliberate second run of the same prompt?
+
+## 2026-12-21 · Ticket progress and fleet stalls
+
+**Trigger.** Before exploring attempt reservation, the reviewer asked how Runner relates to ticket progress. In their V0 experience, coupled worker and ticket states accumulated exceptions until the fleet repeatedly stopped. This is reported experience. The exact failure mechanism remains open.
+
+**Feedback.** The earlier suggestion to prefer functions now has a broader rationale and explicit reviewer support. Keep state minimal where practical across Aiur. This is a preference, without a blanket ban on classes or durable records.
+
+**V1 proposal.** Under implementation/components/, BO-03.md (#9069) gives scoped ownership. BO-01.md (#9061–#9063) retains attempt identity and outcomes. BO-09.md (#9092–#9095) derives Open, Active or Done and the next action from current evidence, showing holds and blockers separately. A standalone run needs no ticket. See [Tickets](README.md#tickets) and Runner guides and cards. Consider reflecting this preference in DESIGN.md and V1.md during primary review.
+
+**Recommendation and proposed acceptance.** Keep decide.ts deterministic given the same evidence, revision and time. Isolate writes in operations such as closeIfCurrent. If a worker opens a PR then vanishes, rediscover that PR and request review once. Keep the ticket Active pending review. If launch status remains unknown, hold duplicate work for that scope while independent tickets proceed. Avoid a mirrored worker state on every ticket. Which V0 condition caused unrelated work to stop?
