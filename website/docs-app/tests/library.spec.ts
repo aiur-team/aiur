@@ -3,6 +3,7 @@ import { readFileSync, readdirSync, existsSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { readInputs, research, validate, type Inputs } from '../scripts/audit'
 import { userGuides } from '../scripts/usage'
+import { publicSkills } from '../scripts/skills'
 import { loadChecks, loadExamples } from '../../../docs/research/2026-12-15-aiur-v1-component-review/implementation/launch/examples.mts'
 
 const root = resolve('../..')
@@ -112,12 +113,19 @@ test('each public tool has one group, static page, matrix row and search entry',
 })
 
 test('guides keep planning links within Tickets & specs and omit private context', () => {
+  // The skills directory links to its actual plans and cited guides. Keep
+  // that exception exact so an unrelated research link still fails.
+  const { entries, names } = publicSkills(root)
+  const sources = new Set([names, ...entries.flatMap(s =>
+    [s.source, s.rule?.href, ...s.sources.map(c => c.url)])])
   const paths = ['index.html', 'components.json', ...['components', 'v1'].flatMap(dir =>
     readdirSync(resolve(dist, dir)).filter(f => f.endsWith('.html')).map(f => dir + '/' + f))]
   for (const path of paths) {
     const html = file(path)
     expect(html.match(/\b(?:phone|watch)[ -]app\b/i)?.[0], path).toBeUndefined()
-    const outside = html.replace(/<details [^>]*data-section="tickets-and-specs"[^>]*>[\s\S]*?<\/details>/g, '')
+    const content = path === 'v1/skills.html' ? html.replace(/href="([^"]+)"/g,
+      (attr, href) => sources.has(href.replaceAll('&amp;', '&')) ? '' : attr) : html
+    const outside = content.replace(/<details [^>]*data-section="tickets-and-specs"[^>]*>[\s\S]*?<\/details>/g, '')
     expect(html, path).not.toMatch(/chatgpt\.com\/c\/|chatgpt\.site|khala\.aiur\.team\/join\/|<iframe|My review|aiur-library-1|node docs\/v1\.mts/)
     const bad = outside.match(/href="[^"]*\/docs\/research\/|github\.com\/aiur-team\/aiur\/(?:issues|pull)\/\d+|\b(?:BO|V1)-\d+\b/)
     expect(bad?.[0], path).toBeUndefined()

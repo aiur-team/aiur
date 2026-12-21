@@ -109,6 +109,7 @@
    names, extra interfaces and enlarged type can still grow the card. */
 @container(min-width:601px){
  .unitBody{min-block-size:18.5rem;grid-template-rows:1fr auto auto}
+ .unitIntro{align-self:stretch;display:flex;flex-direction:column;justify-content:space-between}
  .unitAccess:has(.channels span:nth-child(4)) :is(.channels,.providerList){flex:1 1 min(21rem,100%)}
 }
 @container(min-width:601px) and (max-width:850px){
