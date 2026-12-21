@@ -7,7 +7,7 @@ export function componentStrip(root,{glyph,esc,reduced,visit}){
   root.classList.toggle('later',root.scrollLeft+root.clientWidth<root.scrollWidth-1);
  }
  root.addEventListener('scroll',ends,{passive:true});
- let frame;
+ let frame,alignedWidth;
  function stop(){
   cancelAnimationFrame(frame);
   frame=null;
@@ -22,6 +22,7 @@ export function componentStrip(root,{glyph,esc,reduced,visit}){
   const button=buttons[current];
   if(!button||!root.clientWidth)return;
   const x=button.offsetLeft,width=root.clientWidth;
+  alignedWidth=width;
   const left=Math.max(0,Math.min(root.scrollWidth-width,x+(button.offsetWidth-width)/2));
   if(!slide||reduced.matches){
    place(x,left);
@@ -40,9 +41,10 @@ export function componentStrip(root,{glyph,esc,reduced,visit}){
   }
   tick();
  }
- function settle(){align()}
- new ResizeObserver(settle).observe(root);
- reduced.addEventListener('change',settle);
+ // Initial observer delivery and delayed motion enablement can fall inside a
+ // new slide. Only a real size change or reduced motion should interrupt it.
+ new ResizeObserver(()=>{if(root.clientWidth!==alignedWidth)align()}).observe(root);
+ reduced.addEventListener('change',()=>{if(reduced.matches)align()});
  // A native swipe cancels the pointer. A tap can start the next slide
  // without first snapping the marker to the previous destination.
  for(const name of ['wheel','pointercancel'])root.addEventListener(name,()=>{

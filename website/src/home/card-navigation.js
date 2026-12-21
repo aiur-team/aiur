@@ -54,6 +54,7 @@ export function cardNavigation(panel,reduced,visit){
    return enter;
   };
  }
- reduced.addEventListener('change',stop);
+ // Enabling motion can deliver a late event after a new slide has begun.
+ reduced.addEventListener('change',()=>{if(reduced.matches)stop()});
  return {begin,select,stop};
 }

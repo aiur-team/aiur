@@ -87,6 +87,42 @@ test('component strip wraps within a category and keeps the selected icon in vie
   await expect(page).toHaveURL('/?category=extend#components')
 })
 
+test('a slide started while enabling motion survives the preference change', async ({ page }) => {
+  // Register before the app to deliver the input in the same turn as the
+  // change. A late preference listener must not finish a brand new slide.
+  await page.addInitScript(() => {
+    const motion = matchMedia('(prefers-reduced-motion: reduce)')
+    motion.addEventListener('change', () => {
+      if (motion.matches) return
+      document.querySelector<HTMLButtonElement>('[data-step="1"]')!.click()
+      for (const selector of ['#about', '.outgoing', '.cardWindow']) {
+        const animation = document.querySelector(selector)!.getAnimations()[0]
+        animation.pause()
+        animation.currentTime = 100
+      }
+    })
+  })
+  await page.goto('/#component/artifact-bridge')
+  await settled(page, 'artifact-bridge')
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  await expect(page.locator('#componentName')).not.toHaveText('Artifact Bridge')
+  const state = await page.locator('#componentStrip').evaluate(async strip => {
+    await new Promise(requestAnimationFrame)
+    const x = (selector: string) => strip.querySelector(selector)!.getBoundingClientRect().left
+    const from = x('[data-strip-id="artifact-bridge"]')
+    const to = x('[aria-pressed=true]')
+    return {
+      progress: Number(getComputedStyle(document.getElementById('about')!).opacity),
+      position: (x('.stripTrack > span') - from) / (to - from)
+    }
+  })
+  expect(state.progress).toBeGreaterThan(0)
+  expect(state.progress).toBeLessThan(1)
+  expect(state.position).toBeCloseTo(state.progress, 3)
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await expect(page.locator('.outgoing')).toHaveCount(0)
+})
+
 test('card and strip share the same progress through a reversal and a distant dependency', async ({ page }) => {
   await page.goto('/#component/artifact-bridge')
   await settled(page, 'artifact-bridge')
