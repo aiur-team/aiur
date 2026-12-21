@@ -1,4 +1,4 @@
-import {interfaces,work,foundations,examples} from './stack-map.js';
+import {interfaces,work,foundations,examples} from './stack-groups.js';
 
 // Highlight connections only within one example. The rails describe how
 // layers cooperate, independent of the build prerequisites on the circle.
@@ -31,6 +31,16 @@ export function factoryStack({byId,glyph,esc}){
  const section=document.getElementById('stack'),map=section.querySelector('#stackMap');
  const example=section.querySelector('#stackExample'),actions=section.querySelector('#stackActions');
  const modes=section.querySelectorAll('[data-density]'),cases=new Map(examples);
+ const link=actions.querySelector('a');
+ link.onclick=e=>{
+  if(e.altKey||e.metaKey||e.ctrlKey||e.shiftKey)return;
+  // A card that's already open doesn't scroll on hash changes or repeated links.
+  const deck=document.getElementById('cardDeck');
+  if(!deck||deck.hidden)return;
+  document.getElementById('finder').focus({preventScroll:true});
+  const target=matchMedia('(max-width:800px)').matches?deck:document.getElementById('mapBody');
+  target.scrollIntoView({block:'start',behavior:'instant'});
+ };
  function block(group,i){
   const tile=(id,extra)=>{
    const c=byId.get(id);
@@ -71,7 +81,7 @@ export function factoryStack({byId,glyph,esc}){
   }
   drawRails(map);
   example.innerHTML=c?`<strong data-family="${c.category}">${esc(c.name)}</strong> ${esc(selection.caption)}`:
-   'Select a component to trace a V1 example.';
+   'Select a group to see how it works with others.';
  }
  function pin(button){
   pinned?.setAttribute('aria-pressed','false');
@@ -79,15 +89,14 @@ export function factoryStack({byId,glyph,esc}){
   if(button){
    button.setAttribute('aria-pressed','true');
    const c=byId.get(button.dataset.stackId);
-   const docs=actions.querySelector('a');
-   docs.href=c.spec;
-   docs.setAttribute('aria-label','Read about '+c.name);
+   link.href='#component/'+c.id;
+   link.setAttribute('aria-label','Explore group '+c.name);
   }
   actions.hidden=!button;
   draw(button);
  }
  modes[1].textContent='All '+buttons.length;
- modes[1].setAttribute('aria-label','All '+buttons.length+' components in the stack');
+ modes[1].setAttribute('aria-label','All '+buttons.length+' groups'+' in the stack');
  function density(all){
   modes.forEach(btn=>btn.setAttribute('aria-pressed',String((btn.dataset.density==='all')===all)));
   for(const b of map.querySelectorAll('[data-more]'))b.hidden=!all;

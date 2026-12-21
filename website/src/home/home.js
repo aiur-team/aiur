@@ -1,6 +1,7 @@
 import {glyph,strokes} from './glyphs.js';
 import {factory} from './factory.js';
 import {follow} from './follow.js';
+import {groupDirectory} from './groups.js';
 import {directory} from './directory.js';
 import {currentId} from './trials.js';
 import {factoryStack} from './factory-stack.js';
@@ -121,10 +122,13 @@ export function displayDirectory(data){
  $('#ask').textContent=data.prompt;
  $('#copyPrompt').onclick=e=>copy(e.currentTarget,$('#ask').textContent);
  follow({yard,byId,families,glyph,esc,reduced});
- const panel=directory({data,esc,menu,glyph});
- const select=atlas({data,glyph,esc,...panel});
+ // Keep the full tool catalog for ticket stories and bookmarks.
+ const catalog=groupDirectory(data);
+ $('.groupCount').textContent=components.length+' tools in '+catalog.components.length+' groups';
+ const panel=directory({data:catalog,esc,menu,glyph});
+ const select=atlas({data:catalog,glyph,esc,...panel});
  panel.connect(select);
- factoryStack({byId,glyph,esc});
+ factoryStack({byId:new Map(catalog.components.map(c=>[c.id,c])),glyph,esc});
  $('#nav [href="#stack"]').hidden=false;
  settleAnchor();
 }

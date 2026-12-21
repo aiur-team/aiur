@@ -10,6 +10,7 @@ export default defineLoader({
   watch: ['audit/*.json', 'library/src/*.json', 'plan.json', 'inventory.json',
     'implementation/sources/*.json', 'implementation/additions/*/component.json',
     'implementation/launch/order.json', 'implementation/graph.json',
-    'implementation/tools/presentation.mjs', 'implementation/integration/skill-links.json'].map(p => '../../../' + research + '/' + p),
+    'implementation/tools/presentation.mjs', 'implementation/integration/skill-links.json',
+    'implementation/integration/groups.json'].map(p => '../../../' + research + '/' + p).concat('../../public/directory.json'),
   load: () => catalog(resolve('../..')).directory
 })

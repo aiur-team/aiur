@@ -4,7 +4,7 @@ import {providerTags} from './provider-tags.js';
 import {componentDiagram} from './component-diagram.js';
 import {invocation,currentHash,optionalGroups} from './trials.js';
 import {dependencies} from './dependencies.js';
-import {levels} from './balance.js';
+import {levels,balanceFor} from './balance.js';
 
 const $=s=>document.querySelector(s);
 const symbols={
@@ -28,9 +28,9 @@ function features(items,esc){
 export function directory({data,esc,menu,glyph}){
  const {categories,components}=data,byId=new Map(components.map(x=>[x.id,x]));
  const deck=$('#cardDeck'),panel=$('#finder'),about=$('#about'),results=$('#results');
- const edges=dependencies({byId,esc,glyph});
+ const edges=dependencies({byId,esc,glyph,needs:data.graph,via:data.via});
  const groups=new Map(categories.map(c=>[c.id,c]));
- let opener=null,opened=null;
+ let opener=null,opened=null,current=null;
  const reduced=matchMedia('(prefers-reduced-motion: reduce)');
  // Measure the two settled layouts once. Move the map and filters between those
  // positions without rewrapping the card or rebuilding the list on every frame.
@@ -67,11 +67,18 @@ export function directory({data,esc,menu,glyph}){
  const navigation=cardNavigation(panel,reduced,visit);
  const showStrip=componentStrip($('#componentStrip'),{glyph,esc,reduced,visit});
  function open(id,fromLink=false,dot=null,step=0){
-  const c=byId.get(id);if(!c)return;
-  if(opened===c){if(!fromLink)close();return}
+  const c=byId.get(data.owner.get(id));
+  if(!c)return;
+  // Bookmarks for a specific tool point on to its original reference.
+  // They always render the same group features, providers and diagram.
+  const tool=fromLink?data.tools.get(id):c.members.find(m=>m.level===c.level);
+  const guide=tool.id===c.id?c:tool;
+  const inside=opened===c;
+  if(inside&&(!fromLink||current===tool)){if(!fromLink)close();return}
+  id=c.id;
   const replace=!!opened;
   // Follow a relationship as one step, regardless of its distance in the list.
-  if(replace&&fromLink)step=1;
+  if(replace&&fromLink&&!inside)step=1;
   if(dot){
    // Inspect the graph in place. Moving focus to the article would blur the
    // dot, dismiss the popover and move the graph away from the pointer.
@@ -79,6 +86,7 @@ export function directory({data,esc,menu,glyph}){
    opener=dot;
   }else if(!opened)opener=document.activeElement;
   opened=c;
+  current=tool;
   const play=navigation.begin(step);
   const pool=select(id,!!dot);
   // Following a relationship keeps the original opener unless filtering rebuilt it.
@@ -87,19 +95,19 @@ export function directory({data,esc,menu,glyph}){
   navigation.select(c,pool);
   panel.dataset.family=c.category;
   panel.dataset.band=c.level-1;
-  const [balance,meaning]=levels[c.level-1];
+  const {label:balance,meaning}=balanceFor(c);
   const channels=(c.interfaces??[]).filter(name=>!['Skill','CLI','Library'].includes(name)).map(name=>
    `<span>${glyph(symbols[name],15)}${esc(name)}</span>`).join('');
   const codes=(label,items)=>items.map(value=>
    `<code aria-label="${label} ${esc(value)}">${esc(value)}</code>`).join('');
   const command=(label,...items)=>`<div><dt>${label}</dt><dd>${codes(label,items)}</dd></div>`;
   const optional=optionalGroups(c.optionalSkills).map(({slug,items})=>
-   `<div><dt>Optional skills from <a href="#component/${esc(slug)}">${esc(byId.get(slug).name)}</a></dt>
+   `<div><dt>Optional skills from <a href="#component/${esc(slug)}">${esc(data.tools.get(slug).name)}</a></dt>
     <dd>${codes('Optional skill',items.map(item=>item.name))}</dd></div>`).join('');
   about.innerHTML=`<div class="unitIntro">
     <div class="unitTitle"><span class="unitIcon">${glyph(c.icon,26)}</span><h2 id="componentName">${esc(c.name)}</h2></div>
     <div class="unitTags"><span class="family">${esc(groups.get(c.category).title)}</span>
-     <span class="levelName" title="${esc(meaning)}" aria-label="Determinism is ${esc(balance)}">
+     <span class="levelName" title="${esc(meaning)}" aria-label="Determinism is ${esc(balance)}" aria-description="${esc(meaning)}">
       <span aria-hidden="true">${levels.map((_,i)=>`<i class="${i<c.level?'lit':''}"></i>`).join('')}</span>${esc(balance)}</span>
      <span class="previewTag">V1 proposal</span></div>
     <p>${esc(c.summary)}</p>
@@ -109,7 +117,7 @@ export function directory({data,esc,menu,glyph}){
    <div class="unitAccess">
     <dl class="unitCommands">${command('Skill',invocation(c))}
      ${c.cli?command('CLI',c.cli):''}${c.library?.length?command('Library',...c.library):''}</dl>
-    ${channels?`<dl class="channels" role="group" aria-label="Interfaces"><dt>Interfaces</dt><dd>${channels}</dd></dl>`:''}
+    ${channels?`<dl class="channels" aria-label="Interfaces"><dt>Interfaces</dt><dd>${channels}</dd></dl>`:''}
     ${providerTags(c.providers)}
     ${c.skillActions?.length?`<details class="accountSkills"><summary>Account skills</summary>
       <dl class="unitCommands">${command('Optional account skills',...c.skillActions)}${optional}</dl>
@@ -117,11 +125,12 @@ export function directory({data,esc,menu,glyph}){
    </div>
    <div class="unitBottom">
     ${edges.render(id)}
-    <a class="unitDocs" href="${esc(c.spec)}">${glyph('document-text',18)}Read more</a>
+    <a class="unitDocs" href="${esc(guide.spec)}" aria-label="Read more about ${esc(guide.name)}">${glyph('document-text',18)}Read more</a>
    </div>`;
   present(true);
   showStrip(c,pool,play?.());
-  if(!fromLink)history[replace?'replaceState':'pushState']({aiurDemo:true},'','#component/'+id);
+  if(inside)return;
+  if(!fromLink)history[replace?'replaceState':'pushState']({aiurDemo:true},'','#component/'+tool.id);
   if(dot)return;
   if(step){
    if(fromLink)panel.focus({preventScroll:true});
@@ -158,9 +167,10 @@ export function directory({data,esc,menu,glyph}){
  function restore(){
   let hash=currentHash(location.hash);
   const id=hash.split('#component/')[1];
-  if(id!==undefined&&!byId.has(id))hash='#components';
+  const all=data.tools;
+  if(id!==undefined&&!all.has(id))hash='#components';
   if(hash!==location.hash)history.replaceState(history.state,'',hash);
-  if(byId.has(id))open(id,true);else hide(false);
+  if(all.has(id))open(id,true);else hide(false);
  }
  $('#close').onclick=close;
  document.addEventListener('keydown',e=>{

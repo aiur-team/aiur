@@ -10,7 +10,10 @@ export function useGuide() {
   const selected = ref('')
   const query = ref('')
   const slug = ref('')
-  const row = computed(() => data.rows.find(r => r.slug === slug.value))
+  const kind = ref<'component' | 'group'>('component')
+  const row = computed(() => kind.value === 'component' && data.rows.find(r => r.slug === slug.value))
+  const group = computed(() => kind.value === 'group' && data.groups.find(g => g.slug === slug.value))
+  const detail = computed(() => group.value || row.value)
   const router = useRouter()
   const { agent } = useReadingMode()
   const link = (id: string) => guideLink(id,agent.value)
@@ -27,31 +30,32 @@ export function useGuide() {
 
   function restore(event?: Event) {
     const url = new URL(location.href)
-    const previous = row.value
+    const previous = detail.value
     // Preserve links shared from the retired phase selector.
     const legacy: Record<string,string> = {
       receive: 'group-chat', understand: 'request', act: 'group-runner',
       verify: 'pr-evidence-check', ship: 'merge-queue'
     }
     const phase = url.searchParams.get('phase')
-    if (phase && Object.hasOwn(legacy,phase) && !url.searchParams.has('component') && !url.searchParams.has('category')) {
+    if (phase && Object.hasOwn(legacy,phase) && !url.searchParams.has('component') && !url.searchParams.has('group') && !url.searchParams.has('category')) {
       url.searchParams.delete('phase')
       url.searchParams.set('component',legacy[phase])
       url.hash = 'component-detail'
     }
-    const requested = url.searchParams.get('component') || ''
-    slug.value = currentId(requested)
-    if (slug.value !== requested && row.value) url.searchParams.set('component', slug.value)
+    kind.value = url.searchParams.has('group') ? 'group' : 'component'
+    const requested = url.searchParams.get(kind.value) || ''
+    slug.value = kind.value === 'group' ? requested.toLowerCase() : currentId(requested)
+    if (slug.value !== requested && detail.value) url.searchParams.set(kind.value, slug.value)
     if (url.href !== location.href) {
       history.replaceState(history.state,'',url)
       window.dispatchEvent(new Event('aiur:guide-selection'))
     }
-    const saved = row.value && history.state?.guide
+    const saved = detail.value && history.state?.guide
     const filter = new URLSearchParams(saved?.filter ?? url.search)
     const family = filter.get('category')
     selected.value = data.families.find(g => g.id === family || g.title === family)?.id ?? ''
     query.value = filter.get('q') ?? ''
-    if (row.value) reveal('component-detail')
+    if (detail.value) reveal('component-detail')
     else if (previous && event?.type === 'popstate' && history.state?.scrollPosition != null) {
       const top = history.state.scrollPosition
       nextTick(() => {
@@ -72,21 +76,22 @@ export function useGuide() {
   function updateList(focus?: string) {
     const url = new URL(location.href)
     url.search = filters()
-    if (row.value) url.hash = 'browse'
+    if (detail.value) url.hash = 'browse'
     slug.value = ''
     history.replaceState({ ...history.state, inlineGuide: true, guide: undefined }, '', url)
     window.dispatchEvent(new CustomEvent('aiur:guide-selection', {detail:{focus}}))
   }
 
-  function open(id: string, trigger?: HTMLElement) {
-    if (!data.rows.some(r => r.slug === id)) return
-    if (!row.value) {
+  function open(id: string, trigger?: HTMLElement, target: 'component' | 'group' = 'component') {
+    if (!(target === 'group' ? data.groups : data.rows).some(r => r.slug === id)) return
+    if (!detail.value) {
       opener = trigger ?? null
       history.replaceState({ ...history.state, inlineGuide: true, scrollPosition: window.scrollY }, '')
     }
-    if (id !== slug.value) {
-      const guide = history.state?.guide ?? { filter: filters(), top: row.value ? undefined : window.scrollY }
-      history.pushState({ inlineGuide: true, guide }, '', link(id))
+    if (id !== slug.value || target !== kind.value) {
+      const guide = history.state?.guide ?? { filter: filters(), top: detail.value ? undefined : window.scrollY }
+      history.pushState({ inlineGuide: true, guide }, '', guideLink(id,agent.value,target))
+      kind.value = target
       slug.value = id
       window.dispatchEvent(new Event('aiur:guide-selection'))
     }
@@ -94,14 +99,14 @@ export function useGuide() {
   }
 
   // VitePress handles ordinary navigation. These are real links, so modified clicks can open a new tab.
-  function follow(event: MouseEvent, id: string) {
+  function follow(event: MouseEvent, id: string, target: 'component' | 'group' = 'component') {
     if (event.button || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
     event.preventDefault()
-    open(id, event.currentTarget as HTMLElement)
+    open(id, event.currentTarget as HTMLElement, target)
   }
   function visit(event: Event) {
     const { slug, trigger } = (event as CustomEvent).detail
-    open(slug, trigger)
+    open(slug, trigger, 'group')
   }
 
   async function close() {
@@ -136,5 +141,5 @@ export function useGuide() {
     window.removeEventListener('popstate', restore)
     window.removeEventListener('aiur:guide-open', visit)
   })
-  return { selected, query, row, link, follow, open, close, updateList }
+  return { selected, query, row, group, detail, link, follow, open, close, updateList }
 }

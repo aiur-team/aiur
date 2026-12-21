@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { controlFrames, type FrameClock } from './frame-clock'
+import { readMore, tools } from './support/groups'
 
 test.beforeEach(async ({page}) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
@@ -109,7 +110,7 @@ async function progress(page:Page) {
 // Check the actual ink and track layout while the longest names are visible.
 async function expectTicketRows(page:Page) {
   await page.locator('#routeStops').evaluate(list=>Promise.all(list.getAnimations({subtree:true}).map(a=>a.finished)))
-  const errors=await page.locator('#routeStops li').evaluateAll(rows=>rows.flatMap(row=>{
+  const errors=await page.locator('#routeStops li').evaluateAll((rows,tools)=>rows.flatMap(row=>{
     const problems:string[]=[]
     const card=row.getBoundingClientRect(),parts=row.querySelector('.ticketParts')!.getBoundingClientRect()
     const summary=row.querySelector('.stepName > span')!.getBoundingClientRect()
@@ -120,16 +121,16 @@ async function expectTicketRows(page:Page) {
     const links=row.querySelectorAll<HTMLAnchorElement>('a[data-part]')
     if(links.length<2)problems.push('Missing component segments')
     for(const link of links){
-      const id=link.dataset.part!,entries=document.querySelectorAll(`[data-entry="${id}"]`),entry=entries[0]
-      if(entries.length!==1||link.getAttribute('href')!=='/docs/components/'+id){
+      const id=link.dataset.part!,tool=tools[id]
+      if(!tool||document.querySelectorAll(`[data-entry="${tool.lead}"]`).length!==1||link.getAttribute('href')!=='/docs/components/'+id){
         problems.push(id+' guide')
         continue
       }
       const label=link.querySelector<HTMLElement>('.partLabel')!
       const icons=link.querySelectorAll('svg'),glyph=icons[0].getBoundingClientRect()
-      if(icons.length!==1||!glyph.width||icons[0].querySelector('path')?.getAttribute('d')!==entry.querySelector('path')?.getAttribute('d'))
+      if(icons.length!==1||!glyph.width||icons[0].querySelector('path')?.getAttribute('d')!==tool.path)
         problems.push(id+' icon')
-      if(label.textContent!==entry.getAttribute('aria-label')||label.textContent!==link.getAttribute('aria-label'))
+      if(label.textContent!==tool.name||label.textContent!==link.getAttribute('aria-label'))
         problems.push(id+' name')
       if(!complete&&!link.matches('.now,.past'))continue
       const box=link.getBoundingClientRect(),text=label.getBoundingClientRect()
@@ -140,7 +141,7 @@ async function expectTicketRows(page:Page) {
         problems.push(`${id} clipped at ${innerWidth}px (text ${label.scrollWidth} × ${label.scrollHeight}, space ${label.clientWidth} × ${label.clientHeight})`)
     }
     return problems
-  }))
+  }),tools)
   expect(errors).toEqual([])
 }
 
@@ -386,13 +387,16 @@ test('renamed components keep their guide URLs and aliases in the published dire
   ]){
     const row=components.find((entry:{id:string})=>entry.id===id)
     expect(row.also).toEqual(expect.arrayContaining(aliases))
-    const match=page.locator(`#results [data-entry="${id}"]`)
-    await expect(match).toHaveAccessibleName(name)
-    await match.click()
-    await expect(page.locator('#componentName')).toHaveText(name)
+    expect(row.name).toEqual(name)
+    const {lead,group}=tools[id]
+    const match=page.locator(`#results [data-entry="${lead}"]`)
+    await expect(match).toHaveAccessibleName(group)
+    await page.goto('/#component/'+id)
+    await expect(page.locator('#componentName')).toHaveText(group)
     await expect(page.locator('#results')).toBeHidden()
-    await expect(page.getByRole('link',{name:'Read more',exact:true})).toHaveAttribute('href','/docs/components/'+id)
-    if(id==='elevenlabs-adapter')await expect(page.locator('#about code').first()).toHaveText('/aiur-voice adapters')
+    await expect(match).toHaveAttribute('aria-expanded','true')
+    await expect(page.locator('#about .unitDocs')).toHaveAttribute('href',readMore(id))
+    if(id==='elevenlabs-adapter')expect(row.skill+' '+row.trial.action).toBe('/aiur-voice adapters')
     await page.getByRole('button',{name:'Close component'}).click()
   }
 })
@@ -402,36 +406,37 @@ test('pinning the build graph keeps its selection and shows only other names on 
   const dot=(id:string)=>page.locator(`[data-id="${id}"] circle`)
   const tip=page.getByRole('tooltip')
   await dot('group-discovery').hover()
-  await expect(tip.locator('strong')).toHaveText('Skill Directory')
+  await expect(tip.locator('strong')).toHaveText('Skills')
   await expect(tip).not.toContainText('Skill-led')
-  await expect(tip.getByRole('table',{name:'Dependencies'})).toContainText('Shared Contracts')
-  await expect(tip.getByRole('table',{name:'Dependents'})).toContainText('Documentation Site')
-  await expect(page.locator('#mapFlow linearGradient')).toHaveCount(2)
+  await expect(tip.getByRole('table',{name:'Build inputs'})).toContainText('Contracts')
+  await expect(tip.getByRole('table',{name:'Used to build'})).toContainText('Docs')
+  await expect(page.locator('#mapFlow linearGradient')).toHaveCount(3)
   await expect(page.locator('#mapFlow animateTransform, #mapSvg marker')).toHaveCount(0)
   await dot('group-discovery').click()
   await expect(page.locator('#results')).toBeHidden()
   await expect(page.locator('#mapLegend')).toBeVisible()
-  await expect(page.locator('#about [data-direction=out] a')).toHaveText('Shared Contracts')
-  await expect(page.locator('#about [data-direction=in] a')).toHaveText('Documentation Site')
+  await expect(page.locator('#about [data-direction=out] a')).toHaveText('Contracts')
+  await expect(page.locator('#about [data-direction=in] a')).toHaveText(['Docs','Setup'])
   await dot('group-runner').hover()
-  await expect(tip.locator('strong')).toHaveText('Agent Runner')
+  await expect(tip.locator('strong')).toHaveText('Runner')
   await expect(tip.getByRole('table')).toHaveCount(0)
   await expect(page.locator('.mapNode.on')).toHaveAttribute('data-id','group-discovery')
   await expect(page.locator('#mapLinks .out')).toHaveAttribute('data-to','shared-contracts')
-  await expect(page.locator('#mapLinks .in')).toHaveAttribute('data-from','documentation-site')
-  await expect(page.locator('#componentName')).toHaveText('Skill Directory')
+  await expect(page.locator('#mapLinks .in')).toHaveCount(2)
+  await expect(page.locator('#mapLinks .in[data-from="documentation-site"]')).toHaveAttribute('data-to','group-discovery')
+  await expect(page.locator('#componentName')).toHaveText('Skills')
   await page.mouse.move(2,2)
   await expect(tip).toBeHidden()
   await expect(page.locator('.mapNode.on')).toHaveAttribute('data-id','group-discovery')
   await dot('group-discovery').hover()
   await expect(tip.getByRole('table')).toHaveCount(2)
   await dot('group-runner').click()
-  await expect(page.locator('#componentName')).toHaveText('Agent Runner')
-  await expect(page.locator('#about [data-direction=in] a')).toHaveCount(5)
+  await expect(page.locator('#componentName')).toHaveText('Runner')
+  await expect(page.locator('#about [data-direction=in] a')).toHaveCount(6)
   await expect(page.locator('.mapNode.on')).toHaveAttribute('data-id','group-runner')
   await dot('group-discovery').click()
   await page.locator('#about a[href="#component/shared-contracts"]').click()
-  await expect(page.locator('#componentName')).toHaveText('Shared Contracts')
+  await expect(page.locator('#componentName')).toHaveText('Contracts')
   await expect(page).toHaveURL(/#component\/shared-contracts$/)
   await expect(page.locator('#results')).toBeHidden()
   await page.keyboard.press('Escape')
@@ -443,7 +448,7 @@ test('flow travels toward each prerequisite and the map stays readable without m
   await page.emulateMedia({reducedMotion:'no-preference'})
   await page.goto('/#components')
   await page.locator('[data-entry="group-discovery"]').hover()
-  await expect(page.locator('#mapFlow animateTransform')).toHaveCount(2)
+  await expect(page.locator('#mapFlow animateTransform')).toHaveCount(3)
   const directed = await page.locator('#mapFlow linearGradient').evaluateAll(rows=>rows.every(g=>{
     const [dx,dy] = g.querySelector('animateTransform')!.getAttribute('to')!.split(' ').map(Number)
     const x = Number(g.getAttribute('x2'))-Number(g.getAttribute('x1'))
@@ -453,7 +458,7 @@ test('flow travels toward each prerequisite and the map stays readable without m
   expect(directed).toBe(true)
   await page.emulateMedia({reducedMotion:'reduce'})
   await expect(page.locator('#mapFlow animateTransform')).toHaveCount(0)
-  await expect(page.locator('#mapFlow linearGradient')).toHaveCount(2)
+  await expect(page.locator('#mapFlow linearGradient')).toHaveCount(3)
   await expect(page.locator('#mapTip table')).toHaveCount(2)
   for(const width of [320,390,1024,1440]){
     await page.setViewportSize({width,height:860})

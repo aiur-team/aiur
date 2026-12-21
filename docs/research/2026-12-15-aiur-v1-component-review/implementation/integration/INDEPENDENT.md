@@ -11,6 +11,10 @@
 
 **One more workflow within Model Registry.** Its [account skills](../components/BO-79.md#v1-79-b) can open a chat with either of two authorized local Claude Code logins. This adds no package to the 78 above. Copying an artifact is a separate action for [Artifact Bridge](../components/BO-63.md#interfaces) or an equivalent authorized operation.
 
+## Current catalog
+
+[44 groups](GROUPS.md) cover 76 active tools. Excluding the two held apps leaves 49 direct jobs, 22 that use external inputs and five needing a companion capability. The 71 one-tool jobs include previews and saved examples. The [packaging decision](../requirements.md#component-packages) also needs evidence from a real consumer.
+
 ## What the counts mean
 
 For each job, remove the other Aiur packages and keep the listed input. Can the caller still obtain that result? Count a useful explanation or preview, even when a later change needs more authority. A fake service or an empty screen proves no useful result. Each row links to the [reviewed specification](../README.md) and the ticket defining the example.

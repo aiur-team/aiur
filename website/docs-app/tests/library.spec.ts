@@ -71,7 +71,7 @@ test('workspace retention keeps the V0 example separate from the V1 proposal', a
   await expect(proposal).not.toContainText('low_disk_percent')
 })
 
-test('each public record has one static page, card, matrix row and search entry', () => {
+test('each public tool has one group, static page, matrix row and search entry', () => {
   expect(file('index.html')).toContain('id="overview"')
   const index = JSON.parse(file('components.json'))
   const cards = file('components/index.html').match(/<a class="atlas-card"[^>]*>[\s\S]*?<\/a>/g) ?? []
@@ -81,7 +81,14 @@ test('each public record has one static page, card, matrix row and search entry'
     .find(name => name.startsWith('@localSearchIndexroot.')))
   expect(index.scope).toContain('V1 proposals')
   expect(index.components).toEqual(JSON.parse(JSON.stringify(components)))
-  for (const list of [components, cards, rows]) expect(list).toHaveLength(76)
+  for (const list of [components, rows]) expect(list).toHaveLength(76)
+  expect(cards).toHaveLength(44)
+  expect(index.groups).toEqual(directory.groups)
+  expect(directory.groups.flatMap(g => g.members).sort()).toEqual(components.map(t => t.slug).sort())
+  for (const group of directory.groups) {
+    const card = cards.find(c => c.includes('href="' + group.path + '"'))
+    for (const value of [group.name, group.summary]) expect(plain(card!)).toContain(value)
+  }
   expect(components.flatMap(c => c.capabilities)).toHaveLength(112)
   for (const slug of ['phone-app', 'watch-app']) {
     expect(existsSync(resolve(dist, 'components', slug + '.html'))).toBe(false)
@@ -93,10 +100,8 @@ test('each public record has one static page, card, matrix row and search entry'
   for (const g of components) {
     const r = directory.rows.find(row => row.slug === g.slug)!
     const href = 'href="' + g.path + '"'
-    const card = cards.find(c => c.includes(href))!
     const row = rows.find(c => c.startsWith('<tr><th scope="row"><a ' + href))!
-    for (const value of [r.name, r.goal, 'V0 ' + r.current, 'V1 ' + r.ready, 'Effort ' + r.effort])
-      expect(plain(card), r.slug).toContain(value)
+    expect(plain(row), r.slug).toContain(r.name)
     expect([...row.matchAll(/data-state="([^"]+)"/g)].map(m => m[1]), r.slug)
       .toEqual([r.current, r.ready, r.effort, r.full, r.confidence, r.approach])
     const anchors = ['', '#determinism', '#proposed-skill', '#configuration-and-data', '#recovery']
@@ -185,7 +190,7 @@ test('all new static links and fragment targets exist', () => {
 
 test('directory remembers filters, matrix sorts and graph follows links', async ({ page }) => {
   await page.goto('components/')
-  await expect(page.locator('.family')).toHaveCount(6)
+  await expect(page.locator('.catalog-family')).toHaveCount(6)
   await page.goto('components/?method=Compare+Gas+City+%26+Beads')
   await expect(page.getByLabel('Research method')).toHaveCount(0)
   await expect(page.locator('.atlas-card')).toHaveCount(6)

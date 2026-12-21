@@ -20,7 +20,7 @@ export function mapDrawing({levels,rows,groups,pairs,byId,esc,glyph}){
  const nodes=rows.map(c=>`<a class="mapNode" href="#component/${c.id}" data-id="${c.id}" data-family="${c.category}" tabindex="-1" aria-label="${esc(c.name)}. ${esc(groups.get(c.category).title)}. Determinism is ${levels[c.level-1][0]}.">
    <path class="mapStem" d="M-8 0H${base-radius(c.level)}"/><circle r="7"/>
    <g class="mapMark" transform="translate(-21 -21)">${glyph(c.icon,42)}</g></a>`).join('');
- return `<svg id="mapSvg" viewBox="-500 -500 1000 1000" role="group" aria-label="Map of ${rows.length} components. Each one sits in its category, with agent judgment nearer the centre and code at the rim. Lines flow toward build dependencies.">
+ return `<svg id="mapSvg" viewBox="-500 -500 1000 1000" role="group" aria-label="Map of ${rows.length} groups. Each one sits in its category, with agent judgment nearer the centre and code at the rim. Lines flow toward build dependencies.">
   <defs id="mapFlow"></defs>
   <circle class="mapGuide mapBase" r="${base}"/>${rings}<g id="mapSectors"></g>
   <g id="mapLinks">${paths}</g><g id="mapNodes">${nodes}</g></svg>
@@ -41,6 +41,7 @@ export function arrange({rows,groups,nodes,paths,at,esc},selected){
    const [x,y]=polar(radius(c.level),a),el=nodes.get(c.id);
    at.set(c.id,{x,y,anchor:polar(base-6,a)});
    el.setAttribute('transform',`translate(${n(x)} ${n(y)})`);
+   if(c.members)el.querySelector('.mapStem').setAttribute('d',`M-8 0H${base-radius(c.level)}`);
    el.querySelector('.mapStem').setAttribute('transform',`rotate(${n(a*360/TAU)})`);
    angle+=slot;
   }

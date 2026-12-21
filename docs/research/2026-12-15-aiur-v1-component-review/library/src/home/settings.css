@@ -1,0 +1,17 @@
+.settingLine,.settingDetail>div,.settingDetail ul{display:flex;align-items:center}
+.settingLine{gap:6px;color:var(--muted);line-height:1.3;font-size:.815rem;min-width:0;margin-top:6px}
+.settingLine svg,.settingDetail svg{flex:none;color:var(--family,var(--accent))}
+.settingNames{overflow-wrap:anywhere}
+.settingDetail{display:grid;grid-template-columns:max-content 1fr;align-items:center;gap:6px 16px;margin:15px 0 22px;font-size:.95rem;line-height:1.48}
+.settingDetail>div{gap:7px}
+.settingDetail b{font-weight:600}
+.settingDetail ul{list-style:none;flex-wrap:wrap;gap:2px 15px;padding:0;margin:0}
+.settingDetail li{display:flex;gap:6px;align-items:center;padding:0;margin:0;font-size:.91rem}
+.settingDetail li:before{content:"";width:5px;height:5px;border-radius:50%;background:var(--family,var(--accent));flex:none}
+.settingDetail p,.sheet .settingDetail p{grid-column:1/-1;color:var(--muted);font-size:.96rem;margin:0;line-height:1.5}
+.cards.grid .summary:has(.settingLine){display:flex;flex:1;flex-direction:column}
+.cards.grid .settingLine{margin-top:auto;padding-top:8px}
+@media(max-width:720px){
+ .settingDetail{grid-template-columns:1fr;gap:5px}
+ .settingDetail ul{gap:2px 12px}
+}

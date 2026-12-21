@@ -26,7 +26,7 @@ export function componentDiagram({diagram,icon,name}){
  const description=[name,'Input, '+input[1],center,
   work&&'Work, '+work[1],signal&&signal[1]+' to '+recipient[1],
   'Returns '+outputs.map(([,name])=>name).join(', ')].filter(Boolean).join('. ')+'.';
- const symbol=name==='Agent Runner'?'agent':icon;
+ const symbol=name==='Runner'||name==='Agent Runner'?'agent':icon;
  return `<div class="componentGraphic" role="img" aria-label="${escape(description)}">
   <div class="flowDiagram" style="--results:${outputs.length}">
    <div class="flowInput">${label(input,28)}</div>

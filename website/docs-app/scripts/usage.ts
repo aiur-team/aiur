@@ -1,5 +1,5 @@
 import { strict as assert } from 'node:assert'
-import { readFileSync } from 'node:fs'
+import type { Diagram } from './groups.ts'
 import { resolve } from 'node:path'
 import { assemble, research } from './audit.ts'
 import { readAccountWorkflow } from '../../scripts/additions.mjs'
@@ -11,20 +11,10 @@ import { needs } from '../../src/home/needs.js'
 import { invocation } from '../../src/home/trials.js'
 
 type Pair = [string, string]
-type Diagram = {
-  input: Pair, center: string, work?: Pair, signal?: Pair, recipient?: Pair, outputs: Pair[]
-}
 type Guide = {
   features: Pair[], diagram: Diagram, judgment: string[], rules: string[],
   config: { section: string, entries: [string, string | number | boolean | string[], string][] } | null,
   example: Pair, recovery: Pair
-}
-type Card = {
-  id: string, name: string, icon: string, summary: string, interfaces: string[],
-  providers?: { mark: string, name: string, use: string }[],
-  library?: string[], cli?: string, skill: string, skillActions?: string[], trial?: { action?: string },
-  optionalSkills?: { name: string, slug: string, task: string }[],
-  features: string[], diagram: Diagram
 }
 
 // Add the optional account capability to the reviewed registry. Keep the
@@ -53,9 +43,8 @@ export function catalog(root: string) {
 // Project the same reviewed records into static HTML, the inline guide, search and
 // the machine-readable index. Whitelist usage fields at this boundary.
 export function userGuides(root: string) {
-  const { entries, skills, guides, directory, accounts, registry } = catalog(root)
+  const { entries, skills, guides, directory, accounts, registry, cards } = catalog(root)
   const callsFor = signatureNotes(root, [...guides.keys(), accounts.id])
-  const cards: Card[] = JSON.parse(readFileSync(resolve(root, 'website/public/directory.json'), 'utf8')).components
   const bySlug = new Map(cards.map(c => [c.id,c]))
   const build: Record<string,string[]> = needs
   const rows = directory.rows

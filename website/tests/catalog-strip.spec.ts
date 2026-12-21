@@ -1,13 +1,14 @@
 import { expect, test, type Page } from '@playwright/test'
+import { readMore } from './support/groups'
 
 test.use({ contextOptions: { reducedMotion: 'reduce' } })
 
-async function settled(page: Page, id: string) {
+async function settled(page: Page, id: string, tool = id) {
   const current = page.locator('#componentStrip button[aria-pressed=true]')
   await expect(current).toHaveCount(1)
   await expect(current).toHaveAttribute('data-strip-id', id)
   await expect(page.locator('.mapNode[aria-current=true]')).toHaveAttribute('data-id', id)
-  await expect(page.locator('#about .unitDocs')).toHaveAttribute('href', '/docs/components/' + id)
+  await expect(page.locator('#about .unitDocs')).toHaveAttribute('href', readMore(tool))
   await expect(page.locator('.outgoing')).toHaveCount(0)
   await expect(page.locator('#componentName')).toHaveCount(1)
   await expect(current).toBeInViewport({ ratio: 0.99 })
@@ -28,6 +29,7 @@ async function openStrip(page: Page, first: string) {
   await expect(entries.first()).toBeVisible()
   await expect(strip).toBeHidden()
   const ids = await entries.evaluateAll(nodes => nodes.map(el => el.getAttribute('data-entry')!))
+  expect(ids).toContain(first)
   await entries.nth(ids.indexOf(first)).click()
   await expect(strip).toBeVisible()
   await expect(icons).toHaveCount(ids.length)
@@ -47,31 +49,31 @@ async function openStrip(page: Page, first: string) {
   return { strip, ids, current, selected }
 }
 
-test('component strip follows grouped directory order from MCP Builder to Artifact Bridge', async ({ page }) => {
+test('component strip follows grouped directory order from Artifacts to Skills', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto('/#components')
-  const { strip, current, selected } = await openStrip(page, 'mcp-builder')
-  await expect(current).toHaveAccessibleName('MCP Builder')
+  const { strip, current, selected } = await openStrip(page, 'artifact-bridge')
+  await expect(current).toHaveAccessibleName('Artifacts')
   await page.getByRole('button', { name: 'Next component' }).click()
+  await selected('group-discovery')
+  await expect(page.locator('#componentName')).toHaveText('Skills')
+  await strip.getByRole('button', { name: 'Artifacts', exact: true }).click()
   await selected('artifact-bridge')
-  await expect(page.locator('#componentName')).toHaveText('Artifact Bridge')
-  await strip.getByRole('button', { name: 'MCP Builder', exact: true }).click()
-  await selected('mcp-builder')
   await page.keyboard.press('ArrowRight')
-  await selected('artifact-bridge')
+  await selected('group-discovery')
   await expect(current).toBeFocused()
   await page.keyboard.press('ArrowLeft')
-  await selected('mcp-builder')
+  await selected('artifact-bridge')
   await page.keyboard.press('Escape')
   await expect(strip).toBeHidden()
-  await expect(page.locator('#results [data-entry="mcp-builder"]')).toBeFocused()
+  await expect(page.locator('#results [data-entry="artifact-bridge"]')).toBeFocused()
 })
 
 test('component strip wraps within a category and keeps the selected icon in view at 320px', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 780 })
   await page.goto('/?category=extend#components')
-  const { strip, ids, selected } = await openStrip(page, 'mcp-builder')
-  expect(ids[0]).toBe('mcp-builder')
+  const { strip, ids, selected } = await openStrip(page, 'artifact-bridge')
+  expect(ids[0]).toBe('artifact-bridge')
   expect(await strip.evaluate(el => el.scrollWidth > el.clientWidth)).toBe(true)
   const next = page.getByRole('button', { name: 'Next component' })
   await page.getByRole('button', { name: 'Previous component' }).click()
@@ -79,11 +81,11 @@ test('component strip wraps within a category and keeps the selected icon in vie
   await next.click()
   await selected(ids[0])
   await next.click()
-  await selected('artifact-bridge')
-  await expect(page).toHaveURL('/?category=extend#component/artifact-bridge')
+  await selected('group-discovery')
+  await expect(page).toHaveURL('/?category=extend#component/group-discovery')
   await page.getByRole('button', { name: 'Close component' }).click()
   await expect(strip).toBeHidden()
-  await expect(page.locator('#results [data-entry="artifact-bridge"]')).toBeFocused()
+  await expect(page.locator('#results [data-entry="group-discovery"]')).toBeFocused()
   await expect(page).toHaveURL('/?category=extend#components')
 })
 
@@ -105,7 +107,7 @@ test('a slide started while enabling motion survives the preference change', asy
   await page.goto('/#component/artifact-bridge')
   await settled(page, 'artifact-bridge')
   await page.emulateMedia({ reducedMotion: 'no-preference' })
-  await expect(page.locator('#componentName')).not.toHaveText('Artifact Bridge')
+  await expect(page.locator('#componentName')).not.toHaveText('Artifacts')
   const state = await page.locator('#componentStrip').evaluate(async strip => {
     await new Promise(requestAnimationFrame)
     const x = (selector: string) => strip.querySelector(selector)!.getBoundingClientRect().left
@@ -183,7 +185,7 @@ async function watchDependency(page: Page) {
     function sample() {
       state.duplicate ||= document.querySelectorAll('#componentName').length > 1
       state.card ||= !!deck.querySelector('.outgoing')?.getAnimations().length
-      const button = deck.querySelector('[data-strip-id="capability-routing"][aria-pressed=true]')
+      const button = deck.querySelector('[data-strip-id="group-runner"][aria-pressed=true]')
       const marker = deck.querySelector('.stripTrack > span')
       if (!button || !marker) return
       const offset = marker.getBoundingClientRect().left - marker.parentElement!.getBoundingClientRect().left
@@ -216,12 +218,13 @@ for (const [width, filter, slide] of [
     await settled(page, 'artifact-bridge')
     const buttons = page.locator('#componentStrip [data-strip-id]')
     const original = await buttons.evaluateAll(nodes => nodes.map(el => el.getAttribute('data-strip-id')))
-    if (filter) expect(original).not.toContain('capability-routing')
+    if (filter) expect(original).not.toContain('group-runner')
 
     const motion = await watchDependency(page)
     await page.locator('#about [data-direction="out"] a[href="#component/capability-routing"]').click()
     await expect(page).toHaveURL('/#component/capability-routing')
-    await settled(page, 'capability-routing')
+    await settled(page, 'group-runner', 'capability-routing')
+    await expect(page.locator('#componentName')).toHaveText('Runner')
     expect(await motion.evaluate(finish => finish())).toEqual({ card: slide, marker: slide, duplicate: false })
     await motion.dispose()
 

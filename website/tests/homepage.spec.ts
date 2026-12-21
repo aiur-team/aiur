@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { fileURLToPath } from 'node:url'
+import { tools } from './support/groups'
 
 test.beforeEach(({ page }) => page.emulateMedia({ reducedMotion: 'reduce' }))
 
@@ -8,7 +9,8 @@ test('the runtime name and the directory lead to the six-category guide', async 
   await expect(page.locator('h1')).toHaveText('AI Unit Runtime')
   await expect(page.locator('.yardTitle strong')).toHaveText('Open-source')
   await expect(page.locator('.yardTitle p')).toHaveText('Open-source machinery for your software factory')
-  await expect(page.locator('#catalogTitle')).toHaveText('Components list')
+  await expect(page.locator('#catalogTitle')).toHaveText('Components')
+  await expect(page.locator('.groupCount')).toHaveText('76 tools in 44 groups')
   await expect(page.locator('input[type="search"], [role="search"], [role="searchbox"], #openSearch')).toHaveCount(0)
   const guide = page.locator('#components .guideLink')
   await expect(guide).toHaveAttribute('href', '/docs/')
@@ -17,28 +19,31 @@ test('the runtime name and the directory lead to the six-category guide', async 
   expect(bounds[1].top).toBeGreaterThanOrEqual(bounds[0].bottom)
   await guide.click()
   await expect(page).toHaveURL(/\/docs\/$/)
-  await expect(page.locator('.guide-map .choices [data-family]')).toHaveCount(6)
+  await page.waitForLoadState('load')
+  const categories = page.getByRole('group', { name: 'Component categories' })
+  await expect(categories.getByRole('button')).toHaveCount(6)
 })
 
 test('keyboard selection opens an inline proposal and Back preserves the category', async ({ page }) => {
   await page.goto('/#components')
-  await expect(page.locator('#results .mapChip')).toHaveCount(76)
+  await expect(page.locator('#results .mapChip')).toHaveCount(44)
   await expect(page.locator('#results .mapGroup h3')).toHaveText([
-    /Plan\s*9/, /Orchestrate\s*15/, /Ship\s*11/, /Measure\s*8/, /Message\s*13/, /Integrate\s*20/
+    /Plan\s*6/, /Orchestrate\s*8/, /Ship\s*6/, /Measure\s*6/, /Message\s*6/, /Integrate\s*12/
   ])
   const category = page.locator('#mapLegend [data-legend=connect]')
   const chip = page.locator('#results [data-entry="request"]')
   await category.press('Enter')
-  await expect(page.locator('#results .mapChip')).toHaveCount(13)
+  await expect(page.locator('#results .mapChip')).toHaveCount(6)
   await expect(chip).toHaveAccessibleName('Request')
   await chip.press('Enter')
   const article = page.getByRole('article', { name: 'Request' })
   await expect(article).toBeInViewport()
   await expect(page.getByRole('dialog')).toHaveCount(0)
   await expect(article.locator('code').first()).toHaveText('/aiur-request')
-  await expect(article).toContainText('An agent opens a Request, and you answer with a Command.')
+  await expect(article).toContainText(/Request.*Command/)
+  await expect(article).not.toContainText(/or executor/i)
   await expect(article.locator('a[href^="/docs/"]')).toHaveCount(1)
-  await expect(article.getByRole('link', { name: 'Read more', exact: true })).toHaveAttribute('href', '/docs/components/request')
+  await expect(article.getByRole('link', { name: /Read more/ })).toHaveAttribute('href', '/docs/?group=request#component-detail')
   await expect(article.getByRole('button', { name: 'Close component' })).toBeFocused()
   await expect(page).toHaveURL(/\?category=connect#component\/request$/)
   await page.goBack()
@@ -104,32 +109,12 @@ test('the agent prompt remains independent of the selected component', async ({ 
   await expect(section.getByRole('textbox', { name: 'Copy this prompt' })).toBeFocused()
 })
 
-test('a mobile category links to its component guide and back to the same card', async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 })
-  await page.goto('/#components')
-  await page.locator('#mapLegend [data-legend=run]').click()
-  await page.getByRole('button', { name: 'Agent Runner', exact: true }).click()
-  await expect(page).toHaveURL(/\?category=run#component\/group-runner$/)
-  const article = page.getByRole('article', { name: 'Agent Runner' })
-  await article.getByRole('link', { name: 'Read more', exact: true }).click()
-  await expect(page).toHaveURL(/\/docs\/components\/group-runner$/)
-  const main = page.locator('main')
-  await expect(main.getByRole('heading',{ name:'Agent Runner',exact:true })).toBeVisible()
-  await expect(main.locator('.profile-value')).toHaveText('Run an agent and share its progress and results with the rest of your factory.')
-  await expect(main.locator('a[href*="/issues/"],a[href*="/docs/research/"]')).toHaveCount(0)
-  await main.locator('[data-section="interfaces"] > summary').click()
-  await expect(main.locator('.route-list code')).toHaveText('aiur agent run')
-  await page.goBack()
-  await expect(page).toHaveURL(/\?category=run#component\/group-runner$/)
-  await expect(article).toBeInViewport()
-})
-
 test('old workflow examples resolve to the same guide as the map', async ({ page }) => {
   await page.goto('/#components')
   await page.locator('#mapSvg [data-id="group-workflow"] circle').click()
   await expect(page).toHaveURL(/\/#component\/group-workflow$/)
-  const link = page.getByRole('article').getByRole('link', { name: 'Read more', exact: true })
-  await expect(link).toHaveAttribute('href', '/docs/components/group-workflow')
+  const link = page.getByRole('article').getByRole('link', { name: /Read more/ })
+  await expect(link).toHaveAttribute('href', '/docs/?group=workflows#component-detail')
   for (const old of ['/?try=group-workflow#workflows', '/?try=group-workflow#example']) {
     await page.goto(old)
     await expect(page).toHaveURL(/\/#component\/group-workflow$/)
@@ -183,18 +168,20 @@ test('one factory leads straight into the compact directory', async ({ page }) =
   await expect(buildings).toHaveCount(12)
   for (const theme of ['dark','light']) {
     await page.evaluate(t => { document.documentElement.dataset.theme = t }, theme)
-    const marks = await buildings.evaluateAll(nodes => nodes.map(node => {
+    const marks = await buildings.evaluateAll((nodes,tools) => nodes.map(node => {
       const badge = node.querySelector('use[href^="#yd-icon-"]')!
       const id = badge.getAttribute('href')!.slice(1)
       const icon = document.getElementById(id)!.querySelector('path')!
-      const chip = document.querySelector(`[data-entry="${id.slice('yd-icon-'.length)}"]`)!
+      const tool = tools[id.slice('yd-icon-'.length)]
+      const chip = document.querySelector(`[data-entry="${tool.lead}"]`)!
       return {
         family: node.getAttribute('data-family'),
         matches: node.getAttribute('data-family') === chip.closest('[data-family]')!.getAttribute('data-family')
-          && icon.getAttribute('d') === chip.querySelector('path')!.getAttribute('d')
+          && icon.getAttribute('d') === tool.path
+          && chip.querySelector('path')!.getAttribute('d') === tools[tool.lead].path
           && getComputedStyle(badge).stroke === getComputedStyle(chip.querySelector('svg')!).color
       }
-    }))
+    }),tools)
     expect(marks.every(m => m.matches)).toBeTruthy()
     for (const family of ['plan','run','ship','usage','connect','extend']) {
       expect(marks.filter(m => m.family===family)).toHaveLength(2)
@@ -203,8 +190,8 @@ test('one factory leads straight into the compact directory', async ({ page }) =
   await page.locator('.hero a[href="#components"]').click()
   await expect(page).toHaveURL(/#components$/)
   const chip = page.locator('[data-entry="group-runner"]')
-  await expect(chip).toHaveAccessibleName('Agent Runner')
-  await expect(chip.locator('span')).toBeHidden()
+  await expect(chip).toHaveAccessibleName('Runner')
+  await expect(chip.locator('span')).toBeVisible()
   for (const width of [1024, 1280, 1440]) {
     await page.setViewportSize({ width, height: 800 })
     const map = await page.locator('#mapStage').boundingBox()
@@ -220,7 +207,7 @@ test('one factory leads straight into the compact directory', async ({ page }) =
   await page.locator('.mapScale [data-filter-level="3"]').click()
   await expect(page.locator('#results .mapChip')).toHaveCount(0)
   await page.getByRole('button', { name: 'Clear filters' }).click()
-  await expect(page.locator('.mapChip')).toHaveCount(76)
+  await expect(page.locator('.mapChip')).toHaveCount(44)
   await expect(page.locator('#mapLegend [data-legend=""]')).toBeFocused()
   await expect(page).toHaveURL(/\/#components$/)
 })
@@ -249,10 +236,10 @@ test('category cross clears a filter without moving the map or the controls', as
     await measure.click()
     await expect(measure).toHaveAccessibleName('Clear Measure filter')
     await expect(ship).toHaveAttribute('aria-pressed', 'false')
-    await expect(page.locator('#tally')).toHaveText('8 components')
+    await expect(page.locator('#tally')).toHaveText('6 groups')
     expect(await layout()).toEqual(initial)
     await measure.click()
-    await expect(page.locator('#tally')).toHaveText('76 components')
+    await expect(page.locator('#tally')).toHaveText('44 groups')
     expect(await layout()).toEqual(initial)
   }
 })
@@ -261,27 +248,27 @@ test('a category narrows the list and the map, and the link keeps it', async ({ 
   await page.goto('/#components')
   const chips = page.locator('#results .mapChip')
   await page.locator('#mapLegend [data-legend=ship]').click()
-  await expect(chips).toHaveCount(11)
+  await expect(chips).toHaveCount(6)
   await expect(page.locator('#results .mapGroup')).toHaveCount(1)
-  await expect(page.locator('#mapSvg .mapNode.near')).toHaveCount(11)
-  await expect(page.locator('#tally')).toHaveText('11 components')
+  await expect(page.locator('#mapSvg .mapNode.near')).toHaveCount(6)
+  await expect(page.locator('#tally')).toHaveText('6 groups')
   await expect(page).toHaveURL(/category=ship/)
   await page.reload()
-  await expect(chips).toHaveCount(11)
+  await expect(chips).toHaveCount(6)
   const queue = page.locator('#results [data-entry="merge-queue"]')
   await expect(queue.locator('span')).toBeVisible()
   await queue.click()
   await expect(page).toHaveURL(/\?category=ship#component\/merge-queue$/)
-  await expect(page.getByRole('article', { name: 'Merge Queue' }).locator('.levelName')).toHaveText('Code')
+  await expect(page.getByRole('article', { name: 'Merge' }).locator('.levelName')).toHaveText('Code')
   await expect(page.locator('#results')).toBeHidden()
   await expect(page.locator('#mapLegend [data-legend=ship]')).toHaveAttribute('aria-pressed', 'true')
   await page.keyboard.press('Escape')
-  await expect(chips).toHaveCount(11)
+  await expect(chips).toHaveCount(6)
   await expect(page.locator('#mapLegend [data-legend=ship]')).toHaveAttribute('aria-pressed', 'true')
   await expect(queue).toBeFocused()
   await expect(page.locator('#finder')).toBeHidden()
   await page.locator('#mapSvg .mapSector[data-legend=ship] text').click()
-  await expect(chips).toHaveCount(76)
+  await expect(chips).toHaveCount(44)
   await expect(page).toHaveURL(/\/#components$/)
 })
 
@@ -350,7 +337,7 @@ test('map dots pin a full tooltip without moving the page or needing another mou
   await page.goto('/#components')
   await page.evaluate(() => document.fonts.ready)
   const tip = page.locator('#mapTip')
-  for (const [id, name] of [['group-discovery', 'Skill Directory'], ['group-runner', 'Agent Runner']]) {
+  for (const [id, name] of [['group-discovery', 'Skills'], ['group-runner', 'Runner']]) {
     const dot = page.locator(`.mapNode[data-id="${id}"]`)
     if (id === 'group-runner') await expect(dot).not.toHaveClass(/near/)
     await dot.locator('circle').hover()
@@ -368,13 +355,13 @@ test('map dots pin a full tooltip without moving the page or needing another mou
 
 test('map dots outside the filtered choices can replace a pinned component', async ({ page }) => {
   await page.goto('/?category=ship#components')
-  await expect(page.locator('#results .mapChip')).toHaveCount(11)
+  await expect(page.locator('#results .mapChip')).toHaveCount(6)
   const chip = page.locator('[data-entry="group-runner"]')
   await expect(chip).toHaveCount(0)
   await page.locator('[data-id="merge-queue"] circle').click()
-  await expect(page.locator('#componentName')).toHaveText('Merge Queue')
+  await expect(page.locator('#componentName')).toHaveText('Merge')
   await page.locator('[data-id="group-runner"] circle').click()
-  await expect(page.locator('#componentName')).toHaveText('Agent Runner')
+  await expect(page.locator('#componentName')).toHaveText('Runner')
   await expect(chip).toBeHidden()
   await expect(chip).toHaveAttribute('aria-expanded', 'true')
   await expect(page.locator('#mapLegend [data-legend=""]')).toHaveAttribute('aria-pressed', 'true')
@@ -382,7 +369,7 @@ test('map dots outside the filtered choices can replace a pinned component', asy
   await page.keyboard.press('Escape')
   await expect(chip).toBeVisible()
   await expect(chip).toHaveAttribute('aria-expanded', 'false')
-  await expect(page.locator('#results .mapChip')).toHaveCount(76)
+  await expect(page.locator('#results .mapChip')).toHaveCount(44)
 })
 
 for (const target of ['center', 'outside']) {
@@ -417,36 +404,40 @@ test('map dots keep keyboard focus after Enter so arrows continue exploring', as
 
 test('the catalog circle shows determinism and keyboard access to prerequisites', async ({ page }) => {
   await page.goto('/#components')
-  const map = page.getByRole('group', { name: /Map of 76 components/ })
-  await expect(map.locator('.mapNode')).toHaveCount(76)
+  const map = page.getByRole('group', { name: /Map of 44 groups/ })
+  await expect(map.locator('.mapNode')).toHaveCount(44)
   await expect(map.locator('.mapSector')).toHaveCount(6)
   await expect(map.locator('.mapNode[tabindex="0"]')).toHaveCount(1)
-  // Compare all five rings to the list without fetching a second copy of the directory.
-  const radii = await map.locator('.mapNode').evaluateAll(nodes => {
-    const bands = Array.from({ length: 5 }, () => new Set<number>())
-    for (const node of nodes) {
+  // Check each ring, including levels that only occur on a secondary tool.
+  const radii = await map.locator('.mapGuide:not(.mapBase)').evaluateAll(rows =>
+    rows.map(row => Number(row.getAttribute('r'))))
+  expect(radii).toHaveLength(5)
+  for (let i = 0; i < radii.length; i++) {
+    if (i) expect(radii[i]).toBeGreaterThan(radii[i - 1])
+    const button = page.locator(`.mapScale [data-filter-level="${i + 1}"]`)
+    await button.click()
+    const distances = await map.locator('.mapNode.near').evaluateAll(nodes => nodes.map(node => {
       const id = node.getAttribute('data-id')
       const chip = document.querySelector(`#results [data-entry="${id}"]`)!
       const { e, f } = (node as SVGGraphicsElement).transform.baseVal.getItem(0).matrix
-      bands[Number(chip.getAttribute('data-band'))].add(Math.round(Math.hypot(e, f)))
-    }
-    return bands.map(band => [...band])
-  })
-  for (let i = 0; i < radii.length; i++) {
-    expect(radii[i]).toHaveLength(1)
-    if (i) expect(radii[i][0]).toBeGreaterThan(radii[i - 1][0])
+      return { radius: Math.round(Math.hypot(e, f)), band: Number(chip.getAttribute('data-band')) }
+    }))
+    expect(distances.length).toBeGreaterThan(0)
+    expect(distances.length).toBe(await page.locator('#results .mapChip').count())
+    expect(distances.every(d => d.radius === radii[i] && d.band === i)).toBe(true)
+    await button.click()
   }
 
   const runner = map.locator('[data-id="group-runner"]')
   const card = page.locator('#mapTip')
   await runner.locator('circle').hover()
-  await expect(card).toContainText('Agent Runner')
-  await expect(map.locator('#mapLinks path.in')).toHaveCount(5)
+  await expect(card).toContainText('Runner')
+  await expect(map.locator('#mapLinks path.in')).toHaveCount(6)
   await expect(map.locator('#mapLinks path.out')).toHaveCount(0)
-  await expect(map.locator('.mapNode.near')).toHaveCount(6)
+  await expect(map.locator('.mapNode.near')).toHaveCount(7)
   await runner.locator('circle').click()
   await expect(runner).toHaveAttribute('aria-current', 'true')
-  await expect(page.getByRole('article', { name: 'Agent Runner' })).toBeVisible()
+  await expect(page.getByRole('article', { name: 'Runner' })).toBeVisible()
   await page.keyboard.press('Escape')
   await page.mouse.move(2, 2)
   await expect(map.locator('#mapLinks path.in')).toHaveCount(0)
@@ -458,7 +449,7 @@ test('the catalog circle shows determinism and keyboard access to prerequisites'
   await page.keyboard.press('ArrowLeft')
   await expect(runner).toBeFocused()
   await page.keyboard.press('Enter')
-  await expect(page.getByRole('article', { name: 'Agent Runner' })).toBeVisible()
+  await expect(page.getByRole('article', { name: 'Runner' })).toBeVisible()
 })
 
 test('determinism names the vertical scale without covering any of its keys', async ({ page }) => {
@@ -489,8 +480,9 @@ test('filter by determinism and inspect the full proposed skill on a phone', asy
   await page.reload()
   await expect(matches).toHaveCount(count)
   await shared.click()
-  await expect(matches).toHaveCount(76)
-  await page.locator('[data-entry="host-capacity"]').click()
-  await expect(page.locator('#about code').first()).toContainText('/aiur-run capacity')
+  await expect(matches).toHaveCount(44)
+  await page.locator('[data-entry="group-gateway"]').click()
+  await expect(page.locator('#componentName')).toHaveText('Gateway')
+  await expect(page.locator('#about code').first()).toContainText('/aiur-gateway')
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360)
 })
