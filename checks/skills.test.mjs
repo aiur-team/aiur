@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { globSync, readFileSync } from 'node:fs'
 import test from 'node:test'
-import { skillIndex } from '../docs/research/2026-12-15-aiur-v1-component-review/implementation/integration/skill-index.mts'
+import { pluginName, skillIndex } from '../docs/research/2026-12-15-aiur-v1-component-review/implementation/integration/skill-index.mts'
 import { anchor } from '../docs/research/2026-12-15-aiur-v1-component-review/implementation/integration/skill-tree.mts'
 import { syncSkillStatus } from '../docs/research/2026-12-15-aiur-v1-component-review/implementation/integration/skill-status.mts'
 
@@ -43,4 +43,28 @@ test('every rule points back to its exact consumers and every map target resolve
   }
   assert(byId.get('BO-67').citations.some(c=>c.name==='mcp-builder'))
   assert(!byId.get('BO-53').citations.some(c=>c.name==='mcp-builder'))
+})
+
+test('plugin hosts qualify each export once while action arguments and standalone names survive', () => {
+  const exported = new Map()
+  const actions = new Set()
+  for (const row of rows) {
+    const route = pluginName(row.name)
+    const [qualified, ...args] = route.split(' ')
+    const [source, ...expected] = row.name.split(' ')
+    assert.match(qualified, /^aiur:[a-z0-9]+(?:-[a-z0-9]+)*$/)
+    assert(!qualified.startsWith('aiur:aiur-'))
+    assert(qualified.split(':')[1].length <= 64)
+    assert.deepEqual(args, expected)
+    assert.equal(exported.get(qualified) ?? source, source, 'Two files share ' + qualified)
+    exported.set(qualified, source)
+    assert(!actions.has(route), route)
+    actions.add(route)
+  }
+  assert.equal(pluginName('/aiur'), 'aiur:discover')
+  assert.equal(pluginName('/aiur-agent-run run'), 'aiur:agent run')
+  assert.equal(pluginName('/aiur-research-spike reconcile'), 'aiur:research-spike reconcile')
+  assert.equal(pluginName('/artifact-bridge'), 'aiur:artifact-bridge')
+  assert.equal(pluginName('/aiur-artifact-bridge'), 'aiur:artifacts')
+  assert.deepEqual(skillIndex(here).rows, rows)
 })
