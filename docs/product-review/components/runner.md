@@ -226,3 +226,13 @@ Product preferences for the researcher to assess across Aiur — lean functional
 **Existing design.** V1 c2f6c95 implementation/integration/HANDOFFS.md links Intake (BO-08 #9088) to Fleet observations (BO-39 #9207–#9208) and shared claims. The coordinated caller checks related outcomes before filing and at pickup. Runner (BO-01 #9062) presents that context before editing. Tickets (BO-07, BO-03 #9069 and BO-09 #9093) provides shared tracking, ownership and recovery. Fleet can show participating workers before a PR exists. Standalone Runner accepts a supplied brief and has no required tracker lookup. Missing coverage cannot prove nobody else is working.
 
 **Recommendation only.** When an investigation becomes a promised fix or needs another session, reuse an existing ticket or propose one through Intake. Example — a worker finds a bug, gets interrupted and another agent can find the diagnosis and next step without repeating the investigation. Check Runner, Intake, Fleet and Tickets guides for this transition. No universal ticket requirement or sign-off.
+
+## 2026-12-21 · A quick fix grows through feedback
+
+**Question.** How should an agent recognize when to use Intake? Does Runner create a work identity that later becomes a GitHub ticket, and can another gateway safely find that relationship?
+
+**Current design.** At V1 c2f6c95, BO-01 #9061 reserves a specific intent. A changed intent conflicts on the same key. Direct records are local under integration/COORDINATION.md. BO-08 #9088–#9091 supports comparing outcomes and proposing updates or new issues. No automatic conversion of a direct attempt to shared ownership was established.
+
+**Recommendation, pending feedback.** Use skill guidance to prompt Intake when feedback creates a separate deliverable or unfinished work needs to survive the session. Require the shared link and valid claim before coordinated dispatch. With authorization, extend the matching GitHub issue or create one. Use its stable repository and issue identity for shared work. Preserve the original attempt reference, a safe summary, pushed revision if available and next step. One ticket can have multiple attempts. Keep the ownership record separate from human-facing progress (BO-07 #9085, BO-03 #9069, BO-09 #9093). No second global ID service suggested.
+
+**Recovery test.** Lose the reply after linking. A second gateway should rediscover the link and current owner before any repeat. If confirmation is unavailable, show the handoff as pending. A local-only attempt will not be visible before the shared write. No policy approved. Affected guides are Runner, Intake and Tickets.
