@@ -380,3 +380,11 @@ Product preferences for the researcher to assess across Aiur — lean functional
 ## 2026-12-21 · Does the worker know its budget?
 
 **Follow-up.** The reviewer asked whether a worker can use the grant to plan its effort. In V1 c2f6c95 implementation/launch/ROLES.md instructs the lead to give each helper a spend limit and the code role to check remaining allowance. DELEGATION.md includes review in the cost bound. BO-01 #9061 binds the grant. BO-01 #9062 checks mandatory instructions without explicitly specifying a separate spend receipt or live balance. Unlike the time rule in CLOUD.md, no universal budget refresh guarantee was identified. The spend ceiling and configured minimum reasoning effort are separate. No policy change.
+
+<a name="review-36"></a>
+
+## 2026-12-21 · Context and process overhead
+
+**Feedback.** The reviewer identified unnecessary context and repeated process inside agent conversations as a natural target for self-improvement.
+
+**Evidence and recommendation.** BO-42 #9220/#9222 already considers unnecessary guide loads, tokens read and correct first choices. Extend the earlier sampling proposal under Workflows BO-19 #9132 and integration/OPTIMIZE.md to look for repeated instructions, redundant status checks and irrelevant skill content. Example — compare equivalent tasks with one relevant guide versus repeatedly loading the catalog. Include the cost of analysis and retries. Preserve required instructions and verify equivalent outcomes before suggesting a change. No automated pruning authorized.

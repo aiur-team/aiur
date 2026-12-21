@@ -39,6 +39,8 @@ The reviewer is sharing experience and product goals. Check the existing design 
 
 ## Product and factory improvement
 
+- [Context and process overhead](components/runner.md#review-36). The reviewer wants the improvement loop to catch needless token consumption within conversations. Build on BO-42 #9220/#9222 and BO-19 #9132. Compare total tokens per verified outcome, including retries and review overhead.
+
 - [Workflows](README.md#workflows), [Analytics](README.md#analytics), [History](README.md#history) and [Optimize](README.md#optimize) · [Problem](components/runner.md#review-30) and [proposed approach](components/runner.md#review-31). The reviewer supports inexpensive signals, sampling apparently successful runs and investigating credible deviations from product goals or factory rules. Consider extending BO-19 #9132 using BO-33 #9187 and authorized evidence under BO-51 #9255. Compare missed feedback, false alarms, token cost and recurrence after an approved improvement. See integration/OPTIMIZE.md. No monitoring authorized.
 
 ## Session continuity
