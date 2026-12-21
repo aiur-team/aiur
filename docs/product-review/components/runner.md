@@ -6,6 +6,8 @@ Product preferences for the researcher to assess across Aiur — lean functional
 
 ## Takeaways
 
+- BO-01 proposes TypeScript first. The [reuse comparison](https://github.com/aiur-team/aiur/blob/v1/docs/research/2026-12-17-reuse-options/guide/01-13.md#bo-01) leaves process supervision open to Rust.
+
 - Reviewer values deadline awareness and recovery without rushed output or repeated starts. An estimate can be wrong. Keep quality criteria intact. No extension policy selected.
 
 - Standalone capability discovery should send no prompt and launch no worker. Already covered in the proposed BO-20 design.
