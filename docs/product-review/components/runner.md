@@ -364,3 +364,13 @@ Product preferences for the researcher to assess across Aiur — lean functional
 **Question.** What do K, intent A, zero launches and the subscription example mean in BO-01 V1-01-A (#9061)?
 
 **Answer.** K identifies one request across retries. A describes the agreed job, including a required subscription route when specified. Two callers reserving the same request get one attempt ID. Reservation starts no worker. Reusing K to switch to a separately billed API conflicts. At launch, Runner fixes the prepared inputs such as revision and limits. A retry cannot substitute a different payload. The check protects both duplicate prevention and billing intent. It is a proposed fixture, not a live provider result. No change requested.
+
+<a name="review-34"></a>
+
+## 2026-12-21 · Spend grants before launch
+
+**Question.** In the two-caller race in BO-01 #9061, what permission is Runner checking?
+
+**Answer.** Spend Limits BO-25 #9152–#9155 checks applicable ceilings and reserves units for a specific attempt, account and provider. Runner binds the reservation reference before launch. Two gateways cannot reserve the same final credit. When stop and measured usage are confirmed, settle once and release the unused amount. A reservation is not a charge.
+
+**Example.** Under launch/CLOUD.md#subscription-only, a plan may permit extra paid credits. When only included usage is allowed and overage protection is unclear, hold unattended dispatch and explain why. No silent switch to another payer. Proposed behavior only. No budget decision or sign-off.

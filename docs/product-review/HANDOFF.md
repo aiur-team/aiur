@@ -1,6 +1,6 @@
 # Aiur V1 product review handoff
 
-**Resume [Runner](README.md#runner) · In discussion · No sign-offs.** The reviewer is at [BO-01 #9061, reservation examples](components/runner.md#review-33). Follow their next question. Keep replies brief. The [chronological conversation](components/runner.md) preserves the reasoning behind the findings below.
+**Resume [Runner](README.md#runner) · In discussion · No sign-offs.** The reviewer is at [BO-01 #9061, spend grants](components/runner.md#review-34). Follow their next question. Keep replies brief. The [chronological conversation](components/runner.md) preserves the reasoning behind the findings below.
 
 ## How to use this handoff
 
@@ -27,6 +27,10 @@ The reviewer is sharing experience and product goals. Check the existing design 
 - [Runner](README.md#runner) and [Gateway](README.md#gateway) · [Reservation](components/runner.md#review-23) and [lost contact](components/runner.md#review-10). BO-01 #9061–#9063 keeps direct attempts local. Coordinated attempts need a shared record. GitHub-backed ownership is a candidate. BO-38 #9205 and BO-09 #9093/#9095 reconcile before replacement. Expiry alone cannot resolve an unknown start. Review prolonged uncertainty under integration/COORDINATION.md.
 - [Workspaces](README.md#workspaces) and [Models](README.md#models) · [Recovery decision](components/runner.md#review-11). Prefer frequent branch pushes and accept limited rework after safe takeover. Skip workspace synchronization. The current code role includes milestone pushes. Preserve unpublished files under BO-26 #9158. [Account switching](components/runner.md#review-09) does not change the work key or transfer private sessions. BO-79 remains optional under BO-24.
 - [Healthy overruns](components/runner.md#review-17). Avoid rushed delivery and restart loops. The newer BO-01 cloud fixture shows remaining time at entry and resume. What happens when the estimate was too low still warrants review.
+
+## Budget and usage
+
+- [Budget](README.md#budget) · [Spend grants](components/runner.md#review-34). BO-25 #9152–#9155 owns the reservation. BO-01 #9061 checks it before launch. A subscription may permit extra charges. Strict included-only unattended runs require evidence overages are disabled or otherwise impossible. No spending preferences selected.
 
 ## Architecture and verification
 
