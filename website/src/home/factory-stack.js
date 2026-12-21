@@ -61,8 +61,14 @@ export function factoryStack({byId,glyph,esc}){
    <h3>${group.title}</h3><div class="stackItems">${group.ids.map(tile).join('')}</div>
   </div>`;
  }
+ // Pair adjacent support rows visually. Each still has its own toolbar and label.
+ const support=[];
+ for(let i=0;i<foundations.length;i+=2){
+  const pair=foundations.slice(i,i+2).map(g=>block(g)).join('');
+  support.push('<div class="stackPair">'+pair+'</div>');
+ }
  map.innerHTML=block(interfaces)+rail+'<div class="stackWork">'+work.map(g=>block(g,true)).join('')+'</div>'+
-  rail+'<div class="stackSupport">'+foundations.map(g=>block(g)).join('')+'</div>';
+  rail+'<div class="stackSupport">'+support.join('')+'</div>';
  const buttons=[...map.querySelectorAll('[data-stack-id]')];
  rovingFocus(map);
  let rails=[],shown;

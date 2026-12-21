@@ -77,7 +77,7 @@ test('Voice combines four tools on one card and preserves links to individual gu
   await page.evaluate(() => {location.hash = '#component/speech-synthesis'})
   await expect(docs).toHaveAttribute('href', '/docs/components/speech-synthesis')
   await expect(card.locator('.unitIntro')).toHaveText(content, {useInnerText:true})
-  await expect(page.locator('[data-strip-id][aria-pressed=true]')).toHaveAttribute('data-strip-id','voice-conversation')
+  await expect(page.locator('#stackMap [data-entry][aria-expanded=true]')).toHaveAttribute('data-entry','voice-conversation')
   await page.goBack()
   await expect(docs).toHaveAttribute('href', '/docs/?group=voice#component-detail')
 
@@ -110,7 +110,7 @@ for (const width of [320,1440]) {
     await page.locator('[data-stack-id=voice-conversation]').click()
     await expect(page.locator('#stackMap .peer:visible')).not.toHaveCount(0)
     await expect(page.locator('#componentName')).toHaveText('Voice')
-    await expect(page.locator('#componentStrip [data-strip-id]')).toHaveCount(44)
+    await expect(page.locator('#stackMap [data-entry]:visible')).toHaveCount(44)
     await page.locator('#close').click()
     await page.evaluate(() => document.fonts.ready)
     const names = Object.fromEntries(groups.components.map(g => [g.id, g.name]))

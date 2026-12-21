@@ -146,7 +146,7 @@ export function mapHints({stage,tip,nodes,byId,at,list,edges,glyph,esc,show}){
   const upper=Math.max($('#mast').getBoundingClientRect().bottom,section.top),lower=Math.min(innerHeight,section.bottom);
   const bounds={left:12-box.left,right:right-box.left-12,top:upper-box.top+6,bottom:lower-box.top-8};
   if(!desktop&&!$('#finder').hidden){
-   avoid.push(rect($('#close')),rect($('#componentStrip')));
+   avoid.push(rect($('#close')));
    if(!$('.cardSteps').hidden)avoid.push(rect($('.cardSteps')));
   }
   if(preview!==pinned)avoid.push(around(target,size*.03));

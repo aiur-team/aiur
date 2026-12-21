@@ -7,8 +7,7 @@ test('card controls wrap through filtered results, update the map and restore fo
   await page.goto('/?category=ship#components')
   const cards = page.locator('#results .mapChip:not([data-muted])')
   await expect(cards).toHaveCount(6)
-  // Paging follows the circle's category order, independent of stack layers.
-  const ids = await page.locator('#mapNodes .mapNode.near').evaluateAll(nodes => nodes.map(el => el.getAttribute('data-id')!))
+  const ids = await cards.evaluateAll(nodes => nodes.map(el => el.getAttribute('data-entry')!))
   expect(ids).toHaveLength(6)
   const chip = (id: string) => cards.and(page.locator(`[data-entry="${id}"]`))
   const previous = page.getByRole('button', {name:'Previous component'})
@@ -215,7 +214,7 @@ test('all 76 tool links lead to 44 compact cards with the right diagrams, provid
           }
           if(body.textContent!==initial||card.querySelector('.unitDocs')?.getAttribute('href')!==link.href||
              document.querySelector('#stackMap [aria-expanded=true]')?.getAttribute('data-entry')!==id||
-             document.querySelector('[data-strip-id][aria-pressed=true]')?.getAttribute('data-strip-id')!==id)
+             document.querySelector('.mapNode[aria-current=true]')?.getAttribute('data-id')!==id)
             errors.push(link.id+' changed group or lost guide')
         }
       }
@@ -246,12 +245,13 @@ test('Model Registry includes optional account skills and points to their transf
   await expect(card.locator('[data-direction="out"] a')).toHaveText(['Budget', 'Usage'])
   await card.getByRole('link', { name: 'Artifact Bridge' }).click()
   await expect(page.locator('#componentName')).toHaveText('Artifacts')
-  await expect(page.locator('#componentStrip [aria-pressed=true]')).toHaveAttribute('data-strip-id','artifact-bridge')
+  await expect(page.locator('#stackMap [aria-expanded=true]')).toHaveAttribute('data-entry','artifact-bridge')
   await page.goBack()
   await expect(card).toBeVisible()
   await expect(page.locator('#mapLegend [aria-pressed=true]')).toHaveAttribute('data-legend','usage')
-  await expect(page.locator('#componentStrip [aria-pressed=true]')).toHaveAttribute('data-strip-id','group-providers')
-  await expect(page.locator('#componentStrip button')).toHaveCount(await page.locator('#results [data-entry]:not([data-muted])').count())
+  await expect(page.locator('#stackMap [aria-expanded=true]')).toHaveAttribute('data-entry','group-providers')
+  await expect(page.locator('#results [data-entry]:not([data-muted])')).toHaveCount(1)
+  await expect(page.locator('.cardSteps')).toBeHidden()
   await card.getByRole('link', { name: 'Read more' }).click()
   await expect(page).toHaveURL(/\/docs\/components\/group-providers$/)
   await expect(page.locator('#brief-title')).toHaveText('Model Registry')

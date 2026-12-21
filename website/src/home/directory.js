@@ -1,5 +1,4 @@
 import {stackTransition} from './stack-transition.js';
-import {componentStrip} from './component-strip.js';
 import {cardNavigation} from './card-navigation.js';
 import {providerTags} from './provider-tags.js';
 import {componentDiagram} from './component-diagram.js';
@@ -37,7 +36,6 @@ export function directory({data,esc,menu,glyph}){
  let select;
  const visit=(id,step)=>open(id,false,null,step);
  const navigation=cardNavigation(panel,reduced,visit);
- const showStrip=componentStrip($('#componentStrip'),{glyph,esc,reduced,visit});
  function open(id,fromLink=false,dot=null,step=0,touch=false){
   const c=byId.get(data.owner.get(id));
   if(!c)return;
@@ -103,7 +101,7 @@ export function directory({data,esc,menu,glyph}){
     <a class="unitDocs" href="${esc(guide.spec)}" aria-label="Read more about ${esc(guide.name)}">${glyph('document-text',18)}Read more</a>
    </div>`;
   present(true);
-  showStrip(c,pool,play?.());
+  play?.();
   if(inside)return;
   if(touch&&(dot||step)){
    // Reveal the new title on short screens. Keep a tapped dot in view

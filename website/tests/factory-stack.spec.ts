@@ -13,9 +13,9 @@ test('bookmarks for apps on hold return to the public directory without opening 
     await expect(page.locator('#finder')).toBeHidden()
     await expect(page.locator('#results [data-entry="group-testing"]')).toBeVisible()
     await page.locator('#results [data-entry="group-testing"]').click()
-    await expect(page.locator('#componentStrip [data-strip-id]')).toHaveCount(44)
+    await expect(page.locator('#stackMap [data-entry]:visible')).toHaveCount(44)
     await expect(page.locator(`[data-entry="${id}"], [data-id="${id}"], [data-stack-id="${id}"],
-      [data-strip-id="${id}"], a[href="#component/${id}"]`)).toHaveCount(0)
+      a[href="#component/${id}"]`)).toHaveCount(0)
   }
 })
 
@@ -36,6 +36,10 @@ test('the circle and filters sit beside all 44 components in one directory', asy
     expect(control.y + control.height, selector).toBeGreaterThan(stack.y)
   }
 
+  const support = page.locator('#stackMap .stackSupport .stackPair')
+  await expect(support).toHaveCount(2)
+  await expect(support.first().locator('h3')).toHaveText(['Coordination', 'Resources'])
+  await expect(support.last().locator('h3')).toHaveText(['Optimization', 'Shared services'])
   const dashboard = tile(page, 'dashboard'), runner = tile(page, 'group-runner')
   await dashboard.hover()
   await expect(dashboard).toHaveClass(/\bsource\b/)
@@ -196,7 +200,7 @@ for (const width of [320, 390, 826, 1440]) {
       await expect(stack.locator('.source')).toHaveCount(1)
       await expect(optimize).toHaveAttribute('aria-expanded', 'true')
       await expect(page.locator('.mapNode[aria-current=true]')).toHaveAttribute('data-id', 'configuration-optimizer')
-      await expect(page.locator('#componentStrip [aria-pressed=true]')).toHaveAttribute('data-strip-id', 'configuration-optimizer')
+      await expect(page.locator('#stackMap [aria-expanded=true]')).toHaveAttribute('data-entry', 'configuration-optimizer')
       await page.locator('#close').tap()
       await expect(page).toHaveURL(/#components$/)
       await expect(labels(page)).toHaveCount(44)

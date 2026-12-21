@@ -11,18 +11,19 @@
  font-size:clamp(.8rem,1.94cqi,.92rem);font-weight:660;
  letter-spacing:-.01em;line-height:1.2;color:var(--light)
 }
-.stackBand,.stackLane{
+:where(#stackMap)>.stackBand,.stackLane,.stackPair{
  min-width:0;border:1px solid var(--line);border-radius:12px;
  background:var(--surface);transition:border-color .18s
 }
 .stackBand{
+ min-width:0;
  display:grid;grid-template-columns:19% minmax(0,1fr);align-items:center;
  padding:4px var(--pad);column-gap:var(--pad)
 }
 .stackBand h3{padding-inline:var(--pad)}
 .stackItems{display:grid;grid-template-columns:minmax(0,1fr);gap:2px}
 .stackBand .stackItems{grid-template-columns:repeat(4,minmax(0,1fr))}
-.stackSupport{display:grid;gap:5px}
+.stackSupport{display:grid;gap:7px}
 .stackWork{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:var(--track)}
 .stackLane{position:relative;padding:var(--pad) calc(var(--pad)*.6)}
 .stackLane h3{margin:2px var(--pad) 5px;padding-bottom:8px;border-bottom:1px solid var(--line)}
@@ -54,7 +55,7 @@
  color-scheme:light;color:white;background:var(--family);box-shadow:none
 }
 #stackMap button:is(.on,.source) svg{color:inherit}
-#stackMap [role=toolbar]:has(.source,.peer){border-color:color-mix(in srgb,var(--family) 45%,var(--line))}
+#stackMap :is([role=toolbar],.stackPair):has(.source,.peer){border-color:color-mix(in srgb,var(--family) 45%,var(--line))}
 #stackExample{
  margin:9px 4px 0;color:var(--muted);font-size:.84rem;line-height:1.35;
  min-height:2.7em;text-align:center;text-wrap:balance
@@ -128,8 +129,9 @@
 /* Keep every component in reach while reading its card. */
 .hasCard #stackMap{--track:8px;--chip:26px}
 .hasCard #stackMap .stackName{display:none}
-.hasCard #stackMap [role=toolbar]{padding:3px;border-radius:9px}
-.hasCard .stackSupport{grid-template-columns:repeat(4,minmax(0,1fr));gap:var(--track)}
+.hasCard #stackMap [role=toolbar]{padding:3px}
+.hasCard #stackMap :is([role=toolbar],.stackPair){border-radius:9px}
+.hasCard :is(.stackSupport,.stackPair){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--track)}
 .hasCard .stackSupport .stackBand{display:block}
 .hasCard #stackMap h3{
  margin:0;padding:2px 0 3px;border:none;text-align:center;
@@ -165,8 +167,8 @@
  .hasCard #stackMap h3{display:none}
  .hasCard #stackMap>.stackBand{display:block}
  .hasCard #stackMap .stackSupport .stackItems{grid-template-columns:repeat(2,minmax(0,1fr))}
- .hasCard #stackMap :is(.stackWork,.stackSupport)>:first-child button::after{left:0}
- .hasCard #stackMap :is(.stackWork,.stackSupport)>:last-child button::after{right:0}
+ .hasCard #stackMap :is(.stackWork,.stackPair)>:first-child button::after{left:0}
+ .hasCard #stackMap :is(.stackWork,.stackPair)>:last-child button::after{right:0}
 }
 @container(max-width:295px){
  .hasCard #stackMap .stackLane{padding-inline:0}

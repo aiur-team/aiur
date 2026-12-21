@@ -18,6 +18,9 @@ export function atlas({data,glyph,esc,trace,open,clear,edges}){
  const byId=new Map(rows.map(c=>[c.id,c])),count=id=>rows.filter(c=>c.category===id).length;
  const {pairs,links}=edges;
  const entries=[...list.querySelectorAll('[data-entry]')];
+ // Keep arrow navigation on the circle in ring order. The card pager
+ // reads the stack in document order, even when its labels collapse.
+ const stackOrder=entries.map(button=>byId.get(button.dataset.entry));
  let level=0,family=null,pinned=null,shown=null,preview=null,pool;
  function readFilters(){
   const params=new URLSearchParams(location.search),asked=params.get('category');
@@ -219,6 +222,6 @@ export function atlas({data,glyph,esc,trace,open,clear,edges}){
   else if(preview!==id)preview=null;
   pinned=shown=id;
   mark();
-  return pool;
+  return stackOrder.filter(component=>pool.includes(component));
  };
 }
