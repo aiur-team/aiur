@@ -1,5 +1,5 @@
-import {needs} from './needs.js';
 import {groupProviders} from './provider-tags.js';
+import {balanceFor} from './balance.js';
 
 // A card describes the whole job. The first tool supplies its stable key,
 // icon and example command. Each tool keeps its own guide and public URL.
@@ -13,26 +13,16 @@ export function groupDirectory(data){
   const library=[...new Set(members.flatMap(m=>m.library??[]))];
   const cli=members.find(m=>m.cli)?.cli;
   const spec=members.length>1?'/docs/?group='+name.toLowerCase()+'#component-detail':lead.spec;
-  return {...lead,name,category,members,interfaces,library,cli,spec,providers:groupProviders(members),
+  return {...lead,...balanceFor(members),name,category,members,interfaces,library,cli,spec,providers:groupProviders(members),
    summary:summary||lead.summary,features:features??lead.features,diagram:diagram??lead.diagram};
  });
- // Only build inputs between groups. The final cross-package test checks the
- // assembled factory and would otherwise make nearly every tool point to Tests.
- const graph={},via=new Map();
- for(const {id,members} of components){
-  const inputs=new Set();
-  for(const member of members){
-   if(member.id==='group-testing')continue;
-   for(const slug of needs[member.id]??[]){
-    const to=owner.get(slug);
-    if(to===id||!to)continue;
-    inputs.add(to);
-    const key=id+'/'+to;
-    if(!via.has(key))via.set(key,[]);
-    via.get(key).push([member,tools.get(slug)]);
-   }
-  }
-  graph[id]=[...inputs];
+ // Dependencies describe selected operations between groups. A task can
+ // consume one capability without installing every other related tool.
+ const graph=Object.fromEntries(components.map(c=>[c.id,[]])),via=new Map();
+ for(const [consumer,supplier,reason] of data.productLinks){
+  const from=owner.get(consumer),to=owner.get(supplier);
+  graph[from].push(to);
+  via.set(from+'/'+to,{consumer,supplier,reason});
  }
  return {...data,components,tools,owner,graph,via};
 }

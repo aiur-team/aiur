@@ -2,9 +2,9 @@ import {stackTransition} from './stack-transition.js';
 import {cardNavigation} from './card-navigation.js';
 import {providerTags} from './provider-tags.js';
 import {componentDiagram} from './component-diagram.js';
-import {invocation,currentHash,optionalGroups} from './trials.js';
+import {invocation,currentHash} from './trials.js';
 import {dependencies} from './dependencies.js';
-import {levels,balanceFor} from './balance.js';
+import {levels} from './balance.js';
 
 const $=s=>document.querySelector(s);
 const symbols={
@@ -41,10 +41,15 @@ export function directory({data,esc,menu,glyph}){
   if(!c)return;
   // Bookmarks for a specific tool point on to its original reference.
   // They always render the same group features, providers and diagram.
-  const tool=fromLink?data.tools.get(id):c.members.find(m=>m.level===c.level);
+  const tool=fromLink?data.tools.get(id):c.members[0];
   const guide=tool.id===c.id?c:tool;
   const inside=opened===c;
-  if(inside&&(!fromLink||current===tool)){if(!fromLink)close();return}
+  if(inside&&!fromLink){close();return}
+  if(inside&&current===tool){
+   // Back can change just the filters while keeping the same bookmarked tool.
+   navigation.select(c,select(c.id));
+   return;
+  }
   id=c.id;
   const replace=!!opened;
   // Follow a relationship as one step, regardless of its distance in the list.
@@ -68,21 +73,20 @@ export function directory({data,esc,menu,glyph}){
   navigation.select(c,pool);
   panel.dataset.family=c.category;
   panel.dataset.band=c.level-1;
-  const {label:balance,meaning}=balanceFor(c);
+  const {label:balance,meaning}=c;
   const channels=(c.interfaces??[]).filter(name=>!['Skill','CLI','Library'].includes(name)).map(name=>
    `<span>${glyph(symbols[name],15)}${esc(name)}</span>`).join('');
   const codes=(label,items)=>items.map(value=>
    `<code aria-label="${label} ${esc(value)}">${esc(value)}</code>`).join('');
   const command=(label,...items)=>`<div><dt>${label}</dt><dd>${codes(label,items)}</dd></div>`;
-  const optional=optionalGroups(c.optionalSkills).map(({slug,items})=>
-   `<div><dt>Optional skills from <a href="#component/${esc(slug)}">${esc(data.tools.get(slug).name)}</a></dt>
-    <dd>${codes('Optional skill',items.map(item=>item.name))}</dd></div>`).join('');
   about.innerHTML=`<div class="unitIntro">
-    <div class="unitTitle"><span class="unitIcon">${glyph(c.icon,26)}</span><h2 id="componentName">${esc(c.name)}</h2></div>
-    <div class="unitTags"><span class="family">${esc(groups.get(c.category).title)}</span>
-     <span class="levelName" title="${esc(meaning)}" aria-label="Determinism is ${esc(balance)}" aria-description="${esc(meaning)}">
-      <span aria-hidden="true">${levels.map((_,i)=>`<i class="${i<c.level?'lit':''}"></i>`).join('')}</span>${esc(balance)}</span>
-     <span class="previewTag">V1 proposal</span></div>
+    <div class="unitHeading">
+     <div class="unitTitle"><span class="unitIcon">${glyph(c.icon,26)}</span><h2 id="componentName">${esc(c.name)}</h2></div>
+     <div class="unitTags"><span class="family">${esc(groups.get(c.category).title)}</span>
+      <span class="levelName" role="img" title="${esc(meaning)}" aria-label="Determinism is ${esc(balance)}" aria-description="${esc(meaning)}">
+       <span aria-hidden="true">${levels.map((_,i)=>`<i class="${i<c.level?'lit':''}"></i>`).join('')}</span>${esc(balance)}</span>
+     </div>
+    </div>
     <p>${esc(c.summary)}</p>
     ${features(c.features,esc)}
    </div>
@@ -92,9 +96,6 @@ export function directory({data,esc,menu,glyph}){
      ${c.cli?command('CLI',c.cli):''}${c.library?.length?command('Library',...c.library):''}</dl>
     ${channels?`<dl class="channels" aria-label="Interfaces"><dt>Interfaces</dt><dd>${channels}</dd></dl>`:''}
     ${providerTags(c.providers)}
-    ${c.skillActions?.length?`<details class="accountSkills"><summary>Account skills</summary>
-      <dl class="unitCommands">${command('Optional account skills',...c.skillActions)}${optional}</dl>
-     </details>`:''}
    </div>
    <div class="unitBottom">
     ${edges.render(id)}

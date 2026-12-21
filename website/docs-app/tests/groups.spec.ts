@@ -4,8 +4,8 @@ import { groupDirectory } from '../../src/home/groups.js'
 import { resolve } from 'node:path'
 import { research } from '../scripts/audit'
 import { catalog } from '../scripts/usage'
+import { directory as original, ratings } from '../../tests/support/ratings'
 
-const original = JSON.parse(readFileSync('../public/directory.json', 'utf8'))
 const listings = groupDirectory(original).components
 
 test('each tool publishes only its current spec and filed tickets in build order', async () => {
@@ -54,6 +54,33 @@ test('Runner groups seven readable tickets under the two specs on a phone', asyn
   await expect(panel.getByRole('link',{name:/#9061.*attempt/})).toBeVisible()
 })
 
+test('Runner and Tests separate optional checks from direct tests for each tool on a phone', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 720 })
+  const { checks, groups, rows } = catalog(resolve('../..')).directory
+  const panel = page.locator('details[data-section=checks]')
+  for (const slug of ['runner', 'tests']) {
+    await page.goto('?group=' + slug + '#component-detail')
+    const group = groups.find(g => g.slug === slug)!
+    await expect(panel.locator('summary')).toContainText('Formal options')
+    await expect(panel.locator('.check-plan').first()).toBeHidden()
+    await panel.locator('summary').press('Enter')
+    await expect(panel.getByRole('region')).toHaveCount(group.members.length)
+    for (const member of group.members) {
+      const { name } = rows.find(r => r.slug === member)!
+      const { rule, model, assumes, boundary, when } = checks[member]
+      const owner = panel.getByRole('region', { name: name + ' checks', exact: true })
+      await expect(owner.locator('dd')).toHaveText([rule, model, assumes, boundary, ...(when ? [when] : [])])
+    }
+    await expect(panel.getByRole('link', { name: 'Plan a check for your own code' }))
+      .toHaveAttribute('href', '/docs/v1/verification#formal-verification')
+    await expect(panel.locator('code')).toHaveText('/aiur-component-test formal')
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
+  }
+  await page.goto('components/group-runner#checks')
+  await expect(panel.getByRole('region', { name: 'Agent Runner checks' })).toBeVisible()
+  await expect(page.locator('.profile-topic[open]')).toHaveCount(1)
+})
+
 test('the grouped index matches each homepage promise, diagram and tool exactly once', async ({request}) => {
   const { groups, components } = await (await request.get('components.json')).json()
   expect(groups).toHaveLength(44)
@@ -68,6 +95,52 @@ test('the grouped index matches each homepage promise, diagram and tool exactly 
       features: card.features, diagram: card.diagram
     })
     if (g.members.length > 1) expect(g.path).toBe(card.spec)
+  }
+})
+
+test('the docs directory filters groups by their rounded rating and individual tools by their own', async ({page}) => {
+  await page.goto('components/?balance=Shared')
+  const filter = page.getByRole('combobox', { name: 'Determinism' })
+  const status = page.locator('.results [role=status]')
+  await expect(filter).toHaveValue('Shared')
+  for (const label of original.levels) {
+    await filter.selectOption(label)
+    const expected = ratings.filter(g => g.label === label)
+    await expect(status).toHaveText(expected.length + ' of ' + ratings.length + ' groups')
+    const cards = await page.locator('.atlas-card').evaluateAll(items => items.map(item =>
+      [item.getAttribute('href'), item.querySelector('[role=img]')?.getAttribute('aria-label')]).sort())
+    expect(cards).toEqual(expected.map(g => [
+      '/docs/?group=' + g.name.toLowerCase() + '#component-detail', 'Determinism ' + g.level + ' of 5, ' + label
+    ]).sort())
+  }
+  await filter.selectOption('Skill only')
+  const link = page.locator('.atlas').getByRole('link', {name: 'MCP Builder', exact: true})
+  await expect(link).toHaveAttribute('href', '/docs/components/mcp-builder')
+  const search = page.getByRole('searchbox', {name: 'Search components'})
+  await search.fill('MCP')
+  await expect(status).toHaveText('1 matching tool')
+  await expect(page.locator('.atlas-card')).toHaveAttribute('href', '/docs/components/mcp-builder')
+  await search.clear()
+  const views = page.getByRole('navigation', {name: 'Component views'})
+  await views.getByRole('link', {name: 'Implementation matrix', exact: true}).click()
+  await expect(filter).toHaveValue('Skill only')
+  await expect(page.locator('table.matrix tbody th a')).toHaveText(['MCP Builder'])
+})
+
+test('Runner averages to Code-led while its tool guides retain Code and Skill-led', async ({ page }) => {
+  await page.goto('components/?category=run&balance=Code-led')
+  const cards = page.locator('.atlas-card')
+  await expect(page.locator('.results [role=status]')).toHaveText('1 of 44 groups')
+  await expect(cards).toHaveAttribute('href', '/docs/?group=runner#component-detail')
+  await cards.click()
+  const runner = page.getByRole('article', {name: 'Runner', exact: true})
+  const rating = runner.getByRole('img', {name: 'Determinism 4 of 5, Code-led'})
+  await expect(rating).toHaveText('Code-led')
+  await expect(rating.locator('.lit')).toHaveCount(4)
+  for (const [id, label] of [['group-runner','Code'], ['capability-routing','Skill-led']]) {
+    const tool = runner.locator('[data-section="tool-' + id + '"]')
+    await tool.locator('summary').click()
+    await expect(tool.locator('.tool-fields dd').first()).toHaveText(label)
   }
 })
 

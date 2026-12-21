@@ -2,6 +2,7 @@ import { profiles } from './profiles.ts'
 import { publicGroups } from './groups.ts'
 import { displayName, isDeferred, presentation } from '../../../docs/research/2026-12-15-aiur-v1-component-review/implementation/tools/presentation.mjs'
 import { skillTree } from '../../../docs/research/2026-12-15-aiur-v1-component-review/implementation/integration/skill-tree.mts'
+import type { Method } from '../../../docs/research/2026-12-15-aiur-v1-component-review/implementation/launch/examples.mts'
 import { readFileSync } from 'node:fs'
 import { methods, questions } from '../../../docs/research/2026-12-15-aiur-v1-component-review/library/src/study-map.js'
 import { resolve } from 'node:path'
@@ -239,6 +240,7 @@ export function assemble(root: string) {
   const review = [...ordered].filter(id => !isDeferred(id))
   const profileFor = profiles(root, research)
   const skills = new Map(skillTree(resolve(root, research)).leaves.map(leaf => [leaf.id, leaf]))
+  const formalSkill = skills.get('formal')!
   // Resolve references in public prose without renaming filed tickets, URLs or contract symbols.
   const renamed = tickets.filter(t => displayName(t) !== t.title)
   const currentText = (text: string) => renamed.reduce((s, t) => s.replaceAll(t.title, displayName(t)), text)
@@ -250,6 +252,10 @@ export function assemble(root: string) {
     const aliases = new Set<string>()
     if (name !== t.title) aliases.add(t.title)
     if (skill !== t.skill) aliases.add(t.skill)
+    if (t.id === formalSkill.owner) {
+      aliases.add(formalSkill.name)
+      aliases.add('formal verification')
+    }
     const group = catalog.groups.find(g => g.id === t.component)
     if (group) group.boundary = currentText(group.boundary)
     t.mcp.note = currentText(t.mcp.note)
@@ -276,6 +282,17 @@ export function assemble(root: string) {
     return [{ summary, profile, leads, question, finding: f, ticket: t, capabilities, rules, settings, group, study, proposal }]
   })
   const rows = entries.map(e => e.summary)
+  // Resolve the filed owner once. Only the proposed rule and its checks belong in a guide.
+  const choices: Method[] = load('integration/methods')
+  const byOwner = new Map(choices.map(m => [owners.get(m.ticket), m]))
+  assert.equal(byOwner.size, choices.length, 'Duplicate check owner')
+  const checks = Object.fromEntries(rows.map(({ id, slug }) => {
+    const choice = byOwner.get(id)
+    assert(choice?.model && choice.assumes, 'Missing check design for ' + slug)
+    const { rule, model, assumes, boundary, method, when } = choice
+    return [slug, { rule, model, assumes, boundary, method, when }] as const
+  }))
+  const formal = { name: formalSkill.name, topic: '/v1/verification#formal-verification' }
   // Keep tracker links separate from the usage API and marketing copy.
   const byTicket = new Map(graph.map(t => [t.id, t]))
   const scheduled = order.map(id => byTicket.get(id)!)
@@ -294,7 +311,7 @@ export function assemble(root: string) {
   const areas = catalog.cats.map(([name]) => name)
   const categories = epics.map(e => e.title)
   assert.deepEqual(families.map(g => [g.id, g.title]), epics.map(e => [e.key, e.title]))
-  return { entries, skills, cards, directory: { revision, reviewed, categories, families, groups, bindings, areas, totals, rows, plans } }
+  return { entries, skills, cards, directory: { revision, reviewed, categories, families, groups, bindings, areas, totals, rows, plans, checks, formal } }
 }
 export type Audit = ReturnType<typeof assemble>
 export type Row = Audit['entries'][number]['summary']

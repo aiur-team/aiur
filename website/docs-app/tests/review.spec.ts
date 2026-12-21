@@ -24,14 +24,21 @@ test('published pages and component data avoid middle dot separators', () => {
   })).toEqual([])
 })
 
-test('only relevant guides point to the shared formal check', () => {
+test('every guide has its own check plan and only relevant guides propose the formal skill', () => {
   const base = resolve(root, research, 'implementation')
   const { tickets } = loadExamples(base)
   const { methods } = loadChecks(base, tickets)
   const owners = new Map(tickets.map(t => [t.id, t.component]))
+  const { components } = JSON.parse(readFileSync(resolve('../dist/docs/components.json'), 'utf8'))
   for (const row of directory.rows) {
     const choice = methods.find(m => owners.get(m.ticket) === row.id)!
+    const { rule, model, assumes, boundary, method, when } = choice
+    const published = components.find((g: { slug: string }) => g.slug === row.slug)
+    expect(published.checks, row.slug).toEqual({ rule, model, assumes, boundary, method, ...(when && { when }) })
     const html = pageHtml('components/' + row.slug)
+    const checks = html.split('data-section="checks"')[1].split('</details>')[0]
+    expect(checks.includes('Optional ' + (method === 'TLC' ? 'TLA+ with TLC' : method)), row.slug).toBe(!!when)
+    expect(checks.includes('/aiur-component-test formal'), row.slug).toBe(!!when)
     const link = 'href="/docs/v1/verification#formal-verification"><code>/aiur-component-test formal</code>'
     expect(html.split(link).length - 1, row.slug).toBe(choice.when ? 1 : 0)
     if (choice.when) expect(html, row.slug).toContain(choice.when)
@@ -117,7 +124,7 @@ test('each guide follows review order with TUI last and the launcher independent
   }
 })
 
-test('former component names and the old voice skill still find the correct guide', async ({ page }) => {
+test('component names and skill aliases find the correct guide', async ({ page }) => {
   await page.goto('components/')
   const search = page.getByLabel('Search components')
   const card = page.locator('.atlas-card')
@@ -129,6 +136,7 @@ test('former component names and the old voice skill still find the correct guid
     ['build-activity-board', 'Build UI', 'Build Activity Board'],
     ['conversation-widget', 'Chat', 'Conversation Widget'],
     ['group-chat', 'Shared Chat'],
+    ['group-testing', 'Component Tests', 'formal verification', '/aiur-component-test formal'],
     ['elevenlabs-adapter', 'Voice Adapters', 'ElevenLabs Adapter', '/aiur-voice adapters', '/aiur-voice elevenlabs']
   ]) {
     for (const term of [name, ...aliases]) {
@@ -230,6 +238,24 @@ test('the guide restores a search after an inline review', async ({page}) => {
   await expect(search).toHaveValue('Host Capacity')
   await expect(list).toBeFocused()
   await expect(page.locator('#overview')).toHaveAttribute('data-retained','yes')
+})
+
+test('sidebar categories follow the spectrum and open their own groups', async ({page}) => {
+  await page.goto('./')
+  const sidebar = page.locator('.group-nav')
+  const buttons = sidebar.getByRole('button')
+  await expect(buttons).toHaveText(['Plan', 'Orchestrate', 'Ship', 'Measure', 'Message', 'Integrate'])
+  for (const [index, family] of directory.families.entries()) {
+    const button = buttons.nth(index)
+    await expect(button).toHaveAttribute('aria-controls', 'links-' + family.id)
+    await button.click()
+    await expect(button).toHaveAttribute('aria-expanded', 'true')
+    const links = sidebar.getByRole('link')
+    const groups = directory.groups.filter(g => g.family === family.id)
+    await expect(links).toHaveCount(groups.length)
+    const paths = await links.evaluateAll(list => list.map(a => a.getAttribute('href')))
+    expect(paths.sort()).toEqual(groups.map(g => g.path).sort())
+  }
 })
 
 test('category cards open the mobile sidebar and the architecture links stay in the guide', async ({page})=>{

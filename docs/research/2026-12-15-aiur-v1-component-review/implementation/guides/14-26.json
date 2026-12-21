@@ -136,7 +136,7 @@
   {
     "id": "BO-20",
     "features": [
-      ["Check the current session","Check send, reply, wake and reconnect separately. A cloud session may receive but lack a way to reply."],
+      ["Check the current session","Probe launch without starting a worker. Check send, reply, wake and reconnect separately."],
       ["Prefer built-in tools","Try a native message, then an authorized Runner connection to the same agent if direct chat is missing."],
       ["Find an approved alternative","Use an approved bridge for missing features. Stop on refusal. Check uncertain sends before any retry."]
     ],
@@ -267,7 +267,7 @@
   {
     "id": "BO-26",
     "features": [
-      ["Start at the right commit","Check the repository and revision before an agent begins editing."],
+      ["Start at the right commit","Verify the expected branch and fetched commit before setup. Stop on a missing or changed revision."],
       ["Keep parallel edits separate","Give each worker a private copy, even when both start from the same commit."],
       ["Preview cleanup safely","See what can move to trash and why active or borrowed folders stay put."]
     ],

@@ -159,17 +159,21 @@
 .hasCard #stackMap>.stackBand button:nth-last-child(-n+2)::after{right:0}
 @container(width < 560px) or (width < 35rem){
  .hasCard #stackMap{--track:4px;--chip:28px}
+ /* Give longer stage names room without shrinking their type or the icon targets. */
+ .hasCard .stackWork{grid-template-columns:repeat(5,minmax(max-content,1fr))}
  .hasCard #stackMap .stackLane .stackItems{grid-template-columns:repeat(2,minmax(0,1fr))}
- .hasCard #stackMap .stackLane h3{display:none}
  .hasCard #stackMap [role=toolbar]{padding:2px}
 }
 @container(width < 470px) or (width < 29.375rem){
- .hasCard #stackMap h3{display:none}
+ .hasCard #stackMap .stackBand h3{display:none}
  .hasCard #stackMap>.stackBand{display:block}
  .hasCard #stackMap .stackSupport .stackItems{grid-template-columns:repeat(2,minmax(0,1fr))}
  .hasCard #stackMap :is(.stackWork,.stackPair)>:first-child button::after{left:0}
  .hasCard #stackMap :is(.stackWork,.stackPair)>:last-child button::after{right:0}
 }
-@container(max-width:295px){
- .hasCard #stackMap .stackLane{padding-inline:0}
+@container(width < 20rem){
+ .hasCard .stackWork{grid-template-columns:minmax(0,1fr)}
+ .hasCard .stackLane{display:flex;align-items:center;flex-wrap:wrap}
+ .hasCard #stackMap .stackLane h3{flex:0 0 5rem;padding-inline:4px;text-align:left}
+ .hasCard #stackMap .stackLane .stackItems{flex:1 0 104px;grid-template-columns:repeat(4,minmax(0,1fr))}
 }

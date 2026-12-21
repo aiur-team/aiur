@@ -11,6 +11,7 @@ export default defineLoader({
     'implementation/sources/*.json', 'implementation/additions/*/component.json',
     'implementation/launch/order.json', 'implementation/graph.json',
     'implementation/tools/presentation.mjs', 'implementation/integration/skill-links.json',
-    'implementation/integration/groups.json'].map(p => '../../../' + research + '/' + p).concat('../../public/directory.json'),
+    'implementation/integration/groups.json', 'implementation/integration/methods.json']
+    .map(p => '../../../' + research + '/' + p).concat('../../public/directory.json'),
   load: () => catalog(resolve('../..')).directory
 })

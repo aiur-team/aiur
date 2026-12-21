@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { readMore } from './support/groups'
+import { ratings } from './support/ratings'
 
 test.use({ contextOptions: { reducedMotion: 'reduce' } })
 
@@ -68,8 +69,8 @@ for (const level of ['', '&level=5']) {
     const filter = '/?category=run' + level
     await page.goto(filter + '#components')
     const order = await stackOrder(page)
-    expect(order).not.toContain('artifact-bridge')
-    expect(order.includes('executor-fallback')).toBe(!level)
+    const expected = ratings.filter(g => g.category === 'run' && (!level || g.level === 5))
+    expect([...order].sort()).toEqual(expected.map(g => g.id).sort())
     await tile(page, 'agent-sandbox').click()
     await next(page).click()
     await settled(page, 'event-journal')
@@ -77,9 +78,13 @@ for (const level of ['', '&level=5']) {
     await previous(page).click()
     await settled(page, 'agent-sandbox')
     await previous(page).click()
-    await settled(page, 'workspace-manager', level ? 'workspace-prewarming' : 'workspace-manager')
-    await previous(page).click()
-    await settled(page, order[0])
+    await settled(page, 'workspace-manager')
+    await expect(page).toHaveURL(filter + '#component/workspace-manager')
+    if (!level) {
+      await previous(page).click()
+      await settled(page, 'group-runner')
+    }
+    expect(order[0]).toBe(level ? 'workspace-manager' : 'group-runner')
     await previous(page).click()
     await settled(page, order.at(-1)!)
     expect(await stackOrder(page)).toEqual(order)
@@ -90,6 +95,26 @@ for (const level of ['', '&level=5']) {
     await expect(tile(page, order[0])).toBeFocused()
   })
 }
+
+test('history updates the pager when only the filters on a tool bookmark change', async ({ page }) => {
+  const single = '/?category=run&level=4#component/capability-routing'
+  const wider = '/?level=4#component/capability-routing'
+  await page.goto(single)
+  const docs = page.locator('#about .unitDocs')
+  await expect(docs).toHaveAttribute('href', '/docs/components/capability-routing')
+  await expect(page.locator('.cardSteps')).toBeHidden()
+  // Two history entries can refer to the same tool, so no hashchange will fire.
+  await page.evaluate(url => history.pushState(null, '', url), wider)
+  await page.goBack()
+  await page.goForward()
+  await expect(page).toHaveURL(wider)
+  await expect(page.locator('.cardSteps')).toBeVisible()
+  await settled(page, 'group-runner', 'capability-routing')
+  await page.goBack()
+  await expect(page).toHaveURL(single)
+  await expect(page.locator('.cardSteps')).toBeHidden()
+  await expect(docs).toHaveAttribute('href', '/docs/components/capability-routing')
+})
 
 test('a slide started while enabling motion keeps the new stack selection', async ({ page }) => {
   // Register before the app to trigger a slide in the same turn as the change.

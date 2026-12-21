@@ -104,7 +104,7 @@ test('each public tool has one group, static page, matrix row and search entry',
     expect(plain(row), r.slug).toContain(r.name)
     expect([...row.matchAll(/data-state="([^"]+)"/g)].map(m => m[1]), r.slug)
       .toEqual([r.current, r.ready, r.effort, r.full, r.confidence, r.approach])
-    const anchors = ['', '#determinism', '#proposed-skill', '#configuration-and-data', '#recovery']
+    const anchors = ['', '#determinism', '#proposed-skill', '#configuration-and-data', '#checks', '#recovery']
     if (g.commands.length || g.channels.length || g.library.length) anchors.push('#interfaces')
     for (const hash of anchors) expect(search.includes('"' + g.path + hash + '"'), g.slug + hash).toBe(true)
     expect(plain(file('components/' + r.slug + '.html').split('</title>')[0])).toContain(r.name + ' | Aiur Docs')
@@ -304,10 +304,12 @@ test('guides explain every feature, role, interface, permission and recovery in 
       expect(values.filter(v => !v || !text.includes(v)), g.slug).toEqual([])
     }
     for (const anchor of ['features','determinism','capabilities','proposed-skill','interfaces',
-      'configuration-and-data','connections','recovery','failure-and-recovery','who-decides']) {
+      'configuration-and-data','connections','checks','recovery','failure-and-recovery','who-decides']) {
       expect(html.includes('id="' + anchor + '"'), g.slug + '#' + anchor).toBe(true)
     }
     const d = g.determinism
+    const { rule, model, assumes, boundary, when } = g.checks
+    check(topic('checks'), [rule, model, assumes, boundary, ...(when ? [when] : [])])
     expect(html).toContain('aria-label="Determinism ' + d.level + ' of 5, ' + d.balance + '"')
     check(html, [g.summary, g.category, 'V1' + g.ready, 'V1 proposal'])
     expect(g.features).toHaveLength(3)

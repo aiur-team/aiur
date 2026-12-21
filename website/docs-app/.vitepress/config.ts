@@ -4,6 +4,7 @@ import { fileURLToPath, URL } from 'node:url'
 import { writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { userGuides } from '../scripts/usage'
+import { publicSkills } from '../scripts/skills'
 import { currentId } from '../../src/home/trials.js'
 import { products } from './products'
 import { researchCopy } from '../scripts/research-copy'
@@ -13,8 +14,14 @@ const [aiur, archon, khala] = products
 
 // VitePress 1.6 reads from disk for local search. Dynamic routes have no
 // physical .md file, so hand it the same public copy used by the pages.
-const library = userGuides(fileURLToPath(new URL('../../../', import.meta.url)))
+const root = fileURLToPath(new URL('../../../', import.meta.url))
+const library = userGuides(root)
 function librarySearch(file: string) {
+  if (file.replaceAll('\\', '/').endsWith('/v1/skills.md')) {
+    const { entries } = publicSkills(root)
+    return [{ titles: ['All skills'], text: 'Browse skill families by task and category' },
+      ...entries.map(s => ({ titles: ['All skills', s.name], anchor: s.id, text: [s.task, s.command, s.action].join(' ') }))]
+  }
   const slug = file.replaceAll('\\', '/').match(/\/components\/([^/]+)\.md$/)?.[1]
   const page = library.components.find(p => p.slug === slug)
   if (page) {
@@ -27,6 +34,7 @@ function librarySearch(file: string) {
       { titles: [name], text: [group.name, page.category, page.summary, page.skill, page.detail, providerTerms[row.id],
         ...row.aliases, ...row.members, ...page.features.flat(), ...page.capabilities.map(c => c.name)].join(' ') },
       section('Determinism', 'determinism', [determinism.balance, ...determinism.judgment, ...determinism.code]),
+      section('Checks', 'checks', [page.checks.rule, page.checks.model, page.checks.method, page.checks.when]),
       section('Skills', 'proposed-skill', [page.skill, page.task, ...(page.skillActions ?? []),
         ...(page.optionalSkills ?? []).flatMap(s => [s.name, s.task]), ...page.related.map(s => s.name)]),
       ...(page.channels.length || page.library.length || page.commands.length
@@ -57,7 +65,8 @@ const handbook = [
     items: [
       { text: 'Overview', link: '/' },
       { text: 'Getting started', link: '/v1/quick-start' },
-      { text: 'All components', link: '/components/' }
+      { text: 'All components', link: '/components/' },
+      { text: 'All skills', link: '/v1/skills' }
     ]
   }
 ]

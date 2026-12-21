@@ -10,6 +10,7 @@ import { data } from './directory.data'
 import { useReadingMode, useTopics } from './reading-mode'
 import { guideLink } from './guide-route'
 import GuideTopic from './GuideTopic.vue'
+import GuideChecks from './GuideChecks.vue'
 import GuideTickets from './GuideTickets.vue'
 import GuideConfig from './GuideConfig.vue'
 import GuideSignatures from './GuideSignatures.vue'
@@ -203,6 +204,7 @@ function select(slug: string) {
         </div>
       </GuideTopic>
 
+      <GuideChecks :tools="[guide]" />
       <GuideTopic section="recovery" title="Recovery" :hint="guide.recovery[0]" :aliases="['failure-and-recovery','example-receipt']">
         <p>{{ guide.recovery[1] }}</p>
         <template v-if="guide.workflow">

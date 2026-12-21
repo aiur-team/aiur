@@ -87,6 +87,10 @@ The explicit pause in this example covers only wiring. A ticket-wide pause also 
 
 **How to check a protected write.** In the [two-connection replay](../../../2026-12-17-reuse-options/probes/CLAIMS.md), checking a second row in the same statement still allowed an old worker to overwrite the new result. For a local database, prefer a generation condition on the row being changed, or lock the grant through the write and receipt. A shared key handles duplicates of one intent. Recheck ownership independently for a different intent. Do not require a database for standalone use.
 
+### Recovery before a pull request
+
+[Verify the published branch](../launch/CLOUD.md#published-work) separately from the attempt and the claim. The [local Git control](REPLAY.md#before-a-pull-request) demonstrates a former writer can still advance an unchanged branch. Distinguish recoverable work from authority to continue.
+
 ## First acceptance run
 
 Before any coordinated self-build, use the BO-01, 03, 07 and 09 fixtures together. Do not wait for the optional fleet UI. Repeat on two real authorized hosts before claiming distributed support. A fake store alone never proves provider behavior.

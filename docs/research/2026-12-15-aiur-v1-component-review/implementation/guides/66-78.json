@@ -252,7 +252,7 @@
     "features": [
       ["Test the packaged release","Install the same package in clean projects with different package managers."],
       ["Compare client behavior","Check outputs, errors and unexpected writes for the same task."],
-      ["Check a project rule","Match a formal verification report to its rule. Keep missing live tests marked unverified."]
+      ["Check a project rule","State the rule and assumptions. Replay a counterexample against the package. Flag missing live evidence."]
     ],
     "diagram": {
       "input": ["cube","Package"],

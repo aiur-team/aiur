@@ -8,7 +8,7 @@ Give your coding agent a small task with a clear finish line. Try this in a proj
 
 > Reproduce the failing checkout test on this commit. Save the command, the failure and the commit ID in a report. Leave the code unchanged.
 
-In the V1 design, [Agent Runner](/components/group-runner) would let you reconnect to the same attempt if you lost the session. Compare the report with the failure you expected. A missing report still needs investigation.
+In the V1 design, [Runner](/components/group-runner) would let you reconnect to the same attempt if you lost the session. Compare the report with the failure you expected. A missing report still needs investigation.
 
 One agent can do this without a tracker, dashboard or supervising [Executor](/components/executor-fallback). You could use an eligible [Claude or ChatGPT subscription](/v1/providers#subscriptions) without a developer API key.
 
@@ -26,15 +26,15 @@ For example, a creator wants to approve a game menu before prototyping. Only tha
 
 | I want to… | Start with |
 | --- | --- |
-| Find work that already covers my idea | [Request Intake](/components/group-intake) |
-| Decide what can run in parallel | [Build Order](/components/group-build-order) |
-| Check another machine’s queue | [Machine Gateway](/components/group-gateway) |
+| Find work that already covers my idea | [Intake](/components/group-intake) |
+| Decide what can run in parallel | [Priorities](/components/group-build-order) |
+| Check another machine’s queue | [Gateway](/components/group-gateway) |
 | Open a board without using GitHub quota | [Dashboard reads](/v1/architecture#dashboard-reads-under-load) |
 | Set preferences for one project | [Project guidance](/v1/project-guidance) |
 
 ## Find a component {#read-the-plan}
 
-[Browse groups](/components/) by task or [search](/#browse) for a tool or skill. In [Voice](/?group=voice#component-detail), choose [Speech Synthesis](/components/speech-synthesis) for narration. The planned tool takes text alone, with no need for a recording or live conversation.
+[Browse components](/components/) or [find a skill](/v1/skills) by task. In [Voice](/?group=voice#component-detail), choose [Speech Synthesis](/components/speech-synthesis) for narration. The planned tool takes text alone, with no need for a recording or live conversation.
 
 **Human** gives a short overview. **Agent** adds proposed interfaces, [configuration examples](/v1/architecture#configuration) and recovery instructions.
 

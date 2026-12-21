@@ -2,9 +2,9 @@
   {
     "id": "BO-01",
     "features": [
-      ["Launch once, even on retry","Reserve an attempt before launch. Reuse its key to find the same local or cloud run after a lost reply."],
-      ["Enforce tool and time limits","Confirm the agent, account, workspace and permissions before sending work. Keep the original deadline."],
-      ["Reconnect or stop the same run","Catch up from the last event or confirm the worker has stopped."]
+      ["Find the original attempt","Reserve one task key. After a lost reply, check the same run. An empty result can precede a delayed start."],
+      ["Enforce tool and time limits","Check the account, tools and permissions before launch. Show remaining time at startup and on resume."],
+      ["Reconnect or stop the same run","Replay missed progress. After cancellation, confirm the worker and its tools have stopped."]
     ],
     "diagram": {
       "input": ["chat-bubble-bottom-center-text","Prompt"],
@@ -19,7 +19,7 @@
     "config": {"section": "runner", "entries": [
       ["model","review-model","Use the project’s review-model alias when it meets the session requirements."],
       ["effort","medium","Require at least medium reasoning effort."],
-      ["timeout_seconds",600,"Limit the run to ten minutes, including time spent disconnected."]
+      ["timeout_seconds",600,"Set a hard limit. Eight minutes away leaves two in this example. A revised estimate cannot extend it."]
     ]},
     "example": ["Ask a coding agent to delegate a failing test to a worker using your approved Claude or Codex subscription.","Reconnect to the same worker to check the report and exit status. No separate API key is needed."],
     "recovery": ["The launch reply never arrived","Look up the original run by key and keep any replacement on hold while its status is uncertain."]
@@ -53,7 +53,7 @@
     "features": [
       ["Prevent competing claims","Give one worker the claim when two machines ask for the same ticket."],
       ["Renew or transfer ownership","Extend a live claim or name the worker who will take over."],
-      ["Protect published results","Confirm the current owner and lease at the destination before saving a result."]
+      ["Protect published results","Reject the previous owner at publication, even if the branch has not moved."]
     ],
     "diagram": {
       "input": ["user-group","Workers"],
@@ -181,7 +181,7 @@
     "features": [
       ["Explain the next step","See whether a ticket is Open, Active or Done and what can happen next."],
       ["Track pauses and blockers","Clear a pause while keeping any unmet dependencies visible."],
-      ["Pick up unfinished work","Find an existing run or pull request before asking another worker to start."]
+      ["Pick up unfinished work","Check the run, branch and pull request. Resume only unfinished steps after a safe transfer."]
     ],
     "diagram": {
       "input": ["clipboard-document-list","Ticket history"],
@@ -244,7 +244,7 @@
   {
     "id": "BO-12",
     "features": [
-      ["Check package boundaries","Trace a private import back to its source even when it uses an alias."],
+      ["Check package boundaries","Trace a private import through aliases. Flag unverified edges and missing coverage."],
       ["Spot competing implementations","Show both locations when two packages claim the same operation."],
       ["Measure new code","Count new lines separately from moved or generated code."]
     ],

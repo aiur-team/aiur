@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test'
-import { groups, readMore } from './support/groups'
+import { groups, readMore, tools as icons } from './support/groups'
+import { ratings } from './support/ratings'
 
 test.use({ contextOptions: { reducedMotion: 'reduce' } })
 
@@ -89,8 +90,6 @@ test('the selected component opens a glass card and flow diagram below the compa
   await expect(card.locator('code')).toHaveText(['/aiur-events bus','read'])
   await expect(card.locator('.unitCommands dt')).toHaveText(['Skill','Library'])
   await expect(card).not.toContainText('Proposed skill')
-  await expect(card.locator('[data-direction="out"] a')).toHaveText('Contracts')
-  await expect(card.locator('[data-direction="in"] a')).toHaveText(['Alerts','GitHub'])
   await expect(page.locator('#mapBody.hasCard #results #stackMap')).toBeVisible()
   await expect(page.locator('.mapHeading .guideLink')).toBeVisible()
   const docs = card.getByRole('link',{name:'Read more'})
@@ -107,14 +106,17 @@ test('the selected component opens a glass card and flow diagram below the compa
       const map=document.querySelector('#mapStage')!.getBoundingClientRect()
       const stack=document.querySelector('#stackMap')!.getBoundingClientRect()
       const row=document.querySelector('#mapBody')!.getBoundingClientRect()
-      const [outgoing,incoming]=Array.from(el.querySelectorAll('.edgeList>div'),node=>node.getBoundingClientRect())
-      const labelsAbove=Array.from(el.querySelectorAll('.edgeList>div')).every(group=>
+      const edges=Array.from(el.querySelectorAll('.edgeList>div'))
+      const [outgoing,incoming]=edges.map(node=>node.getBoundingClientRect())
+      const labelsAbove=edges.every(group=>
         group.querySelector('dt')!.getBoundingClientRect().bottom<=group.querySelector('a')!.getBoundingClientRect().top)
       return {fits:el.scrollWidth<=el.clientWidth+1&&box.width<=innerWidth,
         docs:link.top>=right.bottom&&Math.abs(link.right-el.querySelector('#about')!.getBoundingClientRect().right)<1&&box.bottom-link.bottom<28,
-        footer:outgoing.top>=commands.bottom&&incoming.top>=commands.bottom&&
-          Math.abs(outgoing.left-commands.left)<1&&(link.left>incoming.right||link.top>=incoming.bottom),
-        edges:labelsAbove&&outgoing.right<incoming.left&&Math.abs(outgoing.top-incoming.top)<1,
+        footer:(!outgoing||Math.abs(outgoing.left-commands.left)<1)&&edges.every(group=>{
+          const r=group.getBoundingClientRect()
+          return r.top>=commands.bottom&&(link.left>r.right||link.top>=r.bottom)
+        }),
+        edges:labelsAbove&&(!incoming||(outgoing.right<incoming.left&&Math.abs(outgoing.top-incoming.top)<1)),
         above:stack.bottom<=box.top&&stack.left>=box.left-1&&stack.right<=box.right+1,
         sideBySide:map.right<box.left&&map.bottom>stack.top&&map.top<box.bottom,
         share:box.width/row.width,
@@ -127,13 +129,15 @@ test('the selected component opens a glass card and flow diagram below the compa
 })
 
 test('all 76 tool links lead to 44 compact cards with the right diagrams, providers and guides',async({page})=>{
-  const {components}:typeof import('../public/directory.json')=await (await page.request.get('/directory.json')).json()
+  const {components,categories}:typeof import('../public/directory.json')=await (await page.request.get('/directory.json')).json()
   expect(components).toHaveLength(76)
   const tools = new Map(components.map(c => [c.id,c]))
   const cards = groups.map(({members,name,summary,features,diagram})=>{
     const lead=tools.get(members[0])!
+    const {category,label}=ratings.find(r=>r.id===lead.id)!
     const providers=members.flatMap(id=>tools.get(id)!.providers??[])
     return {
+      family:categories.find(c=>c.id===category)!.title,label,
       name,summary:summary||lead.summary,features:features??lead.features,diagram:diagram??lead.diagram,
       links:members.map(id=>({id,href:readMore(id)})),providers
     }
@@ -150,12 +154,44 @@ test('all 76 tool links lead to 44 compact cards with the right diagrams, provid
       const body=card.querySelector('#about')!
       const inner=(selector:string)=>body.querySelector(selector)!.getBoundingClientRect()
       const positions=new Set<number>()
-      for(const {name,summary,features,diagram:d,links,providers} of rows){
+      const paths=[...document.querySelectorAll<SVGPathElement>('#mapLinks path')].map(p=>p.dataset)
+      const owners=new Map(rows.flatMap(row=>row.links.map(l=>['#component/'+l.id,row] as const)))
+      const colors=new Map<string,string>()
+      for(const {name,family,label,summary,features,diagram:d,links,providers} of rows){
         const id=links[0].id
         document.querySelector<HTMLElement>(`#results [data-entry="${id}"]`)!.click()
         const graphic=card.querySelector('.componentGraphic[role=img]')
         if(!graphic||card.querySelector('h2')?.textContent!==name){errors.push(id+' missing card or diagram');continue}
-        if(body.querySelector('.toolPicker'))errors.push(id+' unexpected tool switcher')
+        if(body.querySelector('.toolPicker, details, summary, select, [role=combobox], [aria-haspopup]'))
+          errors.push(id+' unexpected dropdown')
+        if(body.querySelector('.family')?.textContent!==family||body.querySelector('.levelName')?.textContent?.trim()!==label)
+          errors.push(id+' wrong category or determinism')
+        // Compare both directions to the circle. Any member can link to its group.
+        for(const [direction,title] of [['out','Dependencies'],['in','Dependents']]){
+          const expected=paths.filter(p=>(direction==='out'?p.from:p.to)===id)
+            .map(p=>direction==='out'?p.to:p.from).sort()
+          const section=body.querySelector(`[data-direction="${direction}"]`)
+          if(!expected.length&&!section)continue
+          if(section?.querySelector('dt')?.textContent!==title)errors.push(id+' missing '+title)
+          const peers=[...section?.querySelectorAll('a')??[]]
+          const actual=peers.map(peer=>{
+            const group=owners.get(peer.getAttribute('href')!)
+            const bounds=peer.getBoundingClientRect()
+            const panel=body.getBoundingClientRect()
+            if(!peer.checkVisibility({checkOpacity:true,checkVisibilityCSS:true})||!bounds.width||!bounds.height||
+               bounds.top<panel.top-1||bounds.bottom>panel.bottom+1||peer.textContent!==group?.name)
+              errors.push(id+' hidden or mislabeled '+peer.textContent)
+            const family=peer.dataset.family!,color=getComputedStyle(peer).backgroundColor
+            if(colors.has(family)&&colors.get(family)!==color)errors.push(id+' inconsistent '+family+' color')
+            colors.set(family,color)
+            return group?.links[0].id
+          }).sort()
+          if(!expected.length||actual.length!==expected.length||actual.some((peer,i)=>peer!==expected[i]))
+            errors.push(id+' '+title+' links disagree with the map')
+        }
+        const terms = [...body.querySelectorAll('.edgeList dt')].map(term => term.getBoundingClientRect())
+        if (terms.length === 2 && terms[0].bottom > terms[1].top && terms[0].right >= terms[1].left)
+          errors.push(id + ' overlapping relationship headings')
         const routes=card.querySelector('.providerList[aria-label="Planned providers"]')
         if(!!routes!==!!providers.length)errors.push(id+' provider visibility')
         const tags=[...routes?.querySelectorAll('.providerTag')??[]]
@@ -219,13 +255,14 @@ test('all 76 tool links lead to 44 compact cards with the right diagrams, provid
         }
       }
       if(positions.size!==1)errors.push('The pager moved '+[...positions])
+      if(colors.size<2||new Set(colors.values()).size!==colors.size)errors.push('Connections lost category colors')
       return errors
     },cards)
     expect(errors,`Card checks at ${width}px`).toEqual([])
   }
 })
 
-test('Model Registry includes optional account skills and points to their transfer owner', async ({ page }) => {
+test('Models keeps advanced account and transfer commands in the guide', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto('/?category=usage&level=4#components')
   const tile = page.locator('#results [data-entry="group-providers"]')
@@ -233,28 +270,21 @@ test('Model Registry includes optional account skills and points to their transf
   await tile.click()
   await expect(page.locator('.mapNode[data-id="group-providers"]')).toHaveAttribute('aria-current', 'true')
   const card = page.getByRole('article', { name: 'Models' })
-  await expect(card.locator('.previewTag')).toHaveText('V1 proposal')
   const commands = card.locator('.unitCommands')
-  await expect(card.locator('.accountSkills')).not.toHaveAttribute('open')
-  await card.locator('.accountSkills summary').click()
-  await expect(commands.locator('dt')).toHaveText(['Skill', 'CLI', 'Library', 'Optional account skills', 'Optional skills from Artifact Bridge'])
-  await expect(commands.locator('code').first()).toHaveText('/aiur-usage choose')
-  await expect(commands.locator('[aria-label^="Optional account skills "]')).toHaveText(['/aiur-login', '/setup-switch-login', '/new', '/switch-login'])
-  await expect(commands.locator('[aria-label^="Optional skill "]')).toHaveText(['/artifact-bridge', '/artifact-sync'])
-  await expect(card.getByText('aiur provider choose')).toBeVisible()
-  await expect(card.locator('[data-direction="out"] a')).toHaveText(['Budget', 'Usage'])
-  await card.getByRole('link', { name: 'Artifact Bridge' }).click()
-  await expect(page.locator('#componentName')).toHaveText('Artifacts')
-  await expect(page.locator('#stackMap [aria-expanded=true]')).toHaveAttribute('data-entry','artifact-bridge')
-  await page.goBack()
-  await expect(card).toBeVisible()
+  await expect(commands.locator('dt')).toHaveText(['Skill', 'CLI', 'Library'])
+  await expect(card.locator('code')).toHaveText(['/aiur-usage choose', 'aiur provider choose', 'classifyRoute'])
   await expect(page.locator('#mapLegend [aria-pressed=true]')).toHaveAttribute('data-legend','usage')
   await expect(page.locator('#stackMap [aria-expanded=true]')).toHaveAttribute('data-entry','group-providers')
-  await expect(page.locator('#results [data-entry]:not([data-muted])')).toHaveCount(1)
-  await expect(page.locator('.cardSteps')).toBeHidden()
+  await expect(page.locator('#results [data-entry]:not([data-muted])')).toHaveCount(2)
+  await expect(page.locator('.stepCount')).toHaveText('1 / 2')
+  await expect(page.getByRole('button', {name:'Next component'})).toHaveAttribute('title', 'Next — Experiments')
   await card.getByRole('link', { name: 'Read more' }).click()
   await expect(page).toHaveURL(/\/docs\/components\/group-providers$/)
   await expect(page.locator('#brief-title')).toHaveText('Model Registry')
+  const guide = page.getByRole('article', { name: 'Model Registry' })
+  await guide.locator('summary#proposed-skill').click()
+  await expect(guide.locator('.account-skills dt code')).toHaveText(['/aiur-login', '/setup-switch-login', '/new', '/switch-login'])
+  await expect(guide.locator('.optional-skills code')).toHaveText(['/artifact-bridge', '/artifact-sync'])
 })
 
 test('account bookmarks restore a selected card and its compatible filters', async ({ page }) => {
@@ -370,21 +400,18 @@ test('categories follow the circle and five violet steps gain contrast toward Co
   }
 })
 
-test('Agent Runner separates run features and live progress from its dependents',async({page})=>{
+test('Agent Runner separates run features and live progress from telemetry',async({page})=>{
   await page.goto('/#component/group-runner')
   const card=page.locator('#finder')
   const features=card.locator('.unitFeatures')
-  await expect(card.locator('.previewTag')).toHaveText('V1 proposal')
   await expect(card.locator('.unitIntro p')).toContainText(/local or cloud agent.*progress/)
   const list=features.getByRole('list',{name:'Features'})
-  await expect(list.getByRole('listitem')).toHaveText([/Check which tools are available/,/Set tool and time limits/,/Reconnect without starting over/])
+  await expect(list.getByRole('listitem')).toHaveText(groups.find(g=>g.name==='Runner')!.features!)
   await expect(features.locator('svg,a')).toHaveCount(0)
   await expect(features).not.toContainText(/Workspace Manager|Ticket Handling|Run Telemetry/)
   const progress=card.locator('.flowSignal path')
-  const telemetry=card.locator('.edgeList a[href="#component/group-telemetry"] path')
   await expect(progress).toBeVisible()
-  await expect(telemetry).toBeVisible()
-  expect(await progress.getAttribute('d')).not.toBe(await telemetry.getAttribute('d'))
+  await expect(progress).not.toHaveAttribute('d',icons['group-telemetry'].path)
   await page.evaluate(()=>document.fonts.ready)
   for(const width of [1440,1024,390,320]){
     await page.setViewportSize({width,height:770})
@@ -399,17 +426,28 @@ test('Agent Runner separates run features and live progress from its dependents'
     })
     expect(bounds).toMatchObject({fits:true,brief:true,...(width===1440?{beside:true}:{stacked:true})})
   }
-  const dependents=card.locator('[data-direction=in]')
-  await expect(dependents.locator('dt')).toHaveText('Used to build')
-  for(const [id,name] of [['group-telemetry','History'],['group-tickets','Tickets']]){
-    await dependents.getByRole('link',{name}).click()
-    await expect(page).toHaveURL(new RegExp('#component/'+id+'$'))
-    await expect(card.locator('h2')).toHaveText(name)
-    await expect(list.getByRole('listitem')).toHaveCount(groups.find(group=>group.name===name)!.features!.length)
-    await expect(features).not.toContainText('Set tool and time limits')
-    await page.goBack()
-    await expect(card.locator('h2')).toHaveText('Runner')
-  }
+})
+
+test('the last link on a busy card is available immediately and Back restores the card',async({page})=>{
+  await page.setViewportSize({width:320,height:780})
+  await page.goto('/#components')
+  await expect(page.locator('#mapLinks path').first()).toBeAttached()
+  const targets=await page.locator('#mapLinks path').evaluateAll(paths=>paths.map(p=>p.getAttribute('data-to')))
+  const counts=groups.map(({name,members:[id]})=>({name,id,count:targets.filter(t=>t===id).length}))
+  const busiest=counts.sort((a,b)=>b.count-a.count)[0]
+  await page.locator(`#stackMap [data-entry="${busiest.id}"]`).click()
+  const card=page.locator('#finder')
+  const dependents=card.locator('[data-direction=in] a')
+  await expect(dependents).toHaveCount(busiest.count)
+  const link=dependents.last()
+  const name=await link.innerText()
+  const href=await link.getAttribute('href')
+  await link.click()
+  await expect(page).toHaveURL('/'+href)
+  await expect(card.locator('h2')).toHaveText(name)
+  await page.goBack()
+  await expect(card.locator('h2')).toHaveText(busiest.name)
+  await expect(link).toBeVisible()
 })
 
 test('proposed routes stay distinct from the skill and follow the selected component',async({page})=>{
@@ -432,14 +470,6 @@ test('proposed routes stay distinct from the skill and follow the selected compo
   await expect(diagram.locator('.flowWire .flow')).toHaveCount(5)
   await expect(diagram.locator('.flowWire .tip')).toHaveCount(5)
   await expect(diagram).not.toContainText(/Edit files|Run tests|Role|limits|Live|Reconnect|Cancel/)
-  const peers = card.locator('.edgeList a')
-  const backgrounds = await peers.evaluateAll(nodes => nodes.map(el => ({
-    family: el.getAttribute('data-family'), fill: getComputedStyle(el).backgroundColor
-  })))
-  expect(new Set(backgrounds.map(b => b.family)).size).toBeGreaterThan(1)
-  for (const a of backgrounds) for (const b of backgrounds) {
-    expect(a.fill === b.fill).toBe(a.family === b.family)
-  }
   await expect(diagram.locator('.flowOutputs li')).toHaveText(['Output','Summary','Exit status'])
   for(const width of [1440,1280,1200,860,640,390,320]){
     await page.setViewportSize({width,height:780})
@@ -457,14 +487,5 @@ test('proposed routes stay distinct from the skill and follow the selected compo
   await expect.poll(() => diagram.evaluate(el => el.getAnimations({subtree:true})
     .filter(a => a instanceof CSSAnimation && a.animationName === 'flowPulse').length)).toBe(5)
   await page.emulateMedia({reducedMotion:'reduce'})
-  await page.setViewportSize({width:1280,height:720})
-  await page.locator('.mapNode[data-id=group-testing] circle').click()
-  await expect(card.locator('.edgeList a')).toHaveCount(0)
-  await expect(card).toContainText('Project-wide checks')
-  await page.locator('.mapNode[data-id=shared-contracts] circle').click()
-  await expect(card.locator('[data-direction=in] a')).toHaveCount(15)
-  await expect(card.locator('details')).not.toHaveAttribute('open')
-  await card.locator('summary').click()
-  await expect(card.locator('[data-direction=in] a').last()).toBeVisible()
   await expect(card).not.toContainText('\u00b7')
 })

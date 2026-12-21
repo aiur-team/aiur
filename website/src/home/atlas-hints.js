@@ -54,7 +54,9 @@ function intervals(left,width,bounds,avoid){
 }
 
 function tipArea(tip,p,size,bounds,avoid,points){
- const w=tip.offsetWidth,gap=size*.033+6,full=Math.min(292,tip.scrollHeight+2);
+ // Keep long tables inside the map and leave space to reach nearby icons.
+ const w=tip.offsetWidth,gap=size*.033+6;
+ const full=Math.min(clamp(size*.6,176,292),tip.scrollHeight+2);
  const positions=[p.x-w/2,p.x-w-gap,p.x+gap,bounds.left,bounds.right-w];
  avoid.sort((a,b)=>a.y-b.y);
  let best={x:bounds.left,y:bounds.top,h:full},score=Infinity;
@@ -66,7 +68,10 @@ function tipArea(tip,p,size,bounds,avoid,points){
     const area={x,y,w,h};
     const covers=points.filter(point=>overlap(area,around(point,4))).length;
     const distance=2*separation(p,area)+Math.hypot(p.x-x-w/2,p.y-y-h/2);
-    const cost=(h<Math.min(full,92)?1e5:0)+(full-h)*5+Math.min(covers,4)*35+distance;
+    // A partial table captures pointer events for scrolling. Prefer a full
+    // table that lets the pointer pass straight through to other dots.
+    const scroll=h<tip.scrollHeight+1;
+    const cost=(h<Math.min(full,92)?1e5:0)+(scroll?1200:0)+(full-h)*5+covers*(scroll?600:35)+distance;
     if(cost<score){score=cost;best={x,y,h}}
    }
   }

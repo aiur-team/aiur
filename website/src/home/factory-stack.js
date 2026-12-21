@@ -95,7 +95,7 @@ export function factoryStack({byId,glyph,esc}){
   }
   for(const trace of rails)trace();
   example.innerHTML=c?`<span>Example</span> <strong data-family="${c.category}">${esc(c.name)}</strong> ${esc(selection.caption)}`:
-   'The circle shows dependencies. The stack shows example collaborations.';
+   'The circle shows which components use each other. The stack follows an example task.';
  }
  draw(null);
  return draw;

@@ -6,10 +6,10 @@ export const prompts=['Text prompt','Audio prompt','Image prompt'];
 const conversation={'speech-transcription':3,'voice-conversation':4,request:3};
 const recording={'speech-transcription':5,'message-delivery':3};
 const discussion={'group-chat':2,request:5,'message-delivery':3};
-const approval={'attention-inbox':3,request:5};
+const approval={'group-chat':2,'attention-inbox':3,request:5};
 const history={conversations:3,request:4};
 
-export function forInput(story,input){
+export function forInput(story,input,owner){
  const [incoming,research,...rest]=story.steps;
  const parts=input===1?incoming.audio:input===2?incoming.attachment:incoming.parts;
  const context={...research.parts};
@@ -17,7 +17,17 @@ export function forInput(story,input){
   delete context['group-discovery'];
   context['artifact-bridge']=3;
  }
- return {...story,steps:[{...incoming,parts},{...research,parts:context},...rest]};
+ // Keep the tool choices for the story checks. The meter, reading speed and
+ // live announcement all follow one weighted segment per public component.
+ const steps=[{...incoming,parts},{...research,parts:context},...rest].map(({parts:tools,...step})=>{
+  const parts={};
+  for(const [id,weight] of Object.entries(tools)){
+   const lead=owner.get(id);
+   parts[lead]=(parts[lead]??0)+weight;
+  }
+  return {...step,tools,parts};
+ });
+ return {...story,steps};
 }
 
 export const journeys=[
@@ -121,7 +131,7 @@ export const journeys=[
     parts:{'attention-inbox':3,request:4,'message-delivery':2},audio:conversation,attachment:approval},
    {station:1,
     text:'An open sales ticket already has a callback form. Its preview shows which fields and delivery tests are ready.',
-    parts:{'group-tracker':4,'ticket-details':3,'artifact-bridge':2}},
+    parts:{'research-spike':4,'ticket-details':3,'artifact-bridge':2}},
    {station:2,
     text:'Keep one form owner. Split the page design and call-time picker into two tickets that share the existing inbox.',
     parts:{'group-intake':4,'work-claims':2,'group-build-order':4}},
@@ -146,10 +156,10 @@ export const journeys=[
     text:'Find the store’s pricing guide and try a sample quote. The existing cart already calculates the discount.',
     parts:{'group-discovery':3,'research-spike':5}},
    {station:2,
-    text:'The browser test machine has one free slot. Reserve it for the combined checkout test while the cart and receipt agents work.',
-    parts:{'group-build-order':4,'host-capacity':3,'group-scheduler':3}},
+    text:'Plan a combined checkout test once the cart and receipt are ready. The scheduler finds a machine with a browser.',
+    parts:{'group-build-order':4,'group-workflow':3,'group-scheduler':3}},
    {station:3,
-    text:'Agents connect both views to the same quote. A gateway sends the finished build to the reserved machine for a checkout replay.',
+    text:'Agents connect both views to the same quote. The gateway checks capacity before running the checkout test on that machine.',
     parts:{'group-runner':4,'group-gateway':3,'host-actions':3}},
    {station:4,
     text:'Add, remove and add the panel again. Refresh the page. The cart and receipt must agree on one panel and one discount.',
@@ -172,8 +182,8 @@ export const journeys=[
     text:'Save both readings on the ticket. An independent reviewer can prepare a time zone check while the exporter changes.',
     parts:{'group-tickets':4,'group-workflow':4}},
    {station:3,
-    text:'The exporter writes full timestamps. A second agent downloads the same night from browsers set to London and Tokyo.',
-    parts:{'group-runner':4,'host-actions':3,'group-telemetry':2}},
+    text:'The exporter signals when the file is ready. A second agent downloads the same night from browsers set to London and Tokyo.',
+    parts:{'group-runner':4,'host-actions':3,'event-journal':2}},
    {station:4,
     text:'A late edit invalidates the first comparison. Rerun both downloads on the new commit and check for identical UTC dates and times.',
     parts:{'repository-mirror':3,'pr-evidence-check':3,'group-testing':4}},
@@ -190,7 +200,7 @@ export const journeys=[
     parts:{'group-chat':4,request:4},audio:{'speech-transcription':3,request:5,'message-delivery':2},attachment:discussion},
    {station:1,
     text:'Inspect the booking API. Older replies only say whether a trip is open. The website needs to handle both formats.',
-    parts:{'group-tracker':3,'research-spike':5}},
+    parts:{'artifact-bridge':3,'research-spike':5}},
    {station:2,
     text:'Link the booking and website tickets across repositories. Both can start with saved replies. Release the API first.',
     parts:{'group-tickets':3,'group-build-order':5,'group-queue':2}},
@@ -233,7 +243,7 @@ export const journeys=[
   steps:[
    {station:0,
     text:'The on-call team wants one page per outage. You choose who gets woken up and where the recovery message goes.',
-    parts:{'group-chat':3,request:4,'notification-rules':3},audio:{'speech-transcription':4,'notification-rules':3},attachment:approval},
+    parts:discussion,audio:{'speech-transcription':4,request:3},attachment:approval},
    {station:1,
     text:'Inspect a saved outage report. Each retry carries a new message ID, even when the same store is still down.',
     parts:{'artifact-bridge':3,'research-spike':5}},

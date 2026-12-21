@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { controlFrames, type FrameClock } from './frame-clock'
-import { readMore, tools } from './support/groups'
+import { groups, readMore, tools } from './support/groups'
 
 test.beforeEach(async ({page}) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
@@ -107,10 +107,13 @@ async function progress(page:Page) {
   return state
 }
 
+const components = Object.fromEntries(groups.map(({name,members:[id]}) =>
+  [id, {name, path:tools[id].path, guide:readMore(id)}]))
+
 // Check the actual ink and track layout while the longest names are visible.
 async function expectTicketRows(page:Page) {
   await page.locator('#routeStops').evaluate(list=>Promise.all(list.getAnimations({subtree:true}).map(a=>a.finished)))
-  const errors=await page.locator('#routeStops li').evaluateAll((rows,tools)=>rows.flatMap(row=>{
+  const errors=await page.locator('#routeStops li').evaluateAll((rows,components)=>rows.flatMap(row=>{
     const problems:string[]=[]
     const card=row.getBoundingClientRect(),parts=row.querySelector('.ticketParts')!.getBoundingClientRect()
     const summary=row.querySelector('.stepName > span')!.getBoundingClientRect()
@@ -121,16 +124,16 @@ async function expectTicketRows(page:Page) {
     const links=row.querySelectorAll<HTMLAnchorElement>('a[data-part]')
     if(links.length<2)problems.push('Missing component segments')
     for(const link of links){
-      const id=link.dataset.part!,tool=tools[id]
-      if(!tool||document.querySelectorAll(`[data-entry="${tool.lead}"]`).length!==1||link.getAttribute('href')!=='/docs/components/'+id){
+      const id=link.dataset.part!,component=components[id]
+      if(!component||document.querySelectorAll(`[data-entry="${id}"]`).length!==1||link.getAttribute('href')!==component.guide){
         problems.push(id+' guide')
         continue
       }
       const label=link.querySelector<HTMLElement>('.partLabel')!
       const icons=link.querySelectorAll('svg'),glyph=icons[0].getBoundingClientRect()
-      if(icons.length!==1||!glyph.width||icons[0].querySelector('path')?.getAttribute('d')!==tool.path)
+      if(icons.length!==1||!glyph.width||icons[0].querySelector('path')?.getAttribute('d')!==component.path)
         problems.push(id+' icon')
-      if(label.textContent!==tool.name||label.textContent!==link.getAttribute('aria-label'))
+      if(label.textContent!==component.name||label.textContent!==link.getAttribute('aria-label'))
         problems.push(id+' name')
       if(!complete&&!link.matches('.now,.past'))continue
       const box=link.getBoundingClientRect(),text=label.getBoundingClientRect()
@@ -141,7 +144,7 @@ async function expectTicketRows(page:Page) {
         problems.push(`${id} clipped at ${innerWidth}px (text ${label.scrollWidth} × ${label.scrollHeight}, space ${label.clientWidth} × ${label.clientHeight})`)
     }
     return problems
-  }),tools)
+  }),components)
   expect(errors).toEqual([])
 }
 
@@ -151,7 +154,7 @@ test('ticket rows keep completed names beside their icons while reading later co
   await page.evaluate(()=>document.fonts.ready)
   const first=page.locator('#routeStops li').first()
   const shown=first.locator('.partLabel:visible')
-  const names=['Shared Chat','Request','Message Delivery']
+  const names=['Chat','Request','Listeners']
   await expect(shown).toHaveText(names.slice(0,2))
   const layout=await routeGeometry(page)
   const upcoming=first.getByRole('link',{name:names[2]})
@@ -262,7 +265,7 @@ test('manual playback fits a phone and preserves the reduced motion setting',asy
   await expectTicketRows(page)
   await expect(page.locator('#ticketBeat')).toBeInViewport()
   await expect(page.locator('.tripControls')).toBeInViewport()
-  await expect(page.locator('#routeStops .active').getByRole('link',{name:'Agent Runner',exact:true})).toHaveAttribute('href','/docs/components/group-runner')
+  await expect(page.locator('#routeStops .active').getByRole('link',{name:'Runner',exact:true})).toHaveAttribute('href',readMore('group-runner'))
   await page.getByRole('button',{name:'Previous step'}).click()
   await expect(page.locator('#ticketBeacon')).toHaveText('Plan')
   await page.getByRole('button',{name:'Play ticket'}).click()
@@ -401,29 +404,29 @@ test('renamed components keep their guide URLs and aliases in the published dire
   }
 })
 
-test('pinning the build graph keeps its selection and shows only other names on hover',async ({page})=>{
+test('pinning the product map keeps its selection and shows only other names on hover',async ({page})=>{
   await page.goto('/#components')
   const dot=(id:string)=>page.locator(`[data-id="${id}"] circle`)
   const tip=page.getByRole('tooltip')
   await dot('group-discovery').hover()
   await expect(tip.locator('strong')).toHaveText('Skills')
   await expect(tip).not.toContainText('Skill-led')
-  await expect(tip.getByRole('table',{name:'Build inputs'})).toContainText('Contracts')
-  await expect(tip.getByRole('table',{name:'Used to build'})).toContainText('Docs')
-  await expect(page.locator('#mapFlow linearGradient')).toHaveCount(3)
+  await expect(tip.getByRole('table',{name:'Dependencies'})).toContainText('Contracts')
+  await expect(tip.getByRole('table',{name:'Dependents'})).toContainText('Docs')
+  await expect(page.locator('#mapFlow linearGradient')).toHaveCount(4)
   await expect(page.locator('#mapFlow animateTransform, #mapSvg marker')).toHaveCount(0)
   await dot('group-discovery').click()
   const chosen=page.locator('#stackMap [aria-expanded=true][data-entry]')
   await expect(chosen).toHaveAttribute('data-entry','group-discovery')
   await expect(page.locator('#mapLegend')).toBeVisible()
   await expect(page.locator('#about [data-direction=out] a')).toHaveText('Contracts')
-  await expect(page.locator('#about [data-direction=in] a')).toHaveText(['Docs','Setup'])
-  await dot('group-runner').hover()
-  await expect(tip.locator('strong')).toHaveText('Runner')
+  await expect(page.locator('#about [data-direction=in] a')).toHaveText(['Docs','Runner','Setup'])
+  await dot('group-providers').hover()
+  await expect(tip.locator('strong')).toHaveText('Models')
   await expect(tip.getByRole('table')).toHaveCount(0)
   await expect(page.locator('.mapNode.on')).toHaveAttribute('data-id','group-discovery')
   await expect(page.locator('#mapLinks .out')).toHaveAttribute('data-to','shared-contracts')
-  await expect(page.locator('#mapLinks .in')).toHaveCount(2)
+  await expect(page.locator('#mapLinks .in')).toHaveCount(3)
   await expect(page.locator('#mapLinks .in[data-from="documentation-site"]')).toHaveAttribute('data-to','group-discovery')
   await expect(page.locator('#componentName')).toHaveText('Skills')
   await page.mouse.move(2,2)
@@ -433,7 +436,7 @@ test('pinning the build graph keeps its selection and shows only other names on 
   await expect(tip.getByRole('table')).toHaveCount(2)
   await dot('group-runner').click()
   await expect(page.locator('#componentName')).toHaveText('Runner')
-  await expect(page.locator('#about [data-direction=in] a')).toHaveCount(6)
+  await expect(page.locator('#about [data-direction=in] a')).toHaveCount(7)
   await expect(page.locator('.mapNode.on')).toHaveAttribute('data-id','group-runner')
   await dot('group-discovery').click()
   await page.locator('#about a[href="#component/shared-contracts"]').click()
@@ -445,11 +448,11 @@ test('pinning the build graph keeps its selection and shows only other names on 
   await expect(page.locator('#mapSvg [data-id="group-discovery"]')).toBeFocused()
 })
 
-test('flow travels toward each prerequisite and the map stays readable without motion', async ({page})=>{
+test('flow travels toward each dependency and the map stays readable without motion', async ({page})=>{
   await page.emulateMedia({reducedMotion:'no-preference'})
   await page.goto('/#components')
   await page.locator('[data-entry="group-discovery"]').hover()
-  await expect(page.locator('#mapFlow animateTransform')).toHaveCount(3)
+  await expect(page.locator('#mapFlow animateTransform')).toHaveCount(4)
   const directed = await page.locator('#mapFlow linearGradient').evaluateAll(rows=>rows.every(g=>{
     const [dx,dy] = g.querySelector('animateTransform')!.getAttribute('to')!.split(' ').map(Number)
     const x = Number(g.getAttribute('x2'))-Number(g.getAttribute('x1'))
@@ -459,7 +462,7 @@ test('flow travels toward each prerequisite and the map stays readable without m
   expect(directed).toBe(true)
   await page.emulateMedia({reducedMotion:'reduce'})
   await expect(page.locator('#mapFlow animateTransform')).toHaveCount(0)
-  await expect(page.locator('#mapFlow linearGradient')).toHaveCount(3)
+  await expect(page.locator('#mapFlow linearGradient')).toHaveCount(4)
   await expect(page.locator('#mapTip table')).toHaveCount(2)
   for(const width of [320,390,1024,1440]){
     await page.setViewportSize({width,height:860})

@@ -63,6 +63,40 @@ test('the circle and filters sit beside all 44 components in one directory', asy
   await expect(page.locator('#mapTip')).toBeHidden()
 })
 
+test('all five stage headings fit their lanes with and without a component card', async ({ page }) => {
+  await page.goto('/#components')
+  const headings = page.locator('#stackMap .stackLane h3:visible')
+  const stages = ['Understand', 'Plan', 'Build', 'Review', 'Ship']
+  await expect(headings).toHaveText(stages)
+  await page.evaluate(() => document.fonts.ready)
+  for (const selected of [false, true]) {
+    if (selected) {
+      await tile(page, 'group-runner').click()
+      await expect(page.locator('#componentName')).toHaveText('Runner')
+    }
+    for (const width of [320, 360, 390, 540, 800, 826, 920, 1024, 1440]) {
+      await page.setViewportSize({ width, height: 820 })
+      const state = width + 'px ' + (selected ? 'compact' : 'expanded')
+      await expect(headings, state).toHaveText(stages)
+      const collisions = await headings.evaluateAll(nodes => nodes.filter(heading => {
+        const lane = heading.parentElement!
+        const bounds = lane.getBoundingClientRect()
+        const icons = lane.querySelector('.stackItems')!.getBoundingClientRect()
+        // A heading can fit its box while the word itself spills into the next lane.
+        const range = new Range()
+        range.selectNodeContents(heading)
+        const text = range.getBoundingClientRect()
+        return range.getClientRects().length !== 1 || !text.width || !text.height ||
+          text.left < Math.max(0, bounds.left) - 1 ||
+          text.right > Math.min(document.documentElement.clientWidth, bounds.right) + 1 ||
+          text.top < bounds.top - 1 || text.bottom > bounds.bottom + 1 ||
+          (text.bottom > icons.top + 1 && text.right > icons.left + 1)
+      }).map(heading => heading.textContent))
+      expect(collisions, state).toEqual([])
+    }
+  }
+})
+
 test('the stack bookmark opens Components and keyboard selection returns focus on Escape', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto('/#stack')
@@ -73,12 +107,13 @@ test('the stack bookmark opens Components and keyboard selection returns focus o
   await expect(cli).toBeFocused()
   await expect(cli).toHaveClass(/\bsource\b/)
   await expect(page.locator('#stackExample strong')).toHaveText('CLI')
-  // The stack illustrates collaborators. The circle shows only actual build inputs.
+  // CLI exposes the three operations used by this example.
   await expect(tile(page, 'group-runner')).toHaveClass(/peer/)
   await expect(tile(page, 'shared-contracts')).not.toHaveClass(/peer/)
   await page.keyboard.press('Space')
   await expect(page.locator('#componentName')).toHaveText('CLI')
-  await expect(page.locator('#mapLinks .out')).toHaveAttribute('data-to', 'shared-contracts')
+  expect(await page.locator('#mapLinks .out').evaluateAll(paths => paths.map(p => p.getAttribute('data-to'))))
+    .toEqual(['group-runner', 'pr-evidence-check', 'merge-queue'])
   await expect(page.locator('#close')).toBeFocused()
   await page.keyboard.press('Escape')
   await expect(page.locator('#finder')).toBeHidden()
@@ -106,7 +141,8 @@ for (const source of ['circle', 'stack']) {
       ? page.locator('#mapSvg .mapNode[data-id="group-runner"] circle')
       : tile(page, 'group-runner')
     await runner.click()
-    await expect(page).toHaveURL(/\?level=5#component\/group-runner$/)
+    await expect(page).toHaveURL('/#component/group-runner')
+    await expect(page.locator('#mapLevel')).toHaveText('Determinism')
     await expect(page.locator('#componentName')).toHaveText('Runner')
     await page.goBack()
     await expect(page).toHaveURL(/\?category=ship&level=5#components$/)

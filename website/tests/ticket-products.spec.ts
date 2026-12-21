@@ -1,4 +1,34 @@
 import { expect, test } from '@playwright/test'
+import { groups, readMore } from './support/groups'
+
+test('Follow a ticket combines tool weights and announces the same names as the directory', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto('/')
+  await page.locator('#followTicket').click()
+  await expect(page.locator('#promptType')).toHaveText('Text prompt')
+  const steps = page.locator('#routeStops li')
+  for (const [i, weights] of [
+    [2, 5, 3], [5, 5], [5, 6], [2, 5, 3], [3, 6, 2], [3, 2, 4]
+  ].entries()) {
+    const row = steps.nth(i)
+    const button = row.locator('button')
+    await button.click()
+    const links = await row.locator('a').evaluateAll(nodes => nodes.map(node => ({
+      id: node.dataset.part, label: node.querySelector('.partLabel')!.textContent,
+      accessible: node.getAttribute('aria-label'), href: node.getAttribute('href'), weight: Number(node.style.flexGrow)
+    })))
+    expect(links.map(link => link.weight)).toEqual(weights)
+    for (const link of links) {
+      const group = groups.find(g => g.members[0] === link.id)!
+      expect(link.label).toBe(group.name)
+      expect(link.accessible).toBe(group.name)
+      expect(link.href).toBe(readMore(group.members[0]))
+    }
+    const status = `Space combat. ${await button.textContent()}. ${links.map(link => link.label).join(', ')}.`
+    await expect(page.locator('#factory')).toHaveAccessibleName(status)
+    await expect(page.locator('#ticketUpdate')).toHaveText(status)
+  }
+})
 
 // A visitor can close and reopen before even one frame of the railway runs.
 // The same physical arrival must not keep offering the same story.
@@ -64,8 +94,8 @@ test('each guided load builds the matching 3D product and rewinds to its own inp
     expect(new Set(parts).size).toBe(parts.length)
     expect(parts, prompt).not.toContain('phone-app')
     expect(parts, prompt).not.toContain('watch-app')
-    expect(intake.includes('speech-transcription'), prompt).toBe(type === 'Audio prompt')
-    if (type !== 'Audio prompt') expect(intake).not.toContain('voice-conversation')
+    expect(intake.includes('voice-conversation'), prompt).toBe(type === 'Audio prompt')
+    if (type === 'Image prompt') expect(parts).toContain('artifact-bridge')
     const [id, theme] = products[i]
     expect(prompt).toMatch(theme)
     const input = ['Text prompt', 'Audio prompt', 'Image prompt'].indexOf(type)

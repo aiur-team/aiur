@@ -1,5 +1,5 @@
-// The same directed build graph drives the arcs, the preview and the pinned article.
-// The gradient flows from the component that needs something to its prerequisite.
+// One operation map drives the arcs, popover and card. The gradient flows
+// from the caller to the component that supplies the capability.
 export function dependencies({byId,esc,glyph,needs,via}){
  const pairs=Object.entries(needs).flatMap(([from,list])=>list.map(to=>[from,to]))
    .filter(([from,to])=>byId.has(from)&&byId.has(to));
@@ -17,33 +17,25 @@ export function dependencies({byId,esc,glyph,needs,via}){
    const items=directions[key];
    if(!items.length)return '';
    const shown=items.map(c=>{
-    const matches=via.get(key==='out'?id+'/'+c.id:c.id+'/'+id);
-    const target=matches?.[0][key==='out'?1:0]??c;
-    const why=matches?.map(([a,b])=>a.name+' uses '+b.name).join('. ');
-    const hint=why?` title="${esc(why)}" aria-description="${esc(why)}"`:'';
+    const link=via.get(key==='out'?id+'/'+c.id:c.id+'/'+id);
+    const target=key==='out'?link.supplier:link.consumer;
+    const hint=` title="${esc(link.reason)}" aria-description="${esc(link.reason)}"`;
     const label=glyph(c.icon,16)+esc(c.name);
     return compact?`<tr><td><span data-family="${c.category}">${label}</span></td></tr>`
-     :`<a href="#component/${target.id}" data-family="${c.category}"${hint}>${label}</a>`;
+     :`<a href="#component/${target}" data-family="${c.category}"${hint}>${label}</a>`;
    }).join('');
-   const name=key==='out'?'Build inputs':'Used to build';
+   const name=key==='out'?'Dependencies':'Dependents';
    if(compact)return `<table data-direction="${key}"><caption>${name}</caption><tbody>${shown}</tbody></table>`;
    return `<div data-direction="${key}"><dt>${name}</dt><dd>${shown}</dd></div>`;
   }).join('');
-  if(!sections){
-   if(compact)return '';
-   const note=id==='group-testing'?'Project-wide checks are omitted from the map.':'No outside build inputs.';
-   return `<p class="noEdges">${note}</p>`;
-  }
   if(compact)return `<div class="edgeTables">${sections}</div>`;
-  const count=directions.out.length+directions.in.length;
-  const graph=`<dl class="edgeList" aria-label="Build dependencies">${sections}</dl>`;
-  return count<=6?graph:`<details class="moreEdges"><summary>Build connections (${count})</summary>${graph}</details>`;
+  return `<dl class="edgeList" aria-label="Example component relationships">${sections}</dl>`;
  }
  return {pairs,links,render};
 }
 
 // The anchors sit on one circle, so a gradient moving along their chord
-// travels from the requesting end of the quadratic curve to its prerequisite.
+// travels from the requesting end of the quadratic curve to the capability it uses.
 export function flowGradient(path,at,key,move){
  const [x,y]=at.get(path.dataset.from).anchor,[u,v]=at.get(path.dataset.to).anchor;
  const moving=move?`<animateTransform attributeName="gradientTransform" type="translate"

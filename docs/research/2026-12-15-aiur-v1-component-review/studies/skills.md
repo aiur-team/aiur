@@ -6,7 +6,7 @@ Use the [V1 skill hierarchy](../implementation/integration/SKILLS.md) to choose 
 
 **The 78 component proposals map to 37 entry names, down from 42.** The comparison uses the previous routes recorded in the draft. Prefixing a name with `/aiur-` did not by itself reduce the count. All command names here describe proposed routes. Check installed commands before use.
 
-In the draft, only [BO-55](round-2-skill.md#bo-55) Research Spike is entirely skill-based. Fifteen smaller procedures could run without installing Aiur, even when the host component also provides code. Let a skill interpret requests and recommend action. Keep ownership, approvals, quotas, retries and other enforceable guarantees in the code that performs the action.
+The original draft described [Research Spike](round-2-skill.md#bo-55) as skill only. Its [current spec](../implementation/components/BO-55.md#design) includes a mechanical source lookup, so it is skill-led. [MCP Builder](../implementation/components/BO-67.md#design) is skill only. It teaches a binding while [MCP Server](../implementation/components/BO-53.md#design) enforces access. Fifteen smaller procedures could run without installing Aiur, even when the host component also provides code. Let a skill interpret requests and recommend action. Keep ownership, approvals, quotas, retries and other enforceable guarantees in the code that performs the action.
 
 ## Why a route needs evidence
 
@@ -51,6 +51,12 @@ The review sampled 21 entries in the [public skill catalog](https://github.com/i
 
 The directory already drifted. [PR 52](https://github.com/its-everdred/skills/pull/52) replaced remind with todo, while the earlier README still named remind. Generate the index from installed entries. Check the [external manifest](https://github.com/its-everdred/skills/blob/d79730a0b7015c0bcd617c5889cb782e1d161e13/external-skills.json) before duplicating a package. The review found Impeccable pinned there.
 
+### Source check on 21 December 2026
+
+The updated [tree](https://github.com/its-everdred/skills/tree/94365751c0c23dd481dabcfb1bfe4b0df3731ac2) has 23 `SKILL.md` files. Its [README](https://github.com/its-everdred/skills/blob/94365751c0c23dd481dabcfb1bfe4b0df3731ac2/README.md) still lists `remind` and omits `todo`, `reopen-pr` and `splice-youtube-quotes`. Use the actual files to check coverage. The [source audit](../implementation/integration/SKILL-STATUS.md) links specific decisions in 16 component outlines, 11 narrower actions and five account commands to this collection. The [MIT license](https://github.com/its-everdred/skills/blob/94365751c0c23dd481dabcfb1bfe4b0df3731ac2/LICENSE) requires its notice in copies or substantial portions. Check third-party terms separately.
+
+Read these procedures as examples. The source process in `move-chat` can stop before the replacement responds. A V1 handoff must preserve the source until the destination is confirmed. A recipe never grants permission to start agents, change shared settings, forward data or repeat an uncertain delivery. No upstream scripts ran in this comparison.
+
 ### Deep review as an optional action
 
 Try a deeper review under `/aiur-pr-review deep` on one disputed boundary. Give a maintainer, operator and consumer the same case independently. Ask for a failure and its evidence. Merge findings by root cause. Give a fresh reviewer each serious claim to disprove and preserve dissent. Reuse matching work and flag file collisions. Review Policy owns disposition, Code Health owns repeatable checks and Build Order owns sequencing.
@@ -77,7 +83,9 @@ Try the handoff, reuse and proof tasks first on representative work. Keep shorte
 
 These examples are research inputs. Supply the fictional evidence only, make no external changes and grade each response against the stated check. The first five procedures have the pilot comparisons above. The other ten are untested proposals.
 
-The drafts and shared rules below are generated from [skillLibrary](../library/src/policies.json). Edit the owner there and run `node library/scripts/skill-study.mjs --write` from the review directory. [Preview checks](https://github.com/aiur-team/aiur/blob/main/docs/research/2026-12-15-aiur-v1-component-review/library/README.md) detect stale text and links.
+Edit procedures and shared rules in [skillLibrary](../library/src/policies.json). From the review directory, run `node implementation/integration/skills.mts --write` to refresh this study and the [action directory](../implementation/integration/SKILLS.md). Omit `--write` to check both against their sources. The [library preview checks](https://github.com/aiur-team/aiur/blob/main/docs/research/2026-12-15-aiur-v1-component-review/library/README.md) run on `main`.
+
+<!-- skill-study:start -->
 
 ### What changed in this request?
 
@@ -125,7 +133,7 @@ Compare the requested feature with existing functions, settings, skills and cons
 
 `/aiur-executor handoff` · [BO-78](round-2-work.md#bo-78) · [Rule evidence](#rule-evidence)
 
-Write a handoff for an agent with no prior context. Lead with active, paused or uncertain. Include the last reliable result, who may still be working, corrected claims, pending effects and the first safe check before continuing.
+Date the handoff and link the exact revision. State active, paused or uncertain, the verified result, possible workers, corrections, outstanding effects and the first safe read. Redact private context. Recheck live authority before resuming.
 
 **Example.** A report says a fix shipped. The pull request merged, the last running build predates it, and a launch acknowledgement was lost. The owner then paused the fleet.
 
@@ -153,7 +161,7 @@ Identify the assumption most likely to invalidate the plan. Propose the smallest
 
 `/aiur-research-spike reconcile` · [BO-55](round-2-skill.md#bo-55) · [Rule reuse](#rule-reuse)
 
-Compare independent findings side by side. Return one owner per responsibility, the minimum shared contract, one worked example and any conflict requiring a decision. Retain dissent where the evidence cannot settle it.
+Reuse existing assignments. Compare findings by claim and primary source. Return one owner per responsibility, the minimum shared contract, one worked example and any conflict requiring a decision. Retain dissent where the evidence cannot settle it.
 
 **Example.** Three reports propose an inbox. One needs event replay, another needs private replies, and the third needs a single queue for human decisions.
 
@@ -167,7 +175,7 @@ Compare independent findings side by side. Return one owner per responsibility, 
 
 `/aiur-build-order split` · [BO-40](round-2-skill.md#bo-40) · [Rule reuse](#rule-reuse)
 
-Divide a plan into independent assignments with an outcome, role, files or interfaces, prerequisite and acceptance example per assignment. Identify colliding writes and give one integration test. Combine tasks that cannot be verified apart.
+Divide a plan into independent assignments with an outcome, role, files or interfaces, prerequisite and acceptance example per assignment. Separate unanswered questions from hard blockers. Identify colliding writes and one integration test. Combine tasks that cannot be verified apart.
 
 **Example.** Three agents will add a quota view to the CLI, dashboard and editor. Two propose editing the shared result type. The backend already supplies remaining and reset time.
 
@@ -195,7 +203,7 @@ Apply mandatory policy, explicit instructions and current project preferences. W
 
 `/aiur-component-test scenarios` · [BO-77](round-1-learn.md#bo-77) · [Rule counterexample](#rule-counterexample)
 
-Read the original requirement before the proposed solution. Write a happy path, a boundary case and a plausible failure that a weak test would pass. Give inputs and observable expected results for each.
+Read the original requirement before the proposed solution. Write a happy path, a boundary case and a plausible failure that a weak test would pass. Give inputs and expected results independent of the implementation. Check a dependency response against real evidence. Name a failure the example misses.
 
 **Example.** Smart mode may increase effort to use expiring quota. Medium effort is the minimum. Some accounts report unknown balances. The proposed test only checks that a model was chosen.
 
@@ -279,7 +287,7 @@ Compare the previous promises with current evidence across projects. Lead with d
 
 `/aiur-workflow distill` · [BO-19](round-2-work.md#bo-19) · [Rule reuse](#rule-reuse)
 
-Compare a proposed lesson with the incidents, fixes and current instructions. Choose a project fact, a shared rule, a test, a correction or no change. Identify stale advice to retire, who owns it and when to reconsider.
+Compare a proposed lesson with the incidents, fixes and current instructions. Choose a project fact, a shared rule, a test, a correction or no change. Check for an existing rule that never reached its reader before writing another. Retire stale advice and name the owner and recheck condition.
 
 **Example.** Three hourly notes repeat a manual restart workaround for the same fault. A fix shipped with a regression test. One project still uses the affected release.
 
@@ -291,109 +299,109 @@ Compare a proposed lesson with the incidents, fixes and current instructions. Ch
 
 ## Shared references and their owners
 
-Read only the rules named by the chosen action and the current step. The owner maintains one source. A standalone guide can ship the selected text without installing its author’s component. Consumers below link back to the relevant studies and procedures.
+Read only the rules named by the chosen action and the current step. The owner maintains one source. A standalone guide can ship the selected text without installing its author’s component. Each consumer link opens the action that uses the rule.
 
 ### Rule ownership
 
 Resolve the repository and ticket against a fresh claim. Check the current generation before any write.
 
-**Owner** [BO-03](round-1-claim.md#bo-03) · **Used by** [BO-03](round-1-claim.md#bo-03) · [BO-09](round-2-work.md#bo-09)
+**Owner** [BO-03](round-1-claim.md#bo-03) · **Used by** [`/aiur-work-start claim`](../implementation/integration/SKILLS.md#aiur-work-start-claim) · [`/aiur-work-start ticket`](../implementation/integration/SKILLS.md#aiur-work-start-ticket)
 
 ### Rule windows
 
 Reference the observation time and reset window. An unknown balance stays unknown.
 
-**Owner** [BO-23](round-2-fleet.md#bo-23) · **Used by** [BO-22](round-2-fleet.md#bo-22) · [BO-23](round-2-fleet.md#bo-23) · [BO-24](round-2-fleet.md#bo-24) · [BO-25](round-2-fleet.md#bo-25)
+**Owner** [BO-23](round-2-fleet.md#bo-23) · **Used by** [`/aiur-usage budget`](../implementation/integration/SKILLS.md#aiur-usage-budget) · [`/aiur-usage choose`](../implementation/integration/SKILLS.md#aiur-usage-choose) · [`/aiur-usage quota`](../implementation/integration/SKILLS.md#aiur-usage-quota) · [`/aiur-usage ticket`](../implementation/integration/SKILLS.md#aiur-usage-ticket)
 
 ### Rule workspace
 
 Resolve the workspace and source revision. Isolate any writes from other workers.
 
-**Owner** [BO-26](round-1-run.md#bo-26) · **Used by** [BO-01](round-1-run.md#bo-01) · [BO-13](round-1-run.md#bo-13) · [BO-26](round-1-run.md#bo-26) · [BO-27](round-1-run.md#bo-27)
+**Owner** [BO-26](round-1-run.md#bo-26) · **Used by** [`/aiur-agent-run prewarm`](../implementation/integration/SKILLS.md#aiur-agent-run-prewarm) · [`/aiur-agent-run run`](../implementation/integration/SKILLS.md#aiur-agent-run-run) · [`/aiur-agent-run sandbox`](../implementation/integration/SKILLS.md#aiur-agent-run-sandbox) · [`/aiur-agent-run workspace`](../implementation/integration/SKILLS.md#aiur-agent-run-workspace)
 
 ### Rule target
 
 Identify one target machine, its current availability and the allowed actions.
 
-**Owner** [BO-38](round-2-fleet.md#bo-38) · **Used by** [BO-38](round-2-fleet.md#bo-38) · [BO-64](round-2-fleet.md#bo-64)
+**Owner** [BO-38](round-2-fleet.md#bo-38) · **Used by** [`/aiur-gateway action`](../implementation/integration/SKILLS.md#aiur-gateway-action) · [`/aiur-gateway machine`](../implementation/integration/SKILLS.md#aiur-gateway-machine)
 
 ### Rule settings
 
 Resolve the active layers and show which source supplied each value.
 
-**Owner** [BO-21](round-1-surface.md#bo-21) · **Used by** [BO-21](round-1-surface.md#bo-21) · [BO-62](round-1-learn.md#bo-62)
+**Owner** [BO-21](round-1-surface.md#bo-21) · **Used by** [`/aiur-config explain`](../implementation/integration/SKILLS.md#aiur-config-explain) · [`/aiur-config optimize`](../implementation/integration/SKILLS.md#aiur-config-optimize)
 
 ### Rule event-id
 
 Use the original source and event identity when replaying a delivery.
 
-**Owner** [BO-16](round-2-deliver.md#bo-16) · **Used by** [BO-16](round-2-deliver.md#bo-16) · [BO-18](round-2-deliver.md#bo-18)
+**Owner** [BO-16](round-2-deliver.md#bo-16) · **Used by** [`/aiur-events bus`](../implementation/integration/SKILLS.md#aiur-events-bus) · [`/aiur-events trigger`](../implementation/integration/SKILLS.md#aiur-events-trigger)
 
 ### Rule revision
 
 Evaluate the exact pull request revision and its current evidence.
 
-**Owner** [BO-10](round-2-work.md#bo-10) · **Used by** [BO-06](round-2-work.md#bo-06) · [BO-10](round-2-work.md#bo-10) · [BO-11](round-2-work.md#bo-11) · [BO-14](round-2-work.md#bo-14) · [BO-34](round-2-work.md#bo-34)
+**Owner** [BO-10](round-2-work.md#bo-10) · **Used by** [`/aiur-pr-review ci`](../implementation/integration/SKILLS.md#aiur-pr-review-ci) · [`/aiur-pr-review deep`](#deep-review-as-an-optional-action) · [`/aiur-pr-review evidence`](../implementation/integration/SKILLS.md#aiur-pr-review-evidence) · [`/aiur-pr-review main`](../implementation/integration/SKILLS.md#aiur-pr-review-main) · [`/aiur-pr-review policy`](../implementation/integration/SKILLS.md#aiur-pr-review-policy) · [`/aiur-pr-review queue`](../implementation/integration/SKILLS.md#aiur-pr-review-queue)
 
 ### Rule operation
 
 Resolve one typed operation, its required grants and its supported inputs.
 
-**Owner** [BO-04](round-1-surface.md#bo-04) · **Used by** [BO-04](round-1-surface.md#bo-04) · [BO-53](round-1-surface.md#bo-53) · [BO-67](round-1-surface.md#bo-67) · [BO-77](round-1-learn.md#bo-77)
+**Owner** [BO-04](round-1-surface.md#bo-04) · **Used by** [`/aiur-component-test contract`](../implementation/integration/SKILLS.md#aiur-component-test-contract) · [`/aiur-component-test verify`](../implementation/integration/SKILLS.md#aiur-component-test-verify) · [`/aiur-mcp build`](../implementation/integration/SKILLS.md#aiur-mcp-build) · [`/aiur-mcp serve`](../implementation/integration/SKILLS.md#aiur-mcp-serve)
 
 ### Rule session
 
 Scope the query to a permitted session and keep delivery distinct from consumption.
 
-**Owner** [BO-51](round-2-deliver.md#bo-51) · **Used by** [BO-50](round-2-deliver.md#bo-50) · [BO-51](round-2-deliver.md#bo-51)
+**Owner** [BO-51](round-2-deliver.md#bo-51) · **Used by** [`/aiur-agent-messages delivery`](../implementation/integration/SKILLS.md#aiur-agent-messages-delivery) · [`/aiur-agent-messages transcript`](../implementation/integration/SKILLS.md#aiur-agent-messages-transcript)
 
 ### Rule device
 
 Verify the device binding and project before showing a private action.
 
-**Owner** [BO-68](round-3-edge.md#bo-68) · **Used by** [BO-66](round-2-deliver.md#bo-66) · [BO-68](round-3-edge.md#bo-68) · [BO-69](round-3-edge.md#bo-69) · [BO-70](round-3-edge.md#bo-70) · [BO-71](round-3-edge.md#bo-71) · [BO-76](round-3-edge.md#bo-76)
+**Owner** [BO-68](round-3-edge.md#bo-68) · **Used by** [`/aiur-devices deck`](../implementation/integration/SKILLS.md#aiur-devices-deck) · [`/aiur-devices notify`](../implementation/integration/SKILLS.md#aiur-devices-notify) · [`/aiur-devices pair`](../implementation/integration/SKILLS.md#aiur-devices-pair) · [`/aiur-devices phone`](../implementation/integration/SKILLS.md#aiur-devices-phone) · [`/aiur-devices push`](../implementation/integration/SKILLS.md#aiur-devices-push) · [`/aiur-devices watch`](../implementation/integration/SKILLS.md#aiur-devices-watch)
 
 ### Rule observation
 
 Retain scope, timestamp and missing observations when filtering.
 
-**Owner** [BO-31](round-1-learn.md#bo-31) · **Used by** [BO-31](round-1-learn.md#bo-31) · [BO-32](round-1-learn.md#bo-32) · [BO-35](round-2-deliver.md#bo-35) · [BO-36](round-2-deliver.md#bo-36) · [BO-39](round-3-embed.md#bo-39) · [BO-48](round-3-embed.md#bo-48)
+**Owner** [BO-31](round-1-learn.md#bo-31) · **Used by** [`/aiur-monitor alerts`](../implementation/integration/SKILLS.md#aiur-monitor-alerts) · [`/aiur-monitor dashboard`](../implementation/integration/SKILLS.md#aiur-monitor-dashboard) · [`/aiur-monitor fleet`](../implementation/integration/SKILLS.md#aiur-monitor-fleet) · [`/aiur-monitor inbox`](../implementation/integration/SKILLS.md#aiur-monitor-inbox) · [`/aiur-monitor snapshot`](../implementation/integration/SKILLS.md#aiur-monitor-snapshot) · [`/aiur-monitor telemetry`](../implementation/integration/SKILLS.md#aiur-monitor-telemetry)
 
 ### Rule embedding
 
 Use the host’s theme and test mounting and removal with one contribution.
 
-**Owner** [BO-47](round-3-embed.md#bo-47) · **Used by** [BO-46](round-1-surface.md#bo-46) · [BO-47](round-3-embed.md#bo-47) · [BO-58](round-3-embed.md#bo-58) · [BO-59](round-3-embed.md#bo-59) · [BO-60](round-3-embed.md#bo-60)
+**Owner** [BO-47](round-3-embed.md#bo-47) · **Used by** [`/aiur-embed activity`](../implementation/integration/SKILLS.md#aiur-embed-activity) · [`/aiur-embed chat`](../implementation/integration/SKILLS.md#aiur-embed-chat) · [`/aiur-embed http`](../implementation/integration/SKILLS.md#aiur-embed-http) · [`/aiur-embed kit`](../implementation/integration/SKILLS.md#aiur-embed-kit) · [`/aiur-embed ticket`](../implementation/integration/SKILLS.md#aiur-embed-ticket)
 
 ### Rule comparison
 
 Keep the unit, baseline and observation window fixed throughout a comparison.
 
-**Owner** [BO-05](round-1-learn.md#bo-05) · **Used by** [BO-05](round-1-learn.md#bo-05) · [BO-61](round-1-learn.md#bo-61)
+**Owner** [BO-05](round-1-learn.md#bo-05) · **Used by** [`/aiur-experiment compare`](../implementation/integration/SKILLS.md#aiur-experiment-compare) · [`/aiur-experiment statistics`](../implementation/integration/SKILLS.md#aiur-experiment-statistics)
 
 ### Rule project
 
 Identify the intended project and runtime before selecting a view.
 
-**Owner** [BO-37](round-2-fleet.md#bo-37) · **Used by** [BO-28](round-2-fleet.md#bo-28) · [BO-52](round-1-surface.md#bo-52) · [BO-65](round-1-run.md#bo-65)
+**Owner** [BO-37](round-2-fleet.md#bo-37) · **Used by** [`/aiur-run capacity`](../implementation/integration/SKILLS.md#aiur-run-capacity) · [`/aiur-run session`](../implementation/integration/SKILLS.md#aiur-run-session) · [`/aiur-run tui`](../implementation/integration/SKILLS.md#aiur-run-tui)
 
 ### Rule ticket-id
 
 Keep repository and tracker identifiers with each ticket.
 
-**Owner** [BO-07](round-1-claim.md#bo-07) · **Used by** [BO-07](round-1-claim.md#bo-07) · [BO-17](round-2-deliver.md#bo-17)
+**Owner** [BO-07](round-1-claim.md#bo-07) · **Used by** [`/aiur-tracker events`](../implementation/integration/SKILLS.md#aiur-tracker-events) · [`/aiur-tracker issue`](../implementation/integration/SKILLS.md#aiur-tracker-issue)
 
 ### Rule audio
 
 Respect the selected language and use only audio supplied for this task.
 
-**Owner** [BO-75](round-3-edge.md#bo-75) · **Used by** [BO-72](round-3-edge.md#bo-72) · [BO-73](round-3-edge.md#bo-73) · [BO-74](round-3-edge.md#bo-74) · [BO-75](round-3-edge.md#bo-75)
+**Owner** [BO-75](round-3-edge.md#bo-75) · **Used by** [`/aiur-voice adapters`](../implementation/integration/SKILLS.md#aiur-voice-adapters) · [`/aiur-voice speak`](../implementation/integration/SKILLS.md#aiur-voice-speak) · [`/aiur-voice talk`](../implementation/integration/SKILLS.md#aiur-voice-talk) · [`/aiur-voice transcribe`](../implementation/integration/SKILLS.md#aiur-voice-transcribe)
 
 ### Rule discovery
 
 Check which operation is actually installed and whether a native route already fits.
 
-**Owner** [BO-42](round-2-skill.md#bo-42) · **Used by** [BO-20](round-1-run.md#bo-20) · [BO-42](round-2-skill.md#bo-42) · [BO-45](round-1-surface.md#bo-45) · [BO-56](round-2-skill.md#bo-56) · [`/aiur-tools audit`](#find-work-an-agent-can-skip)
+**Owner** [BO-42](round-2-skill.md#bo-42) · **Used by** [`/aiur-tools audit`](#find-work-an-agent-can-skip) · [`/aiur-tools cli`](../implementation/integration/SKILLS.md#aiur-tools-cli) · [`/aiur-tools docs`](../implementation/integration/SKILLS.md#aiur-tools-docs) · [`/aiur-tools route`](../implementation/integration/SKILLS.md#aiur-tools-route) · [`/aiur`](../implementation/integration/SKILLS.md#aiur)
 
 ### Rule intent
 
@@ -417,7 +425,9 @@ Identify who owns the behavior today, where it is consumed and what must stay sp
 
 Name an observable outcome that would disprove your recommendation. Leave unobserved outcomes unknown.
 
-**Owner** [BO-77](round-1-learn.md#bo-77) · **Used by** [`/aiur-build-order proof`](#prove-the-risky-part-first) · [`/aiur-component-test first-use`](#walk-through-first-use) · [`/aiur-component-test scenarios`](#challenge-the-acceptance-criteria)
+**Owner** [BO-77](round-1-learn.md#bo-77) · **Used by** [`/aiur-build-order proof`](#prove-the-risky-part-first) · [`/aiur-component-test first-use`](#walk-through-first-use) · [`/aiur-component-test formal`](../implementation/integration/SKILLS.md#aiur-component-test-formal) · [`/aiur-component-test scenarios`](#challenge-the-acceptance-criteria)
+
+<!-- skill-study:end -->
 
 **Optional follow-up.** If a consequential rule remains unresolved, use [`/aiur-component-test formal`](../implementation/integration/VERIFICATION.md#one-procedure-for-any-repository). Start with the project's checker, an approved requirement and an input just outside any proposed bound. Preserve a real regression in the consuming project.
 

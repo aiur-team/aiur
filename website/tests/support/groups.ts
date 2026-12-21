@@ -16,7 +16,7 @@ export function readMore(id: string) {
     : '/docs/components/' + id
 }
 
-// A ticket still depicts a particular tool, even when it shares a card with others.
+// A station can use a tool ID. Its group supplies the name and its lead supplies the icon.
 const { components }: typeof import('../../public/directory.json') =
   JSON.parse(readFileSync('public/directory.json', 'utf8'))
 const icons: Record<string, string> = strokes
