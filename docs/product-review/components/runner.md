@@ -2,7 +2,7 @@
 
 In discussion · No sign-off.
 
-Product preferences for the researcher to assess across Aiur — lean functional where practical, especially in Rust and TypeScript. Minimize redundant state. Preserve what the responsible layer needs for fast recovery. Avoid duplicating ticket and worker lifecycles. Prefer GitHub for shared progress across gateways. Unknown start blocks replacement even after expiry under BO-09 V1-09-D. No new takeover policy agreed. A change of login must not create another claim. Cross-machine recovery of local edits remains unresolved.
+Product preferences for the researcher to assess across Aiur — lean functional where practical, especially in Rust and TypeScript. Minimize redundant state. Preserve what the responsible layer needs for fast recovery. Avoid duplicating ticket and worker lifecycles. Prefer GitHub for shared progress across gateways. Unknown start blocks replacement even after expiry under BO-09 V1-09-D. No new takeover policy agreed. A change of login must not create another claim. Reviewer accepts limited loss of unpublished edits. Favor frequent pushes to the ticket branch over synchronizing unfinished work across machines.
 
 ## Takeaways
 
@@ -104,3 +104,11 @@ Product preferences for the researcher to assess across Aiur — lean functional
 **Answer.** V1 specifies programmatic checks for coordinated launches. Each ticket is reconciled separately using shared ownership, attempt confirmation and matching work such as a PR. B's silence cannot authorize C. Recent pushes can help establish existing work but are neither automatic lease renewals nor proof of present worker health. BO-03 #9070 requires the current holder to renew. Correcting the earlier timeout shorthand, a successor may obtain a claim without permission to repeat an unresolved launch. BO-09 V1-09-D #9095 explicitly blocks replacement even after lease expiry if start is unknown. A confirmed start stays Active in that test. BO-09 #9093 reconciles existing effects and BO-01 #9061/#9063 covers reservation and lookup.
 
 **Evidence limits.** At V1 e5686e9, implementation/integration/COORDINATION.md and HANDOFFS.md describe shared reads. REPLAY.md reports synthetic offline trials with confirmed starts and unknown liveness, plus a withheld retry with a missing receipt. No live three-gateway GitHub test established. No rule found that arbitrary pushes extend ownership. Runner and Tickets scope unchanged. No preference or sign-off inferred.
+
+## 2026-12-21 · Recovery point for a replacement worker
+
+**Decision and rationale.** After reviewing the disconnected gateway case, the reviewer judged cross-machine transfer of unfinished local work too complex for its benefit. Agents should push progress frequently to their working branches. Some rework since the last successful push is acceptable after a prolonged outage. This resolves the earlier question about unpublished edits and supersedes the suggestion to investigate a separate workspace checkpoint mechanism.
+
+**Acceptance example.** B pushes a ticket branch, makes another local edit and disappears. Once takeover is authorized, C checks the ticket and PR, verifies the latest published revision and continues there. C may redo the missing edit without waiting for B’s disk. B’s return must not overwrite newer work. No permission to delete local files or bypass ownership checks.
+
+**Open for researcher.** Check existing coverage before changing anything. No fixed push cadence, loss budget or timeout selected. Elapsed time alone does not resolve an unknown start under BO-09 #9095. Assess how prolonged uncertainty is resolved safely. See implementation/components/BO-01.md #9061/#9063, BO-03.md #9070/#9071, BO-09.md #9093/#9095 and BO-26.md #9158, corresponding Runner, Tickets and Workspaces cards and guides. No component sign-off.
