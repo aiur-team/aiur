@@ -37,7 +37,7 @@
         "action": "Start the worker once. Stream progress in order. After a disconnect, resume from the last saved event.",
         "aside": [
           "Start reply lost",
-          "Use the original key to check whether the agent started. Do not launch another worker."
+          "Use the original key to find the submitted turn. A new session cannot confirm what ran. Do not resubmit."
         ],
         "back": 2
       },
