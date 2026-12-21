@@ -2,6 +2,10 @@
 
 **Resume [Runner](README.md#runner) · In discussion · No sign-offs.** The reviewer is at [BO-01 #9061, spend grants](components/runner.md#review-34). Follow their next question. Keep replies brief. The [chronological conversation](components/runner.md) preserves the reasoning behind the findings below.
 
+## Research priority · Documentation across all 44 cards
+
+**[Read the docs brief and Runner lifecycle example](components/docs.md).** Keep the homepage diagrams concise. Review every group’s docs card and replace repeated overviews with a deeper explanation of the parts, decisions, state ownership and failure paths. The reviewer suspects widespread duplication. Confirm coverage during research. Start with Runner BO-01 and BO-20, then adapt the format to each group. See BO-56 #9272, #9273 and #9275. This is a research handoff while Runner remains open.
+
 ## How to use this handoff
 
 File findings under the product area responsible for the outcome, wherever the conversation began. Link to the original discussion and [component sources](README.md). Preserve one chronological record per component following [RECORD.md](RECORD.md). Update affected areas when a later decision or spec revision changes the answer.
