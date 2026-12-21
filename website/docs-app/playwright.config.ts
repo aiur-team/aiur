@@ -2,7 +2,7 @@ import { defineConfig } from '@playwright/test'
 
 export default defineConfig({
   testDir: './tests',
-  testMatch: ['lifecycle-responsive.spec.ts', 'library.spec.ts', 'links.spec.ts', 'reuse.spec.ts', 'review.spec.ts', 'reading-layout.spec.ts', 'expandable.spec.ts', 'groups.spec.ts', 'skills.spec.ts'],
+  testMatch: ['lifecycle-responsive.spec.ts', 'library.spec.ts', 'links.spec.ts', 'reuse.spec.ts', 'review.spec.ts', 'reading-layout.spec.ts', 'expandable.spec.ts', 'groups.spec.ts', 'skills.spec.ts', 'walkthroughs.spec.ts'],
   outputDir: './test-results',
   workers: 1,
   use: { baseURL: 'http://127.0.0.1:43971/docs/' },

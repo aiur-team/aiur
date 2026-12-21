@@ -2,13 +2,13 @@
 import { computed, ref } from 'vue'
 import { withBase, useRouter } from 'vitepress'
 import { providerTags } from '../../src/home/provider-tags.js'
-import { componentDiagram } from '../../src/home/component-diagram.js'
+import Walkthrough from './Walkthrough.vue'
 import { glyph } from '../../src/home/glyphs.js'
 import { optionalGroups } from '../../src/home/trials.js'
 import type { PublicGuide } from '../scripts/usage'
 import { data } from './directory.data'
 import { useReadingMode, useTopics } from './reading-mode'
-import { guideLink } from './guide-route'
+import { guideLink, groupFor } from './guide-route'
 import GuideTopic from './GuideTopic.vue'
 import GuideChecks from './GuideChecks.vue'
 import GuideTickets from './GuideTickets.vue'
@@ -29,7 +29,7 @@ const router = useRouter()
 const bySlug = new Map(data.rows.map(r => [r.slug,r]))
 const row = computed(() => bySlug.get(props.guide.slug)!)
 const runner = computed(() => props.guide.slug === 'group-runner')
-const diagram = computed(() => componentDiagram(props.guide))
+const group = computed(() => groupFor.get(props.guide.slug)!)
 const parties = computed(() => [
   { name: 'Agent judgment', actions: props.guide.determinism.judgment },
   { name: 'Code', actions: props.guide.determinism.code }
@@ -80,6 +80,9 @@ function select(slug: string) {
             <span class="pair" :title="guide.ready==='Partial' ? 'Some parts exist. The complete standalone interface is proposed.' : 'Readiness of the proposed standalone component'">V1<b>{{ guide.ready }}</b></span>
           </div>
           <p class="profile-value">{{ guide.summary }}</p>
+          <div v-if="guide.providers" v-html="providerTags(guide.providers)" />
+        </div>
+        <div class="guide-features">
           <h2 id="features">Features</h2>
           <ul class="feature-list">
             <li v-for="([title, body], i) in guide.features" :key="title">
@@ -89,10 +92,9 @@ function select(slug: string) {
               </details>
             </li>
           </ul>
-          <div v-if="guide.providers" v-html="providerTags(guide.providers)" />
         </div>
-        <div class="guide-art" v-html="diagram" />
       </div>
+      <Walkthrough :group="group" :guide="guide" />
       <p v-show="agent" class="agent-preface">V1 proposal. Confirm the installed interfaces and permissions before using these examples.</p>
       <GuideTickets :slugs="[row.slug]" />
 

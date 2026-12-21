@@ -1,0 +1,216 @@
+[
+  {
+    "name": "Chat",
+    "task": "Share a menu mockup and keep feedback about a save bug separate",
+    "steps": [
+      {
+        "by": "BO-60",
+        "title": "Prepare the message",
+        "action": "Attach the menu screenshot in the game editor. Edit the caption and remove any image you no longer want."
+      },
+      {
+        "by": "BO-49",
+        "title": "Check the audience",
+        "action": "For a shared Khala thread, check who can see the screenshot. Send it only to the intended audience.",
+        "aside": [
+          "Membership changed",
+          "Keep the draft and confirm the new audience before sending."
+        ]
+      },
+      {
+        "by": "BO-60",
+        "title": "Keep the next draft",
+        "action": "Start a separate note about the save bug. Confirmation of the screenshot clears only the earlier draft.",
+        "aside": [
+          "The connection drops",
+          "Check whether the original post arrived before sending it again. Keep both drafts until you know."
+        ]
+      },
+      {
+        "by": "BO-49",
+        "title": "Catch up on replies",
+        "action": "Recheck membership on reconnect. Show permitted replies once. Clear the thread if access has been revoked."
+      }
+    ],
+    "record": "Chat keeps each draft. Khala stores shared posts. A send receipt cannot prove an agent read or accepted a task."
+  },
+  {
+    "name": "Request",
+    "task": "Choose a compact menu and flag a broken save indicator",
+    "steps": [
+      {
+        "by": "BO-15",
+        "title": "Compare two layouts",
+        "action": "An agent opens a Request with both previews. Only work that needs the choice waits for your answer."
+      },
+      {
+        "by": "BO-36",
+        "title": "Find the decision",
+        "action": "If you use the inbox, forwarded copies appear once. Taking the case leaves the question open."
+      },
+      {
+        "by": "BO-15",
+        "title": "Confirm your choice",
+        "action": "Choose the compact menu and confirm a Command for the preview you reviewed.",
+        "aside": [
+          "The preview changed",
+          "Compare the revised options before answering. The old choice cannot approve a new layout."
+        ]
+      },
+      {
+        "by": "Caller",
+        "title": "Route the save issue",
+        "action": "The app can ask Intake to find existing work on the save indicator and share the note with its owner.",
+        "aside": [
+          "No matching work appears",
+          "Check coverage and permissions before proposing one follow-up. Keep the menu decision separate."
+        ]
+      }
+    ],
+    "record": "Request records one authorized Command per revision, with or without the inbox. The inbox tracks who is handling the case."
+  },
+  {
+    "name": "Voice",
+    "task": "Correct a project name during a spoken review",
+    "steps": [
+      {
+        "by": "BO-74",
+        "title": "Choose a voice service",
+        "action": "Use built-in speech if it fits. Otherwise check the provider and account before sharing any text or audio.",
+        "aside": [
+          "Only dictation is supported",
+          "Keep the typed path available. Ask before sending content to another provider."
+        ]
+      },
+      {
+        "by": "BO-72",
+        "title": "Dictate a draft",
+        "action": "For dictation, turn spoken phrases into editable text. A phrase replayed after reconnecting appears once."
+      },
+      {
+        "by": "BO-73",
+        "title": "Hear the draft aloud",
+        "action": "If you choose playback, listen to the draft. Stop the reading when you hear the wrong project.",
+        "aside": [
+          "The player keeps talking",
+          "Wait for silence or reset the player before starting the corrected reading."
+        ]
+      },
+      {
+        "by": "BO-75",
+        "title": "Correct the destination",
+        "action": "In a live conversation, interrupt and change the shop app to its test project. Review the corrected draft."
+      },
+      {
+        "by": "BO-75",
+        "title": "Confirm the edited version",
+        "action": "Only a fresh confirmation can send the corrected words to the new destination.",
+        "aside": [
+          "The reply is lost",
+          "Check the original receipt and leave the result pending if you cannot verify it."
+        ]
+      }
+    ],
+    "record": "Dictation and playback also work alone. The host keeps conversation history. Request records any confirmed Command."
+  },
+  {
+    "name": "Listeners",
+    "task": "Let design mentions wake an agent while release chat stays quiet",
+    "steps": [
+      {
+        "by": "BO-50",
+        "title": "Set each channel separately",
+        "action": "Choose Async for design and Mute for releases. An owner can lock either setting."
+      },
+      {
+        "by": "BO-50",
+        "title": "Check the mention",
+        "action": "An ordinary design post waits. A direct mention can alert the idle agent in the intended session.",
+        "aside": [
+          "No wake support",
+          "Leave the message available to read and explain why the agent stayed asleep."
+        ]
+      },
+      {
+        "by": "BO-50",
+        "title": "Find the receiving turn",
+        "action": "A queue receipt confirms submission. Look for the agent turn that actually received the message.",
+        "aside": [
+          "Delivery uncertain",
+          "Check the original session and route before any retry. Keep a muted session quiet on reconnect."
+        ]
+      }
+    ],
+    "record": "The channel keeps the post. The listener records delivery. Only the receiving agent can accept the task."
+  },
+  {
+    "name": "Alerts",
+    "task": "Spot one provider outage and check whether it needs your attention",
+    "steps": [
+      {
+        "by": "BO-35",
+        "title": "Count affected runs",
+        "action": "Group 200 failed calls from four runs into one outage for this project.",
+        "aside": [
+          "Another outage begins",
+          "A late recovery report clears only the matching earlier outage."
+        ]
+      },
+      {
+        "by": "BO-66",
+        "title": "Check a related Request",
+        "action": "For a related Request, recheck its status, project access and subscription for each paired device.",
+        "aside": [
+          "Answered elsewhere",
+          "Skip the alert or request withdrawal of the matching alert already sent."
+        ]
+      },
+      {
+        "by": "BO-69",
+        "title": "Trace an optional push",
+        "action": "Check one receipt for two results. Did the relay accept the alert? Did the push service accept it?",
+        "aside": [
+          "Receipt expired",
+          "After a day both answers return to unknown. A missing receipt cannot justify sending again."
+        ]
+      }
+    ],
+    "record": "The incident log tracks the outage. The sender selects recipients. Only a device can confirm it displayed an alert."
+  },
+  {
+    "name": "Devices",
+    "task": "Connect a studio device or add a key to open a project queue",
+    "steps": [
+      {
+        "by": "BO-68",
+        "title": "Pair a device",
+        "action": "Confirm the phone and studio machine on both ends. The approval works once for that pair.",
+        "aside": [
+          "Connection lost",
+          "Reopen the same attempt to find the pairing before requesting a new invitation."
+        ]
+      },
+      {
+        "by": "BO-68",
+        "title": "Remove a lost phone",
+        "action": "Revoke its link and dependent connections. A separately paired tablet stays connected."
+      },
+      {
+        "by": "BO-76",
+        "title": "Use a Stream Deck key",
+        "action": "A shortcut works separately. Compare the queue shown on the key with the current project and action.",
+        "aside": [
+          "Project changed mid-press",
+          "Ignore the old press. Show the new queue before accepting another press."
+        ],
+        "route": "Independent option"
+      },
+      {
+        "by": "BO-76",
+        "title": "Check the result",
+        "action": "Pass a valid press to the project. If the reply is lost, keep the key pending until the project confirms."
+      }
+    ],
+    "record": "Pairing records which devices are linked. Each project still decides which actions a device may perform."
+  }
+]

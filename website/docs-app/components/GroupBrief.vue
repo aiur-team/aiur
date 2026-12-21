@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { glyph } from '../../src/home/glyphs.js'
-import { componentDiagram } from '../../src/home/component-diagram.js'
+import Walkthrough from './Walkthrough.vue'
 import { balanceFor } from '../../src/home/balance.js'
 import { groupProviders, providerTags } from '../../src/home/provider-tags.js'
 import { data } from './directory.data'
@@ -22,7 +22,7 @@ const tools = computed(() => props.group.members.map(slug => ({
   ...data.rows.find(t => t.slug === slug)!, ...data.bindings[slug], checks: data.checks[slug]
 })))
 const providers = computed(() => groupProviders(tools.value))
-const diagram = computed(() => componentDiagram(props.group))
+
 const rating = computed(() => balanceFor(tools.value))
 </script>
 
@@ -50,14 +50,16 @@ const rating = computed(() => balanceFor(tools.value))
             <span class="pair">V1<b>Proposal</b></span>
           </div>
           <p class="profile-value">{{ group.summary }}</p>
+          <div v-if="providers.length" v-html="providerTags(providers)" />
+        </div>
+        <div class="guide-features">
           <h2 id="features">Features</h2>
           <ul class="group-features">
             <li v-for="feature in group.features" :key="feature">{{ feature }}</li>
           </ul>
-          <div v-if="providers.length" v-html="providerTags(providers)" />
         </div>
-        <div class="guide-art" v-html="diagram" />
       </div>
+      <Walkthrough :group="group" @select="emit('select',$event)" />
       <p v-show="agent" class="agent-preface">These are proposed interfaces. Check the installed tool and its permissions before use.</p>
       <GuideTickets :slugs="group.members" />
       <GuideChecks :tools="tools" />
