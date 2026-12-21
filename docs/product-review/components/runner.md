@@ -6,6 +6,8 @@ Product preferences for the researcher to assess across Aiur — lean functional
 
 ## Takeaways
 
+- Frequent pushes are a reviewer preference. No corresponding V1 cadence rule found. Consider lightweight guidance before enforcement.
+
 - Agent Runner owns one bounded attempt and its history. Capability Routing is separate guidance for checking a session and selecting an authorized path. A direct supported session needs no bridge.
 - Proposed success case — disconnect while an agent reproduces a failing test. Reconnect with the original key, see missed progress, retrieve the report and check it independently. Count one launch.
 - Recovery case — if the launch reply disappears, look up the attempt before retrying. If still uncertain, show that uncertainty. Preserve the payer and deadline. A clean exit alone cannot prove delivery.
@@ -112,3 +114,11 @@ Product preferences for the researcher to assess across Aiur — lean functional
 **Acceptance example.** B pushes a ticket branch, makes another local edit and disappears. Once takeover is authorized, C checks the ticket and PR, verifies the latest published revision and continues there. C may redo the missing edit without waiting for B’s disk. B’s return must not overwrite newer work. No permission to delete local files or bypass ownership checks.
 
 **Open for researcher.** Check existing coverage before changing anything. No fixed push cadence, loss budget or timeout selected. Elapsed time alone does not resolve an unknown start under BO-09 #9095. Assess how prolonged uncertainty is resolved safely. See implementation/components/BO-01.md #9061/#9063, BO-03.md #9070/#9071, BO-09.md #9093/#9095 and BO-26.md #9158, corresponding Runner, Tickets and Workspaces cards and guides. No component sign-off.
+
+## 2026-12-21 · Does V1 already encourage frequent pushes?
+
+**Question.** Given the decision to accept some lost edits, the reviewer asked whether skills, instructions or code already promote frequent commits and remote pushes. They suggested enforcement might be excessive.
+
+**Finding.** Searched V1 e5686e9 including AGENTS.md, V1.md, implementation/integration/SKILLS.md and HANDOFFS.md, plus open issues for frequent pushes and commit or push cadence. No explicit recurring instruction, timer or enforcement found. HANDOFFS.md treats a new push as a reason to reassess. BO-26 #9158 protects uncertain local work from cleanup. Neither makes local commits recoverable elsewhere.
+
+**Recommendation awaiting feedback.** Consider one instruction in the existing worker briefing delivered under BO-01 #9062. When authorized, commit and push coherent progress to the working branch at useful milestones and before a planned pause or handoff. Confirm the remote revision or report what remains local. Avoid a timer or separate service unless experience shows a need. No interval, enforcement or new skill approved. Runner and Workspaces guides remain unchanged.
