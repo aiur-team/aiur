@@ -421,7 +421,7 @@ The component name opens its reuse analysis. Package links open the reviewed rel
 
 ### BO-60
 
-**[Conversation Widget](guide/53-65.md#bo-60)** · [@ai-sdk/react 4.0.211](https://www.npmjs.com/package/@ai-sdk/react/v/4.0.211) · [@assistant-ui/react 0.15.43](https://www.npmjs.com/package/@assistant-ui/react/v/0.15.43)
+**[Chat](guide/53-65.md#bo-60)** · [@ai-sdk/react 4.0.211](https://www.npmjs.com/package/@ai-sdk/react/v/4.0.211) · [@assistant-ui/react 0.15.43](https://www.npmjs.com/package/@assistant-ui/react/v/0.15.43)
 
 ### BO-61
 
