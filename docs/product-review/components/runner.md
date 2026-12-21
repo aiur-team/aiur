@@ -6,6 +6,8 @@ Product preferences for the researcher to assess across Aiur — lean functional
 
 ## Takeaways
 
+- Open alignment question — formal verifiability across every component and reuse in other projects. V1 identifies optional formal candidates for 20 of 78 owners. A model check does not certify the shipped code.
+
 - Reviewer asks for a clear reason for each language boundary. Multiple languages are acceptable when responsibilities justify them.
 
 - BO-01 proposes TypeScript first. The [reuse comparison](https://github.com/aiur-team/aiur/blob/v1/docs/research/2026-12-17-reuse-options/guide/01-13.md#bo-01) leaves process supervision open to Rust.
@@ -192,3 +194,13 @@ Product preferences for the researcher to assess across Aiur — lean functional
 **Answer and evidence.** No demonstrated requirement for two backend languages appears in BO-01. A provider CLI can exit while a child process keeps writing. Runner #9063 needs reliable cancellation evidence, while BO-13 Agent Sandbox owns whole-process-tree enforcement and cleanup (see [Sandbox](README.md#sandbox)). That failure could justify a separate supervising process. It does not establish that Node cannot perform the job.
 
 **Recommendation.** Start with one backend language. Before adding Rust, identify the failed guarantee, reproduce it, compare native and Node options with the proposed helper and establish whether the fix belongs to Sandbox or Runner. No second backend approved or prohibited. No change to specs or sign-off.
+
+## 2026-12-21 · Where formal verification went
+
+**Concern.** The reviewer recalled research into making every component amenable to formal verification and allowing the factory to produce verifiable software in other repositories. The BO-01 design summary made this hard to find. They asked whether that direction survived the language choices.
+
+**Evidence.** [BO-01 line 201](https://github.com/aiur-team/aiur/blob/e5686e9b2338ff719ac57e93a58d077e51192de7/docs/research/2026-12-15-aiur-v1-component-review/implementation/components/BO-01.md#L201) under V1-01-C (#9063) offers an optional TLA+ check with TLC. The [offline Runner study](https://github.com/aiur-team/aiur/blob/v1/docs/research/2026-12-17-reuse-options/probes/RUNNER.md) found that retrying an empty lookup can double-launch a delayed request. Lookup alone preserved at most one start across 15 reachable states. This bounded model excludes cancellation, time and failover. No proof of TypeScript or live providers follows.
+
+**Coverage and gap.** V1.md points to implementation/integration/METHODS.md (20 conditional candidates, 58 direct checks only) and VERIFICATION.md. The proposed /aiur-component-test formal skill covers Aiur and other projects. See docs/research/2026-12-17-reuse-options/VERIFIERS.md and probes/FORMAL.md, TYPESCRIPT.md and RUNNER.md. The evidence supports reusable verification work. It does not establish a universal implementation-level verifiability requirement. Check Runner and Tests cards and guides for discoverability.
+
+**Open.** Distinguish designing a checkable rule for each component from requiring a proof on every build. Researcher to check alignment with earlier intent. No universal mandate or language change inferred.
