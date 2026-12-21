@@ -146,3 +146,11 @@ Product preferences for the researcher to assess across Aiur — lean functional
 **Question.** What does the time limit cover? It bounds one attempt, including disconnected time. A reconnect after eight minutes of a ten-minute run leaves two minutes. A cancellation request alone cannot prove the worker stopped.
 
 **Follow-up.** Who sets it? BO-01 and implementation/guides/01-13.json show runner.timeout_seconds as a project setting. The caller passes deadlineMs to run and Runner binds it at launch (#9061). The example of 600 seconds is illustrative. No particular administrator role or unrestricted override is established here. See #9063 for recovery and the Runner guide. No policy decision.
+
+## 2026-12-21 · Can the worker pace itself?
+
+**Question.** Does the agent see its own deadline so it can plan its effort?
+
+**Answer.** DECISIONS.md and BO-01 #9061 put the deadline in the run contract. BO-01 #9062 covers instructions delivered before the first turn. No explicit guarantee found that the model receives a deadline or remaining time. Minimum reasoning effort is a separate setting. No provider test performed.
+
+**Suggestion only.** Include time available in the initial briefing and refresh it on resume. Example for the Runner guide — a worker returning eight minutes into a ten-minute attempt sees two minutes remaining and can prioritize saving progress. No requirement approved.
