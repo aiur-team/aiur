@@ -8,7 +8,7 @@ The reviewer is sharing product goals and experience. These comments imply no cr
 
 ## Current focus
 
-Resume [Runner](components/runner.md) at BO-01 Design. The reviewer asked why TypeScript can supervise provider CLIs without Bash. Node supports direct process and SDK calls. Rust remains optional for a demonstrated supervision gap. See BO-01 #9061–#9064, studies/shell/selection.md and the reuse guide linked in the log. Reviewer flagged the cost of maintaining two languages. A prebuilt helper remains optional. Assess the process failure early and compare simpler options before adding it. No language decision requested. Continue the walkthrough in short replies.
+Resume [Runner](components/runner.md) at BO-01 Design. The reviewer asked why TypeScript can supervise provider CLIs without Bash. Node supports direct process and SDK calls. Rust remains optional for a demonstrated supervision gap. See BO-01 #9061–#9064, studies/shell/selection.md and the reuse guide linked in the log. Reviewer welcomes multiple languages where the boundary has a clear purpose. No need for two backend languages established for Runner. Distinguish BO-01 session evidence from BO-13 whole-worker cleanup. A prebuilt helper remains optional. Assess the process failure early and compare simpler options before adding it. No language decision requested. Continue the walkthrough in short replies.
 
 Open points include healthy overruns, worker deadline visibility and recovery under prolonged uncertainty. See BO-20 #9134–#9135 for independent discovery. Cross-component evidence and prior feedback are in the log.
 

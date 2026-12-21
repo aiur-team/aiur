@@ -6,6 +6,8 @@ Product preferences for the researcher to assess across Aiur — lean functional
 
 ## Takeaways
 
+- Reviewer asks for a clear reason for each language boundary. Multiple languages are acceptable when responsibilities justify them.
+
 - BO-01 proposes TypeScript first. The [reuse comparison](https://github.com/aiur-team/aiur/blob/v1/docs/research/2026-12-17-reuse-options/guide/01-13.md#bo-01) leaves process supervision open to Rust.
 
 - Reviewer values deadline awareness and recovery without rushed output or repeated starts. An estimate can be wrong. Keep quality criteria intact. No extension policy selected.
@@ -182,3 +184,11 @@ Product preferences for the researcher to assess across Aiur — lean functional
 **Clarification.** BO-01 Design, implementation/requirements.md and the reuse comparison describe an optional precompiled helper for process supervision. Runner would retain one public contract and attempt history. Prebuilding avoids asking Node users to compile Rust. The team would still own cross-platform builds, testing and the interface between processes. No specific helper has been selected.
 
 **Recommendation.** Before committing to both languages, test disconnection and cancellation early against #9063 and #9064. Compare direct CLI supervision from Node if an SDK hides child exit. Only consider another binary for a reproduced gap that warrants the maintenance cost. No redesign or decision requested.
+
+## 2026-12-21 · What would justify a second backend language?
+
+**Clarification.** The concern is architectural fit. The reviewer sees a natural split between UI and backend work. Two languages within one backend deserve an equally clear explanation. This refines the prior maintenance concern and leaves language selection to the researcher.
+
+**Answer and evidence.** No demonstrated requirement for two backend languages appears in BO-01. A provider CLI can exit while a child process keeps writing. Runner #9063 needs reliable cancellation evidence, while BO-13 Agent Sandbox owns whole-process-tree enforcement and cleanup (see [Sandbox](README.md#sandbox)). That failure could justify a separate supervising process. It does not establish that Node cannot perform the job.
+
+**Recommendation.** Start with one backend language. Before adding Rust, identify the failed guarantee, reproduce it, compare native and Node options with the proposed helper and establish whether the fix belongs to Sandbox or Runner. No second backend approved or prohibited. No change to specs or sign-off.
