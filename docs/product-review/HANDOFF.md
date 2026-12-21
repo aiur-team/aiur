@@ -6,9 +6,13 @@
 
 The reviewer is sharing product goals and experience. These comments imply no criticism of the existing research, specifications or components. Check how well the current design meets the goals. Where it already fits, explain why and keep it. Where evidence shows a gap, describe the user impact and propose a proportionate change. The researcher has discretion over implementation details. Treat examples and preferences as context unless the reviewer explicitly makes a decision. No redesign, implementation authorization or sign-off follows from this guidance.
 
+## Current position
+
+Resume [Runner](components/runner.md) at BO-01 V1-01-A (#9061). Reviewed direct local reservations versus shared coordinated records at V1 c2f6c95. The shared storage backend remains a candidate. Next follow the reviewer through reservation and launch. No new decision.
+
 ## Interim checkpoint for the researcher
 
-**Runner remains open.** Resume the conversation at [BO-01, verification choice](https://github.com/aiur-team/aiur/blob/v1/docs/research/2026-12-15-aiur-v1-component-review/implementation/components/BO-01.md#L201). The reviewer is reading the spec and will steer the next question. Keep replies brief. [Chronological notes and examples](components/runner.md) cover the review through this checkpoint against V1 e5686e9.
+**Runner remains open.** Earlier discussion covered [BO-01, verification choice](https://github.com/aiur-team/aiur/blob/v1/docs/research/2026-12-15-aiur-v1-component-review/implementation/components/BO-01.md#L201). The reviewer is reading the spec and will steer the next question. Keep replies brief. [Chronological notes and examples](components/runner.md) cover the review through this checkpoint against V1 e5686e9.
 
 **First research question.** The reviewer favors making every component formally verifiable by design while keeping execution of formal checks optional. They also want the factory to help other repositories produce verifiable code. Assess where the design already supports this and where it leaves a gap. Distinguish a checked model from evidence that its implementation follows that model.
 

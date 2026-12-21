@@ -210,3 +210,9 @@ Product preferences for the researcher to assess across Aiur — lean functional
 **Follow-up.** Asked whether every component should be designed for formal verification even when running the checks stays optional. The reviewer endorsed that direction and requested an interim handoff so research can proceed during the Runner discussion.
 
 **Result.** The earlier open intent question is resolved. How to meet that goal remains open to the researcher. The 78 method selections do not by themselves measure design readiness. Compare the promised rule, its model and the implementation evidence using Runner recovery as a concrete case. Preserve earlier work where it fits. No toolchain mandated, no implementation authorized and no Runner sign-off.
+
+## 2026-12-21 · V1-01-A reservation and direct use
+
+**Question.** Does an attempt require a GitHub ticket and where does a second gateway look? At V1 c2f6c95, BO-01 #9061 reserves an intent before provider choice or workspace setup. For coordinated work the reservation is linked to the work, ownership generation and child. implementation/integration/COORDINATION.md proposes extending the GitHub-backed ownership record with a small shared journal readable after host loss. The issue body and comments are not designated as that store. Backend selection and real cross-host validation remain open.
+
+**Follow-up.** Direct use means an app or agent can ask Runner to reproduce a failure without ticket admission. The local reservation still supports retries. Reserving the same key and intent twice yields one attempt and zero launches until run is called. Reconnecting can read that attempt without sending another prompt. It confers no authority to publish for a shared ticket. No sign-off or architecture change requested.
