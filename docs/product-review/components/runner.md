@@ -242,3 +242,9 @@ Product preferences for the researcher to assess across Aiur — lean functional
 **Follow-up.** The reviewer asked whether creating a ticket when work expands still depends on agent memory. Yes for recognizing scope growth in a standalone conversation. BO-08 #9088 describes skill judgment. The proposed validateProposal in #9089 checks freshness once an edit is proposed. It does not monitor direct conversations.
 
 **Alternative.** Keep judgment about scope in guidance. At an explicit handoff, the caller could prompt for an existing ticket or offer Intake when the link is missing. Check before delegating, without filing on every follow-up. This would catch a missed transition at handoff only. No new requirement or sign-off.
+
+## 2026-12-21 · Cost of enforcement
+
+**Feedback.** In response to the suggested ticket prompt, the reviewer cautioned that every extra check can slow agents and add complexity.
+
+**Implication.** Treat the prompt as an unapproved alternative. Start by assessing existing guidance. Weigh missed handoffs and duplicated work against interruptions and time to delivery before adding any check to BO-01 or BO-08. Existing ownership protections remain separate. No mandatory ticket gate requested.
