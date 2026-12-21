@@ -43,8 +43,9 @@ for(const [id,{owner,text}] of Object.entries(shared)){
 const file=path('../../studies/skills.md');
 const source=readFileSync(file,'utf8');
 const start=source.indexOf('\n### ',source.indexOf('## Fifteen procedure drafts\n'))+1;
-const end=source.indexOf('## Installation checks\n');
-assert(start>0&&end>start,'Missing skill study sections');
+// Preserve the hand-written verification route after the generated rule table.
+const end=source.indexOf('**Optional follow-up.** ',source.indexOf('## Shared references and their owners'));
+assert(start>0&&end>start&&source.indexOf('## Installation checks\n')>end,'Missing skill study sections');
 const rendered=source.slice(0,start)+sections.join('\n\n')+'\n\n'+source.slice(end);
 if(process.argv.includes('--write'))writeFileSync(file,rendered);
 assert(readFileSync(file,'utf8')===rendered,'Stale studies/skills.md. Run node library/scripts/skill-study.mjs --write');

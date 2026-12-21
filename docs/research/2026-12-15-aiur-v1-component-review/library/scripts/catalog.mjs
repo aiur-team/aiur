@@ -4,7 +4,9 @@ import {skillMatches} from '../dist/skill-map.js';
 import {readFileSync,writeFileSync,readdirSync} from 'node:fs';
 import {deepStrictEqual as equal, throws, ok} from 'node:assert';
 import {skillRoute,tryPrompt,skillAliases,currentHash,currentId,migrateReviewKeys} from '../dist/home/trials.js';
-import {examples} from '../dist/home/examples.js';
+import {fileURLToPath} from 'node:url';
+import {displayName} from '../../implementation/tools/presentation.mjs';
+import {readGuides} from '../../implementation/tools/guide.mjs';
 import {tickets,journey,phases} from '../dist/home/fleet.js';
 import {listenerRows} from '../dist/events.js';
 import {makeRequest} from '../dist/standalone.js';
@@ -13,10 +15,12 @@ import {projection} from '../dist/proposal.js';
 const file=name=>new URL('../dist/'+name,import.meta.url);
 const read=name=>JSON.parse(readFileSync(file(name),'utf8'));
 const d=read('catalog.json');
+const proposals=JSON.parse(readFileSync(new URL('../../plan.json',import.meta.url),'utf8')).tickets;
+const activeName=new Map(proposals.map(t=>[t.component,displayName(t)]));
 function checkPrompt(text,name){
- ok(text.includes(name)&&text.includes('Aiur')&&!text.includes('Aiur Aiur'),'missing component name '+name);
- ok(/^[^.!?\n]+\.$/.test(text)&&text.length<=160,'expected one short sentence for '+name);
- ok(!/\b(?:Claude|Codex|undefined|use the skill)\b/i.test(text)&&/demo|simulat|example|sample|preview/i.test(text),'expected a standalone demo for '+name);
+ ok(name&&text.includes(name)&&text.includes('Aiur')&&!text.includes('Aiur Aiur'),'missing component name '+name);
+ ok(/^[^.!?\n]+\.(?: Show [^.!?\n]+\.)?$/.test(text)&&text.length<=160,'expected a short task and optional result for '+name);
+ ok(!/\b(?:Claude|Codex|undefined|use the skill)\b/i.test(text)&&/demo|simulat|example|sample|preview|^Show how Aiur |\. Show /i.test(text),'expected a standalone demo for '+name);
 }
 const unique=(keys,label)=>{const seen=new Set();for(const k of keys){ok(typeof k==='string'&&k.trim()&&!seen.has(k),label+' '+k);seen.add(k)}};
 function validate(d){
@@ -76,7 +80,9 @@ function validate(d){
  }
  for(const x of plan.list){
   const prompt=tryPrompt(x);
-  checkPrompt(prompt,x.proposedName||x.name);
+  // An updated prompt can name the current tool while the archive keeps its filed title.
+  const filed=x.proposedName||x.name;
+  checkPrompt(prompt,prompt.includes(filed)?filed:activeName.get(x.id));
  }
  const role=d.items.find(x=>x.id==='agent-roles');
  ok(role && role.cat===3 && plan.owner.get(role.id)?.id==='group-runner','role requirements must stay with Agent Runner');
@@ -244,9 +250,14 @@ const directory={preview:true,prompt:d.prompt,recipes:d.recipes.map(({prompt,...
   also:[...new Set([x.name,...skillAliases(x),...(x.id==='group-workflow'?d.recipes.flatMap(r=>r.skill?[r.skill,...skillAliases(r)]:[]):[]),...(x.members||[]).flatMap(m=>[m.name,m.skill,...skillAliases(m)])])].filter(s=>s!==title(x)&&s!==x.skill)
  }))};
 const ids=new Set(directory.components.map(c=>c.id));
-equal(Object.keys(examples).sort(),[...ids].sort(),'missing or stale homepage examples');
-for(const [id,[description,...steps]] of Object.entries(examples)){
- ok(description&&steps.length===3&&steps.every(([name,label])=>strokes[name]&&label),'invalid diagram '+id);
+// The research archive includes both deferred designs. Check every tool against
+// its reviewed guide even when the public homepage groups or omits it.
+const guides=readGuides(fileURLToPath(new URL('../../implementation/',import.meta.url)));
+equal(proposals.map(t=>t.component).sort(),[...ids].sort(),'missing or stale component guides');
+equal(proposals.map(t=>t.id).sort(),[...guides.keys()].sort(),'missing guide diagram');
+for(const {id} of proposals){
+ const {input,work,signal,recipient,outputs}=guides.get(id).diagram;
+ for(const [icon] of [input,work,signal,recipient,...outputs].filter(Boolean))ok(strokes[icon],'invalid diagram '+id);
 }
 for(const t of tickets()){
  ok(t.events[t.i]&&t.delay>0);
