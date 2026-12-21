@@ -4,7 +4,7 @@
 
 ## Research priority · Documentation across all 44 cards
 
-**[Read the docs brief and Runner lifecycle example](components/docs.md).** Keep the homepage diagrams concise. Review every group’s docs card and replace repeated overviews with a deeper explanation of the parts, decisions, state ownership and failure paths. The reviewer suspects widespread duplication. Confirm coverage during research. Start with Runner BO-01 and BO-20, then adapt the format to each group. See BO-56 #9272, #9273 and #9275. This is a research handoff while Runner remains open.
+**[Read the docs brief and Runner lifecycle example](components/docs.md).** Keep the homepage diagrams concise. Review every group’s docs card and replace repeated overviews with a deeper explanation of the parts, decisions, state ownership and failure paths. The reviewer suspects widespread duplication. Confirm coverage during research. Start with Runner BO-01 and BO-20, then adapt the format to each group. See BO-56 #9272, #9273 and #9275. [Connector quality](components/docs.md#connector-quality-across-screen-sizes) applies to both homepage and detailed diagrams at all supported widths. Check the Runner Agent border near Workspace and Your app. This is a research handoff while Runner remains open.
 
 ## How to use this handoff
 

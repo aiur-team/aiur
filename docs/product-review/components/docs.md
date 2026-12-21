@@ -68,3 +68,16 @@ flowchart TD
 [Source index](../README.md#docs) · [Runner specs and tickets](../README.md#runner) · [V1 guide sources](https://github.com/aiur-team/aiur/tree/v1/docs/research/2026-12-15-aiur-v1-component-review/implementation/guides)
 
 At V1 c2f6c95 compare BO-01 #9061–#9064 and BO-20 #9134–#9136 with `01-13.json` and `14-26.json`. Review BO-56 #9272 for public data, #9273 for route continuity and #9275 for browser checks. These are related tickets. Their current scope does not establish a docs-wide rewrite. The researcher owns implementation choices.
+
+## Connector quality across screen sizes
+
+**Reviewer observation, desktop Runner.** The left and right arrows have a small clear gap at the Agent box. The Workspace and Your app connectors appear to run over its border. Use this as the first regression case. This is a user-reported observation, pending browser verification.
+
+**Scope.** Preserve the compact homepage concept while correcting visual defects. Apply the same standard to every diagram on both surfaces. Include shared visual primitives (BO-47) and the BO-56 browser checks (#9275) in the review.
+
+**Acceptance checks**
+
+- Trace each path from source to target. Maintain consistent clearance at equivalent endpoints. No segment should ride along a box border, obscure a label, clip an arrowhead or create a false connection. Make intentional joins and crossings unambiguous.
+- Check wide desktop, narrow mobile and intermediate container widths. Resize continuously through layout breakpoints. Recheck after fonts load, at increased zoom and with labels that wrap. Include the most crowded diagrams as well as Runner.
+- For Runner, compare the four sides of Agent in the compact card. On the detailed view, also follow the retry path to the original attempt. Every arrow must still identify the intended target after reflow.
+- Suggested verification for the researcher — combine geometry checks across the full set with visual inspection of crowded and changing layouts. Record the route, width and failing screenshot for regressions. No specific rendering library prescribed.
