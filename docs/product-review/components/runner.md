@@ -2,7 +2,7 @@
 
 In discussion · No sign-off.
 
-Product preferences for the researcher to assess across Aiur — lean functional where practical, especially in Rust and TypeScript. Minimize redundant state. Preserve what the responsible layer needs for fast recovery. Avoid duplicating ticket and worker lifecycles. Prefer GitHub for shared progress across gateways. No takeover policy agreed.
+Product preferences for the researcher to assess across Aiur — lean functional where practical, especially in Rust and TypeScript. Minimize redundant state. Preserve what the responsible layer needs for fast recovery. Avoid duplicating ticket and worker lifecycles. Prefer GitHub for shared progress across gateways. No takeover policy agreed. A change of login must not create another claim. Cross-machine recovery of local edits remains unresolved.
 
 ## Takeaways
 
@@ -86,3 +86,13 @@ Product preferences for the researcher to assess across Aiur — lean functional
 **Clarification.** Discussion of GitHub, functional design and recovery raised a risk that examples could be read as instructions to redesign V1. The reviewer is offering a product perspective and delegates technical choices to the researcher.
 
 **Response.** Added guidance to the shared handoff for every component. Assess the existing proposal first. Preserve a design that meets the goal. For Runner, consider whether a second gateway can resume safely without duplicating work. The researcher can choose how to demonstrate this and which records are necessary. Earlier references to BO-01, BO-03, BO-07, BO-09, BO-26 and BO-38 identify places to check, without implying defects or required edits. No additional acceptance requirement, implementation approval or sign-off.
+
+## 2026-12-21 · Attempt identity across gateways and provider profiles
+
+**Question.** In the attempt walkthrough, the reviewer asked how soon a different gateway can resume work after losing contact with several workers, and whether switching agents or Claude profiles preserves ticket workspace progress.
+
+**Evidence.** At the cited V1 revision, implementation/integration/COORDINATION.md separates liveness from ownership. No universal timeout found. Work Claims BO-03 #9070 requires authorized handback or expiry and a fresh grant for a successor. #9071 protects publication. Neither silence nor a new claim proves a previous launch stopped. Check Gateway BO-38 #9205 and Runner BO-01 #9061/#9063 for the original outcome before repeating work. Independent tickets can continue.
+
+**Account boundary.** The shared work key survives a login change. Recheck account, permissions and payer. The parked BO-79 annex under BO-24 (Models card and guide, implementation/additions/login-profiles/RESEARCH.md and CONTRACT.md, launch/CLOUD.md) proposes a separate verified chat with approved context if native continuation fails. Keep the source open pending explicit closure. This does not synchronize files or guarantee cross-account session continuity.
+
+**Proposed acceptance.** Switch profiles locally with one authorized writer and verify the checkout and edits survive. On another machine recover a shared checkpoint, report missing local progress and preserve the old checkout when it returns (BO-26 #9158). Do not claim recovery of inaccessible unpushed files. Open — how much progress can be lost before handoff is unacceptable? No implementation choice or sign-off.
