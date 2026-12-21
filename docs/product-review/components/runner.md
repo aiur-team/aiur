@@ -356,3 +356,11 @@ Product preferences for the researcher to assess across Aiur — lean functional
 ## 2026-12-21 · Cross-component handoff
 
 **Feedback.** The reviewer supported the three-part improvement proposal and requested that findings be organized around the relevant product areas even when a discussion starts elsewhere. The handoff now groups findings by responsibility and links back to this chronology. Continue this structure through future reviews. No component sign-off.
+
+<a name="review-33"></a>
+
+## 2026-12-21 · Reading the reservation checks
+
+**Question.** What do K, intent A, zero launches and the subscription example mean in BO-01 V1-01-A (#9061)?
+
+**Answer.** K identifies one request across retries. A describes the agreed job, including a required subscription route when specified. Two callers reserving the same request get one attempt ID. Reservation starts no worker. Reusing K to switch to a separately billed API conflicts. At launch, Runner fixes the prepared inputs such as revision and limits. A retry cannot substitute a different payload. The check protects both duplicate prevention and billing intent. It is a proposed fixture, not a live provider result. No change requested.

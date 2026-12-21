@@ -1,6 +1,6 @@
 # Aiur V1 product review handoff
 
-**Resume [Runner](README.md#runner) · In discussion · No sign-offs.** The reviewer is reading BO-01 implementation units #9061–#9062. Follow their next question. Keep replies brief. The [chronological conversation](components/runner.md) preserves the reasoning behind the findings below.
+**Resume [Runner](README.md#runner) · In discussion · No sign-offs.** The reviewer is at [BO-01 #9061, reservation examples](components/runner.md#review-33). Follow their next question. Keep replies brief. The [chronological conversation](components/runner.md) preserves the reasoning behind the findings below.
 
 ## How to use this handoff
 
