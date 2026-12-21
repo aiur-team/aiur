@@ -2,7 +2,7 @@
 
 In discussion · No sign-off.
 
-Reviewer direction across Aiur — lean functional where practical, especially in Rust and TypeScript. Minimize redundant state. Preserve what the responsible layer needs for fast recovery. Avoid duplicating ticket and worker lifecycles. Prefer GitHub for shared progress across gateways. No takeover policy agreed.
+Product preferences for the researcher to assess across Aiur — lean functional where practical, especially in Rust and TypeScript. Minimize redundant state. Preserve what the responsible layer needs for fast recovery. Avoid duplicating ticket and worker lifecycles. Prefer GitHub for shared progress across gateways. No takeover policy agreed.
 
 ## Takeaways
 
@@ -80,3 +80,9 @@ Reviewer direction across Aiur — lean functional where practical, especially i
 **Answer and evidence.** For GitHub-backed projects, derive the next action from issue history and linked work. BO-07 #9085 covers independent GitHub reads and BO-09 #9092–#9093 covers the decision. A shared read leaves a race between two callers. BO-03 #9069 requires a single atomic winner before coordinated launch (BO-01 #9061). BO-03 #9071 separately protects publication where supported. A label alone cannot guarantee either. GitHub support for all protected operations remains unverified. No requirement to remove other tracker adapters.
 
 **Acceptance proposal.** Start a fresh gateway with no first-machine cache. It should identify an existing PR and pending review. Race both machines for an unclaimed ticket and observe only one authorized start. Open question for the Runner and Tickets guides — what evidence of progress should reach GitHub before a PR exists?
+
+## 2026-12-21 · How to interpret this review
+
+**Clarification.** Discussion of GitHub, functional design and recovery raised a risk that examples could be read as instructions to redesign V1. The reviewer is offering a product perspective and delegates technical choices to the researcher.
+
+**Response.** Added guidance to the shared handoff for every component. Assess the existing proposal first. Preserve a design that meets the goal. For Runner, consider whether a second gateway can resume safely without duplicating work. The researcher can choose how to demonstrate this and which records are necessary. Earlier references to BO-01, BO-03, BO-07, BO-09, BO-26 and BO-38 identify places to check, without implying defects or required edits. No additional acceptance requirement, implementation approval or sign-off.
