@@ -8,7 +8,7 @@ The reviewer is sharing product goals and experience. These comments imply no cr
 
 ## Current position
 
-Resume [Runner](components/runner.md) at BO-01 V1-01-A (#9061). Reviewed direct local reservations versus shared coordinated records at V1 c2f6c95. The shared storage backend remains a candidate. Latest concern — direct work can become invisible or duplicated. See [Runner](components/runner.md) for Intake #9088, Fleet #9207–#9208, Runner #9062 and Tickets #9069/#9093. Latest proposal for review — use Intake on scope growth and require a confirmed shared link before cross-gateway delegation. Preserve the local attempt as evidence. No automatic conversion or final storage choice found. See Runner log for BO-01, BO-08, BO-03, BO-07 and BO-09. No ticket-per-change rule.
+Resume [Runner](components/runner.md) at BO-01 V1-01-A (#9061). Reviewed direct local reservations versus shared coordinated records at V1 c2f6c95. The shared storage backend remains a candidate. Latest concern — direct work can become invisible or duplicated. See [Runner](components/runner.md) for Intake #9088, Fleet #9207–#9208, Runner #9062 and Tickets #9069/#9093. Latest proposal for review — use Intake on scope growth and require a confirmed shared link before cross-gateway delegation. Preserve the local attempt as evidence. No automatic conversion or final storage choice found. See Runner log for BO-01, BO-08, BO-03, BO-07 and BO-09. No ticket-per-change rule. Clarified that BO-08 #9089 guards proposed tracker edits. No automatic detection of scope growth found. A handoff prompt remains a suggestion.
 
 ## Interim checkpoint for the researcher
 

@@ -236,3 +236,9 @@ Product preferences for the researcher to assess across Aiur — lean functional
 **Recommendation, pending feedback.** Use skill guidance to prompt Intake when feedback creates a separate deliverable or unfinished work needs to survive the session. Require the shared link and valid claim before coordinated dispatch. With authorization, extend the matching GitHub issue or create one. Use its stable repository and issue identity for shared work. Preserve the original attempt reference, a safe summary, pushed revision if available and next step. One ticket can have multiple attempts. Keep the ownership record separate from human-facing progress (BO-07 #9085, BO-03 #9069, BO-09 #9093). No second global ID service suggested.
 
 **Recovery test.** Lose the reply after linking. A second gateway should rediscover the link and current owner before any repeat. If confirmation is unavailable, show the handoff as pending. A local-only attempt will not be visible before the shared write. No policy approved. Affected guides are Runner, Intake and Tickets.
+
+## 2026-12-21 · Who remembers to invoke Intake?
+
+**Follow-up.** The reviewer asked whether creating a ticket when work expands still depends on agent memory. Yes for recognizing scope growth in a standalone conversation. BO-08 #9088 describes skill judgment. The proposed validateProposal in #9089 checks freshness once an edit is proposed. It does not monitor direct conversations.
+
+**Alternative.** Keep judgment about scope in guidance. At an explicit handoff, the caller could prompt for an existing ticket or offer Intake when the link is missing. Check before delegating, without filing on every follow-up. This would catch a missed transition at handoff only. No new requirement or sign-off.
