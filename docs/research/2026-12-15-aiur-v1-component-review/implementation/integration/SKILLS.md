@@ -32,6 +32,21 @@ For a [bounded repair or dependent steps](LOOPS.md#where-the-guidance-belongs), 
 
 For “where is this symbol used?” try an existing reference tool. Open the [source protocol](CODE-NAVIGATION.md#source-protocol) only when a caller still needs proof. Stop on a verified answer. For a transfer to another worker, [handoff](#aiur-executor-handoff) can be used without installing Executor. Rejoining the same session needs no handoff.
 
+## Plugin names
+
+Use one source and render its name for the host. The colon identifies the plugin that supplies a skill. A standalone installation keeps the original name. These spellings describe a proposed `aiur` plugin.
+
+| Install | Skill directory and `name` | Claude Code | Codex mention |
+| --- | --- | --- | --- |
+| Plugin | `research-spike` | `/aiur:research-spike` | `$aiur:research-spike` |
+| Standalone | `aiur-research-spike` | `/aiur-research-spike` | `$aiur-research-spike` |
+
+[Claude Code](https://code.claude.com/docs/en/skills#how-a-skill-gets-its-command-name) adds the namespace. Codex [qualifies the name](https://github.com/openai/codex/blob/ef93530497d835e5eb4f209b96ba2b8678d2859d/codex-rs/ext/skills/src/loader/namespace.rs#L178-L184) and [recognizes the qualified mention](https://github.com/openai/codex/blob/ef93530497d835e5eb4f209b96ba2b8678d2859d/codex-rs/skills/src/mentions_tests.rs#L67-L73). Keep the colon out of the portable [Agent Skills name](https://agentskills.io/specification#name-field). Generating both prefixes would produce `aiur:aiur-research-spike`.
+
+- For plugin packaging, remove the leading `aiur-` once. Keep trailing action words as guidance to the selected skill. For example, `/aiur:research-spike reconcile` selects one skill. In Codex, say “Use `$aiur:research-spike` to reconcile these findings.”
+- [Three names](skill-index.mts) need care. Use `discover` for the root, `agent` for actions such as `agent run` and `artifacts` for the general artifact guide. Reserve `artifact-bridge` for the explicit account operation. A matching word never authorizes a transfer.
+- Keep the index, IDs, direct links and standalone files stable. Export one variant per installation. Confirm the client advertises the intended source and can enforce user-only actions. If discovery is ambiguous, show the available sources. If a required user-only guarantee is unavailable, leave that action disabled. An unrecognized name must never silently start another action.
+
 ## Author once
 
 [Comparison with 39 upstream skills](POCOCK.md) informs authoring only. Keep references to external tools and methods out of default prompts. Author one qualified action per decision. Resolve required content, optional links and explicit user actions separately. If a required procedure needs user invocation, name it and wait for that action. Never turn a citation into an installation or a tool grant.

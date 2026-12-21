@@ -4,9 +4,22 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { anchor, skillTree, type Leaf } from './skill-tree.mts'
 
-const here = import.meta.dirname
-const read = (file: string) => readFileSync(join(here, file), 'utf8')
-const json = (file: string) => JSON.parse(read(file))
+// Build tools can pass the snapshot location even when this module is bundled.
+function files(here: string) {
+  const read = (file: string) => readFileSync(join(here, file), 'utf8')
+  return {here, read, json: (file: string) => JSON.parse(read(file))}
+}
+
+// Only a proposed host spelling. Never use this to select an installed skill.
+export function pluginName(name: string) {
+  const [token, ...args] = name.split(' ')
+  const exceptions: Record<string, string> = {
+    '/aiur': 'discover', '/aiur-agent-run': 'agent', '/aiur-artifact-bridge': 'artifacts'
+  }
+  const base = exceptions[token] ?? token.replace(/^\/(?:aiur-)?/, '')
+  return ['aiur:' + base, ...args].join(' ')
+}
+
 const annex = '../additions/login-profiles/'
 type Source = [file: string, use: string]
 type Prior = { v0?: Source, external?: Source, anthropic?: Source, missing?: string }
@@ -20,7 +33,7 @@ export type Skill = Leaf & {
   citations: Citation[]
 }
 
-function accountRoutes(): Leaf[] {
+function accountRoutes({here, read}: ReturnType<typeof files>): Leaf[] {
   const root = annex + 'skills/'
   const paths = readdirSync(join(here, root), {withFileTypes: true})
     .filter(p => p.isDirectory()).map(p => p.name).sort()
@@ -41,7 +54,7 @@ function accountRoutes(): Leaf[] {
   })
 }
 
-function sourcesFor(leaves: Leaf[]) {
+function sourcesFor(leaves: Leaf[], {read, json}: ReturnType<typeof files>) {
   const data: {archive: string, everdred: string, anthropics: string, guides: Record<string, Prior>} = json('skill-sources.json')
   const refs = new Map<string, Citation[]>(leaves.map(l => [l.id, []]))
   const add = (id: string, source: Citation) => {
@@ -97,15 +110,17 @@ function sourcesFor(leaves: Leaf[]) {
   return { refs, guides: data.guides }
 }
 
-export function skillIndex() {
+export function skillIndex(here = import.meta.dirname) {
+  const snapshot = files(here)
+  const { json } = snapshot
   const { leaves, rules } = skillTree(join(here, '../..'))
-  const accounts = accountRoutes()
+  const accounts = accountRoutes(snapshot)
   const all = [...leaves, ...accounts]
-  const { refs, guides } = sourcesFor(all)
-  const procedures = new Set(json('../../library/src/policies.json').skillLibrary.study.actions.map(a => a.action))
+  const { refs, guides } = sourcesFor(all, snapshot)
+  const procedures = new Set(json('../../library/src/policies.json').skillLibrary.study.actions.map((a: {action:string}) => a.action))
   const categories = new Map<string, string>()
   for (const group of json('groups.json')) for (const id of group.members) categories.set(id, group.category)
-  const byOwner = new Map<string, string>(json('../../plan.json').tickets.map(t => [t.id, categories.get(t.component)]))
+  const byOwner = new Map<string, string>(json('../../plan.json').tickets.map((t: {id:string, component:string}) => [t.id, categories.get(t.component)!]))
   const rows: Skill[] = all.map(l => {
     const file = l.id.startsWith('/')
     const status = file ? 'File' : l.id.startsWith('BO-') ? 'Outline' : procedures.has(l.id) ? 'Procedure' : 'Guide'
