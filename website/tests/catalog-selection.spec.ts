@@ -224,7 +224,8 @@ test('the overview suggests one starting point per category until a visitor expl
   await page.locator('.mapNode[data-id=group-runner] circle').hover()
   expect(await glow()).toEqual([])
   await page.mouse.move(1, 1)
-  expect(await glow()).toEqual(names)
+  // A scrollable preview stays open briefly so a pointer can cross to it.
+  await expect.poll(glow).toEqual(names)
   await page.locator('#mapLegend [data-legend=plan]').click()
   expect(await glow()).toEqual([])
   await page.locator('#mapLegend [data-legend=""]').click()
@@ -360,7 +361,7 @@ test('keyboard selection stays distinct from dependencies and previews until dis
   await expect(chip).toBeVisible()
   await expect(chip).toHaveAttribute('aria-expanded', 'true')
   await expect(chip.locator('span')).toBeHidden()
-  await expect(page.locator('.mapChip.related')).toHaveCount(6)
+  await expect(page.locator('.mapChip.related')).toHaveCount(9)
   await page.locator('.mapNode.linked circle').first().hover()
   await expect(page.locator('#componentName')).toHaveText('Runner')
   await expect(page.locator('#finder .unitIcon svg')).toHaveCSS('stroke', 'rgb(255, 255, 255)')

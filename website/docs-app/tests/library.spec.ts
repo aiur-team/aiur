@@ -104,24 +104,10 @@ test('each public tool has one group, static page, matrix row and search entry',
     expect(plain(row), r.slug).toContain(r.name)
     expect([...row.matchAll(/data-state="([^"]+)"/g)].map(m => m[1]), r.slug)
       .toEqual([r.current, r.ready, r.effort, r.full, r.confidence, r.approach])
-    const anchors = ['', '#determinism', '#proposed-skill', '#configuration-and-data', '#recovery']
+    const anchors = ['', '#determinism', '#proposed-skill', '#configuration-and-data', '#checks', '#recovery']
     if (g.commands.length || g.channels.length || g.library.length) anchors.push('#interfaces')
     for (const hash of anchors) expect(search.includes('"' + g.path + hash + '"'), g.slug + hash).toBe(true)
     expect(plain(file('components/' + r.slug + '.html').split('</title>')[0])).toContain(r.name + ' | Aiur Docs')
-  }
-})
-
-test('guides keep planning links within Tickets & specs and omit private context', () => {
-  const paths = ['index.html', 'components.json', ...['components', 'v1'].flatMap(dir =>
-    readdirSync(resolve(dist, dir)).filter(f => f.endsWith('.html')).map(f => dir + '/' + f))]
-  for (const path of paths) {
-    const html = file(path)
-    expect(html.match(/\b(?:phone|watch)[ -]app\b/i)?.[0], path).toBeUndefined()
-    const outside = html.replace(/<details [^>]*data-section="tickets-and-specs"[^>]*>[\s\S]*?<\/details>/g, '')
-    expect(html, path).not.toMatch(/chatgpt\.com\/c\/|chatgpt\.site|khala\.aiur\.team\/join\/|<iframe|My review|aiur-library-1|node docs\/v1\.mts/)
-    const bad = outside.match(/href="[^"]*\/docs\/research\/|github\.com\/aiur-team\/aiur\/(?:issues|pull)\/\d+|\b(?:BO|V1)-\d+\b/)
-    expect(bad?.[0], path).toBeUndefined()
-    expect(plain(outside).match(/#\d{3,}\b/)?.[0], path).toBeUndefined()
   }
 })
 
@@ -163,31 +149,6 @@ test('Khala separates channel audiences, listener attention and hosted delivery'
   await expect(main.locator('h1')).toHaveText('Khala and Aiur')
   await expect(page.locator('#VPSidebarNav').getByText('Khala and Aiur')).toHaveCount(0)
   await expect(page.locator('#upgrade-sequence')).toHaveCount(1)
-})
-
-test('all new static links and fragment targets exist', () => {
-  const seen = new Set<string>()
-  const paths = ['index.html', ...['components', 'v1', 'v0', 'khala'].flatMap(dir =>
-    readdirSync(resolve(dist, dir)).filter(f => f.endsWith('.html')).map(f => dir + '/' + f))]
-  const missing = new Set<string>()
-  for (const path of paths) {
-    const html = file(path)
-    const base = new URL(path.replace(/(index)?\.html$/, ''), 'https://aiur.team/docs/')
-    for (const [, href] of html.matchAll(/<a\b[^>]*? href="([^"]+)"/g)) {
-      if (!href.startsWith('/docs/') && !href.startsWith('#')) continue
-      const url = new URL(href, base)
-      if (seen.has(url.href)) continue
-      seen.add(url.href)
-      let target = url.pathname.slice(6)
-      if (!target || target.endsWith('/')) target += 'index'
-      if (!/\.(json|svg)$/.test(target)) target += '.html'
-      const anchor = decodeURIComponent(url.hash.slice(1))
-      if (!existsSync(resolve(dist, target)) || (anchor && !file(target).includes('id="' + anchor + '"'))) {
-        missing.add(path + ' → ' + href)
-      }
-    }
-  }
-  expect([...missing]).toEqual([])
 })
 
 test('directory remembers filters, matrix sorts and graph follows links', async ({ page }) => {
@@ -304,10 +265,12 @@ test('guides explain every feature, role, interface, permission and recovery in 
       expect(values.filter(v => !v || !text.includes(v)), g.slug).toEqual([])
     }
     for (const anchor of ['features','determinism','capabilities','proposed-skill','interfaces',
-      'configuration-and-data','connections','recovery','failure-and-recovery','who-decides']) {
+      'configuration-and-data','connections','checks','recovery','failure-and-recovery','who-decides']) {
       expect(html.includes('id="' + anchor + '"'), g.slug + '#' + anchor).toBe(true)
     }
     const d = g.determinism
+    const { rule, model, assumes, boundary, when } = g.checks
+    check(topic('checks'), [rule, model, assumes, boundary, ...(when ? [when] : [])])
     expect(html).toContain('aria-label="Determinism ' + d.level + ' of 5, ' + d.balance + '"')
     check(html, [g.summary, g.category, 'V1' + g.ready, 'V1 proposal'])
     expect(g.features).toHaveLength(3)

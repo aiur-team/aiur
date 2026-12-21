@@ -15,9 +15,9 @@ The [homepage](HOMEPAGE.md) illustrates V1 proposals. Opening **Follow a ticket*
 | Pocket synth | A keyboard | The final note survives an offline recording and WAV export in the browser. |
 | Lighthouse alerts | A lighthouse | A restart during an outage does not page the operator again. A new outage still does. |
 
-A text message can open a discussion or resume earlier context. Only audio prompts need speech tools. An image travels with the message and becomes an input to research through Artifact Bridge. Each component name appears once per story, under its own category. These are selected examples of the work. A real implementation can revisit a component.
+A text message can open a discussion or resume earlier context. Only audio prompts need speech tools. An image travels with the message and becomes an input to research through Artifacts. Tools from one component share a single segment with their combined duration. Use the same name, icon and guide as the card, once per story. These are selected examples of the work. A real implementation can revisit a component.
 
-BO-70 and BO-71 are on hold. Keep the guided journeys and background factory within the public directory until the hold is lifted. A reviewer can find the callback question in Attention Inbox and answer the Request. The rover store runs its checkout test in a browser.
+BO-70 and BO-71 are on hold. Keep the guided journeys and background factory within the public directory until the hold is lifted. A reviewer can answer the callback question in Request. The rover store runs its checkout test in a browser.
 
 The [homepage check](scripts/check-homepage.mjs) validates all 30 story and input combinations. The [browser checks](tests/ticket-products.spec.ts) verify the original input, the four model stages and reverse movement. A label’s width illustrates its place in the sequence. It is not a performance estimate.
 

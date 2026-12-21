@@ -2,11 +2,13 @@
 import { computed, ref } from 'vue'
 import { glyph } from '../../src/home/glyphs.js'
 import { componentDiagram } from '../../src/home/component-diagram.js'
+import { balanceFor } from '../../src/home/balance.js'
 import { groupProviders, providerTags } from '../../src/home/provider-tags.js'
 import { data } from './directory.data'
 import { guideLink, type Group } from './guide-route'
 import { useReadingMode, useTopics } from './reading-mode'
 import GuideTopic from './GuideTopic.vue'
+import GuideChecks from './GuideChecks.vue'
 import GuideTickets from './GuideTickets.vue'
 import './profile.css'
 
@@ -17,18 +19,15 @@ const card = ref<HTMLElement>()
 useTopics(card, agent)
 
 const tools = computed(() => props.group.members.map(slug => ({
-  ...data.rows.find(t => t.slug === slug)!, ...data.bindings[slug]
+  ...data.rows.find(t => t.slug === slug)!, ...data.bindings[slug], checks: data.checks[slug]
 })))
 const providers = computed(() => groupProviders(tools.value))
 const diagram = computed(() => componentDiagram(props.group))
-const balance = computed(() => {
-  const levels = new Set(tools.value.map(t => t.balance))
-  return levels.size === 1 ? tools.value[0].balance : 'Varies by tool'
-})
+const rating = computed(() => balanceFor(tools.value))
 </script>
 
 <template>
-  <article ref="card" :aria-label="group.name" :data-family="group.family"
+  <article ref="card" :aria-label="group.name" :data-family="group.family" :data-band="rating.level-1"
       class="componentGlass user-guide brief-inline group-brief vp-raw">
     <div class="agent-reference">
       <div class="guide-intro">
@@ -42,6 +41,11 @@ const balance = computed(() => {
           </header>
           <div class="facts">
             <span class="family">{{ group.category }}</span>
+            <span class="scale" role="img" :title="rating.meaning" :aria-description="rating.meaning"
+                  :aria-label="'Determinism '+rating.level+' of 5, '+rating.label">
+              <span class="meter"><i v-for="n in 5" :key="n" :class="{ lit: n <= rating.level }" /></span>
+              {{ rating.label }}
+            </span>
             <span>{{ tools.length }} {{ tools.length === 1 ? 'tool' : 'tools' }}</span>
             <span class="pair">V1<b>Proposal</b></span>
           </div>
@@ -56,8 +60,10 @@ const balance = computed(() => {
       </div>
       <p v-show="agent" class="agent-preface">These are proposed interfaces. Check the installed tool and its permissions before use.</p>
       <GuideTickets :slugs="group.members" />
+      <GuideChecks :tools="tools" />
       <div class="tool-heading">
-        <h2>Tool guides</h2><span>Determinism <b>{{ balance }}</b></span>
+        <h2>Tool guides</h2>
+        <span v-if="tools.length > 1">Group determinism is the rounded average of these tools.</span>
       </div>
       <GuideTopic v-for="tool in tools" :key="tool.slug" :section="'tool-'+tool.slug" :title="tool.name"
                   :hint="'V1 '+tool.ready">
@@ -86,7 +92,6 @@ const balance = computed(() => {
 .group-features li::marker{color:var(--family)}
 .tool-heading,.tool-fields{display:flex;align-items:baseline;flex-wrap:wrap;gap:6px 16px}
 .tool-heading{justify-content:space-between;margin-bottom:5px;color:var(--quiet);font-size:.8rem}
-.tool-heading b{margin-left:4px;font-weight:570;color:var(--vp-c-text-1)}
 .tool-heading h2{margin:0;padding:0;border:0;font-size:.86rem;font-weight:600}
 .tool-fields{margin:10px 0;font-size:.89rem}
 .tool-fields dt{font-size:.8rem;color:var(--quiet);font-weight:570}

@@ -16,6 +16,7 @@ import { groups } from '../src/home/compare.js'
 import { factories, source } from '../src/home/factories.js'
 import { invocation, tryPrompt } from '../src/home/trials.js'
 import { isDeferred, presentation } from '../../docs/research/2026-12-15-aiur-v1-component-review/implementation/tools/presentation.mjs'
+import { productLinks } from './product-links.mjs'
 import { needs } from '../src/home/needs.js'
 import { journeys, actions, stages, prompts, forInput } from '../src/home/journeys.js'
 import { buildings } from '../src/home/yard-art.js'
@@ -80,27 +81,6 @@ for (const icon of inputIcons) glyph(icon)
 for (const id of deferredClients) {
   assert(!ids.has(id), id + ' is on hold')
   assert(!buildings.flat().includes(id), id + ' in the background factory')
-}
-for (const example of journeys) for (const input of inputIcons.keys()) {
-  const story = forInput(example, input)
-  assert.deepEqual(story.steps.map(s=>s.station), line.map((_,i)=>i))
-  assert(story.name && story.prompt.trim() && story.image.trim())
-  const used = story.steps.flatMap(s => Object.keys(s.parts))
-  assert(!used.some(id => deferredClients.includes(id)), story.name + ' uses a deferred client for ' + prompts[input])
-  assert.doesNotMatch([story.prompt, story.image, ...story.steps.map(s => s.text)].join('\n'), /\b(?:phone|watch)[ -]apps?\b/i)
-  assert.equal(used.includes('speech-transcription'), input === 1, story.name + ' mismatched transcription')
-  if (input !== 1) assert(!used.some(id => /^(voice-|speech-|elevenlabs-)/.test(id)))
-  if (input === 2) assert(used.includes('artifact-bridge'))
-  assert.equal(used.length, new Set(used).size, story.name + ' repeats a component')
-  for (const { station, text, parts } of story.steps) {
-    const title = actions[station]
-    const keys = Object.keys(parts)
-    assert(title.trim() && text.trim() && keys.length > 0)
-    assert(Object.values(parts).every(n => Number.isFinite(n) && n > 0), title + ' needs positive widths')
-    assert(keys.every(id => ids.has(id)), title + ' uses an unknown component')
-    assert(keys.every(id => data.components.find(c=>c.id===id).category === line[station]),
-      title + ' must use components from its building')
-  }
 }
 assert.doesNotMatch(raw + html, /chatgpt\.site|\.\.\/|\/Users\/|\/workspace\/|Open Game Maker|\bOGM\b/i)
 
@@ -263,17 +243,52 @@ const groupCards = json('implementation/integration/groups.json').map(({ name, c
   ({ name, category, members, summary, ...(features && { features, diagram }) }))
 if (process.argv.includes('--write')) data.groups = groupCards
 assert.deepEqual(data.groups, groupCards, 'Group cards are stale. Run node scripts/check-homepage.mjs --write')
-const cards = groupDirectory(data).components
+const links = productLinks(implementation, groupCards)
+if (process.argv.includes('--write')) data.productLinks = links
+assert.deepEqual(data.productLinks, links, 'Operation links are stale. Run node scripts/check-homepage.mjs --write')
+const { components: cards, owner: groupFor } = groupDirectory(data)
 assert.deepEqual(cards.flatMap(g => g.members.map(t => t.id)).sort(), [...ids].sort())
 for (const card of cards) {
   assert(categories.has(card.category))
+  assert.match(card.name, /^\S+$/, 'Use a single word for ' + card.name)
   const { input, work, signal, recipient, outputs } = card.diagram
   for (const [name] of [input, work, signal, recipient, ...outputs].filter(Boolean)) glyph(name)
   assert.equal(card.features.length, 3, card.name)
 }
 checkStack(new Set(cards.map(c => c.id)))
 
-// The map draws a line for each build prerequisite that crosses two components.
+// A tool belongs to a physical stage. Its public component can span stages,
+// but a guided story introduces it just once, with one combined meter.
+for (const example of journeys) for (const input of inputIcons.keys()) {
+  const story = forInput(example, input, groupFor)
+  assert.deepEqual(story.steps.map(s=>s.station), line.map((_,i)=>i))
+  assert(story.name && story.prompt.trim() && story.image.trim())
+  const used = story.steps.flatMap(s => Object.keys(s.tools))
+  assert(!used.some(id => deferredClients.includes(id)), story.name + ' uses a deferred client for ' + prompts[input])
+  assert.doesNotMatch([story.prompt, story.image, ...story.steps.map(s => s.text)].join('\n'), /\b(?:phone|watch)[ -]apps?\b/i)
+  assert.equal(used.includes('speech-transcription'), input === 1, story.name + ' mismatched transcription')
+  if (input !== 1) assert(!used.some(id => /^(voice-|speech-|elevenlabs-)/.test(id)))
+  if (input === 2) assert(used.includes('artifact-bridge'))
+  assert.equal(used.length, new Set(used).size, story.name + ' repeats a tool')
+  const shown = story.steps.flatMap(s => Object.keys(s.parts))
+  assert.equal(shown.length, new Set(shown).size, story.name + ' repeats a component for ' + prompts[input])
+  for (const { station, text, tools, parts } of story.steps) {
+    const title = actions[station]
+    const keys = Object.keys(tools)
+    assert(title.trim() && text.trim() && Object.keys(parts).length >= 2)
+    assert(Object.values(tools).every(n => Number.isFinite(n) && n > 0), title + ' needs positive widths')
+    assert(keys.every(id => ids.has(id)), title + ' uses an unknown tool')
+    assert(keys.every(id => data.components.find(c=>c.id===id).category === line[station]),
+      title + ' must use tools from its building')
+    assert.deepEqual(Object.keys(parts), [...new Set(keys.map(id => groupFor.get(id)))], title + ' component order')
+    for (const [id, weight] of Object.entries(parts)) {
+      const card = cards.find(c => c.id === id)
+      assert.equal(weight, card.members.reduce((sum, tool) => sum + (tools[tool.id] ?? 0), 0), card.name + ' weight')
+    }
+  }
+}
+
+// Keep the historical build-order fixture checked separately from product links.
 const planned = {}
 for (const t of tickets) for (const d of t.depends_on) {
   const from = owners.get(t.id), to = owners.get(d)

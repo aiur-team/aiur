@@ -7,6 +7,7 @@ The marketing page at `/` and the handbook at `/docs/` share the Aiur theme. Bui
 | Path under /docs/ | Owner |
 | --- | --- |
 | `/`, `v1/quick-start` | [Overview](docs-app/components/Start.vue), [interactive route](docs-app/components/GuideMap.vue), six categories and first steps. |
+| `v1/skills` | [All skills](docs-app/components/SkillDirectory.vue) follows the same [pinned hierarchy](docs-app/scripts/skills.ts) as the authoring guide. Render responsive, searchable family branches. Keep a direct GitHub source per action, conditional links and separate draft status. |
 | `v0/` | [V0 landing page](docs-app/v0/index.md). Legacy guides and API references keep their original paths. |
 | `guide/`, `reference/`, `concepts/`, `apis/` | Shipped behavior. Keep the current command and installation caveats here. |
 | `reference/components` | Existing product registry and release details. Preserve the route and its fragments. |
@@ -20,6 +21,8 @@ The marketing page at `/` and the handbook at `/docs/` share the Aiur theme. Bui
 Use one factory scene. A gateway represents a computer. A crane represents an agent. The model can change while work moves through the factory. Keep the original ten stories as examples. Use the guide’s icons in the scene and the directory. Show all component names on the stack. The circle and filters emphasize matching items in place. Keep both diagrams available while an individual card is open. Keep text search in the guide.
 
 The [unfiltered stack](src/home/atlas.js) highlights one example per category. Pick a component whose purpose a new visitor can recognize. Keep every icon in place. Clear the suggestions during inspection so dependency highlights have one meaning. The choices have no effect on build order or release status. Reserve red through indigo for categories and violet for the five levels of determinism. The [circle and menu](HOMEPAGE.md#browse-and-select) share one filter. In light mode use the same sand background as the guide.
+
+Order the sidebar and filters from Plan through Integrate. Keep the overview in ticket order. The homepage uses one rounded mean per group while individual tools retain their own ratings. Keep a low-count level intact when the work supports it.
 
 Write one sentence naming the main things a person can do with the component. Use the spec’s `presentation.summary` for the individual guide. For a group with multiple tools, use the shared group summary, features and diagram on the homepage and in the guide. A [compact card](HOMEPAGE.md#browse-and-select) can split the same scope across a short sentence and a few features. Distinguish optional features. Put internal safeguards in the detailed behavior and tests. For Dashboard, describe following work and talking to agents. Test GitHub call counts separately.
 

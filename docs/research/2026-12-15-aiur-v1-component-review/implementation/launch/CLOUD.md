@@ -29,6 +29,8 @@ Keep **Runner** as the entry point. A person or lead agent can request a local w
 
 ## Cloud launch
 
+Start with a read-only capability check. A model listing cannot establish whether the selected session may use the workspace, load a required profile or start a worker. Check [role changes](DELEGATION.md#changing-roles) and [remaining limits](#remaining-limits) before sending work.
+
 These are candidates to verify, never instructions to launch during research. Evaluate subscription clients first, then OpenRouter. Preserve other V0 routes without requiring them all for the [first adapter](PROVIDER.md).
 
 | Route | Start work | Later input, events and limits |
@@ -104,9 +106,27 @@ Bind origin, principal, project, recipient, account, host, session, attempt and 
 
 A transport response proves what that transport accepted. Record the operation ID, destination and observed response. Confirm consumption at the **intended attempt and turn** separately. Track accepted work and independently verified completion only when observed. A read receipt, message echo or assistant prose cannot change ticket status or authorize a merge.
 
+## Remaining limits
+
+Include one short line in the worker brief at entry, resume and any material change to the grant. Use the owner's evidence and trusted time. Report the task deadline, time remaining, spend ceiling and unit. Show remaining spend only with the source, scope and observation time. A reservation and a subscription balance answer different questions.
+
+| Evidence at minute eight | What the worker can rely on |
+| --- | --- |
+| Ten minutes, five credits, three settled and no other pending charges under this grant | Two minutes left. Two credits remain as of that reading. The next action still needs admission. |
+| Same grant, missing usage, no fresh account reading | Two minutes left. Ceiling five credits. Remaining spend unknown. Never restart the clock or restore the allowance. |
+| Estimate rises by five minutes | Finish only verified work that fits. Save progress and the remaining check. Flag unpublished edits. Return incomplete when the grant runs out. |
+
+[Budget](../components/BO-25.md#v1-25-a) checks exposure across overlapping grants. Runner passes a bounded view and enforces the authorized route. Keep balances private across workers. An advisory estimate may change. An approved bound needs fresh authority to increase. If the host cannot enforce a required hard limit after disconnect, decline that mode before cost. A quiet worker, an expired grant or a cancellation acknowledgment cannot release an uncertain reservation.
+
+Prefer the existing [milestone handoff](#published-work). Ask for an extension only when it changes what can safely finish. A new estimate never waives tests or authorizes a replacement worker.
+
 ## Recovery
 
 Reserve a stable key and intent before effects. Bind one route, principal, payer, location, revision, role, tool grant, deadline and budget. Keep provider handles and child and turn references in the owning adapter. Changing the payer, payload, generation or host cannot reuse a finalized launch. Keep secrets out of receipts.
+
+**Tell the worker how much time remains.** Resolve the approved project and caller limits once. Pass the absolute expiry and remaining allowance before the first turn and again on resume. Use a trusted clock. A ten-minute grant leaves two minutes after eight, including disconnection. An estimate can change as complexity emerges. Report progress and preserve the acceptance criteria. Keep working inside the grant. Near expiry preserve a checkpoint. Never silently extend the grant, rush approval or lower the quality bar. A strict unattended cap requires enforcement after caller loss. Otherwise decline that mode. Test [quiet, busy and overrun cases](PROVIDER.md#what-a-clock-can-tell-us).
+
+An empty lookup can arrive before a delayed first launch, even with a perfectly current read. Use [the bounded replay](../../../2026-12-17-reuse-options/probes/RUNNER.md) to challenge resubmission. Require atomic provider deduplication under the same key and intent, or authoritative exclusion of the first effect. A later authorized task gets a new intent. A login change cannot transfer ownership.
 
 | Failure | Smallest safe action |
 | --- | --- |
@@ -122,6 +142,15 @@ Reserve a stable key and intent before effects. Bind one route, principal, payer
 - **Claude Managed Agents.** Try an idle session at an approved commit. Persist the ID. [Open the stream before backfill](https://platform.claude.com/docs/en/managed-agents/events-and-streaming#reconnect-without-missing-events) and dedupe events. Check `processed_at` separately from work acceptance. Check [SDK retries](https://github.com/anthropics/anthropic-sdk-typescript/blob/bd0947d98665dabee7932e46e961d84e5fd3ece0/src/client.ts#L1167) for [create](https://github.com/anthropics/anthropic-sdk-typescript/blob/bd0947d98665dabee7932e46e961d84e5fd3ece0/src/resources/beta/sessions/sessions.ts#L224-L251) and [event send](https://github.com/anthropics/anthropic-sdk-typescript/blob/bd0947d98665dabee7932e46e961d84e5fd3ece0/src/resources/beta/sessions/events.ts#L99-L119). Disable retries on ambiguous writes. Verify [webhook signatures](https://platform.claude.com/docs/en/managed-agents/webhooks#delivery-behavior) and expect delayed, duplicate, dropped or reordered deliveries.
 - **Kimi Hosted Agents.** In [SSE](https://platform.kimi.ai/docs/hosted-agents/event-stream) the stream ID is the cursor. The payload ID deduplicates facts. History may omit deltas. Verify [signed notifications](https://platform.kimi.ai/docs/hosted-agents/webhooks) then read state. Child cursors cannot substitute for parent history.
 - **Subscription clients and HTTP loops.** Missing read-only lookup leaves uncertainty after a lost handle. Never resume with a new prompt to discover whether the old one ran. Review [V0 checkpoints](https://github.com/aiur-team/aiur/blob/b4872f6d2d0e684f9ab0938e29675510dc0898a2/src/test/aiur/open_ai_compat/coding_agent_checkpoint_test.exs#L143). Replaying a completion can spend again.
+
+## Published work
+
+When authorized, publish coherent milestones to the assigned branch and before a planned pause. Prefer the existing Git remote. Include only reviewed work in scope. Record the repository, branch, full commit and ticket generation in the existing handoff. Allow a local-only workflow and state what another machine cannot recover. No push on a timer, new database or forced update.
+
+1. **Reconcile the old worker.** Check the original key, ticket, holds and current claim. A disconnected host, expired lease or missing PR proves no stop. An unknown launch blocks conflicting work only. Continue unrelated tasks.
+2. **Find the work.** Verify any existing PR, its source repository and current head. If it already covers the task, inspect what is left before considering another worker. Before a PR exists verify the ticket branch independently. Compare the expected revision with the advertised ref and the fetched object before preparing a checkout. On a missing, moved or rewritten head, reconcile first. Never silently substitute the default branch, an old checkout or a different fork.
+3. **Resume only what remains.** After verified quiescence and authorized transfer, recheck the grant and use the confirmed commit in a clean checkout. Re-evaluate the target base and acceptance evidence. Unknown local changes may require rework. Preserve the old workspace when it returns. Compare its unique commits and uncommitted changes before any cleanup.
+4. **Fence publication.** Recheck the expected head and writer generation at the destination. If the writer cannot be fenced there, do not promise unattended takeover. The [isolated Git replay](../integration/REPLAY.md#before-a-pull-request) shows why comparing commits alone fails. A new claim never confers credentials.
 
 ## Coverage
 

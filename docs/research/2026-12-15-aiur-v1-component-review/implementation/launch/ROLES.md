@@ -1,6 +1,6 @@
 # One role for the current step
 
-Planning only. A worker can change roles. Give it the current section, issue, exact V1 base and head, caller, allowed files, tool limits and one verifiable result. Verify delivery before acting. A preference ranks permitted routes. Missing requirements stop only the affected step. A role never starts a trial.
+Planning only. A worker can [change roles](DELEGATION.md#changing-roles). Give it the current section, issue, exact V1 base and head, caller, allowed files, tool limits and one verifiable result. Verify delivery before acting. A preference ranks permitted routes. Missing requirements stop only the affected step. A role never starts a trial.
 
 ## lead
 
@@ -14,7 +14,7 @@ Answer the one question that could change the next action. Read the matching spe
 
 ## code
 
-Read the scoped ticket and `node docs/v1.mts reuse <issue>`. Check for another implementation or active owner. Reuse the smallest suitable path. Begin with one failing example for this caller. Cover recovery or invalid input too. Preserve working UI controls. Where the project requires design approval, use the export for the approved revision. Keep unrelated cleanups out. Return the changed paths, exact revision, check results and remaining uncertainty.
+Read the scoped ticket and `node docs/v1.mts reuse <issue>`. Check for another implementation or active owner. Reuse the smallest suitable path. Check the remaining allowance. Keep decisions separate from effects. Begin with one failing example for this caller. Cover recovery or invalid input too. Preserve working UI controls. Where the project requires design approval, use the export for the approved revision. Keep unrelated cleanups out. When authorized, publish coherent progress to the assigned work branch at milestones and before planned pauses. Flag unpublished work. Return the changed paths, exact revision, check results and remaining uncertainty.
 
 ## review
 

@@ -21,7 +21,7 @@ for (const [route, width] of [['components/group-runner', 1366], ['?component=gr
     await expect(cli.locator('.agent-notes')).toBeHidden()
     await expect(card.locator('.feature-list summary')).toHaveCount(3)
     await card.locator('.feature-list summary').first().click()
-    await expect(card.getByText(/Reuse its key to find the same local or cloud run/)).toBeVisible()
+    await expect(card.locator('.feature-list details[open]')).toContainText('After a lost reply, check the same run')
     await expect(cli.getByRole('link',{name:'Claude and ChatGPT subscriptions'})).toHaveAttribute('href','/docs/v1/providers#subscriptions')
     await skills.locator('summary').click()
     await expect(card.locator('.profile-topic[open]')).toHaveCount(2)

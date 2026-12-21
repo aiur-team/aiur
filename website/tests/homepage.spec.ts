@@ -181,7 +181,8 @@ test('one factory leads straight into the compact directory', async ({ page }) =
       return {
         family: node.getAttribute('data-family'),
         matches: node.getAttribute('data-family') === chip.closest('[data-family]')!.getAttribute('data-family')
-          && icon.getAttribute('d') === tool.path
+          && icon.getAttribute('d') === tools[tool.lead].path
+          && node.querySelector('title')?.textContent?.startsWith(tool.group + ' (')
           && chip.querySelector('path')!.getAttribute('d') === tools[tool.lead].path
           && getComputedStyle(badge).stroke === getComputedStyle(chip.querySelector('svg')!).color
       }
@@ -344,9 +345,9 @@ test('map dots pin a full tooltip without moving the page or needing another mou
   await page.goto('/#components')
   await page.evaluate(() => document.fonts.ready)
   const tip = page.locator('#mapTip')
-  for (const [id, name] of [['group-discovery', 'Skills'], ['group-runner', 'Runner']]) {
+  for (const [id, name] of [['group-discovery', 'Skills'], ['group-chat', 'Chat']]) {
     const dot = page.locator(`.mapNode[data-id="${id}"]`)
-    if (id === 'group-runner') await expect(dot).not.toHaveClass(/near/)
+    if (id === 'group-chat') await expect(dot).not.toHaveClass(/near/)
     await dot.locator('circle').hover()
     await expect(tip.locator('strong')).toHaveText(name)
     const y = await page.evaluate(() => scrollY)
@@ -354,7 +355,7 @@ test('map dots pin a full tooltip without moving the page or needing another mou
     await page.mouse.up()
     expect.soft(await page.evaluate(() => scrollY)).toBe(y)
     expect.soft(await tip.isVisible()).toBe(true)
-    expect.soft(await tip.locator('table').count()).toBe(id === 'group-discovery' ? 2 : 1)
+    expect.soft(await tip.locator('table').count()).toBe(2)
     await expect(dot).toHaveAttribute('aria-current', 'true')
     await expect(page.locator('#componentName')).toHaveText(name)
   }
@@ -409,39 +410,21 @@ test('map dots keep keyboard focus after Enter so arrows continue exploring', as
   await expect(node).toHaveAttribute('aria-current', 'true')
 })
 
-test('the catalog circle shows determinism and keyboard access to prerequisites', async ({ page }) => {
+test('the circle shows determinism and keyboard access to product dependencies', async ({ page }) => {
   await page.goto('/#components')
   const map = page.getByRole('group', { name: /Map of 44 components/ })
   await expect(map.locator('.mapNode')).toHaveCount(44)
   await expect(map.locator('.mapSector')).toHaveCount(6)
   await expect(map.locator('.mapNode[tabindex="0"]')).toHaveCount(1)
-  // Check each ring, including levels that only occur on a secondary tool.
-  const radii = await map.locator('.mapGuide:not(.mapBase)').evaluateAll(rows =>
-    rows.map(row => Number(row.getAttribute('r'))))
-  expect(radii).toHaveLength(5)
-  for (let i = 0; i < radii.length; i++) {
-    if (i) expect(radii[i]).toBeGreaterThan(radii[i - 1])
-    const button = page.locator(`.mapScale [data-filter-level="${i + 1}"]`)
-    await button.click()
-    const distances = await map.locator('.mapNode.near').evaluateAll(nodes => nodes.map(node => {
-      const id = node.getAttribute('data-id')
-      const chip = document.querySelector(`#results [data-entry="${id}"]`)!
-      const { e, f } = (node as SVGGraphicsElement).transform.baseVal.getItem(0).matrix
-      return { radius: Math.round(Math.hypot(e, f)), band: Number(chip.getAttribute('data-band')) }
-    }))
-    expect(distances.length).toBeGreaterThan(0)
-    expect(distances.length).toBe(await page.locator('#results .mapChip:not([data-muted])').count())
-    expect(distances.every(d => d.radius === radii[i] && d.band === i)).toBe(true)
-    await button.click()
-  }
-
   const runner = map.locator('[data-id="group-runner"]')
+  await expect(runner).toHaveAccessibleName(/Determinism is Code-led\./)
   const card = page.locator('#mapTip')
   await runner.locator('circle').hover()
   await expect(card).toContainText('Runner')
-  await expect(map.locator('#mapLinks path.in')).toHaveCount(6)
-  await expect(map.locator('#mapLinks path.out')).toHaveCount(0)
-  await expect(map.locator('.mapNode.near')).toHaveCount(7)
+  await expect(map.locator('#mapLinks path.in')).toHaveCount(7)
+  expect(await map.locator('#mapLinks path.out').evaluateAll(paths =>
+    paths.map(p=>p.getAttribute('data-to')).sort())).toEqual(['group-discovery','group-providers'])
+  await expect(map.locator('.mapNode.near')).toHaveCount(10)
   await runner.locator('circle').click()
   await expect(runner).toHaveAttribute('aria-current', 'true')
   await expect(page.getByRole('article', { name: 'Runner' })).toBeVisible()

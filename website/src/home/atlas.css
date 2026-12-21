@@ -177,8 +177,13 @@
  background:color-mix(in srgb,var(--family) 14%,var(--paper));color:var(--family)
 }
 #results:has(.empty:not([hidden])) #stackExample{display:none}
-#results .empty{text-align:center;color:var(--muted);padding-block:8px}
-#results [data-reset]{color:var(--blue);text-decoration:underline;text-underline-offset:3px}
+#results .empty{text-align:center;color:var(--muted);padding-block:8px;font-size:.84rem;line-height:1.4;text-wrap:balance}
+#results .empty :is(a,button){color:var(--blue);text-decoration:underline;text-underline-offset:3px;white-space:nowrap}
+/* On a phone, show the way out before the full stack of muted controls. */
+@media(max-width:800px){
+ #results:has(.empty:not([hidden])){display:grid;grid-template-columns:minmax(0,1fr)}
+ #results .empty{grid-row:1;padding-block:0 8px}
+}
 .starterHint{display:block;margin-top:4px;color:var(--muted);font-size:.76rem}
 .mapChip[data-starter]{position:relative}
 /* Leave the dependency and focus highlights alone while inspecting a component. */

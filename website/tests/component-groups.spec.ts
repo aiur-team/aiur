@@ -1,20 +1,18 @@
 import { expect, test } from '@playwright/test'
-import { readFileSync } from 'node:fs'
+import { directory as data, ratings } from './support/ratings'
 import { groupDirectory } from '../src/home/groups.js'
-import { needs } from '../src/home/needs.js'
 import { examples, interfaces, work, foundations } from '../src/home/stack-groups.js'
 
 test.use({ contextOptions: { reducedMotion: 'reduce' } })
-const data: typeof import('../public/directory.json') = JSON.parse(readFileSync('public/directory.json', 'utf8'))
 type Tool = typeof data.components[number]
 const groups: {
   components: { id: string, name: string, members: Tool[] }[]
   owner: Map<string, string>
   graph: Record<string, string[]>
-  via: Map<string, [Tool, Tool][]>
+  via: Map<string, { consumer: string, supplier: string, reason: string }>
 } = groupDirectory(data)
 
-test('each public tool appears once and every stack path and build input has an owner', () => {
+test('each public tool appears once and every stack path and product example has an owner', () => {
   const ids = groups.components.map(g => g.id)
   const tools = data.components.map(c => c.id)
   expect(ids).toHaveLength(44)
@@ -37,19 +35,59 @@ test('each public tool appears once and every stack path and build input has an 
     for (const peer of peers) expect(ids, id).toContain(peer)
   }
 
-  const cross = Object.entries(needs).flatMap(([from, targets]) => from === 'group-testing' ? [] :
-    targets.filter(to => groups.owner.get(from) !== groups.owner.get(to)).map(to => from + '/' + to))
-  const edges = [...groups.via.values()].flatMap(paths => paths.map(([a,b]) => a.id + '/' + b.id))
-  expect(edges.sort()).toEqual(cross.sort())
-  expect(groups.graph.cli).toEqual(['shared-contracts'])
-  const done = new Set<string>()
-  function visit(id: string, path: string[]) {
-    if (done.has(id)) return
-    if (path.includes(id)) throw new Error('Cycle ' + [...path,id].join(' -> '))
-    for (const next of groups.graph[id]) visit(next,[...path,id])
-    done.add(id)
+  const connections = data.productLinks
+  expect(connections.length).toBeGreaterThan(groups.components.length)
+  const actual = [...groups.via.values()].map(({ consumer, supplier, reason }) => [consumer, supplier, reason])
+  expect(actual).toEqual(connections)
+  expect(groups.graph.cli).toEqual(['group-runner', 'pr-evidence-check', 'merge-queue'])
+  expect(groups.graph['group-runner']).toContain('group-providers')
+  expect(groups.graph.dashboard).toContain('request')
+  expect(groups.graph['group-testing']).toEqual([])
+  for (const [a,b] of connections) {
+    const from = groups.owner.get(a)!
+    const to = groups.owner.get(b)!
+    expect(from).not.toEqual(to)
+    expect(groups.graph[from]).toContain(to)
   }
-  for (const id of ids) visit(id,[])
+})
+
+test('the circle keeps every group including MCP in one ring and clockwise order across filters', async ({page}) => {
+  await page.goto('/#components')
+  const map = page.locator('#mapSvg')
+  await expect(map.locator('.mapNode')).toHaveCount(ratings.length)
+  const radii = await map.locator('.mapGuide:not(.mapBase)').evaluateAll(rows =>
+    rows.map(row => Number(row.getAttribute('r'))))
+  expect(radii).toHaveLength(5)
+  for (let i = 1; i < radii.length; i++) expect(radii[i]).toBeGreaterThan(radii[i - 1])
+
+  const order = data.categories.flatMap(category => ratings.filter(g => g.category === category.id)
+    .sort((a,b) => a.level - b.level || a.name.localeCompare(b.name, 'en')))
+  const check = async (level: number, category = '') => {
+    const matches = order.filter(g => (!level || level === g.level) && (!category || category === g.category))
+    const dots = await map.locator('.mapNode').evaluateAll(nodes => nodes.map(node => {
+      const { e, f } = (node as SVGGraphicsElement).transform.baseVal.getItem(0).matrix
+      // Read the angle clockwise from twelve o'clock, independent of SVG insertion order.
+      const angle = (Math.atan2(e, -f) + 2 * Math.PI) % (2 * Math.PI)
+      return { id: node.getAttribute('data-id'), angle, radius: Math.round(Math.hypot(e, f)),
+        active: node.classList.contains('near'), href: node.getAttribute('href') }
+    }).sort((a,b) => a.angle - b.angle))
+    expect(dots.map(({id, radius, href}) => ({id, radius, href}))).toEqual(
+      order.map(g => ({id: g.id, radius: radii[g.level - 1], href: '#component/' + g.id})))
+    expect(dots.filter(dot => dot.active).map(dot => dot.id)).toEqual(matches.map(g => g.id))
+    const stack = await page.locator('#stackMap [data-entry]:not([data-muted])').evaluateAll(items =>
+      items.map(item => [item.getAttribute('data-entry'), Number(item.getAttribute('data-band'))]).sort())
+    expect(stack).toEqual(matches.map(g => [g.id, g.level - 1]).sort())
+    await expect(page.locator('#tally')).toHaveText(matches.length + (matches.length === 1 ? ' component' : ' components'))
+  }
+  await check(0)
+  for (let level = 1; level <= radii.length; level++) {
+    await page.locator(`.mapScale [data-filter-level="${level}"]`).click()
+    await check(level)
+  }
+  await page.locator('#mapLegend [data-legend=extend]').click()
+  await page.locator('.mapScale [data-filter-level="3"]').click()
+  await check(3, 'extend')
+  await expect(map.locator('.mapNode.near').first()).toHaveAttribute('data-id', 'mcp-server')
 })
 
 test('Voice combines four tools on one card and preserves links to individual guides', async ({page}) => {
@@ -64,7 +102,8 @@ test('Voice combines four tools on one card and preserves links to individual gu
   await expect(features).toHaveText([
     'Transcribe speech as you talk', 'Interrupt a two-way conversation', 'Choose a voice and save narration'
   ])
-  await expect(card.locator('.levelName')).toHaveText('Shared + Code')
+  await expect(card.locator('.levelName')).toHaveText('Code')
+  await expect(card.locator('.levelName .lit')).toHaveCount(5)
   await expect(card.locator('.levelName')).toHaveAttribute('title', /Voice Conversation — Shared.*Speech Synthesis — Code/)
   await expect(diagram).toHaveCount(1)
   await expect(diagram.locator('.flowOutputs li')).toHaveText(['Transcript', 'Spoken reply', 'Audio file'])
@@ -88,17 +127,39 @@ test('Voice combines four tools on one card and preserves links to individual gu
   await expect(card.locator('#componentName')).toHaveText('Gateway')
   await expect(features).toHaveCount(3)
   await expect(docs).toHaveAttribute('href','/docs/components/host-capacity')
+})
+
+test('Skill only points to MCP Builder without putting MCP in a second ring', async ({page}) => {
   await page.goto('/?level=1#components')
-  await expect(page.locator('#results .mapChip:visible')).toHaveCount(44)
-  await expect(page.locator('#tally')).toHaveText(/^1\b/)
-  const match = page.locator('#results .mapChip:not([data-muted])')
-  await expect(match).toHaveCount(1)
-  await expect(match).toHaveAccessibleName('MCP')
-  await match.click()
-  await expect(card.locator('#componentName')).toHaveText('MCP')
-  await expect(card.locator('.levelName')).toHaveText('Skill only + Code')
-  await expect(features).toHaveCount(3)
-  await expect(page).toHaveURL('/?level=1#component/mcp-builder')
+  const stack = page.locator('#results')
+  await expect(stack.locator('.mapChip:visible')).toHaveCount(44)
+  await expect(stack.locator('.mapChip:not([data-muted])')).toHaveCount(0)
+  await expect(page.locator('#tally')).toHaveText('0 components')
+  const empty = stack.locator('.empty')
+  await expect(empty).toBeVisible()
+  await expect(empty.getByRole('link', {name: 'MCP Builder'})).toHaveAttribute('href', '/docs/components/mcp-builder')
+  await empty.getByRole('button', {name: 'Clear filters'}).click()
+  await expect(stack.locator('.mapChip:not([data-muted])')).toHaveCount(44)
+  await expect(empty).toBeHidden()
+})
+
+test('MCP opens its group guide while a tool bookmark keeps its exact destination', async ({page}) => {
+  await page.goto('/?level=3#components')
+  const mcp = page.locator('#stackMap [data-entry=mcp-server]')
+  await expect(mcp).not.toHaveAttribute('data-muted')
+  await mcp.click()
+  await expect(page).toHaveURL('/?level=3#component/mcp-server')
+  const card = page.getByRole('article', { name: 'MCP', exact: true })
+  await expect(card.locator('.levelName')).toHaveText('Shared')
+  await expect(card.locator('.unitDocs')).toHaveAttribute('href', '/docs/?group=mcp#component-detail')
+  await page.goto('/?level=3#component/mcp-builder')
+  await expect(card.locator('.unitDocs')).toHaveAttribute('href', '/docs/components/mcp-builder')
+  await expect(card.locator('.levelName')).toHaveText('Shared')
+  await expect(page).toHaveURL('/?level=3#component/mcp-builder')
+  await page.goto('/?category=extend&level=1#component/mcp-builder')
+  await expect(page).toHaveURL('/?category=extend#component/mcp-builder')
+  await expect(card.locator('.levelName')).toHaveText('Shared')
+  await expect(card.locator('.unitDocs')).toHaveAttribute('href', '/docs/components/mcp-builder')
 })
 
 for (const width of [320,1440]) {
@@ -157,6 +218,9 @@ test('a mobile category links to its component guide and back to the same card',
   await page.getByRole('button', { name: 'Runner', exact: true }).click()
   await expect(page).toHaveURL(/\?category=run#component\/group-runner$/)
   const article = page.getByRole('article', { name: 'Runner' })
+  await expect(article.locator('.levelName')).toHaveText('Code-led')
+  await expect(article.locator('.levelName')).toHaveAttribute('title', /Agent Runner — Code.*Capability Routing — Skill-led/)
+  await expect(article.locator('.levelName .lit')).toHaveCount(4)
   await article.getByRole('link', { name: /Read more/ }).click()
   await expect(page).toHaveURL('/docs/?group=runner#component-detail')
   await page.waitForLoadState('load')
@@ -183,4 +247,39 @@ test('a mobile category links to its component guide and back to the same card',
   await page.goBack()
   await expect(page).toHaveURL(/\?category=run#component\/group-runner$/)
   await expect(article).toBeInViewport()
+})
+
+test('compact cards align category and determinism with the title on desktop', async ({ page }) => {
+  await page.goto('/#components')
+  const items = page.locator('#stackMap [data-entry]')
+  await expect(items).toHaveCount(data.groups.length)
+  await page.evaluate(() => document.fonts.ready)
+  for (const width of [1280, 1440]) {
+    await page.setViewportSize({ width, height: 850 })
+    const rows = await items.evaluateAll(tiles => tiles.map(tile => {
+      if (tile.getAttribute('aria-expanded') !== 'true') (tile as HTMLButtonElement).click()
+      const card = document.querySelector('#finder')!
+      const box = (selector: string) => card.querySelector(selector)!.getBoundingClientRect()
+      const title = box('#componentName')
+      const family = box('.family')
+      const level = box('.levelName')
+      const middle = title.top + title.height / 2
+      const pager = box('.cardSteps')
+      const top = card.querySelector('.flowRecipient')?.getBoundingClientRect()
+      return {
+        id: tile.getAttribute('data-entry'),
+        aligned: [family, level].every(tag => tag.top <= middle && tag.bottom >= middle),
+        spaced: title.right < family.left && family.right < level.left && level.right < pager.left,
+        clear: !top || top.bottom < pager.top || top.top > pager.bottom || top.right < pager.left,
+        height: Math.round(card.getBoundingClientRect().height)
+      }
+    }))
+    for (const { id, ...layout } of rows)
+      expect(layout, width + 'px ' + id).toMatchObject({ aligned: true, spaced: true, clear: true })
+    // Allow extra rows for dense interfaces. Ordinary cards should not move
+    // the next section each time someone presses an arrow.
+    const shortest = Math.min(...rows.map(row => row.height))
+    expect(rows.filter(row => row.height > shortest + 2).length).toBeLessThanOrEqual(4)
+    expect(Math.max(...rows.map(row => row.height)) - shortest).toBeLessThan(60)
+  }
 })

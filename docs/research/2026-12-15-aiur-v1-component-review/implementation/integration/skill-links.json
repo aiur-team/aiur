@@ -1,5 +1,5 @@
 [
-  {"id":"BO-01","task":"Run or recover one attempt","when":[["The checkout must be isolated","BO-26"],["The active role requires pinned instructions","BO-41"],["A newly requested result may have an owner","BO-08"]]},
+  {"id":"BO-01","task":"Run or recover one attempt","when":[["The checkout must be isolated","BO-26"],["The active role requires pinned instructions","BO-41"],["A newly requested result may have an owner","BO-08"],["A different worker needs a portable summary","handoff"]]},
   {"id":"BO-02","task":"Explain a GitHub read budget or stale result","when":[["A viewer may be causing upstream reads","BO-17"]]},
   {"id":"BO-03","task":"Check exclusive ownership of work","when":[["Two tracker identities may refer to the same issue","BO-07"]]},
   {"id":"BO-04","task":"Check one operation declaration and its examples"},
@@ -10,7 +10,7 @@
   {"id":"BO-09","task":"Explain ticket state, simultaneous holds and eligibility","when":[["The holder is disputed","BO-03"],["Tracker facts disagree","BO-07"]]},
   {"id":"BO-10","task":"Check evidence for the proposed revision","when":[["Visual parity is required","fidelity"]]},
   {"id":"BO-11","task":"Choose a landing path or explain a stalled merge","when":[["A check is missing or failing","BO-34"],["The base may be unhealthy","BO-06"]]},
-  {"id":"BO-12","task":"Find boundary violations or duplicate implementation","when":[["Two owners offer similar behavior","reuse"]]},
+  {"id":"BO-12","task":"Find boundary violations or duplicate implementation","when":[["Two owners offer similar behavior","reuse"],["A caller or import still needs source evidence","BO-55"]]},
   {"id":"BO-13","task":"Check the worker isolation boundary","when":[["The workspace may be shared","BO-26"]]},
   {"id":"BO-14","task":"Explain review policy and human escalation","when":[["The proof may belong to a different revision","BO-10"],["A disputed boundary warrants independent review","deep"]]},
   {"id":"BO-15","task":"Decide whether to skip a Request, ship provisionally or wait for a Command","when":[["An agent needs to weigh the choice or draft the question","brief"],["A later Command changes delivered work","BO-08"],["A typed setting or enforced bound is unclear","BO-21"],["The review needs aggregate evidence of approvals or corrections","BO-33"]]},

@@ -102,15 +102,15 @@ async function copy(button,value){
  },2100);
 }
 export function displayDirectory(data){
- const {components}=data;
- backdrop($('#catalogBackdrop'),components);
- const byId=new Map(components.map(c=>[c.id,c]));
+ backdrop($('#catalogBackdrop'),data.components);
+ const catalog=groupDirectory(data);
+ const byId=new Map(catalog.components.map(c=>[c.id,c]));
  // The animation can load without the catalog. Its component badges use the same paths as the list.
  const marks=$('#factory defs');
  const families=new Map(data.categories.map(g=>[g.id,g.title]));
  for(const ref of $$('#factory [href^="#yd-icon-"]')){
   const id=ref.getAttribute('href').slice(1);
-  const c=byId.get(id.slice('yd-icon-'.length));
+  const c=byId.get(catalog.owner.get(id.slice('yd-icon-'.length)));
   const building=ref.closest('[data-chamber]');
   building.dataset.family=c.category;
   const title=document.createElementNS('http://www.w3.org/2000/svg','title');
@@ -121,10 +121,8 @@ export function displayDirectory(data){
  }
  $('#ask').textContent=data.prompt;
  $('#copyPrompt').onclick=e=>copy(e.currentTarget,$('#ask').textContent);
- follow({yard,byId,families,glyph,esc,reduced});
- // Keep the full tool catalog for ticket stories and bookmarks.
- const catalog=groupDirectory(data);
- const trace=factoryStack({byId:new Map(catalog.components.map(c=>[c.id,c])),glyph,esc});
+ follow({yard,byId,owner:catalog.owner,glyph,esc,reduced});
+ const trace=factoryStack({byId,glyph,esc});
  const panel=directory({data:catalog,esc,menu,glyph});
  const select=atlas({data:catalog,glyph,esc,trace,...panel});
  panel.connect(select);

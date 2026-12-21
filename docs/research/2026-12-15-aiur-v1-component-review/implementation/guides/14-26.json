@@ -26,7 +26,7 @@
     "features": [
       ["Show the choice and its impact","An agent can share options and a recommendation even without a ticket."],
       ["Keep other work moving","Optional feedback can wait. Only a step that depends on an answer has to pause."],
-      ["Record the Command once","Each revision accepts one authorized answer. A retry returns its receipt."]
+      ["Record the Command once","One authorized answer per revision. Retries return its receipt. Save unrelated feedback separately."]
     ],
     "diagram": {
       "input": ["agent","Agent asks"],
@@ -116,7 +116,7 @@
     "features": [
       ["Map out a workflow","Connect steps by what they need and spot circular dependencies before launch."],
       ["Wait only where needed","Keep independent steps running while a reviewer checks a specific version."],
-      ["Reuse verified outputs","Resume from matching results. Recheck any step whose inputs or required evidence changed."]
+      ["Reuse verified outputs","Recheck changed inputs. A successful build can still miss part of the request."]
     ],
     "diagram": {
       "input": ["map","Saved plan"],
@@ -136,7 +136,7 @@
   {
     "id": "BO-20",
     "features": [
-      ["Check the current session","Check send, reply, wake and reconnect separately. A cloud session may receive but lack a way to reply."],
+      ["Check the current session","Probe launch without starting a worker. Check send, reply, wake and reconnect separately."],
       ["Prefer built-in tools","Try a native message, then an authorized Runner connection to the same agent if direct chat is missing."],
       ["Find an approved alternative","Use an approved bridge for missing features. Stop on refusal. Check uncertain sends before any retry."]
     ],
@@ -248,7 +248,7 @@
     "features": [
       ["Preview the budget","Check included usage and extra credits separately. Hold a strict spending limit if the cost is unknown."],
       ["Share one spending limit","Two machines competing for the last credit can reserve it only once."],
-      ["Return unused funds","Settle the reservation against measured usage after the run stops."]
+      ["Return unused funds","Settle measured usage after a confirmed stop. A lost connection leaves the reservation in place."]
     ],
     "diagram": {
       "input": ["banknotes","Run budget"],
@@ -267,7 +267,7 @@
   {
     "id": "BO-26",
     "features": [
-      ["Start at the right commit","Check the repository and revision before an agent begins editing."],
+      ["Start at the right commit","Verify the expected branch and fetched commit before setup. Stop on a missing or changed revision."],
       ["Keep parallel edits separate","Give each worker a private copy, even when both start from the same commit."],
       ["Preview cleanup safely","See what can move to trash and why active or borrowed folders stay put."]
     ],

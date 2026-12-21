@@ -19,9 +19,9 @@
     "name": "Tickets",
     "category": "plan",
     "members": ["group-tickets","work-claims","group-tracker"],
-    "summary": "Keep one owner and one status for each issue across machines.",
+    "summary": "See who owns an issue and what can move forward on any machine.",
     "choice": "preset",
-    "features": ["Link issues by stable ID","Claim or hand off work","Track pauses and blockers"],
+    "features": ["Match issues to existing work","Claim or hand off work","Track pauses and blockers"],
     "diagram": {"input":["clipboard-document-list","Issue"],"center":"Ticket","work":["lock-closed","Work claim"],"outputs":[["user-circle","Owner"],["pause-circle","Holds"],["arrow-top-right-on-square","Next step"]]},
     "boundary": "Offer tracking, lifecycle and claims together. A read-only issue lookup must work without a claim or write access."
   },
@@ -59,9 +59,9 @@
     "members": ["group-runner","capability-routing"],
     "summary": "Delegate work to a local or cloud agent and follow its progress.",
     "choice": "list",
-    "features": ["Check which tools are available","Set tool and time limits","Reconnect without starting over"],
+    "features": ["Check access without launching","Set tool, time and spend limits","Reconnect to the same run"],
     "diagram": {"input":["chat-bubble-bottom-center-text","Prompt"],"center":"Agent","work":["folder-open","Workspace"],"signal":["progress-bar","Progress"],"recipient":["window","Your app"],"outputs":[["archive-box","Output"],["document-text","Summary"],["clipboard-document-list","Exit status"]]},
-    "boundary": "Check what the session can do first. A supported subscription can work without an API key."
+    "boundary": "Inspect a session without starting work. Runner tracks the attempt. Tickets tracks delivery. Eligible subscriptions need no API key."
   },
   {
     "name": "Sandbox",
@@ -77,7 +77,7 @@
     "members": ["workspace-manager","workspace-prewarming"],
     "summary": "Give each agent a clean checkout without repeating setup.",
     "choice": "share",
-    "features": ["Start from a pinned commit","Reuse verified setup files","Preview cleanup before removal"],
+    "features": ["Start at a verified commit","Reuse verified setup files","Preview cleanup before removal"],
     "diagram": {"input":["code-bracket","Commit"],"center":"Checkout","work":["fire","Optional warmup"],"outputs":[["folder-open","Private files"],["document-check","Setup status"]]},
     "boundary": "Use one checkout owner with an optional prewarm hook. A failed warmup must leave a usable checkout."
   },
@@ -147,7 +147,7 @@
     "name": "Tests",
     "category": "ship",
     "members": ["group-testing","group-code-health"],
-    "summary": "Catch broken integrations and overlapping code before release.",
+    "summary": "Check a rule in any project and catch broken integrations before release.",
     "choice": "list",
     "features": ["Try a fresh install","Compare results across clients","Flag duplicate code and imports"],
     "diagram": {"input":["cube","Package"],"center":"Tests","work":["code-bracket-square","Code checks"],"outputs":[["check-badge","Results"],["document-duplicate","Duplicates"],["link","Bad imports"]]},

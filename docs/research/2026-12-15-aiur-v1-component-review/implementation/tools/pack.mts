@@ -7,9 +7,9 @@ import {groups,loadOptions,describeLanguage,modes,shapes} from '../../../2026-12
 import {byTicket} from '../integration/model.mts'
 import {current,githubCases} from '../integration/acceptance.mts'
 import {skillTree} from '../integration/skill-tree.mts'
-import {note as verificationNote, workflowNote, handoffNote} from '../integration/methods.mts'
+import {note as verificationNote, verificationCue, probes, workflowNote, handoffNote} from '../integration/methods.mts'
 import {capacityChecks,harnessChecks,impactNotes,intakeSections,loadExamples} from '../launch/examples.mts'
-import {routeChecks} from '../launch/route-checks.mts'
+import {routeFixture} from '../launch/route-checks.mts'
 import {providerNotes,khalaSections} from '../launch/provider-owners.mts'
 import {deferredNotice,renderOrder,placeOf} from '../launch/order.mts'
 import {displayName, presentation} from './presentation.mjs'
@@ -145,6 +145,8 @@ Refresh owner and callers on pickup. Use a fixture for unavailable peers. Stop o
     const peer='[Review with '+boundary.peer+'](../integration/'+boundary.path+')'
     const verification=verificationNote(r.id).replace('/aiur-component-test formal',
       '[/aiur-component-test formal](../integration/VERIFICATION.md#one-procedure-for-any-repository)')
+    const studies=probes[r.id]?.map(path=>'['+path.split('.')[0]+'](../../../2026-12-17-reuse-options/probes/'+path+')')
+    const evidence=studies?'Prior experiments · '+studies.join(' · ')+'\n\n':''
     const workflow=workflowNote(r.id)
     const handoff=handoffNote(r.id)
     const harness=harnessChecks[r.id] ? '\n\n[Trust boundary](../integration/HARNESS.md) · '+harnessChecks[r.id] : ''
@@ -152,8 +154,8 @@ Refresh owner and callers on pickup. Use a fixture for unavailable peers. Stop o
     const registry=id==='BO-24' ? '\n\n[Registry check](../launch/MODEL-REGISTRY.md#implementation-scope) · '+byId(examples,id).cases[r.id].join(' ') : ''
     const voice=id==='BO-74' ? '\n\n[Voice Adapters fixture](../integration/VOICE.md) · '+byId(examples,id).cases[r.id].join(' ') : ''
     const prompt=phase ? '\n\n[Prompt example · '+phase+'](../integration/INTAKE.md#'+phase.toLowerCase()+') · '+byId(examples,id).cases[r.id].join(' ') : ''
-    const fixture=routeChecks[r.id]
-    const cloud=fixture ? '\n\n[Cloud fixture](../launch/CLOUD.md#'+fixture[0]+') '+fixture[1] : ''
+    const fixture=routeFixture(r.id)
+    const exampleNote=fixture ? '\n\n['+fixture.label+'](../'+fixture.href+') '+fixture.check : ''
     const position=placeOf(r.id)
     return `### ${r.id}
 
@@ -165,9 +167,9 @@ ${r.tracker?issue(r.tracker)+' · '+code('node docs/v1.mts '+r.tracker)+' · ':'
 
 ${outcome}${prompt}${harness}${voice}${registry}
 
-**Check** ${code(accept)}${cloud}${boundary.change?'\n\n**Boundary check** · '+boundary.check:''}${capacityChecks[r.id]?'\n\n[Capacity check](../integration/HOST-CAPACITY.md#ticket-checks) · '+capacityChecks[r.id]:''}${githubCases[r.id]?'\n\n[GitHub freshness](../integration/FRESHNESS.md) · '+githubCases[r.id]:''}
+**Check** ${code(accept)}${exampleNote}${boundary.change?'\n\n**Boundary check** · '+boundary.check:''}${capacityChecks[r.id]?'\n\n[Capacity check](../integration/HOST-CAPACITY.md#ticket-checks) · '+capacityChecks[r.id]:''}${githubCases[r.id]?'\n\n[GitHub freshness](../integration/FRESHNESS.md) · '+githubCases[r.id]:''}
 
-${verification?'**[Verification choice](../integration/ASSURANCE.md)** · '+verification+'\n\n':''}${workflow?'**[Loops and graphs](../integration/LOOPS.md)** · '+workflow+'\n\n':''}${handoff?'**[Handoff](../integration/HANDOFFS.md)** · '+handoff+'\n\n':''}${r.depends_on.length?'Needs '+r.depends_on.map(k=>'['+k+']('+byId(order,k).component+'.md#'+k.toLowerCase()+')').join(' · '):'Independent first example.'}`
+${verification?'**[Verification choice](../integration/ASSURANCE.md)** · '+verification+'\n\n':''}${evidence}${workflow?'**[Loops and graphs](../integration/LOOPS.md)** · '+workflow+'\n\n':''}${handoff?'**[Handoff](../integration/HANDOFFS.md)** · '+handoff+'\n\n':''}${r.depends_on.length?'Needs '+r.depends_on.map(k=>'['+k+']('+byId(order,k).component+'.md#'+k.toLowerCase()+')').join(' · '):'Independent first example.'}`
   })
   const ownership=upstreams.length ? upstreams.map(dep=>'- ['+dep.id+' · '+displayName(byId(plan.tickets,dep.id))+']('+dep.id+'.md#interfaces)').join('\n') : 'No prerequisite component. Keep the first example local.'
   const integrations=id==='BO-77' ? 'The final report collects consumer proofs from '+upstreams.map(u=>link(u.id)).join(', ')+'. Narrow pilots take only their declared cases.' : ownership
@@ -188,6 +190,8 @@ ${guideMarkdown(guides.get(id))}
 [Decision](#design) · [Interfaces](#interfaces) · [Implementation units](#implementation-units) · [Test scenarios](#test-scenarios) · [Owner review](../REVIEW.md)
 
 ## Design
+
+${verificationCue(id,'design')}
 
 **${modes[review.mode]}** · ${review.start}
 

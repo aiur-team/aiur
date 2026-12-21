@@ -4,8 +4,10 @@ import { useData, useRouter } from 'vitepress'
 import { data } from './directory.data'
 import { glyph } from '../../src/home/glyphs.js'
 import { useReadingMode } from './reading-mode'
-import { families, groupFor, guideLink } from './guide-route'
+import { families as routeFamilies, groupFor, guideLink } from './guide-route'
 
+// Browse in spectrum order here. The overview follows the ticket's route.
+const families = data.families.map(({ id }) => routeFamilies.find(group => group.id === id)!)
 const { agent } = useReadingMode()
 const { page } = useData()
 const router = useRouter()

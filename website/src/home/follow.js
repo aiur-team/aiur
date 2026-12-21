@@ -58,11 +58,11 @@ function layout(open,still){
  }
 }
 
-export function follow({yard,byId,glyph,esc,reduced}){
+export function follow({yard,byId,owner,glyph,esc,reduced}){
  const hero=$('.hero'),start=$('#followTicket'),host=$('#factory'),marker=$('#ticketBeacon');
  const exit=$('#exitTour'),rail=$('#routeStops'),play=$('#playStory');
  const previous=$('#previousStep'),next=$('#nextStep'),label=host.getAttribute('aria-label');
- const stations=buildings.flat().map(id=>byId.get(id));
+ const stations=buildings.flat().map(id=>byId.get(owner.get(id)));
  const focus=camera(host,marker,yard.setView);
  let story,stops,progress,index,active,time,zoom,origin,initial,finish;
  // The train supplies the original input. Each new Follow picks a different
@@ -135,8 +135,8 @@ export function follow({yard,byId,glyph,esc,reduced}){
  }
  function describe(i){
   index=i;
-  const {station}=story.steps[i],owner=stations[station];
-  marker.dataset.family=owner.category;
+  const {station}=story.steps[i];
+  marker.dataset.family=stations[station].category;
   delete marker.dataset.stage;
   marker.innerHTML=`<i></i><span>${esc(stages[station])}</span>`;
   const status=`${story.name}. ${actions[station]}. ${Object.keys(story.steps[i].parts).map(id=>byId.get(id).name).join(', ')}.`;
@@ -166,7 +166,7 @@ export function follow({yard,byId,glyph,esc,reduced}){
  start.onclick=()=>{
   const arrival=yard.arrival();
   origin=arrival.origin;
-  story=forInput(journeys[nextStory],arrival.input);
+  story=forInput(journeys[nextStory],arrival.input,owner);
   nextStory=(nextStory+1)%journeys.length;
   tour.route={...journey(story.steps.map(s=>s.station),arrival.j,story.model),origin};
   stops=tour.route.run.steps;

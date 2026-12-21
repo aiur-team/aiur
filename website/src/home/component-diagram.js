@@ -32,7 +32,8 @@ export function componentDiagram({diagram,icon,name}){
    <div class="flowInput">${label(input,28)}</div>
    ${wire('input')}
    <div class="flowUnit">${label([symbol,center],33)}</div>
-   ${work?`<div class="flowEnd below"><div class="flowWork">${label(work,16)}</div></div>`:''}
+   ${work?`<div class="flowWire down" aria-hidden="true"></div>
+    <div class="flowEnd below"><div class="flowWork">${label(work,16)}</div></div>`:''}
    ${signal?`<div class="flowEnd above"><div class="flowRecipient">${label(recipient,17)}</div></div>
     ${wire('up')}<div class="flowEnd channel"><div class="flowSignal">${label(signal,16)}</div></div>`:''}
    ${wire('finish',outputs.length)}

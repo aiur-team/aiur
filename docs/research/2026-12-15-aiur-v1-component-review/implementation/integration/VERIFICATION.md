@@ -6,6 +6,24 @@
 
 [78 component choices](METHODS.md) · [Languages and alternatives](../../../2026-12-17-reuse-options/VERIFIERS.md) · [Flaky tests and main](TEST-HEALTH.md)
 
+## Design for verification
+
+**Design every component so someone else can check its important decisions.** Start with a direct test. Formal verification stays optional unless the project already requires it. A reader should be able to ask what could go wrong, see the inputs that decide the answer and tell whether the actual effect matched it.
+
+- **State the rule.** Pick one consequential promise. Describe a permitted outcome and the smallest violation. Keep subjective calls with the person or agent. For a design skill, for example, check which reviewed revision the agent used. Leave visual quality to a reviewer.
+- **Expose the decision.** Separate the input and expected result from effects such as writing a file or starting a process. Name the premise the caller must establish. An existing example, transition or command transcript can do this. Avoid a second implementation, a new interface or a checker dependency just to express the rule.
+- **Check the connection.** Replay the example at the actual boundary. If an assumption is false or the effect is unobservable, identify that gap. The [design rows](METHODS.md) give one starting point per owner. They measure neither implementation readiness nor proof coverage.
+
+### Runner recovery
+
+| Question | What we know |
+| --- | --- |
+| What must hold? | [Recovering one attempt](../components/BO-01.md#v1-01-c) must never start a second worker while the first submission might still arrive. An empty lookup can precede a delayed start. |
+| What did the model check? | [TLC explored 15 states](../../../2026-12-17-reuse-options/probes/RUNNER.md) with lookup alone. It found at most one start. Retrying after an empty lookup allowed two starts. A separate 38-state model assumed the provider atomically deduplicated the same key. Neither model covers time, cancellation, failover or eventual progress. |
+| What remains open? | [Exercise the selected adapter](../launch/PROVIDER.md#smallest-discriminating-exercise) with one lost reply and a clean second reader. Count actual starts. Recover the original result or report uncertainty. A finite protocol result leaves TypeScript, the provider and the [installed package](../components/BO-01.md#v1-01-d) unverified. |
+
+For a different repository, apply the [same procedure](#one-procedure-for-any-repository) to its own rule. For example, the [inventory transfer](#a-downstream-example) separates a calculation over coins from a saved game. The project keeps its language, tools, evidence and approval policy.
+
 ## Choose by the question
 
 | Question | Smallest useful check | What the result covers |

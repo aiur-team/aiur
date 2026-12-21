@@ -86,7 +86,7 @@ export function userGuides(root: string) {
     const related = cues.filter(([, target]) => !isDeferred(target)).map(([cue, target]) => {
       const next = skills.get(target)!
       const owner = rows.find(r => r.id === target)
-      const resource = target === 'formal' ? { topic: '/v1/verification#formal-verification' } : {}
+      const resource = target === 'formal' ? { topic: directory.formal.topic } : {}
       return { cue, name: next.name, slug: owner?.slug, task: next.task, ...resource }
     }).filter(item => !card.optionalSkills?.some(s => s.slug === item.slug))
     if (provided?.length) {
@@ -123,7 +123,7 @@ export function userGuides(root: string) {
       localSettings: workflow
         ? 'Only the local owner can map a name such as “work” to a Claude.ai subscription in Claude Code. Keep credentials and profile paths out of project settings. Console credentials outside the profile are unsupported.'
         : undefined,
-      example, detail, recovery, dashboard, data, metric, guidance: profile.host,
+      example, detail, recovery, dashboard, data, metric, guidance: profile.host, checks: directory.checks[slug],
       ownership: [...rules.map(r => r.rule), ...(workflow ? [accounts.ownership as string] : [])], ...connections, path: '/docs/components/' + slug
     }
     for (const target of connections.dependencies) assert(bySlug.has(target), slug + ' references unpublished input ' + target)

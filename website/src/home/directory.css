@@ -5,7 +5,7 @@
 #factory [data-crystal]{filter:drop-shadow(0 0 12px #009aff80)}
 #mast nav a{white-space:nowrap}
 #finder{
- --space:clamp(14px,1.3vw,20px);
+ --space:clamp(12px,1.15vw,16px);
  min-width:0;container-type:inline-size;
  position:relative;padding:var(--space);border-radius:20px;scroll-margin-block:16px
 }
@@ -30,111 +30,121 @@
 .cardWindow:has(.outgoing){overflow:clip;overflow-clip-margin:6px}
 .outgoing{position:absolute;inset:0 0 auto;pointer-events:none}
 .unitBody{
- display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);
- align-items:start;gap:12px var(--space)
+ display:grid;grid-template-columns:minmax(0,1.12fr) minmax(0,1fr);
+ align-items:start;gap:8px var(--space)
 }
-.unitBody .componentGraphic{margin-top:calc(60px - var(--space))}
-.unitBody .flowDiagram{padding-block:0;grid-template-rows:auto auto minmax(5rem,auto) auto}
-.unitBody .flowOutputs li{min-height:2.65em}
-.unitBody .flowUnit{padding-block:10px}
-.unitBody .flowRecipient{padding:5px 11px}
-.unitBody .flowWire.up{height:1.6em;margin-block:3px}
-.unitTitle,.unitIcon,.unitTags,.levelName,.levelName span,.channels dd,.channels span,
+.unitBody .componentGraphic{margin-top:calc(55px - var(--space));max-width:23rem}
+.unitBody .flowDiagram{padding-block:0;font-size:clamp(.76rem,3.6cqi,.82rem)}
+.unitBody .flowOutputs li{min-height:2.13em}
+.unitBody .flowDiagram:has(.flowWork){--work-gap:16px}
+.unitBody .flowUnit{padding-block:8px}
+.unitBody .flowRecipient{padding:3px 8px}
+.unitHeading,.unitTitle,.unitIcon,.unitTags,.levelName,.levelName span,.channels dd,.channels span,
 .unitCommands,.unitDocs{display:flex;align-items:center;gap:7px}
-.unitTags,.channels dd{flex-wrap:wrap}
-.unitTitle{gap:12px}
-.unitTitle h2{font:670 clamp(1.3rem,3.5cqi,1.6rem)/1.16 var(--font);color:var(--ink);letter-spacing:-.03em;overflow-wrap:anywhere}
+.unitHeading,.unitTags,.channels dd{flex-wrap:wrap}
+.unitHeading{gap:6px 11px}
+.unitTitle{gap:9px;min-height:38px}
+.unitBody .unitHeading h2{font:670 clamp(1.25rem,3.1cqi,1.6rem)/1.16 var(--font);color:var(--ink);letter-spacing:-.03em;overflow-wrap:anywhere}
 /* Both themes use the deeper family shade under the white glyph. */
 .unitIcon{flex:none;justify-content:center;color-scheme:light;background:var(--family);width:40px;height:40px;border-radius:12px;color:#fff}
 .unitIcon svg{stroke-width:2}
 @media(forced-colors:active){.unitIcon{background:Highlight;color:HighlightText}}
-.unitTags{margin-top:8px;font-size:.8rem;color:var(--muted);font-weight:550;gap:8px 13px}
-.unitTags .family{padding:4px 10px}
+.unitTags{font-size:.8rem;color:var(--muted);font-weight:550;gap:6px 10px}
+.unitTags .family{padding:4px 9px}
 .levelName{color:var(--tone)}
 .levelName span{gap:2px}
 .levelName i{width:4px;height:11px;border-radius:1px;background:var(--line)}
 .levelName i.lit{background:currentColor}
-.unitIntro p{margin:9px 0;color:var(--ink);font-size:.98rem;line-height:1.42;max-width:52ch;text-wrap:pretty}
-.unitFeatures{font-size:.88rem;line-height:1.45}
+.unitIntro p{margin:7px 0;color:var(--ink);font-size:.98rem;line-height:1.38;max-width:52ch;text-wrap:pretty}
+.unitFeatures{font-size:.88rem;line-height:1.4}
 .unitFeatures h3{font:600 .82rem var(--font);letter-spacing:normal;color:var(--muted)}
-.unitFeatures ul{margin:4px 0 0;padding-inline-start:1.15em}
+.unitFeatures ul{margin:3px 0 0;padding-inline-start:1.15em}
 .unitFeatures li+li{margin-top:2px}
 .unitFeatures li::marker{color:var(--family)}
 .unitFeatures strong{font-weight:650}
-.unitAccess,.unitBottom{grid-column:1/-1;display:flex;align-items:start;gap:8px var(--space);min-width:0}
+.unitAccess,.unitBottom{grid-column:1/-1;display:flex;align-items:start;gap:7px 9px;min-width:0}
 .unitAccess{flex-wrap:wrap}
-.unitAccess>.unitCommands{flex:0 1 auto}
-.unitAccess .providerList{flex:1 1 min(14rem,100%)}
-.unitAccess .providerTag{padding:3px 6px;gap:4px;font-size:.76rem}
+.unitAccess>.unitCommands{min-width:0}
+.unitAccess .providerList{flex:1 1 min(10rem,100%)}
+.unitAccess .providerList dd{gap:4px 3px}
+.unitAccess .providerTag{padding:3px 4px;gap:3px;font-size:.75rem}
 .channels{flex:1 0 min(12rem,100%)}
-.accountSkills{align-self:end;min-width:0;color:var(--blue);font-weight:560;font-size:.84rem;padding-block:6px}
-.accountSkills[open]{flex-basis:100%}
-.accountSkills[open] summary{margin-bottom:8px}
-.accountSkills summary{cursor:pointer}
 .unitBottom{align-items:end;justify-content:space-between}
-.channels dd{gap:6px}
+.channels:has(span:only-child){flex:0 1 auto}
+.channels dd{gap:4px}
 .channels span{
- gap:5px;padding:4px 9px;border-radius:999px;background:color-mix(in srgb,var(--ink) 7%,transparent);
- color:var(--ink);font-size:.81rem;font-weight:520;line-height:1.4
+ gap:4px;padding:3px 5px;border-radius:999px;background:color-mix(in srgb,var(--ink) 7%,transparent);
+ color:var(--ink);font-size:.78rem;font-weight:520;line-height:1.4
 }
 .channels svg{color:var(--muted)}
-.unitCommands{align-items:start;flex-wrap:wrap;gap:8px 12px}
+.unitCommands{align-items:start;flex-wrap:wrap;gap:6px 9px}
 .unitCommands>div{min-width:0}
 .unitCommands dd{display:flex;gap:5px;flex-wrap:wrap}
 .unitCommands code{display:block;color:var(--light);background:color-mix(in srgb,var(--bg) 60%,transparent);
- border:1px solid var(--line);font:520 .8rem/1.45 var(--mono);padding:5px 8px;border-radius:7px;overflow-wrap:anywhere}
-.edgeList{display:flex;flex:1;align-items:start;min-width:0;gap:10px var(--space)}
-.edgeList>div,.moreEdges{min-width:0}
+ border:1px solid var(--line);font:520 .77rem/1.4 var(--mono);letter-spacing:-.02em;padding:4px 5px;border-radius:7px;overflow-wrap:anywhere}
+.edgeList{display:flex;flex:auto;align-items:start;min-width:0;gap:8px 12px}
+.edgeList>div{min-width:min-content}
 .edgeList>div:has(dd>a:only-child):not(:only-child){flex:none;max-width:calc(50% - 5px)}
-.edgeList dd,.edgeList a{display:flex;align-items:center;gap:6px}
+.edgeList dd,.edgeList a{display:flex;align-items:center;gap:4px}
 .edgeList dd{flex-wrap:wrap;font-size:.84rem}
-.unitCommands dt,.channels dt,.edgeList dt,.moreEdges summary{font-size:.82rem;font-weight:600;color:var(--muted)}
-.unitCommands dt,.channels dt,.edgeList dt{margin-bottom:5px}
-.unitCommands dt a{color:var(--blue);text-decoration:underline;text-underline-offset:3px}
-.moreEdges{font-size:.88rem}
-.moreEdges summary{cursor:pointer}
-.moreEdges[open] summary{margin-bottom:10px}
-.edgeList a{font-size:.8rem;min-height:32px;padding:4px 7px;border-radius:8px;background:color-mix(in srgb,var(--family) 12%,transparent);overflow-wrap:anywhere}
+.unitCommands dt,.channels dt,.edgeList dt{font-size:.82rem;font-weight:600;color:var(--muted)}
+.unitCommands dt,.channels dt,.edgeList dt,.unitAccess .providerList dt{margin-bottom:3px;line-height:1.35}
+.edgeList a{font-size:.78rem;min-height:28px;padding:3px 5px;border-radius:8px;background:color-mix(in srgb,var(--family) 12%,transparent)}
+.edgeList svg{width:14px}
 .edgeList a:hover{box-shadow:inset 0 0 0 1px var(--family);color:var(--family)}
-.noEdges{font-size:.88rem}
 .unitDocs{
  flex:none;margin-left:auto;align-self:end;min-height:40px;padding:0 14px;border-radius:10px;
  font-size:.92rem;font-weight:620;color:var(--bg);background:var(--blue)
 }
 .unitDocs:hover{background:var(--ink)}
-@container(max-width:735px){
- .unitBody{row-gap:12px}
- .unitAccess,.unitBottom,.edgeList{column-gap:14px}
- .unitCommands code{font-size:.78rem;padding-inline:6px}
- .channels span{font-size:.79rem;padding:3px 7px;gap:4px}
+/* On wide cards the signal fits between the heading and the pager.
+   Reserve the outer corners for those controls as the card narrows. */
+@container(min-width:46rem) and (min-width:736px){
+ .unitBody{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .unitBody .componentGraphic:has(.flowRecipient){
+  margin-top:1px;justify-self:start;max-width:min(23rem,100cqi - 28rem)
+ }
+}
+/* Keep the pager, commands and relationships on common baselines. Longer
+   names, extra interfaces and enlarged type can still grow the card. */
+@container(min-width:601px){
+ .unitBody{min-block-size:18.5rem;grid-template-rows:1fr auto auto}
+ .unitIntro{align-self:stretch;display:flex;flex-direction:column;justify-content:space-between}
+ .unitAccess:has(.channels span:nth-child(4)) :is(.channels,.providerList){flex:1 1 min(21rem,100%)}
+}
+@container(min-width:601px) and (max-width:850px){
+ .edgeList{column-gap:9px}
+ .edgeList dd{gap:3px}
+ .edgeList a{gap:3px;font-size:.75rem;padding-inline:3px}
+ .edgeList svg{width:13px}
+ .unitDocs{padding-inline:8px;font-size:.86rem}
 }
 @container(max-width:600px){
- .unitBody{grid-template-columns:minmax(0,1fr);gap:12px}
+ .unitBody{grid-template-columns:minmax(0,1fr)}
  .unitAccess{column-gap:12px}
+ .unitAccess .channels,.unitAccess .providerList{flex-basis:100%}
  .channels:has(span:only-child){flex:1 1 min(6rem,100%)}
  .unitAccess:has(.channels span:only-child) .providerList{flex-basis:min(11rem,100%)}
- .unitCommands dt,.channels dt,.edgeList dt{margin-bottom:3px}
- .unitCommands code{padding-block:4px}
- .edgeList a{padding-inline:5px;min-height:30px}
+ .edgeList a{padding-inline:5px}
  .unitBody .componentGraphic{margin-top:0;max-width:22rem}
  .unitBottom{flex-wrap:wrap}
- .unitBottom>.edgeList,.unitBottom>.moreEdges{flex-basis:100%}
- .unitTitle{padding-right:42px;gap:9px;min-height:38px}
- #finder:has(.cardSteps:not([hidden])) .unitTitle{padding-right:175px}
+ .unitHeading{padding-right:var(--controls,42px)}
+ #finder:has(.cardSteps:not([hidden])) .unitHeading{--controls:calc(134px + 3.2rem)}
  .cardSteps{right:51px;top:14px}
  #close{top:11px;right:6px}
- .unitTags,.unitIntro p{margin-block:9px}
 }
-@container(max-width:380px){
+@container(max-width:500px){
+ .unitHeading{display:block;padding-right:0}
+ .unitTitle{padding-right:var(--controls,42px)}
+ .unitTags{margin-top:6px}
+}
+@container(max-width:380px) or (width < 22rem){
  .stepCount{display:none}
- #finder:has(.cardSteps:not([hidden])) .unitTitle{padding-right:126px}
+ #finder:has(.cardSteps:not([hidden])) .unitHeading{--controls:123px}
 }
 @container(max-width:436px){
  .unitAccess .providerList{flex-basis:min(9rem,100%)}
- .unitAccess .providerList dt{margin-bottom:3px}
- .unitAccess .providerList dd{gap:4px}
  .unitAccess .providerTag{padding:2px 5px}
- .unitAccess .accountSkills{padding-block:2px}
  .unitIcon{width:36px;height:36px;border-radius:11px}
  .unitIcon svg{width:22px}
  .unitIntro p{font-size:.95rem}
@@ -143,15 +153,20 @@
  .unitCommands dt,.channels dt,.edgeList dt{font-size:.8rem}
  .unitCommands code{font-size:.75rem;padding-inline:6px}
  .edgeList a{gap:4px;min-height:29px;font-size:.78rem;line-height:1.25}
- .edgeList svg{width:14px}
 }
 @container(max-width:308px){
  .unitTitle{gap:6px}
- .unitTitle h2{font-size:1.12rem}
+ .unitBody .unitHeading h2{font-size:1.1rem}
  .unitIcon{width:30px;height:30px;border-radius:9px}
  .unitIcon svg{width:19px}
  .unitCommands code{font-size:.74rem;padding-inline:5px}
  .unitTags{column-gap:6px}
  .unitIntro p{line-height:1.4}
  .unitFeatures{line-height:1.38}
+}
+@container(width < 18rem){
+ .edgeList{flex-wrap:wrap}
+}
+@container(width < 17rem){
+ #finder:has(.cardSteps:not([hidden])) .unitTitle{display:grid;justify-items:start;padding-right:0;gap:6px}
 }

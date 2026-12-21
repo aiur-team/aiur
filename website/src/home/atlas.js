@@ -1,5 +1,5 @@
 import {flowGradient} from './dependencies.js';
-import {levels,balanceFor} from './balance.js';
+import {levels} from './balance.js';
 import {levelPicker} from './level-picker.js';
 import {arrange,mapDrawing} from './atlas-layout.js';
 import {mapHints} from './atlas-hints.js';
@@ -13,8 +13,8 @@ const starters={
 export function atlas({data,glyph,esc,trace,open,clear,edges}){
  const $=s=>document.querySelector(s),stage=$('#mapStage'),legend=$('#mapLegend'),list=$('#results');
  const {categories}=data,groups=new Map(categories.map(g=>[g.id,g]));
- // Each category lists agent-led components first, then by name.
- const rows=categories.flatMap(g=>data.components.filter(c=>c.category===g.id).sort((a,b)=>a.level-b.level||a.name.localeCompare(b.name)));
+ // Sort by group rating once. Filtering only changes which dots are lit.
+ const rows=categories.flatMap(g=>data.components.filter(c=>c.category===g.id).sort((a,b)=>a.level-b.level||a.name.localeCompare(b.name,'en')));
  const byId=new Map(rows.map(c=>[c.id,c])),count=id=>rows.filter(c=>c.category===id).length;
  const {pairs,links}=edges;
  const entries=[...list.querySelectorAll('[data-entry]')];
@@ -39,18 +39,20 @@ export function atlas({data,glyph,esc,trace,open,clear,edges}){
   categories.map(g=>`<button type="button" class="family" data-family="${g.id}" data-legend="${g.id}" aria-pressed="false"><span class="familyGlyph">${glyph(g.art,16)}${glyph('x-mark',16)}</span>${esc(g.title)} <b>${count(g.id)}</b></button>`).join('');
 
  const syncLevel=levelPicker($('.levelPicker'),glyph,next=>{level=next;choose(family)});
+ const empty=list.querySelector('.empty'),reset=empty.querySelector('[data-reset]');
+ const skillGroup=rows.find(g=>g.members.some(m=>m.level===1));
+ const skill=skillGroup?.members.find(m=>m.level===1);
+ const skillOnlyInside=skill&&!rows.some(g=>g.level===1);
+ function explainEmpty(){
+  if(level===1&&skillOnlyInside){
+   const link=document.createElement('a');
+   link.href=skill.spec;
+   link.textContent=skill.name;
+   empty.replaceChildren('No group averages Skill only. ',link,' is a skill inside '+skillGroup.name+'. ',reset);
+  }else empty.replaceChildren('No matching components. ',reset);
+ }
  function fill(keepCard=false){
   const overview=!family&&!level;
-  // A tool can have a different level from its group's first example.
-  // Under a level filter, show the matching tool on the corresponding ring.
-  for(const c of rows){
-   const tool=c.members.find(m=>m.level===level)??c.members[0];
-   c.level=tool.level;
-   const node=nodes.get(c.id);
-   node.setAttribute('href','#component/'+tool.id);
-   node.setAttribute('aria-label',c.name+'. '+groups.get(c.category).title+'. '+balanceFor(c).ring+'.');
-  }
-  arranged=undefined;
   pool=rows.filter(c=>(!family||c.category===family)&&(!level||c.level===level));
   syncLevel(level);
   for(const b of stage.querySelectorAll('[data-filter-level]'))b.setAttribute('aria-pressed',String(+b.dataset.filterLevel===level));
@@ -62,13 +64,13 @@ export function atlas({data,glyph,esc,trace,open,clear,edges}){
   }
   $('#tally').textContent=pool.length+' component'+(pool.length===1?'':'s');
   // Keep the whole stack available. Filtering changes emphasis, not position.
-  list.querySelector('.empty').hidden=!!pool.length;
+  empty.hidden=!!pool.length;
+  if(!pool.length)explainEmpty();
   for(const button of entries){
    const c=byId.get(button.dataset.entry),starter=overview&&starters[c.category]===c.id;
    button.toggleAttribute('data-muted',!pool.includes(c));
    button.toggleAttribute('data-starter',starter);
-   button.dataset.band=c.level-1;
-   button.setAttribute('aria-description',(starter?'Suggested starting point. ':'')+balanceFor(c).ring);
+   button.setAttribute('aria-description',(starter?'Suggested starting point. ':'')+'Determinism is '+c.label);
   }
   if(!keepCard){
    clear();
@@ -83,7 +85,7 @@ export function atlas({data,glyph,esc,trace,open,clear,edges}){
 
  function flow(){
   const move=!motion.matches;
-  // A category shows its visible components' prerequisites, including other categories.
+  // A category shows its visible components' dependencies, including other categories.
   const origins=!shown&&family?new Set(pool.map(c=>c.id)):null;
   const gradients=[];
   for(const p of paths){

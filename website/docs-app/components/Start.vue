@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { withBase } from 'vitepress'
+import { groupFor } from './guide-route'
 import GuideMap from './GuideMap.vue'
 import { data } from './directory.data'
 import { useReadingMode } from './reading-mode'
@@ -16,7 +17,8 @@ const first = data.rows.find(r => r.reviewRank === 1)!
       <div class="actions">
         <VPButton theme="brand" text="Get started" href="/v1/quick-start" />
         <VPButton theme="alt" text="All components" href="/components/" />
-        <a id="plan" class="vp-raw" :href="link(first.slug)" @click="follow($event, first.slug)">Start with {{ first.name }} →</a>
+        <VPButton theme="alt" text="All skills" href="/v1/skills" />
+        <a id="plan" class="vp-raw" :href="link(first.slug)" @click="follow($event, first.slug)">Start with {{ groupFor.get(first.slug)?.name }} →</a>
         <a class="legacy" :href="withBase('/v0/')">V0 docs →</a>
       </div>
       <nav v-if="agent" aria-label="Agent resources" class="resources">

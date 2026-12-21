@@ -4,6 +4,7 @@ import { withBase } from 'vitepress'
 import { data } from './directory.data'
 import type { Row } from '../scripts/audit'
 import { glyph } from '../../src/home/glyphs.js'
+import { balanceFor, levels } from '../../src/home/balance.js'
 import Graph from './Graph.vue'
 import { useReadingMode } from './reading-mode'
 import { groupFor, guideLink } from './guide-route'
@@ -11,21 +12,26 @@ import { providerTerms } from '../../../docs/research/2026-12-15-aiur-v1-compone
 
 const props = defineProps<{ view: 'cards' | 'matrix' | 'graph' }>()
 const views = { cards: 'All components', matrix: 'Implementation matrix', graph: 'Dependency graph' }
-const { rows, totals, categories, areas, groups } = data
+const { rows, totals, categories, areas } = data
 const { agent } = useReadingMode()
 const tabs = { cards: '/components/', matrix: '/components/matrix', graph: '/components/graph' }
 const byID = new Map(rows.map(row => [row.id, row]))
 const bySlug = new Map(rows.map(row => [row.slug, row]))
+const groups = data.groups.map(group => {
+  const tools = group.members.map(slug => bySlug.get(slug)!)
+  return { ...group, tools, rating: balanceFor(tools) }
+})
+const skill = rows.find(row => row.level === 1)
 const inputs = new Set(rows.flatMap(r => r.dependencies))
 const fields = {
   category: categories, area: areas,
   dependencies: rows.filter(r => inputs.has(r.id)).sort((a, b) => a.name.localeCompare(b.name, 'en')).map(r => r.slug),
   current: Object.keys(totals.current), ready: Object.keys(totals.ready),
   effort: Object.keys(totals.effort), confidence: Object.keys(totals.confidence),
-  approach: Object.keys(totals.approach), balance: [...new Set(rows.map(r => r.balance))]
+  approach: Object.keys(totals.approach), balance: levels.map(([name]) => name)
 }
 const labels = { category: 'Category', area: 'Focus area', dependencies: 'Uses input from', current: 'V0', ready: 'V1 readiness', effort: 'Effort',
-  confidence: 'Confidence', approach: 'Approach', balance: 'Judgment' }
+  confidence: 'Confidence', approach: 'Approach', balance: 'Determinism' }
 const columns = { name: 'Component', current: 'V0', ready: 'V1 readiness', effort: 'Effort', full: 'Full rebuild',
   confidence: 'Confidence', approach: 'Approach', dependencies: 'Inputs from' }
 type Field = keyof typeof fields
@@ -43,12 +49,14 @@ const rowUrl = (row: Row) => withBase('/components/' + row.slug) + (agent.value 
 const first = rows.find(r => r.reviewRank === 1)!
 const count = (rows: Row[], category: string) => rows.filter(row => row.category === category)
 const active = computed(() => query.value || filterCount.value)
-// Readiness, confidence and estimates describe one tool. Never substitute
-// the lead tool's status for a whole group when narrowing the directory.
+// Groups match by their rounded average. Tool searches, tool-specific filters
+// and the matrix use each tool's own rating.
 const browseGroups = computed(() => props.view === 'cards' && !query.value.trim() &&
-  !legacyMethod.value && keys.every(k => k === 'category' || !filters[k]))
-const visible = computed(() => groups.filter(g => !filters.category || filters.category === g.category))
+  !legacyMethod.value && keys.every(k => k === 'category' || k === 'balance' || !filters[k]))
+const visible = computed(() => groups.filter(g => (!filters.category || filters.category === g.category) &&
+  (!filters.balance || filters.balance === g.rating.label)))
 const matched = computed(() => {
+  if (browseGroups.value) return visible.value.flatMap(g => g.tools)
   const words = query.value.toLowerCase().trim().split(/\s+/)
   const matches = rows.filter(row => {
     if (legacyMethod.value && row.method !== legacyMethod.value) return false
@@ -186,7 +194,12 @@ onMounted(() => {
       <p v-if="view === 'matrix'"><strong>Full rebuild</strong> estimates starting from scratch. Confidence describes the estimate.
         Inputs show which other components supply results for a combined check. Select the column to sort by count.</p>
     </details>
-    <p v-if="!matched.length">No matches. Try “dashboard” or clear the filters.</p>
+    <p v-if="!matched.length">
+      <template v-if="browseGroups && skill && filters.balance === skill.balance && !groups.some(g => g.rating.level === 1)">
+        No group averages Skill only. <a :href="rowUrl(skill)">{{ skill.name }}</a> is a skill inside {{ groupFor.get(skill.slug)?.name }}.
+      </template>
+      <template v-else>No matches. Try “dashboard” or clear the filters.</template>
+    </p>
     <template v-else-if="view === 'cards'">
       <section v-for="group in sections" :key="group.name" class="catalog-family" :data-family="group.entries[0].family">
         <span v-for="area in areas.filter(a => group.entries.some(r => r.area === a))"
@@ -200,7 +213,11 @@ onMounted(() => {
              :aria-labelledby="'group-'+item.slug" :aria-describedby="'description-'+item.slug">
             <h3 class="group-name" :id="'group-'+item.slug">
               <span aria-hidden="true" v-html="glyph(item.icon,20)" />{{ item.name }}
-              <small>{{ item.members.length }} {{ item.members.length === 1 ? 'tool' : 'tools' }}</small>
+              <small>
+                <b role="img" :title="item.rating.meaning"
+                   :aria-label="'Determinism '+item.rating.level+' of 5, '+item.rating.label">{{ item.rating.label }}</b>
+                {{ item.members.length }} {{ item.members.length === 1 ? 'tool' : 'tools' }}
+              </small>
             </h3>
             <p :id="'description-'+item.slug">{{ item.summary }}</p>
           </a>
