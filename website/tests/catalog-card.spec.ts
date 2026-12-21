@@ -375,7 +375,7 @@ test('Agent Runner separates run features and live progress from its dependents'
   const card=page.locator('#finder')
   const features=card.locator('.unitFeatures')
   await expect(card.locator('.previewTag')).toHaveText('V1 proposal')
-  await expect(card.locator('.unitIntro p')).toContainText(/an agent.*progress/)
+  await expect(card.locator('.unitIntro p')).toContainText(/local or cloud agent.*progress/)
   const list=features.getByRole('list',{name:'Features'})
   await expect(list.getByRole('listitem')).toHaveText([/Check which tools are available/,/Set tool and time limits/,/Reconnect without starting over/])
   await expect(features.locator('svg,a')).toHaveCount(0)

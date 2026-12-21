@@ -2,6 +2,19 @@
 
 A model name alone tells you little about the account that pays, which tools work or what you can recover. Choose the job first. For an existing installation, see [V0 accounts](/guide/claude-accounts) and [routing settings](/reference/configuration-agent#routes-in-agent-priority).
 
+## Use a subscription {#subscriptions}
+
+**V1 proposal.** Start with Claude Code or Codex and your existing sign-in. No developer API key required. Check which account will pay before work starts.
+
+| Sign in with | Local work | Cloud work |
+| --- | --- | --- |
+| Claude | [Claude Code](https://code.claude.com/docs/en/authentication) with an eligible plan | [Claude Code on the web](https://code.claude.com/docs/en/claude-code-on-the-web) requires access to the project and environment. The official CLI can start a session and queue follow-ups. |
+| ChatGPT | [Codex](https://learn.chatgpt.com/docs/non-interactive-mode) with an eligible plan | [Codex Cloud](https://learn.chatgpt.com/docs/cloud) requires a permitted workspace and environment. Check the installed CLI for cloud launch support. |
+
+An existing API key can change who pays. A subscription can also use extra credits. To stay within your included allowance, ask for **no extra spend**. If Aiur cannot confirm the limit, unattended work waits. You can still read the brief and decide how to continue.
+
+**Where the work runs** depends on the task. Choose this computer, another enrolled [Gateway](/components/group-gateway) or a supported cloud environment. Access to a model alone gives an agent no checkout, mailbox or permission to move your files. Separately billed APIs are optional.
+
 ## Choose a V1 tool {#from-v0-to-v1}
 
 These are proposed roles for the components.
@@ -12,7 +25,7 @@ These are proposed roles for the components.
 | Register models and accounts, set priorities or compare eligible routes | [Model Registry](/components/group-providers) |
 | Open a second Claude Code chat or hand off a conversation | [Optional account skills](/components/group-providers#account-workflows) |
 | Check whether this session can handle a task | [Capability Routing](/components/capability-routing) |
-| Contact someone already working | [Shared Chat](/components/group-chat) |
+| Contact one worker or a group | [Message routes](#reach-an-agent) |
 | Check whether an agent received a message in the intended turn | [Message Delivery](/components/message-delivery) |
 
 ### Choose a model and account
@@ -65,6 +78,20 @@ After an interruption, [check how the selected backend resumes](/reference/cli-o
 ### Select Neon explicitly
 
 For a V0 project that intends to prioritize [Gemini 4 Neon on OpenRouter](https://openrouter.ai/google/gemini-4-neon), the route is `openrouter:google/gemini-4-neon`. Check the model, tool support, account limits and price first. Changing `agent.priority` affects dispatch. Preserve the project’s other approved routes.
+
+## Reach an agent {#reach-an-agent}
+
+Check each direction separately. A successful send can leave you without a reply.
+
+| Recipient | First choice | Check before you rely on it |
+| --- | --- | --- |
+| A helper your agent started | The client’s built-in agent tools | Can the helper still receive input? |
+| Claude on another machine | [Claude session messaging](https://code.claude.com/docs/en/cross-session-messaging) | Check the account, Remote Control and both permissions. A cloud session cannot reply to a local sender through `SendMessage`. |
+| Codex running under a Claude lead | [Runner](/components/group-runner) addresses its own Codex session | Can it steer this turn or only queue a message? A terminal window alone grants no control. |
+| An independent cloud worker | A supported session connection | Confirm the exact session and allowed operations. Two cloud tasks may have no direct link. |
+| A team or several providers | [Shared Chat](/components/group-chat) in an approved channel | Can everyone in the room see the material? Does the intended agent check for messages? |
+
+**Example** — A reviewer waits for a pull request. [Repo Events](/components/repository-mirror) records the change. [Message Bus](/components/event-journal) saves the event so another machine can catch up. [Triggers](/components/group-triggers) checks the current revision and blockers before resuming work. Chat can stay muted.
 
 ## Claude and Khala
 

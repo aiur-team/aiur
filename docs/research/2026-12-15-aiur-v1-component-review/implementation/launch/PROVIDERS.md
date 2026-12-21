@@ -1,8 +1,10 @@
 # Providers and agent access
 
-[Claude App Server](AIUR-CLAUDE.md) · [First runnable adapter](PROVIDER.md) · [Khala integration](../integration/KHALA.md) · [Pilot](PILOT.md) · [Agent Runner](../components/BO-01.md)
+[Cloud and session matrix](CLOUD.md) · [Claude App Server](AIUR-CLAUDE.md) · [First runnable adapter](PROVIDER.md) · [Khala integration](../integration/KHALA.md) · [Pilot](PILOT.md) · [Agent Runner](../components/BO-01.md)
 
 <!-- #region public -->
+**A subscription-only path is required.** Keep provider sign-in in the official client. Use a local or cloud session only when the requested operation and payer are supported. Offer a manual handoff for a missing operation. Never silently switch to a developer API.
+
 **Pick the operation first.** Running Claude Code, posting to an existing Claude session and buying a Claude model through OpenRouter use different software. A model name alone cannot tell you which login pays, which tools work or whether a disconnected caller can recover the result.
 
 ## From V0 to V1
@@ -12,7 +14,8 @@
 | Give a local Claude Code instance an app-server interface | Claude App Server · `aiur-claude` | The existing executable and authenticated Claude CLI. No Runner required. |
 | Run one task and recover its result | Agent Runner · BO-01 | One approved execution route. A supplied workspace and explicit provider can bypass ranking and scheduling. |
 | Choose among accounts, providers or models | [Model Registry](MODEL-REGISTRY.md) · BO-24 | Register permitted routes and choose by priority or Smart allocation. Reuse the eligibility check in Capability Routing · BO-20. |
-| Ask an existing agent in another project for input | Shared Chat · BO-49 | Khala membership on that host. Do not start a second worker to deliver a message. |
+| Ask an existing agent in another project for input | Capability Routing · BO-20 | Check the [authorized native route or owned Runner handle](CLOUD.md#who-can-message-whom) in both directions. Never launch a worker just to relay a message. |
+| Discuss the result with a shared audience | Shared Chat · BO-49 | Check Khala membership on that host and permission to share the content with everyone in the channel. |
 | Find out whether that worker acted on the message | Message Delivery · BO-50 | Evidence from the intended session and turn. Keep completion and verification separate. |
 
 **One reusable package, several consumers.** A wrapper is a small product when someone can install it and accomplish a job independently. Its protocol and capability reporting are shared across the components that use it. Give each provider fact one owner. Consumers that only need a result should receive that result without installing the provider.

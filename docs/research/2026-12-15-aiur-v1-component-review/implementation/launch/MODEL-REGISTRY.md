@@ -1,5 +1,7 @@
 # Model Registry
 
+**[Subscription access](CLOUD.md#subscription-only).** Include Claude Code and Codex users who have no API keys. A plan grant and proof of remaining included allowance are separate. Route priority cannot change the requested principal, placement or billing source. Prefer an authorized native handoff over an unavailable automation.
+
 [BO-24 specification](../components/BO-24.md) | [Provider routes](PROVIDERS.md) | [Account skills](../additions/login-profiles/SKILLS.md) | [Implementation scope](#implementation-scope)
 
 **Proposed V1 design, 20 December 2026.** One place to connect a model, choose which account pays and explain a decision before starting work. Keep the existing `group-providers` package. The [Login Profiles brief](../components/BO-79.md) describes optional actions inside it. No extra service, project database or login package.
@@ -35,6 +37,8 @@ A route is one allowed combination of provider, transport, model, account and bi
 ```
 
 These are illustrative references. Resolve a host-local alias to a verified provider identity and binding generation before use. Keep login material and local paths with the native client. Two hosts can call different identities `work`. Two names for the same identity share a meter.
+
+**Evaluate each candidate on a verified host.** The caller supplies the placement. Runner binds it to the [attempt](CLOUD.md#recovery). A matching route ID on a second gateway cannot satisfy a host pin. A hosted client and its remote execution environment need separate checks.
 
 1. The owner selects an exact provider route and billing source. Check the catalog and the local provider. Never run a sign-in, start a process or inspect credential contents during a preview.
 2. [`registerRoute`](../components/BO-24.md#interfaces) returns a new list and a change flag. A repeat is a no-op. Reject an incomplete route or a reused ID with a different binding. Preserve the old list on failure. The caller owns persistence and any explicitly approved replacement.

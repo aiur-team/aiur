@@ -2,8 +2,8 @@
   {
     "id": "BO-01",
     "features": [
-      ["Launch once, even on retry","Use the same task key to find the original run after a lost reply."],
-      ["Enforce tool and time limits","Check the role before launch and keep the deadline on reconnect."],
+      ["Launch once, even on retry","Reserve an attempt before launch. Reuse its key to find the same local or cloud run after a lost reply."],
+      ["Enforce tool and time limits","Confirm the agent, account, workspace and permissions before sending work. Keep the original deadline."],
       ["Reconnect or stop the same run","Catch up from the last event or confirm the worker has stopped."]
     ],
     "diagram": {
@@ -21,7 +21,7 @@
       ["effort","medium","Require at least medium reasoning effort."],
       ["timeout_seconds",600,"Limit the run to ten minutes, including time spent disconnected."]
     ]},
-    "example": ["Ask an agent to reproduce a failed test and save a report.","Reconnect to the same run to read the report and see how the process ended."],
+    "example": ["Ask a coding agent to delegate a failing test to a worker using your approved Claude or Codex subscription.","Reconnect to the same worker to check the report and exit status. No separate API key is needed."],
     "recovery": ["The launch reply never arrived","Look up the original run by key and keep any replacement on hold while its status is uncertain."]
   },
   {

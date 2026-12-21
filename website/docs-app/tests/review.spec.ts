@@ -100,10 +100,11 @@ test.describe('static verification guide', () => {
   })
 })
 
-test('each guide offers the same 76 public components in review order', () => {
+test('each guide follows review order with TUI last and the launcher independent', () => {
   const rows = [...directory.rows].sort((a,b) => a.reviewRank - b.reviewRank)
   expect(rows.map(r => r.reviewRank)).toEqual(Array.from({length:76},(_,i) => i+1))
-  expect(rows.slice(-2).map(r => r.id)).toEqual(['BO-61','BO-62'])
+  expect(rows.slice(-3).map(r => r.id)).toEqual(['BO-61','BO-62','BO-52'])
+  expect(rows.find(r => r.id === 'BO-65')!.reviewRank).toBeLessThan(rows.length - 3)
   expect(rows.slice(0,8).map(r => r.id)).toEqual(['BO-01','BO-40','BO-41','BO-42','BO-15','BO-50','BO-02','BO-48'])
   for (const [index,row] of rows.entries()) {
     const nav = pageHtml('components/' + row.slug).match(/<nav class="review-order"[\s\S]*?<\/nav>/)?.[0] || ''
@@ -395,6 +396,13 @@ test('provider guides separate execution, chat and brokered models', async ({ pa
   await expect(page.locator('#select-neon-explicitly')).toHaveCount(1)
   await expect(page.locator('main')).toContainText('openrouter:google/gemini-4-neon')
   await expect(page.locator('main')).toContainText('Claude and Khala')
+  await expect(page.locator('#subscriptions')).toBeVisible()
+  await expect(page.locator('main')).toContainText('No developer API key required')
+  await expect(page.locator('main')).toContainText('unattended work waits')
+  await page.locator('main').getByRole('link',{name:'Message routes',exact:true}).click()
+  await expect(page.locator('#reach-an-agent')).toBeInViewport()
+  await expect(page.locator('main')).toContainText('cannot reply to a local sender')
+  await expect(page.locator('main')).toContainText('Chat can stay muted')
   await expect(page.locator('main')).toContainText('Gemini voice')
   const fits = () => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)
   expect(await fits()).toBe(true)

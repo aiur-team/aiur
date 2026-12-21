@@ -4,12 +4,12 @@
     "calls": [
       {
         "name": "run",
-        "summary": "Start one reserved run. If the reply is lost, check that run with recoverAttempt.",
+        "summary": "Call reserveAttempt first. If the launch reply is lost, look up the run with recoverAttempt.",
         "inputs": [
           ["prompt","string","Task for the agent"],
           ["key","string","Reuse for retries of this exact task"],
           ["workspace","string","Checkout available to this run"],
-          ["deadlineMs","number","Time limit that still applies after reconnecting"]
+          ["attempt","string","ID returned by reserveAttempt({key, intentDigest})"]
         ],
         "outputs": [
           ["attempt","string","Identity of the reserved run"],

@@ -31,11 +31,11 @@ For an interactive Claude Code chat, the registry’s [optional account skills](
 
 ### Channels and messages
 
-Use [Shared Chat](/components/group-chat) to reach an existing agent. [Khala](/v1/khala) can carry the conversation. [Message Delivery](/components/message-delivery) distinguishes a queued message from one the intended agent actually used.
+Try [direct delivery](/v1/providers#reach-an-agent) through the client or a session you control. Use [Shared Chat](/components/group-chat) with [Khala](/v1/khala) for a shared audience. [Message Delivery](/components/message-delivery) distinguishes a queued message from one the intended agent actually used.
 
 ## Interfaces
 
-Select Agent Runner in the <a href="/#stack" target="_self">factory stack</a> to trace a CLI run from model selection to progress reporting.
+Open <a href="/#component/group-runner" target="_self">Runner in Components</a>. The stack highlights an example with a machine, model and budget. The circle shows what each component needs to be built.
 
 | I need to… | Use |
 | --- | --- |

@@ -20,6 +20,8 @@ The [runner sketch](../components/BO-01.md#interfaces) names `run`. The first th
 
 ### Pick one route
 
+Check the [subscription path](CLOUD.md#subscription-only) first. A local agent, a remote machine and a managed task each need an independent lost-reply proof. Compare [empty session then first input](CLOUD.md#recovery) only for services that support it and only with separate permission. A command that sends new input cannot prove what happened to an old one.
+
 Start from the [V0 provider inventory](PROVIDERS.md) and the caller's actual account and host. Try the installed route before adding software. Reuse the [Claude App Server](AIUR-CLAUDE.md) for headless Claude. Keep wire translation with its package and the attempt-to-session binding in BO-01. Prove the same failure boundaries on the selected route.
 
 Only the selected route needs this test. Google Neon [#9354](https://github.com/aiur-team/aiur/issues/9354) uses OpenRouter and remains parked outside the pilot. The following example and day estimates compare a Codex option. They do not limit provider coverage or authorize a second implementation.

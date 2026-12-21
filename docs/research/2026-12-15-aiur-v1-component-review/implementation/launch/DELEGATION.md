@@ -4,6 +4,10 @@
 
 **Research · 20 December 2026.** The routes below are available in upstream documentation. Check installed versions, local authority, actual capabilities and spend before use. This study started no provider, installed no plugin and measured no speedup.
 
+## Before choosing a transport
+
+Use the [directional matrix](CLOUD.md#who-can-message-whom). Prefer native child tools. A local Claude lead can also use a granted Codex thread without shared chat or tmux. Verify the expected turn and return path. A successful enqueue may leave a worker asleep. Reconcile before any resend.
+
 ## One ticket and one writer
 
 Imagine a Claude lead reviewing [#9061](https://github.com/aiur-team/aiur/issues/9061). It can do this alone. If the owner later approves delegation, choose a helper for a question with a distinct answer. Use the same B and H revisions throughout. B is the authorized V1 base, H the reviewed candidate.
