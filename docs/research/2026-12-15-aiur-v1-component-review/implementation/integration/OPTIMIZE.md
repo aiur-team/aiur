@@ -94,6 +94,27 @@ For a settings trial, show the current and proposed value, exact scope, bound, c
 - Start follow-up at confirmed application, never at approval. Compare the predeclared sample under the same workload and permissions. Include time outside the queue, unfinished work, failures, recovery, API use, human interventions, tokens, total cost and the advice overhead itself. [Experiments](../components/BO-05.md) owns the design. [Statistics](../components/BO-61.md) checks whether it supports the claim. Do not promote a descriptive replay, an unsupported design or a before-and-after correlation to a verdict.
 - Missing follow-up leaves verification open. On harm, stop under the agreed rollback rule. On inconclusive results, let temporary scope expire. Only a reproducible [meaningful gain](../LEAN.md#when-an-optimization-earns-its-complexity) with equivalent safety and recovery justifies a separate adoption Request. Record the outcome against the original finding for the next checkpoint.
 
+## Check successful outcomes
+
+Use an existing, authorized review window. Start with [saved receipts](../components/BO-33.md#v1-33-d), versioned acceptance evidence and exception counts. A retry, repeated context load or unrelated note with no target can flag a case for inspection. A quiet run can still miss a second request. When review is funded, include a bounded sample of apparently successful deliveries from the same cohort. Record the selection method, coverage and cost. Do not extrapolate a targeted sample to every run.
+
+**Replay a clean merge.** The menu change passed. Did the [save indicator observation](INTAKE.md#mixed-feedback) reach its destination? Use the least evidence that can answer. Check each part against the requested outcome and allowed follow-up. Compare the current target and message version. Consult a narrowly authorized [excerpt](../components/BO-51.md#v1-51-a) only if needed. A shared receipt never grants transcript access.
+
+| Observation | Record |
+| --- | --- |
+| A current owner already acknowledged the issue or the user withdrew it | Covered. Avoid another alert. |
+| A queue accepted it, the listener is muted, the owner changed or the observation window is still open | Pending. Recheck under the original identity. |
+| An excerpt is denied, versions disagree or the history has gaps | Unknown. Keep the gap visible and out of the confirmed-loss count. |
+| Complete evidence shows an in-scope observation was discarded without a disposition | One missed outcome. Keep one owner and one follow-up across mirrors and retries. |
+
+**Test the cost of the process, too.** Compare the same task and acceptance checks with a focused guide and with repeated catalog loads. Count setup, status reads, cached and fresh input, retries, review and analysis. Separate required reloads after scope, policy, digest or session changes. Retain the original task grant. A smaller prompt that omitted a requirement is a failure.
+
+Report verified outcomes, total tokens per verified outcome, elapsed time, interruptions, confirmed misses, false alarms and unknown coverage. Use unique outcomes as the denominator and count failed attempts in cost. With zero verified outcomes or incomplete token records, report a gap. Keep known totals as lower bounds. An absent price or a missing reading is never free usage.
+
+Prefer a small regression case or one corrected owner guide. Record the baseline and a disproof before proposing a process change. Adopt only with the required authority, then check quality and recurrence on comparable work. No standing monitor, new worker, charge or experiment is enabled by this design.
+
+V0 [made megabytes of optional guidance discoverable](https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/docs/research/2026-12-03-aiur-retrospective/06-config-skill-and-instruction-bloat.md#L39-L49). Available bytes alone cannot establish what a model consumed. Measure delivery and observed usage separately.
+
 ## Ticket checks
 
 Use one saved example per owner. These are fixture handoffs with no new build dependencies.

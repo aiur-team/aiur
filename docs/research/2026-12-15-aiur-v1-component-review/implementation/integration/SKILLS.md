@@ -24,6 +24,8 @@ For example, “Why hasn't the queue landed my change?” starts at [queue](#aiu
 
 A direct factory idea starts at [improve](#aiur-improve). A follow-up on a past fix starts at [the checkpoint](#aiur-meta-improve). Both can end without a proposal. Use [Optimize](#aiur-config-optimize) only to compare a concrete change. For a supported choice, [brief](#aiur-request-brief) drafts the Request. Only an authorized responder supplies a Command.
 
+When feedback contains an [independent observation](INTAKE.md#mixed-feedback), keep the original decision scoped. Compare existing work only for the new outcome. For later review, [check successful outcomes](OPTIMIZE.md#check-successful-outcomes) against the authorized acceptance evidence before suggesting any additional process.
+
 For “Should I wait for feedback on this palette?” follow [Request](#aiur-request) and the [host’s scoped guidance](REQUEST.md#tune-by-project-and-area). An explicit preference needs no analytics or configuration package.
 
 For a consequential rule that survives simpler examples, [plan the check](#aiur-build-order-proof) or [challenge an example](#aiur-component-test-scenarios), then consult [formal](#aiur-component-test-formal) only if needed. One [counterexample rule](../../studies/skills.md#rule-counterexample) serves Aiur and external projects.

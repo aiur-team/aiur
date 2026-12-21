@@ -29,6 +29,8 @@ Keep **Runner** as the entry point. A person or lead agent can request a local w
 
 ## Cloud launch
 
+Start with a read-only capability check. A model listing cannot establish whether the selected session may use the workspace, load a required profile or start a worker. Check [role changes](DELEGATION.md#changing-roles) and [remaining limits](#remaining-limits) before sending work.
+
 These are candidates to verify, never instructions to launch during research. Evaluate subscription clients first, then OpenRouter. Preserve other V0 routes without requiring them all for the [first adapter](PROVIDER.md).
 
 | Route | Start work | Later input, events and limits |
@@ -103,6 +105,20 @@ Bind origin, principal, project, recipient, account, host, session, attempt and 
 4. After restart or cursor expiry, recover the authoritative snapshot and resume only unfinished work. Show last confirmed evidence, pending handoffs and missing capabilities. Dashboard reads the saved result with no new provider turn or GitHub fan-out.
 
 A transport response proves what that transport accepted. Record the operation ID, destination and observed response. Confirm consumption at the **intended attempt and turn** separately. Track accepted work and independently verified completion only when observed. A read receipt, message echo or assistant prose cannot change ticket status or authorize a merge.
+
+## Remaining limits
+
+Include one short line in the worker brief at entry, resume and any material change to the grant. Use the owner's evidence and trusted time. Report the task deadline, time remaining, spend ceiling and unit. Show remaining spend only with the source, scope and observation time. A reservation and a subscription balance answer different questions.
+
+| Evidence at minute eight | What the worker can rely on |
+| --- | --- |
+| Ten minutes, five credits, three settled and no other pending charges under this grant | Two minutes left. Two credits remain as of that reading. The next action still needs admission. |
+| Same grant, missing usage, no fresh account reading | Two minutes left. Ceiling five credits. Remaining spend unknown. Never restart the clock or restore the allowance. |
+| Estimate rises by five minutes | Finish only verified work that fits. Save progress and the remaining check. Flag unpublished edits. Return incomplete when the grant runs out. |
+
+[Budget](../components/BO-25.md#v1-25-a) checks exposure across overlapping grants. Runner passes a bounded view and enforces the authorized route. Keep balances private across workers. An advisory estimate may change. An approved bound needs fresh authority to increase. If the host cannot enforce a required hard limit after disconnect, decline that mode before cost. A quiet worker, an expired grant or a cancellation acknowledgment cannot release an uncertain reservation.
+
+Prefer the existing [milestone handoff](#published-work). Ask for an extension only when it changes what can safely finish. A new estimate never waives tests or authorizes a replacement worker.
 
 ## Recovery
 

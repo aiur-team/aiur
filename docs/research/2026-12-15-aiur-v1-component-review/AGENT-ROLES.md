@@ -25,6 +25,8 @@ Suppose a team requests a searchable activity feed. Build Order breaks it into u
 
 A typo fix needs none of this process. No extra ticket, agent, review or dependency is implied by a role. The framework should also work with the single-agent version of mock, prototype and implementation. Use the design role for the mock, prototype-specific guidance while iterating and the frontend role with the approved reference for implementation.
 
+An unexpected change of specialty can happen on the same ticket. [Check the next affected step](implementation/launch/DELEGATION.md#changing-roles) against the current grant and delivery receipts before taking action.
+
 ## Who owns what
 
 A profile may reuse the same general skill or subskill as another role. Choose the [smallest relevant branch](implementation/integration/SKILLS.md) for the active step. A role may require an action or rule directly without loading any parent menus. [Sharing guidance](implementation/integration/INTERFACES.md#sharing-guidance) creates no prerequisite between the components. Required content still needs a delivery check even when the component that authored it is absent.

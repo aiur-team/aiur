@@ -3,7 +3,7 @@
     "id": "BO-01",
     "features": [
       ["Find the original attempt","Reserve one task key. After a lost reply, check the same run. An empty result can precede a delayed start."],
-      ["Enforce tool and time limits","Check the account, tools and permissions before launch. Show remaining time at startup and on resume."],
+      ["Enforce run limits","Check tools and permissions. On entry or resume, show time left, the spend cap and any verified balance."],
       ["Reconnect or stop the same run","Replay missed progress. After cancellation, confirm the worker and its tools have stopped."]
     ],
     "diagram": {
@@ -138,7 +138,7 @@
     "features": [
       ["Follow renamed issues","Keep tracking the same Linear issue when a team changes its name."],
       ["Map project fields","Show labels and dependencies from either tracker and flag unknown states."],
-      ["Check edits before sending","Verify the issue and its revision before applying a supported change."]
+      ["Check edits and retries","Check edit access and revision. After a lost reply, find the original change before retrying."]
     ],
     "diagram": {
       "input": ["ticket","Issue"],
@@ -158,7 +158,7 @@
   {
     "id": "BO-08",
     "features": [
-      ["Search across projects","Compare the request with existing tickets, open branches and active owners."],
+      ["Search across projects","Match a growing task to existing tickets and owners. Leave a quick answer unticketed."],
       ["Find the missing requirement","Suggest extending a ticket when it covers the goal and lacks a key test."],
       ["Plan how to combine tickets","Preserve blockers, dependent tickets and decisions in the proposed merge."]
     ],
