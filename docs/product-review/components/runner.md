@@ -6,6 +6,8 @@ Product preferences for the researcher to assess across Aiur — lean functional
 
 ## Takeaways
 
+- Known steps should receive mandatory role instructions automatically. Detecting an unplanned change of domain is separate. At c2f6c95 milestone pushes and remaining-time guidance are now present in the code role and Runner cloud fixture respectively.
+
 - Direct work can become invisible if interrupted. Consider when to attach it to an existing ticket or propose one. No blanket requirement.
 
 - Reviewer direction — design every component for formal verification and support other projects. Running formal checks may remain optional. V1 identifies optional formal candidates for 20 of 78 owners. A model check does not certify the shipped code.
@@ -248,3 +250,13 @@ Product preferences for the researcher to assess across Aiur — lean functional
 **Feedback.** In response to the suggested ticket prompt, the reviewer cautioned that every extra check can slow agents and add complexity.
 
 **Implication.** Treat the prompt as an unapproved alternative. Start by assessing existing guidance. Weigh missed handoffs and duplicated work against interruptions and time to delivery before adding any check to BO-01 or BO-08. Existing ownership protections remain separate. No mandatory ticket gate requested.
+
+## 2026-12-21 · Role-based pickup and changing scope
+
+**Question and experience.** An agent can cross into another specialty without finding its guidance. The reviewer expects five planned tickets to receive the relevant skills automatically at pickup and asks how this interacts with growing ad hoc work.
+
+**Proposed design.** [AGENT-ROLES.md](https://github.com/aiur-team/aiur/blob/c2f6c95267adfc35f343a9dba9c778ec408c95ac/docs/research/2026-12-15-aiur-v1-component-review/AGENT-ROLES.md) describes known project mappings and role IDs on epics, tracks or steps. BO-40 #9211 preserves explicit, inherited and suggested roles. BO-41 supplies content. BO-01 #9062 checks tools and confirms required instructions reached the receiving session before the first turn. Optional guides remain available on demand. A role grants no permissions. No mandatory GitHub label or verified live integration implied.
+
+**Overlap.** BO-08 #9088 compares outcomes and owners. Role resolution answers which guidance applies even if the same ticket continues. Suggested case — when a UI task expands to audio, resolve the new step’s required guide before editing audio. Use Intake if a separate deliverable or overlap emerges. No automatic detector for arbitrary conversation changes established. Consider existing step changes first to avoid extra gates. Relevant cards and guides are Priorities, Runner, Skills and Intake.
+
+**Revision update.** At c2f6c95 implementation/launch/ROLES.md now explicitly directs authorized milestone pushes and flags unpublished work. The BO-01 cloud fixture calls for remaining time at entry and resume. These qualify the earlier findings at e5686e9. No sign-off.

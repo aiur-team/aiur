@@ -8,6 +8,8 @@ The reviewer is sharing product goals and experience. These comments imply no cr
 
 ## Current position
 
+Latest discussion at Runner #9062 — known roles should load required guidance before work. BO-40 #9211 and AGENT-ROLES.md describe role mappings. Unexpected scope changes remain open. Assess reusing step selection alongside Intake #9088. At V1 c2f6c95 the code role now advises milestone pushes and the BO-01 cloud fixture shows time remaining on entry and resume. These update earlier findings.
+
 Resume [Runner](components/runner.md) at BO-01 V1-01-A (#9061). Reviewed direct local reservations versus shared coordinated records at V1 c2f6c95. The shared storage backend remains a candidate. Latest concern — direct work can become invisible or duplicated. See [Runner](components/runner.md) for Intake #9088, Fleet #9207–#9208, Runner #9062 and Tickets #9069/#9093. Latest proposal for review — use Intake on scope growth and require a confirmed shared link before cross-gateway delegation. Preserve the local attempt as evidence. No automatic conversion or final storage choice found. See Runner log for BO-01, BO-08, BO-03, BO-07 and BO-09. No ticket-per-change rule. Clarified that BO-08 #9089 guards proposed tracker edits. No automatic detection of scope growth found. Reviewer cautions that enforcement can slow agents and increase complexity. Prefer guidance first. No mandatory handoff prompt approved.
 
 ## Interim checkpoint for the researcher
