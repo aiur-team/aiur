@@ -55,9 +55,17 @@ test('only the relevant briefs carry a linked route fixture without authorizing 
       assert(view.includes(link) && view.includes(check), id + ' route fixture')
     }
   }
-  for (const owner of ['01','16','17','18','19','20','24','25','49','50','54','77']) {
+  for (const owner of ['01','09','16','17','18','19','20','24','25','26','49','50','54','77']) {
     assert(Object.keys(routeChecks).some(id => id.startsWith('V1-' + owner + '-')), owner)
   }
   assert.match(brief(9136), /Cloud fixture/)
   assert.doesNotMatch(brief(9065), /Cloud fixture/)
+})
+
+test('time and authority survive reconnects in the relevant handoffs', () => {
+  assert.match(brief(9062), /remaining time on entry and resume/)
+  assert.match(brief(9063), /empty lookup precedes a delayed start/)
+  assert.match(brief(9134), /without sending input or starting a worker/)
+  for (const id of [9095, 9157]) assert.match(brief(id), /CLOUD.md#published-work/)
+  assert.match(brief(9093), /Expiry cannot prove a worker stopped/)
 })

@@ -12,7 +12,7 @@ import {loadOptions, location, range, describeLanguage, modes, shapes} from './r
 import {routeChecks} from './research/2026-12-15-aiur-v1-component-review/implementation/launch/route-checks.mts'
 import {providerNotes, providerTerms, khalaSections} from './research/2026-12-15-aiur-v1-component-review/implementation/launch/provider-owners.mts'
 import {deferredNotice, pilot, placeOf, readOrder} from './research/2026-12-15-aiur-v1-component-review/implementation/launch/order.mts'
-import {checkMethods, note as verificationNote, workflowNote, workflows, handoffNote, handoffs} from './research/2026-12-15-aiur-v1-component-review/implementation/integration/methods.mts'
+import {checkMethods, note as verificationNote, verificationCue, probes, workflowNote, workflows, handoffNote, handoffs} from './research/2026-12-15-aiur-v1-component-review/implementation/integration/methods.mts'
 
 import { groupContext, groupLookup } from './research/2026-12-15-aiur-v1-component-review/implementation/tools/groups.mts'
 
@@ -99,6 +99,7 @@ function review(key:string) {
     return [title,ref(t.id)+' · '+t.title,
       'Spec · '+unitSpec(t)+'\nPlanned scope · '+t.owner_paths[0]+' → '+t.symbol+'\n'+test,
       section('Outcome')+'\nFirst check · '+example,
+      verificationCue(t.id),
       'Brief · node docs/v1.mts '+t.tracker+' · compare with '+repo+'/issues/'+t.tracker,
       surfaces(id),registryContext(id),groupContext(id,true),choices,
       'Confirm changes to the agreed scope, design or dependency with the owner. See V1.md#review-one-component.'
@@ -107,14 +108,15 @@ function review(key:string) {
   return [
     title,
     groupContext(id,true),
-    'Today · '+audit.current+' in V0 · '+audit.ready+' standalone for V1',
-    'One example · '+r.scenario,
+    'V0 '+audit.current+' · V1 standalone '+audit.ready,
+    'Example · '+r.scenario,
+    verificationCue(id),
     modes[r.mode]+' · '+r.start,
     shapes[r.shape]+' · '+r.division.replace(r.peer,componentName(r.peer)+' ('+r.peer+')'),
     source.level+'/5 · '+describeLanguage(option.language)+' · '+option.language.why,
     'Revisit · '+r.change,
-    (id===modelRegistry?'Route ranking only':'First use only')+' · '+range(option.direct)+' days in-house · '+range(option.reuse)+' days with '+
-      option.tools[0].name+' · '+option.confidence+' confidence. Both are estimates.',
+    (id===modelRegistry?'Route ranking estimate':'First use estimate')+' · '+range(option.direct)+' days in-house · '+range(option.reuse)+' days with '+
+      option.tools[0].name+' · '+option.confidence+' confidence.',
     registryContext(id),
     'Current spec · '+dir+'/components/'+id+'.md#design\n'+choices
   ].filter(Boolean).join('\n\n')
@@ -187,19 +189,6 @@ function supplements(body:string) {
   return [...links]
 }
 
-// Link only the experiment that changes this ticket's acceptance decision.
-const probes:Record<string,string[]>={
-  'V1-01-B':['GRAPHS.md#provider-loops'],
-  'V1-01-C':['RUNNER.md'],
-  'V1-03-C':['CLAIMS.md'],
-  'V1-10-C':['LIFT.md'],
-  'V1-19-B':['GRAPHS.md#when-two-workers-see-the-same-work'],
-  'V1-19-D':['GRAPHS.md#durable-workflow-recovery'],
-  'V1-39-B':['FORMAL.md#kani-and-the-actual-rust-function'],
-  'V1-40-B':['IMPACT-CHECKS.md','GRAPHS.md#cost-of-nine-planning-waves'],
-  'V1-77-A':['PORTABLE.md','TRANSFER.md']
-}
-
 function rehearsal(t:Ticket) {
   if(t.component==='BO-74')return 'Voice Adapters · '+dir+'/integration/VOICE.md · use recorded fixtures only. Keep the ElevenLabs export and simulate the optional conversation port.'
   if(t.id==='V1-01-D')return 'Before live proof, name the packed entry and independent lookup. Never implement a missing adapter in the example. See '+dir+'/launch/PROVIDER.md and PILOT.md.'
@@ -251,7 +240,7 @@ function brief(t:Ticket) {
     decision+' Review both paths with node docs/v1.mts '+component+'.\n'+support,
     '## Reviewed acceptance',
     section('Acceptance and verification'),
-    verificationNote(id),
+    verificationNote(id,'brief'),
     workflowNote(id),
     handoffNote(id) ? handoffNote(id)+' See node docs/v1.mts handoffs' : '',
     ...(probes[id]??[]).map(path=>'Prior experiment · '+location+'/probes/'+path),
@@ -414,7 +403,9 @@ function check() {
     assert(text.includes('branch v1') && text.includes('/components/'+t.component+'.md#'+t.id.toLowerCase()),t.id+' source')
     assert.doesNotMatch(text,/Try the existing path first|If it passes, record proof and stop/,t.id+' old reuse advice')
     assert.equal(text.includes('Suggested check · '),!!verificationNote(t.id),t.id+' check scope')
-    assert(text.includes(verificationNote(t.id)),t.id+' current verification decision')
+    assert.equal(short.includes('Rule #'),!!verificationCue(t.id),t.id+' review check scope')
+    assert(short.includes(verificationCue(t.id)),t.id+' review rule')
+    assert(text.includes(verificationNote(t.id,'brief')),t.id+' current verification decision')
     assert.equal(text.includes('See node docs/v1.mts harness'),!!harnessChecks[t.id],t.id+' trust scope')
     assert.equal(text.includes('Cloud fixture · '),!!routeChecks[t.id],t.id+' cloud scope')
     if(routeChecks[t.id])assert(text.includes(routeChecks[t.id][1]),t.id+' cloud fixture')
@@ -441,6 +432,7 @@ function check() {
   for(const row of examples){
     const text=describe(row.id)
     const summary=review(row.id)
+    assert(summary.includes(verificationCue(row.id)),row.id+' review rule')
     assert(summary.includes(registry(row.id)) && text.includes(registry(row.id)),row.id+' package evidence')
     assert(summary.includes(route(row.id).option.review.change) && summary.split(/\s+/).length<=220,row.id+' summary')
     assert(text.includes(verificationNote(row.id)) && text.includes(workflowNote(row.id)) && text.includes(handoffNote(row.id)))
