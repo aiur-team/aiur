@@ -22,12 +22,10 @@ test('the offline cloud lookup distinguishes provider evidence from Aiur coverag
 })
 
 test('only the relevant briefs carry a linked route fixture without authorizing a run', async () => {
-  const { routeChecks } = await import('../' + plan + 'launch/route-checks.mts')
+  const { routeChecks, routeFixture } = await import('../' + plan + 'launch/route-checks.mts')
   const { linked, beforeCloud } = await import('../' + plan + 'tools/receipt.mts')
   const tickets = JSON.parse(read('graph.json')).tickets
   const byId = new Map(tickets.map(t => [t.id, t]))
-  const matrix = read('launch/CLOUD.md')
-  const anchors = new Set([...matrix.matchAll(/^## (.+)$/gm)].map(m => m[1].toLowerCase().replaceAll(' ', '-')))
   const affected = new Set(Object.keys(routeChecks).map(id => byId.get(id).tracker))
   for (const [i, row] of linked.entries()) {
     const previous = beforeCloud[i]
@@ -43,16 +41,18 @@ test('only the relevant briefs carry a linked route fixture without authorizing 
   }
   for (const [id, [anchor, check]] of Object.entries(routeChecks)) {
     const { component, tracker } = byId.get(id)
-    assert(anchors.has(anchor), id + ' missing matrix section')
+    const { file, href, label } = routeFixture(id)
+    const sections = [...read(file).matchAll(/^## (.+)$/gm)].map(m => m[1].toLowerCase().replaceAll(' ', '-'))
+    assert(sections.includes(anchor), id + ' missing guide section')
     const spec = read('components/' + component + '.md').split('### ' + id + '\n')[1].split('\n### ')[0]
-    const link = 'launch/CLOUD.md#' + anchor
+    const link = href
     const index = linked.findIndex(row => row.number === tracker)
     const { body, ...current } = linked[index]
     const { body: previous, ...prior } = beforeCloud[index]
     assert.deepEqual(current, prior)
     assert(body.includes('Parked for research') && body.includes(previous), id + ' prior scope')
     for (const view of [spec, body]) {
-      assert(view.includes(link) && view.includes(check), id + ' route fixture')
+      assert(view.includes(link) && view.includes(check) && view.includes('[' + label + ']'), id + ' route fixture')
     }
   }
   for (const owner of ['01','09','16','17','18','19','20','24','25','26','49','50','54','77']) {
@@ -68,4 +68,10 @@ test('time and authority survive reconnects in the relevant handoffs', () => {
   assert.match(brief(9134), /without sending input or starting a worker/)
   for (const id of [9095, 9157]) assert.match(brief(id), /CLOUD.md#published-work/)
   assert.match(brief(9093), /Expiry cannot prove a worker stopped/)
+})
+
+test('optional lookup and instruction coverage appear only in the owning brief', () => {
+  for (const id of [9105, 9269]) assert.match(brief(id), /CODE-NAVIGATION.md#source-protocol/)
+  for (const id of [9215, 9222]) assert.match(brief(id), /Skill selection .*integration\/SKILLS.md#/)
+  assert.doesNotMatch(brief(9061), /CODE-NAVIGATION.md|Skill selection /)
 })

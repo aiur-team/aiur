@@ -9,7 +9,7 @@ import {current,reviewed,githubCases} from './research/2026-12-15-aiur-v1-compon
 import {byTicket, repo} from './research/2026-12-15-aiur-v1-component-review/implementation/integration/model.mts'
 import {capacityChecks, harnessChecks, impactNotes, intakeSections, loadExamples, ranges, validate} from './research/2026-12-15-aiur-v1-component-review/implementation/launch/examples.mts'
 import {loadOptions, location, range, describeLanguage, modes, shapes} from './research/2026-12-17-reuse-options/reuse.mts'
-import {routeChecks} from './research/2026-12-15-aiur-v1-component-review/implementation/launch/route-checks.mts'
+import {routeFixture} from './research/2026-12-15-aiur-v1-component-review/implementation/launch/route-checks.mts'
 import {providerNotes, providerTerms, khalaSections} from './research/2026-12-15-aiur-v1-component-review/implementation/launch/provider-owners.mts'
 import {deferredNotice, pilot, placeOf, readOrder} from './research/2026-12-15-aiur-v1-component-review/implementation/launch/order.mts'
 import {checkMethods, note as verificationNote, verificationCue, probes, workflowNote, workflows, handoffNote, handoffs} from './research/2026-12-15-aiur-v1-component-review/implementation/integration/methods.mts'
@@ -203,6 +203,7 @@ function rehearsal(t:Ticket) {
 
 function brief(t:Ticket) {
   const {id,component}=t
+  const fixture=routeFixture(id)
   const {row,option,source,audit}=route(component)
   const [input,expected]=row.cases[id]
   const review=byTicket.get(id)!
@@ -226,7 +227,7 @@ function brief(t:Ticket) {
     'Before writing · node docs/v1.mts reuse '+t.tracker+' · inspect the closest V0 source or test. Preserve useful behavior without importing the old runtime.',
     rehearsal(t),
     harnessChecks[id] ? 'Trust boundary · '+harnessChecks[id]+' See node docs/v1.mts harness' : '',
-    routeChecks[id] ? 'Cloud fixture · '+routeChecks[id][1]+' See '+dir+'/launch/CLOUD.md#'+routeChecks[id][0] : '',
+    fixture ? fixture.label+' · '+fixture.check+' See '+dir+'/'+fixture.href : '',
     githubCases[id] ? 'GitHub fixture · '+githubCases[id]+' See node docs/v1.mts github' : '',
     capacityChecks[id] ? 'Capacity fixture · '+capacityChecks[id]+' See '+dir+'/integration/HOST-CAPACITY.md#ticket-checks' : '',
     impactGuide(component),
@@ -407,8 +408,9 @@ function check() {
     assert(short.includes(verificationCue(t.id)),t.id+' review rule')
     assert(text.includes(verificationNote(t.id,'brief')),t.id+' current verification decision')
     assert.equal(text.includes('See node docs/v1.mts harness'),!!harnessChecks[t.id],t.id+' trust scope')
-    assert.equal(text.includes('Cloud fixture · '),!!routeChecks[t.id],t.id+' cloud scope')
-    if(routeChecks[t.id])assert(text.includes(routeChecks[t.id][1]),t.id+' cloud fixture')
+    const fixture=routeFixture(t.id)
+    assert.equal(text.includes('Cloud fixture · '),fixture?.label==='Cloud fixture',t.id+' cloud scope')
+    if(fixture)assert(text.includes(fixture.check) && text.includes(fixture.href),t.id+' guide fixture')
     assert.equal(text.includes('GitHub fixture · '),!!githubCases[t.id],t.id+' GitHub scope')
     if(githubCases[t.id])assert(text.includes(githubCases[t.id]),t.id+' GitHub fixture')
     assert.equal(text.includes('Workflow example · '),!!workflowNote(t.id),t.id+' workflow scope')

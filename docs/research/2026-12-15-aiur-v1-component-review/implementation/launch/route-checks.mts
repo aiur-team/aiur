@@ -1,11 +1,18 @@
 // Research examples for the existing owner and its allowed test. These are
-// capability checks with simulated peers, never an instruction to dispatch.
-export const routeChecks: Record<string, [section: string, check: string]> = {
+// checks with supplied evidence, never an instruction to dispatch.
+const guides = {
+  cloud: ['Cloud fixture', 'launch/CLOUD.md'],
+  code: ['Code lookup', 'integration/CODE-NAVIGATION.md'],
+  skills: ['Skill selection', 'integration/SKILLS.md']
+} as const
+
+export const routeChecks: Record<string, [section: string, check: string, guide?: keyof typeof guides]> = {
   'V1-01-A': ['recovery', 'A repeated subscription task reserves once. Changing its bound intent to a hosted API conflicts. Zero launches.'],
   'V1-01-B': ['cloud-launch', 'A cloud host lacks required role, checkout or upload evidence. Withhold sensitive content before launch. Show remaining time on entry and resume. A revised estimate cannot extend the deadline.'],
   'V1-01-C': ['recovery', 'Lose the hosted handle. An empty lookup precedes a delayed start. Recover the original attempt or report uncertainty. No second turn. A cancel request alone proves no stop.'],
   'V1-01-D': ['recovery', 'Verify the original remote report by digest. Reject a summary without bytes.'],
   'V1-09-D': ['published-work', 'Before a PR exists, resume the verified branch after confirmed stop and authorized transfer. An unresolved attempt still blocks replacement.'],
+  'V1-12-B': ['source-protocol', 'An alias points at another version. Confirm the actual importer and report incomplete coverage. A missing graph edge cannot waive a check.', 'code'],
   'V1-16-B': ['event-delivery', 'A gateway and controller relay the same remote progress event. Append once before fan-out. A changed payload under the same identity conflicts.'],
   'V1-16-C': ['event-delivery', 'Resume a retained subscription on another machine. A missing range or replaced worker requires a scoped snapshot.'],
   'V1-17-C': ['event-delivery', 'A stale PR event follows a force-push. Recheck the current head and blocker before considering the wait ready.'],
@@ -25,6 +32,16 @@ export const routeChecks: Record<string, [section: string, check: string]> = {
   'V1-50-A': ['event-delivery', 'Exercise Steer, Sync, Async and Mute with active, idle and pull-only targets. A missing operation never increases interruption or spend.'],
   'V1-50-C': ['who-can-message-whom', 'Require the intended recipient attempt and consuming turn. A queued message or terminal echo is insufficient.'],
   'V1-50-D': ['recovery', 'Lose an acknowledgement. Recover from another host or report unknown. No duplicate wake or alternate worker.'],
+  'V1-41-A': ['author-once', 'Two guides share a required rule. Keep one copy for both consumers. A user-only prerequisite needs explicit selection. An optional link adds no installation.', 'skills'],
+  'V1-42-D': ['verify-this-design', 'Enter directly and through the directory. Load the same required rule once. Leave siblings, external references and optional setup unopened. Report missing instructions.', 'skills'],
   'V1-54-B': ['subscription-only', 'Preview Claude-only and Codex-only setups without developer keys. Keep an authorized manual handoff available if cloud automation is absent.'],
+  'V1-55-A': ['source-protocol', 'Trace one caller to a pinned source. An authorized index may suggest locations. With a stale or unavailable index, use permitted local evidence or record the gap.', 'code'],
   'V1-77-C': ['coverage', 'Compare receipt, denial and replay across each advertised route.']
+}
+
+export function routeFixture(id: string) {
+  if (!Object.hasOwn(routeChecks, id)) return
+  const [anchor, check, key = 'cloud'] = routeChecks[id]
+  const [label, file] = guides[key]
+  return { label, file, anchor, check, href: file + '#' + anchor }
 }

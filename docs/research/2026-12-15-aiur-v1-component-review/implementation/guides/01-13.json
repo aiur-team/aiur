@@ -244,7 +244,7 @@
   {
     "id": "BO-12",
     "features": [
-      ["Check package boundaries","Trace a private import back to its source even when it uses an alias."],
+      ["Check package boundaries","Trace a private import through aliases. Flag unverified edges and missing coverage."],
       ["Spot competing implementations","Show both locations when two packages claim the same operation."],
       ["Measure new code","Count new lines separately from moved or generated code."]
     ],
