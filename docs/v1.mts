@@ -13,6 +13,8 @@ import {providerNotes, providerTerms, khalaSections} from './research/2026-12-15
 import {deferredNotice, pilot, placeOf, readOrder} from './research/2026-12-15-aiur-v1-component-review/implementation/launch/order.mts'
 import {checkMethods, note as verificationNote, workflowNote, workflows, handoffNote, handoffs} from './research/2026-12-15-aiur-v1-component-review/implementation/integration/methods.mts'
 
+import { groupContext, groupLookup } from './research/2026-12-15-aiur-v1-component-review/implementation/tools/groups.mts'
+
 const dir='docs/research/2026-12-15-aiur-v1-component-review/implementation'
 const {examples}=loadExamples(root)
 const options=loadOptions(resolve(import.meta.dirname,'..'))
@@ -97,12 +99,13 @@ function review(key:string) {
       'Spec · '+unitSpec(t)+'\nPlanned scope · '+t.owner_paths[0]+' → '+t.symbol+'\n'+test,
       section('Outcome')+'\nFirst check · '+example,
       'Brief · node docs/v1.mts '+t.tracker+' · compare with '+repo+'/issues/'+t.tracker,
-      surfaces(id),registryContext(id),choices,
+      surfaces(id),registryContext(id),groupContext(id,true),choices,
       'Confirm changes to the agreed scope, design or dependency with the owner. See V1.md#review-one-component.'
     ].filter(Boolean).join('\n\n')
   }
   return [
     title,
+    groupContext(id,true),
     'Today · '+audit.current+' in V0 · '+audit.ready+' standalone for V1',
     'One example · '+r.scenario,
     modes[r.mode]+' · '+r.start,
@@ -237,7 +240,7 @@ function brief(t:Ticket) {
     capacityChecks[id] ? 'Capacity fixture · '+capacityChecks[id]+' See '+dir+'/integration/HOST-CAPACITY.md#ticket-checks' : '',
     impactGuide(component),
     '## Component guidance only · '+component+' · '+componentName(component)+' · '+source.level+'/5 · '+describeLanguage(lang),
-    surfaces(component),registryContext(component),providerGuide(component),
+    groupContext(component),surfaces(component),registryContext(component),providerGuide(component),
     lang.why+' '+lang.deps,
     lang.test?'Shell check · '+lang.test+' Keep filed paths until a scope change is approved.':'',
     reuseGuidance(section('Existing owner and reuse target'))+'\n'+(lang.boundary ?? source.boundary ?? section('Contract and invariants')),
@@ -285,7 +288,7 @@ function describe(key:string) {
   const component=examples.find(r=>r.id===key)
   if(component){
     const {row,source,option}=route(key)
-    return [key+' · '+componentName(key),deferredNotice(key),intro,registryContext(key),key===modelRegistry?registryActions:'',
+    return [key+' · '+componentName(key),deferredNotice(key),intro,groupContext(key),registryContext(key),key===modelRegistry?registryActions:'',
       option.review.start,option.review.division,option.language.boundary ?? source.boundary ?? source.owner,'V0 source and tests · node docs/v1.mts reuse '+key,impactGuide(key),verificationNote(key),workflowNote(key),handoffNote(key),compare(key),
       'Dependency option · '+option.route+' · '+row.decision,
       (row.trial?'Comparison owner if separately approved · '+ref(row.trial):'Outside current tickets'),support,
@@ -294,7 +297,7 @@ function describe(key:string) {
   }
   const t=ticketFor(key)
   if(t)return brief(t)
-  throw new Error('Expected pilot, harness, intake, abcd, loops, handoffs, verification, formal, providers, model-registry, login-profiles, aiur-claude, khala, gateways, impact, capacity, github, BO-01, V1-01-A, an issue number such as 9061, or --check.')
+  throw new Error('Expected pilot, groups, harness, intake, abcd, loops, handoffs, verification, formal, providers, model-registry, login-profiles, aiur-claude, khala, gateways, impact, capacity, github, BO-01, V1-01-A, an issue number such as 9061, or --check.')
 }
 
 function check() {
@@ -477,12 +480,13 @@ function role(key?:string) {
 
 const [command='pilot',...extra]=process.argv.slice(2)
 const lookup=['reuse','review','order'].includes(command)
-if(extra.length>Number(lookup || command==='role'))throw new Error('Choose one component or one ticket.')
+if(extra.length>Number(lookup || command==='role' || command==='groups'))throw new Error('Choose one component or one ticket.')
 const key=canonical(command)
 if(lookup && extra.length)extra[0]=canonical(extra[0])
 const addition=lookup?readLoginProfiles(extra[0],key):readLoginProfiles(key)
 if(addition)console.log(addition)
 else if(key==='--check')check()
+else if(key==='groups')console.log(groupLookup(extra[0]))
 else if(key==='order')console.log(order(extra[0]))
 else if(key==='role')console.log(role(extra[0]))
 else if(key==='review')console.log(extra.length?review(extra[0]):readFileSync(join(root,'REVIEW.md'),'utf8').trim())
