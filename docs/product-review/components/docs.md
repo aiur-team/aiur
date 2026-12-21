@@ -81,3 +81,9 @@ At V1 c2f6c95 compare BO-01 #9061–#9064 and BO-20 #9134–#9136 with `01-13.js
 - Check wide desktop, narrow mobile and intermediate container widths. Resize continuously through layout breakpoints. Recheck after fonts load, at increased zoom and with labels that wrap. Include the most crowded diagrams as well as Runner.
 - For Runner, compare the four sides of Agent in the compact card. On the detailed view, also follow the retry path to the original attempt. Every arrow must still identify the intended target after reflow.
 - Suggested verification for the researcher — combine geometry checks across the full set with visual inspection of crowded and changing layouts. Record the route, width and failing screenshot for regressions. No specific rendering library prescribed.
+
+## Homepage stage labels
+
+**Reviewer observation and request.** The homepage hides the stage names in the vertical navigation at some resolutions. Keep **Understand**, **Plan**, **Build**, **Review** and **Ship** visible as text at every resolution.
+
+**Acceptance check.** On the homepage, including /#components, resize continuously through responsive breakpoints from desktop to the narrowest supported mobile width. Verify that each stage name is readable without hover, tap or expansion and stays associated with its section. Allow the layout to reflow while preserving the words. Check for clipping and overlap with the diagrams. Include this in public-site browser review alongside BO-56 #9275. Reported by the reviewer, pending live verification.

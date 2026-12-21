@@ -2,6 +2,10 @@
 
 **Resume [Runner](README.md#runner) · In discussion · No sign-offs.** The reviewer is at [BO-01 #9061, spend grants](components/runner.md#review-34). Follow their next question. Keep replies brief. The [chronological conversation](components/runner.md) preserves the reasoning behind the findings below.
 
+## Homepage navigation
+
+[Keep all five stage labels visible](components/docs.md#homepage-stage-labels) at every resolution. Understand, Plan, Build, Review and Ship must remain readable in the vertical navigation, including at narrow widths.
+
 ## Research priority · Documentation across all 44 cards
 
 **[Read the docs brief and Runner lifecycle example](components/docs.md).** Keep the homepage diagrams concise. Review every group’s docs card and replace repeated overviews with a deeper explanation of the parts, decisions, state ownership and failure paths. The reviewer suspects widespread duplication. Confirm coverage during research. Start with Runner BO-01 and BO-20, then adapt the format to each group. See BO-56 #9272, #9273 and #9275. [Connector quality](components/docs.md#connector-quality-across-screen-sizes) applies to both homepage and detailed diagrams at all supported widths. Check the Runner Agent border near Workspace and Your app. This is a research handoff while Runner remains open.
