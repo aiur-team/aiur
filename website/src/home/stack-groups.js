@@ -108,4 +108,4 @@ export const examples=[
   'Use one operation definition to keep commands, skill instructions and typed calls consistent.'],
  ['configuration-optimizer','group-experiments group-telemetry configuration',
   'Compare measured results before proposing a change to project settings.']
-].map(([id,peers,caption])=>[id,{peers:peers.split(' '),caption}]);
+].map(([id,peers,caption])=>/** @type {const} */ ([id,{peers:peers.split(' '),caption}]));

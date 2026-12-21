@@ -5,8 +5,14 @@ import { needs } from '../src/home/needs.js'
 import { examples, interfaces, work, foundations } from '../src/home/stack-groups.js'
 
 test.use({ contextOptions: { reducedMotion: 'reduce' } })
-const data = JSON.parse(readFileSync('public/directory.json', 'utf8'))
-const groups = groupDirectory(data)
+const data: typeof import('../public/directory.json') = JSON.parse(readFileSync('public/directory.json', 'utf8'))
+type Tool = typeof data.components[number]
+const groups: {
+  components: { id: string, name: string, members: Tool[] }[]
+  owner: Map<string, string>
+  graph: Record<string, string[]>
+  via: Map<string, [Tool, Tool][]>
+} = groupDirectory(data)
 
 test('each public tool appears once and every stack path and build input has an owner', () => {
   const ids = groups.components.map(g => g.id)

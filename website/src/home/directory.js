@@ -117,7 +117,7 @@ export function directory({data,esc,menu,glyph}){
    <div class="unitAccess">
     <dl class="unitCommands">${command('Skill',invocation(c))}
      ${c.cli?command('CLI',c.cli):''}${c.library?.length?command('Library',...c.library):''}</dl>
-    ${channels?`<dl class="channels" role="group" aria-label="Interfaces"><dt>Interfaces</dt><dd>${channels}</dd></dl>`:''}
+    ${channels?`<dl class="channels" aria-label="Interfaces"><dt>Interfaces</dt><dd>${channels}</dd></dl>`:''}
     ${providerTags(c.providers)}
     ${c.skillActions?.length?`<details class="accountSkills"><summary>Account skills</summary>
       <dl class="unitCommands">${command('Optional account skills',...c.skillActions)}${optional}</dl>

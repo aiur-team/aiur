@@ -72,6 +72,7 @@ for (const width of [320, 1366]) {
   test('the directory stays compact and its cards fit at ' + width + 'px', async ({page}) => {
     await page.setViewportSize({width, height: 820})
     await page.goto('components/')
+    await expect(page.locator('.kicker a')).toHaveCSS('text-decoration-line', 'underline')
     const cards = page.locator('.atlas-card')
     await expect(cards).toHaveCount(44)
     await page.evaluate(() => document.fonts.ready)

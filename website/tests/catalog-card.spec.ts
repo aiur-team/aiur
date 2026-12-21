@@ -303,8 +303,11 @@ test('library functions have values and other interfaces are named pills',async(
   await expect(card.locator('code')).toHaveText(['/aiur-work-intake','validateProposal'])
   await expect(card.getByLabel('Interfaces')).toHaveCount(0)
   await page.locator('.mapNode[data-id=group-chat] circle').click()
-  const interfaces=card.getByRole('group',{name:'Interfaces'})
-  await expect(interfaces.locator('dt')).toHaveText('Interfaces')
+  const interfaces=card.getByLabel('Interfaces')
+  // Overriding a description list's role orphans its terms and definitions.
+  await expect(interfaces).toHaveJSProperty('tagName','DL')
+  await expect(interfaces).not.toHaveAttribute('role', /.+/)
+  await expect(interfaces.getByRole('term')).toHaveText('Interfaces')
   await expect(interfaces.locator('dd span')).toHaveText(['Khala','Embed','Dashboard','Widget'])
   await expect(card.locator('dt svg')).toHaveCount(0)
   await expect(interfaces.locator('dd span').first()).toHaveCSS('background-color',/^(?!rgba\(0, 0, 0, 0\))/)

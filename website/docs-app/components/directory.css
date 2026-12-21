@@ -9,7 +9,7 @@
   font-size: 15px;
 }
 .atlas a:not(.atlas-card), .results button, .card-mark span, .kicker a { color: var(--vp-c-brand-1); }
-.atlas a:hover:not(.atlas-card), .atlas button:hover { text-decoration: underline; text-underline-offset: 4px; }
+.atlas .kicker a, .atlas a:hover:not(.atlas-card), .atlas button:hover { text-decoration: underline; text-underline-offset: 4px; }
 .kicker, .card-mark, .results, .atlas-filter label, .view-tabs, .atlas small, .audit-tag, .legend button {
   font-family: var(--vp-font-family-mono);
   font-size: 12px;
