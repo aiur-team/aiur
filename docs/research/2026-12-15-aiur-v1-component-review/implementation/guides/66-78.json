@@ -49,7 +49,7 @@
     "features": [
       ["Confirm both devices","Bind a one-time approval to the selected machine and device."],
       ["Recover an interrupted pairing","Repeat the same attempt to retrieve the existing link."],
-      ["Revoke linked devices","Removing a phone also disconnects watches paired through it."]
+      ["Revoke linked devices","Revoke access for a lost device and any connections that depend on it."]
     ],
     "diagram": {
       "input": ["device-phone-mobile","New device"],
@@ -63,7 +63,7 @@
       ["expiry_seconds",600,"Give the device ten minutes to use its invitation."],
       ["device_scope",["status"],"Limit the device to requesting status where it already has access."]
     ]},
-    "example": ["Pair a phone to your studio machine, then revoke the phone after losing it.","The phone and its linked watch lose their connections while a separately paired tablet stays linked."],
+    "example": ["Pair a phone to your studio machine, then revoke the phone after losing it.","The lost phone disconnects. A separately paired tablet stays linked."],
     "recovery": ["The pairing screen lost its connection","Reopen the same pairing attempt to check for an existing link before requesting another invitation."]
   },
   {

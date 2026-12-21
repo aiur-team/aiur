@@ -25,8 +25,9 @@ Each ticket ID opens the current specification. The issue tracks scope and state
 - [236–242 · Release on demand](#release-on-demand)
 - [243–268 · Support other interfaces](#support-other-interfaces)
 - [269–278 · Assess broader claims](#assess-broader-claims)
-- [279–284 · Defer phone and watch](#defer-phone-and-watch)
 - [285–285 · Verify full coverage](#verify-full-coverage)
+
+For reference · [Phone App and Watch App are deferred indefinitely](#defer-phone-and-watch).
 
 ## Recover one delegation
 
@@ -461,9 +462,9 @@ Do not start the A/B/C/D demo here. It requires separate owner sign-off. A small
 
 ## Defer phone and watch
 
-A phone or watch adds a device-specific test surface. Keep both as the last optional features in the catalog.
+Phone App and Watch App are deferred indefinitely. These six positions preserve the original plan for reference.
 
-Skip both by default. Revisit only for a named task that the responsive dashboard or native notification mirroring cannot handle. Try the existing route first.
+Skip each app until the user explicitly requests it. A request for one leaves the other deferred.
 
 | Rank | Spec | Issue | Outcome | Needs |
 | ---: | --- | --- | --- | --- |
@@ -478,7 +479,7 @@ Skip both by default. Revisit only for a named task that the responsive dashboar
 
 Collect all consumer results only when claiming coverage of every component.
 
-Skip this report for individual components and narrower releases. Report missing device evidence as unverified and keep testing the selected packages.
+Skip this report for individual components and narrower releases. Leave missing device evidence unverified. A coverage report cannot start work on either deferred app.
 
 | Rank | Spec | Issue | Outcome | Needs |
 | ---: | --- | --- | --- | --- |

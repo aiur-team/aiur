@@ -12,6 +12,11 @@ const reviewedNames = new Map([
   ['BO-74', 'Voice Adapters']
 ])
 
+// Keep the device proposals in the research plan until the owner explicitly requests each client.
+export function isDeferred(id) {
+  return id === 'BO-70' || id === 'BO-71'
+}
+
 export function displayName(ticket) {
   return reviewedNames.get(ticket.id) ?? ticket.title ?? ticket.name
 }

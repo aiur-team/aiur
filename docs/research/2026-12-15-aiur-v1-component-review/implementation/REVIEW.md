@@ -77,7 +77,7 @@ These are defaults for one useful operation after approval. An Aiur-owned rule m
 | [BO-62 · Configuration Optimizer](components/BO-62.md#design) | Own | [BO-21 · Configuration](components/BO-21.md#design) | Keep a short optimization subskill. One reversible settings proposal needs neither a search service nor permission to run an experiment. |
 | [BO-64 · Host Actions](components/BO-64.md#design) | Hybrid | [BO-38 · Machine Gateway](components/BO-38.md#design) | Use a typed gateway recipe only for an approved host action. Reuse the target’s durable lookup to recover a lost reply. |
 | [BO-67 · MCP Builder](components/BO-67.md#design) | Delegate | [BO-53 · MCP Server](components/BO-53.md#design) | Use the host’s installed MCP SDK in a short recipe so the editor keeps its own transport and permissions. |
-| [BO-70 · Phone App](components/BO-70.md#design) | Hybrid | [BO-48 · Dashboard](components/BO-48.md#design) | Reuse the responsive dashboard through a phone browser so restoring a review needs only one authenticated navigation path. |
+| [BO-70 · Phone App](components/BO-70.md#design) | Hybrid | [BO-48 · Dashboard](components/BO-48.md#design) | Deferred indefinitely until the user explicitly requests this app. |
 | [BO-78 · Executor](components/BO-78.md#design) | Own | [BO-03 · Work Claims](components/BO-03.md#design) | Use a short aiur-run briefing with native delegation so independent work survives closing the coordinator’s session. |
 
 ## Separate responsibilities inside the package · 18
@@ -110,7 +110,7 @@ These are defaults for one useful operation after approval. An Aiur-owned rule m
 | [BO-19 · Workflow Engine](components/BO-19.md#design) | Own | [BO-15 · Request](components/BO-15.md#design) | Use a manual handoff as the control. Extract V0’s TypeScript reducer only after a recurring wait or failed recovery warrants it. |
 | [BO-21 · Configuration](components/BO-21.md#design) | Own | [BO-04 · Shared Contracts](components/BO-04.md#design) | Use each package’s typed options first. Add one TypeScript resolver when a caller needs precedence and provenance across installed owners. |
 | [BO-63 · Artifact Bridge](components/BO-63.md#design) | Delegate | [BO-20 · Capability Routing](components/BO-20.md#design) | Try an authorized native export pinned to the requested revision before introducing a helper for a missing operation. |
-| [BO-71 · Watch App](components/BO-71.md#design) | Delegate | [BO-70 · Phone App](components/BO-70.md#design) | Try native notification mirroring with a generic dated alert so a watch application can wait for demonstrated demand. |
+| [BO-71 · Watch App](components/BO-71.md#design) | Delegate | [BO-70 · Phone App](components/BO-70.md#design) | Deferred indefinitely until the user explicitly requests this app. |
 | [BO-74 · Voice Adapters](components/BO-74.md#design) | Hybrid | [BO-72 · Speech Transcription](components/BO-72.md#design) | Try native speech first. For an unmet need replay ElevenLabs speech and OpenAI Realtime conversation fixtures through separate ports. |
 | [BO-76 · Stream Deck](components/BO-76.md#design) | Own | [BO-04 · Shared Contracts](components/BO-04.md#design) | Use a native shortcut for a fixed read. Reuse the Linux sidecar only when a physical key must display current state. |
 

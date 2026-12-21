@@ -10,7 +10,7 @@ import {skillTree} from '../integration/skill-tree.mts'
 import {note as verificationNote, workflowNote, handoffNote} from '../integration/methods.mts'
 import {capacityChecks,harnessChecks,impactNotes,intakeSections,loadExamples} from '../launch/examples.mts'
 import {providerNotes,khalaSections} from '../launch/provider-owners.mts'
-import {renderOrder,placeOf} from '../launch/order.mts'
+import {deferredNotice,renderOrder,placeOf} from '../launch/order.mts'
 import {displayName, presentation} from './presentation.mjs'
 import {guideMarkdown,readGuides} from './guide.mjs'
 import {loginProfiles,loginProfilesSpec} from './additions.mjs'
@@ -82,9 +82,10 @@ for(const s of sources){
   const existing=oldOwners[id]?.join(', ')
   const context=existing ? `Check [prior work](../OVERLAP.md) (${existing}) first. Reuse any passing behavior. Limit this ticket to the V1 example.` : filedReuse
   const heading=`${id} · ${view.name}`
+  const hold=deferredNotice(id)
   const original=view.name===t.title?'':'Filed as '+t.title
   if(original)renamed.set(id,heading)
-  rows.push(`| [${heading}](components/${id}.md)${original?' · '+original:''} | ${s.level} · ${describeLanguage(language)} | ${a.current} / ${a.ready} | ${group.map(r=>r.tracker?issue(r.tracker):link(r.id,'tickets/')).join(' ')} |`)
+  rows.push(`| [${heading}](components/${id}.md)${original?' · '+original:''}${hold?' · Deferred indefinitely':''} | ${s.level} · ${describeLanguage(language)} | ${a.current} / ${a.ready} | ${group.map(r=>r.tracker?issue(r.tracker):link(r.id,'tickets/')).join(' ')} |`)
   const units=group.map((r,i)=>{
     const [title,file,symbol,design,example]=s.slices[i]
     const deps=r.depends_on.length>8?'[Full coverage list](../components/BO-77.md#v1-77-d)':r.depends_on.map(id=>link(id)).join(', ') || 'None'
@@ -155,7 +156,7 @@ Refresh owner and callers on pickup. Use a fixture for unavailable peers. Stop o
 
 ${r.tracker?issue(r.tracker)+' · '+code('node docs/v1.mts '+r.tracker)+' · ':''}[Decision](#design) · [Interface](#interfaces) · ${peer} · [Original filing](../tickets/${r.id}.md)
 
-[Suggested ${position.summary}](../launch/ORDER.md#${position.anchor}) · [Select the active role](../launch/ROLES.md)
+[${position.summary}](../launch/ORDER.md#${position.anchor})${hold?'':' · [Select the active role](../launch/ROLES.md)'}
 
 ${outcome}${prompt}${harness}${voice}${registry}
 
@@ -169,7 +170,7 @@ ${verification?'**[Verification choice](../integration/ASSURANCE.md)** · '+veri
 
 ${original?original+' · ':''}[All components](../README.md) · [Original brief](../../${inv.proposal}) · [Earlier research](../../${inv.study}) · [Scope rule](../LEAN.md)
 
-**Proposed V1 design.** Read one linked ticket. Ship through the [Aiur package wrapper](../requirements.md#component-packages) for ${code(t.component)}. Both [implementation options](../../../2026-12-17-reuse-options/guide/${groups[Math.floor((Number(id.slice(3))-1)/13)]}.md#${id.toLowerCase()}) await operator review.
+${hold?'**'+hold+'** Research only. Proposed':'**Proposed V1 design.** Read one linked ticket. Ship through the'} [Aiur package wrapper](../requirements.md#component-packages) for ${code(t.component)}. Both [implementation options](../../../2026-12-17-reuse-options/guide/${groups[Math.floor((Number(id.slice(3))-1)/13)]}.md#${id.toLowerCase()}) await operator review.
 
 ## Outcome
 
@@ -302,7 +303,7 @@ for(const [shape,title] of Object.entries(shapes)){
   for(const {id,review} of selected){
     const other=review.peer
     const label=(key:string)=>'['+key+' · '+displayName(byId(inventory,key))+'](components/'+key+'.md#design)'
-    reviewList.push('| '+label(id)+' | '+review.mode+' | '+label(other)+' | '+review.start+' |')
+    reviewList.push('| '+label(id)+' | '+review.mode+' | '+label(other)+' | '+(deferredNotice(id)||review.start)+' |')
   }
   reviewList.push('')
 }
