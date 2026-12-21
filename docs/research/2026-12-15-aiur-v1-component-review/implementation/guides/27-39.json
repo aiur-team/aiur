@@ -249,7 +249,7 @@
     "features": [
       ["Identify a remote machine","Check the machine and instance even if another host takes the same address."],
       ["Check access and capacity","See which actions are allowed and whether a job fits the reported limits."],
-      ["Recover a lost reply","Look up the original action on the same machine to avoid doing it twice."]
+      ["Recover a lost reply","Recover the original action by key. Silence alone cannot authorize a replacement."]
     ],
     "diagram": {
       "input": ["computer-desktop","Your device"],

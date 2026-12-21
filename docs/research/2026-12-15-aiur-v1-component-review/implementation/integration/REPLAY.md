@@ -31,6 +31,24 @@ R/42 requests `a.ts` and `package.json`. R/43 requests `b.ts` and the same manif
 
 Coordinate overlapping scopes with one authority and keep unrelated work eligible. A single map per repository makes even disjoint writers contend briefly. This example tests the invariant on exact declared paths. It leaves path aliases, undeclared writes, lock granularity and throughput open. If separate tickets need one manifest edit, assign that edit to one owner.
 
+## Before a pull request
+
+[OGM observed](OGM-FLOW.md#what-the-incident-establishes) older heads on 16 of 16 recreated Games branches in one sample. Test the proposed [work transfer](../launch/CLOUD.md#published-work) without relying on a PR. From the repository root run the independent [Git fixture](published-work.mts).
+
+```sh
+node docs/research/2026-12-15-aiur-v1-component-review/implementation/integration/published-work.mts
+```
+
+Observed on Linux, Git 2.56.1 and Node 24.22.3 using a local bare remote and two isolated writers.
+
+| Control | Observation | Consequence |
+| --- | --- | --- |
+| B published one commit, then committed locally and edited again | Fresh C fetched exactly the first commit. Its object store lacked the second. A missing ref gave exit 2. | Publish milestones when allowed. Label the loss window. |
+| C advanced the branch and B returned | Git refused the divergent push. B retained its local commit and draft. | Compare before cleanup. Preserve both histories. |
+| B lost authority but the control branch had not moved | Git accepted B’s fast-forward. | Matching the expected head alone cannot enforce a transfer. |
+
+The fixture assumes separate authorization. It exercises Git objects and refs only. Real enforcement still needs a destination that rejects an obsolete writer, including when the tip is unchanged.
+
 ## What still needs proof
 
 The fixture uses [Git reference transactions](https://git-scm.com/docs/git-update-ref) with an expected object ID. The protected effect is itself a ref creation. The tracker revision check is a hypothetical capability. GitHub's label removal by name cannot establish that a label still represents the original stop. Reconcile ambiguous replies before retrying. For a strict stop, serialize the hold and admission at one authority.
