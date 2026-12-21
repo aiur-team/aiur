@@ -4,7 +4,7 @@ import { resolve } from 'node:path'
 import { readInputs, research } from '../scripts/audit'
 import { catalog } from '../scripts/usage'
 import { route } from '../../src/home/stations.js'
-import { harnessChecks } from '../../../docs/research/2026-12-15-aiur-v1-component-review/implementation/launch/examples.mts'
+import { harnessChecks, loadChecks, loadExamples } from '../../../docs/research/2026-12-15-aiur-v1-component-review/implementation/launch/examples.mts'
 
 const root = resolve('../..')
 const { directory } = catalog(root)
@@ -22,6 +22,82 @@ test('published pages and component data avoid middle dot separators', () => {
     const source = readFileSync(resolve(dir,file), 'utf8')
     return source.includes(String.fromCodePoint(183)) || encoded.test(source)
   })).toEqual([])
+})
+
+test('only relevant guides point to the shared formal check', () => {
+  const base = resolve(root, research, 'implementation')
+  const { tickets } = loadExamples(base)
+  const { methods } = loadChecks(base, tickets)
+  const owners = new Map(tickets.map(t => [t.id, t.component]))
+  for (const row of directory.rows) {
+    const choice = methods.find(m => owners.get(m.ticket) === row.id)!
+    const html = pageHtml('components/' + row.slug)
+    const link = 'href="/docs/v1/verification#formal-verification"><code>/aiur-component-test formal</code>'
+    expect(html.split(link).length - 1, row.slug).toBe(choice.when ? 1 : 0)
+    if (choice.when) expect(html, row.slug).toContain(choice.when)
+  }
+})
+
+test('a formal report cannot mask an untested save or failing package', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 720 })
+  await page.goto('components/group-testing#proposed-skill')
+  const main = page.locator('main')
+  await main.getByRole('link', { name: '/aiur-component-test formal' }).click()
+  await expect(page).toHaveURL(/\/v1\/verification#formal-verification$/)
+  const picker = main.getByRole('group', { name: 'Sample release report' })
+  const result = picker.locator('.finding:visible')
+  const results = result.locator('dd')
+  for (const [label, rule, build, save, next] of [
+    ['Small range', 'Unverified', 'Passed', 'Passed', 'Check the full range'],
+    ['Broken build', 'Passed', 'Failed', 'Unverified', 'Fix the packaged code'],
+    ['No reload', 'Passed', 'Passed', 'Unverified', 'Reopen the save'],
+    ['All match', 'Passed', 'Passed', 'Passed', 'All three requirements met']
+  ]) {
+    const choice = picker.getByRole('radio', { name: label })
+    await choice.press('Space')
+    await expect(choice).toBeChecked()
+    await expect(picker.getByRole('radio', { checked: true })).toHaveCount(1)
+    await expect(results).toHaveText([rule, build, save])
+    await expect(result).toContainText(next)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  }
+})
+
+test('the report selected during loading survives startup', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  let release!: () => void
+  const held = new Promise<void>(resolve => { release = resolve })
+  await page.route('**/assets/app.*.js', async route => {
+    await held
+    await route.continue()
+  })
+  const choice = page.getByRole('radio', { name: 'Broken build' })
+  try {
+    await page.goto('v1/verification#formal-verification', { waitUntil: 'commit' })
+    await choice.check()
+    await expect(choice).toBeChecked()
+  } finally {
+    release()
+  }
+  // The separate graph reacts only once the page has started.
+  const example = page.getByRole('button', { name: 'Stale display' })
+  await expect.poll(async () => {
+    await example.click()
+    return example.getAttribute('aria-pressed')
+  }).toBe('true')
+  await expect(choice).toBeChecked()
+  await expect(page.locator('.finding:visible dd')).toHaveText(['Passed', 'Failed', 'Unverified'])
+})
+
+test.describe('static verification guide', () => {
+  test.use({ javaScriptEnabled: false })
+  test('readers can compare reports before scripts load', async ({ page }) => {
+    await page.goto('v1/verification#formal-verification')
+    const card = page.getByRole('group', { name: 'Sample release report' })
+    await card.getByRole('radio', { name: 'Small range' }).press('ArrowRight')
+    await expect(card.getByRole('radio', { name: 'Broken build' })).toBeChecked()
+    await expect(card.locator('.finding:visible dd')).toHaveText(['Passed', 'Failed', 'Unverified'])
+  })
 })
 
 test('each guide offers all 78 components in the same reading order', () => {

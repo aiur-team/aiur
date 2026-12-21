@@ -19,7 +19,7 @@
   "V1-36-C": "An unread preview or badge must not consult GitHub on a missing title, mutate read state or queue a repair. Hide inaccessible fragments immediately.",
   "V1-40-C": "A feature filter hides an upstream dependency in another repo. Keep its scoped reference and coverage. Do not call GitHub or infer readiness while rendering.",
   "V1-48-A": "Keep V0 drill-down behavior. Give the route a scoped snapshot reader only. Dated, empty and unavailable sections never trigger a network fallback.",
-  "V1-48-B": "Open a real mounted slot, subscribe, scroll and reconnect after expiry. Count indirect settings requests, media and deferred work with the background schedule running.",
+  "V1-48-B": "Mount a slot, subscribe, scroll and reconnect after expiry. Count settings, media and delayed work. Keep a scheduled sync. Replace it with a viewer-triggered sync on the same worker at the same cost. Reject the substitution.",
   "V1-48-C": "Revocation clears retained detail, pending callbacks and buffered events before display. A late reply cannot revive a panel under a different account.",
   "V1-48-D": "Repeat the zero and 50 viewer traces through the packed dashboard. Reopen after restart. Test controls that actually reach each upstream transport separately.",
   "V1-58-B": "Hold a long list open past expiry and scroll through unseen rows. Reordering cards, pagination and lazy slots add no upstream calls or refresh jobs.",

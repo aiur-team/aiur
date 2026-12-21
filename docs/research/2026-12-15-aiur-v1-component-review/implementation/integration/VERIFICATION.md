@@ -1,10 +1,10 @@
-# When should the factory ask for a proof?
+# Check one consequential rule
 
-**19 December 2026 · Proposed practice for Aiur and projects using it.** Give the existing planning, testing and review steps one shared procedure. Keep the statement in the project that owns the behavior. No new component, ticket state, default dependency or universal merge check. The [research replays][replay] run independently of Aiur.
+**Proposed shared skill** · [`/aiur-component-test formal`](SKILLS.md#aiur-component-test-formal) belongs to Component Tests. Start with the [decision guide](ASSURANCE.md). Use [the procedure](#one-procedure-for-any-repository) for Aiur and for projects it builds. The skill is a design proposal.
 
-**The main finding.** An agent can change both a rule and the definition of correctness, then supply a valid proof. We reproduced this with paused tickets. Freeze the intended behavior separately from the proposed change. Keep the checker independent of the agent's success message.
+**Why freeze the requirement?** We [reproduced a valid proof of the wrong scoring rule][replay]. A change dropped eligibility from both the candidate and its definition of correctness. Keep the approved statement independent of the solution.
 
-[Rollout and evidence](ASSURANCE.md) · [78 candidate operations](METHODS.md) · [Cedar source audit](../../../2026-12-17-reuse-options/CEDAR.md) · [Language choices](../../../2026-12-17-reuse-options/VERIFIERS.md) · [Flaky tests and main](TEST-HEALTH.md)
+[78 component choices](METHODS.md) · [Languages and alternatives](../../../2026-12-17-reuse-options/VERIFIERS.md) · [Flaky tests and main](TEST-HEALTH.md)
 
 ## Choose by the question
 
@@ -24,9 +24,9 @@ Lean is both a programming language and a proof assistant. In Anthropic's design
 
 ### Build Order with Lean
 
-For [one authorized snapshot](IMPACT.md#one-stateless-calculation), each row represents one distinct dependent. It has an eligibility flag and a list of unmet milestones. Define the reference answer by removing every occurrence of the selected milestone and checking readiness again. The candidate gives one credit only to an eligible ticket with a nonempty list containing just that milestone, even if repeated.
+For [one authorized snapshot](IMPACT.md#one-stateless-calculation), remove every occurrence of a selected milestone, then count newly runnable tickets. The [original theorem][model] covers one step per ticket. The [grouped theorem](../../../2026-12-17-reuse-options/probes/GROUPED.md) extends it to any finite number of alternative steps. Two newly runnable steps on one ticket earn one credit. An already-ready sibling makes the credit zero.
 
-[Lean proved][model] for any finite list of these rows and any target that **ready after = ready before + total credits**. This includes duplicates within a row, other blockers, holds and already-ready work. The caller still has to supply one row per dependent, correct key identities and complete, current permissions. An incomplete snapshot remains unavailable.
+Both prove **ready after = ready before + total credits**. The caller still has to supply distinct tickets, correct milestone identities, complete coverage and current permissions. Reject an incomplete snapshot before counting.
 
 Two incorrect changes, counting duplicate edges and dropping eligibility from the candidate, left proof obligations unsolved. Dropping eligibility from **both** the candidate and reference made the theorem provable again. [Lake's comparator][comparator] rejected that solution against the frozen challenge. [Six kernel checks passed on the original][accepted]. [The altered version failed statement comparison][drift]. The same researcher prepared both sides of this exercise. A project's independent reviewer still has to validate the original meaning.
 
@@ -40,18 +40,22 @@ A false assertion that there is always an owner produced a concrete tie. An inte
 
 ## One procedure for any repository
 
-Use the [shared counterexample rule][rule] when an incorrect decision has material consequences and examples leave a meaningful gap. A project with an existing verifier invokes it directly. These are proposed uses of existing V1 responsibilities.
+**Inputs** · One authorized outcome, the existing test or job, a trusted source for the requirement and a time limit. Read the [counterexample rule][rule] and just the relevant tool reference. Start with a direct example. If it settles the question and there is no stronger requirement, stop.
+
+**Where it lives** · The planned skill ships with `components/group-testing/`. The directory points to this procedure. Any project can invoke it directly without an Aiur daemon, PR or agent runner. Keep its property, harness, fixtures and CI job in that repository beside the owner's tests. Trusted project instructions can identify the job. An untrusted branch cannot replace an approved target, install tools or grant permissions by editing a prompt or workflow.
 
 1. **Plan.** [Build Order](SKILLS.md#aiur-build-order-proof) asks for one checkable invariant, the smallest input that would violate it, a positive example, a cheaper alternative and a stop budget. Skip proof work for ordinary presentation, integration and one-off changes unless project policy already requires it.
 2. **Freeze.** The project owner or an independent reviewer approves the property, admissible inputs, assumptions, scope and verifier from a trusted revision. Keep them outside the solver's write scope. For Kani this includes the harness, assumptions, stubs, assertions and bounds. For Lean include imported definitions, allowed axioms and the challenge. A changed requirement needs a visible review. Routine proof repairs can proceed independently.
 3. **Check.** The project runs its pinned native tool in an isolated job without deployment credentials. Recheck affected changes to the requirement, implementation, relevant transitive dependencies, checker or policy. Keep required checks on the exact candidate. Reject stale evidence. For unreviewed Lean solutions use a clean, sandboxed [challenge comparison][comparator]. Include one deliberately incorrect case when introducing or materially changing the check.
 4. **Connect to delivery.** [Component Tests](../components/BO-77.md) exercises the packed artifact and relevant live boundary. Compare reference and implementation on shared inputs where they differ. A failed comparison supplies a regression test. Keep model proof, bounded code verification, package comparison and live observation separately labeled.
-5. **Report.** [PR Evidence Check](../components/BO-10.md#interfaces) binds each result to the repository, tested head, scope, trusted producer, attempt and artifact digest. Keep the property ID, trusted revision, tool version, actual target, assumptions, bounds and report in that artifact. A changed head or superseded attempt requires fresh evidence. A self-reported pass cannot close the gap.
+5. **Report.** [PR Check](../components/BO-10.md#interfaces) binds each result to the repository, tested head, scope, trusted producer, attempt and artifact digest. Keep the property ID, trusted revision, tool version, actual target, assumptions, bounds and report in that artifact. A changed head or superseded attempt requires fresh evidence. A self-reported pass cannot close the gap.
 6. **Decide.** [Review Policy](../components/BO-14.md) sets the requirement. [Merge Queue](../components/BO-11.md) consumes it. A counterexample goes to the responsible owner. A changed statement goes to review. A timeout, insufficient bound or unavailable checker gives unknown. Do not retry indefinitely, weaken assertions or silently downgrade a required check. Optional experiments never hold unrelated deliveries. Record any exception through existing project authority.
+
+**Return** · Give the claim, verdict, domain, original report reference and remaining package or live check. Return the shortest failing trace or unmet goal to the affected step. A timeout or open proof goal is inconclusive. Retain the first failure. Stop repeated attempts without new evidence or remaining budget.
 
 ### A finite TypeScript check
 
-1. Use the existing direct test first. For an unresolved protocol race, start with the seven examples in the [TypeScript study](../../../2026-12-17-reuse-options/probes/TYPESCRIPT.md). Official TLC remains the reference for our two existing TLA+ models.
+1. Use the existing direct test first. For an unresolved race, pick the nearest [protocol example](METHODS.md) and read the [TypeScript study](../../../2026-12-17-reuse-options/probes/TYPESCRIPT.md). Official TLC is the reference for the TLA+ models.
 2. Freeze the actual actions, parameter domains and effective flags. Include both sides of a disputed boundary. A TypeScript `number` annotation alone does not ensure that a checker tries revisions 4 and 5.
 3. Require a witness for the permitted effect. Temporarily forbid that effect and check that the model can violate the prohibition. Then weaken the guard and require a violation of the original property. Check both traces independently.
 4. If a required action was skipped, never reached or checked with a smaller domain, mark that claim unverified. Keep a passing direct test as separate evidence. Replay the failure on the actual package and storage or provider boundary.
@@ -60,16 +64,36 @@ TLA-ts remains an optional manual comparison subject to its [license and coverag
 
 ### Evidence across languages
 
-**Keep the rule with the project.** Teach the agent to find an existing check in the repository's instructions, package tests and trusted CI. Project skills can explain domain assumptions and point to one reviewed example. Load the relevant tool instructions only for that job. A missing tool stays visible. Never install a solver or rewrite the feature by inference.
+**One existing job is enough.** Read the project's trusted test result directly if that answers the question. Use [`tests.assess`](../components/BO-77.md#interfaces) only when combining evidence for a candidate. The reducer compares supplied evidence. It never installs a solver or trusts the worker's declaration of success.
 
-| Decision in an existing component | Minimum information |
+| Responsibility | Minimum information |
 | --- | --- |
 | [Build Order](SKILLS.md#aiur-build-order-proof) | Name the behavior, a counterexample, the inputs it covers, the smallest adequate check and the cost limit. Ask what happens one step outside a proposed bound. |
 | [Native capability detection](../components/BO-20.md) and [Agent Runner](../components/BO-01.md) | Use the authorized project's existing isolated command or CI job. Check tool version and target support. Preserve the run identity. Unavailable support cannot be represented as success. |
 | [Component Tests](SKILLS.md#aiur-component-test-verify) | Use the native report. Record the claim, trusted harness and settings, checked revision, dependencies, artifact, attempt, checker, result and limits. Keep a proof, a finite check, a sampled test and a package observation separate. |
-| [PR Evidence](../components/BO-10.md) and [Review Policy](../components/BO-14.md) | Match the approved claim and current candidate against a trusted producer. Different domain, exclusions, flags, harness or solver version require fresh evaluation. An optional unknown stays visible. A required one remains unsatisfied. |
+| [PR Check](../components/BO-10.md) and [Review Policy](../components/BO-14.md) | Match the approved claim and current candidate against a trusted producer. Different domain, exclusions, flags, harness or solver version require fresh evaluation. An optional unknown stays visible. A required one remains unsatisfied. |
 
-These are review facts in the existing evidence, with a link to the original report. Start with one project-native job. No global proof format, new report database, universal parser or agent-supplied green flag. If a hosted system signs off only on a job, record that observed job outcome. Claim a particular property only when the trusted job binds it.
+### Match the approved check
+
+Use native reports and existing case identities. A `checkRef` identifies the independently approved statement and effective checker settings. It resolves to immutable inputs through a trusted caller. No shared solver API, mandatory report format or new evidence store.
+
+- **Case.** A `CaseId` identifies one operation, environment and evidence kind. For a formal requirement bind the approved `checkRef`. Pin subject, admissible inputs, exclusions, harness, dependencies, tool versions, flags, producer and bounds. Identify the actual model, source or binary. Record which delivery it accompanies without extending a statement about a model to the deployed code.
+- **Observation.** Verify the effective plan, actual subject, revision, digest, producer, run, attempt, order and original report through a trusted native reader. A green upload job authenticates no property. A reference copied from a worker message carries no authority.
+- **Attribution.** When workers share a resource, test one allowed independent effect and the same effect delegated by the action under test. Isolate the resource or use a [controlled trace](../../../2026-12-17-reuse-options/probes/ATTRIBUTION.md) through completion. A total alone leaves the cause unknown. Preserve a failed check even if its cause is unclear.
+- **Coverage.** A `fixture` is a controlled example, `live` observes a required environment, `model` checks a finite instance, `bounded` checks code under limits and `theorem` proves the stated definitions under assumptions. Generated or differential samples stay examples. Liveness needs a separate property and assumptions.
+- **Independence.** Compare a model or generated module to the packaged behavior separately. Check real storage, provider and user effects at their owners. One run may return several reports. Each satisfies only its own requirement.
+
+| Observation | Required case |
+| --- | --- |
+| Trusted, complete, uncontested current success matching all inputs | Passed for that scope |
+| Counterexample to the approved rule or failed required comparison | Failed. Preserve the trace even after repair. |
+| Skip, timeout, wrong artifact, changed bound, missing target, insufficient unwinding, stale report or unresolved goal | Unverified. Name the gap. |
+| Newer attempt pending or attempt order unknown | Unverified. Retain original failures and never pick a winner by arrival time. |
+| Conflicting contents with one observation identity | Reject as `invalid_evidence` with no partial verdict. |
+
+Partition required cases exactly once. No selected cases means no coverage claim. [PR Check](../components/BO-10.md#interfaces) selects current evidence on a PR. A standalone caller supplies equivalent producer and ordering facts. A required failure or unknown leaves only that requirement unmet. An advisory counterexample prompts review. A check cannot authorize publication.
+
+The [matching theorem and two broken controls](../../../2026-12-17-reuse-options/probes/EVIDENCE.md) cover the last comparison after trust and freshness are established. Challenge the actual consumer with the same digest and a changed harness, a proof offered as a live result and a newer pending rerun. Restore the exact success as a positive control.
 
 **One requirement, two projects.** Compare [Dafny and its Node consumer](../../../2026-12-17-reuse-options/probes/TRANSFER.md) with [C and CBMC](../../../2026-12-17-reuse-options/probes/PORTABLE.md). Each project checks a quantity transfer using its own representation and runtime. In C, both versions passed 4,050 small examples. The full-domain check exposed a narrowed sum that let a full stack accept one more item. A restricted harness hid it. Preserve the failing native test. Never transfer a green result between those programs.
 
@@ -77,7 +101,14 @@ These are review facts in the existing evidence, with a link to the original rep
 
 ### A downstream example
 
-A game editor wants a retry of the same purchase to award one item. Its project owns that rule. A small model can check the transition on repeated receipt IDs. The built game must still handle two concurrent requests, a crash between award and acknowledgement and replay from another machine. Verify the write at the authoritative store. For a menu color change in that same game, use visual review. Neither task needs a game-specific rule in Aiur.
+A game project wants item transfers to conserve the total, accept an exact fill and reject overflow without changing either stack.
+
+1. The game owns `tests/inventory/` and an existing `inventory-contract` CI job. Its contributor guide names the rule, supported widths and trusted command. These are example paths. There is no new Aiur config key.
+2. Freeze the domain. Try a legal transfer and a full stack receiving one item. A C project can check its arithmetic with CBMC. A Dafny project can verify the source and independently test the generated module. Follow the project's path.
+3. A report on inputs up to 10 cannot satisfy a 16-bit requirement. Keep it unverified. A concrete overflow violating the intended assertion is a failure. Preserve the input in the game's test suite.
+4. Install the same build. Move three coins into a pouch with three slots left. Refuse four from the original state. Check simultaneous moves, save, reload and lost replies at the actual game store. A proof of arithmetic cannot establish one award after disconnect.
+
+Apply the same procedure to Aiur's cache generation or impact count. Save a regression next to the affected package. The game's inventory policy remains with the game.
 
 ## When to invest more
 

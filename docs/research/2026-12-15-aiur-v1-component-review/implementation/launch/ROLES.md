@@ -20,6 +20,8 @@ Read the scoped ticket and `node docs/v1.mts reuse <issue>`. Check for another i
 
 For independent review, start fresh with read-only tools. Use the agreed criteria, base and head, diff, relevant tests and trusted check results. Record your initial finding and uncertainty before reading the author’s rationale. Treat inherited writer history as self-review. Challenge one acceptance claim with an input that could pass a misleading test. Check permissions, caller loss or a delayed result if applicable. For a passive viewer, include the indirect GitHub calls after timers fire. Return reproducible findings by path and line with severity, or state what was checked and what remains unknown. Do not edit, rerun hosted jobs or merge.
 
+For [formal checks](../integration/VERIFICATION.md#one-procedure-for-any-repository), match the approved property, assumptions, target and checker. Check the package separately.
+
 ## design
 
 For an Aiur dashboard iteration prefer Claude Design. Start from the existing board and working V0 view. Preserve keyboard navigation, narrow layouts and useful controls. Describe the smallest change and show desktop and phone states including empty, stale and denied. Return the board, revision, authorized export and interactions to keep. A label alone cannot establish review. If the required board is missing, keep independent behavior work moving.

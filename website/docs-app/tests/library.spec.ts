@@ -335,7 +335,8 @@ test('guides explain every feature, role, interface, permission and recovery in 
     check(skills, [g.skill, g.task, ...g.related.flatMap(r => [r.cue, r.name, r.task])])
     for (const item of g.optionalSkills ?? []) check(skills, [item.name, item.task])
     for (const r of g.related) {
-      const target = r.slug ? '<a href="/docs/components/' + r.slug + '">' : ''
+      const dest = r.slug ? '/components/' + r.slug : r.topic
+      const target = dest ? '<a href="/docs' + dest + '">' : ''
       expect(skills, g.slug).toContain('<dt>' + target + '<code>' + r.name + '</code>')
     }
     const interfaces = topic('interfaces')

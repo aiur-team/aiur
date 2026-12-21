@@ -53,7 +53,7 @@
     "features": [
       ["Prevent competing claims","Give one worker the claim when two machines ask for the same ticket."],
       ["Renew or transfer ownership","Extend a live claim or name the worker who will take over."],
-      ["Protect published results","Check ownership when saving a result so a former owner cannot overwrite it."]
+      ["Protect published results","Confirm the current owner and lease at the destination before saving a result."]
     ],
     "diagram": {
       "input": ["user-group","Workers"],
@@ -202,7 +202,7 @@
     "features": [
       ["Match evidence to the change","Check which commit, pull request and files each report covers."],
       ["Check the latest test attempt","A rerun from the same source can put a passing test back in progress."],
-      ["Verify attached reports","Check that the stored file matches the one the trusted job recorded."]
+      ["Verify attached reports","Match the saved file, approved rule and checker settings to the trusted job."]
     ],
     "diagram": {
       "input": ["merge-branches","Pull request"],
@@ -222,7 +222,7 @@
   {
     "id": "BO-11",
     "features": [
-      ["Queue the reviewed commit","Check branch rules and approvals again before joining the protected queue."],
+      ["Queue the reviewed commit","Recheck approval on entry and require fresh checks for the combined change."],
       ["Narrow down failing batches","Plan tests on smaller groups after repeated failures on a healthy branch."],
       ["Confirm each merge","Trace the final commit on the target branch, even after a squash merge."]
     ],

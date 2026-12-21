@@ -92,7 +92,8 @@ export function userGuides(root: string) {
     const related = cues.map(([cue, target]) => {
       const next = skills.get(target)!
       const owner = rows.find(r => r.id === target)
-      return { cue, name: next.name, slug: owner?.slug, task: next.task }
+      const resource = target === 'formal' ? { topic: '/v1/verification#formal-verification' } : {}
+      return { cue, name: next.name, slug: owner?.slug, task: next.task, ...resource }
     }).filter(item => !card.optionalSkills?.some(s => s.slug === item.slug))
     if (provided?.length) {
       const [{ entry: name, effect: task }] = accounts.actions
@@ -113,6 +114,7 @@ export function userGuides(root: string) {
       : primary === 'skill' || primary === 'native' ? primary : 'call'
     const referenceNote = id === 'BO-01' ? 'Proposed adapter for agent.run. Recover by task key.'
       : workflow ? 'Proposed signatures. Each Route has six string fields. Use id, provider, transport, model, accountRef and billingRef. Keep credentials with the provider.'
+      : id === 'BO-77' ? 'Proposed signature. A checkRef identifies the approved rule, inputs, checker and limits. A report covers only the case it checked.'
       : id === 'BO-25' ? 'Proposed budget controls. The CLI only previews spend. The budget owner reserves and settles funds.'
       : referenceKind === 'call' && primary === 'binding' ? 'Proposed adapter contract.'
       : referenceKind === 'call' ? 'Proposed signatures. See Interfaces for entry points.'

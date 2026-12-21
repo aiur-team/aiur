@@ -19,6 +19,7 @@ Choose a result to see which step needs attention.
 <script setup>
 import { ref } from 'vue'
 import ParallelExample from './ParallelExample.vue'
+import TransferChecks from './TransferChecks.vue'
 const outcomes = [
   {
     label: 'Rule fails', rule: 'Rejects 3', display: 'Shows 10', action: 'Repair the rule',
@@ -106,17 +107,39 @@ A second machine can recover the original [attempt](/components/group-runner#rec
 
 ## Formal verification
 
-Formal verification checks a precise rule under stated assumptions. For the coin transfer, require every valid move to succeed, the total to stay constant and both balances to survive an invalid move. A rule that checks only the total would also pass a game that refuses every transfer.
+A proof can show that coins never disappear. That alone would also pass a game that refuses every transfer. Require valid moves to succeed and rejected moves to leave both balances unchanged.
 
-Keep the project’s language. Rust teams can use [Kani](https://model-checking.github.io/kani/) to check a function within explicit bounds. Other projects can supply their own verifier. Record which version, inputs and assumptions the check covers.
+The proposed [Component Tests](/components/group-testing#proposed-skill) skill `/aiur-component-test formal` uses the same procedure for Aiur and your project. Keep the rule, checker and limits in your repository. Start with a passing example and a failure. Add a formal check only for a remaining risk or a project requirement.
 
-For a finite TypeScript check, include both `3` and `4`. A checker that tries `number` values only from −3 to 3 will miss the four-coin case. Confirm that a legal transfer succeeds and that weakening the limit exposes the bug.
+### What does this build prove?
 
-Still play the game. Try two players at once, reconnect after a move and check the visible balances. A proof about the arithmetic leaves those questions open.
+Your game allows a stack of up to **65,535 coins**. It requires three checks on this release. Choose a sample report to see which result still needs attention.
+
+<TransferChecks />
+
+The project sets the requirements. A narrower proof cannot replace a required check. A missing optional check can stay open while the work continues. [PR Check](/components/pr-evidence-check#proposed-skill) matches the current revision, producer and attempt.
+
+### Choose a check
+
+- **Ordering.** Can two players collect the same coins after a reconnect? Replay events in TypeScript. For interleavings you cannot settle, check a small [TLA+ model with TLC](https://lamport.azurewebsites.net/tla/tools.html). Repeat the failing order against the store.
+- **Arithmetic.** For Rust, [Kani](https://model-checking.github.io/kani/) checks the function under explicit limits. For a rule over lists of any length, [Lean](https://lean-lang.org/) can prove a reference calculation. Compare the packaged result separately.
+- **Host behavior.** Test Bash commands in a real shell. Check what changed, which process ran and what survived a restart. Keep your existing project tools when they answer the question.
+
+Challenge the checker itself. For the original pouch, allow a fourth coin by mistake. A TypeScript checker trying `number` values only from −3 to 3 misses that bug. Include both `3` and `4` and confirm the bad version fails.
 
 ## Keep main healthy
 
 A passing retry can hide a flaky test. Keep the first failure, match checks to the current commit and verify each affected test before removing a quarantine. Flag missing results separately.
+
+### Which action used GitHub?
+
+Open a saved [Dashboard](/components/dashboard) view while a worker syncs. [GitHub Access](/components/github-access) records one request. Check what started it.
+
+- **Pass** if the planned sync ran independently and the view queued no work.
+- **Fail** if opening the view triggered the sync, even on the same worker at the same cost.
+- **Unverified** if you only have the shared total. Isolate the view or follow the request back to its source.
+
+A failed job stays failed while you investigate the cause.
 
 [Branch Health](/components/main-branch-health) tracks repeated failures. [CI Diagnosis](/components/ci-diagnosis) helps find a cause. [PR Check](/components/pr-evidence-check) checks the current change before it reaches the [Merge Queue](/components/merge-queue).
 

@@ -54,6 +54,8 @@ Respect no-store and authorization restrictions. Bound storage separately from f
 
 ## Invalidate without flushing the world
 
+The [finite cache model](../../../2026-12-17-reuse-options/probes/CACHE.md) exposed two independent failures. A restart forgot a pending edit. In a separate run an earlier response replaced the settled answer. Keep both traces as tests at the durable writer.
+
 | Signal | Invalidate or withhold | Keep |
 | --- | --- | --- |
 | Issue, comment, label, dependency or hold changed | Its affected fields, relevant membership pages, counts and derived blocker decisions | Unrelated repository, independent object and known unaffected sections |
@@ -78,6 +80,7 @@ Use [the paired protocol](BUDGET.md#paired-acceptance-protocol) with a recording
 
 - Start at time 0. A worker with a 30-second limit can share at 29 seconds. A five-second caller cannot. At 30 a dashboard still shows dated information locally. At 900 the item is unavailable. Reopening or restarting never buys another second.
 - At 12 seconds an edit invalidates the issue. The result cannot be reused at 13 even with an hour left in a parent cache. Release a late 304 after the edit, revoke permission during a queued reply, then restart. Expect no revived bytes, unauthorized action or extra fetch.
+- Replace one scheduled sweep with a sweep triggered by the view on the same worker. Keep timing and cost fixed. Reject viewer activity even when totals match. A [missing cause](METER.md#who-initiated-the-work) leaves the comparison unverified.
 - Seed an empty store. Two passive reads cost zero. Two simultaneous compatible explicit refreshes cost one admitted fetch. Two independent live verdicts cost two more. A secondary throttle changes availability, never the permission to use stale evidence.
 
 Report validated local hits, stale displays, denied or unknown results, actual requests and debits, age at use, delay to observe a changed fact, unnecessary refreshes, stale decisions, verified completion time and recovery. Compare the same changes, faults and budgets when proposing a tuning change. Reject a faster path that loses a release, leaks data, duplicates an effect or conceals a missing result.
