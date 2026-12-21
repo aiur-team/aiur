@@ -2,7 +2,7 @@
 
 In discussion · No sign-off.
 
-Reviewer direction across Aiur — lean functional where practical, especially in Rust and TypeScript. Minimize stored state. Avoid duplicating ticket and worker lifecycles.
+Reviewer direction across Aiur — lean functional where practical, especially in Rust and TypeScript. Minimize redundant state. Preserve what the responsible layer needs for fast recovery. Avoid duplicating ticket and worker lifecycles.
 
 ## Takeaways
 
@@ -62,3 +62,13 @@ Reviewer direction across Aiur — lean functional where practical, especially i
 **V1 proposal.** Under implementation/components/, BO-03.md (#9069) gives scoped ownership. BO-01.md (#9061–#9063) retains attempt identity and outcomes. BO-09.md (#9092–#9095) derives Open, Active or Done and the next action from current evidence, showing holds and blockers separately. A standalone run needs no ticket. See [Tickets](README.md#tickets) and Runner guides and cards. Consider reflecting this preference in DESIGN.md and V1.md during primary review.
 
 **Recommendation and proposed acceptance.** Keep decide.ts deterministic given the same evidence, revision and time. Isolate writes in operations such as closeIfCurrent. If a worker opens a PR then vanishes, rediscover that PR and request review once. Keep the ticket Active pending review. If launch status remains unknown, hold duplicate work for that scope while independent tickets proceed. Avoid a mirrored worker state on every ticket. Which V0 condition caused unrelated work to stop?
+
+## 2026-12-21 · Where progress lives
+
+**Correction and motivation.** The reviewer clarified the V0 lesson. Minimizing state alone misses the goal. Prefer GitHub for shared work and ticket history while recognizing that each workspace can have unpublished changes or a stale checkout. Detect and recover quickly from worker failure, gateway loss and duplicate effort. No recovery time target chosen.
+
+**Answer.** GitHub can establish the shared issue, PR and published revision. It cannot reveal unsent edits or prove that a disconnected process stopped. Work Claims controls publication authority. Runner tracks the attempt. Gateway checks the original remote operation. Preserve uncertain workspace contents. This refines the earlier functional preference. Storing recovery evidence is valuable.
+
+**Proposed example.** Disconnect after a PR opens. Locate it and continue review without another launch. If no shared result is visible, inspect the original attempt and receipt, flag uncertainty promptly and keep unrelated work moving. On authorized transfer, reject stale publication from the returning worker and preserve its unique changes. Measure detection time, time to safe progress and duplicate work separately. Unresolved tradeoff — automatic takeover after claim expiry can repeat local effort. Waiting can delay recovery.
+
+**Related targets.** Runner BO-01 #9061/#9063 and Ticket Handling BO-09 #9093. Under implementation/components/ see BO-07.md #9085, BO-03.md #9069/#9071, BO-26.md #9158 and BO-38.md #9203/#9205. Cross-reference [Tickets](README.md#tickets), [Workspaces](README.md#workspaces) and [Gateway](README.md#gateway) cards and guides. These are proposed checks. No sign-off.
