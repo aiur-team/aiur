@@ -6,6 +6,8 @@ Product preferences for the researcher to assess across Aiur — lean functional
 
 ## Takeaways
 
+- Reviewer values deadline awareness and recovery without rushed output or repeated starts. An estimate can be wrong. Keep quality criteria intact. No extension policy selected.
+
 - Standalone capability discovery should send no prompt and launch no worker. Already covered in the proposed BO-20 design.
 
 - Minor naming feedback on `/aiur-agent-run run`. No rename selected.
@@ -154,3 +156,11 @@ Product preferences for the researcher to assess across Aiur — lean functional
 **Answer.** DECISIONS.md and BO-01 #9061 put the deadline in the run contract. BO-01 #9062 covers instructions delivered before the first turn. No explicit guarantee found that the model receives a deadline or remaining time. Minimum reasoning effort is a separate setting. No provider test performed.
 
 **Suggestion only.** Include time available in the initial briefing and refresh it on resume. Example for the Runner guide — a worker returning eight minutes into a ten-minute attempt sees two minutes remaining and can prioritize saving progress. No requirement approved.
+
+## 2026-12-21 · When the work exceeds the estimate
+
+**Trigger and feedback.** The reviewer endorsed giving workers time context. A lead might choose a model, effort and short deadline before discovering hidden complexity. Pressure to meet the estimate could encourage incomplete work. In the reviewer’s V0 experience repeated timeouts and lost progress stretched ticket completion and stalled the fleet. They value automatic recovery as a fallback and want to avoid complex timeout management.
+
+**Evidence.** BO-01 #9061 binds a deadline at launch. Reconnection under #9063 preserves it. No explicit way to extend a healthy run was found. BO-01 #9062 could carry time context. Under integration/COORDINATION.md a stale observation alone cannot authorize another launch. Expiry of a run budget does not establish loss of contact or ticket failure.
+
+**Research question.** Can the existing Runner design handle a healthy overrun without reducing quality or repeating work? Compare a worker that discovers a larger change while making verified progress with a worker that goes silent. Keep original acceptance criteria. Surface the mismatch and retain published progress. For silence, reconcile the original attempt before any retry (BO-09 #9093/#9095). Check elapsed time to verified delivery and repeated effort. Consider a warning before a hard stop if needed. No extension, new timer, or automatic retry policy chosen. See BO-01, BO-78 and the Runner guide at /docs/components/group-runner. No sign-off.
