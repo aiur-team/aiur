@@ -5,7 +5,7 @@ import {execFileSync} from 'node:child_process'
 import {readFileSync} from 'node:fs'
 import {join} from 'node:path'
 import {throughFreshness as clarify, senderReview, reviewed, revision} from '../integration/acceptance.mts'
-import {routeChecks} from '../launch/route-checks.mts'
+import {routeChecks, routeFixture} from '../launch/route-checks.mts'
 import {deferredNotice} from '../launch/order.mts'
 import {harnessChecks, loadExamples} from '../launch/examples.mts'
 import {byId, graph, read, root, sources, visualGate, nativeFirst, filedReuse} from './graph.mts'
@@ -144,14 +144,14 @@ assert.equal(links.beforeCloud,createHash('sha256').update(JSON.stringify(before
 
 // Link the same fixture used by the offline reader and the formal spec.
 // No changes to assignments, priority labels, implementation paths or blockers.
-const launch=branch+'docs/research/2026-12-15-aiur-v1-component-review/implementation/launch/'
+const planRoot=branch+'docs/research/2026-12-15-aiur-v1-component-review/implementation/'
 export const linked=beforeCloud.map((row,i)=>{
   const {id,component}=graph.tickets[i]
-  const fixture=routeChecks[id]
+  const fixture=routeFixture(id)
   if(!fixture && component!=='BO-52')return row
   const body=fixture
-    ? row.body+'\n- [ ] [Cloud fixture]('+launch+'CLOUD.md#'+fixture[0]+') '+fixture[1]
-    : row.body+'\n\n[TUI comes last]('+launch+'PRIORITIES.md#tui-comes-last) among eligible components. Ordinary V1 activation rules apply.'
+    ? row.body+'\n- [ ] ['+fixture.label+']('+planRoot+fixture.href+') '+fixture.check
+    : row.body+'\n\n[TUI comes last]('+planRoot+'launch/PRIORITIES.md#tui-comes-last) among eligible components. Ordinary V1 activation rules apply.'
   checkLength(row.number,body)
   return {...row,body}
 })

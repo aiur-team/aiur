@@ -48,7 +48,7 @@
     "id": "BO-55",
     "features": [
       ["Narrow the question","Set a time limit and name the decision the answer could change."],
-      ["Test competing explanations","Compare sources and look for a test that could change the recommendation."],
+      ["Test competing explanations","Trace a claim to its source. For code, verify suggested callers at the exact revision."],
       ["Link later corrections","Someone following an old link can find the correction and its sources."]
     ],
     "diagram": {
