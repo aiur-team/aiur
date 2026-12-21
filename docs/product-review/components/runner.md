@@ -174,3 +174,11 @@ Product preferences for the researcher to assess across Aiur — lean functional
 **Answer.** The 5/5 rating applies to enforcing attempt identity, limits, ordered events, cancellation and recovery. Agent judgment still shapes the task. Node can launch a CLI directly with arguments and read its streams, or use the selected SDK or HTTP adapter. Bash is unnecessary for that path. TypeScript fits the standalone Node consumer and typed provider events. Much elapsed time may be spent waiting on the worker. No comparative end-to-end Runner performance result established here.
 
 **Evidence and decision test.** BO-01 #9061–#9064, implementation/sources/01-13.json, studies/shell/selection.md and docs/research/2026-12-17-reuse-options/guide/01-13.md#bo-01 clarify the shorter design label. The proposal allows a prebuilt Rust supervisor if a provider path cannot reliably manage processes. Disconnect during cancellation and verify whether a child remains alive. A gap warrants comparing options. No new build requirement or sign-off.
+
+## 2026-12-21 · Cost of a second implementation language
+
+**Concern.** BO-01’s fallback wording suggested the team might build Runner twice if the TypeScript approach encounters problems.
+
+**Clarification.** BO-01 Design, implementation/requirements.md and the reuse comparison describe an optional precompiled helper for process supervision. Runner would retain one public contract and attempt history. Prebuilding avoids asking Node users to compile Rust. The team would still own cross-platform builds, testing and the interface between processes. No specific helper has been selected.
+
+**Recommendation.** Before committing to both languages, test disconnection and cancellation early against #9063 and #9064. Compare direct CLI supervision from Node if an SDK hides child exit. Only consider another binary for a reproduced gap that warrants the maintenance cost. No redesign or decision requested.
