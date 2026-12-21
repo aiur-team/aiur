@@ -7,6 +7,7 @@ import {skillAliases} from '../../library/src/home/trials.js'
 
 import {skillTree, anchor, study, type Leaf} from './skill-tree.mts'
 import {syncSkillStudy} from './skill-study.mts'
+import {syncSkillStatus} from './skill-status.mts'
 
 const local = (name: string) => join(import.meta.dirname, name)
 const text = (name: string) => readFileSync(local(name), 'utf8')
@@ -177,6 +178,7 @@ for (const [,target] of body.matchAll(/\]\(#([^)]+)\)/g)) assert(headings.has(ta
 assert(body.split('\n').length<=500)
 if (process.argv.includes('--write')) writeFileSync(local('SKILLS.md'),body)
 else assert.equal(text('SKILLS.md')===body,true,'Run node skills.mts --write')
+syncSkillStatus(process.argv.includes('--write'))
 console.log(members.size,'capabilities,',owners.size,'components,',leaves.length,'routes,',
   Object.keys(rules).length,'shared rules,',leaves.flatMap(l=>l.when??[]).length,'conditional links,',
   hints.size,'lookup terms checked.')

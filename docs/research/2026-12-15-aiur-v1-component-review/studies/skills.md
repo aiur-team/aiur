@@ -6,7 +6,7 @@ Use the [V1 skill hierarchy](../implementation/integration/SKILLS.md) to choose 
 
 **The 78 component proposals map to 37 entry names, down from 42.** The comparison uses the previous routes recorded in the draft. Prefixing a name with `/aiur-` did not by itself reduce the count. All command names here describe proposed routes. Check installed commands before use.
 
-In the draft, only [BO-55](round-2-skill.md#bo-55) Research Spike is entirely skill-based. Fifteen smaller procedures could run without installing Aiur, even when the host component also provides code. Let a skill interpret requests and recommend action. Keep ownership, approvals, quotas, retries and other enforceable guarantees in the code that performs the action.
+The original draft described [Research Spike](round-2-skill.md#bo-55) as skill only. Its [current spec](../implementation/components/BO-55.md#design) includes a mechanical source lookup, so it is skill-led. [MCP Builder](../implementation/components/BO-67.md#design) is skill only. It teaches a binding while [MCP Server](../implementation/components/BO-53.md#design) enforces access. Fifteen smaller procedures could run without installing Aiur, even when the host component also provides code. Let a skill interpret requests and recommend action. Keep ownership, approvals, quotas, retries and other enforceable guarantees in the code that performs the action.
 
 ## Why a route needs evidence
 
@@ -50,6 +50,12 @@ The review sampled 21 entries in the [public skill catalog](https://github.com/i
 | [new](https://github.com/its-everdred/skills/blob/d79730a0b7015c0bcd617c5889cb782e1d161e13/new/SKILL.md), [move-chat](https://github.com/its-everdred/skills/blob/d79730a0b7015c0bcd617c5889cb782e1d161e13/move-chat/SKILL.md), [switch-login](https://github.com/its-everdred/skills/blob/d79730a0b7015c0bcd617c5889cb782e1d161e13/switch-login/SKILL.md) | Generalize | [BO-65](round-1-run.md#bo-65), [BO-50](round-2-deliver.md#bo-50), [BO-20](round-1-run.md#bo-20) | Abstract start, reconnect and confirmed handoff. Preserve the original session until the destination works. Keep account and terminal details in provider adapters. |
 
 The directory already drifted. [PR 52](https://github.com/its-everdred/skills/pull/52) replaced remind with todo, while the earlier README still named remind. Generate the index from installed entries. Check the [external manifest](https://github.com/its-everdred/skills/blob/d79730a0b7015c0bcd617c5889cb782e1d161e13/external-skills.json) before duplicating a package. The review found Impeccable pinned there.
+
+### Source check on 21 December 2026
+
+The updated [tree](https://github.com/its-everdred/skills/tree/94365751c0c23dd481dabcfb1bfe4b0df3731ac2) has 23 `SKILL.md` files. Its [README](https://github.com/its-everdred/skills/blob/94365751c0c23dd481dabcfb1bfe4b0df3731ac2/README.md) still lists `remind` and omits `todo`, `reopen-pr` and `splice-youtube-quotes`. Use the actual files to check coverage. The [source audit](../implementation/integration/SKILL-STATUS.md) links specific decisions in 16 component outlines, 11 narrower actions and five account commands to this collection. The [MIT license](https://github.com/its-everdred/skills/blob/94365751c0c23dd481dabcfb1bfe4b0df3731ac2/LICENSE) requires its notice in copies or substantial portions. Check third-party terms separately.
+
+Read these procedures as examples. The source process in `move-chat` can stop before the replacement responds. A V1 handoff must preserve the source until the destination is confirmed. A recipe never grants permission to start agents, change shared settings, forward data or repeat an uncertain delivery. No upstream scripts ran in this comparison.
 
 ### Deep review as an optional action
 

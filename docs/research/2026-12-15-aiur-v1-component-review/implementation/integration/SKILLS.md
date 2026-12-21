@@ -1,5 +1,7 @@
 # Choose one skill for the question at hand
 
+[Hierarchy image](SKILL-MAP.svg) | [Writing status and sources for every entry](SKILL-STATUS.md) | [How to borrow from Matt Pocock](POCOCK.md)
+
 **V1 design and offline review.** Start at [the directory](#aiur) or go straight to an [action](#actions). This file is an index for authors. Do not add it to a worker prompt. The [factory design guide](OPTIMIZE.md#start-with-a-factory-request) works from one caller example. The V1 routes are proposals.
 
 ## Account skills in Model Registry
