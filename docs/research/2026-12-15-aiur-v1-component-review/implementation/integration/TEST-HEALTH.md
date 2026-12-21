@@ -25,6 +25,7 @@ The [normal test run][exclude] filters listed cases. A [nonblocking job][nightly
 
 | Historical evidence | First response |
 | --- | --- |
+| [Persisted event on #9386](../../../2026-12-17-reuse-options/probes/ATTRIBUTION.md) delivered the expected ID but a shared counter advanced. The allocator in CI is unknown. | Isolate the resource or observe the operation and its delegated effects. Replay a legal competing allocation and a forbidden child allocation. Both advance the same counter. Preserve the failed job. |
 | [Aiur #6345][i6345] saw capability revision 24 versus 25. The [renderer][renderer] and [test][test] read the report separately. | Supply one controlled snapshot. Then test a change of revision explicitly. Keep the assertion on the returned revision. |
 | [Aiur #6609][i6609] failed twice under coverage. [Eight writers][writers] start on a barrier. | Replay a controlled writer schedule, then compare under matched load. Check the monotonic update rule separately. A proof of sequential arithmetic leaves the actual interleaving open. |
 | [Aiur #7241][again] followed [#7139][first]. [Several tests][groups] also failed across different merge groups. | Preserve seeds, lifecycle events, test order, fixture ownership and process cleanup. Test alone, then after the preceding workload. Do not launch a repair per PR for a shared failure. |

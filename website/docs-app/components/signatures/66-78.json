@@ -223,7 +223,7 @@
         ],
         "outputs": [
           ["passed","CaseId[]","Cases with an exact, current success"],
-          ["failed","CaseId[]","Cases where a current check found a problem"],
+          ["failed","CaseId[]","A current check failed, even if the cause is still unknown"],
           ["unverified","CaseId[]","Includes skipped live tests, weaker bounds and attempts with unclear order"]
         ]
       }

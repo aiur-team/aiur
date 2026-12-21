@@ -131,6 +131,16 @@ Challenge the checker itself. For the original pouch, allow a fourth coin by mis
 
 A passing retry can hide a flaky test. Keep the first failure, match checks to the current commit and verify each affected test before removing a quarantine. Flag missing results separately.
 
+### Which action used GitHub?
+
+Open a saved [Dashboard](/components/dashboard) view while a worker syncs. [GitHub Access](/components/github-access) records one request. Check what started it.
+
+- **Pass** if the planned sync ran independently and the view queued no work.
+- **Fail** if opening the view triggered the sync, even on the same worker at the same cost.
+- **Unverified** if you only have the shared total. Isolate the view or follow the request back to its source.
+
+A failed job stays failed while you investigate the cause.
+
 [Branch Health](/components/main-branch-health) tracks repeated failures. [CI Diagnosis](/components/ci-diagnosis) helps find a cause. [PR Check](/components/pr-evidence-check) checks the current change before it reaches the [Merge Queue](/components/merge-queue).
 
 <style scoped>
