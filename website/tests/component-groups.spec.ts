@@ -27,8 +27,7 @@ test('each public tool appears once and every stack path and build input has an 
   expect(groups.components.flatMap(g => g.members.map(c => c.id)).sort()).toEqual(tools.sort())
   expect(new Set(groups.components.map(g => g.name)).size).toBe(ids.length)
   const layers = [interfaces, ...work, ...foundations]
-  const overview = layers.flatMap(g => g.first)
-  expect(layers.flatMap(g => [...g.first, ...g.more]).sort()).toEqual([...ids].sort())
+  expect(layers.flatMap(g => g.ids).sort()).toEqual([...ids].sort())
   expect(examples.map(([id]) => id).sort()).toEqual([...ids].sort())
   for (const [id, { peers, caption }] of examples) {
     expect(caption.length, id).toBeGreaterThan(0)
@@ -36,7 +35,6 @@ test('each public tool appears once and every stack path and build input has an 
     expect(new Set(peers).size, id).toBe(peers.length)
     expect(peers, id).not.toContain(id)
     for (const peer of peers) expect(ids, id).toContain(peer)
-    if (overview.includes(id)) expect(peers.some(p => overview.includes(p)), id).toBe(true)
   }
 
   const cross = Object.entries(needs).flatMap(([from, targets]) => from === 'group-testing' ? [] :
@@ -91,8 +89,12 @@ test('Voice combines four tools on one card and preserves links to individual gu
   await expect(features).toHaveCount(3)
   await expect(docs).toHaveAttribute('href','/docs/components/host-capacity')
   await page.goto('/?level=1#components')
-  await expect(page.locator('#results .mapChip')).toHaveCount(1)
-  await page.locator('#results .mapChip').click()
+  await expect(page.locator('#results .mapChip:visible')).toHaveCount(44)
+  await expect(page.locator('#tally')).toHaveText(/^1\b/)
+  const match = page.locator('#results .mapChip:not([data-muted])')
+  await expect(match).toHaveCount(1)
+  await expect(match).toHaveAccessibleName('MCP')
+  await match.click()
   await expect(card.locator('#componentName')).toHaveText('MCP')
   await expect(card.locator('.levelName')).toHaveText('Skill only + Code')
   await expect(features).toHaveCount(3)
@@ -103,34 +105,41 @@ for (const width of [320,1440]) {
   test('grouped stack and cards fit at ' + width + 'px on both default and preview links', async ({page}) => {
     await page.setViewportSize({width,height:850})
     await page.goto('/#stack')
-    await expect(page.locator('#stackMap button:visible')).toHaveCount(28)
-    await page.locator('[data-density=all]').click()
-    await expect(page.locator('#stackMap button:visible')).toHaveCount(44)
+    await expect(page).toHaveURL(/#components$/)
+    await expect(page.locator('#results #stackMap button.mapChip:visible')).toHaveCount(44)
     await page.locator('[data-stack-id=voice-conversation]').click()
     await expect(page.locator('#stackMap .peer:visible')).not.toHaveCount(0)
-    await page.locator('#stackActions a').click()
     await expect(page.locator('#componentName')).toHaveText('Voice')
     await expect(page.locator('#componentStrip [data-strip-id]')).toHaveCount(44)
     await page.locator('#close').click()
     await page.evaluate(() => document.fonts.ready)
-    const errors = await page.locator('#results [data-entry]').evaluateAll(buttons => {
+    const names = Object.fromEntries(groups.components.map(g => [g.id, g.name]))
+    const errors = await page.locator('#stackMap [data-stack-id]').evaluateAll((buttons, names) => {
       const errors = []
+      // The first selection compacts the stack, so inspect all labels before opening a card.
       for (const b of buttons) {
         const el = b as HTMLButtonElement
-        if (el.scrollWidth > el.clientWidth + 1) errors.push(el.dataset.entry + ' label')
+        const id = el.dataset.stackId!
+        if (el.dataset.entry !== id || el.getAttribute('aria-label') !== names[id]) errors.push(id + ' identity')
+        if (el.scrollWidth > el.clientWidth + 1) errors.push(id + ' label')
+      }
+      for (const b of buttons) {
+        const el = b as HTMLButtonElement
+        const id = el.dataset.stackId!
         el.click()
         const finder = document.getElementById('finder')!
+        if (finder.querySelector('#componentName')?.textContent !== names[id]) errors.push(id + ' card')
         const bounds = (key: string) => finder.querySelector(key)!.getBoundingClientRect()
         const access = bounds('.unitAccess')
         const above = Math.max(bounds('.unitIntro').bottom, bounds('.componentGraphic').bottom)
         if (access.top - above > 16 || bounds('.unitBottom').top - access.bottom > 16) {
-          errors.push(el.dataset.entry + ' empty space')
+          errors.push(id + ' empty space')
         }
         if (finder.hidden || finder.scrollWidth > finder.clientWidth + 1 ||
-            document.documentElement.scrollWidth > innerWidth) errors.push(el.dataset.entry)
+            document.documentElement.scrollWidth > innerWidth) errors.push(id)
       }
       return errors
-    })
+    }, names)
     expect(errors).toEqual([])
     await page.goto('/?view=groups#component/speech-synthesis')
     await expect(page.locator('#results .mapChip')).toHaveCount(44)

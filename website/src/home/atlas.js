@@ -10,19 +10,20 @@ const starters={
  usage:'group-delivery',connect:'group-chat',extend:'dashboard'
 };
 
-export function atlas({data,glyph,esc,open,clear,edges}){
+export function atlas({data,glyph,esc,trace,open,clear,edges}){
  const $=s=>document.querySelector(s),stage=$('#mapStage'),legend=$('#mapLegend'),list=$('#results');
  const {categories}=data,groups=new Map(categories.map(g=>[g.id,g]));
  // Each category lists agent-led components first, then by name.
  const rows=categories.flatMap(g=>data.components.filter(c=>c.category===g.id).sort((a,b)=>a.level-b.level||a.name.localeCompare(b.name)));
  const byId=new Map(rows.map(c=>[c.id,c])),count=id=>rows.filter(c=>c.category===id).length;
  const {pairs,links}=edges;
- let level=0,family=null,pinned=null,shown=null,preview=null,pool=rows;
+ const entries=[...list.querySelectorAll('[data-entry]')];
+ let level=0,family=null,pinned=null,shown=null,preview=null,pool;
  function readFilters(){
   const params=new URLSearchParams(location.search),asked=params.get('category');
   const next=groups.has(asked)?asked:null;
   const band=/^[1-5]$/.test(params.get('level'))?Number(params.get('level')):0;
-  if(next===family&&band===level&&list.childElementCount)return;
+  if(pool&&next===family&&band===level)return;
   family=next;
   level=band;
   fill(true);
@@ -35,23 +36,6 @@ export function atlas({data,glyph,esc,open,clear,edges}){
   categories.map(g=>`<button type="button" class="family" data-family="${g.id}" data-legend="${g.id}" aria-pressed="false"><span class="familyGlyph">${glyph(g.art,16)}${glyph('x-mark',16)}</span>${esc(g.title)} <b>${count(g.id)}</b></button>`).join('');
 
  const syncLevel=levelPicker($('.levelPicker'),glyph,next=>{level=next;choose(family)});
-// Start with names and remember the visitor’s choice for this tab.
- const views=$('#catalogView'),preference='aiur-group-view';
- let view;
- try{view=sessionStorage.getItem(preference)}catch{}
- function syncView(){
-  const icons=view==='icons';
-  list.classList.toggle('overview',icons);
-  for(const button of views.children)button.setAttribute('aria-pressed',String(button.dataset.view===(icons?'icons':'list')));
- }
- views.onclick=e=>{
-  const button=e.target.closest('button[data-view]');
-  if(!button)return;
-  view=button.dataset.view;
-  try{sessionStorage.setItem(preference,view)}catch{}
-  syncView();
-  clear();
- };
  function fill(keepCard=false){
   const overview=!family&&!level;
   // A tool can have a different level from its group's first example.
@@ -64,7 +48,6 @@ export function atlas({data,glyph,esc,open,clear,edges}){
    node.setAttribute('aria-label',c.name+'. '+groups.get(c.category).title+'. '+balanceFor(c).ring+'.');
   }
   arranged=undefined;
-  syncView();
   pool=rows.filter(c=>(!family||c.category===family)&&(!level||c.level===level));
   syncLevel(level);
   for(const b of stage.querySelectorAll('[data-filter-level]'))b.setAttribute('aria-pressed',String(+b.dataset.filterLevel===level));
@@ -74,15 +57,16 @@ export function atlas({data,glyph,esc,open,clear,edges}){
    if(selected&&family)b.setAttribute('aria-label','Clear '+groups.get(family).title+' filter');
    else b.removeAttribute('aria-label');
   }
-  $('#tally').textContent=pool.length+' group'+(pool.length===1?'':'s');
-  list.innerHTML=categories.map(g=>{
-   const mine=pool.filter(c=>c.category===g.id);
-   return mine.length?`<section class="mapGroup" data-family="${g.id}" aria-labelledby="group-${g.id}"><h3 id="group-${g.id}">${glyph(g.art,18)}${esc(g.title)}<span>${mine.length}</span></h3>
-    <div>${mine.map(c=>{
-     const starter=overview&&starters[g.id]===c.id;
-     return `<button type="button" class="mapChip"${starter?' data-starter':''} data-entry="${c.id}" title="${esc(c.members.map(m=>m.name).join(', '))}" data-band="${c.level-1}" aria-controls="finder" aria-expanded="false" aria-label="${esc(c.name)}" aria-description="${starter?'Suggested starting point. ':''}${esc(balanceFor(c).ring)}">${glyph(c.icon,18)}<span>${esc(c.name)}</span>${c.members.length>1?`<small aria-hidden="true">${c.members.length}</small>`:''}</button>`;
-    }).join('')}</div></section>`:'';
-  }).join('')||`<div class="empty"><h3>No matching components</h3><button type="button" class="secondary" data-reset>Clear filters</button></div>`;
+  $('#tally').textContent=pool.length+' component'+(pool.length===1?'':'s');
+  // Keep the whole stack available. Filtering changes emphasis, not position.
+  list.querySelector('.empty').hidden=!!pool.length;
+  for(const button of entries){
+   const c=byId.get(button.dataset.entry),starter=overview&&starters[c.category]===c.id;
+   button.toggleAttribute('data-muted',!pool.includes(c));
+   button.toggleAttribute('data-starter',starter);
+   button.dataset.band=c.level-1;
+   button.setAttribute('aria-description',(starter?'Suggested starting point. ':'')+balanceFor(c).ring);
+  }
   if(!keepCard){
    clear();
    pinned=shown=preview=null;
@@ -129,7 +113,8 @@ export function atlas({data,glyph,esc,open,clear,edges}){
   }
   for(const e of svg.querySelectorAll('.mapSector'))e.classList.toggle('off',!!family&&e.dataset.legend!==family);
   flow();
-  for(const b of list.querySelectorAll('.mapChip')){
+  trace(id);
+  for(const b of entries){
    b.classList.toggle('on',b.dataset.entry===id);
    b.classList.toggle('related',!!id&&near.has(b.dataset.entry)&&b.dataset.entry!==id);
    b.setAttribute('aria-expanded',String(b.dataset.entry===pinned));
@@ -187,7 +172,7 @@ export function atlas({data,glyph,esc,open,clear,edges}){
   // A second tap on a pinned dot offers the same inspection as hover.
   if(e.pointerType==='touch'&&id===pinned){show(preview===id?null:id);return}
   reveal(id);
-  open(id,false,nodes.get(id));
+  open(id,false,nodes.get(id),0,e.pointerType==='touch');
   if(e.pointerType==='touch')show(null);
   if(e.pointerType==='mouse'&&pinned){
    still=true;
@@ -196,7 +181,7 @@ export function atlas({data,glyph,esc,open,clear,edges}){
   for(const move of stage.getAnimations())move.addEventListener('finish',position,{once:true});
  };
  document.addEventListener('click',e=>{
-  if(pinned&&e.target instanceof Element&&!e.target.closest('#mapStage,#cardDeck,#results,#mapLegend,.levelPicker,#stack'))clear();
+  if(pinned&&e.target instanceof Element&&!e.target.closest('#mapStage,#cardDeck,#results,#mapLegend,.levelPicker'))clear();
  });
  svg.addEventListener('focusin',e=>{const node=e.target.closest('.mapNode');if(node?.matches(':focus-visible'))show(node.dataset.id)});
  svg.addEventListener('focusout',e=>{if(!e.relatedTarget?.closest('.mapTipFrame'))show(null)});
@@ -221,9 +206,10 @@ export function atlas({data,glyph,esc,open,clear,edges}){
   if(entry)open(entry.dataset.entry);
   if(e.target.closest('[data-reset]')){level=0;choose(null);legend.firstElementChild.focus()}
  };
- list.onpointerover=e=>{if(e.pointerType==='mouse')inspect(e.target.closest('[data-entry]')?.dataset.entry||null)};
- list.onpointerleave=()=>inspect(null);
- list.addEventListener('focusin',e=>{if(e.target.matches('.mapChip:focus-visible'))show(e.target.dataset.entry)});
+ // A closing card can uncover another tile under a stationary cursor.
+ list.onpointermove=e=>{if(!pinned&&e.pointerType==='mouse')inspect(e.target.closest('[data-entry]')?.dataset.entry||null)};
+ list.onpointerleave=()=>{if(!pinned)inspect(null)};
+ list.addEventListener('focusin',e=>{if(!pinned&&e.target.matches('.mapChip:focus-visible'))show(e.target.dataset.entry)});
  list.addEventListener('focusout',()=>show(null));
  // Back can restore both filters and a card. Rebuild its pool before the card opens.
  readFilters();

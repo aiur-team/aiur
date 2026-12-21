@@ -1,4 +1,4 @@
-#cardDeck{grid-area:list;min-width:0;scroll-margin-block:12px}
+#cardDeck{margin-top:10px;min-width:0;scroll-margin-block:12px}
 #componentStrip{
  --edge:16px;
  position:sticky;top:var(--mast);z-index:2;background:var(--band);

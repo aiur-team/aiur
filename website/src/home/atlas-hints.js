@@ -139,8 +139,9 @@ export function mapHints({stage,tip,nodes,byId,at,list,edges,glyph,esc,show}){
   }
   if(tip.hidden)return;
   const target=dot(at.get(preview),size);
-  const desktop=matchMedia('(min-width:801px)').matches;
-  const right=desktop?$('.mapBar').getBoundingClientRect().left:document.documentElement.clientWidth;
+  const stack=$('#results').getBoundingClientRect();
+  const desktop=stack.left>=box.right;
+  const right=desktop?stack.left:document.documentElement.clientWidth;
   const section=$('#components').getBoundingClientRect();
   const upper=Math.max($('#mast').getBoundingClientRect().bottom,section.top),lower=Math.min(innerHeight,section.bottom);
   const bounds={left:12-box.left,right:right-box.left-12,top:upper-box.top+6,bottom:lower-box.top-8};
@@ -149,7 +150,7 @@ export function mapHints({stage,tip,nodes,byId,at,list,edges,glyph,esc,show}){
    if(!$('.cardSteps').hidden)avoid.push(rect($('.cardSteps')));
   }
   if(preview!==pinned)avoid.push(around(target,size*.03));
-  if(!desktop)avoid.push(rect($('.mapBar')));
+  avoid.push(rect($('.mapHeading')),rect($('.mapFilters')));
   place(frame,tipPosition(tip,target,size,bounds,[...avoid,...controls],neighbors));
   updateControl();
  }

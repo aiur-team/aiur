@@ -109,6 +109,7 @@ test('each guide offers the same 76 public components in review order', () => {
     const nav = pageHtml('components/' + row.slug).match(/<nav class="review-order"[\s\S]*?<\/nav>/)?.[0] || ''
     const slugs = Array.from(nav.matchAll(/<option value="([^"]+)"/g), m => m[1])
     expect(slugs,row.id).toEqual(rows.map(peer => peer.slug))
+    expect(nav,row.id).not.toContain('of ' + rows.length)
     for (const peer of [rows[index-1],rows[index+1]].filter(Boolean)) {
       expect(nav,row.id).toContain('href="/docs/components/'+peer.slug+'"')
     }

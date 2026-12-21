@@ -20,11 +20,11 @@ export function mapDrawing({levels,rows,groups,pairs,byId,esc,glyph}){
  const nodes=rows.map(c=>`<a class="mapNode" href="#component/${c.id}" data-id="${c.id}" data-family="${c.category}" tabindex="-1" aria-label="${esc(c.name)}. ${esc(groups.get(c.category).title)}. Determinism is ${levels[c.level-1][0]}.">
    <path class="mapStem" d="M-8 0H${base-radius(c.level)}"/><circle r="7"/>
    <g class="mapMark" transform="translate(-21 -21)">${glyph(c.icon,42)}</g></a>`).join('');
- return `<svg id="mapSvg" viewBox="-500 -500 1000 1000" role="group" aria-label="Map of ${rows.length} groups. Each one sits in its category, with agent judgment nearer the centre and code at the rim. Lines flow toward build dependencies.">
+ return `<svg id="mapSvg" viewBox="-500 -500 1000 1000" role="group" aria-label="Map of ${rows.length} components. Each one sits in its category, with agent judgment nearer the centre and code at the rim. Lines flow toward build dependencies.">
   <defs id="mapFlow"></defs>
   <circle class="mapGuide mapBase" r="${base}"/>${rings}<g id="mapSectors"></g>
   <g id="mapLinks">${paths}</g><g id="mapNodes">${nodes}</g></svg>
-  <div class="mapScale" role="group" aria-label="Filter by determinism"><span>Determinism</span>
+  <div class="mapScale" role="group" aria-label="Filter by determinism">
    <svg class="scaleArrow" viewBox="0 0 16 180" aria-hidden="true" preserveAspectRatio="none"><path d="M8 0 16 17 12.4 16 8.7 180H7.3L3.6 16 0 17Z" fill="currentColor"/></svg>
    ${buttons}</div>
   <span id="mapName" aria-hidden="true" hidden></span>

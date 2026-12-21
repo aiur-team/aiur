@@ -67,7 +67,9 @@ function enter() {
         </label>
       </div>
       <template v-if="query.trim()">
-        <p class="match" role="status">{{ results.length }} of {{ data.rows.length }} tools
+        <p class="match" role="status">
+          <template v-if="results.length === data.rows.length">All tools</template>
+          <template v-else>{{ results.length }} matching {{ results.length === 1 ? 'tool' : 'tools' }}</template>
           <button type="button" @click="search(''); input?.focus()">Clear search</button></p>
         <nav ref="list" class="results vp-raw" aria-label="Matching component guides">
           <a v-if="searchGroup" class="componentGlass group-result" :href="guideLink(searchGroup.slug,agent,'group')" :data-family="searchGroup.family"

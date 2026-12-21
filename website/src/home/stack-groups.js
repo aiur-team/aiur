@@ -1,29 +1,29 @@
-// Each homepage group appears once, under the role it plays in this example.
-const band=(title,first,more)=>({title,first:first.split(' '),more:more.split(' ')});
+// Each component has one home in the stack. Traces show examples of
+// collaboration across layers, separate from the graph of dependencies.
+const band=(title,ids)=>({title,ids:ids.split(' ')});
 export const interfaces=band('Interfaces',
- 'dashboard cli tui group-chat aiur-sdk mcp-server','web-api-host ui-kit');
+ 'dashboard cli tui group-chat aiur-sdk mcp-server web-api-host ui-kit');
 export const work=[
- band('Understand','group-intake request','research-spike voice-conversation'),
- band('Plan','group-tickets group-build-order','group-workflow group-scheduler'),
- band('Build','group-runner workspace-manager','agent-sandbox artifact-bridge'),
- band('Review','pr-evidence-check group-testing','ci-diagnosis github-access'),
- band('Ship','merge-queue release-manager','incident-alerts group-delivery')
+ band('Understand','group-intake request research-spike voice-conversation'),
+ band('Plan','group-tickets group-build-order group-workflow group-scheduler'),
+ band('Build','group-runner workspace-manager agent-sandbox artifact-bridge'),
+ band('Review','pr-evidence-check group-testing ci-diagnosis github-access'),
+ band('Ship','merge-queue release-manager incident-alerts group-delivery')
 ];
 export const foundations=[
- band('Coordination','group-gateway group-providers message-delivery event-journal group-telemetry fleet-view',
-  'device-pairing executor-fallback'),
- band('Shared services','configuration group-discovery group-usage spend-limits group-experiments documentation-site',
-  'configuration-optimizer shared-contracts')
+ band('Coordination','message-delivery event-journal group-telemetry executor-fallback'),
+ band('Resources','group-gateway fleet-view device-pairing group-providers'),
+ band('Optimization','group-usage spend-limits group-experiments configuration-optimizer'),
+ band('Shared services','configuration group-discovery documentation-site shared-contracts')
 ];
 
-// Traces describe one possible collaboration. Every Overview example has a visible partner.
 export const examples=[
  ['dashboard','group-tickets group-build-order request',
   'Inspect a ticket, check which work comes next and answer an agent’s question.'],
  ['cli','group-runner pr-evidence-check merge-queue',
   'Launch a run from the command line, check the pull request and queue it for merge.'],
  ['tui','group-runner group-telemetry',
-  'Start a session in the terminal and review the run after reconnecting.'],
+  'Find a ticket in a saved plan. Inspect a running agent without sending it input.'],
  ['group-chat','message-delivery group-runner request',
   'Ask an agent for a change in chat. The agent can ask you to confirm a decision.'],
  ['aiur-sdk','request group-providers group-usage',
@@ -52,7 +52,7 @@ export const examples=[
  ['group-scheduler','group-build-order group-gateway group-runner',
   'Find a machine with enough capacity before assigning the next ready ticket.'],
  ['group-runner','cli group-gateway group-providers spend-limits',
-  'Start a run from the CLI. Check the machine, model and remaining budget before launch.'],
+  'Check the model and budget, then delegate work to a local machine or a cloud agent.'],
  ['workspace-manager','group-runner group-gateway agent-sandbox',
   'Prepare an isolated checkout on the chosen machine and hand it to the agent.'],
  ['agent-sandbox','workspace-manager group-runner group-gateway',
@@ -89,7 +89,7 @@ export const examples=[
  ['fleet-view','group-gateway group-runner dashboard',
   'Compare busy and available machines before placing another run.'],
  ['device-pairing','group-gateway incident-alerts request',
-  'Pair a trusted device with a machine so it can receive alerts for pending decisions.'],
+  'Pair a device, then allow it to receive alerts for open decisions.'],
  ['executor-fallback','request dashboard',
   'Allow an Executor to answer only the decisions the project owner has delegated.'],
  ['configuration','group-providers pr-evidence-check group-scheduler',

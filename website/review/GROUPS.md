@@ -6,7 +6,7 @@ See the [complete map and package decisions](../../docs/research/2026-12-15-aiur
 
 ## Check the experience
 
-Open `/#components` and `/#stack`. Old `?view=groups` bookmarks reach the same views. The stack shows 28 starting points. **All 44** reveals the rest. Its traces show possible cooperation. The circle shows build inputs.
+Open `/#components`. Older `/#stack` and `?view=groups` bookmarks reach the same directory. The stack keeps all 44 items in place while filters emphasize matches. Select a name to open its card beneath the compact stack. Its traces show possible cooperation. The circle shows build inputs.
 
 - **Voice** gives one place to look. For narration, select Speech Synthesis. No microphone, transcript store or conversation controller is required. A conversation can use a native provider path or compose transcription and playback. An adapter can check quota without opening an audio stream.
 - **Request** brings the decision and inbox together. A user responds to an agent’s Request with a Command. **Intake** starts from a proposed task and looks for work already under way. No prompt needs to become a decision just to enter the factory.

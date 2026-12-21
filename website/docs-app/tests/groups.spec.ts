@@ -28,6 +28,7 @@ test('Voice has one diagram and a separate, linkable reference for each operatio
   const search = page.locator('#browse').getByRole('searchbox')
   await search.fill('Voice')
   await expect(page.locator('#browse [data-entry]')).toHaveCount(4)
+  await expect(page.locator('#browse [role=status]')).toContainText('4 matching tools')
   await search.press('Enter')
   await expect(page).toHaveURL(/\?group=voice#component-detail$/)
   const voice = page.getByRole('article', {name: 'Voice', exact: true})

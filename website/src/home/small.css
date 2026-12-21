@@ -61,3 +61,15 @@
 
 
 @media(min-width:821px) and (max-width:1025px){#nav{gap:13px;font-size:.91rem}.preview{display:none}.controls{padding:0;border:0}#mast .row{gap:8px}}
+/* Keep both the menu and theme switch reachable with large text. */
+#mast{container-type:inline-size}
+@container(width < 17.5rem){
+ .preview{display:none}
+ .brand{font-size:min(1.22rem,7cqi)}
+}
+@media(min-width:821px){
+ @container(width < 36rem){
+  .preview{display:none}
+  #nav{gap:12px}
+ }
+}

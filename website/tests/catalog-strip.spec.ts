@@ -8,6 +8,7 @@ async function settled(page: Page, id: string, tool = id) {
   await expect(current).toHaveCount(1)
   await expect(current).toHaveAttribute('data-strip-id', id)
   await expect(page.locator('.mapNode[aria-current=true]')).toHaveAttribute('data-id', id)
+  await expect(page.locator('#stackMap .mapChip[aria-expanded=true]')).toHaveAttribute('data-entry', id)
   await expect(page.locator('#about .unitDocs')).toHaveAttribute('href', readMore(tool))
   await expect(page.locator('.outgoing')).toHaveCount(0)
   await expect(page.locator('#componentName')).toHaveCount(1)
@@ -24,19 +25,21 @@ async function settled(page: Page, id: string, tool = id) {
 
 async function openStrip(page: Page, first: string) {
   const strip = page.locator('#componentStrip')
-  const entries = page.locator('#results .mapChip')
+  const entries = page.locator('#results .mapChip:not([data-muted])')
   const icons = strip.locator('button[data-strip-id]')
   await expect(entries.first()).toBeVisible()
   await expect(strip).toBeHidden()
-  const ids = await entries.evaluateAll(nodes => nodes.map(el => el.getAttribute('data-entry')!))
+  const ids = await page.locator('#mapNodes .mapNode.near').evaluateAll(nodes => nodes.map(el => el.getAttribute('data-id')!))
+  const matches = await entries.evaluateAll(nodes => nodes.map(el => el.getAttribute('data-entry')!))
+  expect(matches.sort()).toEqual([...ids].sort())
   expect(ids).toContain(first)
-  await entries.nth(ids.indexOf(first)).click()
+  await entries.and(page.locator(`[data-entry="${first}"]`)).click()
   await expect(strip).toBeVisible()
   await expect(icons).toHaveCount(ids.length)
   expect(await icons.evaluateAll(nodes => nodes.map(el => el.getAttribute('data-strip-id')))).toEqual(ids)
   expect(await strip.evaluate(el => {
     const box = el.getBoundingClientRect()
-    return box.top >= document.querySelector('.mapBar')!.getBoundingClientRect().bottom - 1 &&
+    return box.top >= document.querySelector('#stackMap')!.getBoundingClientRect().bottom - 1 &&
       box.bottom <= document.querySelector('#finder')!.getBoundingClientRect().top + 1
   })).toBe(true)
 

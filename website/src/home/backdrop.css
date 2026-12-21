@@ -9,7 +9,7 @@
 }
 /* Keep the fine dependency lines and translucent filter buttons readable. */
 #mapStage{background:radial-gradient(closest-side,var(--band) 86%,transparent)}
-.mapBar,.mapGroup{background:radial-gradient(ellipse,var(--band) 40%,transparent)}
+.mapFilters{background:radial-gradient(ellipse,var(--band) 40%,transparent)}
 @media(prefers-reduced-motion:no-preference){
  #drift{animation:iconDrift var(--duration) linear infinite}
 }

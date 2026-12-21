@@ -2,46 +2,43 @@ import { expect, test } from '@playwright/test'
 
 test.use({ contextOptions: { reducedMotion: 'reduce' } })
 
-test('List and Icons only preserve filters and the chosen view between cards', async ({ page }) => {
+test('the stack keeps all positions through filtering and collapses to icons only with a card', async ({ page }) => {
+  await page.addInitScript(() => sessionStorage.setItem('aiur-group-view', 'icons'))
   await page.goto('/#components')
-  const view = page.getByRole('group', {name: 'Component view'})
-  const list = view.getByRole('button', {name: 'List', exact: true})
-  const icons = view.getByRole('button', {name: 'Icons only'})
-  const names = page.locator('#results .mapChip span:visible')
-  await expect(list).toHaveAttribute('aria-pressed', 'true')
+  const stack = page.locator('#results #stackMap')
+  const names = stack.locator('.mapChip > span:visible')
+  const active = stack.locator('.mapChip:not([data-muted])')
+  const merge = stack.getByRole('button', { name: 'Merge', exact: true })
+  const positions = () => stack.locator('.mapChip').evaluateAll(chips => chips.map(chip => {
+    const { x, y, width, height } = chip.getBoundingClientRect()
+    return [x, y + scrollY, width, height].map(Math.round)
+  }))
+  await expect(page.locator('#catalogView')).toHaveCount(0)
   await expect(names).toHaveCount(44)
-  await icons.press('Space')
-  await expect(icons).toBeFocused()
-  await expect(names).toHaveCount(0)
-  await list.press('Space')
-  await expect(list).toBeFocused()
-  await expect(names).toHaveCount(44)
+  await page.evaluate(() => document.fonts.ready)
+  const start = await positions()
   await page.locator('#mapLegend [data-legend=ship]').click()
-  await expect(names).toHaveCount(6)
-  await icons.click()
-  await expect(names).toHaveCount(0)
-  await expect(page.locator('#results .mapChip')).toHaveCount(6)
-  await page.getByRole('button', { name: 'Merge', exact: true }).click()
-  await page.locator('#close').click()
-  await expect(icons).toHaveAttribute('aria-pressed','true')
-  await expect(page).toHaveURL(/category=ship#components$/)
-  await page.reload()
-  await expect(icons).toHaveAttribute('aria-pressed','true')
-  await expect(names).toHaveCount(0)
+  await expect(active).toHaveCount(6)
+  expect(await positions()).toEqual(start)
   for (const width of [320, 390, 820, 1024, 1280, 1440]) {
     await page.setViewportSize({width,height:820})
-    await list.click()
-    await expect(names).toHaveCount(6)
-    const fits = await view.evaluate(group => {
-      const title = document.getElementById('catalogTitle')!.getBoundingClientRect()
-      const picker = document.getElementById('mapLevel')!.getBoundingClientRect()
-      const {left, right, top} = group.getBoundingClientRect()
-      return (left >= title.right || top >= title.bottom) && right <= picker.left &&
-        picker.right <= innerWidth && document.documentElement.scrollWidth <= innerWidth
-    })
-    expect(fits, 'Component controls at ' + width).toBe(true)
-    await icons.click()
+    await expect(names).toHaveCount(44)
+    await merge.press('Space')
+    await expect(page.locator('#componentName')).toHaveText('Merge')
+    await expect(names).toHaveCount(0)
+    await expect(stack.locator('.mapChip > svg:visible')).toHaveCount(44)
+    await expect(merge).toHaveAttribute('aria-expanded','true')
+    expect(await stack.evaluate(el => el.scrollWidth <= el.clientWidth + 1 &&
+      document.documentElement.scrollWidth <= innerWidth), 'Compact stack at ' + width).toBe(true)
+    await page.locator('#close').click()
+    await expect(merge).toBeFocused()
+    await expect(names).toHaveCount(44)
+    await expect(active).toHaveCount(6)
   }
+  await expect(page).toHaveURL(/category=ship#components$/)
+  await page.reload()
+  await expect(names).toHaveCount(44)
+  await expect(active).toHaveCount(6)
 })
 
 test('determinism picker shares the circle filter, category and URL', async ({ page }) => {
@@ -54,7 +51,7 @@ test('determinism picker shares the circle filter, category and URL', async ({ p
   await expect(picker).toHaveAttribute('aria-expanded', 'false')
   await expect(picker).toHaveAttribute('aria-controls', 'levelChoices')
   await expect(scale.last()).toHaveAttribute('aria-pressed', 'true')
-  const queue = page.getByRole('button', { name: 'Merge', exact: true })
+  const queue = page.locator('#stackMap').getByRole('button', { name: 'Merge', exact: true })
   await expect(queue).toBeVisible()
   await picker.click()
   await expect(choices).toHaveAttribute('id', 'levelChoices')
@@ -63,7 +60,8 @@ test('determinism picker shares the circle filter, category and URL', async ({ p
   await choices.getByRole('option', { name: 'Shared', exact: true }).click()
   await expect(choices).toBeHidden()
   await expect(picker).toHaveText('Shared')
-  await expect(queue).toBeHidden()
+  await expect(queue).toBeVisible()
+  await expect(queue).toHaveAttribute('data-muted')
   await expect(scale.nth(2)).toHaveAttribute('aria-pressed', 'true')
   await expect(page).toHaveURL(/category=ship&level=3#components$/)
   await picker.click()
@@ -72,7 +70,7 @@ test('determinism picker shares the circle filter, category and URL', async ({ p
   await expect(picker).toHaveText('Determinism')
   await expect(page).toHaveURL(/\?category=ship#components$/)
   await expect(ship).toHaveAttribute('aria-pressed', 'true')
-  await expect(queue).toBeVisible()
+  await expect(queue).not.toHaveAttribute('data-muted')
   await expect(page.locator('.mapScale [aria-pressed=true]')).toHaveCount(0)
   await scale.first().click()
   await expect(picker).toHaveText('Skill only')
@@ -129,7 +127,7 @@ test.describe('small catalog controls', () => {
     await page.goto('/?category=ship#components')
     const picker = page.getByRole('combobox', { name: 'Determinism' })
     const clear = page.getByRole('button', { name: 'Clear determinism filter' })
-    const icon = page.locator('.mapHeading [data-glyph=adjustments-horizontal]')
+    const icon = page.locator('.levelPicker [data-glyph=adjustments-horizontal]')
     const pill = page.locator('.levelPicker')
     await expect(page.locator('#mapLegend [data-legend=ship]')).toHaveAttribute('aria-pressed', 'true')
     await expect(clear).toBeHidden()
@@ -160,7 +158,7 @@ test.describe('small catalog controls', () => {
   })
 })
 
-test('determinism controls fit beside the catalog title and keep keyboard focus visible', async ({ page }) => {
+test('determinism controls fit with the category filters and keep keyboard focus visible', async ({ page }) => {
   await page.goto('/#components')
   const picker = page.getByRole('combobox', { name: 'Determinism' })
   const title = page.getByRole('heading', { name: 'Components', exact: true })
@@ -171,18 +169,23 @@ test('determinism controls fit beside the catalog title and keep keyboard focus 
   for (const [width,height] of [[320,710],[390,844],[667,375],[812,375],[844,390],[820,840],[1080,840],[1440,840]]) {
     await page.setViewportSize({ width, height })
     await page.locator('#components').evaluate(el => el.scrollIntoView({ block: 'start' }))
-    const heading = (await title.boundingBox())!
-    const filter = (await page.locator('.levelPicker').boundingBox())!
-    expect(heading.x + heading.width <= filter.x || heading.y + heading.height <= filter.y).toBe(true)
-    if (width >= 812) expect(heading.x + heading.width).toBeLessThan(filter.x)
+    const filter = (await picker.boundingBox())!
+    const overlaps = await page.locator('#catalogTitle, #mapLegend button').evaluateAll((elements, picker) =>
+      elements.some(el => {
+        const rect = el.getBoundingClientRect()
+        return rect.right > picker.x && rect.left < picker.x + picker.width &&
+          rect.bottom > picker.y && rect.top < picker.y + picker.height
+      }), filter)
+    expect(overlaps, 'Determinism overlaps category controls at ' + width).toBe(false)
     expect(filter.x + filter.width).toBeLessThanOrEqual(width)
     await picker.click()
     const menu = page.getByRole('listbox')
     await expect(menu).toBeInViewport({ ratio: 1 })
     expect(await menu.evaluate(el => el.scrollHeight <= el.clientHeight), `all levels at ${width}×${height}`).toBe(true)
     const options = (await menu.boundingBox())!
-    const edge = heading.y + heading.height <= filter.y ? 0.5 : 1
-    expect(options.x + edge * options.width).toBeCloseTo(filter.x + edge * filter.width, 0)
+    const centered = filter.x + (filter.width - options.width) / 2
+    if (centered >= 12 && centered + options.width <= width - 12) expect(options.x).toBeCloseTo(centered, 0)
+    else expect(options.x < filter.x && options.x + options.width > filter.x + filter.width).toBe(true)
     await expect(page.getByRole('option', { name: 'Code', exact: true })).toBeInViewport({ ratio: 1 })
     await page.keyboard.press('Escape')
   }
@@ -201,14 +204,10 @@ test('the overview suggests one starting point per category until a visitor expl
   await page.goto('/#components')
   const starters = page.locator('.mapChip[data-starter]')
   const glow = () => page.locator('.mapChip').evaluateAll(nodes => nodes.filter(node =>
-    getComputedStyle(node, '::before').boxShadow !== 'none').map(node => node.getAttribute('aria-label')))
-  const names = ['Priorities', 'Runner', 'Release', 'Analytics', 'Chat', 'Dashboard']
-  await expect(page.locator('.mapGroup:has([data-starter])')).toHaveCount(6)
-  expect(await glow()).toEqual(names)
-  const view = page.getByRole('group', {name: 'Component view'})
-  await view.getByRole('button', {name: 'Icons only'}).press('Space')
-  expect(await glow()).toEqual(names)
-  await view.getByRole('button', {name: 'List', exact: true}).press('Space')
+    getComputedStyle(node, '::before').boxShadow !== 'none').map(node => node.getAttribute('aria-label')).sort())
+  const names = ['Priorities', 'Runner', 'Release', 'Analytics', 'Chat', 'Dashboard'].sort()
+  await expect(starters).toHaveCount(6)
+  expect(await starters.evaluateAll(nodes => new Set(nodes.map(el => el.getAttribute('data-family'))).size)).toBe(6)
   expect(await glow()).toEqual(names)
   const runner = page.getByRole('button', {name: 'Runner', exact: true})
   await expect(runner).toHaveAccessibleDescription(/Suggested starting point/)
@@ -217,7 +216,7 @@ test('the overview suggests one starting point per category until a visitor expl
   expect(await glow()).toEqual([])
   await page.keyboard.press('Enter')
   await expect(page.locator('#componentName')).toHaveText('Runner')
-  await expect(starters.first()).toBeHidden()
+  expect(await glow()).toEqual([])
   await page.keyboard.press('Escape')
   const picker = page.getByRole('combobox', { name: 'Determinism' })
   await picker.focus()
@@ -263,7 +262,7 @@ test('a category keeps faint outgoing links until one component is inspected', a
   }))
   const all = await visible()
   await legend.click()
-  const sources = await page.locator('#results .mapChip').evaluateAll(chips => chips.map(c => c.getAttribute('data-entry')))
+  const sources = await page.locator('#results .mapChip:not([data-muted])').evaluateAll(chips => chips.map(c => c.getAttribute('data-entry')))
   const outgoing = all.filter(p => sources.includes(p.from))
   expect(outgoing.some(p => !sources.includes(p.to))).toBe(true)
   expect(await visible()).toEqual(outgoing)
@@ -288,15 +287,16 @@ for (const theme of ['light', 'dark']) {
   test(`only the selected component has a solid category tile in ${theme} mode`, async ({ page }) => {
     await page.addInitScript(() => localStorage.setItem('aiur-theme', 'light'))
     await page.goto('/#components')
-    const groups = page.locator('#results .mapGroup')
-    await expect(groups).toHaveCount(6)
+    const categories = page.locator('#mapLegend button[data-family]')
+    await expect(categories).toHaveCount(6)
     // The light theme's foreground colors are the deeper shades of each family.
-    const shades = await groups.locator('h3').evaluateAll(headings => headings.map(h => getComputedStyle(h).color))
+    const shades = await categories.evaluateAll(buttons => buttons.map(b => getComputedStyle(b).color))
     if (theme === 'dark') await page.locator('#themeToggle').click()
     await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
 
-    const selected = await groups.evaluateAll(rows => rows.map(row => {
-      const chip = row.querySelector('button')!
+    const selected = await categories.evaluateAll(buttons => buttons.map(button => {
+      const family = button.getAttribute('data-family')
+      const chip = document.querySelector<HTMLButtonElement>(`#stackMap .mapChip[data-family="${family}"]`)!
       chip.focus({ preventScroll: true })
       chip.click()
       const tile = document.querySelector('#finder .unitIcon')!
@@ -326,7 +326,7 @@ test('hovering a dot fills just its own icon tile in All and a category', async 
     if (category) await page.locator('#mapLegend [data-legend=run]').click()
     await dot.hover()
     await expect(tile.locator('svg')).toHaveCSS('stroke', 'rgb(255, 255, 255)')
-    const shade = await page.locator('.mapGroup[data-family=run] h3').evaluate(el => {
+    const shade = await page.locator('#mapLegend button[data-family=run]').evaluate(el => {
       (el as HTMLElement).style.colorScheme = 'light'
       return getComputedStyle(el).color
     })
@@ -357,7 +357,9 @@ test('keyboard selection stays distinct from dependencies and previews until dis
   expect(tip!.x+tip!.width).toBeLessThan(card!.x)
   await page.keyboard.press('ArrowRight')
   await expect(dot).toHaveAttribute('aria-current', 'true')
-  await expect(chip).toBeHidden()
+  await expect(chip).toBeVisible()
+  await expect(chip).toHaveAttribute('aria-expanded', 'true')
+  await expect(chip.locator('span')).toBeHidden()
   await expect(page.locator('.mapChip.related')).toHaveCount(6)
   await page.locator('.mapNode.linked circle').first().hover()
   await expect(page.locator('#componentName')).toHaveText('Runner')
@@ -372,7 +374,7 @@ test('keyboard selection stays distinct from dependencies and previews until dis
   expect(await page.locator('#mapStage').evaluate(el => el.getAnimations().length)).toBe(0)
 })
 
-test('the map eases between list and card in both directions and respects reduced motion', async ({ page }) => {
+test('the map eases between stack and card in both directions and respects reduced motion', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'no-preference' })
   await page.setViewportSize({ width: 1280, height: 720 })
   await page.goto('/#components')

@@ -1,6 +1,6 @@
 # Aiur homepage
 
-Aiur stands for **AI Unit Runtime**. The [homepage](index.html) at `/` shows one factory scene, a public directory of 44 groups covering 76 proposed V1 tools, a stack diagram and a prompt to copy into an agent. [Docs](docs-app/) explain each proposal. Current installation instructions and supported skills stay in [Quick start](https://aiur.team/docs/guide/quick-start) and [Skills](https://aiur.team/docs/skills). The prompt names the public site. [The agent guide](public/llms.txt) explains how to assess an existing workflow.
+Aiur stands for **AI Unit Runtime**. The [homepage](index.html) at `/` shows one factory scene, one directory with all 44 proposed components and a prompt to copy into an agent. [Docs](docs-app/) explain each proposal. Current installation instructions and supported skills stay in [Quick start](https://aiur.team/docs/guide/quick-start) and [Skills](https://aiur.team/docs/skills). The prompt names the public site. [The agent guide](public/llms.txt) explains how to assess an existing workflow.
 
 ## First screen
 
@@ -14,19 +14,19 @@ Aiur stands for **AI Unit Runtime**. The [homepage](index.html) at `/` shows one
 
 ## Browse and select
 
-[The map and list](src/home/atlas.js) use the same directory. The six sectors correspond to Plan, Orchestrate, Ship, Measure, Message and Integrate. Distance from the centre shows [five levels of determinism](src/home/balance.js), from agent judgment to code. Categories run clockwise from red to indigo. The five violet labels gain contrast toward Code. Lines show [build prerequisites](src/home/needs.js). Filtering a category keeps its outgoing lines faint until you inspect one component. The list starts with names. Small numbers count the tools in each group. A soft glow offers one starting point per category. Choose **List** or **Icons only** to keep that view in this tab while changing filters and opening cards.
+[The circle and stack](src/home/atlas.js) use the same directory. The six sectors correspond to Plan, Orchestrate, Ship, Measure, Message and Integrate. Distance from the centre shows [five levels of determinism](src/home/balance.js), from agent judgment to code. Categories run clockwise from red to indigo. The five violet labels gain contrast toward Code. Lines show [build prerequisites](src/home/needs.js). Filtering a category keeps its outgoing lines faint until you inspect one component. A soft glow offers one starting point per category. Keep the 44 names visible in their usual positions. Filters emphasize the matches and limit the card sequence.
 
-- **Components list** puts the [Determinism menu](src/home/level-picker.js) next to the title. In the menu, arrows or the first letter of a level move the highlight. Enter or Space applies the choice. Escape leaves the current filter in place. The ring labels apply the same filter directly. Use [Docs](docs-app/) for text search.
+- The [Determinism menu](src/home/level-picker.js) sits beside the category filters. In the menu, arrows or the first letter of a level move the highlight. Enter or Space applies the choice. Escape leaves the current filter in place. The ring labels apply the same filter directly. Use [Docs](docs-app/) for text search.
 - Combine a category with a level. Each X clears just that filter. **All** and **Clear filters** reset both. On the map, arrow keys move between matching components. Hovering a dot fills its matching tile and turns its icon white. Related tiles keep their tint.
-- The link under the list opens the V1 guide. Choose **Review in build order** there to start with Agent Runner. Opening a card hides this general link.
-- Choose an icon or a map point to replace the results with [the component card](src/home/directory.js). On desktop the map shrinks to roughly a third of the row. The card occupies the other two thirds below the filters. On a phone the controls come first, followed by the map and card. The selected icon has a white glyph on its category color. A one-pixel rim fades along the sides of the glass card.
-- Pinning a point keeps its icon and name visible and preserves the page position. Connected points stay small. Hover or focus the selection or a connected point to see that component’s dependencies and dependents. The preview leaves the selection and lines in place. Other points show a name. Click any point, even a dimmed one, to switch components.
+- The **Component guide** link beside the title stays visible. Use **Review in build order** in Docs to start with Agent Runner.
+- Choose a stack item or circle point to open [its card](src/home/directory.js). Keep the filters with the circle. The stack [contracts to icons](src/home/stack-transition.js) above the card. On narrow screens place the filters above the circle and the stack below it. The selected icon has a white glyph on its category color. A one-pixel rim fades along the sides of the glass card.
+- Pinning a point keeps its icon and name visible. A tap can bring the card title into view while keeping the point reachable. Tap the pin again for its connections. Connected points stay small. Hover or focus the selection or a connected point to see that component’s dependencies and dependents. The preview leaves the selection and lines in place. Other points show a name. Click any point, even a dimmed one, to switch components.
 - Switching clears only incompatible filters. Lines run toward build prerequisites. The [relationship tables](src/home/atlas-hints.js) and card use [the same edges](src/home/dependencies.js).
-- **Previous component** and **Next component** follow the visible directory order and wrap at either end. The buttons keep focus as the content slides. Use the left and right keys within the controls. With reduced motion the card changes immediately. A single match needs no arrows.
+- **Previous component** and **Next component** follow the filtered icon strip in category order and wrap at either end. The buttons keep focus as the content slides. Use the left and right keys within the controls. With reduced motion the card changes immediately. A single match needs no arrows.
 - The [icon strip](src/home/component-strip.js) sits above the open card. It shares the exact result order, including category boundaries. Arrow keys, Home, End, taps and the pager select the same cards. Keep one keyboard stop on the strip and restore the active result on close.
 - Follow a dependency as one slide. Both cards and the frame height use the same 400 ms transition. The strip follows the incoming card’s progress for its highlight, color and scroll position, including long jumps. Swiping takes over immediately. On Back, apply the former filters before locating the return target. Respect reduced motion.
 - For a long relationship preview, scroll inside the table by wheel, swipe or the arrow at its edge. On touch, tap the pinned icon again to inspect its relationships. At the end, the arrow returns to the top.
-- Close with the card’s X or Escape to return to the same filters and icons. Focus returns to the control that opened the card. Clicking the blank center of the map or outside the directory dismisses the selection. Exploring the stack leaves the card in place. Changing a filter brings back matching results. Animate opening and closing smoothly and respect reduced motion. Keep [background icons](src/home/backdrop.js) softly blurred behind the [glass card](src/home/families.css).
+- Close with the card’s X or Escape to return to the same filters and icons. Focus returns to the control that opened the card. Clicking the blank center of the map or outside the directory dismisses the selection. Hovering over a compact icon reveals its name. Selecting it switches cards. Changing a filter restores the labelled stack. Animate opening and closing smoothly and respect reduced motion. Keep [background icons](src/home/backdrop.js) softly blurred behind the [glass card](src/home/families.css).
 - Lead with one sentence that names the main actions and result. Use one reviewed summary, three **Features** and one diagram per group. Show each planned provider once. Its accessible description names the operations it supports. A group can span two levels of determinism. Show both levels on the card. Place the group on the ring for its first tool, or the first tool that matches a level filter. Label every card as a proposal. Explain handoffs, permissions and caller responsibilities in the guide.
 - Show proposed Skill, CLI and Library entry points as separate labels above the commands or exported function names. Under Interfaces, pills identify other ways to reach the component, such as Dashboard or Embed. Omit absent fields.
 - The Models card brings model and account choice, token priority and Smart allocation together. Group the optional Claude Code login skills under `/aiur-login`. Link `/artifact-bridge` and `/artifact-sync` to Artifact Bridge. Starting a chat needs neither transfer skill.
@@ -43,19 +43,19 @@ Aiur stands for **AI Unit Runtime**. The [homepage](index.html) at `/` shows one
 | `/?try=group-workflow#example` | Workflows card |
 | `/#component/voice-conversation` | Voice card and grouped Voice guide |
 | `/#component/speech-synthesis` | Voice card with a link to the Speech Synthesis guide |
-| `/#stack` | Factory stack overview |
+| `/#stack` | Legacy bookmark for the combined Components section |
 | `/#factory-tour` or `/#lifecycle` | Top of the factory |
 | `/#workflows` or `/#parallel-work` | [Workflow guide](docs-app/v1/verification.md) or its section on converging work |
 | `/#compare` | [Documented factory comparison](docs-app/v1/benchmark.md#compare-documented-behavior) |
 
 ## Factory stack
 
-[The stack](src/home/factory-stack.js) shows where components participate in work. Interfaces span the top. Read from Understand to Ship across the center, or downward on a phone. Coordination and shared services support several steps. A project can use one step alone.
+[The stack](src/home/factory-stack.js) shows where components participate in work. Interfaces span the top. Read from Understand to Ship across the center, or downward on a phone. Coordination, resources, optimization and shared services span the work. A project can use one step alone.
 
-- Hover or focus to trace one [example](src/home/stack-groups.js). Select to keep it highlighted and open its guide. Select again, press Escape or use **Clear connection** to release it.
-- Use Tab to move between groups. Arrow keys, Home and End move within one group. The overview shows 28 groups. **All 44** includes every group once. Switching back to **Overview** clears a selection that is no longer visible.
+- Hover or focus to trace one [example](src/home/stack-groups.js). Select to keep it highlighted and open a card. Select the same item again, close the card or press Escape to release it.
+- Use Tab to move between groups. Arrow keys, Home and End move within one group. Each component appears once. An item outside the current filter clears only the filters that exclude it.
 - The colors come from the directory. The lines show collaboration in one possible workflow. The circle is the place to check build prerequisites.
-- When adding a group, choose one primary role and list its example partners. [The checker](scripts/check-stack.mjs) verifies completeness and requires a visible partner for every preview in the overview.
+- When adding a group, choose one primary role and list its example partners. [The checker](scripts/check-stack.mjs) verifies completeness and checks that example partners exist.
 
 ## Update the sources
 
