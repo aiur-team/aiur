@@ -15,7 +15,7 @@ A game creator wants the build engineer and two agents to see when a preview is 
 | --- | --- | --- |
 | What happened? | Message Bus publishes the build fact. Triggers matches the approved project and event kind. | A GitHub event cannot automatically become a chat post or worker launch. |
 | Who may see it? | Channels resolves the saved target and permitted fields. The destination enforces access. | A broad room cannot become a private group by mentioning only two members. |
-| Who needs attention? | Message Delivery checks the specific agent's listener. Notification Rules checks each human's device preferences. | A build update can reach the timeline without spending tokens on every agent. |
+| Who needs attention? | Message Delivery checks the specific agent's listener. Notification Rules checks whether a Request may still reach a person’s device. The OS controls interruptions. | A build update can reach the timeline without spending tokens on every agent. |
 
 An **event** can update a view. A **message** can invite a reply. A **handoff** asks a particular worker to take responsibility. The worker has to accept it. A chat verdict cannot approve a merge, claim a ticket or answer a Request without the corresponding authority.
 

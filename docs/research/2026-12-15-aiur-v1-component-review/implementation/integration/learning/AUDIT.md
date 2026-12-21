@@ -361,7 +361,7 @@ The letters below link to each original ticket and summarize its proposed checks
 ### BO-66
 
 [Notification Rules](../../components/BO-66.md) · **Reuse a check** · [V1-66-C](../reviews/66-78.md#v1-66-c) · [#9307](https://github.com/aiur-team/aiur/issues/9307)<br>
-**[A](../../tickets/V1-66-A.md)** A quiet-hours override cannot bypass lost project access in a preview. · **[B](../../tickets/V1-66-B.md)** A withdrawn alert stays closed on replay and a receipt gap waits for refresh. · **[C](../../tickets/V1-66-C.md)** After restart a closure for a revoked phone cannot reach a new pairing with the same device ID.<br>**When to revisit** — A sender update changes alert keys or how saved closures resume.<br>**Response** — The notification owner replays the two pairing generations across restart. Require zero sends for the old closure, a distinct key for the fresh alert and unchanged agent unread counts. Revert the key change on any mismatch.
+**[A](../../tickets/V1-66-A.md)** A subscription cannot bypass lost project access. The preview never sends. · **[B](../../tickets/V1-66-B.md)** A withdrawn alert stays closed on replay and a receipt gap waits for refresh. · **[C](../../tickets/V1-66-C.md)** After restart a closure for a revoked phone cannot reach a new pairing with the same device ID.<br>**When to revisit** — A sender update changes alert keys or how saved closures resume.<br>**Response** — The notification owner replays the two pairing generations across restart. Require zero sends for the old closure, a distinct key for the fresh alert and unchanged agent unread counts. Revert the key change on any mismatch.
 
 ### BO-67
 

@@ -166,6 +166,27 @@ test('planned provider labels describe only the requested operation', async () =
   assert.equal(names('BO-60'), undefined, 'Chat does not own a voice provider')
 })
 
+test('device handoff preserves scope and leaves alert presentation to the OS', async () => {
+  const {beforeDevices, linked} = await import('../' + plan + '/tools/receipt.mts')
+  const edited = linked.filter((row,i) => row.body !== beforeDevices[i].body)
+  assert.deepEqual(edited.map(t => t.number).sort(), [9305,9306,9307,9318,9319,9320,9321,9322,9323])
+  for (const row of edited) {
+    const old = beforeDevices.find(t => t.number === row.number)
+    assert.deepEqual({...row,body:old.body},old)
+    const scope = body => body.match(/\]\(https?:[^)]+|components\/[^`\s]+/g)
+    assert.deepEqual(scope(row.body),scope(old.body))
+    if (row.number >= 9318) {
+      assert.match(row.body,/Deferred indefinitely until the user explicitly requests this app/)
+    } else {
+      assert.match(row.body,/Leave quiet hours and sound to the device/)
+      assert.doesNotMatch(row.body,/skip quiet|skip unknown|override.*quiet hours|one muted device/)
+    }
+  }
+  const spec = readFileSync(plan + '/components/BO-66.md','utf8')
+  assert.doesNotMatch(spec, /quiet_hours|quiet:boolean|bypass:boolean/)
+  assert(spec.includes("current:'open'|'closed'|'superseded'|'unknown'"))
+})
+
 test('review titles and prerequisites lead to the current specification', () => {
   const { tickets } = JSON.parse(readFileSync(plan + '/graph.json'))
   const html = readFileSync(plan + '/review.html', 'utf8')

@@ -119,9 +119,9 @@
   {
     "id": "BO-66",
     "mode": "invariant",
-    "preference": "Often approving artwork does not opt a user into alerts or override quiet hours.",
-    "boundary": "The host supplies explicit device subscriptions and timing rules. Aiur previews interruption eligibility independently of whether work waits.",
-    "proof": "Mute one phone and leave the desktop subscribed. Only the desktop receives the alert. Agent scheduling stays unchanged.",
+    "preference": "Approval history cannot opt a person into alerts.",
+    "boundary": "The sender checks the subscription and current Request. The device controls interruptions independently of whether work waits.",
+    "proof": "Unsubscribe a phone and leave a desktop subscribed. Only the desktop qualifies. Agent scheduling stays unchanged.",
     "ticket": "V1-66-C",
     "evidence": "packages/aiur-push-relay/lib/aiur_push_relay/router.ex#L44-L54"
   },

@@ -16,7 +16,7 @@ A review grants no implementation or experiment approval. Build an approved chan
 
 These are defaults for one useful operation after approval. An Aiur-owned rule may be an existing function or a skill. Every delivered component keeps its own small package. A nearby owner marks a boundary to review and adds no prerequisite.
 
-## Keep a separate owner · 42
+## Keep a separate owner · 41
 
 | Component and design | First approach | Overlap | Proposed starting point |
 | --- | --- | --- | --- |
@@ -57,7 +57,6 @@ These are defaults for one useful operation after approval. An Aiur-owned rule m
 | [BO-59 · Ticket Details](components/BO-59.md#design) | Own | [BO-58 · Build UI](components/BO-58.md#design) | Keep the existing ticket dialog and validate each returned history page against the active ticket before appending it. |
 | [BO-61 · Experiment Statistics](components/BO-61.md#design) | Own | [BO-05 · Experiments](components/BO-05.md#design) | Keep the existing optional Bash entry and Python calculator. Withhold disputed estimates until exact small examples agree. |
 | [BO-65 · Session Launcher](components/BO-65.md#design) | Delegate | [BO-01 · Agent Runner](components/BO-01.md#design) | For occasional local opens use Bash and a private tmux socket. Native session creation already arbitrates duplicate names. |
-| [BO-66 · Notification Rules](components/BO-66.md#design) | Own | [BO-69 · Push Relay](components/BO-69.md#design) | Use a pure TypeScript preview before sending because a muted phone can still receive unwanted data. |
 | [BO-68 · Device Pairing](components/BO-68.md#design) | Own | [BO-38 · Machine Gateway](components/BO-38.md#design) | Reuse V0’s single-use checks inside one enrollment transaction because separate approval and registration writes can strand a device. |
 | [BO-69 · Push Relay](components/BO-69.md#design) | Own | [BO-66 · Notification Rules](components/BO-66.md#design) | Read retained relay receipts through a trusted local adapter. Keep read access independent of notification submission. |
 | [BO-72 · Speech Transcription](components/BO-72.md#design) | Own | [BO-74 · Voice Adapters](components/BO-74.md#design) | Use native dictation for simple notes. For streaming, replay V0 Scribe fixtures against a segment reducer because identical words can be legitimate repeats. |
@@ -103,13 +102,14 @@ These are defaults for one useful operation after approval. An Aiur-owned rule m
 | [BO-75 · Voice Conversation](components/BO-75.md#design) | Own | [BO-15 · Request](components/BO-15.md#design) | Use the host conversation UI first. Keep V0 correction cases for a small TypeScript turn controller only when interrupted confirmations need it. |
 | [BO-77 · Component Tests](components/BO-77.md#design) | Hybrid | [BO-05 · Experiments](components/BO-05.md#design) | Start with one saved consumer result. During package verification, consider pinned publint because a broken declaration path can escape a JavaScript import. |
 
-## Defer the extra machinery · 6
+## Defer the extra machinery · 7
 
 | Component and design | First approach | Overlap | Proposed starting point |
 | --- | --- | --- | --- |
 | [BO-19 · Workflow Engine](components/BO-19.md#design) | Own | [BO-15 · Request](components/BO-15.md#design) | Use a manual handoff as the control. Extract V0’s TypeScript reducer only after a recurring wait or failed recovery warrants it. |
 | [BO-21 · Configuration](components/BO-21.md#design) | Own | [BO-04 · Shared Contracts](components/BO-04.md#design) | Use each package’s typed options first. Add one TypeScript resolver when a caller needs precedence and provenance across installed owners. |
 | [BO-63 · Artifact Bridge](components/BO-63.md#design) | Delegate | [BO-20 · Capability Routing](components/BO-20.md#design) | Try an authorized native export pinned to the requested revision before introducing a helper for a missing operation. |
+| [BO-66 · Notification Rules](components/BO-66.md#design) | Own | [BO-69 · Push Relay](components/BO-69.md#design) | Use the device’s notification controls. At the sender, check only whether this Request may still go to this person and device. |
 | [BO-71 · Watch App](components/BO-71.md#design) | Delegate | [BO-70 · Phone App](components/BO-70.md#design) | Deferred indefinitely until the user explicitly requests this app. |
 | [BO-74 · Voice Adapters](components/BO-74.md#design) | Hybrid | [BO-72 · Speech Transcription](components/BO-72.md#design) | Try native speech first. For an unmet need replay ElevenLabs speech and OpenAI Realtime conversation fixtures through separate ports. |
 | [BO-76 · Stream Deck](components/BO-76.md#design) | Own | [BO-04 · Shared Contracts](components/BO-04.md#design) | Use a native shortcut for a fixed read. Reuse the Linux sidecar only when a physical key must display current state. |
