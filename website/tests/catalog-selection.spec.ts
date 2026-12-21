@@ -383,23 +383,32 @@ test('the map eases between stack and card in both directions and respects reduc
   // Scrub the actual transition so the check does not depend on the test machine's frame rate.
   const sample = (trigger:string) => page.evaluate(selector => {
     const map = document.querySelector('#mapStage')!
+    const runner = document.querySelector('#stackMap [data-stack-id=group-runner] svg')!
+    const stackY = () => runner.getBoundingClientRect().top
     const before = map.getBoundingClientRect().width
+    const startY = stackY()
     document.querySelector<HTMLElement>(selector)!.click()
-    const animations = map.getAnimations()
+    const animations = [...map.getAnimations(), ...runner.getAnimations()]
     for (const animation of animations) {
       animation.pause()
       animation.currentTime = Number(animation.effect!.getTiming().duration) / 2
     }
     const middle = map.getBoundingClientRect().width
+    const midY = stackY()
     for (const animation of animations) animation.finish()
-    return { before, middle, after: map.getBoundingClientRect().width, count: animations.length }
+    return { before, middle, after: map.getBoundingClientRect().width, count: animations.length,
+      startY, midY, endY: stackY() }
   },trigger)
   const open = await sample('[data-entry=group-runner]')
   expect(open.before).toBeGreaterThan(open.middle)
   expect(open.middle).toBeGreaterThan(open.after)
+  expect(open.startY).toBeGreaterThan(open.midY)
+  expect(open.midY).toBeGreaterThan(open.endY)
   const close = await sample('#close')
   expect(close.before).toBeLessThan(close.middle)
   expect(close.middle).toBeLessThan(close.after)
+  expect(close.startY).toBeLessThan(close.midY)
+  expect(close.midY).toBeLessThan(close.endY)
   expect(close.after).toBeCloseTo(open.before)
   await page.emulateMedia({ reducedMotion: 'reduce' })
   expect((await sample('[data-entry=group-runner]')).count).toBe(0)

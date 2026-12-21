@@ -4,14 +4,14 @@ A model name alone tells you little about the account that pays, which tools wor
 
 ## Use a subscription {#subscriptions}
 
-**V1 proposal.** Start with Claude Code or Codex and your existing sign-in. No developer API key required. Check which account will pay before work starts.
+**V1 proposal** — No developer API key required with an eligible Claude Code or Codex subscription.
 
 | Sign in with | Local work | Cloud work |
 | --- | --- | --- |
 | Claude | [Claude Code](https://code.claude.com/docs/en/authentication) with an eligible plan | [Claude Code on the web](https://code.claude.com/docs/en/claude-code-on-the-web) requires access to the project and environment. The official CLI can start a session and queue follow-ups. |
 | ChatGPT | [Codex](https://learn.chatgpt.com/docs/non-interactive-mode) with an eligible plan | [Codex Cloud](https://learn.chatgpt.com/docs/cloud) requires a permitted workspace and environment. Check the installed CLI for cloud launch support. |
 
-An existing API key can change who pays. A subscription can also use extra credits. To stay within your included allowance, ask for **no extra spend**. If Aiur cannot confirm the limit, unattended work waits. You can still read the brief and decide how to continue.
+Check who pays before work starts. An existing API key can change the account, and a subscription can use extra credits. To stay within your allowance, ask for **no extra spend**. If Aiur cannot confirm the limit, unattended work waits. You can still read the brief.
 
 **Where the work runs** depends on the task. Choose this computer, another enrolled [Gateway](/components/group-gateway) or a supported cloud environment. Access to a model alone gives an agent no checkout, mailbox or permission to move your files. Separately billed APIs are optional.
 
@@ -81,7 +81,7 @@ For a V0 project that intends to prioritize [Gemini 4 Neon on OpenRouter](https:
 
 ## Reach an agent {#reach-an-agent}
 
-Check each direction separately. A successful send can leave you without a reply.
+Check both directions because an agent that receives a message may have no way to reply.
 
 | Recipient | First choice | Check before you rely on it |
 | --- | --- | --- |

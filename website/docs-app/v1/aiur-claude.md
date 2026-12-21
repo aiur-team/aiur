@@ -15,7 +15,10 @@ Set the client’s server command to `aiur-claude`. The client starts the proces
 
 ## Choose the right session {#what-the-component-owns}
 
-Use the server for a local headless task. If you expect [subscription billing](/v1/providers#subscriptions), check the account used by the child process. In print mode an API key in its environment can take precedence. For an interactive terminal, see [Claude routes](/v1/providers#what-v0-actually-routes). To reach an agent that already has the project open, check its [message routes](/v1/providers#reach-an-agent) first.
+Use the server for local work without a terminal. For [subscription billing](/v1/providers#subscriptions), check which account the server starts Claude with. In print mode an API key in the environment can take precedence.
+
+- **Interactive terminal** — choose a [Claude route](/v1/providers#what-v0-actually-routes).
+- **Agent already working on the project** — check its [message routes](/v1/providers#reach-an-agent) first.
 
 The proposed [Model Registry account skills](/components/group-providers#account-workflows) would let you choose a Claude Code sign-in for one chat. Claude Code would still handle authentication.
 

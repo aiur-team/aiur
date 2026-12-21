@@ -29,7 +29,7 @@ Choose one primary operation per component and at most one complementary action,
 
 Link to `/docs/components/group-runner#signatures` for the field tables or `#signature-recoverAttempt` for a particular call. Human mode starts with the signature folded. Agent mode includes every signature. Keep the full public data available at `/docs/components.json` under `calls`. Use each entry’s `anchor` for search and the matching section so a reader can find a field inside a folded signature.
 
-Keep development tickets, cost estimates, test plans and internal research links off component pages. Use the [usage projection](docs-app/scripts/usage.ts) to select the fields that belong in the guide, JSON and search index. Keep V1 readiness visible in both modes. Human mode shows actions, proposed keys and results. Agent mode adds operating details, permissions, recovery and ownership boundaries.
+Put each tool’s GitHub tickets and current V1 specification in [Tickets & specs](docs-app/components/GuideTickets.vue). List tickets in build order within each tool. Keep estimates, test plans and other research in the repository. Use the [usage projection](docs-app/scripts/usage.ts) to select the fields that belong in the guide, JSON and search index. Keep V1 readiness visible in both modes. Human mode shows actions, proposed keys and results. Agent mode adds operating details, permissions, recovery and ownership boundaries.
 
 Review the [options](../docs/research/2026-12-17-reuse-options/REPORT.md) against the linked specification before implementation. Keep each ticket focused on its assigned work. Reading a proposal grants no permission to run an experiment.
 

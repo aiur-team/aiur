@@ -35,7 +35,7 @@ Try [direct delivery](/v1/providers#reach-an-agent) through the client or a sess
 
 ## Interfaces
 
-Open <a href="/#component/group-runner" target="_self">Runner in Components</a>. The stack highlights an example with a machine, model and budget. The circle shows what each component needs to be built.
+Open <a href="/#component/group-runner" target="_self">Runner in Components</a> to compare its build dependencies in the circle with an example using a machine, model and budget in the stack.
 
 | I need to… | Use |
 | --- | --- |
