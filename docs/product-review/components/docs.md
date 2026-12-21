@@ -87,3 +87,9 @@ At V1 c2f6c95 compare BO-01 #9061–#9064 and BO-20 #9134–#9136 with `01-13.js
 **Reviewer observation and request.** The homepage hides the stage names in the vertical navigation at some resolutions. Keep **Understand**, **Plan**, **Build**, **Review** and **Ship** visible as text at every resolution.
 
 **Acceptance check.** On the homepage, including /#components, resize continuously through responsive breakpoints from desktop to the narrowest supported mobile width. Verify that each stage name is readable without hover, tap or expansion and stays associated with its section. Allow the layout to reflow while preserving the words. Check for clipping and overlap with the diagrams. Include this in public-site browser review alongside BO-56 #9275. Reported by the reviewer, pending live verification.
+
+## Single-word component names
+
+**Reviewer observation and direction.** The factory demo at the top of the homepage still shows two-word component names. Use the same single-word name for each component wherever it appears on the site. The reviewed main website/public/directory.json has single-word names for all 44 groups. The demo mismatch is user-reported.
+
+**Acceptance check.** Step through the entire demo, including changing captions and accessible labels. Compare component names with the directory, navigation, cards, diagrams, search results and docs at desktop and mobile widths. For example, use Runner wherever the public component is named. Explain the individual tools underneath it in descriptive text. Preserve working links and technical identifiers. Review BO-56 #9272, #9273 and #9275 for shared catalog data, routes and browser coverage.

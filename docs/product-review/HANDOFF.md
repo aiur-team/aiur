@@ -2,6 +2,10 @@
 
 **Resume [Runner](README.md#runner) · In discussion · No sign-offs.** The reviewer is at [BO-01 #9061, spend grants](components/runner.md#review-34). Follow their next question. Keep replies brief. The [chronological conversation](components/runner.md) preserves the reasoning behind the findings below.
 
+## Site-wide component naming
+
+Use the [same single-word component names](components/docs.md#single-word-component-names) throughout the site. Start with the homepage factory demo, where the reviewer spotted older two-word labels. Compare against all 44 group names in main’s website/public/directory.json.
+
 ## Homepage navigation
 
 [Keep all five stage labels visible](components/docs.md#homepage-stage-labels) at every resolution. Understand, Plan, Build, Review and Ship must remain readable in the vertical navigation, including at narrow widths.
