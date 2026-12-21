@@ -2,7 +2,7 @@
 
 [Hierarchy image](SKILL-MAP.svg) | [Writing status and sources for every entry](SKILL-STATUS.md) | [How to borrow from Matt Pocock](POCOCK.md)
 
-**V1 design and offline review.** Start at [the directory](#aiur) or go straight to an [action](#actions). This file is an index for authors. Do not add it to a worker prompt. The [factory design guide](OPTIMIZE.md#start-with-a-factory-request) works from one caller example. The V1 routes are proposals.
+**V1 design and offline review.** Start at [the directory](#aiur) or go straight to an [action](#actions). This file is an index for authors. Do not add it to a worker prompt. The [factory design guide](OPTIMIZE.md#start-with-a-factory-request) works from one caller example. The V1 routes are proposals. For a narrow screen, run `node skill-view.mts > index.html` beside a copy of `SKILL-MAP.svg` named `map.svg`. The research viewer opens locally and follows one conditional link at a time.
 
 ## Account skills in Model Registry
 
