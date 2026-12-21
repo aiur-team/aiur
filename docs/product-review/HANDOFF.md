@@ -1,0 +1,22 @@
+# V1 product review handoff
+
+**Resume with [Runner](README.md#runner).** No component conversation has been recorded yet. No sign-offs. Follow the [recording instructions](RECORD.md) and [source index](README.md). Check the latest remote revision before writing.
+
+## Current focus
+
+Runner groups [Agent Runner](https://github.com/aiur-team/aiur/blob/v1/docs/research/2026-12-15-aiur-v1-component-review/implementation/components/BO-01.md) and [Capability Routing](https://github.com/aiur-team/aiur/blob/v1/docs/research/2026-12-15-aiur-v1-component-review/implementation/components/BO-20.md). Start with the user's question or a dropped connection during a delegated task. Can the caller recover the original result without a second launch or a change of payer?
+
+## Existing context
+
+- Review against the latest [V1 plan](https://github.com/aiur-team/aiur/blob/v1/V1.md). This review started from [the subscription, messaging and terminal changes](https://github.com/aiur-team/aiur/pull/9392).
+- Start with one component. Explain what it does by itself before adding integrations. Minimize time to verified delivery, retries and intervention. Check the direct agent alternative.
+- The [cloud study](https://github.com/aiur-team/aiur/blob/v1/docs/research/2026-12-15-aiur-v1-component-review/implementation/launch/CLOUD.md) distinguishes a provider capability from verified Aiur support. No API key requirement for eligible Claude or Codex subscription users. A missing reply is not permission to launch again.
+- The terminal interface remains eligible at the end of the order. Phone and Watch remain on explicit hold.
+
+## Decisions and open work
+
+No new decisions yet. Add links to each component record and its latest takeaway. Call out cross-component effects, pending evidence and any decision that supersedes an earlier one. Keep the resume point and next question current. The primary agent reconciles changes to the product.
+
+## Return to the primary agent
+
+Share the pushed revision, link to this file at that revision, component records, decisions, exact targets to reconcile and unresolved questions. Never infer sign-off from moving to another component.
