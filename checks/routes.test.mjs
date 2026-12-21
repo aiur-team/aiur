@@ -64,7 +64,10 @@ test('only the relevant briefs carry a linked route fixture without authorizing 
 
 test('time and authority survive reconnects in the relevant handoffs', () => {
   assert.match(brief(9062), /remaining time on entry and resume/)
-  assert.match(brief(9063), /empty lookup precedes a delayed start/)
+  const recovery = brief(9063)
+  assert.match(recovery, /empty lookup precedes a delayed start/)
+  assert.match(recovery, /lost turn ID.*fresh thread.*No second turn/i)
+  assert.match(brief(9064), /original turn.*status-only reader/i)
   assert.match(brief(9134), /without sending input or starting a worker/)
   for (const id of [9095, 9157]) assert.match(brief(id), /CLOUD.md#published-work/)
   assert.match(brief(9093), /Expiry cannot prove a worker stopped/)
