@@ -1,0 +1,10 @@
+{
+  "families": ["astra", "fable", "opus"],
+  "work": [
+    {
+      "issue": 9061,
+      "caller": "A local Node caller retries the same Runner request without launching two workers."
+    }
+  ],
+  "accepted": {}
+}

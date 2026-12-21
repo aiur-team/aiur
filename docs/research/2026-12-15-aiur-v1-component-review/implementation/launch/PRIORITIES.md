@@ -82,5 +82,6 @@ The research also covers the responsive Dashboard and native notification mirror
 | [Review reference and verdict #9349](https://github.com/aiur-team/aiur/issues/9349) | When exposing a gated workflow or its view | A host request. Preserve unavailable states. No V0 retrofit. |
 | [Private answer #9351](https://github.com/aiur-team/aiur/issues/9351) | After a supervised run, only for a named chat consumer | Require a private channel and an enforced budget. Avoid creating a ticket for an answer. |
 | [OpenRouter Neon #9354](https://github.com/aiur-team/aiur/issues/9354) | When an approved caller selects that model | A route through OpenRouter. No new harness prerequisite. |
+| [Donate #9400](https://github.com/aiur-team/aiur/issues/9400) | Standalone contribution before the runtime | [First release](../../../../spec/volunteer-agents.md#first-release). One assigned donor on #9061, one reviewed PR, no launches. |
 
-The baseline remains 78 components and 285 parked tickets. A new requirement needs an agreed owner, authorized scope and a replacement receipt before it joins the saved graph.
+The original 78 components and 285 tickets stay in order. Only #9061 has a Donate exception. The other 284 stay parked. A new requirement needs an agreed owner, authorized scope and a replacement receipt before it joins the saved graph.

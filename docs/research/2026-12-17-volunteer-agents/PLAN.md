@@ -2,7 +2,7 @@
 
 [Specification](../../spec/volunteer-agents.md) · [Alternatives and estimates](OPTIONS.md) · [Provider evidence](PROVIDERS.md)
 
-**Research only** · The cuts below are candidate implementation assignments. No new issue, running worker or funding authorization follows from this plan. Stop after a useful reminder if a provider cannot enforce the requested policy.
+**First release.** [Issue #9400](https://github.com/aiur-team/aiur/issues/9400) covers a [supervised local handoff](../../spec/volunteer-agents.md#first-release). Use `components/donate/`. The rest of this plan concerns future automation and requires separate authorization.
 
 ## What would settle the decision?
 
@@ -13,7 +13,7 @@
 
 ## Parallel implementation cuts if approved
 
-Keep the proposed files under `components/volunteer-agents/` in the eventual V1 tree. Tests live beside the owning file. Use existing component operations or a fixture before adding any new service. No shared lockfile, package root, CLI index or schema edits inside parallel cuts.
+Keep the proposed files under `components/donate/` in the eventual V1 tree. Tests live beside the owning file. Use existing component operations or a fixture before adding any new service. No shared lockfile, package root, CLI index or schema edits inside parallel cuts.
 
 | Cut | Exclusive file and operation | Depends on | Observable acceptance |
 | --- | --- | --- | --- |
