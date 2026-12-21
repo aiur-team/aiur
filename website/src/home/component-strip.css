@@ -16,8 +16,8 @@
 .stripTrack>span{
  position:absolute;left:0;bottom:0;width:var(--size);height:calc(var(--size) + 3px);
  border-radius:12px 12px 0 0;pointer-events:none;
- background:color-mix(in srgb,var(--family) 16%,var(--paper));
- box-shadow:inset 0 2px var(--family);transition:background-color .35s,box-shadow .35s
+ color:var(--family);background:color-mix(in srgb,currentColor 16%,var(--paper));
+ box-shadow:inset 0 2px currentColor
 }
 .stripTrack button{
  width:var(--size);height:calc(var(--size) + 3px);position:relative;

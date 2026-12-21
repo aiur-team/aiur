@@ -3,7 +3,20 @@ import { expect, test, type Page } from '@playwright/test'
 test.use({ contextOptions: { reducedMotion: 'reduce' } })
 
 const tile = (page: Page, id: string) => page.locator('[data-stack-id="' + id + '"]')
-const all = (page: Page) => page.getByRole('button', { name: 'All 78 components in the stack' })
+const all = (page: Page) => page.getByRole('button', { name: 'All 76 components in the stack' })
+
+test('bookmarks for apps on hold return to the public directory without opening a card', async ({ page }) => {
+  for (const id of ['phone-app', 'watch-app']) {
+    await page.goto('/#component/' + id)
+    await expect(page).toHaveURL(/#components$/)
+    await expect(page.locator('#finder')).toBeHidden()
+    await expect(page.locator('#results [data-entry="group-testing"]')).toBeVisible()
+    await page.locator('#results [data-entry="group-testing"]').click()
+    await expect(page.locator('#componentStrip [data-strip-id]')).toHaveCount(76)
+    await expect(page.locator(`[data-entry="${id}"], [data-id="${id}"], [data-stack-id="${id}"],
+      [data-strip-id="${id}"], a[href="#component/${id}"]`)).toHaveCount(0)
+  }
+})
 
 test('the factory stack shows one example without changing the open component card', async ({ page }) => {
   await page.goto('/#component/request')
@@ -43,7 +56,7 @@ test('keyboard and pointer share the same trace and every component is reachable
   await page.keyboard.press('ArrowDown')
   await expect(tile(page, 'group-workflow')).toBeFocused()
   await all(page).click()
-  await expect(page.locator('#stackMap button:visible')).toHaveCount(78)
+  await expect(page.locator('#stackMap button:visible')).toHaveCount(76)
   await tile(page, 'artifact-bridge').click()
   await expect(page.locator('#stackActions a')).toHaveAttribute('href', '/docs/components/artifact-bridge')
   await page.locator('#stack [data-density="overview"]').click()
@@ -82,7 +95,7 @@ for (const width of [320, 390, 826, 1440]) {
           overflow: section.scrollWidth > document.documentElement.clientWidth + 1
         }
       })
-      expect(results).toEqual({ unique: 78, split: [], clipped: [], overflow: false })
+      expect(results).toEqual({ unique: 76, split: [], clipped: [], overflow: false })
       await tile(page, 'configuration-optimizer').tap()
       await expect(page.locator('#stackActions a')).toBeInViewport()
       await expect(page.locator('#stackMap .source')).toHaveCount(1)

@@ -5,6 +5,7 @@ import { checkStack } from './check-stack.mjs'
 import { readAccountWorkflow } from './additions.mjs'
 import { readGuides } from '../../docs/research/2026-12-15-aiur-v1-component-review/implementation/tools/guide.mjs'
 import { glyph } from '../src/home/glyphs.js'
+import { providerTags } from '../src/home/provider-tags.js'
 import { stations, stories, storySteps } from '../src/home/stories.js'
 import { models } from '../src/home/app-art.js'
 import { projects, paint, inputIcons } from '../src/home/projects.js'
@@ -13,7 +14,7 @@ import { levels } from '../src/home/balance.js'
 import { groups } from '../src/home/compare.js'
 import { factories, source } from '../src/home/factories.js'
 import { invocation, tryPrompt } from '../src/home/trials.js'
-import { presentation } from '../../docs/research/2026-12-15-aiur-v1-component-review/implementation/tools/presentation.mjs'
+import { isDeferred, presentation } from '../../docs/research/2026-12-15-aiur-v1-component-review/implementation/tools/presentation.mjs'
 import { needs } from '../src/home/needs.js'
 import { journeys, actions, stages, prompts, forInput } from '../src/home/journeys.js'
 import { buildings } from '../src/home/yard-art.js'
@@ -45,15 +46,16 @@ const account = readAccountWorkflow(implementation, id => inventory.find(t => t.
 // One additional skill capability, without another public card or dependency.
 surfaces.push(account.surface)
 proposals.find(t => t.id === account.owner).members.push(account.component)
+const deferredClients = inventory.filter(c => isDeferred(c.id)).map(c => c.component)
 if (process.argv.includes('--write')) {
-  data.components = data.components.filter(c => c.id !== account.component)
+  data.components = data.components.filter(c => c.id !== account.component && !deferredClients.includes(c.id))
 }
 const ids = new Set(data.components.map(c => c.id))
 const byId = new Map(ratings.map(r => [r.id, r.level]))
 assert.equal(new Set(surfaces.map(row => row.capability)).size, surfaces.length)
 const reviewed = new Map(inventory.map(c => [c.component, byId.get(c.id)]))
 assert.equal(byId.size, ratings.length)
-assert.deepEqual(ids, new Set(reviewed.keys()))
+assert.deepEqual(ids, new Set([...reviewed.keys()].filter(id => !deferredClients.includes(id))))
 assert.deepEqual(new Set(guides.keys()), new Set(byId.keys()))
 assert.deepEqual(data.levels, levels.map(([label]) => label))
 assert.equal(data.preview, true)
@@ -73,10 +75,9 @@ for (const key of ['model', 'name', 'prompt', 'image']) {
 }
 assert.equal(prompts.length, inputIcons.length)
 for (const icon of inputIcons) glyph(icon)
-// Both clients stay discoverable while the factory examples use earlier components.
-const deferredClients = ['phone-app', 'watch-app']
+// Keep both specs in the research checks. Only public components belong in the demo.
 for (const id of deferredClients) {
-  assert(ids.has(id), id + ' missing from the directory')
+  assert(!ids.has(id), id + ' is on hold')
   assert(!buildings.flat().includes(id), id + ' in the background factory')
 }
 for (const example of journeys) for (const input of inputIcons.keys()) {
@@ -122,12 +123,12 @@ const plans = new Map()
 const methods = json('implementation/integration/methods.json')
 for (const { ticket, method, rule } of methods) {
   const slug = owners.get(ticket)
-  assert(ids.has(slug) && !plans.has(slug), ticket + ' has an unknown or repeated owner')
+  assert(reviewed.has(slug) && !plans.has(slug), ticket + ' has an unknown or repeated owner')
   assert(['Test', 'Kani', 'Lean', 'TLC'].includes(method) && rule.trim(), ticket)
   assert.doesNotMatch(rule, /https?:|[<>\r\n]|Open Game Maker|\bOGM\b/i)
   plans.set(slug, { ticket, method, rule, issues: {} })
 }
-assert.deepEqual(new Set(plans.keys()), ids)
+assert.deepEqual(new Set(plans.keys()), new Set(reviewed.keys()))
 for (const { id, tracker } of tickets) {
   assert(Number.isSafeInteger(tracker) && tracker > 0, id)
   plans.get(owners.get(id)).issues[id] = tracker
@@ -150,7 +151,7 @@ const channels = {
   'ticket-details': ['Widget'], 'conversation-widget': ['Dashboard', 'Widget'],
   'khala-backend': ['Khala'], 'khala-frontend': ['Embed'],
   'repository-mirror': ['Webhook'], 'incident-alerts': ['Inbox'],
-  'phone-app': ['Dashboard', 'Phone'], 'watch-app': ['Watch'], 'stream-deck': ['Stream Deck'],
+  'stream-deck': ['Stream Deck'],
   'voice-conversation': ['Voice'], tui: ['Terminal'], 'session-launcher': ['Terminal'],
   'experiment-statistics': ['Script']
 }
@@ -209,6 +210,7 @@ for (const component of data.components) {
   }
   if (process.argv.includes('--write')) {
     if (!fields.library) delete component.library
+    if (!fields.providers) delete component.providers
     delete component.verification
     Object.assign(component, fields, { icon: ticket.icon, spec })
     if (ticket.title !== fields.name) {
@@ -226,6 +228,8 @@ for (const component of data.components) {
   if (ticket.title !== fields.name) assert(component.also.includes(ticket.title), ticket.id + ' previous name')
   if (skill !== ticket.skill) assert(component.also.includes(ticket.skill), ticket.id + ' previous skill')
   assert.deepEqual(component.library, fields.library, ticket.id + ' library exports')
+  assert.deepEqual(component.providers, fields.providers, ticket.id + ' provider routes')
+  if (component.providers) providerTags(component.providers)
   const refresh = component.id + ' is stale. Run node scripts/check-homepage.mjs --write'
   for (const [key, value] of Object.entries(fields)) assert.deepEqual(component[key], value, key + ' for ' + refresh)
   assert.equal(component.category, ticket.epic, ticket.id + ' homepage category')
@@ -259,7 +263,7 @@ checkStack(ids)
 const planned = {}
 for (const t of tickets) for (const d of t.depends_on) {
   const from = owners.get(t.id), to = owners.get(d)
-  if (from !== to) (planned[from] ??= new Set()).add(to)
+  if (from !== to && ids.has(from) && ids.has(to)) (planned[from] ??= new Set()).add(to)
 }
 assert.deepEqual(needs, Object.fromEntries(Object.keys(planned).sort().map(id => [id, [...planned[id]].sort()])))
 
@@ -341,5 +345,5 @@ if (process.argv.includes('--write')) {
     (Array.isArray(v) ? '[\n  ' + v.map(compact).join(',\n  ') + '\n ]' : compact(v)))
   writeFileSync(new URL('../public/directory.json', import.meta.url), '{\n' + entries.join(',\n') + '\n}\n')
 }
-console.log('Checked', ids.size, 'components,', surfaces.length, 'current capabilities,', categories.size, 'categories,', journeys.length, 'guided routes,',
+console.log('Checked', ids.size, 'components,', surfaces.filter(s => !isDeferred(s.owner)).length, 'public capabilities,', categories.size, 'categories,', journeys.length, 'guided routes,',
   stories.length, 'archived stories across', stations.length, 'stations and', factories.length, 'factory columns.')

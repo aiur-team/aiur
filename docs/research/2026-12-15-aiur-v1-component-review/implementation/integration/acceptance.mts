@@ -1,7 +1,7 @@
 // Render the dated addition to a filed issue. No tracker writes.
 import assert from 'node:assert/strict'
 import {byTicket,repo} from './model.mts'
-import {visualGate, read} from '../tools/graph.mts'
+import {byId, sources, visualGate, read} from '../tools/graph.mts'
 import {gaps} from './learning/coverage.mts'
 const first='0d6af619227bd8b5ed8d431a585abd48656e7936'
 // Reconcile the filed sentence in the three active views. Older digests still verify verbatim.
@@ -12,12 +12,36 @@ for(const id of Object.keys(freshness))assert(githubCases[id],id+' needs a GitHu
 for(const [id,fixture] of Object.entries(githubCases)){
   assert(byTicket.has(id) && fixture.length>40 && fixture.length<=240 && !fixture.includes('\n'),id)
 }
-export function current(id:string, text:string, includeFreshness=true){
+export function throughFreshness(id:string, text:string, includeFreshness=true){
   const pair=includeFreshness ? freshness[id] ?? clarifications[id] : clarifications[id]
   if(!pair)return text
   const [filed,review]=pair
   assert(filed && review && filed!==review && text.split(filed).length===2,id+' changed since the review')
   return text.replace(filed,()=>review)
+}
+// Apply the same sender decision to the current spec, local brief and issue.
+// Historical receipts still replay the exact wording before this review.
+const notices=byId(sources,'BO-66')
+export function senderReview(id:string, text:string){
+  if(!id.startsWith('V1-66-'))return text
+  const {outcomes,checks,scope}=notices.senderReview
+  const [, , , outcome, check]=notices.slices['ABC'.indexOf(id.slice(-1))]
+  function replace(original:string, replacement:string){
+    assert.equal(text.split(original).length,2,id+' sender scope drift')
+    text=text.replace(original,()=>replacement)
+  }
+  if(outcomes[id])replace(outcome,outcomes[id])
+  if(checks[id])replace(check,checks[id])
+  // The rendered spec supplies only the outcome and test. Briefs include the filed scope.
+  if(text.includes('## Scope')){
+    replace(notices.language+'.',scope)
+    replace(notices.owner,notices.boundary)
+  }
+  return text
+}
+
+export function current(id:string, text:string, includeFreshness=true){
+  return senderReview(id,throughFreshness(id,text,includeFreshness))
 }
 const batch='637080fbe2af28cf8e1e4cfc10710d01adc0b2ae'
 const queueReview='331aa653b30c5ddbd6d601dabc0ebba734ce2745'

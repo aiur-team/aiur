@@ -56,12 +56,12 @@
   },
   {
     "id": "BO-66",
-    "value": "Protect focus by keeping routine updates quiet and withdrawing alerts for decisions that are already settled.",
-    "detail": "Preview a delayed Request alert for a phone muted overnight. Skip the alert if someone already answered. If the relay accepted an earlier notice, link any withdrawal to its original receipt.",
-    "why": "People choose subscriptions, quiet hours and exceptions. Code checks them for each device and pairing so an old alert cannot be withdrawn from a replacement phone.",
-    "dashboard": "Preview which devices qualify for an alert and why others stay quiet. The preview sends nothing.",
-    "data": "Notification Rules reads device permissions, preferences, the current Request revision and prior alert receipts. Push Relay tracks delivery stages, and Message Delivery controls agent wakeups.",
-    "metric": "Count alerts issued for already closed Requests per device. Report intentional quiet-hour skips separately.",
+    "value": "Alert only devices that still have access to an open Request.",
+    "detail": "A teammate answers a Request before your alert goes out. The sender skips it. If it already went out, only the original alert can be marked for removal.",
+    "why": "You choose which devices to subscribe. Code checks access, pairing and the latest Request. Your device controls quiet hours, Focus and sound.",
+    "dashboard": "Preview why a device qualifies or why the sender skipped it. The preview sends nothing.",
+    "data": "The sender checks your subscription, pairing and current Request before sending. Push Relay records delivery attempts. Message Delivery controls agent wakeups.",
+    "metric": "Count attempts to alert a device after access was revoked or a Request was answered.",
     "actors": ["Alert sender", "Notification Rules", "Request owner"],
     "messages": ["Preview a delayed alert", "Check the current revision", "Report that the Request closed", "Skip the outdated alert"]
   },
@@ -79,7 +79,7 @@
   {
     "id": "BO-68",
     "value": "Reconnect a device to the intended machine after a network change without granting it access to every project.",
-    "detail": "Pair a phone with a studio machine. Recover a lost confirmation by reopening the same attempt. Revoking the phone also revokes a linked watch while an independently paired tablet stays connected.",
+    "detail": "Pair a phone with a studio machine. Recover a lost confirmation by reopening the same attempt. Revoking the phone ends its linked sessions while an independently paired tablet stays connected.",
     "why": "Two devices can try to use the same approval at once. Recording approval use and the binding in one step prevents a second pairing and makes the first result recoverable.",
     "dashboard": "Confirm the intended machine and device on the pairing screen. On reconnect, the gateway lists only the project instances the current account can access.",
     "data": "Device Pairing stores the binding, generation, expiry and revocation. The gateway checks project access separately, and answering a Request requires its own permission.",
@@ -97,28 +97,6 @@
     "metric": "Measure the share of accepted submissions with an unknown provider outcome after five minutes. Count confirmed displays separately.",
     "actors": ["Project sender", "Push Relay", "Receipt store"],
     "messages": ["Check a missing alert", "Look up the device and key", "Return relay acceptance only", "Show provider outcome unknown"]
-  },
-  {
-    "id": "BO-70",
-    "value": "Unblock a review away from your desk without sending a decision to the wrong project after the phone wakes.",
-    "detail": "Ask for a revision from your phone and let the browser sleep before the reply arrives. Reopen the original review and check the Command receipt. If a teammate answered first, the review names them.",
-    "why": "A reviewer weighs the evidence. Code checks the account, project instance and Request revision because different projects can share a Request number.",
-    "dashboard": "Open the mobile dashboard to check the age of the project status. Review controls require a current, authorized Request, and changes stay disabled offline.",
-    "data": "The phone keeps a reference to the original review, actor and operation. Dashboard renders the evidence, and Request stores the Command and receipt.",
-    "metric": "Measure minutes from opening a Request on a phone to a confirmed response. Count unresolved submissions and duplicate Commands separately.",
-    "actors": ["Reviewer", "Phone review", "Request owner"],
-    "messages": ["Reopen a submitted decision", "Check the original operation", "Return its Command receipt", "Show the confirmed response"]
-  },
-  {
-    "id": "BO-71",
-    "value": "Spot a project update at a glance while keeping decisions on the phone where the evidence fits.",
-    "detail": "A release alert arrives during a meeting. The locked watch shows a generic update or stays silent if it cannot hide private text. Open it on the phone to check whether the original review is still current.",
-    "why": "The wearer decides when an update merits attention. The watch’s privacy and connection settings determine what can appear and whether the phone handoff is available.",
-    "dashboard": "Check the alert’s age on the watch when a timestamp is available. Continue on the paired phone to inspect the evidence and respond.",
-    "data": "The watch uses a notice reference, observation time and display privacy setting. The phone refreshes the review, and dismissing the notice leaves the Request open.",
-    "metric": "Time the handoff to the correct review on a paired phone. Count stale links, wrong targets and private text shown on locked screens.",
-    "actors": ["Reviewer", "Watch notice", "Paired phone"],
-    "messages": ["Open an update on the phone", "Hand off the notice reference", "Confirm the handoff", "Continue review on the phone"]
   },
   {
     "id": "BO-72",

@@ -17,7 +17,7 @@ The [homepage](HOMEPAGE.md) illustrates V1 proposals. Opening **Follow a ticket*
 
 A text message can open a discussion or resume earlier context. Only audio prompts need speech tools. An image travels with the message and becomes an input to research through Artifact Bridge. Each component name appears once per story, under its own category. These are selected examples of the work. A real implementation can revisit a component.
 
-Phone App and Watch App remain in the component directory for later review. The guided journeys and background factory use other components. A reviewer can find the callback question in Attention Inbox and answer the Request. The rover store runs its checkout test in a browser.
+BO-70 and BO-71 are on hold. Keep the guided journeys and background factory within the public directory until the hold is lifted. A reviewer can find the callback question in Attention Inbox and answer the Request. The rover store runs its checkout test in a browser.
 
 The [homepage check](scripts/check-homepage.mjs) validates all 30 story and input combinations. The [browser checks](tests/ticket-products.spec.ts) verify the original input, the four model stages and reverse movement. A label’s width illustrates its place in the sequence. It is not a performance estimate.
 

@@ -97,7 +97,7 @@ scratch. Commit the source JSON, static SVG and accompanying text together.
 
 ## Regenerate component examples
 
-For BO-02 through BO-78, edit the [guide profiles](../../docs-app/components/profiles/)
+For published components from BO-02 through BO-78, edit the [guide profiles](../../docs-app/components/profiles/)
 once. Their three actors and four messages supply both the text alternative
 and the [Archify sequence generator](examples.mjs). Preserve the order of the
 caller, component and peer. Two messages go out and two return. If that order

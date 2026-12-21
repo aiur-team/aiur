@@ -100,10 +100,10 @@ test.describe('static verification guide', () => {
   })
 })
 
-test('each guide offers all 78 components in the same reading order', () => {
+test('each guide offers the same 76 public components in review order', () => {
   const rows = [...directory.rows].sort((a,b) => a.reviewRank - b.reviewRank)
-  expect(rows.map(r => r.reviewRank)).toEqual(Array.from({length:78},(_,i) => i+1))
-  expect(rows.slice(-2).map(r => r.id)).toEqual(['BO-70','BO-71'])
+  expect(rows.map(r => r.reviewRank)).toEqual(Array.from({length:76},(_,i) => i+1))
+  expect(rows.slice(-2).map(r => r.id)).toEqual(['BO-61','BO-62'])
   expect(rows.slice(0,8).map(r => r.id)).toEqual(['BO-01','BO-40','BO-41','BO-42','BO-15','BO-50','BO-02','BO-48'])
   for (const [index,row] of rows.entries()) {
     const nav = pageHtml('components/' + row.slug).match(/<nav class="review-order"[\s\S]*?<\/nav>/)?.[0] || ''
@@ -125,6 +125,8 @@ test('former component names and the old voice skill still find the correct guid
     ['pr-evidence-check', 'PR Check', 'PR Evidence Check'],
     ['repository-mirror', 'Repo Events', 'Repository Events', 'Repository Mirror'],
     ['build-activity-board', 'Build UI', 'Build Activity Board'],
+    ['conversation-widget', 'Chat', 'Conversation Widget'],
+    ['group-chat', 'Shared Chat'],
     ['elevenlabs-adapter', 'Voice Adapters', 'ElevenLabs Adapter', '/aiur-voice adapters', '/aiur-voice elevenlabs']
   ]) {
     for (const term of [name, ...aliases]) {
@@ -216,7 +218,7 @@ test('the guide restores a search after an inline review', async ({page}) => {
   const search = catalog.getByRole('searchbox')
   const list = catalog.locator('a[data-entry]')
   await expect(list).toHaveCount(0)
-  await expect(page.locator('.group-nav a')).toHaveCount(78)
+  await expect(page.locator('.group-nav a')).toHaveCount(76)
   await page.locator('#overview').evaluate(el => el.setAttribute('data-retained','yes'))
   await search.fill('Host Capacity')
   await expect(list).toHaveCount(1)
@@ -338,7 +340,7 @@ test('V1 is home and the complete V0 guide keeps legacy bookmarks', async ({ pag
   const map = page.locator('.guide-map')
   await expect(map.locator('.choices [data-family]')).toHaveCount(6)
   const sidebar = page.locator('.group-nav')
-  await expect(sidebar.locator('a svg')).toHaveCount(78)
+  await expect(sidebar.locator('a svg')).toHaveCount(76)
   await expect(map.locator('.phases,.icons')).toHaveCount(0)
   const cards = map.locator('.choices button')
   for (const [index,step] of route.entries()) {
@@ -371,4 +373,64 @@ test('V1 is home and the complete V0 guide keeps legacy bookmarks', async ({ pag
   await expect(page.locator('#the-label-lifecycle')).toBeInViewport()
   await page.locator('.VPNavBarMenu').getByText('V1 docs', { exact:true }).click()
   await expect(page.locator('#overview')).toHaveText('Component guide')
+})
+
+test('provider guides separate execution, chat and brokered models', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 780 })
+  await page.goto('components/')
+  const filter = page.getByLabel('Search components')
+  for (const name of ['Muse Spark', 'Facebook', 'Kimi', 'DeepSeek', 'OpenRouter', 'Antigravity', 'Neon']) {
+    await filter.fill(name)
+    await expect(page.locator('.atlas-card').filter({ hasText: 'Agent Runner' })).toHaveCount(1)
+  }
+  await expect(page.locator('.atlas-card').filter({ hasText: 'Model Registry' })).toHaveCount(1)
+  await page.goto('v1/architecture#provider-ownership')
+  await page.locator('main').getByRole('link', { name: 'Compare provider routes' }).click()
+  await expect(page.locator('#select-neon-explicitly')).toHaveCount(1)
+  await expect(page.locator('main')).toContainText('openrouter:google/gemini-4-neon')
+  await expect(page.locator('main')).toContainText('Claude and Khala')
+  await expect(page.locator('main')).toContainText('Gemini voice')
+  const fits = () => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)
+  expect(await fits()).toBe(true)
+  await page.locator('main').getByRole('link', { name: 'Claude App Server', exact: true }).click()
+  await expect(page.locator('main')).toContainText('aiur-claude --version')
+  await expect(page.locator('main')).toContainText('After server loss')
+  expect(await fits()).toBe(true)
+  await page.setViewportSize({ width: 1366, height: 900 })
+  await page.goto('components/?q=Claude%20Cloud')
+  for (const title of ['Shared Chat', 'Message Delivery']) {
+    await expect(page.locator('.atlas-card').filter({ hasText: title })).toHaveCount(1)
+  }
+  await page.locator('.atlas-card').filter({ hasText: 'Message Delivery' }).click()
+  await expect(page.locator('#brief-title')).toHaveText('Message Delivery')
+  expect(await fits()).toBe(true)
+  const backends = pageHtml('v0/index').split('id="backends"')[1]?.split('<h2')[0] ?? ''
+  for (const route of ['codex', 'claude', 'claude-repl', 'muse', 'kimi', 'deepseek', 'openrouter']) {
+    expect(backends).toContain('<code>' + route + '</code>')
+  }
+  expect(backends).not.toContain('requires explicit')
+})
+
+test('planned providers follow the operation and stay readable at phone width', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 810 })
+  for (const [slug, names] of [
+    ['group-runner', ['Claude Code', 'Codex', 'Meta Muse', 'Kimi', 'DeepSeek', 'OpenRouter']],
+    ['speech-synthesis', ['ElevenLabs']],
+    ['voice-conversation', ['ElevenLabs', 'OpenAI']],
+    ['conversation-widget', []]
+  ] as const) {
+    await page.goto('components/' + slug)
+    const list = page.locator('main .providerList')
+    await expect(list).toHaveCount(names.length ? 1 : 0)
+    if (!names.length) continue
+    await expect(list.locator('dt')).toContainText('Planned')
+    await expect(list.locator('.providerTag')).toHaveText([...names])
+    await expect(list.locator('svg path[d]')).toHaveCount(names.length)
+    await page.locator('main details[data-section="interfaces"] summary').first().click()
+    const uses = page.getByLabel('Planned provider operations')
+    await expect(uses.locator('dt')).toHaveText([...names])
+    if (slug === 'voice-conversation') await expect(uses).toContainText('Realtime')
+    await expect(uses).toBeVisible()
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
+  }
 })

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { records, modes } from '../../../docs/research/2026-12-15-aiur-v1-component-review/implementation/integration/steering/records.mts'
+import { isDeferred } from '../../../docs/research/2026-12-15-aiur-v1-component-review/implementation/tools/presentation.mjs'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 
@@ -40,16 +41,10 @@ export function profiles(root: string, research: string) {
   const surfaces: Surface[] = read(research + '/implementation/integration/interfaces')
   const reviews: Review[] = ['01-13','14-26','27-39','40-52','53-65','66-78']
     .flatMap(f => read(research + '/implementation/sources/' + f))
-  assert.deepEqual(stories.map(s => s.id), reviews.map(r => r.id), 'Missing or duplicate component guide')
+  assert.deepEqual(stories.map(s => s.id), reviews.filter(r => !isDeferred(r.id)).map(r => r.id), 'Missing or duplicate component guide')
   assert.equal(new Set(stories.map(s => s.value)).size, stories.length)
   assert.equal(new Set(surfaces.map(s => s.capability)).size, 113)
   return (id: string, members: string[]) => {
-    const story = stories.find(s => s.id === id)!
-    assert(story && story.actors.length === 3 && story.messages.length === 4, id)
-    for (const field of [story.value, story.detail, story.why, story.dashboard, story.metric, story.data,
-      ...story.actors, ...story.messages]) {
-      assert(field?.trim() && !/[<>\n]/.test(field), id + ' missing or unsafe guide text')
-    }
     const { level, mode, language, contract, references } = reviews.find(r => r.id === id)!
     const peers = references.map(([project, file, action, lesson]) => {
       const repo = Object.keys(pins).find(k => k.endsWith('/' + project))
@@ -62,6 +57,14 @@ export function profiles(root: string, research: string) {
     const ports = entries.flatMap(({ entry, effect, cli, more }) => [{ entry, effect, cli }, ...(more ?? [])])
     const rule = guidance.find(r => r.id === id)!
     const host = { label: modes[rule.mode], preference: rule.preference, boundary: rule.boundary }
+    // Check the sources and interface ownership for every proposal before publishing any guide.
+    if (isDeferred(id)) return
+    const story = stories.find(s => s.id === id)!
+    assert(story && story.actors.length === 3 && story.messages.length === 4, id)
+    for (const field of [story.value, story.detail, story.why, story.dashboard, story.metric, story.data,
+      ...story.actors, ...story.messages]) {
+      assert(field?.trim() && !/[<>\n]/.test(field), id + ' missing or unsafe guide text')
+    }
     return { story, level, mode, language, contract, peers, entries, ports, host }
   }
 }

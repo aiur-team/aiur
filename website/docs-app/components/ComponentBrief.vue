@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { withBase, useRouter } from 'vitepress'
+import { providerTags } from '../../src/home/provider-tags.js'
 import { componentDiagram } from '../../src/home/component-diagram.js'
 import { glyph } from '../../src/home/glyphs.js'
 import { optionalGroups } from '../../src/home/trials.js'
@@ -86,6 +87,7 @@ function select(slug: string) {
               </details>
             </li>
           </ul>
+          <div v-if="guide.providers" v-html="providerTags(guide.providers)" />
         </div>
         <div class="guide-art" v-html="diagram" />
       </div>

@@ -31,6 +31,12 @@ const bindings = computed(() => props.guide.operations.map(operation => ({
       <dd><span class="route-chip" v-for="name in guide.channels" :key="name">{{ name }}</span></dd>
     </div>
   </dl>
+  <dl v-if="guide.providers" class="guide-fields" aria-label="Planned provider operations">
+    <div v-for="provider in guide.providers" :key="provider.mark">
+      <dt>{{ provider.name }}</dt>
+      <dd>{{ provider.use }}</dd>
+    </div>
+  </dl>
   <div v-for="op in bindings" :key="op.name" class="binding">
     <h3><code>{{ op.name }}</code></h3>
     <dl class="guide-fields">

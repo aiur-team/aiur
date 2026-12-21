@@ -1,5 +1,6 @@
 @import url('../../src/home/families.css');
 @import url('../../src/home/component-diagram.css');
+@import url('../../src/home/provider-tags.css');
 
 .component-profile:has(.brief-single) .aside{display:none}
 .component-profile:has(.brief-single) .VPDoc .content-container{max-width:900px}

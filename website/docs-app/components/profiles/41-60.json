@@ -214,9 +214,9 @@
     "detail": "Dictate a bug report, correct the level name and attach a screenshot in a game editor. Start another draft while the first send is pending. The first receipt clears only the version you sent.",
     "why": "Microphone events, edits and delivery receipts can arrive in any order. Code can match them to the right thread and draft while keeping ordinary chat separate from a Command that answers a Request.",
     "dashboard": "Compose a message in a dashboard or editor. Attachments and dictation appear when supported, and an optional Request Widget handles decisions separately.",
-    "data": "The widget holds the draft, attachment references and pending input for each thread. Khala keeps channel history, Message Delivery tracks delivery to the worker and Request records Commands.",
+    "data": "Chat keeps each thread’s draft, attachments and pending input separate. Khala keeps channel history, Message Delivery tracks delivery to the worker and Request records Commands.",
     "metric": "Count drafts lost and duplicate messages sent when a connection drops before the sender receives confirmation.",
-    "actors": ["Tester", "Conversation", "Editor host"],
+    "actors": ["Tester", "Chat", "Editor host"],
     "messages": ["Attach screenshot and steps", "Send draft with attachment IDs", "Confirm the original draft", "Clear only that draft"]
   }
 ]

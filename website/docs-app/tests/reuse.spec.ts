@@ -1,13 +1,14 @@
 import { test, expect } from '@playwright/test'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { assemble } from '../scripts/audit'
+import { historicalAudit } from '../scripts/audit'
+import { displayName } from '../../../docs/research/2026-12-15-aiur-v1-component-review/implementation/tools/presentation.mjs'
 import { catalog, type PublicGuide } from '../scripts/usage'
 import { groups, loadOptions, location, range } from '../../../docs/research/2026-12-17-reuse-options/reuse.mts'
 
 const root = resolve('../..')
-const { directory } = assemble(root)
-const names = new Map(directory.rows.map(row => [row.id, row.name]))
+const { entries } = historicalAudit(root)
+const names = new Map(entries.map(({ ticket }) => [ticket.id, displayName(ticket)]))
 const options = loadOptions(root)
 
 test('the repository keeps both estimates, candidate sources and the cost to replace a prototype', () => {

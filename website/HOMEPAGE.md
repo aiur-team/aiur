@@ -1,6 +1,6 @@
 # Aiur homepage
 
-Aiur stands for **AI Unit Runtime**. The [homepage](index.html) at `/` shows one factory scene, a directory of 78 proposed V1 components, a stack diagram and a prompt to copy into an agent. [Docs](docs-app/) explain each proposal. Current installation instructions and supported skills stay in [Quick start](https://aiur.team/docs/guide/quick-start) and [Skills](https://aiur.team/docs/skills). The prompt names the public site. [The agent guide](public/llms.txt) explains how to assess an existing workflow.
+Aiur stands for **AI Unit Runtime**. The [homepage](index.html) at `/` shows one factory scene, a public directory of 76 proposed V1 components, a stack diagram and a prompt to copy into an agent. [Docs](docs-app/) explain each proposal. Current installation instructions and supported skills stay in [Quick start](https://aiur.team/docs/guide/quick-start) and [Skills](https://aiur.team/docs/skills). The prompt names the public site. [The agent guide](public/llms.txt) explains how to assess an existing workflow.
 
 ## First screen
 
@@ -24,7 +24,7 @@ Aiur stands for **AI Unit Runtime**. The [homepage](index.html) at `/` shows one
 - Switching clears only incompatible filters. Lines run toward build prerequisites. The [relationship tables](src/home/atlas-hints.js) and card use [the same edges](src/home/dependencies.js).
 - **Previous component** and **Next component** follow the visible directory order and wrap at either end. The buttons keep focus as the content slides. Use the left and right keys within the controls. With reduced motion the card changes immediately. A single match needs no arrows.
 - The [icon strip](src/home/component-strip.js) sits above the open card. It shares the exact result order, including category boundaries. In Integrate, MCP Builder precedes Artifact Bridge. Arrow keys, Home, End, taps and the pager select the same cards. Keep one keyboard stop on the strip and restore the active result on close.
-- Follow a dependency as one slide. The strip uses 400 ms to move both the highlight and the scroll position, including long jumps. Swiping takes over immediately. On Back, apply the former filters before locating the return target. Respect reduced motion.
+- Follow a dependency as one slide. Both cards and the frame height use the same 400 ms transition. The strip follows the incoming card’s progress for its highlight, color and scroll position, including long jumps. Swiping takes over immediately. On Back, apply the former filters before locating the return target. Respect reduced motion.
 - For a long relationship preview, scroll inside the table by wheel, swipe or the arrow at its edge. On touch, tap the pinned icon again to inspect its relationships. At the end, the arrow returns to the top.
 - Close with the card’s X or Escape to return to the same filters and icons. Focus returns to the control that opened the card. Clicking the blank center of the map or outside the directory dismisses the selection. Exploring the stack leaves the card in place. Changing a filter brings back matching results. Animate opening and closing smoothly and respect reduced motion. Keep [background icons](src/home/backdrop.js) softly blurred behind the [glass card](src/home/families.css).
 - Lead with one sentence that names the main actions and result. Use the same reviewed V1 summary and three **Features** in the card and guide. Label every card as a proposal. Explain handoffs, permissions and caller responsibilities in the guide.
@@ -51,11 +51,13 @@ Aiur stands for **AI Unit Runtime**. The [homepage](index.html) at `/` shows one
 [The stack](src/home/factory-stack.js) shows where components participate in work. Interfaces span the top. Read from Understand to Ship across the center, or downward on a phone. Coordination and shared services support several steps. A project can use one step alone.
 
 - Hover or focus to trace one [example](src/home/stack-map.js). Select to keep it highlighted and open its guide. Select again, press Escape or use **Clear connection** to release it.
-- Use Tab to move between groups. Arrow keys, Home and End move within one group. **All 78** includes every component once. Switching back to **Overview** clears a selection that is no longer visible.
+- Use Tab to move between groups. Arrow keys, Home and End move within one group. **All 76** includes every component once. Switching back to **Overview** clears a selection that is no longer visible.
 - The colors come from the directory. The lines show collaboration in one possible workflow. The circle is the place to check build prerequisites.
 - When adding a component, choose one primary role and list its example partners. [The checker](scripts/check-stack.mjs) verifies completeness and requires a visible partner for every preview in the overview.
 
 ## Update the sources
+
+The V1 plan preserves all 78 specifications. BO-70 and BO-71 are on hold. Keep them out of the public directory, dependency map, stack and component guides until the hold is explicitly lifted. A bookmark for an unpublished component opens the directory.
 
 Regenerate `public/directory.json` from the [reviewed V1 snapshot](DOCUMENTATION.md#publish-a-v1-change). Keep IDs in sync with [the reviewed guide data](../docs/research/2026-12-15-aiur-v1-component-review/implementation/guides/), [glyphs](src/home/glyphs.js) and the component guides. Keep proposal labels until availability is verified. [The homepage checker](scripts/check-homepage.mjs) compares the projection and prerequisites with the plan. The [research library](../docs/research/2026-12-15-aiur-v1-component-review/library/) runs separately.
 

@@ -2,25 +2,23 @@
   {
     "id": "BO-66",
     "features": [
-      ["Check each device","See how a subscription and current project access affect one alert."],
-      ["Preview quiet hours","Check whether an allowed exception applies during a muted period."],
-      ["Match alerts to closures","When a Request closes, flag its original alert for removal."]
+      ["Check access and subscriptions","Only send to a paired device you subscribed to this project."],
+      ["Skip answered Requests","Recheck the Request before sending, even if another machine received your answer."],
+      ["Withdraw the original alert","Ask to remove only a matching alert. Your device controls sound and quiet hours."]
     ],
     "diagram": {
       "input": ["inbox-stack","Request"],
-      "center": "Alert rules",
-      "work": ["moon","Quiet hours"],
+      "center": "Your devices",
+      "work": ["lock-closed","Project access"],
       "outputs": [["bell","Allow alert"],["pause-circle","Skip alert"],["x-mark","Withdraw alert"]]
     },
     "judgment": [],
-    "rules": ["Check access and subscriptions","Apply quiet hours and exceptions","Match the original device pairing"],
+    "rules": ["Check the device and subscription","Recheck the current Request","Match the original alert"],
     "config": {"section": "notification_rules", "entries": [
-      ["device_subscriptions.phone",["request"],"Include Request alerts in the phone preview."],
-      ["quiet_hours.start_hour",22,"Mute routine alerts from 10 p.m. local time."],
-      ["quiet_hours.end_hour",7,"Resume routine alerts at 7 a.m. local time."]
+      ["device_subscriptions.phone",["request"],"Send Request alerts to your paired phone only while you have project access."]
     ]},
-    "example": ["Preview a midnight Request for release approval on your phone and tablet.","The preview explains why the muted phone stays quiet and the subscribed tablet can alert you."],
-    "recovery": ["The device schedule is missing","Keep the alert on hold until the device can confirm its quiet hours."]
+    "example": ["A Request is waiting to reach your phone. You answer from the dashboard first.","The sender skips that alert. Message Delivery handles agent wakeups separately."],
+    "recovery": ["The latest Request status is missing","Refresh the Request before sending. Keep the item in your inbox while its status is unknown."]
   },
   {
     "id": "BO-67",
@@ -49,7 +47,7 @@
     "features": [
       ["Confirm both devices","Bind a one-time approval to the selected machine and device."],
       ["Recover an interrupted pairing","Repeat the same attempt to retrieve the existing link."],
-      ["Revoke linked devices","Removing a phone also disconnects watches paired through it."]
+      ["Revoke linked devices","Revoke access for a lost device and any connections that depend on it."]
     ],
     "diagram": {
       "input": ["device-phone-mobile","New device"],
@@ -63,7 +61,7 @@
       ["expiry_seconds",600,"Give the device ten minutes to use its invitation."],
       ["device_scope",["status"],"Limit the device to requesting status where it already has access."]
     ]},
-    "example": ["Pair a phone to your studio machine, then revoke the phone after losing it.","The phone and its linked watch lose their connections while a separately paired tablet stays linked."],
+    "example": ["Pair a phone to your studio machine, then revoke the phone after losing it.","The lost phone disconnects. A separately paired tablet stays linked."],
     "recovery": ["The pairing screen lost its connection","Reopen the same pairing attempt to check for an existing link before requesting another invitation."]
   },
   {

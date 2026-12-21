@@ -7,6 +7,11 @@
 
 This repository records operator decisions for every machine, Executor and worker. **Rule for Executors and agents.** Read this file before planning or reviewing affected work. When Kevin gives direction or answers a product question, record the decision and reason here in the same session. List decisions newest first with date, reason and tickets. Keep engineering details in tickets and code.
 
+## 2026-12-21
+
+- **Show only active proposals.** Keep Phone App and Watch App on hold until each is requested. Rename the embedded Conversation Widget to Chat. Show the planned providers for each operation. Leave device alert preferences to the operating system. See [the V1 change](https://github.com/aiur-team/aiur/pull/9388).
+- **Move the component card and its tab together.** Use the same animation clock to keep the [selected icon](../../website/HOMEPAGE.md#browse-and-select) aligned with the incoming card, including a jump across categories.
+
 ## 2026-12-20
 
 - **Keep motion smooth at mobile zoom.** In a close view, long gaps make it hard to follow the handoff between cranes. [Measure scene updates](../../website/HOMEPAGE.md#measure-mobile-zoom) in the overview and the guided tour. Preserve the artwork and the reduced-motion setting.
@@ -475,26 +480,19 @@ Full intent: [multi-gateway/intent.md](multi-gateway/intent.md).
 
 ### Worker sandbox egress
 
-- The default worker jail allows model traffic only to the exact HTTPS origins
-  configured for the dispatched provider, validated before the worker starts.
-  Unknown origins are denied.
+- The default worker jail allows model traffic only to the exact HTTPS origins configured for the dispatched provider, validated before the worker starts. Unknown origins are denied.
 - Ticket: #8047 (DEC-007 in its plan).
 
 ### Dashboard design
 
-- The Alerts and Report pages are removed from the dashboard design: they
-  duplicated Commands.
-- Build page: views, filters and sort sit in one toolbar row. Workflows and
-  Gateways are views or filters inside Build, collapsed by default.
-- All visible UI changes start from the Claude Design canvas and the shared
-  component library (#8325, #8326).
+- The Alerts and Report pages are removed from the dashboard design: they duplicated Commands.
+- Build page: views, filters and sort sit in one toolbar row. Workflows and Gateways are views or filters inside Build, collapsed by default.
+- All visible UI changes start from the Claude Design canvas and the shared component library (#8325, #8326).
 
 ### Stale Commands
 
-- Placeholder Commands with no real question are retired (mooted with a reason),
-  not left open.
+- Placeholder Commands with no real question are retired (mooted with a reason), not left open.
 
 ### Docs example #2975
 
-- Update the obsolete Build Order docs example to the current Build interface; do
-  not retire it.
+- Update the obsolete Build Order docs example to the current Build interface; do not retire it.

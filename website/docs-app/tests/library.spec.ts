@@ -17,6 +17,7 @@ test('rejects corrupt evidence, mappings, dependencies and estimates', () => {
     i => { i.tickets[0].epic = 'unknown' },
     i => { i.epics[0].key = i.epics[1].key },
     i => { i.findings[0].id = i.findings[1].id },
+    i => { i.findings.find(f => f.id === 'BO-70')!.evidence = [] },
     i => { i.tickets[0].members[0] = 'unknown' },
     i => { i.tickets.find(t => t.depends_on.length)!.depends_on[0] = 'BO-77' },
     i => { i.findings[0].current = 'Nearly' },
@@ -37,6 +38,21 @@ test('rejects corrupt evidence, mappings, dependencies and estimates', () => {
 
 const plain = (s: string) => s.replace(/<[^>]*>/g, '').replaceAll('&quot;', '"').replaceAll('&#39;', "'")
   .replaceAll('&lt;', '<').replaceAll('&gt;', '>').replaceAll('&amp;', '&')
+
+test('the graph publishes only connections between visible guides and keeps the filed evidence intact', () => {
+  const { tickets } = readInputs(root)
+  const deferred = ['BO-70', 'BO-71']
+  expect(tickets).toHaveLength(78)
+  expect(tickets.flatMap(t => t.depends_on)).toHaveLength(125)
+  const visible = tickets.filter(t => !deferred.includes(t.id))
+  const { rows } = directory
+  expect(rows.map(r => r.id)).toEqual(visible.map(t => t.id))
+  expect(rows.flatMap(r => r.dependencies)).toHaveLength(122)
+  for (const row of rows) {
+    const inputs = visible.find(t => t.id === row.id)!.depends_on
+    expect(row.dependencies, row.name).toEqual(inputs.filter(id => !deferred.includes(id)))
+  }
+})
 
 test('workspace retention keeps the V0 example separate from the V1 proposal', async ({ page }) => {
   await page.goto('concepts/workspaces#find-missed-workspaces')
@@ -65,7 +81,12 @@ test('each public record has one static page, card, matrix row and search entry'
     .find(name => name.startsWith('@localSearchIndexroot.')))
   expect(index.scope).toContain('V1 proposals')
   expect(index.components).toEqual(JSON.parse(JSON.stringify(components)))
-  for (const list of [components, cards, rows]) expect(list).toHaveLength(78)
+  for (const list of [components, cards, rows]) expect(list).toHaveLength(76)
+  expect(components.flatMap(c => c.capabilities)).toHaveLength(112)
+  for (const slug of ['phone-app', 'watch-app']) {
+    expect(existsSync(resolve(dist, 'components', slug + '.html'))).toBe(false)
+    expect(search.includes('/docs/components/' + slug)).toBe(false)
+  }
   for (const group of ['current', 'ready', 'effort'] as const) {
     for (const [label, n] of Object.entries(directory.totals[group])) expect(matrix).toContain(label + ' <b>' + n + '</b>')
   }
@@ -90,6 +111,7 @@ test('public guides omit development tickets, research links and private context
     readdirSync(resolve(dist, dir)).filter(f => f.endsWith('.html')).map(f => dir + '/' + f))]
   for (const path of paths) {
     const html = file(path)
+    expect(html.match(/\b(?:phone|watch)[ -]app\b/i)?.[0], path).toBeUndefined()
     const bad = html.match(/chatgpt\.com\/c\/|chatgpt\.site|khala\.aiur\.team\/join\/|<iframe|My review|aiur-library-1|href="[^"]*\/docs\/research\/|node docs\/v1\.mts|github\.com\/aiur-team\/aiur\/(?:issues|pull)\/\d+|\b(?:BO|V1)-\d+\b/)
     expect(bad?.[0], path).toBeUndefined()
     expect(plain(html).match(/#\d{3,}\b/)?.[0], path).toBeUndefined()
@@ -113,42 +135,6 @@ test('each filed verification plan and workflow example stays with its component
   expect(sections.size).toBe(tickets.length)
   for (const m of methods) expect(sections.get(m.ticket), m.ticket).toContain(m.rule)
   for (const e of [...workflows, ...handoffs]) expect(sections.get(e.ticket), e.ticket).toContain(e.check)
-})
-
-test('provider guides separate execution, chat and brokered models', async ({ page }) => {
-  await page.setViewportSize({ width: 360, height: 780 })
-  await page.goto('components/')
-  const filter = page.getByLabel('Search components')
-  for (const name of ['Muse Spark', 'Facebook', 'Kimi', 'DeepSeek', 'OpenRouter', 'Antigravity', 'Neon']) {
-    await filter.fill(name)
-    await expect(page.locator('.atlas-card').filter({ hasText: 'Agent Runner' })).toHaveCount(1)
-  }
-  await expect(page.locator('.atlas-card').filter({ hasText: 'Model Registry' })).toHaveCount(1)
-  await page.goto('v1/architecture#provider-ownership')
-  await page.locator('main').getByRole('link', { name: 'Compare provider routes' }).click()
-  await expect(page.locator('#select-neon-explicitly')).toHaveCount(1)
-  await expect(page.locator('main')).toContainText('openrouter:google/gemini-4-neon')
-  await expect(page.locator('main')).toContainText('Claude and Khala')
-  await expect(page.locator('main')).toContainText('Gemini voice')
-  const fits = () => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)
-  expect(await fits()).toBe(true)
-  await page.locator('main').getByRole('link', { name: 'Claude App Server', exact: true }).click()
-  await expect(page.locator('main')).toContainText('aiur-claude --version')
-  await expect(page.locator('main')).toContainText('After server loss')
-  expect(await fits()).toBe(true)
-  await page.setViewportSize({ width: 1366, height: 900 })
-  await page.goto('components/?q=Claude%20Cloud')
-  for (const title of ['Shared Chat', 'Message Delivery']) {
-    await expect(page.locator('.atlas-card').filter({ hasText: title })).toHaveCount(1)
-  }
-  await page.locator('.atlas-card').filter({ hasText: 'Message Delivery' }).click()
-  await expect(page.locator('#brief-title')).toHaveText('Message Delivery')
-  expect(await fits()).toBe(true)
-  const backends = file('v0/index.html').split('id="backends"')[1]?.split('<h2')[0] ?? ''
-  for (const route of ['codex', 'claude', 'claude-repl', 'muse', 'kimi', 'deepseek', 'openrouter']) {
-    expect(backends).toContain('<code>' + route + '</code>')
-  }
-  expect(backends).not.toContain('requires explicit')
 })
 
 test('Khala separates channel audiences, listener attention and hosted delivery', async ({ page }) => {
@@ -387,8 +373,10 @@ test('Request shows who answers, what waits and how to recover a lost reply', as
     await page.setViewportSize({ width, height: 840 })
     await page.goto('components/request')
     const main = page.locator('main')
-    await expect(main.locator('.profile-value')).toContainText('you or an authorized Executor')
-    await expect(main.locator('.guide-art').getByRole('img')).toHaveAccessibleName(/Agent asks.*You or Executor.*Command/)
+    await expect(main.locator('.profile-value')).toHaveText('An agent opens a Request, and you answer with a Command.')
+    const diagram = main.locator('.guide-art').getByRole('img')
+    await expect(diagram).toHaveAccessibleName(/Agent asks.*You.*Command/)
+    await expect(diagram).not.toHaveAccessibleName(/Executor/)
     const step = main.locator('details[data-section="feature-1"]')
     await expect(step.locator('p')).toBeHidden()
     await step.locator('summary').press('Enter')

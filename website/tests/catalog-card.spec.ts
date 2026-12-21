@@ -77,9 +77,9 @@ test('the selected component replaces the list with a glass card and its own flo
   expect(effect.rim).toBe(true)
   expect(parseFloat(effect.fill.split(',')[3])).toBeLessThan(.35)
   await expect(card.getByRole('list',{name:'Features'}).getByRole('listitem')).toHaveText([
-    'Check each device','Preview quiet hours','Match alerts to closures'
+    'Check access and subscriptions','Skip answered Requests','Withdraw the original alert'
   ])
-  const diagram=card.getByRole('img',{name:/Request.*Alert rules.*Quiet hours.*Allow alert.*Skip alert.*Withdraw alert/})
+  const diagram=card.getByRole('img',{name:/Request.*Your devices.*Project access.*Allow alert.*Skip alert.*Withdraw alert/})
   await expect(diagram).toBeVisible()
   await expect(diagram.locator('.flowSignal,.flowRecipient,.flowWire.up')).toHaveCount(0)
   await expect(card.locator('code')).toHaveText(['/aiur-devices notify','previewNotice'])
@@ -122,23 +122,33 @@ test('the selected component replaces the list with a glass card and its own flo
   }
 })
 
-test('all 78 cards keep their own features, diagram roles and labels at phone and desktop widths',async({page})=>{
+test('all 76 cards keep their own features, diagram roles and labels at phone and desktop widths',async({page})=>{
   const {components}:typeof import('../public/directory.json')=await (await page.request.get('/directory.json')).json()
-  expect(components).toHaveLength(78)
+  expect(components).toHaveLength(76)
   for(const width of [320,1440]){
     await page.setViewportSize({width,height:850})
     await page.goto('/#components')
-    await expect(page.locator('#results [data-entry]')).toHaveCount(78)
+    await expect(page.locator('#results [data-entry]')).toHaveCount(76)
     const errors=await page.evaluate(async rows=>{
       await document.fonts.ready
       const errors:string[]=[]
       const heights = new Set<number>()
       const card=document.querySelector('#finder')!
-      for(const {id,name,summary,features,diagram:d} of rows){
+      for(const {id,name,summary,features,diagram:d,providers} of rows){
         document.querySelector<HTMLElement>(`#results [data-entry="${id}"]`)!.click()
         heights.add(card.getBoundingClientRect().height)
         const graphic=card.querySelector('.componentGraphic[role=img]')
         if(!graphic||card.querySelector('h2')?.textContent!==name){errors.push(id+' missing card or diagram');continue}
+        const routes=card.querySelector('.providerList[aria-label="Planned providers"]')
+        if(!!routes!==!!providers?.length)errors.push(id+' provider visibility')
+        const tags=routes?.querySelectorAll('.providerTag')??[]
+        if(tags.length!==(providers?.length??0))errors.push(id+' provider count')
+        providers?.forEach((provider,i)=>{
+          const tag=tags[i]
+          if(!tag?.querySelector('svg path[d]')||tag.textContent!==provider.name||
+            tag.getAttribute('title')!==provider.use||tag.scrollWidth>tag.clientWidth+1)
+            errors.push(id+' provider '+provider.name)
+        })
         const items=[...card.querySelectorAll('.unitFeatures ul[aria-labelledby="cardFeatures"] li')]
         if(card.querySelector('.unitIntro p')?.textContent!==summary||items.length!==3||
           items.some((li,i)=>li.textContent!==features[i]))errors.push(id+' summary or features')
@@ -399,7 +409,7 @@ test('proposed routes stay distinct from the skill and follow the selected compo
   await page.emulateMedia({reducedMotion:'reduce'})
   await page.setViewportSize({width:1280,height:720})
   await page.locator('.mapNode[data-id=group-testing] circle').click()
-  await expect(card.locator('[data-direction=out] a')).toHaveCount(39)
+  await expect(card.locator('[data-direction=out] a')).toHaveCount(38)
   await expect(card.locator('details')).not.toHaveAttribute('open')
   await card.locator('summary').click()
   await expect(card.locator('[data-direction=out] a').last()).toBeVisible()

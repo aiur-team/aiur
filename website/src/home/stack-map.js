@@ -5,7 +5,7 @@ const group=(title,first,more)=>({
 })
 export const interfaces=group('Interfaces',
    'dashboard cli tui conversation-widget aiur-sdk mcp-server',
-   'build-activity-board ticket-details attention-inbox fleet-view web-api-host stream-deck phone-app watch-app documentation-site ui-kit')
+   'build-activity-board ticket-details attention-inbox fleet-view web-api-host stream-deck documentation-site ui-kit')
 export const work=[
   group('Understand',
    'group-intake group-chat request',
@@ -105,8 +105,10 @@ export const examples=[
   'Compare machine capacity with live work. Show when a disconnected gateway last reported.'],
  ['web-api-host', 'aiur-sdk request group-quota',
   'The API host checks access before forwarding a request and ends the feed if access changes.'],
- ['phone-app watch-app push-relay device-pairing', 'notification-rules request',
-  'Send an alert to a paired device. Dismissing it on a watch leaves the Request open.'],
+ ['device-pairing', 'group-gateway push-relay',
+  'Confirm the machine and device before pairing them. Revoke access if the device goes missing.'],
+ ['push-relay', 'notification-rules device-pairing',
+  'After a disconnect, check the relay and provider receipts without sending the alert again.'],
  ['documentation-site group-skills', 'group-discovery',
   'Use the guide to find a skill. Preview what Skill Manager would install in this project.'],
  ['ui-kit', 'dashboard conversation-widget build-activity-board',
@@ -136,7 +138,7 @@ export const examples=[
  ['main-branch-health incident-alerts', 'merge-queue github-access',
   'Check the branch after a merge and group repeated failures into a single incident.'],
  ['notification-rules', 'attention-inbox push-relay request',
-  'Use quiet hours and urgency to decide whether an open Request should trigger an alert.'],
+  'Check project access and skip alerts for Requests that have already been answered.'],
  ['group-triggers repository-mirror', 'event-journal group-workflow',
   'Record a pull request update once. A matching trigger can propose the next workflow step.'],
  ['capability-routing', 'group-providers group-runner message-delivery',

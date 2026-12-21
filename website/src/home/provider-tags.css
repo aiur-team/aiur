@@ -1,0 +1,20 @@
+.providerList {
+ margin:0;min-width:0;color:inherit;
+}
+.providerList dt {
+ display:flex;align-items:baseline;gap:7px;
+ margin:0 0 5px;font-size:.82rem;font-weight:600;line-height:1.45;
+ color:var(--quiet,var(--muted));
+}
+.providerList dt small {font-size:.73rem;font-weight:450}
+.providerList dd {
+ margin:0;display:flex;flex-wrap:wrap;gap:5px;
+}
+.providerTag {
+ display:inline-flex;align-items:center;gap:5px;
+ padding:4px 9px;border-radius:999px;white-space:nowrap;
+ font-size:.81rem;font-weight:520;line-height:1.4;
+ background:color-mix(in srgb,currentColor 7%,transparent);
+}
+.providerTag svg {width:1.15em;height:1.15em;flex:none;fill:currentColor}
+.user-guide .providerList {margin-top:12px}
