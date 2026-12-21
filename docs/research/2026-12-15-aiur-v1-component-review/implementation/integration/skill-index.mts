@@ -110,6 +110,18 @@ function sourcesFor(leaves: Leaf[], {read, json}: ReturnType<typeof files>) {
   return { refs, guides: data.guides }
 }
 
+// This index also runs in the website build on Node 20.
+function groupSkills(rows: Skill[], field: 'family' | 'area') {
+  const groups = new Map<string, Skill[]>()
+  for (const skill of rows) {
+    const key = skill[field]
+    const members = groups.get(key)
+    if (members) members.push(skill)
+    else groups.set(key, [skill])
+  }
+  return groups
+}
+
 export function skillIndex(here = import.meta.dirname) {
   const snapshot = files(here)
   const { json } = snapshot
@@ -134,10 +146,10 @@ export function skillIndex(here = import.meta.dirname) {
   const byId = new Map(rows.map(r => [r.id, r]))
   assert.equal(byId.size, rows.length)
   assert.equal(new Set(rows.map(r => r.name)).size, rows.length)
-  const families = Map.groupBy(rows, r => r.family)
+  const families = groupSkills(rows, 'family')
   for (const [name, members] of families) {
     // A family spans several tools. Place it once with its most frequent area.
-    const area = [...Map.groupBy(members, m => m.area)].sort((a,b) => b[1].length - a[1].length)[0][0]
+    const area = [...groupSkills(members, 'area')].sort((a,b) => b[1].length - a[1].length)[0][0]
     for (const row of members) {
       row.area = name === '/aiur' ? 'root' : area
       for (const [cue,target] of row.when ?? []) assert(cue && byId.has(target), row.id + ' → ' + target)
