@@ -3,6 +3,7 @@ import test from 'node:test'
 import '../components/donate/models.test.mjs'
 import '../components/donate/plan.test.mjs'
 import '../components/donate/session.test.mjs'
+import '../components/donate/cli.test.mjs'
 
 test('only the first Runner issue is released, preserving every other filing and graph edge', async () => {
   const { linked, beforeDonate } = await import('../docs/research/2026-12-15-aiur-v1-component-review/implementation/tools/receipt.mts')
