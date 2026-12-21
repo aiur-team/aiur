@@ -6,7 +6,7 @@ Product preferences for the researcher to assess across Aiur — lean functional
 
 ## Takeaways
 
-- Open alignment question — formal verifiability across every component and reuse in other projects. V1 identifies optional formal candidates for 20 of 78 owners. A model check does not certify the shipped code.
+- Reviewer direction — design every component for formal verification and support other projects. Running formal checks may remain optional. V1 identifies optional formal candidates for 20 of 78 owners. A model check does not certify the shipped code.
 
 - Reviewer asks for a clear reason for each language boundary. Multiple languages are acceptable when responsibilities justify them.
 
@@ -204,3 +204,9 @@ Product preferences for the researcher to assess across Aiur — lean functional
 **Coverage and gap.** V1.md points to implementation/integration/METHODS.md (20 conditional candidates, 58 direct checks only) and VERIFICATION.md. The proposed /aiur-component-test formal skill covers Aiur and other projects. See docs/research/2026-12-17-reuse-options/VERIFIERS.md and probes/FORMAL.md, TYPESCRIPT.md and RUNNER.md. The evidence supports reusable verification work. It does not establish a universal implementation-level verifiability requirement. Check Runner and Tests cards and guides for discoverability.
 
 **Open.** Distinguish designing a checkable rule for each component from requiring a proof on every build. Researcher to check alignment with earlier intent. No universal mandate or language change inferred.
+
+## 2026-12-21 · Interim research checkpoint
+
+**Follow-up.** Asked whether every component should be designed for formal verification even when running the checks stays optional. The reviewer endorsed that direction and requested an interim handoff so research can proceed during the Runner discussion.
+
+**Result.** The earlier open intent question is resolved. How to meet that goal remains open to the researcher. The 78 method selections do not by themselves measure design readiness. Compare the promised rule, its model and the implementation evidence using Runner recovery as a concrete case. Preserve earlier work where it fits. No toolchain mandated, no implementation authorized and no Runner sign-off.

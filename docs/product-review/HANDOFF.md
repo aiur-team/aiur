@@ -1,16 +1,21 @@
 # V1 product review handoff
 
-**Resume with [Runner](README.md#runner).** See the [opening discussion](components/runner.md). No sign-offs. Follow the [recording instructions](RECORD.md) and [source index](README.md). Check the latest remote revision before writing.
+**Resume with [Runner](README.md#runner).** See the [full discussion](components/runner.md). No sign-offs. Follow the [recording instructions](RECORD.md) and [source index](README.md). Check the latest remote revision before writing.
 
 ## Guidance for the researcher across all components
 
 The reviewer is sharing product goals and experience. These comments imply no criticism of the existing research, specifications or components. Check how well the current design meets the goals. Where it already fits, explain why and keep it. Where evidence shows a gap, describe the user impact and propose a proportionate change. The researcher has discretion over implementation details. Treat examples and preferences as context unless the reviewer explicitly makes a decision. No redesign, implementation authorization or sign-off follows from this guidance.
 
-## Current focus
+## Interim checkpoint for the researcher
 
-Resume [Runner](components/runner.md) at BO-01 Design. The reviewer asked why TypeScript can supervise provider CLIs without Bash. Node supports direct process and SDK calls. Rust remains optional for a demonstrated supervision gap. See BO-01 #9061–#9064, studies/shell/selection.md and the reuse guide linked in the log. Reviewer welcomes multiple languages where the boundary has a clear purpose. No need for two backend languages established for Runner. Distinguish BO-01 session evidence from BO-13 whole-worker cleanup. A prebuilt helper remains optional. Assess the process failure early and compare simpler options before adding it. No language decision requested. Current focus is formal verifiability in BO-01 V1-01-C line 201 (#9063). See [Runner log](components/runner.md) for the TLC study, METHODS.md and proposed cross-repository skill. Clarify whether every component needs a documented formally checkable rule even where running a prover is optional. Researcher should reconcile remembered design intent with current scope. Continue in short replies.
+**Runner remains open.** Resume the conversation at [BO-01, verification choice](https://github.com/aiur-team/aiur/blob/v1/docs/research/2026-12-15-aiur-v1-component-review/implementation/components/BO-01.md#L201). The reviewer is reading the spec and will steer the next question. Keep replies brief. [Chronological notes and examples](components/runner.md) cover the review through this checkpoint against V1 e5686e9.
 
-Open points include healthy overruns, worker deadline visibility and recovery under prolonged uncertainty. See BO-20 #9134–#9135 for independent discovery. Cross-component evidence and prior feedback are in the log.
+**First research question.** The reviewer favors making every component formally verifiable by design while keeping execution of formal checks optional. They also want the factory to help other repositories produce verifiable code. Assess where the design already supports this and where it leaves a gap. Distinguish a checked model from evidence that its implementation follows that model.
+
+- Start with [METHODS.md](https://github.com/aiur-team/aiur/blob/v1/docs/research/2026-12-15-aiur-v1-component-review/implementation/integration/METHODS.md), ASSURANCE.md and VERIFICATION.md in the same directory. The 20 conditional candidates and 58 direct checks describe verification choices. Those counts alone cannot establish which components are verifiable by design.
+- Trace BO-01 #9063 through the Runner TLC study and the proposed cross-project skill. Explain what an implementer can verify about duplicate launches, what the provider must guarantee and what remains untested. Check discoverability in Runner and Tests docs.
+- Review operational recovery separately. Can an agent see its budget and flag an underestimated task without rushed delivery or repeated starts? Can a second gateway safely resume from shared work after loss of contact? See BO-01 #9061–#9064, BO-03 #9069–#9071, BO-09 #9093/#9095 and BO-26 #9158.
+- Keep language boundaries justified by concrete responsibilities. BO-13 handles whole-worker cleanup. No demonstrated need for a second Runner backend language. BO-20 #9134–#9135 already supports discovery without launch. Minor wording feedback is in the log.
 
 ## Existing context
 
@@ -21,9 +26,9 @@ Open points include healthy overruns, worker deadline visibility and recovery un
 
 ## Decisions and open work
 
-Use the latest verified branch push as the recovery point once takeover is authorized. No push interval or timeout chosen. No Runner sign-off.
+Favor frequent pushes to the working branch. Accept limited rework of unpublished changes and avoid syncing unfinished workspaces. Use the latest verified branch push as the recovery point once takeover is authorized. No push interval or timeout chosen. No Runner sign-off.
 
-Reviewer direction across Aiur — favor functional design where practical, minimize redundant state and keep authoritative records at the appropriate layer and derive progress from facts. No formal style mandate or sign-off. Add links to each component record and its latest takeaway. Call out cross-component effects, pending evidence and any decision that supersedes an earlier one. Keep the resume point and next question current. The primary agent reconciles changes to the product.
+Reviewer direction across Aiur — favor functional design where practical, minimize redundant state and keep authoritative records at the appropriate layer and derive progress from facts. No formal style mandate or sign-off. The primary agent reconciles changes to the product.
 
 ## Return to the primary agent
 
