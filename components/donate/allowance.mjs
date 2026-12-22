@@ -39,9 +39,11 @@ export function allowance(input, now = Date.now()) {
   for (const [i, step] of steps.entries()) {
     checkFields(step, ['hours', 'protectPercent'])
     const {hours, protectPercent} = step
-    requireThat(Number.isInteger(hours) && hours > 0 && hours <= 72 && percent(protectPercent) &&
+    requireThat(Number.isSafeInteger(hours) && hours > 0 &&
+      Number.isSafeInteger(hours * 3_600_000) && Number.isSafeInteger(resetAt - hours * 3_600_000) &&
+      percent(protectPercent) &&
       (!i || (hours < steps[i-1].hours && protectPercent <= steps[i-1].protectPercent)),
-      'List steps from 72 hours or less down to 1 hour, with non-increasing whole reserve percentages.')
+      'Use positive whole hours in decreasing order, with non-increasing whole reserve percentages.')
     const begins = resetAt - hours*3_600_000
     if (begins > now) next = Math.min(next, begins)
     else {

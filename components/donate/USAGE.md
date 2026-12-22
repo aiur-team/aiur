@@ -10,6 +10,25 @@ Check your subscription in the official client. The first prompt uses your plan.
 
 The default cap is 30% of each full allowance, across projects. It does not refill as the reset approaches. The main window sets the tier. A shorter or model-specific window can reduce the estimate or stop the session. Never add the percentages together.
 
+## Choose your schedule
+
+The table shows suggested defaults. Choose positive whole hours before reset, largest first. Before the first step the full allowance stays protected. Keep the reserve steady or reduce it at later steps. For example, these settings let you contribute throughout a weekly cycle.
+
+```json
+{
+  "steps": [
+    {"hours": 168, "protectPercent": 60},
+    {"hours": 24, "protectPercent": 40}
+  ],
+  "reservePercent": 40,
+  "maximumPercent": 25
+}
+```
+
+Add those fields to your private readings. At 90% remaining and 10% already donated, up to 15 percentage points are available. At 65% remaining in the same tier, the reserve leaves only 5. A later day or a different project does not reset the 25% cap.
+
+Choose when to check again. Refresh all readings after work settles. Include contributions from earlier work and review in `donatedPercent` until that particular window resets. If you cannot tell how much has been used, wait. The helper estimates allowance and checks a supervised session. It cannot meter use or run a daily schedule for you.
+
 ## Read locally
 
 - **Codex** — check [`/status`](https://developers.openai.com/codex/cli/slash-commands.md) and every limit in usage settings. [Credits](https://help.openai.com/articles/12642688) may be usable even with reload off.
@@ -38,4 +57,4 @@ node components/donate/donate.mjs preview < ~/usage.json
 node components/donate/donate.mjs reminder < ~/usage.json > ~/donate.ics
 ```
 
-The second command is optional. Import the file yourself for one display reminder at the next tier or reset. Remove the event to cancel. No model, worker or recurring timer runs. [Start a supervised task](SKILL.md#start-one-issue) only with separate consent. Recheck every window with readings at most five minutes old. Stop within 15 minutes or ten minutes before the earliest reset, whichever comes first.
+The second command is optional. Import the file yourself for one display reminder at the next tier or reset. Remove the event to cancel. No model, worker or recurring timer runs. [Start contributing](SKILL.md#start-contributing) only with separate consent. Recheck every window with readings at most five minutes old. Stop within 15 minutes or ten minutes before the earliest reset, whichever comes first.

@@ -104,11 +104,12 @@ export async function eligible(task, user, get, project = policy, currentPR) {
   return createHash('sha256').update(JSON.stringify([item.body, item.labels.map(l=>l.name).sort()])).digest('hex')
 }
 
+// The allowance schedule decides when to start. This bound can only shorten a session.
 export function expiry(reset, now) {
   const end = Date.parse(reset)
   requireThat(Number.isFinite(end) && new Date(end).toISOString().slice(0, 10) === reset.slice(0, 10), 'Invalid reset time.')
   requireThat(/^\d{4}-\d\d-\d\dT\d\d:\d\d(?::\d\d)?Z$/.test(reset) &&
-    end > now + 10*60_000 && end <= now + 72*3600_000,
-    'Only donate within the final 72 hours, with more than ten minutes until reset. Use the verified UTC reset time.')
+    Number.isSafeInteger(now) && end > now + 10*60_000,
+    'Use the verified UTC reset time with more than ten minutes left.')
   return Math.min(end - 10*60_000, now + 15*60_000)
 }

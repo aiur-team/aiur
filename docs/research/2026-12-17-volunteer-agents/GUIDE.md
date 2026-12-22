@@ -7,7 +7,7 @@
 | I want to help | I run the project |
 | --- | --- |
 | Choose a project and how much allowance to keep. | Select small public tasks, approved models and a clear test of success. |
-| Check what is available. Set a reminder or approve one task. | Release tasks on GitHub. Change priority or pause them there. |
+| Check what is available. Set a reminder or approve supervised work. | Release tasks on GitHub. Change priority or pause them there. |
 | Decide whether to publish a draft PR from your own fork. | Read the change against the spec. The human owner decides whether to merge. |
 
 ### What counts as spare?
@@ -23,12 +23,14 @@
 
 Use the [provider’s own usage screen](PROVIDERS.md#supervised-checks). Include every short, weekly and model-specific limit, reset time and amount already donated. Keep your account details private. Paid fallback, spendable credits or an unknown balance mean stop. These estimates cannot guarantee a reserve during a live turn.
 
-### Help with one task
+### Contribute on your schedule
+
+Use the suggested defaults or [set an earlier start](https://github.com/aiur-team/aiur/blob/v1/components/donate/USAGE.md#choose-your-schedule). A 168-hour step covers the week. Recheck after every contribution, carrying forward all usage in each open window. Keep approvals, evidence and reviews scoped to the relevant issue.
 
 1. **Preview.** Read the [open issues](https://github.com/aiur-team/aiur/issues?q=is%3Aissue%20is%3Aopen%20label%3Adonate%3Aopen) without downloading anything. For the local helper use a clean V1 checkout, Node 24, Git and the GitHub CLI. No package installation. Confirm your own GitHub account, subscription and exact current model. The first prompt can use capacity.
 2. **Check your limits.** Give the helper [fresh local readings](https://github.com/aiur-team/aiur/blob/v1/components/donate/USAGE.md). Choose a single calendar reminder if you prefer to come back later. Importing the file adds a display alert only. No work runs in the background.
 3. **Choose.** `next` checks live availability and priority. Nobody needs to assign you. Skip work assigned to someone else, blocked work or an existing PR. Prefer another task if someone announced a start in the last 15 minutes.
-4. **Confirm.** Review the files and deadline. Approve one supervised attempt. Separately, you can let the agent post a short courtesy note with the verified model ID before editing. GitHub displays your handle. The note contains no account or usage data. A missed note does not block work.
+4. **Confirm.** Review the files and deadline. Approve the specific scope. Separately, you can let the agent post a short courtesy note with the verified model ID before editing. GitHub displays your handle. The note contains no account or usage data. A missed note does not block work.
 5. **Recheck.** Refresh limits during work and before sharing. Stop within 15 minutes or ten minutes before the earliest reset, whichever comes first. You can stop sooner.
 6. **Share.** Review the exact diff and approve publication separately. Only a draft PR from your own GitHub fork to the approved base can return the change. No upstream push, automatic merge or second submission form.
 

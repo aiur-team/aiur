@@ -55,7 +55,8 @@ test('approval stops at 15 minutes or ten minutes before reset, whichever is soo
   const now = Date.parse('2026-12-21T00:00:00Z')
   assert.equal(expiry('2026-12-21T00:14Z',now)-now, 4*60000)
   assert.equal(expiry('2026-12-24T00:00Z',now)-now,15*60000)
-  for (const text of ['2026-12-24T00:01Z','2026-12-21T00:10Z','2026-12-21T00:09','unknown','2026-11-31T23:30Z']) {
+  assert.equal(expiry('2026-12-28T00:00Z',now)-now,15*60000)
+  for (const text of ['2026-12-21T00:10Z','2026-12-21T00:09','unknown','2026-11-31T23:30Z']) {
     assert.throws(()=>expiry(text,now))
   }
 })
