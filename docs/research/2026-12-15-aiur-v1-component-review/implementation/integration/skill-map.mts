@@ -88,7 +88,7 @@ export function skillMap(rows:Skill[], byId:Map<string,Skill>) {
       label(82,241,'01    /aiur','font-family="'+mono+'" font-size="22" font-weight="700"')),
     label(302,241,directory.task,'font-size="20"',muted),
     link(base+'studies/skills.md#rule-discovery','Shared discovery rule',label(836,240,'discovery','','#8fd9e3')),
-    label(1030,240,'If needed','',muted),targets(directory,1147,234),
+    label(976,240,'If needed','',muted),targets(directory,1093,234),
     '<g transform="translate(592 0)">'+sources(directory.citations,root+'SKILL-STATUS.md#aiur',234)+'</g></g>',
     '<g id="entry-'+donate.number+'">',line('M1465 216V252'),marker(donate.status,1492,234),
     link(root+'SKILL-STATUS.md#'+anchor(donate.name),donate.task,

@@ -20,6 +20,14 @@ test('the full route locates each component exactly once and distinguishes optio
   assert(groups(partial).length < groups(full).length && groups(partial).length > groups(simple).length)
   assert(!groups(simple).some(slug=>['runner','merge','release','review','executor'].includes(slug)))
   assert(!groups(partial).includes('setup'))
+  const [setup,intake,plan] = full.steps
+  assert.equal(setup.messages[0][2], 'Set up Aiur with the default settings.')
+  assert.match(JSON.stringify(setup), /\/aiur-init/)
+  assert.doesNotMatch(JSON.stringify(setup), /PRs|assign|tickets|executor|combat/)
+  assert.equal(intake.messages[0][2], full.prompt)
+  assert.match(JSON.stringify(intake), /\/aiur-executor/)
+  assert.match(JSON.stringify(plan), /Before assignment.*open PRs/)
+  assert.doesNotMatch(JSON.stringify(routes), /Claude|Codex|Fable|Opus/i)
   const handbook=read('launch/OVERVIEW.md')
   for(const r of routes) assert(handbook.includes(r.prompt),r.id)
 })
@@ -56,8 +64,8 @@ test('the walkthrough keeps the worker and reviewer lifetimes separate from appr
   const chapter=id=>full.steps.find(s=>s.id===id)
   assert.deepEqual(chapter('model').matrix.rows,[
     ['Gateway', 'Default', 'Medium'],
-    ['Repository', 'Fable latest', 'High'],
-    ['Ticket', 'Opus latest', 'High']
+    ['Repository', 'Model A, latest', 'High'],
+    ['Ticket', 'Model B, latest', 'High']
   ])
   assert.deepEqual(chapter('handoff').matrix.rows.map(r=>r[0]),['Off','Queued','Immediate'])
   assert.match(JSON.stringify(chapter('progress')), /progress_interval_seconds/)

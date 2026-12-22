@@ -59,6 +59,8 @@ export function skillTree(directory: string) {
   leaves.push(
     {...branches.get('donate')!, owner:'donate', name:'/aiur donate',
       guide:'../../../2026-12-17-volunteer-agents/GUIDE.md'},
+    {...branches.get('updates')!, owner:'updates', name:'/aiur updates',
+      guide:'../../../../spec/updates.md#agent-brief'},
     {...branches.get('formal')!, owner:'BO-77', name:'/aiur-component-test formal', rule:'counterexample',
       guide:'VERIFICATION.md#one-procedure-for-any-repository'},
     {...branches.get('deep')!, owner:'BO-14', name:'/aiur-pr-review deep', rule:'revision',

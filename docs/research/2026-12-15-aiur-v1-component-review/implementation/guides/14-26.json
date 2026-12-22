@@ -16,7 +16,8 @@
     "rules": ["Apply the severity threshold","Check reviewer independence","Check who approved this revision"],
     "config": {"section": "review_policy", "entries": [
       ["threshold",2,"Require human review for findings at severity 2 or 3."],
-      ["humans",["billing-lead"],"List eligible reviewers with existing project access."]
+      ["humans",["billing-lead"],"List eligible reviewers with existing project access."],
+      ["require_different_model",true,"Require a separate reviewer using a different model family for agent changes. A model verdict cannot grant human approval."]
     ]},
     "example": ["Check a pull request with a wording suggestion and a high-risk change to billing.","The agent can fix the wording while billing still needs an independent reviewer."],
     "recovery": ["An approval covers an older commit","Check the latest changes and get fresh approval from an authorized reviewer."]

@@ -5,27 +5,27 @@
     "steps": [
       {
         "id": "setup",
-        "title": "Set up the project",
-        "result": "Claude takes the lead",
+        "title": "Set up the factory",
+        "result": "Use the project defaults",
         "source": "launch/PLANNING.md#set-up-the-project",
         "tools": [
-          ["executor", "Give the Claude lead a goal and limits", false],
-          ["setup", "Preview changes to the game repository before installation", false],
+          ["setup", "Use /aiur-init to preview the defaults for this project", false],
           ["cli", "Inspect the active commands and project settings", false],
           ["docs", "Look up the setup guide for a second gateway", true]
         ],
-        "participants": ["Creator", "Claude lead", "Project"],
+        "participants": ["Creator", "Agent", "Project"],
         "messages": [
-          [0, 1, "Build a space combat game"],
-          [1, 2, "Read rules and existing work"],
-          [2, 1, "Return allowed tools and limits"],
-          [1, 0, "Show proposed setup"],
-          [0, 1, "Approve this project"]
+          [0, 1, "Set up Aiur with the default settings."],
+          [1, 2, "Check existing settings"],
+          [2, 1, "Identify missing defaults"],
+          [1, 0, "Show the proposed changes"],
+          [0, 1, "Approve the setup"],
+          [1, 2, "Apply and verify the defaults"]
         ],
         "details": [
-          ["First turn", "The lead loads /aiur-executor, checks local guidance and runs /aiur-init only for missing setup. It checks active workers, claims, plans and open PRs before assigning work."],
-          ["Project access", "The creator chooses the repository, machines and permitted accounts. A Claude or Codex subscription can qualify without an API key. No automatic switch to paid access."],
-          ["Two stages of permission", "The lead can inspect the project using existing access. Changes to setup and access need the creator’s permission."]
+          ["Setup", "The agent uses /aiur-init to preview missing settings and preserve existing choices."],
+          ["Access", "The creator selects a project and permitted accounts. Eligible subscriptions work without an API key."],
+          ["Confirmation", "Apply only the approved changes. If the project is already configured, verify it and skip installation."]
         ],
         "commands": ["aiur --help", "aiur config explain"],
         "recovery": ["Setup stops halfway", "Read back what changed. Keep existing settings and reapply only the missing, approved changes."]
@@ -36,21 +36,23 @@
         "result": "The creator chooses a solo duel",
         "source": "launch/PLANNING.md#set-up-the-project",
         "tools": [
-          ["intake", "Check whether another ticket already covers solo combat", false],
+          ["executor", "Load the project rules and coordinate the request", false],
+          ["intake", "Identify the goal and what needs clarification", false],
           ["request", "Record the creator’s choice of a solo duel", false],
           ["voice", "Dictate the brief and check the transcript before sending", true],
           ["ui", "Give the editor a keyboard-accessible confirmation dialog", true]
         ],
-        "participants": ["Claude lead", "Request", "Creator"],
+        "participants": ["Agent", "Request", "Creator"],
         "messages": [
+          [2, 0, "Use Aiur to build a space combat game."],
           [0, 1, "Ask about play mode"],
           [1, 2, "Solo or multiplayer?"],
           [2, 1, "Solo, keyboard and touch"],
           [1, 0, "Resume the waiting plan"]
         ],
         "details": [
-          ["One decision", "The lead checks for an existing answer first. Voice input can supply a confirmed transcript. The lead asks only for the choice that changes the plan."],
-          ["Return path", "Request binds the reply to the project, person and question revision. The lead can continue independent research while it waits."]
+          ["Intake", "The agent loads /aiur-executor and checks existing decisions. It asks only for the choice that changes the plan. A confirmed voice transcript works too."],
+          ["Return path", "Request binds the reply to the project, person and question revision. The agent can continue independent research while it waits."]
         ],
         "commands": ["aiur request open", "aiur request respond", "aiur request show"],
         "recovery": ["Two answers arrive", "Accept one authorized answer for this revision. A repeated reply has no effect. If the plan changed, show the new question."]
@@ -67,7 +69,7 @@
           ["contracts", "Validate examples for the shared steering operation", true],
           ["mcp", "Expose an authorized scene lookup through the game’s own MCP handler", true]
         ],
-        "participants": ["Controls", "Claude lead", "Flight"],
+        "participants": ["Controls", "Agent", "Flight"],
         "messages": [
           [1, 0, "Research keyboard and touch"],
           [1, 2, "Trace movement and collisions"],
@@ -77,10 +79,11 @@
           [1, 2, "Own movement and its tests"]
         ],
         "details": [
-          ["Parallel research", "The lead uses /aiur-research-spike to identify risky assumptions, then gives separate questions to helpers. Each ticket names an owner, role, effort, allowed files, acceptance check and dependency."],
+          ["Parallel research", "The agent uses /aiur-research-spike to identify risky assumptions, then gives separate questions to helpers. Each ticket names an owner, role, effort, allowed files, acceptance check and dependency."],
           ["One contract", "Controls returns normalized horizontal and vertical axes. Releasing input returns zero. Flight tests those examples now. Only the integration step waits for the real reader. Shared files get a single owner."],
           ["Smaller lookups", "Start with local code. An authorized SpannerCG index can narrow a search to a symbol, callers and tests. Verify the source revision and ranges. Fall back to local search on gaps. Savings depend on the repository."],
-          ["Ticket tags", "The lead sets area:input and complexity:3 on Controls, area:physics and complexity:2 on Flight. The selected role supplies the required guides before the worker’s first turn."]
+          ["Before assignment", "Compare each proposed ticket with active claims, plans and open PRs. Reuse matching work or sequence overlapping edits before assigning a worker."],
+          ["Ticket tags", "The agent sets area:input and complexity:3 on Controls, area:physics and complexity:2 on Flight. The selected role supplies the required guides before the worker’s first turn."]
         ],
         "commands": ["aiur order show --stdin --json", "aiur queue preview"],
         "recovery": ["Two tickets claim the same code", "Compare intended outcomes as well as paths. Reuse the existing ticket, split ownership or sequence the overlapping edit. Check the resulting graph for cycles."],
@@ -92,7 +95,7 @@
         "result": "Resolve the ticket’s model, effort and budget",
         "source": "launch/MODEL-REGISTRY.md#resolve-a-model",
         "tools": [
-          ["models", "Match Claude and Codex to approved logins and effort", false],
+          ["models", "Choose eligible models, logins and effort for each role", false],
           ["usage", "Check remaining allowances and reset times for both logins", false],
           ["budget", "Reserve each worker’s spend against the shared game budget", false],
           ["sdk", "Read ticket costs through a TypeScript client", true],
@@ -107,11 +110,11 @@
         ],
         "details": [
           ["Priority", "Models owns the account order in providers.route_priority. Usage reports balances. Budget reserves against all applicable limits at admission, including concurrent workers. A preview spends nothing."],
-          ["Flight review", "The review is a separate five-point task. The project sets Fable and high effort. The owner’s model:claude-opus tag changes only the model. Pin the latest eligible stable version before dispatch. The two-point build stays with Codex."],
+          ["Flight review", "The review is a separate five-point task. The project selects a high-effort reviewer. A ticket override changes only the model family. Pin its latest eligible stable version. The two-point build keeps its own model."],
           ["Override order", "Apply gateway, repository, ticket and permitted run overrides per field. Caps and locked settings still apply. Record requested, resolved and confirmed values separately. A retry keeps the original admitted choice."]
         ],
         "commands": ["aiur provider choose", "aiur spend quote"],
-        "matrix": {"label": "Five-point review", "columns": ["Source", "Model", "Effort"], "rows": [["Gateway", "Default", "Medium"], ["Repository", "Fable latest", "High"], ["Ticket", "Opus latest", "High"]]},
+        "matrix": {"label": "Five-point review", "columns": ["Source", "Model", "Effort"], "rows": [["Gateway", "Default", "Medium"], ["Repository", "Model A, latest", "High"], ["Ticket", "Model B, latest", "High"]]},
         "recovery": ["A release cannot be verified", "Hold the affected step. Refresh the approved provider catalog or select another permitted route for the same request. Never guess the newest version or quietly change billing."]
       },
       {
@@ -126,12 +129,12 @@
           ["sandbox", "Restrict each worker and its child processes", false],
           ["skills", "Resolve only the pinned guides for each active role", false],
           ["runner", "Verify role delivery before each worker’s first turn", false],
-          ["terminal", "Rejoin the lead’s original local session after disconnecting", true]
+          ["terminal", "Rejoin the agent’s local session after disconnecting", true]
         ],
-        "participants": ["Claude lead", "Gateway A", "Gateway B"],
+        "participants": ["Agent", "Gateway A", "Gateway B"],
         "messages": [
-          [0, 1, "Controls on Claude"],
-          [0, 2, "Flight on Codex"],
+          [0, 1, "Start Controls"],
+          [0, 2, "Start Flight"],
           [1, 0, "Confirm role and tools"],
           [2, 0, "Confirm isolated checkout"],
           [0, 2, "Admit the ready step"]
@@ -144,7 +147,7 @@
         ],
         "commands": ["aiur gateway inspect", "aiur scheduler plan", "aiur workspace prepare", "aiur agent run"],
         "recovery": ["The launch reply is lost", "Look up the original attempt before retrying. Recover its named session or saved result. An uncertain start cannot authorize a duplicate worker."],
-        "matrix": {"label": "Two workers in focus", "columns": ["Gateway", "Login", "Ticket", "Checkout"], "rows": [["A", "Claude", "Controls", "controls.ts"], ["B", "Codex", "Flight", "flight.ts"]]}
+        "matrix": {"label": "Two workers in focus", "columns": ["Gateway", "Login", "Ticket", "Checkout"], "rows": [["A", "Account 1", "Controls", "controls.ts"], ["B", "Account 2", "Flight", "flight.ts"]]}
       },
       {
         "id": "handoff",
@@ -186,7 +189,7 @@
         "tools": [
           ["history", "Reconstruct why Flight paused after testing sample input", false],
           ["dashboard", "Show the creator which step still blocks the preview", false],
-          ["artifacts", "Verify the approved Claude Design export before implementing the HUD", false],
+          ["artifacts", "Verify the approved design export before implementing the HUD", false],
           ["fleet", "Compare both gateways’ reports of who owns Flight", true],
           ["api", "Stream authorized build updates into the game editor", true],
           ["devices", "Show the game’s queue length on a Stream Deck key", true],
@@ -203,7 +206,7 @@
         "details": [
           ["Progress", "Set runner.progress_interval_seconds to 300 for five-minute reminders or 0 to disable them. Coalesce missed prompts at the next ordinary turn. No extra paid turn, timer-driven GitHub polling or interruption. A percentage is an estimate."],
           ["See the evidence", "Open the ticket to read its authorized chat, current step and linked checks. The dashboard uses saved records. Fleet shows stale gateway reports as unknown. GitHub Access shares eligible reads and refreshes critical state."],
-          ["Design in parallel", "For the game HUD, a Codex image mock precedes a Claude Design prototype. The creator reviews each revision. Only the selected artifacts and role-specific skills reach implementation. The design work can overlap Flight."]
+          ["Design in parallel", "For the game HUD, an image mock precedes an interactive prototype. The creator reviews each revision. Only the selected artifacts and role-specific skills reach implementation. The design work can overlap Flight."]
         ],
         "commands": ["aiur run show", "aiur transcript show"],
         "recovery": ["A gateway disconnects", "Display the last report and its age. Resume the original event stream after reconnect. Replay corrections once and never turn missing telemetry into a completion."]
@@ -220,7 +223,7 @@
           ["merge", "Confirm the approved change landed on the game’s main branch", false],
           ["release", "Verify which game version the preview actually serves", true]
         ],
-        "participants": ["Codex writer", "Events", "Claude reviewer"],
+        "participants": ["Writer", "Events", "Reviewer"],
         "messages": [
           [0, 1, "Mark H1 ready for review"],
           [1, 2, "Start a fresh reviewer"],
@@ -249,7 +252,8 @@
         "tools": [
           ["analytics", "Separate time waiting for Controls from time testing Flight", true],
           ["optimize", "Propose a reversible prewarming change from measured setup costs", true],
-          ["experiments", "Plan a fair comparison of startup times and failed launches", true]
+          ["experiments", "Plan a fair comparison of startup times and failed launches", true],
+          ["updates", "Check whether a new client can deliver the Controls handoff directly", true]
         ],
         "participants": ["Analytics", "Optimize", "Experiments"],
         "messages": [
@@ -262,7 +266,7 @@
         "details": [
           ["Inside the factory", "Analytics stores attempts, waits and outcomes. An executor uses Optimize to investigate slow starts or idle capacity. Experiments defines a fair comparison. It does not start an experiment without approval."],
           ["Inside the product", "The editor records starts before loading. Compare failures across releases, including missing outcomes. Separate the product dataset and permissions. Historical comparisons describe a change without proving its cause."],
-          ["Native features", "If a provider adds direct messaging, verify delivery, replay and access first. Optimize can report the gap or propose an adapter ticket. Keep the existing fallback until coverage is proven."]
+          ["Native features", "Updates checks release notes and existing delivery records. A new messaging option could shorten the Controls handoff. Keep Khala until the same users can receive, replay and answer messages. Ask the owner before changing the route."]
         ],
         "commands": ["aiur analytics delivery", "aiur experiment plan"],
         "recovery": ["Successful loads are the only evidence", "The denominator is missing. Return an unknown rate, add an authorized startup signal and freeze the measurement plan before collecting comparison data."]
@@ -283,7 +287,7 @@
           ["tickets", "Find who owns the fix and what should happen on release", false],
           ["github", "Check for an open pull request that already fixes the drift", false]
         ],
-        "participants": ["Creator", "Lead", "Tracker"],
+        "participants": ["Creator", "Agent", "Tracker"],
         "messages": [
           [0, 1, "Report the drift"],
           [1, 2, "Check for an existing fix"],
@@ -308,7 +312,7 @@
           ["tests", "Replay the lost focus event and check that both axes reset", false],
           ["budget", "Check the remaining allowance before the worker starts", false]
         ],
-        "participants": ["Lead", "Worker", "Tests"],
+        "participants": ["Agent", "Worker", "Tests"],
         "messages": [
           [0, 1, "Assign the input bug"],
           [1, 2, "Reproduce lost focus"],
@@ -362,7 +366,7 @@
           ["tickets", "Identify the step waiting on Controls", false],
           ["history", "Find the last test result and when Flight reported it", false]
         ],
-        "participants": ["Creator", "Lead", "History"],
+        "participants": ["Creator", "Agent", "History"],
         "messages": [
           [0, 1, "Ask about Flight"],
           [1, 2, "Read the current ticket"],
@@ -383,7 +387,7 @@
           ["github", "Check the Controls branch for the promised input reader", false],
           ["listeners", "Identify which branch update would wake Flight", false]
         ],
-        "participants": ["Lead", "GitHub", "Creator"],
+        "participants": ["Agent", "GitHub", "Creator"],
         "messages": [
           [0, 1, "Verify the branch tip"],
           [1, 0, "No matching export yet"],

@@ -60,7 +60,8 @@ function validate(list: Leaf[]) {
   assert.equal(new Set(list.map(l=>anchor(l.name))).size,list.length,'Duplicate skill route')
   for (const l of list) {
     const validName = l.id === 'BO-42' ? l.name === '/aiur'
-      : l.id === 'donate' ? l.name === '/aiur donate' : /^\/aiur-[a-z-]+( [a-z-]+)?$/.test(l.name)
+      : l.id === 'donate' || l.id === 'updates' ? l.name === '/aiur ' + l.id
+      : /^\/aiur-[a-z-]+( [a-z-]+)?$/.test(l.name)
     assert(l.task && l.owner && validName, l.name)
     if (l.rule) assert(Object.hasOwn(rules,l.rule),'Unowned rule ' + l.rule)
     visit(l.id)
@@ -145,6 +146,10 @@ const request = new Map(index.get('BO-15')!.when)
 assert.equal(request.get('A typed setting or enforced bound is unclear'), 'BO-21')
 assert.equal(request.get('The review needs aggregate evidence of approvals or corrections'), 'BO-33')
 assert.deepEqual(selectedRules('BO-15','brief'), ['intent'])
+// Quiet checks never enter this graph. A changed source can leave just one open question.
+assert.deepEqual(selectedRules('updates'), [])
+assert.deepEqual(selectedRules('BO-42','updates','BO-20'), ['discovery'])
+assert.throws(()=>selectedRules('updates','BO-01'), /Unrelated guide/)
 // Quota loss and stale data are different questions, even if both targets resolve.
 const dashboard = new Map(index.get('BO-48')!.when)
 assert.equal(dashboard.get('Navigation coincides with GitHub quota loss'), 'BO-02')

@@ -417,5 +417,26 @@
     "features": ["Reuse one refresh across callers","Recover missed events","Recheck current state before writing"],
     "diagram": {"input":["github-mark","GitHub"],"center":"Cache","work":["arrow-path","Shared refresh"],"signal":["signal","Events"],"recipient":["agent","Agents"],"outputs":[["ticket","Issues"],["merge-branches","Pull requests"],["check-badge","Checks"]]},
     "boundary": "A shared read cache should work for scripts without a webhook service. Event ingestion can reuse it when installed."
+  },
+  {
+    "name": "Updates",
+    "category": "extend",
+    "members": [],
+    "summary": "Track what changed across your providers and see which updates matter to your project.",
+    "choice": "composition",
+    "features": ["Find new tools, services and artists","Check releases against your project","Draft routine upgrades or ask for a decision"],
+    "diagram": {"input":["clipboard-document-list","Providers"],"center":"Updates","signal":["bell","Changes"],"recipient":["user-circle","Owner"],"work":["document-magnifying-glass","Impact"],"outputs":[["merge-branches","Draft PR"],["question-mark-circle","Request"]]},
+    "capability": {
+      "id": "updates",
+      "icon": "arrow-path",
+      "level": 4,
+      "skill": "/aiur updates",
+      "cli": "aiur updates check",
+      "interfaces": ["Skill","CLI"],
+      "uses": ["group-triggers","research-spike","request"],
+      "spec": "docs/spec/updates.md",
+      "ticket": 9419
+    },
+    "boundary": "Track changes since the last complete check. Reuse an existing updater for routine fixes. Only investigate new evidence that could affect this project. Ask the owner before adopting a feature."
   }
 ]

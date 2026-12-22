@@ -4,6 +4,8 @@ A reader wants to know what a component does, what to supply and what happens if
 
 ## Proposed project settings
 
+Use [Review and merge authority](../launch/REVIEW-CYCLE.md#review-and-merge-authority) for the independent model requirement, permitted merge caller and repository mode. [Updates](../../../../spec/updates.md#merge-policy) may tighten that decision for a specific kind of change.
+
 Use **`.aiur/v1.yaml`** for the project example. This is a V1 design proposal. Existing V0 configuration stays separate. A single package can take typed options directly. A caller using a file selects the relevant section and passes those options to the package. A standalone component needs no global configuration service.
 
 - Each section belongs to one component. Include only the components you use. Read the [Configuration contract](../components/BO-21.md#interfaces) when combining profiles or applying temporary overrides.

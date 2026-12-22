@@ -44,6 +44,27 @@ test('Donate branches from the directory to one planned guide and keeps existing
   assert(text('SKILL-MAP.svg').includes('id="entry-' + guide.number + '"'))
 })
 
+test('Updates opens one Integrate guide and consults only the skill for the outstanding question', () => {
+  const { capability, category } = JSON.parse(text('groups.json')).find(g => g.name === 'Updates')
+  const guide = byId.get(capability.id)
+  assert.ok(guide, 'Missing Updates guide')
+  assert.equal(guide.name, '/aiur updates')
+  assert.equal(guide.name, capability.skill)
+  assert.equal(guide.owner, 'updates')
+  assert.equal(guide.status, 'Guide')
+  assert.equal(guide.area, category)
+  assert.equal(guide.area, 'extend')
+  assert.equal(pluginName(guide.name), 'aiur:discover updates')
+  assert.equal(guide.guide, '../../../../spec/updates.md#agent-brief')
+  const spec = text(guide.guide.split('#')[0])
+  assert.equal(spec, readFileSync(capability.spec, 'utf8'))
+  assert.match(spec, /^## Agent brief$/m)
+  assert.match(spec, /\/issues\/9419\)/)
+  assert(byId.get('BO-42').when.some(([,id]) => id === guide.id))
+  assert.deepEqual(guide.when.map(([,id])=>id), ['BO-55','BO-20','BO-15'])
+  assert(text('SKILLS.md').includes('](' + guide.guide + ')'))
+})
+
 test('every rule points back to its exact consumers and every map target resolves', () => {
   const study = text('../../studies/skills.md')
   const map = text('SKILL-MAP.svg')

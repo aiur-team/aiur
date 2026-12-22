@@ -8,14 +8,15 @@ These are proposed V1 behaviors. A walkthrough is a design check. It cannot acti
 
 | Decision | Evidence that lets the next step start |
 | --- | --- |
-| [Set up](PLANNING.md#set-up-the-project) | A Claude lead loads the executor guidance. The creator approves project access and chooses a solo duel. A voice transcript can carry the same request. |
+| [0. Set up the factory](PLANNING.md#set-up-the-project) | The creator asks an agent to set up Aiur with default settings. `/aiur-init` previews changes and preserves existing choices. |
+| [1. Clarify](PLANNING.md#set-up-the-project) | A separate game request loads the executor guidance. The creator chooses a solo duel with keyboard and touch. |
 | [Plan](PLANNING.md#one-owner-per-change) | Parallel research identifies a single Controls owner. Flight can test sample input before the real interface exists. Check active work and reserve shared files once. An [optional index](../integration/CODE-NAVIGATION.md) can narrow source lookup. |
 | [Choose a route](MODEL-REGISTRY.md#resolve-a-model) | Record the model family, exact revision, effort, account and authority. Resolve gateway defaults, repository preferences, trusted ticket labels and allowed temporary overrides. Check capacity and [cost](../components/BO-25.md) before each admission. |
 | [Start](DELEGATION.md#local-delegation) | Two workers illustrate a wider build. Reuse a verified checkout seed. Bind a private workspace, assigned role and selected skills to the actual session. A worker can delegate within the same limits. Use native tools only when required history, review and messaging survive. |
 | [Coordinate](PROGRESS.md#wait-for-a-commit) | Flight watches its own issue, the Controls branch and later both PRs. Khala carries the cross-account question. Flight tests sample inputs while it waits. A matching commit event prompts a check. Only Workflow can resume the parked step after verifying the revision, permission and remaining budget. |
 | [Follow](PROGRESS.md#local-progress) | A configurable reminder collects a percentage and a step at a natural turn boundary. No new turn on a timer. Authorized viewers see progress, blockers and the creator’s [mock and prototype decisions](PLANNING.md#from-mock-to-playable-hud). |
 | [Review](REVIEW-CYCLE.md#start-on-readiness) | A ready event starts a different model. The writer can respond while review finishes. Two findings, a partial fix and a final handback exercise the pause, restart and exact-head rules. Only the approved candidate can reach release. |
-| [Improve](../integration/OPTIMIZE.md#record-and-diagnose) | Analytics records, Optimize investigates and Experiments specifies an approved comparison. Check the [product boundary](../integration/SCOPE.md) before using external data. |
+| [Improve](../integration/OPTIMIZE.md#record-and-diagnose) | Analytics records, Optimize investigates and Experiments specifies an approved comparison. [Updates](../../../../spec/updates.md) checks whether a client release could simplify the Controls handoff. Check the [product boundary](../integration/SCOPE.md) before using external data. |
 
 A stage is an illustration of one run. Optional tools can be absent. A skipped integration, a negative result and an unknown result must remain distinguishable. The high-level factory animation is a shorter explanation of the same design.
 
