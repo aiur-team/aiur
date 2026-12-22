@@ -54,6 +54,27 @@
     "boundary": "Place ready work on a host with enough capacity. Leave dependency order and budget shares to Priorities."
   },
   {
+    "name": "Aiur",
+    "category": "run",
+    "members": [],
+    "summary": "Set up a software factory with one package. Add components as your project needs them.",
+    "choice": "composition",
+    "features": ["Start with a ready-to-use setup","Use each component’s own defaults","Load optional tools only when needed"],
+    "diagram": {"input":["folder-open","Project"],"center":"Aiur","work":["adjustments-horizontal","Setup"],"outputs":[["squares-2x2","Factory"]]},
+    "capability": {
+      "id": "aiur",
+      "icon": "aiur",
+      "level": 4,
+      "skill": "/aiur-init",
+      "cli": "aiur --help",
+      "interfaces": ["Skill","CLI"],
+      "uses": ["project-setup","cli","executor-fallback"],
+      "spec": "docs/spec/aiur.md",
+      "ticket": 9422
+    },
+    "boundary": "The factory package uses each component’s own defaults, permissions and entry points. Setup starts no workers."
+  },
+  {
     "name": "Runner",
     "category": "run",
     "members": ["group-runner","capability-routing"],

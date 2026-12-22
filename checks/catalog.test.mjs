@@ -12,7 +12,7 @@ const run = (...args) => execFileSync(process.execPath, ['--permission', '--allo
   { encoding:'utf8', timeout:45_000, stdio:'pipe' }).trim()
 
 test('each active tool has exactly one public group and a link back from its specification', () => {
-  assert.equal(catalog.length, 46)
+  assert.equal(catalog.length, 47)
   assert.equal(new Set(catalog.map(g => g.name.toLowerCase())).size, catalog.length)
   assert.deepEqual(new Set(catalog.map(g => g.category)), new Set(plan.epics.map(e => e.key)))
   assert.deepEqual(catalog.flatMap(g => g.members).sort(), active.map(t => t.component).sort())
@@ -30,10 +30,33 @@ test('each active tool has exactly one public group and a link back from its spe
   }
 })
 
-test('Donate is discoverable without taking over a tool or authorizing work', () => {
+test('Aiur reuses the setup and help entries without registering a new tool or alias', () => {
   const products = catalog.filter(g => g.choice === 'composition')
-  assert.deepEqual(products.map(g => g.name), ['Donate','Updates'])
-  const donate = products.find(g=>g.name==='Donate')
+  assert.deepEqual(products.map(g => g.name), ['Aiur','Donate','Updates'])
+  const aiur = catalog.find(g => g.category === 'run')
+  assert.equal(aiur.name, 'Aiur')
+  assert.deepEqual(aiur.members, [])
+  const {id, icon, level, skill, cli, interfaces, uses, spec, ticket} = aiur.capability
+  assert.deepEqual([id, icon, level, spec, ticket], ['aiur','aiur',4,'docs/spec/aiur.md',9422])
+  assert.deepEqual(uses, ['project-setup','cli','executor-fallback'])
+  assert.deepEqual(interfaces, ['Skill','CLI'])
+  assert.deepEqual([skill, cli], ['/aiur-init','aiur --help'])
+  const ports = JSON.parse(read('integration/interfaces.json')).flatMap(row => [row,...row.more ?? []])
+  for (const [entry, owner] of [[skill,'BO-54'], [cli,'BO-45'], ['/aiur','BO-42']]) {
+    assert.deepEqual(ports.filter(p=>p.entry===entry || p.cli===entry).map(p=>p.owner), [owner])
+  }
+  const handoff = run('groups', 'aiur')
+  assert.match(handoff, /#9422.+design review only/)
+  for (const slug of uses) {
+    const owner = active.find(t=>t.component===slug)
+    assert.ok(handoff.includes('node docs/v1.mts '+owner.id))
+  }
+  assert.equal(JSON.parse(read('integration/scopes.json')).aiur.product, null)
+  assert.ok(groupGuide().includes('../../../../spec/aiur.md'))
+})
+
+test('Donate is discoverable without taking over a tool or authorizing work', () => {
+  const donate = catalog.find(g=>g.name==='Donate')
   assert.deepEqual(donate.members, [])
   assert.equal(donate.category, 'usage')
   const { id, level, ticket, uses } = donate.capability

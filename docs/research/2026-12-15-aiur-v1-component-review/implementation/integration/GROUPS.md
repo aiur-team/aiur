@@ -1,6 +1,6 @@
-# The 46 Aiur groups
+# The 47 Aiur groups
 
-The [catalog](groups.json) lists 46 product components. 44 groups organize 76 active tools. [Donate](#donate) has a standalone local helper. [Updates](#updates) is a planned workflow. Both keep the existing tool owners. Each component has one card, three features and one diagram. A listing grants no permissions and adds no build prerequisite.
+The [catalog](groups.json) lists 47 product components. 44 groups organize 76 active tools. [Aiur](#aiur) is the proposed factory package. [Donate](#donate) has a standalone local helper. [Updates](#updates) is a planned workflow. All three reuse existing tools. A listing grants no permissions and adds no build prerequisite.
 
 **21 separate** groups have one member. **14 browsing groups** collect related operations. **6 optional setups** suggest tools for a job. **3 shared code candidates** have a specific reuse test. See the [packaging rules](../requirements.md#component-packages) and [independent jobs](INDEPENDENT.md).
 
@@ -73,6 +73,16 @@ Place ready work on a host with enough capacity. Leave dependency order and budg
 - Code — Supply eligible jobs and current machine limits. Placement alone starts nothing.
 
 ## Orchestrate
+
+### Aiur
+
+**Factory package** — [Specification](../../../../spec/aiur.md) / [Proposal #9422](https://github.com/aiur-team/aiur/issues/9422)
+
+The factory package uses each component’s own defaults, permissions and entry points. Setup starts no workers.
+
+- Factory — Prepare a project with the default factory setup and add tools as needed.
+- Factory use only in V1.
+- Skill and code — Preview the selected components and check approval before installation. Starting work requires its own authorization.
 
 ### Runner
 
