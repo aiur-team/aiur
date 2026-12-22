@@ -7,6 +7,16 @@ description: Match a donor’s spare allowance to one open issue, share a draft 
 
 Use the donor’s own local client and GitHub account. This checkout serves **aiur-team/aiur**. A project approves work by listing its scope and keeping the GitHub offer open. “Approved assignment” in older prompts means this live offer. No GitHub assignment, account link or reply from a maintainer is needed.
 
+## Ask first
+
+Before setup, ask which outcome the person wants. Offer a **private estimate** first, a one-time reminder or one supervised task. Explain the [settings](USAGE.md) before asking for usage data. Recommend the defaults and wait for a choice.
+
+- **When to start** (`steps`). Within the final 72, 48 and 24 hours, keep 80%, 40% and 20% respectively. Earlier, keep everything.
+- **How much to keep** (`reservePercent`). An optional minimum raises the reserve at any step. The default adds no extra minimum.
+- **How much to give** (`maximumPercent`). At most 30% of each full allowance across projects per reset by default. Zero pauses donations. A new step never refills the cap.
+
+Offer to adjust any of these locally. Confirm the settings back in plain language. A preview is an estimate, never permission to spend. For an estimate or reminder, stop after step 3 below. Offer the optional calendar reminder only with permission. Never turn a reminder into a worker.
+
 ## Check before work
 
 1. Ask before checkout, local model inspection or using GitHub. Explain what will be public. Use Node 24, Git, signed-in GitHub CLI and the official Codex or Claude Code subscription client. Never ask for credentials, change billing, switch accounts or start a paid or background agent.
@@ -20,7 +30,7 @@ git rev-parse HEAD
 git ls-remote origin refs/heads/v1
 ```
 
-3. Read [usage and limits](USAGE.md) locally. Ask the donor to check all windows and paid fallback. Use their private numbers **outside the checkout**. Start with an estimate. Stop at a reminder if they need guaranteed headroom, their client cannot bound the risk, or the estimate leaves no spare allowance. No model turn to probe usage.
+3. Read [usage and limits](USAGE.md) locally. Ask the donor to check all windows and paid fallback. Apply the agreed settings to the local preview and all later checks. Use their private numbers **outside the checkout**. Start with an estimate. Stop at a reminder if they need guaranteed headroom, their client cannot bound the risk, or the estimate leaves no spare allowance. No model turn to probe usage. Show the estimate and limiting window. Wait for explicit permission to look for work.
 4. Check the current model and find an [open offer](https://github.com/aiur-team/aiur/issues?q=is%3Aissue%20is%3Aopen%20label%3Adonate%3Aopen). Use `next` for live priority. An old link, the offline list, a comment or this guide grants no work.
 
 ```sh
