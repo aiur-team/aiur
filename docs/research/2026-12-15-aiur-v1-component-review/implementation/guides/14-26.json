@@ -70,9 +70,9 @@
   {
     "id": "BO-17",
     "features": [
-      ["Choose changes to follow","Watch issues, pull requests, checks, reviews or individual comments."],
+      ["Choose changes to follow","Watch tickets, linked PRs, comments, reviews, checks and upstream branches, even before a PR opens."],
       ["Recognize edits","Count a comment once across sources and report each new version separately."],
-      ["Resume after a gap","Resume at the last complete update. Check the current PR revision before waking blocked work."]
+      ["Resume after a gap","Recover missed changes. Recheck the exact branch or PR head before relying on it."]
     ],
     "diagram": {
       "input": ["github-mark","Repo changes"],
@@ -83,7 +83,7 @@
     "judgment": [],
     "rules": ["Match each change to its revision","Ignore late copies of older edits","Save progress after complete reads"],
     "config": {"section": "repository_mirror", "entries": [
-      ["event_types",["pullRequest","comment","review"],"Watch pull requests and the discussions around them."]
+      ["event_types",["issue","pullRequest","comment","review","check","branch"],"Follow the assigned work and its dependencies. A branch update can trigger a check before a PR opens."]
     ]},
     "example": ["Receive a comment by webhook, find it again during a catch-up read, then see the reviewer edit it.","The stream shows the original comment once and the edit once."],
     "recovery": ["A catch-up read stops midway","Resume from the last complete checkpoint when the API budget allows and keep the gap visible until then."]
@@ -115,7 +115,7 @@
     "id": "BO-19",
     "features": [
       ["Map out a workflow","Connect steps by what they need and spot circular dependencies before launch."],
-      ["Wait only where needed","Keep independent steps running while a reviewer checks a specific version."],
+      ["Wait only where needed","Finish independent steps. When a branch changes, check the missing result before resuming."],
       ["Reuse verified outputs","Recheck changed inputs. A successful build can still miss part of the request."]
     ],
     "diagram": {
@@ -128,7 +128,8 @@
     "rules": ["Check dependencies before starting","Match reviews to the right version","Preserve retry limits on restart"],
     "config": {"section": "workflow", "entries": [
       ["steps",["mockup","prototype","build"],"Name the stages of a design workflow."],
-      ["review_gates",["prototype"],"Require approval of the prototype before the build."]
+      ["review_gates",["prototype"],"Require approval of the prototype before the build."],
+      ["review_comments","draft","Draft findings by default. Use publish only with an authorized host that can verify the PR and recover its own posts."]
     ]},
     "example": ["Approve a prototype, then restart the workflow during implementation.","The saved prototype stays approved and the agent can continue the unfinished build."],
     "recovery": ["A step stopped reporting after launch","Check the original attempt. Wait for a confirmed failure before spending a retry."]
@@ -223,9 +224,9 @@
   {
     "id": "BO-24",
     "features": [
-      ["Connect models and accounts","Use an eligible Claude or Codex sign-in without an API key. Keep API billing a separate choice."],
-      ["Set account priority","Choose a default order or let Smart use eligible allowance before it expires."],
-      ["Keep task limits","Honor pins and budgets on every retry. Higher effort needs separate approval and spare quota."]
+      ["Use subscriptions or APIs","Use an eligible Claude or Codex sign-in without an API key. Approve API billing separately."],
+      ["Set account priority","Keep one order for eligible routes. Smart can use expiring allowance first within your limits."],
+      ["Match effort to complexity","Set defaults for levels 1 to 5. Override a model or effort for one ticket while keeping hard limits."]
     ],
     "diagram": {
       "input": ["user-group","Routes"],
@@ -236,11 +237,13 @@
     "judgment": ["Choose interchangeable models","Decide which account can pay"],
     "rules": ["Honor model and account pins","Apply order or Smart allocation","Check limits before raising effort"],
     "config": {"section": "providers", "entries": [
-      ["route_priority",["review-work","general-team"],"Try registered choices in this order. Each name identifies a model, login and billing source."],
+      ["route_priority",["review-work","general-team","flight-fable","flight-opus"],"Try registered choices in this order. Each name identifies a model, login and billing source."],
       ["allocation","ordered","Use ordered for fixed priority or smart to prefer eligible allowance that would expire unused."],
-      ["boost",false,"Allow higher effort only with verified surplus. Smart allocation works with this off."]
+      ["boost",false,"Allow higher effort only with verified surplus. Smart allocation works with this off."],
+      ["complexity.level_5.model","claude-fable:latest","Select a model for five-point work. Use level_1 through level_5. A family needs a fresh stable release."],
+      ["complexity.level_5.effort","high","Set the requested effort independently. A model-only tag keeps it. Check support and limits before spending."]
     ]},
-    "example": ["A team review can use either account at medium effort. Work quota resets tonight. Smart is on and boost is off.","If work has spare quota, use it at medium. A team-only pin keeps the review on the team account."],
+    "example": ["For complexity:5, the project requests Fable at high effort. Add model:claude-opus to a single review ticket.","Preview the latest stable Opus at high effort. If that route cannot use high, wait for a supported choice."],
     "recovery": ["A login now points to a different account","Stop before sending work. Verify the binding and funding again. Keep existing chats on their original accounts."]
   },
   {

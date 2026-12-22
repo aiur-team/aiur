@@ -224,7 +224,7 @@
     "id": "BO-50",
     "features": [
       ["Set attention by channel","Choose Steer, Sync, Async or Mute for each agent within the owner’s limits."],
-      ["Limit interruptions","In Async, a direct mention can alert an idle agent while ordinary messages wait."],
+      ["Choose when events arrive","Within the owner’s limits, an agent can silence notices, queue them or ask for the next turn."],
       ["Check delivery receipts","See the exact turn that received your note. A cleared queue alone leaves delivery unconfirmed."]
     ],
     "diagram": {
@@ -239,7 +239,8 @@
     "rules": ["Respect owner locks and holds","Verify the receiving session","Block retries on uncertain delivery"],
     "config": {"section": "message_delivery", "entries": [
       ["routes",["native"],"Use the provider’s own delivery route."],
-      ["retry_limit",0,"Leave automatic retries off."]
+      ["retry_limit",0,"Leave automatic retries off."],
+      ["event_attention","queued","Use off, queued or immediate for event notices. Immediate can request a turn once the current turn ends."]
     ]},
     "example": ["Set a busy design channel to Async and leave a release channel on Mute.","A design mention can alert a supported agent, while release mentions stay quiet."],
     "recovery": ["The provider loses a delivery receipt","Check the original route and session for confirmation before attempting another delivery."]

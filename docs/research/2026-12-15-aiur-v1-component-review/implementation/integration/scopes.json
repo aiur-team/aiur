@@ -1,0 +1,272 @@
+{
+  "intake": {
+    "factory": "Find related work before opening a new issue.",
+    "product": "Match a player’s missing save report to an existing support ticket.",
+    "boundary": "both",
+    "guard": "Search only the chosen tracker. Let its owner approve any consolidation."
+  },
+  "research": {
+    "factory": "Trace how touch input works and test the riskiest assumption.",
+    "product": "Investigate a creator’s balance question using selected match replays.",
+    "boundary": "skill",
+    "guard": "Choose the question, permitted evidence and readers for each research note."
+  },
+  "tickets": {
+    "factory": "Track ownership, progress and the change that unblocks a ticket.",
+    "product": "Show players the status of their own save recovery tickets.",
+    "boundary": "code",
+    "guard": "Use a supported tracker. Expose only fields the player can read."
+  },
+  "priorities": {
+    "factory": "Find independent work that can start before an upstream change lands.",
+    "product": "Order a studio’s queued asset jobs by project and dependency.",
+    "boundary": "code",
+    "guard": "Connect the studio’s queue and projects. Leave machine selection to Scheduler."
+  },
+  "workflows": {
+    "factory": "Resume integration when the required interface passes its checks.",
+    "product": "Resume narration when the creator approves the current mission script.",
+    "boundary": "code",
+    "guard": "Track each workflow separately. Match approvals to the exact script revision."
+  },
+  "scheduler": {
+    "factory": "Place workers on machines that meet their requirements.",
+    "product": "Find a graphics machine for a creator’s replay export.",
+    "boundary": "code",
+    "guard": "Supply eligible jobs and current machine limits. Placement alone starts nothing."
+  },
+  "runner": {
+    "factory": "Recover a test result after losing the worker connection.",
+    "product": "Ask an editor assistant to summarize the creator’s selected mission.",
+    "boundary": "both",
+    "guard": "Restrict each agent’s tools, data and delegation to its assigned task."
+  },
+  "sandbox": {
+    "factory": "Restrict a test worker’s files, network access and memory.",
+    "product": "Isolate an editor assistant reading an uploaded map.",
+    "boundary": "code",
+    "guard": "Apply the creator’s file and resource limits to every child process."
+  },
+  "workspaces": {
+    "factory": "Prepare private checkouts of the same verified game commit.",
+    "product": "Give an assistant a private draft of a creator’s Git-backed world.",
+    "boundary": "code",
+    "guard": "Verify the world repository and commit. Keep writable copies separate."
+  },
+  "gateway": {
+    "factory": "Check a build machine’s identity and available capacity.",
+    "product": "Run an approved capture on a studio machine.",
+    "boundary": "code",
+    "guard": "Register the capture action. Grant access only for the selected machine and build."
+  },
+  "fleet": {
+    "factory": "Compare worker reports from both gateways and flag stale claims.",
+    "product": "Show studio operators which machines last reported each editor assistant job.",
+    "boundary": "code",
+    "guard": "Use reports from participating gateways. Limit each studio to its own projects."
+  },
+  "history": {
+    "factory": "Reconstruct a pause between a test run and integration.",
+    "product": "Show a creator where a narration attempt stopped.",
+    "boundary": "code",
+    "guard": "Read only this creator’s job records. Check transcript access separately."
+  },
+  "events": {
+    "factory": "Publish a branch update to subscribers waiting for a specific change.",
+    "product": "Notify the editor timeline when a scene finishes rendering.",
+    "boundary": "code",
+    "guard": "Separate event sources and read positions by project. Recheck access on replay."
+  },
+  "executor": {
+    "factory": "Delegate independent work within the approved budget.",
+    "product": "Coordinate a creator’s narration and thumbnail tasks.",
+    "boundary": "skill",
+    "guard": "Give the lead only approved operations, limits and a clear stopping point."
+  },
+  "review": {
+    "factory": "Check findings and approvals against the current pull request revision.",
+    "product": null,
+    "boundary": "code",
+    "guard": "Requires repository review evidence. Use Request for creative approvals."
+  },
+  "ci": {
+    "factory": "Trace a failed steering check to the responsible build job.",
+    "product": null,
+    "boundary": "skill",
+    "guard": "Requires a specific build attempt and its logs. Player incidents need runtime evidence."
+  },
+  "tests": {
+    "factory": "Compare steering behavior across browser and desktop builds.",
+    "product": null,
+    "boundary": "code",
+    "guard": "Checks software behavior and code changes. The editor defines playable level requirements."
+  },
+  "merge": {
+    "factory": "Confirm the approved revision reached the main branch.",
+    "product": null,
+    "boundary": "code",
+    "guard": "Requires a reviewed pull request and permission to change the target branch."
+  },
+  "release": {
+    "factory": "Verify which game build reached the preview machine.",
+    "product": null,
+    "boundary": "code",
+    "guard": "Software deployment credentials cannot authorize publication of a creator’s world."
+  },
+  "contracts": {
+    "factory": "Check a worker command’s inputs, results and error examples.",
+    "product": "Validate an editor extension’s declared scene commands before listing them.",
+    "boundary": "code",
+    "guard": "The app supplies the command rules. Its handler checks permission at use."
+  },
+  "models": {
+    "factory": "Resolve a ticket’s model, account and effort against current policy.",
+    "product": "Choose an approved model for the editor’s dialogue assistant.",
+    "boundary": "code",
+    "guard": "Respect the configured account order. Verify each release, permission and payment source."
+  },
+  "usage": {
+    "factory": "Read the usage billed to a ticket or check a provider balance.",
+    "product": "Show the studio’s remaining OpenRouter balance for its dialogue assistant.",
+    "boundary": "code",
+    "guard": "Use the studio’s provider account. Show when the balance was last checked."
+  },
+  "budget": {
+    "factory": "Reserve both workers’ costs against the same project limit.",
+    "product": "Cap dialogue generation costs for a studio’s editor projects.",
+    "boundary": "code",
+    "guard": "Track each job separately and enforce shared account limits across all projects."
+  },
+  "donate": {
+    "factory": "Offer reviewed tasks to contributors with spare subscription allowance.",
+    "product": null,
+    "boundary": "both",
+    "guard": "The donor authorizes contributions at setup. Only the project owner can merge."
+  },
+  "analytics": {
+    "factory": "Record when a build pauses and query its restart history.",
+    "product": "Record editor starts, failures and missing results by release.",
+    "boundary": "code",
+    "guard": "Keep product records separate from factory history. Only Optimize investigates causes."
+  },
+  "experiments": {
+    "factory": "Compare checkout times with and without a prepared workspace.",
+    "product": "Compare editor load failures before and after a release.",
+    "boundary": "both",
+    "guard": "Before-and-after results describe change. A causal claim needs a suitable study design."
+  },
+  "optimize": {
+    "factory": "Investigate why ready jobs waited while workers were idle.",
+    "product": "Investigate failed editor loads and propose a reversible change.",
+    "boundary": "skill",
+    "guard": "Recommend a change with supporting evidence. A trial still needs approval."
+  },
+  "chat": {
+    "factory": "Share a handoff across machines in an authorized Khala channel.",
+    "product": "Let collaborators discuss a scene in their editor.",
+    "boundary": "code",
+    "guard": "Keep drafts and history with the selected account, project and thread."
+  },
+  "request": {
+    "factory": "Route a decision to the right person and record their answer.",
+    "product": "Ask a creator to approve a particular mission preview.",
+    "boundary": "both",
+    "guard": "Check who can answer and which preview they saw before recording approval."
+  },
+  "voice": {
+    "factory": "Dictate a bug report into an editable ticket draft.",
+    "product": "Read a mission briefing aloud in the player’s chosen voice.",
+    "boundary": "code",
+    "guard": "Select the approved voice provider. Narration needs no microphone access."
+  },
+  "listeners": {
+    "factory": "Check whether Flight received the latest handoff during its turn.",
+    "product": "Let approved creator mentions wake the editor assistant.",
+    "boundary": "code",
+    "guard": "Recheck the channel, recipient, session and listening preferences before delivery."
+  },
+  "alerts": {
+    "factory": "Group repeated provider failures into one incident.",
+    "product": "Suppress a preview reminder after the creator answers.",
+    "boundary": "code",
+    "guard": "Match each reminder to a current Request, recipient and subscribed device."
+  },
+  "devices": {
+    "factory": "Show the waiting build queue on a Stream Deck key.",
+    "product": "Bind a Stream Deck key to an editor preview command.",
+    "boundary": "code",
+    "guard": "Register the command and reject presses after the displayed project changes."
+  },
+  "cli": {
+    "factory": "Read the saved build order from a terminal.",
+    "product": "List a creator’s scenes through an editor command.",
+    "boundary": "code",
+    "guard": "The app must register its own commands and preserve the caller’s permissions."
+  },
+  "terminal": {
+    "factory": "Reconnect to the lead’s original local project session.",
+    "product": null,
+    "boundary": "both",
+    "guard": "Access requires the local user’s verified project and terminal session."
+  },
+  "sdk": {
+    "factory": "Read permitted ticket costs from a TypeScript build tool.",
+    "product": "Look up a creator’s scenes in the desktop editor.",
+    "boundary": "code",
+    "guard": "Connect the editor’s own scene lookup and check the expected response format."
+  },
+  "mcp": {
+    "factory": "Offer a coding assistant approved quota and ticket usage reads.",
+    "product": "Let an editor assistant list scenes the creator can access.",
+    "boundary": "both",
+    "guard": "Use MCP Builder with the editor’s own handler and permissions."
+  },
+  "api": {
+    "factory": "Stream build updates to an authorized project status page.",
+    "product": "Stream each creator’s export progress into their editor.",
+    "boundary": "code",
+    "guard": "Expose separate routes and check project membership before streaming updates."
+  },
+  "dashboard": {
+    "factory": "Inspect Flight’s blockers, owner and latest checks.",
+    "product": "Show a creator’s narration and thumbnail jobs together.",
+    "boundary": "code",
+    "guard": "Supply authorized jobs to the activity view. Clear selections when projects change."
+  },
+  "ui": {
+    "factory": "Confirm a worker pause in a keyboard-accessible dialog.",
+    "product": "Confirm a scene deletion in the editor’s own theme.",
+    "boundary": "code",
+    "guard": "Keep styles local. The host checks permission and performs the action."
+  },
+  "skills": {
+    "factory": "Resolve the required guides for each worker role.",
+    "product": "Give an editor assistant the studio’s approved dialogue guide.",
+    "boundary": "both",
+    "guard": "Select trusted guidance for each client. Verify it reaches the intended session."
+  },
+  "docs": {
+    "factory": "Publish guides for the factory commands available in each release.",
+    "product": "Offer searchable help for the editor’s released scene commands.",
+    "boundary": "code",
+    "guard": "Use public command descriptions and examples verified for that version."
+  },
+  "artifacts": {
+    "factory": "Verify the approved design export before implementing the HUD.",
+    "product": "Fetch one approved artwork revision for a creator’s scene.",
+    "boundary": "both",
+    "guard": "Check the source account, file version and permitted destination. The editor handles import."
+  },
+  "setup": {
+    "factory": "Preview repository changes before installing selected components.",
+    "product": "Explain which studio setting controls the creator’s export.",
+    "boundary": "code",
+    "guard": "Supply the editor’s settings and limits. Keep repository setup separate."
+  },
+  "github": {
+    "factory": "Recover missed review comments on a pull request.",
+    "product": "Show creators new comments on their GitHub scene submissions.",
+    "boundary": "code",
+    "guard": "Read only authorized repository discussions. Keep private results separate for each audience."
+  }
+}

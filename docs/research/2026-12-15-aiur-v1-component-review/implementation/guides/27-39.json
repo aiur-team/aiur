@@ -114,7 +114,7 @@
   {
     "id": "BO-32",
     "features": [
-      ["Revisit a past step","Rebuild one attempt as it looked before a later update or correction."],
+      ["Revisit a past step","See the worker’s percentage estimate and its age at the selected point, before later corrections."],
       ["Explain a wait","Show the last known step, the reason it waited and the age of the evidence."],
       ["Check the exact output","Show exit status separately from checks on the files this attempt produced."]
     ],
@@ -133,24 +133,24 @@
   {
     "id": "BO-33",
     "features": [
-      ["Track time to delivery","Report the closing merge, verified delivery and age of unfinished tickets."],
-      ["Locate stalled work","Combine overlapping waits so the same hour counts once per ticket."],
-      ["Spot unused capacity","Count free slots only when records show eligible jobs waiting to start."]
+      ["Record facts from any component","Keep each event with its subject, time and source. Measure overlapping waits once per ticket."],
+      ["Trace a stalled task","Read the sequence of pauses, inputs and starts. Follow a source link or see where records are missing."],
+      ["Record app metrics at the source","With opt-in, count editor loads and failures by product, project and version in the app’s own store."]
     ],
     "diagram": {
-      "input": ["ticket","Tickets"],
+      "input": ["signal-pulse","Events"],
       "center": "Analytics",
-      "work": ["rectangle-stack","Run history"],
-      "outputs": [["presentation-chart-line","Delivery times"],["pause-circle","Stalled tickets"],["server","Idle slots"]]
+      "work": ["rectangle-stack","Saved records"],
+      "outputs": [["clipboard-document-list","History"],["document-text","Source links"],["exclamation-triangle","Gaps"]]
     },
-    "judgment": ["Pick a delay to investigate","Suggest a cause worth testing"],
-    "rules": ["Keep the same tickets and time window","Count shared slots and waits once","Report gaps and unfinished tickets"],
+    "judgment": ["Select facts for an optional digest"],
+    "rules": ["Respect scope and source order","Count shared slots and waits once","Report gaps and unfinished work"],
     "config": {"section": "delivery", "entries": [
       ["metrics",["delivery-speed/creation_to_final_merge","delivery-speed/hung_tickets"],"Track time to merge and open tickets quiet for at least 48 hours."],
       ["time_range_days",7,"Use the same seven-day window for each project."]
     ]},
-    "example": ["Review two tickets from last week, one with two merged changes and one still open.","The report counts only the merge that closed the first ticket and shows the age of the open one."],
-    "recovery": ["Machine readings disappear for part of a shift","Mark that interval as unknown. Compare idle time only where both queue and machine records are available."]
+    "example": ["Show the history of a stalled flight task.","It paused at 10:00. The controls check passed at 10:12. Work resumed at 10:20. Each event links to its source."],
+    "recovery": ["Machine readings disappear for part of a shift","Show the gap. Compute slot time only where queue, eligibility and machine records overlap."]
   },
   {
     "id": "BO-34",
