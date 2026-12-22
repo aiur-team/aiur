@@ -3,6 +3,7 @@ import { computed, ref } from 'vue'
 import { withBase, useRouter } from 'vitepress'
 import { providerTags } from '../../src/home/provider-tags.js'
 import Walkthrough from './Walkthrough.vue'
+import CliReference from './CliReference.vue'
 import { glyph } from '../../src/home/glyphs.js'
 import { optionalGroups } from '../../src/home/trials.js'
 import type { PublicGuide } from '../scripts/usage'
@@ -98,7 +99,8 @@ function select(slug: string) {
           </ul>
         </div>
       </div>
-      <Walkthrough :group="group" :guide="guide" />
+      <CliReference v-if="guide.slug === 'cli'" />
+      <Walkthrough v-else :group="group" :guide="guide" />
       <p v-show="agent" class="agent-preface">V1 proposal. Confirm the installed interfaces and permissions before using these examples.</p>
       <GuideTickets :slugs="[row.slug]" />
 

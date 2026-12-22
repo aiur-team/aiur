@@ -2,6 +2,7 @@
 import { computed, ref } from 'vue'
 import { glyph } from '../../src/home/glyphs.js'
 import Walkthrough from './Walkthrough.vue'
+import CliReference from './CliReference.vue'
 import DonateDetails from './DonateDetails.vue'
 import { groupProviders, providerTags } from '../../src/home/provider-tags.js'
 import { data } from './directory.data'
@@ -68,7 +69,8 @@ const rating = computed(() => groupRating(props.group, tools.value))
       </div>
       <DonateDetails v-if="group.capability" :helper="group.capability" :agent="agent" />
       <template v-else>
-        <Walkthrough :group="group" @select="emit('select',$event)" />
+        <CliReference v-if="group.slug === 'cli'" />
+        <Walkthrough v-else :group="group" @select="emit('select',$event)" />
         <p v-show="agent" class="agent-preface">These are proposed interfaces. Check the installed tool and its permissions before use.</p>
         <GuideTickets :slugs="group.members" />
         <GuideChecks :tools="tools" />
