@@ -52,3 +52,20 @@ test('all new static links and fragment targets exist', () => {
   }
   expect([...missing]).toEqual([])
 })
+
+test('docs switcher offers Aiur and Khala while direct Archon links stay readable', async ({page}) => {
+  for (const [path, current] of [['./','Aiur'], ['khala/quick-start','Khala'], ['archon/quick-start','Archon']]) {
+    await page.goto(path)
+    const button = page.getByRole('button',{name:current+' docs. Switch product'})
+    await expect(button).toBeVisible()
+    await button.press('Enter')
+    const menu = page.locator('#product-switcher-menu')
+    await expect(menu.locator('.item-name')).toHaveText(['Aiur','Khala'])
+    await page.keyboard.press('End')
+    await expect(menu.getByRole('menuitemradio').last()).toBeFocused()
+    await page.keyboard.press('Home')
+    await expect(menu.getByRole('menuitemradio').first()).toBeFocused()
+    await page.keyboard.press('Escape')
+    await expect(button).toBeFocused()
+  }
+})

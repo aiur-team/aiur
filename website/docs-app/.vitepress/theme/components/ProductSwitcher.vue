@@ -1,19 +1,21 @@
 <script setup lang="ts">
 // Replaces the default theme's VPNavBarTitle (see the alias in config.ts).
-// The logo and wordmark become a menu button that switches between the Aiur,
-// Archon and Khala docs. It follows the WAI-ARIA menu button pattern: Enter,
+// The menu switches between Aiur and Khala. Direct Archon URLs still work.
+// The switcher follows the WAI-ARIA menu button pattern. Enter,
 // Space and the arrow keys open it, arrows/Home/End move between products,
 // Escape closes it and returns focus to the button, and Tab closes it.
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useData, useRoute, useRouter, withBase } from 'vitepress'
 import { useSidebar } from 'vitepress/theme'
-import { productForPath, products, type Product } from '../../products'
+import { productForPath, products as routes, type Product } from '../../products'
 
 const { page } = useData()
 const { hasSidebar } = useSidebar()
 const route = useRoute()
 const router = useRouter()
 
+// Keep keyboard navigation, type-ahead and the displayed choices in the same order.
+const products = routes.filter(product => product.id !== 'archon')
 const current = computed(() => productForPath(page.value.relativePath))
 
 const open = ref(false)
