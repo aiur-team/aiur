@@ -1,7 +1,8 @@
 ---
 title: Donate
-description: Help build Aiur with spare subscription tokens. Choose what to keep and review the work before sharing it.
+description: Help build Aiur with spare tokens. Choose your limits and review the work.
 layout: page
+
 head:
   - - link
     - rel: canonical
@@ -10,8 +11,9 @@ head:
     - rel: alternate
       type: text/markdown
       href: /docs/donate/agent.md
-      title: Donation instructions for coding agents
+      title: Donate setup for agents
 ---
+
 <script setup>
 import Directory from './components/Directory.vue'
 </script>

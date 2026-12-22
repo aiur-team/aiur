@@ -84,10 +84,9 @@ For a V0 project that intends to prioritize [Gemini 4 Neon on OpenRouter](https:
 
 Check both directions because an agent that receives a message may have no way to reply.
 
-**Returning to a local worker?** Find its project, ticket or role in [Fleet](/components/fleet-view). On supported hosts, [Session Launcher](/components/session-launcher) keeps related agents in separate tmux tabs. Closing a terminal leaves the worker running. Rejoining requires permission on the original host. Headless and cloud workers can use their own recovery methods.
-
 | Recipient | First choice | Check before you rely on it |
 | --- | --- | --- |
+| A local agent in a named tmux tab | Find its ticket or role in [Fleet](/components/fleet-view) | Can [Session Launcher](/components/session-launcher) verify the same worker and your access on the original host? |
 | A helper your agent started | The client’s built-in agent tools | Can the helper still receive input? |
 | Claude on another machine | [Claude session messaging](https://code.claude.com/docs/en/cross-session-messaging) | Check the account, Remote Control and both permissions. A cloud session cannot reply to a local sender through `SendMessage`. |
 | Codex running under a Claude lead | [Runner](/components/group-runner) addresses its own Codex session | Can it steer this turn or only queue a message? A terminal window alone grants no control. |
