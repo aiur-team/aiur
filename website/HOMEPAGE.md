@@ -1,6 +1,6 @@
 # Aiur homepage
 
-Aiur stands for **AI Unit Runtime**. The [homepage](index.html) at `/` shows one factory scene, one directory with all 45 components and a prompt to copy into an agent. [Docs](docs-app/) explain each proposal. Current installation instructions and supported skills stay in [Quick start](https://aiur.team/docs/guide/quick-start) and [Skills](https://aiur.team/docs/skills). The prompt names the public site. [The agent guide](public/llms.txt) explains how to assess an existing workflow.
+Aiur stands for **AI Unit Runtime**. The [homepage](index.html) at `/` shows one factory scene, one directory with all 45 components and two prompts to copy into an agent. [Docs](docs-app/) explain each proposal. Current installation instructions and supported skills stay in [Quick start](https://aiur.team/docs/guide/quick-start) and [Skills](https://aiur.team/docs/skills). Both prompts point to the public site. [The agent guide](public/llms.txt) covers workflow advice and links to the donor’s setup choices.
 
 ## First screen
 

@@ -51,6 +51,13 @@ test('Donate footer opens a local-only prompt with a working copy fallback and a
   expect(text).toContain('Ask first')
   expect(text).toContain('No paid credits')
   await expect(page.locator('main a[href="/donate/agent.md"]')).toBeVisible()
+  // An agent may start with the homepage's alternate text before it opens Donate.
+  const index = await page.request.get('/llms.txt')
+  expect(index.ok()).toBe(true)
+  const onboarding = await index.text()
+  expect(onboarding).toContain('https://aiur.team/donate/agent.md')
+  expect(onboarding).toMatch(/private estimate[\s\S]+reminder[\s\S]+supervised task[\s\S]+before setup/)
+  expect(onboarding).toMatch(/v1\/quick-start\).*coming soon/i)
   const guide = await page.request.get('/donate/agent.md')
   expect(guide.ok()).toBe(true)
   const setup = await guide.text()
