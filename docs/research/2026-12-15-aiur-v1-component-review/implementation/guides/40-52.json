@@ -249,7 +249,7 @@
     "features": [
       ["Find the original exchange","Jump from a run event to the linked messages and see when a match is approximate."],
       ["Read saved conversations","Page through each run without waking the agent. See gaps where messages are missing or hidden."],
-      ["Check whether you can rejoin","See if the original account and session are still available before connecting."]
+      ["Check whether you can rejoin","Check the original account and session. Reading history alone never grants access to a live agent."]
     ],
     "diagram": {
       "input": ["bolt","Run event"],
@@ -271,7 +271,7 @@
     "features": [
       ["Browse a queue offline","Find a ticket and its blockers in a saved plan, even without tmux or an agent installed."],
       ["Watch an existing session","Open a verified read-only pane when the provider supports it. Leave paused agents asleep."],
-      ["Return to the marked ticket","Detach from the live pane and pick up at the same line in the saved plan."]
+      ["Return to the marked ticket","Leave the read-only pane without stopping the worker. Resume at the marked line in your saved plan."]
     ],
     "diagram": {
       "input": ["document-text","Saved plan"],

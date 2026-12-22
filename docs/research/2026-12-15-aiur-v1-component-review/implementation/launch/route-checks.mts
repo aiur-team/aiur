@@ -2,6 +2,7 @@
 // checks with supplied evidence, never an instruction to dispatch.
 const guides = {
   cloud: ['Cloud fixture', 'launch/CLOUD.md'],
+  sessions: ['Sessions', 'launch/SESSIONS.md'],
   code: ['Code lookup', 'integration/CODE-NAVIGATION.md'],
   skills: ['Skill selection', 'integration/SKILLS.md'],
   intake: ['Intake', 'integration/INTAKE.md'],
@@ -73,10 +74,25 @@ export const placementChecks: typeof routeChecks = {
   'V1-62-A': ['native-capability-changes', 'Deduplicate capability proposals.', 'feedback']
 }
 
-export function routeFixture(id: string) {
-  const cases = Object.hasOwn(routeChecks, id) ? routeChecks : placementChecks
+// Local terminal evidence supplements existing recovery and placement checks.
+export const sessionChecks: typeof routeChecks = {
+  'V1-01-C': ['reconnect-and-cleanup', 'Close the client. Recover the same attempt and limits. A surviving shell with a missing worker leaves the outcome unknown.', 'sessions'],
+  'V1-38-B': ['find-a-session', 'Replay a pause for a discovered agent after its grant changes. Reject the old authority even when the tab name matches. No terminal commands.', 'sessions'],
+  'V1-39-A': ['find-a-session', 'Find the same ticket and role on two gateways. Keep distinct attempts and dates. Collapse mirrored reports. No attach.', 'sessions'],
+  'V1-51-C': ['reconnect-and-cleanup', 'A replaced pane has the original label. Withhold the join reference while preserving permitted history.', 'sessions'],
+  'V1-52-B': ['reconnect-and-cleanup', 'Detach preserves sibling tabs.', 'sessions'],
+  'V1-65-A': ['managed-agents', 'Model two local interactive attempts in one checkout. Use one project session, two named tabs and no extra OS windows. Separate trust boundaries. With no safe detachment, keep a qualified native route or report the missing requirement.', 'sessions'],
+  'V1-65-B': ['managed-agents', 'Race two opens for one attempt. Reconcile a lost create reply without a duplicate tab. Check the group limit and ignore colliding titles. Reject control characters and mismatched worker identities before focus.', 'sessions'],
+  'V1-65-C': ['reconnect-and-cleanup', 'Close both clients and rejoin the original agent by binding. Repeat after server replacement. Leave the new pane untouched. Retire only an owned, finished tab after saving its result. Preserve siblings and user panes.', 'sessions']
+}
+
+export function routeFixture(id: string, cases = Object.hasOwn(routeChecks, id) ? routeChecks : placementChecks) {
   if (!Object.hasOwn(cases, id)) return
   const [anchor, check, key = 'cloud'] = cases[id]
   const [label, file] = guides[key]
   return { label, file, anchor, check, href: file + '#' + anchor }
+}
+
+export function routeFixtures(id: string) {
+  return [routeFixture(id), routeFixture(id, sessionChecks)].filter(f => f !== undefined)
 }
