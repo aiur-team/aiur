@@ -1,7 +1,7 @@
 import { defineConfig } from 'vitepress'
 import { withMermaid } from 'vitepress-plugin-mermaid'
 import { fileURLToPath, URL } from 'node:url'
-import { writeFileSync } from 'node:fs'
+import { copyFileSync, mkdirSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { userGuides } from '../scripts/usage'
 import { publicSkills } from '../scripts/skills'
@@ -22,6 +22,7 @@ function librarySearch(file: string) {
     return [{ titles: ['All skills'], text: 'Browse skill families by task and category' },
       ...entries.map(s => ({ titles: ['All skills', s.name], anchor: s.id, text: [s.task, s.command, s.action].join(' ') }))]
   }
+  if (file.endsWith('/donate.md')) return [{titles:['Donate'], text:'Help build Aiur with spare tokens. Choose your allowance and open a draft pull request.'}]
   if (file.endsWith('/v1/legacy.md')) return [{titles:['Aiur V0'], text:'Original software factory, dashboard, setup and V0 operating guides'}]
   if (file.endsWith('/v1/quick-start.md')) return [{titles:['Getting started'], text:'Aiur V1 is coming soon, one component at a time'}]
   const slug = file.replaceAll('\\', '/').match(/\/components\/([^/]+)\.md$/)?.[1]
@@ -100,6 +101,9 @@ export default withMermaid(defineConfig({
     const { components, directory: { groups } } = library
     const scope = 'Aiur V1 proposals and the local Donate helper. Confirm availability and permissions before acting.'
     writeFileSync(resolve(site.outDir, 'components.json'), JSON.stringify({ scope, groups, components }))
+    // Serve both spellings on static hosts that resolve folders before clean URLs.
+    mkdirSync(resolve(site.outDir, 'donate'), { recursive: true })
+    copyFileSync(resolve(site.outDir, 'donate.html'), resolve(site.outDir, 'donate/index.html'))
     // Static previews lack the hosting provider’s redirects. Preserve bookmarks,
     // including the reader's view and the original signature fragment.
     for (const alias of ['login-profiles', 'model-registry']) {
@@ -211,13 +215,14 @@ export default withMermaid(defineConfig({
     siteTitle: aiur.wordmark,
     nav: [
       { text: 'Home', link: process.env.AIUR_WEBSITE_ORIGIN || 'https://aiur.team/', target: '_self' },
-      { text: 'V1 docs', link: '/', activeMatch: '^/(?:$|v1/|components/)' },
+      { text: 'V1 docs', link: '/', activeMatch: '^/(?:$|v1/|components/|donate/?$)' },
       { text: 'V0 docs', link: '/v0/', activeMatch: '^/(?:v0/|guide/|concepts/|apis/|reference/|skills$)' }
     ],
     // VitePress matches source paths, including index.md for /docs/.
     // Keep the V0 sidebar at its original URLs without duplicating its data.
     sidebar: {
       '/index.md': handbook,
+      '/donate.md': handbook,
       '/v1/': handbook,
       '/components/': handbook,
       '/archon/': [

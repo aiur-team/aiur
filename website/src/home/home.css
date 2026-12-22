@@ -68,13 +68,17 @@ h1 span{color:var(--blue)}
 #discover{padding-block:clamp(42px,5vw,72px) max(46px,env(safe-area-inset-bottom));text-align:center}
 .invitations{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(24px,3.5vw,48px)}
 .invitations>div{display:grid;grid-template-rows:auto 1fr;gap:20px;min-width:0}
+.invitations hgroup{margin:0}
+.invitations hgroup p{margin-top:7px;font-size:clamp(.95rem,1.26vw,1.1rem);line-height:1.4;text-wrap:balance}
 .invitations h2{font-size:clamp(1.45rem,2.65vw,2.15rem);letter-spacing:-.015em}
 .invitations h2 a:hover{text-decoration:underline;text-underline-offset:6px}
 .invitations .prompt{margin-inline:auto}
-#discover .primary{width:fit-content;margin:32px auto 0}
+#discover .primary{width:fit-content;max-width:100%;min-width:min(100%,192px);min-height:60px;
+ padding:14px 36px;margin:36px auto 0;font-size:clamp(1.1rem,1.38vw,1.2rem)}
 @media(max-width:760px){
  .invitations{grid-template-columns:minmax(0,1fr);gap:40px}
  .invitations>div{gap:14px}
+ #discover .primary{min-width:min(100%,176px);min-height:56px;margin-top:32px}
  .invitations h2{font-size:clamp(1.35rem,6vw,1.6rem)}
 }
 .locked,.locked body{overflow:hidden}

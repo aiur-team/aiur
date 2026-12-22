@@ -16,7 +16,7 @@
   overflow-wrap: anywhere;
   font: 400 .96rem/1.6 var(--mono);
   color: var(--light);
-  text-wrap: pretty;
+  text-wrap: balance;
 }
 .prompt textarea {
   field-sizing: content;
@@ -44,8 +44,12 @@
   color: var(--muted);
   font-size: .875rem;
 }
-@media (max-width: 720px) {
+@media (max-width: 960px) {
   .prompt { padding: 16px 8px 16px 16px; gap: 8px; align-items: flex-start; }
   .prompt p, .prompt textarea { font-size: .9rem; }
   .prompt button { margin-top: -8px; }
+}
+@media (max-width: 360px) {
+  .prompt { padding-inline: 12px 6px; gap: 4px; }
+  .prompt p, .prompt textarea { font-size: .875rem; }
 }

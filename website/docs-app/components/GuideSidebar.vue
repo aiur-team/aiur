@@ -4,7 +4,7 @@ import { useData, useRouter, withBase } from 'vitepress'
 import { data } from './directory.data'
 import { glyph } from '../../src/home/glyphs.js'
 import { useReadingMode } from './reading-mode'
-import { families as routeFamilies, groupFor, guideLink } from './guide-route'
+import { families as routeFamilies, groupFor, guideLink, isDonatePath } from './guide-route'
 
 // Keep category order aligned with the homepage.
 const families = data.families.map(({ id }) => routeFamilies.find(group => group.id === id)!)
@@ -18,12 +18,13 @@ const browsing = ref(false)
 
 function reflect(event?: Event) {
   const params = new URLSearchParams(location.search)
-  const overview = ['index.md','components/index.md'].includes(page.value.relativePath) ||
+  const donate = isDonatePath(location.pathname)
+  const overview = donate || ['index.md','components/index.md'].includes(page.value.relativePath) ||
     (history.state?.inlineGuide && location.pathname === withBase('/'))
   browsing.value = overview
   const slug = overview ? params.get('component') : page.value.relativePath.match(/^components\/([\w-]+)\.md$/)?.[1]
-  const active = overview && params.has('group')
-    ? data.groups.find(g => g.slug === params.get('group')) : groupFor.get(slug ?? '')
+  const category = donate ? 'donate' : overview && params.get('group')
+  const active = category ? data.groups.find(g => g.slug === category) : groupFor.get(slug ?? '')
   current.value = active?.slug ?? ''
   const family = overview && params.get('category')
   expanded.value = active?.family ?? families.find(g => g.id === family || g.title === family)?.id ?? ''

@@ -8,11 +8,12 @@ import { data } from './directory.data'
 import { groupRating, guideLink, type Group } from './guide-route'
 import { useReadingMode, useTopics } from './reading-mode'
 import GuideTopic from './GuideTopic.vue'
+import InstallBox from './InstallBox.vue'
 import GuideChecks from './GuideChecks.vue'
 import GuideTickets from './GuideTickets.vue'
 import './profile.css'
 
-const props = defineProps<{ group: Group }>()
+const props = defineProps<{ group: Group, primary?: boolean }>()
 const emit = defineEmits<{ select: [slug: string], close: [] }>()
 const { agent } = useReadingMode()
 const card = ref<HTMLElement>()
@@ -34,7 +35,7 @@ const rating = computed(() => groupRating(props.group, tools.value))
         <div>
           <header class="brief-head">
             <span class="symbol" aria-hidden="true" v-html="glyph(group.icon,25)" />
-            <h2 id="brief-title">{{ group.name }}</h2>
+            <component :is="primary ? 'h1' : 'h2'" id="brief-title">{{ group.name }}</component>
             <button class="close" type="button" aria-label="Close component details" @click="emit('close')">
               <span aria-hidden="true" v-html="glyph('x-mark',20)" />
             </button>
@@ -62,6 +63,7 @@ const rating = computed(() => groupRating(props.group, tools.value))
           </ul>
         </div>
       </div>
+      <InstallBox :key="group.slug" :slug="group.capability?.id ?? group.members[0]" />
       <DonateDetails v-if="group.capability" :helper="group.capability" :agent="agent" />
       <template v-else>
         <Walkthrough :group="group" @select="emit('select',$event)" />

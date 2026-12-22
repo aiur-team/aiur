@@ -113,3 +113,99 @@ test('component search keeps typed text when leaving a direct reference', async 
   await expect(search).toHaveValue('Host Capacity')
   await expect(search).toBeFocused()
 })
+
+test('Donate has a static guide and only its Prompt is usable', async ({page,request}) => {
+  for (const path of ['donate','donate/']) {
+    const response = await request.get(path)
+    expect(response.ok()).toBe(true)
+    const html = await response.text()
+    expect(html).toContain('components/donate/SKILL.md')
+    expect(html).toContain('node components/donate/donate.mjs preview')
+  }
+  await page.goto('donate')
+  const install = page.locator('.aiur-command')
+  await expect(page.locator('h1')).toHaveText('Donate')
+  await expect(page).toHaveTitle('Donate | Aiur Docs')
+  await expect(install).toBeInViewport()
+  await expect(install.locator('[role=tab]:enabled')).toHaveText(['Prompt'])
+  await expect(install.locator('[role=tab]:disabled')).toHaveText(['npm','bun','pnpm','yarn'])
+  await expect(page.locator('.group-nav [aria-current]')).toHaveText('Donate')
+  await page.getByRole('button',{name:'Close component details'}).click()
+  await expect(page.locator('.atlas-card')).toHaveCount(45)
+  await expect(page).toHaveTitle('All components | Aiur Docs')
+  await page.locator('#browse').getByRole('link',{name:/^Donate Determinism/}).click()
+  await expect(page).toHaveTitle('Donate | Aiur Docs')
+  await expect(install.locator('button:enabled')).toHaveCount(2)
+  await expect(page.locator('.catalog-family')).toHaveCount(6)
+})
+
+test('planned install controls stay blurred, inert and scoped to the selected component', async ({page}) => {
+  for (const [path, cargo] of [['./?group=runner#component-detail',false],['components/fleet-view',true],['./?group=fleet#component-detail',true]] as const) {
+    await page.goto(path)
+    const box = page.locator('.aiur-command')
+    await expect(box).toContainText('Coming soon')
+    await expect(box.locator('button:enabled')).toHaveCount(0)
+    await expect(box.locator('[role=tab]')).toHaveText(['Prompt','npm','bun','pnpm','yarn',...cargo ? ['Cargo'] : []])
+    await expect(box.locator('.aiur-command__row')).toHaveCSS('filter',/blur/)
+    await expect(box.locator('.aiur-command__row')).toHaveAttribute('inert','')
+    await expect(box.locator('[data-aiur-text]')).toHaveCount(0)
+    await expect(box.locator('.aiur-command__text')).toContainText(cargo ? '@aiur/fleet-view' : '@aiur/runner')
+    await page.setViewportSize({width:320,height:740})
+    expect(await box.evaluate(el => el.scrollWidth<=el.clientWidth+2)).toBe(true)
+  }
+})
+
+test('opening and closing a card moves its neighbors and respects reduced motion', async ({page}) => {
+  await page.emulateMedia({reducedMotion:'no-preference'})
+  await page.goto('./')
+  await expect(page.getByRole('searchbox',{name:'Search components'})).toBeEnabled()
+  await page.evaluate(() => {
+    const animate = Element.prototype.animate
+    Element.prototype.animate = function(...args) {
+      if (this.hasAttribute('data-guide-key')) this.setAttribute('data-moved','yes')
+      return animate.apply(this,args)
+    }
+  })
+  const target = page.locator('a.atlas-card[href*="group=runner"]')
+  await target.click()
+  await expect(page.locator('.expanded-guide[data-moved]')).toBeInViewport()
+  await expect(page.locator('a.atlas-card[data-moved]').first()).toBeAttached()
+  await page.getByRole('button',{name:'Close component details'}).click()
+  await expect(target).toHaveAttribute('data-moved','yes')
+  await expect(target).toBeFocused()
+  await page.emulateMedia({reducedMotion:'reduce'})
+  await target.click()
+  await expect(page.locator('.expanded-guide')).toBeInViewport()
+  await expect(page.locator('.expanded-guide')).not.toHaveAttribute('data-moved','yes')
+})
+
+test('a quick reversal leaves one settled card and returns keyboard focus', async ({page}) => {
+  await page.setViewportSize({width:360,height:740})
+  await page.emulateMedia({reducedMotion:'no-preference'})
+  await page.goto('./')
+  await expect(page.getByRole('searchbox',{name:'Search components'})).toBeEnabled()
+  const target = page.locator('a.atlas-card[href*="group=runner"]')
+  // Reverse from the first frame, independent of how fast the test host is.
+  await target.focus()
+  const active = await target.evaluate(async (link) => {
+    link.click()
+    await new Promise(requestAnimationFrame)
+    const card = document.querySelector<HTMLElement>('.expanded-guide[data-guide-moving]')
+    card?.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))
+    return !!card
+  })
+  expect(active).toBe(true)
+  await expect(target).toBeFocused()
+  await page.keyboard.press('Enter')
+  const guide = page.locator('.expanded-guide')
+  await expect(guide).toHaveCount(1)
+  await expect(guide).toBeFocused()
+  await expect(guide.locator('#brief-title')).toHaveText('Runner')
+  await expect(page.locator('[data-guide-moving]')).toHaveCount(0)
+  await expect(guide).toHaveCSS('transform','none')
+  await page.keyboard.press('Escape')
+  await expect(target).toBeFocused()
+  await expect(page.locator('[data-guide-moving]')).toHaveCount(0)
+  await expect(target).toBeInViewport()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+})

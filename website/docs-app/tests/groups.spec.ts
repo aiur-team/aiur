@@ -104,7 +104,7 @@ test('Donate is searchable and pairs donor reserves with project offers before w
   await page.goto('components/?category=usage&balance=Code-led&q=donate')
   await expect(page.locator('.results [role=status]')).toHaveText('1 of 45 components')
   const card = page.locator('.atlas-card')
-  await expect(card).toHaveAttribute('href', '/docs/?group=donate#component-detail')
+  await expect(card).toHaveAttribute('href', '/docs/donate')
   await card.click()
   const guide = page.getByRole('article', {name:'Donate', exact:true})
   await expect(guide.locator('.facts')).toContainText('Local helper')
@@ -202,7 +202,7 @@ test('the docs directory filters groups by their rounded rating and individual t
     const cards = await page.locator('.atlas-card').evaluateAll(items => items.map(item =>
       [item.getAttribute('href'), item.querySelector('[role=img]')?.getAttribute('aria-label')]).sort())
     expect(cards).toEqual(expected.map(g => [
-      '/docs/?group=' + g.name.toLowerCase() + '#component-detail', 'Determinism ' + g.level + ' of 5, ' + label
+      g.id === 'donate' ? '/docs/donate' : '/docs/?group=' + g.name.toLowerCase() + '#component-detail', 'Determinism ' + g.level + ' of 5, ' + label
     ]).sort())
   }
   await filter.selectOption('Skill only')

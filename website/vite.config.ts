@@ -15,5 +15,4 @@ export default defineConfig({
         .replace("{{donatePrompt}}", () => escapeText(donatePrompt));
     },
   }],
-  build: { rollupOptions: { input: ["index.html", "donate/index.html"] } },
 });

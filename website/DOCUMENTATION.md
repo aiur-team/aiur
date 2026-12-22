@@ -7,6 +7,7 @@ The marketing page at `/` and the handbook at `/docs/` share the Aiur theme. Bui
 | Path under /docs/ | Owner |
 | --- | --- |
 | `/`, `components/` | [All components](docs-app/components/Directory.vue). One page expands the chosen card among the other groups. |
+| `donate` | [Donate](docs-app/donate.md) opens its card in the same directory. Keep the setup prompt in the initial HTML for agents and direct links. |
 | `v1/legacy`, `v1/quick-start` | [V0 overview](docs-app/v1/legacy.md) and [V1 availability](docs-app/v1/quick-start.md) use the same heading as All skills and All components. |
 | `v1/skills` | [All skills](docs-app/components/SkillDirectory.vue) follows the same [pinned hierarchy](docs-app/scripts/skills.ts) as the authoring guide. Render responsive, searchable family branches. Keep a direct GitHub source per action, conditional links and separate draft status. |
 | `v0/` | [V0 landing page](docs-app/v0/index.md). Legacy guides and API references keep their original paths. |
@@ -16,6 +17,12 @@ The marketing page at `/` and the handbook at `/docs/` share the Aiur theme. Bui
 | `components/request` and peers | [Dynamic paths](docs-app/components/%5Bcomponent%5D.paths.ts) generate a static guide for every component slug. Label proposed bindings explicitly. |
 | `components.json` | Machine-readable [usage guides](docs-app/scripts/usage.ts) built by the [site config](docs-app/.vitepress/config.ts). The earlier registry stays at `directory.json`. |
 | `v1/` | Older [design references](docs-app/v1/) remain available at their original URLs and through relevant components. Keep them off the main reading path and search results. |
+
+### Installation controls
+
+Use [InstallBox](docs-app/components/InstallBox.vue) for every expanded group and tool. It reuses [Aiur’s command tabs](../packages/aiur-style/markup/command-tabs.html). Only Donate’s prompt is active. Its instructions lead to the reviewed local helper. A blurred preview has no executable command, focus target or copy action.
+
+Use the lead tool’s planning name for a group. Retain existing names where the package matches. Other labels use `@aiur/<tool>` without the internal `group-` or `aiur-` prefix. The language plan adds Cargo for Rust. These labels reserve no registry names. Verify publication and ownership before enabling any install.
 
 ### Present a component
 

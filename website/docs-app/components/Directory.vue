@@ -16,7 +16,7 @@ import { useReadingMode } from './reading-mode'
 import { findGroup, groupFor, groupRating, guideLink } from './guide-route'
 import { providerTerms } from '../../../docs/research/2026-12-15-aiur-v1-component-review/implementation/launch/provider-owners.mts'
 
-const props = defineProps<{ view: 'cards' | 'matrix' | 'graph', reference?: PublicGuide }>()
+const props = defineProps<{ view: 'cards' | 'matrix' | 'graph', reference?: PublicGuide, startGroup?: string }>()
 const views = { cards: 'All components', matrix: 'Implementation matrix', graph: 'Dependency graph' }
 const { rows, totals, categories, areas } = data
 const { agent } = useReadingMode()
@@ -46,9 +46,10 @@ const filters = reactive(Object.fromEntries(Object.keys(fields).map(k => [k, '']
 const query = ref('')
 const searchInput = ref<HTMLInputElement>()
 const ready = ref(false)
-const guide = useGuide(props.view === 'cards', props.reference?.slug, readFilters)
+const guide = useGuide(props.view === 'cards', props.reference?.slug, readFilters, props.startGroup)
 const reference = computed(() => guide.direct.value ? props.reference : undefined)
 const expanded = computed(() => guide.group.value || null)
+const primaryGroup = computed(() => !!props.startGroup && expanded.value?.slug === props.startGroup && !guide.row.value)
 const tool = computed(() => guide.row.value && defineAsyncComponent(load[guide.row.value.slug]))
 function enter() {
   if (props.view !== 'cards') return
@@ -166,7 +167,7 @@ onMounted(() => {
 
 <template>
 <main id="browse" class="guide-page atlas" tabindex="-1" @keydown.esc="guide.close">
-  <GuideHeading id="overview" class="atlas-intro" :title="views[view]" :secondary="!!reference">
+  <GuideHeading id="overview" class="atlas-intro" :title="views[view]" :secondary="!!reference || primaryGroup">
     <p v-if="view === 'cards'">{{ groups.length }} components across {{ categories.length }} categories.</p>
     <p v-else-if="view === 'matrix'">Compare V0 features with each tool’s readiness for independent use in V1.</p>
     <p v-else>Follow {{ rows.reduce((sum, row) => sum + row.dependencies.length, 0) }} connections between proposed tools.</p>
@@ -239,20 +240,20 @@ onMounted(() => {
       <section v-for="group in sections" :key="group.name" class="catalog-family" :data-family="group.family">
         <span v-for="area in areas.filter(a => group.entries.some(r => r.area === a))"
           :key="area" :id="'category-' + (areas.indexOf(area) + 1)" aria-hidden="true" />
-        <h2 :id="'family-' + group.family">
+        <h2 :id="'family-' + group.family" :data-guide-key="'family-' + group.family">
           <a :href="'#family-' + group.family">{{ group.name }}</a>
           <small>{{ browseGroups ? group.groups.length : group.entries.length }}</small>
         </h2>
         <div v-if="browseGroups" class="card-grid vp-raw">
           <template v-for="item in group.groups" :key="item.slug">
-          <div v-if="expanded?.slug === item.slug" class="expanded-guide"
+          <div v-if="expanded?.slug === item.slug" class="expanded-guide" :data-guide-key="item.slug"
                :id="reference ? undefined : 'component-detail'" tabindex="-1">
             <ComponentBrief v-if="reference" :guide="reference" standalone @close="guide.close" />
             <component v-else-if="tool" :is="tool" :key="guide.row.value && guide.row.value.id" embedded
               @select="guide.open" @close="guide.close" />
-            <GroupBrief v-else :group="expanded" @select="guide.open" @close="guide.close" />
+            <GroupBrief v-else :group="expanded" :primary="primaryGroup" @select="guide.open" @close="guide.close" />
           </div>
-          <a v-else class="atlas-card" :href="guideLink(item.slug,agent,'group')"
+          <a v-else class="atlas-card" :data-guide-key="item.slug" :href="guideLink(item.slug,agent,'group')"
              @click="guide.follow($event,item.slug,'group')"
              :aria-labelledby="'group-'+item.slug" :aria-describedby="'description-'+item.slug">
             <h3 class="group-name" :id="'group-'+item.slug">
@@ -269,7 +270,7 @@ onMounted(() => {
           </template>
         </div>
         <div v-else class="card-grid vp-raw">
-          <a v-for="r in group.entries" :key="r.id" class="atlas-card" :data-entry="r.slug" :href="rowUrl(r)"
+          <a v-for="r in group.entries" :key="r.id" class="atlas-card" :data-entry="r.slug" :data-guide-key="'tool-'+r.slug" :href="rowUrl(r)"
              @click="guide.follow($event,r.slug)">
             <span class="card-mark" aria-hidden="true" v-html="glyph(r.icon, 19)" />
             <h3>{{ r.name }}</h3>

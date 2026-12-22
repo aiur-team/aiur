@@ -118,7 +118,7 @@ onUnmounted(() => events.forEach(name => window.removeEventListener(name, readLo
               </summary>
               <div class="detail">
                 <p v-if="s.status === 'File'">User invocation required. This draft is not installed by Aiur.</p>
-                <p v-if="s.name === '/aiur donate'"><a href="/donate/" target="_self">Start with the Donate prompt</a>.
+                <p v-if="s.name === '/aiur donate'"><a href="/docs/donate" target="_self">Start with the Donate prompt</a>.
                   One local session, supervised by you. Check spare usage in your provider app.</p>
                 <p v-if="s.rule" class="rule">
                   <a :href="s.rule.href">Shared rule</a> {{ s.rule.text }}
