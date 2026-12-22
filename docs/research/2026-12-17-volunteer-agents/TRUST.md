@@ -1,6 +1,6 @@
 # Donate trust boundaries
 
-**22 December 2026.** The [supervised workflow](../../spec/volunteer-agents.md#first-release) uses live GitHub issues, local donor approval and a draft PR from the donor’s own fork. The project cannot control the donor’s machine or select their billing route. No upload inbox, downloadable patch or alternate return service is enabled.
+**22 December 2026.** The [local workflow](../../spec/volunteer-agents.md#first-release) uses live GitHub issues, the donor’s setup authorization and a draft PR from the donor’s own fork. The project cannot control the donor’s machine or select their billing route. No upload inbox, downloadable patch or alternate return service is enabled.
 
 ## Start with one narrow exchange
 
@@ -8,8 +8,8 @@
 | --- | --- | --- |
 | Offer | Project owner | Reviewed scope, caller and model families. Release on an eligible GitHub issue with `donate:open` and one priority. Recheck current status before effects. |
 | Help | Donor | Confirm the signed-in personal accounts, the [active reserve and cumulative cap](../../spec/volunteer-agents.md#staged-allowance), the selected scope and the exact data that may leave the machine. |
-| Coordinate | Donor | Offer a courtesy note containing only the verified model ID in a fixed sentence. Ask before posting. Prefer another task on a recent start. No required receipt, exclusive claim or assignment. |
-| Submit | Donor | Approve the exact change, fork and draft PR. Reconcile an uncertain response using the existing branch and head. Each follow-up needs fresh approval. |
+| Coordinate | Donor | Offer a courtesy note containing only the verified model ID in a fixed sentence. Check the donor’s start note preference. Prefer another task on a recent start. No required receipt, exclusive claim or assignment. |
+| Submit | Donor | Match the exact change, fork and draft PR to the grant. Reconcile an uncertain response using the existing branch and head. Verify each correction against the same grant. |
 | Decide | Human project owner | Review the current head against protected criteria. Agent review is advisory only. Never execute a contribution during review or let it update its own checks. |
 
 The rest of this study describes **additional requirements for a future automated listener**. Earlier sandbox and private inbox experiments are disabled. A future lease would coordinate machines under a shared project authority. Public comments cannot provide that guarantee. No agent, event, label or grant can override the donor’s publication decision or the human owner’s merge decision.
@@ -65,7 +65,7 @@ Treat the approved brief, repository files, tests, generated output and review c
 
 ## From an untrusted result to a reviewed change
 
-1. **Share once.** Resolve the existing fork, issue, PR and head before a write. Require explicit donor approval for one draft PR from the donor’s own GitHub fork. A stale grant or uncertain result requires reconciliation. Never upload a patch to an inbox or ask the owner to download it.
+1. **Share once.** Resolve the existing fork, issue, PR and head before a write. Check the active setup grant covers the draft and the donor’s own GitHub fork. A stale grant or uncertain result requires reconciliation. Never upload a patch to an inbox or ask the owner to download it.
 2. **Treat the candidate as unverified.** A local model check helps honest volunteers comply with a class such as Astra. A donor controls their machine, so a client report cannot prove model use. If the project requires independent proof, require verifiable provider evidence tied to the attempt and scope or withhold that task.
 3. **Validate independently.** Review the exact revision with maximum scrutiny. Compare scope and existing, independently obtained evidence against the protected spec. Donor claims, generated tests and supplied logs are untrusted. Review agents do not run tests, check out or install PR content.
 4. **Keep untrusted code out of privileged automation.** Do not create bot branches in the main repository or copy raw donor output into privileged workflows. Never let a review trigger CI, model calls or repairs. Separately authorized project checks must use independent safe infrastructure.

@@ -60,7 +60,7 @@ test('Donate footer opens the shared setup guide with a distinct, copyable donor
   expect(index.ok()).toBe(true)
   const onboarding = await index.text()
   expect(onboarding).toContain('https://aiur.team/docs/donate/agent.md')
-  expect(onboarding).toMatch(/private estimate[\s\S]+reminder[\s\S]+supervised task[\s\S]+before setup/)
+  expect(onboarding).toMatch(/private estimate[\s\S]+reminder[\s\S]+recurring contributions[\s\S]+at setup/)
   expect(onboarding).toMatch(/v1\/quick-start\).*coming soon/i)
   const guide = await page.request.get('/docs/donate/agent.md')
   expect(guide.ok()).toBe(true)
@@ -77,7 +77,13 @@ test('Donate footer opens the shared setup guide with a distinct, copyable donor
   expect(setup).toContain('minimum balance or total cap')
   expect(setup).toContain('168 hours')
   expect(setup).not.toMatch(/one (supervised task|open issue|draft PR)/i)
-  expect(onboarding).not.toContain('one supervised task')
+  for (const message of [onboarding, setup, text]) {
+    expect(message).not.toMatch(/ask (?:separately|before)|approve (?:each|publication)|supervised task|new consent|fresh approval/i)
+    expect(message).toMatch(/draft (?:PRs|pull requests)/i)
+    expect(message).toMatch(/at setup/i)
+  }
+  expect(setup).toContain('until I pause or revoke')
+  expect(setup).toContain('Never approve, queue or merge')
   for (const width of [320, 390, 768, 1440]) {
     await page.setViewportSize({ width, height: 820 })
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)

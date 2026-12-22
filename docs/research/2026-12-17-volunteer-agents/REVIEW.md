@@ -7,17 +7,17 @@ A contribution comes back as a donor-approved draft PR from the donor’s GitHub
 | Step | Current contract |
 | --- | --- |
 | Read once | `bash components/donate/review.sh ISSUE PR` reads GitHub state without using the donor’s subscription. Verify signed-in donor, same donor-owned fork and branch, open PR, expected upstream and exact base and head. No auto-merge. |
-| Watch briefly | Add `--watch` only with consent. Run in the foreground for at most ten checks, one minute apart. Exit on changed owner feedback, a revision change, an error or interruption. No recurring job. |
+| Watch briefly | Add `--watch` when enabled at setup. Run in the foreground for at most ten checks, one minute apart. Exit on changed owner feedback, a revision change, an error or interruption. No recurring job. |
 | Identify the decision | Only a submitted review from the pinned human owner’s numeric GitHub ID on this head counts as owner review. An owner note or inline comment may point to a problem. Other contributors, bots, handles, membership badges and older reviews are advisory. |
 | Triage | Reproduce the finding by comparing the diff with the trusted spec and existing evidence. Verify the exact commit. Summarize gaps and uncertainty. Do not reproduce by executing the PR. |
-| Continue | Ask the donor again. Use fresh balances and `node components/donate/donate.mjs revise ISSUE PR --spare-only` with the [local snapshot](https://github.com/aiur-team/aiur/blob/v1/components/donate/USAGE.md) on standard input. Keep the same donor, clean head, scope and open PR. Stop on changed owner evidence, approval, expiry or uncertainty. |
-| Return | With new publication consent, push one reviewed follow-up commit to the same fork branch without force and request fresh review on that PR. No new PR, direct write to the project, downloaded patch, or automatic next attempt. |
+| Continue | Check that setup still authorizes review fixes. Use fresh balances and `node components/donate/donate.mjs revise ISSUE PR --spare-only` with the [local snapshot](https://github.com/aiur-team/aiur/blob/v1/components/donate/USAGE.md) on standard input. Keep the same donor, clean head, scope and open PR. Stop on changed owner evidence, approval, expiry or uncertainty. |
+| Return | Within the existing grant, push one reviewed follow-up commit to the same fork branch without force and request fresh review on that PR. No new PR, direct write to the project, downloaded patch, or automatic next attempt. |
 
 The [reader](https://github.com/aiur-team/aiur/blob/v1/components/donate/feedback.mjs) reports identifiers, timestamps, canonical links and counts. The [foreground script](https://github.com/aiur-team/aiur/blob/v1/components/donate/review.sh) only observes. A review, including approval, grants no work, spend or merge authority to an agent.
 
 ## Optional future review service
 
-The 17 December study below considers separately funded feedback for an approved contributor. It is disabled. It cannot change the supervised workflow, grant return rights, switch a payer or create a standing right to fix a finding.
+The 17 December study below considers separately funded feedback for an approved contributor. It is disabled. It cannot change the local workflow, grant return rights, switch a payer or create a standing right to fix a finding.
 
 ## The owner experience
 

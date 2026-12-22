@@ -20,7 +20,7 @@ const managers = ['npm','bun','pnpm','yarn']
 const rust = data.rust.includes(props.slug)
 if (rust) managers.push('Cargo')
 const live = props.slug === 'donate'
-const prompt = 'Help build Aiur with my spare tokens. Follow https://raw.githubusercontent.com/aiur-team/aiur/v1/components/donate/SKILL.md\nConfirm my limits first. With my permission, verify a fresh v1 checkout and run the estimate with my private usage file.\nnode components/donate/donate.mjs preview < ~/usage.json\nAsk before starting work or opening a draft PR.'
+const prompt = 'Help build Aiur with my spare tokens. Follow https://raw.githubusercontent.com/aiur-team/aiur/v1/components/donate/SKILL.md\nSet my schedule and limits at setup. Verify a fresh v1 checkout and estimate my spare allowance privately.\nnode components/donate/donate.mjs preview < ~/usage.json\nWithin those limits, work on eligible issues, open draft PRs from my fork and address review fixes. Never merge.'
 const box = ref<HTMLElement>()
 const available = ref(live)
 let command: ReturnType<typeof initCommand> | undefined

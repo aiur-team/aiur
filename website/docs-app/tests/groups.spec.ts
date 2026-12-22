@@ -123,8 +123,8 @@ test('Donate is searchable and pairs donor reserves with project offers before w
   await expect(example).toContainText('Estimates never start work')
   await expect(example).toContainText('Sign in with your GitHub account')
   await expect(example).toContainText('No assignment or owner reply required')
-  await expect(example).toContainText('Before editing, your agent asks to post a public start comment')
-  await expect(example).toContainText('Approve each draft PR from your fork to the project’s target branch')
+  await expect(example).toContainText('Your agent can post a public start note')
+  await expect(example).toContainText('Your agent opens draft PRs from your fork')
   await expect(example).toContainText('Agents never merge')
   // A direct load uses VitePress’s lean initial page. Verify the visible content,
   // since a missing owner column is otherwise easy to miss after in-app navigation.
@@ -158,8 +158,8 @@ test('Donate is searchable and pairs donor reserves with project offers before w
   await expect(review).toContainText('ten checks total, 60 seconds apart')
   await expect(review).toContainText('owner’s numeric GitHub ID and the current commit')
   await expect(review).toContainText('Other comments are advisory')
-  await expect(review).toContainText('Recheck usage and get fresh session approval')
-  await expect(review).toContainText('Ask separately before publishing')
+  await expect(review).toContainText('Recheck usage and the original scope')
+  await expect(guide).not.toContainText(/ask separately|approve each|fresh session approval|supervised contributions/i)
   const repo = 'https://github.com/aiur-team/aiur'
   await guide.locator('[data-section=tickets-and-specs] summary').click()
   await expect(guide.getByRole('link', {name:'Donate specification'}))
