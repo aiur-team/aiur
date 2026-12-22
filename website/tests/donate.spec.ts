@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test'
+import { expectStackPosition } from './support/stack'
 
 test('Donate stack explains standing permission and draft PRs', async ({ page }) => {
   await page.goto('/#components')
@@ -122,7 +123,8 @@ test('Donate opens directly and keeps the standalone helper separate from planne
   await expect(card).toContainText('a project you choose')
   await expect(card.locator('[href="/donate/"]')).toHaveCount(0)
   await expect(card.getByRole('link', { name: 'Read more' })).toHaveAttribute('href', '/docs/donate')
-  await expect(page.locator('.stepCount')).toHaveText('2 / 3')
+  await expectStackPosition(page, 'donate', { category: 'usage', level: 4 })
+  await expect(page.getByRole('button', { name: 'Previous component' })).toHaveAttribute('title', 'Previous — Models')
   await page.getByRole('button', { name: 'Next component' }).click()
   await expect(page.locator('#componentName')).toHaveText('Experiments')
   await expect(page.locator('#about [href="/donate/"]')).toHaveCount(0)
