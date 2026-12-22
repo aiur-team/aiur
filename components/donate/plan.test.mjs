@@ -83,7 +83,7 @@ test('live labels rank eligible offers, recent comments nudge selection and over
   const current = async page => nextOffer(user,path=>{
     if (path.startsWith('issues?')) return page
     if (path.startsWith('issues/'+b.number+'/comments?')) return [
-      {id:143,created_at:new Date().toISOString(),body:'I’m starting this Donate task with `gpt-6.3-astra`.'}]
+      {id:143,created_at:new Date(Date.now()-5000).toISOString(),body:'I’m starting this Donate task with `gpt-6.3-astra`.'}]
     return []
   })
   assert.equal((await current([a,b])).task.issue,a.number)

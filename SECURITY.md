@@ -24,7 +24,7 @@ Treat all external, unidentified, fork and donated PRs as **highest scrutiny**, 
 
 ## Running outside V1 checks
 
-The standard V1 workflow stops an outside submission before checkout. After inspecting the exact diff and workflow in GitHub, the human project owner can choose **Re-run failed jobs** on that revision to authorize a hosted test. No agent should do this. A fresh push starts on hold again. A rerun authorizes neither merging nor access to secrets. The first failure is intentional. GitHub’s separate fork control is essential if the proposed change alters the workflow.
+The standard V1 workflow stops an outside submission before checkout. After inspecting the exact diff and workflow in GitHub, the human project owner can choose **Re-run failed jobs** on that revision to authorize a hosted test. Reserve reruns for a human using a separate credential. GitHub can identify the account that requested a rerun, but cannot distinguish its owner from an agent using that account. No agent should do this. A fresh push starts on hold again. A rerun authorizes neither merging nor access to secrets. The first failure is intentional. GitHub’s separate fork control is essential if the proposed change alters the workflow.
 
 ## Hosting controls
 

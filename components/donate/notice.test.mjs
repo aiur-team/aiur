@@ -28,6 +28,16 @@ test('a courtesy lasts fifteen minutes and never turns third-party content into 
   assert.match(await announce(task,user,()=>page,post,model),/Another start/)
 })
 
+test('a start posted while GitHub is responding is visible on that read', async t => {
+  let time = now
+  t.mock.method(Date, 'now', () => time)
+  const read = () => {
+    time += 2
+    return [{ ...someone(2,0), created_at:new Date(now+1).toISOString() }, someone(4,-1)]
+  }
+  assert.deepEqual(await recentStarts(task,read),[2])
+})
+
 test('ambiguous delivery is advisory and cannot cause a second post', async () => {
   let attempts = 0
   const result = await announce(task,user,()=>[],()=>{attempts++; throw Error('PRIVATE')},model)
