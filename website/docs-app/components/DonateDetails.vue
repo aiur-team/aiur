@@ -6,6 +6,15 @@ import GuideTickets from './GuideTickets.vue'
 defineProps<{ helper: NonNullable<Group['capability']>, agent: boolean }>()
 
 const command = 'node components/donate/donate.mjs'
+// These sections also mount after a direct visit with ?group=donate. The lean
+// initial page omits static HTML for components that are only rendered later.
+const projectLabels = ['donate:open', 'priority:N']
+const steps = [
+  ['Estimate', 'Adjust reserves and the cap locally. Estimates never start work or guarantee a balance.'],
+  ['Start', 'Sign in with your GitHub account and approve a supervised task. No assignment or owner reply required.'],
+  ['Coordinate', 'Before editing, your agent asks to post a public start comment. The note is optional.'],
+  ['Share', 'Approve one draft PR from your fork to the project’s target branch.']
+]
 const example = [
   { hours: 72, left: 100, reserve: 80, offer: 20 },
   { hours: 48, left: 50, reserve: 40, offer: 10 },
@@ -40,15 +49,12 @@ const example = [
       <p>Choose the target branch, eligible tasks, files and models.</p>
       <h3>Open GitHub issues</h3>
       <p>Label approved work and set its priority.</p>
-      <p class="labels"><code>donate:open</code> <code>priority:N</code></p>
+      <p class="labels"><code v-for="label in projectLabels" :key="label">{{ label }}</code></p>
       <h3>Review</h3>
       <p>Only the human owner can authorize merging the exact reviewed commit. Agents never merge.</p>
     </section>
     <div class="match">
-      <p><strong>Estimate</strong> Adjust reserves and the cap locally. Estimates never start work or guarantee a balance.</p>
-      <p><strong>Start</strong> Sign in with your GitHub account and approve a supervised task. No assignment or owner reply required.</p>
-      <p><strong>Coordinate</strong> Before editing, your agent asks to post a public start comment. The note is optional.</p>
-      <p><strong>Share</strong> Approve one draft PR from your fork to the project’s target branch.</p>
+      <p v-for="[action, detail] in steps" :key="action"><strong>{{ action }}</strong> {{ detail }}</p>
     </div>
   </section>
   <GuideTopic section="permissions" title="Donor limits" hint="Supervised">
@@ -124,19 +130,22 @@ const example = [
 .party h3,.party caption{margin:10px 0 2px;font-size:.82rem;color:var(--quiet);font-weight:560;text-align:left}
 .party p,.match p{color:inherit;font-size:.88rem}
 .user-guide .labels{display:flex;gap:5px;flex-wrap:wrap;margin-top:4px}
-.party table{margin:0;width:100%;border-collapse:collapse;font-size:.84rem;font-variant-numeric:tabular-nums}
+.party table{display:table;margin:0;width:100%;border-collapse:collapse;font-size:.84rem;font-variant-numeric:tabular-nums}
+.party table tr,.party table th,.party table td{border:0;background:none}
+.party table tbody tr{border-top:var(--hairline)}
+.party table :is(th,td)+*{padding-left:6px}
 .party th,.party td{text-align:right;padding:3px 0}
 .party th{font-weight:540}
 .party th:first-child{text-align:left}
-.party thead{color:var(--quiet);font-size:.78rem}
-.party tbody tr{border-top:var(--hairline)}
-.party .reserve{width:25%}
+.party thead{color:var(--quiet);font-size:.78rem;line-height:1.25}
+.party .reserve{width:24%}
 .reserve i{display:block;margin-left:auto;height:3px;border-radius:2px;background:var(--family)}
 .party td:last-child{font-weight:630}
-.match{grid-column:1/-1;display:grid;gap:5px;padding-block:3px}
+.match{grid-column:1/-1;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 16px;padding:3px 4px}
+.match p{min-width:0}
 .match strong{color:var(--family);margin-right:.25em}
 @container(max-width:590px){
- .donation{grid-template-columns:minmax(0,1fr)}
+ .donation,.match{grid-template-columns:minmax(0,1fr)}
  .party{padding:12px}
 }
 </style>

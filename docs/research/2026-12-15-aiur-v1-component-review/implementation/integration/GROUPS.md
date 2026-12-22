@@ -158,7 +158,7 @@ Atomically reserve shared capacity. A quota reading by itself cannot prevent sim
 
 **Product workflow** — [Specification](../../../../spec/volunteer-agents.md) / [Helper #9400](https://github.com/aiur-team/aiur/issues/9400)
 
-Donate checks the current model, owner assignment, time window and patch scope. The donor checks spare usage in the provider app, directs one local session and approves sharing. No automatic spending or background worker.
+Donors choose reserves and approve a session. Projects choose issues and models. The agent can post a model-only courtesy note and follow owner reviews on a draft fork PR. The human owner decides whether to merge.
 
 ### Analytics
 

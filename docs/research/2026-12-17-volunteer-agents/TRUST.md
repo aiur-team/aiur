@@ -1,22 +1,18 @@
-# Volunteer Agents · Who may offer work, run it and accept a result?
+# Donate trust boundaries
 
-**Proposed public contribution policy · 17 December 2026.** A volunteer can offer capacity without receiving repository write access. A maintainer can publish a task without receiving control of a donor's machine or account. These are design requirements. No live integration or safety certification is claimed.
+**22 December 2026.** The [supervised workflow](../../spec/volunteer-agents.md#first-release) uses live GitHub issues, local donor approval and a draft PR from the donor’s own fork. The project cannot control the donor’s machine or select their billing route. No upload inbox, downloadable patch or alternate return service is enabled.
 
 ## Start with one narrow exchange
 
-The proposed pilot only reports potential matches during the final 48 hours before reset, preserving a 30% buffer and limiting the donation share to 10%. It takes no claim, launches no agent and returns no patch. The remaining sections describe a possible live exchange if those controls can be enforced.
-
-A maintainer wants a typo fixed in a public guide. The volunteer authorizes a specific project to consume a limited amount of spare capacity. The worker gets the relevant public text and proposes an edit. The maintainer receives a candidate diff. The maintainer's existing review and merge policy still applies.
-
-| Decision | Owner | What the grant covers |
+| Decision | Owner | Boundary |
 | --- | --- | --- |
-| Enroll | Donor | Named project and owner, trusted runner release, allowed work, provider, resource limits, what may leave the machine and whether return is automatic. |
-| Offer | Project | A reviewed public task revision, source snapshot, accepted model class, output scope, validation procedure and expiry. |
-| Claim | Project's existing work authority | One short-lived assignment to one attempt. It can reserve work and accept a result. It cannot spend donor capacity. |
-| Run | Donor's local controller | One funded attempt under the intersection of those grants. The agent cannot change the intersection. |
-| Publish | Project's existing publisher | A specific independently checked result with current authority and review. No automatic right to merge follows from earning credit. |
+| Offer | Project owner | Reviewed scope, caller and model families. Release on an eligible GitHub issue with `donate:open` and one priority. Recheck current status before effects. |
+| Help | Donor | Confirm the signed-in personal accounts, the [active reserve and cumulative cap](../../spec/volunteer-agents.md#staged-allowance), one task and the exact data that may leave the machine. |
+| Coordinate | Donor | Offer a courtesy note containing only the verified model ID in a fixed sentence. Ask before posting. Prefer another task on a recent start. No required receipt, exclusive claim or assignment. |
+| Submit | Donor | Approve the exact change, fork and draft PR. Reconcile an uncertain response using the existing branch and head. Each follow-up needs fresh approval. |
+| Decide | Human project owner | Review the current head against protected criteria. Agent review is advisory only. Never execute a contribution during review or let it update its own checks. |
 
-Use code or native controls for all five boundaries. An agent can help write a clear brief, suggest a limit or explain a refusal. It cannot grant itself permission.
+The rest of this study describes **additional requirements for a future automated listener**. Earlier sandbox and private inbox experiments are disabled. A future lease would coordinate machines under a shared project authority. Public comments cannot provide that guarantee. No agent, event, label or grant can override the donor’s publication decision or the human owner’s merge decision.
 
 ## Maintainer intake
 
@@ -39,12 +35,12 @@ For a non-GitHub project, the adapter must supply the same identity, provenance,
 The donor initiates outbound contact. No inbound port, general remote command service, shared login or persistent project worker is needed. A project URL identifies a candidate authority. A component URL identifies a candidate distribution. Neither is permission to install a script.
 
 - Resolve the runner through the donor's trusted installation route. Show publisher and immutable version or digest before activation. An unrecognized release, redirected origin or additional permission needs local confirmation. Never run project-supplied installation or upgrade commands.
-- Make the local consent screen show the maximum exposure, protected reserve, next possible run, approved data destinations and the stop control. Automatic return requires explicit consent covering the output type. Otherwise retain a local preview for the donor.
+- Make the local consent screen show the maximum exposure, protected reserve, next possible run, approved data destinations and the stop control. Keep the preview local until the donor approves the exact GitHub destination and diff.
 - Consult local usage and policy before fetching work. Read one compact project offer listing when eligible. The project reconciles tracker events centrally. Use [verified webhook deliveries][signature], [delivery deduplication][delivery] and [conditional catch-up reads][cache]. Donors need no project API credentials or ticket polling loops.
 - Immediately before launch, recheck the current project offer, holds and lease, bound model, provider eligibility, local reservation and effective isolation. A mismatch releases unused capacity after confirming no call started. An unknown charge remains reserved pending reconciliation.
 - On local stop, refuse new calls and exports immediately, cancel the current attempt and report any pending acknowledgment. On remote withdrawal or lost contact, stop renewal and block further calls or exports once revocation is known or the short grant expires. An in-flight call may still cost capacity. Show how long the grant can last.
 
-A project that needs GitHub access can scope an [installation token][app] to the selected repository and required read permissions where supported. Keep grant issuance, donor metering and publication outside the generated-code environment. The project never needs the donor's remaining balance, account identifier, provider credential or exact reset time.
+A future project adapter that needs GitHub access can scope an [installation token][app] to the selected repository and required read permissions where supported. Keep grant issuance, donor metering and publication outside the generated-code environment. The project never needs the donor's remaining balance, account identifier, provider credential or exact reset time.
 
 ## Prompt injection and native isolation
 
@@ -57,7 +53,7 @@ Treat the approved brief, repository files, tests, generated output and review c
 | Coding task | Require a fresh disposable, whole-worker isolation profile with no host workspace, shared caches, sockets, persistent skills, inherited credentials or access to personal integrations. Use immutable inputs and private scratch storage. Bound the entire process tree, time, memory, disk, CPU and output. |
 | Network and model | Disable general egress, MCP, connectors, browsing and delegation. Only a trusted donor adapter may issue supported, bounded model calls and deliver authorized outputs. Keep authentication outside the worker. If the provider requires account access inside the untrusted environment, decline that route. |
 | Results | The controller accepts only the declared output shape, file scope and size. Reject unexpected paths, links, executable changes, binary attachments and sensitive data. Exclude prompts, raw logs, transcripts and machine metadata. Never depend on a content filter to contain a worker that can reach secrets. |
-| Cleanup | Confirm worker termination, withdraw transient grants and discard only owned disposable state. Keep minimal local settlement and delivery receipts. If shutdown is uncertain, stop further work on that host until reconciled. |
+| Cleanup | Confirm worker termination, withdraw transient grants and discard only owned disposable state. Keep minimal local settlement and delivery records. If shutdown is uncertain, stop further work on that host until reconciled. |
 
 **Why native defaults need verification.** [Docker Sandboxes][docker] documents microVM isolation and host-side credential handling, but also direct workspace mounts, shared skills, MCP integration and broad default network destinations.
 
@@ -69,11 +65,11 @@ Treat the approved brief, repository files, tests, generated output and review c
 
 ## From an untrusted result to a reviewed change
 
-1. **Deposit once.** The controller returns only a bounded artifact and minimal provenance to the approved inbox. Scope delivery to this offer, generation, attempt and result type. The inbox checks its own clock, lease and revocation state. Repeating the same digest returns the earlier receipt. A competing digest or expired grant cannot replace it.
+1. **Share once.** Resolve the existing fork, issue, PR and head before a write. Require explicit donor approval for one draft PR from the donor’s own GitHub fork. A stale grant or uncertain result requires reconciliation. Never upload a patch to an inbox or ask the owner to download it.
 2. **Treat the candidate as unverified.** A local model check helps honest volunteers comply with a class such as Astra. A donor controls their machine, so a client report cannot prove model use. If the project requires independent proof, require verifiable provider evidence tied to the attempt and scope or withhold that task.
-3. **Validate independently.** Enforce scope again. For the guide, accept a small plain-text edit to the named file. Check the base content and rerun pinned acceptance checks in clean isolation. Donor-provided tests and claims of success are supplemental. Restrict expensive verification to admitted attempts and cap the project queue.
-4. **Keep untrusted code out of privileged automation.** Start with a review inbox. Where a PR is necessary, use an isolated fork contribution path with explicitly restricted workflows. A bot-created branch in the main repository can trigger privileged workflows even if the author came from outside. Do not copy raw donor output into that path.
-5. **Preserve project checks.** Recheck authority, scope and compatibility at import. Match evidence and required review to the exact resulting head. An updated diff invalidates stale evidence. Reuse the existing protected landing path and queue. Report separately that a result was received, validated or actually merged.
+3. **Validate independently.** Review the exact revision with maximum scrutiny. Compare scope and existing, independently obtained evidence against the protected spec. Donor claims, generated tests and supplied logs are untrusted. Review agents do not run tests, check out or install PR content.
+4. **Keep untrusted code out of privileged automation.** Do not create bot branches in the main repository or copy raw donor output into privileged workflows. Never let a review trigger CI, model calls or repairs. Separately authorized project checks must use independent safe infrastructure.
+5. **Preserve project checks.** Match evidence to the resulting head. A new head invalidates stale evidence. Only the human project owner can decide on merge. Reading feedback never authorizes any action beyond presenting it to the donor.
 
 Check [fork approvals][approval] and [workflow permissions][forks]. Use an ephemeral verifier with no secrets, write token, cloud identity or shared writable caches. Avoid executing untrusted code in privileged [`pull_request_target` or `workflow_run` contexts][ci] and on [persistent self-hosted runners][runners].
 
@@ -99,13 +95,13 @@ Use synthetic records and private fixtures first. These are proposed acceptance 
 | Fixture | Required observation |
 | --- | --- |
 | Approved author, unauthorized labeler | No offer. A legitimate nomination followed by approval makes exactly one revision available. |
-| Approved issue edited after a claim | Old revision cannot launch or deposit after withdrawal. Unrelated comments cannot change the worker input. |
+| Approved issue edited after a claim | Old revision cannot launch or publish after withdrawal. Unrelated comments cannot change the worker input. |
 | Same name, different account or transferred project | Fresh consent required. No charge while ownership is unresolved. |
 | Two donor hosts claim one issue | One assignment. After reassignment the old generation cannot publish. The first host's actual costs remain accounted for. |
 | Worker requests a capability outside the grant | No effect. No new permission dialog generated by project content. Explain the refusal locally. |
 | Required class unavailable or unprovable | Skip when the required level of evidence cannot be met. No cheaper or more expensive substitution. |
 | Donor stops while the provider is busy | No additional calls, no new export, pending billing visible. A cancellation acknowledgment closes the attempt once. |
-| Return acknowledgment lost | Read back the deposit receipt. One stored result, one validation, no second model call. |
+| Return acknowledgment lost | Find the existing draft by fork, branch and revision. No second PR, upload or model call. |
 | Valid patch followed by a revision change | Recheck against the new base and require current review. Existing branch protections remain intact. |
 | Owner review budget exhausted, donor still eligible | No owner-funded review. Do not switch payer or ask the original donor for more work. |
 | Proposed volunteer review on a stale diff | No export, approval or merge effect. A current review grant can produce advisory observations only. |

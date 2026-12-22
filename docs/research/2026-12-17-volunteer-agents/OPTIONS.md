@@ -18,7 +18,7 @@ A Git dependency still needs a supported API. Swarm's [entry selector][entry] ca
 
 ### Compatibility limits
 
-- The [v1 draft][spec] requires a disclosure marker, re-reading the invitation before submission, and an early draft PR for code work. A private artifact inbox cannot claim full compliance. Show “discovery only” unless the project separately accepts that delivery method.
+- The [v1 draft][spec] requires a disclosure marker, re-reading the invitation before submission, and an early draft PR for code work. The historical private inbox option is disabled. Use discovery only if the invitation cannot support a donor-approved draft PR from the donor’s own GitHub fork.
 - [Swarm manifests][manifest] include commands, paths and a sandbox image. Parse allowed descriptive fields as data. Ignore unsupported task types. Refuse unknown mandatory constraints, arbitrary execution recipes, output changes and paths outside the project-approved snapshot.
 - [Board and budget differences](PLATFORMS.md) matter more than runtime language. A wrapper is acceptable only if each effect can be limited **before** it happens. A check after an opaque command cannot prevent a charge or public post.
 - Licensing permits evaluation. For any extraction, keep applicable license and copyright notices, check dependencies, record the upstream revision, local changes and a maintainer responsible for updates. This study vendors no upstream implementation.

@@ -124,10 +124,24 @@ test('Donate is searchable and pairs donor reserves with project offers before w
   await expect(example).toContainText('Before editing, your agent asks to post a public start comment')
   await expect(example).toContainText('Approve one draft PR from your fork to the project’s target branch')
   await expect(example).toContainText('Agents never merge')
+  // A direct load uses VitePress’s lean initial page. Verify the visible content,
+  // since a missing owner column is otherwise easy to miss after in-app navigation.
+  const checkSides = async () => {
+    await expect(donor).toBeVisible()
+    await expect(owner).toBeVisible()
+    await expect(owner.locator('code')).toHaveText(['donate:open', 'priority:N'])
+    await expect(example.locator('.match p')).toHaveCount(4)
+    await expect(example.locator('.match')).toBeVisible()
+    expect(await donor.getByRole('table').evaluate(el=>el.scrollWidth <= el.clientWidth+1)).toBe(true)
+  }
   const split = () => example.locator('.party').evaluateAll(([donor,owner]) => {
     const left = donor.getBoundingClientRect(), right = owner.getBoundingClientRect()
     return { stacked:right.top >= left.bottom, sideBySide:right.left >= left.right && right.top === left.top }
   })
+  await checkSides()
+  expect((await split()).stacked).toBe(true)
+  await page.reload()
+  await checkSides()
   expect((await split()).stacked).toBe(true)
   await guide.locator('[data-section=interfaces] summary').click()
   await expect(guide.locator('[data-section=interfaces]')).toContainText('Each new project needs its own reviewed configuration')
@@ -165,6 +179,7 @@ test('Donate is searchable and pairs donor reserves with project offers before w
   await expect(guide).toContainText('cannot cap usage')
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
   await page.setViewportSize({width:1366, height:820})
+  await checkSides()
   expect((await split()).sideBySide).toBe(true)
   await page.setViewportSize({width:320, height:720})
   await page.goto('./')

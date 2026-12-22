@@ -2,7 +2,13 @@
 
 **17 December 2026** · [Source audited](https://github.com/aiur-team/aiur/tree/be8676b3be01919d599e82492bc8e64ec71921fc) · [V1 baseline](../2026-12-15-aiur-v1-component-review/implementation/README.md) · [Independent review](REVIEW.md)
 
-**Product decision, 21 December.** [Donate](../../spec/volunteer-agents.md) has its own card in Measure and a single donor entry point. Keep one small local operation that can answer “Can I help this project now, under my limits?” and a separate project adapter that publishes bounded work and accepts results. Try that combination on two projects before adding a separate package. Keep the historical audit intact.
+**Product decision, 22 December.** [Donate](../../spec/volunteer-agents.md) has one card in Measure and two independent sets of controls. The [standalone helper](https://github.com/aiur-team/aiur/blob/v1/components/donate/) needs no other Aiur runtime package. Keep the provider, budget and tracker interfaces small enough to test on a second host before extracting a service.
+
+| Decision | Supervised helper | Later integration |
+| --- | --- | --- |
+| How much can I offer? | [Local staged preview](https://github.com/aiur-team/aiur/blob/v1/components/donate/allowance.mjs) and optional display reminder. The donor supplies the readings. | Usage supplies trusted meters. Budget owns cumulative reservations per window across projects. |
+| Who can work now? | Candidate scope, current GitHub release and priority, latest permitted model and the donor’s explicit approval. No assignment or required comment. | Tickets coordinates leases and holds. Models verifies route capabilities. Runner recovers an existing attempt. |
+| What happens after sharing? | One donor-approved draft PR from the donor’s fork. [Read owner feedback](REVIEW.md#read-owner-feedback) on request. | A verified event can refresh the current head and notify the donor. Review remains advisory. Only the human project owner decides on merge. |
 
 The new work is consent across independent owners. The project can narrow the set of eligible tasks and models. It cannot select the donor's account, lift a local reserve or grant itself shell access. The donor can decline any offer. They cannot claim permission to change the project by reporting a successful run.
 
@@ -71,7 +77,7 @@ These are proposed contracts. A host with equivalent guarantees can supply them 
 | Quote and commit allowance | [BO-23][23], [BO-25][25], [BO-22][22] | Separate observation, atomic reservation and settlement. Scope the donor cap across all enrolled projects, machines, contribution types and aliases of one allowance. Start with one durable local writer and one device per account if exclusivity can be proven. |
 | Model and execution | [BO-20][20], [BO-24][24], [BO-01][01] | Intersect the project constraint, donor allowlist and verified provider capabilities. Disable [automatic fallback](https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/src/lib/aiur/orchestrator/rate_limit_fallback.ex#L2-L15). Freeze the exact ID per attempt. A donor assertion alone offers the owner no independent proof of the actual model. |
 | Host and cleanup | [BO-13][13], [BO-26][26], [BO-28][28] | Require disposable, isolated workers with bounded runtime and confirmed exit. Dispose of only donor-managed scratch space after output recovery. Leave borrowed checkouts untouched. |
-| Review and acceptance | [BO-10][10], [BO-14][14], [BO-11][11] | Reproduce tests on project-controlled infrastructure. Record spec coverage and findings for the exact revision. Keep protected reviews and merge decisions with the owner. |
+| Review and acceptance | [BO-10][10], [BO-14][14], [BO-11][11] | Use trusted evidence. Only the human owner can authorize isolated tests. Record spec coverage and findings for the exact revision. Keep protected reviews and merge decisions with the owner. |
 | Optional reporting | [BO-33][33], [BO-05][05] | Compare accepted outcomes, delivery time, donor setup minutes, wasted attempts, review burden and actual charges against direct delegation. Keep account identity, balances and failed personal lookups local. |
 
 ### A reviewer is a separate contributor
@@ -82,14 +88,14 @@ V0 [agent review](https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e824
 
 For a fork, [ticket reference inference](https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/src/lib/aiur/review_policy.ex#L35-L41) only handles same-repository heads. Use immutable repository and PR identity, the contributor's head, target base, reviewed spec digest and policy revision. Treat PR text and comments as untrusted input. A new head invalidates the old assignment.
 
-Retain the [native human-review checks](https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/src/priv/workflow_engine/review_policy.mts#L27-L50) and [regression cases](https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/scripts/review-policy/review-policy.test.mts#L28-L54). Report findings as comments only. A neutral comment is neither a worker handoff nor a required GitHub approval. See the [review protocol](REVIEW.md).
+Retain the [native human-review checks](https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/src/priv/workflow_engine/review_policy.mts#L27-L50) and [regression cases](https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/scripts/review-policy/review-policy.test.mts#L28-L54). Report findings to the human owner. Never turn a comment into a paid handoff or approval. See the [review protocol](REVIEW.md).
 
 ## Small experiments that could change the design
 
 1. [Quota windows #9144](https://github.com/aiur-team/aiur/issues/9144) and [reservation #9153](https://github.com/aiur-team/aiur/issues/9153). Race a review and a coding offer from different projects against the same final allowance. At most one starts. Change the account alias or restart after a lost reply. No extra allowance appears.
 2. [Provider #9151](https://github.com/aiur-team/aiur/issues/9151). Let a second backend advertise Astra. An ambiguous bare label holds. Try an explicit backend with no such model, then a provider acknowledging a different ID. Zero task turns run.
-3. [Claims #9071](https://github.com/aiur-team/aiur/issues/9071). Repeat the [disconnected writer experiment](../2026-12-15-aiur-v1-component-review/audit/lease-race.md#observed-results) with an internal worker and one donor. Reassign work mid-run. The old result cannot advance the project. An uncertain delivery recovers one receipt.
-4. [Isolation #9112](https://github.com/aiur-team/aiur/issues/9112) and [review #9115](https://github.com/aiur-team/aiur/issues/9115). Run two disposable, synthetic attempts under distinct identities. A review of one's own work is ineligible. A changed base or spec voids the receipt. No comments become required approvals.
+3. [Claims #9071](https://github.com/aiur-team/aiur/issues/9071). Repeat the [disconnected writer experiment](../2026-12-15-aiur-v1-component-review/audit/lease-race.md#observed-results) with an internal worker and one donor. Reassign work mid-run. The old result cannot advance the project. Reconcile an uncertain delivery by fork and exact PR head.
+4. [Isolation #9112](https://github.com/aiur-team/aiur/issues/9112) and [review #9115](https://github.com/aiur-team/aiur/issues/9115). Run two disposable, synthetic attempts under distinct identities. A review of one's own work is ineligible. A changed base or spec invalidates the review. No comments become required approvals.
 5. Run the same public task through one Aiur repository and one unrelated host. If a native trigger and existing policies can already perform all checks, retain a recipe and fixtures. Extract a small TypeScript adapter only where both hosts need the same unserved guarantee.
 
 Keep [Build Queue][29] shares, [Scheduler][30] placement, [Machine Gateway][38] control, a central marketplace and a mandatory [Executor][78] outside this path. Volunteering does not enroll a personal machine in a fleet.
