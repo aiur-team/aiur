@@ -34,9 +34,6 @@
  .wide{display:none}
  .aside{font-size:.91rem}
  #discover{padding-block:48px}
- .prompt{padding:16px 8px 16px 16px;gap:8px;align-items:flex-start}
- .prompt p,.prompt textarea{font-size:.9rem}
- .prompt button{margin-top:-8px}
 }
 @media(max-width:575px){
  .primary,.secondary{padding:0 12px}

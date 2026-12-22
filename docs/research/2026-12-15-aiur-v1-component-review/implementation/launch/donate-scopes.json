@@ -1,0 +1,8 @@
+[
+  {"issue":9065, "caller":"A dashboard classifies a display read without contacting GitHub. Reject possible writes."},
+  {"issue":9156, "caller":"A local tool checks a borrowed checkout against a commit. Use a temporary Git fixture. Never change or clean the checkout."},
+  {"issue":9176, "caller":"A history reader deduplicates mirrored events in memory and rejects conflicting revisions."},
+  {"issue":9140, "caller":"A usage report reads one ticket from a saved sample. Keep identical numbers in different repositories separate."},
+  {"issue":9219, "caller":"The skill directory resolves one qualified operation when two guides share an alias. No installation."},
+  {"issue":9324, "caller":"A transcript preview replaces provisional words and appends committed speech only once. Use recorded text events."}
+]

@@ -10,6 +10,10 @@ code, then fix this doc in the same change. The one deliberate exception is
 [Documentation](#documentation), which is a review expectation with only a
 narrow config-key check behind it; it says so in place.
 
+## Incoming pull requests
+
+Follow the [security policy](SECURITY.md) for all branches. Issue intake, a prior contribution or a code owner assignment grants no authority over a PR. For a [Donate contribution](https://github.com/aiur-team/aiur/blob/v1/components/donate/SKILL.md), use your own GitHub fork and open a draft against the approved branch. No downloads or attachments. Follow up on the owner’s review.
+
 ## Executor issue intake
 
 The GitHub accounts and orgs listed by numeric id in

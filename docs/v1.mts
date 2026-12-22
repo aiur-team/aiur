@@ -11,8 +11,9 @@ import {capacityChecks, harnessChecks, impactNotes, intakeSections, loadExamples
 import {loadOptions, location, range, describeLanguage, modes, shapes} from './research/2026-12-17-reuse-options/reuse.mts'
 import {routeFixture} from './research/2026-12-15-aiur-v1-component-review/implementation/launch/route-checks.mts'
 import {providerNotes, providerTerms, khalaSections} from './research/2026-12-15-aiur-v1-component-review/implementation/launch/provider-owners.mts'
+import {role} from './research/2026-12-15-aiur-v1-component-review/implementation/launch/roles.mts'
 import {deferredNotice, pilot, placeOf, readOrder} from './research/2026-12-15-aiur-v1-component-review/implementation/launch/order.mts'
-import {checkMethods, note as verificationNote, verificationCue, probes, workflowNote, workflows, handoffNote, handoffs} from './research/2026-12-15-aiur-v1-component-review/implementation/integration/methods.mts'
+import {checkMethods, rows as verificationRules, note as verificationNote, verificationCue, probes, workflowNote, workflows, handoffNote, handoffs} from './research/2026-12-15-aiur-v1-component-review/implementation/integration/methods.mts'
 
 import { groupContext, groupLookup } from './research/2026-12-15-aiur-v1-component-review/implementation/tools/groups.mts'
 
@@ -27,6 +28,12 @@ const unitSpec=(t:Ticket, page=t.component)=>dir+'/components/'+page+'.md#'+t.id
 const registry=(id:string)=>location+'/REGISTRY.md#'+id.toLowerCase()
 const surfaces=(id:string)=>['BO-01','BO-15'].includes(id)?'Operation owners · '+dir+'/launch/SURFACES.md':''
 const ref=(id:string)=>id+' #'+index.get(id)!.tracker
+const ruleByComponent=new Map(verificationRules.map(row=>[index.get(row.ticket)!.component,row]))
+function verificationContext(t:Ticket) {
+  const row=ruleByComponent.get(t.component)!
+  if(row.ticket===t.id)return ''
+  return 'Component rule (context only) · '+row.rule+'\n'+ref(row.ticket)+' owns the check · '+unitSpec(index.get(row.ticket)!)
+}
 const componentName=(id:string)=>displayName(inventory.find(item=>item.id===id))
 const modelRegistry=loginProfiles.owner
 const registryLabel=modelRegistry+' · '+componentName(modelRegistry)
@@ -50,6 +57,7 @@ const registryActions=[
   'Artifact Bridge (BO-63) owns artifact access and transfer.'
 ].join('\n')
 const needs=(t:Ticket)=>t.depends_on.map(ref).join(', ') || 'no graph prerequisite'
+const donate=new Set<number>(read('launch/donate-scopes.json').map((x:{issue:number})=>x.issue))
 const intro='Planning only · branch v1 · one primary component · about 20% of the weekly allocation including prerequisites. Use the current spec. Check live scope, authority and ownership. No activation.'
 const support='If blocked, supply only the required operation through its own authorized package, verify it, then return to the primary caller.'
 const decision='Open for operator review. Both options preserve the Aiur package and product interfaces. No dependency approved. Use existing evidence for the direct comparison. Build only the approved path. Experiments require separate owner sign-off.'
@@ -99,7 +107,7 @@ function review(key:string) {
     return [title,ref(t.id)+' · '+t.title,
       'Spec · '+unitSpec(t)+'\nPlanned scope · '+t.owner_paths[0]+' → '+t.symbol+'\n'+test,
       section('Outcome')+'\nFirst check · '+example,
-      verificationCue(t.id),
+      verificationCue(t.id) || verificationContext(t),
       'Brief · node docs/v1.mts '+t.tracker+' · compare with '+repo+'/issues/'+t.tracker,
       surfaces(id),registryContext(id),groupContext(id,true),choices,
       'Confirm changes to the agreed scope, design or dependency with the owner. See V1.md#review-one-component.'
@@ -221,8 +229,8 @@ function brief(t:Ticket) {
   const ids=next.map(t=>ref(t.id))
   return [
     '# '+ref(id)+' · '+t.title+'\n'+repo+'/issues/'+t.tracker+'\nSpec · '+unitSpec(t),
-    (t.tracker===9061 ? 'Donate only. One assigned donor, local Node caller, reviewed PR to branch v1. No launches. See components/donate/SKILL.md.' : intro)+'\n'+placeOf(t.id).summary+' · node docs/v1.mts order '+t.tracker+
-      '\n'+(t.tracker===9061 ? 'Require the live donate:open label and your sole assignment.' : t.gates.join(' '))+'\nAfter · '+needs(t),
+    (donate.has(t.tracker) ? 'Donate only with a current offer on branch v1. No activation here. See components/donate/SKILL.md.' : intro)+'\n'+placeOf(t.id).summary+' · node docs/v1.mts order '+t.tracker+
+      '\n'+(donate.has(t.tracker) ? 'Require the live donate:open label and GitHub account. Announce model before editing. Draft fork PR only. Agents review. Human owner decides.' : t.gates.join(' '))+'\nAfter · '+needs(t),
     section('Outcome')+'\n'+scope+'\n'+test,
     'Before writing · node docs/v1.mts reuse '+t.tracker+' · inspect the closest V0 source or test. Preserve useful behavior without importing the old runtime.',
     rehearsal(t),
@@ -232,6 +240,7 @@ function brief(t:Ticket) {
     capacityChecks[id] ? 'Capacity fixture · '+capacityChecks[id]+' See '+dir+'/integration/HOST-CAPACITY.md#ticket-checks' : '',
     impactGuide(component),
     '## Component guidance only · '+component+' · '+componentName(component)+' · '+source.level+'/5 · '+describeLanguage(lang),
+    verificationContext(t),
     groupContext(component),surfaces(component),registryContext(component),providerGuide(component),
     lang.why+' '+lang.deps,
     lang.test?'Shell check · '+lang.test+' Keep filed paths until a scope change is approved.':'',
@@ -407,6 +416,12 @@ function check() {
     assert.equal(short.includes('Rule #'),!!verificationCue(t.id),t.id+' review check scope')
     assert(short.includes(verificationCue(t.id)),t.id+' review rule')
     assert(text.includes(verificationNote(t.id,'brief')),t.id+' current verification decision')
+    const rule=ruleByComponent.get(t.component)!
+    for(const view of [text,short]){
+      assert(view.includes(rule.rule),t.id+' missing component rule')
+      assert.equal(view.includes('Component rule (context only)'),rule.ticket!==t.id,t.id+' verification ownership')
+      assert(view.includes(unitSpec(index.get(rule.ticket)!)),t.id+' verification owner link')
+    }
     assert.equal(text.includes('See node docs/v1.mts harness'),!!harnessChecks[t.id],t.id+' trust scope')
     const fixture=routeFixture(t.id)
     assert.equal(text.includes('Cloud fixture · '),fixture?.label==='Cloud fixture',t.id+' cloud scope')
@@ -425,7 +440,7 @@ function check() {
     assert(text.includes(decision) && text.includes('node docs/v1.mts '+t.component) && text.includes(support))
     const [input,result]=examples[+t.component.slice(3)-1].cases[t.id]
     const amended=current(t.id,reviewed(t.id,readTicket(t)))
-    for(const value of [...allowedPaths(t),t.symbol,input,result,...t.depends_on,...(t.tracker===9061?['Donate only','donate:open']:t.gates),
+    for(const value of [...allowedPaths(t),t.symbol,input,result,...t.depends_on,...(donate.has(t.tracker)?['Donate only','donate:open']:t.gates),
         ...supplements(amended),plain(byTicket.get(t.id)!.check)])
       assert(text.includes(value),t.id+' missing '+value)
     assert(!text.includes('undefined'),t.id)
@@ -463,18 +478,6 @@ function check() {
   console.log(all.length,'briefs,',examples.length,'components,',examples.filter(x=>!x.trial).length,
     'deferred comparisons. Longest ticket review',longestReview,'words. Longest brief',longest,'words. Four altered records rejected.')
   console.log(modelRegistry,componentName(modelRegistry),'·',loginProfiles.tickets.length,'optional account drafts under',loginProfiles.id)
-}
-
-function role(key?:string) {
-  const text=readFileSync(join(root,'launch/ROLES.md'),'utf8').trim()
-  const [intro,...items]=text.split(/^## /m)
-  const names=items.map(t=>t.split('\n')[0])
-  const list=names.join(', ')
-  assert.deepEqual(names,['lead','research','code','review','design','image','audio'])
-  if(!key)return intro.trim()+'\n\nChoose one · node docs/v1.mts role <name> · '+list
-  const card=items[names.indexOf(key)]
-  assert(card,'Choose one of '+list)
-  return intro.trim()+'\n\n## '+card.trim()
 }
 
 const [command='pilot',...extra]=process.argv.slice(2)

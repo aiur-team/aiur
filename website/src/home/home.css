@@ -33,7 +33,7 @@ svg,img{display:block;flex-shrink:0}
 .sr,.skip:not(:focus){clip-path:inset(100%);width:1px;height:1px;overflow:hidden;position:absolute;white-space:nowrap}
 .skip:focus{position:fixed;z-index:5;top:0;padding:12px;background:var(--paper)}
 #mast{position:sticky;top:0;z-index:4;background:var(--nav);backdrop-filter:blur(16px);border-bottom:1px solid var(--rule)}
-#mast .row,.controls,nav,.brand,.branding,.square,.primary,.secondary,.textButton,.prompt{display:flex;align-items:center}
+#mast .row,.controls,nav,.brand,.branding,.square,.primary,.secondary,.textButton{display:flex;align-items:center}
 #mast .row{height:var(--mast);justify-content:space-between;gap:28px}
 .brand{font:400 1.65rem/1 var(--display);gap:10px;letter-spacing:.035em;color:var(--ink)}
 .branding{gap:16px}
@@ -67,14 +67,13 @@ h1 span{color:var(--blue)}
 .aside a{color:var(--blue)}
 #spectrum{background:var(--band)}
 #discover{padding-block:72px}
-.siteFooter{display:flex;justify-content:center;border-top:1px solid var(--line);padding:12px 0 max(12px,env(safe-area-inset-bottom))}
-.siteFooter a{display:inline-flex;align-items:center;min-height:44px;font-weight:600;color:var(--muted);padding-inline:18px}
-.siteFooter a:hover{color:var(--blue)}
-.prompt{position:relative;width:min(100%,740px);background:var(--band);border:1px solid var(--line);border-radius:var(--rounded);padding:20px 16px 20px 24px;text-align:left;gap:16px}
-.prompt p,.prompt textarea{flex:1;min-width:0;overflow-wrap:anywhere;font:400 .96rem/1.6 var(--mono);color:var(--light)}
-.prompt textarea{field-sizing:content;background:transparent;border:0;padding:0;resize:vertical}
-.prompt button{flex:none}
-#copyStatus{position:absolute;right:0;top:calc(100% + 3px);color:var(--muted);font-size:.875rem}
+.siteFooter{padding:0 var(--gutter) max(48px,env(safe-area-inset-bottom))}
+.siteFooter .intro{width:min(100%,660px);gap:12px;padding:24px 0 0}
+.siteFooter h2{font:650 clamp(1.18rem,2vw,1.45rem)/1.25 var(--font);letter-spacing:-.02em}
+.siteFooter a{display:inline-flex;align-items:center;min-height:44px;color:var(--blue)}
+.siteFooter a:hover{text-decoration:underline;text-underline-offset:5px}
+.siteFooter .prompt{padding:13px 10px 13px 18px;background:transparent}
+.siteFooter .prompt p,.siteFooter .prompt textarea{font-size:clamp(.81rem,3.4vw,.88rem);color:var(--muted)}
 .locked,.locked body{overflow:hidden}
 @media(prefers-reduced-motion:no-preference){:root.ready{scroll-behavior:smooth}}
 @media(prefers-reduced-motion:reduce){:root{scroll-behavior:auto}*{transition:none!important}}

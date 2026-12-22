@@ -312,8 +312,7 @@ export function assemble(root: string) {
     const { id, spec, ticket } = capability
     assert(!plans[id] && spec === 'docs/spec/volunteer-agents.md' && ticket === 9400)
     plans[id] = { name, spec: repository + '/blob/v1/' + spec + '#first-release', issues: [
-      { number: ticket, title: 'Track the Donate helper', url: repository + '/issues/' + ticket },
-      { number: 9061, title: 'First candidate task', url: repository + '/issues/9061' }
+      { number: ticket, title: 'Track the Donate helper', url: repository + '/issues/' + ticket }
     ] }
   }
   assert.deepEqual(groups.flatMap(g => g.members).sort(), rows.map(r => r.slug).sort(), 'Group membership must cover each public tool once')

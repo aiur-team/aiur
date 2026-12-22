@@ -5,7 +5,7 @@ import {execFileSync} from 'node:child_process'
 import {readFileSync} from 'node:fs'
 import {join} from 'node:path'
 import {throughFreshness as clarify, senderReview, reviewed, revision} from '../integration/acceptance.mts'
-import {routeChecks, routeFixture} from '../launch/route-checks.mts'
+import {routeChecks, placementChecks, routeFixture} from '../launch/route-checks.mts'
 import {deferredNotice} from '../launch/order.mts'
 import {harnessChecks, loadExamples} from '../launch/examples.mts'
 import {byId, graph, read, root, sources, visualGate, nativeFirst, filedReuse} from './graph.mts'
@@ -145,12 +145,15 @@ assert.equal(links.beforeCloud,createHash('sha256').update(JSON.stringify(before
 // Link the same fixture used by the offline reader and the formal spec.
 // No changes to assignments, priority labels, implementation paths or blockers.
 const planRoot=branch+'docs/research/2026-12-15-aiur-v1-component-review/implementation/'
+function withFixture(body:string, fixture: NonNullable<ReturnType<typeof routeFixture>>){
+  return body+'\n- [ ] ['+fixture.label+']('+planRoot+fixture.href+') '+fixture.check
+}
 export const beforeDonate=beforeCloud.map((row,i)=>{
   const {id,component}=graph.tickets[i]
-  const fixture=routeFixture(id)
+  const fixture=Object.hasOwn(routeChecks,id) ? routeFixture(id) : undefined
   if(!fixture && component!=='BO-52')return row
   const body=fixture
-    ? row.body+'\n- [ ] ['+fixture.label+']('+planRoot+fixture.href+') '+fixture.check
+    ? withFixture(row.body,fixture)
     : row.body+'\n\n[TUI comes last]('+planRoot+'launch/PRIORITIES.md#tui-comes-last) among eligible components. Ordinary V1 activation rules apply.'
   checkLength(row.number,body)
   return {...row,body}
@@ -159,7 +162,7 @@ assert.equal(beforeDonate.filter((row,i)=>row!==beforeCloud[i]).length,Object.ke
 assert.equal(links.beforeDonate,createHash('sha256').update(JSON.stringify(beforeDonate)).digest('hex'))
 
 // The owner opened one scoped contribution. Keep the parked filing reproducible.
-export const linked=beforeDonate.map(row=>{
+export const firstDonate=beforeDonate.map(row=>{
   if(row.number!==9061)return row
   const body=row.body.replace("> Parked for research. Requires V1 activation and a named caller.",
     "> [Donate](https://github.com/aiur-team/aiur/tree/v1/components/donate) only. Comment to volunteer. One assigned donor for the local Node retry caller. Require reviewed PR to `v1`. No launches.")
@@ -168,6 +171,31 @@ export const linked=beforeDonate.map(row=>{
   const labels=row.labels.filter(l=>!['human:todo','needs-triage'].includes(l)).concat('donate:open').sort()
   return {...row,body,labels}
 })
+assert.equal(links.firstDonate,createHash('sha256').update(JSON.stringify(firstDonate)).digest('hex'))
+
+// Keep the design snapshot stable. GitHub owns availability and priority within it.
+const scopes=new Set<number>(read('launch/donate-scopes.json').map((x:{issue:number})=>x.issue))
+export const beforePlacement=beforeDonate.map(row=>{
+  if(!scopes.has(row.number))return row
+  const body=row.body.replace("> Parked for research. Requires V1 activation and a named caller.",
+    "> [Donate](https://github.com/aiur-team/aiur/blob/v1/components/donate/SKILL.md) only. GitHub account required. Announce model before editing. Draft fork PR to `v1`. Agents review only. Human owner decides on this exact head.")
+  assert.notEqual(body,row.body)
+  checkLength(row.number,body)
+  const labels=row.labels.filter(l=>!['human:todo','needs-triage'].includes(l)).concat('donate:open').sort()
+  return {...row,body,labels}
+})
+assert.equal(links.beforePlacement,createHash('sha256').update(JSON.stringify(beforePlacement)).digest('hex'))
+
+// Append to parked briefs only. Never open work by adding a research example.
+export const linked=beforePlacement.map((row,i)=>{
+  const {id}=graph.tickets[i]
+  if(!Object.hasOwn(placementChecks,id))return row
+  const fixture=routeFixture(id)!
+  const body=withFixture(row.body,fixture)
+  checkLength(row.number,body)
+  return {...row,body}
+})
+assert.equal(linked.filter((row,i)=>row!==beforePlacement[i]).length,Object.keys(placementChecks).length)
 const linkHash=createHash('sha256').update(JSON.stringify(linked)).digest('hex')
 assert.equal(links.previous,reviewHash)
 assert.equal(links.branch,'v1')
@@ -191,9 +219,15 @@ if(process.argv.includes('--live')){
         blockers:item.blockedBy.nodes.map(n=>{assert.equal(n.repository.nameWithOwner,repo);return n.number}).sort((a,b)=>a-b)}
       // Avoid printing potentially private changes when reporting a mismatch.
       for(const key of Object.keys(t)){
-        if(t.number===9061 && key==='assignees'){
-          assert([0,1].includes(actual.assignees),'Only one donor may be assigned to #9061')
-          continue
+        if(scopes.has(t.number)){
+          if(key==='assignees')continue
+          if(key==='state' || key==='labels'){
+            // Project owners can pause, retire and re-rank an offer in GitHub alone.
+            const fixed=(labels:string[])=>labels.filter(l=>!/^priority:[1-9]\d?$/.test(l) &&
+              !['donate:open','human:todo','needs-triage','hold','blocked','paused'].includes(l))
+            assert.deepEqual(fixed(actual.labels),fixed(t.labels),'Scope drift on #'+t.number)
+            continue
+          }
         }
         assert(JSON.stringify(actual[key])===JSON.stringify(t[key]),'Drift on #'+t.number+' '+key)
       }

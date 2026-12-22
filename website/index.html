@@ -132,16 +132,18 @@
   <div class="wrap intro">
    <h2 id="discoverTitle">Ask your agent</h2>
    <div class="prompt">
-    <p id="ask"></p>
-    <textarea class="manual" aria-label="Copy this prompt" readonly hidden></textarea>
-    <button type="button" class="square" id="copyPrompt" data-glyph="clipboard" aria-label="Copy prompt" title="Copy prompt"></button>
-    <span id="copyStatus" role="status"></span>
+    <p id="ask">{{workflowPrompt}}</p>
    </div>
    <a class="primary" href="/docs/v1/quick-start">Get started</a>
   </div>
  </section>
 </main>
-<footer class="siteFooter"><a href="/donate/">Donate</a></footer>
+<footer class="siteFooter" aria-labelledby="giveTitle">
+ <div class="wrap intro">
+  <h2 id="giveTitle"><a href="/donate/">Donate to Aiur</a></h2>
+  <div class="prompt"><p>{{donatePrompt}}</p></div>
+ </div>
+</footer>
 <noscript>Enable JavaScript for the component map and the factory animation. The <a href="/directory.json">directory</a> is also available as JSON.</noscript>
 <script type="module" src="/src/home.ts"></script>
 </body>

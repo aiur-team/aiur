@@ -225,7 +225,7 @@
     "features": [
       ["Set attention by channel","Choose Steer, Sync, Async or Mute for each agent within the owner’s limits."],
       ["Limit interruptions","In Async, a direct mention can alert an idle agent while ordinary messages wait."],
-      ["Check delivery receipts","Check which turn received a message. A cloud queue receipt alone cannot show the agent acted on it."]
+      ["Check delivery receipts","See the exact turn that received your note. A cleared queue alone leaves delivery unconfirmed."]
     ],
     "diagram": {
       "input": ["envelope","Message"],
@@ -248,7 +248,7 @@
     "id": "BO-51",
     "features": [
       ["Find the original exchange","Jump from a run event to the linked messages and see when a match is approximate."],
-      ["Read saved conversations","Page through the session in order and see gaps where content is missing or hidden."],
+      ["Read saved conversations","Page through each run without waking the agent. See gaps where messages are missing or hidden."],
       ["Check whether you can rejoin","See if the original account and session are still available before connecting."]
     ],
     "diagram": {

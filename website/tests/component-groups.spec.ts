@@ -27,7 +27,7 @@ test('each public tool appears once and every stack path and product example has
   expect(groups.components.filter(g => !g.members.length).map(g => g.id)).toEqual(['donate'])
   expect(data.groups.find(g => g.name === 'Donate')?.capability).toEqual({
     id: 'donate', icon: 'user-group', level: 4,
-    cli: 'node components/donate/donate.mjs list', interfaces: ['CLI']
+    cli: 'node components/donate/donate.mjs next', interfaces: ['CLI']
   })
   expect(groups.components.filter(g => g.members.length > 1)).toHaveLength(23)
   expect(groups.components.flatMap(g => g.members.map(c => c.id)).sort()).toEqual(tools.sort())

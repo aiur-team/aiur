@@ -99,7 +99,7 @@ export function directory({data,esc,menu,glyph}){
    </div>
    <div class="unitBottom">
     ${edges.render(id)}
-    ${id==='donate'?`<div class="donateActions">${docs}<a class="donateStart" href="/donate/">Help build Aiur</a></div>`:docs}
+    ${docs}
    </div>`;
   present(true);
   play?.();

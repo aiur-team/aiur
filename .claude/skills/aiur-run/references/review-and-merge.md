@@ -1,5 +1,7 @@
 # Review and merge
 
+For aiur-team/aiur, apply the [trusted repository policy](https://github.com/aiur-team/aiur/blob/main/SECURITY.md) first. For outside, unidentified, fork or donor work, stop at read-only review. Skip all execution, approval and landing steps below.
+
 Read `aiur status` for the configured repository and ticket review policy.
 `aiur pr merge <N> --reviewed-sha <full-sha> --dry-run` previews a hosted PR.
 Workers own implementation code review and should finish it at the pushed

@@ -3,7 +3,6 @@ on:
   pull_request:
     types: [opened, edited, synchronize, reopened]
 permissions:
-  actions: write
   contents: read
   issues: read
   pull-requests: read
@@ -19,7 +18,10 @@ jobs:
       - name: Checkout
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
+          # Check instructions and the approved design against the trusted base.
+          ref: ${{ github.event.pull_request.base.sha }}
           fetch-depth: 0
+          persist-credentials: false
       - name: Set up Elixir for evidence validation
         uses: erlef/setup-beam@e6d7c94229049569db56a7ad5a540c051a010af9 # v1.20.4
         with:
@@ -42,11 +44,22 @@ jobs:
   gate-rerun:
     name: Re-run only a failed ci gate
     needs: pr-body
+    # Outside runs require a human decision. A body edit cannot authorize one.
+    if: >-
+      github.event.repository.id == 1241902373 &&
+      github.event.pull_request.head.repo.id == github.event.repository.id &&
+      github.event.pull_request.user.type == 'User' &&
+      (github.event.pull_request.user.id == 1020682 || github.event.pull_request.user.id == 257914776) &&
+      !startsWith(github.event.pull_request.head.ref, 'donate/')
+    permissions: { actions: write, contents: read }
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
       - name: Checkout
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          persist-credentials: false
       - name: Re-run only a failed ci gate
         if: ${{ needs.pr-body.result == 'success' }}
         env:
