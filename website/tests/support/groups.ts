@@ -12,6 +12,7 @@ export const groups: {
 const owner = new Map(groups.flatMap(group =>
   (group.capability ? [group.capability.id] : group.members).map(id => [id, group] as const)))
 export function readMore(id: string) {
+  if (id === 'donate') return '/docs/donate'
   const group = owner.get(id)!
   return group.capability?.id === id || (group.members.length > 1 && group.members[0] === id)
     ? '/docs/?group=' + group.name.toLowerCase() + '#component-detail'
