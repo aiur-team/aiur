@@ -39,6 +39,7 @@ test('Donate footer opens a local-only prompt with a working copy fallback and a
   const before = await toggle.getAttribute('aria-pressed')
   await toggle.click()
   await expect(toggle).toHaveAttribute('aria-pressed', before === 'true' ? 'false' : 'true')
+  expect(await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--aiur-color-fg').trim())).toBeTruthy()
   expect(otherSites).toEqual([])
 })
 

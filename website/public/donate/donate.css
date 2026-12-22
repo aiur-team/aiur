@@ -1,6 +1,6 @@
 :root {
   --bg: #11161f;
-  --ink: #edeef0;
+  --ink: var(--aiur-color-fg);
   --muted: #afbcd0;
   --panel: #1b2332;
   --line: #ffffff21;
@@ -8,20 +8,19 @@
   --on-accent: #112037;
   --focus: #c4e8ff;
   color-scheme: dark;
-  font: 400 100%/1.5 "Space Grotesk", system-ui, sans-serif;
+  font: 400 100%/1.5 var(--aiur-font-body);
   background: var(--bg);
   color: var(--ink);
 }
 
 :root[data-theme="light"] {
-  --bg: #e7d6b2;
-  --ink: #2a2520;
-  --muted: #5f5645;
+  --bg: var(--aiur-color-bg);
+  --muted: var(--aiur-color-muted);
   --panel: #f4ecd9;
-  --line: #2a251a29;
-  --accent: #1a4aa8;
+  --line: var(--aiur-color-line);
+  --accent: var(--aiur-color-accent-ink);
   --on-accent: #fff;
-  --focus: #1f57c4;
+  --focus: var(--aiur-color-focus);
   color-scheme: light;
 }
 
@@ -44,7 +43,7 @@ header {
 }
 .brand {
   gap: .6rem;
-  font: 400 1.65rem/1 "Bungee", system-ui, sans-serif;
+  font: 400 1.65rem/1 var(--aiur-font-display);
   letter-spacing: .035em;
   color: inherit;
   text-decoration: none;
@@ -73,7 +72,7 @@ main {
   text-align: center;
 }
 h1 {
-  font: 400 clamp(2rem, 6vw, 3.8rem)/1.12 "Bungee", system-ui, sans-serif;
+  font: 400 clamp(2rem, 6vw, 3.8rem)/1.12 var(--aiur-font-display);
   letter-spacing: -.025em;
   text-wrap: balance;
 }
@@ -115,7 +114,7 @@ textarea {
   resize: vertical;
   background: color-mix(in srgb, var(--bg) 78%, var(--panel));
   color: var(--ink);
-  font: 400 .93rem/1.6 "JetBrains Mono", ui-monospace, monospace;
+  font: 400 .93rem/1.6 var(--aiur-font-mono);
   overflow-wrap: anywhere;
 }
 #hint, #copyStatus, .models { font-size: .94rem; color: var(--muted); }
