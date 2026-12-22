@@ -174,7 +174,7 @@
           ["Before continuing", "Events trigger a check. Workflow alone can resume the parked step after verifying the branch, claim, permission and budget. Flight checks readControls() against the contract and retires the watch."],
           ["Attention", "Use message_delivery.event_attention for the default. Within project rules, the worker can set this branch to immediate, leave other updates queued and restore the default after recovery. Never interrupt a running tool."]
         ],
-        "commands": ["aiur ticket block", "aiur ticket resume"],
+        "commands": ["aiur ticket show", "aiur workflow plan"],
         "recovery": ["A push is unrelated or repeated", "Ignore unrelated commits. Collapse duplicate deliveries. After an outage, replay from the saved position and reconcile the current branch. If the required export is absent, keep waiting."],
         "matrix": {"label": "Listener settings", "columns": ["Mode", "When the agent hears about it"], "rows": [["Off", "Read history on demand. No automatic turn."], ["Queued", "A digest on the next normal turn. The default."], ["Immediate", "One wake if idle, or at the next turn boundary."]]}
       },
@@ -279,9 +279,9 @@
         "result": "Trace the bug to a missing release event",
         "source": "launch/PLANNING.md#one-owner-per-change",
         "tools": [
-          ["intake", null, false],
-          ["tickets", null, false],
-          ["github", null, false]
+          ["intake", "Match the drift report to the existing input bug", false],
+          ["tickets", "Find who owns the fix and what should happen on release", false],
+          ["github", "Check for an open pull request that already fixes the drift", false]
         ],
         "participants": ["Creator", "Lead", "Tracker"],
         "messages": [
@@ -302,11 +302,11 @@
         "result": "One worker tests cancellation in isolation",
         "source": "launch/PROGRESS.md#follow-the-work",
         "tools": [
-          ["runner", null, false],
-          ["workspaces", null, false],
-          ["sandbox", null, false],
-          ["tests", null, false],
-          ["budget", null, false]
+          ["runner", "Start the input worker with the assigned role and limits", false],
+          ["workspaces", "Prepare a private checkout of the affected revision", false],
+          ["sandbox", "Restrict the worker to the permitted files and tools", false],
+          ["tests", "Replay the lost focus event and check that both axes reset", false],
+          ["budget", "Check the remaining allowance before the worker starts", false]
         ],
         "participants": ["Lead", "Worker", "Tests"],
         "messages": [
@@ -328,10 +328,10 @@
         "result": "Review the fix on the current head",
         "source": "launch/REVIEW-CYCLE.md#check-the-evidence",
         "tools": [
-          ["events", null, false],
-          ["review", null, false],
-          ["ci", null, false],
-          ["merge", null, false]
+          ["events", "Deliver review comments and check results for this pull request", false],
+          ["review", "Check that the fix covers both touch and keyboard input", false],
+          ["ci", "Run the regression test on the latest commit", false],
+          ["merge", "Check that the owner approved the revision about to land", false]
         ],
         "participants": ["Worker", "Reviewer", "Owner"],
         "messages": [
@@ -358,9 +358,9 @@
         "result": "Find the waiting step and its last update",
         "source": "launch/PROGRESS.md#follow-the-work",
         "tools": [
-          ["chat", null, false],
-          ["tickets", null, false],
-          ["history", null, false]
+          ["chat", "Take the creator’s question about Flight", false],
+          ["tickets", "Identify the step waiting on Controls", false],
+          ["history", "Find the last test result and when Flight reported it", false]
         ],
         "participants": ["Creator", "Lead", "History"],
         "messages": [
@@ -380,8 +380,8 @@
         "result": "Return a precise answer without changing work",
         "source": "launch/PROGRESS.md#wait-for-a-commit",
         "tools": [
-          ["github", null, false],
-          ["listeners", null, false]
+          ["github", "Check the Controls branch for the promised input reader", false],
+          ["listeners", "Identify which branch update would wake Flight", false]
         ],
         "participants": ["Lead", "GitHub", "Creator"],
         "messages": [
