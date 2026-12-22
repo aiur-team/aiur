@@ -60,7 +60,7 @@
       {
         "id": "plan",
         "title": "Divide the work",
-        "result": "Two tickets can start together",
+        "result": "Find work that can run in parallel",
         "source": "launch/PLANNING.md#one-owner-per-change",
         "tools": [
           ["research", "Trace how keyboard and touch input reach the ship", false],
@@ -92,7 +92,7 @@
       {
         "id": "model",
         "title": "Choose models and limits",
-        "result": "Resolve the ticket’s model, effort and budget",
+        "result": "Match the work to the available budget",
         "source": "launch/MODEL-REGISTRY.md#resolve-a-model",
         "tools": [
           ["models", "Choose eligible models, logins and effort for each role", false],
@@ -119,8 +119,8 @@
       },
       {
         "id": "launch",
-        "title": "Start two workers",
-        "result": "Two machines, separate accounts, one plan",
+        "title": "Start the workers",
+        "result": "Give each worker a role and a safe place to work",
         "source": "launch/DELEGATION.md#local-delegation",
         "tools": [
           ["gateway", "Check each machine’s identity, permissions and available capacity", false],
@@ -129,7 +129,7 @@
           ["sandbox", "Restrict each worker and its child processes", false],
           ["skills", "Resolve only the pinned guides for each active role", false],
           ["runner", "Verify role delivery before each worker’s first turn", false],
-          ["terminal", "Rejoin the agent’s local session after disconnecting", true]
+          ["terminal", "Rejoin an agent’s local session after a disconnect", true]
         ],
         "participants": ["Agent", "Gateway A", "Gateway B"],
         "messages": [
@@ -152,7 +152,7 @@
       {
         "id": "handoff",
         "title": "Unblock Flight",
-        "result": "A verified branch update resumes one step",
+        "result": "Resume work when the controls are ready",
         "source": "launch/PROGRESS.md#wait-for-a-commit",
         "tools": [
           ["github", "Catch a missed push to the Controls branch", false],
@@ -303,7 +303,7 @@
       {
         "id": "fix",
         "title": "Fix the input reader",
-        "result": "One worker tests cancellation in isolation",
+        "result": "Test the fix in isolation",
         "source": "launch/PROGRESS.md#follow-the-work",
         "tools": [
           ["runner", "Start the input worker with the assigned role and limits", false],

@@ -21,6 +21,8 @@ test('the full route locates each component exactly once and distinguishes optio
   assert(!groups(simple).some(slug=>['runner','merge','release','review','executor'].includes(slug)))
   assert(!groups(partial).includes('setup'))
   const [setup,intake,plan] = full.steps
+  assert.equal(full.steps.find(s=>s.id==='launch').title,'Start the workers')
+  assert.doesNotMatch(full.steps.map(s=>s.title+' '+s.result).join(' '),/logins?|accounts?|two workers|two machines/i)
   assert.equal(setup.messages[0][2], 'Set up Aiur with the default settings.')
   assert.match(JSON.stringify(setup), /\/aiur-init/)
   assert.doesNotMatch(JSON.stringify(setup), /PRs|assign|tickets|executor|combat/)
