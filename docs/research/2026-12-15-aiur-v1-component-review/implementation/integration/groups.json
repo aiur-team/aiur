@@ -232,17 +232,17 @@
     "members": ["group-delivery"],
     "summary": "",
     "choice": "keep",
-    "boundary": "Locate waiting and retry costs from exported records without configuration write access."
+    "boundary": "Record facts and show history, intervals and gaps. Keep an app’s records separate from factory records."
   },
   {
     "name": "Experiments",
     "category": "usage",
     "members": ["group-experiments","experiment-statistics"],
-    "summary": "Compare approaches on the same task and show how certain the result is.",
+    "summary": "Check whether a change helped your app or the factory and how certain the result is.",
     "choice": "list",
-    "features": ["Fix the inputs and success criteria","Count failures and unfinished runs","Report the difference and uncertainty"],
-    "diagram": {"input":["clipboard-document-list","Task"],"center":"Trials","work":["scale","Same conditions"],"outputs":[["chart-bar","Difference"],["exclamation-triangle","Failures"],["presentation-chart-line","Uncertainty"]]},
-    "boundary": "Collect comparable runs separately from analyzing existing samples. Neither path authorizes a trial."
+    "features": ["Define the metric and baseline","Include failures and missing results","Compare effects and uncertainty"],
+    "diagram": {"input":["clipboard-document-list","Study plan"],"center":"Experiments","work":["archive-box","Saved evidence"],"outputs":[["chart-bar","Difference"],["exclamation-triangle","Gaps"],["presentation-chart-line","Uncertainty"]]},
+    "boundary": "Define a study from saved evidence. Estimate uncertainty only for supported designs. New trials require owner approval."
   },
   {
     "name": "Optimize",
@@ -250,7 +250,7 @@
     "members": ["configuration-optimizer"],
     "summary": "",
     "choice": "keep",
-    "boundary": "Suggest one reversible change without acquiring the authority to make it."
+    "boundary": "Diagnose slow delivery, stalls or unused capacity. For an app, propose a change only to that app. Approval stays with its owner."
   },
   {
     "name": "Chat",

@@ -88,3 +88,20 @@ test('group lookup finds a bounded tool brief without replacing the original tic
   assert.throws(() => groupLookup('nonexistent'), /Unknown group/)
   assert.throws(() => run('groups', 'voice', '--install'), /Choose one component/)
 })
+
+test('every group defines its factory role, optional product use and permission boundary', () => {
+  const scopes = JSON.parse(read('integration/scopes.json'))
+  assert.deepEqual(Object.keys(scopes).sort(), catalog.map(g=>g.name.toLowerCase()).sort())
+  for (const [key,s] of Object.entries(scopes)) {
+    assert(['code','skill','both'].includes(s.boundary),key)
+    const notes = groupLookup(key)
+    for(const value of [s.factory,s.guard,...(s.product === null ? [] : [s.product])]) {
+      assert(value && value.split(/\s+/).length <= 20,key)
+      assert(notes.includes(value) && groupGuide().includes(value),key)
+    }
+  }
+  assert.equal(scopes.analytics.boundary,'code')
+  assert.equal(scopes.optimize.boundary,'skill')
+  assert.equal(scopes.experiments.boundary,'both')
+  assert.equal(scopes.merge.product,null)
+})

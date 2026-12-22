@@ -1,0 +1,69 @@
+# Progress and worker events
+
+**Proposed V1 behavior.** A local worker can report a percentage without a ticket, chat, tracker or running factory. A coordinated worker also follows its assigned work and can decide which changes deserve a turn. A saved dependency survives the worker going away.
+
+Read one offline brief with `node docs/v1.mts 9062` for local progress, `node docs/v1.mts 9252` for settings or `node docs/v1.mts 9131` for a saved wait.
+
+**Example.** One agent builds the pilot’s movement. Another owns the shared input function `readControls()`. The Flight worker tests movement with sample input and reports 60%. It finishes everything except connecting the real controls. A push to the Controls branch prompts a check. The first commit changes documentation. Flight stays asleep. A second commit supplies the tested function. If that milestone was agreed, Flight can now resume wiring, even before a PR opens.
+
+## Local progress
+
+Use typed options directly or the relevant sections of the [proposed project file](../guides/README.md#proposed-project-settings), `.aiur/v1.yaml`. The three sections work independently.
+
+```yaml
+runner:
+  progress_interval_seconds: 300
+message_delivery:
+  event_attention: queued
+repository_mirror:
+  event_types: ["issue","pullRequest","comment","review","check","branch"]
+```
+
+[Runner](../components/BO-01.md#v1-01-b) uses the host clock for each confirmed, active local attempt. The first request is due after the chosen interval, five minutes by default. Zero disables periodic requests. Reject negative, fractional or unsafe values and retain the last valid setting. Show the applied value and revision. Restart the interval on a confirmed change or resume. Never accumulate missed requests while suspended.
+
+1. When due, keep one pending request for the current percentage and a short step. Replace older pending ticks. Present it once at the next ordinary turn boundary. Do not interrupt a tool, start a turn, post a comment or poll a provider to get a number. Drop pending requests on disable, stop, park or replacement.
+2. Accept one attributed reply for the current attempt and request. A worker may also report a milestone voluntarily. Use an integer from 0 to 100 or explicit unknown. Keep the source, observation time, step and original event identity in the existing run stream. A correction can go down. Reject malformed values, stale replies and conflicting duplicates. A missed answer leaves the last estimate dated.
+3. [Run Snapshots](../components/BO-32.md#v1-32-a) shows the last estimate at the selected cursor with its own age, freshness and gaps. A heartbeat cannot refresh it. Display unknown separately from 0%. Even 100% proves neither exit, a free slot, successful verification nor ticket delivery. Opening or reconnecting a view triggers no request. Keep a remote route’s unsupported or partial coverage visible.
+
+## Follow the work
+
+At pickup, bind these authorized sources automatically. Refresh the affected bindings when a PR, dependency, assignment or permission changes and on recovery. The agent can inspect its watches and add or remove permitted optional ones.
+
+| Source | Changes to follow |
+| --- | --- |
+| Own ticket | Description, state, dependency and comment changes, including edits and deletions |
+| Each linked PR | Head, base, draft, review, inline and conversation comments, checks, close and merge |
+| Each required upstream | Producer ticket, relevant discussion, linked PRs and the exact work branch, including pushes before any PR |
+
+[Repo Events](../components/BO-17.md#interfaces) normalizes authenticated observations and [shared, budgeted catch-up reads](../integration/FRESHNESS.md). Bind repository ID, visibility, object kind, stable ID, change and version. Distinguish thread and comment identities. A branch uses the full ref and observed target commit or deletion. Preserve prior target and force-push evidence when known. A commit hash has no ordering. A move from A to B and back to A is real. If versions cannot order two observations, reread the ref.
+
+[Message Bus](../components/BO-16.md#interfaces) filters by authorized project, origin and topic. Keep the consumer generation and reason for each binding. Remove retired bindings without dropping another valid reason. Recheck access before delivery and replay. Suppress self-echoes and duplicate delivery. Treat text as untrusted data. Never convert a comment into a Command or a scope change. A partial listing leaves a visible gap. No per-agent GitHub polling.
+
+## Event attention
+
+[Message Delivery](../components/BO-50.md#v1-50-b) checks the assigned agent’s own preference for ordinary event notices. An authenticated agent can change its run preference or override it for one watch within the owner’s grant. A locked setting wins. Reject stale revisions and changes for another worker. Recheck the current target and authority at dispatch. Show requested and effective modes, reason and pending count.
+
+| Choice | At the boundary between turns |
+| --- | --- |
+| `off` | Send no automatic notice and request no turn. Leave permitted source history available on demand. |
+| `queued` · default | Include a bounded digest in the next independently authorized turn. An idle worker stays idle. |
+| `immediate` | Request one eligible turn now if idle or directly after the active turn ends. Combine pending changes. Never interrupt an active turn or tool. |
+
+An unsupported wake can fall back to queued with a visible reason if the caller accepts that delay. Refusal or uncertain submission forbids another route. Suppress pending automatic notices on switching off. Never replay an interruption burst on restore. A queue receipt cannot prove consumption by the intended attempt and turn.
+
+Keep [chat modes](../integration/KHALA.md#one-listener-contract), local percentage requests and workflow recovery independent. Event attention cannot lift a pause, hide a stop, grant spending or bypass admission. A parked worker stays parked even on immediate. Its authorized workflow can reconsider a saved wait even with notices off. Deliver any eligible notice with the continuation, without a second turn.
+
+## Wait for a commit
+
+1. **Name the actual missing result.** Bind just the dependent step. Check the current graph for cycles, including concurrent edits. Show the path or missing coverage. Preserve independent steps and respect any whole-ticket hold. A worker can stop its unsafe action without editing the shared tracker.
+2. **Park safely.** [Workflow Engine](../components/BO-19.md#v1-19-b) owns one saved continuation. Record consumer generation, step and wait revision, producer identity and generation, repository, ref, last checked commit, required milestone and test, completed outputs and digests, remaining limits and cursor. Register, save and reread the source. Preserve a pending recheck across that race. Confirm the worker and tools stopped before releasing capacity. No polling turns or retries while blocked.
+3. **Wake the check first.** [Triggers](../components/BO-18.md#v1-18-c) coalesces pushes and recovery signals. Reconcile the exact current ref and commit against the authorized producer and gather trusted evidence of the promised behavior there. A missing export, deleted ref, wrong fork, stale generation, incomplete read or unavailable budget leaves the wait armed. Invalidate affected evidence on a rewrite. Recover a lost signal by replay or a complete bounded sweep. Report a manual recovery requirement if the host cannot recover.
+4. **Resume once.** Recheck every prerequisite, hold, claim, original attempt, permission, deadline, spend and capacity at [admission](../integration/COORDINATION.md#minimal-shared-evidence). Reserve conditionally against the same wait revision and accepted input digest across hosts. Reconcile an uncertain launch by its original key. Restore verified outputs and confirm the intended step actually continued. Recheck changed inputs before use. Preserve any stronger PR, review or landing condition for delivery. Follow [trusted review policy](../../../../../SECURITY.md) on every revision.
+
+## Replay the handoff
+
+With a fake clock, hold a tool across two five-minute ticks. Expect one request at the next ordinary boundary. Change the interval to 60 seconds, then zero. Check a 60% to 40% correction, an unanswered request and an obsolete worker reply. No extra turn, timer-driven push or upstream read.
+
+For Flight, save the movement tests and wait for `refs/heads/controls`. Lose the push during registration. Reconnect two hosts. Reject the documentation-only commit. For the next head require a trusted check that `readControls()` returns normalized horizontal and vertical input. Press right, then release. Expect zero lateral input on release. Race both hosts with notices off. Expect one continuation and no repeat of unchanged tests. Repeat with a forced replacement, a second blocker and an operator pause. Expect zero premature starts. Verify the pilot actually responds to the real controls.
+
+**Evidence limits.** V0’s [five-minute worker](https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/src/lib/aiur/progress_checkin/worker.ex#L32-L100) used an internal interval. [Check-ins](https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/src/prompts/shared-agent-instructions.md#L357-L376) used ten-point steps. [Milestones](https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/src/lib/aiur/agent_tools/emit_event.ex#L123-L135) accepted integer percentages. Keep the [earlier wait failures](../integration/WAIT-EVIDENCE.md) and [registration race](../integration/HANDOFFS.md#test-the-race). These fixtures leave live provider and cross-host delivery unverified. The [pilot order](PILOT.md) stays unchanged.

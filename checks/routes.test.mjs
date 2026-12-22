@@ -126,7 +126,7 @@ test('worker and security cases reach the correct briefs without changing a fili
 
 test('managed local tabs supplement only the affected parked briefs and preserve earlier checks', async () => {
   const { sessionChecks, routeFixtures } = await import('../' + plan + 'launch/route-checks.mts')
-  const { beforeSessions, linked } = await import('../' + plan + 'tools/receipt.mts')
+  const { beforeSessions, beforeWalkthrough:linked } = await import('../' + plan + 'tools/receipt.mts')
   const tickets = JSON.parse(read('graph.json')).tickets
   const sessions = brief('sessions')
   assert(sessions.includes(read('launch/SESSIONS.md').trim()))
@@ -151,4 +151,30 @@ test('managed local tabs supplement only the affected parked briefs and preserve
   assert.match(brief(9063), /Cloud fixture .*Sessions ·/s)
   assert.match(brief(9257), /Roles .*Sessions ·/s)
   assert.doesNotMatch(brief(9061), /Sessions ·/)
+})
+
+test('the factory walkthrough reaches parked issues, component rules and offline handoffs', async () => {
+  const { walkthroughChecks, routeFixture } = await import('../' + plan + 'launch/route-checks.mts')
+  assert.ok(Array.isArray(walkthroughChecks), 'walkthrough missing')
+  const { beforeWalkthrough, linked } = await import('../' + plan + 'tools/receipt.mts')
+  const touched = new Set()
+  const tickets = JSON.parse(read('graph.json')).tickets
+  for (const cases of walkthroughChecks) for (const id of Object.keys(cases)) {
+    const {file, anchor, check, href} = routeFixture(id, cases)
+    assert.ok(read(file).split('\n').some(h => h.toLowerCase().replace(/^## /,'').replaceAll(' ', '-') === anchor), file + '#' + anchor)
+    const i = tickets.findIndex(t => t.id === id)
+    assert(i >= 0, id)
+    const old = beforeWalkthrough[i], current = linked[i]
+    assert.match(old.body, /Parked for research/)
+    assert(current.body.startsWith(old.body) && current.body.includes(plan + href), id)
+    assert.deepEqual(current, {...old, body:current.body})
+    const spec = read('components/' + tickets[i].component + '.md').split('### ' + id + '\n')[1].split('\n### ')[0]
+    assert.ok(spec.includes(check) && spec.includes(href), id + ' scope and check')
+    touched.add(i)
+  }
+  assert.equal(touched.size, 46)
+  assert.deepEqual(linked.flatMap((r,i)=>r!==beforeWalkthrough[i]?[i]:[]),[...touched].sort((a,b)=>a-b))
+  const text = brief(9062)
+  assert.match(text, /PROGRESS.md#local-progress/)
+  assert.match(text, /MODEL-REGISTRY.md#/)
 })

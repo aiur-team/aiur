@@ -5,7 +5,7 @@ import {execFileSync} from 'node:child_process'
 import {readFileSync} from 'node:fs'
 import {join} from 'node:path'
 import {throughFreshness as clarify, senderReview, reviewed, revision} from '../integration/acceptance.mts'
-import {routeChecks, placementChecks, sessionChecks, routeFixture} from '../launch/route-checks.mts'
+import {routeChecks, placementChecks, sessionChecks, walkthroughChecks, routeFixture} from '../launch/route-checks.mts'
 import {deferredNotice} from '../launch/order.mts'
 import {harnessChecks, loadExamples} from '../launch/examples.mts'
 import {byId, graph, read, root, sources, visualGate, nativeFirst, filedReuse} from './graph.mts'
@@ -201,7 +201,21 @@ function appendExamples(prior:typeof beforePlacement, cases:typeof routeChecks){
 }
 export const beforeSessions=appendExamples(beforePlacement,placementChecks)
 assert.equal(links.beforeSessions,createHash('sha256').update(JSON.stringify(beforeSessions)).digest('hex'))
-export const linked=appendExamples(beforeSessions,sessionChecks)
+export const beforeWalkthrough=appendExamples(beforeSessions,sessionChecks)
+assert.equal(links.beforeWalkthrough,createHash('sha256').update(JSON.stringify(beforeWalkthrough)).digest('hex'))
+// Keep the original scope verbatim. The full counterexample always lives in the
+// component and offline guide. On a crowded ticket, link the exact section.
+export const linked=beforeWalkthrough.map((row,i)=>{
+  const fixtures=walkthroughChecks.map(c=>routeFixture(graph.tickets[i].id,c)).filter(f=>f!==undefined)
+  if(!fixtures.length)return row
+  assert(row.body.includes('Parked for research'),'#'+row.number+' active or held outside research')
+  const full=fixtures.reduce(withFixture,row.body)
+  const compact=full.replace(/\]\(https:\/\/[^)]+\)/g,']()')
+  const body=compact.split(/\s+/).length<=350 && compact.length<=3000 ? full :
+    row.body+'\n\n'+fixtures.map(f=>'['+(f.short??f.label)+']('+planRoot+f.href+')').join(' / ')
+  checkLength(row.number,body)
+  return {...row,body}
+})
 const linkHash=createHash('sha256').update(JSON.stringify(linked)).digest('hex')
 assert.equal(links.previous,reviewHash)
 assert.equal(links.branch,'v1')

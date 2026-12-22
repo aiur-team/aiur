@@ -181,42 +181,42 @@
   {
     "id": "BO-61",
     "features": [
-      ["Measure the difference","Compare independent groups using the metric chosen before the test."],
-      ["Count unfinished runs","Keep the time each build spent running up to the cutoff."],
-      ["Check the uncertainty","See whether the estimated range spans both a speedup and a slowdown."]
+      ["Check the design","Require two independent groups and a record for each assigned unit before estimating uncertainty."],
+      ["Measure the difference","Use the planned method for failure rates or for times that include unfinished work."],
+      ["Report the uncertainty","Show the interval and its units. Explain why a result is unavailable when the sample cannot support it."]
     ],
     "diagram": {
-      "input": ["beaker","Two samples"],
+      "input": ["beaker","Two groups"],
       "center": "Comparison",
       "work": ["clipboard-document-check","Sample checks"],
-      "outputs": [["queue-list","Run counts"],["chart-bar","Difference"],["scale","Range"]]
+      "outputs": [["queue-list","Sample sizes"],["chart-bar","Effect"],["scale","Interval"]]
     },
     "judgment": [],
-    "rules": ["Check every assigned run is present","Reject unsupported study designs","Recalculate saved estimates"],
+    "rules": ["Verify every assigned unit","Reject unsupported study designs","Check estimates against saved results"],
     "config": null,
     "example": ["Compare build times for two teams when some builds are still running at the cutoff.","The report includes those unfinished builds and shows the likely range of differences."],
-    "recovery": ["A timed-out run is missing from the report","Restore its recorded elapsed time and unfinished status before repeating the comparison."]
+    "recovery": ["The same tasks appear in both groups","Keep the paired differences descriptive. Skip independent group tests and intervals."]
   },
   {
     "id": "BO-62",
     "features": [
-      ["Investigate recurring slowdowns","Compare similar workloads and check for other causes such as cold caches."],
-      ["Preview one change","Inspect a setting change or see whether a newly available tool could replace a slower handoff."],
-      ["Plan when to stop","Compare cost per verified result and missed work. Specify when to restore the old setting."]
+      ["Diagnose stalled work","An Executor usually runs the skill to compare similar runs and check competing causes of slow delivery."],
+      ["Find unused capacity","Check which waiting tasks could actually use a free worker. Exclude holds and flag missing evidence."],
+      ["Investigate an app failure","Use the app’s own evidence to propose an editor fix. Explain how to test the change and roll it back."]
     ],
     "diagram": {
-      "input": ["chart-bar","Past runs"],
-      "center": "Optimizer",
-      "work": ["adjustments-horizontal","Current settings"],
-      "outputs": [["document-text","Proposal"],["beaker","Trial plan"],["arrow-path","Rollback plan"]]
+      "input": ["chart-bar","Run history"],
+      "center": "Optimize",
+      "work": ["adjustments-horizontal","Check evidence"],
+      "outputs": [["document-text","Likely cause"],["beaker","Trial plan"],["arrow-path","Rollback plan"]]
     },
-    "judgment": ["Weigh likely causes of lost time","Decide whether a trial is worthwhile","Choose when to end the trial"],
+    "judgment": ["Weigh likely causes of lost time","Check who could use a free worker","Decide whether a trial is worthwhile"],
     "rules": ["Check the approved range","Reject outdated settings"],
     "config": {"section": "configuration_optimizer", "entries": [
       ["tunable_keys",["host_capacity.worker_slots"],"Limit the proposal to the number of workers on one machine."],
       ["trial_window_runs",1,"Preview a temporary change for one run, subject to approval."]
     ]},
-    "example": ["Find out why a six-worker machine slows down during builds.","Compare similar runs and propose testing five workers with a return to six."],
+    "example": ["A flight task waited 20 minutes with a free worker. Was that capacity wasted?","The first 12 minutes needed controls. Check the remaining eight against queue and worker records before proposing a change."],
     "recovery": ["Someone changed the setting after the proposal","Keep the newer value and compare fresh runs before asking for approval again."]
   },
   {

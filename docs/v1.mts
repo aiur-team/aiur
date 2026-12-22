@@ -268,6 +268,12 @@ function brief(t:Ticket) {
 }
 
 function describe(key:string) {
+  const walk:Record<string,string>={
+    overview:'launch/OVERVIEW.md', scope:'integration/SCOPE.md', planning:'launch/PLANNING.md',
+    progress:'launch/PROGRESS.md', cycle:'launch/REVIEW-CYCLE.md', routing:'launch/MODEL-REGISTRY.md',
+    study:'integration/EXPERIMENTS.md'
+  }
+  if(Object.hasOwn(walk,key))return readFileSync(join(root,walk[key]),'utf8').trim()
   if(key==='sessions')return readFileSync(join(root,'launch/SESSIONS.md'),'utf8').trim()
   if(key==='cloud')return readFileSync(join(root,'launch/CLOUD.md'),'utf8').trim()
   if(key==='github')return readFileSync(join(root,'integration/FRESHNESS.md'),'utf8').trim()
@@ -299,7 +305,7 @@ function describe(key:string) {
   }
   const t=ticketFor(key)
   if(t)return brief(t)
-  throw new Error('Expected pilot, groups, harness, intake, abcd, loops, handoffs, verification, formal, cloud, sessions, providers, model-registry, login-profiles, aiur-claude, khala, gateways, impact, capacity, github, BO-01, V1-01-A, an issue number such as 9061, or --check.')
+  throw new Error('Expected pilot, groups, overview, planning, progress, cycle, routing, scope, study, harness, intake, abcd, loops, handoffs, verification, formal, cloud, sessions, providers, model-registry, login-profiles, aiur-claude, khala, gateways, impact, capacity, github, BO-01, V1-01-A, an issue number such as 9061, or --check.')
 }
 
 function check() {

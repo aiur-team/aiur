@@ -4,7 +4,7 @@
     "features": [
       ["Find the original attempt","Reserve one task key. After a lost reply, check the same run. An empty result can precede a delayed start."],
       ["Enforce run limits","Check tools and permissions. On entry or resume, show time left, the spend cap and any verified balance."],
-      ["Reconnect or stop the same run","Replay missed progress. After cancellation, confirm the worker and its tools have stopped."]
+      ["Reconnect or stop the same run","Replay percentage updates. After cancellation, confirm the worker and its tools have stopped."]
     ],
     "diagram": {
       "input": ["chat-bubble-bottom-center-text","Prompt"],
@@ -19,7 +19,8 @@
     "config": {"section": "runner", "entries": [
       ["model","review-model","Use the project’s review-model alias when it meets the session requirements."],
       ["effort","medium","Require at least medium reasoning effort."],
-      ["timeout_seconds",600,"Set a hard limit. Eight minutes away leaves two in this example. A revised estimate cannot extend it."]
+      ["timeout_seconds",600,"Set a hard limit. Eight minutes away leaves two in this example. A revised estimate cannot extend it."],
+      ["progress_interval_seconds",300,"Ask a local worker every five minutes. Its next ordinary turn can answer. Zero disables requests."]
     ]},
     "example": ["Ask a coding agent to delegate a failing test to a worker using your approved Claude or Codex subscription.","Reconnect to the same worker to check the report and exit status. No separate API key is needed."],
     "recovery": ["The launch reply never arrived","Look up the original run by key and keep any replacement on hold while its status is uncertain."]
@@ -92,24 +93,24 @@
   {
     "id": "BO-05",
     "features": [
-      ["Plan a fair comparison","Choose a baseline and set common tests and a cutoff before comparing runs."],
-      ["Check what each trial used","Flag runs that used a different build from the one assigned."],
-      ["Report every assigned trial","Show verified completions, timeouts and missing reports side by side."]
+      ["Choose a measure","Define who counts, when to start measuring and what would be a useful improvement."],
+      ["Check the evidence","Reuse existing records or seek approval to capture missing events at the source."],
+      ["Compare planned and actual work","Match every assignment to the version used. Include early failures, timeouts and missing reports."]
     ],
     "diagram": {
       "input": ["clipboard-document-list","Study plan"],
-      "center": "Compare",
-      "work": ["archive-box","Trial records"],
-      "outputs": [["check-badge","Verified runs"],["pause-circle","Timeouts"],["question-mark-circle","Missing results"]]
+      "center": "Experiments",
+      "work": ["archive-box","Saved evidence"],
+      "outputs": [["queue-list","Assignments"],["chart-bar","Outcomes"],["question-mark-circle","Gaps"]]
     },
-    "judgment": ["Choose a fair baseline","Define what counts as an improvement","Interpret differences between trials"],
-    "rules": ["Keep the comparison criteria fixed","Count every assigned trial","Apply the agreed stop rule"],
+    "judgment": ["Choose a baseline and outcome","Find the right observation points","Decide what improvement matters"],
+    "rules": ["Fix the population, metric and limits","Reconcile assignments and exposure","Enforce the budget and stop rule"],
     "config": {"section": "experiments", "entries": [
-      ["variants",["fresh","prewarmed"],"Compare fresh and prewarmed checkouts."],
-      ["max_failures",0,"Mark the study stopped at the first failure."]
+      ["variants",["fresh","prewarmed"],"Compare saved results for fresh and prewarmed checkouts."],
+      ["max_failures",0,"Stop at the first failure. A study plan gives no permission to run trials."]
     ]},
-    "example": ["Compare existing results for fresh and prewarmed checkouts on the same revision.","The report counts one verified completion out of three when one run times out and another goes missing."],
-    "recovery": ["The acceptance tests changed mid-study","Keep the original report and record the revised tests in a separate plan."]
+    "example": ["Did editor load failures fall after a fix?","Two failures in ten starts fell to one in ten. This describes the change. Other differences may explain it."],
+    "recovery": ["The editor logs only successful starts","Seek permission to record starts before loading. Leave the earlier failure rate unknown."]
   },
   {
     "id": "BO-06",

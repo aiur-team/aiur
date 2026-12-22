@@ -47,6 +47,46 @@ These are illustrative references. Resolve a host-local alias to a verified prov
 
 No fallback from direct billing to a broker, or from interactive to headless execution, unless the task explicitly allows that route. An explicit model request resolved through OpenRouter still needs current catalog evidence. [Existing provider constraints](PROVIDERS.md) apply.
 
+## Resolve a model
+
+A five-point Flight review normally uses Fable at high effort. The owner adds `model:claude-opus` for that ticket. Preview the latest stable Opus at **high**. An authorized reviewer may request a different effort for this review alone. The Codex builder keeps its own role and approved route. These names and releases are fixtures, with no claim about live availability.
+
+Use the `providers` section of [`.aiur/v1.yaml`](../guides/README.md). In this example the gateway already supplies `medium` for five points. The repository overrides it. `flight-fable` and `flight-opus` are registered with the exact fixture releases and the same approved subscription.
+
+```yaml
+providers:
+  route_priority: ["review-work","general-team","flight-fable","flight-opus"]
+  allocation: ordered
+  boost: false
+  complexity:
+    level_5:
+      model: "claude-fable:latest"
+      effort: high
+```
+
+For a layered choice, run a pure `resolveModel` step in `choose.ts` before `chooseProvider`. Supply verified snapshots. No discovery, account change or reservation happens here.
+
+1. **Find the level.** Accept one authorized `complexity:1` through `complexity:5` tag. Each maps to `complexity.level_1` through `complexity.level_5`. A missing level skips the table. A caller can still supply a direct approved model and effort. Never infer either from priority, descriptive text or urgency.
+2. **Resolve each field separately.** [Configuration](../components/BO-21.md) composes gateway profile defaults then repository values. Apply authorized ticket tags, then an authorized agent override. At each layer inherit omitted fields. Keep each winner, displaced value and revision. `effort:medium` changes effort alone. Ignore unrelated labels. Coalesce identical normalized tags. Hold on malformed routing tags, conflicting values at one layer, an unknown level or missing required fields.
+3. **Enforce scope.** Verify the actor, project, ticket revision and permitted fields for tag changes. Require a current delegation, role, attempt or turn, reason and expiry for an agent override. Reject stale or unauthorized changes. Never treat a comment or prompt as authority. Intersect permissions, locks, funding, placement, effort floors and ceilings across all layers. No override can lift a hard pin. Conflicts hold the affected work.
+4. **Bind an exact release.** `model:claude-opus` is the registered shorthand for `model:claude-opus:latest`. Use the unique current stable release for that provider and family from a trusted, fresh catalog with a recorded revision. Exclude previews and retired releases. Never sort names or pick a cheaper or older model to make a route fit. A bare `latest`, stale catalog or ambiguous mapping holds. An exact pin such as `model:claude-opus-4-8` stays exact even after a new release. Verify it is still supported and permitted.
+5. **Explain one choice.** Pass the resolved model, effort and decision reference to the selector. Show exclusions and the source of each field. `providers.route_priority` is the single saved order for spending tokens across registered routes. The CLI, skill and role assignments use the same order. Smart may rank interchangeable survivors within that choice. An API fallback or extra credits need their own explicit approval.
+
+## Before dispatch
+
+Recheck the decision reference against current settings, ticket, delegation, catalog, grants and login generation before reserving the exact proposal. A changed input invalidates an uncommitted preview. Release or reconcile any existing hold before a new choice. [Runner](../components/BO-01.md) keeps an admitted model, account, payer, role and effort with the attempt. Recover by the original key after a lost reply. A later tag or newer release can affect a fresh authorized turn only after checking session support and funding. Never retarget a running chat.
+
+Keep requested, proposed, acknowledged and measured effort separate. Unsupported or conflicting effort holds. A provider acknowledgement proves only what it confirms. Without usage evidence the actual effort remains unknown. A missing required acknowledgement blocks further work until reconciled.
+
+| Offline case | Expected result |
+| --- | --- |
+| R1 · Gateway sets five points to medium. Repository sets only Fable. | Choose the exact stable Fable fixture at medium. Adding the repository’s high setting changes only effort. |
+| R2 · Add `model:claude-opus` to the five-point review. | Use `claude-opus-4-8` at high. A newer preview release changes nothing. |
+| R3 · Delegate only effort for this turn. Request `effort:medium`. | Keep Opus at medium if allowed. A stale grant or a floor of high holds. |
+| R4 · Supply levels 2 and 5, level 0, two different effort tags or a stale family lookup. | Each case holds before ranking. Reordering tags cannot change it. |
+| R5 · Pin `claude-opus-4-8`. Advance the stable release. | Keep the pin. If the account loses access, hold even if another API route has credit. |
+| R6 · Reserve an exact Opus attempt. Lose the reply, then change the ticket and catalog. | Recover the original attempt once. An unverified response proves neither actual effort nor authority to retry. |
+
 ## Choose without spending
 
 Use one pure TypeScript decision for a supplied snapshot. No provider polling in the ranker. Use the native client for sign-in and the [optional local skills](../additions/login-profiles/CONTRACT.md) for supervised setup and chat handoff.
@@ -82,7 +122,7 @@ Keep the original four issue numbers and file boundaries. The registration sketc
 | [#9150 · effort](../components/BO-24.md#v1-24-c) | Try Smart and ordered with boost on and off. A stale five-hour forecast blocks uplift even with spare weekly quota. Preserve a different project's reserved share. |
 | [#9151 · dispatch](../components/BO-24.md#v1-24-d) | Race two hosts for the last grant. Revoke the losing route. A late acknowledgement permits neither duplicate execution nor a silent switch to paid credits. |
 
-Use fixture routes with no real logins. The [four optional account briefs](../components/BO-79.md#implementation-units) stay parked until a named caller needs them. Keep their IDs for lookup. Run `node docs/v1.mts model-registry`, `node docs/v1.mts 9148` or `node docs/v1.mts login-profiles`.
+Use fixture routes with no real logins. Replay R1–R5 in the selector proof and R6 with the dispatch fixture. Keep the resolver local to the existing selector file. The [four optional account briefs](../components/BO-79.md#implementation-units) stay parked until a named caller needs them. Keep their IDs for lookup. Run `node docs/v1.mts model-registry`, `node docs/v1.mts 9148` or `node docs/v1.mts login-profiles`.
 
 ## Evidence and alternatives
 
@@ -91,6 +131,14 @@ Use fixture routes with no real logins. The [four optional account briefs](../co
 - Reuse the [expiring allowance example](https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/src/test/aiur/accounts/smart_test.exs#L20-L71) and [identity change cases](https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/src/test/aiur/provider_account_generation_test.exs#L78-L96). V0 behavior is evidence, not V1 readiness.
 - [Paperclip, Vercel AI Gateway and OpenRouter](../../../2026-12-17-reuse-options/guide/14-26.md#bo-24) offer useful effort checks or provider ordering. A provider preference alone cannot prove which local login pays. Test any dependency against the same pin, identity change and lost reservation before adopting it.
 - A separate login package could isolate OS-specific code. Keep that code behind an optional adapter first. Reconsider a split only if importing the selector pulls in native login dependencies or an independent host demonstrably needs a different release cycle.
+
+- V0 [model labels and complexity][model-labels] and [effort labels][effort-labels] separate two choices. V1 gives effort its own `effort:` tag. An importer may translate an unambiguous legacy `model:xhigh` to `effort:xhigh` before checking conflicts and capability.
+- V0 [classification][label-levels] takes the highest parsed number. V1 rejects ambiguous and out-of-range levels. [Codex turn overrides][turn-overrides] explain why continuation inputs need a new check while recovery preserves the original choice.
+
+[model-labels]: https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/src/lib/aiur/coding_agent/routing.ex#L183-L216
+[effort-labels]: https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/src/lib/aiur/coding_agent/routing.ex#L249-L264
+[label-levels]: https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/src/lib/aiur/coding_agent/label_classification.ex#L51-L68
+[turn-overrides]: https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/src/lib/aiur/codex/turn_overrides.ex#L1-L34
 
 ## Effort
 
