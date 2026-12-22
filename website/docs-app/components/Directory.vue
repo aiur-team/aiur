@@ -45,7 +45,9 @@ type Column = keyof typeof columns
 const filters = reactive(Object.fromEntries(Object.keys(fields).map(k => [k, ''])) as Record<Field, string>)
 const query = ref('')
 const searchInput = ref<HTMLInputElement>()
+const ready = ref(false)
 const guide = useGuide(props.view === 'cards', props.reference?.slug, readFilters)
+const reference = computed(() => guide.direct.value ? props.reference : undefined)
 const expanded = computed(() => guide.group.value || null)
 const tool = computed(() => guide.row.value && defineAsyncComponent(load[guide.row.value.slug]))
 function enter() {
@@ -153,6 +155,7 @@ function readFilters(search: string) {
 onMounted(() => {
   if (props.view === 'graph') return
   if (props.view === 'matrix') readFilters(location.search)
+  ready.value = true
   watch(filterQuery, () => {
     if (restoring) return
     if (props.view === 'matrix') history.replaceState(history.state,'',location.pathname + params.value + location.hash)
@@ -191,9 +194,9 @@ onMounted(() => {
     <div role="search" aria-label="Component directory">
       <div class="search-row">
       <label class="atlas-query"><span v-html="glyph('magnifying-glass', 20)"></span>
-        <input ref="searchInput" v-model="query" @keydown.enter.prevent="enter" type="search" placeholder="Search" aria-label="Search components" />
+        <input ref="searchInput" v-model="query" :disabled="!ready" @keydown.enter.prevent="enter" type="search" placeholder="Search" aria-label="Search components" />
       </label>
-        <button type="button" :aria-expanded="showFilters" aria-controls="library-filters" @click="showFilters = !showFilters">
+        <button type="button" :disabled="!ready" :aria-expanded="showFilters" aria-controls="library-filters" @click="showFilters = !showFilters">
           Filters{{ filterCount ? ' (' + filterCount + ')' : '' }} {{ showFilters ? '−' : '+' }}
         </button>
       </div>

@@ -18,7 +18,8 @@ const browsing = ref(false)
 
 function reflect(event?: Event) {
   const params = new URLSearchParams(location.search)
-  const overview = ['index.md','components/index.md'].includes(page.value.relativePath)
+  const overview = ['index.md','components/index.md'].includes(page.value.relativePath) ||
+    (history.state?.inlineGuide && location.pathname === withBase('/'))
   browsing.value = overview
   const slug = overview ? params.get('component') : page.value.relativePath.match(/^components\/([\w-]+)\.md$/)?.[1]
   const active = overview && params.has('group')

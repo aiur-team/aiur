@@ -79,3 +79,37 @@ test('direct references keep the directory and old V0 bookmarks still work', asy
   await page.locator('.VPNavBarMenu').getByText('V1 docs', { exact:true }).click()
   await expect(page.locator('#overview')).toHaveText('All components')
 })
+
+test('component search accepts input only when ready', async ({page}) => {
+  let resume!: () => void
+  const boot = new Promise<void>(resolve => { resume = resolve })
+  await page.route('**/assets/app.*.js', async route => { await boot; await route.continue() })
+  const search = page.getByRole('searchbox',{name:'Search components'})
+  await page.goto('components/',{waitUntil:'commit'})
+  try {
+    await expect(search).toBeVisible()
+    await expect.soft(search).toBeDisabled({timeout:1000})
+  } finally { resume() }
+  await expect(search).toBeEnabled()
+  await search.fill('Model Registry')
+  await expect(page.locator('.atlas-card')).toHaveCount(1)
+})
+
+test('component search keeps typed text when leaving a direct reference', async ({page}) => {
+  const search = page.getByRole('searchbox',{name:'Search components'})
+  await page.goto('components/group-runner')
+  await expect(page.locator('.brief-single')).toBeInViewport()
+  await search.click()
+  await page.keyboard.type('Host Capacity',{delay:65})
+  await expect(search).toHaveValue('Host Capacity')
+  await expect(search).toBeFocused()
+  await expect(page.locator('.atlas-card h3')).toHaveText('Host Capacity')
+  await expect(page.locator('h1')).toHaveText('All components')
+  await expect(page.locator('.group-nav a[aria-current]')).toHaveText('All')
+  await search.press('Enter')
+  await expect(page.locator('#brief-title')).toHaveText('Host Capacity')
+  await expect(page.locator('.catalog-family')).toHaveCount(6)
+  await page.getByRole('button',{name:'Close component details'}).click()
+  await expect(search).toHaveValue('Host Capacity')
+  await expect(search).toBeFocused()
+})

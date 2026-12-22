@@ -16,6 +16,7 @@ const oldPhases: Record<string,string> = {
 export function useGuide(enabled: boolean, initial: string | undefined, readFilters: (search: string) => void) {
   const router = useRouter()
   const { agent } = useReadingMode()
+  const direct = ref(!!initial)
   const selected = ref(initial ?? '')
   const kind = ref<Kind>('component')
   const row = computed(() => kind.value === 'component' && data.rows.find(r => r.slug === selected.value))
@@ -62,7 +63,7 @@ export function useGuide(enabled: boolean, initial: string | undefined, readFilt
   function open(id: string, trigger?: HTMLElement, target: Kind = 'component') {
     if (!(target === 'group' ? data.groups : data.rows).some(r => r.slug === id)) return
     const href = guideLink(id,agent.value,target)
-    if (initial) return router.go(href)
+    if (direct.value) return router.go(href)
     if (!group.value) {
       opener = trigger ?? null
       history.replaceState({...history.state, scrollPosition:window.scrollY},'')
@@ -86,7 +87,13 @@ export function useGuide(enabled: boolean, initial: string | undefined, readFilt
 
   // A new search replaces the current selection. The All link also clears filters.
   function showList(search: string) {
-    if (initial) return router.go(withBase('/'+search))
+    // A direct link already contains the directory. Keep the same input mounted
+    // so typing the first character never navigates away from the keyboard.
+    if (direct.value) {
+      direct.value = false
+      document.title = 'All components | Aiur Docs'
+      listen()
+    }
     selected.value = ''
     const url = new URL(listing(),location.origin)
     url.search = search
@@ -99,7 +106,7 @@ export function useGuide(enabled: boolean, initial: string | undefined, readFilt
   async function close() {
     const owner = group.value
     if (!owner) return
-    if (initial) return router.go(listing()+'#group-'+owner.slug)
+    if (direct.value) return router.go(listing()+'#group-'+owner.slug)
     const saved = history.state?.guide
     showList(saved?.filter ?? '')
     readFilters(location.search)
@@ -129,6 +136,11 @@ export function useGuide(enabled: boolean, initial: string | undefined, readFilt
     if ([withBase('/'),withBase('/components/')].includes(url.pathname) && history.state?.inlineGuide) return false
     return beforeLoad?.(href)
   }
+  function listen() {
+    router.onBeforePageLoad = local
+    window.addEventListener('popstate',restore)
+    window.addEventListener('aiur:guide-open',visit)
+  }
   onMounted(() => {
     if (!enabled) return
     if (initial) {
@@ -136,15 +148,13 @@ export function useGuide(enabled: boolean, initial: string | undefined, readFilt
       return
     }
     history.replaceState({...history.state,inlineGuide:true},'')
-    router.onBeforePageLoad = local
+    listen()
     restore()
-    window.addEventListener('popstate',restore)
-    window.addEventListener('aiur:guide-open',visit)
   })
   onUnmounted(() => {
     if (router.onBeforePageLoad === local) router.onBeforePageLoad = beforeLoad
     window.removeEventListener('popstate',restore)
     window.removeEventListener('aiur:guide-open',visit)
   })
-  return {group,row,open,follow,close,showList}
+  return {group,row,direct,open,follow,close,showList}
 }
