@@ -156,7 +156,7 @@ test('managed local tabs supplement only the affected parked briefs and preserve
 test('the factory walkthrough reaches parked issues, component rules and offline handoffs', async () => {
   const { walkthroughChecks, routeFixture } = await import('../' + plan + 'launch/route-checks.mts')
   assert.ok(Array.isArray(walkthroughChecks), 'walkthrough missing')
-  const { beforeWalkthrough, linked } = await import('../' + plan + 'tools/receipt.mts')
+  const { beforeWalkthrough, beforeStartNotes:linked } = await import('../' + plan + 'tools/receipt.mts')
   const touched = new Set()
   const tickets = JSON.parse(read('graph.json')).tickets
   for (const cases of walkthroughChecks) for (const id of Object.keys(cases)) {
@@ -177,4 +177,26 @@ test('the factory walkthrough reaches parked issues, component rules and offline
   const text = brief(9062)
   assert.match(text, /PROGRESS.md#local-progress/)
   assert.match(text, /MODEL-REGISTRY.md#/)
+})
+
+test('a contribution brief inherits the start note preference from setup', async () => {
+  const { linked } = await import('../' + plan + 'tools/receipt.mts')
+  const active = linked.filter(r => r.labels.includes('donate:open'))
+  assert.deepEqual(active.map(r => r.number), [9065, 9140, 9156, 9176, 9219, 9324])
+  const note = 'If enabled at setup, post only the model ID before editing.'
+  for (const row of active) {
+    for (const text of [row.body, brief(row.number)]) {
+      assert(text.includes(note), String(row.number))
+      assert.doesNotMatch(text, /Announce model before editing|ask (again|before)/i)
+      assert.match(text, /Draft fork PR.+Agents review.+Human owner/)
+    }
+  }
+})
+
+test('the planning entry point fits the publishing limit and resolves only known guide names', () => {
+  const source = readFileSync('docs/v1.mts', 'utf8')
+  assert(source.trimEnd().split('\n').length <= 500, 'The main publication limit is 500 lines')
+  for (const name of ['toString', '__proto__', '../V1.md']) {
+    assert.throws(() => brief(name), err => err.stderr.includes('Expected pilot'))
+  }
 })
