@@ -52,8 +52,12 @@ export function discover(family, markdown) {
   return matches[0]
 }
 
+export function familyOf(model) {
+  return typeof model === 'string' && (astra.test(model) ? 'astra' : model.match(claude)?.[1])
+}
+
 export async function enforceModel(model, allowed, readText) {
-  const family = typeof model === 'string' && (astra.test(model) ? 'astra' : model.match(claude)?.[1])
+  const family = familyOf(model)
   if (!family) throw Error('Switch to the current Codex Astra, Claude Fable or Claude Opus in your own app. Recheck before working.')
   if (!Array.isArray(allowed) || !allowed.includes(family) || !allowed.every(f => families.includes(f)))
     throw Error('Check the project’s allowed model families.')

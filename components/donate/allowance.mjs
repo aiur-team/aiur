@@ -1,0 +1,69 @@
+import { expiry, requireThat } from './plan.mjs'
+
+const defaults = [
+  {hours:72, protectPercent:80},
+  {hours:48, protectPercent:40},
+  {hours:24, protectPercent:20},
+]
+const windowKeys = ['reset', 'remainingPercent', 'donatedPercent']
+const percent = value => Number.isInteger(value) && value >= 0 && value <= 100
+const iso = ms => new Date(ms).toISOString()
+
+function checkFields(value, keys) {
+  requireThat(value && typeof value === 'object' && !Array.isArray(value) &&
+    Object.keys(value).every(key => keys.includes(key)), 'Unexpected allowance fields. Check the preview format.')
+}
+
+function utc(value) {
+  const ms = typeof value === 'string' && Date.parse(value)
+  requireThat(Number.isFinite(ms) && /^\d{4}-\d\d-\d\dT\d\d:\d\d(:\d\d(\.\d{3})?)?Z$/.test(value) &&
+    iso(ms).startsWith(value.slice(0,-1)), 'Use a valid UTC time ending in Z.')
+  return ms
+}
+
+// A snapshot for a donor to review. No metering, reservation or permission to spend.
+export function allowance(input, now = Date.now()) {
+  checkFields(input, [...windowKeys, 'observedAt', 'paidFallback', 'otherWindows', 'reservePercent', 'maximumPercent', 'steps'])
+  const {observedAt, paidFallback, otherWindows, reservePercent=0, maximumPercent=30, steps=defaults} = input
+  const age = now - utc(observedAt)
+  requireThat(Number.isSafeInteger(now) && age >= 0 && age <= 5*60_000, 'Refresh all provider readings within five minutes.')
+  requireThat(paidFallback === false, 'Confirm no spendable credits or paid overage.')
+  requireThat(Array.isArray(otherWindows), 'Include each other quota window, or [] if none apply.')
+  requireThat(percent(reservePercent) && percent(maximumPercent) && reservePercent + maximumPercent <= 100,
+    'Use whole reserve and maximum percentages totaling at most 100.')
+
+  // One designated reset sets the schedule, even if a shorter pool refills first.
+  const resetAt = utc(input.reset)
+  let next = resetAt, stageHours = null, protectedPercent = 100
+  requireThat(Array.isArray(steps) && steps.length > 0, 'Provide at least one donation step.')
+  for (const [i, step] of steps.entries()) {
+    checkFields(step, ['hours', 'protectPercent'])
+    const {hours, protectPercent} = step
+    requireThat(Number.isInteger(hours) && hours > 0 && hours <= 72 && percent(protectPercent) &&
+      (!i || (hours < steps[i-1].hours && protectPercent <= steps[i-1].protectPercent)),
+      'List steps from 72 hours or less down to 1 hour, with non-increasing whole reserve percentages.')
+    const begins = resetAt - hours*3_600_000
+    if (begins > now) next = Math.min(next, begins)
+    else {
+      stageHours = hours
+      protectedPercent = Math.max(reservePercent, protectPercent)
+    }
+  }
+
+  // Points belong to their own pool. Never convert a short-window point to a weekly one.
+  let earliest = resetAt
+  const windows = [input, ...otherWindows].map((pool, i) => {
+    if (i) checkFields(pool, windowKeys)
+    const {reset, remainingPercent, donatedPercent} = pool
+    const end = utc(reset)
+    requireThat(end > now && percent(remainingPercent) && percent(donatedPercent),
+      'Each window needs a future reset and whole remaining and donated percentages from 0 to 100.')
+    earliest = Math.min(earliest, end)
+    const availablePercent = Math.max(0, Math.min(remainingPercent - protectedPercent, maximumPercent - donatedPercent))
+    return {reset, availablePercent}
+  })
+  const reset = iso(earliest).replace(/\.\d{3}Z$/, 'Z')
+  const stopAt = Date.parse(reset) > now + 10*60_000 && windows.every(w => w.availablePercent > 0)
+    ? iso(expiry(reset, now)) : null
+  return {advisory:true, stageHours, protectedPercent, windows, stopAt, nextCheckAt:iso(Math.min(next, earliest))}
+}

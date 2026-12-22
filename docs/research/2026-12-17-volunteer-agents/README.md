@@ -1,12 +1,15 @@
 # Donate
 
-**21 December decision.** [Donate](../../spec/volunteer-agents.md) is the top-level product name for the Volunteer Agents research. Browse it in [Measure](../2026-12-15-aiur-v1-component-review/implementation/integration/GROUPS.md#donate). The [first issue](https://github.com/aiur-team/aiur/issues/9400) covers the [standalone supervised helper](../../spec/volunteer-agents.md#first-release) outside the launch order. The following is the earlier research for automated offers.
+**22 December 2026.** [Donate](../../spec/volunteer-agents.md) is a top-level [Measure](../2026-12-15-aiur-v1-component-review/implementation/integration/GROUPS.md#donate) component. [Issue #9400](https://github.com/aiur-team/aiur/issues/9400) covers the [supervised helper](../../../components/donate/). The product keeps the original Volunteer Agents research path.
 
-**Research decision · 17 December 2026** · [Component spec](../../spec/volunteer-agents.md) · [What the donor sees](GUIDE.md) · [Implementation cuts](PLAN.md)
+| Question | Current decision |
+| --- | --- |
+| How much can I offer? | [Preview staged reserves](../../spec/volunteer-agents.md#staged-allowance) from local readings. Import an optional reminder or approve a single task. |
+| Where is work selected? | [GitHub](GUIDE.md#open-a-project-to-volunteers) releases reviewed scopes and sets priority. No assignment or successful announcement required. |
+| How does work get back? | [One donor-approved draft PR](REVIEW.md#read-owner-feedback) from the donor’s own fork. Review is advisory. Only the human owner decides on merge. |
+| Can it work unattended? | No current route guarantees the necessary bounds. The [future listener and lease design](../../spec/volunteer-agents.md#when-a-listener-may-start) requires separate authorization. |
 
-Give a donor one prompt and a truthful preview. Let an owner publish a small, checkable public task. Keep the worker and account with the donor. Start with a reminder and a voluntary handoff. Automate only on routes which actually enforce the donor's limits.
-
-**What to build first if approved** · A TypeScript reader and consent screen over existing Aiur owners. Compare it with one upstream tool before writing any runner. The workflow reuses existing owners from the original 78. No implementation, enrollment, live donation, reward, account change or issue activation is part of this study.
+The 17 December studies below include alternative providers, sandbox experiments and private inbox proposals. These are historical options. Only the supervised GitHub path is approved. [Acceptance scenarios](PLAN.md#supervised-acceptance-scenarios) distinguish its checks from the proposed future integrations.
 
 ## Read by decision
 
@@ -23,7 +26,7 @@ Give a donor one prompt and a truthful preview. Let an owner publish a small, ch
 
 ## Why a pilot is worthwhile
 
-An unstaffed public backlog can attract attention even when the owner has run out of agent capacity. A claim and an independent validator keep that attention from generating duplicate PRs or expensive review work. A donor should know exactly what could leave the device before seeing a single installation request.
+An unstaffed public backlog can attract attention even when the owner has run out of agent capacity. Today, check for open PRs and recent starts. An eventual shared lease could prevent races that a public note cannot. A donor should know exactly what could leave the device before seeing a single installation request.
 
 Measure time to **verified acceptance**, maintainer minutes, donor setup time, accidental charges, interrupted personal work, duplicate work and discarded results. An increase in generated patches or consumed quota proves little. The [worksheet](PLAN.md#replay-worksheet) keeps refusals and failed attempts visible.
 

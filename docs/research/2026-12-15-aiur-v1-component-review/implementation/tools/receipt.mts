@@ -159,10 +159,23 @@ assert.equal(beforeDonate.filter((row,i)=>row!==beforeCloud[i]).length,Object.ke
 assert.equal(links.beforeDonate,createHash('sha256').update(JSON.stringify(beforeDonate)).digest('hex'))
 
 // The owner opened one scoped contribution. Keep the parked filing reproducible.
-export const linked=beforeDonate.map(row=>{
+export const firstDonate=beforeDonate.map(row=>{
   if(row.number!==9061)return row
   const body=row.body.replace("> Parked for research. Requires V1 activation and a named caller.",
     "> [Donate](https://github.com/aiur-team/aiur/tree/v1/components/donate) only. Comment to volunteer. One assigned donor for the local Node retry caller. Require reviewed PR to `v1`. No launches.")
+  assert.notEqual(body,row.body)
+  checkLength(row.number,body)
+  const labels=row.labels.filter(l=>!['human:todo','needs-triage'].includes(l)).concat('donate:open').sort()
+  return {...row,body,labels}
+})
+assert.equal(links.firstDonate,createHash('sha256').update(JSON.stringify(firstDonate)).digest('hex'))
+
+// Keep the design snapshot stable. GitHub owns availability and priority within it.
+const scopes=new Set<number>(read('launch/donate-scopes.json').map((x:{issue:number})=>x.issue))
+export const linked=beforeDonate.map(row=>{
+  if(!scopes.has(row.number))return row
+  const body=row.body.replace("> Parked for research. Requires V1 activation and a named caller.",
+    "> [Donate](https://github.com/aiur-team/aiur/blob/v1/components/donate/SKILL.md) only. GitHub account required. Announce model before editing. Draft fork PR to `v1`. Agents review only. Human owner decides on this exact head.")
   assert.notEqual(body,row.body)
   checkLength(row.number,body)
   const labels=row.labels.filter(l=>!['human:todo','needs-triage'].includes(l)).concat('donate:open').sort()
@@ -191,9 +204,15 @@ if(process.argv.includes('--live')){
         blockers:item.blockedBy.nodes.map(n=>{assert.equal(n.repository.nameWithOwner,repo);return n.number}).sort((a,b)=>a-b)}
       // Avoid printing potentially private changes when reporting a mismatch.
       for(const key of Object.keys(t)){
-        if(t.number===9061 && key==='assignees'){
-          assert([0,1].includes(actual.assignees),'Only one donor may be assigned to #9061')
-          continue
+        if(scopes.has(t.number)){
+          if(key==='assignees')continue
+          if(key==='state' || key==='labels'){
+            // Project owners can pause, retire and re-rank an offer in GitHub alone.
+            const fixed=(labels:string[])=>labels.filter(l=>!/^priority:[1-9]\d?$/.test(l) &&
+              !['donate:open','human:todo','needs-triage','hold','blocked','paused'].includes(l))
+            assert.deepEqual(fixed(actual.labels),fixed(t.labels),'Scope drift on #'+t.number)
+            continue
+          }
         }
         assert(JSON.stringify(actual[key])===JSON.stringify(t[key]),'Drift on #'+t.number+' '+key)
       }
