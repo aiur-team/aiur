@@ -9,6 +9,7 @@ import { data } from './directory.data'
 import { groupRating, guideLink, type Group } from './guide-route'
 import { useReadingMode, useTopics } from './reading-mode'
 import GuideTopic from './GuideTopic.vue'
+import GuideScope from './GuideScope.vue'
 import InstallBox from './InstallBox.vue'
 import GuideChecks from './GuideChecks.vue'
 import GuideTickets from './GuideTickets.vue'
@@ -72,6 +73,7 @@ const rating = computed(() => groupRating(props.group, tools.value))
         <CliReference v-if="group.slug === 'cli'" />
         <Walkthrough v-else :group="group" @select="emit('select',$event)" />
         <p v-show="agent" class="agent-preface">These are proposed interfaces. Check the installed tool and its permissions before use.</p>
+        <GuideScope :group="group" />
         <GuideTickets :slugs="group.members" />
         <GuideChecks :tools="tools" />
         <div class="tool-heading">

@@ -11,6 +11,7 @@ import { data } from './directory.data'
 import { useReadingMode, useTopics } from './reading-mode'
 import { guideLink, groupFor } from './guide-route'
 import GuideTopic from './GuideTopic.vue'
+import GuideScope from './GuideScope.vue'
 import InstallBox from './InstallBox.vue'
 import GuideChecks from './GuideChecks.vue'
 import GuideTickets from './GuideTickets.vue'
@@ -102,6 +103,7 @@ function select(slug: string) {
       <CliReference v-if="guide.slug === 'cli'" />
       <Walkthrough v-else :group="group" :guide="guide" />
       <p v-show="agent" class="agent-preface">V1 proposal. Confirm the installed interfaces and permissions before using these examples.</p>
+      <GuideScope :group="group" :nested="group.members.length>1" />
       <GuideTickets :slugs="[row.slug]" />
 
       <GuideTopic section="determinism" title="Determinism" :hint="row.balance"

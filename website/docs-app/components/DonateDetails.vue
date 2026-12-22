@@ -11,7 +11,7 @@ const command = 'node components/donate/donate.mjs'
 const projectLabels = ['donate:open', 'priority:N']
 const steps = [
   ['Estimate', 'Your agent asks how much to keep. Start with the defaults or adjust them. Estimates never start work or guarantee a balance.'],
-  ['Start', 'Sign in with your GitHub account. Authorize contributions at setup. No assignment or owner reply required.'],
+  ['Start', 'Sign in with your GitHub account. Authorize contributions once at setup. No assignment or owner reply required.'],
   ['Coordinate', 'Your agent can post a public start note with the model and version. Opt out anytime.'],
   ['Share', 'Your agent opens draft PRs from your fork and follows up on review.']
 ]
@@ -41,7 +41,7 @@ const example = [
         </tbody>
       </table>
       <h3>Suggested cap</h3>
-      <p>30% of your full allowance per reset, across projects. Adjust the start, reserve and cap. To give throughout the week, start 168 hours before reset.</p>
+      <p>30% of your full allowance per reset, across projects. Here, 20% plus 10% uses the cap before the final day. Set your own limits or start 168 hours before reset.</p>
     </section>
     <section class="party" aria-labelledby="project-owner">
       <h2 id="project-owner">Project owner</h2>
@@ -63,7 +63,7 @@ const example = [
       <div><dt>Schedule</dt><dd>Choose when to start with <code>steps</code>. Earlier work counts toward <code>maximumPercent</code> until each window resets. Keep at least <code>reservePercent</code>.</dd></div>
       <div><dt>Subscription</dt><dd>Check every usage window in your provider app. Proceed only if all allowance at risk is spare and paid credits, overflow and auto-reload are unavailable.</dd></div>
       <div><dt>Session</dt><dd>Refresh all limits before continuing. Stop after 15 minutes or 10 minutes before the earliest reset, whichever comes first.</dd></div>
-      <div><dt>Start comment</dt><dd>Share only the verified model ID with its numeric version. GitHub displays your handle.</dd></div>
+      <div><dt>Start comment</dt><dd>When enabled, share only the verified model ID with its numeric version. GitHub displays your handle.</dd></div>
       <div><dt>Draft PR</dt><dd>Your agent checks the changes, tests and destination against your settings.</dd></div>
     </dl>
     <p class="agent-notes">The first prompt uses your plan. Donate cannot cap usage, prevent charges or stop your client.</p>

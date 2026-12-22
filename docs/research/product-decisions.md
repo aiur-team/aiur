@@ -164,14 +164,14 @@ product work free of this review.
 
 ### Turn measured bottlenecks into decisions
 
-Use [Analytics and Optimize](2026-12-15-aiur-v1-component-review/implementation/integration/OPTIMIZE.md)
-to monitor delivery and suggest a better setup. Individual components and
-the improvement checkpoint share the same focused skill guidance. Compare
-the current setup with a reversible settings change or a useful missing
-component. An agent puts a supported proposal to the user in one Request.
-The Command covers only the choice offered. Check the outcome against
-verified delivery before recommending adoption. Start with merge flow in
-#9187, #9132, #9221, #9292 and #9294.
+[Analytics](2026-12-15-aiur-v1-component-review/implementation/integration/OPTIMIZE.md)
+records events. The Executor uses Optimize to investigate stalls, slow delivery
+and spare capacity. For a product, keep evidence and changes local to the app,
+such as editor failures for a particular release. A diagnosis can be enough.
+Compare the current setup with a reversible change. Put a supported proposal
+in one Request. The Command covers only that choice. Check the result before
+recommending adoption. Start with merge flow in #9187, #9132, #9221, #9292
+and #9294.
 
 ### Recommend GitHub merge queue for concurrent work
 

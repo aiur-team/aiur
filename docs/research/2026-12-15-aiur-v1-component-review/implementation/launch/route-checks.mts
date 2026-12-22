@@ -10,10 +10,15 @@ const guides = {
   placement: ['Placement', 'integration/GATEWAYS.md'],
   roles: ['Roles', 'launch/DELEGATION.md'],
   feedback: ['Review', 'integration/OPTIMIZE.md'],
-  docs: ['Guides', 'integration/GUIDE-PATHS.md']
+  docs: ['Guides', 'integration/GUIDE-PATHS.md'],
+  progress: ['Progress', 'launch/PROGRESS.md'],
+  planning: ['Planning', 'launch/PLANNING.md'],
+  cycle: ['Review cycle', 'launch/REVIEW-CYCLE.md'],
+  routing: ['Routing', 'launch/MODEL-REGISTRY.md'],
+  study: ['Study', 'integration/EXPERIMENTS.md']
 } as const
 
-export const routeChecks: Record<string, [section: string, check: string, guide?: keyof typeof guides]> = {
+export const routeChecks: Record<string, [section: string, check: string, guide?: keyof typeof guides, short?:string]> = {
   'V1-01-A': ['recovery', 'A repeated subscription task reserves once. Changing its bound intent to a hosted API conflicts. Zero launches.'],
   'V1-01-B': ['cloud-launch', 'Withhold content without required role, checkout or upload evidence. Recheck changed specialties. Show remaining time on entry and resume, spend cap and unknown balance. Estimates never extend grants.'],
   'V1-01-C': ['recovery', 'Lose the hosted handle. An empty lookup precedes a delayed start. Repeat with a saved session and lost turn ID. A fresh thread cannot rule out acceptance. Recover the original attempt or report uncertainty. No second turn. A cancel request alone proves no stop.'],
@@ -86,13 +91,79 @@ export const sessionChecks: typeof routeChecks = {
   'V1-65-C': ['reconnect-and-cleanup', 'Close both clients and rejoin the original agent by binding. Repeat after server replacement. Leave the new pane untouched. Retire only an owned, finished tab after saving its result. Preserve siblings and user panes.', 'sessions']
 }
 
+// One ticket can own parts of multiple handoffs. Retain each reference.
+export const walkthroughChecks: (typeof routeChecks)[] = [
+  {
+    'V1-78-A': ["set-up-the-project", "Give the lead one caller login and a planning grant. It can preview setup and ask for a decision. Neither action grants installation or access to either worker login.", "planning"],
+    'V1-55-A': ["research-in-parallel", "Give Controls and Flight one source-backed steering decision. Each cites it and investigates only its own unresolved failure. A changed input source reopens affected claims only.", "planning"],
+    'V1-08-A': ["one-owner-per-change", "Give two proposals different tags and paths but the same input reader. Retain one producer, two distinct tests and separate time and spend ceilings. Retagging never resolves a shared write.", "planning", "Keep one input reader even when two proposals use different paths. Give each test its own limits."],
+    'V1-40-B': ["one-owner-per-change", "Place Controls and the Flight fixture in the first wave. Wiring needs both. A suggestion to do Flight later changes neither wave. Adding a hard edge back from Controls to wiring exposes the cycle path.", "planning"],
+    'V1-42-B': ["from-mock-to-playable-hud", "Move from image to prototype to code on one HUD ticket. Route each step to its required guide. A stale image tag cannot replace the design guide or require canvas access for coding from an approved export.", "planning", "Role handoff"],
+    'V1-27-D': ["ready-to-start", "Give two isolated hosts the same game commit. Only A has a valid local seed. Restore privately on A and use a local build or cold setup on B. Neither worker can change the seed or its peer.", "planning"],
+    'V1-78-C': ["local-delegation", "Honor a new answer before delegation. No helper repeats finished work or gains wider access.", "roles", "Skip redundant helper work"],
+  },
+  {
+    'V1-01-B': ["local-progress", "Two local ticks during one tool call leave one percentage request for the next ordinary turn. Zero interval disables it. No extra turn.", "progress", "Coalesce percentage reminders at turn boundaries"],
+    'V1-01-C': ["local-progress", "Reconnect twice after a corrected estimate. Return the correction once and keep exit and verification separate.", "progress", "Replay each correction once"],
+    'V1-09-D': ["replay-the-handoff", "Finish independent flight tests. An unrelated push leaves wiring blocked. A verified controls commit permits one eligible continuation.", "progress", "Resume wiring only on verified Controls input"],
+    'V1-16-A': ["follow-the-work", "Match the supplied ticket, linked PR comments and upstream filters. Reject a same-numbered foreign project. Detach a retired binding.", "progress"],
+    'V1-17-A': ["follow-the-work", "Distinguish identical branch names across repositories. A repeated hook is one observation. An ambiguous ref change requires refresh.", "progress"],
+    'V1-17-C': ["wait-for-a-commit", "Drop a pre-PR push. Reconcile the exact branch by sweep. A late hook cannot restore a replaced head or start a worker.", "progress"],
+    'V1-19-B': ["wait-for-a-commit", "Save one step wait. A commit missing the required export leaves it armed with retries intact. Recheck a later commit after restart.", "progress", "Keep waiting for the required export"],
+    'V1-32-A': ["local-progress", "Replay a correction from 60% to 40%. A newer heartbeat cannot refresh the estimate. Even 100% leaves delivery unproved.", "progress"],
+    'V1-50-A': ["event-attention", "Preview off, queued and immediate for a busy worker. Only immediate may request a turn at the next safe boundary. Keep chat separate.", "progress"],
+    'V1-50-B': ["event-attention", "An agent changes its own unlocked event preference. Reject a stale write, a sibling change and a change above the owner limit.", "progress"],
+  },
+  {
+    'V1-03-D': ["publish-each-finding-once", "Drop the response after posting a finding to a fake PR. A second host recovers the same comment receipt. Changed content under that key conflicts.", "cycle"],
+    'V1-06-A': ["check-the-evidence", "A green PR and green merge group coexist with a failing target tip. Keep the target failure visible.", "cycle"],
+    'V1-09-A': ["wake-one-writer", "An actionable finding permits one repair for a waiting writer. An explicit pause or an advisory alone permits none.", "cycle"],
+    'V1-09-D': ["wake-one-writer", "Two comments wake one writer. Preserve both findings.", "cycle", "Combine both comments in one wake"],
+    'V1-10-C': ["check-the-evidence", "Receive the old failure last. A verified newer pass supersedes only that producer and check. Keep a separate failed job and retain both attempts.", "cycle"],
+    'V1-11-A': ["hand-off-to-the-owner", "Claude recommends H3. Owner approval covers H2. Refuse admission even with green checks.", "cycle"],
+    'V1-11-C': ["hand-off-to-the-owner", "Follow PR 8 through squash S. Refuse an unrelated squash on the same branch. Require both native association and target ancestry.", "cycle"],
+    'V1-14-B': ["decide-when-to-review-again", "An author reply cannot dismiss a binding finding.", "cycle"],
+    'V1-18-A': ["start-on-readiness", "A ready event and a catch-up observation identify the same review of H1. Keep distinct PRs separate even on the same commit.", "cycle"],
+    'V1-18-B': ["start-on-readiness", "Replay a draft, readiness at H1 and another readiness toggle without changed work. Only one review becomes due. A disabled rule yields none.", "cycle"],
+    'V1-19-A': ["start-on-readiness", "Preview a code step, an independent model review and a human decision. Changing only the assigned reviewer changes the effective plan. No launches.", "cycle"],
+    'V1-19-B': ["decide-when-to-review-again", "Skip partial H2. Review completed H3 once.", "cycle", "Review only the completed revision"],
+    'V1-19-D': ["decide-when-to-review-again", "Late binding feedback invalidates the handoff before admission. Preserve independent checks.", "cycle"],
+    'V1-24-A': ["start-on-readiness", "Pin a Claude model for independent review of a Codex change. Remove its approved account. Return a hold even if the writer is available.", "cycle", "Hold review if only the writer’s account is available."],
+    'V1-33-B': ["keep-the-regression", "Compare two review waits with overlapping repair activity. Count the writer’s actual wait once. A stopped reviewer leaves no occupied review interval between rounds.", "cycle"],
+    'V1-34-B': ["check-the-evidence", "A matching failure then pass suggests a flake. Keep both observations and the independent lint error. Never infer a waiver or rerun grant.", "cycle"],
+    'V1-34-C': ["check-the-evidence", "Two PRs exhibit the same current base failure. Reuse one repair thread. A late superseded failure produces no new handoff.", "cycle"],
+  },
+  {
+    'V1-01-B': ["before-dispatch", "Keep the Codex builder separate from the Claude reviewer. Recover a lost reply on the original route and role without resolving latest again.", "routing", "Keep the original model on recovery"],
+    'V1-21-A': ["resolve-a-model", "Overlay only a repository model at level five. Keep the gateway effort and record the winning source and revision for each field.", "routing"],
+    'V1-21-B': ["resolve-a-model", "Preview a signed effort override within scope. A stale grant, a conflicting tag or an attempt to widen billing permissions holds the affected choice.", "routing"],
+    'V1-24-A': ["resolve-a-model", "For complexity:5, model:claude-opus replaces Fable with one exact stable Opus revision. An effort-only override preserves it. Reject stale latest and conflicting pins.", "routing", "Resolve a five-point Opus override to its latest stable release. An effort-only change keeps the model. Reject stale or conflicting choices."],
+    'V1-24-B': ["before-dispatch", "Change the login generation behind an eligible Opus route. Invalidate that preview without changing quota or switching to paid API access.", "routing"],
+    'V1-24-C': ["before-dispatch", "An effort tag selects the requested level independently of Smart. Refuse unsupported effort, an owner ceiling breach or an uplift without fresh surplus.", "routing"],
+    'V1-24-D': ["before-dispatch", "Advance the catalog after preview. Revalidate before reservation, then recover the admitted revision on replay. An unconfirmed effort stays unknown and cannot unlock another launch.", "routing"],
+  },
+  {
+    'V1-33-A': ["product-evidence", "Replay two failures in ten opted-in editor loads. Count once. Isolate product, project, version and factory.", "feedback"],
+    'V1-33-C': ["record-and-diagnose", "Report eight minutes of eligible overlap. Missing machine readings leave a gap. Infer no cause.", "feedback"],
+    'V1-33-D': ["record-and-diagnose", "Show the stalled task’s source trail and gaps. Leave diagnosis to Optimize.", "feedback", "Observations"],
+    'V1-62-A': ["product-evidence", "Rule out a hold before blaming capacity. Reproduce an app failure and suggest only an editor fix.", "feedback", "Diagnosis"],
+  },
+  {
+    'V1-05-A': ["freeze-a-study", "Changing the metric, unit, cutoff or stop rule changes the study digest. Preview starts nothing.", "study"],
+    'V1-05-B': ["editor-load-failures", "Replay a start and an early crash once. Keep a missing outcome unknown and other projects separate.", "study"],
+    'V1-05-C': ["editor-load-failures", "Count every start. Withhold the rate if only successful opens are recorded.", "study"],
+    'V1-05-D': ["factory-delivery", "Report paired checkouts and before-and-after changes descriptively. No independent-group test.", "study"],
+    'V1-61-B': ["choose-the-analysis", "Repeated units or a missing assignment preclude inference. Check the complete primary family.", "study"],
+  },
+]
+
 export function routeFixture(id: string, cases = Object.hasOwn(routeChecks, id) ? routeChecks : placementChecks) {
   if (!Object.hasOwn(cases, id)) return
-  const [anchor, check, key = 'cloud'] = cases[id]
+  const [anchor, check, key = 'cloud', short] = cases[id]
   const [label, file] = guides[key]
-  return { label, file, anchor, check, href: file + '#' + anchor }
+  return { label, file, anchor, check, short, href: file + '#' + anchor }
 }
 
 export function routeFixtures(id: string) {
-  return [routeFixture(id), routeFixture(id, sessionChecks)].filter(f => f !== undefined)
+  return [routeFixture(id), routeFixture(id, sessionChecks), ...walkthroughChecks.map(rows=>routeFixture(id, rows))].filter(f => f !== undefined)
 }

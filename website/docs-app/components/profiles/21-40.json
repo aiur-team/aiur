@@ -34,11 +34,11 @@
   },
   {
     "id": "BO-24",
-    "value": "Register the model and account pairs you trust, then choose which to use first.",
-    "detail": "A review needs medium effort. Your work account comes first. Smart allocation can favor eligible quota that expires sooner. Only a separate boost can propose high effort. If another job claims the surplus, retry at medium or wait.",
-    "why": "You approve the routes and their priority. Each retry checks permissions, health, account and model pins, minimum effort and spending limits again.",
-    "dashboard": "Compare the proposed account, model and effort with the required minimum. Inspect why a route was excluded or why an upgrade was skipped.",
-    "data": "The caller keeps route IDs and account references. Quota Monitor supplies dated readings. Spend Limits reserves funds. The caller checks the provider accepted the requested account, model and effort.",
+    "value": "Set model, effort and account priority for both subscriptions and API access.",
+    "detail": "A five-point review normally uses Fable at high effort. Add model:claude-opus to use the latest stable Opus while keeping high effort. A separate effort:medium tag changes only the effort if allowed.",
+    "why": "Gateway defaults apply first. Project settings, authorized ticket tags and a scoped agent override can each replace individual fields. Permissions, spending limits and hard pins still apply.",
+    "dashboard": "See which source set each field, the exact release and the eligible accounts in order. Smart can favor expiring allowance. Boost needs separate approval.",
+    "data": "Keep the requested family, catalog revision and exact model with the decision. Recover the original attempt on retry. Actual effort stays unknown without provider evidence.",
     "metric": "Compare verified deliveries per assigned task at baseline and raised effort for the same model revision. Include failures, waits and extra cost.",
     "actors": ["Run planner", "Model Registry", "Quota Monitor"],
     "messages": ["Compare approved routes", "Check expiring allowance", "Report fresh readings", "Preview the best fit"]
@@ -133,11 +133,11 @@
   },
   {
     "id": "BO-33",
-    "value": "Show where requests lose time before changing the workflow or buying more capacity.",
-    "detail": "Select last week’s tickets for one gateway and count overlapping waits once. If two changes merged for one ticket, use the merge that closed it. Keep open tickets visible with their current ages.",
-    "why": "Choosing which delay to investigate takes judgment. Code must hold the population, time window and definitions steady so a report cannot look faster just because unfinished work disappeared.",
+    "value": "Record facts from the factory or an app and follow a task, run or machine through its history.",
+    "detail": "Open a stalled task and follow each event to its source. See when work paused, which input arrived and when the task started again. You can read the trail even without a ticket or a selected metric.",
+    "why": "Recording, history and calculations work without a model. An agent can select highlights for an optional digest. The Optimize skill investigates the causes of delays.",
     "dashboard": "Compare the delivery report and digest for the same group. Check how many tickets qualified, how many had evidence and which intervals are missing.",
-    "data": "Analytics returns the measure definitions, evidence version and coverage for each result. Experiments chooses comparison groups and Experiment Statistics evaluates uncertainty.",
+    "data": "With opt-in, an agent can set up recording inside an editor. The app keeps load counts and failure codes by product, project and version. Exclude private data and keep these records out of factory reports.",
     "metric": "Measure time from issue creation to the merge that closed it. Report open ticket ages, cancellations and closures without delivery evidence separately.",
     "actors": ["Reviewer", "Analytics", "Saved observations"],
     "messages": ["Inspect one gateway’s delays", "Select the fixed time window", "Return merges and open work", "Show waits and missing data"]

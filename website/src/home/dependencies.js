@@ -38,9 +38,14 @@ export function dependencies({byId,esc,glyph,needs,via}){
 // travels from the requesting end of the quadratic curve to the capability it uses.
 export function flowGradient(path,at,key,move){
  const [x,y]=at.get(path.dataset.from).anchor,[u,v]=at.get(path.dataset.to).anchor;
+ return lineGradient(x,y,u,v,key,path.classList.contains('out')?'out':'in',move);
+}
+
+// Used by both the component map and the responsive sequence diagrams.
+export function lineGradient(x,y,u,v,key,direction,move){
  const moving=move?`<animateTransform attributeName="gradientTransform" type="translate"
   from="0 0" to="${u-x} ${v-y}" dur="1.65s" repeatCount="indefinite"/>`:'';
- return `<linearGradient id="${key}" class="${path.classList.contains('out')?'out':'in'}"
+ return `<linearGradient id="${key}" class="${direction}"
    gradientUnits="userSpaceOnUse" spreadMethod="repeat" x1="${x}" y1="${y}" x2="${u}" y2="${v}">
    <stop stop-color="currentColor" stop-opacity=".38"/>
    <stop offset=".35" stop-color="currentColor" stop-opacity=".48"/>

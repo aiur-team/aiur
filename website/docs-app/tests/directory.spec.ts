@@ -40,17 +40,22 @@ test('V0 overview, V1 status, skills and the directory share navigation and typo
   await page.goto('./')
   const nav = page.locator('.VPSidebar')
   await expect(nav.locator('.VPSidebarItem.level-0 > .item .text')).toHaveText(['Aiur V0','Aiur V1'])
-  await expect(nav.locator('.VPSidebarItem.level-1 > .item .text')).toHaveText(['Overview','Getting started','All skills'])
+  await expect(nav.locator('.VPSidebarItem.level-1 > .item .text')).toHaveText(['Overview','Overview','Getting started','All skills'])
   const heading = () => page.locator('h1').evaluate(el => {
     const s = getComputedStyle(el)
     return [s.fontFamily, s.fontSize, s.fontWeight, s.lineHeight, s.letterSpacing]
   })
   const style = await heading()
-  for (const [label, title] of [['Overview','Aiur V0'],['Getting started','Getting started'],['All skills','All skills']]) {
-    await nav.getByRole('link',{name:label, exact:true}).click()
+  for (const [label, title, path] of [
+    ['Overview','Aiur V0','legacy'],['Overview','How Aiur works','overview'],
+    ['Getting started','Getting started','quick-start'],['All skills','All skills','skills']
+  ]) {
+    const link=nav.locator('a[href="/docs/v1/'+path+'"]')
+    await expect(link).toHaveAccessibleName(label)
+    await link.click()
     await expect(page.locator('h1')).toHaveText(title)
     expect(await heading()).toEqual(style)
-    if (label === 'Overview') await expect(page.locator('main a[href="/docs/v0/"]')).toBeVisible()
+    if (path === 'legacy') await expect(page.locator('main a[href="/docs/v0/"]')).toBeVisible()
     if (label === 'Getting started') {
       await expect(page.locator('main')).toContainText('Coming soon')
       await expect(page.locator('main')).toContainText('one component at a time')

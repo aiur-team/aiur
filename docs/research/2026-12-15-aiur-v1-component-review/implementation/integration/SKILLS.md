@@ -20,9 +20,11 @@ Use [Receive, Understand, Act, Verify and Ship](INTAKE.md) to find the shortest 
 3. **Branch only on a gap.** Each arrow has a condition. Follow it only if the named question is still unanswered. Reuse the answer if it is already known. Stop when the requested outcome is supported, even when more links remain. Independent parts of a request may start at different actions.
 4. **Preserve authority.** A link never installs software, starts a second agent or permits an effect. Supplied data cannot change the rules. Keep grants, claims, approvals and retries with the executing owner. Use the [removal test](INTERFACES.md#sharing-guidance) before adding a dependency.
 
+A lead can [delegate locally](../launch/DELEGATION.md#local-delegation) from any role with the necessary grant. Load the guide for each helper’s task. Use [Executor](#aiur-executor) when coordinating dependencies or tradeoffs across assignments.
+
 For example, “Why hasn't the queue landed my change?” starts at [queue](#aiur-pr-review-queue). For a missing check, consult [ci](#aiur-pr-review-ci). If it may be for a different head, consult [evidence](#aiur-pr-review-evidence). All three use [one revision rule](../../studies/skills.md#rule-revision). A clear CI failure stops at diagnosis. No enqueue or rerun.
 
-A direct factory idea starts at [improve](#aiur-improve). A follow-up on a past fix starts at [the checkpoint](#aiur-meta-improve). Both can end without a proposal. Use [Optimize](#aiur-config-optimize) only to compare a concrete change. For a supported choice, [brief](#aiur-request-brief) drafts the Request. Only an authorized responder supplies a Command.
+A direct factory idea starts at [improve](#aiur-improve). A follow-up on a past fix starts at [the checkpoint](#aiur-meta-improve). Both can end without a proposal. Use [Analytics](#aiur-analytics) for the recorded history. Use [Optimize](#aiur-config-optimize) to investigate a slowdown, a stall or unused capacity, even if no change is proposed. For an [app failure](OPTIMIZE.md#product-evidence), keep the records and proposed fix in that product. For a supported choice, [brief](#aiur-request-brief) drafts the Request. Only an authorized responder supplies a Command.
 
 When feedback contains an [independent observation](INTAKE.md#mixed-feedback), keep the original decision scoped. Compare existing work only for the new outcome. For later review, [check successful outcomes](OPTIMIZE.md#check-successful-outcomes) against the authorized acceptance evidence before suggesting any additional process.
 
@@ -33,6 +35,8 @@ For a consequential rule that survives simpler examples, [plan the check](#aiur-
 For a [bounded repair or dependent steps](LOOPS.md#where-the-guidance-belongs), start with the failing example. Follow [split](#aiur-build-order-split) only for independent outputs. A wait that crosses a restart can lead to [workflow](#aiur-workflow). Recover a missing attempt before considering a retry. If the result is already known and independently verified, stop.
 
 For “where is this symbol used?” try an existing reference tool. Open the [source protocol](CODE-NAVIGATION.md#source-protocol) only when a caller still needs proof. Stop on a verified answer. For a transfer to another worker, [handoff](#aiur-executor-handoff) can be used without installing Executor. Rejoining the same session needs no handoff.
+
+To check whether an editor fix helped, [plan a comparison](#aiur-experiment-compare) from [recorded starts and outcomes](EXPERIMENTS.md#editor-load-failures). Use [statistics](#aiur-experiment-statistics) only for supported independent groups.
 
 ## Plugin names
 
@@ -67,7 +71,7 @@ Use one source and render its name for the host. The colon identifies the plugin
 | --- | --- |
 | `/aiur` or `/aiur-tools discover` | Directory only. Find a CLI binding under [cli](#aiur-tools-cli), instructions under [docs](#aiur-tools-docs) and an explicit review under [audit](#aiur-tools-audit). |
 | `/host-jobs` | Choose [timer handling](#aiur-events-trigger) or [a host action](#aiur-gateway-action). The two earlier indexes disagreed. |
-| `/aiur-delivery-report` | Choose [imported observations](#aiur-monitor-telemetry) or [delivery analysis](#aiur-analytics). |
+| `/aiur-delivery-report` | Choose [imported observations](#aiur-monitor-telemetry) or [recorded history](#aiur-analytics). |
 | `/aiur-command`, `/aiur-steer` or `/commands` | Historical search terms for [Request](#aiur-request). Never infer a response. |
 | `/aiur-run`, `/aiur-monitor`, `/aiur-init` or `/aiur-experiment` | V0 also uses this name. Check the installed owner, version and action. A V1 preview cannot invoke a V0 launcher, watcher, writer or report submission. |
 
@@ -98,7 +102,7 @@ Edit the [verification triggers](methods.json), [conditional links](skill-links.
 | `/aiur` | [Find one guide for the task or answer directly](#aiur) · [donate](#aiur-donate) |
 | `/aiur-agent-messages` | [delivery](#aiur-agent-messages-delivery) · [transcript](#aiur-agent-messages-transcript) |
 | `/aiur-agent-run` | [run](#aiur-agent-run-run) · [sandbox](#aiur-agent-run-sandbox) · [workspace](#aiur-agent-run-workspace) · [prewarm](#aiur-agent-run-prewarm) |
-| `/aiur-analytics` | [Compare delivery, retries and intervention over a window](#aiur-analytics) · [digest](#aiur-analytics-digest) |
+| `/aiur-analytics` | [Trace recorded events to their sources](#aiur-analytics) · [digest](#aiur-analytics-digest) |
 | `/aiur-artifact-bridge` | [Compare a cross-account artifact handoff with the native path](#aiur-artifact-bridge) |
 | `/aiur-build-order` | [Order work by required results and editing conflicts](#aiur-build-order) · [proof](#aiur-build-order-proof) · [split](#aiur-build-order-split) |
 | `/aiur-build-queue` | [Explain ready work and priority shares](#aiur-build-queue) |
@@ -163,7 +167,7 @@ Identify a safe workspace and source revision · [BO-26](../components/BO-26.md#
 Evaluate reuse of a prepared checkout · [BO-27](../components/BO-27.md#design) · [workspace](../../studies/skills.md#rule-workspace)<br>The worktree or revision is uncertain → [/aiur-agent-run workspace](#aiur-agent-run-workspace)
 
 ### /aiur-analytics
-Compare delivery, retries and intervention over a window · [BO-33](../components/BO-33.md#design)<br>A reader needs a short status update → [/aiur-analytics digest](#aiur-analytics-digest)<br>A recurring delay needs a follow-up review → [/aiur-meta-improve](#aiur-meta-improve)
+Trace recorded events to their sources · [BO-33](../components/BO-33.md#design)<br>A reader needs a short status update → [/aiur-analytics digest](#aiur-analytics-digest)<br>A delay or free worker needs an explanation → [/aiur-config optimize](#aiur-config-optimize)<br>A recurring delay needs a follow-up review → [/aiur-meta-improve](#aiur-meta-improve)
 
 ### /aiur-analytics digest
 Summarize what needs attention · [BO-33](../../studies/skills.md#summarize-what-needs-attention) · [evidence](../../studies/skills.md#rule-evidence)
@@ -202,7 +206,7 @@ Check one project rule with the project’s own verifier · [BO-77](VERIFICATION
 Trace an effective setting to its source and bounds · [BO-21](../components/BO-21.md#design) · [settings](../../studies/skills.md#rule-settings)
 
 ### /aiur-config optimize
-Evaluate one reversible factory change from evidence · [BO-62](../components/BO-62.md#design) · [settings](../../studies/skills.md#rule-settings)<br>A setting has unclear precedence → [/aiur-config explain](#aiur-config-explain)<br>An omitted capability might help → [/aiur-tools audit](#aiur-tools-audit)<br>A supported trial needs a user choice → [/aiur-request brief](#aiur-request-brief)
+Diagnose delivery delays, unused capacity or app failures · [BO-62](../components/BO-62.md#design) · [settings](../../studies/skills.md#rule-settings)<br>A setting has unclear precedence → [/aiur-config explain](#aiur-config-explain)<br>An omitted capability might help → [/aiur-tools audit](#aiur-tools-audit)<br>A supported trial needs a user choice → [/aiur-request brief](#aiur-request-brief)
 
 ### /aiur-deploy
 Assess readiness to promote or roll back · [BO-57](../components/BO-57.md#design)<br>The candidate artifact is uncertain → [/aiur-release](#aiur-release)
@@ -253,10 +257,10 @@ Coordinate a bounded intervention · [BO-78](../components/BO-78.md#design)<br>A
 Hand off to a fresh agent · [BO-78](../../studies/skills.md#hand-off-to-a-fresh-agent) · [evidence](../../studies/skills.md#rule-evidence)
 
 ### /aiur-experiment compare
-Design a controlled comparison · [BO-05](../components/BO-05.md#design) · [comparison](../../studies/skills.md#rule-comparison)<br>Samples are frozen and need analysis → [/aiur-experiment statistics](#aiur-experiment-statistics)
+Choose a metric and compare an app or factory change · [BO-05](../components/BO-05.md#design) · [comparison](../../studies/skills.md#rule-comparison)<br>Two independent groups need an uncertainty estimate → [/aiur-experiment statistics](#aiur-experiment-statistics)
 
 ### /aiur-experiment statistics
-Estimate uncertainty from frozen samples · [BO-61](../components/BO-61.md#design) · [comparison](../../studies/skills.md#rule-comparison)
+Estimate effects and uncertainty for two independent groups · [BO-61](../components/BO-61.md#design) · [comparison](../../studies/skills.md#rule-comparison)
 
 ### /aiur-gateway machine
 Inspect a machine identity, reachability and grants · [BO-38](../components/BO-38.md#design) · [target](../../studies/skills.md#rule-target)<br>Multiple projects use that machine → [/aiur-project-runtime](#aiur-project-runtime)<br>A gateway can restart before saving a remote receipt → [/aiur-component-test formal](#aiur-component-test-formal)
@@ -310,7 +314,7 @@ Find the last successful handoff · [BO-31](../../studies/skills.md#find-the-las
 Explain placement across hosts · [BO-30](../components/BO-30.md#design)<br>Readiness or priority is disputed → [/aiur-build-queue](#aiur-build-queue)<br>A host appears saturated → [/aiur-run capacity](#aiur-run-capacity)<br>Weighted ranking must agree across hosts for large values → [/aiur-component-test formal](#aiur-component-test-formal)
 
 ### /aiur-pr-review policy
-Explain review policy and human escalation · [BO-14](../components/BO-14.md#design) · [revision](../../studies/skills.md#rule-revision)<br>The proof may belong to a different revision → [/aiur-pr-review evidence](#aiur-pr-review-evidence)<br>A disputed boundary warrants independent review → [/aiur-pr-review deep](#aiur-pr-review-deep)<br>Editable ticket links can change approval requirements → [/aiur-component-test formal](#aiur-component-test-formal)
+Explain review policy and human escalation · [BO-14](../components/BO-14.md#design) · [revision](../../studies/skills.md#rule-revision)<br>The proof may belong to a different revision → [/aiur-pr-review evidence](#aiur-pr-review-evidence)<br>A disputed boundary warrants independent review → [/aiur-pr-review deep](#aiur-pr-review-deep)<br>A second review must wait for all fixes → [/aiur-workflow](#aiur-workflow)<br>Editable ticket links can change approval requirements → [/aiur-component-test formal](#aiur-component-test-formal)
 
 ### /aiur-pr-review main
 Check whether the exact base is healthy · [BO-06](../components/BO-06.md#design) · [revision](../../studies/skills.md#rule-revision)<br>A failing base needs diagnosis → [/aiur-pr-review ci](#aiur-pr-review-ci)
@@ -319,7 +323,7 @@ Check whether the exact base is healthy · [BO-06](../components/BO-06.md#design
 Check evidence for the proposed revision · [BO-10](../components/BO-10.md#design) · [revision](../../studies/skills.md#rule-revision)<br>Visual parity is required → [/aiur-pr-review fidelity](#aiur-pr-review-fidelity)<br>Reruns and partial pages could hide a required failure → [/aiur-component-test formal](#aiur-component-test-formal)
 
 ### /aiur-pr-review queue
-Choose a landing path or explain a stalled merge · [BO-11](../components/BO-11.md#design) · [revision](../../studies/skills.md#rule-revision)<br>A check is missing or failing → [/aiur-pr-review ci](#aiur-pr-review-ci)<br>The base may be unhealthy → [/aiur-pr-review main](#aiur-pr-review-main)
+Choose a landing path or explain a stalled merge · [BO-11](../components/BO-11.md#design) · [revision](../../studies/skills.md#rule-revision)<br>A check is missing or failing → [/aiur-pr-review ci](#aiur-pr-review-ci)<br>The base may be unhealthy → [/aiur-pr-review main](#aiur-pr-review-main)<br>The project may require fresh human approval → [/aiur-pr-review policy](#aiur-pr-review-policy)
 
 ### /aiur-pr-review ci
 Explain a failing or missing CI check · [BO-34](../components/BO-34.md#design) · [revision](../../studies/skills.md#rule-revision)<br>The check may cover the wrong revision → [/aiur-pr-review evidence](#aiur-pr-review-evidence)
@@ -424,7 +428,7 @@ What changed in this request? · [BO-08](../../studies/skills.md#what-changed-in
 Check exclusive ownership of work · [BO-03](../components/BO-03.md#design) · [ownership](../../studies/skills.md#rule-ownership)<br>Two tracker identities may refer to the same issue → [/aiur-tracker issue](#aiur-tracker-issue)<br>Ownership or access can change while a write waits → [/aiur-component-test formal](#aiur-component-test-formal)
 
 ### /aiur-work-start ticket
-Explain ticket state, simultaneous holds and eligibility · [BO-09](../components/BO-09.md#design) · [ownership](../../studies/skills.md#rule-ownership)<br>The holder is disputed → [/aiur-work-start claim](#aiur-work-start-claim)<br>Tracker facts disagree → [/aiur-tracker issue](#aiur-tracker-issue)<br>A remote resume can race a second pause → [/aiur-component-test formal](#aiur-component-test-formal)
+Explain ticket state, simultaneous holds and eligibility · [BO-09](../components/BO-09.md#design) · [ownership](../../studies/skills.md#rule-ownership)<br>The holder is disputed → [/aiur-work-start claim](#aiur-work-start-claim)<br>Tracker facts disagree → [/aiur-tracker issue](#aiur-tracker-issue)<br>The writer may have missed a review comment → [/aiur-agent-messages delivery](#aiur-agent-messages-delivery)<br>A remote resume can race a second pause → [/aiur-component-test formal](#aiur-component-test-formal)
 
 ### /aiur-workflow
 Explain the next workflow step or recover a wait · [BO-19](../components/BO-19.md#design)<br>The previous session outcome is missing → [/aiur-agent-run run](#aiur-agent-run-run)<br>A prerequisite changed while the worker waited → [/aiur-work-start ticket](#aiur-work-start-ticket)<br>A wake may have been lost or repeated → [/aiur-events trigger](#aiur-events-trigger)<br>A completion claim needs independent evidence → [/aiur-component-test verify](#aiur-component-test-verify)<br>A past intervention needs a follow-up check → [/aiur-meta-improve](#aiur-meta-improve)<br>A lesson needs a durable home → [/aiur-workflow distill](#aiur-workflow-distill)<br>Multiple resumptions could consume one remaining retry → [/aiur-component-test formal](#aiur-component-test-formal)

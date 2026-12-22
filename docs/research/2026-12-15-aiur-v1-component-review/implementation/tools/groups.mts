@@ -9,6 +9,13 @@ type Card = {
   capability?:{ id:string, spec:string, ticket:number, uses:string[], level:number }
 }
 export const catalog:Card[]=read('integration/groups.json')
+type Scope = {factory:string,product:string|null,boundary:'skill'|'code'|'both',guard:string}
+const scopes:Record<string,Scope>=read('integration/scopes.json')
+function scopeLines(g:Card) {
+  const s=scopes[g.name.toLowerCase()]
+  const owner={skill:'Skill',code:'Code',both:'Skill and code'}[s.boundary]
+  return ['Factory — '+s.factory, s.product?'Product — '+s.product:'Factory use only in V1.',owner+' — '+s.guard]
+}
 const labels={
   keep:'Separate', list:'Browse together', preset:'Optional setup', share:'Shared code candidate', composition:'Product workflow'
 }
@@ -38,7 +45,7 @@ export function groupLookup(key?:string) {
   const g=catalog.find(g=>g.name.toLowerCase()===key.toLowerCase())
   if(!g)throw new Error('Unknown group. List names with node docs/v1.mts groups.')
   return [
-    g.name+' — '+labels[g.choice], g.summary, g.boundary,
+    g.name+' — '+labels[g.choice], g.summary, g.boundary, ...scopeLines(g),
     ...(g.capability ? [g.capability.spec, '#'+g.capability.ticket+' — standalone helper outside the launch order'] : []),
     ...members(g).map(t=>displayName(t)+' — node docs/v1.mts '+t.id),
     g.capability ? 'Open the donor guide before sharing any work.' : 'Read one brief. A group grants no installation or implementation approval.'
@@ -53,7 +60,7 @@ export function groupGuide(){
       const links=c
         ? '[Specification](../../../../'+c.spec.slice('docs/'.length)+') / [Helper #'+c.ticket+'](https://github.com/aiur-team/aiur/issues/'+c.ticket+')'
         : members(g).map(t=>'['+displayName(t)+'](../components/'+t.id+'.md)').join(' / ')
-      return '### '+g.name+'\n\n**'+labels[g.choice]+'** — '+links+'\n\n'+g.boundary
+      return '### '+g.name+'\n\n**'+labels[g.choice]+'** — '+links+'\n\n'+g.boundary+'\n\n- '+scopeLines(g).join('\n- ')
     })
     return '## '+e.title+'\n\n'+entries.join('\n\n')
   })
@@ -61,6 +68,7 @@ export function groupGuide(){
     '# The '+catalog.length+' Aiur groups',
     'The [catalog](groups.json) lists '+catalog.length+' product components. '+(catalog.length-count('composition'))+' groups organize '+owner.size+' active tools. [Donate](#donate) has a standalone local helper and keeps the existing tool owners. Each component has one card, three features and one diagram. A listing grants no permissions and adds no build prerequisite.',
     '**'+count('keep')+' separate** groups have one member. **'+count('list')+' browsing groups** collect related operations. **'+count('preset')+' optional setups** suggest tools for a job. **'+count('share')+' shared code candidates** have a specific reuse test. See the [packaging rules](../requirements.md#component-packages) and [independent jobs](INDEPENDENT.md).',
+    'Read [Factory or product?](SCOPE.md) for context boundaries, caller requirements and differences within each group.',
     'Use `node docs/v1.mts groups voice` for a short handoff. Keep the original ID, scope, underlying guide links and provider restrictions. The two deferred device apps stay outside the active list.',
     plan.epics.map(e=>'['+e.title+'](#'+e.title.toLowerCase()+')').join(' / '),
     ...sections

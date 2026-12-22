@@ -96,10 +96,10 @@
     "calls": [
       {
         "name": "summarize",
-        "summary": "Count verified deliveries and missing runs across a fixed comparison.",
+        "summary": "Count verified and missing outcomes against every issued assignment in a fixed study.",
         "inputs": [
-          ["studyDigest","string","Identity of the agreed experiment plan"],
-          ["arms","string[]","Approaches being compared"],
+          ["studyDigest","string","Identity of the metric, assignment plan, cutoff, budget and stop rule"],
+          ["arms","string[]","App versions, builds or workflows under comparison"],
           ["cutoffMs","number","Time limit applied to each attempt"],
           ["maxFailures","number","Failure threshold set before trials"]
         ],

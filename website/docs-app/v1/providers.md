@@ -31,6 +31,17 @@ These are proposed roles for the components.
 
 ### Choose a model and account
 
+**Supports both subscriptions and API access.** An eligible subscription works without an API key. Approve paid fallback separately.
+
+For example, a project could choose Fable at high effort for a five-point review.
+On a ticket tagged `complexity:5`, an authorized `model:claude-opus` tag requests the latest stable Opus.
+It means `model:claude-opus:latest`. An approved exact version stays pinned.
+Use `effort:medium` to change only the effort when permitted.
+
+Each field starts with the gateway default. Repository settings, authorized ticket tags and a permitted agent override apply in that order. Check each field’s source and the exact model before launch. Conflicting tags, an unverified release or unsupported effort put the choice on hold.
+
+The [route priority list](/components/group-providers#configuration-and-data) sets the order for spending tokens across accounts. Account, role and budget limits still apply.
+
 [Register a route](/components/group-providers#signature-registerRoute) for each approved provider, connection, model and account. Give each route a name such as `review-work`.
 Keep credentials with the provider.
 

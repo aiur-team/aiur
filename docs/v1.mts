@@ -4,6 +4,7 @@ import {readFileSync, existsSync} from 'node:fs'
 import {join, resolve} from 'node:path'
 import {allowedPaths, graph, history, inventory, read, root, sources, reuseGuidance} from './research/2026-12-15-aiur-v1-component-review/implementation/tools/graph.mts'
 import {displayName} from './research/2026-12-15-aiur-v1-component-review/implementation/tools/presentation.mjs'
+import {donationNotice, guideText} from './research/2026-12-15-aiur-v1-component-review/implementation/tools/briefs.mts'
 import {accountSkills, loginProfiles, loginProfilesSpec, readLoginProfiles} from './research/2026-12-15-aiur-v1-component-review/implementation/tools/additions.mjs'
 import {current,reviewed,githubCases} from './research/2026-12-15-aiur-v1-component-review/implementation/integration/acceptance.mts'
 import {byTicket, repo} from './research/2026-12-15-aiur-v1-component-review/implementation/integration/model.mts'
@@ -229,7 +230,7 @@ function brief(t:Ticket) {
   return [
     '# '+ref(id)+' · '+t.title+'\n'+repo+'/issues/'+t.tracker+'\nSpec · '+unitSpec(t),
     (donate.has(t.tracker) ? 'Donate only with a current offer on branch v1. No activation here. See components/donate/SKILL.md.' : intro)+'\n'+placeOf(t.id).summary+' · node docs/v1.mts order '+t.tracker+
-      '\n'+(donate.has(t.tracker) ? 'Require the live donate:open label and GitHub account. Announce model before editing. Draft fork PR only. Agents review. Human owner decides.' : t.gates.join(' '))+'\nAfter · '+needs(t),
+      '\n'+(donate.has(t.tracker) ? 'Require the live donate:open label and GitHub account. '+donationNotice+' Draft fork PR only. Agents review. Human owner decides.' : t.gates.join(' '))+'\nAfter · '+needs(t),
     section('Outcome')+'\n'+scope+'\n'+test,
     'Before writing · node docs/v1.mts reuse '+t.tracker+' · inspect the closest V0 source or test. Preserve useful behavior without importing the old runtime.',
     rehearsal(t),
@@ -268,16 +269,8 @@ function brief(t:Ticket) {
 }
 
 function describe(key:string) {
-  if(key==='sessions')return readFileSync(join(root,'launch/SESSIONS.md'),'utf8').trim()
-  if(key==='cloud')return readFileSync(join(root,'launch/CLOUD.md'),'utf8').trim()
-  if(key==='github')return readFileSync(join(root,'integration/FRESHNESS.md'),'utf8').trim()
-  if(key==='abcd')return readFileSync(join(root,'../benchmark/ABCD.md'),'utf8').trim()
-  const studies: Record<string,string> = {harness:'HARNESS', intake:'INTAKE', loops:'LOOPS', handoffs:'HANDOFFS', verification:'ASSURANCE', formal:'VERIFICATION', gateways:'GATEWAYS', impact:'IMPACT', capacity:'HOST-CAPACITY', khala:'KHALA'}
-  if(Object.hasOwn(studies,key))return intro+'\n\n'+readFileSync(join(root,'integration',studies[key]+'.md'),'utf8').trim()
-  if(key==='providers' || key==='aiur-claude'){
-    const path=key==='providers'?'PROVIDERS.md':'AIUR-CLAUDE.md'
-    return intro+'\n\n'+readFileSync(join(root,'launch',path),'utf8').trim()
-  }
+  const guide=guideText(key,root,intro)
+  if(guide!==undefined)return guide
   if(key==='pilot'){
     return ['Creator pilot · '+intro, support, decision,
       'First · node docs/v1.mts role lead · check the selected role and target before delegation.',
@@ -299,7 +292,7 @@ function describe(key:string) {
   }
   const t=ticketFor(key)
   if(t)return brief(t)
-  throw new Error('Expected pilot, groups, harness, intake, abcd, loops, handoffs, verification, formal, cloud, sessions, providers, model-registry, login-profiles, aiur-claude, khala, gateways, impact, capacity, github, BO-01, V1-01-A, an issue number such as 9061, or --check.')
+  throw new Error('Expected pilot, groups, overview, planning, progress, cycle, routing, scope, study, harness, intake, abcd, loops, handoffs, verification, formal, cloud, sessions, providers, model-registry, login-profiles, aiur-claude, khala, gateways, impact, capacity, github, BO-01, V1-01-A, an issue number such as 9061, or --check.')
 }
 
 function check() {

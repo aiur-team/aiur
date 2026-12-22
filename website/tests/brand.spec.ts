@@ -219,18 +219,24 @@ async function colors(locator: import('@playwright/test').Locator): Promise<[str
 
 async function renderedColors(locator: import('@playwright/test').Locator): Promise<[string, string]> {
   return locator.evaluate((element) => {
-    const toHex = (color: string) => {
-      const channels = color.match(/\d+/g)?.slice(0, 3).map(Number) ?? []
-      return `#${channels.map((channel) => channel.toString(16).padStart(2, '0')).join('')}`
+    // Let the browser resolve color-mix and composite translucent fills in paint order.
+    const canvas = document.createElement('canvas')
+    canvas.width = canvas.height = 1
+    const paint = canvas.getContext('2d', { willReadFrequently: true })!
+    const read = () => '#' + Array.from(paint.getImageData(0, 0, 1, 1).data.slice(0, 3),
+      value => value.toString(16).padStart(2, '0')).join('')
+    const layers = []
+    for (let el: Element | null = element; el; el = el.parentElement) {
+      layers.push(getComputedStyle(el).backgroundColor)
     }
-    const foreground = getComputedStyle(element).color
-    let backgroundElement: Element | null = element
-    let background = 'rgba(0, 0, 0, 0)'
-    while (backgroundElement && /rgba?\([^)]*,\s*0\)/.test(background)) {
-      background = getComputedStyle(backgroundElement).backgroundColor
-      backgroundElement = backgroundElement.parentElement
+    for (const fill of layers.reverse()) {
+      paint.fillStyle = fill
+      paint.fillRect(0, 0, 1, 1)
     }
-    return [toHex(foreground), toHex(background)]
+    const background = read()
+    paint.fillStyle = getComputedStyle(element).color
+    paint.fillRect(0, 0, 1, 1)
+    return [read(), background]
   })
 }
 
@@ -284,6 +290,29 @@ test('light marketing scroll cue meets text contrast', async ({ page }) => {
 })
 
 for (const theme of themes) {
+  test(`docs ${theme} walkthrough and CLI accents remain legible on tinted surfaces`, async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await page.addInitScript(saved => localStorage.setItem('aiur-theme', saved), theme)
+    const readable = async (selector: string) => {
+      const item = page.locator(selector).first()
+      await expect(item).toBeVisible()
+      const values = await renderedColors(item)
+      expect(contrastRatio(...values), selector + ' ' + values.join(' on ')).toBeGreaterThanOrEqual(4.5)
+    }
+    await page.goto('/docs/v1/overview#handoff')
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
+    await readable('.journey .guide-heading span')
+    await readable('.journey [role=tab][aria-selected=true]')
+    await readable('#handoff .actors b:nth-child(2)')
+    await readable('#handoff .recovery summary')
+    await page.goto('/docs/?group=cli#component-detail')
+    await readable('#cli-reference .flags code')
+    await readable('#cli-reference p a')
+    await page.goto('/docs/?group=analytics#component-detail')
+    await page.locator('[data-section="scope"]>summary').click()
+    await readable('[data-section="scope"] dt small')
+  })
+
   test(`docs ${theme} CTA uses shared fill colours`, async ({ page }, testInfo) => {
     await page.emulateMedia({ reducedMotion: 'reduce' })
     await page.addInitScript(saved => localStorage.setItem('aiur-theme', saved), theme)

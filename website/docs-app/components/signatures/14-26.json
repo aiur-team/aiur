@@ -257,14 +257,14 @@
         "summary": "Preview the eligible account, model and effort while honoring pins and spending limits.",
         "inputs": [
           ["routePriority?","string[]","Your preferred route IDs in order, used to break ties in Smart mode"],
-          ["allocation?","\"ordered\"|\"smart\"","Follow your order or favor verified allowance that expires sooner"],
+          ["intent?","ModelIntent","Resolved model, effort and source revisions for a layered request"],
           ["minimum","Effort","Lowest effort the task permits"],
           ["boost","boolean","Allow higher effort when verified spare quota is about to expire"]
         ],
         "outputs": [
           ["account","string","Account to reserve against the exact routeId and billingRef"],
-          ["model","string","Eligible model proposed for the task"],
-          ["effective","Effort","Effort proposed after checking the minimum and available surplus"]
+          ["model","string","Exact supported release for this attempt, retained on recovery"],
+          ["effective","Effort","Proposed effort after limits. Actual effort needs provider evidence"]
         ]
       }
     ]
