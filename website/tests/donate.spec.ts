@@ -54,7 +54,7 @@ test('Donate footer opens the shared setup guide with a distinct, copyable donor
   expect(text).toContain('https://raw.githubusercontent.com/aiur-team/aiur/v1/components/donate/SKILL.md')
   expect(text).toContain('node components/donate/donate.mjs preview')
   expect(text).not.toBe(invitation)
-  await expect(card.locator('a[href="/docs/donate/agent.md"]')).toBeVisible()
+  await expect(card.locator('a[href="/docs/donate/agent.md"]')).toHaveCount(0)
   // An agent may start with the homepage's alternate text before it opens Donate.
   const index = await page.request.get('/llms.txt')
   expect(index.ok()).toBe(true)
@@ -65,8 +65,11 @@ test('Donate footer opens the shared setup guide with a distinct, copyable donor
   const guide = await page.request.get('/docs/donate/agent.md')
   expect(guide.ok()).toBe(true)
   const setup = await guide.text()
+  // Some static hosts serve Markdown as plain text without an explicit charset.
+  expect((await guide.body()).toString('latin1')).toEqual(setup)
+  await expect(page.locator('head link[rel=alternate][type="text/markdown"]')).toHaveAttribute('href','/docs/donate/agent.md')
   expect(setup).toContain('https://raw.githubusercontent.com/aiur-team/aiur/v1/components/donate/SKILL.md')
-  expect(setup).toMatch(/my spare subscription tokens[\s\S]+Ask how I’d like to help[\s\S]+Set up with my permission/)
+  expect(setup).toMatch(/my spare subscription tokens[\s\S]+Ask how I'd like to help[\s\S]+Set up with my permission/)
   expect(setup).toContain('80%')
   expect(setup).toContain('40%')
   expect(setup).toContain('20%')
@@ -122,7 +125,7 @@ test('both prompts remain readable without scripts, with the primary invitation 
     await page.goto('/donate/')
     await expect(page).toHaveURL(/\/docs\/donate\/?$/)
     await expect(page.locator('.aiur-command__text')).toContainText('components/donate/SKILL.md')
-    await expect(page.locator('a[href="/docs/donate/agent.md"]')).toBeVisible()
+    await expect(page.locator('a[href="/docs/donate/agent.md"]')).toHaveCount(0)
   } finally {
     await page.close()
   }

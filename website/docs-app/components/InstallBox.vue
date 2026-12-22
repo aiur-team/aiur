@@ -60,7 +60,6 @@ onBeforeUnmount(() => command?.destroy())
         <span role="status" aria-live="polite"></span>
       </div>
     </div>
-    <a v-if="live" href="/docs/donate/agent.md" target="_self">Read the agent instructions</a>
   </div>
 </template>
 
@@ -85,8 +84,6 @@ onBeforeUnmount(() => command?.destroy())
 .pending .aiur-command__text{user-select:none;white-space:nowrap;color:#bacde0}
 .pending .aiur-command__copy{color:#b8d4ed;margin-top:0}
 .pending .aiur-command__soon{background:none;color:white;padding:0;font:560 .84rem/1.4 var(--vp-font-family-base);letter-spacing:.01em}
-.installation a{display:inline-block;color:var(--vp-c-brand-1);font-size:.82rem;padding-top:7px}
-.installation a:hover{text-decoration:underline}
 .installation [role=status]{position:absolute;right:14px;bottom:2px;font-size:.72rem;color:var(--quiet)}
 @container(max-width:760px){
  .aiur-tabs .aiur-tab{font-size:.71rem;padding-inline:0}
