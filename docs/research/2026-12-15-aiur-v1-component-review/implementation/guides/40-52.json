@@ -109,8 +109,8 @@
   {
     "id": "BO-45",
     "features": [
-      ["Explore installed commands","Run aiur --help to see the commands available in the current project."],
-      ["Run one component","Pass a saved file or pipe text into commands that support those inputs."],
+      ["Explore installed commands","Read the commands and flags each enabled component declares with aiur --help."],
+      ["Run one component","Validate input and call the component’s own function under your existing permissions."],
       ["Automate a shell task","Use --json for one reply, read warnings separately and check the exit code."]
     ],
     "diagram": {

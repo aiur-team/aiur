@@ -49,6 +49,8 @@ No fallback from direct billing to a broker, or from interactive to headless exe
 
 ## Resolve a model
 
+[Automatic pickup](DISPATCH.md#automatic-pickup) uses these rules in code for every eligible placement. The executor may review usage and adjust an authorized preference before readiness. A model call, manual ranking and an explanation are unnecessary for dispatch. Numeric levels below exercise inheritance in a test fixture.
+
 A five-point Flight review normally uses Fable at high effort. The owner adds `model:claude-opus` for that ticket. Preview the latest stable Opus at **high**. An authorized reviewer may request a different effort for this review alone. The Codex builder keeps its own role and approved route. These names and releases are fixtures, with no claim about live availability.
 
 Use the `providers` section of [`.aiur/v1.yaml`](../guides/README.md). In this example the gateway already supplies `medium` for five points. The repository overrides it. `flight-fable` and `flight-opus` are registered with the exact fixture releases and the same approved subscription.

@@ -23,7 +23,7 @@
   {"id":"BO-22","task":"Attribute measured usage to a ticket or attempt","when":[["The question concerns remaining allowance","BO-23"]]},
   {"id":"BO-23","task":"Interpret provider availability and the reset window"},
   {"id":"BO-24","task":"Choose an approved model and account in priority order or use expiring allowance","when":[["Remaining capacity is unclear","BO-23"],["A project spending cap may apply","BO-25"]]},
-  {"id":"BO-25","task":"Explain spend admission and outstanding reservations","when":[["A charge must be attributed to an attempt","BO-22"]]},
+  {"id":"BO-25","task":"Estimate spend, track usage and pause at an agreed target. Check reservations for a strict cap.","when":[["A charge must be attributed to an attempt","BO-22"]]},
   {"id":"BO-26","task":"Identify a safe workspace and source revision"},
   {"id":"BO-27","task":"Evaluate reuse of a prepared checkout","when":[["The worktree or revision is uncertain","BO-26"]]},
   {"id":"BO-28","task":"Explain available slots on one host","when":[["The effective limit is unclear","BO-21"]]},

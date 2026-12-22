@@ -252,7 +252,7 @@ Local cost records outlive provider quota windows. Record usage offline without 
 
 **Separate** — [Spend Limits](../components/BO-25.md)
 
-Atomically reserve shared capacity. A quota reading by itself cannot prevent simultaneous overspend.
+An agent can track a spending target and pause. A strict shared limit needs one reservation authority or a verified provider cap.
 
 - Factory — Reserve both workers’ costs against the same project limit.
 - Product — Cap dialogue generation costs for a studio’s editor projects.

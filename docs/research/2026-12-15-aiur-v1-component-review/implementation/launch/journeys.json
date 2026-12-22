@@ -25,10 +25,13 @@
         ],
         "details": [
           ["Access", "Choose which accounts the project can use. Eligible subscriptions work without an API key."],
-          ["Permission", "Approval covers only the changes in the preview. Starting work requires separate permission."]
+          ["Permission", "Setup approval covers the proposed changes. Automatic pickup needs a separate project grant."]
         ],
         "commands": ["aiur --help", "aiur config explain"],
-        "recovery": ["Setup stops halfway", "Read back what changed. Keep existing settings and reapply only the missing, approved changes."]
+        "recovery": ["Setup stops halfway", "Read back what changed. Keep existing settings and reapply only the missing, approved changes."],
+        "artifacts": [
+          {"kind": "settings", "label": ".aiur/v1.yaml", "columns": ["Setting", "Value"], "rows": [["Pickup", "tickets.dispatch"], ["Ready label", "tickets.ready_label"], ["Account selection", "providers.allocation"], ["Event delivery", "message_delivery.event_attention"], ["Progress interval (s)", "runner.progress_interval_seconds"], ["Review comments", "workflow.review_comments"]]}
+        ]
       },
       {
         "id": "request",
@@ -57,222 +60,279 @@
           ["Scope", "Research the unanswered technical questions. Use Request when a decision must be tracked or someone needs to return to the work."]
         ],
         "commands": [],
-        "recovery": ["The creator is still exploring", "Compare a few directions and explain what each changes. Record tentative choices separately. Start independent research only within the agreed scope."]
+        "recovery": ["Scope is too broad to plan", "Compare a few directions and explain what each changes. Record tentative choices separately. Start independent research only within the agreed scope."]
       },
       {
         "id": "plan",
-        "title": "Divide the work",
-        "result": "Test Flight while Controls builds the input reader",
-        "source": "launch/PLANNING.md#one-owner-per-change",
+        "title": "Research and plan the work",
+        "result": "Research in parallel, build the dependency graph and prioritize work",
+        "source": "launch/PLANNING.md#research-in-parallel",
         "tools": [
-          ["research", "Trace keyboard and touch input with /aiur-research-spike", false],
-          ["tickets", "Assign one owner to readControls() and another to Flight", false],
-          ["priorities", "Show which Flight tests can start before Controls finishes", false],
-          ["contracts", "Validate examples for the shared steering operation", true],
-          ["mcp", "Expose an authorized scene lookup through the game’s own MCP handler", true]
+          ["research", "Map research areas with /aiur-research-spike and reconcile evidence", false],
+          ["tickets", "Draft tickets and record decisions, roles and acceptance criteria", false],
+          ["priorities", "Find independent work and the critical path", false],
+          ["contracts", "Check shared inputs and outputs against the agreed interface", true]
         ],
-        "participants": ["Controls", "Agent", "Flight"],
+        "participants": ["Executor", "Research agents", "Plan"],
         "messages": [
-          [1, 0, "Research keyboard and touch"],
-          [1, 2, "Trace movement and collisions"],
-          [0, 1, "Propose readControls()"],
-          [2, 1, "Prove movement with sample input"],
-          [1, 0, "Own input and its tests"],
-          [1, 2, "Own movement and its tests"]
+          [0, 2, "Map the research areas"],
+          [0, 1, "Investigate each area in parallel"],
+          [1, 0, "Return evidence, risks and checks"],
+          [0, 2, "Write tickets and build the dependency graph"]
         ],
         "details": [
-          ["Parallel research", "Give each helper a separate question to test a risky assumption. Each ticket names an owner, role, effort, allowed files, acceptance check and dependencies."],
-          ["One contract", "Controls returns normalized horizontal and vertical axes. Releasing input returns zero. Flight tests those examples now. Only the integration step waits for the real reader. Shared files get a single owner."],
-          ["Smaller lookups", "Start with local code. An authorized SpannerCG index can narrow a search to a symbol, callers and tests. Verify the source revision and ranges. Fall back to local search on gaps. Savings depend on the repository."],
-          ["Before assignment", "Compare each proposed ticket with active claims, plans and open PRs. Reuse matching work or sequence overlapping edits before assigning a worker."],
-          ["Ticket tags", "Controls gets area:input and complexity:3. Flight gets area:physics and complexity:2. Each role supplies the required guides before the worker’s first turn."]
+          ["Breadth", "Identify the problem areas. Investigate prior work and unanswered questions before drafting the first tickets."],
+          ["Depth", "Give each research agent a distinct question, relevant context and a stopping rule."],
+          ["Reconcile", "Share findings across tickets, resolve conflicting assumptions and verify shared interfaces. Keep unresolved decisions scoped to affected work."],
+          ["Build order", "Tag roles, complexity and acceptance checks. The graph stores prerequisites. Queue preferences rank eligible work. A draft cannot start a worker."]
         ],
         "commands": ["aiur order show --stdin --json", "aiur queue preview"],
-        "recovery": ["Two tickets claim the same code", "Compare intended outcomes as well as paths. Reuse the existing ticket, split ownership or sequence the overlapping edit. Check the resulting graph for cycles."],
-        "matrix": {"label": "Ready in parallel", "columns": ["Ticket", "Role", "Complexity", "Limit"], "rows": [["Controls", "Code", "3", "20 min / 8 credits"], ["Flight", "Code", "2", "15 min / 5 credits"]]}
+        "recovery": ["A research question lacks evidence", "Keep verified findings, assign the unanswered question to a focused investigation and hold only the affected work."],
+        "artifacts": [
+          {"kind": "tickets", "label": "Build tickets", "columns": ["Ticket", "Role", "Complexity", "Limit"], "rows": [["Visual direction", "role:visual", "complexity:3", "20 min / 8 credits"], ["Audio cues", "role:audio", "complexity:2", "15 min / 5 credits"], ["Controls", "role:controls", "complexity:3", "20 min / 8 credits"], ["Flight", "role:gameplay", "complexity:2", "15 min / 5 credits"], ["Frame budget", "role:vfx", "complexity:3", "20 min / 8 credits"], ["Playtest", "role:qa", "complexity:5", "40 min / 12 credits"]]}
+        ]
       },
       {
         "id": "model",
-        "title": "Choose models and limits",
-        "result": "Match the work to the available budget",
-        "source": "launch/MODEL-REGISTRY.md#resolve-a-model",
+        "title": "Review usage and limits",
+        "result": "Optional check before automatic pickup",
+        "source": "launch/DISPATCH.md#before-marking-work-ready",
         "tools": [
-          ["models", "Choose eligible models, logins and effort for each role", false],
-          ["usage", "Check remaining allowances and reset times for both logins", false],
-          ["budget", "Reserve each worker’s spend against the shared game budget", false],
-          ["sdk", "Read ticket costs through a TypeScript client", true],
-          ["donate", "Preview a public game issue within a volunteer’s limits", true]
+          ["usage", "Compare current allowances and reset windows", false],
+          ["budget", "Quote the planned work without reserving funds", false],
+          ["models", "Adjust an authorized preference when a limit is near", false],
+          ["donate", "Nominate low-risk work for public contributions", true]
         ],
-        "participants": ["Ticket", "Models", "Budget"],
+        "participants": ["Executor", "Usage", "Budget"],
         "messages": [
-          [0, 1, "Role, complexity and effort"],
-          [1, 2, "Quote an eligible account"],
-          [2, 1, "Check remaining capacity"],
-          [1, 0, "Return the chosen route"]
+          [0, 1, "Check the remaining allowance"],
+          [0, 2, "Quote the planned work"],
+          [2, 0, "Show which limits could bind"]
         ],
         "details": [
-          ["Priority", "Models owns the account order in providers.route_priority. Usage reports balances. Budget reserves against all applicable limits at admission, including concurrent workers. A preview spends nothing."],
-          ["Flight review", "The review is a separate five-point task. The project selects a high-effort reviewer. A ticket override changes only the model family. Pin its latest eligible stable version. The two-point build keeps its own model."],
-          ["Override order", "Apply gateway, repository, ticket and permitted run overrides per field. Caps and locked settings still apply. Record requested, resolved and confirmed values separately. A retry keeps the original admitted choice."]
+          ["Optional review", "Keep project defaults or adjust an authorized preference. The system handles account ranking and routing at pickup."],
+          ["Public work", "The owner can release reviewed, low-risk work for public PRs. A donation offer stays outside automatic internal pickup."]
         ],
-        "commands": ["aiur provider choose", "aiur spend quote"],
-        "matrix": {"label": "Five-point review", "columns": ["Source", "Model", "Effort"], "rows": [["Gateway", "Default", "Medium"], ["Repository", "Model A, latest", "High"], ["Ticket", "Model B, latest", "High"]]},
-        "recovery": ["A release cannot be verified", "Hold the affected step. Refresh the approved provider catalog or select another permitted route for the same request. Never guess the newest version or quietly change billing."]
+        "commands": ["aiur accounts --json", "aiur spend quote"],
+        "recovery": ["Usage data is stale", "Refresh the reading before changing priorities. Hold only routes whose funding cannot be verified."]
       },
       {
         "id": "launch",
         "title": "Start the workers",
-        "result": "Give each worker a role and a safe place to work",
-        "source": "launch/DELEGATION.md#local-delegation",
+        "result": "A to-do label triggers automatic pickup",
+        "source": "launch/DISPATCH.md#automatic-pickup",
         "tools": [
+          ["tickets", "Recheck the ready label, permissions and competing work", false],
+          ["github", "Share authorized issue and PR reads across parallel workers", false],
+          ["listeners", "Follow ticket comments, linked PRs and known dependencies from pickup", false],
           ["gateway", "Check each machine’s identity, permissions and available capacity", false],
-          ["scheduler", "Place Controls and Flight on separate eligible gateways", false],
+          ["models", "Resolve the model, version, effort and eligible account in code", false],
+          ["scheduler", "Place work on eligible gateways", false],
+          ["budget", "Reserve spend when workers share a strict cap", true],
           ["workspaces", "Prepare private checkouts from the same verified game commit", false],
           ["sandbox", "Restrict each worker and its child processes", false],
-          ["skills", "Resolve only the pinned guides for each active role", false],
-          ["runner", "Verify role delivery before each worker’s first turn", false],
+          ["skills", "Load required skills and list other permitted guides", false],
+          ["runner", "Compose each worker’s first prompt from trusted instructions and the ticket role", false],
           ["terminal", "Rejoin an agent’s local session after a disconnect", true]
         ],
-        "participants": ["Agent", "Gateway A", "Gateway B"],
+        "participants": ["Repository", "Scheduler", "Runner"],
         "messages": [
-          [0, 1, "Start Controls"],
-          [0, 2, "Start Flight"],
-          [1, 0, "Confirm role and tools"],
-          [2, 0, "Confirm isolated checkout"],
-          [0, 2, "Admit the ready step"]
+          [0, 1, "Notify the listener of a to-do label"],
+          [1, 0, "Recheck the issue, prerequisites and existing work"],
+          [1, 2, "Start eligible tickets in parallel"],
+          [2, 1, "Return each session and its ticket"]
         ],
         "details": [
+          ["Trigger", "With automatic pickup enabled, a trusted to-do label wakes the listener. Recheck the current issue and dependency graph. Reconcile missed or repeated events."],
+          ["Placement", "Inspect capabilities and recent headroom. Prefer a GPU gateway for graphics. Require a verified GPU only for steps that actually need one."],
+          ["Routing", "Resolve complexity defaults and authorized overrides per field. Pin the latest eligible stable version and rank accounts under providers.route_priority without an agent."],
+          ["Before pickup", "Check the ticket against active claims, branches, open pull requests and delivered work. Coordinate overlapping edits before reserving a task."],
           ["Fast start", "Refresh a clean main checkout to the verified commit. Each worker gets a private writable worktree and sandbox. Reuse only compatible, verified caches. Recheck claim, funds, machine capacity and role before launch."],
           ["Same gateway first", "Respect resource percentages and required tools, chat history, direct contact, events and review. Prefer local or native helpers when they preserve those requirements. Khala carries authorized handoffs across accounts or providers."],
           ["Agent discretion", "A worker may use a sub-agent for a new question within its authority. Give it only the relevant skills and limits. Reuse a fresh answer instead of duplicating work. A managed local session can reattach to its named tmux tab."],
-          ["A larger build", "A 200-ticket plan might have 50 workers across five gateways with ten slots each. Only ready, funded steps can start."]
+          ["First turn", "Select the role recorded on the ticket. Compose the approved fleet, project, role and task context. Resolve mandatory skill references and check delivery before work. Other permitted guides stay in the manifest."],
+          ["Shared reads", "Workers with matching access reuse a cached GitHub response. A permission change or edit invalidates it. Refresh evidence for claims and merges."],
+          ["Parallel pickup", "Agent A handles Controls on gateway A. Agent B handles Flight on B. Agent C works on visuals independently. A failed start does not stall the others."]
         ],
-        "commands": ["aiur gateway inspect", "aiur scheduler plan", "aiur workspace prepare", "aiur agent run"],
+        "commands": ["aiur gateway inspect", "aiur provider choose", "aiur scheduler plan", "aiur workspace prepare", "aiur agent run"],
         "recovery": ["The launch reply is lost", "Look up the original attempt before retrying. Recover its named session or saved result. An uncertain start cannot authorize a duplicate worker."],
-        "matrix": {"label": "Two workers in focus", "columns": ["Gateway", "Login", "Ticket", "Checkout"], "rows": [["A", "Account 1", "Controls", "controls.ts"], ["B", "Account 2", "Flight", "flight.ts"]]}
+        "artifacts": [
+          {"kind": "capacity", "label": "Gateway snapshot", "columns": ["Gateway", "Capability", "Free sessions", "Free builds", "Sample age"], "rows": [["A", "GPU", "3", "2", "8 s"], ["B", "CPU", "2", "0", "4 s"]]},
+          {"kind": "brief", "label": "Controls worker brief", "columns": ["Source", "Initial context"], "rows": [["Factory", "Coordinate through Aiur. Report progress and blockers."], ["Project", "Use the project’s test commands and shared input contract."], ["Role", "role:controls"], ["Limits", "20 min / 8 credits"], ["Required", "gm-input and its required references"], ["Ticket", "Implement Controls within the approved scope."], ["Listening", "Queue ticket and PR updates. Prioritize blockers."], ["On demand", "Other permitted skills in the directory"]]},
+          {"kind": "fleet", "label": "Active workers", "columns": ["Ticket", "Agent", "Gateway", "Session"], "rows": [["Controls", "Agent A", "A", "controls-01"], ["Flight", "Agent B", "B", "flight-01"], ["Visual direction", "Agent C", "A", "visual-01"]]}
+        ]
       },
       {
         "id": "design",
         "title": "Mock, prototype and implement",
-        "result": "The creator reviews the look, then tries the controls",
+        "result": "Choose a mock, try two prototypes and build the approved version",
         "source": "launch/PLANNING.md#from-mock-to-playable-hud",
         "tools": [
-          ["workflows", "Pass each approved revision to the next role or ticket", false],
-          ["request", "Bring the creator back for each design decision", false],
-          ["artifacts", "Verify the exact mock and prototype selected by the creator", false],
-          ["ui", "Offer a keyboard-accessible review in the editor", true]
+          ["workflows", "Follow the ticket’s design stages in order", false],
+          ["request", "Ask for a decision before prototyping and again before implementation", false],
+          ["artifacts", "Pass the selected design from one stage to the next", false],
+          ["ui", "Present both options and the creator’s feedback", true],
+          ["events", "Show reported progress on the ticket", false]
         ],
         "participants": ["Workflow", "Creator", "Worker"],
         "messages": [
-          [0, 2, "Mock the flight controls"],
-          [2, 1, "Review the exact image"],
-          [1, 0, "Approve the layout"],
-          [0, 2, "Prototype the approved layout"],
-          [2, 1, "Try steering and firing together"],
-          [1, 0, "Approve the interaction"],
-          [0, 2, "Implement from this verified prototype"]
+          [0, 2, "Explore two visual directions"],
+          [2, 1, "Which mock should we prototype?"],
+          [1, 0, "Approve mock B"],
+          [0, 2, "Turn mock B into two interactive variations"],
+          [2, 1, "Which version should we build?"],
+          [1, 0, "Approve prototype A"],
+          [0, 2, "Implement prototype A"]
         ],
         "details": [
-          ["Handoffs", "Mock, prototype and implementation can use separate agents or tickets. Each gets the approved input and its own role instructions."],
-          ["Scope of approval", "A layout decision unlocks prototyping. Interaction approval unlocks implementation. Each applies only to the reviewed revision."]
+          ["Roles", "Roles come from the plan. Each stage receives its assigned brief and only the necessary tools."],
+          ["Sign-off", "A reaction gives feedback. Only approval of the selected version releases the next stage. A changed version needs a new decision."],
+          ["Progress", "The agent reports estimates for this design ticket. Each event updates the ticket and dashboard. A percentage alone never clears a review gate."]
         ],
         "commands": ["aiur request open", "aiur request respond"],
-        "recovery": ["The creator asks for changes", "Reopen only the affected step. Ask about the new revision and recheck any outputs that depended on the old one. Independent work continues."]
+        "recovery": ["The creator asks for changes", "Reopen only the affected step. Ask about the new revision and recheck any outputs that depended on the old one. Independent work continues."],
+        "artifacts": [
+          {"kind": "mock", "label": "Which mock should we prototype?", "approved": "B", "columns": ["Option", "Feedback"], "rows": [["A", "Too busy"], ["B", "Keep the contrast"]]},
+          {"kind": "prototype", "label": "Which prototype should we build?", "approved": "A", "from": "B", "columns": ["Option", "Feedback"], "rows": [["A", "Easier to follow"], ["B", "Too much motion"]]}
+        ],
+        "estimates": {"mock": 25, "prototype": 65, "implementation": 100}
       },
       {
         "id": "handoff",
-        "title": "Unblock Flight",
-        "result": "Verify the Controls commit before connecting the reader",
+        "title": "Unblock parallel work",
+        "result": "One agent keeps working while another clears the blocker",
         "source": "launch/PROGRESS.md#wait-for-a-commit",
         "tools": [
-          ["github", "Catch a missed push to the Controls branch", false],
-          ["events", "Send the branch update to interested subscribers", false],
-          ["workflows", "Resume Flight once the verified input reader is available", false],
-          ["listeners", "Check whether the handoff reached Flight’s intended turn", false],
-          ["chat", "Share the Controls handoff with authorized teammates through Khala", false]
+          ["runner", "Check communication capabilities and keep both workers productive", false],
+          ["chat", "Reach the other agent across models and accounts", false],
+          ["github", "Observe the upstream branch and its exact revision", false],
+          ["events", "Publish one scoped commit event", false],
+          ["listeners", "Deliver that event under the recipient’s attention settings", false],
+          ["workflows", "Resume only after checking the missing dependency", false]
         ],
-        "participants": ["Flight", "Event bus", "Controls"],
+        "participants": ["Blocked agent", "Events", "Blocking agent"],
         "messages": [
-          [0, 1, "Watch the Controls branch"],
-          [0, 2, "Need the input reader"],
-          [2, 0, "Agree on the interface"],
-          [0, 1, "Sample tests pass, 60%"],
-          [2, 1, "Push the reader before the PR"],
-          [1, 0, "Report a matching commit"],
-          [0, 1, "Verify and connect the reader"]
+          [0, 2, "Request the change over a compatible channel"],
+          [2, 0, "Agree on the smallest useful update"],
+          [0, 1, "Watch the upstream branch between turns"],
+          [0, 1, "Report progress on independent work"],
+          [2, 1, "Publish the new commit"],
+          [1, 0, "Deliver the update to the listener"],
+          [0, 1, "Check the dependency before resuming"]
         ],
         "details": [
-          ["Subscribe early", "Track the worker’s ticket, comments, linked PR, review and checks. Add upstream tickets and exact branches as dependencies appear. Register the watch before sleeping, then reconcile any missed changes."],
-          ["Work around a block", "Flight asks Controls through Khala, tests right and neutral movement with sample inputs, then parks only the wiring. The Controls agent publishes the smallest usable change. The bus supplies the wake, not permission to use the code."],
-          ["Before continuing", "Events trigger a check. Workflow alone can resume the parked step after verifying the branch, claim, permission and budget. Flight checks readControls() against the contract and retires the watch."],
-          ["Attention", "Use message_delivery.event_attention for the default. Within project rules, the worker can set this branch to immediate, leave other updates queued and restore the default after recovery. Never interrupt a running tool."]
+          ["Blocked agent", "Agent B finds a missing interface from Agent A. It continues the unaffected work and asks for the smallest update that would unblock the rest."],
+          ["Chat", "Compare current capabilities for these sessions. Use native chat when it preserves required features, then an authorized Runner channel. Khala reaches the other model in this example."],
+          ["Commit", "Agent A pushes the change. GitHub observes the exact commit. Events publishes its reference. Listeners controls delivery between turns."],
+          ["Resume", "Workflow alone can resume parked work after verifying the input, current claim, permission and funding. Restore the prior attention mode."]
         ],
         "commands": ["aiur ticket show", "aiur workflow plan"],
-        "recovery": ["A push is unrelated or repeated", "Ignore unrelated commits. Collapse duplicate deliveries. After an outage, replay from the saved position and reconcile the current branch. If the required export is absent, keep waiting."],
-        "matrix": {"label": "Listener settings", "columns": ["Mode", "When the agent hears about it"], "rows": [["Off", "Read history on demand. No automatic turn."], ["Queued", "A digest on the next normal turn. The default."], ["Immediate", "One wake if idle, or at the next turn boundary."]]}
+        "recovery": ["The update does not clear the blocker", "Leave dependent work pending. Continue independent work and keep watching for the requested change."],
+        "estimates": {"independent": 60},
+        "artifacts": [
+          {"kind": "channels", "label": "Available channels", "columns": ["Route", "This handoff"], "rows": [["Native chat", "No shared session"], ["Runner", "No authorized direct channel"], ["Khala", "Connects both models"]]},
+          {"kind": "listeners", "label": "Active listeners", "columns": ["Source", "Attention", "Delivery"], "rows": [["Blocking branch", "Immediate", "Between turns"], ["Ticket and PR updates", "Queued", "Next digest"], ["Optional activity", "Off", "Available on demand"]]}
+        ]
       },
       {
         "id": "progress",
         "title": "Follow the build",
-        "result": "Watch progress and approve the playable preview",
-        "source": "launch/PROGRESS.md#local-progress",
+        "result": "Watch the fleet while workers report progress",
+        "source": "launch/PROGRESS.md#follow-the-build",
         "tools": [
-          ["history", "Reconstruct why Flight paused after testing sample input", false],
-          ["dashboard", "Show the creator which step still blocks the preview", false],
-          ["request", "Ask for feedback or sign-off on the playable build", false],
-          ["fleet", "Compare both gateways’ reports of who owns Flight", true],
-          ["api", "Stream authorized build updates into the game editor", true],
-          ["devices", "Show the game’s queue length on a Stream Deck key", true],
-          ["alerts", "Suppress a delayed alert after the creator approves the HUD", true]
+          ["dashboard", "Follow build order and open the ticket alongside its agent chat", false],
+          ["chat", "Message the assigned agent without changing the ticket decision", false],
+          ["usage", "Read token use by ticket and attempt", false],
+          ["fleet", "See which gateways are online and how recent their reports are", false],
+          ["request", "Answer outstanding decisions from the dashboard", false],
+          ["devices", "Open the project queue from a paired Stream Deck", true],
+          ["runner", "Request an estimate on the configured schedule", false],
+          ["history", "Keep the last estimate and its age", false],
+          ["api", "Stream authorized updates to the dashboard", true],
+          ["alerts", "Group failed runs into one provider incident", true]
         ],
-        "participants": ["Worker", "Dashboard", "Creator"],
+        "participants": ["Creator", "Dashboard", "Factory"],
         "messages": [
-          [0, 1, "Report 60% and a blocker"],
-          [1, 2, "Show the waiting step"],
-          [0, 1, "Send the playable build"],
-          [1, 2, "Compare the build with the approved prototype"],
-          [2, 0, "Approve the preview or request a change"]
+          [0, 1, "Open the build order and select a ticket"],
+          [2, 1, "Stream saved changes through the API"],
+          [0, 1, "Chat with its worker and inspect token use"],
+          [2, 1, "Report estimates and gateway health"],
+          [0, 1, "Answer outstanding Requests"],
+          [2, 0, "Raise one alert for a provider outage"]
         ],
         "details": [
-          ["Progress", "Set runner.progress_interval_seconds to 300 for five-minute reminders or 0 to disable them. Coalesce missed prompts at the next ordinary turn. No extra paid turn, timer-driven GitHub polling or interruption. A percentage is an estimate."],
-          ["See the evidence", "Open the ticket to read its authorized chat, current step and linked checks. The dashboard uses saved records. Fleet shows stale gateway reports as unknown. GitHub Access shares eligible reads and refreshes critical state."],
-          ["Playable review", "Request shows the running build alongside the approved prototype. A response can reopen the affected step. Approval of the preview does not permit a release."]
+          ["Creator", "Inspect the build order, chat with a worker, compare usage and gateway status, then answer outstanding Requests. A paired Stream Deck can open the project queue."],
+          ["Factory", "Workers report milestones or answer one pending prompt at a safe turn. Set runner.progress_interval_seconds to zero to disable reminders. Opening a view never spends a worker turn."],
+          ["Dashboard API", "The dashboard reads authorized snapshots and follows the same stream from its saved cursor. Mark gaps and dated estimates."],
+          ["Incident", "Group reports of one provider outage by project, resource and cause. Count affected runs once. Close the incident only on matching recovery evidence."]
         ],
-        "commands": ["aiur run show", "aiur transcript show", "aiur request show"],
-        "recovery": ["A gateway disconnects", "Display the last report and its age. Resume the original event stream after reconnect. Replay corrections once and never turn missing telemetry into a completion."]
+        "commands": [],
+        "recovery": ["A gateway disconnects", "Keep the last report and its age. On reconnect, reconcile the source before showing the gateway as current."]
       },
       {
         "id": "review",
-        "title": "Review and ship",
-        "result": "A separate model checks the final revision",
+        "title": "Review and merge",
+        "result": "Two agents resolve findings before the change lands",
         "source": "launch/REVIEW-CYCLE.md#start-on-readiness",
         "tools": [
-          ["tests", "Check that releasing either control stops the ship", false],
-          ["ci", "Trace a failed steering check to its first failing job", true],
-          ["review", "Match fixes, checks and required approvals to the latest revision", false],
-          ["merge", "Confirm the approved change landed on the game’s main branch", false],
-          ["release", "Verify which game version the preview actually serves", true]
+          ["github", "Follow the ready PR, its comments, commits and checks", false],
+          ["workflows", "Pause and resume the writer and reviewer as evidence arrives", false],
+          ["listeners", "Deliver findings to the writer and fixes to the reviewer", false],
+          ["review", "Check the entire revision and decide who can merge", false],
+          ["tests", "Reproduce findings and test each correction", false],
+          ["ci", "Check failures against the current revision", true],
+          ["merge", "Confirm the approved change reached the target branch", false]
         ],
         "participants": ["Writer", "Events", "Reviewer"],
         "messages": [
-          [0, 1, "Mark H1 ready for review"],
-          [1, 2, "Start a fresh reviewer"],
-          [2, 0, "Flag repeated movement"],
-          [2, 0, "Flag drift after focus loss"],
+          [0, 1, "Open the PR and mark it ready"],
+          [1, 2, "Start an independent review"],
+          [2, 1, "Publish findings on the current revision"],
+          [1, 0, "Wake the waiting writer"],
           [0, 1, "Push H2 for the first fix"],
-          [0, 1, "Push H3 with both fixes"],
-          [1, 2, "Recheck H3 once"],
-          [2, 1, "Report to the owner"]
+          [0, 1, "Push H3 and respond to both findings"],
+          [1, 2, "Review the latest revision once"],
+          [2, 1, "Return the independent verdict"]
         ],
         "details": [
-          ["On readiness", "The writer saves its position and waits. A ready event starts a separate, read-only reviewer with the contract, diff and checks. Findings default to drafts. The trusted host needs an owner grant, workflow.review_comments set to publish and a current revision check for every post."],
-          ["If a push wins the race", "Keep an unposted finding on the old revision as a draft. Check it against the new revision. If delivery was uncertain, verify the original post before retrying."],
-          ["While review runs", "The first actionable finding can wake the writer. It adds a regression test while the reviewer finishes. End that review session. A passing H2 cannot clear the open drift finding. Start a fresh review when H3 addresses both."],
-          ["Before shipping", "Require independent checks and owner policy on the exact candidate. The human owner approves this example. The merge queue rechecks the target branch. Release verifies the deployed build before reporting delivery."]
+          ["Ready", "The PR inherits the ticket watch. A ready revision starts an independent reviewer. The writer waits without polling."],
+          ["Feedback", "With workflow.review_comments set to publish and a specific owner grant, the trusted host posts findings on the reviewed revision. The default is draft. Listeners deliver comments as they arrive. Workflows wakes one eligible writer for actionable feedback."],
+          ["Re-review", "The reviewer releases its worker while the writer tests and pushes fixes. An outstanding finding on H2 keeps review parked. A push or reply triggers a fresh check of all findings against H3."],
+          ["Required checks", "A confirmed regression on this revision can wake the writer again. A new revision needs new checks and independent review."],
+          ["Merge policy", "In human mode the human owner approves and merges the current revision. Automatic mode still requires review, current evidence and a merge grant. Author merge is separate. The queue confirms the resulting commit on main."]
         ],
-        "commands": ["aiur pr verify", "aiur branch health", "aiur merge enqueue"],
-        "recovery": ["A check fails on the new head", "Trace the failing job to this revision. Keep the gate closed. Record unrelated flakiness separately under policy. Old green checks and reviewer comments cannot authorize a merge."],
-        "matrix": {"label": "Review history", "columns": ["Revision", "Writer", "Reviewer"], "rows": [["H1", "Opens the PR", "Reports two findings, then stops"], ["H2", "Fixes duplicate movement", "Idle while drift remains open"], ["H3", "Fixes focus loss", "Reviews the current change once"]]}
+        "commands": ["aiur pr verify", "aiur merge enqueue"],
+        "recovery": ["A required check fails", "Notify the writer, diagnose the current failure and retest. A new commit invalidates the old checks and review."],
+        "artifacts": [
+          {"kind": "review", "label": "Review history", "columns": ["Revision", "Writer", "Reviewer"], "rows": [["H1", "Opens the PR", "Reports two findings"], ["H2", "Pushes the first fix", "Idle until both findings have a response"], ["H3", "Pushes the remaining fix", "Reviews both fixes and the full diff once"]]}
+        ]
+      },
+      {
+        "id": "verify",
+        "title": "Verify after merge",
+        "result": "Follow main and confirm the change in production",
+        "source": "launch/POST-MERGE.md#verify-after-merge",
+        "tools": [
+          ["review", "Check the latest required results on the actual main branch", false],
+          ["ci", "Trace a broken build to the latest confirmed failure", true],
+          ["workflows", "Start authorized repairs and schedule a live check", true],
+          ["release", "Identify the version actually serving production", true],
+          ["runner", "Start one independent verification agent for the intended build", true],
+          ["tests", "Compare live behavior with the approved design", true]
+        ],
+        "participants": ["Main", "Release", "Verifier"],
+        "messages": [
+          [0, 1, "Identify the landed change and its checks"],
+          [1, 2, "Confirm that production serves this build"],
+          [2, 1, "Report the observed outcome and version"]
+        ],
+        "details": [
+          ["Branch health", "Watch the target independently of deployment. With workflow.on_main_failure set to repair, one confirmed regression can start a linked fix. Reuse existing work."],
+          ["Live release", "An upload or a staging deployment cannot prove production is live. Wait for the serving version and a fresh probe."],
+          ["Product check", "This project enables workflow.production_check with standing approval. Start one independent check per authorized scope. Preserve missing evidence as unverified."]
+        ],
+        "commands": ["aiur branch health", "aiur tests assess"],
+        "recovery": ["CI turns red on main", "Identify the current failing job. Reuse the existing repair owner or start one authorized fix. Confirm recovery on the latest target."]
       },
       {
         "id": "improve",
@@ -280,10 +340,10 @@
         "result": "Check whether a warm cache shortens startup",
         "source": "integration/EXPERIMENTS.md#factory-delivery",
         "tools": [
-          ["analytics", "Separate time waiting for Controls from time testing Flight", true],
+          ["analytics", "Record setup, waiting and test durations separately", true],
           ["optimize", "Propose a reversible prewarming change from measured setup costs", true],
           ["experiments", "Plan a fair comparison of startup times and failed launches", true],
-          ["updates", "Check whether a new client can deliver the Controls handoff directly", true]
+          ["updates", "Check whether a new client supports native handoffs", true]
         ],
         "participants": ["Analytics", "Optimize", "Experiments"],
         "messages": [
@@ -310,125 +370,124 @@
       {
         "id": "reproduce",
         "title": "Reproduce the drift",
-        "result": "Trace the bug to a missing release event",
+        "result": "The ship keeps moving after a tab switch",
         "source": "launch/PLANNING.md#one-owner-per-change",
         "tools": [
-          ["intake", "Match the drift report to the existing input bug", false],
-          ["tickets", "Find who owns the fix and what should happen on release", false],
-          ["github", "Check for an open pull request that already fixes the drift", false]
+          ["intake", "Match the creator’s steps to an open bug report", false],
+          ["tickets", "Check what the controls should do and who can edit them", false],
+          ["github", "Look for a fix already under review", false]
         ],
         "participants": ["Creator", "Agent", "Tracker"],
         "messages": [
-          [0, 1, "Report the drift"],
-          [1, 2, "Check for an existing fix"],
-          [2, 1, "Return the open bug"],
-          [1, 0, "Confirm the reproduction"]
+          [0, 1, "Fix the ship drifting when I let go of the controls."],
+          [0, 1, "I switched tabs while steering and let go there."],
+          [1, 2, "Find the matching controls ticket"],
+          [2, 1, "Releasing a key should stop the ship"],
+          [1, 0, "I tried it. The ship still moves when I switch back."]
         ],
         "details": [
-          ["Existing scope", "The steering contract already defines what should happen on release. Attach the reproduction to the input owner’s bug report."]
+          ["Existing ticket", "The game misses the key release while another tab is open. The existing controls ticket covers this case."]
         ],
         "commands": ["aiur ticket show"],
-        "recovery": ["Another worker has a fix", "Link the reproduction to the existing work. Follow its pull request instead of starting a competing edit."]
+        "recovery": ["Another worker is fixing the same bug", "Share the steps with that worker and follow the existing pull request. No second worker starts."]
       },
       {
         "id": "fix",
-        "title": "Fix the input reader",
-        "result": "Test the fix in isolation",
-        "source": "launch/PROGRESS.md#follow-the-work",
+        "title": "Fix the controls",
+        "result": "One worker changes only the controls and their tests",
+        "source": "launch/PLANNING.md#ready-to-start",
         "tools": [
-          ["runner", "Start the input worker with the assigned role and limits", false],
-          ["workspaces", "Prepare a private checkout of the affected revision", false],
-          ["sandbox", "Restrict the worker to the permitted files and tools", false],
-          ["tests", "Replay the lost focus event and check that both axes reset", false],
-          ["budget", "Check the remaining allowance before the worker starts", false]
+          ["budget", "Reserve one attempt under this project’s strict cap", false],
+          ["workspaces", "Give the worker a private copy of the approved version", false],
+          ["sandbox", "Restrict edits to the controls and their tests", false],
+          ["runner", "Start one worker with the role and limits on the ticket", false],
+          ["tests", "Compare the same steering test before and after the fix", false]
         ],
         "participants": ["Agent", "Worker", "Tests"],
         "messages": [
-          [0, 1, "Assign the input bug"],
-          [1, 2, "Reproduce lost focus"],
-          [2, 1, "Capture stale input"],
-          [1, 2, "Clear both axes on cancel"],
-          [2, 0, "Return regression evidence"]
+          [0, 1, "Use the existing controls ticket and project settings"],
+          [1, 2, "Hold Right, switch tabs, release the key and return"],
+          [2, 1, "The ship still moves right"],
+          [1, 2, "Clear held keys when the player leaves the tab and try again"],
+          [2, 0, "The ship stops on return and still steers normally"]
         ],
         "details": [
-          ["Worker limits", "Recheck the existing account, effort, budget and permitted files against the verified base."],
-          ["Regression check", "Losing focus leaves one axis active. Both must return to zero without changing ordinary steering."]
+          ["Before and after", "The original version keeps steering. With the fix, leaving the tab clears the held key. Steering still works while the player holds the key in the game."]
         ],
         "commands": ["aiur workspace prepare", "aiur agent run"],
-        "recovery": ["The failure is intermittent", "Capture the original event order and replay it. If the symptom cannot be reproduced, report missing evidence before changing the input contract."]
+        "recovery": ["The worker can’t repeat the drift", "Try releasing the key before and after switching tabs. If both tests pass on the original version, ask for the missing step before editing."]
       },
       {
         "id": "land",
         "title": "Verify the patch",
-        "result": "Review the fix on the current head",
+        "result": "The owner sees keyboard and touch results for the same fix",
         "source": "launch/REVIEW-CYCLE.md#check-the-evidence",
         "tools": [
-          ["events", "Deliver review comments and check results for this pull request", false],
-          ["review", "Check that the fix covers both touch and keyboard input", false],
-          ["ci", "Run the regression test on the latest commit", false],
-          ["merge", "Check that the owner approved the revision about to land", false]
+          ["events", "Collect the latest check results for this pull request", false],
+          ["ci", "Inspect which keyboard and touch tests ran", false],
+          ["review", "Match both passing tests to the version under review", false],
+          ["merge", "Leave the merge decision to the project owner", false]
         ],
         "participants": ["Worker", "Reviewer", "Owner"],
         "messages": [
-          [0, 1, "Send the patch and test"],
-          [1, 0, "Check touch and keyboard"],
-          [0, 1, "Submit the updated head"],
-          [1, 2, "Show current evidence"]
+          [0, 1, "Send the fix and the test that exposed the drift"],
+          [1, 2, "Keyboard and touch both pass on this version"],
+          [1, 2, "Show the original failure alongside the fix"]
         ],
         "details": [
-          ["Owner review", "Show the original failure, passing regression test and exact revision together before merge."]
+          ["Owner review", "The reviewer checks the exact version the owner will see. Passing tests alone cannot authorize a merge."]
         ],
         "commands": ["aiur pr verify"],
-        "recovery": ["A new push invalidates review", "Discard the old verdict for the new head. Request the required checks and review on the replacement."]
+        "recovery": ["The touch test still fails", "The worker fixes the interrupted touch and repeats both tests. The reviewer checks the new version before handing it back."]
       }
     ]
   },
   {
     "id": "simple", "tab": "Simple",
-    "prompt": "Why is Flight waiting?",
+    "prompt": "Why is this ticket blocked?",
     "steps": [
       {
         "id": "look",
         "title": "Read the ticket",
-        "result": "Find the waiting step and its last update",
-        "source": "launch/PROGRESS.md#follow-the-work",
+        "result": "The movement test passed with sample input",
+        "source": "launch/PROGRESS.md#local-progress",
         "tools": [
-          ["chat", "Take the creator’s question about Flight", false],
-          ["tickets", "Identify the step waiting on Controls", false],
-          ["history", "Find the last test result and when Flight reported it", false]
+          ["chat", "Answer the creator in the existing conversation", false],
+          ["tickets", "Find the step that still needs working controls", false],
+          ["history", "Check what passed and when the worker reported it", false]
         ],
         "participants": ["Creator", "Agent", "History"],
         "messages": [
-          [0, 1, "Ask about Flight"],
-          [1, 2, "Read the current ticket"],
-          [2, 1, "Return saved progress"]
+          [0, 1, "Why is this ticket blocked?"],
+          [1, 2, "What did the last test cover?"],
+          [2, 1, "Movement passed with sample input"]
         ],
         "details": [
-          ["Read only", "Use the caller’s existing project access. Flight has passed sample-input tests. Only wiring the real Controls export is blocked. No branch, ticket, worker or review is created."]
+          ["Read only", "The agent reads the selected ticket and its saved run using the creator’s access. The ticket and worker stay as they are."]
         ],
         "commands": ["aiur ticket show", "aiur run show"],
-        "recovery": ["The last report is stale", "Show its age and identify the missing update. Do not claim a worker has stalled or finished."]
+        "recovery": ["The last report is out of date", "Give the time of the last confirmed result. Leave the worker’s current progress unknown."]
       },
       {
         "id": "explain",
         "title": "Explain the wait",
-        "result": "Return a precise answer without changing work",
+        "result": "The latest update changed only the guide",
         "source": "launch/PROGRESS.md#wait-for-a-commit",
         "tools": [
-          ["github", "Check the Controls branch for the promised input reader", false],
-          ["listeners", "Identify which branch update would wake Flight", false]
+          ["github", "Check whether the latest update supplies working controls", false],
+          ["listeners", "Read how the team receives updates without changing notifications", false]
         ],
         "participants": ["Agent", "GitHub", "Creator"],
         "messages": [
-          [0, 1, "Verify the branch tip"],
-          [1, 0, "No matching export yet"],
-          [0, 2, "Name the blocker and wake event"]
+          [0, 1, "Did the latest update add the controls?"],
+          [1, 0, "Only the guide changed"],
+          [0, 2, "We still need working controls. Aiur will check the next update."]
         ],
         "details": [
-          ["Answer", "“Flight passed the movement tests. It will resume wiring when a Controls commit provides the agreed reader. The existing branch watch is active.” No new subscription is required."]
+          ["Answer", "“The movement test passed with sample input. We still need working controls. Aiur will check the next update.”"]
         ],
         "commands": [],
-        "recovery": ["Branch access is missing", "Return the last verified state with its time. State that the current branch cannot be checked. Never switch to a broader account."]
+        "recovery": ["The agent can’t read the latest change", "Give the last confirmed blocker and its time. Explain what remains unknown without switching accounts."]
       }
     ]
   }

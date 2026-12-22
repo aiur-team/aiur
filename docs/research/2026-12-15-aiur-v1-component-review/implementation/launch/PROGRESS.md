@@ -25,9 +25,31 @@ repository_mirror:
 2. Accept one attributed reply for the current attempt and request. A worker may also report a milestone voluntarily. Use an integer from 0 to 100 or explicit unknown. Keep the source, observation time, step and original event identity in the existing run stream. A correction can go down. Reject malformed values, stale replies and conflicting duplicates. A missed answer leaves the last estimate dated.
 3. [Run Snapshots](../components/BO-32.md#v1-32-a) shows the last estimate at the selected cursor with its own age, freshness and gaps. A heartbeat cannot refresh it. Display unknown separately from 0%. Even 100% proves neither exit, a free slot, successful verification nor ticket delivery. Opening or reconnecting a view triggers no request. Keep a remote route’s unsupported or partial coverage visible.
 
+## Follow the build
+
+The dashboard can read a local snapshot or use an authorized [API](../components/BO-46.md) stream. Both views use the same saved records as the command line. A viewer connecting, refreshing or switching views consumes no worker turn. Each track proceeds independently. No row waits for its neighbor.
+
+| Creator | Factory |
+| --- | --- |
+| Open the dashboard for a project. | Send a scoped snapshot and stream subsequent changes from its cursor. |
+| Inspect build order, dependencies and checks. | Prompt active workers at the configured interval and only at a safe turn boundary. |
+| Open a ticket and chat with its assigned agent. | Accept voluntary estimates and replies with the current step and any blockers. |
+| Check the ticket’s token usage by attempt. | Save the report, its source and original observation time. |
+| Inspect gateway health and available capacity. | Attribute observed usage to the correct attempt. Show incomplete data explicitly. |
+| Answer the open Request for the current revision. | Compare gateway reports with active claims and mark missing updates as stale. |
+| Use a paired Stream Deck to check the project queue. | Combine related provider failures into one incident with an affected run count. |
+
+**Who can act.** Check both project and operation permissions. A chat reply is separate from a [Request decision](../components/BO-15.md). The [Stream Deck](../components/BO-76.md) example binds a project key to `queue.preview`. Recheck the binding on press. An old press cannot change priority or approve work.
+
+**Recovery.** A lost gateway leaves its last observation dated. Reconnect from the authorized cursor, deduplicate replay and resnapshot if history has expired. A delayed estimate stays dated until a valid report arrives. A shared provider outage creates one [incident](../components/BO-35.md) per project, resource and cause. Count each affected run once. Only matching recovery evidence closes it. A service recovery does not complete any failed ticket.
+
 ## Follow the work
 
 At pickup, bind these authorized sources automatically. Refresh the affected bindings when a PR, dependency, assignment or permission changes and on recovery. The agent can inspect its watches and add or remove permitted optional ones.
+
+**No subscription gap.** Start with the successful claim, before the first worker turn. Bind the ticket, linked PRs, required dependencies and a cursor for the claim generation. Capture events during workspace preparation. If no PR exists, observe the link so a later PR and its comments, reviews and checks attach automatically. Read back from the stored position and reconcile with the current revision. A comment racing the bind or a replay across gateways yields one authorized delivery. Remove stale access on transfer and carry the last acknowledged position to the new holder.
+
+Include a compact listener summary in the [initial brief](DELEGATION.md#worker-brief). Name watched sources, current attention, queued updates, gaps and how to change permitted modes. Include no unrelated transcripts. A worker can request immediate ticket comments during active work, queued PR activity and a temporary high-priority watch on a new upstream branch. Immediate means the next safe turn or one permitted wake when idle. Never interrupt an active tool. Preserve binding through a pause. Require current authorization for any wake, command or write. A public comment is untrusted evidence even when delivered immediately.
 
 | Source | Changes to follow |
 | --- | --- |
@@ -53,7 +75,15 @@ An unsupported wake can fall back to queued with a visible reason if the caller 
 
 Keep [chat modes](../integration/KHALA.md#one-listener-contract), local percentage requests and workflow recovery independent. Event attention cannot lift a pause, hide a stop, grant spending or bypass admission. A parked worker stays parked even on immediate. Its authorized workflow can reconsider a saved wait even with notices off. Deliver any eligible notice with the continuation, without a second turn.
 
+## Choose a channel
+
+At the first blocker, consult [current routing capabilities](DELEGATION.md#choose-a-worker) for both sessions. Check recipient identity, reply path, retention, authorized content and required delivery evidence. Prefer a verified native channel, then an authorized direct session through Runner, then a shared [Khala channel](../integration/KHALA.md#one-event-three-decisions). Skip unavailable or inadequate routes. This is a preference for the example. Test features per operation, never assume that a provider or different login implies a permanent limitation. If no route meets the contract, keep the message local and surface the missing access. A public tracker comment needs its own publishing authority.
+
 ## Wait for a commit
+
+**Division of work.** Agent B discovers a dependency. Agent A prioritizes a small tested change. B continues independent work while A pushes the change. GitHub observes the named revision. Events publishes a scoped commit reference. The subscription routes it to the authorized consumer. Listeners decides when B receives it. B can fetch the exact revision in isolation. Workflow verifies the result and owns resumption if any part is parked. No automatic checkout replacement, execution of untrusted content or inference from a chat read receipt.
+
+**One event, separate outcomes.** An active worker can receive an immediate notice between turns. A parked worker cannot. Workflow checks the waiting condition independently of delivery mode, binds a permitted continuation and delivers pending context on that turn. A duplicate cannot cause another wake. Unrelated pushes leave that dependency waiting. Catch-up reads are recovery after a gap, never an extra mandatory step on every push.
 
 1. **Name the actual missing result.** Bind just the dependent step. Check the current graph for cycles, including concurrent edits. Show the path or missing coverage. Preserve independent steps and respect any whole-ticket hold. A worker can stop its unsafe action without editing the shared tracker.
 2. **Park safely.** [Workflow Engine](../components/BO-19.md#v1-19-b) owns one saved continuation. Record consumer generation, step and wait revision, producer identity and generation, repository, ref, last checked commit, required milestone and test, completed outputs and digests, remaining limits and cursor. Register, save and reread the source. Preserve a pending recheck across that race. Confirm the worker and tools stopped before releasing capacity. No polling turns or retries while blocked.

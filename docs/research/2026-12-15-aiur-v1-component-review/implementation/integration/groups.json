@@ -224,7 +224,7 @@
     "members": ["spend-limits"],
     "summary": "",
     "choice": "keep",
-    "boundary": "Atomically reserve shared capacity. A quota reading by itself cannot prevent simultaneous overspend."
+    "boundary": "An agent can track a spending target and pause. A strict shared limit needs one reservation authority or a verified provider cap."
   },
   {
     "name": "Donate",
@@ -240,6 +240,16 @@
       "level": 4,
       "skill": "/aiur donate",
       "cli": "node components/donate/donate.mjs next",
+      "plannedCli": [
+        {"entry":"donate.preview","cli":"aiur donate preview PROJECT --component URL","effect":"preview","help":"Check the project and component URL without starting work."},
+        {"entry":"donate.status","cli":"aiur donate status","effect":"read","help":"Check the current donation and remaining authorization."},
+        {"entry":"donate.once","cli":"aiur donate once","effect":"execute","help":"Request one eligible attempt within the approved limits."},
+        {"entry":"donate.watch","cli":"aiur donate watch","effect":"watch","help":"Monitor eligible work under the donor’s recurring permission."},
+        {"entry":"donate.pause","cli":"aiur donate pause","effect":"change","help":"Pause new contributions."},
+        {"entry":"donate.resume","cli":"aiur donate resume","effect":"change","help":"Resume eligibility checks within the existing authorization."},
+        {"entry":"donate.revoke","cli":"aiur donate revoke","effect":"change","help":"Stop new work and request cancellation of active work."},
+        {"entry":"donate.history","cli":"aiur donate history","effect":"read","help":"Review past donations and their outcomes."}
+      ],
       "interfaces": ["CLI"],
       "uses": ["group-quota","spend-limits","group-runner","review-policy"],
       "spec": "docs/spec/volunteer-agents.md",
@@ -453,6 +463,7 @@
       "level": 4,
       "skill": "/aiur updates",
       "cli": "aiur updates check",
+      "command": {"entry":"updates.check","effect":"read","help":"Read provider changes without starting work."},
       "interfaces": ["Skill","CLI"],
       "uses": ["group-triggers","research-spike","request"],
       "spec": "docs/spec/updates.md",

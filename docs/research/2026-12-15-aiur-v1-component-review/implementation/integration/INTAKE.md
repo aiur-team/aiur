@@ -49,7 +49,7 @@ Keep tentative answers, unanswered questions and reversible defaults distinct fr
 [Discovery #9220](../components/BO-42.md#v1-42-b) can locate a guide. [Capability Routing #9134](../components/BO-20.md#v1-20-a) checks whether the selected session can perform that operation on the intended target. Both steps are read-only. Skip discovery for an obvious direct answer.
 
 1. Start with the current authorized observation, source file or project guidance that can settle the question. Distinguish a screenshot of an earlier build from the live state. Say when evidence is old or incomplete.
-2. For related or overlapping work, search the scoped tracker, branches, PRs and prior decisions. Include [active agents, planned outputs and existing results](HANDOFFS.md#what-the-worker-sees-first) across authorized machines. A restricted or offline source leaves coverage unknown. Recheck ownership before changing shared work.
+2. If the request changes existing work, check that specific outcome, decision and owner. A restricted source leaves coverage unknown. [At pickup](../launch/PLANNING.md#pickup), Ticket Handling uses the same matching rules to check [active agents and existing results](HANDOFFS.md#what-the-worker-sees-first) across authorized machines. Skip this scan during the interview.
 3. Use [Research Spike #9269](../components/BO-55.md#v1-55-a) only if a consequential uncertainty survives direct lookup. Bound the question, sources and time. Return the finding or the missing evidence. A research request alone authorizes no product change.
 4. If the evidence reveals a new decision, [apply the project's review rules](REQUEST.md). Hold only the affected step.
 
@@ -118,7 +118,7 @@ An incoming prompt is ordinary input. An agent opens a [Request](REQUEST.md) for
 
 **Did the user request and authorize software delivery?** Otherwise stop with the answer, observation, research finding or verified change. A patch for review can be the whole deliverable.
 
-For authorized delivery, check [proof for the actual head](../components/BO-10.md#v1-10-a), [review policy](../components/BO-14.md#v1-14-c) and [landing on the intended target](../components/BO-11.md#v1-11-c). Claim publication only after the [registry confirms the artifact](../components/BO-43.md#v1-43-b). Claim deployment only after the [target confirms the intended build](../components/BO-57.md#v1-57-a). Report missing evidence at the relevant boundary.
+For authorized delivery, check [proof for the actual head](../components/BO-10.md#v1-10-a), [review policy](../components/BO-14.md#v1-14-c) and [landing on the intended target](../components/BO-11.md#v1-11-c). Claim publication only after the [registry confirms the artifact](../components/BO-43.md#v1-43-b). Claim deployment only after the [target confirms the intended build](../components/BO-57.md#v1-57-a). Report missing evidence at the relevant boundary. [After landing](../launch/POST-MERGE.md#verify-after-merge), follow main and production separately. A repair or product check requires its own scope and authorization.
 
 ## Why keep this in the guide?
 

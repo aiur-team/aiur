@@ -72,7 +72,7 @@
     "features": [
       ["Check what each task needs","A machine may have room for a review while its build slots are full."],
       ["Balance competing projects","For equally urgent jobs, weigh time already used against each project’s share."],
-      ["Preview the next placement","When machines tie, you can favor a nearby teammate or a ready copy of the input to save a transfer."]
+      ["Preview the next placement","Prefer a GPU gateway for graphics. Require a GPU only for steps that need it. Reroute other work."]
     ],
     "diagram": {
       "input": ["ticket","Ready tasks"],
@@ -84,6 +84,7 @@
     "rules": ["Exclude jobs that cannot run","Compare usage against assigned shares","Break ties in a fixed order"],
     "config": {"section": "scheduler", "entries": [
       ["placement.studio.priority",1,"Favor the studio machine when eligible. Lower numbers come first."],
+      ["placement.studio.prefer_work",["graphics"],"Optionally prefer this gateway for matching work. Empty by default. Required hardware is checked separately."],
       ["tie_breaks",["free_slots_desc","project_affinity","gateway_id","instance_id"],"After free slots, optionally prefer a verified local handoff before comparing gateway and instance IDs."]
     ]},
     "example": ["Plan a scene render and a unit test while the only graphics machine is offline.","The plan pairs the test with a local machine and explains why the render must wait."],

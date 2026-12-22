@@ -406,7 +406,7 @@ Interpret provider availability and the reset window · [BO-23](../components/BO
 Attribute measured usage to a ticket or attempt · [BO-22](../components/BO-22.md#design) · [windows](../../studies/skills.md#rule-windows)<br>The question concerns remaining allowance → [/aiur-usage quota](#aiur-usage-quota)
 
 ### /aiur-usage budget
-Explain spend admission and outstanding reservations · [BO-25](../components/BO-25.md#design) · [windows](../../studies/skills.md#rule-windows)<br>A charge must be attributed to an attempt → [/aiur-usage ticket](#aiur-usage-ticket)<br>Retries or overlapping budgets can double-charge work → [/aiur-component-test formal](#aiur-component-test-formal)
+Estimate spend, track usage and pause at an agreed target. Check reservations for a strict cap. · [BO-25](../components/BO-25.md#design) · [windows](../../studies/skills.md#rule-windows)<br>A charge must be attributed to an attempt → [/aiur-usage ticket](#aiur-usage-ticket)<br>Retries or overlapping budgets can double-charge work → [/aiur-component-test formal](#aiur-component-test-formal)
 
 ### /aiur-usage choose
 Choose an approved model and account in priority order or use expiring allowance · [BO-24](../components/BO-24.md#design) · [windows](../../studies/skills.md#rule-windows)<br>Remaining capacity is unclear → [/aiur-usage quota](#aiur-usage-quota)<br>A project spending cap may apply → [/aiur-usage budget](#aiur-usage-budget)
