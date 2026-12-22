@@ -18,6 +18,10 @@ The marketing page at `/` and the handbook at `/docs/` share the Aiur theme. Bui
 | `components.json` | Machine-readable [usage guides](docs-app/scripts/usage.ts) built by the [site config](docs-app/.vitepress/config.ts). The earlier registry stays at `directory.json`. |
 | `v1/` | Older [design references](docs-app/v1/) remain available at their original URLs and through relevant components. Keep them off the main reading path and search results. |
 
+### Opening a guide
+
+[Guide navigation](docs-app/components/guide-navigation.ts) keeps the selection in the URL and restores focus and scroll on close. Keep a stable key on each category heading and card so [the transition](docs-app/components/guide-motion.ts) can move the visible neighbors. A second selection starts at the current position. Honor reduced motion and keep the directory usable without animations.
+
 ### Installation controls
 
 Use [InstallBox](docs-app/components/InstallBox.vue) for every expanded group and tool. It reuses [Aiur’s command tabs](../packages/aiur-style/markup/command-tabs.html). Only Donate’s prompt is active. Its instructions lead to the reviewed local helper. A blurred preview has no executable command, focus target or copy action.

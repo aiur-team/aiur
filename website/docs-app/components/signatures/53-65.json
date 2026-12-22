@@ -258,6 +258,21 @@
           ["created","boolean","Whether this call started a new session"],
           ["attachHint","string","Display guidance for joining the verified session"]
         ]
+      },
+      {
+        "name": "agentTab",
+        "summary": "Find or prepare a named tab for one Runner attempt on its original machine.",
+        "inputs": [
+          ["action","\"prepare\" | \"inspect\" | \"focus\" | \"detach\" | \"retire\"","Only prepare can create a tab. Detach leaves the agent running."],
+          ["attempt","string","Runner attempt to find, even after a terminal closes"],
+          ["expectedTabRef?","string","Required after prepare. A matching tab name alone is unsafe."],
+          ["grant","Scope","Permission for this action on the owning machine"]
+        ],
+        "outputs": [
+          ["tabRef","string","Opaque reference to reuse after the owner verifies the worker"],
+          ["label","string","Display name for finding this tab by project, ticket or role"],
+          ["created","boolean","True only when this call created the tab"]
+        ]
       }
     ]
   }

@@ -21,7 +21,8 @@ These are proposed roles for the components.
 
 | What you need | Where to look |
 | --- | --- |
-| Run a task in a workspace and reconnect | [Agent Runner](/components/group-runner#recovery) |
+| Resume a run after losing a connection | [Agent Runner](/components/group-runner#recovery) |
+| Rejoin a named tab on its original machine | [Session Launcher](/components/session-launcher#signature-agentTab) |
 | Register models and accounts, set priorities or compare eligible routes | [Model Registry](/components/group-providers) |
 | Open a second Claude Code chat or hand off a conversation | [Optional account skills](/components/group-providers#account-workflows) |
 | Check whether this session can handle a task | [Capability Routing](/components/capability-routing) |
@@ -82,6 +83,8 @@ For a V0 project that intends to prioritize [Gemini 4 Neon on OpenRouter](https:
 ## Reach an agent {#reach-an-agent}
 
 Check both directions because an agent that receives a message may have no way to reply.
+
+**Returning to a local worker?** Find its project, ticket or role in [Fleet](/components/fleet-view). On supported hosts, [Session Launcher](/components/session-launcher) keeps related agents in separate tmux tabs. Closing a terminal leaves the worker running. Rejoining requires permission on the original host. Headless and cloud workers can use their own recovery methods.
 
 | Recipient | First choice | Check before you rely on it |
 | --- | --- | --- |

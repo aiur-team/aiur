@@ -126,6 +126,8 @@ assert.deepEqual(selectedRules('BO-08','delta','decisions'), ['intent'])
 // Work discovery and wake diagnosis are conditional. Neither route imports the other.
 selectedRules('BO-01','BO-08','BO-03')
 selectedRules('BO-01','handoff')
+selectedRules('BO-01','BO-65','BO-39')
+selectedRules('BO-52','BO-65')
 selectedRules('BO-12','BO-55')
 assert.throws(()=>selectedRules('BO-01','BO-78'), /Unrelated guide/)
 selectedRules('BO-40','BO-08','delta')

@@ -9,7 +9,7 @@ import {current,githubCases} from '../integration/acceptance.mts'
 import {skillTree} from '../integration/skill-tree.mts'
 import {note as verificationNote, verificationCue, probes, workflowNote, handoffNote} from '../integration/methods.mts'
 import {capacityChecks,harnessChecks,impactNotes,intakeSections,loadExamples} from '../launch/examples.mts'
-import {routeFixture} from '../launch/route-checks.mts'
+import {routeFixtures} from '../launch/route-checks.mts'
 import {providerNotes,khalaSections} from '../launch/provider-owners.mts'
 import {deferredNotice,renderOrder,placeOf} from '../launch/order.mts'
 import {displayName, presentation} from './presentation.mjs'
@@ -154,8 +154,7 @@ Refresh owner and callers on pickup. Use a fixture for unavailable peers. Stop o
     const registry=id==='BO-24' ? '\n\n[Registry check](../launch/MODEL-REGISTRY.md#implementation-scope) · '+byId(examples,id).cases[r.id].join(' ') : ''
     const voice=id==='BO-74' ? '\n\n[Voice Adapters fixture](../integration/VOICE.md) · '+byId(examples,id).cases[r.id].join(' ') : ''
     const prompt=phase ? '\n\n[Prompt example · '+phase+'](../integration/INTAKE.md#'+phase.toLowerCase()+') · '+byId(examples,id).cases[r.id].join(' ') : ''
-    const fixture=routeFixture(r.id)
-    const exampleNote=fixture ? '\n\n['+fixture.label+'](../'+fixture.href+') '+fixture.check : ''
+    const exampleNote=routeFixtures(r.id).map(f=>'\n\n['+f.label+'](../'+f.href+') '+f.check).join('')
     const position=placeOf(r.id)
     return `### ${r.id}
 

@@ -9,7 +9,7 @@ import {current,reviewed,githubCases} from './research/2026-12-15-aiur-v1-compon
 import {byTicket, repo} from './research/2026-12-15-aiur-v1-component-review/implementation/integration/model.mts'
 import {capacityChecks, harnessChecks, impactNotes, intakeSections, loadExamples, ranges, validate} from './research/2026-12-15-aiur-v1-component-review/implementation/launch/examples.mts'
 import {loadOptions, location, range, describeLanguage, modes, shapes} from './research/2026-12-17-reuse-options/reuse.mts'
-import {routeFixture} from './research/2026-12-15-aiur-v1-component-review/implementation/launch/route-checks.mts'
+import {routeFixtures} from './research/2026-12-15-aiur-v1-component-review/implementation/launch/route-checks.mts'
 import {providerNotes, providerTerms, khalaSections} from './research/2026-12-15-aiur-v1-component-review/implementation/launch/provider-owners.mts'
 import {role} from './research/2026-12-15-aiur-v1-component-review/implementation/launch/roles.mts'
 import {deferredNotice, pilot, placeOf, readOrder} from './research/2026-12-15-aiur-v1-component-review/implementation/launch/order.mts'
@@ -211,7 +211,6 @@ function rehearsal(t:Ticket) {
 
 function brief(t:Ticket) {
   const {id,component}=t
-  const fixture=routeFixture(id)
   const {row,option,source,audit}=route(component)
   const [input,expected]=row.cases[id]
   const review=byTicket.get(id)!
@@ -235,7 +234,7 @@ function brief(t:Ticket) {
     'Before writing · node docs/v1.mts reuse '+t.tracker+' · inspect the closest V0 source or test. Preserve useful behavior without importing the old runtime.',
     rehearsal(t),
     harnessChecks[id] ? 'Trust boundary · '+harnessChecks[id]+' See node docs/v1.mts harness' : '',
-    fixture ? fixture.label+' · '+fixture.check+' See '+dir+'/'+fixture.href : '',
+    ...routeFixtures(id).map(f=>f.label+' · '+f.check+' See '+dir+'/'+f.href),
     githubCases[id] ? 'GitHub fixture · '+githubCases[id]+' See node docs/v1.mts github' : '',
     capacityChecks[id] ? 'Capacity fixture · '+capacityChecks[id]+' See '+dir+'/integration/HOST-CAPACITY.md#ticket-checks' : '',
     impactGuide(component),
@@ -269,6 +268,7 @@ function brief(t:Ticket) {
 }
 
 function describe(key:string) {
+  if(key==='sessions')return readFileSync(join(root,'launch/SESSIONS.md'),'utf8').trim()
   if(key==='cloud')return readFileSync(join(root,'launch/CLOUD.md'),'utf8').trim()
   if(key==='github')return readFileSync(join(root,'integration/FRESHNESS.md'),'utf8').trim()
   if(key==='abcd')return readFileSync(join(root,'../benchmark/ABCD.md'),'utf8').trim()
@@ -299,7 +299,7 @@ function describe(key:string) {
   }
   const t=ticketFor(key)
   if(t)return brief(t)
-  throw new Error('Expected pilot, groups, harness, intake, abcd, loops, handoffs, verification, formal, cloud, providers, model-registry, login-profiles, aiur-claude, khala, gateways, impact, capacity, github, BO-01, V1-01-A, an issue number such as 9061, or --check.')
+  throw new Error('Expected pilot, groups, harness, intake, abcd, loops, handoffs, verification, formal, cloud, sessions, providers, model-registry, login-profiles, aiur-claude, khala, gateways, impact, capacity, github, BO-01, V1-01-A, an issue number such as 9061, or --check.')
 }
 
 function check() {
@@ -423,9 +423,9 @@ function check() {
       assert(view.includes(unitSpec(index.get(rule.ticket)!)),t.id+' verification owner link')
     }
     assert.equal(text.includes('See node docs/v1.mts harness'),!!harnessChecks[t.id],t.id+' trust scope')
-    const fixture=routeFixture(t.id)
-    assert.equal(text.includes('Cloud fixture · '),fixture?.label==='Cloud fixture',t.id+' cloud scope')
-    if(fixture)assert(text.includes(fixture.check) && text.includes(fixture.href),t.id+' guide fixture')
+    const fixtures=routeFixtures(t.id)
+    assert.equal(text.includes('Cloud fixture · '),fixtures.some(f=>f.label==='Cloud fixture'),t.id+' cloud scope')
+    for(const f of fixtures)assert(text.includes(f.check) && text.includes(f.href),t.id+' guide fixture')
     assert.equal(text.includes('GitHub fixture · '),!!githubCases[t.id],t.id+' GitHub scope')
     if(githubCases[t.id])assert(text.includes(githubCases[t.id]),t.id+' GitHub fixture')
     assert.equal(text.includes('Workflow example · '),!!workflowNote(t.id),t.id+' workflow scope')

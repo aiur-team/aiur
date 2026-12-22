@@ -248,7 +248,7 @@
     "id": "BO-38",
     "features": [
       ["Identify a remote machine","Check the machine and instance even if another host takes the same address."],
-      ["Check access and capacity","See which actions are allowed and whether a job fits the reported limits."],
+      ["Check access and capacity","Check allowed actions, job capacity and current permission to return to a session."],
       ["Recover a lost reply","Recover the original action by key. Silence alone cannot authorize a replacement."]
     ],
     "diagram": {
@@ -269,7 +269,7 @@
   {
     "id": "BO-39",
     "features": [
-      ["Group runs by project","See each attempt once and keep parallel agents on the same ticket distinct."],
+      ["Find an agent across machines","Filter by host, project, ticket, role or attempt. See each worker once, even on shared tickets."],
       ["Spot missing updates","See how old each report is and which machines have stopped checking in."],
       ["Flag competing claims","Flag conflicts when current reports disagree about ownership or release."]
     ],

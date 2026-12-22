@@ -266,23 +266,25 @@
   {
     "id": "BO-65",
     "features": [
-      ["Start in the right folder","Match the project path, user and shell profile on this machine."],
-      ["Avoid duplicate sessions","Two requests to open the same project at once can share one terminal."],
-      ["Reconnect after a break","Detach and return to your running commands in the original pane."]
+      ["Open a project shell","Check the folder, user and profile. Reuse the same shell when two requests arrive together."],
+      ["Group agents in one terminal","Each local interactive run gets a named tab in its project’s tmux session when supported."],
+      ["Return to a running agent","Find a ticket or role, check the owning machine and rejoin the same verified tab."]
     ],
     "diagram": {
       "input": ["folder-open","Project"],
       "center": "Launcher",
       "work": ["magnifying-glass","Session check"],
-      "outputs": [["command-line","Project shell"],["link","Rejoin steps"]]
+      "outputs": [["command-line","Project shell"],["agent","Agent tab"],["link","Rejoin steps"]]
     },
     "judgment": ["Choose a project and shell profile","Decide when to attach"],
-    "rules": ["Match the original workspace","Check the live session and pane","Reject a same-name replacement"],
+    "rules": ["Check workspace and account","Match the original tab and worker","Reject a same-name replacement"],
     "config": {"section": "session_launcher", "entries": [
       ["presentation","background","Open the shell in the background so you can attach later."],
-      ["workspace",".","Use the current project directory as the workspace."]
+      ["workspace",".","Use the current project directory as the workspace."],
+      ["layout","tabs","Use tabs for supported interactive agents in the same project and trust boundary. Choose off to disable grouping."],
+      ["max_tabs",8,"Limit managed tabs in each group. Never close a running agent to make room."]
     ]},
-    "example": ["Start a local test in a project terminal and detach while it runs.","Rejoin the same session on that machine to read the output where you left it."],
-    "recovery": ["The original terminal pane has disappeared","Check the local session list and choose a new shell explicitly before restarting any commands."]
+    "example": ["Leave two agents running in tabs for the same game project and close the terminal.","Find the audio agent by role and rejoin its original tab on the studio machine."],
+    "recovery": ["A tab with the same name replaced the original","Leave it alone. Check the original run in Runner before deciding whether to restart."]
   }
 ]

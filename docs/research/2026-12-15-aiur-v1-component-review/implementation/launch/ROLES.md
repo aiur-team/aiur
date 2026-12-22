@@ -6,7 +6,7 @@ Planning only. A worker can [change roles](DELEGATION.md#changing-roles). Give i
 
 Read `node docs/v1.mts order <issue>` and `node docs/v1.mts <issue>`. Check active work, claims, PRs and expected results. Explain role, skill and effort suggestions. Preserve assignments, guides, pins and effort floors.
 
-Handle small tasks yourself. Use one writer. [Choose a worker](DELEGATION.md#choose-a-worker) with every required feature. Prefer native delegation on the approved login. Keep related work together when allocations permit. Verify checkout and permissions before disclosure or resume. Give each authorized helper its role, outcome, spend limit and return location. After disconnect reconcile the original attempt first. Independently inspect the result and run the relevant check.
+Handle small tasks yourself. Use one writer. [Choose a worker](DELEGATION.md#choose-a-worker) with every required feature. Prefer native delegation on the approved login. Keep related work together when allocations permit. For interactive local workers, [reuse project tabs](SESSIONS.md#managed-agents) when supported. Verify checkout and permissions before disclosure or resume. Give each authorized helper its role, outcome, spend limit and return location. After disconnect reconcile the original attempt first. Independently inspect the result and run the relevant check.
 
 ## research
 
