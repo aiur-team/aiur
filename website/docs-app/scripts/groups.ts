@@ -53,7 +53,7 @@ export function publicGroups(root: string, listings: Listing[]) {
       ...(capability && { capability: {
         id: capability.id, icon, level: capability.level, cli: capability.cli,
         interfaces: capability.interfaces, path: '/docs/donate', instructions: donateInstructions,
-        limit: 'One supervised task. The donor checks spare usage. No automatic spending limit.'
+        limit: 'Set limits once. Recheck each window before work. The helper cannot enforce spending caps.'
       } }),
       path: capability?.id === 'donate' ? '/docs/donate' : '/docs/?group=' + slug + '#component-detail'
     }

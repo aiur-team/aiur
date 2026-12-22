@@ -65,7 +65,26 @@ h1 span{color:var(--blue)}
 .aside{margin:20px auto 0;text-align:center;font-size:.94rem}
 .aside a{color:var(--blue)}
 #spectrum{background:var(--band)}
-#discover{padding-block:clamp(42px,5vw,72px) max(46px,env(safe-area-inset-bottom));text-align:center}
+#discover{position:relative;isolation:isolate;text-align:center;border-top:1px solid var(--line);
+ --end-space:clamp(42px,4.5vw,68px);padding-top:var(--end-space)}
+.invitation-sky{position:absolute;inset:0 0 calc(73px + env(safe-area-inset-bottom));z-index:-1;overflow:hidden;
+ pointer-events:none;background:radial-gradient(ellipse at 6% 75%,color-mix(in srgb,var(--blue2) 8%,transparent),transparent 57%),
+ radial-gradient(ellipse at 96% 78%,#8970ff18,transparent 56%)}
+.invitation-sky::before{content:"";position:absolute;inset:0;
+ background:radial-gradient(circle,var(--line) .85px,transparent 1.25px) 50% 50%/21px 21px;
+ mask-image:linear-gradient(90deg,#0009,transparent 45%,transparent 55%,#0009)}
+.invitation-sky svg{position:absolute;left:50%;bottom:0;transform:translateX(-50%);width:max(100%,780px);
+ height:auto;max-height:202px;mask-image:linear-gradient(transparent,#000 48%,#000 73%,transparent)}
+.lane-use{color:var(--blue2);opacity:.28}
+.lane-build{color:#a597ff;opacity:.35}
+[data-theme=light] .lane-build{color:#6445c4;opacity:.23}
+.footer-bar{display:flex;align-items:center;gap:clamp(14px,2.2vw,30px);margin-top:var(--end-space);
+ border-top:1px solid var(--line);min-height:calc(73px + env(safe-area-inset-bottom));
+ padding-bottom:env(safe-area-inset-bottom);color:var(--muted);font-size:.9rem}
+.footer-bar small{margin-right:auto;font:inherit}
+.footer-bar a{display:inline-flex;align-items:center;min-height:44px}
+.footer-bar .square{margin-inline:-9px -10px}
+@media(max-width:460px){.footer-bar small span{display:none}.footer-bar{font-size:.85rem}}
 .invitations{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(24px,3.5vw,48px)}
 .invitations>div{display:grid;grid-template-rows:auto 1fr;gap:20px;min-width:0}
 .invitations hgroup{margin:0}
@@ -82,6 +101,11 @@ h1 span{color:var(--blue)}
  .invitations h2{font-size:clamp(1.35rem,6vw,1.6rem)}
 }
 .locked,.locked body{overflow:hidden}
+@media(max-width:380px){
+ .invitations .prompt p{padding-right:6px;text-wrap:pretty}
+ .invitations .prompt:has(button) p::before{content:"";float:right;width:40px;height:42px}
+ .invitations .prompt button.square{position:absolute;right:5px;top:15px}
+}
 @media(prefers-reduced-motion:no-preference){:root.ready{scroll-behavior:smooth}}
 @media(prefers-reduced-motion:reduce){:root{scroll-behavior:auto}*{transition:none!important}}
 

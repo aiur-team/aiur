@@ -54,24 +54,36 @@ test('Donate footer opens the shared setup guide with a distinct, copyable donor
   expect(text).toContain('https://raw.githubusercontent.com/aiur-team/aiur/v1/components/donate/SKILL.md')
   expect(text).toContain('node components/donate/donate.mjs preview')
   expect(text).not.toBe(invitation)
-  await expect(card.locator('a[href="/docs/donate/agent.md"]')).toBeVisible()
+  await expect(card.locator('a[href="/docs/donate/agent.md"]')).toHaveCount(0)
   // An agent may start with the homepage's alternate text before it opens Donate.
   const index = await page.request.get('/llms.txt')
   expect(index.ok()).toBe(true)
   const onboarding = await index.text()
   expect(onboarding).toContain('https://aiur.team/docs/donate/agent.md')
-  expect(onboarding).toMatch(/private estimate[\s\S]+reminder[\s\S]+supervised task[\s\S]+before setup/)
+  expect(onboarding).toMatch(/private estimate[\s\S]+reminder[\s\S]+recurring contributions[\s\S]+at setup/)
   expect(onboarding).toMatch(/v1\/quick-start\).*coming soon/i)
   const guide = await page.request.get('/docs/donate/agent.md')
   expect(guide.ok()).toBe(true)
   const setup = await guide.text()
+  // Some static hosts serve Markdown as plain text without an explicit charset.
+  expect((await guide.body()).toString('latin1')).toEqual(setup)
+  await expect(page.locator('head link[rel=alternate][type="text/markdown"]')).toHaveAttribute('href','/docs/donate/agent.md')
   expect(setup).toContain('https://raw.githubusercontent.com/aiur-team/aiur/v1/components/donate/SKILL.md')
-  expect(setup).toMatch(/my spare subscription tokens[\s\S]+Ask how I’d like to help[\s\S]+Set up with my permission/)
+  expect(setup).toMatch(/my spare subscription tokens[\s\S]+Ask how I'd like to help[\s\S]+Set up with my permission/)
   expect(setup).toContain('80%')
   expect(setup).toContain('40%')
   expect(setup).toContain('20%')
   expect(setup).toContain('30% of each full allowance')
   expect(setup).toContain('minimum balance or total cap')
+  expect(setup).toContain('168 hours')
+  expect(setup).not.toMatch(/one (supervised task|open issue|draft PR)/i)
+  for (const message of [onboarding, setup, text]) {
+    expect(message).not.toMatch(/ask (?:separately|before)|approve (?:each|publication)|supervised task|new consent|fresh approval/i)
+    expect(message).toMatch(/draft (?:PRs|pull requests)/i)
+    expect(message).toMatch(/at setup/i)
+  }
+  expect(setup).toContain('until I pause or revoke')
+  expect(setup).toContain('Never approve, queue or merge')
   for (const width of [320, 390, 768, 1440]) {
     await page.setViewportSize({ width, height: 820 })
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
@@ -122,7 +134,7 @@ test('both prompts remain readable without scripts, with the primary invitation 
     await page.goto('/donate/')
     await expect(page).toHaveURL(/\/docs\/donate\/?$/)
     await expect(page.locator('.aiur-command__text')).toContainText('components/donate/SKILL.md')
-    await expect(page.locator('a[href="/docs/donate/agent.md"]')).toBeVisible()
+    await expect(page.locator('a[href="/docs/donate/agent.md"]')).toHaveCount(0)
   } finally {
     await page.close()
   }

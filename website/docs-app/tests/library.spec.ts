@@ -284,11 +284,16 @@ test('guides explain every feature, role, interface, permission and recovery in 
     const marker = 'data-example="' + group.slug + '"'
     expect(html, 'Worked example for ' + g.name).toContain(marker)
     const flow = html.split(marker)[1].split('</section>')[0]
-    const steps = example.steps.filter(step => group.members.length === 1 || step.tool === g.slug)
-    check(flow, [example.task, example.record, ...steps.flatMap(s => [s.title, s.action, ...(s.aside ?? [])])])
-    expect(flow.match(/data-step="/g)?.length, g.name).toBe(steps.length)
-    for (const call of g.calls) expect(flow, g.name).toContain('href="#' + call.anchor + '"')
-    expect(flow, g.name).toContain('href="#recovery"')
+    if (group.slug === 'cli') {
+      check(flow, ['Planned V1 commands', 'Flags', 'aiur order show', '--stdin --json', 'aiur ticket block', 'aiur donate watch'])
+      expect(flow).not.toContain('data-step=')
+    } else {
+      const steps = example.steps.filter(step => group.members.length === 1 || step.tool === g.slug)
+      check(flow, [example.task, example.record, ...steps.flatMap(s => [s.title, s.action, ...(s.aside ?? [])])])
+      expect(flow.match(/data-step="/g)?.length, g.name).toBe(steps.length)
+      for (const call of g.calls) expect(flow, g.name).toContain('href="#' + call.anchor + '"')
+      expect(flow, g.name).toContain('href="#recovery"')
+    }
     const split = topic('determinism')
     for (const [role, actions] of Object.entries({ 'Agent judgment': d.judgment, Code: d.code })) {
       const list = split.split('<h3>' + role + '</h3>')[1]?.split('</ul>')[0]

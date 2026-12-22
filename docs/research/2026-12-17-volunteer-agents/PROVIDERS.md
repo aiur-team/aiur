@@ -38,7 +38,7 @@ The closest match to a **provider-enforced weekly donation ceiling** is [Sign in
 
 For a participating app on an eligible personal plan, [OpenAI's help article](https://help.openai.com/en/articles/20001542-using-your-chatgpt-plan-in-other-apps-and-sites) describes a practical setup.
 
-1. On the donor's device, name the connected app and the account paying for work. Explain which requests consume plan usage. Ask separately for project scope. Give the donor a [Manage usage](https://chatgpt.com/settings/usage) link as specified in [OpenAI's UI guidance](https://developers.openai.com/siwc/ui-ux-guidelines).
+1. On the donor's device, name the connected app and the account paying for work. Explain which requests consume plan usage. Bind project scope at setup. Give the donor a [Manage usage](https://chatgpt.com/settings/usage) link as specified in [OpenAI's UI guidance](https://developers.openai.com/siwc/ui-ux-guidelines).
 2. In **Settings → Usage → App limits**, the donor might choose **10%**. This caps the app's share of the **whole weekly allowance**. It sets aside nothing. At 93% overall usage, at most 7% remains before considering other windows or a personal buffer.
 3. An app limit **below 100% prevents credit use for that app** on the documented personal plans. Leave the global app-credit switch alone. On Business Standard or Premium, a 50% app limit on a 20% workspace share allows up to 10% of included usage. Exclude credits-only seats.
 4. Reuse the same authorized registration across the donor's own hosts for that workspace so they share the app cap. Use distinct host identities. Different projects still compete within the same cap. A cap shared with a regular coding tool also constrains personal work. Explain this at setup.
@@ -65,7 +65,7 @@ An active turn can finish beyond a limit. [Eligible subsequent requests can auto
 
 ### What Astra means
 
-The supervised helper uses the family list in [project.json](https://github.com/aiur-team/aiur/blob/v1/components/donate/project.json), resolving the current exact release from the vendor catalog. Family-specific issue labels below describe a possible integration only.
+The local helper uses the family list in [project.json](https://github.com/aiur-team/aiur/blob/v1/components/donate/project.json), resolving the current exact release from the vendor catalog. Family-specific issue labels below describe a possible integration only.
 
 [Aiur already recognizes](https://github.com/aiur-team/aiur/blob/main/website/docs-app/concepts/ticket-lifecycle.md#model-labels) `model:astra` and `model:codex-astra`. The former is a family name. The latter selects a backend as well. [Current Codex examples](https://developers.openai.com/codex/models) include `gpt-6.3-astra`. The [older Aiur test catalogue](https://github.com/aiur-team/aiur/blob/be8676b3be01919d599e82492bc8e64ec71921fc/src/test/aiur/coding_agent/model_label_test.exs#L18-L62) is fixture data.
 

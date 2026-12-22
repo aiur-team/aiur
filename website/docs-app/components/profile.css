@@ -35,8 +35,12 @@
 .user-guide .meter i.lit{background:currentColor}
 .user-guide .pair{padding-left:9px;gap:8px;background:var(--shade);border-radius:7px;color:var(--quiet)}
 .user-guide .pair b{background:var(--shade);padding:3px 9px;border-radius:0 7px 7px 0;font-weight:600;color:var(--vp-c-text-1)}
-.guide-intro{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:center;gap:16px;margin:0 0 12px}
-.user-guide .guide-features{min-width:0;padding-right:22px}
+.guide-intro{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start;gap:14px 18px;margin:0 0 14px}
+.guide-intro .facts{margin-bottom:0}
+.guide-intro .installation{margin-right:36px}
+.guide-intro .installation--donate{grid-area:1/2/4/3}
+.guide-intro:has(.installation--donate){grid-template-rows:auto auto 1fr}
+.user-guide .guide-features{min-width:0}
 .user-guide .agent-reference .profile-value{font-size:1rem;line-height:1.43;max-width:56ch;margin:0 0 10px;text-wrap:pretty}
 .user-guide :is(.guide-intro h2,.topic-body h3,.build-links dt,.route-list dt){
  font-size:.84rem;font-weight:600;color:var(--quiet);letter-spacing:0;border:0;padding:0;line-height:1.4;margin:0 0 5px
@@ -126,9 +130,11 @@
 .user-guide .review-order{margin-bottom:0}
 @container(max-width:620px){
  .guide-intro{grid-template-columns:minmax(0,1fr);gap:12px;margin-bottom:8px}
+ .guide-intro .installation{margin:0;grid-area:auto}
+ .guide-intro:has(.installation--donate){grid-template-rows:auto}
  .user-guide .guide-features{padding-right:0}
  .user-guide .profile-topic>summary{min-height:44px}
- .brief-inline .brief-head{padding-right:38px}
+ .user-guide .brief-head{padding-right:38px}
  .user-guide .feature-list{max-width:none}
  .user-guide .feature-list summary{min-height:40px}
  .user-guide .agent-reference .profile-value{font-size:1rem;margin-bottom:10px}

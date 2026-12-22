@@ -1,5 +1,6 @@
-import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef, type Component } from 'vue'
 import { useRouter, withBase } from 'vitepress'
+import load from 'virtual:aiur-guides'
 import { currentId } from '../../src/home/trials.js'
 import { groupFor, guideLink, isDonatePath } from './guide-route'
 import { useReadingMode } from './reading-mode'
@@ -29,8 +30,32 @@ export function useGuide(enabled: boolean, initial: string | undefined, readFilt
     window.dispatchEvent(new Event('aiur:guide-selection'))
   }
   let opener: HTMLElement | null = null
+  function listFocus() {
+    if (opener?.isConnected) return opener
+    const key = opener?.dataset.guideKey
+    return key ? document.querySelector<HTMLElement>('a[data-guide-key="'+CSS.escape(key)+'"]') : null
+  }
 
   let navigation = 0
+  const tool = shallowRef<Component>()
+  const loading = ref(false)
+  function navigate() {
+    loading.value = false
+    return ++navigation
+  }
+  // Keep the current article, focus and scroll intact while the selected
+  // Markdown module loads. A later click, search, Escape or Back wins.
+  async function prepare(id: string, revision: number) {
+    loading.value = true
+    try {
+      return (await load[id]()).default
+    } catch {
+      // A stale chunk after a deployment can still have a standalone page.
+      if (revision === navigation) location.assign(withBase('/components/' + id) + (agent.value ? '?view=agent' : ''))
+    } finally {
+      if (revision === navigation) loading.value = false
+    }
+  }
   function reveal(id: string, play?: ReturnType<typeof beginGuideMotion>) {
     const revision = ++navigation
     nextTick(() => {
@@ -42,20 +67,26 @@ export function useGuide(enabled: boolean, initial: string | undefined, readFilt
     })
   }
 
-  function restore(event?: Event) {
-    const revision = ++navigation
+  async function restore(event?: Event) {
+    const revision = navigate()
     const url = new URL(location.href)
     const params = url.searchParams
-    const play = event?.type === 'popstate' ? beginGuideMotion() : undefined
     const phase = params.get('phase') ?? ''
     if (Object.hasOwn(oldPhases, phase) && !['category','component','group'].some(k => params.has(k))) {
       params.delete('phase')
       params.set('component',oldPhases[phase])
       url.hash = 'component-detail'
     }
-    kind.value = isDonatePath(url.pathname) || params.has('group') ? 'group' : 'component'
-    const requested = isDonatePath(url.pathname) ? 'donate' : params.get(kind.value) ?? ''
-    selected.value = kind.value === 'group' ? requested.toLowerCase() : currentId(requested)
+    const target = isDonatePath(url.pathname) || params.has('group') ? 'group' : 'component'
+    const requested = isDonatePath(url.pathname) ? 'donate' : params.get(target) ?? ''
+    const id = target === 'group' ? requested.toLowerCase() : currentId(requested)
+    const isTool = target === 'component' && Object.hasOwn(load,id)
+    const page = isTool ? await prepare(id,revision) : undefined
+    if (revision !== navigation || (isTool && !page)) return
+    const play = event?.type === 'popstate' ? beginGuideMotion() : undefined
+    tool.value = page
+    kind.value = target
+    selected.value = id
     if (selected.value !== requested && group.value) params.set(kind.value,selected.value)
     if (url.href !== location.href) history.replaceState(history.state,'',url)
     readFilters(group.value ? '' : url.search)
@@ -67,18 +98,23 @@ export function useGuide(enabled: boolean, initial: string | undefined, readFilt
       const top = history.state.scrollPosition
       nextTick(() => {
         if (revision !== navigation) return
-        opener?.focus({preventScroll:true})
+        const focus = listFocus()
+        focus?.focus({preventScroll:true})
         window.scrollTo({top,behavior:'instant'})
-        play?.(opener)
+        play?.(focus)
       })
     } else if (url.hash === '#browse') reveal('browse')
   }
 
-  function open(id: string, trigger?: HTMLElement, target: Kind = 'component') {
+  async function open(id: string, trigger?: HTMLElement, target: Kind = 'component') {
     if (!(target === 'group' ? data.groups : data.rows).some(r => r.slug === id)) return
+    if (direct.value) return router.go(guideLink(id,agent.value,target))
+    const revision = navigate()
+    const page = target === 'component' ? await prepare(id,revision) : undefined
+    if (revision !== navigation || (target === 'component' && !page)) return
     const href = guideLink(id,agent.value,target)
-    if (direct.value) return router.go(href)
     const play = beginGuideMotion(trigger)
+    tool.value = page
     if (!group.value) {
       opener = trigger ?? null
       history.replaceState({...history.state, scrollPosition:window.scrollY},'')
@@ -102,7 +138,7 @@ export function useGuide(enabled: boolean, initial: string | undefined, readFilt
 
   // A new search replaces the current selection. The All link also clears filters.
   function showList(search: string) {
-    navigation++
+    navigate()
     // A direct link already contains the directory. Keep the same input mounted
     // so typing the first character never navigates away from the keyboard.
     if (direct.value) {
@@ -120,7 +156,10 @@ export function useGuide(enabled: boolean, initial: string | undefined, readFilt
 
   async function close() {
     const owner = group.value
-    if (!owner) return
+    if (!owner) {
+      navigate()
+      return
+    }
     if (direct.value) return router.go(listing()+'#group-'+owner.slug)
     const play = beginGuideMotion()
     const saved = history.state?.guide
@@ -130,9 +169,7 @@ export function useGuide(enabled: boolean, initial: string | undefined, readFilt
     await nextTick()
     if (revision !== navigation) return
     const target = document.getElementById('group-'+owner.slug)?.closest('a')
-    const entry = opener?.dataset.entry
-    const result = entry ? document.querySelector<HTMLElement>('a[data-entry="'+CSS.escape(entry)+'"]') : null
-    const focus = opener?.isConnected ? opener : result ?? target ?? document.querySelector<HTMLElement>('#browse input')
+    const focus = listFocus() ?? target ?? document.querySelector<HTMLElement>('#browse input')
     focus?.focus({preventScroll:true})
     if (saved?.top != null) window.scrollTo({top:saved.top,behavior:'instant'})
     else target?.scrollIntoView({block:'center',behavior:'instant'})
@@ -178,5 +215,5 @@ export function useGuide(enabled: boolean, initial: string | undefined, readFilt
     window.removeEventListener('popstate',restore)
     window.removeEventListener('aiur:guide-open',visit)
   })
-  return {group,row,direct,open,follow,close,showList}
+  return {group,row,tool,loading,direct,open,follow,close,showList}
 }

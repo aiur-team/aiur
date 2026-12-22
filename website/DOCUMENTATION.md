@@ -24,7 +24,7 @@ The marketing page at `/` and the handbook at `/docs/` share the Aiur theme. Bui
 
 ### Installation controls
 
-Use [InstallBox](docs-app/components/InstallBox.vue) for every expanded group and tool. It reuses [Aiur’s command tabs](../packages/aiur-style/markup/command-tabs.html). Only Donate’s prompt is active. Its instructions lead to the reviewed local helper. A blurred preview has no executable command, focus target or copy action.
+Use [InstallBox](docs-app/components/InstallBox.vue) for every expanded group and tool. It reuses [Aiur’s command tabs](../packages/aiur-style/markup/command-tabs.html). Every tab supports touch and arrow keys. A dark blur covers just the proposed package name. Only Donate’s prompt enables copying, with instructions for the reviewed local helper. Keep unreleased commands out of markup and the clipboard.
 
 Use the lead tool’s planning name for a group. Retain existing names where the package matches. Other labels use `@aiur/<tool>` without the internal `group-` or `aiur-` prefix. The language plan adds Cargo for Rust. These labels reserve no registry names. Verify publication and ownership before enabling any install.
 

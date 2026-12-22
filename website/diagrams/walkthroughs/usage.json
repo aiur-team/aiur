@@ -6,7 +6,7 @@
       {
         "by": "BO-24",
         "title": "Find eligible accounts",
-        "action": "Compare approved work and team accounts at medium effort. Eligible subscriptions need no API key.",
+        "action": "Compare approved work and team accounts at medium effort. Aiur supports both subscriptions and API access.",
         "aside": [
           "Only one account is allowed",
           "Keep that choice even on a retry. Wait if it cannot meet the review requirements."

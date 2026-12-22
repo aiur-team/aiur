@@ -184,3 +184,21 @@
  .hasCard #stackMap .stackLane h3{flex:0 0 5rem;padding-inline:4px;text-align:left}
  .hasCard #stackMap .stackLane .stackItems{flex:1 0 104px;grid-template-columns:repeat(4,minmax(0,1fr))}
 }
+
+/* Freeze grid destinations while the live boxes move in parent coordinates.
+   Keep the toolbars' grid definitions for arrow-key navigation. */
+.mapContent{position:relative}
+#cardDeck[inert]{position:absolute;inset:0 auto auto 0;margin:0;pointer-events:none}
+#stackMap.reflowing :is(.stackPair,[role=toolbar],button,h3,button svg,.stackName,.stackRail){
+ position:absolute;inset:0 auto auto 0;min-height:0;min-width:0
+}
+#stackMap.reflowing :is(button,h3,.stackName){display:block;padding:0;margin:0}
+#stackMap.reflowing [role=toolbar] h3{display:block;width:max-content;max-width:none;border:none;text-align:left}
+#stackMap.reflowing button{overflow:clip}
+#stackMap.reflowing .stackName{white-space:nowrap;pointer-events:none}
+#stackMap.reflowing button::after,#stackMap.reflowing .stackLane::before,
+#stackMap.reflowing .stackLane::after{display:none}
+@media(prefers-reduced-motion:no-preference){
+ .stackRail{transition:opacity .1s}
+ #stackMap.reflowing .stackRail{opacity:0;transition-duration:.06s}
+}
