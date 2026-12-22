@@ -4,7 +4,7 @@ Aiur coordinates coding agents and helps people verify delivery. The V1 guides d
 
 ## Donate to Aiur
 
-For [Donate](https://aiur.team/docs/donate), read the [agent guide](https://aiur.team/docs/donate/agent.md). Offer a private estimate first, a one-time reminder or one supervised task. Explain the defaults and adjustable limits. Wait for the person’s choices before setup. Ask separately before posting or opening a draft pull request. Never spend paid credits.
+For [Donate](https://aiur.team/docs/donate), read the [agent guide](https://aiur.team/docs/donate/agent.md). Offer a private estimate, reminder or supervised contributions. Confirm the schedule, reserve and cap. Carry usage across contributions until the relevant window resets. Wait for the person’s choices before setup. Ask separately before posting or opening a draft pull request. Never spend paid credits.
 
 ## Explore V1
 

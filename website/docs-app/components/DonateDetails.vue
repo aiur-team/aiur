@@ -11,9 +11,9 @@ const command = 'node components/donate/donate.mjs'
 const projectLabels = ['donate:open', 'priority:N']
 const steps = [
   ['Estimate', 'Your agent asks how much to keep. Start with the defaults or adjust them. Estimates never start work or guarantee a balance.'],
-  ['Start', 'Sign in with your GitHub account and approve a supervised task. No assignment or owner reply required.'],
+  ['Start', 'Sign in with your GitHub account and choose work to supervise. No assignment or owner reply required.'],
   ['Coordinate', 'Before editing, your agent asks to post a public start comment. The note is optional.'],
-  ['Share', 'Approve one draft PR from your fork to the project’s target branch.']
+  ['Share', 'Approve each draft PR from your fork to the project’s target branch.']
 ]
 const example = [
   { hours: 72, left: 100, reserve: 80, offer: 20 },
@@ -41,7 +41,7 @@ const example = [
         </tbody>
       </table>
       <h3>Suggested cap</h3>
-      <p>30% of your full allowance per reset, across all projects. Giving 20% then 10% leaves 0% for the last day.</p>
+      <p>30% of your full allowance per reset, across projects. Adjust the start, reserve and cap. To give throughout the week, start 168 hours before reset.</p>
     </section>
     <section class="party" aria-labelledby="project-owner">
       <h2 id="project-owner">Project owner</h2>
@@ -60,8 +60,9 @@ const example = [
   <GuideTopic section="permissions" title="Donor limits" hint="Supervised">
     <dl class="guide-fields">
       <div><dt>Estimate</dt><dd>Subtract the reserve from what’s left. Use the smaller of that amount and your remaining donation cap. A stricter limit in any usage window wins.</dd></div>
+      <div><dt>Schedule</dt><dd>Choose when to start with <code>steps</code>. Earlier work counts toward <code>maximumPercent</code> until each window resets. Keep at least <code>reservePercent</code>.</dd></div>
       <div><dt>Subscription</dt><dd>Check every usage window in your provider app. Proceed only if all allowance at risk is spare and paid credits, overflow and auto-reload are unavailable.</dd></div>
-      <div><dt>Session</dt><dd>Approve one supervised task. Stop after 15 minutes or 10 minutes before the earliest reset, whichever comes first.</dd></div>
+      <div><dt>Session</dt><dd>Refresh all limits before continuing. Stop after 15 minutes or 10 minutes before the earliest reset, whichever comes first.</dd></div>
       <div><dt>Start comment</dt><dd>Share only the verified model ID with its numeric version. GitHub displays your handle.</dd></div>
       <div><dt>Draft PR</dt><dd>Review the exact changes, test results and destination. Approve publication separately.</dd></div>
     </dl>
@@ -71,7 +72,7 @@ const example = [
   </GuideTopic>
   <GuideTopic section="interfaces" title="Local setup" hint="GitHub">
     <dl class="guide-fields">
-      <div><dt>First choice</dt><dd>Ask for a private estimate, a one-time reminder or a supervised task. Confirm your settings before setup.</dd></div>
+      <div><dt>First choice</dt><dd>Choose a private estimate, a reminder or supervised contributions. Confirm your settings before setup.</dd></div>
       <div><dt>Current helper</dt><dd>The GitHub helper uses one repository’s policy. Each new project needs its own reviewed configuration.</dd></div>
       <div><dt>Requirements</dt><dd>A supported local agent, Node 24, Git, GitHub CLI signed in to your account and a fresh checkout. No packages to install.</dd></div>
       <div><dt>Live GitHub offers</dt><dd><code>{{ helper.cli }}</code></dd></div>

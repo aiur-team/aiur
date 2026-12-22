@@ -116,13 +116,15 @@ test('Donate is searchable and pairs donor reserves with project offers before w
     '72h', '100%', '80%', '20%', '48h', '50%', '40%', '10%', '24h', '25%', '20%', '0%'
   ])
   await expect(donor).toContainText('30%')
+  await expect(donor).toContainText('168 hours')
+  await expect(guide).not.toContainText(/one (supervised task|open issue|draft PR)/i)
   await expect(owner.locator('code')).toHaveText(['donate:open', 'priority:N'])
   await expect(owner.getByRole('link')).toHaveCount(0)
   await expect(example).toContainText('Estimates never start work')
   await expect(example).toContainText('Sign in with your GitHub account')
   await expect(example).toContainText('No assignment or owner reply required')
   await expect(example).toContainText('Before editing, your agent asks to post a public start comment')
-  await expect(example).toContainText('Approve one draft PR from your fork to the project’s target branch')
+  await expect(example).toContainText('Approve each draft PR from your fork to the project’s target branch')
   await expect(example).toContainText('Agents never merge')
   // A direct load uses VitePress’s lean initial page. Verify the visible content,
   // since a missing owner column is otherwise easy to miss after in-app navigation.

@@ -75,6 +75,9 @@ test('Donate footer opens the shared setup guide with a distinct, copyable donor
   expect(setup).toContain('20%')
   expect(setup).toContain('30% of each full allowance')
   expect(setup).toContain('minimum balance or total cap')
+  expect(setup).toContain('168 hours')
+  expect(setup).not.toMatch(/one (supervised task|open issue|draft PR)/i)
+  expect(onboarding).not.toContain('one supervised task')
   for (const width of [320, 390, 768, 1440]) {
     await page.setViewportSize({ width, height: 820 })
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
