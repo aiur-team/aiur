@@ -13,7 +13,7 @@
       "outputs": [["user-circle","Who reviews"],["clipboard-document-list","Missing checks"],["chat-bubble-bottom-center-text","Reasons"]]
     },
     "judgment": ["Assess the risk of a finding","Cite the lines that support it"],
-    "rules": ["Apply the severity threshold","Check reviewer independence","Match approvals to the current commit"],
+    "rules": ["Apply the severity threshold","Check reviewer independence","Check who approved this revision"],
     "config": {"section": "review_policy", "entries": [
       ["threshold",2,"Require human review for findings at severity 2 or 3."],
       ["humans",["billing-lead"],"List eligible reviewers with existing project access."]

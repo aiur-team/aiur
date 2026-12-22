@@ -144,7 +144,7 @@
       "outputs": [["presentation-chart-line","Delivery times"],["pause-circle","Stalled tickets"],["server","Idle slots"]]
     },
     "judgment": ["Pick a delay to investigate","Suggest a cause worth testing"],
-    "rules": ["Keep the same tickets and time window","Count overlapping waits once","Report gaps and unfinished tickets"],
+    "rules": ["Keep the same tickets and time window","Count shared slots and waits once","Report gaps and unfinished tickets"],
     "config": {"section": "delivery", "entries": [
       ["metrics",["delivery-speed/creation_to_final_merge","delivery-speed/hung_tickets"],"Track time to merge and open tickets quiet for at least 48 hours."],
       ["time_range_days",7,"Use the same seven-day window for each project."]
