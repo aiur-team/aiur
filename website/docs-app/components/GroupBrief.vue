@@ -53,10 +53,6 @@ const rating = computed(() => groupRating(props.group, tools.value))
             </template>
           </div>
           <p class="profile-value">{{ group.summary }}</p>
-          <template v-if="group.capability">
-            <p class="agent-notes">The first prompt uses your plan. Donate cannot cap usage, prevent charges or stop your agent.</p>
-            <a class="tool-guide" :href="group.capability.path">Get the Donate prompt →</a>
-          </template>
           <div v-if="providers.length" v-html="providerTags(providers)" />
         </div>
         <div class="guide-features">
@@ -66,9 +62,9 @@ const rating = computed(() => groupRating(props.group, tools.value))
           </ul>
         </div>
       </div>
-      <Walkthrough :group="group" @select="emit('select',$event)" />
       <DonateDetails v-if="group.capability" :helper="group.capability" :agent="agent" />
       <template v-else>
+        <Walkthrough :group="group" @select="emit('select',$event)" />
         <p v-show="agent" class="agent-preface">These are proposed interfaces. Check the installed tool and its permissions before use.</p>
         <GuideTickets :slugs="group.members" />
         <GuideChecks :tools="tools" />

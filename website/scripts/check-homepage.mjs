@@ -223,7 +223,7 @@ for (const [,name] of html.matchAll(/data-glyph="([^"]+)"/g)) glyph(name)
 for (const [,id] of html.matchAll(/href="#([^"]+)"/g)) assert(html.includes('id="' + id + '"'))
 for (const [,id] of html.matchAll(/data-level="([^"]+)"/g)) assert(ids.has(id), id)
 for (const [,path] of html.matchAll(/(?:src|href)="\/(?!docs\/)([^"?#]+)"/g)) {
-  const file = path.startsWith('src/') ? path : 'public/' + path + (path.endsWith('/') ? 'index.html' : '')
+  const file = path.endsWith('/') ? path + 'index.html' : path.startsWith('src/') ? path : 'public/' + path
   assert(statSync(new URL('../' + file, import.meta.url)).isFile(), file)
 }
 for (const category of data.categories) glyph(category.art)

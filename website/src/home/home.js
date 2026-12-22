@@ -1,3 +1,4 @@
+import {enablePrompt} from '../prompt.js';
 import {glyph,strokes} from './glyphs.js';
 import {factory} from './factory.js';
 import {follow} from './follow.js';
@@ -55,6 +56,7 @@ function legacyFactoryLink(){
  window.scrollTo({top:0,behavior:'instant'});
 }
 export function initializeHome(){
+ enablePrompt($('.siteFooter .prompt'),'Donation');
  // Keep links from earlier versions useful after moving the long guides into Docs.
  const legacy=new URL(location.href);
  const target=legacy.searchParams.has('workflow')?'group-workflow':currentId(legacy.searchParams.get('try'));
@@ -76,31 +78,6 @@ export function initializeHome(){
  legacyFactoryLink();
  window.addEventListener('hashchange',legacyFactoryLink);
 }
-let copyAttempt=0;
-async function copy(button,value){
- const attempt=++copyAttempt;
- const box=$('.prompt textarea'),status=$('#copyStatus');
- try{
-  await navigator.clipboard.writeText(value);
- }catch{
-  if(attempt!==copyAttempt)return;
-  button.innerHTML=glyph('clipboard',22);
-  status.textContent='Copy manually';
-  $('#ask').hidden=true;
-  box.hidden=false;box.value=value;box.focus();box.select();
-  return;
- }
- if(attempt!==copyAttempt)return;
- box.hidden=true;
- $('#ask').hidden=false;
- button.innerHTML=glyph('check',22);
- status.textContent='Copied';
- setTimeout(()=>{
-  if(attempt!==copyAttempt)return;
-  button.innerHTML=glyph('clipboard',22);
-  status.textContent='';
- },2100);
-}
 export function displayDirectory(data){
  backdrop($('#catalogBackdrop'),data.components);
  const catalog=groupDirectory(data);
@@ -120,7 +97,7 @@ export function displayDirectory(data){
   marks.insertAdjacentHTML('beforeend',`<symbol id="${id}" viewBox="0 0 24 24"><path d="${strokes[c.icon]}" fill="none" stroke-width="2"/></symbol>`);
  }
  $('#ask').textContent=data.prompt;
- $('#copyPrompt').onclick=e=>copy(e.currentTarget,$('#ask').textContent);
+ enablePrompt($('#discover .prompt'));
  follow({yard,byId,owner:catalog.owner,glyph,esc,reduced});
  const trace=factoryStack({byId,glyph,esc});
  const panel=directory({data:catalog,esc,menu,glyph});

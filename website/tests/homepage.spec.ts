@@ -101,7 +101,7 @@ test('the agent prompt remains independent of the selected component', async ({ 
   await expect(page.getByRole('article', { name: 'Request' })).toBeVisible()
   const section = page.locator('#discover'), copy = section.getByRole('button', { name: 'Copy prompt' })
   await expect(page.locator('#motion')).toHaveCount(0)
-  await expect(page.getByRole('contentinfo').getByRole('link')).toHaveText(['Donate'])
+  await expect(page.getByRole('contentinfo').getByRole('link')).toHaveText(['Donate to Aiur'])
   await expect(section.locator('p, a')).toHaveText(['Check out https://aiur.team and let me know how we might improve our workflow with software factory components.', 'Get started'])
   await expect(section.getByRole('link')).toHaveAttribute('href', '/docs/v1/quick-start')
   await expect(copy).toHaveText('')

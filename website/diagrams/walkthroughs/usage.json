@@ -95,34 +95,34 @@
   },
   {
     "name": "Donate",
-    "task": "Help Aiur prevent duplicate agent launches",
+    "task": "Help a project with spare tokens",
     "steps": [
       {
         "by": "Caller",
-        "title": "Volunteer for one issue",
-        "action": "Review the task and wait for the maintainer to assign it to you."
+        "title": "Choose a reserve",
+        "action": "Preview what can be spared before the next reset."
       },
       {
         "by": "Host",
-        "title": "Check the assignment",
-        "action": "Confirm the issue is open for volunteers, the model is eligible and the files are in scope.",
+        "title": "Find open work",
+        "action": "Check the issue, allowed files, model and competing PRs.",
         "aside": [
-          "Someone else has it",
-          "Leave the task with them. No second agent starts."
+          "Another donor just started",
+          "Prefer an issue without recent activity."
         ]
       },
       {
         "by": "Caller",
-        "title": "Approve a short session",
-        "action": "Confirm spare usage in your provider app. Supervise the change and test a retry without launching a worker."
+        "title": "Approve one session",
+        "action": "Confirm spare usage and decide whether to post the model version."
       },
       {
         "by": "Caller",
-        "title": "Review the patch",
-        "action": "Keep it local or approve a draft pull request from your fork to Aiur’s v1 branch."
+        "title": "Follow the review",
+        "action": "Share a draft PR from your fork and check the owner’s feedback."
       }
     ],
-    "record": "A maintainer reviews the draft. No further task starts automatically."
+    "record": "Only the project owner decides whether to merge. Further edits need donor consent."
   },
   {
     "name": "Analytics",

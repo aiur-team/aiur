@@ -115,4 +115,4 @@ Keep the static SVG shadow. A CSS box shadow slowed both comparisons at 1× and 
 
 ## Donate
 
-The footer and the Donate card point to [the prompt](public/donate/index.html). [Agent instructions](public/donate/agent.md) lead to the reviewed V1 helper. The page makes no service calls. The donor controls the local session and any submission. The helper reads the saved build order and current assignment. Its planned links to Usage, Budget and Runner add no runtime requirement.
+Keep the component and guide project-neutral. Lead with **Ask your agent** and **Get started**, then show the smaller **Donate to Aiur** prompt beneath them. This invitation and the [standalone page](donate/index.html) share [one prompt](donate/prompt.json) and the [same copy control](src/prompt.js) with a selectable fallback. [Agent instructions](public/donate/agent.md) lead to the reviewed GitHub helper. GitHub offers and priority control work selection without republishing. Donors choose reserves and approve any announcement and draft PR. The project owner reviews the exact change.

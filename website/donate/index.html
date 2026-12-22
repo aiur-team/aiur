@@ -13,8 +13,8 @@
   <script src="/aiur-style/init/theme-init.js" data-default="dark"></script>
   <link rel="stylesheet" href="/aiur-style/fonts.css">
   <link rel="stylesheet" href="/aiur-style/tokens.css">
-  <link rel="stylesheet" href="/donate/donate.css">
-  <script defer src="/donate/donate.js"></script>
+  <link rel="stylesheet" href="./donate.css">
+  <script type="module" src="./donate.js"></script>
 </head>
 <body>
   <header>
@@ -35,26 +35,9 @@
     <h1>Donate to <span>Aiur</span></h1>
     <p class="intro">Instead of buying me a coffee, put your spare tokens to work on Aiur before they expire.</p>
     <div class="prompt">
-      <div class="actions">
-        <label for="prompt">Your prompt</label>
-        <button type="button" id="copyPrompt" hidden>
-          <svg width="19" height="19" viewBox="0 0 24 24" aria-hidden="true">
-            <rect x="8" y="8" width="13" height="13" rx="3"/>
-            <path d="M15 4V3a1 1 0 0 0-1-1H5a3 3 0 0 0-3 3v9a1 1 0 0 0 1 1h1"/>
-          </svg>
-          Copy prompt
-        </button>
-      </div>
-      <textarea id="prompt" rows="6" aria-describedby="hint" spellcheck="false" autocapitalize="off">Use Aiur Donate to help build Aiur with my spare, expiring subscription usage. Read https://aiur.team/donate/agent.md. Check my model and the next approved task. Ask before setup, work or sharing. Never use paid credits.</textarea>
-      <p id="hint">Paste into a local Codex or Claude Code session. You approve the task and any public PR.</p>
-      <p id="copyStatus" role="status" aria-atomic="true"></p>
+      <p id="ask">{{donatePrompt}}</p>
     </div>
-    <p class="models">Use the latest <strong>Codex Astra</strong>, <strong>Claude Fable</strong> or <strong>Claude Opus</strong>.</p>
-    <p class="safety">Only help if your remaining allowance is spare and paid credits are unavailable. Your provider controls billing, including this first prompt.</p>
-    <nav aria-label="Donate resources">
-      <a href="https://github.com/aiur-team/aiur/tree/v1/components/donate">How it works</a>
-      <a href="https://github.com/aiur-team/aiur/issues/9061">First task</a>
-    </nav>
+    <a class="secondary" href="/docs/?group=donate#component-detail">Read more</a>
   </main>
 </body>
 </html>
