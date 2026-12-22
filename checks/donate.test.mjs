@@ -22,7 +22,7 @@ test('the previous Runner-only release remains reproducible', async () => {
 })
 
 test('current scopes are independent and only change the contribution gate', async () => {
-  const { linked, beforeDonate } = await import('../docs/research/2026-12-15-aiur-v1-component-review/implementation/tools/receipt.mts')
+  const { beforePlacement:linked, beforeDonate } = await import('../docs/research/2026-12-15-aiur-v1-component-review/implementation/tools/receipt.mts')
   const changes = linked.filter((row,i) => row !== beforeDonate[i])
   const tasks = offers()
   assert.deepEqual(changes.map(row=>row.number), [9065,9140,9156,9176,9219,9324])

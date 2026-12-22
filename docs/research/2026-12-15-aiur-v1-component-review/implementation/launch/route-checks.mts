@@ -5,6 +5,8 @@ const guides = {
   code: ['Code lookup', 'integration/CODE-NAVIGATION.md'],
   skills: ['Skill selection', 'integration/SKILLS.md'],
   intake: ['Intake', 'integration/INTAKE.md'],
+  trust: ['Security', 'launch/ROLES.md'],
+  placement: ['Placement', 'integration/GATEWAYS.md'],
   roles: ['Roles', 'launch/DELEGATION.md'],
   feedback: ['Review', 'integration/OPTIMIZE.md'],
   docs: ['Guides', 'integration/GUIDE-PATHS.md']
@@ -54,9 +56,27 @@ export const routeChecks: Record<string, [section: string, check: string, guide?
   'V1-77-C': ['coverage', 'Compare receipt, denial and replay across each advertised route.']
 }
 
+// Review only the affected action. Keep the earlier handoff independently reproducible.
+export const placementChecks: typeof routeChecks = {
+  'V1-10-A': ['review', 'Treat fork artifacts and commands as hostile. Require independently verified evidence.', 'trust'],
+  'V1-11-A': ['review', 'A passing external draft with a bot approval stays out of the queue. A new base or head invalidates prior consent.', 'trust'],
+  'V1-14-A': ['review', 'A returning donor, familiar handle or contributor badge cannot lower scrutiny. Require the verified human owner for that revision.', 'trust'],
+  'V1-30-A': ['choose-a-worker', 'Prefer a native child for a report to its lead. Require direct replies when the creator must reach the worker.', 'roles'],
+  'V1-30-C': ['project-affinity', 'Replay two hosted sessions and two physical gateways at 40/30/20/10. Prefer nearby work only on a tie. Expire stale affinity.', 'placement'],
+  'V1-30-D': ['choose-a-worker', 'Lose a required capability before dispatch. Recheck the same work. No duplicate worker or allocation charge.', 'roles'],
+  'V1-33-B': ['project-affinity', 'Count each occupied slot once across nested agents. Compare equivalent placements on queue time, project share, cost and verified delivery.', 'placement'],
+  'V1-51-A': ['ticket-conversation', 'Page two attempts with reused child IDs. Preserve attribution, missing ranges and redaction across a transfer.', 'roles'],
+  'V1-51-C': ['ticket-conversation', 'A readable transcript cannot establish direct contact. A reachable worker cannot confer permission to read history.', 'roles'],
+  'V1-59-A': ['ticket-conversation', 'Expose history, direct replies, progress and review independently. A later turn alone cannot prove delivery.', 'roles'],
+  'V1-59-B': ['ticket-conversation', 'Reject late history from another project with the same ticket number.', 'roles'],
+  'V1-59-C': ['ticket-conversation', 'Transfer during review. Preserve the draft and old context. Never redirect a message or approval to a replacement.', 'roles'],
+  'V1-62-A': ['native-capability-changes', 'Deduplicate capability proposals.', 'feedback']
+}
+
 export function routeFixture(id: string) {
-  if (!Object.hasOwn(routeChecks, id)) return
-  const [anchor, check, key = 'cloud'] = routeChecks[id]
+  const cases = Object.hasOwn(routeChecks, id) ? routeChecks : placementChecks
+  if (!Object.hasOwn(cases, id)) return
+  const [anchor, check, key = 'cloud'] = cases[id]
   const [label, file] = guides[key]
   return { label, file, anchor, check, href: file + '#' + anchor }
 }

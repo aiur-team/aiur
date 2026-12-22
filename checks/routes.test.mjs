@@ -97,3 +97,29 @@ test('guide checks reach public data, deep links and layout owners', () => {
   for (const number of [9242, 9275]) assert.match(brief(number), /GUIDE-PATHS\.md#browser-checks/)
   assert.doesNotMatch(brief(9239), /GUIDE-PATHS\.md/)
 })
+
+test('worker and security cases reach the correct briefs without changing a filing or funding work', async () => {
+  const { placementChecks, routeChecks, routeFixture } = await import('../' + plan + 'launch/route-checks.mts')
+  const { linked, beforePlacement } = await import('../' + plan + 'tools/receipt.mts')
+  const byId = new Map(JSON.parse(read('graph.json')).tickets.map(t => [t.id,t]))
+  const changed = linked.filter((row,i) => row !== beforePlacement[i])
+  const tickets = Object.keys(placementChecks)
+  assert.deepEqual(changed.map(r=>r.number), tickets.map(id=>byId.get(id).tracker))
+  for (const id of tickets) {
+    assert(!Object.hasOwn(routeChecks,id))
+    const { tracker, component } = byId.get(id)
+    const { href, label, check, file, anchor } = routeFixture(id)
+    const sections = [...read(file).matchAll(/^## (.+)$/gm)].map(m=>m[1].toLowerCase().replaceAll(' ', '-'))
+    assert(sections.includes(anchor), id + ' guide target')
+    const index = linked.findIndex(r => r.number === tracker)
+    const row = linked[index], prior = beforePlacement[index]
+    const addition = '- [ ] [' + label + '](https://github.com/aiur-team/aiur/blob/v1/' + plan + href + ') ' + check
+    assert.deepEqual(row, {...prior, body:prior.body+'\n'+addition})
+    assert(row.body.includes('Parked for research'))
+    const spec = read('components/'+component+'.md').split('### '+id+'\n')[1].split('\n### ')[0]
+    assert(spec.includes(href) && spec.includes(check), id + ' missing from spec')
+  }
+  assert.equal(routeFixture('__proto__'),undefined)
+  for (const owner of ['10','11','14','30','33','51','59','62'])
+    assert(tickets.some(id => id.startsWith('V1-'+owner+'-')),owner)
+})
