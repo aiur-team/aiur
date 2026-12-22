@@ -1,5 +1,12 @@
 import { test, expect } from '@playwright/test'
 
+test('Donate stack explains standing permission and draft PRs', async ({ page }) => {
+  await page.goto('/#components')
+  await page.locator('#stackMap [data-stack-id="donate"]').hover()
+  await expect(page.locator('#stackExample')).toContainText('Set limits once')
+  await expect(page.locator('#stackExample')).toContainText('draft PRs')
+})
+
 test('Donate footer opens the shared setup guide with a distinct, copyable donor prompt', async ({ page }) => {
   await page.context().grantPermissions(['clipboard-read', 'clipboard-write'])
   await page.goto('/')

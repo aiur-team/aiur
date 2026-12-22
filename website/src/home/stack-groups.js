@@ -81,7 +81,7 @@ export const examples=[
  ['group-providers','group-runner group-usage spend-limits',
   'Choose a model and account with enough allowance for the planned run.'],
  ['donate','group-usage spend-limits group-runner',
-  'Check spare usage in your provider app. Choose one task and review the patch before sharing it.'],
+  'Set limits once. Your agent can use spare tokens to open draft PRs and address feedback.'],
  ['message-delivery','group-chat group-runner',
   'Wake the intended agent when a matching message arrives in a shared channel.'],
  ['event-journal','group-runner group-telemetry group-workflow',
