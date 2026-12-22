@@ -26,6 +26,32 @@ test('Every planned component explains features, judgment, settings and recovery
   }
 })
 
+test('a direct export used in an operation sketch matches the owning ticket and public entry', () => {
+  const read = file => JSON.parse(readFileSync(root + '/' + file, 'utf8'))
+  const tickets = new Map(read('graph.json').tickets.map(t => [t.id, t]))
+  const contracts = new Map(sources.map(c => [c.id, c.contract]))
+  const compared = new Set()
+  for (const binding of read('integration/interfaces.json')) {
+    if (!['view', 'export'].includes(binding.kind)) continue
+    const ticket = tickets.get(binding.packet)
+    const signature = ticket.symbol + '('
+    // Some sketches document only the consumer, or expose an adapter with its own name.
+    if (!contracts.get(binding.owner).split('. ').some(line => line.startsWith(signature))) continue
+    assert.equal(binding.entry, ticket.symbol, binding.packet)
+    compared.add(binding.capability)
+  }
+  assert(compared.has('build-activity-board'))
+})
+
+test('a lost launch reply is reconciled by task key and cursor', () => {
+  const {contract} = sources.find(c => c.id === 'BO-01')
+  const {steps} = JSON.parse(readFileSync(root + '/launch/journeys.json', 'utf8'))[0]
+  const launch = steps.find(s => s.id === 'launch')
+  assert.match(contract, /recoverAttempt\(key:string, after:number\)/)
+  assert.match(launch.recovery[1], /task key.*cursor/i)
+  assert.match(guides.get('BO-01').features.flat().join(' '), /task key/i)
+})
+
 test('Public examples keep typed values, protected cleanup and scoped tools', () => {
   const entry = (id, key) => guides.get(id).config.entries.find(([k]) => k === key)[1]
   const files = [...guides.values()].filter(g => !g.config).map(g => g.id)

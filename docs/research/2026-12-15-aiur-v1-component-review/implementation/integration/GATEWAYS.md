@@ -93,6 +93,18 @@ EOF
 
 **Why a tie break?** [Kubernetes](https://kubernetes.io/docs/concepts/scheduling-eviction/assign-pod-node/#node-affinity) distinguishes required placement from preferences. [Kueue](https://kueue.sigs.k8s.io/docs/concepts/admission_fair_sharing/) uses historical consumption to admit competing queues. [Ray](https://docs.ray.io/en/latest/ray-core/scheduling/index.html#locality-aware-scheduling) can prefer a node holding large inputs over one with lower utilization. Reuse the distinction between eligibility, service and locality. Keep Aiur’s one placement function and preserve capacity ahead of locality. No cluster service or live trial is required for the fixture.
 
+## Match work to gateways
+
+Use [one ready queue](../launch/PLANNING.md#graph-and-queue). A `to-do` signal makes work visible across authorized gateways. It never assigns a machine. Placement uses each step’s requirements, the gateway registry and current capacity.
+
+- **Inspect.** Gateway records machine identity, boot, verified capabilities, check time and allowed projects. Show [resource headroom and sample age](../launch/DISPATCH.md#gateway-snapshot) separately. GPU support requires an appropriate runtime and successful probe. Inspection never changes a cap.
+- **Require.** Filter out hosts missing a step’s required hardware, access or fresh evidence before scoring. Never infer a hard requirement from `role:visual` alone. A concept sketch and a GPU render can belong to one ticket. Only the render needs the GPU lease.
+- **Prefer.** An executor may propose `scheduler.placement.studio.prefer_work: [graphics]` to direct a reviewed class of work to an enrolled gateway. Empty by default. Require authority, revision and a reason for a change. Arbitrary labels grant no access. The placement preview shows reasons and eligible alternatives.
+- **Select.** Choose work under existing priorities, shares, ready dependencies and starvation protection. Apply explicit host constraints and priority first. Within equal priority, a verified work match can favor a gateway before spare slots and project locality. With no match use the existing order. Use stable IDs for ties.
+- **Adapt.** When the preferred host is full, ordinary graphics work can use another eligible gateway. Required GPU work waits for verified capacity. Other work proceeds. Recheck resources at each step and retain the existing writer across preference changes. Co-locate related scopes when that saves handoffs and respects communication and resource allocations.
+
+**Replay.** Give two hosts equal priority and permission. Only one has a GPU. Offer a sketch, a render and a review. Require the GPU only for the render. Compare automatic placement with an approved graphics preference. Fill the GPU, change the host boot, then restore its capability. Verify fallback for the sketch, no invalid render, review progress, no duplicate claims and unchanged project shares. A stale preview cannot start a worker.
+
 ## V1 handoff
 
 Use [the existing tickets](HOST-CAPACITY.md#ticket-checks) in their filed scope. These are proposed checks. Keep the [first standalone pilot](../launch/PILOT.md) independent of fleet scheduling.

@@ -94,7 +94,7 @@
     "features": [
       ["Preview a trigger","See which rule would run a task and when, before enabling it."],
       ["Combine matching signals","A timer and a PR update can both signal the same blocked step. Recheck it once."],
-      ["Avoid duplicate starts","Block a second start while the first job’s outcome is unknown."]
+      ["Identify overlapping starts","Return one candidate for matching signals. The task owner checks any uncertain start before retrying."]
     ],
     "diagram": {
       "input": ["bell-alert","Disk alert"],
@@ -103,7 +103,7 @@
       "outputs": [["play-circle","One cleanup"]]
     },
     "judgment": [],
-    "rules": ["Check the rule and time window","Group signals for the same task","Prevent conflicting starts"],
+    "rules": ["Check the rule and time window","Group signals for the same task","Flag conflicting starts"],
     "config": {"section": "triggers", "entries": [
       ["rule.name","disk-cleanup","Name the rule for this maintenance job."],
       ["rule.period","daily","Check the daily schedule in UTC."],
@@ -129,8 +129,10 @@
     "rules": ["Check dependencies before starting","Match reviews to the right version","Preserve retry limits on restart"],
     "config": {"section": "workflow", "entries": [
       ["steps",["mockup","prototype","build"],"Name the stages of a design workflow."],
-      ["review_gates",["prototype"],"Require approval of the prototype before the build."],
-      ["review_comments","draft","Draft findings by default. Use publish only with an authorized host that can verify the PR and recover its own posts."]
+      ["review_gates",["mockup","prototype"],"Approve the mock before prototyping and the prototype before implementation."],
+      ["review_comments","draft","Draft findings by default. Use publish only with an authorized host that can verify the PR and recover its own posts."],
+      ["on_main_failure","notify","Notify on a confirmed main failure. Choose repair for an authorized correction or off to record only."],
+      ["production_check","off","Choose ask for a decision or automatic for a preapproved live check. Off keeps deployment verification separate."]
     ]},
     "example": ["Approve a prototype, then restart the workflow during implementation.","The saved prototype stays approved and the agent can continue the unfinished build."],
     "recovery": ["A step stopped reporting after launch","Check the original attempt. Wait for a confirmed failure before spending a retry."]
@@ -227,7 +229,7 @@
     "features": [
       ["Use subscriptions or APIs","Use an eligible Claude or Codex sign-in without an API key. Approve API billing separately."],
       ["Set account priority","Keep one order for eligible routes. Smart can use expiring allowance first within your limits."],
-      ["Match effort to complexity","Set defaults for levels 1 to 5. Override a model or effort for one ticket while keeping hard limits."]
+      ["Match effort to complexity","Resolve model, version and effort at pickup. Ticket overrides change only the fields they name."]
     ],
     "diagram": {
       "input": ["user-group","Routes"],
@@ -250,8 +252,8 @@
   {
     "id": "BO-25",
     "features": [
-      ["Preview the budget","Check included usage and extra credits separately. Hold a strict spending limit if the cost is unknown."],
-      ["Share one spending limit","Two machines competing for the last credit can reserve it only once."],
+      ["Track spend and pause at a target","Use recent usage to suggest a pause. A skill alone cannot enforce a shared cap."],
+      ["Reserve shared funds once","Verify a provider cap or reserve funds centrally so two machines cannot spend the same credit."],
       ["Return unused funds","Settle measured usage after a confirmed stop. A lost connection leaves the reservation in place."]
     ],
     "diagram": {

@@ -47,9 +47,9 @@
   {
     "id": "BO-55",
     "features": [
-      ["Narrow the question","Set a time limit and name the decision the answer could change."],
-      ["Test competing explanations","Trace a claim to its source. For code, verify suggested callers at the exact revision."],
-      ["Link later corrections","Someone following an old link can find the correction and its sources."]
+      ["Map the problem","Group the open questions, prior work and decisions each answer could change."],
+      ["Investigate in parallel","Give each area to a research agent. Check sources, compare approaches and test assumptions."],
+      ["Reconcile findings","Resolve conflicting claims. Link evidence and corrections to the tickets that depend on them."]
     ],
     "diagram": {
       "input": ["question-mark-circle","Question"],
@@ -216,7 +216,7 @@
       ["tunable_keys",["host_capacity.worker_slots"],"Limit the proposal to the number of workers on one machine."],
       ["trial_window_runs",1,"Preview a temporary change for one run, subject to approval."]
     ]},
-    "example": ["A flight task waited 20 minutes with a free worker. Was that capacity wasted?","The first 12 minutes needed controls. Check the remaining eight against queue and worker records before proposing a change."],
+    "example": ["A task waited 20 minutes with a free worker. Could it have started sooner?","A dependency blocked the first 12 minutes. Check the remaining eight against queue and worker records before proposing a change."],
     "recovery": ["Someone changed the setting after the proposal","Keep the newer value and compare fresh runs before asking for approval again."]
   },
   {
