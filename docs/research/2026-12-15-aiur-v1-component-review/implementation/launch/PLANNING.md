@@ -6,6 +6,8 @@
 
 > Set up Aiur with the default settings.
 
+The [Aiur factory profile](../../../../spec/aiur.md#factory-profile) connects selected operations using their own defaults. It leaves unused providers and device tools out of the install. A component also works on its own when its required inputs are available.
+
 An agent checks project guidance and uses [`/aiur-init`](../components/BO-54.md#interfaces) to preview missing defaults. The creator chooses the project and permitted accounts. Preserve existing choices. Verify approved changes against the preview digest. If the inputs change, refresh the preview.
 
 ## Clarify the game

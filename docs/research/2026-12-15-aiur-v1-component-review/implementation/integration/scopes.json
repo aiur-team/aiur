@@ -35,6 +35,12 @@
     "boundary": "code",
     "guard": "Supply eligible jobs and current machine limits. Placement alone starts nothing."
   },
+  "aiur": {
+    "factory": "Prepare a project with the default factory setup and add tools as needed.",
+    "product": null,
+    "boundary": "both",
+    "guard": "Preview the selected components and check approval before installation. Starting work requires its own authorization."
+  },
   "runner": {
     "factory": "Recover a test result after losing the worker connection.",
     "product": "Ask an editor assistant to summarize the creator’s selected mission.",
